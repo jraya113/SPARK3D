@@ -1,0 +1,146 @@
+# ==============================================================================
+# Build & CMake
+# ==============================================================================
+build/
+**/build/
+out/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+CMakeScripts/
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+Testing/
+_deps/
+CMakeUserPresets.json
+
+# ==============================================================================
+# vcpkg
+# ==============================================================================
+vcpkg_installed/
+**/vcpkg_installed/
+vcpkg/
+.vcpkg-root
+vcpkg-downloads/
+vcpkg-buildtrees/
+vcpkg-packages/
+
+# ==============================================================================
+# Downloaded toolchains, binaries & vendor dumps
+# ==============================================================================
+toolchains/
+downloads/
+third_party_downloads/
+vendor/
+deps/
+tools/bin/
+tools/cache/
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.tar.xz
+*.7z
+*.msi
+*.dmg
+*.AppImage
+*.deb
+*.rpm
+
+# ==============================================================================
+# C/C++ compiled artifacts
+# ==============================================================================
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.exp
+*.pch
+*.ipch
+*.idb
+*.tlog
+*.d
+*.gch
+*.gcda
+*.gcno
+*.gcov
+
+# ==============================================================================
+# Qt
+# ==============================================================================
+*.pro.user*
+*.qbs.user*
+*.moc
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+*.qm
+.qmake.stash
+.qtcreator/
+qmlcache/
+
+# ==============================================================================
+# Visual Studio
+# ==============================================================================
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.vc.db
+*.opendb
+*.VC.db
+*.VC.opendb
+ipch/
+x64/
+x86/
+Debug/
+Release/
+RelWithDebInfo/
+MinSizeRel/
+*.aps
+*.ncb
+*.sdf
+*.opensdf
+*.cachefile
+*.lastbuildstate
+UpgradeLog*.XML
+_UpgradeReport_Files/
+
+# ==============================================================================
+# Android NDK / Gradle
+# ==============================================================================
+local.properties
+.cxx/
+.gradle/
+.externalNativeBuild/
+ndk/
+sdk/
+*.apk
+*.aab
+*.aar
+*.dex
+*.ap_
+
+# ==============================================================================
+# IDE / OS / Logs
+# ==============================================================================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
