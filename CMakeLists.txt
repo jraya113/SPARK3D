@@ -1,0 +1,178 @@
+cmake_minimum_required(VERSION 3.28)
+
+project(
+    SPARK3D
+    VERSION 0.1.0
+    DESCRIPTION "Modular C++20 CAD/CAE platform with headless engine, VTK+OCCT viewport, and switchable Qt 6 UI"
+    LANGUAGES C CXX
+)
+
+# ------------------------------------------------------------------------------
+# Language & compiler baseline (strict C++20, zero compiler warnings)
+# ------------------------------------------------------------------------------
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+add_library(spark3d_compile_options INTERFACE)
+if(MSVC)
+    target_compile_options(spark3d_compile_options INTERFACE /W4 /WX /permissive- /Zc:__cplusplus)
+else()
+    target_compile_options(spark3d_compile_options INTERFACE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
+# ------------------------------------------------------------------------------
+# Build options
+# ------------------------------------------------------------------------------
+option(SPARK3D_BUILD_UI "Build Qt 6 viewport and desktop/tablet/shell targets" ON)
+option(SPARK3D_BUILD_TESTS "Build GoogleTest headless regression tests" ON)
+option(SPARK3D_BUILD_EXTERNAL_SOLVERS
+    "Configure unaltered /external submodules (libslvs, standalone GPLv2 libdxfrw CLI helper) via ExternalProject"
+    ON
+)
+option(SPARK3D_REQUIRE_DEPS
+    "Fail configure if manifest or external dependencies are not yet installed"
+    OFF
+)
+
+if(ANDROID AND SPARK3D_BUILD_TESTS)
+    message(STATUS "SPARK3D: Disabling host GTest target defaults on Android target (${ANDROID_ABI})")
+    set(SPARK3D_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+endif()
+
+set(_spark3d_find_mode QUIET)
+if(SPARK3D_REQUIRE_DEPS)
+    set(_spark3d_find_mode REQUIRED)
+endif()
+
+# ------------------------------------------------------------------------------
+# Manifest dependencies (consumed from vcpkg.json via CMAKE_TOOLCHAIN_FILE)
+# ------------------------------------------------------------------------------
+find_package(OpenCASCADE CONFIG ${_spark3d_find_mode})
+find_package(VTK CONFIG ${_spark3d_find_mode})
+find_package(gmsh CONFIG ${_spark3d_find_mode})
+if(NOT ANDROID)
+    find_package(lib3mf CONFIG ${_spark3d_find_mode})
+endif()
+find_package(hpdf CONFIG QUIET)
+if(NOT hpdf_FOUND)
+    find_package(libharu CONFIG ${_spark3d_find_mode})
+endif()
+find_package(nlohmann_json CONFIG ${_spark3d_find_mode})
+find_package(whisper CONFIG QUIET)
+
+if(SPARK3D_BUILD_TESTS)
+    enable_testing()
+    find_package(GTest CONFIG ${_spark3d_find_mode})
+endif()
+
+if(SPARK3D_BUILD_UI)
+    find_package(
+        Qt6
+        COMPONENTS Widgets Quick Multimedia WebSockets Svg Pdf
+        ${_spark3d_find_mode}
+    )
+endif()
+
+# ------------------------------------------------------------------------------
+# Out-of-process external tools (pinned in tools-manifest.json)
+# ------------------------------------------------------------------------------
+set(_spark3d_tools_root "${CMAKE_SOURCE_DIR}/toolchains")
+find_program(SPARK3D_CCX_EXECUTABLE
+    NAMES ccx ccx.exe
+    HINTS "${_spark3d_tools_root}/calculix/2.24.0"
+    PATH_SUFFIXES bin
+)
+find_program(SPARK3D_OPENFOAM_EXECUTABLE
+    NAMES simpleFoam simpleFoam.exe
+    HINTS "${_spark3d_tools_root}/openfoam/v2512"
+    PATH_SUFFIXES bin platforms/linux64GccDPInt32Opt/bin
+)
+
+# ------------------------------------------------------------------------------
+# Unaltered Git submodules in /external built out-of-process via ExternalProject
+# (Prevents upstream CMake overrides from leaking into SPARK3D and isolates GPLv2)
+# ------------------------------------------------------------------------------
+set(_libslvs_src "${CMAKE_SOURCE_DIR}/external/libslvs")
+set(_libdxfrw_src "${CMAKE_SOURCE_DIR}/external/libdxfrw")
+set(_spark3d_libslvs_present OFF)
+set(_spark3d_libdxfrw_present OFF)
+if(EXISTS "${_libslvs_src}/CMakeLists.txt")
+    set(_spark3d_libslvs_present ON)
+endif()
+if(EXISTS "${_libdxfrw_src}/CMakeLists.txt")
+    set(_spark3d_libdxfrw_present ON)
+endif()
+
+if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
+    include(ExternalProject)
+
+    # SolveSpace libslvs (2D/3D constraint solver) — built strictly as library only
+    if(_spark3d_libslvs_present)
+        set(_libslvs_extra_args "")
+        if(CMAKE_TOOLCHAIN_FILE)
+            list(APPEND _libslvs_extra_args "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
+        endif()
+        ExternalProject_Add(
+            spark3d_ext_libslvs
+            SOURCE_DIR "${_libslvs_src}"
+            BINARY_DIR "${CMAKE_BINARY_DIR}/_external/libslvs"
+            INSTALL_DIR "${CMAKE_BINARY_DIR}/_external/libslvs-install"
+            EXCLUDE_FROM_ALL TRUE
+            CMAKE_ARGS
+                -DCMAKE_BUILD_TYPE=$<CONFIG>
+                -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+                -DENABLE_GUI=OFF
+                -DENABLE_CLI=OFF
+                -DENABLE_TESTS=OFF
+                ${_libslvs_extra_args}
+        )
+    endif()
+
+    # LibreCAD libdxfrw — built strictly as a standalone GPLv2 CLI helper (dwg2dxf)
+    # invoked out-of-process by /core/io; never linked into /core.
+    if(_spark3d_libdxfrw_present)
+        ExternalProject_Add(
+            spark3d_ext_libdxfrw_cli
+            SOURCE_DIR "${_libdxfrw_src}"
+            BINARY_DIR "${CMAKE_BINARY_DIR}/_external/libdxfrw"
+            INSTALL_DIR "${CMAKE_BINARY_DIR}/_external/libdxfrw-install"
+            EXCLUDE_FROM_ALL TRUE
+            CMAKE_ARGS
+                -DCMAKE_BUILD_TYPE=$<CONFIG>
+                -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
+                -DLIBDXFRW_BUILD_LIBRARY=ON
+                -DLIBDXFRW_BUILD_DWG2DXF=ON
+                -DLIBDXFRW_BUILD_DOC=OFF
+                -DLIBDXFRW_BUILD_TESTS=OFF
+                -DLIBDXFRW_INSTALL_DEV=OFF
+        )
+    endif()
+endif()
+
+# ------------------------------------------------------------------------------
+# Configuration summary
+# ------------------------------------------------------------------------------
+message(STATUS "=== SPARK3D ${PROJECT_VERSION} Configuration Summary ===")
+message(STATUS "  Platform / Arch       : ${CMAKE_SYSTEM_NAME} / ${CMAKE_SYSTEM_PROCESSOR}")
+message(STATUS "  Compiler              : ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+message(STATUS "  C++ Standard          : C++${CMAKE_CXX_STANDARD} (extensions: ${CMAKE_CXX_EXTENSIONS})")
+message(STATUS "  vcpkg Manifest Mode   : ${VCPKG_MANIFEST_MODE}")
+message(STATUS "  OpenCASCADE           : ${OpenCASCADE_FOUND}")
+message(STATUS "  VTK                   : ${VTK_FOUND}")
+message(STATUS "  Gmsh                  : ${gmsh_FOUND}")
+if(NOT ANDROID)
+    message(STATUS "  lib3mf                : ${lib3mf_FOUND}")
+endif()
+message(STATUS "  libharu (hpdf)        : ${hpdf_FOUND} / ${libharu_FOUND}")
+message(STATUS "  nlohmann_json         : ${nlohmann_json_FOUND}")
+message(STATUS "  whisper-cpp           : ${whisper_FOUND}")
+message(STATUS "  GTest                 : ${GTest_FOUND}")
+message(STATUS "  Qt6                   : ${Qt6_FOUND}")
+message(STATUS "  CalculiX (ccx)        : ${SPARK3D_CCX_EXECUTABLE}")
+message(STATUS "  OpenFOAM (simpleFoam) : ${SPARK3D_OPENFOAM_EXECUTABLE}")
+message(STATUS "  libslvs submodule     : ${_spark3d_libslvs_present}")
+message(STATUS "  libdxfrw submodule    : ${_spark3d_libdxfrw_present}")
+message(STATUS "  ExternalProject rules : ${SPARK3D_BUILD_EXTERNAL_SOLVERS}")
+message(STATUS "===============================================")

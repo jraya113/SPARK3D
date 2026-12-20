@@ -1,0 +1,176 @@
+<#
+.SYNOPSIS
+    Verifies or installs stock, unaltered external tools pinned in tools-manifest.json.
+.DESCRIPTION
+    Downloads archives strictly into the gitignored toolchains/ directory, verifies
+    cryptographic checksums against tools-manifest.json, and never modifies upstream
+    binaries or commits them to Git.
+.PARAMETER VerifyOnly
+    Only check existing installations and PATH without downloading or installing.
+.PARAMETER InstallDir
+    Override installation directory (defaults to manifest installDir, i.e., toolchains/).
+.PARAMETER Tools
+    Subset of tools to process: all, qt6, calculix, openfoam.
+#>
+[CmdletBinding()]
+param(
+    [switch]$VerifyOnly,
+    [string]$InstallDir = "",
+    [ValidateSet("all", "qt6", "calculix", "openfoam")]
+    [string[]]$Tools = @("all")
+)
+
+$ErrorActionPreference = "Stop"
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+$ManifestPath = Join-Path $RepoRoot "tools-manifest.json"
+
+if (-not (Test-Path $ManifestPath)) {
+    throw "Manifest not found: $ManifestPath"
+}
+
+$Manifest = Get-Content $ManifestPath -Raw | ConvertFrom-Json
+if ([string]::IsNullOrWhiteSpace($InstallDir)) {
+    $InstallDir = Join-Path $RepoRoot $Manifest.installDir
+}
+$DownloadsDir = Join-Path $InstallDir "_downloads"
+
+$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "openfoam") } else { $Tools }
+
+function Test-Checksum {
+    param(
+        [Parameter(Mandatory)][string]$FilePath,
+        [Parameter(Mandatory)][string]$Algorithm,
+        [Parameter(Mandatory)][string]$Expected
+    )
+    $actual = (Get-FileHash -Path $FilePath -Algorithm $Algorithm.ToUpperInvariant()).Hash.ToLowerInvariant()
+    $want = $Expected.ToLowerInvariant()
+    if ($actual -ne $want) {
+        throw "Checksum mismatch for $FilePath ($Algorithm): expected $want, got $actual"
+    }
+    Write-Host "  [OK] Verified $Algorithm checksum for $(Split-Path -Leaf $FilePath)" -ForegroundColor Green
+}
+
+function Ensure-Dir {
+    param([string]$Path)
+    if (-not (Test-Path $Path)) {
+        New-Item -ItemType Directory -Path $Path -Force | Out-Null
+    }
+}
+
+Write-Host "SPARK3D External Tool Setup (Windows x64)" -ForegroundColor Cyan
+Write-Host "  Manifest   : $ManifestPath"
+Write-Host "  InstallDir : $InstallDir"
+Write-Host "  VerifyOnly : $VerifyOnly"
+Write-Host ""
+
+$Failures = 0
+
+# --- Qt 6 ---
+if ($Selected -contains "qt6") {
+    $qt = $Manifest.tools.qt6
+    $plat = $qt.platforms."windows-x64"
+    $qtPrefix = Join-Path $InstallDir $plat.expectedSubdir
+    $qtMarker = Join-Path $qtPrefix $plat.verifyFile
+    Write-Host "==> Qt $($qt.version) ($($qt.components -join ', '))" -ForegroundColor Yellow
+
+    if ((Test-Path $qtMarker) -or ($env:Qt6_DIR -and (Test-Path $env:Qt6_DIR))) {
+        $loc = if (Test-Path $qtMarker) { $qtPrefix } else { $env:Qt6_DIR }
+        Write-Host "  [OK] Found Qt 6 installation at $loc" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] Qt $($qt.version) not found at $qtPrefix (or Qt6_DIR)" -ForegroundColor Red
+        $Failures++
+    } else {
+        $aqt = Get-Command aqt -ErrorAction SilentlyContinue
+        if (-not $aqt) {
+            Write-Host "  [INFO] aqtinstall ($($qt.installer.version)) not found on PATH." -ForegroundColor DarkYellow
+            Write-Host "  [INFO] Install with: pip install aqtinstall==$($qt.installer.version)"
+            Write-Host "  [INFO] Then re-run scripts/setup_tools.ps1 -Tools qt6"
+            $Failures++
+        } else {
+            $qtOut = Join-Path $InstallDir "qt"
+            Ensure-Dir $qtOut
+            $argsList = @(
+                "install-qt", $plat.aqtHost, $plat.aqtTarget, $qt.version, $plat.aqtArch,
+                "--outputdir", $qtOut,
+                "--modules"
+            ) + $plat.aqtModules
+            Write-Host "  [RUN] aqt $($argsList -join ' ')"
+            & aqt @argsList
+            if ($LASTEXITCODE -ne 0) {
+                throw "aqtinstall failed with exit code $LASTEXITCODE"
+            }
+            Write-Host "  [OK] Installed Qt $($qt.version) into $qtOut" -ForegroundColor Green
+        }
+    }
+}
+
+# --- CalculiX (ccx) ---
+if ($Selected -contains "calculix") {
+    $ccx = $Manifest.tools.calculix
+    $plat = $ccx.platforms."windows-x64"
+    $ccxDir = Join-Path $InstallDir $plat.expectedSubdir
+    $ccxExe = Get-ChildItem -Path $ccxDir -Recurse -Filter $plat.verifyExe -ErrorAction SilentlyContinue | Select-Object -First 1
+    $ccxOnPath = Get-Command ccx -ErrorAction SilentlyContinue
+    Write-Host "==> CalculiX $($ccx.version) (ccx)" -ForegroundColor Yellow
+
+    if ($ccxExe) {
+        Write-Host "  [OK] Found $($ccxExe.FullName)" -ForegroundColor Green
+    } elseif ($ccxOnPath) {
+        Write-Host "  [OK] Found on PATH: $($ccxOnPath.Source)" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] CalculiX $($ccx.version) not found in $ccxDir or PATH" -ForegroundColor Red
+        $Failures++
+    } else {
+        Ensure-Dir $DownloadsDir
+        Ensure-Dir $ccxDir
+        $archivePath = Join-Path $DownloadsDir $plat.archiveName
+        if (-not (Test-Path $archivePath)) {
+            Write-Host "  [DOWNLOAD] $($plat.url)"
+            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+        }
+        Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        Write-Host "  [EXTRACT] $archivePath -> $ccxDir"
+        Expand-Archive -Path $archivePath -DestinationPath $ccxDir -Force
+        Write-Host "  [OK] CalculiX $($ccx.version) ready in $ccxDir" -ForegroundColor Green
+    }
+}
+
+# --- OpenFOAM ---
+if ($Selected -contains "openfoam") {
+    $of = $Manifest.tools.openfoam
+    $plat = $of.platforms."windows-x64"
+    $ofDir = Join-Path $InstallDir $plat.expectedSubdir
+    $ofExe = Get-ChildItem -Path $ofDir -Recurse -Filter $plat.verifyExe -ErrorAction SilentlyContinue | Select-Object -First 1
+    $ofOnPath = Get-Command simpleFoam -ErrorAction SilentlyContinue
+    Write-Host "==> OpenFOAM $($of.version) (out-of-process)" -ForegroundColor Yellow
+
+    if ($ofExe) {
+        Write-Host "  [OK] Found $($ofExe.FullName)" -ForegroundColor Green
+    } elseif ($ofOnPath) {
+        Write-Host "  [OK] Found on PATH: $($ofOnPath.Source)" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] OpenFOAM $($of.version) not found in $ofDir or PATH" -ForegroundColor Red
+        $Failures++
+    } else {
+        Ensure-Dir $DownloadsDir
+        $installerPath = Join-Path $DownloadsDir $plat.archiveName
+        if (-not (Test-Path $installerPath)) {
+            Write-Host "  [DOWNLOAD] $($plat.url)"
+            Invoke-WebRequest -Uri $plat.url -OutFile $installerPath -UseBasicParsing
+        }
+        Test-Checksum -FilePath $installerPath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        Write-Host "  [OK] Downloaded and verified $installerPath" -ForegroundColor Green
+        Write-Host "  [INFO] Run the stock installer interactively (or use WSL2/Docker): $installerPath" -ForegroundColor DarkYellow
+    }
+}
+
+Write-Host ""
+if ($VerifyOnly -and $Failures -gt 0) {
+    Write-Host "Verification completed with $Failures missing tool(s)." -ForegroundColor Red
+    exit 1
+}
+if ($Failures -gt 0) {
+    Write-Host "Setup finished with $Failures manual step(s) remaining." -ForegroundColor DarkYellow
+    exit 0
+}
+Write-Host "All selected external tools verified/configured." -ForegroundColor Green

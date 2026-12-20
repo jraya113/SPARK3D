@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Verifies or installs stock, unaltered external tools pinned in tools-manifest.json.
+# All downloads stay inside the gitignored toolchains/ directory.
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MANIFEST="${REPO_ROOT}/tools-manifest.json"
+VERIFY_ONLY=0
+INSTALL_DIR=""
+TOOLS="all"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --verify-only)
+      VERIFY_ONLY=1
+      shift
+      ;;
+    --install-dir)
+      INSTALL_DIR="$2"
+      shift 2
+      ;;
+    --tools)
+      TOOLS="$2"
+      shift 2
+      ;;
+    -h|--help)
+      cat <<EOF
+Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|openfoam]
+EOF
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ ! -f "${MANIFEST}" ]]; then
+  echo "ERROR: Manifest not found: ${MANIFEST}" >&2
+  exit 1
+fi
+
+if [[ -z "${INSTALL_DIR}" ]]; then
+  INSTALL_DIR="${REPO_ROOT}/$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["installDir"])' "${MANIFEST}")"
+fi
+DOWNLOADS_DIR="${INSTALL_DIR}/_downloads"
+
+has_tool() {
+  local name="$1"
+  [[ "${TOOLS}" == "all" || ",${TOOLS}," == *",${name},"* ]]
+}
+
+verify_checksum() {
+  local file="$1"
+  local algo="$2"
+  local expected="$3"
+  local actual=""
+  case "${algo}" in
+    sha256) actual="$(sha256sum "${file}" | awk '{print tolower($1)}')" ;;
+    sha1)   actual="$(sha1sum "${file}"   | awk '{print tolower($1)}')" ;;
+    md5)    actual="$(md5sum "${file}"    | awk '{print tolower($1)}')" ;;
+    *) echo "ERROR: Unsupported checksum algorithm: ${algo}" >&2; exit 1 ;;
+  esac
+  if [[ "${actual}" != "${expected,,}" ]]; then
+    echo "ERROR: Checksum mismatch for ${file} (${algo}): expected ${expected}, got ${actual}" >&2
+    exit 1
+  fi
+  echo "  [OK] Verified ${algo} checksum for $(basename "${file}")"
+}
+
+json_get() {
+  python3 -c '
+import json, sys
+data = json.load(open(sys.argv[1]))
+for key in sys.argv[2].split("."):
+    data = data[key]
+if isinstance(data, list):
+    print(" ".join(str(x) for x in data))
+else:
+    print(data)
+' "${MANIFEST}" "$1"
+}
+
+FAILURES=0
+echo "SPARK3D External Tool Setup (Linux x64)"
+echo "  Manifest   : ${MANIFEST}"
+echo "  InstallDir : ${INSTALL_DIR}"
+echo "  VerifyOnly : ${VERIFY_ONLY}"
+echo ""
+
+# --- Qt 6 ---
+if has_tool "qt6"; then
+  QT_VER="$(json_get 'tools.qt6.version')"
+  QT_ARCH="$(json_get 'tools.qt6.platforms.linux-x64.aqtArch')"
+  QT_HOST="$(json_get 'tools.qt6.platforms.linux-x64.aqtHost')"
+  QT_TARGET="$(json_get 'tools.qt6.platforms.linux-x64.aqtTarget')"
+  QT_MODS="$(json_get 'tools.qt6.platforms.linux-x64.aqtModules')"
+  QT_SUBDIR="$(json_get 'tools.qt6.platforms.linux-x64.expectedSubdir')"
+  QT_VERIFY="$(json_get 'tools.qt6.platforms.linux-x64.verifyFile')"
+  AQT_VER="$(json_get 'tools.qt6.installer.version')"
+
+  echo "==> Qt ${QT_VER} (Widgets, Quick, Multimedia, WebSockets, Svg, Pdf)"
+  if [[ -x "${INSTALL_DIR}/${QT_SUBDIR}/${QT_VERIFY}" || -n "${Qt6_DIR:-}" ]]; then
+    echo "  [OK] Found Qt 6 installation (${Qt6_DIR:-${INSTALL_DIR}/${QT_SUBDIR}})"
+  elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+    echo "  [MISSING] Qt ${QT_VER} not found at ${INSTALL_DIR}/${QT_SUBDIR} (or Qt6_DIR)"
+    FAILURES=$((FAILURES + 1))
+  else
+    if ! command -v aqt >/dev/null 2>&1; then
+      echo "  [INFO] aqtinstall (${AQT_VER}) not found. Install with: pip install aqtinstall==${AQT_VER}"
+      FAILURES=$((FAILURES + 1))
+    else
+      mkdir -p "${INSTALL_DIR}/qt"
+      # shellcheck disable=SC2086
+      aqt install-qt "${QT_HOST}" "${QT_TARGET}" "${QT_VER}" "${QT_ARCH}" \
+        --outputdir "${INSTALL_DIR}/qt" --modules ${QT_MODS}
+      echo "  [OK] Installed Qt ${QT_VER} into ${INSTALL_DIR}/qt"
+    fi
+  fi
+fi
+
+# --- CalculiX (ccx) ---
+if has_tool "calculix"; then
+  CCX_VER="$(json_get 'tools.calculix.version')"
+  CCX_HINT="$(json_get 'tools.calculix.platforms.linux-x64.packageHint')"
+  CCX_SUBDIR="$(json_get 'tools.calculix.platforms.linux-x64.expectedSubdir')"
+  echo "==> CalculiX ${CCX_VER} (ccx)"
+  if command -v ccx >/dev/null 2>&1 || [[ -x "${INSTALL_DIR}/${CCX_SUBDIR}/ccx" ]]; then
+    echo "  [OK] Found CalculiX ($(command -v ccx || echo "${INSTALL_DIR}/${CCX_SUBDIR}/ccx"))"
+  elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+    echo "  [MISSING] CalculiX not found on PATH or in ${INSTALL_DIR}/${CCX_SUBDIR}"
+    FAILURES=$((FAILURES + 1))
+  else
+    echo "  [INFO] Install stock CalculiX via system package manager: ${CCX_HINT}"
+    FAILURES=$((FAILURES + 1))
+  fi
+fi
+
+# --- OpenFOAM ---
+if has_tool "openfoam"; then
+  OF_VER="$(json_get 'tools.openfoam.version')"
+  OF_URL="$(json_get 'tools.openfoam.platforms.linux-x64.url')"
+  OF_ARCH="$(json_get 'tools.openfoam.platforms.linux-x64.archiveName')"
+  OF_ALGO="$(json_get 'tools.openfoam.platforms.linux-x64.checksum.algorithm')"
+  OF_SUM="$(json_get 'tools.openfoam.platforms.linux-x64.checksum.value')"
+  OF_SUBDIR="$(json_get 'tools.openfoam.platforms.linux-x64.expectedSubdir')"
+  echo "==> OpenFOAM ${OF_VER} (out-of-process)"
+  if command -v simpleFoam >/dev/null 2>&1 || [[ -x "${INSTALL_DIR}/${OF_SUBDIR}/simpleFoam" ]]; then
+    echo "  [OK] Found OpenFOAM ($(command -v simpleFoam || echo "${INSTALL_DIR}/${OF_SUBDIR}/simpleFoam"))"
+  elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+    echo "  [MISSING] OpenFOAM ${OF_VER} not found on PATH or in ${INSTALL_DIR}/${OF_SUBDIR}"
+    FAILURES=$((FAILURES + 1))
+  else
+    mkdir -p "${DOWNLOADS_DIR}"
+    if [[ ! -f "${DOWNLOADS_DIR}/${OF_ARCH}" ]]; then
+      echo "  [DOWNLOAD] ${OF_URL}"
+      curl -fSL -o "${DOWNLOADS_DIR}/${OF_ARCH}" "${OF_URL}"
+    fi
+    verify_checksum "${DOWNLOADS_DIR}/${OF_ARCH}" "${OF_ALGO}" "${OF_SUM}"
+    echo "  [INFO] Extract or install stock OpenFOAM ${OF_VER} package from https://dl.openfoam.com/"
+  fi
+fi
+
+echo ""
+if [[ "${VERIFY_ONLY}" -eq 1 && "${FAILURES}" -gt 0 ]]; then
+  echo "Verification completed with ${FAILURES} missing tool(s)." >&2
+  exit 1
+fi
+if [[ "${FAILURES}" -gt 0 ]]; then
+  echo "Setup finished with ${FAILURES} manual step(s) remaining."
+  exit 0
+fi
+echo "All selected external tools verified/configured."
