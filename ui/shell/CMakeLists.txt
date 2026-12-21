@@ -1,4 +1,4 @@
-find_package(Qt6 COMPONENTS Core Gui Widgets REQUIRED)
+find_package(Qt6 COMPONENTS Core Gui Widgets Quick REQUIRED)
 
 add_executable(spark3d_app
     include/spark3d/ui/shell/spark_shell_window.hpp
@@ -27,6 +27,7 @@ target_link_libraries(spark3d_app
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
+        Qt6::Quick
 )
 
 target_compile_features(spark3d_app PRIVATE cxx_std_20)

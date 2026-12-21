@@ -117,11 +117,6 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     qat->addSeparator();
     addQatBtn(tr("Undo"), QStringLiteral("edit.undo"));
     addQatBtn(tr("Redo"), QStringLiteral("edit.redo"));
-    qat->addSeparator();
-    auto* modeBtn = new QPushButton(tr("Desktop / Tablet"), qat);
-    modeBtn->setStyleSheet(QStringLiteral("padding: 2px 10px; font-weight: 600;"));
-    connect(modeBtn, &QPushButton::clicked, this, &DesktopWorkspace::ModeSwitchRequested);
-    qat->addWidget(modeBtn);
 
     addToolBar(Qt::TopToolBarArea, qat);
     addToolBarBreak(Qt::TopToolBarArea);
@@ -766,7 +761,11 @@ void DesktopWorkspace::BuildPropertyPanel() {
 
 void DesktopWorkspace::ApplyInventorStyle() {
     setStyleSheet(QStringLiteral(R"(
-        QMainWindow { background: #e8ecf1; }
+        QMainWindow { background: #e8ecf1; color: #0f172a; }
+        QLabel { color: #0f172a; }
+        QDoubleSpinBox { color: #0f172a; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 3px; padding: 2px 4px; }
+        QPushButton { color: #0f172a; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 4px 10px; }
+        QPushButton:hover { background: #dbeafe; border-color: #2563eb; }
         QToolBar#InventorQAT {
             background: #1f2937;
             border-bottom: 1px solid #334155;
@@ -839,9 +838,12 @@ void DesktopWorkspace::ApplyInventorStyle() {
         }
         QTreeWidget {
             background: #f8fafc;
+            color: #0f172a;
             border: none;
             font-size: 12px;
         }
+        QTreeWidget::item { color: #0f172a; padding: 2px 0; }
+        QTreeWidget::item:selected { background: #dbeafe; color: #0f172a; }
     )"));
 }
 

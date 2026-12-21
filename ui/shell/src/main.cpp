@@ -1,12 +1,13 @@
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 
 #include <QApplication>
-#include <QSurfaceFormat>
-#include <QTimer>
-#if defined(__ANDROID__)
+#include <QPalette>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
-#else
+#include <QStyleFactory>
+#include <QSurfaceFormat>
+#include <QTimer>
+#if !defined(__ANDROID__)
 #include <QVTKOpenGLNativeWidget.h>
 #endif
 
@@ -14,9 +15,13 @@
 #include <iostream>
 
 int main(int argc, char* argv[]) {
+    // CRITICAL on Windows: QQuickWidget defaults to D3D11, which is incompatible with
+    // QOpenGLWidget / QVTKOpenGLNativeWidget and causes a SOLID BLACK 3D viewport!
+    // Force Qt Quick's RHI scene graph onto OpenGL on ALL platforms.
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+
 #if defined(__ANDROID__)
     // Android GLES 3.0 + Qt Quick OpenGL scene graph for QQuickVTKItem.
-    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     QSurfaceFormat fmt;
     fmt.setRenderableType(QSurfaceFormat::OpenGLES);
     fmt.setMajorVersion(3);
@@ -34,7 +39,22 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("SPARK3D"));
-    app.setApplicationVersion(QStringLiteral("0.1.0"));
+    app.setApplicationVersion(QStringLiteral("0.7.0"));
+
+    // Use Fusion with an explicit Autodesk Inventor light palette so Windows 11 Dark Mode
+    // never renders unreadable white-on-light-gray text inside docks, trees, or dialogs.
+    app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+    QPalette light;
+    light.setColor(QPalette::Window, QColor(232, 236, 241));
+    light.setColor(QPalette::WindowText, QColor(15, 23, 42));
+    light.setColor(QPalette::Base, QColor(248, 250, 252));
+    light.setColor(QPalette::AlternateBase, QColor(238, 242, 246));
+    light.setColor(QPalette::Text, QColor(15, 23, 42));
+    light.setColor(QPalette::Button, QColor(245, 247, 250));
+    light.setColor(QPalette::ButtonText, QColor(15, 23, 42));
+    light.setColor(QPalette::Highlight, QColor(37, 99, 235));
+    light.setColor(QPalette::HighlightedText, Qt::white);
+    app.setPalette(light);
 
     bool selfTest = false;
     for (int i = 1; i < argc; ++i) {
