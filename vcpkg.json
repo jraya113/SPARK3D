@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "spark3d",
-  "version-semver": "0.1.0",
+  "version-semver": "0.7.0",
   "description": "SPARK3D modular C++20 CAD/CAE platform",
   "homepage": "https://github.com/jraya113/SPARK3D",
   "builtin-baseline": "2b79905aad2ce7189465c685f90636347f3ba767",
@@ -9,14 +9,23 @@
     {
       "name": "opencascade",
       "features": [
-        "vtk"
+        {
+          "name": "vtk",
+          "platform": "!android"
+        }
       ]
     },
     {
       "name": "vtk",
       "features": [
-        "opengl",
-        "qt"
+        {
+          "name": "opengl",
+          "platform": "!android"
+        },
+        {
+          "name": "qt",
+          "platform": "!android"
+        }
       ]
     },
     {
