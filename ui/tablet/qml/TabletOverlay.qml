@@ -154,6 +154,11 @@ Item {
                 text: "Delete/Heal"
                 onClicked: tabletBridge.deleteHealSelectedFace()
             }
+            Button {
+                visible: tabletBridge.selectionKind === "face" || tabletBridge.selectionKind === "edge"
+                text: "Align"
+                onClicked: tabletBridge.alignSelected()
+            }
 
             // Edge-specific actions
             Button {

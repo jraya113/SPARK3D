@@ -46,6 +46,7 @@ public:
     Q_INVOKABLE void pushPullSelected(double offsetMm);
     Q_INVOKABLE void offsetSelectedFace(double offsetMm);
     Q_INVOKABLE void deleteHealSelectedFace();
+    Q_INVOKABLE void alignSelected();
     Q_INVOKABLE void filletSelected(double radiusMm);
     Q_INVOKABLE void chamferSelected(double distanceMm);
     Q_INVOKABLE void sketchOnFace();

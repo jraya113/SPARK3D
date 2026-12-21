@@ -87,6 +87,22 @@ if(TARGET spark3d::presentation)
     gtest_discover_tests(spark3d_presentation_tests)
 endif()
 
+if(TARGET spark3d::assembly AND TARGET spark3d::presentation)
+    add_executable(spark3d_v040_tests
+        v040_tests.cpp
+    )
+    target_link_libraries(spark3d_v040_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::assembly
+            spark3d::presentation
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_v040_tests)
+endif()
+
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)
     add_executable(spark3d_cae_tests
         cae_tests.cpp

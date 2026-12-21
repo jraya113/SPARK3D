@@ -367,6 +367,68 @@ std::vector<std::string> PresentationEngine::SyncWithLivingModel(
     return staleStepIds;
 }
 
+std::vector<std::string> PresentationEngine::SyncFromAssemblyInstances(
+    PresentationDocument& doc,
+    const std::vector<assembly::ComponentInstance>& instances,
+    const std::vector<assembly::BomRow>& bom) {
+    doc.partCatalog.clear();
+    doc.partCatalog.reserve(bom.size());
+    for (const auto& row : bom) {
+        PresentationPartInfo info;
+        info.partId = row.partNumber;
+        info.partNumber = row.partNumber;
+        info.partName = row.name.empty() ? row.partNumber : row.name;
+        info.material = row.material;
+        info.quantity = row.quantity;
+        doc.partCatalog.push_back(std::move(info));
+    }
+
+    std::unordered_map<std::string, const assembly::ComponentInstance*> instById;
+    std::unordered_set<std::string> liveIds;
+    instById.reserve(instances.size());
+    liveIds.reserve(instances.size() + bom.size());
+
+    for (const auto& row : bom) {
+        liveIds.insert(row.partNumber);
+    }
+    for (const auto& inst : instances) {
+        instById[inst.instanceId] = &inst;
+        liveIds.insert(inst.instanceId);
+        liveIds.insert(inst.partNumber);
+    }
+
+    std::vector<std::string> staleStepIds;
+    for (auto& step : doc.steps) {
+        bool stale = false;
+        for (auto& ps : step.partStates) {
+            const auto it = instById.find(ps.partId);
+            if (it != instById.end()) {
+                if (ps.transformPath.empty()) {
+                    PartTransformKey baseKey;
+                    baseKey.timeSec = 0.0;
+                    baseKey.translation = it->second->transform.translation;
+                    baseKey.rotationDeg = it->second->transform.rotationDeg;
+                    ps.transformPath.push_back(baseKey);
+                }
+            } else if (liveIds.find(ps.partId) == liveIds.end()) {
+                stale = true;
+            }
+        }
+        if (!stale) {
+            for (const auto& c : step.callouts) {
+                if (!c.partId.empty() && liveIds.find(c.partId) == liveIds.end()) {
+                    stale = true;
+                    break;
+                }
+            }
+        }
+        if (stale) {
+            staleStepIds.push_back(step.id);
+        }
+    }
+    return staleStepIds;
+}
+
 kernel::Result<std::string> PresentationEngine::SerializeJson(const PresentationDocument& doc) {
     try {
         return kernel::Result<std::string>::Success(DocToJson(doc).dump(2));

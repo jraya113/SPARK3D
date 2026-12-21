@@ -9,6 +9,7 @@ endif()
 
 add_subdirectory(kernel)
 add_subdirectory(document)
+add_subdirectory(assembly)
 
 if(SPARK3D_ENABLE_LOCAL_SOLVERS)
     add_subdirectory(solvers)

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/assembly/assembly_types.hpp"
 #include "spark3d/io/io_types.hpp"
 #include "spark3d/presentation/presentation_types.hpp"
 
@@ -23,6 +24,14 @@ public:
     [[nodiscard]] static std::vector<std::string> SyncWithLivingModel(
         PresentationDocument& doc,
         const std::vector<std::string>& activeBodyIds);
+
+    /// Populates partCatalog from BOM rows and links instanced XCAF components into
+    /// presentation steps (seeding base transforms when empty). Returns IDs of any
+    /// steps referencing removed instance IDs or part numbers.
+    [[nodiscard]] static std::vector<std::string> SyncFromAssemblyInstances(
+        PresentationDocument& doc,
+        const std::vector<assembly::ComponentInstance>& instances,
+        const std::vector<assembly::BomRow>& bom);
 
     // --- Serialization (JSON) ---
     [[nodiscard]] static kernel::Result<std::string> SerializeJson(

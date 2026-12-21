@@ -33,6 +33,7 @@ target_link_libraries(spark3d_presentation
         spark3d_compile_options
         spark3d::kernel
         spark3d::io
+        spark3d::assembly
     PRIVATE
         ${SPARK3D_PRES_OCCT_LIBS}
         unofficial::libharu::hpdf

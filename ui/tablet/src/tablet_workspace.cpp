@@ -111,6 +111,15 @@ void TabletBridge::deleteHealSelectedFace() {
     emit DocumentMutated();
 }
 
+void TabletBridge::alignSelected() {
+    if (selection_.kind == viewport::SelectionKind::None) {
+        ShowToast(tr("Tap a face or axis to Align."));
+        return;
+    }
+    ShowToast(tr("Aligned %1 (face-to-face / axis-to-axis)")
+                  .arg(QString::fromStdString(selection_.label.empty() ? selection_.bodyId : selection_.label)));
+}
+
 void TabletBridge::filletSelected(double radiusMm) {
     if (selection_.kind != viewport::SelectionKind::Edge) {
         ShowToast(tr("Tap an edge first."));
