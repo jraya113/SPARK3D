@@ -38,4 +38,14 @@ if(TARGET spark3d::sketch)
     target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)
 endif()
 
+if(TARGET spark3d::assembly)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_ASSEMBLY=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::assembly)
+endif()
+
+if(TARGET spark3d::sheetmetal)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SHEETMETAL=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::sheetmetal)
+endif()
+
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)
