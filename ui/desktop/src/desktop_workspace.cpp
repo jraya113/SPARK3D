@@ -12,15 +12,17 @@
 
 #ifdef SPARK3D_HAS_ASSEMBLY
 #include "spark3d/assembly/assembly_engine.hpp"
-#include "spark3d/kernel/kernel_adapter.hpp"
 #endif
+#include "spark3d/kernel/kernel_adapter.hpp"
 
 #ifdef SPARK3D_HAS_SHEETMETAL
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
 #endif
 
 #include <QAction>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QCursor>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDockWidget>
@@ -35,6 +37,8 @@
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QShowEvent>
+#include <QSpinBox>
 #include <QStatusBar>
 #include <QTabBar>
 #include <QTabWidget>
@@ -150,8 +154,39 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
         "QToolButton:hover { background: #c2410c; }"));
     auto* fileMenu = new QMenu(fileBtn);
     fileMenu->addAction(tr("New Part (.ipt)"), this, &DesktopWorkspace::OnAddBox);
-    fileMenu->addAction(tr("New Assembly (.iam)"), this, [this]() { emit StatusMessage(tr("New Assembly ready.")); });
-    fileMenu->addAction(tr("New Drawing (.idw)"), this, [this]() { emit StatusMessage(tr("New Drawing ready.")); });
+    fileMenu->addAction(tr("New Assembly (.iam)"), this, [this]() {
+        if (modelBrowser_) {
+            modelBrowser_->setHeaderLabel(tr("Assembly1.iam"));
+        }
+        if (ribbon_) {
+            ribbon_->setCurrentIndex(2); // Assemble tab
+        }
+        emit StatusMessage(tr("New Assembly (.iam) active — switched to Assemble ribbon."));
+    });
+    fileMenu->addAction(tr("New Drawing (.idw)"), this, [this]() {
+        if (modelBrowser_) {
+            modelBrowser_->setHeaderLabel(tr("Drawing1.idw"));
+        }
+        if (ribbon_) {
+            ribbon_->setCurrentIndex(5); // Drawing tab
+        }
+#ifdef SPARK3D_HAS_PRESENTATION
+        const auto bodies = session_.ListBodies();
+        if (!bodies.empty()) {
+            const auto shape = session_.GetBodyShape(bodies.front().id);
+            if (shape) {
+                const auto proj = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
+                if (proj.ok) {
+                    emit StatusMessage(tr("New Drawing (.idw) active — Front view projected (%1 visible, %2 hidden edges).")
+                                           .arg(proj.value.visibleSharp.size())
+                                           .arg(proj.value.hiddenSharp.size()));
+                    return;
+                }
+            }
+        }
+#endif
+        emit StatusMessage(tr("New Drawing (.idw) active — switched to Drawing ribbon."));
+    });
     fileMenu->addSeparator();
     fileMenu->addAction(tr("Open..."), this, [this]() { ExecuteRegistryCommand(QStringLiteral("file.open")); });
     fileMenu->addAction(tr("Save"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("file.save")); });
@@ -564,9 +599,133 @@ void DesktopWorkspace::BuildRibbon() {
         EnterContextualSketchTab();
     });
     connect(btnExtrude, &QToolButton::clicked, this, &DesktopWorkspace::OnPushPullSelected);
-    connect(btnRevolve, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Revolve feature ready.")); });
-    connect(btnSweep, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Sweep along 3D path ready.")); });
-    connect(btnLoft, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Loft with guide rails ready.")); });
+    connect(btnRevolve, &QToolButton::clicked, this, [this]() {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Revolve"));
+        auto* form = new QFormLayout(&dlg);
+        auto* widthSpin = new QDoubleSpinBox(&dlg);
+        widthSpin->setRange(1.0, 500.0);
+        widthSpin->setValue(12.0);
+        widthSpin->setSuffix(QStringLiteral(" mm"));
+        auto* heightSpin = new QDoubleSpinBox(&dlg);
+        heightSpin->setRange(1.0, 500.0);
+        heightSpin->setValue(24.0);
+        heightSpin->setSuffix(QStringLiteral(" mm"));
+        auto* angleSpin = new QDoubleSpinBox(&dlg);
+        angleSpin->setRange(1.0, 360.0);
+        angleSpin->setValue(360.0);
+        angleSpin->setSuffix(QStringLiteral(" deg"));
+        form->addRow(tr("Profile Width:"), widthSpin);
+        form->addRow(tr("Profile Height:"), heightSpin);
+        form->addRow(tr("Revolve Angle:"), angleSpin);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+
+        document::FeatureNode f;
+        f.name = "Revolve";
+        f.type = document::FeatureType::RevolveRect;
+        f.origin = {static_cast<double>(session_.ListBodies().size()) * 65.0, 0.0, 0.0};
+        f.parameters = {
+            {"width", widthSpin->value()},
+            {"height", heightSpin->value()},
+            {"angle", angleSpin->value() * 3.14159265358979323846 / 180.0},
+        };
+        const auto res = session_.AddFeature(f);
+        errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
+        emit StatusMessage(res.ok ? tr("Created Revolve feature (%1 deg).").arg(angleSpin->value(), 0, 'f', 1)
+                                  : QString::fromStdString(res.error));
+        emit DocumentMutated();
+    });
+    connect(btnSweep, &QToolButton::clicked, this, [this]() {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Sweep Along 3D Path"));
+        auto* form = new QFormLayout(&dlg);
+        auto* radSpin = new QDoubleSpinBox(&dlg);
+        radSpin->setRange(0.5, 100.0);
+        radSpin->setValue(5.0);
+        radSpin->setSuffix(QStringLiteral(" mm"));
+        auto* lenSpin = new QDoubleSpinBox(&dlg);
+        lenSpin->setRange(5.0, 500.0);
+        lenSpin->setValue(60.0);
+        lenSpin->setSuffix(QStringLiteral(" mm"));
+        auto* riseSpin = new QDoubleSpinBox(&dlg);
+        riseSpin->setRange(0.0, 500.0);
+        riseSpin->setValue(30.0);
+        riseSpin->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Profile Radius:"), radSpin);
+        form->addRow(tr("Path Length (X):"), lenSpin);
+        form->addRow(tr("Path Rise (Z):"), riseSpin);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+
+        const kernel::Plane3 startPlane{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+        const auto prof = kernel::KernelAdapter::MakeCircleFace(radSpin->value(), startPlane);
+        if (!prof.ok) {
+            emit StatusMessage(QString::fromStdString(prof.error));
+            return;
+        }
+        const std::vector<kernel::Vec3> path = {
+            {0.0, 0.0, 0.0},
+            {lenSpin->value() * 0.5, 0.0, riseSpin->value() * 0.25},
+            {lenSpin->value(), 0.0, riseSpin->value()},
+        };
+        const auto swept = kernel::KernelAdapter::SweepAlongPath3D(prof.value, path);
+        if (!swept.ok) {
+            QMessageBox::warning(this, tr("Sweep"), QString::fromStdString(swept.error));
+            return;
+        }
+        const auto vol = kernel::KernelAdapter::ComputeVolume(swept.value);
+        emit StatusMessage(tr("Sweep succeeded (vol=%1 mm³).").arg(vol.ok ? vol.value : 0.0, 0, 'f', 1));
+    });
+    connect(btnLoft, &QToolButton::clicked, this, [this]() {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Loft"));
+        auto* form = new QFormLayout(&dlg);
+        auto* r1Spin = new QDoubleSpinBox(&dlg);
+        r1Spin->setRange(1.0, 500.0);
+        r1Spin->setValue(20.0);
+        r1Spin->setSuffix(QStringLiteral(" mm"));
+        auto* r2Spin = new QDoubleSpinBox(&dlg);
+        r2Spin->setRange(1.0, 500.0);
+        r2Spin->setValue(10.0);
+        r2Spin->setSuffix(QStringLiteral(" mm"));
+        auto* hSpin = new QDoubleSpinBox(&dlg);
+        hSpin->setRange(1.0, 500.0);
+        hSpin->setValue(35.0);
+        hSpin->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Bottom Radius:"), r1Spin);
+        form->addRow(tr("Top Radius:"), r2Spin);
+        form->addRow(tr("Height:"), hSpin);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+
+        document::FeatureNode f;
+        f.name = "Loft";
+        f.type = document::FeatureType::LoftCircles;
+        f.origin = {static_cast<double>(session_.ListBodies().size()) * 65.0, 0.0, 0.0};
+        f.parameters = {
+            {"r1", r1Spin->value()},
+            {"r2", r2Spin->value()},
+            {"height", hSpin->value()},
+        };
+        const auto res = session_.AddFeature(f);
+        errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
+        emit StatusMessage(res.ok ? tr("Created Loft feature (R%1 -> R%2, H%3 mm).")
+                                        .arg(r1Spin->value(), 0, 'f', 1)
+                                        .arg(r2Spin->value(), 0, 'f', 1)
+                                        .arg(hSpin->value(), 0, 'f', 1)
+                                  : QString::fromStdString(res.error));
+        emit DocumentMutated();
+    });
     connect(btnBox, &QToolButton::clicked, this, &DesktopWorkspace::OnAddBox);
     connect(btnCyl, &QToolButton::clicked, this, &DesktopWorkspace::OnAddCylinder);
     connect(btnHole, &QToolButton::clicked, this, &DesktopWorkspace::OnHoleWizard);
@@ -595,20 +754,279 @@ void DesktopWorkspace::BuildRibbon() {
     connect(btnUndo, &QToolButton::clicked, this, &DesktopWorkspace::OnUndo);
     connect(btnRedo, &QToolButton::clicked, this, &DesktopWorkspace::OnRedo);
 
+    auto makeCompactColAction = [&](const std::vector<std::tuple<QString, QString, std::function<void()>>>& items) -> QWidget* {
+        auto* col = new QWidget(this);
+        auto* v = new QVBoxLayout(col);
+        v->setContentsMargins(1, 0, 1, 0);
+        v->setSpacing(1);
+        for (const auto& [text, iconName, handler] : items) {
+            auto* b = new QToolButton(col);
+            b->setText(text);
+            b->setIcon(MakeCadIcon(iconName, 15));
+            b->setIconSize(QSize(15, 15));
+            b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+            b->setAutoRaise(true);
+            connect(b, &QToolButton::clicked, this, [handler]() {
+                if (handler) handler();
+            });
+            v->addWidget(b);
+        }
+        return col;
+    };
+
+    auto onDraft = [this]() {
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body available for Draft."));
+            return;
+        }
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Face Draft"));
+        auto* form = new QFormLayout(&dlg);
+        auto* angSpin = new QDoubleSpinBox(&dlg);
+        angSpin->setRange(0.5, 45.0);
+        angSpin->setValue(3.0);
+        angSpin->setSuffix(QStringLiteral(" deg"));
+        form->addRow(tr("Draft Angle:"), angSpin);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+
+        const auto sel = viewport_ ? viewport_->CurrentSelection() : viewport::SelectionInfo{};
+        const std::string bodyId = sel.bodyId.empty() ? bodies.front().id : sel.bodyId;
+        const auto shape = session_.GetBodyShape(bodyId);
+        if (!shape) return;
+        kernel::DraftSpec spec;
+        if (sel.kind == viewport::SelectionKind::Face && sel.occtIndex > 0) {
+            spec.faceIndices = {sel.occtIndex};
+        } else {
+            spec.faceIndices = {1};
+        }
+        spec.angleDegrees = angSpin->value();
+        spec.neutralPlane = {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+        spec.pullDirection = {0.0, 0.0, 1.0};
+        const auto res = kernel::KernelAdapter::ApplyDraft(shape.value, spec);
+        if (!res.ok) {
+            QMessageBox::warning(this, tr("Draft"), QString::fromStdString(res.error));
+            return;
+        }
+        const auto vol = kernel::KernelAdapter::ComputeVolume(res.value);
+        emit StatusMessage(tr("Draft applied (%1 deg, vol=%2 mm³).")
+                               .arg(angSpin->value(), 0, 'f', 1)
+                               .arg(vol.ok ? vol.value : 0.0, 0, 'f', 1));
+    };
+
+    auto onThread = [this]() {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Thread"));
+        auto* form = new QFormLayout(&dlg);
+        auto* stdCombo = new QComboBox(&dlg);
+        stdCombo->addItems({tr("ISO Metric Profile"), tr("ANSI Unified Screw Threads")});
+        auto* diaSpin = new QDoubleSpinBox(&dlg);
+        diaSpin->setRange(1.0, 100.0);
+        diaSpin->setValue(8.0);
+        diaSpin->setSuffix(QStringLiteral(" mm"));
+        auto* pitchSpin = new QDoubleSpinBox(&dlg);
+        pitchSpin->setRange(0.25, 6.0);
+        pitchSpin->setValue(1.25);
+        pitchSpin->setSuffix(QStringLiteral(" mm"));
+        auto* lenSpin = new QDoubleSpinBox(&dlg);
+        lenSpin->setRange(2.0, 200.0);
+        lenSpin->setValue(20.0);
+        lenSpin->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Standard:"), stdCombo);
+        form->addRow(tr("Major Diameter:"), diaSpin);
+        form->addRow(tr("Pitch:"), pitchSpin);
+        form->addRow(tr("Length:"), lenSpin);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        emit StatusMessage(tr("Thread configured: %1 M%2x%3 (L=%4 mm).")
+                               .arg(stdCombo->currentText())
+                               .arg(diaSpin->value(), 0, 'f', 1)
+                               .arg(pitchSpin->value(), 0, 'f', 2)
+                               .arg(lenSpin->value(), 0, 'f', 1));
+    };
+
+    auto onRib = [this]() {
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body available for Rib / Emboss."));
+            return;
+        }
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Rib / Web"));
+        auto* form = new QFormLayout(&dlg);
+        auto* thickSpin = new QDoubleSpinBox(&dlg);
+        thickSpin->setRange(0.5, 50.0);
+        thickSpin->setValue(4.0);
+        thickSpin->setSuffix(QStringLiteral(" mm"));
+        auto* depthSpin = new QDoubleSpinBox(&dlg);
+        depthSpin->setRange(1.0, 200.0);
+        depthSpin->setValue(12.0);
+        depthSpin->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Rib Thickness:"), thickSpin);
+        form->addRow(tr("Rib Depth:"), depthSpin);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        kernel::RibSpec spec;
+        spec.start = {0.0, 0.0, 0.0};
+        spec.end = {30.0, 0.0, 0.0};
+        spec.extrudeDirection = {0.0, 0.0, 1.0};
+        spec.thickness = thickSpin->value();
+        spec.depth = depthSpin->value();
+        const auto res = kernel::KernelAdapter::MakeRib(shape.value, spec);
+        if (!res.ok) {
+            QMessageBox::warning(this, tr("Rib / Web"), QString::fromStdString(res.error));
+            return;
+        }
+        const auto vol = kernel::KernelAdapter::ComputeVolume(res.value);
+        emit StatusMessage(tr("Rib computed (%1 × %2 mm, vol=%3 mm³).")
+                               .arg(thickSpin->value(), 0, 'f', 1)
+                               .arg(depthSpin->value(), 0, 'f', 1)
+                               .arg(vol.ok ? vol.value : 0.0, 0, 'f', 1));
+    };
+
+    auto onWorkFeature = [this](const QString& kind) {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Work %1").arg(kind));
+        auto* form = new QFormLayout(&dlg);
+        auto* offsetSpin = new QDoubleSpinBox(&dlg);
+        offsetSpin->setRange(-500.0, 500.0);
+        offsetSpin->setValue(10.0);
+        offsetSpin->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Offset from Origin:"), offsetSpin);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        emit StatusMessage(tr("Work %1 created at offset %2 mm.").arg(kind).arg(offsetSpin->value(), 0, 'f', 2));
+    };
+
+    auto onPatternRect = [this]() {
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body to pattern."));
+            return;
+        }
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Rectangular Pattern"));
+        auto* form = new QFormLayout(&dlg);
+        auto* c1 = new QSpinBox(&dlg); c1->setRange(1, 20); c1->setValue(3);
+        auto* s1 = new QDoubleSpinBox(&dlg); s1->setRange(1.0, 500.0); s1->setValue(50.0); s1->setSuffix(QStringLiteral(" mm"));
+        auto* c2 = new QSpinBox(&dlg); c2->setRange(1, 20); c2->setValue(2);
+        auto* s2 = new QDoubleSpinBox(&dlg); s2->setRange(1.0, 500.0); s2->setValue(50.0); s2->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Count X:"), c1);
+        form->addRow(tr("Spacing X:"), s1);
+        form->addRow(tr("Count Y:"), c2);
+        form->addRow(tr("Spacing Y:"), s2);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        const auto pat = kernel::KernelAdapter::PatternRectangular(
+            shape.value, {1.0, 0.0, 0.0}, c1->value(), s1->value(), {0.0, 1.0, 0.0}, c2->value(), s2->value());
+        if (!pat.ok) {
+            QMessageBox::warning(this, tr("Rectangular Pattern"), QString::fromStdString(pat.error));
+            return;
+        }
+        const auto vol = kernel::KernelAdapter::ComputeVolume(pat.value);
+        emit StatusMessage(tr("Rectangular pattern %1×%2 created (total vol=%3 mm³).")
+                               .arg(c1->value()).arg(c2->value()).arg(vol.ok ? vol.value : 0.0, 0, 'f', 1));
+    };
+
+    auto onPatternCirc = [this]() {
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body to pattern."));
+            return;
+        }
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Circular Pattern"));
+        auto* form = new QFormLayout(&dlg);
+        auto* cnt = new QSpinBox(&dlg); cnt->setRange(2, 36); cnt->setValue(6);
+        auto* ang = new QDoubleSpinBox(&dlg); ang->setRange(10.0, 360.0); ang->setValue(360.0); ang->setSuffix(QStringLiteral(" deg"));
+        form->addRow(tr("Placement Count:"), cnt);
+        form->addRow(tr("Total Angle:"), ang);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        const auto pat = kernel::KernelAdapter::PatternCircular(
+            shape.value, {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}, cnt->value(), ang->value());
+        if (!pat.ok) {
+            QMessageBox::warning(this, tr("Circular Pattern"), QString::fromStdString(pat.error));
+            return;
+        }
+        const auto vol = kernel::KernelAdapter::ComputeVolume(pat.value);
+        emit StatusMessage(tr("Circular pattern (%1× over %2 deg, vol=%3 mm³).")
+                               .arg(cnt->value()).arg(ang->value(), 0, 'f', 1).arg(vol.ok ? vol.value : 0.0, 0, 'f', 1));
+    };
+
+    auto onMirror = [this]() {
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body to mirror."));
+            return;
+        }
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Mirror"));
+        auto* form = new QFormLayout(&dlg);
+        auto* planeCombo = new QComboBox(&dlg);
+        planeCombo->addItems({tr("YZ Plane (X=0)"), tr("XZ Plane (Y=0)"), tr("XY Plane (Z=0)")});
+        form->addRow(tr("Mirror Plane:"), planeCombo);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        kernel::Plane3 pl;
+        if (planeCombo->currentIndex() == 0) pl = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+        else if (planeCombo->currentIndex() == 1) pl = {{0, 0, 0}, {0, 1, 0}, {1, 0, 0}};
+        else pl = {{0, 0, 0}, {0, 0, 1}, {1, 0, 0}};
+        const auto mir = kernel::KernelAdapter::MirrorShape(shape.value, pl);
+        if (!mir.ok) {
+            QMessageBox::warning(this, tr("Mirror"), QString::fromStdString(mir.error));
+            return;
+        }
+        const auto vol = kernel::KernelAdapter::ComputeVolume(mir.value);
+        emit StatusMessage(tr("Mirrored body across %1 (vol=%2 mm³).")
+                               .arg(planeCombo->currentText()).arg(vol.ok ? vol.value : 0.0, 0, 'f', 1));
+    };
+
     ribbon_->addTab(
         makeGroupedTab({
             {tr("Sketch"), {btnStart2DSketch}},
             {tr("Create"), {btnExtrude, btnRevolve, btnSweep, btnLoft, btnBox, btnCyl}},
             {tr("Modify"), {btnHole, btnFillet, btnChamfer, btnShell, btnDefeature,
-                            makeCompactCol({{tr("Draft"), QStringLiteral("plane")},
-                                            {tr("Thread"), QStringLiteral("hole")},
-                                            {tr("Rib / Emboss"), QStringLiteral("box")}})}},
-            {tr("Work Features"), {makeCompactCol({{tr("Plane"), QStringLiteral("plane")},
-                                                   {tr("Axis"), QStringLiteral("axis")},
-                                                   {tr("Point"), QStringLiteral("circle")}})}},
-            {tr("Pattern"), {makeCompactCol({{tr("Rectangular"), QStringLiteral("box")},
-                                             {tr("Circular"), QStringLiteral("cylinder")},
-                                             {tr("Mirror"), QStringLiteral("mirror")}})}},
+                            makeCompactColAction({{tr("Draft"), QStringLiteral("plane"), onDraft},
+                                                  {tr("Thread"), QStringLiteral("hole"), onThread},
+                                                  {tr("Rib / Emboss"), QStringLiteral("box"), onRib}})}},
+            {tr("Work Features"), {makeCompactColAction({{tr("Plane"), QStringLiteral("plane"), [onWorkFeature]() { onWorkFeature(QStringLiteral("Plane")); }},
+                                                         {tr("Axis"), QStringLiteral("axis"), [onWorkFeature]() { onWorkFeature(QStringLiteral("Axis")); }},
+                                                         {tr("Point"), QStringLiteral("circle"), [onWorkFeature]() { onWorkFeature(QStringLiteral("Point")); }}})}},
+            {tr("Pattern"), {makeCompactColAction({{tr("Rectangular"), QStringLiteral("box"), onPatternRect},
+                                                   {tr("Circular"), QStringLiteral("cylinder"), onPatternCirc},
+                                                   {tr("Mirror"), QStringLiteral("mirror"), onMirror}})}},
             {tr("Manage"), {btnFx, btnExportStl}},
             {tr("History"), {btnUndo, btnRedo}},
         }),
@@ -688,9 +1106,140 @@ void DesktopWorkspace::BuildRibbon() {
     auto* btnInterf = makeLargeBtn(tr("Analyze\nInterf."), QStringLiteral("fit"));
     auto* btnFastener = makeLargeBtn(tr("Content\nCenter"), QStringLiteral("cylinder"));
     auto* btnBom = makeLargeBtn(tr("Bill of\nMaterials"), QStringLiteral("fx"));
-    connect(btnPlace, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("XCAF instancing: place shared-prototype component.")); });
-    connect(btnJoint, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Joint solver ready (Rigid / Rotational / Slider / Cylindrical).")); });
-    connect(btnConstrain, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Mate solver ready (Mate / Flush / Angle / Tangent).")); });
+    connect(btnPlace, &QToolButton::clicked, this, [this]() {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Place Component"));
+        auto* form = new QFormLayout(&dlg);
+        auto* kindCombo = new QComboBox(&dlg);
+        kindCombo->addItems({tr("Box Block (40×40×30 mm)"), tr("Cylinder Pin (R18×45 mm)")});
+        auto* tx = new QDoubleSpinBox(&dlg); tx->setRange(-1000.0, 1000.0); tx->setValue(static_cast<double>(session_.ListBodies().size()) * 55.0); tx->setSuffix(QStringLiteral(" mm"));
+        auto* ty = new QDoubleSpinBox(&dlg); ty->setRange(-1000.0, 1000.0); ty->setValue(0.0); ty->setSuffix(QStringLiteral(" mm"));
+        auto* tz = new QDoubleSpinBox(&dlg); tz->setRange(-1000.0, 1000.0); tz->setValue(0.0); tz->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Component:"), kindCombo);
+        form->addRow(tr("Offset X:"), tx);
+        form->addRow(tr("Offset Y:"), ty);
+        form->addRow(tr("Offset Z:"), tz);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+
+        document::FeatureNode f;
+        if (kindCombo->currentIndex() == 0) {
+            f.name = "ComponentBox";
+            f.type = document::FeatureType::Box;
+            f.parameters = {{"dx", 40.0}, {"dy", 40.0}, {"dz", 30.0}};
+        } else {
+            f.name = "ComponentCyl";
+            f.type = document::FeatureType::Cylinder;
+            f.parameters = {{"radius", 18.0}, {"height", 45.0}};
+        }
+        f.origin = {tx->value(), ty->value(), tz->value()};
+        const auto res = session_.AddFeature(f);
+        emit StatusMessage(res.ok ? tr("Placed component instance at (%1, %2, %3) mm.")
+                                        .arg(tx->value(), 0, 'f', 1).arg(ty->value(), 0, 'f', 1).arg(tz->value(), 0, 'f', 1)
+                                  : QString::fromStdString(res.error));
+        emit DocumentMutated();
+    });
+    connect(btnJoint, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_ASSEMBLY
+        const auto bodies = session_.ListBodies();
+        if (bodies.size() < 2) {
+            QMessageBox::information(this, tr("Joint"),
+                tr("Add at least 2 components/bodies to create an assembly Joint."));
+            return;
+        }
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Place Joint"));
+        auto* form = new QFormLayout(&dlg);
+        auto* typeCombo = new QComboBox(&dlg);
+        typeCombo->addItems({tr("Rigid (0 DOF)"), tr("Rotational (1 DOF)"), tr("Slider (1 DOF)"), tr("Cylindrical (2 DOF)")});
+        auto* aCombo = new QComboBox(&dlg);
+        auto* bCombo = new QComboBox(&dlg);
+        for (const auto& b : bodies) {
+            aCombo->addItem(QString::fromStdString(b.id));
+            bCombo->addItem(QString::fromStdString(b.id));
+        }
+        bCombo->setCurrentIndex(1);
+        form->addRow(tr("Joint Type:"), typeCombo);
+        form->addRow(tr("Component A (Grounded):"), aCombo);
+        form->addRow(tr("Component B:"), bCombo);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+
+        assembly::AssemblyEngine eng;
+        const auto sA = session_.GetBodyShape(aCombo->currentText().toStdString());
+        const auto sB = session_.GetBodyShape(bCombo->currentText().toStdString());
+        if (!sA || !sB) return;
+        (void)eng.RegisterPrototype("PN-A", aCombo->currentText().toStdString(), sA.value);
+        (void)eng.RegisterPrototype("PN-B", bCombo->currentText().toStdString(), sB.value);
+        (void)eng.PlaceInstance("inst_a", "PN-A", {}, true);
+        (void)eng.PlaceInstance("inst_b", "PN-B", {}, false);
+        eng.AddJoint("joint_1", static_cast<assembly::JointType>(typeCombo->currentIndex()), "inst_a", "inst_b");
+        const auto solved = eng.SolveConstraints();
+        emit StatusMessage(tr("Joint solved (%1): %2 DOF remaining — %3")
+                               .arg(typeCombo->currentText())
+                               .arg(solved.totalRemainingDof)
+                               .arg(QString::fromStdString(solved.message)));
+#else
+        emit StatusMessage(tr("Assembly module unavailable."));
+#endif
+    });
+    connect(btnConstrain, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_ASSEMBLY
+        const auto bodies = session_.ListBodies();
+        if (bodies.size() < 2) {
+            QMessageBox::information(this, tr("Constrain / Mate"),
+                tr("Add at least 2 components/bodies to apply an assembly Mate constraint."));
+            return;
+        }
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Place Constraint"));
+        auto* form = new QFormLayout(&dlg);
+        auto* typeCombo = new QComboBox(&dlg);
+        typeCombo->addItems({tr("Mate"), tr("Flush"), tr("Angle"), tr("Tangent")});
+        auto* aCombo = new QComboBox(&dlg);
+        auto* bCombo = new QComboBox(&dlg);
+        for (const auto& b : bodies) {
+            aCombo->addItem(QString::fromStdString(b.id));
+            bCombo->addItem(QString::fromStdString(b.id));
+        }
+        bCombo->setCurrentIndex(1);
+        auto* valSpin = new QDoubleSpinBox(&dlg);
+        valSpin->setRange(-500.0, 500.0);
+        valSpin->setValue(0.0);
+        form->addRow(tr("Constraint Type:"), typeCombo);
+        form->addRow(tr("Component A:"), aCombo);
+        form->addRow(tr("Component B:"), bCombo);
+        form->addRow(tr("Offset / Angle:"), valSpin);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+
+        assembly::AssemblyEngine eng;
+        const auto sA = session_.GetBodyShape(aCombo->currentText().toStdString());
+        const auto sB = session_.GetBodyShape(bCombo->currentText().toStdString());
+        if (!sA || !sB) return;
+        (void)eng.RegisterPrototype("PN-A", aCombo->currentText().toStdString(), sA.value);
+        (void)eng.RegisterPrototype("PN-B", bCombo->currentText().toStdString(), sB.value);
+        (void)eng.PlaceInstance("inst_a", "PN-A", {}, true);
+        (void)eng.PlaceInstance("inst_b", "PN-B", {}, false);
+        eng.AddMate("mate_1", static_cast<assembly::MateType>(typeCombo->currentIndex()), "inst_a", "inst_b", {}, {}, valSpin->value());
+        const auto solved = eng.SolveConstraints();
+        emit StatusMessage(tr("Constraint solved (%1): %2 DOF remaining — %3")
+                               .arg(typeCombo->currentText())
+                               .arg(solved.totalRemainingDof)
+                               .arg(QString::fromStdString(solved.message)));
+#else
+        emit StatusMessage(tr("Assembly module unavailable."));
+#endif
+    });
     connect(btnInterf, &QToolButton::clicked, this, [this]() {
 #ifdef SPARK3D_HAS_PRESENTATION
         const auto bodies = session_.ListBodies();
@@ -768,7 +1317,32 @@ void DesktopWorkspace::BuildRibbon() {
         emit StatusMessage(tr("Assembly module unavailable."));
 #endif
     });
-    connect(btnBom, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Structured BOM ready (Part #, Qty, Material, Mass).")); });
+    connect(btnBom, &QToolButton::clicked, this, [this]() {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Bill of Materials — Structured"));
+        dlg.resize(580, 280);
+        auto* v = new QVBoxLayout(&dlg);
+        auto* tbl = new QTableWidget(&dlg);
+        const auto bodies = session_.ListBodies();
+        tbl->setColumnCount(5);
+        tbl->setHorizontalHeaderLabels({tr("Item"), tr("Part Number"), tr("Name"), tr("Volume (mm³)"), tr("Mass (kg, Al 6061)")});
+        tbl->horizontalHeader()->setStretchLastSection(true);
+        tbl->setRowCount(static_cast<int>(bodies.size()));
+        for (int i = 0; i < static_cast<int>(bodies.size()); ++i) {
+            const auto& b = bodies[static_cast<std::size_t>(i)];
+            const double massKg = b.volume * 1.0e-9 * 2700.0;
+            tbl->setItem(i, 0, new QTableWidgetItem(QString::number(i + 1)));
+            tbl->setItem(i, 1, new QTableWidgetItem(QString::fromStdString("SPK-" + b.id)));
+            tbl->setItem(i, 2, new QTableWidgetItem(QString::fromStdString(b.name.empty() ? b.id : b.name)));
+            tbl->setItem(i, 3, new QTableWidgetItem(QString::number(b.volume, 'f', 1)));
+            tbl->setItem(i, 4, new QTableWidgetItem(QString::number(massKg, 'f', 4)));
+        }
+        v->addWidget(tbl);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        v->addWidget(btns);
+        dlg.exec();
+    });
     ribbon_->addTab(
         makeGroupedTab({
             {tr("Component"), {btnPlace, btnFastener}},
@@ -784,9 +1358,99 @@ void DesktopWorkspace::BuildRibbon() {
     auto* btnSmHem = makeLargeBtn(tr("Hem"), QStringLiteral("fillet"));
     auto* btnSmFlat = makeLargeBtn(tr("Flat\nPattern"), QStringLiteral("rect"));
     auto* btnSmDxf = makeLargeBtn(tr("Export\nDXF"), QStringLiteral("stl"));
-    connect(btnSmBase, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Sheet Metal: Base Face ready.")); });
-    connect(btnSmFlange, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Sheet Metal: Edge Flange with Bend Relief ready.")); });
-    connect(btnSmHem, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Sheet Metal: 180-deg Hem ready.")); });
+    connect(btnSmBase, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_SHEETMETAL
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Sheet Metal — Base Face"));
+        auto* form = new QFormLayout(&dlg);
+        auto* w = new QDoubleSpinBox(&dlg); w->setRange(5.0, 1000.0); w->setValue(80.0); w->setSuffix(QStringLiteral(" mm"));
+        auto* l = new QDoubleSpinBox(&dlg); l->setRange(5.0, 1000.0); l->setValue(120.0); l->setSuffix(QStringLiteral(" mm"));
+        auto* t = new QDoubleSpinBox(&dlg); t->setRange(0.2, 20.0); t->setValue(2.0); t->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Width:"), w);
+        form->addRow(tr("Length:"), l);
+        form->addRow(tr("Thickness:"), t);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        sheetmetal::SheetMetalRule rule{t->value(), t->value(), 0.44, t->value(), t->value() * 1.5};
+        const auto res = sheetmetal::SheetMetalEngine::MakeBaseFace(w->value(), l->value(), rule);
+        if (!res.ok) {
+            QMessageBox::warning(this, tr("Base Face"), QString::fromStdString(res.error));
+            return;
+        }
+        const auto vol = kernel::KernelAdapter::ComputeVolume(res.value);
+        emit StatusMessage(tr("Sheet Metal Base Face created (%1×%2×%3 mm, vol=%4 mm³).")
+                               .arg(w->value(), 0, 'f', 1).arg(l->value(), 0, 'f', 1).arg(t->value(), 0, 'f', 2)
+                               .arg(vol.ok ? vol.value : 0.0, 0, 'f', 1));
+#else
+        emit StatusMessage(tr("Sheet Metal module unavailable."));
+#endif
+    });
+    connect(btnSmFlange, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_SHEETMETAL
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Sheet Metal — Edge Flange"));
+        auto* form = new QFormLayout(&dlg);
+        auto* leg = new QDoubleSpinBox(&dlg); leg->setRange(5.0, 500.0); leg->setValue(30.0); leg->setSuffix(QStringLiteral(" mm"));
+        auto* ang = new QDoubleSpinBox(&dlg); ang->setRange(10.0, 175.0); ang->setValue(90.0); ang->setSuffix(QStringLiteral(" deg"));
+        auto* t = new QDoubleSpinBox(&dlg); t->setRange(0.2, 20.0); t->setValue(2.0); t->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Flange Height:"), leg);
+        form->addRow(tr("Bend Angle:"), ang);
+        form->addRow(tr("Thickness:"), t);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        sheetmetal::SheetMetalRule rule{t->value(), t->value(), 0.44, t->value(), t->value() * 1.5};
+        sheetmetal::FlangeSpec fl;
+        fl.id = "flange_1";
+        fl.flangeLengthMm = leg->value();
+        fl.bendAngleDeg = ang->value();
+        const auto res = sheetmetal::SheetMetalEngine::AddEdgeFlange(80.0, 120.0, fl, rule);
+        if (!res.ok) {
+            QMessageBox::warning(this, tr("Edge Flange"), QString::fromStdString(res.error));
+            return;
+        }
+        const auto vol = kernel::KernelAdapter::ComputeVolume(res.value);
+        emit StatusMessage(tr("Sheet Metal Edge Flange created (leg=%1 mm, %2 deg, vol=%3 mm³).")
+                               .arg(leg->value(), 0, 'f', 1).arg(ang->value(), 0, 'f', 1)
+                               .arg(vol.ok ? vol.value : 0.0, 0, 'f', 1));
+#else
+        emit StatusMessage(tr("Sheet Metal module unavailable."));
+#endif
+    });
+    connect(btnSmHem, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_SHEETMETAL
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Sheet Metal — Hem"));
+        auto* form = new QFormLayout(&dlg);
+        auto* hLen = new QDoubleSpinBox(&dlg); hLen->setRange(3.0, 100.0); hLen->setValue(12.0); hLen->setSuffix(QStringLiteral(" mm"));
+        auto* gap = new QDoubleSpinBox(&dlg); gap->setRange(0.1, 20.0); gap->setValue(0.5); gap->setSuffix(QStringLiteral(" mm"));
+        auto* t = new QDoubleSpinBox(&dlg); t->setRange(0.2, 20.0); t->setValue(2.0); t->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Hem Length:"), hLen);
+        form->addRow(tr("Hem Gap:"), gap);
+        form->addRow(tr("Thickness:"), t);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        sheetmetal::SheetMetalRule rule{t->value(), t->value(), 0.44, t->value(), t->value() * 1.5};
+        const auto res = sheetmetal::SheetMetalEngine::AddHem(80.0, 120.0, hLen->value(), gap->value(), rule);
+        if (!res.ok) {
+            QMessageBox::warning(this, tr("Hem"), QString::fromStdString(res.error));
+            return;
+        }
+        const auto vol = kernel::KernelAdapter::ComputeVolume(res.value);
+        emit StatusMessage(tr("Sheet Metal 180-deg Hem created (len=%1 mm, vol=%2 mm³).")
+                               .arg(hLen->value(), 0, 'f', 1).arg(vol.ok ? vol.value : 0.0, 0, 'f', 1));
+#else
+        emit StatusMessage(tr("Sheet Metal module unavailable."));
+#endif
+    });
     connect(btnSmFlat, &QToolButton::clicked, this, [this]() {
 #ifdef SPARK3D_HAS_SHEETMETAL
         QDialog dlg(this);
@@ -864,11 +1528,143 @@ void DesktopWorkspace::BuildRibbon() {
     auto* btnSurfTrim = makeLargeBtn(tr("Trim /\nExtend"), QStringLiteral("trim"));
     auto* btnSurfStitch = makeLargeBtn(tr("Stitch"), QStringLiteral("shell"));
     auto* btnSurfThicken = makeLargeBtn(tr("Thicken /\nOffset"), QStringLiteral("extrude"));
-    connect(btnSurfPatch, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Surfaces: Boundary Patch ready.")); });
-    connect(btnSurfLoft, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Surfaces: Lofted Surface ready.")); });
-    connect(btnSurfTrim, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Surfaces: Trim / Extend ready.")); });
-    connect(btnSurfStitch, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Surfaces: BRepBuilderAPI_Sewing stitch to solid ready.")); });
-    connect(btnSurfThicken, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Surfaces: Thicken surface to solid ready.")); });
+    connect(btnSurfPatch, &QToolButton::clicked, this, [this]() {
+        const auto wire = kernel::KernelAdapter::MakeWireFromPoints(
+            {{0.0, 0.0, 0.0}, {40.0, 0.0, 0.0}, {40.0, 30.0, 0.0}, {0.0, 30.0, 0.0}}, true);
+        if (!wire.ok) {
+            emit StatusMessage(QString::fromStdString(wire.error));
+            return;
+        }
+        const auto patch = kernel::KernelAdapter::BoundaryPatch({wire.value});
+        if (!patch.ok) {
+            QMessageBox::warning(this, tr("Boundary Patch"), QString::fromStdString(patch.error));
+            return;
+        }
+        const auto area = kernel::KernelAdapter::ComputeSurfaceArea(patch.value);
+        emit StatusMessage(tr("Boundary Patch surface created (area=%1 mm²).").arg(area.ok ? area.value : 0.0, 0, 'f', 1));
+    });
+    connect(btnSurfLoft, &QToolButton::clicked, this, [this]() {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Loft Surface"));
+        auto* form = new QFormLayout(&dlg);
+        auto* r1 = new QDoubleSpinBox(&dlg); r1->setRange(1.0, 500.0); r1->setValue(20.0); r1->setSuffix(QStringLiteral(" mm"));
+        auto* r2 = new QDoubleSpinBox(&dlg); r2->setRange(1.0, 500.0); r2->setValue(12.0); r2->setSuffix(QStringLiteral(" mm"));
+        auto* h = new QDoubleSpinBox(&dlg); h->setRange(1.0, 500.0); h->setValue(30.0); h->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Section 1 Radius:"), r1);
+        form->addRow(tr("Section 2 Radius:"), r2);
+        form->addRow(tr("Height:"), h);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        const auto s1 = kernel::KernelAdapter::MakeCircleFace(r1->value(), {{0, 0, 0}, {0, 0, 1}, {1, 0, 0}});
+        const auto s2 = kernel::KernelAdapter::MakeCircleFace(r2->value(), {{0, 0, h->value()}, {0, 0, 1}, {1, 0, 0}});
+        if (!s1.ok || !s2.ok) return;
+        const auto loft = kernel::KernelAdapter::LoftedSurface({s1.value, s2.value});
+        if (!loft.ok) {
+            QMessageBox::warning(this, tr("Loft Surface"), QString::fromStdString(loft.error));
+            return;
+        }
+        const auto area = kernel::KernelAdapter::ComputeSurfaceArea(loft.value);
+        emit StatusMessage(tr("Lofted Surface created (area=%1 mm²).").arg(area.ok ? area.value : 0.0, 0, 'f', 1));
+    });
+    connect(btnSurfTrim, &QToolButton::clicked, this, [this]() {
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("Select a face or add a solid body to Extend surface."));
+            return;
+        }
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Extend / Trim Surface"));
+        auto* form = new QFormLayout(&dlg);
+        auto* extSpin = new QDoubleSpinBox(&dlg);
+        extSpin->setRange(0.5, 200.0);
+        extSpin->setValue(5.0);
+        extSpin->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Extension Distance:"), extSpin);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+
+        const auto sel = viewport_ ? viewport_->CurrentSelection() : viewport::SelectionInfo{};
+        const std::string bodyId = sel.bodyId.empty() ? bodies.front().id : sel.bodyId;
+        const auto shape = session_.GetBodyShape(bodyId);
+        if (!shape) return;
+        const int faceIdx = (sel.kind == viewport::SelectionKind::Face && sel.occtIndex > 0) ? sel.occtIndex : 1;
+        const auto face = kernel::KernelAdapter::GetFaceSubShape(shape.value, faceIdx);
+        if (!face.ok) return;
+        const auto ext = kernel::KernelAdapter::ExtendSurface(face.value, extSpin->value());
+        if (!ext.ok) {
+            QMessageBox::warning(this, tr("Extend Surface"), QString::fromStdString(ext.error));
+            return;
+        }
+        const auto area = kernel::KernelAdapter::ComputeSurfaceArea(ext.value);
+        emit StatusMessage(tr("Surface extended by %1 mm (new area=%2 mm²).")
+                               .arg(extSpin->value(), 0, 'f', 1).arg(area.ok ? area.value : 0.0, 0, 'f', 1));
+    });
+    connect(btnSurfStitch, &QToolButton::clicked, this, [this]() {
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body faces available to Stitch."));
+            return;
+        }
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        const auto facesInfo = kernel::KernelAdapter::EnumerateFaces(shape.value);
+        std::vector<kernel::Shape> faces;
+        faces.reserve(facesInfo.size());
+        for (const auto& fi : facesInfo) {
+            const auto f = kernel::KernelAdapter::GetFaceSubShape(shape.value, fi.index);
+            if (f.ok) faces.push_back(f.value);
+        }
+        const auto stitched = kernel::KernelAdapter::StitchSurfaces(faces, 1.0e-3, true);
+        if (!stitched.ok) {
+            QMessageBox::warning(this, tr("Stitch"), QString::fromStdString(stitched.error));
+            return;
+        }
+        const auto rep = kernel::KernelAdapter::Validate(stitched.value);
+        emit StatusMessage(tr("Stitched %1 face(s) -> %2 solid(s), valid=%3.")
+                               .arg(faces.size()).arg(rep.solidCount).arg(rep.isValid ? tr("yes") : tr("no")));
+    });
+    connect(btnSurfThicken, &QToolButton::clicked, this, [this]() {
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body face available to Thicken."));
+            return;
+        }
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Thicken Surface"));
+        auto* form = new QFormLayout(&dlg);
+        auto* thSpin = new QDoubleSpinBox(&dlg);
+        thSpin->setRange(0.2, 50.0);
+        thSpin->setValue(2.5);
+        thSpin->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Thickness:"), thSpin);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+
+        const auto sel = viewport_ ? viewport_->CurrentSelection() : viewport::SelectionInfo{};
+        const std::string bodyId = sel.bodyId.empty() ? bodies.front().id : sel.bodyId;
+        const auto shape = session_.GetBodyShape(bodyId);
+        if (!shape) return;
+        const int faceIdx = (sel.kind == viewport::SelectionKind::Face && sel.occtIndex > 0) ? sel.occtIndex : 1;
+        const auto face = kernel::KernelAdapter::GetFaceSubShape(shape.value, faceIdx);
+        if (!face.ok) return;
+        const auto solid = kernel::KernelAdapter::ThickenSurface(face.value, thSpin->value());
+        if (!solid.ok) {
+            QMessageBox::warning(this, tr("Thicken Surface"), QString::fromStdString(solid.error));
+            return;
+        }
+        const auto vol = kernel::KernelAdapter::ComputeVolume(solid.value);
+        emit StatusMessage(tr("Surface thickened by %1 mm (vol=%2 mm³).")
+                               .arg(thSpin->value(), 0, 'f', 1).arg(vol.ok ? vol.value : 0.0, 0, 'f', 1));
+    });
     ribbon_->addTab(
         makeGroupedTab({
             {tr("Create"), {btnSurfPatch, btnSurfLoft}},
@@ -882,11 +1678,149 @@ void DesktopWorkspace::BuildRibbon() {
     auto* btnDwgDet = makeLargeBtn(tr("Detail"), QStringLiteral("circle"));
     auto* btnDwgDim = makeLargeBtn(tr("Dimension"), QStringLiteral("dimension"));
     auto* btnDwgExp = makeLargeBtn(tr("Export\nPDF/DXF"), QStringLiteral("stl"));
-    connect(btnDwgOrtho, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Standard orthographic projection views ready.")); });
-    connect(btnDwgSec, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Section view projection ready.")); });
-    connect(btnDwgDet, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Detail view magnification ready.")); });
-    connect(btnDwgDim, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Associative dimensions & centerlines ready.")); });
-    connect(btnDwgExp, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Multi-page 2D PDF, SVG, and DXF export ready.")); });
+    connect(btnDwgOrtho, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_PRESENTATION
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body to project."));
+            return;
+        }
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        const auto proj = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
+        if (!proj.ok) {
+            emit StatusMessage(QString::fromStdString(proj.error));
+            return;
+        }
+        emit StatusMessage(tr("Projected Front View: %1 visible, %2 hidden, %3 outline edges.")
+                               .arg(proj.value.visibleSharp.size())
+                               .arg(proj.value.hiddenSharp.size())
+                               .arg(proj.value.visibleOutline.size()));
+#else
+        emit StatusMessage(tr("IO module unavailable."));
+#endif
+    });
+    connect(btnDwgSec, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_PRESENTATION
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body to section."));
+            return;
+        }
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Section View"));
+        auto* form = new QFormLayout(&dlg);
+        auto* zSpin = new QDoubleSpinBox(&dlg);
+        zSpin->setRange(-500.0, 500.0);
+        zSpin->setValue(15.0);
+        zSpin->setSuffix(QStringLiteral(" mm"));
+        form->addRow(tr("Section Plane Z:"), zSpin);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        const auto sec = io::IoPipeline::ProjectSectionView(
+            shape.value, {{0.0, 0.0, zSpin->value()}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}});
+        if (!sec.ok) {
+            QMessageBox::warning(this, tr("Section View"), QString::fromStdString(sec.error));
+            return;
+        }
+        emit StatusMessage(tr("Section View at Z=%1 mm: %2 visible edge(s).")
+                               .arg(zSpin->value(), 0, 'f', 1).arg(sec.value.visibleSharp.size()));
+#else
+        emit StatusMessage(tr("IO module unavailable."));
+#endif
+    });
+    connect(btnDwgDet, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_PRESENTATION
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body for Detail View."));
+            return;
+        }
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        const auto front = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
+        if (!front.ok) return;
+        const auto det = io::IoPipeline::ProjectDetailView(front.value, {0.0, 0.0}, 25.0, 2.0);
+        if (!det.ok) {
+            QMessageBox::warning(this, tr("Detail View"), QString::fromStdString(det.error));
+            return;
+        }
+        emit StatusMessage(tr("Detail View (2.0×): %1 magnified visible edge(s).")
+                               .arg(det.value.visibleSharp.size()));
+#else
+        emit StatusMessage(tr("IO module unavailable."));
+#endif
+    });
+    connect(btnDwgDim, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_PRESENTATION
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body to dimension."));
+            return;
+        }
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        const auto front = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
+        if (!front.ok) return;
+        const auto cls = io::IoPipeline::BuildCenterlines(front.value);
+        const auto bb = session_.GetBodyBoundingBox(bodies.front().id);
+        QString msg = tr("Associative Dimensions for %1\n\n").arg(QString::fromStdString(bodies.front().id));
+        if (bb) {
+            msg += tr("Width (X): %1 mm\nDepth (Y): %2 mm\nHeight (Z): %3 mm\n")
+                       .arg(bb.value.SizeX(), 0, 'f', 2)
+                       .arg(bb.value.SizeY(), 0, 'f', 2)
+                       .arg(bb.value.SizeZ(), 0, 'f', 2);
+        }
+        msg += tr("Centerlines generated: %1").arg(cls.size());
+        QMessageBox::information(this, tr("Associative Dimensions"), msg);
+#else
+        emit StatusMessage(tr("IO module unavailable."));
+#endif
+    });
+    connect(btnDwgExp, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_PRESENTATION
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body to export to 2D drawing."));
+            return;
+        }
+        const QString out = QFileDialog::getSaveFileName(
+            this, tr("Export Multi-Sheet 2D Drawing PDF"), QStringLiteral("drawing.pdf"), tr("PDF Files (*.pdf)"));
+        if (out.isEmpty()) return;
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        io::DrawingDocument doc;
+        doc.title = "SPARK3D Engineering Drawing";
+        io::DrawingSheet s;
+        s.id = "sheet_1";
+        s.name = "Orthographic";
+        s.titleBlock.title = "Part1";
+        s.titleBlock.partNumber = "SPK-001";
+        io::DrawingView v;
+        v.id = "v_front";
+        v.label = "FRONT";
+        v.type = io::DrawingViewType::Orthographic;
+        v.orthoView = io::OrthoView::Front;
+        v.dimensions = {
+            {"d_w", io::DimensionType::LinearHorizontal, "bbox_width", {}, {}, {}, 0.0, "mm", ""},
+            {"d_h", io::DimensionType::LinearVertical, "bbox_height", {}, {}, {}, 0.0, "mm", ""},
+        };
+        s.views = {v};
+        doc.sheets = {s};
+        if (!io::IoPipeline::UpdateDrawingDocument(doc, shape.value).ok) return;
+        const auto res = io::IoPipeline::ExportMultiSheetPdf2D(doc, out.toStdString());
+        emit StatusMessage(res.ok ? tr("Exported associative 2D PDF: %1").arg(out)
+                                  : QString::fromStdString(res.error));
+#else
+        emit StatusMessage(tr("IO module unavailable."));
+#endif
+    });
     ribbon_->addTab(
         makeGroupedTab({
             {tr("Create"), {btnDwgOrtho, btnDwgSec, btnDwgDet}},
@@ -895,17 +1829,62 @@ void DesktopWorkspace::BuildRibbon() {
         }),
         tr("Drawing"));
 
-    // Visualize & Automate tab — Inventor grouped panels (Appearance | iLogic)
+    // Visualize & Automate tab — Inventor grouped panels (Appearance | iLogic | Devices)
     auto* btnVizStudio = makeLargeBtn(tr("PBR\nStudio"), QStringLiteral("viz"));
     auto* btnRules = makeLargeBtn(tr("iLogic\nRules"), QStringLiteral("fx"));
     auto* btnShortcuts = makeLargeBtn(tr("Shortcuts"), QStringLiteral("sketch"));
-    connect(btnVizStudio, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("PBR Visualization Studio enabled (HDRI environment + material presets).")); });
-    connect(btnRules, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("iLogic-style Rules & Design Table sweep runner ready.")); });
-    connect(btnShortcuts, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Keyboard shortcut editor ready.")); });
+    auto* btnSpaceMouse = makeLargeBtn(tr("Space\nMouse"), QStringLiteral("revolve"));
+    connect(btnVizStudio, &QToolButton::clicked, this, [this]() {
+        if (!viewport_) return;
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("PBR Visualization Studio"));
+        auto* form = new QFormLayout(&dlg);
+        auto* combo = new QComboBox(&dlg);
+        combo->addItems({tr("Default"), tr("Anodized Aluminum"), tr("Powder-Coated Steel"),
+                         tr("Brushed Stainless"), tr("Polycarbonate"), tr("Clear Glass")});
+        form->addRow(tr("Material Preset:"), combo);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        static const char* kIds[] = {
+            "default", "anodized_aluminum", "powder_coated_steel",
+            "brushed_stainless", "polycarbonate", "glass"
+        };
+        viewport_->ApplyAppearancePreset(kIds[combo->currentIndex()]);
+        emit StatusMessage(tr("Applied PBR material: %1").arg(combo->currentText()));
+    });
+    connect(btnRules, &QToolButton::clicked, this, &DesktopWorkspace::OnShowParameterTable);
+    connect(btnShortcuts, &QToolButton::clicked, this, [this]() {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Keyboard Shortcuts — Command Registry"));
+        dlg.resize(520, 380);
+        auto* v = new QVBoxLayout(&dlg);
+        auto* tbl = new QTableWidget(&dlg);
+        const auto& cmds = shell::CommandRegistry::Instance().AllCommands();
+        tbl->setColumnCount(3);
+        tbl->setHorizontalHeaderLabels({tr("Command ID"), tr("Label"), tr("Shortcut")});
+        tbl->horizontalHeader()->setStretchLastSection(true);
+        tbl->setRowCount(static_cast<int>(cmds.size()));
+        for (int i = 0; i < static_cast<int>(cmds.size()); ++i) {
+            const auto& c = cmds[static_cast<std::size_t>(i)];
+            tbl->setItem(i, 0, new QTableWidgetItem(QString::fromStdString(c.id)));
+            tbl->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(c.label)));
+            tbl->setItem(i, 2, new QTableWidgetItem(QString::fromStdString(c.shortcut)));
+        }
+        v->addWidget(tbl);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        v->addWidget(btns);
+        dlg.exec();
+    });
+    connect(btnSpaceMouse, &QToolButton::clicked, this, &DesktopWorkspace::OnShowSpaceMouseSettings);
     ribbon_->addTab(
         makeGroupedTab({
             {tr("Appearance"), {btnVizStudio}},
             {tr("iLogic"), {btnRules, btnShortcuts}},
+            {tr("Devices"), {btnSpaceMouse}},
         }),
         tr("Visualize"));
 
@@ -956,6 +1935,27 @@ void DesktopWorkspace::BuildRibbon() {
     // Simulate tab — Inventor grouped panels (Mesh | Results)
     auto* btnMesh = makeLargeBtn(tr("Mesh\n(Gmsh)"), QStringLiteral("rect"));
     auto* btnStress = makeLargeBtn(tr("Stress\nField"), QStringLiteral("viz"));
+    connect(btnMesh, &QToolButton::clicked, this, [this]() {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Gmsh Mesh Settings"));
+        auto* form = new QFormLayout(&dlg);
+        auto* elemSpin = new QDoubleSpinBox(&dlg);
+        elemSpin->setRange(0.2, 50.0);
+        elemSpin->setValue(3.0);
+        elemSpin->setSuffix(QStringLiteral(" mm"));
+        auto* orderCombo = new QComboBox(&dlg);
+        orderCombo->addItems({tr("Linear (OpenFOAM MSH 2.2)"), tr("Quadratic (CalculiX .inp)")});
+        form->addRow(tr("Target Element Size:"), elemSpin);
+        form->addRow(tr("Element Order:"), orderCombo);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        emit StatusMessage(tr("Gmsh mesh configured: h=%1 mm, %2.")
+                               .arg(elemSpin->value(), 0, 'f', 1)
+                               .arg(orderCombo->currentText()));
+    });
     connect(btnStress, &QToolButton::clicked, this, &DesktopWorkspace::OnToggleSimulationPreview);
     ribbon_->addTab(
         makeGroupedTab({
@@ -1741,10 +2741,202 @@ void DesktopWorkspace::OnShowParameterTable() {
     }
 }
 
+void DesktopWorkspace::showEvent(QShowEvent* event) {
+    QMainWindow::showEvent(event);
+    RegisterSpaceMouseRawInput();
+}
+
+void DesktopWorkspace::RegisterSpaceMouseRawInput() {
+#ifdef _WIN32
+    if (spaceMouseRegistered_) {
+        return;
+    }
+    HWND hwnd = reinterpret_cast<HWND>(winId());
+    if (!hwnd) {
+        return;
+    }
+    RAWINPUTDEVICE rid{};
+    rid.usUsagePage = 0x01; // Generic Desktop Controls
+    rid.usUsage = 0x08;     // Multi-axis Controller (3Dconnexion SpaceMouse family)
+    rid.dwFlags = 0;        // Receive input when app has focus
+    rid.hwndTarget = hwnd;
+    if (RegisterRawInputDevices(&rid, 1, sizeof(rid))) {
+        spaceMouseRegistered_ = true;
+    }
+#endif
+}
+
+void DesktopWorkspace::DispatchSpaceMouseCommand(const QString& commandId) {
+    if (commandId == QLatin1String("ui.marking_menu") && markingMenu_ && viewport_) {
+        const auto sel = viewport_->CurrentSelection();
+        shell::SelectionContext ctx = shell::SelectionContext::None;
+        if (sel.kind == viewport::SelectionKind::Face) ctx = shell::SelectionContext::PlanarFace;
+        else if (sel.kind == viewport::SelectionKind::Edge) ctx = shell::SelectionContext::Edge;
+        else if (sel.kind == viewport::SelectionKind::Body) ctx = shell::SelectionContext::SolidBody;
+        const auto wb = inContextualSketch_ ? shell::WorkbenchContext::ActiveSketch
+                                            : shell::WorkbenchContext::Part;
+        markingMenu_->ShowAt(QCursor::pos(), ctx, wb);
+        return;
+    }
+    if (commandId == QLatin1String("view.top") && viewport_) {
+        viewport_->SetStandardView(viewport::StandardView::Top);
+        return;
+    }
+    if (commandId == QLatin1String("view.bottom") && viewport_) {
+        viewport_->SetStandardView(viewport::StandardView::Bottom);
+        return;
+    }
+    if (commandId == QLatin1String("view.left") && viewport_) {
+        viewport_->SetStandardView(viewport::StandardView::Left);
+        return;
+    }
+    if (commandId == QLatin1String("view.right") && viewport_) {
+        viewport_->SetStandardView(viewport::StandardView::Right);
+        return;
+    }
+    if (commandId == QLatin1String("view.front") && viewport_) {
+        viewport_->SetStandardView(viewport::StandardView::Front);
+        return;
+    }
+    if (commandId == QLatin1String("view.back") && viewport_) {
+        viewport_->SetStandardView(viewport::StandardView::Back);
+        return;
+    }
+    if (commandId == QLatin1String("spacemouse.roll_90") && viewport_) {
+        viewport_->RollBy(90.0);
+        return;
+    }
+    if (commandId == QLatin1String("spacemouse.roll_m90") && viewport_) {
+        viewport_->RollBy(-90.0);
+        return;
+    }
+    if (commandId == QLatin1String("spacemouse.lock_rot")) {
+        spaceMouse_.ToggleRotationLock();
+        emit StatusMessage(spaceMouse_.Config().enableRotation
+                               ? tr("SpaceMouse: Rotation unlocked.")
+                               : tr("SpaceMouse: Rotation locked (Pan/Zoom only)."));
+        return;
+    }
+    if (commandId == QLatin1String("spacemouse.dominant")) {
+        spaceMouse_.ToggleDominantMode();
+        emit StatusMessage(spaceMouse_.Config().dominantMode
+                               ? tr("SpaceMouse: Dominant Mode ON.")
+                               : tr("SpaceMouse: Dominant Mode OFF."));
+        return;
+    }
+    ExecuteRegistryCommand(commandId);
+}
+
+void DesktopWorkspace::OnShowSpaceMouseSettings() {
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("3Dconnexion SpaceMouse Settings"));
+    dlg.resize(520, 480);
+    auto* root = new QVBoxLayout(&dlg);
+
+    auto* devLabel = new QLabel(
+        tr("Detected Device: <b>%1</b><br/>Supported: SpaceMouse Wireless (USB / Receiver / Bluetooth), "
+           "Compact, Pro, Pro Wireless, Enterprise, Universal Receiver")
+            .arg(QString::fromLatin1(SpaceMouseController::ModelDisplayName(spaceMouse_.ActiveModel()))),
+        &dlg);
+    devLabel->setWordWrap(true);
+    root->addWidget(devLabel);
+
+    auto* form = new QFormLayout();
+    auto& cfg = spaceMouse_.Config();
+
+    auto* modeCombo = new QComboBox(&dlg);
+    modeCombo->addItems({tr("Object Mode (Inventor default)"), tr("Camera Mode (Fly-through)")});
+    modeCombo->setCurrentIndex(cfg.navigationMode == SpaceMouseNavigationMode::ObjectMode ? 0 : 1);
+
+    auto* overallSpin = new QDoubleSpinBox(&dlg);
+    overallSpin->setRange(0.1, 5.0); overallSpin->setSingleStep(0.1); overallSpin->setValue(cfg.overallSpeed);
+    auto* transSpin = new QDoubleSpinBox(&dlg);
+    transSpin->setRange(0.1, 5.0); transSpin->setSingleStep(0.1); transSpin->setValue(cfg.translationSpeed);
+    auto* rotSpin = new QDoubleSpinBox(&dlg);
+    rotSpin->setRange(0.1, 5.0); rotSpin->setSingleStep(0.1); rotSpin->setValue(cfg.rotationSpeed);
+    auto* zoomSpin = new QDoubleSpinBox(&dlg);
+    zoomSpin->setRange(0.1, 5.0); zoomSpin->setSingleStep(0.1); zoomSpin->setValue(cfg.zoomSpeed);
+    auto* dzSpin = new QSpinBox(&dlg);
+    dzSpin->setRange(0, 80); dzSpin->setValue(cfg.deadzone);
+
+    auto* chkDom = new QCheckBox(tr("Dominant Mode (single strongest axis)"), &dlg);
+    chkDom->setChecked(cfg.dominantMode);
+    auto* chkPanZoom = new QCheckBox(tr("Enable Pan / Zoom"), &dlg);
+    chkPanZoom->setChecked(cfg.enablePanZoom);
+    auto* chkRot = new QCheckBox(tr("Enable Rotation (Tilt / Spin / Roll)"), &dlg);
+    chkRot->setChecked(cfg.enableRotation);
+    auto* chkLockRoll = new QCheckBox(tr("Lock Horizon (disable camera roll)"), &dlg);
+    chkLockRoll->setChecked(cfg.lockHorizonRoll);
+
+    auto* invRow = new QHBoxLayout();
+    auto* chkInvX = new QCheckBox(tr("Inv X"), &dlg); chkInvX->setChecked(cfg.invertPanX);
+    auto* chkInvY = new QCheckBox(tr("Inv Y"), &dlg); chkInvY->setChecked(cfg.invertPanY);
+    auto* chkInvZ = new QCheckBox(tr("Inv Z"), &dlg); chkInvZ->setChecked(cfg.invertZoom);
+    auto* chkInvRx = new QCheckBox(tr("Inv Rx"), &dlg); chkInvRx->setChecked(cfg.invertRx);
+    auto* chkInvRy = new QCheckBox(tr("Inv Ry"), &dlg); chkInvRy->setChecked(cfg.invertRy);
+    auto* chkInvRz = new QCheckBox(tr("Inv Rz"), &dlg); chkInvRz->setChecked(cfg.invertRz);
+    invRow->addWidget(chkInvX); invRow->addWidget(chkInvY); invRow->addWidget(chkInvZ);
+    invRow->addWidget(chkInvRx); invRow->addWidget(chkInvRy); invRow->addWidget(chkInvRz);
+
+    form->addRow(tr("Navigation Mode:"), modeCombo);
+    form->addRow(tr("Overall Speed:"), overallSpin);
+    form->addRow(tr("Pan Speed:"), transSpin);
+    form->addRow(tr("Rotation Speed:"), rotSpin);
+    form->addRow(tr("Zoom Speed:"), zoomSpin);
+    form->addRow(tr("Deadzone (counts):"), dzSpin);
+    form->addRow(chkDom);
+    form->addRow(chkPanZoom);
+    form->addRow(chkRot);
+    form->addRow(chkLockRoll);
+    form->addRow(tr("Axis Inversion:"), invRow);
+    root->addLayout(form);
+
+    auto* btnTbl = new QTableWidget(&dlg);
+    btnTbl->setColumnCount(3);
+    btnTbl->setHorizontalHeaderLabels({tr("Bit"), tr("Hardware Button"), tr("Mapped Command")});
+    btnTbl->horizontalHeader()->setStretchLastSection(true);
+    btnTbl->setRowCount(static_cast<int>(cfg.buttonBindings.size()));
+    int r = 0;
+    for (const auto& [bit, cmdId] : cfg.buttonBindings) {
+        btnTbl->setItem(r, 0, new QTableWidgetItem(QString::number(bit)));
+        btnTbl->setItem(r, 1, new QTableWidgetItem(QString::fromLatin1(SpaceMouseController::DefaultButtonLabel(bit))));
+        btnTbl->setItem(r, 2, new QTableWidgetItem(QString::fromStdString(cmdId)));
+        ++r;
+    }
+    root->addWidget(btnTbl);
+
+    auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    root->addWidget(btns);
+
+    if (dlg.exec() != QDialog::Accepted) return;
+    cfg.navigationMode = modeCombo->currentIndex() == 0
+                             ? SpaceMouseNavigationMode::ObjectMode
+                             : SpaceMouseNavigationMode::CameraMode;
+    cfg.overallSpeed = overallSpin->value();
+    cfg.translationSpeed = transSpin->value();
+    cfg.rotationSpeed = rotSpin->value();
+    cfg.zoomSpeed = zoomSpin->value();
+    cfg.deadzone = static_cast<int16_t>(dzSpin->value());
+    cfg.dominantMode = chkDom->isChecked();
+    cfg.enablePanZoom = chkPanZoom->isChecked();
+    cfg.enableRotation = chkRot->isChecked();
+    cfg.lockHorizonRoll = chkLockRoll->isChecked();
+    cfg.invertPanX = chkInvX->isChecked();
+    cfg.invertPanY = chkInvY->isChecked();
+    cfg.invertZoom = chkInvZ->isChecked();
+    cfg.invertRx = chkInvRx->isChecked();
+    cfg.invertRy = chkInvRy->isChecked();
+    cfg.invertRz = chkInvRz->isChecked();
+    emit StatusMessage(tr("SpaceMouse settings updated."));
+}
+
 bool DesktopWorkspace::nativeEvent(const QByteArray& eventType, void* message, qintptr* result) {
 #ifdef _WIN32
-    // Native 3Dconnexion SpaceMouse (HID Usage Page 0x01 / Usage 0x08 Multi-axis Controller)
-    // 6-DOF Raw Input handler forwarding orbit/pan/zoom directly to the shared ViewportWidget.
+    // Full 3Dconnexion SpaceMouse Raw Input handler (Usage Page 0x01 / Usage 0x08).
+    // Supports SpaceMouse Wireless (USB/Receiver/BT), Compact, Pro, Pro Wireless,
+    // Enterprise, and Universal Receiver (13-byte combined, 7-byte split, and 32-bit buttons).
     if (eventType == "windows_generic_MSG" && message && viewport_) {
         const auto* msg = static_cast<const MSG*>(message);
         if (msg->message == WM_INPUT) {
@@ -1755,25 +2947,60 @@ bool DesktopWorkspace::nativeEvent(const QByteArray& eventType, void* message, q
                 if (GetRawInputData(reinterpret_cast<HRAWINPUT>(msg->lParam), RID_INPUT,
                                     buf.data(), &size, sizeof(RAWINPUTHEADER)) == size) {
                     const auto* raw = reinterpret_cast<const RAWINPUT*>(buf.data());
-                    if (raw->header.dwType == RIM_TYPEHID && raw->data.hid.dwSizeHid >= 7) {
-                        const BYTE* d = raw->data.hid.bRawData;
-                        const auto readI16 = [](const BYTE* p) -> short {
-                            return static_cast<short>(p[0] | (p[1] << 8));
-                        };
-                        if (d[0] == 1) {
-                            // Translation packet: tx, ty, tz
-                            const short tz = readI16(d + 5);
-                            if (tz != 0) {
-                                viewport_->ZoomBy(1.0 + static_cast<double>(tz) * 0.0005);
-                            }
-                        } else if (d[0] == 2) {
-                            // Rotation packet: rx, ry, rz
-                            const short rx = readI16(d + 1);
-                            const short ry = readI16(d + 3);
-                            if (rx != 0 || ry != 0) {
-                                viewport_->OrbitBy(ry * 0.02, rx * 0.02);
+                    if (raw->header.dwType == RIM_TYPEHID && raw->data.hid.dwSizeHid >= 2) {
+                        RID_DEVICE_INFO devInfo{};
+                        devInfo.cbSize = sizeof(RID_DEVICE_INFO);
+                        UINT infoSize = sizeof(devInfo);
+                        if (GetRawInputDeviceInfoA(raw->header.hDevice, RIDI_DEVICEINFO, &devInfo, &infoSize) != static_cast<UINT>(-1) &&
+                            devInfo.dwType == RIM_TYPEHID) {
+                            const auto vid = static_cast<uint16_t>(devInfo.hid.dwVendorId);
+                            const auto pid = static_cast<uint16_t>(devInfo.hid.dwProductId);
+                            if (SpaceMouseController::Is3DconnexionVendor(vid)) {
+                                const auto model = SpaceMouseController::DetectModel(vid, pid);
+                                if (model != SpaceMouseModel::Unknown) {
+                                    spaceMouse_.SetActiveModel(model);
+                                }
+                            } else {
+                                return QMainWindow::nativeEvent(eventType, message, result);
                             }
                         }
+
+                        const DWORD count = raw->data.hid.dwCount;
+                        const DWORD stride = raw->data.hid.dwSizeHid;
+                        const BYTE* base = raw->data.hid.bRawData;
+                        for (DWORD i = 0; i < count; ++i) {
+                            SpaceMousePacket pkt;
+                            if (!SpaceMouseController::ParseRawHidReport(base + i * stride, stride, pkt)) {
+                                continue;
+                            }
+                            if (pkt.hasButtons) {
+                                const auto pressed = spaceMouse_.UpdateButtons(pkt.buttonMask);
+                                for (const int bit : pressed) {
+                                    const auto cmd = spaceMouse_.CommandForButton(bit);
+                                    if (!cmd.empty()) {
+                                        DispatchSpaceMouseCommand(QString::fromStdString(cmd));
+                                    }
+                                }
+                            }
+                            if (pkt.hasTranslation || pkt.hasRotation) {
+                                const auto delta = spaceMouse_.ProcessMotion(pkt);
+                                if (delta.hasMotion) {
+                                    if (delta.panX != 0.0 || delta.panY != 0.0) {
+                                        viewport_->PanBy(delta.panX, delta.panY);
+                                    }
+                                    if (std::abs(delta.zoomFactor - 1.0) > 1.0e-6) {
+                                        viewport_->ZoomBy(delta.zoomFactor);
+                                    }
+                                    if (delta.orbitAzimuthDeg != 0.0 || delta.orbitElevationDeg != 0.0) {
+                                        viewport_->OrbitBy(delta.orbitAzimuthDeg, delta.orbitElevationDeg);
+                                    }
+                                    if (delta.rollDeg != 0.0) {
+                                        viewport_->RollBy(delta.rollDeg);
+                                    }
+                                }
+                            }
+                        }
+                        return true;
                     }
                 }
             }

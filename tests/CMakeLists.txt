@@ -154,6 +154,20 @@ if(TARGET spark3d::ui_registry AND TARGET spark3d::viewport)
     gtest_discover_tests(spark3d_ui_registry_tests)
 endif()
 
+if(TARGET spark3d::ui_desktop)
+    add_executable(spark3d_spacemouse_tests
+        spacemouse_tests.cpp
+    )
+    target_link_libraries(spark3d_spacemouse_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_desktop
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_spacemouse_tests)
+endif()
+
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)
     add_executable(spark3d_cae_tests
         cae_tests.cpp

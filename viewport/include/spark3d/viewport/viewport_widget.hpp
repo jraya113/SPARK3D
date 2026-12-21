@@ -48,6 +48,7 @@ public:
     void SetStandardView(StandardView view);
     void FitAll();
     void OrbitBy(double deltaAzimuthDeg, double deltaElevationDeg);
+    void RollBy(double deltaRollDeg);
     void PanBy(double deltaX, double deltaY);
     void ZoomBy(double factor);
 

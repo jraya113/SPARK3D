@@ -92,6 +92,14 @@ void TabletBridge::executeCommand(const QString& label) {
     else { ShowToast(tr("Action: %1").arg(label)); }
 }
 
+void TabletBridge::applyAppearance(const QString& presetId) {
+    if (!viewport_) {
+        return;
+    }
+    viewport_->ApplyAppearancePreset(presetId.toStdString());
+    ShowToast(tr("Material: %1").arg(presetId));
+}
+
 QString TabletBridge::ToastMessage() const {
     return toast_;
 }

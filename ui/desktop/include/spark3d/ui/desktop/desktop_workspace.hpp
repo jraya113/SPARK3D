@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/ui/desktop/spacemouse_controller.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #ifdef SPARK3D_HAS_SKETCH
@@ -67,6 +68,9 @@ private:
     void OnToggleSimulationPreview();
     void OnShowStoryboard();
     void OnShowMbomBop();
+    void OnShowSpaceMouseSettings();
+    void RegisterSpaceMouseRawInput();
+    void DispatchSpaceMouseCommand(const QString& commandId);
     void OnPublishHtml();
     void OnPublishPdf();
     void OnStartFaceSketch();
@@ -78,6 +82,7 @@ private:
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
 
 protected:
+    void showEvent(QShowEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -105,6 +110,8 @@ private:
     QLabel* dofStatusLabel_ = nullptr;
     bool constructionMode_ = false;
     bool simulationShown_ = false;
+    bool spaceMouseRegistered_ = false;
+    SpaceMouseController spaceMouse_;
 #ifdef SPARK3D_HAS_SKETCH
     sketch::FaceSketch activeSketch_;
 #endif

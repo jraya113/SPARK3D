@@ -584,6 +584,18 @@ void ViewportWidget::OrbitBy(double deltaAzimuthDeg, double deltaElevationDeg) {
     emit CameraChanged(CaptureCameraState());
 }
 
+void ViewportWidget::RollBy(double deltaRollDeg) {
+    vtkCamera* cam = impl_->renderer->GetActiveCamera();
+    if (!cam) {
+        return;
+    }
+    cam->Roll(deltaRollDeg);
+    cam->OrthogonalizeViewUp();
+    impl_->renderer->ResetCameraClippingRange();
+    RefreshView();
+    emit CameraChanged(CaptureCameraState());
+}
+
 void ViewportWidget::PanBy(double deltaX, double deltaY) {
     vtkCamera* cam = impl_->renderer->GetActiveCamera();
     if (!cam) {
