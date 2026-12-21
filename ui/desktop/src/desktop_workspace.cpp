@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "spark3d/ui/desktop/cad_icons.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
@@ -27,6 +28,7 @@
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QToolBar>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -246,61 +248,119 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
 void DesktopWorkspace::BuildRibbon() {
     ribbon_ = new QTabWidget(this);
     ribbon_->setObjectName(QStringLiteral("InventorRibbon"));
-    ribbon_->setMaximumHeight(92);
+    ribbon_->setMaximumHeight(114);
 
-    // 3D Model tab (v0.3.0: Hole Wizard, Shell, Loft, Sweep, Patterns, Delete/Heal, fx Parameters)
-    auto* btnBox = new QPushButton(tr("Box"), this);
-    auto* btnCyl = new QPushButton(tr("Cylinder"), this);
-    auto* btnHole = new QPushButton(tr("Hole Wizard"), this);
-    auto* btnShell = new QPushButton(tr("Shell"), this);
-    auto* btnPushPull = new QPushButton(tr("Push/Pull Face"), this);
-    auto* btnFillet = new QPushButton(tr("Fillet Edge"), this);
-    auto* btnChamfer = new QPushButton(tr("Chamfer Edge"), this);
-    auto* btnDefeature = new QPushButton(tr("Delete/Heal"), this);
-    auto* btnFx = new QPushButton(tr("fx Params"), this);
-    auto* btnUndo = new QPushButton(tr("Undo"), this);
-    auto* btnRedo = new QPushButton(tr("Redo"), this);
+    auto makeLargeBtn = [&](const QString& text, const QString& iconName) -> QToolButton* {
+        auto* b = new QToolButton(this);
+        b->setText(text);
+        b->setIcon(MakeCadIcon(iconName, 26));
+        b->setIconSize(QSize(26, 26));
+        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        b->setMinimumSize(62, 58);
+        b->setAutoRaise(true);
+        return b;
+    };
 
-    connect(btnBox, &QPushButton::clicked, this, &DesktopWorkspace::OnAddBox);
-    connect(btnCyl, &QPushButton::clicked, this, &DesktopWorkspace::OnAddCylinder);
-    connect(btnHole, &QPushButton::clicked, this, &DesktopWorkspace::OnHoleWizard);
-    connect(btnShell, &QPushButton::clicked, this, &DesktopWorkspace::OnShellSelected);
-    connect(btnPushPull, &QPushButton::clicked, this, &DesktopWorkspace::OnPushPullSelected);
-    connect(btnFillet, &QPushButton::clicked, this, &DesktopWorkspace::OnFilletSelected);
-    connect(btnChamfer, &QPushButton::clicked, this, &DesktopWorkspace::OnChamferSelected);
-    connect(btnDefeature, &QPushButton::clicked, this, &DesktopWorkspace::OnDeleteFaceHeal);
-    connect(btnFx, &QPushButton::clicked, this, &DesktopWorkspace::OnShowParameterTable);
-    connect(btnUndo, &QPushButton::clicked, this, &DesktopWorkspace::OnUndo);
-    connect(btnRedo, &QPushButton::clicked, this, &DesktopWorkspace::OnRedo);
+    auto makeRibbonGroup = [](const QString& caption, const std::vector<QWidget*>& items, QWidget* parent) -> QWidget* {
+        auto* group = new QWidget(parent);
+        auto* vbox = new QVBoxLayout(group);
+        vbox->setContentsMargins(6, 3, 6, 2);
+        vbox->setSpacing(1);
+
+        auto* row = new QHBoxLayout();
+        row->setContentsMargins(0, 0, 0, 0);
+        row->setSpacing(3);
+        for (auto* w : items) {
+            row->addWidget(w);
+        }
+        vbox->addLayout(row);
+
+        auto* lbl = new QLabel(caption, group);
+        lbl->setAlignment(Qt::AlignCenter);
+        lbl->setStyleSheet(QStringLiteral("color: #64748b; font-size: 10px; font-weight: 500;"));
+        vbox->addWidget(lbl);
+        return group;
+    };
+
+    auto makeDivider = [](QWidget* parent) -> QWidget* {
+        auto* line = new QFrame(parent);
+        line->setFrameShape(QFrame::VLine);
+        line->setStyleSheet(QStringLiteral("color: #d0d7de;"));
+        line->setFixedWidth(1);
+        return line;
+    };
+
+    auto makeGroupedTab = [&](const std::vector<std::pair<QString, std::vector<QWidget*>>>& groups) -> QWidget* {
+        auto* tab = new QWidget(ribbon_);
+        auto* hbox = new QHBoxLayout(tab);
+        hbox->setContentsMargins(6, 2, 6, 2);
+        hbox->setSpacing(4);
+        for (std::size_t i = 0; i < groups.size(); ++i) {
+            if (i > 0) {
+                hbox->addWidget(makeDivider(tab));
+            }
+            hbox->addWidget(makeRibbonGroup(groups[i].first, groups[i].second, tab));
+        }
+        hbox->addStretch(1);
+        return tab;
+    };
+
+    // 3D Model tab — true Inventor grouped panels (Create | Modify | Parameters | History)
+    auto* btnBox = makeLargeBtn(tr("Box"), QStringLiteral("box"));
+    auto* btnCyl = makeLargeBtn(tr("Cylinder"), QStringLiteral("cylinder"));
+    auto* btnHole = makeLargeBtn(tr("Hole\nWizard"), QStringLiteral("hole"));
+    auto* btnShell = makeLargeBtn(tr("Shell"), QStringLiteral("shell"));
+    auto* btnPushPull = makeLargeBtn(tr("Extrude /\nOffset"), QStringLiteral("extrude"));
+    auto* btnFillet = makeLargeBtn(tr("Fillet"), QStringLiteral("fillet"));
+    auto* btnChamfer = makeLargeBtn(tr("Chamfer"), QStringLiteral("chamfer"));
+    auto* btnDefeature = makeLargeBtn(tr("Delete /\nHeal"), QStringLiteral("delete"));
+    auto* btnFx = makeLargeBtn(tr("fx\nParams"), QStringLiteral("fx"));
+    auto* btnUndo = makeLargeBtn(tr("Undo"), QStringLiteral("undo"));
+    auto* btnRedo = makeLargeBtn(tr("Redo"), QStringLiteral("redo"));
+
+    connect(btnBox, &QToolButton::clicked, this, &DesktopWorkspace::OnAddBox);
+    connect(btnCyl, &QToolButton::clicked, this, &DesktopWorkspace::OnAddCylinder);
+    connect(btnHole, &QToolButton::clicked, this, &DesktopWorkspace::OnHoleWizard);
+    connect(btnShell, &QToolButton::clicked, this, &DesktopWorkspace::OnShellSelected);
+    connect(btnPushPull, &QToolButton::clicked, this, &DesktopWorkspace::OnPushPullSelected);
+    connect(btnFillet, &QToolButton::clicked, this, &DesktopWorkspace::OnFilletSelected);
+    connect(btnChamfer, &QToolButton::clicked, this, &DesktopWorkspace::OnChamferSelected);
+    connect(btnDefeature, &QToolButton::clicked, this, &DesktopWorkspace::OnDeleteFaceHeal);
+    connect(btnFx, &QToolButton::clicked, this, &DesktopWorkspace::OnShowParameterTable);
+    connect(btnUndo, &QToolButton::clicked, this, &DesktopWorkspace::OnUndo);
+    connect(btnRedo, &QToolButton::clicked, this, &DesktopWorkspace::OnRedo);
 
     ribbon_->addTab(
-        MakeRibbonTab(
-            {btnBox, btnCyl, btnHole, btnShell, btnPushPull, btnFillet, btnChamfer,
-             btnDefeature, btnFx, btnUndo, btnRedo},
-            this),
+        makeGroupedTab({
+            {tr("Create"), {btnBox, btnCyl, btnPushPull, btnHole}},
+            {tr("Modify"), {btnFillet, btnChamfer, btnShell, btnDefeature}},
+            {tr("Manage"), {btnFx}},
+            {tr("History"), {btnUndo, btnRedo}},
+        }),
         tr("3D Model"));
 
-    // Sketch tab (v0.2.0: Face-Sketching, Project Geometry, Construction, Patterns, DOF)
-    auto* btnSketchPlane = new QPushButton(tr("Face Sketch"), this);
-    auto* btnProjectGeom = new QPushButton(tr("Project Geometry"), this);
-    auto* btnConstruction = new QPushButton(tr("Construction"), this);
+    // Sketch tab — Inventor grouped panels (Create | Pattern | Constrain)
+    auto* btnSketchPlane = makeLargeBtn(tr("Start 2D\nSketch"), QStringLiteral("sketch"));
+    auto* btnProjectGeom = makeLargeBtn(tr("Project\nGeom"), QStringLiteral("axis"));
+    auto* btnConstruction = makeLargeBtn(tr("Construct"), QStringLiteral("plane"));
     btnConstruction->setCheckable(true);
-    auto* btnRectPattern = new QPushButton(tr("Rect Pattern"), this);
-    auto* btnCircPattern = new QPushButton(tr("Circular Pattern"), this);
-    auto* btnCoincident = new QPushButton(tr("Coincident"), this);
-    auto* btnDim = new QPushButton(tr("Dimension"), this);
+    auto* btnRectPattern = makeLargeBtn(tr("Rect\nPattern"), QStringLiteral("box"));
+    auto* btnCircPattern = makeLargeBtn(tr("Circular\nPattern"), QStringLiteral("cylinder"));
+    auto* btnCoincident = makeLargeBtn(tr("Coincident"), QStringLiteral("sketch"));
+    auto* btnDim = makeLargeBtn(tr("Dimension"), QStringLiteral("fx"));
 
-    connect(btnSketchPlane, &QPushButton::clicked, this, &DesktopWorkspace::OnStartFaceSketch);
-    connect(btnProjectGeom, &QPushButton::clicked, this, &DesktopWorkspace::OnProjectGeometry);
-    connect(btnConstruction, &QPushButton::toggled, this, &DesktopWorkspace::OnToggleConstruction);
-    connect(btnRectPattern, &QPushButton::clicked, this, &DesktopWorkspace::OnAddRectSketchPattern);
-    connect(btnCircPattern, &QPushButton::clicked, this, &DesktopWorkspace::OnAddCircularSketchPattern);
+    connect(btnSketchPlane, &QToolButton::clicked, this, &DesktopWorkspace::OnStartFaceSketch);
+    connect(btnProjectGeom, &QToolButton::clicked, this, &DesktopWorkspace::OnProjectGeometry);
+    connect(btnConstruction, &QToolButton::toggled, this, &DesktopWorkspace::OnToggleConstruction);
+    connect(btnRectPattern, &QToolButton::clicked, this, &DesktopWorkspace::OnAddRectSketchPattern);
+    connect(btnCircPattern, &QToolButton::clicked, this, &DesktopWorkspace::OnAddCircularSketchPattern);
 
     ribbon_->addTab(
-        MakeRibbonTab(
-            {btnSketchPlane, btnProjectGeom, btnConstruction, btnRectPattern, btnCircPattern,
-             btnCoincident, btnDim},
-            this),
+        makeGroupedTab({
+            {tr("Create"), {btnSketchPlane, btnProjectGeom, btnConstruction}},
+            {tr("Pattern"), {btnRectPattern, btnCircPattern}},
+            {tr("Constrain"), {btnCoincident, btnDim}},
+        }),
         tr("Sketch"));
 
     dofStatusLabel_ = new QLabel(tr("Sketch DOF: —"), this);
@@ -552,42 +612,81 @@ void DesktopWorkspace::BuildPropertyPanel() {
 
 void DesktopWorkspace::ApplyInventorStyle() {
     setStyleSheet(QStringLiteral(R"(
-        QMainWindow { background: #e9edf2; }
-        QTabWidget#InventorRibbon::pane {
-            background: #f4f6f9;
-            border: 1px solid #c0cbd8;
+        QMainWindow { background: #e8ecf1; }
+        QToolBar#InventorQAT {
+            background: #1f2937;
+            border-bottom: 1px solid #334155;
+            padding: 2px 8px;
+            spacing: 4px;
+        }
+        QToolBar#InventorQAT QToolButton {
+            color: #e2e8f0;
+            background: transparent;
             border-radius: 3px;
+            padding: 3px 8px;
+            font-weight: 600;
+            font-size: 11px;
+        }
+        QToolBar#InventorQAT QToolButton:hover {
+            background: #334155;
+        }
+        QTabWidget#InventorRibbon::pane {
+            background: #f5f7fa;
+            border-top: 1px solid #c5cdd8;
+            border-bottom: 1px solid #c5cdd8;
         }
         QTabWidget#InventorRibbon QTabBar::tab {
-            background: #dce3ec;
-            color: #1f2d3d;
+            background: #e5e9ef;
+            color: #334155;
             padding: 6px 14px;
-            margin-right: 2px;
-            border-top-left-radius: 4px;
-            border-top-right-radius: 4px;
+            margin-right: 1px;
+            border: 1px solid transparent;
             font-weight: 600;
+            font-size: 12px;
         }
         QTabWidget#InventorRibbon QTabBar::tab:selected {
-            background: #2a72c9;
-            color: #ffffff;
+            background: #f5f7fa;
+            color: #0f172a;
+            border-top: 2px solid #2563eb;
+            border-left: 1px solid #c5cdd8;
+            border-right: 1px solid #c5cdd8;
+        }
+        QTabWidget#InventorRibbon QToolButton {
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            padding: 3px 4px;
+            color: #1e293b;
+            font-size: 10px;
+            font-weight: 500;
+        }
+        QTabWidget#InventorRibbon QToolButton:hover {
+            background: #dbeafe;
+            border-color: #93c5fd;
         }
         QTabWidget#InventorRibbon QPushButton {
             background: #ffffff;
-            border: 1px solid #b8c5d6;
+            border: 1px solid #cbd5e1;
             border-radius: 4px;
             padding: 4px 10px;
-            color: #1f2d3d;
+            color: #1e293b;
             font-weight: 500;
         }
         QTabWidget#InventorRibbon QPushButton:hover {
-            background: #e1ecf9;
-            border-color: #2a72c9;
+            background: #dbeafe;
+            border-color: #2563eb;
         }
         QDockWidget::title {
-            background: #d2dbe6;
-            color: #1f2d3d;
-            padding: 5px 8px;
-            font-weight: 600;
+            background: #e2e8f0;
+            color: #0f172a;
+            padding: 6px 10px;
+            font-weight: 700;
+            font-size: 11px;
+        }
+        QTreeWidget {
+            background: #f8fafc;
+            border: none;
+            font-size: 12px;
         }
     )"));
 }
@@ -595,9 +694,23 @@ void DesktopWorkspace::ApplyInventorStyle() {
 void DesktopWorkspace::RefreshFromDocument() {
     modelBrowser_->clear();
 
+    // Classic Inventor Origin folder above Solid Bodies
+    auto* originRoot = new QTreeWidgetItem(modelBrowser_, {tr("Origin")});
+    originRoot->setIcon(0, MakeCadIcon(QStringLiteral("folder"), 16));
+    for (const char* pl : {"YZ Plane", "XZ Plane", "XY Plane"}) {
+        auto* pItem = new QTreeWidgetItem(originRoot, {tr(pl)});
+        pItem->setIcon(0, MakeCadIcon(QStringLiteral("plane"), 16));
+    }
+    for (const char* ax : {"X Axis", "Y Axis", "Z Axis"}) {
+        auto* aItem = new QTreeWidgetItem(originRoot, {tr(ax)});
+        aItem->setIcon(0, MakeCadIcon(QStringLiteral("axis"), 16));
+    }
+
     auto* bodiesRoot = new QTreeWidgetItem(modelBrowser_, {tr("Solid Bodies")});
+    bodiesRoot->setIcon(0, MakeCadIcon(QStringLiteral("folder"), 16));
     for (const auto& body : session_.ListBodies()) {
         auto* bItem = new QTreeWidgetItem(bodiesRoot, {QString::fromStdString(body.id)});
+        bItem->setIcon(0, MakeCadIcon(QStringLiteral("box"), 16));
         bItem->setData(0, kRoleKind, static_cast<int>(viewport::SelectionKind::Body));
         bItem->setData(0, kRoleBodyId, QString::fromStdString(body.id));
 

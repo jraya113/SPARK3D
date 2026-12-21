@@ -111,6 +111,71 @@ Item {
         }
     }
 
+    // Shapr3D-style frosted-glass left vertical Tool Rail
+    Rectangle {
+        id: leftToolRail
+        anchors.left: parent.left
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.leftMargin: 16
+        width: 64
+        height: railCol.implicitHeight + 20
+        radius: 20
+        color: "#edffffff"
+        border.color: "#cbd5e1"
+        border.width: 1
+
+        ColumnLayout {
+            id: railCol
+            anchors.centerIn: parent
+            spacing: 8
+
+            Repeater {
+                model: [
+                    { glyph: "✎", label: "Sketch", action: "sketch" },
+                    { glyph: "＋", label: "Add", action: "add" },
+                    { glyph: "⇄", label: "Move", action: "align" },
+                    { glyph: "◈", label: "Tools", action: "tools" },
+                    { glyph: "◉", label: "Visuals", action: "viz" }
+                ]
+                delegate: Rectangle {
+                    width: 48
+                    height: 48
+                    radius: 14
+                    color: railArea.containsMouse ? "#dbeafe" : "transparent"
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: 1
+                        Label {
+                            text: modelData.glyph
+                            font.pixelSize: 16
+                            color: "#0f172a"
+                            Layout.alignment: Qt.AlignHCenter
+                        }
+                        Label {
+                            text: modelData.label
+                            font.pixelSize: 9
+                            font.bold: true
+                            color: "#334155"
+                            Layout.alignment: Qt.AlignHCenter
+                        }
+                    }
+                    MouseArea {
+                        id: railArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            if (modelData.action === "sketch") tabletBridge.sketchOnFace()
+                            else if (modelData.action === "align") tabletBridge.alignSelected()
+                            else if (modelData.action === "viz") vizToggle.checked = !vizToggle.checked
+                            else if (modelData.action === "tools") keypadPopup.open()
+                            else tabletBridge.fitAll()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // One-tap Visualization Mode swatch & lighting preset drawer (v0.6.0)
     Rectangle {
         visible: vizToggle.checked
