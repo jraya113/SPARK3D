@@ -1,0 +1,43 @@
+set(SPARK3D_SM_OCCT_LIBS
+    TKernel
+    TKMath
+    TKG2d
+    TKG3d
+    TKGeomBase
+    TKGeomAlgo
+    TKBRep
+    TKTopAlgo
+    TKPrim
+    TKBO
+    TKBool
+)
+
+add_library(spark3d_sheetmetal STATIC
+    src/sheetmetal_engine.cpp
+)
+add_library(spark3d::sheetmetal ALIAS spark3d_sheetmetal)
+
+target_include_directories(spark3d_sheetmetal
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_include_directories(spark3d_sheetmetal SYSTEM
+    PRIVATE
+        ${OpenCASCADE_INCLUDE_DIR}
+)
+
+target_link_directories(spark3d_sheetmetal
+    PRIVATE
+        ${OpenCASCADE_LIBRARY_DIR}
+)
+
+target_link_libraries(spark3d_sheetmetal
+    PUBLIC
+        spark3d_compile_options
+        spark3d::kernel
+    PRIVATE
+        ${SPARK3D_SM_OCCT_LIBS}
+)
+
+target_compile_features(spark3d_sheetmetal PUBLIC cxx_std_20)

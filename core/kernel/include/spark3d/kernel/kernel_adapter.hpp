@@ -185,6 +185,37 @@ public:
         const Shape& solid,
         const std::vector<int>& faceIndices);
 
+    // --- v0.5.0 Surfacing Operations ---
+    /// Creates a surface patch filling a closed loop of boundary edges.
+    [[nodiscard]] static Result<Shape> BoundaryPatch(
+        const std::vector<Shape>& boundaryEdges);
+
+    /// Creates an open lofted surface across two or more wire/edge sections.
+    [[nodiscard]] static Result<Shape> LoftedSurface(
+        const std::vector<Shape>& sections);
+
+    /// Trims a surface shape using a cutting tool (solid or surface).
+    [[nodiscard]] static Result<Shape> TrimSurface(
+        const Shape& surface,
+        const Shape& cuttingTool);
+
+    /// Extends a planar/bounded surface face along its U/V boundaries by `extensionMm`.
+    [[nodiscard]] static Result<Shape> ExtendSurface(
+        const Shape& surfaceFace,
+        double extensionMm);
+
+    /// Stitches adjacent surface faces together using BRepBuilderAPI_Sewing.
+    /// If `makeSolid` is true and the sewn shell is closed, converts it into a watertight solid.
+    [[nodiscard]] static Result<Shape> StitchSurfaces(
+        const std::vector<Shape>& faces,
+        double tolerance = 1.0e-3,
+        bool makeSolid = true);
+
+    /// Thickens a surface or shell into a solid using BRepOffsetAPI_MakeOffsetShape.
+    [[nodiscard]] static Result<Shape> ThickenSurface(
+        const Shape& surface,
+        double thickness);
+
     // --- Cloning & serialization ---
     [[nodiscard]] static Result<Shape> DeepCopy(const Shape& shape);
     [[nodiscard]] static Result<std::string> SerializeBrep(const Shape& shape);

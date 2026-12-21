@@ -88,6 +88,40 @@ public:
         OrthoView view,
         int edgeSamples = 24);
 
+    // --- v0.5.0 Multi-Sheet Associative Drawings ---
+    [[nodiscard]] static kernel::Result<Drawing2D> ProjectSectionView(
+        const kernel::Shape& shape,
+        const kernel::Plane3& sectionPlane,
+        int edgeSamples = 24);
+
+    [[nodiscard]] static kernel::Result<Drawing2D> ProjectDetailView(
+        const Drawing2D& parentView,
+        const kernel::Vec2& center,
+        double radius,
+        double magnification = 2.0);
+
+    [[nodiscard]] static std::vector<Centerline2D> BuildCenterlines(
+        const Drawing2D& view);
+
+    /// Re-projects every view in `doc` from `updatedModel` and updates all
+    /// associative centerlines and linear/radial/angular dimensions.
+    [[nodiscard]] static kernel::Result<bool> UpdateDrawingDocument(
+        DrawingDocument& doc,
+        const kernel::Shape& updatedModel,
+        int edgeSamples = 24);
+
+    [[nodiscard]] static kernel::Result<bool> ExportMultiSheetPdf2D(
+        const DrawingDocument& doc,
+        const std::filesystem::path& path);
+
+    [[nodiscard]] static kernel::Result<bool> ExportDrawingSheetSvg(
+        const DrawingSheet& sheet,
+        const std::filesystem::path& path);
+
+    [[nodiscard]] static kernel::Result<bool> ExportDrawingSheetDxf(
+        const DrawingSheet& sheet,
+        const std::filesystem::path& path);
+
     [[nodiscard]] static kernel::Result<bool> ExportDrawingSvg(
         const Drawing2D& drawing,
         const std::filesystem::path& path,

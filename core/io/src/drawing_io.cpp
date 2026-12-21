@@ -3,6 +3,8 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepAlgoAPI_Section.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepLib.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
@@ -17,6 +19,7 @@
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 
 #include <hpdf.h>
@@ -669,6 +672,369 @@ kernel::Result<bool> IoPipeline::Export3dPdf(
     return (st == HPDF_OK)
                ? kernel::Result<bool>::Success(true)
                : kernel::Result<bool>::Failure("Export3dPdf: HPDF_SaveToFile failed");
+}
+
+kernel::Result<Drawing2D> IoPipeline::ProjectSectionView(
+    const kernel::Shape& shape,
+    const kernel::Plane3& sectionPlane,
+    int edgeSamples) {
+    const TopoDS_Shape occt = ToOcct(shape);
+    if (occt.IsNull()) {
+        return kernel::Result<Drawing2D>::Failure("ProjectSectionView: shape is null");
+    }
+    try {
+        const gp_Pln pln(
+            gp_Pnt(sectionPlane.origin.x, sectionPlane.origin.y, sectionPlane.origin.z),
+            gp_Dir(sectionPlane.normal.x, sectionPlane.normal.y, sectionPlane.normal.z));
+        BRepAlgoAPI_Section sec(occt, pln, false);
+        sec.Approximation(true);
+        sec.Build();
+        if (!sec.IsDone()) {
+            return kernel::Result<Drawing2D>::Failure("ProjectSectionView: section cut failed");
+        }
+        opencascade::handle<HLRBRep_Algo> hlr = new HLRBRep_Algo();
+        hlr->Add(sec.Shape());
+        hlr->Projector(HLRAlgo_Projector(gp_Ax2(pln.Location(), pln.Axis().Direction())));
+        hlr->Update();
+        hlr->Hide();
+
+        HLRBRep_HLRToShape extractor(hlr);
+        Drawing2D dwg;
+        double minX = std::numeric_limits<double>::max();
+        double minY = std::numeric_limits<double>::max();
+        double maxX = std::numeric_limits<double>::lowest();
+        double maxY = std::numeric_limits<double>::lowest();
+        ExtractCompound(extractor.VCompound(), dwg.visibleSharp, edgeSamples, minX, minY, maxX, maxY);
+        ExtractCompound(extractor.OutLineVCompound(), dwg.visibleOutline, edgeSamples, minX, minY, maxX, maxY);
+        if (minX <= maxX && minY <= maxY) {
+            dwg.minPt = {minX, minY};
+            dwg.maxPt = {maxX, maxY};
+        }
+        return kernel::Result<Drawing2D>::Success(std::move(dwg));
+    } catch (const Standard_Failure& ex) {
+        return kernel::Result<Drawing2D>::Failure(
+            std::string("ProjectSectionView failed: ") + (ex.what() ? ex.what() : "unknown"));
+    }
+}
+
+kernel::Result<Drawing2D> IoPipeline::ProjectDetailView(
+    const Drawing2D& parentView,
+    const kernel::Vec2& center,
+    double radius,
+    double magnification) {
+    if (radius <= 0.0 || magnification <= 0.0) {
+        return kernel::Result<Drawing2D>::Failure("ProjectDetailView: radius and magnification must be positive");
+    }
+    const double r2 = radius * radius;
+    Drawing2D out;
+    double minX = std::numeric_limits<double>::max();
+    double minY = std::numeric_limits<double>::max();
+    double maxX = std::numeric_limits<double>::lowest();
+    double maxY = std::numeric_limits<double>::lowest();
+
+    auto filterAndScale = [&](const std::vector<Polyline2D>& src, std::vector<Polyline2D>& dst) {
+        for (const auto& poly : src) {
+            Polyline2D cur;
+            for (const auto& pt : poly.points) {
+                const double du = pt.u - center.u;
+                const double dv = pt.v - center.v;
+                if (du * du + dv * dv <= r2) {
+                    const kernel::Vec2 sp{center.u + du * magnification, center.v + dv * magnification};
+                    cur.points.push_back(sp);
+                    minX = std::min(minX, sp.u);
+                    minY = std::min(minY, sp.v);
+                    maxX = std::max(maxX, sp.u);
+                    maxY = std::max(maxY, sp.v);
+                } else if (cur.points.size() >= 2) {
+                    dst.push_back(std::move(cur));
+                    cur = Polyline2D{};
+                } else {
+                    cur.points.clear();
+                }
+            }
+            if (cur.points.size() >= 2) {
+                dst.push_back(std::move(cur));
+            }
+        }
+    };
+
+    filterAndScale(parentView.visibleSharp, out.visibleSharp);
+    filterAndScale(parentView.visibleSmooth, out.visibleSmooth);
+    filterAndScale(parentView.visibleOutline, out.visibleOutline);
+    filterAndScale(parentView.hiddenSharp, out.hiddenSharp);
+    filterAndScale(parentView.hiddenSmooth, out.hiddenSmooth);
+    filterAndScale(parentView.hiddenOutline, out.hiddenOutline);
+
+    if (minX <= maxX && minY <= maxY) {
+        out.minPt = {minX, minY};
+        out.maxPt = {maxX, maxY};
+    }
+    return kernel::Result<Drawing2D>::Success(std::move(out));
+}
+
+std::vector<Centerline2D> IoPipeline::BuildCenterlines(const Drawing2D& view) {
+    const double cx = 0.5 * (view.minPt.u + view.maxPt.u);
+    const double cy = 0.5 * (view.minPt.v + view.maxPt.v);
+    const double pad = 4.0;
+    return {
+        {{view.minPt.u - pad, cy}, {view.maxPt.u + pad, cy}},
+        {{cx, view.minPt.v - pad}, {cx, view.maxPt.v + pad}},
+    };
+}
+
+kernel::Result<bool> IoPipeline::UpdateDrawingDocument(
+    DrawingDocument& doc,
+    const kernel::Shape& updatedModel,
+    int edgeSamples) {
+    if (updatedModel.IsNull()) {
+        return kernel::Result<bool>::Failure("UpdateDrawingDocument: updated model is null");
+    }
+
+    auto refreshDims = [](DrawingView& v) {
+        const double w = v.geometry.maxPt.u - v.geometry.minPt.u;
+        const double h = v.geometry.maxPt.v - v.geometry.minPt.v;
+        for (auto& d : v.dimensions) {
+            if (d.binding == "bbox_width") {
+                d.p1 = {v.geometry.minPt.u, v.geometry.maxPt.v};
+                d.p2 = {v.geometry.maxPt.u, v.geometry.maxPt.v};
+                d.textPos = {0.5 * (d.p1.u + d.p2.u), d.p1.v + 6.0};
+                d.value = w;
+                d.unit = "mm";
+            } else if (d.binding == "bbox_height") {
+                d.p1 = {v.geometry.maxPt.u, v.geometry.minPt.v};
+                d.p2 = {v.geometry.maxPt.u, v.geometry.maxPt.v};
+                d.textPos = {d.p1.u + 6.0, 0.5 * (d.p1.v + d.p2.v)};
+                d.value = h;
+                d.unit = "mm";
+            } else if (d.binding == "bbox_radius") {
+                d.value = 0.5 * std::min(w, h);
+                d.unit = "mm";
+            } else if (d.type == DimensionType::LinearAligned) {
+                d.value = std::hypot(d.p2.u - d.p1.u, d.p2.v - d.p1.v);
+                d.unit = "mm";
+            }
+            std::ostringstream oss;
+            oss.setf(std::ios::fixed);
+            oss.precision(2);
+            oss << d.value << " " << d.unit;
+            d.label = oss.str();
+        }
+    };
+
+    for (auto& sheet : doc.sheets) {
+        for (auto& view : sheet.views) {
+            if (view.type == DrawingViewType::Orthographic) {
+                auto proj = ProjectOrthographic(updatedModel, view.orthoView, edgeSamples);
+                if (!proj) return kernel::Result<bool>::Failure(proj.error);
+                view.geometry = std::move(proj.value);
+            } else if (view.type == DrawingViewType::Section) {
+                auto proj = ProjectSectionView(updatedModel, view.sectionPlane, edgeSamples);
+                if (!proj) return kernel::Result<bool>::Failure(proj.error);
+                view.geometry = std::move(proj.value);
+            }
+        }
+        // Second pass for Detail views referencing updated parent views.
+        for (auto& view : sheet.views) {
+            if (view.type == DrawingViewType::Detail) {
+                for (const auto& parent : sheet.views) {
+                    if (parent.id == view.parentViewId) {
+                        auto det = ProjectDetailView(
+                            parent.geometry, view.detailCenter, view.detailRadius, view.scale);
+                        if (det) {
+                            view.geometry = std::move(det.value);
+                        }
+                        break;
+                    }
+                }
+            }
+            view.centerlines = BuildCenterlines(view.geometry);
+            refreshDims(view);
+        }
+    }
+    return kernel::Result<bool>::Success(true);
+}
+
+kernel::Result<bool> IoPipeline::ExportMultiSheetPdf2D(
+    const DrawingDocument& doc,
+    const std::filesystem::path& path) {
+    if (doc.sheets.empty()) {
+        return kernel::Result<bool>::Failure("ExportMultiSheetPdf2D: document has no sheets");
+    }
+    if (!path.parent_path().empty()) {
+        std::filesystem::create_directories(path.parent_path());
+    }
+    HPDF_Doc pdf = HPDF_New(nullptr, nullptr);
+    if (!pdf) {
+        return kernel::Result<bool>::Failure("ExportMultiSheetPdf2D: HPDF_New failed");
+    }
+    HPDF_Font bold = HPDF_GetFont(pdf, "Helvetica-Bold", nullptr);
+    HPDF_Font regular = HPDF_GetFont(pdf, "Helvetica", nullptr);
+
+    for (std::size_t sIdx = 0; sIdx < doc.sheets.size(); ++sIdx) {
+        const auto& sheet = doc.sheets[sIdx];
+        HPDF_Page page = HPDF_AddPage(pdf);
+        HPDF_Page_SetSize(page, HPDF_PAGE_SIZE_A3, HPDF_PAGE_LANDSCAPE);
+        const float pw = HPDF_Page_GetWidth(page);
+        const float ph = HPDF_Page_GetHeight(page);
+
+        // Border frame
+        HPDF_Page_SetLineWidth(page, 1.0f);
+        HPDF_Page_SetRGBStroke(page, 0.1f, 0.1f, 0.15f);
+        HPDF_Page_Rectangle(page, 20.0f, 20.0f, pw - 40.0f, ph - 40.0f);
+        HPDF_Page_Stroke(page);
+
+        // Title block bottom-right
+        const float tbW = 240.0f;
+        const float tbH = 68.0f;
+        const float tbX = pw - 20.0f - tbW;
+        const float tbY = 20.0f;
+        HPDF_Page_Rectangle(page, tbX, tbY, tbW, tbH);
+        HPDF_Page_Stroke(page);
+        HPDF_Page_BeginText(page);
+        HPDF_Page_SetFontAndSize(page, bold, 11);
+        HPDF_Page_TextOut(page, tbX + 8.0f, tbY + 50.0f, sheet.titleBlock.title.c_str());
+        HPDF_Page_SetFontAndSize(page, regular, 8);
+        const std::string line2 = "PN: " + sheet.titleBlock.partNumber +
+                                  "  Rev: " + sheet.titleBlock.revision +
+                                  "  Scale: " + sheet.titleBlock.scale;
+        HPDF_Page_TextOut(page, tbX + 8.0f, tbY + 34.0f, line2.c_str());
+        const std::string line3 = "Mat: " + sheet.titleBlock.material +
+                                  "  Sheet " + std::to_string(sIdx + 1) +
+                                  "/" + std::to_string(doc.sheets.size());
+        HPDF_Page_TextOut(page, tbX + 8.0f, tbY + 18.0f, line3.c_str());
+        HPDF_Page_EndText(page);
+
+        // Draw views
+        for (const auto& v : sheet.views) {
+            const float ox = static_cast<float>(v.sheetPosition.u * (pw / sheet.widthMm));
+            const float oy = static_cast<float>(v.sheetPosition.v * (ph / sheet.heightMm));
+            const float sc = static_cast<float>(v.scale * 2.0);
+            auto drawPolys = [&](const std::vector<Polyline2D>& polys, float lw, bool dashed) {
+                HPDF_Page_SetLineWidth(page, lw);
+                if (dashed) {
+                    const HPDF_REAL pat[2] = {3.0f, 2.0f};
+                    HPDF_Page_SetDash(page, pat, 2, 0.0f);
+                } else {
+                    HPDF_Page_SetDash(page, nullptr, 0, 0.0f);
+                }
+                for (const auto& p : polys) {
+                    if (p.points.size() < 2) continue;
+                    HPDF_Page_MoveTo(page, ox + static_cast<float>(p.points[0].u) * sc,
+                                     oy + static_cast<float>(p.points[0].v) * sc);
+                    for (std::size_t i = 1; i < p.points.size(); ++i) {
+                        HPDF_Page_LineTo(page, ox + static_cast<float>(p.points[i].u) * sc,
+                                         oy + static_cast<float>(p.points[i].v) * sc);
+                    }
+                    HPDF_Page_Stroke(page);
+                }
+            };
+            drawPolys(v.geometry.hiddenSharp, 0.4f, true);
+            drawPolys(v.geometry.visibleSharp, 0.9f, false);
+            drawPolys(v.geometry.visibleOutline, 1.0f, false);
+
+            HPDF_Page_SetDash(page, nullptr, 0, 0.0f);
+            HPDF_Page_BeginText(page);
+            HPDF_Page_SetFontAndSize(page, bold, 9);
+            HPDF_Page_TextOut(page, ox, oy - 14.0f, v.label.c_str());
+            for (const auto& d : v.dimensions) {
+                HPDF_Page_SetFontAndSize(page, regular, 8);
+                HPDF_Page_TextOut(page, ox + static_cast<float>(d.textPos.u) * sc,
+                                  oy + static_cast<float>(d.textPos.v) * sc,
+                                  d.label.c_str());
+            }
+            HPDF_Page_EndText(page);
+        }
+    }
+
+    const HPDF_STATUS st = HPDF_SaveToFile(pdf, path.string().c_str());
+    HPDF_Free(pdf);
+    return (st == HPDF_OK)
+               ? kernel::Result<bool>::Success(true)
+               : kernel::Result<bool>::Failure("ExportMultiSheetPdf2D: HPDF_SaveToFile failed");
+}
+
+kernel::Result<bool> IoPipeline::ExportDrawingSheetSvg(
+    const DrawingSheet& sheet,
+    const std::filesystem::path& path) {
+    if (!path.parent_path().empty()) {
+        std::filesystem::create_directories(path.parent_path());
+    }
+    std::ofstream ofs(path);
+    if (!ofs) {
+        return kernel::Result<bool>::Failure("ExportDrawingSheetSvg: unable to open output file");
+    }
+    ofs << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        << "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "
+        << sheet.widthMm << ' ' << sheet.heightMm << "\">\n"
+        << "  <rect x=\"5\" y=\"5\" width=\"" << (sheet.widthMm - 10.0)
+        << "\" height=\"" << (sheet.heightMm - 10.0) << "\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"0.6\"/>\n";
+
+    for (const auto& v : sheet.views) {
+        ofs << "  <g transform=\"translate(" << v.sheetPosition.u << ',' << v.sheetPosition.v
+            << ") scale(" << v.scale << ")\">\n";
+        for (const auto& p : v.geometry.visibleSharp) {
+            if (p.points.size() < 2) continue;
+            ofs << "    <polyline fill=\"none\" stroke=\"#000\" stroke-width=\"0.4\" points=\"";
+            for (const auto& pt : p.points) ofs << pt.u << ',' << pt.v << ' ';
+            ofs << "\"/>\n";
+        }
+        for (const auto& cl : v.centerlines) {
+            ofs << "    <line x1=\"" << cl.start.u << "\" y1=\"" << cl.start.v
+                << "\" x2=\"" << cl.end.u << "\" y2=\"" << cl.end.v
+                << "\" stroke=\"#dc2626\" stroke-width=\"0.25\" stroke-dasharray=\"4,1.5,0.8,1.5\"/>\n";
+        }
+        for (const auto& d : v.dimensions) {
+            ofs << "    <text x=\"" << d.textPos.u << "\" y=\"" << d.textPos.v
+                << "\" font-size=\"4\" fill=\"#1d4ed8\">" << d.label << "</text>\n";
+        }
+        ofs << "  </g>\n";
+    }
+    ofs << "  <text x=\"" << (sheet.widthMm - 110.0) << "\" y=\"" << (sheet.heightMm - 12.0)
+        << "\" font-size=\"5\" fill=\"#0f172a\">" << sheet.titleBlock.title
+        << " | Rev " << sheet.titleBlock.revision << "</text>\n"
+        << "</svg>\n";
+    return kernel::Result<bool>::Success(static_cast<bool>(ofs));
+}
+
+kernel::Result<bool> IoPipeline::ExportDrawingSheetDxf(
+    const DrawingSheet& sheet,
+    const std::filesystem::path& path) {
+    if (!path.parent_path().empty()) {
+        std::filesystem::create_directories(path.parent_path());
+    }
+    std::ofstream ofs(path);
+    if (!ofs) {
+        return kernel::Result<bool>::Failure("ExportDrawingSheetDxf: unable to open output file");
+    }
+    ofs << "0\nSECTION\n2\nENTITIES\n";
+    for (const auto& v : sheet.views) {
+        const auto ox = v.sheetPosition.u;
+        const auto oy = v.sheetPosition.v;
+        const auto sc = v.scale;
+        auto writePolys = [&](const char* layer, const std::vector<Polyline2D>& polys) {
+            for (const auto& p : polys) {
+                for (std::size_t i = 0; i + 1 < p.points.size(); ++i) {
+                    ofs << "0\nLINE\n8\n" << layer << '\n'
+                        << "10\n" << (ox + p.points[i].u * sc) << "\n20\n" << (oy + p.points[i].v * sc) << "\n30\n0.0\n"
+                        << "11\n" << (ox + p.points[i + 1].u * sc) << "\n21\n" << (oy + p.points[i + 1].v * sc) << "\n31\n0.0\n";
+                }
+            }
+        };
+        writePolys("VISIBLE", v.geometry.visibleSharp);
+        writePolys("HIDDEN", v.geometry.hiddenSharp);
+        for (const auto& cl : v.centerlines) {
+            ofs << "0\nLINE\n8\nCENTERLINE\n"
+                << "10\n" << (ox + cl.start.u * sc) << "\n20\n" << (oy + cl.start.v * sc) << "\n30\n0.0\n"
+                << "11\n" << (ox + cl.end.u * sc) << "\n21\n" << (oy + cl.end.v * sc) << "\n31\n0.0\n";
+        }
+        for (const auto& d : v.dimensions) {
+            ofs << "0\nTEXT\n8\nDIMENSION\n"
+                << "10\n" << (ox + d.textPos.u * sc) << "\n20\n" << (oy + d.textPos.v * sc) << "\n30\n0.0\n"
+                << "40\n3.5\n1\n" << d.label << '\n';
+        }
+    }
+    ofs << "0\nENDSEC\n0\nEOF\n";
+    return kernel::Result<bool>::Success(static_cast<bool>(ofs));
 }
 
 } // namespace spark3d::io
