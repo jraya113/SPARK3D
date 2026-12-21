@@ -1,0 +1,44 @@
+add_executable(spark3d_core_tests
+    core_tests.cpp
+)
+
+target_link_libraries(spark3d_core_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::kernel
+        spark3d::document
+        GTest::gtest
+        GTest::gtest_main
+)
+
+if(TARGET spark3d::sketch)
+    target_compile_definitions(spark3d_core_tests PRIVATE SPARK3D_HAS_SKETCH=1)
+    target_link_libraries(spark3d_core_tests PRIVATE spark3d::sketch)
+endif()
+
+# Copy runtime DLLs on Windows so ctest runs cleanly out of the box.
+if(WIN32)
+    if(DEFINED SPARK3D_LIBSLVS_DLL AND EXISTS "${SPARK3D_LIBSLVS_DLL}")
+        add_custom_command(TARGET spark3d_core_tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${SPARK3D_LIBSLVS_DLL}"
+                $<TARGET_FILE_DIR:spark3d_core_tests>
+        )
+    endif()
+    if(DEFINED OpenCASCADE_BINARY_DIR AND EXISTS "${OpenCASCADE_BINARY_DIR}")
+        add_custom_command(TARGET spark3d_core_tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${OpenCASCADE_BINARY_DIR}"
+                $<TARGET_FILE_DIR:spark3d_core_tests>
+        )
+    elseif(DEFINED OpenCASCADE_LIBRARY_DIR AND EXISTS "${OpenCASCADE_LIBRARY_DIR}/../bin")
+        add_custom_command(TARGET spark3d_core_tests POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${OpenCASCADE_LIBRARY_DIR}/../bin"
+                $<TARGET_FILE_DIR:spark3d_core_tests>
+        )
+    endif()
+endif()
+
+include(GoogleTest)
+gtest_discover_tests(spark3d_core_tests)

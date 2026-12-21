@@ -1,0 +1,45 @@
+set(SPARK3D_OCCT_LIBS
+    TKernel
+    TKMath
+    TKG2d
+    TKG3d
+    TKGeomBase
+    TKGeomAlgo
+    TKBRep
+    TKTopAlgo
+    TKPrim
+    TKBO
+    TKBool
+    TKFillet
+    TKOffset
+    TKShHealing
+)
+
+add_library(spark3d_kernel STATIC
+    src/kernel_adapter.cpp
+)
+add_library(spark3d::kernel ALIAS spark3d_kernel)
+
+target_include_directories(spark3d_kernel
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_include_directories(spark3d_kernel SYSTEM
+    PRIVATE
+        ${OpenCASCADE_INCLUDE_DIR}
+)
+
+target_link_directories(spark3d_kernel
+    PUBLIC
+        ${OpenCASCADE_LIBRARY_DIR}
+)
+
+target_link_libraries(spark3d_kernel
+    PUBLIC
+        spark3d_compile_options
+    PRIVATE
+        ${SPARK3D_OCCT_LIBS}
+)
+
+target_compile_features(spark3d_kernel PUBLIC cxx_std_20)

@@ -1,0 +1,924 @@
+#include "spark3d/document/document_session.hpp"
+
+#include "spark3d/kernel/kernel_adapter.hpp"
+
+#include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
+#include <TCollection_ExtendedString.hxx>
+#include <TDataStd_Name.hxx>
+#include <TDataStd_Real.hxx>
+#include <TDF_Label.hxx>
+#include <TDocStd_Application.hxx>
+#include <TDocStd_Document.hxx>
+#include <TNaming_Builder.hxx>
+#include <TopoDS_Shape.hxx>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <sstream>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace spark3d::document {
+
+namespace {
+
+constexpr int kUndoLimit = 100;
+constexpr double kPi = 3.14159265358979323846;
+
+double ParamOr(const FeatureNode& f, const char* key, double fallback) {
+    const auto it = f.parameters.find(key);
+    return it == f.parameters.end() ? fallback : it->second;
+}
+
+double VecDistSq(const kernel::Vec3& a, const kernel::Vec3& b) {
+    const double dx = a.x - b.x;
+    const double dy = a.y - b.y;
+    const double dz = a.z - b.z;
+    return dx * dx + dy * dy + dz * dz;
+}
+
+double VecDot(const kernel::Vec3& a, const kernel::Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+TopoDS_Shape ShapeToOcctViaBrep(const kernel::Shape& shape) {
+    const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
+    if (!brep) {
+        return TopoDS_Shape();
+    }
+    std::istringstream iss(brep.value);
+    TopoDS_Shape out;
+    BRep_Builder builder;
+    BRepTools::Read(out, iss, builder);
+    return out;
+}
+
+struct BodyRecord {
+    std::string id;
+    std::string name;
+    kernel::Shape shape;
+    std::vector<FaceRef> faces;
+    std::vector<EdgeRef> edges;
+    int nextFaceId = 0;
+    int nextEdgeId = 0;
+};
+
+struct DocumentSnapshot {
+    std::vector<FeatureNode> features;
+    std::vector<BodyRecord> bodies;
+    int nextFeatureNum = 1;
+    int nextBodyNum = 1;
+};
+
+BodyRecord CloneBodyRecord(const BodyRecord& src) {
+    BodyRecord copy;
+    copy.id = src.id;
+    copy.name = src.name;
+    if (!src.shape.IsNull()) {
+        auto dup = kernel::KernelAdapter::DeepCopy(src.shape);
+        copy.shape = dup ? dup.value : src.shape;
+    }
+    copy.faces = src.faces;
+    copy.edges = src.edges;
+    copy.nextFaceId = src.nextFaceId;
+    copy.nextEdgeId = src.nextEdgeId;
+    return copy;
+}
+
+DocumentSnapshot CaptureSnapshot(
+    const std::vector<FeatureNode>& features,
+    const std::vector<BodyRecord>& bodies,
+    int nextFeatureNum,
+    int nextBodyNum) {
+    DocumentSnapshot snap;
+    snap.features = features;
+    snap.bodies.reserve(bodies.size());
+    for (const auto& b : bodies) {
+        snap.bodies.push_back(CloneBodyRecord(b));
+    }
+    snap.nextFeatureNum = nextFeatureNum;
+    snap.nextBodyNum = nextBodyNum;
+    return snap;
+}
+
+/// Rebuilds stable face/edge string IDs on `body`, matching existing IDs by surface type,
+/// normal alignment, and centroid proximity when updating an existing body.
+void UpdateTopologyIds(BodyRecord& body, const kernel::Shape& newShape) {
+    const auto newFaces = kernel::KernelAdapter::EnumerateFaces(newShape);
+    const auto newEdges = kernel::KernelAdapter::EnumerateEdges(newShape);
+
+    std::vector<FaceRef> updatedFaces;
+    updatedFaces.reserve(newFaces.size());
+    std::vector<bool> oldFaceUsed(body.faces.size(), false);
+
+    for (const auto& nf : newFaces) {
+        int bestOld = -1;
+        double bestScore = std::numeric_limits<double>::max();
+        for (std::size_t oi = 0; oi < body.faces.size(); ++oi) {
+            if (oldFaceUsed[oi]) {
+                continue;
+            }
+            const auto& of = body.faces[oi].info;
+            if (of.surfaceType != nf.surfaceType) {
+                continue;
+            }
+            const double normalDot = VecDot(of.normal, nf.normal);
+            if (nf.surfaceType == kernel::FaceSurfaceType::Plane && normalDot < 0.99) {
+                continue;
+            }
+            const double distSq = VecDistSq(of.centroid, nf.centroid);
+            if (distSq < bestScore) {
+                bestScore = distSq;
+                bestOld = static_cast<int>(oi);
+            }
+        }
+        FaceRef ref;
+        if (bestOld >= 0) {
+            oldFaceUsed[static_cast<std::size_t>(bestOld)] = true;
+            ref.id = body.faces[static_cast<std::size_t>(bestOld)].id;
+        } else {
+            ref.id = body.id + "/face/" + std::to_string(body.nextFaceId++);
+        }
+        ref.currentIndex = nf.index;
+        ref.info = nf;
+        updatedFaces.push_back(std::move(ref));
+    }
+
+    std::vector<EdgeRef> updatedEdges;
+    updatedEdges.reserve(newEdges.size());
+    std::vector<bool> oldEdgeUsed(body.edges.size(), false);
+
+    for (const auto& ne : newEdges) {
+        int bestOld = -1;
+        double bestScore = std::numeric_limits<double>::max();
+        for (std::size_t oi = 0; oi < body.edges.size(); ++oi) {
+            if (oldEdgeUsed[oi]) {
+                continue;
+            }
+            const auto& oe = body.edges[oi].info;
+            const double distSq = VecDistSq(oe.midpoint, ne.midpoint);
+            const double lenDiff = std::abs(oe.length - ne.length);
+            const double score = distSq + lenDiff * lenDiff;
+            if (score < bestScore) {
+                bestScore = score;
+                bestOld = static_cast<int>(oi);
+            }
+        }
+        EdgeRef ref;
+        if (bestOld >= 0 && bestScore < 1.0e3) {
+            oldEdgeUsed[static_cast<std::size_t>(bestOld)] = true;
+            ref.id = body.edges[static_cast<std::size_t>(bestOld)].id;
+        } else {
+            ref.id = body.id + "/edge/" + std::to_string(body.nextEdgeId++);
+        }
+        ref.currentIndex = ne.index;
+        ref.info = ne;
+        updatedEdges.push_back(std::move(ref));
+    }
+
+    body.shape = newShape;
+    body.faces = std::move(updatedFaces);
+    body.edges = std::move(updatedEdges);
+}
+
+} // namespace
+
+struct DocumentSession::Impl {
+    Handle(TDocStd_Application) app;
+    Handle(TDocStd_Document) doc;
+
+    std::vector<FeatureNode> features;
+    std::vector<BodyRecord> bodies;
+    int nextFeatureNum = 1;
+    int nextBodyNum = 1;
+
+    // 1-to-1 mirror stacks aligned with OCAF's Undo / Redo delta list.
+    std::vector<DocumentSnapshot> undoStack;
+    std::vector<DocumentSnapshot> redoStack;
+
+    bool inTransaction = false;
+
+    Impl() {
+        app = new TDocStd_Application();
+        app->NewDocument("MDTV-Standard", doc);
+        doc->SetUndoLimit(kUndoLimit);
+    }
+
+    BodyRecord* FindBody(std::string_view id) {
+        for (auto& b : bodies) {
+            if (b.id == id) {
+                return &b;
+            }
+        }
+        return nullptr;
+    }
+
+    const BodyRecord* FindBody(std::string_view id) const {
+        for (const auto& b : bodies) {
+            if (b.id == id) {
+                return &b;
+            }
+        }
+        return nullptr;
+    }
+
+    FeatureNode* FindFeature(std::string_view id) {
+        for (auto& f : features) {
+            if (f.id == id) {
+                return &f;
+            }
+        }
+        return nullptr;
+    }
+
+    const FeatureNode* FindFeature(std::string_view id) const {
+        for (const auto& f : features) {
+            if (f.id == id) {
+                return &f;
+            }
+        }
+        return nullptr;
+    }
+
+    void SyncToOcaf() {
+        const TDF_Label root = doc->Main();
+        const TDF_Label featuresLabel = root.FindChild(1, true);
+        const TDF_Label bodiesLabel = root.FindChild(2, true);
+
+        featuresLabel.ForgetAllAttributes(true);
+        bodiesLabel.ForgetAllAttributes(true);
+
+        TDataStd_Name::Set(featuresLabel, TCollection_ExtendedString("Features"));
+        TDataStd_Name::Set(bodiesLabel, TCollection_ExtendedString("Bodies"));
+
+        for (std::size_t i = 0; i < features.size(); ++i) {
+            const auto& f = features[i];
+            const TDF_Label fLabel =
+                featuresLabel.FindChild(static_cast<int>(i + 1), true);
+            TDataStd_Name::Set(fLabel, TCollection_ExtendedString(f.id.c_str()));
+
+            const TDF_Label paramsLabel = fLabel.FindChild(1, true);
+            int tag = 1;
+            for (const auto& [k, v] : f.parameters) {
+                const TDF_Label pLabel = paramsLabel.FindChild(tag++, true);
+                TDataStd_Name::Set(pLabel, TCollection_ExtendedString(k.c_str()));
+                TDataStd_Real::Set(pLabel, v);
+            }
+        }
+
+        for (std::size_t i = 0; i < bodies.size(); ++i) {
+            const auto& b = bodies[i];
+            const TDF_Label bLabel =
+                bodiesLabel.FindChild(static_cast<int>(i + 1), true);
+            TDataStd_Name::Set(bLabel, TCollection_ExtendedString(b.id.c_str()));
+
+            const TopoDS_Shape occtShape = ShapeToOcctViaBrep(b.shape);
+            if (!occtShape.IsNull()) {
+                TNaming_Builder nb(bLabel);
+                nb.Generated(occtShape);
+            }
+        }
+    }
+
+    void RestoreSnapshot(const DocumentSnapshot& snap) {
+        features = snap.features;
+        bodies.clear();
+        bodies.reserve(snap.bodies.size());
+        for (const auto& b : snap.bodies) {
+            bodies.push_back(CloneBodyRecord(b));
+        }
+        nextFeatureNum = snap.nextFeatureNum;
+        nextBodyNum = snap.nextBodyNum;
+    }
+
+    std::optional<int> ResolveFace(const BodyRecord& b, std::string_view faceId) const {
+        for (const auto& f : b.faces) {
+            if (f.id == faceId) {
+                return f.currentIndex;
+            }
+        }
+        return std::nullopt;
+    }
+
+    std::optional<int> ResolveEdge(const BodyRecord& b, std::string_view edgeId) const {
+        for (const auto& e : b.edges) {
+            if (e.id == edgeId) {
+                return e.currentIndex;
+            }
+        }
+        return std::nullopt;
+    }
+
+    bool ValidateAllBodies(std::string& errorOut) const {
+        for (const auto& b : bodies) {
+            const auto report = kernel::KernelAdapter::Validate(b.shape);
+            if (!report.isValid) {
+                errorOut = "Validation failed for body '" + b.id + "': " + report.message;
+                return false;
+            }
+        }
+        return true;
+    }
+
+    CommandResult EvaluateFeature(const FeatureNode& f, std::vector<BodyRecord>& targetBodies) {
+        if (f.suppressed) {
+            return CommandResult::Success("SkipSuppressed", {}, {f.id});
+        }
+
+        auto findTargetBody = [&](std::string_view id) -> BodyRecord* {
+            for (auto& b : targetBodies) {
+                if (b.id == id) {
+                    return &b;
+                }
+            }
+            return nullptr;
+        };
+
+        auto upsertBody = [&](const std::string& id,
+                              const std::string& name,
+                              const kernel::Shape& shape) -> BodyRecord& {
+            if (BodyRecord* existing = findTargetBody(id)) {
+                UpdateTopologyIds(*existing, shape);
+                return *existing;
+            }
+            BodyRecord rec;
+            rec.id = id;
+            rec.name = name.empty() ? id : name;
+            UpdateTopologyIds(rec, shape);
+            targetBodies.push_back(std::move(rec));
+            return targetBodies.back();
+        };
+
+        const std::string outId = f.outputBodyId.empty() ? f.targetBodyId : f.outputBodyId;
+
+        switch (f.type) {
+        case FeatureType::Box: {
+            const double dx = ParamOr(f, "dx", 10.0);
+            const double dy = ParamOr(f, "dy", 10.0);
+            const double dz = ParamOr(f, "dz", 10.0);
+            auto res = kernel::KernelAdapter::MakeBox(dx, dy, dz, f.origin);
+            if (!res) {
+                return CommandResult::Failure("Box", res.error);
+            }
+            upsertBody(outId, f.name, res.value);
+            return CommandResult::Success("Box", {outId}, {f.id});
+        }
+        case FeatureType::Cylinder: {
+            const double r = ParamOr(f, "radius", 5.0);
+            const double h = ParamOr(f, "height", 10.0);
+            auto res = kernel::KernelAdapter::MakeCylinder(r, h, {f.origin, f.direction});
+            if (!res) {
+                return CommandResult::Failure("Cylinder", res.error);
+            }
+            upsertBody(outId, f.name, res.value);
+            return CommandResult::Success("Cylinder", {outId}, {f.id});
+        }
+        case FeatureType::Sphere: {
+            const double r = ParamOr(f, "radius", 5.0);
+            auto res = kernel::KernelAdapter::MakeSphere(r, f.origin);
+            if (!res) {
+                return CommandResult::Failure("Sphere", res.error);
+            }
+            upsertBody(outId, f.name, res.value);
+            return CommandResult::Success("Sphere", {outId}, {f.id});
+        }
+        case FeatureType::Cone: {
+            const double r1 = ParamOr(f, "radiusBottom", 5.0);
+            const double r2 = ParamOr(f, "radiusTop", 2.0);
+            const double h = ParamOr(f, "height", 10.0);
+            auto res = kernel::KernelAdapter::MakeCone(r1, r2, h, {f.origin, f.direction});
+            if (!res) {
+                return CommandResult::Failure("Cone", res.error);
+            }
+            upsertBody(outId, f.name, res.value);
+            return CommandResult::Success("Cone", {outId}, {f.id});
+        }
+        case FeatureType::Torus: {
+            const double major = ParamOr(f, "majorRadius", 10.0);
+            const double minor = ParamOr(f, "minorRadius", 2.0);
+            auto res = kernel::KernelAdapter::MakeTorus(major, minor, {f.origin, f.direction});
+            if (!res) {
+                return CommandResult::Failure("Torus", res.error);
+            }
+            upsertBody(outId, f.name, res.value);
+            return CommandResult::Success("Torus", {outId}, {f.id});
+        }
+        case FeatureType::ExtrudeRect: {
+            const double w = ParamOr(f, "width", 10.0);
+            const double h = ParamOr(f, "height", 10.0);
+            const double d = ParamOr(f, "distance", 10.0);
+            auto face = kernel::KernelAdapter::MakeRectangleFace(w, h, f.plane);
+            if (!face) {
+                return CommandResult::Failure("ExtrudeRect", face.error);
+            }
+            auto solid = kernel::KernelAdapter::Extrude(face.value, f.direction, d);
+            if (!solid) {
+                return CommandResult::Failure("ExtrudeRect", solid.error);
+            }
+            upsertBody(outId, f.name, solid.value);
+            return CommandResult::Success("ExtrudeRect", {outId}, {f.id});
+        }
+        case FeatureType::ExtrudeCircle: {
+            const double r = ParamOr(f, "radius", 5.0);
+            const double d = ParamOr(f, "distance", 10.0);
+            auto face = kernel::KernelAdapter::MakeCircleFace(r, f.plane);
+            if (!face) {
+                return CommandResult::Failure("ExtrudeCircle", face.error);
+            }
+            auto solid = kernel::KernelAdapter::Extrude(face.value, f.direction, d);
+            if (!solid) {
+                return CommandResult::Failure("ExtrudeCircle", solid.error);
+            }
+            upsertBody(outId, f.name, solid.value);
+            return CommandResult::Success("ExtrudeCircle", {outId}, {f.id});
+        }
+        case FeatureType::ExtrudePolygon: {
+            const double d = ParamOr(f, "distance", 10.0);
+            auto face = kernel::KernelAdapter::MakePolygonFace(f.polygon, f.plane);
+            if (!face) {
+                return CommandResult::Failure("ExtrudePolygon", face.error);
+            }
+            auto solid = kernel::KernelAdapter::Extrude(face.value, f.direction, d);
+            if (!solid) {
+                return CommandResult::Failure("ExtrudePolygon", solid.error);
+            }
+            upsertBody(outId, f.name, solid.value);
+            return CommandResult::Success("ExtrudePolygon", {outId}, {f.id});
+        }
+        case FeatureType::RevolveRect: {
+            const double w = ParamOr(f, "width", 5.0);
+            const double h = ParamOr(f, "height", 10.0);
+            const double angle = ParamOr(f, "angleRadians", 2.0 * kPi);
+            auto face = kernel::KernelAdapter::MakeRectangleFace(w, h, f.plane);
+            if (!face) {
+                return CommandResult::Failure("RevolveRect", face.error);
+            }
+            auto solid = kernel::KernelAdapter::Revolve(face.value, {f.origin, f.direction}, angle);
+            if (!solid) {
+                return CommandResult::Failure("RevolveRect", solid.error);
+            }
+            upsertBody(outId, f.name, solid.value);
+            return CommandResult::Success("RevolveRect", {outId}, {f.id});
+        }
+        case FeatureType::LoftCircles: {
+            const double r0 = ParamOr(f, "radiusBottom", 5.0);
+            const double r1 = ParamOr(f, "radiusTop", 2.5);
+            const double h = ParamOr(f, "height", 10.0);
+            kernel::Plane3 p0 = f.plane;
+            kernel::Plane3 p1 = f.plane;
+            p1.origin.x += f.plane.normal.x * h;
+            p1.origin.y += f.plane.normal.y * h;
+            p1.origin.z += f.plane.normal.z * h;
+            auto f0 = kernel::KernelAdapter::MakeCircleFace(r0, p0);
+            auto f1 = kernel::KernelAdapter::MakeCircleFace(r1, p1);
+            if (!f0 || !f1) {
+                return CommandResult::Failure("LoftCircles", !f0 ? f0.error : f1.error);
+            }
+            auto solid = kernel::KernelAdapter::Loft({f0.value, f1.value}, true, false);
+            if (!solid) {
+                return CommandResult::Failure("LoftCircles", solid.error);
+            }
+            upsertBody(outId, f.name, solid.value);
+            return CommandResult::Success("LoftCircles", {outId}, {f.id});
+        }
+        case FeatureType::Boolean: {
+            BodyRecord* lhs = findTargetBody(f.targetBodyId);
+            BodyRecord* rhs = findTargetBody(f.toolBodyId);
+            if (!lhs || !rhs) {
+                return CommandResult::Failure(
+                    "Boolean",
+                    "Target or tool body not found ('" + f.targetBodyId + "', '" +
+                        f.toolBodyId + "')");
+            }
+            auto res = kernel::KernelAdapter::Boolean(lhs->shape, rhs->shape, f.booleanOp);
+            if (!res) {
+                return CommandResult::Failure("Boolean", res.error);
+            }
+            upsertBody(outId, f.name, res.value);
+            return CommandResult::Success("Boolean", {outId}, {f.id});
+        }
+        case FeatureType::Fillet: {
+            BodyRecord* target = findTargetBody(f.targetBodyId);
+            if (!target) {
+                return CommandResult::Failure(
+                    "Fillet", "Target body not found: '" + f.targetBodyId + "'");
+            }
+            const double radius = ParamOr(f, "radius", 1.0);
+            std::vector<int> edgeIndices;
+            edgeIndices.reserve(f.targetEdgeIds.size());
+            for (const auto& eid : f.targetEdgeIds) {
+                const auto idx = ResolveEdge(*target, eid);
+                if (!idx) {
+                    return CommandResult::Failure(
+                        "Fillet", "Edge ID not found: '" + eid + "'");
+                }
+                edgeIndices.push_back(*idx);
+            }
+            auto res = kernel::KernelAdapter::FilletEdges(target->shape, edgeIndices, radius);
+            if (!res) {
+                return CommandResult::Failure("Fillet", res.error);
+            }
+            UpdateTopologyIds(*target, res.value);
+            return CommandResult::Success("Fillet", {target->id}, {f.id});
+        }
+        case FeatureType::Chamfer: {
+            BodyRecord* target = findTargetBody(f.targetBodyId);
+            if (!target) {
+                return CommandResult::Failure(
+                    "Chamfer", "Target body not found: '" + f.targetBodyId + "'");
+            }
+            const double distance = ParamOr(f, "distance", 1.0);
+            std::vector<int> edgeIndices;
+            edgeIndices.reserve(f.targetEdgeIds.size());
+            for (const auto& eid : f.targetEdgeIds) {
+                const auto idx = ResolveEdge(*target, eid);
+                if (!idx) {
+                    return CommandResult::Failure(
+                        "Chamfer", "Edge ID not found: '" + eid + "'");
+                }
+                edgeIndices.push_back(*idx);
+            }
+            auto res = kernel::KernelAdapter::ChamferEdges(target->shape, edgeIndices, distance);
+            if (!res) {
+                return CommandResult::Failure("Chamfer", res.error);
+            }
+            UpdateTopologyIds(*target, res.value);
+            return CommandResult::Success("Chamfer", {target->id}, {f.id});
+        }
+        case FeatureType::PushPullFace: {
+            BodyRecord* target = findTargetBody(f.targetBodyId);
+            if (!target) {
+                return CommandResult::Failure(
+                    "PushPullFace", "Target body not found: '" + f.targetBodyId + "'");
+            }
+            const auto faceIdx = ResolveFace(*target, f.targetFaceId);
+            if (!faceIdx) {
+                return CommandResult::Failure(
+                    "PushPullFace", "Face ID not found: '" + f.targetFaceId + "'");
+            }
+            const double offset = ParamOr(f, "offset", 0.0);
+            auto res = kernel::KernelAdapter::PushPullFace(target->shape, *faceIdx, offset);
+            if (!res) {
+                return CommandResult::Failure("PushPullFace", res.error);
+            }
+            UpdateTopologyIds(*target, res.value);
+            return CommandResult::Success("PushPullFace", {target->id}, {f.id});
+        }
+        }
+        return CommandResult::Failure("EvaluateFeature", "Unknown feature type");
+    }
+
+    CommandResult RebuildAllBodies() {
+        std::vector<BodyRecord> rebuiltBodies;
+        std::vector<std::string> affectedBodies;
+        std::vector<std::string> affectedFeatures;
+
+        for (const auto& f : features) {
+            const auto res = EvaluateFeature(f, rebuiltBodies);
+            if (!res.ok) {
+                return CommandResult::Failure(
+                    "Rebuild",
+                    "Feature '" + f.id + "' failed: " + res.error);
+            }
+            affectedFeatures.push_back(f.id);
+            for (const auto& bid : res.affectedBodyIds) {
+                if (std::find(affectedBodies.begin(), affectedBodies.end(), bid) ==
+                    affectedBodies.end()) {
+                    affectedBodies.push_back(bid);
+                }
+            }
+        }
+
+        bodies = std::move(rebuiltBodies);
+        return CommandResult::Success("Rebuild", std::move(affectedBodies), std::move(affectedFeatures));
+    }
+};
+
+DocumentSession::DocumentSession()
+    : impl_(std::make_unique<Impl>()) {}
+
+DocumentSession::~DocumentSession() = default;
+DocumentSession::DocumentSession(DocumentSession&&) noexcept = default;
+DocumentSession& DocumentSession::operator=(DocumentSession&&) noexcept = default;
+
+CommandResult DocumentSession::ExecuteTransaction(
+    std::string_view commandName,
+    const std::function<CommandResult()>& action) {
+    const std::string name(commandName);
+    if (impl_->inTransaction) {
+        return CommandResult::Failure(name, "Nested transactions are not allowed", false);
+    }
+
+    // 1. SNAPSHOT (deep copy of state + OCAF OpenCommand)
+    const DocumentSnapshot before = CaptureSnapshot(
+        impl_->features, impl_->bodies, impl_->nextFeatureNum, impl_->nextBodyNum);
+    impl_->doc->OpenCommand();
+    impl_->inTransaction = true;
+
+    auto rollback = [&](const std::string& reason) -> CommandResult {
+        impl_->doc->AbortCommand();
+        impl_->RestoreSnapshot(before);
+        impl_->inTransaction = false;
+        return CommandResult::Failure(name, reason, true);
+    };
+
+    // 2. EXECUTE
+    CommandResult res;
+    try {
+        res = action();
+    } catch (const std::exception& ex) {
+        return rollback(std::string("Exception during command: ") + ex.what());
+    } catch (...) {
+        return rollback("Unknown exception during command");
+    }
+
+    if (!res.ok) {
+        return rollback(res.error.empty() ? "Command returned failure" : res.error);
+    }
+
+    // 3. VALIDATE via BRepCheck_Analyzer::IsValid() on all bodies
+    std::string validationError;
+    if (!impl_->ValidateAllBodies(validationError)) {
+        return rollback(validationError);
+    }
+
+    // 4. COMMIT to OCAF and record undo mirror
+    impl_->SyncToOcaf();
+    impl_->doc->CommitCommand();
+    impl_->undoStack.push_back(before);
+    if (static_cast<int>(impl_->undoStack.size()) > kUndoLimit) {
+        impl_->undoStack.erase(impl_->undoStack.begin());
+    }
+    impl_->redoStack.clear();
+    impl_->inTransaction = false;
+
+    res.commandName = name;
+    res.rolledBack = false;
+    return res;
+}
+
+CommandResult DocumentSession::AddFeature(const FeatureNode& featureInput) {
+    FeatureNode feature = featureInput;
+    if (feature.id.empty()) {
+        feature.id = "feat_" + std::to_string(impl_->nextFeatureNum);
+    }
+    if (feature.name.empty()) {
+        feature.name = feature.id;
+    }
+    const bool createsNewBody =
+        feature.type != FeatureType::Fillet && feature.type != FeatureType::Chamfer &&
+        feature.type != FeatureType::PushPullFace;
+    if (createsNewBody && feature.outputBodyId.empty() && feature.targetBodyId.empty()) {
+        feature.outputBodyId = "body_" + std::to_string(impl_->nextBodyNum);
+    }
+
+    return ExecuteTransaction("AddFeature:" + feature.id, [&]() -> CommandResult {
+        if (impl_->FindFeature(feature.id) != nullptr) {
+            return CommandResult::Failure(
+                "AddFeature", "Duplicate feature ID: '" + feature.id + "'");
+        }
+        ++impl_->nextFeatureNum;
+        if (createsNewBody && !feature.outputBodyId.empty() &&
+            !impl_->FindBody(feature.outputBodyId)) {
+            ++impl_->nextBodyNum;
+        }
+        auto evalRes = impl_->EvaluateFeature(feature, impl_->bodies);
+        if (!evalRes.ok) {
+            return evalRes;
+        }
+        impl_->features.push_back(feature);
+        return evalRes;
+    });
+}
+
+CommandResult DocumentSession::SetParameter(
+    std::string_view featureId,
+    std::string_view paramName,
+    double value) {
+    return ExecuteTransaction(
+        "SetParameter:" + std::string(featureId) + "." + std::string(paramName),
+        [&]() -> CommandResult {
+            FeatureNode* f = impl_->FindFeature(featureId);
+            if (!f) {
+                return CommandResult::Failure(
+                    "SetParameter", "Feature not found: '" + std::string(featureId) + "'");
+            }
+            f->parameters[std::string(paramName)] = value;
+            return impl_->RebuildAllBodies();
+        });
+}
+
+CommandResult DocumentSession::Rebuild() {
+    return ExecuteTransaction("Rebuild", [&]() -> CommandResult {
+        return impl_->RebuildAllBodies();
+    });
+}
+
+CommandResult DocumentSession::PushPullFace(
+    std::string_view bodyId,
+    std::string_view faceId,
+    double offsetDistance) {
+    FeatureNode f;
+    f.type = FeatureType::PushPullFace;
+    f.targetBodyId = std::string(bodyId);
+    f.targetFaceId = std::string(faceId);
+    f.parameters["offset"] = offsetDistance;
+    return AddFeature(f);
+}
+
+CommandResult DocumentSession::FilletEdges(
+    std::string_view bodyId,
+    const std::vector<std::string>& edgeIds,
+    double radius) {
+    FeatureNode f;
+    f.type = FeatureType::Fillet;
+    f.targetBodyId = std::string(bodyId);
+    f.targetEdgeIds = edgeIds;
+    f.parameters["radius"] = radius;
+    return AddFeature(f);
+}
+
+CommandResult DocumentSession::ChamferEdges(
+    std::string_view bodyId,
+    const std::vector<std::string>& edgeIds,
+    double distance) {
+    FeatureNode f;
+    f.type = FeatureType::Chamfer;
+    f.targetBodyId = std::string(bodyId);
+    f.targetEdgeIds = edgeIds;
+    f.parameters["distance"] = distance;
+    return AddFeature(f);
+}
+
+bool DocumentSession::CanUndo() const {
+    return !impl_->undoStack.empty() && impl_->doc->GetAvailableUndos() > 0;
+}
+
+bool DocumentSession::CanRedo() const {
+    return !impl_->redoStack.empty() && impl_->doc->GetAvailableRedos() > 0;
+}
+
+CommandResult DocumentSession::Undo() {
+    if (!CanUndo()) {
+        return CommandResult::Failure("Undo", "Nothing to undo", false);
+    }
+    const DocumentSnapshot current = CaptureSnapshot(
+        impl_->features, impl_->bodies, impl_->nextFeatureNum, impl_->nextBodyNum);
+    if (!impl_->doc->Undo()) {
+        return CommandResult::Failure("Undo", "OCAF Undo failed", false);
+    }
+    const DocumentSnapshot prev = std::move(impl_->undoStack.back());
+    impl_->undoStack.pop_back();
+    impl_->redoStack.push_back(current);
+    impl_->RestoreSnapshot(prev);
+    return CommandResult::Success("Undo");
+}
+
+CommandResult DocumentSession::Redo() {
+    if (!CanRedo()) {
+        return CommandResult::Failure("Redo", "Nothing to redo", false);
+    }
+    const DocumentSnapshot current = CaptureSnapshot(
+        impl_->features, impl_->bodies, impl_->nextFeatureNum, impl_->nextBodyNum);
+    if (!impl_->doc->Redo()) {
+        return CommandResult::Failure("Redo", "OCAF Redo failed", false);
+    }
+    const DocumentSnapshot next = std::move(impl_->redoStack.back());
+    impl_->redoStack.pop_back();
+    impl_->undoStack.push_back(current);
+    impl_->RestoreSnapshot(next);
+    return CommandResult::Success("Redo");
+}
+
+std::vector<FeatureNode> DocumentSession::ListFeatures() const {
+    return impl_->features;
+}
+
+std::optional<FeatureNode> DocumentSession::GetFeature(std::string_view featureId) const {
+    const FeatureNode* f = impl_->FindFeature(featureId);
+    if (!f) {
+        return std::nullopt;
+    }
+    return *f;
+}
+
+std::optional<double> DocumentSession::GetParameter(
+    std::string_view featureId,
+    std::string_view paramName) const {
+    const FeatureNode* f = impl_->FindFeature(featureId);
+    if (!f) {
+        return std::nullopt;
+    }
+    const auto it = f->parameters.find(std::string(paramName));
+    if (it == f->parameters.end()) {
+        return std::nullopt;
+    }
+    return it->second;
+}
+
+std::vector<BodySummary> DocumentSession::ListBodies() const {
+    std::vector<BodySummary> out;
+    out.reserve(impl_->bodies.size());
+    for (const auto& b : impl_->bodies) {
+        BodySummary s;
+        s.id = b.id;
+        s.name = b.name;
+        s.faceCount = static_cast<int>(b.faces.size());
+        s.edgeCount = static_cast<int>(b.edges.size());
+        const auto vol = kernel::KernelAdapter::ComputeVolume(b.shape);
+        s.volume = vol ? vol.value : 0.0;
+        const auto bb = kernel::KernelAdapter::ComputeBoundingBox(b.shape);
+        if (bb) {
+            s.bounds = bb.value;
+        }
+        out.push_back(std::move(s));
+    }
+    return out;
+}
+
+std::vector<FaceRef> DocumentSession::ListFaces(std::string_view bodyId) const {
+    const BodyRecord* b = impl_->FindBody(bodyId);
+    return b ? b->faces : std::vector<FaceRef>{};
+}
+
+std::vector<EdgeRef> DocumentSession::ListEdges(std::string_view bodyId) const {
+    const BodyRecord* b = impl_->FindBody(bodyId);
+    return b ? b->edges : std::vector<EdgeRef>{};
+}
+
+kernel::Result<kernel::Shape> DocumentSession::GetBodyShape(std::string_view bodyId) const {
+    const BodyRecord* b = impl_->FindBody(bodyId);
+    if (!b) {
+        return kernel::Result<kernel::Shape>::Failure(
+            "Body not found: '" + std::string(bodyId) + "'");
+    }
+    return kernel::Result<kernel::Shape>::Success(b->shape);
+}
+
+kernel::Result<double> DocumentSession::GetBodyVolume(std::string_view bodyId) const {
+    const auto shape = GetBodyShape(bodyId);
+    if (!shape) {
+        return kernel::Result<double>::Failure(shape.error);
+    }
+    return kernel::KernelAdapter::ComputeVolume(shape.value);
+}
+
+kernel::Result<kernel::BoundingBox> DocumentSession::GetBodyBoundingBox(
+    std::string_view bodyId) const {
+    const auto shape = GetBodyShape(bodyId);
+    if (!shape) {
+        return kernel::Result<kernel::BoundingBox>::Failure(shape.error);
+    }
+    return kernel::KernelAdapter::ComputeBoundingBox(shape.value);
+}
+
+std::optional<int> DocumentSession::ResolveFaceIndex(
+    std::string_view bodyId,
+    std::string_view faceId) const {
+    const BodyRecord* b = impl_->FindBody(bodyId);
+    if (!b) {
+        return std::nullopt;
+    }
+    return impl_->ResolveFace(*b, faceId);
+}
+
+std::optional<int> DocumentSession::ResolveEdgeIndex(
+    std::string_view bodyId,
+    std::string_view edgeId) const {
+    const BodyRecord* b = impl_->FindBody(bodyId);
+    if (!b) {
+        return std::nullopt;
+    }
+    return impl_->ResolveEdge(*b, edgeId);
+}
+
+kernel::ValidationReport DocumentSession::ValidateBody(std::string_view bodyId) const {
+    const BodyRecord* b = impl_->FindBody(bodyId);
+    if (!b) {
+        kernel::ValidationReport r;
+        r.message = "Body not found: '" + std::string(bodyId) + "'";
+        return r;
+    }
+    return kernel::KernelAdapter::Validate(b->shape);
+}
+
+bool DocumentSession::ValidateAll(std::string* errorOut) const {
+    std::string err;
+    const bool ok = impl_->ValidateAllBodies(err);
+    if (!ok && errorOut) {
+        *errorOut = err;
+    }
+    return ok;
+}
+
+int DocumentSession::OcafUndoCount() const {
+    return impl_->doc->GetAvailableUndos();
+}
+
+int DocumentSession::OcafRedoCount() const {
+    return impl_->doc->GetAvailableRedos();
+}
+
+} // namespace spark3d::document

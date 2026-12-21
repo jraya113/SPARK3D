@@ -1,0 +1,84 @@
+#pragma once
+
+#include "spark3d/document/document_types.hpp"
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace spark3d::document {
+
+/// Abstract transactional session API consumed headlessly by /tests, /services/mcp,
+/// and UI layers (/ui/desktop, /ui/tablet). Zero Qt dependencies.
+class ICommandSession {
+public:
+    virtual ~ICommandSession() = default;
+
+    // --- Transactional feature commands (all pass through the safety gate) ---
+    virtual CommandResult AddFeature(const FeatureNode& feature) = 0;
+    virtual CommandResult SetParameter(
+        std::string_view featureId,
+        std::string_view paramName,
+        double value) = 0;
+    virtual CommandResult Rebuild() = 0;
+
+    /// Executes an arbitrary mutating function inside the safety gate:
+    /// snapshot -> execute -> BRepCheck_Analyzer::IsValid() -> commit or auto-rollback.
+    virtual CommandResult ExecuteTransaction(
+        std::string_view commandName,
+        const std::function<CommandResult()>& action) = 0;
+
+    // --- Direct modeling convenience commands (safety-gated) ---
+    virtual CommandResult PushPullFace(
+        std::string_view bodyId,
+        std::string_view faceId,
+        double offsetDistance) = 0;
+    virtual CommandResult FilletEdges(
+        std::string_view bodyId,
+        const std::vector<std::string>& edgeIds,
+        double radius) = 0;
+    virtual CommandResult ChamferEdges(
+        std::string_view bodyId,
+        const std::vector<std::string>& edgeIds,
+        double distance) = 0;
+
+    // --- OCAF-backed Undo / Redo ---
+    [[nodiscard]] virtual bool CanUndo() const = 0;
+    [[nodiscard]] virtual bool CanRedo() const = 0;
+    virtual CommandResult Undo() = 0;
+    virtual CommandResult Redo() = 0;
+
+    // --- Queries & stable ID resolution ---
+    [[nodiscard]] virtual std::vector<FeatureNode> ListFeatures() const = 0;
+    [[nodiscard]] virtual std::optional<FeatureNode> GetFeature(
+        std::string_view featureId) const = 0;
+    [[nodiscard]] virtual std::optional<double> GetParameter(
+        std::string_view featureId,
+        std::string_view paramName) const = 0;
+
+    [[nodiscard]] virtual std::vector<BodySummary> ListBodies() const = 0;
+    [[nodiscard]] virtual std::vector<FaceRef> ListFaces(std::string_view bodyId) const = 0;
+    [[nodiscard]] virtual std::vector<EdgeRef> ListEdges(std::string_view bodyId) const = 0;
+    [[nodiscard]] virtual kernel::Result<kernel::Shape> GetBodyShape(
+        std::string_view bodyId) const = 0;
+    [[nodiscard]] virtual kernel::Result<double> GetBodyVolume(
+        std::string_view bodyId) const = 0;
+    [[nodiscard]] virtual kernel::Result<kernel::BoundingBox> GetBodyBoundingBox(
+        std::string_view bodyId) const = 0;
+
+    [[nodiscard]] virtual std::optional<int> ResolveFaceIndex(
+        std::string_view bodyId,
+        std::string_view faceId) const = 0;
+    [[nodiscard]] virtual std::optional<int> ResolveEdgeIndex(
+        std::string_view bodyId,
+        std::string_view edgeId) const = 0;
+
+    [[nodiscard]] virtual kernel::ValidationReport ValidateBody(
+        std::string_view bodyId) const = 0;
+    [[nodiscard]] virtual bool ValidateAll(std::string* errorOut = nullptr) const = 0;
+};
+
+} // namespace spark3d::document

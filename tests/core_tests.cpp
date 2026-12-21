@@ -1,0 +1,430 @@
+#include "spark3d/document/document_session.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+
+#ifdef SPARK3D_HAS_SKETCH
+#include "spark3d/sketch/sketch_solver.hpp"
+#endif
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <numbers>
+#include <string>
+#include <vector>
+
+namespace {
+
+using spark3d::document::CommandResult;
+using spark3d::document::DocumentSession;
+using spark3d::document::FeatureNode;
+using spark3d::document::FeatureType;
+using spark3d::document::ICommandSession;
+using spark3d::kernel::BooleanOp;
+using spark3d::kernel::FaceSurfaceType;
+using spark3d::kernel::KernelAdapter;
+using spark3d::kernel::Plane3;
+using spark3d::kernel::Vec2;
+using spark3d::kernel::Vec3;
+
+constexpr double kVolTol = 1.0e-3;
+constexpr double kLenTol = 1.0e-4;
+
+std::string FindTopFaceId(const ICommandSession& session, const std::string& bodyId) {
+    const auto faces = session.ListFaces(bodyId);
+    std::string bestId;
+    double bestNormalZ = -2.0;
+    for (const auto& f : faces) {
+        if (f.info.surfaceType == FaceSurfaceType::Plane && f.info.normal.z > bestNormalZ) {
+            bestNormalZ = f.info.normal.z;
+            bestId = f.id;
+        }
+    }
+    return bestId;
+}
+
+std::string FindFirstEdgeId(const ICommandSession& session, const std::string& bodyId) {
+    const auto edges = session.ListEdges(bodyId);
+    return edges.empty() ? std::string{} : edges.front().id;
+}
+
+// =============================================================================
+// /core/kernel tests
+// =============================================================================
+
+TEST(KernelTest, PrimitivesAreValidWithExpectedVolume) {
+    const auto box = KernelAdapter::MakeBox(10.0, 20.0, 30.0);
+    ASSERT_TRUE(box.ok) << box.error;
+    EXPECT_TRUE(KernelAdapter::Validate(box.value).isValid);
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(box.value).value, 6000.0, kVolTol);
+
+    const auto cyl = KernelAdapter::MakeCylinder(5.0, 10.0);
+    ASSERT_TRUE(cyl.ok) << cyl.error;
+    EXPECT_TRUE(KernelAdapter::Validate(cyl.value).isValid);
+    EXPECT_NEAR(
+        KernelAdapter::ComputeVolume(cyl.value).value,
+        std::numbers::pi * 25.0 * 10.0,
+        1.0e-2);
+
+    const auto sphere = KernelAdapter::MakeSphere(4.0);
+    ASSERT_TRUE(sphere.ok) << sphere.error;
+    EXPECT_TRUE(KernelAdapter::Validate(sphere.value).isValid);
+    EXPECT_NEAR(
+        KernelAdapter::ComputeVolume(sphere.value).value,
+        (4.0 / 3.0) * std::numbers::pi * 64.0,
+        1.0e-2);
+
+    const auto cone = KernelAdapter::MakeCone(5.0, 0.0, 12.0);
+    ASSERT_TRUE(cone.ok) << cone.error;
+    EXPECT_TRUE(KernelAdapter::Validate(cone.value).isValid);
+    EXPECT_NEAR(
+        KernelAdapter::ComputeVolume(cone.value).value,
+        (1.0 / 3.0) * std::numbers::pi * 25.0 * 12.0,
+        1.0e-2);
+
+    const auto torus = KernelAdapter::MakeTorus(10.0, 2.0);
+    ASSERT_TRUE(torus.ok) << torus.error;
+    EXPECT_TRUE(KernelAdapter::Validate(torus.value).isValid);
+    EXPECT_NEAR(
+        KernelAdapter::ComputeVolume(torus.value).value,
+        2.0 * std::numbers::pi * std::numbers::pi * 10.0 * 4.0,
+        1.0e-1);
+}
+
+TEST(KernelTest, ExtrudeRevolveLoftSweepProduceValidSolids) {
+    // Extrude
+    const auto rect = KernelAdapter::MakeRectangleFace(10.0, 5.0);
+    ASSERT_TRUE(rect.ok) << rect.error;
+    const auto extruded = KernelAdapter::Extrude(rect.value, {0.0, 0.0, 1.0}, 8.0);
+    ASSERT_TRUE(extruded.ok) << extruded.error;
+    EXPECT_TRUE(KernelAdapter::Validate(extruded.value).isValid);
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(extruded.value).value, 400.0, kVolTol);
+
+    // Revolve a 2x4 rectangle offset from Z axis by 5 -> hollow cylinder
+    Plane3 xzPlane{};
+    xzPlane.origin = {5.0, 0.0, 0.0};
+    xzPlane.normal = {0.0, 1.0, 0.0};
+    xzPlane.xDir = {1.0, 0.0, 0.0};
+    const auto revProf = KernelAdapter::MakeRectangleFace(2.0, 4.0, xzPlane);
+    ASSERT_TRUE(revProf.ok) << revProf.error;
+    const auto revolved =
+        KernelAdapter::Revolve(revProf.value, {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}, 2.0 * std::numbers::pi);
+    ASSERT_TRUE(revolved.ok) << revolved.error;
+    EXPECT_TRUE(KernelAdapter::Validate(revolved.value).isValid);
+    const double expectedRevolVol = std::numbers::pi * (7.0 * 7.0 - 5.0 * 5.0) * 4.0;
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(revolved.value).value, expectedRevolVol, 1.0e-1);
+
+    // Loft between two concentric circles at z=0 and z=10
+    Plane3 bottom{};
+    Plane3 top{};
+    top.origin = {0.0, 0.0, 10.0};
+    const auto c0 = KernelAdapter::MakeCircleFace(5.0, bottom);
+    const auto c1 = KernelAdapter::MakeCircleFace(2.5, top);
+    ASSERT_TRUE(c0.ok && c1.ok);
+    const auto lofted = KernelAdapter::Loft({c0.value, c1.value}, true, true);
+    ASSERT_TRUE(lofted.ok) << lofted.error;
+    EXPECT_TRUE(KernelAdapter::Validate(lofted.value).isValid);
+    EXPECT_GT(KernelAdapter::ComputeVolume(lofted.value).value, 0.0);
+
+    // Sweep a circle along a straight vertical spine
+    const auto profile = KernelAdapter::MakeCircleFace(2.0, bottom);
+    const auto spine = KernelAdapter::MakeWireFromPoints({{0.0, 0.0, 0.0}, {0.0, 0.0, 15.0}});
+    ASSERT_TRUE(profile.ok && spine.ok);
+    const auto swept = KernelAdapter::Sweep(profile.value, spine.value);
+    ASSERT_TRUE(swept.ok) << swept.error;
+    EXPECT_TRUE(KernelAdapter::Validate(swept.value).isValid);
+    EXPECT_NEAR(
+        KernelAdapter::ComputeVolume(swept.value).value,
+        std::numbers::pi * 4.0 * 15.0,
+        1.0e-1);
+}
+
+TEST(KernelTest, BooleansAndEdgeModifiersWork) {
+    const auto a = KernelAdapter::MakeBox(10.0, 10.0, 10.0, {0.0, 0.0, 0.0});
+    const auto b = KernelAdapter::MakeBox(10.0, 10.0, 10.0, {5.0, 0.0, 0.0});
+    ASSERT_TRUE(a.ok && b.ok);
+
+    const auto fused = KernelAdapter::Boolean(a.value, b.value, BooleanOp::Fuse);
+    ASSERT_TRUE(fused.ok) << fused.error;
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(fused.value).value, 1500.0, kVolTol);
+
+    const auto cut = KernelAdapter::Boolean(a.value, b.value, BooleanOp::Cut);
+    ASSERT_TRUE(cut.ok) << cut.error;
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(cut.value).value, 500.0, kVolTol);
+
+    const auto common = KernelAdapter::Boolean(a.value, b.value, BooleanOp::Common);
+    ASSERT_TRUE(common.ok) << common.error;
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(common.value).value, 500.0, kVolTol);
+
+    const auto filleted = KernelAdapter::FilletEdges(a.value, {0}, 1.0);
+    ASSERT_TRUE(filleted.ok) << filleted.error;
+    EXPECT_TRUE(KernelAdapter::Validate(filleted.value).isValid);
+    EXPECT_LT(KernelAdapter::ComputeVolume(filleted.value).value, 1000.0);
+
+    const auto chamfered = KernelAdapter::ChamferEdges(a.value, {0}, 1.0);
+    ASSERT_TRUE(chamfered.ok) << chamfered.error;
+    EXPECT_TRUE(KernelAdapter::Validate(chamfered.value).isValid);
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(chamfered.value).value, 995.0, 1.0e-2);
+}
+
+// =============================================================================
+// /core/document tests (OCAF undo/redo, parametric rebuild, direct edit, rollback)
+// =============================================================================
+
+TEST(DocumentTest, ParametricRebuildAndOcafUndoRedo) {
+    DocumentSession session;
+
+    FeatureNode box;
+    box.id = "base_box";
+    box.name = "Base Box";
+    box.type = FeatureType::Box;
+    box.outputBodyId = "body_1";
+    box.parameters = {{"dx", 10.0}, {"dy", 10.0}, {"dz", 10.0}};
+
+    ASSERT_TRUE(session.AddFeature(box).ok);
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, 1000.0, kVolTol);
+    EXPECT_GE(session.OcafUndoCount(), 1);
+
+    // Cut a cylinder hole through the box and verify parametric rebuild when box height changes.
+    FeatureNode hole;
+    hole.id = "hole_cyl";
+    hole.type = FeatureType::Cylinder;
+    hole.outputBodyId = "tool_hole";
+    hole.origin = {5.0, 5.0, -1.0};
+    hole.parameters = {{"radius", 2.0}, {"height", 50.0}};
+    ASSERT_TRUE(session.AddFeature(hole).ok);
+
+    FeatureNode cut;
+    cut.id = "cut_hole";
+    cut.type = FeatureType::Boolean;
+    cut.booleanOp = BooleanOp::Cut;
+    cut.targetBodyId = "body_1";
+    cut.toolBodyId = "tool_hole";
+    cut.outputBodyId = "body_1";
+    ASSERT_TRUE(session.AddFeature(cut).ok);
+
+    const double holeArea = std::numbers::pi * 4.0;
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, (100.0 - holeArea) * 10.0, 5.0e-2);
+
+    // Parametric edit: double base box height -> dependent Boolean cut rebuilds automatically.
+    const CommandResult setRes = session.SetParameter("base_box", "dz", 20.0);
+    ASSERT_TRUE(setRes.ok) << setRes.error;
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, (100.0 - holeArea) * 20.0, 1.0e-1);
+    EXPECT_TRUE(session.ValidateAll());
+
+    // Verify OCAF-backed Undo / Redo restores exact parametric state and geometry.
+    ASSERT_TRUE(session.CanUndo());
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, (100.0 - holeArea) * 10.0, 5.0e-2);
+    EXPECT_NEAR(session.GetParameter("base_box", "dz").value(), 10.0, kLenTol);
+
+    ASSERT_TRUE(session.CanRedo());
+    ASSERT_TRUE(session.Redo().ok);
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, (100.0 - holeArea) * 20.0, 1.0e-1);
+    EXPECT_NEAR(session.GetParameter("base_box", "dz").value(), 20.0, kLenTol);
+}
+
+TEST(DocumentTest, DirectFacePushPullMaintainsValidTopologyAndStableIds) {
+    DocumentSession session;
+
+    FeatureNode box;
+    box.id = "box1";
+    box.type = FeatureType::Box;
+    box.outputBodyId = "body_1";
+    box.parameters = {{"dx", 10.0}, {"dy", 10.0}, {"dz", 10.0}};
+    ASSERT_TRUE(session.AddFeature(box).ok);
+
+    const std::string topFaceId = FindTopFaceId(session, "body_1");
+    ASSERT_FALSE(topFaceId.empty());
+
+    // Push top (+Z) face outward by +5 mm -> height becomes 15 mm, volume becomes 1500.
+    const CommandResult pushRes = session.PushPullFace("body_1", topFaceId, 5.0);
+    ASSERT_TRUE(pushRes.ok) << pushRes.error;
+    EXPECT_TRUE(session.ValidateBody("body_1").isValid);
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, 1500.0, kVolTol);
+    const auto bbAfterPush = session.GetBodyBoundingBox("body_1");
+    ASSERT_TRUE(bbAfterPush.ok);
+    EXPECT_NEAR(bbAfterPush.value.SizeZ(), 15.0, kLenTol);
+
+    // Pull the same stable top face ID inward by -3 mm -> height becomes 12 mm, volume 1200.
+    const std::string topFaceAfterPush = FindTopFaceId(session, "body_1");
+    EXPECT_EQ(topFaceAfterPush, topFaceId);
+    const CommandResult pullRes = session.PushPullFace("body_1", topFaceId, -3.0);
+    ASSERT_TRUE(pullRes.ok) << pullRes.error;
+    EXPECT_TRUE(session.ValidateBody("body_1").isValid);
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, 1200.0, kVolTol);
+    const auto bbAfterPull = session.GetBodyBoundingBox("body_1");
+    ASSERT_TRUE(bbAfterPull.ok);
+    EXPECT_NEAR(bbAfterPull.value.SizeZ(), 12.0, kLenTol);
+}
+
+TEST(DocumentTest, InvalidFilletRadiusAutoRollsBackWithClearError) {
+    DocumentSession session;
+
+    FeatureNode box;
+    box.id = "box1";
+    box.type = FeatureType::Box;
+    box.outputBodyId = "body_1";
+    box.parameters = {{"dx", 10.0}, {"dy", 10.0}, {"dz", 10.0}};
+    ASSERT_TRUE(session.AddFeature(box).ok);
+
+    const std::string edgeId = FindFirstEdgeId(session, "body_1");
+    ASSERT_FALSE(edgeId.empty());
+    const int featuresBefore = static_cast<int>(session.ListFeatures().size());
+    const int facesBefore = static_cast<int>(session.ListFaces("body_1").size());
+    const int edgesBefore = static_cast<int>(session.ListEdges("body_1").size());
+    const int undoBefore = session.OcafUndoCount();
+    const double volumeBefore = session.GetBodyVolume("body_1").value;
+
+    // Case 1: fillet radius far larger than box dimension (50 mm on 10 mm cube).
+    const CommandResult badLarge = session.FilletEdges("body_1", {edgeId}, 50.0);
+    EXPECT_FALSE(badLarge.ok);
+    EXPECT_TRUE(badLarge.rolledBack);
+    EXPECT_FALSE(badLarge.error.empty());
+
+    // Document state must be completely unchanged after auto-rollback.
+    EXPECT_EQ(static_cast<int>(session.ListFeatures().size()), featuresBefore);
+    EXPECT_EQ(static_cast<int>(session.ListFaces("body_1").size()), facesBefore);
+    EXPECT_EQ(static_cast<int>(session.ListEdges("body_1").size()), edgesBefore);
+    EXPECT_EQ(session.OcafUndoCount(), undoBefore);
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, volumeBefore, kVolTol);
+    EXPECT_TRUE(session.ValidateBody("body_1").isValid);
+
+    // Case 2: negative fillet radius must also fail and auto-rollback cleanly.
+    const CommandResult badNeg = session.FilletEdges("body_1", {edgeId}, -2.0);
+    EXPECT_FALSE(badNeg.ok);
+    EXPECT_TRUE(badNeg.rolledBack);
+    EXPECT_FALSE(badNeg.error.empty());
+    EXPECT_EQ(static_cast<int>(session.ListFeatures().size()), featuresBefore);
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, volumeBefore, kVolTol);
+
+    // Valid fillet afterward should still succeed cleanly.
+    const CommandResult goodFillet = session.FilletEdges("body_1", {edgeId}, 1.0);
+    ASSERT_TRUE(goodFillet.ok) << goodFillet.error;
+    EXPECT_FALSE(goodFillet.rolledBack);
+    EXPECT_TRUE(session.ValidateBody("body_1").isValid);
+    EXPECT_LT(session.GetBodyVolume("body_1").value, volumeBefore);
+}
+
+// =============================================================================
+// /core/sketch tests (libslvs 2D/3D parametric constraints)
+// =============================================================================
+
+#ifdef SPARK3D_HAS_SKETCH
+TEST(SketchTest, Solves2DConstraintsCoincidentParallelPerpAngleDistance) {
+    spark3d::sketch::SketchSolver solver;
+    const auto wp = solver.AddWorkplane({0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0});
+
+    // Build a rectangle using coincident, parallel, perpendicular, distance constraints.
+    const auto p0 = solver.AddPoint2D(wp, 0.0, 0.0);
+    const auto p1 = solver.AddPoint2D(wp, 9.0, 1.0);
+    const auto p2 = solver.AddPoint2D(wp, 10.0, 6.0);
+    const auto p3 = solver.AddPoint2D(wp, -1.0, 5.0);
+    const auto p0b = solver.AddPoint2D(wp, 0.5, -0.5);
+
+    const auto l0 = solver.AddLine2D(wp, p0, p1);
+    const auto l1 = solver.AddLine2D(wp, p1, p2);
+    const auto l2 = solver.AddLine2D(wp, p2, p3);
+    const auto l3 = solver.AddLine2D(wp, p3, p0b);
+
+    solver.AddFixedPoint(p0, wp);
+    solver.AddCoincident(p0, p0b, wp);
+    solver.AddHorizontal(l0, wp);
+    solver.AddPerpendicular(l0, l1, wp);
+    solver.AddParallel(l0, l2, wp);
+    solver.AddPerpendicular(l2, l3, wp);
+    solver.AddDistance(p0, p1, 10.0, wp);
+    solver.AddDistance(p1, p2, 5.0, wp);
+
+    const auto res = solver.Solve();
+    ASSERT_TRUE(res.Ok()) << res.message;
+
+    const Vec2 s0 = solver.GetPoint2D(p0);
+    const Vec2 s1 = solver.GetPoint2D(p1);
+    const Vec2 s2 = solver.GetPoint2D(p2);
+    const Vec2 s3 = solver.GetPoint2D(p3);
+    const Vec2 s0b = solver.GetPoint2D(p0b);
+
+    EXPECT_NEAR(s0b.u, s0.u, kLenTol);
+    EXPECT_NEAR(s0b.v, s0.v, kLenTol);
+    EXPECT_NEAR(s1.u - s0.u, 10.0, kLenTol);
+    EXPECT_NEAR(s1.v, s0.v, kLenTol);
+    EXPECT_NEAR(std::abs(s2.v - s1.v), 5.0, kLenTol);
+    EXPECT_NEAR(s3.u, s0.u, kLenTol);
+
+    // Angle constraint between two lines from origin.
+    solver.Clear();
+    const auto wp2 = solver.AddWorkplane({0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0});
+    const auto a0 = solver.AddPoint2D(wp2, 0.0, 0.0);
+    const auto a1 = solver.AddPoint2D(wp2, 10.0, 0.0);
+    const auto a2 = solver.AddPoint2D(wp2, 7.0, 7.0);
+    const auto la = solver.AddLine2D(wp2, a0, a1);
+    const auto lb = solver.AddLine2D(wp2, a0, a2);
+    solver.AddFixedPoint(a0, wp2);
+    solver.AddHorizontal(la, wp2);
+    solver.AddDistance(a0, a1, 10.0, wp2);
+    solver.AddDistance(a0, a2, 10.0, wp2);
+    solver.AddAngle(la, lb, 60.0, wp2);
+
+    const auto angRes = solver.Solve();
+    ASSERT_TRUE(angRes.Ok()) << angRes.message;
+    const Vec2 endB = solver.GetPoint2D(a2);
+    EXPECT_NEAR(endB.u, 5.0, kLenTol);
+    EXPECT_NEAR(std::abs(endB.v), 10.0 * std::sin(std::numbers::pi / 3.0), kLenTol);
+}
+
+TEST(SketchTest, SolvesTangentAnd3DDistanceConstraints) {
+    spark3d::sketch::SketchSolver solver;
+    const auto wp = solver.AddWorkplane({0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0});
+
+    // Horizontal line at y=0 tangent to circle of radius 5 centered at (5, 8).
+    const auto lp0 = solver.AddPoint2D(wp, 0.0, 0.0);
+    const auto lp1 = solver.AddPoint2D(wp, 10.0, 0.0);
+    const auto line = solver.AddLine2D(wp, lp0, lp1);
+    const auto center = solver.AddPoint2D(wp, 5.0, 8.0);
+    const auto circle = solver.AddCircle2D(wp, center, 5.0);
+
+    solver.AddFixedPoint(lp0, wp);
+    solver.AddHorizontal(line, wp);
+    solver.AddDiameter(circle, 10.0, wp);
+    solver.AddTangent(line, circle, wp);
+
+    const auto tanRes = solver.Solve();
+    ASSERT_TRUE(tanRes.Ok()) << tanRes.message;
+    const Vec2 c = solver.GetPoint2D(center);
+    EXPECT_NEAR(std::abs(c.v), 5.0, kLenTol);
+
+    // Native libslvs arc-line tangent constraint (shared tangent point at origin).
+    solver.Clear();
+    const auto wpArc = solver.AddWorkplane({0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0});
+    const auto aStart = solver.AddPoint2D(wpArc, 0.0, 0.0);
+    const auto aEnd = solver.AddPoint2D(wpArc, 5.0, 5.0);
+    const auto aCenter = solver.AddPoint2D(wpArc, 1.0, 5.0);
+    const auto lEnd = solver.AddPoint2D(wpArc, -10.0, 0.0);
+    const auto arc = solver.AddArc2D(wpArc, aCenter, aStart, aEnd);
+    const auto tanLine = solver.AddLine2D(wpArc, aStart, lEnd);
+    solver.AddFixedPoint(aStart, wpArc);
+    solver.AddHorizontal(tanLine, wpArc);
+    solver.AddTangent(arc, tanLine, wpArc);
+
+    const auto arcTanRes = solver.Solve();
+    ASSERT_TRUE(arcTanRes.Ok()) << arcTanRes.message;
+    // Tangent at (0,0) to a horizontal line means the arc center lies directly above/below x=0.
+    const Vec2 solvedCenter = solver.GetPoint2D(aCenter);
+    EXPECT_NEAR(solvedCenter.u, 0.0, kLenTol);
+
+    // 3D point-to-point distance constraint.
+    solver.Clear();
+    const auto q0 = solver.AddPoint3D(0.0, 0.0, 0.0);
+    const auto q1 = solver.AddPoint3D(1.0, 2.0, 2.0);
+    solver.AddFixedPoint(q0);
+    solver.AddDistance(q0, q1, 9.0);
+    const auto res3d = solver.Solve();
+    ASSERT_TRUE(res3d.Ok()) << res3d.message;
+    const Vec3 p = solver.GetPoint3D(q1);
+    const double dist = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+    EXPECT_NEAR(dist, 9.0, kLenTol);
+}
+#endif
+
+} // namespace

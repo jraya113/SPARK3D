@@ -1,0 +1,24 @@
+add_library(spark3d_sketch STATIC
+    src/sketch_solver.cpp
+)
+add_library(spark3d::sketch ALIAS spark3d_sketch)
+
+target_include_directories(spark3d_sketch
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_include_directories(spark3d_sketch SYSTEM
+    PRIVATE
+        ${SPARK3D_LIBSLVS_INCLUDE_DIR}
+)
+
+target_link_libraries(spark3d_sketch
+    PUBLIC
+        spark3d_compile_options
+        spark3d::kernel
+    PRIVATE
+        spark3d_libslvs_imported
+)
+
+target_compile_features(spark3d_sketch PUBLIC cxx_std_20)

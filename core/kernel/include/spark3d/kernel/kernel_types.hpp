@@ -1,0 +1,126 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace spark3d::kernel {
+
+struct Vec3 {
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+};
+
+struct Vec2 {
+    double u = 0.0;
+    double v = 0.0;
+};
+
+struct Axis3 {
+    Vec3 origin{};
+    Vec3 direction{0.0, 0.0, 1.0};
+};
+
+struct Plane3 {
+    Vec3 origin{};
+    Vec3 normal{0.0, 0.0, 1.0};
+    Vec3 xDir{1.0, 0.0, 0.0};
+};
+
+struct BoundingBox {
+    Vec3 min{};
+    Vec3 max{};
+
+    [[nodiscard]] double SizeX() const noexcept { return max.x - min.x; }
+    [[nodiscard]] double SizeY() const noexcept { return max.y - min.y; }
+    [[nodiscard]] double SizeZ() const noexcept { return max.z - min.z; }
+};
+
+enum class BooleanOp {
+    Fuse,
+    Cut,
+    Common,
+};
+
+enum class FaceSurfaceType {
+    Plane,
+    Cylinder,
+    Cone,
+    Sphere,
+    Torus,
+    BSpline,
+    Bezier,
+    Other,
+};
+
+struct FaceInfo {
+    int index = -1;
+    FaceSurfaceType surfaceType = FaceSurfaceType::Other;
+    Vec3 centroid{};
+    Vec3 normal{};
+    double area = 0.0;
+    BoundingBox bounds{};
+};
+
+struct EdgeInfo {
+    int index = -1;
+    Vec3 midpoint{};
+    double length = 0.0;
+    BoundingBox bounds{};
+};
+
+struct ValidationReport {
+    bool isValid = false;
+    bool isNull = true;
+    int solidCount = 0;
+    int faceCount = 0;
+    int edgeCount = 0;
+    std::string message;
+};
+
+template <typename T>
+struct Result {
+    bool ok = false;
+    T value{};
+    std::string error;
+
+    [[nodiscard]] explicit operator bool() const noexcept { return ok; }
+
+    static Result<T> Success(T v) {
+        Result<T> r;
+        r.ok = true;
+        r.value = std::move(v);
+        return r;
+    }
+
+    static Result<T> Failure(std::string msg) {
+        Result<T> r;
+        r.ok = false;
+        r.error = std::move(msg);
+        return r;
+    }
+};
+
+struct ShapeImpl;
+
+/// Opaque immutable-by-convention handle to an Open CASCADE TopoDS_Shape.
+/// Zero OCCT headers leak into callers of /core/kernel.
+class Shape {
+public:
+    Shape() = default;
+    explicit Shape(std::shared_ptr<const ShapeImpl> impl) noexcept;
+
+    [[nodiscard]] bool IsNull() const noexcept;
+    [[nodiscard]] explicit operator bool() const noexcept { return !IsNull(); }
+
+    [[nodiscard]] const std::shared_ptr<const ShapeImpl>& Impl() const noexcept { return impl_; }
+
+private:
+    std::shared_ptr<const ShapeImpl> impl_;
+};
+
+} // namespace spark3d::kernel

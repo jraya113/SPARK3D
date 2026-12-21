@@ -105,6 +105,42 @@ if(EXISTS "${_libdxfrw_src}/CMakeLists.txt")
     set(_spark3d_libdxfrw_present ON)
 endif()
 
+set(SPARK3D_LIBSLVS_INSTALL_DIR "${CMAKE_BINARY_DIR}/_external/libslvs-install"
+    CACHE PATH "Install prefix of the unaltered SolveSpace libslvs build")
+
+if(EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/include/slvs.h" AND
+   (EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/slvs.lib" OR
+    EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/libslvs.so" OR
+    EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/libslvs.a"))
+    set(SPARK3D_LIBSLVS_INCLUDE_DIR "${SPARK3D_LIBSLVS_INSTALL_DIR}/include")
+    add_library(spark3d_libslvs_imported SHARED IMPORTED GLOBAL)
+    if(WIN32)
+        find_file(SPARK3D_LIBSLVS_DLL
+            NAMES slvs.dll
+            PATHS
+                "${SPARK3D_LIBSLVS_INSTALL_DIR}/bin"
+                "${SPARK3D_LIBSLVS_INSTALL_DIR}/../libslvs/bin"
+            NO_DEFAULT_PATH
+        )
+        set_target_properties(spark3d_libslvs_imported PROPERTIES
+            IMPORTED_IMPLIB "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/slvs.lib"
+        )
+        if(SPARK3D_LIBSLVS_DLL)
+            set_target_properties(spark3d_libslvs_imported PROPERTIES
+                IMPORTED_LOCATION "${SPARK3D_LIBSLVS_DLL}"
+            )
+        endif()
+    elseif(EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/libslvs.so")
+        set_target_properties(spark3d_libslvs_imported PROPERTIES
+            IMPORTED_LOCATION "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/libslvs.so"
+        )
+    else()
+        set_target_properties(spark3d_libslvs_imported PROPERTIES
+            IMPORTED_LOCATION "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/libslvs.a"
+        )
+    endif()
+endif()
+
 if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
     include(ExternalProject)
 
@@ -118,7 +154,7 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
             spark3d_ext_libslvs
             SOURCE_DIR "${_libslvs_src}"
             BINARY_DIR "${CMAKE_BINARY_DIR}/_external/libslvs"
-            INSTALL_DIR "${CMAKE_BINARY_DIR}/_external/libslvs-install"
+            INSTALL_DIR "${SPARK3D_LIBSLVS_INSTALL_DIR}"
             EXCLUDE_FROM_ALL TRUE
             CMAKE_ARGS
                 -DCMAKE_BUILD_TYPE=$<CONFIG>
@@ -149,6 +185,17 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
                 -DLIBDXFRW_INSTALL_DEV=OFF
         )
     endif()
+endif()
+
+# ------------------------------------------------------------------------------
+# Headless /core library and unit tests
+# ------------------------------------------------------------------------------
+if(OpenCASCADE_FOUND)
+    add_subdirectory(core)
+endif()
+
+if(SPARK3D_BUILD_TESTS AND OpenCASCADE_FOUND AND GTest_FOUND)
+    add_subdirectory(tests)
 endif()
 
 # ------------------------------------------------------------------------------
