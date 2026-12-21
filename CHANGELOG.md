@@ -2,6 +2,15 @@
 
 All notable changes to **SPARK3D** are documented in this file.
 
+## [v0.7.5] - 2026-12-21
+
+### Added & Fixed Since `v0.7.0`
+- **Quick Access Toolbar & File Menu**: Converted `New` into a dropdown offering **New Part (.ipt)**, **New Assembly (.iam)**, **New Drawing (.idw)**, and **New Presentation (.ipn)**, matching the orange `File` menu, keeping the Model Browser header, bottom document tab, and active ribbon synchronized.
+- **Coupled Material & Appearance System**: Selecting a physical material (`Generic`, `Aluminum 6061`, `Steel, Mild`, `Stainless Steel`, `Polycarbonate`, `Clear Glass`) now applies its matching PBR appearance preset and restricts the **Appearance** dropdown (and PBR Studio dialog) to physically compatible finishes. Structured BOM mass calculations now use the active material name and density.
+- **Full 3Dconnexion SpaceMouse Support**: Added `SpaceMouseController` supporting all models starting from SpaceMouse Wireless (USB/Receiver/BT), Compact, Pro, Pro Wireless, Enterprise, and Universal Receiver; 13-byte combined 6-DOF, 7-byte split, and 32-bit button bitmask HID reports; Windows `RegisterRawInputDevices`; `ViewportWidget::RollBy`; Dominant Mode, Rotation Lock, Horizon Lock, axis inversions, and 24 default button bindings.
+- **Secondary Ribbon Stubs Wired**: Wired `Revolve`, `Sweep`, `Loft`, `Draft`, `Thread`, `Rib / Emboss`, `Work Features`, `Rectangular`/`Circular`/`Mirror` patterns, `Place`, `Joint`, `Constrain`, Sheet Metal `Face`/`Flange`/`Hem`, Surfaces `Boundary Patch`/`Loft Surface`/`Extend`/`Stitch`/`Thicken`, Drawing `Section`/`Detail`/`Dimension`, `Shortcuts`, `Gmsh Mesh Settings`, `BOM`, and live Shapr3D material swatches.
+- **Tests**: `48/48` CTest passing (including new `tests/spacemouse_tests.cpp`), zero compiler warnings (`/W4 /WX`, C++20), clean-env `SPARK3D.exe --self-test` exit code `0`.
+
 ## [v0.7.0] - 2026-12-20
 
 Release consolidation bump covering all features introduced from `v0.2.0` through `v0.6.0`, version alignment (`CMakeLists.txt` and `android/AndroidManifest.xml`), and pre-push hygiene verification (`42/42` CTest passing, zero skipped assertions, zero vendored upstream source).
