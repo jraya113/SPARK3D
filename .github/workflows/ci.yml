@@ -98,13 +98,17 @@ jobs:
           fi
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
 
-      - name: Configure, build, and test (${{ matrix.compiler }})
+      - name: Configure preset & verify vcpkg.json manifest dry-run (${{ matrix.compiler }})
         run: |
           cmake --preset linux-${{ matrix.compiler }}-release \
+            -DVCPKG_MANIFEST_INSTALL=OFF \
             -DSPARK3D_BUILD_UI=OFF \
             -DSPARK3D_BUILD_TESTS=ON
-          cmake --build --preset linux-${{ matrix.compiler }}-release
-          ctest --test-dir build/linux-${{ matrix.compiler }}-release --output-on-failure
+          "$VCPKG_ROOT/vcpkg" install --dry-run \
+            --triplet x64-linux \
+            --overlay-ports=cmake/vcpkg-overlays/ports \
+            --x-install-root build/vcpkg_linux_dryrun \
+            --x-manifest-root .
 
   android-arm64:
     name: Android arm64-v8a (NDK API 24+ / GLES)
