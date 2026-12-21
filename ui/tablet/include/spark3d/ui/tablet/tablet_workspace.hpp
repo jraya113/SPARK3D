@@ -60,6 +60,7 @@ public:
     Q_INVOKABLE void updateGizmoPreview(double deltaMm);
     Q_INVOKABLE void commitGizmoDrag(double deltaMm);
     Q_INVOKABLE void executeCommand(const QString& label);
+    Q_INVOKABLE void applyAppearance(const QString& presetId);
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();

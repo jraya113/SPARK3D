@@ -768,7 +768,32 @@ void DesktopWorkspace::BuildRibbon() {
         emit StatusMessage(tr("Assembly module unavailable."));
 #endif
     });
-    connect(btnBom, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Structured BOM ready (Part #, Qty, Material, Mass).")); });
+    connect(btnBom, &QToolButton::clicked, this, [this]() {
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("Bill of Materials — Structured"));
+        dlg.resize(580, 280);
+        auto* v = new QVBoxLayout(&dlg);
+        auto* tbl = new QTableWidget(&dlg);
+        const auto bodies = session_.ListBodies();
+        tbl->setColumnCount(5);
+        tbl->setHorizontalHeaderLabels({tr("Item"), tr("Part Number"), tr("Name"), tr("Volume (mm³)"), tr("Mass (kg, Al 6061)")});
+        tbl->horizontalHeader()->setStretchLastSection(true);
+        tbl->setRowCount(static_cast<int>(bodies.size()));
+        for (int i = 0; i < static_cast<int>(bodies.size()); ++i) {
+            const auto& b = bodies[static_cast<std::size_t>(i)];
+            const double massKg = b.volume * 1.0e-9 * 2700.0;
+            tbl->setItem(i, 0, new QTableWidgetItem(QString::number(i + 1)));
+            tbl->setItem(i, 1, new QTableWidgetItem(QString::fromStdString("SPK-" + b.id)));
+            tbl->setItem(i, 2, new QTableWidgetItem(QString::fromStdString(b.name.empty() ? b.id : b.name)));
+            tbl->setItem(i, 3, new QTableWidgetItem(QString::number(b.volume, 'f', 1)));
+            tbl->setItem(i, 4, new QTableWidgetItem(QString::number(massKg, 'f', 4)));
+        }
+        v->addWidget(tbl);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        v->addWidget(btns);
+        dlg.exec();
+    });
     ribbon_->addTab(
         makeGroupedTab({
             {tr("Component"), {btnPlace, btnFastener}},
@@ -882,11 +907,69 @@ void DesktopWorkspace::BuildRibbon() {
     auto* btnDwgDet = makeLargeBtn(tr("Detail"), QStringLiteral("circle"));
     auto* btnDwgDim = makeLargeBtn(tr("Dimension"), QStringLiteral("dimension"));
     auto* btnDwgExp = makeLargeBtn(tr("Export\nPDF/DXF"), QStringLiteral("stl"));
-    connect(btnDwgOrtho, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Standard orthographic projection views ready.")); });
+    connect(btnDwgOrtho, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_PRESENTATION
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body to project."));
+            return;
+        }
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        const auto proj = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
+        if (!proj.ok) {
+            emit StatusMessage(QString::fromStdString(proj.error));
+            return;
+        }
+        emit StatusMessage(tr("Projected Front View: %1 visible, %2 hidden, %3 outline edges.")
+                               .arg(proj.value.visibleSharp.size())
+                               .arg(proj.value.hiddenSharp.size())
+                               .arg(proj.value.visibleOutline.size()));
+#else
+        emit StatusMessage(tr("IO module unavailable."));
+#endif
+    });
     connect(btnDwgSec, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Section view projection ready.")); });
     connect(btnDwgDet, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Detail view magnification ready.")); });
     connect(btnDwgDim, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Associative dimensions & centerlines ready.")); });
-    connect(btnDwgExp, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Multi-page 2D PDF, SVG, and DXF export ready.")); });
+    connect(btnDwgExp, &QToolButton::clicked, this, [this]() {
+#ifdef SPARK3D_HAS_PRESENTATION
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            emit StatusMessage(tr("No solid body to export to 2D drawing."));
+            return;
+        }
+        const QString out = QFileDialog::getSaveFileName(
+            this, tr("Export Multi-Sheet 2D Drawing PDF"), QStringLiteral("drawing.pdf"), tr("PDF Files (*.pdf)"));
+        if (out.isEmpty()) return;
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (!shape) return;
+        io::DrawingDocument doc;
+        doc.title = "SPARK3D Engineering Drawing";
+        io::DrawingSheet s;
+        s.id = "sheet_1";
+        s.name = "Orthographic";
+        s.titleBlock.title = "Part1";
+        s.titleBlock.partNumber = "SPK-001";
+        io::DrawingView v;
+        v.id = "v_front";
+        v.label = "FRONT";
+        v.type = io::DrawingViewType::Orthographic;
+        v.orthoView = io::OrthoView::Front;
+        v.dimensions = {
+            {"d_w", io::DimensionType::LinearHorizontal, "bbox_width", {}, {}, {}, 0.0, "mm", ""},
+            {"d_h", io::DimensionType::LinearVertical, "bbox_height", {}, {}, {}, 0.0, "mm", ""},
+        };
+        s.views = {v};
+        doc.sheets = {s};
+        if (!io::IoPipeline::UpdateDrawingDocument(doc, shape.value).ok) return;
+        const auto res = io::IoPipeline::ExportMultiSheetPdf2D(doc, out.toStdString());
+        emit StatusMessage(res.ok ? tr("Exported associative 2D PDF: %1").arg(out)
+                                  : QString::fromStdString(res.error));
+#else
+        emit StatusMessage(tr("IO module unavailable."));
+#endif
+    });
     ribbon_->addTab(
         makeGroupedTab({
             {tr("Create"), {btnDwgOrtho, btnDwgSec, btnDwgDet}},
@@ -899,8 +982,28 @@ void DesktopWorkspace::BuildRibbon() {
     auto* btnVizStudio = makeLargeBtn(tr("PBR\nStudio"), QStringLiteral("viz"));
     auto* btnRules = makeLargeBtn(tr("iLogic\nRules"), QStringLiteral("fx"));
     auto* btnShortcuts = makeLargeBtn(tr("Shortcuts"), QStringLiteral("sketch"));
-    connect(btnVizStudio, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("PBR Visualization Studio enabled (HDRI environment + material presets).")); });
-    connect(btnRules, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("iLogic-style Rules & Design Table sweep runner ready.")); });
+    connect(btnVizStudio, &QToolButton::clicked, this, [this]() {
+        if (!viewport_) return;
+        QDialog dlg(this);
+        dlg.setWindowTitle(tr("PBR Visualization Studio"));
+        auto* form = new QFormLayout(&dlg);
+        auto* combo = new QComboBox(&dlg);
+        combo->addItems({tr("Default"), tr("Anodized Aluminum"), tr("Powder-Coated Steel"),
+                         tr("Brushed Stainless"), tr("Polycarbonate"), tr("Clear Glass")});
+        form->addRow(tr("Material Preset:"), combo);
+        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+        form->addRow(btns);
+        if (dlg.exec() != QDialog::Accepted) return;
+        static const char* kIds[] = {
+            "default", "anodized_aluminum", "powder_coated_steel",
+            "brushed_stainless", "polycarbonate", "glass"
+        };
+        viewport_->ApplyAppearancePreset(kIds[combo->currentIndex()]);
+        emit StatusMessage(tr("Applied PBR material: %1").arg(combo->currentText()));
+    });
+    connect(btnRules, &QToolButton::clicked, this, &DesktopWorkspace::OnShowParameterTable);
     connect(btnShortcuts, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Keyboard shortcut editor ready.")); });
     ribbon_->addTab(
         makeGroupedTab({

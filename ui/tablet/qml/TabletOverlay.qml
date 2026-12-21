@@ -196,11 +196,25 @@ Item {
             spacing: 8
 
             Label { text: "Mat:"; color: "#94a3b8"; font.pixelSize: 11 }
-            Rectangle { width: 18; height: 18; radius: 9; color: "#b8c4d6"; border.color: "#fff"; border.width: 1 }
-            Rectangle { width: 18; height: 18; radius: 9; color: "#334155"; border.color: "#fff"; border.width: 1 }
-            Rectangle { width: 18; height: 18; radius: 9; color: "#d4d8dd"; border.color: "#fff"; border.width: 1 }
-            Rectangle { width: 18; height: 18; radius: 9; color: "#dbeafe"; border.color: "#fff"; border.width: 1; opacity: 0.7 }
-            Rectangle { width: 18; height: 18; radius: 9; color: "#e0f2fe"; border.color: "#fff"; border.width: 1; opacity: 0.45 }
+            Repeater {
+                model: [
+                    { id: "anodized_aluminum", color: "#b8c4d6", op: 1.0 },
+                    { id: "powder_coated_steel", color: "#334155", op: 1.0 },
+                    { id: "brushed_stainless", color: "#d4d8dd", op: 1.0 },
+                    { id: "polycarbonate", color: "#dbeafe", op: 0.72 },
+                    { id: "glass", color: "#e0f2fe", op: 0.45 }
+                ]
+                delegate: Rectangle {
+                    width: 20; height: 20; radius: 10
+                    color: modelData.color
+                    opacity: modelData.op
+                    border.color: "#ffffff"; border.width: 1.5
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: tabletBridge.applyAppearance(modelData.id)
+                    }
+                }
+            }
             Rectangle { width: 1; height: 18; color: "#475569" }
             Label { text: "HDRI: Studio | Warm | Lab"; color: "#e2e8f0"; font.pixelSize: 11 }
         }
