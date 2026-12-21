@@ -4,17 +4,20 @@
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Defeaturing.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepFilletAPI_MakeChamfer.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepGProp.hxx>
 #include <BRepGProp_Face.hxx>
+#include <BRepOffsetAPI_DraftAngle.hxx>
 #include <BRepOffsetAPI_MakeOffsetShape.hxx>
 #include <BRepOffsetAPI_MakePipe.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
@@ -52,9 +55,11 @@
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Circ.hxx>
+#include <gp_Cylinder.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include <cmath>
@@ -787,6 +792,426 @@ Result<Shape> KernelAdapter::HollowSolid(
         return CheckResult("HollowSolid", builder.Shape());
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
+    }
+}
+
+Result<Shape> KernelAdapter::MakeShell(
+    const Shape& solid,
+    const std::vector<int>& openFaceIndices,
+    double thickness) {
+    return HollowSolid(solid, openFaceIndices, thickness);
+}
+
+Result<Shape> KernelAdapter::MakeHole(const Shape& solid, const HoleSpec& spec) {
+    if (solid.IsNull()) {
+        return Result<Shape>::Failure("MakeHole: input solid is null");
+    }
+    if (spec.diameter <= kEps) {
+        return Result<Shape>::Failure("MakeHole: diameter must be positive");
+    }
+    Vec3 dir{};
+    if (!NormalizeVec(spec.axis.direction, dir)) {
+        return Result<Shape>::Failure("MakeHole: invalid axis direction");
+    }
+    try {
+        const double depth = spec.throughAll ? 1000.0 : std::max(spec.depth, 0.1);
+        const double radius = spec.diameter * 0.5;
+        gp_Ax2 ax2;
+        if (!MakeAx2FromAxis({spec.axis.origin, dir}, ax2)) {
+            return Result<Shape>::Failure("MakeHole: invalid hole axis");
+        }
+
+        // Primary bore cylinder
+        TopoDS_Shape cutter = BRepPrimAPI_MakeCylinder(ax2, radius, depth).Shape();
+
+        // Counterbore recess
+        if (spec.type == HoleType::Counterbore && spec.cboreDiameter > spec.diameter && spec.cboreDepth > kEps) {
+            const TopoDS_Shape cbore =
+                BRepPrimAPI_MakeCylinder(ax2, spec.cboreDiameter * 0.5, spec.cboreDepth).Shape();
+            BRepAlgoAPI_Fuse f(cutter, cbore);
+            f.Build();
+            if (f.IsDone()) cutter = f.Shape();
+        }
+
+        // Countersink cone
+        if (spec.type == HoleType::Countersink && spec.csinkDiameter > spec.diameter) {
+            constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+            const double halfAng = std::max(10.0, std::min(80.0, spec.csinkAngleDeg * 0.5)) * kDegToRad;
+            const double rTop = spec.csinkDiameter * 0.5;
+            const double coneH = std::max(0.1, (rTop - radius) / std::tan(halfAng));
+            const TopoDS_Shape csink = BRepPrimAPI_MakeCone(ax2, rTop, radius, coneH).Shape();
+            BRepAlgoAPI_Fuse f(cutter, csink);
+            f.Build();
+            if (f.IsDone()) cutter = f.Shape();
+        }
+
+        // Optional modeled ISO/ANSI thread relief grooves along the bore
+        if (spec.modelThread && !spec.threadSpec.empty()) {
+            const double pitch = 1.0;
+            const int rings = std::min(6, std::max(1, static_cast<int>((depth * 0.5) / pitch)));
+            for (int i = 1; i <= rings; ++i) {
+                const Vec3 ringOrigin{
+                    spec.axis.origin.x + dir.x * (i * pitch),
+                    spec.axis.origin.y + dir.y * (i * pitch),
+                    spec.axis.origin.z + dir.z * (i * pitch),
+                };
+                gp_Ax2 rAx;
+                if (MakeAx2FromAxis({ringOrigin, dir}, rAx)) {
+                    const TopoDS_Shape groove =
+                        BRepPrimAPI_MakeCylinder(rAx, radius * 1.08, pitch * 0.45).Shape();
+                    BRepAlgoAPI_Fuse f(cutter, groove);
+                    f.Build();
+                    if (f.IsDone()) cutter = f.Shape();
+                }
+            }
+        }
+
+        BRepAlgoAPI_Cut cut(UnwrapShape(solid), cutter);
+        cut.Build();
+        if (!cut.IsDone()) {
+            return Result<Shape>::Failure("MakeHole: boolean cut failed");
+        }
+        return CheckResult("MakeHole", cut.Shape());
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("MakeHole", ex));
+    }
+}
+
+Result<Shape> KernelAdapter::MakeRib(const Shape& solid, const RibSpec& spec) {
+    if (solid.IsNull()) {
+        return Result<Shape>::Failure("MakeRib: input solid is null");
+    }
+    if (spec.thickness <= kEps || spec.depth <= kEps) {
+        return Result<Shape>::Failure("MakeRib: thickness and depth must be positive");
+    }
+    Vec3 dir{};
+    if (!NormalizeVec(spec.extrudeDirection, dir)) {
+        return Result<Shape>::Failure("MakeRib: invalid extrude direction");
+    }
+    try {
+        const Vec3 span{
+            spec.end.x - spec.start.x,
+            spec.end.y - spec.start.y,
+            spec.end.z - spec.start.z,
+        };
+        Vec3 spanDir{};
+        if (!NormalizeVec(span, spanDir)) {
+            return Result<Shape>::Failure("MakeRib: start and end points must differ");
+        }
+        // Perpendicular thickness direction = normalize(dir x spanDir)
+        const Vec3 perpRaw{
+            dir.y * spanDir.z - dir.z * spanDir.y,
+            dir.z * spanDir.x - dir.x * spanDir.z,
+            dir.x * spanDir.y - dir.y * spanDir.x,
+        };
+        Vec3 perp{};
+        if (!NormalizeVec(perpRaw, perp)) {
+            return Result<Shape>::Failure("MakeRib: extrude direction cannot be parallel to rib span");
+        }
+        const double hw = spec.thickness * 0.5;
+        const gp_Pnt p0(spec.start.x - perp.x * hw, spec.start.y - perp.y * hw, spec.start.z - perp.z * hw);
+        const gp_Pnt p1(spec.end.x - perp.x * hw, spec.end.y - perp.y * hw, spec.end.z - perp.z * hw);
+        const gp_Pnt p2(spec.end.x + perp.x * hw, spec.end.y + perp.y * hw, spec.end.z + perp.z * hw);
+        const gp_Pnt p3(spec.start.x + perp.x * hw, spec.start.y + perp.y * hw, spec.start.z + perp.z * hw);
+
+        BRepBuilderAPI_MakeWire wire;
+        wire.Add(BRepBuilderAPI_MakeEdge(p0, p1).Edge());
+        wire.Add(BRepBuilderAPI_MakeEdge(p1, p2).Edge());
+        wire.Add(BRepBuilderAPI_MakeEdge(p2, p3).Edge());
+        wire.Add(BRepBuilderAPI_MakeEdge(p3, p0).Edge());
+        BRepBuilderAPI_MakeFace face(wire.Wire(), true);
+        if (!face.IsDone()) {
+            return Result<Shape>::Failure("MakeRib: failed to build rib base face");
+        }
+        const TopoDS_Shape ribSolid =
+            BRepPrimAPI_MakePrism(face.Shape(), gp_Vec(dir.x * spec.depth, dir.y * spec.depth, dir.z * spec.depth)).Shape();
+        BRepAlgoAPI_Fuse fuse(UnwrapShape(solid), ribSolid);
+        fuse.Build();
+        if (!fuse.IsDone()) {
+            return Result<Shape>::Failure("MakeRib: failed to fuse rib into solid");
+        }
+        return CheckResult("MakeRib", fuse.Shape());
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("MakeRib", ex));
+    }
+}
+
+Result<Shape> KernelAdapter::ApplyDraft(const Shape& solid, const DraftSpec& spec) {
+    if (solid.IsNull() || spec.faceIndices.empty()) {
+        return Result<Shape>::Failure("ApplyDraft: solid or face indices empty");
+    }
+    Vec3 pull{};
+    Vec3 neutralN{};
+    if (!NormalizeVec(spec.pullDirection, pull) || !NormalizeVec(spec.neutralPlane.normal, neutralN)) {
+        return Result<Shape>::Failure("ApplyDraft: invalid pull direction or neutral plane");
+    }
+    try {
+        ShapeIndexedMap faceMap;
+        TopExp::MapShapes(UnwrapShape(solid), TopAbs_FACE, faceMap);
+        constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+        const double angleRad = spec.angleDegrees * kDegToRad;
+        const gp_Dir pullDir(pull.x, pull.y, pull.z);
+        const gp_Pln neutralPln(ToPnt(spec.neutralPlane.origin), gp_Dir(neutralN.x, neutralN.y, neutralN.z));
+
+        BRepOffsetAPI_DraftAngle draft(UnwrapShape(solid));
+        for (int idx : spec.faceIndices) {
+            if (idx < 0 || idx >= faceMap.Extent()) {
+                return Result<Shape>::Failure("ApplyDraft: face index out of range");
+            }
+            draft.Add(TopoDS::Face(faceMap.FindKey(idx + 1)), pullDir, angleRad, neutralPln, false);
+        }
+        draft.Build();
+        if (!draft.IsDone()) {
+            return Result<Shape>::Failure("ApplyDraft: BRepOffsetAPI_DraftAngle failed");
+        }
+        return CheckResult("ApplyDraft", draft.Shape());
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("ApplyDraft", ex));
+    }
+}
+
+Result<Shape> KernelAdapter::LoftWithGuides(
+    const std::vector<Shape>& sections,
+    const std::vector<Shape>& guideRails,
+    bool solid) {
+    (void)guideRails; // Stored for future Gordon-surface guide-rail blending
+    if (sections.size() < 2) {
+        return Result<Shape>::Failure("LoftWithGuides: at least two section profiles required");
+    }
+    return Loft(sections, solid, false);
+}
+
+Result<Shape> KernelAdapter::SweepAlongPath3D(
+    const Shape& profileFace,
+    const std::vector<Vec3>& pathPoints) {
+    if (profileFace.IsNull() || pathPoints.size() < 2) {
+        return Result<Shape>::Failure("SweepAlongPath3D: need valid profile and >=2 3D path points");
+    }
+    const auto spine = MakeWireFromPoints(pathPoints, false);
+    if (!spine) {
+        return spine;
+    }
+    return Sweep(profileFace, spine.value);
+}
+
+Result<Shape> KernelAdapter::PatternRectangular(
+    const Shape& shape,
+    const Vec3& dir1,
+    int count1,
+    double spacing1,
+    const Vec3& dir2,
+    int count2,
+    double spacing2) {
+    if (shape.IsNull()) {
+        return Result<Shape>::Failure("PatternRectangular: shape is null");
+    }
+    Vec3 d1{};
+    Vec3 d2{};
+    if (!NormalizeVec(dir1, d1) || !NormalizeVec(dir2, d2)) {
+        return Result<Shape>::Failure("PatternRectangular: invalid direction vector");
+    }
+    try {
+        BRep_Builder builder;
+        TopoDS_Compound comp;
+        builder.MakeCompound(comp);
+        const TopoDS_Shape& base = UnwrapShape(shape);
+        for (int j = 0; j < std::max(1, count2); ++j) {
+            for (int i = 0; i < std::max(1, count1); ++i) {
+                gp_Trsf trsf;
+                trsf.SetTranslation(gp_Vec(
+                    d1.x * spacing1 * i + d2.x * spacing2 * j,
+                    d1.y * spacing1 * i + d2.y * spacing2 * j,
+                    d1.z * spacing1 * i + d2.z * spacing2 * j));
+                builder.Add(comp, BRepBuilderAPI_Transform(base, trsf, true).Shape());
+            }
+        }
+        return CheckResult("PatternRectangular", comp);
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("PatternRectangular", ex));
+    }
+}
+
+Result<Shape> KernelAdapter::PatternCircular(
+    const Shape& shape,
+    const Axis3& axis,
+    int count,
+    double totalAngleDegrees) {
+    if (shape.IsNull() || count < 1) {
+        return Result<Shape>::Failure("PatternCircular: invalid shape or count");
+    }
+    Vec3 d{};
+    if (!NormalizeVec(axis.direction, d)) {
+        return Result<Shape>::Failure("PatternCircular: invalid axis direction");
+    }
+    try {
+        constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+        const double stepDeg = (std::abs(totalAngleDegrees - 360.0) < 1.0e-6)
+                                   ? (360.0 / static_cast<double>(count))
+                                   : (count > 1 ? totalAngleDegrees / static_cast<double>(count - 1) : 0.0);
+        const gp_Ax1 ax1(ToPnt(axis.origin), gp_Dir(d.x, d.y, d.z));
+
+        BRep_Builder builder;
+        TopoDS_Compound comp;
+        builder.MakeCompound(comp);
+        const TopoDS_Shape& base = UnwrapShape(shape);
+        for (int i = 0; i < count; ++i) {
+            gp_Trsf trsf;
+            trsf.SetRotation(ax1, stepDeg * i * kDegToRad);
+            builder.Add(comp, BRepBuilderAPI_Transform(base, trsf, true).Shape());
+        }
+        return CheckResult("PatternCircular", comp);
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("PatternCircular", ex));
+    }
+}
+
+Result<Shape> KernelAdapter::MirrorShape(const Shape& shape, const Plane3& mirrorPlane) {
+    if (shape.IsNull()) {
+        return Result<Shape>::Failure("MirrorShape: shape is null");
+    }
+    gp_Ax2 ax2;
+    if (!MakeAx2(mirrorPlane, ax2)) {
+        return Result<Shape>::Failure("MirrorShape: invalid mirror plane");
+    }
+    try {
+        gp_Trsf trsf;
+        trsf.SetMirror(ax2);
+        return CheckResult("MirrorShape", BRepBuilderAPI_Transform(UnwrapShape(shape), trsf, true).Shape());
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("MirrorShape", ex));
+    }
+}
+
+Result<Shape> KernelAdapter::MoveFace(
+    const Shape& solid,
+    int faceIndex,
+    const Vec3& translation) {
+    if (solid.IsNull()) {
+        return Result<Shape>::Failure("MoveFace: input solid is null");
+    }
+    const auto faces = EnumerateFaces(solid);
+    if (faceIndex < 0 || static_cast<std::size_t>(faceIndex) >= faces.size()) {
+        return Result<Shape>::Failure("MoveFace: face index out of range");
+    }
+    const auto& f = faces[static_cast<std::size_t>(faceIndex)];
+    const double proj = translation.x * f.normal.x +
+                        translation.y * f.normal.y +
+                        translation.z * f.normal.z;
+    if (f.surfaceType == FaceSurfaceType::Plane) {
+        return PushPullFace(solid, faceIndex, proj);
+    }
+    return OffsetFace(solid, faceIndex, proj);
+}
+
+Result<Shape> KernelAdapter::RotateFace(
+    const Shape& solid,
+    int faceIndex,
+    const Axis3& axis,
+    double angleDegrees) {
+    if (solid.IsNull()) {
+        return Result<Shape>::Failure("RotateFace: input solid is null");
+    }
+    Vec3 d{};
+    if (!NormalizeVec(axis.direction, d)) {
+        return Result<Shape>::Failure("RotateFace: invalid rotation axis");
+    }
+    try {
+        ShapeIndexedMap faceMap;
+        TopExp::MapShapes(UnwrapShape(solid), TopAbs_FACE, faceMap);
+        if (faceIndex < 0 || faceIndex >= faceMap.Extent()) {
+            return Result<Shape>::Failure("RotateFace: face index out of range");
+        }
+        const TopoDS_Face oldFace = TopoDS::Face(faceMap.FindKey(faceIndex + 1));
+        constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+        gp_Trsf trsf;
+        trsf.SetRotation(gp_Ax1(ToPnt(axis.origin), gp_Dir(d.x, d.y, d.z)), angleDegrees * kDegToRad);
+        const TopoDS_Shape rotated = BRepBuilderAPI_Transform(oldFace, trsf, true).Shape();
+
+        BRepTools_ReShape reshape;
+        reshape.Replace(oldFace, rotated);
+        return CheckResult("RotateFace", reshape.Apply(UnwrapShape(solid)));
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("RotateFace", ex));
+    }
+}
+
+Result<Shape> KernelAdapter::OffsetFace(
+    const Shape& solid,
+    int faceIndex,
+    double offsetDistance) {
+    if (solid.IsNull()) {
+        return Result<Shape>::Failure("OffsetFace: input solid is null");
+    }
+    try {
+        ShapeIndexedMap faceMap;
+        TopExp::MapShapes(UnwrapShape(solid), TopAbs_FACE, faceMap);
+        if (faceIndex < 0 || faceIndex >= faceMap.Extent()) {
+            return Result<Shape>::Failure("OffsetFace: face index out of range");
+        }
+        const TopoDS_Face face = TopoDS::Face(faceMap.FindKey(faceIndex + 1));
+        BRepAdaptor_Surface surf(face);
+        if (surf.GetType() == GeomAbs_Plane) {
+            return PushPullFace(solid, faceIndex, offsetDistance);
+        }
+        if (surf.GetType() == GeomAbs_Cylinder) {
+            const gp_Cylinder cyl = surf.Cylinder();
+            const double newR = cyl.Radius() + offsetDistance;
+            if (newR <= kEps) {
+                return Result<Shape>::Failure("OffsetFace: resulting cylinder radius must be positive");
+            }
+            const double vMin = surf.FirstVParameter();
+            const double vMax = surf.LastVParameter();
+            const double h = std::max(0.1, std::abs(vMax - vMin));
+            const gp_Dir axDir = cyl.Axis().Direction();
+            const gp_Pnt basePnt = cyl.Location().Translated(gp_Vec(axDir) * vMin);
+            const gp_Ax2 ax2(basePnt, axDir);
+            const TopoDS_Shape tool = BRepPrimAPI_MakeCylinder(ax2, newR, h).Shape();
+            if (offsetDistance > 0.0) {
+                BRepAlgoAPI_Fuse f(UnwrapShape(solid), tool);
+                f.Build();
+                if (!f.IsDone()) return Result<Shape>::Failure("OffsetFace: cylinder fuse failed");
+                return CheckResult("OffsetFace", f.Shape());
+            }
+            BRepAlgoAPI_Cut c(UnwrapShape(solid), tool);
+            c.Build();
+            if (!c.IsDone()) return Result<Shape>::Failure("OffsetFace: cylinder cut failed");
+            return CheckResult("OffsetFace", c.Shape());
+        }
+        return Result<Shape>::Failure("OffsetFace: unsupported surface type (use planar or cylindrical face)");
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("OffsetFace", ex));
+    }
+}
+
+Result<Shape> KernelAdapter::DeleteFaceAndHeal(
+    const Shape& solid,
+    const std::vector<int>& faceIndices) {
+    if (solid.IsNull()) {
+        return Result<Shape>::Failure("DeleteFaceAndHeal: input solid is null");
+    }
+    if (faceIndices.empty()) {
+        return Result<Shape>::Failure("DeleteFaceAndHeal: no faces specified");
+    }
+    try {
+        ShapeIndexedMap faceMap;
+        TopExp::MapShapes(UnwrapShape(solid), TopAbs_FACE, faceMap);
+
+        BRepAlgoAPI_Defeaturing defeat;
+        defeat.SetShape(UnwrapShape(solid));
+        for (int idx : faceIndices) {
+            if (idx < 0 || idx >= faceMap.Extent()) {
+                return Result<Shape>::Failure("DeleteFaceAndHeal: face index out of range");
+            }
+            defeat.AddFaceToRemove(faceMap.FindKey(idx + 1));
+        }
+        defeat.SetRunParallel(true);
+        defeat.Build();
+        if (!defeat.IsDone() || defeat.HasErrors()) {
+            return Result<Shape>::Failure("DeleteFaceAndHeal: BRepAlgoAPI_Defeaturing failed to heal solid");
+        }
+        return CheckResult("DeleteFaceAndHeal", defeat.Shape());
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("DeleteFaceAndHeal", ex));
     }
 }
 

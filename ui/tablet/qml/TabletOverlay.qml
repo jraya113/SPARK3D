@@ -146,8 +146,13 @@ Item {
             }
             Button {
                 visible: tabletBridge.selectionKind === "face"
-                text: "Pull -3mm"
-                onClicked: tabletBridge.pushPullSelected(-3.0)
+                text: "Offset +2mm"
+                onClicked: tabletBridge.offsetSelectedFace(2.0)
+            }
+            Button {
+                visible: tabletBridge.selectionKind === "face"
+                text: "Delete/Heal"
+                onClicked: tabletBridge.deleteHealSelectedFace()
             }
 
             // Edge-specific actions

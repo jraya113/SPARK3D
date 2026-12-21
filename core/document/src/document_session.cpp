@@ -74,6 +74,13 @@ struct DocumentSnapshot {
     std::vector<FeatureNode> features;
     std::vector<BodyRecord> bodies;
     std::vector<BoundaryGroupBinding> boundaryGroups;
+    ParameterTable globalParams;
+    struct ParamBinding {
+        std::string featureId;
+        std::string paramName;
+        std::string globalParamName;
+    };
+    std::vector<ParamBinding> paramBindings;
     int nextFeatureNum = 1;
     int nextBodyNum = 1;
 };
@@ -322,6 +329,13 @@ struct DocumentSession::Impl {
     std::vector<FeatureNode> features;
     std::vector<BodyRecord> bodies;
     std::vector<BoundaryGroupBinding> boundaryGroups;
+    ParameterTable globalParams;
+    struct ParamBinding {
+        std::string featureId;
+        std::string paramName;
+        std::string globalParamName;
+    };
+    std::vector<ParamBinding> paramBindings;
     int nextFeatureNum = 1;
     int nextBodyNum = 1;
 
@@ -738,6 +752,95 @@ struct DocumentSession::Impl {
             UpdateTopologyIds(*target, res.value, f.id);
             return CommandResult::Success("PushPullFace", {target->id}, {f.id});
         }
+        case FeatureType::Shell: {
+            BodyRecord* target = findTargetBody(f.targetBodyId);
+            if (!target) {
+                return CommandResult::Failure("Shell", "Target body not found: '" + f.targetBodyId + "'");
+            }
+            std::vector<int> openIndices;
+            for (const auto& fid : f.targetFaceIds) {
+                if (const auto idx = ResolveFace(*target, fid)) {
+                    openIndices.push_back(*idx);
+                }
+            }
+            const double thickness = ParamOr(f, "thickness", -1.0);
+            auto res = kernel::KernelAdapter::MakeShell(target->shape, openIndices, thickness);
+            if (!res) {
+                return CommandResult::Failure("Shell", res.error);
+            }
+            UpdateTopologyIds(*target, res.value, f.id);
+            return CommandResult::Success("Shell", {target->id}, {f.id});
+        }
+        case FeatureType::DeleteFaces: {
+            BodyRecord* target = findTargetBody(f.targetBodyId);
+            if (!target) {
+                return CommandResult::Failure("DeleteFaces", "Target body not found: '" + f.targetBodyId + "'");
+            }
+            std::vector<int> faceIndices;
+            for (const auto& fid : f.targetFaceIds) {
+                if (const auto idx = ResolveFace(*target, fid)) {
+                    faceIndices.push_back(*idx);
+                } else {
+                    return CommandResult::Failure("DeleteFaces", "Face ID not found: '" + fid + "'");
+                }
+            }
+            auto res = kernel::KernelAdapter::DeleteFaceAndHeal(target->shape, faceIndices);
+            if (!res) {
+                return CommandResult::Failure("DeleteFaces", res.error);
+            }
+            UpdateTopologyIds(*target, res.value, f.id);
+            return CommandResult::Success("DeleteFaces", {target->id}, {f.id});
+        }
+        case FeatureType::OffsetFace: {
+            BodyRecord* target = findTargetBody(f.targetBodyId);
+            if (!target) {
+                return CommandResult::Failure("OffsetFace", "Target body not found: '" + f.targetBodyId + "'");
+            }
+            const auto faceIdx = ResolveFace(*target, f.targetFaceId);
+            if (!faceIdx) {
+                return CommandResult::Failure("OffsetFace", "Face ID not found: '" + f.targetFaceId + "'");
+            }
+            auto res = kernel::KernelAdapter::OffsetFace(target->shape, *faceIdx, ParamOr(f, "offset", 0.0));
+            if (!res) {
+                return CommandResult::Failure("OffsetFace", res.error);
+            }
+            UpdateTopologyIds(*target, res.value, f.id);
+            return CommandResult::Success("OffsetFace", {target->id}, {f.id});
+        }
+        case FeatureType::MoveFace: {
+            BodyRecord* target = findTargetBody(f.targetBodyId);
+            if (!target) {
+                return CommandResult::Failure("MoveFace", "Target body not found: '" + f.targetBodyId + "'");
+            }
+            const auto faceIdx = ResolveFace(*target, f.targetFaceId);
+            if (!faceIdx) {
+                return CommandResult::Failure("MoveFace", "Face ID not found: '" + f.targetFaceId + "'");
+            }
+            const kernel::Vec3 tr{ParamOr(f, "dx", 0.0), ParamOr(f, "dy", 0.0), ParamOr(f, "dz", 0.0)};
+            auto res = kernel::KernelAdapter::MoveFace(target->shape, *faceIdx, tr);
+            if (!res) {
+                return CommandResult::Failure("MoveFace", res.error);
+            }
+            UpdateTopologyIds(*target, res.value, f.id);
+            return CommandResult::Success("MoveFace", {target->id}, {f.id});
+        }
+        case FeatureType::RotateFace: {
+            BodyRecord* target = findTargetBody(f.targetBodyId);
+            if (!target) {
+                return CommandResult::Failure("RotateFace", "Target body not found: '" + f.targetBodyId + "'");
+            }
+            const auto faceIdx = ResolveFace(*target, f.targetFaceId);
+            if (!faceIdx) {
+                return CommandResult::Failure("RotateFace", "Face ID not found: '" + f.targetFaceId + "'");
+            }
+            auto res = kernel::KernelAdapter::RotateFace(
+                target->shape, *faceIdx, {f.origin, f.direction}, ParamOr(f, "angleDeg", 0.0));
+            if (!res) {
+                return CommandResult::Failure("RotateFace", res.error);
+            }
+            UpdateTopologyIds(*target, res.value, f.id);
+            return CommandResult::Success("RotateFace", {target->id}, {f.id});
+        }
         }
         return CommandResult::Failure("EvaluateFeature", "Unknown feature type");
     }
@@ -842,7 +945,9 @@ CommandResult DocumentSession::AddFeature(const FeatureNode& featureInput) {
     }
     const bool createsNewBody =
         feature.type != FeatureType::Fillet && feature.type != FeatureType::Chamfer &&
-        feature.type != FeatureType::PushPullFace;
+        feature.type != FeatureType::PushPullFace && feature.type != FeatureType::Shell &&
+        feature.type != FeatureType::DeleteFaces && feature.type != FeatureType::OffsetFace &&
+        feature.type != FeatureType::MoveFace && feature.type != FeatureType::RotateFace;
     if (createsNewBody && feature.outputBodyId.empty() && feature.targetBodyId.empty()) {
         feature.outputBodyId = "body_" + std::to_string(impl_->nextBodyNum);
     }
@@ -923,6 +1028,136 @@ CommandResult DocumentSession::ChamferEdges(
     f.targetEdgeIds = edgeIds;
     f.parameters["distance"] = distance;
     return AddFeature(f);
+}
+
+CommandResult DocumentSession::OffsetFace(
+    std::string_view bodyId,
+    std::string_view faceId,
+    double offsetDistance) {
+    FeatureNode f;
+    f.type = FeatureType::OffsetFace;
+    f.targetBodyId = std::string(bodyId);
+    f.targetFaceId = std::string(faceId);
+    f.parameters["offset"] = offsetDistance;
+    return AddFeature(f);
+}
+
+CommandResult DocumentSession::MoveFace(
+    std::string_view bodyId,
+    std::string_view faceId,
+    const kernel::Vec3& translation) {
+    FeatureNode f;
+    f.type = FeatureType::MoveFace;
+    f.targetBodyId = std::string(bodyId);
+    f.targetFaceId = std::string(faceId);
+    f.parameters["dx"] = translation.x;
+    f.parameters["dy"] = translation.y;
+    f.parameters["dz"] = translation.z;
+    return AddFeature(f);
+}
+
+CommandResult DocumentSession::RotateFace(
+    std::string_view bodyId,
+    std::string_view faceId,
+    const kernel::Axis3& axis,
+    double angleDegrees) {
+    FeatureNode f;
+    f.type = FeatureType::RotateFace;
+    f.targetBodyId = std::string(bodyId);
+    f.targetFaceId = std::string(faceId);
+    f.origin = axis.origin;
+    f.direction = axis.direction;
+    f.parameters["angleDeg"] = angleDegrees;
+    return AddFeature(f);
+}
+
+CommandResult DocumentSession::DeleteFacesAndHeal(
+    std::string_view bodyId,
+    const std::vector<std::string>& faceIds) {
+    FeatureNode f;
+    f.type = FeatureType::DeleteFaces;
+    f.targetBodyId = std::string(bodyId);
+    f.targetFaceIds = faceIds;
+    return AddFeature(f);
+}
+
+CommandResult DocumentSession::ShellBody(
+    std::string_view bodyId,
+    const std::vector<std::string>& openFaceIds,
+    double thickness) {
+    FeatureNode f;
+    f.type = FeatureType::Shell;
+    f.targetBodyId = std::string(bodyId);
+    f.targetFaceIds = openFaceIds;
+    f.parameters["thickness"] = thickness;
+    return AddFeature(f);
+}
+
+CommandResult DocumentSession::SetGlobalParameter(
+    std::string_view name,
+    std::string_view expression) {
+    return ExecuteTransaction("SetGlobalParameter:" + std::string(name), [&]() -> CommandResult {
+        std::string err;
+        if (!impl_->globalParams.SetExpression(name, expression, &err)) {
+            return CommandResult::Failure("SetGlobalParameter", err);
+        }
+        bool anyBound = false;
+        for (const auto& b : impl_->paramBindings) {
+            const auto val = impl_->globalParams.GetValue(b.globalParamName);
+            FeatureNode* feat = impl_->FindFeature(b.featureId);
+            if (val && feat) {
+                feat->parameters[b.paramName] = *val;
+                anyBound = true;
+            }
+        }
+        if (anyBound) {
+            return impl_->RebuildAllBodies();
+        }
+        return CommandResult::Success("SetGlobalParameter");
+    });
+}
+
+CommandResult DocumentSession::BindFeatureParameter(
+    std::string_view featureId,
+    std::string_view paramName,
+    std::string_view globalParamName) {
+    return ExecuteTransaction(
+        "BindFeatureParameter:" + std::string(featureId) + "." + std::string(paramName),
+        [&]() -> CommandResult {
+            FeatureNode* feat = impl_->FindFeature(featureId);
+            if (!feat) {
+                return CommandResult::Failure(
+                    "BindFeatureParameter", "Feature not found: '" + std::string(featureId) + "'");
+            }
+            const auto val = impl_->globalParams.GetValue(globalParamName);
+            if (!val) {
+                return CommandResult::Failure(
+                    "BindFeatureParameter",
+                    "Global parameter not found: '" + std::string(globalParamName) + "'");
+            }
+            bool updated = false;
+            for (auto& b : impl_->paramBindings) {
+                if (b.featureId == featureId && b.paramName == paramName) {
+                    b.globalParamName = std::string(globalParamName);
+                    updated = true;
+                    break;
+                }
+            }
+            if (!updated) {
+                impl_->paramBindings.push_back(
+                    {std::string(featureId), std::string(paramName), std::string(globalParamName)});
+            }
+            feat->parameters[std::string(paramName)] = *val;
+            return impl_->RebuildAllBodies();
+        });
+}
+
+std::optional<double> DocumentSession::GetGlobalParameterValue(std::string_view name) const {
+    return impl_->globalParams.GetValue(name);
+}
+
+std::vector<GlobalParameter> DocumentSession::ListGlobalParameters() const {
+    return impl_->globalParams.List();
 }
 
 bool DocumentSession::CanUndo() const {

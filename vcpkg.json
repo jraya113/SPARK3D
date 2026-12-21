@@ -28,6 +28,7 @@
       "platform": "!android"
     },
     "libharu",
+    "exprtk",
     "nlohmann-json",
     "gtest",
     "whisper-cpp"

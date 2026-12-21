@@ -1,0 +1,45 @@
+#pragma once
+
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace spark3d::document {
+
+struct GlobalParameter {
+    std::string name;
+    std::string expression; // e.g. "100.0" or "Width * 0.1"
+    double value = 0.0;
+    bool valid = false;
+    std::string error;
+};
+
+/// Central ExprTk-backed fx Parameter Table supporting user-defined algebraic
+/// equations and cross-feature parametric propagation (e.g., WallThickness = Width * 0.1).
+/// Zero Qt dependencies.
+class ParameterTable {
+public:
+    ParameterTable() = default;
+
+    /// Adds or updates a named expression and re-evaluates dependent equations.
+    bool SetExpression(std::string_view name, std::string_view expression, std::string* errorOut = nullptr);
+
+    /// Removes a parameter by name.
+    bool Remove(std::string_view name);
+
+    /// Re-evaluates all expressions iteratively until dependencies converge.
+    bool EvaluateAll(std::string* errorOut = nullptr);
+
+    [[nodiscard]] std::optional<double> GetValue(std::string_view name) const;
+    [[nodiscard]] std::optional<std::string> GetExpression(std::string_view name) const;
+    [[nodiscard]] std::vector<GlobalParameter> List() const;
+    [[nodiscard]] std::size_t Size() const noexcept { return params_.size(); }
+    void Clear() { params_.clear(); }
+
+private:
+    std::map<std::string, GlobalParameter> params_;
+};
+
+} // namespace spark3d::document

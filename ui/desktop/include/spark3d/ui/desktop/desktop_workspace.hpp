@@ -49,6 +49,10 @@ private:
 
     void OnAddBox();
     void OnAddCylinder();
+    void OnHoleWizard();
+    void OnShellSelected();
+    void OnDeleteFaceHeal();
+    void OnShowParameterTable();
     void OnPushPullSelected();
     void OnFilletSelected();
     void OnChamferSelected();
@@ -69,6 +73,7 @@ private:
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
+    bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
 
 private:
     document::ICommandSession& session_;

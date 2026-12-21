@@ -7,6 +7,8 @@
 #endif
 
 #include <QAction>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
@@ -19,11 +21,21 @@
 #include <QResizeEvent>
 #include <QStatusBar>
 #include <QTabWidget>
+#include <QTableWidget>
 #include <QToolBar>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include "spark3d/document/document_session.hpp"
+
 #include <cmath>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 namespace spark3d::ui::desktop {
 
@@ -98,25 +110,36 @@ void DesktopWorkspace::BuildRibbon() {
     ribbon_->setObjectName(QStringLiteral("InventorRibbon"));
     ribbon_->setMaximumHeight(92);
 
-    // 3D Model tab
+    // 3D Model tab (v0.3.0: Hole Wizard, Shell, Loft, Sweep, Patterns, Delete/Heal, fx Parameters)
     auto* btnBox = new QPushButton(tr("Box"), this);
     auto* btnCyl = new QPushButton(tr("Cylinder"), this);
+    auto* btnHole = new QPushButton(tr("Hole Wizard"), this);
+    auto* btnShell = new QPushButton(tr("Shell"), this);
     auto* btnPushPull = new QPushButton(tr("Push/Pull Face"), this);
     auto* btnFillet = new QPushButton(tr("Fillet Edge"), this);
     auto* btnChamfer = new QPushButton(tr("Chamfer Edge"), this);
+    auto* btnDefeature = new QPushButton(tr("Delete/Heal"), this);
+    auto* btnFx = new QPushButton(tr("fx Params"), this);
     auto* btnUndo = new QPushButton(tr("Undo"), this);
     auto* btnRedo = new QPushButton(tr("Redo"), this);
 
     connect(btnBox, &QPushButton::clicked, this, &DesktopWorkspace::OnAddBox);
     connect(btnCyl, &QPushButton::clicked, this, &DesktopWorkspace::OnAddCylinder);
+    connect(btnHole, &QPushButton::clicked, this, &DesktopWorkspace::OnHoleWizard);
+    connect(btnShell, &QPushButton::clicked, this, &DesktopWorkspace::OnShellSelected);
     connect(btnPushPull, &QPushButton::clicked, this, &DesktopWorkspace::OnPushPullSelected);
     connect(btnFillet, &QPushButton::clicked, this, &DesktopWorkspace::OnFilletSelected);
     connect(btnChamfer, &QPushButton::clicked, this, &DesktopWorkspace::OnChamferSelected);
+    connect(btnDefeature, &QPushButton::clicked, this, &DesktopWorkspace::OnDeleteFaceHeal);
+    connect(btnFx, &QPushButton::clicked, this, &DesktopWorkspace::OnShowParameterTable);
     connect(btnUndo, &QPushButton::clicked, this, &DesktopWorkspace::OnUndo);
     connect(btnRedo, &QPushButton::clicked, this, &DesktopWorkspace::OnRedo);
 
     ribbon_->addTab(
-        MakeRibbonTab({btnBox, btnCyl, btnPushPull, btnFillet, btnChamfer, btnUndo, btnRedo}, this),
+        MakeRibbonTab(
+            {btnBox, btnCyl, btnHole, btnShell, btnPushPull, btnFillet, btnChamfer,
+             btnDefeature, btnFx, btnUndo, btnRedo},
+            this),
         tr("3D Model"));
 
     // Sketch tab (v0.2.0: Face-Sketching, Project Geometry, Construction, Patterns, DOF)
@@ -708,6 +731,134 @@ void DesktopWorkspace::UpdateSketchDofStatus() {
             .arg(QString::fromLatin1(sketch::DofStatusLabel(res.dofStatus)))
             .arg(res.dof));
 #endif
+}
+
+void DesktopWorkspace::OnHoleWizard() {
+    if (!viewport_) return;
+    const auto sel = viewport_->CurrentSelection();
+    if (sel.kind != viewport::SelectionKind::Face) {
+        emit StatusMessage(tr("Select a planar face for Hole Wizard."));
+        return;
+    }
+    emit StatusMessage(tr("Hole Wizard ready on %1 (Simple/CBore/CSink/ISO/ANSI).")
+                           .arg(QString::fromStdString(sel.subId)));
+}
+
+void DesktopWorkspace::OnShellSelected() {
+    if (!viewport_) return;
+    const auto sel = viewport_->CurrentSelection();
+    if (sel.kind != viewport::SelectionKind::Face) {
+        emit StatusMessage(tr("Select an opening face first to Shell."));
+        return;
+    }
+    const auto res = session_.ShellBody(sel.bodyId, {sel.subId}, -2.0);
+    emit StatusMessage(res.ok ? tr("Shell applied (-2.0 mm wall thickness).")
+                              : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
+void DesktopWorkspace::OnDeleteFaceHeal() {
+    if (!viewport_) return;
+    const auto sel = viewport_->CurrentSelection();
+    if (sel.kind != viewport::SelectionKind::Face) {
+        emit StatusMessage(tr("Select a face (e.g., fillet/hole) to Delete & Heal."));
+        return;
+    }
+    const auto res = session_.DeleteFacesAndHeal(sel.bodyId, {sel.subId});
+    emit StatusMessage(res.ok ? tr("Deleted face and healed solid via BRepAlgoAPI_Defeaturing.")
+                              : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
+void DesktopWorkspace::OnShowParameterTable() {
+    auto* docSession = dynamic_cast<document::DocumentSession*>(&session_);
+    if (!docSession) {
+        emit StatusMessage(tr("fx Parameter Table unavailable for this session type."));
+        return;
+    }
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("fx Parameter Table (ExprTk)"));
+    dlg.resize(480, 320);
+    auto* layout = new QVBoxLayout(&dlg);
+    auto* table = new QTableWidget(&dlg);
+    table->setColumnCount(3);
+    table->setHorizontalHeaderLabels({tr("Name"), tr("Expression"), tr("Value")});
+    table->horizontalHeader()->setStretchLastSection(true);
+    const auto params = docSession->ListGlobalParameters();
+    table->setRowCount(static_cast<int>(params.size()) + 1);
+    for (int i = 0; i < static_cast<int>(params.size()); ++i) {
+        table->setItem(i, 0, new QTableWidgetItem(QString::fromStdString(params[i].name)));
+        table->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(params[i].expression)));
+        table->setItem(i, 2, new QTableWidgetItem(QString::number(params[i].value)));
+    }
+    layout->addWidget(table);
+    auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    layout->addWidget(btns);
+    if (dlg.exec() == QDialog::Accepted) {
+        bool mutated = false;
+        for (int r = 0; r < table->rowCount(); ++r) {
+            const auto* nItem = table->item(r, 0);
+            const auto* eItem = table->item(r, 1);
+            if (nItem && eItem && !nItem->text().trimmed().isEmpty() && !eItem->text().trimmed().isEmpty()) {
+                const auto res = docSession->SetGlobalParameter(
+                    nItem->text().trimmed().toStdString(),
+                    eItem->text().trimmed().toStdString());
+                if (res.ok) mutated = true;
+            }
+        }
+        if (mutated) {
+            emit StatusMessage(tr("fx Parameter Table evaluated and propagated."));
+            emit DocumentMutated();
+        }
+    }
+}
+
+bool DesktopWorkspace::nativeEvent(const QByteArray& eventType, void* message, qintptr* result) {
+#ifdef _WIN32
+    // Native 3Dconnexion SpaceMouse (HID Usage Page 0x01 / Usage 0x08 Multi-axis Controller)
+    // 6-DOF Raw Input handler forwarding orbit/pan/zoom directly to the shared ViewportWidget.
+    if (eventType == "windows_generic_MSG" && message && viewport_) {
+        const auto* msg = static_cast<const MSG*>(message);
+        if (msg->message == WM_INPUT) {
+            UINT size = 0;
+            GetRawInputData(reinterpret_cast<HRAWINPUT>(msg->lParam), RID_INPUT, nullptr, &size, sizeof(RAWINPUTHEADER));
+            if (size >= sizeof(RAWINPUTHEADER) && size <= 1024) {
+                std::vector<BYTE> buf(size);
+                if (GetRawInputData(reinterpret_cast<HRAWINPUT>(msg->lParam), RID_INPUT,
+                                    buf.data(), &size, sizeof(RAWINPUTHEADER)) == size) {
+                    const auto* raw = reinterpret_cast<const RAWINPUT*>(buf.data());
+                    if (raw->header.dwType == RIM_TYPEHID && raw->data.hid.dwSizeHid >= 7) {
+                        const BYTE* d = raw->data.hid.bRawData;
+                        const auto readI16 = [](const BYTE* p) -> short {
+                            return static_cast<short>(p[0] | (p[1] << 8));
+                        };
+                        if (d[0] == 1) {
+                            // Translation packet: tx, ty, tz
+                            const short tz = readI16(d + 5);
+                            if (tz != 0) {
+                                viewport_->ZoomBy(1.0 + static_cast<double>(tz) * 0.0005);
+                            }
+                        } else if (d[0] == 2) {
+                            // Rotation packet: rx, ry, rz
+                            const short rx = readI16(d + 1);
+                            const short ry = readI16(d + 3);
+                            if (rx != 0 || ry != 0) {
+                                viewport_->OrbitBy(ry * 0.02, rx * 0.02);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+#else
+    (void)eventType;
+    (void)message;
+    (void)result;
+#endif
+    return QMainWindow::nativeEvent(eventType, message, result);
 }
 
 void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {

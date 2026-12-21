@@ -115,6 +115,76 @@ public:
         const std::vector<int>& openFaceIndices,
         double thickness);
 
+    // --- v0.3.0 Advanced Part Features ---
+    [[nodiscard]] static Result<Shape> MakeHole(
+        const Shape& solid,
+        const HoleSpec& spec);
+
+    [[nodiscard]] static Result<Shape> MakeShell(
+        const Shape& solid,
+        const std::vector<int>& openFaceIndices,
+        double thickness);
+
+    [[nodiscard]] static Result<Shape> MakeRib(
+        const Shape& solid,
+        const RibSpec& spec);
+
+    [[nodiscard]] static Result<Shape> ApplyDraft(
+        const Shape& solid,
+        const DraftSpec& spec);
+
+    [[nodiscard]] static Result<Shape> LoftWithGuides(
+        const std::vector<Shape>& sections,
+        const std::vector<Shape>& guideRails,
+        bool solid = true);
+
+    [[nodiscard]] static Result<Shape> SweepAlongPath3D(
+        const Shape& profileFace,
+        const std::vector<Vec3>& pathPoints);
+
+    [[nodiscard]] static Result<Shape> PatternRectangular(
+        const Shape& shape,
+        const Vec3& dir1,
+        int count1,
+        double spacing1,
+        const Vec3& dir2,
+        int count2,
+        double spacing2);
+
+    [[nodiscard]] static Result<Shape> PatternCircular(
+        const Shape& shape,
+        const Axis3& axis,
+        int count,
+        double totalAngleDegrees = 360.0);
+
+    [[nodiscard]] static Result<Shape> MirrorShape(
+        const Shape& shape,
+        const Plane3& mirrorPlane);
+
+    // --- v0.3.0 Shapr3D-Style Direct Modeling ---
+    [[nodiscard]] static Result<Shape> MoveFace(
+        const Shape& solid,
+        int faceIndex,
+        const Vec3& translation);
+
+    [[nodiscard]] static Result<Shape> RotateFace(
+        const Shape& solid,
+        int faceIndex,
+        const Axis3& axis,
+        double angleDegrees);
+
+    /// Offsets planar or cylindrical faces (expands/shrinks cylinder radius).
+    [[nodiscard]] static Result<Shape> OffsetFace(
+        const Shape& solid,
+        int faceIndex,
+        double offsetDistance);
+
+    /// Removes unwanted fillets/holes/features and heals surrounding topology
+    /// using OCCT BRepAlgoAPI_Defeaturing.
+    [[nodiscard]] static Result<Shape> DeleteFaceAndHeal(
+        const Shape& solid,
+        const std::vector<int>& faceIndices);
+
     // --- Cloning & serialization ---
     [[nodiscard]] static Result<Shape> DeepCopy(const Shape& shape);
     [[nodiscard]] static Result<std::string> SerializeBrep(const Shape& shape);

@@ -1,3 +1,5 @@
+find_path(EXPRTK_INCLUDE_DIR exprtk.hpp REQUIRED)
+
 set(SPARK3D_OCAF_LIBS
     TKernel
     TKMath
@@ -9,6 +11,7 @@ set(SPARK3D_OCAF_LIBS
 
 add_library(spark3d_document STATIC
     src/document_session.cpp
+    src/parameter_table.cpp
 )
 add_library(spark3d::document ALIAS spark3d_document)
 
@@ -20,7 +23,12 @@ target_include_directories(spark3d_document
 target_include_directories(spark3d_document SYSTEM
     PRIVATE
         ${OpenCASCADE_INCLUDE_DIR}
+        ${EXPRTK_INCLUDE_DIR}
 )
+
+if(MSVC)
+    target_compile_options(spark3d_document PRIVATE /bigobj)
+endif()
 
 target_link_directories(spark3d_document
     PRIVATE

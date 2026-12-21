@@ -89,6 +89,28 @@ void TabletBridge::pushPullSelected(double offsetMm) {
     emit DocumentMutated();
 }
 
+void TabletBridge::offsetSelectedFace(double offsetMm) {
+    if (selection_.kind != viewport::SelectionKind::Face) {
+        ShowToast(tr("Tap a planar or cylindrical face first."));
+        return;
+    }
+    const auto res = session_.OffsetFace(selection_.bodyId, selection_.subId, offsetMm);
+    ShowToast(res.ok ? tr("Offset face (%1 mm)").arg(offsetMm)
+                     : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
+void TabletBridge::deleteHealSelectedFace() {
+    if (selection_.kind != viewport::SelectionKind::Face) {
+        ShowToast(tr("Tap a face (fillet/hole) to delete & heal."));
+        return;
+    }
+    const auto res = session_.DeleteFacesAndHeal(selection_.bodyId, {selection_.subId});
+    ShowToast(res.ok ? tr("Face deleted & healed")
+                     : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
 void TabletBridge::filletSelected(double radiusMm) {
     if (selection_.kind != viewport::SelectionKind::Edge) {
         ShowToast(tr("Tap an edge first."));

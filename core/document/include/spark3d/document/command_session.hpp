@@ -45,6 +45,28 @@ public:
         const std::vector<std::string>& edgeIds,
         double distance) = 0;
 
+    // --- v0.3.0 Shapr3D-style direct modeling (all safety-gated w/ auto-rollback) ---
+    virtual CommandResult OffsetFace(
+        std::string_view bodyId,
+        std::string_view faceId,
+        double offsetDistance) = 0;
+    virtual CommandResult MoveFace(
+        std::string_view bodyId,
+        std::string_view faceId,
+        const kernel::Vec3& translation) = 0;
+    virtual CommandResult RotateFace(
+        std::string_view bodyId,
+        std::string_view faceId,
+        const kernel::Axis3& axis,
+        double angleDegrees) = 0;
+    virtual CommandResult DeleteFacesAndHeal(
+        std::string_view bodyId,
+        const std::vector<std::string>& faceIds) = 0;
+    virtual CommandResult ShellBody(
+        std::string_view bodyId,
+        const std::vector<std::string>& openFaceIds,
+        double thickness) = 0;
+
     // --- OCAF-backed Undo / Redo ---
     [[nodiscard]] virtual bool CanUndo() const = 0;
     [[nodiscard]] virtual bool CanRedo() const = 0;

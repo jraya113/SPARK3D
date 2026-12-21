@@ -46,6 +46,42 @@ enum class BooleanOp {
     Common,
 };
 
+enum class HoleType {
+    Simple,
+    Counterbore,
+    Countersink,
+    Clearance,
+};
+
+struct HoleSpec {
+    HoleType type = HoleType::Simple;
+    Axis3 axis{};
+    double diameter = 6.0;
+    double depth = 10.0;
+    double cboreDiameter = 11.0;
+    double cboreDepth = 4.0;
+    double csinkDiameter = 12.0;
+    double csinkAngleDeg = 90.0;
+    bool throughAll = false;
+    std::string threadSpec; // e.g. "M6x1.0" or "1/4-20 UNC"
+    bool modelThread = false;
+};
+
+struct RibSpec {
+    Vec3 start{};
+    Vec3 end{};
+    Vec3 extrudeDirection{0.0, 0.0, 1.0};
+    double thickness = 3.0;
+    double depth = 10.0;
+};
+
+struct DraftSpec {
+    std::vector<int> faceIndices;
+    Plane3 neutralPlane{};
+    Vec3 pullDirection{0.0, 0.0, 1.0};
+    double angleDegrees = 3.0;
+};
+
 enum class FaceSurfaceType {
     Plane,
     Cylinder,

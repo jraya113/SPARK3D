@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/parameter_table.hpp"
 
 #include <memory>
 
@@ -41,6 +42,35 @@ public:
         std::string_view bodyId,
         const std::vector<std::string>& edgeIds,
         double distance) override;
+    CommandResult OffsetFace(
+        std::string_view bodyId,
+        std::string_view faceId,
+        double offsetDistance) override;
+    CommandResult MoveFace(
+        std::string_view bodyId,
+        std::string_view faceId,
+        const kernel::Vec3& translation) override;
+    CommandResult RotateFace(
+        std::string_view bodyId,
+        std::string_view faceId,
+        const kernel::Axis3& axis,
+        double angleDegrees) override;
+    CommandResult DeleteFacesAndHeal(
+        std::string_view bodyId,
+        const std::vector<std::string>& faceIds) override;
+    CommandResult ShellBody(
+        std::string_view bodyId,
+        const std::vector<std::string>& openFaceIds,
+        double thickness) override;
+
+    // --- ExprTk fx Global Parameter Table & feature equation binding ---
+    CommandResult SetGlobalParameter(std::string_view name, std::string_view expression);
+    CommandResult BindFeatureParameter(
+        std::string_view featureId,
+        std::string_view paramName,
+        std::string_view globalParamName);
+    [[nodiscard]] std::optional<double> GetGlobalParameterValue(std::string_view name) const;
+    [[nodiscard]] std::vector<GlobalParameter> ListGlobalParameters() const;
 
     [[nodiscard]] bool CanUndo() const override;
     [[nodiscard]] bool CanRedo() const override;

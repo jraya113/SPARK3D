@@ -24,6 +24,11 @@ enum class FeatureType {
     Fillet,
     Chamfer,
     PushPullFace,
+    Shell,
+    DeleteFaces,
+    OffsetFace,
+    MoveFace,
+    RotateFace,
 };
 
 struct FeatureNode {
@@ -34,6 +39,7 @@ struct FeatureNode {
     std::string targetBodyId;
     std::string toolBodyId;
     std::vector<std::string> targetEdgeIds;
+    std::vector<std::string> targetFaceIds;
     std::string targetFaceId;
     kernel::BooleanOp booleanOp = kernel::BooleanOp::Fuse;
     kernel::Vec3 origin{};
