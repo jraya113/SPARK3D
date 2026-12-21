@@ -17,15 +17,10 @@
     },
     {
       "name": "vtk",
+      "platform": "!android",
       "features": [
-        {
-          "name": "opengl",
-          "platform": "!android"
-        },
-        {
-          "name": "qt",
-          "platform": "!android"
-        }
+        "opengl",
+        "qt"
       ]
     },
     {
