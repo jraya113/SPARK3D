@@ -60,6 +60,9 @@ public:
     void ShowSimulationOverlay(const std::string& bodyId, const std::vector<double>& pointScalars);
     void ClearSimulationOverlay();
 
+    /// Applies a named PBR material preset from GetMaterialPresets() to all bodies.
+    void ApplyAppearancePreset(const std::string& presetId);
+
     /// Renders a single frame (safe in headless/smoke test mode).
     void RefreshView();
 

@@ -209,9 +209,20 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
 
     auto* appCombo = new QComboBox(qat);
     appCombo->addItems({tr("Default"), tr("Anodized Aluminum"), tr("Powder-Coated Steel"),
-                        tr("Brushed Stainless"), tr("Clear Polycarbonate")});
+                        tr("Brushed Stainless"), tr("Polycarbonate"), tr("Clear Glass")});
     appCombo->setToolTip(tr("Appearance"));
-    appCombo->setFixedWidth(130);
+    appCombo->setFixedWidth(138);
+    connect(appCombo, &QComboBox::currentIndexChanged, this, [this](int idx) {
+        if (!viewport_) return;
+        static const char* kIds[] = {
+            "default", "anodized_aluminum", "powder_coated_steel",
+            "brushed_stainless", "polycarbonate", "glass"
+        };
+        if (idx >= 0 && idx < 6) {
+            viewport_->ApplyAppearancePreset(kIds[idx]);
+            emit StatusMessage(tr("Applied appearance: %1").arg(QLatin1String(kIds[idx])));
+        }
+    });
     qat->addWidget(appCombo);
 
     addToolBar(Qt::TopToolBarArea, qat);
@@ -642,6 +653,24 @@ void DesktopWorkspace::BuildRibbon() {
     auto* unitsLabel = new QLabel(tr("Units: mm  |  deg"), this);
     unitsLabel->setStyleSheet(QStringLiteral("padding: 0 8px; color: #475569; font-weight: 500;"));
     statusBar()->addPermanentWidget(unitsLabel);
+
+    // Inventor 2021 bottom document tabs strip directly above status bar
+    auto* docTabs = new QToolBar(tr("Document Tabs"), this);
+    docTabs->setMovable(false);
+    docTabs->setFloatable(false);
+    docTabs->setStyleSheet(QStringLiteral(
+        "QToolBar { background: #e5e9ef; border-top: 1px solid #cbd5e1; padding: 1px 6px; spacing: 2px; }"
+        "QToolButton { padding: 3px 12px; border: 1px solid transparent; border-top: none; font-size: 11px; color: #334155; }"
+        "QToolButton:checked { background: #ffffff; border: 1px solid #cbd5e1; border-bottom: 2px solid #2563eb; color: #0f172a; font-weight: 600; }"));
+    auto* tabHome = new QToolButton(docTabs);
+    tabHome->setText(tr("Home"));
+    auto* tabPart = new QToolButton(docTabs);
+    tabPart->setText(tr("Part1.ipt"));
+    tabPart->setCheckable(true);
+    tabPart->setChecked(true);
+    docTabs->addWidget(tabHome);
+    docTabs->addWidget(tabPart);
+    addToolBar(Qt::BottomToolBarArea, docTabs);
 
     // Assemble tab — Inventor grouped panels (Component | Relationships | Inspect | Manage)
     auto* btnPlace = makeLargeBtn(tr("Place"), QStringLiteral("box"));

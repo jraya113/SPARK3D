@@ -1,6 +1,7 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/viewport/pbr_materials.hpp"
 
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
@@ -18,6 +19,7 @@
 #include <TopoDS_Shape.hxx>
 
 #include <vtkActor.h>
+#include <vtkAxesActor.h>
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
 #include <vtkDataSet.h>
@@ -28,6 +30,7 @@
 #include <vtkLookupTable.h>
 #include <vtkMapper.h>
 #include <vtkNew.h>
+#include <vtkOrientationMarkerWidget.h>
 #include <vtkPointData.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
@@ -101,6 +104,7 @@ struct ViewportWidget::Impl {
     vtkSmartPointer<vtkActor> highlightActor;
     vtkSmartPointer<vtkPolyDataMapper> highlightMapper;
     vtkSmartPointer<vtkScalarBarActor> scalarBar;
+    vtkSmartPointer<vtkOrientationMarkerWidget> axesWidget;
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
     std::unordered_map<vtkActor*, std::string> actorToBodyId;
@@ -279,6 +283,19 @@ ViewportWidget::ViewportWidget(QWidget* parent)
 
     impl_->BuildHighlightActor();
     impl_->BuildScalarBar();
+
+    // Bottom-left 3D RGB Coordinate Triad Gizmo matching Autodesk Inventor (Red X, Green Y, Blue Z)
+    if (impl_->renderWindow->GetInteractor()) {
+        auto axes = vtkSmartPointer<vtkAxesActor>::New();
+        axes->SetTotalLength(1.2, 1.2, 1.2);
+        axes->AxisLabelsOn();
+        impl_->axesWidget = vtkSmartPointer<vtkOrientationMarkerWidget>::New();
+        impl_->axesWidget->SetOrientationMarker(axes);
+        impl_->axesWidget->SetInteractor(impl_->renderWindow->GetInteractor());
+        impl_->axesWidget->SetViewport(0.0, 0.0, 0.16, 0.22);
+        impl_->axesWidget->SetEnabled(1);
+        impl_->axesWidget->InteractiveOff();
+    }
 
     setMinimumSize(320, 240);
     setFocusPolicy(Qt::StrongFocus);
@@ -673,6 +690,35 @@ void ViewportWidget::ClearSimulationOverlay() {
         }
     }
     impl_->scalarBar->VisibilityOff();
+    RefreshView();
+}
+
+void ViewportWidget::ApplyAppearancePreset(const std::string& presetId) {
+    if (presetId.empty() || presetId == "default") {
+        for (auto& [id, entry] : impl_->bodies) {
+            if (entry.shadedActor) {
+                auto* prop = entry.shadedActor->GetProperty();
+                prop->SetInterpolationToGouraud();
+                prop->SetColor(0.76, 0.80, 0.85);
+                prop->SetOpacity(1.0);
+                prop->SetSpecular(0.35);
+                prop->SetSpecularPower(28.0);
+                prop->SetDiffuse(0.78);
+                prop->SetAmbient(0.20);
+            }
+        }
+        RefreshView();
+        return;
+    }
+    const auto* mat = FindMaterialPreset(presetId);
+    if (!mat) {
+        return;
+    }
+    for (auto& [id, entry] : impl_->bodies) {
+        if (entry.shadedActor) {
+            ApplyPbrMaterial(entry.shadedActor->GetProperty(), *mat);
+        }
+    }
     RefreshView();
 }
 
