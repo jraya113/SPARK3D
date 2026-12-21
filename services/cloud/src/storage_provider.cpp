@@ -1,0 +1,286 @@
+#include "spark3d/services/cloud/storage_provider.hpp"
+
+#include <QByteArray>
+#include <QEventLoop>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QUrl>
+
+#include <fstream>
+
+#ifdef SPARK3D_HAS_QTKEYCHAIN
+#include <qt6keychain/keychain.h>
+#endif
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <wincred.h>
+#pragma comment(lib, "advapi32.lib")
+#endif
+
+namespace spark3d::services::cloud {
+
+namespace {
+
+StorageResult DoHttpRequest(
+    const QString& verb,
+    const QUrl& url,
+    const std::vector<std::uint8_t>* uploadData,
+    std::vector<std::uint8_t>* downloadData,
+    const std::string& bearerOrBasic = {}) {
+    QNetworkAccessManager mgr;
+    QNetworkRequest req(url);
+    if (!bearerOrBasic.empty()) {
+        req.setRawHeader("Authorization", QByteArray::fromStdString(bearerOrBasic));
+    }
+    QEventLoop loop;
+    QNetworkReply* reply = nullptr;
+    if (verb == QLatin1String("PUT") && uploadData) {
+        reply = mgr.put(
+            req,
+            QByteArray(reinterpret_cast<const char*>(uploadData->data()),
+                       static_cast<qsizetype>(uploadData->size())));
+    } else if (verb == QLatin1String("GET")) {
+        reply = mgr.get(req);
+    } else if (verb == QLatin1String("DELETE")) {
+        reply = mgr.deleteResource(req);
+    } else if (verb == QLatin1String("HEAD")) {
+        reply = mgr.head(req);
+    } else {
+        return {false, "Unsupported HTTP verb"};
+    }
+    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    loop.exec();
+
+    StorageResult res;
+    if (reply->error() != QNetworkReply::NoError) {
+        res.error = reply->errorString().toStdString();
+    } else {
+        res.ok = true;
+        if (downloadData) {
+            const QByteArray bytes = reply->readAll();
+            downloadData->assign(
+                reinterpret_cast<const std::uint8_t*>(bytes.constData()),
+                reinterpret_cast<const std::uint8_t*>(bytes.constData()) + bytes.size());
+        }
+    }
+    reply->deleteLater();
+    return res;
+}
+
+} // namespace
+
+// --- LocalDiskStorageProvider ---
+
+LocalDiskStorageProvider::LocalDiskStorageProvider(std::filesystem::path rootDir)
+    : rootDir_(std::move(rootDir)) {
+    std::filesystem::create_directories(rootDir_);
+}
+
+std::filesystem::path LocalDiskStorageProvider::Resolve(const std::string& remoteKey) const {
+    return rootDir_ / remoteKey;
+}
+
+StorageResult LocalDiskStorageProvider::Upload(
+    const std::string& remoteKey,
+    const std::vector<std::uint8_t>& data) {
+    const auto p = Resolve(remoteKey);
+    if (!p.parent_path().empty()) {
+        std::filesystem::create_directories(p.parent_path());
+    }
+    std::ofstream ofs(p, std::ios::binary);
+    if (!ofs) {
+        return {false, "LocalDisk upload failed: cannot open " + p.string()};
+    }
+    ofs.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    return {static_cast<bool>(ofs), ofs ? "" : "Write error"};
+}
+
+StorageResult LocalDiskStorageProvider::Download(
+    const std::string& remoteKey,
+    std::vector<std::uint8_t>& outData) {
+    const auto p = Resolve(remoteKey);
+    std::ifstream ifs(p, std::ios::binary | std::ios::ate);
+    if (!ifs) {
+        return {false, "LocalDisk download failed: file not found " + p.string()};
+    }
+    const auto sz = static_cast<std::size_t>(ifs.tellg());
+    ifs.seekg(0, std::ios::beg);
+    outData.resize(sz);
+    ifs.read(reinterpret_cast<char*>(outData.data()), static_cast<std::streamsize>(sz));
+    return {true, ""};
+}
+
+StorageResult LocalDiskStorageProvider::Remove(const std::string& remoteKey) {
+    std::error_code ec;
+    const bool removed = std::filesystem::remove(Resolve(remoteKey), ec);
+    return {removed && !ec, ec ? ec.message() : (removed ? "" : "File not found")};
+}
+
+bool LocalDiskStorageProvider::Exists(const std::string& remoteKey) const {
+    return std::filesystem::exists(Resolve(remoteKey));
+}
+
+// --- S3StorageProvider ---
+
+S3StorageProvider::S3StorageProvider(StorageConfig config)
+    : config_(std::move(config)) {}
+
+StorageResult S3StorageProvider::Upload(
+    const std::string& remoteKey,
+    const std::vector<std::uint8_t>& data) {
+    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
+    return DoHttpRequest(QStringLiteral("PUT"), url, &data, nullptr);
+}
+
+StorageResult S3StorageProvider::Download(
+    const std::string& remoteKey,
+    std::vector<std::uint8_t>& outData) {
+    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
+    return DoHttpRequest(QStringLiteral("GET"), url, nullptr, &outData);
+}
+
+StorageResult S3StorageProvider::Remove(const std::string& remoteKey) {
+    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
+    return DoHttpRequest(QStringLiteral("DELETE"), url, nullptr, nullptr);
+}
+
+bool S3StorageProvider::Exists(const std::string& remoteKey) const {
+    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
+    return DoHttpRequest(QStringLiteral("HEAD"), url, nullptr, nullptr).ok;
+}
+
+// --- WebDavStorageProvider ---
+
+WebDavStorageProvider::WebDavStorageProvider(StorageConfig config)
+    : config_(std::move(config)) {}
+
+StorageResult WebDavStorageProvider::Upload(
+    const std::string& remoteKey,
+    const std::vector<std::uint8_t>& data) {
+    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
+    const std::string auth = config_.secretKey.empty()
+                                 ? ""
+                                 : ("Basic " + QByteArray::fromStdString(config_.accessKey + ":" + config_.secretKey).toBase64().toStdString());
+    return DoHttpRequest(QStringLiteral("PUT"), url, &data, nullptr, auth);
+}
+
+StorageResult WebDavStorageProvider::Download(
+    const std::string& remoteKey,
+    std::vector<std::uint8_t>& outData) {
+    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
+    const std::string auth = config_.secretKey.empty()
+                                 ? ""
+                                 : ("Basic " + QByteArray::fromStdString(config_.accessKey + ":" + config_.secretKey).toBase64().toStdString());
+    return DoHttpRequest(QStringLiteral("GET"), url, nullptr, &outData, auth);
+}
+
+StorageResult WebDavStorageProvider::Remove(const std::string& remoteKey) {
+    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
+    const std::string auth = config_.secretKey.empty()
+                                 ? ""
+                                 : ("Basic " + QByteArray::fromStdString(config_.accessKey + ":" + config_.secretKey).toBase64().toStdString());
+    return DoHttpRequest(QStringLiteral("DELETE"), url, nullptr, nullptr, auth);
+}
+
+bool WebDavStorageProvider::Exists(const std::string& remoteKey) const {
+    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
+    const std::string auth = config_.secretKey.empty()
+                                 ? ""
+                                 : ("Basic " + QByteArray::fromStdString(config_.accessKey + ":" + config_.secretKey).toBase64().toStdString());
+    return DoHttpRequest(QStringLiteral("HEAD"), url, nullptr, nullptr, auth).ok;
+}
+
+// --- KeychainSecretStore ---
+
+StorageResult KeychainSecretStore::StoreSecret(
+    const std::string& service,
+    const std::string& key,
+    const std::string& value) {
+#ifdef SPARK3D_HAS_QTKEYCHAIN
+    QKeychain::WritePasswordJob job(QString::fromStdString(service));
+    job.setKey(QString::fromStdString(key));
+    job.setTextData(QString::fromStdString(value));
+    QEventLoop loop;
+    QObject::connect(&job, &QKeychain::Job::finished, &loop, &QEventLoop::quit);
+    job.start();
+    loop.exec();
+    return {job.error() == QKeychain::NoError, job.errorString().toStdString()};
+#elif defined(_WIN32)
+    const std::string target = service + "/" + key;
+    const std::wstring wTarget(target.begin(), target.end());
+    CREDENTIALW cred{};
+    cred.Type = CRED_TYPE_GENERIC;
+    cred.TargetName = const_cast<LPWSTR>(wTarget.c_str());
+    cred.CredentialBlobSize = static_cast<DWORD>(value.size());
+    cred.CredentialBlob = reinterpret_cast<LPBYTE>(const_cast<char*>(value.data()));
+    cred.Persist = CRED_PERSIST_LOCAL_MACHINE;
+    const BOOL ok = CredWriteW(&cred, 0);
+    return {ok == TRUE, ok ? "" : "CredWriteW failed"};
+#else
+    (void)service; (void)key; (void)value;
+    return {false, "QtKeychain not linked on this platform"};
+#endif
+}
+
+StorageResult KeychainSecretStore::LoadSecret(
+    const std::string& service,
+    const std::string& key,
+    std::string& outValue) {
+#ifdef SPARK3D_HAS_QTKEYCHAIN
+    QKeychain::ReadPasswordJob job(QString::fromStdString(service));
+    job.setKey(QString::fromStdString(key));
+    QEventLoop loop;
+    QObject::connect(&job, &QKeychain::Job::finished, &loop, &QEventLoop::quit);
+    job.start();
+    loop.exec();
+    if (job.error() != QKeychain::NoError) {
+        return {false, job.errorString().toStdString()};
+    }
+    outValue = job.textData().toStdString();
+    return {true, ""};
+#elif defined(_WIN32)
+    const std::string target = service + "/" + key;
+    const std::wstring wTarget(target.begin(), target.end());
+    PCREDENTIALW cred = nullptr;
+    if (!CredReadW(wTarget.c_str(), CRED_TYPE_GENERIC, 0, &cred)) {
+        return {false, "Credential not found"};
+    }
+    outValue.assign(
+        reinterpret_cast<const char*>(cred->CredentialBlob),
+        cred->CredentialBlobSize);
+    CredFree(cred);
+    return {true, ""};
+#else
+    (void)service; (void)key; (void)outValue;
+    return {false, "QtKeychain not linked on this platform"};
+#endif
+}
+
+StorageResult KeychainSecretStore::DeleteSecret(
+    const std::string& service,
+    const std::string& key) {
+#ifdef SPARK3D_HAS_QTKEYCHAIN
+    QKeychain::DeletePasswordJob job(QString::fromStdString(service));
+    job.setKey(QString::fromStdString(key));
+    QEventLoop loop;
+    QObject::connect(&job, &QKeychain::Job::finished, &loop, &QEventLoop::quit);
+    job.start();
+    loop.exec();
+    return {job.error() == QKeychain::NoError, job.errorString().toStdString()};
+#elif defined(_WIN32)
+    const std::string target = service + "/" + key;
+    const std::wstring wTarget(target.begin(), target.end());
+    const BOOL ok = CredDeleteW(wTarget.c_str(), CRED_TYPE_GENERIC, 0);
+    return {ok == TRUE, ok ? "" : "CredDeleteW failed"};
+#else
+    (void)service; (void)key;
+    return {false, "QtKeychain not linked on this platform"};
+#endif
+}
+
+} // namespace spark3d::services::cloud

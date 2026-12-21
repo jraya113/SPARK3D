@@ -89,3 +89,28 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::viewp
     )
     gtest_discover_tests(spark3d_cae_tests)
 endif()
+
+if(TARGET spark3d::mcp AND TARGET spark3d::voice)
+    add_executable(spark3d_services_tests
+        services_tests.cpp
+    )
+    target_link_libraries(spark3d_services_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::document
+            spark3d::mcp
+            spark3d::voice
+            nlohmann_json::nlohmann_json
+            GTest::gtest
+            GTest::gtest_main
+    )
+    if(TARGET spark3d::ai)
+        target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_HAS_AI=1)
+        target_link_libraries(spark3d_services_tests PRIVATE spark3d::ai)
+    endif()
+    if(TARGET spark3d::cloud)
+        target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_HAS_CLOUD=1)
+        target_link_libraries(spark3d_services_tests PRIVATE spark3d::cloud)
+    endif()
+    gtest_discover_tests(spark3d_services_tests)
+endif()

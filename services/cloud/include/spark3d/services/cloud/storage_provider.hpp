@@ -1,0 +1,93 @@
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace spark3d::services::cloud {
+
+struct StorageResult {
+    bool ok = false;
+    std::string error;
+};
+
+struct StorageConfig {
+    std::string endpoint;     // e.g. "https://s3.amazonaws.com", "http://localhost:9000", or WebDAV URL
+    std::string bucket;       // S3/MinIO bucket or WebDAV base path
+    std::string region = "us-east-1";
+    std::string accessKey;    // Loaded from ISecretStore (never hardcoded!)
+    std::string secretKey;    // Loaded from ISecretStore (never hardcoded!)
+};
+
+/// Abstract object/file storage provider supporting Local Disk, S3/MinIO, and WebDAV.
+class IStorageProvider {
+public:
+    virtual ~IStorageProvider() = default;
+    [[nodiscard]] virtual std::string Name() const = 0;
+    virtual StorageResult Upload(const std::string& remoteKey, const std::vector<std::uint8_t>& data) = 0;
+    virtual StorageResult Download(const std::string& remoteKey, std::vector<std::uint8_t>& outData) = 0;
+    virtual StorageResult Remove(const std::string& remoteKey) = 0;
+    [[nodiscard]] virtual bool Exists(const std::string& remoteKey) const = 0;
+};
+
+class LocalDiskStorageProvider final : public IStorageProvider {
+public:
+    explicit LocalDiskStorageProvider(std::filesystem::path rootDir);
+
+    [[nodiscard]] std::string Name() const override { return "LocalDisk"; }
+    StorageResult Upload(const std::string& remoteKey, const std::vector<std::uint8_t>& data) override;
+    StorageResult Download(const std::string& remoteKey, std::vector<std::uint8_t>& outData) override;
+    StorageResult Remove(const std::string& remoteKey) override;
+    [[nodiscard]] bool Exists(const std::string& remoteKey) const override;
+
+private:
+    [[nodiscard]] std::filesystem::path Resolve(const std::string& remoteKey) const;
+    std::filesystem::path rootDir_;
+};
+
+class S3StorageProvider final : public IStorageProvider {
+public:
+    explicit S3StorageProvider(StorageConfig config);
+
+    [[nodiscard]] std::string Name() const override { return "S3/MinIO"; }
+    StorageResult Upload(const std::string& remoteKey, const std::vector<std::uint8_t>& data) override;
+    StorageResult Download(const std::string& remoteKey, std::vector<std::uint8_t>& outData) override;
+    StorageResult Remove(const std::string& remoteKey) override;
+    [[nodiscard]] bool Exists(const std::string& remoteKey) const override;
+
+private:
+    StorageConfig config_;
+};
+
+class WebDavStorageProvider final : public IStorageProvider {
+public:
+    explicit WebDavStorageProvider(StorageConfig config);
+
+    [[nodiscard]] std::string Name() const override { return "WebDAV"; }
+    StorageResult Upload(const std::string& remoteKey, const std::vector<std::uint8_t>& data) override;
+    StorageResult Download(const std::string& remoteKey, std::vector<std::uint8_t>& outData) override;
+    StorageResult Remove(const std::string& remoteKey) override;
+    [[nodiscard]] bool Exists(const std::string& remoteKey) const override;
+
+private:
+    StorageConfig config_;
+};
+
+/// Secure API key & token store backed by QtKeychain when linked,
+/// falling back to OS-native Windows Credential Manager (wincred.h).
+class ISecretStore {
+public:
+    virtual ~ISecretStore() = default;
+    virtual StorageResult StoreSecret(const std::string& service, const std::string& key, const std::string& value) = 0;
+    virtual StorageResult LoadSecret(const std::string& service, const std::string& key, std::string& outValue) = 0;
+    virtual StorageResult DeleteSecret(const std::string& service, const std::string& key) = 0;
+};
+
+class KeychainSecretStore final : public ISecretStore {
+public:
+    StorageResult StoreSecret(const std::string& service, const std::string& key, const std::string& value) override;
+    StorageResult LoadSecret(const std::string& service, const std::string& key, std::string& outValue) override;
+    StorageResult DeleteSecret(const std::string& service, const std::string& key) override;
+};
+
+} // namespace spark3d::services::cloud

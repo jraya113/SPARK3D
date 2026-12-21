@@ -199,6 +199,13 @@ if(OpenCASCADE_FOUND)
 endif()
 
 # ------------------------------------------------------------------------------
+# Services layer (MCP, AI, Voice, Cloud)
+# ------------------------------------------------------------------------------
+if(OpenCASCADE_FOUND AND nlohmann_json_FOUND)
+    add_subdirectory(services)
+endif()
+
+# ------------------------------------------------------------------------------
 # Unified VTK + OCCT TKIVtk viewport & dual-mode Qt 6 UI
 # ------------------------------------------------------------------------------
 set(_spark3d_has_tkivtk OFF)
