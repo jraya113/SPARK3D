@@ -275,6 +275,8 @@ TEST(DocumentTest, InvalidFilletRadiusAutoRollsBackWithClearError) {
     const int edgesBefore = static_cast<int>(session.ListEdges("body_1").size());
     const int undoBefore = session.OcafUndoCount();
     const double volumeBefore = session.GetBodyVolume("body_1").value;
+    const auto bbBefore = session.GetBodyBoundingBox("body_1");
+    ASSERT_TRUE(bbBefore.ok);
 
     // Case 1: fillet radius far larger than box dimension (50 mm on 10 mm cube).
     const CommandResult badLarge = session.FilletEdges("body_1", {edgeId}, 50.0);
@@ -289,6 +291,11 @@ TEST(DocumentTest, InvalidFilletRadiusAutoRollsBackWithClearError) {
     EXPECT_EQ(session.OcafUndoCount(), undoBefore);
     EXPECT_NEAR(session.GetBodyVolume("body_1").value, volumeBefore, kVolTol);
     EXPECT_TRUE(session.ValidateBody("body_1").isValid);
+    const auto bbAfterBadLarge = session.GetBodyBoundingBox("body_1");
+    ASSERT_TRUE(bbAfterBadLarge.ok);
+    EXPECT_NEAR(bbAfterBadLarge.value.SizeX(), bbBefore.value.SizeX(), kLenTol);
+    EXPECT_NEAR(bbAfterBadLarge.value.SizeY(), bbBefore.value.SizeY(), kLenTol);
+    EXPECT_NEAR(bbAfterBadLarge.value.SizeZ(), bbBefore.value.SizeZ(), kLenTol);
 
     // Case 2: negative fillet radius must also fail and auto-rollback cleanly.
     const CommandResult badNeg = session.FilletEdges("body_1", {edgeId}, -2.0);
@@ -296,7 +303,16 @@ TEST(DocumentTest, InvalidFilletRadiusAutoRollsBackWithClearError) {
     EXPECT_TRUE(badNeg.rolledBack);
     EXPECT_FALSE(badNeg.error.empty());
     EXPECT_EQ(static_cast<int>(session.ListFeatures().size()), featuresBefore);
+    EXPECT_EQ(static_cast<int>(session.ListFaces("body_1").size()), facesBefore);
+    EXPECT_EQ(static_cast<int>(session.ListEdges("body_1").size()), edgesBefore);
+    EXPECT_EQ(session.OcafUndoCount(), undoBefore);
     EXPECT_NEAR(session.GetBodyVolume("body_1").value, volumeBefore, kVolTol);
+    EXPECT_TRUE(session.ValidateBody("body_1").isValid);
+    const auto bbAfterBadNeg = session.GetBodyBoundingBox("body_1");
+    ASSERT_TRUE(bbAfterBadNeg.ok);
+    EXPECT_NEAR(bbAfterBadNeg.value.SizeX(), bbBefore.value.SizeX(), kLenTol);
+    EXPECT_NEAR(bbAfterBadNeg.value.SizeY(), bbBefore.value.SizeY(), kLenTol);
+    EXPECT_NEAR(bbAfterBadNeg.value.SizeZ(), bbBefore.value.SizeZ(), kLenTol);
 
     // Valid fillet afterward should still succeed cleanly.
     const CommandResult goodFillet = session.FilletEdges("body_1", {edgeId}, 1.0);

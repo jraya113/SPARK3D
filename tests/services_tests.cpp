@@ -8,6 +8,7 @@
 #endif
 
 #ifdef SPARK3D_HAS_CLOUD
+#include "spark3d/services/cloud/remote_solver_client.hpp"
 #include "spark3d/services/cloud/storage_provider.hpp"
 #endif
 
@@ -15,6 +16,8 @@
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
+#include <iostream>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -135,6 +138,26 @@ TEST(ServicesTest, McpServerIsThreadSafeUnderConcurrentQueries) {
     EXPECT_EQ(okCount.load(), 120);
 }
 
+TEST(ServicesTest, McpStdioStreamIsolatesLibraryStdoutNoise) {
+    DocumentSession session;
+    // Simulate a noisy callback / library writing directly to std::cout during mutation.
+    McpServer server(session, [&]() {
+        std::cout << "NOISY_LIBRARY_WARNING_MUST_NOT_CORRUPT_JSONRPC\n";
+    });
+
+    std::istringstream in(
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cad_add_box","arguments":{"dx":5,"dy":5,"dz":5}}})"
+        "\n");
+    std::ostringstream out;
+    server.RunStreamLoop(in, out);
+
+    const std::string output = out.str();
+    EXPECT_EQ(output.find("NOISY_LIBRARY_WARNING"), std::string::npos);
+    const auto parsed = json::parse(output);
+    EXPECT_EQ(parsed["id"].get<int>(), 1);
+    EXPECT_FALSE(parsed["result"]["isError"].get<bool>());
+}
+
 TEST(ServicesTest, VoiceCommandRouterTwoTierAndCadVocabulary) {
     // Tier 1 deterministic local commands
     const auto undo = CommandRouter::Route("Undo!");
@@ -227,6 +250,50 @@ TEST(ServicesTest, LocalDiskStorageRoundTrip) {
     EXPECT_FALSE(store.Exists("parts/demo.bin"));
 
     std::filesystem::remove_all(dir);
+}
+
+TEST(ServicesTest, S3SigV4AndRemoteSolverClientProtocol) {
+    using spark3d::services::cloud::RemoteSolverClient;
+    using spark3d::services::cloud::S3StorageProvider;
+    using spark3d::services::cloud::StorageConfig;
+
+    StorageConfig cfg;
+    cfg.endpoint = "http://localhost:9000";
+    cfg.bucket = "spark3d-models";
+    cfg.region = "us-east-1";
+    cfg.accessKey = "AKIAEXAMPLE";
+    cfg.secretKey = "SECRETEXAMPLEKEY";
+
+    const std::vector<std::uint8_t> payload{'S', 'P', 'A', 'R', 'K'};
+    const auto sig = S3StorageProvider::BuildSigV4Headers(
+        cfg, "PUT", "localhost:9000", "/spark3d-models/part.step", payload, "20261221T000000Z");
+    EXPECT_EQ(sig.amzDate, "20261221T000000Z");
+    EXPECT_EQ(sig.payloadSha256.size(), 64U);
+    EXPECT_NE(sig.authorization.find("AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE/20261221/us-east-1/s3/aws4_request"),
+              std::string::npos);
+    EXPECT_NE(sig.authorization.find("SignedHeaders=host;x-amz-content-sha256;x-amz-date"),
+              std::string::npos);
+    const auto sigPos = sig.authorization.find("Signature=");
+    ASSERT_NE(sigPos, std::string::npos);
+    EXPECT_EQ(sig.authorization.substr(sigPos + 10).size(), 64U);
+
+    EXPECT_EQ(RemoteSolverClient::BuildWebSocketLogUrl("https://solver.example.com/", "job-42"),
+              "wss://solver.example.com/ws/jobs/job-42/logs");
+    EXPECT_EQ(RemoteSolverClient::BuildWebSocketLogUrl("http://127.0.0.1:8080", "job-42"),
+              "ws://127.0.0.1:8080/ws/jobs/job-42/logs");
+
+    const auto health = RemoteSolverClient::ParseHealthJson(
+        R"({"status":"ok","ccx":true,"simpleFoam":true})");
+    EXPECT_TRUE(health.ok);
+    EXPECT_TRUE(health.hasCalculix);
+    EXPECT_TRUE(health.hasOpenFoam);
+
+    const auto status = RemoteSolverClient::ParseJobStatusJson(
+        R"({"id":"job-42","solver":"calculix","status":"completed","exit_code":0})");
+    EXPECT_TRUE(status.ok);
+    EXPECT_EQ(status.jobId, "job-42");
+    EXPECT_EQ(status.status, "completed");
+    EXPECT_EQ(status.exitCode, 0);
 }
 #endif
 

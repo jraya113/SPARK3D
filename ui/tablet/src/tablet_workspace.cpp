@@ -142,6 +142,10 @@ void TabletBridge::viewIsometric() {
     }
 }
 
+void TabletBridge::requestRemoteCaeInfo() {
+    ShowToast(tr("CAE analysis offloads to remote Docker solver worker (/services/cloud)."));
+}
+
 TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* parent)
     : QWidget(parent),
       bridge_(new TabletBridge(session, this)) {
@@ -150,10 +154,16 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
 #endif
     qmlOverlay_ = new QQuickWidget(this);
     qmlOverlay_->setResizeMode(QQuickWidget::SizeRootObjectToView);
+#if (defined(__ANDROID__) || defined(SPARK3D_USE_QUICK_VTK_VIEWPORT)) && defined(SPARK3D_HAS_QUICK_VTK)
+    qmlOverlay_->setClearColor(Qt::black);
+    qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);
+    qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletAndroidView.qml")));
+#else
     qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop);
     qmlOverlay_->setClearColor(Qt::transparent);
     qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);
     qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletOverlay.qml")));
+#endif
 
     connect(bridge_, &TabletBridge::DocumentMutated, this, &TabletWorkspace::DocumentMutated);
     connect(bridge_, &TabletBridge::StatusMessage, this, &TabletWorkspace::StatusMessage);

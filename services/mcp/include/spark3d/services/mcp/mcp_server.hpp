@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <functional>
+#include <iosfwd>
 #include <map>
 #include <mutex>
 #include <string>
@@ -40,7 +41,16 @@ public:
     [[nodiscard]] std::string HandleJsonRpc(const std::string& requestJson);
 
     /// Runs blocking stdio JSON-RPC loop (line-delimited JSON) until EOF or stopFlag.
+    /// Isolates OS fd 1 / std::cout onto stderr and redirects OCCT diagnostics to stderr
+    /// so library warnings can never corrupt JSON-RPC framing on stdout.
     void RunStdioLoop(std::atomic<bool>* stopFlag = nullptr);
+
+    /// Runs the JSON-RPC loop against arbitrary input/output streams while isolating
+    /// std::cout and OCCT stdout diagnostics onto stderr (useful for unit testing).
+    void RunStreamLoop(
+        std::istream& in,
+        std::ostream& out,
+        std::atomic<bool>* stopFlag = nullptr);
 
     /// Starts a minimal single-threaded Streamable HTTP endpoint (POST /mcp) on localhost:port.
     /// Returns false if socket bind fails. Stops when `stopFlag` becomes true.

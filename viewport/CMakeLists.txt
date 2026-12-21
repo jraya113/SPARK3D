@@ -1,11 +1,9 @@
-find_package(Qt6 COMPONENTS Core Gui Widgets OpenGLWidgets REQUIRED)
 find_package(VTK COMPONENTS
     CommonCore
     CommonDataModel
     FiltersCore
     FiltersFlowPaths
     FiltersGeneral
-    GUISupportQt
     IOGeometry
     IOXML
     InteractionStyle
@@ -16,54 +14,100 @@ find_package(VTK COMPONENTS
     REQUIRED
 )
 
-add_library(spark3d_viewport STATIC
-    include/spark3d/viewport/viewport_types.hpp
-    include/spark3d/viewport/viewport_widget.hpp
+# Pure headless VTK post-processing library (zero Qt dependencies) so headless CAE tests
+# build and run even when SPARK3D_BUILD_UI=OFF.
+set(SPARK3D_POSTPROC_VTK_LIBS
+    VTK::CommonCore
+    VTK::CommonDataModel
+    VTK::FiltersCore
+    VTK::FiltersFlowPaths
+    VTK::FiltersGeneral
+    VTK::IOGeometry
+    VTK::IOXML
+    VTK::InteractionStyle
+    VTK::InteractionWidgets
+    VTK::RenderingAnnotation
+    VTK::RenderingCore
+    VTK::RenderingOpenGL2
+)
+
+add_library(spark3d_postproc STATIC
     include/spark3d/viewport/vtk_von_mises_filter.hpp
     include/spark3d/viewport/post_processing.hpp
-    src/viewport_widget.cpp
     src/vtk_von_mises_filter.cpp
     src/post_processing.cpp
 )
-add_library(spark3d::viewport ALIAS spark3d_viewport)
+add_library(spark3d::postproc ALIAS spark3d_postproc)
 
-set_target_properties(spark3d_viewport PROPERTIES AUTOMOC ON)
-
-target_include_directories(spark3d_viewport
+target_include_directories(spark3d_postproc
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
-target_include_directories(spark3d_viewport SYSTEM
-    PRIVATE
-        ${OpenCASCADE_INCLUDE_DIR}
-)
-
-target_link_directories(spark3d_viewport
-    PRIVATE
-        ${OpenCASCADE_LIBRARY_DIR}
-)
-
-target_link_libraries(spark3d_viewport
+target_link_libraries(spark3d_postproc
     PUBLIC
         spark3d_compile_options
-        spark3d::document
-        Qt6::Core
-        Qt6::Gui
-        Qt6::Widgets
-        Qt6::OpenGLWidgets
-        ${VTK_LIBRARIES}
-    PRIVATE
-        TKernel
-        TKMath
-        TKBRep
-        TKTopAlgo
-        TKIVtk
+        ${SPARK3D_POSTPROC_VTK_LIBS}
 )
 
 vtk_module_autoinit(
-    TARGETS spark3d_viewport
-    MODULES ${VTK_LIBRARIES}
+    TARGETS spark3d_postproc
+    MODULES ${SPARK3D_POSTPROC_VTK_LIBS}
 )
 
-target_compile_features(spark3d_viewport PUBLIC cxx_std_20)
+target_compile_features(spark3d_postproc PUBLIC cxx_std_20)
+
+# Interactive Qt 6 + VTK + OCCT TKIVtk viewport widget (built only when UI is enabled)
+if(SPARK3D_BUILD_UI AND Qt6_FOUND AND _spark3d_has_tkivtk)
+    find_package(Qt6 COMPONENTS Core Gui Widgets OpenGLWidgets REQUIRED)
+    find_package(VTK COMPONENTS GUISupportQt REQUIRED)
+
+    add_library(spark3d_viewport STATIC
+        include/spark3d/viewport/viewport_types.hpp
+        include/spark3d/viewport/viewport_widget.hpp
+        src/viewport_widget.cpp
+    )
+    add_library(spark3d::viewport ALIAS spark3d_viewport)
+
+    set_target_properties(spark3d_viewport PROPERTIES AUTOMOC ON)
+
+    target_include_directories(spark3d_viewport
+        PUBLIC
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+
+    target_include_directories(spark3d_viewport SYSTEM
+        PRIVATE
+            ${OpenCASCADE_INCLUDE_DIR}
+    )
+
+    target_link_directories(spark3d_viewport
+        PRIVATE
+            ${OpenCASCADE_LIBRARY_DIR}
+    )
+
+    target_link_libraries(spark3d_viewport
+        PUBLIC
+            spark3d_compile_options
+            spark3d::postproc
+            spark3d::document
+            Qt6::Core
+            Qt6::Gui
+            Qt6::Widgets
+            Qt6::OpenGLWidgets
+            VTK::GUISupportQt
+        PRIVATE
+            TKernel
+            TKMath
+            TKBRep
+            TKTopAlgo
+            TKIVtk
+    )
+
+    vtk_module_autoinit(
+        TARGETS spark3d_viewport
+        MODULES ${SPARK3D_POSTPROC_VTK_LIBS} VTK::GUISupportQt
+    )
+
+    target_compile_features(spark3d_viewport PUBLIC cxx_std_20)
+endif()

@@ -104,8 +104,21 @@ TEST(IoTest, StepRoundTripPreservesBoundsVolumeAndAssemblyMetadata) {
         ASSERT_FALSE(loaded.value.roots.empty());
 
         double totalVol = 0.0;
+        bool sawBasePlate = false;
+        bool sawBossPin = false;
+        bool sawColor = false;
+        bool sawMaterialPmi = false;
         std::function<void(const AssemblyNode&)> accum = [&](const AssemblyNode& node) {
+            if (node.name.find("BasePlate") != std::string::npos) sawBasePlate = true;
+            if (node.name.find("BossPin") != std::string::npos) sawBossPin = true;
+            if (node.hasColor) sawColor = true;
+            for (const auto& p : node.pmi) {
+                if (p.name == "Material" && p.text == "AL-6061-T6") {
+                    sawMaterialPmi = true;
+                }
+            }
             if (!node.shape.IsNull()) {
+                EXPECT_TRUE(KernelAdapter::Validate(node.shape).isValid);
                 const auto v = KernelAdapter::ComputeVolume(node.shape);
                 if (v) {
                     totalVol += v.value;
@@ -118,10 +131,16 @@ TEST(IoTest, StepRoundTripPreservesBoundsVolumeAndAssemblyMetadata) {
         for (const auto& r : loaded.value.roots) {
             accum(r);
         }
-        EXPECT_NEAR(totalVol, expectedVol, 1.0);
+        EXPECT_NEAR(totalVol, expectedVol, kVolTol);
+        EXPECT_TRUE(sawBasePlate);
+        EXPECT_TRUE(sawBossPin);
+        if (schema != StepSchema::AP203) {
+            EXPECT_TRUE(sawColor);
+            EXPECT_TRUE(sawMaterialPmi);
+        }
     }
 
-    // Single-part bounding-box parity check
+    // Single-part bounding-box & topology validity parity check
     AssemblyDocument singleDoc;
     AssemblyNode singleNode;
     singleNode.name = "SingleBox";
@@ -132,6 +151,7 @@ TEST(IoTest, StepRoundTripPreservesBoundsVolumeAndAssemblyMetadata) {
     const auto singleLoaded = IoPipeline::ImportStep(singlePath);
     ASSERT_TRUE(singleLoaded.ok);
     ASSERT_EQ(singleLoaded.value.roots.size(), 1U);
+    EXPECT_TRUE(KernelAdapter::Validate(singleLoaded.value.roots[0].shape).isValid);
     const auto origBb = KernelAdapter::ComputeBoundingBox(base.value).value;
     const auto loadedBb = KernelAdapter::ComputeBoundingBox(singleLoaded.value.roots[0].shape).value;
     ExpectBoundsNear(origBb, loadedBb, kBboxTol);
@@ -141,12 +161,16 @@ TEST(IoTest, BrepAndIgesRoundTrip) {
     TempDir tmp("spark3d_io_brep_iges");
     const auto box = KernelAdapter::MakeBox(15.0, 25.0, 35.0);
     ASSERT_TRUE(box.ok);
+    const auto origBb = KernelAdapter::ComputeBoundingBox(box.value).value;
+    const double expectedSurfaceArea = 2.0 * (15.0 * 25.0 + 25.0 * 35.0 + 15.0 * 35.0);
 
     const auto brepPath = tmp.File("part.brep");
     ASSERT_TRUE(IoPipeline::ExportBrep(box.value, brepPath).ok);
     const auto brepLoaded = IoPipeline::ImportBrep(brepPath);
     ASSERT_TRUE(brepLoaded.ok) << brepLoaded.error;
+    EXPECT_TRUE(KernelAdapter::Validate(brepLoaded.value).isValid);
     EXPECT_NEAR(KernelAdapter::ComputeVolume(brepLoaded.value).value, 13125.0, kVolTol);
+    ExpectBoundsNear(origBb, KernelAdapter::ComputeBoundingBox(brepLoaded.value).value, kBboxTol);
 
     AssemblyDocument doc;
     doc.roots.push_back({"Box", box.value, {}, false, {}, {}});
@@ -155,6 +179,34 @@ TEST(IoTest, BrepAndIgesRoundTrip) {
     const auto igesLoaded = IoPipeline::ImportIges(igesPath);
     ASSERT_TRUE(igesLoaded.ok) << igesLoaded.error;
     ASSERT_FALSE(igesLoaded.value.roots.empty());
+    double igesArea = 0.0;
+    BoundingBox igesBb{};
+    bool hasIgesBb = false;
+    std::function<void(const AssemblyNode&)> checkIges = [&](const AssemblyNode& node) {
+        if (!node.shape.IsNull()) {
+            const auto area = KernelAdapter::ComputeSurfaceArea(node.shape);
+            if (area) igesArea += area.value;
+            const auto bb = KernelAdapter::ComputeBoundingBox(node.shape);
+            if (bb) {
+                if (!hasIgesBb) {
+                    igesBb = bb.value;
+                    hasIgesBb = true;
+                } else {
+                    igesBb.min.x = std::min(igesBb.min.x, bb.value.min.x);
+                    igesBb.min.y = std::min(igesBb.min.y, bb.value.min.y);
+                    igesBb.min.z = std::min(igesBb.min.z, bb.value.min.z);
+                    igesBb.max.x = std::max(igesBb.max.x, bb.value.max.x);
+                    igesBb.max.y = std::max(igesBb.max.y, bb.value.max.y);
+                    igesBb.max.z = std::max(igesBb.max.z, bb.value.max.z);
+                }
+            }
+        }
+        for (const auto& c : node.children) checkIges(c);
+    };
+    for (const auto& r : igesLoaded.value.roots) checkIges(r);
+    ASSERT_TRUE(hasIgesBb);
+    ExpectBoundsNear(origBb, igesBb, kBboxTol);
+    EXPECT_NEAR(igesArea, expectedSurfaceArea, kVolTol);
 }
 
 TEST(IoTest, ThreeMfRoundTripPreservesBoundsAndVolume) {
@@ -205,23 +257,32 @@ TEST(IoTest, StlObjPlyRoundTrip) {
     TempDir tmp("spark3d_io_meshes");
     const auto box = KernelAdapter::MakeBox(10.0, 10.0, 10.0);
     ASSERT_TRUE(box.ok);
+    const auto origBb = KernelAdapter::ComputeBoundingBox(box.value).value;
 
     const auto stlPath = tmp.File("box.stl");
     ASSERT_TRUE(IoPipeline::ExportStl(box.value, stlPath, true).ok);
     const auto stlLoaded = IoPipeline::ImportStl(stlPath);
     ASSERT_TRUE(stlLoaded.ok) << stlLoaded.error;
+    const auto stlBb = KernelAdapter::ComputeBoundingBox(stlLoaded.value);
+    ASSERT_TRUE(stlBb.ok) << stlBb.error;
+    ExpectBoundsNear(origBb, stlBb.value, kBboxTol);
+    const auto stlMesh = IoPipeline::TessellateShape(stlLoaded.value);
+    ASSERT_TRUE(stlMesh.ok) << stlMesh.error;
+    EXPECT_NEAR(IoPipeline::ComputeMeshVolume(stlMesh.value), 1000.0, kVolTol);
 
     const auto objPath = tmp.File("box.obj");
     ASSERT_TRUE(IoPipeline::ExportObj(box.value, objPath).ok);
     const auto objLoaded = IoPipeline::ImportObj(objPath);
     ASSERT_TRUE(objLoaded.ok) << objLoaded.error;
-    EXPECT_NEAR(IoPipeline::ComputeMeshVolume(objLoaded.value), 1000.0, 1.0);
+    ExpectBoundsNear(origBb, IoPipeline::ComputeMeshBounds(objLoaded.value), kBboxTol);
+    EXPECT_NEAR(IoPipeline::ComputeMeshVolume(objLoaded.value), 1000.0, kVolTol);
 
     const auto plyPath = tmp.File("box.ply");
     ASSERT_TRUE(IoPipeline::ExportPly(box.value, plyPath).ok);
     const auto plyLoaded = IoPipeline::ImportPly(plyPath);
     ASSERT_TRUE(plyLoaded.ok) << plyLoaded.error;
-    EXPECT_NEAR(IoPipeline::ComputeMeshVolume(plyLoaded.value), 1000.0, 1.0);
+    ExpectBoundsNear(origBb, IoPipeline::ComputeMeshBounds(plyLoaded.value), kBboxTol);
+    EXPECT_NEAR(IoPipeline::ComputeMeshVolume(plyLoaded.value), 1000.0, kVolTol);
 }
 
 TEST(IoTest, Hlr2dDrawingsSvgPdfDxfAnd3dPdfExport) {

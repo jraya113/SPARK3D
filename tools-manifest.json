@@ -75,6 +75,11 @@
         "linux-x64": {
           "sourceUrl": "https://github.com/Dhondtguido/CalculiX/archive/refs/tags/v2.24.tar.gz",
           "archiveName": "CalculiX-v2.24.tar.gz",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "95e93424a464bac4fba4ffe546da62ec4a9d3ea07ff3a0b975a18ef2d5659589"
+          },
+          "sizeBytes": 24925747,
           "packageHint": "sudo apt-get install -y calculix-ccx",
           "expectedSubdir": "calculix/2.24.0",
           "verifyExe": "ccx"

@@ -32,12 +32,21 @@ HPDF_EXPORT(HPDF_STATUS) HPDF_3DView_SetPerspectiveProjection(HPDF_Dict view, HP
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <limits>
 #include <regex>
 #include <sstream>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace spark3d::io {
 
@@ -254,6 +263,58 @@ std::vector<std::uint8_t> BuildU3dStream(const TriangleMesh& mesh, const std::st
     PushU3dBlock(u3d, 0x00443355U, headerData);
     u3d.insert(u3d.end(), body.begin(), body.end());
     return u3d;
+}
+
+int RunArgvProcess(const std::vector<std::string>& argv) {
+    if (argv.empty()) {
+        return -1;
+    }
+#ifdef _WIN32
+    std::wstring cmd;
+    for (std::size_t i = 0; i < argv.size(); ++i) {
+        if (i > 0) cmd.push_back(L' ');
+        const std::wstring w(argv[i].begin(), argv[i].end());
+        if (!w.empty() && w.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
+            cmd += w;
+        } else {
+            cmd.push_back(L'"');
+            for (wchar_t ch : w) {
+                if (ch == L'"') cmd.push_back(L'\\');
+                cmd.push_back(ch);
+            }
+            cmd.push_back(L'"');
+        }
+    }
+    std::vector<wchar_t> buf(cmd.begin(), cmd.end());
+    buf.push_back(L'\0');
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        return -1;
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD exitCode = 1;
+    GetExitCodeProcess(pi.hProcess, &exitCode);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return static_cast<int>(exitCode);
+#else
+    const pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        std::vector<char*> cArgs;
+        cArgs.reserve(argv.size() + 1);
+        for (const auto& a : argv) cArgs.push_back(const_cast<char*>(a.c_str()));
+        cArgs.push_back(nullptr);
+        execvp(cArgs[0], cArgs.data());
+        _exit(127);
+    }
+    int status = 0;
+    if (waitpid(pid, &status, 0) < 0) return -1;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+#endif
 }
 
 } // namespace
@@ -541,9 +602,7 @@ kernel::Result<bool> IoPipeline::ConvertDwgToDxfOutOfProcess(
     if (exe.empty()) {
         exe = "dwg2dxf";
     }
-    const std::string cmd = "\"" + exe.string() + "\" \"" + dwgPath.string() +
-                            "\" -o \"" + dxfOutputPath.string() + "\"";
-    const int rc = std::system(cmd.c_str());
+    const int rc = RunArgvProcess({exe.string(), dwgPath.string(), "-o", dxfOutputPath.string()});
     if (rc != 0 || !std::filesystem::exists(dxfOutputPath)) {
         return kernel::Result<bool>::Failure(
             "ConvertDwgToDxfOutOfProcess: dwg2dxf helper exited with code " + std::to_string(rc));

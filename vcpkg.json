@@ -19,7 +19,10 @@
         "qt"
       ]
     },
-    "gmsh",
+    {
+      "name": "gmsh",
+      "platform": "!android"
+    },
     {
       "name": "lib3mf",
       "platform": "!android"

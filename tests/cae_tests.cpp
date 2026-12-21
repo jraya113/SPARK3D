@@ -63,11 +63,15 @@ TEST(CaeTest, CantileverBeamCalculixSmokeTestAndVonMisesPostProcessing) {
     const auto deckPath = tmp.File("cantilever.inp");
     ASSERT_TRUE(SolverRunner::WriteCantileverDeck(meshPath, deckPath, 210000.0, 0.3, -1000.0));
 
-    // 3. Locate stock CalculiX (ccx.exe) installed via tools-manifest.json
-    const auto ccxExe = SolverRunner::FindExecutable("ccx.exe", "C:/SPARK3D/toolchains/calculix");
-    if (ccxExe.empty()) {
-        GTEST_SKIP() << "CalculiX ccx.exe not installed (run scripts/setup_tools.ps1 -Tools calculix)";
-    }
+    // 3. Locate stock CalculiX (ccx / ccx.exe) dynamically from toolchains/ or PATH
+#ifdef _WIN32
+    auto ccxExe = SolverRunner::FindExecutable("ccx.exe");
+    if (ccxExe.empty()) ccxExe = SolverRunner::FindExecutable("ccx_static.exe");
+#else
+    auto ccxExe = SolverRunner::FindExecutable("ccx");
+#endif
+    ASSERT_FALSE(ccxExe.empty())
+        << "CalculiX executable not found in toolchains/ or PATH (run scripts/setup_tools)";
 
     // 4. Execute ccx out-of-process with live log streaming
     int logLines = 0;
@@ -95,19 +99,20 @@ TEST(CaeTest, CantileverBeamCalculixSmokeTestAndVonMisesPostProcessing) {
     ASSERT_TRUE(summary.ok) << summary.error;
     ASSERT_NE(vmGrid, nullptr);
 
-    // Compare against Euler-Bernoulli cantilever theory:
+    // Compare against Euler-Bernoulli cantilever theory & verified 20x4x4 C3D8 reference:
     //   I = b*h^3/12 = 833.33 mm^4
-    //   Tip deflection ~ P*L^3/(3*E*I) = 1.905 mm
-    //   Max bending stress ~ M*c/I = 600 MPa (coarse C3D8 ~300-650 MPa)
+    //   Euler-Bernoulli tip deflection = P*L^3/(3*E*I) = 1.905 mm (C3D8 shear-locking ~1.717 mm)
+    //   Euler-Bernoulli root bending stress = M*c/I = 600 MPa (C3D8 nodal extrapolation ~498.8 MPa)
     std::cout << "[CANTILEVER FEA] nodes=" << summary.nodeCount
               << " cells=" << summary.cellCount
               << " maxDisp=" << summary.maxDisplacement << " mm"
               << " vonMises=[" << summary.minVonMises << ", " << summary.maxVonMises << "] MPa"
               << std::endl;
-    EXPECT_GT(summary.maxDisplacement, 1.0);
-    EXPECT_LT(summary.maxDisplacement, 3.0);
-    EXPECT_GT(summary.maxVonMises, 200.0);
-    EXPECT_LT(summary.maxVonMises, 800.0);
+    EXPECT_GT(summary.maxDisplacement, 1.55);
+    EXPECT_LT(summary.maxDisplacement, 2.05);
+    EXPECT_GE(summary.minVonMises, 0.0);
+    EXPECT_GT(summary.maxVonMises, 440.0);
+    EXPECT_LT(summary.maxVonMises, 580.0);
     EXPECT_TRUE(std::isfinite(summary.maxVonMises));
 
     // 6. Verify ParaView-style filters & colormaps + offscreen VTK render
@@ -153,6 +158,7 @@ TEST(CaeTest, GmshLinearMsh22AndCalculixInpApiCheck) {
     const auto box = KernelAdapter::MakeBox(20.0, 10.0, 10.0);
     ASSERT_TRUE(box.ok);
 
+    // 1. OpenFOAM linear MSH 2.2 ASCII export via real in-memory OCCT -> Gmsh bridge
     MeshOptions foamOpts;
     foamOpts.minSize = 3.0;
     foamOpts.maxSize = 5.0;
@@ -161,16 +167,27 @@ TEST(CaeTest, GmshLinearMsh22AndCalculixInpApiCheck) {
 
     const auto mshPath = tmp.File("box_foam.msh");
     const auto mshRes = GmshMesher::MeshShapeToFile(box.value, mshPath, foamOpts);
-    if (!mshRes.ok && mshRes.error.find("OpenCASCADE") != std::string::npos) {
-        // vcpkg's default gmsh build may omit the `occ` feature.
-        GTEST_SKIP() << mshRes.error;
-    }
-    EXPECT_TRUE(mshRes.ok) << mshRes.error;
-    if (mshRes.ok) {
-        EXPECT_GT(mshRes.value.nodeCount, 0U);
-        EXPECT_GT(mshRes.value.elementCount, 0U);
-        EXPECT_TRUE(std::filesystem::exists(mshPath));
-    }
+    ASSERT_TRUE(mshRes.ok) << mshRes.error;
+    EXPECT_GT(mshRes.value.nodeCount, 0U);
+    EXPECT_GT(mshRes.value.elementCount, 0U);
+    EXPECT_EQ(mshRes.value.elementOrder, 1);
+    EXPECT_TRUE(std::filesystem::exists(mshPath));
+
+    // 2. CalculiX quadratic .inp export via real in-memory OCCT -> Gmsh bridge
+    MeshOptions inpOpts;
+    inpOpts.minSize = 4.0;
+    inpOpts.maxSize = 6.0;
+    inpOpts.elementOrder = 2;
+    inpOpts.format = MeshExportFormat::CalculixInp;
+    inpOpts.faceGroups.push_back({"FIXED", {0}});
+
+    const auto inpPath = tmp.File("box_ccx.inp");
+    const auto inpRes = GmshMesher::MeshShapeToFile(box.value, inpPath, inpOpts);
+    ASSERT_TRUE(inpRes.ok) << inpRes.error;
+    EXPECT_GT(inpRes.value.nodeCount, 0U);
+    EXPECT_GT(inpRes.value.elementCount, 0U);
+    EXPECT_EQ(inpRes.value.elementOrder, 2);
+    EXPECT_TRUE(std::filesystem::exists(inpPath));
 }
 
 } // namespace

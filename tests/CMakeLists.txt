@@ -73,7 +73,7 @@ if(TARGET spark3d::presentation)
     gtest_discover_tests(spark3d_presentation_tests)
 endif()
 
-if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::viewport)
+if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)
     add_executable(spark3d_cae_tests
         cae_tests.cpp
     )
@@ -83,7 +83,7 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::viewp
             spark3d::kernel
             spark3d::meshing
             spark3d::solvers
-            spark3d::viewport
+            spark3d::postproc
             GTest::gtest
             GTest::gtest_main
     )

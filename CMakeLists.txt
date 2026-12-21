@@ -221,8 +221,11 @@ if(OpenCASCADE_FOUND AND DEFINED OpenCASCADE_LIBRARY_DIR)
     endif()
 endif()
 
-if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND AND Qt6_FOUND)
+if(VTK_FOUND)
     add_subdirectory(viewport)
+endif()
+
+if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND AND Qt6_FOUND)
     add_subdirectory(ui/desktop)
     add_subdirectory(ui/tablet)
     add_subdirectory(ui/shell)

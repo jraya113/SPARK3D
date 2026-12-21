@@ -40,6 +40,7 @@ public:
     Q_INVOKABLE void redo();
     Q_INVOKABLE void fitAll();
     Q_INVOKABLE void viewIsometric();
+    Q_INVOKABLE void requestRemoteCaeInfo();
 
 signals:
     void SelectionUpdated();

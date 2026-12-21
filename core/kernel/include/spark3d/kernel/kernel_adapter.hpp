@@ -129,6 +129,10 @@ public:
     [[nodiscard]] static std::vector<EdgeInfo> EnumerateEdges(const Shape& shape);
     [[nodiscard]] static Result<Shape> GetFaceSubShape(const Shape& shape, int faceIndex);
     [[nodiscard]] static Result<Shape> GetEdgeSubShape(const Shape& shape, int edgeIndex);
+
+    /// Redirects Open CASCADE's default messenger printers away from stdout onto stderr
+    /// so library diagnostics never corrupt structured stdout transports (e.g., MCP stdio).
+    static void SilenceStdoutDiagnostics();
 };
 
 } // namespace spark3d::kernel

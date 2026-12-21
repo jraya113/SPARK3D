@@ -1,7 +1,12 @@
 #include "spark3d/services/mcp/mcp_server.hpp"
 
+#include "spark3d/kernel/kernel_adapter.hpp"
+
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
 #include <iostream>
 #include <sstream>
 
@@ -9,14 +14,192 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#include <io.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #pragma comment(lib, "ws2_32.lib")
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
 #endif
 
 namespace spark3d::services::mcp {
 
 namespace {
+
+/// RAII guard that silences OCCT stdout printers, redirects std::cout onto std::cerr,
+/// and optionally duplicates/redirects OS fd 1 -> fd 2 so library C/C++ stdout warnings
+/// cannot pollute a stdio JSON-RPC transport.
+class StdoutIsolationGuard {
+public:
+    explicit StdoutIsolationGuard(bool redirectOsFd)
+        : redirectOsFd_(redirectOsFd),
+          savedCoutBuf_(std::cout.rdbuf(std::cerr.rdbuf())) {
+        kernel::KernelAdapter::SilenceStdoutDiagnostics();
+        std::fflush(stdout);
+        if (redirectOsFd_) {
+#ifdef _WIN32
+            savedStdoutFd_ = _dup(_fileno(stdout));
+            if (savedStdoutFd_ >= 0) {
+                _dup2(_fileno(stderr), _fileno(stdout));
+            }
+#else
+            savedStdoutFd_ = dup(STDOUT_FILENO);
+            if (savedStdoutFd_ >= 0) {
+                dup2(STDERR_FILENO, STDOUT_FILENO);
+            }
+#endif
+        }
+    }
+
+    ~StdoutIsolationGuard() {
+        std::cout.flush();
+        std::fflush(stdout);
+        if (redirectOsFd_ && savedStdoutFd_ >= 0) {
+#ifdef _WIN32
+            _dup2(savedStdoutFd_, _fileno(stdout));
+            _close(savedStdoutFd_);
+#else
+            dup2(savedStdoutFd_, STDOUT_FILENO);
+            close(savedStdoutFd_);
+#endif
+        }
+        std::cout.rdbuf(savedCoutBuf_);
+    }
+
+    void WriteProtocolLine(const std::string& line) const {
+        const std::string framed = line + "\n";
+        if (redirectOsFd_ && savedStdoutFd_ >= 0) {
+            const char* ptr = framed.data();
+            std::size_t remaining = framed.size();
+            while (remaining > 0) {
+#ifdef _WIN32
+                const int written = _write(savedStdoutFd_, ptr, static_cast<unsigned int>(remaining));
+#else
+                const ssize_t written = write(savedStdoutFd_, ptr, remaining);
+#endif
+                if (written <= 0) {
+                    break;
+                }
+                ptr += written;
+                remaining -= static_cast<std::size_t>(written);
+            }
+        }
+    }
+
+    StdoutIsolationGuard(const StdoutIsolationGuard&) = delete;
+    StdoutIsolationGuard& operator=(const StdoutIsolationGuard&) = delete;
+
+private:
+    bool redirectOsFd_ = false;
+    std::streambuf* savedCoutBuf_ = nullptr;
+    int savedStdoutFd_ = -1;
+};
+
+struct ParsedHttpRequest {
+    bool valid = false;
+    std::string method;
+    std::string target;
+    std::string body;
+};
+
+std::size_t ParseContentLength(const std::string& headers) {
+    std::istringstream iss(headers);
+    std::string line;
+    while (std::getline(iss, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        const auto colon = line.find(':');
+        if (colon == std::string::npos) {
+            continue;
+        }
+        std::string key = line.substr(0, colon);
+        std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        if (key == "content-length") {
+            try {
+                return static_cast<std::size_t>(std::stoull(line.substr(colon + 1)));
+            } catch (...) {
+                return 0;
+            }
+        }
+    }
+    return 0;
+}
+
+template <typename SocketT>
+ParsedHttpRequest ReadHttpRequest(SocketT client) {
+    constexpr std::size_t kMaxRequestBytes = 4U * 1024U * 1024U;
+    std::string raw;
+    char buf[4096];
+    std::size_t headerEnd = std::string::npos;
+    std::size_t contentLength = 0;
+
+    while (raw.size() < kMaxRequestBytes) {
+        const auto n = recv(client, buf, sizeof(buf), 0);
+        if (n <= 0) {
+            break;
+        }
+        raw.append(buf, static_cast<std::size_t>(n));
+        if (headerEnd == std::string::npos) {
+            headerEnd = raw.find("\r\n\r\n");
+            if (headerEnd != std::string::npos) {
+                contentLength = ParseContentLength(raw.substr(0, headerEnd));
+                if (headerEnd + 4 + contentLength > kMaxRequestBytes) {
+                    return {};
+                }
+            }
+        }
+        if (headerEnd != std::string::npos && raw.size() >= headerEnd + 4 + contentLength) {
+            break;
+        }
+    }
+
+    if (headerEnd == std::string::npos) {
+        return {};
+    }
+
+    const std::string headerBlock = raw.substr(0, headerEnd);
+    const auto firstEol = headerBlock.find("\r\n");
+    const std::string reqLine = (firstEol == std::string::npos) ? headerBlock : headerBlock.substr(0, firstEol);
+    std::istringstream rl(reqLine);
+    ParsedHttpRequest req;
+    if (!(rl >> req.method >> req.target)) {
+        return {};
+    }
+    const std::size_t bodyStart = headerEnd + 4;
+    if (bodyStart <= raw.size()) {
+        req.body = raw.substr(bodyStart, contentLength > 0 ? contentLength : raw.size() - bodyStart);
+    }
+    req.valid = true;
+    return req;
+}
+
+template <typename SocketT>
+void SendHttpResponse(SocketT client, int statusCode, const char* statusText, const std::string& body) {
+    std::ostringstream http;
+    http << "HTTP/1.1 " << statusCode << ' ' << statusText << "\r\n"
+         << "Content-Type: application/json\r\n"
+         << "Content-Length: " << body.size() << "\r\n"
+         << "Connection: close\r\n\r\n"
+         << body;
+    const std::string raw = http.str();
+    const char* ptr = raw.data();
+    std::size_t remaining = raw.size();
+    while (remaining > 0) {
+        const auto sent = send(client, ptr, static_cast<int>(remaining), 0);
+        if (sent <= 0) {
+            break;
+        }
+        ptr += sent;
+        remaining -= static_cast<std::size_t>(sent);
+    }
+}
 
 using json = nlohmann::json;
 
@@ -306,6 +489,7 @@ std::string McpServer::HandleJsonRpc(const std::string& requestJson) {
 }
 
 void McpServer::RunStdioLoop(std::atomic<bool>* stopFlag) {
+    StdoutIsolationGuard guard(/*redirectOsFd=*/true);
     std::string line;
     while (std::getline(std::cin, line)) {
         if (stopFlag && stopFlag->load()) {
@@ -316,7 +500,27 @@ void McpServer::RunStdioLoop(std::atomic<bool>* stopFlag) {
         }
         const std::string resp = HandleJsonRpc(line);
         if (!resp.empty()) {
-            std::cout << resp << '\n' << std::flush;
+            guard.WriteProtocolLine(resp);
+        }
+    }
+}
+
+void McpServer::RunStreamLoop(
+    std::istream& in,
+    std::ostream& out,
+    std::atomic<bool>* stopFlag) {
+    StdoutIsolationGuard guard(/*redirectOsFd=*/false);
+    std::string line;
+    while (std::getline(in, line)) {
+        if (stopFlag && stopFlag->load()) {
+            break;
+        }
+        if (line.empty()) {
+            continue;
+        }
+        const std::string resp = HandleJsonRpc(line);
+        if (!resp.empty()) {
+            out << resp << '\n' << std::flush;
         }
     }
 }
@@ -327,61 +531,83 @@ bool McpServer::RunHttpServer(int port, std::atomic<bool>& stopFlag) {
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
         return false;
     }
-    SOCKET listenSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (listenSock == INVALID_SOCKET) {
+    using SocketT = SOCKET;
+    constexpr SocketT kInvalidSock = INVALID_SOCKET;
+    auto closeSock = [](SocketT s) { closesocket(s); };
+#else
+    using SocketT = int;
+    constexpr SocketT kInvalidSock = -1;
+    auto closeSock = [](SocketT s) { close(s); };
+#endif
+
+    SocketT listenSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (listenSock == kInvalidSock) {
+#ifdef _WIN32
         WSACleanup();
+#endif
         return false;
     }
+
+    int reuse = 1;
+    setsockopt(listenSock, SOL_SOCKET, SO_REUSEADDR,
+               reinterpret_cast<const char*>(&reuse), sizeof(reuse));
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    addr.sin_port = htons(static_cast<u_short>(port));
+    addr.sin_port = htons(static_cast<uint16_t>(port));
 
-    if (bind(listenSock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == SOCKET_ERROR ||
-        listen(listenSock, 8) == SOCKET_ERROR) {
-        closesocket(listenSock);
+    if (bind(listenSock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
+        listen(listenSock, 8) != 0) {
+        closeSock(listenSock);
+#ifdef _WIN32
         WSACleanup();
+#endif
         return false;
     }
 
-    // Non-blocking polling timeout so stopFlag terminates cleanly.
+#ifdef _WIN32
     DWORD timeoutMs = 200;
     setsockopt(listenSock, SOL_SOCKET, SO_RCVTIMEO,
                reinterpret_cast<const char*>(&timeoutMs), sizeof(timeoutMs));
+#else
+    timeval tv{};
+    tv.tv_sec = 0;
+    tv.tv_usec = 200000;
+    setsockopt(listenSock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+#endif
 
     while (!stopFlag.load()) {
-        SOCKET client = accept(listenSock, nullptr, nullptr);
-        if (client == INVALID_SOCKET) {
+        SocketT client = accept(listenSock, nullptr, nullptr);
+        if (client == kInvalidSock) {
             continue;
         }
-        std::string reqBuf(16384, '\0');
-        const int n = recv(client, reqBuf.data(), static_cast<int>(reqBuf.size()), 0);
-        if (n > 0) {
-            reqBuf.resize(static_cast<std::size_t>(n));
-            const auto headerEnd = reqBuf.find("\r\n\r\n");
-            const std::string body = (headerEnd != std::string::npos) ? reqBuf.substr(headerEnd + 4) : "";
-            const std::string respJson = HandleJsonRpc(body);
-            std::ostringstream http;
-            http << "HTTP/1.1 200 OK\r\n"
-                 << "Content-Type: application/json\r\n"
-                 << "Content-Length: " << respJson.size() << "\r\n"
-                 << "Connection: close\r\n\r\n"
-                 << respJson;
-            const std::string raw = http.str();
-            send(client, raw.c_str(), static_cast<int>(raw.size()), 0);
+        const ParsedHttpRequest req = ReadHttpRequest(client);
+        if (!req.valid) {
+            SendHttpResponse(client, 400, "Bad Request",
+                             R"({"error":"Malformed HTTP request"})");
+        } else if (req.target != "/mcp") {
+            SendHttpResponse(client, 404, "Not Found",
+                             R"({"error":"Endpoint not found; use POST /mcp"})");
+        } else if (req.method != "POST") {
+            SendHttpResponse(client, 405, "Method Not Allowed",
+                             R"({"error":"Method not allowed; use POST /mcp"})");
+        } else {
+            const std::string respJson = HandleJsonRpc(req.body);
+            if (respJson.empty()) {
+                SendHttpResponse(client, 202, "Accepted", "{}");
+            } else {
+                SendHttpResponse(client, 200, "OK", respJson);
+            }
         }
-        closesocket(client);
+        closeSock(client);
     }
 
-    closesocket(listenSock);
+    closeSock(listenSock);
+#ifdef _WIN32
     WSACleanup();
-    return true;
-#else
-    (void)port;
-    (void)stopFlag;
-    return false;
 #endif
+    return true;
 }
 
 std::vector<BoundaryAssignment> McpServer::GetBoundaries() const {

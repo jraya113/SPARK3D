@@ -3,14 +3,31 @@
 #include <QApplication>
 #include <QSurfaceFormat>
 #include <QTimer>
+#if defined(__ANDROID__)
+#include <QQuickWindow>
+#include <QSGRendererInterface>
+#else
 #include <QVTKOpenGLNativeWidget.h>
+#endif
 
 #include <cmath>
 #include <iostream>
 
 int main(int argc, char* argv[]) {
+#if defined(__ANDROID__)
+    // Android GLES 3.0 + Qt Quick OpenGL scene graph for QQuickVTKItem.
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    QSurfaceFormat fmt;
+    fmt.setRenderableType(QSurfaceFormat::OpenGLES);
+    fmt.setMajorVersion(3);
+    fmt.setMinorVersion(0);
+    fmt.setDepthBufferSize(24);
+    fmt.setStencilBufferSize(8);
+    QSurfaceFormat::setDefaultFormat(fmt);
+#else
     // Required by VTK's QVTKOpenGLNativeWidget on desktop OpenGL.
     QSurfaceFormat::setDefaultFormat(QVTKOpenGLNativeWidget::defaultFormat());
+#endif
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("SPARK3D"));

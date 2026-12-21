@@ -15,6 +15,7 @@
         "CMAKE_TOOLCHAIN_FILE": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
         "VCPKG_MANIFEST_MODE": true,
         "VCPKG_MANIFEST_DIR": "${sourceDir}",
+        "VCPKG_OVERLAY_PORTS": "${sourceDir}/cmake/vcpkg-overlays/ports",
         "SPARK3D_BUILD_EXTERNAL_SOLVERS": true
       }
     },
@@ -109,7 +110,8 @@
       "hidden": true,
       "inherits": "base",
       "cacheVariables": {
-        "VCPKG_TARGET_TRIPLET": "arm64-android",
+        "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/cmake/triplets",
+        "VCPKG_TARGET_TRIPLET": "arm64-android-spark3d",
         "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "$env{ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake",
         "ANDROID_ABI": "arm64-v8a",
         "ANDROID_PLATFORM": "android-24",

@@ -30,6 +30,20 @@ target_link_libraries(spark3d_app
 
 target_compile_features(spark3d_app PRIVATE cxx_std_20)
 
+if(ANDROID)
+    set_target_properties(spark3d_app PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_SOURCE_DIR}/android"
+        QT_ANDROID_ABIS "arm64-v8a"
+        QT_ANDROID_MIN_SDK_VERSION 24
+        QT_ANDROID_TARGET_SDK_VERSION 34
+    )
+endif()
+
+if(TARGET spark3d::cloud)
+    target_compile_definitions(spark3d_app PRIVATE SPARK3D_HAS_CLOUD=1)
+    target_link_libraries(spark3d_app PRIVATE spark3d::cloud)
+endif()
+
 if(ANDROID OR SPARK3D_DEFAULT_TABLET_MODE)
     target_compile_definitions(spark3d_app PRIVATE SPARK3D_DEFAULT_TABLET_MODE=1)
 endif()

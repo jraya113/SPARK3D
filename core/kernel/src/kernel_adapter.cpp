@@ -32,6 +32,9 @@
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
+#include <Message.hxx>
+#include <Message_Messenger.hxx>
+#include <Message_PrinterOStream.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
@@ -981,6 +984,14 @@ Result<Shape> KernelAdapter::GetEdgeSubShape(const Shape& shape, int edgeIndex) 
         return Result<Shape>::Failure("GetEdgeSubShape: edge index out of range");
     }
     return Result<Shape>::Success(WrapShape(edgeMap.FindKey(edgeIndex + 1)));
+}
+
+void KernelAdapter::SilenceStdoutDiagnostics() {
+    auto messenger = Message::DefaultMessenger();
+    if (!messenger.IsNull()) {
+        messenger->RemovePrinters(STANDARD_TYPE(Message_PrinterOStream));
+        messenger->AddPrinter(new Message_PrinterOStream("cerr", true, Message_Warning));
+    }
 }
 
 } // namespace spark3d::kernel

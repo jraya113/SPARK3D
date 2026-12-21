@@ -1,7 +1,10 @@
 #include "spark3d/services/cloud/storage_provider.hpp"
 
 #include <QByteArray>
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QEventLoop>
+#include <QMessageAuthenticationCode>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -31,10 +34,15 @@ StorageResult DoHttpRequest(
     const QUrl& url,
     const std::vector<std::uint8_t>* uploadData,
     std::vector<std::uint8_t>* downloadData,
-    const std::string& bearerOrBasic = {}) {
+    const std::string& bearerOrBasic = {},
+    const S3StorageProvider::SigV4Headers* sigV4 = nullptr) {
     QNetworkAccessManager mgr;
     QNetworkRequest req(url);
-    if (!bearerOrBasic.empty()) {
+    if (sigV4 && !sigV4->authorization.empty()) {
+        req.setRawHeader("x-amz-date", QByteArray::fromStdString(sigV4->amzDate));
+        req.setRawHeader("x-amz-content-sha256", QByteArray::fromStdString(sigV4->payloadSha256));
+        req.setRawHeader("Authorization", QByteArray::fromStdString(sigV4->authorization));
+    } else if (!bearerOrBasic.empty()) {
         req.setRawHeader("Authorization", QByteArray::fromStdString(bearerOrBasic));
     }
     QEventLoop loop;
@@ -130,28 +138,115 @@ bool LocalDiskStorageProvider::Exists(const std::string& remoteKey) const {
 S3StorageProvider::S3StorageProvider(StorageConfig config)
     : config_(std::move(config)) {}
 
+S3StorageProvider::SigV4Headers S3StorageProvider::BuildSigV4Headers(
+    const StorageConfig& config,
+    const std::string& httpMethod,
+    const std::string& hostHeader,
+    const std::string& canonicalUri,
+    const std::vector<std::uint8_t>& payload,
+    const std::string& iso8601TimestampUtc) {
+    SigV4Headers out;
+    out.amzDate = iso8601TimestampUtc;
+    const std::string dateStamp = iso8601TimestampUtc.substr(0, 8);
+    const std::string region = config.region.empty() ? "us-east-1" : config.region;
+
+    const QByteArray payloadBytes(
+        reinterpret_cast<const char*>(payload.data()),
+        static_cast<qsizetype>(payload.size()));
+    const QByteArray payloadHashHex =
+        QCryptographicHash::hash(payloadBytes, QCryptographicHash::Sha256).toHex();
+    out.payloadSha256 = payloadHashHex.toStdString();
+
+    if (config.accessKey.empty() || config.secretKey.empty()) {
+        return out;
+    }
+
+    const std::string signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+    const std::string canonicalHeaders =
+        "host:" + hostHeader + "\n" +
+        "x-amz-content-sha256:" + out.payloadSha256 + "\n" +
+        "x-amz-date:" + out.amzDate + "\n";
+
+    const std::string canonicalRequest =
+        httpMethod + "\n" +
+        canonicalUri + "\n" +
+        "\n" + // empty canonical query string
+        canonicalHeaders + "\n" +
+        signedHeaders + "\n" +
+        out.payloadSha256;
+
+    const QByteArray canonicalReqHashHex = QCryptographicHash::hash(
+        QByteArray::fromStdString(canonicalRequest), QCryptographicHash::Sha256).toHex();
+
+    const std::string credentialScope = dateStamp + "/" + region + "/s3/aws4_request";
+    const std::string stringToSign =
+        "AWS4-HMAC-SHA256\n" +
+        out.amzDate + "\n" +
+        credentialScope + "\n" +
+        canonicalReqHashHex.toStdString();
+
+    auto hmac = [](const QByteArray& key, const std::string& msg) -> QByteArray {
+        return QMessageAuthenticationCode::hash(
+            QByteArray::fromStdString(msg), key, QCryptographicHash::Sha256);
+    };
+
+    const QByteArray kDate = hmac(QByteArray::fromStdString("AWS4" + config.secretKey), dateStamp);
+    const QByteArray kRegion = hmac(kDate, region);
+    const QByteArray kService = hmac(kRegion, "s3");
+    const QByteArray kSigning = hmac(kService, "aws4_request");
+    const QByteArray signatureHex = hmac(kSigning, stringToSign).toHex();
+
+    out.authorization =
+        "AWS4-HMAC-SHA256 Credential=" + config.accessKey + "/" + credentialScope +
+        ", SignedHeaders=" + signedHeaders +
+        ", Signature=" + signatureHex.toStdString();
+    return out;
+}
+
+namespace {
+
+StorageResult DoS3Request(
+    const StorageConfig& config,
+    const QString& verb,
+    const std::string& remoteKey,
+    const std::vector<std::uint8_t>* uploadData,
+    std::vector<std::uint8_t>* downloadData) {
+    const std::string canonicalUri = "/" + config.bucket + "/" + remoteKey;
+    const QUrl url(QString::fromStdString(config.endpoint + canonicalUri));
+    std::string host = url.host().toStdString();
+    if (url.port() > 0) {
+        host += ":" + std::to_string(url.port());
+    }
+    const std::string ts = QDateTime::currentDateTimeUtc()
+                               .toString(QStringLiteral("yyyyMMdd'T'HHmmss'Z'"))
+                               .toStdString();
+    static const std::vector<std::uint8_t> kEmptyPayload;
+    const auto sig = S3StorageProvider::BuildSigV4Headers(
+        config, verb.toStdString(), host, canonicalUri,
+        uploadData ? *uploadData : kEmptyPayload, ts);
+    return DoHttpRequest(verb, url, uploadData, downloadData, {}, &sig);
+}
+
+} // namespace
+
 StorageResult S3StorageProvider::Upload(
     const std::string& remoteKey,
     const std::vector<std::uint8_t>& data) {
-    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
-    return DoHttpRequest(QStringLiteral("PUT"), url, &data, nullptr);
+    return DoS3Request(config_, QStringLiteral("PUT"), remoteKey, &data, nullptr);
 }
 
 StorageResult S3StorageProvider::Download(
     const std::string& remoteKey,
     std::vector<std::uint8_t>& outData) {
-    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
-    return DoHttpRequest(QStringLiteral("GET"), url, nullptr, &outData);
+    return DoS3Request(config_, QStringLiteral("GET"), remoteKey, nullptr, &outData);
 }
 
 StorageResult S3StorageProvider::Remove(const std::string& remoteKey) {
-    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
-    return DoHttpRequest(QStringLiteral("DELETE"), url, nullptr, nullptr);
+    return DoS3Request(config_, QStringLiteral("DELETE"), remoteKey, nullptr, nullptr);
 }
 
 bool S3StorageProvider::Exists(const std::string& remoteKey) const {
-    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
-    return DoHttpRequest(QStringLiteral("HEAD"), url, nullptr, nullptr).ok;
+    return DoS3Request(config_, QStringLiteral("HEAD"), remoteKey, nullptr, nullptr).ok;
 }
 
 // --- WebDavStorageProvider ---

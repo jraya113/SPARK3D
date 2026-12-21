@@ -34,9 +34,14 @@ jobs:
         run: |
           if (-not $env:VCPKG_ROOT) { $env:VCPKG_ROOT = "C:\vcpkg" }
           cmake --preset windows-msvc-release -DVCPKG_MANIFEST_INSTALL=OFF -DSPARK3D_BUILD_UI=OFF
-          vcpkg install --dry-run --triplet x64-windows --x-install-root build/vcpkg_dryrun
+          vcpkg install --dry-run --triplet x64-windows --overlay-ports=cmake/vcpkg-overlays/ports --x-install-root build/vcpkg_dryrun
 
-      - name: Build & test headless core + services
+      - name: Install verified stock CalculiX (ccx) for CAE regression tests
+        shell: pwsh
+        run: |
+          ./scripts/setup_tools.ps1 -Tools calculix
+
+      - name: Build & test headless core, CAE, and services
         run: |
           cmake --preset windows-msvc-release -DSPARK3D_BUILD_UI=OFF -DSPARK3D_BUILD_TESTS=ON
           cmake --build --preset windows-msvc-release
@@ -65,11 +70,11 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install Linux build prerequisites
+      - name: Install Linux build prerequisites & stock CalculiX
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build pkg-config curl zip unzip tar clang \
+            ninja-build pkg-config curl zip unzip tar clang calculix-ccx \
             libgl1-mesa-dev libglu1-mesa-dev libxkbcommon-dev \
             libx11-dev libxt-dev libfontconfig1-dev
 
@@ -98,6 +103,10 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Validate AndroidManifest.xml
+        run: |
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('android/AndroidManifest.xml'); print('AndroidManifest.xml: OK')"
+
       - name: Setup Android NDK
         id: ndk
         uses: nttld/setup-ndk@v1
@@ -112,9 +121,12 @@ jobs:
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=${{ steps.ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
 
-      - name: Validate Android arm64-v8a GLES preset & manifest
+      - name: Validate Android arm64-v8a GLES preset, overlay triplet & manifest
         run: |
           cmake --preset android-arm64-release -DVCPKG_MANIFEST_INSTALL=OFF -DSPARK3D_BUILD_UI=OFF
-          "$VCPKG_ROOT/vcpkg" install --dry-run --triplet arm64-android \
+          "$VCPKG_ROOT/vcpkg" install --dry-run \
+            --triplet arm64-android-spark3d \
+            --overlay-triplets=cmake/triplets \
+            --overlay-ports=cmake/vcpkg-overlays/ports \
             --x-install-root build/vcpkg_android_dryrun \
             --x-manifest-root .

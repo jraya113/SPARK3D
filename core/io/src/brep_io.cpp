@@ -17,6 +17,7 @@
 #include <TCollection_AsciiString.hxx>
 #include <TCollection_ExtendedString.hxx>
 #include <TDataStd_Name.hxx>
+#include <TDataStd_NamedData.hxx>
 #include <TDF_Label.hxx>
 #include <TDocStd_Document.hxx>
 #include <TopLoc_Location.hxx>
@@ -86,7 +87,10 @@ void AddNodeToXcaf(
             AddNodeToXcaf(child, shapeTool, colorTool, label, false);
         }
         if (!isRoot && !parentLabel.IsNull()) {
-            shapeTool->AddComponent(parentLabel, label, TopLoc_Location());
+            const TDF_Label compLbl = shapeTool->AddComponent(parentLabel, label, TopLoc_Location());
+            if (!node.name.empty() && !compLbl.IsNull()) {
+                TDataStd_Name::Set(compLbl, TCollection_ExtendedString(node.name.c_str()));
+            }
         }
     } else {
         const TopoDS_Shape occt = ToOcct(node.shape);
@@ -103,17 +107,20 @@ void AddNodeToXcaf(
             colorTool->SetColor(label, col, XCAFDoc_ColorGen);
         }
         if (!node.pmi.empty()) {
-            // Persist PMI notes under child labels using standard OCAF attributes.
-            const TDF_Label pmiRoot = label.FindChild(100, true);
-            TDataStd_Name::Set(pmiRoot, TCollection_ExtendedString("PMI"));
-            for (std::size_t i = 0; i < node.pmi.size(); ++i) {
-                const TDF_Label noteLbl = pmiRoot.FindChild(static_cast<int>(i + 1), true);
-                const std::string encoded = node.pmi[i].name + ": " + node.pmi[i].text;
-                TDataStd_Name::Set(noteLbl, TCollection_ExtendedString(encoded.c_str()));
+            // Persist PMI/metadata via TDataStd_NamedData so OCCT STEPCAFControl_Writer
+            // serializes them as STEP GENERAL_PROPERTY / PROPERTY_DEFINITION metadata.
+            auto namedData = TDataStd_NamedData::Set(label);
+            for (const auto& note : node.pmi) {
+                namedData->SetString(
+                    TCollection_ExtendedString(note.name.c_str()),
+                    TCollection_ExtendedString(note.text.c_str()));
             }
         }
         if (!isRoot && !parentLabel.IsNull()) {
-            shapeTool->AddComponent(parentLabel, label, TopLoc_Location());
+            const TDF_Label compLbl = shapeTool->AddComponent(parentLabel, label, TopLoc_Location());
+            if (!node.name.empty() && !compLbl.IsNull()) {
+                TDataStd_Name::Set(compLbl, TCollection_ExtendedString(node.name.c_str()));
+            }
         }
     }
 }
@@ -135,9 +142,14 @@ AssemblyNode ReadXcafLabel(
     const TopLoc_Location worldLoc = parentLoc * localLoc;
     if (shapeTool->IsReference(label)) {
         shapeTool->GetReferredShape(label, refLabel);
-        if (node.name.empty() && refLabel.FindAttribute(TDataStd_Name::GetID(), nameAttr)) {
-            const TCollection_AsciiString ascii(nameAttr->Get());
-            node.name = ascii.ToCString();
+        if (refLabel.FindAttribute(TDataStd_Name::GetID(), nameAttr)) {
+            const TCollection_AsciiString refAscii(nameAttr->Get());
+            const std::string refName = refAscii.ToCString();
+            if (!refName.empty() &&
+                (node.name.empty() || node.name == "SOLID" || node.name == "COMPOUND" ||
+                 node.name.rfind("NAUO", 0) == 0)) {
+                node.name = refName;
+            }
         }
     }
 
@@ -153,6 +165,35 @@ AssemblyNode ReadXcafLabel(
                colorTool->GetColor(label, XCAFDoc_ColorSurf, rgb)) {
         node.hasColor = true;
         node.color = {rgb.Red(), rgb.Green(), rgb.Blue(), 1.0};
+    }
+
+    auto readNamedData = [&](const TDF_Label& lbl) {
+        opencascade::handle<TDataStd_NamedData> namedData;
+        if (lbl.FindAttribute(TDataStd_NamedData::GetID(), namedData) &&
+            namedData->HasStrings()) {
+            const auto& strings = namedData->GetStringsContainer();
+            for (NCollection_DataMap<TCollection_ExtendedString, TCollection_ExtendedString>::Iterator it(strings);
+                 it.More(); it.Next()) {
+                const TCollection_AsciiString keyAscii(it.Key());
+                const TCollection_AsciiString valAscii(it.Value());
+                const std::string keyStr = keyAscii.ToCString();
+                const std::string valStr = valAscii.ToCString();
+                bool dup = false;
+                for (const auto& existing : node.pmi) {
+                    if (existing.name == keyStr && existing.text == valStr) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup) {
+                    node.pmi.push_back({keyStr, valStr});
+                }
+            }
+        }
+    };
+    readNamedData(refLabel);
+    if (refLabel != label) {
+        readNamedData(label);
     }
 
     if (shapeTool->IsAssembly(refLabel)) {
@@ -199,6 +240,8 @@ kernel::Result<bool> IoPipeline::ExportStep(
         STEPCAFControl_Writer writer;
         writer.SetColorMode(true);
         writer.SetNameMode(true);
+        writer.SetPropsMode(true);
+        writer.SetMetadataMode(true);
         if (schema == StepSchema::AP242) {
             writer.SetDimTolMode(true);
         }
@@ -228,6 +271,9 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         STEPCAFControl_Reader reader;
         reader.SetColorMode(true);
         reader.SetNameMode(true);
+        reader.SetPropsMode(true);
+        reader.SetMetaMode(true);
+        reader.SetProductMetaMode(true);
         reader.SetGDTMode(true);
 
         if (reader.ReadFile(path.string().c_str()) != IFSelect_RetDone) {

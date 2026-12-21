@@ -28,6 +28,8 @@ target_link_libraries(spark3d_meshing
         TKernel
         TKMath
         TKBRep
+        TKTopAlgo
+        TKMesh
         $<IF:$<TARGET_EXISTS:gmsh::shared>,gmsh::shared,gmsh::lib>
 )
 

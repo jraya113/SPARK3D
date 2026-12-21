@@ -18,13 +18,22 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <fstream>
 #include <iomanip>
 #include <set>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace spark3d::presentation {
 
@@ -783,12 +792,63 @@ kernel::Result<bool> PresentationEngine::ExportStepVideo(
     const std::string exe = options.ffmpegExe.empty() ? "ffmpeg" : options.ffmpegExe.string();
     const std::string codec = (options.format == "webm") ? "libvpx-vp9" : "libx264";
     const std::string pattern = (framesDir / "frame_%04d.png").string();
-    const std::string cmd =
-        "\"" + exe + "\" -y -framerate " + std::to_string(options.fps) +
-        " -i \"" + pattern + "\" -vf \"scale=" +
-        std::to_string(options.width) + ":" + std::to_string(options.height) +
-        "\" -c:v " + codec + " -pix_fmt yuv420p \"" + outputPath.string() + "\"";
-    const int rc = std::system(cmd.c_str());
+    const std::vector<std::string> argv{
+        exe,
+        "-y",
+        "-framerate", std::to_string(options.fps),
+        "-i", pattern,
+        "-vf", "scale=" + std::to_string(options.width) + ":" + std::to_string(options.height),
+        "-c:v", codec,
+        "-pix_fmt", "yuv420p",
+        outputPath.string(),
+    };
+    int rc = -1;
+#ifdef _WIN32
+    std::wstring cmd;
+    for (std::size_t i = 0; i < argv.size(); ++i) {
+        if (i > 0) cmd.push_back(L' ');
+        const std::wstring w(argv[i].begin(), argv[i].end());
+        if (!w.empty() && w.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
+            cmd += w;
+        } else {
+            cmd.push_back(L'"');
+            for (wchar_t ch : w) {
+                if (ch == L'"') cmd.push_back(L'\\');
+                cmd.push_back(ch);
+            }
+            cmd.push_back(L'"');
+        }
+    }
+    std::vector<wchar_t> buf(cmd.begin(), cmd.end());
+    buf.push_back(L'\0');
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE,
+                       CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        WaitForSingleObject(pi.hProcess, INFINITE);
+        DWORD exitCode = 1;
+        GetExitCodeProcess(pi.hProcess, &exitCode);
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        rc = static_cast<int>(exitCode);
+    }
+#else
+    const pid_t pid = fork();
+    if (pid == 0) {
+        std::vector<char*> cArgs;
+        cArgs.reserve(argv.size() + 1);
+        for (const auto& a : argv) cArgs.push_back(const_cast<char*>(a.c_str()));
+        cArgs.push_back(nullptr);
+        execvp(cArgs[0], cArgs.data());
+        _exit(127);
+    } else if (pid > 0) {
+        int status = 0;
+        if (waitpid(pid, &status, 0) >= 0) {
+            rc = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+        }
+    }
+#endif
     if (rc != 0) {
         return kernel::Result<bool>::Failure(
             "ExportStepVideo: ffmpeg exited with code " + std::to_string(rc) +

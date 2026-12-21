@@ -1,5 +1,6 @@
 #include "spark3d/solvers/solver_runner.hpp"
 
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <vector>
@@ -10,7 +11,9 @@
 #endif
 #include <windows.h>
 #else
+#include <cerrno>
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -20,12 +23,71 @@ namespace spark3d::solvers {
 
 namespace {
 
+#ifdef _WIN32
+std::wstring QuoteWindowsArg(const std::wstring& arg) {
+    if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
+        return arg;
+    }
+    std::wstring out = L"\"";
+    for (auto it = arg.begin();; ++it) {
+        std::size_t backslashes = 0;
+        while (it != arg.end() && *it == L'\\') {
+            ++it;
+            ++backslashes;
+        }
+        if (it == arg.end()) {
+            out.append(backslashes * 2, L'\\');
+            break;
+        }
+        if (*it == L'"') {
+            out.append(backslashes * 2 + 1, L'\\');
+            out.push_back(L'"');
+        } else {
+            out.append(backslashes, L'\\');
+            out.push_back(*it);
+        }
+    }
+    out.push_back(L'"');
+    return out;
+}
+
+std::wstring BuildWindowsCommandLine(const std::vector<std::string>& argv) {
+    std::wstring cmd;
+    for (std::size_t i = 0; i < argv.size(); ++i) {
+        if (i > 0) {
+            cmd.push_back(L' ');
+        }
+        const std::wstring wide(argv[i].begin(), argv[i].end());
+        cmd += QuoteWindowsArg(wide);
+    }
+    return cmd;
+}
+#endif
+
+void FlushPendingLines(std::string& pending, const LogCallback& onLogLine) {
+    std::size_t nl = 0;
+    while ((nl = pending.find('\n')) != std::string::npos) {
+        std::string line = pending.substr(0, nl);
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (onLogLine) {
+            onLogLine(line);
+        }
+        pending.erase(0, nl + 1);
+    }
+}
+
 SolverRunResult RunProcessStreaming(
-    const std::string& commandLine,
+    const std::vector<std::string>& argv,
     const std::filesystem::path& workDir,
     const LogCallback& onLogLine,
     std::atomic<bool>* cancelToken) {
     SolverRunResult res;
+    if (argv.empty()) {
+        res.error = "RunProcessStreaming: empty command";
+        return res;
+    }
 
 #ifdef _WIN32
     SECURITY_ATTRIBUTES sa{};
@@ -48,7 +110,7 @@ SolverRunResult RunProcessStreaming(
     si.hStdInput = nullptr;
 
     PROCESS_INFORMATION pi{};
-    const std::wstring wCmd(commandLine.begin(), commandLine.end());
+    const std::wstring wCmd = BuildWindowsCommandLine(argv);
     std::vector<wchar_t> cmdBuf(wCmd.begin(), wCmd.end());
     cmdBuf.push_back(L'\0');
 
@@ -68,7 +130,7 @@ SolverRunResult RunProcessStreaming(
     CloseHandle(writePipe);
     if (!ok) {
         CloseHandle(readPipe);
-        res.error = "CreateProcessW failed for command: " + commandLine;
+        res.error = "CreateProcessW failed for executable: " + argv.front();
         return res;
     }
 
@@ -89,26 +151,16 @@ SolverRunResult RunProcessStreaming(
                 buffer[bytesRead] = '\0';
                 res.logText.append(buffer, bytesRead);
                 pending.append(buffer, bytesRead);
-                std::size_t nl = 0;
-                while ((nl = pending.find('\n')) != std::string::npos) {
-                    std::string line = pending.substr(0, nl);
-                    if (!line.empty() && line.back() == '\r') {
-                        line.pop_back();
-                    }
-                    if (onLogLine) {
-                        onLogLine(line);
-                    }
-                    pending.erase(0, nl + 1);
-                }
+                FlushPendingLines(pending, onLogLine);
             }
         } else {
             const DWORD waitRes = WaitForSingleObject(pi.hProcess, 25);
             if (waitRes == WAIT_OBJECT_0) {
-                // Drain remaining bytes after process exits
                 while (ReadFile(readPipe, buffer, sizeof(buffer) - 1, &bytesRead, nullptr) && bytesRead > 0) {
                     buffer[bytesRead] = '\0';
                     res.logText.append(buffer, bytesRead);
                     pending.append(buffer, bytesRead);
+                    FlushPendingLines(pending, onLogLine);
                 }
                 break;
             }
@@ -128,13 +180,207 @@ SolverRunResult RunProcessStreaming(
     CloseHandle(pi.hProcess);
     CloseHandle(readPipe);
 #else
-    (void)commandLine;
-    (void)workDir;
-    (void)onLogLine;
-    (void)cancelToken;
-    res.error = "POSIX streaming runner stub (use sh -c fork/exec on Linux)";
+    int pipeFds[2] = {-1, -1};
+    if (pipe(pipeFds) != 0) {
+        res.error = "pipe() failed";
+        return res;
+    }
+
+    const pid_t pid = fork();
+    if (pid < 0) {
+        close(pipeFds[0]);
+        close(pipeFds[1]);
+        res.error = "fork() failed";
+        return res;
+    }
+
+    if (pid == 0) {
+        close(pipeFds[0]);
+        dup2(pipeFds[1], STDOUT_FILENO);
+        dup2(pipeFds[1], STDERR_FILENO);
+        close(pipeFds[1]);
+
+        if (!workDir.empty()) {
+            if (chdir(workDir.c_str()) != 0) {
+                _exit(126);
+            }
+        }
+
+        std::vector<char*> cArgs;
+        cArgs.reserve(argv.size() + 1);
+        for (const auto& a : argv) {
+            cArgs.push_back(const_cast<char*>(a.c_str()));
+        }
+        cArgs.push_back(nullptr);
+        execvp(cArgs[0], cArgs.data());
+        _exit(127);
+    }
+
+    close(pipeFds[1]);
+    const int flags = fcntl(pipeFds[0], F_GETFL, 0);
+    if (flags >= 0) {
+        fcntl(pipeFds[0], F_SETFL, flags | O_NONBLOCK);
+    }
+
+    std::string pending;
+    char buffer[4096];
+    int waitStatus = 0;
+    bool childExited = false;
+
+    while (true) {
+        if (cancelToken && cancelToken->load() && !res.cancelled) {
+            kill(pid, SIGTERM);
+            res.cancelled = true;
+            res.error = "Solver run cancelled by user";
+        }
+
+        pollfd pfd{};
+        pfd.fd = pipeFds[0];
+        pfd.events = POLLIN;
+        const int pr = poll(&pfd, 1, 25);
+        if (pr > 0 && (pfd.revents & (POLLIN | POLLHUP))) {
+            while (true) {
+                const ssize_t n = read(pipeFds[0], buffer, sizeof(buffer));
+                if (n > 0) {
+                    res.logText.append(buffer, static_cast<std::size_t>(n));
+                    pending.append(buffer, static_cast<std::size_t>(n));
+                    FlushPendingLines(pending, onLogLine);
+                } else {
+                    break;
+                }
+            }
+        }
+
+        if (!childExited) {
+            const pid_t w = waitpid(pid, &waitStatus, WNOHANG);
+            if (w == pid) {
+                childExited = true;
+            }
+        }
+
+        if (childExited) {
+            while (true) {
+                const ssize_t n = read(pipeFds[0], buffer, sizeof(buffer));
+                if (n > 0) {
+                    res.logText.append(buffer, static_cast<std::size_t>(n));
+                    pending.append(buffer, static_cast<std::size_t>(n));
+                    FlushPendingLines(pending, onLogLine);
+                } else {
+                    break;
+                }
+            }
+            break;
+        }
+    }
+
+    close(pipeFds[0]);
+    if (!pending.empty() && onLogLine) {
+        onLogLine(pending);
+    }
+
+    if (WIFEXITED(waitStatus)) {
+        res.exitCode = WEXITSTATUS(waitStatus);
+    } else if (WIFSIGNALED(waitStatus)) {
+        res.exitCode = 128 + WTERMSIG(waitStatus);
+    } else {
+        res.exitCode = 1;
+    }
+    res.ok = !res.cancelled && (res.exitCode == 0);
 #endif
     return res;
+}
+
+std::filesystem::path SearchDirForExe(
+    const std::filesystem::path& dir,
+    const std::string& name) {
+    std::error_code ec;
+    if (dir.empty() || !std::filesystem::exists(dir, ec)) {
+        return {};
+    }
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(
+             dir, std::filesystem::directory_options::skip_permission_denied, ec)) {
+        if (ec) {
+            break;
+        }
+        if (entry.is_regular_file(ec) && entry.path().filename() == name) {
+            return entry.path();
+        }
+    }
+    return {};
+}
+
+std::filesystem::path SearchPathEnv(const std::string& name) {
+#ifdef _WIN32
+    char* pathBuf = nullptr;
+    std::size_t pathLen = 0;
+    if (_dupenv_s(&pathBuf, &pathLen, "PATH") != 0 || !pathBuf) {
+        return {};
+    }
+    const std::string pathVal(pathBuf);
+    std::free(pathBuf);
+    constexpr char kSep = ';';
+#else
+    const char* pathEnv = std::getenv("PATH");
+    if (!pathEnv) {
+        return {};
+    }
+    const std::string pathVal(pathEnv);
+    constexpr char kSep = ':';
+#endif
+    std::size_t start = 0;
+    std::error_code ec;
+    while (start <= pathVal.size()) {
+        const std::size_t end = pathVal.find(kSep, start);
+        const std::string item = (end == std::string::npos)
+                                     ? pathVal.substr(start)
+                                     : pathVal.substr(start, end - start);
+        if (!item.empty()) {
+            const std::filesystem::path candidate = std::filesystem::path(item) / name;
+            if (std::filesystem::is_regular_file(candidate, ec)) {
+                return candidate;
+            }
+        }
+        if (end == std::string::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+    return {};
+}
+
+std::filesystem::path DiscoverToolchainsRoot() {
+#ifdef _WIN32
+    char* envBuf = nullptr;
+    std::size_t envLen = 0;
+    if (_dupenv_s(&envBuf, &envLen, "SPARK3D_TOOLCHAINS_DIR") == 0 && envBuf) {
+        std::filesystem::path p(envBuf);
+        std::free(envBuf);
+        if (std::filesystem::exists(p)) {
+            return p;
+        }
+    }
+#else
+    if (const char* env = std::getenv("SPARK3D_TOOLCHAINS_DIR")) {
+        std::filesystem::path p(env);
+        if (std::filesystem::exists(p)) {
+            return p;
+        }
+    }
+#endif
+    std::error_code ec;
+    std::filesystem::path cur = std::filesystem::current_path(ec);
+    for (int depth = 0; depth < 8 && !cur.empty(); ++depth) {
+        const auto candidate = cur / "toolchains";
+        if (std::filesystem::is_directory(candidate, ec)) {
+            return candidate;
+        }
+        const auto parent = cur.parent_path();
+        if (parent == cur) {
+            break;
+        }
+        cur = parent;
+    }
+    return {};
 }
 
 } // namespace
@@ -201,38 +447,31 @@ bool SolverRunner::WriteCantileverDeck(
 std::filesystem::path SolverRunner::FindExecutable(
     const std::string& name,
     const std::filesystem::path& hintDir) {
-    if (!hintDir.empty() && std::filesystem::exists(hintDir)) {
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(hintDir)) {
-            if (entry.is_regular_file() && entry.path().filename() == name) {
-                return entry.path();
-            }
+    if (auto found = SearchDirForExe(hintDir, name); !found.empty()) {
+        return found;
+    }
+    if (const auto toolchainsRoot = DiscoverToolchainsRoot(); !toolchainsRoot.empty()) {
+        if (auto found = SearchDirForExe(toolchainsRoot, name); !found.empty()) {
+            return found;
         }
     }
-    // Check repo toolchains/
-    const std::filesystem::path repoToolchains = "C:/SPARK3D/toolchains";
-    if (std::filesystem::exists(repoToolchains)) {
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(repoToolchains)) {
-            if (entry.is_regular_file() && entry.path().filename() == name) {
-                return entry.path();
-            }
-        }
-    }
-    return {};
+    return SearchPathEnv(name);
 }
 
 SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
     std::filesystem::path exe = job.ccxExecutable;
     if (exe.empty()) {
 #ifdef _WIN32
-        exe = FindExecutable("ccx.exe", "C:/SPARK3D/toolchains/calculix");
-        if (exe.empty()) exe = FindExecutable("ccx_static.exe", "C:/SPARK3D/toolchains/calculix");
+        exe = FindExecutable("ccx.exe");
+        if (exe.empty()) exe = FindExecutable("ccx_static.exe");
         if (exe.empty()) exe = "ccx.exe";
 #else
-        exe = "ccx";
+        exe = FindExecutable("ccx");
+        if (exe.empty()) exe = "ccx";
 #endif
     }
-    const std::string cmd = "\"" + exe.string() + "\" -i \"" + job.jobName + "\"";
-    SolverRunResult res = RunProcessStreaming(cmd, job.workDir, job.onLogLine, job.cancelToken);
+    const std::vector<std::string> argv{exe.string(), "-i", job.jobName};
+    SolverRunResult res = RunProcessStreaming(argv, job.workDir, job.onLogLine, job.cancelToken);
     const std::filesystem::path frd = job.workDir / (job.jobName + ".frd");
     if (std::filesystem::exists(frd)) {
         res.outputPath = frd.string();
@@ -246,21 +485,21 @@ SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
 SolverRunResult SolverRunner::RunOpenFoam(const OpenFoamJob& job) {
     auto binExe = [&](const std::string& name) -> std::string {
         if (!job.openFoamBinDir.empty()) {
-            return "\"" + (job.openFoamBinDir / name).string() + "\"";
+            return (job.openFoamBinDir / name).string();
         }
         return name;
     };
 
     if (!job.mshFile.empty()) {
-        const std::string convCmd = binExe("gmshToFoam") + " \"" + job.mshFile.string() + "\"";
-        const auto convRes = RunProcessStreaming(convCmd, job.caseDir, job.onLogLine, job.cancelToken);
+        const std::vector<std::string> convArgv{binExe("gmshToFoam"), job.mshFile.string()};
+        const auto convRes = RunProcessStreaming(convArgv, job.caseDir, job.onLogLine, job.cancelToken);
         if (!convRes.ok) {
             return convRes;
         }
     }
 
-    const std::string solveCmd = binExe(job.solverName);
-    SolverRunResult res = RunProcessStreaming(solveCmd, job.caseDir, job.onLogLine, job.cancelToken);
+    const std::vector<std::string> solveArgv{binExe(job.solverName)};
+    SolverRunResult res = RunProcessStreaming(solveArgv, job.caseDir, job.onLogLine, job.cancelToken);
     res.outputPath = job.caseDir.string();
     return res;
 }

@@ -55,6 +55,21 @@ public:
     StorageResult Remove(const std::string& remoteKey) override;
     [[nodiscard]] bool Exists(const std::string& remoteKey) const override;
 
+    struct SigV4Headers {
+        std::string amzDate;
+        std::string payloadSha256;
+        std::string authorization;
+    };
+
+    /// Computes AWS Signature Version 4 headers (HMAC-SHA256) for S3/MinIO requests.
+    [[nodiscard]] static SigV4Headers BuildSigV4Headers(
+        const StorageConfig& config,
+        const std::string& httpMethod,
+        const std::string& hostHeader,
+        const std::string& canonicalUri,
+        const std::vector<std::uint8_t>& payload,
+        const std::string& iso8601TimestampUtc);
+
 private:
     StorageConfig config_;
 };
