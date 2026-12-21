@@ -136,6 +136,83 @@ inline QIcon MakeCadIcon(const QString& name, int size = 28, const QColor& accen
         p.setPen(QPen(QColor(QStringLiteral("#dc2626")), 2.1, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(QPointF(s * 0.24, s * 0.24), QPointF(s * 0.76, s * 0.76));
         p.drawLine(QPointF(s * 0.76, s * 0.24), QPointF(s * 0.24, s * 0.76));
+    } else if (name == QLatin1String("revolve")) {
+        p.setPen(QPen(QColor(QStringLiteral("#dc2626")), 1.2, Qt::DashDotLine));
+        p.drawLine(QPointF(s * 0.50, s * 0.14), QPointF(s * 0.50, s * 0.86));
+        p.setPen(QPen(accent, 2.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(QRectF(s * 0.18, s * 0.30, s * 0.64, s * 0.42), 200 * 16, 280 * 16);
+        p.setBrush(soft);
+        p.drawRect(QRectF(s * 0.54, s * 0.28, s * 0.22, s * 0.32));
+    } else if (name == QLatin1String("sweep")) {
+        QPainterPath path;
+        path.moveTo(s * 0.18, s * 0.78);
+        path.cubicTo(s * 0.20, s * 0.35, s * 0.55, s * 0.65, s * 0.78, s * 0.22);
+        p.setPen(QPen(accent, 2.6, Qt::SolidLine, Qt::RoundCap));
+        p.drawPath(path);
+        p.setBrush(soft);
+        p.setPen(QPen(ink, 1.2));
+        p.drawEllipse(QPointF(s * 0.18, s * 0.78), s * 0.11, s * 0.11);
+    } else if (name == QLatin1String("loft")) {
+        p.setBrush(soft);
+        p.setPen(QPen(ink, 1.3));
+        p.drawEllipse(QRectF(s * 0.24, s * 0.16, s * 0.52, s * 0.20));
+        p.drawRect(QRectF(s * 0.16, s * 0.62, s * 0.68, s * 0.20));
+        p.setPen(QPen(accent, 1.6));
+        p.drawLine(QPointF(s * 0.24, s * 0.26), QPointF(s * 0.16, s * 0.62));
+        p.drawLine(QPointF(s * 0.76, s * 0.26), QPointF(s * 0.84, s * 0.62));
+    } else if (name == QLatin1String("line")) {
+        p.setPen(QPen(ink, 2.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(s * 0.18, s * 0.80), QPointF(s * 0.82, s * 0.20));
+        p.setBrush(accent);
+        p.drawEllipse(QPointF(s * 0.18, s * 0.80), s * 0.08, s * 0.08);
+        p.drawEllipse(QPointF(s * 0.82, s * 0.20), s * 0.08, s * 0.08);
+    } else if (name == QLatin1String("circle")) {
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(ink, 1.9));
+        p.drawEllipse(QPointF(s * 0.50, s * 0.50), s * 0.32, s * 0.32);
+        p.setBrush(accent);
+        p.drawEllipse(QPointF(s * 0.50, s * 0.50), s * 0.07, s * 0.07);
+    } else if (name == QLatin1String("arc")) {
+        p.setPen(QPen(ink, 2.0, Qt::SolidLine, Qt::RoundCap));
+        p.drawArc(QRectF(s * 0.16, s * 0.20, s * 0.68, s * 0.68), 20 * 16, 140 * 16);
+        p.setBrush(accent);
+        p.drawEllipse(QPointF(s * 0.50, s * 0.54), s * 0.06, s * 0.06);
+    } else if (name == QLatin1String("spline")) {
+        QPainterPath path;
+        path.moveTo(s * 0.14, s * 0.72);
+        path.cubicTo(s * 0.36, s * 0.06, s * 0.64, s * 0.94, s * 0.86, s * 0.28);
+        p.setPen(QPen(accent, 2.1, Qt::SolidLine, Qt::RoundCap));
+        p.drawPath(path);
+    } else if (name == QLatin1String("rect")) {
+        p.setBrush(soft);
+        p.setPen(QPen(ink, 1.8));
+        p.drawRect(QRectF(s * 0.16, s * 0.24, s * 0.68, s * 0.52));
+    } else if (name == QLatin1String("dimension")) {
+        p.setPen(QPen(accent, 1.7));
+        p.drawLine(QPointF(s * 0.16, s * 0.24), QPointF(s * 0.16, s * 0.76));
+        p.drawLine(QPointF(s * 0.84, s * 0.24), QPointF(s * 0.84, s * 0.76));
+        p.drawLine(QPointF(s * 0.16, s * 0.50), QPointF(s * 0.84, s * 0.50));
+    } else if (name == QLatin1String("trim")) {
+        p.setPen(QPen(ink, 1.8));
+        p.drawLine(QPointF(s * 0.16, s * 0.80), QPointF(s * 0.84, s * 0.20));
+        p.setPen(QPen(QColor(QStringLiteral("#dc2626")), 1.8, Qt::DashLine));
+        p.drawLine(QPointF(s * 0.50, s * 0.16), QPointF(s * 0.82, s * 0.82));
+    } else if (name == QLatin1String("mirror")) {
+        p.setPen(QPen(QColor(QStringLiteral("#dc2626")), 1.3, Qt::DashDotLine));
+        p.drawLine(QPointF(s * 0.50, s * 0.12), QPointF(s * 0.50, s * 0.88));
+        p.setBrush(soft);
+        p.setPen(QPen(ink, 1.3));
+        p.drawRect(QRectF(s * 0.16, s * 0.28, s * 0.24, s * 0.44));
+        p.drawRect(QRectF(s * 0.60, s * 0.28, s * 0.24, s * 0.44));
+    } else if (name == QLatin1String("stl")) {
+        p.setBrush(QColor(QStringLiteral("#fef3c7")));
+        p.setPen(QPen(QColor(QStringLiteral("#b45309")), 1.5));
+        p.drawRoundedRect(QRectF(s * 0.14, s * 0.22, s * 0.72, s * 0.56), 3, 3);
+        QFont f = p.font();
+        f.setPixelSize(static_cast<int>(s * 0.30));
+        f.setBold(true);
+        p.setFont(f);
+        p.drawText(QRectF(0, 0, s, s), Qt::AlignCenter, QStringLiteral("STL"));
     } else {
         // Clean geometric CAD node fallback
         p.setBrush(soft);
