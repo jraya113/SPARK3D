@@ -70,7 +70,8 @@ endif()
 if(SPARK3D_BUILD_UI)
     find_package(
         Qt6
-        COMPONENTS Widgets Quick QuickControls2 QuickWidgets OpenGLWidgets Multimedia WebSockets Svg Pdf
+        COMPONENTS Widgets Quick QuickControls2 QuickWidgets OpenGLWidgets Svg
+        OPTIONAL_COMPONENTS Multimedia WebSockets Pdf
         ${_spark3d_find_mode}
     )
 endif()

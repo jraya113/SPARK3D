@@ -44,10 +44,15 @@ int main(int argc, char* argv[]) {
             const bool docPreserved = window.Session().ListBodies().size() == bodiesBefore;
 
             // Verify picking center pixel hits the seeded test solid.
-            const auto sel = window.Viewport()->PickAtPixel(
-                window.Viewport()->width() / 2, window.Viewport()->height() / 2);
+            const int cx = window.Viewport()->width() / 2;
+            const int cy = window.Viewport()->height() / 2;
+            const auto sel = window.Viewport()->PickAtPixel(cx, cy);
 
-            std::cout << "SELF_TEST camPreserved=" << camPreserved
+            std::cout << "SELF_TEST size=" << window.Viewport()->width() << "x"
+                      << window.Viewport()->height() << " dpr=" << window.Viewport()->devicePixelRatioF()
+                      << " camPos=(" << camAfter.position[0] << "," << camAfter.position[1] << "," << camAfter.position[2] << ")"
+                      << " camFp=(" << camAfter.focalPoint[0] << "," << camAfter.focalPoint[1] << "," << camAfter.focalPoint[2] << ")"
+                      << " camPreserved=" << camPreserved
                       << " docPreserved=" << docPreserved
                       << " pickedKind=" << static_cast<int>(sel.kind)
                       << " pickedLabel=" << sel.label << std::endl;

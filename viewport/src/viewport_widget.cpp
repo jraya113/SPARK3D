@@ -11,6 +11,7 @@
 #include <IVtkTools_ShapePicker.hxx>
 #include <IVtk_Types.hxx>
 #include <NCollection_IndexedMap.hxx>
+#include <NCollection_List.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
@@ -103,6 +104,7 @@ struct ViewportWidget::Impl {
 
     SelectionInfo selection{};
     DisplayMode displayMode = DisplayMode::ShadedWithEdges;
+    IVtk_IdType nextShapeId = 1;
     QPoint pressPos{};
     bool hasPress = false;
     bool cameraInitialized = false;
@@ -136,9 +138,11 @@ struct ViewportWidget::Impl {
     void ClearBodies() {
         for (auto& [id, entry] : bodies) {
             if (entry.shadedActor) {
+                shapePicker->RemoveSelectableActor(entry.shadedActor);
                 renderer->RemoveActor(entry.shadedActor);
             }
             if (entry.edgeActor) {
+                shapePicker->RemoveSelectableActor(entry.edgeActor);
                 renderer->RemoveActor(entry.edgeActor);
             }
         }
@@ -267,7 +271,7 @@ ViewportWidget::ViewportWidget(QWidget* parent)
 
     impl_->shapePicker = vtkSmartPointer<IVtkTools_ShapePicker>::New();
     impl_->shapePicker->SetRenderer(impl_->renderer);
-    impl_->shapePicker->SetTolerance(0.01f);
+    impl_->shapePicker->SetPixelTolerance(4);
 
     impl_->BuildHighlightActor();
     impl_->BuildScalarBar();
@@ -299,6 +303,7 @@ void ViewportWidget::SyncDocument(const document::ICommandSession& session) {
         entry.bodyId = summary.id;
         entry.occtShape = occt;
         entry.ivtkShape = new IVtkOCC_Shape(occt);
+        entry.ivtkShape->SetId(impl_->nextShapeId++);
         TopExp::MapShapes(occt, TopAbs_FACE, entry.faceMap);
         TopExp::MapShapes(occt, TopAbs_EDGE, entry.edgeMap);
         entry.faceRefs = session.ListFaces(summary.id);
@@ -306,6 +311,7 @@ void ViewportWidget::SyncDocument(const document::ICommandSession& session) {
 
         entry.dataSource = vtkSmartPointer<IVtkTools_ShapeDataSource>::New();
         entry.dataSource->SetShape(entry.ivtkShape);
+        entry.dataSource->Update();
 
         // Shaded B-Rep face pipeline (polygon offset +1.0 to sit behind edges)
         vtkNew<IVtkTools_DisplayModeFilter> shadedFilter;
@@ -348,6 +354,8 @@ void ViewportWidget::SyncDocument(const document::ICommandSession& session) {
         impl_->ApplyDisplayMode(entry);
         impl_->renderer->AddActor(entry.shadedActor);
         impl_->renderer->AddActor(entry.edgeActor);
+        impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, true);
+        impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Edge, true);
         impl_->actorToBodyId[entry.shadedActor.Get()] = summary.id;
         impl_->actorToBodyId[entry.edgeActor.Get()] = summary.id;
         impl_->bodies[summary.id] = std::move(entry);
@@ -370,19 +378,31 @@ SelectionInfo ViewportWidget::PickAtPixel(int x, int y) {
         return result;
     }
 
-    // VTK uses bottom-left pixel origin; Qt uses top-left.
-    const double vtkX = static_cast<double>(x);
-    const double vtkY = static_cast<double>(height() - y - 1);
+    // VTK uses bottom-left pixel origin in framebuffer pixels (handle HiDPI scaling).
+    const double dpr = devicePixelRatioF();
+    const int fbW = static_cast<int>(std::lround(width() * dpr));
+    const int fbH = static_cast<int>(std::lround(height() * dpr));
+    if (impl_->renderWindow && (impl_->renderWindow->GetSize()[0] == 0 ||
+                                impl_->renderWindow->GetSize()[1] == 0)) {
+        impl_->renderWindow->SetSize(fbW, fbH);
+    }
+    const double vtkX = static_cast<double>(x) * dpr;
+    const double vtkY = static_cast<double>(height() - y - 1) * dpr;
 
-    // Prefer edge pick when cursor is directly on an edge, else face pick.
-    impl_->shapePicker->SetSelectionMode(SM_Edge);
+    impl_->shapePicker->SetRenderer(impl_->renderer);
+
+    // Pick edges first when directly over an edge, else pick faces.
+    for (const auto& [bodyId, entry] : impl_->bodies) {
+        impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, false);
+        impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Edge, true);
+    }
     impl_->shapePicker->Pick(vtkX, vtkY, 0.0, impl_->renderer);
-    IVtk_ShapeIdList pickedShapes = impl_->shapePicker->GetPickedShapesIds();
+    NCollection_List<IVtk_IdType> pickedShapes = impl_->shapePicker->GetPickedShapesIds();
 
     bool pickedEdge = false;
     if (!pickedShapes.IsEmpty()) {
         const IVtk_IdType shapeId = pickedShapes.First();
-        const IVtk_ShapeIdList subIds = impl_->shapePicker->GetPickedSubShapesIds(shapeId);
+        const NCollection_List<IVtk_IdType> subIds = impl_->shapePicker->GetPickedSubShapesIds(shapeId);
         if (!subIds.IsEmpty()) {
             for (const auto& [bodyId, entry] : impl_->bodies) {
                 if (entry.ivtkShape && entry.ivtkShape->GetId() == shapeId) {
@@ -403,12 +423,15 @@ SelectionInfo ViewportWidget::PickAtPixel(int x, int y) {
     }
 
     if (!pickedEdge) {
-        impl_->shapePicker->SetSelectionMode(SM_Face);
+        for (const auto& [bodyId, entry] : impl_->bodies) {
+            impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Edge, false);
+            impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, true);
+        }
         impl_->shapePicker->Pick(vtkX, vtkY, 0.0, impl_->renderer);
         pickedShapes = impl_->shapePicker->GetPickedShapesIds();
         if (!pickedShapes.IsEmpty()) {
             const IVtk_IdType shapeId = pickedShapes.First();
-            const IVtk_ShapeIdList subIds = impl_->shapePicker->GetPickedSubShapesIds(shapeId);
+            const NCollection_List<IVtk_IdType> subIds = impl_->shapePicker->GetPickedSubShapesIds(shapeId);
             if (!subIds.IsEmpty()) {
                 for (const auto& [bodyId, entry] : impl_->bodies) {
                     if (entry.ivtkShape && entry.ivtkShape->GetId() == shapeId) {
@@ -475,7 +498,6 @@ void ViewportWidget::RestoreCameraState(const CameraState& state) {
     cam->SetViewAngle(state.viewAngle);
     cam->SetParallelProjection(state.parallelProjection ? 1 : 0);
     impl_->renderer->ResetCameraClippingRange();
-    impl_->cameraInitialized = true;
     RefreshView();
     emit CameraChanged(state);
 }

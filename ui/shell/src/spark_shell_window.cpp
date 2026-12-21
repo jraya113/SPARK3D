@@ -42,6 +42,7 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     SeedTestSolid();
     SetMode(UiMode::Desktop);
     SyncAllViews();
+    viewport_->SetStandardView(viewport::StandardView::Isometric);
     statusBar()->showMessage(
         tr("Ready — click any face or edge on the test solid, or toggle Desktop/Tablet Mode."));
 }
