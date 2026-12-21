@@ -192,14 +192,10 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
 endif()
 
 # ------------------------------------------------------------------------------
-# Headless /core library and unit tests
+# Headless /core library
 # ------------------------------------------------------------------------------
 if(OpenCASCADE_FOUND)
     add_subdirectory(core)
-endif()
-
-if(SPARK3D_BUILD_TESTS AND OpenCASCADE_FOUND AND GTest_FOUND)
-    add_subdirectory(tests)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -222,6 +218,13 @@ if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND 
 elseif(SPARK3D_BUILD_UI)
     message(STATUS
         "SPARK3D: UI/viewport targets skipped (requires opencascade[vtk] TKIVtk=${_spark3d_has_tkivtk}, VTK=${VTK_FOUND}, Qt6=${Qt6_FOUND}).")
+endif()
+
+# ------------------------------------------------------------------------------
+# Unit & regression tests (after core and viewport targets exist)
+# ------------------------------------------------------------------------------
+if(SPARK3D_BUILD_TESTS AND OpenCASCADE_FOUND AND GTest_FOUND)
+    add_subdirectory(tests)
 endif()
 
 # ------------------------------------------------------------------------------

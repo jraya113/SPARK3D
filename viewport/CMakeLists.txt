@@ -2,8 +2,14 @@ find_package(Qt6 COMPONENTS Core Gui Widgets OpenGLWidgets REQUIRED)
 find_package(VTK COMPONENTS
     CommonCore
     CommonDataModel
+    FiltersCore
+    FiltersFlowPaths
+    FiltersGeneral
     GUISupportQt
+    IOGeometry
+    IOXML
     InteractionStyle
+    InteractionWidgets
     RenderingAnnotation
     RenderingCore
     RenderingOpenGL2
@@ -13,7 +19,11 @@ find_package(VTK COMPONENTS
 add_library(spark3d_viewport STATIC
     include/spark3d/viewport/viewport_types.hpp
     include/spark3d/viewport/viewport_widget.hpp
+    include/spark3d/viewport/vtk_von_mises_filter.hpp
+    include/spark3d/viewport/post_processing.hpp
     src/viewport_widget.cpp
+    src/vtk_von_mises_filter.cpp
+    src/post_processing.cpp
 )
 add_library(spark3d::viewport ALIAS spark3d_viewport)
 
