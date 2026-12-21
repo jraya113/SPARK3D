@@ -98,6 +98,46 @@ Item {
                 text: "Iso"
                 onClicked: tabletBridge.viewIsometric()
             }
+            Rectangle {
+                width: 1
+                height: 20
+                color: "#d0dae6"
+            }
+            ToolButton {
+                id: vizToggle
+                text: "Visualize"
+                checkable: true
+            }
+        }
+    }
+
+    // One-tap Visualization Mode swatch & lighting preset drawer (v0.6.0)
+    Rectangle {
+        visible: vizToggle.checked
+        anchors.top: quickPill.bottom
+        anchors.left: parent.left
+        anchors.topMargin: 10
+        anchors.leftMargin: 18
+        height: 44
+        width: vizRow.implicitWidth + 24
+        radius: 22
+        color: "#ee1e293b"
+        border.color: "#60a5fa"
+        border.width: 1
+
+        RowLayout {
+            id: vizRow
+            anchors.centerIn: parent
+            spacing: 8
+
+            Label { text: "Mat:"; color: "#94a3b8"; font.pixelSize: 11 }
+            Rectangle { width: 18; height: 18; radius: 9; color: "#b8c4d6"; border.color: "#fff"; border.width: 1 }
+            Rectangle { width: 18; height: 18; radius: 9; color: "#334155"; border.color: "#fff"; border.width: 1 }
+            Rectangle { width: 18; height: 18; radius: 9; color: "#d4d8dd"; border.color: "#fff"; border.width: 1 }
+            Rectangle { width: 18; height: 18; radius: 9; color: "#dbeafe"; border.color: "#fff"; border.width: 1; opacity: 0.7 }
+            Rectangle { width: 18; height: 18; radius: 9; color: "#e0f2fe"; border.color: "#fff"; border.width: 1; opacity: 0.45 }
+            Rectangle { width: 1; height: 18; color: "#475569" }
+            Label { text: "HDRI: Studio | Warm | Lab"; color: "#e2e8f0"; font.pixelSize: 11 }
         }
     }
 

@@ -119,6 +119,26 @@ if(TARGET spark3d::sheetmetal AND TARGET spark3d::io)
     gtest_discover_tests(spark3d_v050_tests)
 endif()
 
+if(TARGET spark3d::assembly AND TARGET spark3d::automation AND TARGET spark3d::mcp AND TARGET spark3d::postproc)
+    add_executable(spark3d_v060_tests
+        v060_tests.cpp
+    )
+    target_link_libraries(spark3d_v060_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::document
+            spark3d::assembly
+            spark3d::automation
+            spark3d::mcp
+            spark3d::postproc
+            nlohmann_json::nlohmann_json
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_v060_tests)
+endif()
+
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)
     add_executable(spark3d_cae_tests
         cae_tests.cpp

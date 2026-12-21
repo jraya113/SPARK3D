@@ -1,6 +1,7 @@
 #include "spark3d/services/mcp/mcp_server.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/services/automation/rule_engine.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -267,6 +268,7 @@ std::string McpServer::BuildToolsListResponse(const std::string& idJson) const {
         {{"name", "cad_redo"}, {"description", "Redo previously undone OCAF transaction"}},
         {{"name", "mesh_assign_boundary"}, {"description", "Assign named CAD faces to a Gmsh 2D Physical Group boundary condition"}},
         {{"name", "sim_get_summary"}, {"description", "Read the latest FEA/CFD simulation summary"}},
+        {{"name", "automation_trade_study"}, {"description", "Run a parametric design-table sweep and log mass + estimated peak von Mises stress through ICommandSession"}},
     });
     return MakeResult(id, {{"tools", tools}});
 }
@@ -434,6 +436,59 @@ std::string McpServer::HandleToolCall(
                 {"maxDisplacementMm", simSummary_.maxDisplacementMm},
                 {"message", simSummary_.message},
             });
+        } else if (name == "automation_trade_study") {
+            const std::string featureId = args.value("feature_id", "");
+            const std::string bodyId = args.value("body_id", "body_1");
+            const std::string paramName = args.value("param_name", "dz");
+            const double density = args.value("density_kg_m3", 2700.0);
+            const double loadN = args.value("load_n", 1000.0);
+
+            automation::RuleEngine engine;
+            if (args.contains("rules") && args["rules"].is_array()) {
+                for (const auto& r : args["rules"]) {
+                    engine.AddRule({
+                        r.value("name", r.value("target", "rule")),
+                        r.value("target", ""),
+                        r.value("expression", ""),
+                    });
+                }
+            }
+
+            std::vector<automation::DesignTableRow> rows;
+            if (args.contains("values") && args["values"].is_array()) {
+                int idx = 1;
+                for (const auto& val : args["values"]) {
+                    automation::DesignTableRow row;
+                    row.configName = "cfg_" + std::to_string(idx++);
+                    row.parameterOverrides[paramName] = val.get<double>();
+                    rows.push_back(std::move(row));
+                }
+            }
+
+            const auto sweep = engine.RunDesignTableSweep(
+                session_, featureId, bodyId, paramName, rows, density, loadN);
+            json arr = json::array();
+            bool allOk = !sweep.empty();
+            for (const auto& pt : sweep) {
+                allOk = allOk && pt.ok;
+                arr.push_back({
+                    {"config", pt.configName},
+                    {"ok", pt.ok},
+                    {"param", paramName},
+                    {"value", pt.drivenValue},
+                    {"volumeMm3", pt.volumeMm3},
+                    {"massKg", pt.massKg},
+                    {"maxVonMisesMPa", pt.estimatedMaxStressMPa},
+                    {"error", pt.error},
+                });
+            }
+            mutated = allOk;
+            response = MakeToolContent(id, {
+                {"ok", allOk},
+                {"feature_id", featureId},
+                {"body_id", bodyId},
+                {"points", arr},
+            }, !allOk);
         } else {
             response = MakeError(id, -32601, "Unknown tool: " + name);
         }

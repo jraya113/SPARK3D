@@ -14,6 +14,7 @@ target_link_libraries(spark3d_mcp
     PUBLIC
         spark3d_compile_options
         spark3d::document
+        spark3d::automation
     PRIVATE
         nlohmann_json::nlohmann_json
 )

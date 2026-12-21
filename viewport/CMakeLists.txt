@@ -32,8 +32,10 @@ set(SPARK3D_POSTPROC_VTK_LIBS
 )
 
 add_library(spark3d_postproc STATIC
+    include/spark3d/viewport/pbr_materials.hpp
     include/spark3d/viewport/vtk_von_mises_filter.hpp
     include/spark3d/viewport/post_processing.hpp
+    src/pbr_materials.cpp
     src/vtk_von_mises_filter.cpp
     src/post_processing.cpp
 )

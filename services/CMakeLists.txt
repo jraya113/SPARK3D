@@ -1,3 +1,4 @@
+add_subdirectory(automation)
 add_subdirectory(mcp)
 add_subdirectory(voice)
 
