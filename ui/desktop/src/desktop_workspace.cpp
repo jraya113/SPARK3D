@@ -19,6 +19,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -51,20 +52,6 @@ constexpr int kRoleKind = Qt::UserRole;
 constexpr int kRoleBodyId = Qt::UserRole + 1;
 constexpr int kRoleSubId = Qt::UserRole + 2;
 constexpr int kRoleOcctIdx = Qt::UserRole + 3;
-
-QWidget* MakeRibbonTab(const QList<QPushButton*>& buttons, QWidget* parent) {
-    auto* tab = new QWidget(parent);
-    auto* layout = new QHBoxLayout(tab);
-    layout->setContentsMargins(8, 6, 8, 6);
-    layout->setSpacing(6);
-    for (QPushButton* btn : buttons) {
-        btn->setMinimumHeight(40);
-        btn->setMinimumWidth(84);
-        layout->addWidget(btn);
-    }
-    layout->addStretch(1);
-    return tab;
-}
 
 } // namespace
 
@@ -110,6 +97,28 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
             ExecuteRegistryCommand(cmdId);
         });
     };
+
+    auto* fileBtn = new QToolButton(qat);
+    fileBtn->setText(tr("File"));
+    fileBtn->setPopupMode(QToolButton::InstantPopup);
+    fileBtn->setStyleSheet(QStringLiteral(
+        "QToolButton { background: #2563eb; color: #ffffff; font-weight: 700; padding: 3px 12px; border-radius: 3px; }"
+        "QToolButton:hover { background: #1d4ed8; }"));
+    auto* fileMenu = new QMenu(fileBtn);
+    fileMenu->addAction(tr("New Part (.ipt)"), this, &DesktopWorkspace::OnAddBox);
+    fileMenu->addAction(tr("New Assembly (.iam)"), this, [this]() { emit StatusMessage(tr("New Assembly ready.")); });
+    fileMenu->addAction(tr("New Drawing (.idw)"), this, [this]() { emit StatusMessage(tr("New Drawing ready.")); });
+    fileMenu->addSeparator();
+    fileMenu->addAction(tr("Open..."), this, [this]() { ExecuteRegistryCommand(QStringLiteral("file.open")); });
+    fileMenu->addAction(tr("Save"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("file.save")); });
+    fileMenu->addSeparator();
+    fileMenu->addAction(tr("Export STL (3D Print)..."), this, [this]() { emit StatusMessage(tr("Export STL ready.")); });
+    fileMenu->addAction(tr("Export STEP..."), this, [this]() { emit StatusMessage(tr("Export STEP ready.")); });
+    fileMenu->addSeparator();
+    fileMenu->addAction(tr("iProperties..."), this, &DesktopWorkspace::OnShowParameterTable);
+    fileBtn->setMenu(fileMenu);
+    qat->addWidget(fileBtn);
+    qat->addSeparator();
 
     addQatBtn(tr("New"), QStringLiteral("file.new"));
     addQatBtn(tr("Open"), QStringLiteral("file.open"));
@@ -516,175 +525,145 @@ void DesktopWorkspace::BuildRibbon() {
     unitsLabel->setStyleSheet(QStringLiteral("padding: 0 8px; color: #475569; font-weight: 500;"));
     statusBar()->addPermanentWidget(unitsLabel);
 
-    // Assemble tab (v0.4.0: XCAF instancing, Joints, Mates, Interference, Fasteners, BOM)
-    auto* btnPlace = new QPushButton(tr("Place Component"), this);
-    auto* btnJoint = new QPushButton(tr("Joint"), this);
-    auto* btnConstrain = new QPushButton(tr("Constrain"), this);
-    auto* btnInterf = new QPushButton(tr("Interference Check"), this);
-    auto* btnFastener = new QPushButton(tr("Fasteners"), this);
-    auto* btnBom = new QPushButton(tr("BOM"), this);
-    connect(btnPlace, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("XCAF instancing: place shared-prototype component."));
-    });
-    connect(btnJoint, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Joint solver ready (Rigid / Rotational / Slider / Cylindrical)."));
-    });
-    connect(btnConstrain, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Mate solver ready (Mate / Flush / Angle / Tangent)."));
-    });
-    connect(btnInterf, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("BRepExtrema interference check ready."));
-    });
-    connect(btnFastener, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Standard Fasteners: ISO/ANSI hex bolts, SHCS, nuts, washers."));
-    });
-    connect(btnBom, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Structured BOM ready (Part #, Qty, Material, Mass)."));
-    });
+    // Assemble tab — Inventor grouped panels (Component | Relationships | Inspect | Manage)
+    auto* btnPlace = makeLargeBtn(tr("Place"), QStringLiteral("box"));
+    auto* btnJoint = makeLargeBtn(tr("Joint"), QStringLiteral("revolve"));
+    auto* btnConstrain = makeLargeBtn(tr("Constrain"), QStringLiteral("dimension"));
+    auto* btnInterf = makeLargeBtn(tr("Analyze\nInterf."), QStringLiteral("fit"));
+    auto* btnFastener = makeLargeBtn(tr("Content\nCenter"), QStringLiteral("cylinder"));
+    auto* btnBom = makeLargeBtn(tr("Bill of\nMaterials"), QStringLiteral("fx"));
+    connect(btnPlace, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("XCAF instancing: place shared-prototype component.")); });
+    connect(btnJoint, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Joint solver ready (Rigid / Rotational / Slider / Cylindrical).")); });
+    connect(btnConstrain, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Mate solver ready (Mate / Flush / Angle / Tangent).")); });
+    connect(btnInterf, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("BRepExtrema interference check ready.")); });
+    connect(btnFastener, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Standard Fasteners: ISO/ANSI hex bolts, SHCS, nuts, washers.")); });
+    connect(btnBom, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Structured BOM ready (Part #, Qty, Material, Mass).")); });
     ribbon_->addTab(
-        MakeRibbonTab({btnPlace, btnJoint, btnConstrain, btnInterf, btnFastener, btnBom}, this),
+        makeGroupedTab({
+            {tr("Component"), {btnPlace, btnFastener}},
+            {tr("Relationships"), {btnConstrain, btnJoint}},
+            {tr("Inspect"), {btnInterf}},
+            {tr("Manage"), {btnBom}},
+        }),
         tr("Assemble"));
 
-    // Sheet Metal tab (v0.5.0: Base Face, Edge Flange, Hem, Flat Pattern, DXF)
-    auto* btnSmBase = new QPushButton(tr("Base Face"), this);
-    auto* btnSmFlange = new QPushButton(tr("Edge Flange"), this);
-    auto* btnSmHem = new QPushButton(tr("Hem"), this);
-    auto* btnSmFlat = new QPushButton(tr("Flat Pattern"), this);
-    auto* btnSmDxf = new QPushButton(tr("Export DXF"), this);
-    connect(btnSmBase, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Sheet Metal: Base Face ready."));
-    });
-    connect(btnSmFlange, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Sheet Metal: Edge Flange with Bend Relief ready."));
-    });
-    connect(btnSmHem, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Sheet Metal: 180-deg Hem ready."));
-    });
-    connect(btnSmFlat, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Flat Pattern unfolding (K-factor & bend table) ready."));
-    });
-    connect(btnSmDxf, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("1:1 Flat Pattern DXF export (bend-line layers) ready."));
-    });
+    // Sheet Metal tab — Inventor grouped panels (Create | Flat Pattern)
+    auto* btnSmBase = makeLargeBtn(tr("Face"), QStringLiteral("plane"));
+    auto* btnSmFlange = makeLargeBtn(tr("Flange"), QStringLiteral("extrude"));
+    auto* btnSmHem = makeLargeBtn(tr("Hem"), QStringLiteral("fillet"));
+    auto* btnSmFlat = makeLargeBtn(tr("Flat\nPattern"), QStringLiteral("rect"));
+    auto* btnSmDxf = makeLargeBtn(tr("Export\nDXF"), QStringLiteral("stl"));
+    connect(btnSmBase, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Sheet Metal: Base Face ready.")); });
+    connect(btnSmFlange, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Sheet Metal: Edge Flange with Bend Relief ready.")); });
+    connect(btnSmHem, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Sheet Metal: 180-deg Hem ready.")); });
+    connect(btnSmFlat, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Flat Pattern unfolding (K-factor & bend table) ready.")); });
+    connect(btnSmDxf, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("1:1 Flat Pattern DXF export (bend-line layers) ready.")); });
     ribbon_->addTab(
-        MakeRibbonTab({btnSmBase, btnSmFlange, btnSmHem, btnSmFlat, btnSmDxf}, this),
+        makeGroupedTab({
+            {tr("Create"), {btnSmBase, btnSmFlange, btnSmHem}},
+            {tr("Flat Pattern"), {btnSmFlat, btnSmDxf}},
+        }),
         tr("Sheet Metal"));
 
-    // Surfaces tab (v0.5.0: Boundary Patch, Lofted Surface, Trim/Extend, Stitch, Thicken)
-    auto* btnSurfPatch = new QPushButton(tr("Patch"), this);
-    auto* btnSurfLoft = new QPushButton(tr("Loft Surface"), this);
-    auto* btnSurfTrim = new QPushButton(tr("Trim/Extend"), this);
-    auto* btnSurfStitch = new QPushButton(tr("Stitch"), this);
-    auto* btnSurfThicken = new QPushButton(tr("Thicken"), this);
-    connect(btnSurfPatch, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Surfaces: Boundary Patch ready."));
-    });
-    connect(btnSurfLoft, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Surfaces: Lofted Surface ready."));
-    });
-    connect(btnSurfTrim, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Surfaces: Trim / Extend ready."));
-    });
-    connect(btnSurfStitch, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Surfaces: BRepBuilderAPI_Sewing stitch to solid ready."));
-    });
-    connect(btnSurfThicken, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Surfaces: Thicken surface to solid ready."));
-    });
+    // Surfaces tab — Inventor grouped panels (Create | Modify)
+    auto* btnSurfPatch = makeLargeBtn(tr("Boundary\nPatch"), QStringLiteral("plane"));
+    auto* btnSurfLoft = makeLargeBtn(tr("Loft\nSurface"), QStringLiteral("loft"));
+    auto* btnSurfTrim = makeLargeBtn(tr("Trim /\nExtend"), QStringLiteral("trim"));
+    auto* btnSurfStitch = makeLargeBtn(tr("Stitch"), QStringLiteral("shell"));
+    auto* btnSurfThicken = makeLargeBtn(tr("Thicken /\nOffset"), QStringLiteral("extrude"));
+    connect(btnSurfPatch, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Surfaces: Boundary Patch ready.")); });
+    connect(btnSurfLoft, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Surfaces: Lofted Surface ready.")); });
+    connect(btnSurfTrim, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Surfaces: Trim / Extend ready.")); });
+    connect(btnSurfStitch, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Surfaces: BRepBuilderAPI_Sewing stitch to solid ready.")); });
+    connect(btnSurfThicken, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Surfaces: Thicken surface to solid ready.")); });
     ribbon_->addTab(
-        MakeRibbonTab({btnSurfPatch, btnSurfLoft, btnSurfTrim, btnSurfStitch, btnSurfThicken}, this),
+        makeGroupedTab({
+            {tr("Create"), {btnSurfPatch, btnSurfLoft}},
+            {tr("Modify"), {btnSurfTrim, btnSurfStitch, btnSurfThicken}},
+        }),
         tr("Surfaces"));
 
-    // Drawing tab (v0.5.0: Multi-sheet associative 2D drawings)
-    auto* btnDwgOrtho = new QPushButton(tr("Ortho Views"), this);
-    auto* btnDwgSec = new QPushButton(tr("Section"), this);
-    auto* btnDwgDet = new QPushButton(tr("Detail"), this);
-    auto* btnDwgDim = new QPushButton(tr("Dimensions"), this);
-    auto* btnDwgExp = new QPushButton(tr("Export PDF/SVG/DXF"), this);
-    connect(btnDwgOrtho, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Drawing: Standard orthographic projection views ready."));
-    });
-    connect(btnDwgSec, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Drawing: Section view projection ready."));
-    });
-    connect(btnDwgDet, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Drawing: Detail view magnification ready."));
-    });
-    connect(btnDwgDim, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Drawing: Associative dimensions & centerlines ready."));
-    });
-    connect(btnDwgExp, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Drawing: Multi-page 2D PDF, SVG, and DXF export ready."));
-    });
+    // Drawing tab — Inventor grouped panels (Create | Annotate | Export)
+    auto* btnDwgOrtho = makeLargeBtn(tr("Base\nViews"), QStringLiteral("rect"));
+    auto* btnDwgSec = makeLargeBtn(tr("Section"), QStringLiteral("trim"));
+    auto* btnDwgDet = makeLargeBtn(tr("Detail"), QStringLiteral("circle"));
+    auto* btnDwgDim = makeLargeBtn(tr("Dimension"), QStringLiteral("dimension"));
+    auto* btnDwgExp = makeLargeBtn(tr("Export\nPDF/DXF"), QStringLiteral("stl"));
+    connect(btnDwgOrtho, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Standard orthographic projection views ready.")); });
+    connect(btnDwgSec, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Section view projection ready.")); });
+    connect(btnDwgDet, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Detail view magnification ready.")); });
+    connect(btnDwgDim, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Associative dimensions & centerlines ready.")); });
+    connect(btnDwgExp, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Drawing: Multi-page 2D PDF, SVG, and DXF export ready.")); });
     ribbon_->addTab(
-        MakeRibbonTab({btnDwgOrtho, btnDwgSec, btnDwgDet, btnDwgDim, btnDwgExp}, this),
+        makeGroupedTab({
+            {tr("Create"), {btnDwgOrtho, btnDwgSec, btnDwgDet}},
+            {tr("Annotate"), {btnDwgDim}},
+            {tr("Export"), {btnDwgExp}},
+        }),
         tr("Drawing"));
 
-    // Visualize & Automate tab (v0.6.0: PBR Studio, Rules/Design Table, Shortcut Editor)
-    auto* btnVizStudio = new QPushButton(tr("Visualization Studio"), this);
-    auto* btnRules = new QPushButton(tr("Rules / Design Table"), this);
-    auto* btnShortcuts = new QPushButton(tr("Shortcuts"), this);
-    connect(btnVizStudio, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("PBR Visualization Studio enabled (HDRI environment + material presets)."));
-    });
-    connect(btnRules, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("iLogic-style Rules & Design Table sweep runner ready."));
-    });
-    connect(btnShortcuts, &QPushButton::clicked, this, [this]() {
-        emit StatusMessage(tr("Keyboard shortcut editor ready."));
-    });
+    // Visualize & Automate tab — Inventor grouped panels (Appearance | iLogic)
+    auto* btnVizStudio = makeLargeBtn(tr("PBR\nStudio"), QStringLiteral("viz"));
+    auto* btnRules = makeLargeBtn(tr("iLogic\nRules"), QStringLiteral("fx"));
+    auto* btnShortcuts = makeLargeBtn(tr("Shortcuts"), QStringLiteral("sketch"));
+    connect(btnVizStudio, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("PBR Visualization Studio enabled (HDRI environment + material presets).")); });
+    connect(btnRules, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("iLogic-style Rules & Design Table sweep runner ready.")); });
+    connect(btnShortcuts, &QToolButton::clicked, this, [this]() { emit StatusMessage(tr("Keyboard shortcut editor ready.")); });
     ribbon_->addTab(
-        MakeRibbonTab({btnVizStudio, btnRules, btnShortcuts}, this),
+        makeGroupedTab({
+            {tr("Appearance"), {btnVizStudio}},
+            {tr("iLogic"), {btnRules, btnShortcuts}},
+        }),
         tr("Visualize"));
 
-    // Inspect tab
-    auto* btnFit = new QPushButton(tr("Fit All"), this);
-    auto* btnShadedEdges = new QPushButton(tr("Shaded + Edges"), this);
-    auto* btnWireframe = new QPushButton(tr("Wireframe"), this);
-    auto* btnValidate = new QPushButton(tr("Validate B-Rep"), this);
-    connect(btnFit, &QPushButton::clicked, this, [this]() {
-        if (viewport_) {
-            viewport_->FitAll();
-        }
-    });
-    connect(btnShadedEdges, &QPushButton::clicked, this, [this]() {
-        if (viewport_) {
-            viewport_->SetDisplayMode(viewport::DisplayMode::ShadedWithEdges);
-        }
-    });
-    connect(btnWireframe, &QPushButton::clicked, this, [this]() {
-        if (viewport_) {
-            viewport_->SetDisplayMode(viewport::DisplayMode::Wireframe);
-        }
-    });
-    connect(btnValidate, &QPushButton::clicked, this, [this]() {
+    // Inspect tab — Inventor grouped panels (Display | Analysis)
+    auto* btnFit = makeLargeBtn(tr("Zoom\nAll"), QStringLiteral("fit"));
+    auto* btnShadedEdges = makeLargeBtn(tr("Shaded +\nEdges"), QStringLiteral("box"));
+    auto* btnWireframe = makeLargeBtn(tr("Wireframe"), QStringLiteral("rect"));
+    auto* btnValidate = makeLargeBtn(tr("Validate\nB-Rep"), QStringLiteral("hole"));
+    connect(btnFit, &QToolButton::clicked, this, [this]() { if (viewport_) viewport_->FitAll(); });
+    connect(btnShadedEdges, &QToolButton::clicked, this, [this]() { if (viewport_) viewport_->SetDisplayMode(viewport::DisplayMode::ShadedWithEdges); });
+    connect(btnWireframe, &QToolButton::clicked, this, [this]() { if (viewport_) viewport_->SetDisplayMode(viewport::DisplayMode::Wireframe); });
+    connect(btnValidate, &QToolButton::clicked, this, [this]() {
         std::string err;
-        if (session_.ValidateAll(&err)) {
-            emit StatusMessage(tr("B-Rep check passed: all bodies valid."));
-        } else {
-            emit StatusMessage(QString::fromStdString(err));
-        }
+        if (session_.ValidateAll(&err)) emit StatusMessage(tr("B-Rep check passed: all bodies valid."));
+        else emit StatusMessage(QString::fromStdString(err));
     });
     ribbon_->addTab(
-        MakeRibbonTab({btnFit, btnShadedEdges, btnWireframe, btnValidate}, this),
+        makeGroupedTab({
+            {tr("Display"), {btnFit, btnShadedEdges, btnWireframe}},
+            {tr("Analysis"), {btnValidate}},
+        }),
         tr("Inspect"));
 
-    // Simulate tab
-    auto* btnMesh = new QPushButton(tr("Mesh (Gmsh)"), this);
-    auto* btnStress = new QPushButton(tr("Toggle Field"), this);
-    connect(btnStress, &QPushButton::clicked, this, &DesktopWorkspace::OnToggleSimulationPreview);
-    ribbon_->addTab(MakeRibbonTab({btnMesh, btnStress}, this), tr("Simulate"));
+    // Simulate tab — Inventor grouped panels (Mesh | Results)
+    auto* btnMesh = makeLargeBtn(tr("Mesh\n(Gmsh)"), QStringLiteral("rect"));
+    auto* btnStress = makeLargeBtn(tr("Stress\nField"), QStringLiteral("viz"));
+    connect(btnStress, &QToolButton::clicked, this, &DesktopWorkspace::OnToggleSimulationPreview);
+    ribbon_->addTab(
+        makeGroupedTab({
+            {tr("Mesh"), {btnMesh}},
+            {tr("Results"), {btnStress}},
+        }),
+        tr("Simulate"));
 
-    // Presentation tab
-    auto* btnSeq = new QPushButton(tr("Storyboard"), this);
-    auto* btnMbom = new QPushButton(tr("MBOM / BOP"), this);
-    auto* btnPubHtml = new QPushButton(tr("Export HTML/glTF"), this);
-    auto* btnPubPdf = new QPushButton(tr("Export PDF"), this);
-    connect(btnSeq, &QPushButton::clicked, this, &DesktopWorkspace::OnShowStoryboard);
-    connect(btnMbom, &QPushButton::clicked, this, &DesktopWorkspace::OnShowMbomBop);
-    connect(btnPubHtml, &QPushButton::clicked, this, &DesktopWorkspace::OnPublishHtml);
-    connect(btnPubPdf, &QPushButton::clicked, this, &DesktopWorkspace::OnPublishPdf);
-    ribbon_->addTab(MakeRibbonTab({btnSeq, btnMbom, btnPubHtml, btnPubPdf}, this), tr("Presentation"));
+    // Presentation tab — Inventor grouped panels (Create | Publish)
+    auto* btnSeq = makeLargeBtn(tr("Storyboard"), QStringLiteral("revolve"));
+    auto* btnMbom = makeLargeBtn(tr("MBOM /\nBOP"), QStringLiteral("fx"));
+    auto* btnPubHtml = makeLargeBtn(tr("Export\nHTML"), QStringLiteral("viz"));
+    auto* btnPubPdf = makeLargeBtn(tr("Export\nPDF"), QStringLiteral("stl"));
+    connect(btnSeq, &QToolButton::clicked, this, &DesktopWorkspace::OnShowStoryboard);
+    connect(btnMbom, &QToolButton::clicked, this, &DesktopWorkspace::OnShowMbomBop);
+    connect(btnPubHtml, &QToolButton::clicked, this, &DesktopWorkspace::OnPublishHtml);
+    connect(btnPubPdf, &QToolButton::clicked, this, &DesktopWorkspace::OnPublishPdf);
+    ribbon_->addTab(
+        makeGroupedTab({
+            {tr("Create"), {btnSeq, btnMbom}},
+            {tr("Publish"), {btnPubHtml, btnPubPdf}},
+        }),
+        tr("Presentation"));
+
+    ribbon_->setCurrentIndex(0);
 
     auto* ribbonBar = new QToolBar(tr("Ribbon"), this);
     ribbonBar->setMovable(false);
@@ -850,7 +829,12 @@ void DesktopWorkspace::ApplyInventorStyle() {
 void DesktopWorkspace::RefreshFromDocument() {
     modelBrowser_->clear();
 
-    // Classic Inventor Origin folder above Solid Bodies
+    // Classic Inventor 2027 Representations & Origin folders above Solid Bodies
+    auto* repsRoot = new QTreeWidgetItem(modelBrowser_, {tr("Representations")});
+    repsRoot->setIcon(0, MakeCadIcon(QStringLiteral("folder"), 16));
+    new QTreeWidgetItem(repsRoot, {tr("View: [Primary]")});
+    new QTreeWidgetItem(repsRoot, {tr("Model State: [Primary]")});
+
     auto* originRoot = new QTreeWidgetItem(modelBrowser_, {tr("Origin")});
     originRoot->setIcon(0, MakeCadIcon(QStringLiteral("folder"), 16));
     for (const char* pl : {"YZ Plane", "XZ Plane", "XY Plane"}) {
@@ -861,6 +845,8 @@ void DesktopWorkspace::RefreshFromDocument() {
         auto* aItem = new QTreeWidgetItem(originRoot, {tr(ax)});
         aItem->setIcon(0, MakeCadIcon(QStringLiteral("axis"), 16));
     }
+    auto* cpItem = new QTreeWidgetItem(originRoot, {tr("Center Point")});
+    cpItem->setIcon(0, MakeCadIcon(QStringLiteral("circle"), 16));
 
     auto* bodiesRoot = new QTreeWidgetItem(modelBrowser_, {tr("Solid Bodies")});
     bodiesRoot->setIcon(0, MakeCadIcon(QStringLiteral("folder"), 16));
@@ -898,6 +884,8 @@ void DesktopWorkspace::RefreshFromDocument() {
 
     bodiesRoot->setExpanded(true);
     featRoot->setExpanded(true);
+    auto* eop = new QTreeWidgetItem(modelBrowser_, {tr("——— End of Part ———")});
+    eop->setForeground(0, QColor(QStringLiteral("#dc2626")));
 }
 
 void DesktopWorkspace::PopulatePropertiesForSelection(const viewport::SelectionInfo& sel) {
@@ -1304,9 +1292,9 @@ void DesktopWorkspace::OnShowParameterTable() {
         emit StatusMessage(tr("fx Parameter Table unavailable for this session type."));
         return;
     }
-    QDialog dlg(this);
-    dlg.setWindowTitle(tr("fx Parameter Table (ExprTk)"));
-    dlg.resize(480, 320);
+    QDialog dlg(this, Qt::Tool | Qt::WindowStaysOnTopHint);
+    dlg.setWindowTitle(tr("Parameters (Always on Top)"));
+    dlg.resize(520, 340);
     auto* layout = new QVBoxLayout(&dlg);
     auto* table = new QTableWidget(&dlg);
     table->setColumnCount(3);
