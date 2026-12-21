@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(
     SPARK3D
-    VERSION 0.1.0
+    VERSION 0.7.0
     DESCRIPTION "Modular C++20 CAD/CAE platform with headless engine, VTK+OCCT viewport, and switchable Qt 6 UI"
     LANGUAGES C CXX
 )

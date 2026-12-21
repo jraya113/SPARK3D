@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to **SPARK3D** are documented in this file.
+
+## [v0.7.0] - 2026-12-20
+
+Release consolidation bump covering all features introduced from `v0.2.0` through `v0.6.0`, version alignment (`CMakeLists.txt` and `android/AndroidManifest.xml`), and pre-push hygiene verification (`42/42` CTest passing, zero skipped assertions, zero vendored upstream source).
+
+### Added & Changed Since Previous Release (`v0.6.0`)
+- Synchronized project version to `0.7.0` in `CMakeLists.txt` and `android/AndroidManifest.xml` (`versionCode="7"`, `versionName="0.7.0"`).
+- Added this `CHANGELOG.md` tracking milestone releases.
+- Verified clean Git working tree, clean pinned submodules (`external/libslvs`, `external/libdxfrw`), intact `vcpkg.json` and `tools-manifest.json`, and 100% passing headless test suite (`42/42`).
+
+### Dependency Manifests
+- `vcpkg.json` (pinned `builtin-baseline`): OpenCASCADE, VTK, Gmsh (thin overlay port with `ENABLE_MESH=ON`, `ENABLE_EIGEN=ON`), lib3mf, libharu, nlohmann-json, exprtk, gtest, whisper-cpp.
+- `tools-manifest.json`: pinned Qt 6, CalculiX (`ccx`), and OpenFOAM out-of-process binaries.
+- `.gitmodules`: unaltered `external/libslvs` and `external/libdxfrw` submodules.
+
+## [v0.6.0] - 2026-12-20
+- **Visualization & Scale (`/viewport`)**: VTK PBR materials (`anodized_aluminum`, `powder_coated_steel`, `brushed_stainless`, `polycarbonate`, `glass`), procedural HDRI image-based lighting (`vtkPBRIrradianceTexture`), and multi-threaded LOD culling (`EvaluateAssemblyLodParallel`) for 200+ instance assemblies.
+- **Automation & MCP (`/services/automation`, `/services/mcp`)**: ExprTk-backed iLogic-style `RuleEngine` for design-table sweeps, plus `automation_trade_study` MCP tool returning volume, mass, and estimated peak von Mises stress under `StdoutIsolationGuard`.
+- **UI**: Desktop **Visualize** ribbon tab and Tablet one-tap `Visualize` material/lighting drawer.
+- **Tests**: Added `tests/v060_tests.cpp` (`42/42` passing).
+
+## [v0.5.0] - 2026-12-20
+- **Sheet Metal (`/core/sheetmetal`)**: Base Face, Edge Flange, 180-deg Hem, Bend Relief (rectangular/round), analytical K-factor bend math, flat-pattern unfolding with bend tables, and 1:1 layered DXF export (`OUTLINE`, `BEND_UP`, `BEND_DOWN`) with out-of-process `libdxfrw` helper support.
+- **Surfacing (`/core/kernel`)**: `BoundaryPatch`, `LoftedSurface`, `TrimSurface`, `ExtendSurface`, `StitchSurfaces` (`BRepBuilderAPI_Sewing` + watertight solid conversion), and `ThickenSurface`.
+- **Associative 2D Drawings (`/core/io`, `/ui/desktop`)**: Multi-sheet `DrawingDocument` with orthographic, section, and detail views, centerlines, title blocks, associative dimensions updated via `UpdateDrawingDocument`, and multi-page PDF/SVG/DXF export.
+- **Tests**: Added `tests/v050_tests.cpp` (`39/39` passing).
+
+## [v0.4.0] - 2026-12-20
+- **Multi-Body & Assembly (`/core/assembly`)**: XCAF shared-prototype instancing, structured BOM extraction, Joints (`Rigid`, `Rotational`, `Slider`, `Cylindrical`) & Mates (`Mate`, `Flush`, `Angle`, `Tangent`) with DOF reporting, one-step Align, `BRepExtrema_DistShapeShape` clearance/interference checks, and ISO/ANSI Standard Fasteners generator.
+- **Presentation Integration (`/core/presentation`)**: `SyncFromAssemblyInstances` linking XCAF instanced components and BOM rows into work instructions.
+- **UI**: Desktop **Assemble** ribbon tab and Tablet one-tap `Align`.
+- **Tests**: Added `tests/v040_tests.cpp` (`36/36` passing).
+
+## [v0.3.0] - 2026-12-20
+- **Advanced Part & Direct Modeling (`/core/kernel`, `/core/document`)**: Hole Wizard, Shell, Rib, Draft, Loft with guides, 3D Sweep, rectangular/circular/mirror patterns, ExprTk `fx` Parameter Table, Move/Rotate/Offset Face, and `DeleteFaceAndHeal` via `BRepAlgoAPI_Defeaturing`.
+- **UI**: Desktop **3D Model** ribbon, `fx Params` dialog, native Win32 SpaceMouse Raw Input handler, and Tablet `Offset +2mm` / `Delete/Heal`.
+- **Tests**: Added `tests/v030_tests.cpp` (`32/32` passing).
+
+## [v0.2.0] - 2026-12-20
+- **Topological Naming & Sketching (`/core/document`, `/core/sketch`)**: Strengthened OCAF `TNaming` lineage, face-anchored sketches, associative `ProjectEdge`/`ProjectFaceBoundary`, construction geometry, rectangular/circular patterns, and 2D/3D DOF status reporting.
+- **Tests**: Verified `29/29` passing.
