@@ -3,6 +3,10 @@
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#ifdef SPARK3D_HAS_SKETCH
+#include "spark3d/sketch/parametric_sketch.hpp"
+#endif
+
 #include <QMainWindow>
 
 class QDoubleSpinBox;
@@ -55,6 +59,12 @@ private:
     void OnShowMbomBop();
     void OnPublishHtml();
     void OnPublishPdf();
+    void OnStartFaceSketch();
+    void OnProjectGeometry();
+    void OnToggleConstruction(bool checked);
+    void OnAddRectSketchPattern();
+    void OnAddCircularSketchPattern();
+    void UpdateSketchDofStatus();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
 
 protected:
@@ -75,7 +85,12 @@ private:
     QDoubleSpinBox* offsetSpin_ = nullptr;
     QDoubleSpinBox* filletSpin_ = nullptr;
     QDoubleSpinBox* chamferSpin_ = nullptr;
+    QLabel* dofStatusLabel_ = nullptr;
+    bool constructionMode_ = false;
     bool simulationShown_ = false;
+#ifdef SPARK3D_HAS_SKETCH
+    sketch::FaceSketch activeSketch_;
+#endif
 };
 
 } // namespace spark3d::ui::desktop

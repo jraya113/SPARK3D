@@ -17,6 +17,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QStatusBar>
 #include <QTabWidget>
 #include <QToolBar>
 #include <QTreeWidget>
@@ -118,15 +119,32 @@ void DesktopWorkspace::BuildRibbon() {
         MakeRibbonTab({btnBox, btnCyl, btnPushPull, btnFillet, btnChamfer, btnUndo, btnRedo}, this),
         tr("3D Model"));
 
-    // Sketch tab
-    auto* btnSketchPlane = new QPushButton(tr("Start 2D Sketch"), this);
+    // Sketch tab (v0.2.0: Face-Sketching, Project Geometry, Construction, Patterns, DOF)
+    auto* btnSketchPlane = new QPushButton(tr("Face Sketch"), this);
+    auto* btnProjectGeom = new QPushButton(tr("Project Geometry"), this);
+    auto* btnConstruction = new QPushButton(tr("Construction"), this);
+    btnConstruction->setCheckable(true);
+    auto* btnRectPattern = new QPushButton(tr("Rect Pattern"), this);
+    auto* btnCircPattern = new QPushButton(tr("Circular Pattern"), this);
     auto* btnCoincident = new QPushButton(tr("Coincident"), this);
-    auto* btnParallel = new QPushButton(tr("Parallel"), this);
-    auto* btnPerp = new QPushButton(tr("Perpendicular"), this);
     auto* btnDim = new QPushButton(tr("Dimension"), this);
+
+    connect(btnSketchPlane, &QPushButton::clicked, this, &DesktopWorkspace::OnStartFaceSketch);
+    connect(btnProjectGeom, &QPushButton::clicked, this, &DesktopWorkspace::OnProjectGeometry);
+    connect(btnConstruction, &QPushButton::toggled, this, &DesktopWorkspace::OnToggleConstruction);
+    connect(btnRectPattern, &QPushButton::clicked, this, &DesktopWorkspace::OnAddRectSketchPattern);
+    connect(btnCircPattern, &QPushButton::clicked, this, &DesktopWorkspace::OnAddCircularSketchPattern);
+
     ribbon_->addTab(
-        MakeRibbonTab({btnSketchPlane, btnCoincident, btnParallel, btnPerp, btnDim}, this),
+        MakeRibbonTab(
+            {btnSketchPlane, btnProjectGeom, btnConstruction, btnRectPattern, btnCircPattern,
+             btnCoincident, btnDim},
+            this),
         tr("Sketch"));
+
+    dofStatusLabel_ = new QLabel(tr("Sketch DOF: —"), this);
+    dofStatusLabel_->setStyleSheet(QStringLiteral("padding: 0 8px; color: #334155; font-weight: 600;"));
+    statusBar()->addPermanentWidget(dofStatusLabel_);
 
     // Inspect tab
     auto* btnFit = new QPushButton(tr("Fit All"), this);
@@ -592,6 +610,103 @@ void DesktopWorkspace::OnPublishPdf() {
         doc, file.toStdString());
     emit StatusMessage(res.ok ? tr("Exported printable PDF work instructions.")
                               : QString::fromStdString(res.error));
+#endif
+}
+
+void DesktopWorkspace::OnStartFaceSketch() {
+#ifdef SPARK3D_HAS_SKETCH
+    if (!viewport_) {
+        return;
+    }
+    const auto sel = viewport_->CurrentSelection();
+    if (sel.kind != viewport::SelectionKind::Face) {
+        emit StatusMessage(tr("Select a planar face first to start a Face Sketch."));
+        return;
+    }
+    std::string err;
+    if (!activeSketch_.AnchorToFace(session_, sel.bodyId, sel.subId, &err)) {
+        emit StatusMessage(QString::fromStdString(err));
+        return;
+    }
+    emit StatusMessage(tr("Face Sketch anchored to %1 (TNaming tracked).")
+                           .arg(QString::fromStdString(sel.subId)));
+    UpdateSketchDofStatus();
+#else
+    emit StatusMessage(tr("Sketch module (libslvs) not linked in this build."));
+#endif
+}
+
+void DesktopWorkspace::OnProjectGeometry() {
+#ifdef SPARK3D_HAS_SKETCH
+    if (!viewport_ || !activeSketch_.IsAnchored()) {
+        emit StatusMessage(tr("Start a Face Sketch before projecting geometry."));
+        return;
+    }
+    const auto sel = viewport_->CurrentSelection();
+    if (sel.kind == viewport::SelectionKind::Edge) {
+        std::string err;
+        if (activeSketch_.ProjectEdge(session_, sel.bodyId, sel.subId, &err)) {
+            emit StatusMessage(tr("Projected edge %1 as associative construction geometry.")
+                                   .arg(QString::fromStdString(sel.subId)));
+        } else {
+            emit StatusMessage(QString::fromStdString(err));
+        }
+    } else if (sel.kind == viewport::SelectionKind::Face) {
+        const int n = activeSketch_.ProjectFaceBoundary(session_, sel.bodyId, sel.subId);
+        emit StatusMessage(tr("Projected %1 boundary edge(s) from %2.")
+                               .arg(n)
+                               .arg(QString::fromStdString(sel.subId)));
+    } else {
+        emit StatusMessage(tr("Select an edge or face to project."));
+        return;
+    }
+    UpdateSketchDofStatus();
+#endif
+}
+
+void DesktopWorkspace::OnToggleConstruction(bool checked) {
+    constructionMode_ = checked;
+    emit StatusMessage(checked ? tr("Construction mode ON") : tr("Construction mode OFF"));
+}
+
+void DesktopWorkspace::OnAddRectSketchPattern() {
+#ifdef SPARK3D_HAS_SKETCH
+    if (!activeSketch_.IsAnchored()) {
+        emit StatusMessage(tr("Start a Face Sketch before creating a pattern."));
+        return;
+    }
+    const sketch::SketchSegment2D seed{{0.0, 0.0}, {10.0, 0.0}, constructionMode_};
+    activeSketch_.AddLine(seed.start, seed.end, seed.isConstruction);
+    activeSketch_.AddRectangularPattern(seed, 3, 2, 15.0, 10.0);
+    emit StatusMessage(tr("Added 3x2 rectangular sketch pattern."));
+    UpdateSketchDofStatus();
+#endif
+}
+
+void DesktopWorkspace::OnAddCircularSketchPattern() {
+#ifdef SPARK3D_HAS_SKETCH
+    if (!activeSketch_.IsAnchored()) {
+        emit StatusMessage(tr("Start a Face Sketch before creating a pattern."));
+        return;
+    }
+    const sketch::SketchSegment2D seed{{10.0, 0.0}, {16.0, 0.0}, constructionMode_};
+    activeSketch_.AddLine(seed.start, seed.end, seed.isConstruction);
+    activeSketch_.AddCircularPattern({0.0, 0.0}, seed, 6, 360.0);
+    emit StatusMessage(tr("Added 6-instance circular sketch pattern."));
+    UpdateSketchDofStatus();
+#endif
+}
+
+void DesktopWorkspace::UpdateSketchDofStatus() {
+#ifdef SPARK3D_HAS_SKETCH
+    if (!dofStatusLabel_ || !activeSketch_.IsAnchored()) {
+        return;
+    }
+    const auto res = activeSketch_.Solve();
+    dofStatusLabel_->setText(
+        tr("Sketch DOF: %1 (%2)")
+            .arg(QString::fromLatin1(sketch::DofStatusLabel(res.dofStatus)))
+            .arg(res.dof));
 #endif
 }
 

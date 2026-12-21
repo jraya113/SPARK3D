@@ -136,6 +136,11 @@ Item {
             // Face-specific actions
             Button {
                 visible: tabletBridge.selectionKind === "face"
+                text: "Sketch"
+                onClicked: tabletBridge.sketchOnFace()
+            }
+            Button {
+                visible: tabletBridge.selectionKind === "face"
                 text: "Push +5mm"
                 onClicked: tabletBridge.pushPullSelected(5.0)
             }
@@ -148,6 +153,11 @@ Item {
             // Edge-specific actions
             Button {
                 visible: tabletBridge.selectionKind === "edge"
+                text: "Project"
+                onClicked: tabletBridge.projectSelected()
+            }
+            Button {
+                visible: tabletBridge.selectionKind === "edge"
                 text: "Fillet 2mm"
                 onClicked: tabletBridge.filletSelected(2.0)
             }
@@ -157,9 +167,58 @@ Item {
                 onClicked: tabletBridge.chamferSelected(2.0)
             }
 
+            // Quick touch/stylus dimension entry
+            SpinBox {
+                id: quickDimSpin
+                visible: tabletBridge.selectionKind !== "none"
+                from: 1
+                to: 100
+                value: 5
+                editable: true
+            }
+            Button {
+                visible: tabletBridge.selectionKind !== "none"
+                text: "Apply mm"
+                onClicked: tabletBridge.applyQuickDimension(quickDimSpin.value)
+            }
+
             Button {
                 text: "Clear"
                 onClicked: tabletBridge.clearSelection()
+            }
+        }
+    }
+
+    // Floating smart-snap / auto-constraint & DOF badge (top-right)
+    Rectangle {
+        visible: tabletBridge.activeInference.length > 0 || tabletBridge.dofStatus !== "—"
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 18
+        height: 36
+        width: snapRow.implicitWidth + 24
+        radius: 18
+        color: "#e61e293b"
+        border.color: "#3d82f6"
+        border.width: 1
+
+        RowLayout {
+            id: snapRow
+            anchors.centerIn: parent
+            spacing: 8
+
+            Label {
+                visible: tabletBridge.activeInference.length > 0
+                text: "Snap: " + tabletBridge.activeInference
+                color: "#60a5fa"
+                font.pixelSize: 12
+                font.bold: true
+            }
+            Label {
+                visible: tabletBridge.dofStatus !== "—"
+                text: "DOF: " + tabletBridge.dofStatus
+                color: "#f8fafc"
+                font.pixelSize: 12
             }
         }
     }

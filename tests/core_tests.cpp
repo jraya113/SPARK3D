@@ -2,6 +2,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #ifdef SPARK3D_HAS_SKETCH
+#include "spark3d/sketch/parametric_sketch.hpp"
 #include "spark3d/sketch/sketch_solver.hpp"
 #endif
 
@@ -440,6 +441,154 @@ TEST(SketchTest, SolvesTangentAnd3DDistanceConstraints) {
     const Vec3 p = solver.GetPoint3D(q1);
     const double dist = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
     EXPECT_NEAR(dist, 9.0, kLenTol);
+}
+
+TEST(V020SketchAndTNamingTest, FaceSketchUpdatesWhenParentFaceMovesAndProjectedEdgesStayAssociative) {
+    DocumentSession session;
+    FeatureNode box;
+    box.id = "base_box";
+    box.type = FeatureType::Box;
+    box.outputBodyId = "body_1";
+    box.parameters = {{"dx", 20.0}, {"dy", 10.0}, {"dz", 10.0}};
+    ASSERT_TRUE(session.AddFeature(box).ok);
+
+    const std::string topFaceId = FindTopFaceId(session, "body_1");
+    ASSERT_FALSE(topFaceId.empty());
+
+    // Anchor a FaceSketch to the top planar face via TNaming.
+    spark3d::sketch::FaceSketch sketch;
+    std::string err;
+    ASSERT_TRUE(sketch.AnchorToFace(session, "body_1", topFaceId, &err)) << err;
+    EXPECT_TRUE(sketch.IsAnchored());
+    EXPECT_NEAR(sketch.Plane().origin.z, 10.0, kLenTol);
+
+    // Project all boundary edges of the top face as associative construction geometry.
+    const int projectedCount = sketch.ProjectFaceBoundary(session, "body_1", topFaceId);
+    EXPECT_EQ(projectedCount, 4);
+    for (const auto& pe : sketch.ProjectedEdges()) {
+        EXPECT_TRUE(pe.valid);
+        EXPECT_TRUE(pe.isConstruction);
+    }
+
+    // Move the parent face upward via parametric SetParameter (dz: 10 -> 25).
+    ASSERT_TRUE(session.SetParameter("base_box", "dz", 25.0).ok);
+    ASSERT_TRUE(sketch.UpdateFromSession(session, &err)) << err;
+    EXPECT_NEAR(sketch.Plane().origin.z, 25.0, kLenTol);
+    for (const auto& pe : sketch.ProjectedEdges()) {
+        EXPECT_TRUE(pe.valid);
+        const auto worldStart = sketch.PlaneToWorld(pe.start);
+        EXPECT_NEAR(worldStart.z, 25.0, kLenTol);
+    }
+
+    // Also verify PushPullFace moves the anchored sketch plane consistently.
+    ASSERT_TRUE(sketch.AnchorToFace(session, "body_1", FindTopFaceId(session, "body_1"), &err)) << err;
+    ASSERT_TRUE(session.PushPullFace("body_1", topFaceId, 5.0).ok);
+    ASSERT_TRUE(sketch.UpdateFromSession(session, &err)) << err;
+    EXPECT_NEAR(sketch.Plane().origin.z, 30.0, kLenTol);
+}
+
+TEST(V020SketchAndTNamingTest, DownstreamFilletsAndBoundaryGroupsSurviveUpstreamDimensionChange) {
+    DocumentSession session;
+    FeatureNode box;
+    box.id = "base_box";
+    box.type = FeatureType::Box;
+    box.outputBodyId = "body_1";
+    box.parameters = {{"dx", 20.0}, {"dy", 15.0}, {"dz", 10.0}};
+    ASSERT_TRUE(session.AddFeature(box).ok);
+
+    const std::string topFaceId = FindTopFaceId(session, "body_1");
+    ASSERT_FALSE(topFaceId.empty());
+    ASSERT_TRUE(session.AssignBoundaryGroup("TOP_LOAD", "body_1", {topFaceId}));
+
+    // Pick a vertical edge (length 10 mm) and apply a downstream 1.5 mm fillet.
+    std::string edgeId;
+    for (const auto& e : session.ListEdges("body_1")) {
+        if (e.info.bounds.SizeZ() > 9.0) {
+            edgeId = e.id;
+            break;
+        }
+    }
+    ASSERT_FALSE(edgeId.empty());
+    ASSERT_TRUE(session.FilletEdges("body_1", {edgeId}, 1.5).ok);
+    ASSERT_TRUE(session.ValidateBody("body_1").isValid);
+    const double volBefore = session.GetBodyVolume("body_1").value;
+    EXPECT_LT(volBefore, 20.0 * 15.0 * 10.0);
+
+    // Upstream dimension change: double box height (dz: 10 -> 20).
+    // Both the downstream fillet and the Gmsh boundary group must survive via TNaming.
+    const CommandResult rebuild = session.SetParameter("base_box", "dz", 20.0);
+    ASSERT_TRUE(rebuild.ok) << rebuild.error;
+    EXPECT_TRUE(session.ValidateBody("body_1").isValid);
+
+    const double volAfter = session.GetBodyVolume("body_1").value;
+    const double unfilletedAfter = 20.0 * 15.0 * 20.0;
+    EXPECT_LT(volAfter, unfilletedAfter); // fillet survived rebuild
+    EXPECT_GT(volAfter, volBefore);
+
+    const auto bcIndices = session.ResolveBoundaryFaceIndices("TOP_LOAD");
+    ASSERT_EQ(bcIndices.size(), 1U);
+    const auto topPlane = session.GetFacePlane("body_1", topFaceId);
+    ASSERT_TRUE(topPlane.ok) << topPlane.error;
+    EXPECT_NEAR(topPlane.value.origin.z, 20.0, kLenTol);
+}
+
+TEST(V020SketchAndTNamingTest, ConstructionPatternsDofStatusAndAutoConstraintInference) {
+    using spark3d::sketch::DofStatus;
+    using spark3d::sketch::InferredConstraintKind;
+
+    spark3d::sketch::SketchSolver solver;
+    const auto wp = solver.AddWorkplane({0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0});
+    const auto p0 = solver.AddPoint2D(wp, 0.0, 0.0);
+    const auto p1 = solver.AddPoint2D(wp, 10.0, 0.0);
+    const auto ln = solver.AddLine2D(wp, p0, p1, /*isConstruction=*/true);
+    EXPECT_TRUE(solver.IsEntityConstruction(ln));
+    solver.SetEntityConstruction(ln, false);
+    EXPECT_FALSE(solver.IsEntityConstruction(ln));
+    solver.SetEntityConstruction(ln, true);
+    EXPECT_TRUE(solver.IsEntityConstruction(ln));
+
+    // Under-constrained before fixing / dimensioning.
+    const auto under = solver.Solve();
+    EXPECT_TRUE(under.Ok());
+    EXPECT_EQ(under.dofStatus, DofStatus::UnderConstrained);
+    EXPECT_GT(under.dof, 0);
+
+    // Fully constrained after fixing p0, horizontal, and length = 10.
+    solver.AddFixedPoint(p0, wp);
+    solver.AddHorizontal(ln, wp);
+    solver.AddDistance(p0, p1, 10.0, wp);
+    const auto full = solver.Solve();
+    EXPECT_TRUE(full.Ok());
+    EXPECT_EQ(full.dofStatus, DofStatus::FullyConstrained);
+    EXPECT_EQ(full.dof, 0);
+
+    // Over-constrained after adding a conflicting length = 25.
+    solver.AddDistance(p0, p1, 25.0, wp);
+    const auto over = solver.Solve();
+    EXPECT_EQ(over.dofStatus, DofStatus::OverConstrained);
+
+    // Rectangular (3x2 = 5 new copies) and circular (4 instances) patterns.
+    solver.Clear();
+    const auto wp2 = solver.AddWorkplane({0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0});
+    const auto s0 = solver.AddPoint2D(wp2, 0.0, 0.0);
+    const auto s1 = solver.AddPoint2D(wp2, 5.0, 0.0);
+    const auto rectPat = solver.AddRectangularPattern2D(wp2, s0, s1, 3, 2, 10.0, 8.0, true);
+    EXPECT_EQ(rectPat.lines.size(), 5U);
+    EXPECT_TRUE(solver.IsEntityConstruction(rectPat.lines.front()));
+    const auto circPat = solver.AddCircularPattern2D(wp2, {0.0, 0.0}, {10.0, 0.0}, {12.0, 0.0}, 4);
+    EXPECT_EQ(circPat.lines.size(), 4U);
+
+    // Auto-constraint inference (Horizontal, Vertical, Tangent, Concentric).
+    spark3d::sketch::FaceSketch fs;
+    fs.AddCircle({20.0, 20.0}, 5.0);
+    EXPECT_EQ(fs.InferAutoConstraints({0.0, 0.0}, {10.0, 0.2}, 0.5).kind,
+              InferredConstraintKind::Horizontal);
+    EXPECT_EQ(fs.InferAutoConstraints({0.0, 0.0}, {0.1, 10.0}, 0.5).kind,
+              InferredConstraintKind::Vertical);
+    EXPECT_EQ(fs.InferAutoConstraints({20.2, 19.9}, {30.0, 25.0}, 0.5).kind,
+              InferredConstraintKind::Concentric);
+    EXPECT_EQ(fs.InferAutoConstraints({10.0, 25.1}, {30.0, 25.1}, 0.5).kind,
+              InferredConstraintKind::Tangent);
 }
 #endif
 

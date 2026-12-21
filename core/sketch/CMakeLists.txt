@@ -1,5 +1,6 @@
 add_library(spark3d_sketch STATIC
     src/sketch_solver.cpp
+    src/parametric_sketch.cpp
 )
 add_library(spark3d::sketch ALIAS spark3d_sketch)
 
@@ -17,6 +18,7 @@ target_link_libraries(spark3d_sketch
     PUBLIC
         spark3d_compile_options
         spark3d::kernel
+        spark3d::document
     PRIVATE
         spark3d_libslvs_imported
 )

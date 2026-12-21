@@ -30,4 +30,9 @@ if(TARGET spark3d::presentation)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::presentation spark3d::io)
 endif()
 
+if(TARGET spark3d::sketch)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)
+    target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)
+endif()
+
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)

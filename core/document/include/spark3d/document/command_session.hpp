@@ -75,6 +75,18 @@ public:
     [[nodiscard]] virtual std::optional<int> ResolveEdgeIndex(
         std::string_view bodyId,
         std::string_view edgeId) const = 0;
+    [[nodiscard]] virtual kernel::Result<kernel::Plane3> GetFacePlane(
+        std::string_view bodyId,
+        std::string_view faceId) const = 0;
+
+    // --- TNaming-backed Gmsh boundary group bindings ---
+    virtual bool AssignBoundaryGroup(
+        std::string_view groupName,
+        std::string_view bodyId,
+        const std::vector<std::string>& faceIds) = 0;
+    [[nodiscard]] virtual std::vector<BoundaryGroupBinding> ListBoundaryGroups() const = 0;
+    [[nodiscard]] virtual std::vector<int> ResolveBoundaryFaceIndices(
+        std::string_view groupName) const = 0;
 
     [[nodiscard]] virtual kernel::ValidationReport ValidateBody(
         std::string_view bodyId) const = 0;

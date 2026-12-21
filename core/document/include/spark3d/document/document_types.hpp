@@ -53,16 +53,34 @@ struct BodySummary {
     kernel::BoundingBox bounds{};
 };
 
+enum class TopoRole {
+    Generated,
+    Modified,
+    Split,
+};
+
 struct FaceRef {
-    std::string id;          // Stable ID, e.g. "body_1/face/0"
-    int currentIndex = -1;   // Current OCCT TopExp index
+    std::string id;               // Persistent deterministic TNaming ID, e.g. "body_1/face/0"
+    std::string parentId;         // Parent ID when Split (e.g. "body_1/face/0" -> "body_1/face/0.s0")
+    std::string sourceFeatureId;  // Feature ID that last generated/modified/split this face
+    TopoRole role = TopoRole::Generated;
+    int currentIndex = -1;        // Current OCCT TopExp index
     kernel::FaceInfo info{};
 };
 
 struct EdgeRef {
-    std::string id;          // Stable ID, e.g. "body_1/edge/0"
-    int currentIndex = -1;   // Current OCCT TopExp index
+    std::string id;               // Persistent deterministic TNaming ID, e.g. "body_1/edge/0"
+    std::string parentId;         // Parent ID when Split
+    std::string sourceFeatureId;  // Feature ID that last generated/modified/split this edge
+    TopoRole role = TopoRole::Generated;
+    int currentIndex = -1;        // Current OCCT TopExp index
     kernel::EdgeInfo info{};
+};
+
+struct BoundaryGroupBinding {
+    std::string groupName;
+    std::string bodyId;
+    std::vector<std::string> faceIds;
 };
 
 struct CommandResult {

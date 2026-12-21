@@ -3,6 +3,10 @@
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#ifdef SPARK3D_HAS_SKETCH
+#include "spark3d/sketch/parametric_sketch.hpp"
+#endif
+
 #include <QObject>
 #include <QString>
 #include <QWidget>
@@ -18,6 +22,9 @@ class TabletBridge : public QObject {
     Q_PROPERTY(QString selectionKind READ SelectionKindString NOTIFY SelectionUpdated)
     Q_PROPERTY(QString selectionLabel READ SelectionLabel NOTIFY SelectionUpdated)
     Q_PROPERTY(QString toastMessage READ ToastMessage NOTIFY ToastUpdated)
+    Q_PROPERTY(QString activeInference READ ActiveInference NOTIFY SketchStateUpdated)
+    Q_PROPERTY(QString dofStatus READ DofStatusString NOTIFY SketchStateUpdated)
+    Q_PROPERTY(bool constructionMode READ ConstructionMode WRITE SetConstructionMode NOTIFY SketchStateUpdated)
 
 public:
     explicit TabletBridge(document::ICommandSession& session, QObject* parent = nullptr);
@@ -28,6 +35,10 @@ public:
     [[nodiscard]] QString SelectionKindString() const;
     [[nodiscard]] QString SelectionLabel() const;
     [[nodiscard]] QString ToastMessage() const;
+    [[nodiscard]] QString ActiveInference() const { return activeInference_; }
+    [[nodiscard]] QString DofStatusString() const { return dofStatus_; }
+    [[nodiscard]] bool ConstructionMode() const { return constructionMode_; }
+    void SetConstructionMode(bool enabled);
 
     Q_INVOKABLE void handleTap(int x, int y);
     Q_INVOKABLE void handleOrbitDrag(double dx, double dy);
@@ -35,6 +46,10 @@ public:
     Q_INVOKABLE void pushPullSelected(double offsetMm);
     Q_INVOKABLE void filletSelected(double radiusMm);
     Q_INVOKABLE void chamferSelected(double distanceMm);
+    Q_INVOKABLE void sketchOnFace();
+    Q_INVOKABLE void projectSelected();
+    Q_INVOKABLE void inferSketchSnap(double x1, double y1, double x2, double y2);
+    Q_INVOKABLE void applyQuickDimension(double valueMm);
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
@@ -45,6 +60,7 @@ public:
 signals:
     void SelectionUpdated();
     void ToastUpdated();
+    void SketchStateUpdated();
     void DocumentMutated();
     void StatusMessage(const QString& message);
 
@@ -55,6 +71,12 @@ private:
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_{};
     QString toast_;
+    QString activeInference_;
+    QString dofStatus_ = QStringLiteral("—");
+    bool constructionMode_ = false;
+#ifdef SPARK3D_HAS_SKETCH
+    sketch::FaceSketch activeSketch_;
+#endif
 };
 
 /// Shapr3D-style minimalist Qt Quick workspace hosting the shared full-bleed

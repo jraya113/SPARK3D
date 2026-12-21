@@ -146,13 +146,89 @@ void TabletBridge::requestRemoteCaeInfo() {
     ShowToast(tr("CAE analysis offloads to remote Docker solver worker (/services/cloud)."));
 }
 
+void TabletBridge::SetConstructionMode(bool enabled) {
+    if (constructionMode_ != enabled) {
+        constructionMode_ = enabled;
+        emit SketchStateUpdated();
+    }
+}
+
+void TabletBridge::sketchOnFace() {
+#ifdef SPARK3D_HAS_SKETCH
+    if (selection_.kind != viewport::SelectionKind::Face) {
+        ShowToast(tr("Tap a planar face to start a sketch."));
+        return;
+    }
+    std::string err;
+    if (!activeSketch_.AnchorToFace(session_, selection_.bodyId, selection_.subId, &err)) {
+        ShowToast(QString::fromStdString(err));
+        return;
+    }
+    const auto res = activeSketch_.Solve();
+    dofStatus_ = tr("%1 (%2)")
+                     .arg(QString::fromLatin1(sketch::DofStatusLabel(res.dofStatus)))
+                     .arg(res.dof);
+    emit SketchStateUpdated();
+    ShowToast(tr("Sketch anchored to %1").arg(QString::fromStdString(selection_.subId)));
+#else
+    ShowToast(tr("Sketch solver not linked."));
+#endif
+}
+
+void TabletBridge::projectSelected() {
+#ifdef SPARK3D_HAS_SKETCH
+    if (!activeSketch_.IsAnchored()) {
+        ShowToast(tr("Tap a face and start a sketch first."));
+        return;
+    }
+    if (selection_.kind == viewport::SelectionKind::Edge) {
+        std::string err;
+        if (activeSketch_.ProjectEdge(session_, selection_.bodyId, selection_.subId, &err)) {
+            const auto res = activeSketch_.Solve();
+            dofStatus_ = tr("%1 (%2)")
+                             .arg(QString::fromLatin1(sketch::DofStatusLabel(res.dofStatus)))
+                             .arg(res.dof);
+            emit SketchStateUpdated();
+            ShowToast(tr("Projected %1").arg(QString::fromStdString(selection_.subId)));
+        } else {
+            ShowToast(QString::fromStdString(err));
+        }
+    } else if (selection_.kind == viewport::SelectionKind::Face) {
+        const int n = activeSketch_.ProjectFaceBoundary(session_, selection_.bodyId, selection_.subId);
+        ShowToast(tr("Projected %1 edge(s)").arg(n));
+    }
+#endif
+}
+
+void TabletBridge::inferSketchSnap(double x1, double y1, double x2, double y2) {
+#ifdef SPARK3D_HAS_SKETCH
+    const auto inf = activeSketch_.InferAutoConstraints({x1, y1}, {x2, y2});
+    activeInference_ = QString::fromStdString(inf.label);
+    emit SketchStateUpdated();
+#else
+    (void)x1; (void)y1; (void)x2; (void)y2;
+#endif
+}
+
+void TabletBridge::applyQuickDimension(double valueMm) {
+    if (selection_.kind == viewport::SelectionKind::Face) {
+        pushPullSelected(valueMm);
+    } else if (selection_.kind == viewport::SelectionKind::Edge) {
+        filletSelected(std::abs(valueMm));
+    } else {
+        ShowToast(tr("Dimension %1 mm queued").arg(valueMm));
+    }
+}
+
 TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* parent)
-    : QWidget(parent),
-      bridge_(new TabletBridge(session, this)) {
+    : QWidget(parent) {
+    Q_INIT_RESOURCE(tablet_resources);
 #if defined(SPARK3D_HAS_QUICK_VTK)
     qmlRegisterType<QuickVtkViewport>("Spark3D.Viewport", 1, 0, "SparkQuickVtkViewport");
 #endif
+    // Construct qmlOverlay_ before bridge_ so Qt destroys QML bindings before TabletBridge.
     qmlOverlay_ = new QQuickWidget(this);
+    bridge_ = new TabletBridge(session, this);
     qmlOverlay_->setResizeMode(QQuickWidget::SizeRootObjectToView);
 #if (defined(__ANDROID__) || defined(SPARK3D_USE_QUICK_VTK_VIEWPORT)) && defined(SPARK3D_HAS_QUICK_VTK)
     qmlOverlay_->setClearColor(Qt::black);

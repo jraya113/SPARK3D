@@ -70,6 +70,17 @@ public:
     [[nodiscard]] std::optional<int> ResolveEdgeIndex(
         std::string_view bodyId,
         std::string_view edgeId) const override;
+    [[nodiscard]] kernel::Result<kernel::Plane3> GetFacePlane(
+        std::string_view bodyId,
+        std::string_view faceId) const override;
+
+    bool AssignBoundaryGroup(
+        std::string_view groupName,
+        std::string_view bodyId,
+        const std::vector<std::string>& faceIds) override;
+    [[nodiscard]] std::vector<BoundaryGroupBinding> ListBoundaryGroups() const override;
+    [[nodiscard]] std::vector<int> ResolveBoundaryFaceIndices(
+        std::string_view groupName) const override;
 
     [[nodiscard]] kernel::ValidationReport ValidateBody(
         std::string_view bodyId) const override;

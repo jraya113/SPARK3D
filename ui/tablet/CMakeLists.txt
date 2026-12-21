@@ -32,6 +32,11 @@ target_link_libraries(spark3d_ui_tablet
         Qt6::QuickWidgets
 )
 
+if(TARGET spark3d::sketch)
+    target_compile_definitions(spark3d_ui_tablet PUBLIC SPARK3D_HAS_SKETCH=1)
+    target_link_libraries(spark3d_ui_tablet PUBLIC spark3d::sketch)
+endif()
+
 if(VTK_GUISupportQtQuick_FOUND)
     target_sources(spark3d_ui_tablet PRIVATE
         include/spark3d/ui/tablet/quick_vtk_viewport.hpp

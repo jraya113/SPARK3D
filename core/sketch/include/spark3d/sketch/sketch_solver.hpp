@@ -20,8 +20,27 @@ enum class SolveStatus {
     TooManyUnknowns,
 };
 
+enum class DofStatus {
+    UnderConstrained,
+    FullyConstrained,
+    OverConstrained,
+};
+
+[[nodiscard]] inline const char* DofStatusLabel(DofStatus s) noexcept {
+    switch (s) {
+    case DofStatus::UnderConstrained:
+        return "Under-constrained";
+    case DofStatus::FullyConstrained:
+        return "Fully constrained";
+    case DofStatus::OverConstrained:
+        return "Over-constrained";
+    }
+    return "Unknown";
+}
+
 struct SolveResult {
     SolveStatus status = SolveStatus::Inconsistent;
+    DofStatus dofStatus = DofStatus::UnderConstrained;
     int dof = -1;
     std::vector<ConstraintId> failedConstraints;
     std::string message;
@@ -55,10 +74,55 @@ public:
     // --- Entities ---
     EntityId AddPoint2D(EntityId workplane, double u, double v);
     EntityId AddPoint3D(double x, double y, double z);
-    EntityId AddLine2D(EntityId workplane, EntityId ptA, EntityId ptB);
-    EntityId AddLine3D(EntityId ptA, EntityId ptB);
-    EntityId AddCircle2D(EntityId workplane, EntityId centerPt, double radius);
-    EntityId AddArc2D(EntityId workplane, EntityId centerPt, EntityId startPt, EntityId endPt);
+    EntityId AddLine2D(
+        EntityId workplane,
+        EntityId ptA,
+        EntityId ptB,
+        bool isConstruction = false);
+    EntityId AddLine3D(EntityId ptA, EntityId ptB, bool isConstruction = false);
+    EntityId AddCircle2D(
+        EntityId workplane,
+        EntityId centerPt,
+        double radius,
+        bool isConstruction = false);
+    EntityId AddArc2D(
+        EntityId workplane,
+        EntityId centerPt,
+        EntityId startPt,
+        EntityId endPt,
+        bool isConstruction = false);
+
+    // --- Construction geometry flags ---
+    void SetEntityConstruction(EntityId entity, bool isConstruction);
+    [[nodiscard]] bool IsEntityConstruction(EntityId entity) const;
+
+    // --- Parametric sketch patterns ---
+    struct PatternResult2D {
+        std::vector<EntityId> points;
+        std::vector<EntityId> lines;
+        std::vector<ConstraintId> constraints;
+    };
+
+    /// Creates a rectangular 2D pattern of copies of `seedLine` (cols x rows).
+    PatternResult2D AddRectangularPattern2D(
+        EntityId workplane,
+        EntityId seedStartPt,
+        EntityId seedEndPt,
+        int cols,
+        int rows,
+        double spacingU,
+        double spacingV,
+        bool isConstruction = false);
+
+    /// Creates a circular 2D pattern of `count` copies of a point/segment around `center`.
+    PatternResult2D AddCircularPattern2D(
+        EntityId workplane,
+        const kernel::Vec2& center,
+        const kernel::Vec2& seedStart,
+        const kernel::Vec2& seedEnd,
+        int count,
+        double totalAngleDegrees = 360.0,
+        bool isConstruction = false);
 
     // --- Constraints ---
     ConstraintId AddCoincident(EntityId entityA, EntityId entityB, EntityId workplane = 0);
