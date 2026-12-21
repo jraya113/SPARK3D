@@ -26,6 +26,10 @@ endif()
 # Build options
 # ------------------------------------------------------------------------------
 option(SPARK3D_BUILD_UI "Build Qt 6 viewport and desktop/tablet/shell targets" ON)
+option(SPARK3D_DEFAULT_TABLET_MODE
+    "Launch Tablet (Shapr3D QML) mode by default instead of Desktop (Inventor) mode"
+    OFF
+)
 option(SPARK3D_BUILD_TESTS "Build GoogleTest headless regression tests" ON)
 option(SPARK3D_BUILD_EXTERNAL_SOLVERS
     "Configure unaltered /external submodules (libslvs, standalone GPLv2 libdxfrw CLI helper) via ExternalProject"

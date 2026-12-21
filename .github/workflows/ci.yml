@@ -1,0 +1,120 @@
+name: SPARK3D Upgrade-Safety CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  VCPKG_BINARY_SOURCES: "clear;x-gha,readwrite"
+
+jobs:
+  windows-msvc:
+    name: Windows x64 (MSVC / Ninja)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Export GitHub Actions cache env
+        uses: actions/github-script@v7
+        with:
+          script: |
+            core.exportVariable('ACTIONS_CACHE_URL', process.env.ACTIONS_CACHE_URL || '');
+            core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
+
+      - name: Setup MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Verify vcpkg.json manifest baseline & configure
+        run: |
+          if (-not $env:VCPKG_ROOT) { $env:VCPKG_ROOT = "C:\vcpkg" }
+          cmake --preset windows-msvc-release -DVCPKG_MANIFEST_INSTALL=OFF -DSPARK3D_BUILD_UI=OFF
+          vcpkg install --dry-run --triplet x64-windows --x-install-root build/vcpkg_dryrun
+
+      - name: Build & test headless core + services
+        run: |
+          cmake --preset windows-msvc-release -DSPARK3D_BUILD_UI=OFF -DSPARK3D_BUILD_TESTS=ON
+          cmake --build --preset windows-msvc-release
+          ctest --test-dir build/windows-msvc-release --output-on-failure
+
+      - name: Verify zero Qt headers in /core
+        shell: pwsh
+        run: |
+          $hits = Get-ChildItem core -Recurse -Include *.h,*.hpp,*.cpp,CMakeLists.txt |
+            Select-String -Pattern '#include\s*<Q(?!uantity_)|Qt6::|find_package\s*\(\s*Qt'
+          if ($hits) {
+            $hits | ForEach-Object { Write-Error "$($_.Path):$($_.LineNumber): $($_.Line)" }
+            exit 1
+          }
+
+  linux:
+    name: Linux x64 (${{ matrix.compiler }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Linux build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config curl zip unzip tar clang \
+            libgl1-mesa-dev libglu1-mesa-dev libxkbcommon-dev \
+            libx11-dev libxt-dev libfontconfig1-dev
+
+      - name: Bootstrap vcpkg
+        run: |
+          if [ ! -d "$RUNNER_TEMP/vcpkg" ]; then
+            git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+            "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          fi
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+
+      - name: Configure, build, and test (${{ matrix.compiler }})
+        run: |
+          cmake --preset linux-${{ matrix.compiler }}-release \
+            -DSPARK3D_BUILD_UI=OFF \
+            -DSPARK3D_BUILD_TESTS=ON
+          cmake --build --preset linux-${{ matrix.compiler }}-release
+          ctest --test-dir build/linux-${{ matrix.compiler }}-release --output-on-failure
+
+  android-arm64:
+    name: Android arm64-v8a (NDK API 24+ / GLES)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27c
+          local-cache: true
+
+      - name: Bootstrap vcpkg
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=${{ steps.ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
+
+      - name: Validate Android arm64-v8a GLES preset & manifest
+        run: |
+          cmake --preset android-arm64-release -DVCPKG_MANIFEST_INSTALL=OFF -DSPARK3D_BUILD_UI=OFF
+          "$VCPKG_ROOT/vcpkg" install --dry-run --triplet arm64-android \
+            --x-install-root build/vcpkg_android_dryrun \
+            --x-manifest-root .

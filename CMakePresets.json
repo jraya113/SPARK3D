@@ -112,8 +112,14 @@
         "VCPKG_TARGET_TRIPLET": "arm64-android",
         "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "$env{ANDROID_NDK_ROOT}/build/cmake/android.toolchain.cmake",
         "ANDROID_ABI": "arm64-v8a",
-        "ANDROID_PLATFORM": "android-26",
+        "ANDROID_PLATFORM": "android-24",
         "ANDROID_STL": "c++_shared",
+        "USE_GLES2": true,
+        "USE_VTK": true,
+        "VTK_OPENGL_USE_GLES": true,
+        "VTK_MODULE_ENABLE_VTK_GUISupportQtQuick": "YES",
+        "SPARK3D_DEFAULT_TABLET_MODE": true,
+        "SPARK3D_ENABLE_LOCAL_SOLVERS": false,
         "SPARK3D_BUILD_TESTS": false
       }
     },

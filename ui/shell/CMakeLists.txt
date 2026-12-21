@@ -29,3 +29,7 @@ target_link_libraries(spark3d_app
 )
 
 target_compile_features(spark3d_app PRIVATE cxx_std_20)
+
+if(ANDROID OR SPARK3D_DEFAULT_TABLET_MODE)
+    target_compile_definitions(spark3d_app PRIVATE SPARK3D_DEFAULT_TABLET_MODE=1)
+endif()

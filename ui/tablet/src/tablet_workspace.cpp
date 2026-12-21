@@ -1,5 +1,10 @@
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 
+#if defined(SPARK3D_HAS_QUICK_VTK)
+#include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
+#include <QQmlEngine>
+#endif
+
 #include <QQmlContext>
 #include <QQuickWidget>
 #include <QResizeEvent>
@@ -140,6 +145,9 @@ void TabletBridge::viewIsometric() {
 TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* parent)
     : QWidget(parent),
       bridge_(new TabletBridge(session, this)) {
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    qmlRegisterType<QuickVtkViewport>("Spark3D.Viewport", 1, 0, "SparkQuickVtkViewport");
+#endif
     qmlOverlay_ = new QQuickWidget(this);
     qmlOverlay_->setResizeMode(QQuickWidget::SizeRootObjectToView);
     qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop);

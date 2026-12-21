@@ -40,7 +40,11 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
             this, [this](const QString& msg) { statusBar()->showMessage(msg, 5000); });
 
     SeedTestSolid();
+#if defined(__ANDROID__) || defined(SPARK3D_DEFAULT_TABLET_MODE)
+    SetMode(UiMode::Tablet);
+#else
     SetMode(UiMode::Desktop);
+#endif
     SyncAllViews();
     viewport_->SetStandardView(viewport::StandardView::Isometric);
     statusBar()->showMessage(
