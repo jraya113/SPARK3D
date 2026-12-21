@@ -6,3 +6,8 @@ add_subdirectory(document)
 if(TARGET spark3d_libslvs_imported)
     add_subdirectory(sketch)
 endif()
+
+# Optional I/O pipeline when lib3mf, unofficial-libharu, and nlohmann_json are available.
+if(lib3mf_FOUND AND unofficial-libharu_FOUND AND nlohmann_json_FOUND)
+    add_subdirectory(io)
+endif()

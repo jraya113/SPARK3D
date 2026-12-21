@@ -1,0 +1,356 @@
+#include "spark3d/io/io_pipeline.hpp"
+
+#include "spark3d/kernel/kernel_adapter.hpp"
+
+#include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
+#include <IFSelect_ReturnStatus.hxx>
+#include <IGESCAFControl_Reader.hxx>
+#include <IGESCAFControl_Writer.hxx>
+#include <Interface_Static.hxx>
+#include <NCollection_Sequence.hxx>
+#include <Quantity_Color.hxx>
+#include <Quantity_ColorRGBA.hxx>
+#include <STEPCAFControl_Reader.hxx>
+#include <STEPCAFControl_Writer.hxx>
+#include <Standard_Failure.hxx>
+#include <TCollection_AsciiString.hxx>
+#include <TCollection_ExtendedString.hxx>
+#include <TDataStd_Name.hxx>
+#include <TDF_Label.hxx>
+#include <TDocStd_Document.hxx>
+#include <TopLoc_Location.hxx>
+#include <TopoDS_Compound.hxx>
+#include <TopoDS_Shape.hxx>
+#include <XCAFApp_Application.hxx>
+#include <XCAFDoc_ColorTool.hxx>
+#include <XCAFDoc_ColorType.hxx>
+#include <XCAFDoc_DocumentTool.hxx>
+#include <XCAFDoc_ShapeTool.hxx>
+
+#include <fstream>
+#include <sstream>
+
+namespace spark3d::io {
+
+namespace {
+
+TopoDS_Shape ToOcct(const kernel::Shape& shape) {
+    const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
+    if (!brep) {
+        return TopoDS_Shape();
+    }
+    std::istringstream iss(brep.value);
+    TopoDS_Shape out;
+    BRep_Builder builder;
+    BRepTools::Read(out, iss, builder);
+    return out;
+}
+
+kernel::Shape FromOcct(const TopoDS_Shape& shape) {
+    if (shape.IsNull()) {
+        return {};
+    }
+    std::ostringstream oss;
+    BRepTools::Write(shape, oss);
+    auto res = kernel::KernelAdapter::DeserializeBrep(oss.str());
+    return res ? res.value : kernel::Shape{};
+}
+
+const char* SchemaString(StepSchema schema) {
+    switch (schema) {
+    case StepSchema::AP203:
+        return "AP203";
+    case StepSchema::AP214:
+        return "AP214";
+    case StepSchema::AP242:
+        return "AP242DIS";
+    }
+    return "AP242DIS";
+}
+
+void AddNodeToXcaf(
+    const AssemblyNode& node,
+    const opencascade::handle<XCAFDoc_ShapeTool>& shapeTool,
+    const opencascade::handle<XCAFDoc_ColorTool>& colorTool,
+    const TDF_Label& parentLabel,
+    bool isRoot) {
+    TDF_Label label;
+    if (!node.children.empty()) {
+        TopoDS_Compound comp;
+        BRep_Builder builder;
+        builder.MakeCompound(comp);
+        label = shapeTool->NewShape();
+        TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str()));
+        for (const auto& child : node.children) {
+            AddNodeToXcaf(child, shapeTool, colorTool, label, false);
+        }
+        if (!isRoot && !parentLabel.IsNull()) {
+            shapeTool->AddComponent(parentLabel, label, TopLoc_Location());
+        }
+    } else {
+        const TopoDS_Shape occt = ToOcct(node.shape);
+        if (occt.IsNull()) {
+            return;
+        }
+        label = shapeTool->AddShape(occt, false);
+        if (!node.name.empty()) {
+            TDataStd_Name::Set(label, TCollection_ExtendedString(node.name.c_str()));
+        }
+        if (node.hasColor) {
+            const Quantity_Color col(node.color.r, node.color.g, node.color.b, Quantity_TOC_RGB);
+            colorTool->SetColor(label, col, XCAFDoc_ColorSurf);
+            colorTool->SetColor(label, col, XCAFDoc_ColorGen);
+        }
+        if (!node.pmi.empty()) {
+            // Persist PMI notes under child labels using standard OCAF attributes.
+            const TDF_Label pmiRoot = label.FindChild(100, true);
+            TDataStd_Name::Set(pmiRoot, TCollection_ExtendedString("PMI"));
+            for (std::size_t i = 0; i < node.pmi.size(); ++i) {
+                const TDF_Label noteLbl = pmiRoot.FindChild(static_cast<int>(i + 1), true);
+                const std::string encoded = node.pmi[i].name + ": " + node.pmi[i].text;
+                TDataStd_Name::Set(noteLbl, TCollection_ExtendedString(encoded.c_str()));
+            }
+        }
+        if (!isRoot && !parentLabel.IsNull()) {
+            shapeTool->AddComponent(parentLabel, label, TopLoc_Location());
+        }
+    }
+}
+
+AssemblyNode ReadXcafLabel(
+    const TDF_Label& label,
+    const TopLoc_Location& parentLoc,
+    const opencascade::handle<XCAFDoc_ShapeTool>& shapeTool,
+    const opencascade::handle<XCAFDoc_ColorTool>& colorTool) {
+    AssemblyNode node;
+    opencascade::handle<TDataStd_Name> nameAttr;
+    if (label.FindAttribute(TDataStd_Name::GetID(), nameAttr)) {
+        const TCollection_AsciiString ascii(nameAttr->Get());
+        node.name = ascii.ToCString();
+    }
+
+    TDF_Label refLabel = label;
+    TopLoc_Location localLoc = shapeTool->GetLocation(label);
+    const TopLoc_Location worldLoc = parentLoc * localLoc;
+    if (shapeTool->IsReference(label)) {
+        shapeTool->GetReferredShape(label, refLabel);
+        if (node.name.empty() && refLabel.FindAttribute(TDataStd_Name::GetID(), nameAttr)) {
+            const TCollection_AsciiString ascii(nameAttr->Get());
+            node.name = ascii.ToCString();
+        }
+    }
+
+    Quantity_ColorRGBA rgba;
+    Quantity_Color rgb;
+    if (colorTool->GetColor(refLabel, XCAFDoc_ColorSurf, rgba) ||
+        colorTool->GetColor(refLabel, XCAFDoc_ColorGen, rgba) ||
+        colorTool->GetColor(label, XCAFDoc_ColorSurf, rgba)) {
+        node.hasColor = true;
+        node.color = {rgba.GetRGB().Red(), rgba.GetRGB().Green(), rgba.GetRGB().Blue(), rgba.Alpha()};
+    } else if (colorTool->GetColor(refLabel, XCAFDoc_ColorSurf, rgb) ||
+               colorTool->GetColor(refLabel, XCAFDoc_ColorGen, rgb) ||
+               colorTool->GetColor(label, XCAFDoc_ColorSurf, rgb)) {
+        node.hasColor = true;
+        node.color = {rgb.Red(), rgb.Green(), rgb.Blue(), 1.0};
+    }
+
+    if (shapeTool->IsAssembly(refLabel)) {
+        NCollection_Sequence<TDF_Label> components;
+        shapeTool->GetComponents(refLabel, components);
+        for (int i = 1; i <= components.Length(); ++i) {
+            node.children.push_back(ReadXcafLabel(components.Value(i), worldLoc, shapeTool, colorTool));
+        }
+    } else {
+        TopoDS_Shape shape;
+        if (shapeTool->GetShape(refLabel, shape) && !shape.IsNull()) {
+            if (!worldLoc.IsIdentity()) {
+                shape = shape.Moved(worldLoc);
+            }
+            node.shape = FromOcct(shape);
+        }
+    }
+    return node;
+}
+
+} // namespace
+
+kernel::Result<bool> IoPipeline::ExportStep(
+    const AssemblyDocument& doc,
+    const std::filesystem::path& path,
+    StepSchema schema) {
+    try {
+        std::filesystem::create_directories(path.parent_path());
+        Interface_Static::SetCVal("write.step.schema", SchemaString(schema));
+        Interface_Static::SetIVal("write.step.assembly", 1);
+
+        opencascade::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
+        opencascade::handle<TDocStd_Document> xcafDoc;
+        app->NewDocument("MDTV-XCAF", xcafDoc);
+
+        const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
+        const auto colorTool = XCAFDoc_DocumentTool::ColorTool(xcafDoc->Main());
+
+        for (const auto& root : doc.roots) {
+            AddNodeToXcaf(root, shapeTool, colorTool, TDF_Label(), true);
+        }
+        shapeTool->UpdateAssemblies();
+
+        STEPCAFControl_Writer writer;
+        writer.SetColorMode(true);
+        writer.SetNameMode(true);
+        if (schema == StepSchema::AP242) {
+            writer.SetDimTolMode(true);
+        }
+        if (!writer.Transfer(xcafDoc, STEPControl_AsIs)) {
+            return kernel::Result<bool>::Failure("ExportStep: XCAF transfer failed");
+        }
+        const auto status = writer.Write(path.string().c_str());
+        if (status != IFSelect_RetDone) {
+            return kernel::Result<bool>::Failure("ExportStep: failed to write STEP file");
+        }
+        return kernel::Result<bool>::Success(true);
+    } catch (const Standard_Failure& ex) {
+        return kernel::Result<bool>::Failure(
+            std::string("ExportStep failed: ") + (ex.what() ? ex.what() : "unknown"));
+    }
+}
+
+kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::path& path) {
+    if (!std::filesystem::exists(path)) {
+        return kernel::Result<AssemblyDocument>::Failure("ImportStep: file not found");
+    }
+    try {
+        opencascade::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
+        opencascade::handle<TDocStd_Document> xcafDoc;
+        app->NewDocument("MDTV-XCAF", xcafDoc);
+
+        STEPCAFControl_Reader reader;
+        reader.SetColorMode(true);
+        reader.SetNameMode(true);
+        reader.SetGDTMode(true);
+
+        if (reader.ReadFile(path.string().c_str()) != IFSelect_RetDone) {
+            return kernel::Result<AssemblyDocument>::Failure("ImportStep: failed to read STEP file");
+        }
+        if (!reader.Transfer(xcafDoc)) {
+            return kernel::Result<AssemblyDocument>::Failure("ImportStep: XCAF transfer failed");
+        }
+
+        const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
+        const auto colorTool = XCAFDoc_DocumentTool::ColorTool(xcafDoc->Main());
+
+        NCollection_Sequence<TDF_Label> freeShapes;
+        shapeTool->GetFreeShapes(freeShapes);
+
+        AssemblyDocument doc;
+        doc.name = path.stem().string();
+        for (int i = 1; i <= freeShapes.Length(); ++i) {
+            doc.roots.push_back(ReadXcafLabel(freeShapes.Value(i), TopLoc_Location(), shapeTool, colorTool));
+        }
+        return kernel::Result<AssemblyDocument>::Success(std::move(doc));
+    } catch (const Standard_Failure& ex) {
+        return kernel::Result<AssemblyDocument>::Failure(
+            std::string("ImportStep failed: ") + (ex.what() ? ex.what() : "unknown"));
+    }
+}
+
+kernel::Result<bool> IoPipeline::ExportIges(
+    const AssemblyDocument& doc,
+    const std::filesystem::path& path) {
+    try {
+        if (!path.parent_path().empty()) {
+            std::filesystem::create_directories(path.parent_path());
+        }
+        opencascade::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
+        opencascade::handle<TDocStd_Document> xcafDoc;
+        app->NewDocument("MDTV-XCAF", xcafDoc);
+
+        const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
+        const auto colorTool = XCAFDoc_DocumentTool::ColorTool(xcafDoc->Main());
+        for (const auto& root : doc.roots) {
+            AddNodeToXcaf(root, shapeTool, colorTool, TDF_Label(), true);
+        }
+        shapeTool->UpdateAssemblies();
+
+        IGESCAFControl_Writer writer;
+        writer.SetColorMode(true);
+        writer.SetNameMode(true);
+        if (!writer.Transfer(xcafDoc)) {
+            return kernel::Result<bool>::Failure("ExportIges: XCAF transfer failed");
+        }
+        if (!writer.Write(path.string().c_str())) {
+            return kernel::Result<bool>::Failure("ExportIges: failed to write IGES file");
+        }
+        return kernel::Result<bool>::Success(true);
+    } catch (const Standard_Failure& ex) {
+        return kernel::Result<bool>::Failure(
+            std::string("ExportIges failed: ") + (ex.what() ? ex.what() : "unknown"));
+    }
+}
+
+kernel::Result<AssemblyDocument> IoPipeline::ImportIges(const std::filesystem::path& path) {
+    if (!std::filesystem::exists(path)) {
+        return kernel::Result<AssemblyDocument>::Failure("ImportIges: file not found");
+    }
+    try {
+        opencascade::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
+        opencascade::handle<TDocStd_Document> xcafDoc;
+        app->NewDocument("MDTV-XCAF", xcafDoc);
+
+        IGESCAFControl_Reader reader;
+        reader.SetColorMode(true);
+        reader.SetNameMode(true);
+        if (reader.ReadFile(path.string().c_str()) != IFSelect_RetDone) {
+            return kernel::Result<AssemblyDocument>::Failure("ImportIges: failed to read IGES file");
+        }
+        if (!reader.Transfer(xcafDoc)) {
+            return kernel::Result<AssemblyDocument>::Failure("ImportIges: XCAF transfer failed");
+        }
+
+        const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
+        const auto colorTool = XCAFDoc_DocumentTool::ColorTool(xcafDoc->Main());
+        NCollection_Sequence<TDF_Label> freeShapes;
+        shapeTool->GetFreeShapes(freeShapes);
+
+        AssemblyDocument doc;
+        doc.name = path.stem().string();
+        for (int i = 1; i <= freeShapes.Length(); ++i) {
+            doc.roots.push_back(ReadXcafLabel(freeShapes.Value(i), TopLoc_Location(), shapeTool, colorTool));
+        }
+        return kernel::Result<AssemblyDocument>::Success(std::move(doc));
+    } catch (const Standard_Failure& ex) {
+        return kernel::Result<AssemblyDocument>::Failure(
+            std::string("ImportIges failed: ") + (ex.what() ? ex.what() : "unknown"));
+    }
+}
+
+kernel::Result<bool> IoPipeline::ExportBrep(
+    const kernel::Shape& shape,
+    const std::filesystem::path& path) {
+    const auto text = kernel::KernelAdapter::SerializeBrep(shape);
+    if (!text) {
+        return kernel::Result<bool>::Failure(text.error);
+    }
+    if (!path.parent_path().empty()) {
+        std::filesystem::create_directories(path.parent_path());
+    }
+    std::ofstream ofs(path, std::ios::binary);
+    if (!ofs) {
+        return kernel::Result<bool>::Failure("ExportBrep: unable to open file for writing");
+    }
+    ofs.write(text.value.data(), static_cast<std::streamsize>(text.value.size()));
+    return kernel::Result<bool>::Success(static_cast<bool>(ofs));
+}
+
+kernel::Result<kernel::Shape> IoPipeline::ImportBrep(const std::filesystem::path& path) {
+    std::ifstream ifs(path, std::ios::binary);
+    if (!ifs) {
+        return kernel::Result<kernel::Shape>::Failure("ImportBrep: unable to open file");
+    }
+    std::ostringstream oss;
+    oss << ifs.rdbuf();
+    return kernel::KernelAdapter::DeserializeBrep(oss.str());
+}
+
+} // namespace spark3d::io

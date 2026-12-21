@@ -1,0 +1,60 @@
+find_package(lib3mf CONFIG REQUIRED)
+find_package(unofficial-libharu CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+
+set(SPARK3D_IO_OCCT_LIBS
+    TKernel
+    TKMath
+    TKG2d
+    TKG3d
+    TKGeomBase
+    TKGeomAlgo
+    TKBRep
+    TKTopAlgo
+    TKMesh
+    TKShHealing
+    TKCAF
+    TKLCAF
+    TKCDF
+    TKXCAF
+    TKXSBase
+    TKDESTEP
+    TKDEIGES
+    TKDESTL
+    TKHLR
+)
+
+add_library(spark3d_io STATIC
+    src/brep_io.cpp
+    src/mesh_io.cpp
+    src/drawing_io.cpp
+)
+add_library(spark3d::io ALIAS spark3d_io)
+
+target_include_directories(spark3d_io
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_include_directories(spark3d_io SYSTEM
+    PRIVATE
+        ${OpenCASCADE_INCLUDE_DIR}
+)
+
+target_link_directories(spark3d_io
+    PRIVATE
+        ${OpenCASCADE_LIBRARY_DIR}
+)
+
+target_link_libraries(spark3d_io
+    PUBLIC
+        spark3d_compile_options
+        spark3d::kernel
+    PRIVATE
+        ${SPARK3D_IO_OCCT_LIBS}
+        lib3mf::lib3mf
+        unofficial::libharu::hpdf
+        nlohmann_json::nlohmann_json
+)
+
+target_compile_features(spark3d_io PUBLIC cxx_std_20)

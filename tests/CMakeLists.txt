@@ -42,3 +42,18 @@ endif()
 
 include(GoogleTest)
 gtest_discover_tests(spark3d_core_tests)
+
+if(TARGET spark3d::io)
+    add_executable(spark3d_io_tests
+        io_tests.cpp
+    )
+    target_link_libraries(spark3d_io_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::io
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_io_tests)
+endif()
