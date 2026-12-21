@@ -26,7 +26,10 @@ int main(int argc, char* argv[]) {
     QSurfaceFormat::setDefaultFormat(fmt);
 #else
     // Required by VTK's QVTKOpenGLNativeWidget on desktop OpenGL.
-    QSurfaceFormat::setDefaultFormat(QVTKOpenGLNativeWidget::defaultFormat());
+    // Disable MSAA samples on the default Qt FBO to avoid black frames on Windows 11 GPUs/RDP.
+    QSurfaceFormat fmt = QVTKOpenGLNativeWidget::defaultFormat();
+    fmt.setSamples(0);
+    QSurfaceFormat::setDefaultFormat(fmt);
 #endif
 
     QApplication app(argc, argv);

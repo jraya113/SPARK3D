@@ -41,7 +41,10 @@
 #include <vtkDataSetMapper.h>
 
 #include <QMouseEvent>
+#include <QOpenGLContext>
 #include <QPoint>
+#include <QShowEvent>
+#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
@@ -260,8 +263,9 @@ ViewportWidget::ViewportWidget(QWidget* parent)
 
     impl_->renderer = vtkSmartPointer<vtkRenderer>::New();
     impl_->renderer->GradientBackgroundOn();
-    impl_->renderer->SetBackground(0.88, 0.91, 0.95);
-    impl_->renderer->SetBackground2(0.54, 0.63, 0.74);
+    impl_->renderer->SetBackground(0.93, 0.95, 0.98);
+    impl_->renderer->SetBackground2(0.68, 0.76, 0.86);
+    impl_->renderer->AutomaticLightCreationOn();
     impl_->renderWindow->AddRenderer(impl_->renderer);
 
     vtkNew<vtkInteractorStyleTrackballCamera> style;
@@ -673,9 +677,25 @@ void ViewportWidget::ClearSimulationOverlay() {
 }
 
 void ViewportWidget::RefreshView() {
-    if (impl_->renderWindow) {
+    if (impl_->renderer) {
+        impl_->renderer->ResetCameraClippingRange();
+    }
+    if (impl_->renderWindow && isVisible() && context() && context()->isValid()) {
+        makeCurrent();
         impl_->renderWindow->Render();
     }
+    update();
+}
+
+void ViewportWidget::showEvent(QShowEvent* event) {
+    QVTKOpenGLNativeWidget::showEvent(event);
+    // Schedule a repaint after Qt completes native OpenGL context initialization / reparenting.
+    QTimer::singleShot(0, this, [this]() {
+        if (impl_->renderer) {
+            impl_->renderer->ResetCameraClippingRange();
+        }
+        update();
+    });
 }
 
 void ViewportWidget::mousePressEvent(QMouseEvent* event) {

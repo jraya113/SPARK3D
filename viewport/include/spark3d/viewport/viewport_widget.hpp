@@ -68,6 +68,7 @@ signals:
     void CameraChanged(const spark3d::viewport::CameraState& state);
 
 protected:
+    void showEvent(QShowEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
 
