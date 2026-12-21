@@ -68,6 +68,53 @@ constexpr int kRoleBodyId = Qt::UserRole + 1;
 constexpr int kRoleSubId = Qt::UserRole + 2;
 constexpr int kRoleOcctIdx = Qt::UserRole + 3;
 
+struct AppearanceOption {
+    const char* id;
+    const char* label;
+};
+
+struct MaterialDef {
+    const char* name;
+    double densityKgM3;
+    const char* defaultAppearanceId;
+    std::vector<AppearanceOption> allowedAppearances;
+};
+
+const std::vector<MaterialDef>& MaterialCatalog() {
+    static const std::vector<MaterialDef> kCatalog = {
+        {"Generic", 1000.0, "default", {
+            {"default", "Default"},
+            {"anodized_aluminum", "Anodized Aluminum"},
+            {"powder_coated_steel", "Powder-Coated Steel"},
+            {"brushed_stainless", "Brushed Stainless"},
+            {"polycarbonate", "Polycarbonate"},
+            {"glass", "Clear Glass"},
+        }},
+        {"Aluminum 6061", 2700.0, "anodized_aluminum", {
+            {"anodized_aluminum", "Anodized Aluminum"},
+            {"default", "Default (Machined)"},
+        }},
+        {"Steel, Mild", 7850.0, "powder_coated_steel", {
+            {"powder_coated_steel", "Powder-Coated Steel"},
+            {"default", "Default (Raw)"},
+        }},
+        {"Stainless Steel", 8000.0, "brushed_stainless", {
+            {"brushed_stainless", "Brushed Stainless"},
+            {"default", "Default (Polished)"},
+        }},
+        {"Polycarbonate", 1200.0, "polycarbonate", {
+            {"polycarbonate", "Polycarbonate"},
+            {"glass", "Clear Tint"},
+            {"default", "Default"},
+        }},
+        {"Clear Glass", 2500.0, "glass", {
+            {"glass", "Clear Glass"},
+            {"default", "Default"},
+        }},
+    };
+    return kCatalog;
+}
+
 } // namespace
 
 DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* parent)
@@ -153,40 +200,10 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
         "QToolButton { background: #ea580c; color: #ffffff; font-weight: 700; padding: 3px 14px; border-radius: 3px; }"
         "QToolButton:hover { background: #c2410c; }"));
     auto* fileMenu = new QMenu(fileBtn);
-    fileMenu->addAction(tr("New Part (.ipt)"), this, &DesktopWorkspace::OnAddBox);
-    fileMenu->addAction(tr("New Assembly (.iam)"), this, [this]() {
-        if (modelBrowser_) {
-            modelBrowser_->setHeaderLabel(tr("Assembly1.iam"));
-        }
-        if (ribbon_) {
-            ribbon_->setCurrentIndex(2); // Assemble tab
-        }
-        emit StatusMessage(tr("New Assembly (.iam) active — switched to Assemble ribbon."));
-    });
-    fileMenu->addAction(tr("New Drawing (.idw)"), this, [this]() {
-        if (modelBrowser_) {
-            modelBrowser_->setHeaderLabel(tr("Drawing1.idw"));
-        }
-        if (ribbon_) {
-            ribbon_->setCurrentIndex(5); // Drawing tab
-        }
-#ifdef SPARK3D_HAS_PRESENTATION
-        const auto bodies = session_.ListBodies();
-        if (!bodies.empty()) {
-            const auto shape = session_.GetBodyShape(bodies.front().id);
-            if (shape) {
-                const auto proj = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
-                if (proj.ok) {
-                    emit StatusMessage(tr("New Drawing (.idw) active — Front view projected (%1 visible, %2 hidden edges).")
-                                           .arg(proj.value.visibleSharp.size())
-                                           .arg(proj.value.hiddenSharp.size()));
-                    return;
-                }
-            }
-        }
-#endif
-        emit StatusMessage(tr("New Drawing (.idw) active — switched to Drawing ribbon."));
-    });
+    fileMenu->addAction(tr("New Part (.ipt)"), this, &DesktopWorkspace::OnNewPart);
+    fileMenu->addAction(tr("New Assembly (.iam)"), this, &DesktopWorkspace::OnNewAssembly);
+    fileMenu->addAction(tr("New Drawing (.idw)"), this, &DesktopWorkspace::OnNewDrawing);
+    fileMenu->addAction(tr("New Presentation (.ipn)"), this, &DesktopWorkspace::OnNewPresentation);
     fileMenu->addSeparator();
     fileMenu->addAction(tr("Open..."), this, [this]() { ExecuteRegistryCommand(QStringLiteral("file.open")); });
     fileMenu->addAction(tr("Save"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("file.save")); });
@@ -235,7 +252,17 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     qat->addWidget(fileBtn);
     qat->addSeparator();
 
-    addQatBtn(tr("New"), QStringLiteral("file.new"));
+    auto* newBtn = new QToolButton(qat);
+    newBtn->setText(tr("New"));
+    newBtn->setToolTip(tr("New Part (.ipt), Assembly (.iam), Drawing (.idw), or Presentation (.ipn)"));
+    newBtn->setPopupMode(QToolButton::InstantPopup);
+    auto* newMenu = new QMenu(newBtn);
+    newMenu->addAction(tr("New Part (.ipt)"), this, &DesktopWorkspace::OnNewPart);
+    newMenu->addAction(tr("New Assembly (.iam)"), this, &DesktopWorkspace::OnNewAssembly);
+    newMenu->addAction(tr("New Drawing (.idw)"), this, &DesktopWorkspace::OnNewDrawing);
+    newMenu->addAction(tr("New Presentation (.ipn)"), this, &DesktopWorkspace::OnNewPresentation);
+    newBtn->setMenu(newMenu);
+    qat->addWidget(newBtn);
     addQatBtn(tr("Open"), QStringLiteral("file.open"));
     addQatBtn(tr("Save"), QStringLiteral("file.save"));
     qat->addSeparator();
@@ -243,31 +270,27 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     addQatBtn(tr("Redo"), QStringLiteral("edit.redo"));
     qat->addSeparator();
 
-    // Inventor 2021 QAT Material & Appearance dropdowns
-    auto* matCombo = new QComboBox(qat);
-    matCombo->addItems({tr("Generic"), tr("Aluminum 6061"), tr("Steel, Mild"),
-                        tr("Stainless Steel"), tr("Polycarbonate"), tr("Clear Glass")});
-    matCombo->setToolTip(tr("Material"));
-    matCombo->setFixedWidth(116);
-    qat->addWidget(matCombo);
+    // Inventor 2021 QAT Material & Appearance dropdowns (coupled so Appearance only offers
+    // physically compatible finishes for the selected Material).
+    materialCombo_ = new QComboBox(qat);
+    for (const auto& m : MaterialCatalog()) {
+        materialCombo_->addItem(QString::fromLatin1(m.name));
+    }
+    materialCombo_->setToolTip(tr("Physical Material (updates density and compatible Appearances)"));
+    materialCombo_->setFixedWidth(122);
+    connect(materialCombo_, &QComboBox::currentIndexChanged,
+            this, &DesktopWorkspace::OnMaterialChanged);
+    qat->addWidget(materialCombo_);
 
-    auto* appCombo = new QComboBox(qat);
-    appCombo->addItems({tr("Default"), tr("Anodized Aluminum"), tr("Powder-Coated Steel"),
-                        tr("Brushed Stainless"), tr("Polycarbonate"), tr("Clear Glass")});
-    appCombo->setToolTip(tr("Appearance"));
-    appCombo->setFixedWidth(138);
-    connect(appCombo, &QComboBox::currentIndexChanged, this, [this](int idx) {
-        if (!viewport_) return;
-        static const char* kIds[] = {
-            "default", "anodized_aluminum", "powder_coated_steel",
-            "brushed_stainless", "polycarbonate", "glass"
-        };
-        if (idx >= 0 && idx < 6) {
-            viewport_->ApplyAppearancePreset(kIds[idx]);
-            emit StatusMessage(tr("Applied appearance: %1").arg(QLatin1String(kIds[idx])));
-        }
-    });
-    qat->addWidget(appCombo);
+    appearanceCombo_ = new QComboBox(qat);
+    appearanceCombo_->setToolTip(tr("Appearance (filtered to finishes compatible with selected Material)"));
+    appearanceCombo_->setFixedWidth(148);
+    connect(appearanceCombo_, &QComboBox::currentIndexChanged,
+            this, &DesktopWorkspace::OnAppearanceChanged);
+    qat->addWidget(appearanceCombo_);
+
+    // Populate initial compatible appearances for Generic material.
+    OnMaterialChanged(0);
 
     addToolBar(Qt::TopToolBarArea, qat);
     addToolBarBreak(Qt::TopToolBarArea);
@@ -422,7 +445,7 @@ void DesktopWorkspace::ExitContextualSketchTab() {
 
 void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     const std::string id = commandId.toStdString();
-    if (id == "file.new") { OnAddBox(); }
+    if (id == "file.new") { OnNewPart(); }
     else if (id == "file.save") {
         const QString out = QFileDialog::getSaveFileName(this, tr("Save STEP"), QStringLiteral("part.step"), tr("STEP Files (*.step *.stp)"));
         if (!out.isEmpty()) {
@@ -1091,12 +1114,12 @@ void DesktopWorkspace::BuildRibbon() {
         "QToolButton:checked { background: #ffffff; border: 1px solid #cbd5e1; border-bottom: 2px solid #2563eb; color: #0f172a; font-weight: 600; }"));
     auto* tabHome = new QToolButton(docTabs);
     tabHome->setText(tr("Home"));
-    auto* tabPart = new QToolButton(docTabs);
-    tabPart->setText(tr("Part1.ipt"));
-    tabPart->setCheckable(true);
-    tabPart->setChecked(true);
+    activeDocTab_ = new QToolButton(docTabs);
+    activeDocTab_->setText(tr("Part1.ipt"));
+    activeDocTab_->setCheckable(true);
+    activeDocTab_->setChecked(true);
     docTabs->addWidget(tabHome);
-    docTabs->addWidget(tabPart);
+    docTabs->addWidget(activeDocTab_);
     addToolBar(Qt::BottomToolBarArea, docTabs);
 
     // Assemble tab — Inventor grouped panels (Component | Relationships | Inspect | Manage)
@@ -1325,12 +1348,13 @@ void DesktopWorkspace::BuildRibbon() {
         auto* tbl = new QTableWidget(&dlg);
         const auto bodies = session_.ListBodies();
         tbl->setColumnCount(5);
-        tbl->setHorizontalHeaderLabels({tr("Item"), tr("Part Number"), tr("Name"), tr("Volume (mm³)"), tr("Mass (kg, Al 6061)")});
+        tbl->setHorizontalHeaderLabels({tr("Item"), tr("Part Number"), tr("Name"), tr("Volume (mm³)"),
+                                          tr("Mass (kg, %1)").arg(activeMaterialName_)});
         tbl->horizontalHeader()->setStretchLastSection(true);
         tbl->setRowCount(static_cast<int>(bodies.size()));
         for (int i = 0; i < static_cast<int>(bodies.size()); ++i) {
             const auto& b = bodies[static_cast<std::size_t>(i)];
-            const double massKg = b.volume * 1.0e-9 * 2700.0;
+            const double massKg = b.volume * 1.0e-9 * activeMaterialDensityKgM3_;
             tbl->setItem(i, 0, new QTableWidgetItem(QString::number(i + 1)));
             tbl->setItem(i, 1, new QTableWidgetItem(QString::fromStdString("SPK-" + b.id)));
             tbl->setItem(i, 2, new QTableWidgetItem(QString::fromStdString(b.name.empty() ? b.id : b.name)));
@@ -1837,23 +1861,35 @@ void DesktopWorkspace::BuildRibbon() {
     connect(btnVizStudio, &QToolButton::clicked, this, [this]() {
         if (!viewport_) return;
         QDialog dlg(this);
-        dlg.setWindowTitle(tr("PBR Visualization Studio"));
+        dlg.setWindowTitle(tr("PBR Visualization Studio (%1)").arg(activeMaterialName_));
         auto* form = new QFormLayout(&dlg);
         auto* combo = new QComboBox(&dlg);
-        combo->addItems({tr("Default"), tr("Anodized Aluminum"), tr("Powder-Coated Steel"),
-                         tr("Brushed Stainless"), tr("Polycarbonate"), tr("Clear Glass")});
-        form->addRow(tr("Material Preset:"), combo);
+        const auto& catalog = MaterialCatalog();
+        const int matIdx = materialCombo_ ? materialCombo_->currentIndex() : 0;
+        const auto& mat = catalog[(matIdx >= 0 && matIdx < static_cast<int>(catalog.size()))
+                                      ? static_cast<std::size_t>(matIdx)
+                                      : 0u];
+        for (const auto& opt : mat.allowedAppearances) {
+            combo->addItem(QString::fromLatin1(opt.label), QString::fromLatin1(opt.id));
+        }
+        form->addRow(tr("Material:"), new QLabel(activeMaterialName_, &dlg));
+        form->addRow(tr("Compatible Appearance:"), combo);
         auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
         connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
         connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
         form->addRow(btns);
         if (dlg.exec() != QDialog::Accepted) return;
-        static const char* kIds[] = {
-            "default", "anodized_aluminum", "powder_coated_steel",
-            "brushed_stainless", "polycarbonate", "glass"
-        };
-        viewport_->ApplyAppearancePreset(kIds[combo->currentIndex()]);
-        emit StatusMessage(tr("Applied PBR material: %1").arg(combo->currentText()));
+        const QString presetId = combo->currentData().toString();
+        if (appearanceCombo_) {
+            const int found = appearanceCombo_->findData(presetId);
+            if (found >= 0) {
+                appearanceCombo_->setCurrentIndex(found);
+                return;
+            }
+        }
+        activeAppearanceId_ = presetId;
+        viewport_->ApplyAppearancePreset(presetId.toStdString());
+        emit StatusMessage(tr("Applied PBR appearance: %1 (%2)").arg(combo->currentText(), activeMaterialName_));
     });
     connect(btnRules, &QToolButton::clicked, this, &DesktopWorkspace::OnShowParameterTable);
     connect(btnShortcuts, &QToolButton::clicked, this, [this]() {
@@ -2289,6 +2325,168 @@ void DesktopWorkspace::PositionViewCube() {
 void DesktopWorkspace::resizeEvent(QResizeEvent* event) {
     QMainWindow::resizeEvent(event);
     PositionViewCube();
+}
+
+void DesktopWorkspace::SelectRibbonTabByName(const QString& tabTitle) {
+    if (!ribbon_) {
+        return;
+    }
+    for (int i = 0; i < ribbon_->count(); ++i) {
+        if (ribbon_->tabText(i).compare(tabTitle, Qt::CaseInsensitive) == 0) {
+            ribbon_->setCurrentIndex(i);
+            return;
+        }
+    }
+}
+
+void DesktopWorkspace::OnNewPart() {
+    if (inContextualSketch_) {
+        ExitContextualSketchTab();
+    }
+    const QString docName = tr("Part%1.ipt").arg(++docCounter_);
+    if (modelBrowser_) {
+        modelBrowser_->setHeaderLabel(docName);
+    }
+    if (activeDocTab_) {
+        activeDocTab_->setText(docName);
+    }
+    SelectRibbonTabByName(tr("3D Model"));
+    if (errorLabel_) {
+        errorLabel_->clear();
+    }
+    emit StatusMessage(tr("Started new Part (%1) — switched to 3D Model ribbon.").arg(docName));
+}
+
+void DesktopWorkspace::OnNewAssembly() {
+    if (inContextualSketch_) {
+        ExitContextualSketchTab();
+    }
+    const QString docName = tr("Assembly%1.iam").arg(++docCounter_);
+    if (modelBrowser_) {
+        modelBrowser_->setHeaderLabel(docName);
+    }
+    if (activeDocTab_) {
+        activeDocTab_->setText(docName);
+    }
+    SelectRibbonTabByName(tr("Assemble"));
+    if (errorLabel_) {
+        errorLabel_->clear();
+    }
+    emit StatusMessage(tr("Started new Assembly (%1) — switched to Assemble ribbon.").arg(docName));
+}
+
+void DesktopWorkspace::OnNewDrawing() {
+    if (inContextualSketch_) {
+        ExitContextualSketchTab();
+    }
+    const QString docName = tr("Drawing%1.idw").arg(++docCounter_);
+    if (modelBrowser_) {
+        modelBrowser_->setHeaderLabel(docName);
+    }
+    if (activeDocTab_) {
+        activeDocTab_->setText(docName);
+    }
+    SelectRibbonTabByName(tr("Drawing"));
+#ifdef SPARK3D_HAS_PRESENTATION
+    const auto bodies = session_.ListBodies();
+    if (!bodies.empty()) {
+        const auto shape = session_.GetBodyShape(bodies.front().id);
+        if (shape) {
+            const auto proj = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
+            if (proj.ok) {
+                emit StatusMessage(tr("Started new Drawing (%1) — Front view projected (%2 visible, %3 hidden edges).")
+                                       .arg(docName)
+                                       .arg(proj.value.visibleSharp.size())
+                                       .arg(proj.value.hiddenSharp.size()));
+                return;
+            }
+        }
+    }
+#endif
+    emit StatusMessage(tr("Started new Drawing (%1) — switched to Drawing ribbon.").arg(docName));
+}
+
+void DesktopWorkspace::OnNewPresentation() {
+    if (inContextualSketch_) {
+        ExitContextualSketchTab();
+    }
+    const QString docName = tr("Presentation%1.ipn").arg(++docCounter_);
+    if (modelBrowser_) {
+        modelBrowser_->setHeaderLabel(docName);
+    }
+    if (activeDocTab_) {
+        activeDocTab_->setText(docName);
+    }
+    SelectRibbonTabByName(tr("Presentation"));
+#ifdef SPARK3D_HAS_PRESENTATION
+    const auto bodies = session_.ListBodies();
+    if (!bodies.empty()) {
+        std::map<std::string, kernel::Shape> partShapes;
+        for (const auto& b : bodies) {
+            auto s = session_.GetBodyShape(b.id);
+            if (s) {
+                partShapes[b.id] = s.value;
+            }
+        }
+        const auto order = presentation::PresentationEngine::AutoSequenceParts(
+            partShapes, {0.0, 0.0, 1.0}, 100.0, 6);
+        emit StatusMessage(tr("Started new Presentation (%1) — %2 part(s) sequenced.")
+                               .arg(docName)
+                               .arg(order.size()));
+        return;
+    }
+#endif
+    emit StatusMessage(tr("Started new Presentation (%1) — switched to Presentation ribbon.").arg(docName));
+}
+
+void DesktopWorkspace::OnMaterialChanged(int index) {
+    const auto& catalog = MaterialCatalog();
+    if (index < 0 || index >= static_cast<int>(catalog.size())) {
+        return;
+    }
+    const auto& mat = catalog[static_cast<std::size_t>(index)];
+    activeMaterialName_ = QString::fromLatin1(mat.name);
+    activeMaterialDensityKgM3_ = mat.densityKgM3;
+    activeAppearanceId_ = QString::fromLatin1(mat.defaultAppearanceId);
+
+    if (appearanceCombo_) {
+        appearanceCombo_->blockSignals(true);
+        appearanceCombo_->clear();
+        int defaultIdx = 0;
+        for (std::size_t i = 0; i < mat.allowedAppearances.size(); ++i) {
+            const auto& opt = mat.allowedAppearances[i];
+            appearanceCombo_->addItem(QString::fromLatin1(opt.label), QString::fromLatin1(opt.id));
+            if (activeAppearanceId_ == QLatin1String(opt.id)) {
+                defaultIdx = static_cast<int>(i);
+            }
+        }
+        appearanceCombo_->setCurrentIndex(defaultIdx);
+        appearanceCombo_->blockSignals(false);
+    }
+
+    if (viewport_) {
+        viewport_->ApplyAppearancePreset(activeAppearanceId_.toStdString());
+    }
+    emit StatusMessage(tr("Material: %1 (%2 kg/m³) — Appearance: %3")
+                           .arg(activeMaterialName_)
+                           .arg(activeMaterialDensityKgM3_, 0, 'f', 0)
+                           .arg(appearanceCombo_ ? appearanceCombo_->currentText() : activeAppearanceId_));
+}
+
+void DesktopWorkspace::OnAppearanceChanged(int index) {
+    if (!appearanceCombo_ || index < 0 || index >= appearanceCombo_->count()) {
+        return;
+    }
+    const QString presetId = appearanceCombo_->itemData(index).toString();
+    if (presetId.isEmpty()) {
+        return;
+    }
+    activeAppearanceId_ = presetId;
+    if (viewport_) {
+        viewport_->ApplyAppearancePreset(presetId.toStdString());
+    }
+    emit StatusMessage(tr("Appearance: %1 (Material: %2)")
+                           .arg(appearanceCombo_->currentText(), activeMaterialName_));
 }
 
 void DesktopWorkspace::OnAddBox() {
