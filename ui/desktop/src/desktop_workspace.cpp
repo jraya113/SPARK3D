@@ -767,10 +767,34 @@ void DesktopWorkspace::BuildRibbon() {
     auto* btnFit = makeLargeBtn(tr("Zoom\nAll"), QStringLiteral("fit"));
     auto* btnShadedEdges = makeLargeBtn(tr("Shaded +\nEdges"), QStringLiteral("box"));
     auto* btnWireframe = makeLargeBtn(tr("Wireframe"), QStringLiteral("rect"));
+    auto* btnMeasure = makeLargeBtn(tr("Measure"), QStringLiteral("dimension"));
     auto* btnValidate = makeLargeBtn(tr("Validate\nB-Rep"), QStringLiteral("hole"));
     connect(btnFit, &QToolButton::clicked, this, [this]() { if (viewport_) viewport_->FitAll(); });
     connect(btnShadedEdges, &QToolButton::clicked, this, [this]() { if (viewport_) viewport_->SetDisplayMode(viewport::DisplayMode::ShadedWithEdges); });
     connect(btnWireframe, &QToolButton::clicked, this, [this]() { if (viewport_) viewport_->SetDisplayMode(viewport::DisplayMode::Wireframe); });
+    connect(btnMeasure, &QToolButton::clicked, this, [this]() {
+        const auto bodies = session_.ListBodies();
+        if (bodies.empty()) {
+            QMessageBox::information(this, tr("Measure"), tr("No solid bodies in document."));
+            return;
+        }
+        QString msg;
+        for (const auto& b : bodies) {
+            msg += tr("Body: %1\n  Volume: %2 mm³\n  Bounds: %3 × %4 × %5 mm\n  Faces: %6   Edges: %7\n\n")
+                       .arg(QString::fromStdString(b.id))
+                       .arg(b.volume, 0, 'f', 2)
+                       .arg(b.bounds.SizeX(), 0, 'f', 2)
+                       .arg(b.bounds.SizeY(), 0, 'f', 2)
+                       .arg(b.bounds.SizeZ(), 0, 'f', 2)
+                       .arg(b.faceCount)
+                       .arg(b.edgeCount);
+        }
+        if (viewport_ && viewport_->CurrentSelection().kind != viewport::SelectionKind::None) {
+            const auto sel = viewport_->CurrentSelection();
+            msg += tr("Selected: %1").arg(QString::fromStdString(sel.label.empty() ? sel.bodyId : sel.label));
+        }
+        QMessageBox::information(this, tr("Measure"), msg);
+    });
     connect(btnValidate, &QToolButton::clicked, this, [this]() {
         std::string err;
         if (session_.ValidateAll(&err)) emit StatusMessage(tr("B-Rep check passed: all bodies valid."));
@@ -779,7 +803,7 @@ void DesktopWorkspace::BuildRibbon() {
     ribbon_->addTab(
         makeGroupedTab({
             {tr("Display"), {btnFit, btnShadedEdges, btnWireframe}},
-            {tr("Analysis"), {btnValidate}},
+            {tr("Analysis"), {btnMeasure, btnValidate}},
         }),
         tr("Inspect"));
 
@@ -820,16 +844,37 @@ void DesktopWorkspace::BuildRibbon() {
 }
 
 void DesktopWorkspace::BuildModelBrowser() {
-    auto* dock = new QDockWidget(tr("Model Browser"), this);
+    auto* dock = new QDockWidget(tr("Model"), this);
     dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
 
-    modelBrowser_ = new QTreeWidget(dock);
-    modelBrowser_->setHeaderLabel(tr("Document Tree"));
-    modelBrowser_->setMinimumWidth(220);
+    auto* browserTabs = new QTabWidget(dock);
+    browserTabs->setMinimumWidth(230);
+
+    modelBrowser_ = new QTreeWidget(browserTabs);
+    modelBrowser_->setHeaderLabel(tr("Part1.ipt"));
     connect(modelBrowser_, &QTreeWidget::itemClicked,
             this, &DesktopWorkspace::OnBrowserItemClicked);
+    browserTabs->addTab(modelBrowser_, tr("Model"));
 
-    dock->setWidget(modelBrowser_);
+    // iLogic browser tab matching Inventor 2020/2024 (Thalmet / Klietsch GmbH)
+    auto* ilogicTab = new QWidget(browserTabs);
+    auto* iv = new QVBoxLayout(ilogicTab);
+    iv->setContentsMargins(8, 8, 8, 8);
+    iv->setSpacing(6);
+    auto* iInfo = new QLabel(tr("iLogic Rules & Parameters"), ilogicTab);
+    iInfo->setStyleSheet(QStringLiteral("font-weight: 700; color: #0f172a;"));
+    iv->addWidget(iInfo);
+    auto* btnOpenFx = new QPushButton(tr("Open fx Parameters..."), ilogicTab);
+    connect(btnOpenFx, &QPushButton::clicked, this, &DesktopWorkspace::OnShowParameterTable);
+    iv->addWidget(btnOpenFx);
+    auto* iNote = new QLabel(tr("ExprTk-driven parametric rules propagate automatically across features and trade studies."), ilogicTab);
+    iNote->setWordWrap(true);
+    iNote->setStyleSheet(QStringLiteral("color: #475569; font-size: 11px;"));
+    iv->addWidget(iNote);
+    iv->addStretch(1);
+    browserTabs->addTab(ilogicTab, tr("iLogic"));
+
+    dock->setWidget(browserTabs);
     addDockWidget(Qt::LeftDockWidgetArea, dock);
 }
 
@@ -1427,8 +1472,23 @@ void DesktopWorkspace::OnShellSelected() {
         emit StatusMessage(tr("Select an opening face first to Shell."));
         return;
     }
-    const auto res = session_.ShellBody(sel.bodyId, {sel.subId}, -2.0);
-    emit StatusMessage(res.ok ? tr("Shell applied (-2.0 mm wall thickness).")
+    QDialog dlg(this);
+    dlg.setWindowTitle(tr("Shell"));
+    auto* form = new QFormLayout(&dlg);
+    auto* thickSpin = new QDoubleSpinBox(&dlg);
+    thickSpin->setRange(0.2, 50.0);
+    thickSpin->setValue(2.0);
+    thickSpin->setSuffix(QStringLiteral(" mm"));
+    form->addRow(tr("Wall Thickness:"), thickSpin);
+    auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    form->addRow(btns);
+    if (dlg.exec() != QDialog::Accepted) {
+        return;
+    }
+    const auto res = session_.ShellBody(sel.bodyId, {sel.subId}, -thickSpin->value());
+    emit StatusMessage(res.ok ? tr("Shell applied (-%1 mm wall thickness).").arg(thickSpin->value())
                               : QString::fromStdString(res.error));
     emit DocumentMutated();
 }
