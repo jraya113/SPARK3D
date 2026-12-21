@@ -2,9 +2,11 @@ find_package(Qt6 COMPONENTS Core Gui Widgets REQUIRED)
 
 add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/marking_menu_widget.hpp
+    include/spark3d/ui/desktop/spacemouse_controller.hpp
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
     src/marking_menu_widget.cpp
+    src/spacemouse_controller.cpp
     src/view_cube_widget.cpp
     src/desktop_workspace.cpp
 )
