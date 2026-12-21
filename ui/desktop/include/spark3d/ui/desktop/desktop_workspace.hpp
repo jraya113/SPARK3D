@@ -19,6 +19,7 @@ class QVBoxLayout;
 namespace spark3d::ui::desktop {
 
 class ViewCubeWidget;
+class MarkingMenuWidget;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
 /// - Tabbed Ribbon toolbar (3D Model, Sketch, Inspect, Simulate, Presentation)
@@ -38,9 +39,14 @@ public:
 signals:
     void StatusMessage(const QString& message);
     void DocumentMutated();
+    void ModeSwitchRequested();
 
 private:
+    void BuildQuickAccessToolbar();
     void BuildRibbon();
+    void EnterContextualSketchTab();
+    void ExitContextualSketchTab();
+    void ExecuteRegistryCommand(const QString& commandId);
     void BuildModelBrowser();
     void BuildPropertyPanel();
     void ApplyInventorStyle();
@@ -74,6 +80,7 @@ private:
 protected:
     void resizeEvent(QResizeEvent* event) override;
     bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     document::ICommandSession& session_;
@@ -81,6 +88,10 @@ private:
     QWidget* viewportHost_ = nullptr;
     QVBoxLayout* viewportLayout_ = nullptr;
     ViewCubeWidget* viewCube_ = nullptr;
+    MarkingMenuWidget* markingMenu_ = nullptr;
+    QWidget* contextualSketchTab_ = nullptr;
+    int contextualSketchTabIndex_ = -1;
+    bool inContextualSketch_ = false;
 
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;

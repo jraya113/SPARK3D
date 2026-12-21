@@ -32,6 +32,8 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
 
     connect(desktop_, &desktop::DesktopWorkspace::DocumentMutated,
             this, &SparkShellWindow::SyncAllViews);
+    connect(desktop_, &desktop::DesktopWorkspace::ModeSwitchRequested,
+            this, &SparkShellWindow::ToggleMode);
     connect(tablet_, &tablet::TabletWorkspace::DocumentMutated,
             this, &SparkShellWindow::SyncAllViews);
     connect(desktop_, &desktop::DesktopWorkspace::StatusMessage,

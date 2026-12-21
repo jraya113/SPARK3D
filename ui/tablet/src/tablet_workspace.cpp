@@ -1,4 +1,5 @@
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
+#include "spark3d/ui/shell/command_registry.hpp"
 
 #if defined(SPARK3D_HAS_QUICK_VTK)
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
@@ -44,6 +45,51 @@ QString TabletBridge::SelectionKindString() const {
 
 QString TabletBridge::SelectionLabel() const {
     return QString::fromStdString(selection_.label.empty() ? selection_.bodyId : selection_.label);
+}
+
+QStringList TabletBridge::ValidCommandLabels() const {
+    shell::SelectionContext ctx = shell::SelectionContext::None;
+    if (selection_.kind == viewport::SelectionKind::Face) ctx = shell::SelectionContext::PlanarFace;
+    else if (selection_.kind == viewport::SelectionKind::Edge) ctx = shell::SelectionContext::Edge;
+    else if (selection_.kind == viewport::SelectionKind::Body) ctx = shell::SelectionContext::SolidBody;
+    QStringList out;
+    if (ctx == shell::SelectionContext::None) {
+        return out;
+    }
+    const auto cmds = shell::CommandRegistry::Instance().GetCommandsForSelection(
+        ctx, shell::WorkbenchContext::Part);
+    for (const auto* c : cmds) {
+        // Show concise modeling/sketch context actions in the floating Shapr3D pill
+        if (c->id.rfind("model.", 0) == 0 || c->id == "sketch.on_face" || c->id == "asm.align") {
+            out.push_back(QString::fromStdString(c->label));
+        }
+    }
+    return out;
+}
+
+void TabletBridge::updateGizmoPreview(double deltaMm) {
+    gizmoPreviewMm_ = deltaMm;
+    emit GizmoUpdated();
+}
+
+void TabletBridge::commitGizmoDrag(double deltaMm) {
+    gizmoPreviewMm_ = 0.0;
+    emit GizmoUpdated();
+    if (std::abs(deltaMm) < 0.05) {
+        return;
+    }
+    applyQuickDimension(deltaMm);
+}
+
+void TabletBridge::executeCommand(const QString& label) {
+    const std::string lbl = label.toStdString();
+    if (lbl == "Extrude" || lbl == "Offset Face") { pushPullSelected(5.0); }
+    else if (lbl == "Fillet") { filletSelected(2.0); }
+    else if (lbl == "Chamfer") { chamferSelected(2.0); }
+    else if (lbl == "Sketch on Face") { sketchOnFace(); }
+    else if (lbl == "Delete/Heal") { deleteHealSelectedFace(); }
+    else if (lbl == "Align") { alignSelected(); }
+    else { ShowToast(tr("Action: %1").arg(label)); }
 }
 
 QString TabletBridge::ToastMessage() const {

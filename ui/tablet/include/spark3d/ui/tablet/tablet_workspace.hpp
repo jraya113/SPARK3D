@@ -21,7 +21,9 @@ class TabletBridge : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString selectionKind READ SelectionKindString NOTIFY SelectionUpdated)
     Q_PROPERTY(QString selectionLabel READ SelectionLabel NOTIFY SelectionUpdated)
+    Q_PROPERTY(QStringList validCommandLabels READ ValidCommandLabels NOTIFY SelectionUpdated)
     Q_PROPERTY(QString toastMessage READ ToastMessage NOTIFY ToastUpdated)
+    Q_PROPERTY(double gizmoPreviewMm READ GizmoPreviewMm NOTIFY GizmoUpdated)
     Q_PROPERTY(QString activeInference READ ActiveInference NOTIFY SketchStateUpdated)
     Q_PROPERTY(QString dofStatus READ DofStatusString NOTIFY SketchStateUpdated)
     Q_PROPERTY(bool constructionMode READ ConstructionMode WRITE SetConstructionMode NOTIFY SketchStateUpdated)
@@ -34,7 +36,9 @@ public:
 
     [[nodiscard]] QString SelectionKindString() const;
     [[nodiscard]] QString SelectionLabel() const;
+    [[nodiscard]] QStringList ValidCommandLabels() const;
     [[nodiscard]] QString ToastMessage() const;
+    [[nodiscard]] double GizmoPreviewMm() const noexcept { return gizmoPreviewMm_; }
     [[nodiscard]] QString ActiveInference() const { return activeInference_; }
     [[nodiscard]] QString DofStatusString() const { return dofStatus_; }
     [[nodiscard]] bool ConstructionMode() const { return constructionMode_; }
@@ -53,6 +57,9 @@ public:
     Q_INVOKABLE void projectSelected();
     Q_INVOKABLE void inferSketchSnap(double x1, double y1, double x2, double y2);
     Q_INVOKABLE void applyQuickDimension(double valueMm);
+    Q_INVOKABLE void updateGizmoPreview(double deltaMm);
+    Q_INVOKABLE void commitGizmoDrag(double deltaMm);
+    Q_INVOKABLE void executeCommand(const QString& label);
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
@@ -62,6 +69,7 @@ public:
 
 signals:
     void SelectionUpdated();
+    void GizmoUpdated();
     void ToastUpdated();
     void SketchStateUpdated();
     void DocumentMutated();
@@ -77,6 +85,7 @@ private:
     QString activeInference_;
     QString dofStatus_ = QStringLiteral("—");
     bool constructionMode_ = false;
+    double gizmoPreviewMm_ = 0.0;
 #ifdef SPARK3D_HAS_SKETCH
     sketch::FaceSketch activeSketch_;
 #endif

@@ -139,6 +139,21 @@ if(TARGET spark3d::assembly AND TARGET spark3d::automation AND TARGET spark3d::m
     gtest_discover_tests(spark3d_v060_tests)
 endif()
 
+if(TARGET spark3d::ui_registry AND TARGET spark3d::viewport)
+    add_executable(spark3d_ui_registry_tests
+        ui_registry_tests.cpp
+    )
+    target_link_libraries(spark3d_ui_registry_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_registry
+            spark3d::viewport
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_ui_registry_tests)
+endif()
+
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)
     add_executable(spark3d_cae_tests
         cae_tests.cpp

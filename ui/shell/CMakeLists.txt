@@ -19,6 +19,7 @@ target_include_directories(spark3d_app
 target_link_libraries(spark3d_app
     PRIVATE
         spark3d_compile_options
+        spark3d::ui_registry
         spark3d::document
         spark3d::viewport
         spark3d::ui_desktop

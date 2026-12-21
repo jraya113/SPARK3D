@@ -1,6 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
+#include "spark3d/ui/shell/command_registry.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "spark3d/presentation/presentation_engine.hpp"
@@ -17,9 +19,11 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QStatusBar>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QToolBar>
@@ -80,10 +84,143 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
         }
     });
 
+    markingMenu_ = new MarkingMenuWidget(this);
+    connect(markingMenu_, &MarkingMenuWidget::CommandTriggered,
+            this, &DesktopWorkspace::ExecuteRegistryCommand);
+
+    BuildQuickAccessToolbar();
     BuildRibbon();
     BuildModelBrowser();
     BuildPropertyPanel();
     ApplyInventorStyle();
+}
+
+void DesktopWorkspace::BuildQuickAccessToolbar() {
+    auto* qat = new QToolBar(tr("Quick Access Toolbar"), this);
+    qat->setObjectName(QStringLiteral("InventorQAT"));
+    qat->setMovable(false);
+    qat->setFloatable(false);
+    qat->setIconSize(QSize(16, 16));
+
+    auto addQatBtn = [&](const QString& label, const QString& cmdId) {
+        auto* act = qat->addAction(label);
+        connect(act, &QAction::triggered, this, [this, cmdId]() {
+            ExecuteRegistryCommand(cmdId);
+        });
+    };
+
+    addQatBtn(tr("New"), QStringLiteral("file.new"));
+    addQatBtn(tr("Open"), QStringLiteral("file.open"));
+    addQatBtn(tr("Save"), QStringLiteral("file.save"));
+    qat->addSeparator();
+    addQatBtn(tr("Undo"), QStringLiteral("edit.undo"));
+    addQatBtn(tr("Redo"), QStringLiteral("edit.redo"));
+    qat->addSeparator();
+    auto* modeBtn = new QPushButton(tr("Desktop / Tablet"), qat);
+    modeBtn->setStyleSheet(QStringLiteral("padding: 2px 10px; font-weight: 600;"));
+    connect(modeBtn, &QPushButton::clicked, this, &DesktopWorkspace::ModeSwitchRequested);
+    qat->addWidget(modeBtn);
+
+    addToolBar(Qt::TopToolBarArea, qat);
+    addToolBarBreak(Qt::TopToolBarArea);
+}
+
+void DesktopWorkspace::EnterContextualSketchTab() {
+    if (!ribbon_ || contextualSketchTab_) {
+        return;
+    }
+    inContextualSketch_ = true;
+    auto* tab = new QWidget(ribbon_);
+    auto* layout = new QHBoxLayout(tab);
+    layout->setContentsMargins(8, 4, 8, 4);
+    layout->setSpacing(6);
+
+    auto* lbl = new QLabel(tr("SKETCH MODE"), tab);
+    lbl->setStyleSheet(QStringLiteral("color: #1e7e34; font-weight: 700; padding-right: 8px;"));
+    layout->addWidget(lbl);
+
+    for (const char* cmdId : {"sketch.line", "sketch.circle", "sketch.rect", "sketch.project", "sketch.dimension"}) {
+        const auto* cmd = shell::CommandRegistry::Instance().FindById(cmdId);
+        auto* b = new QPushButton(cmd ? QString::fromStdString(cmd->label) : QString::fromLatin1(cmdId), tab);
+        b->setMinimumHeight(38);
+        connect(b, &QPushButton::clicked, this, [this, cmdId]() {
+            ExecuteRegistryCommand(QString::fromLatin1(cmdId));
+        });
+        layout->addWidget(b);
+    }
+
+    layout->addStretch(1);
+
+    auto* btnFinish = new QPushButton(QString::fromUtf8("\xe2\x9c\x93 Finish Sketch"), tab);
+    btnFinish->setMinimumHeight(40);
+    btnFinish->setStyleSheet(QStringLiteral(
+        "QPushButton { background: #1e7e34; color: #ffffff; font-weight: 700; border-radius: 4px; padding: 0 18px; }"
+        "QPushButton:hover { background: #218838; }"));
+    connect(btnFinish, &QPushButton::clicked, this, &DesktopWorkspace::ExitContextualSketchTab);
+    layout->addWidget(btnFinish);
+
+    contextualSketchTab_ = tab;
+    contextualSketchTabIndex_ = ribbon_->addTab(tab, QString::fromUtf8("\xe2\x97\x8f Sketch"));
+    ribbon_->tabBar()->setTabTextColor(contextualSketchTabIndex_, QColor(QStringLiteral("#1e7e34")));
+    ribbon_->setCurrentIndex(contextualSketchTabIndex_);
+    emit StatusMessage(tr("Contextual green Sketch tab active. Click Finish Sketch when done."));
+}
+
+void DesktopWorkspace::ExitContextualSketchTab() {
+    if (!ribbon_ || !contextualSketchTab_) {
+        return;
+    }
+    inContextualSketch_ = false;
+    const int idx = ribbon_->indexOf(contextualSketchTab_);
+    if (idx >= 0) {
+        ribbon_->removeTab(idx);
+    }
+    contextualSketchTab_->deleteLater();
+    contextualSketchTab_ = nullptr;
+    contextualSketchTabIndex_ = -1;
+    ribbon_->setCurrentIndex(0);
+    emit StatusMessage(tr("Exited sketch mode."));
+}
+
+void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
+    const std::string id = commandId.toStdString();
+    if (id == "edit.undo") { OnUndo(); }
+    else if (id == "edit.redo") { OnRedo(); }
+    else if (id == "ui.toggle_mode") { emit ModeSwitchRequested(); }
+    else if (id == "view.fit_all" && viewport_) { viewport_->FitAll(); }
+    else if (id == "view.iso" && viewport_) { viewport_->SetStandardView(viewport::StandardView::Isometric); }
+    else if (id == "model.extrude" || id == "model.offset_face") { OnPushPullSelected(); }
+    else if (id == "model.shell") { OnShellSelected(); }
+    else if (id == "model.hole") { OnHoleWizard(); }
+    else if (id == "model.fillet") { OnFilletSelected(); }
+    else if (id == "model.chamfer") { OnChamferSelected(); }
+    else if (id == "model.delete_heal") { OnDeleteFaceHeal(); }
+    else if (id == "sketch.on_face") {
+        OnStartFaceSketch();
+        EnterContextualSketchTab();
+    } else if (id == "sketch.project") { OnProjectGeometry(); }
+    else if (id == "sketch.finish") { ExitContextualSketchTab(); }
+    else {
+        emit StatusMessage(tr("Command executed: %1").arg(commandId));
+    }
+}
+
+bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == viewport_ && event && event->type() == QEvent::MouseButtonPress) {
+        const auto* me = static_cast<const QMouseEvent*>(event);
+        if (me->button() == Qt::RightButton && markingMenu_) {
+            const auto sel = viewport_->CurrentSelection();
+            shell::SelectionContext ctx = shell::SelectionContext::None;
+            if (sel.kind == viewport::SelectionKind::Face) ctx = shell::SelectionContext::PlanarFace;
+            else if (sel.kind == viewport::SelectionKind::Edge) ctx = shell::SelectionContext::Edge;
+            else if (sel.kind == viewport::SelectionKind::Body) ctx = shell::SelectionContext::SolidBody;
+            const auto wb = inContextualSketch_ ? shell::WorkbenchContext::ActiveSketch
+                                                : shell::WorkbenchContext::Part;
+            markingMenu_->ShowAt(me->globalPosition().toPoint(), ctx, wb);
+            return true;
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
 }
 
 void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
@@ -93,6 +230,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     }
     viewport_->setParent(viewportHost_);
     viewportLayout_->addWidget(viewport_);
+    viewport_->installEventFilter(this);
     viewport_->show();
     viewCube_->raise();
     PositionViewCube();

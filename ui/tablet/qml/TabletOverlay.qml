@@ -141,10 +141,12 @@ Item {
         }
     }
 
-    // Bottom-center context-sensitive floating action menu (appears on Face / Edge selection)
+    // Bottom-center context-sensitive floating action menu (appears smoothly on Face / Edge selection)
     Rectangle {
         id: contextMenu
-        visible: tabletBridge.selectionKind !== "none"
+        visible: opacity > 0.01
+        opacity: tabletBridge.selectionKind !== "none" ? 1.0 : 0.0
+        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottomMargin: 28
@@ -173,68 +175,100 @@ Item {
                 color: "#475569"
             }
 
-            // Face-specific actions
-            Button {
-                visible: tabletBridge.selectionKind === "face"
-                text: "Sketch"
-                onClicked: tabletBridge.sketchOnFace()
-            }
-            Button {
-                visible: tabletBridge.selectionKind === "face"
-                text: "Push +5mm"
-                onClicked: tabletBridge.pushPullSelected(5.0)
-            }
-            Button {
-                visible: tabletBridge.selectionKind === "face"
-                text: "Offset +2mm"
-                onClicked: tabletBridge.offsetSelectedFace(2.0)
-            }
-            Button {
-                visible: tabletBridge.selectionKind === "face"
-                text: "Delete/Heal"
-                onClicked: tabletBridge.deleteHealSelectedFace()
-            }
-            Button {
-                visible: tabletBridge.selectionKind === "face" || tabletBridge.selectionKind === "edge"
-                text: "Align"
-                onClicked: tabletBridge.alignSelected()
+            // Actions populated dynamically from shared CommandRegistry
+            Repeater {
+                model: tabletBridge.validCommandLabels
+                delegate: Button {
+                    text: modelData
+                    onClicked: tabletBridge.executeCommand(modelData)
+                }
             }
 
-            // Edge-specific actions
+            // Live dimension badge (tap to toggle inline numeric keypad)
             Button {
-                visible: tabletBridge.selectionKind === "edge"
-                text: "Project"
-                onClicked: tabletBridge.projectSelected()
-            }
-            Button {
-                visible: tabletBridge.selectionKind === "edge"
-                text: "Fillet 2mm"
-                onClicked: tabletBridge.filletSelected(2.0)
-            }
-            Button {
-                visible: tabletBridge.selectionKind === "edge"
-                text: "Chamfer 2mm"
-                onClicked: tabletBridge.chamferSelected(2.0)
-            }
-
-            // Quick touch/stylus dimension entry
-            SpinBox {
-                id: quickDimSpin
-                visible: tabletBridge.selectionKind !== "none"
-                from: 1
-                to: 100
-                value: 5
-                editable: true
-            }
-            Button {
-                visible: tabletBridge.selectionKind !== "none"
-                text: "Apply mm"
-                onClicked: tabletBridge.applyQuickDimension(quickDimSpin.value)
+                id: dimBadge
+                text: (tabletBridge.gizmoPreviewMm >= 0 ? "+" : "") +
+                      tabletBridge.gizmoPreviewMm.toFixed(1) + " mm"
+                onClicked: keypadPopup.open()
             }
 
             Button {
                 text: "Clear"
                 onClicked: tabletBridge.clearSelection()
+            }
+        }
+    }
+
+    // Floating 3D-aligned Drag Gizmo Arrow & inline numeric keypad (Shapr3D style)
+    Rectangle {
+        id: dragGizmo
+        visible: tabletBridge.selectionKind === "face" || tabletBridge.selectionKind === "edge"
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.rightMargin: 28
+        width: 48
+        height: 120
+        radius: 24
+        color: "#e61e293b"
+        border.color: "#3d82f6"
+        border.width: 1.5
+
+        ColumnLayout {
+            anchors.centerIn: parent
+            spacing: 6
+            Label { text: "▲"; color: "#60a5fa"; font.pixelSize: 16; Layout.alignment: Qt.AlignHCenter }
+            Label { text: "Drag"; color: "#cbd5e1"; font.pixelSize: 10; Layout.alignment: Qt.AlignHCenter }
+            Label { text: "▼"; color: "#60a5fa"; font.pixelSize: 16; Layout.alignment: Qt.AlignHCenter }
+        }
+
+        DragHandler {
+            target: null
+            property real startY: 0
+            onActiveChanged: {
+                if (active) {
+                    startY = centroid.position.y
+                } else {
+                    tabletBridge.commitGizmoDrag(tabletBridge.gizmoPreviewMm)
+                }
+            }
+            onCentroidChanged: {
+                if (active) {
+                    const deltaMm = (startY - centroid.position.y) * 0.25
+                    tabletBridge.updateGizmoPreview(deltaMm)
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: keypadPopup
+        modal: true
+        anchors.centerIn: parent
+        width: 240
+        height: 120
+        background: Rectangle { color: "#1e293b"; radius: 12; border.color: "#3d82f6"; border.width: 1.5 }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 12
+            Label { text: "Exact Dimension (mm / deg)"; color: "#f8fafc"; font.bold: true }
+            SpinBox {
+                id: exactDimSpin
+                from: -500
+                to: 500
+                value: 5
+                editable: true
+                Layout.fillWidth: true
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button { text: "Cancel"; onClicked: keypadPopup.close() }
+                Button {
+                    text: "Apply"
+                    onClicked: {
+                        tabletBridge.applyQuickDimension(exactDimSpin.value)
+                        keypadPopup.close()
+                    }
+                }
             }
         }
     }
