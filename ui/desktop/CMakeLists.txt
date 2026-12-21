@@ -25,4 +25,9 @@ target_link_libraries(spark3d_ui_desktop
         Qt6::Widgets
 )
 
+if(TARGET spark3d::presentation)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRESENTATION=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::presentation spark3d::io)
+endif()
+
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)

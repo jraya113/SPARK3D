@@ -57,3 +57,18 @@ if(TARGET spark3d::io)
     )
     gtest_discover_tests(spark3d_io_tests)
 endif()
+
+if(TARGET spark3d::presentation)
+    add_executable(spark3d_presentation_tests
+        presentation_tests.cpp
+    )
+    target_link_libraries(spark3d_presentation_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::presentation
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_presentation_tests)
+endif()

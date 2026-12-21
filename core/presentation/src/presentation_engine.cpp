@@ -1,0 +1,800 @@
+#include "spark3d/presentation/presentation_engine.hpp"
+
+#include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+
+#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
+#include <Standard_Failure.hxx>
+#include <TopoDS_Shape.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
+
+#include <hpdf.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <iomanip>
+#include <set>
+#include <sstream>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace spark3d::presentation {
+
+namespace {
+
+using json = nlohmann::json;
+
+TopoDS_Shape ToOcct(const kernel::Shape& shape) {
+    const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
+    if (!brep) {
+        return TopoDS_Shape();
+    }
+    std::istringstream iss(brep.value);
+    TopoDS_Shape out;
+    BRep_Builder builder;
+    BRepTools::Read(out, iss, builder);
+    return out;
+}
+
+kernel::Shape FromOcct(const TopoDS_Shape& shape) {
+    if (shape.IsNull()) {
+        return {};
+    }
+    std::ostringstream oss;
+    BRepTools::Write(shape, oss);
+    auto res = kernel::KernelAdapter::DeserializeBrep(oss.str());
+    return res ? res.value : kernel::Shape{};
+}
+
+json Vec3ToJson(const kernel::Vec3& v) {
+    return json::array({v.x, v.y, v.z});
+}
+
+kernel::Vec3 JsonToVec3(const json& j) {
+    if (!j.is_array() || j.size() < 3) {
+        return {};
+    }
+    return {j[0].get<double>(), j[1].get<double>(), j[2].get<double>()};
+}
+
+json DocToJson(const PresentationDocument& doc) {
+    json j;
+    j["id"] = doc.id;
+    j["title"] = doc.title;
+    j["revision"] = doc.revision;
+
+    json catalog = json::array();
+    for (const auto& p : doc.partCatalog) {
+        catalog.push_back({
+            {"partId", p.partId},
+            {"partName", p.partName},
+            {"partNumber", p.partNumber},
+            {"material", p.material},
+            {"quantity", p.quantity},
+        });
+    }
+    j["partCatalog"] = catalog;
+
+    json steps = json::array();
+    for (const auto& s : doc.steps) {
+        json sj;
+        sj["id"] = s.id;
+        sj["orderIndex"] = s.orderIndex;
+        sj["title"] = s.title;
+        sj["instructionText"] = s.instructionText;
+        sj["durationSec"] = s.durationSec;
+        sj["camera"] = {
+            {"position", s.camera.position},
+            {"focalPoint", s.camera.focalPoint},
+            {"viewUp", s.camera.viewUp},
+        };
+
+        json pstates = json::array();
+        for (const auto& ps : s.partStates) {
+            json path = json::array();
+            for (const auto& k : ps.transformPath) {
+                path.push_back({
+                    {"timeSec", k.timeSec},
+                    {"translation", Vec3ToJson(k.translation)},
+                    {"rotationDeg", Vec3ToJson(k.rotationDeg)},
+                });
+            }
+            pstates.push_back({
+                {"partId", ps.partId},
+                {"visible", ps.visible},
+                {"explosionDirection", Vec3ToJson(ps.explosionDirection)},
+                {"explosionDistance", ps.explosionDistance},
+                {"transformPath", path},
+            });
+        }
+        sj["partStates"] = pstates;
+
+        json callouts = json::array();
+        for (const auto& c : s.callouts) {
+            callouts.push_back({
+                {"id", c.id},
+                {"partId", c.partId},
+                {"anchor", Vec3ToJson(c.anchor)},
+                {"arrowTip", Vec3ToJson(c.arrowTip)},
+                {"label", c.label},
+            });
+        }
+        sj["callouts"] = callouts;
+
+        json torques = json::array();
+        for (const auto& t : s.torqueSpecs) {
+            torques.push_back({
+                {"fastenerId", t.fastenerId},
+                {"valueNm", t.valueNm},
+                {"tolerancePct", t.tolerancePct},
+                {"note", t.note},
+            });
+        }
+        sj["torqueSpecs"] = torques;
+
+        json tools = json::array();
+        for (const auto& t : s.tools) {
+            tools.push_back({
+                {"id", t.id},
+                {"name", t.name},
+                {"sizeOrRating", t.sizeOrRating},
+                {"isFixture", t.isFixture},
+            });
+        }
+        sj["tools"] = tools;
+
+        json cons = json::array();
+        for (const auto& c : s.consumables) {
+            cons.push_back({
+                {"id", c.id},
+                {"name", c.name},
+                {"quantity", c.quantity},
+            });
+        }
+        sj["consumables"] = cons;
+
+        steps.push_back(sj);
+    }
+    j["steps"] = steps;
+    return j;
+}
+
+PresentationDocument JsonToDoc(const json& j) {
+    PresentationDocument doc;
+    doc.id = j.value("id", "pres_1");
+    doc.title = j.value("title", "SPARK3D Assembly Work Instructions");
+    doc.revision = j.value("revision", "A");
+
+    if (j.contains("partCatalog")) {
+        for (const auto& p : j["partCatalog"]) {
+            PresentationPartInfo info;
+            info.partId = p.value("partId", "");
+            info.partName = p.value("partName", "");
+            info.partNumber = p.value("partNumber", "");
+            info.material = p.value("material", "");
+            info.quantity = p.value("quantity", 1);
+            doc.partCatalog.push_back(std::move(info));
+        }
+    }
+
+    if (j.contains("steps")) {
+        for (const auto& sj : j["steps"]) {
+            BuildStep s;
+            s.id = sj.value("id", "");
+            s.orderIndex = sj.value("orderIndex", 0);
+            s.title = sj.value("title", "");
+            s.instructionText = sj.value("instructionText", "");
+            s.durationSec = sj.value("durationSec", 3.0);
+            if (sj.contains("camera")) {
+                const auto& cam = sj["camera"];
+                if (cam.contains("position")) s.camera.position = cam["position"].get<std::array<double, 3>>();
+                if (cam.contains("focalPoint")) s.camera.focalPoint = cam["focalPoint"].get<std::array<double, 3>>();
+                if (cam.contains("viewUp")) s.camera.viewUp = cam["viewUp"].get<std::array<double, 3>>();
+            }
+            if (sj.contains("partStates")) {
+                for (const auto& pj : sj["partStates"]) {
+                    StepPartState ps;
+                    ps.partId = pj.value("partId", "");
+                    ps.visible = pj.value("visible", true);
+                    ps.explosionDistance = pj.value("explosionDistance", 0.0);
+                    if (pj.contains("explosionDirection")) ps.explosionDirection = JsonToVec3(pj["explosionDirection"]);
+                    if (pj.contains("transformPath")) {
+                        for (const auto& kj : pj["transformPath"]) {
+                            PartTransformKey key;
+                            key.timeSec = kj.value("timeSec", 0.0);
+                            if (kj.contains("translation")) key.translation = JsonToVec3(kj["translation"]);
+                            if (kj.contains("rotationDeg")) key.rotationDeg = JsonToVec3(kj["rotationDeg"]);
+                            ps.transformPath.push_back(key);
+                        }
+                    }
+                    s.partStates.push_back(std::move(ps));
+                }
+            }
+            if (sj.contains("callouts")) {
+                for (const auto& cj : sj["callouts"]) {
+                    StepCallout c;
+                    c.id = cj.value("id", "");
+                    c.partId = cj.value("partId", "");
+                    if (cj.contains("anchor")) c.anchor = JsonToVec3(cj["anchor"]);
+                    if (cj.contains("arrowTip")) c.arrowTip = JsonToVec3(cj["arrowTip"]);
+                    c.label = cj.value("label", "");
+                    s.callouts.push_back(std::move(c));
+                }
+            }
+            if (sj.contains("torqueSpecs")) {
+                for (const auto& tj : sj["torqueSpecs"]) {
+                    TorqueSpec t;
+                    t.fastenerId = tj.value("fastenerId", "");
+                    t.valueNm = tj.value("valueNm", 0.0);
+                    t.tolerancePct = tj.value("tolerancePct", 5.0);
+                    t.note = tj.value("note", "");
+                    s.torqueSpecs.push_back(std::move(t));
+                }
+            }
+            if (sj.contains("tools")) {
+                for (const auto& tj : sj["tools"]) {
+                    ToolSpec t;
+                    t.id = tj.value("id", "");
+                    t.name = tj.value("name", "");
+                    t.sizeOrRating = tj.value("sizeOrRating", "");
+                    t.isFixture = tj.value("isFixture", false);
+                    s.tools.push_back(std::move(t));
+                }
+            }
+            if (sj.contains("consumables")) {
+                for (const auto& cj : sj["consumables"]) {
+                    ConsumableSpec c;
+                    c.id = cj.value("id", "");
+                    c.name = cj.value("name", "");
+                    c.quantity = cj.value("quantity", "");
+                    s.consumables.push_back(std::move(c));
+                }
+            }
+            doc.steps.push_back(std::move(s));
+        }
+    }
+    return doc;
+}
+
+std::string Base64Encode(const std::vector<std::uint8_t>& data) {
+    static constexpr char kTable[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    std::string out;
+    out.reserve(((data.size() + 2U) / 3U) * 4U);
+    std::size_t i = 0;
+    while (i + 3 <= data.size()) {
+        const std::uint32_t n =
+            (static_cast<std::uint32_t>(data[i]) << 16) |
+            (static_cast<std::uint32_t>(data[i + 1]) << 8) |
+            static_cast<std::uint32_t>(data[i + 2]);
+        out.push_back(kTable[(n >> 18) & 63U]);
+        out.push_back(kTable[(n >> 12) & 63U]);
+        out.push_back(kTable[(n >> 6) & 63U]);
+        out.push_back(kTable[n & 63U]);
+        i += 3;
+    }
+    if (i < data.size()) {
+        const std::uint32_t n =
+            (static_cast<std::uint32_t>(data[i]) << 16) |
+            ((i + 1 < data.size()) ? (static_cast<std::uint32_t>(data[i + 1]) << 8) : 0U);
+        out.push_back(kTable[(n >> 18) & 63U]);
+        out.push_back(kTable[(n >> 12) & 63U]);
+        out.push_back((i + 1 < data.size()) ? kTable[(n >> 6) & 63U] : '=');
+        out.push_back('=');
+    }
+    return out;
+}
+
+std::string EscapeHtml(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (char c : s) {
+        switch (c) {
+        case '&': out += "&amp;"; break;
+        case '<': out += "&lt;"; break;
+        case '>': out += "&gt;"; break;
+        case '"': out += "&quot;"; break;
+        default: out.push_back(c); break;
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+void PresentationEngine::AddOrUpdateStep(PresentationDocument& doc, const BuildStep& step) {
+    for (auto& existing : doc.steps) {
+        if (existing.id == step.id && !step.id.empty()) {
+            existing = step;
+            SortSteps(doc);
+            return;
+        }
+    }
+    doc.steps.push_back(step);
+    SortSteps(doc);
+}
+
+void PresentationEngine::SortSteps(PresentationDocument& doc) {
+    std::stable_sort(doc.steps.begin(), doc.steps.end(),
+                     [](const BuildStep& a, const BuildStep& b) {
+                         return a.orderIndex < b.orderIndex;
+                     });
+}
+
+std::vector<std::string> PresentationEngine::SyncWithLivingModel(
+    PresentationDocument& doc,
+    const std::vector<std::string>& activeBodyIds) {
+    const std::unordered_set<std::string> liveSet(activeBodyIds.begin(), activeBodyIds.end());
+    std::vector<std::string> staleStepIds;
+
+    for (const auto& step : doc.steps) {
+        bool stale = false;
+        for (const auto& ps : step.partStates) {
+            if (liveSet.find(ps.partId) == liveSet.end()) {
+                stale = true;
+                break;
+            }
+        }
+        if (!stale) {
+            for (const auto& c : step.callouts) {
+                if (!c.partId.empty() && liveSet.find(c.partId) == liveSet.end()) {
+                    stale = true;
+                    break;
+                }
+            }
+        }
+        if (stale) {
+            staleStepIds.push_back(step.id);
+        }
+    }
+    return staleStepIds;
+}
+
+kernel::Result<std::string> PresentationEngine::SerializeJson(const PresentationDocument& doc) {
+    try {
+        return kernel::Result<std::string>::Success(DocToJson(doc).dump(2));
+    } catch (const std::exception& ex) {
+        return kernel::Result<std::string>::Failure(
+            std::string("SerializeJson failed: ") + ex.what());
+    }
+}
+
+kernel::Result<PresentationDocument> PresentationEngine::DeserializeJson(
+    const std::string& jsonText) {
+    try {
+        const json j = json::parse(jsonText);
+        return kernel::Result<PresentationDocument>::Success(JsonToDoc(j));
+    } catch (const std::exception& ex) {
+        return kernel::Result<PresentationDocument>::Failure(
+            std::string("DeserializeJson failed: ") + ex.what());
+    }
+}
+
+kernel::Result<bool> PresentationEngine::SaveJson(
+    const PresentationDocument& doc,
+    const std::filesystem::path& path) {
+    const auto text = SerializeJson(doc);
+    if (!text) {
+        return kernel::Result<bool>::Failure(text.error);
+    }
+    if (!path.parent_path().empty()) {
+        std::filesystem::create_directories(path.parent_path());
+    }
+    std::ofstream ofs(path);
+    if (!ofs) {
+        return kernel::Result<bool>::Failure("SaveJson: unable to open file for writing");
+    }
+    ofs << text.value;
+    return kernel::Result<bool>::Success(static_cast<bool>(ofs));
+}
+
+kernel::Result<PresentationDocument> PresentationEngine::LoadJson(const std::filesystem::path& path) {
+    std::ifstream ifs(path);
+    if (!ifs) {
+        return kernel::Result<PresentationDocument>::Failure("LoadJson: unable to open file");
+    }
+    std::ostringstream oss;
+    oss << ifs.rdbuf();
+    return DeserializeJson(oss.str());
+}
+
+kernel::Result<CollisionResult> PresentationEngine::CheckClearance(
+    const kernel::Shape& movingShape,
+    const kernel::Shape& obstacleShape,
+    const std::string& movingPartId,
+    const std::string& obstaclePartId,
+    double clearanceThreshold) {
+    const TopoDS_Shape s1 = ToOcct(movingShape);
+    const TopoDS_Shape s2 = ToOcct(obstacleShape);
+    if (s1.IsNull() || s2.IsNull()) {
+        return kernel::Result<CollisionResult>::Failure("CheckClearance: null input shape");
+    }
+    try {
+        BRepExtrema_DistShapeShape distCalc(s1, s2);
+        distCalc.Perform();
+        if (!distCalc.IsDone() || distCalc.NbSolution() == 0) {
+            return kernel::Result<CollisionResult>::Failure(
+                "CheckClearance: BRepExtrema_DistShapeShape found no solution");
+        }
+        CollisionResult res;
+        res.minClearance = distCalc.Value();
+        res.movingPartId = movingPartId;
+        res.obstaclePartId = obstaclePartId;
+        res.hasCollision = (res.minClearance <= clearanceThreshold);
+
+        const gp_Pnt p1 = distCalc.PointOnShape1(1);
+        const gp_Pnt p2 = distCalc.PointOnShape2(1);
+        res.nearestPointOnMoving = {p1.X(), p1.Y(), p1.Z()};
+        res.nearestPointOnObstacle = {p2.X(), p2.Y(), p2.Z()};
+
+        std::ostringstream oss;
+        if (res.hasCollision) {
+            oss << "Interference between '" << movingPartId << "' and '" << obstaclePartId
+                << "' (clearance=" << res.minClearance << " mm)";
+        } else {
+            oss << "Clear between '" << movingPartId << "' and '" << obstaclePartId
+                << "' (clearance=" << res.minClearance << " mm)";
+        }
+        res.message = oss.str();
+        return kernel::Result<CollisionResult>::Success(std::move(res));
+    } catch (const Standard_Failure& ex) {
+        return kernel::Result<CollisionResult>::Failure(
+            std::string("CheckClearance failed: ") + (ex.what() ? ex.what() : "unknown"));
+    }
+}
+
+std::vector<CollisionResult> PresentationEngine::CheckInsertionSweep(
+    const kernel::Shape& movingShape,
+    const std::string& movingPartId,
+    const kernel::Vec3& direction,
+    double distance,
+    int samples,
+    const std::map<std::string, kernel::Shape>& obstacles,
+    double clearanceThreshold) {
+    std::vector<CollisionResult> collisions;
+    const double len = std::sqrt(
+        direction.x * direction.x + direction.y * direction.y + direction.z * direction.z);
+    if (len <= 1.0e-9 || samples <= 0) {
+        return collisions;
+    }
+    const double dx = direction.x / len;
+    const double dy = direction.y / len;
+    const double dz = direction.z / len;
+
+    const TopoDS_Shape baseMoving = ToOcct(movingShape);
+    if (baseMoving.IsNull()) {
+        return collisions;
+    }
+
+    for (int i = 1; i <= samples; ++i) {
+        const double d = distance * (static_cast<double>(i) / samples);
+        gp_Trsf trsf;
+        trsf.SetTranslation(gp_Vec(dx * d, dy * d, dz * d));
+        BRepBuilderAPI_Transform xform(baseMoving, trsf, true);
+        const kernel::Shape moved = FromOcct(xform.Shape());
+        if (moved.IsNull()) {
+            continue;
+        }
+        for (const auto& [obsId, obsShape] : obstacles) {
+            if (obsId == movingPartId) {
+                continue;
+            }
+            const auto check = CheckClearance(
+                moved, obsShape, movingPartId, obsId, clearanceThreshold);
+            if (check && check.value.hasCollision) {
+                CollisionResult hit = check.value;
+                hit.sampleDistance = d;
+                collisions.push_back(std::move(hit));
+            }
+        }
+    }
+    return collisions;
+}
+
+std::vector<std::string> PresentationEngine::AutoSequenceParts(
+    const std::map<std::string, kernel::Shape>& parts,
+    const kernel::Vec3& extractionDirection,
+    double sweepDistance,
+    int samples) {
+    std::vector<std::string> remaining;
+    remaining.reserve(parts.size());
+    for (const auto& [id, shape] : parts) {
+        remaining.push_back(id);
+    }
+
+    std::vector<std::string> sequence;
+    sequence.reserve(parts.size());
+
+    while (!remaining.empty()) {
+        std::string chosen;
+        for (const auto& candidateId : remaining) {
+            std::map<std::string, kernel::Shape> obstacles;
+            for (const auto& otherId : remaining) {
+                if (otherId != candidateId) {
+                    obstacles[otherId] = parts.at(otherId);
+                }
+            }
+            const auto hits = CheckInsertionSweep(
+                parts.at(candidateId),
+                candidateId,
+                extractionDirection,
+                sweepDistance,
+                samples,
+                obstacles);
+            if (hits.empty()) {
+                chosen = candidateId;
+                break;
+            }
+        }
+        if (chosen.empty()) {
+            // Fall back to first remaining part if all paths remain blocked.
+            chosen = remaining.front();
+        }
+        sequence.push_back(chosen);
+        remaining.erase(std::remove(remaining.begin(), remaining.end(), chosen), remaining.end());
+    }
+    return sequence;
+}
+
+std::vector<MbomRow> PresentationEngine::GenerateMbom(const PresentationDocument& doc) {
+    std::vector<MbomRow> rows;
+    std::unordered_map<std::string, std::size_t> partRow;
+
+    for (const auto& p : doc.partCatalog) {
+        MbomRow row;
+        row.itemNo = static_cast<int>(rows.size() + 1);
+        row.partId = p.partId;
+        row.partNumber = p.partNumber;
+        row.name = p.partName.empty() ? p.partId : p.partName;
+        row.material = p.material;
+        row.quantity = p.quantity;
+        partRow[p.partId] = rows.size();
+        rows.push_back(std::move(row));
+    }
+
+    for (const auto& step : doc.steps) {
+        for (const auto& ps : step.partStates) {
+            auto it = partRow.find(ps.partId);
+            if (it == partRow.end()) {
+                MbomRow row;
+                row.itemNo = static_cast<int>(rows.size() + 1);
+                row.partId = ps.partId;
+                row.name = ps.partId;
+                row.quantity = 1;
+                row.firstStepId = step.id;
+                partRow[ps.partId] = rows.size();
+                rows.push_back(std::move(row));
+            } else if (rows[it->second].firstStepId.empty()) {
+                rows[it->second].firstStepId = step.id;
+            }
+        }
+    }
+    return rows;
+}
+
+std::vector<BopRow> PresentationEngine::GenerateBop(const PresentationDocument& doc) {
+    std::vector<BopRow> rows;
+    rows.reserve(doc.steps.size());
+    for (std::size_t i = 0; i < doc.steps.size(); ++i) {
+        const auto& s = doc.steps[i];
+        BopRow row;
+        row.stepNumber = static_cast<int>(i + 1);
+        row.stepId = s.id;
+        row.title = s.title;
+        row.instruction = s.instructionText;
+        row.durationSec = s.durationSec;
+
+        std::ostringstream tools;
+        for (std::size_t k = 0; k < s.tools.size(); ++k) {
+            if (k > 0) tools << "; ";
+            tools << (s.tools[k].isFixture ? "[Fixture] " : "") << s.tools[k].name;
+            if (!s.tools[k].sizeOrRating.empty()) tools << " (" << s.tools[k].sizeOrRating << ")";
+        }
+        row.toolsAndFixtures = tools.str();
+
+        std::ostringstream torques;
+        for (std::size_t k = 0; k < s.torqueSpecs.size(); ++k) {
+            if (k > 0) torques << "; ";
+            torques << s.torqueSpecs[k].fastenerId << ": "
+                    << std::fixed << std::setprecision(1) << s.torqueSpecs[k].valueNm << " Nm";
+        }
+        row.torqueSpecs = torques.str();
+
+        std::ostringstream cons;
+        for (std::size_t k = 0; k < s.consumables.size(); ++k) {
+            if (k > 0) cons << "; ";
+            cons << s.consumables[k].name;
+            if (!s.consumables[k].quantity.empty()) cons << " (" << s.consumables[k].quantity << ")";
+        }
+        row.consumables = cons.str();
+
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+kernel::Result<bool> PresentationEngine::ExportInteractiveHtml(
+    const PresentationDocument& doc,
+    const io::AssemblyDocument& assembly,
+    const std::filesystem::path& path,
+    double linearDeflection) {
+    if (!path.parent_path().empty()) {
+        std::filesystem::create_directories(path.parent_path());
+    }
+
+    // Export assembly GLB into a temp file and embed as base64 so the HTML is 100% standalone.
+    const std::filesystem::path tempGlb = path.parent_path() / (path.stem().string() + "_tmp.glb");
+    std::string glbB64;
+    const auto glbRes = io::IoPipeline::ExportGltf(assembly, tempGlb, linearDeflection);
+    if (glbRes && std::filesystem::exists(tempGlb)) {
+        std::ifstream ifs(tempGlb, std::ios::binary | std::ios::ate);
+        const auto sz = static_cast<std::size_t>(ifs.tellg());
+        ifs.seekg(0, std::ios::beg);
+        std::vector<std::uint8_t> bytes(sz);
+        ifs.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(sz));
+        glbB64 = Base64Encode(bytes);
+        std::error_code ec;
+        std::filesystem::remove(tempGlb, ec);
+    }
+
+    const auto mbom = GenerateMbom(doc);
+    const auto bop = GenerateBop(doc);
+    const json docJson = DocToJson(doc);
+
+    std::ofstream ofs(path);
+    if (!ofs) {
+        return kernel::Result<bool>::Failure("ExportInteractiveHtml: failed to open output file");
+    }
+
+    ofs << "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"UTF-8\">\n"
+        << "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
+        << "<title>" << EscapeHtml(doc.title) << "</title>\n"
+        << "<style>body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#f8fafc;}"
+        << "header{padding:14px 20px;background:#1e293b;display:flex;justify-content:space-between;align-items:center;}"
+        << "main{padding:16px;max-width:1200px;margin:auto;}"
+        << ".card{background:#1e293b;border-radius:10px;padding:16px;margin-bottom:14px;}"
+        << "button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:10px 16px;margin-right:8px;font-weight:600;cursor:pointer;}"
+        << "table{width:100%;border-collapse:collapse;font-size:13px;}th,td{padding:8px;border-bottom:1px solid #334155;text-align:left;}</style>\n"
+        << "</head><body>\n"
+        << "<header><div><strong>" << EscapeHtml(doc.title) << "</strong> (Rev " << EscapeHtml(doc.revision) << ")</div>"
+        << "<div>Embedded GLB: " << (glbB64.empty() ? "none" : "yes") << "</div></header>\n"
+        << "<main>\n"
+        << "<div class=\"card\"><h3>Interactive Step Sequencer</h3>"
+        << "<div id=\"stepView\"></div><div style=\"margin-top:12px;\">"
+        << "<button onclick=\"prevStep()\">Prev</button>"
+        << "<button onclick=\"nextStep()\">Next</button>"
+        << "<span id=\"stepCounter\"></span></div></div>\n";
+
+    ofs << "<div class=\"card\"><h3>MBOM</h3><table><tr><th>#</th><th>Part ID</th><th>Name</th><th>Material</th><th>Qty</th><th>First Step</th></tr>";
+    for (const auto& r : mbom) {
+        ofs << "<tr><td>" << r.itemNo << "</td><td>" << EscapeHtml(r.partId)
+            << "</td><td>" << EscapeHtml(r.name) << "</td><td>" << EscapeHtml(r.material)
+            << "</td><td>" << r.quantity << "</td><td>" << EscapeHtml(r.firstStepId) << "</td></tr>";
+    }
+    ofs << "</table></div>\n";
+
+    ofs << "<div class=\"card\"><h3>Bill of Process (BOP)</h3><table><tr><th>Step</th><th>Title</th><th>Tools/Fixtures</th><th>Torque</th><th>Consumables</th></tr>";
+    for (const auto& r : bop) {
+        ofs << "<tr><td>" << r.stepNumber << "</td><td>" << EscapeHtml(r.title)
+            << "</td><td>" << EscapeHtml(r.toolsAndFixtures) << "</td><td>" << EscapeHtml(r.torqueSpecs)
+            << "</td><td>" << EscapeHtml(r.consumables) << "</td></tr>";
+    }
+    ofs << "</table></div>\n</main>\n"
+        << "<script>\n"
+        << "const SPARK3D_PRESENTATION = " << docJson.dump() << ";\n"
+        << "const SPARK3D_GLB_BASE64 = \"" << glbB64 << "\";\n"
+        << "let idx = 0;\n"
+        << "function renderStep(){const s=SPARK3D_PRESENTATION.steps;const el=document.getElementById('stepView');"
+        << "if(!s.length){el.innerText='No steps.';return;}const c=s[idx];"
+        << "el.innerHTML='<h4>'+c.title+'</h4><p>'+c.instructionText+'</p>';"
+        << "document.getElementById('stepCounter').innerText=(idx+1)+' / '+s.length;}\n"
+        << "function nextStep(){if(idx+1<SPARK3D_PRESENTATION.steps.length){idx++;renderStep();}}\n"
+        << "function prevStep(){if(idx>0){idx--;renderStep();}}\n"
+        << "renderStep();\n</script></body></html>\n";
+    return kernel::Result<bool>::Success(static_cast<bool>(ofs));
+}
+
+kernel::Result<bool> PresentationEngine::ExportWorkInstructionPdf(
+    const PresentationDocument& doc,
+    const std::filesystem::path& path) {
+    if (!path.parent_path().empty()) {
+        std::filesystem::create_directories(path.parent_path());
+    }
+    HPDF_Doc pdf = HPDF_New(nullptr, nullptr);
+    if (!pdf) {
+        return kernel::Result<bool>::Failure("ExportWorkInstructionPdf: HPDF_New failed");
+    }
+    HPDF_Font bold = HPDF_GetFont(pdf, "Helvetica-Bold", nullptr);
+    HPDF_Font regular = HPDF_GetFont(pdf, "Helvetica", nullptr);
+
+    auto addHeader = [&](HPDF_Page page, const std::string& heading) {
+        const float ph = HPDF_Page_GetHeight(page);
+        HPDF_Page_BeginText(page);
+        HPDF_Page_SetFontAndSize(page, bold, 16);
+        HPDF_Page_SetRGBFill(page, 0.08f, 0.14f, 0.24f);
+        HPDF_Page_TextOut(page, 40.0f, ph - 48.0f, heading.c_str());
+        HPDF_Page_SetFontAndSize(page, regular, 10);
+        HPDF_Page_TextOut(page, 40.0f, ph - 66.0f, ("Rev " + doc.revision).c_str());
+        HPDF_Page_EndText(page);
+    };
+
+    // Cover + MBOM page
+    HPDF_Page cover = HPDF_AddPage(pdf);
+    HPDF_Page_SetSize(cover, HPDF_PAGE_SIZE_A4, HPDF_PAGE_PORTRAIT);
+    addHeader(cover, doc.title + " - MBOM");
+
+    float y = HPDF_Page_GetHeight(cover) - 100.0f;
+    HPDF_Page_BeginText(cover);
+    HPDF_Page_SetFontAndSize(cover, regular, 10);
+    for (const auto& row : GenerateMbom(doc)) {
+        const std::string line =
+            std::to_string(row.itemNo) + ". " + row.name + " [" + row.partId + "]  Qty: " +
+            std::to_string(row.quantity) + "  Mat: " + row.material;
+        HPDF_Page_TextOut(cover, 40.0f, y, line.c_str());
+        y -= 16.0f;
+        if (y < 60.0f) {
+            break;
+        }
+    }
+    HPDF_Page_EndText(cover);
+
+    // One page per build step
+    for (const auto& bop : GenerateBop(doc)) {
+        HPDF_Page page = HPDF_AddPage(pdf);
+        HPDF_Page_SetSize(page, HPDF_PAGE_SIZE_A4, HPDF_PAGE_PORTRAIT);
+        addHeader(page, "Step " + std::to_string(bop.stepNumber) + ": " + bop.title);
+
+        float sy = HPDF_Page_GetHeight(page) - 104.0f;
+        HPDF_Page_BeginText(page);
+        HPDF_Page_SetFontAndSize(page, regular, 11);
+        HPDF_Page_TextOut(page, 40.0f, sy, ("Action: " + bop.instruction).c_str());
+        sy -= 22.0f;
+        HPDF_Page_TextOut(page, 40.0f, sy, ("Tools / Fixtures: " + (bop.toolsAndFixtures.empty() ? "None" : bop.toolsAndFixtures)).c_str());
+        sy -= 18.0f;
+        HPDF_Page_TextOut(page, 40.0f, sy, ("Torque Specs: " + (bop.torqueSpecs.empty() ? "None" : bop.torqueSpecs)).c_str());
+        sy -= 18.0f;
+        HPDF_Page_TextOut(page, 40.0f, sy, ("Consumables: " + (bop.consumables.empty() ? "None" : bop.consumables)).c_str());
+        HPDF_Page_EndText(page);
+    }
+
+    const HPDF_STATUS st = HPDF_SaveToFile(pdf, path.string().c_str());
+    HPDF_Free(pdf);
+    return (st == HPDF_OK)
+               ? kernel::Result<bool>::Success(true)
+               : kernel::Result<bool>::Failure("ExportWorkInstructionPdf: HPDF_SaveToFile failed");
+}
+
+kernel::Result<bool> PresentationEngine::ExportStepVideo(
+    const PresentationDocument&,
+    const std::filesystem::path& framesDir,
+    const std::filesystem::path& outputPath,
+    const VideoExportOptions& options) {
+    if (!std::filesystem::exists(framesDir)) {
+        return kernel::Result<bool>::Failure("ExportStepVideo: frames directory not found");
+    }
+    const std::string exe = options.ffmpegExe.empty() ? "ffmpeg" : options.ffmpegExe.string();
+    const std::string codec = (options.format == "webm") ? "libvpx-vp9" : "libx264";
+    const std::string pattern = (framesDir / "frame_%04d.png").string();
+    const std::string cmd =
+        "\"" + exe + "\" -y -framerate " + std::to_string(options.fps) +
+        " -i \"" + pattern + "\" -vf \"scale=" +
+        std::to_string(options.width) + ":" + std::to_string(options.height) +
+        "\" -c:v " + codec + " -pix_fmt yuv420p \"" + outputPath.string() + "\"";
+    const int rc = std::system(cmd.c_str());
+    if (rc != 0) {
+        return kernel::Result<bool>::Failure(
+            "ExportStepVideo: ffmpeg exited with code " + std::to_string(rc) +
+            " (ensure ffmpeg is installed on PATH)");
+    }
+    return kernel::Result<bool>::Success(true);
+}
+
+} // namespace spark3d::presentation

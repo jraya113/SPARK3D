@@ -51,6 +51,10 @@ private:
     void OnUndo();
     void OnRedo();
     void OnToggleSimulationPreview();
+    void OnShowStoryboard();
+    void OnShowMbomBop();
+    void OnPublishHtml();
+    void OnPublishPdf();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
 
 protected:
