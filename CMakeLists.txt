@@ -70,7 +70,7 @@ endif()
 if(SPARK3D_BUILD_UI)
     find_package(
         Qt6
-        COMPONENTS Widgets Quick Multimedia WebSockets Svg Pdf
+        COMPONENTS Widgets Quick QuickControls2 QuickWidgets OpenGLWidgets Multimedia WebSockets Svg Pdf
         ${_spark3d_find_mode}
     )
 endif()
@@ -196,6 +196,28 @@ endif()
 
 if(SPARK3D_BUILD_TESTS AND OpenCASCADE_FOUND AND GTest_FOUND)
     add_subdirectory(tests)
+endif()
+
+# ------------------------------------------------------------------------------
+# Unified VTK + OCCT TKIVtk viewport & dual-mode Qt 6 UI
+# ------------------------------------------------------------------------------
+set(_spark3d_has_tkivtk OFF)
+if(OpenCASCADE_FOUND AND DEFINED OpenCASCADE_LIBRARY_DIR)
+    if(EXISTS "${OpenCASCADE_LIBRARY_DIR}/TKIVtk.lib" OR
+       EXISTS "${OpenCASCADE_LIBRARY_DIR}/libTKIVtk.so" OR
+       EXISTS "${OpenCASCADE_LIBRARY_DIR}/libTKIVtk.dylib")
+        set(_spark3d_has_tkivtk ON)
+    endif()
+endif()
+
+if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND AND Qt6_FOUND)
+    add_subdirectory(viewport)
+    add_subdirectory(ui/desktop)
+    add_subdirectory(ui/tablet)
+    add_subdirectory(ui/shell)
+elseif(SPARK3D_BUILD_UI)
+    message(STATUS
+        "SPARK3D: UI/viewport targets skipped (requires opencascade[vtk] TKIVtk=${_spark3d_has_tkivtk}, VTK=${VTK_FOUND}, Qt6=${Qt6_FOUND}).")
 endif()
 
 # ------------------------------------------------------------------------------

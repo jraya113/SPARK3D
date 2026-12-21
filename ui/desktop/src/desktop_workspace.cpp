@@ -1,0 +1,481 @@
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+
+#include "spark3d/ui/desktop/view_cube_widget.hpp"
+
+#include <QAction>
+#include <QDockWidget>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QPushButton>
+#include <QResizeEvent>
+#include <QTabWidget>
+#include <QToolBar>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+#include <cmath>
+
+namespace spark3d::ui::desktop {
+
+namespace {
+
+constexpr int kRoleKind = Qt::UserRole;
+constexpr int kRoleBodyId = Qt::UserRole + 1;
+constexpr int kRoleSubId = Qt::UserRole + 2;
+constexpr int kRoleOcctIdx = Qt::UserRole + 3;
+
+QWidget* MakeRibbonTab(const QList<QPushButton*>& buttons, QWidget* parent) {
+    auto* tab = new QWidget(parent);
+    auto* layout = new QHBoxLayout(tab);
+    layout->setContentsMargins(8, 6, 8, 6);
+    layout->setSpacing(6);
+    for (QPushButton* btn : buttons) {
+        btn->setMinimumHeight(40);
+        btn->setMinimumWidth(84);
+        layout->addWidget(btn);
+    }
+    layout->addStretch(1);
+    return tab;
+}
+
+} // namespace
+
+DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* parent)
+    : QMainWindow(parent),
+      session_(session) {
+    setWindowFlags(Qt::Widget);
+    setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowTabbedDocks);
+
+    viewportHost_ = new QWidget(this);
+    viewportLayout_ = new QVBoxLayout(viewportHost_);
+    viewportLayout_->setContentsMargins(0, 0, 0, 0);
+    setCentralWidget(viewportHost_);
+
+    viewCube_ = new ViewCubeWidget(viewportHost_);
+    connect(viewCube_, &ViewCubeWidget::ViewSelected, this, [this](viewport::StandardView v) {
+        if (viewport_) {
+            viewport_->SetStandardView(v);
+        }
+    });
+
+    BuildRibbon();
+    BuildModelBrowser();
+    BuildPropertyPanel();
+    ApplyInventorStyle();
+}
+
+void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
+    viewport_ = vp;
+    if (!viewport_) {
+        return;
+    }
+    viewport_->setParent(viewportHost_);
+    viewportLayout_->addWidget(viewport_);
+    viewport_->show();
+    viewCube_->raise();
+    PositionViewCube();
+
+    connect(viewport_, &viewport::ViewportWidget::SelectionChanged,
+            this, &DesktopWorkspace::PopulatePropertiesForSelection, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::CameraChanged,
+            viewCube_, &ViewCubeWidget::SetCameraState, Qt::UniqueConnection);
+
+    PopulatePropertiesForSelection(viewport_->CurrentSelection());
+}
+
+void DesktopWorkspace::BuildRibbon() {
+    ribbon_ = new QTabWidget(this);
+    ribbon_->setObjectName(QStringLiteral("InventorRibbon"));
+    ribbon_->setMaximumHeight(92);
+
+    // 3D Model tab
+    auto* btnBox = new QPushButton(tr("Box"), this);
+    auto* btnCyl = new QPushButton(tr("Cylinder"), this);
+    auto* btnPushPull = new QPushButton(tr("Push/Pull Face"), this);
+    auto* btnFillet = new QPushButton(tr("Fillet Edge"), this);
+    auto* btnChamfer = new QPushButton(tr("Chamfer Edge"), this);
+    auto* btnUndo = new QPushButton(tr("Undo"), this);
+    auto* btnRedo = new QPushButton(tr("Redo"), this);
+
+    connect(btnBox, &QPushButton::clicked, this, &DesktopWorkspace::OnAddBox);
+    connect(btnCyl, &QPushButton::clicked, this, &DesktopWorkspace::OnAddCylinder);
+    connect(btnPushPull, &QPushButton::clicked, this, &DesktopWorkspace::OnPushPullSelected);
+    connect(btnFillet, &QPushButton::clicked, this, &DesktopWorkspace::OnFilletSelected);
+    connect(btnChamfer, &QPushButton::clicked, this, &DesktopWorkspace::OnChamferSelected);
+    connect(btnUndo, &QPushButton::clicked, this, &DesktopWorkspace::OnUndo);
+    connect(btnRedo, &QPushButton::clicked, this, &DesktopWorkspace::OnRedo);
+
+    ribbon_->addTab(
+        MakeRibbonTab({btnBox, btnCyl, btnPushPull, btnFillet, btnChamfer, btnUndo, btnRedo}, this),
+        tr("3D Model"));
+
+    // Sketch tab
+    auto* btnSketchPlane = new QPushButton(tr("Start 2D Sketch"), this);
+    auto* btnCoincident = new QPushButton(tr("Coincident"), this);
+    auto* btnParallel = new QPushButton(tr("Parallel"), this);
+    auto* btnPerp = new QPushButton(tr("Perpendicular"), this);
+    auto* btnDim = new QPushButton(tr("Dimension"), this);
+    ribbon_->addTab(
+        MakeRibbonTab({btnSketchPlane, btnCoincident, btnParallel, btnPerp, btnDim}, this),
+        tr("Sketch"));
+
+    // Inspect tab
+    auto* btnFit = new QPushButton(tr("Fit All"), this);
+    auto* btnShadedEdges = new QPushButton(tr("Shaded + Edges"), this);
+    auto* btnWireframe = new QPushButton(tr("Wireframe"), this);
+    auto* btnValidate = new QPushButton(tr("Validate B-Rep"), this);
+    connect(btnFit, &QPushButton::clicked, this, [this]() {
+        if (viewport_) {
+            viewport_->FitAll();
+        }
+    });
+    connect(btnShadedEdges, &QPushButton::clicked, this, [this]() {
+        if (viewport_) {
+            viewport_->SetDisplayMode(viewport::DisplayMode::ShadedWithEdges);
+        }
+    });
+    connect(btnWireframe, &QPushButton::clicked, this, [this]() {
+        if (viewport_) {
+            viewport_->SetDisplayMode(viewport::DisplayMode::Wireframe);
+        }
+    });
+    connect(btnValidate, &QPushButton::clicked, this, [this]() {
+        std::string err;
+        if (session_.ValidateAll(&err)) {
+            emit StatusMessage(tr("B-Rep check passed: all bodies valid."));
+        } else {
+            emit StatusMessage(QString::fromStdString(err));
+        }
+    });
+    ribbon_->addTab(
+        MakeRibbonTab({btnFit, btnShadedEdges, btnWireframe, btnValidate}, this),
+        tr("Inspect"));
+
+    // Simulate tab
+    auto* btnMesh = new QPushButton(tr("Mesh (Gmsh)"), this);
+    auto* btnStress = new QPushButton(tr("Toggle Field"), this);
+    connect(btnStress, &QPushButton::clicked, this, &DesktopWorkspace::OnToggleSimulationPreview);
+    ribbon_->addTab(MakeRibbonTab({btnMesh, btnStress}, this), tr("Simulate"));
+
+    // Presentation tab
+    auto* btnSeq = new QPushButton(tr("Storyboard"), this);
+    auto* btnMbom = new QPushButton(tr("MBOM / BOP"), this);
+    ribbon_->addTab(MakeRibbonTab({btnSeq, btnMbom}, this), tr("Presentation"));
+
+    auto* ribbonBar = new QToolBar(tr("Ribbon"), this);
+    ribbonBar->setMovable(false);
+    ribbonBar->setFloatable(false);
+    ribbonBar->addWidget(ribbon_);
+    addToolBar(Qt::TopToolBarArea, ribbonBar);
+}
+
+void DesktopWorkspace::BuildModelBrowser() {
+    auto* dock = new QDockWidget(tr("Model Browser"), this);
+    dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+
+    modelBrowser_ = new QTreeWidget(dock);
+    modelBrowser_->setHeaderLabel(tr("Document Tree"));
+    modelBrowser_->setMinimumWidth(220);
+    connect(modelBrowser_, &QTreeWidget::itemClicked,
+            this, &DesktopWorkspace::OnBrowserItemClicked);
+
+    dock->setWidget(modelBrowser_);
+    addDockWidget(Qt::LeftDockWidgetArea, dock);
+}
+
+void DesktopWorkspace::BuildPropertyPanel() {
+    auto* dock = new QDockWidget(tr("Properties & Direct Edit"), this);
+    dock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+
+    auto* panel = new QWidget(dock);
+    panel->setMinimumWidth(240);
+    auto* layout = new QFormLayout(panel);
+
+    selectionLabel_ = new QLabel(tr("None"), panel);
+    selectionLabel_->setWordWrap(true);
+    metricsLabel_ = new QLabel(tr("-"), panel);
+    metricsLabel_->setWordWrap(true);
+    errorLabel_ = new QLabel(panel);
+    errorLabel_->setWordWrap(true);
+    errorLabel_->setStyleSheet(QStringLiteral("color: #b02a37; font-weight: bold;"));
+
+    offsetSpin_ = new QDoubleSpinBox(panel);
+    offsetSpin_->setRange(-500.0, 500.0);
+    offsetSpin_->setValue(5.0);
+    offsetSpin_->setSuffix(QStringLiteral(" mm"));
+
+    filletSpin_ = new QDoubleSpinBox(panel);
+    filletSpin_->setRange(-50.0, 500.0);
+    filletSpin_->setValue(2.0);
+    filletSpin_->setSuffix(QStringLiteral(" mm"));
+
+    chamferSpin_ = new QDoubleSpinBox(panel);
+    chamferSpin_->setRange(0.1, 500.0);
+    chamferSpin_->setValue(2.0);
+    chamferSpin_->setSuffix(QStringLiteral(" mm"));
+
+    auto* applyPushPull = new QPushButton(tr("Apply Push/Pull"), panel);
+    auto* applyFillet = new QPushButton(tr("Apply Fillet"), panel);
+    auto* applyChamfer = new QPushButton(tr("Apply Chamfer"), panel);
+    connect(applyPushPull, &QPushButton::clicked, this, &DesktopWorkspace::OnPushPullSelected);
+    connect(applyFillet, &QPushButton::clicked, this, &DesktopWorkspace::OnFilletSelected);
+    connect(applyChamfer, &QPushButton::clicked, this, &DesktopWorkspace::OnChamferSelected);
+
+    layout->addRow(tr("Selection:"), selectionLabel_);
+    layout->addRow(tr("Metrics:"), metricsLabel_);
+    layout->addRow(tr("Face Offset:"), offsetSpin_);
+    layout->addRow(applyPushPull);
+    layout->addRow(tr("Fillet Radius:"), filletSpin_);
+    layout->addRow(applyFillet);
+    layout->addRow(tr("Chamfer Dist:"), chamferSpin_);
+    layout->addRow(applyChamfer);
+    layout->addRow(errorLabel_);
+
+    dock->setWidget(panel);
+    addDockWidget(Qt::RightDockWidgetArea, dock);
+}
+
+void DesktopWorkspace::ApplyInventorStyle() {
+    setStyleSheet(QStringLiteral(R"(
+        QMainWindow { background: #e9edf2; }
+        QTabWidget#InventorRibbon::pane {
+            background: #f4f6f9;
+            border: 1px solid #c0cbd8;
+            border-radius: 3px;
+        }
+        QTabWidget#InventorRibbon QTabBar::tab {
+            background: #dce3ec;
+            color: #1f2d3d;
+            padding: 6px 14px;
+            margin-right: 2px;
+            border-top-left-radius: 4px;
+            border-top-right-radius: 4px;
+            font-weight: 600;
+        }
+        QTabWidget#InventorRibbon QTabBar::tab:selected {
+            background: #2a72c9;
+            color: #ffffff;
+        }
+        QTabWidget#InventorRibbon QPushButton {
+            background: #ffffff;
+            border: 1px solid #b8c5d6;
+            border-radius: 4px;
+            padding: 4px 10px;
+            color: #1f2d3d;
+            font-weight: 500;
+        }
+        QTabWidget#InventorRibbon QPushButton:hover {
+            background: #e1ecf9;
+            border-color: #2a72c9;
+        }
+        QDockWidget::title {
+            background: #d2dbe6;
+            color: #1f2d3d;
+            padding: 5px 8px;
+            font-weight: 600;
+        }
+    )"));
+}
+
+void DesktopWorkspace::RefreshFromDocument() {
+    modelBrowser_->clear();
+
+    auto* bodiesRoot = new QTreeWidgetItem(modelBrowser_, {tr("Solid Bodies")});
+    for (const auto& body : session_.ListBodies()) {
+        auto* bItem = new QTreeWidgetItem(bodiesRoot, {QString::fromStdString(body.id)});
+        bItem->setData(0, kRoleKind, static_cast<int>(viewport::SelectionKind::Body));
+        bItem->setData(0, kRoleBodyId, QString::fromStdString(body.id));
+
+        auto* facesNode = new QTreeWidgetItem(
+            bItem, {tr("Faces (%1)").arg(body.faceCount)});
+        for (const auto& f : session_.ListFaces(body.id)) {
+            auto* fItem = new QTreeWidgetItem(facesNode, {QString::fromStdString(f.id)});
+            fItem->setData(0, kRoleKind, static_cast<int>(viewport::SelectionKind::Face));
+            fItem->setData(0, kRoleBodyId, QString::fromStdString(body.id));
+            fItem->setData(0, kRoleSubId, QString::fromStdString(f.id));
+            fItem->setData(0, kRoleOcctIdx, f.currentIndex);
+        }
+
+        auto* edgesNode = new QTreeWidgetItem(
+            bItem, {tr("Edges (%1)").arg(body.edgeCount)});
+        for (const auto& e : session_.ListEdges(body.id)) {
+            auto* eItem = new QTreeWidgetItem(edgesNode, {QString::fromStdString(e.id)});
+            eItem->setData(0, kRoleKind, static_cast<int>(viewport::SelectionKind::Edge));
+            eItem->setData(0, kRoleBodyId, QString::fromStdString(body.id));
+            eItem->setData(0, kRoleSubId, QString::fromStdString(e.id));
+            eItem->setData(0, kRoleOcctIdx, e.currentIndex);
+        }
+    }
+
+    auto* featRoot = new QTreeWidgetItem(modelBrowser_, {tr("Feature History")});
+    for (const auto& f : session_.ListFeatures()) {
+        new QTreeWidgetItem(featRoot, {QString::fromStdString(f.id + " (" + f.name + ")")});
+    }
+
+    bodiesRoot->setExpanded(true);
+    featRoot->setExpanded(true);
+}
+
+void DesktopWorkspace::PopulatePropertiesForSelection(const viewport::SelectionInfo& sel) {
+    if (sel.kind == viewport::SelectionKind::None) {
+        selectionLabel_->setText(tr("None"));
+        metricsLabel_->setText(tr("-"));
+        return;
+    }
+    selectionLabel_->setText(QString::fromStdString(sel.label.empty() ? sel.bodyId : sel.label));
+    const auto vol = session_.GetBodyVolume(sel.bodyId);
+    const auto bb = session_.GetBodyBoundingBox(sel.bodyId);
+    if (vol && bb) {
+        metricsLabel_->setText(
+            tr("Vol: %1 mm3\nSize: %2 x %3 x %4 mm")
+                .arg(vol.value, 0, 'f', 1)
+                .arg(bb.value.SizeX(), 0, 'f', 1)
+                .arg(bb.value.SizeY(), 0, 'f', 1)
+                .arg(bb.value.SizeZ(), 0, 'f', 1));
+    }
+}
+
+void DesktopWorkspace::PositionViewCube() {
+    if (!viewCube_ || !viewportHost_) {
+        return;
+    }
+    viewCube_->move(viewportHost_->width() - viewCube_->width() - 14, 14);
+    viewCube_->raise();
+}
+
+void DesktopWorkspace::resizeEvent(QResizeEvent* event) {
+    QMainWindow::resizeEvent(event);
+    PositionViewCube();
+}
+
+void DesktopWorkspace::OnAddBox() {
+    document::FeatureNode f;
+    f.name = "Box";
+    f.type = document::FeatureType::Box;
+    f.parameters = {{"dx", 40.0}, {"dy", 40.0}, {"dz", 30.0}};
+    f.origin = {static_cast<double>(session_.ListBodies().size()) * 55.0, 0.0, 0.0};
+    const auto res = session_.AddFeature(f);
+    errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
+    emit StatusMessage(res.ok ? tr("Created box.") : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
+void DesktopWorkspace::OnAddCylinder() {
+    document::FeatureNode f;
+    f.name = "Cylinder";
+    f.type = document::FeatureType::Cylinder;
+    f.parameters = {{"radius", 18.0}, {"height", 45.0}};
+    f.origin = {static_cast<double>(session_.ListBodies().size()) * 55.0, 0.0, 0.0};
+    const auto res = session_.AddFeature(f);
+    errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
+    emit StatusMessage(res.ok ? tr("Created cylinder.") : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
+void DesktopWorkspace::OnPushPullSelected() {
+    if (!viewport_) {
+        return;
+    }
+    const auto& sel = viewport_->CurrentSelection();
+    if (sel.kind != viewport::SelectionKind::Face) {
+        errorLabel_->setText(tr("Select a planar face first."));
+        return;
+    }
+    const auto res = session_.PushPullFace(sel.bodyId, sel.subId, offsetSpin_->value());
+    errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
+    emit StatusMessage(res.ok ? tr("Face push/pull committed.")
+                              : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
+void DesktopWorkspace::OnFilletSelected() {
+    if (!viewport_) {
+        return;
+    }
+    const auto& sel = viewport_->CurrentSelection();
+    if (sel.kind != viewport::SelectionKind::Edge) {
+        errorLabel_->setText(tr("Select an edge first."));
+        return;
+    }
+    const auto res = session_.FilletEdges(sel.bodyId, {sel.subId}, filletSpin_->value());
+    errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
+    emit StatusMessage(res.ok ? tr("Fillet committed.")
+                              : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
+void DesktopWorkspace::OnChamferSelected() {
+    if (!viewport_) {
+        return;
+    }
+    const auto& sel = viewport_->CurrentSelection();
+    if (sel.kind != viewport::SelectionKind::Edge) {
+        errorLabel_->setText(tr("Select an edge first."));
+        return;
+    }
+    const auto res = session_.ChamferEdges(sel.bodyId, {sel.subId}, chamferSpin_->value());
+    errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
+    emit StatusMessage(res.ok ? tr("Chamfer committed.")
+                              : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
+void DesktopWorkspace::OnUndo() {
+    const auto res = session_.Undo();
+    errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
+    emit StatusMessage(res.ok ? tr("Undid last operation.") : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
+void DesktopWorkspace::OnRedo() {
+    const auto res = session_.Redo();
+    errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
+    emit StatusMessage(res.ok ? tr("Redid operation.") : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
+void DesktopWorkspace::OnToggleSimulationPreview() {
+    if (!viewport_) {
+        return;
+    }
+    if (simulationShown_) {
+        viewport_->ClearSimulationOverlay();
+        simulationShown_ = false;
+        emit StatusMessage(tr("Simulation overlay cleared."));
+        return;
+    }
+    const auto bodies = session_.ListBodies();
+    if (bodies.empty()) {
+        return;
+    }
+    std::vector<double> scalars;
+    scalars.reserve(128);
+    for (int i = 0; i < 128; ++i) {
+        scalars.push_back(10.0 + 90.0 * (0.5 + 0.5 * std::sin(i * 0.15)));
+    }
+    viewport_->ShowSimulationOverlay(bodies.front().id, scalars);
+    simulationShown_ = true;
+    emit StatusMessage(tr("Displaying simulation scalar field in unified vtkRenderer."));
+}
+
+void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
+    if (!viewport_ || !item) {
+        return;
+    }
+    const int kindInt = item->data(0, kRoleKind).toInt();
+    if (kindInt == 0) {
+        return;
+    }
+    viewport::SelectionInfo sel;
+    sel.kind = static_cast<viewport::SelectionKind>(kindInt);
+    sel.bodyId = item->data(0, kRoleBodyId).toString().toStdString();
+    sel.subId = item->data(0, kRoleSubId).toString().toStdString();
+    sel.occtIndex = item->data(0, kRoleOcctIdx).toInt();
+    sel.label = sel.subId.empty() ? sel.bodyId : sel.subId;
+    viewport_->SetSelection(sel);
+}
+
+} // namespace spark3d::ui::desktop

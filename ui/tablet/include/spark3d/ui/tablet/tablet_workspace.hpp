@@ -1,0 +1,83 @@
+#pragma once
+
+#include "spark3d/document/command_session.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
+
+#include <QObject>
+#include <QString>
+#include <QWidget>
+
+class QQuickWidget;
+
+namespace spark3d::ui::tablet {
+
+/// QML-facing bridge exposing selection state, touch/stylus gesture forwarding,
+/// and context-sensitive face/edge actions to TabletOverlay.qml.
+class TabletBridge : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString selectionKind READ SelectionKindString NOTIFY SelectionUpdated)
+    Q_PROPERTY(QString selectionLabel READ SelectionLabel NOTIFY SelectionUpdated)
+    Q_PROPERTY(QString toastMessage READ ToastMessage NOTIFY ToastUpdated)
+
+public:
+    explicit TabletBridge(document::ICommandSession& session, QObject* parent = nullptr);
+
+    void SetViewport(viewport::ViewportWidget* viewport);
+    void UpdateSelection(const viewport::SelectionInfo& sel);
+
+    [[nodiscard]] QString SelectionKindString() const;
+    [[nodiscard]] QString SelectionLabel() const;
+    [[nodiscard]] QString ToastMessage() const;
+
+    Q_INVOKABLE void handleTap(int x, int y);
+    Q_INVOKABLE void handleOrbitDrag(double dx, double dy);
+    Q_INVOKABLE void handlePinchZoom(double scaleFactor);
+    Q_INVOKABLE void pushPullSelected(double offsetMm);
+    Q_INVOKABLE void filletSelected(double radiusMm);
+    Q_INVOKABLE void chamferSelected(double distanceMm);
+    Q_INVOKABLE void clearSelection();
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
+    Q_INVOKABLE void fitAll();
+    Q_INVOKABLE void viewIsometric();
+
+signals:
+    void SelectionUpdated();
+    void ToastUpdated();
+    void DocumentMutated();
+    void StatusMessage(const QString& message);
+
+private:
+    void ShowToast(const QString& msg);
+
+    document::ICommandSession& session_;
+    viewport::ViewportWidget* viewport_ = nullptr;
+    viewport::SelectionInfo selection_{};
+    QString toast_;
+};
+
+/// Shapr3D-style minimalist Qt Quick workspace hosting the shared full-bleed
+/// ViewportWidget underneath a transparent floating QML gesture & action overlay.
+class TabletWorkspace : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit TabletWorkspace(document::ICommandSession& session, QWidget* parent = nullptr);
+
+    void AttachViewport(viewport::ViewportWidget* viewport);
+    [[nodiscard]] TabletBridge* Bridge() const noexcept { return bridge_; }
+
+signals:
+    void DocumentMutated();
+    void StatusMessage(const QString& message);
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
+private:
+    viewport::ViewportWidget* viewport_ = nullptr;
+    QQuickWidget* qmlOverlay_ = nullptr;
+    TabletBridge* bridge_ = nullptr;
+};
+
+} // namespace spark3d::ui::tablet

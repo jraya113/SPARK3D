@@ -1,0 +1,62 @@
+#include "spark3d/ui/shell/spark_shell_window.hpp"
+
+#include <QApplication>
+#include <QSurfaceFormat>
+#include <QTimer>
+#include <QVTKOpenGLNativeWidget.h>
+
+#include <cmath>
+#include <iostream>
+
+int main(int argc, char* argv[]) {
+    // Required by VTK's QVTKOpenGLNativeWidget on desktop OpenGL.
+    QSurfaceFormat::setDefaultFormat(QVTKOpenGLNativeWidget::defaultFormat());
+
+    QApplication app(argc, argv);
+    app.setApplicationName(QStringLiteral("SPARK3D"));
+    app.setApplicationVersion(QStringLiteral("0.1.0"));
+
+    bool selfTest = false;
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--self-test") {
+            selfTest = true;
+        }
+    }
+
+    spark3d::ui::shell::SparkShellWindow window;
+    window.show();
+
+    if (selfTest) {
+        QTimer::singleShot(300, &app, [&]() {
+            const auto camBefore = window.Viewport()->CaptureCameraState();
+            const auto bodiesBefore = window.Session().ListBodies().size();
+
+            // Verify live Desktop -> Tablet -> Desktop switch preserves camera & document.
+            window.ToggleMode();
+            const auto camTablet = window.Viewport()->CaptureCameraState();
+            window.ToggleMode();
+            const auto camAfter = window.Viewport()->CaptureCameraState();
+
+            const bool camPreserved =
+                std::abs(camBefore.position[0] - camTablet.position[0]) < 1.0e-3 &&
+                std::abs(camBefore.position[0] - camAfter.position[0]) < 1.0e-3 &&
+                std::abs(camBefore.focalPoint[2] - camAfter.focalPoint[2]) < 1.0e-3;
+            const bool docPreserved = window.Session().ListBodies().size() == bodiesBefore;
+
+            // Verify picking center pixel hits the seeded test solid.
+            const auto sel = window.Viewport()->PickAtPixel(
+                window.Viewport()->width() / 2, window.Viewport()->height() / 2);
+
+            std::cout << "SELF_TEST camPreserved=" << camPreserved
+                      << " docPreserved=" << docPreserved
+                      << " pickedKind=" << static_cast<int>(sel.kind)
+                      << " pickedLabel=" << sel.label << std::endl;
+
+            const bool ok = camPreserved && docPreserved &&
+                            sel.kind != spark3d::viewport::SelectionKind::None;
+            app.exit(ok ? 0 : 1);
+        });
+    }
+
+    return app.exec();
+}

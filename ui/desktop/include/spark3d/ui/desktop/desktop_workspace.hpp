@@ -1,0 +1,77 @@
+#pragma once
+
+#include "spark3d/document/command_session.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
+
+#include <QMainWindow>
+
+class QDoubleSpinBox;
+class QLabel;
+class QTabWidget;
+class QTreeWidget;
+class QTreeWidgetItem;
+class QVBoxLayout;
+
+namespace spark3d::ui::desktop {
+
+class ViewCubeWidget;
+
+/// Autodesk Inventor-style Qt 6 desktop workspace:
+/// - Tabbed Ribbon toolbar (3D Model, Sketch, Inspect, Simulate, Presentation)
+/// - Left-side collapsible Model Browser tree
+/// - Top-right ViewCube navigation widget
+/// - Right-side dockable Property Panel
+class DesktopWorkspace : public QMainWindow {
+    Q_OBJECT
+
+public:
+    explicit DesktopWorkspace(document::ICommandSession& session, QWidget* parent = nullptr);
+
+    /// Moves the shared ViewportWidget into this workspace without recreating it.
+    void AttachViewport(viewport::ViewportWidget* viewport);
+    void RefreshFromDocument();
+
+signals:
+    void StatusMessage(const QString& message);
+    void DocumentMutated();
+
+private:
+    void BuildRibbon();
+    void BuildModelBrowser();
+    void BuildPropertyPanel();
+    void ApplyInventorStyle();
+    void PopulatePropertiesForSelection(const viewport::SelectionInfo& sel);
+    void PositionViewCube();
+
+    void OnAddBox();
+    void OnAddCylinder();
+    void OnPushPullSelected();
+    void OnFilletSelected();
+    void OnChamferSelected();
+    void OnUndo();
+    void OnRedo();
+    void OnToggleSimulationPreview();
+    void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+
+private:
+    document::ICommandSession& session_;
+    viewport::ViewportWidget* viewport_ = nullptr;
+    QWidget* viewportHost_ = nullptr;
+    QVBoxLayout* viewportLayout_ = nullptr;
+    ViewCubeWidget* viewCube_ = nullptr;
+
+    QTabWidget* ribbon_ = nullptr;
+    QTreeWidget* modelBrowser_ = nullptr;
+    QLabel* selectionLabel_ = nullptr;
+    QLabel* metricsLabel_ = nullptr;
+    QLabel* errorLabel_ = nullptr;
+    QDoubleSpinBox* offsetSpin_ = nullptr;
+    QDoubleSpinBox* filletSpin_ = nullptr;
+    QDoubleSpinBox* chamferSpin_ = nullptr;
+    bool simulationShown_ = false;
+};
+
+} // namespace spark3d::ui::desktop

@@ -1,0 +1,137 @@
+#include "spark3d/ui/shell/spark_shell_window.hpp"
+
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/ui/tablet/tablet_workspace.hpp"
+
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QStackedWidget>
+#include <QStatusBar>
+#include <QToolBar>
+
+namespace spark3d::ui::shell {
+
+SparkShellWindow::SparkShellWindow(QWidget* parent)
+    : QMainWindow(parent) {
+    setWindowTitle(tr("SPARK3D — Unified CAD/CAE Platform"));
+    resize(1360, 840);
+
+    // Single shared viewport instance reused across Desktop <-> Tablet modes.
+    viewport_ = new viewport::ViewportWidget(this);
+
+    desktop_ = new desktop::DesktopWorkspace(session_, this);
+    tablet_ = new tablet::TabletWorkspace(session_, this);
+
+    stack_ = new QStackedWidget(this);
+    stack_->addWidget(desktop_);
+    stack_->addWidget(tablet_);
+    setCentralWidget(stack_);
+
+    BuildTopBar();
+
+    connect(desktop_, &desktop::DesktopWorkspace::DocumentMutated,
+            this, &SparkShellWindow::SyncAllViews);
+    connect(tablet_, &tablet::TabletWorkspace::DocumentMutated,
+            this, &SparkShellWindow::SyncAllViews);
+    connect(desktop_, &desktop::DesktopWorkspace::StatusMessage,
+            this, [this](const QString& msg) { statusBar()->showMessage(msg, 5000); });
+    connect(tablet_, &tablet::TabletWorkspace::StatusMessage,
+            this, [this](const QString& msg) { statusBar()->showMessage(msg, 5000); });
+
+    SeedTestSolid();
+    SetMode(UiMode::Desktop);
+    SyncAllViews();
+    statusBar()->showMessage(
+        tr("Ready — click any face or edge on the test solid, or toggle Desktop/Tablet Mode."));
+}
+
+void SparkShellWindow::BuildTopBar() {
+    auto* topBar = new QToolBar(tr("SPARK3D Mode Bar"), this);
+    topBar->setMovable(false);
+    topBar->setFloatable(false);
+    topBar->setStyleSheet(QStringLiteral(R"(
+        QToolBar {
+            background: #182230;
+            border-bottom: 1px solid #2d3e54;
+            padding: 4px 12px;
+            spacing: 12px;
+        }
+        QLabel {
+            color: #f8fafc;
+            font-weight: 700;
+            font-size: 14px;
+            letter-spacing: 1px;
+        }
+        QPushButton#ModeSwitch {
+            background: #2a72c9;
+            color: #ffffff;
+            border: none;
+            border-radius: 6px;
+            padding: 6px 16px;
+            font-weight: 700;
+            font-size: 12px;
+        }
+        QPushButton#ModeSwitch:hover {
+            background: #3a85e0;
+        }
+    )"));
+
+    auto* brand = new QLabel(QStringLiteral("SPARK3D"), topBar);
+    topBar->addWidget(brand);
+
+    auto* spacer = new QWidget(topBar);
+    spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    topBar->addWidget(spacer);
+
+    modeSwitchBtn_ = new QPushButton(tr("Switch to Tablet Mode"), topBar);
+    modeSwitchBtn_->setObjectName(QStringLiteral("ModeSwitch"));
+    connect(modeSwitchBtn_, &QPushButton::clicked, this, &SparkShellWindow::ToggleMode);
+    topBar->addWidget(modeSwitchBtn_);
+
+    addToolBar(Qt::TopToolBarArea, topBar);
+}
+
+void SparkShellWindow::SeedTestSolid() {
+    document::FeatureNode baseBlock;
+    baseBlock.id = "seed_block";
+    baseBlock.name = "Test Solid Block";
+    baseBlock.type = document::FeatureType::Box;
+    baseBlock.outputBodyId = "body_1";
+    baseBlock.parameters = {{"dx", 100.0}, {"dy", 60.0}, {"dz", 40.0}};
+    session_.AddFeature(baseBlock);
+}
+
+void SparkShellWindow::SyncAllViews() {
+    viewport_->SyncDocument(session_);
+    desktop_->RefreshFromDocument();
+}
+
+void SparkShellWindow::SetMode(UiMode mode) {
+    // Capture live camera & selection before reparenting the single ViewportWidget.
+    const auto savedCamera = viewport_->CaptureCameraState();
+    const auto savedSelection = viewport_->CurrentSelection();
+
+    mode_ = mode;
+    if (mode_ == UiMode::Desktop) {
+        desktop_->AttachViewport(viewport_);
+        stack_->setCurrentWidget(desktop_);
+        modeSwitchBtn_->setText(tr("Desktop Mode  →  Switch to Tablet Mode"));
+        statusBar()->showMessage(tr("Desktop Mode (Inventor-style) — camera & document preserved."));
+    } else {
+        tablet_->AttachViewport(viewport_);
+        stack_->setCurrentWidget(tablet_);
+        modeSwitchBtn_->setText(tr("Tablet Mode  →  Switch to Desktop Mode"));
+        statusBar()->showMessage(tr("Tablet Mode (Shapr3D-style) — camera & document preserved."));
+    }
+
+    // Restore exact camera state and selection so zero state is lost across switches.
+    viewport_->RestoreCameraState(savedCamera);
+    viewport_->SetSelection(savedSelection);
+}
+
+void SparkShellWindow::ToggleMode() {
+    SetMode(mode_ == UiMode::Desktop ? UiMode::Tablet : UiMode::Desktop);
+}
+
+} // namespace spark3d::ui::shell

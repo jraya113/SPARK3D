@@ -1,0 +1,34 @@
+find_package(Qt6 COMPONENTS Core Gui Widgets Qml Quick QuickControls2 QuickWidgets REQUIRED)
+
+add_library(spark3d_ui_tablet STATIC
+    include/spark3d/ui/tablet/tablet_workspace.hpp
+    src/tablet_workspace.cpp
+    tablet_resources.qrc
+)
+add_library(spark3d::ui_tablet ALIAS spark3d_ui_tablet)
+
+set_target_properties(spark3d_ui_tablet PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+)
+
+target_include_directories(spark3d_ui_tablet
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_link_libraries(spark3d_ui_tablet
+    PUBLIC
+        spark3d_compile_options
+        spark3d::viewport
+        spark3d::document
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Widgets
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickWidgets
+)
+
+target_compile_features(spark3d_ui_tablet PUBLIC cxx_std_20)

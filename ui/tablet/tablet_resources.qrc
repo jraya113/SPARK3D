@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/spark3d/ui/tablet">
+        <file>qml/TabletOverlay.qml</file>
+    </qresource>
+</RCC>

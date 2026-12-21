@@ -1,0 +1,79 @@
+#pragma once
+
+#include "spark3d/document/command_session.hpp"
+#include "spark3d/viewport/viewport_types.hpp"
+
+#include <QVTKOpenGLNativeWidget.h>
+#include <QWidget>
+
+#include <memory>
+#include <string>
+#include <vector>
+
+class QMouseEvent;
+
+namespace spark3d::viewport {
+
+/// Unified VTK + Open CASCADE TKIVtk 3D viewport widget.
+/// Renders CAD B-Rep bodies (via IVtkOCC_Shape + IVtkTools_ShapeDataSource),
+/// supports face/edge picking and highlighting (via IVtkTools_ShapePicker),
+/// applies polygon offset to prevent Z-fighting, and shares the exact same
+/// vtkRenderer for simulation result overlays.
+class ViewportWidget : public QVTKOpenGLNativeWidget {
+    Q_OBJECT
+
+public:
+    explicit ViewportWidget(QWidget* parent = nullptr);
+    ~ViewportWidget() override;
+
+    ViewportWidget(const ViewportWidget&) = delete;
+    ViewportWidget& operator=(const ViewportWidget&) = delete;
+
+    /// Synchronizes all visible CAD bodies from the active document session
+    /// into the unified vtkRenderer without losing camera state.
+    void SyncDocument(const document::ICommandSession& session);
+
+    /// Programmatically picks a B-Rep sub-shape at widget pixel coordinates (x, y).
+    /// Used by both mouse/touch click handlers and automated smoke tests.
+    SelectionInfo PickAtPixel(int x, int y);
+
+    /// Highlights a specific body/face/edge by stable ID (e.g. from Model Browser).
+    void SetSelection(const SelectionInfo& selection);
+    void ClearSelection();
+    [[nodiscard]] const SelectionInfo& CurrentSelection() const noexcept;
+
+    // --- Camera state preservation across Desktop <-> Tablet switches ---
+    [[nodiscard]] CameraState CaptureCameraState() const;
+    void RestoreCameraState(const CameraState& state);
+    void SetStandardView(StandardView view);
+    void FitAll();
+    void OrbitBy(double deltaAzimuthDeg, double deltaElevationDeg);
+    void PanBy(double deltaX, double deltaY);
+    void ZoomBy(double factor);
+
+    // --- Display & simulation overlay in the exact same vtkRenderer ---
+    void SetDisplayMode(DisplayMode mode);
+    [[nodiscard]] DisplayMode CurrentDisplayMode() const noexcept;
+
+    /// Attaches a scalar simulation field (e.g. von Mises stress) directly onto
+    /// the rendered body in the exact same vtkRenderer.
+    void ShowSimulationOverlay(const std::string& bodyId, const std::vector<double>& pointScalars);
+    void ClearSimulationOverlay();
+
+    /// Renders a single frame (safe in headless/smoke test mode).
+    void RefreshView();
+
+signals:
+    void SelectionChanged(const spark3d::viewport::SelectionInfo& selection);
+    void CameraChanged(const spark3d::viewport::CameraState& state);
+
+protected:
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace spark3d::viewport
