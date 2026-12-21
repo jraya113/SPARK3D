@@ -59,32 +59,45 @@ void SparkShellWindow::BuildTopBar() {
     topBar->setFloatable(false);
     topBar->setStyleSheet(QStringLiteral(R"(
         QToolBar {
-            background: #182230;
-            border-bottom: 1px solid #2d3e54;
-            padding: 4px 12px;
-            spacing: 12px;
+            background: #eef1f5;
+            border-bottom: 1px solid #cbd5e1;
+            padding: 3px 10px;
+            spacing: 10px;
         }
-        QLabel {
-            color: #f8fafc;
-            font-weight: 700;
-            font-size: 14px;
-            letter-spacing: 1px;
-        }
-        QPushButton#ModeSwitch {
-            background: #2a72c9;
+        QLabel#AppBadge {
+            background: #ea580c;
             color: #ffffff;
-            border: none;
-            border-radius: 6px;
-            padding: 6px 16px;
-            font-weight: 700;
+            font-weight: 800;
+            font-size: 13px;
+            border-radius: 3px;
+            padding: 2px 7px;
+        }
+        QLabel#AppTitle {
+            color: #1e293b;
+            font-weight: 600;
             font-size: 12px;
         }
+        QPushButton#ModeSwitch {
+            background: #ffffff;
+            color: #1e293b;
+            border: 1px solid #94a3b8;
+            border-radius: 4px;
+            padding: 4px 12px;
+            font-weight: 600;
+            font-size: 11px;
+        }
         QPushButton#ModeSwitch:hover {
-            background: #3a85e0;
+            background: #dbeafe;
+            border-color: #2563eb;
         }
     )"));
 
-    auto* brand = new QLabel(QStringLiteral("SPARK3D"), topBar);
+    auto* badge = new QLabel(QStringLiteral("S"), topBar);
+    badge->setObjectName(QStringLiteral("AppBadge"));
+    topBar->addWidget(badge);
+
+    auto* brand = new QLabel(tr("SPARK3D Professional  —  Part1"), topBar);
+    brand->setObjectName(QStringLiteral("AppTitle"));
     topBar->addWidget(brand);
 
     auto* spacer = new QWidget(topBar);

@@ -88,6 +88,7 @@ private:
     QWidget* viewportHost_ = nullptr;
     QVBoxLayout* viewportLayout_ = nullptr;
     ViewCubeWidget* viewCube_ = nullptr;
+    QWidget* navBar_ = nullptr;
     MarkingMenuWidget* markingMenu_ = nullptr;
     QWidget* contextualSketchTab_ = nullptr;
     int contextualSketchTabIndex_ = -1;

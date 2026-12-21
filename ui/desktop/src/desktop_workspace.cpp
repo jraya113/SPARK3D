@@ -10,6 +10,7 @@
 #endif
 
 #include <QAction>
+#include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDockWidget>
@@ -73,6 +74,39 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
         }
     });
 
+    // Inventor 2021 right-edge vertical Navigation Bar directly underneath the ViewCube
+    navBar_ = new QWidget(viewportHost_);
+    navBar_->setFixedWidth(34);
+    navBar_->setStyleSheet(QStringLiteral(
+        "QWidget { background: rgba(241, 245, 249, 220); border: 1px solid #cbd5e1; border-radius: 5px; }"
+        "QToolButton { border: none; padding: 4px; border-radius: 3px; background: transparent; }"
+        "QToolButton:hover { background: #dbeafe; }"));
+    auto* navLayout = new QVBoxLayout(navBar_);
+    navLayout->setContentsMargins(2, 4, 2, 4);
+    navLayout->setSpacing(3);
+    auto addNavBtn = [&](const QString& tip, const QString& icon, auto slot) {
+        auto* b = new QToolButton(navBar_);
+        b->setToolTip(tip);
+        b->setIcon(MakeCadIcon(icon, 18));
+        b->setIconSize(QSize(18, 18));
+        b->setFixedSize(28, 28);
+        connect(b, &QToolButton::clicked, this, slot);
+        navLayout->addWidget(b);
+    };
+    addNavBtn(tr("Zoom All (F6)"), QStringLiteral("fit"), [this]() {
+        if (viewport_) viewport_->FitAll();
+    });
+    addNavBtn(tr("Free Orbit"), QStringLiteral("revolve"), [this]() {
+        if (viewport_) viewport_->OrbitBy(25.0, 12.0);
+    });
+    addNavBtn(tr("Pan"), QStringLiteral("extrude"), [this]() {
+        if (viewport_) viewport_->PanBy(15.0, 0.0);
+    });
+    addNavBtn(tr("Isometric Home"), QStringLiteral("box"), [this]() {
+        if (viewport_) viewport_->SetStandardView(viewport::StandardView::Isometric);
+    });
+    navBar_->adjustSize();
+
     markingMenu_ = new MarkingMenuWidget(this);
     connect(markingMenu_, &MarkingMenuWidget::CommandTriggered,
             this, &DesktopWorkspace::ExecuteRegistryCommand);
@@ -102,8 +136,8 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     fileBtn->setText(tr("File"));
     fileBtn->setPopupMode(QToolButton::InstantPopup);
     fileBtn->setStyleSheet(QStringLiteral(
-        "QToolButton { background: #2563eb; color: #ffffff; font-weight: 700; padding: 3px 12px; border-radius: 3px; }"
-        "QToolButton:hover { background: #1d4ed8; }"));
+        "QToolButton { background: #ea580c; color: #ffffff; font-weight: 700; padding: 3px 14px; border-radius: 3px; }"
+        "QToolButton:hover { background: #c2410c; }"));
     auto* fileMenu = new QMenu(fileBtn);
     fileMenu->addAction(tr("New Part (.ipt)"), this, &DesktopWorkspace::OnAddBox);
     fileMenu->addAction(tr("New Assembly (.iam)"), this, [this]() { emit StatusMessage(tr("New Assembly ready.")); });
@@ -126,6 +160,22 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     qat->addSeparator();
     addQatBtn(tr("Undo"), QStringLiteral("edit.undo"));
     addQatBtn(tr("Redo"), QStringLiteral("edit.redo"));
+    qat->addSeparator();
+
+    // Inventor 2021 QAT Material & Appearance dropdowns
+    auto* matCombo = new QComboBox(qat);
+    matCombo->addItems({tr("Generic"), tr("Aluminum 6061"), tr("Steel, Mild"),
+                        tr("Stainless Steel"), tr("Polycarbonate"), tr("Clear Glass")});
+    matCombo->setToolTip(tr("Material"));
+    matCombo->setFixedWidth(116);
+    qat->addWidget(matCombo);
+
+    auto* appCombo = new QComboBox(qat);
+    appCombo->addItems({tr("Default"), tr("Anodized Aluminum"), tr("Powder-Coated Steel"),
+                        tr("Brushed Stainless"), tr("Clear Polycarbonate")});
+    appCombo->setToolTip(tr("Appearance"));
+    appCombo->setFixedWidth(130);
+    qat->addWidget(appCombo);
 
     addToolBar(Qt::TopToolBarArea, qat);
     addToolBarBreak(Qt::TopToolBarArea);
@@ -746,13 +796,13 @@ void DesktopWorkspace::ApplyInventorStyle() {
         QPushButton { color: #0f172a; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 4px 10px; }
         QPushButton:hover { background: #dbeafe; border-color: #2563eb; }
         QToolBar#InventorQAT {
-            background: #1f2937;
-            border-bottom: 1px solid #334155;
+            background: #f3f4f6;
+            border-bottom: 1px solid #d1d5db;
             padding: 2px 8px;
             spacing: 4px;
         }
         QToolBar#InventorQAT QToolButton {
-            color: #e2e8f0;
+            color: #1e293b;
             background: transparent;
             border-radius: 3px;
             padding: 3px 8px;
@@ -760,7 +810,15 @@ void DesktopWorkspace::ApplyInventorStyle() {
             font-size: 11px;
         }
         QToolBar#InventorQAT QToolButton:hover {
-            background: #334155;
+            background: #dbeafe;
+        }
+        QComboBox {
+            background: #ffffff;
+            color: #0f172a;
+            border: 1px solid #cbd5e1;
+            border-radius: 3px;
+            padding: 2px 6px;
+            font-size: 11px;
         }
         QTabWidget#InventorRibbon::pane {
             background: #f5f7fa;
@@ -913,6 +971,11 @@ void DesktopWorkspace::PositionViewCube() {
     }
     viewCube_->move(viewportHost_->width() - viewCube_->width() - 14, 14);
     viewCube_->raise();
+    if (navBar_) {
+        navBar_->move(viewportHost_->width() - viewCube_->width() / 2 - navBar_->width() / 2 - 14,
+                      viewCube_->y() + viewCube_->height() + 10);
+        navBar_->raise();
+    }
 }
 
 void DesktopWorkspace::resizeEvent(QResizeEvent* event) {
