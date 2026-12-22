@@ -3,10 +3,12 @@
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
+#include "spark3d/viewport/study_scene.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <QVTKOpenGLNativeWidget.h>
 #include <QColor>
+#include <QImage>
 #include <QPointF>
 #include <QWidget>
 
@@ -61,6 +63,10 @@ public:
     /// See ModelScene::SetSection.
     void SetSection(const std::optional<kernel::Plane3>& plane);
     [[nodiscard]] const std::optional<kernel::Plane3>& Section() const noexcept;
+
+    /// See ModelScene::SetPainting.
+    void SetPainting(const std::optional<Painting>& painting);
+    [[nodiscard]] bool HasPainting() const noexcept;
 
     /// Programmatically picks a B-Rep sub-shape at widget pixel coordinates (x, y).
     /// Used by both mouse/touch click handlers and automated smoke tests.
@@ -142,6 +148,16 @@ public:
     /// Ignored unless there is exactly one scalar per tessellated point of the body.
     void ShowSimulationOverlay(const std::string& bodyId, const std::vector<double>& pointScalars);
     void ClearSimulationOverlay();
+
+    /// Draws a simulation result in place of its body. See StudyScene.
+    void ShowResult(const ResultSurface& surface);
+    void MoveResult(const std::vector<kernel::Vec3>& points);
+    void ClearResult();
+    [[nodiscard]] bool HasResult() const noexcept;
+    /// Draws loads and supports on the model. `size` is the length of an arrow in mm.
+    void ShowSymbols(const std::vector<StudySymbol>& symbols, double size);
+    /// The picture without the coordinate axes in the corner, for example for a report.
+    [[nodiscard]] QImage Picture();
 
     /// Applies a named PBR material preset from GetMaterialPresets() to all bodies,
     /// including bodies added later.

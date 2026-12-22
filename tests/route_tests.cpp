@@ -1,0 +1,269 @@
+#include "sketch_model_fixture.hpp"
+#include "spark3d/document/cut_list.hpp"
+#include "spark3d/document/document_file.hpp"
+#include "spark3d/document/route_lines.hpp"
+#include "spark3d/generators/routes.hpp"
+
+#include <cmath>
+
+namespace {
+
+using namespace spark3d;
+using namespace spark3d::generators;
+using kernel::BooleanOp;
+using kernel::KernelAdapter;
+using kernel::Shape;
+using kernel::Vec3;
+constexpr double kPi = spark3d::tests::kPi;
+
+double VolumeOf(const Shape& shape) {
+    const auto volume = KernelAdapter::ComputeVolume(shape);
+    EXPECT_TRUE(volume) << volume.error;
+    return volume.value;
+}
+double Ring(double outer, double wall) {
+    const double inner = outer - 2.0 * wall;
+    return 0.25 * kPi * (outer * outer - inner * inner);
+}
+void ExpectSolid(const Shape& shape) {
+    const auto report = KernelAdapter::Validate(shape);
+    EXPECT_TRUE(report.isValid);
+    EXPECT_EQ(report.solidCount, 1);
+}
+
+TEST(PipeTest, BentTubeHasTheLengthOfItsMiddle) {
+    const std::vector<FrameLine> lines{{{0, 0, 0}, {200, 0, 0}}, {{200, 0, 0}, {200, 150, 0}}, {{200, 150, 0}, {200, 150, 100}}};
+    const auto route = MakePipe(lines, {});
+    ASSERT_TRUE(route) << route.error;
+    ASSERT_EQ(route.value.parts.size(), 1U);
+    const auto& tube = route.value.parts[0];
+    ExpectSolid(tube.shape);
+    const double length = 450.0 - 4.0 * 40.0 + 2.0 * 40.0 * 0.5 * kPi;
+    EXPECT_NEAR(tube.length, length, 1.0e-9);
+    EXPECT_NEAR(VolumeOf(tube.shape), length * Ring(20, 2), 0.1);
+
+    const auto& bends = route.value.tubes[0].bends;
+    ASSERT_EQ(bends.size(), 2U);
+    EXPECT_NEAR(bends[0].feed, 160.0, 1.0e-9);
+    EXPECT_NEAR(bends[0].angle, 90.0, 1.0e-9);
+    EXPECT_NEAR(bends[1].feed, 70.0, 1.0e-9);
+    EXPECT_NEAR(std::abs(bends[1].rotation), 90.0, 1.0e-9);
+    EXPECT_NEAR(route.value.tubes[0].last, 60.0, 1.0e-9);
+}
+
+TEST(PipeTest, WeldedPipeHasElbowsAndFlanges) {
+    const auto& size = PipeSizes(PipeStandard::En10220)[5]; // DN 50
+    PipeSpec spec{size.outer, size.wall, size.elbow, true, size.flange};
+    const auto route = MakePipe({{{0, 0, 0}, {500, 0, 0}}, {{500, 0, 0}, {500, 400, 0}}}, spec);
+    ASSERT_TRUE(route) << route.error;
+    int pipes = 0;
+    int elbows = 0;
+    int flanges = 0;
+    for (const auto& part : route.value.parts) {
+        ExpectSolid(part.shape);
+        pipes += part.kind == PipePart::Kind::Pipe ? 1 : 0;
+        elbows += part.kind == PipePart::Kind::Elbow ? 1 : 0;
+        flanges += part.kind == PipePart::Kind::Flange ? 1 : 0;
+    }
+    EXPECT_EQ(pipes, 2);
+    EXPECT_EQ(elbows, 1);
+    ASSERT_EQ(flanges, 2);
+    const double plate = 0.25 * kPi * (165.0 * 165.0 - 60.3 * 60.3 - 4.0 * 18.0 * 18.0) * 20.0;
+    EXPECT_NEAR(VolumeOf(route.value.parts.back().shape), plate, 1.0);
+    const auto box = KernelAdapter::ComputeBoundingBox(route.value.parts[3].shape).value;
+    EXPECT_NEAR(box.min.x, 0.0, 1.0e-3); // Its front is where the line starts.
+    EXPECT_NEAR(box.max.x, 20.0, 1.0e-3);
+}
+
+TEST(PipeTest, BranchesFitTheRunAndOpenIntoIt) {
+    for (const bool pieces : {false, true}) {
+        PipeSpec spec{60.3, 2.9, 76.0, pieces, {}};
+        const auto route = MakePipe({{{0, 0, 0}, {600, 0, 0}}, {{250, 0, 0}, {250, 300, 0}}}, spec);
+        ASSERT_TRUE(route) << route.error;
+        ASSERT_EQ(route.value.parts.size(), 2U);
+        const auto& run = route.value.parts[0].shape;
+        const auto& branch = route.value.parts[1].shape;
+        ExpectSolid(run);
+        ExpectSolid(branch);
+        const auto shared = KernelAdapter::Boolean(run, branch, BooleanOp::Common);
+        EXPECT_LT(shared ? VolumeOf(shared.value) : 0.0, 1.0e-2);
+        EXPECT_LT(VolumeOf(run), 600.0 * Ring(60.3, 2.9) - 5000.0); // The hole
+    }
+}
+
+TEST(PipeTest, ClosedAndArcRoutesWork) {
+    const auto ring = MakePipe(
+        {{{0, 0, 0}, {300, 0, 0}}, {{300, 0, 0}, {300, 200, 0}}, {{300, 200, 0}, {0, 200, 0}}, {{0, 200, 0}, {0, 0, 0}}}, {});
+    ASSERT_TRUE(ring) << ring.error;
+    ExpectSolid(ring.value.parts[0].shape);
+    EXPECT_NEAR(ring.value.parts[0].length, 1000.0 - 320.0 + 80.0 * kPi, 1.0e-6);
+
+    FrameLine arc{{200, 0, 0}, {260, 60, 0}};
+    arc.arc = true;
+    arc.center = {200, 60, 0};
+    arc.axis = {0, 0, 1};
+    const auto bent = MakePipe({{{0, 0, 0}, {200, 0, 0}}, arc}, {});
+    ASSERT_TRUE(bent) << bent.error;
+    EXPECT_NEAR(bent.value.parts[0].length, 200.0 + 30.0 * kPi, 1.0e-6);
+}
+
+TEST(PipeTest, ImpossibleRoutesSayWhy) {
+    const std::vector<FrameLine> tight{{{0, 0, 0}, {50, 0, 0}}, {{50, 0, 0}, {50, 30, 0}}};
+    EXPECT_NE(MakePipe(tight, {}).error.find("too large"), std::string::npos);
+    EXPECT_FALSE(MakePipe({{{0, 0, 0}, {100, 0, 0}}}, {20.0, 10.0, 40.0, false, {}}));
+    EXPECT_FALSE(MakePipe({}, {}));
+    // Three lines at right angles have no run that goes straight through.
+    EXPECT_FALSE(MakePipe({{{0, 0, 0}, {300, 0, 0}}, {{0, 0, 0}, {0, 300, 0}}, {{0, 0, 0}, {0, 0, 300}}}, {}));
+}
+
+TEST(PipeTest, EverySizeMakesAnElbow) {
+    for (const auto standard : {PipeStandard::En10220, PipeStandard::AsmeSch40}) {
+        for (const auto& size : PipeSizes(standard)) {
+            const double leg = 3.0 * size.elbow;
+            const auto route = MakePipe({{{0, 0, 0}, {leg, 0, 0}}, {{leg, 0, 0}, {leg, leg, 0}}},
+                                        {size.outer, size.wall, size.elbow, true, size.flange});
+            EXPECT_TRUE(route) << size.name << ": " << route.error;
+            EXPECT_EQ(route.value.parts.size(), size.flange.bolts > 0 ? 5U : 3U) << size.name;
+        }
+    }
+}
+
+TEST(HarnessTest, WiresTakeTheirWayAndSetTheDiameter) {
+    // A trunk with two branches at its end
+    const std::vector<FrameLine> lines{{{0, 0, 0}, {300, 0, 0}}, {{300, 0, 0}, {500, 0, 0}}, {{300, 0, 0}, {300, 100, 0}}};
+    const auto ends = HarnessEnds(lines);
+    ASSERT_EQ(ends.size(), 3U);
+    EXPECT_NEAR(ends[1].x, 500.0, 1.0e-9);
+    HarnessSpec spec;
+    spec.wires = {{0, 1, 0.5}, {0, 1, 0.5}, {0, 2, 2.5}, {1, 2, 0.75}};
+    spec.slack = 20.0;
+    const auto harness = MakeHarness(lines, spec);
+    ASSERT_TRUE(harness) << harness.error;
+    ExpectSolid(harness.value.shape);
+    ASSERT_EQ(harness.value.wireLengths.size(), 4U);
+    EXPECT_NEAR(harness.value.wireLengths[0], 520.0, 1.0e-6);
+    EXPECT_NEAR(harness.value.wireLengths[2], 420.0, 1.0e-6);
+    EXPECT_NEAR(harness.value.wireLengths[3], 320.0, 1.0e-6);
+    EXPECT_NEAR(harness.value.thickest, 1.2 * std::sqrt(2 * 1.6 * 1.6 + 3.0 * 3.0) + 1.0, 1.0e-6);
+
+    spec.wires = {{0, 0, 0.5}};
+    EXPECT_FALSE(MakeHarness(lines, spec));
+    spec.wires = {{0, 7, 0.5}};
+    EXPECT_FALSE(MakeHarness(lines, spec));
+    spec.wires = {};
+    EXPECT_FALSE(MakeHarness(lines, spec));
+}
+
+TEST(HarnessTest, CableBendsAtCorners) {
+    HarnessSpec spec;
+    spec.wires = {{0, 1, 1.5}, {0, 1, 1.5}, {0, 1, 1.5}};
+    const auto cable = MakeHarness({{{0, 0, 0}, {200, 0, 0}}, {{200, 0, 0}, {200, 200, 0}}}, spec);
+    ASSERT_TRUE(cable) << cable.error;
+    ExpectSolid(cable.value.shape);
+    EXPECT_LT(cable.value.wireLengths[0], 400.0);
+    EXPECT_GT(cable.value.wireLengths[0], 380.0);
+}
+
+class RouteFeatureTest : public spark3d::tests::SketchModelTest {
+protected:
+    using Drawing = spark3d::tests::Drawing;
+    using FeatureNode = document::FeatureNode;
+
+    static FeatureNode Along(document::FeatureType type, const std::vector<std::string>& sketches,
+                             std::unordered_map<std::string, double> values) {
+        FeatureNode f;
+        f.type = type;
+        f.name = type == document::FeatureType::Pipe ? "Pipe" : "Harness";
+        f.referenceFeatureIds = sketches;
+        for (const auto& [name, value] : values) {
+            f.parameters[name] = value;
+        }
+        return f;
+    }
+};
+
+TEST_F(RouteFeatureTest, TubeIsOneBodyAndTheCutListHasItsBends) {
+    const auto sketch = Sketch(Drawing().Chain({{0, 0}, {300, 0}, {300, 200}}, false));
+    Add(Along(document::FeatureType::Pipe, {sketch},
+              {{"kind", 0}, {"outerDiameter", 20}, {"thickness", 2}, {"radius", 40}}));
+    ASSERT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_EQ(session.ListBodies()[0].name, "Tube 20x2");
+    const auto rows = document::CutListOf(session);
+    ASSERT_EQ(rows.size(), 1U);
+    const double length = 260.0 + 160.0 + 0.5 * kPi * 40.0;
+    EXPECT_NEAR(rows[0].length, length, 0.06);
+    EXPECT_NEAR(rows[0].volume, length * Ring(20, 2), 1.0e-3 * rows[0].volume);
+    EXPECT_TRUE(rows[0].bends.starts_with("260.0 / 0.0° / 90.0°; 160.0")) << rows[0].bends;
+    const auto csv = document::CutListCsv(rows, 7850.0);
+    EXPECT_NE(csv.find("\"Tube 20x2 (bent)\",482.8"), std::string::npos) << csv;
+}
+
+TEST_F(RouteFeatureTest, WeldedPipeHasABodyForEveryPiece) {
+    const auto sketch = Sketch(Drawing().Chain({{0, 0}, {600, 0}, {600, 600}}, false));
+    const auto id = Add(Along(document::FeatureType::Pipe, {sketch}, {{"kind", 1}, {"size", 5}, {"flanges", 1}}));
+    ASSERT_EQ(session.ListBodies().size(), 5U);
+    int pipes = 0;
+    int elbows = 0;
+    int flanges = 0;
+    for (const auto& row : document::CutListOf(session)) {
+        EXPECT_TRUE(row.bends.empty());
+        const bool pipe = row.name.starts_with("Pipe ");
+        EXPECT_EQ(row.length > 0.0, pipe) << row.name;
+        pipes += pipe ? row.quantity : 0;
+        elbows += row.name.starts_with("Elbow 90 deg ") ? row.quantity : 0;
+        flanges += row.name.starts_with("Flange ") ? row.quantity : 0;
+    }
+    EXPECT_EQ(pipes, 2);
+    EXPECT_EQ(elbows, 1);
+    EXPECT_EQ(flanges, 2);
+
+    auto f = *session.GetFeature(id);
+    f.parameters["size"] = 99;
+    EXPECT_FALSE(session.UpdateFeature(f).ok);
+    f.parameters["size"] = 0;
+    f.parameters["kind"] = 7;
+    EXPECT_FALSE(session.UpdateFeature(f).ok);
+}
+
+TEST_F(RouteFeatureTest, PipeFollowsTheEdgesOfABody) {
+    const auto box = Box(500, 400, 300);
+    auto f = Along(document::FeatureType::Pipe, {}, {{"kind", 0}});
+    f.toolBodyId = box;
+    f.targetEdgeIds = {session.ListEdges(box)[0].id};
+    Add(f);
+    ASSERT_EQ(session.ListBodies().size(), 2U);
+    ASSERT_EQ(document::CutListOf(session).size(), 1U);
+    EXPECT_GE(document::CutListOf(session)[0].length, 300.0);
+    f.targetEdgeIds = {"no such edge"};
+    EXPECT_FALSE(session.AddFeature(f).ok);
+}
+
+TEST_F(RouteFeatureTest, HarnessListsItsWiresAndIsSaved) {
+    Drawing lines;
+    lines.Chain({{0, 0}, {300, 0}, {300, 200}}, false);
+    const auto sketch = Sketch(lines);
+    auto f = Along(document::FeatureType::Harness, {sketch},
+                   {{"count", 3}, {"wireFrom1", 0}, {"wireTo1", 1}, {"wireArea1", 0.5}, {"wireFrom2", 1},
+                    {"wireTo2", 0}, {"wireArea2", 0.5}, {"wireFrom3", 0}, {"wireTo3", 1}, {"wireArea3", 1.5},
+                    {"slack", 50}});
+    Add(f);
+    ASSERT_EQ(session.ListBodies().size(), 1U);
+    const auto rows = document::CutListOf(session);
+    ASSERT_EQ(rows.size(), 2U);
+    EXPECT_EQ(rows[0].name, "Wire 0.5 mm²");
+    EXPECT_EQ(rows[0].quantity, 2);
+    EXPECT_GT(rows[0].length, 500.0);
+    EXPECT_LT(rows[0].length, 550.0);
+    EXPECT_EQ(rows[1].quantity, 1);
+
+    const auto text = document::SerializeDocument(session.ExportState());
+    ASSERT_TRUE(text) << text.error;
+    const auto read = document::ParseDocument(text.value);
+    ASSERT_TRUE(read) << read.error;
+    document::DocumentSession other;
+    ASSERT_TRUE(other.LoadState(read.value).ok);
+    EXPECT_EQ(document::CutListOf(other).size(), 2U);
+    EXPECT_NEAR(other.ListBodies()[0].volume, session.ListBodies()[0].volume, 1.0);
+}
+
+} // namespace

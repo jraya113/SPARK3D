@@ -2,7 +2,9 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 
+#include <memory>
 #include <optional>
+#include <vector>
 
 namespace spark3d::assembly {
 
@@ -22,9 +24,22 @@ enum class ConstraintKind {
     Cylindrical,
     Planar,
     Ball,
+    // Motions. The first three link joints that are there already
+    Gear,  // Two turns: gears, or a belt when flipped
+    Rack,  // The turn of one joint and the slide of another one
+    Screw, // The turn and the slide of one joint
+    Cam,   // A round or flat follower stays on the outline of a part
+    Slot,  // A pin stays in a slot with round ends
 };
 
-[[nodiscard]] constexpr bool IsJoint(ConstraintKind kind) { return kind >= ConstraintKind::Rigid; }
+[[nodiscard]] constexpr bool IsJoint(ConstraintKind kind) { 
+    return kind >= ConstraintKind::Rigid && kind <= ConstraintKind::Ball;
+}
+/// Links joints and has no faces of its own.
+[[nodiscard]] constexpr bool IsLink(ConstraintKind kind) {
+    return kind >= ConstraintKind::Gear && kind <= ConstraintKind::Screw;
+}
+[[nodiscard]] constexpr bool IsMotion(ConstraintKind kind) { return kind >= ConstraintKind::Gear; }
 
 /// The motions that a joint leaves free and that have a value: a turn around its axis and a slide
 /// along it.
@@ -50,6 +65,14 @@ struct Datum {
     double radius = 0.0;
 };
 
+/// A curve in a plane that a cam follower or a pin keeps to, as short straight pieces.
+struct Outline {
+    Datum frame; // The curve lies square to `direction`, with `xDir` as its X axis and `point` as its origin
+    std::vector<kernel::Vec2> points; // A closed one does not repeat the first point
+    bool closed = true;
+    bool materialInside = true; // For a closed one: a cam, or else a hole
+};
+
 struct Range {
     double min = 0.0;
     double max = 0.0;
@@ -62,6 +85,7 @@ struct PartConstraint {
     int b = 0;
     Datum first;
     Datum second;
+    std::shared_ptr<const Outline> outline; // For a Cam or a Slot, on part `a` in place of `first`
     double offset = 0.0;   // Distance along `first`, in mm
     double angleDeg = 0.0; // Of an Angle, and the turn of a joint around its axis
     bool flipped = false;  // The other way round, or the inside of a tangent face
@@ -69,6 +93,15 @@ struct PartConstraint {
     bool driven = false;
     std::optional<Range> slideLimits; // In mm, for joints that slide
     std::optional<Range> turnLimits;  // In degrees, for joints that turn
+
+    // For links. `a`, `b` and the datums stay empty then.
+    int firstJoint = -1; // Index of the constraint. For a Screw, the only joint
+    int secondJoint = -1;
+    double firstCount = 1.0; // Teeth of the gears. Whole numbers
+    double secondCount = 1.0;
+    double pitch = 1.0; // In mm of slide for a full turn
+    /// Where the joints stand to each other, in degrees. Without it, they stay as they are now.
+    std::optional<double> phaseDeg;
 };
 
 /// A part that is not bent by the constraints.

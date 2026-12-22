@@ -1,9 +1,9 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
-#include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
+#include "render_page.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/help/about_window.hpp"
@@ -16,6 +16,7 @@
 #endif
 
 #include <QAction>
+#include <QAbstractItemView>
 #include <QComboBox>
 #include <QCompleter>
 #include <QDialog>
@@ -126,13 +127,10 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     // Coupled, so that Appearance only offers finishes that the selected Material can have
     materialCombo_ = new QComboBox(qat);
     materialCombo_->setObjectName(QStringLiteral("materialChoice"));
-    for (const auto& m : MaterialCatalog()) {
-        materialCombo_->addItem(QString::fromLatin1(m.name));
-    }
-    materialCombo_->setToolTip(tr("Physical Material (updates density and compatible Appearances)"));
+    materialCombo_->setToolTip(tr("Material of the document. It sets the mass and the finishes to choose from."));
     materialCombo_->setFixedWidth(130);
-    connect(materialCombo_, &QComboBox::currentIndexChanged,
-            this, &DesktopWorkspace::OnMaterialChanged);
+    materialCombo_->view()->setMinimumWidth(240); // Shows long names whole
+    connect(materialCombo_, &QComboBox::currentIndexChanged, this, &DesktopWorkspace::OnMaterialChanged);
     qat->addWidget(materialCombo_);
 
     appearanceCombo_ = new QComboBox(qat);
@@ -143,8 +141,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
             this, &DesktopWorkspace::OnAppearanceChanged);
     qat->addWidget(appearanceCombo_);
 
-    // Populate initial compatible appearances for Generic material.
-    OnMaterialChanged(0);
+    RestoreMaterial({});
 
     titleLabel_ = new QLabel(qat);
     titleLabel_->setObjectName(QStringLiteral("documentTitle"));
@@ -195,10 +192,12 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
         QTimer::singleShot(0, search, &QLineEdit::clear);
         viewportHost_->setFocus();
         if (match->second->isEnabled() && ribbon_->isEnabled()) {
-            // A drawing command needs the sheet, and all others need the model.
+            // A drawing command needs the sheet, a render command the picture, and all others need the model.
             const bool forDrawing = ribbon_->widget(drawingTabIndex_)->isAncestorOf(match->second);
             if (forDrawing) {
                 ribbon_->setCurrentIndex(drawingTabIndex_);
+            } else if (ribbon_->widget(renderTabIndex_)->isAncestorOf(match->second)) {
+                ribbon_->setCurrentIndex(renderTabIndex_);
             } else {
                 LeaveDrawing();
             }
@@ -242,6 +241,16 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     }
     if (drawingShown_ && (id == "view.fit_all" || id == "view.iso")) {
         drawingCanvas_->FitAll();
+        return;
+    }
+    if (renderShown_ && id.starts_with("view.")) {
+        if (id == "view.fit_all") {
+            renderPage_->FitAll();
+        } else if (id == "view.iso") {
+            renderPage_->ShowCorner();
+        } else {
+            Refuse(tr("Leave the Render tab first."));
+        }
         return;
     }
     if (id.starts_with("view.")) {
@@ -312,6 +321,13 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
             return;
         }
     }
+    if (renderShown_ && (id == "edit.undo" || id == "edit.redo")) {
+        const bool redo = id == "edit.redo";
+        if (!(redo ? renderPage_->Redo() : renderPage_->Undo())) {
+            emit StatusMessage(redo ? tr("There is nothing to redo in the Render tab.") : tr("There is nothing to undo in the Render tab."));
+        }
+        return;
+    }
     if (drawingShown_ && (id == "edit.undo" || id == "edit.redo")) {
         const bool redo = id == "edit.redo";
         if (!(redo ? drawing_.Redo() : drawing_.Undo())) {
@@ -320,6 +336,9 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         }
         drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
         drawingCanvas_->AfterEdit();
+        return;
+    }
+    if ((id == "edit.undo" || id == "edit.redo") && UndoSimulation(id == "edit.redo")) {
         return;
     }
     if (id.starts_with("model.") || id.starts_with("asm.") || id.starts_with("tools.") || id == "sketch.on_face") {
@@ -355,6 +374,9 @@ void DesktopWorkspace::BuildShortcuts() {
             connect(action, &QAction::triggered, this, &DesktopWorkspace::OnSketchEscape);
         } else if (command.id == "model.delete_heal") {
             connect(action, &QAction::triggered, this, [this, id]() {
+                if (DeleteInSimulation()) {
+                    return;
+                }
                 if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
                     ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
                 } else {

@@ -2,6 +2,10 @@
 
 #include "spark3d/services/scripting/script_runner.hpp"
 
+#ifdef SPARK3D_HAS_RECOGNITION
+#include "spark3d/recognition/feature_recognition.hpp"
+#endif
+
 #include <QBuffer>
 #include <QImage>
 #include <QJsonArray>
@@ -12,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <exception>
@@ -45,6 +50,11 @@ const char* const kPictureSchema = R"({"type": "object", "required": [], "proper
 
 const char* const kScriptSchema = R"({"type": "object", "required": ["script"], "properties": {
   "script": {"type": "string", "description": "JavaScript"}}})";
+
+#ifdef SPARK3D_HAS_RECOGNITION
+const char* const kBodySchema = R"({"type": "object", "required": [], "properties": {
+  "body": {"type": "string", "description": "ID of the imported body. Not needed when there is only one body"}}})";
+#endif
 
 QJsonObject Parse(const std::string& arguments) {
     return QJsonDocument::fromJson(QByteArray::fromStdString(arguments)).object();
@@ -159,6 +169,13 @@ void AssistantConnection::AddTools(services::mcp::McpServer& server) {
                     "model.fillet(plate.edges(e => e.kind === \"line\" && e.start[2] !== e.end[2]), 3); print(plate.volume). model.add({type: ...}) takes the "
                     "fields of add_feature. When the script fails, the part stays as it was",
                     kScriptSchema, true, [this](const std::string& arguments) { return RunScript(arguments); }});
+#ifdef SPARK3D_HAS_RECOGNITION
+    server.AddTool({"find_features",
+                    "Finds the holes, extrusions, pockets, fillets and chamfers of a body that was imported from a file, and puts them in the place of "
+                    "the import as features that can be edited. Answers with what it found and how far the result is from the original. When complete "
+                    "is false, the first feature is a fixed shape that holds what could not be explained. Can take a minute",
+                    kBodySchema, true, [this](const std::string& arguments) { return FindFeatures(arguments); }});
+#endif
 }
 
 ToolAnswer AssistantConnection::DrawPicture(const std::string& arguments) {
@@ -291,27 +308,91 @@ ToolAnswer AssistantConnection::RunScript(const std::string& arguments) {
         return Failed(output.join(QLatin1Char('\n')));
     }
     if (copy->ContentId() != copied) {
-        QString problem;
-        const bool ran = OnDocumentThread([&]() {
-            if (session_.ContentId() != before) {
-                problem = tr("The person changed the part while the script ran, so its result was not used. Look at the part again and repeat the script");
-                return;
-            }
-            if (problem = busy_(); !problem.isEmpty()) { // They can have opened a command meanwhile.
-                return;
-            }
-            const auto taken = session_.Adopt("Script", *copy);
-            if (!taken.ok) {
-                problem = QString::fromStdString(taken.error);
-                return;
-            }
-            emit DocumentChanged();
-        });
-        if (!ran || !problem.isEmpty()) {
-            return Failed(ran ? problem : stopped);
+        if (const QString problem = TakeOver(*copy, before, "Script"); !problem.isEmpty()) {
+            return Failed(problem);
         }
     }
     return {true, output.isEmpty() ? tr("Done").toStdString() : output.join(QLatin1Char('\n')).toStdString(), {}};
+}
+
+QString AssistantConnection::TakeOver(const document::ICommandSession& changed, std::uint64_t before, const std::string& name) {
+    QString problem;
+    const bool ran = OnDocumentThread([&]() {
+        if (session_.ContentId() != before) {
+            problem = tr("The person changed the part meanwhile, so the result was not used. Look at the part again and repeat this");
+            return;
+        }
+        if (problem = busy_(); !problem.isEmpty()) { // They can have opened a command meanwhile.
+            return;
+        }
+        const auto taken = session_.Adopt(name, changed);
+        if (!taken.ok) {
+            problem = QString::fromStdString(taken.error);
+            return;
+        }
+        emit DocumentChanged();
+    });
+    return ran ? problem : tr("SPARK3D has stopped the connection");
+}
+
+// Also in the thread of the request, because a large part can take most of a minute.
+ToolAnswer AssistantConnection::FindFeatures([[maybe_unused]] const std::string& arguments) {
+#ifdef SPARK3D_HAS_RECOGNITION
+    std::unique_ptr<document::ICommandSession> copy;
+    std::uint64_t before = 0;
+    if (!OnDocumentThread([&]() {
+            before = session_.ContentId();
+            copy = session_.Copy();
+        })) {
+        return Failed(tr("SPARK3D has stopped the connection"));
+    }
+    const auto bodies = copy->ListBodies();
+    std::string body = Parse(arguments)["body"].toString().toStdString();
+    if (body.empty() && bodies.size() == 1) {
+        body = bodies.front().id;
+    }
+    if (std::none_of(bodies.begin(), bodies.end(), [&](const auto& b) { return b.id == body; })) {
+        return Failed(tr("Give the ID of a body from list_bodies"));
+    }
+    const std::string import = recognition::ImportOf(*copy, body);
+    if (import.empty()) {
+        return Failed(tr("This body was made here and already has its features"));
+    }
+
+    std::atomic<bool> cancelled = false;
+    std::promise<void> finished;
+    std::thread watch([&, done = finished.get_future()]() {
+        while (done.wait_for(kStopCheck) != std::future_status::ready) {
+            if (stop_) {
+                cancelled = true;
+            }
+        }
+    });
+    const auto found = recognition::RecognizeImport(*copy, import, &cancelled); // This thread has the stack that it needs.
+    finished.set_value();
+    watch.join();
+    if (!found) {
+        return Failed(QString::fromStdString(found.error));
+    }
+    if (const auto replaced = copy->ReplaceFeature(import, found.value.features); !replaced.ok) {
+        return Failed(QString::fromStdString(replaced.error));
+    }
+    if (const QString problem = TakeOver(*copy, before, "Find Features"); !problem.isEmpty()) {
+        return Failed(problem);
+    }
+    const auto& counts = found.value.counts;
+    const auto& difference = found.value.comparison;
+    const QJsonObject answer{
+        {"found", QJsonObject{{"extrusions", counts.extrusions}, {"revolutions", counts.revolutions}, {"pockets", counts.pockets}, {"holes", counts.holes}, {"fillets", counts.fillets}, {"chamfers", counts.chamfers}}},
+        {"complete", found.value.complete}, // Else the first feature is a fixed shape with the rest.
+        {"matches", difference.Matches()},
+        {"originalVolume", difference.originalVolume},
+        {"rebuiltVolume", difference.rebuiltVolume},
+        {"largestGap", difference.largestGap}};
+    return {true, QJsonDocument(answer).toJson(QJsonDocument::Compact).toStdString(), {}};
+#else
+    return Failed(tr("This build cannot find features"));
+#endif
 }
 
 } // namespace spark3d::ui::desktop

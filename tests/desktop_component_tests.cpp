@@ -146,6 +146,50 @@ TEST_F(DesktopComponentTest, PartsAreHeldTogetherAtPickedFaces) {
     EXPECT_EQ(session.ListFeatures().size(), 3u);
 }
 
+TEST_F(DesktopComponentTest, MotionLinksTheJoints) {
+    Click(QStringLiteral("motionButton"));
+    EXPECT_NE(Error().find("Place parts"), std::string::npos) << Error();
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 40}});
+    Place(block, {{"x", 80}});
+    const auto pick = [this](QDialog& panel, const char* field, const std::string& item) {
+        panel.findChild<QToolButton*>(QString::fromLatin1(field))->click();
+        Select(item);
+    };
+    for (const auto& [body, offset] : std::map<std::string, double>{{"body_2", 5.0}, {"body_3", 30.0}}) {
+        ClickAndUse(QStringLiteral("jointButton"), [&](QDialog& panel) {
+            pick(panel, "first", Face("body_1", up));
+            pick(panel, "second", Face(body, {0, 0, -1}));
+            Accept(panel, {{"type", 1}, {"offset", offset}});
+        });
+        EXPECT_EQ(Error(), "");
+    }
+    ClickAndUse(QStringLiteral("motionButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("secondJoint"))->currentText(), QStringLiteral("Rotational Joint2"));
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("pitch"))->isHidden());
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("outline"))->isHidden());
+        Accept(panel, {{"firstCount", 12}, {"secondCount", 36}});
+    });
+    ExpectAdded(FeatureType::Constraint, 6);
+    const auto gears = session.ListFeatures().back();
+    EXPECT_EQ(gears.name, "Gears1");
+    EXPECT_EQ(gears.referenceFeatureIds.size(), 2u);
+    ClickAndUse(QStringLiteral("motionButton"), [&](QDialog& panel) {
+        Accept(panel, {{"type", 2}});
+    });
+    EXPECT_NE(Error(), "") << "there is no cylindrical joint for a screw";
+
+    // A round pin follows the outline of a part.
+    ClickAndUse(QStringLiteral("motionButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("type"))->setCurrentIndex(3);
+        EXPECT_FALSE(panel.findChild<QWidget*>(QStringLiteral("outline"))->isHidden());
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("firstJoint"))->isHidden());
+        panel.reject();
+    });
+    EXPECT_EQ(session.ListFeatures().size(), 6u);
+}
+
 TEST_F(DesktopComponentTest, PatternsKeepPlacedPartsApart) {
     Place(SaveBlock("block", 10));
     ClickAndUse(QStringLiteral("assemblyPatternButton"), [&](QDialog& panel) {
@@ -216,6 +260,23 @@ TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
     ASSERT_TRUE(file.open(QIODevice::ReadOnly));
     const QByteArray text = file.readAll();
     EXPECT_TRUE(text.contains("\"1\",\"2\",\"block\",\"block\"")) << text.toStdString();
+}
+
+TEST_F(DesktopComponentTest, PartsWeighWhatTheMaterialInTheirFileWeighs) {
+    const QString block = SaveBlock("block", 10);
+    auto state = spark3d::document::LoadDocument(block.toStdString());
+    ASSERT_TRUE(state) << state.error;
+    state.value.properties["material"] = "Tungsten Mix"; // Only this file describes it.
+    state.value.properties["materialData"] = "name,density\nTungsten Mix,17000\n";
+    ASSERT_TRUE(spark3d::document::SaveDocument(state.value, block.toStdString()));
+    Place(block);
+    ClickAndUse(QStringLiteral("bomButton"), [&](QDialog& dialog) {
+        const auto* line = dialog.findChild<QTreeWidget*>(QStringLiteral("bomTable"))->topLevelItem(0);
+        ASSERT_NE(line, nullptr);
+        EXPECT_EQ(line->text(4), QStringLiteral("Tungsten Mix"));
+        EXPECT_NEAR(line->text(6).toDouble(), line->text(5).toDouble() * 17000.0e-9, 1.0e-4);
+        dialog.reject();
+    });
 }
 
 TEST_F(DesktopComponentTest, TheMouseDragsPartsWithinTheirJoints) {

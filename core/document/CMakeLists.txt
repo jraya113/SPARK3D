@@ -11,6 +11,7 @@ set(SPARK3D_OCAF_LIBS
 )
 
 add_library(spark3d_document STATIC
+    src/animation.cpp
     src/assembly_model.cpp
     src/bill_of_materials.cpp
     src/component.cpp
@@ -20,7 +21,13 @@ add_library(spark3d_document STATIC
     src/document_session.cpp
     src/feature_operations.cpp
     src/feature_params.cpp
+    src/cut_list.cpp
+    src/frame_features.cpp
+    src/generated_features.cpp
+    src/mold_features.cpp
+    src/route_features.cpp
     src/sheet_metal_body.cpp
+    src/sheet_metal_features.cpp
     src/sketch_data.cpp
     src/parameter_sheet.cpp
     src/parameter_sheet_text.hpp
@@ -58,6 +65,7 @@ target_link_libraries(spark3d_document
     PUBLIC
         spark3d_compile_options
         spark3d::kernel
+        spark3d::generators
         spark3d::assembly
         spark3d::sheetmetal
     PRIVATE

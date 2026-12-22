@@ -45,6 +45,11 @@ void DesktopWorkspace::BuildPresentationTab() {
     ribbon_->addTab(
         MakeRibbonTab(ribbon_, {
             {tr("Create"), {btnSeq, btnMbom}},
+#ifdef SPARK3D_HAS_ANIMATION
+            {tr("Animation"),
+             {MakeLargeButton(this, {QStringLiteral("animationButton"), tr("Animation"), QStringLiteral("animation"),
+                                     [this]() { OnShowAnimation(); }, tr("Move the model and save it as a video")})}},
+#endif
             {tr("Publish"), {btnPubHtml, btnPubPdf}},
         }),
         tr("Presentation"));

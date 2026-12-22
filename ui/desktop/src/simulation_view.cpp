@@ -1,0 +1,454 @@
+#include "picked_file.hpp"
+#include "simulation.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/simulation/report.hpp"
+
+#include <QBuffer>
+#include <QComboBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QPageSize>
+#include <QPdfWriter>
+#include <QSaveFile>
+#include <QTextDocument>
+#include <QToolButton>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+using kernel::SurfacePlace;
+using kernel::Vec3;
+using simulation::LoadDirection;
+using simulation::LoadKind;
+using simulation::Quantity;
+using simulation::StudyKind;
+using simulation::SupportKind;
+using viewport::StudySymbol;
+using Shape = StudySymbol::Shape;
+
+namespace {
+
+using Color = std::array<unsigned char, 3>;
+constexpr Color kLoadColor{0xe0, 0x7a, 0x10};
+constexpr Color kHeatColor{0xd3, 0x2f, 0x2f};
+constexpr Color kColdColor{0x1d, 0x8f, 0xd8};
+constexpr Color kSupportColor{0x23, 0x9a, 0x46};
+
+constexpr double kFramesPerTurn = 50.0;
+
+Vec3 Plus(const Vec3& a, const Vec3& b, double factor = 1.0) {
+    return {a.x + factor * b.x, a.y + factor * b.y, a.z + factor * b.z};
+}
+
+double Dot(const Vec3& a, const Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+Vec3 Cross(const Vec3& a, const Vec3& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+Vec3 Scaled(const Vec3& v, double factor) {
+    return {v.x * factor, v.y * factor, v.z * factor};
+}
+
+Vec3 Unit(const Vec3& v) {
+    const double length = std::sqrt(Dot(v, v));
+    return length > 0.0 ? Scaled(v, 1.0 / length) : Vec3{0.0, 0.0, 1.0};
+}
+
+/// The middle of the places and the axis that they lie around, or their common direction.
+SurfacePlace AxisOf(const std::vector<SurfacePlace>& places) {
+    SurfacePlace out;
+    for (const auto& p : places) {
+        out.at = Plus(out.at, p.at, 1.0 / static_cast<double>(places.size()));
+    }
+    out.normal = places.front().normal;
+    double best = 0.01;
+    for (const auto& p : places) {
+        const Vec3 axis = Cross(places.front().normal, p.normal);
+        if (const double length = std::sqrt(Dot(axis, axis)); length > best) {
+            best = length;
+            out.normal = Scaled(axis, 1.0 / length);
+        }
+    }
+    if (best > 0.01) { // The solver turns the axis of round faces the same way.
+        const Vec3& a = out.normal;
+        const double sign = std::abs(a.z) > 0.5 ? a.z : std::abs(a.y) > 0.5 ? a.y : a.x;
+        out.normal = Scaled(a, sign < 0.0 ? -1.0 : 1.0);
+    }
+    return out;
+}
+
+} // namespace
+
+QString Simulation::IconOf(SupportKind kind) {
+    switch (kind) {
+    case SupportKind::Fixed: return QStringLiteral("support-fixed");
+    case SupportKind::Frictionless: return QStringLiteral("support-frictionless");
+    case SupportKind::Pin: return QStringLiteral("support-pin");
+    case SupportKind::Displacement: return QStringLiteral("support-displacement");
+    }
+    return {};
+}
+
+QString Simulation::IconOf(LoadKind kind) {
+    switch (kind) {
+    case LoadKind::Force: return QStringLiteral("load-force");
+    case LoadKind::Pressure: return QStringLiteral("load-pressure");
+    case LoadKind::Bearing: return QStringLiteral("load-bearing");
+    case LoadKind::Moment: return QStringLiteral("load-moment");
+    case LoadKind::Gravity: return QStringLiteral("load-gravity");
+    case LoadKind::Spin: return QStringLiteral("load-spin");
+    case LoadKind::Warming: return QStringLiteral("load-warming");
+    case LoadKind::Temperature: return QStringLiteral("heat-temperature");
+    case LoadKind::HeatFlow: return QStringLiteral("heat-flow");
+    case LoadKind::Convection: return QStringLiteral("heat-convection");
+    case LoadKind::HeatSource: return QStringLiteral("heat-source");
+    }
+    return {};
+}
+
+void Simulation::ShowTab(bool open) {
+    if (open_ != open) {
+        open_ = open;
+        UpdateView();
+    }
+}
+
+void Simulation::UpdateView() {
+    if (!studies_ || !workspace_.viewport_) {
+        return;
+    }
+    const auto* solved = CurrentResult();
+    const auto* study = editor_.Get().Active();
+    bool fits = false; // The body still has the shape that was solved
+    if (solved && study) {
+        const auto shape = workspace_.session_.GetBodyShape(solved->result.study.bodyId);
+        fits = shape && shape.value.Impl() == solved->shape;
+    }
+    const bool results = open_ && fits && show_->isChecked();
+    ShowSymbols(open_ && !results ? study : nullptr);
+    if (results) {
+        ShowResult();
+    } else {
+        ClearResult();
+    }
+}
+
+void Simulation::ShowSymbols(const Study* study) {
+    if (!workspace_.viewport_) {
+        return;
+    }
+    std::vector<StudySymbol> symbols;
+    double size = 10.0;
+    const auto shape = study ? workspace_.session_.GetBodyShape(study->bodyId) : kernel::Result<kernel::Shape>::Failure({});
+    const auto box = study ? workspace_.session_.GetBodyBoundingBox(study->bodyId) : kernel::Result<kernel::BoundingBox>::Failure({});
+    if (shape && box) {
+        const auto& b = box.value;
+        size = 0.11 * std::hypot(b.SizeX(), b.SizeY(), b.SizeZ());
+        const Vec3 middle{0.5 * (b.min.x + b.max.x), 0.5 * (b.min.y + b.max.y), 0.5 * (b.min.z + b.max.z)};
+        const auto placesOn = [&](const std::vector<std::string>& ids) {
+            std::vector<SurfacePlace> out;
+            const int rows = ids.size() > 3 ? 2 : 3;
+            for (const auto& id : ids) {
+                if (const auto index = workspace_.session_.ResolveFaceIndex(study->bodyId, id)) {
+                    const auto places = kernel::KernelAdapter::SampleFace(shape.value, *index, rows);
+                    out.insert(out.end(), places.begin(), places.end());
+                }
+            }
+            return out;
+        };
+        const auto add = [&](Shape kind, const Vec3& at, const Vec3& along, const Color& color, bool away = false, double scale = 1.0) {
+            symbols.push_back({kind, at, along, away, color, scale});
+        };
+        for (const auto& support : study->supports) {
+            if (!simulation::Accepts(study->kind, support.kind)) {
+                continue;
+            }
+            for (const auto& p : placesOn(support.faceIds)) {
+                const bool rolls = support.kind == SupportKind::Frictionless || support.kind == SupportKind::Pin;
+                add(rolls ? Shape::Roll : Shape::Hold, p.at, p.normal, kSupportColor, false, 0.8);
+            }
+        }
+        for (const auto& load : study->loads) {
+            if (!simulation::Accepts(study->kind, load.kind)) {
+                continue;
+            }
+            const auto places = placesOn(load.faceIds);
+            if (simulation::NeedsFaces(load.kind) && places.empty()) {
+                continue;
+            }
+            const double sign = load.magnitude < 0.0 ? -1.0 : 1.0;
+            const auto arrow = [&](const SurfacePlace& p, const Vec3& along, const Color& color) {
+                add(Shape::Arrow, p.at, along, color, Dot(along, p.normal) > 0.0);
+            };
+            switch (load.kind) {
+            case LoadKind::Force: {
+                Vec3 inward;
+                for (const auto& p : places) {
+                    inward = Plus(inward, p.normal, -1.0);
+                }
+                const Vec3 along = Scaled(Unit(load.along == LoadDirection::Vector ? load.direction : inward), sign);
+                for (const auto& p : places) {
+                    arrow(p, along, kLoadColor);
+                }
+                break;
+            }
+            case LoadKind::Pressure:
+                for (const auto& p : places) {
+                    arrow(p, Scaled(p.normal, -sign), kLoadColor);
+                }
+                break;
+            case LoadKind::Bearing: {
+                const Vec3 along = Scaled(Unit(load.direction), sign);
+                for (const auto& p : places) {
+                    if (Dot(p.normal, along) < -0.3) {
+                        arrow(p, along, kLoadColor);
+                    }
+                }
+                break;
+            }
+            case LoadKind::Moment:
+            case LoadKind::Spin: {
+                const auto axis = AxisOf(places);
+                add(Shape::Turn, axis.at, Scaled(Unit(load.along == LoadDirection::Vector ? load.direction : axis.normal), sign), kLoadColor, false, 1.6);
+                break;
+            }
+            case LoadKind::Gravity:
+                add(Shape::Arrow, {middle.x, middle.y, b.max.z + 1.7 * size}, Scaled(Unit(load.direction), sign), kLoadColor, false, 1.6);
+                break;
+            case LoadKind::Warming: add(Shape::Dot, middle, {0, 0, 1}, sign > 0.0 ? kHeatColor : kColdColor, false, 2.0); break;
+            case LoadKind::HeatSource: add(Shape::Dot, middle, {0, 0, 1}, kHeatColor, false, 2.0); break;
+            case LoadKind::Temperature:
+                for (const auto& p : places) {
+                    add(Shape::Dot, p.at, p.normal, load.magnitude > study->freeTemperature ? kHeatColor : kColdColor);
+                }
+                break;
+            case LoadKind::HeatFlow:
+                for (const auto& p : places) {
+                    arrow(p, Scaled(p.normal, -sign), kHeatColor);
+                }
+                break;
+            case LoadKind::Convection:
+                for (const auto& p : places) {
+                    arrow(p, p.normal, kColdColor);
+                }
+                break;
+            }
+        }
+    }
+    workspace_.viewport_->ShowSymbols(symbols, size);
+}
+
+// --- Results ---
+
+double Simulation::Scale(const Solved& solved, std::size_t step) const {
+    if (solved.result.steps[step].displacement.empty()) {
+        return 0.0;
+    }
+    switch (scale_->currentIndex()) {
+    case 0: return simulation::SuggestedScale(solved.result, step);
+    case 1: return 3.0 * simulation::SuggestedScale(solved.result, step);
+    case 2: {
+        const auto kind = solved.result.study.kind;
+        // Shapes have no real size.
+        return kind == StudyKind::Vibration || kind == StudyKind::Buckling ? simulation::SuggestedScale(solved.result, step) : 1.0;
+    }
+    default: return 0.0;
+    }
+}
+
+viewport::ResultSurface Simulation::Surface(const Solved& solved, std::size_t step, Quantity quantity, double scale) const {
+    const auto& result = solved.result;
+    viewport::ResultSurface out;
+    out.bodyId = result.study.bodyId;
+    const auto all = simulation::ValuesOf(result, step, quantity);
+    auto range = simulation::RangeOf(all);
+    const bool modes = result.study.kind == StudyKind::Vibration || result.study.kind == StudyKind::Buckling;
+    const double unit = modes && range.high.value > 0.0 ? range.high.value : 1.0; // The largest movement of a shape is 1.
+
+    std::vector<int> place(result.mesh.nodes.size(), -1);
+    const auto& moved = result.steps[step].displacement;
+    const auto point = [&](int node) {
+        const auto n = static_cast<std::size_t>(node);
+        if (place[n] < 0) {
+            place[n] = static_cast<int>(out.points.size());
+            out.points.push_back(moved.empty() ? result.mesh.nodes[n] : Plus(result.mesh.nodes[n], moved[n], scale));
+            out.values.push_back(all[n] / unit);
+        }
+        return place[n];
+    };
+    for (const auto& face : result.mesh.faces) {
+        for (const auto& t : face.triangles) {
+            const std::array<int, 6> p{point(t[0]), point(t[1]), point(t[2]), point(t[3]), point(t[4]), point(t[5])};
+            out.triangles.push_back({p[0], p[3], p[5]});
+            out.triangles.push_back({p[3], p[1], p[4]});
+            out.triangles.push_back({p[5], p[4], p[2]});
+            out.triangles.push_back({p[3], p[4], p[5]});
+        }
+    }
+    // The scale covers the surface, which is all that can be seen. The highest stress and
+    // temperature of a body are on its surface, except for heat that is made inside.
+    range = simulation::RangeOf(out.values);
+    out.low = range.low.value;
+    out.high = range.high.value;
+    const QString symbol = modes ? QString() : QString::fromUtf8(simulation::UnitOf(quantity));
+    QString title = modes ? tr("Movement") : tr(simulation::TitleOf(quantity));
+    title += symbol.isEmpty() ? QString() : QStringLiteral("\n(%1)").arg(symbol);
+    if (IsOutOfDate(result.study.id)) {
+        title += QLatin1Char('\n') + tr("OUT OF DATE");
+    }
+    out.title = title.toStdString();
+    out.lowIsBad = quantity == Quantity::Safety;
+    out.showMesh = mesh_->isChecked();
+    if (extremes_->isChecked() && !modes) {
+        const auto mark = [&](const QString& name, const simulation::Extreme& e) {
+            const bool capped = quantity == Quantity::Safety && e.value >= simulation::kMaxSafety;
+            const QString text = QStringLiteral("%1: %2%3 %4").arg(name, capped ? QStringLiteral(">") : QString(),
+                                                                  QString::fromStdString(simulation::NumberText(e.value)), symbol);
+            out.markers.push_back({out.points[static_cast<std::size_t>(e.node)], text.trimmed().toStdString(), e.node});
+        };
+        mark(tr("Min"), range.low);
+        mark(tr("Max"), range.high);
+    }
+    return out;
+}
+
+void Simulation::ShowResult() {
+    const auto* solved = CurrentResult();
+    const auto step = static_cast<std::size_t>(std::max(0, step_->currentIndex()));
+    const auto quantity = static_cast<Quantity>(quantity_->currentData().toInt());
+    shownScale_ = Scale(*solved, step);
+    // At scale 0 and 1, so that the animation knows where the points rest and how they move.
+    restPoints_ = Surface(*solved, step, quantity, 0.0).points;
+    auto surface = Surface(*solved, step, quantity, shownScale_);
+    movement_.resize(restPoints_.size());
+    for (std::size_t i = 0; i < restPoints_.size(); ++i) {
+        movement_[i] = Plus(surface.points[i], restPoints_[i], -1.0);
+    }
+    workspace_.viewport_->ShowResult(surface);
+    if (animate_->isChecked() && shownScale_ != 0.0) {
+        animation_.start();
+    } else {
+        animation_.stop();
+        phase_ = 0.0;
+    }
+}
+
+void Simulation::ClearResult() {
+    animation_.stop();
+    if (workspace_.viewport_) {
+        workspace_.viewport_->ClearResult();
+    }
+}
+
+std::vector<Vec3> Simulation::MovedPoints(double scale) const {
+    std::vector<Vec3> points(restPoints_.size());
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        points[i] = Plus(restPoints_[i], movement_[i], scale);
+    }
+    return points;
+}
+
+void Simulation::NextFrame() {
+    const auto* solved = CurrentResult();
+    if (!solved || !workspace_.viewport_ || !workspace_.viewport_->HasResult()) {
+        animation_.stop();
+        return;
+    }
+    phase_ += 2.0 * std::numbers::pi / kFramesPerTurn;
+    const auto kind = solved->result.study.kind;
+    // Shapes swing to both sides. Loads bend the part to one side only.
+    const double at = kind == StudyKind::Vibration || kind == StudyKind::Buckling ? std::sin(phase_) : 0.5 - 0.5 * std::cos(phase_);
+    workspace_.viewport_->MoveResult(MovedPoints(at));
+}
+
+// --- Report ---
+
+std::string Simulation::ReportText() {
+    const auto& solved = *CurrentResult();
+    const auto& result = solved.result;
+    std::vector<simulation::ReportPicture> pictures;
+    const auto take = [&](std::size_t step, Quantity quantity, const QString& title) {
+        const double scale = result.steps[step].displacement.empty() ? 0.0 : simulation::SuggestedScale(result, step);
+        workspace_.viewport_->ShowResult(Surface(solved, step, quantity, scale));
+        QImage picture = workspace_.viewport_->Picture();
+        if (picture.isNull()) {
+            return;
+        }
+        if (picture.width() > 1400) {
+            picture = picture.scaledToWidth(1400, Qt::SmoothTransformation);
+        }
+        QByteArray bytes;
+        QBuffer buffer(&bytes);
+        buffer.open(QIODevice::WriteOnly);
+        picture.save(&buffer, "PNG");
+        pictures.push_back({title.toStdString(), bytes.toBase64().toStdString()});
+    };
+    if (workspace_.viewport_ && !IsOutOfDate(result.study.id)) {
+        ShowSymbols(nullptr);
+        if (result.study.kind == StudyKind::Vibration || result.study.kind == StudyKind::Buckling) {
+            for (std::size_t i = 0; i < result.steps.size() && i < 6; ++i) {
+                take(i, Quantity::Displacement, tr("Shape %1").arg(i + 1));
+            }
+        } else {
+            for (const auto quantity : simulation::QuantitiesOf(result, 0)) {
+                if (quantity == Quantity::VonMises || quantity == Quantity::Safety || quantity == Quantity::Displacement ||
+                    quantity == Quantity::Temperature) {
+                    take(0, quantity, tr(simulation::TitleOf(quantity)));
+                }
+            }
+        }
+        UpdateView();
+    }
+    return simulation::WriteReport(result, pictures);
+}
+
+void Simulation::OnReport() {
+    const auto* solved = CurrentResult();
+    if (!solved) {
+        workspace_.Refuse(tr("Press Simulate first."));
+        return;
+    }
+    if (IsOutOfDate(solved->result.study.id)) {
+        workspace_.Refuse(tr("The study or the body has changed. Press Simulate again before you save a report."));
+        return;
+    }
+    const QString name = QString::fromStdString(solved->result.study.name);
+    const QString file = QFileDialog::getSaveFileName(&workspace_, tr("Save Report"), name + QStringLiteral(".html"),
+                                                      tr("Web Page (*.html);;PDF File (*.pdf)"));
+    if (file.isEmpty()) {
+        return;
+    }
+    const bool pdf = QFileInfo(file).suffix().compare(QLatin1String("pdf"), Qt::CaseInsensitive) == 0;
+    const std::string html = ReportText();
+    QSaveFile out(file);
+    out.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
+    bool written = out.open(QIODevice::WriteOnly);
+    if (written && pdf) {
+        QPdfWriter writer(&out);
+        writer.setTitle(name);
+        writer.setCreator(QStringLiteral("SPARK3D"));
+        writer.setPageSize(QPageSize(QPageSize::A4));
+        writer.setPageMargins(QMarginsF(15, 15, 15, 15), QPageLayout::Millimeter);
+        writer.setResolution(150);
+        QTextDocument document;
+        document.setDefaultFont(QFont(QStringLiteral("Arial"), 10));
+        document.setHtml(QString::fromStdString(html));
+        document.print(&writer);
+    } else if (written) {
+        written = out.write(html.data(), static_cast<qint64>(html.size())) == static_cast<qint64>(html.size());
+    }
+    if (!written || !out.commit()) {
+        workspace_.Refuse(tr("The report could not be written to %1. %2").arg(file, out.errorString()));
+        return;
+    }
+    emit workspace_.StatusMessage(tr("Saved the report to %1.").arg(file));
+}
+
+} // namespace spark3d::ui::desktop

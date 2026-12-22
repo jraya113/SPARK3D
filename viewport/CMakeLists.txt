@@ -10,6 +10,7 @@ find_package(VTK COMPONENTS
     InteractionWidgets
     RenderingAnnotation
     RenderingCore
+    RenderingFreeType
     RenderingOpenGL2
     REQUIRED
 )
@@ -28,6 +29,7 @@ set(SPARK3D_POSTPROC_VTK_LIBS
     VTK::InteractionWidgets
     VTK::RenderingAnnotation
     VTK::RenderingCore
+    VTK::RenderingFreeType
     VTK::RenderingOpenGL2
 )
 
@@ -67,10 +69,12 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         include/spark3d/viewport/model_scene.hpp
         include/spark3d/viewport/render_image.hpp
         include/spark3d/viewport/section_cut.hpp
+        include/spark3d/viewport/study_scene.hpp
         src/camera_math.cpp
         src/model_scene.cpp
         src/render_image.cpp
         src/section_cut.cpp
+        src/study_scene.cpp
     )
     add_library(spark3d::scene ALIAS spark3d_scene)
 

@@ -1,6 +1,7 @@
 #include "assembly_model.hpp"
 
 #include "spark3d/assembly/datum.hpp"
+#include "spark3d/assembly/outline.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 
@@ -25,10 +26,18 @@ bool IsComponent(const FeatureNode& f) { return f.type == FeatureType::Component
 
 bool IsEdge(std::string_view itemId) { return itemId.find("/edge/") != std::string_view::npos; }
 
+/// A face or an edge, by its number in a shape.
+struct Item {
+    const kernel::Shape* shape = nullptr;
+    bool isEdge = false;
+    int index = -1;
+};
+
 /// The face or edge in the coordinates of the part, which stay the same wherever it is placed.
-DatumResult DatumOf(const ComponentPart& part, const std::string& bodyId, const std::string& itemId) {
+kernel::Result<Item> Find(const ComponentPart& part, const std::string& bodyId, const std::string& itemId) {
+    using Out = kernel::Result<Item>;
     if (part.shape.IsNull()) {
-        return DatumResult::Failure(part.error);
+        return Out::Failure(part.error);
     }
     const bool edge = IsEdge(itemId);
     const std::string prefix = bodyId + (edge ? "/edge/" : "/face/");
@@ -44,19 +53,18 @@ DatumResult DatumOf(const ComponentPart& part, const std::string& bodyId, const 
         index = static_cast<int>(found - ids.begin());
     }
     if (index < 0) {
-        return DatumResult::Failure(std::string(edge ? "The edge" : "The face") + " is not in the part '" + part.name +
+        return Out::Failure(std::string(edge ? "The edge" : "The face") + " is not in the part '" + part.name +
                                     "' any more");
     }
-    return edge ? assembly::DatumOfEdge(part.shape, index) : assembly::DatumOfFace(part.shape, index);
+    return Out::Success({&part.shape, edge, index});
 }
 
-DatumResult DatumOf(const BodyView& body, const std::string& itemId) {
+Item Find(const BodyView& body, const std::string& itemId) {
     const auto find = [&](const auto& refs) {
         const auto found = std::find_if(refs.begin(), refs.end(), [&](const auto& ref) { return ref.id == itemId; });
         return found == refs.end() ? -1 : found->currentIndex;
     };
-    return IsEdge(itemId) ? assembly::DatumOfEdge(*body.shape, find(*body.edges))
-                          : assembly::DatumOfFace(*body.shape, find(*body.faces));
+    return IsEdge(itemId) ? Item{body.shape, true, find(*body.edges)} : Item{body.shape, false, find(*body.faces)};
 }
 
 std::optional<assembly::Range> RangeOf(const FeatureNode& f, const char* limited, const char* min, const char* max) {
@@ -89,14 +97,21 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
         return static_cast<std::size_t>(found - parts_.begin());
     };
     std::vector<assembly::PartConstraint> used;
+    std::vector<const FeatureNode*> links;
     for (const auto& f : features) {
         if (f.type != FeatureType::Constraint || !IsUsable(f)) {
             continue;
         }
         const int kind = static_cast<int>(Get(f, param::kKind));
+        const auto known = static_cast<ConstraintKind>(kind);
+        if (assembly::IsLink(known)) {
+            links.push_back(&f); // They need the numbers of the joints.
+            continue;
+        }
+        const bool guides = known == ConstraintKind::Cam || known == ConstraintKind::Slot;
         Constraint out{f.id, false, {}, std::nullopt};
         assembly::PartConstraint c;
-        const auto side = [&](const std::string& bodyId, const std::string& itemId, int& part, assembly::Datum& datum) {
+        const auto side = [&](const std::string& bodyId, const std::string& itemId, int& part, assembly::Datum& datum, bool isFirst) {
             if (ComponentOfBody(features, bodyId).pattern) {
                 out.error = "This part is a copy in a pattern. Use the original part instead";
                 return;
@@ -109,22 +124,35 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
                 out.error = "Body not found: '" + bodyId + "'";
                 return;
             }
-            const auto found = source ? DatumOf(*source, bodyId, itemId) : DatumOf(body, itemId);
+            const auto item = source ? Find(*source, bodyId, itemId) : kernel::Result<Item>::Success(Find(body, itemId));
+            if (!item) {
+                out.error = item.error;
+                return;
+            }
+            const auto& [shape, isEdge, number] = item.value;
+            if (isFirst && guides) {
+                const auto outline = known == ConstraintKind::Slot ? assembly::SlotAt(*shape, isEdge, number)
+                                                                   : assembly::OutlineAt(*shape, isEdge, number);
+                c.outline = outline.value;
+                out.error = outline.error;
+                return;
+            }
+            const auto found = isEdge ? assembly::DatumOfEdge(*shape, number) : assembly::DatumOfFace(*shape, number);
             if (found) {
                 datum = found.value;
             } else {
                 out.error = found.error;
             }
         };
-        side(f.toolBodyId, f.toolFaceId, c.a, c.first);
+        side(f.toolBodyId, f.toolFaceId, c.a, c.first, true);
         if (out.error.empty()) {
-            side(f.targetBodyId, f.targetFaceId, c.b, c.second);
+            side(f.targetBodyId, f.targetFaceId, c.b, c.second, false);
         }
-        if (kind < 0 || kind > static_cast<int>(ConstraintKind::Ball)) {
+        if (kind < 0 || kind > static_cast<int>(ConstraintKind::Slot)) {
             out.error = "This version of SPARK3D does not know this type of constraint";
         }
         if (out.error.empty()) {
-            c.kind = static_cast<ConstraintKind>(kind);
+            c.kind = known;
             c.offset = Get(f, param::kOffset);
             c.angleDeg = Get(f, param::kAngleDeg);
             c.flipped = Get(f, param::kFlipped) != 0.0;
@@ -145,6 +173,28 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
         }
         constraints_.push_back(std::move(out));
     }
+    for (const FeatureNode* f : links) {
+        Constraint out{f->id, false, {}, used.size()};
+        assembly::PartConstraint c;
+        c.kind = static_cast<ConstraintKind>(static_cast<int>(Get(*f, param::kKind)));
+        const auto jointAt = [&](std::size_t which) {
+            const auto found = std::find_if(constraints_.begin(), constraints_.end(), [&](const Constraint& other) {
+                return which < f->referenceFeatureIds.size() && other.featureId == f->referenceFeatureIds[which];
+            });
+            return found != constraints_.end() && found->index ? static_cast<int>(*found->index) : -1;
+        };
+        c.firstJoint = jointAt(0);
+        c.secondJoint = jointAt(1);
+        c.firstCount = Get(*f, param::kFirstCount, 1.0);
+        c.secondCount = Get(*f, param::kSecondCount, 1.0);
+        c.pitch = Get(*f, param::kPitch);
+        c.flipped = Get(*f, param::kFlipped) != 0.0;
+        if (const auto phase = f->parameters.find(param::kAngleDeg); phase != f->parameters.end()) {
+            c.phaseDeg = phase->second;
+        }
+        used.push_back(c);
+        constraints_.push_back(std::move(out));
+    }
     solver_ = std::make_unique<assembly::ConstraintSolver>(std::move(rigid), std::move(used));
 }
 
@@ -154,7 +204,8 @@ bool AssemblyModel::NeedsBodies(const std::vector<FeatureNode>& features) {
                             [&](const auto& f) { return IsComponent(f) && f.outputBodyId == bodyId; });
     };
     return std::any_of(features.begin(), features.end(), [&](const auto& f) {
-        return f.type == FeatureType::Constraint && IsUsable(f) && (modeled(f.toolBodyId) || modeled(f.targetBodyId));
+        return f.type == FeatureType::Constraint && IsUsable(f) &&
+               !IsLinkOfJoints(f) && (modeled(f.toolBodyId) || modeled(f.targetBodyId));
     });
 }
 
@@ -187,6 +238,12 @@ std::map<std::string, std::string> AssemblyModel::Errors() const {
         }
     }
     return out;
+}
+
+std::optional<double> AssemblyModel::PhaseOf(std::string_view featureId) const {
+    const auto found = std::find_if(constraints_.begin(), constraints_.end(),
+                                    [&](const auto& c) { return c.featureId == featureId; });
+    return found != constraints_.end() && found->index ? std::optional(solver_->PhaseOf(*found->index)) : std::nullopt;
 }
 
 AssemblyState AssemblyModel::State() const {

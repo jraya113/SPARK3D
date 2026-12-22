@@ -94,6 +94,9 @@ public:
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
 
+    /// Draws only the edges of this body, because something else is drawn in its place. An empty ID
+    /// brings the body back.
+    void SetReplacedBody(const std::string& bodyId);
     /// Draws exactly these bodies at another place, until the next call or Sync. Their faces can be
     /// picked there, but not their edges.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);
@@ -151,6 +154,10 @@ public:
     vtkScalarsToColors* ShowOverlay(const std::string& bodyId, const std::vector<double>& pointScalars);
     void ClearOverlay();
     [[nodiscard]] bool HasOverlay() const noexcept;
+
+    /// Draws a painted surface over the bodies, in place of the earlier one. It cannot be picked.
+    void SetPainting(const std::optional<Painting>& painting);
+    [[nodiscard]] bool HasPainting() const noexcept;
 
     [[nodiscard]] CameraState Camera() const;
     void SetCamera(const CameraState& state);

@@ -139,6 +139,22 @@ TEST_F(ModelApiTest, PlacesCanBeGivenInSpace) {
     EXPECT_NE(Fails("add_feature", {{"type", "Hole"}, {"at", {0, 0, 0}}}).find("flat face"), std::string::npos);
 }
 
+TEST_F(ModelApiTest, BendsSheetMetal) {
+    Do("add_feature", {{"type", "Sketch"}, {"name", "Outline"}, {"plane", "XY"}, {"shapes", {{{"kind", "rectangle"}, {"center", {0, 0}}, {"width", 60}, {"height", 40}}}}});
+    Do("add_feature", {{"type", "SheetMetalFace"}, {"sketch", "Outline"}, {"thickness", 2}});
+    EXPECT_NEAR(Volume(), 60.0 * 40.0 * 2.0, 1e-3);
+    std::string edge;
+    for (const auto& e : Do("list_edges")) {
+        if (e["length"].get<double>() > 59.0 && e["middle"][1].get<double>() > 19.0 && e["middle"][2].get<double>() > 1.0) {
+            edge = e["id"].get<std::string>();
+        }
+    }
+    ASSERT_FALSE(edge.empty());
+    Do("add_feature", {{"type", "SheetMetalFlange"}, {"edges", {edge}}, {"length", 20}, {"angleDeg", 90}, {"position", "MaterialInside"}, {"extent", "Full"}});
+    EXPECT_GT(Volume(), 60.0 * 40.0 * 2.0 + 60.0 * 10.0 * 2.0);
+    EXPECT_NEAR(Do("list_bodies")[0]["box"]["max"][1].get<double>(), 20.0, 1e-4) << "the outer side of the flange lies where the edge was";
+}
+
 TEST_F(ModelApiTest, DescribesEveryKindOfFeature) {
     const auto types = Do("list_feature_types");
     ASSERT_EQ(types.size(), FeatureTypes().size());
@@ -149,6 +165,30 @@ TEST_F(ModelApiTest, DescribesEveryKindOfFeature) {
     for (const auto& command : ModelApi::Commands()) {
         EXPECT_EQ(json::parse(command.schema)["type"], "object") << command.name;
     }
+}
+
+TEST_F(ModelApiTest, AddsGeneratedPartsAndFrames) {
+    Do("add_feature", {{"type", "GearPair"}, {"kind", "Bevel"}, {"make", "First"}, {"width", 10}, {"teeth", 20}, {"teeth2", 30}, {"keyway", false}});
+    Do("add_feature", {{"type", "Bearing"}, {"kind", "Ball62"}, {"bore", 20}, {"origin", {200, 0, 0}}});
+    Do("add_feature", {{"type", "Sketch"}, {"name", "Lines"}, {"plane", "XY"}, {"shapes", {{{"kind", "line"}, {"from", {0, 500}}, {"to", {1000, 500}}}}}});
+    Do("add_feature", {{"type", "Frame"}, {"kind", "Square tube"}, {"size", 2}, {"corner", "FirstRuns"}, {"references", {"Lines"}}});
+    Do("add_feature", {{"type", "Pipe"}, {"kind", "EN10220"}, {"size", 1}, {"flanges", true}, {"references", {"Lines"}}});
+    const auto features = Do("list_features");
+    ASSERT_EQ(features.size(), 5U);
+    EXPECT_EQ(features[0].value("kind", ""), "Bevel");
+    EXPECT_EQ(features[0].value("make", ""), "First");
+    EXPECT_FALSE(features[0].value("keyway", true));
+    EXPECT_EQ(features[1].value("kind", ""), "Ball62");
+    EXPECT_EQ(features[3].value("kind", ""), "Square tube");
+    EXPECT_EQ(features[3].value("corner", ""), "FirstRuns");
+    EXPECT_EQ(features[4].value("kind", ""), "EN10220");
+    EXPECT_TRUE(features[4].value("flanges", false));
+    EXPECT_EQ(Do("list_bodies").size(), 6U) << "gear, bearing, member, and a pipe with two flanges";
+    Do("add_feature", {{"type", "Box"}, {"name", "Block"}, {"dx", 20}, {"dy", 20}, {"dz", 10}, {"origin", {0, -200, 0}}});
+    Do("add_feature", {{"type", "MoldSplit"}, {"body", "Block"}, {"wallsToCore", true}, {"axis", "Z"}});
+    EXPECT_TRUE(Do("list_features")[6].value("wallsToCore", false));
+    EXPECT_EQ(Do("list_bodies").size(), 9U) << "the block and the two halves around it";
+    EXPECT_NE(Fails("add_feature", {{"type", "Spring"}, {"kind", "Leaf"}}).find("Torsion"), std::string::npos);
 }
 
 TEST_F(ModelApiTest, Measures) {

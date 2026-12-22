@@ -1,4 +1,5 @@
 #include "spark3d/process/process_runner.hpp"
+#include "spark3d/process/temporary_folder.hpp"
 
 #include <gtest/gtest.h>
 
@@ -89,6 +90,19 @@ TEST(ProcessTest, RunsInTheGivenFolder) {
 
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
+}
+
+TEST(TemporaryFolderTest, IsNewAndDisappearsWithItsFiles) {
+    std::filesystem::path path;
+    {
+        const spark3d::process::TemporaryFolder folder("spark3d_test_");
+        const spark3d::process::TemporaryFolder other("spark3d_test_");
+        path = folder.Path();
+        ASSERT_TRUE(std::filesystem::is_directory(path));
+        EXPECT_NE(path, other.Path());
+        std::ofstream(path / "file.txt") << "text";
+    }
+    EXPECT_FALSE(std::filesystem::exists(path));
 }
 
 } // namespace

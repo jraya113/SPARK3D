@@ -342,8 +342,7 @@ void DesktopWorkspace::OnShowConfigurations() {
             if (ending == QLatin1String("spark3d")) {
                 auto state = part.ExportState();
                 state.configurations = {};
-                state.properties["material"] = activeMaterialName_.toStdString();
-                state.properties["appearance"] = activeAppearanceId_.toStdString();
+                StoreMaterial(state);
                 written = document::SaveDocument(state, file);
             }
 #ifdef SPARK3D_HAS_PRESENTATION

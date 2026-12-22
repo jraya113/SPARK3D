@@ -44,6 +44,31 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.pattern_path", {FeatureType::PatternPath, "Path Pattern"}},
         {"model.pattern_sketch", {FeatureType::PatternSketch, "Sketch Pattern"}},
         {"model.mirror", {FeatureType::Mirror, "Mirror"}},
+        {"design.gears", {FeatureType::GearPair, "Gears"}},
+        {"design.shaft", {FeatureType::Shaft, "Shaft"}},
+        {"design.spring", {FeatureType::Spring, "Spring"}},
+        {"design.bearing", {FeatureType::Bearing, "Bearing"}},
+        {"design.bolts", {FeatureType::BoltedJoint, "Bolted Joint"}},
+        {"design.frame", {FeatureType::Frame, "Frame"}},
+        {"design.trim_member", {FeatureType::TrimMember, "Trim Member"}},
+        {"design.end_cap", {FeatureType::EndCap, "End Cap"}},
+        {"design.gusset", {FeatureType::Gusset, "Gusset"}},
+        {"design.pipe", {FeatureType::Pipe, "Pipe"}},
+        {"design.harness", {FeatureType::Harness, "Harness"}},
+        {"sheet.face", {FeatureType::SheetMetalFace, "Sheet Metal Face"}},
+        {"sheet.flange", {FeatureType::SheetMetalFlange, "Flange"}},
+        {"sheet.hem", {FeatureType::SheetMetalHem, "Hem"}},
+        {"sheet.contour", {FeatureType::SheetMetalContour, "Contour Flange"}},
+        {"sheet.fold", {FeatureType::SheetMetalFold, "Fold"}},
+        {"sheet.rip", {FeatureType::SheetMetalRip, "Rip"}},
+        {"sheet.corner", {FeatureType::SheetMetalCorner, "Corner"}},
+        {"sheet.convert", {FeatureType::SheetMetalConvert, "Convert to Sheet Metal"}},
+        {"design.mold", {FeatureType::MoldSplit, "Mold"}},
+        {"sheet.unfold", {FeatureType::SheetMetalUnfold, "Unfold"}},
+        {"sheet.refold", {FeatureType::SheetMetalRefold, "Refold"}},
+        {"sheet.punch", {FeatureType::SheetMetalPunch, "Punch"}},
+        {"sheet.roll", {FeatureType::SheetMetalRoll, "Contour Roll"}},
+        {"sheet.loft", {FeatureType::SheetMetalLoft, "Lofted Flange"}},
     };
     return kCommands;
 }
@@ -52,6 +77,12 @@ bool NeedsSketch(FeatureType type) {
     switch (type) {
     case FeatureType::Coil:
     case FeatureType::Emboss:
+    case FeatureType::SheetMetalContour:
+    case FeatureType::SheetMetalFold:
+    case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalPunch:
+    case FeatureType::SheetMetalRoll:
+    case FeatureType::SheetMetalLoft:
     case FeatureType::PatternPath:
     case FeatureType::PatternSketch: return true;
     default: return false;
@@ -60,7 +91,9 @@ bool NeedsSketch(FeatureType type) {
 
 bool NeedsBody(FeatureType type) {
     const auto effect = document::BodyEffectOf(type);
-    return effect == document::BodyEffect::Changes || type == FeatureType::SplitBody;
+    return effect == document::BodyEffect::Changes || type == FeatureType::SplitBody ||
+           type == FeatureType::BoltedJoint || type == FeatureType::EndCap || type == FeatureType::Gusset ||
+           type == FeatureType::MoldSplit;
 }
 
 } // namespace
@@ -78,7 +111,9 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
     if (NeedsBody(type) && !RequireBodies()) {
         return;
     }
-    if (NeedsSketch(type) && !HasSketch()) {
+    const bool followsLines = type == FeatureType::Frame || type == FeatureType::Pipe || type == FeatureType::Harness;
+    const bool noLines = followsLines && session_.ListBodies().empty();
+    if ((NeedsSketch(type) || noLines) && !HasSketch()) {
         Refuse(tr("Draw a sketch first."));
         return;
     }

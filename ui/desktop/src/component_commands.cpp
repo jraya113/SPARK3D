@@ -6,6 +6,7 @@
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <QCheckBox>
@@ -111,9 +112,12 @@ void DesktopWorkspace::OnReplaceComponent() {
         Refuse(tr("Select a placed part first."));
         return;
     }
+    // A standard part has no folder of its own.
+    const QString beside = generators::IsLibraryKey(selected->componentFile) ? documentPath_
+                                                                           : QString::fromStdString(selected->componentFile);
     const QString chosen = QFileDialog::getOpenFileName(
         this, tr("Replace %1").arg(QString::fromStdString(selected->name)),
-        QFileInfo(QString::fromStdString(selected->componentFile)).absolutePath(), tr("SPARK3D Documents (*.spark3d)"));
+        beside.isEmpty() ? QString() : QFileInfo(beside).absolutePath(), tr("SPARK3D Documents (*.spark3d)"));
     if (chosen.isEmpty()) {
         return;
     }
@@ -150,6 +154,10 @@ void DesktopWorkspace::OnOpenPart() {
     const auto selected = SelectedComponent();
     if (!selected) {
         Refuse(tr("Select a placed part first."));
+        return;
+    }
+    if (generators::IsLibraryKey(selected->componentFile)) {
+        Refuse(tr("A standard part has no file to open. Double-click it in the browser to change its size."));
         return;
     }
     if (!ConfirmDiscard()) {
@@ -193,7 +201,7 @@ QStringList DesktopWorkspace::MissingComponents() const {
     return missing;
 }
 
-void FeatureForm::Placement() {
+std::array<QDoubleSpinBox*, 6> FeatureForm::Placement() {
     const auto& at = start_.plane.origin;
     const auto turned = document::AnglesOf(start_.plane);
     const std::array<QDoubleSpinBox*, 6> boxes{
@@ -221,6 +229,7 @@ void FeatureForm::Placement() {
     });
     Check(document::param::kGrounded, "grounded", Tr("Grounded"))
         ->setToolTip(Tr("Keeps the part at this place. Other parts are moved to fit it"));
+    return boxes;
 }
 
 } // namespace spark3d::ui::desktop

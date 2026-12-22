@@ -8,6 +8,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QToolButton>
 
 #include <algorithm>
 #include <utility>
@@ -45,6 +46,12 @@ constexpr std::array kJoints{
              "Cylindrical Joint"},
     KindName{ConstraintKind::Planar, QT_TRANSLATE_NOOP("DesktopWorkspace", "Planar (slides on a face)"), "Planar Joint"},
     KindName{ConstraintKind::Ball, QT_TRANSLATE_NOOP("DesktopWorkspace", "Ball (turns every way)"), "Ball Joint"}};
+constexpr std::array kMotions{
+    KindName{ConstraintKind::Gear, QT_TRANSLATE_NOOP("DesktopWorkspace", "Gears or belt"), "Gears"},
+    KindName{ConstraintKind::Rack, QT_TRANSLATE_NOOP("DesktopWorkspace", "Rack and pinion"), "Rack"},
+    KindName{ConstraintKind::Screw, QT_TRANSLATE_NOOP("DesktopWorkspace", "Screw"), "Screw"},
+    KindName{ConstraintKind::Cam, QT_TRANSLATE_NOOP("DesktopWorkspace", "Cam and follower"), "Cam"},
+    KindName{ConstraintKind::Slot, QT_TRANSLATE_NOOP("DesktopWorkspace", "Pin in a slot"), "Slot"}};
 
 } // namespace
 
@@ -62,7 +69,7 @@ void DesktopWorkspace::HoldParts(ConstraintKind kind) {
     auto f = NewFeature(FeatureType::Constraint, "");
     f.parameters[param::kKind] = static_cast<double>(kind);
     {
-        ParameterDialog panel(assembly::IsJoint(kind) ? tr("Place Joint") : tr("Place Constraint"), this);
+        ParameterDialog panel(assembly::IsMotion(kind) ? tr("Link Motion") : assembly::IsJoint(kind) ? tr("Place Joint") : tr("Place Constraint"), this);
         FeatureForm form(*this, panel, f);
         if (!form.Build() || !form.Run()) {
             return;
@@ -73,7 +80,7 @@ void DesktopWorkspace::HoldParts(ConstraintKind kind) {
         const auto found = std::find_if(kinds.begin(), kinds.end(), [&](const auto& k) { return k.kind == KindOf(f); });
         return found == kinds.end() ? "Constraint" : found->name;
     };
-    f.name = assembly::IsJoint(kind) ? name(kJoints) : name(kConstraints);
+    f.name = assembly::IsMotion(kind) ? name(kMotions) : assembly::IsJoint(kind) ? name(kJoints) : name(kConstraints);
     Commit(f, tr("Added %1 to the history.").arg(QString::fromStdString(f.name)));
 }
 
@@ -160,6 +167,106 @@ void FeatureForm::Limits(const char* limited, const char* min, const char* max, 
     });
 }
 
+PickField* FeatureForm::Side(const char* name, const QString& label, const QString& request, const std::string& bodyId,
+                             const std::string& itemId) {
+    auto* field = Pick(name, label, request, {Kind::Face, Kind::Edge});
+    if (!itemId.empty()) {
+        Fill(field, itemId.find("/edge/") == std::string::npos ? Kind::Face : Kind::Edge, bodyId, {itemId});
+    }
+    return field;
+}
+
+void FeatureForm::Motion() {
+    auto* type = panel_.AddChoice(QStringLiteral("type"), Tr("Type:"), {});
+    for (const auto& k : kMotions) {
+        type->addItem(Tr(k.label), static_cast<int>(k.kind));
+    }
+    type->setCurrentIndex(type->findData(static_cast<int>(KindOf(start_))));
+    const auto kind = [type]() { return static_cast<ConstraintKind>(type->currentData().toInt()); };
+
+    panel_.SetSection(ParameterDialog::Section::Input);
+    auto* firstJoint = panel_.AddChoice(QStringLiteral("firstJoint"), Tr("Joint that turns:"), {});
+    auto* secondJoint = panel_.AddChoice(QStringLiteral("secondJoint"), Tr("2nd joint:"), {});
+    // Each list has only the joints that can move as this type needs it.
+    const auto list = [this](QComboBox* choice, std::size_t which, auto fits) {
+        const QString chosen = choice->count() > 0                         ? choice->currentData().toString()
+                               : which < start_.referenceFeatureIds.size() ? QString::fromStdString(start_.referenceFeatureIds[which])
+                                                                           : QString();
+        choice->clear();
+        for (const auto& f : workspace_.session_.ListFeatures()) {
+            if (f.type == FeatureType::Constraint && document::IsActive(f) && fits(KindOf(f))) {
+                choice->addItem(QString::fromStdString(f.name), QString::fromStdString(f.id));
+            }
+        }
+        const int found = choice->findData(chosen);
+        choice->setCurrentIndex(found >= 0 ? found : std::min(static_cast<int>(which), choice->count() - 1));
+    };
+    const auto fillJoints = [=]() {
+        const auto k = kind();
+        list(firstJoint, 0, [k](ConstraintKind j) { return assembly::CanTurn(j) && (k != ConstraintKind::Screw || assembly::CanSlide(j)); });
+        list(secondJoint, k == ConstraintKind::Gear ? 1 : 0,
+             [k](ConstraintKind j) { return k == ConstraintKind::Gear ? assembly::CanTurn(j) : assembly::CanSlide(j); });
+    };
+    if (start_.referenceFeatureIds.size() > 1) {
+        // The list for a rack begins with its first entry, so the joint of the feature is chosen here.
+        fillJoints();
+        secondJoint->setCurrentIndex(secondJoint->findData(QString::fromStdString(start_.referenceFeatureIds[1])));
+    } else {
+        fillJoints();
+    }
+    connect(type, &QComboBox::currentIndexChanged, this, fillJoints);
+
+    auto* outline = Side("outline", Tr("Cam or slot:"), Tr("Select a side face or a wall"),
+                         start_.toolBodyId, start_.toolFaceId);
+    auto* follower = Side("follower", Tr("Follower or pin:"), Tr("Select the round or flat face that follows"),
+                          start_.targetBodyId, start_.targetFaceId);
+    panel_.SetSection(ParameterDialog::Section::Behavior);
+
+    auto* firstCount = Count(param::kFirstCount, "firstCount", Tr("Teeth, 1st gear:"), 20);
+    auto* secondCount = Count(param::kSecondCount, "secondCount", Tr("Teeth, 2nd gear:"), 40);
+    for (auto* count : {firstCount, secondCount}) {
+        count->setToolTip(Tr("For a belt, use the diameters of the wheels as whole numbers"));
+    }
+    auto* pitch = Positive(param::kPitch, "pitch", Tr("Distance per turn:"), 10.0);
+    auto* flipped = Check(param::kFlipped, "flipped", Tr("The other way round"));
+    OnRead([=](FeatureNode& f) {
+        const auto k = kind();
+        f.parameters[param::kKind] = static_cast<double>(k);
+        f.parameters.erase(param::kAngleDeg); // The joints stay as they stand to each other now.
+        f.referenceFeatureIds.clear();
+        f.toolBodyId.clear();
+        f.toolFaceId.clear();
+        f.targetBodyId.clear();
+        f.targetFaceId.clear();
+        if (assembly::IsLink(k)) {
+            f.referenceFeatureIds.push_back(firstJoint->currentData().toString().toStdString());
+            if (k != ConstraintKind::Screw) {
+                f.referenceFeatureIds.push_back(secondJoint->currentData().toString().toStdString());
+            }
+        } else {
+            f.toolBodyId = outline->BodyId();
+            f.toolFaceId = outline->FirstId();
+            f.targetBodyId = follower->BodyId();
+            f.targetFaceId = follower->FirstId();
+        }
+    });
+    OnChange([=, this]() {
+        const auto k = kind();
+        const bool link = assembly::IsLink(k);
+        panel_.SetShown(firstJoint, link);
+        panel_.SetShown(secondJoint, link && k != ConstraintKind::Screw);
+        panel_.SetShown(outline->button, !link);
+        panel_.SetShown(follower->button, !link);
+        panel_.SetShown(firstCount, k == ConstraintKind::Gear);
+        panel_.SetShown(secondCount, k == ConstraintKind::Gear);
+        panel_.SetShown(pitch, k == ConstraintKind::Rack || k == ConstraintKind::Screw);
+        panel_.SetShown(flipped, link);
+        flipped->setText(k == ConstraintKind::Gear    ? Tr("Both turn the same way")
+                         : k == ConstraintKind::Screw ? Tr("Left-handed thread")
+                                                      : Tr("The other way round"));
+    });
+}
+
 void FeatureForm::Hold() {
     const bool joint = assembly::IsJoint(KindOf(start_));
     auto* type = panel_.AddChoice(QStringLiteral("type"), Tr("Type:"), {});
@@ -172,17 +279,9 @@ void FeatureForm::Hold() {
     type->setCurrentIndex(type->findData(static_cast<int>(KindOf(start_))));
     OnRead([type](FeatureNode& f) { f.parameters[param::kKind] = type->currentData().toDouble(); });
 
-    const auto side = [this](const char* name, const QString& label, const QString& request, const std::string& bodyId,
-                             const std::string& itemId) {
-        auto* field = Pick(name, label, request, {Kind::Face, Kind::Edge});
-        if (!itemId.empty()) {
-            Fill(field, itemId.find("/edge/") == std::string::npos ? Kind::Face : Kind::Edge, bodyId, {itemId});
-        }
-        return field;
-    };
-    auto* first = side("first", Tr("On the 1st part:"), Tr("Select a face or an edge of one part"), start_.toolBodyId,
+    auto* first = Side("first", Tr("On the 1st part:"), Tr("Select a face or an edge of one part"), start_.toolBodyId,
                        start_.toolFaceId);
-    auto* second = side("second", Tr("On the 2nd part:"), Tr("Select a face or an edge of another part"),
+    auto* second = Side("second", Tr("On the 2nd part:"), Tr("Select a face or an edge of another part"),
                         start_.targetBodyId, start_.targetFaceId);
     OnRead([first, second](FeatureNode& f) {
         f.toolBodyId = first->BodyId();

@@ -1,0 +1,5 @@
+include(CMakeFindDependencyMacro)
+find_dependency(OpenCASCADE CONFIG)
+find_dependency(gmsh CONFIG)
+find_dependency(OpenBLAS CONFIG)
+include("${CMAKE_CURRENT_LIST_DIR}/flow5Targets.cmake")

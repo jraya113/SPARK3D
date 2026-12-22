@@ -1,0 +1,45 @@
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+
+#include "ribbon_builder.hpp"
+
+#include <QTabWidget>
+#include <QToolButton>
+
+namespace spark3d::ui::desktop {
+
+void DesktopWorkspace::BuildDesignTab() {
+    const auto large = [this](const RibbonItem& item) -> QWidget* { return MakeLargeButton(this, item); };
+    ribbon_->addTab(
+        MakeRibbonTab(
+            ribbon_,
+            {{tr("Fasten"),
+              {large(CommandItem("boltedJointButton", tr("Bolted\nJoint"), "design.bolts",
+                                 tr("Adds bolts, nuts and washers, and drills their holes")))}},
+             {tr("Frame"),
+              {large(CommandItem("frameButton", tr("Frame"), "design.frame",
+                                 tr("Puts steel sections along lines or edges and joins their corners"))),
+               large(CommandItem("trimMemberButton", tr("Trim\nMember"), "design.trim_member",
+                                 tr("Ends a member at a face, or fits it around another body"))),
+               large(CommandItem("endCapButton", tr("End Cap"), "design.end_cap", tr("Closes the ends of a member with plates"))),
+               large(CommandItem("gussetButton", tr("Gusset"), "design.gusset", tr("Stiffens a corner with a plate"))),
+               large({QStringLiteral("cutListButton"), tr("Cut List"), QStringLiteral("cut-list"),
+                      [this]() { OnShowCutList(); }, tr("Lists the lengths and angles to cut")})}},
+             {tr("Pipe and Cable"),
+              {large(CommandItem("pipeButton", tr("Pipe"), "design.pipe",
+                                 tr("Runs a bent tube, or pipes with elbows and flanges, along lines"))),
+               large(CommandItem("harnessButton", tr("Harness"), "design.harness",
+                                 tr("Runs a bundle of wires along lines and gives the length of each")))}},
+             {tr("Power Transmission"),
+              {large(CommandItem("gearsButton", tr("Gears"), "design.gears", tr("Makes two gears that run together"))),
+               large(CommandItem("shaftButton", tr("Shaft"), "design.shaft", tr("Makes a stepped shaft with keyways"))),
+               large(CommandItem("bearingButton", tr("Bearing"), "design.bearing", tr("Adds a standard bearing")))}},
+             {tr("Mold"),
+              {large(CommandItem("moldButton", tr("Mold"), "design.mold",
+                                 tr("Makes the cavity and core of a mold around a part")))}},
+             {tr("Spring"),
+              {large(CommandItem("springButton", tr("Spring"), "design.spring",
+                                 tr("Makes a compression, extension, torsion or disc spring")))}}}),
+        tr("Design"));
+}
+
+} // namespace spark3d::ui::desktop

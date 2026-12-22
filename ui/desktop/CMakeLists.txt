@@ -25,13 +25,26 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_commands.cpp
     src/feature_form.cpp
     src/feature_form.hpp
+    src/cut_list_dialog.cpp
+    src/feature_form_frames.cpp
+    src/feature_form_generated.cpp
+    src/feature_form_routes.cpp
     src/feature_form_types.cpp
+    src/flat_pattern_window.cpp
+    src/sheet_metal_forms.cpp
     src/file_path.hpp
     src/find_features_command.cpp
     src/home_page.cpp
+    src/library_commands.cpp
     src/marking_menu_widget.cpp
+    src/mold_checks.cpp
+    src/feature_form_mold.cpp
     src/material_catalog.cpp
     src/material_catalog.hpp
+    src/material_commands.cpp
+    src/material_form.cpp
+    src/materials_window.cpp
+    src/materials_window.hpp
     src/model_browser.cpp
     src/model_files.cpp
     src/model_files.hpp
@@ -46,10 +59,18 @@ add_library(spark3d_ui_desktop STATIC
     src/rules_window.cpp
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp
+    src/ribbon_design_tab.cpp
     src/ribbon_drawing_tab.cpp
     src/ribbon_inspect_tab.cpp
+    src/render_canvas.cpp
+    src/render_canvas.hpp
+    src/render_page.cpp
+    src/render_page.hpp
+    src/render_settings.cpp
+    src/render_settings.hpp
     src/ribbon_part_tab.cpp
     src/ribbon_presentation_tab.cpp
+    src/ribbon_render_tab.cpp
     src/ribbon_sheet_metal_tab.cpp
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
@@ -88,8 +109,12 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::ui_help
         spark3d::ui_registry
         spark3d::viewport
+        spark3d::render
         spark3d::document
+        spark3d::generators
         spark3d::drawing
+        spark3d::materials
+        spark3d::inspection
         spark3d::electronics
         Qt6::Core
         Qt6::Gui
@@ -110,6 +135,16 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_window.cpp
     )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp)
+endif()
+
+if(TARGET spark3d::io)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_ANIMATION=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/animation_player.cpp
+        src/animation_player.hpp
+        src/animation_window.cpp
+    )
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::io)
 endif()
 
 if(TARGET spark3d::presentation)
@@ -142,14 +177,20 @@ if(TARGET spark3d::assembly)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::assembly)
 endif()
 
-if(TARGET spark3d::sheetmetal)
-    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SHEETMETAL=1)
-    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::sheetmetal)
-endif()
-
 if(TARGET spark3d::meshing)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MESHING=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::meshing)
+endif()
+
+if(TARGET spark3d::simulation_run)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/simulation.cpp
+        src/simulation.hpp
+        src/simulation_panels.cpp
+        src/simulation_view.cpp
+    )
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SIMULATION=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::simulation_run)
 endif()
 
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)

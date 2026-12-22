@@ -8,7 +8,10 @@ if(SPARK3D_MOBILE)
 endif()
 
 add_subdirectory(process)
+add_subdirectory(materials)
 add_subdirectory(kernel)
+add_subdirectory(generators)
+add_subdirectory(inspection)
 add_subdirectory(document)
 add_subdirectory(drawing)
 add_subdirectory(assembly)
@@ -28,6 +31,7 @@ endif()
 # Optional flight simulation when JSBSim is available.
 if(JSBSim_FOUND)
     add_subdirectory(flight)
+    add_subdirectory(aircraft/flight)
 endif()
 
 # Optional Gmsh meshing bridge when gmsh is available.
