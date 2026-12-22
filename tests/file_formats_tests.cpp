@@ -173,7 +173,7 @@ std::string ThreeMf(const std::string& model) {
         number(info, 20, 2);
         number(info, 0, 4);
         number(info, 0x00210000U, 4);
-        number(info, ~crc, 4);
+        number(info, crc ^ 0xFFFFFFFFU, 4);
         number(info, data.size(), 4);
         number(info, data.size(), 4);
         number(info, name.size(), 2);

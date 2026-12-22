@@ -17,7 +17,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_library(spark3d_compile_options INTERFACE)
 if(MSVC)
-    target_compile_options(spark3d_compile_options INTERFACE /W4 /WX /permissive- /Zc:__cplusplus)
+    # Without /utf-8, "\u00b1" becomes one byte of the computer's own code page.
+    target_compile_options(spark3d_compile_options INTERFACE /W4 /WX /permissive- /Zc:__cplusplus /utf-8)
 else()
     target_compile_options(spark3d_compile_options INTERFACE -Wall -Wextra -Wpedantic -Werror)
 endif()
