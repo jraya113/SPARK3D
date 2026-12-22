@@ -8,6 +8,7 @@
 #include <iomanip>
 #include <initializer_list>
 #include <locale>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -31,7 +32,7 @@ struct NamedValue {
 constexpr std::array kStudyKinds{
     NamedValue<StudyKind>{StudyKind::Stress, "stress"}, NamedValue<StudyKind>{StudyKind::Vibration, "vibration"},
     NamedValue<StudyKind>{StudyKind::Buckling, "buckling"}, NamedValue<StudyKind>{StudyKind::Heat, "heat"},
-    NamedValue<StudyKind>{StudyKind::HeatStress, "heatStress"}};
+    NamedValue<StudyKind>{StudyKind::HeatStress, "heatStress"}, NamedValue<StudyKind>{StudyKind::Flow, "flow"}};
 constexpr std::array kSupportKinds{
     NamedValue<SupportKind>{SupportKind::Fixed, "fixed"},
     NamedValue<SupportKind>{SupportKind::Frictionless, "frictionless"}, NamedValue<SupportKind>{SupportKind::Pin, "pin"},
@@ -42,7 +43,9 @@ constexpr std::array kLoadKinds{
     NamedValue<LoadKind>{LoadKind::Gravity, "gravity"}, NamedValue<LoadKind>{LoadKind::Spin, "spin"},
     NamedValue<LoadKind>{LoadKind::Warming, "warming"}, NamedValue<LoadKind>{LoadKind::Temperature, "temperature"},
     NamedValue<LoadKind>{LoadKind::HeatFlow, "heatFlow"}, NamedValue<LoadKind>{LoadKind::Convection, "convection"},
-    NamedValue<LoadKind>{LoadKind::HeatSource, "heatSource"}};
+    NamedValue<LoadKind>{LoadKind::HeatSource, "heatSource"}, NamedValue<LoadKind>{LoadKind::Wind, "wind"},
+    NamedValue<LoadKind>{LoadKind::FlowSpeed, "flowSpeed"}, NamedValue<LoadKind>{LoadKind::FlowVolume, "flowVolume"},
+    NamedValue<LoadKind>{LoadKind::FlowPressure, "flowPressure"}};
 constexpr std::array kDirections{NamedValue<LoadDirection>{LoadDirection::Face, "face"},
                                  NamedValue<LoadDirection>{LoadDirection::Vector, "vector"}};
 
@@ -126,7 +129,7 @@ json Write(const Study& s) {
     for (const auto& local : s.localSizes) {
         sizes.push_back({{"id", local.id}, {"faces", local.faceIds}, {"size", local.size}});
     }
-    return {{"id", s.id},
+    json out{{"id", s.id},
             {"name", s.name},
             {"kind", NameOf(kStudyKinds, s.kind)},
             {"body", s.bodyId},
@@ -137,6 +140,10 @@ json Write(const Study& s) {
             {"localSizes", std::move(sizes)},
             {"modes", s.modes},
             {"freeTemperature", s.freeTemperature}};
+    if (s.kind == StudyKind::Flow) {
+        out["fluid"] = {{"name", s.fluid.name}, {"density", s.fluid.densityKgM3}, {"viscosity", s.fluid.viscosityMPas}};
+    }
+    return out;
 }
 
 Study ReadStudy(const json& j) {
@@ -187,6 +194,10 @@ Study ReadStudy(const json& j) {
     }
     s.modes = std::clamp(j.at("modes").get<int>(), 1, 100);
     s.freeTemperature = Number(j.at("freeTemperature"));
+    if (j.contains("fluid")) {
+        const auto& fluid = j.at("fluid");
+        s.fluid = {fluid.at("name").get<std::string>(), Number(fluid.at("density")), Number(fluid.at("viscosity"))};
+    }
     return s;
 }
 
@@ -194,6 +205,52 @@ bool Any(const Study& study, std::initializer_list<LoadKind> kinds) {
     return std::any_of(study.loads.begin(), study.loads.end(), [&](const Load& load) {
         return Accepts(study.kind, load.kind) && std::find(kinds.begin(), kinds.end(), load.kind) != kinds.end();
     });
+}
+
+std::string MissingInFlow(const Study& study) {
+    if (!(study.fluid.densityKgM3 > 0.0) || !(study.fluid.viscosityMPas > 0.0)) {
+        return "The fluid needs a density and a viscosity";
+    }
+    int winds = 0;
+    int pressures = 0;
+    bool moves = false;
+    bool differ = false;
+    std::optional<double> first;
+    for (const auto& load : study.loads) {
+        if (!Accepts(StudyKind::Flow, load.kind)) {
+            continue;
+        }
+        if (load.kind == LoadKind::Wind) {
+            winds += 1;
+        } else if (load.kind == LoadKind::FlowPressure) {
+            pressures += 1;
+            differ = differ || (first && *first != load.magnitude);
+            first = load.magnitude;
+        }
+        if (load.kind != LoadKind::FlowPressure) {
+            moves = moves || load.magnitude != 0.0;
+        }
+    }
+    const bool inside = Any(study, {LoadKind::FlowSpeed, LoadKind::FlowVolume, LoadKind::FlowPressure});
+    if (winds == 0 && !inside) {
+        return "Add a wind for a flow around the body, or a speed, a volume or a pressure at each opening for a flow through it";
+    }
+    if (winds > 0 && inside) {
+        return "A study can have a wind around the body or a flow through it, but not both";
+    }
+    if (winds > 1) {
+        return "A study can only have one wind";
+    }
+    if (winds > 0) {
+        return moves ? "" : "The wind needs a speed";
+    }
+    if (pressures == 0) {
+        return "Give one opening a flow pressure, so that the fluid can come in or leave there. 0 is an open end";
+    }
+    if (!moves && !differ) {
+        return "Nothing moves the fluid. Give an opening a speed or a volume, or two openings different pressures";
+    }
+    return {};
 }
 
 } // namespace
@@ -228,6 +285,16 @@ const std::vector<Material>& MaterialLibrary() {
     return kMaterials;
 }
 
+const std::vector<Fluid>& FluidLibrary() {
+    static const std::vector<Fluid> kFluids = {
+        {"Air", 1.204, 0.01825},          {"Water", 998.2, 1.002},
+        {"Water, 60 \u00B0C", 983.2, 0.466}, {"Seawater", 1025.0, 1.08},
+        {"Nitrogen", 1.165, 0.0176},      {"Ethanol", 789.0, 1.2},
+        {"Glycerin", 1261.0, 1410.0},     {"Hydraulic Oil ISO VG 46, 40 \u00B0C", 860.0, 39.6},
+    };
+    return kFluids;
+}
+
 const Material* FindMaterial(std::string_view name) {
     const auto& all = MaterialLibrary();
     const auto it = std::find_if(all.begin(), all.end(), [name](const Material& m) { return m.name == name; });
@@ -244,7 +311,8 @@ const Study* StudyBook::Active() const {
 }
 
 bool NeedsFaces(LoadKind kind) {
-    return kind != LoadKind::Gravity && kind != LoadKind::Warming && kind != LoadKind::HeatSource;
+    return kind != LoadKind::Gravity && kind != LoadKind::Warming && kind != LoadKind::HeatSource &&
+           kind != LoadKind::Wind;
 }
 
 bool Accepts(StudyKind study, LoadKind load) {
@@ -260,14 +328,18 @@ bool Accepts(StudyKind study, LoadKind load) {
     case LoadKind::HeatFlow:
     case LoadKind::Convection:
     case LoadKind::HeatSource: return study == StudyKind::Heat || study == StudyKind::HeatStress;
+    case LoadKind::Wind:
+    case LoadKind::FlowSpeed:
+    case LoadKind::FlowVolume:
+    case LoadKind::FlowPressure: return study == StudyKind::Flow;
     }
     return false;
 }
 
 bool Accepts(StudyKind study, SupportKind support) {
     // A moved support is a load, which has no place where only shapes are looked for.
-    return study != StudyKind::Heat && (support != SupportKind::Displacement || study == StudyKind::Stress ||
-                                        study == StudyKind::HeatStress);
+    return study != StudyKind::Heat && study != StudyKind::Flow &&
+           (support != SupportKind::Displacement || study == StudyKind::Stress || study == StudyKind::HeatStress);
 }
 
 const char* TitleOf(StudyKind kind) {
@@ -277,6 +349,7 @@ const char* TitleOf(StudyKind kind) {
     case StudyKind::Buckling: return "Buckling";
     case StudyKind::Heat: return "Heat";
     case StudyKind::HeatStress: return "Heat and stress";
+    case StudyKind::Flow: return "Flow";
     }
     return "";
 }
@@ -304,6 +377,10 @@ const char* TitleOf(LoadKind kind) {
     case LoadKind::HeatFlow: return "Heat Flow";
     case LoadKind::Convection: return "Convection";
     case LoadKind::HeatSource: return "Heat Source";
+    case LoadKind::Wind: return "Wind";
+    case LoadKind::FlowSpeed: return "Flow Speed";
+    case LoadKind::FlowVolume: return "Flow Volume";
+    case LoadKind::FlowPressure: return "Flow Pressure";
     }
     return "";
 }
@@ -321,6 +398,10 @@ const char* UnitOf(LoadKind kind) {
     case LoadKind::HeatFlow:
     case LoadKind::HeatSource: return "W";
     case LoadKind::Convection: return "W/(m\u00B2 K)";
+    case LoadKind::Wind:
+    case LoadKind::FlowSpeed: return "m/s";
+    case LoadKind::FlowVolume: return "L/min";
+    case LoadKind::FlowPressure: return "kPa";
     }
     return "";
 }
@@ -360,7 +441,8 @@ std::string Describe(const Support& support) {
 
 std::string Describe(const Load& load) {
     std::string text = NumberText(load.magnitude) + " " + UnitOf(load.kind);
-    const bool directed = load.kind == LoadKind::Force || load.kind == LoadKind::Bearing || load.kind == LoadKind::Gravity;
+    const bool directed = load.kind == LoadKind::Force || load.kind == LoadKind::Bearing || load.kind == LoadKind::Gravity ||
+                          load.kind == LoadKind::Wind;
     const bool turning = load.kind == LoadKind::Moment || load.kind == LoadKind::Spin;
     if ((directed || turning) && load.along == LoadDirection::Vector) {
         text += (directed ? " along (" : " around (") + NumberText(load.direction.x) + ", " + NumberText(load.direction.y) +
@@ -381,6 +463,9 @@ std::string MissingInput(const Study& study) {
     const bool warm = study.kind == StudyKind::Heat || study.kind == StudyKind::HeatStress;
     if (study.bodyId.empty()) {
         return "Choose the body to simulate";
+    }
+    if (study.kind == StudyKind::Flow) {
+        return MissingInFlow(study);
     }
     if (moves && !(m.youngMPa > 0.0)) {
         return "The material needs a stiffness (Young's modulus)";

@@ -25,11 +25,17 @@ target_compile_features(spark3d_simulation PUBLIC cxx_std_20)
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
     add_library(spark3d_simulation_run STATIC
         src/deck.cpp
+        src/flow_case.cpp
+        src/flow_mesh.cpp
+        src/flow_results.cpp
+        src/flow_space.cpp
         src/integrate.hpp
         src/report.cpp
         src/results.cpp
+        src/run_flow.cpp
         src/run_study.cpp
         src/vec.hpp
+        src/work_folder.hpp
     )
     add_library(spark3d::simulation_run ALIAS spark3d_simulation_run)
 
@@ -40,6 +46,18 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
             spark3d::meshing
         PRIVATE
             spark3d::solvers
+            TKernel
+            TKMath
+            TKG3d
+            TKGeomBase
+            TKBRep
+            TKTopAlgo
+            TKPrim
+            TKBO
+    )
+    target_include_directories(spark3d_simulation_run SYSTEM
+        PRIVATE
+            ${OpenCASCADE_INCLUDE_DIR}
     )
 
     target_compile_features(spark3d_simulation_run PUBLIC cxx_std_20)

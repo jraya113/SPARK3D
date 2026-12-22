@@ -27,12 +27,25 @@ struct Material {
 [[nodiscard]] const std::vector<Material>& MaterialLibrary();
 [[nodiscard]] const Material* FindMaterial(std::string_view name);
 
+/// A liquid or a gas in a flow study.
+struct Fluid {
+    std::string name = "Air";
+    double densityKgM3 = 1.204;
+    double viscosityMPas = 0.01825; // Dynamic viscosity, mPa s
+
+    friend bool operator==(const Fluid&, const Fluid&) = default;
+};
+
+/// Common fluids at the temperature in their name, or at 20 °C, and at the pressure of the air.
+[[nodiscard]] const std::vector<Fluid>& FluidLibrary();
+
 enum class StudyKind {
     Stress,     // Stress and bending under steady loads
     Vibration,  // Natural frequencies
     Buckling,   // By how much the loads can grow before the part buckles
     Heat,       // Steady temperatures
     HeatStress, // Steady temperatures, and the stress that they and the loads cause
+    Flow,       // Steady flow of a liquid or gas around the body or through it
 };
 
 enum class SupportKind {
@@ -70,6 +83,10 @@ enum class LoadKind {
     HeatFlow,    // W in total, into the faces
     Convection,  // W/(m2 K), to surroundings at `ambient`
     HeatSource,  // W in total, made inside the whole body
+    Wind,         // m/s of the fluid far from the body, which it flows around
+    FlowSpeed,    // m/s into the body through the holes in the faces. Negative goes out
+    FlowVolume,   // L/min in total into the body through the holes in the faces. Negative goes out
+    FlowPressure, // kPa at the holes in the faces, compared with the pressure around the body
 };
 
 enum class LoadDirection {
@@ -111,6 +128,7 @@ struct Study {
     std::vector<LocalSize> localSizes;
     int modes = 6;                 // Vibration and buckling: how many shapes to find
     double freeTemperature = 20.0; // Celsius, at which the body is free of stress
+    Fluid fluid;                   // Flow only
 
     friend bool operator==(const Study&, const Study&) = default;
 };

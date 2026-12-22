@@ -558,6 +558,7 @@ gtest_discover_tests(spark3d_study_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::simulation_run)
     add_executable(spark3d_simulation_tests
+        flow_tests.cpp
         simulation_tests.cpp
     )
     target_link_libraries(spark3d_simulation_tests
@@ -567,7 +568,7 @@ if(TARGET spark3d::simulation_run)
             GTest::gtest
             GTest::gtest_main
     )
-    # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
+    # Lets the tests find the solvers that scripts/setup_tools.ps1 installed.
     gtest_discover_tests(spark3d_simulation_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
     )
@@ -587,7 +588,7 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postp
             GTest::gtest
             GTest::gtest_main
     )
-    # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
+    # Lets the tests find the solvers that scripts/setup_tools.ps1 installed.
     gtest_discover_tests(spark3d_cae_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
     )

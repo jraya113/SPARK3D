@@ -158,6 +158,8 @@ const char* TitleOf(Quantity quantity) {
     case Quantity::Safety: return "Safety factor";
     case Quantity::Temperature: return "Temperature";
     case Quantity::HeatFlux: return "Heat flux";
+    case Quantity::FlowSpeed: return "Speed";
+    case Quantity::FlowPressure: return "Pressure";
     }
     return "";
 }
@@ -174,6 +176,8 @@ const char* UnitOf(Quantity quantity) {
     case Quantity::Safety: return "";
     case Quantity::Temperature: return "\u00B0C";
     case Quantity::HeatFlux: return "W/m\u00B2";
+    case Quantity::FlowSpeed: return "m/s";
+    case Quantity::FlowPressure: return "Pa";
     }
     return "";
 }
@@ -182,6 +186,9 @@ std::vector<Quantity> QuantitiesOf(const StudyResult& result, std::size_t step) 
     std::vector<Quantity> out;
     if (step >= result.steps.size()) {
         return out;
+    }
+    if (result.flow) {
+        return {Quantity::FlowSpeed, Quantity::FlowPressure};
     }
     const auto& s = result.steps[step];
     if (!s.stress.empty()) {
@@ -233,6 +240,16 @@ std::vector<double> ValuesOf(const StudyResult& result, std::size_t step, Quanti
     case Quantity::DisplacementZ: collect(s.displacement, [](const Vec3& v) { return v.z; }); break;
     case Quantity::Temperature: out = s.temperature; break;
     case Quantity::HeatFlux: collect(s.heatFlux, Length); break;
+    case Quantity::FlowSpeed:
+        if (result.flow) {
+            collect(result.flow->velocity, Length);
+        }
+        break;
+    case Quantity::FlowPressure:
+        if (result.flow) {
+            out = result.flow->pressure;
+        }
+        break;
     }
     return out;
 }
@@ -243,6 +260,19 @@ Range RangeOf(const std::vector<double>& values) {
     }
     const auto [low, high] = std::minmax_element(values.begin(), values.end());
     return {{*low, static_cast<int>(low - values.begin())}, {*high, static_cast<int>(high - values.begin())}};
+}
+
+std::optional<Drag> DragOf(const StudyResult& result) {
+    const auto& loads = result.study.loads;
+    const auto wind = std::find_if(loads.begin(), loads.end(), [](const Load& l) { return l.kind == LoadKind::Wind; });
+    if (!result.flow || wind == loads.end() || !(result.flow->referenceArea > 0.0) || wind->magnitude == 0.0) {
+        return std::nullopt;
+    }
+    const auto& totals = result.flow->totals;
+    const Vec3 along = Times(Unit(wind->direction), wind->magnitude < 0.0 ? -1.0 : 1.0);
+    const double force = Dot(Plus(totals.pressureForce, totals.frictionForce), along);
+    const double pressure = 0.5 * result.study.fluid.densityKgM3 * wind->magnitude * wind->magnitude;
+    return Drag{force, force / (pressure * result.flow->referenceArea * 1.0e-6)};
 }
 
 double SuggestedScale(const StudyResult& result, std::size_t step) {

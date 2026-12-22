@@ -5,13 +5,12 @@
 #include "spark3d/simulation/deck.hpp"
 #include "spark3d/solvers/solver_runner.hpp"
 #include "vec.hpp"
+#include "work_folder.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <fstream>
-#include <random>
-#include <system_error>
 #include <utility>
 
 namespace spark3d::simulation {
@@ -19,34 +18,6 @@ namespace spark3d::simulation {
 namespace {
 
 constexpr const char* kJob = "study";
-
-/// A new empty folder that is deleted with everything in it.
-class WorkFolder {
-public:
-    WorkFolder() {
-        std::random_device random;
-        std::error_code ec;
-        const auto root = std::filesystem::temp_directory_path(ec);
-        for (int i = 0; i < 10 && path_.empty() && !ec; ++i) {
-            const auto candidate = root / ("spark3d-study-" + std::to_string(random()));
-            if (std::filesystem::create_directory(candidate, ec)) {
-                path_ = candidate;
-            }
-        }
-    }
-    ~WorkFolder() {
-        std::error_code ec;
-        if (!path_.empty()) {
-            std::filesystem::remove_all(path_, ec);
-        }
-    }
-    WorkFolder(const WorkFolder&) = delete;
-    WorkFolder& operator=(const WorkFolder&) = delete;
-    [[nodiscard]] const std::filesystem::path& Path() const { return path_; }
-
-private:
-    std::filesystem::path path_;
-};
 
 /// The first error in the output of CalculiX.
 std::string ReasonIn(const std::string& log) {
@@ -131,6 +102,9 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& request) {
     const auto cancelled = [&request]() { return request.cancel && request.cancel->load(); };
     if (auto missing = MissingInput(request.study); !missing.empty()) {
         return Out::Failure(std::move(missing));
+    }
+    if (request.study.kind == StudyKind::Flow) {
+        return RunFlow(request);
     }
     if (request.solver.empty() && !SolverIsInstalled()) {
         return Out::Failure("CalculiX, which does the calculation, is not installed");

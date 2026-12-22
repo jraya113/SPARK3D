@@ -71,6 +71,51 @@ void AddMaterial(Page& page, const Study& study) {
     page.Table(rows, false);
 }
 
+void AddFluid(Page& page, const Fluid& fluid) {
+    page.Heading("Fluid");
+    page.Table({{"Name", fluid.name},
+                {"Density", WithUnit(fluid.densityKgM3, "kg/m\u00B3")},
+                {"Viscosity", WithUnit(fluid.viscosityMPas, "mPa s")}},
+               false);
+}
+
+void AddFlow(Page& page, const StudyResult& result) {
+    const FlowResult& flow = *result.flow;
+    const auto nameOf = [&result](int id) {
+        const auto& loads = result.study.loads;
+        const auto it = std::find_if(loads.begin(), loads.end(), [id](const Load& l) { return l.id == id; });
+        return it == loads.end() ? std::string() : it->name;
+    };
+    if (!flow.totals.openings.empty()) {
+        page.Heading("Openings");
+        std::vector<std::vector<std::string>> rows{{"Opening", "Flow into the body", "Average pressure"}};
+        double low = flow.totals.openings.front().pressure;
+        double high = low;
+        for (const auto& opening : flow.totals.openings) {
+            rows.push_back({nameOf(opening.loadId), WithUnit(opening.flow * 60000.0, "L/min"), WithUnit(opening.pressure, "Pa")});
+            low = std::min(low, opening.pressure);
+            high = std::max(high, opening.pressure);
+        }
+        page.Table(rows, true);
+        page.Text("The largest difference in pressure between openings is " + WithUnit(high - low, "Pa") + ".");
+    }
+    page.Heading("Force of the fluid on the body");
+    const auto row = [](const char* name, const Vec3& f) {
+        return std::vector<std::string>{name, WithUnit(f.x, "N"), WithUnit(f.y, "N"), WithUnit(f.z, "N")};
+    };
+    page.Table({{"Part", "X", "Y", "Z"},
+                row("Pressure", flow.totals.pressureForce),
+                row("Friction", flow.totals.frictionForce),
+                row("Total", Plus(flow.totals.pressureForce, flow.totals.frictionForce))},
+               true);
+    if (const auto drag = DragOf(result)) {
+        page.Text("Drag along the wind: " + WithUnit(drag->force, "N") + ". Drag coefficient: " + NumberText(drag->coefficient) +
+                  ", for the area of " + WithUnit(flow.referenceArea * 1.0e-6, "m\u00B2") + " that the wind sees.");
+    }
+    page.Text("Reynolds number: " + NumberText(flow.reynolds) + ". The flow was calculated as " +
+              (flow.turbulent ? "turbulent, with the k-omega SST model." : "laminar, which means without eddies."));
+}
+
 void AddSetup(Page& page, const Study& study) {
     std::vector<std::vector<std::string>> supports{{"Support", "Kind", "Details"}};
     for (const auto& s : study.supports) {
@@ -82,14 +127,14 @@ void AddSetup(Page& page, const Study& study) {
         page.Heading("Supports");
         page.Table(supports, true);
     }
-    std::vector<std::vector<std::string>> loads{{"Load", "Kind", "Details"}};
+    std::vector<std::vector<std::string>> loads{{study.kind == StudyKind::Flow ? "Condition" : "Load", "Kind", "Details"}};
     for (const auto& l : study.loads) {
         if (Accepts(study.kind, l.kind)) {
             loads.push_back({l.name, TitleOf(l.kind), Describe(l)});
         }
     }
     if (loads.size() > 1) {
-        page.Heading("Loads");
+        page.Heading(study.kind == StudyKind::Flow ? "Flow conditions" : "Loads");
         page.Table(loads, true);
     }
 }
@@ -149,7 +194,8 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
                 "</title>\n<style>body{font-family:sans-serif;max-width:50em;margin:2em auto;padding:0 1em;color:#222}"
                 "table{border-collapse:collapse}th{background:#eee}img{width:100%;max-width:640px}</style></head><body>\n";
     page.html += "<h1>" + Escaped(study.name) + "</h1>\n";
-    page.Text(std::string(TitleOf(study.kind)) + " study of a body with " + WithUnit(result.massKg, "kg") + ", solved with " +
+    page.Text(result.flow ? "Flow study, solved with " + std::to_string(result.flow->mesh.cellCount) + " cells."
+                          : std::string(TitleOf(study.kind)) + " study of a body with " + WithUnit(result.massKg, "kg") + ", solved with " +
               std::to_string(result.mesh.elements.size()) + " elements and " + std::to_string(result.mesh.nodes.size()) +
               " nodes.");
     for (const auto& warning : result.warnings) {
@@ -161,9 +207,15 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
                      "\" src=\"data:image/png;base64," + picture.pngBase64 + "\"></p>\n";
     }
     AddReactions(page, result);
-    AddMaterial(page, study);
+    if (result.flow) {
+        AddFlow(page, result);
+        AddFluid(page, study.fluid);
+    } else {
+        AddMaterial(page, study);
+    }
     AddSetup(page, study);
-    page.Text("Made with SPARK3D and CalculiX. A simulation is only as good as its loads, supports and material. Check "
+    page.Text(std::string("Made with SPARK3D and ") + (result.flow ? "OpenFOAM" : "CalculiX") + ". A simulation is only as good as its " +
+              (result.flow ? "conditions and its mesh" : "loads, supports and material") + ". Check "
               "important parts by hand or with a test.");
     page.html += "</body></html>\n";
     return page.html;
