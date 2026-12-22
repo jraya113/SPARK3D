@@ -49,7 +49,10 @@
     },
     {
       "name": "gmsh",
-      "platform": "!android"
+      "platform": "!android",
+      "features": [
+        "occ"
+      ]
     },
     {
       "name": "lib3mf",

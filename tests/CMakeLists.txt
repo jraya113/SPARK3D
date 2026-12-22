@@ -403,6 +403,21 @@ else()
     message(STATUS "CloudWorkerTest skipped: install services/cloud/requirements.txt to run it")
 endif()
 
+if(TARGET spark3d::meshing)
+    add_executable(spark3d_meshing_tests
+        meshing_tests.cpp
+    )
+    target_link_libraries(spark3d_meshing_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::meshing
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_meshing_tests)
+endif()
+
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)
     add_executable(spark3d_cae_tests
         cae_tests.cpp
