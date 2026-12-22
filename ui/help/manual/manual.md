@@ -46,7 +46,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, the material and the appearance |
 | Document name (top center) | A `*` after the name means unsaved changes |
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
-| Top right corner | The manual, and the button that switches between Desktop and Tablet mode |
+| Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
 | File | New, Open, Save, Export and Parameters |
 | Ribbon | All commands, grouped in tabs. In a narrow window, some groups fold into one button |
 | Model browser (left) | The bodies, the origin planes and the history of features |
@@ -997,6 +997,7 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 3. Tap **Done** to finish, or **Cancel** to leave without keeping the changes.
 
 The tools work as in Desktop mode.
+
 ### Menus and panels {#tablet-menus}
 
 #### Add {#tablet.add icon=insert}
