@@ -1145,6 +1145,14 @@ Says how the parts are welded at an edge or a face.
 
 The inputs are those of [Weld Symbol](#weldSymbolButton) on a drawing.
 
+Pick **both faces of the joint** to get the weld itself. The faces must form an inside corner for a fillet, or lie edge to edge for a groove. The panel then shows the length and the weight of the weld, with the density of the document's material.
+
+- **Size** of a fillet: `6` for both legs, `6x8` for two different ones in the order of the faces, or `a4` for the thickness from the root to the face.
+- **Length:** leave it empty to weld the whole joint. `30` is one piece in the middle, `30-60` a piece of 30 every 60, and `3x30 (60)` three pieces with gaps of 60.
+- **Other side** is the back of the same wall. **All around** welds every wall of the part that meets the larger face.
+
+Fillets appear as solid beads in the 3D view and in the views of a drawing. They are not part of the bodies, so they do not change the weight or the export of the model. Grooves have a length, and a weight for square, V and bevel grooves with a depth, but no bead. At corners, beads end square.
+
 #### Check Annotations {#checkAnnotationsButton icon=annotation-check}
 
 Looks for annotations that are missing, wrong or in conflict with each other.
@@ -2036,6 +2044,12 @@ Click an edge of the part and then where the balloon goes. Press **Esc** when yo
 Lists the bodies of the model above the title block, with their number, name and material.
 
 Bodies with the same name and volume share a line, and the list counts them. It follows the model. Drag it to move it.
+
+#### Weld Table {#weldTableButton icon=weld-table}
+
+Lists the welds of the model with their type, size, length, process and weight.
+
+It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
 
 #### Hole Table {#holeTableButton icon=hole-table}
 

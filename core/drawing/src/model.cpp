@@ -778,6 +778,11 @@ Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotat
             impl_->bodies.push_back({std::move(body.id), BRepBuilderAPI_Copy(shape).Shape(), std::move(body.edgeIds)});
         }
     }
+    for (const auto& annotation : impl_->annotations) {
+        for (const auto& bead : annotation.weld ? annotation.weld->beads : std::vector<kernel::Shape>{}) {
+            impl_->bodies.push_back({kWeldBody, BRepBuilderAPI_Copy(kernel::OcctShape(bead)).Shape(), {}});
+        }
+    }
 }
 
 Model::~Model() = default;

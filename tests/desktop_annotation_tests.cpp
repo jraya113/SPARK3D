@@ -3,6 +3,7 @@
 #include "drawing_canvas.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
+#include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
@@ -121,6 +122,35 @@ TEST_F(DesktopAnnotationTest, SettingsAndHiding) {
     EXPECT_FALSE(Set().shown);
     Click(QStringLiteral("showAnnotationsButton"));
     EXPECT_TRUE(Set().shown);
+}
+
+TEST_F(DesktopAnnotationTest, WeldBetweenTwoFacesHasALengthAndGoesIntoATable) {
+    const auto wall = AddBox(60, 8, 30, {0, 16, 20});
+    Click(QStringLiteral("weldTableButton"));
+    EXPECT_NE(Error().find("no welds"), std::string::npos) << Error();
+    Select(Face(body, {0, 0, 1}));
+    refusal.clear();
+    ClickAndUse(QStringLiteral("modelWeldButton"), [&](QDialog& panel) {
+        const auto* result = panel.findChild<QLabel*>(QStringLiteral("weldResult"));
+        ASSERT_NE(result, nullptr);
+        EXPECT_TRUE(result->text().contains(QStringLiteral("both faces"))) << result->text().toStdString();
+        panel.findChild<QLineEdit*>(QStringLiteral("size"))->setText(QStringLiteral("6"));
+        Select(Face(wall, {0, -1, 0}), true);
+        EXPECT_TRUE(result->text().contains(QStringLiteral("60.0 mm"))) << result->text().toStdString();
+        panel.findChild<QLineEdit*>(QStringLiteral("size"))->setText(QStringLiteral("big"));
+        EXPECT_TRUE(result->text().contains(QStringLiteral("6x8"))) << result->text().toStdString();
+        panel.findChild<QLineEdit*>(QStringLiteral("size"))->setText(QStringLiteral("6"));
+        Accept(panel);
+    });
+    ASSERT_EQ(Set().items.size(), 1U) << refusal;
+    EXPECT_EQ(Set().items[0].on.size(), 2U);
+    EXPECT_EQ(session.ListBodies().size(), 2U) << "A weld is not a body";
+    Click(QStringLiteral("weldTableButton"));
+    auto& canvas = *workspace.findChild<ui::desktop::DrawingCanvas*>(QStringLiteral("drawingCanvas"));
+    ASSERT_EQ(canvas.CurrentSheet().tables.size(), 1U);
+    EXPECT_EQ(canvas.CurrentSheet().tables[0].kind, drawing::TableKind::Welds);
+    Click(QStringLiteral("weldTableButton"));
+    EXPECT_EQ(canvas.CurrentSheet().tables.size(), 1U) << "One table is enough";
 }
 
 TEST_F(DesktopAnnotationTest, OnlyTheProgramMovesTheCameraOnTheDesktop) {

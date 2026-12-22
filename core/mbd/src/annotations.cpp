@@ -3,6 +3,7 @@
 #include "math.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
+#include "spark3d/mbd/welds.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -420,7 +421,7 @@ drawing::Frame ChooseFrame(const Annotation& annotation, const PartFeatures& par
     }
     if (features.size() == 2) {
         const Vec3 between = Sub(features[1]->point, features[0]->point);
-        if (Length(between) > 1.0e-6) { // Two axes lie in a plane of their own.
+        if (size && Length(between) > 1.0e-6) { // Two axes lie in a plane of their own.
             for (std::size_t i = 0; i < 2; ++i) {
                 if (!Parallel(Unit(between), features[i]->direction)) {
                     ways.push_back(Unit(Cross(between, features[i]->direction)));
@@ -510,6 +511,13 @@ void Place(Annotation& annotation, const PartFeatures& part, const Sight& sight,
             if (const double score = 10.0 * Dot(at, toward) + Dot(at, sight.toward); score > most) {
                 most = score;
                 annotation.tip = at;
+            }
+        }
+    }
+    if (const auto* sign = std::get_if<drawing::Sign>(&annotation.content); sign && annotation.on.size() == 2) {
+        if (const auto* weld = std::get_if<drawing::Weld>(sign)) {
+            if (const auto made = WeldOf(*weld, annotation.on, part); made.middle) {
+                annotation.tip = *made.middle; // Also before the size is typed
             }
         }
     }
@@ -614,6 +622,9 @@ std::vector<drawing::ModelAnnotation> Shown(const AnnotationSet& set, const Part
             shown.at = Add(shown.tip, item.offset);
             if (const auto* sign = std::get_if<drawing::Sign>(&item.content)) {
                 shown.content = *sign;
+                if (const auto* weld = std::get_if<drawing::Weld>(sign); weld && item.on.size() == 2) {
+                    shown.weld = WeldOf(*weld, item.on, part);
+                }
             } else {
                 shown.content = std::get<Note>(item.content).text;
             }

@@ -81,7 +81,8 @@ constexpr std::array kWeldContours{
 constexpr std::array kWeldStandards{NamedValue<WeldStandard>{WeldStandard::Aws, "aws"},
                                     NamedValue<WeldStandard>{WeldStandard::Iso, "iso"}};
 constexpr std::array kTableKinds{NamedValue<TableKind>{TableKind::Parts, "parts"}, NamedValue<TableKind>{TableKind::Holes, "holes"},
-                                 NamedValue<TableKind>{TableKind::Revisions, "revisions"}};
+                                 NamedValue<TableKind>{TableKind::Revisions, "revisions"},
+                                 NamedValue<TableKind>{TableKind::Welds, "welds"}};
 
 template <typename Table, typename Enum>
 const char* NameOf(const Table& table, Enum value) {

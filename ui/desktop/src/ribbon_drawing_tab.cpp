@@ -72,6 +72,9 @@ void DesktopWorkspace::BuildDrawingTab() {
                tool("holeTableButton", tr("Hole Table"), "hole-table", tr("Lists the places and sizes of the holes in a view")),
                command("revisionTableButton", tr("Revisions"), "revision-table", tr("Lists what changed in the drawing, and when"),
                        [this]() { OnRevisionTable(); })});
+    auto* moreTables = MakeSmallButtons(
+        this, {command("weldTableButton", tr("Weld Table"), "weld-table", tr("Lists the welds of the model with their length and weight"),
+                       [this]() { OnWeldTable(); })});
     auto* sheets = MakeSmallButtons(
         this, {command("newSheetButton", tr("New Sheet"), "new-sheet", tr("Adds an empty sheet to the drawing"),
                        [this]() { OnNewSheet(); }),
@@ -92,7 +95,7 @@ void DesktopWorkspace::BuildDrawingTab() {
     drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews, changes}, true},
                                                                {tr("Annotate"), {dimension, texts}, true},
                                                                {tr("Symbols"), {symbols, moreSymbols}},
-                                                               {tr("Tables"), {tables}},
+                                                               {tr("Tables"), {tables, moreTables}},
                                                                {tr("Sheets"), {sheets, templates}},
                                                                {tr("Export"), {pdf, dxf}}}),
                                        tr("Drawing"));

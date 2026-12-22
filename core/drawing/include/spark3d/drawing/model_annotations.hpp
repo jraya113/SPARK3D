@@ -1,7 +1,9 @@
 #pragma once
 
 #include "spark3d/drawing/drawing.hpp"
+#include "spark3d/kernel/kernel_types.hpp"
 
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -27,6 +29,15 @@ struct ModelSize {
     std::vector<ModelPlace> places; // One for a radius or a diameter, otherwise two
 };
 
+/// The weld itself, where a weld symbol says between which faces it is.
+struct ModelWeld {
+    std::vector<kernel::Shape> beads; // The solids of fillet welds
+    double length = 0.0;              // Of all pieces on both sides, in mm
+    double volume = 0.0;              // In mm3. 0 when the symbol does not say enough
+    std::optional<Vec3> middle;       // Of the joint
+    std::string problem;              // Why there is no weld, or no volume
+};
+
 /// Something written on the model. It lies in a plane of its own, and everything about it is drawn there.
 struct ModelAnnotation {
     int id = 0;
@@ -35,6 +46,7 @@ struct ModelAnnotation {
     Vec3 at{};                // Where the text or sign is
     double textHeight = 3.5;  // In mm of the model
     std::variant<ModelSize, Sign, std::string> content; // A string is a note
+    std::optional<ModelWeld> weld{};
 };
 
 } // namespace spark3d::drawing

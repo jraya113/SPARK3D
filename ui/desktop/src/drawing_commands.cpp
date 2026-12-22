@@ -226,6 +226,7 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     for (const auto& line : PartLines()) {
         info.parts.push_back({line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material});
     }
+    info.density = activeMaterialDensityKgM3_;
     return info;
 }
 
@@ -565,21 +566,32 @@ void DesktopWorkspace::EditDrawingSymbol(drawing::Symbol symbol) {
 // --- Tables ---
 
 void DesktopWorkspace::OnPartsList() {
-    if (!RequireBodies()) {
+    if (RequireBodies()) {
+        AddModelTable(drawing::TableKind::Parts, tr("Parts List"));
+    }
+}
+
+void DesktopWorkspace::OnWeldTable() {
+    const auto annotations = ShownAnnotations();
+    if (std::none_of(annotations.begin(), annotations.end(), [](const auto& each) { return each.weld && each.weld->length > 0.0; })) {
+        Refuse(tr("The model has no welds. Add them with Annotate > Weld Symbol, and pick both faces of the joint."));
         return;
     }
+    AddModelTable(drawing::TableKind::Welds, tr("Weld Table"));
+}
+
+void DesktopWorkspace::AddModelTable(drawing::TableKind kind, const QString& title) {
     ribbon_->setCurrentIndex(drawingTabIndex_);
     ShowDrawing(true);
     const auto& tables = drawingCanvas_->CurrentSheet().tables;
-    const auto old = std::find_if(tables.begin(), tables.end(), [](const drawing::Table& table) { return table.kind == drawing::TableKind::Parts; });
+    const auto old = std::find_if(tables.begin(), tables.end(), [kind](const drawing::Table& table) { return table.kind == kind; });
     if (old != tables.end()) {
         drawingCanvas_->SelectItem(old->id);
-        emit StatusMessage(tr("This sheet already has a parts list."));
+        emit StatusMessage(tr("This sheet already has this table."));
         return;
     }
     int added = 0;
-    drawingCanvas_->Edit(tr("Parts List"), [&](Drawing& drawing, Sheet& sheet) {
-        const auto kind = drawing::TableKind::Parts;
+    drawingCanvas_->Edit(title, [&](Drawing& drawing, Sheet& sheet) {
         added = drawing::AddTable(drawing, sheet, {0, kind, drawing::TablePlace(sheet, kind), 0, {}, {}});
     });
     drawingCanvas_->SelectItem(added);

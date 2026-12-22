@@ -472,7 +472,7 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
     for (const auto& table : sheet.tables) {
         const View* view = FindView(sheet, table.view);
         const auto geometry = view ? model.Geometry(sheet, *view) : nullptr;
-        DrawTable(sheet, table, geometry.get(), info, out);
+        DrawTable(sheet, table, geometry.get(), info, model.Annotations(), out);
     }
     return out;
 }

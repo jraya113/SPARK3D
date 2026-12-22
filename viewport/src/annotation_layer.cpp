@@ -1,9 +1,18 @@
 #include "annotation_layer.hpp"
 
+#include "spark3d/kernel/occt_shape.hpp"
+
+#include <BRepMesh_IncrementalMesh.hxx>
+#include <BRep_Tool.hxx>
+#include <Poly_Triangulation.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Face.hxx>
 #include <vtkActor.h>
 #include <vtkCellArray.h>
 #include <vtkMatrix4x4.h>
 #include <vtkNew.h>
+#include <vtkPlane.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
@@ -57,6 +66,46 @@ bool IsInside(const Vec2& at, const std::array<Vec2, 4>& box) {
     return left != right;
 }
 
+vtkSmartPointer<vtkActor> WeldActor(const std::vector<kernel::Shape>& beads) {
+    vtkNew<vtkPoints> points;
+    vtkNew<vtkCellArray> triangles;
+    for (const auto& bead : beads) {
+        const TopoDS_Shape& shape = kernel::OcctShape(bead);
+        const BRepMesh_IncrementalMesh mesher(shape, 0.02, true, 0.2);
+        for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+            TopLoc_Location place;
+            const auto mesh = BRep_Tool::Triangulation(TopoDS::Face(it.Current()), place);
+            if (mesh.IsNull()) {
+                continue;
+            }
+            const vtkIdType first = points->GetNumberOfPoints();
+            for (int i = 1; i <= mesh->NbNodes(); ++i) {
+                const gp_Pnt p = mesh->Node(i).Transformed(place.Transformation());
+                points->InsertNextPoint(p.X(), p.Y(), p.Z());
+            }
+            for (int i = 1; i <= mesh->NbTriangles(); ++i) {
+                int a = 0;
+                int b = 0;
+                int c = 0;
+                mesh->Triangle(i).Get(a, b, c);
+                triangles->InsertNextCell({first + a - 1, first + b - 1, first + c - 1});
+            }
+        }
+    }
+    vtkNew<vtkPolyData> data;
+    data->SetPoints(points);
+    data->SetPolys(triangles);
+    vtkNew<vtkPolyDataMapper> mapper;
+    mapper->SetInputData(data);
+    auto actor = vtkSmartPointer<vtkActor>::New();
+    actor->SetMapper(mapper);
+    actor->PickableOff();
+    actor->GetProperty()->SetInterpolationToFlat();
+    actor->GetProperty()->SetAmbient(0.3);
+    actor->GetProperty()->SetDiffuse(0.7);
+    return actor;
+}
+
 } // namespace
 
 AnnotationLayer::AnnotationLayer(vtkRenderer* renderer)
@@ -69,6 +118,7 @@ AnnotationLayer::~AnnotationLayer() {
 void AnnotationLayer::Set(const std::vector<drawing::ModelAnnotation>& annotations) {
     for (const auto& item : items_) {
         renderer_->RemoveActor(item.actor);
+        renderer_->RemoveActor(item.weld);
         for (const auto& text : item.texts) {
             renderer_->RemoveActor(text);
         }
@@ -187,11 +237,36 @@ void AnnotationLayer::Build(const drawing::ModelAnnotation& annotation) {
         renderer_->AddActor(text);
         item.texts.push_back(text);
     }
+    if (annotation.weld && !annotation.weld->beads.empty()) {
+        item.weld = WeldActor(annotation.weld->beads);
+        renderer_->AddActor(item.weld);
+        Cut(item);
+    }
     Color(item);
     items_.push_back(std::move(item));
 }
 
+void AnnotationLayer::SetCut(vtkPlane* plane) {
+    cut_ = plane;
+    for (const auto& item : items_) {
+        Cut(item);
+    }
+}
+
+void AnnotationLayer::Cut(const Item& item) const {
+    if (item.weld) {
+        item.weld->GetMapper()->RemoveAllClippingPlanes();
+        if (cut_) {
+            item.weld->GetMapper()->AddClippingPlane(cut_);
+        }
+    }
+}
+
 void AnnotationLayer::Color(Item& item) const {
+    if (item.weld) {
+        const bool isSelected = item.id == selected_ && selected_ != 0;
+        item.weld->GetProperty()->SetColor(isSelected ? 0.95 : 0.85, isSelected ? 0.55 : 0.68, isSelected ? 0.15 : 0.36);
+    }
     const std::array<double, 3> color = item.id == selected_ && selected_ != 0 ? std::array{0.85, 0.35, 0.0} : std::array{0.05, 0.16, 0.42};
     item.actor->GetProperty()->SetColor(color[0], color[1], color[2]);
     for (const auto& text : item.texts) {

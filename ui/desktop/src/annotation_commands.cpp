@@ -5,6 +5,7 @@
 #include "sign_form.hpp"
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/checks.hpp"
+#include "spark3d/mbd/welds.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -79,6 +80,20 @@ std::vector<mbd::Reference> ReferencesOf(const std::vector<SelectionInfo>& items
         out.push_back({item.bodyId, item.subId, item.kind == SelectionKind::Edge});
     }
     return out;
+}
+
+/// What a weld comes to, or why there is none.
+QString WeldText(const drawing::ModelWeld& weld, double density) {
+    const QString problem = QString::fromStdString(weld.problem);
+    if (weld.length <= 0.0) {
+        return problem + QStringLiteral(".");
+    }
+    const double grams = weld.volume * density * 1.0e-6;
+    QString text = DesktopWorkspace::tr("Length: %1 mm").arg(QString::number(weld.length, 'f', 1));
+    if (grams > 0.0) {
+        text += QStringLiteral("\n") + DesktopWorkspace::tr("Weight: %1 g").arg(QString::number(grams, 'f', 1));
+    }
+    return problem.isEmpty() ? text : text + QStringLiteral("\n") + problem + QStringLiteral(".");
 }
 
 /// The inputs of a size.
@@ -340,11 +355,12 @@ void DesktopWorkspace::EditAnnotation(Annotation item) {
     const auto* sign = std::get_if<drawing::Sign>(&item.content);
     const auto* size = std::get_if<mbd::Size>(&item.content);
     const QString title = sign ? SignTitle(*sign) : size ? tr("Size") : tr("Note");
-    const bool takesTwo = size || (sign && (std::holds_alternative<drawing::Datum>(*sign) || std::holds_alternative<drawing::GeometricTolerance>(*sign)));
+    const bool isWeld = sign && std::holds_alternative<drawing::Weld>(*sign);
+    const bool takesTwo = size || isWeld || (sign && (std::holds_alternative<drawing::Datum>(*sign) || std::holds_alternative<drawing::GeometricTolerance>(*sign)));
 
     ParameterDialog panel(title, this);
     PickField wanted;
-    wanted.request = takesTwo ? tr("Select one or two faces or edges") : tr("Select a face or an edge");
+    wanted.request = isWeld ? tr("Select the two faces that are welded together, or one face or edge") : takesTwo ? tr("Select one or two faces or edges") : tr("Select a face or an edge");
     wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
     wanted.many = wanted.manyBodies = wanted.mixed = true;
     auto* field = panel.AddPickField(QStringLiteral("items"), tr("On:"), wanted);
@@ -358,6 +374,7 @@ void DesktopWorkspace::EditAnnotation(Annotation item) {
     } else {
         text = panel.AddLines(QStringLiteral("text"), tr("Text:"), QString::fromStdString(std::get<mbd::Note>(item.content).text));
     }
+    auto* made = isWeld ? panel.AddNote(QStringLiteral("weldResult")) : nullptr;
     auto* turn = isNew ? nullptr : panel.AddCheck(QStringLiteral("turn"), tr("Place it again for this view"), false);
 
     const Annotation before = item;
@@ -408,6 +425,10 @@ void DesktopWorkspace::EditAnnotation(Annotation item) {
         }
         if (size) {
             sizes.Show(panel, mbd::Nominal(item, part), set.general);
+        }
+        if (made) {
+            made->setText(item.on.size() == 2 ? WeldText(mbd::WeldOf(std::get<drawing::Weld>(std::get<drawing::Sign>(item.content)), item.on, part), activeMaterialDensityKgM3_)
+                                              : tr("Pick both faces of the joint to see the weld with its length and weight."));
         }
         auto shown = set;
         *shown.Find(item.id) = item;

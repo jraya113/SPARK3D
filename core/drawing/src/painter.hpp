@@ -79,6 +79,7 @@ void DrawText(Painter& paint, const std::string& text, double height, const Vec2
 /// Draws what is annotated on the model into a view that faces it, for the owner of `paint`.
 void DrawAnnotations(const Model& model, const View& view, SheetGraphics& out);
 /// `geometry` is that of the view of a hole table, or null.
-void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info, SheetGraphics& out);
+void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info,
+               const std::vector<ModelAnnotation>& annotations, SheetGraphics& out);
 
 } // namespace spark3d::drawing

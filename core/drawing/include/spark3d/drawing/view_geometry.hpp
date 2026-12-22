@@ -102,6 +102,9 @@ struct ModelBody {
     std::vector<std::string> edgeIds; // By the index of the edge in the shape
 };
 
+/// The ID of the bodies that are weld beads. No body of a document has it.
+inline constexpr const char* kWeldBody = "weld";
+
 /// The bodies that a drawing shows, at one moment. Views are worked out when they are first asked
 /// for and then kept. Not for use by several threads at once.
 class Model {

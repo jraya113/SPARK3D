@@ -580,6 +580,9 @@ private:
     /// Asks for the texts of a sign. One without an ID is new.
     void EditDrawingSymbol(drawing::Symbol symbol);
     void OnPartsList();
+    void OnWeldTable();
+    /// A table that follows the model. Selects the one that is there already.
+    void AddModelTable(drawing::TableKind kind, const QString& title);
     /// Adds a line to the revision table of the sheet, or changes one.
     void OnRevisionTable();
     void OnNewSheet();

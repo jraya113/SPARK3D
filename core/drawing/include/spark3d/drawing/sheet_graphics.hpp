@@ -83,6 +83,7 @@ struct DocumentInfo {
     std::string material;
     std::string date;
     std::vector<Part> parts{};
+    double density = 0.0; // Of the welds, in kg/m3. 0 when it is not known
 };
 
 inline constexpr double kTextHeight = 3.5;

@@ -6,6 +6,7 @@ add_library(spark3d_mbd STATIC
     src/checks.cpp
     src/part_features.cpp
     src/tolerances.cpp
+    src/welds.cpp
 )
 add_library(spark3d::mbd ALIAS spark3d_mbd)
 
@@ -40,6 +41,11 @@ target_link_libraries(spark3d_mbd
         TKBRep
         TKTopAlgo
         TKGeomAlgo
+        TKPrim
+        TKBO
+        TKBool
+        TKOffset
+        TKShHealing
 )
 
 target_compile_features(spark3d_mbd PUBLIC cxx_std_20)
