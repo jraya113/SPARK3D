@@ -4,6 +4,7 @@
 #include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
+#include "render_page.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/help/about_window.hpp"
@@ -193,10 +194,12 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
         QTimer::singleShot(0, search, &QLineEdit::clear);
         viewportHost_->setFocus();
         if (match->second->isEnabled() && ribbon_->isEnabled()) {
-            // A drawing command needs the sheet, and all others need the model.
+            // A drawing command needs the sheet, a render command the picture, and all others need the model.
             const bool forDrawing = ribbon_->widget(drawingTabIndex_)->isAncestorOf(match->second);
             if (forDrawing) {
                 ribbon_->setCurrentIndex(drawingTabIndex_);
+            } else if (ribbon_->widget(renderTabIndex_)->isAncestorOf(match->second)) {
+                ribbon_->setCurrentIndex(renderTabIndex_);
             } else {
                 LeaveDrawing();
             }
@@ -240,6 +243,16 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     }
     if (drawingShown_ && (id == "view.fit_all" || id == "view.iso")) {
         drawingCanvas_->FitAll();
+        return;
+    }
+    if (renderShown_ && id.starts_with("view.")) {
+        if (id == "view.fit_all") {
+            renderPage_->FitAll();
+        } else if (id == "view.iso") {
+            renderPage_->ShowCorner();
+        } else {
+            Refuse(tr("Leave the Render tab first."));
+        }
         return;
     }
     if (id.starts_with("view.") && !inSketch_) {
@@ -302,6 +315,13 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
             Refuse(tr("Finish the sketch first."));
             return;
         }
+    }
+    if (renderShown_ && (id == "edit.undo" || id == "edit.redo")) {
+        const bool redo = id == "edit.redo";
+        if (!(redo ? renderPage_->Redo() : renderPage_->Undo())) {
+            emit StatusMessage(redo ? tr("There is nothing to redo in the Render tab.") : tr("There is nothing to undo in the Render tab."));
+        }
+        return;
     }
     if (drawingShown_ && (id == "edit.undo" || id == "edit.redo")) {
         const bool redo = id == "edit.redo";

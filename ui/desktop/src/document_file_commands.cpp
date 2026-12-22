@@ -2,6 +2,7 @@
 
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
+#include "render_settings.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 
@@ -31,6 +32,7 @@ namespace {
 constexpr const char* kMaterial = "material";
 constexpr const char* kAppearance = "appearance";
 constexpr const char* kDrawing = "drawing";
+constexpr const char* kRender = "render";
 constexpr const char* kSheet = "parameterSheet";
 
 QString DocumentFilter() {
@@ -76,7 +78,7 @@ std::string AddImported(const io::AssemblyNode& node, document::DocumentState& s
 
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterialName_ != savedMaterialName_ ||
-           activeAppearanceId_ != savedAppearanceId_ || sheetPath_ != savedSheetPath_ || SketchHasChanges();
+           activeAppearanceId_ != savedAppearanceId_ || sheetPath_ != savedSheetPath_ || *render_ != *savedRender_ || SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
@@ -85,6 +87,7 @@ void DesktopWorkspace::MarkSaved() {
     savedMaterialName_ = activeMaterialName_;
     savedAppearanceId_ = activeAppearanceId_;
     savedSheetPath_ = sheetPath_;
+    savedRender_ = render_;
     UpdateDocumentTitle();
 }
 
@@ -125,6 +128,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     session_.Reset();
     SetSheet({});
     drawing_.Reset(FreshDrawing());
+    ResetRender({});
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
     documentName_ = name.arg(++docCounter_);
@@ -167,6 +171,10 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(FreshDrawing())) {
         state.properties[kDrawing] = text;
     }
+    QStringList left;
+    if (*render_ != RenderSettings{}) {
+        state.properties[kRender] = ToText(*render_, file, &left);
+    }
     const QString sheet = SheetBeside(file);
     if (!sheet.isEmpty()) {
         state.properties[kSheet] = sheet.toStdString();
@@ -184,6 +192,12 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     ClearError();
     MarkSaved();
     RefreshDrawing(); // The title block shows the name of the document.
+    if (!left.isEmpty()) {
+        emit StatusMessage(tr("Saved %1. It does not remember these files of the Render tab, because they are in another folder: %2. "
+                              "Put them into the folder of the document and choose them again.")
+                               .arg(file, left.join(QStringLiteral(", "))));
+        return true;
+    }
     emit StatusMessage(sheetPath_.isEmpty() || !sheet.isEmpty()
                            ? tr("Saved %1").arg(file)
                            : tr("Saved %1. It does not remember its spreadsheet, because that is in another folder. "
@@ -231,6 +245,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(FreshDrawing())
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
+    ResetRender(FromText(property(kRender).toStdString(), file).value_or(RenderSettings{}));
     materialCombo_->setCurrentIndex(0);
     Choose(materialCombo_, property(kMaterial));
     Choose(appearanceCombo_, property(kAppearance));

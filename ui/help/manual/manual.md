@@ -1110,6 +1110,80 @@ Saves the sheet as a DXF file for other CAD programs, in millimeters.
 
 Lines, circles and texts stay what they are. Dimensions become lines and texts. With several sheets, it saves the one that is shown.
 
+## Render tab {#render}
+
+This tab makes photorealistic pictures of the model. While it is open, the picture takes the place of the 3D view. It is grainy at first and gets clearer by itself. Nothing you change here changes the model.
+
+| To do this | Do this |
+| --- | --- |
+| Turn the camera | Drag with the left mouse button |
+| Move the picture | Drag with the middle or the right mouse button |
+| Zoom | Roll the mouse wheel |
+| See everything | Press **Home** |
+| Select a body for its material | Click it. Click beside the model to select all bodies |
+| Take back a change | Press **Ctrl+Z** |
+
+A quick start: choose a material for each body, choose a light under **Lighting**, then click **Save Picture**. The document keeps these settings.
+
+#### Materials {#renderMaterialsButton icon=render-materials}
+
+Gives bodies and faces the look of metal, plastic, paint, wood, stone, glass and more.
+
+1. Click a body in the picture, or none to change all bodies. For one face, switch on **Click selects single faces** first.
+2. Click a material in the list. **As in the model** goes back to the appearance that the body has in the other tabs.
+
+**Add Material Folder** makes a material from pictures of a real surface. Sites such as [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com/textures) offer them for free. Download one as JPG or PNG, unpack it into its own folder and choose that folder. **Picture width** sets how large the pattern is on the model.
+
+These materials only affect the picture. The physical material with its density is in the quick access bar.
+
+#### Lighting {#renderLightingButton icon=render-lighting}
+
+Chooses where the light comes from: a studio, the sun and sky, or a photo of a real place.
+
+| Light | Good for |
+| --- | --- |
+| Soft studio | Most parts |
+| Light tent | Shiny parts, with hardly any shadows |
+| Dark studio | Bright lines along edges, for metal and dark parts |
+| Warm room | Furniture and household items |
+| Sun and sky | Clear shadows. **Sun height** sets the time of day |
+| Overcast | Even daylight |
+| Photo of surroundings | Reflections of a real place. See Open Surroundings |
+
+**Turn** moves the lights around the model. With **Lights follow the camera**, they keep their place beside you when you turn the view.
+
+#### Open Surroundings {#renderPhotoButton icon=render-surroundings}
+
+Lights the model with a photo of all directions around a place, so that it reflects that place.
+
+It opens files that end in `.hdr`. [Poly Haven](https://polyhaven.com/hdris) and [ambientCG](https://ambientcg.com) offer them for free. A width of 2K is enough for reflections, and 4K looks better as a background. To see the place behind the model, set **Background** to **Surroundings**.
+
+Keep the photo in the folder of the document. A document only remembers photos and material folders that are beside it.
+
+#### Background {#renderBackgroundButton icon=render-background}
+
+Sets the floor below the model and what is behind it.
+
+**Ground** can be a floor of any material, **Shadow only**, or **None**. The floor lies at the lowest point of the model.
+
+**Background** can be two colors that blend from top to bottom, the **Surroundings**, or **Transparent**. A transparent picture with the ground set to **Shadow only** fits on any page.
+
+#### Camera {#renderCameraButton icon=render-camera}
+
+Sets the view angle, the depth blur, the brightness and the colors of the picture.
+
+- **View angle**: a small one looks like a telephoto lens, a large one makes the model look big and close.
+- **Depth blur**: a small f-number blurs what is in front of and behind the center of the view.
+- **Exposure**: makes the whole picture lighter or darker.
+- **Colors**: **Natural colors** keeps the colors of the materials, and **Film** adds contrast.
+- **Round edges**: lets sharp edges catch the light, as real ones do. The model stays sharp.
+
+#### Save Picture {#renderPictureButton icon=render-picture}
+
+Makes the finished picture in the size and quality you choose, and saves it as PNG or JPG.
+
+A frame around the picture shows what will be on it. **Good** is enough for most pictures. Choose **High** or **Best** when glass, depth blur or dark corners still look grainy or smeared. A large picture can take many minutes, and **Cancel** stops it. A transparent background needs PNG.
+
 ## Presentation tab {#presentation}
 
 This tab makes assembly instructions with one step for each body. The exported files list the steps in the order in which the bodies were made, not in the order that Storyboard proposes.

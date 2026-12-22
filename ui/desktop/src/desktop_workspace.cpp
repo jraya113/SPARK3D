@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
+#include "render_settings.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
@@ -82,6 +83,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     });
 
     drawing_.Reset(FreshDrawing());
+    render_ = savedRender_ = std::make_shared<const RenderSettings>();
 
     help_ = help::HelpPopup::Install(this);
     BuildNavigationBar();
@@ -119,9 +121,19 @@ void DesktopWorkspace::BuildRibbon() {
     BuildViewTab();
     BuildSimulateTab();
     BuildDrawingTab();
+    BuildRenderTab();
     BuildPresentationTab();
     ribbon_->setCurrentIndex(0);
-    connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) { ShowDrawing(index == drawingTabIndex_); });
+    connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) {
+        // The page that is open now goes first, so that both never fight over the 3D view.
+        if (index == renderTabIndex_) {
+            ShowDrawing(false);
+            ShowRender(true);
+        } else {
+            ShowRender(false);
+            ShowDrawing(index == drawingTabIndex_);
+        }
+    });
 
     auto* ribbonBar = new QToolBar(tr("Ribbon"), this);
     ribbonBar->setObjectName(QStringLiteral("ribbonBar"));
@@ -196,9 +208,9 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_->setParent(viewportHost_);
     viewportLayout_->addWidget(viewport_);
     viewport_->installEventFilter(this);
-    viewport_->setVisible(!inSketch_ && !drawingShown_);
+    viewport_->setVisible(!inSketch_ && !drawingShown_ && !renderShown_);
     viewport_->setFocusPolicy(Qt::StrongFocus);
-    if (!drawingShown_) {
+    if (!drawingShown_ && !renderShown_) {
         viewportHost_->setFocusProxy(viewport_);
     }
     viewport_->SetMouseStyle(viewport::MouseStyle::Cad);

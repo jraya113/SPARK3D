@@ -201,6 +201,7 @@ void DesktopWorkspace::OnMaterialChanged(int index) {
     if (activeDocTab_) {
         UpdateDocumentTitle(); // Not while the window is being built
         RefreshDrawing();
+        RefreshRender();
     }
     emit StatusMessage(tr("Material: %1 (%2 kg/m³) — Appearance: %3")
                            .arg(activeMaterialName_)
@@ -221,6 +222,7 @@ void DesktopWorkspace::OnAppearanceChanged(int index) {
         viewport_->ApplyAppearancePreset(presetId.toStdString());
     }
     UpdateDocumentTitle();
+    RefreshRender();
     emit StatusMessage(tr("Appearance: %1 (Material: %2)")
                            .arg(appearanceCombo_->currentText(), activeMaterialName_));
 }

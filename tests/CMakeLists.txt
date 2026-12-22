@@ -376,6 +376,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
         desktop_feature_tests.cpp
+        desktop_render_tests.cpp
         desktop_interface_tests.cpp
         desktop_workspace_tests.cpp
     )

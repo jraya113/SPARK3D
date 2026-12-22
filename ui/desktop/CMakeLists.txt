@@ -34,8 +34,15 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_builder.hpp
     src/ribbon_drawing_tab.cpp
     src/ribbon_inspect_tab.cpp
+    src/render_canvas.cpp
+    src/render_canvas.hpp
+    src/render_page.cpp
+    src/render_page.hpp
+    src/render_settings.cpp
+    src/render_settings.hpp
     src/ribbon_part_tab.cpp
     src/ribbon_presentation_tab.cpp
+    src/ribbon_render_tab.cpp
     src/ribbon_sheet_metal_tab.cpp
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
@@ -71,6 +78,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::ui_help
         spark3d::ui_registry
         spark3d::viewport
+        spark3d::render
         spark3d::document
         spark3d::drawing
         Qt6::Core
