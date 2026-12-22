@@ -4,6 +4,7 @@
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
+#include "spark3d/viewport/camera_math.hpp"
 
 #include <QComboBox>
 #include <QDialog>
@@ -45,7 +46,7 @@ void DesktopWorkspace::BuildViewTab() {
     const auto projection = [this](bool perspective) {
         return [this, perspective]() {
             if (viewport_) {
-                viewport_->SetPerspective(perspective);
+                viewport_->TurnTo(viewport::WithPerspective(viewport_->CaptureCameraState(), perspective), false);
             }
         };
     };

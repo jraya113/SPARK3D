@@ -75,6 +75,15 @@ TopoDS_Shape CopyForDisplay(const kernel::Shape& shape) {
     }
 }
 
+void ApplyCamera(vtkCamera& camera, const CameraState& state) {
+    camera.SetPosition(state.position.data());
+    camera.SetFocalPoint(state.focalPoint.data());
+    camera.SetViewUp(state.viewUp.data());
+    camera.SetParallelScale(state.parallelScale);
+    camera.SetViewAngle(state.viewAngle);
+    camera.SetParallelProjection(state.parallelProjection ? 1 : 0);
+}
+
 void ConfigurePolygonOffset() {
     // Prevent Z-fighting globally between shaded B-Rep faces, wireframe edges,
     // pick highlights, and co-located simulation overlays in the same vtkRenderer.
@@ -1149,12 +1158,7 @@ void ModelScene::SetCamera(const CameraState& state) {
     if (!cam) {
         return;
     }
-    cam->SetPosition(state.position.data());
-    cam->SetFocalPoint(state.focalPoint.data());
-    cam->SetViewUp(state.viewUp.data());
-    cam->SetParallelScale(state.parallelScale);
-    cam->SetViewAngle(state.viewAngle);
-    cam->SetParallelProjection(state.parallelProjection ? 1 : 0);
+    ApplyCamera(*cam, state);
     impl_->renderer->ResetCameraClippingRange();
     // A camera set over an empty scene shows nothing yet, so the first bodies still get framed.
     impl_->hasCamera = impl_->hasCamera || !impl_->bodies.empty();
@@ -1272,19 +1276,18 @@ void ModelScene::ZoomToWindow(double x0, double y0, double x1, double y1) {
     ZoomAt(0.5 * size[0], 0.5 * size[1], std::min(size[0] / width, size[1] / height));
 }
 
-void ModelScene::LookAt(const kernel::Vec3& center, const kernel::Vec3& normal) {
-    vtkCamera* cam = impl_->renderer->GetActiveCamera();
-    if (!cam) {
-        return;
+CameraState ModelScene::FittedCamera(const CameraState& state) const {
+    vtkCamera* own = impl_->renderer->GetActiveCamera();
+    if (!own) {
+        return state;
     }
-    const double distance = cam->GetDistance();
-    // Keep Z up, except when looking along it.
-    const bool alongZ = std::abs(normal.z) > 0.999;
-    cam->SetFocalPoint(center.x, center.y, center.z);
-    cam->SetPosition(center.x + normal.x * distance, center.y + normal.y * distance, center.z + normal.z * distance);
-    cam->SetViewUp(0.0, alongZ ? 1.0 : 0.0, alongZ ? 0.0 : 1.0);
-    cam->OrthogonalizeViewUp();
+    const CameraState before = Camera();
+    ApplyCamera(*own, state);
+    impl_->renderer->ResetCamera();
+    const CameraState fitted = Camera();
+    ApplyCamera(*own, before);
     impl_->renderer->ResetCameraClippingRange();
+    return fitted;
 }
 
 bool ModelScene::HasCamera() const noexcept {
