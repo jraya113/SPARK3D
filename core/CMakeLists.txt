@@ -22,6 +22,7 @@ endif()
 # Optional sketch solver target when libslvs is available.
 if(TARGET spark3d_libslvs_imported)
     add_subdirectory(sketch)
+    add_subdirectory(recognition)
 endif()
 
 # Optional flight simulation when JSBSim is available.
