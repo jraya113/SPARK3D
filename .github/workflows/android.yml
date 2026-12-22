@@ -45,6 +45,10 @@ jobs:
     name: Android app (arm64)
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2]
     env:
       BUILD_DIR: build/android-arm64-release
     steps:
@@ -177,6 +181,7 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --name tablet --package "$IMAGE" --device pixel_c
+          adb start-server
           # swiftshader_indirect leaves out half of every rectangle that Qt draws.
           nohup emulator -avd tablet -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swangle_indirect -memory 4096 > shots/emulator.log 2>&1 &
@@ -189,41 +194,26 @@ jobs:
           echo "::error::The emulator did not start"
           exit 1
 
-      # Temporary: starts the app many times and shows what it does when it hangs.
+      # Temporary: starts the app on several freshly booted emulators and shows what a hang looks like.
       - name: Start the app many times
         run: |
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
           app=org.spark3d.app
-          sleep 20
-          adb install -g apk/*.apk
           hung=0
-          for n in $(seq 14); do
-            adb shell am force-stop $app
-            if [ $((n % 3)) = 0 ]; then adb uninstall $app > /dev/null; adb install -g apk/*.apk > /dev/null; fi
-            sleep 3
-            adb logcat -c || true
-            adb shell am start -W -n $app/org.qtproject.qt.android.bindings.QtActivity > /dev/null
-            began=$SECONDS; size=0
-            while [ $((SECONDS - began)) -lt 60 ]; do
-              sleep 2
-              adb exec-out screencap -p > shots/s.png
-              size=$(stat -c %s shots/s.png)
-              [ "$size" -lt 100000 ] || break
-            done
-            pid="$(adb shell pidof $app | tr -d '\r')"
-            echo "START $n: $size bytes after $((SECONDS - began)) s, pid $pid"
-            if [ "$n" = 1 ] || [ "$size" -lt 100000 ]; then
-              adb logcat -d --pid="$pid" | grep -v nativeloader | cut -c1-300 | tail -n 120 | sed "s/^/LOG $n /"
-            fi
-            if [ "$size" -lt 100000 ]; then
-              hung=$((hung + 1))
-              adb shell top -H -b -n 1 -p "$pid" | head -n 40 | sed "s/^/TOP $n /"
-              adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
-              if [ $hung -le 3 ]; then
-                rm -rf br; adb bugreport br.zip > /dev/null 2>&1 || true
-                unzip -qo br.zip -d br || true
-                grep -rlE "Cmd line: $app" br | head
-                python3 - "$pid" <<'EOF' | cut -c1-260 | head -n 700 | sed "s/^/TRACE $n /"
+          report() {
+            adb exec-out screencap -p > shots/hang.png
+            echo "PICTURE $1 $(base64 -w0 shots/hang.png)"
+            adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp|mTopFullscreen" | sed "s/^/FOCUS $1 /" || true
+            adb shell dumpsys activity activities | grep -E "ResumedActivity|\* Hist|state=" | cut -c1-200 | head -n 30 | sed "s/^/ACT $1 /" || true
+            adb shell dumpsys power | grep -E "mWakefulness=|Display Power" | sed "s/^/POWER $1 /" || true
+            adb logcat -d --pid="$2" | cut -c1-300 | tail -n 120 | sed "s/^/LOG $1 /"
+            adb logcat -d | grep -E "ActivityTaskManager|ActivityManager|WindowManager|am_|ANR|spark3d|SurfaceFlinger" | cut -c1-260 | tail -n 100 | sed "s/^/SYS $1 /"
+            adb shell top -H -b -n 1 -p "$2" | head -n 45 | sed "s/^/TOP $1 /"
+            [ $hung -le 3 ] || return 0
+            rm -rf br br.zip; adb bugreport br.zip > /dev/null 2>&1 || true
+            unzip -qo br.zip -d br || true
+            python3 - "$2" <<'EOF' | cut -c1-260 | head -n 700 | sed "s/^/TRACE $1 /"
           import pathlib, re, sys
           for f in pathlib.Path("br").rglob("*"):
               if not f.is_file(): continue
@@ -231,15 +221,48 @@ jobs:
               for m in re.finditer(r"----- pid %s at .*?----- end %s -----" % (sys.argv[1], sys.argv[1]), t, re.S):
                   print("FILE", f); print(m[0]); sys.exit()
           EOF
-              fi
+          }
+          for n in $(seq 9); do
+            if [ "$n" -gt 1 ]; then
+              adb emu kill > /dev/null 2>&1 || true
+              for _ in $(seq 30); do pgrep -f "avd tablet" > /dev/null || break; sleep 1; done
+              pkill -9 -f "avd tablet" || true
+              sleep 2
+              nohup emulator -avd tablet -wipe-data -no-window -no-audio -no-boot-anim -no-snapshot \
+                -gpu swangle_indirect -memory 4096 > shots/emulator.log 2>&1 &
+              for _ in $(seq 100); do
+                [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" != 1 ] || break
+                sleep 2
+              done
             fi
+            sleep 20
+            adb install -g apk/*.apk > /dev/null || { echo "NOBOOT $n"; continue; }
+            adb logcat -c || true
+            adb shell am start -W -n $app/org.qtproject.qt.android.bindings.QtActivity > /dev/null
+            began=$SECONDS; size=0
+            while [ $((SECONDS - began)) -lt 60 ]; do
+              sleep 3
+              adb exec-out screencap -p > shots/s.png
+              size=$(stat -c %s shots/s.png)
+              [ "$size" -lt 100000 ] || break
+            done
+            pid="$(adb shell pidof $app | tr -d '\r')"
+            echo "START $n: $size bytes after $((SECONDS - began)) s, pid $pid"
+            if [ "$size" -ge 100000 ]; then
+              # A run that passed lost its picture later on.
+              sleep 30
+              adb exec-out screencap -p > shots/s.png
+              size=$(stat -c %s shots/s.png)
+              echo "LATER $n: $size bytes"
+            fi
+            [ "$size" -ge 100000 ] || { hung=$((hung + 1)); report "$n" "$pid"; }
           done
           echo "HUNG $hung"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: android-screenshots
+          name: android-screenshots-${{ matrix.copy }}
           path: |
             shots/
           retention-days: 3
