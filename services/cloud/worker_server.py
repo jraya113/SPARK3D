@@ -1,10 +1,10 @@
 """SPARK3D remote FEA/CFD worker server (FastAPI REST + WebSocket log streaming).
 
-Runs stock CalculiX (ccx) jobs inside a
-Linux Docker container so desktop and Android clients can offload heavy solves.
+Runs stock CalculiX (ccx) jobs inside a Linux Docker container on the user's own computer.
 
-Every route, including the log WebSocket, requires `Authorization: Bearer <token>`.
-The token comes from SPARK3D_WORKER_TOKEN; the worker refuses to start without one.
+The worker has no login, so it is for programs on the same computer only. Publish its port
+on 127.0.0.1, as compose.yaml does. It also refuses requests that come from web pages or
+that address it by any name other than localhost.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ from __future__ import annotations
 import asyncio
 import os
 import re
-import secrets
 import shutil
 import subprocess
 import uuid
@@ -24,54 +23,49 @@ from fastapi.responses import FileResponse, JSONResponse
 
 app = FastAPI(title="SPARK3D Remote Solver Worker", version="0.1.0")
 
-MIN_TOKEN_LENGTH = 32
 MAX_JOB_NAME_LENGTH = 200
 # Files on disk never use a client-supplied name.
 CALCULIX_JOB = "job"
+LOCAL_HOSTS = {b"localhost", b"127.0.0.1", b"[::1]"}
 
 
-def _load_token() -> bytes:
-    token = os.environ.get("SPARK3D_WORKER_TOKEN", "").strip()
-    if len(token) < MIN_TOKEN_LENGTH:
-        raise RuntimeError(
-            f"SPARK3D_WORKER_TOKEN must be set to at least {MIN_TOKEN_LENGTH} characters "
-            "(for example the output of `openssl rand -hex 32`)"
-        )
-    return token.encode("utf-8")
+class LocalOnlyMiddleware:
+    """Refuses web pages and non-local addresses before any route or body parsing.
 
+    Without this, any page open in a browser could send jobs to 127.0.0.1. Browsers add
+    Origin to cross-site POST and WebSocket requests and Sec-Fetch-Site to the rest. The
+    Host check stops DNS rebinding, where a site's own name is pointed at 127.0.0.1.
+    """
 
-class BearerAuthMiddleware:
-    """Rejects unauthenticated HTTP and WebSocket requests before any route or body parsing."""
-
-    def __init__(self, app, token: bytes) -> None:
+    def __init__(self, app) -> None:
         self._app = app
-        self._token = token
 
-    def _is_authorized(self, scope) -> bool:
-        values = [v for k, v in scope["headers"] if k == b"authorization"]
-        if len(values) != 1:
+    @staticmethod
+    def _is_local_program(scope) -> bool:
+        headers = scope["headers"]
+        hosts = [v for k, v in headers if k == b"host"]
+        if len(hosts) != 1:
             return False
-        scheme, _, credential = values[0].partition(b" ")
-        return scheme.lower() == b"bearer" and secrets.compare_digest(
-            credential.strip(), self._token
+        if re.sub(rb":\d+$", b"", hosts[0].strip().lower()) not in LOCAL_HOSTS:
+            return False
+        return not any(
+            k == b"origin" or (k == b"sec-fetch-site" and v != b"none") for k, v in headers
         )
 
     async def __call__(self, scope, receive, send) -> None:
-        if scope["type"] == "lifespan" or self._is_authorized(scope):
+        if scope["type"] == "lifespan" or self._is_local_program(scope):
             await self._app(scope, receive, send)
         elif scope["type"] == "websocket":
             # Closing before accept makes the server answer the handshake with 403.
             await send({"type": "websocket.close", "code": 1008})
         else:
             response = JSONResponse(
-                {"detail": "Missing or invalid bearer token"},
-                status_code=401,
-                headers={"WWW-Authenticate": "Bearer"},
+                {"detail": "Only programs on this computer can use the worker"}, status_code=403
             )
             await response(scope, receive, send)
 
 
-app.add_middleware(BearerAuthMiddleware, token=_load_token())
+app.add_middleware(LocalOnlyMiddleware)
 
 JOBS_ROOT = Path(os.environ.get("SPARK3D_JOBS_DIR", "/tmp/spark3d_jobs"))
 JOBS_ROOT.mkdir(parents=True, exist_ok=True)
@@ -97,11 +91,6 @@ def _references_other_files(deck: bytes) -> bool:
     compact = b"".join(b"".join(lines).split())
     compact = compact.replace(b'"', b"").replace(b"'", b"").upper()
     return _FILE_REFERENCE.search(compact) is not None
-
-
-def _solver_env() -> Dict[str, str]:
-    """Environment for solver processes, without the worker's own secret."""
-    return {k: v for k, v in os.environ.items() if k != "SPARK3D_WORKER_TOKEN"}
 
 
 @app.get("/health")
@@ -160,7 +149,6 @@ async def submit_job(
     proc = subprocess.Popen(
         ["ccx", "-i", CALCULIX_JOB],
         cwd=work_dir,
-        env=_solver_env(),
         stdout=log_fh,
         stderr=subprocess.STDOUT,
         text=True,
