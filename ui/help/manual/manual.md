@@ -783,6 +783,26 @@ Takes the [parameters](#parametersButton) from an Excel or CSV file. When you sa
 - Keep the spreadsheet in the folder of the document, or in a folder inside it. Then the document finds it again when you open it, also on another computer.
 - Excel itself is not needed. The Android app can only read CSV files.
 
+#### Table of Sizes {#configurationsButton icon=configurations}
+
+Keeps several versions of a part in one document, such as its sizes. Each row of the table is one version.
+
+1. Give the values that differ a name in [Parameters](#parametersButton), and use the names in the features.
+2. Click **Table of Sizes**, then **Add**. The parameters become columns. Under **Columns** you choose which parameters and features differ between the versions.
+3. Type the name and the values of each version. The check mark of a feature says whether this version has it.
+4. Click **Show in the Model** to change the model to the selected row, or double-click the version in the model browser.
+
+- When you change a parameter or suppress a feature that has a column, the change goes into the row that the model shows. Everything without a column is the same in all versions.
+- **Check All** builds every version and shows its size and volume, or why it does not work. **Export All** writes each one to its own STEP, STL, 3MF or SPARK3D file.
+- **Save as Spreadsheet** writes the table to an Excel or CSV file, and **Read Spreadsheet** replaces the table by the one in a file.
+
+| Configuration | width | hole | Include Fillet1 |
+| --- | --- | --- | --- |
+| Small | 40 | 6 | yes |
+| Large | 80 | width / 8 | no |
+
+In the file, a heading such as `width [in]` gives the unit. An empty cell takes the value that the model has now.
+
 #### Export STL {#exportStlButton exportStlAction file.export_stl icon=export-stl}
 
 Saves all bodies as an STL file for 3D printing.

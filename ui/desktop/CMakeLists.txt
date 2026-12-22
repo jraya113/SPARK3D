@@ -52,6 +52,7 @@ add_library(spark3d_ui_desktop STATIC
     src/view_settings.cpp
     src/view_cube_widget.cpp
     src/workspace_host.cpp
+    src/configuration_window.cpp
     src/desktop_workspace.cpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)

@@ -79,6 +79,10 @@ public:
 
     // --- ExprTk fx Global Parameter Table & feature equation binding ---
     CommandResult SetGlobalParameter(std::string_view name, std::string_view expression) override;
+    [[nodiscard]] ConfigurationTable Configurations() const override;
+    CommandResult SetConfigurations(ConfigurationTable table) override;
+    CommandResult ActivateConfiguration(std::string_view name) override;
+    [[nodiscard]] std::unique_ptr<ICommandSession> Copy() const override;
     CommandResult SetGlobalParameters(const std::vector<ParameterInput>& parameters) override;
     CommandResult RemoveGlobalParameter(std::string_view name) override;
     CommandResult RenameGlobalParameter(std::string_view name, std::string_view newName) override;

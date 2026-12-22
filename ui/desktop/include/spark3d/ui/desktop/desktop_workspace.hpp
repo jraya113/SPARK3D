@@ -333,6 +333,9 @@ private:
     void OnShowShortcuts();
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
+    /// The table with one row for each version of the part.
+    void OnShowConfigurations();
+    void ActivateConfiguration(const QString& name);
     /// Asks for a spreadsheet that sets the parameters from now on.
     void OnLinkSheet();
     void OnUnlinkSheet();
