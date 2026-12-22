@@ -122,6 +122,48 @@ TEST_F(DesktopSimulationTest, HeatSpotStartsInTheMiddleOfItsFaceAndShowsItsTempe
     EXPECT_LT(celsius, 45.0);
 }
 
+TEST_F(DesktopSimulationTest, APrintedPartHasItsOwnPanelRowAndResult) {
+    MakeBar();
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        choice->setCurrentIndex(choice->findText(QStringLiteral("3D Printed ABS")));
+        Accept(panel, {{"youngModulus", 2000.0}, {"yieldStrength", 30.0}}); // Where the library has none
+    });
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) {
+        const auto shown = [&panel](const char* name) { return !panel.findChild<QWidget*>(QString::fromLatin1(name))->isHidden(); };
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("layerValues"))->currentText(), "ABS");
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("layerStrength"))->value(), 89.0, 1.0e-6);
+        EXPECT_FALSE(shown("infillPattern"));
+        EXPECT_FALSE(shown("printUpX"));
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("infill"))->setValue(20.0);
+        EXPECT_TRUE(shown("infillPattern"));
+        panel.findChild<QCheckBox*>(QStringLiteral("printed"))->setChecked(false);
+        EXPECT_FALSE(shown("infill"));
+        panel.findChild<QCheckBox*>(QStringLiteral("printed"))->setChecked(true);
+        Accept(panel, {{"printUp", 0}, {"infillPattern", 4}, {"printWall", 1.2}});
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    auto* row = Row("3D printed, 20 % infill");
+    ASSERT_NE(row, nullptr);
+    EXPECT_FALSE(row->icon(0).isNull());
+    EXPECT_TRUE(row->toolTip(0).contains("(1, 0, 0)")) << row->toolTip(0).toStdString();
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("infillPattern"))->currentIndex(), 4);
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("printWall"))->value(), 1.2, 1.0e-9);
+        Accept(panel, {});
+    });
+    if (spark3d::simulation::SolverIsInstalled()) {
+        Click(QStringLiteral("solveButton"));
+        EXPECT_NE(Error().find("layers would come apart"), std::string::npos) << Error();
+        EXPECT_GE(Choice("resultChoice").findText(QStringLiteral("Load between layers")), 0);
+    }
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) {
+        panel.findChild<QCheckBox*>(QStringLiteral("printed"))->setChecked(false);
+        Accept(panel, {});
+    });
+    EXPECT_EQ(Row("3D printed, 20 % infill"), nullptr);
+}
+
 TEST_F(DesktopSimulationTest, PanelsRefuseWhatCannotWork) {
     ClickAndAccept(QStringLiteral("newStudyButton"));
     Select(Face(body, up));

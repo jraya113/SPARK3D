@@ -1816,6 +1816,21 @@ The strength of materials that break before they yield, such as glass and gray c
 
 The values are typical ones. The real strength depends on the exact alloy and its treatment. Wood, timber and composites are calculated as equally stiff in all directions, with the stiffness along the grain, so check them with care.
 
+#### 3D Printing {#studyPrintingButton icon=study-printing}
+
+Says how the body is 3D printed, so that the study counts with its layers, its infill and its walls.
+
+A printed part is weaker between its layers than along them, and most of its inside is air. Studies of stress, vibration and buckling take this into account:
+
+1. Choose a plastic with **Study Material**. The ones for this have names that begin with 3D Printed. Type the values that SPARK3D does not know from the data sheet of the filament.
+2. Click **3D Printing** and choose which way is **Upward** while the part is printed.
+3. **Between the layers** says how much of the stiffness and the strength is left there. SPARK3D has measured values for PLA, PLA+, ABS and polycarbonate. For another plastic, print a few bars standing and lying, break them, and type how the two compare.
+4. Enter the **Infill** and its pattern, the **Wall thickness** and the thickness of **Top and bottom** as in your slicer. The wall thickness is the number of walls times the width of a line. The infill angle counts from the X axis.
+
+The stress is the one in the plastic itself, in the most loaded wall of the infill. **Load between layers** in the list of results shows how close the layers are to coming apart: at 100 %, they do. The safety factor takes the worse of the two.
+
+The results are estimates. The printer, the temperature, the speed and the brand of the filament change the real strength. The infill counts as an even material, which is within about 20 % of its real stiffness, and within about 35 % of the stress in it. Thin infill walls can also fold before they break, mostly below 15 % infill, and the study does not check that. Studies with heat take the part as solid plastic.
+
 #### Fixed {#fixedSupportButton icon=support-fixed}
 
 Holds faces so that they cannot move at all, as a weld or a firm clamp does.

@@ -71,6 +71,29 @@ void AddMaterial(Page& page, const Study& study) {
     page.Table(rows, false);
 }
 
+void AddPrinting(Page& page, const Study& study) {
+    const Printing& p = study.printing;
+    if (!p.on || !UsesPrinting(study.kind)) {
+        return;
+    }
+    const auto percent = [](double share) { return WithUnit(100.0 * share, "%"); };
+    page.Heading("3D printing");
+    std::vector<std::vector<std::string>> rows{
+        {"Upward", "(" + NumberText(p.up.x) + ", " + NumberText(p.up.y) + ", " + NumberText(p.up.z) + ")"},
+        {"Stiffness between the layers", percent(p.layerStiffness) + " of the stiffness along them"},
+        {"Strength when the layers are pulled apart", percent(p.layerStrength) + " of the strength along them"},
+        {"Strength when the layers slide", percent(p.layerShear) + " of the strength along them"},
+        {"Infill", p.IsSolid() ? std::string("Solid") : percent(p.infill) + ", " + TitleOf(p.pattern)}};
+    if (!p.IsSolid()) {
+        rows.push_back({"Direction of the infill", WithUnit(p.infillAngle, "\u00B0")});
+        rows.push_back({"Solid walls", WithUnit(p.wall, "mm")});
+        rows.push_back({"Solid top and bottom", WithUnit(p.topAndBottom, "mm")});
+    }
+    page.Table(rows, false);
+    page.Text("This is an estimate. The printer, the temperature and the brand of the plastic change the strength of a print, and the "
+              "calculation does not see gaps, seams or thin infill walls that fold under pressure. Print and test important parts.");
+}
+
 void AddFluid(Page& page, const Fluid& fluid) {
     page.Heading("Fluid");
     page.Table({{"Name", fluid.name},
@@ -226,6 +249,7 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
         AddFluid(page, study.fluid);
     } else {
         AddMaterial(page, study);
+        AddPrinting(page, study);
     }
     AddSetup(page, study);
     page.Text(std::string("Made with SPARK3D and ") + (result.flow ? "OpenFOAM" : "CalculiX") + ". A simulation is only as good as its " +

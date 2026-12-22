@@ -76,6 +76,7 @@ private:
     void OnCopyStudy();
     void OnDeleteStudy(int id);
     void OnMaterial();
+    void OnPrinting();
     void OnFluid();
     void OnSupport(simulation::SupportKind kind);
     void OnLoad(simulation::LoadKind kind);
@@ -141,6 +142,7 @@ private:
     QComboBox* flowView_ = nullptr;
     QSlider* cut_ = nullptr;
     QToolButton* materialButton_ = nullptr;
+    QToolButton* printingButton_ = nullptr;
     QToolButton* fluidButton_ = nullptr;
     QToolButton* localSize_ = nullptr;
     QToolButton* show_ = nullptr;

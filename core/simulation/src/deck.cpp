@@ -23,6 +23,7 @@ constexpr double kTonPerMm3 = 1.0e-12; // From kg/m3
 constexpr double kMmPerM = 1000.0;
 constexpr double kMilliwatt = 1000.0;  // From W
 constexpr int kTemperatureDof = 11;
+constexpr int kLevels = 10; // Of tetrahedra that lie in the solid walls in part
 
 /// The directions in which a node cannot move freely, at right angles to each other.
 struct Hold {
@@ -61,7 +62,7 @@ std::string AxisName(const Vec3& d) {
 }
 
 /// The number of the separate piece that each node belongs to.
-std::vector<int> PiecesOf(const VolumeMesh& mesh, int& count) {
+std::vector<int> PiecesOf(const VolumeMesh& mesh, const std::vector<PrintMesh::Wedge>& wedges, int& count) {
     std::vector<int> parent(mesh.nodes.size());
     std::iota(parent.begin(), parent.end(), 0);
     const auto root = [&parent](int n) {
@@ -72,11 +73,15 @@ std::vector<int> PiecesOf(const VolumeMesh& mesh, int& count) {
         }
         return n;
     };
-    for (const auto& e : mesh.elements) {
-        for (const int n : e) {
-            parent[static_cast<std::size_t>(root(n))] = root(e[0]);
+    const auto join = [&](const auto& elements) {
+        for (const auto& e : elements) {
+            for (const int n : e) {
+                parent[static_cast<std::size_t>(root(n))] = root(e[0]);
+            }
         }
-    }
+    };
+    join(mesh.elements);
+    join(wedges);
     std::vector<int> number(parent.size(), -1);
     std::vector<int> piece(parent.size());
     count = 0;
@@ -91,9 +96,9 @@ std::vector<int> PiecesOf(const VolumeMesh& mesh, int& count) {
 }
 
 /// Tells how the part can still move as a whole, or nothing when the supports hold it.
-std::string FreeMovement(const VolumeMesh& mesh, const std::map<int, Hold>& holds) {
+std::string FreeMovement(const VolumeMesh& mesh, const std::vector<PrintMesh::Wedge>& wedges, const std::map<int, Hold>& holds) {
     int pieces = 0;
-    const auto pieceOf = PiecesOf(mesh, pieces);
+    const auto pieceOf = PiecesOf(mesh, wedges, pieces);
     for (int piece = 0; piece < pieces; ++piece) {
         Vec3 center;
         double count = 0.0;
@@ -147,9 +152,10 @@ std::string FreeMovement(const VolumeMesh& mesh, const std::map<int, Hold>& hold
 
 class Writer {
 public:
-    Writer(const Study& study, const VolumeMesh& mesh, const FaceLookup& faceIndex)
+    Writer(const Study& study, const VolumeMesh& mesh, const PrintMesh* printed, const FaceLookup& faceIndex)
         : study_(study),
           mesh_(mesh),
+          print_(printed),
           faceIndex_(faceIndex),
           nodeHeat_(mesh.nodes.size(), 0.0) {
         for (auto* stream : {&out_, &boundaries_, &films_}) {
@@ -159,6 +165,10 @@ public:
         deck_.nodeLoads.resize(mesh.nodes.size());
         warm_ = study.kind == StudyKind::Heat || study.kind == StudyKind::HeatStress;
         moves_ = study.kind != StudyKind::Heat;
+        if (print_) {
+            wedges_ = print_->wedges;
+            share_ = std::min(1.0, study.printing.infill);
+        }
     }
 
     kernel::Result<Deck> Build() {
@@ -176,7 +186,9 @@ public:
         if (!reason.empty()) {
             return Out::Failure(reason);
         }
-        deck_.massKg = Volume(mesh_) * study_.material.densityKgM3 * 1.0e-9;
+        double plastic = 0.0;
+        ForEachPlastic([&plastic](const Vec3&, double volume, const auto&, const auto&) { plastic += volume; });
+        deck_.massKg = plastic * study_.material.densityKgM3 * 1.0e-9;
         for (const auto& f : deck_.nodeLoads) {
             deck_.totalForce = Plus(deck_.totalForce, f);
         }
@@ -187,6 +199,29 @@ public:
     }
 
 private:
+    /// The share of a tetrahedron that is plastic.
+    [[nodiscard]] double PlasticIn(std::size_t element) const {
+        return print_ ? share_ + (1.0 - share_) * print_->solid[element] : 1.0;
+    }
+
+    /// Calls `use` with places that are spread in the plastic, the volume that each stands for, and
+    /// the nodes around it with their shares.
+    template <typename Use>
+    void ForEachPlastic(const Use& use) const {
+        ForEachPoint(mesh_, [&](const VolumePoint& p) {
+            use(p.at, p.volume * PlasticIn(static_cast<std::size_t>(p.element - mesh_.elements.data())), *p.element, p.shape);
+        });
+        for (const auto& wedge : wedges_) {
+            for (const auto& p : PointsOf(mesh_, wedge)) {
+                Vec3 at;
+                for (std::size_t i = 0; i < wedge.size(); ++i) {
+                    at = Plus(at, Times(mesh_.nodes[static_cast<std::size_t>(wedge[i])], p.shape[i]));
+                }
+                use(at, p.volume, wedge, p.shape);
+            }
+        }
+    }
+
     /// Where the faces are in the mesh. Nothing, with a reason, when the body lost one of them.
     std::optional<std::vector<int>> FacesOf(const std::string& owner, const std::vector<std::string>& ids, std::string& reason) const {
         std::vector<int> faces;
@@ -235,7 +270,7 @@ private:
             }
             deck_.supports.push_back(std::move(own));
         }
-        return study_.kind == StudyKind::Vibration ? std::string() : FreeMovement(mesh_, holds_);
+        return study_.kind == StudyKind::Vibration ? std::string() : FreeMovement(mesh_, wedges_, holds_);
     }
 
     void HoldNode(const Support& support, const FaceFrame& frame, const Vec3& normal, int node) {
@@ -416,11 +451,11 @@ private:
 
     /// Adds a force per volume to all nodes.
     void PullBody(const std::function<Vec3(const Vec3& at)>& force) {
-        ForEachPoint(mesh_, [&](const VolumePoint& p) {
-            const Vec3 f = Times(force(p.at), p.volume);
-            for (std::size_t i = 0; i < 10; ++i) {
-                auto& sum = deck_.nodeLoads[static_cast<std::size_t>((*p.element)[i])];
-                sum = Plus(sum, Times(f, p.shape[i]));
+        ForEachPlastic([&](const Vec3& at, double volume, const auto& nodes, const auto& shape) {
+            const Vec3 f = Times(force(at), volume);
+            for (std::size_t i = 0; i < nodes.size(); ++i) {
+                auto& sum = deck_.nodeLoads[static_cast<std::size_t>(nodes[i])];
+                sum = Plus(sum, Times(f, shape[i]));
             }
         });
     }
@@ -452,39 +487,102 @@ private:
     }
 
     void WriteModel() {
-        const Material& m = study_.material;
         out_ << "*HEADING\nSPARK3D\n*NODE, NSET=NALL\n";
         for (std::size_t i = 0; i < mesh_.nodes.size(); ++i) {
             const auto& p = mesh_.nodes[i];
             out_ << i + 1 << ", " << p.x << ", " << p.y << ", " << p.z << '\n';
         }
-        out_ << "*ELEMENT, TYPE=C3D10, ELSET=EALL\n";
-        for (std::size_t e = 0; e < mesh_.elements.size(); ++e) {
-            out_ << e + 1;
-            for (const int n : mesh_.elements[e]) {
-                out_ << ", " << n + 1;
+        if (print_) {
+            WritePrinted();
+        } else {
+            out_ << "*ELEMENT, TYPE=C3D10, ELSET=EALL\n";
+            for (std::size_t e = 0; e < mesh_.elements.size(); ++e) {
+                WriteElement(e, mesh_.elements[e]);
+            }
+            WriteMaterial("PART", 1.0, nullptr);
+            out_ << "*SOLID SECTION, ELSET=EALL, MATERIAL=PART\n";
+        }
+        if (moves_) {
+            WriteHolds();
+        }
+        if (warm_ || Expands()) {
+            out_ << "*INITIAL CONDITIONS, TYPE=TEMPERATURE\nNALL, " << study_.freeTemperature << '\n';
+        }
+    }
+
+    template <typename Nodes>
+    void WriteElement(std::size_t index, const Nodes& nodes) {
+        out_ << index + 1;
+        for (std::size_t i = 0; i < nodes.size(); ++i) {
+            out_ << (i == 10 ? ",\n" : ", ") << nodes[i] + 1; // At most 16 numbers fit in a line.
+        }
+        out_ << '\n';
+    }
+
+    /// The infill, the walls, and steps between them for tetrahedra that a wall ends in.
+    void WritePrinted() {
+        const PrintedPlastic plastic(study_.material, study_.printing);
+        const auto write = [&](const std::string& name, double solid) {
+            Stiffness mixed = plastic.Infill();
+            for (std::size_t i = 0; i < 6; ++i) {
+                for (std::size_t j = 0; j < 6; ++j) {
+                    mixed[i][j] += solid * (plastic.Solid()[i][j] - mixed[i][j]);
+                }
+            }
+            WriteMaterial(name.c_str(), share_ + (1.0 - share_) * solid, &mixed);
+            out_ << "*SOLID SECTION, ELSET=" << name << ", MATERIAL=" << name << '\n';
+        };
+        for (int level = 0; level <= kLevels; ++level) {
+            const std::string name = "FILL" + std::to_string(level);
+            bool any = false;
+            for (std::size_t e = 0; e < mesh_.elements.size(); ++e) {
+                if (static_cast<int>(std::lround(print_->solid[e] * kLevels)) != level) {
+                    continue;
+                }
+                if (!any) {
+                    out_ << "*ELEMENT, TYPE=C3D10, ELSET=" << name << '\n';
+                    any = true;
+                }
+                WriteElement(e, mesh_.elements[e]);
+            }
+            if (any) {
+                write(name, static_cast<double>(level) / kLevels);
+            }
+        }
+        if (!wedges_.empty()) {
+            out_ << "*ELEMENT, TYPE=C3D15, ELSET=WALLS\n";
+            for (std::size_t e = 0; e < wedges_.size(); ++e) {
+                WriteElement(mesh_.elements.size() + e, wedges_[e]);
+            }
+            write("WALLS", 1.0);
+        }
+    }
+
+    /// `share` is how much of the space is plastic. Without a stiffness, it is the same in all directions.
+    void WriteMaterial(const char* name, double share, const Stiffness* stiffness) {
+        const Material& m = study_.material;
+        out_ << "*MATERIAL, NAME=" << name << '\n';
+        if (stiffness) {
+            // Pairs of directions in the order that CalculiX reads. It counts XY, XZ, YZ.
+            constexpr std::size_t pairs[21][2] = {{0, 0}, {0, 1}, {1, 1}, {0, 2}, {1, 2}, {2, 2}, {0, 3},
+                                                  {1, 3}, {2, 3}, {3, 3}, {0, 5}, {1, 5}, {2, 5}, {3, 5},
+                                                  {5, 5}, {0, 4}, {1, 4}, {2, 4}, {3, 4}, {5, 4}, {4, 4}};
+            out_ << "*ELASTIC, TYPE=ANISO\n";
+            for (std::size_t i = 0; i < 21; ++i) {
+                out_ << (i == 0 ? "" : i % 8 == 0 ? ",\n" : ", ") << (*stiffness)[pairs[i][0]][pairs[i][1]];
             }
             out_ << '\n';
-        }
-        out_ << "*MATERIAL, NAME=PART\n";
-        if (moves_) {
+        } else if (moves_) {
             out_ << "*ELASTIC\n" << m.youngMPa << ", " << m.poisson << '\n';
         }
         if (m.densityKgM3 > 0.0) {
-            out_ << "*DENSITY\n" << m.densityKgM3 * kTonPerMm3 << '\n';
+            out_ << "*DENSITY\n" << share * m.densityKgM3 * kTonPerMm3 << '\n';
         }
         if (warm_) {
             out_ << "*CONDUCTIVITY\n" << m.conductivityWmK << '\n'; // The same number in mW/(mm K)
         }
         if (Expands()) {
             out_ << "*EXPANSION, ZERO=" << study_.freeTemperature << '\n' << m.expansionPerK << '\n';
-        }
-        out_ << "*SOLID SECTION, ELSET=EALL, MATERIAL=PART\n";
-        if (moves_) {
-            WriteHolds();
-        }
-        if (warm_ || Expands()) {
-            out_ << "*INITIAL CONDITIONS, TYPE=TEMPERATURE\nNALL, " << study_.freeTemperature << '\n';
         }
     }
 
@@ -629,7 +727,9 @@ private:
             out_ << "*FILM\n" << text;
         }
         switch (study_.kind) {
-        case StudyKind::Stress: out_ << "*NODE FILE\nU, RF\n*EL FILE\nS\n"; break;
+        case StudyKind::Stress: // The stress in printed plastic is calculated from the displacements.
+            out_ << "*NODE FILE\nU, RF\n" << (print_ ? "" : "*EL FILE\nS\n");
+            break;
         case StudyKind::Vibration: out_ << "*NODE FILE\nU\n"; break;
         case StudyKind::Buckling: out_ << "*NODE FILE\nU\n"; break;
         case StudyKind::Heat: out_ << "*NODE FILE\nNT\n*EL FILE\nHFL\n"; break;
@@ -641,6 +741,7 @@ private:
 
     const Study& study_;
     const VolumeMesh& mesh_;
+    const PrintMesh* print_; // With `mesh_`, or nothing
     const FaceLookup& faceIndex_;
     Deck deck_;
     std::ostringstream out_;
@@ -653,6 +754,8 @@ private:
     double warming_ = 0.0;
     bool warm_ = false;
     bool moves_ = true;
+    double share_ = 1.0; // Of the inside that is plastic
+    std::vector<PrintMesh::Wedge> wedges_;
 };
 
 } // namespace
@@ -745,7 +848,27 @@ FaceFrame FrameOf(const VolumeMesh& mesh, const std::vector<int>& faces) {
 }
 
 kernel::Result<Deck> BuildDeck(const Study& study, const VolumeMesh& mesh, const FaceLookup& faceIndex) {
-    return Writer(study, mesh, faceIndex).Build();
+    const Printing& print = study.printing;
+    if (!print.on || !UsesPrinting(study.kind) || !MissingInput(study).empty()) {
+        return Writer(study, mesh, nullptr, faceIndex).Build();
+    }
+    PrintMesh printed;
+    if (print.IsSolid()) {
+        printed.mesh = mesh;
+        printed.solid.assign(mesh.elements.size(), 1.0);
+    } else {
+        // Slicers measure the walls along the layers, and the top and the bottom across them.
+        const Vec3 up = Unit(print.up);
+        printed = MakePrintMesh(mesh, [&](const Vec3& normal) {
+            const double steep = std::abs(Dot(normal, up));
+            return std::max(print.topAndBottom * steep, print.wall * std::sqrt(std::max(0.0, 1.0 - steep * steep)));
+        });
+    }
+    auto deck = Writer(study, printed.mesh, &printed, faceIndex).Build();
+    if (deck) {
+        deck.value.printed = std::move(printed);
+    }
+    return deck;
 }
 
 } // namespace spark3d::simulation

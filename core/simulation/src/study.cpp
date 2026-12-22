@@ -49,6 +49,11 @@ constexpr std::array kLoadKinds{
 constexpr std::array kDirections{NamedValue<LoadDirection>{LoadDirection::Face, "face"},
                                  NamedValue<LoadDirection>{LoadDirection::Vector, "vector"}};
 
+constexpr std::array kPatterns{
+    NamedValue<InfillPattern>{InfillPattern::Grid, "grid"},     NamedValue<InfillPattern>{InfillPattern::Lines, "lines"},
+    NamedValue<InfillPattern>{InfillPattern::Triangles, "triangles"}, NamedValue<InfillPattern>{InfillPattern::Cubic, "cubic"},
+    NamedValue<InfillPattern>{InfillPattern::Gyroid, "gyroid"}, NamedValue<InfillPattern>{InfillPattern::Honeycomb, "honeycomb"}};
+
 template <typename Enum, std::size_t N>
 const char* NameOf(const std::array<NamedValue<Enum>, N>& names, Enum value) {
     const auto it = std::find_if(names.begin(), names.end(), [value](const auto& n) { return n.value == value; });
@@ -93,6 +98,34 @@ Material ReadMaterial(const json& j) {
     m.conductivityWmK = Number(j.at("conductivity"));
     m.expansionPerK = Number(j.at("expansion"));
     return m;
+}
+
+json Write(const Printing& p) {
+    return {{"up", {p.up.x, p.up.y, p.up.z}},
+            {"layerStiffness", p.layerStiffness},
+            {"layerStrength", p.layerStrength},
+            {"layerShear", p.layerShear},
+            {"infill", p.infill},
+            {"pattern", NameOf(kPatterns, p.pattern)},
+            {"infillAngle", p.infillAngle},
+            {"wall", p.wall},
+            {"topAndBottom", p.topAndBottom}};
+}
+
+Printing ReadPrinting(const json& j) {
+    Printing p;
+    p.on = true;
+    const auto& up = j.at("up");
+    p.up = {Number(up.at(0)), Number(up.at(1)), Number(up.at(2))};
+    p.layerStiffness = Number(j.at("layerStiffness"));
+    p.layerStrength = Number(j.at("layerStrength"));
+    p.layerShear = Number(j.at("layerShear"));
+    p.infill = Number(j.at("infill"));
+    p.pattern = ValueOf(kPatterns, j.at("pattern"));
+    p.infillAngle = Number(j.at("infillAngle"));
+    p.wall = Number(j.at("wall"));
+    p.topAndBottom = Number(j.at("topAndBottom"));
+    return p;
 }
 
 json Write(const Study& s) {
@@ -146,6 +179,9 @@ json Write(const Study& s) {
             {"freeTemperature", s.freeTemperature}};
     if (s.leftOutHoles > 0.0) {
         out["leftOutHoles"] = s.leftOutHoles;
+    }
+    if (s.printing.on) {
+        out["printing"] = Write(s.printing);
     }
     if (s.kind == StudyKind::Flow) {
         out["fluid"] = {{"name", s.fluid.name}, {"density", s.fluid.densityKgM3}, {"viscosity", s.fluid.viscosityMPas}};
@@ -208,6 +244,9 @@ Study ReadStudy(const json& j) {
     s.freeTemperature = Number(j.at("freeTemperature"));
     if (j.contains("leftOutHoles")) {
         s.leftOutHoles = std::max(0.0, Number(j.at("leftOutHoles")));
+    }
+    if (j.contains("printing")) {
+        s.printing = ReadPrinting(j.at("printing"));
     }
     if (j.contains("fluid")) {
         const auto& fluid = j.at("fluid");
@@ -349,6 +388,10 @@ bool Accepts(StudyKind study, SupportKind support) {
            (support != SupportKind::Displacement || study == StudyKind::Stress || study == StudyKind::HeatStress);
 }
 
+bool UsesPrinting(StudyKind kind) {
+    return kind == StudyKind::Stress || kind == StudyKind::Vibration || kind == StudyKind::Buckling;
+}
+
 const char* TitleOf(StudyKind kind) {
     switch (kind) {
     case StudyKind::Stress: return "Stress";
@@ -485,6 +528,11 @@ std::string MissingInput(const Study& study) {
     }
     if (moves && !(m.poisson >= 0.0 && m.poisson < 0.5)) {
         return "Poisson's ratio of the material must be from 0 to less than 0.5";
+    }
+    if (study.printing.on && UsesPrinting(study.kind)) {
+        if (auto problem = ProblemWith(study.printing); !problem.empty()) {
+            return problem;
+        }
     }
     if (warm && !(m.conductivityWmK > 0.0)) {
         return NotKnown(m, "thermal conductivity");

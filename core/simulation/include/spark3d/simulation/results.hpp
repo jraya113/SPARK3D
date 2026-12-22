@@ -23,6 +23,9 @@ struct ResultStep {
     double value = 0.0; // Frequency in Hz, or the factor by which the loads can grow
     std::vector<kernel::Vec3> displacement; // mm. Vibration and buckling have no real size
     std::vector<Stress> stress;
+    // Of a printed part: how much of the strength is used along the layers and between them. 1 breaks
+    std::vector<double> use;
+    std::vector<double> layerUse;
     std::vector<kernel::Vec3> force;        // N, at the nodes
     std::vector<double> temperature;        // Celsius
     std::vector<kernel::Vec3> heatFlux;     // W/m2
@@ -44,7 +47,8 @@ enum class Quantity {
     DisplacementX,
     DisplacementY,
     DisplacementZ,
-    Safety, // Yield strength divided by the von Mises stress, at most kMaxSafety
+    Safety,    // Yield strength divided by the von Mises stress, at most kMaxSafety
+    LayerLoad, // Of a printed part: how much of the strength between the layers is used
     Temperature,
     HeatFlux,
     FlowSpeed,

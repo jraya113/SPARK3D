@@ -105,6 +105,9 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     auto* material = MakeLargeButton(parent, command("studyMaterialButton", tr("Study\nMaterial"), "study-material",
                                                      tr("Says how stiff, strong and heavy the body is, and how it carries heat"),
                                                      [this]() { OnMaterial(); }));
+    auto* printing = MakeLargeButton(parent, command("studyPrintingButton", tr("3D\nPrinting"), "study-printing",
+                                                     tr("Says how the body is 3D printed: which way up, and how it is filled"),
+                                                     [this]() { OnPrinting(); }));
 
     const auto support = [this, command](SupportKind kind, const char* name, const char* icon, const QString& tip) {
         return command(name, tr(simulation::TitleOf(kind)), icon, tip, [this, kind]() { OnSupport(kind); });
@@ -234,11 +237,12 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
         loadButtons_.emplace_back(kind, find({force, loads1, loads2, heat1, heat2, wind, flows}, name));
     }
     materialButton_ = find({material}, "studyMaterialButton");
+    printingButton_ = find({printing}, "studyPrintingButton");
     fluidButton_ = find({fluid}, "fluidButton");
     localSize_ = find({meshTools}, "localSizeButton");
     UpdateRibbon();
     return {{tr("Study"), {newStudy, studyColumn, studyEdits}, true},
-            {tr("Material"), {material}},
+            {tr("Material"), {material, printing}},
             {tr("Supports"), {fixed, otherSupports}, true},
             {tr("Loads"), {force, loads1, loads2}, true},
             {tr("Heat"), {heat1, heat2}},
@@ -270,6 +274,7 @@ void Simulation::UpdateRibbon() {
         button->setEnabled(study ? simulation::Accepts(kind, load) : true);
     }
     materialButton_->setEnabled(kind != StudyKind::Flow);
+    printingButton_->setEnabled(simulation::UsesPrinting(kind));
     localSize_->setEnabled(kind != StudyKind::Flow);
     fluidButton_->setEnabled(!study || kind == StudyKind::Flow);
 
@@ -449,6 +454,11 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
         } else {
             row(top, study.material.name.empty() ? tr("No material") : Text(study.material.name), QStringLiteral("study-material"), study.id, -1);
         }
+        if (study.printing.on && simulation::UsesPrinting(study.kind)) {
+            row(top, study.printing.IsSolid() ? tr("3D printed, solid") : tr("3D printed, %1 % infill").arg(Text(simulation::NumberText(100.0 * study.printing.infill))),
+                QStringLiteral("study-printing"), study.id, -3)
+                ->setToolTip(0, Text(simulation::Describe(study.printing)));
+        }
         for (const auto& s : study.supports) {
             auto* item = row(top, Text(s.name), IconOf(s.kind), study.id, s.id);
             item->setToolTip(0, Text(simulation::Describe(s)));
@@ -504,6 +514,8 @@ bool Simulation::OpenBrowserItem(const QTreeWidgetItem* item) {
             const auto* opened = Find(study);
             const bool flows = opened && opened->kind == StudyKind::Flow;
             ParameterDialog::RunCommand(&workspace_, [this, flows]() { flows ? OnFluid() : OnMaterial(); });
+        } else if (part == -3) {
+            ParameterDialog::RunCommand(&workspace_, [this]() { OnPrinting(); });
         } else if (part == -2) {
             show_->setChecked(true);
         }

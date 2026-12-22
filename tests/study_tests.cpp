@@ -59,6 +59,16 @@ StudyBook ExampleBook() {
     s.leftOutHoles = 1.5;
     s.modes = 9;
     s.freeTemperature = 18.0;
+    s.printing.on = true;
+    s.printing.up = {0.0, -1.0, 0.5};
+    s.printing.layerStiffness = 0.9;
+    s.printing.layerStrength = 0.7;
+    s.printing.layerShear = 0.5;
+    s.printing.infill = 0.15;
+    s.printing.pattern = InfillPattern::Gyroid;
+    s.printing.infillAngle = 30.0;
+    s.printing.wall = 1.2;
+    s.printing.topAndBottom = 1.0;
     book.studies.push_back(s);
     book.active = 1;
     book.nextId = 8;

@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/materials/material_library.hpp"
+#include "spark3d/simulation/printing.hpp"
 
 #include <array>
 #include <optional>
@@ -128,6 +129,7 @@ struct Study {
     StudyKind kind = StudyKind::Stress;
     std::string bodyId;
     Material material;
+    Printing printing;
     std::vector<Support> supports;
     std::vector<Load> loads;
     double elementSize = 0.0; // mm. 0 picks one that suits the size of the body
@@ -168,6 +170,9 @@ struct StudyBook {
 /// False for loads that a study of this kind has no use for, such as a pressure in a heat study.
 [[nodiscard]] bool Accepts(StudyKind study, LoadKind load);
 [[nodiscard]] bool Accepts(StudyKind study, SupportKind support);
+
+/// True for studies whose results depend on how the body is printed.
+[[nodiscard]] bool UsesPrinting(StudyKind kind);
 
 /// What is still missing before the study can run, in words for the user. Empty when it is ready.
 [[nodiscard]] std::string MissingInput(const Study& study);

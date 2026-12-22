@@ -180,6 +180,7 @@ constexpr Place kPlaces[] = {
     {"copyStudyButton", "", nullptr},
     {"deleteStudyButton", "", nullptr},
     {"studyMaterialButton", "", nullptr},
+    {"studyPrintingButton", "", nullptr},
     {"fixedSupportButton", "", nullptr},
     {"frictionlessSupportButton", "", nullptr},
     {"pinSupportButton", "", nullptr},

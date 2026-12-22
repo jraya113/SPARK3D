@@ -6,6 +6,7 @@
 #include "spark3d/simulation/deck.hpp"
 #include "spark3d/solvers/solver_runner.hpp"
 #include "integrate.hpp"
+#include "recovery.hpp"
 #include "vec.hpp"
 #include "work_folder.hpp"
 
@@ -147,7 +148,18 @@ void AddWarnings(StudyResult& result) {
         return;
     }
     const double yield = result.study.material.yieldMPa;
-    if (yield > 0.0 && RangeOf(ValuesOf(result, 0, Quantity::VonMises)).high.value > yield) {
+    const auto& first = result.steps.front();
+    if (!first.layerUse.empty()) {
+        const double layers = RangeOf(first.layerUse).high.value;
+        const double along = RangeOf(first.use).high.value;
+        if (yield > 0.0 && std::max(layers, along) > 1.0) {
+            result.warnings.push_back(layers > along
+                                          ? "The layers would come apart in places. Turn the part before printing, so that the "
+                                            "load pulls along the layers, or make it thicker there"
+                                          : "The plastic would break in places. Use more infill or thicker walls, or make the "
+                                            "part thicker there");
+        }
+    } else if (yield > 0.0 && RangeOf(ValuesOf(result, 0, Quantity::VonMises)).high.value > yield) {
         result.warnings.push_back(
             "The stress is higher than the strength of the material in places. The part would bend for good or break "
             "there, and the real stress differs from the one shown");
@@ -271,7 +283,7 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     }
 
     stage(RunStage::Reading);
-    auto steps = ReadFrd(folder.Path() / (std::string(kJob) + ".frd"), mesh.value.nodes.size());
+    auto steps = ReadFrd(folder.Path() / (std::string(kJob) + ".frd"), (deck.value.printed ? deck.value.printed->mesh : mesh.value).nodes.size());
     if (!steps) {
         return Out::Failure(steps.error);
     }
@@ -285,6 +297,10 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     result.study = given.study;
     result.mesh = std::move(mesh.value);
     result.steps = std::move(steps.value);
+    if (deck.value.printed) {
+        FindPrintedStress(result, *deck.value.printed);
+        result.mesh = std::move(deck.value.printed->mesh);
+    }
     if (request.study.kind == StudyKind::Stress || request.study.kind == StudyKind::HeatStress) {
         result.reactions = ReactionsOf(deck.value, result.steps.front());
         result.appliedForce = deck.value.totalForce;
@@ -292,6 +308,9 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     result.massKg = deck.value.massKg;
     result.spots = TemperaturesOfSpots(result, request.study, lookup);
     AddWarnings(result);
+    if (request.study.printing.on && !deck.value.printed) {
+        result.warnings.push_back("Studies with heat take the printed part as solid plastic");
+    }
     result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return Out::Success(std::move(result));
 }
