@@ -1,7 +1,7 @@
 # Builds, tests and packages a release, then attaches the archives to its GitHub release.
 # Started by hand, the tag does not have to exist yet: the chosen branch is built, and GitHub creates
 # the tag when someone publishes the draft.
-# Nothing is uploaded unless both platforms build and pass every test.
+# Nothing is uploaded unless Windows and Linux build and pass every test.
 name: SPARK3D Release Packaging
 
 on:
@@ -78,9 +78,22 @@ jobs:
       tag: ${{ needs.tag.outputs.tag }}
       ref: ${{ needs.tag.outputs.ref }}
 
+  android:
+    name: Android
+    needs: tag
+    uses: ./.github/workflows/android.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+      ref: ${{ needs.tag.outputs.ref }}
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+  # A failed tablet build only leaves its own file out of the release.
   publish:
     name: Attach the archives to the release
-    needs: [tag, build]
+    needs: [tag, build, android]
+    if: ${{ !cancelled() && needs.tag.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
