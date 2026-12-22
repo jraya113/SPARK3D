@@ -101,9 +101,10 @@ target_link_libraries(spark3d_generator_tests
         GTest::gtest
         GTest::gtest_main
 )
-gtest_discover_tests(spark3d_generator_tests)
+gtest_discover_tests(spark3d_generator_tests DISCOVERY_TIMEOUT 60)
 
 add_executable(spark3d_aircraft_tests
+    aerodynamics_tests.cpp
     aircraft_tests.cpp
 )
 target_link_libraries(spark3d_aircraft_tests
@@ -114,6 +115,11 @@ target_link_libraries(spark3d_aircraft_tests
         GTest::gtest
         GTest::gtest_main
 )
+if(TARGET spark3d_aerodynamics_program)
+    add_dependencies(spark3d_aircraft_tests spark3d_aerodynamics_program)
+    target_compile_definitions(spark3d_aircraft_tests
+        PRIVATE SPARK3D_AERODYNAMICS_PROGRAM="$<TARGET_FILE:spark3d_aerodynamics_program>")
+endif()
 gtest_discover_tests(spark3d_aircraft_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::flight)
@@ -128,6 +134,20 @@ if(TARGET spark3d::flight)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_flight_tests DISCOVERY_TIMEOUT 60)
+endif()
+
+if(TARGET spark3d::aircraft_flight)
+    add_executable(spark3d_airplane_flight_tests
+        airplane_flight_tests.cpp
+    )
+    target_link_libraries(spark3d_airplane_flight_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::aircraft_flight
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_airplane_flight_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 add_executable(spark3d_process_tests
