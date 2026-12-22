@@ -19,6 +19,7 @@
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -954,5 +955,7 @@ int main(int argc, char** argv) {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     QApplication app(argc, argv);
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    const QTemporaryDir settings; // The tests must not touch the settings of the person who runs them.
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     return RUN_ALL_TESTS();
 }
