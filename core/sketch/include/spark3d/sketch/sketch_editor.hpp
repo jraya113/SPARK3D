@@ -30,6 +30,9 @@ struct SketchTransform {
     double scale = 1.0;
 };
 
+/// Moves the geometry to where its constraints want it. For DocumentSession::SetSketchSolver.
+EditError SolveConstraints(document::SketchData& sketch);
+
 /// Draws and changes a 2D sketch. Every change is solved at once, so the geometry always meets
 /// its constraints, and a change that has no solution is refused. Zero Qt dependencies.
 class SketchEditor {
@@ -71,7 +74,8 @@ public:
     };
     /// What a dimension of this selection measures. Empty when the selection does not fit one.
     [[nodiscard]] std::optional<Dimension> DimensionOf(const SketchSelection& selection) const;
-    EditError SetDimension(int constraintId, double value);
+    /// `formula` says where the value comes from, or is empty for a plain number.
+    EditError SetDimension(int constraintId, double value, const std::string& formula = {});
 
     // --- Changes ---
     /// Moves a point as far as the constraints allow. Repeated moves join into one undo step until

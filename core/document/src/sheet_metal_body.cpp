@@ -20,7 +20,7 @@ kernel::Result<SheetMetalBody> DescribeSheetMetalBody(
     bool found = false;
 
     for (const auto& f : features) {
-        if (f.suppressed) {
+        if (!IsActive(f)) {
             continue;
         }
         if (f.type == FeatureType::SheetMetalFace && f.outputBodyId == bodyId) {

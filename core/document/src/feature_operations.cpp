@@ -185,7 +185,7 @@ kernel::Result<Axis3> WorkAxisOf(const FeatureNode& f, const FeatureContext& con
 const FeatureNode* FindReference(
     const FeatureNode& f, const FeatureContext& context, FeatureType type) {
     for (const auto& earlier : context.earlierFeatures) {
-        if (earlier.id == f.referenceFeatureId && earlier.type == type && !earlier.suppressed) {
+        if (earlier.id == f.referenceFeatureId && earlier.type == type && IsActive(earlier)) {
             return &earlier;
         }
     }
@@ -723,7 +723,7 @@ Outcome Constrain(const FeatureNode& f, const FeatureContext& context) {
     for (const auto& earlier : context.earlierFeatures) {
         const bool isConstraint =
             earlier.type == FeatureType::Mate || earlier.type == FeatureType::Joint;
-        if (!isConstraint || earlier.suppressed ||
+        if (!isConstraint || !IsActive(earlier) ||
             (earlier.targetBodyId != f.targetBodyId && earlier.toolBodyId != f.targetBodyId)) {
             continue;
         }

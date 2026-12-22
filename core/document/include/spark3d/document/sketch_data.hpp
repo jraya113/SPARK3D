@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/sketch_profile.hpp"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,7 @@ struct SketchConstraint {
     std::vector<int> curves;
     double value = 0.0;   // Distance, PointLineDistance, Angle and Diameter
     bool flipped = false; // Angle: measured against the reversed direction of the first line
+    std::string formula{}; // When not empty, the document computes `value` from it
 };
 
 struct SketchData {
@@ -57,6 +59,9 @@ struct SketchData {
     std::vector<SketchConstraint> constraints;
     int nextId = 1;
 };
+
+/// Moves the geometry to where its constraints want it. Returns the reason when that fails.
+using SketchSolveFunction = std::function<std::string(SketchData&)>;
 
 [[nodiscard]] const SketchPoint* FindPoint(const SketchData& sketch, int id);
 [[nodiscard]] const SketchCurve* FindCurve(const SketchData& sketch, int id);

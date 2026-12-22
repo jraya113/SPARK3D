@@ -93,12 +93,24 @@ struct FeatureNode {
     kernel::Plane3 plane{};
     std::vector<kernel::Vec2> polygon;
     std::map<std::string, double> parameters;
+    /// Formulas for some of `parameters`, by parameter name. The document keeps the values up to date.
+    std::map<std::string, std::string> formulas;
     bool suppressed = false;
+    /// The feature whose suppression took this one along, because this one needs it.
+    std::string suppressedWith;
+    // The document sets the next two. A command ignores what a caller puts there.
+    bool rolledBack = false; // Lies after the End of Part marker
+    std::string error;       // Why the last rebuild had to leave this feature out
     /// OCCT BREP text of an ImportedBody. Shared, so that undo steps do not copy it.
     std::shared_ptr<const std::string> importedBrep;
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
 };
+
+/// True when the feature takes part in the model as it is now.
+[[nodiscard]] inline bool IsActive(const FeatureNode& f) {
+    return !f.suppressed && !f.rolledBack && f.error.empty();
+}
 
 struct BodySummary {
     std::string id;
@@ -140,6 +152,22 @@ struct BoundaryGroupBinding {
     std::vector<std::string> faceIds;
 };
 
+/// What a feature would do to the model. Nothing in the document changes.
+struct FeaturePreview {
+    struct Body {
+        std::string id;
+        kernel::Shape shape;
+    };
+    std::vector<Body> bodies; // New and changed ones
+    std::vector<std::string> removedBodyIds;
+};
+
+/// What a command does when a later feature can no longer be rebuilt.
+enum class LaterFailures {
+    Refuse, // Fail, and leave the document as it was
+    Keep,   // Go on without that feature. It stays in the history, marked with its error
+};
+
 struct CommandResult {
     bool ok = false;
     bool rolledBack = false;
@@ -150,6 +178,9 @@ struct CommandResult {
     /// Faces of boundary groups that this command removed, as "group: face ID". A load or
     /// support on such a face no longer acts on the body.
     std::vector<std::string> lostReferences;
+    /// Features that worked before this command and cannot be rebuilt after it. When the command
+    /// succeeded they stay in the history, marked with their error.
+    std::vector<std::string> failedFeatureIds;
 
     [[nodiscard]] explicit operator bool() const noexcept { return ok; }
 

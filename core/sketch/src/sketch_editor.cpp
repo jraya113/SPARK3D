@@ -62,6 +62,11 @@ bool Contains(const std::vector<int>& ids, int id) {
 
 } // namespace
 
+EditError SolveConstraints(SketchData& sketch) {
+    const auto solved = SolveSketch(sketch);
+    return solved.Ok() ? EditError() : solved.message.empty() ? "no solution was found" : solved.message;
+}
+
 SketchEditor::SketchEditor(SketchData sketch) : data_(std::move(sketch)) {
     status_ = SolveSketch(data_);
 }
@@ -420,11 +425,12 @@ std::optional<SketchEditor::Dimension> SketchEditor::DimensionOf(const SketchSel
     return std::nullopt;
 }
 
-EditError SketchEditor::SetDimension(int constraintId, double value) {
+EditError SketchEditor::SetDimension(int constraintId, double value, const std::string& formula) {
     return Edit([&]() -> EditError {
         for (auto& c : data_.constraints) {
             if (c.id == constraintId) {
                 c.value = value;
+                c.formula = formula;
                 return {};
             }
         }

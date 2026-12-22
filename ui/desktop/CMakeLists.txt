@@ -65,6 +65,7 @@ if(TARGET spark3d::sketch)
         src/sketch_commands.cpp
     )
     target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)
 else()
     target_sources(spark3d_ui_desktop PRIVATE src/sketch_commands_unavailable.cpp)
 endif()

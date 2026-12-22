@@ -168,6 +168,9 @@ json ToJson(const SketchData& sketch) {
                                     {"curves", c.curves},
                                     {"value", Finite(c.value)},
                                     {"flipped", c.flipped}});
+        if (!c.formula.empty()) {
+            j["constraints"].back()["formula"] = c.formula;
+        }
     }
     return j;
 }
@@ -191,7 +194,7 @@ SketchData SketchFrom(const json& j) {
                                       ValueOf(kConstraintKinds, c.at("kind").get<std::string>()),
                                       c.at("points").get<std::vector<int>>(),
                                       c.at("curves").get<std::vector<int>>(), c.at("value").get<double>(),
-                                      c.at("flipped").get<bool>()});
+                                      c.at("flipped").get<bool>(), c.value("formula", std::string())});
     }
     return sketch;
 }
@@ -225,6 +228,18 @@ json ToJson(const FeatureNode& f) {
         j["parameters"][name] = Finite(value);
     }
     j["suppressed"] = f.suppressed;
+    if (!f.formulas.empty()) {
+        j["formulas"] = f.formulas;
+    }
+    if (!f.suppressedWith.empty()) {
+        j["suppressedWith"] = f.suppressedWith;
+    }
+    if (f.rolledBack) {
+        j["rolledBack"] = true;
+    }
+    if (!f.error.empty()) {
+        j["error"] = f.error; // Tells a later load that this feature was already failing.
+    }
     if (f.importedBrep) {
         j["brep"] = *f.importedBrep;
     }
@@ -258,6 +273,10 @@ FeatureNode FeatureFrom(const json& j) {
     }
     f.parameters = j.at("parameters").get<std::map<std::string, double>>();
     f.suppressed = j.at("suppressed").get<bool>();
+    f.formulas = j.value("formulas", std::map<std::string, std::string>());
+    f.suppressedWith = j.value("suppressedWith", std::string());
+    f.rolledBack = j.value("rolledBack", false);
+    f.error = j.value("error", std::string());
     if (const auto brep = j.find("brep"); brep != j.end()) {
         f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
     }
@@ -282,11 +301,6 @@ kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
             j["features"].push_back(ToJson(f));
         }
         j["parameters"] = state.parameterExpressions;
-        j["bindings"] = json::array();
-        for (const auto& b : state.parameterBindings) {
-            j["bindings"].push_back(
-                {{"feature", b.featureId}, {"parameter", b.paramName}, {"global", b.globalParamName}});
-        }
         j["boundaryGroups"] = json::array();
         for (const auto& g : state.boundaryGroups) {
             j["boundaryGroups"].push_back({{"name", g.groupName}, {"body", g.bodyId}, {"faces", g.faceIds}});
@@ -323,11 +337,6 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
             state.features.push_back(FeatureFrom(f));
         }
         state.parameterExpressions = j.at("parameters").get<std::map<std::string, std::string>>();
-        for (const auto& b : j.at("bindings")) {
-            state.parameterBindings.push_back({b.at("feature").get<std::string>(),
-                                               b.at("parameter").get<std::string>(),
-                                               b.at("global").get<std::string>()});
-        }
         for (const auto& g : j.at("boundaryGroups")) {
             state.boundaryGroups.push_back({g.at("name").get<std::string>(), g.at("body").get<std::string>(),
                                             g.at("faces").get<std::vector<std::string>>()});
