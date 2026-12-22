@@ -34,6 +34,10 @@ namespace spark3d::sheetmetal {
 struct FlatPattern2D;
 }
 
+namespace spark3d::ui::help {
+class HelpPopup;
+}
+
 namespace spark3d::ui::desktop {
 
 class ViewCubeWidget;
@@ -82,6 +86,11 @@ public:
     // --- For the tablet interface, which shares the commands and the open sketch ---
     [[nodiscard]] std::vector<shell::HostCommand> Commands() const override;
     bool RunCommand(const std::string& name) override;
+    [[nodiscard]] bool WantsPicks() const override;
+    void EditStep(const std::string& featureId) override;
+    void DeleteStep(const std::string& featureId) override;
+    void SuppressStep(const std::string& featureId) override;
+    void MoveStep(const std::string& featureId, const std::string& beforeId) override;
     void StartSketch(int standardPlane) override;
     void EditSketch(const std::string& featureId) override;
     [[nodiscard]] shell::HostSketchState SketchState() const override;
@@ -268,6 +277,7 @@ private:
     void OnDeleteFaceHeal();
     void OnEditFeature();
     void OnMeasure();
+    void OnSectionView();
     void OnValidate();
     void OnShowShortcuts();
     void OnShowAppearanceStudio();
@@ -346,6 +356,7 @@ private:
     QWidget* homePage_ = nullptr;
     QListWidget* recentFiles_ = nullptr;
     MarkingMenuWidget* markingMenu_ = nullptr;
+    help::HelpPopup* help_ = nullptr;
 
     SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
     bool inSketch_ = false;

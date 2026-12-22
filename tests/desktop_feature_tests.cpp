@@ -158,6 +158,52 @@ TEST_F(DesktopFeatureTest, AFieldTakesFormulasAndFollowsTheirParameters) {
     EXPECT_TRUE(session.ListFeatures().back().formulas.empty());
 }
 
+TEST_F(DesktopFeatureTest, MeasuresOneItemOrTheDistanceBetweenTwo) {
+    const auto first = AddBox(40, 30, 20);
+    const auto second = AddBox(10, 10, 10, {60, 0, 0});
+    auto* view = new spark3d::viewport::ViewportWidget;
+    workspace.AttachViewport(view);
+    view->SyncDocument(session);
+    ClickAndUse(QStringLiteral("measureButton"), [&](QDialog& panel) {
+        const auto* note = panel.findChild<QLabel*>(QStringLiteral("measurement"));
+        ASSERT_NE(note, nullptr);
+        EXPECT_TRUE(note->text().contains(QString::fromStdString(second))) << "all bodies at first";
+        Select(Face(first, {1, 0, 0}), true);
+        EXPECT_TRUE(note->text().contains(QStringLiteral("600 mm²"))) << note->text().toStdString();
+        Select(Face(second, {-1, 0, 0}), true);
+        EXPECT_TRUE(note->text().contains(QStringLiteral("Distance: 20 mm"))) << note->text().toStdString();
+        Select(Face(first, up), true);
+        EXPECT_EQ(view->SelectedItems().size(), 2u);
+        EXPECT_TRUE(note->text().contains(QStringLiteral("Angle: 90°"))) << note->text().toStdString();
+        panel.accept();
+    });
+}
+
+TEST_F(DesktopFeatureTest, SectionViewCutsThePictureOpen) {
+    const auto box = AddBox(40, 30, 20);
+    auto* view = new spark3d::viewport::ViewportWidget;
+    workspace.AttachViewport(view);
+    view->SyncDocument(session);
+    const auto content = session.ContentId();
+    ClickAndUse(QStringLiteral("sectionButton"), [&](QDialog& panel) {
+        ASSERT_TRUE(view->Section());
+        EXPECT_NEAR(view->Section()->origin.y, 15.0, 1e-9);
+        panel.findChild<QComboBox*>(QStringLiteral("plane"))->setCurrentIndex(3);
+        EXPECT_FALSE(view->Section());
+        Select(Face(box, up));
+        ASSERT_TRUE(view->Section());
+        EXPECT_NEAR(view->Section()->origin.z, 15.0, 1e-9);
+        Accept(panel, {{"offset", -12.0}});
+    });
+    ASSERT_TRUE(view->Section());
+    EXPECT_NEAR(view->Section()->origin.z, 8.0, 1e-9);
+    Click(QStringLiteral("sectionButton"));
+    EXPECT_FALSE(view->Section());
+    ClickAndUse(QStringLiteral("sectionButton"), [](QDialog& panel) { panel.reject(); });
+    EXPECT_FALSE(view->Section());
+    EXPECT_EQ(session.ContentId(), content);
+}
+
 TEST_F(DesktopFeatureTest, NumberFieldsHaveRoomForTheirText) {
     const auto box = AddBox(40, 40, 20);
     Select(Face(box, up));

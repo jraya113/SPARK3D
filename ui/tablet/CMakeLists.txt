@@ -7,6 +7,7 @@ add_library(spark3d_ui_tablet STATIC
     include/spark3d/ui/tablet/live_edit.hpp
     include/spark3d/ui/tablet/sketch_view.hpp
     include/spark3d/ui/tablet/tablet_bridge.hpp
+    include/spark3d/ui/tablet/touch_sizes.hpp
     src/command_menu.cpp
     src/command_menu.hpp
     src/icon_provider.cpp
@@ -31,6 +32,7 @@ target_include_directories(spark3d_ui_tablet
 target_link_libraries(spark3d_ui_tablet
     PUBLIC
         spark3d_compile_options
+        spark3d::ui_help
         spark3d::ui_icons
         spark3d::ui_registry
         spark3d::viewport

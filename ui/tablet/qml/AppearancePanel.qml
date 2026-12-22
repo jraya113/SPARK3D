@@ -29,9 +29,9 @@ Panel {
         Row {
             Repeater {
                 model: [
-                    { id: "edges", label: qsTr("Edges"), icon: "shaded-edges" },
-                    { id: "shaded", label: qsTr("Shaded"), icon: "shaded" },
-                    { id: "wireframe", label: qsTr("Wireframe"), icon: "wireframe" }
+                    { id: "edges", help: "shadedEdgesButton", label: qsTr("Edges"), icon: "shaded-edges" },
+                    { id: "shaded", help: "shadedButton", label: qsTr("Shaded"), icon: "shaded" },
+                    { id: "wireframe", help: "wireframeButton", label: qsTr("Wireframe"), icon: "wireframe" }
                 ]
                 delegate: IconButton {
                     required property var modelData
@@ -39,6 +39,7 @@ Panel {
                     text: modelData.label
                     icon: modelData.icon
                     active: tabletBridge.displayMode === modelData.id
+                    helpId: modelData.help
                     onClicked: tabletBridge.setDisplayMode(modelData.id)
                 }
             }

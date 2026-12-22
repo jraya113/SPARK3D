@@ -5,6 +5,8 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/ui/help/about_window.hpp"
+#include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -84,16 +86,18 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     newButton->setPopupMode(QToolButton::InstantPopup);
     auto* newMenu = new QMenu(newButton);
     struct NewDocument {
+        const char* name;
         QString text;
         void (DesktopWorkspace::*run)();
     };
-    for (const auto& [text, run] : {NewDocument{tr("New Part"), &DesktopWorkspace::OnNewPart},
-                                    NewDocument{tr("New Assembly"), &DesktopWorkspace::OnNewAssembly},
-                                    NewDocument{tr("New Drawing"), &DesktopWorkspace::OnNewDrawing},
-                                    NewDocument{tr("New Presentation"), &DesktopWorkspace::OnNewPresentation}}) {
-        newMenu->addAction(text, this, [this, member = run]() {
+    for (const auto& [name, text, run] : {NewDocument{"menu.newPart", tr("New Part"), &DesktopWorkspace::OnNewPart},
+                                    NewDocument{"menu.newAssembly", tr("New Assembly"), &DesktopWorkspace::OnNewAssembly},
+                                    NewDocument{"menu.newDrawing", tr("New Drawing"), &DesktopWorkspace::OnNewDrawing},
+                                    NewDocument{"menu.newPresentation", tr("New Presentation"), &DesktopWorkspace::OnNewPresentation}}) {
+        auto* action = newMenu->addAction(text, this, [this, member = run]() {
             ParameterDialog::RunCommand(this, [this, member]() { (this->*member)(); });
         });
+        action->setObjectName(QString::fromLatin1(name));
     }
     newButton->setMenu(newMenu);
     addCommand("openButton", "open", "file.open");
@@ -152,6 +156,8 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     search->setClearButtonEnabled(true);
     search->setFixedWidth(190);
     qat->addWidget(search);
+    addCommand("helpButton", "help", "help.manual");
+    addCommand("aboutButton", "about", "help.about");
     addCommand("tabletModeButton", "desktop-tablet", "ui.toggle_mode");
 
     addToolBar(Qt::TopToolBarArea, qat);
@@ -216,6 +222,14 @@ QString DesktopWorkspace::CommandTip(const QString& commandId) {
 
 void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     const std::string id = commandId.toStdString();
+    if (id == "help.manual") {
+        help_->OpenManualHere(); // Leaves an open command panel alone.
+        return;
+    }
+    if (id == "help.about") {
+        help::OpenAbout();
+        return;
+    }
     if (id.starts_with("view.") && !inSketch_) {
         RunViewCommand(id); // Works while a command panel is open.
         return;
@@ -244,6 +258,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.joint", &DesktopWorkspace::OnJoint},
         {"asm.align", &DesktopWorkspace::OnConstrain},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
+        {"tools.section", &DesktopWorkspace::OnSectionView},
     };
     if (id == "ui.toggle_mode") {
         emit ModeSwitchRequested();

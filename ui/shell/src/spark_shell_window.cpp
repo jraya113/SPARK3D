@@ -60,6 +60,11 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     auto* toggle = new QShortcut(
         QKeySequence(QString::fromStdString(CommandRegistry::Instance().FindById("ui.toggle_mode")->shortcut)), this);
     connect(toggle, &QShortcut::activated, this, &SparkShellWindow::ToggleMode);
+    // The desktop has its own shortcut, which knows the description on show.
+    auto* manual = new QShortcut(
+        QKeySequence(QString::fromStdString(CommandRegistry::Instance().FindById("help.manual")->shortcut)), tablet_);
+    manual->setContext(Qt::WidgetWithChildrenShortcut);
+    connect(manual, &QShortcut::activated, tablet_->Bridge(), &tablet::TabletBridge::openManual);
 
     SeedTestSolid();
     // Also needed for a start in tablet mode, whose commands act on the desktop's selection.

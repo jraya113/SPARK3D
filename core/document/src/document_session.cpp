@@ -1057,6 +1057,30 @@ struct DocumentSession::Impl : DocumentSnapshot {
         return f;
     }
 
+    /// Computes a prepared feature and puts it at the end of the part. Call it in a transaction.
+    CommandResult Append(FeatureNode feature) {
+        if (FindFeature(feature.id) != nullptr) {
+            return CommandResult::Failure("AddFeature", "Duplicate feature ID: '" + feature.id + "'");
+        }
+        if (auto error = UnknownParameterError(feature); !error.empty()) {
+            return CommandResult::Failure("AddFeature", std::move(error));
+        }
+        if (auto error = ApplyFormulas(feature); !error.empty()) {
+            return CommandResult::Failure("AddFeature", std::move(error));
+        }
+        ++nextFeatureNum;
+        const BodyEffect effect = BodyEffectOf(feature.type);
+        if ((effect == BodyEffect::Creates || effect == BodyEffect::AddsNew) &&
+            !feature.outputBodyId.empty() && !FindBody(feature.outputBodyId)) {
+            ++nextBodyNum;
+        }
+        auto evaluated = EvaluateFeature(feature, bodies);
+        if (evaluated.ok) {
+            features.insert(EndOfPart(), feature);
+        }
+        return evaluated;
+    }
+
     /// `f` as the new state of a feature that is in the history already.
     [[nodiscard]] FeatureNode Prepared(FeatureNode f, const FeatureNode& current) const {
         f.outputBodyId = current.outputBodyId;
@@ -1232,30 +1256,24 @@ CommandResult DocumentSession::ExecuteTransaction(
 }
 
 CommandResult DocumentSession::AddFeature(const FeatureNode& featureInput) {
-    FeatureNode feature = impl_->Prepared(featureInput);
-    return ExecuteTransaction("AddFeature:" + feature.id, [&]() -> CommandResult {
-        if (impl_->FindFeature(feature.id) != nullptr) {
-            return CommandResult::Failure(
-                "AddFeature", "Duplicate feature ID: '" + feature.id + "'");
+    const FeatureNode feature = impl_->Prepared(featureInput);
+    return ExecuteTransaction("AddFeature:" + feature.id, [&]() { return impl_->Append(feature); });
+}
+
+CommandResult DocumentSession::AddFeatures(const std::vector<FeatureNode>& features) {
+    return ExecuteTransaction("AddFeatures", [&]() -> CommandResult {
+        auto all = CommandResult::Success("AddFeatures");
+        for (const auto& feature : features) {
+            auto added = impl_->Append(impl_->Prepared(feature));
+            if (!added.ok) {
+                return added;
+            }
+            const auto collect = [](auto& to, const auto& from) { to.insert(to.end(), from.begin(), from.end()); };
+            collect(all.affectedBodyIds, added.affectedBodyIds);
+            collect(all.affectedFeatureIds, added.affectedFeatureIds);
+            collect(all.lostReferences, added.lostReferences);
         }
-        if (auto error = UnknownParameterError(feature); !error.empty()) {
-            return CommandResult::Failure("AddFeature", std::move(error));
-        }
-        if (auto error = impl_->ApplyFormulas(feature); !error.empty()) {
-            return CommandResult::Failure("AddFeature", std::move(error));
-        }
-        ++impl_->nextFeatureNum;
-        const BodyEffect effect = BodyEffectOf(feature.type);
-        if ((effect == BodyEffect::Creates || effect == BodyEffect::AddsNew) &&
-            !feature.outputBodyId.empty() && !impl_->FindBody(feature.outputBodyId)) {
-            ++impl_->nextBodyNum;
-        }
-        auto evalRes = impl_->EvaluateFeature(feature, impl_->bodies);
-        if (!evalRes.ok) {
-            return evalRes;
-        }
-        impl_->features.insert(impl_->EndOfPart(), feature);
-        return evalRes;
+        return all;
     });
 }
 

@@ -36,6 +36,7 @@ struct PickField {
     bool optional = false;
     bool shown = true;
     std::vector<viewport::SelectionInfo> items;
+    bool mixed = false; // Items of different kinds and bodies may be selected together
 
     [[nodiscard]] bool Takes(viewport::SelectionKind kind) const;
     [[nodiscard]] std::string BodyId() const { return items.empty() ? std::string() : items.back().bodyId; }
@@ -73,6 +74,8 @@ public:
     QListWidget* AddList(const QString& name, const QString& label, bool ordered);
     QLineEdit* AddText(const QString& name, const QString& label, const QString& value);
     QComboBox* AddChoice(const QString& name, const QString& label, const QStringList& items);
+    /// Adds a text that the command fills in, such as a result.
+    QLabel* AddNote(const QString& name);
     /// Adds a line that shows what is selected in the model. `current` returns its name, or
     /// nothing while the selection does not fit. The user can only accept once it fits.
     void AddPick(const QString& label, const QString& request, std::function<QString()> current);

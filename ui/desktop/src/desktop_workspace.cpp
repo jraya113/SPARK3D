@@ -5,6 +5,7 @@
 #include "settings.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
+#include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "theme.hpp"
 
@@ -59,6 +60,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     setCentralWidget(viewportHost_);
 
     viewCube_ = new ViewCubeWidget(viewportHost_);
+    viewCube_->setObjectName(QStringLiteral("viewCube"));
     connect(viewCube_, &ViewCubeWidget::ViewSelected, this, [this](viewport::StandardView v) {
         if (viewport_) {
             viewport_->SetStandardView(v);
@@ -79,6 +81,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
         statusBar()->showMessage(message);
     });
 
+    help_ = help::HelpPopup::Install(this);
     BuildNavigationBar();
     BuildMiniToolbar();
     BuildQuickAccessToolbar();

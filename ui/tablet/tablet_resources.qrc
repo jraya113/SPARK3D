@@ -5,13 +5,18 @@
         <file>qml/CommandIcon.qml</file>
         <file>qml/CommandList.qml</file>
         <file>qml/GestureSurface.qml</file>
+        <file>qml/HelpCard.qml</file>
         <file>qml/HistoryPanel.qml</file>
         <file>qml/IconButton.qml</file>
         <file>qml/ItemsPanel.qml</file>
         <file>qml/Keypad.qml</file>
+        <file>qml/MeasureLine.qml</file>
+        <file>qml/MeasurePanel.qml</file>
         <file>qml/OrientationCube.qml</file>
         <file>qml/Panel.qml</file>
+        <file>qml/SectionPanel.qml</file>
         <file>qml/SketchControls.qml</file>
+        <file>qml/StepCommands.qml</file>
         <file>qml/TabletAndroidView.qml</file>
         <file>qml/TabletInterface.qml</file>
         <file>qml/TabletOverlay.qml</file>

@@ -1022,9 +1022,12 @@ Outcome MoveWholeBody(const FeatureNode& f, const FeatureContext& context) {
     if (!body.shape) {
         return Fail(BodyMissing(f.targetBodyId));
     }
-    const auto axis = TurnAxis(f, context);
+    auto axis = TurnAxis(f, context);
     if (!axis) {
         return Fail(axis.error);
+    }
+    if (f.toolFaceId.empty() && f.referenceFeatureId.empty()) {
+        axis.value.origin = f.origin; // A standard axis gives the direction only.
     }
     const auto turned = kernel::RotateShape(*body.shape, axis.value, Get(f, param::kAngleDeg, 0.0));
     if (!turned) {

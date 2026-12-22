@@ -1,5 +1,7 @@
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 
+#include "spark3d/ui/tablet/touch_sizes.hpp"
+
 #include <vtkRenderWindow.h>
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
@@ -57,7 +59,11 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
     state->scene->SetHiddenBodies(hidden_);
     state->scene->Sync(bodies_);
     state->scene->SetSketches(sketches_);
-    state->scene->SetSelection(selection_);
+    state->scene->SetSelectedItems(items_);
+    state->scene->SetSection(section_);
+    if (preview_) {
+        state->scene->ShowPreview(*preview_);
+    }
     if (camera_) {
         state->scene->SetCamera(*camera_);
     }
@@ -124,13 +130,24 @@ void QuickVtkViewport::SetLighting(viewport::LightingPreset preset) {
     });
 }
 
-void QuickVtkViewport::SetSelection(const viewport::SelectionInfo& selection) {
-    selection_ = selection;
-    dispatch_async([this](vtkRenderWindow*, vtkUserData userData) {
-        if (auto* scene = SceneOf(userData)) {
-            scene->SetSelection(selection_);
-        }
-    });
+void QuickVtkViewport::SetSelectedItems(const std::vector<viewport::SelectionInfo>& items) {
+    items_ = items;
+    OnScene([items](viewport::ModelScene& scene) { scene.SetSelectedItems(items); });
+}
+
+void QuickVtkViewport::SetSection(const std::optional<kernel::Plane3>& plane) {
+    section_ = plane;
+    OnScene([plane](viewport::ModelScene& scene) { scene.SetSection(plane); });
+}
+
+void QuickVtkViewport::ShowPreview(const document::FeaturePreview& preview) {
+    preview_ = preview;
+    OnScene([preview](viewport::ModelScene& scene) { scene.ShowPreview(preview); });
+}
+
+void QuickVtkViewport::ClearPreview() {
+    preview_.reset();
+    OnScene([](viewport::ModelScene& scene) { scene.ClearPreview(); });
 }
 
 void QuickVtkViewport::RestoreCameraState(const viewport::CameraState& camera) {
@@ -142,8 +159,8 @@ void QuickVtkViewport::RestoreCameraState(const viewport::CameraState& camera) {
     });
 }
 
-void QuickVtkViewport::PickAt(double x, double y) {
-    dispatch_async([this, x, y](vtkRenderWindow* renderWindow, vtkUserData userData) {
+void QuickVtkViewport::PickAt(double x, double y, viewport::SelectionFilter filter, bool twice) {
+    dispatch_async([this, x, y, filter, twice](vtkRenderWindow* renderWindow, vtkUserData userData) {
         auto* scene = SceneOf(userData);
         if (!scene || width() <= 0.0 || height() <= 0.0) {
             return;
@@ -152,8 +169,10 @@ void QuickVtkViewport::PickAt(double x, double y) {
         const int* size = renderWindow->GetSize();
         const double vtkX = x * size[0] / width();
         const double vtkY = (height() - y) * size[1] / height() - 1.0;
-        const viewport::SelectionInfo picked = scene->Pick(vtkX, vtkY);
-        QMetaObject::invokeMethod(this, [this, picked]() { emit Picked(picked); }, Qt::QueuedConnection);
+        scene->SetPickRadius(kFingerRadius * size[1] / height());
+        const viewport::SelectionInfo picked = scene->Pick(vtkX, vtkY, filter);
+        QMetaObject::invokeMethod(
+            this, [=, this]() { emit Picked(picked, x, y, twice); }, Qt::QueuedConnection);
     });
 }
 
