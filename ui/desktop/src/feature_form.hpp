@@ -7,6 +7,7 @@
 
 #include <QTimer>
 
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -103,6 +104,8 @@ private:
     void SheetConvert();
     /// The values of the sheet with this body, or of the newest sheet.
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
+    /// Where a component lies.
+    void Placement();
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

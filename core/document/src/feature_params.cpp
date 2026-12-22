@@ -238,6 +238,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kDepth, param::kEngrave};
         return kNames;
     }
+    case FeatureType::Component: {
+        static const Names kNames{param::kGrounded};
+        return kNames;
+    }
     case FeatureType::PatternSketch:
     case FeatureType::BoundaryPatch:
     case FeatureType::TrimSurface:
@@ -321,6 +325,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SweepSketch:
     case FeatureType::LoftSketch:
     case FeatureType::Coil:
+    case FeatureType::Component:
     case FeatureType::SheetMetalContour:
         return BodyEffect::Creates;
     }

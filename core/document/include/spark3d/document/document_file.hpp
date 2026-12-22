@@ -9,6 +9,8 @@
 
 namespace spark3d::document {
 
+class ComponentLibrary;
+
 /// The version that this program writes. Raise it when an older program could misread a new file.
 inline constexpr int kDocumentFileVersion = 1;
 
@@ -25,6 +27,9 @@ inline constexpr std::string_view kDocumentFileExtension = ".spark3d";
 [[nodiscard]] kernel::Result<bool> SaveDocument(
     const DocumentState& state, const std::filesystem::path& path);
 
-[[nodiscard]] kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path);
+/// Also reads the files of the components, from `library` when they are there already. A component
+/// whose file cannot be read does not make this fail.
+[[nodiscard]] kernel::Result<DocumentState> LoadDocument(
+    const std::filesystem::path& path, ComponentLibrary* library = nullptr);
 
 } // namespace spark3d::document

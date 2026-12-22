@@ -78,6 +78,7 @@ inline constexpr char kReliefDepth[] = "reliefDepth";
 inline constexpr char kMiterGap[] = "miterGap";
 inline constexpr char kSymmetric[] = "symmetric"; // 1 goes half to each side of the sketch
 inline constexpr char kOtherSide[] = "otherSide"; // 1 moves the part on the other side of a fold line
+inline constexpr char kGrounded[] = "grounded"; // 1 keeps a component where it is
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.
