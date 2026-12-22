@@ -1,0 +1,26 @@
+{
+  "name": "vtk",
+  "version": "9.3.1",
+  "description": "The VTK modules that SPARK3D uses on Android, built against OpenGL ES",
+  "homepage": "https://github.com/Kitware/VTK",
+  "license": "BSD-3-Clause",
+  "supports": "android",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ],
+  "features": {
+    "opengl": {
+      "description": "Always on. Other ports, such as opencascade, ask for it by name."
+    },
+    "qt": {
+      "description": "Qt Widgets and Qt Quick support, with the Qt for Android that QT_ANDROID_DIR names"
+    }
+  }
+}
