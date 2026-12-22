@@ -190,7 +190,7 @@ void RocketPanel::ShowSetup() {
     const Motor& motor = *setup_.motor;
     motorName_->setText(tr("Motor: %1 (%2)\nClass %3, %4 Ns, %5 s, %6 × %7 mm")
                             .arg(QString::fromStdString(motor.name), QString::fromStdString(motor.manufacturer),
-                                 QString::fromStdString(motor.ImpulseClass()), Fixed(motor.TotalImpulse(), 1),
+                                 MotorClass(motor), Fixed(motor.TotalImpulse(), 1),
                                  Fixed(motor.BurnTime(), 1), Fixed(1000.0 * motor.diameter, 0),
                                  Fixed(1000.0 * motor.length, 0)));
 }
@@ -313,7 +313,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
         notes << tr("The rocket is unstable and would tumble. Use larger fins, move them back, or add weight to the nose.");
     } else if (margin < kSafeMargin) {
         notes << tr("The stability is below 1 diameter. Use larger fins or add weight to the nose.");
-    } else if (margin > kLargeMargin) {
+    } else if (canFly && margin > kLargeMargin) { // The motor still moves the balance point back.
         notes << tr("The stability is above 3 diameters, so the rocket turns into the wind.");
     }
 

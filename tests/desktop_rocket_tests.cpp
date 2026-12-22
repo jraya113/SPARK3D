@@ -303,6 +303,7 @@ TEST_F(DesktopRocketListTest, OnlyMotorsThatFitAreListed) {
     PickRow("Estes C6");
     workspace.findChild<QPushButton*>("chooseMotorButton")->click();
     EXPECT_TRUE(Shown("rocketMotor").contains("C6")) << Shown("rocketMotor").toStdString();
+    EXPECT_TRUE(Shown("rocketMotor").contains("Class C")) << Shown("rocketMotor").toStdString();
     EXPECT_GT(Value("rocketHeight"), 50.0);
     EXPECT_TRUE(workspace.IsModified());
 }

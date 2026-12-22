@@ -18,6 +18,9 @@ namespace spark3d::ui::desktop {
 /// The rocket parts that come with SPARK3D.
 [[nodiscard]] const std::vector<rocketry::CatalogPart>& ReadyParts();
 
+/// The letter for the total impulse, as in the name of the motor where it has one.
+[[nodiscard]] QString MotorClass(const rocketry::Motor& motor);
+
 struct ListRow {
     std::size_t index = 0; ///< In the list that the row comes from.
     QStringList cells;
