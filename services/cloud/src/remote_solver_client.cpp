@@ -1,5 +1,7 @@
 #include "spark3d/services/cloud/remote_solver_client.hpp"
 
+#include "http_policy.hpp"
+
 #include <QByteArray>
 #include <QEventLoop>
 #include <QFile>
@@ -16,6 +18,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <fstream>
 #include <thread>
 
@@ -25,13 +29,35 @@ namespace {
 
 using json = nlohmann::json;
 
-QNetworkRequest MakeRequest(const QUrl& url, const std::string& bearerToken) {
+QNetworkRequest MakeRequest(const QUrl& url, const std::string& bearerToken, int timeoutMs) {
     QNetworkRequest req(url);
+    ApplyRequestPolicy(req, timeoutMs, !bearerToken.empty());
     if (!bearerToken.empty()) {
         req.setRawHeader("Authorization",
                          QByteArray::fromStdString("Bearer " + bearerToken));
     }
     return req;
+}
+
+/// Reads a string field, or the fallback when it is missing or has another type.
+std::string StringField(const json& object, const char* key, const std::string& fallback = {}) {
+    const auto it = object.find(key);
+    return it != object.end() && it->is_string() ? it->get<std::string>() : fallback;
+}
+
+bool BoolField(const json& object, const char* key) {
+    const auto it = object.find(key);
+    return it != object.end() && it->is_boolean() && it->get<bool>();
+}
+
+/// Makes a file name safe inside the quotes of a multipart header.
+std::string QuotedFilename(std::string name) {
+    for (char& c : name) {
+        if (c == '"' || c == '\\' || static_cast<unsigned char>(c) < 0x20) {
+            c = '_';
+        }
+    }
+    return name;
 }
 
 bool PerformSyncHttp(
@@ -57,12 +83,20 @@ bool PerformSyncHttp(
 
 } // namespace
 
-RemoteSolverClient::RemoteSolverClient(std::string baseUrl, std::string bearerToken)
+RemoteSolverClient::RemoteSolverClient(std::string baseUrl, std::string bearerToken, int timeoutMs)
     : baseUrl_(std::move(baseUrl)),
-      bearerToken_(std::move(bearerToken)) {
+      bearerToken_(std::move(bearerToken)),
+      timeoutMs_(timeoutMs) {
     while (!baseUrl_.empty() && baseUrl_.back() == '/') {
         baseUrl_.pop_back();
     }
+}
+
+std::string RemoteSolverClient::CheckTransport() const {
+    if (bearerToken_.empty()) {
+        return {};
+    }
+    return CheckCredentialTransport(QUrl(QString::fromStdString(baseUrl_)));
 }
 
 std::string RemoteSolverClient::BuildEndpointUrl(
@@ -81,7 +115,7 @@ std::string RemoteSolverClient::BuildEndpointUrl(
 std::string RemoteSolverClient::BuildWebSocketLogUrl(
     const std::string& baseUrl,
     const std::string& jobId) {
-    std::string url = BuildEndpointUrl(baseUrl, "/ws/jobs/" + jobId + "/logs");
+    std::string url = BuildEndpointUrl(baseUrl, "/ws/jobs/" + EncodeSegment(jobId) + "/logs");
     if (url.rfind("https://", 0) == 0) {
         url.replace(0, 8, "wss://");
     } else if (url.rfind("http://", 0) == 0) {
@@ -97,9 +131,9 @@ RemoteWorkerHealth RemoteSolverClient::ParseHealthJson(const std::string& body) 
         h.error = "Invalid health JSON response";
         return h;
     }
-    h.ok = parsed.value("status", "") == "ok";
-    h.hasCalculix = parsed.value("ccx", false);
-    h.hasOpenFoam = parsed.value("simpleFoam", false);
+    h.ok = StringField(parsed, "status") == "ok";
+    h.hasCalculix = BoolField(parsed, "ccx");
+    h.hasOpenFoam = BoolField(parsed, "simpleFoam");
     if (!h.ok) {
         h.error = "Worker reported unhealthy status";
     }
@@ -113,25 +147,28 @@ RemoteJobStatus RemoteSolverClient::ParseJobStatusJson(const std::string& body) 
         st.error = "Invalid job status JSON response";
         return st;
     }
-    st.jobId = parsed.value("job_id", parsed.value("id", ""));
-    st.solver = parsed.value("solver", "");
-    st.status = parsed.value("status", "");
+    st.jobId = StringField(parsed, "job_id", StringField(parsed, "id"));
+    st.solver = StringField(parsed, "solver");
+    st.status = StringField(parsed, "status");
     if (parsed.contains("exit_code") && parsed["exit_code"].is_number_integer()) {
         st.exitCode = parsed["exit_code"].get<int>();
     }
     st.ok = !st.status.empty();
     if (!st.ok) {
-        st.error = parsed.value("detail", "Missing job status");
+        st.error = StringField(parsed, "detail", "Missing job status");
     }
     return st;
 }
 
 RemoteWorkerHealth RemoteSolverClient::CheckHealth() const {
+    if (const auto error = CheckTransport(); !error.empty()) {
+        return {false, false, false, error};
+    }
     QNetworkAccessManager mgr;
     const QUrl url(QString::fromStdString(BuildEndpointUrl(baseUrl_, "/health")));
     std::string body;
     std::string err;
-    if (!PerformSyncHttp(mgr.get(MakeRequest(url, bearerToken_)), body, err)) {
+    if (!PerformSyncHttp(mgr.get(MakeRequest(url, bearerToken_, timeoutMs_)), body, err)) {
         return {false, false, false, err};
     }
     return ParseHealthJson(body);
@@ -141,6 +178,9 @@ RemoteJobStatus RemoteSolverClient::SubmitJob(
     const std::string& solver,
     const std::string& jobName,
     const std::filesystem::path& inputFile) const {
+    if (const auto error = CheckTransport(); !error.empty()) {
+        return {false, "", solver, "", -1, error};
+    }
     if (!std::filesystem::exists(inputFile)) {
         return {false, "", solver, "", -1, "Input file not found: " + inputFile.string()};
     }
@@ -168,7 +208,7 @@ RemoteJobStatus RemoteSolverClient::SubmitJob(
     file->setParent(multiPart);
 
     QHttpPart filePart;
-    const std::string fname = inputFile.filename().string();
+    const std::string fname = QuotedFilename(inputFile.filename().string());
     filePart.setHeader(
         QNetworkRequest::ContentDispositionHeader,
         QVariant(QString::fromStdString(
@@ -178,7 +218,7 @@ RemoteJobStatus RemoteSolverClient::SubmitJob(
 
     QNetworkAccessManager mgr;
     const QUrl url(QString::fromStdString(BuildEndpointUrl(baseUrl_, "/jobs")));
-    QNetworkReply* reply = mgr.post(MakeRequest(url, bearerToken_), multiPart);
+    QNetworkReply* reply = mgr.post(MakeRequest(url, bearerToken_, timeoutMs_), multiPart);
     multiPart->setParent(reply);
 
     std::string body;
@@ -194,22 +234,28 @@ RemoteJobStatus RemoteSolverClient::SubmitJob(
 }
 
 RemoteJobStatus RemoteSolverClient::GetJobStatus(const std::string& jobId) const {
+    if (const auto error = CheckTransport(); !error.empty()) {
+        return {false, jobId, "", "", -1, error};
+    }
     QNetworkAccessManager mgr;
-    const QUrl url(QString::fromStdString(BuildEndpointUrl(baseUrl_, "/jobs/" + jobId)));
+    const QUrl url(QString::fromStdString(BuildEndpointUrl(baseUrl_, "/jobs/" + EncodeSegment(jobId))));
     std::string body;
     std::string err;
-    if (!PerformSyncHttp(mgr.get(MakeRequest(url, bearerToken_)), body, err)) {
+    if (!PerformSyncHttp(mgr.get(MakeRequest(url, bearerToken_, timeoutMs_)), body, err)) {
         return {false, jobId, "", "", -1, err};
     }
     return ParseJobStatusJson(body);
 }
 
 RemoteJobStatus RemoteSolverClient::CancelJob(const std::string& jobId) const {
+    if (const auto error = CheckTransport(); !error.empty()) {
+        return {false, jobId, "", "", -1, error};
+    }
     QNetworkAccessManager mgr;
-    const QUrl url(QString::fromStdString(BuildEndpointUrl(baseUrl_, "/jobs/" + jobId + "/cancel")));
+    const QUrl url(QString::fromStdString(BuildEndpointUrl(baseUrl_, "/jobs/" + EncodeSegment(jobId) + "/cancel")));
     std::string body;
     std::string err;
-    if (!PerformSyncHttp(mgr.post(MakeRequest(url, bearerToken_), QByteArray{}), body, err)) {
+    if (!PerformSyncHttp(mgr.post(MakeRequest(url, bearerToken_, timeoutMs_), QByteArray{}), body, err)) {
         return {false, jobId, "", "", -1, err};
     }
     return ParseJobStatusJson(body);
@@ -219,12 +265,15 @@ RemoteArtifactResult RemoteSolverClient::DownloadArtifact(
     const std::string& jobId,
     const std::string& filename,
     const std::filesystem::path& outputPath) const {
+    if (const auto error = CheckTransport(); !error.empty()) {
+        return {false, {}, error};
+    }
     QNetworkAccessManager mgr;
     const QUrl url(QString::fromStdString(
-        BuildEndpointUrl(baseUrl_, "/jobs/" + jobId + "/artifacts/" + filename)));
+        BuildEndpointUrl(baseUrl_, "/jobs/" + EncodeSegment(jobId) + "/artifacts/" + EncodeSegment(filename))));
     std::string body;
     std::string err;
-    if (!PerformSyncHttp(mgr.get(MakeRequest(url, bearerToken_)), body, err)) {
+    if (!PerformSyncHttp(mgr.get(MakeRequest(url, bearerToken_, timeoutMs_)), body, err)) {
         return {false, {}, err};
     }
     if (!outputPath.parent_path().empty()) {
@@ -245,6 +294,9 @@ RemoteJobStatus RemoteSolverClient::StreamLogs(
 #ifdef SPARK3D_HAS_QT_WEBSOCKETS
     QWebSocket ws;
     QEventLoop loop;
+    if (const auto error = CheckTransport(); !error.empty()) {
+        return {false, jobId, "", "", -1, error};
+    }
     QObject::connect(&ws, &QWebSocket::textMessageReceived, [&](const QString& msg) {
         if (onChunk) {
             onChunk(msg.toStdString());
@@ -254,8 +306,24 @@ RemoteJobStatus RemoteSolverClient::StreamLogs(
     QObject::connect(&ws, &QWebSocket::errorOccurred, [&](QAbstractSocket::SocketError) {
         loop.quit();
     });
+    // A solver may print nothing for a long time, so silence alone is not a failure. A worker
+    // that answers neither the connection nor a ping within the timeout is gone.
+    QTimer watchdog;
+    bool answered = false;
+    QObject::connect(&ws, &QWebSocket::connected, [&] { answered = true; });
+    QObject::connect(&ws, &QWebSocket::textMessageReceived, [&](const QString&) { answered = true; });
+    QObject::connect(&ws, &QWebSocket::pong, [&](quint64, const QByteArray&) { answered = true; });
+    QObject::connect(&watchdog, &QTimer::timeout, [&] {
+        if (!answered) {
+            loop.quit();
+            return;
+        }
+        answered = false;
+        ws.ping();
+    });
+    watchdog.start(timeoutMs_);
     const QUrl wsUrl(QString::fromStdString(BuildWebSocketLogUrl(baseUrl_, jobId)));
-    ws.open(MakeRequest(wsUrl, bearerToken_));
+    ws.open(MakeRequest(wsUrl, bearerToken_, timeoutMs_));
     loop.exec();
     return GetJobStatus(jobId);
 #else

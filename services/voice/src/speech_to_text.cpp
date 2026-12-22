@@ -1,6 +1,9 @@
 #include "spark3d/services/voice/speech_to_text.hpp"
 
+#include <cstring>
 #include <filesystem>
+#include <mutex>
+#include <system_error>
 
 #ifdef SPARK3D_HAS_WHISPER
 #include <whisper.h>
@@ -38,21 +41,38 @@ SttResult WisprFlowProvider::Transcribe(const std::vector<std::int16_t>& pcm16kM
         res.error = "WisprFlowProvider: empty PCM audio buffer";
         return res;
     }
-    if (apiKey_.empty()) {
-        res.error = "WisprFlowProvider: missing API key (store in SecretStore / QtKeychain)";
-        return res;
-    }
-#ifdef SPARK3D_HAS_QT_WEBSOCKETS
-    res.error = "WisprFlowProvider: live WebSocket streaming requires active event loop connection to " +
-                wsEndpoint_;
-#else
-    res.error = "WisprFlowProvider: Qt6::WebSockets not linked in this build (falling back to whisper.cpp)";
-#endif
+    res.error = "WisprFlowProvider: not implemented yet; use WhisperCppProvider";
     return res;
 }
 
+/// Holds the loaded model, which takes seconds to read, for the lifetime of the provider.
+struct WhisperCppProvider::Impl {
+#ifdef SPARK3D_HAS_WHISPER
+    std::mutex mutex; // A whisper context can only be used by one thread at a time.
+    whisper_context* context = nullptr;
+
+    ~Impl() {
+        if (context) {
+            whisper_free(context);
+        }
+    }
+#endif
+};
+
 WhisperCppProvider::WhisperCppProvider(std::string modelPath)
-    : modelPath_(std::move(modelPath)) {}
+    : modelPath_(std::move(modelPath)),
+      impl_(std::make_unique<Impl>()) {}
+
+WhisperCppProvider::~WhisperCppProvider() = default;
+
+bool WhisperCppProvider::IsAvailable() const {
+#ifdef SPARK3D_HAS_WHISPER
+    std::error_code ec;
+    return std::filesystem::is_regular_file(modelPath_, ec);
+#else
+    return false;
+#endif
+}
 
 SttResult WhisperCppProvider::Transcribe(const std::vector<std::int16_t>& pcm16kMono) {
     SttResult res;
@@ -66,8 +86,12 @@ SttResult WhisperCppProvider::Transcribe(const std::vector<std::int16_t>& pcm16k
         return res;
     }
 #ifdef SPARK3D_HAS_WHISPER
-    whisper_context_params cparams = whisper_context_default_params();
-    whisper_context* ctx = whisper_init_from_file_with_params(modelPath_.c_str(), cparams);
+    const std::lock_guard<std::mutex> lock(impl_->mutex);
+    if (!impl_->context) {
+        impl_->context = whisper_init_from_file_with_params(
+            modelPath_.c_str(), whisper_context_default_params());
+    }
+    whisper_context* const ctx = impl_->context;
     if (!ctx) {
         res.error = "WhisperCppProvider: whisper_init_from_file_with_params failed";
         return res;
@@ -86,7 +110,6 @@ SttResult WhisperCppProvider::Transcribe(const std::vector<std::int16_t>& pcm16k
 
     const int rc = whisper_full(ctx, wparams, floatPcm.data(), static_cast<int>(floatPcm.size()));
     if (rc != 0) {
-        whisper_free(ctx);
         res.error = "WhisperCppProvider: whisper_full failed with code " + std::to_string(rc);
         return res;
     }
@@ -98,7 +121,6 @@ SttResult WhisperCppProvider::Transcribe(const std::vector<std::int16_t>& pcm16k
             res.text += seg;
         }
     }
-    whisper_free(ctx);
     res.ok = true;
 #else
     res.error = "WhisperCppProvider: whisper.cpp not linked in this build";

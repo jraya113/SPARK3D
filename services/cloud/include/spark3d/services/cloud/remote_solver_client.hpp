@@ -35,7 +35,10 @@ class RemoteSolverClient {
 public:
     using LogCallback = std::function<void(const std::string& chunk)>;
 
-    explicit RemoteSolverClient(std::string baseUrl, std::string bearerToken = {});
+    /// `bearerToken` is for a worker behind a proxy that asks for one. It is only sent over
+    /// https, or over http to this computer. A transfer that makes no progress for `timeoutMs`
+    /// fails.
+    explicit RemoteSolverClient(std::string baseUrl, std::string bearerToken = {}, int timeoutMs = 30000);
 
     [[nodiscard]] const std::string& BaseUrl() const noexcept { return baseUrl_; }
 
@@ -78,8 +81,12 @@ public:
     [[nodiscard]] static RemoteJobStatus ParseJobStatusJson(const std::string& body);
 
 private:
+    /// Returns why the token must not be sent to this address, or an empty string.
+    [[nodiscard]] std::string CheckTransport() const;
+
     std::string baseUrl_;
     std::string bearerToken_;
+    int timeoutMs_ = 30000;
 };
 
 } // namespace spark3d::services::cloud

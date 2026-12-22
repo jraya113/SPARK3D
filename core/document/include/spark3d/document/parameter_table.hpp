@@ -24,12 +24,14 @@ public:
     ParameterTable() = default;
 
     /// Adds or updates a named expression and re-evaluates dependent equations.
+    /// On failure the table is left exactly as it was.
     bool SetExpression(std::string_view name, std::string_view expression, std::string* errorOut = nullptr);
 
     /// Removes a parameter by name.
     bool Remove(std::string_view name);
 
-    /// Re-evaluates all expressions iteratively until dependencies converge.
+    /// Re-evaluates every expression after the ones it depends on. Fails on unknown names
+    /// and circular references. Names are case-insensitive inside expressions.
     bool EvaluateAll(std::string* errorOut = nullptr);
 
     [[nodiscard]] std::optional<double> GetValue(std::string_view name) const;

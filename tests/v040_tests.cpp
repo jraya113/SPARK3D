@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -16,6 +17,7 @@ using spark3d::assembly::JointType;
 using spark3d::assembly::MateType;
 using spark3d::assembly::Transform3D;
 using spark3d::kernel::KernelAdapter;
+using spark3d::kernel::Vec3;
 using spark3d::presentation::BuildStep;
 using spark3d::presentation::PresentationDocument;
 using spark3d::presentation::PresentationEngine;
@@ -183,6 +185,146 @@ TEST(V040AssemblyTest, BRepExtremaFlagsCollisionAndPassesOneMmClearance) {
         auto sweepHits = eng.CheckDynamicSweep("b", {-5.0, 0.0, 0.0}, 10, 0.1);
         EXPECT_FALSE(sweepHits.empty());
     }
+}
+
+/// Position of a part's local point after its transform.
+Vec3 WorldPoint(const AssemblyEngine& eng, const std::string& id, const Vec3& local) {
+    // A tiny marker box placed at the point, measured after the engine has moved it.
+    AssemblyEngine probe;
+    const auto marker = KernelAdapter::MakeBox(
+        2.0e-3, 2.0e-3, 2.0e-3, {local.x - 1.0e-3, local.y - 1.0e-3, local.z - 1.0e-3});
+    EXPECT_TRUE(probe.RegisterPrototype("M", "Marker", marker.value).ok);
+    EXPECT_TRUE(probe.PlaceInstance("m", "M", eng.GetInstanceTransform(id).value()).ok);
+    const auto shape = probe.GetTransformedInstanceShape("m");
+    const auto box = KernelAdapter::ComputeBoundingBox(shape.value).value;
+    return {(box.min.x + box.max.x) * 0.5, (box.min.y + box.max.y) * 0.5,
+            (box.min.z + box.max.z) * 0.5};
+}
+
+void ExpectPoint(const Vec3& actual, const Vec3& expected) {
+    EXPECT_NEAR(actual.x, expected.x, 1.0e-3);
+    EXPECT_NEAR(actual.y, expected.y, 1.0e-3);
+    EXPECT_NEAR(actual.z, expected.z, 1.0e-3);
+}
+
+class V040SolverTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        ASSERT_TRUE(eng.RegisterPrototype("BLK", "Block", KernelAdapter::MakeBox(20.0, 20.0, 20.0).value).ok);
+        ASSERT_TRUE(eng.PlaceInstance("base", "BLK", {}, true).ok);
+        // Off to one side and tilted about all three axes.
+        ASSERT_TRUE(eng.PlaceInstance("part", "BLK", {{50.0, 25.0, 10.0}, {20.0, 35.0, -50.0}}).ok);
+    }
+
+    AssemblyEngine eng;
+};
+
+TEST_F(V040SolverTest, JointRotatesPartOntoAxis) {
+    // Hinge the part's own X axis onto the base's Z axis.
+    eng.AddJoint("hinge", JointType::Rotational, "base", "part",
+                 {{10.0, 10.0, 20.0}, {0.0, 0.0, 1.0}}, {{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}});
+    const auto res = eng.SolveConstraints();
+    ASSERT_TRUE(res.ok) << res.message;
+    ExpectPoint(WorldPoint(eng, "part", {0.0, 0.0, 0.0}), {10.0, 10.0, 20.0});
+    ExpectPoint(WorldPoint(eng, "part", {20.0, 0.0, 0.0}), {10.0, 10.0, 40.0});
+}
+
+TEST_F(V040SolverTest, MateOpposesFacesAndFlushLevelsThem) {
+    // The part's bottom face, whose normal is -Z, on top of the base with a 2 mm gap.
+    eng.AddMate("mate", MateType::Mate, "base", "part",
+                {{0.0, 0.0, 20.0}, {0.0, 0.0, 1.0}}, {{0.0, 0.0, 0.0}, {0.0, 0.0, -1.0}}, 2.0);
+    // Its front face, whose normal is -Y, level with the base's front face.
+    eng.AddMate("flush", MateType::Flush, "base", "part",
+                {{0.0, 0.0, 0.0}, {0.0, -1.0, 0.0}}, {{0.0, 0.0, 0.0}, {0.0, -1.0, 0.0}});
+    const auto res = eng.SolveConstraints();
+    ASSERT_TRUE(res.ok) << res.message;
+    for (const Vec3& corner : {Vec3{0.0, 0.0, 0.0}, Vec3{20.0, 0.0, 0.0}}) {
+        const Vec3 world = WorldPoint(eng, "part", corner);
+        EXPECT_NEAR(world.z, 22.0, 1.0e-3);
+        EXPECT_NEAR(world.y, 0.0, 1.0e-3);
+    }
+}
+
+TEST_F(V040SolverTest, AngleMateSetsTheAngle) {
+    eng.AddMate("angle", MateType::Angle, "base", "part",
+                {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}, {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}, 30.0);
+    const auto res = eng.SolveConstraints();
+    ASSERT_TRUE(res.ok) << res.message;
+    const double rise = WorldPoint(eng, "part", {0.0, 0.0, 20.0}).z -
+                        WorldPoint(eng, "part", {0.0, 0.0, 0.0}).z;
+    EXPECT_NEAR(rise, 20.0 * std::cos(30.0 * std::numbers::pi / 180.0), 1.0e-3);
+}
+
+TEST_F(V040SolverTest, SliderKeepsItsPositionAlongTheAxis) {
+    eng.AddJoint("slider", JointType::Slider, "base", "part",
+                 {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}}, {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}});
+    ASSERT_TRUE(eng.SolveConstraints().ok);
+    ExpectPoint(WorldPoint(eng, "part", {0.0, 0.0, 0.0}), {0.0, 0.0, 10.0});
+}
+
+TEST_F(V040SolverTest, ChainSolvesWhateverOrderConstraintsAreAddedIn) {
+    ASSERT_TRUE(eng.PlaceInstance("tip", "BLK", {{-30.0, 5.0, 0.0}, {0.0, 90.0, 0.0}}).ok);
+    const spark3d::kernel::Axis3 top{{10.0, 10.0, 20.0}, {0.0, 0.0, 1.0}};
+    const spark3d::kernel::Axis3 bottom{{10.0, 10.0, 0.0}, {0.0, 0.0, 1.0}};
+    eng.AddJoint("tip_on_part", JointType::Rigid, "tip", "part", bottom, top);
+    eng.AddJoint("part_on_base", JointType::Rigid, "part", "base", bottom, top);
+    const auto res = eng.SolveConstraints();
+    ASSERT_TRUE(res.ok) << res.message;
+    ExpectPoint(WorldPoint(eng, "tip", {10.0, 10.0, 20.0}), {10.0, 10.0, 60.0});
+}
+
+TEST_F(V040SolverTest, ReportsWhatItCannotSolveAndMovesNothing) {
+    const auto before = eng.GetInstanceTransform("part").value();
+    eng.AddMate("tangent", MateType::Tangent, "base", "part");
+    auto res = eng.SolveConstraints();
+    EXPECT_FALSE(res.ok);
+    ASSERT_EQ(res.failedConstraints.size(), 1U);
+    EXPECT_EQ(res.failedConstraints[0], "tangent");
+
+    AssemblyEngine conflict;
+    const auto box = KernelAdapter::MakeBox(20.0, 20.0, 20.0);
+    ASSERT_TRUE(conflict.RegisterPrototype("BLK", "Block", box.value).ok);
+    ASSERT_TRUE(conflict.PlaceInstance("base", "BLK", {}, true).ok);
+    ASSERT_TRUE(conflict.PlaceInstance("part", "BLK", before).ok);
+    const spark3d::kernel::Axis3 up{{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}};
+    conflict.AddMate("gap_5", MateType::Flush, "base", "part", up, up, 5.0);
+    conflict.AddMate("gap_9", MateType::Flush, "base", "part", up, up, 9.0);
+    res = conflict.SolveConstraints();
+    EXPECT_FALSE(res.ok);
+    EXPECT_FALSE(res.failedConstraints.empty());
+    EXPECT_EQ(conflict.GetInstanceTransform("part")->translation.x, before.translation.x);
+    EXPECT_EQ(conflict.GetInstanceTransform("part")->rotationDeg.y, before.rotationDeg.y);
+}
+
+TEST_F(V040SolverTest, AlignFaceToFaceRotatesThePart) {
+    const Vec3 point = WorldPoint(eng, "part", {10.0, 10.0, 0.0});
+    const Vec3 tip = WorldPoint(eng, "part", {10.0, 10.0, -20.0});
+    const Vec3 normal{tip.x - point.x, tip.y - point.y, tip.z - point.z};
+    ASSERT_TRUE(eng.AlignFaceToFace("part", point, normal, {10.0, 10.0, 20.0}, {0.0, 0.0, 1.0}).ok);
+    ExpectPoint(WorldPoint(eng, "part", {10.0, 10.0, 0.0}), {10.0, 10.0, 20.0});
+    ExpectPoint(WorldPoint(eng, "part", {10.0, 10.0, 20.0}), {10.0, 10.0, 40.0});
+}
+
+TEST(V040AssemblyTest, TouchingPartsAreContactNotCollision) {
+    AssemblyEngine eng;
+    ASSERT_TRUE(eng.RegisterPrototype("BLK", "Block", KernelAdapter::MakeBox(20.0, 20.0, 20.0).value).ok);
+    ASSERT_TRUE(eng.RegisterPrototype("PIN", "Pin", KernelAdapter::MakeBox(2.0, 2.0, 2.0).value).ok);
+    ASSERT_TRUE(eng.PlaceInstance("a", "BLK", {}, true).ok);
+    ASSERT_TRUE(eng.PlaceInstance("b", "BLK", {{20.0, 0.0, 0.0}, {}}).ok);
+    ASSERT_TRUE(eng.PlaceInstance("inside", "PIN", {{5.0, 5.0, 5.0}, {}}).ok);
+
+    const auto touch = eng.CheckClearance("a", "b");
+    ASSERT_TRUE(touch.ok) << touch.error;
+    EXPECT_FALSE(touch.value.hasCollision);
+    EXPECT_TRUE(touch.value.isContact);
+    EXPECT_TRUE(eng.CheckClearance("a", "b", 0.5).value.hasCollision);
+
+    // A part completely inside another is a collision.
+    const auto hits = eng.CheckAllInterferences();
+    ASSERT_EQ(hits.size(), 1U);
+    EXPECT_EQ(hits[0].instanceB, "inside");
+    // Sliding along a face that it touches is fine.
+    EXPECT_TRUE(eng.CheckDynamicSweep("b", {0.0, 15.0, 0.0}, 5).empty());
 }
 
 TEST(V040AssemblyTest, FastenerFamilyAndPresentationSync) {

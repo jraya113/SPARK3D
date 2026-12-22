@@ -18,6 +18,7 @@ using spark3d::document::FeatureType;
 using spark3d::io::AssemblyDocument;
 using spark3d::io::IoPipeline;
 using spark3d::io::StepSchema;
+using spark3d::kernel::BooleanOp;
 using spark3d::kernel::DraftSpec;
 using spark3d::kernel::FaceSurfaceType;
 using spark3d::kernel::HoleSpec;
@@ -222,6 +223,145 @@ TEST(V030DirectModelingTest, DefeaturingRemovesFilletFromImportedStepSolidWithVa
     EXPECT_TRUE(KernelAdapter::Validate(healed.value).isValid);
     EXPECT_NEAR(KernelAdapter::ComputeVolume(healed.value).value, origVol, 1.0);
     EXPECT_EQ(KernelAdapter::EnumerateFaces(healed.value).size(), 6U);
+}
+
+double VolumeOf(const spark3d::kernel::Shape& shape) {
+    return KernelAdapter::ComputeVolume(shape).value;
+}
+
+int FindCylinderFaceIndex(const spark3d::kernel::Shape& shape) {
+    for (const auto& f : KernelAdapter::EnumerateFaces(shape)) {
+        if (f.surfaceType == FaceSurfaceType::Cylinder) {
+            return f.index;
+        }
+    }
+    return -1;
+}
+
+spark3d::kernel::Shape MakePlateWithHole(double radius) {
+    const auto plate = KernelAdapter::MakeBox(40.0, 40.0, 10.0);
+    const auto tool = KernelAdapter::MakeCylinder(radius, 30.0, {{20.0, 20.0, -10.0}, {0.0, 0.0, 1.0}});
+    return KernelAdapter::Boolean(plate.value, tool.value, BooleanOp::Cut).value;
+}
+
+TEST(V030DirectModelingTest, OffsetFaceResizesHoles) {
+    const auto plate = MakePlateWithHole(5.0);
+    const int wall = FindCylinderFaceIndex(plate);
+    ASSERT_GE(wall, 0);
+    for (const double offset : {1.0, -1.0}) {
+        const auto resized = KernelAdapter::OffsetFace(plate, wall, offset);
+        ASSERT_TRUE(resized.ok) << resized.error;
+        const double r = 5.0 + offset;
+        EXPECT_NEAR(VolumeOf(resized.value), 16000.0 - std::numbers::pi * r * r * 10.0, 1.0e-2)
+            << "offset " << offset;
+        EXPECT_EQ(KernelAdapter::Validate(resized.value).solidCount, 1);
+        EXPECT_EQ(KernelAdapter::EnumerateFaces(resized.value).size(), 7U);
+    }
+    EXPECT_FALSE(KernelAdapter::OffsetFace(plate, wall, -5.0).ok);
+}
+
+TEST(V030DirectModelingTest, OffsetFaceResizesBosses) {
+    const auto plate = KernelAdapter::MakeBox(40.0, 40.0, 10.0);
+    const auto post = KernelAdapter::MakeCylinder(5.0, 10.0, {{20.0, 20.0, 10.0}, {0.0, 0.0, 1.0}});
+    const auto boss = KernelAdapter::Boolean(plate.value, post.value, BooleanOp::Fuse);
+    ASSERT_TRUE(boss.ok) << boss.error;
+    for (const auto& [shape, base] : {std::pair{post.value, 0.0}, std::pair{boss.value, 16000.0}}) {
+        const int wall = FindCylinderFaceIndex(shape);
+        ASSERT_GE(wall, 0);
+        for (const double offset : {1.0, -1.0}) {
+            const auto resized = KernelAdapter::OffsetFace(shape, wall, offset);
+            ASSERT_TRUE(resized.ok) << resized.error;
+            const double r = 5.0 + offset;
+            EXPECT_NEAR(VolumeOf(resized.value), base + std::numbers::pi * r * r * 10.0, 1.0e-2)
+                << "offset " << offset;
+            EXPECT_EQ(KernelAdapter::Validate(resized.value).solidCount, 1);
+        }
+    }
+}
+
+TEST(V030DirectModelingTest, OffsetFaceKeepsPinInsideAnnularSlot) {
+    const auto plate = MakePlateWithHole(8.0);
+    const auto pin = KernelAdapter::MakeCylinder(3.0, 10.0, {{20.0, 20.0, 0.0}, {0.0, 0.0, 1.0}});
+    const auto both = KernelAdapter::Boolean(plate, pin.value, BooleanOp::Fuse);
+    ASSERT_TRUE(both.ok) << both.error;
+    int wall = -1;
+    for (const auto& f : KernelAdapter::EnumerateFaces(both.value)) {
+        if (f.surfaceType == FaceSurfaceType::Cylinder && f.bounds.SizeX() > 10.0) {
+            wall = f.index;
+        }
+    }
+    ASSERT_GE(wall, 0);
+    const auto resized = KernelAdapter::OffsetFace(both.value, wall, 1.0);
+    ASSERT_TRUE(resized.ok) << resized.error;
+    EXPECT_NEAR(VolumeOf(resized.value), 16000.0 - std::numbers::pi * (81.0 - 9.0) * 10.0, 1.0e-2);
+}
+
+TEST(V030DirectModelingTest, OffsetFaceRefusesFillets) {
+    const auto box = KernelAdapter::MakeBox(20.0, 20.0, 20.0);
+    const auto filleted = KernelAdapter::FilletEdges(box.value, {0}, 3.0);
+    ASSERT_TRUE(filleted.ok) << filleted.error;
+    const auto res = KernelAdapter::OffsetFace(filleted.value, FindCylinderFaceIndex(filleted.value), 1.0);
+    EXPECT_FALSE(res.ok);
+    EXPECT_NE(res.error.find("complete cylinders"), std::string::npos) << res.error;
+}
+
+TEST(V030DirectModelingTest, OffsetFaceResizesHoleSplitIntoHalves) {
+    // Two half plates fused without merging give the split walls that STEP files often have.
+    const auto plate = MakePlateWithHole(5.0);
+    const auto left = KernelAdapter::Boolean(
+        plate, KernelAdapter::MakeBox(20.0, 40.0, 10.0).value, BooleanOp::Common);
+    const auto right = KernelAdapter::Boolean(
+        plate, KernelAdapter::MakeBox(20.0, 40.0, 10.0, {20.0, 0.0, 0.0}).value, BooleanOp::Common);
+    ASSERT_TRUE(left.ok && right.ok);
+    const auto joined = KernelAdapter::Boolean(left.value, right.value, BooleanOp::Fuse);
+    ASSERT_TRUE(joined.ok) << joined.error;
+    const int wall = FindCylinderFaceIndex(joined.value);
+    ASSERT_GE(wall, 0);
+    const auto resized = KernelAdapter::OffsetFace(joined.value, wall, 1.0);
+    ASSERT_TRUE(resized.ok) << resized.error;
+    EXPECT_NEAR(VolumeOf(resized.value), 16000.0 - std::numbers::pi * 36.0 * 10.0, 1.0e-2);
+}
+
+TEST(V030DirectModelingTest, MoveFaceAlongHoleNormalShrinksHole) {
+    const auto plate = MakePlateWithHole(5.0);
+    const auto faces = KernelAdapter::EnumerateFaces(plate);
+    const auto& wall = faces.at(static_cast<std::size_t>(FindCylinderFaceIndex(plate)));
+    const auto moved = KernelAdapter::MoveFace(plate, wall.index, wall.normal);
+    ASSERT_TRUE(moved.ok) << moved.error;
+    EXPECT_NEAR(VolumeOf(moved.value), 16000.0 - std::numbers::pi * 16.0 * 10.0, 1.0e-2);
+}
+
+TEST(V030PartFeaturesTest, ThroughHolePassesThroughLongBody) {
+    const auto bar = KernelAdapter::MakeBox(20.0, 20.0, 1500.0);
+    ASSERT_TRUE(bar.ok);
+    HoleSpec hole;
+    hole.axis = {{10.0, 10.0, 1500.0}, {0.0, 0.0, -1.0}};
+    hole.diameter = 6.0;
+    hole.throughAll = true;
+    const auto drilled = KernelAdapter::MakeHole(bar.value, hole);
+    ASSERT_TRUE(drilled.ok) << drilled.error;
+    EXPECT_NEAR(VolumeOf(drilled.value), 600000.0 - std::numbers::pi * 9.0 * 1500.0, 1.0);
+}
+
+TEST(V030PartFeaturesTest, ThickenSurfaceBuildsOneSolid) {
+    const auto rect = KernelAdapter::MakeRectangleFace(10.0, 20.0);
+    ASSERT_TRUE(rect.ok);
+    for (const double thickness : {2.0, -2.0}) {
+        const auto thick = KernelAdapter::ThickenSurface(rect.value, thickness);
+        ASSERT_TRUE(thick.ok) << thick.error;
+        EXPECT_EQ(KernelAdapter::Validate(thick.value).solidCount, 1);
+        EXPECT_NEAR(VolumeOf(thick.value), 400.0, kVolTol) << "thickness " << thickness;
+        const auto box = KernelAdapter::ComputeBoundingBox(thick.value);
+        EXPECT_NEAR(box.value.SizeZ(), 2.0, 1.0e-3);
+        EXPECT_NEAR(box.value.min.z, thickness > 0.0 ? 0.0 : -2.0, 1.0e-3);
+    }
+
+    const auto cylinder = KernelAdapter::MakeCylinder(10.0, 20.0);
+    const auto wall = KernelAdapter::GetFaceSubShape(cylinder.value, FindCylinderFaceIndex(cylinder.value));
+    ASSERT_TRUE(wall.ok);
+    const auto tube = KernelAdapter::ThickenSurface(wall.value, 1.0);
+    ASSERT_TRUE(tube.ok) << tube.error;
+    EXPECT_NEAR(VolumeOf(tube.value), std::numbers::pi * (121.0 - 100.0) * 20.0, 0.5);
 }
 
 } // namespace

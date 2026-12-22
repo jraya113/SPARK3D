@@ -17,6 +17,7 @@
 
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -151,6 +152,29 @@ TEST(CaeTest, CantileverBeamCalculixSmokeTestAndVonMisesPostProcessing) {
     rw->AddRenderer(renderer);
     rw->Render();
     EXPECT_EQ(rw->GetSize()[0], 320);
+}
+
+TEST(CaeTest, SolverLookupIgnoresTheCurrentFolder) {
+    TempDir tmp("spark3d_solver_lookup_test");
+    const std::string name = "spark3d_planted_solver";
+    const auto planted = tmp.Path() / "toolchains" / name;
+    std::filesystem::create_directories(planted.parent_path());
+    std::ofstream(planted) << "x";
+
+    const auto previous = std::filesystem::current_path();
+    std::filesystem::current_path(tmp.Path());
+    const auto found = SolverRunner::FindExecutable(name);
+    spark3d::solvers::OpenFoamJob job;
+    job.caseDir = tmp.Path();
+    job.solverName = name;
+    const auto run = SolverRunner::RunOpenFoam(job);
+    std::filesystem::current_path(previous);
+
+    EXPECT_TRUE(found.empty()) << found;
+    EXPECT_FALSE(run.ok);
+    EXPECT_NE(run.error.find("not found"), std::string::npos) << run.error;
+    // An explicit folder is still searched.
+    EXPECT_EQ(SolverRunner::FindExecutable(name, tmp.Path()), planted);
 }
 
 TEST(CaeTest, GmshLinearMsh22AndCalculixInpApiCheck) {
