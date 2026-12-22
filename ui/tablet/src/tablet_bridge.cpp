@@ -178,6 +178,13 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Spring: return "spring";
     case FeatureType::Bearing: return "bearing";
     case FeatureType::BoltedJoint: return "bolted-joint";
+    case FeatureType::RocketNose: return "nose-cone";
+    case FeatureType::RocketTube: return "body-tube";
+    case FeatureType::RocketTransition: return "rocket-transition";
+    case FeatureType::RocketFins: return "rocket-fins";
+    case FeatureType::RocketMotorMount: return "motor-mount";
+    case FeatureType::RocketLug: return "launch-lug";
+    case FeatureType::RocketLoad: return "parachute";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
     case FeatureType::SheetMetalFace: return "sheet-face";

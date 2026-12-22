@@ -49,6 +49,13 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"design.spring", {FeatureType::Spring, "Spring"}},
         {"design.bearing", {FeatureType::Bearing, "Bearing"}},
         {"design.bolts", {FeatureType::BoltedJoint, "Bolted Joint"}},
+        {"rocket.nose", {FeatureType::RocketNose, "Nose Cone"}},
+        {"rocket.tube", {FeatureType::RocketTube, "Body Tube"}},
+        {"rocket.transition", {FeatureType::RocketTransition, "Transition"}},
+        {"rocket.fins", {FeatureType::RocketFins, "Fins"}},
+        {"rocket.mount", {FeatureType::RocketMotorMount, "Motor Mount"}},
+        {"rocket.lug", {FeatureType::RocketLug, "Launch Lug"}},
+        {"rocket.load", {FeatureType::RocketLoad, "Load"}},
     };
     return kCommands;
 }
@@ -69,6 +76,10 @@ bool NeedsBody(FeatureType type) {
            type == FeatureType::BoltedJoint;
 }
 
+bool NeedsRocket(FeatureType type) {
+    return document::IsRocketPart(type) && type != FeatureType::RocketNose;
+}
+
 } // namespace
 
 bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
@@ -82,6 +93,10 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
 
 void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
     if (NeedsBody(type) && !RequireBodies()) {
+        return;
+    }
+    if (NeedsRocket(type) && document::RocketsOf(session_.ListFeatures()).empty()) {
+        Refuse(tr("Start the rocket with a nose cone."));
         return;
     }
     if (NeedsSketch(type) && !HasSketch()) {

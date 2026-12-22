@@ -2,12 +2,14 @@
 
 #include "parameter_dialog.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QTimer>
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -103,6 +105,19 @@ private:
     void Spring();
     void Bearing();
     void BoltedJoint();
+    /// The rocket part that this one follows or sits on. Starts with the last one that fits.
+    PickField* Joins(const QString& label, const QString& request, bool onTube);
+    [[nodiscard]] std::optional<document::RocketJoint> JointOf(const PickField* field) const;
+    void RocketMaterial(const char* param, const char* name, const QString& label, int fallback);
+    void RocketWeight();
+    void RocketProfile(rocketry::NoseShape fallback);
+    void RocketNose();
+    void RocketTube();
+    void RocketTransition();
+    void RocketFins();
+    void RocketMotorMount();
+    void RocketLug();
+    void RocketLoad();
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

@@ -994,6 +994,63 @@ Makes a compression, extension, torsion or disc spring, and shows its stiffness.
 
 The stiffness is computed from the usual formulas for spring steel or stainless steel. For a compression spring the panel also shows the force and the stress when it is pressed together. Compare the stress with what the maker of the wire allows.
 
+## Rocket tab {#rockets}
+
+Designs model rockets and high-power hobby rockets that fly on commercial motors. A rocket starts with a **Nose Cone**. Each part after that joins the last one by itself, or the part that you select first. The parts are normal features: double-click one in the model browser to change it, and the parts behind it follow.
+
+Every part has a material, which gives its weight. If you have weighed the real part, enter that in **Measured weight**, and it counts instead.
+
+### Body
+
+#### Nose Cone {#noseConeButton rocket.nose icon=nose-cone}
+
+Starts a rocket with its nose cone, tip up. The **Shape** can be a cone, an ogive, an ellipsoid, or a power, parabolic or Haack series. The **Shape number** fine-tunes it: rest the mouse on the field to see what it does.
+
+The **Shoulder** is the part that slides into the tube behind. It needs the wall of that tube.
+
+#### Body Tube {#bodyTubeButton rocket.tube icon=body-tube}
+
+Adds a tube behind the last part. A diameter of 0 follows the part in front.
+
+#### Transition {#rocketTransitionButton rocket.transition icon=rocket-transition}
+
+Changes the diameter between two tubes, or narrows the tail as a boattail.
+
+### Attach
+
+#### Fins {#rocketFinsButton rocket.fins icon=rocket-fins}
+
+Adds equal flat fins around a tube, with the outline of a trapezoid or an ellipse. The distance counts from the back of the tube. **Edges** counts for the drag and the weight, while the solid keeps square edges.
+
+#### Launch Lug {#launchLugButton rocket.lug icon=launch-lug}
+
+Adds the small tube that slides along the launch rod. **Turn by** moves it between two fins.
+
+### Inside
+
+#### Motor Mount {#motorMountButton rocket.mount icon=motor-mount}
+
+Adds the tube that holds the motor, with its centering rings. Choose a common motor diameter, from 13 to 98 mm, or enter another size. Without a motor mount, the motor sits in the last body tube.
+
+#### Parachute or Load {#rocketLoadButton rocket.load icon=parachute}
+
+Adds the weight of a parachute, electronics, ballast or something else. It isn't drawn in the model. A parachute also needs its diameter when open, which gives the landing speed.
+
+### Flight
+
+#### Rocket Flight {#rocketFlightButton rocket.flight icon=rocket-flight}
+
+Opens a panel with the weight, the stability and the expected flight. It follows every change of the rocket.
+
+**Read Motor File** takes the thrust of a motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
+
+- **Stability:** how far the pressure point lies behind the balance point, in body diameters. Aim for 1 to 2. Below 0 the rocket tumbles.
+- **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
+- **Best ejection delay:** the seconds from burnout to the highest point.
+- **Height:** an estimate for a straight flight without wind.
+
+The methods follow OpenRocket. The results are estimates and haven't been compared with real launches. Check a rocket by the safety rules of your club before you fly it.
+
 ## Sheet Metal tab {#sheet-metal}
 
 Start with a face, add a flange or a hem, then unfold it. Add the flange or hem before holes and other features. A sheet with a hole or another extra feature cannot be unfolded, because the flat pattern would leave it out.

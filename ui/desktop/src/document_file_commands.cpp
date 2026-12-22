@@ -3,6 +3,7 @@
 #include "file_path.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
+#include "rocket_panel.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 
@@ -29,6 +30,7 @@ constexpr const char* kAppearance = "appearance";
 constexpr const char* kDrawing = "drawing";
 constexpr const char* kView = "view";
 constexpr const char* kSheet = "parameterSheet";
+constexpr const char* kRocketFlight = "rocketFlight";
 
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
@@ -48,7 +50,7 @@ void Choose(QComboBox* choice, const QString& value) {
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterialName_ != savedMaterialName_ ||
            activeAppearanceId_ != savedAppearanceId_ || sheetPath_ != savedSheetPath_ ||
-           documentView_ != savedDocumentView_ || SketchHasChanges();
+           rocketPanel_->SetupText() != savedRocketSetup_ || documentView_ != savedDocumentView_ || SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
@@ -58,6 +60,7 @@ void DesktopWorkspace::MarkSaved() {
     savedAppearanceId_ = activeAppearanceId_;
     savedDocumentView_ = documentView_;
     savedSheetPath_ = sheetPath_;
+    savedRocketSetup_ = rocketPanel_->SetupText();
     UpdateDocumentTitle();
 }
 
@@ -101,6 +104,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     viewLock_.reset();
     ChangeDocumentView(NewDocumentView(viewOptions_));
     materialCombo_->setCurrentIndex(0);
+    rocketPanel_->SetSetupText({});
     documentPath_.clear();
     documentName_ = name.arg(++docCounter_);
     ShowHome(false);
@@ -145,6 +149,9 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     }
     if (documentView_ != DocumentView{}) {
         state.properties[kView] = Serialize(documentView_);
+    }
+    if (const auto flight = rocketPanel_->SetupText(); !flight.empty()) {
+        state.properties[kRocketFlight] = flight;
     }
     const QString sheet = SheetBeside(file);
     if (!sheet.isEmpty()) {
@@ -225,6 +232,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     materialCombo_->setCurrentIndex(0);
     Choose(materialCombo_, property(kMaterial));
     Choose(appearanceCombo_, property(kAppearance));
+    rocketPanel_->SetSetupText(property(kRocketFlight).toStdString());
     documentName_ = info.completeBaseName();
     documentPath_ = isOwn ? file : QString(); // Saving never overwrites an imported file.
     SetSheet({});

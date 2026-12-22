@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
+#include "rocket_panel.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
@@ -124,6 +125,13 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Spring: return QStringLiteral("spring");
     case FeatureType::Bearing: return QStringLiteral("bearing");
     case FeatureType::BoltedJoint: return QStringLiteral("bolted-joint");
+    case FeatureType::RocketNose: return QStringLiteral("nose-cone");
+    case FeatureType::RocketTube: return QStringLiteral("body-tube");
+    case FeatureType::RocketTransition: return QStringLiteral("rocket-transition");
+    case FeatureType::RocketFins: return QStringLiteral("rocket-fins");
+    case FeatureType::RocketMotorMount: return QStringLiteral("motor-mount");
+    case FeatureType::RocketLug: return QStringLiteral("launch-lug");
+    case FeatureType::RocketLoad: return QStringLiteral("parachute");
     case FeatureType::Component:
         return feature.component && !feature.component->children.empty() ? QStringLiteral("assembly") : QStringLiteral("part");
     }
@@ -220,6 +228,7 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 void DesktopWorkspace::RefreshFromDocument() {
     UpdateDocumentTitle();
     RefreshDrawing();
+    rocketPanel_->Refresh();
     if (selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
         OnSelectionChanged({}); // The selected body is gone.
     }

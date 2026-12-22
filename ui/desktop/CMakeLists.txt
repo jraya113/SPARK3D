@@ -18,6 +18,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form.cpp
     src/feature_form.hpp
     src/feature_form_generated.cpp
+    src/feature_form_rocket.cpp
     src/feature_form_types.cpp
     src/file_path.hpp
     src/home_page.cpp
@@ -41,7 +42,10 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_inspect_tab.cpp
     src/ribbon_part_tab.cpp
     src/ribbon_presentation_tab.cpp
+    src/ribbon_rocket_tab.cpp
     src/ribbon_sheet_metal_tab.cpp
+    src/rocket_panel.cpp
+    src/rocket_panel.hpp
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
     src/settings.hpp
@@ -80,6 +84,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::ui_registry
         spark3d::viewport
         spark3d::document
+        spark3d::rocketry
         spark3d::drawing
         Qt6::Core
         Qt6::Gui

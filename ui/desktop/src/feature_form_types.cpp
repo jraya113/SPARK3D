@@ -43,6 +43,13 @@ bool FeatureForm::Build() {
     case Type::Spring: Spring(); return true;
     case Type::Bearing: Bearing(); return true;
     case Type::BoltedJoint: BoltedJoint(); return true;
+    case Type::RocketNose: RocketNose(); return true;
+    case Type::RocketTube: RocketTube(); return true;
+    case Type::RocketTransition: RocketTransition(); return true;
+    case Type::RocketFins: RocketFins(); return true;
+    case Type::RocketMotorMount: RocketMotorMount(); return true;
+    case Type::RocketLug: RocketLug(); return true;
+    case Type::RocketLoad: RocketLoad(); return true;
     case Type::DeleteFaces:
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;

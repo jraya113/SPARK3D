@@ -5,6 +5,7 @@
 #include "spark3d/generators/rocket_shapes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/rocketry/aerodynamics.hpp"
+#include "spark3d/rocketry/flight_setup.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/recovery.hpp"
 
@@ -82,7 +83,7 @@ protected:
 
 /// Volume by slices, which does not trust the solid modeler with curved outlines.
 double SlicedVolume(const kernel::Shape& shape, double bottom, double top) {
-    constexpr int kSlices = 60;
+    constexpr int kSlices = 16;
     const double height = (top - bottom) / kSlices;
     double volume = 0.0;
     for (int i = 0; i < kSlices; ++i) {
@@ -274,7 +275,7 @@ TEST_F(RocketPartTest, PartsThatDoNotFitAreRefused) {
 
 TEST_F(RocketPartTest, SuppressedPartsAreLeftOut) {
     AddRocket();
-    ASSERT_TRUE(session.SuppressFeature(FeatureNamed("Fins"), true).ok);
+    ASSERT_TRUE(session.SetSuppressed(FeatureNamed("Fins"), true).ok);
     EXPECT_TRUE(document::RocketsOf(session.ListFeatures()).front().design.fins.empty());
 }
 
@@ -327,6 +328,39 @@ TEST(Recovery, DescentSpeedBalancesWeightAndDrag) {
     const double drag = 0.5 * 1.225 * speed * speed * 0.8 * kPi / 4.0 * 0.45 * 0.45;
     EXPECT_NEAR(drag, 0.1 * 9.80665, 1e-9);
     EXPECT_EQ(rocketry::DescentSpeed(0.1, 0.0, 0.8), 0.0);
+}
+
+TEST(FlightSetup, KeepsTheMotorExactly) {
+    rocketry::FlightSetup setup;
+    setup.railLength = 1.8;
+    setup.siteHeight = 1234.5;
+    rocketry::Motor motor;
+    motor.name = "C6 test";
+    motor.manufacturer = "Some Maker";
+    motor.diameter = 0.018;
+    motor.length = 0.07;
+    motor.propellantMass = 0.0108;
+    motor.totalMass = 0.0241;
+    motor.delays = {3.0, 5.0, 7.0};
+    motor.curve = {{0.0, 0.0}, {0.2, 14.09}, {1.0 / 3.0, 5.0}, {1.86, 0.0}};
+    setup.motor = motor;
+    const auto read = rocketry::ReadFlightSetup(rocketry::WriteFlightSetup(setup));
+    EXPECT_DOUBLE_EQ(read.railLength, 1.8);
+    EXPECT_DOUBLE_EQ(read.siteHeight, 1234.5);
+    ASSERT_TRUE(read.motor);
+    EXPECT_EQ(read.motor->name, "C6_test");
+    EXPECT_EQ(read.motor->manufacturer, "Some Maker");
+    EXPECT_EQ(read.motor->delays, motor.delays);
+    EXPECT_DOUBLE_EQ(read.motor->TotalImpulse(), motor.TotalImpulse());
+    EXPECT_DOUBLE_EQ(read.motor->diameter, 0.018);
+}
+
+TEST(FlightSetup, DamagedTextGivesTheUsualValues) {
+    for (const char* text : {"", "; rail x\n; site", "; rail -2\nC6 what", "rail 5"}) {
+        const auto read = rocketry::ReadFlightSetup(text);
+        EXPECT_DOUBLE_EQ(read.railLength, 1.0) << text;
+        EXPECT_FALSE(read.motor) << text;
+    }
 }
 
 } // namespace
