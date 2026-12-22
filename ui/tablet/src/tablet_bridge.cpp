@@ -187,6 +187,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Gusset: return "gusset";
     case FeatureType::Pipe: return "pipe";
     case FeatureType::Harness: return "harness";
+    case FeatureType::MoldSplit: return "mold";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
     case FeatureType::Constraint: return "constrain";

@@ -37,6 +37,8 @@ add_library(spark3d_ui_desktop STATIC
     src/home_page.cpp
     src/library_commands.cpp
     src/marking_menu_widget.cpp
+    src/mold_checks.cpp
+    src/feature_form_mold.cpp
     src/material_catalog.cpp
     src/material_catalog.hpp
     src/material_commands.cpp
@@ -102,6 +104,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::generators
         spark3d::drawing
         spark3d::materials
+        spark3d::inspection
         spark3d::electronics
         Qt6::Core
         Qt6::Gui

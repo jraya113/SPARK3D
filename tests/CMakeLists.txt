@@ -93,6 +93,7 @@ add_executable(spark3d_generator_tests
     frame_tests.cpp
     generator_tests.cpp
     library_tests.cpp
+    mold_split_tests.cpp
     route_tests.cpp
 )
 target_link_libraries(spark3d_generator_tests
@@ -280,6 +281,19 @@ if(TARGET spark3d::io)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_file_formats_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_inspection_tests
+        inspection_tests.cpp
+    )
+    target_link_libraries(spark3d_inspection_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::inspection
+            spark3d::io
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_inspection_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_v030_tests
         v030_tests.cpp
@@ -531,6 +545,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_material_tests.cpp
         desktop_sheet_metal_tests.cpp
         desktop_library_tests.cpp
+        desktop_mold_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp

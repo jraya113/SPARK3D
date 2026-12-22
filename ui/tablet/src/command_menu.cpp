@@ -66,6 +66,7 @@ constexpr Place kPlaces[] = {
     {"gussetButton", "gusset", "Insert"},
     {"pipeButton", "pipe", "Insert"},
     {"harnessButton", "harness", "Insert"},
+    {"moldButton", "mold", "Insert"},
     {"cutListButton", "cut-list", "More"},
     {"constrainButton", "constrain", "More"},
     {"jointButton", "joint", "More"},
@@ -106,6 +107,9 @@ constexpr Place kPlaces[] = {
     {"mbomButton", "process-plan", "More"},
     {"exportHtmlButton", "export-html", "More"},
     {"exportPdfButton", "export-pdf", "More"},
+    // These color the 3D view of the desktop. The tablet has a view of its own.
+    {"draftAnalysisButton", "", nullptr},
+    {"wallThicknessButton", "", nullptr},
     // These stand around an open drawing.
     {"baseViewsButton", "", nullptr},
     {"projectedViewButton", "", nullptr},

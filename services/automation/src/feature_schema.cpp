@@ -100,6 +100,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SheetMetalRip, "Cuts a wall of a sheet open along a line in a sketch", "body face sketch"},
     TypeText{FeatureType::SheetMetalCorner, "Lengthens two walls of a sheet until they meet. Give the two ends in faces", "body faces"},
     TypeText{FeatureType::SheetMetalConvert, "Covers a solid that has flat faces with a folded sheet. The face stays flat, and the edges stay open", "body face edges"},
+    TypeText{FeatureType::MoldSplit, "The cavity and core halves of a mold around a body. axis is the way they open", "body"},
 };
 static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalConvert) + 1, "Describe every kind of feature");
 
@@ -195,10 +196,10 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 21> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 22> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
-                                                        param::kShorten, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
+                                                        param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
                                                         param::kSymmetric, param::kOtherSide};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }

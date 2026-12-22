@@ -160,6 +160,14 @@ inline constexpr const char* kWireArea[kMostWires] = {
     "wireArea9", "wireArea10", "wireArea11", "wireArea12", "wireArea13", "wireArea14", "wireArea15",
     "wireArea16", "wireArea17", "wireArea18", "wireArea19", "wireArea20", "wireArea21", "wireArea22",
     "wireArea23", "wireArea24"};
+
+// Mold halves. `kAxis` and `kFlipped` say which way the cavity half opens.
+inline constexpr char kSideMargin[] = "sideMargin";
+inline constexpr char kCavityMargin[] = "cavityMargin";
+inline constexpr char kCoreMargin[] = "coreMargin";
+inline constexpr char kShrinkage[] = "shrinkage"; // In percent
+inline constexpr char kWallsToCore[] = "wallsToCore";
+inline constexpr char kOpening[] = "opening"; // How far the halves are drawn apart
 inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
 inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
 inline constexpr char kSlideMin[] = "slideMin";

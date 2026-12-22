@@ -125,6 +125,7 @@ private:
     void RouteInputs();
     void Pipe();
     void Harness();
+    void MoldSplit();
     /// How two components are held together.
     void Hold();
     /// How joints are linked, or how a part follows a cam or a slot.

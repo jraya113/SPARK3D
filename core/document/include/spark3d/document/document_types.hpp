@@ -82,6 +82,7 @@ enum class FeatureType {
     Gusset,
     Pipe,    // Pipes with elbows and flanges, or a bent tube, along lines or edges
     Harness, // A bundle of wires along lines or edges
+    MoldSplit, // The two halves of a mold around a body
     /// Holds a face or edge of one component, `targetFaceId` on targetBodyId, to one of another
     /// component or body, `toolFaceId` on toolBodyId. Both may name an edge. The document moves the
     /// components so that all constraints hold together. The kinds that link joints have the joints

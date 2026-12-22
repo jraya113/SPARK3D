@@ -3,7 +3,9 @@
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <array>
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace spark3d::viewport {
 
@@ -33,6 +35,13 @@ enum class SelectionKind {
     Body,
     Face,
     Edge,
+};
+
+/// A surface with a color for every triangle, to draw over a body.
+struct Painting {
+    std::vector<std::array<float, 3>> points;
+    std::vector<std::array<std::uint32_t, 3>> triangles;
+    std::vector<std::array<std::uint8_t, 3>> colors; // By triangle: red, green, blue
 };
 
 struct SelectionInfo {

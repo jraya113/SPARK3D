@@ -325,6 +325,11 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         }();
         return kNames;
     }
+    case FeatureType::MoldSplit: {
+        static const Names kNames{param::kAxis, param::kFlipped, param::kSideMargin, param::kCavityMargin,
+                                  param::kCoreMargin, param::kShrinkage, param::kWallsToCore, param::kOpening};
+        return kNames;
+    }
     case FeatureType::Constraint: {
         static const Names kNames{param::kKind, param::kOffset, param::kAngleDeg, param::kFlipped, param::kDriven,
                                   param::kSlideLimited, param::kSlideMin, param::kSlideMax,
@@ -409,6 +414,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::BoltedJoint:
     case FeatureType::EndCap:
     case FeatureType::Gusset:
+    case FeatureType::MoldSplit:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:

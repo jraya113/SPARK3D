@@ -184,6 +184,10 @@ TEST_F(ModelApiTest, AddsGeneratedPartsAndFrames) {
     EXPECT_EQ(features[4].value("kind", ""), "EN10220");
     EXPECT_TRUE(features[4].value("flanges", false));
     EXPECT_EQ(Do("list_bodies").size(), 6U) << "gear, bearing, member, and a pipe with two flanges";
+    Do("add_feature", {{"type", "Box"}, {"name", "Block"}, {"dx", 20}, {"dy", 20}, {"dz", 10}, {"origin", {0, -200, 0}}});
+    Do("add_feature", {{"type", "MoldSplit"}, {"body", "Block"}, {"wallsToCore", true}, {"axis", "Z"}});
+    EXPECT_TRUE(Do("list_features")[6].value("wallsToCore", false));
+    EXPECT_EQ(Do("list_bodies").size(), 9U) << "the block and the two halves around it";
     EXPECT_NE(Fails("add_feature", {{"type", "Spring"}, {"kind", "Leaf"}}).find("Torsion"), std::string::npos);
 }
 

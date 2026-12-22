@@ -1,0 +1,55 @@
+#include "desktop_test_fixture.hpp"
+
+#include <QCheckBox>
+#include <QToolButton>
+
+namespace {
+
+class DesktopMoldTest : public DesktopWorkspaceTest {
+protected:
+    static QString Facts(const QDialog& panel) {
+        return panel.findChild<QLabel*>("facts")->text();
+    }
+};
+
+TEST_F(DesktopMoldTest, DraftAnalysisColorsTheOnlyBody) {
+    AddBox(40, 30, 20);
+    ClickAndUse("draftAnalysisButton", [&](QDialog& panel) {
+        // The top and the bottom are 1200 of 5200 mm^2 each.
+        EXPECT_TRUE(Facts(panel).contains("Cavity side: 23.1 %")) << Facts(panel).toStdString();
+        EXPECT_TRUE(Facts(panel).contains("wanted draft: 53.8 %")) << Facts(panel).toStdString();
+        panel.findChild<QDoubleSpinBox*>("angle")->setValue(0.0);
+        EXPECT_TRUE(Facts(panel).contains("wanted draft: 0.0 %")) << Facts(panel).toStdString();
+        panel.findChild<QComboBox*>("axis")->setCurrentIndex(0);
+        EXPECT_TRUE(Facts(panel).contains("Core side: 11.5 %")) << Facts(panel).toStdString();
+        panel.accept();
+    });
+    EXPECT_EQ(session.ListFeatures().size(), 1U); // It changes nothing.
+}
+
+TEST_F(DesktopMoldTest, WallThicknessFollowsItsLimits) {
+    AddBox(40, 30, 3);
+    ClickAndUse("wallThicknessButton", [&](QDialog& panel) {
+        EXPECT_TRUE(Facts(panel).contains("Thinnest: 3.00 mm, thickest: 40.00 mm")) << Facts(panel).toStdString();
+        EXPECT_TRUE(Facts(panel).contains("Too thin: 0.0 %")) << Facts(panel).toStdString();
+        panel.findChild<QDoubleSpinBox*>("least")->setValue(3.5);
+        EXPECT_FALSE(Facts(panel).contains("Too thin: 0.0 %")) << Facts(panel).toStdString();
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopMoldTest, MoldMakesACavityAndACore) {
+    AddBox(40, 30, 20);
+    ClickAndAccept("moldButton", {{"sideMargin", 10}, {"cavityMargin", 15}, {"coreMargin", 5}});
+    ExpectAdded(FeatureType::MoldSplit, 2);
+    ASSERT_EQ(session.ListBodies().size(), 3U);
+    double tool = 0.0;
+    for (const auto& body : session.ListBodies()) {
+        tool += body.volume;
+    }
+    EXPECT_NEAR(tool, 60.0 * 50.0 * 40.0, 1.0); // The block, with the part in it
+    EXPECT_EQ(session.ListBodies()[1].name, "Cavity");
+    EXPECT_EQ(session.ListBodies()[2].name, "Core");
+}
+
+} // namespace

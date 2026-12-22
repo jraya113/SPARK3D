@@ -62,6 +62,10 @@ public:
     void SetSection(const std::optional<kernel::Plane3>& plane);
     [[nodiscard]] const std::optional<kernel::Plane3>& Section() const noexcept;
 
+    /// See ModelScene::SetPainting.
+    void SetPainting(const std::optional<Painting>& painting);
+    [[nodiscard]] bool HasPainting() const noexcept;
+
     /// Programmatically picks a B-Rep sub-shape at widget pixel coordinates (x, y).
     /// Used by both mouse/touch click handlers and automated smoke tests.
     SelectionInfo PickAtPixel(int x, int y);
