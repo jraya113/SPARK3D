@@ -525,6 +525,21 @@ TEST_F(ModelSceneTest, ResultsThatDoNotFitTogetherAreNotShown) {
     EXPECT_FALSE(study.ShowResult(surface));
 }
 
+TEST_F(ModelSceneTest, FlowLinesNeedNoSurface) {
+    viewport::StudyScene study(renderer_);
+    viewport::ResultSurface surface;
+    surface.lines = {{{{0, 0, 0}, {0, 0, 40}, {0, 30, 70}}, {1.0, 2.0, 3.0}}};
+    surface.high = 3.0;
+    ASSERT_TRUE(study.ShowResult(surface));
+    EXPECT_TRUE(study.HasResult());
+    double bounds[6];
+    renderer_->ComputeVisiblePropBounds(bounds);
+    EXPECT_NEAR(bounds[5], 70.0, 1.0);
+    surface.lines.front().values.pop_back();
+    EXPECT_FALSE(study.ShowResult(surface));
+    EXPECT_FALSE(study.HasResult());
+}
+
 TEST_F(ModelSceneTest, SymbolsCannotBePickedAndAreReplaced) {
     viewport::StudyScene study(renderer_);
     using Shape = viewport::StudySymbol::Shape;

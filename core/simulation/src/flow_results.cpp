@@ -484,6 +484,100 @@ ColoredSurface SliceFlow(const FlowMesh& mesh, const std::vector<double>& values
     return out;
 }
 
+ColoredSurface ClipTo(const ColoredSurface& surface, const kernel::BoundingBox& box) {
+    // The distance of a point from each side of the box, positive inside
+    const auto inside = [&box](const Vec3& p, int side) {
+        switch (side) {
+        case 0: return p.x - box.min.x;
+        case 1: return box.max.x - p.x;
+        case 2: return p.y - box.min.y;
+        case 3: return box.max.y - p.y;
+        case 4: return p.z - box.min.z;
+        default: return box.max.z - p.z;
+        }
+    };
+    struct Corner {
+        Vec3 at;
+        double value = 0.0;
+        int old = -1; // The point of `surface`, or -1 for a new one at the edge of the box
+    };
+    ColoredSurface out;
+    std::vector<int> place(surface.points.size(), -1);
+    const auto keep = [&](const Corner& c) {
+        if (c.old >= 0 && place[static_cast<std::size_t>(c.old)] >= 0) {
+            return place[static_cast<std::size_t>(c.old)];
+        }
+        const int index = static_cast<int>(out.points.size());
+        out.points.push_back(c.at);
+        out.values.push_back(c.value);
+        if (c.old >= 0) {
+            place[static_cast<std::size_t>(c.old)] = index;
+        }
+        return index;
+    };
+    std::vector<Corner> corners;
+    std::vector<Corner> next;
+    for (const auto& t : surface.triangles) {
+        corners.clear();
+        for (const int n : t) {
+            corners.push_back({At(surface.points, n), surface.values[static_cast<std::size_t>(n)], n});
+        }
+        for (int side = 0; side < 6 && !corners.empty(); ++side) {
+            next.clear();
+            for (std::size_t i = 0; i < corners.size(); ++i) {
+                const Corner& a = corners[i];
+                const Corner& b = corners[(i + 1) % corners.size()];
+                const double da = inside(a.at, side);
+                const double db = inside(b.at, side);
+                if (da >= 0.0) {
+                    next.push_back(a);
+                }
+                if ((da >= 0.0) != (db >= 0.0)) {
+                    const double part = da / (da - db);
+                    next.push_back({Plus(a.at, Times(Minus(b.at, a.at), part)), a.value + part * (b.value - a.value), -1});
+                }
+            }
+            corners.swap(next);
+        }
+        if (corners.size() < 3) {
+            continue;
+        }
+        const int first = keep(corners[0]);
+        int before = keep(corners[1]);
+        for (std::size_t i = 2; i < corners.size(); ++i) {
+            const int now = keep(corners[i]);
+            out.triangles.push_back({first, before, now});
+            before = now;
+        }
+    }
+    return out;
+}
+
+std::vector<FlowLine> ClipTo(const std::vector<FlowLine>& lines, const kernel::BoundingBox& box) {
+    std::vector<FlowLine> out;
+    for (const auto& line : lines) {
+        FlowLine part;
+        const auto finish = [&]() {
+            if (part.points.size() > 1) {
+                out.push_back(std::move(part));
+            }
+            part = {};
+        };
+        for (std::size_t i = 0; i < line.points.size(); ++i) {
+            const Vec3& p = line.points[i];
+            if (p.x < box.min.x || p.x > box.max.x || p.y < box.min.y || p.y > box.max.y || p.z < box.min.z || p.z > box.max.z) {
+                finish();
+                continue;
+            }
+            part.points.push_back(p);
+            part.speeds.push_back(line.speeds[i]);
+            part.pressures.push_back(line.pressures[i]);
+        }
+        finish();
+    }
+    return out;
+}
+
 std::vector<FlowLine> FlowLines(const FlowResult& result, const std::vector<Vec3>& starts) {
     const Locator locator(result.mesh);
     Vec3 low{1.0e30, 1.0e30, 1.0e30};
@@ -499,6 +593,7 @@ std::vector<FlowLine> FlowLines(const FlowResult& result, const std::vector<Vec3
     }
     struct Here {
         Vec3 speed;
+        double pressure = 0.0;
         double step = 0.0; // Suits the size of the cell
     };
     const auto look = [&](const Vec3& p) -> std::optional<Here> {
@@ -510,6 +605,7 @@ std::vector<FlowLine> FlowLines(const FlowResult& result, const std::vector<Vec3
         double volume = 0.0;
         for (std::size_t k = 0; k < 4; ++k) {
             here.speed = Plus(here.speed, Times(At(result.velocity, hit->nodes[k]), hit->weights[k]));
+            here.pressure += result.pressure[static_cast<std::size_t>(hit->nodes[k])] * hit->weights[k];
         }
         const Vec3 a = At(result.mesh.nodes, hit->nodes[0]);
         volume = std::abs(Dot(Cross(Minus(At(result.mesh.nodes, hit->nodes[1]), a), Minus(At(result.mesh.nodes, hit->nodes[2]), a)),
@@ -528,6 +624,7 @@ std::vector<FlowLine> FlowLines(const FlowResult& result, const std::vector<Vec3
             const double speed = Length(here->speed);
             line.points.push_back(p);
             line.speeds.push_back(speed);
+            line.pressures.push_back(here->pressure);
             if (speed < 1.0e-4 * fastest) {
                 break; // Stuck at a wall or in the middle of an eddy
             }
@@ -543,13 +640,16 @@ std::vector<FlowLine> FlowLines(const FlowResult& result, const std::vector<Vec3
         FlowLine line = follow(start, -1.0);
         std::reverse(line.points.begin(), line.points.end());
         std::reverse(line.speeds.begin(), line.speeds.end());
+        std::reverse(line.pressures.begin(), line.pressures.end());
         const FlowLine ahead = follow(start, 1.0);
         if (!line.points.empty() && !ahead.points.empty()) {
             line.points.pop_back(); // The start is in both.
             line.speeds.pop_back();
+            line.pressures.pop_back();
         }
         line.points.insert(line.points.end(), ahead.points.begin(), ahead.points.end());
         line.speeds.insert(line.speeds.end(), ahead.speeds.begin(), ahead.speeds.end());
+        line.pressures.insert(line.pressures.end(), ahead.pressures.begin(), ahead.pressures.end());
         if (line.points.size() > 1) {
             lines.push_back(std::move(line));
         }

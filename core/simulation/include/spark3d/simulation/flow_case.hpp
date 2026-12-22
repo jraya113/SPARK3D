@@ -19,7 +19,7 @@ struct FlowMesh {
         int loadId = 0;
         std::string name;                           // In the case files
         std::vector<std::array<int, 3>> triangles;  // Counter-clockwise when seen from outside the fluid
-            double size = 0.0;                          // mm2
+        double size = 0.0;                          // mm2
         std::size_t firstFace = 0;                  // In `faces`
         std::size_t faceCount = 0;
     };

@@ -57,7 +57,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/core/electronics` | Electronic devices: KiCad boards, their parts, pins and connections | Headless; zero Qt headers |
 | `/core/aircraft` | Airfoils, wings, drone frames, and electric motors with propellers | Headless; zero Qt headers |
 | `/core/flight` | Moves any aircraft, drone or rocket through the air with JSBSim, and records the flight | Headless; zero Qt headers |
-| `/core/simulation` | Studies: loads, supports, CalculiX input, results and report | Headless; zero Qt headers |
+| `/core/simulation` | Studies: loads, supports, CalculiX and OpenFOAM input, results and report | Headless; zero Qt headers |
 | `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP | Headless; zero Qt headers |
 | `/viewport` | Unified VTK + OCCT IVtk rendering & ParaView filters | Depends on `/core`; no `/ui` deps |
 | `/viewport/render` | Photorealistic pictures: path tracer, material library, lighting | Depends on `/core`; no VTK, Qt or `/ui` |

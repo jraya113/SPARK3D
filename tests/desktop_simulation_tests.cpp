@@ -4,6 +4,7 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QLineEdit>
+#include <QSlider>
 #include <QTabWidget>
 
 namespace {
@@ -175,6 +176,32 @@ TEST_F(DesktopSimulationTest, MaterialFromTheListOrFromADataSheet) {
     });
 }
 
+TEST_F(DesktopSimulationTest, FlowStudyHasAFluidAndItsOwnConditions) {
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 5}});
+    EXPECT_FALSE(Button("forceLoadButton").isEnabled());
+    EXPECT_FALSE(Button("fixedSupportButton").isEnabled());
+    EXPECT_FALSE(Button("studyMaterialButton").isEnabled());
+    EXPECT_FALSE(Button("localSizeButton").isEnabled());
+    EXPECT_NE(Row("Air"), nullptr);
+    ClickAndAccept(QStringLiteral("fluidButton"), {{"fluid", 1}});
+    EXPECT_NE(Row("Water"), nullptr);
+    const int own = static_cast<int>(spark3d::simulation::FluidLibrary().size());
+    ClickAndAccept(QStringLiteral("fluidButton"), {{"fluid", own}, {"viscosity", 0.0}});
+    EXPECT_NE(Error().find("greater than 0"), std::string::npos) << Error();
+
+    ClickAndAccept(QStringLiteral("windButton"), {{"magnitude", -3.0}});
+    EXPECT_EQ(Error(), "The size must be greater than 0.");
+    AddOn(QStringLiteral("flowPressureButton"), Face(body, {-1, 0, 0}), {{"magnitude", 0.0}}); // An open end
+    ASSERT_NE(Row("Flow Pressure 1"), nullptr);
+    EXPECT_FALSE(Row("Flow Pressure 1")->icon(0).isNull());
+    Click(QStringLiteral("solveButton"));
+    EXPECT_FALSE(Error().empty()); // Nothing moves the fluid.
+
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    EXPECT_FALSE(Button("fluidButton").isEnabled());
+    EXPECT_FALSE(Button("windButton").isEnabled());
+}
+
 /// Tests that run CalculiX and draw what it finds.
 class DesktopSolveTest : public DesktopSimulationTest {
 protected:
@@ -235,6 +262,51 @@ TEST_F(DesktopSolveTest, VibrationOffersItsShapes) {
     QTest::qWait(200);
     EXPECT_TRUE(view->HasResult());
     Button("animateButton").click();
+}
+
+/// Tests that run OpenFOAM and draw what it finds.
+class DesktopFlowTest : public DesktopSolveTest {
+protected:
+    void SetUp() override {
+        if (!spark3d::simulation::FlowSolverIsInstalled()) {
+            GTEST_SKIP() << "OpenFOAM is not installed";
+        }
+        view = new spark3d::viewport::ViewportWidget;
+        workspace.AttachViewport(view);
+        workspace.show();
+    }
+
+    void Show(int place) {
+        auto& box = Choice("flowViewChoice");
+        box.setCurrentIndex(place);
+        emit box.activated(place);
+    }
+};
+
+TEST_F(DesktopFlowTest, ShowsTheFlowThroughABody) {
+    // The bar has no holes, so it is the fluid itself.
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 5}});
+    AddOn(QStringLiteral("flowSpeedButton"), Face(body, {-1, 0, 0}), {{"magnitude", 0.02}});
+    AddOn(QStringLiteral("flowPressureButton"), Face(body, {1, 0, 0}));
+    ClickAndAccept(QStringLiteral("meshSettingsButton"), {{"automaticSize", 0}, {"elementSize", 3.0}});
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    EXPECT_TRUE(view->HasResult());
+    EXPECT_TRUE(Choice("resultScaleChoice").isHidden());
+    EXPECT_FALSE(Choice("flowViewChoice").isHidden());
+    EXPECT_EQ(Choice("resultChoice").currentText(), "Speed");
+    Show(1); // Walls
+    EXPECT_EQ(Choice("resultChoice").currentText(), "Pressure");
+    EXPECT_TRUE(view->HasResult());
+    for (const int cut : {2, 3, 4}) {
+        Show(cut);
+        EXPECT_TRUE(view->HasResult()) << cut;
+    }
+    workspace.findChild<QSlider*>(QStringLiteral("flowCutSlider"))->setValue(20);
+    EXPECT_TRUE(view->HasResult());
+    const QByteArray page = Export(QStringLiteral("reportButton"), QStringLiteral("flow.html"));
+    EXPECT_TRUE(page.contains("Flow Speed 1"));
+    EXPECT_TRUE(page.contains("OpenFOAM"));
 }
 
 TEST_F(DesktopSolveTest, ReportIsAWebPageOrAPdf) {

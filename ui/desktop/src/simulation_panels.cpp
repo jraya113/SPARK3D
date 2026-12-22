@@ -26,7 +26,8 @@ using viewport::SelectionKind;
 namespace {
 
 constexpr double kLargest = 1.0e9;
-constexpr std::array kStudyKinds{StudyKind::Stress, StudyKind::Vibration, StudyKind::Buckling, StudyKind::Heat, StudyKind::HeatStress};
+constexpr std::array kStudyKinds{StudyKind::Stress, StudyKind::Vibration,  StudyKind::Buckling,
+                                 StudyKind::Heat,   StudyKind::HeatStress, StudyKind::Flow};
 constexpr std::array<Vec3, 6> kAxes{Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, -1, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}};
 
 QString Text(const std::string& text) {
@@ -63,6 +64,10 @@ Preset PresetOf(LoadKind kind) {
     case LoadKind::HeatFlow:
     case LoadKind::HeatSource: return {10.0, kLargest, 4};
     case LoadKind::Convection: return {10.0, 1.0e6, 3};
+    case LoadKind::Wind: return {10.0, 1.0e4, 4};
+    case LoadKind::FlowSpeed: return {1.0, 1.0e4, 5};
+    case LoadKind::FlowVolume: return {10.0, 1.0e7, 5};
+    case LoadKind::FlowPressure: return {0.0, 1.0e6, 6};
     }
     return {1.0, kLargest, 3};
 }
@@ -169,6 +174,7 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
         case StudyKind::Buckling: note->setText(tr("How much larger the loads may get before a slender body gives way.")); break;
         case StudyKind::Heat: note->setText(tr("How warm each place gets when temperatures no longer change.")); break;
         case StudyKind::HeatStress: note->setText(tr("The temperatures, and the stress that they and the loads cause.")); break;
+        case StudyKind::Flow: note->setText(tr("How a gas or a liquid flows around the body, or through its holes.")); break;
         }
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
@@ -215,8 +221,11 @@ void Simulation::OnNewStudy() {
     if (StudyPanel(study, true)) {
         const QString message = tr("Started %1 with the material %2. Add supports and loads, then press Simulate.")
                                     .arg(Text(study.name), Text(study.material.name));
+        const QString flowMessage = tr("Started %1 with %2. Add a wind, or a speed, volume or pressure at each hole, then press Simulate.")
+                                        .arg(Text(study.name), Text(study.fluid.name));
+        const bool flows = study.kind == StudyKind::Flow;
         const int next = study.id + 1;
-        Store(std::move(study), next, message);
+        Store(std::move(study), next, flows ? flowMessage : message);
     }
 }
 
@@ -326,6 +335,64 @@ void Simulation::OnMaterial() {
     Store(std::move(*study), 0, message);
 }
 
+void Simulation::OnFluid() {
+    auto study = CurrentStudy();
+    if (!study) {
+        return;
+    }
+    if (study->kind != StudyKind::Flow) {
+        workspace_.Refuse(tr("Only a flow study has a fluid. Start one with New Study."));
+        return;
+    }
+    auto& fluid = study->fluid;
+    const auto& library = simulation::FluidLibrary();
+    ParameterDialog panel(tr("Fluid"), &workspace_);
+    QStringList names;
+    int current = static_cast<int>(library.size());
+    for (const auto& known : library) {
+        if (known == fluid) {
+            current = static_cast<int>(names.size());
+        }
+        names << Text(known.name);
+    }
+    names << tr("My own values");
+    auto* choice = panel.AddChoice(QStringLiteral("fluid"), tr("Fluid:"), names);
+    choice->setCurrentIndex(current);
+    auto* name = panel.AddText(QStringLiteral("fluidName"), tr("Name:"), Text(fluid.name));
+    auto* density = panel.AddNumber(QStringLiteral("fluidDensity"), tr("Density:"), tr(" kg/m³"), fluid.densityKgM3, 0.0, 1.0e5, 4);
+    auto* viscosity = panel.AddNumber(QStringLiteral("viscosity"), tr("Viscosity:"), tr(" mPa s"), fluid.viscosityMPas, 0.0, 1.0e7, 6);
+    const auto own = [&]() { return choice->currentIndex() == names.size() - 1; };
+    const auto fill = [&]() {
+        if (!own()) {
+            const auto& known = library.at(static_cast<std::size_t>(choice->currentIndex()));
+            name->setText(Text(known.name));
+            density->setValue(known.densityKgM3);
+            viscosity->setValue(known.viscosityMPas);
+        }
+        for (QWidget* input : std::initializer_list<QWidget*>{name, density, viscosity}) {
+            input->setEnabled(own());
+        }
+    };
+    connect(choice, &QComboBox::currentIndexChanged, &panel, fill);
+    fill();
+    panel.SetCheck([&]() {
+        return density->value() > 0.0 && viscosity->value() > 0.0 ? QString() : tr("The density and the viscosity must be greater than 0.");
+    });
+    if (!panel.Run()) {
+        EndPanel();
+        return;
+    }
+    if (own()) {
+        const QString typed = name->text().trimmed();
+        fluid = {typed.isEmpty() ? tr("My own values").toStdString() : typed.toStdString(), density->value(), viscosity->value()};
+    } else {
+        fluid = library.at(static_cast<std::size_t>(choice->currentIndex()));
+    }
+    const QString message = tr("The study uses %1.").arg(Text(fluid.name));
+    EndPanel();
+    Store(std::move(*study), 0, message);
+}
+
 // --- Supports ---
 
 bool Simulation::SupportPanel(const Study& study, simulation::Support& support, bool isNew) {
@@ -428,13 +495,21 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
     // Tiny loads would vanish in the rounding of the field.
     auto* magnitude = panel.AddNumber(QStringLiteral("magnitude"), tr("Size:"), QStringLiteral(" ") + QString::fromUtf8(simulation::UnitOf(load.kind)),
                                       load.magnitude, -preset.largest, preset.largest, preset.decimals);
+    if (load.kind == LoadKind::Wind) {
+        panel.AddNote(QStringLiteral("loadNote"))->setText(tr("The direction is the one that the fluid flows to."));
+    } else if (load.kind == LoadKind::FlowSpeed || load.kind == LoadKind::FlowVolume) {
+        panel.AddNote(QStringLiteral("loadNote"))->setText(tr("Pick the flat face around the hole. A negative size lets the fluid out."));
+    } else if (load.kind == LoadKind::FlowPressure) {
+        panel.AddNote(QStringLiteral("loadNote"))->setText(tr("Pick the flat face around the hole. 0 is an open end."));
+    }
     QDoubleSpinBox* ambient = nullptr;
     if (load.kind == LoadKind::Convection) {
         ambient = panel.AddNumber(QStringLiteral("ambient"), tr("Air or liquid at:"), tr(" °C"), load.ambient, -273.15, 5000.0, 2);
     }
 
     const bool turning = load.kind == LoadKind::Moment || load.kind == LoadKind::Spin;
-    const bool needsDirection = turning || load.kind == LoadKind::Force || load.kind == LoadKind::Bearing || load.kind == LoadKind::Gravity;
+    const bool needsDirection = turning || load.kind == LoadKind::Force || load.kind == LoadKind::Bearing || load.kind == LoadKind::Gravity ||
+                                load.kind == LoadKind::Wind;
     const bool canFollowFace = turning || load.kind == LoadKind::Force;
     QComboBox* direction = nullptr;
     std::array<QDoubleSpinBox*, 3> parts{};
@@ -502,11 +577,11 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
                 return problem;
             }
         }
-        // Zero is a real temperature, but no real load.
-        if (now.kind != LoadKind::Temperature && now.magnitude == 0.0) {
+        // Zero is a real temperature and the pressure of an open end, but no real load.
+        if (now.kind != LoadKind::Temperature && now.kind != LoadKind::FlowPressure && now.magnitude == 0.0) {
             return tr("Enter a size other than 0.");
         }
-        if (now.kind == LoadKind::Convection && now.magnitude < 0.0) {
+        if ((now.kind == LoadKind::Convection || now.kind == LoadKind::Wind) && now.magnitude < 0.0) {
             return tr("The size must be greater than 0.");
         }
         if (now.kind == LoadKind::Temperature && now.magnitude < -273.15) {
@@ -544,7 +619,7 @@ void Simulation::OnLoad(LoadKind kind) {
     load.kind = kind;
     load.name = FreshName(study->loads, simulation::TitleOf(kind));
     load.magnitude = PresetOf(kind).value;
-    if (kind == LoadKind::Gravity || kind == LoadKind::Bearing) {
+    if (kind == LoadKind::Gravity || kind == LoadKind::Bearing || kind == LoadKind::Wind) {
         load.along = LoadDirection::Vector;
     }
     if (LoadPanel(*study, load, true)) {
@@ -594,6 +669,10 @@ bool Simulation::LocalSizePanel(const Study& study, simulation::LocalSize& local
 void Simulation::OnLocalSize() {
     auto study = CurrentStudy();
     if (!study) {
+        return;
+    }
+    if (study->kind == StudyKind::Flow) {
+        workspace_.Refuse(tr("Flow studies choose small elements at the walls by themselves. Use Mesh Settings to change them all."));
         return;
     }
     simulation::LocalSize local;

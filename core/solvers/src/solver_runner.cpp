@@ -410,6 +410,42 @@ std::filesystem::path DiscoverToolchainsRoot() {
     return std::filesystem::is_directory(candidate, ec) ? candidate : std::filesystem::path{};
 }
 
+#ifdef _WIN32
+/// Looks where the installer of OpenFOAM puts it unless the user chooses another folder. The
+/// folder of the programs is named, because a search through 30,000 files would take long.
+std::filesystem::path FindInstalledOpenFoam(const std::string& program) {
+    std::error_code ec;
+    const auto foldersIn = [&ec](const std::filesystem::path& parent) {
+        std::vector<std::filesystem::path> found;
+        for (std::filesystem::directory_iterator it(parent, ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->is_directory(ec)) {
+                found.push_back(it->path());
+            }
+        }
+        std::sort(found.rbegin(), found.rend()); // The newest version first
+        return found;
+    };
+    for (const wchar_t* variable : {L"APPDATA", L"ProgramData", L"ProgramFiles"}) {
+        std::wstring base(32768, L'\0');
+        const DWORD length = GetEnvironmentVariableW(variable, base.data(), static_cast<DWORD>(base.size()));
+        if (length == 0 || length >= base.size()) {
+            continue;
+        }
+        base.resize(length);
+        for (const auto& version : foldersIn(std::filesystem::path(base) / "ESI-OpenCFD" / "OpenFOAM")) {
+            for (const auto& root : foldersIn(version / "msys64" / "home" / "ofuser" / "OpenFOAM")) {
+                for (const auto& platform : foldersIn(root / "platforms")) {
+                    if (auto candidate = platform / "bin" / program; std::filesystem::is_regular_file(candidate, ec)) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+    }
+    return {};
+}
+#endif
+
 /// Resolves a solver program by name, or returns an empty path. The bare name is never passed
 /// on, because Windows would also look for it in the current folder.
 std::filesystem::path FindSolver(const std::string& name) {
@@ -525,7 +561,13 @@ std::filesystem::path SolverRunner::FindExecutable(
             return found;
         }
     }
-    return SearchPathEnv(name);
+    auto found = SearchPathEnv(name);
+#ifdef _WIN32
+    if (found.empty()) {
+        found = FindInstalledOpenFoam(name);
+    }
+#endif
+    return found;
 }
 
 SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
@@ -571,8 +613,7 @@ SolverRunResult SolverRunner::RunOpenFoam(const OpenFoamJob& job) {
             // Windows ends a program with this code when a library that it needs is missing.
             constexpr unsigned kLibraryMissing = 0xC0000135U;
             res.error = static_cast<unsigned>(res.exitCode) == kLibraryMissing
-                            ? "OpenFOAM cannot start, because Microsoft MPI is missing. Install it, or install OpenFOAM again "
-                              "with scripts/setup_tools.ps1, which sets it up to work without"
+                            ? "OpenFOAM cannot start, because Microsoft MPI is missing. Install it from Microsoft's download page"
                             : "OpenFOAM exited with code " + std::to_string(res.exitCode);
         }
         return res;

@@ -220,6 +220,43 @@ TEST(FlowMeshTest, PrismsFillTheSameSpace) {
     EXPECT_NEAR(area, kPi * 25.0, 0.05 * kPi * 25.0);
 }
 
+TEST(FlowViewTest, CutsAndLinesEndAtTheBox) {
+    // A square of 10 x 10 mm with the value x
+    const ColoredSurface square{{{0, 0, 0}, {10, 0, 0}, {10, 10, 0}, {0, 10, 0}}, {{0, 1, 2}, {0, 2, 3}}, {0.0, 10.0, 10.0, 0.0}};
+    kernel::BoundingBox box;
+    box.min = {2, -5, -1};
+    box.max = {6, 5, 1};
+    const auto cut = ClipTo(square, box);
+    ASSERT_EQ(cut.points.size(), cut.values.size());
+    double area = 0.0;
+    for (const auto& t : cut.triangles) {
+        const auto& a = cut.points[static_cast<std::size_t>(t[0])];
+        const auto& b = cut.points[static_cast<std::size_t>(t[1])];
+        const auto& c = cut.points[static_cast<std::size_t>(t[2])];
+        area += 0.5 * ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+    }
+    EXPECT_NEAR(area, 20.0, 1.0e-9);
+    for (std::size_t i = 0; i < cut.points.size(); ++i) {
+        EXPECT_NEAR(cut.values[i], cut.points[i].x, 1.0e-9);
+    }
+    box.min.x = 20.0;
+    box.max.x = 30.0;
+    EXPECT_TRUE(ClipTo(square, box).triangles.empty());
+
+    FlowLine line;
+    for (const double x : {0.0, 3.0, 4.0, 8.0, 5.0, 4.0, 1.0}) {
+        line.points.push_back({x, 0, 0});
+        line.speeds.push_back(x);
+        line.pressures.push_back(-x);
+    }
+    box.min.x = 2.0;
+    box.max.x = 6.0;
+    const auto parts = ClipTo(std::vector{line}, box);
+    ASSERT_EQ(parts.size(), 2U);
+    EXPECT_EQ(parts[0].speeds, (std::vector<double>{3.0, 4.0}));
+    EXPECT_EQ(parts[1].pressures, (std::vector<double>{-5.0, -4.0}));
+}
+
 TEST(FlowCaseTest, FilesHoldNoCodeAndNoPaths) {
     const auto pipe = Pipe(10.0, 14.0, 30.0);
     const auto space = SpaceInside(pipe, {{1, {FaceTowards(pipe, {0, 0, -1})}}, {2, {FaceTowards(pipe, {0, 0, 1})}}});

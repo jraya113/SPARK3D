@@ -51,13 +51,20 @@ struct ColoredSurface {
 /// Cuts through the fluid. `values` has one value for each node of the mesh.
 [[nodiscard]] ColoredSurface SliceFlow(const FlowMesh& mesh, const std::vector<double>& values, const kernel::Plane3& plane);
 
+/// The part of the surface inside the box.
+[[nodiscard]] ColoredSurface ClipTo(const ColoredSurface& surface, const kernel::BoundingBox& box);
+
 struct FlowLine {
     std::vector<kernel::Vec3> points;
-    std::vector<double> speeds; // m/s, at the points
+    std::vector<double> speeds;    // m/s, at the points
+    std::vector<double> pressures; // Pa, at the points
 };
 
 /// The ways that particles take which start in the fluid at `starts`, forward and backward.
 [[nodiscard]] std::vector<FlowLine> FlowLines(const FlowResult& result, const std::vector<kernel::Vec3>& starts);
+
+/// The parts of the lines inside the box. A line that leaves it and comes back becomes two.
+[[nodiscard]] std::vector<FlowLine> ClipTo(const std::vector<FlowLine>& lines, const kernel::BoundingBox& box);
 
 /// Places from which lines show the flow well: spread over the openings where the fluid comes in,
 /// or in front of the body.

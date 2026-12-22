@@ -189,7 +189,7 @@ kernel::Result<StudyResult> RunFlow(const RunRequest& request) {
         return Out::Failure(std::move(missing));
     }
     if (request.solver.empty() && !FlowSolverIsInstalled()) {
-        return Out::Failure("OpenFOAM, which calculates flows, is not installed");
+        return Out::Failure("OpenFOAM, which calculates flows, is not installed. The manual says how to get it, under Simulate");
     }
 
     stage(RunStage::Meshing);

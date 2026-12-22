@@ -155,7 +155,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build pkg-config curl zip unzip tar clang calculix-ccx \
+            ninja-build pkg-config curl zip unzip tar clang calculix-ccx openfoam \
             bison flex gperf gfortran \
             autoconf autoconf-archive automake libtool libltdl-dev linux-libc-dev \
             libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
