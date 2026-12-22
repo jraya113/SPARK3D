@@ -46,6 +46,7 @@ QuickVtkViewport::QuickVtkViewport(QQuickItem* parent)
 QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* renderWindow) {
     auto state = vtkSmartPointer<QuickVtkState>::New();
     state->renderer = vtkSmartPointer<vtkRenderer>::New();
+    viewport::UseDirectBlending(state->renderer);
     renderWindow->AddRenderer(state->renderer);
 
     state->scene = std::make_unique<viewport::ModelScene>(state->renderer);
