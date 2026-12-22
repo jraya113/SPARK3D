@@ -99,6 +99,14 @@ TEST(MaterialLibraryTest, HasAerospaceMetalsAndPlastics) {
     EXPECT_NEAR(plastic.expansion.value_or(0), 117.0e-6, 1.0e-6);
 }
 
+TEST(MaterialLibraryTest, SaysWhichValuesAreOnlyTypical) {
+    for (const auto& m : Library()) {
+        if (m.source.find("agentcad") != std::string::npos) {
+            EXPECT_NE(m.note.find("typical"), std::string::npos) << m.name;
+        }
+    }
+}
+
 TEST(MaterialLibraryTest, MostMetalsAndWoodsCanBeStudied) {
     int metals = 0, stiff = 0, heat = 0, woods = 0, woodHeat = 0;
     for (const auto& m : Library()) {
