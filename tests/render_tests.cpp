@@ -2,6 +2,7 @@
 #include "spark3d/render/renderer.hpp"
 #include "spark3d/render/shape_mesh.hpp"
 
+#include "denoiser.hpp"
 #include "environment.hpp"
 #include "geometry.hpp"
 #include "smoothing.hpp"
@@ -164,7 +165,13 @@ TEST(RenderMesh, NormalsPointOutwards) {
 
 TEST(RenderGeometry, FindsTheSameTriangleAsTryingAll) {
     const std::vector<std::shared_ptr<const Mesh>> meshes{Ball(), Box("box", {5.0, 5.0, 0.0})};
+    // With Embree, and with the tree that takes its place on tablets.
     const Geometry geometry(meshes);
+    const Geometry own(meshes, true);
+    EXPECT_FALSE(own.UsesEmbree());
+#ifdef SPARK3D_HAS_EMBREE
+    EXPECT_TRUE(geometry.UsesEmbree());
+#endif
     std::mt19937 random(7);
     std::uniform_real_distribution<float> place(-30.0F, 30.0F);
     int found = 0;
@@ -187,13 +194,18 @@ TEST(RenderGeometry, FindsTheSameTriangleAsTryingAll) {
                 }
             }
         }
-        const Hit hit = geometry.FirstHit(ray, std::numeric_limits<float>::max());
-        EXPECT_EQ(geometry.IsBlocked(ray, std::numeric_limits<float>::max()), hit.found);
-        if (nearest < 1.0e30F) {
-            ++found;
-            EXPECT_NEAR(hit.distance, nearest, 1.0e-2F);
-        } else {
-            EXPECT_FALSE(hit.found);
+        found += nearest < 1.0e30F ? 1 : 0;
+        for (const Geometry* tree : {&geometry, &own}) {
+            const Hit hit = tree->FirstHit(ray, std::numeric_limits<float>::max());
+            EXPECT_EQ(tree->IsBlocked(ray, std::numeric_limits<float>::max()), hit.found);
+            if (nearest < 1.0e30F) {
+                EXPECT_NEAR(hit.distance, nearest, 1.0e-2F);
+                const auto spot = tree->PlaceOf(ray, hit);
+                EXPECT_GT(std::abs(Dot(spot.normal, spot.flatNormal)), 0.9F);
+                EXPECT_FALSE(tree->IsBlocked(ray, nearest * 0.99F));
+            } else {
+                EXPECT_FALSE(hit.found);
+            }
         }
     }
     EXPECT_GT(found, 50);
@@ -389,27 +401,52 @@ TEST(RenderPicture, ParallelViewShowsTheChosenHeight) {
     EXPECT_FALSE(PickInPicture(scene, camera, 1.0, 0.5, 0.24).has_value());
 }
 
-TEST(RenderSmoothing, RemovesGrainButKeepsBorders) {
-    constexpr int kWidth = 64;
-    constexpr int kHeight = 32;
+namespace {
+
+constexpr int kGrainWidth = 64;
+constexpr int kGrainHeight = 32;
+
+/// Two gray halves with grain.
+std::vector<PixelFacts> GrainyHalves() {
     std::vector<PixelFacts> pixels;
     std::mt19937 random(5);
     std::normal_distribution<float> grain(0.0F, 0.1F);
-    for (int y = 0; y < kHeight; ++y) {
-        for (int x = 0; x < kWidth; ++x) {
-            const float light = (x < kWidth / 2 ? 0.4F : 0.8F) + grain(random);
-            pixels.push_back({{light, light, light}, 0.01F, {1.0F, 1.0F, 1.0F}, {x < kWidth / 2 ? 1.0F : 0.0F, 0.0F, x < kWidth / 2 ? 0.0F : 1.0F}});
+    for (int y = 0; y < kGrainHeight; ++y) {
+        for (int x = 0; x < kGrainWidth; ++x) {
+            const bool left = x < kGrainWidth / 2;
+            const float light = (left ? 0.4F : 0.8F) + grain(random);
+            pixels.push_back({{light, light, light}, 0.01F, {1.0F, 1.0F, 1.0F}, {left ? 1.0F : 0.0F, 0.0F, left ? 0.0F : 1.0F}});
         }
     }
-    RemoveGrain(pixels, kWidth, kHeight);
+    return pixels;
+}
+
+double GrainOf(const std::vector<PixelFacts>& pixels) {
     double error = 0.0;
-    for (int y = 0; y < kHeight; ++y) {
-        for (int x = 0; x < kWidth; ++x) {
-            const double off = static_cast<double>(pixels[static_cast<std::size_t>(y * kWidth + x)].light.x) - (x < kWidth / 2 ? 0.4 : 0.8);
-            error += off * off;
-        }
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
+        const double off = static_cast<double>(pixels[i].light.x) - (i % kGrainWidth < kGrainWidth / 2 ? 0.4 : 0.8);
+        error += off * off;
     }
-    EXPECT_LT(std::sqrt(error / (kWidth * kHeight)), 0.03);
+    return std::sqrt(error / static_cast<double>(pixels.size()));
+}
+
+} // namespace
+
+TEST(RenderSmoothing, RemovesGrainButKeepsBorders) {
+    auto pixels = GrainyHalves();
+    RemoveGrain(pixels, kGrainWidth, kGrainHeight);
+    EXPECT_LT(GrainOf(pixels), 0.03);
+}
+
+TEST(RenderSmoothing, DenoiserRemovesGrainButKeepsBorders) {
+    auto pixels = GrainyHalves();
+#ifdef SPARK3D_HAS_DENOISER
+    ASSERT_TRUE(Denoise(pixels, kGrainWidth, kGrainHeight));
+    EXPECT_LT(GrainOf(pixels), 0.03);
+#else
+    EXPECT_FALSE(Denoise(pixels, kGrainWidth, kGrainHeight));
+    EXPECT_GT(GrainOf(pixels), 0.09); // Left alone
+#endif
 }
 
 TEST(RenderSmoothing, RemovesSingleBrightDots) {

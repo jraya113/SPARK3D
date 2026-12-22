@@ -59,6 +59,22 @@ if(TARGET spark3d_aerodynamics_program)
     set(SPARK3D_AERODYNAMICS_PROGRAM "$<TARGET_FILE:spark3d_aerodynamics_program>")
 endif()
 
+# Open Image Denoise loads the part for the processor by itself, so nothing else names that file.
+set(SPARK3D_DENOISER_PART "")
+if(TARGET OpenImageDenoise)
+    file(GLOB SPARK3D_DENOISER_PART
+        "${SPARK3D_DENOISER_DIR}/OpenImageDenoise_device_cpu.dll"
+        "${SPARK3D_DENOISER_DIR}/libOpenImageDenoise_device_cpu.so.*")
+    if(NOT SPARK3D_DENOISER_PART)
+        message(FATAL_ERROR "Open Image Denoise has no part for the processor in ${SPARK3D_DENOISER_DIR}")
+    endif()
+    install(FILES ${SPARK3D_DENOISER_PART} DESTINATION "${SPARK3D_LIB_DIR}")
+    get_filename_component(_denoiser_doc "${SPARK3D_DENOISER_DIR}/../doc" ABSOLUTE)
+    install(FILES "${_denoiser_doc}/LICENSE.txt" DESTINATION "licenses" RENAME "oidn.txt")
+    install(FILES "${_denoiser_doc}/third-party-programs.txt" DESTINATION "licenses" RENAME "oidn-parts.txt")
+    install(FILES "${_denoiser_doc}/third-party-programs-oneTBB.txt" DESTINATION "licenses" RENAME "oidn-onetbb.txt")
+endif()
+
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" CONTENT
 "[Paths]
 Prefix = @_spark3d_qt_conf_prefix@

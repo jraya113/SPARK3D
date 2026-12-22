@@ -123,6 +123,37 @@
         }
       }
     },
+    "oidn": {
+      "version": "2.5.1",
+      "upstreamTag": "v2.5.1",
+      "description": "Intel Open Image Denoise, which takes the grain out of rendered pictures. The app links it and brings the parts for the processor along",
+      "homepage": "https://www.openimagedenoise.org/",
+      "sourceReference": {
+        "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.src.tar.gz"
+      },
+      "platforms": {
+        "windows-x64": {
+          "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.x64.windows.zip",
+          "archiveName": "oidn-2.5.1.x64.windows.zip",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "f11f91bc072a5e3a564515724cb72ab8fcfbc445c84a84c197ff9b16cc01396f"
+          },
+          "expectedSubdir": "oidn/2.5.1",
+          "verifyFile": "oidn-2.5.1.x64.windows/bin/OpenImageDenoise.dll"
+        },
+        "linux-x64": {
+          "url": "https://github.com/RenderKit/oidn/releases/download/v2.5.1/oidn-2.5.1.x86_64.linux.tar.gz",
+          "archiveName": "oidn-2.5.1.x86_64.linux.tar.gz",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "743c3e2aff8c220d5d70fe6cb970fb3d36f2702d2693c61d1d148e404cf37cd6"
+          },
+          "expectedSubdir": "oidn/2.5.1",
+          "verifyFile": "oidn-2.5.1.x86_64.linux/lib/libOpenImageDenoise.so"
+        }
+      }
+    },
     "openfoam": {
       "version": "v2512",
       "upstreamTag": "OpenFOAM-v2512",

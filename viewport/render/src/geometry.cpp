@@ -16,7 +16,9 @@ Vec3f Least(const Vec3f& a, const Vec3f& b) { return {std::min(a.x, b.x), std::m
 Vec3f Most(const Vec3f& a, const Vec3f& b) { return {std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z)}; }
 float Part(const Vec3f& a, int axis) { return axis == 0 ? a.x : axis == 1 ? a.y : a.z; }
 
-struct Box {
+} // namespace
+
+struct Geometry::Box {
     Vec3f low{kFar, kFar, kFar};
     Vec3f high{-kFar, -kFar, -kFar};
 
@@ -34,6 +36,8 @@ struct Box {
     }
 };
 
+namespace {
+
 /// Where the ray enters the box, or kFar when it misses.
 float Enter(const Vec3f& low, const Vec3f& high, const Vec3f& from, const Vec3f& inverse, float limit) {
     const float x0 = (low.x - from.x) * inverse.x;
@@ -49,13 +53,13 @@ float Enter(const Vec3f& low, const Vec3f& high, const Vec3f& from, const Vec3f&
 
 } // namespace
 
-Geometry::Geometry(std::vector<std::shared_ptr<const Mesh>> meshes) : meshes_(std::move(meshes)) {
+Geometry::Geometry(std::vector<std::shared_ptr<const Mesh>> meshes, bool ownTree) : meshes_(std::move(meshes)) {
     for (std::uint32_t m = 0; m < meshes_.size(); ++m) {
         for (std::uint32_t t = 0; t < meshes_[m]->triangles.size(); ++t) {
             sources_.push_back({m, t});
         }
     }
-    Build();
+    Build(ownTree);
 }
 
 bool Geometry::Shows(const std::vector<Object>& objects) const {
@@ -63,7 +67,7 @@ bool Geometry::Shows(const std::vector<Object>& objects) const {
                       [](const Object& object, const auto& mesh) { return object.mesh == mesh; });
 }
 
-void Geometry::Build() {
+void Geometry::Build(bool ownTree) {
     const auto count = static_cast<std::uint32_t>(sources_.size());
     if (count == 0) {
         return;
@@ -84,8 +88,36 @@ void Geometry::Build() {
 
     std::vector<std::uint32_t> order(count);
     std::iota(order.begin(), order.end(), 0U);
+    if (!ownTree) {
+        std::vector<std::array<Vec3f, 3>> corners(count);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const Mesh& mesh = *meshes_[sources_[i].mesh];
+            const auto& triangle = mesh.triangles[sources_[i].triangle];
+            corners[i] = {mesh.positions[triangle[0]], mesh.positions[triangle[1]], mesh.positions[triangle[2]]};
+        }
+        fast_ = RayTree::Make(corners);
+    }
+    if (!fast_) {
+        SortIntoNodes(boxes, middles, order);
+    }
+
+    std::vector<Source> sorted(count);
+    triangles_.resize(count);
+    for (std::uint32_t i = 0; i < count; ++i) {
+        sorted[i] = sources_[order[i]];
+        const Mesh& mesh = *meshes_[sorted[i].mesh];
+        const auto& corners = mesh.triangles[sorted[i].triangle];
+        const Vec3f a = mesh.positions[corners[0]];
+        triangles_[i] = {a, mesh.positions[corners[1]] - a, mesh.positions[corners[2]] - a};
+    }
+    sources_ = std::move(sorted);
+}
+
+/// Splits the triangles in two again and again, where rays have the least work.
+void Geometry::SortIntoNodes(const std::vector<Box>& boxes, const std::vector<Vec3f>& middles, std::vector<std::uint32_t>& order) {
+    const auto count = static_cast<std::uint32_t>(order.size());
     nodes_.reserve(2U * static_cast<std::size_t>(count));
-    nodes_.push_back({whole.low, 0, whole.high, count});
+    nodes_.push_back({low_, 0, high_, count});
     std::vector<std::pair<std::uint32_t, int>> todo{{0U, 0}};
     while (!todo.empty()) {
         const auto [index, depth] = todo.back();
@@ -166,17 +198,6 @@ void Geometry::Build() {
         nodes_[index].first = child;
         nodes_[index].count = 0;
     }
-
-    std::vector<Source> sorted(count);
-    triangles_.resize(count);
-    for (std::uint32_t i = 0; i < count; ++i) {
-        sorted[i] = sources_[order[i]];
-        const Mesh& mesh = *meshes_[sorted[i].mesh];
-        const auto& corners = mesh.triangles[sorted[i].triangle];
-        const Vec3f a = mesh.positions[corners[0]];
-        triangles_[i] = {a, mesh.positions[corners[1]] - a, mesh.positions[corners[2]] - a};
-    }
-    sources_ = std::move(sorted);
 }
 
 template <bool Any>
@@ -254,11 +275,11 @@ Hit Geometry::Trace(const Ray& ray, float limit) const {
 }
 
 Hit Geometry::FirstHit(const Ray& ray, float limit) const {
-    return Trace<false>(ray, limit);
+    return fast_ ? fast_->FirstHit(ray, limit) : Trace<false>(ray, limit);
 }
 
 bool Geometry::IsBlocked(const Ray& ray, float limit) const {
-    return Trace<true>(ray, limit).found;
+    return fast_ ? fast_->IsBlocked(ray, limit) : Trace<true>(ray, limit).found;
 }
 
 Geometry::Place Geometry::PlaceOf(const Ray& ray, const Hit& hit) const {
@@ -288,7 +309,7 @@ EdgeRounding::EdgeRounding(const Geometry& geometry, const std::vector<Object>& 
         for (const auto& edge : objects[m].mesh->sharpEdges) {
             const int steps = 1 + static_cast<int>(Length(edge.to - edge.from) / cell_);
             for (int i = 0; i < steps; ++i) {
-                Box box;
+                Geometry::Box box;
                 box.Add(Mix(edge.from, edge.to, static_cast<float>(i) / static_cast<float>(steps)));
                 box.Add(Mix(edge.from, edge.to, static_cast<float>(i + 1) / static_cast<float>(steps)));
                 const Vec3f margin{radius_, radius_, radius_};
