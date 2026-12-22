@@ -19,13 +19,17 @@ bool CopyContents(QFile& from, QFile& to) {
     if (!from.open(QIODevice::ReadOnly) || !to.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
         return false;
     }
+    qint64 written = 0;
     while (!from.atEnd()) {
         const QByteArray part = from.read(1 << 20);
         if (part.isEmpty() || to.write(part) != part.size()) {
             return false;
         }
+        written += part.size();
     }
-    return to.flush();
+    // Android can open a picked file without emptying it, which would leave the end of a longer
+    // old version behind.
+    return to.flush() && (to.size() <= written || to.resize(written));
 }
 
 } // namespace

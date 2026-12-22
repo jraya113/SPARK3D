@@ -17,8 +17,15 @@ on:
   push:
     branches: [main, claude/android-build]
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      ANDROID_KEYSTORE_BASE64:
+        required: false
+      ANDROID_KEYSTORE_PASSWORD:
+        required: false
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -74,7 +81,7 @@ jobs:
 
       - name: Build dependencies
         run: |
-          cmake --preset android-arm64-release -DVCPKG_INSTALL_OPTIONS=--clean-after-build
+          cmake --preset android-arm64-release
           cmake --build "$BUILD_DIR" --target spark3d_ext_libslvs
 
       - name: Check for new packages
@@ -106,13 +113,80 @@ jobs:
           cmake --build "$BUILD_DIR" --target spark3d_app -- -k 0
           cmake --build "$BUILD_DIR" --target spark3d_app_make_apk
 
-      - name: Collect the app
+      # Android only installs signed apps, and only updates an app signed with the same key. The key
+      # is a PKCS12 file kept in the repository's secrets. Without it, a test key made here is used:
+      # that app installs, but a later one cannot replace it.
+      - name: Sign the app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          key="$RUNNER_TEMP/spark3d.p12"
+          trap 'rm -f "$key"' EXIT
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            base64 -d <<< "$KEYSTORE_BASE64" > "$key"
+          else
+            echo "::notice::No signing key is set up, so this app has a throwaway test key."
+            export KEYSTORE_PASSWORD="test-key"
+            keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD \
+              -alias spark3d -keyalg RSA -keysize 3072 -validity 30 -dname "CN=SPARK3D test"
+          fi
+          built="$(find "$BUILD_DIR" -path '*/outputs/apk/*' -name '*.apk')"
+          [ "$(wc -l <<< "$built")" = 1 ] || { echo "::error::Expected one app file, found: $built"; exit 1; }
           mkdir -p apk
-          find "$BUILD_DIR" -name '*.apk' -exec ls -l {} \; -exec cp {} apk/ \;
+          "$tools/zipalign" -f -P 16 4 "$built" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:KEYSTORE_PASSWORD \
+            --out apk/SPARK3D-android-arm64.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --print-certs apk/SPARK3D-android-arm64.apk
+          ls -l apk
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-arm64
           path: apk/*.apk
           if-no-files-found: error
+
+  try-app:
+    name: Start the app on an emulator
+    needs: apk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # The emulator needs an x86-64 image here, and this one also runs arm64 apps.
+      IMAGE: system-images;android-33;google_apis;x86_64
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name android-arm64 --dir apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Start a tablet emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null || true
+          echo no | avdmanager create avd --name tablet --package "$IMAGE" --device pixel_c
+          nohup emulator -avd tablet -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          timeout 600 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done'
+
+      - name: Start the app and take a screenshot
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          mkdir -p shots
+          adb install -g apk/*.apk
+          adb logcat -c
+          adb shell am start -W -n org.spark3d.app/org.qtproject.qt.android.bindings.QtActivity
+          sleep 60
+          adb exec-out screencap -p > shots/started.png
+          adb logcat -d > shots/logcat.txt
+          grep -E 'org.spark3d.app|libspark3d|FATAL|DEBUG  *:|vtk|QML|qml' shots/logcat.txt | tail -n 80
+          adb shell pidof org.spark3d.app
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-screenshots
+          path: |
+            shots/
+            emulator.log

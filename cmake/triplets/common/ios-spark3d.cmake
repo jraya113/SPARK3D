@@ -4,7 +4,7 @@ set(VCPKG_LIBRARY_LINKAGE static)
 set(VCPKG_BUILD_TYPE release)
 
 set(VCPKG_CMAKE_SYSTEM_NAME iOS)
-set(VCPKG_OSX_DEPLOYMENT_TARGET 18.0)
+set(VCPKG_OSX_DEPLOYMENT_TARGET 17.0)
 
 if(PORT MATCHES "^(vtk|opencascade)$")
     # VTK is built with the ready-made Qt libraries, and Open CASCADE looks for all that VTK uses.

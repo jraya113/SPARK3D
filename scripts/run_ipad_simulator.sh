@@ -7,13 +7,16 @@ set -euo pipefail
 app="$1"
 out="$2"
 bundle="org.spark3d.app"
-runtime="iOS-18-5"
 mkdir -p "$out"
 
-device="$(xcrun simctl list devices available --json |
-  jq -r --arg rt "$runtime" '.devices | to_entries[] | select(.key | endswith($rt)) | .value[]
-    | select(.name | startswith("iPad Pro 11-inch")) | .udid' | head -n 1)"
-[ -n "$device" ] || { echo "No simulated iPad with $runtime"; exit 1; }
+# The oldest system there is, and on it the oldest iPad that still gets it.
+runtime="$(xcrun simctl list runtimes --json |
+  jq -r '[.runtimes[] | select(.isAvailable and .platform == "iOS")]
+    | sort_by(.version | split(".") | map(tonumber)) | .[0].identifier')"
+types=com.apple.CoreSimulator.SimDeviceType
+device="$(xcrun simctl create spark3d-old "$types.iPad--6th-generation-" "$runtime" 2> /dev/null ||
+  xcrun simctl create spark3d "$types.iPad-10th-generation" "$runtime")"
+echo "Simulated iPad: $(xcrun simctl list devices | grep "$device") on $runtime"
 
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b
@@ -33,4 +36,5 @@ if [ "$status" -ne 0 ]; then
   cp "$HOME"/Library/Logs/DiagnosticReports/SPARK3D* "$out/" 2>/dev/null || true
 fi
 xcrun simctl shutdown "$device"
+xcrun simctl delete "$device"
 exit "$status"

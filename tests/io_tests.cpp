@@ -1,5 +1,6 @@
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "text_parsing.hpp"
 
 #include <gtest/gtest.h>
 
@@ -555,5 +556,18 @@ TEST(IoTest, Hlr2dDrawingsSvgPdfDxfAnd3dPdfExport) {
     EXPECT_TRUE(pdfBytes.starts_with("%PDF-"));
     EXPECT_NE(pdfBytes.find("/3D"), std::string::npos);
 }
+
+#if !defined(_WIN32)
+TEST(TextParsingTest, NumbersReadTheSameOnTablets) {
+    using spark3d::io::detail::ParseDouble;
+    using spark3d::io::detail::ParseDoubleWithStrtod;
+    for (const char* text : {"0", "-0.5", "12.75", ".5", "5.", "1e3", "-2.5E-4", "0.1", "1.7976931348623157e308",
+                             "123456789.123456789", "1e999", "1e-999", "", "-", "--1", "1.2.3", "1e", "1,5",
+                             " 1", "1 ", "0x10", "nan", "inf", "1a"}) {
+        EXPECT_EQ(ParseDoubleWithStrtod(text), ParseDouble(text)) << '"' << text << '"';
+    }
+    EXPECT_EQ(ParseDouble("+1"), 1.0);
+}
+#endif
 
 } // namespace

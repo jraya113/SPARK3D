@@ -33,10 +33,7 @@
       "name": "gmsh",
       "platform": "!(android | ios)"
     },
-    {
-      "name": "lib3mf",
-      "platform": "!android"
-    },
+    "lib3mf",
     "libharu",
     "exprtk",
     "nlohmann-json",

@@ -188,9 +188,10 @@ void DesktopWorkspace::OnOpen() {
 
 bool DesktopWorkspace::OpenFile(const QString& file) {
     const QFileInfo info(file);
-    const bool isOwn = info.suffix().compare(QStringLiteral("spark3d"), Qt::CaseInsensitive) == 0;
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     const PickedFile picked(file);
+    // Android's file addresses have no extension, but the copy is named like the file.
+    const bool isOwn = picked.ReadablePath().endsWith(QStringLiteral(".spark3d"), Qt::CaseInsensitive);
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
     const auto state = isOwn ? document::LoadDocument(ToPath(picked.ReadablePath()))
                              : ImportFile(picked.ReadablePath());
     const auto loaded = state ? session_.LoadState(state.value) : document::CommandResult::Failure("Open", state.error);

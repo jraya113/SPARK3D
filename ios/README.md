@@ -1,6 +1,6 @@
 # SPARK3D on iPad
 
-The iPad app is the tablet interface (`/ui/tablet`) on the same C++ core as the desktop. It needs an iPad with iPadOS 18 or later, the oldest version that Qt 6.12 supports.
+The iPad app is the tablet interface (`/ui/tablet`) on the same C++ core as the desktop. It needs an iPad with iPadOS 17 or later. It is built with Qt 6.11, because Qt 6.12 needs iPadOS 18, which older iPads such as the 6th generation do not get.
 
 This folder holds what only the iPad needs: `Info.plist.in`, the app icon, and `app-icon.svg`, from which the icon was made.
 
@@ -23,7 +23,7 @@ With a free account the app runs for 7 days and must then be installed again. Si
 
 ## Build it on a Mac
 
-Install Xcode 26, and Qt for iOS and for macOS in the version that `tools-manifest.json` pins. Set `QT_IOS_DIR`, `QT_HOST_PATH` and `VCPKG_ROOT`, then run:
+Install Xcode 26, and Qt for iOS and for macOS in the version that `tools-manifest.json` pins for `ios`. Set `QT_IOS_DIR`, `QT_HOST_PATH` and `VCPKG_ROOT`, then run:
 
 ```sh
 cmake --preset ios-device -DSPARK3D_IOS_TEAM_ID=<your Apple team>
