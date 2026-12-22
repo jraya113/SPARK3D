@@ -241,20 +241,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.sweep", &DesktopWorkspace::OnSweep},
         {"model.loft", &DesktopWorkspace::OnLoft},
         {"model.rib", &DesktopWorkspace::OnRib},
-        {"model.hole", &DesktopWorkspace::OnHoleWizard},
-        {"model.fillet", &DesktopWorkspace::OnFilletSelected},
-        {"model.chamfer", &DesktopWorkspace::OnChamferSelected},
-        {"model.shell", &DesktopWorkspace::OnShellSelected},
-        {"model.draft", &DesktopWorkspace::OnDraft},
-        {"model.thread", &DesktopWorkspace::OnThread},
-        {"model.offset_face", &DesktopWorkspace::OnPushPullSelected},
         {"model.delete_heal", &DesktopWorkspace::OnDeleteFaceHeal},
-        {"model.work_plane", &DesktopWorkspace::OnWorkPlane},
-        {"model.work_axis", &DesktopWorkspace::OnWorkAxis},
-        {"model.work_point", &DesktopWorkspace::OnWorkPoint},
-        {"model.pattern_rect", &DesktopWorkspace::OnRectangularPattern},
-        {"model.pattern_circ", &DesktopWorkspace::OnCircularPattern},
-        {"model.mirror", &DesktopWorkspace::OnMirror},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
         {"asm.joint", &DesktopWorkspace::OnJoint},
@@ -292,14 +279,17 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
             return;
         }
     }
+    if (id.starts_with("model.") || id.starts_with("asm.") || id == "sketch.on_face") {
+        ShowHome(false);
+        lastCommand_ = QString::fromStdString(id);
+    }
+    if (RunFeatureCommand(id)) {
+        return;
+    }
     const auto command = kCommands.find(id);
     if (command == kCommands.end()) {
         Refuse(id.starts_with("sketch.") ? tr("Start a sketch first.") : tr("This command is not available yet."));
         return;
-    }
-    if (id.starts_with("model.") || id.starts_with("asm.") || id == "sketch.on_face") {
-        ShowHome(false);
-        lastCommand_ = QString::fromStdString(id);
     }
     (this->*command->second)();
 }

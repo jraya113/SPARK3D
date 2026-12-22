@@ -1,0 +1,375 @@
+// The panels of the modeling commands, and the feature history in the model browser.
+#include "desktop_test_fixture.hpp"
+#include "sketch_model_fixture.hpp"
+
+#include <QDropEvent>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMimeData>
+
+namespace {
+
+using spark3d::document::StandardPlane;
+using spark3d::tests::Drawing;
+namespace param = spark3d::document::param;
+
+class DesktopFeatureTest : public DesktopWorkspaceTest {
+protected:
+    DesktopFeatureTest() {
+        workspace.resize(1360, 800);
+        workspace.show();
+        QApplication::processEvents();
+    }
+
+    std::string Add(const FeatureNode& f) {
+        const auto result = session.AddFeature(f);
+        EXPECT_TRUE(result.ok) << result.error;
+        workspace.RefreshFromDocument();
+        return result.ok ? result.affectedFeatureIds.at(0) : std::string();
+    }
+
+    std::string AddSketch(const std::string& name, const Drawing& drawing, StandardPlane plane = StandardPlane::XY,
+                          double offset = 0.0) {
+        FeatureNode f;
+        f.type = FeatureType::Sketch;
+        f.name = name;
+        f.sketch = std::make_shared<const spark3d::document::SketchData>(drawing.Data());
+        f.parameters = {{param::kPlane, static_cast<double>(plane)}, {param::kOffset, offset}};
+        return Add(f);
+    }
+
+    /// Double-clicks a feature in the browser and hands the panel to `use`, which has to close it.
+    void Edit(const std::string& name, const std::function<void(QDialog&)>& use) {
+        auto* row = Row(name);
+        ASSERT_NE(row, nullptr) << name;
+        bool sawPanel = false;
+        QTimer::singleShot(0, [&]() {
+            if (auto* panel = OpenDialog()) {
+                sawPanel = true;
+                use(*panel);
+            }
+        });
+        emit workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))->itemDoubleClicked(row, 0);
+        QApplication::processEvents();
+        EXPECT_TRUE(sawPanel) << status;
+        EXPECT_TRUE(session.EditedFeatureId().empty());
+    }
+
+    static void Pick(QDialog& panel, const char* field) {
+        auto* button = panel.findChild<QToolButton*>(QString::fromLatin1(field));
+        ASSERT_NE(button, nullptr) << field;
+        button->click();
+    }
+
+    static void Type(QDialog& panel, const char* field, const QString& text) {
+        auto* box = panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(field));
+        ASSERT_NE(box, nullptr) << field;
+        box->selectAll();
+        QTest::keyClicks(box, text);
+    }
+
+    static void CheckInList(QDialog& panel, const char* list, const std::string& name) {
+        auto* items = panel.findChild<QListWidget*>(QString::fromLatin1(list));
+        ASSERT_NE(items, nullptr) << list;
+        const auto found = items->findItems(QString::fromStdString(name), Qt::MatchExactly);
+        ASSERT_EQ(found.size(), 1) << name;
+        found.front()->setCheckState(Qt::Checked);
+    }
+
+    /// Drops a row of the browser onto the upper half of another one.
+    void Drag(const std::string& what, const std::string& onto) {
+        auto* browser = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"));
+        QApplication::processEvents();
+        browser->setCurrentItem(Row(what));
+        const QRect place = browser->visualItemRect(Row(onto));
+        QMimeData data;
+        data.setData(QStringLiteral("application/x-qabstractitemmodeldatalist"), {});
+        QDropEvent drop(QPointF(place.center().x(), place.top() + 2), Qt::MoveAction, &data, Qt::LeftButton, Qt::NoModifier);
+        // Qt drops nothing that was not dragged from the tree itself, so hand it over directly.
+        EXPECT_TRUE(static_cast<QObject&>(workspace).eventFilter(browser->viewport(), &drop));
+        QApplication::processEvents();
+    }
+
+    std::vector<std::string> Names() const {
+        std::vector<std::string> names;
+        for (const auto& f : session.ListFeatures()) {
+            names.push_back(f.name);
+        }
+        return names;
+    }
+
+    std::string EdgeWhere(const std::string& body, const std::function<bool(const spark3d::kernel::EdgeInfo&)>& test) {
+        for (const auto& e : session.ListEdges(body)) {
+            if (test(e.info)) {
+                return e.id;
+            }
+        }
+        ADD_FAILURE() << "no such edge";
+        return {};
+    }
+};
+
+TEST_F(DesktopFeatureTest, AnExtrusionIsEditedInOneUndoStep) {
+    AddSketch("Base", Drawing().Rect({0, 0}, {20, 10}));
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 5}});
+    ExpectAdded(FeatureType::ExtrudeSketch, 2);
+    const auto body = LastBody();
+    EXPECT_NEAR(Volume(body), 1000.0, 1.0e-6);
+
+    Edit("Extrude1", [&](QDialog& panel) {
+        EXPECT_TRUE(session.ListBodies().empty()); // As the feature found the model
+        EXPECT_DOUBLE_EQ(panel.findChild<QDoubleSpinBox*>(QStringLiteral("distance"))->value(), 5.0);
+        Accept(panel, {{"distance", 8}, {"side", 3}, {"distance2", 2}});
+    });
+    EXPECT_NEAR(Volume(body), 2000.0, 1.0e-6) << status;
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(Volume(body), 1000.0, 1.0e-6);
+
+    const auto content = session.ContentId();
+    Edit("Extrude1", [&](QDialog& panel) {
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("distance"))->setValue(50.0);
+        panel.reject();
+    });
+    EXPECT_EQ(session.ContentId(), content);
+    EXPECT_NEAR(Volume(body), 1000.0, 1.0e-6);
+}
+
+TEST_F(DesktopFeatureTest, AFieldTakesFormulasAndFollowsTheirParameters) {
+    ASSERT_TRUE(session.SetGlobalParameter("width", "12").ok);
+    AddSketch("Base", Drawing().Rect({0, 0}, {10, 10}));
+    ClickAndUse(QStringLiteral("extrudeButton"), [&](QDialog& panel) {
+        Type(panel, "distance", QStringLiteral("width / 2"));
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::ExtrudeSketch, 2);
+    EXPECT_NEAR(Volume(LastBody()), 600.0, 1.0e-6);
+    ASSERT_TRUE(session.SetGlobalParameter("width", "40").ok);
+    EXPECT_NEAR(Volume(LastBody()), 2000.0, 1.0e-6);
+
+    workspace.RefreshFromDocument();
+    Edit("Extrude1", [&](QDialog& panel) {
+        const auto* box = panel.findChild<QDoubleSpinBox*>(QStringLiteral("distance"));
+        EXPECT_EQ(box->text(), QStringLiteral("width / 2 = 20 mm"));
+        Type(panel, "distance", QStringLiteral("3"));
+        Accept(panel);
+    });
+    EXPECT_NEAR(Volume(LastBody()), 300.0, 1.0e-6);
+    EXPECT_TRUE(session.ListFeatures().back().formulas.empty());
+}
+
+TEST_F(DesktopFeatureTest, APanelStaysOpenAndSaysWhatIsWrong) {
+    const auto box = AddBox(40, 40, 20);
+    Select(Face(box, up));
+    ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("offsetU"))->setValue(500.0);
+        panel.accept();
+        EXPECT_NE(panel.result(), QDialog::Accepted);
+        EXPECT_NE(panel.findChild<QLabel*>(QStringLiteral("panelMessage"))->text().indexOf("does not touch"), -1);
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("offsetU"))->setValue(5.0);
+        panel.accept();
+        EXPECT_EQ(panel.result(), QDialog::Accepted);
+    });
+    ExpectAdded(FeatureType::Hole, 2);
+}
+
+TEST_F(DesktopFeatureTest, ExtrusionsEndAtAPickedFace) {
+    AddBox(40, 40, 10, {0, 0, 30});
+    AddSketch("Base", Drawing().Rect({5, 5}, {15, 15}));
+    ClickAndUse(QStringLiteral("extrudeButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("extent"))->setCurrentIndex(3);
+        EXPECT_FALSE(panel.findChild<QPushButton*>(QStringLiteral("okButton"))->isEnabled());
+        Select(Face("body_1", {0, 0, -1}));
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::ExtrudeSketch, 3);
+    EXPECT_NEAR(Volume(LastBody()), 100.0 * 30.0, 1.0e-3);
+}
+
+TEST_F(DesktopFeatureTest, SketchesBecomeSweepsLoftsAndCoils) {
+    // The path starts at the origin and goes straight up.
+    AddSketch("Path", Drawing().Chain({{0, 0}, {0, 30}}, false), StandardPlane::XZ);
+    AddSketch("Profile", Drawing().Circle({0, 0}, 2.0));
+    ClickAndAccept(QStringLiteral("sweepButton"));
+    ExpectAdded(FeatureType::SweepSketch, 3);
+    EXPECT_NEAR(Volume(LastBody()), kPi * 4.0 * 30.0, 1.0e-3) << "the panel should tell path and profile apart";
+
+    AddSketch("Bottom", Drawing().Rect({100, 0}, {110, 10}));
+    AddSketch("Top", Drawing().Rect({100, 0}, {110, 10}), StandardPlane::XY, 20.0);
+    ClickAndUse(QStringLiteral("loftButton"), [&](QDialog& panel) {
+        const auto* sections = panel.findChild<QListWidget*>(QStringLiteral("sections"));
+        int checked = 0;
+        for (int i = 0; i < sections->count(); ++i) {
+            checked += sections->item(i)->checkState() == Qt::Checked ? 1 : 0;
+        }
+        EXPECT_EQ(checked, 2); // The sketches that nothing uses yet
+        Accept(panel, {{"ruled", 1}, {"operation", 0}});
+    });
+    ExpectAdded(FeatureType::LoftSketch, 6);
+    EXPECT_NEAR(Volume(LastBody()), 2000.0, 1.0e-3);
+
+    AddSketch("Wire", Drawing().Circle({20, 0}, 1.0), StandardPlane::XZ);
+    ClickAndAccept(QStringLiteral("coilButton"), {{"pitch", 5}, {"turns", 3}, {"operation", 0}});
+    ExpectAdded(FeatureType::Coil, 8);
+    // The cross-section sweeps along the way around the axis (Pappus).
+    EXPECT_NEAR(Volume(LastBody()), kPi * 2.0 * kPi * 20.0 * 3.0, 6.0);
+}
+
+TEST_F(DesktopFeatureTest, SketchesDriveHolesRibsAndEmboss) {
+    const auto box = AddBox(60, 40, 10);
+    AddSketch("Places", Drawing().Mark({10, 10}).Mark({50, 10}).Mark({30, 30}), StandardPlane::XY, 10.0);
+    ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("place"))->currentIndex(), 1);
+        Accept(panel, {{"diameter", 4}, {"extent", 1}});
+    });
+    ExpectAdded(FeatureType::Hole, 3);
+    EXPECT_NEAR(Volume(box), 24000.0 - 3.0 * kPi * 4.0 * 10.0, 1.0e-3);
+
+    const double drilled = Volume(box);
+    AddSketch("Mark", Drawing().Rect({25, 5}, {35, 15}), StandardPlane::XY, 10.0);
+    Select(Face(box, up));
+    ClickAndAccept(QStringLiteral("embossButton"), {{"depth", 2}});
+    ExpectAdded(FeatureType::Emboss, 5);
+    EXPECT_NEAR(Volume(box), drilled + 200.0, 1.0e-3);
+}
+
+TEST_F(DesktopFeatureTest, BodiesAreCombinedSplitMovedAndScaled) {
+    const auto first = AddBox(10, 10, 10);
+    const auto second = AddBox(10, 10, 10, {5, 0, 0});
+    Select(first);
+    ClickAndAccept(QStringLiteral("combineButton")); // The other of two bodies is filled in.
+    ExpectAdded(FeatureType::CombineBodies, 3);
+    ASSERT_EQ(session.ListBodies().size(), 1u);
+    EXPECT_NEAR(Volume(first), 1500.0, 1.0e-6);
+
+    ClickAndAccept(QStringLiteral("splitBodyButton"), {{"plane", 2}, {"offset", 4}});
+    ExpectAdded(FeatureType::SplitBody, 4);
+    ASSERT_EQ(session.ListBodies().size(), 2u);
+    EXPECT_NEAR(Volume(first), 900.0, 1.0e-6); // The front side keeps the name.
+    EXPECT_NEAR(Volume(LastBody()), 600.0, 1.0e-6);
+
+    Select(first);
+    ClickAndAccept(QStringLiteral("moveBodyButton"), {{"x", 100}});
+    ExpectAdded(FeatureType::MoveBody, 5);
+    EXPECT_NEAR(session.GetBodyBoundingBox(first).value.min.x, 100.0, 1.0e-3);
+    ClickAndAccept(QStringLiteral("scaleBodyButton"), {{"factor", 2}, {"x", 100}});
+    ExpectAdded(FeatureType::ScaleBody, 6);
+    EXPECT_NEAR(Volume(first), 7200.0, 1.0e-3);
+}
+
+TEST_F(DesktopFeatureTest, PatternsRepeatChosenFeatures) {
+    const auto box = AddBox(100, 40, 10);
+    Select(Face(box, up));
+    ClickAndAccept(QStringLiteral("holeButton"), {{"diameter", 4}, {"extent", 1}, {"offsetU", -10}, {"offsetV", -40}});
+    ASSERT_EQ(session.ListFeatures().size(), 2u) << Error();
+    const double oneHole = 40000.0 - Volume(box);
+
+    // A selected face of the hole means that the hole is repeated.
+    Select(RoundFace(box));
+    ClickAndUse(QStringLiteral("rectangularPatternButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("repeat"))->currentIndex(), 1);
+        Accept(panel, {{"countX", 4}, {"spacingX", 20}, {"countY", 1}});
+    });
+    ExpectAdded(FeatureType::PatternRectangular, 3);
+    EXPECT_NEAR(Volume(box), 40000.0 - 4.0 * oneHole, 1.0e-3);
+
+    ASSERT_TRUE(session.Undo().ok);
+    AddSketch("Row", Drawing().Chain({{10, 30}, {70, 30}}, false), StandardPlane::XY, 10.0);
+    Select(box);
+    ClickAndUse(QStringLiteral("pathPatternButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("repeat"))->currentIndex(), 0);
+        panel.findChild<QComboBox*>(QStringLiteral("repeat"))->setCurrentIndex(1);
+        CheckInList(panel, "features", "Hole1");
+        Accept(panel, {{"count", 4}});
+    });
+    ExpectAdded(FeatureType::PatternPath, 4);
+    EXPECT_NEAR(Volume(box), 40000.0 - 4.0 * oneHole, 1.0e-3);
+}
+
+TEST_F(DesktopFeatureTest, EdgesOfAFilletCanBePickedAgain) {
+    const auto box = AddBox(40, 40, 20);
+    const auto upright = [](double x, double y) {
+        return [x, y](const spark3d::kernel::EdgeInfo& e) {
+            return std::abs(e.start.x - x) + std::abs(e.end.x - x) + std::abs(e.start.y - y) + std::abs(e.end.y - y) < 1.0e-6;
+        };
+    };
+    Select(EdgeWhere(box, upright(0, 0)));
+    ClickAndAccept(QStringLiteral("filletButton"), {{"radius", 4}});
+    const double one = 32000.0 - Volume(box);
+    EXPECT_GT(one, 1.0);
+
+    Edit("Fillet1", [&](QDialog& panel) {
+        // The edge that the fillet replaced is there again.
+        EXPECT_EQ(panel.findChild<QToolButton*>(QStringLiteral("edges"))->text(), QStringLiteral("1 edge of body_1"));
+        Select(EdgeWhere(box, upright(40, 40)), true);
+        EXPECT_EQ(panel.findChild<QToolButton*>(QStringLiteral("edges"))->text(), QStringLiteral("2 edges of body_1"));
+        Accept(panel);
+    });
+    EXPECT_NEAR(32000.0 - Volume(box), 2.0 * one, 1.0e-3) << status;
+}
+
+TEST_F(DesktopFeatureTest, AChangeThatBreaksLaterFeaturesIsAskedAbout) {
+    const auto box = AddBox(40, 40, 20);
+    Select(Face(box, up));
+    ClickAndAccept(QStringLiteral("holeButton"), {{"diameter", 4}, {"extent", 1}, {"offsetU", 15}});
+    ASSERT_EQ(session.ListFeatures().size(), 2u) << Error();
+    auto name = session.ListFeatures().front();
+    name.name = "Block";
+    ASSERT_TRUE(session.UpdateFeature(name).ok);
+    workspace.RefreshFromDocument();
+
+    const auto shrink = [&](QMessageBox::StandardButton answer) {
+        Edit("Block", [&](QDialog& panel) {
+            panel.findChild<QDoubleSpinBox*>(QStringLiteral("dx"))->setValue(10.0);
+            panel.findChild<QDoubleSpinBox*>(QStringLiteral("dy"))->setValue(10.0);
+            Answer(answer);
+            Accept(panel);
+        });
+    };
+    shrink(QMessageBox::Cancel);
+    EXPECT_GT(Volume(box), 30000.0);
+    shrink(QMessageBox::Yes);
+    EXPECT_NEAR(Volume(box), 2000.0, 1.0e-6);
+    EXPECT_FALSE(session.ListFeatures().back().error.empty());
+    EXPECT_NE(Row("Hole1")->toolTip(0).indexOf("no longer works"), -1);
+}
+
+TEST_F(DesktopFeatureTest, DeletingASketchOffersToDeleteWhatNeedsIt) {
+    AddSketch("Base", Drawing().Rect({0, 0}, {20, 10}));
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 5}});
+    auto* browser = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"));
+    const auto remove = [&](QMessageBox::StandardButton answer) {
+        // Without a window manager, a closed message box does not give the focus back.
+        workspace.activateWindow();
+        ASSERT_TRUE(QTest::qWaitForWindowActive(&workspace));
+        browser->setFocus();
+        browser->setCurrentItem(Row("Base"));
+        Answer(answer);
+        workspace.findChild<QAction*>(QStringLiteral("model.delete_heal"))->trigger();
+    };
+    remove(QMessageBox::Cancel);
+    EXPECT_EQ(session.ListFeatures().size(), 2u);
+    remove(QMessageBox::Yes);
+    EXPECT_TRUE(session.ListFeatures().empty()) << status;
+}
+
+TEST_F(DesktopFeatureTest, HistoryIsRolledBackAndReorderedByDragging) {
+    Click(QStringLiteral("boxButton"));
+    Click(QStringLiteral("cylinderButton"));
+    ASSERT_EQ(Names(), (std::vector<std::string>{"Box1", "Cylinder1"}));
+    Drag("End of Part", "Cylinder1");
+    EXPECT_EQ(session.ListBodies().size(), 1u) << status;
+    EXPECT_NE(Row("Cylinder1")->toolTip(0).indexOf("Not active"), -1);
+
+    Select(session.ListBodies().front().id);
+    ClickAndAccept(QStringLiteral("scaleBodyButton")); // Goes in at the marker.
+    EXPECT_EQ(Names(), (std::vector<std::string>{"Box1", "Scale1", "Cylinder1"}));
+
+    Run("edit.undo");
+    Run("edit.undo");
+    EXPECT_EQ(session.ListBodies().size(), 2u);
+    Drag("Cylinder1", "Box1");
+    EXPECT_EQ(Names(), (std::vector<std::string>{"Cylinder1", "Box1"})) << status;
+    EXPECT_EQ(session.ListBodies().size(), 2u);
+}
+
+} // namespace

@@ -39,7 +39,9 @@ class ViewCubeWidget;
 class MarkingMenuWidget;
 class ParameterDialog;
 class SketchCanvas;
+struct PickField;
 struct RibbonItem;
+class FeatureForm;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
 /// - Quick access row and tabbed Ribbon toolbar, whose panels fold when space is short
@@ -134,6 +136,14 @@ private:
     void EditFeature(const QString& featureId);
     void ToggleSuppressed(const QString& featureId);
     void DeleteFeature(const QString& featureId);
+    /// Moves a feature, or the End of Part marker when `featureId` is empty, to right before
+    /// another feature. An empty `beforeId` is the end of the history.
+    void MoveInHistory(const QString& featureId, const QString& beforeId);
+    /// Moves what was dragged to the place in the browser where it was dropped.
+    void DropInBrowser(const QPoint& at);
+    /// Replaces a feature. When later features fail, the user decides whether to keep the change.
+    bool ChangeFeature(const document::FeatureNode& feature, const QString& success);
+    [[nodiscard]] QString NamesOf(const std::vector<std::string>& featureIds) const;
     /// The feature that has the keyboard focus in the browser, or an empty string.
     [[nodiscard]] QString FocusedFeature() const;
     void UpdateBodyCount(int count);
@@ -163,6 +173,13 @@ private:
     [[nodiscard]] std::vector<std::string> SelectedIds() const;
     /// The feature that made the selected face or edge and that has values to edit.
     [[nodiscard]] QString FeatureOfSelection() const;
+    /// Shows what a pick field holds, and lets clicks pick what it takes.
+    void ShowPickField(const PickField& field);
+    /// Lets clicks pick what the user has chosen in the filter list again.
+    void ResetPicking();
+    /// Opens the panel of a command that makes one type of feature. False for other commands.
+    bool RunFeatureCommand(const std::string& id);
+    void CreateFeature(document::FeatureType type, const char* name);
     /// Adds a line to the panel that asks for faces, edges or a body, and lets clicks pick only
     /// those while the panel is open.
     void AddPick(ParameterDialog& dialog, viewport::SelectionKind kind, const QString& label,
@@ -200,22 +217,13 @@ private:
     };
     /// Lets the user pick a face on each of two bodies. Empty when there are not enough bodies.
     std::optional<FacePair> AddFacePair(ParameterDialog& dialog, bool flatOnly);
-    QComboBox* AddAxisChoice(ParameterDialog& dialog, const QString& label) const;
     /// Appends the work features of this type to a choice, with their feature ID as item data.
     void AddReferences(QComboBox* choice, document::FeatureType type) const;
 
     void OnRevolve();
     void OnSweep();
     void OnLoft();
-    void OnDraft();
-    void OnThread();
     void OnRib();
-    void OnWorkPlane();
-    void OnWorkAxis();
-    void OnWorkPoint();
-    void OnRectangularPattern();
-    void OnCircularPattern();
-    void OnMirror();
     void OnPlaceComponent();
     void OnPlaceFastener();
     void OnConstrain();
@@ -256,8 +264,6 @@ private:
     void OnMaterialChanged(int index);
     void OnAppearanceChanged(int index);
     void SelectRibbonTabByName(const QString& tabTitle);
-    void OnHoleWizard();
-    void OnShellSelected();
     void OnDeleteFaceHeal();
     void OnEditFeature();
     void OnMeasure();
@@ -265,9 +271,6 @@ private:
     void OnShowShortcuts();
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
-    void OnPushPullSelected();
-    void OnFilletSelected();
-    void OnChamferSelected();
     void OnUndo();
     void OnRedo();
     void OnShowStoryboard();
@@ -307,17 +310,9 @@ private:
     void OnSketchPatternRectangular();
     void OnSketchPatternCircular();
 
-    /// What a solid made from a sketch does with the bodies that are already there.
-    struct ResultChoice {
-        QComboBox* operation = nullptr;
-        QComboBox* body = nullptr;
-        void ApplyTo(document::FeatureNode& f) const;
-    };
+    /// True when a finished sketch can be used.
     [[nodiscard]] bool HasSketch() const;
-    QComboBox* AddSketchChoice(ParameterDialog& dialog) const;
-    ResultChoice AddResultChoice(ParameterDialog& dialog, const QComboBox* sketches) const;
     void OnExtrude();
-    void OnRevolveSketch();
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -325,10 +320,13 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    friend class FeatureForm; // The panels of the feature commands
+
     document::ICommandSession& session_;
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_;                 // Picked last
     std::vector<viewport::SelectionInfo> selectedItems_; // Everything that is selected
+    bool showingPicks_ = false;                          // The selection changes for a pick field.
     bool pickedByMouse_ = false;                         // The next selection comes from a click.
     QString lastCommand_;                                // For "Repeat"
     QWidget* viewportHost_ = nullptr;

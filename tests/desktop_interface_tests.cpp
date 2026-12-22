@@ -113,6 +113,8 @@ TEST_F(DesktopInterfaceTest, RibbonFoldsInsteadOfCuttingButtonsOff) {
         }
         return count;
     };
+    workspace.resize(1900, 800);
+    QApplication::processEvents();
     auto* last = workspace.findChild<QToolButton*>(QStringLiteral("trimButton"));
     EXPECT_TRUE(last->isVisible());
     EXPECT_EQ(cutOff(), 0);
@@ -121,7 +123,7 @@ TEST_F(DesktopInterfaceTest, RibbonFoldsInsteadOfCuttingButtonsOff) {
     EXPECT_FALSE(last->isVisible());
     EXPECT_EQ(cutOff(), 0);
     EXPECT_LE(workspace.width(), 800);
-    workspace.resize(1360, 800);
+    workspace.resize(1900, 800);
     QApplication::processEvents();
     EXPECT_TRUE(last->isVisible());
 }

@@ -127,6 +127,16 @@ void ViewportWidget::SyncDocument(const document::ICommandSession& session) {
     }
 }
 
+void ViewportWidget::ShowPreview(const document::FeaturePreview& preview) {
+    impl_->scene->ShowPreview(preview);
+    RefreshView();
+}
+
+void ViewportWidget::ClearPreview() {
+    impl_->scene->ClearPreview();
+    RefreshView();
+}
+
 SelectionInfo ViewportWidget::PickAtPixel(int x, int y) {
     if (height() <= 0) {
         return SelectionInfo{};

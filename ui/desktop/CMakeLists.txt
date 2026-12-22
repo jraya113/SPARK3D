@@ -7,6 +7,10 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/desktop_workspace.hpp
     src/document_commands.cpp
     src/document_file_commands.cpp
+    src/feature_commands.cpp
+    src/feature_form.cpp
+    src/feature_form.hpp
+    src/feature_form_types.cpp
     src/file_path.hpp
     src/home_page.cpp
     src/marking_menu_widget.cpp
@@ -27,13 +31,14 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
     src/settings.hpp
-    src/sketch_solids.cpp
     src/surface_commands.cpp
     src/ribbon_view_tab.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
     src/theme.cpp
     src/theme.hpp
+    src/value_box.cpp
+    src/value_box.hpp
     src/view_cube_widget.cpp
     src/workspace_host.cpp
     src/desktop_workspace.cpp

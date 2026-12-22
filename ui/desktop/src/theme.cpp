@@ -221,6 +221,16 @@ QString PanelStyle(const Theme& theme) {
         }
         QLabel#pick { background: @field; border: 1px solid @border; border-radius: 2px; padding: 3px 6px; }
         QLabel#pick[missing="true"] { border-color: @accent; color: @accent; }
+        QToolButton[pickField="true"] {
+            background: @field; border: 1px solid @border; border-radius: 2px; padding: 3px 6px;
+            font-size: 12px; text-align: left;
+        }
+        QToolButton[pickField="true"]:checked { border-color: @accent; }
+        QToolButton[pickField="true"][missing="true"] { color: @accent; }
+        QLabel#panelMessage { color: @error; padding: 6px 10px 0 10px; }
+        QCheckBox { color: @text; font-size: 12px; spacing: 6px; }
+        QListWidget { color: @text; background: @field; border: 1px solid @border; border-radius: 2px; font-size: 12px; }
+        QListWidget::item:selected { background: @hover; color: @text; }
         QPushButton {
             color: @text; background: @field; border: 1px solid @border; border-radius: 2px;
             padding: 4px 16px; font-size: 12px;

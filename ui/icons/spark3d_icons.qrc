@@ -108,7 +108,9 @@
         <file>svg/parameters.svg</file>
         <file>svg/part.svg</file>
         <file>svg/pattern-circ.svg</file>
+        <file>svg/pattern-path.svg</file>
         <file>svg/pattern-rect.svg</file>
+        <file>svg/pattern-sketch.svg</file>
         <file>svg/pattern.svg</file>
         <file>svg/perpendicular.svg</file>
         <file>svg/plane-xy.svg</file>

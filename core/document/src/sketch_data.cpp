@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numbers>
 #include <set>
 
@@ -97,6 +98,28 @@ std::vector<kernel::ProfileCurve> ProfileOf(const SketchData& sketch) {
         out.insert(out.end(), outlines.begin(), outlines.end());
     }
     return out;
+}
+
+bool IsClosedProfile(const SketchData& sketch) {
+    std::map<std::pair<long long, long long>, int> ends;
+    const auto add = [&](const kernel::Vec2& p) { ++ends[{std::llround(p.u * 1.0e4), std::llround(p.v * 1.0e4)}]; };
+    const auto curves = ProfileOf(sketch);
+    for (const auto& curve : curves) {
+        switch (curve.kind) {
+        case kernel::SketchCurveKind::Line:
+        case kernel::SketchCurveKind::Spline:
+            add(curve.points.front());
+            add(curve.points.back());
+            break;
+        case kernel::SketchCurveKind::Arc: // Center, start, end
+            add(curve.points[1]);
+            add(curve.points[2]);
+            break;
+        case kernel::SketchCurveKind::Circle:
+        case kernel::SketchCurveKind::Ellipse: break;
+        }
+    }
+    return !curves.empty() && std::all_of(ends.begin(), ends.end(), [](const auto& end) { return end.second % 2 == 0; });
 }
 
 std::vector<kernel::Vec2> LoosePointsOf(const SketchData& sketch) {
