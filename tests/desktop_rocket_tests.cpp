@@ -296,7 +296,7 @@ TEST_F(DesktopRocketTest, MotorAndSiteAreSavedWithTheDocument) {
 class DesktopRocketListTest : public DesktopRocketTest {
 protected:
     void PickRow(const QString& search, int expectedRows = 0) {
-        QTimer::singleShot(0, [this, search, expectedRows]() {
+        QTimer::singleShot(0, [search, expectedRows]() {
             auto* list = qobject_cast<QDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(list, nullptr);
             auto* rows = list->findChild<QTreeWidget*>("readyRows");
