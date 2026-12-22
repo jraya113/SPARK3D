@@ -64,6 +64,7 @@ class SketchCanvas;
 struct PickField;
 struct RibbonItem;
 class FeatureForm;
+class Simulation;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
 /// - Quick access row and tabbed Ribbon toolbar, whose panels fold when space is short
@@ -346,6 +347,17 @@ private:
     void OnStitch();
     void OnThicken();
     void OnMesh();
+    /// Shows loads, supports and results in the 3D view, or takes them away.
+    void ShowSimulation(bool show);
+    // The studies of the document, for the file
+    [[nodiscard]] std::string SaveSimulation() const;
+    [[nodiscard]] std::string LoadSimulation(const std::string& text);
+    [[nodiscard]] bool SimulationIsModified() const;
+    void MarkSimulationSaved();
+    /// Undoes in the studies while their tab is open. False when another part has to do it.
+    bool UndoSimulation(bool redo);
+    /// Deletes the study, load or support that is marked in the browser. False when none is.
+    bool DeleteInSimulation();
     void OnOpen();
     bool OnSave();
     bool OnSaveAs();
@@ -532,6 +544,7 @@ protected:
 
 private:
     friend class FeatureForm; // The panels of the feature commands
+    friend class Simulation;  // The Simulate tab
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
@@ -588,6 +601,10 @@ private:
     int sketchTabIndex_ = -1;
     std::vector<QToolButton*> sketchButtons_;
     std::vector<QWidget*> modelControls_; // Switched off while sketching
+
+    Simulation* simulation_ = nullptr; // Null in builds that cannot simulate
+    std::string unusedSimulation_;     // Kept for saving in such builds
+    int simulateTabIndex_ = -1;
 
     drawing::DrawingEditor drawing_;
     std::optional<electronics::Device> device_; // The document is an electronic device

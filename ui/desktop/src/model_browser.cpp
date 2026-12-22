@@ -1,6 +1,9 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
+#ifdef SPARK3D_HAS_SIMULATION
+#include "simulation.hpp"
+#endif
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/generators/library.hpp"
@@ -205,6 +208,11 @@ void DesktopWorkspace::BuildModelBrowser() {
     connect(modelBrowser_, &QTreeWidget::customContextMenuRequested, this, &DesktopWorkspace::ShowBrowserMenu);
     connect(modelBrowser_, &QTreeWidget::itemClicked, this, &DesktopWorkspace::OnBrowserItemClicked);
     connect(modelBrowser_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
+#ifdef SPARK3D_HAS_SIMULATION
+        if (simulation_->OpenBrowserItem(item)) {
+            return;
+        }
+#endif
         if (const QString feature = item->data(0, kRoleFeatureId).toString(); !feature.isEmpty()) {
             EditFeature(feature);
         } else if (const QString row = item->data(0, kRoleConfiguration).toString(); !row.isEmpty()) {
@@ -415,6 +423,10 @@ void DesktopWorkspace::RefreshFromDocument() {
     if (!markerShown) {
         addMarker();
     }
+#ifdef SPARK3D_HAS_SIMULATION
+    simulation_->AddToBrowser(root, add);
+    simulation_->ModelChanged();
+#endif
 
     for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
         if (const QString group = (*it)->data(0, kRoleGroup).toString(); !group.isEmpty()) {
@@ -440,6 +452,11 @@ void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
 
 void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     const auto* item = modelBrowser_->itemAt(at);
+#ifdef SPARK3D_HAS_SIMULATION
+    if (simulation_->ShowBrowserMenu(item, modelBrowser_->viewport()->mapToGlobal(at))) {
+        return;
+    }
+#endif
     const QString feature = item ? item->data(0, kRoleFeatureId).toString() : QString();
     const int plane = item ? item->data(0, kRoleOriginPlane).toInt() : 0;
     const auto run = [this](auto command) {

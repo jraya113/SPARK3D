@@ -224,6 +224,7 @@ struct ModelScene::Impl {
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
     std::unordered_set<std::string> hidden;
+    std::string replaced;
     std::unordered_map<std::string, gp_Trsf> shifted; // Where bodies are drawn, from their own place
     std::vector<BodyShift> exploded;
     LineActor trails; // Of the exploded view
@@ -551,6 +552,15 @@ struct ModelScene::Impl {
         }
         if (entry.cutActor) {
             entry.cutActor->VisibilityOn();
+        }
+        if (bodyId == replaced) {
+            entry.shadedActor->VisibilityOff();
+            entry.edgeActor->VisibilityOn();
+            entry.edgeActor->GetProperty()->SetOpacity(0.35);
+            if (entry.cutActor) {
+                entry.cutActor->VisibilityOff();
+            }
+            return;
         }
         switch (displayMode) {
         case DisplayMode::ShadedWithEdges:
@@ -1068,6 +1078,19 @@ void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
         impl_->ApplyDisplayMode(id, entry);
     }
     impl_->UpdateHighlightForSelection();
+}
+
+void ModelScene::SetReplacedBody(const std::string& bodyId) {
+    if (impl_->replaced == bodyId) {
+        return;
+    }
+    if (const auto it = impl_->bodies.find(impl_->replaced); it != impl_->bodies.end()) {
+        it->second.edgeActor->GetProperty()->SetOpacity(1.0);
+    }
+    impl_->replaced = bodyId;
+    for (auto& [id, entry] : impl_->bodies) {
+        impl_->ApplyDisplayMode(id, entry);
+    }
 }
 
 void ModelScene::SetExplodedView(const std::vector<BodyShift>& shifts) {

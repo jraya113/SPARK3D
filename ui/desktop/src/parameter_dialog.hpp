@@ -68,6 +68,15 @@ public:
         const QString& name, const QString& label, double value, double min, double max);
     ValueBox* AddRatio(
         const QString& name, const QString& label, double value, double min, double max);
+    /// A number with another unit.
+    ValueBox* AddNumber(
+        const QString& name,
+        const QString& label,
+        const QString& suffix,
+        double value,
+        double min,
+        double max,
+        int decimals = 3);
     QSpinBox* AddCount(const QString& name, const QString& label, int value, int min, int max);
     /// Like AddCount, but it takes formulas too.
     ValueBox* AddWholeNumber(const QString& name, const QString& label, int value, int min, int max);
@@ -148,14 +157,6 @@ private:
         std::function<QString()> current;
     };
 
-    ValueBox* AddNumber(
-        const QString& name,
-        const QString& label,
-        const QString& suffix,
-        double value,
-        double min,
-        double max,
-        int decimals = 3);
     /// The form of the current section, created on first use.
     QFormLayout* Form();
     void PlaceInHost();

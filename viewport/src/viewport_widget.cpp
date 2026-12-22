@@ -39,6 +39,7 @@ struct ViewportWidget::Impl {
     vtkSmartPointer<vtkScalarBarActor> scalarBar;
     vtkSmartPointer<vtkOrientationMarkerWidget> axesWidget;
     std::unique_ptr<ModelScene> scene;
+    std::unique_ptr<StudyScene> study;
 
     QPoint pressPos{};
     bool hasPress = false;
@@ -97,6 +98,7 @@ ViewportWidget::ViewportWidget(QWidget* parent)
     }
 
     impl_->scene = std::make_unique<ModelScene>(impl_->renderer);
+    impl_->study = std::make_unique<StudyScene>(impl_->renderer);
     impl_->BuildScalarBar();
 
     // Bottom-left 3D RGB Coordinate Triad Gizmo matching Autodesk Inventor (Red X, Green Y, Blue Z)
@@ -440,6 +442,47 @@ void ViewportWidget::ClearSimulationOverlay() {
     RefreshView();
 }
 
+void ViewportWidget::ShowResult(const ResultSurface& surface) {
+    impl_->scene->SetReplacedBody(impl_->study->ShowResult(surface) ? surface.bodyId : std::string());
+    RefreshView();
+}
+
+void ViewportWidget::MoveResult(const std::vector<kernel::Vec3>& points) {
+    impl_->study->MoveResult(points);
+    RefreshView();
+}
+
+void ViewportWidget::ClearResult() {
+    if (HasResult()) {
+        impl_->study->ClearResult();
+        impl_->scene->SetReplacedBody({});
+        RefreshView();
+    }
+}
+
+bool ViewportWidget::HasResult() const noexcept {
+    return impl_->study->HasResult();
+}
+
+void ViewportWidget::ShowSymbols(const std::vector<StudySymbol>& symbols, double size) {
+    impl_->study->ShowSymbols(symbols, size);
+    RefreshView();
+}
+
+QImage ViewportWidget::Picture() {
+    const bool axes = impl_->axesWidget && impl_->axesWidget->GetEnabled() != 0;
+    if (axes) {
+        impl_->axesWidget->SetEnabled(0);
+    }
+    RefreshView();
+    QImage picture = grabFramebuffer();
+    if (axes) {
+        impl_->axesWidget->SetEnabled(1);
+    }
+    RefreshView();
+    return picture;
+}
+
 void ViewportWidget::ApplyAppearancePreset(const std::string& presetId) {
     if (impl_->scene->ApplyAppearance(presetId)) {
         if (!impl_->renderer->GetEnvironmentTexture()) {
@@ -659,6 +702,8 @@ void ViewportWidget::PreviousView() {
 void ViewportWidget::SetBackground(const QColor& top, const QColor& bottom) {
     impl_->renderer->SetBackground(bottom.redF(), bottom.greenF(), bottom.blueF());
     impl_->renderer->SetBackground2(top.redF(), top.greenF(), top.blueF());
+    const double text = 0.5 * (top.lightnessF() + bottom.lightnessF()) > 0.5 ? 0.1 : 0.95;
+    impl_->study->SetTextColor(text, text, text);
     RefreshView();
 }
 

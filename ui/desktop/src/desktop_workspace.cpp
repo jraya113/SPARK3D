@@ -117,7 +117,10 @@ void DesktopWorkspace::BuildRibbon() {
     BuildDrawingTab();
     BuildPresentationTab();
     ribbon_->setCurrentIndex(0);
-    connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) { ShowDrawing(index == drawingTabIndex_); });
+    connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) {
+        ShowDrawing(index == drawingTabIndex_);
+        ShowSimulation(index == simulateTabIndex_);
+    });
 
     auto* ribbonBar = new QToolBar(tr("Ribbon"), this);
     ribbonBar->setObjectName(QStringLiteral("ribbonBar"));
@@ -219,6 +222,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
             this, &DesktopWorkspace::FinishBodyDrag, Qt::UniqueConnection);
 
     OnSelectionChanged(viewport_->CurrentSelection());
+    ShowSimulation(ribbon_->currentIndex() == simulateTabIndex_);
     OnCameraChanged(viewport_->CaptureCameraState());
 }
 
@@ -229,6 +233,7 @@ void DesktopWorkspace::ReleaseViewport() {
     if (auto* panel = ParameterDialog::Current()) {
         panel->reject();
     }
+    ShowSimulation(false);
     viewportHost_->setFocusProxy(nullptr);
     viewport_->SetMouseStyle(viewport::MouseStyle::Orbit);
     viewport_->SetReverseZoom(false);

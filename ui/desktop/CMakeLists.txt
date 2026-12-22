@@ -172,4 +172,15 @@ if(TARGET spark3d::meshing)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::meshing)
 endif()
 
+if(TARGET spark3d::simulation_run)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/simulation.cpp
+        src/simulation.hpp
+        src/simulation_panels.cpp
+        src/simulation_view.cpp
+    )
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SIMULATION=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::simulation_run)
+endif()
+
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)

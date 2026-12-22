@@ -318,6 +318,9 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         drawingCanvas_->AfterEdit();
         return;
     }
+    if ((id == "edit.undo" || id == "edit.redo") && UndoSimulation(id == "edit.redo")) {
+        return;
+    }
     if (id.starts_with("model.") || id.starts_with("asm.") || id.starts_with("tools.") || id == "sketch.on_face") {
         LeaveDrawing();
     }
@@ -351,6 +354,9 @@ void DesktopWorkspace::BuildShortcuts() {
             connect(action, &QAction::triggered, this, &DesktopWorkspace::OnSketchEscape);
         } else if (command.id == "model.delete_heal") {
             connect(action, &QAction::triggered, this, [this, id]() {
+                if (DeleteInSimulation()) {
+                    return;
+                }
                 if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
                     ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
                 } else {

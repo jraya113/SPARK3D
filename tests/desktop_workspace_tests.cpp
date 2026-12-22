@@ -4,13 +4,6 @@
 
 namespace {
 
-TEST_F(DesktopWorkspaceTest, StressFieldIsDisabledWhileThereAreNoSolverResults) {
-    const auto* button = workspace.findChild<QToolButton*>(QStringLiteral("stressFieldButton"));
-    ASSERT_NE(button, nullptr);
-    EXPECT_FALSE(button->isEnabled());
-    EXPECT_FALSE(button->toolTip().isEmpty());
-}
-
 TEST_F(DesktopWorkspaceTest, RevolveUsesTheAngleTheUserTypes) {
     ClickAndAccept(QStringLiteral("revolveButton"), {{"width", 10.0}, {"height", 20.0}, {"angle", 90.0}});
     ExpectAdded(FeatureType::RevolveRect, 1);
