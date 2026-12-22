@@ -1,0 +1,19 @@
+# XcodeGen turns this into the Xcode project that runs SmokeTest.mm on a simulated iPad.
+name: SmokeTest
+targets:
+  SmokeTest:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [SmokeTest.mm]
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      PRODUCT_BUNDLE_IDENTIFIER: org.spark3d.smoketest
+      TARGETED_DEVICE_FAMILY: 2
+schemes:
+  SmokeTest:
+    build:
+      targets:
+        SmokeTest: [test]
+    test:
+      targets: [SmokeTest]
