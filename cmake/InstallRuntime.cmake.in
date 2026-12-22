@@ -41,3 +41,11 @@ foreach(_name IN LISTS _conflict_FILENAMES)
 endforeach()
 
 file(INSTALL ${_libraries} DESTINATION "${_prefix}/@SPARK3D_LIB_DIR@" FOLLOW_SYMLINK_CHAIN)
+
+# vcpkg keeps the license text of every package it built.
+file(GLOB _licenses "${_qt}/share/*/copyright")
+foreach(_license IN LISTS _licenses)
+    get_filename_component(_port "${_license}" DIRECTORY)
+    get_filename_component(_port "${_port}" NAME)
+    file(INSTALL "${_license}" DESTINATION "${_prefix}/licenses" RENAME "${_port}.txt")
+endforeach()

@@ -605,7 +605,7 @@ kernel::Result<bool> IoPipeline::ConvertDwgToDxfOutOfProcess(
     if (exe.empty()) {
         exe = "dwg2dxf";
     }
-    const int rc = RunArgvProcess({exe.string(), dwgPath.string(), "-o", dxfOutputPath.string()});
+    const int rc = RunArgvProcess({exe.string(), dwgPath.string(), "-y", dxfOutputPath.string()});
     if (rc != 0 || !std::filesystem::exists(dxfOutputPath)) {
         return kernel::Result<bool>::Failure(
             "ConvertDwgToDxfOutOfProcess: dwg2dxf helper exited with code " + std::to_string(rc));

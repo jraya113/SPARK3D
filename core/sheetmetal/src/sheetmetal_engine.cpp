@@ -415,7 +415,7 @@ kernel::Result<bool> SheetMetalEngine::ExportFlatPatternDxfViaHelper(
         std::filesystem::rename(tempDxf, outputPath, ec);
         return kernel::Result<bool>::Success(!ec);
     }
-    const int rc = RunHelperProcess({libdxfrwHelperExe.string(), tempDxf.string(), "-o", outputPath.string()});
+    const int rc = RunHelperProcess({libdxfrwHelperExe.string(), tempDxf.string(), "-y", outputPath.string()});
     std::error_code ec;
     std::filesystem::remove(tempDxf, ec);
     if (rc != 0 || !std::filesystem::exists(outputPath)) {

@@ -31,6 +31,12 @@ Prefix = @_spark3d_qt_conf_prefix@
 Plugins = @SPARK3D_QT_PLUGINS@
 QmlImports = @SPARK3D_QT_QML@
 " @ONLY)
+install(FILES
+    "${CMAKE_SOURCE_DIR}/LICENSE"
+    "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+    DESTINATION ".")
+install(FILES "${CMAKE_SOURCE_DIR}/external/libslvs/COPYING.txt"
+    DESTINATION "licenses" RENAME "libslvs.txt")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" DESTINATION "${SPARK3D_APP_DIR}")
 
 configure_file("${CMAKE_SOURCE_DIR}/cmake/InstallRuntime.cmake.in"

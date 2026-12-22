@@ -102,6 +102,37 @@ TEST(V050SheetMetalTest, KFactorFlatPatternMatchesAnalyticalBendAllowance) {
     EXPECT_NE(dxf.find("BEND_UP"), std::string::npos);
 }
 
+#ifdef SPARK3D_DWG2DXF_EXECUTABLE
+TEST(V050SheetMetalTest, FlatPatternPassesThroughTheLibdxfrwHelper) {
+    SheetMetalRule rule;
+    FlangeSpec flange;
+    const auto pattern = SheetMetalEngine::UnfoldFlatPattern(50.0, 100.0, {flange}, rule);
+    ASSERT_TRUE(pattern.ok) << pattern.error;
+
+    // Twice, because the helper asks before it replaces a file unless it is told not to.
+    const auto dxfPath = TempDir("sm_helper") / "flat_pattern.dxf";
+    for (int run = 0; run < 2; ++run) {
+        const auto exported = SheetMetalEngine::ExportFlatPatternDxfViaHelper(
+            pattern.value, dxfPath, SPARK3D_DWG2DXF_EXECUTABLE);
+        ASSERT_TRUE(exported.ok) << exported.error;
+    }
+    EXPECT_NE(ReadAllText(dxfPath).find("OUTLINE"), std::string::npos);
+}
+
+TEST(V050DrawingTest, Dwg2DxfHelperConvertsADrawing) {
+    const auto dir = TempDir("dwg2dxf");
+    const auto input = dir / "line.dxf"; // dwg2dxf reads DXF as well as DWG
+    const auto output = dir / "converted.dxf";
+    std::ofstream(input) << "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n"
+                            "10\n0.0\n20\n0.0\n30\n0.0\n11\n10.0\n21\n5.0\n31\n0.0\n0\nENDSEC\n0\nEOF\n";
+    std::filesystem::remove(output);
+
+    const auto converted = IoPipeline::ConvertDwgToDxfOutOfProcess(input, output, SPARK3D_DWG2DXF_EXECUTABLE);
+    ASSERT_TRUE(converted.ok) << converted.error;
+    EXPECT_NE(ReadAllText(output).find("LINE"), std::string::npos);
+}
+#endif
+
 TEST(V050SurfacingTest, StitchSurfacesBuildsValidClosedSolidAndSurfaceOpsWork) {
     auto box = KernelAdapter::MakeBox(20.0, 20.0, 20.0);
     ASSERT_TRUE(box.ok);
