@@ -6,7 +6,13 @@ add_executable(spark3d_core_tests
     sketch_solids_tests.cpp
     body_features_tests.cpp
     measure_tests.cpp
+    parameter_sheet_tests.cpp
 )
+
+if(TARGET OpenXLSX::OpenXLSX)
+    target_compile_definitions(spark3d_core_tests PRIVATE SPARK3D_HAS_EXCEL=1)
+    target_link_libraries(spark3d_core_tests PRIVATE OpenXLSX::OpenXLSX)
+endif()
 
 target_link_libraries(spark3d_core_tests
     PRIVATE
