@@ -41,6 +41,10 @@ These parts are built and tested, but **nothing in the app uses them yet**. Trea
 /tests              GoogleTest headless geometry, mesh, and solver regression tests
 ```
 
+## License
+
+SPARK3D is licensed under the [GNU General Public License, version 3](LICENSE). The libraries and tools it uses keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 ## Dependency Policy
 
 No raw upstream source code or binaries for Open CASCADE, VTK, Qt, Gmsh, CalculiX, or OpenFOAM are committed to this repository. Dependencies are managed strictly through pinned manifests:
