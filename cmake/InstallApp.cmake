@@ -59,6 +59,17 @@ if(TARGET spark3d_aerodynamics_program)
     set(SPARK3D_AERODYNAMICS_PROGRAM "$<TARGET_FILE:spark3d_aerodynamics_program>")
 endif()
 
+# The server of the PDM tab, which the app starts from its own folder. It also runs by itself on
+# another computer.
+set(SPARK3D_PDM_SERVER_PROGRAM "")
+if(TARGET spark3d_pdm_server)
+    if(NOT WIN32)
+        set_target_properties(spark3d_pdm_server PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+    endif()
+    install(TARGETS spark3d_pdm_server RUNTIME DESTINATION "${SPARK3D_APP_DIR}")
+    set(SPARK3D_PDM_SERVER_PROGRAM "$<TARGET_FILE:spark3d_pdm_server>")
+endif()
+
 # Open Image Denoise loads the part for the processor by itself, so nothing else names that file.
 set(SPARK3D_DENOISER_PART "")
 if(TARGET OpenImageDenoise)
@@ -75,7 +86,9 @@ if(TARGET OpenImageDenoise)
     install(FILES "${_denoiser_doc}/third-party-programs-oneTBB.txt" DESTINATION "licenses" RENAME "oidn-onetbb.txt")
 endif()
 
-file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" CONTENT
+# In a folder of its own, because Qt would also use it for the programs in the build folder, where
+# it leads nowhere.
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/install/qt.conf" CONTENT
 "[Paths]
 Prefix = @_spark3d_qt_conf_prefix@
 Plugins = @SPARK3D_QT_PLUGINS@
@@ -90,7 +103,7 @@ install(FILES "${CMAKE_SOURCE_DIR}/external/libslvs/COPYING.txt"
     DESTINATION "licenses" RENAME "libslvs.txt")
 install(FILES "${CMAKE_SOURCE_DIR}/ui/desktop/data/LICENSE-rocket-parts.txt"
     DESTINATION "licenses" RENAME "rocket-parts.txt")
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" DESTINATION "${SPARK3D_APP_DIR}")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/install/qt.conf" DESTINATION "${SPARK3D_APP_DIR}")
 
 configure_file("${CMAKE_SOURCE_DIR}/cmake/InstallRuntime.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/InstallRuntime.cmake.in" @ONLY)

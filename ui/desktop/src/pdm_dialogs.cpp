@@ -1,0 +1,383 @@
+#include "pdm_dialogs.hpp"
+
+#include "file_path.hpp"
+#include "theme.hpp"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QHeaderView>
+#include <QHBoxLayout>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPointer>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QVBoxLayout>
+
+namespace spark3d::ui::desktop {
+
+using namespace services::pdm;
+
+namespace {
+
+QLineEdit* AddText(QFormLayout& form, const char* name, const QString& label, const QString& value) {
+    auto* field = new QLineEdit(value, form.parentWidget());
+    field->setObjectName(QString::fromLatin1(name));
+    form.addRow(label, field);
+    return field;
+}
+
+QLineEdit* AddFolder(QFormLayout& form, const char* name, const QString& label, const QString& value) {
+    auto* row = new QWidget(form.parentWidget());
+    auto* line = new QHBoxLayout(row);
+    line->setContentsMargins(0, 0, 0, 0);
+    auto* field = new QLineEdit(QDir::toNativeSeparators(value), row);
+    field->setObjectName(QString::fromLatin1(name));
+    line->addWidget(field, 1);
+    auto* choose = new QPushButton(QObject::tr("Browse..."), row);
+    choose->setAutoDefault(false);
+    line->addWidget(choose);
+    QObject::connect(choose, &QPushButton::clicked, field, [field, label]() {
+        const QString folder = QFileDialog::getExistingDirectory(field, label, field->text());
+        if (!folder.isEmpty()) {
+            field->setText(QDir::toNativeSeparators(folder));
+        }
+    });
+    form.addRow(label, row);
+    return field;
+}
+
+QLabel* AddNote(QFormLayout& form, const QString& text) {
+    auto* note = new QLabel(text, form.parentWidget());
+    note->setWordWrap(true);
+    form.addRow(note);
+    return note;
+}
+
+QString PasswordProblem(const QLineEdit& password, const QLineEdit& again) {
+    if (password.text().size() < 8) {
+        return QObject::tr("The password needs at least 8 characters.");
+    }
+    return password.text() == again.text() ? QString() : QObject::tr("The two passwords differ.");
+}
+
+QString FolderProblem(const QLineEdit& folder) {
+    return QDir::isAbsolutePath(folder.text()) ? QString() : QObject::tr("Give the whole path of the folder.");
+}
+
+} // namespace
+
+QLineEdit* AddPassword(QFormLayout& form, const char* name, const QString& label) {
+    auto* field = AddText(form, name, label, {});
+    field->setEchoMode(QLineEdit::Password);
+    return field;
+}
+
+PdmDialog::PdmDialog(const char* name, const QString& title, const QString& acceptText, QWidget* parent)
+    : QDialog(parent), acceptText_(acceptText) {
+    setObjectName(QString::fromLatin1(name));
+    setWindowTitle(title);
+    setMinimumWidth(480);
+    auto* column = new QVBoxLayout(this);
+    form_ = new QFormLayout;
+    column->addLayout(form_);
+}
+
+void PdmDialog::Finish() {
+    message_ = new QLabel(this);
+    message_->setObjectName(QStringLiteral("pdmDialogMessage"));
+    message_->setWordWrap(true);
+    message_->setStyleSheet(QStringLiteral("color: %1").arg(CurrentTheme().error.name()));
+    message_->hide();
+    layout()->addWidget(message_);
+    auto* buttons = new QDialogButtonBox(this);
+    if (acceptText_.isEmpty()) {
+        buttons->addButton(QDialogButtonBox::Close);
+    } else {
+        buttons->addButton(acceptText_, QDialogButtonBox::AcceptRole);
+        buttons->addButton(QDialogButtonBox::Cancel);
+    }
+    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    layout()->addWidget(buttons);
+}
+
+void PdmDialog::accept() {
+    if (const QString problem = Problem(); !problem.isEmpty()) {
+        message_->setText(problem);
+        message_->show();
+        return;
+    }
+    QDialog::accept();
+}
+
+PdmConnectDialog::PdmConnectDialog(const PdmSession::Login& last, const QString& localName, QWidget* parent)
+    : PdmDialog("pdmConnectDialog", tr("Connect to a Vault"), tr("Connect"), parent), last_(last), localName_(localName) {
+    server_ = AddText(*form_, "pdmServer", tr("Server"), last.local ? localName_ : ToText(last.address));
+    server_->setPlaceholderText(tr("Name or address of the computer with the vault"));
+    user_ = AddText(*form_, "pdmUser", tr("User"), QString::fromStdString(last.user));
+    password_ = AddPassword(*form_, "pdmPassword", tr("Password"));
+    folder_ = AddFolder(*form_, "pdmFolder", tr("Folder for the copies"), QString::fromStdU16String(last.folder.u16string()));
+    AddNote(*form_, tr("No server yet? SPARK3D can keep a vault on this computer, for you alone or for others in your network too."));
+    auto* setUp = new QPushButton(tr("Set Up a Server on This Computer..."), this);
+    setUp->setObjectName(QStringLiteral("pdmSetUp"));
+    setUp->setAutoDefault(false);
+    connect(setUp, &QPushButton::clicked, this, [this]() {
+        wantsServer_ = true;
+        reject();
+    });
+    form_->addRow(setUp);
+    Finish();
+    (last.user.empty() ? (server_->text().isEmpty() ? server_ : user_) : password_)->setFocus();
+}
+
+QString PdmConnectDialog::Problem() const {
+    if (!(last_.local && server_->text() == localName_) && !ParseAddress(server_->text().trimmed())) {
+        return tr("Give the server as a name or an address, such as workshop or 192.168.1.20:47820.");
+    }
+    if (user_->text().trimmed().isEmpty()) {
+        return tr("Give your user name.");
+    }
+    return FolderProblem(*folder_);
+}
+
+PdmSession::Login PdmConnectDialog::Entered() const {
+    PdmSession::Login login = last_;
+    if (!login.local || server_->text() != localName_) {
+        login.local.reset();
+        login.address = ParseAddress(server_->text().trimmed()).value_or(ServerAddress{});
+    }
+    login.user = user_->text().trimmed().toStdString();
+    login.password = password_->text().toStdString();
+    login.folder = ToPath(QDir::cleanPath(QDir::fromNativeSeparators(folder_->text())));
+    return login;
+}
+
+PdmServerDialog::PdmServerDialog(const QString& vault, const QString& copies, QWidget* parent)
+    : PdmDialog("pdmServerDialog", tr("Set Up a Server on This Computer"), tr("Set Up"), parent) {
+    name_ = AddText(*form_, "pdmVaultName", tr("Name of the vault"), tr("Models"));
+    vault_ = AddFolder(*form_, "pdmVaultFolder", tr("Folder of the vault"), vault);
+    copies_ = AddFolder(*form_, "pdmFolder", tr("Folder for the copies"), copies);
+    user_ = AddText(*form_, "pdmUser", tr("Your user name"), QString());
+    password_ = AddPassword(*form_, "pdmPassword", tr("Password"));
+    again_ = AddPassword(*form_, "pdmPasswordAgain", tr("Password again"));
+    network_ = new QCheckBox(tr("Let other computers in the network connect"), this);
+    network_->setObjectName(QStringLiteral("pdmNetwork"));
+    form_->addRow(network_);
+    AddNote(*form_, tr("The vault keeps every version of every file. You work on copies in the other folder. Do not change the folder "
+                       "of the vault yourself, and back it up often. The firewall of this computer may ask about other computers."));
+    Finish();
+    user_->setFocus();
+}
+
+QString PdmServerDialog::Problem() const {
+    if (const auto problem = NameProblem(name_->text().trimmed().toStdString())) {
+        return QString::fromStdString(*problem);
+    }
+    if (user_->text().trimmed().isEmpty()) {
+        return tr("Give your user name.");
+    }
+    if (const QString problem = PasswordProblem(*password_, *again_); !problem.isEmpty()) {
+        return problem;
+    }
+    for (const auto* folder : {vault_, copies_}) {
+        if (const QString problem = FolderProblem(*folder); !problem.isEmpty()) {
+            return problem;
+        }
+    }
+    const QString vault = QDir::cleanPath(QDir::fromNativeSeparators(vault_->text())) + QLatin1Char('/');
+    const QString copies = QDir::cleanPath(QDir::fromNativeSeparators(copies_->text())) + QLatin1Char('/');
+    return vault.startsWith(copies, Qt::CaseInsensitive) || copies.startsWith(vault, Qt::CaseInsensitive)
+               ? tr("Keep the vault and the copies in separate folders.")
+               : QString();
+}
+
+QString PdmServerDialog::Name() const { return name_->text().trimmed(); }
+QString PdmServerDialog::User() const { return user_->text().trimmed(); }
+QString PdmServerDialog::Password() const { return password_->text(); }
+QString PdmServerDialog::Vault() const { return QDir::cleanPath(QDir::fromNativeSeparators(vault_->text())); }
+QString PdmServerDialog::Copies() const { return QDir::cleanPath(QDir::fromNativeSeparators(copies_->text())); }
+bool PdmServerDialog::Network() const { return network_->isChecked(); }
+
+PdmCheckInDialog::PdmCheckInDialog(const QString& title, const QString& acceptText, const std::vector<Row>& rows, bool keep, QWidget* parent)
+    : PdmDialog("pdmCheckInDialog", title, acceptText, parent) {
+    files_ = new QTableWidget(static_cast<int>(rows.size()), 1, this);
+    files_->setObjectName(QStringLiteral("pdmFiles"));
+    files_->horizontalHeader()->hide();
+    files_->verticalHeader()->hide();
+    files_->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    files_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    files_->setSelectionMode(QAbstractItemView::NoSelection);
+    files_->setShowGrid(false);
+    for (int i = 0; i < files_->rowCount(); ++i) {
+        const auto& row = rows[static_cast<std::size_t>(i)];
+        auto* item = new QTableWidgetItem(row.path);
+        item->setCheckState(Qt::Checked);
+        item->setFlags(row.optional ? Qt::ItemIsEnabled | Qt::ItemIsUserCheckable : Qt::ItemIsEnabled);
+        files_->setItem(i, 0, item);
+    }
+    form_->addRow(files_);
+    comment_ = new QPlainTextEdit(this);
+    comment_->setObjectName(QStringLiteral("pdmComment"));
+    comment_->setPlaceholderText(tr("What is new?"));
+    comment_->setTabChangesFocus(true);
+    comment_->setMaximumHeight(80);
+    form_->addRow(tr("Comment"), comment_);
+    keep_ = new QCheckBox(tr("Keep the files checked out, to go on working"), this);
+    keep_->setObjectName(QStringLiteral("pdmKeep"));
+    keep_->setChecked(keep);
+    form_->addRow(keep_);
+    Finish();
+    comment_->setFocus();
+}
+
+bool PdmCheckInDialog::IsChosen(int row) const { return files_->item(row, 0)->checkState() == Qt::Checked; }
+QString PdmCheckInDialog::Comment() const { return comment_->toPlainText().trimmed(); }
+bool PdmCheckInDialog::Keeps() const { return keep_->isChecked(); }
+
+PdmPasswordDialog::PdmPasswordDialog(const QString& user, bool own, QWidget* parent)
+    : PdmDialog("pdmPasswordDialog", tr("Password of %1").arg(user), tr("Change"), parent) {
+    if (own) {
+        old_ = AddPassword(*form_, "pdmOldPassword", tr("Old password"));
+    }
+    password_ = AddPassword(*form_, "pdmPassword", tr("New password"));
+    again_ = AddPassword(*form_, "pdmPasswordAgain", tr("Password again"));
+    Finish();
+}
+
+QString PdmPasswordDialog::Problem() const { return PasswordProblem(*password_, *again_); }
+QString PdmPasswordDialog::Old() const { return old_ ? old_->text() : QString(); }
+QString PdmPasswordDialog::Password() const { return password_->text(); }
+
+PdmUsersDialog::PdmUsersDialog(PdmSession& session, QWidget* parent)
+    : PdmDialog("pdmUsersDialog", tr("Users of the Vault"), {}, parent), session_(session) {
+    resize(560, 420);
+    table_ = new QTableWidget(0, 3, this);
+    table_->setObjectName(QStringLiteral("pdmUsers"));
+    table_->setHorizontalHeaderLabels({tr("User"), tr("May"), tr("Can sign in")});
+    table_->verticalHeader()->hide();
+    table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    table_->setColumnWidth(1, 220);
+    table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    table_->setSelectionMode(QAbstractItemView::SingleSelection);
+    table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    form_->addRow(table_);
+    auto* row = new QHBoxLayout;
+    const auto button = [&](const char* name, const QString& text, auto run) {
+        auto* made = new QPushButton(text, this);
+        made->setObjectName(QString::fromLatin1(name));
+        made->setAutoDefault(false);
+        connect(made, &QPushButton::clicked, this, run);
+        row->addWidget(made);
+    };
+    button("pdmAddUser", tr("Add User..."), [this]() {
+        const QString name = QInputDialog::getText(this, tr("Add User"), tr("User name")).trimmed();
+        if (name.isEmpty()) {
+            return;
+        }
+        PdmPasswordDialog password(name, false, this);
+        if (password.exec() == QDialog::Accepted) {
+            Send([user = UserInfo{name.toStdString(), Role::Editor, true}, secret = password.Password().toStdString()](
+                     PdmSession::Access& access) { access.client->AddUser(user, secret); },
+                 tr("Added %1. Tell them the password, and they can change it under Server Info.").arg(name));
+        }
+    });
+    button("pdmResetPassword", tr("New Password..."), [this]() {
+        const int line = table_->currentRow();
+        if (line < 0) {
+            Say(tr("Select a user first."), true);
+            return;
+        }
+        const QString name = table_->item(line, 0)->text();
+        PdmPasswordDialog password(name, false, this);
+        if (password.exec() == QDialog::Accepted) {
+            Send([user = name.toStdString(), secret = password.Password().toStdString()](PdmSession::Access& access) {
+                access.client->SetPassword(user, {}, secret);
+                if (user == access.login.user) {
+                    access.login.password = secret;
+                }
+            }, tr("Changed the password of %1.").arg(name));
+        }
+    });
+    row->addStretch();
+    form_->addRow(row);
+    state_ = AddNote(*form_, {});
+    state_->setObjectName(QStringLiteral("pdmUsersState"));
+    Finish();
+    Load();
+}
+
+void PdmUsersDialog::Say(const QString& text, bool problem) {
+    state_->setText(text);
+    state_->setStyleSheet(problem ? QStringLiteral("color: %1").arg(CurrentTheme().error.name()) : QString());
+}
+
+void PdmUsersDialog::Load() {
+    const QPointer<PdmUsersDialog> self(this);
+    session_.Run<std::vector<UserInfo>>(
+        {}, [](PdmSession::Access& access) { return access.client->Users(); },
+        [self](const std::vector<UserInfo>& users) {
+            if (self) {
+                self->Show(users);
+            }
+        },
+        [self](const PdmSession::Problem& problem) {
+            if (self) {
+                self->Say(QString::fromUtf8(problem.what()), true);
+            }
+        });
+}
+
+void PdmUsersDialog::Send(std::function<void(PdmSession::Access&)> work, const QString& done) {
+    const QPointer<PdmUsersDialog> self(this);
+    session_.Run<bool>(
+        {}, [work = std::move(work)](PdmSession::Access& access) { work(access); return true; },
+        [self, done](bool) {
+            if (self) {
+                self->Say(done, false);
+                self->Load();
+            }
+        },
+        [self](const PdmSession::Problem& problem) {
+            if (self) {
+                self->Say(QString::fromUtf8(problem.what()), true);
+                self->Load(); // Shows again what the server has
+            }
+        });
+}
+
+void PdmUsersDialog::Show(const std::vector<UserInfo>& users) {
+    const QStringList roles{tr("View and get files"), tr("Change files"), tr("Change and release files"), tr("Do everything")};
+    table_->setRowCount(0);
+    table_->setRowCount(static_cast<int>(users.size()));
+    for (int i = 0; i < table_->rowCount(); ++i) {
+        const auto& user = users[static_cast<std::size_t>(i)];
+        const QString name = QString::fromStdString(user.name);
+        table_->setItem(i, 0, new QTableWidgetItem(name));
+        auto* role = new QComboBox(table_);
+        role->setObjectName(QStringLiteral("role:") + name);
+        role->addItems(roles);
+        role->setCurrentIndex(static_cast<int>(user.role));
+        table_->setCellWidget(i, 1, role);
+        auto* active = new QCheckBox(table_);
+        active->setObjectName(QStringLiteral("active:") + name);
+        active->setChecked(user.active);
+        table_->setCellWidget(i, 2, active);
+        const auto change = [this, user, role, active, name]() {
+            UserInfo changed = user;
+            changed.role = static_cast<Role>(role->currentIndex());
+            changed.active = active->isChecked();
+            Send([changed](PdmSession::Access& access) { access.client->ChangeUser(changed); }, tr("Changed %1.").arg(name));
+        };
+        connect(role, &QComboBox::activated, this, change);
+        connect(active, &QCheckBox::clicked, this, change);
+    }
+}
+
+} // namespace spark3d::ui::desktop

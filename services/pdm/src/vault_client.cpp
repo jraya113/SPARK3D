@@ -1,0 +1,329 @@
+#include "spark3d/services/pdm/vault_client.hpp"
+
+#include "spark3d/services/pdm/vault_server.hpp"
+#include "wire.hpp"
+
+#include <QEventLoop>
+#include <QFile>
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QSslConfiguration>
+#include <QSslError>
+#include <QTimer>
+#include <QUrl>
+
+#include <utility>
+
+namespace spark3d::services::pdm {
+
+using json = nlohmann::json;
+
+namespace {
+
+constexpr int kQuietMs = 30000;
+constexpr const char* kStranger = "stranger"; // Set on a reply whose server showed another certificate
+
+QString NameOfFile(const std::filesystem::path& path) {
+    return QString::fromStdU16String(path.u16string());
+}
+
+QUrl UrlOf(const ServerAddress& address, const QString& path) {
+    QUrl url;
+    url.setScheme(QStringLiteral("https"));
+    url.setHost(address.host);
+    url.setPort(address.port);
+    url.setPath(path);
+    return url;
+}
+
+} // namespace
+
+struct VaultClient::Network {
+    QNetworkAccessManager manager;
+};
+
+std::optional<ServerAddress> ParseAddress(const QString& text) {
+    const QUrl url(QStringLiteral("https://") + text.trimmed(), QUrl::StrictMode);
+    if (!url.isValid() || url.host().isEmpty() || !url.path().isEmpty() || url.hasQuery() || url.hasFragment() || !url.userInfo().isEmpty()) {
+        return std::nullopt;
+    }
+    return ServerAddress{url.host(), url.port(kDefaultPort), {}};
+}
+
+QString ToText(const ServerAddress& address) {
+    const QString host = address.host.contains(QLatin1Char(':')) ? QStringLiteral("[%1]").arg(address.host) : address.host;
+    return address.port == kDefaultPort ? host : QStringLiteral("%1:%2").arg(host).arg(address.port);
+}
+
+VaultClient::VaultClient(ServerAddress address) : address_(std::move(address)), network_(std::make_unique<Network>()) {
+    // A proxy is for the internet, and the server is on the user's own network.
+    network_->manager.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+    network_->manager.setAutoDeleteReplies(false);
+    network_->manager.setRedirectPolicy(QNetworkRequest::ManualRedirectPolicy);
+}
+
+VaultClient::~VaultClient() = default;
+
+QString VaultClient::AskFingerprint(const ServerAddress& address) {
+    QSslSocket socket;
+    socket.setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+    socket.setPeerVerifyMode(QSslSocket::QueryPeer);
+    QEventLoop loop;
+    QObject::connect(&socket, &QSslSocket::sslErrors, &socket, [&socket](const QList<QSslError>&) { socket.ignoreSslErrors(); });
+    QObject::connect(&socket, &QSslSocket::encrypted, &loop, &QEventLoop::quit);
+    QObject::connect(&socket, &QAbstractSocket::errorOccurred, &loop, &QEventLoop::quit);
+    QTimer::singleShot(10000, &loop, &QEventLoop::quit);
+    socket.connectToHostEncrypted(address.host, static_cast<quint16>(address.port));
+    loop.exec();
+    const QString fingerprint = socket.isEncrypted() ? Fingerprint(socket.peerCertificate()) : QString();
+    const QString reason = socket.errorString();
+    socket.abort();
+    if (fingerprint.isEmpty()) {
+        throw VaultError("No PDM server answers at " + ToText(address).toStdString() + ". " + reason.toStdString(), VaultError::Kind::Connection);
+    }
+    return fingerprint;
+}
+
+void VaultClient::Wait(QNetworkReply& reply) {
+    // The server signs its own certificate. What counts is that it is the one that the user accepted.
+    const auto isKnown = [this, &reply]() {
+        const bool same = Fingerprint(reply.sslConfiguration().peerCertificate()) == address_.fingerprint && !address_.fingerprint.isEmpty();
+        if (!same) {
+            reply.setProperty(kStranger, true);
+        }
+        return same;
+    };
+    QObject::connect(&reply, &QNetworkReply::sslErrors, &reply, [&reply, isKnown](const QList<QSslError>&) {
+        if (isKnown()) {
+            reply.ignoreSslErrors();
+        }
+    });
+    QObject::connect(&reply, &QNetworkReply::encrypted, &reply, [&reply, isKnown]() {
+        if (!isKnown()) {
+            reply.abort(); // Before anything is sent
+        }
+    });
+    QEventLoop loop;
+    QObject::connect(&reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    QTimer watch;
+    QObject::connect(&watch, &QTimer::timeout, &reply, [this, &reply]() {
+        if (cancelled_) {
+            reply.abort();
+        }
+    });
+    watch.start(100);
+    if (!reply.isFinished()) {
+        loop.exec();
+    }
+}
+
+void VaultClient::Check(QNetworkReply& reply, const std::string& body) {
+    if (reply.property(kStranger).toBool()) {
+        throw VaultError("The server at " + ToText(address_).toStdString() +
+                             " is not the one that you connected to before: it shows another certificate. Ask whoever runs the server before you accept it.",
+                         VaultError::Kind::Certificate);
+    }
+    const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (status == 200 && reply.error() == QNetworkReply::NoError) {
+        return;
+    }
+    if (cancelled_) {
+        throw VaultError("Cancelled.");
+    }
+    if (status == 0 || status == 200) {
+        throw VaultError("The connection to the PDM server at " + ToText(address_).toStdString() + " failed. " + reply.errorString().toStdString(),
+                         VaultError::Kind::Connection);
+    }
+    const json answer = json::parse(body, nullptr, false);
+    const std::string reason = answer.is_object() ? answer.value("error", std::string()) : std::string();
+    throw VaultError(reason.empty() ? "The server answered with the error " + std::to_string(status) + "." : reason,
+                     status == 401 ? VaultError::Kind::SignIn : VaultError::Kind::Refused);
+}
+
+json VaultClient::Call(const char* command, const json& request) {
+    QNetworkRequest http(UrlOf(address_, QStringLiteral("/api/") + QLatin1String(command)));
+    http.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    http.setRawHeader("Authorization", "Bearer " + QByteArray::fromStdString(token_));
+    http.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    http.setTransferTimeout(kQuietMs);
+    const std::unique_ptr<QNetworkReply> reply(network_->manager.post(http, QByteArray::fromStdString(request.dump())));
+    Wait(*reply);
+    const std::string body = reply->readAll().toStdString();
+    Check(*reply, body);
+    json answer = json::parse(body, nullptr, false);
+    if (answer.is_discarded()) {
+        throw VaultError("The answer of the server cannot be read.", VaultError::Kind::Connection);
+    }
+    return answer;
+}
+
+namespace {
+
+/// Reads an answer. A server of another version could leave something out or name it differently.
+template <typename T>
+T As(const json& answer) {
+    try {
+        return answer.get<T>();
+    } catch (const json::exception&) {
+        throw VaultError("The answer of the server cannot be read. SPARK3D and the server may have different versions.");
+    }
+}
+
+template <typename T>
+T Field(const json& answer, const char* name) {
+    const auto found = answer.is_object() ? answer.find(name) : answer.end();
+    return found == answer.end() ? T{} : As<T>(*found);
+}
+
+json WithPassword(const UserInfo& user, const std::string& password) {
+    json request = user;
+    request["password"] = password;
+    return request;
+}
+
+} // namespace
+
+VaultClient::About VaultClient::Connect() {
+    const json about = Call("about", json::object());
+    if (Field<std::string>(about, "program") != "SPARK3D PDM") {
+        throw VaultError("This is not a PDM server of SPARK3D.", VaultError::Kind::Connection);
+    }
+    const About found{Field<std::string>(about, "name"), Field<std::string>(about, "id"), Field<std::string>(about, "version")};
+    if (Field<int>(about, "protocol") != kProtocol) {
+        throw VaultError("The server runs version " + found.version + " of SPARK3D, which does not fit to this one. Use the same version on both.",
+                         VaultError::Kind::Connection);
+    }
+    if (const auto problem = NameProblem(found.name)) { // A folder gets this name.
+        throw VaultError(*problem);
+    }
+    return found;
+}
+
+VaultClient::User VaultClient::SignIn(const std::string& name, const std::string& password) {
+    const json answer = Call("sign-in", {{"user", name}, {"password", password}});
+    token_ = Field<std::string>(answer, "token");
+    user_ = {Field<std::string>(answer, "user"), Field<Role>(answer, "role")};
+    return user_;
+}
+
+void VaultClient::SignOut() {
+    if (!token_.empty()) {
+        Call("sign-out", json::object());
+        token_.clear();
+    }
+}
+
+std::vector<FolderInfo> VaultClient::Folders() { return As<std::vector<FolderInfo>>(Call("folders", json::object())); }
+std::vector<FileInfo> VaultClient::FilesIn(Id folder) { return As<std::vector<FileInfo>>(Call("files-in", {{"folder", folder}})); }
+std::vector<FileInfo> VaultClient::Files(const std::vector<Id>& files) { return As<std::vector<FileInfo>>(Call("files", {{"files", files}})); }
+std::vector<FileInfo> VaultClient::FilesAt(const std::vector<std::string>& paths) { return As<std::vector<FileInfo>>(Call("files-at", {{"paths", paths}})); }
+std::vector<FileInfo> VaultClient::Search(const std::string& text) { return As<std::vector<FileInfo>>(Call("search", {{"text", text}})); }
+std::vector<FileInfo> VaultClient::CheckedOutFiles() { return As<std::vector<FileInfo>>(Call("checked-out", json::object())); }
+std::vector<FileInfo> VaultClient::DeletedFiles() { return As<std::vector<FileInfo>>(Call("deleted", json::object())); }
+FileDetails VaultClient::Details(Id file) { return As<FileDetails>(Call("details", {{"file", file}})); }
+Id VaultClient::LastChange() { return Field<Id>(Call("last-change", json::object()), "id"); }
+std::vector<FetchItem> VaultClient::FetchList(const std::vector<Id>& files, int version) {
+    return As<std::vector<FetchItem>>(Call("fetch-list", {{"files", files}, {"version", version}}));
+}
+
+Id VaultClient::AddFolder(Id parent, const std::string& name) { return Field<Id>(Call("add-folder", {{"folder", parent}, {"name", name}}), "id"); }
+void VaultClient::RenameFolder(Id folder, const std::string& name) { Call("rename-folder", {{"folder", folder}, {"name", name}}); }
+void VaultClient::DeleteFolder(Id folder) { Call("delete-folder", {{"folder", folder}}); }
+void VaultClient::RenameFile(Id file, const std::string& name) { Call("rename-file", {{"file", file}, {"name", name}}); }
+void VaultClient::MoveFile(Id file, Id folder) { Call("move-file", {{"file", file}, {"folder", folder}}); }
+void VaultClient::DeleteFiles(const std::vector<Id>& files) { Call("delete-files", {{"files", files}}); }
+void VaultClient::RestoreFile(Id file) { Call("restore-file", {{"file", file}}); }
+
+void VaultClient::CheckOut(const std::vector<Id>& files, const std::string& computer) { Call("check-out", {{"files", files}, {"computer", computer}}); }
+void VaultClient::UndoCheckOut(const std::vector<Id>& files) { Call("undo-check-out", {{"files", files}}); }
+std::vector<Id> VaultClient::CommitFiles(const Commit& commit) { return As<std::vector<Id>>(Call("commit", commit)); }
+void VaultClient::RollBack(Id file, int version, const std::string& comment) {
+    Call("roll-back", {{"file", file}, {"version", version}, {"comment", comment}});
+}
+void VaultClient::SetState(const std::vector<Id>& files, State state, const std::string& comment) {
+    Call("set-state", {{"files", files}, {"state", state}, {"comment", comment}});
+}
+void VaultClient::Revise(const std::vector<Id>& files, const std::string& comment) { Call("revise", {{"files", files}, {"comment", comment}}); }
+
+std::vector<UserInfo> VaultClient::Users() { return As<std::vector<UserInfo>>(Call("users", json::object())); }
+void VaultClient::AddUser(const UserInfo& user, const std::string& password) { Call("add-user", WithPassword(user, password)); }
+void VaultClient::ChangeUser(const UserInfo& user) { Call("change-user", user); }
+void VaultClient::SetPassword(const std::string& name, const std::string& old, const std::string& password) {
+    Call("set-password", {{"name", name}, {"old", old}, {"password", password}});
+}
+void VaultClient::StopServer() { Call("stop", json::object()); }
+
+std::vector<std::string> VaultClient::Missing(const std::vector<std::string>& contents) {
+    return As<std::vector<std::string>>(Call("missing", {{"contents", contents}}));
+}
+
+void VaultClient::Upload(const std::filesystem::path& path, const std::string& hash, const Progress& progress) {
+    QFile file(NameOfFile(path));
+    if (!file.open(QIODevice::ReadOnly)) {
+        throw VaultError(file.fileName().toStdString() + " cannot be read. " + file.errorString().toStdString());
+    }
+    QNetworkRequest http(UrlOf(address_, QStringLiteral("/content/") + QString::fromStdString(hash)));
+    http.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/octet-stream"));
+    http.setHeader(QNetworkRequest::ContentLengthHeader, file.size());
+    http.setRawHeader("Authorization", "Bearer " + QByteArray::fromStdString(token_));
+    http.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    http.setTransferTimeout(kQuietMs);
+    const std::unique_ptr<QNetworkReply> reply(network_->manager.put(http, &file));
+    if (progress) {
+        QObject::connect(reply.get(), &QNetworkReply::uploadProgress, reply.get(), [&progress](qint64 done, qint64 all) { progress(done, all); });
+    }
+    Wait(*reply);
+    Check(*reply, reply->readAll().toStdString());
+}
+
+void VaultClient::Download(const std::string& hash, const std::filesystem::path& path, const Progress& progress) {
+    QNetworkRequest http(UrlOf(address_, QStringLiteral("/content/") + QString::fromStdString(hash)));
+    http.setRawHeader("Authorization", "Bearer " + QByteArray::fromStdString(token_));
+    http.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+    http.setTransferTimeout(kQuietMs);
+    QFile file(NameOfFile(path));
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        throw VaultError(file.fileName().toStdString() + " cannot be written. " + file.errorString().toStdString());
+    }
+    std::string refusal;
+    bool written = true;
+    QCryptographicHash sum(QCryptographicHash::Sha256);
+    const std::unique_ptr<QNetworkReply> reply(network_->manager.get(http));
+    const auto take = [&]() {
+        const QByteArray part = reply->readAll();
+        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200) {
+            refusal += part.toStdString();
+            return;
+        }
+        sum.addData(part);
+        if (file.write(part) != part.size()) {
+            written = false;
+            reply->abort();
+        }
+    };
+    QObject::connect(reply.get(), &QNetworkReply::readyRead, reply.get(), take);
+    if (progress) {
+        QObject::connect(reply.get(), &QNetworkReply::downloadProgress, reply.get(), [&progress](qint64 done, qint64 all) { progress(done, all); });
+    }
+    try {
+        Wait(*reply);
+        if (written && reply->bytesAvailable() > 0) {
+            take();
+        }
+        if (!written || !file.flush()) {
+            throw VaultError(file.fileName().toStdString() + " cannot be written. " + file.errorString().toStdString());
+        }
+        Check(*reply, refusal);
+        if (sum.result().toHex().toStdString() != hash) {
+            throw VaultError("The file was damaged on the way. Try again.");
+        }
+    } catch (const VaultError&) {
+        file.close();
+        file.remove();
+        throw;
+    }
+}
+
+} // namespace spark3d::services::pdm

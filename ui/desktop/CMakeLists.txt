@@ -161,6 +161,20 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp)
 endif()
 
+if(TARGET spark3d::pdm)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PDM=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/pdm_dialogs.cpp
+        src/pdm_dialogs.hpp
+        src/pdm_page.cpp
+        src/pdm_page.hpp
+        src/pdm_session.cpp
+        src/pdm_session.hpp
+        src/ribbon_pdm_tab.cpp
+    )
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)
+endif()
+
 if(TARGET spark3d::io)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_ANIMATION=1)
     target_sources(spark3d_ui_desktop PRIVATE

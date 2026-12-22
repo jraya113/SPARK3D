@@ -14,6 +14,7 @@ These parts are built and tested, but **nothing in the app uses them yet**. Trea
 - `/services/voice`: speech to text with a local `whisper.cpp` model. The Wispr Flow provider is a placeholder that does not work yet.
 - `/services/automation`: design rules and trade studies.
 - `/services/cloud`: file storage and key storage.
+- `/services/pdm`: the PDM vault that keeps every version of the models, its server `spark3d-pdm-server`, and the connection to it.
 
 ## Install
 

@@ -697,6 +697,14 @@ if(TARGET spark3d::ui_desktop)
     if(TARGET spark3d::sketch)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)
     endif()
+    if(TARGET spark3d::pdm)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_tests.cpp)
+        target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm)
+        add_dependencies(spark3d_desktop_workspace_tests spark3d_pdm_server)
+        target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
+            SPARK3D_PDM_SERVER_PROGRAM="$<TARGET_FILE:spark3d_pdm_server>")
+    endif()
+
     set(_desktop_environment)
     if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_aircraft_tests.cpp)
@@ -856,4 +864,20 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
         target_link_libraries(spark3d_services_tests PRIVATE spark3d::cloud)
     endif()
     gtest_discover_tests(spark3d_services_tests DISCOVERY_TIMEOUT 60)
+endif()
+
+if(TARGET spark3d::pdm)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    add_executable(spark3d_pdm_tests pdm_tests.cpp)
+    target_link_libraries(spark3d_pdm_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::pdm
+            spark3d::document
+            GTest::gtest
+            Qt6::Test
+    )
+    add_dependencies(spark3d_pdm_tests spark3d_pdm_server)
+    target_compile_definitions(spark3d_pdm_tests PRIVATE SPARK3D_PDM_SERVER="$<TARGET_FILE:spark3d_pdm_server>")
+    gtest_discover_tests(spark3d_pdm_tests DISCOVERY_TIMEOUT 60)
 endif()
