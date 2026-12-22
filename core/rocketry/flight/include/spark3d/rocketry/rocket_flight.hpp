@@ -41,6 +41,8 @@ struct RocketFlight {
     std::optional<double> ejectionTime;
     double ejectionSpeed = 0.0; ///< Through the air.
     std::optional<double> landingTime;
+    /// Without a parachute this can be far too low: a rocket that rises exactly straight in still
+    /// air may come down flat instead of nose first. Don't take it for a safe landing.
     double landingSpeed = 0.0;
     double landingNorth = 0.0;
     double landingEast = 0.0;
