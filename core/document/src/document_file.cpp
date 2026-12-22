@@ -77,6 +77,12 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::SweepSketch, "SweepSketch"},
     NamedValue{FeatureType::LoftSketch, "LoftSketch"},
     NamedValue{FeatureType::RibSketch, "RibSketch"},
+    NamedValue{FeatureType::CombineBodies, "CombineBodies"},
+    NamedValue{FeatureType::SplitBody, "SplitBody"},
+    NamedValue{FeatureType::MoveBody, "MoveBody"},
+    NamedValue{FeatureType::ScaleBody, "ScaleBody"},
+    NamedValue{FeatureType::PatternSketch, "PatternSketch"},
+    NamedValue{FeatureType::PatternPath, "PatternPath"},
 };
 
 constexpr std::array kBooleanOps{

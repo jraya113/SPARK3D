@@ -29,6 +29,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <GeomAbs_JoinType.hxx>
 #include <NCollection_HSequence.hxx>
 #include <NCollection_List.hxx>
@@ -42,6 +43,7 @@
 #include <TopoDS_Vertex.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Trsf.hxx>
 
@@ -209,6 +211,61 @@ WireEnds EndsOf(const TopoDS_Wire& wire) {
     curve.D1(curve.FirstParameter(), ends.start, ends.startDirection);
     curve.D1(curve.LastParameter(), ends.end, ends.endDirection);
     return ends;
+}
+
+bool IsStraight(const TopoDS_Wire& wire) {
+    const WireEnds ends = EndsOf(wire);
+    const gp_Lin line(ends.start, gp_Dir(gp_Vec(ends.start, ends.end)));
+    const BRepAdaptor_CompCurve curve(wire);
+    constexpr int kSamples = 64;
+    for (int i = 1; i < kSamples; ++i) {
+        const double at = curve.FirstParameter() +
+                          (curve.LastParameter() - curve.FirstParameter()) * i / kSamples;
+        if (line.Distance(curve.Value(at)) > kNear) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// An open sketch line that was made long enough to leave the body at both ends.
+struct LongLine {
+    TopoDS_Wire line;
+    TopoDS_Wire longer;
+    gp_Pnt before; // Where the longer line starts
+    gp_Pnt after;
+    double reach = 0.0; // Farther than anything in the body
+};
+Result<LongLine> Lengthen(const std::vector<ProfileCurve>& curves, const Plane3& plane, const Shape& body) {
+    using LongOut = Result<LongLine>;
+    const auto path = MakePath(curves, plane);
+    if (!path) {
+        return LongOut::Failure("Draw one open line, without branches");
+    }
+    LongLine out;
+    out.line = TopoDS::Wire(UnwrapShape(path.value));
+    const WireEnds ends = EndsOf(out.line);
+    if (ends.start.Distance(ends.end) < kNear) {
+        return LongOut::Failure("Draw one open line, without branches");
+    }
+    const Bnd_Box box = [&] {
+        Bnd_Box both;
+        BRepBndLib::Add(UnwrapShape(body), both);
+        BRepBndLib::Add(out.line, both);
+        return both;
+    }();
+    out.reach = 2.0 * std::sqrt(box.SquareExtent()) + 1.0;
+    out.before = ends.start.Translated(ends.startDirection.Normalized() * -out.reach);
+    out.after = ends.end.Translated(ends.endDirection.Normalized() * out.reach);
+    BRepBuilderAPI_MakeWire longer;
+    longer.Add(BRepBuilderAPI_MakeEdge(out.before, ends.start).Edge());
+    longer.Add(out.line);
+    longer.Add(BRepBuilderAPI_MakeEdge(ends.end, out.after).Edge());
+    if (!longer.IsDone()) {
+        return LongOut::Failure("The ends of the line could not be lengthened");
+    }
+    out.longer = longer.Wire();
+    return LongOut::Success(out);
 }
 
 } // namespace
@@ -477,44 +534,38 @@ Result<Shape> MakeRibFromCurves(const Shape& body, const SketchRib& rib) {
         if (rib.thickness <= Precision::Confusion()) {
             return Out::Failure("The rib needs a thickness");
         }
-        const auto path = MakePath(rib.curves, rib.plane);
-        if (!path) {
-            return Out::Failure("Draw the rib as one open line, without branches");
+        const auto longLine = Lengthen(rib.curves, rib.plane, body);
+        if (!longLine) {
+            return Out::Failure(longLine.error);
         }
-        const TopoDS_Wire line = TopoDS::Wire(UnwrapShape(path.value));
+        const auto& [line, longer, before, after, reach] = longLine.value;
         const WireEnds ends = EndsOf(line);
-        if (ends.start.Distance(ends.end) < kNear) {
-            return Out::Failure("Draw the rib as one open line, without branches");
-        }
         const gp_Vec normal(ToDirection(rib.plane.normal));
         gp_Vec grow = rib.withinPlane ? normal.Crossed(gp_Vec(ends.start, ends.end)).Normalized() : normal;
         if (rib.flipped) {
             grow.Reverse();
         }
 
-        // Far enough to leave the body on every side. Whatever still reaches a limit was not stopped.
-        const double reach = 2.0 * (DiagonalOf(UnwrapShape(body)) + DiagonalOf(line)) + 1.0;
-        const gp_Pnt before = ends.start.Translated(ends.startDirection.Normalized() * -reach);
-        const gp_Pnt after = ends.end.Translated(ends.endDirection.Normalized() * reach);
-        BRepBuilderAPI_MakeWire longer;
-        longer.Add(BRepBuilderAPI_MakeEdge(before, ends.start).Edge());
-        longer.Add(line);
-        longer.Add(BRepBuilderAPI_MakeEdge(ends.end, after).Edge());
-        if (!longer.IsDone()) {
-            return Out::Failure("The ends of the rib could not be lengthened");
-        }
-
         TopoDS_Shape slab;
         if (rib.withinPlane) {
-            const TopoDS_Shape area = BRepPrimAPI_MakePrism(longer.Wire(), grow * reach).Shape();
+            const TopoDS_Shape area = BRepPrimAPI_MakePrism(longer, grow * reach).Shape();
             gp_Trsf half;
             half.SetTranslation(normal * (-0.5 * rib.thickness));
             slab = BRepPrimAPI_MakePrism(BRepBuilderAPI_Transform(area, half, true).Shape(),
                                          normal * rib.thickness).Shape();
         } else {
             std::array<TopoDS_Wire, 2> sides;
+            const gp_Vec across = normal.Crossed(gp_Vec(before, after)).Normalized();
             for (int i = 0; i < 2; ++i) {
-                BRepOffsetAPI_MakeOffset offset(longer.Wire(), GeomAbs_Intersection, true);
+                if (IsStraight(longer)) {
+                    // A straight line lies in many planes, and the offset would pick any of them.
+                    gp_Trsf aside;
+                    aside.SetTranslation(across * ((i == 0 ? 0.5 : -0.5) * rib.thickness));
+                    sides[static_cast<std::size_t>(i)] =
+                        TopoDS::Wire(BRepBuilderAPI_Transform(longer, aside, true).Shape());
+                    continue;
+                }
+                BRepOffsetAPI_MakeOffset offset(longer, GeomAbs_Intersection, true);
                 offset.Perform((i == 0 ? 0.5 : -0.5) * rib.thickness);
                 const ShapeMap found = SubShapes(offset.IsDone() ? offset.Shape() : TopoDS_Shape(), TopAbs_WIRE);
                 if (found.Extent() != 1) {
@@ -553,7 +604,7 @@ Result<Shape> MakeRibFromCurves(const Shape& body, const SketchRib& rib) {
 
         gp_Trsf away;
         away.SetTranslation(grow * reach);
-        const TopoDS_Shape far = BRepBuilderAPI_Transform(longer.Wire(), away, true).Shape();
+        const TopoDS_Shape far = BRepBuilderAPI_Transform(longer, away, true).Shape();
         const std::array<TopoDS_Shape, 3> limits{
             far, BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeVertex(before).Vertex(), grow * reach).Shape(),
             BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeVertex(after).Vertex(), grow * reach).Shape()};
@@ -581,6 +632,63 @@ Result<Shape> MakeRibFromCurves(const Shape& body, const SketchRib& rib) {
             kept.push_back(WrapShape(piece));
         }
         return kept.empty() ? Out::Failure("The rib lies inside the body") : UniteSolids(kept);
+    });
+}
+
+Result<Shape> SideOfPlane(const Plane3& plane, const Shape& body) {
+    return Guarded("The plane could not be used for a cut", [&]() -> Out {
+        const gp_Pln surface(ToPoint(plane.origin), ToDirection(plane.normal));
+        Bnd_Box box;
+        BRepBndLib::Add(UnwrapShape(body), box);
+        box.Add(surface.Location());
+        const double size = 2.0 * std::sqrt(box.SquareExtent()) + 1.0;
+        const TopoDS_Face face = BRepBuilderAPI_MakeFace(surface, -size, size, -size, size).Face();
+        return Out::Success(
+            WrapShape(BRepPrimAPI_MakePrism(face, gp_Vec(surface.Axis().Direction()) * size).Shape()));
+    });
+}
+
+Result<Shape> SideOfCurves(const std::vector<ProfileCurve>& curves, const Plane3& plane, const Shape& body) {
+    return Guarded("The line could not be used for a cut", [&]() -> Out {
+        const auto line = Lengthen(curves, plane, body);
+        if (!line) {
+            return Out::Failure(line.error);
+        }
+        const gp_Vec normal(ToDirection(plane.normal));
+        const WireEnds ends = EndsOf(line.value.line);
+        const gp_Vec side = normal.Crossed(gp_Vec(ends.start, ends.end)).Normalized();
+        const double reach = line.value.reach;
+        gp_Trsf below;
+        below.SetTranslation(normal * -reach);
+        const TopoDS_Shape area = BRepBuilderAPI_Transform(
+            BRepPrimAPI_MakePrism(line.value.longer, side * reach).Shape(), below, true).Shape();
+        return UniteSolids({WrapShape(BRepPrimAPI_MakePrism(area, normal * (2.0 * reach)).Shape())});
+    });
+}
+
+Result<std::vector<PathPoint>> PointsAlong(const Shape& path, int count, double spacing) {
+    using Points = Result<std::vector<PathPoint>>;
+    return Guarded("The path could not be divided", [&]() -> Points {
+        if (count < 2 || spacing < 0.0) {
+            return Points::Failure("A pattern along a path needs at least two copies");
+        }
+        const BRepAdaptor_CompCurve curve(TopoDS::Wire(UnwrapShape(path)));
+        const double length = GCPnts_AbscissaPoint::Length(curve);
+        const bool closed = curve.Value(curve.FirstParameter()).Distance(curve.Value(curve.LastParameter())) < kNear;
+        const double step = spacing > 0.0 ? spacing : length / (closed ? count : count - 1);
+        if (step * (count - 1) > length + kNear) {
+            return Points::Failure("The path is too short for this many copies at this spacing");
+        }
+        std::vector<PathPoint> out;
+        for (int i = 0; i < count; ++i) {
+            const GCPnts_AbscissaPoint at(curve, std::min(step * i, length), curve.FirstParameter());
+            gp_Pnt p;
+            gp_Vec d;
+            curve.D1(at.Parameter(), p, d);
+            d.Normalize();
+            out.push_back({{p.X(), p.Y(), p.Z()}, {d.X(), d.Y(), d.Z()}});
+        }
+        return Points::Success(std::move(out));
     });
 }
 

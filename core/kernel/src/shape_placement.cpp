@@ -88,6 +88,17 @@ Result<Shape> RotateShape(const Shape& shape, const Axis3& axis, double angleDeg
     });
 }
 
+Result<Shape> ScaleShape(const Shape& shape, const Vec3& center, double factor) {
+    return Guarded<Shape>("ScaleShape", [&] {
+        if (factor < 1.0e-6) {
+            return Result<Shape>::Failure("The scale must be larger than zero");
+        }
+        gp_Trsf transform;
+        transform.SetScale(ToPoint(center), factor);
+        return Transformed(shape, transform);
+    });
+}
+
 Result<Shape> PlaceOnFrame(const Shape& shape, const Plane3& frame) {
     return Guarded<Shape>("PlaceOnFrame", [&] {
         gp_Trsf transform;
@@ -144,6 +155,37 @@ Result<Shape> OuterBoundary(const Shape& face) {
         }
         return Result<Shape>::Success(WrapShape(wire));
     });
+}
+
+std::vector<int> EdgesOfFace(const Shape& shape, int faceIndex) {
+    std::vector<int> out;
+    const auto face = KernelAdapter::GetFaceSubShape(shape, faceIndex);
+    if (face) {
+        ShapeMap all;
+        ShapeMap own;
+        TopExp::MapShapes(UnwrapShape(shape), TopAbs_EDGE, all);
+        TopExp::MapShapes(UnwrapShape(face.value), TopAbs_EDGE, own);
+        for (int i = 1; i <= own.Extent(); ++i) {
+            out.push_back(all.FindIndex(own.FindKey(i)) - 1);
+        }
+    }
+    return out;
+}
+
+TopologyHistory JoinHistories(const TopologyHistory& first, const TopologyHistory& second) {
+    const auto join = [](const auto& a, const auto& b) {
+        std::vector<std::vector<int>> out;
+        for (const auto& middle : a) {
+            std::set<int> images;
+            for (const int index : middle) {
+                const auto& next = b.at(static_cast<std::size_t>(index));
+                images.insert(next.begin(), next.end());
+            }
+            out.emplace_back(images.begin(), images.end());
+        }
+        return out;
+    };
+    return {join(first.faces, second.faces), join(first.edges, second.edges)};
 }
 
 bool IsClosedEdge(const Shape& edge) {

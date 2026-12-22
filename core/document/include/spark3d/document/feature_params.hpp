@@ -58,6 +58,12 @@ inline constexpr char kParallel[] = "parallel";   // 1 keeps the direction of a 
 inline constexpr char kRuled[] = "ruled";         // 1 joins loft sections by straight pieces
 inline constexpr char kGrow[] = "grow";           // A RibDirection
 inline constexpr char kFlipped[] = "flipped";     // 1 turns to the other side
+inline constexpr char kRadius2[] = "radius2";     // At the end of an edge. 0 is the same radius
+inline constexpr char kAxis2[] = "axis2";         // A StandardAxis for the second direction
+inline constexpr char kSpacing[] = "spacing";     // 0 spreads copies over the whole path
+inline constexpr char kKeep[] = "keep";           // A KeepSide
+inline constexpr char kKeepTools[] = "keepTools"; // 1 keeps the bodies that were combined
+inline constexpr char kFactor[] = "factor";
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
 } // namespace param
 

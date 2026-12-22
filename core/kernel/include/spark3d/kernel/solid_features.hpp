@@ -58,4 +58,18 @@ struct SketchRib {
 /// curves are lengthened until they meet the body.
 [[nodiscard]] Result<Shape> MakeRibFromCurves(const Shape& body, const SketchRib& rib);
 
+/// A solid that covers everything around `body` on the side of the plane that its normal points to.
+[[nodiscard]] Result<Shape> SideOfPlane(const Plane3& plane, const Shape& body);
+
+/// The same for an open line of a sketch, which cuts at a right angle to the sketch.
+[[nodiscard]] Result<Shape> SideOfCurves(
+    const std::vector<ProfileCurve>& curves, const Plane3& plane, const Shape& body);
+
+struct PathPoint {
+    Vec3 at{};
+    Vec3 direction{};
+};
+/// `count` points along a path from its start, `spacing` apart. 0 spreads them over the whole path.
+[[nodiscard]] Result<std::vector<PathPoint>> PointsAlong(const Shape& path, int count, double spacing);
+
 } // namespace spark3d::kernel

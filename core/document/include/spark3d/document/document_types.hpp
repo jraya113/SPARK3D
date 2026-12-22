@@ -61,6 +61,12 @@ enum class FeatureType {
     SweepSketch,
     LoftSketch,
     RibSketch,
+    CombineBodies,
+    SplitBody,
+    MoveBody,
+    ScaleBody,
+    PatternSketch,
+    PatternPath,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -74,6 +80,7 @@ enum class ThreadStandard { IsoMetric, AnsiUnified };
 enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
+enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
 enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other
@@ -91,7 +98,8 @@ struct FeatureNode {
     std::vector<std::string> toolBodyIds; // Further bodies used by a feature with many inputs
     std::string toolFaceId;               // Face on toolBodyId
     std::string referenceFeatureId;       // Work plane, work axis or sketch used by this feature
-    /// The path sketch of a SweepSketch, or the section sketches of a LoftSketch in order.
+    /// The path sketch of a SweepSketch, the section sketches of a LoftSketch in order, or the
+    /// features that a pattern or mirror repeats. Without any, those repeat the whole body.
     std::vector<std::string> referenceFeatureIds;
     std::vector<std::string> targetEdgeIds; // On targetBodyId, but on toolBodyId for a sweep path
     std::vector<std::string> targetFaceIds;

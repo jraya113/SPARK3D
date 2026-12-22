@@ -3,6 +3,7 @@
 #include "feature_operations.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
@@ -313,6 +314,10 @@ struct DocumentSession::Impl : DocumentSnapshot {
     };
     std::unordered_map<std::string, OcafShape> ocafShapes;
 
+    /// What features did to their bodies, for the patterns that repeat them. Filled when asked for
+    /// and emptied whenever the model is built again.
+    mutable std::map<std::string, std::vector<ToolStep>> steps;
+
     Impl() {
         app = new TDocStd_Application();
         app->NewDocument("MDTV-Standard", doc);
@@ -359,6 +364,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
 
     void Restore(const DocumentSnapshot& snapshot) {
         static_cast<DocumentSnapshot&>(*this) = snapshot;
+        steps.clear();
     }
 
     const TopoDS_Shape& OcafShapeOf(const BodyRecord& body) {
@@ -504,7 +510,89 @@ struct DocumentSession::Impl : DocumentSnapshot {
         return true;
     }
 
-    CommandResult EvaluateFeature(FeatureNode& f, std::vector<BodyRecord>& targetBodies) const {
+    /// Evaluates a feature like EvaluateFeature and also finds out what it joined and cut.
+    CommandResult EvaluateSteps(FeatureNode& f, std::vector<BodyRecord>& targetBodies) const {
+        const std::vector<BodyRecord> before = targetBodies;
+        std::vector<ToolStep> found;
+        const auto result = EvaluateFeature(f, targetBodies, &found);
+        const bool moves = f.type == FeatureType::Mate || f.type == FeatureType::Joint ||
+                           f.type == FeatureType::MoveBody || f.type == FeatureType::ScaleBody;
+        if (result.ok && found.empty() && !moves) {
+            const auto add = [&](kernel::BooleanOp op, const kernel::Shape& from, const kernel::Shape& minus) {
+                const auto rest = kernel::KernelAdapter::Boolean(from, minus, kernel::BooleanOp::Cut);
+                const auto volume = rest ? kernel::KernelAdapter::ComputeVolume(rest.value)
+                                         : kernel::Result<double>::Failure({});
+                if (volume && volume.value > 1.0e-6) {
+                    found.push_back({op, rest.value});
+                }
+            };
+            for (const auto& body : targetBodies) {
+                const auto old = std::find_if(before.begin(), before.end(),
+                                              [&](const BodyRecord& b) { return b.id == body.id; });
+                if (old == before.end()) {
+                    found.push_back({kernel::BooleanOp::Fuse, body.shape});
+                } else if (old->shape.Impl() != body.shape.Impl()) {
+                    add(kernel::BooleanOp::Cut, old->shape, body.shape);
+                    add(kernel::BooleanOp::Fuse, body.shape, old->shape);
+                }
+            }
+        }
+        if (result.ok) {
+            steps[f.id] = std::move(found);
+        }
+        return result;
+    }
+
+    kernel::Result<std::vector<ToolStep>> StepsOf(const std::string& featureId) const {
+        using Out = kernel::Result<std::vector<ToolStep>>;
+        if (!steps.contains(featureId)) {
+            std::vector<BodyRecord> scratch;
+            for (FeatureNode f : features) {
+                if (!IsActive(f)) {
+                    continue;
+                }
+                if (f.id == featureId) {
+                    EvaluateSteps(f, scratch);
+                    break;
+                }
+                EvaluateFeature(f, scratch);
+            }
+        }
+        const auto it = steps.find(featureId);
+        if (it == steps.end() || it->second.empty()) {
+            const FeatureNode* f = FindFeature(featureId);
+            return Out::Failure((f ? NameOf(*f) : "'" + featureId + "'") + " cannot be repeated");
+        }
+        return Out::Success(it->second);
+    }
+
+    /// The edges in f.targetEdgeIds and those around f.targetFaceIds. Empty with an error.
+    kernel::Result<std::vector<int>> EdgesToChange(const FeatureNode& f, const BodyRecord& body) const {
+        using Out = kernel::Result<std::vector<int>>;
+        std::vector<int> found;
+        for (const auto& id : f.targetEdgeIds) {
+            const auto index = ResolveEdge(body, id);
+            if (!index) {
+                return Out::Failure("Edge ID not found: '" + id + "'");
+            }
+            found.push_back(*index);
+        }
+        for (const auto& id : f.targetFaceIds) {
+            const auto index = ResolveFace(body, id);
+            if (!index) {
+                return Out::Failure("Face ID not found: '" + id + "'");
+            }
+            for (const int edge : kernel::EdgesOfFace(body.shape, *index)) {
+                if (std::find(found.begin(), found.end(), edge) == found.end()) {
+                    found.push_back(edge);
+                }
+            }
+        }
+        return Out::Success(std::move(found));
+    }
+
+    CommandResult EvaluateFeature(FeatureNode& f, std::vector<BodyRecord>& targetBodies,
+                                  std::vector<ToolStep>* stepsOut = nullptr) const {
         if (f.suppressed) {
             return CommandResult::Success("SkipSuppressed", {}, {f.id});
         }
@@ -535,7 +623,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         };
 
         const std::string outId = f.outputBodyId.empty() ? f.targetBodyId : f.outputBodyId;
-        kernel::TopologyHistory history;
+        kernel::TopologyHistory shapeHistory;
 
         if (IsShapeOperation(f.type)) {
             FeatureContext context;
@@ -547,6 +635,13 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 features.begin(), features.end(), [&](const auto& other) { return other.id == f.id; });
             // A new feature is not in the list yet. It goes in after every active one.
             context.earlierFeatures.assign(features.begin(), self);
+            context.stepsOf = [&](const std::string& id) {
+                const bool usable =
+                    std::any_of(context.earlierFeatures.begin(), context.earlierFeatures.end(),
+                                [&](const auto& e) { return e.id == id && IsActive(e); });
+                return usable ? StepsOf(id)
+                              : kernel::Result<std::vector<ToolStep>>::Failure("Feature not found: '" + id + "'");
+            };
 
             const auto outcome = EvaluateShapeOperation(f, context);
             if (!outcome) {
@@ -559,12 +654,20 @@ struct DocumentSession::Impl : DocumentSnapshot {
             std::erase_if(targetBodies, [&](const BodyRecord& b) {
                 return std::find(affected.begin(), affected.end(), b.id) != affected.end();
             });
+            const auto* history = outcome.value.history ? &*outcome.value.history : nullptr;
+            if (stepsOut) {
+                *stepsOut = outcome.value.steps;
+            }
+            if (!outcome.value.changedTarget.IsNull()) {
+                upsertBody(f.targetBodyId, f.name, outcome.value.changedTarget, history);
+                affected.push_back(f.targetBodyId);
+                history = nullptr;
+            }
             if (!outcome.value.shape.IsNull()) {
                 if (outcome.value.onlyMoved) {
                     MoveBody(*findTargetBody(outId), outcome.value.shape);
                 } else {
-                    upsertBody(outId, f.name, outcome.value.shape,
-                               outcome.value.history ? &*outcome.value.history : nullptr);
+                    upsertBody(outId, f.name, outcome.value.shape, history);
                 }
                 affected.push_back(outId);
             }
@@ -710,11 +813,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     "Target or tool body not found ('" + f.targetBodyId + "', '" +
                         f.toolBodyId + "')");
             }
-            auto res = kernel::KernelAdapter::Boolean(lhs->shape, rhs->shape, f.booleanOp, &history);
+            auto res = kernel::KernelAdapter::Boolean(lhs->shape, rhs->shape, f.booleanOp, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Boolean", res.error);
             }
-            upsertBody(outId, f.name, res.value, outId == lhs->id ? &history : nullptr);
+            upsertBody(outId, f.name, res.value, outId == lhs->id ? &shapeHistory : nullptr);
             return CommandResult::Success("Boolean", {outId}, {f.id});
         }
         case FeatureType::Fillet: {
@@ -723,22 +826,17 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure(
                     "Fillet", "Target body not found: '" + f.targetBodyId + "'");
             }
-            const double radius = ParamOr(f, "radius", 1.0);
-            std::vector<int> edgeIndices;
-            edgeIndices.reserve(f.targetEdgeIds.size());
-            for (const auto& eid : f.targetEdgeIds) {
-                const auto idx = ResolveEdge(*target, eid);
-                if (!idx) {
-                    return CommandResult::Failure(
-                        "Fillet", "Edge ID not found: '" + eid + "'");
-                }
-                edgeIndices.push_back(*idx);
+            const auto edges = EdgesToChange(f, *target);
+            if (!edges) {
+                return CommandResult::Failure("Fillet", edges.error);
             }
-            auto res = kernel::KernelAdapter::FilletEdges(target->shape, edgeIndices, radius, &history);
+            const kernel::FilletSpec spec{edges.value, ParamOr(f, param::kRadius, 1.0), ParamOr(f, param::kRadius2, 0.0),
+                                       ParamOr(f, param::kFlipped, 0.0) != 0.0};
+            auto res = kernel::KernelAdapter::FilletEdges(target->shape, spec, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Fillet", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("Fillet", {target->id}, {f.id});
         }
         case FeatureType::Chamfer: {
@@ -747,22 +845,17 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure(
                     "Chamfer", "Target body not found: '" + f.targetBodyId + "'");
             }
-            const double distance = ParamOr(f, "distance", 1.0);
-            std::vector<int> edgeIndices;
-            edgeIndices.reserve(f.targetEdgeIds.size());
-            for (const auto& eid : f.targetEdgeIds) {
-                const auto idx = ResolveEdge(*target, eid);
-                if (!idx) {
-                    return CommandResult::Failure(
-                        "Chamfer", "Edge ID not found: '" + eid + "'");
-                }
-                edgeIndices.push_back(*idx);
+            const auto edges = EdgesToChange(f, *target);
+            if (!edges) {
+                return CommandResult::Failure("Chamfer", edges.error);
             }
-            auto res = kernel::KernelAdapter::ChamferEdges(target->shape, edgeIndices, distance, &history);
+            const kernel::ChamferSpec spec{edges.value, ParamOr(f, param::kDistance, 1.0), ParamOr(f, param::kDistance2, 0.0),
+                                        ParamOr(f, param::kAngleDeg, 0.0), ParamOr(f, param::kFlipped, 0.0) != 0.0};
+            auto res = kernel::KernelAdapter::ChamferEdges(target->shape, spec, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Chamfer", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("Chamfer", {target->id}, {f.id});
         }
         case FeatureType::PushPullFace: {
@@ -777,11 +870,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     "PushPullFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
             const double offset = ParamOr(f, "offset", 0.0);
-            auto res = kernel::KernelAdapter::PushPullFace(target->shape, *faceIdx, offset, &history);
+            auto res = kernel::KernelAdapter::PushPullFace(target->shape, *faceIdx, offset, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("PushPullFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("PushPullFace", {target->id}, {f.id});
         }
         case FeatureType::Shell: {
@@ -798,11 +891,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 }
             }
             const double thickness = ParamOr(f, "thickness", -1.0);
-            auto res = kernel::KernelAdapter::MakeShell(target->shape, openIndices, thickness, &history);
+            auto res = kernel::KernelAdapter::MakeShell(target->shape, openIndices, thickness, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Shell", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("Shell", {target->id}, {f.id});
         }
         case FeatureType::DeleteFaces: {
@@ -818,11 +911,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     return CommandResult::Failure("DeleteFaces", "Face ID not found: '" + fid + "'");
                 }
             }
-            auto res = kernel::KernelAdapter::DeleteFaceAndHeal(target->shape, faceIndices, &history);
+            auto res = kernel::KernelAdapter::DeleteFaceAndHeal(target->shape, faceIndices, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("DeleteFaces", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("DeleteFaces", {target->id}, {f.id});
         }
         case FeatureType::OffsetFace: {
@@ -834,11 +927,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (!faceIdx) {
                 return CommandResult::Failure("OffsetFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
-            auto res = kernel::KernelAdapter::OffsetFace(target->shape, *faceIdx, ParamOr(f, "offset", 0.0), &history);
+            auto res = kernel::KernelAdapter::OffsetFace(target->shape, *faceIdx, ParamOr(f, "offset", 0.0), &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("OffsetFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("OffsetFace", {target->id}, {f.id});
         }
         case FeatureType::MoveFace: {
@@ -851,11 +944,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure("MoveFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
             const kernel::Vec3 tr{ParamOr(f, "dx", 0.0), ParamOr(f, "dy", 0.0), ParamOr(f, "dz", 0.0)};
-            auto res = kernel::KernelAdapter::MoveFace(target->shape, *faceIdx, tr, &history);
+            auto res = kernel::KernelAdapter::MoveFace(target->shape, *faceIdx, tr, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("MoveFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("MoveFace", {target->id}, {f.id});
         }
         case FeatureType::RotateFace: {
@@ -868,11 +961,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure("RotateFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
             auto res = kernel::KernelAdapter::RotateFace(
-                target->shape, *faceIdx, {f.origin, f.direction}, ParamOr(f, "angleDeg", 0.0), &history);
+                target->shape, *faceIdx, {f.origin, f.direction}, ParamOr(f, "angleDeg", 0.0), &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("RotateFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("RotateFace", {target->id}, {f.id});
         }
         default:
@@ -886,6 +979,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
     CommandResult RebuildAllBodies(LaterFailures failures = LaterFailures::Refuse) {
         std::vector<BodyRecord> rebuiltBodies;
         CommandResult result = CommandResult::Success("Rebuild");
+        steps.clear();
+        std::set<std::string> repeated;
+        for (const auto& f : features) {
+            repeated.insert(f.referenceFeatureIds.begin(), f.referenceFeatureIds.end());
+        }
 
         for (auto& f : features) {
             const bool failedBefore = !f.error.empty();
@@ -893,7 +991,8 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (f.suppressed || f.rolledBack) {
                 continue;
             }
-            const auto evaluated = EvaluateFeature(f, rebuiltBodies);
+            const auto evaluated = repeated.contains(f.id) ? EvaluateSteps(f, rebuiltBodies)
+                                                            : EvaluateFeature(f, rebuiltBodies);
             if (!evaluated.ok) {
                 f.error = evaluated.error.empty() ? "This feature cannot be built" : evaluated.error;
                 if (!failedBefore) {
