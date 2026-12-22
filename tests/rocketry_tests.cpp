@@ -397,6 +397,40 @@ TEST(RocketryTest, NoseShapesReachBothEnds) {
     }
 }
 
+TEST(RocketryTest, NotchInAFinTakesItsWeightAway) {
+    RocketDesign design;
+    BodySection body;
+    body.length = 0.5;
+    body.foreRadius = body.aftRadius = 0.0125;
+    body.wallThickness = 0.0005;
+    design.body.push_back(body);
+    FinSet fins;
+    fins.count = 1;
+    fins.position = 0.4;
+    fins.thickness = 0.002;
+    fins.density = 1000.0;
+    // 80 x 40 mm with a slot of 20 x 20 mm from the outer edge, 10 mm behind the front
+    fins.outline = {{0.0, 0.0}, {0.0, 0.04}, {0.01, 0.04}, {0.01, 0.02}, {0.03, 0.02}, {0.03, 0.04}, {0.08, 0.04}, {0.08, 0.0}};
+    EXPECT_EQ(OutlineProblem(fins.outline), "");
+    design.fins.push_back(fins);
+    const auto fin = EmptyMass(design);
+    EXPECT_NEAR(fin.mass, 1000.0 * 0.002 * (0.08 * 0.04 - 0.02 * 0.02), 1e-9);
+    EXPECT_NEAR(fin.centerOfGravity, 0.4 + (0.0032 * 0.04 - 0.0004 * 0.02) / 0.0028, 1e-9);
+}
+
+TEST(RocketryTest, FinCornersThatMakeNoFinAreNamed) {
+    const auto problem = [](std::vector<FinPoint> outline) { return OutlineProblem(outline); };
+    EXPECT_EQ(problem(TrapezoidalFin(0.05, 0.03, 0.025, 0.035)), "");
+    EXPECT_EQ(problem(TrapezoidalFin(0.05, 0.0, 0.025, 0.035)), "Two corners of the fins lie in the same place");
+    EXPECT_NE(problem({{0.0, 0.0}, {0.05, 0.0}}).find("three"), std::string::npos);
+    EXPECT_NE(problem({{0.0, 0.0}, {0.02, 0.03}, {0.05, 0.01}}).find("on the tube"), std::string::npos);
+    EXPECT_NE(problem({{0.05, 0.0}, {0.02, 0.03}, {0.0, 0.0}}).find("behind"), std::string::npos);
+    EXPECT_NE(problem({{0.0, 0.0}, {0.02, 0.0}, {0.03, 0.03}, {0.05, 0.0}}).find("Corner 2"), std::string::npos);
+    EXPECT_NE(problem({{0.0, 0.0}, {0.04, 0.03}, {0.01, 0.03}, {0.05, 0.0}}).find("cross"), std::string::npos);
+    EXPECT_NE(problem({{0.0, 0.0}, {0.02, 0.04}, {0.02, 0.02}, {0.02, 0.05}, {0.05, 0.0}}).find("back over"), std::string::npos);
+    EXPECT_NE(problem({{0.0, 0.0}, {0.02, std::nan("")}, {0.05, 0.0}}).find("can't be used"), std::string::npos);
+}
+
 TEST(RocketryTest, ProblemsNameThePart) {
     EXPECT_FALSE(RocketDesign{}.Problems().empty());
     RocketDesign design = SmallRocket();

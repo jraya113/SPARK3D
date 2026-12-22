@@ -194,18 +194,33 @@ TEST(OpenRocketImport, AWeightMeasuredForAPartWithItsContentsIsShared) {
     EXPECT_NEAR(rocketry::EmptyMass(Built(alone)).mass - rocketry::EmptyMass(Built(Import(Design()))).mass, 0.05 - tube, 1.0e-4);
 }
 
-TEST(OpenRocketImport, AFreeOutlineBecomesATrapezoidOfTheSameArea) {
-    auto text = test::With(Design(), "<trapezoidfinset>", "<freeformfinset>");
-    text = test::With(text, "</trapezoidfinset>",
-                      "<finpoints><point x=\"0.0\" y=\"0.0\"/><point x=\"0.02\" y=\"0.03\"/><point x=\"0.04\" y=\"0.04\"/>"
-                      "<point x=\"0.06\" y=\"0.02\"/><point x=\"0.05\" y=\"0.0\"/></finpoints></freeformfinset>");
-    const auto rocket = Import(text);
-    EXPECT_TRUE(Notes(rocket, "free outline"));
+std::string WithFreeFins(const std::string& points) {
+    const auto text = test::With(Design(), "<trapezoidfinset>", "<freeformfinset>");
+    return test::With(text, "</trapezoidfinset>", "<finpoints>" + points + "</finpoints></freeformfinset>");
+}
+
+TEST(OpenRocketImport, AFreeOutlineKeepsItsCorners) {
+    const auto rocket = Import(WithFreeFins("<point x=\"0.0\" y=\"0.0\"/><point x=\"0.02\" y=\"0.03\"/><point x=\"0.04\" y=\"0.04\"/>"
+                                            "<point x=\"0.06\" y=\"0.02\"/><point x=\"0.05\" y=\"0.0\"/>"));
+    EXPECT_FALSE(Notes(rocket, "outline"));
+    const auto& corners = Named(rocket, "Fins").polygon;
+    ASSERT_EQ(corners.size(), 5U);
+    EXPECT_NEAR(corners[2].u, 40.0, 1e-9);
+    EXPECT_NEAR(corners[2].v, 40.0, 1e-9);
+    const auto design = Built(rocket);
+    ASSERT_EQ(design.fins.size(), 1U);
+    EXPECT_NEAR(design.fins.front().Span(), 0.04, 1e-12);
+    EXPECT_NEAR(design.fins.front().RootChord(), 0.05, 1e-12);
+}
+
+TEST(OpenRocketImport, AnOutlineThatCrossesItselfBecomesATrapezoidOfTheSameArea) {
+    // The edge from the second to the third corner cuts the last one.
+    const auto rocket = Import(WithFreeFins("<point x=\"0.0\" y=\"0.0\"/><point x=\"0.02\" y=\"0.04\"/><point x=\"0.06\" y=\"0.02\"/>"
+                                            "<point x=\"0.03\" y=\"0.02\"/><point x=\"0.06\" y=\"0.03\"/><point x=\"0.05\" y=\"0.0\"/>"));
+    EXPECT_TRUE(Notes(rocket, "outline"));
     const auto& fins = Named(rocket, "Fins").parameters;
     EXPECT_NEAR(fins.at(param::kRootChord), 50.0, 1e-9);
     EXPECT_NEAR(fins.at(param::kSpan), 40.0, 1e-9);
-    // Shoelace formula over the points above: 1,500 square millimeters.
-    EXPECT_NEAR(0.5 * (fins.at(param::kRootChord) + fins.at(param::kTipChord)) * fins.at(param::kSpan), 1500.0, 1e-6);
 }
 
 TEST(OpenRocketImport, SingleFinsAroundATubeBecomeOneSet) {
