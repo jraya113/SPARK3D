@@ -27,6 +27,16 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 
 Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.
 
+## Designs that come with the application
+
+These are works of their own beside the program, in the folder `designs`. The files are unchanged copies, and `design.json` names their exact version.
+
+| Design | Made by | License | Source |
+| --- | --- | --- | --- |
+| Apex, a drone frame from frameworx | w0rxbend | CERN-OHL-S-2.0 | https://github.com/w0rxbend/frameworx |
+| OpenFrame-5F, a drone frame | OpenDrone | CERN-OHL-S-2.0 | https://github.com/OpenDrone-hw/OpenFrame-5F |
+| Peregrine, a drone with wings | Quality3Ds | CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/) | https://github.com/Bennyco86/peregrine-vtol |
+
 ## Run as separate programs
 
 | Software | License | Source |
