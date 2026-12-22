@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include <functional>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -54,7 +54,8 @@ private:
 /// first use and kept, so later phrases do not wait for it.
 class WhisperCppProvider final : public ISpeechToTextProvider {
 public:
-    explicit WhisperCppProvider(std::string modelPath = {});
+    /// `hint` is text in the style of what will be said. It teaches the recognizer the words to expect.
+    explicit WhisperCppProvider(std::filesystem::path modelPath = {}, std::string hint = {});
     ~WhisperCppProvider() override;
 
     WhisperCppProvider(const WhisperCppProvider&) = delete;
@@ -68,30 +69,9 @@ public:
 private:
     struct Impl;
 
-    std::string modelPath_;
+    std::filesystem::path modelPath_;
+    std::string hint_;
     std::unique_ptr<Impl> impl_;
-};
-
-/// Push-to-talk audio recorder configured for 16 kHz mono 16-bit signed PCM.
-/// Uses Qt6::Multimedia QAudioSource when built with SPARK3D_HAS_QT_MULTIMEDIA.
-class PushToTalkCapture {
-public:
-    static constexpr int kSampleRateHz = 16000;
-    static constexpr int kChannels = 1;
-
-    PushToTalkCapture();
-    ~PushToTalkCapture();
-
-    PushToTalkCapture(const PushToTalkCapture&) = delete;
-    PushToTalkCapture& operator=(const PushToTalkCapture&) = delete;
-
-    [[nodiscard]] bool IsSupported() const noexcept;
-    bool Start();
-    std::vector<std::int16_t> StopAndDrain();
-
-private:
-    struct Impl;
-    Impl* impl_ = nullptr;
 };
 
 } // namespace spark3d::services::voice

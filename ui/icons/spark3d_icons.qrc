@@ -238,6 +238,7 @@
         <file>svg/animation.svg</file>
         <file>svg/motion.svg</file>
         <file>svg/assistant.svg</file>
+        <file>svg/voice.svg</file>
         <file>svg/curvature.svg</file>
         <file>svg/offset-surface.svg</file>
         <file>svg/script.svg</file>
@@ -318,6 +319,7 @@
         <file>svg/small/animation.svg</file>
         <file>svg/small/motion.svg</file>
         <file>svg/small/assistant.svg</file>
+        <file>svg/small/voice.svg</file>
         <file>svg/small/script.svg</file>
         <file>svg/small/section-view.svg</file>
         <file>svg/small/sheet-flange.svg</file>

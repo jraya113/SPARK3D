@@ -1,6 +1,6 @@
-#include "feature_schema.hpp"
+#include "spark3d/services/automation/live_drawing.hpp"
 
-#include "spark3d/sketch/sketch_editor.hpp"
+#include "feature_schema.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -26,7 +26,14 @@ void Check(const sketch::EditError& error) {
 /// and one point of each shape is fixed, so that the shape grows from there.
 class Pen {
 public:
-    Pen(const kernel::Plane3& plane, const document::ICommandSession& session) : plane_(plane), session_(session) {}
+    Pen(sketch::SketchEditor& editor, const kernel::Plane3& plane, const document::ICommandSession& session)
+        : editor_(editor), plane_(plane), session_(session) {
+        for (const auto& curve : editor.Data().curves) {
+            if (curve.kind == kernel::SketchCurveKind::Line) {
+                ends_.insert(curve.points.begin(), curve.points.end());
+            }
+        }
+    }
 
     void Draw(const json& shape) {
         if (!shape.is_object() || !shape.contains("kind") || !shape["kind"].is_string()) {
@@ -71,7 +78,7 @@ public:
             Check(editor_.AddSlot(Point("from"), Point("to"), 0.5 * Size("width").value));
         } else if (kind_ == "point") {
             const Vec2 at = Point("at");
-            Edit([&]() { fixed_.insert(editor_.AddPoint(at)); });
+            Edit([&]() { editor_.AddPoint(at); }); // A fixed point would not count as a place for a hole
         } else {
             throw ApiError("There is no shape called '" + kind_ +
                            "'. Choose line, polyline, rectangle, circle, arc, ellipse, spline, polygon, slot or point");
@@ -234,9 +241,9 @@ private:
         });
     }
 
+    sketch::SketchEditor& editor_;
     const kernel::Plane3& plane_;
     const document::ICommandSession& session_;
-    sketch::SketchEditor editor_;
     const json* shape_ = nullptr;
     std::string kind_;
     bool construction_ = false;
@@ -247,7 +254,8 @@ private:
 } // namespace
 
 document::SketchData DrawShapes(const json& shapes, const kernel::Plane3& plane, const document::ICommandSession& session) {
-    Pen pen(plane, session);
+    sketch::SketchEditor editor;
+    Pen pen(editor, plane, session);
     if (!shapes.is_array()) {
         throw ApiError("shapes must be a list");
     }
@@ -255,6 +263,26 @@ document::SketchData DrawShapes(const json& shapes, const kernel::Plane3& plane,
         pen.Draw(shape);
     }
     return pen.Finish();
+}
+
+std::string DrawInSketch(sketch::SketchEditor& editor, const kernel::Plane3& plane, const document::ICommandSession& session, const std::string& shape) {
+    return editor.Edit([&]() -> sketch::EditError {
+        try {
+            Pen(editor, plane, session).Draw(json::parse(shape));
+            return {};
+        } catch (const std::exception& ex) {
+            return ex.what();
+        }
+    });
+}
+
+kernel::Result<std::string> FaceOnSide(const document::ICommandSession& session, const std::string& body, const std::string& side) {
+    using Out = kernel::Result<std::string>;
+    try {
+        return Out::Success(FindFace(body, side, session));
+    } catch (const ApiError& ex) {
+        return Out::Failure(ex.what());
+    }
 }
 
 } // namespace spark3d::services::automation

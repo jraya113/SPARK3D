@@ -1,0 +1,27 @@
+{
+  "manifest_version": "0.3",
+  "name": "spark3d",
+  "display_name": "SPARK3D",
+  "version": "@PROJECT_VERSION@",
+  "description": "Build and change 3D parts in SPARK3D by telling Claude what you need.",
+  "long_description": "Connects Claude to the SPARK3D that is open on this computer. Claude can sketch, extrude, drill, round and measure, look at pictures of the part, and rebuild imported parts with editable features. Open SPARK3D and turn the connection on under Manage, AI Assistant.",
+  "author": {
+    "name": "SPARK3D contributors",
+    "url": "https://github.com/jraya113/SPARK3D"
+  },
+  "homepage": "https://github.com/jraya113/SPARK3D",
+  "license": "GPL-3.0-only",
+  "server": {
+    "type": "binary",
+    "entry_point": "server/@SPARK3D_CONNECT_NAME@",
+    "mcp_config": {
+      "command": "${__dirname}/server/@SPARK3D_CONNECT_NAME@",
+      "args": []
+    }
+  },
+  "tools_generated": true,
+  "prompts_generated": true,
+  "compatibility": {
+    "platforms": ["@SPARK3D_CONNECT_PLATFORM@"]
+  }
+}

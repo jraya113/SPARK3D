@@ -258,3 +258,13 @@ TEST_F(ModelApiTest, AFormIsGivenByItsPoints) {
     Fails("add_feature", {{"type", "Freeform"}, {"cage", "round"}});
     Fails("add_feature", {{"type", "Freeform"}});
 }
+
+// An AI drills a row of holes this way.
+TEST_F(ModelApiTest, HolesGoWhereTheSketchHasPoints) {
+    Do("add_feature", {{"type", "Box"}, {"dx", 40}, {"dy", 20}, {"dz", 5}});
+    const auto full = session.ListBodies().front().volume;
+    Do("add_feature", {{"type", "Sketch"}, {"name", "Places"}, {"plane", "XY"}, {"offset", 5},
+                       {"shapes", {{{"kind", "point"}, {"at", {10, 10}}}, {{"kind", "point"}, {"at", {30, 10}}}}}});
+    Do("add_feature", {{"type", "Hole"}, {"face", "top"}, {"sketch", "Places"}, {"diameter", 6}, {"throughAll", true}});
+    EXPECT_NEAR(session.ListBodies().front().volume, full - 2.0 * 3.14159265 * 9.0 * 5.0, 1e-3);
+}
