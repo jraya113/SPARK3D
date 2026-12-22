@@ -369,6 +369,11 @@ if(Python3_Interpreter_FOUND)
         OUTPUT_QUIET ERROR_QUIET
     )
 endif()
+if(Python3_Interpreter_FOUND)
+    add_test(NAME PersonalInfoCheckTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/personal_info_tests.py"
+    )
+endif()
 if(Python3_Interpreter_FOUND AND _spark3d_worker_deps EQUAL 0)
     add_test(NAME CloudWorkerTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cloud_worker_tests.py"
