@@ -1,5 +1,6 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
+    component_tests.cpp
     document_file_tests.cpp
     feature_history_tests.cpp
     modeling_features_tests.cpp
@@ -370,6 +371,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_drawing_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
+        desktop_component_tests.cpp
         desktop_feature_tests.cpp
         desktop_interface_tests.cpp
         desktop_view_cube_tests.cpp

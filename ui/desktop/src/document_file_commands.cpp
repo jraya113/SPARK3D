@@ -188,7 +188,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     QString note;
     if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        state = document::LoadDocument(ToPath(file));
+        state = document::LoadDocument(ToPath(file), &components_);
     } else {
         auto parts = ImportFile(file);
         if (parts && parts.value.features.empty()) {
@@ -245,6 +245,8 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         Refuse(tr("Opened %1, but these bodies have another size than when they were saved: %2. "
                   "Check them before you save.")
                    .arg(info.fileName(), changed));
+    } else if (const auto missing = MissingComponents(); !missing.isEmpty()) {
+        Refuse(tr("Opened %1 without some of its parts: %2.").arg(info.fileName(), missing.join(QStringLiteral(", "))));
     } else if (!drawing) {
         Refuse(tr("Opened %1 without its drawing. %2. Saving the document would remove the drawing from the file.")
                    .arg(info.fileName(), QString::fromStdString(drawing.error)));

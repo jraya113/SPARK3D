@@ -15,6 +15,8 @@
 
 namespace spark3d::document {
 
+class ComponentLibrary;
+
 /// Abstract transactional session API consumed headlessly by /tests, /services/mcp,
 /// and UI layers (/ui/desktop, /ui/tablet). Zero Qt dependencies.
 class ICommandSession {
@@ -37,6 +39,9 @@ public:
     virtual CommandResult UpdateFeature(
         const FeatureNode& feature,
         LaterFailures later = LaterFailures::Refuse) = 0;
+    /// Reads the files of the components again and takes over the parts that changed. Does nothing, and
+    /// is no undo step, when there are none. A feature that fails after it stays, with its error.
+    virtual CommandResult ReloadComponents(ComponentLibrary& library) = 0;
     /// Takes a feature out of the history. Unless `withDependents` is set, this fails while other
     /// features need it, and `failedFeatureIds` says which.
     virtual CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) = 0;

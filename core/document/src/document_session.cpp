@@ -2,6 +2,7 @@
 
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -68,6 +69,7 @@ struct BodyRecord {
     std::vector<FaceRef> faces;
     std::vector<EdgeRef> edges;
     std::set<std::string> usedIds; // Every ID ever given out, so a lost one is never reused
+    std::shared_ptr<const kernel::ShapeImpl> valid; // The last shape that is known to be valid
 };
 
 /// Everything that undo and rollback restore. Copies are cheap: shapes are immutable and
@@ -280,6 +282,22 @@ void UpdateTopologyIds(
         body.edges, newEdges, history ? history->edges : MatchByPosition(body.edges, newEdges),
         body.id + "/edge/" + owner, sourceFeatureId, body.usedIds);
     body.shape = newShape;
+}
+
+/// Gives the faces or edges of a new body the IDs that they have in the part they come from.
+template <typename Ref>
+void TakeIds(std::vector<Ref>& refs, const std::vector<std::string>& ids, const std::string& prefix,
+             std::set<std::string>& usedIds) {
+    if (ids.size() != refs.size()) {
+        return;
+    }
+    for (auto& ref : refs) {
+        usedIds.erase(ref.id);
+        ref.id = prefix + ids[static_cast<std::size_t>(ref.currentIndex)];
+    }
+    for (const auto& ref : refs) {
+        usedIds.insert(ref.id);
+    }
 }
 
 /// Puts a body at another place. Every face and edge keeps its ID, also when it now points in
@@ -508,6 +526,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
 
     bool ValidateAllBodies(std::string& errorOut) const {
         for (const auto& b : bodies) {
+            if (b.valid && b.valid == b.shape.Impl()) {
+                continue;
+            }
             const auto report = kernel::KernelAdapter::Validate(b.shape);
             if (!report.isValid) {
                 errorOut = "Validation failed for body '" + b.id + "': " + report.message;
@@ -688,7 +709,12 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 if (outcome.value.onlyMoved) {
                     MoveBody(*findTargetBody(outId), outcome.value.shape);
                 } else {
-                    upsertBody(outId, f.name, outcome.value.shape, history);
+                    BodyRecord& body = upsertBody(outId, f.name, outcome.value.shape, history);
+                    if (outcome.value.faceIds && outcome.value.edgeIds) {
+                        TakeIds(body.faces, *outcome.value.faceIds, body.id + "/face/", body.usedIds);
+                        TakeIds(body.edges, *outcome.value.edgeIds, body.id + "/edge/", body.usedIds);
+                        body.valid = body.shape.Impl(); // Checked when the part file was read
+                    }
                 }
                 affected.push_back(outId);
             }
@@ -1620,6 +1646,30 @@ CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFa
     });
 }
 
+CommandResult DocumentSession::ReloadComponents(ComponentLibrary& library) {
+    std::map<std::string, std::shared_ptr<const ComponentPart>> changed;
+    for (const auto& f : impl_->features) {
+        if (f.type == FeatureType::Component) {
+            auto part = library.Load(f.componentFile);
+            const bool stillMissing = part->shape.IsNull() && f.component && f.component->shape.IsNull();
+            if (part != f.component && !stillMissing) {
+                changed[f.id] = std::move(part);
+            }
+        }
+    }
+    if (changed.empty()) {
+        return CommandResult::Success("ReloadComponents");
+    }
+    return ExecuteTransaction("ReloadComponents", [&]() -> CommandResult {
+        for (auto& f : impl_->features) {
+            if (const auto part = changed.find(f.id); part != changed.end()) {
+                f.component = part->second;
+            }
+        }
+        return impl_->RebuildAllBodies(LaterFailures::Keep);
+    });
+}
+
 CommandResult DocumentSession::RemoveFeature(std::string_view featureId, bool withDependents) {
     return ExecuteTransaction("RemoveFeature:" + std::string(featureId), [&]() -> CommandResult {
         const auto found = impl_->Locate(featureId);
@@ -2140,7 +2190,17 @@ DocumentState DocumentSession::ExportState() const {
     state.rules = whole.rules;
     state.nextFeatureNum = whole.nextFeatureNum;
     state.nextBodyNum = whole.nextBodyNum;
+    // The size of a component is up to its own file, which may change.
+    std::set<std::string> placed;
+    for (const auto& f : whole.features) {
+        if (f.type == FeatureType::Component) {
+            placed.insert(f.outputBodyId);
+        }
+    }
     for (const auto& b : whole.bodies) {
+        if (placed.contains(b.id)) {
+            continue;
+        }
         if (const auto volume = kernel::KernelAdapter::ComputeVolume(b.shape)) {
             state.bodyVolumes[b.id] = volume.value;
         }
@@ -2183,7 +2243,11 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
         }
         loaded->nextFeatureNum = state.nextFeatureNum;
         loaded->nextBodyNum = state.nextBodyNum;
-        result = loaded->RebuildAllBodies();
+        // An assembly opens without the parts whose files are missing.
+        const bool incomplete = std::any_of(loaded->features.begin(), loaded->features.end(), [](const auto& f) {
+            return f.type == FeatureType::Component && (!f.component || f.component->shape.IsNull());
+        });
+        result = loaded->RebuildAllBodies(incomplete ? LaterFailures::Keep : LaterFailures::Refuse);
         std::string validationError;
         if (result.ok && !loaded->ValidateAllBodies(validationError)) {
             result = CommandResult::Failure(name, validationError, false);

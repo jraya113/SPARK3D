@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
@@ -11,6 +12,7 @@
 #include <QByteArray>
 #include <QMainWindow>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <functional>
@@ -287,6 +289,9 @@ private:
     void OnLoft();
     void OnRib();
     void OnPlaceComponent();
+    void OnUpdateComponents();
+    /// Why parts of this assembly are not shown, for example because their file is gone.
+    [[nodiscard]] QStringList MissingComponents() const;
     void OnPlaceFastener();
     void OnConstrain();
     void OnJoint();
@@ -457,6 +462,8 @@ private:
     friend class FeatureForm; // The panels of the feature commands
 
     document::ICommandSession& session_;
+    document::ComponentLibrary components_;
+    std::string placeAgain_; // The part file that "+" in the panel places next
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_;                 // Picked last
     std::vector<viewport::SelectionInfo> selectedItems_; // Everything that is selected

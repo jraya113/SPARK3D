@@ -271,6 +271,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.delete_heal", &DesktopWorkspace::OnDeleteFaceHeal},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
+        {"asm.update", &DesktopWorkspace::OnUpdateComponents},
         {"asm.joint", &DesktopWorkspace::OnJoint},
         {"asm.align", &DesktopWorkspace::OnConstrain},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
