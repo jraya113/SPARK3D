@@ -78,6 +78,23 @@ target_link_libraries(spark3d_process_tests
 )
 gtest_discover_tests(spark3d_process_tests)
 
+if(TARGET spark3d::electronics)
+    add_executable(spark3d_electronics_tests
+        electronics_tests.cpp
+    )
+    target_link_libraries(spark3d_electronics_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::electronics
+            GTest::gtest
+            GTest::gtest_main
+    )
+    if(TARGET spark3d::io)
+        target_compile_definitions(spark3d_electronics_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
+    endif()
+    gtest_discover_tests(spark3d_electronics_tests)
+endif()
+
 if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
@@ -360,6 +377,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_feature_tests.cpp
         desktop_interface_tests.cpp
         desktop_files_tests.cpp
+        desktop_electronics_tests.cpp
         desktop_workspace_tests.cpp
     )
     target_link_libraries(spark3d_desktop_workspace_tests

@@ -874,6 +874,26 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 Will show the stresses from a simulation in color. It is not available yet, because SPARK3D cannot load results.
 
+## Electronics tab {#electronics}
+
+An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from www.kicad.org, and open the board here. SPARK3D needs KiCad 7 or newer on this computer.
+
+#### Open Board {#openKicadBoardButton icon=circuit-board}
+
+Makes a 3D device from a KiCad board, with the board and every component as a body.
+
+1. Save the board in KiCad.
+2. Click **Open Board** and choose the `.kicad_pcb` file.
+3. Save the document. It then holds everything, and can be opened on a computer without KiCad.
+
+The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import** adds only the shape of a board to the document that is open.
+
+SPARK3D does not follow later changes in KiCad. Open the board again to get them.
+
+#### Device Contents {#deviceContentsButton icon=device-contents}
+
+Lists the connectors with their pins, the components and the connections of the board.
+
 ## Drawing tab {#drawings}
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.
@@ -1144,6 +1164,7 @@ Saves the document under a new name or in another folder.
 | OBJ | .obj | Meshes without units | Yes | Yes |
 | PLY | .ply | A mesh without units, often from a scanner | Yes | Yes |
 | glTF | .glb, .gltf | Meshes for the web and for presentations | Yes, unless compressed | .glb |
+| KiCad board | .kicad_pcb | A circuit board, see [Electronics](#electronics) | Yes, with KiCad installed | No |
 
 Colors, textures and materials are not imported from mesh files.
 

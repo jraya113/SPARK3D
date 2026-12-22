@@ -13,6 +13,7 @@ add_library(spark3d_ui_desktop STATIC
     src/sheet_painter.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
+    src/electronics_commands.cpp
     src/feature_commands.cpp
     src/feature_form.cpp
     src/feature_form.hpp
@@ -70,6 +71,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::viewport
         spark3d::document
         spark3d::drawing
+        spark3d::electronics
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets

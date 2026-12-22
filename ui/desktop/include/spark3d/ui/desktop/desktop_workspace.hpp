@@ -2,6 +2,7 @@
 
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
+#include "spark3d/electronics/device.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
 #include "spark3d/ui/shell/workspace_host.hpp"
@@ -138,6 +139,7 @@ private:
     void BuildManageTab();
     void BuildViewTab();
     void BuildSimulateTab();
+    void BuildElectronicsTab();
     void BuildPresentationTab();
     void BuildStatusBarAndDocumentTabs();
     /// Shows the sketch in place of the 3D view and switches the modeling commands off.
@@ -278,9 +280,15 @@ private:
     struct ImportedParts {
         std::vector<document::FeatureNode> features; // None when the user canceled
         QString note; // Something the user should know, or nothing
+        std::optional<electronics::Device> device; // Of a circuit board
     };
     /// Reads such a file. Asks what to do with a mesh.
     [[nodiscard]] kernel::Result<ImportedParts> ImportFile(const QString& file);
+    /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
+    [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
+    void OnOpenKicadBoard();
+    /// Lists the connectors, components and connections of the board in this document.
+    void OnShowDevice();
     /// Adds the parts of a file to this document.
     void OnImport();
     void OnMeshToSolid();
@@ -429,6 +437,7 @@ private:
     std::vector<QWidget*> modelControls_; // Switched off while sketching
 
     drawing::DrawingEditor drawing_;
+    std::optional<electronics::Device> device_; // The document is an electronic device
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
     std::uint64_t savedDrawingId_ = 0;

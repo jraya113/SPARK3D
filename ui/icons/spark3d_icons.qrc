@@ -19,6 +19,7 @@
         <file>svg/cancel.svg</file>
         <file>svg/chamfer.svg</file>
         <file>svg/circle.svg</file>
+        <file>svg/circuit-board.svg</file>
         <file>svg/clear-selection.svg</file>
         <file>svg/close.svg</file>
         <file>svg/coil.svg</file>
@@ -38,6 +39,7 @@
         <file>svg/delete.svg</file>
         <file>svg/desktop-tablet.svg</file>
         <file>svg/detail-view.svg</file>
+        <file>svg/device-contents.svg</file>
         <file>svg/dimension.svg</file>
         <file>svg/done.svg</file>
         <file>svg/draft.svg</file>

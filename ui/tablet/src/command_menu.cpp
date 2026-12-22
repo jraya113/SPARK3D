@@ -97,6 +97,8 @@ constexpr Place kPlaces[] = {
     {"sheetSetupButton", "", nullptr},
     {"meshToSolidButton", "mesh-to-solid", "Tools", QT_TRANSLATE_NOOP("TabletMenu", "Convert to Solid")},
     {"importButton", "", nullptr},
+    {"openKicadBoardButton", "", nullptr},
+    {"deviceContentsButton", "device-contents", "More"},
     {"exportButton", "", nullptr},
     {"openTemplateButton", "", nullptr},
     {"saveTemplateButton", "", nullptr},

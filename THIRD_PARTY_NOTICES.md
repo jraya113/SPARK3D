@@ -27,6 +27,7 @@ Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.
 | CalculiX CrunchiX (`ccx`) | GPL-2.0-or-later | https://github.com/Dhondtguido/CalculiX |
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |
+| KiCad (`kicad-cli`), installed by the user | GPL-3.0-or-later | https://www.kicad.org |
 
 ## Used only by the tests
 

@@ -26,6 +26,7 @@ namespace {
 constexpr const char* kMaterial = "material";
 constexpr const char* kAppearance = "appearance";
 constexpr const char* kDrawing = "drawing";
+constexpr const char* kDevice = "device";
 
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
@@ -91,6 +92,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     }
     session_.Reset();
     drawing_.Reset(FreshDrawing());
+    device_.reset();
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
     documentName_ = name.arg(++docCounter_);
@@ -133,6 +135,9 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(FreshDrawing())) {
         state.properties[kDrawing] = text;
     }
+    if (device_) {
+        state.properties[kDevice] = electronics::Serialize(*device_);
+    }
     const auto saved = document::SaveDocument(state, ToPath(file));
     if (!saved) {
         const QString reason = QString::fromStdString(saved.error);
@@ -165,6 +170,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     const bool isOwn = info.suffix().compare(QStringLiteral("spark3d"), Qt::CaseInsensitive) == 0;
     kernel::Result<document::DocumentState> state;
     QString note;
+    std::optional<electronics::Device> device;
     if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         state = document::LoadDocument(ToPath(file));
@@ -174,6 +180,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
             return false; // The user changed their mind.
         }
         note = parts.value.note;
+        device = std::move(parts.value.device);
         state = parts ? kernel::Result<document::DocumentState>::Success(DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
@@ -198,6 +205,15 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(FreshDrawing())
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
+    std::string deviceError;
+    if (const QString text = property(kDevice); !text.isEmpty()) {
+        if (auto saved = electronics::ParseDevice(text.toStdString())) {
+            device = std::move(saved.value);
+        } else {
+            deviceError = saved.error;
+        }
+    }
+    device_ = std::move(device);
     materialCombo_->setCurrentIndex(0);
     Choose(materialCombo_, property(kMaterial));
     Choose(appearanceCombo_, property(kAppearance));
@@ -215,6 +231,9 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     } else if (!drawing) {
         Refuse(tr("Opened %1 without its drawing. %2. Saving the document would remove the drawing from the file.")
                    .arg(info.fileName(), QString::fromStdString(drawing.error)));
+    } else if (!deviceError.empty()) {
+        Refuse(tr("Opened %1 without its connectors and components. %2. Saving the document would remove them from the file.")
+                   .arg(info.fileName(), QString::fromStdString(deviceError)));
     } else if (!note.isEmpty()) {
         Refuse(note);
     } else {
