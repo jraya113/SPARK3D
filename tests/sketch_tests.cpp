@@ -484,4 +484,29 @@ TEST_F(SketchFeatureTest, SavedSketchesKeepTheirConstraints) {
     EXPECT_FALSE(other.LoadState(damaged).ok);
 }
 
+// The solver can meet both constraints by shrinking a line to a point, which nobody means.
+TEST(SketchEditorTest, ParallelAndHorizontalKeepBothLines) {
+    for (const bool horizontalFirst : {false, true}) {
+        SketchEditor editor;
+        int first = 0;
+        int second = 0;
+        ASSERT_EQ(editor.Edit([&]() -> spark3d::sketch::EditError {
+            first = editor.AddLine(editor.AddPoint({-30, 0}), editor.AddPoint({-5, 15}));
+            second = editor.AddLine(editor.AddPoint({5, 0}), editor.AddPoint({30, 25}));
+            return {};
+        }), "");
+        const SketchConstraint parallel{0, SketchConstraintKind::Parallel, {}, {first, second}, 0.0, false};
+        const SketchConstraint horizontal{0, SketchConstraintKind::Horizontal, {}, {first}, 0.0, false};
+        EXPECT_EQ(editor.Constrain(horizontalFirst ? horizontal : parallel), "");
+        EXPECT_EQ(editor.Constrain(horizontalFirst ? parallel : horizontal), "");
+        EXPECT_EQ(editor.Status().dof, 6);
+        for (const int line : {first, second}) {
+            const auto ends = spark3d::document::GeometryOf(
+                editor.Data(), *spark3d::document::FindCurve(editor.Data(), line)).points;
+            EXPECT_NEAR(ends[0].v, ends[1].v, 1.0e-9);
+            EXPECT_GT(std::abs(ends[1].u - ends[0].u), 5.0);
+        }
+    }
+}
+
 } // namespace

@@ -1,0 +1,125 @@
+#pragma once
+
+#include "spark3d/sketch/sketch_editor.hpp"
+
+#include <QPointF>
+#include <QString>
+#include <QWidget>
+
+#include <optional>
+#include <utility>
+#include <vector>
+
+class QPainter;
+
+namespace spark3d::ui::desktop {
+
+/// The flat drawing area shown in place of the 3D view while a sketch is open. It turns clicks
+/// into edits of a SketchEditor, which keeps the geometry in line with its constraints.
+class SketchCanvas final : public QWidget {
+    Q_OBJECT
+
+public:
+    enum class Tool { Select, Line, Circle, Arc, Rect, Spline, Project, Trim, Extend, Split };
+
+    explicit SketchCanvas(QWidget* parent = nullptr);
+
+    /// Opens a sketch. `model` holds the edges of the bodies, shown as a backdrop to project from.
+    void Open(document::SketchData sketch, std::vector<sketch::ProjectedEdge2D> model);
+
+    [[nodiscard]] sketch::SketchEditor& Editor() { return editor_; }
+    [[nodiscard]] const sketch::SketchEditor& Editor() const { return editor_; }
+    /// Call after changing the editor from outside.
+    void AfterEdit();
+
+    void SetTool(Tool tool);
+    [[nodiscard]] Tool CurrentTool() const { return tool_; }
+    /// Stops the running tool or clears the selection. False when there was nothing to stop.
+    bool CancelTool();
+
+    /// New lines become construction lines while this is on.
+    void SetConstructionMode(bool on) { construction_ = on; }
+    [[nodiscard]] bool ConstructionMode() const { return construction_; }
+
+    /// In the order in which the user picked it.
+    [[nodiscard]] const sketch::SketchSelection& Selection() const { return selection_; }
+    void ClearSelection();
+
+    void FitAll();
+    [[nodiscard]] QPointF ToScreen(const kernel::Vec2& at) const;
+    [[nodiscard]] kernel::Vec2 ToSketch(const QPointF& at) const;
+
+signals:
+    void Changed();
+    void ToolChanged();
+    void Message(const QString& text);
+    void DimensionActivated(int constraintId);
+    void MenuRequested(const QPoint& globalPosition);
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+
+private:
+    /// Where a click lands: on a point, on a curve, or on neither.
+    struct Snap {
+        kernel::Vec2 at{};
+        int point = 0;
+        int curve = 0;
+    };
+    struct Label {
+        int constraint = 0;
+        QRectF box;
+        QString text;
+        bool isDimension = false;
+    };
+
+    [[nodiscard]] Snap SnapAt(const QPointF& screen) const;
+    [[nodiscard]] int CurveAt(const QPointF& screen) const;
+    /// The end of a line from the first click, straightened when it is nearly level or upright.
+    [[nodiscard]] Snap Straightened(const Snap& end) const;
+    /// The point for a click, for use within an edit.
+    int Place(const Snap& snap);
+    void Click(const QPointF& screen);
+    void ClickSelect(const QPointF& screen);
+    void SelectWithin(const QRectF& box);
+    void DrawnLine(const Snap& end);
+    void DrawnArc(const Snap& end);
+    void DrawnRect(const Snap& end);
+    void FinishSpline();
+    void ProjectAt(const QPointF& screen);
+    /// Shows why an edit failed, or updates the view after one that worked.
+    bool Done(const sketch::EditError& error);
+    void DropMissingSelection();
+
+    [[nodiscard]] std::vector<Label> Labels() const;
+    void DrawCurve(QPainter& painter, const kernel::ProfileCurve& curve) const;
+    void DrawPreview(QPainter& painter) const;
+    void DrawDimensionLines(QPainter& painter) const;
+
+    sketch::SketchEditor editor_;
+    std::vector<sketch::ProjectedEdge2D> model_;
+    Tool tool_ = Tool::Select;
+    bool construction_ = false;
+    sketch::SketchSelection selection_;
+    std::vector<Snap> clicks_; // Of the shape that is being drawn
+
+    double scale_ = 4.0; // Pixels per millimetre
+    kernel::Vec2 center_{};
+    bool fitted_ = false; // Set by the first click or zoom. Until then, the view follows the window.
+    QPointF cursor_;
+    QPointF pressed_;
+    std::optional<QPointF> panFrom_;
+    std::optional<QPointF> boxFrom_;
+    int draggedPoint_ = 0;
+    bool dragging_ = false;
+};
+
+} // namespace spark3d::ui::desktop

@@ -16,7 +16,8 @@ using document::SketchData;
 using kernel::SketchCurveKind;
 using kernel::Vec2;
 
-constexpr double kMinSize = 1.0e-5;
+constexpr double kMinSize = 1.0e-3;
+constexpr double kShrunk = 0.01; // Of its length: suspicious for a line that nobody made shorter
 
 double Distance(const Vec2& a, const Vec2& b) {
     return std::hypot(a.u - b.u, a.v - b.v);
@@ -57,6 +58,11 @@ public:
     SketchSolver& Solver() { return solver_; }
     EntityId PointEntity(int id) const { return points_.at(id); }
     EntityId CurveEntity(int id) const { return curves_.at(id); }
+
+    void KeepLength(int lineId) {
+        const SketchCurve& line = Curve(lineId);
+        solver_.AddDistance(Point(line, 0), Point(line, 1), Distance(At(line.points[0]), At(line.points[1])), plane_);
+    }
 
 private:
     EntityId Point(const SketchCurve& c, std::size_t i) const { return points_.at(c.points.at(i)); }
@@ -205,18 +211,51 @@ private:
     std::map<int, EntityId> curves_;
 };
 
+double LengthOf(const SketchData& sketch, const SketchCurve& line) {
+    const auto p = document::GeometryOf(sketch, line).points;
+    return Distance(p[0], p[1]);
+}
+
 /// Whether a curve shrank to nothing, which can satisfy constraints without being what was meant.
-bool HasVanishedCurve(const SketchData& sketch) {
-    return std::any_of(sketch.curves.begin(), sketch.curves.end(), [&](const SketchCurve& c) {
-        const auto p = document::GeometryOf(sketch, c).points;
-        switch (c.kind) {
-        case SketchCurveKind::Line: return !(Distance(p[0], p[1]) > kMinSize);
-        case SketchCurveKind::Circle: return !(c.radius > kMinSize);
-        case SketchCurveKind::Arc: return !(Distance(p[0], p[1]) > kMinSize && Distance(p[1], p[2]) > kMinSize);
-        case SketchCurveKind::Spline: break;
+bool HasVanished(const SketchData& sketch, const SketchCurve& c) {
+    const auto p = document::GeometryOf(sketch, c).points;
+    switch (c.kind) {
+    case SketchCurveKind::Line: return !(Distance(p[0], p[1]) > kMinSize);
+    case SketchCurveKind::Circle: return !(c.radius > kMinSize);
+    case SketchCurveKind::Arc: return !(Distance(p[0], p[1]) > kMinSize && Distance(p[1], p[2]) > kMinSize);
+    case SketchCurveKind::Spline: break;
+    }
+    return false;
+}
+
+/// Solves once and moves the geometry when that worked. `keepLength` names lines that must stay as
+/// long as they are.
+SolveResult SolveOnce(SketchData& sketch, const std::vector<int>& dragged, const std::vector<int>& keepLength) {
+    Translation translation(sketch);
+    auto& solver = translation.Solver();
+    for (const int id : keepLength) {
+        translation.KeepLength(id);
+    }
+    std::vector<EntityId> kept;
+    for (const int id : dragged) {
+        kept.push_back(translation.PointEntity(id));
+    }
+    solver.SetDragged(kept);
+    SolveResult result = solver.Solve();
+    if (!result.Ok()) {
+        return result;
+    }
+    for (auto& p : sketch.points) {
+        if (!p.fixed) {
+            p.at = solver.GetPoint2D(translation.PointEntity(p.id));
         }
-        return false;
-    });
+    }
+    for (auto& c : sketch.curves) {
+        if (c.kind == SketchCurveKind::Circle && !c.fixed) {
+            c.radius = std::abs(solver.GetCircleRadius(translation.CurveEntity(c.id)));
+        }
+    }
+    return result;
 }
 
 } // namespace
@@ -233,35 +272,50 @@ SolveResult SolveSketch(SketchData& sketch, const std::vector<int>& dragged) {
             sketch.constraints.empty() ? DofStatus::FullyConstrained : DofStatus::OverConstrained;
         return result;
     }
-    Translation translation(sketch);
-    std::vector<EntityId> kept;
-    for (const int id : dragged) {
-        kept.push_back(translation.PointEntity(id));
-    }
-    auto& solver = translation.Solver();
-    solver.SetDragged(kept);
-    SolveResult result = solver.Solve();
-    if (!result.Ok()) {
-        return result;
-    }
-    SketchData solved = sketch;
-    for (auto& p : solved.points) {
-        if (!p.fixed) {
-            p.at = solver.GetPoint2D(translation.PointEntity(p.id));
+    // Two lines count as parallel or upright to each other when one of them has no length, and the
+    // solver sometimes heads for that way out. Then another attempt keeps the length of those lines.
+    SketchData shape;
+    SolveResult best;
+    std::vector<int> keepLength;
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        SketchData solved = sketch;
+        SolveResult result = SolveOnce(solved, dragged, keepLength);
+        if (result.Ok() && !keepLength.empty()) {
+            result = SolveOnce(solved, dragged, {}); // Already in place. This counts what can still move.
+        }
+        if (attempt == 0) {
+            shape = solved;
+            best = result;
+        }
+        if (!result.Ok()) {
+            break;
+        }
+        const std::size_t before = keepLength.size();
+        for (std::size_t i = 0; i < solved.curves.size(); ++i) {
+            const SketchCurve& c = solved.curves[i];
+            if (c.kind == SketchCurveKind::Line && LengthOf(solved, c) < kShrunk * LengthOf(sketch, c) &&
+                std::find(keepLength.begin(), keepLength.end(), c.id) == keepLength.end()) {
+                keepLength.push_back(c.id);
+            }
+        }
+        if (keepLength.size() == before) {
+            shape = std::move(solved);
+            best = result;
+            break;
         }
     }
-    for (auto& c : solved.curves) {
-        if (c.kind == SketchCurveKind::Circle && !c.fixed) {
-            c.radius = std::abs(solver.GetCircleRadius(translation.CurveEntity(c.id)));
-        }
+    // Without a better answer the first one counts, because a line may have to become this short.
+    if (!best.Ok()) {
+        return best;
     }
-    if (HasVanishedCurve(solved)) {
-        result.status = SolveStatus::Inconsistent;
-        result.message = "A line or arc would shrink to nothing";
-        return result;
+    if (std::any_of(shape.curves.begin(), shape.curves.end(),
+                    [&](const SketchCurve& c) { return HasVanished(shape, c); })) {
+        best.status = SolveStatus::Inconsistent;
+        best.message = "A line or arc would shrink to nothing";
+        return best;
     }
-    sketch = std::move(solved);
-    return result;
+    sketch = std::move(shape);
+    return best;
 }
 
 double MeasuredAngle(const SketchData& sketch, int lineA, int lineB, bool flipped) {

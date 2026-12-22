@@ -212,6 +212,11 @@ if(TARGET spark3d::ui_desktop)
             GTest::gtest
             Qt6::Test
     )
+    if(TARGET spark3d::sketch)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)
+        # For the sketch canvas, which the desktop library keeps to itself.
+        target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
+    endif()
     gtest_discover_tests(spark3d_desktop_workspace_tests)
 endif()
 

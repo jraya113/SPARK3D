@@ -4,10 +4,6 @@
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
-#ifdef SPARK3D_HAS_SKETCH
-#include "spark3d/sketch/parametric_sketch.hpp"
-#endif
-
 #include <QMainWindow>
 #include <QString>
 
@@ -34,6 +30,7 @@ namespace spark3d::ui::desktop {
 class ViewCubeWidget;
 class MarkingMenuWidget;
 class ParameterDialog;
+class SketchCanvas;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
 /// - Tabbed Ribbon toolbar (3D Model, Sketch, Inspect, Simulate, Presentation)
@@ -83,8 +80,9 @@ private:
     void BuildSimulateTab();
     void BuildPresentationTab();
     void BuildStatusBarAndDocumentTabs();
-    void EnterContextualSketchTab();
-    void ExitContextualSketchTab();
+    /// Shows the sketch in place of the 3D view and switches the modeling commands off.
+    void EnterSketchMode();
+    void ExitSketchMode();
     void BuildModelBrowser();
     void BuildPropertyPanel();
     void ApplyInventorStyle();
@@ -191,10 +189,46 @@ private:
     void DispatchSpaceMouseCommand(const QString& commandId);
     void OnPublishHtml();
     void OnPublishPdf();
-    void OnStartFaceSketch();
-    void OnProjectGeometry();
-    void UpdateSketchDofStatus();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
+
+    void OnStartFaceSketch();
+    void EditSketch(const std::string& featureId);
+    void OpenSketch(const document::FeatureNode& place, document::SketchData contents);
+    /// Puts the sketch into the document and closes it. False when the document refused it, and
+    /// the sketch stays open.
+    bool OnFinishSketch();
+    void OnCancelSketch();
+    void OnSketchEscape();
+    void ShowSketchCanvas(bool show);
+    void SketchUndo(bool redo);
+    void FitSketch();
+    [[nodiscard]] bool SketchHasChanges() const;
+    void UpdateSketchDofStatus();
+    void UpdateSketchButtons();
+    /// Runs a command of the open sketch. False when there is no such command.
+    bool RunSketchCommand(const std::string& id);
+    /// Shows `success`, or the reason why the sketch refused an edit.
+    bool EditedSketch(const std::string& error, const QString& success);
+    bool RequireSketchSelection();
+    void OnSketchDimension();
+    void OnEditDimension(int constraintId);
+    void OnSketchOffset();
+    void OnSketchMove(bool copyByDefault);
+    void OnSketchRotate();
+    void OnSketchPatternRectangular();
+    void OnSketchPatternCircular();
+
+    /// What a solid made from a sketch does with the bodies that are already there.
+    struct ResultChoice {
+        QComboBox* operation = nullptr;
+        QComboBox* body = nullptr;
+        void ApplyTo(document::FeatureNode& f) const;
+    };
+    [[nodiscard]] bool HasSketch() const;
+    QComboBox* AddSketchChoice(ParameterDialog& dialog) const;
+    ResultChoice AddResultChoice(ParameterDialog& dialog, const QComboBox* sketches) const;
+    void OnExtrude();
+    void OnRevolveSketch();
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -211,9 +245,14 @@ private:
     ViewCubeWidget* viewCube_ = nullptr;
     QWidget* navBar_ = nullptr;
     MarkingMenuWidget* markingMenu_ = nullptr;
-    QWidget* contextualSketchTab_ = nullptr;
-    int contextualSketchTabIndex_ = -1;
-    bool inContextualSketch_ = false;
+
+    SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
+    bool inSketch_ = false;
+    document::FeatureNode openSketch_; // Without an ID while the sketch is new
+    std::string lastSketchId_;
+    int sketchTabIndex_ = -1;
+    std::vector<QToolButton*> sketchButtons_;
+    std::vector<QWidget*> modelControls_; // Switched off while sketching
 
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;
@@ -231,6 +270,7 @@ private:
     QString savedMaterialName_;
     QString savedAppearanceId_;
     std::vector<QAction*> sketchShortcuts_; // Active only while sketching
+    std::vector<QAction*> modelShortcuts_;  // Active only while not sketching
     QLabel* selectionLabel_ = nullptr;
     QLabel* metricsLabel_ = nullptr;
     QLabel* errorLabel_ = nullptr;
@@ -240,9 +280,6 @@ private:
     QLabel* dofStatusLabel_ = nullptr;
     bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;
-#ifdef SPARK3D_HAS_SKETCH
-    sketch::FaceSketch activeSketch_;
-#endif
 };
 
 } // namespace spark3d::ui::desktop

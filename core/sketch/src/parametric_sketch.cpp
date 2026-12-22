@@ -99,6 +99,29 @@ bool FaceSketch::AnchorToFace(
     return true;
 }
 
+void FaceSketch::SetPlane(const kernel::Plane3& plane) {
+    anchored_ = true;
+    parentBodyId_.clear();
+    parentFaceId_.clear();
+    plane_ = plane;
+}
+
+std::vector<ProjectedEdge2D> FaceSketch::ProjectModel(const document::ICommandSession& session) const {
+    std::vector<ProjectedEdge2D> out;
+    for (const auto& body : session.ListBodies()) {
+        for (const auto& source : session.ListEdges(body.id)) {
+            ProjectedEdge2D edge;
+            edge.bodyId = body.id;
+            edge.edgeId = source.id;
+            edge.valid = ProjectCurve(session, source, edge);
+            if (edge.valid) {
+                out.push_back(std::move(edge));
+            }
+        }
+    }
+    return out;
+}
+
 bool FaceSketch::ProjectCurve(
     const document::ICommandSession& session,
     const document::EdgeRef& source,
