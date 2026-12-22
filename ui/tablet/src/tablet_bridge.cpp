@@ -15,6 +15,8 @@
 #include <QColor>
 #include <QGuiApplication>
 #include <QLocale>
+#include <QPainter>
+#include <QRegion>
 #include <QStyleHints>
 #include <QTimer>
 
@@ -171,6 +173,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::WorkPoint: return "work-point";
     case FeatureType::Sketch: return "sketch";
     case FeatureType::ImportedBody: return "import";
+    case FeatureType::Component: return "part";
     case FeatureType::Fastener: return "fastener";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
@@ -335,7 +338,8 @@ void TabletBridge::SetShown(bool shown) {
 template <typename Change>
 void TabletBridge::OnView(Change change) {
 #if defined(SPARK3D_HAS_QUICK_VTK)
-    if (quick_) {
+    // The sketch follows the camera of the shared viewport, which passes it on.
+    if (quick_ && !(viewport_ && SketchOpen())) {
         change(*quick_);
         return;
     }
@@ -403,6 +407,11 @@ void TabletBridge::UpdateSketch() {
     if (SketchOpen()) {
         ClearSelection();
     }
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (quick_ && host_) {
+        quick_->SetOpenSketch(host_->SketchState().id);
+    }
+#endif
     emit SketchUpdated();
     emit PageRedrawn();
     emit DocumentUpdated(); // Undo and Redo now belong to the sketch, or to the model again.
@@ -683,7 +692,15 @@ QVariantMap TabletBridge::Sketch() const {
 
 void TabletBridge::PaintPage(QPainter& painter, int width, int height) {
     if (host_ && shown_) {
+        painter.setClipRegion(QRegion(0, 0, width, height) - covered_);
         host_->PaintPage(painter, width, height);
+    }
+}
+
+void TabletBridge::SetCovered(const QRect& place) {
+    if (covered_ != place) {
+        covered_ = place;
+        emit PageRedrawn();
     }
 }
 
@@ -1286,7 +1303,7 @@ void TabletBridge::PickAt(double x, double y, bool twice) {
 
 void TabletBridge::orbit(double dx, double dy) {
     constexpr double kDegreesPerPixel = 0.35;
-    if (!PageOpen()) {
+    if (!SheetOpen()) {
         OnView([=](auto& view) { view.OrbitBy(-dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
     }
 }

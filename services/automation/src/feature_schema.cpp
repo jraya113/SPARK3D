@@ -81,8 +81,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::PatternPath, "Copies a body or some features along the line in a sketch", "body references sketch"},
     TypeText{FeatureType::Coil, "Turns a sketch around an axis as a spring", "sketch body operation"},
     TypeText{FeatureType::Emboss, "Raises a sketch from a face or sinks it in", "sketch body face"},
+    TypeText{FeatureType::Component, "A part from its own file, placed in an assembly. It cannot be added here", ""},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Emboss) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Component) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -122,7 +123,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 8> kSwitches{param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
+    constexpr std::array<std::string_view, 9> kSwitches{param::kGrounded, param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }

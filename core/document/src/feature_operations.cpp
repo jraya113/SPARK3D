@@ -1,6 +1,7 @@
 #include "feature_operations.hpp"
 
 #include "spark3d/assembly/assembly_engine.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/kernel/helical_features.hpp"
@@ -149,7 +150,8 @@ Plane3 OriginPlane(int plane) {
     switch (static_cast<StandardPlane>(plane)) {
     case StandardPlane::YZ: return {{}, {1, 0, 0}, {0, 1, 0}};
     case StandardPlane::XZ: return {{}, {0, 1, 0}, {1, 0, 0}};
-    case StandardPlane::XY: break;
+    case StandardPlane::XY:
+    case StandardPlane::Free: break;
     }
     return {{}, {0, 0, 1}, {1, 0, 0}};
 }
@@ -162,6 +164,10 @@ kernel::Result<Plane3> WorkPlaneOf(const FeatureNode& f, const FeatureContext& c
             return kernel::Result<Plane3>::Failure(target.error);
         }
         plane = PlaneOfFace(target.face->info);
+    } else if (f.type == FeatureType::Sketch &&
+               GetInt(f, param::kPlane, 0) == static_cast<int>(StandardPlane::Free)) {
+        plane = f.plane;
+        plane.normal = UnitOr(plane.normal, {0, 0, 1});
     }
     plane.origin = plane.origin + plane.normal * Get(f, param::kOffset, 0.0);
     return kernel::Result<Plane3>::Success(plane);
@@ -1467,6 +1473,21 @@ Outcome Imported(const FeatureNode& f) {
     return Done(KernelAdapter::DeserializeBrep(*f.importedBrep));
 }
 
+Outcome Place(const FeatureNode& f) {
+    if (!f.component) {
+        return Fail("The component has no part file");
+    }
+    if (f.component->shape.IsNull()) {
+        return Fail(f.component->error);
+    }
+    auto placed = Done(kernel::PlaceOnFrame(f.component->shape, f.plane));
+    if (placed) {
+        placed.value.faceIds = &f.component->faceIds;
+        placed.value.edgeIds = &f.component->edgeIds;
+    }
+    return placed;
+}
+
 template <typename T>
 Outcome WorkFeature(const kernel::Result<T>& resolved) {
     return resolved ? Outcome::Success({}) : Fail(resolved.error);
@@ -1531,6 +1552,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::PatternPath: return PatternPath(f, context);
     case FeatureType::Coil: return TurnSketch(f, context);
     case FeatureType::Emboss: return Emboss(f, context);
+    case FeatureType::Component: return Place(f);
     default: return Fail("Not a shape operation");
     }
 }

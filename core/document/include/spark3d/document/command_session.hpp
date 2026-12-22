@@ -15,6 +15,8 @@
 
 namespace spark3d::document {
 
+class ComponentLibrary;
+
 /// Abstract transactional session API consumed headlessly by /tests, /services/mcp,
 /// and UI layers (/ui/desktop, /ui/tablet). Zero Qt dependencies.
 class ICommandSession {
@@ -37,9 +39,19 @@ public:
     virtual CommandResult UpdateFeature(
         const FeatureNode& feature,
         LaterFailures later = LaterFailures::Refuse) = 0;
+    /// Reads the files of the components again and takes over the parts that changed. Does nothing, and
+    /// is no undo step, when there are none. A feature that fails after it stays, with its error.
+    virtual CommandResult ReloadComponents(ComponentLibrary& library) = 0;
     /// Takes a feature out of the history. Unless `withDependents` is set, this fails while other
     /// features need it, and `failedFeatureIds` says which.
     virtual CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) = 0;
+    /// Puts other features in the place of one that makes a body, such as an imported part. The last
+    /// of them must leave a body with the same ID. Later features keep the faces and edges they use,
+    /// as long as the new body has them at the same places.
+    virtual CommandResult ReplaceFeature(
+        std::string_view featureId, const std::vector<FeatureNode>& replacement) = 0;
+    /// The number in the ID of the next new feature: "feat_<number>".
+    [[nodiscard]] virtual int NextFeatureNumber() const = 0;
     /// Suppressing takes the features along that need this one, and unsuppressing brings them back.
     virtual CommandResult SetSuppressed(std::string_view featureId, bool suppressed) = 0;
     /// Puts a feature right before another one, or at the end when `beforeFeatureId` is empty.

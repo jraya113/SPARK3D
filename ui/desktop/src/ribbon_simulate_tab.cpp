@@ -3,6 +3,7 @@
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 
 #ifdef SPARK3D_HAS_MESHING
 #include "spark3d/meshing/gmsh_mesher.hpp"
@@ -37,6 +38,10 @@ void DesktopWorkspace::OnMesh() {
 #ifdef SPARK3D_HAS_MESHING
     const auto body = TargetBody(tr("Select the body to mesh"));
     if (!body) {
+        return;
+    }
+    if (const auto shape = session_.GetBodyShape(*body); shape && kernel::IsMesh(shape.value)) {
+        Refuse(tr("%1 is a mesh. Convert it to a solid first.").arg(QString::fromStdString(*body)));
         return;
     }
     ParameterDialog dlg(tr("Gmsh Mesh Settings"), this);
