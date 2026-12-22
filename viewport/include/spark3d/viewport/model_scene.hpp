@@ -1,0 +1,87 @@
+#pragma once
+
+#include "spark3d/document/command_session.hpp"
+#include "spark3d/viewport/viewport_types.hpp"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+class vtkActor;
+class vtkRenderer;
+class vtkScalarsToColors;
+
+namespace spark3d::viewport {
+
+/// Everything the scene needs to draw and pick one body, copied out of the document.
+/// Shapes are immutable handles, so a copy is cheap and safe to hand to a render thread.
+struct BodyGeometry {
+    std::string id;
+    kernel::Shape shape;
+    std::vector<document::FaceRef> faces;
+    std::vector<document::EdgeRef> edges;
+};
+
+[[nodiscard]] std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session);
+
+/// What a call to ModelScene::Sync did.
+struct SceneSyncResult {
+    int rebuilt = 0;   // New bodies and bodies whose shape changed
+    int unchanged = 0; // Bodies that kept their actors
+    int removed = 0;   // Bodies that left the document
+    bool selectionChanged = false;
+};
+
+/// The CAD bodies, selection highlight and camera framing inside one vtkRenderer.
+/// Shared by the desktop ViewportWidget and the tablet QuickVtkViewport. Has no Qt dependency
+/// and must only be used on the thread that owns the renderer.
+class ModelScene {
+public:
+    explicit ModelScene(vtkRenderer* renderer);
+    ~ModelScene();
+
+    ModelScene(const ModelScene&) = delete;
+    ModelScene& operator=(const ModelScene&) = delete;
+
+    /// Makes the scene match `bodies`. Bodies whose shape is the same object as last time keep
+    /// their actors, material and simulation colors. The first bodies are framed isometrically.
+    SceneSyncResult Sync(const std::vector<BodyGeometry>& bodies);
+
+    /// Returns the edge, else the face, under a point given in framebuffer pixels from the
+    /// bottom left. Does not change the selection.
+    [[nodiscard]] SelectionInfo Pick(double x, double y);
+
+    void SetSelection(const SelectionInfo& selection);
+    [[nodiscard]] const SelectionInfo& Selection() const noexcept;
+
+    void SetDisplayMode(DisplayMode mode);
+    [[nodiscard]] DisplayMode CurrentDisplayMode() const noexcept;
+
+    /// Applies a preset from GetMaterialPresets() to every body, now and in later syncs.
+    /// An empty ID or "default" restores the plain appearance. Unknown IDs return false.
+    bool ApplyAppearance(const std::string& presetId);
+
+    /// Colors a body by one value per tessellated point. Returns the color table, or null when
+    /// the body is unknown or the number of values does not match.
+    vtkScalarsToColors* ShowOverlay(const std::string& bodyId, const std::vector<double>& pointScalars);
+    void ClearOverlay();
+    [[nodiscard]] bool HasOverlay() const noexcept;
+
+    [[nodiscard]] CameraState Camera() const;
+    void SetCamera(const CameraState& state);
+    void SetStandardView(StandardView view);
+    void FitAll();
+    /// Moves the camera so the model follows a drag of this many framebuffer pixels.
+    void PanByPixels(double right, double up);
+    /// True once the camera was aimed at bodies.
+    [[nodiscard]] bool HasCamera() const noexcept;
+
+    /// The shaded actor of a body, or null.
+    [[nodiscard]] vtkActor* BodyActor(const std::string& bodyId) const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace spark3d::viewport

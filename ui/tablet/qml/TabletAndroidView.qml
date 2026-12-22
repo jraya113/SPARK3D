@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Spark3D.Viewport 1.0
 
 // Android / touch-native Shapr3D-style workspace backed directly by QQuickVTKItem
-// (vtkInteractorStyleMultiTouchCamera: pinch-to-zoom, two-finger pan, one-finger orbit).
+// (one-finger orbit, pinch-to-zoom, two-finger pan, tap to select).
 // Focuses on 3D/2D design & Presentation viewing; CAE analysis is offloaded remotely via
 // /services/cloud (Docker Linux solver worker).
 Item {
@@ -14,6 +14,24 @@ Item {
     SparkQuickVtkViewport {
         id: vtkViewport
         anchors.fill: parent
+
+        // Selects the face or edge under a tap. Drags and pinches go on to the camera.
+        TapHandler {
+            onTapped: function(eventPoint) {
+                vtkViewport.pickAt(eventPoint.position.x, eventPoint.position.y)
+            }
+        }
+
+        PinchHandler {
+            id: pinch
+            target: null
+            onScaleChanged: function(delta) {
+                vtkViewport.zoomAt(pinch.centroid.position.x, pinch.centroid.position.y, delta)
+            }
+            onTranslationChanged: function(delta) {
+                vtkViewport.panBy(delta.x, delta.y)
+            }
+        }
     }
 
     // Minimal floating Shapr3D-style pill bar
@@ -49,10 +67,7 @@ Item {
             }
             ToolButton {
                 text: "Iso"
-                onClicked: {
-                    vtkViewport.resetIsometricCamera()
-                    tabletBridge.viewIsometric()
-                }
+                onClicked: vtkViewport.resetIsometricCamera()
             }
             ToolButton {
                 text: "Remote CAE"

@@ -1,4 +1,5 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -221,6 +222,10 @@ Shape::Shape(std::shared_ptr<const ShapeImpl> impl) noexcept
 
 bool Shape::IsNull() const noexcept {
     return !impl_ || impl_->shape.IsNull();
+}
+
+const TopoDS_Shape& OcctShape(const Shape& shape) noexcept {
+    return UnwrapShape(shape);
 }
 
 Result<Shape> KernelAdapter::MakeRectangleFace(double width, double height, const Plane3& plane) {

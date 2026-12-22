@@ -7,6 +7,7 @@
 #endif
 
 #include <QQmlContext>
+#include <QQuickItem>
 #include <QQuickWidget>
 #include <QResizeEvent>
 #include <QUrl>
@@ -305,29 +306,66 @@ void TabletBridge::applyQuickDimension(double valueMm) {
     }
 }
 
-TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* parent)
-    : QWidget(parent) {
+TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* parent, TabletView view)
+    : QWidget(parent),
+      session_(session) {
     Q_INIT_RESOURCE(tablet_resources);
 #if defined(SPARK3D_HAS_QUICK_VTK)
     qmlRegisterType<QuickVtkViewport>("Spark3D.Viewport", 1, 0, "SparkQuickVtkViewport");
+#else
+    view = TabletView::SharedWidget;
 #endif
     // Construct qmlOverlay_ before bridge_ so Qt destroys QML bindings before TabletBridge.
     qmlOverlay_ = new QQuickWidget(this);
     bridge_ = new TabletBridge(session, this);
     qmlOverlay_->setResizeMode(QQuickWidget::SizeRootObjectToView);
-#if (defined(__ANDROID__) || defined(SPARK3D_USE_QUICK_VTK_VIEWPORT)) && defined(SPARK3D_HAS_QUICK_VTK)
-    qmlOverlay_->setClearColor(Qt::black);
     qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);
-    qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletAndroidView.qml")));
-#else
-    qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop);
-    qmlOverlay_->setClearColor(Qt::transparent);
-    qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);
-    qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletOverlay.qml")));
-#endif
+    if (view == TabletView::QuickItem) {
+        qmlOverlay_->setClearColor(Qt::black);
+        qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletAndroidView.qml")));
+        ConnectQuickViewport();
+    } else {
+        qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop);
+        qmlOverlay_->setClearColor(Qt::transparent);
+        qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletOverlay.qml")));
+    }
 
     connect(bridge_, &TabletBridge::DocumentMutated, this, &TabletWorkspace::DocumentMutated);
     connect(bridge_, &TabletBridge::StatusMessage, this, &TabletWorkspace::StatusMessage);
+}
+
+void TabletWorkspace::ConnectQuickViewport() {
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (const QQuickItem* root = qmlOverlay_->rootObject()) {
+        quickViewport_ = root->findChild<QuickVtkViewport*>();
+    }
+    if (!quickViewport_) {
+        return;
+    }
+    connect(quickViewport_, &QuickVtkViewport::Picked, this, [this](const viewport::SelectionInfo& sel) {
+        if (viewport_) {
+            viewport_->SetSelection(sel); // Reaches the bridge through SelectionChanged
+        } else {
+            bridge_->UpdateSelection(sel);
+        }
+    });
+    connect(quickViewport_, &QuickVtkViewport::CameraMoved, this, [this](const viewport::CameraState& camera) {
+        if (viewport_) {
+            viewport_->RestoreCameraState(camera);
+        }
+    });
+    connect(bridge_, &TabletBridge::SelectionUpdated, quickViewport_, [this]() {
+        quickViewport_->SetSelection(bridge_->Selection());
+    });
+#endif
+}
+
+void TabletWorkspace::SyncDocument() {
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (quickViewport_) {
+        quickViewport_->SyncDocument(session_);
+    }
+#endif
 }
 
 void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
@@ -338,7 +376,12 @@ void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     }
     viewport_->setParent(this);
     viewport_->setGeometry(rect());
-    viewport_->show();
+    viewport_->setVisible(quickViewport_ == nullptr);
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (quickViewport_ && viewport_->HasFramedCamera()) {
+        quickViewport_->SetCamera(viewport_->CaptureCameraState());
+    }
+#endif
     qmlOverlay_->setGeometry(rect());
     qmlOverlay_->raise();
 
