@@ -29,6 +29,7 @@ add_library(spark3d_ui_desktop STATIC
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
     src/view_cube_widget.cpp
+    src/workspace_host.cpp
     src/desktop_workspace.cpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)

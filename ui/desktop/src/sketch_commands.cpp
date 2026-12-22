@@ -104,6 +104,10 @@ void DesktopWorkspace::OnStartFaceSketch() {
             place.referenceFeatureId = base->currentData().toString().toStdString();
         }
     }
+    StartSketchAt(std::move(place));
+}
+
+void DesktopWorkspace::StartSketchAt(document::FeatureNode place) {
     const auto plane = session_.PlaneForSketch(place);
     if (!plane) {
         Refuse(QString::fromStdString(plane.error));
@@ -244,6 +248,7 @@ void DesktopWorkspace::UpdateSketchDofStatus() {
     dofStatusLabel_->setText(tr("Sketch DOF: %1 (%2)")
                                  .arg(QString::fromLatin1(sketch::DofStatusLabel(status.dofStatus)))
                                  .arg(status.dof));
+    emit SketchStateChanged();
 }
 
 void DesktopWorkspace::UpdateSketchButtons() {
@@ -255,6 +260,79 @@ void DesktopWorkspace::UpdateSketchButtons() {
                                                       ? tool->second == sketchCanvas_->CurrentTool()
                                                       : id == "sketch.construction" && sketchCanvas_->ConstructionMode());
         button->setChecked(isOn);
+    }
+    emit SketchStateChanged();
+}
+
+// --- For the tablet interface ---
+
+void DesktopWorkspace::StartSketch(int standardPlane) {
+    if (inSketch_) {
+        return;
+    }
+    auto place = NewFeature(document::FeatureType::Sketch, "Sketch");
+    place.parameters[document::param::kPlane] = standardPlane;
+    StartSketchAt(std::move(place));
+}
+
+shell::HostSketchState DesktopWorkspace::SketchState() const {
+    shell::HostSketchState state;
+    if (!inSketch_) {
+        return state;
+    }
+    state.open = true;
+    for (const auto& [id, tool] : DrawingTools()) {
+        if (tool == sketchCanvas_->CurrentTool()) {
+            state.tool = id;
+        }
+    }
+    state.construction = sketchCanvas_->ConstructionMode();
+    state.hasSelection = !sketchCanvas_->Selection().Empty();
+    if (!sketchCanvas_->Editor().Data().points.empty()) {
+        state.constraintStatus = sketch::DofStatusLabel(sketchCanvas_->Editor().Status().dofStatus);
+    }
+    return state;
+}
+
+QWidget* DesktopWorkspace::LendSketchSurface(QWidget* parent) {
+    if (!sketchCanvas_) {
+        return nullptr;
+    }
+    constexpr double kFingerReach = 2.5;
+    sketchCanvas_->SetReach(parent ? kFingerReach : 1.0);
+    if (parent) {
+        sketchCanvas_->setParent(parent);
+    } else if (sketchCanvas_->parentWidget() != viewportHost_) {
+        viewportLayout_->addWidget(sketchCanvas_);
+    }
+    sketchCanvas_->setVisible(inSketch_);
+    return sketchCanvas_;
+}
+
+void DesktopWorkspace::TouchSketch(shell::SketchTouch touch, double x, double y) {
+    if (!inSketch_) {
+        return;
+    }
+    const QPointF at(x, y);
+    switch (touch) {
+    case shell::SketchTouch::Tap: sketchCanvas_->Tap(at); break;
+    case shell::SketchTouch::DoubleTap: sketchCanvas_->DoubleTap(at); break;
+    case shell::SketchTouch::DragStart: sketchCanvas_->DragStart(at); break;
+    case shell::SketchTouch::DragMove: sketchCanvas_->DragMove(at); return;
+    case shell::SketchTouch::DragEnd: sketchCanvas_->DragEnd(at); break;
+    }
+    emit SketchStateChanged(); // The selection may be another one now.
+}
+
+void DesktopWorkspace::PanSketch(double dx, double dy) {
+    if (inSketch_) {
+        sketchCanvas_->PanBy({dx, dy});
+    }
+}
+
+void DesktopWorkspace::ZoomSketch(double x, double y, double factor) {
+    if (inSketch_) {
+        sketchCanvas_->ZoomAt({x, y}, factor);
     }
 }
 
@@ -293,6 +371,12 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
             EditedSketch(editor.ToggleConstruction(selection.curves), tr("Changed construction lines."));
         }
         UpdateSketchButtons();
+        return true;
+    }
+    if (id == "sketch.delete") {
+        if (EditedSketch(editor.Remove(selection), tr("Deleted the selection."))) {
+            sketchCanvas_->ClearSelection();
+        }
         return true;
     }
     if (id == "sketch.dimension") { OnSketchDimension(); return true; }

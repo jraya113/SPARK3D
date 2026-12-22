@@ -11,6 +11,26 @@ void DesktopWorkspace::EditSketch(const std::string&) {
     OnStartFaceSketch();
 }
 
+void DesktopWorkspace::StartSketchAt(document::FeatureNode) {
+    OnStartFaceSketch();
+}
+
+void DesktopWorkspace::StartSketch(int) {
+    OnStartFaceSketch();
+}
+
+shell::HostSketchState DesktopWorkspace::SketchState() const {
+    return {};
+}
+
+QWidget* DesktopWorkspace::LendSketchSurface(QWidget*) {
+    return nullptr;
+}
+
+void DesktopWorkspace::TouchSketch(shell::SketchTouch, double, double) {}
+void DesktopWorkspace::PanSketch(double, double) {}
+void DesktopWorkspace::ZoomSketch(double, double, double) {}
+
 bool DesktopWorkspace::RunSketchCommand(const std::string&) {
     return false;
 }

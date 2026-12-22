@@ -87,6 +87,7 @@ ViewportWidget::~ViewportWidget() = default;
 void ViewportWidget::SyncDocument(const document::ICommandSession& session) {
     const bool hadCamera = impl_->scene->HasCamera();
     const SceneSyncResult result = impl_->scene->Sync(CaptureBodies(session));
+    impl_->scene->SetSketches(CaptureSketches(session));
 
     // Bodies that were rebuilt lost their simulation colors.
     impl_->scalarBar->SetVisibility(impl_->scene->HasOverlay());
@@ -162,14 +163,7 @@ void ViewportWidget::FitAll() {
 }
 
 void ViewportWidget::OrbitBy(double deltaAzimuthDeg, double deltaElevationDeg) {
-    vtkCamera* cam = impl_->renderer->GetActiveCamera();
-    if (!cam) {
-        return;
-    }
-    cam->Azimuth(deltaAzimuthDeg);
-    cam->Elevation(deltaElevationDeg);
-    cam->OrthogonalizeViewUp();
-    impl_->renderer->ResetCameraClippingRange();
+    impl_->scene->OrbitBy(deltaAzimuthDeg, deltaElevationDeg);
     RefreshView();
     emit CameraChanged(CaptureCameraState());
 }
@@ -235,6 +229,33 @@ void ViewportWidget::ZoomBy(double factor) {
     emit CameraChanged(CaptureCameraState());
 }
 
+void ViewportWidget::ZoomAt(double x, double y, double factor) {
+    const double dpr = devicePixelRatioF();
+    impl_->scene->ZoomAt(x * dpr, (height() - y) * dpr, factor);
+    RefreshView();
+    emit CameraChanged(CaptureCameraState());
+}
+
+void ViewportWidget::PanByPixels(double dx, double dy) {
+    const double dpr = devicePixelRatioF();
+    impl_->scene->PanByPixels(dx * dpr, -dy * dpr);
+    RefreshView();
+    emit CameraChanged(CaptureCameraState());
+}
+
+void ViewportWidget::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
+    impl_->scene->SetHiddenBodies(bodyIds);
+    RefreshView();
+}
+
+void ViewportWidget::SetStyle(SceneStyle style) {
+    impl_->scene->SetStyle(style);
+    if (impl_->axesWidget) {
+        impl_->axesWidget->SetEnabled(style == SceneStyle::Backdrop ? 1 : 0);
+    }
+    RefreshView();
+}
+
 void ViewportWidget::SetDisplayMode(DisplayMode mode) {
     impl_->scene->SetDisplayMode(mode);
     RefreshView();
@@ -280,7 +301,10 @@ void ViewportWidget::RefreshView() {
 }
 
 void ViewportWidget::SetLighting(LightingPreset preset) {
+    const SceneStyle style = impl_->scene->Style();
+    impl_->scene->SetStyle(SceneStyle::Backdrop); // The lighting comes with a backdrop of its own.
     ConfigureHdriEnvironment(impl_->renderer, preset);
+    impl_->scene->SetStyle(style);
     RefreshView();
 }
 

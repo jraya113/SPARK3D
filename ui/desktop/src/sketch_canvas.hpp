@@ -46,6 +46,19 @@ public:
     void ClearSelection();
 
     void FitAll();
+
+    // --- Touch and pen input, in widget coordinates ---
+    void Tap(const QPointF& at);
+    void DoubleTap(const QPointF& at);
+    /// Draws a shape from where the drag starts to where it ends, or moves a point.
+    void DragStart(const QPointF& at);
+    void DragMove(const QPointF& at);
+    void DragEnd(const QPointF& at);
+    void PanBy(const QPointF& distance);
+    void ZoomAt(const QPointF& at, double factor);
+    /// How far from a point or curve a click still hits it, compared to a mouse.
+    void SetReach(double factor) { reach_ = factor; }
+
     [[nodiscard]] QPointF ToScreen(const kernel::Vec2& at) const;
     [[nodiscard]] kernel::Vec2 ToSketch(const QPointF& at) const;
 
@@ -87,10 +100,14 @@ private:
     [[nodiscard]] Snap Straightened(const Snap& end) const;
     /// The point for a click, for use within an edit.
     int Place(const Snap& snap);
+    void Press(const QPointF& at);
+    void Move(const QPointF& at, bool pressed);
+    void Release(const QPointF& at);
     void Click(const QPointF& screen);
     void ClickSelect(const QPointF& screen);
     void SelectWithin(const QRectF& box);
-    void DrawnLine(const Snap& end);
+    /// With `chain`, the next line starts where this one ends.
+    void DrawnLine(const Snap& end, bool chain = true);
     void DrawnArc(const Snap& end);
     void DrawnRect(const Snap& end);
     void FinishSpline();
@@ -111,6 +128,7 @@ private:
     sketch::SketchSelection selection_;
     std::vector<Snap> clicks_; // Of the shape that is being drawn
 
+    double reach_ = 1.0;
     double scale_ = 4.0; // Pixels per millimetre
     kernel::Vec2 center_{};
     bool fitted_ = false; // Set by the first click or zoom. Until then, the view follows the window.
@@ -120,6 +138,7 @@ private:
     std::optional<QPointF> boxFrom_;
     int draggedPoint_ = 0;
     bool dragging_ = false;
+    bool drawingByDrag_ = false;
 };
 
 } // namespace spark3d::ui::desktop
