@@ -210,6 +210,12 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
             viewCube_, &ViewCubeWidget::SetCameraState, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,
             this, &DesktopWorkspace::UpdateNavigationButtons, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragStarted,
+            this, &DesktopWorkspace::StartBodyDrag, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragged,
+            this, &DesktopWorkspace::DragBodyTo, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragFinished,
+            this, &DesktopWorkspace::FinishBodyDrag, Qt::UniqueConnection);
 
     OnSelectionChanged(viewport_->CurrentSelection());
 }

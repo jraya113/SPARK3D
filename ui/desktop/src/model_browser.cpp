@@ -118,10 +118,28 @@ QString IconOf(const document::FeatureNode& feature) {
         }
         break;
     case FeatureType::ImportedBody: return QStringLiteral("import");
+    case FeatureType::Constraint: {
+        const auto kind = feature.parameters.find(document::param::kKind);
+        const int value = kind == feature.parameters.end() ? 0 : static_cast<int>(kind->second);
+        return assembly::IsJoint(static_cast<document::ConstraintKind>(value)) ? QStringLiteral("joint")
+                                                                               : QStringLiteral("constrain");
+    }
     case FeatureType::Component:
         return feature.component && !feature.component->children.empty() ? QStringLiteral("assembly") : QStringLiteral("part");
     }
     return QStringLiteral("part");
+}
+
+/// How a component can still move.
+QString FreedomText(const document::FeatureNode& component, const document::AssemblyState& state) {
+    const auto grounded = component.parameters.find(document::param::kGrounded);
+    if (grounded != component.parameters.end() && grounded->second != 0.0) {
+        return DesktopWorkspace::tr("Grounded");
+    }
+    const auto freedom = state.freedom.find(component.id);
+    const int ways = freedom == state.freedom.end() ? 0 : freedom->second;
+    return ways == 0 ? DesktopWorkspace::tr("Held in place")
+                     : DesktopWorkspace::tr("Can still move in %1 of 6 ways").arg(ways);
 }
 
 } // namespace
@@ -276,12 +294,14 @@ void DesktopWorkspace::RefreshFromDocument() {
             }
         }
     }
+    const auto motion = isAssembly ? session_.GetAssemblyState() : document::AssemblyState{};
     const auto addFeature = [&](QTreeWidgetItem* parent, const document::FeatureNode& f) {
         auto* item = add(parent, QString::fromStdString(f.name.empty() ? f.id : f.name), IconOf(f));
         item->setData(0, kRoleFeatureId, QString::fromStdString(f.id));
         dragging(item, true)->setFlags(item->flags() | Qt::ItemIsEditable);
         item->setToolTip(0, f.type == FeatureType::Component
-                                ? tr("%1\nDouble-click to change its place").arg(QString::fromStdString(f.componentFile))
+                                ? tr("%1\n%2\nDouble-click to change its place")
+                                      .arg(QString::fromStdString(f.componentFile), FreedomText(f, motion))
                                 : tr("Double-click to edit, drag to move in the history"));
         if (!f.error.empty()) {
             item->setIcon(0, WithWarning(item->icon(0)));

@@ -6,6 +6,7 @@
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <set>
@@ -179,6 +180,28 @@ kernel::Plane3 PlaceFromAngles(const kernel::Vec3& origin, const kernel::Vec3& a
     return {origin,
             {cz * sy * cx + sz * sx, sz * sy * cx - cz * sx, cy * cx},
             {cz * cy, sz * cy, -sy}};
+}
+
+kernel::Plane3 MotionBetween(const kernel::Plane3& from, const kernel::Plane3& to) {
+    using Rows = std::array<kernel::Vec3, 3>;
+    const auto axes = [](const kernel::Plane3& p) -> Rows {
+        const auto& x = p.xDir;
+        const auto& z = p.normal;
+        return {x, {z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x}, z};
+    };
+    const Rows a = axes(from);
+    const Rows b = axes(to);
+    // Each axis of `from` turns into the same one of `to`.
+    const auto turn = [&](const kernel::Vec3& v) {
+        kernel::Vec3 out{};
+        for (std::size_t i = 0; i < 3; ++i) {
+            const double along = v.x * a[i].x + v.y * a[i].y + v.z * a[i].z;
+            out = {out.x + along * b[i].x, out.y + along * b[i].y, out.z + along * b[i].z};
+        }
+        return out;
+    };
+    const kernel::Vec3 start = turn(from.origin);
+    return {{to.origin.x - start.x, to.origin.y - start.y, to.origin.z - start.z}, turn({0, 0, 1}), turn({1, 0, 0})};
 }
 
 kernel::Vec3 AnglesOf(const kernel::Plane3& place) {

@@ -2,6 +2,8 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 
+#include <QMouseEvent>
+
 namespace {
 
 class DesktopComponentTest : public DesktopWorkspaceTest {
@@ -112,6 +114,88 @@ TEST_F(DesktopComponentTest, OpeningNamesTheMissingParts) {
     PickFile(assembly);
     Click(QStringLiteral("placeButton"));
     EXPECT_NE(Error().find("cannot be placed in itself"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopComponentTest, PartsAreHeldTogetherAtPickedFaces) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"y", 100}});
+    const auto pick = [this](QDialog& panel, const char* field, const std::string& item) {
+        panel.findChild<QToolButton*>(QString::fromLatin1(field))->click();
+        Select(item);
+    };
+    ClickAndUse(QStringLiteral("constrainButton"), [&](QDialog& panel) {
+        pick(panel, "first", Face("body_1", up));
+        pick(panel, "second", Face("body_2", {0, 0, -1}));
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("angle"))->isHidden());
+        Accept(panel, {{"offset", 2}});
+    });
+    ExpectAdded(FeatureType::Constraint, 3);
+    EXPECT_EQ(session.ListFeatures().back().name, "Mate1");
+    EXPECT_NEAR(session.ListBodies()[1].bounds.min.z, 12.0, 1e-3);
+    EXPECT_TRUE(Row("block:2")->toolTip(0).contains(QStringLiteral("3 of 6"))) << Row("block:2")->toolTip(0).toStdString();
+
+    // What contradicts is refused in the panel, with the reason.
+    ClickAndUse(QStringLiteral("jointButton"), [&](QDialog& panel) {
+        pick(panel, "first", Face("body_1", up));
+        pick(panel, "second", Face("body_2", {0, 0, -1}));
+        Accept(panel, {{"type", 0}});
+    });
+    EXPECT_NE(Error().find("does not fit"), std::string::npos) << Error();
+    EXPECT_EQ(session.ListFeatures().size(), 3u);
+}
+
+TEST_F(DesktopComponentTest, TheMouseDragsPartsWithinTheirJoints) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 60}});
+    auto* view = new spark3d::viewport::ViewportWidget;
+    workspace.AttachViewport(view);
+    workspace.resize(1200, 800);
+    workspace.show();
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&workspace));
+    QObject::connect(&workspace, &DesktopWorkspace::DocumentMutated, view, [&]() { view->SyncDocument(session); });
+    view->SyncDocument(session);
+    view->SetStandardView(spark3d::viewport::StandardView::Top);
+    QTest::qWait(50);
+
+    const auto find = [&](const std::string& body) {
+        for (int y = 5; y < view->height(); y += 10) {
+            for (int x = 5; x < view->width(); x += 10) {
+                if (view->ItemAt(x, y, spark3d::viewport::SelectionFilter::Bodies).bodyId == body) {
+                    return QPoint(x + 5, y + 5);
+                }
+            }
+        }
+        ADD_FAILURE() << body << " is not in view";
+        return QPoint();
+    };
+    const auto drag = [&](const std::string& body, QPoint by) {
+        const QPoint from = find(body);
+        QTest::mousePress(view, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 4; ++i) {
+            const QPointF at = from + by * i / 4;
+            QMouseEvent move(QEvent::MouseMove, at, view->mapToGlobal(at), Qt::NoButton, Qt::LeftButton, {});
+            QApplication::sendEvent(view, &move);
+        }
+        QTest::mouseRelease(view, Qt::LeftButton, {}, from + by);
+    };
+    const auto camera = view->CaptureCameraState();
+    const auto steps = session.ContentId();
+    drag("body_1", {0, 40});
+    EXPECT_EQ(session.ContentId(), steps);
+    EXPECT_NE(status.find("grounded"), std::string::npos) << status;
+    const auto before = session.ListBodies()[1].bounds.min;
+    drag("body_2", {0, -40});
+    const auto after = session.ListBodies()[1].bounds.min;
+    EXPECT_NEAR(after.x, before.x, 1e-3);
+    EXPECT_GT(after.y, before.y + 1.0);
+    EXPECT_NEAR(after.z, before.z, 1e-3);
+    EXPECT_EQ(view->CaptureCameraState().position, camera.position); // The view stays.
+    Run("edit.undo"); // The whole drag is one step.
+    EXPECT_NEAR(session.ListBodies()[1].bounds.min.y, before.y, 1e-9);
+    workspace.AttachViewport(nullptr);
+    delete view;
 }
 
 } // namespace

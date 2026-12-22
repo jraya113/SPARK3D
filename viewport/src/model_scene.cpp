@@ -36,6 +36,7 @@
 #include <vtkLookupTable.h>
 #include <vtkMapper.h>
 #include <vtkMath.h>
+#include <vtkMatrix4x4.h>
 #include <vtkNew.h>
 #include <vtkPlane.h>
 #include <vtkPointData.h>
@@ -144,6 +145,7 @@ struct ModelScene::Impl {
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
     std::unordered_set<std::string> hidden;
+    std::unordered_set<std::string> shifted;
     std::vector<BodyRenderEntry> preview;
     std::vector<std::string> ghosts;
 
@@ -492,7 +494,7 @@ struct ModelScene::Impl {
         bool any = false;
         for (const auto& item : shownItems) {
             const TopoDS_Shape shape = ShapeOf(item);
-            if (shape.IsNull() || hidden.contains(item.bodyId)) {
+            if (shape.IsNull() || hidden.contains(item.bodyId) || shifted.contains(item.bodyId)) {
                 continue;
             }
             IVtkOCC_Shape::Handle ivtkSub = new IVtkOCC_Shape(shape);
@@ -549,6 +551,7 @@ struct ModelScene::Impl {
         SelectionInfo item; // Nothing for a cut surface
         double depth = 0.0; // From the eye, along the direction that the camera looks in
         bool any = false;
+        gp_Pnt point;
     };
 
     RayHit CastRay(double x, double y) const {
@@ -569,8 +572,8 @@ struct ModelScene::Impl {
         const gp_Lin ray(nearPoint, gp_Dir(gp_Vec(nearPoint, farPoint)));
         const auto side = [this](const gp_Pnt& p) { return cutPlane->EvaluateFunction(p.X(), p.Y(), p.Z()); };
         // Where the line enters the part of the space that is not cut away, and where it leaves it.
-        const double nearSide = side(nearPoint);
-        const double farSide = side(farPoint);
+        const double nearSide = section ? side(nearPoint) : 1.0;
+        const double farSide = section ? side(farPoint) : 1.0;
         if (nearSide < 0.0 && farSide < 0.0) {
             return best;
         }
@@ -580,7 +583,7 @@ struct ModelScene::Impl {
         double nearest = to;
         const auto place = [&ray](double distance) { return ray.Location().Translated(gp_Vec(ray.Direction()) * distance); };
         for (const auto& [bodyId, entry] : bodies) {
-            if (hidden.contains(bodyId)) {
+            if (hidden.contains(bodyId) || shifted.contains(bodyId)) {
                 continue;
             }
             if (nearSide < 0.0 && entry.cutActor) {
@@ -611,6 +614,7 @@ struct ModelScene::Impl {
         renderer->GetActiveCamera()->GetPosition(eye.data());
         renderer->GetActiveCamera()->GetDirectionOfProjection(forward.data());
         const gp_Pnt hit = place(nearest);
+        best.point = hit;
         best.depth = (hit.X() - eye[0]) * forward[0] + (hit.Y() - eye[1]) * forward[1] + (hit.Z() - eye[2]) * forward[2];
         return best;
     }
@@ -630,7 +634,7 @@ struct ModelScene::Impl {
     /// The face or edge under a point, or nothing.
     SelectionInfo PickKind(double x, double y, bool isFace) {
         for (const auto& [bodyId, entry] : bodies) {
-            const bool shown = !hidden.contains(bodyId);
+            const bool shown = !hidden.contains(bodyId) && !shifted.contains(bodyId);
             shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, shown && isFace);
             shapePicker->SetSelectionMode(entry.shadedActor, SM_Edge, shown && !isFace);
         }
@@ -807,6 +811,7 @@ ModelScene::~ModelScene() = default;
 
 SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     ClearPreview();
+    SetBodyShifts({});
     SceneSyncResult result;
     const std::vector<SelectionInfo> selectedBefore = impl_->items;
 
@@ -913,6 +918,62 @@ void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
         impl_->ApplyDisplayMode(id, entry);
     }
     impl_->UpdateHighlightForSelection();
+}
+
+void ModelScene::SetBodyShifts(const std::vector<BodyShift>& shifts) {
+    const auto place = [this](const std::string& id, vtkMatrix4x4* matrix) {
+        if (const auto it = impl_->bodies.find(id); it != impl_->bodies.end()) {
+            for (vtkActor* actor : {it->second.shadedActor.Get(), it->second.edgeActor.Get(), it->second.cutActor.Get()}) {
+                if (actor) {
+                    actor->SetUserMatrix(matrix);
+                }
+            }
+        }
+    };
+    if (shifts.empty() && impl_->shifted.empty()) {
+        return;
+    }
+    for (const auto& id : impl_->shifted) {
+        place(id, nullptr);
+    }
+    impl_->shifted.clear();
+    for (const auto& shift : shifts) {
+        const auto& [o, z, x] = shift.motion;
+        const kernel::Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+        vtkNew<vtkMatrix4x4> matrix;
+        int column = 0;
+        for (const kernel::Vec3& axis : {x, y, z, o}) {
+            matrix->SetElement(0, column, axis.x);
+            matrix->SetElement(1, column, axis.y);
+            matrix->SetElement(2, column, axis.z);
+            ++column;
+        }
+        place(shift.bodyId, matrix);
+        impl_->shifted.insert(shift.bodyId);
+    }
+    impl_->UpdateHighlightForSelection();
+    impl_->UpdateHover();
+}
+
+std::optional<std::pair<std::string, kernel::Vec3>> ModelScene::BodyPointAt(double x, double y) const {
+    const auto hit = impl_->CastRay(x, y);
+    if (hit.item.kind == SelectionKind::None) {
+        return std::nullopt;
+    }
+    return std::pair{hit.item.bodyId, kernel::Vec3{hit.point.X(), hit.point.Y(), hit.point.Z()}};
+}
+
+kernel::Vec3 ModelScene::PointAtDepthOf(double x, double y, const kernel::Vec3& depth) const {
+    vtkRenderer* renderer = impl_->renderer;
+    std::array<double, 3> display{};
+    renderer->SetWorldPoint(depth.x, depth.y, depth.z, 1.0);
+    renderer->WorldToDisplay();
+    renderer->GetDisplayPoint(display.data());
+    std::array<double, 4> at{};
+    renderer->SetDisplayPoint(x, y, display[2]);
+    renderer->DisplayToWorld();
+    renderer->GetWorldPoint(at.data());
+    return {at[0] / at[3], at[1] / at[3], at[2] / at[3]};
 }
 
 void ModelScene::SetStyle(SceneStyle style) {

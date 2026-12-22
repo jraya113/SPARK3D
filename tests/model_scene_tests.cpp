@@ -15,7 +15,9 @@
 #include <vtkSmartPointer.h>
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace spark3d;
@@ -432,6 +434,31 @@ TEST(CameraMathTest, LooksStraightAtAPlane) {
     EXPECT_NEAR(axes.right.y, 1.0, 1.0e-9);
     EXPECT_NEAR(axes.up.z, 1.0, 1.0e-9);
     EXPECT_NEAR(viewport::ModelPerPixel(camera, 400.0, plane.origin), 0.2, 1.0e-9);
+}
+
+TEST_F(ModelSceneTest, BodiesAreDrawnAwayFromTheirPlaceUntilTheNextSync) {
+    AddBox("body_2", 200.0, 50.0);
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top);
+    std::optional<std::pair<std::string, kernel::Vec3>> under;
+    double x = 0.0;
+    for (x = 100.0; x < 700.0 && !under; x += 20.0) {
+        under = scene_.BodyPointAt(x, 300.0);
+    }
+    ASSERT_TRUE(under);
+    x -= 20.0;
+    const auto same = scene_.PointAtDepthOf(x, 300.0, under->second);
+    EXPECT_NEAR(same.x, under->second.x, 1.0e-3);
+    EXPECT_NEAR(same.y, under->second.y, 1.0e-3);
+    EXPECT_NEAR(under->second.z, 40.0, 1.0e-3); // The top of the first box
+
+    scene_.SetBodyShifts({{"body_2", {{0.0, 0.0, 500.0}, {0.0, 0.0, 1.0}, {0.0, 1.0, 0.0}}}});
+    const double* bounds = scene_.BodyActor("body_2")->GetBounds();
+    EXPECT_NEAR(bounds[4], 500.0, 1.0e-6);
+    EXPECT_NEAR(bounds[2], 200.0, 1.0e-6); // Turned a quarter: X went to Y
+    EXPECT_NEAR(scene_.BodyActor("body_1")->GetBounds()[4], 0.0, 1.0e-6);
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_NEAR(scene_.BodyActor("body_2")->GetBounds()[4], 0.0, 1.0e-6);
 }
 
 } // namespace

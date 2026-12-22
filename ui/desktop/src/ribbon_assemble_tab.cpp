@@ -36,8 +36,8 @@ void DesktopWorkspace::BuildAssembleTab() {
              {tr("Relationships"),
               {large({QStringLiteral("constrainButton"), tr("Constrain"), QStringLiteral("constrain"),
                       [this]() { ExecuteRegistryCommand(QStringLiteral("asm.align")); },
-                      tr("Moves a body so that two flat faces meet<br>Shortcut: C")}),
-               large(CommandItem("jointButton", tr("Joint"), "asm.joint", tr("Connects two bodies so that they can still move")))}},
+                      tr("Holds two parts together at their faces, axes or edges<br>Shortcut: C")}),
+               large(CommandItem("jointButton", tr("Joint"), "asm.joint", tr("Connects two parts so that they can still move")))}},
              {tr("Inspect"),
               {large({QStringLiteral("interferenceButton"), tr("Interference"), QStringLiteral("interference"),
                       [this]() { OnAnalyzeInterference(); }, tr("Finds bodies that overlap")})}},
@@ -81,6 +81,10 @@ void DesktopWorkspace::OnPlaceFastener() {
 }
 
 void DesktopWorkspace::OnConstrain() {
+    if (HasComponents()) {
+        HoldParts(document::ConstraintKind::Mate);
+        return;
+    }
     ParameterDialog dlg(tr("Place Constraint"), this);
     const auto* type = dlg.AddChoice(QStringLiteral("type"), tr("Constraint Type:"),
                                      {tr("Mate (face to face)"), tr("Flush (same direction)"), tr("Angle")});
@@ -102,6 +106,10 @@ void DesktopWorkspace::OnConstrain() {
 }
 
 void DesktopWorkspace::OnJoint() {
+    if (HasComponents()) {
+        HoldParts(document::ConstraintKind::Rotational);
+        return;
+    }
     ParameterDialog dlg(tr("Place Joint"), this);
     const auto* type = dlg.AddChoice(QStringLiteral("type"), tr("Joint Type:"),
                                      {tr("Rigid (0 DOF)"), tr("Rotational (1 DOF)"), tr("Slider (1 DOF)"), tr("Cylindrical (2 DOF)")});

@@ -248,6 +248,14 @@ private:
     void OnPlaceFastener();
     void OnConstrain();
     void OnJoint();
+    [[nodiscard]] bool HasComponents() const;
+    /// Asks for a constraint or a joint between placed parts.
+    void HoldParts(document::ConstraintKind kind);
+    void StartBodyDrag(const std::string& bodyId, const kernel::Vec3& grabbed);
+    void DragBodyTo(const kernel::Vec3& target);
+    void FinishBodyDrag();
+    /// Puts the values that a joint has now into its free motions.
+    void ShowPosition(document::FeatureNode& joint) const;
     void OnAnalyzeInterference();
     void OnShowBom();
     void OnSheetMetalFace();
@@ -380,6 +388,8 @@ private:
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
+    std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
+    std::vector<document::ComponentPlace> dragged_;
     std::string placeAgain_; // The part file that "+" in the panel places next
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_;                 // Picked last

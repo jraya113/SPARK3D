@@ -62,6 +62,8 @@ private:
 
 /// Turns around the fixed X, Y and Z axes, in this order, and then a move to `origin`.
 [[nodiscard]] kernel::Plane3 PlaceFromAngles(const kernel::Vec3& origin, const kernel::Vec3& anglesDeg);
+/// Where the origin and the axes of the model go when a part moves between these places.
+[[nodiscard]] kernel::Plane3 MotionBetween(const kernel::Plane3& from, const kernel::Plane3& to);
 /// The angles that PlaceFromAngles turns into this place.
 [[nodiscard]] kernel::Vec3 AnglesOf(const kernel::Plane3& place);
 

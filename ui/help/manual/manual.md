@@ -60,6 +60,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | --- | --- |
 | Turn the view | Hold **Shift** and drag with the middle mouse button |
 | Pan | Drag with the middle mouse button |
+| Move a part of an assembly | [Drag it](#drag-parts) with the left mouse button |
 | Zoom | Turn the mouse wheel. The view zooms at the pointer |
 | See everything | Press **Home**, or double-click the middle mouse button |
 | Go to the home view | Press **F6**, or click the house next to the view cube |
@@ -797,15 +798,46 @@ Select a flat face first to place the fastener on it.
 
 #### Constrain {#constrainButton asm.align icon=constrain}
 
-Moves one body so that two flat faces meet (Mate), point the same way (Flush) or stand at an angle (Angle).
+Holds two parts together at their faces, axes or edges, and keeps them so when the parts change.
 
-The dialog lists the faces by name. Choose the face that stays and the face that moves. If you select the face that stays before you open the dialog, it is filled in for you.
+1. Choose the type.
+2. Click a face or an edge of one part, then of the other. A round face or a round edge stands for its axis.
+3. Type a distance or an angle if you need one, and choose **OK**.
+
+| Type | What it does |
+| --- | --- |
+| Mate | Puts two flat faces against each other, or lines up two axes |
+| Flush | Makes two flat faces level, facing the same way |
+| Angle | Keeps an angle between two faces or axes |
+| Tangent | Makes a round face touch another face |
+| Insert | Puts a round edge onto another one, such as a bolt in its hole |
+
+The part that is not grounded moves. Each constraint is a step in the browser: double-click it to change it, or delete it to let go. Point at a part in the browser to see in how many ways it can still move. When a new constraint contradicts the others, SPARK3D says so and leaves it out.
+
+In a document without placed parts, Constrain moves one body once. Choose the face that stays and the face that moves from the lists.
 
 #### Joint {#jointButton asm.joint icon=joint}
 
-Connects two bodies at two flat faces or two round faces: Rigid, Rotational, Slider or Cylindrical.
+Connects two parts so that they can still move, such as a hinge or a slide.
 
-Choose the face that stays and the face that moves, then set how far the body slides or turns.
+Pick a face or an edge of each part, as for [Constrain](#constrainButton).
+
+| Type | How the parts can move |
+| --- | --- |
+| Rigid | Not at all |
+| Rotational | Turn about an axis |
+| Slider | Slide along an axis |
+| Cylindrical | Turn about an axis and slide along it |
+| Planar | Slide and turn on a face |
+| Ball | Turn in every direction about a point |
+
+**Limit the turn** and **Limit the slide** stop the motion at both ends. **Hold it at a position** moves the joint to the values you type and keeps it there.
+
+In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
+
+#### Drag parts {#drag-parts}
+
+With no command open, drag a placed part with the left mouse button. It moves as far as its constraints, joints and limits allow, and takes connected parts along. A grounded part stays where it is. The whole drag is one step for **Undo**.
 
 #### Interference {#interferenceButton icon=interference}
 
