@@ -116,7 +116,7 @@ void FeatureForm::StandardPart() {
     auto* length = panel_.AddChoice(QStringLiteral("length"), Tr("Length:"), {});
     const double mm = item.length * (known->inch ? kInch : 1.0);
     auto* cut = panel_.AddLength(QStringLiteral("cutLength"), Tr("Length:"), mm > 0.0 ? mm : 1000.0, 1.0, 50'000.0);
-    auto* seat = Pick("seat", Tr("Sits on:"), Tr("Select the edge of a hole, a round face or a flat face"),
+    auto* seat = Pick("seat", Tr("Sits on:"), Tr("Select a hole edge or a face"),
                       {Kind::Face, Kind::Edge}, false, true);
     if (IsNew() && seat->Takes(offered_.kind)) {
         panel_.SetItems(seat, {offered_});
@@ -168,6 +168,7 @@ void FeatureForm::StandardPart() {
             Refill(family, families, QString::fromStdString(shown->family.empty() ? known->id : shown->family));
         }
         const auto* now = chosen();
+        const auto* last = generators::FindLibraryFamily(shown->family);
         const bool other = shown->family != now->id;
         const auto on = seated();
         const std::string at = seat->items.empty() ? std::string() : seat->BodyId() + "/" + seat->FirstId();
@@ -189,7 +190,10 @@ void FeatureForm::StandardPart() {
         const std::string name = size->currentData().toString().toStdString();
         const auto* row = SizeOf(*now, name);
         if (other || shown->size != name) {
-            const double before = length->count() > 0 ? length->currentData().toDouble() : item.length;
+            double before = length->count() > 0 ? length->currentData().toDouble() : item.length;
+            if (last && last->inch != now->inch) {
+                before *= last->inch ? kInch : 1.0 / kInch;
+            }
             std::vector<std::pair<QString, QVariant>> lengths;
             for (const double l : row->lengths) {
                 lengths.emplace_back(QString::fromStdString(generators::LibraryLengthText(*now, l)), l);
@@ -201,8 +205,7 @@ void FeatureForm::StandardPart() {
         }
         if (now->anyLength && other && !shown->family.empty()) {
             // Steel and rods start with a length that suits them, unless the last part had one too.
-            const auto* last = generators::FindLibraryFamily(shown->family);
-            if (!last || !last->anyLength) {
+            if (!last || !last->anyLength || last->inch != now->inch) {
                 cut->setValue(row->lengths[row->lengths.size() / 3] * (now->inch ? kInch : 1.0));
             }
         }

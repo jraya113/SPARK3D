@@ -7,9 +7,11 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
+#include <iomanip>
 #include <iterator>
+#include <locale>
+#include <sstream>
 #include <utility>
 
 namespace spark3d::generators {
@@ -25,11 +27,30 @@ constexpr std::string_view kSize = "?size=";
 constexpr std::string_view kLength = "&length=";
 constexpr double kInch = 25.4;
 
+/// Reads all of `text` as a number. Android and iPad have no std::from_chars for double.
+std::optional<double> Number(const std::string& text) {
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    double value = 0.0;
+    if (!(in >> std::noskipws >> value) || in.peek() != std::istringstream::traits_type::eof() || !std::isfinite(value)) {
+        return std::nullopt;
+    }
+    return value;
+}
+
 /// The shortest text that reads back as the same number.
 std::string Text(double value) {
-    std::array<char, 40> buffer{};
-    const auto end = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed);
-    return {buffer.data(), end.ptr};
+    std::string text;
+    for (const int digits : {6, 15, 17}) {
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << std::setprecision(digits) << value;
+        text = out.str();
+        if (Number(text) == value) {
+            break;
+        }
+    }
+    return text;
 }
 
 std::string InchText(double value) {
@@ -184,11 +205,11 @@ std::optional<LibraryItem> ReadLibraryKey(std::string_view key) {
     const auto length = rest.find(kLength);
     item.size = rest.substr(0, length);
     if (length != std::string_view::npos) {
-        const auto text = rest.substr(length + kLength.size());
-        const auto read = std::from_chars(text.data(), text.data() + text.size(), item.length);
-        if (read.ec != std::errc() || read.ptr != text.data() + text.size() || !std::isfinite(item.length)) {
+        const auto read = Number(std::string(rest.substr(length + kLength.size())));
+        if (!read) {
             return std::nullopt;
         }
+        item.length = *read;
     }
     return item;
 }

@@ -157,4 +157,24 @@ TEST_F(DesktopLibraryTest, EveryTypeCanBeChosen) {
     });
 }
 
+TEST_F(DesktopLibraryTest, ChangingTheUnitsKeepsLengthsRound) {
+    PlaceStandard("steel-ipe", [&](QDialog& panel) { // 1000 mm
+        Choose(panel, "size", QStringLiteral("IPE 100"));
+        panel.findChild<QComboBox*>(QStringLiteral("units"))->setCurrentIndex(1);
+        Accept(panel);
+    });
+    const auto steel = spark3d::generators::ReadLibraryKey(session.ListFeatures().at(0).componentFile);
+    ASSERT_TRUE(steel);
+    EXPECT_TRUE(steel->family.starts_with("steel-us-")) << steel->family;
+    EXPECT_EQ(steel->length, std::round(steel->length));
+
+    PlaceStandard("iso-4017", [&](QDialog& panel) {
+        Choose(panel, "size", QStringLiteral("M8"));
+        Choose(panel, "length", 25.0);
+        panel.findChild<QComboBox*>(QStringLiteral("units"))->setCurrentIndex(1);
+        EXPECT_NEAR(panel.findChild<QComboBox*>(QStringLiteral("length"))->currentData().toDouble(), 1.0, 0.26);
+        panel.reject();
+    });
+}
+
 } // namespace
