@@ -58,6 +58,7 @@ public:
 
     /// Attaches a scalar simulation field (e.g. von Mises stress) directly onto
     /// the rendered body in the exact same vtkRenderer.
+    /// Ignored unless there is exactly one scalar per tessellated point of the body.
     void ShowSimulationOverlay(const std::string& bodyId, const std::vector<double>& pointScalars);
     void ClearSimulationOverlay();
 

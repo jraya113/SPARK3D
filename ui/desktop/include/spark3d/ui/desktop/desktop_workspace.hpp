@@ -74,7 +74,6 @@ private:
     void OnChamferSelected();
     void OnUndo();
     void OnRedo();
-    void OnToggleSimulationPreview();
     void OnShowStoryboard();
     void OnShowMbomBop();
     void OnShowSpaceMouseSettings();
@@ -125,7 +124,6 @@ private:
     QDoubleSpinBox* chamferSpin_ = nullptr;
     QLabel* dofStatusLabel_ = nullptr;
     bool constructionMode_ = false;
-    bool simulationShown_ = false;
     bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;
 #ifdef SPARK3D_HAS_SKETCH

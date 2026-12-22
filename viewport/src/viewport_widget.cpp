@@ -671,12 +671,14 @@ void ViewportWidget::ShowSimulationOverlay(
         return;
     }
     const vtkIdType numPts = poly->GetNumberOfPoints();
+    if (pointScalars.size() != static_cast<std::size_t>(numPts)) {
+        return; // Repeating or truncating values would draw a false result.
+    }
     vtkNew<vtkDoubleArray> arr;
     arr->SetName("SimScalar");
     arr->SetNumberOfTuples(numPts);
     for (vtkIdType i = 0; i < numPts; ++i) {
-        const double v = pointScalars[static_cast<std::size_t>(i) % pointScalars.size()];
-        arr->SetValue(i, v);
+        arr->SetValue(i, pointScalars[static_cast<std::size_t>(i)]);
     }
     poly->GetPointData()->SetScalars(arr);
 

@@ -1992,7 +1992,10 @@ void DesktopWorkspace::BuildRibbon() {
                                .arg(elemSpin->value(), 0, 'f', 1)
                                .arg(orderCombo->currentText()));
     });
-    connect(btnStress, &QToolButton::clicked, this, &DesktopWorkspace::OnToggleSimulationPreview);
+    // Stays disabled until a solver result can be loaded: never show placeholder values here.
+    btnStress->setObjectName(QStringLiteral("stressFieldButton"));
+    btnStress->setEnabled(false);
+    btnStress->setToolTip(tr("Not available yet: no solver results can be loaded."));
     ribbon_->addTab(
         makeGroupedTab({
             {tr("Mesh"), {btnMesh}},
@@ -2573,30 +2576,6 @@ void DesktopWorkspace::OnRedo() {
     errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
     emit StatusMessage(res.ok ? tr("Redid operation.") : QString::fromStdString(res.error));
     emit DocumentMutated();
-}
-
-void DesktopWorkspace::OnToggleSimulationPreview() {
-    if (!viewport_) {
-        return;
-    }
-    if (simulationShown_) {
-        viewport_->ClearSimulationOverlay();
-        simulationShown_ = false;
-        emit StatusMessage(tr("Simulation overlay cleared."));
-        return;
-    }
-    const auto bodies = session_.ListBodies();
-    if (bodies.empty()) {
-        return;
-    }
-    std::vector<double> scalars;
-    scalars.reserve(128);
-    for (int i = 0; i < 128; ++i) {
-        scalars.push_back(10.0 + 90.0 * (0.5 + 0.5 * std::sin(i * 0.15)));
-    }
-    viewport_->ShowSimulationOverlay(bodies.front().id, scalars);
-    simulationShown_ = true;
-    emit StatusMessage(tr("Displaying simulation scalar field in unified vtkRenderer."));
 }
 
 void DesktopWorkspace::OnShowStoryboard() {
