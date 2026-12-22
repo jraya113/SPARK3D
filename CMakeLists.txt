@@ -36,7 +36,7 @@ option(SPARK3D_BUILD_EXTERNAL_SOLVERS
     ON
 )
 option(SPARK3D_REQUIRE_DEPS
-    "Fail configure if manifest or external dependencies are not yet installed"
+    "Fail configure if a dependency is missing or a component would be skipped (used by CI)"
     OFF
 )
 
@@ -248,6 +248,32 @@ endif()
 # ------------------------------------------------------------------------------
 if(SPARK3D_BUILD_TESTS AND OpenCASCADE_FOUND AND GTest_FOUND)
     add_subdirectory(tests)
+endif()
+
+# ------------------------------------------------------------------------------
+# With SPARK3D_REQUIRE_DEPS, a component that was left out is an error. Otherwise its tests
+# would disappear without a trace and the build would still look green.
+# ------------------------------------------------------------------------------
+if(SPARK3D_REQUIRE_DEPS AND NOT ANDROID)
+    set(_spark3d_expected
+        kernel document sketch io meshing solvers assembly sheetmetal presentation
+        postproc automation mcp voice
+    )
+    if(SPARK3D_BUILD_UI)
+        list(APPEND _spark3d_expected ai cloud viewport ui_registry ui_desktop ui_tablet)
+    endif()
+    set(_spark3d_missing "")
+    foreach(_component IN LISTS _spark3d_expected)
+        if(NOT TARGET spark3d::${_component})
+            list(APPEND _spark3d_missing ${_component})
+        endif()
+    endforeach()
+    if(_spark3d_missing)
+        list(JOIN _spark3d_missing ", " _spark3d_missing)
+        message(FATAL_ERROR
+            "SPARK3D_REQUIRE_DEPS is ON, but these components would be skipped: ${_spark3d_missing}.\n"
+            "If sketch is missing, build the target spark3d_ext_libslvs and configure again.")
+    endif()
 endif()
 
 # ------------------------------------------------------------------------------

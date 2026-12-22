@@ -149,6 +149,7 @@ void SparkShellWindow::closeEvent(QCloseEvent* event) {
 
 void SparkShellWindow::SyncAllViews() {
     viewport_->SyncDocument(session_);
+    tablet_->SyncDocument();
     desktop_->RefreshFromDocument();
 }
 

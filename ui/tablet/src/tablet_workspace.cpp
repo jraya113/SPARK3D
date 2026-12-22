@@ -7,9 +7,13 @@
 #endif
 
 #include <QQmlContext>
+#include <QQuickItem>
 #include <QQuickWidget>
 #include <QResizeEvent>
 #include <QUrl>
+
+#include <algorithm>
+#include <cmath>
 
 // Q_INIT_RESOURCE declares a global symbol, so it must be expanded outside every namespace.
 static void InitTabletResources() {
@@ -17,6 +21,26 @@ static void InitTabletResources() {
 }
 
 namespace spark3d::ui::tablet {
+
+namespace {
+
+/// The registry commands that work in tablet mode, and what a tap on each one does.
+struct TabletAction {
+    const char* commandId;
+    void (*run)(TabletBridge&);
+};
+
+constexpr TabletAction kActions[] = {
+    {"model.extrude", [](TabletBridge& b) { b.pushPullSelected(5.0); }},
+    {"model.offset_face", [](TabletBridge& b) { b.pushPullSelected(5.0); }},
+    {"model.shell", [](TabletBridge& b) { b.shellSelectedFace(2.0); }},
+    {"sketch.on_face", [](TabletBridge& b) { b.sketchOnFace(); }},
+    {"model.fillet", [](TabletBridge& b) { b.filletSelected(2.0); }},
+    {"model.chamfer", [](TabletBridge& b) { b.chamferSelected(2.0); }},
+    {"model.delete_heal", [](TabletBridge& b) { b.deleteHealSelectedFace(); }},
+};
+
+} // namespace
 
 TabletBridge::TabletBridge(document::ICommandSession& session, QObject* parent)
     : QObject(parent),
@@ -64,8 +88,9 @@ QStringList TabletBridge::ValidCommandLabels() const {
     const auto cmds = shell::CommandRegistry::Instance().GetCommandsForSelection(
         ctx, shell::WorkbenchContext::Part);
     for (const auto* c : cmds) {
-        // Show concise modeling/sketch context actions in the floating Shapr3D pill
-        if (c->id.rfind("model.", 0) == 0 || c->id == "sketch.on_face" || c->id == "asm.align") {
+        // Offer only commands that do something in tablet mode
+        if (std::any_of(std::begin(kActions), std::end(kActions),
+                        [c](const TabletAction& action) { return c->id == action.commandId; })) {
             out.push_back(QString::fromStdString(c->label));
         }
     }
@@ -87,14 +112,14 @@ void TabletBridge::commitGizmoDrag(double deltaMm) {
 }
 
 void TabletBridge::executeCommand(const QString& label) {
-    const std::string lbl = label.toStdString();
-    if (lbl == "Extrude" || lbl == "Offset Face") { pushPullSelected(5.0); }
-    else if (lbl == "Fillet") { filletSelected(2.0); }
-    else if (lbl == "Chamfer") { chamferSelected(2.0); }
-    else if (lbl == "Sketch on Face") { sketchOnFace(); }
-    else if (lbl == "Delete/Heal") { deleteHealSelectedFace(); }
-    else if (lbl == "Align") { alignSelected(); }
-    else { ShowToast(tr("Action: %1").arg(label)); }
+    for (const auto& action : kActions) {
+        const auto* command = shell::CommandRegistry::Instance().FindById(action.commandId);
+        if (command && QString::fromStdString(command->label) == label) {
+            action.run(*this);
+            return;
+        }
+    }
+    ShowToast(tr("%1 is not available in tablet mode.").arg(label));
 }
 
 void TabletBridge::applyAppearance(const QString& presetId) {
@@ -103,6 +128,23 @@ void TabletBridge::applyAppearance(const QString& presetId) {
     }
     viewport_->ApplyAppearancePreset(presetId.toStdString());
     ShowToast(tr("Material: %1").arg(presetId));
+}
+
+void TabletBridge::applyLighting(const QString& presetId) {
+    if (!viewport_) {
+        return;
+    }
+    if (presetId == QLatin1String("studio")) {
+        viewport_->SetLighting(viewport::LightingPreset::StudioNeutral);
+    } else if (presetId == QLatin1String("warm")) {
+        viewport_->SetLighting(viewport::LightingPreset::WarmShowroom);
+    } else if (presetId == QLatin1String("lab")) {
+        viewport_->SetLighting(viewport::LightingPreset::HighContrastLab);
+    } else {
+        ShowToast(tr("Unknown lighting: %1").arg(presetId));
+        return;
+    }
+    ShowToast(tr("Lighting: %1").arg(presetId));
 }
 
 QString TabletBridge::ToastMessage() const {
@@ -170,13 +212,57 @@ void TabletBridge::deleteHealSelectedFace() {
     emit DocumentMutated();
 }
 
-void TabletBridge::alignSelected() {
-    if (selection_.kind == viewport::SelectionKind::None) {
-        ShowToast(tr("Tap a face or axis to Align."));
+void TabletBridge::shellSelectedFace(double thicknessMm) {
+    if (selection_.kind != viewport::SelectionKind::Face) {
+        ShowToast(tr("Tap the face to open first."));
         return;
     }
-    ShowToast(tr("Aligned %1 (face-to-face / axis-to-axis)")
-                  .arg(QString::fromStdString(selection_.label.empty() ? selection_.bodyId : selection_.label)));
+    // Negative: the walls grow inward, so the outer size stays the same.
+    const auto res = session_.ShellBody(selection_.bodyId, {selection_.subId}, -thicknessMm);
+    ShowToast(res.ok ? tr("Shell applied (%1 mm walls)").arg(thicknessMm)
+                     : QString::fromStdString(res.error));
+    emit DocumentMutated();
+}
+
+void TabletBridge::addPrimitive(const QString& kind) {
+    constexpr double kSizeMm = 40.0;
+    constexpr double kGapMm = 20.0;
+
+    // Start right of everything that exists, so the new body does not overlap another one.
+    double left = 0.0;
+    const auto bodies = session_.ListBodies();
+    for (std::size_t i = 0; i < bodies.size(); ++i) {
+        const double right = bodies[i].bounds.max.x + kGapMm;
+        left = i == 0 ? right : std::max(left, right);
+    }
+
+    document::FeatureNode feature;
+    if (kind == QLatin1String("box")) {
+        feature.type = document::FeatureType::Box;
+        feature.name = "Box";
+        feature.origin = {left, 0.0, 0.0};
+        feature.parameters = {{"dx", kSizeMm}, {"dy", kSizeMm}, {"dz", kSizeMm}};
+    } else if (kind == QLatin1String("cylinder")) {
+        feature.type = document::FeatureType::Cylinder;
+        feature.name = "Cylinder";
+        feature.origin = {left + kSizeMm / 2.0, kSizeMm / 2.0, 0.0};
+        feature.parameters = {{"radius", kSizeMm / 2.0}, {"height", kSizeMm}};
+    } else if (kind == QLatin1String("sphere")) {
+        feature.type = document::FeatureType::Sphere;
+        feature.name = "Sphere";
+        feature.origin = {left + kSizeMm / 2.0, kSizeMm / 2.0, kSizeMm / 2.0};
+        feature.parameters = {{"radius", kSizeMm / 2.0}};
+    } else {
+        ShowToast(tr("Unknown shape: %1").arg(kind));
+        return;
+    }
+    const auto res = session_.AddFeature(feature);
+    ShowToast(res.ok ? tr("%1 added").arg(QString::fromStdString(feature.name))
+                     : QString::fromStdString(res.error));
+    emit DocumentMutated();
+    if (res.ok) {
+        fitAll();
+    }
 }
 
 void TabletBridge::filletSelected(double radiusMm) {
@@ -233,7 +319,7 @@ void TabletBridge::viewIsometric() {
 }
 
 void TabletBridge::requestRemoteCaeInfo() {
-    ShowToast(tr("CAE analysis offloads to remote Docker solver worker (/services/cloud)."));
+    ShowToast(tr("Running a CAE analysis from the tablet is not available yet."));
 }
 
 void TabletBridge::SetConstructionMode(bool enabled) {
@@ -306,33 +392,71 @@ void TabletBridge::applyQuickDimension(double valueMm) {
     } else if (selection_.kind == viewport::SelectionKind::Edge) {
         filletSelected(std::abs(valueMm));
     } else {
-        ShowToast(tr("Dimension %1 mm queued").arg(valueMm));
+        ShowToast(tr("Tap a face or edge first."));
     }
 }
 
-TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* parent)
-    : QWidget(parent) {
+TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* parent, TabletView view)
+    : QWidget(parent),
+      session_(session) {
     InitTabletResources();
 #if defined(SPARK3D_HAS_QUICK_VTK)
     qmlRegisterType<QuickVtkViewport>("Spark3D.Viewport", 1, 0, "SparkQuickVtkViewport");
-#endif
-    // Construct qmlOverlay_ before bridge_ so Qt destroys QML bindings before TabletBridge.
-    qmlOverlay_ = new QQuickWidget(this);
-    bridge_ = new TabletBridge(session, this);
-    qmlOverlay_->setResizeMode(QQuickWidget::SizeRootObjectToView);
-#if (defined(__ANDROID__) || defined(SPARK3D_USE_QUICK_VTK_VIEWPORT)) && defined(SPARK3D_HAS_QUICK_VTK)
-    qmlOverlay_->setClearColor(Qt::black);
-    qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);
-    qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletAndroidView.qml")));
 #else
-    qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop);
-    qmlOverlay_->setClearColor(Qt::transparent);
-    qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);
-    qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletOverlay.qml")));
+    view = TabletView::SharedWidget;
 #endif
+    // The bridge belongs to the QML widget, which deletes its bindings before its children. As a
+    // sibling it could go first, and every binding would then report an error on exit.
+    qmlOverlay_ = new QQuickWidget(this);
+    bridge_ = new TabletBridge(session, qmlOverlay_);
+    qmlOverlay_->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);
+    if (view == TabletView::QuickItem) {
+        qmlOverlay_->setClearColor(Qt::black);
+        qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletAndroidView.qml")));
+        ConnectQuickViewport();
+    } else {
+        qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop);
+        qmlOverlay_->setClearColor(Qt::transparent);
+        qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletOverlay.qml")));
+    }
 
     connect(bridge_, &TabletBridge::DocumentMutated, this, &TabletWorkspace::DocumentMutated);
     connect(bridge_, &TabletBridge::StatusMessage, this, &TabletWorkspace::StatusMessage);
+}
+
+void TabletWorkspace::ConnectQuickViewport() {
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (const QQuickItem* root = qmlOverlay_->rootObject()) {
+        quickViewport_ = root->findChild<QuickVtkViewport*>();
+    }
+    if (!quickViewport_) {
+        return;
+    }
+    connect(quickViewport_, &QuickVtkViewport::Picked, this, [this](const viewport::SelectionInfo& sel) {
+        if (viewport_) {
+            viewport_->SetSelection(sel); // Reaches the bridge through SelectionChanged
+        } else {
+            bridge_->UpdateSelection(sel);
+        }
+    });
+    connect(quickViewport_, &QuickVtkViewport::CameraMoved, this, [this](const viewport::CameraState& camera) {
+        if (viewport_) {
+            viewport_->RestoreCameraState(camera);
+        }
+    });
+    connect(bridge_, &TabletBridge::SelectionUpdated, quickViewport_, [this]() {
+        quickViewport_->SetSelection(bridge_->Selection());
+    });
+#endif
+}
+
+void TabletWorkspace::SyncDocument() {
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (quickViewport_) {
+        quickViewport_->SyncDocument(session_);
+    }
+#endif
 }
 
 void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
@@ -343,7 +467,12 @@ void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     }
     viewport_->setParent(this);
     viewport_->setGeometry(rect());
-    viewport_->show();
+    viewport_->setVisible(quickViewport_ == nullptr);
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (quickViewport_ && viewport_->HasFramedCamera()) {
+        quickViewport_->SetCamera(viewport_->CaptureCameraState());
+    }
+#endif
     qmlOverlay_->setGeometry(rect());
     qmlOverlay_->raise();
 
