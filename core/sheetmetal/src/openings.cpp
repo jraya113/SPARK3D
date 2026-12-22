@@ -257,7 +257,7 @@ kernel::Result<kernel::Shape> SheetMetalEngine::RipTool(const kernel::Shape& she
         }
         const TopoDS_Shape tool = JoinAll(slots);
         return tool.IsNull() ? Out::Failure("The sketch has no line for the rip")
-                             : Out::Success(kernel::ShapeFromOcct(tool));
+                             : Out::Success(kernel::FromOcctShape(tool));
     });
 }
 
@@ -325,7 +325,7 @@ kernel::Result<EdgeFold> SheetMetalEngine::CloseCorner(const kernel::Shape& shee
             // The wall below often ends at the right place already.
             if (!longerOver.IsNull() && longerUnder.IsNull()) {
                 return Overlap(solid, longerOver).IsNull() || VolumeOf(Overlap(solid, longerOver)) < 1.0e-6
-                           ? Out::Success({{}, kernel::ShapeFromOcct(longerOver)})
+                           ? Out::Success({{}, kernel::FromOcctShape(longerOver)})
                            : Out::Failure("The longer wall would run into the other one");
             }
         }
@@ -339,7 +339,7 @@ kernel::Result<EdgeFold> SheetMetalEngine::CloseCorner(const kernel::Shape& shee
         if (VolumeOf(Overlap(solid, added)) > 1.0e-6 * VolumeOf(added) + 1.0e-6) {
             return Out::Failure("The longer walls would run into the part");
         }
-        return Out::Success({{}, kernel::ShapeFromOcct(added)});
+        return Out::Success({{}, kernel::FromOcctShape(added)});
     });
 }
 

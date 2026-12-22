@@ -214,7 +214,7 @@ kernel::Result<kernel::Shape> SheetMetalEngine::MakeContourFlange(
         const double way = spec.flipped && !spec.symmetric ? -spec.widthMm : spec.widthMm;
         const TopoDS_Shape solid =
             BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(wire.Wire(), true).Face(), normal * way).Shape();
-        kernel::Shape made = kernel::ShapeFromOcct(solid);
+        kernel::Shape made = kernel::FromOcctShape(solid);
         if (!kernel::KernelAdapter::Validate(made).isValid) {
             return Out::Failure("The section runs into itself");
         }

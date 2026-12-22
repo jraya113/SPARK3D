@@ -33,6 +33,8 @@ public:
     void SetSection(const std::optional<kernel::Plane3>& plane);
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
+    /// See ModelScene::SetOpenSketch.
+    void SetOpenSketch(const std::string& id);
     void RestoreCameraState(const viewport::CameraState& camera);
     void SetStandardView(viewport::StandardView view);
     void FitAll();
@@ -67,6 +69,7 @@ private:
 
     std::vector<viewport::BodyGeometry> bodies_;
     std::vector<viewport::SketchGeometry> sketches_;
+    std::string openSketch_;
     std::vector<std::string> hidden_;
     viewport::DisplayMode displayMode_ = viewport::DisplayMode::ShadedWithEdges;
     std::string appearance_;

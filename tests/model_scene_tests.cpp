@@ -478,3 +478,23 @@ TEST(CameraMathTest, LooksStraightAtAPlane) {
 }
 
 } // namespace
+
+TEST_F(ModelSceneTest, LeavesOutTheSketchThatIsOpen) {
+    const auto lines = [this]() {
+        vtkIdType count = 0;
+        auto* actors = renderer_->GetActors();
+        actors->InitTraversal();
+        while (auto* actor = actors->GetNextActor()) {
+            auto* data = actor->GetMapper() ? vtkPolyData::SafeDownCast(actor->GetMapper()->GetInput()) : nullptr;
+            count += actor->GetVisibility() && data ? data->GetNumberOfLines() : 0;
+        }
+        return count;
+    };
+    const auto none = lines();
+    scene_.SetSketches({{"one", {{{0, 0, 0}, {5, 0, 0}}}}, {"two", {{{0, 5, 0}, {5, 5, 0}}}}});
+    ASSERT_EQ(lines(), none + 2);
+    scene_.SetOpenSketch("one");
+    EXPECT_EQ(lines(), none + 1);
+    scene_.SetOpenSketch({});
+    EXPECT_EQ(lines(), none + 2);
+}

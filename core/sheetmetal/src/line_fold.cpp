@@ -137,7 +137,7 @@ kernel::Result<SheetEdit> SheetMetalEngine::FoldAtLine(const kernel::Shape& shee
             expected += VolumeOf(part);
         }
         const TopoDS_Shape folded = JoinAll(parts);
-        kernel::Shape made = folded.IsNull() ? kernel::Shape() : kernel::ShapeFromOcct(folded);
+        kernel::Shape made = folded.IsNull() ? kernel::Shape() : kernel::FromOcctShape(folded);
         if (made.IsNull() || !kernel::KernelAdapter::Validate(made).isValid || OnlySolid(folded).IsNull()) {
             return Out::Failure("The folded pieces could not be joined");
         }

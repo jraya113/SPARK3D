@@ -319,7 +319,7 @@ kernel::Result<SheetEdit> SheetMetalEngine::ConvertSolid(const kernel::Shape& so
         if (!sheet) {
             return Out::Failure(sheet.error);
         }
-        kernel::Shape made = kernel::ShapeFromOcct(sheet.value);
+        kernel::Shape made = kernel::FromOcctShape(sheet.value);
         if (!kernel::KernelAdapter::Validate(made).isValid) {
             return Out::Failure("The sheet has faults. Use a smaller bend radius or thickness");
         }

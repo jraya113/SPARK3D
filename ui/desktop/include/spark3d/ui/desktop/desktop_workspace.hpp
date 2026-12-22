@@ -148,7 +148,7 @@ private:
     void BuildSimulateTab();
     void BuildPresentationTab();
     void BuildStatusBarAndDocumentTabs();
-    /// Shows the sketch in place of the 3D view and switches the modeling commands off.
+    /// Shows the sketch over the 3D view and switches the modeling commands off.
     void EnterSketchMode();
     void ExitSketchMode();
     void OnSelectionChanged(const viewport::SelectionInfo& selection);
@@ -388,6 +388,10 @@ private:
     void OnSketchEscape();
     void ShowSketchCanvas(bool show);
     void PlaceSketchCanvas();
+    /// Turns the view so that the open sketch is seen head-on.
+    void FaceSketch();
+    /// Turns back to the view from before the sketch, unless the person has turned it since.
+    void LeaveSketchView();
     void SketchUndo(bool redo);
     void FitSketch();
     [[nodiscard]] bool SketchHasChanges() const;
@@ -488,6 +492,7 @@ private:
     SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
     bool inSketch_ = false;
     bool byTouch_ = false; // The tablet shows the sketch and the drawing sheet
+    std::optional<viewport::CameraState> viewBeforeSketch_;
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;

@@ -239,7 +239,7 @@ To set it, right-click the view cube and choose **Set Current View as Home**.
 
 #### Look At {#lookAtButton nav.view.look_at view.look_at tablet.look_at icon=look-at}
 
-Turns the view so that you look straight at the selected flat face.
+Turns the view so that you look straight at the selected flat face. While a sketch is open, it turns the view back to the sketch.
 
 Select a flat face first.
 
@@ -299,7 +299,9 @@ A sketch is a flat drawing that commands such as Extrude, Revolve, Sweep and Lof
 
 ![An open sketch of a rectangle of 60 by 40 mm with a circle of 12 mm. H and V mark level and upright lines, and the status bar shows four degrees of freedom.](images/sketch.png)
 
-While a sketch is open, only the Sketch tab is available. Turn the wheel to zoom, drag with the middle button to pan, and press **Home** to see everything. A green ring shows that your click will attach to an existing point or curve.
+The view turns so that you look straight at the sketch, and the model stays in sight behind it. You can turn the view at any time and draw on in the turned view: hold **Shift** and drag with the middle mouse button, or use the view cube. [Look At](#lookAtButton) turns it back. Turn the wheel to zoom, drag with the middle button to pan, and press **Home** to see everything.
+
+While a sketch is open, only the Sketch tab and the View tab are available. A green ring shows that your click will attach to an existing point or curve.
 
 When the window is not wide enough, the constraints and Construct are in the **Constrain** and **Format** buttons.
 
@@ -307,7 +309,7 @@ When the window is not wide enough, the constraints and Construct are in the **C
 
 #### Start 2D Sketch {#startSketchButton sketchTabStartButton mini.sketch.on_face sketch.on_face tablet.sketch sketch:0 sketch:1 sketch:2 icon=sketch}
 
-Opens a flat drawing on a face or on a plane. Other commands turn it into a solid.
+Opens a flat drawing on a face or on a plane, and turns the view to look straight at it. Other commands turn it into a solid.
 
 - **On a face:** select a flat face first.
 - **On a plane:** select nothing, start the command, and choose the YZ, XZ or XY plane or one of your work planes.
@@ -320,7 +322,7 @@ In Desktop mode, double-click the sketch in the model browser. A sketch that a s
 
 #### Finish Sketch {#sketch.finish icon=finish-sketch}
 
-Keeps the sketch and goes back to the model.
+Keeps the sketch and goes back to the model. The view turns back to where it was, unless you turned it while the sketch was open.
 
 **Esc** first stops the tool, then clears the selection, and then finishes the sketch.
 
@@ -384,7 +386,7 @@ Double-click the text to change it. Use [Emboss](#embossButton) to raise or engr
 
 #### Project Geometry {#sketch.project icon=project-edge}
 
-Uses an edge of the model in the sketch. Click a grey edge.
+Uses an edge of the model in the sketch. The edges that you can click turn grey.
 
 The sketch follows when that edge changes.
 
@@ -1368,7 +1370,7 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 ### Draw a sketch {#tablet-draw}
 
 1. Tap **Sketch**, then a plane. To sketch on a face, tap the face first, then **Sketch** in its list.
-2. Choose a tool and draw with a finger or a pen. Once you use a pen, one finger moves the sketch instead of drawing.
+2. Choose a tool and draw with a finger or a pen. Once you use a pen, one finger turns the view instead of drawing. **Look at** turns it back to the sketch.
 3. Tap **Done** to finish, or **Cancel** to leave without keeping the changes.
 
 The tools work as in Desktop mode.

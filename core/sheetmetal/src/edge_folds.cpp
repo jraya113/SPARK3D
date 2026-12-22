@@ -401,8 +401,8 @@ kernel::Result<EdgeFold> SheetMetalEngine::FoldAtEdges(
         if (!overlap.IsDone() || VolumeOf(overlap.Shape()) > 1.0e-6 * VolumeOf(added) + 1.0e-6) {
             return Out::Failure("The fold would run into the part");
         }
-        return Out::Success({removed.IsNull() ? kernel::Shape() : kernel::ShapeFromOcct(removed),
-                             kernel::ShapeFromOcct(added)});
+        return Out::Success({removed.IsNull() ? kernel::Shape() : kernel::FromOcctShape(removed),
+                             kernel::FromOcctShape(added)});
     });
 }
 

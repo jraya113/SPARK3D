@@ -155,6 +155,11 @@ void ViewportWidget::ClearPreview() {
     emit PreviewCleared();
 }
 
+void ViewportWidget::SetOpenSketch(const std::string& id) {
+    impl_->scene->SetOpenSketch(id);
+    RefreshView();
+}
+
 void ViewportWidget::SetSection(const std::optional<kernel::Plane3>& plane) {
     impl_->scene->SetSection(plane);
     RefreshView();

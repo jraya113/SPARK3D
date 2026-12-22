@@ -594,7 +594,7 @@ const TopoDS_Shape& OcctShape(const Shape& shape) noexcept {
     return UnwrapShape(shape);
 }
 
-Shape ShapeFromOcct(const TopoDS_Shape& shape) {
+Shape FromOcctShape(const TopoDS_Shape& shape) {
     return shape.IsNull() ? Shape() : WrapShape(shape);
 }
 

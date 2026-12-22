@@ -190,7 +190,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_->setParent(viewportHost_);
     viewportLayout_->addWidget(viewport_);
     viewport_->installEventFilter(this);
-    viewport_->setVisible(!inSketch_ && !drawingShown_);
+    viewport_->setVisible(!drawingShown_);
     viewport_->setFocusPolicy(Qt::StrongFocus);
     if (!drawingShown_) {
         viewportHost_->setFocusProxy(viewport_);
@@ -198,6 +198,9 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_->SetMouseStyle(viewport::MouseStyle::Cad);
     viewport_->SetReverseZoom(Settings().value(QStringLiteral("reverseZoom"), false).toBool());
     viewport_->SetBackground(CurrentTheme().canvasTop, CurrentTheme().canvasBottom);
+    if (inSketch_) {
+        ShowSketchCanvas(true);
+    }
     PositionOverlays();
 
     connect(viewport_, &viewport::ViewportWidget::SelectionChanged,
@@ -229,6 +232,7 @@ void DesktopWorkspace::ReleaseViewport() {
 void DesktopWorkspace::PositionOverlays() {
     constexpr int kMargin = 14;
     const int width = viewportHost_->width();
+    PlaceSketchCanvas();
     const bool cubeAtLeft = viewOptions_.corner == CubeCorner::TopLeft || viewOptions_.corner == CubeCorner::BottomLeft;
     const bool cubeAtTop = viewOptions_.corner == CubeCorner::TopRight || viewOptions_.corner == CubeCorner::TopLeft;
     viewCube_->move(cubeAtLeft ? kMargin : width - viewCube_->width() - kMargin,
