@@ -23,11 +23,7 @@ shell::HostSketchState DesktopWorkspace::SketchState() const {
     return {};
 }
 
-void DesktopWorkspace::UseSketchByTouch(bool) {}
-void DesktopWorkspace::PaintSketch(QPainter&, int, int) {}
-void DesktopWorkspace::TouchSketch(shell::SketchTouch, double, double) {}
-void DesktopWorkspace::PanSketch(double, double) {}
-void DesktopWorkspace::ZoomSketch(double, double, double) {}
+void DesktopWorkspace::PlaceSketchCanvas() {}
 
 bool DesktopWorkspace::RunSketchCommand(const std::string&) {
     return false;

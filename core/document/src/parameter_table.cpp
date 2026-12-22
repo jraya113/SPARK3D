@@ -1,5 +1,7 @@
 #include "spark3d/document/parameter_table.hpp"
 
+#include "parameter_sheet_text.hpp"
+
 #include <exprtk.hpp>
 
 #include <algorithm>
@@ -15,12 +17,7 @@ using SymbolTable = exprtk::symbol_table<double>;
 using Expression = exprtk::expression<double>;
 using Parser = exprtk::parser<double>;
 
-std::string ToLower(std::string text) {
-    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return text;
-}
+const std::string kDependsOn = "Depends on '";
 
 /// Parameters are plain formulas: no assignments and no loops that could hang the app.
 Parser MakeParser() {
@@ -82,6 +79,10 @@ private:
         parser.dec().collect_variables() = true;
         if (!parser.compile(param.expression, expression)) {
             param.error = parser.error();
+            // "ERR234 - Undefined symbol" without its number
+            if (const auto start = param.error.find(" - "); param.error.starts_with("ERR") && start != std::string::npos) {
+                param.error.erase(0, start + 3);
+            }
             return false;
         }
 
@@ -94,7 +95,7 @@ private:
             }
             if (!Evaluate(it->second)) {
                 if (param.error.empty()) {
-                    param.error = "Depends on '" + it->second + "', which is not valid: " +
+                    param.error = kDependsOn + it->second + "', which is not valid: " +
                                   params_.at(it->second).error;
                 }
                 return false;
@@ -124,18 +125,22 @@ bool ParameterTable::SetExpression(
     std::string_view name,
     std::string_view expression,
     std::string* errorOut) {
-    if (name.empty()) {
-        if (errorOut) *errorOut = "Parameter name must not be empty";
-        return false;
-    }
-    if (expression.empty()) {
-        if (errorOut) *errorOut = "Parameter expression must not be empty";
-        return false;
-    }
+    return SetExpressions({{std::string(name), std::string(expression)}}, errorOut);
+}
+
+bool ParameterTable::SetExpressions(const std::vector<ParameterInput>& inputs, std::string* errorOut) {
     ParameterTable updated = *this;
-    auto& entry = updated.params_[std::string(name)];
-    entry.name = std::string(name);
-    entry.expression = std::string(expression);
+    for (const auto& input : inputs) {
+        if (input.name.empty() || input.expression.empty()) {
+            if (errorOut) {
+                *errorOut = input.name.empty() ? "Parameter name must not be empty" : "Parameter expression must not be empty";
+            }
+            return false;
+        }
+        auto& entry = updated.params_[input.name];
+        entry.name = input.name;
+        entry.expression = input.expression;
+    }
     if (!updated.EvaluateAll(errorOut)) {
         return false;
     }
@@ -188,9 +193,13 @@ bool ParameterTable::Remove(std::string_view name) {
 bool ParameterTable::EvaluateAll(std::string* errorOut) {
     Evaluator evaluator(params_);
     std::string firstError;
+    bool isCause = false; // The parameter that is wrong says more than one that only uses it.
     for (const auto& [name, param] : params_) {
-        if (!evaluator.Evaluate(name) && firstError.empty()) {
-            firstError = name + ": " + param.error;
+        if (!evaluator.Evaluate(name) && !isCause) {
+            isCause = !param.error.starts_with(kDependsOn);
+            if (isCause || firstError.empty()) {
+                firstError = name + ": " + param.error;
+            }
         }
     }
     if (!firstError.empty() && errorOut) {

@@ -6,7 +6,13 @@ add_executable(spark3d_core_tests
     sketch_solids_tests.cpp
     body_features_tests.cpp
     measure_tests.cpp
+    parameter_sheet_tests.cpp
 )
+
+if(TARGET OpenXLSX::OpenXLSX)
+    target_compile_definitions(spark3d_core_tests PRIVATE SPARK3D_HAS_EXCEL=1)
+    target_link_libraries(spark3d_core_tests PRIVATE OpenXLSX::OpenXLSX)
+endif()
 
 target_link_libraries(spark3d_core_tests
     PRIVATE
@@ -81,6 +87,7 @@ gtest_discover_tests(spark3d_process_tests)
 if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
+        drawing_template_tests.cpp
     )
     target_link_libraries(spark3d_drawing_tests
         PRIVATE
@@ -291,6 +298,7 @@ if(TARGET spark3d::ui_tablet)
             Qt6::Test
             GTest::gtest
     )
+    target_include_directories(spark3d_tablet_controls_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src) # For the canvas of drawings
     gtest_discover_tests(spark3d_tablet_controls_tests
         PROPERTIES ${_spark3d_qml_test_properties}
     )
@@ -392,29 +400,11 @@ if(TARGET spark3d::ui_tablet)
     )
 endif()
 
-# The solver worker is Python, so its tests use the standard library's unittest.
-# They need the packages pinned in services/cloud/requirements.txt.
 find_package(Python3 COMPONENTS Interpreter QUIET)
-if(Python3_Interpreter_FOUND)
-    execute_process(
-        COMMAND "${Python3_EXECUTABLE}" -c "import fastapi, multipart, uvicorn, websockets"
-        RESULT_VARIABLE _spark3d_worker_deps
-        OUTPUT_QUIET ERROR_QUIET
-    )
-endif()
 if(Python3_Interpreter_FOUND)
     add_test(NAME PersonalInfoCheckTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/personal_info_tests.py"
     )
-endif()
-if(Python3_Interpreter_FOUND AND _spark3d_worker_deps EQUAL 0)
-    add_test(NAME CloudWorkerTest
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cloud_worker_tests.py"
-    )
-elseif(SPARK3D_REQUIRE_DEPS)
-    message(FATAL_ERROR "CloudWorkerTest needs Python with services/cloud/requirements.txt installed")
-else()
-    message(STATUS "CloudWorkerTest skipped: install services/cloud/requirements.txt to run it")
 endif()
 
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)

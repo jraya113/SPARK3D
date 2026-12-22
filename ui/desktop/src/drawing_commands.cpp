@@ -7,6 +7,7 @@
 #include "sheet_painter.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
+#include "spark3d/drawing/template.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
 #include <QCheckBox>
@@ -138,6 +139,12 @@ void DesktopWorkspace::ShowDrawing(bool show) {
             ParameterDialog::RunCommand(this, [this, symbol]() { EditDrawingSymbol(symbol); });
         });
         connect(drawingCanvas_, &DrawingCanvas::MenuRequested, this, &DesktopWorkspace::ShowDrawingMenu);
+        connect(drawingCanvas_, &DrawingCanvas::Changed, this, &DesktopWorkspace::SheetStateChanged);
+        connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::SheetStateChanged);
+        connect(drawingCanvas_, &DrawingCanvas::Redrawn, this, &DesktopWorkspace::SheetRedrawn);
+        if (byTouch_) {
+            PlaceDrawingCanvas();
+        }
     }
     drawingShown_ = show;
     if (drawingPage_) {
@@ -164,6 +171,20 @@ void DesktopWorkspace::ShowDrawing(bool show) {
     }
     UpdateDrawingButtons();
     PositionOverlays();
+    emit SheetStateChanged();
+}
+
+void DesktopWorkspace::PlaceDrawingCanvas() {
+    if (!drawingCanvas_) {
+        return;
+    }
+    // PaintPage gives the canvas the size of the tablet's view, so no layout may change it.
+    auto* column = qobject_cast<QVBoxLayout*>(drawingPage_->layout());
+    column->removeWidget(drawingCanvas_);
+    if (!byTouch_) {
+        column->insertWidget(0, drawingCanvas_, 1);
+    }
+    drawingCanvas_->SetByTouch(byTouch_);
 }
 
 void DesktopWorkspace::LeaveDrawing() {
@@ -735,23 +756,31 @@ void DesktopWorkspace::OnSheetSetup() {
     auto* author = field("author", tr("Drawn by:"), old.titleBlock.author);
     auto* revision = field("revision", tr("Revision:"), old.titleBlock.revision);
     auto* date = field("date", tr("Date:"), old.titleBlock.date, info.date);
+    std::vector<std::pair<std::string, QLineEdit*>> others;
+    if (sheet.block) {
+        for (const auto& own : drawing::ExtraFields(*sheet.block)) {
+            const auto typed = old.titleBlock.more.find(own);
+            const QString label = QString::fromStdString(own);
+            others.emplace_back(own, panel.AddText(QStringLiteral("own") + label, tr("%1:").arg(label.left(1) + label.mid(1).toLower()),
+                                                   typed == old.titleBlock.more.end() ? QString() : QString::fromStdString(typed->second)));
+        }
+    }
 
     const auto change = [&](Drawing& drawing, Sheet& shown) {
         if (!name->text().trimmed().isEmpty()) {
             shown.name = name->text().trimmed().toStdString();
         }
-        const auto wanted = static_cast<drawing::Projection>(projection->currentIndex());
-        for (auto& each : drawing.sheets) { // All sheets have the same projection.
-            drawing.projection = old.projection;
-            drawing::ChangeInPlace(drawing, each, Centers(model), [&]() { drawing.projection = wanted; });
-        }
+        drawing::SetProjection(drawing, static_cast<drawing::Projection>(projection->currentIndex()), Centers(model));
         if (size->currentIndex() >= 0) {
             const auto& paper = drawing::kSheetSizes[static_cast<std::size_t>(size->currentIndex())];
             drawing::ResizeSheet(shown, paper.width, paper.height);
         }
         drawing.titleBlock = {title->text().trimmed().toStdString(), number->text().trimmed().toStdString(),
                               author->text().trimmed().toStdString(), revision->text().trimmed().toStdString(),
-                              date->text().trimmed().toStdString()};
+                              date->text().trimmed().toStdString(), drawing.titleBlock.more};
+        for (const auto& [own, line] : others) {
+            drawing.titleBlock.more[own] = line->text().trimmed().toStdString();
+        }
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
         Drawing next = drawing_.Get();
