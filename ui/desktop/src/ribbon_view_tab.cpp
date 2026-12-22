@@ -56,7 +56,7 @@ void DesktopWorkspace::BuildViewTab() {
         };
     };
     auto* reverse = MakeSmallButtons(
-        this, {{QStringLiteral("reverseZoomButton"), tr("Reverse Zoom"), QStringLiteral("zoom"),
+        this, {{QStringLiteral("reverseZoomButton"), tr("Reverse Zoom"), QStringLiteral("reverse-zoom"),
                 [this]() {
                     const bool on = findChild<QToolButton*>(QStringLiteral("reverseZoomButton"))->isChecked();
                     Settings().setValue(QStringLiteral("reverseZoom"), on);
@@ -85,9 +85,9 @@ void DesktopWorkspace::BuildViewTab() {
                           {QStringLiteral("wireframeButton"), tr("Wireframe"), QStringLiteral("wireframe"),
                            display(viewport::DisplayMode::Wireframe), {}}}),
                MakeSmallButtons(
-                   this, {{QStringLiteral("orthographicButton"), tr("Orthographic"), QStringLiteral("box"),
+                   this, {{QStringLiteral("orthographicButton"), tr("Orthographic"), QStringLiteral("orthographic"),
                            projection(false), tr("Parallel edges stay parallel")},
-                          {QStringLiteral("perspectiveButton"), tr("Perspective"), QStringLiteral("iso-view"),
+                          {QStringLiteral("perspectiveButton"), tr("Perspective"), QStringLiteral("perspective"),
                            projection(true), tr("Far parts look smaller")}}),
                large({QStringLiteral("appearanceButton"), tr("Appearance"), QStringLiteral("appearance"),
                       [this]() { OnShowAppearanceStudio(); }, tr("Finish of the bodies")})}},
@@ -99,8 +99,8 @@ void DesktopWorkspace::BuildViewTab() {
                                        CommandItem("previousViewButton", tr("Previous"), "view.previous"),
                                        CommandItem("zoomWindowButton", tr("Zoom Window"), "view.zoom_window")})}},
              {tr("Theme"),
-              {MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("show"), theme(false), {}},
-                                       {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("hide"), theme(true), {}}})}},
+              {MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(false), {}},
+                                       {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(true), {}}})}},
              {tr("Options"), {reverse}}}),
         tr("View"));
 }
