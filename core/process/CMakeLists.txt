@@ -1,4 +1,5 @@
 add_library(spark3d_process STATIC
+    src/dwg_converter.cpp
     src/process_runner.cpp
 )
 add_library(spark3d::process ALIAS spark3d_process)
