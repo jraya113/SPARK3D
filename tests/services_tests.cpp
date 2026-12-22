@@ -10,6 +10,10 @@
 #ifdef SPARK3D_HAS_CLOUD
 #include "spark3d/services/cloud/remote_solver_client.hpp"
 #include "spark3d/services/cloud/storage_provider.hpp"
+
+#include <QCoreApplication>
+#include <QTcpServer>
+#include <QTcpSocket>
 #endif
 
 #include <gtest/gtest.h>
@@ -17,6 +21,7 @@
 
 #include <atomic>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
@@ -357,9 +362,162 @@ TEST(ServicesTest, AiClientBuildsAndParsesAllProviders) {
                   R"({"message":{"content":"hi ollama"}})").text,
               "hi ollama");
 }
+
+TEST(ServicesTest, AiKeysStayOutOfUrlsAndUnencryptedConnections) {
+    using spark3d::services::ai::HttpLlmClient;
+    using spark3d::services::ai::LlmConfig;
+    using spark3d::services::ai::LlmProvider;
+    using Headers = std::vector<std::pair<std::string, std::string>>;
+
+    const LlmConfig gemini{LlmProvider::Gemini, "", "some/model", "TEST_KEY"};
+    const auto url = HttpLlmClient::ResolveEndpoint(gemini);
+    EXPECT_EQ(url.find("TEST_KEY"), std::string::npos);
+    EXPECT_NE(url.find("/models/some%2Fmodel:generateContent"), std::string::npos);
+    EXPECT_EQ(HttpLlmClient::BuildAuthHeaders(gemini), (Headers{{"x-goog-api-key", "TEST_KEY"}}));
+    EXPECT_EQ(HttpLlmClient::BuildAuthHeaders({LlmProvider::Claude, "", "m", "TEST_KEY"}),
+              (Headers{{"anthropic-version", "2023-06-01"}, {"x-api-key", "TEST_KEY"}}));
+    EXPECT_EQ(HttpLlmClient::BuildAuthHeaders({LlmProvider::OpenAI, "", "m", "TEST_KEY"}),
+              (Headers{{"Authorization", "Bearer TEST_KEY"}}));
+    EXPECT_TRUE(HttpLlmClient::BuildAuthHeaders({LlmProvider::Ollama, "", "m", ""}).empty());
+
+    // Both are refused before any connection is made.
+    HttpLlmClient clearText({LlmProvider::OpenAI, "http://llm.example.com/v1", "m", "TEST_KEY"});
+    EXPECT_NE(clearText.Complete({{"user", "hi"}}).error.find("without https"), std::string::npos);
+    HttpLlmClient noModel({LlmProvider::Claude, "", "", "TEST_KEY"});
+    EXPECT_NE(noModel.Complete({{"user", "hi"}}).error.find("No model"), std::string::npos);
+}
 #endif
 
 #ifdef SPARK3D_HAS_CLOUD
+/// Qt networking needs an application object, which gtest_main does not create.
+void EnsureQtApplication() {
+    if (QCoreApplication::instance() == nullptr) {
+        static int argc = 1;
+        static char name[] = "spark3d_services_tests";
+        static char* argv[] = {name, nullptr};
+        static QCoreApplication app(argc, argv);
+    }
+}
+
+/// Local HTTP server that records the first line of each request and, when `answer` is set,
+/// replies with an empty 200. It runs inside the event loop of the client under test.
+class StubHttpServer {
+public:
+    explicit StubHttpServer(bool answer) {
+        server_.listen(QHostAddress::LocalHost);
+        QObject::connect(&server_, &QTcpServer::newConnection, [this, answer] {
+            QTcpSocket* socket = server_.nextPendingConnection();
+            QObject::connect(socket, &QTcpSocket::readyRead, [this, socket, answer] {
+                const auto request = socket->readAll().toStdString();
+                requestLines.push_back(request.substr(0, request.find('\r')));
+                if (answer) {
+                    socket->write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    socket->disconnectFromHost();
+                }
+            });
+        });
+    }
+
+    [[nodiscard]] std::string Url() const {
+        return "http://127.0.0.1:" + std::to_string(server_.serverPort());
+    }
+
+    std::vector<std::string> requestLines;
+
+private:
+    QTcpServer server_;
+};
+
+TEST(ServicesTest, LocalDiskStorageKeepsKeysInsideItsFolder) {
+    namespace fs = std::filesystem;
+    const auto base = fs::temp_directory_path() / "spark3d_storage_escape_test";
+    fs::remove_all(base);
+    fs::create_directories(base);
+    const auto secret = base / "secret.txt";
+    std::ofstream(secret) << "secret";
+
+    spark3d::services::cloud::LocalDiskStorageProvider store(base / "root");
+    std::vector<std::uint8_t> data;
+    for (const std::string& key :
+         {std::string("../secret.txt"), std::string("parts/../../secret.txt"), secret.string(),
+          std::string(), std::string("."), std::string("..")}) {
+        EXPECT_FALSE(store.Exists(key)) << key;
+        EXPECT_FALSE(store.Download(key, data).ok) << key;
+        EXPECT_FALSE(store.Upload(key, {1}).ok) << key;
+        EXPECT_FALSE(store.Remove(key).ok) << key;
+    }
+#ifndef _WIN32 // Creating links needs extra rights on Windows.
+    fs::create_directory_symlink(base, base / "root" / "link");
+    EXPECT_FALSE(store.Download("link/secret.txt", data).ok);
+#endif
+    EXPECT_EQ(fs::file_size(secret), 6U);
+
+    // A folder is not a readable file, and names that only look like an escape are fine.
+    EXPECT_TRUE(store.Upload("parts/..demo.bin", {1, 2}).ok);
+    EXPECT_FALSE(store.Download("parts", data).ok);
+    EXPECT_TRUE(store.Download("parts/..demo.bin", data).ok);
+    EXPECT_EQ(data.size(), 2U);
+    fs::remove_all(base);
+}
+
+TEST(ServicesTest, CloudClientsKeepCredentialsOffUnencryptedConnections) {
+    using namespace spark3d::services::cloud;
+    EnsureQtApplication();
+
+    // Refused before any connection is made.
+    const RemoteSolverClient client("http://solver.example.com", "TOKEN");
+    EXPECT_NE(client.CheckHealth().error.find("without https"), std::string::npos);
+    EXPECT_NE(client.GetJobStatus("j").error.find("without https"), std::string::npos);
+    EXPECT_NE(client.CancelJob("j").error.find("without https"), std::string::npos);
+    EXPECT_NE(client.StreamLogs("j", {}).error.find("without https"), std::string::npos);
+
+    StorageConfig config;
+    config.endpoint = "http://files.example.com";
+    config.bucket = "b";
+    config.accessKey = "user";
+    config.secretKey = "password";
+    std::vector<std::uint8_t> data;
+    EXPECT_NE(S3StorageProvider(config).Download("k", data).error.find("without https"), std::string::npos);
+    EXPECT_NE(WebDavStorageProvider(config).Download("k", data).error.find("without https"),
+              std::string::npos);
+
+    // This computer is fine, and keys are encoded and cannot climb out of the bucket.
+    StubHttpServer server(/*answer=*/true);
+    config.endpoint = server.Url();
+    EXPECT_TRUE(S3StorageProvider(config).Upload("parts/a b?#+.stp", {1}).ok);
+    EXPECT_TRUE(WebDavStorageProvider(config).Exists("parts/a b.stp"));
+    EXPECT_FALSE(S3StorageProvider(config).Upload("../other/x", {1}).ok);
+    EXPECT_FALSE(WebDavStorageProvider(config).Remove("a//b").ok);
+    EXPECT_EQ(server.requestLines,
+              (std::vector<std::string>{"PUT /b/parts/a%20b%3F%23%2B.stp HTTP/1.1",
+                                        "HEAD /b/parts/a%20b.stp HTTP/1.1"}));
+}
+
+TEST(ServicesTest, CloudClientsGiveUpOnServersThatDoNotAnswer) {
+    using namespace spark3d::services::cloud;
+    EnsureQtApplication();
+    StubHttpServer silent(/*answer=*/false);
+
+    const RemoteSolverClient client(silent.Url(), {}, 200);
+    EXPECT_FALSE(client.CheckHealth().ok);
+    EXPECT_FALSE(client.StreamLogs("j", {}).ok);
+
+    StorageConfig config;
+    config.endpoint = silent.Url();
+    config.bucket = "b";
+    config.timeoutMs = 200;
+    std::vector<std::uint8_t> data;
+    EXPECT_FALSE(S3StorageProvider(config).Download("k", data).ok);
+}
+
+TEST(ServicesTest, RemoteSolverClientToleratesUnexpectedAnswers) {
+    using spark3d::services::cloud::RemoteSolverClient;
+    EXPECT_FALSE(RemoteSolverClient::ParseHealthJson(R"({"status":1,"ccx":"yes"})").ok);
+    EXPECT_FALSE(RemoteSolverClient::ParseJobStatusJson(R"({"id":7,"status":null,"detail":[]})").ok);
+    EXPECT_EQ(RemoteSolverClient::BuildWebSocketLogUrl("http://127.0.0.1", "../x"),
+              "ws://127.0.0.1/ws/jobs/..%2Fx/logs");
+}
+
 TEST(ServicesTest, LocalDiskStorageRoundTrip) {
     const auto dir = std::filesystem::temp_directory_path() / "spark3d_storage_test";
     std::filesystem::remove_all(dir);
