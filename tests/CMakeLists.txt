@@ -81,6 +81,7 @@ endif()
 gtest_discover_tests(spark3d_core_tests)
 
 add_executable(spark3d_aircraft_tests
+    aerodynamics_tests.cpp
     aircraft_tests.cpp
 )
 target_link_libraries(spark3d_aircraft_tests
@@ -91,6 +92,11 @@ target_link_libraries(spark3d_aircraft_tests
         GTest::gtest
         GTest::gtest_main
 )
+if(TARGET spark3d_aerodynamics_program)
+    add_dependencies(spark3d_aircraft_tests spark3d_aerodynamics_program)
+    target_compile_definitions(spark3d_aircraft_tests
+        PRIVATE SPARK3D_AERODYNAMICS_PROGRAM="$<TARGET_FILE:spark3d_aerodynamics_program>")
+endif()
 gtest_discover_tests(spark3d_aircraft_tests)
 
 if(TARGET spark3d::flight)
