@@ -193,6 +193,118 @@ TEST_F(ComponentTest, UpdatingIsOneUndoStepAndNoneWithoutChanges) {
     EXPECT_NEAR(session.ListBodies()[0].volume, 6000, 1e-6);
 }
 
+TEST_F(ComponentTest, PatternsRepeatAPlacedPartAsBodiesOfTheirOwn) {
+    const auto plate = SavePlate(); // 30 x 20 x 10
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Component(plate, {10, 0, 0})).ok);
+    FeatureNode row;
+    row.type = FeatureType::PatternRectangular;
+    row.targetBodyId = session.ListBodies()[0].id;
+    row.parameters = {{param::kCountX, 3}, {param::kCountY, 1}, {param::kSpacingX, 50}};
+    const auto added = session.AddFeature(row);
+    ASSERT_TRUE(added.ok) << added.error;
+    EXPECT_EQ(added.affectedBodyIds.size(), 2u);
+
+    FeatureNode mirror;
+    mirror.type = FeatureType::Mirror;
+    mirror.targetBodyId = added.affectedBodyIds.at(1); // A copy of a copy
+    mirror.parameters = {{param::kPlane, 0}};
+    const auto mirrored = session.AddFeature(mirror);
+    ASSERT_TRUE(mirrored.ok) << mirrored.error;
+    ASSERT_EQ(session.ListBodies().size(), 4u);
+    EXPECT_NEAR(session.GetBodyBoundingBox(mirrored.affectedBodyIds.at(0)).value.min.x, -140, 1e-3);
+
+    const auto features = session.ListFeatures();
+    const auto what = spark3d::document::ComponentOfBody(features, mirrored.affectedBodyIds.at(0));
+    EXPECT_EQ(what.component, &features[0]);
+    EXPECT_EQ(what.pattern, &features[2]);
+    EXPECT_TRUE(what.mirrored);
+
+    // The copies follow the original and the pattern, and their faces keep their IDs.
+    const auto faces = session.ListFaces(added.affectedBodyIds.at(0));
+    ASSERT_TRUE(session.SetComponentPlaces({{features[0].id, row.targetBodyId, {{10, 100, 0}, {0, 0, 1}, {1, 0, 0}}}}).ok);
+    EXPECT_NEAR(session.GetBodyBoundingBox(added.affectedBodyIds.at(1)).value.min.y, 100, 1e-3);
+    const auto after = session.ListFaces(added.affectedBodyIds.at(0));
+    ASSERT_EQ(after.size(), faces.size());
+    for (std::size_t i = 0; i < faces.size(); ++i) {
+        EXPECT_EQ(after[i].id, faces[i].id);
+        EXPECT_TRUE(after[i].id.starts_with(added.affectedBodyIds.at(0) + "/face/")) << after[i].id;
+    }
+
+    Save(session, folder / "row.spark3d");
+    DocumentSession reopened;
+    Open(reopened, folder / "row.spark3d");
+    EXPECT_EQ(reopened.ListBodies().size(), 4u);
+
+    // The size of the part is up to its file, also in the copies.
+    static_cast<void>(SavePlate(60));
+    DocumentSession changed;
+    ComponentLibrary fresh;
+    const auto state = spark3d::document::LoadDocument(folder / "row.spark3d", &fresh);
+    ASSERT_TRUE(state) << state.error;
+    ASSERT_TRUE(changed.LoadState(state.value).ok);
+    for (const auto& body : changed.ListBodies()) {
+        EXPECT_NEAR(body.volume, 12000, 1e-6);
+    }
+    const auto row2 = library.Load(ComponentFileName(folder / "row.spark3d"));
+    ASSERT_EQ(row2->children.size(), 4u);
+    EXPECT_NEAR(row2->ownVolume, 0.0, 1e-9);
+    EXPECT_TRUE(row2->children[3].mirrored);
+}
+
+TEST_F(ComponentTest, CopiesAreNotMovedOrHeldThemselves) {
+    const auto plate = SavePlate();
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Component(plate)).ok);
+    ASSERT_TRUE(session.AddFeature(Component(plate, {0, 200, 0})).ok);
+    FeatureNode row;
+    row.type = FeatureType::PatternRectangular;
+    row.targetBodyId = session.ListBodies()[0].id;
+    row.parameters = {{param::kCountX, 2}, {param::kCountY, 1}, {param::kSpacingX, 50}};
+    const auto copy = session.AddFeature(row).affectedBodyIds.at(0);
+
+    FeatureNode move;
+    move.type = FeatureType::MoveBody;
+    move.targetBodyId = copy;
+    move.parameters = {{param::kDx, 5}};
+    EXPECT_NE(session.AddFeature(move).error.find("copy in a pattern"), std::string::npos);
+
+    FeatureNode hold;
+    hold.type = FeatureType::Constraint;
+    hold.toolBodyId = copy;
+    hold.toolFaceId = session.ListFaces(copy)[0].id;
+    hold.targetBodyId = session.ListBodies()[1].id;
+    hold.targetFaceId = session.ListFaces(hold.targetBodyId)[0].id;
+    EXPECT_NE(session.AddFeature(hold).error.find("copy in a pattern"), std::string::npos);
+    EXPECT_FALSE(session.DragComponent(copy, {}));
+    EXPECT_EQ(session.ListFeatures().size(), 3u);
+}
+
+TEST_F(ComponentTest, AnotherPartTakesTheSamePlace) {
+    const auto plate = SavePlate();
+    DocumentSession block;
+    AddBox(block, 5, 5, 5);
+    Save(block, folder / "parts" / "block.spark3d");
+    DocumentSession session;
+    auto first = Component(plate, {10, 20, 30});
+    first.name = "plate:1";
+    ASSERT_TRUE(session.AddFeature(first).ok);
+    auto second = Component(plate, {100, 0, 0});
+    second.name = "Cover";
+    ASSERT_TRUE(session.AddFeature(second).ok);
+
+    const auto part = library.Load(ComponentFileName(folder / "parts" / "block.spark3d"));
+    const auto features = session.ListFeatures();
+    ASSERT_TRUE(session.ReplaceComponents({features[0].id, features[1].id}, part).ok);
+    EXPECT_EQ(session.ListFeatures()[0].name, "block:1");
+    EXPECT_EQ(session.ListFeatures()[1].name, "Cover");
+    EXPECT_NEAR(session.ListBodies()[0].volume, 125, 1e-6);
+    EXPECT_NEAR(session.GetBodyBoundingBox(session.ListBodies()[0].id).value.min.z, 30, 1e-3);
+    ASSERT_TRUE(session.Undo().ok); // One step
+    EXPECT_NEAR(session.ListBodies()[1].volume, 6000, 1e-6);
+    EXPECT_FALSE(session.ReplaceComponents({features[0].id}, library.Load(ComponentFileName(folder / "none.spark3d"))).ok);
+}
+
 TEST_F(ComponentTest, AMissingPartDoesNotKeepTheAssemblyFromOpening) {
     const auto plate = SavePlate();
     DocumentSession session;
@@ -234,7 +346,6 @@ TEST_F(ComponentTest, AssembliesGoIntoAssemblies) {
     ASSERT_EQ(part->children.size(), 2u);
     EXPECT_NEAR(part->ownVolume, 1.0, 1e-9);
     EXPECT_EQ(part->children[0].part, part->children[1].part);
-    EXPECT_NEAR(part->children[1].place.origin.z, 10, 1e-9);
     EXPECT_TRUE(spark3d::document::UsesFile(*part, plate));
     EXPECT_FALSE(spark3d::document::UsesFile(*part, folder / "other.spark3d"));
 

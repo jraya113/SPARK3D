@@ -9,7 +9,7 @@
 #include <array>
 #include <cmath>
 #include <numbers>
-#include <set>
+#include <span>
 #include <system_error>
 #include <utility>
 
@@ -18,6 +18,7 @@ namespace spark3d::document {
 namespace {
 
 constexpr double kDegrees = 180.0 / std::numbers::pi;
+constexpr char kCopy[] = "_copy";
 
 std::shared_ptr<const ComponentPart> Unusable(ComponentPart part, std::string error) {
     part.shape = {};
@@ -27,13 +28,7 @@ std::shared_ptr<const ComponentPart> Unusable(ComponentPart part, std::string er
 
 /// Joins the bodies of an open part into one shape and keeps the IDs of their faces and edges.
 std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
-    std::set<std::string> placed;
-    for (const auto& f : session.ListFeatures()) {
-        if (f.type == FeatureType::Component && IsActive(f)) {
-            placed.insert(f.outputBodyId);
-            part.children.push_back({f.name, f.plane, f.component});
-        }
-    }
+    const auto features = session.ListFeatures();
     std::vector<kernel::Shape> shapes;
     for (const auto& body : session.ListBodies()) {
         const auto shape = session.GetBodyShape(body.id);
@@ -41,7 +36,9 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
             return shape.error;
         }
         shapes.push_back(shape.value);
-        if (!placed.contains(body.id)) {
+        if (const auto placed = ComponentOfBody(features, body.id); placed.component) {
+            part.children.push_back({placed.component->name, placed.component->component, placed.mirrored});
+        } else {
             part.ownVolume += body.volume;
         }
         const auto append = [](auto& ids, const auto& refs) {
@@ -75,6 +72,24 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     }
     if (kernel::KernelAdapter::EnumerateEdges(part.shape).size() != part.edgeIds.size()) {
         part.edgeIds.clear();
+    }
+    return {};
+}
+
+PlacedPart Among(std::span<const FeatureNode> features, std::string_view bodyId) {
+    for (std::size_t i = 0; i < features.size(); ++i) {
+        const FeatureNode& f = features[i];
+        if (f.type == FeatureType::Component && f.outputBodyId == bodyId) {
+            return {&f, nullptr, false};
+        }
+        const std::string prefix = f.id + kCopy;
+        if (bodyId.starts_with(prefix) && bodyId.find_first_not_of("0123456789", prefix.size()) == std::string_view::npos) {
+            // Only older features can hold the original, so this ends.
+            PlacedPart original = Among(features.first(i), f.targetBodyId);
+            original.pattern = original.component ? &f : nullptr;
+            original.mirrored = original.mirrored != (f.type == FeatureType::Mirror);
+            return original;
+        }
     }
     return {};
 }
@@ -167,6 +182,14 @@ bool UsesFile(const ComponentPart& part, const std::filesystem::path& file) {
     return std::any_of(part.children.begin(), part.children.end(), [&](const auto& child) {
         return child.part && UsesFile(*child.part, file);
     });
+}
+
+PlacedPart ComponentOfBody(const std::vector<FeatureNode>& features, std::string_view bodyId) {
+    return Among(features, bodyId);
+}
+
+std::string CopyBodyId(const FeatureNode& pattern, std::size_t index) {
+    return pattern.id + kCopy + std::to_string(index + 1);
 }
 
 kernel::Plane3 PlaceFromAngles(const kernel::Vec3& origin, const kernel::Vec3& anglesDeg) {

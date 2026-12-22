@@ -426,6 +426,20 @@ Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::v
     if (motions.size() > kMostCopies) {
         return Fail("A pattern can have at most " + std::to_string(kMostCopies) + " copies");
     }
+    if (context.targetIsComponent) {
+        if (!f.referenceFeatureIds.empty()) {
+            return Fail("This is a placed part. Repeat the features in its own file, or the whole part here");
+        }
+        FeatureOutcome outcome;
+        for (const auto& motion : motions) {
+            const auto copy = motion(*body.shape);
+            if (!copy) {
+                return Fail(copy.error);
+            }
+            outcome.copies.push_back(copy.value);
+        }
+        return Outcome::Success(std::move(outcome));
+    }
     const auto copiesOf = [&](const Shape& shape, std::vector<Shape> copies) {
         for (const auto& motion : motions) {
             const auto moved = motion(shape);

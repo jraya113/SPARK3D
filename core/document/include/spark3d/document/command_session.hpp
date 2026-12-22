@@ -42,6 +42,10 @@ public:
     /// Reads the files of the components again and takes over the parts that changed. Does nothing, and
     /// is no undo step, when there are none. A feature that fails after it stays, with its error.
     virtual CommandResult ReloadComponents(ComponentLibrary& library) = 0;
+    /// Uses another part in these components, which stay where they are. A constraint on a face that the
+    /// new part does not have stays, with its error.
+    virtual CommandResult ReplaceComponents(const std::vector<std::string>& featureIds,
+                                            const std::shared_ptr<const ComponentPart>& part) = 0;
     /// Moves components, in one undo step. The constraints still hold afterwards, so a place that
     /// does not fit to them is only a start.
     virtual CommandResult SetComponentPlaces(const std::vector<ComponentPlace>& places) = 0;

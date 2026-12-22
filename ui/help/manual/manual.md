@@ -814,6 +814,38 @@ Reads the part files again and takes over what has changed since the assembly wa
 
 Opening an assembly always reads the newest parts. When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
 
+#### Open Part {#openPartButton asm.open_part icon=open-part}
+
+Opens the file of the selected part, so that you can change it.
+
+SPARK3D holds one document at a time, so it asks about unsaved changes of the assembly first. Save the part when it is done, and choose **Return**.
+
+#### Return {#returnToAssemblyButton asm.return icon=return-to-assembly}
+
+Goes back to the assembly that the part was opened from. All its copies there show the saved changes.
+
+#### Replace {#replaceComponentButton asm.replace icon=replace-component}
+
+Puts another part in the place of the selected one.
+
+Choose the file of the new part. When the old one is placed several times, SPARK3D asks if all of them are meant. Constraints stay, but one that was on a face or an edge of the old part may not find it on the new one. Then it has a warning sign: double-click it and pick the face again.
+
+#### Rectangular {#assemblyPatternButton icon=pattern-rect}
+
+Repeats a placed part in rows and columns, with the panel of the [pattern for bodies](#rectangularPatternButton).
+
+Each copy is a body of its own and follows the original part. Constraints and joints hold the original, not a copy.
+
+#### Circular {#assemblyCircularButton icon=pattern-circ}
+
+Repeats a placed part around an axis, with the panel of the [pattern for bodies](#circularPatternButton).
+
+#### Mirror {#assemblyMirrorButton icon=mirror}
+
+Adds the opposite hand of a placed part on the other side of a plane.
+
+A left hand made from a right hand is another part to make. The model of the part stays in one file.
+
 #### Content Center {#fastenerButton icon=fastener}
 
 Adds an ISO or ANSI hex bolt, socket head cap screw, hex nut or flat washer.

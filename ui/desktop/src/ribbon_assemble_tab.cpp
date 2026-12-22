@@ -26,13 +26,27 @@ namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildAssembleTab() {
     const auto large = [this](const RibbonItem& item) -> QWidget* { return MakeLargeButton(this, item); };
+    const auto small = [this](const std::vector<RibbonItem>& items) -> QWidget* { return MakeSmallButtons(this, items); };
     ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
             {{tr("Component"),
               {large(CommandItem("placeButton", tr("Place"), "asm.place", tr("Adds a part that is saved in its own file"))),
                large({QStringLiteral("fastenerButton"), tr("Content\nCenter"), QStringLiteral("fastener"),
-                      [this]() { OnPlaceFastener(); }, tr("Adds a standard bolt, screw, nut or washer")})}},
+                      [this]() { OnPlaceFastener(); }, tr("Adds a standard bolt, screw, nut or washer")}),
+               small({CommandItem("openPartButton", tr("Open Part"), "asm.open_part",
+                                  tr("Opens the file of the selected part, to change it")),
+                      CommandItem("returnToAssemblyButton", tr("Return"), "asm.return",
+                                  tr("Goes back to the assembly that the part was opened from")),
+                      CommandItem("replaceComponentButton", tr("Replace"), "asm.replace",
+                                  tr("Puts another part in the place of the selected one"))})}},
+             {tr("Pattern"),
+              {small({CommandItem("assemblyPatternButton", tr("Rectangular"), "model.pattern_rect",
+                                  tr("Repeats a part in rows and columns")),
+                      CommandItem("assemblyCircularButton", tr("Circular"), "model.pattern_circ",
+                                  tr("Repeats a part around an axis")),
+                      CommandItem("assemblyMirrorButton", tr("Mirror"), "model.mirror",
+                                  tr("Adds the opposite hand of a part across a plane"))})}},
              {tr("Relationships"),
               {large({QStringLiteral("constrainButton"), tr("Constrain"), QStringLiteral("constrain"),
                       [this]() { ExecuteRegistryCommand(QStringLiteral("asm.align")); },

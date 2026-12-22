@@ -253,6 +253,13 @@ private:
     void OnRib();
     void OnPlaceComponent();
     void OnUpdateComponents();
+    void OnReplaceComponent();
+    /// The part in this file, or null after a message when it cannot be used here.
+    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadPart(const std::string& file);
+    void OnOpenPart();
+    void OnReturnToAssembly();
+    /// The component that is selected in the browser or the 3D view, also by one of its copies.
+    [[nodiscard]] std::optional<document::FeatureNode> SelectedComponent() const;
     /// Why parts of this assembly are not shown, for example because their file is gone.
     [[nodiscard]] QStringList MissingComponents() const;
     void OnPlaceFastener();
@@ -419,6 +426,7 @@ private:
     document::ComponentLibrary components_;
     std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
     std::vector<document::ComponentPlace> dragged_;
+    QStringList returnTo_;   // The assemblies that a part was opened from, the outer one first
     std::string placeAgain_; // The part file that "+" in the panel places next
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_;                 // Picked last

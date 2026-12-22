@@ -97,6 +97,10 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
         Constraint out{f.id, false, {}, std::nullopt};
         assembly::PartConstraint c;
         const auto side = [&](const std::string& bodyId, const std::string& itemId, int& part, assembly::Datum& datum) {
+            if (ComponentOfBody(features, bodyId).pattern) {
+                out.error = "This part is a copy in a pattern. Use the original part instead";
+                return;
+            }
             const std::size_t index = partOf(bodyId);
             part = static_cast<int>(index);
             const auto& source = parts_[index].source;

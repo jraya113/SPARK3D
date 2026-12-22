@@ -242,6 +242,9 @@
         <file>svg/undo.svg</file>
         <file>svg/union.svg</file>
         <file>svg/validate.svg</file>
+        <file>svg/replace-component.svg</file>
+        <file>svg/open-part.svg</file>
+        <file>svg/return-to-assembly.svg</file>
         <file>svg/update-parts.svg</file>
         <file>svg/vertical.svg</file>
         <file>svg/view-representation.svg</file>

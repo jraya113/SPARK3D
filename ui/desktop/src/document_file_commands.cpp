@@ -127,6 +127,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     drawing_.Reset(FreshDrawing());
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
+    returnTo_.clear();
     documentName_ = name.arg(++docCounter_);
     ShowHome(false);
     ClearError();
@@ -235,6 +236,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     Choose(materialCombo_, property(kMaterial));
     Choose(appearanceCombo_, property(kAppearance));
     documentName_ = info.completeBaseName();
+    returnTo_.clear();
     documentPath_ = isOwn ? file : QString(); // Saving never overwrites an imported file.
     SetSheet({});
     if (const QString sheet = QDir::cleanPath(property(kSheet)); !property(kSheet).isEmpty()) {

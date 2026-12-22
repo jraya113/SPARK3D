@@ -145,6 +145,52 @@ TEST_F(DesktopComponentTest, PartsAreHeldTogetherAtPickedFaces) {
     EXPECT_EQ(session.ListFeatures().size(), 3u);
 }
 
+TEST_F(DesktopComponentTest, PatternsKeepPlacedPartsApart) {
+    Place(SaveBlock("block", 10));
+    ClickAndUse(QStringLiteral("assemblyPatternButton"), [&](QDialog& panel) {
+        Accept(panel, {{"countX", 3}, {"spacingX", 60}, {"countY", 1}});
+    });
+    ExpectAdded(FeatureType::PatternRectangular, 2);
+    ASSERT_EQ(session.ListBodies().size(), 3u);
+    EXPECT_NEAR(session.ListBodies()[2].bounds.min.x, 120.0, 1e-3);
+    EXPECT_NE(Row("block:1, copy 2 in Rectangular Pattern1"), nullptr);
+}
+
+TEST_F(DesktopComponentTest, AnotherPartIsPutInTheSamePlace) {
+    const QString block = SaveBlock("block", 10);
+    const QString tall = SaveBlock("tall", 50);
+    Place(block);
+    Click(QStringLiteral("replaceComponentButton"));
+    EXPECT_NE(Error().find("Select a placed part"), std::string::npos) << Error();
+    Select("body_1");
+    PickFile(tall);
+    Click(QStringLiteral("replaceComponentButton"));
+    EXPECT_EQ(session.ListFeatures()[0].name, "tall:1");
+    EXPECT_NEAR(session.ListBodies()[0].bounds.max.z, 50.0, 1e-3);
+}
+
+TEST_F(DesktopComponentTest, APartIsOpenedFromItsAssemblyAndBack) {
+    const QString block = SaveBlock("block", 10);
+    const QString assembly = folder.filePath(QStringLiteral("assembly.spark3d"));
+    Place(block);
+    Place(block, {{"y", 100}});
+    PickFile(assembly);
+    Run("file.save_as");
+
+    Select("body_2");
+    Click(QStringLiteral("openPartButton"));
+    ASSERT_EQ(session.ListFeatures().size(), 1u) << Error();
+    ASSERT_TRUE(session.SetParameter(session.ListFeatures()[0].id, "dz", 25).ok);
+    Run("file.save");
+    Click(QStringLiteral("returnToAssemblyButton"));
+    ASSERT_EQ(session.ListBodies().size(), 2u) << Error();
+    EXPECT_NEAR(session.ListBodies()[0].bounds.max.z, 25.0, 1e-3);
+    EXPECT_NEAR(session.ListBodies()[1].bounds.max.z, 25.0, 1e-3);
+
+    Click(QStringLiteral("returnToAssemblyButton"));
+    EXPECT_NE(Error().find("was not opened from"), std::string::npos) << Error();
+}
+
 TEST_F(DesktopComponentTest, TheMouseDragsPartsWithinTheirJoints) {
     const QString block = SaveBlock("block", 10);
     Place(block);
