@@ -25,18 +25,21 @@ if(WIN32)
                 $<TARGET_FILE_DIR:spark3d_core_tests>
         )
     endif()
-    if(DEFINED OpenCASCADE_BINARY_DIR AND EXISTS "${OpenCASCADE_BINARY_DIR}")
-        add_custom_command(TARGET spark3d_core_tests POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${OpenCASCADE_BINARY_DIR}"
-                $<TARGET_FILE_DIR:spark3d_core_tests>
-        )
-    elseif(DEFINED OpenCASCADE_LIBRARY_DIR AND EXISTS "${OpenCASCADE_LIBRARY_DIR}/../bin")
-        add_custom_command(TARGET spark3d_core_tests POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${OpenCASCADE_LIBRARY_DIR}/../bin"
-                $<TARGET_FILE_DIR:spark3d_core_tests>
-        )
+    # vcpkg already copies OCCT's DLLs, one program at a time. A second copy here would overwrite
+    # DLLs that a test running in the same parallel build has loaded ("Permission denied").
+    if(NOT VCPKG_APPLOCAL_DEPS)
+        if(DEFINED OpenCASCADE_BINARY_DIR AND EXISTS "${OpenCASCADE_BINARY_DIR}")
+            set(_spark3d_occt_bin "${OpenCASCADE_BINARY_DIR}")
+        elseif(DEFINED OpenCASCADE_LIBRARY_DIR AND EXISTS "${OpenCASCADE_LIBRARY_DIR}/../bin")
+            set(_spark3d_occt_bin "${OpenCASCADE_LIBRARY_DIR}/../bin")
+        endif()
+        if(DEFINED _spark3d_occt_bin)
+            add_custom_command(TARGET spark3d_core_tests POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+                    "${_spark3d_occt_bin}"
+                    $<TARGET_FILE_DIR:spark3d_core_tests>
+            )
+        endif()
     endif()
 endif()
 
