@@ -59,23 +59,41 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-only"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
-; Goes on only when SPARK3D in this folder is not running: Windows does not let anyone write to a
+; Goes on only when no program in this folder is running: Windows does not let anyone write to a
 ; running program.
-!macro WaitUntilClosed FOLDER
+!macro WaitForProgram FOLDER PROGRAM TYPE TEXT DEFAULT GO_ON
     ${Do}
-        ${IfNot} ${FileExists} "${FOLDER}\SPARK3D.exe"
+        ${IfNot} ${FileExists} "${FOLDER}\${PROGRAM}"
             ${ExitDo}
         ${EndIf}
         ClearErrors
-        FileOpen $0 "${FOLDER}\SPARK3D.exe" a
+        FileOpen $0 "${FOLDER}\${PROGRAM}" a
         ${IfNot} ${Errors}
             FileClose $0
             ${ExitDo}
         ${EndIf}
-        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "SPARK3D is open. Save your work, close it, and choose Retry." /SD IDCANCEL IDRETRY +3
+        MessageBox ${TYPE}|MB_ICONEXCLAMATION "${TEXT}" /SD ${DEFAULT} ${GO_ON} +3
         SetErrorLevel 2
         Quit
+        ${If} ${GO_ON} == IDYES
+            ; It has no window that could be closed. Its database survives being stopped at any time.
+            nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM "${PROGRAM}"'
+            Pop $0
+            Sleep 1000
+        ${EndIf}
     ${Loop}
+!macroend
+
+!macro WaitUntilClosed FOLDER
+    !insertmacro WaitForProgram "${FOLDER}" "SPARK3D.exe" MB_RETRYCANCEL \
+        "SPARK3D is open. Save your work, close it, and choose Retry." IDCANCEL IDRETRY
+    ; The programs that SPARK3D starts for its calculations.
+    !define /redef HELPER_TEXT "SPARK3D is still calculating. Wait until it is done and choose Retry."
+    !insertmacro WaitForProgram "${FOLDER}" "spark3d-circuit.exe" MB_RETRYCANCEL "${HELPER_TEXT}" IDCANCEL IDRETRY
+    !insertmacro WaitForProgram "${FOLDER}" "spark3d-aerodynamics.exe" MB_RETRYCANCEL "${HELPER_TEXT}" IDCANCEL IDRETRY
+    ; It goes on for a while after SPARK3D is closed, or all the time when other computers use it.
+    !insertmacro WaitForProgram "${FOLDER}" "spark3d-pdm-server.exe" MB_YESNO \
+        "The server of a SPARK3D vault is running on this computer. Stop it now?$\r$\n$\r$\nThe files in the vault stay. If other computers use this vault, they lose the connection until the server is started again." IDNO IDYES
 !macroend
 
 Function CheckFolder
