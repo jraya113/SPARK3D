@@ -111,6 +111,9 @@
         <file>svg/pattern-rect.svg</file>
         <file>svg/pattern.svg</file>
         <file>svg/perpendicular.svg</file>
+        <file>svg/plane-xy.svg</file>
+        <file>svg/plane-xz.svg</file>
+        <file>svg/plane-yz.svg</file>
         <file>svg/play.svg</file>
         <file>svg/polygon.svg</file>
         <file>svg/presentation.svg</file>
