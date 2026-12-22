@@ -177,6 +177,9 @@ jobs:
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --name tablet --package "$IMAGE" --device pixel_c
+          # Makes the key that the emulator trusts. If both start at once, each makes its own key,
+          # and the emulator then refuses adb.
+          adb start-server
           # swiftshader_indirect leaves out half of every rectangle that Qt draws.
           nohup emulator -avd tablet -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swangle_indirect -memory 4096 > shots/emulator.log 2>&1 &
