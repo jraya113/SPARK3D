@@ -175,6 +175,7 @@ if(TARGET spark3d::electronics)
     add_executable(spark3d_electronics_tests
         circuit_tests.cpp
         electronics_tests.cpp
+        wiring_tests.cpp
     )
     target_link_libraries(spark3d_electronics_tests
         PRIVATE

@@ -28,6 +28,8 @@ struct ModelOutput {
 /// The pin that a fixed voltage regulator feeds, or null for every other component.
 [[nodiscard]] const Pin* RegulatorOutput(const Component& component);
 
+[[nodiscard]] bool IsBattery(const Component& component);
+
 /// A number as the simulator reads it, whatever the language of the computer.
 [[nodiscard]] std::string SpiceNumber(double value);
 

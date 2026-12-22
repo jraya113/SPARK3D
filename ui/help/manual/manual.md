@@ -1750,6 +1750,23 @@ The digital pins, PWM, analog inputs and pull-up resistors of the chip act on th
 
 The ground, the voltages, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
 
+#### Wiring {#wiringButton icon=wiring}
+
+Connects the electronic devices of an assembly with wires, so that they can be simulated together.
+
+1. Save each device in a document of its own, and place them in an assembly with **Place Component**.
+2. Click **Wiring**, then **Add Wire**, and choose the two pins. **Connect Pin by Pin** joins two plugs with one wire for each pin number.
+3. Choose the cross-section of the copper and enter the length. SPARK3D suggests a length from the distance between the plugs. If the wire runs in a [Harness](#harnessButton), choose it under **Runs in**, and the length and the cross-section come from there.
+4. Click **OK**, then **Simulate Circuit**.
+
+The text below the wires names likely mistakes, such as a device without a ground wire. **Remove** takes out the selected wire.
+
+**Simulate Circuit** then simulates all devices as one circuit. Each connection and component has the name of its device, such as `Display:1/VCC` and `R4 (Display:1)`. Every device keeps its own ground, so the voltage that is lost in the ground wires counts too. The voltages and programs come from the documents of the devices. A voltage that a wire brings from another device isn't applied a second time.
+
+**Components** shows the voltage lost in each wire and its current. A wire that is too thin for its current is red. The limits are for a single wire in free air at 30 °C (DIN VDE 0298-4, and DIN VDE 0891-1 below 0.5 mm²). A wire in a bundle can carry less: about 75 % of it with 5 loaded wires and half with 14. The plugs themselves are taken as perfect.
+
+Wires are saved in the assembly. They connect the devices that are placed in it directly, not those inside a placed assembly or made by a pattern.
+
 ## Drawing tab {#drawings}
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.

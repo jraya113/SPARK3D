@@ -58,13 +58,14 @@ QString WithUnit(double value, const QString& unit) {
 } // namespace
 
 CircuitDialog::CircuitDialog(
-    const electronics::Device& device, const electronics::CircuitSetup& setup, std::filesystem::path program, QWidget* parent)
-    : QDialog(parent), device_(device), program_(std::move(program)) {
+    const electronics::Device& device, const electronics::CircuitSetup& setup, std::filesystem::path program, QWidget* parent,
+    std::vector<std::string> warnings)
+    : QDialog(parent), device_(device), program_(std::move(program)), warnings_(std::move(warnings)) {
     setObjectName(QStringLiteral("circuitDialog"));
     setWindowTitle(tr("Simulate Circuit"));
     resize(1040, 640);
     for (const auto& net : device_.Nets()) {
-        if (!net.starts_with("unconnected-")) {
+        if (!net.starts_with("unconnected-") && net.find("/unconnected-") == std::string::npos) {
             nets_ << Text(net);
         }
     }
@@ -112,6 +113,13 @@ CircuitDialog::CircuitDialog(
     message_ = new QLabel(left);
     message_->setObjectName(QStringLiteral("circuitMessage"));
     message_->setWordWrap(true);
+    if (!warnings_.empty()) {
+        QStringList lines;
+        for (const auto& warning : warnings_) {
+            lines << Text(warning);
+        }
+        message_->setText(lines.join(QLatin1Char('\n')));
+    }
     form->addRow(message_);
     connect(start_, &QPushButton::clicked, this, &CircuitDialog::Start);
 
@@ -334,7 +342,7 @@ void CircuitDialog::ShowResult() {
         // so the ones without are used in the whole circuit.
         for (const bool everywhere : {true, false}) {
             for (const auto& name : nets_) {
-                const bool isNamed = !name.startsWith(QStringLiteral("Net-")) && name.startsWith(QLatin1Char('/')) != everywhere;
+                const bool isNamed = !name.startsWith(QStringLiteral("Net-")) && !name.contains(QStringLiteral("/Net-")) && name.startsWith(QLatin1Char('/')) != everywhere;
                 if (checked.size() < 4 && isNamed && name != ground_->currentText() && !checked.contains(name)) {
                     checked << name;
                 }
@@ -427,6 +435,11 @@ void CircuitDialog::ShowNotes(const electronics::Circuit& circuit) {
         }
     };
     QStringList items;
+    for (const auto& item : warnings_) {
+        items << Text(item);
+    }
+    list(tr("Check the wiring"), items);
+    items.clear();
     for (const auto& item : circuit.leftOut) {
         items << Text(item.reference) + QStringLiteral(": ") + Text(item.reason) + QLatin1Char('.');
     }

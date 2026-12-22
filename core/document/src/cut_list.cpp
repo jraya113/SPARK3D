@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <iomanip>
+#include <iterator>
 #include <locale>
 #include <optional>
 #include <sstream>
@@ -85,24 +86,28 @@ generators::PipeRoute PartsOf(const FeatureNode& f, const ICommandSession& sessi
     return route ? std::move(route.value) : generators::PipeRoute{};
 }
 
-std::vector<CutListRow> WiresOf(const FeatureNode& f, const ICommandSession& session) {
-    std::vector<CutListRow> rows;
+std::vector<HarnessWireInfo> WiresOf(const FeatureNode& f, const ICommandSession& session) {
+    std::vector<HarnessWireInfo> wires;
     const auto lines = RouteLines(f, session);
     const auto spec = HarnessOf(f);
     const auto harness = lines ? generators::MakeHarness(lines.value, spec) : kernel::Result<generators::Harness>{};
     if (!harness) {
-        return rows;
+        return wires;
     }
     for (std::size_t i = 0; i < harness.value.wireLengths.size() && i < spec.wires.size(); ++i) {
-        std::ostringstream name;
-        name.imbue(std::locale::classic());
-        name << "Wire " << spec.wires[i].area << " mm²";
-        CutListRow row;
-        row.name = name.str();
-        row.length = Rounded(harness.value.wireLengths[i], 0.1);
-        rows.push_back(std::move(row));
+        wires.push_back({f.id, f.name, static_cast<int>(i), spec.wires[i].area, harness.value.wireLengths[i]});
     }
-    return rows;
+    return wires;
+}
+
+CutListRow RowOf(const HarnessWireInfo& wire) {
+    std::ostringstream name;
+    name.imbue(std::locale::classic());
+    name << "Wire " << wire.area << " mm²";
+    CutListRow row;
+    row.name = name.str();
+    row.length = Rounded(wire.length, 0.1);
+    return row;
 }
 
 void Append(std::vector<CutListRow>& rows, CutListRow row) {
@@ -122,6 +127,16 @@ void Append(std::vector<CutListRow>& rows, CutListRow row) {
 
 } // namespace
 
+std::vector<HarnessWireInfo> HarnessWires(const ICommandSession& session) {
+    std::vector<HarnessWireInfo> wires;
+    for (const auto& f : session.ListFeatures()) {
+        if (IsActive(f) && f.type == FeatureType::Harness) {
+            std::ranges::move(WiresOf(f, session), std::back_inserter(wires));
+        }
+    }
+    return wires;
+}
+
 std::vector<CutListRow> CutListOf(const ICommandSession& session) {
     std::vector<CutListRow> rows;
     const auto bodies = session.ListBodies();
@@ -129,8 +144,8 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
         const bool isMember = f.type == FeatureType::Frame;
         const bool isPipe = f.type == FeatureType::Pipe;
         if (IsActive(f) && f.type == FeatureType::Harness) {
-            for (auto& wire : WiresOf(f, session)) {
-                Append(rows, std::move(wire));
+            for (const auto& wire : WiresOf(f, session)) {
+                Append(rows, RowOf(wire));
             }
         }
         if (!IsActive(f) ||

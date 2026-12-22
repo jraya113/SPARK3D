@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <future>
+#include <string>
 #include <vector>
 
 class QComboBox;
@@ -30,7 +31,8 @@ class CircuitDialog : public QDialog {
     Q_OBJECT
 
 public:
-    CircuitDialog(const electronics::Device& device, const electronics::CircuitSetup& setup, std::filesystem::path program, QWidget* parent);
+    CircuitDialog(const electronics::Device& device, const electronics::CircuitSetup& setup, std::filesystem::path program, QWidget* parent,
+                  std::vector<std::string> warnings = {});
     ~CircuitDialog() override;
 
     /// The setup as it is in the window now.
@@ -61,6 +63,7 @@ private:
 
     const electronics::Device& device_;
     std::filesystem::path program_;
+    std::vector<std::string> warnings_; // About the wiring of several devices
     QStringList nets_; // Without the pins that are connected to nothing
     QComboBox* ground_;
     QTableWidget* supplies_;
