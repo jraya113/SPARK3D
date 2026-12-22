@@ -213,6 +213,8 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
                 "-DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}"
                 "-DCMAKE_PROJECT_solvespace_INCLUDE=${CMAKE_SOURCE_DIR}/cmake/libslvs_static.cmake"
                 "-DFORCE_VENDORED_Eigen3=ON"
+                # Its allocator would use ARMv8.1 instructions, which iPads before the A11 chip don't have.
+                "-DMI_NO_OPT_ARCH=ON"
             )
             set(_libslvs_generator CMAKE_GENERATOR Ninja)
         elseif(CMAKE_TOOLCHAIN_FILE)

@@ -125,6 +125,19 @@ jobs:
           ls "$app/LICENSE" "$app/THIRD_PARTY_NOTICES.md"
           du -sh "$app"
 
+      # The simulator can't show this: such an app stops at once on an iPad with an A9 or A10 chip.
+      - name: Check that older iPads have every instruction
+        if: matrix.target == 'device'
+        run: |
+          xcrun otool -tV "$APP/SPARK3D" |
+            awk '/^[^ \t].*:$/ { name = $0 }
+              $2 ~ /^(cas(a|l|al)?[bh]?|casp(a|l|al)?|swp(a|l|al)?[bh]?|ld(add|clr|set|eor|smax|smin|umax|umin)(a|l|al)?[bh]?)$/ {
+                count[name]++; total++ }
+              END { for (name in count) print count[name], name; print total + 0, "ARMv8.1 instructions"; exit total > 0 }' |
+            sort -rn | head -n 40 | tee instructions.txt
+          grep -qx "0 ARMv8.1 instructions" instructions.txt ||
+            { echo "::error::The app needs an A11 chip or newer"; exit 1; }
+
       # An .ipa is a zip file with the app in a folder named Payload. The person who installs it
       # signs it with their own Apple account.
       - name: Package the app
