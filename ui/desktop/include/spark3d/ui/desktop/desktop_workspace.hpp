@@ -34,6 +34,10 @@ namespace spark3d::sheetmetal {
 struct FlatPattern2D;
 }
 
+namespace spark3d::ui::help {
+class HelpPopup;
+}
+
 namespace spark3d::ui::desktop {
 
 class ViewCubeWidget;
@@ -352,6 +356,7 @@ private:
     QWidget* homePage_ = nullptr;
     QListWidget* recentFiles_ = nullptr;
     MarkingMenuWidget* markingMenu_ = nullptr;
+    help::HelpPopup* help_ = nullptr;
 
     SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
     bool inSketch_ = false;

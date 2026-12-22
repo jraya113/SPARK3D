@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "ribbon_builder.hpp"
+#include "spark3d/ui/help/help_popup.hpp"
 #include "theme.hpp"
 
 #include <QAction>
@@ -28,6 +29,7 @@ void DesktopWorkspace::BuildSketchTab() {
         button->setProperty("command", QString::fromLatin1(tool.command));
         button->setCheckable(true);
         button->setEnabled(false);
+        button->setProperty(help::kHelpNote, tr("You can use this while a sketch is open."));
         sketchButtons_.push_back(button);
     };
     const auto large = [&](const Tool& tool) -> QWidget* {

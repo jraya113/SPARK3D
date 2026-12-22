@@ -12,36 +12,42 @@ Grid {
     Command {
         text: qsTr("Edit")
         icon: commands.step.isSketch ? "edit-sketch" : "edit-feature"
-        enabled: !commands.step.suppressed && !commands.step.rolledBack
+        helpId: "tablet.edit_step"
+        usable: !commands.step.suppressed && !commands.step.rolledBack
         onClicked: tabletBridge.editStep(commands.step.id)
     }
     Command {
         text: qsTr("Earlier")
         icon: "move-earlier"
-        enabled: !commands.step.isFirst
+        helpId: "tablet.step_earlier"
+        usable: !commands.step.isFirst
         onClicked: tabletBridge.moveStep(commands.step.id, false)
     }
     Command {
         text: qsTr("Later")
         icon: "move-later"
-        enabled: !commands.step.isLast
+        helpId: "tablet.step_later"
+        usable: !commands.step.isLast
         onClicked: tabletBridge.moveStep(commands.step.id, true)
     }
     Command {
         text: commands.step.suppressed ? qsTr("Bring back") : qsTr("Suppress")
         icon: "suppress"
+        helpId: "tablet.suppress_step"
         active: commands.step.suppressed
         onClicked: tabletBridge.suppressStep(commands.step.id)
     }
     Command {
         text: qsTr("End here")
         icon: "end-of-part"
-        enabled: !commands.step.isLast
+        helpId: "tablet.end_here"
+        usable: !commands.step.isLast
         onClicked: tabletBridge.rollBackTo(commands.step.id)
     }
     Command {
         text: qsTr("Delete")
         icon: "delete"
+        helpId: "tablet.delete_step"
         onClicked: tabletBridge.deleteStep(commands.step.id)
     }
 }

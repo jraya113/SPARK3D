@@ -9,6 +9,7 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QObject>
+#include <QRectF>
 #include <QSizeF>
 #include <QString>
 #include <QVariantList>
@@ -74,6 +75,9 @@ class TabletBridge : public QObject {
     Q_PROPERTY(QVariantMap sketch READ Sketch NOTIFY SketchUpdated)
     /// False when the tablet runs without the desktop workspace, and so without its commands
     Q_PROPERTY(bool hasHost READ HasHost NOTIFY HostUpdated)
+    // The description of an icon: id, title, text, held and the icon's area x, y, width
+    // and height. Empty when none is shown.
+    Q_PROPERTY(QVariantMap help READ Help NOTIFY HelpUpdated)
 
 public:
     explicit TabletBridge(document::ICommandSession& session, QObject* parent = nullptr);
@@ -179,6 +183,17 @@ public:
     /// Leaves out everything after a step, or brings all steps back when the ID is empty.
     Q_INVOKABLE void rollBackTo(const QString& featureId);
 
+    // --- Help ---
+    /// Shows what the icon with this id does. A finger `held` it, or a mouse rests on it.
+    Q_INVOKABLE void showHelp(const QString& id, const QRectF& icon, bool held);
+    /// The mouse came to the icon or the description of `id`, or left it. The description stays for a
+    /// moment, so that the mouse can go from one to the other.
+    Q_INVOKABLE void hoverHelp(const QString& id, bool over);
+    Q_INVOKABLE void hideHelp();
+    /// Opens the manual at the description on show, or at the start.
+    Q_INVOKABLE void openManual();
+    [[nodiscard]] const QVariantMap& Help() const noexcept { return help_; }
+
     // --- View and side panels ---
     Q_INVOKABLE void fitAll();
     /// "front", "back", "left", "right", "top", "bottom" or "home"
@@ -207,6 +222,7 @@ signals:
     void SketchUpdated();
     void AppearanceUpdated();
     void HostUpdated();
+    void HelpUpdated();
     /// The document changed for good, and other views must follow.
     void DocumentMutated();
     void StatusMessage(const QString& message);
@@ -299,6 +315,9 @@ private:
     std::string quickAppearance_;
     QString title_;
     QString toast_;
+    QVariantMap help_;
+    QTimer* helpTimer_ = nullptr;
+    int helpHovers_ = 0; // How many parts of it are under the mouse
 };
 
 } // namespace spark3d::ui::tablet

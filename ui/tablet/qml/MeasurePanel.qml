@@ -29,6 +29,7 @@ Panel {
                 width: 38
                 height: 38
                 icon: "close"
+                helpId: "measureButton"
                 Accessible.name: qsTr("Stop measuring")
                 onClicked: tabletBridge.toggleMeasure()
             }

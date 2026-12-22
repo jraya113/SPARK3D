@@ -24,6 +24,7 @@ Panel {
         visible: tabletBridge.hasHost && tabletBridge.history.some(function(step) { return step.rolledBack })
         text: qsTr("To the end")
         icon: "end-of-part"
+        helpId: "tablet.to_the_end"
         onClicked: tabletBridge.rollBackTo("")
     }
     Flickable {

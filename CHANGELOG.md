@@ -22,10 +22,13 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Part modeling on the desktop**: One panel makes and edits each feature, with a live preview in the 3D view. Its fields take faces, edges and bodies that are picked while it is open, and number fields take formulas such as `width / 2`. New buttons in the 3D Model tab: Coil, Emboss, Combine, Split Body, Move Body, Scale Body, and patterns Along Path and At Points. Sweep, Loft, Rib and Hole use sketches.
 - **History in the model browser**: Drag a feature to move it, or drag End of Part to roll the model back. New features go in at the marker. Delete removes the selected feature and asks about those that need it. Features that no longer work have a warning sign, and pointing at one shows the reason.
 - **Parameters**: Manage > Parameters adds, changes, renames and deletes parameters. Each change is one undo step.
+- **Manual in the app**: The help button and F1 open the user manual in its own window, with contents, search and pictures. It works without internet.
+- **Help on every icon**: Resting the mouse on an icon shows what it does, its shortcut and a link to its section of the manual. On a tablet, press and hold the icon.
 - **Not there yet**: Leaving out single copies of a pattern, curves from equations, splitting a face, and choosing one region of a sketch.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Tablet command list**: The arrows of folded ribbon panels are no longer listed as commands.
 - **Dark metals**: Aluminum and other metals were almost black on the desktop, because they had no surroundings to reflect.
 - **Picking**: A click on a face no longer selects an edge hidden behind it.
 - **Lines on faces**: The 3D view no longer draws helper lines across every face.

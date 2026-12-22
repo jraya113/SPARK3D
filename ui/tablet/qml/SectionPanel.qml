@@ -23,6 +23,7 @@ Panel {
                 height: 46
                 text: modelData.label
                 icon: modelData.icon
+                helpId: "tablet.section_plane"
                 active: panel.section.base === modelData.id
                 onClicked: tabletBridge.setSectionBase(modelData.id)
             }
@@ -31,6 +32,7 @@ Panel {
             height: 46
             text: qsTr("Flip")
             icon: "flip-direction"
+            helpId: "tablet.section_flip"
             active: panel.section.flipped
             onClicked: tabletBridge.flipSection()
         }
@@ -38,6 +40,7 @@ Panel {
             height: 46
             width: Math.max(76, implicitWidth)
             wide: true
+            helpId: "tablet.section_position"
             text: panel.section.text
             onClicked: panel.typeOffset()
         }
@@ -45,6 +48,7 @@ Panel {
             width: 40
             height: 46
             icon: "close"
+            helpId: "sectionButton"
             Accessible.name: qsTr("Show the whole model")
             onClicked: tabletBridge.toggleSection()
         }

@@ -1,0 +1,1156 @@
+# SPARK3D user manual {#start}
+
+SPARK3D is a 3D modeling program for parts, small assemblies and sheet metal. You draw a sketch, turn it into a solid, refine it, and save or export the result.
+
+All lengths are in millimetres and all angles in degrees.
+
+**Find help while you work:** rest the mouse on an icon to see what it does, then click **Open in the manual** for more. In Tablet mode, press and hold an icon. **F1** opens this manual, at the command whose description is showing.
+
+## Getting started
+
+### Start the program on Windows
+
+1. Unpack the whole SPARK3D zip file into a folder. The program needs the files next to it.
+2. Open `SPARK3D.exe` in that folder.
+
+SPARK3D opens with a sample block of 100 × 60 × 40 mm that you can practice on. It is not counted as unsaved work.
+
+### Make your first part {#first-part}
+
+This makes a plate of 60 × 40 × 15 mm with two holes and one rounded corner.
+
+1. Press **Ctrl+N** for a new, empty part.
+2. In the **3D Model** tab, click **Start 2D Sketch**. Keep **XY Plane** and click **OK**.
+3. Click **Rect**, then click two opposite corners. Any size will do. Press **Esc** once to put the tool away.
+4. Click the bottom line of the rectangle, press **D**, type 60 and click **OK**.
+5. Click a side line, press **D**, type 40 and click **OK**. Press **Home** to see the whole sketch.
+6. Click **Circle**. Click a center inside the rectangle, then a point on the circle. Press **Esc** once.
+7. Click the circle, press **D**, type 12 and click **OK**.
+8. Click **Finish Sketch**.
+9. Click **Extrude**. In the panel that opens, set **Distance** to 15 and click **OK**. The circle becomes a hole.
+10. Click an upright edge at a corner of the plate, then **Fillet**. Set **Radius** to 5 and click **OK**.
+11. Click the top face, then **Hole**. Set **Diameter** to 6 and **Extent** to **Through all**. Change the two offsets until the hole in the preview is clear of the first one, then click **OK**.
+12. Press **Ctrl+S**, choose a folder and a name, and save.
+
+If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **Extrude1**, **Fillet1** or **Hole1** in the model browser at the left.
+
+![The finished plate with a large hole, a small hole and one rounded corner. The model browser at the left lists Extrude1, Fillet1 and Hole1.](images/finished-part.png)
+
+## The window {#window}
+
+![The desktop window with the sample block: ribbon at the top, model browser at the left, 3D view in the center, and the view cube with the navigation buttons at the right.](images/desktop-window.png)
+
+| Area | What it is for |
+| --- | --- |
+| Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, the material and the appearance |
+| Document name (top center) | A `*` after the name means unsaved changes |
+| Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
+| Top right corner | The manual, and the button that switches between Desktop and Tablet mode |
+| File | New, Open, Save, Export and Parameters |
+| Ribbon | All commands, grouped in tabs. In a narrow window, some groups fold into one button |
+| Model browser (left) | The bodies, the origin planes and the history of features |
+| 3D view (center) | Your model, with the view cube and the navigation buttons at the right |
+| Tabs below the 3D view | **Home** shows recent files. The other tab is your document |
+| Status bar (bottom) | What the last command did, or why it was refused |
+
+### Move around the model {#navigate}
+
+| To do this | Do this |
+| --- | --- |
+| Turn the view | Hold **Shift** and drag with the middle mouse button |
+| Pan | Drag with the middle mouse button |
+| Zoom | Turn the mouse wheel. The view zooms at the pointer |
+| See everything | Press **Home**, or double-click the middle mouse button |
+| Go to the home view | Press **F6**, or click the house next to the view cube |
+| Go back to the previous view | Press **F5** |
+| Look straight at a face | Select a flat face and press **Page Up**, or click a side of the view cube |
+| Pan, zoom or turn with the left button | Hold **F2**, **F3** or **F4** while you drag |
+
+The buttons under the view cube do the same with the left mouse button. Press **Esc** to put them away.
+
+### Select {#select}
+
+- **One item:** point at a face or an edge until it is outlined, then click it.
+- **Several items:** hold **Ctrl** or **Shift** and click. Click a selected item again to remove it.
+- **A whole body:** click it in the model browser, or set the selection filter to **Bodies**.
+- **Nothing:** press **Esc**, or click an empty part of the 3D view.
+
+A small toolbar with fitting commands appears next to the selection.
+
+#### Selection filter {#selectionFilter icon=select}
+
+Chooses what a click in the 3D view selects: faces and edges, only faces, only edges, or whole bodies.
+
+Use it when the item you want lies behind or next to something else.
+
+### Use a command panel {#panel}
+
+Most modeling commands open a panel over the 3D view and show a preview of the result.
+
+1. If the panel asks for a face, edge or body, click it in the 3D view. An item that was selected before is already filled in.
+2. Type the values. A number field also takes a formula, such as `width / 2`.
+3. Click **OK** or press **Enter**. Click **+** instead to apply and start the same command again. **Cancel** or **Esc** closes the panel without a change.
+
+![The Extrude panel over the 3D view, with fields for the sketch, extent, distance, direction, taper and result. The preview shows the plate.](images/extrude-panel.png)
+
+You can turn and zoom the view while a panel is open. Drag the panel by its title if it is in the way. If the feature cannot be made, the panel stays open and the reason appears at the bottom of the 3D view.
+
+### Use the marking menu {#marking-menu}
+
+Click the right mouse button in the 3D view and choose a command. The commands depend on what is selected, and the menu also repeats the last command. Once you know where a command is, hold the right button, drag toward it and let go.
+
+![The marking menu over a selected face, with Extrude, Offset Face, Sketch on Face, Shell, Hole Wizard, Delete/Heal, Undo and Fit All in a ring.](images/marking-menu.png)
+
+### Quick access and search
+
+#### Undo {#undoButton edit.undo icon=undo}
+
+Takes back the last change to the model.
+
+SPARK3D keeps the last 100 steps until you open or start another document. While a sketch is open, it takes back the last change to the sketch.
+
+#### Redo {#redoButton edit.redo icon=redo}
+
+Brings back the change that Undo took away.
+
+It works until you make a new change.
+
+#### Search commands {#commandSearch tablet.search icon=search}
+
+Finds a command by its name and runs it.
+
+Type part of the name and press **Enter** to run the first match, or click a match in the list. In Tablet mode, tap **Search**.
+
+#### Desktop and Tablet {#tabletModeButton ui.toggle_mode icon=desktop-tablet}
+
+Switches between the desktop layout and the touch layout. Your model and the view stay the same.
+
+See [Tablet mode](#tablet).
+
+#### Manual {#helpButton help.manual icon=help}
+
+Opens this manual in its own window. It is part of the program and needs no internet connection.
+
+When the description of an icon is showing, the shortcut opens the manual at that command.
+
+## View tab {#view-tab}
+
+### Appearance of the model
+
+#### Shaded with Edges {#shadedEdgesButton icon=shaded-edges}
+
+Shows the surfaces of the model and draws its edges on top.
+
+#### Shaded {#shadedButton icon=shaded}
+
+Shows the surfaces of the model without lines on the edges.
+
+#### Wireframe {#wireframeButton icon=wireframe}
+
+Shows only the edges, so that you can see through the model.
+
+#### Orthographic {#orthographicButton icon=orthographic}
+
+Shows the model without perspective. Parallel edges stay parallel, which makes sizes easy to compare.
+
+#### Perspective {#perspectiveButton icon=perspective}
+
+Shows the model as the eye sees it. Parts that are farther away look smaller.
+
+#### Appearance {#appearanceButton appearanceChoice icon=appearance}
+
+Chooses the finish of the bodies, such as polished or brushed. Only finishes that fit the material are listed.
+
+It changes how the whole document looks, not its mass. The same list is in the quick access bar.
+
+### Navigate {#view-navigate}
+
+#### Pan {#nav.view.pan view.pan icon=pan}
+
+Moves the view sideways while you drag with the left mouse button.
+
+You can also hold **F2**, or drag with the middle mouse button at any time. Press **Esc** to put the tool away.
+
+#### Zoom {#nav.view.zoom view.zoom icon=zoom}
+
+Zooms while you drag up or down with the left mouse button.
+
+You can also hold **F3**, or turn the mouse wheel at any time. Press **Esc** to put the tool away.
+
+#### Orbit {#nav.view.orbit view.orbit icon=orbit}
+
+Turns the view around the model while you drag with the left mouse button.
+
+You can also hold **F4**, or hold **Shift** and drag with the middle mouse button. Press **Esc** to put the tool away.
+
+#### Zoom All {#fitButton nav.view.fit_all view.fit_all icon=fit}
+
+Zooms so that the whole model fits in the view.
+
+While a sketch is open, it fits the sketch.
+
+#### View cube {#viewCube icon=iso-view}
+
+Turns the view. Click a side of the cube to look straight at the model from there, or the house to go to the home view.
+
+The cube turns with the model, so it also shows which way you are looking.
+
+#### Home View {#homeButton homeViewButton view.iso icon=home-view}
+
+Goes back to the standard view from a corner, with the whole model in sight.
+
+#### Look At {#lookAtButton nav.view.look_at view.look_at tablet.look_at icon=look-at}
+
+Turns the view so that you look straight at the selected flat face.
+
+Select a flat face first.
+
+#### Previous View {#previousViewButton view.previous icon=previous-view}
+
+Goes back to the view before the last move, turn or zoom.
+
+#### Zoom Window {#zoomWindowButton nav.view.zoom_window view.zoom_window icon=zoom-window}
+
+Zooms in on a box that you drag with the left mouse button.
+
+#### Section View {#sectionButton tools.section icon=section-view}
+
+Cuts the 3D view open at a plane, so that you can look inside. The model itself stays whole.
+
+1. Start the command. On the desktop it is in the **View** tab. In Tablet mode it is at the bottom of the screen.
+2. Choose the plane, or a flat face.
+3. Move the plane with **Offset** on the desktop, or with the arrow on the model in Tablet mode.
+
+Start the command again to show the whole model.
+
+### Colors and options
+
+#### Light {#lightThemeButton icon=light-theme}
+
+Shows the desktop layout in light colors.
+
+SPARK3D remembers the choice.
+
+#### Dark {#darkThemeButton icon=dark-theme}
+
+Shows the desktop layout in dark colors.
+
+SPARK3D remembers the choice.
+
+#### Reverse Zoom {#reverseZoomButton icon=reverse-zoom}
+
+Swaps the direction of the mouse wheel. Rolling it away from you then zooms out instead of in.
+
+SPARK3D remembers the choice.
+
+#### Shortcuts {#shortcutsButton icon=shortcuts}
+
+Lists the keyboard shortcuts of all commands.
+
+The most useful ones are also under [Keyboard shortcuts](#shortcuts).
+
+#### SpaceMouse {#spaceMouseButton icon=spacemouse}
+
+Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each axis, and whether it may turn the view.
+
+On Windows, a SpaceMouse turns, pans and zooms the view while SPARK3D is the active window. The dialog also lists what each button does. The settings return to their defaults when you restart SPARK3D.
+
+## Sketching {#sketching}
+
+A sketch is a flat drawing that commands such as Extrude, Revolve, Sweep and Loft turn into a solid.
+
+![An open sketch of a rectangle of 60 by 40 mm with a circle of 12 mm. H and V mark level and upright lines, and the status bar shows four degrees of freedom.](images/sketch.png)
+
+While a sketch is open, only the Sketch tab is available. Turn the wheel to zoom, drag with the middle button to pan, and press **Home** to see everything. A green ring shows that your click will attach to an existing point or curve.
+
+When the window is not wide enough, the constraints and Construct are in the **Constrain** and **Format** buttons.
+
+### Start and finish a sketch {#sketch-start}
+
+#### Start 2D Sketch {#startSketchButton sketchTabStartButton mini.sketch.on_face sketch.on_face tablet.sketch sketch:0 sketch:1 sketch:2 icon=sketch}
+
+Opens a flat drawing on a face or on a plane. Other commands turn it into a solid.
+
+- **On a face:** select a flat face first.
+- **On a plane:** select nothing, start the command, and choose the YZ, XZ or XY plane or one of your work planes.
+
+#### Edit Sketch {#tablet.edit_sketch icon=edit-sketch}
+
+Opens a finished sketch again. Solids made from it follow the change.
+
+In Desktop mode, double-click the sketch in the model browser. A sketch that a solid uses is listed under that solid’s feature. In Tablet mode, tap the sketch, then **Edit Sketch**.
+
+#### Finish Sketch {#sketch.finish icon=finish-sketch}
+
+Keeps the sketch and goes back to the model.
+
+**Esc** first stops the tool, then clears the selection, and then finishes the sketch.
+
+#### Cancel Sketch {#sketch.cancel icon=cancel-sketch}
+
+Closes the sketch without keeping your changes to it.
+
+### Draw {#sketch-draw}
+
+#### Line {#sketch.line icon=line}
+
+Draws straight lines. Click the start, then each next corner.
+
+Press **Esc** to stop. Lines that are nearly level or upright snap straight.
+
+#### Circle {#sketch.circle icon=circle}
+
+Draws a circle. Click the center, then a point on the circle.
+
+#### Arc {#sketch.arc icon=arc}
+
+Draws an arc around a center. Click the center, the start and the end.
+
+#### Rect {#sketch.rect icon=rectangle}
+
+Draws a rectangle. Click two opposite corners.
+
+#### Spline {#sketch.spline icon=spline}
+
+Draws a smooth curve through the points you click. Double-click the last point.
+
+Click the first point again to close the curve.
+
+#### 3-Point Arc {#sketch.arc3 icon=arc-3-point}
+
+Draws an arc through three points. Click the start, the end, and a point between them.
+
+#### Ellipse {#sketch.ellipse icon=ellipse}
+
+Draws an ellipse. Click the center, the end of one axis, and a point for the other width.
+
+#### Polygon {#sketch.polygon icon=polygon}
+
+Draws a shape with equal sides. Type the number of sides, then click the center and a corner.
+
+#### Slot {#sketch.slot icon=slot}
+
+Draws a long hole with round ends. Click the centers of both ends, then a point on the side.
+
+#### Point {#sketch.point icon=sketch-point}
+
+Marks a place in the sketch. Click where the point goes.
+
+[Hole](#holeButton) and [At Points](#sketchPatternButton) can use the points of a sketch.
+
+#### Text {#sketch.text icon=sketch-text}
+
+Adds text to the sketch. Click where the text starts, then set the text, font, height and angle.
+
+Double-click the text to change it. Use [Emboss](#embossButton) to raise or engrave it.
+
+#### Project Geometry {#sketch.project icon=project-edge}
+
+Uses an edge of the model in the sketch. Click a grey edge.
+
+The sketch follows when that edge changes.
+
+#### Construct {#sketch.construction icon=construction-line}
+
+Turns the selected curves into dashed helper lines, or draws new ones that way. Helper lines are not part of the profile.
+
+### Change a sketch {#sketch-change}
+
+With no tool active, click curves, points or constraint signs to select them. Each click adds or removes one. Drag a box to select every curve that lies completely inside it, and drag a point to move it. Press **Delete** to remove the selection.
+
+#### Select {#sketch.select icon=select}
+
+Puts the drawing tool away, so that a tap or click selects curves and points.
+
+In Desktop mode, press **Esc** instead.
+
+#### Sketch Fillet {#sketch.fillet icon=sketch-fillet}
+
+Rounds a corner where two lines meet. Type the radius, then click each corner.
+
+#### Sketch Chamfer {#sketch.chamfer icon=sketch-chamfer}
+
+Cuts off a corner where two lines meet. Type the distance, then click each corner.
+
+#### Trim {#sketch.trim icon=trim}
+
+Removes the piece of a curve that you click, up to the next curves.
+
+#### Extend {#sketch.extend icon=extend}
+
+Lengthens a line or arc to the next curve, at the end you click.
+
+#### Split {#sketch.split icon=split}
+
+Cuts a line or arc in two where you click.
+
+#### Move / Copy {#sketch.move icon=move}
+
+Shifts the selected curves, or a copy of them, by the distances you type.
+
+Select the curves first.
+
+#### Rotate / Scale {#sketch.rotate icon=rotate}
+
+Turns and resizes the selected curves, or a copy of them.
+
+Select the curves first.
+
+#### Offset {#sketch.offset icon=offset}
+
+Draws the selected connected curves again at a distance. A negative distance goes inwards.
+
+Select the curves first.
+
+#### Rectangular Sketch Pattern {#sketch.pattern_rect icon=sketch-pattern-rect}
+
+Repeats the selected curves in rows and columns.
+
+Select the curves first.
+
+#### Circular Sketch Pattern {#sketch.pattern_circ icon=sketch-pattern-circ}
+
+Repeats the selected curves around a center.
+
+Select the curves first.
+
+#### Sketch Mirror {#sketch.mirror icon=sketch-mirror}
+
+Mirrors the selected curves across a line. Select the mirror line last.
+
+#### Delete {#sketch.delete icon=delete}
+
+Removes the selected curves, points or constraints from the sketch.
+
+In Desktop mode, press **Delete**.
+
+### Sizes and constraints {#sketch-constrain}
+
+Constraints keep a relation true while you change the sketch. Select the items first, then click the constraint.
+
+The status bar shows **Sketch DOF**, the number of ways the sketch can still move. Curves are blue while something can move and dark when everything is fixed. You can extrude a sketch either way. To fix a sketch in place, attach it to projected edges, because points do not lock to the origin.
+
+#### Dimension {#sketch.dimension icon=dimension}
+
+Sets the size of the selection. Select what to measure, then type the size.
+
+You can dimension a line, a circle, an arc, two points, two lines, or a point and a line. Double-click a dimension to change it. A size can be a formula that uses your [parameters](#parametersButton).
+
+#### Coincident {#sketch.coincident icon=coincident}
+
+Joins two points, or puts a point on a curve. Select both first.
+
+#### Parallel {#sketch.parallel icon=parallel}
+
+Makes two lines run in the same direction. Select both lines first.
+
+#### Perpendicular {#sketch.perp icon=perpendicular}
+
+Makes two lines meet at a right angle. Select both lines first.
+
+#### Tangent {#sketch.tangent icon=tangent}
+
+Makes a circle or arc touch a line or another circle or arc smoothly. Select both first.
+
+#### Concentric {#sketch.concentric icon=concentric}
+
+Gives two circles or arcs the same center. Select both first.
+
+#### Equal {#sketch.equal icon=equal}
+
+Gives two lines the same length, or two circles or arcs the same radius. Select both first.
+
+#### Horizontal {#sketch.horiz icon=horizontal}
+
+Makes lines level, or puts two points at the same height. Select one or more lines, or two points.
+
+#### Vertical {#sketch.vert icon=vertical}
+
+Makes lines upright, or puts two points above each other. Select one or more lines, or two points.
+
+#### Symmetric {#sketch.symmetric icon=symmetric}
+
+Keeps two items at the same distance on both sides of a line.
+
+Select two points, two lines or two circles, then the line between them.
+
+## 3D Model tab {#modeling}
+
+Commands in the **3D Model** tab create bodies or change them. Every step is added to the [history](#history) in the model browser, where you can change it later.
+
+### Create solids {#create}
+
+Extrude, Revolve, Sweep and Coil ask for the **Result**: make a new body, join it to a body, cut it from a body, or keep only the overlap with a body.
+
+#### Box {#boxButton add:box icon=box}
+
+Adds a block of 40 × 40 × 30 mm beside the model.
+
+To change its size, double-click it in the model browser.
+
+#### Cylinder {#cylinderButton add:cylinder icon=cylinder}
+
+Adds a cylinder with a radius of 18 mm and a height of 45 mm beside the model.
+
+To change its size, double-click it in the model browser.
+
+#### Sphere {#add:sphere icon=sphere}
+
+Adds a ball beside the model. It is in the **Add** menu of Tablet mode.
+
+#### Extrude {#extrudeButton mini.model.extrude model.extrude edit.extrude edit.extrude_sketch icon=extrude}
+
+Pulls a sketch into a solid. With a flat face selected, it moves that face instead.
+
+- **Extent:** a distance, through everything, to the next face, or to a face you choose.
+- **Direction:** one way or both ways. If you choose a cut for a sketch on a face, the direction turns into the body for you.
+- **Taper:** a positive angle makes the shape narrower towards its end.
+
+If a face is selected and you want to extrude a sketch, press **Esc** first.
+
+#### Revolve {#revolveButton model.revolve icon=revolve}
+
+Turns a sketch around one of its axes or lines, up to 360°.
+
+Without a sketch, it turns a rectangle of the size you type.
+
+#### Sweep {#sweepButton model.sweep icon=sweep}
+
+Moves a sketch along a path. The path is an open sketch or a chain of edges.
+
+Without a sketch, it makes a round bar along a curved path.
+
+#### Loft {#loftButton model.loft icon=loft}
+
+Blends two or more sketches into one solid, in the order of the list.
+
+Drag the sketches in the list to change the order. Another sketch can guide the shape as a centerline. Without a sketch, it makes a solid between two circles.
+
+#### Rib {#ribButton model.rib icon=rib}
+
+Adds a thin supporting wall from an open sketch line.
+
+Without a sketch, it adds a straight wall that stands on a flat face.
+
+#### Coil {#coilButton model.coil icon=coil}
+
+Winds a sketch around an axis, for example for a spring. It needs a sketch.
+
+Set the pitch, the number of turns and the taper.
+
+#### Emboss {#embossButton model.emboss icon=emboss}
+
+Raises or engraves a sketch or text on a flat or round face. It needs a sketch.
+
+### Refine a solid {#modify}
+
+#### Hole {#holeButton mini.model.hole model.hole icon=hole}
+
+Drills a hole into a flat face, or at every point of a sketch.
+
+It makes simple, counterbored and countersunk holes, and clearance holes for metric screws from M1 to M24. A hole on a face starts at the center of the face. Move it with the two offsets in the panel. To drill several holes at once, draw a sketch with points and set **Place** to **At the points of a sketch**.
+
+#### Fillet {#filletButton mini.model.fillet model.fillet edit.fillet icon=fillet}
+
+Rounds edges. Select one or more edges, or a face to use all its edges.
+
+The radius can change along the edge.
+
+#### Chamfer {#chamferButton mini.model.chamfer model.chamfer edit.chamfer icon=chamfer}
+
+Bevels one or more edges.
+
+Set one distance, two distances, or a distance and an angle.
+
+#### Shell {#shellButton model.shell edit.shell icon=shell}
+
+Hollows a body out and leaves the selected faces open.
+
+The walls go inside or outside the shape. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes.
+
+#### Draft {#draftButton model.draft icon=draft}
+
+Tilts a flat side face by an angle, so that a molded part comes out of its mold.
+
+#### Tilt Face {#edit.tilt_face icon=draft}
+
+Turns a flat face about its middle by an angle. It is in the list of a selected face in Tablet mode.
+
+Drag one of the round arrows, or tap its value and type the angle.
+
+#### Thread {#threadButton model.thread icon=thread}
+
+Notes an ISO or ANSI thread on a round face.
+
+Turn on **Cut the thread into the solid** to model it.
+
+#### Direct {#directEditButton model.offset_face edit.offset icon=offset-face}
+
+Moves a flat or round face in or out by a distance.
+
+Select the face, start the command and type the distance. A negative distance pushes the face in.
+
+#### Delete Face {#deleteFaceButton model.delete_heal tablet.delete_face icon=delete-face}
+
+Removes the selected faces and closes the gap. Use it to take away a hole or a fillet.
+
+### Change whole bodies {#bodies}
+
+#### Combine {#combineButton model.combine icon=union}
+
+Joins other bodies to one body, cuts them away from it, or keeps only the overlap.
+
+#### Split Body {#splitBodyButton model.split_body icon=split-body}
+
+Cuts a body in two at a plane, a flat face, a work plane or a sketch. Keep both halves or one.
+
+#### Move Body {#moveBodyButton model.move_body edit.move_body icon=move-body}
+
+Shifts a body in X, Y and Z, and turns it around an axis.
+
+In Tablet mode, double-tap a body. Drag a straight arrow to shift it, or a round arrow to turn it.
+
+#### Scale Body {#scaleBodyButton model.scale_body edit.scale_body icon=scale}
+
+Makes a body larger or smaller around a point.
+
+### Work planes, axes and points {#work-features}
+
+Work features are references for other commands. They appear in the model browser and are not drawn in the 3D view.
+
+#### Work Plane {#workPlaneButton model.work_plane icon=work-plane}
+
+Adds a helper plane that can carry a sketch, a mirror or a split.
+
+#### Work Axis {#workAxisButton model.work_axis icon=work-axis}
+
+Adds a helper axis that can carry a circular pattern.
+
+#### Work Point {#workPointButton model.work_point icon=work-point}
+
+Adds a helper point as a reference for other commands.
+
+### Repeat and mirror {#pattern}
+
+Set **Repeat** to **The whole body**, or to **Chosen features** to repeat only some holes or other features. The copies become part of the same body.
+
+#### Rectangular Pattern {#rectangularPatternButton model.pattern_rect icon=pattern-rect}
+
+Repeats a body or features in rows and columns, along X, Y, Z or an edge.
+
+#### Circular Pattern {#circularPatternButton model.pattern_circ icon=pattern-circ}
+
+Repeats a body or features around X, Y, Z, a work axis or a round face.
+
+#### Mirror {#mirrorButton model.mirror icon=mirror}
+
+Mirrors a body or features across a main plane, a work plane or a flat face.
+
+#### Along Path {#pathPatternButton model.pattern_path icon=pattern-path}
+
+Repeats a body or features along a sketch or edges. The start of the path stands for the original.
+
+#### At Points {#sketchPatternButton model.pattern_sketch icon=pattern-sketch}
+
+Repeats a body or features at the points of a sketch. The first point stands for the original.
+
+### Surfaces {#surfaces}
+
+Surfaces have no thickness. The **Surface** group builds them and turns them into solids.
+
+#### Patch {#patchButton icon=boundary-patch}
+
+Makes a surface inside the outline of a face or a round edge. Select the face or edge first.
+
+#### Stitch {#stitchButton icon=stitch}
+
+Joins all surfaces in the document that meet. A closed set becomes a solid.
+
+#### Thicken {#thickenButton icon=thicken}
+
+Makes a solid of the thickness you type from a face. Select the face first.
+
+#### Loft Surface {#loftSurfaceButton icon=loft-surface}
+
+Makes a surface between two circles, without a solid.
+
+#### Extend Surface {#extendButton icon=extend-surface}
+
+Makes a surface that is larger than a flat face on every side. Select the face first.
+
+#### Trim Surface {#trimButton icon=trim-surface}
+
+Cuts away the part of a surface that lies inside a solid body. Select the surface first, then choose the body.
+
+## Changing the history {#history}
+
+The model browser lists every feature in the order it was made. SPARK3D rebuilds the model from this list, so you can change an early step and the later steps follow.
+
+| To do this | Do this |
+| --- | --- |
+| Change a feature | Double-click it. The panel opens with its values |
+| Rename it | Select it and press **F2** |
+| Turn it off for now | Right-click it and choose **Suppress Feature**. Choose it again to bring the feature back |
+| Delete it | Select it and press **Delete**. SPARK3D asks before it deletes other features that need it |
+| Change the order | Drag it to another place in the list |
+| Go back to an earlier state | Drag **End of Part** up. New features go in at that place |
+| Return to the full model | Right-click **End of Part** and choose **Move to the End** |
+
+To remove a body, delete the feature that made it.
+
+![The model browser with End of Part placed after Extrude1. Fillet1 and Hole1 are grey below it, and the 3D view shows the plate without them.](images/history-rolled-back.png)
+
+If later features no longer fit after a change, SPARK3D asks whether to keep the change anyway. Features that fail get a warning sign. Point at one to see the reason.
+
+#### Edit Feature {#mini.model.edit_feature model.edit_feature icon=edit-feature}
+
+Opens the panel of the feature that made the selected face or edge, so that you can change its values.
+
+You can also double-click the feature in the model browser.
+
+## Manage tab {#manage}
+
+#### Parameters {#parametersButton propertiesAction icon=parameters}
+
+Opens the table of named values. Number fields and sketch dimensions can use them.
+
+1. Click **Add**, then type a name such as `width` and a formula such as `2 * (20 + 10)`. The value appears next to it.
+2. Type the name in any number field, on its own or in a formula such as `width / 2`.
+
+When you change a parameter, everything that uses it follows. Parameters are saved with the document.
+
+#### Export STL {#exportStlButton exportStlAction file.export_stl icon=export-stl}
+
+Saves all bodies as an STL file for 3D printing.
+
+#### Export STEP {#exportStepButton exportStepAction file.export_step icon=export-step}
+
+Saves all bodies as a STEP file, which other CAD programs can open.
+
+## Material and checks {#checks}
+
+#### Material {#materialChoice icon=material}
+
+Sets the material of the whole document. It decides the mass and which finishes you can choose.
+
+The material is also printed on drawings and parts lists.
+
+| Material | Density (kg/m³) |
+| --- | --- |
+| Generic | 1,000 |
+| Polycarbonate | 1,200 |
+| Clear Glass | 2,500 |
+| Aluminum 6061 | 2,700 |
+| Steel, Mild | 7,850 |
+| Stainless Steel | 8,000 |
+
+#### Measure {#measureButton tools.measure icon=measure}
+
+Shows the size of the selected faces, edges and bodies. With two items, it also shows the distance and the angle between them.
+
+1. Start the command. On the desktop it is in the **Inspect** tab. In Tablet mode it is at the bottom of the screen.
+2. Select one or more items. A line in the 3D view shows the shortest distance between two items.
+3. Close the panel to stop.
+
+The distance is the shortest one between the two items. Measuring does not change the model.
+
+#### Check Model {#validateButton icon=validate}
+
+Checks the solids for faults in their geometry.
+
+It is in the **Inspect** tab. The result appears in the status bar.
+
+## Assemble tab {#assemblies}
+
+An assembly is a document with more than one body.
+
+#### Place {#placeButton asm.place icon=insert-component}
+
+Adds a standard block or pin at the position you type.
+
+You cannot place your own files yet.
+
+#### Content Center {#fastenerButton icon=fastener}
+
+Adds an ISO or ANSI hex bolt, socket head cap screw, hex nut or flat washer.
+
+Select a flat face first to place the fastener on it.
+
+#### Constrain {#constrainButton asm.align icon=constrain}
+
+Moves one body so that two flat faces meet (Mate), point the same way (Flush) or stand at an angle (Angle).
+
+The dialog lists the faces by name. Choose the face that stays and the face that moves. If you select the face that stays before you open the dialog, it is filled in for you.
+
+#### Joint {#jointButton asm.joint icon=joint}
+
+Connects two bodies at two flat faces or two round faces: Rigid, Rotational, Slider or Cylindrical.
+
+Choose the face that stays and the face that moves, then set how far the body slides or turns.
+
+#### Interference {#interferenceButton icon=interference}
+
+Lists which bodies overlap or touch.
+
+#### Bill of Materials {#bomButton icon=bill-of-materials}
+
+Lists every body with its volume and mass. The mass depends on the [material](#materialChoice).
+
+## Sheet Metal tab {#sheet-metal}
+
+Start with a face, add a flange or a hem, then unfold it. Add the flange or hem before holes and other features. A sheet with a hole or another extra feature cannot be unfolded, because the flat pattern would leave it out.
+
+![A sheet with one flange bent up at its end, and the Sheet Metal tab above it.](images/sheet-metal.png)
+
+#### Sheet Metal Face {#sheetFaceButton icon=sheet-face}
+
+Makes a flat sheet, the start of a sheet metal part.
+
+Type the width, length, thickness, bend radius and K-factor. The K-factor describes how the material stretches in a bend.
+
+#### Flange {#sheetFlangeButton icon=sheet-flange}
+
+Bends a wall up at the end of a sheet. Set its height and the bend angle.
+
+A part can have one flange or one hem.
+
+#### Hem {#sheetHemButton icon=sheet-hem}
+
+Folds the end of a sheet back on itself. Set its length and the gap.
+
+A part can have one flange or one hem.
+
+#### Flat Pattern {#flatPatternButton icon=flat-pattern}
+
+Shows the unfolded size of a sheet metal part and the values of its bend.
+
+#### Export DXF {#flatPatternDxfButton icon=export-dxf}
+
+Saves the flat pattern at full size as a DXF file for a cutting machine.
+
+## Simulate tab {#simulate}
+
+#### Mesh {#meshButton icon=mesh}
+
+Divides a body into small elements and saves them for a simulation program.
+
+Set the element size, then choose an INP file for CalculiX or an MSH file for OpenFOAM. SPARK3D cannot run the simulation yet.
+
+#### Stress Field {#stressFieldButton icon=stress}
+
+Will show the stresses from a simulation in color. It is not available yet, because SPARK3D cannot load results.
+
+## Drawing tab {#drawings}
+
+**Export PDF** makes a drawing sheet. The other buttons only report numbers and do not add views to the sheet.
+
+#### Base Views {#baseViewsButton icon=base-views}
+
+Projects the model to the front and reports how many edges are visible and hidden. It does not add a view to the drawing.
+
+The numbers appear in the status bar.
+
+#### Section {#drawingSectionButton icon=drawing-section}
+
+Cuts the model at a height and reports how many edges are visible. It does not add a view to the drawing.
+
+The number appears in the status bar.
+
+#### Detail {#detailViewButton icon=detail-view}
+
+Enlarges the middle of the front view and reports how many edges are visible. It does not add a view to the drawing.
+
+The number appears in the status bar.
+
+#### Drawing Dimension {#drawingDimensionButton icon=drawing-dimension}
+
+Shows the overall width, depth and height of the model.
+
+#### Export Drawing {#exportDrawingButton icon=export-pdf}
+
+Saves a PDF sheet with the front view, the overall width and height, and a title block.
+
+The title block has the material, date and scale. SPARK3D picks the largest standard scale that fits.
+
+## Presentation tab {#presentation}
+
+This tab makes assembly instructions with one step for each body. The exported files list the steps in the order in which the bodies were made, not in the order that Storyboard proposes.
+
+#### Storyboard {#storyboardButton icon=storyboard}
+
+Proposes an order in which the parts can be put together without colliding.
+
+#### MBOM / BOP {#mbomButton icon=process-plan}
+
+Lists the parts to make and the assembly steps. MBOM is the manufacturing bill of materials and BOP the bill of process.
+
+#### Export HTML {#exportHtmlButton icon=export-html}
+
+Saves the assembly instructions as a web page.
+
+#### Export Instructions as PDF {#exportPdfButton icon=export-pdf}
+
+Saves the assembly instructions as a PDF file.
+
+## Files {#files}
+
+SPARK3D documents end in `.spark3d`. They keep the feature history, sketches, parameters and material. SPARK3D holds one document at a time.
+
+#### File menu {#fileButton tablet.file icon=folder}
+
+Holds the commands that start, open, save and export a document.
+
+#### New {#newButton file.new icon=new}
+
+Starts a new part or assembly, or makes a drawing or presentation of the current model.
+
+SPARK3D asks about unsaved changes before it starts a new part or assembly.
+
+#### New Part {#newPartAction menu.newPart homeNewPart icon=new-part}
+
+Starts an empty document in the **3D Model** tab.
+
+SPARK3D asks about unsaved changes first.
+
+#### New Assembly {#newAssemblyAction menu.newAssembly homeNewAssembly icon=new-assembly}
+
+Starts an empty document in the **Assemble** tab.
+
+SPARK3D asks about unsaved changes first.
+
+#### New Drawing {#newDrawingAction menu.newDrawing icon=new-drawing}
+
+Opens the **Drawing** tab, which works with the current model.
+
+#### New Presentation {#newPresentationAction menu.newPresentation icon=new-presentation}
+
+Opens the **Presentation** tab, which works with the current model.
+
+#### Open {#openButton openAction homeOpen file.open icon=open}
+
+Opens a `.spark3d` document, or a STEP, IGES or BREP file from another CAD program.
+
+An imported file opens as solid bodies without their history. Saving it creates a new `.spark3d` file and leaves the original alone.
+
+#### Save {#saveButton saveAction file.save icon=save}
+
+Saves the document. An open sketch is finished first.
+
+#### Save As {#saveAsAction file.save_as icon=save-as}
+
+Saves the document under a new name or in another folder.
+
+### Which file to export {#export}
+
+| You need | Where to click | File |
+| --- | --- | --- |
+| 3D printing | **File > Export STL** | STL |
+| Another CAD program | **File > Export STEP** | STEP |
+| A printed drawing | **Drawing** tab, **Export PDF** | PDF |
+| A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
+| Assembly instructions | **Presentation** tab, **Export HTML** or **Export PDF** | HTML or PDF |
+| A mesh for simulation | **Simulate** tab, **Mesh** | INP for CalculiX, MSH for OpenFOAM |
+
+Exports contain every body in the document, except a flat pattern or a mesh, which is made from one body.
+
+## Tablet mode {#tablet}
+
+Tablet mode is a layout for a touchscreen or pen. The model fills the screen, and the tools are in floating panels. Click the button at the top right corner of the desktop window, or press **Ctrl+Tab**. Your model stays the same. Tap **Desktop** to go back.
+
+![Tablet mode with a side face of the plate selected. The tools for a face are listed at the left, and an arrow with a value of 0 mm is on the face.](images/tablet-mode.png)
+
+### Move around and select {#tablet-navigate}
+
+| To do this | Do this |
+| --- | --- |
+| Select a face or edge | Tap it |
+| Select a whole body | Double-tap it, or tap it in **Items** |
+| Turn the view | Drag with one finger |
+| Pan or zoom | Drag or pinch with two fingers |
+| See everything, or go to the home view | Tap **Fit** or **Home** |
+| Undo or redo | Swipe left or right with three fingers, or tap **Undo** or **Redo** |
+| See what an icon does | Press and hold it |
+
+Tap more faces or edges to select them together. Tap one again to take it out, or tap beside the model to clear the selection.
+
+### Change a face, edge or sketch {#tablet-edit}
+
+Tap a face, edge or sketch. The tools that fit appear at the left, and an arrow appears on the model.
+
+- **Drag the arrow** to see the change as you make it. Tap somewhere else to keep it.
+- **Type an exact size:** tap the value next to the arrow, type the number and tap **Done**.
+- **Use another tool:** tap it in the list, for example Shell, Hole or Chamfer.
+
+When you extrude a sketch that is on a face, outwards adds material and inwards cuts it away.
+
+### Draw a sketch {#tablet-draw}
+
+1. Tap **Sketch**, then a plane. To sketch on a face, tap the face first, then **Sketch** in its list.
+2. Choose a tool and draw with a finger or a pen. Once you use a pen, one finger moves the sketch instead of drawing.
+3. Tap **Done** to finish, or **Cancel** to leave without keeping the changes.
+
+The tools work as in Desktop mode.
+### Menus and panels {#tablet-menus}
+
+#### Add {#tablet.add icon=insert}
+
+Holds the box, cylinder, sphere, component and fastener.
+
+#### Construct menu {#tablet.construct icon=construct}
+
+Holds the [work planes, axes and points](#work-features).
+
+#### Transform {#tablet.transform icon=transform}
+
+Holds the [patterns and mirror](#pattern), and the commands that change whole bodies.
+
+#### Tools {#tablet.tools icon=tools}
+
+Holds the main modeling commands, such as Extrude, Revolve and Hole.
+
+#### More {#tablet.more icon=more}
+
+Holds everything else: assembly, sheet metal, surfaces, drawings, parameters and more.
+
+#### Items {#tablet.items icon=items}
+
+Lists the bodies and sketches. Tap one to select it, or tap the eye to hide or show a body.
+
+#### History {#tablet.history icon=history}
+
+Lists the steps of the model. Tap a step to change its numbers, its place or the step itself.
+
+#### Edit step {#tablet.edit_step icon=edit-feature}
+
+Opens the step again, with the values and items it was made with.
+
+#### Earlier {#tablet.step_earlier icon=move-earlier}
+
+Moves the step one place up in the history. A step cannot go before a step that it needs.
+
+#### Later {#tablet.step_later icon=move-later}
+
+Moves the step one place down in the history.
+
+#### Suppress {#tablet.suppress_step icon=suppress}
+
+Leaves the step out of the model without deleting it. Tap it again to bring the step back.
+
+#### End here {#tablet.end_here icon=end-of-part}
+
+Shows the model as it was after this step. New steps go in at this place.
+
+#### To the end {#tablet.to_the_end icon=end-of-part}
+
+Brings back all the steps after the place where the history ends now.
+
+#### Delete step {#tablet.delete_step icon=delete}
+
+Removes the step. SPARK3D asks before it deletes other steps that need it.
+
+#### Section plane {#tablet.section_plane icon=section-view}
+
+Chooses the plane of the section view: side, front, top, or the flat face that you select.
+
+#### Flip section {#tablet.section_flip icon=flip-direction}
+
+Shows the other half of the model in the section view.
+
+#### Section position {#tablet.section_position icon=section-view}
+
+Sets how far the plane of the section view is from its start. Tap it to type a number.
+
+#### Visualize {#tablet.visualize icon=appearance}
+
+Sets whether edges are shown, the material and the light.
+
+#### Show or hide a body {#tablet.toggle_body tablet.hide icon=hide}
+
+Hides a body so that you can see what is behind it, or shows it again. The body stays in the document.
+
+#### Isolate {#tablet.isolate icon=isolate}
+
+Hides every body except the selected one.
+
+Tap **Show all** to bring them back.
+
+#### Show all {#tablet.show_all icon=show}
+
+Shows every body that is hidden.
+
+## Keyboard shortcuts {#shortcuts}
+
+These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
+
+### Files and view
+
+| Shortcut | Command |
+| --- | --- |
+| F1 | Manual |
+| Ctrl+N, Ctrl+O, Ctrl+S | New, Open, Save |
+| Ctrl+Z, Ctrl+Y | Undo, Redo |
+| Ctrl+Tab | Switch between Desktop and Tablet mode |
+| Home | Zoom All |
+| F6, F5 | Home View, Previous View |
+| Page Up | Look At |
+| Shift+F3 | Zoom Window |
+| F2, F3, F4 (hold) | Pan, Zoom, Orbit |
+| Esc | Close the tool or panel, then clear the selection |
+
+### Modeling
+
+| Shortcut | Command |
+| --- | --- |
+| S | Start 2D Sketch |
+| E, R | Extrude, Revolve |
+| Ctrl+Shift+S, Ctrl+Shift+L | Sweep, Loft |
+| H, F, Ctrl+Shift+K | Hole, Fillet, Chamfer |
+| Shift+S, D | Shell, Draft |
+| O | Move a face |
+| Delete | Delete the selected faces or feature |
+| ], /, . | Work plane, work axis, work point |
+| Ctrl+Shift+R, Ctrl+Shift+O, Ctrl+Shift+M | Rectangular pattern, circular pattern, mirror |
+| M | Measure |
+| P, J, C | Place, Joint, Constrain |
+
+### In a sketch
+
+| Shortcut | Command |
+| --- | --- |
+| L, C, A, Shift+R | Line, Circle, Arc, Rectangle |
+| P | Project geometry |
+| D | Dimension |
+| X, O | Trim, Offset |
+| Delete | Delete the selection |
+| Esc | Stop the tool, clear the selection, then finish the sketch |
+
+## Solve common problems {#problems}
+
+| What you see | What to do |
+| --- | --- |
+| **OK** in a panel is grey | Fill in the field that still asks for a face, edge, body or value |
+| Extrude moves a face instead of using the sketch | Cancel, press **Esc** to clear the selection, then click Extrude again |
+| “Draw a sketch first” | Finish a sketch, then start the command again. Coil and Emboss always need one |
+| “Finish the sketch first” | Click **Finish Sketch** or **Cancel Sketch** |
+| “This contradicts the other constraints” | Delete a dimension or constraint that you no longer need, then try again |
+| “The constraints hold this in place” | Remove a constraint before you move or turn the selection |
+| “The cut does not touch the body” | Choose the other direction in the Extrude panel |
+| “The new shape does not touch the body” | Set **Result** to **New body** |
+| “The hole does not touch the body at this position” | Use smaller offsets from the center of the face |
+| Shell reports an invalid shape | Use a thinner wall, or move the holes apart. Walls must be thinner than half the gap between two holes |
+| A feature has a warning sign | Point at it to see the reason, then double-click it and pick its faces or edges again, or undo the last change |
+| New features appear in the middle of the history | Right-click **End of Part** and choose **Move to the End** |
+| “This part already has a flange or hem” | Delete the first one, or make a separate sheet |
+| “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update SPARK3D |
+
+## What SPARK3D cannot do yet {#limits}
+
+- Leave out single copies of a pattern.
+- Use only one region of a sketch. Extrude takes the whole sketch.
+- Split a face, or draw a curve from an equation.
+- Show work planes, axes and points in the 3D view.
+- Place your own files as parts in an assembly.
+- Add more than one flange or hem to a sheet metal part.
+- Make drawings with several views.
+- Run a simulation or show stress results. It can only export a mesh.
+- Undo a change after you open or start another document.
