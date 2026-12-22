@@ -757,6 +757,7 @@ if(TARGET spark3d::simulation_run)
         PRIVATE
             spark3d_compile_options
             spark3d::simulation_run
+            spark3d::generators
             GTest::gtest
             GTest::gtest_main
     )
