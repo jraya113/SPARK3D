@@ -4,6 +4,7 @@
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"
 #endif
+#include "rocket_panel.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/generators/library.hpp"
@@ -160,6 +161,13 @@ QString IconOf(const document::FeatureNode& feature) {
         return assembly::IsJoint(static_cast<document::ConstraintKind>(value)) ? QStringLiteral("joint")
                                                                                : QStringLiteral("constrain");
     }
+    case FeatureType::RocketNose: return QStringLiteral("nose-cone");
+    case FeatureType::RocketTube: return QStringLiteral("body-tube");
+    case FeatureType::RocketTransition: return QStringLiteral("rocket-transition");
+    case FeatureType::RocketFins: return QStringLiteral("rocket-fins");
+    case FeatureType::RocketMotorMount: return QStringLiteral("motor-mount");
+    case FeatureType::RocketLug: return QStringLiteral("launch-lug");
+    case FeatureType::RocketLoad: return QStringLiteral("parachute");
     case FeatureType::Component:
         if (const auto item = generators::ReadLibraryKey(feature.componentFile)) {
             const auto* family = generators::FindLibraryFamily(item->family);
@@ -286,6 +294,7 @@ void DesktopWorkspace::RefreshFromDocument() {
     if (exploded_.on) {
         ShowExploded();
     }
+    rocketPanel_->Refresh();
     if (selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
         OnSelectionChanged({}); // The selected body is gone.
     }

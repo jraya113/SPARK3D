@@ -3,6 +3,7 @@
 #include "frame_features.hpp"
 #include "generated_features.hpp"
 #include "mold_features.hpp"
+#include "rocket_features.hpp"
 #include "route_features.hpp"
 
 #include "sheet_metal_features.hpp"
@@ -1344,6 +1345,13 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Pipe:
     case FeatureType::Harness: return EvaluateRoute(f, context);
     case FeatureType::MoldSplit: return EvaluateMold(f, context);
+    case FeatureType::RocketNose:
+    case FeatureType::RocketTube:
+    case FeatureType::RocketTransition:
+    case FeatureType::RocketFins:
+    case FeatureType::RocketMotorMount:
+    case FeatureType::RocketLug:
+    case FeatureType::RocketLoad: return EvaluateRocketPart(f, context);
     default: return Fail("Not a shape operation");
     }
 }

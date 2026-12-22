@@ -74,6 +74,7 @@ struct PickField;
 struct RibbonItem;
 class FeatureForm;
 class Simulation;
+class RocketPanel;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
 /// - Quick access row and tabbed Ribbon toolbar, whose panels fold when space is short
@@ -159,6 +160,9 @@ private:
     void BuildSketchTab();
     void BuildAssembleTab();
     void BuildDesignTab();
+    void BuildRocketTab();
+    void BuildRocketPanel();
+    void OnRocketFlight();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
     void BuildRenderTab();
@@ -695,6 +699,9 @@ private:
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;
     QDockWidget* browserDock_ = nullptr;
+    QDockWidget* rocketDock_ = nullptr;
+    RocketPanel* rocketPanel_ = nullptr;
+    std::string savedRocketSetup_;
     QToolButton* homeTab_ = nullptr;
     QToolButton* activeDocTab_ = nullptr;
     QLabel* titleLabel_ = nullptr;

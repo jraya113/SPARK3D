@@ -87,6 +87,7 @@ public:
     /// A text of several lines.
     QPlainTextEdit* AddLines(const QString& name, const QString& label, const QString& value);
     QComboBox* AddChoice(const QString& name, const QString& label, const QStringList& items);
+    QPushButton* AddButton(const QString& name, const QString& text);
     /// Adds a text that the command fills in, such as a result.
     QLabel* AddNote(const QString& name);
     /// Adds a line that shows what is selected in the model. `current` returns its name, or

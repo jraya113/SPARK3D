@@ -86,6 +86,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     BuildRibbon();
     BuildStatusBarAndDocumentTabs();
     BuildModelBrowser();
+    BuildRocketPanel();
     BuildHomePage();
     BuildShortcuts();
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
@@ -111,6 +112,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildSheetMetalTab();
     BuildAssembleTab();
     BuildDesignTab();
+    BuildRocketTab();
     BuildInspectTab();
     BuildAnnotateTab();
     BuildManageTab();

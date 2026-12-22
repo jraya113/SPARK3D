@@ -1,0 +1,192 @@
+#include "spark3d/rocketry/aerodynamics.hpp"
+#include "spark3d/rocketry/mass_properties.hpp"
+#include "spark3d/rocketry/recovery.hpp"
+#include "spark3d/rocketry/rocket_flight.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace spark3d::rocketry {
+namespace {
+
+RocketDesign SmallRocket(double finSpan = 0.04) {
+    RocketDesign design;
+    design.name = "test";
+    BodySection nose;
+    nose.length = 0.08;
+    nose.aftRadius = 0.0125;
+    nose.wallThickness = 0.0015;
+    nose.density = 1050.0;
+    nose.shape = NoseShape::Ogive;
+    BodySection tube;
+    tube.length = 0.3;
+    tube.foreRadius = tube.aftRadius = 0.0125;
+    tube.wallThickness = 0.0005;
+    tube.density = 680.0;
+    design.body = {nose, tube};
+    FinSet fins;
+    fins.count = 3;
+    fins.thickness = 0.002;
+    fins.density = 170.0;
+    fins.outline = TrapezoidalFin(0.05, 0.03, 0.025, finSpan);
+    fins.position = 0.33;
+    design.fins = {fins};
+    design.masses = {{"chute", 0.008, 0.1, 0.05, 0.01, 0.0}};
+    design.motorAftPosition = 0.385;
+    design.motorMountDiameter = 0.0182;
+    return design;
+}
+
+/// Thrust in a simple shape, 10 newton seconds.
+Motor TestMotor() {
+    Motor motor;
+    motor.name = "C5";
+    motor.diameter = 0.018;
+    motor.length = 0.07;
+    motor.propellantMass = 0.012;
+    motor.totalMass = 0.024;
+    motor.curve = {{0.0, 0.0}, {0.1, 14.0}, {0.3, 14.0}, {0.4, 4.8}, {1.8, 4.8}, {1.9, 0.0}};
+    return motor;
+}
+
+RocketFlight Launch(const RocketDesign& design, const RocketLaunch& launch) {
+    EXPECT_TRUE(design.Problems().empty());
+    auto flight = FlyRocket(design, TestMotor(), launch);
+    EXPECT_TRUE(flight) << flight.error;
+    EXPECT_TRUE(flight.value.problem.empty()) << flight.value.problem;
+    return flight.value;
+}
+
+double DragArea(double diameter, double coefficient) {
+    return coefficient * std::numbers::pi / 4.0 * diameter * diameter;
+}
+
+TEST(RocketFlight, StraightUpMatchesTheQuickEstimate) {
+    const auto design = SmallRocket();
+    const auto quick = EstimateVerticalFlight(design, TestMotor());
+    const auto flight = Launch(design, {});
+    EXPECT_TRUE(flight.liftsOff);
+    EXPECT_NEAR(flight.apogee, quick.apogee, 0.005 * quick.apogee);
+    EXPECT_NEAR(flight.apogeeTime, quick.timeToApogee, 0.05);
+    EXPECT_NEAR(flight.maxSpeed, quick.maxSpeed, 0.005 * quick.maxSpeed);
+    EXPECT_NEAR(flight.railExitSpeed, quick.railExitSpeed, 0.1);
+    // It may glide a little as it turns over at the top, but goes up straight.
+    const auto top = flight::SampleAt(flight.record, flight.apogeeTime);
+    EXPECT_LT(std::hypot(top.position.x, top.position.y), 1.0);
+    EXPECT_LT(flight.LandingDistance(), 0.05 * flight.apogee);
+}
+
+TEST(RocketFlight, ParachuteSetsTheLandingSpeedAndTheWindTheDrift) {
+    const auto design = SmallRocket();
+    RocketLaunch launch;
+    launch.parachuteDragArea = DragArea(0.3, 0.8);
+    launch.windSpeed = 3.0;
+    launch.windFrom = 270.0; // From the west
+    const auto flight = Launch(design, launch);
+    const double landing = EmptyMass(design).mass + 0.012;
+    ASSERT_TRUE(flight.landingTime);
+    ASSERT_TRUE(flight.ejectionTime);
+    EXPECT_NEAR(*flight.ejectionTime, flight.apogeeTime, 0.01);
+    const double down = DescentSpeed(landing, 0.3, 0.8);
+    EXPECT_NEAR(flight.landingSpeed, std::hypot(down, 3.0), 0.1);
+    // It turns into the wind on the way up, and then drifts with it.
+    const auto top = flight::SampleAt(flight.record, flight.apogeeTime);
+    EXPECT_GT(top.position.y, 2.0) << "west of the pad";
+    EXPECT_NEAR(flight.landingEast, -top.position.y + 3.0 * (*flight.landingTime - flight.apogeeTime),
+                0.1 * flight.LandingDistance());
+    EXPECT_NEAR(flight.landingNorth, 0.0, 1.0);
+}
+
+TEST(RocketFlight, TiltedRailSendsItThatWay) {
+    RocketLaunch launch;
+    launch.railTilt = 10.0;
+    launch.railDirection = 90.0; // East
+    const auto flight = Launch(SmallRocket(), launch);
+    EXPECT_GT(flight.landingEast, 30.0);
+    EXPECT_NEAR(flight.landingNorth, 0.0, 1.0);
+    const auto straight = Launch(SmallRocket(), {});
+    EXPECT_LT(flight.apogee, straight.apogee);
+    // Falls nose first, faster than under a parachute.
+    EXPECT_GT(flight.landingSpeed, 20.0);
+}
+
+TEST(RocketFlight, UnstableRocketTumbles) {
+    auto design = SmallRocket(0.006);
+    const RocketAerodynamics air(design);
+    auto loaded = EmptyMass(design);
+    loaded.Add(CylinderMass(0.024, 0.315, 0.07, 0.009));
+    ASSERT_LT(StabilityMargin(air, loaded.centerOfGravity), 0.0);
+    RocketLaunch launch;
+    launch.windSpeed = 2.0;
+    const auto tumbling = Launch(design, launch);
+    const auto stable = Launch(SmallRocket(), launch);
+    EXPECT_GT(tumbling.maxAngleOfAttack, 60.0);
+    EXPECT_LT(stable.maxAngleOfAttack, 15.0);
+    EXPECT_LT(tumbling.apogee, 0.6 * stable.apogee);
+}
+
+TEST(RocketFlight, FastRocketDoesNotSwingUp) {
+    auto design = SmallRocket(0.025);
+    design.masses[0].mass = 0.03;
+    Motor strong = TestMotor();
+    strong.propellantMass = 0.025;
+    strong.totalMass = 0.045;
+    for (auto& point : strong.curve) {
+        point.thrust *= 6.0;
+    }
+    RocketLaunch launch;
+    launch.windSpeed = 3.0;
+    const auto flight = FlyRocket(design, strong, launch);
+    ASSERT_TRUE(flight) << flight.error;
+    EXPECT_GT(flight.value.maxMach, 1.0);
+    // The wind tilts it as it leaves the rail, and never again as much.
+    for (const auto& sample : flight.value.record) {
+        if (sample.time > 1.0 && sample.time < flight.value.burnoutTime + 1.0) {
+            EXPECT_LT(std::hypot(sample.turnRate.y, sample.turnRate.z), 0.2) << sample.time;
+        }
+    }
+}
+
+TEST(RocketFlight, EjectionFollowsTheDelayOfTheMotor) {
+    RocketLaunch launch;
+    launch.parachuteDragArea = DragArea(0.3, 0.8);
+    launch.ejectionDelay = 1.0;
+    const auto early = Launch(SmallRocket(), launch);
+    ASSERT_TRUE(early.ejectionTime);
+    EXPECT_NEAR(*early.ejectionTime, TestMotor().BurnTime() + 1.0, 0.01);
+    EXPECT_GT(early.ejectionSpeed, 20.0);
+    EXPECT_LT(early.apogee, Launch(SmallRocket(), {}).apogee);
+}
+
+TEST(RocketFlight, RecordRunsFromIgnitionToTheGround) {
+    const auto flight = Launch(SmallRocket(), {});
+    ASSERT_GT(flight.record.size(), 100U);
+    EXPECT_DOUBLE_EQ(flight.record.front().time, 0.0);
+    EXPECT_NEAR(flight.record.back().time, *flight.landingTime, 1e-9);
+    EXPECT_TRUE(std::ranges::is_sorted(flight.record, {}, &flight::FlightSample::time));
+    for (std::size_t i = 1; i < flight.record.size(); ++i) {
+        const auto& a = flight.record[i - 1];
+        const auto& b = flight.record[i];
+        EXPECT_LT(std::abs(b.position.z - a.position.z), 5.0) << b.time;
+    }
+    // The nose points up at the start.
+    const auto nose = flight::Rotate(flight.record.front().attitude, {1.0, 0.0, 0.0});
+    EXPECT_NEAR(nose.z, 1.0, 1e-6);
+}
+
+TEST(RocketFlight, WeakMotorStaysOnThePadAndBadSettingsAreRefused) {
+    auto design = SmallRocket();
+    design.masses[0].mass = 5.0;
+    const auto heavy = FlyRocket(design, TestMotor(), {});
+    ASSERT_TRUE(heavy);
+    EXPECT_FALSE(heavy.value.liftsOff);
+    RocketLaunch flat;
+    flat.railTilt = 85.0;
+    EXPECT_FALSE(FlyRocket(SmallRocket(), TestMotor(), flat));
+}
+
+} // namespace
+} // namespace spark3d::rocketry

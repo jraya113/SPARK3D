@@ -1,0 +1,23 @@
+#pragma once
+
+#include <vector>
+
+namespace spark3d::rocketry {
+
+/// What rocket parts are usually made of.
+struct RocketMaterial {
+    const char* name = "";
+    double density = 0.0; ///< In kilograms per cubic meter.
+};
+
+/// Saved documents hold a place in this list, so append new entries and never reorder them.
+/// The densities are typical values. Weigh a part to know better.
+[[nodiscard]] const std::vector<RocketMaterial>& RocketMaterials();
+
+/// The places of materials that commands start with.
+inline constexpr int kCardboard = 0;
+inline constexpr int kBalsa = 1;
+inline constexpr int kPlywood = 2;
+inline constexpr int kPolystyrene = 3;
+
+} // namespace spark3d::rocketry

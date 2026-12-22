@@ -4,6 +4,7 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "render_settings.hpp"
+#include "rocket_panel.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 
@@ -33,6 +34,7 @@ constexpr const char* kWiring = "wiring";
 constexpr const char* kView = "view";
 constexpr const char* kSheet = "parameterSheet";
 constexpr const char* kExploded = "explodedView";
+constexpr const char* kRocketFlight = "rocketFlight";
 
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
@@ -44,7 +46,8 @@ QString DocumentFilter() {
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterial_ != savedMaterial_ ||
            activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ || wiring_ != savedWiring_ || sheetPath_ != savedSheetPath_ ||
-           *render_ != *savedRender_ || exploded_.ToText() != savedExploded_ || documentView_ != savedDocumentView_ || SimulationIsModified() ||
+           rocketPanel_->SetupText() != savedRocketSetup_ || *render_ != *savedRender_ || exploded_.ToText() != savedExploded_ ||
+           documentView_ != savedDocumentView_ || SimulationIsModified() ||
            SketchHasChanges();
 }
 
@@ -59,6 +62,7 @@ void DesktopWorkspace::MarkSaved() {
     savedDocumentView_ = documentView_;
     savedSheetPath_ = sheetPath_;
     savedRender_ = render_;
+    savedRocketSetup_ = rocketPanel_->SetupText();
     savedExploded_ = exploded_.ToText();
     UpdateDocumentTitle();
 }
@@ -108,6 +112,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     viewLock_.reset();
     ChangeDocumentView(NewDocumentView(viewOptions_));
     RestoreMaterial({});
+    rocketPanel_->SetSetupText({});
     documentPath_.clear();
     returnTo_.clear();
     exploded_ = {};
@@ -173,6 +178,9 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     }
     if (documentView_ != DocumentView{}) {
         state.properties[kView] = Serialize(documentView_);
+    }
+    if (const auto flight = rocketPanel_->SetupText(); !flight.empty()) {
+        state.properties[kRocketFlight] = flight;
     }
     const QString sheet = SheetBeside(file);
     if (!sheet.isEmpty()) {
@@ -278,6 +286,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     const QString view = property(kView);
     ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
     const QString unknownMaterial = RestoreMaterial(state.value);
+    rocketPanel_->SetSetupText(property(kRocketFlight).toStdString());
     documentName_ = info.completeBaseName();
     returnTo_.clear();
     exploded_ = ExplodedView::FromText(property(kExploded));

@@ -1,0 +1,399 @@
+#include "spark3d/document/document_file.hpp"
+#include "spark3d/document/document_session.hpp"
+#include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/rocket_parts.hpp"
+#include "spark3d/generators/rocket_shapes.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/rocketry/aerodynamics.hpp"
+#include "spark3d/rocketry/flight_setup.hpp"
+#include "spark3d/rocketry/parts_catalog.hpp"
+#include "spark3d/rocketry/mass_properties.hpp"
+#include "spark3d/rocketry/recovery.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <map>
+#include <numbers>
+#include <string>
+
+namespace {
+
+using namespace spark3d;
+using document::DocumentSession;
+using document::FeatureNode;
+using document::FeatureType;
+using kernel::KernelAdapter;
+using rocketry::NoseShape;
+namespace param = document::param;
+
+constexpr double kPi = std::numbers::pi;
+
+class RocketPartTest : public ::testing::Test {
+protected:
+    document::CommandResult Try(FeatureType type, const std::string& joins,
+                                std::map<std::string, double> values, const char* name = "Part") {
+        FeatureNode f;
+        f.type = type;
+        f.name = name;
+        f.toolBodyId = joins;
+        f.parameters = std::move(values);
+        for (const auto& [key, value] : f.parameters) {
+            EXPECT_TRUE(document::IsKnownParameter(type, key)) << key;
+        }
+        return session.AddFeature(f);
+    }
+    std::string Add(FeatureType type, const std::string& joins, std::map<std::string, double> values = {},
+                    const char* name = "Part") {
+        const auto result = Try(type, joins, std::move(values), name);
+        EXPECT_TRUE(result.ok) << result.error;
+        EXPECT_TRUE(session.ValidateAll());
+        return result.affectedBodyIds.empty() ? std::string() : result.affectedBodyIds.front();
+    }
+    /// A small rocket for 18 mm motors.
+    void AddRocket() {
+        nose = Add(FeatureType::RocketNose, {}, {{param::kDiameter, 25.0}, {param::kLength, 80.0}}, "Nose");
+        tube = Add(FeatureType::RocketTube, nose, {{param::kLength, 250.0}}, "Tube");
+        Add(FeatureType::RocketFins, tube, {}, "Fins");
+        Add(FeatureType::RocketMotorMount, tube, {}, "Mount");
+        Add(FeatureType::RocketLug, tube, {}, "Lug");
+        Add(FeatureType::RocketLoad, tube, {{param::kMass, 6.0}, {param::kCanopy, 300.0}}, "Parachute");
+    }
+    kernel::BoundingBox Bounds(const std::string& body) const {
+        for (const auto& b : session.ListBodies()) {
+            if (b.id == body) {
+                return b.bounds;
+            }
+        }
+        ADD_FAILURE() << "there is no " << body;
+        return {};
+    }
+    std::string FeatureNamed(const std::string& name) const {
+        for (const auto& f : session.ListFeatures()) {
+            if (f.name == name) {
+                return f.id;
+            }
+        }
+        return {};
+    }
+
+    DocumentSession session;
+    std::string nose;
+    std::string tube;
+};
+
+/// Volume by slices, which does not trust the solid modeler with curved outlines.
+double SlicedVolume(const kernel::Shape& shape, double bottom, double top) {
+    constexpr int kSlices = 16;
+    const double height = (top - bottom) / kSlices;
+    double volume = 0.0;
+    for (int i = 0; i < kSlices; ++i) {
+        const double z = bottom + (i + 0.5) * height;
+        const auto slab = KernelAdapter::MakeCylinder(500.0, 0.01, {{0, 0, z - 0.005}, {0, 0, 1}});
+        const auto piece = KernelAdapter::Boolean(shape, slab.value, kernel::BooleanOp::Common);
+        volume += KernelAdapter::ComputeVolume(piece.value).value / 0.01 * height;
+    }
+    return volume;
+}
+
+TEST(RocketShapes, EveryNoseHasTheVolumeThatItsWeightIsCalculatedFrom) {
+    for (const auto shape : {NoseShape::Conical, NoseShape::Ogive, NoseShape::Ellipsoid, NoseShape::PowerSeries,
+                             NoseShape::ParabolicSeries, NoseShape::HaackSeries}) {
+        for (const double wall : {0.0015, 0.0125}) {
+            rocketry::BodySection s;
+            s.length = 0.08;
+            s.aftRadius = 0.0125;
+            s.wallThickness = wall;
+            s.density = 1.0;
+            s.shape = shape;
+            s.shapeParameter = document::UsualShapeParameter(shape);
+            const auto solid = generators::MakeRocketSection(s);
+            ASSERT_TRUE(solid) << solid.error;
+            ASSERT_TRUE(KernelAdapter::Validate(solid.value).isValid);
+            rocketry::RocketDesign design;
+            design.body = {s};
+            const double expected = 1.0e9 * rocketry::EmptyMass(design).mass;
+            EXPECT_NEAR(SlicedVolume(solid.value, -80.0, 0.0), expected, 0.015 * expected)
+                << static_cast<int>(shape) << " wall " << wall;
+        }
+    }
+}
+
+TEST(RocketShapes, TransitionKeepsShouldersOnBothSides) {
+    rocketry::BodySection s;
+    s.length = 0.04;
+    s.foreRadius = 0.0125;
+    s.aftRadius = 0.02;
+    s.wallThickness = 0.001;
+    const auto solid = generators::MakeRocketSection(s, {0.015, 0.0119}, {0.01, 0.0194});
+    ASSERT_TRUE(solid) << solid.error;
+    const auto box = KernelAdapter::ComputeBoundingBox(solid.value).value;
+    EXPECT_NEAR(box.max.z, 15.0, 1e-3);
+    EXPECT_NEAR(box.min.z, -50.0, 1e-3);
+    EXPECT_NEAR(box.max.x, 20.0, 1e-3);
+    // Open from end to end
+    const auto rod = KernelAdapter::MakeCylinder(10.8, 100.0, {{0, 0, -70}, {0, 0, 1}});
+    const auto common = KernelAdapter::Boolean(solid.value, rod.value, kernel::BooleanOp::Common);
+    EXPECT_LT(common ? KernelAdapter::ComputeVolume(common.value).value : 0.0, 1e-6);
+}
+
+TEST(RocketShapes, ShortAndSolidPiecesAreMade) {
+    rocketry::BodySection s;
+    s.length = 0.003;
+    s.foreRadius = 0.02;
+    s.aftRadius = 0.01;
+    for (const double wall : {0.001, 0.02}) {
+        s.wallThickness = wall;
+        const auto solid = generators::MakeRocketSection(s);
+        ASSERT_TRUE(solid) << solid.error;
+        EXPECT_TRUE(KernelAdapter::Validate(solid.value).isValid);
+    }
+    s.aftRadius = 0.0; // Closed at the back
+    s.length = 0.03;
+    s.wallThickness = 0.002;
+    const auto closed = generators::MakeRocketSection(s);
+    ASSERT_TRUE(closed) << closed.error;
+    EXPECT_NEAR(KernelAdapter::ComputeBoundingBox(closed.value).value.min.z, -30.0, 1e-3);
+}
+
+TEST_F(RocketPartTest, PartsStandBehindEachOther) {
+    AddRocket();
+    EXPECT_EQ(session.ListBodies().size(), 9U); // Nose, tube, 3 fins, mount, 2 rings, lug
+    EXPECT_NEAR(Bounds(nose).max.z, 0.0, 1e-3);
+    EXPECT_NEAR(Bounds(nose).min.z, -95.0, 1e-3); // With its shoulder
+    EXPECT_NEAR(Bounds(tube).max.z, -80.0, 1e-3);
+    EXPECT_NEAR(Bounds(tube).min.z, -330.0, 1e-3);
+    EXPECT_NEAR(Bounds(tube).max.x, 12.5, 1e-3);
+
+    const auto rockets = document::RocketsOf(session.ListFeatures());
+    ASSERT_EQ(rockets.size(), 1U);
+    const auto& r = rockets.front();
+    EXPECT_TRUE(r.design.Problems().empty());
+    EXPECT_EQ(r.featureIds.size(), 6U);
+    EXPECT_NEAR(r.design.BodyLength(), 0.33, 1e-9);
+    EXPECT_NEAR(r.design.motorMountDiameter, 0.0182, 1e-9);
+    EXPECT_NEAR(r.design.motorAftPosition, 0.335, 1e-9);
+    ASSERT_EQ(r.parachutes.size(), 1U);
+    EXPECT_NEAR(r.parachutes.front().diameter, 0.3, 1e-9);
+    EXPECT_GT(rocketry::StabilityMargin(rocketry::RocketAerodynamics(r.design),
+                                        rocketry::EmptyMass(r.design).centerOfGravity), 1.0);
+}
+
+TEST_F(RocketPartTest, FinsStandAroundTheTubeAndDoNotCutIntoIt) {
+    AddRocket();
+    const auto fins = session.GetFeature(FeatureNamed("Fins"));
+    ASSERT_TRUE(fins);
+    const auto first = Bounds(fins->outputBodyId);
+    EXPECT_NEAR(first.max.x, std::sqrt(12.5 * 12.5 - 1.0) + 35.0, 1e-3);
+    EXPECT_NEAR(first.max.y, 1.0, 1e-3);
+    EXPECT_NEAR(first.max.z, -280.0, 1e-3);
+    EXPECT_NEAR(first.min.z, -335.0, 1e-3); // The tip is swept 5 mm past the tube.
+    const auto second = Bounds(fins->outputBodyId + ".fin2");
+    EXPECT_GT(second.max.y, 35.0);
+    EXPECT_LT(second.min.x, -20.0);
+    const double area = 0.5 * (50.0 + 30.0) * 35.0;
+    EXPECT_NEAR(session.GetBodyVolume(fins->outputBodyId).value, 2.0 * area, 1e-3);
+    const auto common = KernelAdapter::Boolean(session.GetBodyShape(fins->outputBodyId).value,
+                                               session.GetBodyShape(tube).value, kernel::BooleanOp::Common);
+    EXPECT_LT(common ? KernelAdapter::ComputeVolume(common.value).value : 0.0, 4.0); // 0.04 mm at the root
+}
+
+TEST_F(RocketPartTest, EverythingBehindFollowsAChange) {
+    AddRocket();
+    auto f = *session.GetFeature(FeatureNamed("Nose"));
+    f.parameters[param::kLength] = 100.0;
+    f.parameters[param::kDiameter] = 30.0;
+    ASSERT_TRUE(session.UpdateFeature(f).ok);
+    EXPECT_NEAR(Bounds(tube).max.z, -100.0, 1e-3);
+    EXPECT_NEAR(Bounds(tube).max.x, 15.0, 1e-3); // Its diameter follows the nose.
+    EXPECT_NEAR(Bounds(session.GetFeature(FeatureNamed("Fins"))->outputBodyId).max.z, -300.0, 1e-3);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(Bounds(tube).max.z, -80.0, 1e-3);
+}
+
+TEST_F(RocketPartTest, WeightOfTheDesignMatchesTheSolids) {
+    AddRocket();
+    const auto design = document::RocketsOf(session.ListFeatures()).front().design;
+    // Densities in grams per cubic millimeter, in the order that the bodies were made
+    const std::map<std::string, double> densities{{"Tube", 680e-6}, {"Fins", 170e-6}, {"Mount", 680e-6}, {"Lug", 680e-6}};
+    double grams = 6.0;
+    for (const auto& body : session.ListBodies()) {
+        double density = 0.0;
+        for (const auto& [name, value] : densities) {
+            density = body.name.starts_with(name) ? value : density;
+        }
+        density = body.name.starts_with("Centering") ? 630e-6 : body.name == "Nose" ? 1050e-6 : density;
+        ASSERT_GT(density, 0.0) << body.name;
+        const double volume = body.name == "Nose" ? SlicedVolume(session.GetBodyShape(body.id).value, -95.0, 0.0)
+                                                  : session.GetBodyVolume(body.id).value;
+        grams += density * volume;
+    }
+    EXPECT_NEAR(1000.0 * rocketry::EmptyMass(design).mass, grams, 0.01 * grams);
+}
+
+TEST_F(RocketPartTest, MeasuredWeightReplacesTheCalculatedOne) {
+    const auto weigh = [&](FeatureType type, const std::string& joins, std::map<std::string, double> values) {
+        const auto before = document::RocketsOf(session.ListFeatures());
+        const double old = before.empty() ? 0.0 : rocketry::EmptyMass(before.front().design).mass;
+        values[param::kMass] = 12.0;
+        const auto body = Add(type, joins, std::move(values));
+        const auto after = document::RocketsOf(session.ListFeatures());
+        EXPECT_NEAR(1000.0 * (rocketry::EmptyMass(after.front().design).mass - old), 12.0, 1e-6)
+            << static_cast<int>(type);
+        return body;
+    };
+    nose = weigh(FeatureType::RocketNose, {}, {});
+    const auto step = weigh(FeatureType::RocketTransition, nose, {{param::kDiameterEnd, 40.0}, {param::kShoulderLength2, 10.0}});
+    tube = weigh(FeatureType::RocketTube, step, {});
+    weigh(FeatureType::RocketMotorMount, tube, {});
+    weigh(FeatureType::RocketFins, tube, {{param::kKind, 1.0}});
+    weigh(FeatureType::RocketLug, tube, {});
+    weigh(FeatureType::RocketLoad, tube, {{param::kKind, 2.0}});
+}
+
+TEST_F(RocketPartTest, PartsThatDoNotFitAreRefused) {
+    EXPECT_FALSE(Try(FeatureType::RocketTube, {}, {}).ok);
+    AddRocket();
+    const auto count = session.ListFeatures().size();
+    const auto refused = [&](FeatureType type, const std::string& joins, std::map<std::string, double> values,
+                             const std::string& reason) {
+        const auto result = Try(type, joins, std::move(values));
+        EXPECT_FALSE(result.ok) << reason;
+        EXPECT_NE(result.error.find(reason), std::string::npos) << result.error;
+    };
+    refused(FeatureType::RocketTube, nose, {}, "follows this one already");
+    refused(FeatureType::RocketFins, nose, {}, "Select a body tube");
+    refused(FeatureType::RocketFins, tube, {{param::kRootChord, 300.0}}, "do not fit");
+    refused(FeatureType::RocketFins, tube, {{param::kCount, 0.0}}, "1 to 12");
+    refused(FeatureType::RocketMotorMount, tube, {}, "already");
+    refused(FeatureType::RocketLug, tube, {{param::kOffset, 240.0}}, "does not lie");
+    refused(FeatureType::RocketLoad, tube, {{param::kOffset, 230.0}}, "does not lie");
+    refused(FeatureType::RocketTransition, tube, {{param::kMaterial, 99.0}}, "Unknown material");
+    refused(FeatureType::RocketNose, {}, {{param::kKind, 5.0}, {param::kShapeParameter, 1.0}}, "between 0 and 0.333");
+    refused(FeatureType::RocketNose, {}, {{param::kFitWall, 13.0}}, "shoulder");
+    EXPECT_EQ(session.ListFeatures().size(), count);
+}
+
+TEST_F(RocketPartTest, SuppressedPartsAreLeftOut) {
+    AddRocket();
+    ASSERT_TRUE(session.SetSuppressed(FeatureNamed("Fins"), true).ok);
+    EXPECT_TRUE(document::RocketsOf(session.ListFeatures()).front().design.fins.empty());
+}
+
+TEST_F(RocketPartTest, SavedRocketOpensTheSame) {
+    AddRocket();
+    const auto text = document::SerializeDocument(session.ExportState());
+    ASSERT_TRUE(text) << text.error;
+    const auto state = document::ParseDocument(text.value);
+    ASSERT_TRUE(state) << state.error;
+    DocumentSession other;
+    ASSERT_TRUE(other.LoadState(state.value).ok);
+    EXPECT_EQ(other.ListBodies().size(), session.ListBodies().size());
+    EXPECT_DOUBLE_EQ(rocketry::EmptyMass(document::RocketsOf(other.ListFeatures()).front().design).mass,
+                     rocketry::EmptyMass(document::RocketsOf(session.ListFeatures()).front().design).mass);
+}
+
+TEST_F(RocketPartTest, TwoRocketsStayApart) {
+    AddRocket();
+    FeatureNode f;
+    f.type = FeatureType::RocketNose;
+    f.name = "Second";
+    f.origin = {200.0, 0.0, 50.0};
+    const auto made = session.AddFeature(f);
+    ASSERT_TRUE(made.ok) << made.error;
+    const auto second = Add(FeatureType::RocketTube, made.affectedBodyIds.front());
+    EXPECT_NEAR(Bounds(second).max.z, -30.0, 1e-3);
+    EXPECT_NEAR(Bounds(second).max.x, 212.5, 1e-3);
+    const auto rockets = document::RocketsOf(session.ListFeatures());
+    ASSERT_EQ(rockets.size(), 2U);
+    EXPECT_EQ(rockets[1].name, "Second");
+    // Without a motor mount, the motor sits in the tube.
+    EXPECT_NEAR(rockets[1].design.motorMountDiameter, 0.024, 1e-9);
+    EXPECT_NEAR(rockets[1].design.motorAftPosition, 0.33, 1e-9);
+}
+
+TEST_F(RocketPartTest, JointSaysWhatANewPartTakesOver) {
+    AddRocket();
+    const auto features = session.ListFeatures();
+    const auto joint = document::RocketJointOf(features, tube);
+    ASSERT_TRUE(joint);
+    EXPECT_TRUE(joint->isTube);
+    EXPECT_TRUE(joint->isLast);
+    EXPECT_NEAR(joint->innerDiameter, 24.0, 1e-9);
+    EXPECT_FALSE(document::RocketJointOf(features, nose)->isLast);
+    EXPECT_FALSE(document::RocketJointOf(features, "body_99"));
+}
+
+TEST(Recovery, DescentSpeedBalancesWeightAndDrag) {
+    const double speed = rocketry::DescentSpeed(0.1, 0.45, 0.8);
+    const double drag = 0.5 * 1.225 * speed * speed * 0.8 * kPi / 4.0 * 0.45 * 0.45;
+    EXPECT_NEAR(drag, 0.1 * 9.80665, 1e-9);
+    EXPECT_EQ(rocketry::DescentSpeed(0.1, 0.0, 0.8), 0.0);
+}
+
+TEST(FlightSetup, KeepsTheMotorExactly) {
+    rocketry::FlightSetup setup;
+    setup.railLength = 1.8;
+    setup.siteHeight = 1234.5;
+    setup.windSpeed = 4.5;
+    setup.windFrom = 270.0;
+    setup.railTilt = 5.0;
+    setup.railDirection = 90.0;
+    setup.ejectionDelay = 0.0;
+    rocketry::Motor motor;
+    motor.name = "C6 test";
+    motor.manufacturer = "Some Maker";
+    motor.diameter = 0.018;
+    motor.length = 0.07;
+    motor.propellantMass = 0.0108;
+    motor.totalMass = 0.0241;
+    motor.delays = {3.0, 5.0, 7.0};
+    motor.curve = {{0.0, 0.0}, {0.2, 14.09}, {1.0 / 3.0, 5.0}, {1.86, 0.0}};
+    setup.motor = motor;
+    const auto read = rocketry::ReadFlightSetup(rocketry::WriteFlightSetup(setup));
+    EXPECT_DOUBLE_EQ(read.railLength, 1.8);
+    EXPECT_DOUBLE_EQ(read.siteHeight, 1234.5);
+    EXPECT_DOUBLE_EQ(read.windSpeed, 4.5);
+    EXPECT_DOUBLE_EQ(read.windFrom, 270.0);
+    EXPECT_DOUBLE_EQ(read.railTilt, 5.0);
+    EXPECT_DOUBLE_EQ(read.railDirection, 90.0);
+    EXPECT_EQ(read.ejectionDelay, 0.0);
+    ASSERT_TRUE(read.motor);
+    EXPECT_EQ(read.motor->name, "C6_test");
+    EXPECT_EQ(read.motor->manufacturer, "Some Maker");
+    EXPECT_EQ(read.motor->delays, motor.delays);
+    EXPECT_DOUBLE_EQ(read.motor->TotalImpulse(), motor.TotalImpulse());
+    EXPECT_DOUBLE_EQ(read.motor->diameter, 0.018);
+}
+
+TEST(FlightSetup, DamagedTextGivesTheUsualValues) {
+    for (const char* text : {"", "; rail x\n; site", "; rail -2\nC6 what", "rail 5"}) {
+        const auto read = rocketry::ReadFlightSetup(text);
+        EXPECT_DOUBLE_EQ(read.railLength, 1.0) << text;
+        EXPECT_FALSE(read.motor) << text;
+        EXPECT_FALSE(read.ejectionDelay) << text;
+    }
+}
+
+TEST(PartsCatalog, ReadsQuotesAndReportsBadLines) {
+    const auto read = rocketry::ReadPartsCatalog(
+        "kind,maker,number,description,shape,length,fore,aft,wall,a,b,c,d,density,mass\r\n"
+        "nose,Maker,\"N-1, 22\",\"Nose, 2.5\"\" long\",1,63.5,0,25,1.5,0,12,0,23.9,1050,6\r\n"
+        "nose,Maker,short\n"
+        "nose,Maker,N,bad shape,6,1,0,1,0,0,0,0,0,1,0\n"
+        "tube,Maker,T,bad number,0,x,1,1,0,0,0,0,0,1,0\n"
+        "parachute,Maker,P,Chute,0,0,300,0.8,0,0,0,0,0,0,5\n");
+    ASSERT_EQ(read.parts.size(), 2U);
+    EXPECT_EQ(read.problems.size(), 3U);
+    const auto& nose = read.parts[0];
+    EXPECT_EQ(nose.number, "N-1, 22");
+    EXPECT_EQ(nose.description, "Nose, 2.5\" long");
+    EXPECT_EQ(nose.shape, rocketry::NoseShape::Ogive);
+    EXPECT_DOUBLE_EQ(nose.length, 0.0635);
+    EXPECT_DOUBLE_EQ(nose.aftShoulderDiameter, 0.0239);
+    EXPECT_DOUBLE_EQ(nose.mass, 0.006);
+    EXPECT_DOUBLE_EQ(read.parts[1].dragCoefficient, 0.8);
+    EXPECT_DOUBLE_EQ(read.parts[1].foreDiameter, 0.3);
+}
+
+} // namespace

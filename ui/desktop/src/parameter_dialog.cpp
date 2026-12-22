@@ -323,6 +323,14 @@ QComboBox* ParameterDialog::AddChoice(
     return combo;
 }
 
+QPushButton* ParameterDialog::AddButton(const QString& name, const QString& text) {
+    auto* button = new QPushButton(text, this);
+    button->setObjectName(name);
+    button->setAutoDefault(false); // Enter accepts the panel.
+    Form()->addRow(button);
+    return button;
+}
+
 QLabel* ParameterDialog::AddNote(const QString& name) {
     auto* note = new QLabel(this);
     note->setObjectName(name);

@@ -31,6 +31,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_frames.cpp
     src/feature_form_generated.cpp
     src/feature_form_routes.cpp
+    src/feature_form_rocket.cpp
     src/feature_form_types.cpp
     src/form_commands.cpp
     src/flat_pattern_window.cpp
@@ -75,7 +76,13 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_part_tab.cpp
     src/ribbon_presentation_tab.cpp
     src/ribbon_render_tab.cpp
+    src/ribbon_rocket_tab.cpp
     src/ribbon_sheet_metal_tab.cpp
+    rocket_data.qrc
+    src/rocket_lists.cpp
+    src/rocket_lists.hpp
+    src/rocket_panel.cpp
+    src/rocket_panel.hpp
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
     src/settings.hpp
@@ -102,7 +109,7 @@ add_library(spark3d_ui_desktop STATIC
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)
 
-set_target_properties(spark3d_ui_desktop PROPERTIES AUTOMOC ON)
+set_target_properties(spark3d_ui_desktop PROPERTIES AUTOMOC ON AUTORCC ON)
 
 target_include_directories(spark3d_ui_desktop
     PUBLIC
@@ -119,6 +126,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::render
         spark3d::document
         spark3d::generators
+        spark3d::rocketry
         spark3d::drawing
         spark3d::mbd
         spark3d::materials
@@ -188,6 +196,11 @@ endif()
 if(TARGET spark3d::meshing)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MESHING=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::meshing)
+endif()
+
+if(TARGET spark3d::rocket_flight)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_ROCKET_FLIGHT=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::rocket_flight)
 endif()
 
 if(TARGET spark3d::simulation_run)

@@ -9,6 +9,7 @@ endif()
 
 add_subdirectory(process)
 add_subdirectory(materials)
+add_subdirectory(rocketry)
 add_subdirectory(kernel)
 add_subdirectory(freeform)
 add_subdirectory(generators)
@@ -34,6 +35,7 @@ endif()
 if(JSBSim_FOUND)
     add_subdirectory(flight)
     add_subdirectory(aircraft/flight)
+    add_subdirectory(rocketry/flight)
 endif()
 
 # Optional Gmsh meshing bridge when gmsh is available.

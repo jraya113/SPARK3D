@@ -1,5 +1,5 @@
-# Standard machine parts from a few numbers: gears, shafts, springs, bearings, bolted joints
-# and frames.
+# Standard machine parts from a few numbers: gears, shafts, springs, bearings, bolted joints,
+# frames and model rockets.
 # All geometry goes through the kernel, so nothing here includes Open CASCADE.
 add_library(spark3d_generators STATIC
     src/bearings.cpp
@@ -13,6 +13,7 @@ add_library(spark3d_generators STATIC
     src/profile_tables.cpp
     src/profiles.cpp
     src/routes.cpp
+    src/rocket_shapes.cpp
     src/shafts.cpp
     src/springs.cpp
 )
@@ -27,6 +28,7 @@ target_link_libraries(spark3d_generators
     PUBLIC
         spark3d_compile_options
         spark3d::kernel
+        spark3d::rocketry
 )
 
 target_compile_features(spark3d_generators PUBLIC cxx_std_20)

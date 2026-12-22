@@ -17,6 +17,7 @@
         <file>svg/base-views.svg</file>
         <file>svg/bearing.svg</file>
         <file>svg/bill-of-materials.svg</file>
+        <file>svg/body-tube.svg</file>
         <file>svg/bolted-joint.svg</file>
         <file>svg/frame.svg</file>
         <file>svg/trim-member.svg</file>
@@ -127,6 +128,7 @@
         <file>svg/items.svg</file>
         <file>svg/joint.svg</file>
         <file>svg/keypad.svg</file>
+        <file>svg/launch-lug.svg</file>
         <file>svg/leader-text.svg</file>
         <file>svg/light-theme.svg</file>
         <file>svg/line.svg</file>
@@ -155,6 +157,7 @@
         <file>svg/model-tolerance.svg</file>
         <file>svg/model-weld.svg</file>
         <file>svg/more.svg</file>
+        <file>svg/motor-mount.svg</file>
         <file>svg/move-body.svg</file>
         <file>svg/move-earlier.svg</file>
         <file>svg/move-later.svg</file>
@@ -166,6 +169,7 @@
         <file>svg/new-study.svg</file>
         <file>svg/new.svg</file>
         <file>svg/new-sheet.svg</file>
+        <file>svg/nose-cone.svg</file>
         <file>svg/offset-face.svg</file>
         <file>svg/offset.svg</file>
         <file>svg/ok.svg</file>
@@ -174,6 +178,7 @@
         <file>svg/origin.svg</file>
         <file>svg/orthographic.svg</file>
         <file>svg/pan.svg</file>
+        <file>svg/parachute.svg</file>
         <file>svg/parallel.svg</file>
         <file>svg/parameter-sheet.svg</file>
         <file>svg/configurations.svg</file>
@@ -217,6 +222,9 @@
         <file>svg/revision-table.svg</file>
         <file>svg/revolve.svg</file>
         <file>svg/rib.svg</file>
+        <file>svg/rocket-fins.svg</file>
+        <file>svg/rocket-flight.svg</file>
+        <file>svg/rocket-transition.svg</file>
         <file>svg/rotate.svg</file>
         <file>svg/rules.svg</file>
         <file>svg/save-as.svg</file>

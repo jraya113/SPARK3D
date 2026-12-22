@@ -117,6 +117,13 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::RuledSurface, "RuledSurface"},
     NamedValue{FeatureType::ExtendEdges, "ExtendEdges"},
     NamedValue{FeatureType::ReplaceFace, "ReplaceFace"},
+    NamedValue{FeatureType::RocketNose, "RocketNose"},
+    NamedValue{FeatureType::RocketTube, "RocketTube"},
+    NamedValue{FeatureType::RocketTransition, "RocketTransition"},
+    NamedValue{FeatureType::RocketFins, "RocketFins"},
+    NamedValue{FeatureType::RocketMotorMount, "RocketMotorMount"},
+    NamedValue{FeatureType::RocketLug, "RocketLug"},
+    NamedValue{FeatureType::RocketLoad, "RocketLoad"},
 };
 
 constexpr std::array kBooleanOps{

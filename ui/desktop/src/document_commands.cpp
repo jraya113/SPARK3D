@@ -289,6 +289,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.return", &DesktopWorkspace::OnReturnToAssembly},
         {"asm.joint", &DesktopWorkspace::OnJoint},
         {"asm.align", &DesktopWorkspace::OnConstrain},
+        {"rocket.flight", &DesktopWorkspace::OnRocketFlight},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
         {"tools.section", &DesktopWorkspace::OnSectionView},
     };
