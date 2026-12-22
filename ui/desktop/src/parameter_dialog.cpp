@@ -95,7 +95,7 @@ std::vector<std::string> PickField::Ids(viewport::SelectionKind kind) const {
 }
 
 ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
-    : QDialog(State().host ? State().host.data() : parent) {
+    : QDialog(HostOr(parent)) {
     setObjectName(QStringLiteral("commandPanel"));
     setWindowTitle(title);
     setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
@@ -628,6 +628,10 @@ void ParameterDialog::RunCommand(QObject* context, const std::function<void()>& 
 
 bool ParameterDialog::WillRepeat() {
     return State().repeat;
+}
+
+QWidget* ParameterDialog::HostOr(QWidget* usual) {
+    return State().host ? State().host.data() : usual;
 }
 
 void ParameterDialog::SetHost(QWidget* host, bool atRightEdge) {

@@ -661,7 +661,7 @@ Turns an imported part into features that you can edit.
 
 A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them.
 
-1. Open the file and start the command. With several parts, select one first.
+1. Open the file and start the command. In Tablet mode it is in the **Tools** menu. With several parts, select one first.
 2. A panel shows what was found, and how well the new part matches the original. **Cancel** leaves everything as it was.
 3. Click **OK**. The features take the place of the import in the model browser. Double-click one to change it.
 
@@ -1708,7 +1708,7 @@ Holds the [patterns and mirror](#pattern), and the commands that change whole bo
 
 #### Tools {#tablet.tools icon=tools}
 
-Holds the main modeling commands, such as Extrude, Revolve and Hole.
+Holds the main modeling commands, such as Extrude, Revolve and Hole, and **Find Features** for imported parts.
 
 #### More {#tablet.more icon=more}
 

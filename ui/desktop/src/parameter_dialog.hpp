@@ -125,6 +125,8 @@ public:
     /// Where panels open from now on: over `host`, at its right edge or else at its left.
     /// Cancels an open panel. Null opens them over the parent given to the constructor.
     static void SetHost(QWidget* host, bool atRightEdge);
+    /// The host of the panels, or `usual` when none is set.
+    [[nodiscard]] static QWidget* HostOr(QWidget* usual);
 
 signals:
     /// The user changed a number or a choice.
