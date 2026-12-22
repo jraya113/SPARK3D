@@ -1,15 +1,19 @@
 #include "wiring_dialog.hpp"
 
+#include "picked_file.hpp"
+
 #include "spark3d/generators/routes.hpp"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLocale>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -96,6 +100,16 @@ WiringDialog::WiringDialog(
     edit->addWidget(add);
     edit->addWidget(remove);
     edit->addStretch();
+    auto* save = new QPushButton(tr("Save Wire List…"), this);
+    save->setObjectName(QStringLiteral("saveWireList"));
+    save->setToolTip(tr("Saves a table with the ends, the copper and the length of each wire"));
+    edit->addWidget(save);
+    connect(save, &QPushButton::clicked, this, [this]() {
+        const QString file = QFileDialog::getSaveFileName(this, tr("Save Wire List"), QStringLiteral("wire-list.csv"), tr("Table (*.csv)"));
+        if (!file.isEmpty()) {
+            SaveList(file);
+        }
+    });
     layout->addLayout(edit);
 
     auto* whole = new QHBoxLayout;
@@ -126,7 +140,7 @@ WiringDialog::WiringDialog(
     layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    for (auto* button : {add, remove, all}) {
+    for (auto* button : {add, remove, all, save}) {
         button->setAutoDefault(false);
     }
     const bool canConnect = ends_.size() > 1;
@@ -284,6 +298,22 @@ void WiringDialog::RemoveRow() {
     table_->removeRow(row);
     wires_.erase(wires_.begin() + row);
     Check();
+}
+
+bool WiringDialog::SaveList(const QString& file) {
+    std::map<std::string, std::string> harnesses;
+    for (const auto& cable : cables_) {
+        harnesses[cable.harness] = cable.name;
+    }
+    const auto text = QByteArray::fromStdString(electronics::WireListCsv(devices_, wires_, harnesses));
+    QSaveFile out(file);
+    out.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
+    if (!out.open(QIODevice::WriteOnly) || out.write(text) != text.size() || !out.commit()) {
+        message_->setText(tr("The file could not be written: %1").arg(out.errorString()));
+        return false;
+    }
+    message_->setText(tr("Saved the wire list."));
+    return true;
 }
 
 void WiringDialog::ConnectAllPins() {

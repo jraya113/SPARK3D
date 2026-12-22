@@ -166,6 +166,15 @@ TEST_F(DesktopElectronicsTest, WiresAreAddedChangedAndSaved) {
         EXPECT_TRUE(message->text().isEmpty()) << message->text().toStdString();
         length(dialog, 1)->setValue(2500.0);
         list(dialog, 1, 3)->setCurrentIndex(0);
+        const QString file = folder.filePath(QStringLiteral("wires.csv"));
+        bool isSaved = false;
+        QMetaObject::invokeMethod(&dialog, "SaveList", Q_RETURN_ARG(bool, isSaved), Q_ARG(QString, file));
+        EXPECT_TRUE(isSaved);
+        QFile written(file);
+        ASSERT_TRUE(written.open(QIODevice::ReadOnly));
+        EXPECT_TRUE(written.readAll().contains("0.08,2500.0\n")); // The change just made is in it.
+        QMetaObject::invokeMethod(&dialog, "SaveList", Q_RETURN_ARG(bool, isSaved), Q_ARG(QString, folder.filePath(QStringLiteral("none/wires.csv"))));
+        EXPECT_FALSE(isSaved);
         dialog.grab();
         dialog.findChild<QPushButton*>(QStringLiteral("addWire"))->click();
         table->setCurrentCell(0, 2);

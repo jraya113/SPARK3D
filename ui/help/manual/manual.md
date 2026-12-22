@@ -1976,6 +1976,8 @@ Connects the electronic devices of an assembly with wires, so that they can be s
 3. Choose the cross-section of the copper and enter the length. SPARK3D suggests a length from the distance between the plugs. If the wire runs in a [Harness](#harnessButton), choose it under **Runs in**, and the length and the cross-section come from there.
 4. Click **OK**, then **Simulate Circuit**.
 
+**Save Wire List…** writes a table (`.csv`) for making the wires: the two ends of each one, its copper and its length, and how much wire of each size is needed.
+
 The text below the wires names likely mistakes, such as a device without a ground wire. **Remove** takes out the selected wire.
 
 **Simulate Circuit** then simulates all devices as one circuit. Each connection and component has the name of its device, such as `Display:1/VCC` and `R4 (Display:1)`. Every device keeps its own ground, so the voltage that is lost in the ground wires counts too. The voltages and programs come from the documents of the devices. A voltage that a wire brings from another device isn't applied a second time.

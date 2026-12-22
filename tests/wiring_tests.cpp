@@ -155,6 +155,19 @@ TEST(WiringTest, SavedSetupFollowsTheDevicesAndTheWires) {
     EXPECT_EQ(SetupToSave(wired.value, changed).firmware.size(), 1u);
 }
 
+TEST(WiringTest, WireListSaysWhereEachWireGoes) {
+    auto wires = Pair(0.5, 2.0);
+    wires.push_back({{"f1", "J1", "1"}, {"gone", "J1", "1"}, 0.25, 0.15, "h1", 2});
+    auto lamp = Lamp();
+    lamp.name = "Lamp \"A\":1";
+    EXPECT_EQ(WireListCsv({PowerSupply(), lamp}, wires, {{"h1", "Harness1"}}),
+              "Wire,From device,Connector,Pin,Connection,To device,Connector,Pin,Connection,Runs in,Copper (mm2),Length (mm)\n"
+              "1,\"Power:1\",\"J1\",\"1\",\"+12V\",\"Lamp \"\"A\"\":1\",\"J1\",\"1\",\"+12V\",\"\",0.5,2000.0\n"
+              "2,\"Power:1\",\"J1\",\"2\",\"GND\",\"Lamp \"\"A\"\":1\",\"J1\",\"2\",\"GND\",\"\",0.5,2000.0\n"
+              "3,\"Power:1\",\"J1\",\"1\",\"+12V\",\"?\",\"J1\",\"1\",\"\",\"Harness1, wire 3\",0.25,150.0\n"
+              "\nCopper (mm2),Wires,Total length (m)\n0.25,1,0.150\n0.5,2,4.000\n");
+}
+
 TEST(WiringTest, SwitchesKeepTheirPositionFromTheDeviceOrTheAssembly) {
     auto lamp = Lamp();
     lamp.device.components.push_back(Part("SW1", "SW_Push", {{"1", "", "+12V"}, {"2", "", "GND"}}));
