@@ -83,6 +83,7 @@ if(TARGET spark3d::io)
     add_executable(spark3d_io_tests
         io_tests.cpp
     )
+    target_include_directories(spark3d_io_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/io/src)
     target_link_libraries(spark3d_io_tests
         PRIVATE
             spark3d_compile_options
