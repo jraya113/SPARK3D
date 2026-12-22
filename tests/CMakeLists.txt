@@ -166,6 +166,37 @@ if(TARGET spark3d::ui_desktop)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_spacemouse_tests)
+
+    add_executable(spark3d_desktop_workspace_tests
+        desktop_workspace_tests.cpp
+    )
+    target_link_libraries(spark3d_desktop_workspace_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_desktop
+            spark3d::document
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_desktop_workspace_tests)
+endif()
+
+# The solver worker is Python, so its tests use the standard library's unittest.
+# They need the packages pinned in services/cloud/requirements.txt.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" -c "import fastapi, multipart, uvicorn, websockets"
+        RESULT_VARIABLE _spark3d_worker_deps
+        OUTPUT_QUIET ERROR_QUIET
+    )
+endif()
+if(Python3_Interpreter_FOUND AND _spark3d_worker_deps EQUAL 0)
+    add_test(NAME CloudWorkerTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cloud_worker_tests.py"
+    )
+else()
+    message(STATUS "CloudWorkerTest skipped: install services/cloud/requirements.txt to run it")
 endif()
 
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)

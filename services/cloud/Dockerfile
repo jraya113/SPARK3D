@@ -25,7 +25,12 @@ RUN pip3 install --no-cache-dir --break-system-packages -r /app/requirements.txt
 COPY worker_server.py /app/worker_server.py
 
 ENV SPARK3D_JOBS_DIR=/var/spark3d/jobs
-RUN mkdir -p "${SPARK3D_JOBS_DIR}"
+# Solver input is untrusted: run as an unprivileged user that owns only the jobs directory.
+RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin spark3d \
+    && mkdir -p "${SPARK3D_JOBS_DIR}" \
+    && chown spark3d:spark3d "${SPARK3D_JOBS_DIR}"
+USER spark3d
 
+# SPARK3D_WORKER_TOKEN must be passed at run time; the worker refuses to start without it.
 EXPOSE 8080
 CMD ["uvicorn", "worker_server:app", "--host", "0.0.0.0", "--port", "8080"]
