@@ -1,0 +1,63 @@
+#include "spark3d/process/process_runner.hpp"
+
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+using spark3d::process::BuildWindowsCommandLine;
+using spark3d::process::PathToUtf8;
+using spark3d::process::QuoteWindowsArgument;
+using spark3d::process::RunProcess;
+
+// "Zubehör 部品" in UTF-8, spelled out so that the source encoding does not matter.
+const std::string kUtf8Name = "Zubeh\xC3\xB6r \xE9\x83\xA8\xE5\x93\x81";
+const std::filesystem::path kUnicodeName(u"Zubeh\u00F6r \u90E8\u54C1");
+
+TEST(ProcessTest, PathsBecomeUtf8) {
+    EXPECT_EQ(PathToUtf8(kUnicodeName), kUtf8Name);
+    EXPECT_EQ(PathToUtf8({}), "");
+}
+
+TEST(ProcessTest, WindowsArgumentsAreQuotedSoTheyReadBackUnchanged) {
+    EXPECT_EQ(QuoteWindowsArgument("plain"), "plain");
+    EXPECT_EQ(QuoteWindowsArgument(R"(C:\dir\file)"), R"(C:\dir\file)");
+    EXPECT_EQ(QuoteWindowsArgument(""), R"("")");
+    EXPECT_EQ(QuoteWindowsArgument("two words"), R"("two words")");
+    EXPECT_EQ(QuoteWindowsArgument(R"(C:\my dir\)"), R"("C:\my dir\\")");
+    EXPECT_EQ(QuoteWindowsArgument(R"(say "hi")"), R"("say \"hi\"")");
+    EXPECT_EQ(QuoteWindowsArgument(R"(a\"b)"), R"("a\\\"b")");
+    EXPECT_EQ(QuoteWindowsArgument(kUtf8Name), "\"" + kUtf8Name + "\"");
+    EXPECT_EQ(BuildWindowsCommandLine({"ccx", "-i", "my job"}), R"(ccx -i "my job")");
+}
+
+TEST(ProcessTest, RunsProgramsWithNonEnglishArgumentsAndReportsExitCodes) {
+    const auto dir = std::filesystem::temp_directory_path() / "spark3d_process_tests";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const auto source = dir / kUnicodeName;
+    const auto copy = dir / (kUnicodeName.native() + std::filesystem::path("2").native());
+    std::ofstream(source) << "data";
+
+#ifdef _WIN32
+    const std::vector<std::string> copyCommand{"cmd.exe", "/c", "copy", PathToUtf8(source), PathToUtf8(copy)};
+    const std::vector<std::string> exitCommand{"cmd.exe", "/c", "exit", "3"};
+#else
+    const std::vector<std::string> copyCommand{"cp", PathToUtf8(source), PathToUtf8(copy)};
+    const std::vector<std::string> exitCommand{"sh", "-c", "exit 3"};
+#endif
+    EXPECT_EQ(RunProcess(copyCommand), 0);
+    EXPECT_TRUE(std::filesystem::exists(copy));
+    EXPECT_EQ(RunProcess(exitCommand), 3);
+    EXPECT_NE(RunProcess({"spark3d-no-such-program"}), 0);
+    EXPECT_EQ(RunProcess({}), -1);
+
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
+} // namespace

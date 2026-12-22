@@ -14,7 +14,7 @@ struct SolverRunResult {
     bool ok = false;
     bool cancelled = false;
     int exitCode = -1;
-    std::string outputPath; // e.g. .frd result file for CalculiX
+    std::filesystem::path outputPath; // e.g. .frd result file for CalculiX
     std::string logText;
     std::string error;
 };
