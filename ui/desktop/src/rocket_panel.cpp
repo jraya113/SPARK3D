@@ -283,8 +283,8 @@ void RocketPanel::SetValue(const char* name, const QString& value) {
 }
 
 std::string RocketPanel::SetupText() const {
-    auto text = WriteFlightSetup(setup_);
-    return text == WriteFlightSetup({}) ? std::string() : text;
+    auto text = rocketry::WriteFlightSetup(setup_);
+    return text == rocketry::WriteFlightSetup(rocketry::FlightSetup{}) ? std::string() : text;
 }
 
 void RocketPanel::SetSetupText(const std::string& text) {
