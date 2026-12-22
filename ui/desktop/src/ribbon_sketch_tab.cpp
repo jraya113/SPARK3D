@@ -143,6 +143,7 @@ void DesktopWorkspace::ExitSketchMode() {
     }
     ShowSketchCanvas(false);
     dofStatusLabel_->setText(tr("Sketch DOF: —"));
+    emit SketchStateChanged();
 }
 
 } // namespace spark3d::ui::desktop

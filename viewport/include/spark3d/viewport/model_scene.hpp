@@ -24,6 +24,23 @@ struct BodyGeometry {
 
 [[nodiscard]] std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session);
 
+/// The lines of a sketch, as points in the model.
+struct SketchGeometry {
+    std::string id;
+    std::vector<std::vector<kernel::Vec3>> lines;
+
+    friend bool operator==(const SketchGeometry& a, const SketchGeometry& b);
+};
+
+/// Every sketch that no solid was made from yet. Construction lines are left out.
+[[nodiscard]] std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& session);
+
+/// How the space around the bodies looks.
+enum class SceneStyle {
+    Backdrop, // The background that the owner of the renderer has set
+    Paper,    // A plain light background with a grid on the ground plane
+};
+
 /// What a call to ModelScene::Sync did.
 struct SceneSyncResult {
     int rebuilt = 0;   // New bodies and bodies whose shape changed
@@ -46,6 +63,15 @@ public:
     /// Makes the scene match `bodies`. Bodies whose shape is the same object as last time keep
     /// their actors, material and simulation colors. The first bodies are framed isometrically.
     SceneSyncResult Sync(const std::vector<BodyGeometry>& bodies);
+
+    /// Draws these sketches in place of the earlier ones. They cannot be picked.
+    void SetSketches(const std::vector<SketchGeometry>& sketches);
+
+    /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
+    void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+
+    void SetStyle(SceneStyle style);
+    [[nodiscard]] SceneStyle Style() const noexcept;
 
     /// Returns the edge, else the face, under a point given in framebuffer pixels from the
     /// bottom left. Does not change the selection.
@@ -71,6 +97,7 @@ public:
     void SetCamera(const CameraState& state);
     void SetStandardView(StandardView view);
     void FitAll();
+    void OrbitBy(double azimuthDegrees, double elevationDegrees);
     /// Moves the camera so the model follows a drag of this many framebuffer pixels.
     void PanByPixels(double right, double up);
     /// Zooms by a factor while the model stays put under a point given in framebuffer pixels

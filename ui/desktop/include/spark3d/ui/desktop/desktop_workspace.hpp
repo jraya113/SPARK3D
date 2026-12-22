@@ -2,6 +2,7 @@
 
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
+#include "spark3d/ui/shell/workspace_host.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QMainWindow>
@@ -37,7 +38,7 @@ class SketchCanvas;
 /// - Left-side collapsible Model Browser tree
 /// - Top-right ViewCube navigation widget
 /// - Right-side dockable Property Panel
-class DesktopWorkspace : public QMainWindow {
+class DesktopWorkspace : public QMainWindow, public shell::WorkspaceHost {
     Q_OBJECT
 
 public:
@@ -58,12 +59,29 @@ public:
     /// Treats the current content as saved, for example after creating the start document.
     void MarkSaved();
 
+    // --- For the tablet interface, which shares the commands and the open sketch ---
+    [[nodiscard]] std::vector<shell::HostCommand> Commands() const override;
+    bool RunCommand(const std::string& name) override;
+    void StartSketch(int standardPlane) override;
+    void EditSketch(const std::string& featureId) override;
+    [[nodiscard]] shell::HostSketchState SketchState() const override;
+    [[nodiscard]] std::string LastSketchId() const override { return lastSketchId_; }
+    void UseSketchByTouch(bool on) override;
+    void PaintSketch(QPainter& painter, int width, int height) override;
+    void TouchSketch(shell::SketchTouch touch, double x, double y) override;
+    void PanSketch(double dx, double dy) override;
+    void ZoomSketch(double x, double y, double factor) override;
+    [[nodiscard]] std::string Appearance() const override { return activeAppearanceId_.toStdString(); }
+    void SetAppearance(const std::string& presetId) override;
+
 signals:
     void StatusMessage(const QString& message);
     void DocumentMutated();
     void ModeSwitchRequested();
     /// The document's name, with a star while it has unsaved changes.
     void DocumentTitleChanged(const QString& title);
+    /// A sketch was opened or closed, or its tool, selection or constraint status changed.
+    void SketchStateChanged();
 
 private:
     void BuildQuickAccessToolbar();
@@ -192,7 +210,7 @@ private:
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
 
     void OnStartFaceSketch();
-    void EditSketch(const std::string& featureId);
+    void StartSketchAt(document::FeatureNode place);
     void OpenSketch(const document::FeatureNode& place, document::SketchData contents);
     /// Puts the sketch into the document and closes it. False when the document refused it, and
     /// the sketch stays open.
@@ -248,6 +266,7 @@ private:
 
     SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
     bool inSketch_ = false;
+    bool sketchByTouch_ = false;
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;

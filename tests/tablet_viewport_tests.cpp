@@ -168,10 +168,11 @@ TEST_F(TabletViewportTest, TapSelectsAFaceAndPushPullUsesIt) {
     EXPECT_EQ(shared_->CurrentSelection().bodyId, "body_1");
 
     const double before = session_.GetBodyVolume("body_1").value;
-    workspace_->Bridge()->pushPullSelected(5.0);
+    workspace_->Bridge()->setEditValue(5.0);
+    workspace_->Bridge()->finishEdit();
     EXPECT_GT(session_.GetBodyVolume("body_1").value, before + 1.0);
 
-    Click({790.0, 590.0});
+    Click({400.0, 590.0});
     EXPECT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "none"; }));
 }
 

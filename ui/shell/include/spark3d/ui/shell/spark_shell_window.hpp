@@ -8,6 +8,7 @@
 class QLabel;
 class QPushButton;
 class QStackedWidget;
+class QToolBar;
 
 namespace spark3d::ui::desktop {
 class DesktopWorkspace;
@@ -52,6 +53,7 @@ private:
     desktop::DesktopWorkspace* desktop_ = nullptr;
     tablet::TabletWorkspace* tablet_ = nullptr;
     QStackedWidget* stack_ = nullptr;
+    QToolBar* topBar_ = nullptr;
     QPushButton* modeSwitchBtn_ = nullptr;
     QLabel* titleLabel_ = nullptr;
     UiMode mode_ = UiMode::Desktop;

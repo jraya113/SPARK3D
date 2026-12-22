@@ -20,12 +20,14 @@
 
 #include <vtkActor.h>
 #include <vtkCamera.h>
+#include <vtkCellArray.h>
 #include <vtkDoubleArray.h>
 #include <vtkLookupTable.h>
 #include <vtkMapper.h>
 #include <vtkMath.h>
 #include <vtkNew.h>
 #include <vtkPointData.h>
+#include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkProperty.h>
@@ -83,6 +85,38 @@ struct BodyRenderEntry {
     bool hasOverlay = false;
 };
 
+struct LineActor {
+    vtkSmartPointer<vtkPolyDataMapper> mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
+    vtkSmartPointer<vtkActor> actor = vtkSmartPointer<vtkActor>::New();
+
+    LineActor() {
+        actor->SetMapper(mapper);
+        actor->PickableOff();
+        actor->VisibilityOff();
+        actor->GetProperty()->SetLighting(false);
+    }
+
+    void SetLines(const std::vector<std::vector<kernel::Vec3>>& lines) {
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> cells;
+        for (const auto& line : lines) {
+            cells->InsertNextCell(static_cast<int>(line.size()));
+            for (const auto& p : line) {
+                cells->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
+            }
+        }
+        vtkNew<vtkPolyData> data;
+        data->SetPoints(points);
+        data->SetLines(cells);
+        mapper->SetInputData(data);
+    }
+};
+
+/// The grid spacing for a model of this size: 1, 10, 100 and so on.
+double GridStep(double modelSize) {
+    return std::pow(10.0, std::floor(std::log10(std::max(modelSize, 1.0) / 2.0)));
+}
+
 } // namespace
 
 struct ModelScene::Impl {
@@ -92,6 +126,16 @@ struct ModelScene::Impl {
     vtkSmartPointer<vtkPolyDataMapper> highlightMapper;
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
+    std::unordered_set<std::string> hidden;
+
+    std::vector<SketchGeometry> sketches;
+    LineActor sketchLines;
+    LineActor gridLines;
+    LineActor gridAxes;
+    double gridSize = 0.0;
+    SceneStyle style = SceneStyle::Backdrop;
+    double backdrop[2][3]{};
+    bool backdropGradient = false;
 
     SelectionInfo selection{};
     DisplayMode displayMode = DisplayMode::ShadedWithEdges;
@@ -116,6 +160,49 @@ struct ModelScene::Impl {
         renderer->AddActor(highlightActor);
     }
 
+    void AddLineActors() {
+        gridLines.actor->GetProperty()->SetColor(0.80, 0.82, 0.85);
+        gridAxes.actor->GetProperty()->SetColor(0.62, 0.65, 0.70);
+        sketchLines.actor->GetProperty()->SetColor(0.15, 0.39, 0.92);
+        sketchLines.actor->GetProperty()->SetLineWidth(2.5);
+        for (LineActor* line : {&gridLines, &gridAxes, &sketchLines}) {
+            renderer->AddActor(line->actor);
+        }
+        // The grid must neither shrink the model when fitting the view nor hide its base.
+        gridLines.actor->UseBoundsOff();
+        gridAxes.actor->UseBoundsOff();
+    }
+
+    /// Makes the grid reach well beyond the model.
+    void UpdateGrid() {
+        if (style != SceneStyle::Paper) {
+            return;
+        }
+        double reach = 50.0;
+        for (const auto& [id, entry] : bodies) {
+            const double* b = entry.shadedActor->GetBounds();
+            for (int i = 0; b && i < 4; ++i) {
+                reach = std::max(reach, std::abs(b[i]));
+            }
+        }
+        const double step = GridStep(reach);
+        const double size = step * std::ceil(3.0 * reach / step);
+        if (size == gridSize) {
+            return;
+        }
+        gridSize = size;
+        std::vector<std::vector<kernel::Vec3>> lines;
+        const int count = static_cast<int>(std::lround(size / step));
+        for (int i = -count; i <= count; ++i) {
+            if (i != 0) {
+                lines.push_back({{i * step, -size, 0.0}, {i * step, size, 0.0}});
+                lines.push_back({{-size, i * step, 0.0}, {size, i * step, 0.0}});
+            }
+        }
+        gridLines.SetLines(lines);
+        gridAxes.SetLines({{{0.0, -size, 0.0}, {0.0, size, 0.0}}, {{-size, 0.0, 0.0}, {size, 0.0, 0.0}}});
+    }
+
     void RemoveActors(BodyRenderEntry& entry) {
         shapePicker->RemoveSelectableActor(entry.shadedActor);
         renderer->RemoveActor(entry.shadedActor);
@@ -135,6 +222,13 @@ struct ModelScene::Impl {
         prop->SetSpecularPower(28.0);
         prop->SetDiffuse(0.78);
         prop->SetAmbient(0.20);
+        if (style == SceneStyle::Paper) {
+            // Light bodies on the light background
+            prop->SetColor(0.90, 0.92, 0.95);
+            prop->SetAmbient(0.62);
+            prop->SetDiffuse(0.42);
+            prop->SetSpecular(0.05);
+        }
     }
 
     BodyRenderEntry BuildEntry(const BodyGeometry& body, const TopoDS_Shape& occt) {
@@ -172,6 +266,11 @@ struct ModelScene::Impl {
         vtkNew<IVtkTools_DisplayModeFilter> wireFilter;
         wireFilter->SetInputConnection(entry.dataSource->GetOutputPort());
         wireFilter->SetDisplayMode(DM_Wireframe);
+        // Only real edges: no helper lines across faces and no seams around cylinders.
+        auto edgeTypes = wireFilter->MeshTypesForMode(DM_Wireframe);
+        edgeTypes.Remove(MT_IsoLine);
+        edgeTypes.Remove(MT_SeamEdge);
+        wireFilter->SetMeshTypesForMode(DM_Wireframe, edgeTypes);
 
         entry.edgeMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
         entry.edgeMapper->SetInputConnection(wireFilter->GetOutputPort());
@@ -186,7 +285,7 @@ struct ModelScene::Impl {
         entry.edgeActor->GetProperty()->SetLighting(false);
         IVtkTools_ShapeObject::SetShapeSource(entry.dataSource, entry.edgeActor);
 
-        ApplyDisplayMode(entry);
+        ApplyDisplayMode(body.id, entry);
         renderer->AddActor(entry.shadedActor);
         renderer->AddActor(entry.edgeActor);
         shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, true);
@@ -230,7 +329,12 @@ struct ModelScene::Impl {
         }
     }
 
-    void ApplyDisplayMode(BodyRenderEntry& entry) {
+    void ApplyDisplayMode(const std::string& bodyId, BodyRenderEntry& entry) {
+        if (hidden.contains(bodyId)) {
+            entry.shadedActor->VisibilityOff();
+            entry.edgeActor->VisibilityOff();
+            return;
+        }
         switch (displayMode) {
         case DisplayMode::ShadedWithEdges:
             entry.shadedActor->VisibilityOn();
@@ -251,7 +355,7 @@ struct ModelScene::Impl {
     }
 
     void UpdateHighlightForSelection() {
-        if (selection.kind == SelectionKind::None || selection.bodyId.empty()) {
+        if (selection.kind == SelectionKind::None || selection.bodyId.empty() || hidden.contains(selection.bodyId)) {
             highlightActor->VisibilityOff();
             return;
         }
@@ -269,17 +373,30 @@ struct ModelScene::Impl {
             highlightActor->GetProperty()->SetRepresentationToSurface();
             highlightActor->GetProperty()->SetColor(1.0, 0.58, 0.05);
             highlightActor->GetProperty()->SetOpacity(0.55);
+            highlightActor->GetProperty()->SetLineWidth(4.0);
+            if (style == SceneStyle::Paper) {
+                highlightActor->GetProperty()->SetColor(0.12, 0.44, 0.90);
+                highlightActor->GetProperty()->SetOpacity(0.45);
+            }
         } else if (selection.kind == SelectionKind::Edge && selection.occtIndex >= 0 &&
                    selection.occtIndex < entry.edgeMap.Extent()) {
             subShape = entry.edgeMap.FindKey(selection.occtIndex + 1);
             highlightActor->GetProperty()->SetRepresentationToWireframe();
-            highlightActor->GetProperty()->SetColor(0.05, 0.85, 1.0);
+            if (style == SceneStyle::Paper) {
+                highlightActor->GetProperty()->SetColor(0.12, 0.44, 0.90);
+            } else {
+                highlightActor->GetProperty()->SetColor(0.05, 0.85, 1.0);
+            }
             highlightActor->GetProperty()->SetOpacity(1.0);
             highlightActor->GetProperty()->SetLineWidth(5.0);
         } else if (selection.kind == SelectionKind::Body) {
             subShape = entry.occtShape;
             highlightActor->GetProperty()->SetRepresentationToWireframe();
-            highlightActor->GetProperty()->SetColor(1.0, 0.72, 0.15);
+            if (style == SceneStyle::Paper) {
+                highlightActor->GetProperty()->SetColor(0.12, 0.44, 0.90);
+            } else {
+                highlightActor->GetProperty()->SetColor(1.0, 0.72, 0.15);
+            }
             highlightActor->GetProperty()->SetOpacity(0.8);
             highlightActor->GetProperty()->SetLineWidth(2.5);
         }
@@ -294,7 +411,19 @@ struct ModelScene::Impl {
         subSource->SetShape(ivtkSub);
         subSource->Update();
 
-        highlightMapper->SetInputData(subSource->GetOutput());
+        // Face and outline, without the helper lines that OCCT draws across faces
+        vtkNew<IVtkTools_DisplayModeFilter> shown;
+        shown->SetInputConnection(subSource->GetOutputPort());
+        shown->SetDisplayMode(DM_Wireframe);
+        auto types = shown->MeshTypesForMode(DM_Wireframe);
+        types.Remove(MT_IsoLine);
+        if (selection.kind == SelectionKind::Face) {
+            types.Add(MT_ShadedFace);
+        }
+        shown->SetMeshTypesForMode(DM_Wireframe, types);
+        shown->Update();
+
+        highlightMapper->SetInputData(shown->GetOutput());
         highlightActor->VisibilityOn();
     }
 
@@ -341,6 +470,44 @@ std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session
     return out;
 }
 
+bool operator==(const SketchGeometry& a, const SketchGeometry& b) {
+    const auto samePoint = [](const kernel::Vec3& p, const kernel::Vec3& q) {
+        return p.x == q.x && p.y == q.y && p.z == q.z;
+    };
+    return a.id == b.id && std::equal(a.lines.begin(), a.lines.end(), b.lines.begin(), b.lines.end(),
+                                      [&](const auto& s, const auto& t) {
+                                          return std::equal(s.begin(), s.end(), t.begin(), t.end(), samePoint);
+                                      });
+}
+
+std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& session) {
+    const auto features = session.ListFeatures();
+    std::vector<SketchGeometry> out;
+    for (const auto& feature : features) {
+        const bool isUsed = std::any_of(features.begin(), features.end(), [&](const auto& other) {
+            return other.referenceFeatureId == feature.id && !other.suppressed;
+        });
+        if (feature.type != document::FeatureType::Sketch || !feature.sketch || feature.suppressed || isUsed) {
+            continue;
+        }
+        const kernel::Vec3& o = feature.plane.origin;
+        const kernel::Vec3& n = feature.plane.normal;
+        const kernel::Vec3& x = feature.plane.xDir;
+        const kernel::Vec3 y{n.y * x.z - n.z * x.y, n.z * x.x - n.x * x.z, n.x * x.y - n.y * x.x};
+        SketchGeometry sketch{feature.id, {}};
+        for (const auto& curve : document::ProfileOf(*feature.sketch)) {
+            std::vector<kernel::Vec3> line;
+            for (const auto& p : kernel::SampleCurve(curve)) {
+                line.push_back({o.x + p.u * x.x + p.v * y.x, o.y + p.u * x.y + p.v * y.y,
+                                o.z + p.u * x.z + p.v * y.z});
+            }
+            sketch.lines.push_back(std::move(line));
+        }
+        out.push_back(std::move(sketch));
+    }
+    return out;
+}
+
 ModelScene::ModelScene(vtkRenderer* renderer)
     : impl_(std::make_unique<Impl>()) {
     ConfigurePolygonOffset();
@@ -349,6 +516,7 @@ ModelScene::ModelScene(vtkRenderer* renderer)
     impl_->shapePicker->SetRenderer(renderer);
     impl_->shapePicker->SetPixelTolerance(4);
     impl_->BuildHighlightActor();
+    impl_->AddLineActors();
 }
 
 ModelScene::~ModelScene() = default;
@@ -393,6 +561,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
         ++result.rebuilt;
     }
 
+    impl_->UpdateGrid();
     if (!impl_->hasCamera && !impl_->bodies.empty()) {
         SetStandardView(StandardView::Isometric);
     }
@@ -401,6 +570,58 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     result.selectionChanged = !(impl_->selection == selectionBefore);
     impl_->UpdateHighlightForSelection();
     return result;
+}
+
+void ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
+    if (impl_->sketches == sketches) {
+        return;
+    }
+    impl_->sketches = sketches;
+    std::vector<std::vector<kernel::Vec3>> lines;
+    for (const auto& sketch : sketches) {
+        lines.insert(lines.end(), sketch.lines.begin(), sketch.lines.end());
+    }
+    impl_->sketchLines.SetLines(lines);
+    impl_->sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
+}
+
+void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
+    impl_->hidden = {bodyIds.begin(), bodyIds.end()};
+    for (auto& [id, entry] : impl_->bodies) {
+        impl_->ApplyDisplayMode(id, entry);
+    }
+    impl_->UpdateHighlightForSelection();
+}
+
+void ModelScene::SetStyle(SceneStyle style) {
+    if (impl_->style == style) {
+        return;
+    }
+    impl_->style = style;
+    vtkRenderer* renderer = impl_->renderer;
+    const bool isPaper = style == SceneStyle::Paper;
+    if (isPaper) {
+        renderer->GetBackground(impl_->backdrop[0]);
+        renderer->GetBackground2(impl_->backdrop[1]);
+        impl_->backdropGradient = renderer->GetGradientBackground();
+        renderer->GradientBackgroundOff();
+        renderer->SetBackground(0.945, 0.949, 0.957);
+        impl_->UpdateGrid();
+    } else {
+        renderer->SetBackground(impl_->backdrop[0]);
+        renderer->SetBackground2(impl_->backdrop[1]);
+        renderer->SetGradientBackground(impl_->backdropGradient);
+    }
+    impl_->gridLines.actor->SetVisibility(isPaper ? 1 : 0);
+    impl_->gridAxes.actor->SetVisibility(isPaper ? 1 : 0);
+    for (auto& [id, entry] : impl_->bodies) {
+        impl_->ApplyCurrentAppearance(entry);
+    }
+    impl_->UpdateHighlightForSelection();
+}
+
+SceneStyle ModelScene::Style() const noexcept {
+    return impl_->style;
 }
 
 SelectionInfo ModelScene::Pick(double x, double y) {
@@ -414,7 +635,7 @@ SelectionInfo ModelScene::Pick(double x, double y) {
     // Pick edges first when directly over an edge, else pick faces.
     for (const auto& [bodyId, entry] : impl_->bodies) {
         impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, false);
-        impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Edge, true);
+        impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Edge, !impl_->hidden.contains(bodyId));
     }
     impl_->shapePicker->Pick(x, y, 0.0, impl_->renderer);
     NCollection_List<IVtk_IdType> pickedShapes = impl_->shapePicker->GetPickedShapesIds();
@@ -445,7 +666,7 @@ SelectionInfo ModelScene::Pick(double x, double y) {
     if (!pickedEdge) {
         for (const auto& [bodyId, entry] : impl_->bodies) {
             impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Edge, false);
-            impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, true);
+            impl_->shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, !impl_->hidden.contains(bodyId));
         }
         impl_->shapePicker->Pick(x, y, 0.0, impl_->renderer);
         pickedShapes = impl_->shapePicker->GetPickedShapesIds();
@@ -487,7 +708,7 @@ const SelectionInfo& ModelScene::Selection() const noexcept {
 void ModelScene::SetDisplayMode(DisplayMode mode) {
     impl_->displayMode = mode;
     for (auto& [id, entry] : impl_->bodies) {
-        impl_->ApplyDisplayMode(entry);
+        impl_->ApplyDisplayMode(id, entry);
     }
 }
 
@@ -635,6 +856,17 @@ void ModelScene::SetStandardView(StandardView view) {
 void ModelScene::FitAll() {
     impl_->renderer->ResetCamera();
     impl_->hasCamera = true;
+}
+
+void ModelScene::OrbitBy(double azimuthDegrees, double elevationDegrees) {
+    vtkCamera* cam = impl_->renderer->GetActiveCamera();
+    if (!cam) {
+        return;
+    }
+    cam->Azimuth(azimuthDegrees);
+    cam->Elevation(elevationDegrees);
+    cam->OrthogonalizeViewUp();
+    impl_->renderer->ResetCameraClippingRange();
 }
 
 void ModelScene::PanByPixels(double right, double up) {
