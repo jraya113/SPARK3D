@@ -1,5 +1,6 @@
 #include "spark3d/assembly/constraint_solver.hpp"
 #include "spark3d/assembly/datum.hpp"
+#include "spark3d/assembly/explode.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <gtest/gtest.h>
@@ -261,6 +262,34 @@ TEST(DatumTest, FacesAndEdgesGiveTheirPlaneAxisOrRim) {
     }
     EXPECT_EQ(rims, 2);
     EXPECT_FALSE(DatumOfFace(part.value, 99));
+}
+
+TEST(ExplodeTest, PartsLeaveInTheOrderInWhichTheyLie) {
+    // A base, a gasket, a cover and a bolt through all of them near the edge, listed out of order
+    const ExplodedPart base{{{0, 0, 0}, {100, 60, 20}}, true, {}};
+    const ExplodedPart gasket{{{0, 0, 20}, {100, 60, 21}}, false, {}};
+    const ExplodedPart cover{{{-10, -10, 21}, {110, 70, 31}}, false, {}};
+    const ExplodedPart bolt{{{3, 3, 5}, {11, 11, 36}}, false, {}};
+    const auto out = Explode({cover, bolt, base, gasket}, 10.0);
+    ASSERT_EQ(out.size(), 4u);
+    for (const auto& by : out) {
+        EXPECT_NEAR(by.x, 0.0, 1e-9);
+        EXPECT_NEAR(by.y, 0.0, 1e-9);
+    }
+    EXPECT_NEAR(out[2].z, 0.0, 1e-9);
+    EXPECT_NEAR(out[3].z, 10.0, 1e-9);
+    EXPECT_NEAR(out[0].z, 20.0, 1e-9);          // Behind the gasket
+    EXPECT_NEAR(5.0 + out[1].z, 31.0 + 20.0 + 10.0, 1e-9); // Its tip is clear of the cover
+}
+
+TEST(ExplodeTest, AKnownAxisDecidesTheDirection) {
+    const ExplodedPart base{{{0, 0, 0}, {100, 100, 100}}, true, {}};
+    ExplodedPart pin{{{90, 45, 45}, {120, 55, 55}}, false, spark3d::kernel::Vec3{-2, 0, 0}};
+    EXPECT_GT(Explode({base, pin}, 5.0)[1].x, 14.9);
+    // Beside the base, without an axis: away from it
+    const ExplodedPart block{{{0, -40, 0}, {20, -10, 20}}, false, {}};
+    EXPECT_LT(Explode({base, block}, 5.0)[1].y, -4.9);
+    EXPECT_NEAR(Explode({base}, 5.0)[0].x, 0.0, 0.0);
 }
 
 } // namespace

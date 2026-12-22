@@ -68,6 +68,7 @@
         <file>svg/feature.svg</file>
         <file>svg/fillet.svg</file>
         <file>svg/finish-sketch.svg</file>
+        <file>svg/find-features.svg</file>
         <file>svg/fit.svg</file>
         <file>svg/flat-pattern.svg</file>
         <file>svg/flip-direction.svg</file>
@@ -82,6 +83,7 @@
         <file>svg/home-view.svg</file>
         <file>svg/horizontal.svg</file>
         <file>svg/import.svg</file>
+        <file>svg/import-model.svg</file>
         <file>svg/insert-component.svg</file>
         <file>svg/insert.svg</file>
         <file>svg/interference.svg</file>
@@ -101,6 +103,7 @@
         <file>svg/material.svg</file>
         <file>svg/measure.svg</file>
         <file>svg/mesh.svg</file>
+        <file>svg/mesh-to-solid.svg</file>
         <file>svg/mirror.svg</file>
         <file>svg/more.svg</file>
         <file>svg/move-body.svg</file>
@@ -133,6 +136,7 @@
         <file>svg/pattern-sketch.svg</file>
         <file>svg/pattern.svg</file>
         <file>svg/perpendicular.svg</file>
+        <file>svg/perspective-ortho-faces.svg</file>
         <file>svg/perspective.svg</file>
         <file>svg/plane-xy.svg</file>
         <file>svg/plane-xz.svg</file>
@@ -190,6 +194,7 @@
         <file>svg/sketch-text.svg</file>
         <file>svg/sketch.svg</file>
         <file>svg/slot.svg</file>
+        <file>svg/small/find-features.svg</file>
         <file>svg/small/about.svg</file>
         <file>svg/small/assembly.svg</file>
         <file>svg/small/base-views.svg</file>
@@ -249,6 +254,9 @@
         <file>svg/undo.svg</file>
         <file>svg/union.svg</file>
         <file>svg/validate.svg</file>
+        <file>svg/replace-component.svg</file>
+        <file>svg/open-part.svg</file>
+        <file>svg/return-to-assembly.svg</file>
         <file>svg/update-parts.svg</file>
         <file>svg/vertical.svg</file>
         <file>svg/view-representation.svg</file>

@@ -45,6 +45,9 @@ private:
         bool isJoint = false;
         std::string error;                // Of the faces, before the solver
         std::optional<std::size_t> index; // In the solver
+        std::size_t second = 0;           // The part that was joined to the first one
+        kernel::Vec3 axis{};              // In that part. Zero when there is none
+        bool isExact = false;             // A bolt or a pin, not just a face
     };
     class Pull;
 

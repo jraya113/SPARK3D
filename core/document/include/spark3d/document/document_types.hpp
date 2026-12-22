@@ -79,7 +79,12 @@ enum class FeatureType {
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
 /// new entries and never reorder them.
-enum class StandardPlane { YZ, XZ, XY };
+enum class StandardPlane {
+    YZ,
+    XZ,
+    XY,
+    Free, // Sketches only: FeatureNode::plane says where it lies
+};
 enum class StandardAxis { X, Y, Z };
 using ConstraintKind = assembly::ConstraintKind; // Of a Constraint. The next two are for bodies of one document
 enum class MateKind { Mate, Flush, Angle };

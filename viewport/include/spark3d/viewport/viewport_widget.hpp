@@ -10,6 +10,7 @@
 #include <QPointF>
 #include <QWidget>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -43,9 +44,19 @@ public:
     /// Draws what a command would do. See ModelScene::ShowPreview.
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
+    /// See ModelScene::SetOpenSketch.
+    void SetOpenSketch(const std::string& id);
 
     /// See ModelScene::SetBodyShifts.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);
+    void SetExplodedView(const std::vector<BodyShift>& shifts);
+    [[nodiscard]] bool ShowsExplodedView() const noexcept;
+
+    /// A finger starts to drag at a point of the widget. When one of these bodies is there, it follows
+    /// the finger, with the signals of a drag by the mouse. If not, the view turns.
+    void GrabBody(double x, double y, const std::vector<std::string>& bodyIds);
+    void DragOrOrbit(double x, double y, double azimuthDegrees, double elevationDegrees);
+    void DropBody();
 
     /// See ModelScene::SetSection.
     void SetSection(const std::optional<kernel::Plane3>& plane);
@@ -94,10 +105,22 @@ public:
     void RollBy(double deltaRollDeg);
     void PanBy(double deltaX, double deltaY);
     void ZoomBy(double factor);
-    void LookAt(const kernel::Vec3& center, const kernel::Vec3& normal);
     /// Goes back to where the camera was before the last change of view.
     void PreviousView();
-    void SetPerspective(bool on);
+    /// Keeps the current view for PreviousView, before something moves it step by step.
+    void RememberView();
+
+    // --- Smooth turns ---
+    /// Moves the camera to `target`, in a short smooth turn or at once. CameraChanged is sent for
+    /// every step. `done` runs when the camera has arrived, or when the turn was cut short.
+    void TurnTo(const CameraState& target, bool animate, std::function<void()> done = {});
+    [[nodiscard]] bool IsTurning() const noexcept;
+    /// Leaves the camera where the turn has brought it. Moving the view by hand does this too.
+    void StopTurn();
+    /// Goes to the end of the turn at once.
+    void FinishTurn();
+    /// This camera, moved so that the whole model fits in the view. Does not change the view.
+    [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
     /// The colors behind the model, at the top and at the bottom of the view.
     void SetBackground(const QColor& top, const QColor& bottom);
 
@@ -136,6 +159,8 @@ signals:
     /// For views that show the same model. The preview is only valid during the call.
     void PreviewShown(const spark3d::document::FeaturePreview& preview);
     void PreviewCleared();
+    void BodiesShifted(const std::vector<spark3d::viewport::BodyShift>& shifts);
+    void ExplodedViewShown(const std::vector<spark3d::viewport::BodyShift>& shifts);
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);
     /// The left button drags a body, in MouseStyle::Cad: first where it was grabbed, then where the
     /// pointer is, as far from the eye as that point.
@@ -157,7 +182,8 @@ private:
     void Drag(NavigationTool tool, const QPointF& to);
     void DragBody(const QPointF& to);
     void PickUnderPointer(const QPointF& at, bool add);
-    void RememberView();
+    void EndTurn();
+    void ShowCamera(const CameraState& state);
     void UpdatePickRadius();
     [[nodiscard]] QPointF ToFramebuffer(const QPointF& at) const;
 

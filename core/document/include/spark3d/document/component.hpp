@@ -17,8 +17,8 @@ struct ComponentPart {
     /// A part of this part, when the file is an assembly itself.
     struct Child {
         std::string name;
-        kernel::Plane3 place{};
         std::shared_ptr<const ComponentPart> part;
+        bool mirrored = false; // Its opposite hand
     };
 
     std::string file; // As in FeatureNode::componentFile
@@ -59,6 +59,17 @@ private:
 
 /// True when `part` is `file` or contains it, so that placing it there would never end.
 [[nodiscard]] bool UsesFile(const ComponentPart& part, const std::filesystem::path& file);
+
+/// What a body of an assembly is, if it was not modeled there.
+struct PlacedPart {
+    const FeatureNode* component = nullptr; // Null for a modeled body
+    const FeatureNode* pattern = nullptr;   // The pattern or mirror that made this copy, if it is one
+    bool mirrored = false;
+};
+/// The pointers are into `features`.
+[[nodiscard]] PlacedPart ComponentOfBody(const std::vector<FeatureNode>& features, std::string_view bodyId);
+/// The body of a copy that a pattern or mirror makes of a component.
+[[nodiscard]] std::string CopyBodyId(const FeatureNode& pattern, std::size_t index);
 
 /// Turns around the fixed X, Y and Z axes, in this order, and then a move to `origin`.
 [[nodiscard]] kernel::Plane3 PlaceFromAngles(const kernel::Vec3& origin, const kernel::Vec3& anglesDeg);

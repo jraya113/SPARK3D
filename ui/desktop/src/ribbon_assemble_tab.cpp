@@ -1,24 +1,19 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
-#include "part_number.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "spark3d/presentation/presentation_engine.hpp"
 #endif
 
 #include <QComboBox>
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QDoubleSpinBox>
-#include <QHeaderView>
 #include <QMessageBox>
 #include <QTabWidget>
-#include <QTableWidget>
 #include <QToolButton>
-#include <QVBoxLayout>
 
 #include <optional>
 
@@ -26,25 +21,41 @@ namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildAssembleTab() {
     const auto large = [this](const RibbonItem& item) -> QWidget* { return MakeLargeButton(this, item); };
+    const auto small = [this](const std::vector<RibbonItem>& items) -> QWidget* { return MakeSmallButtons(this, items); };
     ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
             {{tr("Component"),
               {large(CommandItem("placeButton", tr("Place"), "asm.place", tr("Adds a part that is saved in its own file"))),
                large({QStringLiteral("fastenerButton"), tr("Content\nCenter"), QStringLiteral("fastener"),
-                      [this]() { OnPlaceFastener(); }, tr("Adds a standard bolt, screw, nut or washer")})}},
+                      [this]() { OnPlaceFastener(); }, tr("Adds a standard bolt, screw, nut or washer")}),
+               small({CommandItem("openPartButton", tr("Open Part"), "asm.open_part",
+                                  tr("Opens the file of the selected part, to change it")),
+                      CommandItem("returnToAssemblyButton", tr("Return"), "asm.return",
+                                  tr("Goes back to the assembly that the part was opened from")),
+                      CommandItem("replaceComponentButton", tr("Replace"), "asm.replace",
+                                  tr("Puts another part in the place of the selected one"))})}},
+             {tr("Pattern"),
+              {small({CommandItem("assemblyPatternButton", tr("Rectangular"), "model.pattern_rect",
+                                  tr("Repeats a part in rows and columns")),
+                      CommandItem("assemblyCircularButton", tr("Circular"), "model.pattern_circ",
+                                  tr("Repeats a part around an axis")),
+                      CommandItem("assemblyMirrorButton", tr("Mirror"), "model.mirror",
+                                  tr("Adds the opposite hand of a part across a plane"))})}},
              {tr("Relationships"),
               {large({QStringLiteral("constrainButton"), tr("Constrain"), QStringLiteral("constrain"),
                       [this]() { ExecuteRegistryCommand(QStringLiteral("asm.align")); },
                       tr("Holds two parts together at their faces, axes or edges<br>Shortcut: C")}),
                large(CommandItem("jointButton", tr("Joint"), "asm.joint", tr("Connects two parts so that they can still move")))}},
              {tr("Inspect"),
-              {large({QStringLiteral("interferenceButton"), tr("Interference"), QStringLiteral("interference"),
+              {large(CommandItem("explodeButton", tr("Exploded\nView"), "asm.explode",
+                                 tr("Draws the parts apart, to show how they go together"))),
+               large({QStringLiteral("interferenceButton"), tr("Interference"), QStringLiteral("interference"),
                       [this]() { OnAnalyzeInterference(); }, tr("Finds bodies that overlap")})}},
              {tr("Manage"),
               {large(CommandItem("updateComponentsButton", tr("Update\nParts"), "asm.update", tr("Takes over changes that were saved in the part files"))),
                large({QStringLiteral("bomButton"), tr("Bill of\nMaterials"), QStringLiteral("bill-of-materials"),
-                      [this]() { OnShowBom(); }, tr("Lists the bodies with their mass")})}}}),
+                      [this]() { OnShowBom(); }, tr("Lists the parts with their number and mass")})}}}),
         tr("Assemble"));
 }
 
@@ -199,9 +210,13 @@ void DesktopWorkspace::OnAnalyzeInterference() {
     for (std::size_t i = 0; i < bodies.size(); ++i) {
         const auto si = session_.GetBodyShape(bodies[i].id);
         if (!si) continue;
+        if (kernel::IsMesh(si.value)) {
+            report += tr("%1 is a mesh and was not checked.").arg(QString::fromStdString(bodies[i].id)) + QLatin1Char('\n');
+            continue;
+        }
         for (std::size_t j = i + 1; j < bodies.size(); ++j) {
             const auto sj = session_.GetBodyShape(bodies[j].id);
-            if (!sj) continue;
+            if (!sj || kernel::IsMesh(sj.value)) continue;
             const auto res = presentation::PresentationEngine::CheckClearance(
                 si.value, sj.value, bodies[i].id, bodies[j].id, 0.0);
             if (res.ok) {
@@ -215,34 +230,6 @@ void DesktopWorkspace::OnAnalyzeInterference() {
 #else
     emit StatusMessage(tr("Presentation/BRepExtrema module unavailable."));
 #endif
-}
-
-void DesktopWorkspace::OnShowBom() {
-    QDialog dlg(this);
-    dlg.setWindowTitle(tr("Bill of Materials — Structured"));
-    dlg.resize(580, 280);
-    auto* v = new QVBoxLayout(&dlg);
-    auto* tbl = new QTableWidget(&dlg);
-    const auto bodies = session_.ListBodies();
-    tbl->setColumnCount(5);
-    tbl->setHorizontalHeaderLabels({tr("Item"), tr("Part Number"), tr("Name"), tr("Volume (mm³)"),
-                                      tr("Mass (kg, %1)").arg(activeMaterialName_)});
-    tbl->horizontalHeader()->setStretchLastSection(true);
-    tbl->setRowCount(static_cast<int>(bodies.size()));
-    for (int i = 0; i < static_cast<int>(bodies.size()); ++i) {
-        const auto& b = bodies[static_cast<std::size_t>(i)];
-        const double massKg = b.volume * 1.0e-9 * activeMaterialDensityKgM3_;
-        tbl->setItem(i, 0, new QTableWidgetItem(QString::number(i + 1)));
-        tbl->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(PartNumber(b.id))));
-        tbl->setItem(i, 2, new QTableWidgetItem(QString::fromStdString(b.name.empty() ? b.id : b.name)));
-        tbl->setItem(i, 3, new QTableWidgetItem(QString::number(b.volume, 'f', 1)));
-        tbl->setItem(i, 4, new QTableWidgetItem(QString::number(massKg, 'f', 4)));
-    }
-    v->addWidget(tbl);
-    auto* btns = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
-    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    v->addWidget(btns);
-    dlg.exec();
 }
 
 } // namespace spark3d::ui::desktop

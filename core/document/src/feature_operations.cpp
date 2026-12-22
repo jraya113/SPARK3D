@@ -150,7 +150,8 @@ Plane3 OriginPlane(int plane) {
     switch (static_cast<StandardPlane>(plane)) {
     case StandardPlane::YZ: return {{}, {1, 0, 0}, {0, 1, 0}};
     case StandardPlane::XZ: return {{}, {0, 1, 0}, {1, 0, 0}};
-    case StandardPlane::XY: break;
+    case StandardPlane::XY:
+    case StandardPlane::Free: break;
     }
     return {{}, {0, 0, 1}, {1, 0, 0}};
 }
@@ -163,6 +164,10 @@ kernel::Result<Plane3> WorkPlaneOf(const FeatureNode& f, const FeatureContext& c
             return kernel::Result<Plane3>::Failure(target.error);
         }
         plane = PlaneOfFace(target.face->info);
+    } else if (f.type == FeatureType::Sketch &&
+               GetInt(f, param::kPlane, 0) == static_cast<int>(StandardPlane::Free)) {
+        plane = f.plane;
+        plane.normal = UnitOr(plane.normal, {0, 0, 1});
     }
     plane.origin = plane.origin + plane.normal * Get(f, param::kOffset, 0.0);
     return kernel::Result<Plane3>::Success(plane);
@@ -425,6 +430,20 @@ Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::v
     }
     if (motions.size() > kMostCopies) {
         return Fail("A pattern can have at most " + std::to_string(kMostCopies) + " copies");
+    }
+    if (context.targetIsComponent) {
+        if (!f.referenceFeatureIds.empty()) {
+            return Fail("This is a placed part. Repeat the features in its own file, or the whole part here");
+        }
+        FeatureOutcome outcome;
+        for (const auto& motion : motions) {
+            const auto copy = motion(*body.shape);
+            if (!copy) {
+                return Fail(copy.error);
+            }
+            outcome.copies.push_back(copy.value);
+        }
+        return Outcome::Success(std::move(outcome));
     }
     const auto copiesOf = [&](const Shape& shape, std::vector<Shape> copies) {
         for (const auto& motion : motions) {

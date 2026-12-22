@@ -6,6 +6,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <BRepTools.hxx>
@@ -28,6 +29,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <set>
 #include <sstream>
 #include <unordered_map>
@@ -236,8 +238,10 @@ std::vector<Ref> AssignIds(
             nearest->role = TopoRole::Modified;
         }
     }
-    const auto nextFreeId = [&usedIds](const std::string& prefix) {
-        int number = 0;
+    // Counts on for each prefix. Starting over would take minutes for a body with many faces.
+    std::map<std::string, int> nextNumbers;
+    const auto nextFreeId = [&usedIds, &nextNumbers](const std::string& prefix) {
+        int& number = nextNumbers[prefix];
         std::string id;
         do {
             id = prefix + std::to_string(number++);
@@ -316,6 +320,32 @@ void MoveBody(BodyRecord& body, const kernel::Shape& movedShape) {
         e.info = edges.at(static_cast<std::size_t>(e.currentIndex));
     }
     body.shape = movedShape;
+}
+
+/// Another body with the same faces and edges. Their IDs only differ in the ID of the body.
+BodyRecord CopyOf(const BodyRecord& original, std::string id, std::string name, const kernel::Shape& shape,
+                  bool rigid) {
+    BodyRecord copy = original;
+    const auto own = [&](const std::string& itemId) {
+        return itemId.starts_with(original.id + "/") ? id + itemId.substr(original.id.size()) : itemId;
+    };
+    for (auto& f : copy.faces) {
+        f.id = own(f.id);
+    }
+    for (auto& e : copy.edges) {
+        e.id = own(e.id);
+    }
+    copy.usedIds.clear();
+    for (const auto& used : original.usedIds) {
+        copy.usedIds.insert(own(used));
+    }
+    copy.id = std::move(id);
+    copy.name = std::move(name);
+    MoveBody(copy, shape);
+    if (rigid && original.valid == original.shape.Impl()) {
+        copy.valid = shape.Impl();
+    }
+    return copy;
 }
 
 } // namespace
@@ -662,6 +692,20 @@ struct DocumentSession::Impl : DocumentSnapshot {
             return targetBodies.back();
         };
 
+        // A mesh can be placed and scaled. Everything else needs faces and edges.
+        if (f.type != FeatureType::MoveBody && f.type != FeatureType::ScaleBody) {
+            std::vector<std::string> used = f.toolBodyIds;
+            used.push_back(f.targetBodyId);
+            used.push_back(f.toolBodyId);
+            for (const auto& id : used) {
+                const BodyRecord* body = findTargetBody(id);
+                if (body && kernel::IsMesh(body->shape)) {
+                    return CommandResult::Failure(
+                        f.name, "'" + (body->name.empty() ? id : body->name) + "' is a mesh. Convert it to a solid first");
+                }
+            }
+        }
+
         const std::string outId = f.outputBodyId.empty() ? f.targetBodyId : f.outputBodyId;
         kernel::TopologyHistory shapeHistory;
 
@@ -676,13 +720,16 @@ struct DocumentSession::Impl : DocumentSnapshot {
             return error == constraintErrors.end() ? CommandResult::Success(f.name, {}, {f.id})
                                                    : CommandResult::Failure(f.name, error->second);
         }
-        if (MovesItsBody(f.type) && ComponentWith(f.targetBodyId)) {
+        const auto placed = ComponentOfBody(features, f.targetBodyId);
+        if (MovesItsBody(f.type) && placed.component) {
             return CommandResult::Failure(
-                f.name, "This is a placed part. Change its place, or hold it with a constraint or a joint");
+                f.name, placed.pattern ? "This is a copy in a pattern. Move the original part, or change the pattern"
+                                       : "This is a placed part. Change its place, or hold it with a constraint or a joint");
         }
 
         if (IsShapeOperation(f.type)) {
             FeatureContext context;
+            context.targetIsComponent = placed.component != nullptr;
             context.findBody = [&](std::string_view id) {
                 const BodyRecord* b = findTargetBody(id);
                 return b ? BodyView{&b->shape, &b->faces, &b->edges} : BodyView{};
@@ -713,6 +760,12 @@ struct DocumentSession::Impl : DocumentSnapshot {
             const auto* history = outcome.value.history ? &*outcome.value.history : nullptr;
             if (stepsOut) {
                 *stepsOut = outcome.value.steps;
+            }
+            for (std::size_t i = 0; i < outcome.value.copies.size(); ++i) {
+                targetBodies.push_back(
+                    CopyOf(*findTargetBody(f.targetBodyId), CopyBodyId(f, i), f.name, outcome.value.copies[i],
+                           f.type != FeatureType::Mirror));
+                affected.push_back(targetBodies.back().id);
             }
             if (!outcome.value.changedTarget.IsNull()) {
                 upsertBody(f.targetBodyId, f.name, outcome.value.changedTarget, history);
@@ -1799,6 +1852,28 @@ CommandResult DocumentSession::ReloadComponents(ComponentLibrary& library) {
     });
 }
 
+CommandResult DocumentSession::ReplaceComponents(const std::vector<std::string>& featureIds,
+                                                 const std::shared_ptr<const ComponentPart>& part) {
+    return ExecuteTransaction("ReplaceComponents", [&]() -> CommandResult {
+        if (!part || part->shape.IsNull()) {
+            return CommandResult::Failure("ReplaceComponents", part ? part->error : "There is no part to use instead");
+        }
+        for (const auto& id : featureIds) {
+            FeatureNode* f = impl_->FindFeature(id);
+            if (!f || f->type != FeatureType::Component) {
+                return CommandResult::Failure("ReplaceComponents", "Component not found: '" + id + "'");
+            }
+            // A name that the user gave stays.
+            if (f->component && f->name.starts_with(f->component->name + ":")) {
+                f->name = part->name + f->name.substr(f->component->name.size());
+            }
+            f->componentFile = part->file;
+            f->component = part;
+        }
+        return impl_->RebuildAllBodies(LaterFailures::Keep);
+    });
+}
+
 CommandResult DocumentSession::SetComponentPlaces(const std::vector<ComponentPlace>& places) {
     return ExecuteTransaction("SetComponentPlaces", [&]() -> CommandResult {
         for (const auto& part : places) {
@@ -1865,6 +1940,108 @@ CommandResult DocumentSession::RemoveFeature(std::string_view featureId, bool wi
             return std::find(dependents.begin(), dependents.end(), f.id) != dependents.end();
         });
         return result;
+    });
+}
+
+int DocumentSession::NextFeatureNumber() const {
+    return impl_->nextFeatureNum;
+}
+
+CommandResult DocumentSession::ReplaceFeature(
+    std::string_view featureId, const std::vector<FeatureNode>& replacement) {
+    return ExecuteTransaction("ReplaceFeature:" + std::string(featureId), [&]() -> CommandResult {
+        const auto fail = [](std::string why) { return CommandResult::Failure("ReplaceFeature", std::move(why)); };
+        const auto found = impl_->Locate(featureId);
+        if (found == impl_->features.end()) {
+            return fail("Feature not found: '" + std::string(featureId) + "'");
+        }
+        if (!IsActive(*found)) {
+            return fail(NameOf(*found) + " is not part of the model right now");
+        }
+        const std::string bodyId = found->outputBodyId;
+        if (bodyId.empty() || replacement.empty()) {
+            return fail(NameOf(*found) + " cannot be replaced");
+        }
+        // The body right after the place where the features change, before and after the change.
+        const auto bodyAt = [&](std::size_t count) {
+            std::vector<BodyRecord> bodies;
+            for (std::size_t i = 0; i < count; ++i) {
+                FeatureNode f = impl_->features[i];
+                if (IsActive(f)) {
+                    impl_->EvaluateFeature(f, bodies);
+                }
+            }
+            const auto body = std::find_if(bodies.begin(), bodies.end(), [&](const auto& b) { return b.id == bodyId; });
+            return body == bodies.end() ? BodyRecord() : std::move(*body);
+        };
+        const auto place = static_cast<std::size_t>(found - impl_->features.begin());
+        const BodyRecord before = bodyAt(place + 1);
+
+        impl_->features.erase(found);
+        std::vector<FeatureNode> added;
+        for (const auto& feature : replacement) {
+            FeatureNode f = impl_->Prepared(feature);
+            const auto same = [&](const FeatureNode& other) { return other.id == f.id; };
+            if (impl_->FindFeature(f.id) != nullptr || std::any_of(added.begin(), added.end(), same)) {
+                return fail("Duplicate feature ID: '" + f.id + "'");
+            }
+            if (auto error = UnknownParameterError(f); !error.empty()) {
+                return fail(std::move(error));
+            }
+            if (auto error = impl_->ApplyFormulas(f); !error.empty()) {
+                return fail(std::move(error));
+            }
+            ++impl_->nextFeatureNum;
+            added.push_back(std::move(f));
+        }
+        impl_->features.insert(impl_->features.begin() + static_cast<std::ptrdiff_t>(place), added.begin(), added.end());
+        const BodyRecord after = bodyAt(place + added.size());
+        if (after.id.empty()) {
+            return fail("The new features do not make the body '" + bodyId + "'");
+        }
+
+        // The faces and edges have new IDs now. Later features go on with the ones at the same places.
+        std::map<std::string, std::string> newIds;
+        const auto match = [&](const auto& oldRefs, const auto& newRefs) {
+            using Ref = typename std::decay_t<decltype(newRefs)>::value_type;
+            std::vector<decltype(Ref::info)> infos;
+            for (const Ref& ref : newRefs) {
+                infos.push_back(ref.info);
+            }
+            const auto links = MatchByPosition(oldRefs, infos);
+            for (std::size_t i = 0; i < links.size(); ++i) {
+                if (!links[i].empty()) {
+                    newIds[oldRefs[i].id] = newRefs[static_cast<std::size_t>(links[i].front())].id;
+                }
+            }
+        };
+        match(before.faces, after.faces);
+        match(before.edges, after.edges);
+        const auto rename = [&](std::string& id) {
+            // A piece of a split face is called like the face, with ".s" and a number.
+            const auto base = id.substr(0, id.find(".s"));
+            if (const auto it = newIds.find(base); it != newIds.end()) {
+                id = it->second + id.substr(base.size());
+            }
+        };
+        for (std::size_t i = place + added.size(); i < impl_->features.size(); ++i) {
+            FeatureNode& f = impl_->features[i];
+            rename(f.targetFaceId);
+            rename(f.toolFaceId);
+            std::for_each(f.targetFaceIds.begin(), f.targetFaceIds.end(), rename);
+            std::for_each(f.targetEdgeIds.begin(), f.targetEdgeIds.end(), rename);
+            if (f.sketch) {
+                SketchData sketch = *f.sketch;
+                for (auto& curve : sketch.curves) {
+                    rename(curve.sourceEdgeId);
+                }
+                f.sketch = std::make_shared<const SketchData>(std::move(sketch));
+            }
+        }
+        for (auto& group : impl_->boundaryGroups) {
+            std::for_each(group.faceIds.begin(), group.faceIds.end(), rename);
+        }
+        return impl_->RebuildAllBodies();
     });
 }
 
@@ -2377,14 +2554,8 @@ DocumentState DocumentSession::ExportState() const {
     state.nextFeatureNum = whole.nextFeatureNum;
     state.nextBodyNum = whole.nextBodyNum;
     // The size of a component is up to its own file, which may change.
-    std::set<std::string> placed;
-    for (const auto& f : whole.features) {
-        if (f.type == FeatureType::Component) {
-            placed.insert(f.outputBodyId);
-        }
-    }
     for (const auto& b : whole.bodies) {
-        if (placed.contains(b.id)) {
+        if (ComponentOfBody(whole.features, b.id).component) {
             continue;
         }
         if (const auto volume = kernel::KernelAdapter::ComputeVolume(b.shape)) {

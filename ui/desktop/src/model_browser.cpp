@@ -233,6 +233,9 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 void DesktopWorkspace::RefreshFromDocument() {
     UpdateDocumentTitle();
     RefreshDrawing();
+    if (exploded_.on) {
+        ShowExploded();
+    }
     if (selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
         OnSelectionChanged({}); // The selected body is gone.
     }
@@ -268,7 +271,14 @@ void DesktopWorkspace::RefreshFromDocument() {
     auto* bodiesRoot = add(root, tr("Solid Bodies (%1)").arg(bodies.size()), QStringLiteral("solid-bodies"));
     bodiesRoot->setData(0, kRoleGroup, QStringLiteral("bodies"));
     for (const auto& body : bodies) {
-        auto* item = add(bodiesRoot, QString::fromStdString(body.id), QStringLiteral("part"));
+        QString text = QString::fromStdString(body.id);
+        if (const auto placed = document::ComponentOfBody(features, body.id); placed.pattern) {
+            text = tr("%1, copy %2 in %3")
+                       .arg(QString::fromStdString(placed.component->name),
+                            QString::fromStdString(body.id.substr(body.id.find_last_not_of("0123456789") + 1)),
+                            QString::fromStdString(placed.pattern->name));
+        }
+        auto* item = add(bodiesRoot, text, QStringLiteral("part"));
         item->setData(0, kRoleBodyId, QString::fromStdString(body.id));
         item->setToolTip(0, tr("%1 faces, %2 edges").arg(body.faceCount).arg(body.edgeCount));
     }
@@ -401,6 +411,10 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     if (const auto f = session_.GetFeature(feature.toStdString())) {
         const bool isSketch = f->type == FeatureType::Sketch;
         menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
+        if (f->type == FeatureType::Component) {
+            menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
+            menu.addAction(tr("Replace Part..."), this, run([this]() { OnReplaceComponent(); }));
+        }
         menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
         menu.addSeparator();
         auto* suppress = menu.addAction(tr("Suppress Feature"), this,

@@ -49,12 +49,18 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/core/kernel` | Open CASCADE (OCCT) adapter | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D constraint solver adapter | Headless; zero Qt headers |
 | `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title block, DXF | Headless; zero Qt headers |
+| `/core/recognition` | Finds the features of an imported solid and compares solids | Headless; zero Qt headers |
 | `/core/document` | OCAF / parametric feature tree & undo/redo | Headless; zero Qt headers |
 | `/core/io` | STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF | Headless; zero Qt headers |
 | `/core/meshing` | Gmsh C++ bridge | Headless; zero Qt headers |
 | `/core/solvers` | Out-of-process CalculiX & OpenFOAM runners | Headless; zero Qt headers |
+| `/core/aircraft` | Airfoils, wings, drone frames, and electric motors with propellers | Headless; zero Qt headers |
+| `/core/rocketry` | Model rockets: weight, stability, drag, motor files, height estimate | Headless; zero Qt headers |
+| `/core/flight` | Moves any aircraft, drone or rocket through the air with JSBSim, and records the flight | Headless; zero Qt headers |
+| `/core/simulation` | Studies: loads, supports, CalculiX input, results and report | Headless; zero Qt headers |
 | `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP | Headless; zero Qt headers |
 | `/viewport` | Unified VTK + OCCT IVtk rendering & ParaView filters | Depends on `/core`; no `/ui` deps |
+| `/viewport/render` | Photorealistic pictures: path tracer, material library, lighting | Depends on `/core`; no VTK, Qt or `/ui` |
 | `/ui/icons` | Original SVG command icons and their light and dark themes | Qt 6 Gui/Svg only; shared by desktop and tablet |
 | `/ui/help` | User manual, help pop-ups of icons and the About window | Qt 6 UI library; shared by desktop and tablet |
 | `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks | Qt 6 desktop UI layer |

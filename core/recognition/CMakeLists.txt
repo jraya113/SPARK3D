@@ -1,0 +1,53 @@
+set(SPARK3D_RECOGNITION_OCCT_LIBS
+    TKernel
+    TKMath
+    TKG2d
+    TKG3d
+    TKGeomBase
+    TKGeomAlgo
+    TKBRep
+    TKTopAlgo
+    TKPrim
+    TKBO
+    TKShHealing
+)
+
+add_library(spark3d_recognition STATIC
+    src/base_shape.cpp
+    src/blends.cpp
+    src/face_graph.cpp
+    src/feature_recognition.cpp
+    src/geometry.cpp
+    src/holes.cpp
+    src/plain_geometry.cpp
+    src/pockets.cpp
+    src/profile_sketch.cpp
+)
+add_library(spark3d::recognition ALIAS spark3d_recognition)
+
+target_include_directories(spark3d_recognition
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_include_directories(spark3d_recognition SYSTEM
+    PRIVATE
+        ${OpenCASCADE_INCLUDE_DIR}
+)
+
+target_link_directories(spark3d_recognition
+    PRIVATE
+        ${OpenCASCADE_LIBRARY_DIR}
+)
+
+target_link_libraries(spark3d_recognition
+    PUBLIC
+        spark3d_compile_options
+        spark3d::kernel
+        spark3d::document
+    PRIVATE
+        spark3d::sketch
+        ${SPARK3D_RECOGNITION_OCCT_LIBS}
+)
+
+target_compile_features(spark3d_recognition PUBLIC cxx_std_20)

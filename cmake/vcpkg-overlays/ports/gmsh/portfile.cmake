@@ -5,6 +5,7 @@
 list(APPEND VCPKG_CMAKE_CONFIGURE_OPTIONS
     -DENABLE_MESH=ON
     -DENABLE_EIGEN=ON
+    -DENABLE_OCC_CAF=OFF # Only for colors in STEP files, which SPARK3D reads itself
     "-DCMAKE_PROJECT_gmsh_INCLUDE=${CMAKE_CURRENT_LIST_DIR}/cxx17_for_occt8.cmake"
 )
 

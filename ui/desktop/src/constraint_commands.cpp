@@ -95,7 +95,16 @@ void DesktopWorkspace::ShowPosition(FeatureNode& joint) const {
 void DesktopWorkspace::StartBodyDrag(const std::string& bodyId, const kernel::Vec3& grabbed) {
     drag_.reset();
     dragged_.clear();
-    if (inSketch_ || drawingShown_ || ParameterDialog::Current() || !HasComponents()) {
+    explodedDrag_.reset();
+    if (inSketch_ || drawingShown_ || ParameterDialog::Current()) {
+        return;
+    }
+    if (exploded_.on) {
+        const auto moved = exploded_.moved.find(bodyId);
+        explodedDrag_ = {bodyId, grabbed, moved == exploded_.moved.end() ? kernel::Vec3{} : moved->second};
+        return;
+    }
+    if (!HasComponents()) {
         return;
     }
     const auto drag = session_.DragComponent(bodyId, grabbed);
@@ -107,6 +116,10 @@ void DesktopWorkspace::StartBodyDrag(const std::string& bodyId, const kernel::Ve
 }
 
 void DesktopWorkspace::DragBodyTo(const kernel::Vec3& target) {
+    if (explodedDrag_) {
+        DragExploded(target);
+        return;
+    }
     if (!drag_ || !viewport_) {
         return;
     }
@@ -121,6 +134,10 @@ void DesktopWorkspace::DragBodyTo(const kernel::Vec3& target) {
 }
 
 void DesktopWorkspace::FinishBodyDrag() {
+    if (std::exchange(explodedDrag_, std::nullopt)) {
+        UpdateDocumentTitle();
+        return;
+    }
     if (!std::exchange(drag_, nullptr)) {
         return;
     }
