@@ -131,11 +131,10 @@ protected:
                 }
             }
             touch.commit();
+            // Qt merges the moves that arrive between two frames, which would shorten the swipe.
+            target->grabFramebuffer();
             QApplication::processEvents();
         }
-        // Draw once more so the last step reaches the camera, then deliver its report.
-        target->grabFramebuffer();
-        QApplication::processEvents();
     }
 
     double CameraDistance() const {
