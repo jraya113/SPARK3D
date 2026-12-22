@@ -115,6 +115,18 @@ struct AssemblyEngine::Impl {
         TDataStd_Name::Set(rootAsmLabel, TCollection_ExtendedString("SPARK3D_Assembly"));
     }
 
+    // The application keeps the document alive until it is closed.
+    ~Impl() {
+        shapeTool.Nullify();
+        try {
+            app->Close(xcafDoc);
+        } catch (const Standard_Failure&) {
+            // Nothing useful can be done here, and a destructor must not throw.
+        }
+    }
+    Impl(const Impl&) = delete;
+    Impl& operator=(const Impl&) = delete;
+
     TopoDS_Shape MaterializeInstance(const ComponentInstance& inst) const {
         const auto it = prototypeShapes.find(inst.partNumber);
         if (it == prototypeShapes.end() || it->second.IsNull()) {
