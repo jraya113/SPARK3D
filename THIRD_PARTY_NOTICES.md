@@ -60,6 +60,7 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | --- | --- | --- |
 | ngspice (`ngspice`, on Linux `libngspice`), in the program `spark3d-circuit` that comes with SPARK3D | BSD-3-Clause, with parts under LGPL-2.0-or-later, MPL-2.0 and MIT | https://ngspice.sourceforge.io |
 | simavr, in the library `spark3d-avr` that `spark3d-circuit` loads | GPL-3.0-or-later | https://github.com/buserror/simavr |
+| Renode, installed by the user | MIT | https://renode.io |
 | CalculiX CrunchiX (`ccx`) | GPL-2.0-or-later | https://github.com/Dhondtguido/CalculiX |
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |

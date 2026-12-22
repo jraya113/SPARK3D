@@ -190,6 +190,7 @@ private:
     void BuildRocketPanel();
     void OnRocketFlight();
     void PlayRocketFlight();
+    void OnFinStrength();
     void StopRocketFlight();
     void BuildSheetMetalTab();
     void BuildDrawingTab();

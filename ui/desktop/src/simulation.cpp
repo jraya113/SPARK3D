@@ -374,6 +374,18 @@ void Simulation::Store(Study study, int nextId, const QString& message) {
     }
 }
 
+void Simulation::Add(Study study, const QString& message) {
+    int next = editor_.Get().nextId;
+    study.id = next++;
+    for (auto& support : study.supports) {
+        support.id = next++;
+    }
+    for (auto& load : study.loads) {
+        load.id = next++;
+    }
+    Store(std::move(study), next, message);
+}
+
 void Simulation::SetActive(int id) {
     editor_.Activate(id);
     Changed();

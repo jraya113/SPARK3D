@@ -344,12 +344,15 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::Pipe: {
         static const Names kNames{param::kKind, param::kSize, param::kOuterDiameter, param::kThickness,
-                                  param::kRadius, param::kFlanges};
+                                  param::kRadius, param::kFlanges, param::kRouteStyle,
+                                  param::kStraightEnd, param::kInsertion};
         return kNames;
     }
     case FeatureType::Harness: {
         static const Names kNames = [] {
-            Names names{param::kCount, param::kThickness, param::kFactor, param::kSlack};
+            Names names{param::kCount, param::kThickness, param::kFactor, param::kSlack, param::kRouteStyle,
+                        param::kStraightEnd, param::kInsertion, param::kPitch};
+            names.insert(names.end(), param::kConnector, param::kConnector + param::kMostConnectors);
             for (const auto& wire : {param::kWireFrom, param::kWireTo, param::kWireArea}) {
                 names.insert(names.end(), wire, wire + param::kMostWires);
             }
@@ -359,7 +362,9 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::MoldSplit: {
         static const Names kNames{param::kAxis, param::kFlipped, param::kSideMargin, param::kCavityMargin,
-                                  param::kCoreMargin, param::kShrinkage, param::kWallsToCore, param::kOpening};
+                                  param::kCoreMargin, param::kShrinkage, param::kWallsToCore, param::kOpening,
+                                  param::kSlideMargin, param::kRunnerDiameter, param::kGateDiameter,
+                                  param::kGateLength, param::kNozzle};
         return kNames;
     }
     case FeatureType::Constraint: {

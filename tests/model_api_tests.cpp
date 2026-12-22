@@ -219,6 +219,17 @@ TEST_F(ModelApiTest, ComparesTwoBodiesAndCutsThroughOne) {
     EXPECT_FALSE(Fails("cross_section", {{"body", "Original"}}).empty());
 }
 
+TEST_F(ModelApiTest, APipeConnectsPlacesOnTwoBodies) {
+    Do("add_feature", {{"type", "Box"}, {"name", "First"}, {"dx", 50}, {"dy", 50}, {"dz", 50}});
+    Do("add_feature", {{"type", "Box"}, {"name", "Second"}, {"dx", 50}, {"dy", 50}, {"dz", 50}, {"origin", {300, 200, 100}}});
+    Do("add_feature", {{"type", "Pipe"}, {"faces", {"body_1/right", "body_2/left"}}, {"outerDiameter", 10}, {"radius", 20}});
+    ASSERT_EQ(session.ListBodies().size(), 3U);
+    const auto bounds = session.ListBodies()[2].bounds;
+    EXPECT_NEAR(bounds.min.x, 50.0, 1e-3);
+    EXPECT_NEAR(bounds.max.x, 300.0, 1e-3);
+    EXPECT_NE(Fails("add_feature", {{"type", "Pipe"}, {"faces", {"right", "left"}}}).find("body"), std::string::npos);
+}
+
 TEST_F(ModelApiTest, ACopyThatWasChangedIsTakenOverInOneStep) {
     Do("add_feature", {{"type", "Box"}, {"dx", 10}, {"dy", 10}, {"dz", 10}});
     const auto before = session.ContentId();
