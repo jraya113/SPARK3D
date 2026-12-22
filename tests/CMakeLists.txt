@@ -282,7 +282,15 @@ if(TARGET spark3d::ui_help AND TARGET spark3d::ui_tablet)
             Qt6::Test
             GTest::gtest
     )
+    target_compile_definitions(spark3d_help_tests PRIVATE
+        SPARK3D_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+        $<$<BOOL:${VCPKG_TARGET_TRIPLET}>:SPARK3D_USES_VCPKG>
+    )
     gtest_discover_tests(spark3d_help_tests)
+    add_test(NAME AboutData.ReadsThePackagesOfVcpkg
+        COMMAND "${CMAKE_COMMAND}" -DSOURCE=${CMAKE_SOURCE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/about_data
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/about_data_test.cmake"
+    )
 endif()
 
 if(TARGET spark3d::ui_icons)

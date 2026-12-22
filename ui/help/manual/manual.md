@@ -133,6 +133,12 @@ Opens this manual in its own window. It is part of the program and needs no inte
 
 When the description of an icon is showing, the shortcut opens the manual at that command.
 
+#### About SPARK3D {#aboutButton help.about icon=about}
+
+Shows the version and date of SPARK3D, its license, and the open source software in it.
+
+Each entry has a link to the website of the project and to the text of its license. In Tablet mode, open the **File** menu and tap **About SPARK3D**.
+
 ## View tab {#view-tab}
 
 ### Appearance of the model

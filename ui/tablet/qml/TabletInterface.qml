@@ -259,7 +259,8 @@ Item {
                 { id: "file.export_stl", label: qsTr("STL"), icon: "export-stl" }
             ] },
             { title: qsTr("Help"), commands: [
-                { id: "help.manual", label: qsTr("Manual"), icon: "help" }
+                { id: "help.manual", label: qsTr("Manual"), icon: "help" },
+                { id: "help.about", label: qsTr("About SPARK3D"), icon: "about" }
             ] }
         ] : root.menu === "" ? [] : tabletBridge.menu(root.menu)
         onChosen: function(command) {

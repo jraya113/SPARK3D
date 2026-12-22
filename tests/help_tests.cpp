@@ -1,5 +1,6 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/help/manual.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
@@ -14,9 +15,14 @@
 #include <QCursor>
 #include <QDialog>
 #include <QFile>
+#include <QHash>
 #include <QHelpEvent>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QQuickItem>
@@ -38,9 +44,13 @@
 
 using namespace spark3d;
 using ui::desktop::DesktopWorkspace;
+using ui::help::AboutData;
+using ui::help::AboutMarkdown;
 using ui::help::HelpPopup;
+using ui::help::LicenseText;
 using ui::help::Manual;
 using ui::help::ManualWindow;
+using ui::help::OpenAbout;
 using ui::help::Topic;
 using ui::tablet::TabletBridge;
 using ui::tablet::TabletWorkspace;
@@ -312,6 +322,89 @@ TEST_F(HelpTest, ManualLeavesAnOpenCommandPanelAlone) {
 }
 
 /// The tablet workspace with the desktop behind it, drawn in software.
+TEST(AboutTest, ShowsVersionDateAndLicense) {
+    const auto& data = AboutData::Instance();
+    EXPECT_TRUE(data.date.isValid());
+    const QString before = QCoreApplication::applicationVersion();
+    QCoreApplication::setApplicationVersion(QStringLiteral("12.34.5"));
+    const QString text = AboutMarkdown();
+    QCoreApplication::setApplicationVersion(before);
+    EXPECT_TRUE(text.contains(QStringLiteral("12.34.5")));
+    EXPECT_TRUE(text.contains(QLocale().toString(data.date, QLocale::LongFormat)));
+    EXPECT_TRUE(text.contains(QStringLiteral("no warranty")));
+    EXPECT_TRUE(LicenseText(QStringLiteral("SPARK3D")).contains(QStringLiteral("GNU GENERAL PUBLIC LICENSE")));
+}
+
+TEST(AboutTest, EverySoftwareHasALicenseAndAWebsite) {
+    int rows = 0;
+    for (const auto& line : AboutMarkdown().split(QLatin1Char('\n'))) {
+        if (!line.startsWith(QLatin1Char('|')) || line.startsWith(QStringLiteral("| ---")) ||
+            line.startsWith(QStringLiteral("| Software")) || line.startsWith(QStringLiteral("| Package"))) {
+            continue;
+        }
+        ++rows;
+        const auto cells = line.split(QLatin1Char('|'), Qt::SkipEmptyParts);
+        EXPECT_GE(cells.size(), 3) << line.toStdString();
+        EXPECT_FALSE(cells.value(cells.size() - 2).trimmed().isEmpty()) << line.toStdString();
+        EXPECT_TRUE(cells.last().contains(QStringLiteral("https://")) || cells.last().contains(QStringLiteral("http://")))
+            << line.toStdString();
+    }
+    EXPECT_GT(rows, 15);
+    for (const auto& package : AboutData::Instance().packages) {
+        EXPECT_FALSE(LicenseText(package.name).isEmpty()) << package.name.toStdString();
+    }
+#ifdef SPARK3D_USES_VCPKG
+    EXPECT_GT(AboutData::Instance().packages.size(), 50) << "the packages of vcpkg were not found";
+#endif
+}
+
+// A new dependency must be added to THIRD_PARTY_NOTICES.md.
+TEST(AboutTest, EveryPinnedDependencyIsListed) {
+    const auto read = [](const char* name) {
+        QFile file(QStringLiteral(SPARK3D_SOURCE_DIR "/") + QLatin1String(name));
+        EXPECT_TRUE(file.open(QIODevice::ReadOnly)) << name;
+        return file.readAll();
+    };
+    QStringList names = QJsonDocument::fromJson(read("tools-manifest.json")).object()[QLatin1String("tools")].toObject().keys();
+    for (const auto& value : QJsonDocument::fromJson(read("vcpkg.json")).object()[QLatin1String("dependencies")].toArray()) {
+        names << (value.isString() ? value.toString() : value.toObject()[QLatin1String("name")].toString());
+    }
+    for (const auto& line : QString::fromUtf8(read("services/cloud/requirements.txt")).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
+        names << line.section(QRegularExpression(QStringLiteral("[\\[=<>~ ]")), 0, 0);
+    }
+    const QHash<QString, QString> shownAs{
+        {QStringLiteral("opencascade"), QStringLiteral("open cascade technology")},
+        {QStringLiteral("qtkeychain-qt6"), QStringLiteral("qtkeychain")},
+        {QStringLiteral("nlohmann-json"), QStringLiteral("json for modern c++")},
+        {QStringLiteral("gtest"), QStringLiteral("googletest")},
+        {QStringLiteral("whisper-cpp"), QStringLiteral("whisper.cpp")},
+    };
+    const QString listed = AboutMarkdown().section(QStringLiteral("## All packages"), 0, 0).toLower();
+    EXPECT_GT(names.size(), 15);
+    for (const auto& name : names) {
+        QString wanted = shownAs.value(name, name);
+        if (wanted.startsWith(QStringLiteral("qt")) && wanted != QStringLiteral("qtkeychain")) {
+            wanted = QStringLiteral("qt 6"); // Its modules come under one name.
+        }
+        EXPECT_TRUE(listed.contains(wanted)) << name.toStdString() << " is missing in THIRD_PARTY_NOTICES.md";
+    }
+}
+
+TEST(AboutTest, WindowShowsALicenseAndReturns) {
+    const auto* window = OpenAbout();
+    ASSERT_NE(window, nullptr);
+    auto* text = window->findChild<QTextBrowser*>(QStringLiteral("aboutText"));
+    ASSERT_NE(text, nullptr);
+    EXPECT_TRUE(text->toPlainText().contains(QStringLiteral("Open CASCADE")));
+    QTest::qWait(50);
+    EXPECT_EQ(text->verticalScrollBar()->value(), 0);
+    Q_EMIT text->anchorClicked(QUrl(QStringLiteral("license:SPARK3D")));
+    EXPECT_TRUE(text->toPlainText().contains(QStringLiteral("TERMS AND CONDITIONS")));
+    Q_EMIT text->anchorClicked(QUrl(QStringLiteral("about:")));
+    EXPECT_TRUE(text->toPlainText().contains(QStringLiteral("Open CASCADE")));
+    delete window;
+}
+
 class TabletHelpTest : public HelpTest {
 protected:
     TabletHelpTest() {

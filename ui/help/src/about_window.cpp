@@ -1,0 +1,192 @@
+#include "spark3d/ui/help/about_window.hpp"
+
+#include "help_colors.hpp"
+#include "spark3d/ui/icons/icon_library.hpp"
+
+#include <QCoreApplication>
+#include <QDesktopServices>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLocale>
+#include <QPointer>
+#include <QScrollBar>
+#include <QTextBlock>
+#include <QTextBrowser>
+#include <QTextCursor>
+#include <QTimer>
+#include <QUrl>
+#include <QVBoxLayout>
+
+// A static library has to ask for its resources, from outside every namespace.
+static void LoadAboutResources() { Q_INIT_RESOURCE(about); }
+
+namespace spark3d::ui::help {
+
+namespace {
+
+QString Read(const QString& name) {
+    LoadAboutResources();
+    QFile file(QStringLiteral(":/spark3d/about/") + name);
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+QString Tr(const char* text) { return QCoreApplication::translate("AboutWindow", text); }
+
+QString LicenseLink(const QString& label, const QString& name) {
+    return QStringLiteral("[%1](license:%2)").arg(label, name);
+}
+
+/// The packages that came along with the software in THIRD_PARTY_NOTICES.md.
+QString PackageTable() {
+    const auto& packages = AboutData::Instance().packages;
+    if (packages.isEmpty()) {
+        return {};
+    }
+    QString table = QStringLiteral("\n\n## ") + Tr("All packages") + QStringLiteral("\n\n") +
+                    Tr("The packages that this version was built with. They include everything that the software above needs, "
+                       "and some tools that only the build uses.") +
+                    QStringLiteral("\n\n| ") + Tr("Package") + QStringLiteral(" | ") + Tr("Version") + QStringLiteral(" | ") +
+                    Tr("License") + QStringLiteral(" | ") + Tr("Website") + QStringLiteral(" |\n| --- | --- | --- | --- |\n");
+    for (const auto& package : packages) {
+        table += QStringLiteral("| %1 | %2 | %3 | %4 |\n")
+                     .arg(package.name, package.version,
+                          LicenseLink(package.license.isEmpty() ? Tr("License text") : package.license, package.name),
+                          package.website.isEmpty()
+                              ? QStringLiteral("<https://github.com/microsoft/vcpkg/tree/master/ports/%1>").arg(package.name)
+                              : QStringLiteral("<%1>").arg(package.website));
+    }
+    return table;
+}
+
+} // namespace
+
+const AboutData& AboutData::Instance() {
+    static const AboutData data = [] {
+        AboutData result;
+        const auto json = QJsonDocument::fromJson(Read(QStringLiteral("about.json")).toUtf8()).object();
+        result.date = QDate::fromString(json[QLatin1String("date")].toString(), Qt::ISODate);
+        result.commit = json[QLatin1String("commit")].toString();
+        for (const auto& value : json[QLatin1String("packages")].toArray()) {
+            const auto package = value.toObject();
+            result.packages << Package{package[QLatin1String("name")].toString(), package[QLatin1String("version")].toString(),
+                                       package[QLatin1String("license")].toString(), package[QLatin1String("website")].toString()};
+        }
+        return result;
+    }();
+    return data;
+}
+
+QString LicenseText(const QString& name) {
+    return Read(name == QLatin1String("SPARK3D") ? QStringLiteral("LICENSE") : QStringLiteral("licenses/%1.txt").arg(name));
+}
+
+QString AboutMarkdown() {
+    const auto& data = AboutData::Instance();
+    QString created = QLocale().toString(data.date, QLocale::LongFormat);
+    if (!data.commit.isEmpty()) {
+        created += Tr(" (commit %1)").arg(data.commit);
+    }
+    // The GPL asks for this notice: copyright, no warranty, the right to pass it on, and the license.
+    QString text = Tr("**Version:** %1\n\n**Created:** %2\n\n"
+                      "Copyright © %3 the SPARK3D authors. SPARK3D is free software. You may pass it on and change it "
+                      "under the terms of the GNU General Public License, version 3. It comes with **no warranty**, "
+                      "to the extent that the law permits.\n\n"
+                      "[Read the license](license:SPARK3D) · [Get the source code](https://github.com/jraya113/SPARK3D)\n\n"
+                      "## Open source software in SPARK3D")
+                       .arg(QCoreApplication::applicationVersion(), created, QString::number(data.date.year()));
+
+    // The first heading and the sentence on SPARK3D's own license are already said above.
+    QString notices = Read(QStringLiteral("THIRD_PARTY_NOTICES.md"));
+    notices.remove(0, notices.indexOf(QLatin1String("\n## ")));
+    notices.replace(QLatin1String("\n## "), QLatin1String("\n### "));
+    return text + QLatin1Char('\n') + notices + PackageTable();
+}
+
+AboutWindow::AboutWindow() {
+    setObjectName(QStringLiteral("aboutWindow"));
+    setWindowTitle(tr("About SPARK3D"));
+    setWindowIcon(icons::MakeIcon(QStringLiteral("about"), icons::IconTheme::DesktopLight));
+    setAttribute(Qt::WA_QuitOnClose, false); // Closing the main window ends the program.
+    setAttribute(Qt::WA_DeleteOnClose);
+    setPalette(WindowColors(icons::DesktopIconTheme() == icons::IconTheme::DesktopDark));
+
+    auto* title = new QLabel(QStringLiteral("SPARK3D"), this);
+    auto font = title->font();
+    font.setPointSizeF(20);
+    font.setBold(true);
+    title->setFont(font);
+    title->setContentsMargins(24, 16, 24, 8);
+    text_ = new QTextBrowser(this);
+    text_->setObjectName(QStringLiteral("aboutText"));
+    text_->setOpenLinks(false);
+    text_->setFrameShape(QFrame::NoFrame);
+    auto* column = new QVBoxLayout(this);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(0);
+    column->addWidget(title);
+    column->addWidget(text_);
+    for (auto* widget : findChildren<QWidget*>()) {
+        widget->setPalette(palette());
+    }
+    resize(900, 720);
+
+    connect(text_, &QTextBrowser::anchorClicked, this, &AboutWindow::Open);
+    ShowAbout();
+}
+
+void AboutWindow::ShowAbout() {
+    auto* document = text_->document();
+    auto font = text_->font();
+    font.setPointSizeF(10.5);
+    document->setDefaultFont(font);
+    document->setDocumentMargin(24);
+    document->setMarkdown(AboutMarkdown());
+    DrawTableLines(document, palette().color(QPalette::PlaceholderText));
+    for (auto block = document->begin(); block.isValid(); block = block.next()) {
+        if (block.blockFormat().headingLevel() > 0) {
+            auto format = block.blockFormat();
+            format.setTopMargin(20);
+            format.setBottomMargin(8);
+            QTextCursor(block).setBlockFormat(format);
+        }
+    }
+    text_->moveCursor(QTextCursor::Start); // The tables leave it at their end.
+}
+
+void AboutWindow::Open(const QUrl& link) {
+    if (link.scheme() == QLatin1String("license")) {
+        const auto license = LicenseText(link.path());
+        if (license.isEmpty()) {
+            return;
+        }
+        position_ = text_->verticalScrollBar()->value();
+        text_->setHtml(QStringLiteral("<p><a href=\"about:\">%1</a></p><h2>%2</h2><pre style=\"white-space: pre-wrap\">%3</pre>")
+                           .arg(tr("Back"), link.path().toHtmlEscaped(), license.toHtmlEscaped()));
+    } else if (link.scheme() == QLatin1String("about")) {
+        ShowAbout();
+        QTimer::singleShot(0, this, [this]() { text_->verticalScrollBar()->setValue(position_); });
+    } else {
+        QDesktopServices::openUrl(link);
+    }
+}
+
+AboutWindow* OpenAbout() {
+    static QPointer<AboutWindow> window;
+    delete window; // Opens at the top, in the colors of the current theme
+    window = new AboutWindow;
+    // Without a parent, nobody else would delete it before the application goes.
+    QObject::connect(qApp, &QCoreApplication::aboutToQuit, window, [] { delete window; });
+#if defined(Q_OS_ANDROID)
+    window->showMaximized(); // The back button closes it.
+#else
+    window->show();
+#endif
+    window->raise();
+    window->activateWindow();
+    return window;
+}
+
+} // namespace spark3d::ui::help
