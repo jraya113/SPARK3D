@@ -261,7 +261,6 @@ TEST_F(ComponentTest, AFileThatContainsItselfIsRefused) {
 }
 
 TEST_F(ComponentTest, StandardPartsNeedNoFile) {
-    ComponentLibrary library;
     DocumentSession assembly;
     FeatureNode f;
     f.type = FeatureType::Component;
@@ -290,7 +289,6 @@ TEST_F(ComponentTest, StandardPartsNeedNoFile) {
 }
 
 TEST_F(ComponentTest, AnotherLengthKeepsTheFacesOfAStandardPart) {
-    ComponentLibrary library;
     const auto shorter = library.Load("library:iso-4017?size=M8&length=30");
     const auto longer = library.Load("library:iso-4017?size=M10&length=60");
     ASSERT_EQ(shorter->faceIds, longer->faceIds);
@@ -306,7 +304,6 @@ TEST_F(ComponentTest, AnotherLengthKeepsTheFacesOfAStandardPart) {
 }
 
 TEST_F(ComponentTest, UnknownStandardPartsSaySo) {
-    ComponentLibrary library;
     EXPECT_NE(library.Load("library:iso-4017?size=M7&length=30")->error.find("no size M7"), std::string::npos);
     EXPECT_NE(library.Load("library:nonsense")->error.find("not a part of the library"), std::string::npos);
 }

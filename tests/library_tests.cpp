@@ -62,8 +62,8 @@ TEST_P(LibraryFamilyTest, EverySizeIsOneSolid) {
     }
 }
 
-INSTANTIATE_TEST_SUITE_P(Fasteners, LibraryFamilyTest, ::testing::ValuesIn(FastenerIds()), [](const auto& info) {
-    std::string name = info.param;
+INSTANTIATE_TEST_SUITE_P(Fasteners, LibraryFamilyTest, ::testing::ValuesIn(FastenerIds()), [](const auto& test) {
+    std::string name = test.param;
     for (char& c : name) {
         c = std::isalnum(static_cast<unsigned char>(c)) != 0 ? c : '_';
     }
