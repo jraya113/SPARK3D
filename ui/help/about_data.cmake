@@ -67,8 +67,13 @@ function(spark3d_about_data source share output)
     string(APPEND _files "<file alias=\"LICENSE\">${source}/LICENSE</file>\n")
     set(_packages "")
     if(EXISTS "${source}/external/libslvs/COPYING.txt") # The only one that does not come from vcpkg
+        set(_libslvs "")
+        if(_commit) # It has no version number, so this is the pinned commit.
+            execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${source}" rev-parse --short=8 HEAD:external/libslvs
+                OUTPUT_VARIABLE _libslvs OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        endif()
         string(APPEND _packages
-            "{\"name\": \"libslvs\", \"version\": \"\", \"license\": \"GPL-3.0-or-later\", \"website\": \"https://solvespace.com\"}")
+            "{\"name\": \"libslvs\", \"version\": \"${_libslvs}\", \"license\": \"GPL-3.0-or-later\", \"website\": \"https://solvespace.com\"}")
         string(APPEND _files "<file alias=\"licenses/libslvs.txt\">${source}/external/libslvs/COPYING.txt</file>\n")
     endif()
     file(GLOB _manifests "${share}/*/vcpkg.spdx.json")

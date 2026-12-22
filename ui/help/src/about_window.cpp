@@ -30,7 +30,7 @@ namespace {
 QString Read(const QString& name) {
     LoadAboutResources();
     QFile file(QStringLiteral(":/spark3d/about/") + name);
-    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+    return file.open(QIODevice::ReadOnly | QIODevice::Text) ? QString::fromUtf8(file.readAll()) : QString();
 }
 
 QString Tr(const char* text) { return QCoreApplication::translate("AboutWindow", text); }

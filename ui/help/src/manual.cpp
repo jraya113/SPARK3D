@@ -36,7 +36,7 @@ const Manual& Manual::Instance() {
 Manual::Manual() {
     InitHelpResources();
     QFile file(QStringLiteral(":/spark3d/ui/help/manual.md"));
-    if (!file.open(QIODevice::ReadOnly)) {
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return;
     }
     // "#### Extrude {#extrudeButton model.extrude icon=extrude}"
