@@ -10,14 +10,15 @@
 .PARAMETER InstallDir
     Override installation directory (defaults to manifest installDir, i.e., toolchains/).
 .PARAMETER Tools
-    Subset of tools to process: all, qt6, calculix, openfoam, mesa. "all" leaves out mesa,
-    a software OpenGL for running the tests on computers without a graphics card.
+    Subset of tools to process: all, qt6, calculix, openfoam, mesa, renode. "all" leaves out mesa,
+    a software OpenGL for running the tests on computers without a graphics card, and renode,
+    which only the simulation of ARM and RISC-V chips needs.
 #>
 [CmdletBinding()]
 param(
     [switch]$VerifyOnly,
     [string]$InstallDir = "",
-    [ValidateSet("all", "qt6", "calculix", "openfoam", "mesa")]
+    [ValidateSet("all", "qt6", "calculix", "openfoam", "mesa", "renode")]
     [string[]]$Tools = @("all")
 )
 
@@ -162,6 +163,34 @@ if ($Selected -contains "mesa") {
         if ($LASTEXITCODE -ne 0) { throw "7z failed with exit code $LASTEXITCODE" }
         if (-not (Test-Path $mesaMarker)) { throw "Mesa has no $($plat.verifyFile)" }
         Write-Host "  [OK] Mesa $($mesa.version) ready in $mesaDir" -ForegroundColor Green
+    }
+}
+
+# --- Renode ---
+if ($Selected -contains "renode") {
+    $renode = $Manifest.tools.renode
+    $plat = $renode.platforms."windows-x64"
+    $renodeDir = Join-Path $InstallDir $plat.expectedSubdir
+    $renodeExe = Join-Path $renodeDir $plat.verifyFile
+    Write-Host "==> Renode $($renode.version) (out-of-process)" -ForegroundColor Yellow
+
+    if (Test-Path $renodeExe) {
+        Write-Host "  [OK] Found $renodeExe" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] Renode $($renode.version) not found in $renodeDir" -ForegroundColor Red
+        $Failures++
+    } else {
+        Ensure-Dir $DownloadsDir
+        Ensure-Dir $renodeDir
+        $archivePath = Join-Path $DownloadsDir $plat.archiveName
+        if (-not (Test-Path $archivePath)) {
+            Write-Host "  [DOWNLOAD] $($plat.url)"
+            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+        }
+        Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        Expand-Archive -Path $archivePath -DestinationPath $renodeDir -Force
+        if (-not (Test-Path $renodeExe)) { throw "Renode has no $($plat.verifyFile)" }
+        Write-Host "  [OK] Renode $($renode.version) ready in $renodeDir" -ForegroundColor Green
     }
 }
 

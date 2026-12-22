@@ -44,9 +44,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install CalculiX
+      - name: Install CalculiX and Renode
         shell: pwsh
-        run: ./scripts/setup_tools.ps1 -Tools calculix
+        run: ./scripts/setup_tools.ps1 -Tools calculix, renode
 
       # Qt Quick Controls has file names so long that vcpkg's default build folder takes them
       # past the 260-character limit of Windows paths, so packages are built in D:/b.
@@ -203,6 +203,9 @@ jobs:
         run: |
           cmake --preset linux-gcc-release -DSPARK3D_REQUIRE_DEPS=ON
           cmake --build --preset linux-gcc-release
+
+      - name: Install Renode for the tests
+        run: ./scripts/setup_tools.sh --tools renode
 
       - name: Test the GCC build
         run: xvfb-run -a ctest --test-dir build/linux-gcc-release --output-on-failure --no-tests=error

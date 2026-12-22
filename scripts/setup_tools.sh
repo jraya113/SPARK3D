@@ -26,7 +26,8 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|openfoam]
+Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|openfoam|renode]
+"all" leaves out renode, which only the simulation of ARM and RISC-V chips needs.
 EOF
       exit 0
       ;;
@@ -160,6 +161,34 @@ if has_tool "openfoam"; then
     fi
     verify_checksum "${DOWNLOADS_DIR}/${OF_ARCH}" "${OF_ALGO}" "${OF_SUM}"
     echo "  [INFO] Extract or install stock OpenFOAM ${OF_VER} package from https://dl.openfoam.com/"
+  fi
+fi
+
+# --- Renode ---
+if [[ ",${TOOLS}," == *",renode,"* ]]; then
+  RN_VER="$(json_get 'tools.renode.version')"
+  RN_URL="$(json_get 'tools.renode.platforms.linux-x64.url')"
+  RN_ARCH="$(json_get 'tools.renode.platforms.linux-x64.archiveName')"
+  RN_ALGO="$(json_get 'tools.renode.platforms.linux-x64.checksum.algorithm')"
+  RN_SUM="$(json_get 'tools.renode.platforms.linux-x64.checksum.value')"
+  RN_DIR="${INSTALL_DIR}/$(json_get 'tools.renode.platforms.linux-x64.expectedSubdir')"
+  RN_FILE="$(json_get 'tools.renode.platforms.linux-x64.verifyFile')"
+  echo "==> Renode ${RN_VER} (out-of-process)"
+  if [[ -x "${RN_DIR}/${RN_FILE}" ]]; then
+    echo "  [OK] Found ${RN_DIR}/${RN_FILE}"
+  elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+    echo "  [MISSING] Renode ${RN_VER} not found in ${RN_DIR}"
+    FAILURES=$((FAILURES + 1))
+  else
+    mkdir -p "${DOWNLOADS_DIR}" "${RN_DIR}"
+    if [[ ! -f "${DOWNLOADS_DIR}/${RN_ARCH}" ]]; then
+      echo "  [DOWNLOAD] ${RN_URL}"
+      curl -fSL --retry 3 -o "${DOWNLOADS_DIR}/${RN_ARCH}" "${RN_URL}"
+    fi
+    verify_checksum "${DOWNLOADS_DIR}/${RN_ARCH}" "${RN_ALGO}" "${RN_SUM}"
+    tar -xzf "${DOWNLOADS_DIR}/${RN_ARCH}" -C "${RN_DIR}"
+    [[ -x "${RN_DIR}/${RN_FILE}" ]] || { echo "ERROR: Renode has no ${RN_FILE}" >&2; exit 1; }
+    echo "  [OK] Renode ${RN_VER} ready in ${RN_DIR}"
   fi
 fi
 

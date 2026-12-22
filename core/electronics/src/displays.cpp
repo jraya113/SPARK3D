@@ -154,7 +154,12 @@ void AddProgramDisplay(Circuit& circuit, const Device& device, const Component& 
         }
     }
 
+    bool hasOtherChip = false;
     for (const auto& controller : circuit.controllers) {
+        if (!controller.hex.empty()) {
+            hasOtherChip = true;
+            continue;
+        }
         if (isOnI2c) {
             const auto [data, clock] = I2cPins(controller.chip);
             const auto isAt = [](const ProgramDisplay::Pin& pin, std::string_view name) {
@@ -186,6 +191,7 @@ void AddProgramDisplay(Circuit& circuit, const Device& device, const Component& 
         return;
     }
     leaveOut(circuit.controllers.empty() ? "A display shows something only when a microcontroller with a program drives it"
+             : hasOtherChip              ? "Text and pixel displays only work with 8-bit AVR chips, such as those of an Arduino Uno"
              : isOnI2c                   ? "It is not connected to the I2C pins of a microcontroller with a program"
                                          : "Its pins RS, E and D4 to D7 are not all connected to one microcontroller with a program");
 }
