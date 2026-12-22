@@ -1750,6 +1750,58 @@ The digital pins, PWM, analog inputs and pull-up resistors of the chip act on th
 
 The ground, the voltages, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
 
+## Aircraft tab {#aircraft}
+
+This tab is for drones and airplanes. You start from a ready design, change its weights, motor, propeller and battery, see how well it flies, and watch it fly in the 3D view.
+
+The results come from calculations, not from measurements. Check a real aircraft yourself before you build or fly it.
+
+#### Open Design {#openAircraftButton icon=aircraft-open}
+
+Starts a new document from a ready drone or airplane.
+
+Choose a design to read what it is, who made it and which license it has, then click **Open**. There are three drones with open designs from other people, a trainer airplane and a motor glider. If you share a changed version of a design by someone else, keep its license and the name of its author, and say what you changed.
+
+The parts are ordinary bodies, so every modeling command works on them. A change to the 3D model does not change the flight: enter new weights in **Aircraft Data**.
+
+#### Aircraft Data {#aircraftDataButton icon=aircraft-data}
+
+Changes the weights, battery, motors and propeller that the flight is calculated with.
+
+- **Weights** lists each part with its weight and the place of its middle, measured forward, left and up from the origin of the design. Below the list are the whole weight and the center of gravity.
+- **Kv** is how many turns per minute a motor makes for each volt. It is in the data sheet of the motor, with its resistance and highest current.
+- **Usual speed** is the speed of an airplane in calm level flight.
+
+The data is saved in the document, and Undo takes a change back.
+
+#### Analyze {#analyzeAircraftButton icon=aircraft-analyze}
+
+Shows how long and how fast the aircraft flies, how much it can carry, and whether it is stable.
+
+For an airplane, SPARK3D first calculates the air around the wings with flow5. This takes about a minute, and only happens again after a change that needs it. The body of the airplane is not part of that calculation.
+
+- **Thrust compared with the weight** should be 2 or more for a drone.
+- **Center of gravity ahead of the neutral point** says how stable an airplane is. Below 0% it turns over, and about 5 to 35% flies well.
+- **Best glide** is how far the airplane glides for each meter of height that it loses.
+
+The graph shows the flight time, power or throttle for other speeds or for extra weight. Choose above it what it shows, and point at it to read the values. Advice below the figures names what is wrong and what helps.
+
+![The analysis of a racing drone. The figures at the left say that it hovers for 12.6 minutes, and the graph shows how extra weight shortens the flight.](images/drone-analysis.png)
+
+#### Fly {#flyAircraftButton icon=aircraft-fly}
+
+Simulates a flight with JSBSim and plays it in the 3D view.
+
+1. Choose the flight. Drones hover, climb, and fly a square or a circle. Airplanes fly straight without steering, in a circle, climb, or glide with the motor off.
+2. Enter the height, size and speed, and the wind if you want some.
+3. Click **OK**. The aircraft moves along its path, colored by speed, and thin lines show how high it is.
+
+An autopilot steers, except in **Straight, without steering**. In the **Flight** panel you can pause, move the slider to any moment, play slower or faster, follow the aircraft or show the whole path, and choose what the graph shows. **End Flight** brings the model back to its place.
+
+The propellers do not turn in the picture. The winged drone Peregrine only hovers and flies like a drone: its change to flying on its wings is not simulated.
+
+![An airplane flies a circle in the 3D view. Its path is colored by speed, and the graph in the Flight panel below shows its height.](images/airplane-flight.png)
+
 ## Drawing tab {#drawings}
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.

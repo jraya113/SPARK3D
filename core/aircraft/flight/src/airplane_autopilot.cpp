@@ -1,5 +1,5 @@
 #include "aero_table.hpp"
-#include "attitude.hpp"
+#include "spark3d/aircraft/attitude.hpp"
 #include "spark3d/aircraft/airplane_flight.hpp"
 
 #include <memory>

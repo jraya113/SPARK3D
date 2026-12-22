@@ -146,6 +146,10 @@ constexpr Place kPlaces[] = {
     {"openKicadBoardButton", "", nullptr},
     {"deviceContentsButton", "device-contents", "More"},
     {"simulateCircuitButton", "simulate-circuit", "More"},
+    {"openAircraftButton", "aircraft-open", "More", QT_TRANSLATE_NOOP("TabletMenu", "Open Aircraft Design")},
+    {"aircraftDataButton", "aircraft-data", "More", QT_TRANSLATE_NOOP("TabletMenu", "Aircraft Data")},
+    {"analyzeAircraftButton", "aircraft-analyze", "More", QT_TRANSLATE_NOOP("TabletMenu", "Analyze Aircraft")},
+    {"flyAircraftButton", "", nullptr}, // Plays in the 3D view of the desktop
     {"exportButton", "", nullptr},
     {"openTemplateButton", "", nullptr},
     {"saveTemplateButton", "", nullptr},

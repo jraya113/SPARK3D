@@ -57,6 +57,7 @@ add_library(spark3d_ui_desktop STATIC
     src/parameter_dialog.hpp
     src/picked_file.cpp
     src/picked_file.hpp
+    src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
     src/rules_window.cpp
     src/ribbon_builder.cpp
@@ -194,6 +195,22 @@ if(TARGET spark3d::simulation_run)
     )
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SIMULATION=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::simulation_run)
+endif()
+
+if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/aircraft.cpp
+        src/aircraft.hpp
+        src/aircraft_dialogs.cpp
+        src/aircraft_dialogs.hpp
+        src/flight_player.cpp
+        src/flight_player.hpp
+    )
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_AIRCRAFT=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::aircraft_flight spark3d::io)
+    # The app looks for the designs in its own folder. An installed app gets them from InstallApp.cmake.
+    file(COPY "${CMAKE_SOURCE_DIR}/designs" DESTINATION "${CMAKE_BINARY_DIR}/ui/shell"
+        PATTERN ".gitattributes" EXCLUDE)
 endif()
 
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)

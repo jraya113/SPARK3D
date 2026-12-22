@@ -29,6 +29,7 @@ constexpr const char* kSimulation = "simulation";
 constexpr const char* kRender = "render";
 constexpr const char* kDevice = "device";
 constexpr const char* kCircuit = "circuit";
+constexpr const char* kAircraft = "aircraft";
 constexpr const char* kView = "view";
 constexpr const char* kSheet = "parameterSheet";
 constexpr const char* kExploded = "explodedView";
@@ -42,7 +43,8 @@ QString DocumentFilter() {
 
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterial_ != savedMaterial_ ||
-           activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ || sheetPath_ != savedSheetPath_ ||
+           activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ ||
+           aircraftData_ != savedAircraftData_ || sheetPath_ != savedSheetPath_ ||
            *render_ != *savedRender_ || exploded_.ToText() != savedExploded_ || documentView_ != savedDocumentView_ || SimulationIsModified() ||
            SketchHasChanges();
 }
@@ -54,6 +56,7 @@ void DesktopWorkspace::MarkSaved() {
     MarkSimulationSaved();
     savedAppearanceId_ = activeAppearanceId_;
     savedCircuitSetup_ = circuitSetup_;
+    savedAircraftData_ = aircraftData_;
     savedDocumentView_ = documentView_;
     savedSheetPath_ = sheetPath_;
     savedRender_ = render_;
@@ -92,6 +95,11 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     if (!ConfirmDiscard()) {
         return false;
     }
+    ClearDocument(name);
+    return true;
+}
+
+void DesktopWorkspace::ClearDocument(const QString& name) {
     if (inSketch_) {
         ExitSketchMode();
     }
@@ -102,6 +110,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     ResetRender({});
     device_.reset();
     circuitSetup_.clear();
+    aircraftData_.clear();
     viewLock_.reset();
     ChangeDocumentView(NewDocumentView(viewOptions_));
     RestoreMaterial({});
@@ -116,7 +125,6 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     emit DocumentMutated();
     GoHome(false);
     emit StatusMessage(tr("Started %1.").arg(documentName_));
-    return true;
 }
 
 bool DesktopWorkspace::OnSave() {
@@ -164,6 +172,9 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     }
     if (!circuitSetup_.empty()) {
         state.properties[kCircuit] = circuitSetup_;
+    }
+    if (!aircraftData_.empty()) {
+        state.properties[kAircraft] = aircraftData_;
     }
     if (documentView_ != DocumentView{}) {
         state.properties[kView] = Serialize(documentView_);
@@ -265,6 +276,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     }
     device_ = std::move(device);
     circuitSetup_ = property(kCircuit).toStdString();
+    aircraftData_ = property(kAircraft).toStdString();
     viewLock_.reset();
     const QString view = property(kView);
     ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));

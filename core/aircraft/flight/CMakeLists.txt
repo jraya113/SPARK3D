@@ -5,7 +5,6 @@ add_library(spark3d_aircraft_flight STATIC
     src/aero_table.hpp
     src/airplane_autopilot.cpp
     src/airplane_flight.cpp
-    src/attitude.hpp
     src/flight_plan.cpp
     src/mass_items.cpp
     src/multirotor_flight.cpp

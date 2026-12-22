@@ -37,6 +37,7 @@ struct ResultSurface {
     bool isCut = false;         // Lies beside or inside the body, and light would only blur its colors
     bool keepBody = false;      // The body is drawn as well
     std::vector<Line> lines;    // With the same colors. There may be lines without triangles
+    std::vector<std::vector<kernel::Vec3>> plainLines; // In gray, for example a grid on the ground
     std::vector<Marker> markers;
 };
 
