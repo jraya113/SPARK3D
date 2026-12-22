@@ -48,6 +48,9 @@ add_library(spark3d_ui_desktop STATIC
     src/theme.hpp
     src/value_box.cpp
     src/value_box.hpp
+    include/spark3d/ui/desktop/view_settings.hpp
+    src/view_cube_commands.cpp
+    src/view_settings.cpp
     src/view_cube_widget.cpp
     src/workspace_host.cpp
     src/code_editor.cpp

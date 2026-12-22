@@ -153,7 +153,7 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
     } else if (id == "view.fit_all") {
         viewport_->FitAll();
     } else if (id == "view.iso") {
-        viewport_->SetStandardView(viewport::StandardView::Isometric);
+        GoHome(viewOptions_.animate);
     } else if (id == "view.previous") {
         viewport_->PreviousView();
     } else if (id == "view.look_at") {
@@ -164,7 +164,7 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
             Refuse(tr("Select a flat face to look at first."));
             return true;
         }
-        viewport_->LookAt(plane.value.origin, plane.value.normal);
+        LookStraightAt(plane.value.origin, plane.value.normal);
     } else {
         return false;
     }

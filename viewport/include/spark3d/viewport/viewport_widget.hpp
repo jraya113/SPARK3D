@@ -10,6 +10,7 @@
 #include <QPointF>
 #include <QWidget>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -91,10 +92,22 @@ public:
     void RollBy(double deltaRollDeg);
     void PanBy(double deltaX, double deltaY);
     void ZoomBy(double factor);
-    void LookAt(const kernel::Vec3& center, const kernel::Vec3& normal);
     /// Goes back to where the camera was before the last change of view.
     void PreviousView();
-    void SetPerspective(bool on);
+    /// Keeps the current view for PreviousView, before something moves it step by step.
+    void RememberView();
+
+    // --- Smooth turns ---
+    /// Moves the camera to `target`, in a short smooth turn or at once. CameraChanged is sent for
+    /// every step. `done` runs when the camera has arrived, or when the turn was cut short.
+    void TurnTo(const CameraState& target, bool animate, std::function<void()> done = {});
+    [[nodiscard]] bool IsTurning() const noexcept;
+    /// Leaves the camera where the turn has brought it. Moving the view by hand does this too.
+    void StopTurn();
+    /// Goes to the end of the turn at once.
+    void FinishTurn();
+    /// This camera, moved so that the whole model fits in the view. Does not change the view.
+    [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
     /// The colors behind the model, at the top and at the bottom of the view.
     void SetBackground(const QColor& top, const QColor& bottom);
 
@@ -148,7 +161,8 @@ private:
     /// Moves the camera with a mouse drag from the last position to `to`.
     void Drag(NavigationTool tool, const QPointF& to);
     void PickUnderPointer(const QPointF& at, bool add);
-    void RememberView();
+    void EndTurn();
+    void ShowCamera(const CameraState& state);
     void UpdatePickRadius();
     [[nodiscard]] QPointF ToFramebuffer(const QPointF& at) const;
 

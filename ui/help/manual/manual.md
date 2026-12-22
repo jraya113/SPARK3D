@@ -65,6 +65,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | Go to the home view | Press **F6**, or click the house next to the view cube |
 | Go back to the previous view | Press **F5** |
 | Look straight at a face | Select a flat face and press **Page Up**, or click a side of the view cube |
+| Look from an edge or a corner | Click it on the [view cube](#viewCube) |
 | Pan, zoom or turn with the left button | Hold **F2**, **F3** or **F4** while you drag |
 
 The buttons under the view cube do the same with the left mouse button. Press **Esc** to put them away.
@@ -164,6 +165,10 @@ Shows the model without perspective. Parallel edges stay parallel, which makes s
 
 Shows the model as the eye sees it. Parts that are farther away look smaller.
 
+#### Perspective with Ortho Faces {#perspectiveOrthoFacesButton icon=perspective-ortho-faces}
+
+Perspective, but without it while you look squarely at a side of the view cube, so that such a view shows true shapes.
+
 #### Appearance {#appearanceButton appearanceChoice icon=appearance}
 
 Chooses the finish of the bodies, such as polished or brushed. Only finishes that fit the material are listed.
@@ -196,15 +201,41 @@ Zooms so that the whole model fits in the view.
 
 While a sketch is open, it fits the sketch.
 
-#### View cube {#viewCube icon=iso-view}
+#### View cube {#viewCube viewCubeButton icon=iso-view}
 
-Turns the view. Click a side of the cube to look straight at the model from there, or the house to go to the home view.
+Turns the view. Click a side, an edge or a corner to look at the model from there, or drag the cube. Right-click it for its menu.
 
-The cube turns with the model, so it also shows which way you are looking.
+The cube turns with the model, so it also shows which way you are looking. The button in the **View** tab shows or hides it.
+
+| To do this | Do this |
+| --- | --- |
+| Look from a side, an edge or a corner | Click it. The part under the mouse is highlighted |
+| Turn the model freely | Drag the cube. Close to a side, edge or corner, it snaps there |
+| Go to the home view | Click the house |
+| Roll the view by a quarter | Look squarely at a side, then click a round arrow |
+| Go to the next side | Look squarely at a side, then click a triangle beside the cube |
+| Turn around a part of the model | Select the part first, then drag the cube |
+
+To open the menu, right-click the cube or click the small button at its lower right.
+
+| Menu entry | What it does |
+| --- | --- |
+| Go Home | Goes to the home view |
+| Orthographic, Perspective, Perspective with Ortho Faces | The same as in the **View** tab |
+| Lock to Current Selection | Keeps the view centered on what is selected now, until you choose it again |
+| Set Current View as Home | Makes this view the home view. **Fixed Distance** keeps the zoom, **Fit to View** always shows the whole model from this side |
+| Reset Home | Makes the corner between front, right and top the home view again |
+| Set Current View as > Front, Top | Turns the cube on the model, so that what you see now is its front or its top |
+| Reset Front | Puts the cube back as it was at first |
+| Options | Position, size and opacity of the cube, snapping, fitting, smooth turns, which axis is up in new documents, and a compass |
+
+The home view, the front and the compass are saved with the document. The options are the same for all documents.
 
 #### Home View {#homeButton homeViewButton view.iso icon=home-view}
 
-Goes back to the standard view from a corner, with the whole model in sight.
+Goes back to the home view: a corner with the whole model in sight, unless you have set another one.
+
+To set it, right-click the view cube and choose **Set Current View as Home**.
 
 #### Look At {#lookAtButton nav.view.look_at view.look_at tablet.look_at icon=look-at}
 

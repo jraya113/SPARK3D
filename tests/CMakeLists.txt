@@ -222,6 +222,7 @@ endif()
 
 if(TARGET spark3d::scene)
     add_executable(spark3d_model_scene_tests
+        camera_tests.cpp
         model_scene_tests.cpp
     )
     target_link_libraries(spark3d_model_scene_tests
@@ -355,6 +356,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_rules_tests.cpp
         desktop_feature_tests.cpp
         desktop_interface_tests.cpp
+        desktop_view_cube_tests.cpp
         desktop_workspace_tests.cpp
     )
     target_link_libraries(spark3d_desktop_workspace_tests

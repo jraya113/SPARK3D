@@ -243,7 +243,7 @@ void DesktopWorkspace::ShowSketchCanvas(bool show) {
     if (viewport_) {
         viewport_->setVisible(!show);
     }
-    viewCube_->setVisible(!show);
+    ShowViewCube();
     navBar_->setVisible(!show);
 }
 

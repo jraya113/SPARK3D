@@ -133,6 +133,7 @@
         <file>svg/pattern-sketch.svg</file>
         <file>svg/pattern.svg</file>
         <file>svg/perpendicular.svg</file>
+        <file>svg/perspective-ortho-faces.svg</file>
         <file>svg/perspective.svg</file>
         <file>svg/plane-xy.svg</file>
         <file>svg/plane-xz.svg</file>

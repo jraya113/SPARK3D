@@ -33,4 +33,76 @@ struct CameraAxes {
 [[nodiscard]] CameraState LookAt(
     const CameraState& camera, const kernel::Plane3& plane, double visibleHeight);
 
+// --- Turning the camera to a direction. `direction` points from the model towards the camera. ---
+
+[[nodiscard]] kernel::Vec3 DirectionToCamera(const CameraState& camera);
+
+/// The camera moved to look at `center` from the side that `direction` points to, as far away as
+/// before. `up` is the direction that shows up on the screen; it need not be exactly across.
+[[nodiscard]] CameraState FacingCamera(
+    const CameraState& camera, const kernel::Vec3& center, const kernel::Vec3& direction, const kernel::Vec3& up);
+
+/// Like FacingCamera, but `pivot` stays where it is on the screen.
+[[nodiscard]] CameraState TurnedCamera(
+    const CameraState& camera, const kernel::Vec3& pivot, const kernel::Vec3& direction, const kernel::Vec3& up);
+
+/// The camera moved around an axis through `pivot`, in radians.
+[[nodiscard]] CameraState OrbitedCamera(
+    const CameraState& camera, const kernel::Vec3& pivot, const kernel::Vec3& axis, double angle);
+
+/// The camera moved along its line of sight until a ball of this size around its focal point
+/// fills the view.
+[[nodiscard]] CameraState FramingCamera(const CameraState& camera, double radius);
+
+/// The camera with or without perspective, showing the focal point at the same size.
+[[nodiscard]] CameraState WithPerspective(const CameraState& camera, bool on);
+
+/// A step on the way from one camera to another, with `t` from 0 to 1. It turns around the model
+/// instead of cutting through it.
+[[nodiscard]] CameraState CameraBetween(const CameraState& from, const CameraState& to, double t);
+
+// --- View cube ---
+
+/// How the view cube sits on the model: where its right side, its back and its top face.
+struct CubeFrame {
+    kernel::Vec3 right{1.0, 0.0, 0.0};
+    kernel::Vec3 back{0.0, 1.0, 0.0};
+    kernel::Vec3 up{0.0, 0.0, 1.0};
+};
+
+[[nodiscard]] bool SameFrame(const CubeFrame& a, const CubeFrame& b);
+
+/// A side, edge or corner of the view cube. Each value is -1, 0 or 1 along the axes of the frame,
+/// so the front is {0, -1, 0} and the corner between front, right and top is {1, -1, 1}.
+struct CubeZone {
+    int x = 0;
+    int y = 0;
+    int z = 0;
+
+    [[nodiscard]] bool IsNone() const noexcept { return x == 0 && y == 0 && z == 0; }
+    [[nodiscard]] bool IsFace() const noexcept { return x * x + y * y + z * z == 1; }
+    friend bool operator==(const CubeZone&, const CubeZone&) = default;
+};
+
+[[nodiscard]] kernel::Vec3 DirectionOf(const CubeZone& zone, const CubeFrame& frame);
+
+struct NearestZone {
+    CubeZone zone{};
+    double angle = 0.0; // Between the view and the zone, in radians
+};
+[[nodiscard]] NearestZone FindNearestZone(const kernel::Vec3& direction, const CubeFrame& frame);
+
+/// The side of the cube that the camera looks at squarely, or none.
+[[nodiscard]] CubeZone FaceInView(const CameraState& camera, const CubeFrame& frame);
+
+/// Which way is up after a turn to `direction`: the axis of the cube that needs the least roll.
+/// With `upright`, the top of the model is up whenever it can be seen from the side.
+[[nodiscard]] kernel::Vec3 UpAfterTurn(
+    const CameraState& camera, const kernel::Vec3& direction, const CubeFrame& frame, bool upright);
+
+/// The frame whose front, or top, is what the camera shows now. Directions that are almost along
+/// an axis of the model are set exactly along it.
+[[nodiscard]] CubeFrame FrameWithFront(const CameraState& camera);
+[[nodiscard]] CubeFrame FrameWithTop(const CameraState& camera);
+
 } // namespace spark3d::viewport

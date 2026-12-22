@@ -138,8 +138,8 @@ public:
     void ZoomAt(double x, double y, double factor);
     /// Fills the view with a rectangle given in framebuffer pixels from the bottom left.
     void ZoomToWindow(double x0, double y0, double x1, double y1);
-    /// Looks straight at a flat face from outside, without changing the zoom.
-    void LookAt(const kernel::Vec3& center, const kernel::Vec3& normal);
+    /// This camera, moved so that everything fits in the view. The scene keeps its own.
+    [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
     /// True once the camera was aimed at bodies.
     [[nodiscard]] bool HasCamera() const noexcept;
 

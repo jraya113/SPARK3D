@@ -69,6 +69,8 @@ constexpr Place kPlaces[] = {
     {"measureButton", "measure", "More"},
     {"orthographicButton", "orthographic", "More"},
     {"perspectiveButton", "perspective", "More"},
+    {"perspectiveOrthoFacesButton", "", nullptr}, // Depends on the desktop's view cube
+    {"viewCubeButton", "", nullptr},
     {"previousViewButton", "previous-view", "More", QT_TRANSLATE_NOOP("TabletMenu", "Previous View")},
     {"validateButton", "validate", "More"},
     {"stressFieldButton", "stress", "More"},
