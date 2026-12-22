@@ -3,11 +3,16 @@
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
-#include <BRepBuilderAPI_Transform.hxx>
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepBndLib.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepGProp.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
+#include <Bnd_Box.hxx>
+#include <GProp_GProps.hxx>
 #include <Standard_Failure.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
@@ -24,6 +29,7 @@
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -53,14 +59,125 @@ TopoDS_Shape ToOcct(const kernel::Shape& shape) {
     return out;
 }
 
-kernel::Shape FromOcct(const TopoDS_Shape& shape) {
-    if (shape.IsNull()) {
-        return {};
+kernel::Result<CollisionResult> MeasureClearance(
+    const TopoDS_Shape& moving,
+    const TopoDS_Shape& obstacle,
+    const std::string& movingPartId,
+    const std::string& obstaclePartId,
+    double clearanceThreshold) {
+    if (moving.IsNull() || obstacle.IsNull()) {
+        return kernel::Result<CollisionResult>::Failure("CheckClearance: null input shape");
     }
-    std::ostringstream oss;
-    BRepTools::Write(shape, oss);
-    auto res = kernel::KernelAdapter::DeserializeBrep(oss.str());
-    return res ? res.value : kernel::Shape{};
+    try {
+        BRepExtrema_DistShapeShape distCalc(moving, obstacle);
+        distCalc.Perform();
+        if (!distCalc.IsDone() || distCalc.NbSolution() == 0) {
+            return kernel::Result<CollisionResult>::Failure(
+                "CheckClearance: BRepExtrema_DistShapeShape found no solution");
+        }
+        CollisionResult res;
+        res.minClearance = distCalc.Value();
+        res.movingPartId = movingPartId;
+        res.obstaclePartId = obstaclePartId;
+        res.hasCollision = (res.minClearance <= clearanceThreshold);
+
+        const gp_Pnt p1 = distCalc.PointOnShape1(1);
+        const gp_Pnt p2 = distCalc.PointOnShape2(1);
+        res.nearestPointOnMoving = {p1.X(), p1.Y(), p1.Z()};
+        res.nearestPointOnObstacle = {p2.X(), p2.Y(), p2.Z()};
+
+        std::ostringstream oss;
+        if (res.hasCollision) {
+            oss << "Interference between '" << movingPartId << "' and '" << obstaclePartId
+                << "' (clearance=" << res.minClearance << " mm)";
+        } else {
+            oss << "Clear between '" << movingPartId << "' and '" << obstaclePartId
+                << "' (clearance=" << res.minClearance << " mm)";
+        }
+        res.message = oss.str();
+        return kernel::Result<CollisionResult>::Success(std::move(res));
+    } catch (const Standard_Failure& ex) {
+        return kernel::Result<CollisionResult>::Failure(
+            std::string("CheckClearance failed: ") + (ex.what() ? ex.what() : "unknown"));
+    }
+}
+
+/// A part prepared once for many clearance checks.
+struct SweepPart {
+    TopoDS_Shape shape;
+    Bnd_Box box;
+};
+
+SweepPart MakeSweepPart(const kernel::Shape& shape) {
+    SweepPart part;
+    part.shape = ToOcct(shape);
+    if (!part.shape.IsNull()) {
+        BRepBndLib::Add(part.shape, part.box);
+    }
+    return part;
+}
+
+gp_Trsf Translation(const gp_Vec& offset) {
+    gp_Trsf trsf;
+    trsf.SetTranslation(offset);
+    return trsf;
+}
+
+/// True when the boxes are further apart than `clearance`, so the parts must be as well.
+bool BoxesClear(const Bnd_Box& a, const Bnd_Box& b, double clearance) {
+    return a.IsVoid() || b.IsVoid() || a.Distance(b) > clearance;
+}
+
+/// True when the solids share volume. Parts that only touch, such as a pin sliding in its
+/// hole, share none.
+bool Overlap(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    constexpr double kMinSharedVolumeMm3 = 1.0e-4;
+    BRepAlgoAPI_Common common(a, b);
+    if (!common.IsDone()) {
+        return true; // Unknown, so assume that the part is blocked.
+    }
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(common.Shape(), props);
+    return std::abs(props.Mass()) > kMinSharedVolumeMm3;
+}
+
+bool IsCancelled(const std::atomic<bool>* cancelToken) {
+    return cancelToken != nullptr && cancelToken->load();
+}
+
+/// True when `moving` runs into `obstacle` at any sampled position along `sweep`.
+bool SweepIsBlocked(
+    const SweepPart& moving,
+    const SweepPart& obstacle,
+    const gp_Vec& sweep,
+    int samples,
+    const std::atomic<bool>* cancelToken) {
+    constexpr double kContactMm = 1.0e-3;
+    if (moving.shape.IsNull() || obstacle.shape.IsNull()) {
+        return false;
+    }
+    // One box around the whole path rules out most pairs without any exact geometry.
+    Bnd_Box path = moving.box.Transformed(Translation(sweep / samples));
+    path.Add(moving.box.Transformed(Translation(sweep)));
+    if (BoxesClear(path, obstacle.box, kContactMm)) {
+        return false;
+    }
+    for (int i = 1; i <= samples && !IsCancelled(cancelToken); ++i) {
+        const gp_Trsf trsf = Translation(sweep * (static_cast<double>(i) / samples));
+        if (BoxesClear(moving.box.Transformed(trsf), obstacle.box, kContactMm)) {
+            continue;
+        }
+        try {
+            const TopoDS_Shape moved = moving.shape.Moved(TopLoc_Location(trsf));
+            const auto check = MeasureClearance(moved, obstacle.shape, {}, {}, kContactMm);
+            if (check && check.value.hasCollision && Overlap(moved, obstacle.shape)) {
+                return true;
+            }
+        } catch (const Standard_Failure&) {
+            return true; // Unknown, so assume that the part is blocked.
+        }
+    }
+    return false;
 }
 
 json Vec3ToJson(const kernel::Vec3& v) {
@@ -483,43 +600,8 @@ kernel::Result<CollisionResult> PresentationEngine::CheckClearance(
     const std::string& movingPartId,
     const std::string& obstaclePartId,
     double clearanceThreshold) {
-    const TopoDS_Shape s1 = ToOcct(movingShape);
-    const TopoDS_Shape s2 = ToOcct(obstacleShape);
-    if (s1.IsNull() || s2.IsNull()) {
-        return kernel::Result<CollisionResult>::Failure("CheckClearance: null input shape");
-    }
-    try {
-        BRepExtrema_DistShapeShape distCalc(s1, s2);
-        distCalc.Perform();
-        if (!distCalc.IsDone() || distCalc.NbSolution() == 0) {
-            return kernel::Result<CollisionResult>::Failure(
-                "CheckClearance: BRepExtrema_DistShapeShape found no solution");
-        }
-        CollisionResult res;
-        res.minClearance = distCalc.Value();
-        res.movingPartId = movingPartId;
-        res.obstaclePartId = obstaclePartId;
-        res.hasCollision = (res.minClearance <= clearanceThreshold);
-
-        const gp_Pnt p1 = distCalc.PointOnShape1(1);
-        const gp_Pnt p2 = distCalc.PointOnShape2(1);
-        res.nearestPointOnMoving = {p1.X(), p1.Y(), p1.Z()};
-        res.nearestPointOnObstacle = {p2.X(), p2.Y(), p2.Z()};
-
-        std::ostringstream oss;
-        if (res.hasCollision) {
-            oss << "Interference between '" << movingPartId << "' and '" << obstaclePartId
-                << "' (clearance=" << res.minClearance << " mm)";
-        } else {
-            oss << "Clear between '" << movingPartId << "' and '" << obstaclePartId
-                << "' (clearance=" << res.minClearance << " mm)";
-        }
-        res.message = oss.str();
-        return kernel::Result<CollisionResult>::Success(std::move(res));
-    } catch (const Standard_Failure& ex) {
-        return kernel::Result<CollisionResult>::Failure(
-            std::string("CheckClearance failed: ") + (ex.what() ? ex.what() : "unknown"));
-    }
+    return MeasureClearance(
+        ToOcct(movingShape), ToOcct(obstacleShape), movingPartId, obstaclePartId, clearanceThreshold);
 }
 
 std::vector<CollisionResult> PresentationEngine::CheckInsertionSweep(
@@ -540,26 +622,29 @@ std::vector<CollisionResult> PresentationEngine::CheckInsertionSweep(
     const double dy = direction.y / len;
     const double dz = direction.z / len;
 
-    const TopoDS_Shape baseMoving = ToOcct(movingShape);
-    if (baseMoving.IsNull()) {
+    const SweepPart moving = MakeSweepPart(movingShape);
+    if (moving.shape.IsNull()) {
         return collisions;
+    }
+    std::vector<std::pair<std::string, SweepPart>> prepared;
+    prepared.reserve(obstacles.size());
+    for (const auto& [obsId, obsShape] : obstacles) {
+        if (obsId != movingPartId) {
+            prepared.emplace_back(obsId, MakeSweepPart(obsShape));
+        }
     }
 
     for (int i = 1; i <= samples; ++i) {
         const double d = distance * (static_cast<double>(i) / samples);
-        gp_Trsf trsf;
-        trsf.SetTranslation(gp_Vec(dx * d, dy * d, dz * d));
-        BRepBuilderAPI_Transform xform(baseMoving, trsf, true);
-        const kernel::Shape moved = FromOcct(xform.Shape());
-        if (moved.IsNull()) {
-            continue;
-        }
-        for (const auto& [obsId, obsShape] : obstacles) {
-            if (obsId == movingPartId) {
+        const gp_Trsf trsf = Translation(gp_Vec(dx * d, dy * d, dz * d));
+        const TopoDS_Shape moved = moving.shape.Moved(TopLoc_Location(trsf));
+        const Bnd_Box movedBox = moving.box.Transformed(trsf);
+        for (const auto& [obsId, obstacle] : prepared) {
+            if (BoxesClear(movedBox, obstacle.box, clearanceThreshold)) {
                 continue;
             }
-            const auto check = CheckClearance(
-                moved, obsShape, movingPartId, obsId, clearanceThreshold);
+            const auto check = MeasureClearance(
+                moved, obstacle.shape, movingPartId, obsId, clearanceThreshold);
             if (check && check.value.hasCollision) {
                 CollisionResult hit = check.value;
                 hit.sampleDistance = d;
@@ -574,43 +659,63 @@ std::vector<std::string> PresentationEngine::AutoSequenceParts(
     const std::map<std::string, kernel::Shape>& parts,
     const kernel::Vec3& extractionDirection,
     double sweepDistance,
-    int samples) {
-    std::vector<std::string> remaining;
-    remaining.reserve(parts.size());
+    int samples,
+    const std::atomic<bool>* cancelToken) {
+    std::vector<std::string> ids;
+    std::vector<SweepPart> prepared;
+    ids.reserve(parts.size());
+    prepared.reserve(parts.size());
     for (const auto& [id, shape] : parts) {
-        remaining.push_back(id);
+        if (IsCancelled(cancelToken)) {
+            return {};
+        }
+        ids.push_back(id);
+        prepared.push_back(MakeSweepPart(shape));
     }
 
-    std::vector<std::string> sequence;
-    sequence.reserve(parts.size());
+    gp_Vec sweep(extractionDirection.x, extractionDirection.y, extractionDirection.z);
+    const bool canSweep = sweep.Magnitude() > 1.0e-9 && samples > 0;
+    if (canSweep) {
+        sweep = sweep.Normalized() * sweepDistance;
+    }
 
+    // Whether one part blocks another does not depend on which other parts remain, so each
+    // pair is measured at most once.
+    enum class Blocked : char { Unknown, No, Yes };
+    const std::size_t count = ids.size();
+    std::vector<Blocked> known(count * count, Blocked::Unknown);
+    const auto isBlockedBy = [&](std::size_t moving, std::size_t obstacle) {
+        Blocked& entry = known[moving * count + obstacle];
+        if (entry == Blocked::Unknown) {
+            const bool hit =
+                canSweep && SweepIsBlocked(prepared[moving], prepared[obstacle], sweep, samples, cancelToken);
+            entry = hit ? Blocked::Yes : Blocked::No;
+        }
+        return entry == Blocked::Yes;
+    };
+
+    std::vector<std::size_t> remaining;
+    remaining.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        remaining.push_back(i);
+    }
+    std::vector<std::string> sequence;
+    sequence.reserve(count);
     while (!remaining.empty()) {
-        std::string chosen;
-        for (const auto& candidateId : remaining) {
-            std::map<std::string, kernel::Shape> obstacles;
-            for (const auto& otherId : remaining) {
-                if (otherId != candidateId) {
-                    obstacles[otherId] = parts.at(otherId);
-                }
-            }
-            const auto hits = CheckInsertionSweep(
-                parts.at(candidateId),
-                candidateId,
-                extractionDirection,
-                sweepDistance,
-                samples,
-                obstacles);
-            if (hits.empty()) {
-                chosen = candidateId;
-                break;
-            }
+        auto chosen = std::find_if(remaining.begin(), remaining.end(), [&](std::size_t candidate) {
+            return std::none_of(remaining.begin(), remaining.end(), [&](std::size_t other) {
+                return other != candidate && !IsCancelled(cancelToken) && isBlockedBy(candidate, other);
+            });
+        });
+        if (IsCancelled(cancelToken)) {
+            return {};
         }
-        if (chosen.empty()) {
+        if (chosen == remaining.end()) {
             // Fall back to first remaining part if all paths remain blocked.
-            chosen = remaining.front();
+            chosen = remaining.begin();
         }
-        sequence.push_back(chosen);
-        remaining.erase(std::remove(remaining.begin(), remaining.end(), chosen), remaining.end());
+        sequence.push_back(ids[*chosen]);
+        remaining.erase(chosen);
     }
     return sequence;
 }
