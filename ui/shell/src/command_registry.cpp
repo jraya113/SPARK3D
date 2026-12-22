@@ -64,7 +64,7 @@ void CommandRegistry::RegisterDefaults() {
         // Viewport navigation
         {"view.fit_all", "Fit All", "fit", "Home", false, false, AlwaysTrue},
         {"view.iso", "Home View", "home-view", "F6", false, false, AlwaysTrue},
-        {"view.previous", "Previous View", "history", "F5", false, false, InRibbonOnly},
+        {"view.previous", "Previous View", "previous-view", "F5", false, false, InRibbonOnly},
         {"view.look_at", "Look At", "look-at", "PgUp", false, false, InRibbonOnly},
         {"view.zoom_window", "Zoom Window", "zoom-window", "Shift+F3", false, false, InRibbonOnly},
         {"view.pan", "Pan", "pan", "", false, false, InRibbonOnly},

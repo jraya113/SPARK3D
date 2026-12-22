@@ -141,6 +141,27 @@ TEST_F(DesktopInterfaceTest, EveryRibbonButtonHasAnIconAndATip) {
     EXPECT_GT(seen, 80);
 }
 
+TEST_F(DesktopInterfaceTest, EveryBrowserRowHasAnIcon) {
+    AddBox(40, 40, 20);
+    FeatureNode ball;
+    ball.type = FeatureType::Sphere;
+    ball.parameters = {{"radius", 5.0}};
+    ASSERT_TRUE(session.AddFeature(ball).ok);
+    FeatureNode join;
+    join.type = FeatureType::Boolean;
+    join.targetBodyId = session.ListBodies().front().id;
+    join.toolBodyId = LastBody();
+    const auto joined = session.AddFeature(join);
+    ASSERT_TRUE(joined.ok) << joined.error;
+    workspace.RefreshFromDocument();
+    int rows = 0;
+    for (QTreeWidgetItemIterator it(workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))); *it; ++it) {
+        EXPECT_FALSE((*it)->icon(0).isNull()) << (*it)->text(0).toStdString();
+        ++rows;
+    }
+    EXPECT_GT(rows, 12);
+}
+
 TEST_F(DesktopInterfaceTest, ThemeIsRemembered) {
     Click(QStringLiteral("darkThemeButton"));
     const QColor dark = QApplication::palette().color(QPalette::Window);

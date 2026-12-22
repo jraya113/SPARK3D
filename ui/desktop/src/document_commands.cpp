@@ -55,7 +55,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("exportStlAction", tr("Export STL (3D Print)..."), "export-stl", [this]() { OnExportStl(); });
     add("exportStepAction", tr("Export STEP..."), "export-step", [this]() { OnExportStep(); });
     menu->addSeparator();
-    add("propertiesAction", tr("Parameters..."), "properties", [this]() { OnShowParameterTable(); });
+    add("propertiesAction", tr("Parameters..."), "parameters", [this]() { OnShowParameterTable(); });
     return menu;
 }
 
