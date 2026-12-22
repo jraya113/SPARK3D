@@ -321,6 +321,12 @@ bool DesktopWorkspace::Report(const document::CommandResult& result, const QStri
             tr("These loads or supports lost their face: %1. Assign them again.").arg(lost.join(QStringLiteral(", ")));
         ShowError(warning);
         emit StatusMessage(warning);
+    } else if (!result.notes.empty()) {
+        QStringList notes;
+        for (const auto& note : result.notes) {
+            notes << QString::fromStdString(note);
+        }
+        emit StatusMessage(notes.join(QStringLiteral("  ·  ")));
     } else if (!success.isEmpty()) {
         emit StatusMessage(success);
     }
