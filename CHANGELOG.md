@@ -8,6 +8,8 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Solver worker (`/services/cloud`)**: The worker is now for the same computer only: `compose.yaml` publishes it on `127.0.0.1`, and it refuses requests from web pages. Client-supplied names are no longer used in file paths, decks that reference other files are rejected, and the container runs as a non-root user. OpenFOAM jobs, which could not complete, now return 501. **Result files are now named `job.*`.**
 
 ### Added
+- **Saving and opening**: Save, Save As and Open work with SPARK3D documents (`.spark3d`), which keep the feature history, equations, boundary groups and material. Open also imports STEP, IGES and BREP files. New clears the document, and New, Open and closing the window ask about unsaved changes first. Export STEP is in the File menu.
+- **Keyboard shortcuts**: The shortcuts listed in the Visualize tab now work.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed

@@ -121,6 +121,11 @@ public:
     /// Returns the number of OCAF redo deltas currently available (for diagnostics/tests).
     [[nodiscard]] int OcafRedoCount() const;
 
+    [[nodiscard]] DocumentState ExportState() const override;
+    CommandResult LoadState(const DocumentState& state) override;
+    void Reset() override;
+    [[nodiscard]] std::uint64_t ContentId() const override;
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

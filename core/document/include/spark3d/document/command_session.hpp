@@ -1,7 +1,9 @@
 #pragma once
 
+#include "spark3d/document/document_state.hpp"
 #include "spark3d/document/document_types.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -113,6 +115,20 @@ public:
     [[nodiscard]] virtual kernel::ValidationReport ValidateBody(
         std::string_view bodyId) const = 0;
     [[nodiscard]] virtual bool ValidateAll(std::string* errorOut = nullptr) const = 0;
+
+    // --- Saving and opening ---
+    /// Everything needed to rebuild this document. `properties` is left empty for the caller.
+    [[nodiscard]] virtual DocumentState ExportState() const = 0;
+
+    /// Replaces the document by `state` and clears undo. On failure this document stays as it was.
+    virtual CommandResult LoadState(const DocumentState& state) = 0;
+
+    /// Replaces the document by an empty one and clears undo.
+    virtual void Reset() = 0;
+
+    /// Identifies the current content. It changes with every command, and undoing the command
+    /// brings the earlier value back, so equal values mean equal content.
+    [[nodiscard]] virtual std::uint64_t ContentId() const = 0;
 };
 
 } // namespace spark3d::document

@@ -1,11 +1,15 @@
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/ui/shell/command_registry.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 
+#include <QCloseEvent>
 #include <QHBoxLayout>
+#include <QKeySequence>
 #include <QLabel>
 #include <QPushButton>
+#include <QShortcut>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QToolBar>
@@ -14,7 +18,6 @@ namespace spark3d::ui::shell {
 
 SparkShellWindow::SparkShellWindow(QWidget* parent)
     : QMainWindow(parent) {
-    setWindowTitle(tr("SPARK3D — Unified CAD/CAE Platform"));
     resize(1360, 840);
 
     // Single shared viewport instance reused across Desktop <-> Tablet modes.
@@ -40,6 +43,17 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
             this, [this](const QString& msg) { statusBar()->showMessage(msg, 5000); });
     connect(tablet_, &tablet::TabletWorkspace::StatusMessage,
             this, [this](const QString& msg) { statusBar()->showMessage(msg, 5000); });
+
+    const auto showTitle = [this](const QString& title) {
+        titleLabel_->setText(tr("SPARK3D Professional  —  %1").arg(title));
+        setWindowTitle(tr("%1 — SPARK3D").arg(title));
+    };
+    connect(desktop_, &desktop::DesktopWorkspace::DocumentTitleChanged, this, showTitle);
+    showTitle(tr("Part1"));
+
+    auto* toggle = new QShortcut(
+        QKeySequence(QString::fromStdString(CommandRegistry::Instance().FindById("ui.toggle_mode")->shortcut)), this);
+    connect(toggle, &QShortcut::activated, this, &SparkShellWindow::ToggleMode);
 
     SeedTestSolid();
 #if defined(__ANDROID__) || defined(SPARK3D_DEFAULT_TABLET_MODE)
@@ -96,9 +110,9 @@ void SparkShellWindow::BuildTopBar() {
     badge->setObjectName(QStringLiteral("AppBadge"));
     topBar->addWidget(badge);
 
-    auto* brand = new QLabel(tr("SPARK3D Professional  —  Part1"), topBar);
-    brand->setObjectName(QStringLiteral("AppTitle"));
-    topBar->addWidget(brand);
+    titleLabel_ = new QLabel(topBar);
+    titleLabel_->setObjectName(QStringLiteral("AppTitle"));
+    topBar->addWidget(titleLabel_);
 
     auto* spacer = new QWidget(topBar);
     spacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
@@ -120,6 +134,17 @@ void SparkShellWindow::SeedTestSolid() {
     baseBlock.outputBodyId = "body_1";
     baseBlock.parameters = {{"dx", 100.0}, {"dy", 60.0}, {"dz", 40.0}};
     session_.AddFeature(baseBlock);
+    desktop_->MarkSaved(); // Nothing is lost when the user leaves the sample block behind.
+}
+
+void SparkShellWindow::closeEvent(QCloseEvent* event) {
+#if !defined(__ANDROID__) // The tablet app cannot save yet.
+    if (!desktop_->ConfirmDiscard()) {
+        event->ignore();
+        return;
+    }
+#endif
+    QMainWindow::closeEvent(event);
 }
 
 void SparkShellWindow::SyncAllViews() {

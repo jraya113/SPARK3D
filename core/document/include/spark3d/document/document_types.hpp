@@ -3,6 +3,7 @@
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -52,6 +53,7 @@ enum class FeatureType {
     TrimSurface,
     StitchSurfaces,
     ThickenFace,
+    ImportedBody, // Geometry from another program, kept as it was read
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -82,6 +84,8 @@ struct FeatureNode {
     std::vector<kernel::Vec2> polygon;
     std::map<std::string, double> parameters;
     bool suppressed = false;
+    /// OCCT BREP text of an ImportedBody. Shared, so that undo steps do not copy it.
+    std::shared_ptr<const std::string> importedBrep;
 };
 
 struct BodySummary {

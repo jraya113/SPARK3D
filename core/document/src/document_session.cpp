@@ -72,14 +72,10 @@ struct DocumentSnapshot {
     std::vector<BodyRecord> bodies;
     std::vector<BoundaryGroupBinding> boundaryGroups;
     ParameterTable globalParams;
-    struct ParamBinding {
-        std::string featureId;
-        std::string paramName;
-        std::string globalParamName;
-    };
-    std::vector<ParamBinding> paramBindings;
+    std::vector<ParameterBinding> paramBindings;
     int nextFeatureNum = 1;
     int nextBodyNum = 1;
+    std::uint64_t contentId = 0;
 };
 
 kernel::Vec3 NormalizeOrDefault(const kernel::Vec3& v, const kernel::Vec3& fallback) {
@@ -285,6 +281,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
     std::vector<DocumentSnapshot> redoStack;
 
     bool inTransaction = false;
+    std::uint64_t lastContentId = 0;
     int ocafRevision = 0;
 
     /// OCCT form of each body's current shape, reused while the shape is unchanged so that
@@ -541,7 +538,8 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 if (outcome.value.onlyMoved) {
                     MoveBody(*findTargetBody(outId), outcome.value.shape);
                 } else {
-                    upsertBody(outId, f.name, outcome.value.shape);
+                    upsertBody(outId, f.name, outcome.value.shape,
+                               outcome.value.history ? &*outcome.value.history : nullptr);
                 }
                 affected.push_back(outId);
             }
@@ -943,6 +941,7 @@ CommandResult DocumentSession::ExecuteTransaction(
     }
 
     // 5. Record the undo mirror
+    impl_->contentId = ++impl_->lastContentId;
     impl_->undoStack.push_back(before);
     if (static_cast<int>(impl_->undoStack.size()) > kUndoLimit) {
         impl_->undoStack.erase(impl_->undoStack.begin());
@@ -1225,6 +1224,87 @@ CommandResult DocumentSession::Redo() {
     impl_->undoStack.push_back(current);
     impl_->Restore(next);
     return CommandResult::Success("Redo");
+}
+
+DocumentState DocumentSession::ExportState() const {
+    DocumentState state;
+    state.features = impl_->features;
+    for (const auto& p : impl_->globalParams.List()) {
+        state.parameterExpressions[p.name] = p.expression;
+    }
+    state.parameterBindings = impl_->paramBindings;
+    state.boundaryGroups = impl_->boundaryGroups;
+    state.nextFeatureNum = impl_->nextFeatureNum;
+    state.nextBodyNum = impl_->nextBodyNum;
+    for (const auto& b : impl_->bodies) {
+        if (const auto volume = kernel::KernelAdapter::ComputeVolume(b.shape)) {
+            state.bodyVolumes[b.id] = volume.value;
+        }
+    }
+    return state;
+}
+
+CommandResult DocumentSession::LoadState(const DocumentState& state) {
+    const std::string name = "Open";
+    if (impl_->inTransaction) {
+        return CommandResult::Failure(name, "Cannot open a document during a command", false);
+    }
+    auto loaded = std::make_unique<Impl>();
+    CommandResult result;
+    try {
+        // Expressions may refer to each other, so add them until no more can be added.
+        auto waiting = state.parameterExpressions;
+        std::string error;
+        for (bool progress = true; progress && !waiting.empty();) {
+            progress = std::erase_if(waiting, [&](const auto& entry) {
+                return loaded->globalParams.SetExpression(entry.first, entry.second, &error);
+            }) > 0;
+        }
+        if (!waiting.empty()) {
+            return CommandResult::Failure(name, "Parameter '" + waiting.begin()->first + "': " + error, false);
+        }
+        loaded->features = state.features;
+        std::unordered_set<std::string> ids;
+        for (const auto& f : loaded->features) {
+            if (!ids.insert(f.id).second) {
+                return CommandResult::Failure(name, "Two features have the ID '" + f.id + "'", false);
+            }
+        }
+        loaded->paramBindings = state.parameterBindings;
+        loaded->boundaryGroups = state.boundaryGroups;
+        loaded->nextFeatureNum = state.nextFeatureNum;
+        loaded->nextBodyNum = state.nextBodyNum;
+        result = loaded->RebuildAllBodies();
+        std::string validationError;
+        if (result.ok && !loaded->ValidateAllBodies(validationError)) {
+            result = CommandResult::Failure(name, validationError, false);
+        }
+        if (!result.ok) {
+            return CommandResult::Failure(name, result.error, false);
+        }
+        loaded->doc->OpenCommand();
+        loaded->SyncToOcaf();
+        loaded->doc->CommitCommand();
+        loaded->doc->ClearUndos();
+    } catch (const std::exception& ex) {
+        return CommandResult::Failure(name, std::string("Cannot rebuild the document: ") + ex.what(), false);
+    }
+    loaded->lastContentId = impl_->lastContentId + 1;
+    loaded->contentId = loaded->lastContentId;
+    impl_ = std::move(loaded);
+    result.commandName = name;
+    return result;
+}
+
+void DocumentSession::Reset() {
+    const auto next = impl_->lastContentId + 1;
+    impl_ = std::make_unique<Impl>();
+    impl_->lastContentId = next;
+    impl_->contentId = next;
+}
+
+std::uint64_t DocumentSession::ContentId() const {
+    return impl_->contentId;
 }
 
 std::vector<FeatureNode> DocumentSession::ListFeatures() const {

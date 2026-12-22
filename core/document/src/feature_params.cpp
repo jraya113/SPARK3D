@@ -151,6 +151,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::StitchSurfaces:
     case FeatureType::Boolean:
     case FeatureType::DeleteFaces:
+    case FeatureType::ImportedBody:
         return kNone;
     }
     return kNone;
@@ -208,6 +209,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Sweep:
     case FeatureType::SheetMetalFace:
     case FeatureType::LoftSurface:
+    case FeatureType::ImportedBody:
         return BodyEffect::Creates;
     }
     return BodyEffect::Creates;

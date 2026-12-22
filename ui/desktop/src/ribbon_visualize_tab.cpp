@@ -118,6 +118,9 @@ void DesktopWorkspace::OnMaterialChanged(int index) {
     if (viewport_) {
         viewport_->ApplyAppearancePreset(activeAppearanceId_.toStdString());
     }
+    if (activeDocTab_) {
+        UpdateDocumentTitle(); // Not while the window is being built
+    }
     emit StatusMessage(tr("Material: %1 (%2 kg/m³) — Appearance: %3")
                            .arg(activeMaterialName_)
                            .arg(activeMaterialDensityKgM3_, 0, 'f', 0)
@@ -136,6 +139,7 @@ void DesktopWorkspace::OnAppearanceChanged(int index) {
     if (viewport_) {
         viewport_->ApplyAppearancePreset(presetId.toStdString());
     }
+    UpdateDocumentTitle();
     emit StatusMessage(tr("Appearance: %1 (Material: %2)")
                            .arg(appearanceCombo_->currentText(), activeMaterialName_));
 }

@@ -1,3 +1,4 @@
+find_package(nlohmann_json CONFIG REQUIRED)
 find_path(EXPRTK_INCLUDE_DIR exprtk.hpp REQUIRED)
 
 set(SPARK3D_OCAF_LIBS
@@ -10,6 +11,7 @@ set(SPARK3D_OCAF_LIBS
 )
 
 add_library(spark3d_document STATIC
+    src/document_file.cpp
     src/document_session.cpp
     src/feature_operations.cpp
     src/feature_params.cpp
@@ -44,6 +46,7 @@ target_link_libraries(spark3d_document
         spark3d::kernel
         spark3d::sheetmetal
     PRIVATE
+        nlohmann_json::nlohmann_json
         spark3d::assembly
         ${SPARK3D_OCAF_LIBS}
 )

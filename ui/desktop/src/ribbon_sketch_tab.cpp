@@ -3,6 +3,7 @@
 #include "ribbon_builder.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 
+#include <QAction>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -90,6 +91,9 @@ void DesktopWorkspace::EnterContextualSketchTab() {
         return;
     }
     inContextualSketch_ = true;
+    for (auto* action : sketchShortcuts_) {
+        action->setEnabled(true);
+    }
     auto* tab = new QWidget(ribbon_);
     auto* layout = new QHBoxLayout(tab);
     layout->setContentsMargins(6, 2, 8, 2);
@@ -222,6 +226,9 @@ void DesktopWorkspace::ExitContextualSketchTab() {
         return;
     }
     inContextualSketch_ = false;
+    for (auto* action : sketchShortcuts_) {
+        action->setEnabled(false);
+    }
     const int idx = ribbon_->indexOf(contextualSketchTab_);
     if (idx >= 0) {
         ribbon_->removeTab(idx);

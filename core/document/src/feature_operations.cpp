@@ -68,8 +68,9 @@ int GetInt(const FeatureNode& f, const char* name, int fallback) {
 Outcome Fail(std::string message) {
     return Outcome::Failure(std::move(message));
 }
-Outcome Done(const kernel::Result<Shape>& shape) {
-    return shape ? Outcome::Success({shape.value, {}, false}) : Fail(shape.error);
+Outcome Done(const kernel::Result<Shape>& shape,
+             std::optional<kernel::TopologyHistory> history = std::nullopt) {
+    return shape ? Outcome::Success({shape.value, {}, false, std::move(history)}) : Fail(shape.error);
 }
 
 int SolidCount(const Shape& shape) {
@@ -240,11 +241,12 @@ Outcome Hole(const FeatureNode& f, const FeatureContext& context) {
     spec.csinkDiameter = headDiameter;
     spec.csinkAngleDeg = Get(f, param::kHeadAngleDeg, 90.0);
 
-    const auto drilled = KernelAdapter::MakeHole(*target.body.shape, spec);
+    kernel::TopologyHistory history;
+    const auto drilled = KernelAdapter::MakeHole(*target.body.shape, spec, &history);
     if (drilled && Volume(drilled.value) >= Volume(*target.body.shape) - kTolerance) {
         return Fail("The hole does not touch the body at this position");
     }
-    return Done(drilled);
+    return Done(drilled, std::move(history));
 }
 
 Outcome Thread(const FeatureNode& f, const FeatureContext& context) {
@@ -284,12 +286,13 @@ Outcome Rib(const FeatureNode& f, const FeatureContext& context) {
     spec.thickness = Get(f, param::kThickness, 4.0);
     spec.depth = Get(f, param::kDepth, 12.0);
 
-    const auto ribbed = KernelAdapter::MakeRib(*target.body.shape, spec);
+    kernel::TopologyHistory history;
+    const auto ribbed = KernelAdapter::MakeRib(*target.body.shape, spec, &history);
     if (ribbed && (SolidCount(ribbed.value) != SolidCount(*target.body.shape) ||
                    Volume(ribbed.value) <= Volume(*target.body.shape) + kTolerance)) {
         return Fail("The rib does not touch the body at this position");
     }
-    return Done(ribbed);
+    return Done(ribbed, std::move(history));
 }
 
 Outcome Draft(const FeatureNode& f, const FeatureContext& context) {
@@ -312,11 +315,12 @@ Outcome Draft(const FeatureNode& f, const FeatureContext& context) {
     spec.angleDegrees = Get(f, param::kAngleDeg, 3.0);
     spec.neutralPlane = {bounds.value.min, pull, AnyPerpendicular(pull)};
 
-    const auto drafted = KernelAdapter::ApplyDraft(*target.body.shape, spec);
+    kernel::TopologyHistory history;
+    const auto drafted = KernelAdapter::ApplyDraft(*target.body.shape, spec, &history);
     if (drafted && std::abs(Volume(drafted.value) - Volume(*target.body.shape)) <= kTolerance) {
         return Fail("The draft does not change the body");
     }
-    return Done(drafted);
+    return Done(drafted, std::move(history));
 }
 
 Outcome Sweep(const FeatureNode& f) {
@@ -606,7 +610,7 @@ Outcome Constrain(const FeatureNode& f, const FeatureContext& context) {
                         (earlier.name.empty() ? earlier.id : earlier.name) + "'");
         }
     }
-    return Outcome::Success({moved.value, {}, true});
+    return Outcome::Success({moved.value, {}, true, {}});
 }
 
 // --- Sheet metal ---
@@ -788,7 +792,7 @@ Outcome Stitch(const FeatureNode& f, const FeatureContext& context) {
     if (kernel::CountConnectedParts(stitched.value) != 1) {
         return Fail("The surfaces do not meet along shared edges, so they cannot be stitched");
     }
-    return Outcome::Success({stitched.value, f.toolBodyIds, false});
+    return Outcome::Success({stitched.value, f.toolBodyIds, false, {}});
 }
 
 Outcome Thicken(const FeatureNode& f, const FeatureContext& context) {
@@ -805,6 +809,13 @@ Outcome Thicken(const FeatureNode& f, const FeatureContext& context) {
         return Fail("This face could not be thickened into a solid");
     }
     return Done(solid);
+}
+
+Outcome Imported(const FeatureNode& f) {
+    if (!f.importedBrep) {
+        return Fail("The imported body has no geometry");
+    }
+    return Done(KernelAdapter::DeserializeBrep(*f.importedBrep));
 }
 
 template <typename T>
@@ -848,6 +859,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::TrimSurface: return Trim(f, context);
     case FeatureType::StitchSurfaces: return Stitch(f, context);
     case FeatureType::ThickenFace: return Thicken(f, context);
+    case FeatureType::ImportedBody: return Imported(f);
     default: return Fail("Not a shape operation");
     }
 }

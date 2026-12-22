@@ -3,6 +3,7 @@
 #include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/ui/shell/command_registry.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "document_exports.hpp"
@@ -15,6 +16,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QHeaderView>
+#include <QKeySequence>
 #include <QLabel>
 #include <QMenu>
 #include <QTableWidget>
@@ -46,16 +48,18 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
         "QToolButton { background: #ea580c; color: #ffffff; font-weight: 700; padding: 3px 14px; border-radius: 3px; }"
         "QToolButton:hover { background: #c2410c; }"));
     auto* fileMenu = new QMenu(fileBtn);
-    fileMenu->addAction(tr("New Part (.ipt)"), this, &DesktopWorkspace::OnNewPart);
-    fileMenu->addAction(tr("New Assembly (.iam)"), this, &DesktopWorkspace::OnNewAssembly);
-    fileMenu->addAction(tr("New Drawing (.idw)"), this, &DesktopWorkspace::OnNewDrawing);
-    fileMenu->addAction(tr("New Presentation (.ipn)"), this, &DesktopWorkspace::OnNewPresentation);
+    fileMenu->addAction(tr("New Part"), this, &DesktopWorkspace::OnNewPart);
+    fileMenu->addAction(tr("New Assembly"), this, &DesktopWorkspace::OnNewAssembly);
+    fileMenu->addAction(tr("New Drawing"), this, &DesktopWorkspace::OnNewDrawing);
+    fileMenu->addAction(tr("New Presentation"), this, &DesktopWorkspace::OnNewPresentation);
     fileMenu->addSeparator();
     fileMenu->addAction(tr("Open..."), this, [this]() { ExecuteRegistryCommand(QStringLiteral("file.open")); });
     fileMenu->addAction(tr("Save"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("file.save")); });
+    fileMenu->addAction(tr("Save As..."), this, &DesktopWorkspace::OnSaveAs);
     fileMenu->addSeparator();
     fileMenu->addAction(tr("Export STL (3D Print)..."), this, &DesktopWorkspace::OnExportStl);
-    fileMenu->addAction(tr("Export STEP..."), this, &DesktopWorkspace::OnExportStep);
+    fileMenu->addAction(tr("Export STEP..."), this, &DesktopWorkspace::OnExportStep)
+        ->setObjectName(QStringLiteral("exportStepAction"));
     fileMenu->addSeparator();
     fileMenu->addAction(tr("iProperties..."), this, &DesktopWorkspace::OnShowParameterTable);
     fileBtn->setMenu(fileMenu);
@@ -64,13 +68,13 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
 
     auto* newBtn = new QToolButton(qat);
     newBtn->setText(tr("New"));
-    newBtn->setToolTip(tr("New Part (.ipt), Assembly (.iam), Drawing (.idw), or Presentation (.ipn)"));
+    newBtn->setToolTip(tr("New Part or Assembly, or a Drawing or Presentation of the current model"));
     newBtn->setPopupMode(QToolButton::InstantPopup);
     auto* newMenu = new QMenu(newBtn);
-    newMenu->addAction(tr("New Part (.ipt)"), this, &DesktopWorkspace::OnNewPart);
-    newMenu->addAction(tr("New Assembly (.iam)"), this, &DesktopWorkspace::OnNewAssembly);
-    newMenu->addAction(tr("New Drawing (.idw)"), this, &DesktopWorkspace::OnNewDrawing);
-    newMenu->addAction(tr("New Presentation (.ipn)"), this, &DesktopWorkspace::OnNewPresentation);
+    newMenu->addAction(tr("New Part"), this, &DesktopWorkspace::OnNewPart);
+    newMenu->addAction(tr("New Assembly"), this, &DesktopWorkspace::OnNewAssembly);
+    newMenu->addAction(tr("New Drawing"), this, &DesktopWorkspace::OnNewDrawing);
+    newMenu->addAction(tr("New Presentation"), this, &DesktopWorkspace::OnNewPresentation);
     newBtn->setMenu(newMenu);
     qat->addWidget(newBtn);
     addQatBtn(tr("Open"), QStringLiteral("file.open"));
@@ -110,18 +114,23 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
 void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     const std::string id = commandId.toStdString();
     if (id == "file.new") { OnNewPart(); }
-    else if (id == "file.save") { OnExportStep(); }
+    else if (id == "file.open") { OnOpen(); }
+    else if (id == "file.save") { OnSave(); }
     else if (id == "edit.undo") { OnUndo(); }
     else if (id == "edit.redo") { OnRedo(); }
     else if (id == "ui.toggle_mode") { emit ModeSwitchRequested(); }
     else if (id == "view.fit_all" && viewport_) { viewport_->FitAll(); }
     else if (id == "view.iso" && viewport_) { viewport_->SetStandardView(viewport::StandardView::Isometric); }
     else if (id == "model.extrude" || id == "model.offset_face") { OnPushPullSelected(); }
+    else if (id == "model.revolve") { OnRevolve(); }
     else if (id == "model.shell") { OnShellSelected(); }
     else if (id == "model.hole") { OnHoleWizard(); }
     else if (id == "model.fillet") { OnFilletSelected(); }
     else if (id == "model.chamfer") { OnChamferSelected(); }
     else if (id == "model.delete_heal") { OnDeleteFaceHeal(); }
+    else if (id == "asm.place") { OnPlaceComponent(); }
+    else if (id == "asm.joint") { OnJoint(); }
+    else if (id == "asm.align") { OnConstrain(); }
     else if (id == "sketch.on_face") { OnStartFaceSketch(); }
     else if (id == "sketch.project") { OnProjectGeometry(); }
     else if (id == "sketch.finish") { ExitContextualSketchTab(); }
@@ -130,99 +139,52 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     }
 }
 
+void DesktopWorkspace::BuildShortcuts() {
+    for (const auto& command : shell::CommandRegistry::Instance().AllCommands()) {
+        if (command.shortcut.empty() || command.id == "ui.toggle_mode") {
+            continue; // The shell owns the mode switch, because it must work in tablet mode too.
+        }
+        const QString id = QString::fromStdString(command.id);
+        auto* action = new QAction(QString::fromStdString(command.label), this);
+        action->setObjectName(id);
+        action->setShortcut(QKeySequence(QString::fromStdString(command.shortcut)));
+        // The tablet workspace is in the same window, so stay silent while it is shown.
+        action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        connect(action, &QAction::triggered, this, [this, id]() { ExecuteRegistryCommand(id); });
+        addAction(action);
+        if (command.sketchOnly) {
+            action->setEnabled(false);
+            sketchShortcuts_.push_back(action);
+        }
+    }
+}
+
 void DesktopWorkspace::OnNewPart() {
-    if (inContextualSketch_) {
-        ExitContextualSketchTab();
+    if (StartNewDocument(tr("Part%1"))) {
+        SelectRibbonTabByName(tr("3D Model"));
     }
-    const QString docName = tr("Part%1.ipt").arg(++docCounter_);
-    if (modelBrowser_) {
-        modelBrowser_->setHeaderLabel(docName);
-    }
-    if (activeDocTab_) {
-        activeDocTab_->setText(docName);
-    }
-    SelectRibbonTabByName(tr("3D Model"));
-    if (errorLabel_) {
-        errorLabel_->clear();
-    }
-    emit StatusMessage(tr("Started new Part (%1) — switched to 3D Model ribbon.").arg(docName));
 }
 
 void DesktopWorkspace::OnNewAssembly() {
-    if (inContextualSketch_) {
-        ExitContextualSketchTab();
+    if (StartNewDocument(tr("Assembly%1"))) {
+        SelectRibbonTabByName(tr("Assemble"));
     }
-    const QString docName = tr("Assembly%1.iam").arg(++docCounter_);
-    if (modelBrowser_) {
-        modelBrowser_->setHeaderLabel(docName);
-    }
-    if (activeDocTab_) {
-        activeDocTab_->setText(docName);
-    }
-    SelectRibbonTabByName(tr("Assemble"));
-    if (errorLabel_) {
-        errorLabel_->clear();
-    }
-    emit StatusMessage(tr("Started new Assembly (%1) — switched to Assemble ribbon.").arg(docName));
 }
 
 void DesktopWorkspace::OnNewDrawing() {
     if (inContextualSketch_) {
         ExitContextualSketchTab();
     }
-    const QString docName = tr("Drawing%1.idw").arg(++docCounter_);
-    if (modelBrowser_) {
-        modelBrowser_->setHeaderLabel(docName);
-    }
-    if (activeDocTab_) {
-        activeDocTab_->setText(docName);
-    }
     SelectRibbonTabByName(tr("Drawing"));
-#ifdef SPARK3D_HAS_PRESENTATION
-    const auto bodies = session_.ListBodies();
-    if (!bodies.empty()) {
-        const auto shape = AllBodies(session_);
-        if (shape) {
-            const auto proj = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
-            if (proj.ok) {
-                emit StatusMessage(tr("Started new Drawing (%1) — Front view projected (%2 visible, %3 hidden edges).")
-                                       .arg(docName)
-                                       .arg(proj.value.visibleSharp.size())
-                                       .arg(proj.value.hiddenSharp.size()));
-                return;
-            }
-        }
-    }
-#endif
-    emit StatusMessage(tr("Started new Drawing (%1) — switched to Drawing ribbon.").arg(docName));
+    emit StatusMessage(tr("Drawings show the current model."));
 }
 
 void DesktopWorkspace::OnNewPresentation() {
     if (inContextualSketch_) {
         ExitContextualSketchTab();
     }
-    const QString docName = tr("Presentation%1.ipn").arg(++docCounter_);
-    if (modelBrowser_) {
-        modelBrowser_->setHeaderLabel(docName);
-    }
-    if (activeDocTab_) {
-        activeDocTab_->setText(docName);
-    }
     SelectRibbonTabByName(tr("Presentation"));
-#ifdef SPARK3D_HAS_PRESENTATION
-    const auto bodies = session_.ListBodies();
-    if (!bodies.empty()) {
-        const auto order = SequenceBodies();
-        if (!order) {
-            return;
-        }
-        emit StatusMessage(tr("Started new Presentation (%1) — %2 part(s) sequenced.")
-                               .arg(docName)
-                               .arg(order->size()));
-        return;
-    }
-#endif
-    emit StatusMessage(tr("Started new Presentation (%1) — switched to Presentation ribbon.").arg(docName));
+    emit StatusMessage(tr("Presentations show the current model."));
 }
 
 void DesktopWorkspace::OnUndo() {

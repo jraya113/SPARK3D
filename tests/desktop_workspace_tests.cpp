@@ -5,6 +5,7 @@
 
 #include <gtest/gtest.h>
 
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <QDialog>
@@ -13,16 +14,20 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
+#include <QMessageBox>
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QTest>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QtEndian>
 
+#include <algorithm>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <numbers>
 #include <string>
@@ -47,6 +52,8 @@ protected:
                          [this]() { workspace.RefreshFromDocument(); });
         QObject::connect(&workspace, &DesktopWorkspace::StatusMessage, &workspace,
                          [this](const QString& message) { status = message.toStdString(); });
+        QObject::connect(&workspace, &DesktopWorkspace::DocumentTitleChanged, &workspace,
+                         [this](const QString& name) { title = name.toStdString(); });
     }
 
     void Click(const QString& buttonName) {
@@ -138,6 +145,30 @@ protected:
         return file.readAll();
     }
 
+    /// Picks `path` in the file dialog that opens next.
+    void PickFile(const QString& path) {
+        QTimer::singleShot(0, [this, path]() {
+            auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(dialog, nullptr) << status;
+            dialog->selectFile(path);
+            static_cast<QDialog*>(dialog)->accept();
+        });
+    }
+
+    /// Presses a button in the message box that opens next, then runs `next`.
+    void Answer(QMessageBox::StandardButton button, const std::function<void()>& next = {}) {
+        QTimer::singleShot(0, [button, next]() {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            ASSERT_NE(box, nullptr);
+            if (next) {
+                next();
+            }
+            box->button(button)->click();
+        });
+    }
+
+    void Run(const char* command) { workspace.ExecuteRegistryCommand(QString::fromLatin1(command)); }
+
     double Volume(const std::string& body) const { return session.GetBodyVolume(body).value; }
     std::string LastBody() const { return session.ListBodies().back().id; }
     std::string Error() const {
@@ -159,6 +190,7 @@ protected:
     DocumentSession session;
     DesktopWorkspace workspace{session};
     std::string status;
+    std::string title;
     QTemporaryDir folder;
     const Vec3 up{0, 0, 1};
 };
@@ -430,6 +462,121 @@ TEST_F(DesktopWorkspaceTest, CancellingTheStoryboardMakesNone) {
     });
     Click(QStringLiteral("storyboardButton"));
     EXPECT_NE(status.find("Cancelled"), std::string::npos) << status;
+}
+
+TEST_F(DesktopWorkspaceTest, SavedDocumentCanBeReopened) {
+    const auto box = AddBox(40, 40, 20);
+    auto* material = workspace.findChild<QComboBox*>(QStringLiteral("materialChoice"));
+    material->setCurrentText(QStringLiteral("Polycarbonate"));
+    EXPECT_TRUE(workspace.IsModified());
+    const QString path = folder.filePath(QStringLiteral("bracket.spark3d"));
+    PickFile(folder.filePath(QStringLiteral("bracket"))); // The dialog adds the extension.
+    Run("file.save");
+    ASSERT_TRUE(QFileInfo::exists(path)) << status;
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_EQ(title, "bracket");
+
+    AddBox(10, 10, 10);
+    EXPECT_EQ(title, "bracket *");
+    Run("edit.undo");
+    EXPECT_EQ(title, "bracket"); // Back at the saved content
+    AddBox(10, 10, 10);
+    Run("file.save"); // Asks for no name this time
+    EXPECT_FALSE(workspace.IsModified()) << status;
+
+    Run("file.new");
+    EXPECT_TRUE(session.ListBodies().empty());
+    EXPECT_EQ(material->currentText(), QStringLiteral("Generic"));
+    PickFile(path);
+    Run("file.open");
+    EXPECT_EQ(session.ListBodies().size(), 2u) << status;
+    EXPECT_NEAR(Volume(box), 32000.0, 1.0e-6);
+    EXPECT_EQ(material->currentText(), QStringLiteral("Polycarbonate"));
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_FALSE(session.CanUndo());
+}
+
+TEST_F(DesktopWorkspaceTest, UnsavedChangesAreNotLostWithoutAsking) {
+    AddBox(10, 10, 10);
+    Answer(QMessageBox::Cancel);
+    Run("file.new");
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+
+    // Save, but then cancel the file dialog: the document has to stay.
+    Answer(QMessageBox::Save, []() {
+        QTimer::singleShot(0, []() { qobject_cast<QDialog*>(QApplication::activeModalWidget())->reject(); });
+    });
+    Run("file.new");
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+
+    Answer(QMessageBox::Discard);
+    Run("file.new");
+    EXPECT_TRUE(session.ListBodies().empty());
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_TRUE(workspace.ConfirmDiscard()); // Nothing to ask about
+}
+
+TEST_F(DesktopWorkspaceTest, FailedOpenKeepsTheDocument) {
+    AddBox(10, 10, 10);
+    for (const char* name : {"broken.spark3d", "broken.step", "notes.txt"}) {
+        const QString path = folder.filePath(QString::fromLatin1(name));
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write("not a model");
+        file.close();
+        Answer(QMessageBox::Ok);
+        EXPECT_FALSE(workspace.OpenFile(path)) << name;
+        EXPECT_NE(Error().find("was not opened"), std::string::npos) << Error();
+        EXPECT_EQ(session.ListBodies().size(), 1u);
+    }
+}
+
+TEST_F(DesktopWorkspaceTest, StepFileIsImportedAndSavedAsItsOwnDocument) {
+    AddBox(40, 40, 20);
+    AddBox(10, 10, 10, {100, 0, 0});
+    const QString step = folder.filePath(QStringLiteral("two.step"));
+    PickFile(step);
+    workspace.findChild<QAction*>(QStringLiteral("exportStepAction"))->trigger();
+    ASSERT_TRUE(QFileInfo::exists(step)) << status;
+
+    ASSERT_TRUE(workspace.OpenFile(step)) << status;
+    const auto bodies = session.ListBodies();
+    ASSERT_EQ(bodies.size(), 2u);
+    EXPECT_NEAR(bodies[0].volume + bodies[1].volume, 33000.0, 1.0e-3);
+    EXPECT_NEAR(std::max(bodies[0].bounds.max.x, bodies[1].bounds.max.x), 110.0, 1.0e-3);
+    Select(Face(bodies[0].id, up));
+    ClickAndAccept(QStringLiteral("holeButton"), {{"extent", 1}});
+    EXPECT_EQ(session.ListFeatures().size(), 3u) << Error();
+
+    const QString path = folder.filePath(QStringLiteral("two.spark3d"));
+    PickFile(path); // Save must not write over the STEP file.
+    Run("file.save");
+    ASSERT_TRUE(QFileInfo::exists(path)) << status;
+    EXPECT_TRUE(workspace.OpenFile(path)) << status;
+    EXPECT_EQ(session.ListBodies().size(), 2u);
+}
+
+TEST_F(DesktopWorkspaceTest, RegistryShortcutsRunTheirCommands) {
+    workspace.show();
+    workspace.activateWindow();
+    ASSERT_TRUE(QTest::qWaitForWindowActive(&workspace));
+    AddBox(40, 40, 20);
+    QTest::keyClick(&workspace, Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_TRUE(session.ListBodies().empty()) << status;
+    QTest::keyClick(&workspace, Qt::Key_Y, Qt::ControlModifier);
+    EXPECT_EQ(session.ListBodies().size(), 1u) << status;
+    QTest::keyClick(&workspace, Qt::Key_F);
+    EXPECT_NE(status.find("Select an edge first"), std::string::npos) << status;
+
+    std::map<QString, QString> used;
+    for (const auto* action : workspace.actions()) {
+        const QString key = action->shortcut().toString();
+        if (!key.isEmpty()) {
+            EXPECT_TRUE(used.emplace(key, action->objectName()).second) << key.toStdString() << " is used twice";
+        }
+    }
+    EXPECT_GT(used.size(), 20u);
+    EXPECT_FALSE(workspace.findChild<QAction*>(QStringLiteral("sketch.finish"))->isEnabled());
 }
 
 TEST_F(DesktopWorkspaceTest, MeshWritesAFileAndReportsItsSize) {
