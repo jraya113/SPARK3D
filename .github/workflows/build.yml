@@ -1,0 +1,160 @@
+# Builds the whole project and runs every test. Called by ci.yml.
+name: Build and test
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64 (MSVC)
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 350
+    env:
+      BUILD_DIR: build/windows-msvc-release
+      TRIPLET: x64-windows-spark3d-release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+
+      - name: Set up vcpkg
+        id: vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-name: x64-windows
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the solver worker's packages and CalculiX
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check -r services/cloud/requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/setup_tools.ps1 -Tools calculix
+
+      - name: Build dependencies
+        shell: bash
+        run: |
+          cmake --preset windows-msvc-release \
+            -DVCPKG_TARGET_TRIPLET="$TRIPLET" -DVCPKG_HOST_TRIPLET="$TRIPLET" \
+            -DVCPKG_INSTALL_OPTIONS=--clean-after-build
+          cmake --build "$BUILD_DIR" --target spark3d_ext_libslvs
+
+      - name: Check for new packages
+        id: packages
+        if: always() && steps.vcpkg.outputs.cache-dir != ''
+        shell: bash
+        env:
+          CACHE_DIR: ${{ steps.vcpkg.outputs.cache-dir }}
+        run: |
+          count="$(find "$CACHE_DIR" -name '*.zip' | wc -l | tr -d ' ')"
+          echo "$count packages, $SPARK3D_RESTORED_PACKAGES of them restored"
+          [ "$count" = "$SPARK3D_RESTORED_PACKAGES" ] || echo "new=true" >> "$GITHUB_OUTPUT"
+
+      # Saved even when a later package fails, so the next run continues from here.
+      - name: Save built packages
+        if: always() && steps.packages.outputs.new == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.vcpkg.outputs.cache-dir }}
+          key: ${{ steps.vcpkg.outputs.cache-key }}
+
+      - name: Build
+        shell: bash
+        run: |
+          cmake --preset windows-msvc-release -DSPARK3D_REQUIRE_DEPS=ON
+          cmake --build --preset windows-msvc-release
+
+      - name: Test
+        shell: bash
+        run: |
+          export QT_PLUGIN_PATH="$(cygpath -m "$PWD/$BUILD_DIR/vcpkg_installed/$TRIPLET/Qt6/plugins")"
+          export QML_IMPORT_PATH="$(cygpath -m "$PWD/$BUILD_DIR/vcpkg_installed/$TRIPLET/Qt6/qml")"
+          ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
+
+  linux:
+    name: Linux x64 (GCC and Clang)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config curl zip unzip tar clang calculix-ccx \
+            bison flex gperf gfortran \
+            autoconf autoconf-archive automake libtool libltdl-dev linux-libc-dev \
+            libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
+            '^libxcb.*-dev' libx11-dev libx11-xcb-dev libxext-dev libxi-dev libxrender-dev \
+            libxt-dev libxtst-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev \
+            xauth xvfb
+
+      - name: Set up vcpkg
+        id: vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-name: x64-linux
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the solver worker's packages
+        run: python -m pip install --disable-pip-version-check -r services/cloud/requirements.txt
+
+      - name: Build dependencies
+        run: |
+          cmake --preset linux-gcc-release -DVCPKG_INSTALL_OPTIONS=--clean-after-build
+          cmake --build build/linux-gcc-release --target spark3d_ext_libslvs
+
+      - name: Check for new packages
+        id: packages
+        if: always() && steps.vcpkg.outputs.cache-dir != ''
+        env:
+          CACHE_DIR: ${{ steps.vcpkg.outputs.cache-dir }}
+        run: |
+          count="$(find "$CACHE_DIR" -name '*.zip' | wc -l | tr -d ' ')"
+          echo "$count packages, $SPARK3D_RESTORED_PACKAGES of them restored"
+          [ "$count" = "$SPARK3D_RESTORED_PACKAGES" ] || echo "new=true" >> "$GITHUB_OUTPUT"
+
+      # Saved even when a later package fails, so the next run continues from here.
+      - name: Save built packages
+        if: always() && steps.packages.outputs.new == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.vcpkg.outputs.cache-dir }}
+          key: ${{ steps.vcpkg.outputs.cache-key }}
+
+      - name: Build with GCC
+        run: |
+          cmake --preset linux-gcc-release -DSPARK3D_REQUIRE_DEPS=ON
+          cmake --build --preset linux-gcc-release
+
+      - name: Test the GCC build
+        run: xvfb-run -a ctest --test-dir build/linux-gcc-release --output-on-failure --no-tests=error
+
+      - name: Start the app
+        run: xvfb-run -a timeout 120 build/linux-gcc-release/ui/shell/SPARK3D --self-test
+
+      - name: Build with Clang
+        run: |
+          cmake --preset linux-clang-release
+          cmake --build build/linux-clang-release --target spark3d_ext_libslvs
+          cmake --preset linux-clang-release -DSPARK3D_REQUIRE_DEPS=ON
+          cmake --build --preset linux-clang-release
+
+      - name: Test the Clang build
+        run: xvfb-run -a ctest --test-dir build/linux-clang-release --output-on-failure --no-tests=error
