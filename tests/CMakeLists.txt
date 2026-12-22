@@ -1,7 +1,10 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
     document_file_tests.cpp
+    feature_history_tests.cpp
     modeling_features_tests.cpp
+    sketch_solids_tests.cpp
+    body_features_tests.cpp
 )
 
 target_link_libraries(spark3d_core_tests

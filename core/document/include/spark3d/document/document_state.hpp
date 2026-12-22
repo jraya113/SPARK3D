@@ -8,18 +8,11 @@
 
 namespace spark3d::document {
 
-struct ParameterBinding {
-    std::string featureId;
-    std::string paramName;
-    std::string globalParamName;
-};
-
 /// Everything that a saved document holds. The bodies are not in it: loading rebuilds them from
 /// the features, which gives every face and edge the same ID again.
 struct DocumentState {
     std::vector<FeatureNode> features;
     std::map<std::string, std::string> parameterExpressions;
-    std::vector<ParameterBinding> parameterBindings;
     std::vector<BoundaryGroupBinding> boundaryGroups;
     int nextFeatureNum = 1;
     int nextBodyNum = 1;

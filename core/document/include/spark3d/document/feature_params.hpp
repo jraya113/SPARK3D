@@ -50,6 +50,24 @@ inline constexpr char kStandard[] = "standard";
 inline constexpr char kPlane[] = "plane"; // A StandardPlane
 inline constexpr char kAxis[] = "axis";   // A StandardAxis
 inline constexpr char kSide[] = "side";   // An ExtrudeSide
+inline constexpr char kDistance2[] = "distance2"; // Against the normal, for ExtrudeSide::TwoDistances
+inline constexpr char kExtent[] = "extent";       // An ExtrudeExtent
+inline constexpr char kTaperDeg[] = "taperDeg";   // Positive makes the shape narrower
+inline constexpr char kPointAngleDeg[] = "pointAngleDeg"; // Drill tip. 0 is a flat bottom
+inline constexpr char kParallel[] = "parallel";   // 1 keeps the direction of a swept profile
+inline constexpr char kRuled[] = "ruled";         // 1 joins loft sections by straight pieces
+inline constexpr char kGrow[] = "grow";           // A RibDirection
+inline constexpr char kFlipped[] = "flipped";     // 1 turns to the other side
+inline constexpr char kRadius2[] = "radius2";     // At the end of an edge. 0 is the same radius
+inline constexpr char kAxis2[] = "axis2";         // A StandardAxis for the second direction
+inline constexpr char kSpacing[] = "spacing";     // 0 spreads copies over the whole path
+inline constexpr char kKeep[] = "keep";           // A KeepSide
+inline constexpr char kKeepTools[] = "keepTools"; // 1 keeps the bodies that were combined
+inline constexpr char kFactor[] = "factor";
+inline constexpr char kTurns[] = "turns";
+inline constexpr char kLeftHanded[] = "leftHanded";
+inline constexpr char kModeled[] = "modeled"; // 1 cuts a thread into the body, 0 only notes it
+inline constexpr char kEngrave[] = "engrave"; // 1 sinks a profile into the face, 0 raises it
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
 } // namespace param
 

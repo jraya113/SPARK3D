@@ -74,6 +74,17 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Sketch, "Sketch"},
     NamedValue{FeatureType::ExtrudeSketch, "ExtrudeSketch"},
     NamedValue{FeatureType::RevolveSketch, "RevolveSketch"},
+    NamedValue{FeatureType::SweepSketch, "SweepSketch"},
+    NamedValue{FeatureType::LoftSketch, "LoftSketch"},
+    NamedValue{FeatureType::RibSketch, "RibSketch"},
+    NamedValue{FeatureType::CombineBodies, "CombineBodies"},
+    NamedValue{FeatureType::SplitBody, "SplitBody"},
+    NamedValue{FeatureType::MoveBody, "MoveBody"},
+    NamedValue{FeatureType::ScaleBody, "ScaleBody"},
+    NamedValue{FeatureType::PatternSketch, "PatternSketch"},
+    NamedValue{FeatureType::PatternPath, "PatternPath"},
+    NamedValue{FeatureType::Coil, "Coil"},
+    NamedValue{FeatureType::Emboss, "Emboss"},
 };
 
 constexpr std::array kBooleanOps{
@@ -87,6 +98,7 @@ constexpr std::array kCurveKinds{
     NamedValue{kernel::SketchCurveKind::Circle, "Circle"},
     NamedValue{kernel::SketchCurveKind::Arc, "Arc"},
     NamedValue{kernel::SketchCurveKind::Spline, "Spline"},
+    NamedValue{kernel::SketchCurveKind::Ellipse, "Ellipse"},
 };
 
 constexpr std::array kConstraintKinds{
@@ -168,6 +180,26 @@ json ToJson(const SketchData& sketch) {
                                     {"curves", c.curves},
                                     {"value", Finite(c.value)},
                                     {"flipped", c.flipped}});
+        if (!c.formula.empty()) {
+            j["constraints"].back()["formula"] = c.formula;
+        }
+    }
+    for (const auto& t : sketch.texts) {
+        json outlines = json::array();
+        for (const auto& c : t.outlines) {
+            json points = json::array();
+            for (const auto& p : c.points) {
+                points.push_back(json::array({Finite(p.u), Finite(p.v)}));
+            }
+            outlines.push_back({{"kind", NameOf(kCurveKinds, c.kind)}, {"points", points}});
+        }
+        j["texts"].push_back({{"id", t.id},
+                              {"anchor", t.anchor},
+                              {"text", t.text},
+                              {"font", t.font},
+                              {"height", Finite(t.height)},
+                              {"angle", Finite(t.angleDegrees)},
+                              {"outlines", outlines}});
     }
     return j;
 }
@@ -191,7 +223,21 @@ SketchData SketchFrom(const json& j) {
                                       ValueOf(kConstraintKinds, c.at("kind").get<std::string>()),
                                       c.at("points").get<std::vector<int>>(),
                                       c.at("curves").get<std::vector<int>>(), c.at("value").get<double>(),
-                                      c.at("flipped").get<bool>()});
+                                      c.at("flipped").get<bool>(), c.value("formula", std::string())});
+    }
+    for (const auto& t : j.value("texts", json::array())) {
+        SketchText text{t.at("id").get<int>(), t.at("anchor").get<int>(), t.at("text").get<std::string>(),
+                        t.at("font").get<std::string>(), t.at("height").get<double>(),
+                        t.at("angle").get<double>(), {}};
+        for (const auto& c : t.at("outlines")) {
+            kernel::ProfileCurve curve;
+            curve.kind = ValueOf(kCurveKinds, c.at("kind").get<std::string>());
+            for (const auto& p : c.at("points")) {
+                curve.points.push_back({p.at(0).get<double>(), p.at(1).get<double>()});
+            }
+            text.outlines.push_back(std::move(curve));
+        }
+        sketch.texts.push_back(std::move(text));
     }
     return sketch;
 }
@@ -210,6 +256,9 @@ json ToJson(const FeatureNode& f) {
     j["toolBodies"] = f.toolBodyIds;
     j["toolFace"] = f.toolFaceId;
     j["reference"] = f.referenceFeatureId;
+    if (!f.referenceFeatureIds.empty()) {
+        j["references"] = f.referenceFeatureIds;
+    }
     j["boolean"] = NameOf(kBooleanOps, f.booleanOp);
     j["origin"] = ToJson(f.origin);
     j["direction"] = ToJson(f.direction);
@@ -225,6 +274,18 @@ json ToJson(const FeatureNode& f) {
         j["parameters"][name] = Finite(value);
     }
     j["suppressed"] = f.suppressed;
+    if (!f.formulas.empty()) {
+        j["formulas"] = f.formulas;
+    }
+    if (!f.suppressedWith.empty()) {
+        j["suppressedWith"] = f.suppressedWith;
+    }
+    if (f.rolledBack) {
+        j["rolledBack"] = true;
+    }
+    if (!f.error.empty()) {
+        j["error"] = f.error; // Tells a later load that this feature was already failing.
+    }
     if (f.importedBrep) {
         j["brep"] = *f.importedBrep;
     }
@@ -248,6 +309,7 @@ FeatureNode FeatureFrom(const json& j) {
     f.toolBodyIds = j.at("toolBodies").get<std::vector<std::string>>();
     f.toolFaceId = j.at("toolFace").get<std::string>();
     f.referenceFeatureId = j.at("reference").get<std::string>();
+    f.referenceFeatureIds = j.value("references", std::vector<std::string>());
     f.booleanOp = ValueOf(kBooleanOps, j.at("boolean").get<std::string>());
     f.origin = Vec3From(j.at("origin"));
     f.direction = Vec3From(j.at("direction"));
@@ -258,6 +320,10 @@ FeatureNode FeatureFrom(const json& j) {
     }
     f.parameters = j.at("parameters").get<std::map<std::string, double>>();
     f.suppressed = j.at("suppressed").get<bool>();
+    f.formulas = j.value("formulas", std::map<std::string, std::string>());
+    f.suppressedWith = j.value("suppressedWith", std::string());
+    f.rolledBack = j.value("rolledBack", false);
+    f.error = j.value("error", std::string());
     if (const auto brep = j.find("brep"); brep != j.end()) {
         f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
     }
@@ -282,11 +348,6 @@ kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
             j["features"].push_back(ToJson(f));
         }
         j["parameters"] = state.parameterExpressions;
-        j["bindings"] = json::array();
-        for (const auto& b : state.parameterBindings) {
-            j["bindings"].push_back(
-                {{"feature", b.featureId}, {"parameter", b.paramName}, {"global", b.globalParamName}});
-        }
         j["boundaryGroups"] = json::array();
         for (const auto& g : state.boundaryGroups) {
             j["boundaryGroups"].push_back({{"name", g.groupName}, {"body", g.bodyId}, {"faces", g.faceIds}});
@@ -323,11 +384,6 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
             state.features.push_back(FeatureFrom(f));
         }
         state.parameterExpressions = j.at("parameters").get<std::map<std::string, std::string>>();
-        for (const auto& b : j.at("bindings")) {
-            state.parameterBindings.push_back({b.at("feature").get<std::string>(),
-                                               b.at("parameter").get<std::string>(),
-                                               b.at("global").get<std::string>()});
-        }
         for (const auto& g : j.at("boundaryGroups")) {
             state.boundaryGroups.push_back({g.at("name").get<std::string>(), g.at("body").get<std::string>(),
                                             g.at("faces").get<std::vector<std::string>>()});

@@ -77,7 +77,8 @@ double DistanceTo(const ProfileCurve& c, const Vec2& at) {
         return t >= 0.0 && t <= 1.0 ? std::abs(Distance(c.points[0], at) - RadiusOf(c))
                                     : std::min(Distance(c.points[1], at), Distance(c.points[2], at));
     }
-    case SketchCurveKind::Spline: break;
+    case SketchCurveKind::Spline:
+    case SketchCurveKind::Ellipse: break;
     }
     const auto samples = kernel::SampleCurve(c, 96);
     double nearest = std::numeric_limits<double>::max();

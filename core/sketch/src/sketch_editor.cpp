@@ -22,6 +22,7 @@ namespace {
 
 constexpr double kTolerance = 1.0e-6;
 constexpr std::size_t kUndoLimit = 200;
+constexpr const char* kOnlyPoints = "Splines and ellipses cannot be constrained. Constrain their points instead";
 constexpr const char* kProjected = "Projected edges follow the model and cannot be changed here";
 
 bool IsRound(const SketchCurve& c) {
@@ -37,6 +38,18 @@ Vec2 Apply(const SketchTransform& t, const Vec2& p) {
     const double v = (p.v - t.center.v) * t.scale;
     return {t.center.u + u * std::cos(angle) - v * std::sin(angle) + t.shift.u,
             t.center.v + u * std::sin(angle) + v * std::cos(angle) + t.shift.v};
+}
+
+/// The text without its anchor turned and scaled.
+document::SketchText Moved(document::SketchText text, const SketchTransform& t) {
+    text.angleDegrees = std::remainder(text.angleDegrees + t.angleDegrees, 360.0);
+    text.height *= t.scale;
+    for (auto& curve : text.outlines) {
+        for (auto& p : curve.points) {
+            p = {p.u * t.scale, p.v * t.scale};
+        }
+    }
+    return text;
 }
 
 /// Whether the constraint would still hold for geometry that is moved as a whole.
@@ -61,6 +74,11 @@ bool Contains(const std::vector<int>& ids, int id) {
 }
 
 } // namespace
+
+EditError SolveConstraints(SketchData& sketch) {
+    const auto solved = SolveSketch(sketch);
+    return solved.Ok() ? EditError() : solved.message.empty() ? "no solution was found" : solved.message;
+}
 
 SketchEditor::SketchEditor(SketchData sketch) : data_(std::move(sketch)) {
     status_ = SolveSketch(data_);
@@ -213,8 +231,8 @@ EditError SketchEditor::Constrain(SketchConstraint constraint) {
     return Edit([&]() -> EditError {
         for (const int id : constraint.curves) {
             const auto* curve = document::FindCurve(data_, id);
-            if (curve && curve->kind == SketchCurveKind::Spline) {
-                return "Splines cannot be constrained. Constrain their points instead";
+            if (curve && !IsLine(*curve) && !IsRound(*curve)) {
+                return kOnlyPoints;
             }
         }
         SketchData trial = data_;
@@ -251,7 +269,7 @@ EditError SketchEditor::ConstrainSelection(SketchConstraintKind kind, const Sket
         } else if (curve && IsRound(*curve)) {
             round.push_back(id);
         } else {
-            return "Splines cannot be constrained. Constrain their points instead";
+            return kOnlyPoints;
         }
     }
     const auto& points = selection.points;
@@ -420,11 +438,12 @@ std::optional<SketchEditor::Dimension> SketchEditor::DimensionOf(const SketchSel
     return std::nullopt;
 }
 
-EditError SketchEditor::SetDimension(int constraintId, double value) {
+EditError SketchEditor::SetDimension(int constraintId, double value, const std::string& formula) {
     return Edit([&]() -> EditError {
         for (auto& c : data_.constraints) {
             if (c.id == constraintId) {
                 c.value = value;
+                c.formula = formula;
                 return {};
             }
         }
@@ -440,12 +459,12 @@ EditError SketchEditor::MovePoint(int point, const Vec2& to) {
     }
     SketchData moved = data_;
     std::find_if(moved.points.begin(), moved.points.end(), [&](const auto& p) { return p.id == point; })->at = to;
-    // The center of an arc carries the whole arc, instead of changing its radius.
+    // The center of an arc or ellipse carries all of it, instead of changing its size.
     const Vec2 from = PointRef(point).at;
     for (const auto& c : data_.curves) {
-        if (c.kind == SketchCurveKind::Arc && c.points[0] == point) {
+        if ((c.kind == SketchCurveKind::Arc || c.kind == SketchCurveKind::Ellipse) && c.points[0] == point) {
             for (auto& p : moved.points) {
-                if (!p.fixed && (p.id == c.points[1] || p.id == c.points[2])) {
+                if (!p.fixed && p.id != point && Contains(c.points, p.id)) {
                     p.at = {p.at.u + to.u - from.u, p.at.v + to.v - from.v};
                 }
             }
@@ -480,6 +499,7 @@ EditError SketchEditor::Remove(const SketchSelection& selection) {
         }
         std::erase_if(data_.curves, [&](const auto& c) { return Contains(gone, c.id); });
         std::erase_if(data_.constraints, [&](const auto& c) { return Contains(selection.constraints, c.id); });
+        std::erase_if(data_.texts, [&](const auto& t) { return Contains(selection.points, t.anchor); });
         DropDangling(loose);
         return {};
     });
@@ -501,7 +521,7 @@ EditError SketchEditor::Trim(int curveId, const Vec2& at) {
         if (curve.fixed) {
             return kProjected;
         }
-        if (curve.kind == SketchCurveKind::Spline) {
+        if (!IsLine(curve) && !IsRound(curve)) {
             return "Trim works on lines, circles and arcs";
         }
         const auto shape = Geometry(curveId);
@@ -688,6 +708,11 @@ EditError SketchEditor::Transform(
         for (const int id : selection.curves) {
             CurveRef(id).radius *= transform.scale;
         }
+        for (auto& text : data_.texts) {
+            if (Contains(moving, text.anchor)) {
+                text = Moved(text, transform);
+            }
+        }
         if (!SolveSketch(data_, moving).Ok() ||
             std::any_of(wanted.begin(), wanted.end(), [&](const auto& entry) {
                 return Distance(PointRef(entry.first).at, entry.second) > 1.0e-3;
@@ -719,6 +744,14 @@ EditError SketchEditor::Copy(const SketchSelection& selection, const SketchTrans
             point = ids.at(point);
         }
         ids[id] = AddCurve(copy);
+    }
+    const auto texts = data_.texts;
+    for (const auto& text : texts) {
+        if (ids.contains(text.anchor)) {
+            data_.texts.push_back(Moved(text, transform));
+            data_.texts.back().anchor = ids.at(text.anchor);
+            data_.texts.back().id = data_.nextId++;
+        }
     }
     const auto constraints = data_.constraints;
     for (SketchConstraint c : constraints) {
@@ -862,7 +895,8 @@ std::vector<int> SketchEditor::CurvesAt(int point) const {
 }
 
 bool SketchEditor::IsUsed(int point) const {
-    return !CurvesAt(point).empty();
+    return !CurvesAt(point).empty() || std::any_of(data_.texts.begin(), data_.texts.end(),
+                                                   [&](const auto& t) { return t.anchor == point; });
 }
 
 std::vector<int> SketchEditor::PointsOf(const SketchSelection& selection) const {
@@ -986,7 +1020,7 @@ int SketchEditor::NewPointOn(const Vec2& at, int curve) {
         }
     }
     const int point = AddPoint(at);
-    if (CurveRef(curve).kind != SketchCurveKind::Spline) {
+    if (IsLine(CurveRef(curve)) || IsRound(CurveRef(curve))) {
         data_.constraints.push_back(
             {data_.nextId++, SketchConstraintKind::PointOnCurve, {point}, {curve}, 0.0, false});
     }

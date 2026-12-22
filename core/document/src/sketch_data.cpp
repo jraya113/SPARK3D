@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <set>
 
 namespace spark3d::document {
@@ -70,11 +71,46 @@ kernel::ProfileCurve GeometryOf(const SketchData& sketch, const SketchCurve& cur
     return out;
 }
 
+std::vector<kernel::ProfileCurve> OutlinesOf(const SketchData& sketch, const SketchText& text) {
+    std::vector<kernel::ProfileCurve> out = text.outlines;
+    const auto* anchor = FindPoint(sketch, text.anchor);
+    const kernel::Vec2 at = anchor ? anchor->at : kernel::Vec2{};
+    const double angle = text.angleDegrees * std::numbers::pi / 180.0;
+    for (auto& curve : out) {
+        for (auto& p : curve.points) {
+            p = {at.u + p.u * std::cos(angle) - p.v * std::sin(angle),
+                 at.v + p.u * std::sin(angle) + p.v * std::cos(angle)};
+        }
+    }
+    return out;
+}
+
 std::vector<kernel::ProfileCurve> ProfileOf(const SketchData& sketch) {
     std::vector<kernel::ProfileCurve> out;
     for (const auto& curve : sketch.curves) {
         if (!curve.construction) {
             out.push_back(GeometryOf(sketch, curve));
+        }
+    }
+    for (const auto& text : sketch.texts) {
+        const auto outlines = OutlinesOf(sketch, text);
+        out.insert(out.end(), outlines.begin(), outlines.end());
+    }
+    return out;
+}
+
+std::vector<kernel::Vec2> LoosePointsOf(const SketchData& sketch) {
+    std::set<int> used;
+    for (const auto& curve : sketch.curves) {
+        used.insert(curve.points.begin(), curve.points.end());
+    }
+    for (const auto& text : sketch.texts) {
+        used.insert(text.anchor);
+    }
+    std::vector<kernel::Vec2> out;
+    for (const auto& point : sketch.points) {
+        if (!point.fixed && used.count(point.id) == 0) {
+            out.push_back(point.at);
         }
     }
     return out;
@@ -99,9 +135,20 @@ std::string CheckSketch(const SketchData& sketch) {
         case kernel::SketchCurveKind::Circle: complete = count == 1 && curve.radius > 0.0; break;
         case kernel::SketchCurveKind::Arc: complete = count == 3; break;
         case kernel::SketchCurveKind::Spline: complete = count >= 2; break;
+        case kernel::SketchCurveKind::Ellipse: complete = count == 2 && curve.radius > 0.0; break;
         }
         if (!isNew(curve.id) || !complete || !pointsExist(curve.points)) {
             return "The sketch has a damaged curve";
+        }
+    }
+    for (const auto& text : sketch.texts) {
+        const bool sound = std::all_of(text.outlines.begin(), text.outlines.end(), [](const auto& c) {
+            const bool isLine = c.kind == kernel::SketchCurveKind::Line && c.points.size() == 2;
+            const bool isSpline = c.kind == kernel::SketchCurveKind::Spline && c.points.size() >= 2;
+            return isLine || isSpline;
+        });
+        if (!isNew(text.id) || !FindPoint(sketch, text.anchor) || !sound) {
+            return "The sketch has a damaged text";
         }
     }
     for (const auto& constraint : sketch.constraints) {

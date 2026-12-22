@@ -4,6 +4,10 @@
 #include "spark3d/ui/shell/command_registry.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 
+#ifdef SPARK3D_HAS_SKETCH
+#include "spark3d/sketch/sketch_editor.hpp"
+#endif
+
 #include <QCloseEvent>
 #include <QKeySequence>
 #include <QShortcut>
@@ -14,6 +18,10 @@ namespace spark3d::ui::shell {
 SparkShellWindow::SparkShellWindow(QWidget* parent)
     : QMainWindow(parent) {
     resize(1360, 840);
+
+#ifdef SPARK3D_HAS_SKETCH
+    session_.SetSketchSolver(sketch::SolveConstraints);
+#endif
 
     // Single shared viewport instance reused across Desktop <-> Tablet modes.
     viewport_ = new viewport::ViewportWidget(this);
