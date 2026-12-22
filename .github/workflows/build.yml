@@ -40,12 +40,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/setup_tools.ps1 -Tools calculix
 
+      # Qt Quick Controls has file names so long that vcpkg's default build folder takes them
+      # past the 260-character limit of Windows paths, so packages are built in D:/b.
       - name: Build dependencies
         shell: bash
         run: |
           cmake --preset windows-msvc-release \
             -DVCPKG_TARGET_TRIPLET="$TRIPLET" -DVCPKG_HOST_TRIPLET="$TRIPLET" \
-            -DVCPKG_INSTALL_OPTIONS=--clean-after-build
+            "-DVCPKG_INSTALL_OPTIONS=--clean-after-build;--x-buildtrees-root=D:/b"
           cmake --build "$BUILD_DIR" --target spark3d_ext_libslvs
 
       - name: Check for new packages
@@ -67,17 +69,36 @@ jobs:
           path: ${{ steps.vcpkg.outputs.cache-dir }}
           key: ${{ steps.vcpkg.outputs.cache-key }}
 
+      # Without its plugins, Qt opens an error window and waits. The build needs them too, because
+      # it starts each test program to list its tests.
+      - name: Tell Qt where its plugins are
+        shell: bash
+        run: |
+          qt="$(cygpath -m "$PWD/$BUILD_DIR/vcpkg_installed/$TRIPLET/Qt6")"
+          echo "QT_PLUGIN_PATH=$qt/plugins" >> "$GITHUB_ENV"
+          echo "QML_IMPORT_PATH=$qt/qml" >> "$GITHUB_ENV"
+
+      # Not with --preset, which would set the triplet back to the preset's own and build every
+      # package again.
       - name: Build
         shell: bash
         run: |
-          cmake --preset windows-msvc-release -DSPARK3D_REQUIRE_DEPS=ON
+          cmake -DSPARK3D_REQUIRE_DEPS=ON "$BUILD_DIR"
           cmake --build --preset windows-msvc-release
+
+      # This computer has no graphics card, and VTK crashes without OpenGL. Windows loads these
+      # files first because they sit beside the test programs. They are not part of the app.
+      - name: Add software OpenGL for the tests
+        shell: pwsh
+        run: |
+          ./scripts/setup_tools.ps1 -Tools mesa
+          $mesa = (Get-Content tools-manifest.json -Raw | ConvertFrom-Json).tools.mesa.platforms."windows-x64"
+          $from = "toolchains/$($mesa.expectedSubdir)/x64"
+          Copy-Item "$from/opengl32.dll", "$from/libgallium_wgl.dll" "$env:BUILD_DIR/tests" -ErrorAction Stop
 
       - name: Test
         shell: bash
         run: |
-          export QT_PLUGIN_PATH="$(cygpath -m "$PWD/$BUILD_DIR/vcpkg_installed/$TRIPLET/Qt6/plugins")"
-          export QML_IMPORT_PATH="$(cygpath -m "$PWD/$BUILD_DIR/vcpkg_installed/$TRIPLET/Qt6/qml")"
           ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 
   linux:
