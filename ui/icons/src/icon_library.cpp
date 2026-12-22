@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 // Q_INIT_RESOURCE declares a global symbol, so it must be expanded outside every namespace.
 static void InitIconResources() {
@@ -75,9 +76,9 @@ const QHash<QString, QString>& Aliases() {
 /// Some drawings have a simpler version for 16 px, where their details would blur.
 QString DrawingPath(const QString& name, int pixels) {
     constexpr int kLargestSmallIcon = 20;
-    const QString small = QStringLiteral("%1/small/%2.svg").arg(kFolder, name);
-    return pixels <= kLargestSmallIcon && QFile::exists(small) ? small
-                                                               : QStringLiteral("%1/%2.svg").arg(kFolder, name);
+    const QString simpler = QStringLiteral("%1/small/%2.svg").arg(kFolder, name);
+    return pixels <= kLargestSmallIcon && QFile::exists(simpler) ? simpler
+                                                                 : QStringLiteral("%1/%2.svg").arg(kFolder, name);
 }
 
 QByteArray ThemedSvg(const QString& name, IconTheme theme, int pixels) {
