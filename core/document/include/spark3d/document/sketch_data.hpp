@@ -88,6 +88,9 @@ using SketchSolveFunction = std::function<std::string(SketchData&)>;
 /// Every curve that bounds a profile: all but the construction lines, and the texts.
 [[nodiscard]] std::vector<kernel::ProfileCurve> ProfileOf(const SketchData& sketch);
 
+/// True when the curves of the profile join up, so that they enclose something.
+[[nodiscard]] bool IsClosedProfile(const SketchData& sketch);
+
 /// Points that no curve or text uses, which mark places such as those of holes. Leaves out projected ones.
 [[nodiscard]] std::vector<kernel::Vec2> LoosePointsOf(const SketchData& sketch);
 

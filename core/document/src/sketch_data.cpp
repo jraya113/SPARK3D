@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numbers>
 #include <set>
 
@@ -99,6 +100,28 @@ std::vector<kernel::ProfileCurve> ProfileOf(const SketchData& sketch) {
     return out;
 }
 
+bool IsClosedProfile(const SketchData& sketch) {
+    std::map<std::pair<long long, long long>, int> ends;
+    const auto add = [&](const kernel::Vec2& p) { ++ends[{std::llround(p.u * 1.0e4), std::llround(p.v * 1.0e4)}]; };
+    const auto curves = ProfileOf(sketch);
+    for (const auto& curve : curves) {
+        switch (curve.kind) {
+        case kernel::SketchCurveKind::Line:
+        case kernel::SketchCurveKind::Spline:
+            add(curve.points.front());
+            add(curve.points.back());
+            break;
+        case kernel::SketchCurveKind::Arc: // Center, start, end
+            add(curve.points[1]);
+            add(curve.points[2]);
+            break;
+        case kernel::SketchCurveKind::Circle:
+        case kernel::SketchCurveKind::Ellipse: break;
+        }
+    }
+    return !curves.empty() && std::all_of(ends.begin(), ends.end(), [](const auto& end) { return end.second % 2 == 0; });
+}
+
 std::vector<kernel::Vec2> LoosePointsOf(const SketchData& sketch) {
     std::set<int> used;
     for (const auto& curve : sketch.curves) {
@@ -106,6 +129,18 @@ std::vector<kernel::Vec2> LoosePointsOf(const SketchData& sketch) {
     }
     for (const auto& text : sketch.texts) {
         used.insert(text.anchor);
+    }
+    // The former corner of a fillet or chamfer lies on both of its lines. Only dimensions use it.
+    std::set<int> onLine;
+    for (const auto& c : sketch.constraints) {
+        if (c.kind != SketchConstraintKind::PointOnCurve) {
+            continue;
+        }
+        const auto* curve = FindCurve(sketch, c.curves[0]);
+        const bool isEdge = curve && curve->kind == kernel::SketchCurveKind::Line && !curve->construction;
+        if (isEdge && !onLine.insert(c.points[0]).second) {
+            used.insert(c.points[0]);
+        }
     }
     std::vector<kernel::Vec2> out;
     for (const auto& point : sketch.points) {

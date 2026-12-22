@@ -7,6 +7,7 @@
 
 #include <QComboBox>
 #include <QCursor>
+#include <QDropEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QKeyEvent>
@@ -230,6 +231,13 @@ bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
     if (watched == viewportHost_ && event->type() == QEvent::Resize) {
         PositionOverlays();
     }
+    if (modelBrowser_ && watched == modelBrowser_->viewport() && event->type() == QEvent::Drop) {
+        auto* drop = static_cast<QDropEvent*>(event);
+        DropInBrowser(drop->position().toPoint());
+        drop->setDropAction(Qt::IgnoreAction); // Otherwise the tree removes the row by itself.
+        drop->accept();
+        return true;
+    }
     if (watched != viewport_ || !viewport_ || viewport_->parentWidget() != viewportHost_) {
         return QMainWindow::eventFilter(watched, event); // Borrowed by the tablet workspace
     }
@@ -285,6 +293,9 @@ void DesktopWorkspace::OnSelectionChanged(const viewport::SelectionInfo& selecti
 void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
     selection_ = selection;
     if (auto* panel = ParameterDialog::Current()) {
+        if (!showingPicks_) {
+            panel->TakeSelection(selectedItems_);
+        }
         panel->RefreshPicks();
         miniToolbar_->hide();
     } else if (std::exchange(pickedByMouse_, false)) {
@@ -331,10 +342,36 @@ void DesktopWorkspace::AddPick(ParameterDialog& dialog, SelectionKind kind, cons
     viewport_->SetSelectionFilter(kind == SelectionKind::Edge   ? viewport::SelectionFilter::Edges
                                   : kind == SelectionKind::Face ? viewport::SelectionFilter::Faces
                                                                 : viewport::SelectionFilter::Bodies);
-    connect(&dialog, &QObject::destroyed, this, [this]() {
+    connect(&dialog, &QObject::destroyed, this, &DesktopWorkspace::ResetPicking);
+}
+
+void DesktopWorkspace::ResetPicking() {
+    if (viewport_) {
         viewport_->SetClicksAdd(false);
         viewport_->SetSelectionFilter(static_cast<viewport::SelectionFilter>(filterChoice_->currentIndex()));
-    });
+    }
+}
+
+void DesktopWorkspace::ShowPickField(const PickField& field) {
+    const bool faces = field.Takes(SelectionKind::Face);
+    const bool edges = field.Takes(SelectionKind::Edge);
+    const auto items = field.items; // The field follows the selection, which changes now.
+    showingPicks_ = true;
+    if (viewport_) {
+        viewport_->SetSelectionFilter(faces && edges ? viewport::SelectionFilter::FacesAndEdges
+                                      : faces        ? viewport::SelectionFilter::Faces
+                                      : edges        ? viewport::SelectionFilter::Edges
+                                                     : viewport::SelectionFilter::Bodies);
+        viewport_->SetClicksAdd(field.many);
+        viewport_->SetSelection(items.empty() ? viewport::SelectionInfo{} : items.front());
+        for (std::size_t i = 1; i < items.size(); ++i) {
+            viewport_->ToggleSelection(items[i]);
+        }
+    } else {
+        selectedItems_ = items;
+        selection_ = items.empty() ? viewport::SelectionInfo{} : items.back();
+    }
+    showingPicks_ = false;
 }
 
 bool DesktopWorkspace::RequireSelection(SelectionKind kind, const QString& request) {

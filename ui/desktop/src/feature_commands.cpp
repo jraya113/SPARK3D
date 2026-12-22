@@ -1,0 +1,272 @@
+#include "feature_form.hpp"
+
+#include <QComboBox>
+#include <QMessageBox>
+#include <QTreeWidget>
+
+#include <algorithm>
+#include <map>
+#include <vector>
+
+namespace spark3d::ui::desktop {
+
+using document::FeatureNode;
+using document::FeatureType;
+
+namespace {
+
+struct FeatureCommand {
+    FeatureType type;
+    const char* name; // Of the new feature
+};
+
+/// The commands that open a panel for one type of feature.
+const std::map<std::string, FeatureCommand>& FeatureCommands() {
+    static const std::map<std::string, FeatureCommand> kCommands{
+        {"model.coil", {FeatureType::Coil, "Coil"}},
+        {"model.emboss", {FeatureType::Emboss, "Emboss"}},
+        {"model.hole", {FeatureType::Hole, "Hole"}},
+        {"model.fillet", {FeatureType::Fillet, "Fillet"}},
+        {"model.chamfer", {FeatureType::Chamfer, "Chamfer"}},
+        {"model.shell", {FeatureType::Shell, "Shell"}},
+        {"model.draft", {FeatureType::Draft, "Draft"}},
+        {"model.thread", {FeatureType::Thread, "Thread"}},
+        {"model.offset_face", {FeatureType::PushPullFace, "Move Face"}},
+        {"model.combine", {FeatureType::CombineBodies, "Combine"}},
+        {"model.split_body", {FeatureType::SplitBody, "Split"}},
+        {"model.move_body", {FeatureType::MoveBody, "Move Body"}},
+        {"model.scale_body", {FeatureType::ScaleBody, "Scale"}},
+        {"model.work_plane", {FeatureType::WorkPlane, "Work Plane"}},
+        {"model.work_axis", {FeatureType::WorkAxis, "Work Axis"}},
+        {"model.work_point", {FeatureType::WorkPoint, "Work Point"}},
+        {"model.pattern_rect", {FeatureType::PatternRectangular, "Rectangular Pattern"}},
+        {"model.pattern_circ", {FeatureType::PatternCircular, "Circular Pattern"}},
+        {"model.pattern_path", {FeatureType::PatternPath, "Path Pattern"}},
+        {"model.pattern_sketch", {FeatureType::PatternSketch, "Sketch Pattern"}},
+        {"model.mirror", {FeatureType::Mirror, "Mirror"}},
+    };
+    return kCommands;
+}
+
+bool NeedsSketch(FeatureType type) {
+    switch (type) {
+    case FeatureType::Coil:
+    case FeatureType::Emboss:
+    case FeatureType::PatternPath:
+    case FeatureType::PatternSketch: return true;
+    default: return false;
+    }
+}
+
+bool NeedsBody(FeatureType type) {
+    const auto effect = document::BodyEffectOf(type);
+    return effect == document::BodyEffect::Changes || type == FeatureType::SplitBody;
+}
+
+} // namespace
+
+bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
+    const auto command = FeatureCommands().find(id);
+    if (command == FeatureCommands().end()) {
+        return false;
+    }
+    CreateFeature(command->second.type, command->second.name);
+    return true;
+}
+
+void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
+    if (NeedsBody(type) && !RequireBodies()) {
+        return;
+    }
+    if (NeedsSketch(type) && !HasSketch()) {
+        Refuse(tr("Draw a sketch first."));
+        return;
+    }
+    FeatureNode made;
+    {
+        ParameterDialog panel(QString::fromLatin1(name), this);
+        FeatureForm form(*this, panel, NewFeature(type, name));
+        if (!form.Build() || !form.Run()) {
+            return;
+        }
+        made = form.Read();
+    }
+    const bool onlyNoted = type == FeatureType::Thread && made.parameters[document::param::kModeled] == 0.0;
+    Commit(made, onlyNoted ? tr("Added the thread to the history. The solid keeps its smooth face.")
+                           : tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
+}
+
+void DesktopWorkspace::EditFeature(const QString& featureId) {
+    ParameterDialog::RunCommand(this, [this, featureId]() {
+        const auto feature = session_.GetFeature(featureId.toStdString());
+        if (!feature || inSketch_) {
+            return;
+        }
+        if (feature->type == FeatureType::Sketch) {
+            EditSketch(feature->id);
+            return;
+        }
+        // The panel shows the model as the feature found it, so that its faces and edges are there.
+        if (const auto begun = session_.BeginFeatureEdit(feature->id); !begun.ok) {
+            Refuse(QString::fromStdString(begun.error));
+            return;
+        }
+        ClearError();
+        Select({});
+        emit DocumentMutated();
+        std::optional<FeatureNode> edited;
+        bool hasInputs = false;
+        {
+            ParameterDialog panel(tr("Edit %1").arg(QString::fromStdString(feature->name)), this);
+            FeatureForm form(*this, panel, *feature);
+            hasInputs = form.Build();
+            if (hasInputs && form.Run() && form.WasChanged()) {
+                edited = form.Read();
+            }
+        }
+        session_.EndFeatureEdit();
+        Select({});
+        if (!edited) {
+            emit DocumentMutated();
+            if (!hasInputs) {
+                Refuse(tr("%1 has no values to edit.").arg(QString::fromStdString(feature->name)));
+            }
+            return;
+        }
+        if (!ChangeFeature(*edited, tr("Changed %1.").arg(QString::fromStdString(feature->name)))) {
+            emit DocumentMutated();
+        }
+    });
+}
+
+QString DesktopWorkspace::NamesOf(const std::vector<std::string>& featureIds) const {
+    constexpr std::size_t kMostNames = 5;
+    QStringList names;
+    for (const auto& id : featureIds) {
+        const auto f = session_.GetFeature(id);
+        names << QString::fromStdString(f && !f->name.empty() ? f->name : id);
+        if (names.size() == kMostNames && featureIds.size() > kMostNames) {
+            names << tr("%1 more").arg(featureIds.size() - kMostNames);
+            break;
+        }
+    }
+    return names.join(QStringLiteral(", "));
+}
+
+bool DesktopWorkspace::ChangeFeature(const FeatureNode& feature, const QString& success) {
+    auto result = session_.UpdateFeature(feature);
+    if (!result.ok && !result.failedFeatureIds.empty()) {
+        const auto answer = QMessageBox::question(
+            this, tr("Later Features Fail"),
+            tr("After this change, these features no longer work: %1.\n\nKeep the change anyway? They stay in the "
+               "history, marked with the reason, until you fix them.")
+                .arg(NamesOf(result.failedFeatureIds)),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer != QMessageBox::Yes) {
+            emit StatusMessage(tr("Nothing was changed."));
+            return false;
+        }
+        result = session_.UpdateFeature(feature, document::LaterFailures::Keep);
+    }
+    return Report(result, success);
+}
+
+std::function<std::optional<double>(const QString&)> DesktopWorkspace::FormulaEvaluator() const {
+    return [this](const QString& formula) -> std::optional<double> {
+        const auto value = session_.EvaluateFormula(formula.toStdString());
+        return value ? std::optional(value.value) : std::nullopt;
+    };
+}
+
+void DesktopWorkspace::ToggleSuppressed(const QString& featureId) {
+    if (const auto f = session_.GetFeature(featureId.toStdString())) {
+        const QString name = QString::fromStdString(f->name);
+        Report(session_.SetSuppressed(f->id, !f->suppressed),
+               f->suppressed ? tr("Brought back %1.").arg(name) : tr("Suppressed %1.").arg(name));
+    }
+}
+
+void DesktopWorkspace::DeleteFeature(const QString& featureId) {
+    const auto f = session_.GetFeature(featureId.toStdString());
+    if (!f) {
+        return;
+    }
+    auto result = session_.RemoveFeature(f->id);
+    if (!result.ok && !result.failedFeatureIds.empty()) {
+        const auto answer = QMessageBox::question(
+            this, tr("Delete Feature"),
+            tr("These features need %1: %2.\n\nDelete them too?")
+                .arg(QString::fromStdString(f->name), NamesOf(result.failedFeatureIds)),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (answer != QMessageBox::Yes) {
+            return;
+        }
+        result = session_.RemoveFeature(f->id, true);
+    }
+    Report(result, tr("Deleted %1. Undo brings it back.").arg(QString::fromStdString(f->name)));
+}
+
+void DesktopWorkspace::MoveInHistory(const QString& featureId, const QString& beforeId) {
+    const std::string before = beforeId.toStdString();
+    if (featureId.isEmpty()) {
+        Report(session_.MoveEndOfPart(before),
+               before.empty() ? tr("The whole history is active.") : tr("Rolled the model back. New features go in here."));
+        return;
+    }
+    if (const auto f = session_.GetFeature(featureId.toStdString())) {
+        Report(session_.MoveFeature(f->id, before), tr("Moved %1 in the history.").arg(QString::fromStdString(f->name)));
+    }
+}
+
+// --- Commands that depend on what there is ---
+
+bool DesktopWorkspace::HasSketch() const {
+    const auto features = session_.ListFeatures();
+    return std::any_of(features.begin(), features.end(),
+                       [](const auto& f) { return f.type == FeatureType::Sketch && document::IsActive(f); });
+}
+
+void DesktopWorkspace::OnExtrude() {
+    // Without a sketch, the command asks for a face to move.
+    if (selection_.kind == viewport::SelectionKind::Face || !HasSketch()) {
+        CreateFeature(FeatureType::PushPullFace, "Move Face");
+    } else {
+        CreateFeature(FeatureType::ExtrudeSketch, "Extrude");
+    }
+}
+
+void DesktopWorkspace::OnRib() {
+    const bool onFace = selection_.kind == viewport::SelectionKind::Face || !HasSketch();
+    CreateFeature(onFace ? FeatureType::Rib : FeatureType::RibSketch, "Rib");
+}
+
+void DesktopWorkspace::OnDeleteFaceHeal() {
+    if (selection_.kind != viewport::SelectionKind::Face) {
+        CreateFeature(FeatureType::DeleteFaces, "Delete Face");
+        return;
+    }
+    auto f = NewFeature(FeatureType::DeleteFaces, "Delete Face");
+    f.targetBodyId = selection_.bodyId;
+    f.targetFaceIds = SelectedIds();
+    Commit(f, tr("Deleted the faces and closed the gap."));
+}
+
+void DesktopWorkspace::OnEditFeature() {
+    const QString focused = FocusedFeature();
+    const QString feature = focused.isEmpty() ? FeatureOfSelection() : focused;
+    if (feature.isEmpty()) {
+        Refuse(tr("Select a face or a feature in the browser first. It needs values to edit."));
+        return;
+    }
+    EditFeature(feature);
+}
+
+void DesktopWorkspace::AddReferences(QComboBox* choice, FeatureType type) const {
+    for (const auto& f : session_.ListFeatures()) {
+        if (f.type == type && document::IsActive(f)) {
+            choice->addItem(QString::fromStdString(f.name.empty() ? f.id : f.name), QString::fromStdString(f.id));
+        }
+    }
+}
+
+} // namespace spark3d::ui::desktop
