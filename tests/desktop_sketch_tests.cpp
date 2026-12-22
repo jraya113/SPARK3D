@@ -6,6 +6,8 @@
 #include <QLineEdit>
 #include <QTabWidget>
 
+#include <vtkGenericOpenGLRenderWindow.h>
+
 namespace {
 
 using spark3d::document::SketchConstraintKind;
@@ -452,6 +454,7 @@ protected:
         view = new spark3d::viewport::ViewportWidget;
         workspace.AttachViewport(view);
         view->hide();
+        view->renderWindow()->SetSize(1000, 600); // Otherwise it has a size only once it is drawn.
         view->SyncDocument(session);
         view->FitAll();
         before = Side();
@@ -573,6 +576,12 @@ TEST_F(SketchViewTest, MiddleButtonAndWheelMoveTheView) {
     drag({});
     EXPECT_TRUE(Canvas()->FacesSketch());
     EXPECT_GT(std::abs(Canvas()->ToScreen({0, 0}).x() - origin.x()), 5.0);
+    const auto tenMillimeters = [this]() { return Canvas()->ToScreen({10, 0}).x() - Canvas()->ToScreen({0, 0}).x(); };
+    const double length = tenMillimeters();
+    const QPointF at(300, 300);
+    QWheelEvent wheel(at, Canvas()->mapToGlobal(at), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QApplication::sendEvent(Canvas(), &wheel);
+    EXPECT_GT(std::abs(tenMillimeters() - length), 0.5);
     drag(Qt::ShiftModifier);
     EXPECT_FALSE(Canvas()->FacesSketch());
 }
