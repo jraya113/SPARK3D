@@ -111,6 +111,93 @@ protected:
     }
 };
 
+/// A part from another program, which is one finished shape.
+class FindFeaturesTest : public DesktopFeatureTest {
+protected:
+    std::string Import() {
+        spark3d::kernel::HoleSpec hole;
+        hole.axis = {{20, 20, 10}, {0, 0, -1}};
+        hole.diameter = 8.0;
+        hole.throughAll = true;
+        const auto plate = KernelAdapter::MakeHole(KernelAdapter::MakeBox(60, 40, 10).value, hole);
+        FeatureNode f;
+        f.type = FeatureType::ImportedBody;
+        f.name = "Plate";
+        f.importedBrep = std::make_shared<const std::string>(KernelAdapter::SerializeBrep(plate.value).value);
+        Add(f);
+        return LastBody();
+    }
+
+    /// Waits for the panel with the result, and hands it to `use`.
+    void WhenFound(const std::function<void(QDialog&)>& use, int tries = 1000) {
+        QTimer::singleShot(10, &workspace, [this, use, tries]() {
+            for (auto* panel : workspace.findChildren<QDialog*>(QStringLiteral("commandPanel"))) {
+                if (panel->isVisibleTo(&workspace)) {
+                    sawPanel = true;
+                    use(*panel);
+                    return;
+                }
+            }
+            if (tries > 0) {
+                WhenFound(use, tries - 1);
+            }
+        });
+    }
+
+    bool sawPanel = false;
+};
+
+TEST_F(FindFeaturesTest, ReplacesAnImportInOneUndoStep) {
+    if (!workspace.findChild<QToolButton*>(QStringLiteral("findFeaturesButton"))) {
+        FAIL() << "no button";
+    }
+    const auto body = Import();
+    const double volume = Volume(body);
+    WhenFound([](QDialog& panel) {
+        const auto found = panel.findChild<QLabel*>(QStringLiteral("foundFeatures"))->text();
+        EXPECT_TRUE(found.contains(QStringLiteral("Extrusions: 1"))) << found.toStdString();
+        EXPECT_TRUE(found.contains(QStringLiteral("Holes: 1"))) << found.toStdString();
+        const auto comparison = panel.findChild<QLabel*>(QStringLiteral("comparison"))->text();
+        EXPECT_TRUE(comparison.contains(QStringLiteral("matches the original"))) << comparison.toStdString();
+        panel.accept();
+    });
+    Click(QStringLiteral("findFeaturesButton"));
+    ASSERT_TRUE(sawPanel) << Error();
+    EXPECT_EQ(session.ListFeatures().size(), 4U) << Error(); // Two sketches, an extrusion and a hole
+    EXPECT_NEAR(Volume(body), volume, 1.0e-3);
+    EXPECT_NE(Row("Hole 1"), nullptr);
+
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_EQ(session.ListFeatures().size(), 1U);
+    EXPECT_EQ(session.ListFeatures().front().name, "Plate");
+}
+
+TEST_F(FindFeaturesTest, CancelChangesNothing) {
+    Import();
+    const auto content = session.ContentId();
+    WhenFound([](QDialog& panel) { panel.reject(); });
+    Click(QStringLiteral("findFeaturesButton"));
+    ASSERT_TRUE(sawPanel) << Error();
+    EXPECT_EQ(session.ContentId(), content);
+
+    // The same while it is still searching.
+    QTimer::singleShot(0, &workspace, [this]() {
+        auto* progress = workspace.findChild<QProgressDialog*>(QStringLiteral("findFeaturesProgress"));
+        ASSERT_NE(progress, nullptr);
+        emit progress->canceled(); // The Cancel button
+    });
+    Click(QStringLiteral("findFeaturesButton"));
+    EXPECT_EQ(session.ContentId(), content);
+    EXPECT_EQ(status, "Cancelled. Nothing was changed.");
+}
+
+TEST_F(FindFeaturesTest, RefusesABodyThatWasMadeHere) {
+    AddBox(10, 10, 10);
+    Click(QStringLiteral("findFeaturesButton"));
+    EXPECT_NE(Error().find("already has its features"), std::string::npos) << Error();
+    EXPECT_EQ(session.ListFeatures().size(), 1U);
+}
+
 TEST_F(DesktopFeatureTest, AnExtrusionIsEditedInOneUndoStep) {
     AddSketch("Base", Drawing().Rect({0, 0}, {20, 10}));
     ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 5}});
