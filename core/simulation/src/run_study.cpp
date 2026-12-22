@@ -1,9 +1,11 @@
 #include "spark3d/simulation/run_study.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/small_holes.hpp"
 #include "spark3d/meshing/gmsh_mesher.hpp"
 #include "spark3d/simulation/deck.hpp"
 #include "spark3d/solvers/solver_runner.hpp"
+#include "integrate.hpp"
 #include "vec.hpp"
 #include "work_folder.hpp"
 
@@ -11,7 +13,10 @@
 #include <chrono>
 #include <cmath>
 #include <fstream>
+#include <functional>
+#include <limits>
 #include <utility>
+#include <vector>
 
 namespace spark3d::simulation {
 
@@ -44,6 +49,95 @@ std::vector<Reaction> ReactionsOf(const Deck& deck, const ResultStep& step) {
             r.force = Plus(r.force, Minus(step.force[i], deck.nodeLoads[i]));
         }
         out.push_back(r);
+    }
+    return out;
+}
+
+/// Elements that are small enough for the heat spots, and that grow away from them.
+std::function<double(const Vec3&)> SizeAroundSpots(const Study& study) {
+    std::vector<std::pair<Vec3, double>> spots; // The middle and the radius
+    for (const auto& load : study.loads) {
+        if (load.kind == LoadKind::HeatSpot && Accepts(study.kind, load.kind)) {
+            spots.emplace_back(load.at, 0.5 * load.diameter);
+        }
+    }
+    if (spots.empty()) {
+        return {};
+    }
+    return [spots](const Vec3& p) {
+        double size = std::numeric_limits<double>::max();
+        for (const auto& [middle, radius] : spots) {
+            size = std::min(size, 0.6 * radius + 0.4 * std::max(0.0, Length(Minus(p, middle)) - radius));
+        }
+        return size;
+    };
+}
+
+/// Fills the small holes that the study leaves out, and takes their faces out of it. Returns why that
+/// is not possible, or nothing.
+std::string LeaveOutHoles(RunRequest& request) {
+    auto filled = kernel::FillSmallHoles(request.shape, request.study.leftOutHoles);
+    if (!filled) {
+        return filled.error + ". Set the size of the holes to leave out to 0 in Mesh Settings";
+    }
+    for (auto& [id, index] : request.faceIndices) {
+        if (index >= 0 && static_cast<std::size_t>(index) < filled.value.faceIndices.size()) {
+            index = filled.value.faceIndices[static_cast<std::size_t>(index)];
+        }
+    }
+    std::string onlyOnHoles;
+    const auto drop = [&](std::vector<std::string>& ids, const std::string& name) {
+        if (ids.empty()) {
+            return;
+        }
+        std::erase_if(ids, [&](const std::string& id) {
+            const auto it = request.faceIndices.find(id);
+            return it != request.faceIndices.end() && it->second < 0;
+        });
+        if (ids.empty()) {
+            onlyOnHoles = "\"" + name + "\" is on a hole that is left out. Leave out smaller holes only, in Mesh Settings";
+        }
+    };
+    for (auto& load : request.study.loads) {
+        drop(load.faceIds, load.name);
+    }
+    for (auto& support : request.study.supports) {
+        drop(support.faceIds, support.name);
+    }
+    std::string found = std::move(onlyOnHoles);
+    std::erase_if(request.study.localSizes, [&](LocalSize& local) {
+        drop(local.faceIds, {});
+        return local.faceIds.empty();
+    });
+    onlyOnHoles = std::move(found);
+    request.shape = std::move(filled.value.shape);
+    return onlyOnHoles;
+}
+
+template <typename Lookup>
+std::vector<SpotTemperature> TemperaturesOfSpots(const StudyResult& result, const Study& study, const Lookup& faceIndex) {
+    std::vector<SpotTemperature> out;
+    const auto& temperature = result.steps.front().temperature;
+    if (temperature.size() != result.mesh.nodes.size()) {
+        return out;
+    }
+    for (const auto& load : study.loads) {
+        if (load.kind != LoadKind::HeatSpot || !Accepts(study.kind, load.kind)) {
+            continue;
+        }
+        std::vector<int> faces;
+        for (const auto& id : load.faceIds) {
+            faces.push_back(faceIndex(id)); // BuildDeck has found all of them.
+        }
+        SpotTemperature spot{load.id, std::numeric_limits<double>::lowest()};
+        ForEachPointNear(result.mesh, faces, load.at, 0.5 * load.diameter, [&](const SurfacePoint& p) {
+            double here = 0.0;
+            for (std::size_t i = 0; i < 6; ++i) {
+                here += p.shape[i] * temperature[static_cast<std::size_t>((*p.triangle)[i])];
+            }
+            spot.celsius = std::max(spot.celsius, here);
+        });
+        out.push_back(spot);
     }
     return out;
 }
@@ -91,8 +185,9 @@ double AutomaticElementSize(const kernel::Shape& shape) {
     return std::clamp(1.2 * thickness, diagonal / 50.0, diagonal / 12.0);
 }
 
-kernel::Result<StudyResult> RunStudy(const RunRequest& request) {
+kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     using Out = kernel::Result<StudyResult>;
+    RunRequest request = given;
     const auto started = std::chrono::steady_clock::now();
     const auto stage = [&request](RunStage s) {
         if (request.onStage) {
@@ -111,6 +206,11 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& request) {
     }
 
     stage(RunStage::Meshing);
+    if (request.study.leftOutHoles > 0.0) {
+        if (auto reason = LeaveOutHoles(request); !reason.empty()) {
+            return Out::Failure(std::move(reason));
+        }
+    }
     const auto lookup = [&request](std::string_view id) {
         const auto it = request.faceIndices.find(std::string(id));
         return it == request.faceIndices.end() ? -1 : it->second;
@@ -126,6 +226,7 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& request) {
         }
         options.faceSizes.push_back(std::move(faces));
     }
+    options.sizeAt = SizeAroundSpots(request.study);
     auto mesh = meshing::GmshMesher::MeshSolid(request.shape, options);
     if (!mesh) {
         return Out::Failure(mesh.error);
@@ -181,7 +282,7 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& request) {
         }
     }
     StudyResult result;
-    result.study = request.study;
+    result.study = given.study;
     result.mesh = std::move(mesh.value);
     result.steps = std::move(steps.value);
     if (request.study.kind == StudyKind::Stress || request.study.kind == StudyKind::HeatStress) {
@@ -189,6 +290,7 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& request) {
         result.appliedForce = deck.value.totalForce;
     }
     result.massKg = deck.value.massKg;
+    result.spots = TemperaturesOfSpots(result, request.study, lookup);
     AddWarnings(result);
     result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return Out::Success(std::move(result));

@@ -308,6 +308,82 @@ TEST_F(DesktopElectronicsTest, CircuitIsSimulatedAndItsSetupIsSaved) {
     EXPECT_FALSE(workspace.IsModified());
 }
 
+TEST_F(DesktopElectronicsTest, PowerOfTheComponentsWarmsTheBoard) {
+    workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    const auto box = [this](const char* name, double dx, double dy, double dz, Vec3 at) {
+        FeatureNode f;
+        f.type = FeatureType::Box;
+        f.name = name;
+        f.parameters = {{"dx", dx}, {"dy", dy}, {"dz", dz}};
+        f.origin = at;
+        ASSERT_TRUE(session.AddFeature(f).ok);
+    };
+    box("Board", 40, 20, 1.6, {-20, -10, 0});
+    box("R1 (100)", 3, 2, 0.5, {-12, -1, 1.6});
+    spark3d::electronics::Device device;
+    device.thickness = 1.6;
+    const auto resistor = [&device](const char* reference, const char* value, const char* to, double x, bool onBottom) {
+        auto& r = device.components.emplace_back();
+        r.reference = reference;
+        r.value = value;
+        r.onBottom = onBottom;
+        r.pins = {{"1", "", "VCC", {x - 1.0, 0, 0}}, {"2", "", to, {x + 1.0, 0, 0}}};
+    };
+    resistor("R1", "100", "GND", -10.5, false);
+    resistor("R2", "250", "GND", 8, true);
+    resistor("R3", "10M", "GND", 0, false); // Makes no heat worth mentioning
+    auto state = session.ExportState();
+    state.properties["device"] = Serialize(device);
+    const QString path = folder.filePath(QStringLiteral("warm.spark3d"));
+    ASSERT_TRUE(spark3d::document::SaveDocument(state, std::filesystem::path(path.toStdU16String())));
+    ASSERT_TRUE(workspace.OpenFile(path)) << Error();
+
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [this](QDialog& dialog) {
+        auto* heat = dialog.findChild<QPushButton*>(QStringLiteral("boardHeat"));
+        ASSERT_NE(heat, nullptr);
+        EXPECT_FALSE(heat->isEnabled());
+        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+        start->click();
+        QElapsedTimer waited;
+        for (waited.start(); !start->isEnabled() && waited.elapsed() < 30000;) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        ASSERT_TRUE(heat->isEnabled());
+        QTimer::singleShot(0, [this]() {
+            auto* panel = OpenDialog();
+            ASSERT_NE(panel, nullptr);
+            const auto* note = panel->findChild<QLabel*>(QStringLiteral("boardHeatNote"));
+            ASSERT_NE(note, nullptr);
+            EXPECT_TRUE(note->text().contains(QLocale().toString(0.349, 'g', 3))) << note->text().toStdString();
+            panel->accept();
+        });
+        heat->click();
+    });
+    const auto* study = Row("Board Heat");
+    ASSERT_NE(study, nullptr) << Error();
+    ASSERT_EQ(study->childCount(), 4); // The material, two resistors and the air
+    EXPECT_EQ(study->child(1)->text(0), QStringLiteral("R1"));
+    EXPECT_TRUE(study->child(1)->toolTip(0).contains(QStringLiteral("at (-10.5, 0, 1.6)"))) << study->child(1)->toolTip(0).toStdString();
+    EXPECT_TRUE(study->child(2)->toolTip(0).contains(QStringLiteral("at (8, 0, 0)"))) << study->child(2)->toolTip(0).toStdString();
+    Click(QStringLiteral("solveButton"));
+    if (Error().find("not installed") != std::string::npos) {
+        GTEST_SKIP() << Error();
+    }
+    EXPECT_TRUE(Error().empty()) << Error();
+    const auto celsius = [this](int row) {
+        const QString text = Row("Board Heat")->child(row)->text(0);
+        EXPECT_TRUE(text.endsWith(QStringLiteral(" °C"))) << text.toStdString();
+        return QLocale().toDouble(text.section(QLatin1Char(' '), 1, 1));
+    };
+    // 0.35 W leave through 17.9 cm2, which makes the board 19.5 K warmer than the air on average.
+    EXPECT_GT(celsius(1), celsius(2));
+    EXPECT_GT(celsius(1), 44.0);
+    EXPECT_LT(celsius(1), 100.0);
+    if (const auto to = qEnvironmentVariable("SPARK3D_SCREENSHOTS"); !to.isEmpty()) {
+        workspace.grab().save(to + QStringLiteral("/board_heat.png"));
+    }
+}
+
 TEST_F(DesktopElectronicsTest, SwitchIsPressedAndTheDisplayShowsIt) {
     workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
     spark3d::electronics::Device device;

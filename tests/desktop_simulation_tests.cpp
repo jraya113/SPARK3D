@@ -93,6 +93,35 @@ TEST_F(DesktopSimulationTest, EachKindOfStudyOffersItsLoads) {
     EXPECT_EQ(Choice("studyChoice").currentText(), "Study 2");
 }
 
+TEST_F(DesktopSimulationTest, HeatSpotStartsInTheMiddleOfItsFaceAndShowsItsTemperature) {
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 3}});
+    ClickAndAccept(QStringLiteral("studyMaterialButton"), {{"conductivity", 50.0}});
+    Select(Face(body, up));
+    ClickAndUse(QStringLiteral("heatSpotLoadButton"), [&](QDialog& panel) {
+        const auto value = [&panel](const char* name) { return panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(name))->value(); };
+        EXPECT_NEAR(value("spotX"), 50.0, 1.0e-6);
+        EXPECT_NEAR(value("spotY"), 5.0, 1.0e-6);
+        EXPECT_NEAR(value("spotZ"), 10.0, 1.0e-6);
+        Accept(panel, {{"magnitude", 2.0}, {"spotDiameter", 4.0}, {"spotX", 20.0}});
+    });
+    ASSERT_NE(Row("Heat Spot 1"), nullptr) << Error();
+    EXPECT_TRUE(Row("Heat Spot 1")->toolTip(0).contains("2 W in a spot of 4 mm at (20, 5, 10)")) << Row("Heat Spot 1")->toolTip(0).toStdString();
+    AddOn(QStringLiteral("temperatureLoadButton"), Face(body, {-1, 0, 0}), {{"magnitude", 20.0}});
+    if (!spark3d::simulation::SolverIsInstalled()) {
+        GTEST_SKIP() << "CalculiX is not installed";
+    }
+    Click(QStringLiteral("solveButton"));
+    EXPECT_TRUE(Error().empty()) << Error();
+    const auto* study = Row("Study 1");
+    ASSERT_NE(study, nullptr);
+    const QString text = study->child(1)->text(0);
+    ASSERT_TRUE(text.startsWith("Heat Spot 1: ") && text.endsWith(QStringLiteral(" °C"))) << text.toStdString();
+    // 8 K along the bar, and more in the spot itself
+    const double celsius = QLocale().toDouble(text.mid(13, text.size() - 16));
+    EXPECT_GT(celsius, 28.0);
+    EXPECT_LT(celsius, 45.0);
+}
+
 TEST_F(DesktopSimulationTest, PanelsRefuseWhatCannotWork) {
     ClickAndAccept(QStringLiteral("newStudyButton"));
     Select(Face(body, up));
