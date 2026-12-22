@@ -44,6 +44,19 @@ if(WIN32)
 endif()
 
 include(GoogleTest)
+
+# vcpkg copies only the DLLs a program links to. Qt's QML plugins load more of them at run time,
+# so tests that show QML also search vcpkg's own folder.
+set(_spark3d_qml_test_properties)
+if(WIN32 AND VCPKG_APPLOCAL_DEPS)
+    set(_spark3d_vcpkg_bin "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin")
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+        set(_spark3d_vcpkg_bin "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin")
+    endif()
+    set(_spark3d_qml_test_properties
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_spark3d_vcpkg_bin}")
+endif()
+
 gtest_discover_tests(spark3d_core_tests)
 
 add_executable(spark3d_process_tests
@@ -203,7 +216,9 @@ if(TARGET spark3d::ui_tablet AND TARGET VTK::GUISupportQtQuick)
             GTest::gtest
     )
     # These tests send input to a window, so another test's window must not cover it.
-    gtest_discover_tests(spark3d_tablet_viewport_tests PROPERTIES RESOURCE_LOCK display)
+    gtest_discover_tests(spark3d_tablet_viewport_tests
+        PROPERTIES RESOURCE_LOCK display ${_spark3d_qml_test_properties}
+    )
 endif()
 
 if(TARGET spark3d::ui_registry AND TARGET spark3d::viewport)
@@ -234,7 +249,9 @@ if(TARGET spark3d::ui_tablet)
             Qt6::Test
             GTest::gtest
     )
-    gtest_discover_tests(spark3d_tablet_controls_tests)
+    gtest_discover_tests(spark3d_tablet_controls_tests
+        PROPERTIES ${_spark3d_qml_test_properties}
+    )
 endif()
 
 if(TARGET spark3d::ui_desktop)
@@ -275,7 +292,9 @@ if(TARGET spark3d::ui_tablet)
             GTest::gtest
             GTest::gtest_main
     )
-    gtest_discover_tests(spark3d_tablet_workspace_tests)
+    gtest_discover_tests(spark3d_tablet_workspace_tests
+        PROPERTIES ${_spark3d_qml_test_properties}
+    )
 endif()
 
 # The solver worker is Python, so its tests use the standard library's unittest.
