@@ -1,9 +1,9 @@
 #include "spark3d/electronics/kicad.hpp"
 
 #include "spark3d/process/process_runner.hpp"
+#include "text_parsing.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -32,10 +32,7 @@ struct Item {
         return index < items.size() && !items[index].isList ? items[index].word : std::string_view();
     }
     [[nodiscard]] double Number(std::size_t index, double otherwise = 0.0) const {
-        const auto text = Word(index);
-        double value = otherwise;
-        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-        return error == std::errc() && std::isfinite(value) ? value : otherwise;
+        return io::detail::ParseDouble(Word(index)).value_or(otherwise);
     }
 };
 

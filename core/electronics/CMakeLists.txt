@@ -14,6 +14,8 @@ add_library(spark3d::electronics ALIAS spark3d_electronics)
 target_include_directories(spark3d_electronics
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/include
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../io/src # Only for text_parsing.hpp, which needs no library
 )
 
 target_link_libraries(spark3d_electronics
