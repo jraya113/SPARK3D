@@ -47,8 +47,24 @@ rm -rf /tmp/spark3d-smoke-test
 mkdir -p "$root/build/smoke-test"
 cp "$root"/ios/smoke-test/* "$root/build/smoke-test/"
 xcodegen --quiet --spec "$root/build/smoke-test/project.yml"
-xcodebuild test -quiet -project "$root/build/smoke-test/SmokeTest.xcodeproj" -scheme SmokeTest \
-  -destination "id=$device" -derivedDataPath "$root/build/smoke-test/derived" || status=1
+options=(-project "$root/build/smoke-test/SmokeTest.xcodeproj" -scheme SmokeTest
+  -destination "id=$device" -derivedDataPath "$root/build/smoke-test/derived")
+xcodebuild build-for-testing -quiet "${options[@]}"
+run_test() {
+  xcodebuild test-without-building "${options[@]}" > "$out/smoke-test.log" 2>&1 && return
+  tail -n 80 "$out/smoke-test.log"
+  return 1
+}
+if ! run_test; then
+  # On a slow computer the test's own app can fail to start in time. Try again only when no test
+  # began. A test that began and failed says something about SPARK3D.
+  if grep -q "^Test Case .* started" "$out/smoke-test.log"; then
+    status=1
+  else
+    echo "The test did not begin. Trying once more."
+    run_test || status=1
+  fi
+fi
 cp /tmp/spark3d-smoke-test/*.png "$out/" || status=1
 
 if [ "$status" -ne 0 ]; then
