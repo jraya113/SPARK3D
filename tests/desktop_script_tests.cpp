@@ -1,18 +1,18 @@
 // The window with the scripts.
 #include "desktop_test_fixture.hpp"
+#include "settings.hpp"
 
 #include <QAction>
 #include <QMenu>
 #include <QPlainTextEdit>
-#include <QSettings>
 
 
 namespace {
 
 class DesktopScriptTest : public DesktopWorkspaceTest {
 protected:
-    DesktopScriptTest() { QSettings().remove(QStringLiteral("script")); }
-    ~DesktopScriptTest() override { QSettings().remove(QStringLiteral("script")); }
+    DesktopScriptTest() { spark3d::ui::desktop::Settings().remove(QStringLiteral("script")); }
+    ~DesktopScriptTest() override { spark3d::ui::desktop::Settings().remove(QStringLiteral("script")); }
 
     void Use(const std::function<void(QDialog&, QPlainTextEdit&)>& act) {
         bool done = false;

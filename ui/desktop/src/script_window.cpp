@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "code_editor.hpp"
+#include "settings.hpp"
 #include "theme.hpp"
 
 #include "spark3d/services/automation/model_api.hpp"
@@ -17,7 +18,6 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSaveFile>
-#include <QSettings>
 #include <QSplitter>
 #include <QThread>
 #include <QVBoxLayout>
@@ -139,7 +139,7 @@ void DesktopWorkspace::OnShowScripts() {
     auto* editor = new CodeEditor(ScriptRunner::Keywords(), ScriptRunner::ModelFunctions(), parts);
     editor->setObjectName(QStringLiteral("scriptText"));
     editor->setPlaceholderText(tr("model.box(60, 40, 5);"));
-    editor->setPlainText(QSettings().value(kLastScript).toString());
+    editor->setPlainText(Settings().value(kLastScript).toString());
     auto* output = new QPlainTextEdit(parts);
     output->setObjectName(QStringLiteral("scriptOutput"));
     output->setReadOnly(true);
@@ -293,7 +293,7 @@ void DesktopWorkspace::OnShowScripts() {
     if (thread) {
         thread->wait();
     }
-    QSettings().setValue(kLastScript, editor->toPlainText());
+    Settings().setValue(kLastScript, editor->toPlainText());
 }
 
 } // namespace spark3d::ui::desktop
