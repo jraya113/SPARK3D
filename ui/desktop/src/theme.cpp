@@ -1,0 +1,237 @@
+#include "theme.hpp"
+
+#include <initializer_list>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+namespace {
+
+bool& IsDark() {
+    static bool dark = false;
+    return dark;
+}
+
+/// Replaces every @name in `style` by a color of the theme.
+QString Fill(QString style, const Theme& t) {
+    // Longer names come first, so that @accentText is not read as @accent.
+    const std::initializer_list<std::pair<const char*, QColor>> names{
+        {"@titleBar", t.titleBar}, {"@tabRow", t.tabRow},   {"@surface", t.surface},
+        {"@field", t.field},       {"@border", t.border},   {"@text", t.text},
+        {"@faintText", t.faintText}, {"@hover", t.hover},   {"@pressed", t.pressed},
+        {"@accentText", t.accentText}, {"@accent", t.accent}, {"@error", t.error}};
+    for (const auto& [name, color] : names) {
+        style.replace(QLatin1String(name), color.name());
+    }
+    return style;
+}
+
+QString Fields() {
+    return QStringLiteral(R"(
+        QAbstractSpinBox, QComboBox, QLineEdit {
+            background: @field; color: @text; border: 1px solid @border; border-radius: 2px;
+            padding: 2px 5px; min-height: 18px; selection-background-color: @accent;
+            selection-color: @accentText;
+        }
+        QAbstractSpinBox:focus, QComboBox:focus, QLineEdit:focus { border-color: @accent; }
+        QAbstractSpinBox:disabled, QComboBox:disabled, QLineEdit:disabled { color: @faintText; }
+        QComboBox::drop-down { border: none; width: 18px; }
+        QToolTip { background: @field; color: @text; border: 1px solid @border; padding: 4px; }
+        QMenu { background: @field; color: @text; border: 1px solid @border; padding: 3px; }
+        QMenu::item { padding: 5px 24px 5px 24px; }
+        QMenu::item:selected { background: @hover; }
+        QMenu::item:disabled { color: @faintText; }
+        QMenu::separator { height: 1px; background: @border; margin: 3px 6px; }
+    )");
+}
+
+} // namespace
+
+const Theme& LightTheme() {
+    static const Theme kTheme{
+        false,
+        QColor(0xe3, 0xe6, 0xea), QColor(0xd6, 0xda, 0xe0), QColor(0xf5, 0xf5, 0xf5),
+        QColor(0xff, 0xff, 0xff), QColor(0xbf, 0xc5, 0xcc), QColor(0x2b, 0x2f, 0x36),
+        QColor(0x6b, 0x72, 0x7c), QColor(0xd4, 0xe7, 0xf7), QColor(0xb3, 0xd6, 0xf2),
+        QColor(0x06, 0x74, 0xb8), QColor(0xff, 0xff, 0xff), QColor(0xb4, 0x23, 0x18),
+        QColor(0xc3, 0xcd, 0xd9), QColor(0xf4, 0xf6, 0xf8),
+        QColor(0x1e, 0x7e, 0x34)};
+    return kTheme;
+}
+
+const Theme& DarkTheme() {
+    static const Theme kTheme{
+        true,
+        QColor(0x22, 0x29, 0x33), QColor(0x2a, 0x32, 0x3e), QColor(0x3b, 0x44, 0x53),
+        QColor(0x2e, 0x36, 0x42), QColor(0x55, 0x60, 0x70), QColor(0xf0, 0xf2, 0xf5),
+        QColor(0xa9, 0xb2, 0xbe), QColor(0x4c, 0x5a, 0x6e), QColor(0x33, 0x5f, 0x86),
+        QColor(0x38, 0xab, 0xdf), QColor(0x10, 0x1a, 0x24), QColor(0xff, 0x9b, 0x8f),
+        QColor(0x2b, 0x35, 0x43), QColor(0x5a, 0x68, 0x7a),
+        QColor(0x6f, 0xd6, 0x86)};
+    return kTheme;
+}
+
+const Theme& CurrentTheme() {
+    return IsDark() ? DarkTheme() : LightTheme();
+}
+
+void SetCurrentTheme(bool dark) {
+    IsDark() = dark;
+}
+
+QPalette PaletteOf(const Theme& t) {
+    QPalette palette;
+    palette.setColor(QPalette::Window, t.surface);
+    palette.setColor(QPalette::WindowText, t.text);
+    palette.setColor(QPalette::Base, t.field);
+    palette.setColor(QPalette::AlternateBase, t.surface);
+    palette.setColor(QPalette::Text, t.text);
+    palette.setColor(QPalette::PlaceholderText, t.faintText);
+    palette.setColor(QPalette::Button, t.surface);
+    palette.setColor(QPalette::ButtonText, t.text);
+    palette.setColor(QPalette::ToolTipBase, t.field);
+    palette.setColor(QPalette::ToolTipText, t.text);
+    palette.setColor(QPalette::Highlight, t.accent);
+    palette.setColor(QPalette::HighlightedText, t.accentText);
+    palette.setColor(QPalette::Link, t.accent);
+    for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText}) {
+        palette.setColor(QPalette::Disabled, role, t.faintText);
+    }
+    return palette;
+}
+
+QString WorkspaceStyle(const Theme& theme) {
+    return Fill(Fields() + QStringLiteral(R"(
+        QMainWindow { background: @tabRow; color: @text; }
+        QMainWindow::separator { background: @border; width: 3px; height: 3px; }
+        QLabel { color: @text; background: transparent; }
+        QPushButton {
+            color: @text; background: @field; border: 1px solid @border; border-radius: 2px;
+            padding: 4px 12px;
+        }
+        QPushButton:hover { background: @hover; border-color: @accent; }
+        QPushButton:disabled { color: @faintText; }
+
+        QToolBar#InventorQAT {
+            background: @titleBar; border: none; border-bottom: 1px solid @border;
+            padding: 2px 6px; spacing: 1px;
+        }
+        QToolBar#InventorQAT QToolButton {
+            color: @text; background: transparent; border: 1px solid transparent;
+            border-radius: 2px; padding: 3px;
+        }
+        QToolBar#InventorQAT QToolButton:hover { background: @hover; border-color: @accent; }
+        QToolBar#InventorQAT QToolButton:pressed { background: @pressed; }
+        QToolBar#InventorQAT::separator { background: @border; width: 1px; margin: 4px 4px; }
+        QLabel#appBadge {
+            background: #ea580c; color: #ffffff; font-weight: 800; font-size: 13px;
+            border-radius: 3px; padding: 2px 7px; margin-right: 6px;
+        }
+        QLabel#documentTitle { color: @text; font-size: 12px; }
+
+        QToolBar#ribbonBar { background: @tabRow; border: none; padding: 0; spacing: 0; }
+        QTabWidget#InventorRibbon::pane { background: @surface; border: none; border-bottom: 1px solid @border; }
+        QTabWidget#InventorRibbon::tab-bar { left: 0; }
+        QTabWidget#InventorRibbon QTabBar { background: @tabRow; }
+        QTabWidget#InventorRibbon QTabBar::tab {
+            background: transparent; color: @text; padding: 5px 13px; border: none; font-size: 12px;
+        }
+        QTabWidget#InventorRibbon QTabBar::tab:hover { background: @hover; }
+        QTabWidget#InventorRibbon QTabBar::tab:selected { background: @surface; border-top: 2px solid @accent; }
+        QTabWidget#InventorRibbon QTabBar::tab:disabled { color: @faintText; }
+        QToolButton#fileButton {
+            background: @accent; color: @accentText; font-weight: 600; font-size: 12px;
+            border: none; padding: 5px 16px;
+        }
+        QToolButton#fileButton::menu-indicator { image: none; }
+        QWidget#ribbonPage, QFrame#ribbonPopup { background: @surface; }
+        QFrame#ribbonPopup { border: 1px solid @border; }
+        QFrame#ribbonDivider { background: @border; border: none; }
+        QLabel#ribbonCaption { color: @faintText; font-size: 10px; }
+        QWidget#ribbonPanel QToolButton {
+            background: transparent; border: 1px solid transparent; border-radius: 2px;
+            padding: 2px 4px; color: @text; font-size: 11px;
+        }
+        QWidget#ribbonPanel QToolButton:hover { background: @hover; border-color: @accent; }
+        QWidget#ribbonPanel QToolButton:pressed, QWidget#ribbonPanel QToolButton:checked {
+            background: @pressed; border-color: @accent;
+        }
+        QWidget#ribbonPanel QToolButton:disabled { color: @faintText; }
+
+        QDockWidget { color: @text; font-size: 12px; }
+        QDockWidget::title { background: @tabRow; color: @text; padding: 5px 8px; }
+        QWidget#browserPane { background: @surface; }
+        QTreeWidget { background: @surface; color: @text; border: none; font-size: 12px; outline: none; }
+        QTreeWidget::item { padding: 1px 0; }
+        QTreeWidget::item:hover { background: @hover; }
+        QTreeWidget::item:selected { background: @pressed; color: @text; }
+        QTreeWidget:disabled, QTreeWidget::item:disabled { color: @faintText; }
+        QHeaderView::section { background: @surface; color: @text; border: none; padding: 3px; }
+
+        QToolBar#documentTabs {
+            background: @tabRow; border: none; border-top: 1px solid @border; padding: 0 4px; spacing: 1px;
+        }
+        QToolBar#documentTabs QToolButton {
+            color: @text; background: transparent; border: none; padding: 4px 14px; font-size: 11px;
+        }
+        QToolBar#documentTabs QToolButton:hover { background: @hover; }
+        QToolBar#documentTabs QToolButton:checked { background: @surface; border-bottom: 2px solid @accent; }
+        QStatusBar { background: @titleBar; color: @text; border-top: 1px solid @border; font-size: 11px; }
+        QStatusBar::item { border: none; }
+        QStatusBar QLabel { padding: 0 8px; font-size: 11px; }
+
+        QWidget#navigationBar { background: @surface; border: 1px solid @border; border-radius: 4px; }
+        QWidget#navigationBar QToolButton {
+            background: transparent; border: 1px solid transparent; border-radius: 2px; padding: 3px;
+        }
+        QWidget#navigationBar QToolButton:hover { background: @hover; border-color: @accent; }
+        QWidget#navigationBar QToolButton:checked { background: @pressed; border-color: @accent; }
+        QFrame#miniToolbar { background: @surface; border: 1px solid @border; border-radius: 4px; }
+        QFrame#miniToolbar QToolButton {
+            background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 4px;
+        }
+        QFrame#miniToolbar QToolButton:hover { background: @hover; border-color: @accent; }
+        QLabel#errorLabel {
+            background: @surface; color: @error; border: 1px solid @error; border-left: 4px solid @error;
+            border-radius: 3px; padding: 7px 12px; font-size: 12px;
+        }
+
+        QWidget#homePage { background: @surface; }
+        QLabel#homeHeading { font-size: 15px; font-weight: 600; }
+        QWidget#homePage QToolButton {
+            background: @field; color: @text; border: 1px solid @border; border-radius: 3px;
+            padding: 12px; font-size: 12px;
+        }
+        QWidget#homePage QToolButton:hover { background: @hover; border-color: @accent; }
+        QWidget#homePage QListWidget { background: @field; color: @text; border: 1px solid @border; font-size: 12px; }
+        QWidget#homePage QListWidget::item { padding: 6px; }
+        QWidget#homePage QListWidget::item:hover { background: @hover; }
+    )"), theme);
+}
+
+QString PanelStyle(const Theme& theme) {
+    return Fill(Fields() + QStringLiteral(R"(
+        QDialog#commandPanel { background: @surface; border: 1px solid @border; }
+        QLabel { color: @text; background: transparent; font-size: 12px; }
+        QWidget#panelHeader { background: @tabRow; }
+        QLabel#panelTitle { font-weight: 600; }
+        QToolButton { color: @text; background: transparent; border: none; padding: 3px; }
+        QToolButton:hover { background: @hover; }
+        QToolButton#panelSection {
+            background: @tabRow; font-weight: 600; font-size: 11px; padding: 4px 6px; text-align: left;
+        }
+        QLabel#pick { background: @field; border: 1px solid @border; border-radius: 2px; padding: 3px 6px; }
+        QLabel#pick[missing="true"] { border-color: @accent; color: @accent; }
+        QPushButton {
+            color: @text; background: @field; border: 1px solid @border; border-radius: 2px;
+            padding: 4px 16px; font-size: 12px;
+        }
+        QPushButton:hover { background: @hover; border-color: @accent; }
+        QPushButton#okButton { background: @accent; color: @accentText; border-color: @accent; }
+        QPushButton:disabled, QPushButton#okButton:disabled {
+            background: @surface; color: @faintText; border-color: @border;
+        }
+    )"), theme);
+}
+
+} // namespace spark3d::ui::desktop

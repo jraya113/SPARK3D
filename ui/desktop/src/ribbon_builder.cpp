@@ -1,98 +1,244 @@
 #include "ribbon_builder.hpp"
 
+#include "parameter_dialog.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 
+#include <QAction>
+#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace spark3d::ui::desktop {
+
+namespace {
+
+constexpr const char* kIconName = "iconName";
+constexpr const char* kIconSize = "iconPixels";
+constexpr int kSpacing = 2;
+
+QString Tip(const RibbonItem& item) {
+    QString name = item.text;
+    name.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    return item.tip.isEmpty() ? name : QStringLiteral("<b>%1</b><br>%2").arg(name, item.tip);
+}
+
+void Connect(QToolButton* button, QWidget* context, const RibbonItem& item) {
+    button->setObjectName(item.name);
+    button->setToolTip(Tip(item));
+    QObject::connect(button, &QToolButton::clicked, context, [context, button, run = item.onClick]() {
+        // A folded panel closes before its command opens anything.
+        if (QWidget* window = button->window(); window->windowType() == Qt::Popup) {
+            window->close();
+        }
+        ParameterDialog::RunCommand(context, run);
+    });
+}
+
+} // namespace
+
+void SetThemedIcon(QToolButton* button, const QString& icon, int size) {
+    button->setProperty(kIconName, icon);
+    button->setProperty(kIconSize, size);
+    button->setIcon(MakeCadIcon(icon, size));
+    button->setIconSize(QSize(size, size));
+}
+
+void SetThemedIcon(QAction* action, const QString& icon) {
+    action->setProperty(kIconName, icon);
+    action->setIcon(MakeCadIcon(icon));
+}
+
+void RefreshThemedIcons(QWidget* root) {
+    for (auto* action : root->findChildren<QAction*>()) {
+        if (const QString icon = action->property(kIconName).toString(); !icon.isEmpty()) {
+            action->setIcon(MakeCadIcon(icon));
+        }
+    }
+    for (auto* button : root->findChildren<QToolButton*>()) {
+        if (const QString icon = button->property(kIconName).toString(); !icon.isEmpty()) {
+            button->setIcon(MakeCadIcon(icon, button->property(kIconSize).toInt()));
+        }
+    }
+}
 
 QToolButton* MakeLargeButton(QWidget* parent, const QString& text, const QString& icon) {
     auto* button = new QToolButton(parent);
     button->setText(text);
-    button->setIcon(MakeCadIcon(icon, 26));
-    button->setIconSize(QSize(26, 26));
+    SetThemedIcon(button, icon, 32);
     button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-    button->setMinimumSize(62, 58);
+    button->setMinimumSize(52, 70);
+    button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+    button->setFocusPolicy(Qt::NoFocus);
     button->setAutoRaise(true);
     return button;
 }
 
 QToolButton* MakeLargeButton(QWidget* parent, const RibbonItem& item) {
     auto* button = MakeLargeButton(parent, item.text, item.icon);
-    button->setObjectName(item.name);
-    QObject::connect(button, &QToolButton::clicked, parent, item.onClick);
+    Connect(button, parent, item);
     return button;
 }
 
 QWidget* MakeSmallButtons(QWidget* parent, const std::vector<RibbonItem>& items) {
     auto* column = new QWidget(parent);
     auto* layout = new QVBoxLayout(column);
-    layout->setContentsMargins(1, 0, 1, 0);
-    layout->setSpacing(1);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
     for (const auto& item : items) {
         auto* button = new QToolButton(column);
-        button->setObjectName(item.name);
         button->setText(item.text);
-        button->setIcon(MakeCadIcon(item.icon, 15));
-        button->setIconSize(QSize(15, 15));
+        SetThemedIcon(button, item.icon, 16);
         button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        button->setFocusPolicy(Qt::NoFocus);
         button->setAutoRaise(true);
-        QObject::connect(button, &QToolButton::clicked, parent, item.onClick);
+        Connect(button, parent, item);
         layout->addWidget(button);
     }
+    layout->addStretch(1);
     return column;
 }
 
-namespace {
+RibbonPage::RibbonPage(QWidget* parent, const std::vector<RibbonGroup>& groups)
+    : QWidget(parent) {
+    setObjectName(QStringLiteral("ribbonPage"));
+    setAttribute(Qt::WA_StyledBackground);
+    auto* row = new QHBoxLayout(this);
+    row->setContentsMargins(3, 2, 3, 1);
+    row->setSpacing(kSpacing);
+    for (const auto& group : groups) {
+        Panel panel;
+        panel.slot = new QWidget(this);
+        auto* slotRow = new QHBoxLayout(panel.slot);
+        slotRow->setContentsMargins(0, 0, 0, 0);
+        slotRow->setSpacing(kSpacing);
 
-QWidget* MakeGroup(const RibbonGroup& group, QWidget* parent) {
-    auto* widget = new QWidget(parent);
-    auto* column = new QVBoxLayout(widget);
-    column->setContentsMargins(6, 3, 6, 2);
-    column->setSpacing(1);
-
-    auto* row = new QHBoxLayout();
-    row->setContentsMargins(0, 0, 0, 0);
-    row->setSpacing(3);
-    for (auto* item : group.items) {
-        row->addWidget(item);
-    }
-    column->addLayout(row);
-
-    auto* caption = new QLabel(group.caption, widget);
-    caption->setAlignment(Qt::AlignCenter);
-    caption->setStyleSheet(QStringLiteral("color: #64748b; font-size: 10px; font-weight: 500;"));
-    column->addWidget(caption);
-    return widget;
-}
-
-QWidget* MakeDivider(QWidget* parent) {
-    auto* line = new QFrame(parent);
-    line->setFrameShape(QFrame::VLine);
-    line->setStyleSheet(QStringLiteral("color: #d0d7de;"));
-    line->setFixedWidth(1);
-    return line;
-}
-
-} // namespace
-
-QWidget* MakeRibbonTab(QWidget* parent, const std::vector<RibbonGroup>& groups) {
-    auto* tab = new QWidget(parent);
-    auto* row = new QHBoxLayout(tab);
-    row->setContentsMargins(6, 2, 6, 2);
-    row->setSpacing(4);
-    for (std::size_t i = 0; i < groups.size(); ++i) {
-        if (i > 0) {
-            row->addWidget(MakeDivider(tab));
+        panel.content = new QWidget(panel.slot);
+        panel.content->setObjectName(QStringLiteral("ribbonPanel"));
+        auto* column = new QVBoxLayout(panel.content);
+        column->setContentsMargins(3, 0, 3, 0);
+        column->setSpacing(0);
+        auto* buttons = new QHBoxLayout();
+        buttons->setSpacing(1);
+        for (auto* item : group.items) {
+            buttons->addWidget(item);
         }
-        row->addWidget(MakeGroup(groups[i], tab));
+        column->addLayout(buttons, 1);
+        auto* caption = new QLabel(group.caption, panel.content);
+        caption->setObjectName(QStringLiteral("ribbonCaption"));
+        caption->setAlignment(Qt::AlignCenter);
+        column->addWidget(caption);
+        slotRow->addWidget(panel.content);
+
+        // The folded button shows the icon of the first command in the panel.
+        QString icon;
+        for (auto* item : group.items) {
+            auto* first = qobject_cast<QToolButton*>(item);
+            if (!first) {
+                first = item->findChild<QToolButton*>();
+            }
+            if (icon.isEmpty() && first) {
+                icon = first->property(kIconName).toString();
+            }
+        }
+        auto* foldedBox = new QWidget(panel.slot);
+        foldedBox->setObjectName(QStringLiteral("ribbonPanel"));
+        auto* foldedRow = new QHBoxLayout(foldedBox);
+        foldedRow->setContentsMargins(3, 0, 3, 0);
+        panel.folded = MakeLargeButton(foldedBox, group.caption + QStringLiteral("\n▾"), icon);
+        panel.folded->setToolTip(group.caption);
+        foldedRow->addWidget(panel.folded);
+        slotRow->addWidget(foldedBox);
+        foldedBox->hide();
+
+        auto* divider = new QFrame(panel.slot);
+        divider->setObjectName(QStringLiteral("ribbonDivider"));
+        divider->setFixedWidth(1);
+        slotRow->addWidget(divider);
+        row->addWidget(panel.slot);
+
+        const std::size_t index = panels_.size();
+        connect(panel.folded, &QToolButton::clicked, this, [this, index]() { OpenPopup(panels_[index]); });
+        panels_.push_back(panel);
     }
     row->addStretch(1);
-    return tab;
+}
+
+QSize RibbonPage::minimumSizeHint() const {
+    return {60, sizeHint().height()}; // Folding makes room, so the window may get narrow.
+}
+
+int RibbonPage::FoldedPanels() const {
+    return static_cast<int>(std::count_if(panels_.begin(), panels_.end(), [](const auto& p) { return p.isFolded; }));
+}
+
+void RibbonPage::Fit() {
+    int total = 6;
+    std::vector<bool> fold(panels_.size(), false);
+    const auto full = [](const Panel& p) { return p.content->sizeHint().width() + 2 * kSpacing + 1; };
+    const auto small = [](const Panel& p) { return p.folded->sizeHint().width() + 6 + 2 * kSpacing + 1; };
+    for (const auto& panel : panels_) {
+        total += full(panel);
+    }
+    for (std::size_t i = panels_.size(); i-- > 0 && total > width();) {
+        if (small(panels_[i]) < full(panels_[i])) {
+            total += small(panels_[i]) - full(panels_[i]);
+            fold[i] = true;
+        }
+    }
+    for (std::size_t i = 0; i < panels_.size(); ++i) {
+        Fold(panels_[i], fold[i]);
+    }
+}
+
+void RibbonPage::Fold(Panel& panel, bool fold) {
+    if (panel.isFolded == fold) {
+        return;
+    }
+    panel.isFolded = fold;
+    if (fold && !panel.popup) {
+        auto* popup = new QFrame(this, Qt::Popup);
+        popup->setObjectName(QStringLiteral("ribbonPopup"));
+        popup->setLayout(new QHBoxLayout());
+        popup->layout()->setContentsMargins(3, 3, 3, 3);
+        panel.popup = popup;
+    }
+    if (fold) {
+        panel.popup->layout()->addWidget(panel.content);
+    } else {
+        panel.popup->hide();
+        static_cast<QHBoxLayout*>(panel.slot->layout())->insertWidget(0, panel.content);
+    }
+    panel.content->show();
+    panel.folded->parentWidget()->setVisible(fold);
+}
+
+void RibbonPage::OpenPopup(Panel& panel) {
+    panel.popup->adjustSize();
+    panel.popup->move(panel.slot->mapToGlobal(QPoint(0, panel.slot->height())));
+    panel.popup->show();
+}
+
+void RibbonPage::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    Fit();
+}
+
+bool RibbonPage::event(QEvent* event) {
+    const bool handled = QWidget::event(event);
+    if (event->type() == QEvent::Show || event->type() == QEvent::StyleChange) {
+        Fit(); // Only now the buttons have their final size.
+    }
+    return handled;
+}
+
+QWidget* MakeRibbonTab(QWidget* parent, const std::vector<RibbonGroup>& groups) {
+    return new RibbonPage(parent, groups);
 }
 
 } // namespace spark3d::ui::desktop

@@ -69,6 +69,7 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
 
 void SparkShellWindow::BuildTopBar() {
     auto* topBar = new QToolBar(tr("SPARK3D Mode Bar"), this);
+    topBar_ = topBar;
     topBar->setMovable(false);
     topBar->setFloatable(false);
     topBar->setStyleSheet(QStringLiteral(R"(
@@ -159,12 +160,16 @@ void SparkShellWindow::SetMode(UiMode mode) {
     const auto savedSelection = viewport_->CurrentSelection();
 
     mode_ = mode;
+    // The desktop has a title row and a status bar of its own.
+    topBar_->setVisible(mode_ == UiMode::Tablet);
+    statusBar()->setVisible(mode_ == UiMode::Tablet);
     if (mode_ == UiMode::Desktop) {
         desktop_->AttachViewport(viewport_);
         stack_->setCurrentWidget(desktop_);
         modeSwitchBtn_->setText(tr("Desktop Mode  →  Switch to Tablet Mode"));
         statusBar()->showMessage(tr("Desktop Mode (Inventor-style) — camera & document preserved."));
     } else {
+        desktop_->ReleaseViewport();
         tablet_->AttachViewport(viewport_);
         stack_->setCurrentWidget(tablet_);
         modeSwitchBtn_->setText(tr("Tablet Mode  →  Switch to Desktop Mode"));

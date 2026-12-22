@@ -7,6 +7,10 @@ void DesktopWorkspace::OnStartFaceSketch() {
     Refuse(tr("This build has no sketch solver (libslvs), so it cannot open sketches."));
 }
 
+void DesktopWorkspace::StartSketchOnPlane(int) {
+    OnStartFaceSketch();
+}
+
 void DesktopWorkspace::EditSketch(const std::string&) {
     OnStartFaceSketch();
 }

@@ -43,6 +43,8 @@ using spark3d::kernel::FaceSurfaceType;
 using spark3d::kernel::KernelAdapter;
 using spark3d::kernel::Vec3;
 using spark3d::ui::desktop::DesktopWorkspace;
+using spark3d::viewport::SelectionInfo;
+using spark3d::viewport::SelectionKind;
 
 constexpr double kPi = std::numbers::pi;
 
@@ -65,31 +67,46 @@ protected:
         button->click();
     }
 
+    /// The command panel or message box that is open now, or nothing.
+    QDialog* OpenDialog() {
+        for (auto* panel : workspace.findChildren<QDialog*>(QStringLiteral("commandPanel"))) {
+            if (panel->isVisibleTo(&workspace)) {
+                return panel;
+            }
+        }
+        return qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    }
+
+    /// Clicks a ribbon button and hands the panel it opens to `use`, which has to close it.
+    void ClickAndUse(const QString& buttonName, const std::function<void(QDialog&)>& use) {
+        bool sawDialog = false;
+        QTimer::singleShot(0, [&]() {
+            if (auto* dialog = OpenDialog()) {
+                sawDialog = true;
+                use(*dialog);
+            }
+        });
+        Click(buttonName);
+        EXPECT_TRUE(sawDialog) << buttonName.toStdString() << ": " << status;
+    }
+
     /// Clicks a ribbon button, enters `values` into the dialog it opens and accepts it.
     /// For a drop-down list the value is the index of the entry.
     void ClickAndAccept(const QString& buttonName, const std::map<QString, double>& values = {}) {
-        bool sawDialog = false;
-        QTimer::singleShot(0, [&]() {
-            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
-            if (!dialog) {
-                return;
-            }
-            sawDialog = true;
+        ClickAndUse(buttonName, [&](QDialog& dialog) {
             for (const auto& [name, value] : values) {
-                if (auto* number = dialog->findChild<QDoubleSpinBox*>(name)) {
+                if (auto* number = dialog.findChild<QDoubleSpinBox*>(name)) {
                     number->setValue(value);
-                } else if (auto* count = dialog->findChild<QSpinBox*>(name)) {
+                } else if (auto* count = dialog.findChild<QSpinBox*>(name)) {
                     count->setValue(static_cast<int>(value));
-                } else if (auto* choice = dialog->findChild<QComboBox*>(name)) {
+                } else if (auto* choice = dialog.findChild<QComboBox*>(name)) {
                     choice->setCurrentIndex(static_cast<int>(value));
                 } else {
                     ADD_FAILURE() << "the dialog has no input " << name.toStdString();
                 }
             }
-            dialog->accept();
+            dialog.accept();
         });
-        Click(buttonName);
-        EXPECT_TRUE(sawDialog) << buttonName.toStdString() << ": " << status;
     }
 
     std::string AddBox(double dx, double dy, double dz, Vec3 origin = {}) {
@@ -122,14 +139,40 @@ protected:
         return {};
     }
 
-    /// Selects a body, face or edge the way a user does in the model browser.
-    void Select(const std::string& id) {
-        auto* browser = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"));
-        ASSERT_NE(browser, nullptr);
-        const auto items =
-            browser->findItems(QString::fromStdString(id), Qt::MatchExactly | Qt::MatchRecursive);
-        ASSERT_FALSE(items.isEmpty()) << id;
-        emit browser->itemClicked(items.front(), 0);
+    /// Selects a body, face or edge the way a click in the 3D view does. `add` is a click with Ctrl.
+    void Select(const std::string& id, bool add = false) {
+        const auto pick = [&](SelectionKind kind, const std::string& body, int index) {
+            SelectionInfo item;
+            item.kind = kind;
+            item.bodyId = body;
+            item.subId = kind == SelectionKind::Body ? std::string() : id;
+            item.occtIndex = index;
+            item.label = id;
+            workspace.Select(item, add);
+        };
+        for (const auto& body : session.ListBodies()) {
+            if (body.id == id) {
+                return pick(SelectionKind::Body, id, -1);
+            }
+            for (const auto& face : session.ListFaces(body.id)) {
+                if (face.id == id) {
+                    return pick(SelectionKind::Face, body.id, face.currentIndex);
+                }
+            }
+            for (const auto& edge : session.ListEdges(body.id)) {
+                if (edge.id == id) {
+                    return pick(SelectionKind::Edge, body.id, edge.currentIndex);
+                }
+            }
+        }
+        FAIL() << "there is no " << id;
+    }
+
+    /// The row with this text in the model browser.
+    QTreeWidgetItem* Row(const std::string& text) {
+        const auto rows = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))
+                              ->findItems(QString::fromStdString(text), Qt::MatchExactly | Qt::MatchRecursive);
+        return rows.isEmpty() ? nullptr : rows.front();
     }
 
     /// Clicks an export button, picks `name` in a temporary folder and returns the file's content.

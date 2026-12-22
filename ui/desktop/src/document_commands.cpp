@@ -2,6 +2,8 @@
 
 #include "file_path.hpp"
 #include "material_catalog.hpp"
+#include "parameter_dialog.hpp"
+#include "ribbon_builder.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
 
@@ -12,94 +14,127 @@
 
 #include <QAction>
 #include <QComboBox>
+#include <QCompleter>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMenu>
+#include <QTabWidget>
 #include <QTableWidget>
+#include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
+#include <map>
+#include <string>
+
 namespace spark3d::ui::desktop {
+
+QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
+    auto* menu = new QMenu(parent);
+    const auto add = [this, menu](const char* name, const QString& text, const char* icon, auto run) {
+        auto* action = menu->addAction(text, this, [this, run]() { ParameterDialog::RunCommand(this, run); });
+        action->setObjectName(QString::fromLatin1(name));
+        SetThemedIcon(action, QString::fromLatin1(icon));
+    };
+    add("newPartAction", tr("New Part"), "new-part", [this]() { OnNewPart(); });
+    add("newAssemblyAction", tr("New Assembly"), "new-assembly", [this]() { OnNewAssembly(); });
+    add("newDrawingAction", tr("New Drawing"), "new-drawing", [this]() { OnNewDrawing(); });
+    add("newPresentationAction", tr("New Presentation"), "new-presentation", [this]() { OnNewPresentation(); });
+    menu->addSeparator();
+    add("openAction", tr("Open..."), "open", [this]() { OnOpen(); });
+    add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
+    add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
+    menu->addSeparator();
+    add("exportStlAction", tr("Export STL (3D Print)..."), "export-stl", [this]() { OnExportStl(); });
+    add("exportStepAction", tr("Export STEP..."), "export-step", [this]() { OnExportStep(); });
+    menu->addSeparator();
+    add("propertiesAction", tr("Parameters..."), "properties", [this]() { OnShowParameterTable(); });
+    return menu;
+}
 
 void DesktopWorkspace::BuildQuickAccessToolbar() {
     auto* qat = new QToolBar(tr("Quick Access Toolbar"), this);
     qat->setObjectName(QStringLiteral("InventorQAT"));
     qat->setMovable(false);
     qat->setFloatable(false);
-    qat->setIconSize(QSize(16, 16));
 
-    auto addQatBtn = [&](const QString& label, const QString& cmdId) {
-        auto* act = qat->addAction(label);
-        connect(act, &QAction::triggered, this, [this, cmdId]() {
-            ExecuteRegistryCommand(cmdId);
-        });
+    const auto addButton = [this, qat](const char* name, const char* icon, const QString& tip) {
+        auto* button = new QToolButton(qat);
+        button->setObjectName(QString::fromLatin1(name));
+        button->setToolTip(tip);
+        button->setFocusPolicy(Qt::NoFocus);
+        SetThemedIcon(button, QString::fromLatin1(icon), 18);
+        qat->addWidget(button);
+        return button;
+    };
+    const auto addCommand = [this, addButton](const char* name, const char* icon, const char* command) {
+        const QString id = QString::fromLatin1(command);
+        connect(addButton(name, icon, CommandTip(id)), &QToolButton::clicked, this,
+                [this, id]() { ExecuteRegistryCommand(id); });
     };
 
-    auto* fileBtn = new QToolButton(qat);
-    fileBtn->setText(tr("File"));
-    fileBtn->setPopupMode(QToolButton::InstantPopup);
-    fileBtn->setStyleSheet(QStringLiteral(
-        "QToolButton { background: #ea580c; color: #ffffff; font-weight: 700; padding: 3px 14px; border-radius: 3px; }"
-        "QToolButton:hover { background: #c2410c; }"));
-    auto* fileMenu = new QMenu(fileBtn);
-    fileMenu->addAction(tr("New Part"), this, &DesktopWorkspace::OnNewPart);
-    fileMenu->addAction(tr("New Assembly"), this, &DesktopWorkspace::OnNewAssembly);
-    fileMenu->addAction(tr("New Drawing"), this, &DesktopWorkspace::OnNewDrawing);
-    fileMenu->addAction(tr("New Presentation"), this, &DesktopWorkspace::OnNewPresentation);
-    fileMenu->addSeparator();
-    fileMenu->addAction(tr("Open..."), this, [this]() { ExecuteRegistryCommand(QStringLiteral("file.open")); });
-    fileMenu->addAction(tr("Save"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("file.save")); });
-    fileMenu->addAction(tr("Save As..."), this, &DesktopWorkspace::OnSaveAs);
-    fileMenu->addSeparator();
-    fileMenu->addAction(tr("Export STL (3D Print)..."), this, &DesktopWorkspace::OnExportStl);
-    fileMenu->addAction(tr("Export STEP..."), this, &DesktopWorkspace::OnExportStep)
-        ->setObjectName(QStringLiteral("exportStepAction"));
-    fileMenu->addSeparator();
-    fileMenu->addAction(tr("iProperties..."), this, &DesktopWorkspace::OnShowParameterTable);
-    fileBtn->setMenu(fileMenu);
-    qat->addWidget(fileBtn);
+    auto* badge = new QLabel(QStringLiteral("S"), qat);
+    badge->setObjectName(QStringLiteral("appBadge"));
+    qat->addWidget(badge);
+    auto* newButton = addButton("newButton", "new", tr("New document"));
+    newButton->setPopupMode(QToolButton::InstantPopup);
+    auto* newMenu = new QMenu(newButton);
+    struct NewDocument {
+        QString text;
+        void (DesktopWorkspace::*run)();
+    };
+    for (const auto& [text, run] : {NewDocument{tr("New Part"), &DesktopWorkspace::OnNewPart},
+                                    NewDocument{tr("New Assembly"), &DesktopWorkspace::OnNewAssembly},
+                                    NewDocument{tr("New Drawing"), &DesktopWorkspace::OnNewDrawing},
+                                    NewDocument{tr("New Presentation"), &DesktopWorkspace::OnNewPresentation}}) {
+        newMenu->addAction(text, this, [this, member = run]() {
+            ParameterDialog::RunCommand(this, [this, member]() { (this->*member)(); });
+        });
+    }
+    newButton->setMenu(newMenu);
+    addCommand("openButton", "open", "file.open");
+    addCommand("saveButton", "save", "file.save");
+    qat->addSeparator();
+    addCommand("undoButton", "undo", "edit.undo");
+    addCommand("redoButton", "redo", "edit.redo");
+    qat->addSeparator();
+    addCommand("homeViewButton", "home-view", "view.iso");
+
+    filterChoice_ = new QComboBox(qat);
+    filterChoice_->setObjectName(QStringLiteral("selectionFilter"));
+    filterChoice_->addItems({tr("Faces and Edges"), tr("Faces"), tr("Edges"), tr("Bodies")});
+    filterChoice_->setToolTip(tr("What a click in the 3D view selects"));
+    connect(filterChoice_, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (viewport_) {
+            viewport_->SetSelectionFilter(static_cast<viewport::SelectionFilter>(index));
+        }
+    });
+    qat->addWidget(filterChoice_);
     qat->addSeparator();
 
-    auto* newBtn = new QToolButton(qat);
-    newBtn->setText(tr("New"));
-    newBtn->setToolTip(tr("New Part or Assembly, or a Drawing or Presentation of the current model"));
-    newBtn->setPopupMode(QToolButton::InstantPopup);
-    auto* newMenu = new QMenu(newBtn);
-    newMenu->addAction(tr("New Part"), this, &DesktopWorkspace::OnNewPart);
-    newMenu->addAction(tr("New Assembly"), this, &DesktopWorkspace::OnNewAssembly);
-    newMenu->addAction(tr("New Drawing"), this, &DesktopWorkspace::OnNewDrawing);
-    newMenu->addAction(tr("New Presentation"), this, &DesktopWorkspace::OnNewPresentation);
-    newBtn->setMenu(newMenu);
-    qat->addWidget(newBtn);
-    addQatBtn(tr("Open"), QStringLiteral("file.open"));
-    addQatBtn(tr("Save"), QStringLiteral("file.save"));
-    qat->addSeparator();
-    addQatBtn(tr("Undo"), QStringLiteral("edit.undo"));
-    addQatBtn(tr("Redo"), QStringLiteral("edit.redo"));
-    qat->addSeparator();
-
-    // Inventor 2021 QAT Material & Appearance dropdowns (coupled so Appearance only offers
-    // physically compatible finishes for the selected Material).
+    // Coupled, so that Appearance only offers finishes that the selected Material can have
     materialCombo_ = new QComboBox(qat);
     materialCombo_->setObjectName(QStringLiteral("materialChoice"));
     for (const auto& m : MaterialCatalog()) {
         materialCombo_->addItem(QString::fromLatin1(m.name));
     }
     materialCombo_->setToolTip(tr("Physical Material (updates density and compatible Appearances)"));
-    materialCombo_->setFixedWidth(122);
+    materialCombo_->setFixedWidth(130);
     connect(materialCombo_, &QComboBox::currentIndexChanged,
             this, &DesktopWorkspace::OnMaterialChanged);
     qat->addWidget(materialCombo_);
 
     appearanceCombo_ = new QComboBox(qat);
+    appearanceCombo_->setObjectName(QStringLiteral("appearanceChoice"));
     appearanceCombo_->setToolTip(tr("Appearance (filtered to finishes compatible with selected Material)"));
-    appearanceCombo_->setFixedWidth(148);
+    appearanceCombo_->setFixedWidth(150);
     connect(appearanceCombo_, &QComboBox::currentIndexChanged,
             this, &DesktopWorkspace::OnAppearanceChanged);
     qat->addWidget(appearanceCombo_);
@@ -107,47 +142,159 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     // Populate initial compatible appearances for Generic material.
     OnMaterialChanged(0);
 
+    titleLabel_ = new QLabel(qat);
+    titleLabel_->setObjectName(QStringLiteral("documentTitle"));
+    titleLabel_->setAlignment(Qt::AlignCenter);
+    titleLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    titleLabel_->setMinimumWidth(1); // Gives way to the buttons
+    qat->addWidget(titleLabel_);
+
+    auto* search = new QLineEdit(qat);
+    search->setObjectName(QStringLiteral("commandSearch"));
+    search->setPlaceholderText(tr("Search commands"));
+    search->setClearButtonEnabled(true);
+    search->setFixedWidth(190);
+    qat->addWidget(search);
+    addCommand("tabletModeButton", "desktop-tablet", "ui.toggle_mode");
+
     addToolBar(Qt::TopToolBarArea, qat);
     addToolBarBreak(Qt::TopToolBarArea);
 }
 
+void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
+    std::map<QString, QToolButton*> found;
+    for (int i = 0; i < ribbon_->count(); ++i) {
+        for (auto* button : ribbon_->widget(i)->findChildren<QToolButton*>()) {
+            if (!button->objectName().isEmpty()) {
+                QString text = button->text();
+                text.replace(QLatin1Char('\n'), QLatin1Char(' '));
+                found.emplace(tr("%1 (%2)").arg(text, ribbon_->tabText(i)), button);
+            }
+        }
+    }
+    QStringList names;
+    for (const auto& [name, button] : found) {
+        names << name;
+    }
+    auto* completer = new QCompleter(names, search);
+    completer->setCaseSensitivity(Qt::CaseInsensitive);
+    completer->setFilterMode(Qt::MatchContains);
+    search->setCompleter(completer);
+    const auto run = [this, search, found](const QString& name) {
+        const auto match = found.find(name);
+        if (match == found.end()) {
+            return;
+        }
+        // The completer writes the name into the field after this.
+        QTimer::singleShot(0, search, &QLineEdit::clear);
+        viewportHost_->setFocus();
+        if (match->second->isEnabled() && ribbon_->isEnabled()) {
+            match->second->click();
+        } else {
+            Refuse(tr("%1 cannot be used right now.").arg(name));
+        }
+    };
+    connect(completer, qOverload<const QString&>(&QCompleter::activated), this, run);
+    connect(search, &QLineEdit::returnPressed, this, [completer, search, run]() {
+        // Enter takes the first match, unless the list already ran one.
+        completer->setCompletionPrefix(search->text());
+        if (!search->text().isEmpty() && completer->completionCount() > 0) {
+            run(completer->currentCompletion());
+        }
+    });
+}
+
+QString DesktopWorkspace::CommandLabel(const QString& commandId) {
+    const auto* command = shell::CommandRegistry::Instance().FindById(commandId.toStdString());
+    return command ? QString::fromStdString(command->label) : commandId;
+}
+
+QString DesktopWorkspace::CommandTip(const QString& commandId) {
+    const auto* command = shell::CommandRegistry::Instance().FindById(commandId.toStdString());
+    if (!command || command->shortcut.empty()) {
+        return CommandLabel(commandId);
+    }
+    return tr("%1 (%2)").arg(CommandLabel(commandId), QString::fromStdString(command->shortcut));
+}
+
 void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     const std::string id = commandId.toStdString();
+    if (id.starts_with("view.") && !inSketch_) {
+        RunViewCommand(id); // Works while a command panel is open.
+        return;
+    }
+    ParameterDialog::RunCommand(this, [this, id]() { RunCommand(id); });
+}
+
+void DesktopWorkspace::RunCommand(const std::string& id) {
+    static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
+        {"file.new", &DesktopWorkspace::OnNewPart},
+        {"file.open", &DesktopWorkspace::OnOpen},
+        {"edit.undo", &DesktopWorkspace::OnUndo},
+        {"edit.redo", &DesktopWorkspace::OnRedo},
+        {"sketch.on_face", &DesktopWorkspace::OnStartFaceSketch},
+        {"model.extrude", &DesktopWorkspace::OnExtrude},
+        {"model.revolve", &DesktopWorkspace::OnRevolve},
+        {"model.sweep", &DesktopWorkspace::OnSweep},
+        {"model.loft", &DesktopWorkspace::OnLoft},
+        {"model.rib", &DesktopWorkspace::OnRib},
+        {"model.hole", &DesktopWorkspace::OnHoleWizard},
+        {"model.fillet", &DesktopWorkspace::OnFilletSelected},
+        {"model.chamfer", &DesktopWorkspace::OnChamferSelected},
+        {"model.shell", &DesktopWorkspace::OnShellSelected},
+        {"model.draft", &DesktopWorkspace::OnDraft},
+        {"model.thread", &DesktopWorkspace::OnThread},
+        {"model.offset_face", &DesktopWorkspace::OnPushPullSelected},
+        {"model.delete_heal", &DesktopWorkspace::OnDeleteFaceHeal},
+        {"model.work_plane", &DesktopWorkspace::OnWorkPlane},
+        {"model.work_axis", &DesktopWorkspace::OnWorkAxis},
+        {"model.work_point", &DesktopWorkspace::OnWorkPoint},
+        {"model.pattern_rect", &DesktopWorkspace::OnRectangularPattern},
+        {"model.pattern_circ", &DesktopWorkspace::OnCircularPattern},
+        {"model.mirror", &DesktopWorkspace::OnMirror},
+        {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
+        {"asm.place", &DesktopWorkspace::OnPlaceComponent},
+        {"asm.joint", &DesktopWorkspace::OnJoint},
+        {"asm.align", &DesktopWorkspace::OnConstrain},
+        {"tools.measure", &DesktopWorkspace::OnMeasure},
+    };
+    if (id == "ui.toggle_mode") {
+        emit ModeSwitchRequested();
+        return;
+    }
+    if (id == "edit.repeat") {
+        if (!lastCommand_.isEmpty()) {
+            RunCommand(lastCommand_.toStdString());
+        }
+        return;
+    }
+    if (id == "file.save") {
+        OnSave();
+        return;
+    }
+    ClearError();
     if (inSketch_) {
         if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
         if (id == "view.fit_all") { FitSketch(); return; }
         if (id == "sketch.finish") { OnFinishSketch(); return; }
         if (id == "sketch.cancel") { OnCancelSketch(); return; }
+        lastCommand_ = QString::fromStdString(id);
         if (RunSketchCommand(id)) { return; }
-        if (id.starts_with("model.") || id.starts_with("asm.") || id.starts_with("view.") || id == "sketch.on_face") {
+        if (!id.starts_with("file.")) {
             Refuse(tr("Finish the sketch first."));
             return;
         }
     }
-    if (id == "file.new") { OnNewPart(); }
-    else if (id == "file.open") { OnOpen(); }
-    else if (id == "file.save") { OnSave(); }
-    else if (id == "edit.undo") { OnUndo(); }
-    else if (id == "edit.redo") { OnRedo(); }
-    else if (id == "ui.toggle_mode") { emit ModeSwitchRequested(); }
-    else if (id == "view.fit_all" && viewport_) { viewport_->FitAll(); }
-    else if (id == "view.iso" && viewport_) { viewport_->SetStandardView(viewport::StandardView::Isometric); }
-    else if (id == "model.extrude") { OnExtrude(); }
-    else if (id == "model.offset_face") { OnPushPullSelected(); }
-    else if (id == "model.revolve") { OnRevolve(); }
-    else if (id == "model.shell") { OnShellSelected(); }
-    else if (id == "model.hole") { OnHoleWizard(); }
-    else if (id == "model.fillet") { OnFilletSelected(); }
-    else if (id == "model.chamfer") { OnChamferSelected(); }
-    else if (id == "model.delete_heal") { OnDeleteFaceHeal(); }
-    else if (id == "asm.place") { OnPlaceComponent(); }
-    else if (id == "asm.joint") { OnJoint(); }
-    else if (id == "asm.align") { OnConstrain(); }
-    else if (id == "sketch.on_face") { OnStartFaceSketch(); }
-    else if (id.starts_with("sketch.")) { Refuse(tr("Start a sketch first.")); }
-    else {
-        Refuse(tr("This command is not available yet."));
+    const auto command = kCommands.find(id);
+    if (command == kCommands.end()) {
+        Refuse(id.starts_with("sketch.") ? tr("Start a sketch first.") : tr("This command is not available yet."));
+        return;
     }
+    if (id.starts_with("model.") || id.starts_with("asm.") || id == "sketch.on_face") {
+        ShowHome(false);
+        lastCommand_ = QString::fromStdString(id);
+    }
+    (this->*command->second)();
 }
 
 void DesktopWorkspace::BuildShortcuts() {
@@ -163,6 +310,14 @@ void DesktopWorkspace::BuildShortcuts() {
         action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         if (command.id == "sketch.finish") {
             connect(action, &QAction::triggered, this, &DesktopWorkspace::OnSketchEscape);
+        } else if (command.id == "model.delete_heal") {
+            connect(action, &QAction::triggered, this, [this, id]() {
+                if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
+                    ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
+                } else {
+                    ExecuteRegistryCommand(id);
+                }
+            });
         } else {
             connect(action, &QAction::triggered, this, [this, id]() { ExecuteRegistryCommand(id); });
         }
@@ -170,8 +325,8 @@ void DesktopWorkspace::BuildShortcuts() {
         if (command.sketchOnly) {
             action->setEnabled(false);
             sketchShortcuts_.push_back(action);
-        } else if (command.id.starts_with("model.") || command.id.starts_with("asm.") ||
-                   command.id == "view.iso" || command.id == "sketch.on_face") {
+        } else if (!command.id.starts_with("file.") && !command.id.starts_with("edit.") &&
+                   command.id != "view.fit_all") {
             modelShortcuts_.push_back(action); // Delete, for one, belongs to the sketch while one is open.
         }
     }
@@ -193,6 +348,7 @@ void DesktopWorkspace::OnNewDrawing() {
     if (!OnFinishSketch()) {
         return;
     }
+    ShowHome(false);
     SelectRibbonTabByName(tr("Drawing"));
     emit StatusMessage(tr("Drawings show the current model."));
 }
@@ -201,6 +357,7 @@ void DesktopWorkspace::OnNewPresentation() {
     if (!OnFinishSketch()) {
         return;
     }
+    ShowHome(false);
     SelectRibbonTabByName(tr("Presentation"));
     emit StatusMessage(tr("Presentations show the current model."));
 }
@@ -259,7 +416,7 @@ void DesktopWorkspace::OnShowParameterTable() {
         if (!errors.isEmpty()) {
             Refuse(tr("Some parameters were not changed. %1").arg(errors.join(QStringLiteral("; "))));
         } else if (mutated) {
-            errorLabel_->clear();
+            ClearError();
             emit StatusMessage(tr("fx Parameter Table evaluated and propagated."));
         }
         if (mutated) {
@@ -281,7 +438,7 @@ void DesktopWorkspace::ReportFile(const kernel::Result<bool>& result, const QStr
         Refuse(QString::fromStdString(result.error));
         return;
     }
-    errorLabel_->clear();
+    ClearError();
     emit StatusMessage(success);
 }
 

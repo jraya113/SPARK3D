@@ -10,11 +10,18 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class QComboBox;
-class QDoubleSpinBox;
+class QDockWidget;
+class QFrame;
+class QKeyEvent;
 class QLabel;
+class QLineEdit;
+class QListWidget;
+class QMenu;
+class QTimer;
 class QTabWidget;
 class QToolButton;
 class QTreeWidget;
@@ -31,12 +38,13 @@ class ViewCubeWidget;
 class MarkingMenuWidget;
 class ParameterDialog;
 class SketchCanvas;
+struct RibbonItem;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
-/// - Tabbed Ribbon toolbar (3D Model, Sketch, Inspect, Simulate, Presentation)
-/// - Left-side collapsible Model Browser tree
+/// - Quick access row and tabbed Ribbon toolbar, whose panels fold when space is short
+/// - Left-side Model Browser tree with the feature history
+/// - Command panels, a navigation bar and a mini toolbar over the 3D view
 /// - Top-right ViewCube navigation widget
-/// - Right-side dockable Property Panel
 class DesktopWorkspace : public QMainWindow {
     Q_OBJECT
 
@@ -45,6 +53,8 @@ public:
 
     /// Moves the shared ViewportWidget into this workspace without recreating it.
     void AttachViewport(viewport::ViewportWidget* viewport);
+    /// Gives the mouse and the background of the shared viewport back to its next owner.
+    void ReleaseViewport();
     void RefreshFromDocument();
     /// Runs a command by its registry id, such as "model.hole".
     void ExecuteRegistryCommand(const QString& commandId);
@@ -58,6 +68,13 @@ public:
     /// Treats the current content as saved, for example after creating the start document.
     void MarkSaved();
 
+    /// Selects an item in the 3D view, or adds it to what is selected.
+    void Select(const viewport::SelectionInfo& item, bool add = false);
+    /// Command panels open over `host`, at its right edge. Null puts them back over the 3D view.
+    void SetPanelHost(QWidget* host);
+    /// Switches between the light and the dark interface.
+    void ApplyTheme(bool dark);
+
 signals:
     void StatusMessage(const QString& message);
     void DocumentMutated();
@@ -69,25 +86,69 @@ private:
     void BuildQuickAccessToolbar();
     void BuildShortcuts();
     void BuildRibbon();
+    QMenu* BuildFileMenu(QWidget* parent);
     void BuildPartTab();
     void BuildSketchTab();
     void BuildAssembleTab();
     void BuildSheetMetalTab();
-    void BuildSurfacesTab();
     void BuildDrawingTab();
-    void BuildVisualizeTab();
     void BuildInspectTab();
+    void BuildManageTab();
+    void BuildViewTab();
     void BuildSimulateTab();
     void BuildPresentationTab();
     void BuildStatusBarAndDocumentTabs();
     /// Shows the sketch in place of the 3D view and switches the modeling commands off.
     void EnterSketchMode();
     void ExitSketchMode();
+    void OnSelectionChanged(const viewport::SelectionInfo& selection);
+    void PositionOverlays();
+
+    // The page shown before a document is opened, with the recent files
+    void BuildHomePage();
+    void ShowHome(bool show);
+    void AddRecentFile(const QString& file);
+
+    // Model browser
     void BuildModelBrowser();
-    void BuildPropertyPanel();
-    void ApplyInventorStyle();
-    void OnSelectionChanged(const viewport::SelectionInfo& sel);
-    void PositionViewCube();
+    void FilterBrowser(const QString& text);
+    void ShowBrowserMenu(const QPoint& at);
+    void EditFeature(const QString& featureId);
+    void ToggleSuppressed(const QString& featureId);
+    void DeleteFeature(const QString& featureId);
+    /// The feature that has the keyboard focus in the browser, or an empty string.
+    [[nodiscard]] QString FocusedFeature() const;
+    void UpdateBodyCount(int count);
+
+    // Mouse, keyboard and tools over the 3D view
+    void BuildNavigationBar();
+    void BuildMiniToolbar();
+    void ShowMiniToolbar();
+    void ShowMarkingMenu(const QPoint& at);
+    void UpdateNavigationButtons(viewport::NavigationTool tool);
+    /// True when the key was used, for example F2 to pan while it is held.
+    bool HandleViewKey(const QKeyEvent* event, bool pressed);
+    /// Runs a "view." command. False when there is no such command.
+    bool RunViewCommand(const std::string& id);
+    void RunCommand(const std::string& id);
+    void BuildCommandSearch(QLineEdit* search);
+    [[nodiscard]] static QString CommandLabel(const QString& commandId);
+    /// A ribbon button for a registry command, with its icon and shortcut.
+    [[nodiscard]] RibbonItem CommandItem(const char* name, const QString& text, const char* commandId,
+                                         const QString& tip = {});
+    /// The name of the command with its shortcut.
+    [[nodiscard]] static QString CommandTip(const QString& commandId);
+
+    void ShowSelection(const viewport::SelectionInfo& selection);
+    [[nodiscard]] QString SelectionText() const;
+    /// The selected faces or edges on the body that was picked last.
+    [[nodiscard]] std::vector<std::string> SelectedIds() const;
+    /// The feature that made the selected face or edge and that has values to edit.
+    [[nodiscard]] QString FeatureOfSelection() const;
+    /// Adds a line to the panel that asks for faces, edges or a body, and lets clicks pick only
+    /// those while the panel is open.
+    void AddPick(ParameterDialog& dialog, viewport::SelectionKind kind, const QString& label,
+                 const QString& request, bool many);
 
     // Every modeling command goes through these, so that success is only reported for a change
     // that the document has committed.
@@ -95,9 +156,13 @@ private:
     bool Commit(const document::FeatureNode& feature, const QString& success);
     bool Report(const document::CommandResult& result, const QString& success);
     void Refuse(const QString& reason);
-    /// False, with `request` shown, unless something of this kind is selected.
+    /// Shows a message over the view for a few seconds.
+    void ShowError(const QString& message);
+    void ClearError();
+    /// Asks for something of this kind with `request`, unless it is selected already. False when
+    /// the user cancels.
     bool RequireSelection(viewport::SelectionKind kind, const QString& request);
-    /// The selected body, or the only one there is. Shows `request` when neither exists.
+    /// The selected body, or the only one there is, or else one that the user picks.
     std::optional<std::string> TargetBody(const QString& request);
     /// False, with a message, while the document has no body.
     bool RequireBodies();
@@ -176,6 +241,11 @@ private:
     void OnHoleWizard();
     void OnShellSelected();
     void OnDeleteFaceHeal();
+    void OnEditFeature();
+    void OnMeasure();
+    void OnValidate();
+    void OnShowShortcuts();
+    void OnShowAppearanceStudio();
     void OnShowParameterTable();
     void OnPushPullSelected();
     void OnFilletSelected();
@@ -192,6 +262,10 @@ private:
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
 
     void OnStartFaceSketch();
+    /// Starts a sketch on the YZ, XZ or XY plane.
+    void StartSketchOnPlane(int plane);
+    /// Opens a new sketch on the face or plane that `place` names.
+    void PlaceSketch(document::FeatureNode place);
     void EditSketch(const std::string& featureId);
     void OpenSketch(const document::FeatureNode& place, document::SketchData contents);
     /// Puts the sketch into the document and closes it. False when the document refused it, and
@@ -232,18 +306,25 @@ private:
 
 protected:
     void showEvent(QShowEvent* event) override;
-    void resizeEvent(QResizeEvent* event) override;
     bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     document::ICommandSession& session_;
     viewport::ViewportWidget* viewport_ = nullptr;
-    viewport::SelectionInfo selection_;
+    viewport::SelectionInfo selection_;                 // Picked last
+    std::vector<viewport::SelectionInfo> selectedItems_; // Everything that is selected
+    bool pickedByMouse_ = false;                         // The next selection comes from a click.
+    QString lastCommand_;                                // For "Repeat"
     QWidget* viewportHost_ = nullptr;
     QVBoxLayout* viewportLayout_ = nullptr;
     ViewCubeWidget* viewCube_ = nullptr;
     QWidget* navBar_ = nullptr;
+    std::vector<std::pair<viewport::NavigationTool, QToolButton*>> navButtons_;
+    QFrame* miniToolbar_ = nullptr;
+    std::vector<std::pair<viewport::SelectionKind, QToolButton*>> miniButtons_;
+    QWidget* homePage_ = nullptr;
+    QListWidget* recentFiles_ = nullptr;
     MarkingMenuWidget* markingMenu_ = nullptr;
 
     SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
@@ -256,7 +337,11 @@ private:
 
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;
+    QDockWidget* browserDock_ = nullptr;
+    QToolButton* homeTab_ = nullptr;
     QToolButton* activeDocTab_ = nullptr;
+    QLabel* titleLabel_ = nullptr;
+    QComboBox* filterChoice_ = nullptr; // Entries in the order of SelectionFilter
     QComboBox* materialCombo_ = nullptr;
     QComboBox* appearanceCombo_ = nullptr;
     QString activeMaterialName_ = QStringLiteral("Generic");
@@ -271,12 +356,9 @@ private:
     QString savedAppearanceId_;
     std::vector<QAction*> sketchShortcuts_; // Active only while sketching
     std::vector<QAction*> modelShortcuts_;  // Active only while not sketching
-    QLabel* selectionLabel_ = nullptr;
-    QLabel* metricsLabel_ = nullptr;
     QLabel* errorLabel_ = nullptr;
-    QDoubleSpinBox* offsetSpin_ = nullptr;
-    QDoubleSpinBox* filletSpin_ = nullptr;
-    QDoubleSpinBox* chamferSpin_ = nullptr;
+    QTimer* errorTimer_ = nullptr;
+    QLabel* bodyCountLabel_ = nullptr;
     QLabel* dofStatusLabel_ = nullptr;
     bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;

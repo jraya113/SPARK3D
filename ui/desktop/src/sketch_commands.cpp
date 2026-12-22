@@ -104,6 +104,16 @@ void DesktopWorkspace::OnStartFaceSketch() {
             place.referenceFeatureId = base->currentData().toString().toStdString();
         }
     }
+    PlaceSketch(place);
+}
+
+void DesktopWorkspace::StartSketchOnPlane(int plane) {
+    auto place = NewFeature(document::FeatureType::Sketch, "Sketch");
+    place.parameters[document::param::kPlane] = plane;
+    PlaceSketch(place);
+}
+
+void DesktopWorkspace::PlaceSketch(document::FeatureNode place) {
     const auto plane = session_.PlaneForSketch(place);
     if (!plane) {
         Refuse(QString::fromStdString(plane.error));
@@ -126,16 +136,14 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         sketchCanvas_ = new SketchCanvas(viewportHost_);
         viewportLayout_->addWidget(sketchCanvas_);
         connect(sketchCanvas_, &SketchCanvas::Changed, this, [this]() {
-            errorLabel_->clear();
+            ClearError();
             UpdateSketchDofStatus();
             UpdateDocumentTitle();
         });
         connect(sketchCanvas_, &SketchCanvas::ToolChanged, this, &DesktopWorkspace::UpdateSketchButtons);
         connect(sketchCanvas_, &SketchCanvas::Message, this, &DesktopWorkspace::StatusMessage);
         connect(sketchCanvas_, &SketchCanvas::DimensionActivated, this, &DesktopWorkspace::OnEditDimension);
-        connect(sketchCanvas_, &SketchCanvas::MenuRequested, this, [this](const QPoint& at) {
-            markingMenu_->ShowAt(at, shell::SelectionContext::None, shell::WorkbenchContext::ActiveSketch);
-        });
+        connect(sketchCanvas_, &SketchCanvas::MenuRequested, this, &DesktopWorkspace::ShowMarkingMenu);
     }
     openSketch_ = place;
 
@@ -206,6 +214,10 @@ void DesktopWorkspace::OnCancelSketch() {
 }
 
 void DesktopWorkspace::OnSketchEscape() {
+    if (auto* panel = ParameterDialog::Current()) {
+        panel->reject();
+        return;
+    }
     if (inSketch_ && !sketchCanvas_->CancelTool()) {
         OnFinishSketch();
     }
@@ -238,7 +250,7 @@ void DesktopWorkspace::FitSketch() {
 void DesktopWorkspace::UpdateSketchDofStatus() {
     const auto& status = sketchCanvas_->Editor().Status();
     if (sketchCanvas_->Editor().Data().points.empty()) {
-        dofStatusLabel_->setText(tr("Sketch DOF: —"));
+        dofStatusLabel_->clear();
         return;
     }
     dofStatusLabel_->setText(tr("Sketch DOF: %1 (%2)")
