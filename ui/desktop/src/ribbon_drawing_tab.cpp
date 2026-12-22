@@ -1,6 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "file_path.hpp"
+#include "picked_file.hpp"
 #include "ribbon_builder.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -166,7 +166,9 @@ void DesktopWorkspace::BuildDrawingTab() {
             Refuse(QString::fromStdString(drawing.error));
             return;
         }
-        ReportFile(io::IoPipeline::ExportMultiSheetPdf2D(drawing.value, ToPath(file)),
+        ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
+                       return io::IoPipeline::ExportMultiSheetPdf2D(drawing.value, path);
+                   }),
                    tr("Exported drawing: %1").arg(file));
 #else
         emit StatusMessage(tr("IO module unavailable."));

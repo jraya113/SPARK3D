@@ -1,6 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "file_path.hpp"
+#include "picked_file.hpp"
 #include "ribbon_builder.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -144,9 +144,11 @@ void DesktopWorkspace::OnPublishHtml() {
         return;
     }
     const auto title = QFileInfo(file).completeBaseName().toStdString();
-    ReportFile(presentation::PresentationEngine::ExportInteractiveHtml(
-                   WorkInstructions(session_, title, activeMaterialName_.toStdString()),
-                   AssemblyOf(session_, title), ToPath(file)),
+    ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
+                   return presentation::PresentationEngine::ExportInteractiveHtml(
+                       WorkInstructions(session_, title, activeMaterialName_.toStdString()),
+                       AssemblyOf(session_, title), path);
+               }),
                tr("Exported HTML manual: %1").arg(file));
 #else
     Refuse(tr("Presentation module not enabled in this build."));
@@ -164,8 +166,10 @@ void DesktopWorkspace::OnPublishPdf() {
         return;
     }
     const auto title = QFileInfo(file).completeBaseName().toStdString();
-    ReportFile(presentation::PresentationEngine::ExportWorkInstructionPdf(
-                   WorkInstructions(session_, title, activeMaterialName_.toStdString()), ToPath(file)),
+    ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
+                   return presentation::PresentationEngine::ExportWorkInstructionPdf(
+                       WorkInstructions(session_, title, activeMaterialName_.toStdString()), path);
+               }),
                tr("Exported PDF work instructions: %1").arg(file));
 #else
     Refuse(tr("Presentation module not enabled in this build."));

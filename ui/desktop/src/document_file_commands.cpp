@@ -1,7 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "file_path.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "spark3d/document/document_file.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -154,7 +154,8 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     auto state = session_.ExportState();
     state.properties[kMaterial] = activeMaterialName_.toStdString();
     state.properties[kAppearance] = activeAppearanceId_.toStdString();
-    const auto saved = document::SaveDocument(state, ToPath(file));
+    const auto saved = WritePickedFile(
+        file, [&state](const std::filesystem::path& path) { return document::SaveDocument(state, path); });
     if (!saved) {
         const QString reason = QString::fromStdString(saved.error);
         Refuse(reason);
@@ -188,7 +189,9 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     const QFileInfo info(file);
     const bool isOwn = info.suffix().compare(QStringLiteral("spark3d"), Qt::CaseInsensitive) == 0;
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto state = isOwn ? document::LoadDocument(ToPath(file)) : ImportFile(file);
+    const PickedFile picked(file);
+    const auto state = isOwn ? document::LoadDocument(ToPath(picked.ReadablePath()))
+                             : ImportFile(picked.ReadablePath());
     const auto loaded = state ? session_.LoadState(state.value) : document::CommandResult::Failure("Open", state.error);
     QGuiApplication::restoreOverrideCursor();
     if (!loaded.ok) {

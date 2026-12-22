@@ -1,8 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
@@ -65,7 +65,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     qat->setMovable(false);
     qat->setFloatable(false);
 
-    const auto addButton = [this, qat](const char* name, const char* icon, const QString& tip) {
+    const auto addButton = [qat](const char* name, const char* icon, const QString& tip) {
         auto* button = new QToolButton(qat);
         button->setObjectName(QString::fromLatin1(name));
         button->setToolTip(tip);
@@ -464,7 +464,9 @@ void DesktopWorkspace::OnExportStl() {
         Refuse(QString::fromStdString(shape.error));
         return;
     }
-    ReportFile(io::IoPipeline::ExportStl(shape.value, ToPath(file), true),
+    ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
+                   return io::IoPipeline::ExportStl(shape.value, path, true);
+               }),
                tr("Exported %1 bodies to %2.").arg(session_.ListBodies().size()).arg(file));
 #else
     Refuse(tr("This build cannot export files."));
@@ -481,7 +483,9 @@ void DesktopWorkspace::OnExportStep() {
     if (file.isEmpty()) {
         return;
     }
-    ReportFile(io::IoPipeline::ExportStep(AssemblyOf(session_, "SPARK3D_Part"), ToPath(file)),
+    ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
+                   return io::IoPipeline::ExportStep(AssemblyOf(session_, "SPARK3D_Part"), path);
+               }),
                tr("Exported STEP: %1").arg(file));
 #else
     Refuse(tr("This build cannot export files."));

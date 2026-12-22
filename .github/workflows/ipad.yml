@@ -105,3 +105,35 @@ jobs:
         run: |
           cmake --preset "$PRESET"
           cmake --build "$BUILD_DIR" --config Release --target spark3d_app -- -quiet
+          app="$(find "$BUILD_DIR" -path '*${{ matrix.products }}/SPARK3D.app' -type d | head -n 1)"
+          [ -n "$app" ] || { echo "::error::The build made no SPARK3D.app"; exit 1; }
+          echo "APP=$app" >> "$GITHUB_ENV"
+          plutil -p "$app/Info.plist"
+          du -sh "$app"
+
+      # An .ipa is a zip file with the app in a folder named Payload. The person who installs it
+      # signs it with their own Apple account.
+      - name: Package the app
+        if: matrix.target == 'device'
+        run: |
+          mkdir -p Payload ipa
+          cp -R "$APP" Payload/
+          zip -qry ipa/SPARK3D-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.target == 'device'
+        with:
+          name: ipad-app-unsigned
+          path: ipa/*.ipa
+          if-no-files-found: error
+
+      - name: Start the app on a simulated iPad
+        if: matrix.target == 'simulator'
+        run: scripts/run_ipad_simulator.sh "$APP" screenshots
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.target == 'simulator'
+        with:
+          name: ipad-simulator
+          path: screenshots
+          if-no-files-found: ignore

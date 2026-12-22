@@ -45,11 +45,35 @@ if(ANDROID)
     endif()
 endif()
 
+if(IOS)
+    set(SPARK3D_IOS_TEAM_ID "" CACHE STRING "Apple team that signs the iPad app. Empty leaves it unsigned.")
+    set(_spark3d_ios_assets "${CMAKE_SOURCE_DIR}/ios/Assets.xcassets")
+    target_sources(spark3d_app PRIVATE "${_spark3d_ios_assets}")
+    set_source_files_properties("${_spark3d_ios_assets}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set(QT_NO_SET_DEFAULT_IOS_LAUNCH_SCREEN ON) # Info.plist asks for a plain one, without Qt's text.
+    set_target_properties(spark3d_app PROPERTIES
+        MACOSX_BUNDLE ON
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/ios/Info.plist.in"
+        MACOSX_BUNDLE_GUI_IDENTIFIER org.spark3d.app
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        # The QML files belong to the tablet library, but Qt only looks in this folder for imports.
+        QT_QML_IMPORT_SCANNER_EXTRA_ROOT_PATHS "${CMAKE_SOURCE_DIR}/ui/tablet/qml"
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER org.spark3d.app
+        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY 2 # iPad only
+        XCODE_ATTRIBUTE_DEVELOPMENT_TEAM "${SPARK3D_IOS_TEAM_ID}"
+    )
+    if(NOT SPARK3D_IOS_TEAM_ID)
+        set_target_properties(spark3d_app PROPERTIES XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
+    endif()
+endif()
+
 if(TARGET spark3d::cloud)
     target_compile_definitions(spark3d_app PRIVATE SPARK3D_HAS_CLOUD=1)
     target_link_libraries(spark3d_app PRIVATE spark3d::cloud)
 endif()
 
-if(ANDROID OR SPARK3D_DEFAULT_TABLET_MODE)
+if(SPARK3D_MOBILE OR SPARK3D_DEFAULT_TABLET_MODE)
     target_compile_definitions(spark3d_app PRIVATE SPARK3D_DEFAULT_TABLET_MODE=1)
 endif()

@@ -13,11 +13,11 @@ namespace spark3d::ui::tablet {
 /// Which 3D view the tablet workspace shows.
 enum class TabletView {
     SharedWidget, // The ViewportWidget it shares with the desktop, under a QML overlay
-    QuickItem,    // A QuickVtkViewport inside the QML scene, as on Android
+    QuickItem,    // A QuickVtkViewport inside the QML scene, as on Android and iPad
 };
 
 [[nodiscard]] constexpr TabletView DefaultTabletView() noexcept {
-#if defined(__ANDROID__) || defined(SPARK3D_USE_QUICK_VTK_VIEWPORT)
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS) || defined(SPARK3D_USE_QUICK_VTK_VIEWPORT)
     return TabletView::QuickItem;
 #else
     return TabletView::SharedWidget;
