@@ -15,8 +15,12 @@ runtime="$(xcrun simctl list runtimes --json |
   jq -r '[.runtimes[] | select(.isAvailable and .platform == "iOS")]
     | sort_by(.version | split(".") | map(tonumber)) | .[0].identifier')"
 types=com.apple.CoreSimulator.SimDeviceType
-device="$(xcrun simctl create spark3d-old "$types.iPad--6th-generation-" "$runtime" 2> /dev/null ||
-  xcrun simctl create spark3d "$types.iPad-10th-generation" "$runtime")"
+# A failed "simctl create" still prints a device id, so ask the system what it supports first.
+model="$types.iPad--6th-generation-"
+xcrun simctl list runtimes --json | jq -e --arg runtime "$runtime" --arg model "$model" \
+  '.runtimes[] | select(.identifier == $runtime) | .supportedDeviceTypes
+    | any(.identifier == $model)' > /dev/null || model="$types.iPad-10th-generation"
+device="$(xcrun simctl create spark3d "$model" "$runtime")"
 echo "Simulated iPad: $(xcrun simctl list devices | grep "$device") on $runtime"
 
 xcrun simctl boot "$device"
