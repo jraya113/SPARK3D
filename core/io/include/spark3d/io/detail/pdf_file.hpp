@@ -15,13 +15,16 @@ namespace spark3d::io::detail {
     if (HPDF_SaveToStream(pdf) != HPDF_OK || HPDF_ResetStream(pdf) != HPDF_OK) {
         return false;
     }
+    // HPDF_ReadFromStream returns this with the last bytes. hpdf.h declares HPDF_STREAM_EOF on
+    // some platforms only, not on Windows.
+    constexpr HPDF_STATUS kStreamEnd = 0x1058;
     std::ofstream ofs(path, std::ios::binary);
     std::array<HPDF_BYTE, 65536> buffer{};
     HPDF_UINT32 remaining = HPDF_GetStreamSize(pdf);
     while (ofs && remaining > 0) {
         HPDF_UINT32 size = std::min(remaining, static_cast<HPDF_UINT32>(buffer.size()));
         const HPDF_STATUS status = HPDF_ReadFromStream(pdf, buffer.data(), &size);
-        if ((status != HPDF_OK && status != HPDF_STREAM_EOF) || size == 0) {
+        if ((status != HPDF_OK && status != kStreamEnd) || size == 0) {
             return false;
         }
         ofs.write(reinterpret_cast<const char*>(buffer.data()), static_cast<std::streamsize>(size));

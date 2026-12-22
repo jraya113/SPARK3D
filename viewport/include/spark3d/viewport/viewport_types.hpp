@@ -2,7 +2,6 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 
-#include <QString>
 #include <array>
 #include <string>
 
@@ -15,6 +14,8 @@ struct CameraState {
     double parallelScale = 100.0;
     double viewAngle = 30.0;
     bool parallelProjection = false;
+
+    friend bool operator==(const CameraState&, const CameraState&) = default;
 };
 
 enum class StandardView {
@@ -40,6 +41,8 @@ struct SelectionInfo {
     std::string subId;     // Stable face/edge string ID (e.g. "body_1/face/0")
     int occtIndex = -1;    // 0-based TopExp index
     std::string label;
+
+    friend bool operator==(const SelectionInfo&, const SelectionInfo&) = default;
 };
 
 enum class DisplayMode {
