@@ -1,0 +1,54 @@
+{
+  "name": "Peregrine",
+  "kind": "multirotor",
+  "summary": "A drone with four wings that stands on its tail, takes off like a quadcopter and then flies nose first.",
+  "author": "Quality3Ds",
+  "source": "https://github.com/Bennyco86/peregrine-vtol",
+  "revision": "0811f5697cf9a80d27853412157da663791328c1",
+  "license": "CC-BY-SA-4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/legalcode",
+  "changes": "None. The file is the assembly without vendor parts from cad/step.",
+  "notes": "The frame is the work of its author. The motor, propeller, battery and masses are typical values that SPARK3D adds for the flight, not measurements. SPARK3D flies it standing up only. The masses of the printed parts assume solid ASA plastic.",
+  "forward": "-z",
+  "up": "+y",
+  "parts": [{"name": "Assembly", "file": "peregrine.step"}],
+  "masses": [
+    {"name": "Body", "g": 317, "at": [0, 139, 0], "sizeMm": [100, 245, 100]},
+    {"name": "Tail cap", "g": 82, "at": [0, 21, 0], "sizeMm": [96, 42, 96]},
+    {"name": "Nose", "g": 62, "at": [0, 305, 0], "sizeMm": [90, 85, 90]},
+    {"name": "Tray", "g": 68, "at": [0, 189, -18], "sizeMm": [80, 255, 5]},
+    {"name": "Wing", "g": 117, "at": [85, 111, 85], "sizeMm": [70, 80, 70]},
+    {"name": "Wing", "g": 117, "at": [85, 111, -85], "sizeMm": [70, 80, 70]},
+    {"name": "Wing", "g": 117, "at": [-85, 111, 85], "sizeMm": [70, 80, 70]},
+    {"name": "Wing", "g": 117, "at": [-85, 111, -85], "sizeMm": [70, 80, 70]},
+    {"name": "Spike", "g": 29, "at": [134.35, 90, 134.35], "sizeMm": [15, 83, 15]},
+    {"name": "Spike", "g": 29, "at": [134.35, 90, -134.35], "sizeMm": [15, 83, 15]},
+    {"name": "Spike", "g": 29, "at": [-134.35, 90, 134.35], "sizeMm": [15, 83, 15]},
+    {"name": "Spike", "g": 29, "at": [-134.35, 90, -134.35], "sizeMm": [15, 83, 15]},
+    {"name": "Motor and propeller", "g": 68, "at": [134.35, 154, -134.35], "sizeMm": [34, 36, 34]},
+    {"name": "Motor and propeller", "g": 68, "at": [-134.35, 154, -134.35], "sizeMm": [34, 36, 34]},
+    {"name": "Motor and propeller", "g": 68, "at": [-134.35, 154, 134.35], "sizeMm": [34, 36, 34]},
+    {"name": "Motor and propeller", "g": 68, "at": [134.35, 154, 134.35], "sizeMm": [34, 36, 34]},
+    {"name": "Battery", "g": 340, "at": [0, 206, 9.5], "sizeMm": [35, 108, 55]},
+    {"name": "Flight and speed controller", "g": 35, "at": [0, 120, 0], "sizeMm": [40, 15, 40]},
+    {"name": "Video, camera and GPS", "g": 55, "at": [0, 290, 0], "sizeMm": [30, 40, 30]},
+    {"name": "Wires and screws", "g": 90, "at": [0, 150, 0], "sizeMm": [120, 150, 120]}
+  ],
+  "motors": [
+    {"at": [134.35, 166, -134.35], "clockwise": false},
+    {"at": [-134.35, 166, -134.35], "clockwise": true},
+    {"at": [-134.35, 166, 134.35], "clockwise": false},
+    {"at": [134.35, 166, 134.35], "clockwise": true}
+  ],
+  "drive": {
+    "motor": {"turnsPerVolt": 1300, "resistanceOhm": 0.05, "noLoadCurrentA": 1.5, "maxCurrentA": 50},
+    "propeller": {
+      "diameterMm": 178,
+      "points": [[0, 0.15, 0.085], [0.3, 0.12, 0.08], [0.6, 0.07, 0.06], [0.8, 0.02, 0.035], [0.9, -0.01, 0.015]]
+    },
+    "battery": {"cells": 6, "cellVoltage": 3.7, "capacityMah": 2200, "resistanceOhm": 0.02, "usablePart": 0.8}
+  },
+  "rotorInertiaKgM2": 2.2e-05,
+  "bodyDragMm2": 40000,
+  "otherPowerW": 15
+}

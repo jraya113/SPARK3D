@@ -7,11 +7,16 @@
         <file alias="images/force-panel.png">manual/images/force-panel.png</file>
         <file alias="images/history-rolled-back.png">manual/images/history-rolled-back.png</file>
         <file alias="images/marking-menu.png">manual/images/marking-menu.png</file>
+        <file alias="images/annotations.png">manual/images/annotations.png</file>
+        <file alias="images/stack-up.png">manual/images/stack-up.png</file>
         <file alias="images/render-tab.png">manual/images/render-tab.png</file>
         <file alias="images/sheet-metal.png">manual/images/sheet-metal.png</file>
         <file alias="images/materials.png">manual/images/materials.png</file>
         <file alias="images/sketch.png">manual/images/sketch.png</file>
         <file alias="images/stress-result.png">manual/images/stress-result.png</file>
+        <file alias="images/airplane-flight.png">manual/images/airplane-flight.png</file>
+        <file alias="images/drone-analysis.png">manual/images/drone-analysis.png</file>
+        <file alias="images/new-drone.png">manual/images/new-drone.png</file>
         <file alias="images/flow-lines.png">manual/images/flow-lines.png</file>
         <file alias="images/tablet-mode.png">manual/images/tablet-mode.png</file>
     </qresource>

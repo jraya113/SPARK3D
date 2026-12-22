@@ -1,5 +1,7 @@
 #include "component_models.hpp"
 
+#include "loads.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -21,12 +23,6 @@ bool Contains(const std::string& text, std::string_view part) {
 
 bool ContainsAny(const std::string& text, std::initializer_list<std::string_view> parts) {
     return std::ranges::any_of(parts, [&text](std::string_view part) { return Contains(text, part); });
-}
-
-/// The letters at the start of a reference: "R" for "R12".
-std::string Prefix(const std::string& reference) {
-    const auto end = std::ranges::find_if_not(reference, [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); });
-    return Upper(std::string(reference.begin(), end));
 }
 
 const Pin* FindPin(const Component& component, std::initializer_list<std::string_view> names) {
@@ -230,6 +226,7 @@ ModelOutput Diode(const Component& c, const std::string& id, const std::function
     part.current = "@d" + id + "[id]";
     part.limit = limit;
     part.limitOf = limit > 0.0 ? CircuitPart::Limit::Current : CircuitPart::Limit::None;
+    part.shows = kind == "LED" ? CircuitPart::Shows::Led : CircuitPart::Shows::Nothing;
     out.parts.push_back(std::move(part));
     return out;
 }
@@ -427,22 +424,6 @@ ModelOutput OperationalAmplifier(const Component& c, const std::string& id, cons
     return out;
 }
 
-ModelOutput Potentiometer(const Component& c, const std::string& id, const std::function<std::string(const Pin&)>& node) {
-    const Pin* first = PinNumber(c, "1");
-    const Pin* wiper = PinNumber(c, "2");
-    const Pin* last = PinNumber(c, "3");
-    const auto value = ParseQuantity(c.value);
-    if (!first || !wiper || !last || !value || *value <= 0.0) {
-        return NoModel("Its value or its pins could not be read");
-    }
-    ModelOutput out;
-    out.assumptions.push_back(c.reference + " is set to its middle position.");
-    const std::string half = SpiceNumber(*value / 2.0);
-    out.lines.push_back("r" + id + "a " + node(*first) + " " + node(*wiper) + " " + half);
-    out.lines.push_back("r" + id + "b " + node(*wiper) + " " + node(*last) + " " + half);
-    return out;
-}
-
 ModelOutput Battery(const Component& c, const std::string& id, const std::function<std::string(const Pin&)>& node) {
     const Pin* plus = FindPin(c, {"+", "PLUS", "POS"});
     const Pin* minus = FindPin(c, {"-", "MINUS", "NEG"});
@@ -470,6 +451,11 @@ ModelOutput Battery(const Component& c, const std::string& id, const std::functi
 
 } // namespace
 
+std::string Prefix(const std::string& reference) {
+    const auto end = std::ranges::find_if_not(reference, [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); });
+    return Upper(std::string(reference.begin(), end));
+}
+
 std::string Upper(std::string text) {
     std::ranges::transform(text, text.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
     return text;
@@ -491,11 +477,20 @@ const Pin* RegulatorOutput(const Component& component) {
     return prefix == "U" || prefix == "IC" ? FindRegulator(component).out : nullptr;
 }
 
-ModelOutput ModelComponent(const Component& c, const std::string& id, const std::function<std::string(const Pin&)>& node) {
+bool IsBattery(const Component& component) {
+    const std::string prefix = Prefix(component.reference);
+    return prefix == "BT" || prefix == "BAT";
+}
+
+ModelOutput ModelComponent(const Component& c, const std::string& id, const std::function<std::string(const Pin&)>& node,
+                           const Operation* operation) {
     const std::string prefix = Prefix(c.reference);
     const std::string value = Upper(c.value);
     if (value == "DNP" || value == "DNF" || Contains(value, "DNP")) {
         return NoModel("It is marked as not fitted");
+    }
+    if (auto load = ModelLoad(c, id, node, operation)) {
+        return std::move(*load);
     }
     if (prefix == "R") {
         return TwoPins(c, id, node, 'r');
@@ -513,9 +508,9 @@ ModelOutput ModelComponent(const Component& c, const std::string& id, const std:
         return Transistor(c, id, node);
     }
     if (prefix == "RV" || prefix == "VR") {
-        return Potentiometer(c, id, node);
+        return ModelPotentiometer(c, id, node, operation ? operation->position : 0.5);
     }
-    if (prefix == "BT" || prefix == "BAT") {
+    if (IsBattery(c)) {
         return Battery(c, id, node);
     }
     if (prefix == "FB" || prefix == "F") {
@@ -525,9 +520,6 @@ ModelOutput ModelComponent(const Component& c, const std::string& id, const std:
         ModelOutput out;
         out.lines.push_back("r" + id + " " + node(c.pins.front()) + " " + node(c.pins.back()) + " 0.05");
         return out;
-    }
-    if (prefix == "SW" || prefix == "S" || prefix == "JP" || prefix == "K") {
-        return NoModel("Switches, jumpers and relays are taken as open");
     }
     if (prefix == "U" || prefix == "IC") {
         if (const auto regulator = FindRegulator(c); regulator.in) {

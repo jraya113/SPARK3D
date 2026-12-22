@@ -350,7 +350,7 @@ void DesktopWorkspace::OnShowConfigurations() {
                 return tr("It has no bodies.");
             }
             if (ending == QLatin1String("step")) {
-                written = io::IoPipeline::ExportStep(AssemblyOf(part, name.toStdString()), file);
+                written = io::IoPipeline::ExportStep(AnnotatedAssemblyOf(part, name.toStdString()), file);
             } else if (ending == QLatin1String("3mf")) {
                 written = io::IoPipeline::Export3mf(AssemblyOf(part, name.toStdString()), file);
             } else if (ending == QLatin1String("stl")) {

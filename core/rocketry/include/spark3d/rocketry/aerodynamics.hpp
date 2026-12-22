@@ -1,0 +1,112 @@
+#pragma once
+
+#include "spark3d/rocketry/atmosphere.hpp"
+#include "spark3d/rocketry/rocket_design.hpp"
+
+#include <vector>
+
+namespace spark3d::rocketry {
+
+/// Drag coefficients, all for the area `RocketAerodynamics::ReferenceArea`.
+struct DragCoefficients {
+    double friction = 0.0;
+    double pressure = 0.0; ///< Nose, shoulders, fin edges and launch lugs.
+    double base = 0.0;     ///< The low pressure behind the tail.
+
+    [[nodiscard]] double Total() const { return friction + pressure + base; }
+};
+
+/// How strongly the air turns a tilted rocket back.
+struct NormalForce {
+    /// Sideways force coefficient per radian of tilt.
+    double slope = 0.0;
+    /// Center of pressure, from the nose tip.
+    double centerOfPressure = 0.0;
+};
+
+/// Drag and stability of a rocket, by the Barrowman method with the extensions of OpenRocket.
+///
+/// The formulas follow OpenRocket 24.12 (GPL-3.0-or-later, https://openrocket.info) and its
+/// technical documentation by S. Niskanen. They are meant for slender rockets at small tilt.
+/// Above about Mach 0.9 the results are less certain, and body pieces keep the values they have
+/// below the speed of sound for the center of pressure.
+class RocketAerodynamics {
+public:
+    /// The design must have no `Problems()`.
+    explicit RocketAerodynamics(const RocketDesign& design);
+
+    /// Cross section of the thickest part of the body.
+    [[nodiscard]] double ReferenceArea() const { return referenceArea_; }
+    [[nodiscard]] double ReferenceDiameter() const { return referenceDiameter_; }
+
+    [[nodiscard]] DragCoefficients Drag(double speed, const Air& air) const;
+
+    /// `tilt` is the angle between the rocket and the airflow, in radians.
+    ///
+    /// With three or more fins in a set, the force is the same in every direction. One or two fins
+    /// count for the wind direction that is worst: in front they make the rocket less stable, and
+    /// at the back they do nothing.
+    [[nodiscard]] NormalForce Normal(double mach, double tilt = 0.0) const;
+
+    /// How strongly the air resists turning about a point `around` from the nose tip, in square
+    /// meters. A rocket that turns at `rate` (radians per second) in air that passes at `speed`
+    /// feels the moment -q * ReferenceArea() * TurnDamping() * rate / speed. Leaves out the same
+    /// fins as `Normal`.
+    [[nodiscard]] double TurnDamping(double mach, double around) const;
+
+private:
+    struct Point {
+        double mach;
+        double value;
+    };
+    struct Section {
+        double start = 0.0;
+        double length = 0.0;
+        double foreRadius = 0.0;
+        double aftRadius = 0.0;
+        double wetArea = 0.0;
+        double planformArea = 0.0;
+        double planformCenter = 0.0; ///< From the nose tip.
+        double slope = 0.0;          ///< Of the normal force.
+        double center = 0.0;         ///< Center of pressure, from the nose tip.
+        /// Pressure drag of a widening piece against Mach, for its own front area.
+        std::vector<Point> noseDrag;
+    };
+    struct Fins {
+        int count = 0;
+        double interference = 1.0;
+        double position = 0.0;
+        double bodyRadius = 0.0;
+        double thickness = 0.0;
+        FinCrossSection crossSection = FinCrossSection::Square;
+        double span = 0.0;
+        double area = 0.0;
+        double aspectRatio = 0.0;
+        double meanChord = 0.0;
+        double meanChordLead = 0.0;
+        double cosMiddleSweep = 1.0;
+        double cosLeadSweep = 1.0;
+    };
+
+    static double Interpolate(const std::vector<Point>& table, double mach);
+    static std::vector<Point> NoseDragTable(const BodySection& section);
+    static double FinSlope(const Fins& fins, double mach, double tilt);
+    static double FinCenter(const Fins& fins, double mach);
+
+    std::vector<Section> sections_;
+    std::vector<Fins> fins_;
+    std::vector<LaunchLug> lugs_;
+    double referenceArea_ = 0.0;
+    double referenceDiameter_ = 0.0;
+    double length_ = 0.0;       ///< From the nose tip to the last body piece or fin.
+    double bodyLength_ = 0.0;
+    double roughness_ = 0.0;
+};
+
+/// Distance from the center of gravity back to the center of pressure, in body diameters.
+/// Negative when the rocket is unstable. 1 to 2 is the usual aim.
+[[nodiscard]] double StabilityMargin(const RocketAerodynamics& aerodynamics,
+                                     double centerOfGravity,
+                                     double mach = 0.3);
+
+} // namespace spark3d::rocketry

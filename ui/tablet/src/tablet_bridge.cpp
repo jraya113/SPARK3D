@@ -7,6 +7,7 @@
 #include "spark3d/ui/help/manual.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
 #include "spark3d/ui/tablet/touch_sizes.hpp"
+#include "spark3d/viewport/exploded_view.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
 #if defined(SPARK3D_HAS_QUICK_VTK)
@@ -189,6 +190,13 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Pipe: return "pipe";
     case FeatureType::Harness: return "harness";
     case FeatureType::MoldSplit: return "mold";
+    case FeatureType::RocketNose: return "nose-cone";
+    case FeatureType::RocketTube: return "body-tube";
+    case FeatureType::RocketTransition: return "rocket-transition";
+    case FeatureType::RocketFins: return "rocket-fins";
+    case FeatureType::RocketMotorMount: return "motor-mount";
+    case FeatureType::RocketLug: return "launch-lug";
+    case FeatureType::RocketLoad: return "parachute";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
     case FeatureType::Constraint: return "constrain";
@@ -291,6 +299,10 @@ double RoundToStep(double value, double mmPerPixel) {
     return std::round(value / step) * step;
 }
 
+// In the order of shell::RenderPanel and shell::HostControl::Kind
+constexpr const char* kRenderPanels[] = {"materials", "lighting", "background", "camera", "picture"};
+constexpr const char* kControlKinds[] = {"text", "choice", "number", "slider", "switch", "color", "button"};
+
 const std::map<QString, shell::SheetAction>& SheetActions() {
     static const std::map<QString, shell::SheetAction> actions{{QStringLiteral("tablet.drawing"), shell::SheetAction::Open},
                                                                {QStringLiteral("tablet.drawing_done"), shell::SheetAction::Close},
@@ -307,10 +319,19 @@ TabletBridge::TabletBridge(document::ICommandSession& session, QObject* parent)
       session_(session),
       edit_(session),
       previewTimer_(new QTimer(this)),
-      helpTimer_(new QTimer(this)) {
+      helpTimer_(new QTimer(this)),
+      picturesTimer_(new QTimer(this)) {
     // A drag asks for more values than the model can be rebuilt for, so only the last one counts.
     previewTimer_->setSingleShot(true);
     connect(previewTimer_, &QTimer::timeout, this, &TabletBridge::ShowPendingValue);
+    // The pictures of the materials come one by one, and each time all of them are loaded again.
+    constexpr int kPicturesMs = 400;
+    picturesTimer_->setSingleShot(true);
+    picturesTimer_->setInterval(kPicturesMs);
+    connect(picturesTimer_, &QTimer::timeout, this, [this]() {
+        ++renderPictures_;
+        emit RenderPicturesUpdated();
+    });
     constexpr int kHelpGraceMs = 450;
     helpTimer_->setSingleShot(true);
     helpTimer_->setInterval(kHelpGraceMs);
@@ -322,6 +343,7 @@ void TabletBridge::SetHost(shell::WorkspaceHost* host) {
     emit HostUpdated();
     UpdateSketch();
     UpdateSheet();
+    UpdateRender(shell::RenderChange::State);
 }
 
 void TabletBridge::SetViewport(viewport::ViewportWidget* viewport) {
@@ -336,6 +358,23 @@ void TabletBridge::SetViewport(viewport::ViewportWidget* viewport) {
 
 void TabletBridge::SetQuickViewport(QuickVtkViewport* viewport) {
     quick_ = viewport;
+}
+
+void TabletBridge::SetViewOnly(bool viewOnly) {
+    viewOnly_ = viewOnly;
+}
+
+void TabletBridge::StartOver() {
+    pendingValue_.reset();
+    edit_.Cancel();
+    measuring_ = false;
+    lastTap_.reset();
+    hidden_.clear();
+    ClearSelection();
+    setSpread(0.0);
+    section_.reset();
+    ApplySection();
+    ApplyHidden();
 }
 
 void TabletBridge::SetShown(bool shown) {
@@ -456,6 +495,134 @@ void TabletBridge::UpdateSheet() {
     emit DocumentUpdated();
 }
 
+void TabletBridge::UpdateRender(shell::RenderChange what) {
+    const bool open = RenderOpen();
+    if (open != renderOpen_) {
+        renderOpen_ = open;
+        if (open && (!items_.empty() || !sketchId_.empty())) {
+            ClearSelection();
+        }
+        emit SketchUpdated(); // The picture covers everything else.
+        emit PageRedrawn();
+        emit DocumentUpdated();
+        UpdateRender(shell::RenderChange::Materials);
+        what = shell::RenderChange::State;
+    }
+    switch (what) {
+    case shell::RenderChange::State:
+        SetRenderPanel(renderPanel_);
+        emit RenderProgressed();
+        break;
+    case shell::RenderChange::Progress: emit RenderProgressed(); break;
+    case shell::RenderChange::Materials:
+        renderMaterials_ = host_ ? host_->RenderMaterials() : std::vector<shell::HostMaterial>{};
+        emit RenderMaterialsUpdated();
+        break;
+    case shell::RenderChange::Pictures:
+        if (!picturesTimer_->isActive()) {
+            picturesTimer_->start();
+        }
+        break;
+    case shell::RenderChange::Look: emit PageRedrawn(); break;
+    }
+}
+
+bool TabletBridge::RenderOpen() const {
+    return host_ && host_->RenderState().open;
+}
+
+QVariantMap TabletBridge::Render() const {
+    const auto state = host_ ? host_->RenderState() : shell::HostRenderState{};
+    return {{QStringLiteral("open"), state.open},
+            {QStringLiteral("canUndo"), state.canUndo},
+            {QStringLiteral("canRedo"), state.canRedo},
+            {QStringLiteral("material"), QString::fromStdString(state.material)}};
+}
+
+QVariantMap TabletBridge::RenderProgress() const {
+    const auto state = host_ ? host_->RenderState() : shell::HostRenderState{};
+    return {{QStringLiteral("text"), QString::fromStdString(state.progress)}, {QStringLiteral("saving"), state.saving}};
+}
+
+void TabletBridge::SetRenderPanel(const QString& name) {
+    renderPanel_ = name;
+    renderControls_.clear();
+    const auto found = std::find_if(std::begin(kRenderPanels), std::end(kRenderPanels),
+                                    [&name](const char* known) { return name == QLatin1String(known); });
+    if (host_ && found != std::end(kRenderPanels)) {
+        for (const auto& control : host_->RenderControls(static_cast<shell::RenderPanel>(found - std::begin(kRenderPanels)))) {
+            QStringList choices;
+            for (const auto& choice : control.choices) {
+                choices << QString::fromStdString(choice);
+            }
+            renderControls_ << QVariantMap{{QStringLiteral("kind"), QLatin1String(kControlKinds[static_cast<std::size_t>(control.kind)])},
+                                           {QStringLiteral("id"), QString::fromStdString(control.id)},
+                                           {QStringLiteral("label"), QString::fromStdString(control.label)},
+                                           {QStringLiteral("text"), QString::fromStdString(control.text)},
+                                           {QStringLiteral("value"), control.value},
+                                           {QStringLiteral("least"), control.least},
+                                           {QStringLiteral("most"), control.most},
+                                           {QStringLiteral("unit"), QString::fromStdString(control.unit)},
+                                           {QStringLiteral("choices"), choices},
+                                           {QStringLiteral("usable"), control.usable}};
+        }
+    }
+    emit RenderUpdated();
+}
+
+QVariantList TabletBridge::RenderMaterials() const {
+    QVariantList out;
+    for (const auto& material : renderMaterials_) {
+        out << QVariantMap{{QStringLiteral("id"), QString::fromStdString(material.id)},
+                           {QStringLiteral("name"), QString::fromStdString(material.name)}};
+    }
+    return out;
+}
+
+QImage TabletBridge::MaterialPicture(int index) const {
+    return host_ && index >= 0 && index < static_cast<int>(renderMaterials_.size())
+               ? host_->RenderMaterialPicture(renderMaterials_[static_cast<std::size_t>(index)].id)
+               : QImage();
+}
+
+void TabletBridge::setRenderControl(const QString& id, double value) {
+    for (const auto& entry : std::as_const(renderControls_)) {
+        const auto control = entry.toMap();
+        if (control.value(QStringLiteral("id")).toString() != id) {
+            continue;
+        }
+        const QString kind = control.value(QStringLiteral("kind")).toString();
+        if (kind == QLatin1String("choice") || kind == QLatin1String("button") || value < control.value(QStringLiteral("least")).toDouble()) {
+            // These may open a dialog.
+            WithHost([name = id.toStdString(), value](shell::WorkspaceHost& host) { host.SetRenderControl(name, value); });
+        } else if (host_) {
+            host_->SetRenderControl(id.toStdString(), value);
+        }
+        return;
+    }
+    if (host_) { // In another panel, such as Cancel
+        host_->SetRenderControl(id.toStdString(), value);
+    }
+}
+
+void TabletBridge::searchMaterials(const QString& text) {
+    if (host_) {
+        host_->SearchRenderMaterials(text.toStdString());
+    }
+}
+
+void TabletBridge::useMaterial(const QString& id) {
+    if (host_) {
+        host_->UseRenderMaterial(id.toStdString());
+    }
+}
+
+void TabletBridge::setRenderMargins(double left, double top, double right, double bottom) {
+    if (host_) {
+        host_->SetRenderMargins(left, top, right, bottom);
+    }
+}
+
 SelectionKind TabletBridge::Kind() const {
     return items_.empty() ? SelectionKind::None : items_.back().kind;
 }
@@ -493,10 +660,21 @@ QString TabletBridge::SelectionLabel() const {
     case SelectionKind::Edge:
         return count == 1 ? tr("Edge") : tr("%1 edges").arg(count);
     case SelectionKind::Body:
+        if (viewOnly_ && count == 1) {
+            for (const auto& body : session_.ListBodies()) {
+                if (body.id == items_.front().bodyId) {
+                    return QString::fromStdString(body.name.empty() ? body.id : body.name);
+                }
+            }
+        }
         return count == 1 ? tr("Body") : tr("%1 bodies").arg(count);
     case SelectionKind::None: break;
     }
     return {};
+}
+
+QString TabletBridge::SelectionBody() const {
+    return items_.size() == 1 ? QString::fromStdString(items_.front().bodyId) : QString();
 }
 
 QString TabletBridge::SelectionSize() const {
@@ -528,6 +706,13 @@ QVariantList TabletBridge::Actions() const {
     };
 
     if (measuring_ || PanelOpen()) {
+        return out;
+    }
+    if (viewOnly_) {
+        if (Kind() == SelectionKind::Body) {
+            own("tablet.isolate", tr("Isolate"), "isolate");
+            own("tablet.hide", tr("Hide"), "hide");
+        }
         return out;
     }
     if (!sketchId_.empty()) {
@@ -671,11 +856,11 @@ QVariantList TabletBridge::History() const {
 }
 
 bool TabletBridge::CanUndo() const {
-    return SheetOpen() ? host_->SheetState().canUndo : SketchOpen() || edit_.HasResult() || session_.CanUndo();
+    return RenderOpen() ? host_->RenderState().canUndo : SheetOpen() ? host_->SheetState().canUndo : SketchOpen() || edit_.HasResult() || session_.CanUndo();
 }
 
 bool TabletBridge::CanRedo() const {
-    return SheetOpen() ? host_->SheetState().canRedo : SketchOpen() || (!edit_.HasResult() && session_.CanRedo());
+    return RenderOpen() ? host_->RenderState().canRedo : SheetOpen() ? host_->SheetState().canRedo : SketchOpen() || (!edit_.HasResult() && session_.CanRedo());
 }
 
 QString TabletBridge::DisplayModeName() const {
@@ -688,7 +873,7 @@ QString TabletBridge::DisplayModeName() const {
 }
 
 bool TabletBridge::SketchOpen() const {
-    return host_ && host_->SketchState().open && !SheetOpen();
+    return host_ && host_->SketchState().open && !SheetOpen() && !RenderOpen();
 }
 
 bool TabletBridge::SheetOpen() const {
@@ -778,6 +963,11 @@ void TabletBridge::Picked(const viewport::SelectionInfo& item, double x, double 
     }
     if (measuring_) {
         PickedForMeasuring(item, twice);
+        return;
+    }
+    if (viewOnly_) {
+        const bool again = !twice && items_ == std::vector{item};
+        Select(item.kind == SelectionKind::None || again ? std::vector<viewport::SelectionInfo>{} : std::vector{item});
         return;
     }
     if (const auto sketch = twice ? std::string() : SketchAt(x, y, item); !sketch.empty()) {
@@ -881,7 +1071,7 @@ void TabletBridge::selectItem(const QString& id) {
     CommitEdit();
     if (session_.GetBodyShape(wanted)) {
         const viewport::SelectionInfo body{SelectionKind::Body, wanted, {}, -1, wanted};
-        if (PanelOpen()) {
+        if (PanelOpen() || viewOnly_) {
             Picked(body, 0.0, 0.0, false);
         } else {
             // The list picks bodies one after the other, like taps on the model.
@@ -907,7 +1097,7 @@ bool TabletBridge::CanOffset() const {
 
 void TabletBridge::StartDefaultEdit() {
     EditKind kind = EditKind::None;
-    if (measuring_ || PanelOpen() || Exploded()) {
+    if (viewOnly_ || measuring_ || PanelOpen() || Exploded()) {
         kind = EditKind::None;
     } else if (!sketchId_.empty()) {
         kind = EditKind::ExtrudeSketch;
@@ -1319,7 +1509,7 @@ void TabletBridge::PickAt(double x, double y, bool twice) {
             finishEdit();
         }
         // Once a body is selected, taps pick more bodies.
-        if (twice || (!measuring_ && Kind() == SelectionKind::Body)) {
+        if (twice || (!measuring_ && (viewOnly_ || Kind() == SelectionKind::Body))) {
             filter = SelectionFilter::Bodies;
         }
     }
@@ -1339,13 +1529,37 @@ constexpr double kDegreesPerPixel = 0.35;
 }
 
 void TabletBridge::orbit(double dx, double dy) {
-    if (!SheetOpen()) {
+    if (RenderOpen()) {
+        host_->TurnRender(dx, dy);
+    } else if (!SheetOpen()) {
         OnView([=](auto& view) { view.OrbitBy(-dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
     }
 }
 
 bool TabletBridge::Exploded() const {
-    return viewport_ && viewport_->ShowsExplodedView();
+    return spread_ > 0.0 || (viewport_ && viewport_->ShowsExplodedView());
+}
+
+void TabletBridge::setSpread(double percent) {
+    percent = std::max(0.0, percent);
+    if (percent == spread_) {
+        return;
+    }
+    const auto shifts = percent > 0.0 ? viewport::ExplodedShifts(session_, percent) : std::vector<viewport::BodyShift>{};
+    if (percent > 0.0 && shifts.empty()) {
+        ShowToast(tr("This model is a single part."));
+        return;
+    }
+    if (section_ && percent > 0.0) {
+        toggleSection(); // The plane belongs to the parts in their places.
+    }
+    spread_ = percent;
+    OnView([&shifts](auto& view) { view.SetExplodedView(shifts); });
+    if (shifts.empty()) {
+        fitAll(); // The parts need less room again.
+    }
+    emit SpreadUpdated();
+    emit HandleUpdated();
 }
 
 void TabletBridge::PutArrowsAway() {
@@ -1360,7 +1574,7 @@ void TabletBridge::grab(double x, double y) {
         return;
     }
     std::vector<std::string> bodies;
-    if (Kind() == SelectionKind::Body && !measuring_ && !PanelOpen() && !edit_.HasResult()) {
+    if (!viewOnly_ && Kind() == SelectionKind::Body && !measuring_ && !PanelOpen() && !edit_.HasResult()) {
         const auto features = session_.ListFeatures();
         for (const auto& id : SelectedIds()) {
             if (Exploded() || document::ComponentOfBody(features, id).component) {
@@ -1372,7 +1586,9 @@ void TabletBridge::grab(double x, double y) {
 }
 
 void TabletBridge::dragTo(double x, double y, double dx, double dy) {
-    if (!SheetOpen()) {
+    if (RenderOpen()) {
+        host_->TurnRender(dx, dy);
+    } else if (!SheetOpen()) {
         OnView([=](auto& view) { view.DragOrOrbit(x, y, -dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
     }
 }
@@ -1551,6 +1767,8 @@ void TabletBridge::run(const QString& command) {
             }
             host.OnSheet(wanted);
         });
+    } else if (command == QLatin1String("tablet.render") || command == QLatin1String("tablet.render_done")) {
+        WithHost([show = command == QLatin1String("tablet.render")](shell::WorkspaceHost& host) { host.ShowRenderPage(show); });
     } else {
         RunOnHost(command.toStdString());
     }
@@ -1623,6 +1841,9 @@ QVariantList TabletBridge::search(const QString& text) const {
 }
 
 void TabletBridge::Travel(bool redo) {
+    if (viewOnly_) {
+        return;
+    }
     if (PageOpen()) {
         host_->RunCommand(redo ? "edit.redo" : "edit.undo");
         emit PageRedrawn();
@@ -1727,7 +1948,8 @@ QVariantMap TabletBridge::MeasureState() const {
 
 QVariantMap TabletBridge::MeasureLine() const {
     const auto& between = measurement_.separation;
-    const auto from = between && !viewSize_.isEmpty() ? OnScreen(between->from) : std::nullopt;
+    // An exploded view draws the parts away from the places that were measured.
+    const auto from = between && spread_ <= 0.0 && !viewSize_.isEmpty() ? OnScreen(between->from) : std::nullopt;
     const auto to = from ? OnScreen(between->to) : std::nullopt;
     if (!to || between->distance <= 1.0e-6) {
         return {{QStringLiteral("visible"), false}, {QStringLiteral("x1"), 0.0}, {QStringLiteral("y1"), 0.0}, {QStringLiteral("x2"), 0.0}, {QStringLiteral("y2"), 0.0}, {QStringLiteral("text"), QString()}};
@@ -1751,7 +1973,10 @@ QVariantMap TabletBridge::SectionState() const {
             base = QLatin1String(name);
         }
     }
-    return {{QStringLiteral("on"), section_.has_value()},
+    const auto reach = section_ ? viewport::ReachOf(session_, *section_) : std::pair{0.0, 0.0};
+    return {{QStringLiteral("low"), reach.first},
+            {QStringLiteral("high"), reach.second},
+            {QStringLiteral("on"), section_.has_value()},
             {QStringLiteral("base"), base},
             {QStringLiteral("offset"), section_ ? section_->offset : 0.0},
             {QStringLiteral("text"), section_ ? UnitText(EditHandle::Unit::Length, section_->offset) : QString()},
@@ -1765,6 +1990,7 @@ void TabletBridge::toggleSection() {
         ShowToast(tr("Add a body first."));
         return;
     } else {
+        setSpread(0.0);
         section_ = viewport::MiddleCut(session_, viewport::SectionCut::Base::Front);
         if (const auto cut = CutAtSelection()) {
             section_ = cut;
@@ -1926,6 +2152,10 @@ void TabletBridge::fitAll() {
 }
 
 void TabletBridge::setView(const QString& name) {
+    if (RenderOpen()) {
+        host_->RunCommand("view.iso");
+        return;
+    }
     for (const auto& [known, standard] : kViews) {
         if (name == QLatin1String(known)) {
             OnView([standard](auto& view) { view.SetStandardView(standard); });

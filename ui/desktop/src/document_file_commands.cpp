@@ -4,10 +4,16 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "render_settings.hpp"
+#include "rocket_lists.hpp"
+#include "rocket_panel.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/document_session.hpp"
+#include "spark3d/document/imported_body.hpp"
+#include "spark3d/document/openrocket_import.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -19,6 +25,8 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -29,9 +37,12 @@ constexpr const char* kSimulation = "simulation";
 constexpr const char* kRender = "render";
 constexpr const char* kDevice = "device";
 constexpr const char* kCircuit = "circuit";
+constexpr const char* kWiring = "wiring";
+constexpr const char* kAircraft = "aircraft";
 constexpr const char* kView = "view";
 constexpr const char* kSheet = "parameterSheet";
 constexpr const char* kExploded = "explodedView";
+constexpr const char* kRocketFlight = "rocketFlight";
 
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
@@ -42,8 +53,10 @@ QString DocumentFilter() {
 
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterial_ != savedMaterial_ ||
-           activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ || sheetPath_ != savedSheetPath_ ||
-           *render_ != *savedRender_ || exploded_.ToText() != savedExploded_ || documentView_ != savedDocumentView_ || SimulationIsModified() ||
+           activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ || wiring_ != savedWiring_ ||
+           aircraftData_ != savedAircraftData_ || sheetPath_ != savedSheetPath_ ||
+           rocketPanel_->SetupText() != savedRocketSetup_ || *render_ != *savedRender_ || exploded_.ToText() != savedExploded_ ||
+           documentView_ != savedDocumentView_ || SimulationIsModified() ||
            SketchHasChanges();
 }
 
@@ -54,9 +67,12 @@ void DesktopWorkspace::MarkSaved() {
     MarkSimulationSaved();
     savedAppearanceId_ = activeAppearanceId_;
     savedCircuitSetup_ = circuitSetup_;
+    savedWiring_ = wiring_;
+    savedAircraftData_ = aircraftData_;
     savedDocumentView_ = documentView_;
     savedSheetPath_ = sheetPath_;
     savedRender_ = render_;
+    savedRocketSetup_ = rocketPanel_->SetupText();
     savedExploded_ = exploded_.ToText();
     UpdateDocumentTitle();
 }
@@ -92,6 +108,11 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     if (!ConfirmDiscard()) {
         return false;
     }
+    ClearDocument(name);
+    return true;
+}
+
+void DesktopWorkspace::ClearDocument(const QString& name) {
     if (inSketch_) {
         ExitSketchMode();
     }
@@ -102,9 +123,12 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     ResetRender({});
     device_.reset();
     circuitSetup_.clear();
+    wiring_.clear();
+    aircraftData_.clear();
     viewLock_.reset();
     ChangeDocumentView(NewDocumentView(viewOptions_));
     RestoreMaterial({});
+    rocketPanel_->SetSetupText({});
     documentPath_.clear();
     returnTo_.clear();
     exploded_ = {};
@@ -116,7 +140,6 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     emit DocumentMutated();
     GoHome(false);
     emit StatusMessage(tr("Started %1.").arg(documentName_));
-    return true;
 }
 
 bool DesktopWorkspace::OnSave() {
@@ -165,8 +188,17 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     if (!circuitSetup_.empty()) {
         state.properties[kCircuit] = circuitSetup_;
     }
+    if (!wiring_.empty()) {
+        state.properties[kWiring] = wiring_;
+    }
+    if (!aircraftData_.empty()) {
+        state.properties[kAircraft] = aircraftData_;
+    }
     if (documentView_ != DocumentView{}) {
         state.properties[kView] = Serialize(documentView_);
+    }
+    if (const auto flight = rocketPanel_->SetupText(); !flight.empty()) {
+        state.properties[kRocketFlight] = flight;
     }
     const QString sheet = SheetBeside(file);
     if (!sheet.isEmpty()) {
@@ -215,14 +247,27 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     const PickedFile picked(file);
     const QString& path = picked.ReadablePath();
     // Android's file addresses have no extension, but the copy is named like the file.
+    const bool isRocket = path.endsWith(QStringLiteral(".ork"), Qt::CaseInsensitive);
     const bool isOwn = path.endsWith(QStringLiteral(".spark3d"), Qt::CaseInsensitive);
     kernel::Result<document::DocumentState> state;
     QString note;
+    QStringList differences; // Of a rocket from its design
     QString repairs;
     std::optional<electronics::Device> device;
     if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         state = document::LoadDocument(ToPath(path), &components_);
+    } else if (isRocket) {
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        QFile design(path);
+        auto rocket = design.open(QIODevice::ReadOnly)
+                          ? document::ImportOpenRocket(design.readAll().toStdString(), ReadyMotors())
+                          : kernel::Result<document::ImportedRocket>::Failure("The file could not be read");
+        for (const auto& text : rocket.value.notes) {
+            differences << QString::fromStdString(text);
+        }
+        state = rocket ? kernel::Result<document::DocumentState>::Success(std::move(rocket.value.state))
+                       : kernel::Result<document::DocumentState>::Failure(rocket.error);
     } else {
         auto parts = ImportFile(path);
         if (parts && parts.value.features.empty()) {
@@ -231,9 +276,21 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         note = parts.value.note;
         repairs = parts.value.repairs;
         device = std::move(parts.value.device);
-        state = parts ? kernel::Result<document::DocumentState>::Success(DocumentOf(std::move(parts.value.features)))
+        state = parts ? kernel::Result<document::DocumentState>::Success(document::DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        if (parts && parts.value.annotated) {
+            document::DocumentSession trial; // The annotations need the names of the faces.
+            if (trial.LoadState(state.value).ok) {
+                std::vector<std::string> bodies;
+                for (const auto& feature : state.value.features) {
+                    bodies.push_back(feature.outputBodyId);
+                }
+                const int leftOut = AddFileAnnotations(parts.value, bodies, trial);
+                note = leftOut > 0 && note.isEmpty() ? LeftOutAnnotations(leftOut) : note;
+                state.value.records = trial.ExportState().records;
+            }
+        }
     }
     const auto loaded = state ? session_.LoadState(state.value) : document::CommandResult::Failure("Open", state.error);
     QGuiApplication::restoreOverrideCursor();
@@ -267,10 +324,13 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     }
     device_ = std::move(device);
     circuitSetup_ = property(kCircuit).toStdString();
+    wiring_ = property(kWiring).toStdString();
+    aircraftData_ = property(kAircraft).toStdString();
     viewLock_.reset();
     const QString view = property(kView);
     ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
     const QString unknownMaterial = RestoreMaterial(state.value);
+    rocketPanel_->SetSetupText(property(kRocketFlight).toStdString());
     documentName_ = info.completeBaseName();
     returnTo_.clear();
     exploded_ = ExplodedView::FromText(property(kExploded));
@@ -311,6 +371,14 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
                    .arg(info.fileName(), QString::fromStdString(deviceError)));
     } else if (!note.isEmpty()) {
         Refuse(note);
+    } else if (!differences.isEmpty()) {
+        const QString text = tr("Opened %1. Some things differ from the design.").arg(info.fileName());
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Open"), text, QMessageBox::Ok, this);
+        box->setObjectName(QStringLiteral("rocketDifferences"));
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setInformativeText(QStringLiteral("• ") + differences.join(QStringLiteral("\n• ")));
+        box->open();
+        emit StatusMessage(text);
     } else {
         emit StatusMessage(repairs.isEmpty() ? tr("Opened %1").arg(file) : tr("Opened %1.").arg(file) + repairs);
         if (!sheetPath_.isEmpty()) {

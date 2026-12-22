@@ -146,6 +146,16 @@ void CommandRegistry::RegisterDefaults() {
         {"design.harness", "Harness", "harness", "", false, false, InRibbonOnly},
         {"design.mold", "Mold", "mold", "", false, false, InRibbonOnly},
 
+        // Rockets
+        {"rocket.nose", "Nose Cone", "nose-cone", "", false, false, InRibbonOnly},
+        {"rocket.tube", "Body Tube", "body-tube", "", false, false, InRibbonOnly},
+        {"rocket.transition", "Transition", "rocket-transition", "", false, false, InRibbonOnly},
+        {"rocket.fins", "Fins", "rocket-fins", "", false, false, InRibbonOnly},
+        {"rocket.mount", "Motor Mount", "motor-mount", "", false, false, InRibbonOnly},
+        {"rocket.lug", "Launch Lug", "launch-lug", "", false, false, InRibbonOnly},
+        {"rocket.load", "Parachute or Load", "parachute", "", false, false, InRibbonOnly},
+        {"rocket.flight", "Rocket Flight", "rocket-flight", "", false, false, InRibbonOnly},
+
         // Active Sketch tools
         {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},
         {"sketch.circle", "Circle", "circle", "C", true, false, InSketchOnly},

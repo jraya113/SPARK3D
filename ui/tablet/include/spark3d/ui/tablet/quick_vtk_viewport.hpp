@@ -29,6 +29,8 @@ public:
 
     /// Shows the bodies of the document. Call after every document change.
     void SyncDocument(const document::ICommandSession& session);
+    /// The same with the bodies of `session` already captured, see viewport::PrepareForDisplay.
+    void SyncDocument(const document::ICommandSession& session, std::vector<viewport::BodyGeometry> bodies);
     void SetSelectedItems(const std::vector<viewport::SelectionInfo>& items);
     void SetSection(const std::optional<kernel::Plane3>& plane);
     void SetBodyShifts(const std::vector<viewport::BodyShift>& shifts);
@@ -80,6 +82,7 @@ private:
 
     std::vector<viewport::BodyGeometry> bodies_;
     std::vector<viewport::SketchGeometry> sketches_;
+    std::vector<drawing::ModelAnnotation> annotations_;
     std::string openSketch_;
     std::vector<std::string> hidden_;
     viewport::DisplayMode displayMode_ = viewport::DisplayMode::ShadedWithEdges;

@@ -1,0 +1,10 @@
+<RCC>
+    <qresource prefix="/spark3d/ui/phone">
+        <file>qml/LookPanel.qml</file>
+        <file>qml/PartsList.qml</file>
+        <file>qml/PhoneInterface.qml</file>
+        <file>qml/PhoneSlider.qml</file>
+        <file>qml/StartScreen.qml</file>
+        <file>qml/ViewsPanel.qml</file>
+    </qresource>
+</RCC>

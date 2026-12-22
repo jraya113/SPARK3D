@@ -340,7 +340,7 @@ TEST(AboutTest, EverySoftwareHasALicenseAndAWebsite) {
     for (const auto& line : AboutMarkdown().split(QLatin1Char('\n'))) {
         if (!line.startsWith(QLatin1Char('|')) || line.startsWith(QStringLiteral("| ---")) ||
             line.startsWith(QStringLiteral("| Software")) || line.startsWith(QStringLiteral("| Package")) ||
-            line.startsWith(QStringLiteral("| Data"))) {
+            line.startsWith(QStringLiteral("| Data")) || line.startsWith(QStringLiteral("| Design"))) {
             continue;
         }
         ++rows;
@@ -484,7 +484,7 @@ TEST_F(TabletHelpTest, EveryTabletIconIsDescribed) {
     for (const char* id : {"file.new", "file.open", "file.save", "file.save_as", "file.export_step", "file.export_stl", "file.import", "file.export",
                            "edit.offset", "edit.extrude", "edit.shell", "edit.fillet", "edit.chamfer",
                            "edit.extrude_sketch", "edit.tilt_face", "edit.move_body", "edit.scale_body", "tablet.edit_sketch", "tablet.delete_face", "tablet.look_at",
-                           "tablet.isolate", "tablet.hide"}) {
+                           "tablet.isolate", "tablet.hide", "tablet.render_done"}) {
         ExpectDescribed(QString::fromLatin1(id));
     }
 }

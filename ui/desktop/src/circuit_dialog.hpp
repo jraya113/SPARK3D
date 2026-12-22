@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <future>
+#include <string>
 #include <vector>
 
 class QComboBox;
@@ -15,6 +16,7 @@ class QLabel;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QSlider;
 class QTableWidget;
 class QTabWidget;
 class QTextBrowser;
@@ -24,13 +26,15 @@ class QTreeWidget;
 namespace spark3d::ui::desktop {
 
 class CircuitGraph;
+class CircuitScreen;
 
 /// Applies voltages to the connections of a device and shows what its circuit does.
 class CircuitDialog : public QDialog {
     Q_OBJECT
 
 public:
-    CircuitDialog(const electronics::Device& device, const electronics::CircuitSetup& setup, std::filesystem::path program, QWidget* parent);
+    CircuitDialog(const electronics::Device& device, const electronics::CircuitSetup& setup, std::filesystem::path program, QWidget* parent,
+                  std::vector<std::string> warnings = {});
     ~CircuitDialog() override;
 
     /// The setup as it is in the window now.
@@ -51,6 +55,10 @@ private:
 
     void AddPrograms(QFormLayout* form, const electronics::CircuitSetup& setup);
     void ShowPrograms();
+    void AddOperations(QFormLayout* form, const electronics::CircuitSetup& setup);
+    [[nodiscard]] electronics::Operation OperationIn(int row) const;
+    [[nodiscard]] QWidget* MakeScreens();
+    void ShowScreens();
     void AddSupply(const QString& net, double volts);
     [[nodiscard]] QComboBox* MakeNetList(const QString& chosen);
     void Start();
@@ -61,11 +69,15 @@ private:
 
     const electronics::Device& device_;
     std::filesystem::path program_;
+    std::vector<std::string> warnings_; // About the wiring of several devices
     QStringList nets_; // Without the pins that are connected to nothing
     QComboBox* ground_;
     QTableWidget* supplies_;
     QTableWidget* programs_ = nullptr; // Only when the device has a microcontroller
     std::vector<electronics::Firmware> firmware_; // One for each row, with an empty program until one is chosen
+    QTableWidget* operations_ = nullptr; // Only when the device has something to move
+    std::vector<electronics::Operable> operable_; // One for each row
+    std::vector<bool> isSaved_;                   // Whether the setup already says how it is moved
     QDoubleSpinBox* milliseconds_;
     QPushButton* start_;
     QLabel* message_;
@@ -74,6 +86,11 @@ private:
     CircuitGraph* graph_;
     QTreeWidget* parts_;
     QTextBrowser* notes_;
+    QWidget* screenPage_;
+    QComboBox* screenList_;
+    CircuitScreen* screen_;
+    QSlider* screenTime_;
+    QLabel* screenTimeText_;
     QPlainTextEdit* serial_ = nullptr;
     QTimer* poll_;
     std::future<Run> running_;

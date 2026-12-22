@@ -1,5 +1,8 @@
 #include "spark3d/viewport/model_scene.hpp"
 
+#include "annotation_layer.hpp"
+#include "spark3d/mbd/annotations.hpp"
+
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
@@ -239,6 +242,8 @@ struct ModelScene::Impl {
     std::vector<SketchGeometry> sketches;
     std::string openSketch;
     LineActor sketchLines;
+    std::unique_ptr<AnnotationLayer> annotations;
+    double pickRadius = 2.0;
     vtkSmartPointer<vtkActor> painting; // Null without one
     LineActor gridLines;
     LineActor gridAxes;
@@ -893,9 +898,32 @@ std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session
         if (!shape || shape.value.IsNull()) {
             continue;
         }
-        out.push_back({summary.id, shape.value, session.ListFaces(summary.id), session.ListEdges(summary.id)});
+        out.push_back({summary.id, shape.value, session.ListFaces(summary.id), session.ListEdges(summary.id), {}});
     }
     return out;
+}
+
+void PrepareForDisplay(std::vector<BodyGeometry>& bodies) {
+    EnsureMesher();
+    for (auto& body : bodies) {
+        const TopoDS_Shape occt = CopyForDisplay(body.shape);
+        if (occt.IsNull()) {
+            continue;
+        }
+        // The same source as in the scene, so that the triangles are as fine.
+        vtkNew<IVtkTools_ShapeDataSource> source;
+        source->SetShape(new IVtkOCC_Shape(occt));
+        source->Update();
+        body.display = kernel::FromOcctShape(occt);
+    }
+}
+
+std::vector<drawing::ModelAnnotation> CaptureAnnotations(const document::ICommandSession& session) {
+    const auto set = mbd::Parse(session.Record(mbd::kAnnotationsRecord));
+    if (!set || !set.value.shown || set.value.items.empty()) {
+        return {};
+    }
+    return mbd::Shown(set.value, mbd::PartFeatures(session));
 }
 
 std::vector<SelectionInfo> Toggled(std::vector<SelectionInfo> items, const SelectionInfo& item) {
@@ -962,6 +990,7 @@ ModelScene::ModelScene(vtkRenderer* renderer)
     ConfigurePolygonOffset();
     EnsureMesher();
     impl_->renderer = renderer;
+    impl_->annotations = std::make_unique<AnnotationLayer>(renderer);
     impl_->shapePicker = vtkSmartPointer<IVtkTools_ShapePicker>::New();
     impl_->shapePicker->SetRenderer(renderer);
     impl_->shapePicker->SetPixelTolerance(4);
@@ -1005,7 +1034,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
             impl_->bodies.erase(it);
         }
         rebuilt.insert(body.id);
-        const TopoDS_Shape occt = CopyForDisplay(body.shape);
+        const TopoDS_Shape occt = body.display ? kernel::OcctShape(body.display) : CopyForDisplay(body.shape);
         if (occt.IsNull()) {
             continue;
         }
@@ -1051,6 +1080,36 @@ void ModelScene::SetOpenSketch(const std::string& id) {
     }
 }
 
+void ModelScene::SetAnnotations(const std::vector<drawing::ModelAnnotation>& annotations) {
+    impl_->annotations->Set(annotations);
+}
+
+void ModelScene::SelectAnnotation(int id) {
+    impl_->annotations->Select(id);
+}
+
+int ModelScene::PickAnnotation(double x, double y) {
+    const auto hit = impl_->annotations->Pick(x, y, 2.0 * impl_->pickRadius);
+    if (hit.id == 0) {
+        return 0;
+    }
+    const auto at = impl_->annotations->OnPlane(hit.id, x, y);
+    const auto body = impl_->CastRay(x, y, false);
+    if (!at || !body.any || impl_->displayMode == DisplayMode::Wireframe) {
+        return hit.id;
+    }
+    std::array<double, 3> eye{};
+    std::array<double, 3> forward{};
+    impl_->renderer->GetActiveCamera()->GetPosition(eye.data());
+    impl_->renderer->GetActiveCamera()->GetDirectionOfProjection(forward.data());
+    const double depth = (at->x - eye[0]) * forward[0] + (at->y - eye[1]) * forward[1] + (at->z - eye[2]) * forward[2];
+    return depth - body.depth > 0.002 * std::abs(body.depth) ? 0 : hit.id;
+}
+
+std::optional<kernel::Vec3> ModelScene::OnAnnotationPlane(int id, double x, double y) const {
+    return impl_->annotations->OnPlane(id, x, y);
+}
+
 void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
     impl_->ClearPreview();
     for (const auto& body : preview.bodies) {
@@ -1059,7 +1118,7 @@ void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
             continue;
         }
         impl_->MakeGhost(body.id);
-        auto entry = impl_->BuildEntry({body.id, body.shape, {}, {}}, shape);
+        auto entry = impl_->BuildEntry({body.id, body.shape, {}, {}, {}}, shape);
         entry.shadedActor->PickableOff();
         entry.edgeActor->PickableOff();
         entry.edgeActor->GetProperty()->SetColor(0.02, 0.45, 0.72);
@@ -1221,6 +1280,7 @@ void ModelScene::SetSection(const std::optional<kernel::Plane3>& plane) {
     }
     impl_->ClipMapper(impl_->highlightMapper);
     impl_->ClipMapper(impl_->hoverMapper);
+    impl_->annotations->SetCut(plane ? impl_->cutPlane.Get() : nullptr);
 }
 
 const std::optional<kernel::Plane3>& ModelScene::Section() const noexcept {
@@ -1243,6 +1303,7 @@ double ModelScene::CutArea(const std::string& bodyId) const {
 }
 
 void ModelScene::SetPickRadius(double pixels) {
+    impl_->pickRadius = pixels;
     impl_->shapePicker->SetPixelTolerance(static_cast<int>(std::lround(2.0 * pixels))); // The size of a square
 }
 

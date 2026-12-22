@@ -161,6 +161,9 @@ struct StudyScene::Impl {
     vtkNew<vtkPolyData> paths;
     vtkNew<vtkPolyDataMapper> pathMapper;
     vtkNew<vtkActor> pathActor;
+    vtkNew<vtkPolyData> plain;
+    vtkNew<vtkPolyDataMapper> plainMapper;
+    vtkNew<vtkActor> plainActor;
     vtkNew<vtkScalarBarActor> scale;
     vtkNew<vtkPolyDataMapper> symbolMapper;
     vtkNew<vtkActor> symbols;
@@ -229,6 +232,13 @@ StudyScene::StudyScene(vtkRenderer* renderer)
     impl_->pathActor->VisibilityOff();
     impl_->pathActor->GetProperty()->SetLineWidth(2.5F);
     impl_->pathActor->GetProperty()->LightingOff();
+    impl_->plainMapper->SetInputData(impl_->plain);
+    impl_->plainMapper->ScalarVisibilityOff();
+    impl_->plainActor->SetMapper(impl_->plainMapper);
+    impl_->plainActor->PickableOff();
+    impl_->plainActor->VisibilityOff();
+    impl_->plainActor->GetProperty()->SetColor(0.5, 0.53, 0.56);
+    impl_->plainActor->GetProperty()->LightingOff();
 
     auto* scale = impl_->scale.Get();
     scale->SetNumberOfLabels(7);
@@ -257,6 +267,7 @@ StudyScene::StudyScene(vtkRenderer* renderer)
 
     renderer->AddActor(impl_->actor);
     renderer->AddActor(impl_->pathActor);
+    renderer->AddActor(impl_->plainActor);
     renderer->AddActor(impl_->symbols);
     renderer->AddViewProp(scale);
     impl_->ApplyTextColor();
@@ -266,6 +277,7 @@ StudyScene::~StudyScene() {
     ClearResult();
     impl_->renderer->RemoveActor(impl_->actor);
     impl_->renderer->RemoveActor(impl_->pathActor);
+    impl_->renderer->RemoveActor(impl_->plainActor);
     impl_->renderer->RemoveActor(impl_->symbols);
     impl_->renderer->RemoveViewProp(impl_->scale);
 }
@@ -312,6 +324,19 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
         impl_->paths->GetPointData()->SetScalars(along);
     }
 
+    if (!surface.plainLines.empty()) {
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> lines;
+        for (const auto& line : surface.plainLines) {
+            lines->InsertNextCell(static_cast<int>(line.size()));
+            for (const Vec3& p : line) {
+                lines->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
+            }
+        }
+        impl_->plain->SetPoints(points);
+        impl_->plain->SetLines(lines);
+    }
+
     // A field with one value everywhere still needs a scale with two ends.
     const double high = surface.high > surface.low ? surface.high
                                                    : surface.low + std::max(1.0e-12, 1.0e-6 * std::abs(surface.low));
@@ -353,6 +378,7 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
     impl_->shown = true;
     impl_->actor->SetVisibility(!surface.triangles.empty());
     impl_->pathActor->SetVisibility(!surface.lines.empty());
+    impl_->plainActor->SetVisibility(!surface.plainLines.empty());
     impl_->scale->VisibilityOn();
     return true;
 }
@@ -369,9 +395,11 @@ void StudyScene::ClearResult() {
     impl_->shown = false;
     impl_->actor->VisibilityOff();
     impl_->pathActor->VisibilityOff();
+    impl_->plainActor->VisibilityOff();
     impl_->scale->VisibilityOff();
     impl_->surface->Initialize();
     impl_->paths->Initialize();
+    impl_->plain->Initialize();
 }
 
 bool StudyScene::HasResult() const noexcept {

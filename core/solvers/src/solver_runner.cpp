@@ -583,8 +583,10 @@ SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
     }
     const std::vector<std::string> argv{process::PathToUtf8(exe), "-i", job.jobName};
     const std::string threads = std::to_string(job.threads > 0 ? job.threads : std::max(1U, std::thread::hardware_concurrency()));
-    SolverRunResult res =
-        RunProcessStreaming(argv, job.workDir, job.onLogLine, job.cancelToken, {{"OMP_NUM_THREADS", threads}});
+    // The equations are solved on one core: with several, CalculiX 2.21, which Ubuntu has, now and then
+    // ends as usual with wrong results. The rest of its work still uses all threads.
+    SolverRunResult res = RunProcessStreaming(argv, job.workDir, job.onLogLine, job.cancelToken,
+                                              {{"OMP_NUM_THREADS", threads}, {"CCX_NPROC_EQUATION_SOLVER", "1"}});
     const std::filesystem::path frd = job.workDir / (job.jobName + ".frd");
     if (std::filesystem::exists(frd)) {
         res.outputPath = frd;

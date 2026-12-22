@@ -608,6 +608,32 @@ std::vector<FlatRegion> FindFlatRegions(const ClosedMesh& mesh, std::vector<Inde
     return regions;
 }
 
+/// Makes a region of each triangle in the `bad` regions. False when there was nothing to take apart.
+bool TakeApart(const ClosedMesh& mesh, const std::vector<char>& bad, std::vector<FlatRegion>& regions,
+               std::vector<Index>& regionOf) {
+    std::vector<char> reused(bad.size(), 0); // The first triangle keeps the number of its region
+    bool any = false;
+    for (Index t = 0; t < regionOf.size(); ++t) {
+        const Index old = regionOf[t];
+        if (old >= bad.size() || bad[old] == 0) {
+            continue;
+        }
+        const gp_Vec area = mesh.AreaVector(t);
+        const double size = area.Magnitude();
+        const FlatRegion single{mesh.points[mesh.corners[t][0]], size > 0.0 ? area / size : regions[old].normal,
+                                mesh.parts[t]};
+        if (reused[old] == 0) {
+            reused[old] = 1;
+            regions[old] = single;
+        } else {
+            regionOf[t] = static_cast<Index>(regions.size());
+            regions.push_back(single);
+            any = true;
+        }
+    }
+    return any;
+}
+
 /// The outlines of all regions, with the corners that are left out because the outline runs
 /// straight through them.
 class Outlines {
@@ -709,7 +735,8 @@ public:
         for (auto& shell : shells) {
             builder_.MakeShell(shell);
         }
-        std::vector<TopoDS_Face> faces(regions_.size());
+        auto& faces = faces_;
+        faces.assign(regions_.size(), TopoDS_Face());
         for (std::size_t i = 0; i < regions_.size(); ++i) {
             const FlatRegion& region = regions_[i];
             builder_.MakeFace(faces[i], new Geom_Plane(region.origin, gp_Dir(region.normal)), Precision::Confusion());
@@ -758,6 +785,9 @@ public:
         }
         return all;
     }
+
+    /// The face of each region, from the last call of Build.
+    [[nodiscard]] const std::vector<TopoDS_Face>& Faces() const { return faces_; }
 
 private:
     struct SharedEdge {
@@ -839,6 +869,7 @@ private:
     const std::vector<Index>& regionOf_;
     std::vector<double> tolerances_;
     std::vector<TopoDS_Vertex> vertices_;
+    std::vector<TopoDS_Face> faces_;
     std::unordered_map<std::uint64_t, SharedEdge> edges_;
     BRep_Builder builder_;
 };
@@ -896,16 +927,33 @@ Result<Shape> SolidWithTolerance(const Triangles& in, double tolerance, std::siz
     const auto owners = FindCavities(mesh);
 
     std::vector<Index> regionOf;
-    const auto regions = FindFlatRegions(mesh, regionOf);
-    if (regions.size() > maxFaces) {
-        return Out::Failure("The solid would have " + std::to_string(regions.size()) + " faces, and the limit is " +
-                            std::to_string(maxFaces));
-    }
-    SolidBuilder builder(mesh, regions, regionOf);
-    for (const bool straighten : {true, false}) {
-        const TopoDS_Shape solid = builder.Build(owners, straighten);
-        if (!solid.IsNull() && BRepCheck_Analyzer(solid, true).IsValid()) {
-            return Out::Success(WrapShape(solid));
+    auto regions = FindFlatRegions(mesh, regionOf);
+    // On a slightly bent surface, the outline of a flat region can come too close to itself. Such a
+    // region goes back to its triangles, which can make its neighbours fail in turn.
+    constexpr int kRounds = 4;
+    for (int round = 0; round < kRounds; ++round) {
+        if (regions.size() > maxFaces) {
+            return Out::Failure("The solid would have " + std::to_string(regions.size()) + " faces, and the limit is " +
+                                std::to_string(maxFaces));
+        }
+        SolidBuilder builder(mesh, regions, regionOf);
+        std::vector<char> bad(regions.size(), 0);
+        for (const bool straighten : {true, false}) {
+            const TopoDS_Shape solid = builder.Build(owners, straighten);
+            if (solid.IsNull()) {
+                continue;
+            }
+            const BRepCheck_Analyzer check(solid, true);
+            if (check.IsValid()) {
+                return Out::Success(WrapShape(solid));
+            }
+            const auto& faces = builder.Faces();
+            for (std::size_t i = 0; i < faces.size(); ++i) {
+                bad[i] = bad[i] != 0 || !check.IsValid(faces[i]) ? 1 : 0;
+            }
+        }
+        if (!TakeApart(mesh, bad, regions, regionOf)) {
+            break;
         }
     }
     return Out::Failure("The surface of the mesh touches or crosses itself");

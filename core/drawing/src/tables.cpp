@@ -39,6 +39,26 @@ std::string SizeText(const Hole& hole) {
     return text;
 }
 
+std::string WeldKindText(WeldKind kind) {
+    switch (kind) {
+    case WeldKind::Fillet: return "FILLET";
+    case WeldKind::Square: return "SQUARE GROOVE";
+    case WeldKind::V: return "V GROOVE";
+    case WeldKind::Bevel: return "BEVEL GROOVE";
+    case WeldKind::U: return "U GROOVE";
+    case WeldKind::J: return "J GROOVE";
+    case WeldKind::FlareV: return "FLARE V";
+    case WeldKind::FlareBevel: return "FLARE BEVEL";
+    case WeldKind::Plug: return "PLUG";
+    case WeldKind::Spot: return "SPOT";
+    case WeldKind::Seam: return "SEAM";
+    case WeldKind::Back: return "BACK";
+    case WeldKind::Surfacing: return "SURFACING";
+    case WeldKind::Edge: return "EDGE";
+    }
+    return {};
+}
+
 /// Which way a table grows from its fixed corner.
 Vec2 LowCorner(const Table& table, double width, double height) {
     switch (table.kind) {
@@ -47,6 +67,7 @@ Vec2 LowCorner(const Table& table, double width, double height) {
     case TableKind::Revisions:
         return {table.at.u - width, table.at.v - height};
     case TableKind::Holes:
+    case TableKind::Welds:
         break;
     }
     return {table.at.u, table.at.v - height};
@@ -104,6 +125,9 @@ void DrawTableOrigin(Painter& paint, const Vec2& at) {
 
 Vec2 TablePlace(const Sheet& sheet, TableKind kind) {
     const auto [low, high] = TitleBlockArea(sheet);
+    if (kind == TableKind::Welds) {
+        return {kFrameMargin, sheet.height - kFrameMargin};
+    }
     return kind == TableKind::Parts ? high : Vec2{high.u, sheet.height - kFrameMargin};
 }
 
@@ -134,7 +158,7 @@ std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin
     return rows;
 }
 
-void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info, SheetGraphics& out) {
+void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info, const std::vector<ModelAnnotation>& annotations, SheetGraphics& out) {
     Painter paint(out, table.id);
     Cells cells;
     switch (table.kind) {
@@ -151,6 +175,36 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
             cells.rows.push_back({revision.name, revision.description, revision.date});
         }
         break;
+    case TableKind::Welds: {
+        cells.header = {"WELD", "TYPE", "SIZE", "LENGTH", "PROCESS", "WEIGHT"};
+        double length = 0.0;
+        double weight = 0.0;
+        const auto grams = [](double value) { return value > 0.0 ? value < 1000.0 ? NumberText(value, 1) + " g" : NumberText(0.001 * value, 3) + " kg" : std::string("-"); };
+        for (const auto& annotation : annotations) {
+            const auto* sign = std::get_if<Sign>(&annotation.content);
+            const auto* weld = sign ? std::get_if<Weld>(sign) : nullptr;
+            if (!weld || !annotation.weld || annotation.weld->length <= 0.0) {
+                continue;
+            }
+            std::string kinds;
+            std::string sizes;
+            for (const auto* side : {&weld->arrow, &weld->other}) {
+                if (*side && !(side == &weld->other && weld->arrow == weld->other)) {
+                    kinds += (kinds.empty() ? "" : " / ") + WeldKindText((*side)->kind);
+                    sizes += (sizes.empty() ? "" : " / ") + (*side)->size;
+                }
+            }
+            const double own = annotation.weld->volume * info.density * 1.0e-6;
+            length += annotation.weld->length;
+            weight += own;
+            cells.rows.push_back({"W" + std::to_string(cells.rows.size() + 1), kinds + (weld->arrow && weld->arrow == weld->other ? ", BOTH SIDES" : ""), sizes,
+                                  NumberText(annotation.weld->length, 1), weld->tail, grams(own)});
+        }
+        if (cells.rows.size() > 1) {
+            cells.rows.push_back({"TOTAL", "", "", NumberText(length, 1), "", grams(weight)});
+        }
+        break;
+    }
     case TableKind::Holes: {
         cells.header = {"HOLE", "X", "Y", "SIZE"};
         const View* view = FindView(sheet, table.view);

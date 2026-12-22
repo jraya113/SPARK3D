@@ -1,13 +1,11 @@
 # Builds the iPad app and starts it on a simulated iPad. Windows and Linux are built by ci.yml.
+# GitHub lends few Macs and a run takes about an hour, so pull requests only run it when they change
+# how the iPad app is built. Every change to main and every release runs it.
 name: iPad app
 
 on:
   pull_request:
     paths:
-      - "**/CMakeLists.txt"
-      - "**/*.cpp"
-      - "**/*.hpp"
-      - "**/*.qml"
       - "cmake/**"
       - "ios/**"
       - "CMakePresets.json"

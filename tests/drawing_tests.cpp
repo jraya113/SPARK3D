@@ -683,8 +683,17 @@ Drawing EverySign() {
     for (int i = 0; i <= static_cast<int>(Characteristic::TotalRunout); ++i) {
         add(GeometricTolerance{static_cast<Characteristic>(i), true, "0.1(M)", {"A", "B(L)"}});
     }
-    for (int i = 0; i <= static_cast<int>(WeldKind::J); ++i) {
-        add(Weld{static_cast<WeldKind>(i), static_cast<WeldSide>(i % 3), "5", "30-60", "141", i % 2 == 0, i % 2 == 1});
+    for (int i = 0; i <= static_cast<int>(WeldKind::Edge); ++i) {
+        const WeldSign sign{static_cast<WeldKind>(i), "5", "30-60", "60\u00b0", "2", static_cast<WeldContour>(i % 4), "G"};
+        Weld weld;
+        weld.arrow = i % 3 == 1 ? std::nullopt : std::optional(sign);
+        weld.other = i % 3 == 0 ? std::nullopt : std::optional(sign);
+        weld.tail = "141";
+        weld.allAround = i % 2 == 0;
+        weld.onSite = i % 2 == 1;
+        weld.staggered = i % 3 == 2;
+        weld.standard = i % 4 < 2 ? WeldStandard::Aws : WeldStandard::Iso;
+        add(weld);
     }
     AddTable(drawing, sheet, {0, TableKind::Parts, {400.0, 60.0}, 0, {}, {}});
     AddTable(drawing, sheet, {0, TableKind::Holes, {200.0, 280.0}, view, {1.0, 2.0}, {}});
@@ -719,7 +728,7 @@ TEST(DrawingFile, ReadsVersionOne) {
     };
     drop("\"symbols\":[],");
     drop("\"tables\":[],");
-    text.replace(text.find("\"version\":3"), 11, "\"version\":1");
+    text.replace(text.find("\"version\":4"), 11, "\"version\":1");
     const auto read = Parse(text);
     ASSERT_TRUE(read.ok) << read.error;
     EXPECT_EQ(read.value.sheets.size(), 1U);

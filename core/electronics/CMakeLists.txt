@@ -6,8 +6,11 @@ add_library(spark3d_electronics STATIC
     src/component_models.cpp
     src/controllers.cpp
     src/device.cpp
+    src/displays.cpp
     src/kicad_board.cpp
     src/kicad_cli.cpp
+    src/loads.cpp
+    src/wiring.cpp
 )
 add_library(spark3d::electronics ALIAS spark3d_electronics)
 

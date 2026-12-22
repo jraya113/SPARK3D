@@ -181,22 +181,32 @@ void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const GeometricTolera
 }
 
 /// The sign of a weld on its line, above it (`side` 1) or below it (-1).
-void DrawWeldSign(Painter& paint, WeldKind kind, const Vec2& foot, double side) {
+void DrawWeldSign(Painter& paint, const WeldSign& weld, const Vec2& foot, double side) {
     const auto at = [&](double u, double v) { return Vec2{foot.u + u, foot.v + side * v}; };
     const auto line = [&](double u1, double v1, double u2, double v2) { paint.Line(Pen::Thin, at(u1, v1), at(u2, v2)); };
     // `start` is for the sign above the line. Below it, the arc is mirrored.
     const auto arc = [&](double u, double v, double radius, double start, double sweep) {
         paint.Draw(Pen::Thin, Arc(at(u, v), radius, side > 0.0 ? start : -(start + sweep), sweep));
     };
-    switch (kind) {
+    // Texts stand upright on both sides, so they are placed by the edge that is nearer to the line.
+    const auto text = [&](const std::string& what, double u, double v, double height) {
+        paint.Text(what, {foot.u + u, foot.v + side * v - (side > 0.0 ? 0.0 : height)}, height, Align::Center);
+    };
+    constexpr double kSmall = 2.5;
+    double rootAt = 2.0;
+    double top = 4.0;
+    switch (weld.kind) {
     case WeldKind::Fillet:
         line(-2, 0, -2, 4);
         line(-2, 4, 2, 0);
         break;
-    case WeldKind::Square:
-        line(-0.9, 0, -0.9, 4);
-        line(0.9, 0, 0.9, 4);
+    case WeldKind::Square: {
+        const double half = weld.root.empty() ? 0.9 : 0.5 * TextWidth(weld.root, 2.0) + 0.6;
+        line(-half, 0, -half, 4);
+        line(half, 0, half, 4);
+        rootAt = 1.0;
         break;
+    }
     case WeldKind::V:
         line(-2.3, 4, 0, 0);
         line(0, 0, 2.3, 4);
@@ -213,14 +223,81 @@ void DrawWeldSign(Painter& paint, WeldKind kind, const Vec2& foot, double side) 
         line(-1, 0, -1, 4);
         arc(-1, 3.7, 2.0, 1.5 * kPi, 0.5 * kPi);
         break;
+    case WeldKind::FlareV:
+        arc(-4.4, 0, 4.0, 0.0, 0.5 * kPi);
+        arc(4.4, 0, 4.0, 0.5 * kPi, 0.5 * kPi);
+        break;
+    case WeldKind::FlareBevel:
+        line(-1, 0, -1, 4);
+        arc(3.8, 0, 4.0, 0.5 * kPi, 0.5 * kPi);
+        break;
+    case WeldKind::Plug:
+        line(-2.5, 0, -2.5, 3);
+        line(-2.5, 3, 2.5, 3);
+        line(2.5, 3, 2.5, 0);
+        rootAt = 0.5;
+        top = 3.0;
+        break;
+    case WeldKind::Spot:
+        arc(0, 2, 2.0, 0.0, 2.0 * kPi);
+        break;
+    case WeldKind::Seam:
+        arc(0, 2, 2.0, 0.0, 2.0 * kPi);
+        line(-3.2, 1.4, 3.2, 1.4);
+        line(-3.2, 2.6, 3.2, 2.6);
+        break;
+    case WeldKind::Back:
+        arc(0, 0, 2.2, 0.0, kPi);
+        top = 2.2;
+        break;
+    case WeldKind::Surfacing:
+        arc(-1.6, 0, 1.6, 0.0, kPi);
+        arc(1.6, 0, 1.6, 0.0, kPi);
+        top = 1.6;
+        break;
+    case WeldKind::Edge:
+        line(-1.4, 0, -1.4, 4);
+        line(0, 0, 0, 4);
+        line(1.4, 0, 1.4, 4);
+        break;
     }
+    text(weld.root, 0.0, rootAt, 2.0);
+    top += 0.8;
+    if (!weld.angle.empty()) {
+        text(weld.angle, 0.0, top, kSmall);
+        top += kSmall + 0.8;
+    }
+    switch (weld.contour) {
+    case WeldContour::None:
+        break;
+    case WeldContour::Flush:
+        line(-2, top, 2, top);
+        top += 0.8;
+        break;
+    case WeldContour::Convex:
+        arc(0, top - 2.0, 2.8, 0.25 * kPi, 0.5 * kPi);
+        top += 1.6;
+        break;
+    case WeldContour::Concave:
+        arc(0, top + 2.8, 2.8, 1.25 * kPi, 0.5 * kPi);
+        top += 1.6;
+        break;
+    }
+    text(weld.finish, 0.0, top, kSmall);
 }
 
 void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const Weld& weld) {
-    const double sizeWidth = TextWidth(weld.size, kTextHeight);
-    const double lengthWidth = TextWidth(weld.length, kTextHeight);
+    double sizeWidth = 0.0;
+    double lengthWidth = 0.0;
+    for (const auto* sign : {&weld.arrow, &weld.other}) {
+        if (*sign) {
+            sizeWidth = std::max(sizeWidth, TextWidth((*sign)->size, kTextHeight));
+            lengthWidth = std::max(lengthWidth, TextWidth((*sign)->length, kTextHeight));
+        }
+    }
     const double before = 4.0 + sizeWidth + 3.0; // From the left end to the middle of the sign
-    const double width = before + 3.5 + lengthWidth + 4.0;
+    const double shift = weld.staggered && weld.arrow && weld.other ? 3.0 : 0.0;
+    const double width = before + shift + 3.5 + lengthWidth + 4.0;
     // The line runs away from the arrow. The texts read from left to right either way.
     const double way = tip.u <= at.u ? 1.0 : -1.0;
     const double left = way > 0.0 ? at.u : at.u - width;
@@ -230,14 +307,26 @@ void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const Weld& weld) {
     if (Distance(tip, at) > 1.0e-6) {
         paint.Arrow(tip, Unit(Sub(tip, at)));
     }
-    for (const double side : {-1.0, 1.0}) {
-        if (weld.side == (side < 0.0 ? WeldSide::Other : WeldSide::Arrow)) {
+    // ISO: the arrow side stands on the solid line, and the other side hangs from a dashed line below
+    // it. Equal welds on both sides need no dashed line.
+    const bool iso = weld.standard == WeldStandard::Iso;
+    const bool dashed = iso && !(weld.arrow && weld.other && *weld.arrow == *weld.other);
+    constexpr double kDashedDown = 1.3;
+    if (dashed) {
+        paint.Line(Pen::Hidden, {left, at.v - kDashedDown}, {left + width, at.v - kDashedDown});
+    }
+    for (const bool arrowSide : {true, false}) {
+        const auto& sign = arrowSide ? weld.arrow : weld.other;
+        if (!sign) {
             continue;
         }
-        DrawWeldSign(paint, weld.kind, {left + before, at.v}, side);
-        const double base = at.v + (side > 0.0 ? 0.8 : -0.8 - kTextHeight);
-        paint.Text(weld.size, {left + 4.0, base}, kTextHeight);
-        paint.Text(weld.length, {left + before + 3.5, base}, kTextHeight);
+        const double side = arrowSide == iso ? 1.0 : -1.0;
+        const double level = at.v - (dashed && side < 0.0 ? kDashedDown : 0.0);
+        const double aside = side < 0.0 ? shift : 0.0;
+        DrawWeldSign(paint, *sign, {left + before + aside, level}, side);
+        const double base = level + (side > 0.0 ? 0.8 : -0.8 - kTextHeight);
+        paint.Text(sign->size, {left + 4.0 + sizeWidth + aside, base}, kTextHeight, Align::Right);
+        paint.Text(sign->length, {left + before + aside + 3.5, base}, kTextHeight);
     }
     if (weld.allAround) {
         paint.Draw(Pen::Thin, Arc(at, 1.5, 0.0, 2.0 * kPi));
@@ -254,6 +343,15 @@ void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const Weld& weld) {
 }
 
 } // namespace
+
+void DrawSign(Painter& paint, const Vec2& tip, const Vec2& at, const Sign& what) {
+    std::visit([&](const auto& sign) {
+        if constexpr (!std::is_same_v<std::decay_t<decltype(sign)>, Balloon>) {
+            Draw(paint, tip, at, sign);
+        }
+    },
+               what);
+}
 
 void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info, SheetGraphics& out) {
     Painter paint(out, symbol.id);
@@ -277,12 +375,7 @@ void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info
         }
         return;
     }
-    std::visit([&](const auto& sign) {
-        if constexpr (!std::is_same_v<std::decay_t<decltype(sign)>, Balloon>) {
-            Draw(paint, tip, symbol.at, sign);
-        }
-    },
-               symbol.sign);
+    DrawSign(paint, tip, symbol.at, symbol.sign);
 }
 
 } // namespace spark3d::drawing

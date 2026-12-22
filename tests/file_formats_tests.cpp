@@ -385,6 +385,139 @@ TEST(MeshShapeTest, SheetsAndLargeOpeningsAreNotClosed) {
     EXPECT_EQ(closed.count, 0);
 }
 
+/// A ball of radius 10: a cube with `bands` x `bands` squares on each side, blown up.
+Triangles BallMesh(int bands) {
+    Triangles mesh;
+    for (int side = 0; side < 6; ++side) {
+        const auto place = [&](int i, int j) {
+            const double u = 2.0 * i / bands - 1.0;
+            const double v = 2.0 * j / bands - 1.0;
+            const double w = side % 2 == 0 ? 1.0 : -1.0;
+            const std::array<Vec3, 3> all{Vec3{w, u * w, v}, Vec3{v, w, u * w}, Vec3{u * w, v, w}};
+            const Vec3 p = all[static_cast<std::size_t>(side / 2)];
+            const double f = 10.0 / std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+            return Vec3{p.x * f, p.y * f, p.z * f};
+        };
+        for (int i = 0; i < bands; ++i) {
+            for (int j = 0; j < bands; ++j) {
+                const auto first = static_cast<std::uint32_t>(mesh.points.size());
+                mesh.points.insert(mesh.points.end(), {place(i, j), place(i + 1, j), place(i + 1, j + 1), place(i, j + 1)});
+                mesh.corners.push_back({first, first + 1, first + 2});
+                mesh.corners.push_back({first, first + 2, first + 3});
+            }
+        }
+    }
+    return mesh;
+}
+
+TEST(MeshShapeTest, SimplifiedBallStaysClosedAndRound) {
+    const Triangles ball = BallMesh(48);
+    ASSERT_EQ(ball.corners.size(), 27648u);
+    EXPECT_GT(kernel::EstimateFaces(ball), kernel::kMaxFacesOfMeshSolid / 2);
+    const Triangles simple = kernel::SimplifyMesh(ball, 1000);
+    EXPECT_LE(simple.corners.size(), 1000u);
+    EXPECT_GE(simple.corners.size(), 990u);
+    for (const Vec3& p : simple.points) {
+        EXPECT_NEAR(std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z), 10.0, 0.1);
+    }
+    const auto solid = kernel::SolidFromMesh(simple);
+    ASSERT_TRUE(solid) << solid.error;
+    EXPECT_TRUE(KernelAdapter::Validate(solid.value).isValid);
+    const double volume = 4.0 / 3.0 * std::numbers::pi * 1000.0;
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(solid.value).value, volume, 0.01 * volume);
+    // The same file gives the same result every time.
+    EXPECT_EQ(kernel::SimplifyMesh(ball, 1000).corners, simple.corners);
+}
+
+TEST(MeshShapeTest, SimplifyingKeepsFlatFacesAndSharpEdges) {
+    // A box with every triangle cut into four, three times over
+    Triangles mesh = BoxMesh({0, 0, 0}, {10, 20, 30});
+    for (int round = 0; round < 3; ++round) {
+        Triangles finer;
+        for (const auto& [i, j, k] : mesh.corners) {
+            const auto middle = [&mesh](std::uint32_t a, std::uint32_t b) {
+                const Vec3& p = mesh.points[a];
+                const Vec3& q = mesh.points[b];
+                return Vec3{(p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2};
+            };
+            const auto first = static_cast<std::uint32_t>(finer.points.size());
+            finer.points.insert(finer.points.end(), {mesh.points[i], mesh.points[j], mesh.points[k], middle(i, j),
+                                                     middle(j, k), middle(k, i)});
+            finer.corners.push_back({first, first + 3, first + 5});
+            finer.corners.push_back({first + 3, first + 1, first + 4});
+            finer.corners.push_back({first + 5, first + 4, first + 2});
+            finer.corners.push_back({first + 3, first + 4, first + 5});
+        }
+        mesh = std::move(finer);
+    }
+    ASSERT_EQ(mesh.corners.size(), 768u);
+    EXPECT_EQ(kernel::EstimateFaces(mesh), 6u);
+    for (const std::size_t target : {std::size_t{100}, std::size_t{12}}) {
+        const auto solid = kernel::SolidFromMesh(kernel::SimplifyMesh(mesh, target));
+        ASSERT_TRUE(solid) << solid.error;
+        EXPECT_EQ(KernelAdapter::EnumerateFaces(solid.value).size(), 6u);
+        EXPECT_NEAR(KernelAdapter::ComputeVolume(solid.value).value, 6000.0, 1.0e-6);
+    }
+}
+
+TEST(MeshShapeTest, SimplifyingKeepsTheRimOfAnOpening) {
+    // The half of the ball above z = 0. The bands of the cube have a line there.
+    Triangles bowl = BallMesh(24);
+    std::erase_if(bowl.corners, [&bowl](const auto& t) {
+        return std::any_of(t.begin(), t.end(), [&bowl](std::uint32_t c) { return bowl.points[c].z < -1.0e-9; });
+    });
+    const Triangles simple = kernel::SimplifyMesh(bowl, 300);
+    EXPECT_LE(simple.corners.size(), 300u);
+    double lowest = 1.0;
+    double widest = 0.0;
+    for (const Vec3& p : simple.points) {
+        lowest = std::min(lowest, p.z);
+        widest = std::max(widest, std::hypot(p.x, p.y));
+    }
+    EXPECT_NEAR(lowest, 0.0, 0.05);
+    EXPECT_NEAR(widest, 10.0, 0.1);
+}
+
+TEST(MeshShapeTest, SimplifyingStopsBeforeTheShapeIsLost) {
+    const Triangles box = BoxMesh({0, 0, 0}, {10, 20, 30});
+    EXPECT_EQ(kernel::SimplifyMesh(box, 100).corners.size(), 12u);
+    EXPECT_EQ(kernel::SimplifyMesh(box, 0).corners.size(), 12u);
+    EXPECT_TRUE(kernel::SimplifyMesh({}, 10).corners.empty());
+    EXPECT_EQ(kernel::EstimateFaces({}), 0u);
+}
+
+TEST(MeshShapeTest, FaceWithACrossedOutlineGoesBackToTriangles) {
+    // The top of a large part. One pair of triangles is flat within the accuracy of the file, but
+    // Open CASCADE finds that the outline of the joined face crosses itself.
+    Triangles mesh;
+    mesh.points = {{9.797, 1542.355, -63.988},   {19.485, 1542.92, -64.043},  {19.032, 1541.945, -83.78},
+                   {9.831, 1543.05, -44.304},    {19.621, 1543.625, -44.331}, {28.339, 1543.1975, -76.422},
+                   {27.328, 1541.73, -100.327},  {29.21, 1544.255, -54.286},  {29.312, 1544.83, -34.476},
+                   {38.27, 1543.985, -87.256},   {37.456, 1542.4113, -109.761}, {38.199, 1545.3575, -57.114}};
+    const std::vector<std::array<std::uint32_t, 3>> top{{0, 1, 2}, {3, 4, 1},  {1, 0, 3},  {2, 5, 6},
+                                                        {5, 2, 1}, {7, 1, 4},  {4, 8, 7},  {5, 9, 10},
+                                                        {10, 6, 5}, {5, 11, 9}, {7, 11, 5}, {11, 7, 8}};
+    // The sides stand on the outline and in the hole between corners 1, 5 and 7.
+    const std::vector<std::array<std::uint32_t, 2>> rim{{0, 2}, {2, 6},  {6, 10}, {10, 9}, {9, 11}, {11, 8},
+                                                        {8, 4}, {4, 3},  {3, 0},  {1, 5},  {5, 7},  {7, 1}};
+    const auto count = static_cast<std::uint32_t>(mesh.points.size());
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const Vec3 p = mesh.points[i];
+        mesh.points.push_back({p.x, p.y - 2500.0, p.z});
+    }
+    for (const auto& [a, b, c] : top) {
+        mesh.corners.push_back({a, b, c});
+        mesh.corners.push_back({a + count, c + count, b + count});
+    }
+    for (const auto& [a, b] : rim) {
+        mesh.corners.push_back({a, b, b + count});
+        mesh.corners.push_back({a, b + count, a + count});
+    }
+    const auto solid = kernel::SolidFromMesh(mesh);
+    ASSERT_TRUE(solid) << solid.error;
+    EXPECT_TRUE(KernelAdapter::Validate(solid.value).isValid);
+}
+
 TEST(MeshShapeTest, RepeatedTrianglesAreLeftOut) {
     auto mesh = BoxMesh({0, 0, 0}, {10, 10, 10});
     mesh.corners.push_back({mesh.corners[3][1], mesh.corners[3][2], mesh.corners[3][0]});

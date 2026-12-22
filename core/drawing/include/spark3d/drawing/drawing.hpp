@@ -73,6 +73,7 @@ struct View {
     Vec2 detailCenter{};
     double detailRadius = 0.0;
     std::vector<ViewBreak> breaks;
+    bool annotations = false; // Shows what is annotated on the model, as far as it faces the viewer
 };
 
 /// The part of an edge that a dimension holds on to.
@@ -118,6 +119,9 @@ struct Dimension {
     ToleranceKind tolerance = ToleranceKind::None;
     double upper = 0.0; // Added to the size
     double lower = 0.0; // Added to the size, so usually negative
+    /// A theoretically exact size, in a box. Geometric tolerances say how far it may be off.
+    bool basic = false;
+    bool reference = false; // For information only, in parentheses
 };
 
 struct Note {
@@ -177,21 +181,53 @@ enum class WeldKind { Fillet,
                       V,
                       Bevel,
                       U,
-                      J };
+                      J,
+                      FlareV,
+                      FlareBevel,
+                      Plug, // Also a slot
+                      Spot, // Also a projection weld
+                      Seam,
+                      Back, // Also a backing weld
+                      Surfacing,
+                      Edge };
 
-enum class WeldSide { Arrow, // Where the arrow points, drawn below the line
-                      Other,
-                      Both };
+/// The shape that the face of a weld has to have.
+enum class WeldContour { None,
+                         Flush,
+                         Convex,
+                         Concave };
 
-struct Weld {
+/// The weld on one side of a joint.
+struct WeldSign {
     WeldKind kind = WeldKind::Fillet;
-    WeldSide side = WeldSide::Arrow;
-    std::string size;
-    std::string length;
+    std::string size;   // At the left of the sign, such as "5", "6x8", "a4" or "8 (10)"
+    std::string length; // At the right, such as "30", or "30-60" for pieces of 30 every 60
+    std::string angle;  // Of a groove, such as "60°"
+    std::string root;   // Gap at the root of a groove
+    WeldContour contour = WeldContour::None;
+    std::string finish; // How the contour is made, such as "G" for grinding
+    bool operator==(const WeldSign&) const = default;
+};
+
+/// How a weld symbol says on which side of the joint the weld is.
+enum class WeldStandard {
+    Aws, // What the arrow points at is below the line
+    Iso, // What the arrow points at is on the solid line, and the other side on a dashed one
+};
+
+/// A weld symbol. At least one of the two sides has a weld.
+struct Weld {
+    std::optional<WeldSign> arrow = WeldSign{}; // On the side that the arrow points at
+    std::optional<WeldSign> other;
     std::string tail; // The process or a reference
     bool allAround = false;
     bool onSite = false;
+    bool staggered = false; // The pieces on one side lie across from the gaps on the other
+    WeldStandard standard = WeldStandard::Aws;
 };
+
+/// What a symbol shows.
+using Sign = std::variant<Balloon, Datum, SurfaceTexture, GeometricTolerance, Weld>;
 
 /// A sign with an arrow to the model.
 struct Symbol {
@@ -199,12 +235,13 @@ struct Symbol {
     int view = 0;
     Vec2 tip{}; // Of the arrow, in the coordinates of the view
     Vec2 at{};  // Of the sign, on the sheet
-    std::variant<Balloon, Datum, SurfaceTexture, GeometricTolerance, Weld> sign;
+    Sign sign;
 };
 
 enum class TableKind { Parts,
                        Holes,
-                       Revisions };
+                       Revisions,
+                       Welds };
 
 struct Revision {
     std::string name;
@@ -216,7 +253,7 @@ struct Table {
     int id = 0;
     TableKind kind = TableKind::Parts;
     /// The corner that stays in place when the table grows: the lower right one of a parts list,
-    /// the upper right one of a revision table, and the upper left one of a hole table.
+    /// the upper right one of a revision table, and the upper left one of a hole or weld table.
     Vec2 at{};
     int view = 0;  // Whose holes are listed
     Vec2 origin{}; // The holes are measured from here, in the coordinates of the view

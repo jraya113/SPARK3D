@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/spark3d/rocketry">
+        <file alias="motors.eng">data/motors.eng</file>
+        <file alias="rocket_parts.csv">data/rocket_parts.csv</file>
+    </qresource>
+</RCC>

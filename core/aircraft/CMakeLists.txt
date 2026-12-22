@@ -3,6 +3,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 add_library(spark3d_aircraft STATIC
     src/aerodynamics.cpp
     src/airfoil.cpp
+    src/fuselage.cpp
     src/wing.cpp
     src/multirotor.cpp
     src/electric_drive.cpp

@@ -1,0 +1,52 @@
+find_package(nlohmann_json CONFIG REQUIRED)
+
+# What is annotated on the model: sizes, tolerances, datums, surface texture and welds.
+add_library(spark3d_mbd STATIC
+    src/annotations.cpp
+    src/checks.cpp
+    src/part_features.cpp
+    src/stack_up.cpp
+    src/tolerances.cpp
+    src/welds.cpp
+)
+add_library(spark3d::mbd ALIAS spark3d_mbd)
+
+target_include_directories(spark3d_mbd
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_include_directories(spark3d_mbd SYSTEM
+    PRIVATE
+        ${OpenCASCADE_INCLUDE_DIR}
+)
+
+target_link_directories(spark3d_mbd
+    PRIVATE
+        ${OpenCASCADE_LIBRARY_DIR}
+)
+
+target_link_libraries(spark3d_mbd
+    PUBLIC
+        spark3d_compile_options
+        spark3d::kernel
+        spark3d::document
+        spark3d::drawing
+    PRIVATE
+        nlohmann_json::nlohmann_json
+        TKernel
+        TKMath
+        TKG2d
+        TKG3d
+        TKGeomBase
+        TKBRep
+        TKTopAlgo
+        TKGeomAlgo
+        TKPrim
+        TKBO
+        TKBool
+        TKOffset
+        TKShHealing
+)
+
+target_compile_features(spark3d_mbd PUBLIC cxx_std_20)

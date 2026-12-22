@@ -1,11 +1,14 @@
 #pragma once
 
+#include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
 
 #include "vec.hpp"
 
+#include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace spark3d::drawing {
 
@@ -67,7 +70,16 @@ void DrawTitleBlock(const Drawing& drawing, std::size_t index, const DocumentInf
 [[nodiscard]] SheetGraphics PlainTitleBlock(const OwnTitleBlock* block);
 /// Draws a sign with its arrow. `info` numbers the parts for balloons.
 void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info, SheetGraphics& out);
+/// Draws a sign other than a balloon. All places are on the sheet.
+void DrawSign(Painter& paint, const Vec2& tip, const Vec2& at, const Sign& sign);
+/// Draws a dimension between places on the sheet, with its text at `text`.
+void DrawSize(Painter& paint, const Dimension& dimension, double value, const std::vector<AnchorPlace>& places, const Vec2& text);
+/// `at` is the left end of the first line. The arrow points to `tip`.
+void DrawText(Painter& paint, const std::string& text, double height, const Vec2& at, const std::optional<Vec2>& tip);
+/// Draws what is annotated on the model into a view that faces it, for the owner of `paint`.
+void DrawAnnotations(const Model& model, const View& view, SheetGraphics& out);
 /// `geometry` is that of the view of a hole table, or null.
-void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info, SheetGraphics& out);
+void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info,
+               const std::vector<ModelAnnotation>& annotations, SheetGraphics& out);
 
 } // namespace spark3d::drawing

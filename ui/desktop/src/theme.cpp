@@ -160,6 +160,13 @@ QString WorkspaceStyle(const Theme& theme) {
         QDockWidget { color: @text; font-size: 12px; }
         QDockWidget::title { background: @tabRow; color: @text; padding: 5px 8px; }
         QWidget#browserPane { background: @surface; }
+        QWidget#rocketPane, QScrollArea#rocketScroll, QWidget#rocketContent { background: @surface; }
+        QWidget#rocketPane QLabel { font-size: 12px; }
+        QWidget#rocketPane QPushButton {
+            color: @text; background: @field; border: 1px solid @border; border-radius: 2px;
+            padding: 4px 10px; font-size: 12px;
+        }
+        QWidget#rocketPane QPushButton:hover { background: @hover; border-color: @accent; }
         QTreeWidget { background: @surface; color: @text; border: none; font-size: 12px; outline: none; }
         QTreeWidget::item { padding: 1px 0; }
         QTreeWidget::item:hover { background: @hover; }

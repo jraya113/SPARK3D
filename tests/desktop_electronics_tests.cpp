@@ -1,7 +1,10 @@
 #include "desktop_test_fixture.hpp"
 #include "device_program.hpp"
+#include "display_program.hpp"
 #include "kicad_test_board.hpp"
+#include "sketch_model_fixture.hpp"
 
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/electronics/kicad.hpp"
 
@@ -11,6 +14,7 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSlider>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextBrowser>
@@ -32,6 +36,53 @@ protected:
         EXPECT_TRUE(saved) << saved.error;
         return path;
     }
+
+    /// A device with one plug, J1, that has these connections, and the components given.
+    static spark3d::electronics::Device Plug(const std::vector<std::string>& nets, std::vector<spark3d::electronics::Component> others = {}) {
+        spark3d::electronics::Device device;
+        device.components = std::move(others);
+        auto& plug = device.components.emplace_back();
+        plug.reference = "J1";
+        plug.isConnector = true;
+        for (const auto& net : nets) {
+            plug.pins.push_back({std::to_string(plug.pins.size() + 1), "", net, {}});
+        }
+        return device;
+    }
+
+    /// Saves a device in a file of its own and places it in the assembly.
+    void Place(const std::string& name, const spark3d::electronics::Device& device, double x) {
+        DocumentSession part;
+        FeatureNode box;
+        box.type = FeatureType::Box;
+        box.parameters = {{"dx", 40}, {"dy", 20}, {"dz", 1.2}};
+        ASSERT_TRUE(part.AddFeature(box).ok);
+        auto state = part.ExportState();
+        state.properties["device"] = Serialize(device);
+        const std::filesystem::path path(folder.filePath(QString::fromStdString(name) + QStringLiteral(".spark3d")).toStdU16String());
+        const auto saved = spark3d::document::SaveDocument(state, path);
+        ASSERT_TRUE(saved) << saved.error;
+        FeatureNode f;
+        f.type = FeatureType::Component;
+        f.name = name + ":1";
+        f.componentFile = spark3d::document::ComponentFileName(path);
+        f.component = library.Load(f.componentFile);
+        f.plane.origin = {x, 0, 0};
+        const auto placed = session.AddFeature(f);
+        ASSERT_TRUE(placed.ok) << placed.error;
+        workspace.RefreshFromDocument();
+    }
+
+    /// Saves the assembly as it is now and opens it, so that Save knows its file.
+    QString OpenAssembly() {
+        const QString path = folder.filePath(QStringLiteral("assembly.spark3d"));
+        const auto saved = spark3d::document::SaveDocument(session.ExportState(), std::filesystem::path(path.toStdU16String()));
+        EXPECT_TRUE(saved) << saved.error;
+        EXPECT_TRUE(workspace.OpenFile(path)) << Error();
+        return path;
+    }
+
+    spark3d::document::ComponentLibrary library;
 
     static std::string TestDevice() {
         auto read = ParseKicadBoard(TestBoard());
@@ -84,7 +135,132 @@ TEST_F(DesktopElectronicsTest, DamagedDeviceIsReported) {
     EXPECT_NE(Error().find("without its connectors"), std::string::npos) << Error();
 }
 
+TEST_F(DesktopElectronicsTest, WiringNeedsPlacedDevices) {
+    Click(QStringLiteral("wiringButton"));
+    EXPECT_NE(Error().find("no electronic device"), std::string::npos) << Error();
+    ASSERT_TRUE(workspace.OpenFile(DeviceFile(TestDevice()))) << Error();
+    Click(QStringLiteral("wiringButton"));
+    EXPECT_NE(Error().find("a device itself"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopElectronicsTest, WiresAreAddedChangedAndSaved) {
+    Place("Power", Plug({"+12V", "GND"}), 0);
+    Place("Lamp", Plug({"+12V", "GND", ""}), 100);
+    const QString path = OpenAssembly();
+    const auto list = [](QDialog& dialog, int row, int column) {
+        return qobject_cast<QComboBox*>(dialog.findChild<QTableWidget*>(QStringLiteral("wiringTable"))->cellWidget(row, column));
+    };
+    const auto length = [](QDialog& dialog, int row) {
+        return qobject_cast<QDoubleSpinBox*>(dialog.findChild<QTableWidget*>(QStringLiteral("wiringTable"))->cellWidget(row, 4));
+    };
+    ClickAndUse(QStringLiteral("wiringButton"), [&](QDialog& dialog) {
+        auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("wiringTable"));
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("wiringMessage"));
+        EXPECT_TRUE(message->text().contains(QStringLiteral("No wire"))) << message->text().toStdString();
+        dialog.findChild<QPushButton*>(QStringLiteral("addWire"))->click();
+        ASSERT_EQ(table->rowCount(), 1);
+        EXPECT_TRUE(message->text().contains(QStringLiteral("no ground wire"))) << message->text().toStdString();
+        EXPECT_DOUBLE_EQ(length(dialog, 0)->value(), 120.0); // The plugs are 100 mm apart
+        dialog.findChild<QPushButton*>(QStringLiteral("connectAllPins"))->click();
+        ASSERT_EQ(table->rowCount(), 2); // Pin 1 was connected already, and only one plug has a pin 3
+        EXPECT_TRUE(message->text().isEmpty()) << message->text().toStdString();
+        length(dialog, 1)->setValue(2500.0);
+        list(dialog, 1, 3)->setCurrentIndex(0);
+        const QString file = folder.filePath(QStringLiteral("wires.csv"));
+        bool isSaved = false;
+        QMetaObject::invokeMethod(&dialog, "SaveList", Q_RETURN_ARG(bool, isSaved), Q_ARG(QString, file));
+        EXPECT_TRUE(isSaved);
+        QFile written(file);
+        ASSERT_TRUE(written.open(QIODevice::ReadOnly));
+        EXPECT_TRUE(written.readAll().contains("0.08,2500.0\n")); // The change just made is in it.
+        QMetaObject::invokeMethod(&dialog, "SaveList", Q_RETURN_ARG(bool, isSaved), Q_ARG(QString, folder.filePath(QStringLiteral("none/wires.csv"))));
+        EXPECT_FALSE(isSaved);
+        dialog.grab();
+        dialog.findChild<QPushButton*>(QStringLiteral("addWire"))->click();
+        table->setCurrentCell(0, 2);
+        dialog.findChild<QPushButton*>(QStringLiteral("removeWire"))->click();
+        ASSERT_EQ(table->rowCount(), 2);
+        list(dialog, 0, 1)->setCurrentIndex(4); // Pin 3 of the lamp
+        dialog.accept();
+    });
+    EXPECT_TRUE(workspace.IsModified());
+    Run("file.save");
+    EXPECT_FALSE(workspace.IsModified());
+    Run("file.new");
+    ASSERT_TRUE(workspace.OpenFile(path)) << Error();
+    ClickAndUse(QStringLiteral("wiringButton"), [&](QDialog& dialog) {
+        ASSERT_EQ(dialog.findChild<QTableWidget*>(QStringLiteral("wiringTable"))->rowCount(), 2);
+        EXPECT_TRUE(list(dialog, 0, 0)->currentText().startsWith(QStringLiteral("Power:1  J1.2  (GND)")));
+        EXPECT_EQ(list(dialog, 0, 1)->currentText(), QStringLiteral("Lamp:1  J1.3"));
+        EXPECT_DOUBLE_EQ(list(dialog, 0, 3)->currentData().toDouble(), 0.08);
+        EXPECT_DOUBLE_EQ(length(dialog, 0)->value(), 2500.0);
+        dialog.accept();
+    });
+    EXPECT_FALSE(workspace.IsModified());
+}
+
+TEST_F(DesktopElectronicsTest, WireTakesItsLengthFromAHarness) {
+    Place("Power", Plug({"+12V", "GND"}), 0);
+    Place("Lamp", Plug({"+12V", "GND"}), 100);
+    FeatureNode sketch;
+    sketch.type = FeatureType::Sketch;
+    sketch.sketch = std::make_shared<const spark3d::document::SketchData>(spark3d::tests::Drawing().Chain({{0, 0}, {400, 0}}, false).Data());
+    ASSERT_TRUE(session.AddFeature(sketch).ok);
+    workspace.RefreshFromDocument();
+    ClickAndUse(QStringLiteral("harnessButton"), [this](QDialog& panel) { Accept(panel, {{"count", 2}, {"wireArea2", 1.5}, {"slack", 30}}); });
+    const auto harness = session.ListFeatures().back();
+    ASSERT_EQ(harness.type, FeatureType::Harness) << Error();
+
+    ClickAndUse(QStringLiteral("wiringButton"), [](QDialog& dialog) {
+        auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("wiringTable"));
+        dialog.findChild<QPushButton*>(QStringLiteral("connectAllPins"))->click();
+        ASSERT_EQ(table->rowCount(), 2);
+        auto* cable = qobject_cast<QComboBox*>(table->cellWidget(0, 2));
+        ASSERT_EQ(cable->count(), 3);
+        cable->setCurrentIndex(2);
+        auto* length = qobject_cast<QDoubleSpinBox*>(table->cellWidget(0, 4));
+        EXPECT_FALSE(length->isEnabled());
+        EXPECT_NEAR(length->value(), 430.0, 0.1);
+        dialog.accept();
+    });
+    ASSERT_TRUE(session.Undo().ok);
+    workspace.RefreshFromDocument();
+    Click(QStringLiteral("simulateCircuitButton"));
+    EXPECT_NE(Error().find("harness of wire 1"), std::string::npos) << Error();
+}
+
 #ifdef SPARK3D_CIRCUIT_PROGRAM
+TEST_F(DesktopElectronicsTest, WiredDevicesAreSimulatedTogether) {
+    workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    spark3d::electronics::Component lamp;
+    lamp.reference = "R1";
+    lamp.value = "12";
+    lamp.pins = {{"1", "", "+12V", {}}, {"2", "", "GND", {}}};
+    Place("Power", Plug({"+12V", "GND"}), 0);
+    Place("Lamp", Plug({"+12V", "GND"}, {lamp}), 100);
+    ClickAndUse(QStringLiteral("wiringButton"), [](QDialog& dialog) {
+        dialog.findChild<QPushButton*>(QStringLiteral("connectAllPins"))->click();
+        dialog.accept();
+    });
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [](QDialog& dialog) {
+        const auto* supplies = dialog.findChild<QTableWidget*>(QStringLiteral("circuitSupplies"));
+        ASSERT_EQ(supplies->rowCount(), 1);
+        EXPECT_EQ(qobject_cast<QComboBox*>(supplies->cellWidget(0, 0))->currentText(), QStringLiteral("Power:1/+12V"));
+        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+        start->click();
+        QElapsedTimer waited;
+        for (waited.start(); !start->isEnabled() && waited.elapsed() < 30000;) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("circuitMessage"));
+        EXPECT_TRUE(message->text().startsWith(QStringLiteral("Done"))) << message->text().toStdString();
+        const auto* parts = dialog.findChild<QTreeWidget*>(QStringLiteral("circuitParts"));
+        ASSERT_EQ(parts->topLevelItemCount(), 4); // The lamp, two wires and the supply
+        EXPECT_TRUE(parts->topLevelItem(1)->text(0).startsWith(QStringLiteral("Wire 1"))) << parts->topLevelItem(1)->text(0).toStdString();
+        dialog.reject();
+    });
+}
+
 TEST_F(DesktopElectronicsTest, CircuitIsSimulatedAndItsSetupIsSaved) {
     workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
     const QString path = DeviceFile(TestDevice());
@@ -116,7 +292,7 @@ TEST_F(DesktopElectronicsTest, CircuitIsSimulatedAndItsSetupIsSaved) {
         const auto* parts = dialog.findChild<QTreeWidget*>(QStringLiteral("circuitParts"));
         ASSERT_EQ(parts->topLevelItemCount(), 2); // R1 and the supply
         EXPECT_EQ(parts->topLevelItem(0)->text(0), QStringLiteral("R1"));
-        EXPECT_TRUE(parts->topLevelItem(0)->text(2).startsWith(QLocale().toString(5))) << parts->topLevelItem(0)->text(2).toStdString();
+        EXPECT_TRUE(parts->topLevelItem(0)->text(3).startsWith(QLocale().toString(5))) << parts->topLevelItem(0)->text(3).toStdString();
         dialog.grab();
         dialog.reject();
     });
@@ -127,6 +303,97 @@ TEST_F(DesktopElectronicsTest, CircuitIsSimulatedAndItsSetupIsSaved) {
     ASSERT_TRUE(workspace.OpenFile(path)) << Error();
     ClickAndUse(QStringLiteral("simulateCircuitButton"), [](QDialog& dialog) {
         EXPECT_EQ(dialog.findChild<QTableWidget*>(QStringLiteral("circuitSupplies"))->rowCount(), 1);
+        dialog.reject();
+    });
+    EXPECT_FALSE(workspace.IsModified());
+}
+
+TEST_F(DesktopElectronicsTest, SwitchIsPressedAndTheDisplayShowsIt) {
+    workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    spark3d::electronics::Device device;
+    const auto part = [&device](std::string reference, std::string value, const std::vector<std::vector<std::string>>& pins) {
+        auto& component = device.components.emplace_back();
+        component.reference = std::move(reference);
+        component.value = std::move(value);
+        for (const auto& pin : pins) {
+            component.pins.push_back({pin[0], pin[1], pin[2], {}});
+        }
+    };
+    part("U1", "ATmega328P-PU", {{"7", "VCC", "VCC"}, {"8", "GND", "GND"}, {"14", "PB0", "RS"}, {"15", "PB1", "EN"}, {"6", "PD4", "D4"}, {"11", "PD5", "D5"},
+                                 {"12", "PD6", "D6"}, {"13", "PD7", "D7"}, {"4", "PD2", "BUTTON"}, {"27", "PC4", "SDA"}, {"28", "PC5", "SCL"}});
+    part("DS1", "LCD1602", {{"1", "VSS", "GND"}, {"2", "VDD", "VCC"}, {"4", "RS", "RS"}, {"6", "E", "EN"}, {"11", "D4", "D4"}, {"12", "D5", "D5"},
+                            {"13", "D6", "D6"}, {"14", "D7", "D7"}});
+    part("DS2", "LCD2004_I2C", {{"1", "GND", "GND"}, {"2", "VCC", "VCC"}, {"3", "SDA", "SDA"}, {"4", "SCL", "SCL"}});
+    part("DS3", "OLED SSD1306", {{"1", "GND", "GND"}, {"2", "VCC", "VCC"}, {"3", "SCL", "SCL"}, {"4", "SDA", "SDA"}});
+    part("SW1", "SW_Push", {{"1", "1", "BUTTON"}, {"2", "2", "GND"}});
+    part("RV1", "10k", {{"1", "1", "GND"}, {"2", "2", "SET"}, {"3", "3", "VCC"}});
+    part("R1", "1k", {{"1", "", "SET"}, {"2", "", "GND"}});
+    const QString path = DeviceFile(Serialize(device));
+    const QString program = folder.filePath(QStringLiteral("display_program.hex"));
+    {
+        QFile out(program);
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(kDisplayProgram);
+    }
+    ASSERT_TRUE(workspace.OpenFile(path)) << Error();
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [&](QDialog& dialog) {
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("circuitMessage"));
+        auto* pages = dialog.findChild<QTabWidget*>();
+        const int before = pages->count();
+        bool loaded = false;
+        QMetaObject::invokeMethod(&dialog, "LoadProgram", Q_RETURN_ARG(bool, loaded), Q_ARG(QString, QStringLiteral("U1")), Q_ARG(QString, program));
+        ASSERT_TRUE(loaded);
+        qobject_cast<QDoubleSpinBox*>(dialog.findChild<QTableWidget*>(QStringLiteral("circuitPrograms"))->cellWidget(0, 2))->setValue(16.0);
+        dialog.findChild<QDoubleSpinBox*>(QStringLiteral("circuitTime"))->setValue(180.0);
+
+        auto* operations = dialog.findChild<QTableWidget*>(QStringLiteral("circuitOperations"));
+        ASSERT_NE(operations, nullptr);
+        ASSERT_EQ(operations->rowCount(), 2);
+        qobject_cast<QComboBox*>(operations->cellWidget(0, 1))->setCurrentIndex(2);
+        auto* from = qobject_cast<QDoubleSpinBox*>(operations->cellWidget(0, 2));
+        auto* until = qobject_cast<QDoubleSpinBox*>(operations->cellWidget(0, 3));
+        EXPECT_TRUE(from->isEnabled());
+        from->setValue(140.0);
+        until->setValue(100.0);
+        qobject_cast<QDoubleSpinBox*>(operations->cellWidget(1, 1))->setValue(20.0);
+        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+        start->click();
+        EXPECT_TRUE(message->text().contains(QStringLiteral("SW1"))) << message->text().toStdString();
+        until->setValue(1000.0); // Longer than the simulation
+
+        start->click();
+        QElapsedTimer waited;
+        for (waited.start(); !start->isEnabled() && waited.elapsed() < 60000;) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        EXPECT_TRUE(message->text().startsWith(QStringLiteral("Done"))) << message->text().toStdString();
+        ASSERT_EQ(pages->count(), before + 1);
+        pages->setCurrentIndex(before);
+        auto* list = dialog.findChild<QComboBox*>(QStringLiteral("circuitScreenList"));
+        auto* time = dialog.findChild<QSlider*>(QStringLiteral("circuitScreenTime"));
+        const auto* screen = dialog.findChild<QWidget*>(QStringLiteral("circuitScreen"));
+        ASSERT_EQ(list->count(), 3);
+        EXPECT_EQ(screen->accessibleDescription(), QStringLiteral("Hello SPARK3D   \n  Pressed       \n"));
+        time->setValue(600);
+        EXPECT_EQ(screen->accessibleDescription(), QStringLiteral("Hello SPARK3D   \n  Line 2        \n"));
+        for (int i = 0; i < list->count(); ++i) {
+            list->setCurrentIndex(i);
+            const auto picture = dialog.grab();
+            EXPECT_FALSE(picture.isNull());
+            if (const auto to = qEnvironmentVariable("SPARK3D_SCREENSHOTS"); !to.isEmpty()) {
+                picture.save(to + QStringLiteral("/display%1.png").arg(i));
+            }
+        }
+        dialog.reject();
+    });
+    Run("file.save");
+    Run("file.new");
+    ASSERT_TRUE(workspace.OpenFile(path)) << Error();
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [](QDialog& dialog) {
+        auto* operations = dialog.findChild<QTableWidget*>(QStringLiteral("circuitOperations"));
+        EXPECT_EQ(qobject_cast<QComboBox*>(operations->cellWidget(0, 1))->currentIndex(), 2);
+        EXPECT_DOUBLE_EQ(qobject_cast<QDoubleSpinBox*>(operations->cellWidget(0, 2))->value(), 140.0);
+        EXPECT_DOUBLE_EQ(qobject_cast<QDoubleSpinBox*>(operations->cellWidget(1, 1))->value(), 20.0);
         dialog.reject();
     });
     EXPECT_FALSE(workspace.IsModified());

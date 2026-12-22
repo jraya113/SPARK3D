@@ -2,6 +2,7 @@
 
 #include "component_models.hpp"
 #include "controllers.hpp"
+#include "displays.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -133,8 +134,14 @@ std::string Serialize(const CircuitSetup& setup) {
     for (const auto& f : setup.firmware) {
         programs.push_back({{"component", f.reference}, {"name", f.name}, {"hertz", f.hertz}, {"hex", f.hex}});
     }
-    return nlohmann::json{{"version", 1}, {"ground", setup.ground}, {"seconds", setup.seconds}, {"supplies", supplies}, {"programs", programs}}
-        .dump();
+    nlohmann::json out{{"version", 1}, {"ground", setup.ground}, {"seconds", setup.seconds}, {"supplies", supplies}, {"programs", programs}};
+    if (!setup.operations.empty()) {
+        auto& operations = out["operations"] = nlohmann::json::array();
+        for (const auto& o : setup.operations) {
+            operations.push_back({{"component", o.reference}, {"position", o.position}, {"from", o.from}, {"until", o.until}});
+        }
+    }
+    return out.dump();
 }
 
 kernel::Result<CircuitSetup> ParseCircuitSetup(std::string_view text) {
@@ -154,6 +161,10 @@ kernel::Result<CircuitSetup> ParseCircuitSetup(std::string_view text) {
             out.firmware.push_back({item.at("component").get<std::string>(), item.at("name").get<std::string>(),
                                     item.at("hex").get<std::string>(), item.at("hertz").get<double>()});
         }
+        for (const auto& item : j.value("operations", nlohmann::json::array())) {
+            out.operations.push_back({item.at("component").get<std::string>(), item.at("position").get<double>(), item.at("from").get<double>(),
+                                      item.at("until").get<double>()});
+        }
         return Res::Success(std::move(out));
     } catch (const nlohmann::json::exception&) {
         return Res::Failure("The circuit setup is damaged");
@@ -170,9 +181,15 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
     if (!(setup.seconds > 0.0) || setup.seconds > kMostSeconds) {
         return Res::Failure("The time must be more than 0 and at most 1000 seconds");
     }
+    // Each device in an assembly has a ground of its own. It differs from the others by what the
+    // current loses in the wires.
+    const auto groundOf = [&](const std::string& net) {
+        const auto it = device.groundOfNet.find(net);
+        return it == device.groundOfNet.end() ? setup.ground : it->second;
+    };
     std::set<std::string> supplied;
     for (const auto& supply : setup.supplies) {
-        if (!isNet(supply.net) || supply.net == setup.ground) {
+        if (!isNet(supply.net) || supply.net == setup.ground || groundOf(supply.net) == supply.net) {
             return Res::Failure("\"" + supply.net + "\" cannot be a supply. Choose another connection of the board");
         }
         if (!std::isfinite(supply.volts) || !supplied.insert(supply.net).second) {
@@ -204,6 +221,7 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
             ++pinCount[pin.net];
         }
     }
+    std::vector<const Component*> displays;
     int id = 0;
     for (const auto& component : device.components) {
         if (HasNoFunction(component)) {
@@ -225,10 +243,15 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
             AddController(out, component, *firmware, std::move(program.value), ++id, pinCount, node);
             continue;
         }
+        if (IsProgramDisplay(component)) {
+            displays.push_back(&component);
+            continue;
+        }
         if (component.isConnector) {
             continue;
         }
-        auto model = ModelComponent(component, std::to_string(++id), node);
+        const auto operation = std::ranges::find(setup.operations, component.reference, &Operation::reference);
+        auto model = ModelComponent(component, std::to_string(++id), node, operation == setup.operations.end() ? nullptr : &*operation);
         if (!model.leftOut.empty()) {
             out.leftOut.push_back({component.reference, model.leftOut});
             continue;
@@ -236,9 +259,27 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
         std::ranges::move(model.lines, std::back_inserter(out.netlist));
         std::ranges::move(model.parts, std::back_inserter(out.parts));
         std::ranges::move(model.assumptions, std::back_inserter(out.assumptions));
+        std::ranges::move(model.digits, std::back_inserter(out.digits));
+    }
+    for (const Component* display : displays) {
+        AddProgramDisplay(out, device, *display);
     }
     for (int i = 1; i <= free; ++i) {
         out.netlist.push_back("rfree" + std::to_string(i) + " free" + std::to_string(i) + " 0 1e9");
+    }
+
+    int wire = 0;
+    for (const auto& link : device.links) {
+        CircuitPart part;
+        part.reference = link.name;
+        part.description = "Wire";
+        part.plus = out.nodeOfNet.at(link.from);
+        part.minus = out.nodeOfNet.at(link.to);
+        part.resistance = std::max(link.ohms, 1e-5);
+        part.limit = link.amps;
+        part.limitOf = link.amps > 0.0 ? CircuitPart::Limit::Current : CircuitPart::Limit::None;
+        out.netlist.push_back("rwire" + std::to_string(++wire) + " " + part.plus + " " + part.minus + " " + SpiceNumber(part.resistance));
+        out.parts.push_back(std::move(part));
     }
 
     // The supplies are switched on at the start, so charging capacitors can be seen.
@@ -247,13 +288,14 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
     for (const auto& [net, volts] : setup.supplies) {
         const std::string name = "vsupply" + std::to_string(++supply);
         const std::string to = out.nodeOfNet.at(net);
-        out.netlist.push_back(name + " " + name + "a 0 pwl(0 0 " + rise + " " + SpiceNumber(volts) + ")");
+        const std::string from = out.nodeOfNet.at(groundOf(net));
+        out.netlist.push_back(name + " " + name + "a " + from + " pwl(0 0 " + rise + " " + SpiceNumber(volts) + ")");
         out.netlist.push_back("r" + name + " " + name + "a " + to + " 0.05");
         CircuitPart part;
         part.reference = net;
         part.description = "Supply";
         part.plus = to;
-        part.minus = "0";
+        part.minus = from;
         part.current = name + "#branch";
         part.currentSign = -1.0;
         out.parts.push_back(std::move(part));

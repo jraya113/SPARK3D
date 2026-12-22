@@ -41,6 +41,9 @@ struct AnchorPlace {
 /// The size in millimetres or degrees. Nothing when an edge is gone.
 [[nodiscard]] std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dimension);
 
+/// The angle in degrees between two lines, on the side where `at` is. Nothing for parallel lines.
+[[nodiscard]] std::optional<double> AngleAt(const AnchorPlace& a, const AnchorPlace& b, const Vec2& at);
+
 /// The number with its prefix, suffix and tolerance on one line, such as "Ø20 ±0.1".
 [[nodiscard]] std::string DimensionText(const Dimension& dimension, double value);
 /// Without needless zeros, and with a point.

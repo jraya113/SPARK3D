@@ -2,7 +2,9 @@
 
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/generators/profiles.hpp"
+#include "spark3d/rocketry/materials.hpp"
 
 #include <algorithm>
 #include <array>
@@ -111,8 +113,15 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::RuledSurface, "A surface that starts at edges of a body and runs straight from there", "body edges"},
     TypeText{FeatureType::ExtendEdges, "Makes a surface larger at some of its open edges", "body edges"},
     TypeText{FeatureType::ReplaceFace, "Moves a flat face of a solid to a surface and gives it that shape", "body face toolBody"},
+    TypeText{FeatureType::RocketNose, "Starts a model rocket with its nose cone, tip up at origin", "origin"},
+    TypeText{FeatureType::RocketTube, "A body tube behind another part of the rocket. A diameter of 0 follows that part", "toolBody"},
+    TypeText{FeatureType::RocketTransition, "Changes the diameter behind another part of the rocket", "toolBody"},
+    TypeText{FeatureType::RocketFins, "Equal flat fins around a body tube. For type Free, polygon holds the corners in mm: the distance from the front of the root to the tail, and out from the tube. The first and the last one lie on the tube", "toolBody polygon"},
+    TypeText{FeatureType::RocketMotorMount, "The tube for the motor inside a body tube, with centering rings", "toolBody"},
+    TypeText{FeatureType::RocketLug, "The small tube on a body tube that slides along the launch rod", "toolBody"},
+    TypeText{FeatureType::RocketLoad, "The weight of a parachute or of something else inside a part of the rocket. It is not drawn", "toolBody"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ReplaceFace) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::RocketLoad) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -174,8 +183,22 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kCorner) {
         return {"Miter", "FirstRuns", "SecondRuns", "None"};
     }
+    if (parameter == param::kEdge) {
+        return {"Square", "Rounded", "Airfoil"};
+    }
+    if (parameter == param::kRingMaterial || (parameter == param::kMaterial && IsRocketPart(type))) {
+        Names names;
+        for (const auto& material : rocketry::RocketMaterials()) {
+            names.emplace_back(material.name);
+        }
+        return names;
+    }
     if (parameter == param::kKind) {
         switch (type) {
+        case FeatureType::RocketNose:
+        case FeatureType::RocketTransition: return {"Conical", "Ogive", "Ellipsoid", "PowerSeries", "ParabolicSeries", "HaackSeries"};
+        case FeatureType::RocketFins: return {"Trapezoid", "Elliptical", "Free"};
+        case FeatureType::RocketLoad: return {"Parachute", "Electronics", "Ballast", "Other"};
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::Constraint:
@@ -208,11 +231,11 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 24> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 25> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
-                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent};
+                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 

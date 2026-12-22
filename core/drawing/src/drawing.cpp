@@ -303,6 +303,7 @@ void ResizeSheet(Sheet& sheet, double width, double height) {
     for (auto& table : sheet.tables) {
         table.at = Add(table.at, table.kind == TableKind::Parts       ? Vec2{grown.u, 0.0}
                                  : table.kind == TableKind::Revisions ? grown
+                                 : table.kind == TableKind::Welds     ? Vec2{0.0, grown.v}
                                                                       : middle);
     }
     sheet.width = width;

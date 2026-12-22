@@ -329,6 +329,7 @@ if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND 
     add_subdirectory(ui/help)
     add_subdirectory(ui/desktop)
     add_subdirectory(ui/tablet)
+    add_subdirectory(ui/phone)
     add_subdirectory(ui/shell)
 elseif(SPARK3D_BUILD_UI)
     message(STATUS
@@ -348,8 +349,8 @@ endif()
 # ------------------------------------------------------------------------------
 if(SPARK3D_REQUIRE_DEPS AND NOT SPARK3D_MOBILE)
     set(_spark3d_expected
-        kernel document sketch io meshing solvers simulation assembly sheetmetal aircraft flight presentation
-        aircraft_flight
+        kernel rocketry document sketch mbd io mbd_step meshing solvers simulation assembly sheetmetal aircraft flight presentation
+        aircraft_flight rocket_flight
         postproc automation mcp voice
     )
     if(SPARK3D_BUILD_UI)

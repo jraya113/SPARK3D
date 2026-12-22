@@ -1,0 +1,81 @@
+{
+  "name": "OpenFrame-5F",
+  "kind": "multirotor",
+  "summary": "A strong freestyle frame of thick carbon for 5 inch propellers, 226 mm from motor to motor.",
+  "author": "OpenDrone",
+  "source": "https://github.com/OpenDrone-hw/OpenFrame-5F",
+  "revision": "212ccd2ee59b6b308644e7e33e53d8cd6f8c1d0e",
+  "license": "CERN-OHL-S-2.0",
+  "licenseFile": "../licenses/CERN-OHL-S-2.0.txt",
+  "changes": "None. The files are from releases/rev2.3/step. SPARK3D places the four arms.",
+  "notes": "The frame is the work of its author. The motor, propeller, battery and masses are typical values that SPARK3D adds for the flight, not measurements. The author measured 170 g for the frame without its printed parts.",
+  "forward": "-y",
+  "up": "+z",
+  "parts": [
+    {
+      "name": "Arm",
+      "file": "Arm.step",
+      "places": [
+        {},
+        {"turnDeg": [0, 0, 180]},
+        {"turnDeg": [180, 0, 0], "moveMm": [0, 0, 6]},
+        {"turnDeg": [0, 180, 0], "moveMm": [0, 0, 6]}
+      ]
+    },
+    {"name": "Cross", "file": "Cross.step"},
+    {"name": "Lower base plate", "file": "Base-Bot.step"},
+    {"name": "Upper base plate", "file": "Base-Top.step"},
+    {"name": "Top plate", "file": "Top.step"},
+    {"name": "Left side plate", "file": "Standoff-L.step"},
+    {"name": "Right side plate", "file": "Standoff-R.step"},
+    {"name": "Left camera mount", "file": "Cam-Mount-L.step"},
+    {"name": "Right camera mount", "file": "Cam-Mount-R.step"},
+    {"name": "Bumper", "file": "Bumper.step"},
+    {
+      "name": "Standoff",
+      "file": "Standoff-M3-F-F-20-OD5.step",
+      "places": [{}, {"moveMm": [20.4, 0, 0]}, {"moveMm": [-2.6, -45.5, 0]}, {"moveMm": [23.0, -45.5, 0]}]
+    }
+  ],
+  "masses": [
+    {"name": "Lower base plate", "g": 21, "at": [0, -23, -1.5], "sizeMm": [68, 115, 3]},
+    {"name": "Upper base plate", "g": 19, "at": [0, 15, 7.5], "sizeMm": [68, 107, 3]},
+    {"name": "Top plate", "g": 16, "at": [0, -1, 30], "sizeMm": [38, 147, 2.5]},
+    {"name": "Cross", "g": 2, "at": [0, 0, 3], "sizeMm": [17, 28, 6]},
+    {"name": "Arm", "g": 18, "at": [55, 44, 3], "sizeMm": [90, 75, 6]},
+    {"name": "Arm", "g": 18, "at": [55, -44, 3], "sizeMm": [90, 75, 6]},
+    {"name": "Arm", "g": 18, "at": [-55, 44, 3], "sizeMm": [90, 75, 6]},
+    {"name": "Arm", "g": 18, "at": [-55, -44, 3], "sizeMm": [90, 75, 6]},
+    {"name": "Side plate", "g": 9, "at": [14.7, -68.5, 12], "sizeMm": [7, 42, 29]},
+    {"name": "Side plate", "g": 9, "at": [-14.7, -68.5, 12], "sizeMm": [7, 42, 29]},
+    {"name": "Bumper and camera mounts", "g": 13, "at": [0, -74, 10], "sizeMm": [40, 28, 30]},
+    {"name": "Standoffs and screws", "g": 22, "at": [0, 10, 15], "sizeMm": [40, 120, 28]},
+    {"name": "Motor and propeller", "g": 40, "at": [-89, -69.534, 20], "sizeMm": [28, 28, 28]},
+    {"name": "Motor and propeller", "g": 40, "at": [89, -69.534, 20], "sizeMm": [28, 28, 28]},
+    {"name": "Motor and propeller", "g": 40, "at": [89, 69.534, 20], "sizeMm": [28, 28, 28]},
+    {"name": "Motor and propeller", "g": 40, "at": [-89, 69.534, 20], "sizeMm": [28, 28, 28]},
+    {"name": "Speed controller", "g": 15, "at": [0, 8, 14], "sizeMm": [40, 40, 6]},
+    {"name": "Flight controller", "g": 10, "at": [0, 8, 22], "sizeMm": [36, 36, 6]},
+    {"name": "Video transmitter", "g": 30, "at": [0, 48, 16], "sizeMm": [30, 30, 10]},
+    {"name": "Camera", "g": 10, "at": [0, -64, 17], "sizeMm": [19, 19, 19]},
+    {"name": "Wires and receiver", "g": 25, "at": [0, 10, 18], "sizeMm": [60, 80, 15]},
+    {"name": "Battery", "g": 200, "at": [0, 0, 50], "sizeMm": [35, 75, 36]}
+  ],
+  "motors": [
+    {"at": [-89, -69.534, 6], "clockwise": false},
+    {"at": [89, -69.534, 6], "clockwise": true},
+    {"at": [89, 69.534, 6], "clockwise": false},
+    {"at": [-89, 69.534, 6], "clockwise": true}
+  ],
+  "drive": {
+    "motor": {"turnsPerVolt": 1900, "resistanceOhm": 0.055, "noLoadCurrentA": 1.2, "maxCurrentA": 45},
+    "propeller": {
+      "diameterMm": 129.5,
+      "points": [[0, 0.17, 0.1], [0.3, 0.135, 0.095], [0.6, 0.08, 0.07], [0.9, 0.015, 0.03], [1.0, -0.01, 0.015]]
+    },
+    "battery": {"cells": 6, "cellVoltage": 3.7, "capacityMah": 1300, "resistanceOhm": 0.02, "usablePart": 0.8}
+  },
+  "rotorInertiaKgM2": 7e-06,
+  "bodyDragMm2": 9000,
+  "otherPowerW": 10
+}
