@@ -28,6 +28,7 @@ endif()
 # Optional flight simulation when JSBSim is available.
 if(JSBSim_FOUND)
     add_subdirectory(flight)
+    add_subdirectory(aircraft/flight)
 endif()
 
 # Optional Gmsh meshing bridge when gmsh is available.

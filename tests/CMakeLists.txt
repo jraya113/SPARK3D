@@ -113,6 +113,20 @@ if(TARGET spark3d::flight)
     gtest_discover_tests(spark3d_flight_tests)
 endif()
 
+if(TARGET spark3d::aircraft_flight)
+    add_executable(spark3d_airplane_flight_tests
+        airplane_flight_tests.cpp
+    )
+    target_link_libraries(spark3d_airplane_flight_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::aircraft_flight
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_airplane_flight_tests)
+endif()
+
 add_executable(spark3d_process_tests
     process_tests.cpp
 )
