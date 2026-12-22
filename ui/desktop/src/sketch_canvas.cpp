@@ -145,11 +145,11 @@ void SketchCanvas::AfterEdit() {
 }
 
 void SketchCanvas::DropMissingSelection() {
-    const auto& data = editor_.Data();
-    std::erase_if(selection_.points, [&](int id) { return !document::FindPoint(data, id); });
-    std::erase_if(selection_.curves, [&](int id) { return !document::FindCurve(data, id); });
+    const auto& drawn = editor_.Data();
+    std::erase_if(selection_.points, [&](int id) { return !document::FindPoint(drawn, id); });
+    std::erase_if(selection_.curves, [&](int id) { return !document::FindCurve(drawn, id); });
     std::erase_if(selection_.constraints, [&](int id) {
-        return std::none_of(data.constraints.begin(), data.constraints.end(),
+        return std::none_of(drawn.constraints.begin(), drawn.constraints.end(),
                             [&](const auto& c) { return c.id == id; });
     });
 }
@@ -709,9 +709,9 @@ void SketchCanvas::ClickSelect(const QPointF& screen) {
 
 void SketchCanvas::SelectWithin(const QRectF& box) {
     selection_ = {};
-    const auto& data = editor_.Data();
-    for (const auto& curve : data.curves) {
-        const auto samples = kernel::SampleCurve(document::GeometryOf(data, curve), 24);
+    const auto& drawn = editor_.Data();
+    for (const auto& curve : drawn.curves) {
+        const auto samples = kernel::SampleCurve(document::GeometryOf(drawn, curve), 24);
         if (std::all_of(samples.begin(), samples.end(), [&](const auto& p) { return box.contains(ToScreen(p)); })) {
             selection_.curves.push_back(curve.id);
         }
@@ -918,11 +918,11 @@ void SketchCanvas::DrawCurve(QPainter& painter, const ProfileCurve& curve) const
 }
 
 std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
-    const auto& data = editor_.Data();
+    const auto& drawn = editor_.Data();
     std::vector<Label> out;
     std::map<int, int> glyphsOn;
-    const auto point = [&](int id) { return document::FindPoint(data, id)->at; };
-    const auto shape = [&](int id) { return document::GeometryOf(data, *document::FindCurve(data, id)); };
+    const auto point = [&](int id) { return document::FindPoint(drawn, id)->at; };
+    const auto shape = [&](int id) { return document::GeometryOf(drawn, *document::FindCurve(drawn, id)); };
     const auto onCurve = [&](int id) {
         const auto samples = kernel::SampleCurve(shape(id), 8);
         return samples.size() == 2 ? Middle(samples[0], samples[1]) : samples[samples.size() / 3];
@@ -932,7 +932,7 @@ std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
         const double wide = std::max(metrics.horizontalAdvance(text) + 6.0, 14.0);
         out.push_back({c.id, QRectF(at.x() - 0.5 * wide, at.y() - 8.0, wide, 16.0), text, isDimension});
     };
-    for (const auto& c : data.constraints) {
+    for (const auto& c : drawn.constraints) {
         // As in the parameters, "fx" marks a size that a formula computes.
         const QString number = (c.formula.empty() ? QString() : QStringLiteral("fx: ")) + QString::number(c.value, 'f', 2);
         const auto beside = [&](const Vec2& a, const Vec2& b, double gap) {
@@ -977,12 +977,12 @@ std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
 }
 
 void SketchCanvas::DrawDimensionLines(QPainter& painter) const {
-    const auto& data = editor_.Data();
+    const auto& drawn = editor_.Data();
     painter.setPen(QPen(CurrentTheme().faintText, 1.0));
-    for (const auto& c : data.constraints) {
+    for (const auto& c : drawn.constraints) {
         if (c.kind == SketchConstraintKind::Distance) {
-            const QPointF from = ToScreen(document::FindPoint(data, c.points[0])->at);
-            const QPointF to = ToScreen(document::FindPoint(data, c.points[1])->at);
+            const QPointF from = ToScreen(document::FindPoint(drawn, c.points[0])->at);
+            const QPointF to = ToScreen(document::FindPoint(drawn, c.points[1])->at);
             const double length = std::max(Distance(from, to), 1.0);
             const QPointF side((to.y() - from.y()) / length, -(to.x() - from.x()) / length);
             const QPointF shift = kDimensionGap * side;
@@ -990,8 +990,8 @@ void SketchCanvas::DrawDimensionLines(QPainter& painter) const {
             painter.drawLine(to + 3.0 * side, to + shift + 4.0 * side);
             painter.drawLine(from + shift, to + shift);
         } else if (c.kind == SketchConstraintKind::PointLineDistance) {
-            const auto line = document::GeometryOf(data, *document::FindCurve(data, c.curves[0])).points;
-            const Vec2 from = document::FindPoint(data, c.points[0])->at;
+            const auto line = document::GeometryOf(drawn, *document::FindCurve(drawn, c.curves[0])).points;
+            const Vec2 from = document::FindPoint(drawn, c.points[0])->at;
             painter.drawLine(ToScreen(from), ToScreen(FootOnLine(line[0], line[1], from)));
         }
     }
@@ -1110,32 +1110,32 @@ void SketchCanvas::paintEvent(QPaintEvent*) {
         DrawCurve(painter, ShapeOf(edge));
     }
 
-    const auto& data = editor_.Data();
+    const auto& drawn = editor_.Data();
     const bool complete = editor_.Status().dofStatus == sketch::DofStatus::FullyConstrained;
     const QColor selected(QStringLiteral("#ea580c"));
     const QColor projected = theme.dark ? QColor(0xe0, 0xb0, 0x50) : QColor(0xa1, 0x62, 0x07);
     const QColor ink = complete ? theme.text : theme.accent;
     painter.setBrush(Qt::NoBrush);
-    for (const auto& curve : data.curves) {
+    for (const auto& curve : drawn.curves) {
         const bool isSelected = Contains(selection_.curves, curve.id);
         painter.setPen(QPen(isSelected ? selected : curve.fixed ? projected : ink, isSelected ? 3.0 : 2.0,
                             curve.construction ? Qt::DashLine : Qt::SolidLine));
-        DrawCurve(painter, document::GeometryOf(data, curve));
+        DrawCurve(painter, document::GeometryOf(drawn, curve));
     }
-    for (const auto& text : data.texts) {
+    for (const auto& text : drawn.texts) {
         const QColor color = Contains(selection_.points, text.anchor) ? selected : ink;
         painter.setPen(QPen(color, 1.0));
         painter.setBrush(QColor(color.red(), color.green(), color.blue(), 60));
         painter.drawPath(PathOf(text));
     }
     painter.setPen(QPen(ink, 1.5));
-    for (const auto& at : document::LoosePointsOf(data)) {
+    for (const auto& at : document::LoosePointsOf(drawn)) {
         const QPointF center = ToScreen(at); // A cross, so that it stands out from the ends of lines
         painter.drawLine(center - QPointF(6.0, 0.0), center + QPointF(6.0, 0.0));
         painter.drawLine(center - QPointF(0.0, 6.0), center + QPointF(0.0, 6.0));
     }
     painter.setPen(Qt::NoPen);
-    for (const auto& point : data.points) {
+    for (const auto& point : drawn.points) {
         const bool isSelected = Contains(selection_.points, point.id);
         painter.setBrush(isSelected ? selected : point.fixed ? projected : ink);
         painter.drawEllipse(ToScreen(point.at), isSelected ? 5.0 : 3.0, isSelected ? 5.0 : 3.0);

@@ -28,6 +28,7 @@
         <file>svg/construction-line.svg</file>
         <file>svg/copy.svg</file>
         <file>svg/cylinder.svg</file>
+        <file>svg/dark-theme.svg</file>
         <file>svg/delete-body.svg</file>
         <file>svg/delete-face.svg</file>
         <file>svg/delete.svg</file>
@@ -81,6 +82,7 @@
         <file>svg/items.svg</file>
         <file>svg/joint.svg</file>
         <file>svg/keypad.svg</file>
+        <file>svg/light-theme.svg</file>
         <file>svg/line.svg</file>
         <file>svg/lock.svg</file>
         <file>svg/loft-surface.svg</file>
@@ -104,6 +106,7 @@
         <file>svg/open.svg</file>
         <file>svg/orbit.svg</file>
         <file>svg/origin.svg</file>
+        <file>svg/orthographic.svg</file>
         <file>svg/pan.svg</file>
         <file>svg/parallel.svg</file>
         <file>svg/parameters.svg</file>
@@ -114,12 +117,14 @@
         <file>svg/pattern-sketch.svg</file>
         <file>svg/pattern.svg</file>
         <file>svg/perpendicular.svg</file>
+        <file>svg/perspective.svg</file>
         <file>svg/plane-xy.svg</file>
         <file>svg/plane-xz.svg</file>
         <file>svg/plane-yz.svg</file>
         <file>svg/play.svg</file>
         <file>svg/polygon.svg</file>
         <file>svg/presentation.svg</file>
+        <file>svg/previous-view.svg</file>
         <file>svg/process-plan.svg</file>
         <file>svg/project-edge.svg</file>
         <file>svg/properties.svg</file>
@@ -127,6 +132,7 @@
         <file>svg/rectangle.svg</file>
         <file>svg/redo.svg</file>
         <file>svg/remote-solve.svg</file>
+        <file>svg/reverse-zoom.svg</file>
         <file>svg/revolve.svg</file>
         <file>svg/rib.svg</file>
         <file>svg/rotate.svg</file>

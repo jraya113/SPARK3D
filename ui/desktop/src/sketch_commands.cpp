@@ -146,7 +146,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         connect(sketchCanvas_, &SketchCanvas::Message, this, &DesktopWorkspace::StatusMessage);
         connect(sketchCanvas_, &SketchCanvas::DimensionActivated, this, &DesktopWorkspace::OnEditDimension);
         connect(sketchCanvas_, &SketchCanvas::TextPlaced, this,
-                [this](const std::function<int()>& place) { OnSketchText(0, place); });
+                [this](const std::function<int()>& putAnchor) { OnSketchText(0, putAnchor); });
         connect(sketchCanvas_, &SketchCanvas::TextActivated, this, [this](int text) { OnSketchText(text, {}); });
         connect(sketchCanvas_, &SketchCanvas::MenuRequested, this, &DesktopWorkspace::ShowMarkingMenu);
     }

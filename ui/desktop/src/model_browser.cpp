@@ -20,6 +20,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace spark3d::ui::desktop {
@@ -50,12 +51,12 @@ QIcon WithWarning(const QIcon& icon) {
     return QIcon(picture);
 }
 
-QString IconOf(FeatureType type) {
-    switch (type) {
-    case FeatureType::Box:
-    case FeatureType::Sphere:
-    case FeatureType::Cone:
-    case FeatureType::Torus: return QStringLiteral("box");
+QString IconOf(const document::FeatureNode& feature) {
+    switch (feature.type) {
+    case FeatureType::Box: return QStringLiteral("box");
+    case FeatureType::Sphere: return QStringLiteral("sphere");
+    case FeatureType::Cone: return QStringLiteral("cone");
+    case FeatureType::Torus: return QStringLiteral("torus");
     case FeatureType::Cylinder: return QStringLiteral("cylinder");
     case FeatureType::ExtrudeRect:
     case FeatureType::ExtrudeCircle:
@@ -67,10 +68,10 @@ QString IconOf(FeatureType type) {
     case FeatureType::LoftSketch: return QStringLiteral("loft");
     case FeatureType::Fillet: return QStringLiteral("fillet");
     case FeatureType::Chamfer: return QStringLiteral("chamfer");
-    case FeatureType::PushPullFace:
-    case FeatureType::OffsetFace:
-    case FeatureType::MoveFace:
-    case FeatureType::RotateFace: return QStringLiteral("extrude");
+    case FeatureType::PushPullFace: return QStringLiteral("push-pull");
+    case FeatureType::OffsetFace: return QStringLiteral("offset-face");
+    case FeatureType::MoveFace: return QStringLiteral("move-body");
+    case FeatureType::RotateFace: return QStringLiteral("rotate");
     case FeatureType::Shell: return QStringLiteral("shell");
     case FeatureType::DeleteFaces: return QStringLiteral("delete-face");
     case FeatureType::Hole: return QStringLiteral("hole");
@@ -108,7 +109,13 @@ QString IconOf(FeatureType type) {
     case FeatureType::ThickenFace: return QStringLiteral("thicken");
     case FeatureType::Sketch: return QStringLiteral("sketch");
     case FeatureType::Boolean:
-    case FeatureType::ImportedBody: break;
+        switch (feature.booleanOp) {
+        case kernel::BooleanOp::Fuse: return QStringLiteral("union");
+        case kernel::BooleanOp::Cut: return QStringLiteral("subtract");
+        case kernel::BooleanOp::Common: return QStringLiteral("intersect");
+        }
+        break;
+    case FeatureType::ImportedBody: return QStringLiteral("import");
     }
     return QStringLiteral("part");
 }
@@ -237,8 +244,9 @@ void DesktopWorkspace::RefreshFromDocument() {
     auto* origin = add(root, tr("Origin"), QStringLiteral("origin"));
     origin->setData(0, kRoleGroup, QStringLiteral("origin"));
     int plane = 0;
-    for (const auto& name : {tr("YZ Plane"), tr("XZ Plane"), tr("XY Plane")}) {
-        add(origin, name, QStringLiteral("work-plane"))->setData(0, kRoleOriginPlane, ++plane);
+    for (const auto& [name, icon] : {std::pair{tr("YZ Plane"), "plane-yz"}, std::pair{tr("XZ Plane"), "plane-xz"},
+                                     std::pair{tr("XY Plane"), "plane-xy"}}) {
+        add(origin, name, QString::fromLatin1(icon))->setData(0, kRoleOriginPlane, ++plane);
     }
     for (const auto& name : {tr("X Axis"), tr("Y Axis"), tr("Z Axis")}) {
         add(origin, name, QStringLiteral("work-axis"));
@@ -262,7 +270,7 @@ void DesktopWorkspace::RefreshFromDocument() {
         }
     }
     const auto addFeature = [&](QTreeWidgetItem* parent, const document::FeatureNode& f) {
-        auto* item = add(parent, QString::fromStdString(f.name.empty() ? f.id : f.name), IconOf(f.type));
+        auto* item = add(parent, QString::fromStdString(f.name.empty() ? f.id : f.name), IconOf(f));
         item->setData(0, kRoleFeatureId, QString::fromStdString(f.id));
         dragging(item, true)->setFlags(item->flags() | Qt::ItemIsEditable);
         item->setToolTip(0, tr("Double-click to edit, drag to move in the history"));

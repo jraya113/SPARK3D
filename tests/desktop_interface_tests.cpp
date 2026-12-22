@@ -113,9 +113,10 @@ TEST_F(DesktopInterfaceTest, RibbonFoldsInsteadOfCuttingButtonsOff) {
         }
         return count;
     };
-    workspace.resize(1900, 800);
-    QApplication::processEvents();
     auto* last = workspace.findChild<QToolButton*>(QStringLiteral("trimButton"));
+    constexpr int kRoomy = 3000; // Enough for every panel, whatever font the system has
+    workspace.resize(kRoomy, 800);
+    QApplication::processEvents();
     EXPECT_TRUE(last->isVisible());
     EXPECT_EQ(cutOff(), 0);
     workspace.resize(800, 700);
@@ -123,7 +124,7 @@ TEST_F(DesktopInterfaceTest, RibbonFoldsInsteadOfCuttingButtonsOff) {
     EXPECT_FALSE(last->isVisible());
     EXPECT_EQ(cutOff(), 0);
     EXPECT_LE(workspace.width(), 800);
-    workspace.resize(1900, 800);
+    workspace.resize(kRoomy, 800);
     QApplication::processEvents();
     EXPECT_TRUE(last->isVisible());
 }
@@ -141,6 +142,27 @@ TEST_F(DesktopInterfaceTest, EveryRibbonButtonHasAnIconAndATip) {
         }
     }
     EXPECT_GT(seen, 80);
+}
+
+TEST_F(DesktopInterfaceTest, EveryBrowserRowHasAnIcon) {
+    AddBox(40, 40, 20);
+    FeatureNode ball;
+    ball.type = FeatureType::Sphere;
+    ball.parameters = {{"radius", 5.0}};
+    ASSERT_TRUE(session.AddFeature(ball).ok);
+    FeatureNode join;
+    join.type = FeatureType::Boolean;
+    join.targetBodyId = session.ListBodies().front().id;
+    join.toolBodyId = LastBody();
+    const auto joined = session.AddFeature(join);
+    ASSERT_TRUE(joined.ok) << joined.error;
+    workspace.RefreshFromDocument();
+    int rows = 0;
+    for (QTreeWidgetItemIterator it(workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))); *it; ++it) {
+        EXPECT_FALSE((*it)->icon(0).isNull()) << (*it)->text(0).toStdString();
+        ++rows;
+    }
+    EXPECT_GT(rows, 12);
 }
 
 TEST_F(DesktopInterfaceTest, ThemeIsRemembered) {
@@ -189,20 +211,20 @@ TEST_F(DesktopInterfaceTest, MarkingMenuPicksByClickAndByStroke) {
     MarkingMenuWidget menu;
     QString picked;
     QObject::connect(&menu, &MarkingMenuWidget::CommandTriggered, [&](const QString& id) { picked = id; });
-    const QPoint up{0, -90};
+    const QPoint stroke{0, -90};
 
     menu.ShowAt({400, 400}, SelectionContext::Edge, WorkbenchContext::Part);
     QTest::mouseRelease(&menu, Qt::RightButton, {}, menu.Center()); // The click that opened it
     EXPECT_TRUE(menu.isVisible());
-    QTest::mouseMove(&menu, menu.Center() + up);
-    QTest::mouseClick(&menu, Qt::LeftButton, {}, menu.Center() + up);
+    QTest::mouseMove(&menu, menu.Center() + stroke);
+    QTest::mouseClick(&menu, Qt::LeftButton, {}, menu.Center() + stroke);
     EXPECT_EQ(picked, QStringLiteral("model.fillet"));
     EXPECT_FALSE(menu.isVisible());
 
     picked.clear();
     menu.ShowAt({400, 400}, SelectionContext::PlanarFace, WorkbenchContext::Part);
-    QTest::mouseMove(&menu, menu.Center() + up);
-    QTest::mouseRelease(&menu, Qt::RightButton, {}, menu.Center() + up);
+    QTest::mouseMove(&menu, menu.Center() + stroke);
+    QTest::mouseRelease(&menu, Qt::RightButton, {}, menu.Center() + stroke);
     EXPECT_EQ(picked, QStringLiteral("model.extrude"));
     EXPECT_FALSE(menu.isVisible());
 }
