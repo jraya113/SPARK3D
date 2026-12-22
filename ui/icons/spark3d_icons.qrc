@@ -214,6 +214,7 @@
         <file>svg/animation.svg</file>
         <file>svg/motion.svg</file>
         <file>svg/assistant.svg</file>
+        <file>svg/curvature.svg</file>
         <file>svg/offset-surface.svg</file>
         <file>svg/script.svg</file>
         <file>svg/search.svg</file>
@@ -341,6 +342,7 @@
         <file>svg/work-axis.svg</file>
         <file>svg/work-plane.svg</file>
         <file>svg/work-point.svg</file>
+        <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>
         <file>svg/zoom.svg</file>
     </qresource>
