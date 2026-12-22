@@ -70,8 +70,10 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <sstream>
 
 namespace spark3d::kernel {
@@ -212,6 +214,154 @@ Result<Shape> CheckResult(const char* op, const TopoDS_Shape& shape) {
         return Result<Shape>::Failure(std::string(op) + " produced an invalid B-Rep shape");
     }
     return Result<Shape>::Success(WrapShape(shape));
+}
+
+int CountSolids(const TopoDS_Shape& shape) {
+    ShapeIndexedMap solids;
+    TopExp::MapShapes(shape, TopAbs_SOLID, solids);
+    return solids.Extent();
+}
+
+/// Runs one boolean without modifying `object` or `tool`. Returns a null shape on failure.
+template <typename BooleanAlgo>
+TopoDS_Shape RunBoolean(const TopoDS_Shape& object, const TopoDS_Shape& tool) {
+    ShapeList objects;
+    objects.Append(object);
+    ShapeList tools;
+    tools.Append(tool);
+    BooleanAlgo algo;
+    algo.SetArguments(objects);
+    algo.SetTools(tools);
+    algo.SetNonDestructive(true);
+    algo.Build();
+    return algo.IsDone() ? algo.Shape() : TopoDS_Shape();
+}
+
+/// Merges coplanar and co-cylindrical neighbours. Keeps `shape` if the merge fails.
+TopoDS_Shape UnifyFaces(const TopoDS_Shape& shape) {
+    try {
+        ShapeUpgrade_UnifySameDomain unify(shape, true, true, false);
+        unify.Build();
+        const TopoDS_Shape unified = unify.Shape();
+        if (!unified.IsNull() && BRepCheck_Analyzer(unified, true).IsValid()) {
+            return unified;
+        }
+    } catch (const Standard_Failure&) {
+        // The shape before the merge is valid, only less tidy.
+    }
+    return shape;
+}
+
+/// A complete cylindrical wall: a hole, or the outside of a boss.
+struct CylinderWall {
+    gp_Ax1 axis;
+    double radius = 0.0;
+    double vMin = 0.0;
+    double vMax = 0.0;
+    double area = 0.0;
+    bool isHole = false;
+};
+
+bool IsHoleWall(const TopoDS_Face& face, const gp_Cylinder& cylinder) {
+    // The natural normal points away from the axis when the cylinder is right-handed.
+    const bool pointsOutward = cylinder.Direct() == (face.Orientation() != TopAbs_REVERSED);
+    return !pointsOutward;
+}
+
+double FaceArea(const TopoDS_Face& face) {
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(face, props);
+    return props.Mass();
+}
+
+/// Collects every face of `faceMap` on the same wall as `face`. Imported files often
+/// split one hole into two half cylinders.
+CylinderWall CollectCylinderWall(const ShapeIndexedMap& faceMap, const TopoDS_Face& face) {
+    const BRepAdaptor_Surface seed(face);
+    const gp_Cylinder cylinder = seed.Cylinder();
+    CylinderWall wall;
+    wall.axis = cylinder.Axis();
+    wall.radius = cylinder.Radius();
+    wall.vMin = seed.FirstVParameter();
+    wall.vMax = seed.LastVParameter();
+    wall.isHole = IsHoleWall(face, cylinder);
+
+    constexpr double kTol = 1.0e-6;
+    for (int i = 1; i <= faceMap.Extent(); ++i) {
+        const TopoDS_Face other = TopoDS::Face(faceMap.FindKey(i));
+        const BRepAdaptor_Surface surf(other);
+        if (surf.GetType() != GeomAbs_Cylinder) {
+            continue;
+        }
+        const gp_Cylinder c = surf.Cylinder();
+        if (std::abs(c.Radius() - wall.radius) > kTol ||
+            !c.Axis().IsCoaxial(wall.axis, 1.0e-9, kTol) || IsHoleWall(other, c) != wall.isHole) {
+            continue;
+        }
+        const gp_Vec along(wall.axis.Direction());
+        const double base = gp_Vec(wall.axis.Location(), c.Location()).Dot(along);
+        const double sign = gp_Vec(c.Axis().Direction()).Dot(along) > 0.0 ? 1.0 : -1.0;
+        const double a = base + sign * surf.FirstVParameter();
+        const double b = base + sign * surf.LastVParameter();
+        if (std::abs(std::min(a, b) - wall.vMin) > kTol ||
+            std::abs(std::max(a, b) - wall.vMax) > kTol) {
+            continue;
+        }
+        wall.area += FaceArea(other);
+    }
+    return wall;
+}
+
+/// Changes the radius of a hole or boss by adding or removing only the ring between
+/// the old and the new wall.
+Result<Shape> ResizeCylinderWall(
+    const TopoDS_Shape& solid,
+    const ShapeIndexedMap& faceMap,
+    const TopoDS_Face& face,
+    double radiusChange) {
+    const CylinderWall wall = CollectCylinderWall(faceMap, face);
+    const double newRadius = wall.radius + radiusChange;
+    if (newRadius <= kEps) {
+        return Result<Shape>::Failure("OffsetFace: resulting cylinder radius must be positive");
+    }
+    const double height = wall.vMax - wall.vMin;
+    const double fullArea = 2.0 * std::numbers::pi * wall.radius * height;
+    if (std::abs(wall.area - fullArea) > 1.0e-6 * fullArea) {
+        return Result<Shape>::Failure(
+            "OffsetFace: only complete cylinders with flat ends can be resized, not fillets, "
+            "partial cylinders, or walls crossed by other features");
+    }
+
+    const gp_Pnt base = wall.axis.Location().Translated(gp_Vec(wall.axis.Direction()) * wall.vMin);
+    const gp_Ax2 ax2(base, wall.axis.Direction());
+    const TopoDS_Shape outer =
+        BRepPrimAPI_MakeCylinder(ax2, std::max(wall.radius, newRadius), height).Shape();
+    const TopoDS_Shape inner =
+        BRepPrimAPI_MakeCylinder(ax2, std::min(wall.radius, newRadius), height).Shape();
+    const TopoDS_Shape ring = RunBoolean<BRepAlgoAPI_Cut>(outer, inner);
+    if (ring.IsNull()) {
+        return Result<Shape>::Failure("OffsetFace: failed to build the ring between the radii");
+    }
+
+    const bool addsMaterial = wall.isHole != (radiusChange > 0.0);
+    const TopoDS_Shape resized = addsMaterial ? RunBoolean<BRepAlgoAPI_Fuse>(solid, ring)
+                                              : RunBoolean<BRepAlgoAPI_Cut>(solid, ring);
+    if (resized.IsNull()) {
+        return Result<Shape>::Failure("OffsetFace: boolean failed");
+    }
+    if (CountSolids(resized) == 0) {
+        return Result<Shape>::Failure("OffsetFace: the new radius leaves no solid");
+    }
+    return CheckResult("OffsetFace", UnifyFaces(resized));
+}
+
+/// Distance from `origin` that is certain to pass through all of `shape`.
+double ThroughDepth(const TopoDS_Shape& shape, const Vec3& origin) {
+    const BoundingBox box = ComputeBoundsForShape(shape);
+    const double dx = std::max(std::abs(box.min.x - origin.x), std::abs(box.max.x - origin.x));
+    const double dy = std::max(std::abs(box.min.y - origin.y), std::abs(box.max.y - origin.y));
+    const double dz = std::max(std::abs(box.min.z - origin.z), std::abs(box.max.z - origin.z));
+    return std::sqrt(dx * dx + dy * dy + dz * dz) + 1.0;
 }
 
 } // namespace
@@ -822,7 +972,8 @@ Result<Shape> KernelAdapter::MakeHole(const Shape& solid, const HoleSpec& spec) 
         return Result<Shape>::Failure("MakeHole: invalid axis direction");
     }
     try {
-        const double depth = spec.throughAll ? 1000.0 : std::max(spec.depth, 0.1);
+        const double depth = spec.throughAll ? ThroughDepth(UnwrapShape(solid), spec.axis.origin)
+                                              : std::max(spec.depth, 0.1);
         const double radius = spec.diameter * 0.5;
         gp_Ax2 ax2;
         if (!MakeAx2FromAxis({spec.axis.origin, dir}, ax2)) {
@@ -1108,6 +1259,14 @@ Result<Shape> KernelAdapter::MoveFace(
     if (f.surfaceType == FaceSurfaceType::Plane) {
         return PushPullFace(solid, faceIndex, proj);
     }
+    if (f.surfaceType == FaceSurfaceType::Cylinder) {
+        // OffsetFace changes the radius. A hole's normal points at its axis, so moving
+        // the wall along that normal makes the radius smaller.
+        const TopoDS_Shape face = UnwrapShape(GetFaceSubShape(solid, faceIndex).value);
+        const BRepAdaptor_Surface surf(TopoDS::Face(face));
+        return OffsetFace(
+            solid, faceIndex, IsHoleWall(TopoDS::Face(face), surf.Cylinder()) ? -proj : proj);
+    }
     return OffsetFace(solid, faceIndex, proj);
 }
 
@@ -1162,28 +1321,7 @@ Result<Shape> KernelAdapter::OffsetFace(
             return PushPullFace(solid, faceIndex, offsetDistance);
         }
         if (surf.GetType() == GeomAbs_Cylinder) {
-            const gp_Cylinder cyl = surf.Cylinder();
-            const double newR = cyl.Radius() + offsetDistance;
-            if (newR <= kEps) {
-                return Result<Shape>::Failure("OffsetFace: resulting cylinder radius must be positive");
-            }
-            const double vMin = surf.FirstVParameter();
-            const double vMax = surf.LastVParameter();
-            const double h = std::max(0.1, std::abs(vMax - vMin));
-            const gp_Dir axDir = cyl.Axis().Direction();
-            const gp_Pnt basePnt = cyl.Location().Translated(gp_Vec(axDir) * vMin);
-            const gp_Ax2 ax2(basePnt, axDir);
-            const TopoDS_Shape tool = BRepPrimAPI_MakeCylinder(ax2, newR, h).Shape();
-            if (offsetDistance > 0.0) {
-                BRepAlgoAPI_Fuse f(UnwrapShape(solid), tool);
-                f.Build();
-                if (!f.IsDone()) return Result<Shape>::Failure("OffsetFace: cylinder fuse failed");
-                return CheckResult("OffsetFace", f.Shape());
-            }
-            BRepAlgoAPI_Cut c(UnwrapShape(solid), tool);
-            c.Build();
-            if (!c.IsDone()) return Result<Shape>::Failure("OffsetFace: cylinder cut failed");
-            return CheckResult("OffsetFace", c.Shape());
+            return ResizeCylinderWall(UnwrapShape(solid), faceMap, face, offsetDistance);
         }
         return Result<Shape>::Failure("OffsetFace: unsupported surface type (use planar or cylindrical face)");
     } catch (const Standard_Failure& ex) {
@@ -1394,12 +1532,23 @@ Result<Shape> KernelAdapter::ThickenSurface(const Shape& surface, double thickne
         return Result<Shape>::Failure("ThickenSurface: invalid surface or thickness");
     }
     try {
-        BRepOffsetAPI_MakeOffsetShape maker;
-        maker.PerformBySimple(UnwrapShape(surface), thickness);
-        if (!maker.IsDone()) {
+        BRepOffsetAPI_MakeThickSolid maker;
+        maker.MakeThickSolidBySimple(UnwrapShape(surface), thickness);
+        if (!maker.IsDone() || maker.Shape().IsNull()) {
             return Result<Shape>::Failure("ThickenSurface: offset thicken failed");
         }
-        return CheckResult("ThickenSurface", maker.Shape());
+        TopoDS_Shape thick = maker.Shape();
+        const int solidCount = CountSolids(thick);
+        if (solidCount != 1) {
+            return Result<Shape>::Failure(
+                "ThickenSurface: expected one solid, got " + std::to_string(solidCount));
+        }
+        GProp_GProps props;
+        BRepGProp::VolumeProperties(thick, props);
+        if (props.Mass() < 0.0) {
+            thick.Reverse(); // Thickening against the normal builds the solid inside out.
+        }
+        return CheckResult("ThickenSurface", thick);
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("ThickenSurface", ex));
     }

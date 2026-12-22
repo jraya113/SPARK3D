@@ -173,7 +173,8 @@ public:
         const Axis3& axis,
         double angleDegrees);
 
-    /// Offsets planar or cylindrical faces (expands/shrinks cylinder radius).
+    /// Offsets a planar face along its normal, or changes the radius of a complete hole or
+    /// boss by `offsetDistance` (positive = larger radius, for holes and bosses alike).
     [[nodiscard]] static Result<Shape> OffsetFace(
         const Shape& solid,
         int faceIndex,
@@ -211,7 +212,7 @@ public:
         double tolerance = 1.0e-3,
         bool makeSolid = true);
 
-    /// Thickens a surface or shell into a solid using BRepOffsetAPI_MakeOffsetShape.
+    /// Thickens a face or open shell into exactly one solid. Positive = along the normal.
     [[nodiscard]] static Result<Shape> ThickenSurface(
         const Shape& surface,
         double thickness);
