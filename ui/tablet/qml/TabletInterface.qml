@@ -300,13 +300,15 @@ Item {
         groups: root.menu === "File" ? [
             { title: "", commands: [
                 { id: "file.new", label: qsTr("New"), icon: "new" },
-                { id: "file.open", label: qsTr("Open or import"), icon: "open" },
+                { id: "file.open", label: qsTr("Open"), icon: "open" },
+                { id: "file.import", label: qsTr("Import into this document"), icon: "import-model" },
                 { id: "file.save", label: qsTr("Save"), icon: "save" },
                 { id: "file.save_as", label: qsTr("Save as"), icon: "save-as" }
             ] },
             { title: qsTr("Export"), commands: [
                 { id: "file.export_step", label: qsTr("STEP"), icon: "export-step" },
-                { id: "file.export_stl", label: qsTr("STL"), icon: "export-stl" }
+                { id: "file.export_stl", label: qsTr("STL"), icon: "export-stl" },
+                { id: "file.export", label: qsTr("Other formats"), icon: "export" }
             ] },
             { title: qsTr("Help"), commands: [
                 { id: "help.manual", label: qsTr("Manual"), icon: "help" },

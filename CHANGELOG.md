@@ -29,10 +29,14 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Section View**: Cuts the 3D view open at a plane or a flat face, which can be moved and flipped. The model stays whole. It is in the View tab and at the bottom of the tablet screen.
 - **Drawings**: The Drawing tab shows a real sheet with base, projected, auxiliary, section and detail views of the model. Dimensions with tolerances, notes and arrows hold on to the edges of the model and follow its changes. A drawing can have several sheets with a title block, in first or third angle projection, and is saved in the document with its own undo. Long parts can be shown broken. Balloons, a parts list, a hole table and a revision table can be added, and symbols for surfaces, geometric tolerances and welds. It exports to PDF and DXF.
 - **About SPARK3D**: The About button shows the version and its date, the license, and every open source package in the program with its version, license text and website. On the tablet it is in the File menu.
+- **More file formats**: Open and Import read STEP, IGES, BREP, STL, 3MF, OBJ, PLY and glTF files, and Export writes all of them. Import adds the parts to the open document. 3MF and glTF files keep their units, separate bodies and places.
+- **Meshes to solids**: A closed mesh becomes a solid when it is imported, or later with Convert to Solid. Triangles in one plane become one face, and round parts stay faceted. A mesh with gaps is kept as a mesh, which can be moved, scaled, measured and exported.
 - **Not there yet**: Leaving out single copies of a pattern, curves from equations, splitting a face, and choosing one region of a sketch.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **IGES files**: Exported files held the name of the computer's user as the author. That field is now empty. Imported files opened as loose faces and are now solids.
+- **glTF size and direction**: Exported models were a thousand times too large in other programs, and lay on their side.
 - **Tilting a face**: The kernel could not turn a flat face about an axis and reported an invalid shape. It now tilts the face and extends its neighbors.
 - **Tablet command list**: The arrows of folded ribbon panels are no longer listed as commands.
 - **DWG files**: Converting DWG to DXF always failed, because the converter was called with an option it does not know. A damaged file no longer keeps SPARK3D waiting forever, and file names in any language work.

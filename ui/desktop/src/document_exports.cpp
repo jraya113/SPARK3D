@@ -24,7 +24,7 @@ io::AssemblyDocument AssemblyOf(const document::ICommandSession& session, const 
     assembly.name = name;
     for (const auto& body : session.ListBodies()) {
         if (auto shape = session.GetBodyShape(body.id)) {
-            assembly.roots.push_back({body.id, std::move(shape.value), {}, false, {}, {}});
+            assembly.roots.push_back({body.name.empty() ? body.id : body.name, std::move(shape.value), {}, false, {}, {}});
         }
     }
     return assembly;

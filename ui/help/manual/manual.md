@@ -726,6 +726,33 @@ Opens the table of named values. Number fields and sketch dimensions can use the
 
 When you change a parameter, everything that uses it follows. Parameters are saved with the document.
 
+#### Import {#importButton importAction file.import icon=import-model}
+
+Adds the parts of a file from another program to this document. See [Files from other programs](#formats) for the formats.
+
+Every part becomes a body, and one undo takes them all out again. Use **Open** instead to start a new document with the file. A mesh file opens a panel:
+
+- **Import as**: **Solid** makes a body that you can cut, drill and change. **Mesh** keeps the triangles as they are.
+- **Units in the file**: STL, OBJ and PLY files do not say what they are measured in. Choose the unit that gives the size you expect. The size below it follows.
+
+A mesh that cannot become a solid is imported as a mesh, with the reason.
+
+#### Convert to Solid {#meshToSolidButton icon=mesh-to-solid}
+
+Turns an imported mesh into a solid that you can model with.
+
+1. Select the mesh and click the button.
+
+Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. The mesh must be closed: a scan or model with gaps stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
+
+#### Export {#exportButton exportAction file.export icon=export}
+
+Saves all bodies in a format that you choose in the file window. See [Which file to export](#export).
+
+1. Choose the format in the list of file types, or type the ending of the file name.
+
+STEP and IGES files cannot hold a mesh. SPARK3D leaves it out and names it. Round faces become triangles in STL, 3MF, OBJ, PLY and glTF files.
+
 #### Export STL {#exportStlButton exportStlAction file.export_stl icon=export-stl}
 
 Saves all bodies as an STL file for 3D printing.
@@ -1069,9 +1096,9 @@ Opens the **Presentation** tab, which works with the current model.
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a `.spark3d` document, or a STEP, IGES or BREP file from another CAD program.
+Opens a `.spark3d` document, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
-An imported file opens as solid bodies without their history. Saving it creates a new `.spark3d` file and leaves the original alone.
+A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 
 #### Save {#saveButton saveAction file.save icon=save}
 
@@ -1081,12 +1108,32 @@ Saves the document. An open sketch is finished first.
 
 Saves the document under a new name or in another folder.
 
+### Files from other programs {#formats}
+
+| Format | Ending | Holds | Open and import | Export |
+| --- | --- | --- | --- | --- |
+| STEP | .step, .stp | Exact solids and surfaces | Yes | Yes |
+| IGES | .igs, .iges | Exact surfaces, joined into solids when they are closed | Yes | Yes |
+| BREP | .brep, .brp | Exact solids and surfaces of Open CASCADE | Yes | Yes |
+| STL | .stl | A mesh without units | Yes | Yes |
+| 3MF | .3mf | Meshes for 3D printing, with units | Yes | Yes |
+| OBJ | .obj | Meshes without units | Yes | Yes |
+| PLY | .ply | A mesh without units, often from a scanner | Yes | Yes |
+| glTF | .glb, .gltf | Meshes for the web and for presentations | Yes, unless compressed | .glb |
+
+Colors, textures and materials are not imported from mesh files.
+
+A mesh can be shown, measured as a whole, moved, scaled and exported. Drawings leave it out. Every other command needs a solid: use [Convert to Solid](#meshToSolidButton) first.
+
 ### Which file to export {#export}
 
 | You need | Where to click | File |
 | --- | --- | --- |
 | 3D printing | **File > Export STL** | STL |
+| 3D printing with units and separate bodies | **File > Export** | 3MF |
 | Another CAD program | **File > Export STEP** | STEP |
+| A CAD program that cannot read STEP | **File > Export** | IGES |
+| A web page or presentation | **File > Export** | glTF |
 | A printed drawing | **Drawing** tab, **Export PDF** | PDF |
 | A drawing for another CAD program | **Drawing** tab, **Export DXF** | DXF |
 | A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
@@ -1292,7 +1339,8 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
 - Show work planes, axes and points in the 3D view.
-- Place your own files as parts in an assembly.
+- Turn the facets of a mesh back into round faces, or close gaps in a mesh.
+- Import colors and textures, or read compressed glTF files.
 - Add more than one flange or hem to a sheet metal part.
 - Show a drawing sheet on the tablet. It can only export the drawing.
 - Use your own title block or template for drawings.

@@ -22,6 +22,8 @@ add_library(spark3d_ui_desktop STATIC
     src/material_catalog.cpp
     src/material_catalog.hpp
     src/model_browser.cpp
+    src/model_files.cpp
+    src/model_files.hpp
     src/navigation.cpp
     src/parameter_dialog.cpp
     src/parameter_table.cpp
