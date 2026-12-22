@@ -169,4 +169,14 @@ TEST_F(DesktopFilesTest, DrawingRefusesAMesh) {
     EXPECT_NE(Error().find("Convert it to a solid"), std::string::npos) << Error();
 }
 
+TEST_F(DesktopFilesTest, SimulationRefusesAMesh) {
+    Import(BoxStl(11), {});
+    ASSERT_TRUE(IsMesh(LastBody())) << Error();
+    if (!workspace.findChild<QToolButton*>(QStringLiteral("newStudyButton"))) {
+        GTEST_SKIP() << "Built without the simulation";
+    }
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    EXPECT_NE(Error().find("Convert it to a solid"), std::string::npos) << Error();
+}
+
 } // namespace

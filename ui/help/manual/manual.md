@@ -1142,6 +1142,8 @@ To check a part:
 4. Click **Force** or another load and pick the faces it acts on.
 5. Click **Simulate**. The colors show the result, with red for the highest stress.
 
+![A bracket held at its foot and pushed at the top. Colors show the stress, with red in the fillet, and a scale at the right gives the values.](images/stress-result.png)
+
 While the tab is open, green marks show the supports, orange marks the loads, and red and blue marks the heat. The studies are also in the model browser: double-click a load to change it, right-click it for more, and press **Delete** to remove it. Undo and Redo work on the studies while the tab is open.
 
 Studies are saved in the document. Results are not, so click **Simulate** again after you open it. When the model or the study changes, the old results are marked as out of date.
@@ -1201,6 +1203,8 @@ Moves faces by a distance along X, Y or Z. Directions that are not ticked stay f
 Pushes or pulls on faces. The size is the total of all the faces, in newtons. The weight of 1 kg is about 9.81 N.
 
 Choose the direction: against the face, along an axis, or your own. A negative size turns the force around.
+
+![The Force panel over the 3D view, with fields for the faces, the size and the direction. Arrows show the force on the top of the bracket.](images/force-panel.png)
 
 #### Pressure {#pressureLoadButton icon=load-pressure}
 

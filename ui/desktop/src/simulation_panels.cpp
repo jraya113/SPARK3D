@@ -1,5 +1,6 @@
 #include "parameter_dialog.hpp"
 #include "simulation.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -172,6 +173,10 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
     connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
+    panel.SetCheck([this, pick]() {
+        const auto shape = workspace_.session_.GetBodyShape(pick->BodyId());
+        return shape && kernel::IsMesh(shape.value) ? tr("%1 is a mesh. Convert it to a solid first.").arg(Text(pick->BodyId())) : QString();
+    });
     update();
     const bool accepted = panel.Run();
     if (accepted) {

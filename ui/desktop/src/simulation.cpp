@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/simulation/run_study.hpp"
 #include "theme.hpp"
 
@@ -524,6 +525,10 @@ void Simulation::OnSolve() {
     const auto shape = workspace_.session_.GetBodyShape(study->bodyId);
     if (!shape) {
         workspace_.Refuse(tr("The body of this study no longer exists. Choose another one with Edit Study."));
+        return;
+    }
+    if (kernel::IsMesh(shape.value)) {
+        workspace_.Refuse(tr("%1 is a mesh. Convert it to a solid first.").arg(Text(study->bodyId)));
         return;
     }
     request.shape = shape.value;

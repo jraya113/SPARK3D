@@ -8,7 +8,7 @@ See [CLAUDE.md](CLAUDE.md) for mandatory engineering, architecture, and dependen
 
 These parts are built and tested, but **nothing in the app uses them yet**. Treat them as previews that can change:
 
-- `/core/meshing`, `/core/solvers` and `/core/simulation`: Gmsh meshing, running CalculiX and OpenFOAM, and stress, vibration, buckling and heat studies. The Simulate tab of the desktop runs the CalculiX studies.
+- `/core/solvers`: running OpenFOAM for fluid flow. The CalculiX studies are finished and run from the Simulate tab of the desktop.
 - `/services/ai`: client for hosted and local language models.
 - `/services/voice`: speech to text with a local `whisper.cpp` model. The Wispr Flow provider is a placeholder that does not work yet.
 - `/services/automation`: design rules and trade studies.
