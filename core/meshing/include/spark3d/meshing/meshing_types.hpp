@@ -24,6 +24,19 @@ struct MeshOptions {
     MeshExportFormat format = MeshExportFormat::CalculixInp;
 };
 
+/// Smaller elements on some faces than in the rest of the solid.
+struct FaceMeshSize {
+    std::vector<int> faceIndices; // 0-based OCCT TopExp face indices
+    double size = 1.0;
+};
+
+struct VolumeMeshOptions {
+    double size = 5.0;              // Largest edge length
+    double minSize = 0.0;           // Smallest edge length. 0 means a tenth of `size`
+    int elementsAroundCircle = 12;  // Curved faces get at least this many. 0 turns it off
+    std::vector<FaceMeshSize> faceSizes;
+};
+
 struct MeshStats {
     std::size_t nodeCount = 0;
     std::size_t elementCount = 0;

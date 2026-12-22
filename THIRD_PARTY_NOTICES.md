@@ -16,12 +16,22 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | OpenXLSX | BSD-3-Clause | https://codeberg.org/lars_uffmann/OpenXLSX |
 | pugixml (used by OpenXLSX) | MIT | https://github.com/zeux/pugixml |
 | miniz (used by OpenXLSX) | MIT | https://github.com/richgel999/miniz |
+| JSBSim | LGPL-2.1-or-later | https://github.com/JSBSim-Team/jsbsim |
+| SimGear (parts of it are in JSBSim) | GPL-2.0-or-later and LGPL-2.0-or-later, some files public domain | https://gitlab.com/flightgear/simgear |
+| GeographicLib (part of JSBSim) | MIT | https://geographiclib.sourceforge.io |
+| Expat (used by JSBSim and VTK) | MIT | https://libexpat.github.io |
 | libharu | Zlib | https://github.com/libharu/libharu |
 | ExprTk | MIT | https://github.com/ArashPartow/exprtk |
 | JSON for Modern C++ | MIT | https://github.com/nlohmann/json |
 | whisper.cpp and ggml | MIT | https://github.com/ggml-org/whisper.cpp |
 
 Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.
+
+## Methods rewritten for SPARK3D
+
+| Software | License | Source |
+| --- | --- | --- |
+| OpenRocket (rocket stability and drag in `core/rocketry`), Copyright (C) 2007-2025 Sampo Niskanen and others | GPL-3.0-or-later | https://github.com/openrocket/openrocket |
 
 ## Run as separate programs
 

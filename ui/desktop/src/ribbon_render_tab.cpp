@@ -70,8 +70,8 @@ void DesktopWorkspace::ShowRender(bool show) {
     }
     renderShown_ = show;
     const bool hasViewport = viewport_ && viewport_->parentWidget() == viewportHost_;
-    viewCube_->setVisible(!show && !inSketch_);
-    navBar_->setVisible(!show && !inSketch_);
+    ShowViewCube();
+    navBar_->setVisible(!show);
     miniToolbar_->hide();
     for (auto* action : modelShortcuts_) {
         action->setEnabled(!show && !inSketch_);
@@ -92,7 +92,7 @@ void DesktopWorkspace::ShowRender(bool show) {
         renderPage_->SetActive(false);
         renderPage_->hide();
         if (hasViewport) {
-            viewport_->setVisible(!inSketch_);
+            viewport_->show();
             viewportHost_->setFocusProxy(viewport_);
             if (!session_.ListBodies().empty()) {
                 viewport_->RestoreCameraState(renderPage_->Canvas().Camera());

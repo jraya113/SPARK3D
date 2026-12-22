@@ -55,6 +55,13 @@
     },
     {
       "name": "gmsh",
+      "platform": "!android",
+      "features": [
+        "occ"
+      ]
+    },
+    {
+      "name": "jsbsim",
       "platform": "!android"
     },
     "lib3mf",

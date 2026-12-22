@@ -60,6 +60,7 @@ find_package(OpenCASCADE CONFIG ${_spark3d_find_mode})
 find_package(VTK CONFIG ${_spark3d_find_mode})
 if(NOT ANDROID)
     find_package(gmsh CONFIG ${_spark3d_find_mode})
+    find_package(JSBSim CONFIG ${_spark3d_find_mode})
     # Reads and writes Excel files. Its package names these libraries but does not look for them.
     find_package(pugixml CONFIG ${_spark3d_find_mode})
     find_package(miniz CONFIG ${_spark3d_find_mode})
@@ -91,7 +92,7 @@ endif()
 if(SPARK3D_BUILD_UI)
     find_package(
         Qt6
-        COMPONENTS Widgets Quick QuickControls2 QuickWidgets OpenGLWidgets Svg
+        COMPONENTS Widgets Qml Quick QuickControls2 QuickWidgets OpenGLWidgets Svg
         OPTIONAL_COMPONENTS Multimedia WebSockets
         ${_spark3d_find_mode}
     )
@@ -290,11 +291,11 @@ endif()
 # ------------------------------------------------------------------------------
 if(SPARK3D_REQUIRE_DEPS AND NOT ANDROID)
     set(_spark3d_expected
-        kernel document sketch io meshing solvers assembly sheetmetal presentation
+        kernel rocketry document sketch io meshing solvers simulation assembly sheetmetal aircraft flight presentation
         postproc automation mcp voice
     )
     if(SPARK3D_BUILD_UI)
-        list(APPEND _spark3d_expected ai cloud viewport ui_registry ui_desktop ui_tablet)
+        list(APPEND _spark3d_expected scripting ai cloud viewport ui_registry ui_desktop ui_tablet)
     endif()
     set(_spark3d_missing "")
     foreach(_component IN LISTS _spark3d_expected)
@@ -324,6 +325,7 @@ message(STATUS "  Gmsh                  : ${gmsh_FOUND}")
 if(NOT ANDROID)
     message(STATUS "  lib3mf                : ${lib3mf_FOUND}")
     message(STATUS "  OpenXLSX              : ${OpenXLSX_FOUND}")
+    message(STATUS "  JSBSim                : ${JSBSim_FOUND}")
 endif()
 message(STATUS "  libharu (hpdf)        : ${unofficial-libharu_FOUND} / ${hpdf_FOUND} / ${libharu_FOUND}")
 message(STATUS "  nlohmann_json         : ${nlohmann_json_FOUND}")

@@ -135,7 +135,9 @@ void DesktopWorkspace::EditSketch(const std::string& featureId) {
 void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::SketchData contents) {
     if (!sketchCanvas_) {
         sketchCanvas_ = new SketchCanvas(viewportHost_);
-        viewportLayout_->addWidget(sketchCanvas_);
+        sketchCanvas_->hide();
+        sketchCanvas_->installEventFilter(this);
+        sketchCanvas_->SetProjector([this](const viewport::CameraState& camera) { return InProjection(camera); });
         PlaceSketchCanvas();
         connect(sketchCanvas_, &SketchCanvas::Changed, this, [this]() {
             ClearError();
@@ -170,8 +172,23 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
             lost << QString::fromStdString(curve.sourceEdgeId);
         }
     }
-    sketchCanvas_->Open(refreshed.Data(), std::move(model));
+    std::vector<kernel::Vec3> corners;
+    for (const auto& body : session_.ListBodies()) {
+        const auto& box = body.bounds;
+        for (int i = 0; i < 8; ++i) {
+            corners.push_back({i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z});
+        }
+    }
+    sketchCanvas_->SetView(viewport_);
+    sketchCanvas_->Open(refreshed.Data(), place.plane, std::move(model), std::move(corners));
+    if (viewport_) {
+        viewport_->FinishTurn();
+        viewBeforeSketch_ = viewport_->CaptureCameraState();
+        viewport_->ClearSelection(); // Its highlight would cover the place to draw on.
+        viewport_->SetOpenSketch(place.id);
+    }
     EnterSketchMode();
+    sketchCanvas_->FaceSketch(viewOptions_.animate);
     UpdateSketchDofStatus();
     if (!lost.isEmpty()) {
         Refuse(tr("These projected edges no longer match the model and keep their old place: %1")
@@ -186,6 +203,7 @@ bool DesktopWorkspace::OnFinishSketch() {
     const auto& editor = sketchCanvas_->Editor();
     const bool isNew = openSketch_.id.empty();
     if (isNew && editor.Data().points.empty()) {
+        LeaveSketchView();
         ExitSketchMode();
         emit StatusMessage(tr("Closed the empty sketch."));
         return true;
@@ -204,6 +222,7 @@ bool DesktopWorkspace::OnFinishSketch() {
     }
     const bool hasProfile = !document::ProfileOf(editor.Data()).empty();
     lastSketchId_ = openSketch_.id;
+    LeaveSketchView();
     ExitSketchMode();
     if (viewport_) {
         viewport_->ClearSelection();
@@ -217,6 +236,7 @@ bool DesktopWorkspace::OnFinishSketch() {
 
 void DesktopWorkspace::OnCancelSketch() {
     if (inSketch_) {
+        LeaveSketchView();
         ExitSketchMode();
         UpdateDocumentTitle();
         emit StatusMessage(tr("Closed the sketch without its changes."));
@@ -228,23 +248,58 @@ void DesktopWorkspace::OnSketchEscape() {
         panel->reject();
         return;
     }
+    if (inSketch_ && viewport_ && viewport_->CurrentNavigationTool() != viewport::NavigationTool::None) {
+        viewport_->SetNavigationTool(viewport::NavigationTool::None);
+        return;
+    }
     if (inSketch_ && !sketchCanvas_->CancelTool()) {
         OnFinishSketch();
     }
 }
 
 void DesktopWorkspace::ShowSketchCanvas(bool show) {
-    if (sketchCanvas_) {
-        sketchCanvas_->setVisible(show);
-        if (show) {
-            sketchCanvas_->setFocus();
+    if (!sketchCanvas_) {
+        return;
+    }
+    sketchCanvas_->setVisible(show);
+    if (show) {
+        sketchCanvas_->raise();
+        PositionOverlays(); // Puts the view cube and the navigation bar back on top.
+        sketchCanvas_->setFocus();
+    } else if (viewport_) {
+        viewport_->SetNavigationTool(viewport::NavigationTool::None);
+        viewport_->SetOpenSketch({});
+        if (viewport_->parentWidget() == viewportHost_) {
+            viewport_->setFocus();
         }
     }
-    if (viewport_) {
-        viewport_->setVisible(!show);
+}
+
+void DesktopWorkspace::PlaceSketchCanvas() {
+    if (!sketchCanvas_) {
+        return;
     }
-    viewCube_->setVisible(!show);
-    navBar_->setVisible(!show);
+    constexpr double kFingerReach = 2.5;
+    sketchCanvas_->SetReach(byTouch_ ? kFingerReach : 1.0);
+    // PaintPage gives the canvas the size of the tablet's view.
+    if (!byTouch_) {
+        sketchCanvas_->setGeometry(viewportHost_->rect());
+    }
+}
+
+void DesktopWorkspace::FaceSketch() {
+    sketchCanvas_->FaceSketch(viewOptions_.animate);
+}
+
+void DesktopWorkspace::LeaveSketchView() {
+    if (viewport_ && viewBeforeSketch_) {
+        viewport_->FinishTurn();
+        // Someone who turned the view while sketching wants to keep it.
+        if (sketchCanvas_->FacesSketch()) {
+            viewport_->TurnTo(InProjection(*viewBeforeSketch_), viewOptions_.animate);
+        }
+    }
+    viewBeforeSketch_.reset();
 }
 
 void DesktopWorkspace::SketchUndo(bool redo) {
@@ -299,6 +354,7 @@ shell::HostSketchState DesktopWorkspace::SketchState() const {
         return state;
     }
     state.open = true;
+    state.id = openSketch_.id;
     for (const auto& [id, tool] : DrawingTools()) {
         if (tool == sketchCanvas_->CurrentTool()) {
             state.tool = id;
@@ -310,19 +366,6 @@ shell::HostSketchState DesktopWorkspace::SketchState() const {
         state.constraintStatus = sketch::DofStatusLabel(sketchCanvas_->Editor().Status().dofStatus);
     }
     return state;
-}
-
-void DesktopWorkspace::PlaceSketchCanvas() {
-    if (!sketchCanvas_) {
-        return;
-    }
-    constexpr double kFingerReach = 2.5;
-    sketchCanvas_->SetReach(byTouch_ ? kFingerReach : 1.0);
-    // PaintPage gives the canvas the size of the tablet's view, so no layout may change it.
-    viewportLayout_->removeWidget(sketchCanvas_);
-    if (!byTouch_) {
-        viewportLayout_->addWidget(sketchCanvas_);
-    }
 }
 
 bool DesktopWorkspace::EditedSketch(const std::string& error, const QString& success) {

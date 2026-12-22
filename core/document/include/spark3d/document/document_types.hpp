@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/assembly/constraint_types.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
@@ -69,12 +70,23 @@ enum class FeatureType {
     PatternPath,
     Coil,
     Emboss,
+    Component, // Another document, placed in this one
+    /// Holds a face or edge of one component, `targetFaceId` on targetBodyId, to one of another
+    /// component or body, `toolFaceId` on toolBodyId. Both may name an edge. The document moves the
+    /// components so that all constraints hold together.
+    Constraint,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
 /// new entries and never reorder them.
-enum class StandardPlane { YZ, XZ, XY };
+enum class StandardPlane {
+    YZ,
+    XZ,
+    XY,
+    Free, // Sketches only: FeatureNode::plane says where it lies
+};
 enum class StandardAxis { X, Y, Z };
+using ConstraintKind = assembly::ConstraintKind; // Of a Constraint. The next two are for bodies of one document
 enum class MateKind { Mate, Flush, Angle };
 enum class JointKind { Rigid, Rotational, Slider, Cylindrical };
 enum class ThreadStandard { IsoMetric, AnsiUnified };
@@ -89,6 +101,8 @@ enum class RibDirection { WithinSketch, NormalToSketch };
 /// value is the ID of a line in the sketch.
 inline constexpr int kSketchAxisU = 0;
 inline constexpr int kSketchAxisV = -1;
+
+struct ComponentPart; // In component.hpp
 
 struct FeatureNode {
     std::string id;
@@ -124,6 +138,10 @@ struct FeatureNode {
     std::shared_ptr<const std::string> importedBrep;
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
+    /// The file of a Component, absolute and with "/". A saved document holds it relative to its own
+    /// folder. `component` is what was read from it, and `plane` is where its origin lies.
+    std::string componentFile;
+    std::shared_ptr<const ComponentPart> component;
 };
 
 /// True when the feature takes part in the model as it is now.

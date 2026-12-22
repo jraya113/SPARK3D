@@ -1,0 +1,265 @@
+#include "spark3d/simulation/results.hpp"
+
+#include "vec.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <string_view>
+
+namespace spark3d::simulation {
+
+namespace {
+
+/// The number in a field of fixed width. CalculiX leaves no space between numbers.
+double NumberAt(std::string_view line, std::size_t start, std::size_t width) {
+    if (start >= line.size()) {
+        return 0.0;
+    }
+    std::string_view field = line.substr(start, width);
+    const auto first = field.find_first_not_of(" +");
+    if (first == std::string_view::npos) {
+        return 0.0;
+    }
+    field.remove_prefix(first);
+    double value = 0.0;
+    const auto read = std::from_chars(field.data(), field.data() + field.size(), value);
+    return read.ec == std::errc{} ? value : std::numeric_limits<double>::quiet_NaN();
+}
+
+/// Reads the values of a node, which have no gaps between them when they are negative. The Windows
+/// program writes three digits in the exponent and moves the columns, so go by the digits.
+std::array<double, 6> ValuesAt(std::string_view line, std::size_t start) {
+    std::array<double, 6> values{};
+    std::size_t at = start;
+    for (double& value : values) {
+        while (at < line.size() && (line[at] == ' ' || line[at] == '\r')) {
+            ++at;
+        }
+        if (at >= line.size()) {
+            break;
+        }
+        const auto exponent = line.find('E', at);
+        if (exponent == std::string_view::npos) {
+            value = std::numeric_limits<double>::quiet_NaN(); // Written as NaN or Inf
+            break;
+        }
+        std::size_t end = exponent + 2; // After the sign
+        while (end < line.size() && end < exponent + 5 && line[end] >= '0' && line[end] <= '9') {
+            ++end;
+        }
+        value = NumberAt(line, at, end - at);
+        at = end;
+    }
+    return values;
+}
+
+enum class Field { None, Displacement, Stress, Force, Temperature, HeatFlux };
+
+Field FieldOf(std::string_view header) {
+    const auto name = header.substr(std::min<std::size_t>(5, header.size()), 8);
+    if (name.starts_with("DISP")) return Field::Displacement;
+    if (name.starts_with("STRESS")) return Field::Stress;
+    if (name.starts_with("FORC")) return Field::Force;
+    if (name.starts_with("NDTEMP")) return Field::Temperature;
+    if (name.starts_with("FLUX")) return Field::HeatFlux;
+    return Field::None;
+}
+
+} // namespace
+
+kernel::Result<std::vector<ResultStep>> ReadFrd(const std::filesystem::path& file, std::size_t nodeCount) {
+    using Out = kernel::Result<std::vector<ResultStep>>;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        return Out::Failure("CalculiX wrote no results");
+    }
+    std::vector<ResultStep> steps;
+    std::string lastSet;
+    Field field = Field::None;
+    double worst = 0.0;
+    std::string line;
+    while (std::getline(in, line)) {
+        const std::string_view text = line;
+        if (text.starts_with("  100C")) {
+            field = Field::None;
+            if (const auto set = line.substr(6, 6); steps.empty() || set != lastSet) {
+                lastSet = set;
+                steps.emplace_back();
+                steps.back().value = NumberAt(text, 12, 12);
+            }
+        } else if (text.starts_with(" -4") && !steps.empty()) {
+            field = FieldOf(text);
+            auto& step = steps.back();
+            switch (field) {
+            case Field::Displacement: step.displacement.resize(nodeCount); break;
+            case Field::Stress: step.stress.resize(nodeCount); break;
+            case Field::Force: step.force.resize(nodeCount); break;
+            case Field::Temperature: step.temperature.resize(nodeCount); break;
+            case Field::HeatFlux: step.heatFlux.resize(nodeCount); break;
+            case Field::None: break;
+            }
+        } else if (text.starts_with(" -3")) {
+            field = Field::None;
+        } else if (field != Field::None && text.starts_with(" -1")) {
+            const double number = NumberAt(text, 3, 10);
+            if (!(number >= 1.0) || number > static_cast<double>(nodeCount)) {
+                continue; // A helper node that is not part of the body
+            }
+            const auto n = static_cast<std::size_t>(number) - 1;
+            const auto v = ValuesAt(text, 13);
+            for (const double value : v) {
+                worst += std::abs(value); // Becomes NaN or infinite when one value is.
+            }
+            auto& step = steps.back();
+            switch (field) {
+            case Field::Displacement: step.displacement[n] = {v[0], v[1], v[2]}; break;
+            case Field::Stress: step.stress[n] = v; break;
+            case Field::Force: step.force[n] = {v[0], v[1], v[2]}; break;
+            case Field::Temperature: step.temperature[n] = v[0]; break;
+            case Field::HeatFlux: step.heatFlux[n] = Times({v[0], v[1], v[2]}, 1000.0); break; // From mW/mm2
+            case Field::None: break;
+            }
+        }
+    }
+    if (steps.empty()) {
+        return Out::Failure("CalculiX wrote no results");
+    }
+    if (!std::isfinite(worst)) {
+        return Out::Failure("The results are not numbers. Check that the supports hold the part");
+    }
+    return Out::Success(std::move(steps));
+}
+
+double VonMises(const Stress& s) {
+    const double a = s[0] - s[1];
+    const double b = s[1] - s[2];
+    const double c = s[2] - s[0];
+    return std::sqrt(0.5 * (a * a + b * b + c * c) + 3.0 * (s[3] * s[3] + s[4] * s[4] + s[5] * s[5]));
+}
+
+std::array<double, 3> PrincipalStresses(const Stress& s) {
+    const Matrix<3> m{{{s[0], s[3], s[5]}, {s[3], s[1], s[4]}, {s[5], s[4], s[2]}}};
+    const auto e = EigenOf(m);
+    return {e.values[2], e.values[1], e.values[0]};
+}
+
+const char* TitleOf(Quantity quantity) {
+    switch (quantity) {
+    case Quantity::VonMises: return "Von Mises stress";
+    case Quantity::MaxPrincipal: return "Highest tension";
+    case Quantity::MinPrincipal: return "Highest compression";
+    case Quantity::Displacement: return "Displacement";
+    case Quantity::DisplacementX: return "X displacement";
+    case Quantity::DisplacementY: return "Y displacement";
+    case Quantity::DisplacementZ: return "Z displacement";
+    case Quantity::Safety: return "Safety factor";
+    case Quantity::Temperature: return "Temperature";
+    case Quantity::HeatFlux: return "Heat flux";
+    }
+    return "";
+}
+
+const char* UnitOf(Quantity quantity) {
+    switch (quantity) {
+    case Quantity::VonMises:
+    case Quantity::MaxPrincipal:
+    case Quantity::MinPrincipal: return "MPa";
+    case Quantity::Displacement:
+    case Quantity::DisplacementX:
+    case Quantity::DisplacementY:
+    case Quantity::DisplacementZ: return "mm";
+    case Quantity::Safety: return "";
+    case Quantity::Temperature: return "\u00B0C";
+    case Quantity::HeatFlux: return "W/m\u00B2";
+    }
+    return "";
+}
+
+std::vector<Quantity> QuantitiesOf(const StudyResult& result, std::size_t step) {
+    std::vector<Quantity> out;
+    if (step >= result.steps.size()) {
+        return out;
+    }
+    const auto& s = result.steps[step];
+    if (!s.stress.empty()) {
+        out.push_back(Quantity::VonMises);
+        if (result.study.material.yieldMPa > 0.0) {
+            out.push_back(Quantity::Safety);
+        }
+        out.insert(out.end(), {Quantity::MaxPrincipal, Quantity::MinPrincipal});
+    }
+    if (!s.displacement.empty()) {
+        out.push_back(Quantity::Displacement);
+        if (!s.stress.empty()) {
+            out.insert(out.end(), {Quantity::DisplacementX, Quantity::DisplacementY, Quantity::DisplacementZ});
+        }
+    }
+    if (!s.temperature.empty()) {
+        out.push_back(Quantity::Temperature);
+    }
+    if (!s.heatFlux.empty()) {
+        out.push_back(Quantity::HeatFlux);
+    }
+    return out;
+}
+
+std::vector<double> ValuesOf(const StudyResult& result, std::size_t step, Quantity quantity) {
+    std::vector<double> out;
+    if (step >= result.steps.size()) {
+        return out;
+    }
+    const auto& s = result.steps[step];
+    const auto collect = [&out](const auto& field, const auto& value) {
+        out.reserve(field.size());
+        for (const auto& entry : field) {
+            out.push_back(value(entry));
+        }
+    };
+    switch (quantity) {
+    case Quantity::VonMises: collect(s.stress, VonMises); break;
+    case Quantity::MaxPrincipal: collect(s.stress, [](const Stress& v) { return PrincipalStresses(v)[0]; }); break;
+    case Quantity::MinPrincipal: collect(s.stress, [](const Stress& v) { return PrincipalStresses(v)[2]; }); break;
+    case Quantity::Safety:
+        collect(s.stress, [yield = result.study.material.yieldMPa](const Stress& v) {
+            return std::min(kMaxSafety, yield / std::max(VonMises(v), 1.0e-30));
+        });
+        break;
+    case Quantity::Displacement: collect(s.displacement, Length); break;
+    case Quantity::DisplacementX: collect(s.displacement, [](const Vec3& v) { return v.x; }); break;
+    case Quantity::DisplacementY: collect(s.displacement, [](const Vec3& v) { return v.y; }); break;
+    case Quantity::DisplacementZ: collect(s.displacement, [](const Vec3& v) { return v.z; }); break;
+    case Quantity::Temperature: out = s.temperature; break;
+    case Quantity::HeatFlux: collect(s.heatFlux, Length); break;
+    }
+    return out;
+}
+
+Range RangeOf(const std::vector<double>& values) {
+    if (values.empty()) {
+        return {};
+    }
+    const auto [low, high] = std::minmax_element(values.begin(), values.end());
+    return {{*low, static_cast<int>(low - values.begin())}, {*high, static_cast<int>(high - values.begin())}};
+}
+
+double SuggestedScale(const StudyResult& result, std::size_t step) {
+    if (step >= result.steps.size() || result.steps[step].displacement.empty() || result.mesh.nodes.empty()) {
+        return 1.0;
+    }
+    Vec3 low = result.mesh.nodes.front();
+    Vec3 high = low;
+    for (const auto& p : result.mesh.nodes) {
+        low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+        high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+    }
+    double largest = 0.0;
+    for (const auto& u : result.steps[step].displacement) {
+        largest = std::max(largest, Length(u));
+    }
+    return largest > 0.0 ? 0.07 * Length(Minus(high, low)) / largest : 1.0;
+}
+
+} // namespace spark3d::simulation
