@@ -26,11 +26,14 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <ElSLib.hxx>
+#include <Extrema_ExtPC.hxx>
 #include <GCPnts_TangentialDeflection.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2dAPI_Interpolate.hxx>
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Curve.hxx>
+#include <GeomAbs_CurveType.hxx>
 #include <GeomAbs_Shape.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <Geom_Curve.hxx>
@@ -77,6 +80,7 @@
 #include <cstddef>
 #include <exception>
 #include <map>
+#include <memory>
 #include <numbers>
 #include <string>
 #include <utility>
@@ -573,6 +577,248 @@ TopoDS_Solid DivideFaces(const TopoDS_Solid& solid, const std::vector<TopoDS_Edg
     return TopoDS::Solid(solids.front());
 }
 
+// --- Walls where silhouettes end ----------------------------------------------------------------
+
+/// A straight cut across a flat wall.
+struct WallCut {
+    gp_Pnt from;
+    gp_Pnt to;
+};
+
+bool OnCut(const WallCut& cut, const gp_Pnt& point, double tolerance) {
+    const gp_Vec along(cut.from, cut.to);
+    const gp_Vec to(cut.from, point);
+    const double t = std::clamp(to.Dot(along) / along.SquareMagnitude(), 0.0, 1.0);
+    return point.Distance(cut.from.Translated(along * t)) < tolerance;
+}
+
+/// True for an edge that one of the cuts left on its wall.
+bool IsCutEdge(const TopoDS_Edge& edge, const std::vector<WallCut>& cuts, double tolerance) {
+    if (cuts.empty() || BRep_Tool::Degenerated(edge)) {
+        return false;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    if (curve.GetType() != GeomAbs_Line) {
+        return false;
+    }
+    const gp_Pnt first = curve.Value(curve.FirstParameter());
+    const gp_Pnt last = curve.Value(curve.LastParameter());
+    return std::any_of(cuts.begin(), cuts.end(), [&](const WallCut& cut) {
+        return OnCut(cut, first, tolerance) && OnCut(cut, last, tolerance);
+    });
+}
+
+/// The ends of the lines where the part turns from looking up to looking down: the silhouettes that
+/// were traced, and the edges that already lie on such a line, like the seam of a round face.
+std::vector<gp_Pnt> SilhouetteEnds(const TopoDS_Solid& solid, const ShapeMap& faces, const std::vector<Tilt>& tilts,
+                                   const std::vector<TopoDS_Edge>& silhouettes, double tolerance) {
+    std::vector<TopoDS_Edge> lines = silhouettes;
+    Ancestors owners;
+    TopExp::MapShapesAndAncestors(solid, TopAbs_EDGE, TopAbs_FACE, owners);
+    for (int e = 1; e <= owners.Extent(); ++e) {
+        const TopoDS_Edge edge = TopoDS::Edge(owners.FindKey(e));
+        if (BRep_Tool::Degenerated(edge)) {
+            continue;
+        }
+        // Round on both sides, with a level normal all along: sharp edges are no silhouettes.
+        bool up = false;
+        bool down = false;
+        bool level = true;
+        for (const TopoDS_Shape& owner : owners.FindFromIndex(e)) {
+            const TopoDS_Face face = TopoDS::Face(owner);
+            const Tilt& tilt = tilts[static_cast<std::size_t>(faces.FindIndex(face) - 1)];
+            up = up || tilt.Up();
+            down = down || tilt.Down();
+            double first = 0.0;
+            double last = 0.0;
+            const occ::handle<Geom2d_Curve> curve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+            level = level && (tilt.Up() || tilt.Down()) && !curve.IsNull();
+            const BRepAdaptor_Surface surface(face);
+            for (int k = 0; k < 3 && level; ++k) {
+                const gp_Pnt2d uv = curve->Value(first + (k + 0.5) / 3.0 * (last - first));
+                gp_Pnt point;
+                gp_Vec normal;
+                level = NormalAt(surface, uv.X(), uv.Y(), point, normal) && std::abs(normal.Z()) < kLevel;
+            }
+        }
+        if (up && down && level) {
+            lines.push_back(edge);
+        }
+    }
+
+    std::vector<gp_Pnt> ends;
+    for (const TopoDS_Edge& edge : lines) {
+        TopoDS_Vertex first;
+        TopoDS_Vertex last;
+        TopExp::Vertices(edge, first, last);
+        if (first.IsNull() || last.IsNull() || first.IsSame(last)) {
+            continue;
+        }
+        for (const gp_Pnt& end : {BRep_Tool::Pnt(first), BRep_Tool::Pnt(last)}) {
+            if (std::none_of(ends.begin(), ends.end(), [&](const gp_Pnt& known) {
+                    return known.Distance(end) < tolerance;
+                })) {
+                ends.push_back(end);
+            }
+        }
+    }
+    return ends;
+}
+
+/// True when the point lies on an edge of the face.
+bool OnBorder(const TopoDS_Shape& face, const gp_Pnt& point, double tolerance) {
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+        const TopoDS_Edge edge = TopoDS::Edge(it.Current());
+        if (BRep_Tool::Degenerated(edge)) {
+            continue;
+        }
+        const BRepAdaptor_Curve curve(edge);
+        if (point.Distance(curve.Value(curve.FirstParameter())) < tolerance ||
+            point.Distance(curve.Value(curve.LastParameter())) < tolerance) {
+            return true;
+        }
+        const Extrema_ExtPC nearest(point, curve, curve.FirstParameter(), curve.LastParameter());
+        for (int k = 1; nearest.IsDone() && k <= nearest.NbExt(); ++k) {
+            if (std::sqrt(nearest.SquareDistance(k)) < tolerance) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// Where flat walls must be divided so that the parting line can go straight on where a silhouette
+/// ends on them: the flat end of a bar that lies on its side is cut at the height of the two lines
+/// along the bar, and so each piece can go with the half of the round face beside it. Only walls on
+/// whose border exactly two silhouettes end are cut. When the straight line between the two ends
+/// runs through an opening of the wall, as where a bar stands out of the side of a block, the wall
+/// is cut from both ends outwards instead.
+std::vector<WallCut> WallCuts(const TopoDS_Solid& solid, const ShapeMap& faces, const std::vector<Tilt>& tilts,
+                              const std::vector<TopoDS_Edge>& silhouettes, double size) {
+    std::vector<WallCut> cuts;
+    const double tolerance = 1.0e-6 * size + 1.0e-7;
+    const std::vector<gp_Pnt> ends = SilhouetteEnds(solid, faces, tilts, silhouettes, tolerance);
+    if (ends.size() < 2) {
+        return cuts;
+    }
+
+    // Flat walls in one plane that share an edge count as one wall: a cap often comes in pieces.
+    struct Wall {
+        gp_Pln plane;
+        std::vector<int> faces; // From 1
+    };
+    std::vector<Wall> walls;
+    std::vector<int> wallOf(static_cast<std::size_t>(faces.Extent()) + 1, -1);
+    Ancestors owners;
+    TopExp::MapShapesAndAncestors(solid, TopAbs_EDGE, TopAbs_FACE, owners);
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        const BRepAdaptor_Surface surface(TopoDS::Face(faces.FindKey(i)));
+        if (wallOf[static_cast<std::size_t>(i)] >= 0 || surface.GetType() != GeomAbs_Plane ||
+            std::abs(surface.Plane().Axis().Direction().Z()) > kLevel) {
+            continue;
+        }
+        Wall wall{surface.Plane(), {i}};
+        wallOf[static_cast<std::size_t>(i)] = static_cast<int>(walls.size());
+        for (std::size_t next = 0; next < wall.faces.size(); ++next) {
+            for (TopExp_Explorer it(faces.FindKey(wall.faces[next]), TopAbs_EDGE); it.More(); it.Next()) {
+                for (const TopoDS_Shape& other : owners.FindFromKey(it.Current())) {
+                    const int index = faces.FindIndex(other);
+                    const BRepAdaptor_Surface beside(TopoDS::Face(other));
+                    if (wallOf[static_cast<std::size_t>(index)] < 0 && beside.GetType() == GeomAbs_Plane &&
+                        beside.Plane().Axis().Direction().IsParallel(wall.plane.Axis().Direction(), 1.0e-9) &&
+                        wall.plane.Distance(beside.Plane().Location()) < tolerance) {
+                        wallOf[static_cast<std::size_t>(index)] = static_cast<int>(walls.size());
+                        wall.faces.push_back(index);
+                    }
+                }
+            }
+        }
+        walls.push_back(std::move(wall));
+    }
+
+    for (const Wall& wall : walls) {
+        std::vector<std::unique_ptr<BRepTopAdaptor_FClass2d>> within; // Cannot be copied or moved
+        std::vector<gp_Pln> planes; // Of each piece: they can differ in where their parameters start
+        within.reserve(wall.faces.size());
+        for (const int index : wall.faces) {
+            const TopoDS_Face face = TopoDS::Face(faces.FindKey(index));
+            within.push_back(std::make_unique<BRepTopAdaptor_FClass2d>(face, tolerance));
+            planes.push_back(BRepAdaptor_Surface(face).Plane());
+        }
+        // On the border of two pieces is inside the wall.
+        const auto state = [&](const gp_Pnt& point) {
+            int border = 0;
+            for (std::size_t k = 0; k < within.size(); ++k) {
+                double u = 0.0;
+                double v = 0.0;
+                ElSLib::Parameters(planes[k], point, u, v);
+                const TopAbs_State here = within[k]->Perform(gp_Pnt2d(u, v));
+                if (here == TopAbs_IN) {
+                    return TopAbs_IN;
+                }
+                border += here == TopAbs_ON ? 1 : 0;
+            }
+            return border > 1 ? TopAbs_IN : (border == 1 ? TopAbs_ON : TopAbs_OUT);
+        };
+        std::vector<gp_Pnt> here;
+        for (const gp_Pnt& end : ends) {
+            const bool onWall = wall.plane.Distance(end) < tolerance &&
+                                std::any_of(wall.faces.begin(), wall.faces.end(), [&](int index) {
+                                    return OnBorder(faces.FindKey(index), end, tolerance);
+                                });
+            if (onWall) {
+                here.push_back(end);
+            }
+        }
+        if (here.size() != 2 || here[0].Distance(here[1]) < 1.0e-4 * size) {
+            continue;
+        }
+        const gp_Vec across(here[0], here[1]);
+        int inside = 0;
+        int outside = 0;
+        for (int k = 1; k < 16; ++k) {
+            (state(here[0].Translated(across * (k / 16.0))) == TopAbs_IN ? inside : outside) += 1;
+        }
+        if (outside == 0) {
+            cuts.push_back({here[0], here[1]});
+            continue;
+        }
+        if (inside != 0) {
+            continue; // In and out of the wall, or along its border: no clean cut
+        }
+        // From each end outwards to where the wall stops.
+        std::vector<WallCut> outwards;
+        for (int k = 0; k < 2; ++k) {
+            const gp_Pnt start = here[static_cast<std::size_t>(k)];
+            const gp_Vec way = (k == 0 ? -1.0 : 1.0) * across.Normalized();
+            const double stride = 5.0e-3 * size;
+            double reach = 0.0;
+            while (reach < 2.0 * size && state(start.Translated(way * (reach + stride))) == TopAbs_IN) {
+                reach += stride;
+            }
+            if (reach <= 0.0 || reach >= 2.0 * size) {
+                break;
+            }
+            // The border lies in the middle of the thin band that counts as "on" it.
+            double stillIn = reach;
+            double notIn = reach + stride;
+            double notOut = reach;
+            double out = reach + 2.0 * stride;
+            for (int step = 0; step < 50; ++step) {
+                const double a = 0.5 * (stillIn + notIn);
+                (state(start.Translated(way * a)) == TopAbs_IN ? stillIn : notIn) = a;
+                const double b = 0.5 * (notOut + out);
+                (state(start.Translated(way * b)) != TopAbs_OUT ? notOut : out) = b;
+            }
+            outwards.push_back({start, start.Translated(way * (0.5 * (stillIn + out)))});
+        }
+        if (outwards.size() == 2) {
+            cuts.insert(cuts.end(), outwards.begin(), outwards.end());
+        }
+    }
+    return cuts;
+}
+
 // --- Cavity or core ------------------------------------------------------------------------------
 
 enum class Look { Up, Down, Wall };
@@ -602,7 +848,7 @@ bool Blocked(IntCurvesFace_ShapeIntersector& ray, const std::vector<Sample>& sam
     return false;
 }
 
-PartFaces AssignHalves(const TopoDS_Solid& solid, bool wallsToCore, double size) {
+PartFaces AssignHalves(const TopoDS_Solid& solid, bool wallsToCore, double size, const std::vector<WallCut>& cuts) {
     PartFaces part;
     part.faces = SubShapes(solid, TopAbs_FACE);
     const int count = part.faces.Extent();
@@ -622,6 +868,10 @@ PartFaces AssignHalves(const TopoDS_Solid& solid, bool wallsToCore, double size)
     TopExp::MapShapesAndAncestors(solid, TopAbs_EDGE, TopAbs_FACE, owners);
     std::vector<std::vector<int>> neighbors(static_cast<std::size_t>(count));
     for (int e = 1; e <= owners.Extent(); ++e) {
+        // The two pieces of a wall that was cut do not hang together: that is what the cut is for.
+        if (IsCutEdge(TopoDS::Edge(owners.FindKey(e)), cuts, 1.0e-6 * size + 1.0e-7)) {
+            continue;
+        }
         std::vector<int> around;
         for (const TopoDS_Shape& face : owners.FindFromIndex(e)) {
             around.push_back(part.faces.FindIndex(face) - 1);
@@ -1129,48 +1379,21 @@ TopoDS_Solid PartInMoldFrame(const Shape& part, const gp_Trsf& toMold) {
     return solid;
 }
 
-MoldHalves Solve(const Shape& part, const MoldSpec& spec) {
-    const double pullLength = std::hypot(spec.pull.x, spec.pull.y, spec.pull.z);
-    if (!std::isfinite(pullLength) || !(pullLength > 1.0e-12)) {
-        Fail("The pull direction has no length");
-    }
-    if (!(spec.sideMargin > 0.0) || !(spec.cavityMargin > 0.0) || !(spec.coreMargin > 0.0) ||
-        !std::isfinite(spec.sideMargin + spec.cavityMargin + spec.coreMargin)) {
-        Fail("The margins of the mold block must be larger than zero");
-    }
-    if (!(spec.shrinkage >= -50.0) || !(spec.shrinkage <= 100.0)) {
-        Fail("The shrinkage must be between -50 and 100 percent");
-    }
-    Budget budget;
-
-    // The mold frame keeps the world axes when the pull is the world z, so the block stays square to them.
-    const gp_Dir pull(spec.pull.x, spec.pull.y, spec.pull.z);
-    const bool upright = std::hypot(pull.X(), pull.Y()) < 1.0e-9;
-    const gp_Ax3 frame(gp::Origin(), pull, upright ? gp::DX() : gp_Dir(-pull.Y(), pull.X(), 0.0));
-    gp_Trsf turn;
-    turn.SetTransformation(frame);
-    gp_Trsf scale;
-    scale.SetScale(gp::Origin(), 1.0 + spec.shrinkage / 100.0);
-    const gp_Trsf toMold = turn * scale;
-    const gp_Trsf toWorld = turn.Inverted();
-
-    TopoDS_Solid solid = PartInMoldFrame(part, toMold);
+/// Makes the halves once it is known where the faces of the part are divided.
+MoldHalves MakeHalves(const TopoDS_Solid& part, const std::vector<TopoDS_Edge>& silhouettes,
+                      const std::vector<WallCut>& cuts, const MoldSpec& spec, const gp_Trsf& toWorld, Budget& budget) {
+    TopoDS_Solid solid = part;
     const double partVolume = VolumeOf(solid);
-
-    // Divide the faces that look both up and down.
-    std::vector<TopoDS_Edge> silhouettes;
-    const ShapeMap given = SubShapes(solid, TopAbs_FACE);
-    for (int i = 1; i <= given.Extent(); ++i) {
-        const TopoDS_Face face = TopoDS::Face(given.FindKey(i));
-        const Tilt tilt(SampleFace(face));
-        if (tilt.Up() && tilt.Down()) {
-            const auto edges = SilhouetteEdges(face);
-            silhouettes.insert(silhouettes.end(), edges.begin(), edges.end());
+    if (!silhouettes.empty() || !cuts.empty()) {
+        std::vector<TopoDS_Edge> edges = silhouettes;
+        for (const WallCut& cut : cuts) {
+            BRepBuilderAPI_MakeEdge edge(cut.from, cut.to);
+            if (!edge.IsDone()) {
+                Fail(kNoOutline);
+            }
+            edges.push_back(edge.Edge());
         }
-        budget.Check();
-    }
-    if (!silhouettes.empty()) {
-        solid = DivideFaces(solid, silhouettes, budget);
+        solid = DivideFaces(solid, edges, budget);
     }
 
     Bnd_Box bounds;
@@ -1181,7 +1404,7 @@ MoldHalves Solve(const Shape& part, const MoldSpec& spec) {
     const Block block{low.X() - spec.sideMargin, high.X() + spec.sideMargin, low.Y() - spec.sideMargin,
                       high.Y() + spec.sideMargin, low.Z() - spec.coreMargin, high.Z() + spec.cavityMargin};
 
-    const PartFaces faces = AssignHalves(solid, spec.wallsToCore, partSize);
+    const PartFaces faces = AssignHalves(solid, spec.wallsToCore, partSize, cuts);
     budget.Check();
     const std::vector<Loop> loops = PartingLoops(solid, faces, partSize);
     const bool flat = loops.front().zHigh - loops.front().zLow < 1.0e-5 * partSize;
@@ -1287,6 +1510,64 @@ MoldHalves Solve(const Shape& part, const MoldSpec& spec) {
         halves.partingLines.push_back(std::move(line));
     }
     return halves;
+}
+
+MoldHalves Solve(const Shape& part, const MoldSpec& spec) {
+    const double pullLength = std::hypot(spec.pull.x, spec.pull.y, spec.pull.z);
+    if (!std::isfinite(pullLength) || !(pullLength > 1.0e-12)) {
+        Fail("The pull direction has no length");
+    }
+    if (!(spec.sideMargin > 0.0) || !(spec.cavityMargin > 0.0) || !(spec.coreMargin > 0.0) ||
+        !std::isfinite(spec.sideMargin + spec.cavityMargin + spec.coreMargin)) {
+        Fail("The margins of the mold block must be larger than zero");
+    }
+    if (!(spec.shrinkage >= -50.0) || !(spec.shrinkage <= 100.0)) {
+        Fail("The shrinkage must be between -50 and 100 percent");
+    }
+    Budget budget;
+
+    // The mold frame keeps the world axes when the pull is the world z, so the block stays square to them.
+    const gp_Dir pull(spec.pull.x, spec.pull.y, spec.pull.z);
+    const bool upright = std::hypot(pull.X(), pull.Y()) < 1.0e-9;
+    const gp_Ax3 frame(gp::Origin(), pull, upright ? gp::DX() : gp_Dir(-pull.Y(), pull.X(), 0.0));
+    gp_Trsf turn;
+    turn.SetTransformation(frame);
+    gp_Trsf scale;
+    scale.SetScale(gp::Origin(), 1.0 + spec.shrinkage / 100.0);
+    const gp_Trsf toMold = turn * scale;
+    const gp_Trsf toWorld = turn.Inverted();
+
+    const TopoDS_Solid solid = PartInMoldFrame(part, toMold);
+
+    // The edges along which faces that look both up and down must be divided.
+    std::vector<TopoDS_Edge> silhouettes;
+    std::vector<Tilt> tilts;
+    const ShapeMap given = SubShapes(solid, TopAbs_FACE);
+    for (int i = 1; i <= given.Extent(); ++i) {
+        const TopoDS_Face face = TopoDS::Face(given.FindKey(i));
+        tilts.emplace_back(SampleFace(face));
+        if (tilts.back().Up() && tilts.back().Down()) {
+            const auto edges = SilhouetteEdges(face);
+            silhouettes.insert(silhouettes.end(), edges.begin(), edges.end());
+        }
+        budget.Check();
+    }
+
+    Bnd_Box bounds;
+    BRepBndLib::AddOptimal(solid, bounds, false, false);
+    const double size = bounds.CornerMin().Distance(bounds.CornerMax());
+    const std::vector<WallCut> cuts = WallCuts(solid, given, tilts, silhouettes, size);
+    if (!cuts.empty()) {
+        // Cutting walls is an extra. When it does not lead to a sound mold, go on as without it.
+        try {
+            return MakeHalves(solid, silhouettes, cuts, spec, toWorld, budget);
+        } catch (const Stop&) {
+            budget.Check();
+        } catch (const Standard_Failure&) {
+            budget.Check();
+        }
+    }
+    return MakeHalves(solid, silhouettes, {}, spec, toWorld, budget);
 }
 
 } // namespace
