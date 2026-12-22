@@ -157,44 +157,48 @@ jobs:
           ls -l apk
 
       # The app is not kept after a normal run: the repository is public, so anyone could download it.
-      - name: Start a tablet emulator
+      - name: Start the app on tablet emulators
         env:
-          # The emulator needs an x86-64 image here, and this one also runs arm64 apps.
-          IMAGE: system-images;android-30;google_apis;x86_64
+          # The emulator needs x86-64 images here, and these also run arm64 apps. Temporary: several.
+          IMAGES: android-30;google_apis android-36;google_apis_playstore android-35;google_apis_playstore android-34;google_apis_playstore
         run: |
-          df -h /
           sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          yes | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null || true
           # avdmanager and the emulator look in different folders unless told.
           export ANDROID_AVD_HOME="$HOME/.android/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd --name tablet --package "$IMAGE" --device pixel_c
-          nohup emulator -avd tablet -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          for _ in $(seq 200); do
-            kill -0 $! 2> /dev/null || break
-            [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" != 1 ] || exit 0
-            sleep 3
+          mkdir -p "$ANDROID_AVD_HOME" shots
+          app=org.spark3d.app
+          started=no
+          for image in $IMAGES; do
+            name="${image%%;*}"
+            echo "TRY $image"
+            df -h / | tail -n 1
+            yes | sdkmanager --install emulator platform-tools "system-images;$image;x86_64" > /dev/null || true
+            echo no | avdmanager create avd --name "$name" --package "system-images;$image;x86_64" --device pixel_c
+            nohup emulator -avd "$name" -no-window -no-audio -no-boot-anim -no-snapshot \
+              -gpu swiftshader_indirect -memory 4096 > "shots/$name-emulator.log" 2>&1 &
+            pid=$!
+            for _ in $(seq 100); do
+              kill -0 $pid 2> /dev/null || break
+              [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" != 1 ] || break
+              sleep 3
+            done
+            sleep 20
+            if adb install -g apk/*.apk; then
+              adb logcat -c || true
+              adb shell am start -W -n $app/org.qtproject.qt.android.bindings.QtActivity || true
+              sleep 60
+              adb exec-out screencap -p > "shots/$name.png" || true
+              adb logcat -d > "shots/$name.txt" || true
+              grep -E 'org.spark3d.app|libspark3d|FATAL|DEBUG  *:|F libc|undefined|unimplemented|ndk_translation|berberis|vtk|QML|qml' "shots/$name.txt" | cut -c1-300 | tail -n 100 || true
+              if adb shell pidof $app; then echo "RUNS $image"; started=yes; else echo "DIED $image"; fi
+            fi
+            adb emu kill || true
+            wait $pid || true
+            [ $started = no ] || break
+            rm -rf "$ANDROID_AVD_HOME/$name.avd" "$ANDROID_HOME/system-images/$name"
           done
-          tail -n 50 emulator.log
-          echo "::error::The emulator did not start"
-          exit 1
-
-      - name: Start the app and take a screenshot
-        run: |
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          mkdir -p shots
-          adb shell getprop ro.product.cpu.abilist
-          adb install -g apk/*.apk
-          adb logcat -c
-          adb shell am start -W -n org.spark3d.app/org.qtproject.qt.android.bindings.QtActivity
-          sleep 60
-          adb exec-out screencap -p > shots/started.png
-          adb logcat -d > shots/logcat.txt
-          grep -E 'org.spark3d.app|libspark3d|FATAL|DEBUG  *:|vtk|QML|qml' shots/logcat.txt | tail -n 80
-          tail -n 5 emulator.log
-          adb shell pidof org.spark3d.app
+          [ $started = yes ]
 
       # Temporary: puts the screenshot in the log.
       - name: Print the screenshot
@@ -222,7 +226,6 @@ jobs:
           name: android-screenshots
           path: |
             shots/
-            emulator.log
           retention-days: 3
 
       # release.yml attaches every artifact named package-* and then deletes it. An app that did not
@@ -234,26 +237,3 @@ jobs:
           path: apk/*.apk
           if-no-files-found: error
           retention-days: 1
-
-  # Temporary: which emulator images run arm64 apps?
-  probe:
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        image: ["android-30;google_apis", "android-31;google_apis", "android-34;google_apis_playstore", "android-35;google_apis_playstore", "android-36;google_apis_playstore"]
-    steps:
-      - env:
-          IMAGE: system-images;${{ matrix.image }};x86_64
-        run: |
-          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          yes | sdkmanager --install "$IMAGE" > /dev/null || true
-          d="$ANDROID_HOME/$(tr ';' '/' <<< "$IMAGE")"
-          ls "$d"; cat "$d/build.prop" "$d/source.properties" | grep -i abi || true
-          sudo chmod 666 /dev/kvm
-          yes | sdkmanager --install emulator platform-tools > /dev/null || true
-          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd --name t --package "$IMAGE" --device pixel_c
-          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > e.log 2>&1 &
-          for _ in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
-          echo "PROBE $IMAGE $(adb shell getprop ro.product.cpu.abilist) bridge=$(adb shell getprop ro.dalvik.vm.native.bridge)"
