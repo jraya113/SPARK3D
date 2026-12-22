@@ -10,16 +10,23 @@
 #ifdef SPARK3D_HAS_CLOUD
 #include "spark3d/services/cloud/remote_solver_client.hpp"
 #include "spark3d/services/cloud/storage_provider.hpp"
+
+#include <QCoreApplication>
+#include <QTcpServer>
+#include <QTcpSocket>
 #endif
 
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -115,6 +122,130 @@ TEST(ServicesTest, McpJsonRpcLifecycleCadEditsBoundariesAndSummary) {
     EXPECT_EQ(errResp["error"]["code"].get<int>(), -32700);
 }
 
+json CallTool(McpServer& server, const std::string& name, const json& arguments) {
+    return json::parse(server.HandleJsonRpc(
+        json{
+            {"jsonrpc", "2.0"},
+            {"id", 1},
+            {"method", "tools/call"},
+            {"params", {{"name", name}, {"arguments", arguments}}},
+        }.dump()));
+}
+
+TEST(ServicesTest, McpReturnsErrorsForBadlyTypedInput) {
+    DocumentSession session;
+    McpServer server(session);
+
+    const std::string deepId = std::string(200000, '[') + std::string(200000, ']');
+    const std::vector<std::pair<std::string, int>> badRequests{
+        {R"([])", -32600},
+        {R"({"jsonrpc":2,"id":1,"method":"ping"})", -32600},
+        {R"({"jsonrpc":"2.0","id":{},"method":"ping"})", -32600},
+        {R"({"jsonrpc":"2.0","id":1,"method":5})", -32600},
+        {R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":[]})", -32602},
+        {R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":7}})", -32602},
+        {R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"no_such_tool"}})", -32602},
+        {R"({"jsonrpc":"2.0","method":"ping","id":)" + deepId + "}", -32700},
+    };
+    for (const auto& [request, code] : badRequests) {
+        const auto response = json::parse(server.HandleJsonRpc(request));
+        EXPECT_EQ(response["error"]["code"], code) << request.substr(0, 100);
+    }
+
+    const std::vector<std::pair<std::string, json>> badCalls{
+        {"cad_add_box", "not an object"},
+        {"cad_add_box", {{"dx", "ten"}}},
+        {"cad_add_box", {{"origin", {1, 2}}}},
+        {"cad_add_box", {{"origin", {1, 2, "three"}}}},
+        {"cad_fillet_edges", {{"edge_ids", {1, 2}}}},
+        {"cad_push_pull_face", {{"offset", 1}}},
+        {"mesh_assign_boundary", {{"face_ids", json::array()}}},
+        {"automation_trade_study", {{"feature_id", "f"}, {"values", {"a"}}}},
+        {"automation_trade_study", {{"feature_id", "f"}, {"values", {1}}, {"rules", {5}}}},
+    };
+    for (const auto& [tool, arguments] : badCalls) {
+        const auto response = CallTool(server, tool, arguments);
+        ASSERT_TRUE(response.contains("error")) << tool << ' ' << arguments;
+        EXPECT_EQ(response["error"]["code"], -32602) << tool << ' ' << arguments;
+    }
+    EXPECT_TRUE(session.ListBodies().empty());
+}
+
+TEST(ServicesTest, McpToolsPublishInputSchemas) {
+    DocumentSession session;
+    McpServer server(session);
+    const auto response = json::parse(server.HandleJsonRpc(
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"));
+    for (const auto& tool : response["result"]["tools"]) {
+        ASSERT_TRUE(tool.contains("inputSchema")) << tool;
+        const auto& schema = tool["inputSchema"];
+        EXPECT_EQ(schema["type"], "object") << tool;
+        ASSERT_TRUE(schema["properties"].is_object()) << tool;
+        ASSERT_TRUE(schema["required"].is_array()) << tool;
+        for (const auto& name : schema["required"]) {
+            EXPECT_TRUE(schema["properties"].contains(name.get<std::string>())) << tool;
+        }
+        for (const auto& property : schema["properties"]) {
+            EXPECT_TRUE(property.is_object() && property.contains("type")) << tool;
+        }
+    }
+}
+
+TEST(ServicesTest, McpRefreshesAfterPartlyFailedTradeStudy) {
+    DocumentSession session;
+    int refreshes = 0;
+    McpServer server(session, [&]() { ++refreshes; });
+    ASSERT_FALSE(CallTool(server, "cad_add_box", json::object())["result"]["isError"].get<bool>());
+    ASSERT_EQ(refreshes, 1);
+    const double before = session.ListBodies().front().volume;
+
+    // The first value is applied, the second one is impossible.
+    const auto response = CallTool(server, "automation_trade_study",
+                                   {{"feature_id", session.ListFeatures().front().id},
+                                    {"values", {25.0, -5.0}}});
+    EXPECT_TRUE(response["result"]["isError"].get<bool>());
+    EXPECT_NE(session.ListBodies().front().volume, before);
+    EXPECT_EQ(refreshes, 2);
+}
+
+TEST(ServicesTest, McpHttpAcceptsLocalProgramsAndRefusesWebPages) {
+    DocumentSession session;
+    McpServer server(session);
+    const std::string body =
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cad_add_box","arguments":{}}})";
+    const auto post = [&](const std::string& headers, const std::string& target = "/mcp") {
+        return server.HandleHttpRequest("POST " + target + " HTTP/1.1\r\n" + headers +
+                                        "Content-Length: " + std::to_string(body.size()) +
+                                        "\r\n\r\n" + body).status;
+    };
+    const std::string jsonType = "Content-Type: application/json\r\n";
+
+    // What a browser sends for a page on another site, and after DNS rebinding.
+    EXPECT_EQ(post("Host: 127.0.0.1:8765\r\nOrigin: https://evil.example\r\n" + jsonType), 403);
+    EXPECT_EQ(post("Host: 127.0.0.1:8765\r\nOrigin: null\r\nContent-Type: text/plain\r\n"), 403);
+    EXPECT_EQ(post("Host: evil.example:8765\r\n" + jsonType), 403);
+    EXPECT_EQ(post("Host: localhost.evil.example\r\n" + jsonType), 403);
+    EXPECT_EQ(post(jsonType), 403);
+    EXPECT_EQ(post("Host: localhost\r\nContent-Type: text/plain\r\n"), 415);
+    EXPECT_EQ(post("Host: localhost\r\n"), 415);
+    EXPECT_EQ(post("Host: localhost\r\nHost: evil.example\r\n" + jsonType), 400);
+    EXPECT_EQ(post("Host: localhost\r\n" + jsonType, "/other"), 404);
+    EXPECT_EQ(server.HandleHttpRequest("GET /mcp HTTP/1.1\r\nHost: localhost\r\n\r\n").status, 405);
+    EXPECT_EQ(server.HandleHttpRequest("POST /mcp HTTP/1.1\r\nHost: localhost\r\n" + jsonType +
+                                       "\r\n" + body).status, 411);
+    for (const char* length : {"-1", "abc", "999999999", "18446744073709551615", "5000"}) {
+        EXPECT_EQ(server.HandleHttpRequest("POST /mcp HTTP/1.1\r\nHost: localhost\r\n" + jsonType +
+                                           "Content-Length: " + length + "\r\n\r\n" + body).status, 400)
+            << length;
+    }
+    EXPECT_EQ(server.HandleHttpRequest("").status, 400);
+    EXPECT_TRUE(session.ListBodies().empty());
+
+    EXPECT_EQ(post("Host: 127.0.0.1:8765\r\ncontent-type: application/json; charset=utf-8\r\n"), 200);
+    EXPECT_EQ(post("Host: [::1]:8765\r\n" + jsonType), 200);
+    EXPECT_EQ(session.ListBodies().size(), 2U);
+}
+
 TEST(ServicesTest, McpServerIsThreadSafeUnderConcurrentQueries) {
     DocumentSession session;
     McpServer server(session);
@@ -193,6 +324,25 @@ TEST(ServicesTest, VoiceCommandRouterTwoTierAndCadVocabulary) {
     EXPECT_GE(wf.Vocabulary().size(), 15U);
 }
 
+TEST(ServicesTest, SpeechProvidersSayWhenTheyCannotWork) {
+    using spark3d::services::voice::WhisperCppProvider;
+    const std::vector<std::int16_t> silence(160, 0);
+
+    WisprFlowProvider wispr("some-key");
+    EXPECT_FALSE(wispr.IsAvailable());
+    const auto wisprResult = wispr.Transcribe(silence);
+    EXPECT_FALSE(wisprResult.ok);
+    EXPECT_NE(wisprResult.error.find("not implemented"), std::string::npos);
+
+    WhisperCppProvider whisper("no_such_model.bin");
+    EXPECT_FALSE(whisper.IsAvailable());
+    for (int i = 0; i < 2; ++i) {
+        const auto result = whisper.Transcribe(silence);
+        EXPECT_FALSE(result.ok);
+        EXPECT_NE(result.error.find("not found"), std::string::npos);
+    }
+}
+
 #ifdef SPARK3D_HAS_AI
 TEST(ServicesTest, AiClientBuildsAndParsesAllProviders) {
     using spark3d::services::ai::HttpLlmClient;
@@ -232,9 +382,162 @@ TEST(ServicesTest, AiClientBuildsAndParsesAllProviders) {
                   R"({"message":{"content":"hi ollama"}})").text,
               "hi ollama");
 }
+
+TEST(ServicesTest, AiKeysStayOutOfUrlsAndUnencryptedConnections) {
+    using spark3d::services::ai::HttpLlmClient;
+    using spark3d::services::ai::LlmConfig;
+    using spark3d::services::ai::LlmProvider;
+    using Headers = std::vector<std::pair<std::string, std::string>>;
+
+    const LlmConfig gemini{LlmProvider::Gemini, "", "some/model", "TEST_KEY"};
+    const auto url = HttpLlmClient::ResolveEndpoint(gemini);
+    EXPECT_EQ(url.find("TEST_KEY"), std::string::npos);
+    EXPECT_NE(url.find("/models/some%2Fmodel:generateContent"), std::string::npos);
+    EXPECT_EQ(HttpLlmClient::BuildAuthHeaders(gemini), (Headers{{"x-goog-api-key", "TEST_KEY"}}));
+    EXPECT_EQ(HttpLlmClient::BuildAuthHeaders({LlmProvider::Claude, "", "m", "TEST_KEY"}),
+              (Headers{{"anthropic-version", "2023-06-01"}, {"x-api-key", "TEST_KEY"}}));
+    EXPECT_EQ(HttpLlmClient::BuildAuthHeaders({LlmProvider::OpenAI, "", "m", "TEST_KEY"}),
+              (Headers{{"Authorization", "Bearer TEST_KEY"}}));
+    EXPECT_TRUE(HttpLlmClient::BuildAuthHeaders({LlmProvider::Ollama, "", "m", ""}).empty());
+
+    // Both are refused before any connection is made.
+    HttpLlmClient clearText({LlmProvider::OpenAI, "http://llm.example.com/v1", "m", "TEST_KEY"});
+    EXPECT_NE(clearText.Complete({{"user", "hi"}}).error.find("without https"), std::string::npos);
+    HttpLlmClient noModel({LlmProvider::Claude, "", "", "TEST_KEY"});
+    EXPECT_NE(noModel.Complete({{"user", "hi"}}).error.find("No model"), std::string::npos);
+}
 #endif
 
 #ifdef SPARK3D_HAS_CLOUD
+/// Qt networking needs an application object, which gtest_main does not create.
+void EnsureQtApplication() {
+    if (QCoreApplication::instance() == nullptr) {
+        static int argc = 1;
+        static char name[] = "spark3d_services_tests";
+        static char* argv[] = {name, nullptr};
+        static QCoreApplication app(argc, argv);
+    }
+}
+
+/// Local HTTP server that records the first line of each request and, when `answer` is set,
+/// replies with an empty 200. It runs inside the event loop of the client under test.
+class StubHttpServer {
+public:
+    explicit StubHttpServer(bool answer) {
+        server_.listen(QHostAddress::LocalHost);
+        QObject::connect(&server_, &QTcpServer::newConnection, [this, answer] {
+            QTcpSocket* socket = server_.nextPendingConnection();
+            QObject::connect(socket, &QTcpSocket::readyRead, [this, socket, answer] {
+                const auto request = socket->readAll().toStdString();
+                requestLines.push_back(request.substr(0, request.find('\r')));
+                if (answer) {
+                    socket->write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    socket->disconnectFromHost();
+                }
+            });
+        });
+    }
+
+    [[nodiscard]] std::string Url() const {
+        return "http://127.0.0.1:" + std::to_string(server_.serverPort());
+    }
+
+    std::vector<std::string> requestLines;
+
+private:
+    QTcpServer server_;
+};
+
+TEST(ServicesTest, LocalDiskStorageKeepsKeysInsideItsFolder) {
+    namespace fs = std::filesystem;
+    const auto base = fs::temp_directory_path() / "spark3d_storage_escape_test";
+    fs::remove_all(base);
+    fs::create_directories(base);
+    const auto secret = base / "secret.txt";
+    std::ofstream(secret) << "secret";
+
+    spark3d::services::cloud::LocalDiskStorageProvider store(base / "root");
+    std::vector<std::uint8_t> data;
+    for (const std::string& key :
+         {std::string("../secret.txt"), std::string("parts/../../secret.txt"), secret.string(),
+          std::string(), std::string("."), std::string("..")}) {
+        EXPECT_FALSE(store.Exists(key)) << key;
+        EXPECT_FALSE(store.Download(key, data).ok) << key;
+        EXPECT_FALSE(store.Upload(key, {1}).ok) << key;
+        EXPECT_FALSE(store.Remove(key).ok) << key;
+    }
+#ifndef _WIN32 // Creating links needs extra rights on Windows.
+    fs::create_directory_symlink(base, base / "root" / "link");
+    EXPECT_FALSE(store.Download("link/secret.txt", data).ok);
+#endif
+    EXPECT_EQ(fs::file_size(secret), 6U);
+
+    // A folder is not a readable file, and names that only look like an escape are fine.
+    EXPECT_TRUE(store.Upload("parts/..demo.bin", {1, 2}).ok);
+    EXPECT_FALSE(store.Download("parts", data).ok);
+    EXPECT_TRUE(store.Download("parts/..demo.bin", data).ok);
+    EXPECT_EQ(data.size(), 2U);
+    fs::remove_all(base);
+}
+
+TEST(ServicesTest, CloudClientsKeepCredentialsOffUnencryptedConnections) {
+    using namespace spark3d::services::cloud;
+    EnsureQtApplication();
+
+    // Refused before any connection is made.
+    const RemoteSolverClient client("http://solver.example.com", "TOKEN");
+    EXPECT_NE(client.CheckHealth().error.find("without https"), std::string::npos);
+    EXPECT_NE(client.GetJobStatus("j").error.find("without https"), std::string::npos);
+    EXPECT_NE(client.CancelJob("j").error.find("without https"), std::string::npos);
+    EXPECT_NE(client.StreamLogs("j", {}).error.find("without https"), std::string::npos);
+
+    StorageConfig config;
+    config.endpoint = "http://files.example.com";
+    config.bucket = "b";
+    config.accessKey = "user";
+    config.secretKey = "password";
+    std::vector<std::uint8_t> data;
+    EXPECT_NE(S3StorageProvider(config).Download("k", data).error.find("without https"), std::string::npos);
+    EXPECT_NE(WebDavStorageProvider(config).Download("k", data).error.find("without https"),
+              std::string::npos);
+
+    // This computer is fine, and keys are encoded and cannot climb out of the bucket.
+    StubHttpServer server(/*answer=*/true);
+    config.endpoint = server.Url();
+    EXPECT_TRUE(S3StorageProvider(config).Upload("parts/a b?#+.stp", {1}).ok);
+    EXPECT_TRUE(WebDavStorageProvider(config).Exists("parts/a b.stp"));
+    EXPECT_FALSE(S3StorageProvider(config).Upload("../other/x", {1}).ok);
+    EXPECT_FALSE(WebDavStorageProvider(config).Remove("a//b").ok);
+    EXPECT_EQ(server.requestLines,
+              (std::vector<std::string>{"PUT /b/parts/a%20b%3F%23%2B.stp HTTP/1.1",
+                                        "HEAD /b/parts/a%20b.stp HTTP/1.1"}));
+}
+
+TEST(ServicesTest, CloudClientsGiveUpOnServersThatDoNotAnswer) {
+    using namespace spark3d::services::cloud;
+    EnsureQtApplication();
+    StubHttpServer silent(/*answer=*/false);
+
+    const RemoteSolverClient client(silent.Url(), {}, 200);
+    EXPECT_FALSE(client.CheckHealth().ok);
+    EXPECT_FALSE(client.StreamLogs("j", {}).ok);
+
+    StorageConfig config;
+    config.endpoint = silent.Url();
+    config.bucket = "b";
+    config.timeoutMs = 200;
+    std::vector<std::uint8_t> data;
+    EXPECT_FALSE(S3StorageProvider(config).Download("k", data).ok);
+}
+
+TEST(ServicesTest, RemoteSolverClientToleratesUnexpectedAnswers) {
+    using spark3d::services::cloud::RemoteSolverClient;
+    EXPECT_FALSE(RemoteSolverClient::ParseHealthJson(R"({"status":1,"ccx":"yes"})").ok);
+    EXPECT_FALSE(RemoteSolverClient::ParseJobStatusJson(R"({"id":7,"status":null,"detail":[]})").ok);
+    EXPECT_EQ(RemoteSolverClient::BuildWebSocketLogUrl("http://127.0.0.1", "../x"),
+              "ws://127.0.0.1/ws/jobs/..%2Fx/logs");
+}
+
 TEST(ServicesTest, LocalDiskStorageRoundTrip) {
     const auto dir = std::filesystem::temp_directory_path() / "spark3d_storage_test";
     std::filesystem::remove_all(dir);

@@ -3,12 +3,15 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <numbers>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -283,6 +286,203 @@ TEST(IoTest, StlObjPlyRoundTrip) {
     ASSERT_TRUE(plyLoaded.ok) << plyLoaded.error;
     ExpectBoundsNear(origBb, IoPipeline::ComputeMeshBounds(plyLoaded.value), kBboxTol);
     EXPECT_NEAR(IoPipeline::ComputeMeshVolume(plyLoaded.value), 1000.0, kVolTol);
+}
+
+std::filesystem::path WriteFile(const std::filesystem::path& path, const std::string& content) {
+    std::ofstream(path, std::ios::binary) << content;
+    return path;
+}
+
+TEST(IoTest, ObjAndPlyImportersRejectMalformedInput) {
+    TempDir tmp("spark3d_io_bad_meshes");
+    const std::string tri = "v 0 0 0\nv 1 0 0\nv 0 1 0\n";
+
+    const auto obj = [&](const std::string& text) {
+        return IoPipeline::ImportObj(WriteFile(tmp.File("in.obj"), text));
+    };
+    ASSERT_TRUE(obj(tri + "f 1 2 3\n").ok);
+    EXPECT_TRUE(obj(tri + "f 1/1/1 2//2 3 # comment\n").ok);
+    EXPECT_TRUE(obj("f 1 2 3\n" + tri).ok) << "faces may come before their vertices";
+    const auto relative = obj(tri + "f -3 -2 -1\n");
+    ASSERT_TRUE(relative.ok) << relative.error;
+    EXPECT_EQ(relative.value.triangles[0], (std::array<std::uint32_t, 3>{0, 1, 2}));
+    for (const char* bad : {
+             "f a b c\n", "f 1 2 99999999999999999999\n", "f 1 2 4\n", "f 0 1 2\n", "f -4 1 2\n",
+             "f 1 2\n", "f / / /\n", "v 1 nope 2\nf 1 2 3\n", "v 1 nan 2\nf 1 2 3\n", "v 1e999 0 0\nf 1 2 3\n"}) {
+        const auto res = obj(tri + bad);
+        EXPECT_FALSE(res.ok) << bad;
+        EXPECT_FALSE(res.error.empty()) << bad;
+    }
+
+    const auto ply = [&](const std::string& vertices, const std::string& faces, const std::string& body) {
+        return IoPipeline::ImportPly(WriteFile(
+            tmp.File("in.ply"),
+            "ply\nformat ascii 1.0\nelement vertex " + vertices + "\nelement face " + faces + "\nend_header\n" + body));
+    };
+    const std::string plyTri = "0 0 0\n1 0 0\n0 1 0\n";
+    ASSERT_TRUE(ply("3", "1", plyTri + "3 0 1 2\n").ok);
+    EXPECT_FALSE(ply("99999999999999999", "1", plyTri + "3 0 1 2\n").ok);
+    EXPECT_FALSE(ply("-1", "1", plyTri + "3 0 1 2\n").ok);
+    EXPECT_FALSE(ply("3", "1", plyTri + "99999999999999999 0 1 2\n").ok);
+    EXPECT_FALSE(ply("3", "1", plyTri + "3 0 1 3\n").ok);
+    EXPECT_FALSE(ply("3", "1", plyTri + "3 0 1 -1\n").ok);
+    EXPECT_FALSE(ply("3", "2", plyTri + "3 0 1 2\n").ok);
+    EXPECT_FALSE(IoPipeline::ImportPly(WriteFile(
+        tmp.File("binary.ply"), "ply\nformat binary_little_endian 1.0\nend_header\n")).ok);
+}
+
+void AppendU32(std::string& out, std::uint32_t v) {
+    for (int shift = 0; shift < 32; shift += 8) {
+        out.push_back(static_cast<char>((v >> shift) & 0xFFU));
+    }
+}
+
+/// Builds a GLB from its JSON text and binary chunk.
+std::string MakeGlb(std::string json, std::string bin) {
+    json.resize((json.size() + 3) / 4 * 4, ' ');
+    bin.resize((bin.size() + 3) / 4 * 4, '\0');
+    std::string out = "glTF";
+    AppendU32(out, 2);
+    AppendU32(out, static_cast<std::uint32_t>(12 + 8 + json.size() + 8 + bin.size()));
+    AppendU32(out, static_cast<std::uint32_t>(json.size()));
+    out += "JSON" + json;
+    AppendU32(out, static_cast<std::uint32_t>(bin.size()));
+    out += std::string("BIN\0", 4) + bin;
+    return out;
+}
+
+TEST(IoTest, GltfImporterChecksEveryRange) {
+    TempDir tmp("spark3d_io_bad_glb");
+
+    // One triangle: three uint32 indices at byte 0, then three float positions at byte 12.
+    std::string bin;
+    for (const std::uint32_t i : {0U, 1U, 2U}) AppendU32(bin, i);
+    for (const std::uint32_t f : {0U, 0U, 0U, 0x3F800000U, 0U, 0U, 0U, 0x3F800000U, 0U}) AppendU32(bin, f);
+    const std::string good =
+        R"({"meshes":[{"primitives":[{"attributes":{"POSITION":1},"indices":0}]}],)"
+        R"("bufferViews":[{"buffer":0,"byteLength":12},{"buffer":0,"byteOffset":12,"byteLength":36}],)"
+        R"("accessors":[{"bufferView":0,"componentType":5125,"count":3,"type":"SCALAR"},)"
+        R"({"bufferView":1,"componentType":5126,"count":3,"type":"VEC3"}]})";
+    const auto import = [&](const std::string& json, const std::string& data) {
+        return IoPipeline::ImportGltf(WriteFile(tmp.File("in.glb"), MakeGlb(json, data)));
+    };
+    const auto ok = import(good, bin);
+    ASSERT_TRUE(ok.ok) << ok.error;
+    ASSERT_EQ(ok.value.triangles.size(), 1U);
+    EXPECT_EQ(ok.value.positions[1][0], 1.0F);
+
+    struct Edit {
+        const char* from;
+        const char* to;
+    };
+    for (const Edit& e : std::vector<Edit>{
+             {R"(5125,"count":3)", R"(5125,"count":3000000)"},
+             {R"(5125,"count":3)", R"(5125,"count":4611686018427387907)"}, // count * 4 overflows to 12
+             {R"(5126,"count":3)", R"(5126,"count":1537228672809129302)"}, // count * 12 overflows
+             {R"(5125,"count":3)", R"(5125,"count":-3)"},
+             {R"(5125,"count":3)", R"(5125,"count":1e30)"},
+             {R"(5125,"count":3)", R"(5125,"count":"3")"},
+             {R"(5125,"count":3)", R"(5125,"count":2)"},
+             {R"("byteOffset":12)", R"("byteOffset":18446744073709551604)"},
+             {R"("byteOffset":12)", R"("byteStride":4,"byteOffset":12)"},
+             {R"("indices":0)", R"("indices":-1)"},
+             {R"("indices":0)", R"("indices":7)"},
+             {R"("indices":0)", R"("mode":1,"indices":0)"},
+             {R"("bufferView":1)", R"("bufferView":9)"},
+             {R"("POSITION":1)", R"("NORMAL":1)"},
+             {R"("meshes")", R"("nothing")"},
+             {"5126", "5123"},
+             {"5125", "5126"}}) {
+        std::string json = good;
+        const auto at = json.find(e.from);
+        ASSERT_NE(at, std::string::npos) << e.from;
+        json.replace(at, std::string(e.from).size(), e.to);
+        const auto res = import(json, bin);
+        EXPECT_FALSE(res.ok) << e.from << " -> " << e.to;
+        EXPECT_FALSE(res.error.empty());
+    }
+
+    std::string outOfRange = bin;
+    outOfRange[8] = 3; // the third index now points past the last vertex
+    EXPECT_FALSE(import(good, outOfRange).ok);
+    EXPECT_FALSE(import("[]", bin).ok);
+    EXPECT_FALSE(import("null", bin).ok);
+
+    const std::string whole = MakeGlb(good, bin);
+    for (std::size_t len = 0; len < whole.size(); len += 7) {
+        EXPECT_FALSE(IoPipeline::ImportGltf(WriteFile(tmp.File("cut.glb"), whole.substr(0, len))).ok) << len;
+    }
+}
+
+TEST(IoTest, SvgAndDxfImportersRejectMalformedInput) {
+    TempDir tmp("spark3d_io_bad_drawings");
+    const auto svg = [&](const std::string& body) {
+        return IoPipeline::ImportSvg(WriteFile(tmp.File("in.svg"), "<svg>" + body + "</svg>"));
+    };
+    const auto good = svg("<!-- <line x1='bad'/> --><line y2='4' x2=\"3mm\" x1='+1' y1='2.5e0'/>"
+                          "<polyline points=\"0,0 1,1\n2 , 2\"/><linearGradient id='g'/>");
+    ASSERT_TRUE(good.ok) << good.error;
+    ASSERT_EQ(good.value.segments.size(), 1U);
+    EXPECT_DOUBLE_EQ(good.value.segments[0].start.u, 1.0);
+    EXPECT_DOUBLE_EQ(good.value.segments[0].start.v, 2.5);
+    EXPECT_DOUBLE_EQ(good.value.segments[0].end.u, 3.0);
+    EXPECT_DOUBLE_EQ(good.value.segments[0].end.v, 4.0);
+    ASSERT_EQ(good.value.polylines.size(), 1U);
+    EXPECT_EQ(good.value.polylines[0].points.size(), 3U);
+    for (const char* bad : {
+             "<line x1=\"abc\" y1=\"0\" x2=\"1\" y2=\"1\"/>", "<line x1=\"1e999\"/>", "<line x1=\"\"/>",
+             "<line x1=\"1", "<line x1=1/>", "<line", "<!-- open", "<polyline points=\"0,0 1\"/>",
+             "<polyline points=\"0,0 x,1\"/>"}) {
+        EXPECT_FALSE(IoPipeline::ImportSvg(WriteFile(tmp.File("in.svg"), std::string("<svg>") + bad)).ok) << bad;
+    }
+
+    // Long polylines used to overflow the stack inside std::regex.
+    std::string points;
+    for (int i = 0; i < 200000; ++i) points += "1.5,2.5 ";
+    const auto big = svg("<polyline points=\"" + points + "\"/>");
+    ASSERT_TRUE(big.ok) << big.error;
+    ASSERT_EQ(big.value.polylines.size(), 1U);
+    EXPECT_EQ(big.value.polylines[0].points.size(), 200000U);
+
+    const auto dxf = [&](const std::string& x) {
+        return IoPipeline::ImportDxf(WriteFile(
+            tmp.File("in.dxf"),
+            "  0\r\nLINE\r\n  8\r\nCUT\r\n 10\r\n" + x + "\r\n 20\r\n2\r\n 11\r\n3\r\n 21\r\n4\r\n  0\r\nEOF\r\n"));
+    };
+    const auto line = dxf(" 1.25");
+    ASSERT_TRUE(line.ok) << line.error;
+    ASSERT_EQ(line.value.segments.size(), 1U);
+    EXPECT_EQ(line.value.segments[0].layer, "CUT");
+    EXPECT_DOUBLE_EQ(line.value.segments[0].start.u, 1.25);
+    EXPECT_DOUBLE_EQ(line.value.segments[0].end.v, 4.0);
+    EXPECT_FALSE(dxf("abc").ok);
+    EXPECT_FALSE(dxf("").ok);
+    EXPECT_FALSE(dxf("1e999").ok);
+}
+
+TEST(IoTest, ImportersReportGarbageAndFoldersAsErrors) {
+    TempDir tmp("spark3d_io_garbage");
+    std::string noise;
+    for (std::uint32_t i = 0, x = 7; i < 4096; ++i) {
+        x = x * 1103515245U + 12345U;
+        noise.push_back(static_cast<char>(x >> 16));
+    }
+    const auto expectAllFail = [](const std::filesystem::path& p) {
+        EXPECT_FALSE(IoPipeline::ImportObj(p).ok);
+        EXPECT_FALSE(IoPipeline::ImportPly(p).ok);
+        EXPECT_FALSE(IoPipeline::ImportGltf(p).ok);
+        EXPECT_FALSE(IoPipeline::Import3mf(p).ok);
+        EXPECT_FALSE(IoPipeline::ImportStl(p).ok);
+        EXPECT_FALSE(IoPipeline::ImportBrep(p).ok);
+        EXPECT_FALSE(IoPipeline::ImportStep(p).ok);
+        EXPECT_FALSE(IoPipeline::ImportIges(p).ok);
+    };
+    expectAllFail(WriteFile(tmp.File("noise.bin"), noise));
+    expectAllFail(WriteFile(tmp.File("empty.bin"), ""));
+    std::filesystem::create_directories(tmp.File("folder"));
+    expectAllFail(tmp.File("folder"));
+    EXPECT_FALSE(IoPipeline::ImportSvg(tmp.File("folder")).ok);
+    EXPECT_FALSE(IoPipeline::ImportDxf(tmp.File("folder")).ok);
 }
 
 TEST(IoTest, Hlr2dDrawingsSvgPdfDxfAnd3dPdfExport) {

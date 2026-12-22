@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -17,9 +18,12 @@ struct StorageConfig {
     std::string region = "us-east-1";
     std::string accessKey;    // Loaded from ISecretStore (never hardcoded!)
     std::string secretKey;    // Loaded from ISecretStore (never hardcoded!)
+    int timeoutMs = 30000;    // Gives up when a transfer makes no progress for this long
 };
 
 /// Abstract object/file storage provider supporting Local Disk, S3/MinIO, and WebDAV.
+/// Keys that would leave the root folder or bucket are refused. Credentials are only sent over
+/// https, or over http to this computer.
 class IStorageProvider {
 public:
     virtual ~IStorageProvider() = default;
@@ -41,6 +45,7 @@ public:
     [[nodiscard]] bool Exists(const std::string& remoteKey) const override;
 
 private:
+    /// Returns an empty path when the key would leave the root folder.
     [[nodiscard]] std::filesystem::path Resolve(const std::string& remoteKey) const;
     std::filesystem::path rootDir_;
 };

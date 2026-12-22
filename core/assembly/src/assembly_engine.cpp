@@ -17,17 +17,23 @@
 #include <XCAFDoc_DocumentTool.hxx>
 #include <XCAFDoc_ShapeTool.hxx>
 #include <gp_Ax1.hxx>
+#include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Mat.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Quaternion.hxx>
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
+#include <gp_XYZ.hxx>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace spark3d::assembly {
 
@@ -84,10 +90,151 @@ int MateDofCost(MateType type) {
     switch (type) {
     case MateType::Mate:    return 3;
     case MateType::Flush:   return 3;
-    case MateType::Angle:   return 2;
+    case MateType::Angle:   return 1;
     case MateType::Tangent: return 1;
     }
     return 1;
+}
+
+Transform3D FromGpTrsf(const gp_Trsf& trsf) {
+    // Inverse of ToGpTrsf: the rotation is Rz * Ry * Rx.
+    const gp_Mat m = trsf.VectorialPart();
+    const gp_XYZ& t = trsf.TranslationPart();
+    double rx = 0.0;
+    double rz = 0.0;
+    const double ry = std::asin(std::clamp(-m.Value(3, 1), -1.0, 1.0));
+    if (std::abs(m.Value(3, 1)) < 1.0 - 1.0e-12) {
+        rx = std::atan2(m.Value(3, 2), m.Value(3, 3));
+        rz = std::atan2(m.Value(2, 1), m.Value(1, 1));
+    } else {
+        rz = std::atan2(-m.Value(1, 2), m.Value(2, 2)); // rx and rz share an axis here
+    }
+    return {{t.X(), t.Y(), t.Z()}, {rx / kDegToRad, ry / kDegToRad, rz / kDegToRad}};
+}
+
+constexpr double kLinearTol = 1.0e-5;  // mm
+constexpr double kAngularTol = 1.0e-7; // rad
+
+gp_Dir AnyPerpendicular(const gp_Dir& d) {
+    return gp_Ax2(gp_Pnt(), d).XDirection();
+}
+
+/// Rotation about `pivot` that turns `from` towards `to`, stopping `gap` radians short.
+gp_Trsf RotateTowards(const gp_Pnt& pivot, const gp_Dir& from, const gp_Dir& to, double gap = 0.0) {
+    const double angle = from.Angle(to);
+    gp_Trsf rotation;
+    if (std::abs(angle - gap) <= kAngularTol * 0.1) {
+        return rotation;
+    }
+    const bool parallel = angle < 1.0e-9 || angle > kPi - 1.0e-9;
+    const gp_Dir axis = parallel ? AnyPerpendicular(from) : from.Crossed(to);
+    rotation.SetRotation(gp_Ax1(pivot, axis), angle - gap);
+    return rotation;
+}
+
+gp_Trsf Translation(const gp_Vec& v) {
+    gp_Trsf t;
+    t.SetTranslation(v);
+    return t;
+}
+
+/// How far a constraint is from being met.
+struct Mismatch {
+    double linear = 0.0;
+    double angular = 0.0;
+
+    [[nodiscard]] bool Ok() const { return linear <= kLinearTol && angular <= kAngularTol * 10.0; }
+};
+
+/// One constraint, seen from the part that will move.
+struct SolverConstraint {
+    const AssemblyConstraint* source = nullptr;
+    std::string moving;
+    std::string fixed;
+    kernel::Axis3 movingAxis{};
+    kernel::Axis3 fixedAxis{};
+    bool canMove = true;
+    bool locked = false;     // `relative` holds the pose to keep
+    gp_Trsf relative;        // moving part relative to the fixed one, for Rigid and Slider
+
+    [[nodiscard]] bool KeepsRotation() const {
+        return source->isJoint && (source->jointType == JointType::Rigid ||
+                                   source->jointType == JointType::Slider);
+    }
+    [[nodiscard]] bool SlidesAlongAxis() const {
+        return source->isJoint && (source->jointType == JointType::Slider ||
+                                   source->jointType == JointType::Cylindrical);
+    }
+};
+
+using Poses = std::map<std::string, gp_Trsf>;
+
+gp_Ax1 ToWorld(const kernel::Axis3& axis, const gp_Trsf& pose) {
+    const gp_Ax1 local(gp_Pnt(axis.origin.x, axis.origin.y, axis.origin.z),
+                       gp_Dir(axis.direction.x, axis.direction.y, axis.direction.z));
+    return local.Transformed(pose);
+}
+
+/// Translation still needed to bring the moving axis into place.
+gp_Vec MissingTranslation(const SolverConstraint& c, const gp_Ax1& moving, const gp_Ax1& fixed) {
+    const gp_Vec gap(moving.Location(), fixed.Location());
+    const gp_Vec along(fixed.Direction());
+    if (!c.source->isJoint) {
+        if (c.source->mateType == MateType::Angle) {
+            return gp_Vec();
+        }
+        return along * (gap.Dot(along) + c.source->value); // planes only fix the normal distance
+    }
+    return c.SlidesAlongAxis() ? gap - along * gap.Dot(along) : gap;
+}
+
+gp_Dir TargetDirection(const SolverConstraint& c, const gp_Ax1& fixed) {
+    const bool opposed = !c.source->isJoint && c.source->mateType == MateType::Mate;
+    return opposed ? fixed.Direction().Reversed() : fixed.Direction();
+}
+
+double TargetAngle(const SolverConstraint& c) {
+    const bool isAngle = !c.source->isJoint && c.source->mateType == MateType::Angle;
+    return isAngle ? std::abs(c.source->value) * kDegToRad : 0.0;
+}
+
+Mismatch Measure(const SolverConstraint& c, const Poses& poses) {
+    const gp_Trsf& movingPose = poses.at(c.moving);
+    const gp_Trsf& fixedPose = poses.at(c.fixed);
+    const gp_Ax1 moving = ToWorld(c.movingAxis, movingPose);
+    const gp_Ax1 fixed = ToWorld(c.fixedAxis, fixedPose);
+    Mismatch m;
+    m.linear = MissingTranslation(c, moving, fixed).Magnitude();
+    m.angular = std::abs(moving.Direction().Angle(TargetDirection(c, fixed)) - TargetAngle(c));
+    if (c.locked) {
+        const gp_Trsf drift = (fixedPose * c.relative).Inverted() * movingPose;
+        gp_Vec axis;
+        double angle = 0.0;
+        drift.GetRotation().GetVectorAndAngle(axis, angle);
+        m.angular = std::max(m.angular, std::min(std::abs(angle), 2.0 * kPi - std::abs(angle)));
+    }
+    return m;
+}
+
+void Apply(SolverConstraint& c, Poses& poses) {
+    gp_Trsf& pose = poses.at(c.moving);
+    const gp_Trsf& fixedPose = poses.at(c.fixed);
+    if (c.locked) {
+        // Restore the rotation that the joint keeps, leaving the part where it is.
+        gp_Trsf target = fixedPose * c.relative;
+        target.SetTranslationPart(gp_Vec(pose.TranslationPart()));
+        pose = target;
+    }
+    const gp_Ax1 fixed = ToWorld(c.fixedAxis, fixedPose);
+    gp_Ax1 moving = ToWorld(c.movingAxis, pose);
+    pose = RotateTowards(moving.Location(), moving.Direction(), TargetDirection(c, fixed),
+                         TargetAngle(c)) * pose;
+    moving = ToWorld(c.movingAxis, pose);
+    pose = Translation(MissingTranslation(c, moving, fixed)) * pose;
+    if (c.KeepsRotation() && !c.locked) {
+        c.relative = fixedPose.Inverted() * pose;
+        c.locked = true;
+    }
 }
 
 } // namespace
@@ -113,6 +260,43 @@ struct AssemblyEngine::Impl {
         shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
         rootAsmLabel = shapeTool->NewShape();
         TDataStd_Name::Set(rootAsmLabel, TCollection_ExtendedString("SPARK3D_Assembly"));
+    }
+
+    // The application keeps the document alive until it is closed.
+    ~Impl() {
+        shapeTool.Nullify();
+        try {
+            app->Close(xcafDoc);
+        } catch (const Standard_Failure&) {
+            // Nothing useful can be done here, and a destructor must not throw.
+        }
+    }
+    Impl(const Impl&) = delete;
+    Impl& operator=(const Impl&) = delete;
+
+    /// Number of constraints between each part and the nearest grounded part.
+    std::map<std::string, int> DistanceFromGround() const {
+        std::map<std::string, int> distance;
+        std::vector<std::string> queue;
+        for (const auto& [id, inst] : instances) {
+            if (inst.grounded) {
+                distance[id] = 0;
+                queue.push_back(id);
+            }
+        }
+        for (std::size_t i = 0; i < queue.size(); ++i) {
+            const std::string current = queue[i];
+            for (const auto& c : constraints) {
+                for (const auto& [from, to] : {std::pair{c.instanceA, c.instanceB},
+                                               std::pair{c.instanceB, c.instanceA}}) {
+                    if (from == current && instances.contains(to) && !distance.contains(to)) {
+                        distance[to] = distance[current] + 1;
+                        queue.push_back(to);
+                    }
+                }
+            }
+        }
+        return distance;
     }
 
     TopoDS_Shape MaterializeInstance(const ComponentInstance& inst) const {
@@ -351,43 +535,97 @@ int AssemblyEngine::ComputeRemainingDof() const {
 
 SolveAssemblyResult AssemblyEngine::SolveConstraints() {
     SolveAssemblyResult res;
-    int pairs = 0;
+    res.totalRemainingDof = ComputeRemainingDof();
+    const auto fail = [&res](const std::string& reason) {
+        res.ok = false;
+        res.message = reason + ":";
+        for (const auto& id : res.failedConstraints) {
+            res.message += " '" + id + "'";
+        }
+        return res;
+    };
 
+    // 1. Refuse what cannot be solved before moving anything.
+    const auto isZero = [](const kernel::Vec3& v) {
+        return v.x * v.x + v.y * v.y + v.z * v.z <= 1.0e-18;
+    };
     for (const auto& c : impl_->constraints) {
-        const auto itA = impl_->instances.find(c.instanceA);
-        const auto itB = impl_->instances.find(c.instanceB);
-        if (itA == impl_->instances.end() || itB == impl_->instances.end()) {
-            continue;
+        if (!impl_->instances.contains(c.instanceA) || !impl_->instances.contains(c.instanceB) ||
+            c.instanceA == c.instanceB || isZero(c.axisA.direction) || isZero(c.axisB.direction)) {
+            res.failedConstraints.push_back(c.id);
         }
-        ComponentInstance& moving = itB->second.grounded ? itA->second : itB->second;
-        const ComponentInstance& fixed = itB->second.grounded ? itB->second : itA->second;
-        const kernel::Axis3& moveAx = itB->second.grounded ? c.axisA : c.axisB;
-        const kernel::Axis3& fixAx = itB->second.grounded ? c.axisB : c.axisA;
-
-        Transform3D tf = moving.transform;
-        if (c.isJoint) {
-            // Snap moving joint origin onto fixed joint origin
-            tf.translation = {
-                fixed.transform.translation.x + fixAx.origin.x - moveAx.origin.x,
-                fixed.transform.translation.y + fixAx.origin.y - moveAx.origin.y,
-                fixed.transform.translation.z + fixAx.origin.z - moveAx.origin.z,
-            };
-        } else if (c.mateType == MateType::Mate || c.mateType == MateType::Flush) {
-            tf.translation = {
-                fixed.transform.translation.x + fixAx.origin.x - moveAx.origin.x + fixAx.direction.x * c.value,
-                fixed.transform.translation.y + fixAx.origin.y - moveAx.origin.y + fixAx.direction.y * c.value,
-                fixed.transform.translation.z + fixAx.origin.z - moveAx.origin.z + fixAx.direction.z * c.value,
-            };
+    }
+    if (!res.failedConstraints.empty()) {
+        return fail("Constraints need two different existing parts and valid axes");
+    }
+    for (const auto& c : impl_->constraints) {
+        if (!c.isJoint && (c.mateType == MateType::Tangent ||
+                           (c.mateType == MateType::Angle && std::abs(c.value) > 180.0))) {
+            res.failedConstraints.push_back(c.id);
         }
-        SetInstanceTransform(moving.instanceId, tf);
-        ++pairs;
+    }
+    if (!res.failedConstraints.empty()) {
+        return fail("Not supported yet (tangent mates, and angles above 180 degrees)");
     }
 
+    // 2. In each pair, the part further from the ground moves.
+    const auto distance = impl_->DistanceFromGround();
+    const auto distanceOf = [&distance](const std::string& id) {
+        const auto it = distance.find(id);
+        return it == distance.end() ? std::numeric_limits<int>::max() : it->second;
+    };
+    std::vector<SolverConstraint> solver;
+    solver.reserve(impl_->constraints.size());
+    for (const auto& c : impl_->constraints) {
+        SolverConstraint sc;
+        sc.source = &c;
+        const bool moveA = distanceOf(c.instanceA) > distanceOf(c.instanceB);
+        sc.moving = moveA ? c.instanceA : c.instanceB;
+        sc.fixed = moveA ? c.instanceB : c.instanceA;
+        sc.movingAxis = moveA ? c.axisA : c.axisB;
+        sc.fixedAxis = moveA ? c.axisB : c.axisA;
+        sc.canMove = !impl_->instances.at(sc.moving).grounded;
+        solver.push_back(sc);
+    }
+    std::stable_sort(solver.begin(), solver.end(), [&](const auto& a, const auto& b) {
+        return distanceOf(a.moving) < distanceOf(b.moving);
+    });
+
+    // 3. Meet the constraints one by one, and repeat while meeting one disturbs another.
+    Poses poses;
+    for (const auto& [id, inst] : impl_->instances) {
+        poses[id] = ToGpTrsf(inst.transform);
+    }
+    constexpr int kMaxPasses = 200;
+    bool solved = false;
+    for (int pass = 0; pass < kMaxPasses && !solved; ++pass) {
+        for (auto& c : solver) {
+            if (c.canMove && (!Measure(c, poses).Ok() || (c.KeepsRotation() && !c.locked))) {
+                Apply(c, poses);
+            }
+        }
+        solved = std::all_of(solver.begin(), solver.end(), [&](const auto& c) {
+            return Measure(c, poses).Ok();
+        });
+    }
+    if (!solved) {
+        for (const auto& c : solver) {
+            if (!Measure(c, poses).Ok()) {
+                res.failedConstraints.push_back(c.source->id);
+            }
+        }
+        return fail("These constraints cannot be met together with the others");
+    }
+
+    for (const auto& c : solver) {
+        if (c.canMove) {
+            SetInstanceTransform(c.moving, FromGpTrsf(poses.at(c.moving)));
+        }
+    }
     res.ok = true;
-    res.constrainedPairs = pairs;
-    res.totalRemainingDof = ComputeRemainingDof();
-    res.message = "Solved " + std::to_string(pairs) + " constraint(s); remaining DOF = " +
-                  std::to_string(res.totalRemainingDof);
+    res.constrainedPairs = static_cast<int>(solver.size());
+    res.message = "Solved " + std::to_string(res.constrainedPairs) +
+                  " constraint(s); remaining DOF = " + std::to_string(res.totalRemainingDof);
     return res;
 }
 
@@ -398,20 +636,24 @@ kernel::Result<bool> AssemblyEngine::AlignFaceToFace(
     const kernel::Vec3& targetPoint,
     const kernel::Vec3& targetNormal,
     bool flip) {
-    (void)movingNormal;
-    (void)targetNormal;
-    (void)flip;
     const auto tfOpt = GetInstanceTransform(movingInstanceId);
     if (!tfOpt) {
         return kernel::Result<bool>::Failure("AlignFaceToFace: unknown instance ID");
     }
-    Transform3D tf = *tfOpt;
-    tf.translation = {
-        tf.translation.x + (targetPoint.x - movingPoint.x),
-        tf.translation.y + (targetPoint.y - movingPoint.y),
-        tf.translation.z + (targetPoint.z - movingPoint.z),
-    };
-    return SetInstanceTransform(movingInstanceId, tf);
+    try {
+        const gp_Pnt from(movingPoint.x, movingPoint.y, movingPoint.z);
+        const gp_Pnt to(targetPoint.x, targetPoint.y, targetPoint.z);
+        const gp_Dir fromDir(movingNormal.x, movingNormal.y, movingNormal.z);
+        gp_Dir toDir(targetNormal.x, targetNormal.y, targetNormal.z);
+        if (flip) {
+            toDir.Reverse();
+        }
+        const gp_Trsf pose = Translation(gp_Vec(from, to)) * RotateTowards(from, fromDir, toDir) *
+                             ToGpTrsf(*tfOpt);
+        return SetInstanceTransform(movingInstanceId, FromGpTrsf(pose));
+    } catch (const Standard_Failure&) {
+        return kernel::Result<bool>::Failure("AlignFaceToFace: normals must not be zero");
+    }
 }
 
 kernel::Result<bool> AssemblyEngine::AlignAxisToAxis(
@@ -426,6 +668,33 @@ kernel::Result<bool> AssemblyEngine::AlignAxisToAxis(
         targetAxis.direction,
         false);
 }
+
+namespace {
+
+kernel::Result<InterferenceReport> MeasureClearance(
+    const TopoDS_Shape& a,
+    const TopoDS_Shape& b,
+    double requiredClearanceMm) {
+    BRepExtrema_DistShapeShape dist(a, b);
+    dist.Perform();
+    if (!dist.IsDone()) {
+        return kernel::Result<InterferenceReport>::Failure("BRepExtrema_DistShapeShape failed");
+    }
+    InterferenceReport r;
+    r.minDistanceMm = dist.Value();
+    r.requiredClearanceMm = requiredClearanceMm;
+    bool overlaps = false;
+    if (r.minDistanceMm <= kLinearTol) {
+        const auto shared = kernel::KernelAdapter::SolidsOverlap(FromOcct(a), FromOcct(b));
+        overlaps = !shared || shared.value; // if in doubt, warn
+        r.isContact = !overlaps;
+    }
+    r.hasCollision = overlaps || (requiredClearanceMm > 0.0 &&
+                                  r.minDistanceMm < requiredClearanceMm - kLinearTol);
+    return kernel::Result<InterferenceReport>::Success(r);
+}
+
+} // namespace
 
 kernel::Result<InterferenceReport> AssemblyEngine::CheckClearance(
     std::string_view instanceA,
@@ -442,20 +711,14 @@ kernel::Result<InterferenceReport> AssemblyEngine::CheckClearance(
         return kernel::Result<InterferenceReport>::Failure("CheckClearance: null shape");
     }
     try {
-        BRepExtrema_DistShapeShape dist(sA, sB);
-        dist.Perform();
-        if (!dist.IsDone()) {
-            return kernel::Result<InterferenceReport>::Failure(
-                "CheckClearance: BRepExtrema_DistShapeShape failed");
+        auto r = MeasureClearance(sA, sB, requiredClearanceMm);
+        if (!r) {
+            r.error = "CheckClearance: " + r.error;
+            return r;
         }
-        const double d = dist.Value();
-        InterferenceReport r;
-        r.instanceA = std::string(instanceA);
-        r.instanceB = std::string(instanceB);
-        r.minDistanceMm = d;
-        r.requiredClearanceMm = requiredClearanceMm;
-        r.hasCollision = (d <= 1.0e-5) || (requiredClearanceMm > 0.0 && d < requiredClearanceMm - 1.0e-5);
-        return kernel::Result<InterferenceReport>::Success(r);
+        r.value.instanceA = std::string(instanceA);
+        r.value.instanceB = std::string(instanceB);
+        return r;
     } catch (const Standard_Failure& ex) {
         return kernel::Result<InterferenceReport>::Failure(
             std::string("CheckClearance failed: ") + (ex.what() ? ex.what() : "unknown"));
@@ -505,14 +768,12 @@ std::vector<InterferenceReport> AssemblyEngine::CheckDynamicSweep(
             if (otherId == movingInstanceId) continue;
             const TopoDS_Shape sOther = impl_->MaterializeInstance(otherInst);
             if (sOther.IsNull()) continue;
-            BRepExtrema_DistShapeShape dist(sMoving, sOther);
-            dist.Perform();
-            if (dist.IsDone()) {
-                const double d = dist.Value();
-                if (d <= 1.0e-5 || (requiredClearanceMm > 0.0 && d < requiredClearanceMm - 1.0e-5)) {
-                    hits.push_back({std::string(movingInstanceId), otherId, true, d, requiredClearanceMm});
-                    break;
-                }
+            auto r = MeasureClearance(sMoving, sOther, requiredClearanceMm);
+            if (r && r.value.hasCollision) {
+                r.value.instanceA = std::string(movingInstanceId);
+                r.value.instanceB = otherId;
+                hits.push_back(r.value);
+                break;
             }
         }
     }
