@@ -1,5 +1,6 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
+    animation_tests.cpp
     component_tests.cpp
     constraint_solver_tests.cpp
     document_file_tests.cpp
@@ -229,6 +230,7 @@ if(TARGET spark3d::io)
     gtest_discover_tests(spark3d_xcaf_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_io_tests
+        avi_writer_tests.cpp
         io_tests.cpp
     )
     target_include_directories(spark3d_io_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/io/src)
@@ -481,6 +483,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_drawing_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
+        $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
         desktop_component_tests.cpp

@@ -388,6 +388,9 @@ kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
         for (const auto& rule : state.rules) {
             j["rules"].push_back({{"name", rule.name}, {"text", rule.text}, {"enabled", rule.enabled}});
         }
+        for (const auto& action : state.animation.actions) {
+            j["animation"].push_back({{"kind", static_cast<int>(action.kind)}, {"target", action.target}, {"from", action.from}, {"to", action.to}, {"start", action.start}, {"end", action.end}, {"smooth", action.smooth}});
+        }
         j["properties"] = state.properties;
         return Out::Success(j.dump(1));
     } catch (const std::exception& ex) {
@@ -443,6 +446,17 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
             for (const auto& rule : *rules) {
                 state.rules.push_back({rule.at("name").get<std::string>(), rule.at("text").get<std::string>(),
                                        rule.at("enabled").get<bool>()});
+            }
+        }
+        if (const auto actions = j.find("animation"); actions != j.end()) {
+            for (const auto& action : *actions) {
+                const int kind = action.at("kind").get<int>();
+                if (kind < 0 || kind > static_cast<int>(AnimationAction::Kind::SlideJoint)) {
+                    continue; // From a newer version
+                }
+                state.animation.actions.push_back({static_cast<AnimationAction::Kind>(kind), action.at("target").get<std::string>(),
+                                                   action.at("from").get<double>(), action.at("to").get<double>(), action.at("start").get<double>(),
+                                                   action.at("end").get<double>(), action.at("smooth").get<bool>()});
             }
         }
         state.properties = j.at("properties").get<std::map<std::string, std::string>>();

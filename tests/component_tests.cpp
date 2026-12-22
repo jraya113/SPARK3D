@@ -582,6 +582,22 @@ TEST_F(ConstraintTest, JointsAreDraggedDrivenAndLimited) {
     EXPECT_NEAR(Second().min.x, 35.0, 1e-5);
 }
 
+TEST_F(ConstraintTest, AnAnimationMovesAJoint) {
+    using spark3d::document::AnimationAction;
+    const auto id = Add(Constrain(ConstraintKind::Slider, {1, 0, 0}, {-1, 0, 0}));
+    const spark3d::document::Animation animation{{{AnimationAction::Kind::SlideJoint, id, 0.0, 20.0, 1.0, 3.0, false}}};
+    const auto before = session.ContentId();
+    const auto copy = session.Copy();
+    for (const auto& [seconds, slide] : std::map<double, double>{{0.0, 0.0}, {2.0, 10.0}, {3.0, 20.0}, {9.0, 20.0}}) {
+        const auto shown = ShowAt(*copy, animation, seconds);
+        ASSERT_TRUE(shown.ok) << shown.error;
+        EXPECT_NEAR(copy->ListBodies().at(1).bounds.min.x, 30.0 + slide, 1e-5) << seconds;
+    }
+    EXPECT_EQ(session.ContentId(), before);
+    ASSERT_TRUE(copy->RemoveFeature(id).ok);
+    EXPECT_FALSE(ShowAt(*copy, animation, 1.0).ok);
+}
+
 TEST_F(ConstraintTest, PreviewShowsWhereThePartsGo) {
     const auto mate = Constrain(ConstraintKind::Mate, {0, 0, 1}, {0, 0, -1});
     const auto preview = session.PreviewFeature(mate);
