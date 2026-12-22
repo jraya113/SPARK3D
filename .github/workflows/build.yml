@@ -86,6 +86,16 @@ jobs:
           cmake -DSPARK3D_REQUIRE_DEPS=ON "$BUILD_DIR"
           cmake --build --preset windows-msvc-release
 
+      # This computer has no graphics card, and VTK crashes without OpenGL. Windows loads these
+      # files first because they sit beside the test programs. They are not part of the app.
+      - name: Add software OpenGL for the tests
+        shell: pwsh
+        run: |
+          ./scripts/setup_tools.ps1 -Tools mesa
+          $mesa = (Get-Content tools-manifest.json -Raw | ConvertFrom-Json).tools.mesa.platforms."windows-x64"
+          $from = "toolchains/$($mesa.expectedSubdir)/x64"
+          Copy-Item "$from/opengl32.dll", "$from/libgallium_wgl.dll" "$env:BUILD_DIR/tests" -ErrorAction Stop
+
       - name: Test
         shell: bash
         run: |
