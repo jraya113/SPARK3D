@@ -29,8 +29,6 @@ xcrun simctl install "$device" "$app"
 
 # Qt writes its messages to the system log unless told that someone reads stderr.
 export SIMCTL_CHILD_QT_ASSUME_STDERR_HAS_CONSOLE=1
-export SIMCTL_CHILD_QSG_INFO=1 # TEMPORARY, with the next line
-export SIMCTL_CHILD_QT_LOGGING_RULES="qt.rhi.*=true;qt.scenegraph.general=true;qt.widgets.painting=true;qt.qpa.backingstore*=true;qt.qpa.window=true;qt.qpa.glcontext=true"
 # launch prints "<bundle>: <process id>"
 pid="$(xcrun simctl launch --stdout="$PWD/$out/stdout.log" --stderr="$PWD/$out/stderr.log" \
   "$device" "$bundle" | awk '{print $NF}')"
@@ -42,7 +40,7 @@ xcrun simctl io "$device" screenshot "$out/0-later.png"
 status=0
 ps -p "$pid" > /dev/null || { echo "SPARK3D stopped by itself"; status=1; }
 cat "$out/stdout.log" || true
-{ grep SCENE "$out/stderr.log"; grep -v "SCENE\|\[rub\]\|widgets.painting" "$out/stderr.log" | head -n 100; } || true
+head -n 250 "$out/stderr.log" || true
 
 rm -rf /tmp/spark3d-smoke-test
 # XcodeGen and Xcode disagree on relative paths unless the project lies beside its sources.

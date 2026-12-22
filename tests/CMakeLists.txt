@@ -202,9 +202,13 @@ if(TARGET spark3d::scene)
             spark3d::kernel
             spark3d::document
             spark3d::scene
+            TKernel
+            TKMesh
             GTest::gtest
             GTest::gtest_main
     )
+    target_include_directories(spark3d_model_scene_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+    target_link_directories(spark3d_model_scene_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
     gtest_discover_tests(spark3d_model_scene_tests)
 endif()
 

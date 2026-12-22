@@ -33,6 +33,11 @@
     return [_app coordinateWithNormalizedOffset:CGVectorMake(x, y)];
 }
 
+/// A point given by its distance from the top right corner, where the panel buttons are.
+- (XCUICoordinate*)fromTopRight:(CGFloat)left y:(CGFloat)down {
+    return [[self at:1.0 y:0.0] coordinateWithOffset:CGVectorMake(-left, down)];
+}
+
 - (void)testTouchAndRotation {
     [self save:@"1-portrait"];
     XCUIDevice.sharedDevice.orientation = UIDeviceOrientationLandscapeLeft;
@@ -43,6 +48,10 @@
     [self save:@"4-pinched"];
     [[self at:0.45 y:0.6] pressForDuration:0.0 thenDragToCoordinate:[self at:0.6 y:0.55]];
     [self save:@"5-turned"];
+    [[self fromTopRight:167.0 y:64.0] tap];
+    [self save:@"6-history"];
+    [[self fromTopRight:47.0 y:64.0] tap];
+    [self save:@"7-desktop"];
 }
 
 @end

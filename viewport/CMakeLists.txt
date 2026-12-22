@@ -95,6 +95,7 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
             TKMath
             TKBRep
             TKTopAlgo
+            TKMesh
             TKIVtk
     )
 

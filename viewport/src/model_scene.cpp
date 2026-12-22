@@ -4,6 +4,7 @@
 #include "spark3d/viewport/pbr_materials.hpp"
 
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepMesh_IncrementalMeshFactory.hxx>
 #include <IVtkOCC_Shape.hxx>
 #include <IVtkTools_DisplayModeFilter.hxx>
 #include <IVtkTools_ShapeDataSource.hxx>
@@ -27,10 +28,7 @@
 #include <vtkLookupTable.h>
 #include <vtkMapper.h>
 #include <vtkMath.h>
-#include <vtkCellData.h>
-#include <vtkDataArray.h>
 #include <vtkNew.h>
-#include <cstdio>
 #include <vtkPointData.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
@@ -73,6 +71,15 @@ void ConfigurePolygonOffset() {
     vtkMapper::SetResolveCoincidentTopologyToPolygonOffset();
     vtkMapper::SetResolveCoincidentTopologyPolygonOffsetParameters(1.0, 1.0);
     vtkMapper::SetResolveCoincidentTopologyLineOffsetParameters(-1.5, -1.5);
+}
+
+/// OCCT's display code meshes shapes with whichever mesher is registered. The standard one registers
+/// itself, but a static build such as the iPad app drops that code because nothing else calls it.
+void EnsureMesher() {
+    if (BRepMesh_DiscretAlgoFactory::DefaultFactory().IsNull()) {
+        // The constructor registers the object, and the registry keeps it.
+        const opencascade::handle<BRepMesh_DiscretAlgoFactory> mesher = new BRepMesh_IncrementalMeshFactory();
+    }
 }
 
 struct BodyRenderEntry {
@@ -296,28 +303,6 @@ struct ModelScene::Impl {
         entry.edgeActor->GetProperty()->SetLighting(false);
         IVtkTools_ShapeObject::SetShapeSource(entry.dataSource, entry.edgeActor);
 
-        { // TEMPORARY
-            const auto show = [](const char* what, vtkPolyData* d) {
-                std::fprintf(stderr, "SCENE %s points=%lld polys=%lld lines=%lld verts=%lld cellArrays=%d\n", what,
-                             static_cast<long long>(d->GetNumberOfPoints()), static_cast<long long>(d->GetNumberOfPolys()),
-                             static_cast<long long>(d->GetNumberOfLines()), static_cast<long long>(d->GetNumberOfVerts()),
-                             d->GetCellData()->GetNumberOfArrays());
-                for (int i = 0; i < d->GetCellData()->GetNumberOfArrays(); ++i) {
-                    vtkDataArray* array = d->GetCellData()->GetArray(i);
-                    std::fprintf(stderr, "SCENE   %s:", array && array->GetName() ? array->GetName() : "?");
-                    for (vtkIdType k = 0; array && k < std::min<vtkIdType>(array->GetNumberOfTuples(), 60); ++k) {
-                        std::fprintf(stderr, " %g", array->GetTuple1(k));
-                    }
-                    std::fprintf(stderr, "\n");
-                }
-            };
-            std::fprintf(stderr, "SCENE faces=%d edges=%d\n", entry.faceMap.Extent(), entry.edgeMap.Extent());
-            show("source", entry.dataSource->GetOutput());
-            shadedFilter->Update();
-            wireFilter->Update();
-            show("shaded", vtkPolyData::SafeDownCast(shadedFilter->GetOutput()));
-            show("wire", vtkPolyData::SafeDownCast(wireFilter->GetOutput()));
-        }
         ApplyDisplayMode(body.id, entry);
         renderer->AddActor(entry.shadedActor);
         renderer->AddActor(entry.edgeActor);
@@ -637,6 +622,7 @@ std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& ses
 ModelScene::ModelScene(vtkRenderer* renderer)
     : impl_(std::make_unique<Impl>()) {
     ConfigurePolygonOffset();
+    EnsureMesher();
     impl_->renderer = renderer;
     impl_->shapePicker = vtkSmartPointer<IVtkTools_ShapePicker>::New();
     impl_->shapePicker->SetRenderer(renderer);
@@ -1009,12 +995,6 @@ void ModelScene::SetStandardView(StandardView view) {
     cam->SetViewUp(up);
     impl_->renderer->ResetCamera();
     impl_->hasCamera = true;
-    { // TEMPORARY
-        const double* v = impl_->renderer->ComputeVisiblePropBounds();
-        const double* p = cam->GetPosition();
-        std::fprintf(stderr, "SCENE camera bodies=%zu bounds=%g %g %g %g %g %g position=%g %g %g\n",
-                     impl_->bodies.size(), v[0], v[1], v[2], v[3], v[4], v[5], p[0], p[1], p[2]);
-    }
 }
 
 void ModelScene::FitAll() {
