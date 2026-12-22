@@ -49,7 +49,7 @@ constexpr Place kPlaces[] = {
     {"replaceComponentButton", "replace-component", "More", QT_TRANSLATE_NOOP("TabletMenu", "Replace Part")},
     {"openPartButton", "open-part", "More", QT_TRANSLATE_NOOP("TabletMenu", "Open Part")},
     {"returnToAssemblyButton", "return-to-assembly", "More", QT_TRANSLATE_NOOP("TabletMenu", "Return to Assembly")},
-    {"explodeButton", "", nullptr}, // The view of the tablet cannot draw it yet.
+    {"explodeButton", "explode", "More", QT_TRANSLATE_NOOP("TabletMenu", "Exploded View")},
     {"assemblyPatternButton", "", nullptr},
     {"assemblyCircularButton", "", nullptr},
     {"assemblyMirrorButton", "", nullptr},

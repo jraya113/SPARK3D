@@ -1,6 +1,7 @@
 #include "spark3d/ui/tablet/tablet_bridge.hpp"
 
 #include "command_menu.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/manual.hpp"
@@ -863,7 +864,7 @@ bool TabletBridge::CanOffset() const {
 
 void TabletBridge::StartDefaultEdit() {
     EditKind kind = EditKind::None;
-    if (measuring_ || PanelOpen()) {
+    if (measuring_ || PanelOpen() || Exploded()) {
         kind = EditKind::None;
     } else if (!sketchId_.empty()) {
         kind = EditKind::ExtrudeSketch;
@@ -879,6 +880,10 @@ void TabletBridge::StartDefaultEdit() {
 
 void TabletBridge::StartEdit(EditKind kind) {
     activeHandle_ = 0;
+    if (kind != EditKind::None && Exploded()) {
+        kind = EditKind::None;
+        ShowToast(tr("Choose Exploded View again to put the parts together first."));
+    }
     if (kind == EditKind::None) {
         edit_.Finish();
     } else {
@@ -1286,11 +1291,51 @@ void TabletBridge::PickAt(double x, double y, bool twice) {
     }
 }
 
+namespace {
+constexpr double kDegreesPerPixel = 0.35;
+}
+
 void TabletBridge::orbit(double dx, double dy) {
-    constexpr double kDegreesPerPixel = 0.35;
     if (!PageOpen()) {
         OnView([=](auto& view) { view.OrbitBy(-dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
     }
+}
+
+bool TabletBridge::Exploded() const {
+    return viewport_ && viewport_->ShowsExplodedView();
+}
+
+void TabletBridge::PutArrowsAway() {
+    // They stand where the bodies are in the model, not where the exploded view draws them.
+    if (Exploded() && edit_.Active() && !edit_.HasResult()) {
+        StartEdit(EditKind::None);
+    }
+}
+
+void TabletBridge::grab(double x, double y) {
+    if (PageOpen()) {
+        return;
+    }
+    std::vector<std::string> bodies;
+    if (Kind() == SelectionKind::Body && !measuring_ && !PanelOpen() && !edit_.HasResult()) {
+        const auto features = session_.ListFeatures();
+        for (const auto& id : SelectedIds()) {
+            if (Exploded() || document::ComponentOfBody(features, id).component) {
+                bodies.push_back(id);
+            }
+        }
+    }
+    OnView([&](auto& view) { view.GrabBody(x, y, bodies); });
+}
+
+void TabletBridge::dragTo(double x, double y, double dx, double dy) {
+    if (!PageOpen()) {
+        OnView([=](auto& view) { view.DragOrOrbit(x, y, -dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
+    }
+}
+
+void TabletBridge::drop() {
+    OnView([](auto& view) { view.DropBody(); });
 }
 
 void TabletBridge::pan(double dx, double dy) {

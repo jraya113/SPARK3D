@@ -9,6 +9,7 @@
 #include <QEvent>
 #include <QMetaObject>
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
@@ -24,6 +25,7 @@ struct QuickVtkState : public vtkObject {
     }
     vtkSmartPointer<vtkRenderer> renderer;
     std::unique_ptr<viewport::ModelScene> scene;
+    std::optional<std::pair<std::string, kernel::Vec3>> grabbed; // The body that follows the finger
 };
 
 viewport::ModelScene* SceneOf(const QQuickVTKItem::vtkUserData& userData) {
@@ -60,6 +62,7 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
     state->scene->SetSketches(sketches_);
     state->scene->SetSelectedItems(items_);
     state->scene->SetSection(section_);
+    state->scene->SetExplodedView(exploded_);
     if (preview_) {
         state->scene->ShowPreview(*preview_);
     }
@@ -139,6 +142,19 @@ void QuickVtkViewport::SetSection(const std::optional<kernel::Plane3>& plane) {
     OnScene([plane](viewport::ModelScene& scene) { scene.SetSection(plane); });
 }
 
+void QuickVtkViewport::SetBodyShifts(const std::vector<viewport::BodyShift>& shifts) {
+    OnScene([shifts](viewport::ModelScene& scene) { scene.SetBodyShifts(shifts); });
+}
+
+void QuickVtkViewport::SetExplodedView(const std::vector<viewport::BodyShift>& shifts) {
+    const bool opens = exploded_.empty() && !shifts.empty();
+    exploded_ = shifts;
+    OnScene([shifts](viewport::ModelScene& scene) { scene.SetExplodedView(shifts); });
+    if (opens) {
+        FitAll(); // The parts need more room now.
+    }
+}
+
 void QuickVtkViewport::ShowPreview(const document::FeaturePreview& preview) {
     preview_ = preview;
     OnScene([preview](viewport::ModelScene& scene) { scene.ShowPreview(preview); });
@@ -196,6 +212,52 @@ void QuickVtkViewport::PanByPixels(double dx, double dy) {
         const double pixelRatio = renderWindow->GetSize()[1] / height();
         scene->PanByPixels(dx * pixelRatio, -dy * pixelRatio);
         ReportCamera(*scene);
+    });
+}
+
+void QuickVtkViewport::GrabBody(double x, double y, const std::vector<std::string>& bodyIds) {
+    dispatch_async([this, x, y, bodyIds](vtkRenderWindow* renderWindow, vtkUserData userData) {
+        auto* state = static_cast<QuickVtkState*>(userData.Get());
+        if (!state || !state->scene || width() <= 0.0 || height() <= 0.0) {
+            return;
+        }
+        const int* size = renderWindow->GetSize();
+        state->grabbed = state->scene->BodyPointAt(x * size[0] / width(), (height() - y) * size[1] / height() - 1.0);
+        if (state->grabbed && std::find(bodyIds.begin(), bodyIds.end(), state->grabbed->first) == bodyIds.end()) {
+            state->grabbed.reset();
+        }
+        if (state->grabbed) {
+            QMetaObject::invokeMethod(
+                this, [this, body = *state->grabbed]() { emit BodyDragStarted(body.first, body.second); },
+                Qt::QueuedConnection);
+        }
+    });
+}
+
+void QuickVtkViewport::DragOrOrbit(double x, double y, double azimuthDegrees, double elevationDegrees) {
+    dispatch_async([=, this](vtkRenderWindow* renderWindow, vtkUserData userData) {
+        auto* state = static_cast<QuickVtkState*>(userData.Get());
+        if (!state || !state->scene || width() <= 0.0 || height() <= 0.0) {
+            return;
+        }
+        if (!state->grabbed) {
+            state->scene->OrbitBy(azimuthDegrees, elevationDegrees);
+            ReportCamera(*state->scene);
+            return;
+        }
+        const int* size = renderWindow->GetSize();
+        const kernel::Vec3 to = state->scene->PointAtDepthOf(
+            x * size[0] / width(), (height() - y) * size[1] / height() - 1.0, state->grabbed->second);
+        QMetaObject::invokeMethod(this, [this, to]() { emit BodyDragged(to); }, Qt::QueuedConnection);
+    });
+}
+
+void QuickVtkViewport::DropBody() {
+    dispatch_async([this](vtkRenderWindow*, vtkUserData userData) {
+        auto* state = static_cast<QuickVtkState*>(userData.Get());
+        if (state && std::exchange(state->grabbed, std::nullopt)) {
+            QMetaObject::invokeMethod(this, [this]() { emit BodyDragFinished(); }, Qt::QueuedConnection);
+        }
     });
 }
 

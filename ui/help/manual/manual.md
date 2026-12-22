@@ -897,9 +897,9 @@ Draws the parts apart, to show how they go together. The model itself does not c
 
 A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part.
 
-After **OK**, drag a part to move it along the X, Y or Z axis. Choose **Exploded View** again to put the parts together. The document keeps the spacing and what you moved.
+After **OK**, drag a part to move it along the X, Y or Z axis. In Tablet mode, double-tap the part first. Choose **Exploded View** again to put the parts together. The document keeps the spacing and what you moved.
 
-While the parts are apart, you can select their faces, but not their edges. The tablet has no exploded view yet.
+While the parts are apart, you can select their faces, but not their edges.
 
 #### Interference {#interferenceButton icon=interference}
 
@@ -1249,6 +1249,7 @@ Tablet mode is a layout for a touchscreen or pen. The model fills the screen, an
 | Select a face or edge | Tap it |
 | Select a whole body | Double-tap it, or tap it in **Items** |
 | Turn the view | Drag with one finger |
+| Move a part of an assembly | Double-tap it, then drag it with one finger |
 | Pan or zoom | Drag or pinch with two fingers |
 | See everything, or go to the home view | Tap **Fit** or **Home** |
 | Undo or redo | Swipe left or right with three fingers, or tap **Undo** or **Redo** |

@@ -47,6 +47,13 @@ public:
     /// See ModelScene::SetBodyShifts.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);
     void SetExplodedView(const std::vector<BodyShift>& shifts);
+    [[nodiscard]] bool ShowsExplodedView() const noexcept;
+
+    /// A finger starts to drag at a point of the widget. When one of these bodies is there, it follows
+    /// the finger, with the signals of a drag by the mouse. If not, the view turns.
+    void GrabBody(double x, double y, const std::vector<std::string>& bodyIds);
+    void DragOrOrbit(double x, double y, double azimuthDegrees, double elevationDegrees);
+    void DropBody();
 
     /// See ModelScene::SetSection.
     void SetSection(const std::optional<kernel::Plane3>& plane);
@@ -137,6 +144,8 @@ signals:
     /// For views that show the same model. The preview is only valid during the call.
     void PreviewShown(const spark3d::document::FeaturePreview& preview);
     void PreviewCleared();
+    void BodiesShifted(const std::vector<spark3d::viewport::BodyShift>& shifts);
+    void ExplodedViewShown(const std::vector<spark3d::viewport::BodyShift>& shifts);
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);
     /// The left button drags a body, in MouseStyle::Cad: first where it was grabbed, then where the
     /// pointer is, as far from the eye as that point.

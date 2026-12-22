@@ -113,6 +113,8 @@ void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
             bridge_, &TabletBridge::UpdateSelection, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::CameraChanged,
             bridge_, &TabletBridge::UpdateCamera, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::ExplodedViewShown,
+            bridge_, &TabletBridge::PutArrowsAway, Qt::UniqueConnection);
 #if defined(SPARK3D_HAS_QUICK_VTK)
     if (quickViewport_) {
         // The panels of the desktop's commands show their previews in the shared viewport.
@@ -120,6 +122,17 @@ void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
                 quickViewport_, &QuickVtkViewport::ShowPreview, Qt::UniqueConnection);
         connect(viewport_, &viewport::ViewportWidget::PreviewCleared,
                 quickViewport_, &QuickVtkViewport::ClearPreview, Qt::UniqueConnection);
+        connect(viewport_, &viewport::ViewportWidget::BodiesShifted,
+                quickViewport_, &QuickVtkViewport::SetBodyShifts, Qt::UniqueConnection);
+        connect(viewport_, &viewport::ViewportWidget::ExplodedViewShown,
+                quickViewport_, &QuickVtkViewport::SetExplodedView, Qt::UniqueConnection);
+        // The desktop's commands move the part, wherever the finger is.
+        connect(quickViewport_, &QuickVtkViewport::BodyDragStarted,
+                viewport_, &viewport::ViewportWidget::BodyDragStarted, Qt::UniqueConnection);
+        connect(quickViewport_, &QuickVtkViewport::BodyDragged,
+                viewport_, &viewport::ViewportWidget::BodyDragged, Qt::UniqueConnection);
+        connect(quickViewport_, &QuickVtkViewport::BodyDragFinished,
+                viewport_, &viewport::ViewportWidget::BodyDragFinished, Qt::UniqueConnection);
     }
 #endif
     bridge_->SetViewport(viewport_);

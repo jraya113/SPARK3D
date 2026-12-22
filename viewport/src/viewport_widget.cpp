@@ -22,6 +22,7 @@
 #include <QTimer>
 #include <QWheelEvent>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
@@ -39,6 +40,7 @@ struct ViewportWidget::Impl {
     QPoint pressPos{};
     bool hasPress = false;
     std::optional<std::pair<std::string, kernel::Vec3>> pressedBody; // While it is dragged
+    bool exploded = false;
 
     MouseStyle mouseStyle = MouseStyle::Orbit;
     vtkNew<vtkInteractorStyleTrackballCamera> orbitStyle;
@@ -140,11 +142,44 @@ void ViewportWidget::ShowPreview(const document::FeaturePreview& preview) {
 void ViewportWidget::SetBodyShifts(const std::vector<BodyShift>& shifts) {
     impl_->scene->SetBodyShifts(shifts);
     RefreshView();
+    emit BodiesShifted(shifts);
 }
 
 void ViewportWidget::SetExplodedView(const std::vector<BodyShift>& shifts) {
+    impl_->exploded = !shifts.empty();
     impl_->scene->SetExplodedView(shifts);
     RefreshView();
+    emit ExplodedViewShown(shifts);
+}
+
+bool ViewportWidget::ShowsExplodedView() const noexcept {
+    return impl_->exploded;
+}
+
+void ViewportWidget::GrabBody(double x, double y, const std::vector<std::string>& bodyIds) {
+    const QPointF at = ToFramebuffer({x, y});
+    impl_->pressedBody = impl_->scene->BodyPointAt(at.x(), at.y());
+    if (impl_->pressedBody && std::find(bodyIds.begin(), bodyIds.end(), impl_->pressedBody->first) == bodyIds.end()) {
+        impl_->pressedBody.reset();
+    }
+    if (impl_->pressedBody) {
+        emit BodyDragStarted(impl_->pressedBody->first, impl_->pressedBody->second);
+    }
+}
+
+void ViewportWidget::DragOrOrbit(double x, double y, double azimuthDegrees, double elevationDegrees) {
+    if (impl_->pressedBody) {
+        DragBody({x, y});
+    } else {
+        OrbitBy(azimuthDegrees, elevationDegrees);
+    }
+}
+
+void ViewportWidget::DropBody() {
+    if (impl_->pressedBody) {
+        impl_->pressedBody.reset();
+        emit BodyDragFinished();
+    }
 }
 
 void ViewportWidget::ClearPreview() {
@@ -647,8 +682,7 @@ void ViewportWidget::DragBody(const QPointF& to) {
 
 void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && impl_->pressedBody) {
-        impl_->pressedBody.reset();
-        emit BodyDragFinished();
+        DropBody();
     }
     const bool isClick = (event->pos() - impl_->pressPos).manhattanLength() < 5;
     if (impl_->mouseStyle == MouseStyle::Cad) {
