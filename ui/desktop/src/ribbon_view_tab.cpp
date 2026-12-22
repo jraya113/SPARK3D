@@ -22,7 +22,10 @@ void DesktopWorkspace::BuildManageTab() {
     ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
-            {{tr("Parameters"),
+            {{tr("Material"),
+              {MakeLargeButton(this, {QStringLiteral("materialsButton"), tr("Materials"), QStringLiteral("material"),
+                                      [this]() { OnShowMaterials(); }, tr("Every material with its physical properties")})}},
+             {tr("Parameters"),
               {MakeLargeButton(this, {QStringLiteral("parametersButton"), tr("Parameters"), QStringLiteral("parameters"),
                                       [this]() { OnShowParameterTable(); }, tr("Named values and formulas of the document")}),
                MakeLargeButton(this, {QStringLiteral("linkSheetButton"), tr("Link\nSpreadsheet"), QStringLiteral("parameter-sheet"),
@@ -145,14 +148,10 @@ void DesktopWorkspace::OnShowAppearanceStudio() {
     dlg.setWindowTitle(tr("PBR Visualization Studio (%1)").arg(activeMaterialName_));
     auto* form = new QFormLayout(&dlg);
     auto* combo = new QComboBox(&dlg);
-    const auto& catalog = MaterialCatalog();
-    const int matIdx = materialCombo_ ? materialCombo_->currentIndex() : 0;
-    const auto& mat = catalog[(matIdx >= 0 && matIdx < static_cast<int>(catalog.size()))
-                                  ? static_cast<std::size_t>(matIdx)
-                                  : 0u];
-    for (const auto& opt : mat.allowedAppearances) {
-        combo->addItem(QString::fromLatin1(opt.label), QString::fromLatin1(opt.id));
+    for (const auto& option : AppearancesFor(activeMaterial_)) {
+        combo->addItem(option.label, option.id);
     }
+    combo->setCurrentIndex(qMax(0, combo->findData(activeAppearanceId_)));
     form->addRow(tr("Material:"), new QLabel(activeMaterialName_, &dlg));
     form->addRow(tr("Compatible Appearance:"), combo);
     auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
@@ -195,44 +194,6 @@ void DesktopWorkspace::OnShowShortcuts() {
     connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     v->addWidget(btns);
     dlg.exec();
-}
-
-void DesktopWorkspace::OnMaterialChanged(int index) {
-    const auto& catalog = MaterialCatalog();
-    if (index < 0 || index >= static_cast<int>(catalog.size())) {
-        return;
-    }
-    const auto& mat = catalog[static_cast<std::size_t>(index)];
-    activeMaterialName_ = QString::fromLatin1(mat.name);
-    activeMaterialDensityKgM3_ = mat.densityKgM3;
-    activeAppearanceId_ = QString::fromLatin1(mat.defaultAppearanceId);
-
-    if (appearanceCombo_) {
-        appearanceCombo_->blockSignals(true);
-        appearanceCombo_->clear();
-        int defaultIdx = 0;
-        for (std::size_t i = 0; i < mat.allowedAppearances.size(); ++i) {
-            const auto& opt = mat.allowedAppearances[i];
-            appearanceCombo_->addItem(QString::fromLatin1(opt.label), QString::fromLatin1(opt.id));
-            if (activeAppearanceId_ == QLatin1String(opt.id)) {
-                defaultIdx = static_cast<int>(i);
-            }
-        }
-        appearanceCombo_->setCurrentIndex(defaultIdx);
-        appearanceCombo_->blockSignals(false);
-    }
-
-    if (viewport_) {
-        viewport_->ApplyAppearancePreset(activeAppearanceId_.toStdString());
-    }
-    if (activeDocTab_) {
-        UpdateDocumentTitle(); // Not while the window is being built
-        RefreshDrawing();
-    }
-    emit StatusMessage(tr("Material: %1 (%2 kg/m³) — Appearance: %3")
-                           .arg(activeMaterialName_)
-                           .arg(activeMaterialDensityKgM3_, 0, 'f', 0)
-                           .arg(appearanceCombo_ ? appearanceCombo_->currentText() : activeAppearanceId_));
 }
 
 void DesktopWorkspace::OnAppearanceChanged(int index) {

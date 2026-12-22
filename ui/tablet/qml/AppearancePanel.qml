@@ -44,40 +44,41 @@ Panel {
                 }
             }
         }
-        Caption { text: qsTr("Material") }
-        Column {
+        Caption { text: qsTr("Finish") }
+        ListView {
             width: parent.width
-            Repeater {
-                model: [{ id: "default", label: qsTr("Plain"), color: "#c3ccd8" }].concat(tabletBridge.appearances())
-                delegate: Rectangle {
-                    id: material
-                    required property var modelData
-                    property string text: modelData.label
-                    width: column.width
-                    height: 40
-                    radius: 9
-                    color: area.pressed ? Theme.pressed : "transparent"
-                    Rectangle {
-                        x: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 24
-                        height: 24
-                        radius: 12
-                        color: material.modelData.color
-                        border.color: Theme.line
-                    }
-                    Text {
-                        x: 44
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: material.modelData.label
-                        color: Theme.ink
-                        font.pixelSize: 14
-                    }
-                    MouseArea {
-                        id: area
-                        anchors.fill: parent
-                        onClicked: tabletBridge.applyAppearance(material.modelData.id)
-                    }
+            height: 260
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: [{ id: "default", label: qsTr("Plain"), color: "#c3ccd8" }].concat(tabletBridge.appearances())
+            delegate: Rectangle {
+                id: material
+                required property var modelData
+                property string text: modelData.label
+                width: column.width
+                height: 40
+                radius: 9
+                color: area.pressed ? Theme.pressed : "transparent"
+                Rectangle {
+                    x: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 24
+                    height: 24
+                    radius: 12
+                    color: material.modelData.color
+                    border.color: Theme.line
+                }
+                Text {
+                    x: 44
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: material.modelData.label
+                    color: Theme.ink
+                    font.pixelSize: 14
+                }
+                MouseArea {
+                    id: area
+                    anchors.fill: parent
+                    onClicked: tabletBridge.applyAppearance(material.modelData.id)
                 }
             }
         }

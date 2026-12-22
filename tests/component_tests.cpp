@@ -328,7 +328,7 @@ TEST_F(ComponentTest, TheBillOfMaterialsCountsRepeats) {
     ASSERT_TRUE(session.AddFeature(mirror).ok);
     AddBox(session, 1, 1, 1, {0, 500, 0});
 
-    const auto density = [](const std::string& material) { return material == "Heavy" ? 10000.0 : 1000.0; };
+    const auto density = [](const std::string& material, const auto*) { return material == "Heavy" ? 10000.0 : 1000.0; };
     const auto lines = BillOfMaterials(session, "Heavy", "Plain", density);
     ASSERT_EQ(lines.size(), 4u);
     EXPECT_EQ(lines[0].name, "stack");

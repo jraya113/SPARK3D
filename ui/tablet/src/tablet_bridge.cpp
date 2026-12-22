@@ -1947,7 +1947,7 @@ void TabletBridge::applyAppearance(const QString& presetId) {
         quickAppearance_ = id;
     }
     const auto* preset = viewport::FindMaterialPreset(id);
-    ShowToast(tr("Material: %1").arg(preset ? QString::fromStdString(preset->displayName) : tr("Plain")));
+    ShowToast(tr("Finish: %1").arg(preset ? QString::fromStdString(preset->displayName) : tr("Plain")));
 }
 
 void TabletBridge::applyLighting(const QString& presetId) {

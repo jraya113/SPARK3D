@@ -47,6 +47,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | Path | Purpose | Boundary Rule |
 | --- | --- | --- |
 | `/core/kernel` | Open CASCADE (OCCT) adapter | Headless; zero Qt headers |
+| `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D constraint solver adapter | Headless; zero Qt headers |
 | `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title block, DXF | Headless; zero Qt headers |
 | `/core/recognition` | Finds the features of an imported solid and compares solids | Headless; zero Qt headers |

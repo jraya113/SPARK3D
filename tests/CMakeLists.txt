@@ -177,6 +177,18 @@ if(TARGET spark3d::electronics)
     gtest_discover_tests(spark3d_electronics_tests DISCOVERY_TIMEOUT 60)
 endif()
 
+add_executable(spark3d_material_tests
+    material_tests.cpp
+)
+target_link_libraries(spark3d_material_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::materials
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_material_tests DISCOVERY_TIMEOUT 60)
+
 if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
@@ -491,6 +503,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_frame_tests.cpp
         desktop_generator_tests.cpp
         desktop_interface_tests.cpp
+        desktop_material_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp

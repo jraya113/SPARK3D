@@ -40,7 +40,7 @@ BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fall
     const auto material = part.properties.find("material");
     line.material = material == part.properties.end() || material->second.empty() ? fallback : material->second;
     line.ownVolume = part.ownVolume;
-    line.ownMassKg = part.ownVolume * kCubicMetersPerCubicMillimeter * density(line.material);
+    line.ownMassKg = part.ownVolume * kCubicMetersPerCubicMillimeter * density(line.material, &part);
     for (const auto& child : part.children) {
         if (child.part) {
             Add(line.children, LineOf(*child.part, child.mirrored != mirrored, fallback, density));
@@ -87,7 +87,7 @@ std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::
             line.material = material;
             line.count = 1;
             line.volume = line.ownVolume = body.volume;
-            line.massKg = line.ownMassKg = body.volume * kCubicMetersPerCubicMillimeter * density(material);
+            line.massKg = line.ownMassKg = body.volume * kCubicMetersPerCubicMillimeter * density(material, nullptr);
         }
         line.bodies = {body.id};
         Add(lines, std::move(line));
