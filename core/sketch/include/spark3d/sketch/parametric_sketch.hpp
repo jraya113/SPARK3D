@@ -10,11 +10,23 @@
 
 namespace spark3d::sketch {
 
+enum class ProjectedCurveKind {
+    Line,
+    Arc,      // counter-clockwise from start to end around center
+    Circle,   // start == end
+    Polyline, // any other curve, or a circle seen at an angle
+    Point,    // a straight edge seen end-on
+};
+
 struct ProjectedEdge2D {
     std::string bodyId;
     std::string edgeId;
+    ProjectedCurveKind kind = ProjectedCurveKind::Line;
     kernel::Vec2 start{};
     kernel::Vec2 end{};
+    kernel::Vec2 center{};            // Arc and Circle
+    double radius = 0.0;              // Arc and Circle
+    std::vector<kernel::Vec2> points; // Polyline
     bool isConstruction = true;
     bool valid = false;
 };
@@ -126,6 +138,10 @@ public:
 
 private:
     kernel::Vec3 YDir() const;
+    bool ProjectCurve(
+        const document::ICommandSession& session,
+        const document::EdgeRef& source,
+        ProjectedEdge2D& edge) const;
     bool RecomputeProjectedEdge(
         const document::ICommandSession& session,
         ProjectedEdge2D& edge) const;
