@@ -16,7 +16,7 @@ namespace {
 struct Place {
     std::string_view command;
     const char* icon;
-    const char* menu; // Null: the tablet has its own control for it
+    const char* menu; // Null: not in a menu, for example because the tablet has its own control for it
     const char* label = nullptr; // Where the ribbon's label only makes sense beside its group
 };
 
@@ -63,11 +63,8 @@ constexpr Place kPlaces[] = {
     {"stitchButton", "stitch", "More"},
     {"thickenButton", "thicken", "More"},
     {"meshButton", "mesh", "More"},
-    {"baseViewsButton", "base-views", "More"},
-    {"drawingSectionButton", "drawing-section", "More"},
-    {"detailViewButton", "detail-view", "More"},
-    {"drawingDimensionButton", "drawing-dimension", "More"},
-    {"exportDrawingButton", "export-pdf", "More"},
+    {"exportDrawingButton", "export-pdf", "More", QT_TRANSLATE_NOOP("TabletMenu", "Export Drawing PDF")},
+    {"exportDrawingDxfButton", "export-drawing-dxf", "More", QT_TRANSLATE_NOOP("TabletMenu", "Export Drawing DXF")},
     {"measureButton", "measure", "More"},
     {"orthographicButton", "orthographic", "More"},
     {"perspectiveButton", "perspective", "More"},
@@ -78,6 +75,17 @@ constexpr Place kPlaces[] = {
     {"mbomButton", "process-plan", "More"},
     {"exportHtmlButton", "export-html", "More"},
     {"exportPdfButton", "export-pdf", "More"},
+    // The sheet of a drawing is only on the desktop so far.
+    {"baseViewsButton", "", nullptr},
+    {"projectedViewButton", "", nullptr},
+    {"auxiliaryViewButton", "", nullptr},
+    {"drawingSectionButton", "", nullptr},
+    {"detailViewButton", "", nullptr},
+    {"drawingDimensionButton", "", nullptr},
+    {"drawingTextButton", "", nullptr},
+    {"leaderTextButton", "", nullptr},
+    {"newSheetButton", "", nullptr},
+    {"sheetSetupButton", "", nullptr},
     {"startSketchButton", "", nullptr},
     {"boxButton", "", nullptr},
     {"cylinderButton", "", nullptr},

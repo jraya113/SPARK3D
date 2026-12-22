@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "drawing_canvas.hpp"
 #include "file_path.hpp"
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
@@ -192,6 +193,13 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
         QTimer::singleShot(0, search, &QLineEdit::clear);
         viewportHost_->setFocus();
         if (match->second->isEnabled() && ribbon_->isEnabled()) {
+            // A drawing command needs the sheet, and all others need the model.
+            const bool forDrawing = ribbon_->widget(drawingTabIndex_)->isAncestorOf(match->second);
+            if (forDrawing) {
+                ribbon_->setCurrentIndex(drawingTabIndex_);
+            } else {
+                LeaveDrawing();
+            }
             match->second->click();
         } else {
             Refuse(tr("%1 cannot be used right now.").arg(name));
@@ -228,6 +236,10 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     }
     if (id == "help.about") {
         help::OpenAbout();
+        return;
+    }
+    if (drawingShown_ && (id == "view.fit_all" || id == "view.iso")) {
+        drawingCanvas_->FitAll();
         return;
     }
     if (id.starts_with("view.") && !inSketch_) {
@@ -290,6 +302,19 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
             Refuse(tr("Finish the sketch first."));
             return;
         }
+    }
+    if (drawingShown_ && (id == "edit.undo" || id == "edit.redo")) {
+        const bool redo = id == "edit.redo";
+        if (!(redo ? drawing_.Redo() : drawing_.Undo())) {
+            emit StatusMessage(redo ? tr("There is nothing to redo in the drawing.") : tr("There is nothing to undo in the drawing."));
+            return;
+        }
+        drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
+        drawingCanvas_->AfterEdit();
+        return;
+    }
+    if (id.starts_with("model.") || id.starts_with("asm.") || id.starts_with("tools.") || id == "sketch.on_face") {
+        LeaveDrawing();
     }
     if (id.starts_with("model.") || id.starts_with("asm.") || id == "sketch.on_face") {
         ShowHome(false);
@@ -359,7 +384,7 @@ void DesktopWorkspace::OnNewDrawing() {
     }
     ShowHome(false);
     SelectRibbonTabByName(tr("Drawing"));
-    emit StatusMessage(tr("Drawings show the current model."));
+    emit StatusMessage(tr("Use Base View to put the model on the sheet."));
 }
 
 void DesktopWorkspace::OnNewPresentation() {

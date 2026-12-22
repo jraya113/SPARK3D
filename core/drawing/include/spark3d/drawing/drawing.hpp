@@ -152,16 +152,18 @@ struct SheetSize {
 /// ISO 5457 and ASME Y14.1 sizes, wide side at the bottom unless the name says otherwise.
 inline constexpr std::array kSheetSizes{
     SheetSize{"A4", 297.0, 210.0}, SheetSize{"A4 upright", 210.0, 297.0}, SheetSize{"A3", 420.0, 297.0},
-    SheetSize{"A2", 594.0, 420.0}, SheetSize{"A1", 841.0, 594.0},         SheetSize{"A0", 1189.0, 841.0},
+    SheetSize{"A2", 594.0, 420.0}, SheetSize{"A1", 841.0, 594.0}, SheetSize{"A0", 1189.0, 841.0},
     SheetSize{"ANSI A", 279.4, 215.9}, SheetSize{"ANSI B", 431.8, 279.4}, SheetSize{"ANSI C", 558.8, 431.8},
     SheetSize{"ANSI D", 863.6, 558.8}, SheetSize{"ANSI E", 1117.6, 863.6}};
 
 /// ISO 5455 scales, largest first.
-inline constexpr std::array kScales{50.0, 20.0, 10.0, 5.0,  2.0,   1.0,  0.5,
-                                    0.2,  0.1,  0.05, 0.02, 0.01, 0.005, 0.002, 0.001};
+inline constexpr std::array kScales{50.0, 20.0, 10.0, 5.0, 2.0, 1.0, 0.5,
+                                    0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001};
 
 /// "1:2" or "5:1".
 [[nodiscard]] std::string ScaleText(double scale);
+/// Reads "1:2", "5:1" or a plain number. Nothing when the text is no usable scale.
+[[nodiscard]] std::optional<double> ParseScale(const std::string& text);
 
 [[nodiscard]] Vec3 TowardViewer(const Frame& frame);
 [[nodiscard]] Vec2 Project(const Frame& frame, const Vec3& point);

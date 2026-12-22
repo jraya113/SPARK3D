@@ -366,6 +366,31 @@ TEST(DrawingSheets, StandardViewsFitInBothProjections) {
     }
 }
 
+TEST(DrawingSheets, ScalesAreReadAndWritten) {
+    EXPECT_EQ(ScaleText(0.25), "1:4");
+    EXPECT_EQ(ScaleText(2.0), "2:1");
+    EXPECT_DOUBLE_EQ(ParseScale("1:4").value_or(0.0), 0.25);
+    EXPECT_DOUBLE_EQ(ParseScale("5 : 1").value_or(0.0), 5.0);
+    EXPECT_DOUBLE_EQ(ParseScale("0.5").value_or(0.0), 0.5);
+    for (const char* bad : {"", "abc", "1:", "1:0", "-1:2", "1:2x", "1/2", "0"}) {
+        EXPECT_FALSE(ParseScale(bad).has_value()) << bad;
+    }
+    EXPECT_DOUBLE_EQ(DetailScale(1.0), 2.0);
+    EXPECT_DOUBLE_EQ(DetailScale(0.5), 1.0);
+}
+
+TEST(DrawingSheets, OverallDimensionsSpanTheView) {
+    const Model model({Body("body", Plate())});
+    Drawing drawing = NewDrawing();
+    ASSERT_TRUE(AddStandardViews(drawing, drawing.sheets[0], model).ok);
+    const View& front = drawing.sheets[0].views[0];
+    const auto& geometry = *model.Geometry(drawing.sheets[0], front);
+    const auto dimensions = OverallDimensions(front, geometry);
+    ASSERT_EQ(dimensions.size(), 2U);
+    EXPECT_NEAR(Measure(geometry, dimensions[0]).value_or(0.0), 60.0, 1.0e-6);
+    EXPECT_NEAR(Measure(geometry, dimensions[1]).value_or(0.0), 20.0, 1.0e-6);
+}
+
 TEST(DrawingSheets, NoBodyMeansNoViews) {
     Drawing drawing = NewDrawing();
     EXPECT_FALSE(AddStandardViews(drawing, drawing.sheets[0], Model({})).ok);
@@ -450,6 +475,7 @@ TEST(DrawingFile, WritesDxf) {
     content << std::ifstream(path).rdbuf();
     const std::string text = content.str();
     EXPECT_NE(text.find("AC1009"), std::string::npos);
+    EXPECT_NE(text.find("$INSUNITS\n70\n4\n"), std::string::npos) << "Millimetres";
     EXPECT_NE(text.find("%%c16"), std::string::npos);
     EXPECT_NE(text.find("CIRCLE"), std::string::npos);
     EXPECT_TRUE(text.ends_with("0\nEOF\n"));

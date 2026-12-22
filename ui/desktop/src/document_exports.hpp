@@ -16,11 +16,6 @@ namespace spark3d::ui::desktop {
 [[nodiscard]] io::AssemblyDocument AssemblyOf(
     const document::ICommandSession& session, const std::string& name);
 
-/// An A3 sheet with the front view of `model`, at the largest standard scale that fits. The title
-/// block carries `title`, `material` and `date`.
-[[nodiscard]] kernel::Result<io::DrawingDocument> FrontViewDrawing(
-    const kernel::Shape& model, const std::string& title, const std::string& material, const std::string& date);
-
 /// One build step per body, and a parts list that states `material`.
 [[nodiscard]] presentation::PresentationDocument WorkInstructions(
     const document::ICommandSession& session, const std::string& title, const std::string& material);

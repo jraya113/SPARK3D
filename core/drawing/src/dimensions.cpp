@@ -8,6 +8,7 @@
 #include <limits>
 #include <locale>
 #include <sstream>
+#include <utility>
 
 namespace spark3d::drawing {
 
@@ -56,9 +57,12 @@ std::optional<AnchorPlace> Locate(const ViewGeometry& geometry, const Anchor& an
     using Kind = SourceEdge::Kind;
     const auto point = [](const Vec2& at) { return AnchorPlace{AnchorPlace::Kind::Point, at, at, 0.0}; };
     switch (anchor.kind) {
-    case AnchorKind::Start: return point(edge->start);
-    case AnchorKind::End: return point(edge->end);
-    case AnchorKind::Middle: return point(edge->middle);
+    case AnchorKind::Start:
+        return point(edge->start);
+    case AnchorKind::End:
+        return point(edge->end);
+    case AnchorKind::Middle:
+        return point(edge->middle);
     case AnchorKind::Center:
         if (edge->radius > 0.0) {
             return point(edge->center);
@@ -204,6 +208,43 @@ kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& ge
     return Result::Success(std::move(out));
 }
 
+std::vector<Dimension> OverallDimensions(const View& view, const ViewGeometry& geometry) {
+    constexpr double kAway = 12.0; // mm on the sheet
+    std::vector<Dimension> out;
+    for (const bool level : {true, false}) {
+        const double low = level ? geometry.low.u : geometry.low.v;
+        const double high = level ? geometry.high.u : geometry.high.v;
+        std::optional<Anchor> first;
+        std::optional<Anchor> last;
+        for (const auto& edge : geometry.edges) {
+            const bool isRound = edge.kind == SourceEdge::Kind::SideCircle;
+            if (!edge.visible) {
+                continue;
+            }
+            for (const auto& [kind, at] : {std::pair{isRound ? AnchorKind::Low : AnchorKind::Start, isRound ? edge.low : edge.start},
+                                           std::pair{isRound ? AnchorKind::High : AnchorKind::End, isRound ? edge.high : edge.end}}) {
+                const double place = level ? at.u : at.v;
+                if (!first && std::abs(place - low) < 1.0e-4) {
+                    first = Anchor{edge.body, edge.edge, kind, at};
+                } else if (!last && std::abs(place - high) < 1.0e-4) {
+                    last = Anchor{edge.body, edge.edge, kind, at};
+                }
+            }
+        }
+        if (!first || !last) {
+            continue;
+        }
+        Dimension d;
+        d.view = view.id;
+        d.kind = level ? DimensionKind::Horizontal : DimensionKind::Vertical;
+        d.anchors = {*first, *last};
+        const double away = kAway / view.scale;
+        d.textAt = level ? Vec2{geometry.Center().u, geometry.low.v - away} : Vec2{geometry.low.u - away, geometry.Center().v};
+        out.push_back(std::move(d));
+    }
+    return out;
+}
+
 std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dimension) {
     std::vector<AnchorPlace> places;
     for (const auto& anchor : dimension.anchors) {
@@ -247,9 +288,12 @@ std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dim
     }
     const Vec2 way = Sub(b.from, a.from);
     switch (dimension.kind) {
-    case DimensionKind::Horizontal: return std::abs(way.u);
-    case DimensionKind::Vertical: return std::abs(way.v);
-    default: break;
+    case DimensionKind::Horizontal:
+        return std::abs(way.u);
+    case DimensionKind::Vertical:
+        return std::abs(way.v);
+    default:
+        break;
     }
     if (a.kind == Kind::Line && b.kind == Kind::Line && !Parallel(a, b)) {
         return std::nullopt; // They were parallel when the dimension was made.
@@ -280,8 +324,12 @@ std::string DimensionText(const Dimension& dimension, double value) {
     const auto offset = [&](double v) { return (v > 0.0 ? "+" : "") + number(v); };
     std::string text = dimension.prefix;
     switch (dimension.tolerance) {
-    case ToleranceKind::None: text += number(value) + dimension.suffix; break;
-    case ToleranceKind::Symmetric: text += number(value) + dimension.suffix + " \u00b1" + number(dimension.upper); break;
+    case ToleranceKind::None:
+        text += number(value) + dimension.suffix;
+        break;
+    case ToleranceKind::Symmetric:
+        text += number(value) + dimension.suffix + " \u00b1" + number(dimension.upper);
+        break;
     case ToleranceKind::Deviation:
         text += number(value) + dimension.suffix + " " + offset(dimension.upper) + "/" + offset(dimension.lower);
         break;

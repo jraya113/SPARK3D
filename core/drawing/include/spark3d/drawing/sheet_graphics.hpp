@@ -38,8 +38,8 @@ enum class Align { Left,
 
 struct Label {
     int owner = 0;
-    std::string text; // UTF-8, one line
-    Vec2 at{};        // On the base line
+    std::string text;    // UTF-8, one line
+    Vec2 at{};           // On the base line
     double height = 3.5; // Of a capital letter
     double angle = 0.0;  // Radians
     Align align = Align::Left;
@@ -60,7 +60,7 @@ struct SheetGraphics {
     std::vector<Stroke> strokes;
     std::vector<Label> labels;
     std::vector<Fill> fills;
-    std::vector<int> lost;          // Dimensions whose edges are gone
+    std::vector<int> lost;           // Dimensions whose edges are gone
     std::vector<std::string> errors; // Views that could not be drawn
 };
 
@@ -88,10 +88,21 @@ inline constexpr double kFrameMargin = 10.0;
 /// The size of the font that has capital letters of this height.
 [[nodiscard]] constexpr double FontSize(double capitalHeight) { return capitalHeight / 0.716; }
 
-/// Adds a front, top (or bottom) and side view and an isometric one, at the largest usual scale
-/// that fits. Fails without a body, or when the model is too large for the sheet.
+/// Adds a view with its middle at `center`, or as near to it as its parent allows. Returns the ID.
+int PlaceView(Drawing& drawing, Sheet& sheet, const Model& model, View view, const Vec2& center);
+
+/// Adds `front`, the views above (or below) and beside it, and an isometric one, spread over the
+/// sheet. A scale of 0 takes the largest usual one that fits. Fails without a body, or when the
+/// model is too large for the sheet.
+[[nodiscard]] kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Model& model, View front);
+/// The same with the front of the model and hidden lines.
 [[nodiscard]] kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Model& model);
+
 /// The largest usual scale at which a view of this frame fits next to its neighbours.
 [[nodiscard]] double SuggestScale(const Sheet& sheet, const Model& model, const Frame& frame, bool withNeighbours);
+/// The middle of the part of the sheet that is free for views.
+[[nodiscard]] Vec2 FreeCenter(const Sheet& sheet);
+/// A usual scale of about twice that of the parent, for a detail view.
+[[nodiscard]] double DetailScale(double parentScale);
 
 } // namespace spark3d::drawing

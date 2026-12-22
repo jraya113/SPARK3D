@@ -78,8 +78,6 @@ TEST(XcafTest, EveryExporterAcceptsABareFilename) {
     const auto& box = doc.roots[0].shape;
     const auto view = IoPipeline::ProjectOrthographic(box, spark3d::io::OrthoView::Front);
     ASSERT_TRUE(view.ok) << view.error;
-    spark3d::io::DrawingDocument drawing;
-    drawing.sheets.resize(1);
 
     EXPECT_TRUE(IoPipeline::ExportStep(doc, "a.step").ok);
     EXPECT_TRUE(IoPipeline::ExportIges(doc, "a.igs").ok);
@@ -93,9 +91,6 @@ TEST(XcafTest, EveryExporterAcceptsABareFilename) {
     EXPECT_TRUE(IoPipeline::ExportDrawingSvg(view.value, "a.svg").ok);
     EXPECT_TRUE(IoPipeline::ExportDrawingPdf2D(view.value, "a.pdf").ok);
     EXPECT_TRUE(IoPipeline::ExportDrawingDxf(view.value, "a.dxf").ok);
-    EXPECT_TRUE(IoPipeline::ExportMultiSheetPdf2D(drawing, "sheets.pdf").ok);
-    EXPECT_TRUE(IoPipeline::ExportDrawingSheetSvg(drawing.sheets[0], "sheet.svg").ok);
-    EXPECT_TRUE(IoPipeline::ExportDrawingSheetDxf(drawing.sheets[0], "sheet.dxf").ok);
 }
 
 TEST(XcafTest, NonEnglishFileNamesRoundTrip) {

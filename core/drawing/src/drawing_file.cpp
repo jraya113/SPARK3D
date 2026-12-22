@@ -24,13 +24,13 @@ struct NamedValue {
 
 // These names are in saved files. Add new ones, but never change or reuse an existing one.
 constexpr std::array kViewKinds{
-    NamedValue<ViewKind>{ViewKind::Base, "base"},           NamedValue<ViewKind>{ViewKind::Projected, "projected"},
+    NamedValue<ViewKind>{ViewKind::Base, "base"}, NamedValue<ViewKind>{ViewKind::Projected, "projected"},
     NamedValue<ViewKind>{ViewKind::Auxiliary, "auxiliary"}, NamedValue<ViewKind>{ViewKind::Section, "section"},
     NamedValue<ViewKind>{ViewKind::Detail, "detail"}};
 constexpr std::array kAnchorKinds{
-    NamedValue<AnchorKind>{AnchorKind::Start, "start"},   NamedValue<AnchorKind>{AnchorKind::End, "end"},
+    NamedValue<AnchorKind>{AnchorKind::Start, "start"}, NamedValue<AnchorKind>{AnchorKind::End, "end"},
     NamedValue<AnchorKind>{AnchorKind::Middle, "middle"}, NamedValue<AnchorKind>{AnchorKind::Center, "center"},
-    NamedValue<AnchorKind>{AnchorKind::Low, "low"},       NamedValue<AnchorKind>{AnchorKind::High, "high"},
+    NamedValue<AnchorKind>{AnchorKind::Low, "low"}, NamedValue<AnchorKind>{AnchorKind::High, "high"},
     NamedValue<AnchorKind>{AnchorKind::Whole, "whole"}};
 constexpr std::array kDimensionKinds{
     NamedValue<DimensionKind>{DimensionKind::Horizontal, "horizontal"},

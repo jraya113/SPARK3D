@@ -3,6 +3,7 @@
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/drawing/drawing_file.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "spark3d/io/io_pipeline.hpp"
@@ -28,6 +29,7 @@ namespace {
 
 constexpr const char* kMaterial = "material";
 constexpr const char* kAppearance = "appearance";
+constexpr const char* kDrawing = "drawing";
 
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
@@ -71,12 +73,13 @@ std::string AddImported(const io::AssemblyNode& node, document::DocumentState& s
 } // namespace
 
 bool DesktopWorkspace::IsModified() const {
-    return session_.ContentId() != savedContentId_ || activeMaterialName_ != savedMaterialName_ ||
+    return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterialName_ != savedMaterialName_ ||
            activeAppearanceId_ != savedAppearanceId_ || SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
     savedContentId_ = session_.ContentId();
+    savedDrawingId_ = drawing_.ContentId();
     savedMaterialName_ = activeMaterialName_;
     savedAppearanceId_ = activeAppearanceId_;
     UpdateDocumentTitle();
@@ -117,6 +120,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
         ExitSketchMode();
     }
     session_.Reset();
+    drawing_.Reset(drawing::NewDrawing());
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
     documentName_ = name.arg(++docCounter_);
@@ -155,6 +159,10 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     auto state = session_.ExportState();
     state.properties[kMaterial] = activeMaterialName_.toStdString();
     state.properties[kAppearance] = activeAppearanceId_.toStdString();
+    // A document whose drawing was never used stays free of it.
+    if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(drawing::NewDrawing())) {
+        state.properties[kDrawing] = text;
+    }
     const auto saved = document::SaveDocument(state, ToPath(file));
     if (!saved) {
         const QString reason = QString::fromStdString(saved.error);
@@ -167,6 +175,7 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     AddRecentFile(file);
     ClearError();
     MarkSaved();
+    RefreshDrawing(); // The title block shows the name of the document.
     emit StatusMessage(tr("Saved %1").arg(file));
     return true;
 }
@@ -206,6 +215,10 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         const auto it = state.value.properties.find(name);
         return it == state.value.properties.end() ? QString() : QString::fromStdString(it->second);
     };
+    const QString sheets = property(kDrawing);
+    auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(drawing::NewDrawing())
+                                    : drawing::Parse(sheets.toStdString());
+    drawing_.Reset(drawing ? std::move(drawing.value) : drawing::NewDrawing());
     materialCombo_->setCurrentIndex(0);
     Choose(materialCombo_, property(kMaterial));
     Choose(appearanceCombo_, property(kAppearance));
@@ -220,6 +233,9 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         Refuse(tr("Opened %1, but these bodies have another size than when they were saved: %2. "
                   "Check them before you save.")
                    .arg(info.fileName(), changed));
+    } else if (!drawing) {
+        Refuse(tr("Opened %1 without its drawing. %2. Saving the document would remove the drawing from the file.")
+                   .arg(info.fileName(), QString::fromStdString(drawing.error)));
     } else {
         emit StatusMessage(tr("Opened %1").arg(file));
     }

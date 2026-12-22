@@ -8,6 +8,7 @@
         <file>svg/arc-3-point.svg</file>
         <file>svg/arc.svg</file>
         <file>svg/assembly.svg</file>
+        <file>svg/auxiliary-view.svg</file>
         <file>svg/balloon.svg</file>
         <file>svg/base-views.svg</file>
         <file>svg/bill-of-materials.svg</file>
@@ -41,6 +42,7 @@
         <file>svg/drawing-dimension.svg</file>
         <file>svg/drawing-section.svg</file>
         <file>svg/drawing.svg</file>
+        <file>svg/drawing-text.svg</file>
         <file>svg/edge.svg</file>
         <file>svg/edit-feature.svg</file>
         <file>svg/edit-sketch.svg</file>
@@ -49,6 +51,7 @@
         <file>svg/end-of-part.svg</file>
         <file>svg/equal.svg</file>
         <file>svg/explode.svg</file>
+        <file>svg/export-drawing-dxf.svg</file>
         <file>svg/export-dxf.svg</file>
         <file>svg/export-html.svg</file>
         <file>svg/export-pdf.svg</file>
@@ -84,6 +87,7 @@
         <file>svg/items.svg</file>
         <file>svg/joint.svg</file>
         <file>svg/keypad.svg</file>
+        <file>svg/leader-text.svg</file>
         <file>svg/light-theme.svg</file>
         <file>svg/line.svg</file>
         <file>svg/lock.svg</file>
@@ -104,6 +108,7 @@
         <file>svg/new-part.svg</file>
         <file>svg/new-presentation.svg</file>
         <file>svg/new.svg</file>
+        <file>svg/new-sheet.svg</file>
         <file>svg/offset-face.svg</file>
         <file>svg/offset.svg</file>
         <file>svg/ok.svg</file>
@@ -131,6 +136,7 @@
         <file>svg/previous-view.svg</file>
         <file>svg/process-plan.svg</file>
         <file>svg/project-edge.svg</file>
+        <file>svg/projected-view.svg</file>
         <file>svg/properties.svg</file>
         <file>svg/push-pull.svg</file>
         <file>svg/rectangle.svg</file>
@@ -157,6 +163,7 @@
         <file>svg/sheet-face.svg</file>
         <file>svg/sheet-flange.svg</file>
         <file>svg/sheet-hem.svg</file>
+        <file>svg/sheet-setup.svg</file>
         <file>svg/shell.svg</file>
         <file>svg/shortcuts.svg</file>
         <file>svg/show.svg</file>

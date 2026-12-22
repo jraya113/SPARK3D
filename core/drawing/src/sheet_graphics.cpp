@@ -13,12 +13,11 @@ using namespace detail;
 
 namespace {
 
-constexpr double kArrow = 3.0;      // Length of an arrow head
-constexpr double kGap = 1.0;        // Between the part and an extension line
-constexpr double kOvershoot = 1.5;  // Of an extension line past the arrow
-constexpr double kTextLift = 1.0;   // Between a dimension line and its text
+constexpr double kArrow = 3.0;     // Length of an arrow head
+constexpr double kGap = 1.0;       // Between the part and an extension line
+constexpr double kOvershoot = 1.5; // Of an extension line past the arrow
+constexpr double kTextLift = 1.0;  // Between a dimension line and its text
 constexpr double kHatchSpacing = 3.0;
-constexpr double kSmallText = 2.2;
 
 /// Widths of the printable ASCII characters in Helvetica, in 1/1000 of the font size.
 constexpr std::array<int, 95> kWidths{
@@ -216,7 +215,7 @@ double DimensionTextWidth(const Dimension& dimension, double value) {
 /// The end of a line that a dimension line at `text` is nearest to.
 Vec2 NearEnd(const AnchorPlace& place, const Vec2& text) {
     return place.kind == AnchorPlace::Kind::Line && Distance(place.to, text) < Distance(place.from, text) ? place.to
-                                                                                                         : place.from;
+                                                                                                          : place.from;
 }
 
 void DrawLinear(Painter& paint, const Dimension& dimension, double value, AnchorPlace a, AnchorPlace b, const Vec2& text) {
@@ -371,9 +370,15 @@ void DrawDimension(const View& view, const ViewGeometry& geometry, const Dimensi
     }
     switch (dimension.kind) {
     case DimensionKind::Radius:
-    case DimensionKind::Diameter: DrawRound(paint, dimension, *value, places[0].from, places[0].radius, text); break;
-    case DimensionKind::Angle: DrawAngle(paint, dimension, *value, places[0], places[1], text); break;
-    default: DrawLinear(paint, dimension, *value, places[0], places[1], text); break;
+    case DimensionKind::Diameter:
+        DrawRound(paint, dimension, *value, places[0].from, places[0].radius, text);
+        break;
+    case DimensionKind::Angle:
+        DrawAngle(paint, dimension, *value, places[0], places[1], text);
+        break;
+    default:
+        DrawLinear(paint, dimension, *value, places[0], places[1], text);
+        break;
     }
 }
 
@@ -584,28 +589,58 @@ double SuggestScale(const Sheet& sheet, const Model& model, const Frame& frame, 
     return scale > 0.0 ? scale : kScales.back();
 }
 
+Vec2 FreeCenter(const Sheet& sheet) {
+    const Room room = FreeRoom(sheet);
+    return {0.5 * sheet.width, kFrameMargin + kTitleBlockHeight + 0.5 * room.height};
+}
+
+double DetailScale(double parentScale) {
+    double best = kScales.front();
+    for (const double scale : kScales) {
+        if (scale > 1.5 * parentScale) {
+            best = scale; // The last one is the smallest that enlarges enough.
+        }
+    }
+    return best;
+}
+
+int PlaceView(Drawing& drawing, Sheet& sheet, const Model& model, View view, const Vec2& center) {
+    const int id = AddView(drawing, sheet, std::move(view));
+    View& placed = *FindView(sheet, id);
+    placed.at = Sub(center, Mul(model.Geometry(sheet, placed)->Center(), placed.scale));
+    UpdateDependents(drawing, sheet); // Puts it in line with its parent.
+    return id;
+}
+
 kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Model& model) {
+    View front;
+    front.hiddenLines = true;
+    front.scale = 0.0;
+    front.frame = FrameOf(StandardView::Front);
+    return AddStandardViews(drawing, sheet, model, front);
+}
+
+kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Model& model, View front) {
     using Out = kernel::Result<bool>;
     if (model.Empty()) {
         return Out::Failure("Add a body first");
     }
-    View front;
-    front.hiddenLines = true;
-    front.frame = FrameOf(StandardView::Front);
     const auto& face = *model.Geometry(sheet, front);
     if (!face.error.empty()) {
         return Out::Failure(face.error);
     }
-    front.scale = SuggestScale(sheet, model, front.frame, true);
+    if (front.scale <= 0.0) {
+        front.scale = SuggestScale(sheet, model, front.frame, true);
+    }
     const Vec2 size = SizeOf(face);
     View above;
-    above.frame = FrameOf(StandardView::Top);
+    above.frame = {front.frame.right, Mul(TowardViewer(front.frame), -1.0)};
     const double depth = SizeOf(*model.Geometry(sheet, above)).v;
     const Room room = FreeRoom(sheet);
     const double wide = (size.u + depth) * front.scale;
     const double high = (size.v + depth) * front.scale;
     if (wide > room.width || high > room.height) {
-        return Out::Failure("The model is too large for this sheet, even at " + ScaleText(front.scale));
+        return Out::Failure("These views do not fit on the sheet at " + ScaleText(front.scale));
     }
 
     // Equal space around and between the views.
@@ -620,7 +655,8 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     const auto add = [&](const Vec2& direction, double low, bool upright) {
         View view;
         view.kind = ViewKind::Projected;
-        view.hiddenLines = true;
+        view.hiddenLines = front.hiddenLines;
+        view.tangentEdges = front.tangentEdges;
         view.parent = parent;
         view.scaleOfParent = true;
         view.direction = direction;
@@ -635,7 +671,10 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     add({1.0, 0.0}, sideLow, false);
 
     View corner;
-    corner.frame = FrameOf(StandardView::Isometric);
+    // The corner between the three straight views, whichever side of the model the first one shows.
+    const Vec3 toward = Unit(Add(Add(TowardViewer(front.frame), front.frame.right), front.frame.up));
+    corner.frame.right = Unit(Cross(front.frame.up, toward));
+    corner.frame.up = Cross(toward, corner.frame.right);
     corner.pictorial = true;
     const auto& solid = *model.Geometry(sheet, corner);
     const Vec2 solidSize = SizeOf(solid);

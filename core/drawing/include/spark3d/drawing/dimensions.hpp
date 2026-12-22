@@ -31,6 +31,10 @@ struct AnchorPlace {
 [[nodiscard]] kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& geometry,
                                                       const std::vector<Anchor>& picked, const Vec2& textAt);
 
+/// The overall width below a view and the height at its left. Leaves out what no corner reaches,
+/// such as the width of a ball.
+[[nodiscard]] std::vector<Dimension> OverallDimensions(const View& view, const ViewGeometry& geometry);
+
 /// The size in millimetres or degrees. Nothing when an edge is gone.
 [[nodiscard]] std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dimension);
 

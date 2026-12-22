@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <locale>
 #include <set>
 #include <sstream>
 #include <utility>
@@ -77,6 +78,26 @@ std::string ScaleText(double scale) {
     return scale >= 1.0 ? number(scale) + ":1" : "1:" + number(1.0 / scale);
 }
 
+std::optional<double> ParseScale(const std::string& text) {
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    double paper = 0.0;
+    double model = 1.0;
+    char colon = ':';
+    if (!(in >> paper)) {
+        return std::nullopt;
+    }
+    if (in >> colon && (colon != ':' || !(in >> model))) {
+        return std::nullopt;
+    }
+    std::string rest;
+    if (in.clear(), in >> rest) {
+        return std::nullopt;
+    }
+    const double scale = paper / model;
+    return scale >= 1.0e-4 && scale <= 1.0e3 ? std::optional(scale) : std::nullopt;
+}
+
 Vec3 TowardViewer(const Frame& frame) {
     return Cross(frame.right, frame.up);
 }
@@ -87,13 +108,20 @@ Vec2 Project(const Frame& frame, const Vec3& point) {
 
 Frame FrameOf(StandardView view) {
     switch (view) {
-    case StandardView::Front: return {{1, 0, 0}, {0, 0, 1}};
-    case StandardView::Back: return {{-1, 0, 0}, {0, 0, 1}};
-    case StandardView::Right: return {{0, 1, 0}, {0, 0, 1}};
-    case StandardView::Left: return {{0, -1, 0}, {0, 0, 1}};
-    case StandardView::Top: return {{1, 0, 0}, {0, 1, 0}};
-    case StandardView::Bottom: return {{1, 0, 0}, {0, -1, 0}};
-    case StandardView::Isometric: break;
+    case StandardView::Front:
+        return {{1, 0, 0}, {0, 0, 1}};
+    case StandardView::Back:
+        return {{-1, 0, 0}, {0, 0, 1}};
+    case StandardView::Right:
+        return {{0, 1, 0}, {0, 0, 1}};
+    case StandardView::Left:
+        return {{0, -1, 0}, {0, 0, 1}};
+    case StandardView::Top:
+        return {{1, 0, 0}, {0, 1, 0}};
+    case StandardView::Bottom:
+        return {{1, 0, 0}, {0, -1, 0}};
+    case StandardView::Isometric:
+        break;
     }
     const Vec3 toward = Unit(Vec3{1, -1, 1});
     const Vec3 right = Unit(Cross(Vec3{0, 0, 1}, toward));
