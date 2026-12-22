@@ -8,11 +8,17 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QRegularExpression>
 #include <QSlider>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTableWidget>
 
+#include <cmath>
+
+#ifdef SPARK3D_HAS_SIMULATION
+#include "spark3d/simulation/run_study.hpp"
+#endif
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
 #include "landing_map.hpp"
 #endif
@@ -208,6 +214,78 @@ TEST_F(DesktopRocketTest, FlightPanelFollowsTheDesign) {
     EXPECT_EQ(Shown("rocketHeight"), "-");
 }
 
+TEST_F(DesktopRocketTest, ThinFinsAreReportedBeforeTheyBreak) {
+    ClickAndAccept("noseConeButton");
+    ClickAndAccept("bodyTubeButton");
+    ClickAndAccept("rocketFinsButton", {{"thickness", 0.8}});
+    ClickAndAccept("motorMountButton");
+    const double thin = Value("rocketFlutter");
+    EXPECT_GT(thin, 20.0);
+    EXPECT_FALSE(Shown("rocketNotes").contains("flutter"));
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    EXPECT_TRUE(Shown("rocketNotes").contains("would flutter and break")) << Shown("rocketNotes").toStdString();
+}
+
+#ifdef SPARK3D_HAS_SIMULATION
+TEST_F(DesktopRocketTest, FinStrengthBecomesAStudy) {
+    BuildRocket();
+    auto* check = workspace.findChild<QPushButton*>("finStrengthButton");
+    ASSERT_NE(check, nullptr);
+    EXPECT_FALSE(check->isEnabled()); // There is no speed yet.
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    ASSERT_TRUE(check->isEnabled());
+    check->click();
+    auto* studies = workspace.findChild<QComboBox*>("studyChoice");
+    ASSERT_EQ(studies->count(), 1);
+    EXPECT_TRUE(studies->currentText().startsWith("Strength of Fins")) << studies->currentText().toStdString();
+    EXPECT_NE(status.find("Press Simulate"), std::string::npos) << status;
+    EXPECT_EQ(workspace.findChild<QTabWidget*>("InventorRibbon")->tabText(
+                  workspace.findChild<QTabWidget*>("InventorRibbon")->currentIndex()), "Simulate");
+}
+
+// A plate held at one edge under an even load bends by p L^4 / (8 E t^3 / 12) at its free edge. A wide plate bends
+// up to 9 % less, because its material can't narrow (Poisson's ratio 0.3).
+TEST_F(DesktopRocketTest, FinStrengthMatchesAHandCalculation) {
+    if (!spark3d::simulation::SolverIsInstalled()) {
+        GTEST_SKIP() << "CalculiX is not installed";
+    }
+    const double chord = 50.0;
+    const double span = 40.0;
+    const double thickness = 2.0;
+    ClickAndAccept("noseConeButton");
+    ClickAndAccept("bodyTubeButton");
+    ClickAndAccept("rocketFinsButton", {{"rootChord", chord}, {"tipChord", chord}, {"sweep", 0.0}, {"span", span},
+                                        {"thickness", thickness}});
+    ClickAndAccept("motorMountButton");
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    workspace.findChild<QPushButton*>("finStrengthButton")->click();
+    Click("solveButton");
+    ASSERT_NE(status.find("Solved"), std::string::npos) << status;
+    const QString path = folder.filePath("strength.html");
+    PickFile(path);
+    Click("reportButton");
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly)) << status;
+    QString page = QString::fromUtf8(file.readAll());
+    page.replace(QRegularExpression("<[^>]*>"), " ");
+    const auto number = [&page](const char* pattern) {
+        return QRegularExpression(QLatin1String(pattern)).match(page).captured(1).toDouble();
+    };
+    const double force = number("Force\\s+([0-9.]+) N on 1 face");
+    const double stiffness = number("Young's modulus\\)\\s+([0-9.]+) MPa");
+    const double bending = number("\\sDisplacement\\s+[0-9.]+ mm\\s+([0-9.]+) mm");
+    const double tension = number("Highest tension\\s+[-0-9.]+ MPa\\s+([0-9.]+) MPa");
+    ASSERT_GT(force, 0.0);
+    ASSERT_GT(stiffness, 0.0);
+    const double pressure = force / (chord * span);
+    const double beam = pressure * std::pow(span, 4) * 12.0 / (8.0 * stiffness * std::pow(thickness, 3));
+    EXPECT_GT(bending, 0.89 * beam);
+    EXPECT_LT(bending, 1.01 * beam);
+    // The corners of the root carry a little more than the beam's 3 p L^2 / t^2.
+    EXPECT_NEAR(tension / (3.0 * pressure * std::pow(span / thickness, 2)), 1.1, 0.15);
+}
+#endif
+
 TEST_F(DesktopRocketTest, FlightPanelExplainsWhatIsWrong) {
     ClickAndAccept("noseConeButton", {{"thickness", 0}});
     Click("rocketFlightButton");
@@ -278,6 +356,41 @@ TEST_F(DesktopRocketTest, EveryStageGetsItsMotor) {
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     workspace.findChild<QPushButton*>("flyRocketButton")->click();
     EXPECT_TRUE(Shown("rocketFlown").contains("Bottom stage drops off after 2.4 s")) << Shown("rocketFlown").toStdString();
+#endif
+}
+
+TEST_F(DesktopRocketTest, SideBoostersGetTheirMotorAndDropOff) {
+    BuildRocket();
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    const double alone = Value("rocketHeight");
+    ClickAndAccept("sideBoostersButton", {{"count", 2}, {"offset", 60}});
+    ClickAndAccept("bodyTubeButton", {{"length", 100}});
+    ClickAndAccept("rocketFinsButton");
+    ClickAndAccept("motorMountButton");
+    EXPECT_TRUE(refusal.empty()) << refusal;
+    const auto rockets = spark3d::document::RocketsOf(session.ListFeatures());
+    ASSERT_EQ(rockets.size(), 1U);
+    ASSERT_EQ(rockets[0].design.sides.size(), 1U);
+    EXPECT_EQ(rockets[0].design.sides[0].design.body.size(), 2U);
+    // An 18 mm motor does not fit in the thin tube, so the panel starts with the next smaller size.
+    EXPECT_NEAR(rockets[0].design.sides[0].design.MountOf(0).diameter, 0.0132, 1e-9);
+    ClickAndAccept("motorMountButton");
+    EXPECT_FALSE(refusal.empty()); // It has one already.
+    EXPECT_TRUE(Shown("rocketNotes").contains("have no motor, so they stay")) << Shown("rocketNotes").toStdString();
+    EXPECT_LT(Value("rocketHeight"), alone);
+
+    auto* stage = workspace.findChild<QComboBox*>("rocketStage");
+    ASSERT_EQ(stage->count(), 2);
+    EXPECT_EQ(stage->itemText(0), "Rocket");
+    stage->setCurrentIndex(1);
+    emit stage->activated(1);
+    EXPECT_TRUE(Shown("rocketMotor").contains("No motor"));
+    ReadMotor(WriteMotors("side.eng", QByteArray(kTestMotor).replace("T10 18 70", "T9 13 45")));
+    EXPECT_GT(Value("rocketHeight"), alone);
+    EXPECT_TRUE(Shown("rocketStages").contains("(2) drop off after 1.9 s")) << Shown("rocketStages").toStdString();
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    workspace.findChild<QPushButton*>("flyRocketButton")->click();
+    EXPECT_TRUE(Shown("rocketFlown").contains("(2) drop off after 1.9 s")) << Shown("rocketFlown").toStdString();
 #endif
 }
 

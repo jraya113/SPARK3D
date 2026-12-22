@@ -44,9 +44,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install CalculiX and Open Image Denoise
+      - name: Install CalculiX, Open Image Denoise, the speech model and Renode
         shell: pwsh
-        run: ./scripts/setup_tools.ps1 -Tools calculix, oidn
+        run: ./scripts/setup_tools.ps1 -Tools calculix, oidn, speech, renode
 
       # Qt Quick Controls has file names so long that vcpkg's default build folder takes them
       # past the 260-character limit of Windows paths, so packages are built in D:/b.
@@ -71,6 +71,14 @@ jobs:
           least=1
           [ "$GITHUB_REF" = refs/heads/main ] || least=10
           [ $((count - SPARK3D_RESTORED_PACKAGES)) -lt $least ] || echo "new=true" >> "$GITHUB_OUTPUT"
+
+      # Only after a complete build: a failed one doesn't know yet which packages it needs.
+      - name: Drop packages that are no longer used
+        if: steps.packages.outputs.new == 'true'
+        shell: bash
+        env:
+          CACHE_DIR: ${{ steps.vcpkg.outputs.cache-dir }}
+        run: python scripts/prune_package_cache.py "$CACHE_DIR" "$BUILD_DIR/vcpkg_installed"
 
       # Saved even when a later package fails, so the next run continues from here.
       - name: Save built packages
@@ -194,6 +202,13 @@ jobs:
           [ "$GITHUB_REF" = refs/heads/main ] || least=10
           [ $((count - SPARK3D_RESTORED_PACKAGES)) -lt $least ] || echo "new=true" >> "$GITHUB_OUTPUT"
 
+      # Only after a complete build: a failed one doesn't know yet which packages it needs.
+      - name: Drop packages that are no longer used
+        if: steps.packages.outputs.new == 'true'
+        env:
+          CACHE_DIR: ${{ steps.vcpkg.outputs.cache-dir }}
+        run: python3 scripts/prune_package_cache.py "$CACHE_DIR" "build/linux-gcc-release/vcpkg_installed"
+
       # Saved even when a later package fails, so the next run continues from here.
       - name: Save built packages
         if: always() && steps.packages.outputs.new == 'true' && env.SPARK3D_SAVE_PACKAGES == 'true'
@@ -201,6 +216,9 @@ jobs:
         with:
           path: ${{ steps.vcpkg.outputs.cache-dir }}
           key: ${{ steps.vcpkg.outputs.cache-key }}
+
+      - name: Get the speech model and Renode
+        run: ./scripts/setup_tools.sh --tools speech,renode
 
       - name: Build with GCC
         run: |

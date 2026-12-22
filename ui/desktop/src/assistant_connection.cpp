@@ -1,6 +1,9 @@
 #include "assistant_connection.hpp"
 
 #include "spark3d/services/scripting/script_runner.hpp"
+#ifdef SPARK3D_HAS_MCP_BRIDGE
+#include "spark3d/services/mcp/bridge.hpp"
+#endif
 
 #ifdef SPARK3D_HAS_RECOGNITION
 #include "spark3d/recognition/feature_recognition.hpp"
@@ -105,8 +108,23 @@ bool AssistantConnection::Start(int port) {
         Stop();
         return false;
     }
+#ifdef SPARK3D_HAS_MCP_BRIDGE
+    TellBridge();
+#endif
     return true;
 }
+
+#ifdef SPARK3D_HAS_MCP_BRIDGE
+// The Claude desktop app asks for the tools when it starts, and SPARK3D can be closed then.
+void AssistantConnection::TellBridge() {
+    QJsonObject replies;
+    for (const auto* method : {"initialize", "tools/list", "prompts/list"}) {
+        const QJsonObject request{{"jsonrpc", "2.0"}, {"id", 1}, {"method", method}, {"params", QJsonObject()}};
+        replies[QLatin1String(method)] = Parse(server_->HandleJsonRpc(QJsonDocument(request).toJson(QJsonDocument::Compact).toStdString()))["result"];
+    }
+    services::mcp::WriteConnectionInfo(services::mcp::ConnectionFile(), {port_, QJsonDocument(replies).toJson(QJsonDocument::Compact).toStdString()});
+}
+#endif
 
 void AssistantConnection::Stop() {
     if (!thread_) {

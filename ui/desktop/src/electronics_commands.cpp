@@ -2,7 +2,11 @@
 
 #include "circuit_dialog.hpp"
 #include "file_path.hpp"
+#include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#ifdef SPARK3D_HAS_SIMULATION
+#include "simulation.hpp"
+#endif
 #include "wiring_dialog.hpp"
 
 #include "spark3d/document/component.hpp"
@@ -286,11 +290,25 @@ void DesktopWorkspace::OnSimulateCircuit() {
         return electronics::Serialize(system ? electronics::SetupToSave(*system, dialog.Setup()) : dialog.Setup());
     };
     const auto before = text();
+#ifdef SPARK3D_HAS_SIMULATION
+    if (!system) {
+        dialog.OfferBoardHeat();
+    }
+#endif
     dialog.exec();
     if (const auto after = text(); after != before) {
         circuitSetup_ = after;
         UpdateDocumentTitle();
     }
+#ifdef SPARK3D_HAS_SIMULATION
+    if (dialog.WantedHeat()) {
+        ParameterDialog::RunCommand(this, [this, heat = *dialog.WantedHeat()]() {
+            if (device_) {
+                simulation_->AddBoardHeat(*device_, heat);
+            }
+        });
+    }
+#endif
 }
 
 void DesktopWorkspace::OnShowDevice() {

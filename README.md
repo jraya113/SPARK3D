@@ -8,10 +8,10 @@ See [CLAUDE.md](CLAUDE.md) for mandatory engineering, architecture, and dependen
 
 These parts are built and tested, but **nothing in the app uses them yet**. Treat them as previews that can change:
 
-- `/core/electronics`: electronic devices made from KiCad circuit boards, and the simulation of their circuits with ngspice and of the programs of their microcontrollers with simavr. On Windows, simavr is built with MinGW-w64 GCC. Without it, everything else still builds.
+- `/core/electronics`: electronic devices made from KiCad circuit boards, and the simulation of their circuits with ngspice and of the programs of their microcontrollers with simavr, or with Renode for ARM and RISC-V chips. On Windows, simavr is built with MinGW-w64 GCC. Without it, everything else still builds.
 - `/core/aircraft`: airplanes and drones. It calculates the airflow around wings with flow5 and flies airplanes and drones in JSBSim. `/designs` holds five aircraft to start from.
 - `/services/ai`: client for hosted and local language models.
-- `/services/voice`: speech to text with a local `whisper.cpp` model. The Wispr Flow provider is a placeholder that does not work yet.
+- `/services/voice`: speech to text with a local `whisper.cpp` model, and the commands that people say (Manage > Voice Control). The Wispr Flow provider is a placeholder that does not work yet.
 - `/services/automation`: design rules and trade studies.
 - `/services/cloud`: file storage and key storage.
 - `/services/pdm`: the PDM vault that keeps every version of the models, its server `spark3d-pdm-server`, and the connection to it.
@@ -43,7 +43,7 @@ Download the file for your computer from the [Releases](https://github.com/jraya
 /services
   /mcp              Model Context Protocol server, for AI assistants that work on the open part
   /ai               Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) (experimental)
-  /voice            ISpeechToTextProvider (whisper.cpp; Wispr Flow is a placeholder) (experimental)
+  /voice            Speech to text (whisper.cpp; Wispr Flow is a placeholder) and spoken commands
   /automation       The commands of scripts and AI assistants, and trade studies
   /cloud            S3/MinIO storage and QtKeychain (experimental)
 /external           Git submodules ONLY for small unaltered upstream libs not in vcpkg

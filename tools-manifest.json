@@ -105,6 +105,24 @@
         }
       }
     },
+    "speech": {
+      "version": "small.en-q5_1",
+      "upstreamCommit": "5359861c739e955e79d9a303bcbc70fb988958b1",
+      "description": "Whisper speech model (English, 190 MB) that voice control uses with whisper.cpp. Shipped with the app",
+      "homepage": "https://huggingface.co/ggerganov/whisper.cpp",
+      "license": "MIT",
+      "platforms": {
+        "any": {
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en-q5_1.bin",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30"
+          },
+          "expectedSubdir": "speech",
+          "verifyFile": "ggml-small.en-q5_1.bin"
+        }
+      }
+    },
     "mesa": {
       "version": "26.2.4",
       "upstreamTag": "26.2.4",
@@ -151,6 +169,39 @@
           },
           "expectedSubdir": "oidn/2.5.1",
           "verifyFile": "oidn-2.5.1.x86_64.linux/lib/libOpenImageDenoise.so"
+        }
+      }
+    },
+    "renode": {
+      "version": "1.17.1",
+      "upstreamTag": "v1.17.1",
+      "description": "Renode, which runs the programs of ARM and RISC-V chips in circuit simulations (out-of-process)",
+      "homepage": "https://renode.io/",
+      "repository": "https://github.com/renode/renode",
+      "license": "MIT",
+      "executable": "renode",
+      "platforms": {
+        "windows-x64": {
+          "url": "https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.windows-portable.zip",
+          "archiveName": "renode-1.17.1.windows-portable.zip",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "226e7f984e9532847733ef3befe11063a225991e6ad7e7c1423d1f59edf2e744"
+          },
+          "sizeBytes": 116693370,
+          "expectedSubdir": "renode/1.17.1",
+          "verifyFile": "renode_1.17.1-portable/renode.exe"
+        },
+        "linux-x64": {
+          "url": "https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz",
+          "archiveName": "renode-1.17.1.linux-portable.tar.gz",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "ac94177678f0ad8f76f0a95bb1b8ad666b448d9a71545b1a06c80b3a847f8d9c"
+          },
+          "sizeBytes": 72753449,
+          "expectedSubdir": "renode/1.17.1",
+          "verifyFile": "renode_1.17.1-portable/renode"
         }
       }
     },

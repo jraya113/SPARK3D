@@ -94,9 +94,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::TrimMember, "Ends a member of a frame at a face of another body, or fits it around that body", "body toolBody toolFace"},
     TypeText{FeatureType::EndCap, "Closes the flat ends of a member with plates", "body faces"},
     TypeText{FeatureType::Gusset, "Stiffening plates in the corner between two flat faces", "body face toolBody toolFace"},
-    TypeText{FeatureType::Pipe, "A bent tube or welded pipes along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the standard from 0", "references toolBody edges"},
-    TypeText{FeatureType::Harness, "A bundle of wires along the lines of the sketches in references, or edges of toolBody. Its ends count from 0", "references toolBody edges"},
-    TypeText{FeatureType::MoldSplit, "The cavity and core halves of a mold around a body. axis is the way they open", "body"},
+    TypeText{FeatureType::Pipe, "A bent tube or welded pipes along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the standard from 0. Or it connects the IDs in faces, which are flat faces or round edges of any bodies, or sides such as body_1/top, and follows them when they move", "references toolBody edges faces"},
+    TypeText{FeatureType::Harness, "A bundle of wires along the lines of the sketches in references, or edges of toolBody. Its ends count from 0. Or it connects the IDs in faces, which are flat faces or round edges of any bodies, or sides such as body_1/top. Those are its first ends. connector1, connector2 and so on put a plug on an end", "references toolBody edges faces"},
+    TypeText{FeatureType::MoldSplit, "The cavity and core halves of a mold around a body. axis is the way they open. Each side face in faces has openings and gets a slide. The lines of the sketches in references, drawn where the halves meet, become the runner. They end on the part at a gate, and one end is away from it for the sprue", "body faces references"},
     TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references", "references body face toolBody toolFace"},
     TypeText{FeatureType::SheetMetalContour, "Bends an open sketch of lines and arcs into a sheet", "sketch"},
     TypeText{FeatureType::SheetMetalFold, "Bends a flat piece of a sheet along a line in a sketch", "body face sketch"},
@@ -113,7 +113,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::RuledSurface, "A surface that starts at edges of a body and runs straight from there", "body edges"},
     TypeText{FeatureType::ExtendEdges, "Makes a surface larger at some of its open edges", "body edges"},
     TypeText{FeatureType::ReplaceFace, "Moves a flat face of a solid to a surface and gives it that shape", "body face toolBody"},
-    TypeText{FeatureType::RocketNose, "Starts a model rocket with its nose cone, tip up at origin", "origin"},
+    TypeText{FeatureType::RocketNose, "Starts a model rocket with its nose cone, tip up at origin. With a body tube as toolBody it starts count equal side boosters around that tube instead: offset from the front of the tube to their tips, gap between the bodies", "origin toolBody"},
     TypeText{FeatureType::RocketTube, "A body tube behind another part of the rocket. A diameter of 0 follows that part", "toolBody"},
     TypeText{FeatureType::RocketTransition, "Changes the diameter behind another part of the rocket", "toolBody"},
     TypeText{FeatureType::RocketFins, "Equal flat fins around a body tube. For type Free, polygon holds the corners in mm: the distance from the front of the root to the tail, and out from the tube. The first and the last one lie on the tube", "toolBody polygon"},
@@ -231,11 +231,11 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 25> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 26> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
-                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage};
+                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage, param::kStaysOn};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 
@@ -499,6 +499,22 @@ std::string FindFace(const std::string& body, const std::string& name, const ICo
     return best->id;
 }
 
+namespace {
+
+/// A place that a route connects: the ID of a face or edge of any body, or a body and a side such as "body_1/top".
+std::string FindPlace(const std::string& name, const ICommandSession& session) {
+    const auto slash = name.find('/');
+    if (slash == std::string::npos) {
+        throw ApiError("'" + name + "' does not say which body it is on. Use an ID such as body_1/face/2, or body_1/top");
+    }
+    const std::string rest = name.substr(slash + 1);
+    const std::string body = FindBody(name.substr(0, slash), session);
+    const std::string face = FindFace(body, rest, session);
+    return face == rest ? body + "/" + rest : face;
+}
+
+} // namespace
+
 json FeatureToJson(const FeatureNode& f, bool withGeometry) {
     json j{{"id", f.id}, {"type", FeatureTypeName(f.type)}};
     const auto text = [&](const char* key, const std::string& value) {
@@ -605,8 +621,9 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
             f.targetFaceId = faceOf(f.targetBodyId, TextIn(value, key));
         } else if (key == "faces") {
             f.targetFaceIds.clear();
+            const bool connects = f.type == document::FeatureType::Pipe || f.type == document::FeatureType::Harness;
             for (const auto& name : TextsIn(value, key)) {
-                f.targetFaceIds.push_back(faceOf(f.targetBodyId, name));
+                f.targetFaceIds.push_back(connects ? FindPlace(name, session) : faceOf(f.targetBodyId, name));
             }
         } else if (key == "edges") {
             f.targetEdgeIds = TextsIn(value, key);

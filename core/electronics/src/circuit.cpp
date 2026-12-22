@@ -233,14 +233,15 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
                 out.leftOut.push_back({component.reference, "It has no program yet. Choose one to simulate it"});
                 continue;
             }
-            auto program = ReadIntelHex(firmware->hex);
-            if (!program) {
+            const std::string chip = *ChipOf(component);
+            if (const auto program = ReadProgramFile(firmware->hex, chip); !program) {
                 return Res::Failure(component.reference + ": " + program.error);
             }
-            if (!(firmware->hertz >= 1e4) || firmware->hertz > 4e7) {
-                return Res::Failure("The clock of " + component.reference + " must be between 0.01 and 40 MHz");
+            if (!(firmware->hertz >= 1e4) || firmware->hertz > MostHertz(chip)) {
+                return Res::Failure("The clock of " + component.reference + " must be between 0.01 and " +
+                                    std::to_string(std::lround(MostHertz(chip) / 1e6)) + " MHz");
             }
-            AddController(out, component, *firmware, std::move(program.value), ++id, pinCount, node);
+            AddController(out, component, *firmware, ++id, pinCount, node);
             continue;
         }
         if (IsProgramDisplay(component)) {
@@ -298,6 +299,7 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
         part.minus = from;
         part.current = name + "#branch";
         part.currentSign = -1.0;
+        part.power = CircuitPart::Power::Delivered;
         out.parts.push_back(std::move(part));
     }
 
@@ -310,7 +312,14 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
     out.netlist.push_back(".save " + Join(saved, " "));
     // Beside a program, short steps follow its pins closely. Long times get longer steps, so the
     // number of steps and the memory for them stay limited.
-    const double step = out.controllers.empty() ? setup.seconds / 1000.0 : std::max(1e-6, setup.seconds / 200000.0);
+    double step = out.controllers.empty() ? setup.seconds / 1000.0 : std::max(1e-6, setup.seconds / 200000.0);
+    if (std::ranges::any_of(out.controllers, [](const Controller& c) { return !c.hex.empty(); })) {
+        // Each exchange with Renode takes about a millisecond.
+        step = std::max(5e-6, setup.seconds / 10000.0);
+        for (auto& controller : out.controllers) {
+            controller.interval = step;
+        }
+    }
     out.netlist.push_back(".tran " + rise + " " + SpiceNumber(setup.seconds) + " 0 " + SpiceNumber(std::min(step, setup.seconds / 1000.0)));
     out.netlist.emplace_back(".end");
     return Res::Success(std::move(out));

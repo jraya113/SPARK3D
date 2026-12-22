@@ -4,6 +4,7 @@
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/rocketry/materials.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QHBoxLayout>
@@ -58,7 +59,7 @@ std::vector<kernel::Vec2> CornersOf(const QTableWidget* table) {
 
 } // namespace
 
-PickField* FeatureForm::Joins(const QString& label, const QString& request, bool onTube) {
+PickField* FeatureForm::Joins(const QString& label, const QString& request, bool onTube, bool onRocketOnly) {
     auto* body = Pick("joins", label, request, {Kind::Body});
     const auto features = workspace_.session_.ListFeatures();
     if (!start_.toolBodyId.empty()) {
@@ -67,7 +68,7 @@ PickField* FeatureForm::Joins(const QString& label, const QString& request, bool
         // The last part that this one fits on
         for (auto f = features.rbegin(); f != features.rend(); ++f) {
             const auto joint = document::RocketJointOf(features, f->outputBodyId);
-            if (joint && (onTube ? joint->isTube : joint->isLast)) {
+            if (joint && (onTube ? joint->isTube : joint->isLast) && !(onRocketOnly && joint->isBeside)) {
                 Fill(body, Kind::Body, {}, {f->outputBodyId});
                 break;
             }
@@ -185,24 +186,45 @@ void FeatureForm::RocketProfile(NoseShape fallback) {
     });
 }
 
+void FeatureForm::SidePlace(PickField* tube) {
+    const auto joint = JointOf(tube);
+    Number(param::kCount, "count", Tr("Number around the rocket:"), Unit::Count, 2.0, 2.0, 8.0);
+    Length(param::kOffset, "offset", Tr("Tips behind the tube's front:"), joint ? Rounded(0.4 * joint->length) : 0.0,
+           -kReach)->setToolTip(Tr("Distance from the front of the tube to the tips of the side boosters"));
+    Length(param::kGap, "gap", Tr("Gap between the bodies:"), 0.0, 0.0);
+    Angle(param::kTurnDeg, "turn", Tr("Turn by:"), 0.0);
+    Check(param::kStaysOn, "staysOn", Tr("Stay on the rocket (pods)"))
+        ->setToolTip(Tr("Otherwise they drop off after their motors have burnt out"));
+}
+
 void FeatureForm::RocketNose() {
-    if (IsNew() && !workspace_.session_.ListBodies().empty()) {
+    const bool isBeside = !start_.toolBodyId.empty() || start_.parameters.contains(param::kCount);
+    PickField* tube = isBeside ? Joins(Tr("Beside:"), Tr("Select the body tube that carries the side boosters"), true, true)
+                               : nullptr;
+    const auto carrier = tube ? JointOf(tube) : std::nullopt;
+    if (tube) {
+        SidePlace(tube);
+    } else if (IsNew() && !workspace_.session_.ListBodies().empty()) {
         start_.origin = workspace_.FreeSpot(20.0);
     }
     ReadyPart(rocketry::CatalogKind::Nose);
     RocketProfile(NoseShape::Ogive);
-    Positive(param::kDiameter, "diameter", Tr("Diameter:"), 25.0);
-    Positive(param::kLength, "length", Tr("Length:"), 80.0);
+    const double size = carrier ? Rounded(0.8 * carrier->aftDiameter) : 25.0;
+    Positive(param::kDiameter, "diameter", Tr("Diameter:"), size);
+    Positive(param::kLength, "length", Tr("Length:"), carrier ? Rounded(2.0 * size) : 80.0);
     Length(param::kThickness, "thickness", Tr("Wall (0 is solid):"), 1.5, 0.0);
     auto* shoulder = Length(param::kShoulderLength, "shoulderLength", Tr("Shoulder length (0 is none):"), 15.0, 0.0);
     auto* fit = Positive(param::kFitWall, "fitWall", Tr("Wall of the tube it fits in:"), 0.5);
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kPolystyrene);
     RocketWeight(true);
+    OnChange([=, this]() { panel_.SetShown(fit, shoulder->value() > 0.0); });
+    if (tube) {
+        return;
+    }
     auto* x = panel_.AddLength(QStringLiteral("x"), Tr("Tip at X:"), start_.origin.x, -kReach, kReach);
     auto* y = panel_.AddLength(QStringLiteral("y"), Tr("Y:"), start_.origin.y, -kReach, kReach);
     auto* z = panel_.AddLength(QStringLiteral("z"), Tr("Z:"), start_.origin.z, -kReach, kReach);
     OnRead([=](FeatureNode& f) { f.origin = {x->value(), y->value(), z->value()}; });
-    OnChange([=, this]() { panel_.SetShown(fit, shoulder->value() > 0.0); });
 }
 
 void FeatureForm::RocketTube() {
@@ -332,14 +354,19 @@ void FeatureForm::RocketFins() {
 }
 
 void FeatureForm::RocketMotorMount() {
-    Joins(Tr("In:"), Tr("Select the body tube around the motor mount"), true);
+    const auto joint = JointOf(Joins(Tr("In:"), Tr("Select the body tube around the motor mount"), true));
     auto* motor = panel_.AddChoice(QStringLiteral("motorSize"), Tr("For motors of:"), {});
     constexpr double kPlay = 0.2; // So that the motor slides in
+    constexpr double kWall = 0.5;
+    double usual = 18.0; // Or the largest one below it that fits
+    if (joint && usual + kPlay + 2.0 * kWall > joint->innerDiameter) {
+        usual = 13.0;
+    }
     for (const double size : {13.0, 18.0, 24.0, 29.0, 38.0, 54.0, 75.0, 98.0}) {
         motor->addItem(Tr("%1 mm").arg(size), size + kPlay);
     }
     motor->addItem(Tr("Another size"), 0.0);
-    auto* inner = Positive(param::kInnerDiameter, "innerDiameter", Tr("Inside diameter:"), 18.0 + kPlay);
+    auto* inner = Positive(param::kInnerDiameter, "innerDiameter", Tr("Inside diameter:"), usual + kPlay);
     const auto show = [motor, inner]() {
         int index = motor->count() - 1;
         for (int i = 0; i + 1 < motor->count(); ++i) {
@@ -358,7 +385,7 @@ void FeatureForm::RocketMotorMount() {
     });
     connect(inner, &QDoubleSpinBox::valueChanged, motor, show);
     Number(param::kMotorTubes, "motorTubes", Tr("Motors side by side:"), Unit::Count, 1.0, 1.0, 7.0);
-    Positive(param::kThickness, "thickness", Tr("Wall:"), 0.5);
+    Positive(param::kThickness, "thickness", Tr("Wall:"), kWall);
     Positive(param::kLength, "length", Tr("Length:"), 70.0);
     Length(param::kOffset, "offset", Tr("Distance from the back of the tube:"), 0.0);
     Length(param::kOverhang, "overhang", Tr("Motor sticks out by:"), 5.0);

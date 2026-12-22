@@ -1,20 +1,31 @@
 # SPARK3D user manual {#start}
 
-SPARK3D is a 3D modeling program for parts, assemblies and sheet metal. You draw a sketch, turn it into a solid, refine it, and save or export the result.
+SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-All lengths are in millimetres and all angles in degrees.
+New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
+
+Lengths are in millimeters and angles in degrees, unless a field shows another unit.
 
 **Find help while you work:** rest the mouse on an icon to see what it does, then click **Open in the manual** for more. In Tablet mode, press and hold an icon. **F1** opens this manual, at the command whose description is showing.
 
 ## Getting started
 
-### Start the program on Windows
+### Start the program {#start-program}
+
+**On Windows 10 or 11:**
 
 1. Unpack the whole SPARK3D zip file into a folder. The program needs the files next to it.
 2. Open `SPARK3D.exe` in that folder.
 3. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the free [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for X64, then open SPARK3D again.
+4. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed.
 
-SPARK3D opens with a sample block of 100 × 60 × 40 mm that you can practice on. It is not counted as unsaved work.
+**On Linux:** unpack the `.tar.gz` file and start `bin/SPARK3D`. It needs Ubuntu 24.04 or a system at least as new.
+
+**On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
+
+**On an iPad:** it needs iPadOS 17 or newer. The app file is not signed, so a program such as Sideloadly has to sign it with your Apple account while it installs the app. With a free account, this has to be repeated every 7 days.
+
+On a computer, SPARK3D opens with a sample block of 100 × 60 × 40 mm that you can practice on. It is not counted as unsaved work.
 
 ### Make your first part {#first-part}
 
@@ -48,11 +59,35 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
 | Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
 | File | New, Open, Save, Export and Parameters |
-| Ribbon | All commands, grouped in tabs. In a narrow window, some groups fold into one button |
+| Ribbon | All commands, grouped in [tabs](#tabs). In a narrow window, some groups fold into one button |
 | Model browser (left) | The bodies, the origin planes and the history of features |
 | 3D view (center) | Your model, with the view cube and the navigation buttons at the right |
 | Tabs below the 3D view | **Home** shows recent files. The other tab is your document |
 | Status bar (bottom) | What the last command did, or why it was refused |
+
+### Find the right tab {#tabs}
+
+| Tab | Use it to |
+| --- | --- |
+| [3D Model](#modeling) | Make solids, surfaces and freeform shapes, and change them |
+| [Sketch](#sketching) | Draw the flat outlines that solids are made from |
+| [Sheet Metal](#sheet-metal) | Fold and unfold sheets, and get the flat pattern |
+| [Assemble](#assemblies) | Put saved parts together, connect them and move them |
+| [Design](#design) | Add frames, pipes, gears, shafts, springs, bolted joints and molds |
+| [Rocket](#rockets) | Design a model rocket and calculate its flight |
+| [Inspect](#checks) | Measure, and check walls, draft and surfaces |
+| [Annotate](#annotate) | Write sizes, tolerances and weld symbols on the model |
+| [Manage](#manage) | Set parameters, materials and versions, write rules and scripts, and work by voice or with an AI program |
+| [View](#view-tab) | Change how the model and the window look |
+| [Simulate](#simulate) | Calculate stress, vibration, heat and flow |
+| [Electronics](#electronics) | Open circuit boards from KiCad and simulate them |
+| [Aircraft](#aircraft) | Design drones and airplanes and fly them |
+| [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists |
+| [Render](#render) | Make photorealistic pictures |
+| [Presentation](#presentation) | Make assembly instructions and videos |
+| [PDM](#pdm) | Keep every version of your models in a vault, alone or with a team |
+
+The **File** button opens, saves, imports and exports. See [Files](#files).
 
 ### Move around the model {#navigate}
 
@@ -819,6 +854,8 @@ You can also double-click the feature in the model browser.
 
 ## Manage tab {#manage}
 
+This tab holds what steers the whole document: its parameters and versions, its [materials](#materialsButton), rules and scripts, and import and export.
+
 #### Parameters {#parametersButton propertiesAction icon=parameters}
 
 Opens the table of named values. Number fields and sketch dimensions can use them.
@@ -947,16 +984,58 @@ Lets an AI program on your computer look at the open part, build features, and r
 SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude. What that program does with your part, and what it costs, is up to its maker.
 
 1. Click **AI Assistant** and then **Turn On**.
-2. Add the address to your AI program as an MCP server of the type HTTP. In Claude Code, the command is `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
-3. Ask for what you need, such as "Add a 6 mm hole in each corner of the plate".
+2. Connect your AI program. This is needed only once:
+   - **Claude desktop app**: Click **Add to Claude...** and then **Install** in the window that Claude opens. If nothing opens, start Claude, go to its settings for extensions, and drag the file `SPARK3D.mcpb` from the SPARK3D folder into them.
+   - **Claude Code**: Run `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
+   - **Other programs**: Add the address as an MCP server of the type HTTP.
+3. Ask for what you need in your AI program, such as "Build a 60 mm wide L bracket with two 6 mm holes in each leg" or "Add a 6 mm hole in each corner of the plate". The part grows in SPARK3D while the assistant works.
 
 To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant first tries [Find Features](#findFeaturesButton), which replaces the import when it explains the whole shape. Otherwise it measures the part, makes a second body beside it, and compares both until they match. In that case the original stays, so check the result against it before you delete it.
 
 - Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it.
 - The assistant has to wait while you have a sketch, a command or a window open.
-- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is always off when SPARK3D starts.
+- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is off when SPARK3D starts, unless **Turn on when SPARK3D starts** is set.
 - If another program uses the port, choose another number.
+
+#### Voice Control {#voiceButton icon=voice}
+
+Builds the part from what you say, one command after another.
+
+The words are recognized on your computer, so no sound leaves it, and it works without internet. It understands English.
+
+1. Click **Voice Control** and then **Listen**.
+2. Say a command and pause. The window shows what was heard and what was done, usually after two or three seconds.
+3. Go on with the next command. Click **Stop Listening** or say "stop listening" to end.
+
+A small part from start to finish:
+
+- "Start a sketch on the X-Z plane"
+- "Rectangle 60 by 40"
+- "Circle, diameter 12, at 15, 0"
+- "Extrude 10 millimeters"
+- "Chamfer the front edges 1 millimeter"
+- "Hole 6 at minus 10, 5"
+
+You can also say several commands at once, such as "Sketch on the top face, circle diameter 20, then extrude 5". When one of them does not work, the rest is left out.
+
+| To | Say |
+| --- | --- |
+| Draw | "Square 30", "Slot 40 by 8", "Hexagon, 20 across flats", "Line from 0, 0 to 40, 0", "Line 20 up", "Close the shape" |
+| Build | "Cut 5 deep", "Cut through all", "Revolve 360 degrees", "Box 40 by 30 by 10", "Cylinder, diameter 20, height 40" |
+| Change edges and walls | "Fillet all edges 2", "Fillet the vertical edges 3", "Shell 2, open at the top", "Pull the top face 5" |
+| Repeat the last feature | "Circular pattern, 6 copies around Z", "Rectangular pattern 3 by 2, spacing 20 by 15", "Mirror on the YZ plane" |
+| Correct | "Undo", "Delete that", "Delete fillet 1", "Change the diameter of hole 1 to 8", "Set width to 60" |
+| Start over | "New part" |
+| Look around | "Front view", "Home view", "Zoom all", "Select the top face" |
+
+- The list in the window has more examples. Double-click one to put it into the field at the bottom, where you can also type commands.
+- Any other button of the ribbon opens when you say its name, such as "Materials". Say "OK" or "Cancel" to close its panel.
+- Sizes are in millimeters unless you say another unit, such as "2 inches".
+- In a sketch, places count from its middle, first to the right and then up. A hole counts from the middle of the face. It goes into the selected face, the one you name ("in the top face"), or else the largest flat side.
+- "Fillet 2" without saying which edges takes the edges that are selected.
+- The microphone is only on while the button says **Stop Listening**. Closing the window turns it off.
+- For work that is easier to describe as a whole, use the [AI Assistant](#assistantButton).
 
 #### Import {#importButton importAction file.import icon=import-model}
 
@@ -998,6 +1077,8 @@ Saves all bodies as a STEP file, which other CAD programs can open.
 The sizes, tolerances and other [annotations on the model](#annotations-step) are in the file, too.
 
 ## Material and checks {#checks}
+
+The material of the document decides its mass. The commands in the **Inspect** tab measure and check the model without changing it.
 
 #### Material {#materialChoice icon=material}
 
@@ -1380,6 +1461,8 @@ Commands in the **Design** tab make standard machine parts from a few numbers. E
 
 A part can stand anywhere, or on a face. Select a face before you start: a part on a flat face stands upright on it, and a part on a round face uses its axis. A gear or bearing on a shaft takes its bore from the shaft.
 
+![The Gears panel, with fields for the module and the number of teeth, and a preview of two gears that run together.](images/gears.png)
+
 #### Bolted Joint {#boltedJointButton design.bolts icon=bolted-joint}
 
 Adds bolts with nuts and washers, and drills the holes for them through every body in one step.
@@ -1439,6 +1522,15 @@ Runs a bent tube, or welded pipes with elbows and flanges, along the lines of sk
 
 Corners are rounded by themselves, so draw them sharp. A line that ends on the side of another one makes a branch.
 
+To connect two parts, set **Along** to **From one part to another** and select where the pipe starts and ends under **Places**: the round edge of an opening, or a flat face. The pipe leaves each place straight and finds a way with few bends.
+
+- **Way** runs it along the axes of the model, or straight across.
+- **Straight ends** sets how far it goes before the first bend. With 0 it takes what the bends need.
+- **Reach into the parts** pushes both ends into the openings.
+- For a certain way, or for branches to more places, also draw it as a sketch between the parts and check that sketch. Each place joins the nearest open end.
+
+When a part moves in the assembly, the pipe follows as soon as you let go of the part. The pipe doesn't keep clear of parts that stand in its way.
+
 #### Harness {#harnessButton design.harness icon=harness}
 
 Runs a bundle of wires along the lines of sketches or the edges of a body, and gives the length of each wire.
@@ -1446,8 +1538,13 @@ Runs a bundle of wires along the lines of sketches or the edges of a body, and g
 1. Draw the route as lines and arcs, with a line for each branch.
 2. Set the number of **Wires**. Choose a wire in **Show wire**, then the ends it connects and its copper area. The ends are listed with their position.
 3. Set the **Thickness of the sleeve** and the **Extra length** that each wire needs for its connectors.
+4. Choose an end in **Show end** and its **Connector**: one row, two rows or round. **Distance of the contacts** is for all of them.
 
-The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire. Connectors are not added.
+A cable can also run from one part to another and follow them, in the same way as a [pipe](#pipeButton). The places you select are then the first ends in the list.
+
+The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire, and the connectors.
+
+A connector gets a place for each wire that ends there. It is a plain body with about the size of a real plug, not the model of a certain product. Its front is at the end of the route, so the cable needs a straight part of about 14 mm there for contacts at 2.54 mm.
 
 #### Mold {#moldButton design.mold icon=mold}
 
@@ -1456,9 +1553,11 @@ Makes the two halves of a mold around a part: the cavity and the core.
 1. Check the part with **Draft Analysis** first. A part with an undercut cannot be molded in two halves.
 2. Select the part and the direction in which the mold opens.
 3. Give the size of the block as distances from the part, and the **Shrinkage** of the plastic. The mold is made larger by that much.
-4. Use **Show opened by** to see into the halves.
+4. Openings in the side of the part need slides, which leave sideways before the mold opens. Select the flat side faces with such openings under **Slides**. Each face gives one slide, which is wider than its openings by the amount you set.
+5. For the runner, draw straight lines where the two halves meet, before you use Mold, and choose that sketch in **Runner along**. A line that ends on the part gets a gate there. One end has to be away from the part: the sprue goes there, out through the cavity.
+6. Use **Show opened by** to see into the halves. The slides move out as well.
 
-The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. Runners, cooling and ejector pins are not made. Draw them with the usual commands.
+The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Cooling and ejector pins are not made. Draw them with the usual commands.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 
@@ -1497,12 +1596,15 @@ Designs model rockets and high-power hobby rockets that fly on commercial motors
 
 Every part has a material, which gives its weight. If you have weighed the real part, enter that in **Measured weight**, and it counts instead.
 
+![A rocket with three fins. The Rocket Flight panel at the right shows its motor, weight, stability, height and landing speed.](images/rocket.png)
+
 **Choose Ready Part** fills in the sizes and the weight of a part that is sold, from the OpenRocket parts database. It is in the panels of nose cones, tubes, transitions, launch lugs and parachutes. Search for a maker, a number or a tube size such as `BT-50`.
 
 **File > Open** also reads designs made in OpenRocket (`.ork`), with their parts, stages, weights, launch site and motors. A message lists what SPARK3D can't take over:
 
 - A stage without a motor stays with the stage next to it. Each stage has one motor, or one group of up to seven equal motors.
-- Pods and side boosters are left out. Fins made of tubes, streamers and rail buttons count with their weight only.
+- Pods and side boosters need a nose cone and at least two of them. Others count with their weight only.
+- Fins made of tubes, streamers and rail buttons count with their weight only.
 - Tilted fins become straight.
 - A motor that is not in the list of SPARK3D has to be chosen again.
 
@@ -1527,6 +1629,14 @@ For a rocket with several stages, turn on **Starts a stage that drops off** for 
 #### Transition {#rocketTransitionButton rocket.transition icon=rocket-transition}
 
 Changes the diameter between two tubes, or narrows the tail as a boattail.
+
+#### Side Boosters {#sideBoostersButton rocket.sides icon=side-boosters}
+
+Starts two to eight equal small rockets around a tube, which burn together with it and can drop off in flight.
+
+The panel makes their nose cones. Then add tubes, fins, a motor mount and a parachute as for any rocket: select a part of one side booster first, and the part appears on all of them. **Tips behind the tube's front** sets how far down they sit. A fin with **Turn by** 0 points away from the rocket.
+
+They drop off after their motors have burnt out. Turn on **Stay on the rocket** for pods that never drop off. Give them their motor in **Rocket Flight**. Without one they stay on.
 
 ### Attach
 
@@ -1566,14 +1676,16 @@ Opens a panel with the weight, the stability and the expected flight. It follows
 
 **Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
 
-A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first.
+A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first. Side boosters are in the same list. All motors of a group are equal. They light with the stage that carries them, or later if you enter a delay.
 
 - **Stability:** how far the pressure point lies behind the balance point, in body diameters. Aim for 1 to 2. Below 0 the rocket tumbles.
+- **Fins flutter at:** the speed at which the weakest fins start to swing by themselves and break. The panel warns above 80 % of it. Thicker, shorter or stiffer fins stand more. It is an estimate from a NASA report for fins that are glued on firmly.
 - **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
 - **Best ejection delay:** the seconds from burnout to the highest point.
 - **Height:** an estimate for a straight flight without wind.
+- **Stages:** when and how high each stage drops off, and the stability of what is left. The same goes for side boosters. What drops off is not followed to the ground.
 
-- **Stages:** when and how high each stage drops off, and the stability of what is left. What drops off is not followed to the ground.
+**Check Fin Strength** prepares a stress study of one fin in the Simulate tab. The fin is held at its root and pushed from the side by the air at the highest speed, which comes at an angle of 5°, as in a strong gust. Press **Simulate** to see how far it bends and how close the stress comes to the strength. Wood is taken as equally stiff in all directions, with the grain along the height of the fin. If the material has no known stiffness, choose one first.
 
 **Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
 
@@ -1830,6 +1942,14 @@ Type its temperature and how well it carries heat away: about 5 to 25 W/(m²K) f
 
 Makes heat evenly inside the whole body, as electric current does. The size is the total in watts.
 
+#### Heat Spot {#heatSpotLoadButton icon=heat-spot}
+
+Sends heat into a round spot of a face, as a part that is mounted there does. The size is in watts.
+
+Pick the face, and enter the diameter of the spot and where its middle is. After **Simulate**, the model browser shows the highest temperature in each spot, and the report lists them.
+
+For a circuit board, [Simulate Circuit](#simulateCircuitButton) can add a spot for every component.
+
 #### Wind {#windButton icon=flow-wind}
 
 Lets a gas or a liquid flow around the body. For flow studies.
@@ -1871,6 +1991,8 @@ Sets the size of the small elements that the body is divided into.
 SPARK3D chooses one that fits the body. Smaller elements give more exact results and take longer.
 
 To see whether the elements are small enough, halve their size and simulate again. When the result hardly changes, they are.
+
+**Leave out holes up to** fills round holes and slots up to this size for the calculation, because hundreds of small holes take very long. The model itself stays as it is. Keep the holes where the stress around them matters.
 
 #### Local Size {#localSizeButton icon=mesh-local}
 
@@ -1918,7 +2040,7 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 ## Electronics tab {#electronics}
 
-An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from www.kicad.org, and open the board here. SPARK3D needs KiCad 7 or newer on this computer.
+An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer.
 
 #### Open Board {#openKicadBoardButton icon=circuit-board}
 
@@ -1970,14 +2092,37 @@ A servo turns to the angle that the length of its pulses asks for. The current i
 
 Text and OLED displays need a microcontroller with a program. I2C works on the I2C pins of the chip. The usual addresses are 0x27 for text and 0x3C for OLED, and another one can be in the value, such as `LCD1602 I2C 0x3F`. Characters that a program draws itself appear as ▒.
 
-**Programs of microcontrollers:** a board with an AVR microcontroller, such as an ATmega328P or ATtiny85, or with an Arduino Uno, Nano, Mini or Mega can run its real program in the simulation:
+**Programs of microcontrollers:** a board with one of these microcontrollers can run its real program in the simulation:
 
-1. Make the compiled program, a `.hex` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name.
+| Chip or board | Works with the circuit | Needs |
+|---|---|---|
+| AVR, such as an ATmega328P or ATtiny85, and the Arduino Uno, Nano, Mini and Mega | Pins, PWM, analog inputs, serial port, displays | Nothing else |
+| STM32 F0, F1, F4, F7 and G0, and boards such as the Blue Pill and Black Pill | Pins, PWM, analog inputs, serial ports | Renode |
+| nRF52840 and FE310 | Pins and serial ports | Renode |
+
+Chips with Wi-Fi such as the ESP32, and the RP2040 of the Raspberry Pi Pico, can't run a program.
+
+1. Make the compiled program, a `.hex` or `.elf` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name. STM32CubeIDE and PlatformIO put an `.elf` file into the folder of the build.
 2. Click **Choose…** beside the chip and choose the file.
 3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
 4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
 
 The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
+
+**Renode** is a free program that runs the programs of ARM and RISC-V chips. When a board needs it and SPARK3D can't find it, the window says so:
+
+1. Click **Download Renode**. Take the file with `windows-portable` or `linux-portable` in its name, and unpack it.
+2. Click **Choose Folder…** and choose the unpacked folder. SPARK3D remembers it.
+
+These simulations are slow: a hundredth of a second of the circuit takes some seconds. The clock beside the chip must be the one that the program sets, for example 72 MHz for most programs of a Blue Pill. SPARK3D and the chip exchange the state of their pins up to 10,000 times in one simulation and never more often than every 5 microseconds, so shorter pulses are lost. Simulate a shorter time to see fast signals better. Conversions of analog values with DMA or interrupts don't work on the F1, F4 and F7.
+
+**How warm the board gets:** after a simulation, click **Board Heat…** to make a heat study of the board. It has a [Heat Spot](#heatSpotLoadButton) below each component, with the average power that the component turned into heat.
+
+1. Enter the temperature of the air, how well it cools, and how much copper the board has. About 10 W/(m²K) is right for still air, and 25 to 50 for a small fan.
+2. Click **OK**, then **Simulate** in the Simulate tab.
+3. The colors show the temperature of the board, and the model browser shows it for each component. Double-click a component there to change its power.
+
+The heat of a chip is what the other parts leave of the power from the supplies. If there are several such chips, SPARK3D shares that heat equally among them and says so. All heat goes into the board, and the components themselves are not cooled by the air, so the real board is usually a little cooler. The inside of a component is hotter than the board below it: its data sheet says by how much for each watt. The copper is spread evenly over the board, so wide copper areas below a hot part cool better than shown. Holes of up to 2 mm are left out, which [Mesh Settings](#meshSettingsButton) can change. The heat of motors is left out, and so are devices in an assembly. Simulate a time that is typical for the device, because the study uses the average power and shows the temperatures after they have settled.
 
 The ground, the voltages, the switches, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
 
@@ -1985,7 +2130,7 @@ The ground, the voltages, the switches, the time and the programs are saved in t
 
 Connects the electronic devices of an assembly with wires, so that they can be simulated together.
 
-1. Save each device in a document of its own, and place them in an assembly with **Place Component**.
+1. Save each device in a document of its own, and place them in an assembly with [Place](#placeButton).
 2. Click **Wiring**, then **Add Wire**, and choose the two pins. **Connect Pin by Pin** joins two plugs with one wire for each pin number.
 3. Choose the cross-section of the copper and enter the length. SPARK3D suggests a length from the distance between the plugs. If the wire runs in a [Harness](#harnessButton), choose it under **Runs in**, and the length and the cross-section come from there.
 4. Click **OK**, then **Simulate Circuit**.
@@ -2081,6 +2226,8 @@ The propellers do not turn in the picture. The winged drone Peregrine only hover
 ## Drawing tab {#drawings}
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.
+
+![A sheet with three views and an isometric view of the plate, and a title block in the lower right corner.](images/drawing-sheet.png)
 
 To make a drawing:
 
@@ -2575,7 +2722,7 @@ The versions in between stay in the vault.
 
 ## Files {#files}
 
-SPARK3D documents end in `.spark3d`. They keep the feature history, sketches, parameters, material and drawing. SPARK3D holds one document at a time.
+SPARK3D documents end in `.spark3d`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. SPARK3D holds one document at a time.
 
 #### File menu {#fileButton tablet.file icon=folder}
 
@@ -2696,6 +2843,14 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 
 The tools work as in Desktop mode.
 
+### What is only in Desktop mode {#tablet-differences}
+
+- The [Simulate tab](#simulate).
+- The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
+- [Rocket Flight](#rocketFlightButton), and **Fly** in the [Aircraft tab](#aircraft). Making rockets, and making and analyzing aircraft, works in Tablet mode.
+
+On a Windows tablet or a laptop, tap **Desktop** to use them.
+
 ### Make a drawing {#tablet-drawing}
 
 1. Tap **Drawing**, then **Base View**, and choose the side of the model.
@@ -2752,7 +2907,9 @@ Goes back to the model. The drawing stays in the document.
 
 #### Add {#tablet.add icon=insert}
 
-Holds the box, cylinder, sphere, component and fastener.
+Holds ready shapes and parts, from a box to gears and rocket parts.
+
+It has the box, cylinder and sphere, freeform shapes, placed components, standard parts, and the parts of the [Design](#design) and [Rocket](#rockets) tabs.
 
 #### Construct menu {#tablet.construct icon=construct}
 
@@ -2768,7 +2925,7 @@ Holds the main modeling commands, such as Extrude, Revolve and Hole, and **Find 
 
 #### More {#tablet.more icon=more}
 
-Holds everything else: assembly, sheet metal, surfaces, parameters and more.
+Holds everything else, in one group for each desktop tab: assembly, sheet metal, surfaces, annotations, parameters, electronics, aircraft and more.
 
 #### Items {#tablet.items icon=items}
 
@@ -2938,6 +3095,12 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | New features appear in the middle of the history | Right-click **End of Part** and choose **Move to the End** |
 | “Pick a straight edge where the sheet ends” | A fold needs a straight edge between the large face of a sheet and its narrow side. An edge that already has a fold does not work |
 | “Part of the body is not a sheet of the same thickness” | Remove what is not sheet metal, such as a block or a rib, before you unfold the part |
+| “Opening a KiCad board needs KiCad 7 or newer” | Install KiCad from [kicad.org](https://www.kicad.org), then open the board again |
+| “OpenFOAM, which calculates flows, is not installed” | Install it as described in [New Study](#newStudyButton) |
+| Simulate says that the body is not held | Add a **Fixed** support, or other supports that stop it from moving and turning in every direction |
+| A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts** |
+| An imported mesh cannot be drilled or cut | Use [Convert to Solid](#meshToSolidButton) first |
+| “No microphone was found” | Connect one, or type the commands into the field at the bottom of the Voice Control window |
 | “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update SPARK3D |
 
 ## What SPARK3D cannot do yet {#limits}
@@ -2949,7 +3112,10 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Add center lines by hand, or put a shaded view on a drawing.
-- Model the threads of bolts, or make bolts in inch sizes in a bolted joint.
-- Simulate how air or water flows, several bodies that touch each other, or large bending. The tablet cannot simulate yet.
+- Model the threads of bolts and screws.
+- Simulate several bodies that touch each other, or large bending.
+- Calculate flows that change over time, or gases faster than about 100 m/s.
+- Simulate in Tablet mode, on Android or on an iPad.
+- Change a model on a phone.
 - Undo a change after you open or start another document.
 - Use a PDM vault on a tablet or phone, rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.

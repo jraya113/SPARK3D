@@ -158,7 +158,25 @@ if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
         src/assistant_connection.hpp
         src/assistant_window.cpp
     )
-    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>)
+    if(TARGET spark3d::mcp_bridge)
+        target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MCP_BRIDGE=1)
+    endif()
+endif()
+
+if(TARGET spark3d::voice AND TARGET spark3d::automation AND TARGET spark3d::sketch AND NOT SPARK3D_MOBILE)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_VOICE=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/voice_commands.cpp
+        src/voice_control.hpp
+        src/voice_window.cpp
+    )
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::voice spark3d::automation nlohmann_json::nlohmann_json)
+    if(TARGET Qt6::Multimedia)
+        target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MICROPHONE=1)
+        target_sources(spark3d_ui_desktop PRIVATE src/voice_listener.cpp src/voice_listener.hpp)
+        target_link_libraries(spark3d_ui_desktop PRIVATE Qt6::Multimedia)
+    endif()
 endif()
 
 if(TARGET spark3d::pdm)
@@ -228,6 +246,7 @@ if(TARGET spark3d::simulation_run)
     target_sources(spark3d_ui_desktop PRIVATE
         src/simulation.cpp
         src/simulation.hpp
+        src/simulation_board.cpp
         src/simulation_panels.cpp
         src/simulation_view.cpp
     )

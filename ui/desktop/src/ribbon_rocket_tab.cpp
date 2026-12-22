@@ -7,11 +7,15 @@
 #include "aircraft.hpp"
 #include "flight_player.hpp"
 #endif
+#ifdef SPARK3D_HAS_SIMULATION
+#include "simulation.hpp"
+#endif
 
 #include <QDockWidget>
 #include <QTabWidget>
 #include <QToolButton>
 
+#include <algorithm>
 #include <cmath>
 
 namespace spark3d::ui::desktop {
@@ -25,7 +29,9 @@ void DesktopWorkspace::BuildRocketTab() {
               {large(CommandItem("noseConeButton", tr("Nose\nCone"), "rocket.nose", tr("Starts a rocket with its nose cone"))),
                large(CommandItem("bodyTubeButton", tr("Body\nTube"), "rocket.tube", tr("Adds a tube behind the last part"))),
                large(CommandItem("rocketTransitionButton", tr("Transition"), "rocket.transition",
-                                 tr("Changes the diameter between two tubes, or narrows the tail")))}},
+                                 tr("Changes the diameter between two tubes, or narrows the tail"))),
+               large(CommandItem("sideBoostersButton", tr("Side\nBoosters"), "rocket.sides",
+                                 tr("Starts small rockets around a tube, which can drop off in flight")))}},
              {tr("Attach"),
               {large(CommandItem("rocketFinsButton", tr("Fins"), "rocket.fins", tr("Adds equal fins around a tube"))),
                large(CommandItem("launchLugButton", tr("Launch\nLug"), "rocket.lug",
@@ -51,6 +57,7 @@ void DesktopWorkspace::BuildRocketPanel() {
     rocketDock_->hide();
     connect(rocketPanel_, &RocketPanel::SetupChanged, this, &DesktopWorkspace::UpdateDocumentTitle);
     connect(rocketPanel_, &RocketPanel::PlayRequested, this, &DesktopWorkspace::PlayRocketFlight);
+    connect(rocketPanel_, &RocketPanel::StrengthRequested, this, &DesktopWorkspace::OnFinStrength);
     connect(rocketPanel_, &RocketPanel::FlightOutdated, this, &DesktopWorkspace::StopRocketFlight);
 }
 
@@ -79,6 +86,13 @@ void DesktopWorkspace::PlayRocketFlight() {
             drops.push_back({dropped[i]->first, rocketPanel_->Bodies(static_cast<int>(i))});
         }
     }
+    const auto& sides = rocketPanel_->Flight()->sideDrops;
+    for (std::size_t i = 0; i < sides.size(); ++i) {
+        if (sides[i]) {
+            drops.push_back({sides[i]->first, rocketPanel_->SideBodies(static_cast<int>(i))});
+        }
+    }
+    std::ranges::sort(drops, {}, &FlightPlayer::Drop::time);
     rocketFlightDock_->show();
     rocketPlayer_->Play(viewport_, rocketPanel_->Bodies(), rocketPanel_->Center(),
                         {rocketPanel_->Flight()->record, {}, {}}, {half, 0.0, half, 0.0}, std::move(drops));
@@ -96,6 +110,66 @@ void DesktopWorkspace::StopRocketFlight() {
 void DesktopWorkspace::PlayRocketFlight() {}
 
 void DesktopWorkspace::StopRocketFlight() {}
+
+#endif
+
+#ifdef SPARK3D_HAS_SIMULATION
+
+void DesktopWorkspace::OnFinStrength() {
+    const auto fin = rocketPanel_->ChooseFin();
+    if (!fin) {
+        return;
+    }
+    // The flat sides are the largest faces. The root lies nearest to the axis of the body, and both
+    // the root and the edge outside look along the fin.
+    const auto faces = session_.ListFaces(fin->bodyId);
+    const auto side = std::ranges::max_element(faces, {}, [](const auto& f) { return f.info.area; });
+    const document::FaceRef* root = nullptr;
+    double nearest = 0.0;
+    for (const auto& face : faces) {
+        const auto& normal = face.info.normal;
+        const double across = side->info.normal.x * normal.x + side->info.normal.y * normal.y;
+        if (std::abs(normal.z) > 1.0e-3 || std::abs(across) > 1.0e-3) {
+            continue;
+        }
+        const double away = std::hypot(face.info.centroid.x - fin->axis.x, face.info.centroid.y - fin->axis.y);
+        if (!root || away < nearest) {
+            root = &face;
+            nearest = away;
+        }
+    }
+    if (!root) {
+        emit StatusMessage(tr("The root of the fin was not found. Start a study in the Simulate tab instead."));
+        return;
+    }
+    simulation::Study study;
+    study.name = tr("Strength of %1").arg(QString::fromStdString(fin->name)).toStdString();
+    study.bodyId = fin->bodyId;
+    const auto* material = materials::Find(fin->material);
+    if (material) {
+        study.material = simulation::FromLibrary(*material);
+        if (study.material.yieldMPa <= 0.0) { // The strength of wood is known in bending, which is what the fin does.
+            study.material.yieldMPa = material->bendingStrength.value_or(0.0);
+        }
+    }
+    simulation::Support glue;
+    glue.name = tr("Glued root").toStdString();
+    glue.faceIds = {root->id};
+    study.supports.push_back(glue);
+    simulation::Load air;
+    air.name = tr("Air at %1 m/s, %2° from the side").arg(fin->speed, 0, 'f', 0).arg(kFinLoadAngle).toStdString();
+    air.faceIds = {side->id};
+    air.magnitude = fin->force;
+    study.loads.push_back(air);
+    ribbon_->setCurrentIndex(simulateTabIndex_);
+    simulation_->Add(std::move(study), material ? tr("The study of one fin is ready. Press Simulate.")
+                                                : tr("The study of one fin is ready, but the stiffness of its material is not known. "
+                                                     "Choose a material, then press Simulate."));
+}
+
+#else
+
+void DesktopWorkspace::OnFinStrength() {}
 
 #endif
 

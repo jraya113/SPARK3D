@@ -150,6 +150,7 @@ void CommandRegistry::RegisterDefaults() {
         {"rocket.nose", "Nose Cone", "nose-cone", "", false, false, InRibbonOnly},
         {"rocket.tube", "Body Tube", "body-tube", "", false, false, InRibbonOnly},
         {"rocket.transition", "Transition", "rocket-transition", "", false, false, InRibbonOnly},
+        {"rocket.sides", "Side Boosters", "side-boosters", "", false, false, InRibbonOnly},
         {"rocket.fins", "Fins", "rocket-fins", "", false, false, InRibbonOnly},
         {"rocket.mount", "Motor Mount", "motor-mount", "", false, false, InRibbonOnly},
         {"rocket.lug", "Launch Lug", "launch-lug", "", false, false, InRibbonOnly},

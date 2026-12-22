@@ -1,5 +1,6 @@
 #include "spark3d/viewport/model_scene.hpp"
 
+#include "actor_cut.hpp"
 #include "annotation_layer.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
@@ -349,18 +350,11 @@ struct ModelScene::Impl {
         }
     }
 
-    void ClipMapper(vtkMapper* mapper) const {
-        mapper->RemoveAllClippingPlanes();
-        if (section) {
-            mapper->AddClippingPlane(cutPlane);
-        }
-    }
-
     /// Cuts one body open at the section plane, and fills the cut.
     void CutBody(BodyRenderEntry& entry) {
         RemoveCut(entry);
-        ClipMapper(entry.shadedMapper);
-        ClipMapper(entry.edgeMapper);
+        CutActor(entry.shadedActor, section ? cutPlane.Get() : nullptr);
+        CutActor(entry.edgeActor, section ? cutPlane.Get() : nullptr);
         if (!section) {
             return;
         }
@@ -563,7 +557,8 @@ struct ModelScene::Impl {
         if (entry.cutActor) {
             entry.cutActor->VisibilityOn();
         }
-        if (bodyId == replaced) {
+        // While a result is shown, the other bodies are outlines too, so that they don't cover it.
+        if (!replaced.empty()) {
             entry.shadedActor->VisibilityOff();
             entry.edgeActor->VisibilityOn();
             entry.edgeActor->GetProperty()->SetOpacity(0.35);
@@ -1148,11 +1143,9 @@ void ModelScene::SetReplacedBody(const std::string& bodyId) {
     if (impl_->replaced == bodyId) {
         return;
     }
-    if (const auto it = impl_->bodies.find(impl_->replaced); it != impl_->bodies.end()) {
-        it->second.edgeActor->GetProperty()->SetOpacity(1.0);
-    }
     impl_->replaced = bodyId;
     for (auto& [id, entry] : impl_->bodies) {
+        entry.edgeActor->GetProperty()->SetOpacity(1.0);
         impl_->ApplyDisplayMode(id, entry);
     }
 }
@@ -1278,8 +1271,8 @@ void ModelScene::SetSection(const std::optional<kernel::Plane3>& plane) {
     for (auto& entry : impl_->preview) {
         impl_->CutBody(entry);
     }
-    impl_->ClipMapper(impl_->highlightMapper);
-    impl_->ClipMapper(impl_->hoverMapper);
+    CutActor(impl_->highlightActor, plane ? impl_->cutPlane.Get() : nullptr);
+    CutActor(impl_->hoverActor, plane ? impl_->cutPlane.Get() : nullptr);
     impl_->annotations->SetCut(plane ? impl_->cutPlane.Get() : nullptr);
 }
 

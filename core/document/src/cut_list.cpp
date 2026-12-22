@@ -147,6 +147,15 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
             for (const auto& wire : WiresOf(f, session)) {
                 Append(rows, RowOf(wire));
             }
+            for (const auto& body : bodies) {
+                if (body.id.starts_with(f.outputBodyId + ".c")) { // A connector
+                    CutListRow row;
+                    row.name = body.name;
+                    row.volume = body.volume;
+                    row.bodyIds = {body.id};
+                    Append(rows, std::move(row));
+                }
+            }
         }
         if (!IsActive(f) ||
             (!isMember && !isPipe && f.type != FeatureType::EndCap && f.type != FeatureType::Gusset)) {

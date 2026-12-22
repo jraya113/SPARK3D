@@ -21,7 +21,7 @@ struct RocketLaunch {
     double railDirection = 0.0; ///< Where the rail leans to.
     double windSpeed = 0.0;
     double windFrom = 0.0; ///< Where the wind comes from, as in a weather report.
-    /// Seconds from the last burnout to the ejection. Without it, the parachute opens at the highest point.
+    /// Seconds from the burnout of the top stage to the ejection. Without it, the parachute opens at the highest point.
     std::optional<double> ejectionDelay;
     /// Drag coefficient times area of all parachutes together. 0 falls without one.
     double parachuteDragArea = 0.0;
@@ -35,7 +35,7 @@ struct RocketFlight {
     bool liftsOff = false;
     double railExitTime = 0.0;
     double railExitSpeed = 0.0;
-    double burnoutTime = 0.0; ///< Of the last motor.
+    double burnoutTime = 0.0; ///< Of the top stage.
     double maxSpeed = 0.0;
     double maxMach = 0.0;
     double apogeeTime = 0.0;
@@ -45,6 +45,8 @@ struct RocketFlight {
     /// When each stage drops off and how high it is then, counted from the nose. The top stage has
     /// none, and neither has a stage that came down before.
     std::vector<std::optional<std::pair<double, double>>> drops;
+    /// The same for the side boosters. Pods that stay on have none.
+    std::vector<std::optional<std::pair<double, double>>> sideDrops;
     std::optional<double> ejectionTime;
     double ejectionSpeed = 0.0; ///< Through the air.
     std::optional<double> landingTime;
@@ -61,8 +63,8 @@ struct RocketFlight {
 };
 
 /// Flies the rocket in all directions with JSBSim. The rail is calculated apart, because JSBSim
-/// has none. The design must have no `Problems()`, and as many stages as there are motors, which
-/// must fit.
+/// has none. The design must have no `Problems()`, and as many stages and sides as there are
+/// motors, which must fit.
 [[nodiscard]] kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPlan& motors,
                                                      const RocketLaunch& launch);
 

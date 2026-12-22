@@ -53,6 +53,7 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | Software | License | Source |
 | --- | --- | --- |
 | Rocket parts in `ui/desktop/data/rocket_parts.csv`, taken from the OpenRocket parts database and converted to one table. Copyright 2014-2022 Dave Cook, Stephen J. Heilman and others | Apache-2.0 | https://github.com/openrocket/openrocket-database |
+| Whisper speech model `small.en`, converted for whisper.cpp. Copyright (c) 2022 OpenAI | MIT | https://huggingface.co/ggerganov/whisper.cpp |
 | Motor thrust data in `ui/desktop/data/motors.eng`, only files that ThrustCurve.org marks as public domain | Public domain | https://www.thrustcurve.org |
 
 ## Run as separate programs
@@ -61,6 +62,7 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | --- | --- | --- |
 | ngspice (`ngspice`, on Linux `libngspice`), in the program `spark3d-circuit` that comes with SPARK3D | BSD-3-Clause, with parts under LGPL-2.0-or-later, MPL-2.0 and MIT | https://ngspice.sourceforge.io |
 | simavr, in the library `spark3d-avr` that `spark3d-circuit` loads | GPL-3.0-or-later | https://github.com/buserror/simavr |
+| Renode, installed by the user | MIT | https://renode.io |
 | CalculiX CrunchiX (`ccx`) | GPL-2.0-or-later | https://github.com/Dhondtguido/CalculiX |
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |

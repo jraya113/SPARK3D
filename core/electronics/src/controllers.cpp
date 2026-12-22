@@ -1,5 +1,7 @@
 #include "controllers.hpp"
 
+#include "renode_chips.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -100,6 +102,12 @@ double CrystalHertz(const std::string& value) {
 
 std::optional<std::string> ChipOf(const Component& component) {
     const std::string value = Lower(component.value);
+    if (const auto* chip = FindRenodeChip(value)) {
+        return std::string(chip->name);
+    }
+    if (const auto* chip = component.pins.size() > 10 ? FindRenodeChip(component.package) : nullptr) {
+        return std::string(chip->name);
+    }
     for (const auto chip : kChips) {
         if (value.find(chip) != std::string::npos) {
             return std::string(chip);
@@ -127,7 +135,9 @@ std::vector<Programmable> FindProgrammable(const Device& device) {
         if (!chip) {
             continue;
         }
-        double hertz = IsArduino(component) ? 16e6 : 0.0;
+        // The clock of these chips is a multiple of the crystal, which the program chooses.
+        const auto* renode = RenodeChipNamed(*chip);
+        double hertz = renode ? renode->hertz : IsArduino(component) ? 16e6 : 0.0;
         for (const auto& other : device.components) {
             if (hertz > 0.0 || !(other.reference.starts_with("Y") || other.reference.starts_with("X"))) {
                 continue;
@@ -200,29 +210,66 @@ kernel::Result<std::vector<unsigned char>> ReadIntelHex(std::string_view text) {
     return hasEnded && !out.empty() ? Res::Success(std::move(out)) : damaged();
 }
 
+double MostHertz(std::string_view chip) {
+    const auto* renode = RenodeChipNamed(chip);
+    return renode ? renode->mostHertz : 4e7;
+}
+
+bool NeedsRenode(std::string_view chip) {
+    return RenodeChipNamed(chip) != nullptr;
+}
+
+kernel::Result<std::string> ReadProgramFile(std::string_view content, std::string_view chip) {
+    using Res = kernel::Result<std::string>;
+    std::string hex(content);
+    if (content.starts_with("\x7F" "ELF")) {
+        auto converted = HexFromElf(content);
+        if (!converted) {
+            return converted;
+        }
+        hex = std::move(converted.value);
+    }
+    if (const auto* renode = RenodeChipNamed(chip)) {
+        const auto image = ReadProgramImage(hex);
+        if (!image) {
+            return Res::Failure(image.error);
+        }
+        const auto start = FindStart(*renode, image.value);
+        return start ? Res::Success(std::move(hex)) : Res::Failure(start.error);
+    }
+    const auto program = ReadIntelHex(hex);
+    return program ? Res::Success(std::move(hex)) : Res::Failure(program.error);
+}
+
 void AddController(
     Circuit& circuit,
     const Component& component,
     const Firmware& firmware,
-    std::vector<unsigned char> program,
     int number,
     const std::map<std::string, int>& pinCount,
     const std::function<std::string(const Pin&)>& node) {
     const auto leaveOut = [&](std::string reason) { circuit.leftOut.push_back({component.reference, std::move(reason)}); };
     const Pin* ground = FirstPin(component, {"GND", "VSS", "AGND"});
-    const Pin* supply = FirstPin(component, {"VCC", "+5V", "5V", "VDD", "AVCC"});
+    const auto* renode = RenodeChipNamed(ChipOf(component).value_or(""));
+    const Pin* supply = renode ? FirstPin(component, {"VDD", "3V3", "+3V3", "3.3V", "IVDD", "IOVDD", "VDDIO", "VCC"})
+                               : FirstPin(component, {"VCC", "+5V", "5V", "VDD", "AVCC"});
     if (!ground || !supply) {
-        leaveOut("Its supply pins are not named VCC and GND");
+        leaveOut(renode ? "Its supply pins are not named VDD and VSS" : "Its supply pins are not named VCC and GND");
         return;
     }
     Controller out;
     out.reference = component.reference;
     out.chip = ChipOf(component).value_or("");
     out.hertz = firmware.hertz;
-    out.program = std::move(program);
+    auto program = ReadProgramFile(firmware.hex, out.chip).value;
+    if (renode) {
+        out.hex = std::move(program);
+    } else {
+        out.program = ReadIntelHex(program).value;
+    }
     out.supply = node(*supply);
     out.ground = node(*ground);
-    if (const Pin* reference = FirstPin(component, {"AREF"}); reference && pinCount.at(reference->net) > 1) {
+    if (const Pin* reference = FirstPin(component, {"AREF", "VREF+"}); reference && pinCount.at(reference->net) > 1) {
         out.analogReference = node(*reference);
     }
 
@@ -238,23 +285,26 @@ void AddController(
     chip.plus = out.supply;
     chip.minus = out.ground;
     chip.current = "v" + name + "s#branch";
-    chip.powerKnown = false; // Part of the current goes to what its pins feed.
+    chip.power = CircuitPart::Power::Partial; // Part of the current goes to what its pins feed.
     chip.limitOf = CircuitPart::Limit::Voltage;
-    chip.limit = 6.0;
+    chip.limit = renode ? 3.6 : 6.0;
     circuit.parts.push_back(std::move(chip));
 
-    const bool isArduino = IsArduino(component) && !Lower(component.value).starts_with("at");
-    if (isArduino) {
+    const bool isArduino = !renode && IsArduino(component) && !Lower(component.value).starts_with("at");
+    const Pin* usb = renode ? FirstPin(component, {"5V", "+5V", "VBUS"}) : nullptr; // Only boards with a chip have it.
+    if (isArduino || usb) {
         // The regulators on the board, and the capacitors beside them.
-        lines.push_back("c" + name + "s " + out.supply + " " + out.ground + " 47u");
+        lines.push_back("c" + name + "s " + out.supply + " " + out.ground + (usb ? " 10u" : " 47u"));
         const auto regulator = [&](const std::string& from, const std::string& to, const std::string& volts, const char* amps, const char* suffix) {
             lines.push_back("b" + name + suffix + " " + from + " " + to + " i=min(" + amps + ",max(0,50*(min(" + volts + ",v(" + from + "," +
                             out.ground + ")-1)-v(" + to + "," + out.ground + "))))");
         };
-        if (const Pin* in = FirstPin(component, {"VIN"})) {
+        if (usb) {
+            regulator(node(*usb), out.supply, "3.3", "0.15", "r3");
+        } else if (const Pin* in = FirstPin(component, {"VIN"})) {
             regulator(node(*in), out.supply, "5", "0.8", "r5");
         }
-        if (const Pin* low = FirstPin(component, {"3V3", "+3V3", "3.3V"})) {
+        if (const Pin* low = usb ? nullptr : FirstPin(component, {"3V3", "+3V3", "3.3V"})) {
             regulator(out.supply, node(*low), "3.3", "0.15", "r3");
             lines.push_back("c" + name + "l " + node(*low) + " " + out.ground + " 1u");
         }
@@ -262,6 +312,9 @@ void AddController(
 
     static const std::regex portName(R"((?:^|[^A-Z0-9])P([A-L])([0-7])(?:$|[^0-9]))");
     static const std::regex arduinoName(R"((?:^|[^A-Z0-9])([DA])(\d{1,2})(?:$|[^0-9]))");
+    static const std::regex stm32Name(R"((?:^|[^A-Z0-9])P?([A-K])(\d{1,2})(?:$|[^0-9]))"); // "PA0", or "A0" on a small board
+    static const std::regex nordicName(R"((?:^|[^A-Z0-9])P?([01])\.(\d{1,2})(?:$|[^0-9]))");
+    static const std::regex siFiveName(R"((?:^|[^A-Z0-9])GPIO_?(\d{1,2})(?:$|[^0-9]))");
     static const std::regex analogName(R"((?:^|[^A-Z0-9])ADC(\d{1,2})(?:$|[^0-9]))");
     std::map<std::pair<char, int>, std::string> used;
     int count = 0;
@@ -274,7 +327,19 @@ void AddController(
         Controller::Pin p;
         p.node = node(pin);
         std::smatch m;
-        if (isArduino && std::regex_search(label, m, arduinoName)) {
+        if (renode) {
+            const bool isSiFive = renode->ports == RenodeChip::Ports::SiFive;
+            const auto& pattern = isSiFive ? siFiveName : renode->ports == RenodeChip::Ports::Nrf52 ? nordicName : stm32Name;
+            if (!std::regex_search(label, m, pattern)) {
+                continue;
+            }
+            p.port = isSiFive ? '0' : m[1].str().front();
+            p.bit = std::stoi(m[isSiFive ? 1 : 2]);
+            const bool isStm32 = !isSiFive && renode->ports != RenodeChip::Ports::Nrf52;
+            if (p.bit >= (isStm32 ? 16 : 32) || p.port - (isStm32 ? 'A' : '0') >= renode->portCount) {
+                continue;
+            }
+        } else if (isArduino && std::regex_search(label, m, arduinoName)) {
             const int index = std::stoi(m[2]);
             const auto port = ArduinoPort(m[1].str().front(), index, IsArduinoMega(component));
             if (!port.empty()) {
@@ -289,7 +354,7 @@ void AddController(
         } else if (std::regex_search(label, m, analogName)) {
             p.channel = std::stoi(m[1]);
         }
-        const bool isClock = label.find("XTAL") != std::string::npos && !isArduino;
+        const bool isClock = label.find("XTAL") != std::string::npos && !isArduino && !renode;
         if ((p.bit < 0 && p.channel < 0) || label.find("RESET") != std::string::npos || (isClock && firmware.hertz != 8e6)) {
             continue;
         }
@@ -297,7 +362,7 @@ void AddController(
             out.pins.push_back(std::move(p));
             continue;
         }
-        p.channel = AnalogChannel(out.chip, p.port, p.bit);
+        p.channel = renode ? AnalogChannel(*renode, p.port, p.bit) : AnalogChannel(out.chip, p.port, p.bit);
         const std::string own = name + "p" + std::to_string(count++);
         if (const auto [first, isNew] = used.try_emplace({p.port, p.bit}, p.node); !isNew) {
             if (first->second != p.node) { // The same pin of the chip at two places of an Arduino
@@ -318,12 +383,17 @@ void AddController(
         CircuitPart part;
         part.reference = component.reference;
         part.description = std::string("Pin P") + p.port + std::to_string(p.bit) + (isArduino ? " (" + pin.name + ")" : "");
+        if (renode && renode->ports == RenodeChip::Ports::Nrf52) {
+            part.description = std::string("Pin P") + p.port + (p.bit < 10 ? ".0" : ".") + std::to_string(p.bit);
+        } else if (renode && renode->ports == RenodeChip::Ports::SiFive) {
+            part.description = "Pin GPIO_" + std::to_string(p.bit);
+        }
         part.plus = p.node;
         part.minus = out.ground;
         part.current = "v" + own + "#branch";
-        part.powerKnown = false;
+        part.power = CircuitPart::Power::Partial;
         part.limitOf = CircuitPart::Limit::Current;
-        part.limit = 0.04;
+        part.limit = !renode ? 0.04 : renode->pinAmps;
         circuit.parts.push_back(std::move(part));
         out.pins.push_back(std::move(p));
     }

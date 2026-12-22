@@ -10,6 +10,7 @@ add_executable(spark3d_core_tests
     sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
     surface_features_tests.cpp
+    small_holes_tests.cpp
     surface_samples_tests.cpp
     surface_history_tests.cpp
     body_features_tests.cpp
@@ -102,6 +103,7 @@ add_executable(spark3d_generator_tests
     frame_tests.cpp
     generator_tests.cpp
     library_tests.cpp
+    mold_slides_tests.cpp
     mold_split_tests.cpp
     route_tests.cpp
 )
@@ -244,6 +246,7 @@ gtest_discover_tests(spark3d_rocketry_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::electronics)
     add_executable(spark3d_electronics_tests
+        arm_firmware_tests.cpp
         circuit_tests.cpp
         electronics_tests.cpp
         wiring_tests.cpp
@@ -263,7 +266,10 @@ if(TARGET spark3d::electronics)
         target_compile_definitions(spark3d_electronics_tests
             PRIVATE SPARK3D_CIRCUIT_PROGRAM="$<TARGET_FILE:spark3d_circuit_program>")
     endif()
-    gtest_discover_tests(spark3d_electronics_tests DISCOVERY_TIMEOUT 60)
+    # Lets the tests find a Renode that scripts/setup_tools installed.
+    gtest_discover_tests(spark3d_electronics_tests DISCOVERY_TIMEOUT 60
+        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+    )
 endif()
 
 add_executable(spark3d_material_tests
@@ -498,6 +504,7 @@ endif()
 
 if(TARGET spark3d::scene)
     add_executable(spark3d_model_scene_tests
+        actor_cut_tests.cpp
         camera_tests.cpp
         model_scene_tests.cpp
         render_image_tests.cpp
@@ -513,6 +520,7 @@ if(TARGET spark3d::scene)
             GTest::gtest
             GTest::gtest_main
     )
+    target_include_directories(spark3d_model_scene_tests PRIVATE ${PROJECT_SOURCE_DIR}/viewport/src)
     target_include_directories(spark3d_model_scene_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
     target_link_directories(spark3d_model_scene_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
     gtest_discover_tests(spark3d_model_scene_tests DISCOVERY_TIMEOUT 60)
@@ -658,6 +666,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
+        $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_component_tests.cpp
         desktop_feature_tests.cpp
         desktop_frame_tests.cpp
@@ -687,6 +696,8 @@ if(TARGET spark3d::ui_desktop)
             spark3d::ui_desktop
             spark3d::document
             $<TARGET_NAME_IF_EXISTS:spark3d::mcp>
+            $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>
+            $<TARGET_NAME_IF_EXISTS:spark3d::voice>
             GTest::gtest
             Qt6::Network
             Qt6::Test
@@ -721,6 +732,7 @@ if(TARGET spark3d::ui_desktop)
     if(TARGET spark3d::simulation_run)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_simulation_tests.cpp)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::simulation_run)
+        target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_SIMULATION=1)
         # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
         set(_desktop_environment PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains")
     endif()
@@ -840,6 +852,21 @@ if(TARGET spark3d::scripting)
     gtest_discover_tests(spark3d_scripting_tests DISCOVERY_TIMEOUT 60)
 endif()
 
+if(TARGET spark3d::voice)
+    add_executable(spark3d_voice_tests
+        voice_tests.cpp
+    )
+    target_link_libraries(spark3d_voice_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::voice
+            nlohmann_json::nlohmann_json
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_voice_tests DISCOVERY_TIMEOUT 60)
+endif()
+
 if(TARGET spark3d::mcp AND TARGET spark3d::voice)
     add_executable(spark3d_services_tests
         services_tests.cpp
@@ -849,6 +876,7 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
             spark3d_compile_options
             spark3d::document
             spark3d::mcp
+            spark3d::mcp_bridge
             spark3d::voice
             nlohmann_json::nlohmann_json
             GTest::gtest

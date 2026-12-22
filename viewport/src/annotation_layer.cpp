@@ -1,5 +1,6 @@
 #include "annotation_layer.hpp"
 
+#include "actor_cut.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
 #include <BRepMesh_IncrementalMesh.hxx>
@@ -255,10 +256,7 @@ void AnnotationLayer::SetCut(vtkPlane* plane) {
 
 void AnnotationLayer::Cut(const Item& item) const {
     if (item.weld) {
-        item.weld->GetMapper()->RemoveAllClippingPlanes();
-        if (cut_) {
-            item.weld->GetMapper()->AddClippingPlane(cut_);
-        }
+        CutActor(item.weld, cut_);
     }
 }
 

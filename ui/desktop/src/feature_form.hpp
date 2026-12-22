@@ -144,7 +144,7 @@ private:
     void TrimMember();
     void EndCap();
     void Gusset();
-    /// The sketches or edges that a frame, pipe or cable follows.
+    /// The sketches or edges that a frame, pipe or cable follows, or the places that a pipe or cable connects.
     void RouteInputs();
     void Pipe();
     void Harness();
@@ -164,7 +164,7 @@ private:
     void Limits(const char* limited, const char* min, const char* max, const QString& label, Unit unit,
                 const std::function<bool()>& applies);
     /// The rocket part that this one follows or sits on. Starts with the last one that fits.
-    PickField* Joins(const QString& label, const QString& request, bool onTube);
+    PickField* Joins(const QString& label, const QString& request, bool onTube, bool onRocketOnly = false);
     [[nodiscard]] std::optional<document::RocketJoint> JointOf(const PickField* field) const;
     void RocketMaterial(const char* param, const char* name, const QString& label, int fallback);
     /// `ownDensity` for parts that can come from the list of ready parts.
@@ -174,6 +174,8 @@ private:
     void FillFrom(const rocketry::CatalogPart& part);
     void RocketProfile(rocketry::NoseShape fallback);
     void RocketNose();
+    /// Where side boosters stand, on top of what any nose cone needs.
+    void SidePlace(PickField* tube);
     void RocketTube();
     void RocketTransition();
     void RocketFins();

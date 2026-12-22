@@ -1,5 +1,6 @@
 #include "spark3d/electronics/circuit.hpp"
 
+#include "renode_chips.hpp"
 #include "temporary_folder.hpp"
 
 #include "spark3d/process/process_runner.hpp"
@@ -39,6 +40,55 @@ nlohmann::json ToJson(const Controller& c) {
     }
     return {{"reference", c.reference}, {"chip", c.chip}, {"hertz", c.hertz}, {"program", c.program}, {"supply", c.supply},
             {"ground", c.ground}, {"analogReference", c.analogReference}, {"pins", pins}};
+}
+
+bool WriteText(const fs::path& file, std::string_view text) {
+    std::ofstream out(file, std::ios::binary);
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    return static_cast<bool>(out);
+}
+
+/// Writes the files with which Renode simulates a chip, and says where they are.
+kernel::Result<nlohmann::json> PrepareRenode(const Controller& c, const fs::path& program, const fs::path& folder) {
+    using Res = kernel::Result<nlohmann::json>;
+    const auto* chip = RenodeChipNamed(c.chip);
+    const auto image = ReadProgramImage(c.hex);
+    if (!chip || !image) {
+        return Res::Failure("The program of " + c.reference + " cannot be used");
+    }
+    const auto start = FindStart(*chip, image.value);
+    if (!start) {
+        return Res::Failure(c.reference + ": " + start.error);
+    }
+    std::error_code ec;
+    // PATH can hold a link to the program, but the descriptions of the chips are beside the program itself.
+    const fs::path real = fs::canonical(program, ec);
+    const std::string name = std::string(chip->platform) + ".repl";
+    std::ifstream in(real.parent_path() / "platforms" / "cpus" / name, std::ios::binary);
+    if (!in) {
+        in.clear();
+        in.open(real.parent_path().parent_path() / "platforms" / "cpus" / name, std::ios::binary);
+    }
+    const std::string platform(std::istreambuf_iterator<char>(in), {});
+    if (platform.empty()) {
+        return Res::Failure("Renode has no description of the chip of " + c.reference + ". SPARK3D needs Renode 1.17");
+    }
+    std::string place = process::PathToUtf8(folder);
+    std::ranges::replace(place, '\\', '/');
+    fs::create_directory(folder, ec);
+    if (ec || !WriteText(folder / "chip.repl", PlatformWithoutDownloads(platform)) ||
+        !WriteText(folder / "additions.repl", PlatformAdditions(*chip, c.hertz, platform)) || !WriteText(folder / "program.hex", c.hex) ||
+        !WriteText(folder / "chip.resc", StartScript(*chip, start.value, c.hertz, place)) ||
+        !WriteText(folder / "restart.resc", RestartScript(*chip, start.value))) {
+        return Res::Failure("The files for Renode could not be written to the temporary folder");
+    }
+    using Ports = RenodeChip::Ports;
+    using Converter = RenodeChip::Converter;
+    const char* ports = chip->ports == Ports::Stm32 ? "stm32" : chip->ports == Ports::Stm32F1 ? "stm32f1" : chip->ports == Ports::Nrf52 ? "nrf52" : "sifive";
+    const char* converter = chip->converter == Converter::Own ? "own" : chip->converter == Converter::Renode ? "adc" : "";
+    return Res::Success({{"program", process::PathToUtf8(real)}, {"folder", process::PathToUtf8(folder)}, {"ports", ports}, {"firstPort", chip->firstPort},
+                         {"portDistance", chip->portDistance}, {"interval", c.interval}, {"converter", converter},
+                         {"serialPorts", std::ranges::count(chip->serial, ' ') + 1}});
 }
 
 nlohmann::json ToJson(const ProgramDisplay& d) {
@@ -290,8 +340,10 @@ PartResult Summarize(const CircuitPart& part, const Signals& signals, const std:
     }
     out.peakVoltage = Largest(volts);
     out.peakCurrent = Largest(amps);
-    if (part.powerKnown) {
-        out.averagePower = Average(time, watts);
+    out.power = part.power;
+    out.averageProduct = Average(time, watts);
+    if (part.power == CircuitPart::Power::Heat || part.power == CircuitPart::Power::Delivered) {
+        out.averagePower = out.averageProduct;
     }
     out.state = StateOf(part, time, volts, amps, part.shown.empty() ? nullptr : at(part.shown));
     std::ranges::transform(amps, amps.begin(), [](double a) { return std::abs(a); });
@@ -325,7 +377,7 @@ std::string DigitText(std::string_view content) {
     return out;
 }
 
-kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit& circuit, std::chrono::milliseconds timeLimit) {
+kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit& circuit, std::chrono::milliseconds timeLimit, const fs::path& renode) {
     using Res = kernel::Result<CircuitResult>;
     std::error_code ec;
     const fs::path executable = fs::absolute(program, ec);
@@ -342,7 +394,19 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
         std::ofstream out(job, std::ios::binary);
         nlohmann::json content{{"netlist", circuit.netlist}, {"controllers", nlohmann::json::array()}, {"displays", nlohmann::json::array()}};
         for (const auto& controller : circuit.controllers) {
-            content["controllers"].push_back(ToJson(controller));
+            auto& j = content["controllers"].emplace_back(ToJson(controller));
+            if (controller.hex.empty()) {
+                continue;
+            }
+            const auto found = FindRenode(renode);
+            if (found.empty()) {
+                return Res::Failure(controller.reference + " needs Renode, a free program that simulates ARM and RISC-V chips. Install it from renode.io");
+            }
+            const auto files = PrepareRenode(controller, found, folder.Path() / ("renode" + std::to_string(content["controllers"].size())));
+            if (!files) {
+                return Res::Failure(files.error);
+            }
+            j["renode"] = files.value;
         }
         for (const auto& display : circuit.displays) {
             content["displays"].push_back(ToJson(display));
@@ -391,10 +455,15 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
         auto summary = Summarize(part, signals, out.seconds);
         if (!part.group.empty()) {
             if (const auto [group, isNew] = groups.try_emplace(part.group, out.parts.size()); !isNew) {
-                if (auto& most = out.parts[group->second]; summary.averageCurrent > most.averageCurrent) {
+                auto& most = out.parts[group->second];
+                const double product = most.averageProduct + summary.averageProduct;
+                const auto power = most.averagePower && summary.averagePower ? std::optional(*most.averagePower + *summary.averagePower) : std::nullopt;
+                if (summary.averageCurrent > most.averageCurrent) {
                     summary.state = most.state;
                     most = std::move(summary);
                 }
+                most.averageProduct = product;
+                most.averagePower = power;
                 continue;
             }
             const auto screen = std::ranges::find(out.screens, part.reference, &Screen::reference);

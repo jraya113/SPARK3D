@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -67,6 +68,7 @@ class HelpPopup;
 namespace spark3d::ui::desktop {
 
 class AssistantConnection;
+class VoiceControl;
 class DrawingCanvas;
 class PdmPage;
 class RenderPage;
@@ -189,6 +191,7 @@ private:
     void BuildRocketPanel();
     void OnRocketFlight();
     void PlayRocketFlight();
+    void OnFinStrength();
     void StopRocketFlight();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
@@ -305,7 +308,8 @@ private:
     void ResetPicking();
     /// Opens the panel of a command that makes one type of feature. False for other commands.
     bool RunFeatureCommand(const std::string& id);
-    void CreateFeature(document::FeatureType type, const char* name);
+    /// `values` are parameters to start from.
+    void CreateFeature(document::FeatureType type, const char* name, const std::map<std::string, double>& values = {});
     /// Adds a line to the panel that asks for faces, edges or a body, and lets clicks pick only
     /// those while the panel is open.
     void AddPick(ParameterDialog& dialog, viewport::SelectionKind kind, const QString& label,
@@ -494,8 +498,13 @@ private:
 #ifdef SPARK3D_HAS_ASSISTANT
     /// Lets AI assistants on this computer work on the document.
     void OnShowAssistant();
+    AssistantConnection& Assistant();
+    void StartAssistantWithProgram();
     /// Why nobody else may change the document right now, or an empty text.
     [[nodiscard]] QString BusyReason() const;
+#endif
+#ifdef SPARK3D_HAS_VOICE
+    void OnShowVoice();
 #endif
     /// Asks for a spreadsheet that sets the parameters from now on.
     void OnLinkSheet();
@@ -653,6 +662,7 @@ private:
     friend class FeatureForm; // The panels of the feature commands
     friend class Simulation;  // The Simulate tab
     friend class Aircraft;    // The Aircraft tab
+    friend class VoiceControl; // Spoken commands
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
@@ -794,8 +804,11 @@ private:
     QLabel* bodyCountLabel_ = nullptr;
     QLabel* dofStatusLabel_ = nullptr;
 #ifdef SPARK3D_HAS_ASSISTANT
-    AssistantConnection* assistant_ = nullptr; // Created with its window
+    AssistantConnection* assistant_ = nullptr; // Created when it is first needed
     QDialog* assistantWindow_ = nullptr;
+#endif
+#ifdef SPARK3D_HAS_VOICE
+    VoiceControl* voice_ = nullptr; // Created with its window
 #endif
     bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;

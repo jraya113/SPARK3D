@@ -10,14 +10,15 @@
 .PARAMETER InstallDir
     Override installation directory (defaults to manifest installDir, i.e., toolchains/).
 .PARAMETER Tools
-    Subset of tools to process: all, qt6, calculix, oidn, openfoam, mesa. "all" leaves out mesa,
-    a software OpenGL for running the tests on computers without a graphics card.
+    Subset of tools to process: all, qt6, calculix, oidn, openfoam, speech, mesa, renode. "all" leaves out mesa,
+    a software OpenGL for running the tests on computers without a graphics card, and renode,
+    which only the simulation of ARM and RISC-V chips needs.
 #>
 [CmdletBinding()]
 param(
     [switch]$VerifyOnly,
     [string]$InstallDir = "",
-    [ValidateSet("all", "qt6", "calculix", "oidn", "openfoam", "mesa")]
+    [ValidateSet("all", "qt6", "calculix", "oidn", "openfoam", "speech", "mesa", "renode")]
     [string[]]$Tools = @("all")
 )
 
@@ -35,7 +36,7 @@ if ([string]::IsNullOrWhiteSpace($InstallDir)) {
 }
 $DownloadsDir = Join-Path $InstallDir "_downloads"
 
-$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "openfoam") } else { $Tools }
+$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "openfoam", "speech") } else { $Tools }
 
 function Test-Checksum {
     param(
@@ -136,6 +137,29 @@ if ($Selected -contains "calculix") {
     }
 }
 
+# --- Speech model (voice control) ---
+if ($Selected -contains "speech") {
+    $speech = $Manifest.tools.speech
+    $plat = $speech.platforms.any
+    $speechDir = Join-Path $InstallDir $plat.expectedSubdir
+    $speechFile = Join-Path $speechDir $plat.verifyFile
+    Write-Host "==> Speech model $($speech.version)" -ForegroundColor Yellow
+
+    if (Test-Path $speechFile) {
+        Write-Host "  [OK] Found $speechFile" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] Speech model not found at $speechFile" -ForegroundColor Red
+        $Failures++
+    } else {
+        Ensure-Dir $speechDir
+        Write-Host "  [DOWNLOAD] $($plat.url)"
+        $ProgressPreference = "SilentlyContinue" # Drawing it slows the download down.
+        Invoke-WebRequest -Uri $plat.url -OutFile "$speechFile.part" -UseBasicParsing
+        Test-Checksum -FilePath "$speechFile.part" -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        Move-Item "$speechFile.part" $speechFile
+    }
+}
+
 # --- Mesa (software OpenGL for tests) ---
 if ($Selected -contains "mesa") {
     $mesa = $Manifest.tools.mesa
@@ -190,6 +214,34 @@ if ($Selected -contains "oidn") {
         Expand-Archive -Path $archivePath -DestinationPath $oidnDir -Force
         if (-not (Test-Path $oidnMarker)) { throw "The archive has no $($plat.verifyFile)" }
         Write-Host "  [OK] Open Image Denoise $($oidn.version) ready in $oidnDir" -ForegroundColor Green
+    }
+}
+
+# --- Renode ---
+if ($Selected -contains "renode") {
+    $renode = $Manifest.tools.renode
+    $plat = $renode.platforms."windows-x64"
+    $renodeDir = Join-Path $InstallDir $plat.expectedSubdir
+    $renodeExe = Join-Path $renodeDir $plat.verifyFile
+    Write-Host "==> Renode $($renode.version) (out-of-process)" -ForegroundColor Yellow
+
+    if (Test-Path $renodeExe) {
+        Write-Host "  [OK] Found $renodeExe" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] Renode $($renode.version) not found in $renodeDir" -ForegroundColor Red
+        $Failures++
+    } else {
+        Ensure-Dir $DownloadsDir
+        Ensure-Dir $renodeDir
+        $archivePath = Join-Path $DownloadsDir $plat.archiveName
+        if (-not (Test-Path $archivePath)) {
+            Write-Host "  [DOWNLOAD] $($plat.url)"
+            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+        }
+        Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        Expand-Archive -Path $archivePath -DestinationPath $renodeDir -Force
+        if (-not (Test-Path $renodeExe)) { throw "Renode has no $($plat.verifyFile)" }
+        Write-Host "  [OK] Renode $($renode.version) ready in $renodeDir" -ForegroundColor Green
     }
 }
 

@@ -3,6 +3,8 @@
 #include "feature_support.hpp"
 #include "spark3d/document/sketch_data.hpp"
 
+#include <functional>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <utility>
@@ -61,10 +63,108 @@ Outcome Harness(const FeatureNode& f, const FeatureContext& context) {
         return Fail(lines.error);
     }
     const auto harness = generators::MakeHarness(lines.value, HarnessOf(f));
-    return harness ? Done(kernel::Result<Shape>::Success(harness.value.shape)) : Fail(harness.error);
+    if (!harness) {
+        return Fail(harness.error);
+    }
+    FeatureOutcome outcome;
+    outcome.shape = harness.value.shape;
+    if (!harness.value.connectors.empty()) {
+        outcome.bodyName = "Cable";
+    }
+    for (const auto& connector : harness.value.connectors) {
+        outcome.others.push_back({f.outputBodyId + ".c" + std::to_string(connector.end + 1),
+                                  generators::ConnectorName(connector.spec), connector.shape, std::nullopt});
+    }
+    return Outcome::Success(std::move(outcome));
+}
+
+using PortResult = kernel::Result<generators::RoutePort>;
+
+/// Radius of the bends, for a cable as if all of its wires ran through every branch.
+double BendRadiusOf(const FeatureNode& f) {
+    if (f.type == FeatureType::Pipe) {
+        const auto choice = PipeOf(f);
+        return choice ? choice.value.spec.bendRadius : 0.0;
+    }
+    const auto spec = HarnessOf(f);
+    std::vector<double> diameters;
+    for (const auto& wire : spec.wires) {
+        diameters.push_back(generators::WireDiameter(wire.area));
+    }
+    return std::max(0.51, spec.bendFactor) * (generators::BundleDiameter(diameters) + 2.0 * spec.sleeve);
+}
+
+/// Adds the lines to the places that the feature connects.
+Lines Connected(const FeatureNode& f, const RouteSource& source, std::vector<FrameLine> middle) {
+    if (f.targetFaceIds.empty() || (f.type != FeatureType::Pipe && f.type != FeatureType::Harness)) {
+        return Lines::Success(std::move(middle));
+    }
+    std::vector<generators::RoutePort> ports;
+    for (const auto& id : f.targetFaceIds) {
+        auto port = source.port(id);
+        if (!port) {
+            return Lines::Failure(port.error);
+        }
+        port.value.at = port.value.at - port.value.out * Get(f, param::kInsertion, 0.0);
+        ports.push_back(port.value);
+    }
+    generators::PortRouteSpec spec;
+    spec.style = GetInt(f, param::kRouteStyle, 0) == static_cast<int>(generators::RouteStyle::Direct)
+                     ? generators::RouteStyle::Direct
+                     : generators::RouteStyle::AlongAxes;
+    spec.straight = Get(f, param::kStraightEnd, 0.0);
+    if (spec.straight > 0.0) {
+        spec.straight += Get(f, param::kInsertion, 0.0); // Counts from the outside of the part.
+    }
+    spec.bendRadius = BendRadiusOf(f);
+    if (f.type == FeatureType::Harness) {
+        const auto harness = HarnessOf(f);
+        if (std::ranges::any_of(harness.connectors, [](auto kind) { return kind != generators::ConnectorKind::None; })) {
+            spec.least = generators::ConnectorLength(harness.pitch);
+        }
+    }
+    return generators::ConnectPorts(ports, middle, spec);
 }
 
 } // namespace
+
+std::string BodyOfItem(const std::string& itemId) {
+    return itemId.substr(0, itemId.find('/'));
+}
+
+PortResult PortOf(const std::string& itemId, const std::vector<FaceRef>& faces, const std::vector<EdgeRef>& edges) {
+    for (const auto& face : faces) {
+        if (face.id == itemId) {
+            return face.info.surfaceType == kernel::FaceSurfaceType::Plane
+                       ? PortResult::Success({face.info.centroid, UnitOr(face.info.normal, {0, 0, 1})})
+                       : PortResult::Failure("A route starts at a flat face or at the round edge of an opening");
+        }
+    }
+    const auto found = std::find_if(edges.begin(), edges.end(), [&](const EdgeRef& e) { return e.id == itemId; });
+    if (found == edges.end()) {
+        return PortResult::Failure("The place '" + itemId + "' that the route connects is gone");
+    }
+    const auto& edge = found->info;
+    if (edge.curveType != kernel::EdgeCurveType::Circle) {
+        return PortResult::Failure("A route starts at a flat face or at the round edge of an opening");
+    }
+    const Vec3 axis = UnitOr(edge.axis, {0, 0, 1});
+    // The flat face around the opening says which way is out.
+    const FaceRef* around = nullptr;
+    double nearest = std::numeric_limits<double>::max();
+    Vec3 middle{};
+    for (const auto& face : faces) {
+        middle = middle + face.info.centroid * (1.0 / static_cast<double>(faces.size()));
+        const double distance = Length(face.info.centroid - edge.center);
+        if (face.info.surfaceType == kernel::FaceSurfaceType::Plane && Length(Cross(face.info.normal, axis)) < 1.0e-6 &&
+            std::abs(Dot(face.info.centroid - edge.center, axis)) < 1.0e-3 && distance < nearest) {
+            around = &face;
+            nearest = distance;
+        }
+    }
+    const double side = around ? Dot(around->info.normal, axis) : Dot(edge.center - middle, axis);
+    return PortResult::Success({edge.center, side < 0.0 ? axis * -1.0 : axis});
+}
 
 RouteSource SourceOf(const FeatureContext& context) {
     return {[&context](const std::string& id) { return FindActive(id, context, FeatureType::Sketch); },
@@ -78,6 +178,12 @@ RouteSource SourceOf(const FeatureContext& context) {
                     }
                 }
                 return std::nullopt;
+            },
+            [&context](const std::string& id) {
+                const std::string bodyId = BodyOfItem(id);
+                const BodyView body = context.findBody(bodyId);
+                return body.shape && body.faces && body.edges ? PortOf(id, *body.faces, *body.edges)
+                                                              : PortResult::Failure(BodyMissing(bodyId));
             }};
 }
 
@@ -117,7 +223,7 @@ Lines RouteLines(const FeatureNode& f, const RouteSource& source) {
             return Lines::Failure("Only straight edges and arcs can be followed");
         }
     }
-    return Lines::Success(std::move(lines));
+    return Connected(f, source, std::move(lines));
 }
 
 Lines RouteLines(const FeatureNode& f, const ICommandSession& session) {
@@ -139,6 +245,10 @@ Lines RouteLines(const FeatureNode& f, const ICommandSession& session) {
                                              }
                                          }
                                          return std::nullopt;
+                                     },
+                                     [&](const std::string& id) {
+                                         const std::string bodyId = BodyOfItem(id);
+                                         return PortOf(id, session.ListFaces(bodyId), session.ListEdges(bodyId));
                                      }});
 }
 
@@ -181,6 +291,13 @@ generators::HarnessSpec HarnessOf(const FeatureNode& f) {
     for (int i = 0; i < count; ++i) {
         spec.wires.push_back({GetInt(f, param::kWireFrom[i], 0), GetInt(f, param::kWireTo[i], 1),
                               Get(f, param::kWireArea[i], 0.5)});
+    }
+    spec.pitch = Get(f, param::kPitch, spec.pitch);
+    for (const char* const name : param::kConnector) {
+        const int kind = GetInt(f, name, 0);
+        spec.connectors.push_back(kind > 0 && kind < generators::kConnectorKinds
+                                      ? static_cast<generators::ConnectorKind>(kind)
+                                      : generators::ConnectorKind::None);
     }
     return spec;
 }

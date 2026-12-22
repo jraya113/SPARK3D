@@ -20,7 +20,6 @@ void AddController(
     Circuit& circuit,
     const Component& component,
     const Firmware& firmware,
-    std::vector<unsigned char> program,
     int number,
     const std::map<std::string, int>& pinCount,
     const std::function<std::string(const Pin&)>& node);

@@ -3,6 +3,8 @@
 #include "spark3d/rocketry/atmosphere.hpp"
 #include "spark3d/rocketry/rocket_design.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace spark3d::rocketry {
@@ -43,15 +45,16 @@ public:
 
     /// `tilt` is the angle between the rocket and the airflow, in radians.
     ///
-    /// With three or more fins in a set, the force is the same in every direction. One or two fins
-    /// count for the wind direction that is worst: in front they make the rocket less stable, and
-    /// at the back they do nothing.
+    /// With three or more fins in a set, the force is the same in every direction.
+    /// Others count for the wind direction that is worst: a pair in front makes the rocket less
+    /// stable, and a pair at the back does nothing. Side boosters count like the same number of
+    /// rockets on the axis, without their effect on each other.
     [[nodiscard]] NormalForce Normal(double mach, double tilt = 0.0) const;
 
     /// How strongly the air resists turning about a point `around` from the nose tip, in square
     /// meters. A rocket that turns at `rate` (radians per second) in air that passes at `speed`
-    /// feels the moment -q * ReferenceArea() * TurnDamping() * rate / speed. Leaves out the same
-    /// fins as `Normal`.
+    /// feels the moment -q * ReferenceArea() * TurnDamping() * rate / speed. Fins that
+    /// point unevenly count for the direction in which they do the least.
     [[nodiscard]] double TurnDamping(double mach, double around) const;
 
 private:
@@ -60,6 +63,8 @@ private:
         double value;
     };
     struct Section {
+        int copies = 1; ///< More beside the rocket
+        bool isFirst = false; ///< Nothing is in front of it.
         double start = 0.0;
         double length = 0.0;
         double foreRadius = 0.0;
@@ -73,7 +78,8 @@ private:
         std::vector<Point> noseDrag;
     };
     struct Fins {
-        int count = 0;
+        int count = 0; ///< On one body
+        int copies = 1;
         double interference = 1.0;
         double position = 0.0;
         double bodyRadius = 0.0;
@@ -86,7 +92,24 @@ private:
         double meanChordLead = 0.0;
         double cosMiddleSweep = 1.0;
         double cosLeadSweep = 1.0;
+
+        /// The mean of twice the directions of all fins, as a vector. Zero when they point evenly
+        /// to all sides, as three or more in a set do, and 1 long when they lie in one plane.
+        double alongX = 0.0;
+        double alongY = 0.0;
+
+        [[nodiscard]] bool IsEven() const { return std::hypot(alongX, alongY) < 1e-6; }
+        /// The part of the fins that stands across the wind when it is the least.
+        [[nodiscard]] double LeastShare() const { return std::max(0.0, 0.5 - 0.5 * std::hypot(alongX, alongY)); }
+        [[nodiscard]] double Total() const { return static_cast<double>(count) * copies; }
     };
+    struct Lug {
+        LaunchLug lug;
+        int copies = 1;
+    };
+
+    /// Adds a rocket, or `copies` equal ones beside it with their nose tip at `position`.
+    void AddBody(const RocketDesign& design, double position, int copies, double turn);
 
     static double Interpolate(const std::vector<Point>& table, double mach);
     static std::vector<Point> NoseDragTable(const BodySection& section);
@@ -95,11 +118,11 @@ private:
 
     std::vector<Section> sections_;
     std::vector<Fins> fins_;
-    std::vector<LaunchLug> lugs_;
+    std::vector<Lug> lugs_;
     double referenceArea_ = 0.0;
     double referenceDiameter_ = 0.0;
     double length_ = 0.0;       ///< From the nose tip to the last body piece or fin.
-    double bodyLength_ = 0.0;
+    double bodyLength_ = 0.0; ///< From the nose tip to the last body piece.
     double roughness_ = 0.0;
 };
 

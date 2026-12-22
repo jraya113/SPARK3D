@@ -219,6 +219,17 @@ TEST_F(ModelApiTest, ComparesTwoBodiesAndCutsThroughOne) {
     EXPECT_FALSE(Fails("cross_section", {{"body", "Original"}}).empty());
 }
 
+TEST_F(ModelApiTest, APipeConnectsPlacesOnTwoBodies) {
+    Do("add_feature", {{"type", "Box"}, {"name", "First"}, {"dx", 50}, {"dy", 50}, {"dz", 50}});
+    Do("add_feature", {{"type", "Box"}, {"name", "Second"}, {"dx", 50}, {"dy", 50}, {"dz", 50}, {"origin", {300, 200, 100}}});
+    Do("add_feature", {{"type", "Pipe"}, {"faces", {"body_1/right", "body_2/left"}}, {"outerDiameter", 10}, {"radius", 20}});
+    ASSERT_EQ(session.ListBodies().size(), 3U);
+    const auto bounds = session.ListBodies()[2].bounds;
+    EXPECT_NEAR(bounds.min.x, 50.0, 1e-3);
+    EXPECT_NEAR(bounds.max.x, 300.0, 1e-3);
+    EXPECT_NE(Fails("add_feature", {{"type", "Pipe"}, {"faces", {"right", "left"}}}).find("body"), std::string::npos);
+}
+
 TEST_F(ModelApiTest, ACopyThatWasChangedIsTakenOverInOneStep) {
     Do("add_feature", {{"type", "Box"}, {"dx", 10}, {"dy", 10}, {"dz", 10}});
     const auto before = session.ContentId();
@@ -257,4 +268,14 @@ TEST_F(ModelApiTest, AFormIsGivenByItsPoints) {
     Fails("add_feature", {{"type", "Freeform"}, {"cage", damaged}});
     Fails("add_feature", {{"type", "Freeform"}, {"cage", "round"}});
     Fails("add_feature", {{"type", "Freeform"}});
+}
+
+// An AI drills a row of holes this way.
+TEST_F(ModelApiTest, HolesGoWhereTheSketchHasPoints) {
+    Do("add_feature", {{"type", "Box"}, {"dx", 40}, {"dy", 20}, {"dz", 5}});
+    const auto full = session.ListBodies().front().volume;
+    Do("add_feature", {{"type", "Sketch"}, {"name", "Places"}, {"plane", "XY"}, {"offset", 5},
+                       {"shapes", {{{"kind", "point"}, {"at", {10, 10}}}, {{"kind", "point"}, {"at", {30, 10}}}}}});
+    Do("add_feature", {{"type", "Hole"}, {"face", "top"}, {"sketch", "Places"}, {"diameter", 6}, {"throughAll", true}});
+    EXPECT_NEAR(session.ListBodies().front().volume, full - 2.0 * 3.14159265 * 9.0 * 5.0, 1e-3);
 }

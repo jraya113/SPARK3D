@@ -5,8 +5,11 @@
 #include "landing_map.hpp"
 #endif
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/rocketry/aerodynamics.hpp"
+#include "spark3d/rocketry/flutter.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
+#include "spark3d/rocketry/materials.hpp"
 #include "spark3d/rocketry/recovery.hpp"
 #include "spark3d/rocketry/staging.hpp"
 #include "spark3d/rocketry/vertical_flight.hpp"
@@ -145,7 +148,7 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
         field->setKeyboardTracking(false);
         staging->addRow(label, field);
         connect(field, &QDoubleSpinBox::valueChanged, this, [this, value](double v) {
-            ChangeSetup([&](rocketry::FlightSetup& s) { s.BoosterOf(Stage()).*value = v; });
+            ChangeSetup([&](rocketry::FlightSetup& s) { StageOf(s).*value = v; });
         });
         return field;
     };
@@ -153,6 +156,7 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
                   &rocketry::FlightSetup::Stage::dropDelay);
     light_ = delay("lightDelay", tr("Next stage lights after:"), tr("Seconds from the drop until the next motor lights"),
                    &rocketry::FlightSetup::Stage::lightDelay);
+    lightLabel_ = qobject_cast<QLabel*>(staging->labelForField(light_));
     column->addWidget(staging_);
 
     auto* launch = new QFormLayout;
@@ -188,6 +192,8 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
              tr("When and how high each stage drops off, and the stability of what is left"));
     AddValue(form, "rocketHeight", tr("Height:"), tr("Above the launch site, straight up and without wind"));
     AddValue(form, "rocketSpeed", tr("Top speed:"), {});
+    AddValue(form, "rocketFlutter", tr("Fins flutter at:"),
+             tr("At this speed the weakest fins start to swing by themselves and break. An estimate for firmly glued fins"));
     AddValue(form, "rocketRailExit", tr("Speed off the rail:"), {});
     AddValue(form, "rocketDelay", tr("Best ejection delay:"), tr("Seconds from the last burnout to the highest point"));
     AddValue(form, "rocketDescent", tr("Landing speed:"), tr("With every parachute open"));
@@ -197,6 +203,15 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     notes_->setObjectName(QStringLiteral("rocketNotes"));
     notes_->setWordWrap(true);
     column->addWidget(notes_);
+    strength_ = new QPushButton(tr("Check Fin Strength..."), content);
+    strength_->setObjectName(QStringLiteral("finStrengthButton"));
+    strength_->setToolTip(tr("Prepares a stress study of one fin at the highest speed, with the air coming %1° from the side")
+                              .arg(kFinLoadAngle));
+    connect(strength_, &QPushButton::clicked, this, &RocketPanel::StrengthRequested);
+    column->addWidget(strength_);
+#ifndef SPARK3D_HAS_SIMULATION
+    strength_->hide();
+#endif
     BuildWind(content, column);
     column->addStretch();
     setMinimumWidth(270);
@@ -287,7 +302,7 @@ void RocketPanel::ShowLandingMap() {
         return;
     }
     const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
-    LandingMapDialog dialog(rocket.design, *setup_.Plan(rocket.design.StageCount()), Launch(), this);
+    LandingMapDialog dialog(rocket.design, *setup_.Plan(rocket.design), Launch(), this);
     dialog.exec();
 #endif
 }
@@ -300,7 +315,7 @@ void RocketPanel::FlyInWind() {
     const auto launch = Launch();
     QApplication::setOverrideCursor(Qt::WaitCursor);
     const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
-    const auto result = rocketry::FlyRocket(rocket.design, *setup_.Plan(rocket.design.StageCount()), launch);
+    const auto result = rocketry::FlyRocket(rocket.design, *setup_.Plan(rocket.design), launch);
     QApplication::restoreOverrideCursor();
     if (!result) {
         flown_->setText(QString::fromStdString(result.error));
@@ -309,6 +324,13 @@ void RocketPanel::FlyInWind() {
     const auto& flight = result.value;
     QStringList lines;
     lines << tr("Highest point: %1 m after %2 s").arg(Fixed(flight.apogee, 0), Fixed(flight.apogeeTime, 1));
+    for (std::size_t i = 0; i < flight.sideDrops.size(); ++i) {
+        if (flight.sideDrops[i] && setup_.SideMotor(static_cast<int>(i)) && rocket.design.sides[i].dropsOff) {
+            lines << tr("%1 drop off after %2 s at %3 m")
+                         .arg(SideName(static_cast<int>(i)), Fixed(flight.sideDrops[i]->first, 1),
+                              Fixed(flight.sideDrops[i]->second, 0));
+        }
+    }
     for (std::size_t i = flight.drops.size(); i-- > 1;) {
         if (flight.drops[i]) {
             lines << tr("%1 drops off after %2 s at %3 m")
@@ -345,7 +367,79 @@ void RocketPanel::FlyInWind() {
 #endif
 }
 
+std::optional<FinLoad> RocketPanel::ChooseFin() {
+    if (rockets_.empty()) {
+        return {};
+    }
+    const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
+    const auto& design = rocket.design;
+    const auto motors = setup_.Plan(design);
+    if (!motors || !design.Problems().empty() || !MotorProblem(design).isEmpty()) {
+        return {};
+    }
+    const auto flight = rocketry::EstimateVerticalFlight(design, *motors, setup_.Conditions());
+    const auto checks = rocketry::CheckFins(design, *motors, flight, setup_.Conditions());
+    const double air = rocketry::StandardAir(setup_.siteHeight).density;
+
+    // The checks list the fins of the rocket and then those of each side group, in history order.
+    std::vector<std::vector<const document::FeatureNode*>> features(design.sides.size() + 1);
+    const auto all = session_.ListFeatures();
+    for (const auto& feature : all) {
+        const auto part = std::ranges::find(rocket.featureIds, feature.id);
+        if (part != rocket.featureIds.end() && feature.type == document::FeatureType::RocketFins) {
+            features[static_cast<std::size_t>(rocket.featureSides[static_cast<std::size_t>(part - rocket.featureIds.begin())] + 1)]
+                .push_back(&feature);
+        }
+    }
+    std::vector<FinLoad> loads;
+    QStringList names;
+    std::size_t next = 0;
+    for (std::size_t group = 0; group < features.size(); ++group) {
+        const auto* side = group == 0 ? nullptr : &design.sides[group - 1];
+        const auto& own = side ? side->design : design;
+        for (std::size_t i = 0; i < own.fins.size() && i < features[group].size() && next < checks.size(); ++i, ++next) {
+            const auto& feature = *features[group][i];
+            FinLoad load;
+            load.name = checks[next].name;
+            load.bodyId = feature.outputBodyId;
+            load.axis = rocket.tip;
+            if (side) { // The first of them
+                load.axis.x += 1000.0 * side->distance * std::cos(side->turn);
+                load.axis.y += 1000.0 * side->distance * std::sin(side->turn);
+            }
+            const auto material = feature.parameters.find(document::param::kMaterial);
+            load.material = rocketry::LibraryName(material == feature.parameters.end() ? rocketry::kBalsa : static_cast<int>(material->second));
+            load.force = rocketry::FinSideForce(own.fins[i], own.MaxRadius(), checks[next].highestPressure, flight.maxMach,
+                                                kFinLoadAngle * std::numbers::pi / 180.0);
+            load.speed = std::sqrt(2.0 * checks[next].highestPressure / air);
+            loads.push_back(std::move(load));
+            names << QString::fromStdString(checks[next].name);
+        }
+    }
+    if (loads.size() < 2) {
+        return loads.empty() ? std::nullopt : std::optional(loads.front());
+    }
+    for (qsizetype i = 0; i < names.size(); ++i) { // So that equal names can be told apart
+        names[i] = tr("%1: %2").arg(i + 1).arg(names[i]);
+    }
+    bool chosen = false;
+    const QString name = QInputDialog::getItem(this, tr("Check Fin Strength"), tr("Fins:"), names, 0, false, &chosen);
+    return chosen ? std::optional(loads[static_cast<std::size_t>(std::max<qsizetype>(0, names.indexOf(name)))]) : std::nullopt;
+}
+
 std::vector<std::string> RocketPanel::Bodies(std::optional<int> stage) const {
+    return BodiesOf([&](std::size_t i) {
+        return !stage || rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].featureStages[i] == *stage;
+    });
+}
+
+std::vector<std::string> RocketPanel::SideBodies(int side) const {
+    return BodiesOf([&](std::size_t i) {
+        return rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].featureSides[i] == side;
+    });
+}
+
+std::vector<std::string> RocketPanel::BodiesOf(const std::function<bool(std::size_t)>& wanted) const {
     std::vector<std::string> bodies;
     if (rockets_.empty()) {
         return bodies;
@@ -355,7 +449,7 @@ std::vector<std::string> RocketPanel::Bodies(std::optional<int> stage) const {
     for (const auto& feature : session_.ListFeatures()) {
         const auto part = std::ranges::find(parts, feature.id);
         if (feature.outputBodyId.empty() || part == parts.end() ||
-            (stage && rocket.featureStages[static_cast<std::size_t>(part - parts.begin())] != *stage)) {
+            !wanted(static_cast<std::size_t>(part - parts.begin()))) {
             continue;
         }
         // A set of fins has more bodies, such as body_3.fin2.
@@ -373,7 +467,7 @@ kernel::Vec3 RocketPanel::Center() const {
         return {};
     }
     const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
-    const auto motors = setup_.Plan(rocket.design.StageCount());
+    const auto motors = setup_.Plan(rocket.design);
     if (!motors) {
         return {};
     }
@@ -435,31 +529,39 @@ void RocketPanel::ShowSetup() {
     const int stages = StageCount();
     {
         const QSignalBlocker quiet(stageChoice_);
-        const int chosen = std::clamp(stageChoice_->currentIndex(), 0, stages - 1);
+        const int chosen = std::clamp(stageChoice_->currentIndex(), 0, stages + SideCount() - 1);
         stageChoice_->clear();
         for (int i = 0; i < stages; ++i) {
-            stageChoice_->addItem(StageName(i));
+            stageChoice_->addItem(stages > 1 || i > 0 ? StageName(i) : tr("Rocket"));
+        }
+        for (int i = 0; i < SideCount(); ++i) {
+            stageChoice_->addItem(SideName(i));
         }
         stageChoice_->setCurrentIndex(chosen);
     }
-    stageChoice_->setVisible(stages > 1);
+    stageChoice_->setVisible(stages + SideCount() > 1);
     staging_->setVisible(Stage() > 0);
     if (Stage() > 0) {
-        const auto& stage = setup_.BoosterOf(Stage());
+        const auto& stage = StageOf(setup_);
         show(drop_, stage.dropDelay);
         show(light_, stage.lightDelay);
+        const bool drops = Side() < 0 || Design()->sides[static_cast<std::size_t>(Side())].dropsOff;
+        qobject_cast<QFormLayout*>(staging_->layout())->setRowVisible(drop_, drops);
+        lightLabel_->setText(Side() < 0 ? tr("Next stage lights after:") : tr("Lights after the stage:"));
+        light_->setToolTip(Side() < 0 ? tr("Seconds from the drop until the next motor lights")
+                                      : tr("Seconds from the moment when the stage that carries them lights"));
     }
-    const Motor* chosenMotor = setup_.MotorOf(Stage());
+    const Motor* chosenMotor = Side() < 0 ? setup_.MotorOf(Stage()) : setup_.SideMotor(Side());
     removeMotor_->setVisible(chosenMotor != nullptr);
     if (!chosenMotor) {
         motorName_->setText(tr("No motor chosen"));
         return;
     }
     const Motor& motor = *chosenMotor;
-    const int count = rockets_.empty()
-                          ? 1
-                          : rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].design.MountOf(Stage()).count;
-    const QString several = count > 1 ? tr("%1 motors side by side: ").arg(count) : tr("Motor: ");
+    const int count = MountHere().count;
+    const QString several = count > 1    ? tr("%1 motors side by side: ").arg(count)
+                            : Side() < 0 ? tr("Motor: ")
+                                         : tr("Motor of each: ");
     motorName_->setText(several + tr("%1 (%2)\nClass %3, %4 Ns, %5 s, %6 × %7 mm")
                             .arg(QString::fromStdString(motor.name), QString::fromStdString(motor.manufacturer),
                                  MotorClass(motor), Fixed(motor.TotalImpulse(), 1),
@@ -468,12 +570,8 @@ void RocketPanel::ShowSetup() {
 }
 
 void RocketPanel::ChooseMotor() {
-    double largest = 0.0;
-    if (!rockets_.empty()) {
-        const auto& design = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].design;
-        const double room = design.MountOf(Stage()).diameter;
-        largest = room > 0.0 ? room + kMotorPlay : 0.0;
-    }
+    const double room = MountHere().diameter;
+    const double largest = room > 0.0 ? room + kMotorPlay : 0.0;
     if (const Motor* motor = ChooseReadyMotor(this, largest)) {
         TakeMotor(*motor);
     }
@@ -481,16 +579,40 @@ void RocketPanel::ChooseMotor() {
 
 void RocketPanel::TakeMotor(std::optional<Motor> motor) {
     ChangeSetup([&](rocketry::FlightSetup& s) {
-        (Stage() == 0 ? s.motor : s.BoosterOf(Stage()).motor) = std::move(motor);
+        (Stage() == 0 ? s.motor : StageOf(s).motor) = std::move(motor);
     });
 }
 
 int RocketPanel::Stage() const {
-    return std::clamp(stageChoice_->currentIndex(), 0, StageCount() - 1);
+    return std::clamp(stageChoice_->currentIndex(), 0, StageCount() + SideCount() - 1);
+}
+
+const rocketry::RocketDesign* RocketPanel::Design() const {
+    return rockets_.empty() ? nullptr : &rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].design;
 }
 
 int RocketPanel::StageCount() const {
-    return rockets_.empty() ? 1 : rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].design.StageCount();
+    return Design() ? Design()->StageCount() : 1;
+}
+
+int RocketPanel::SideCount() const {
+    return Design() ? static_cast<int>(Design()->sides.size()) : 0;
+}
+
+rocketry::MotorMount RocketPanel::MountHere() const {
+    if (!Design()) {
+        return {};
+    }
+    return Side() < 0 ? Design()->MountOf(Stage()) : Design()->sides[static_cast<std::size_t>(Side())].design.MountOf(0);
+}
+
+rocketry::FlightSetup::Stage& RocketPanel::StageOf(rocketry::FlightSetup& setup) const {
+    return Side() < 0 ? setup.BoosterOf(Stage()) : setup.SideOf(Side());
+}
+
+QString RocketPanel::SideName(int side) const {
+    const auto& group = Design()->sides[static_cast<std::size_t>(side)];
+    return tr("%1 (%2)").arg(QString::fromStdString(group.name)).arg(group.count);
 }
 
 QString RocketPanel::StageName(int stage) const {
@@ -501,13 +623,19 @@ QString RocketPanel::StageName(int stage) const {
 }
 
 QString RocketPanel::MotorProblem(const rocketry::RocketDesign& design) const {
-    const bool several = design.StageCount() > 1;
-    for (int i = 0; i < design.StageCount(); ++i) {
-        const Motor* motor = setup_.MotorOf(i);
-        const double room = design.MountOf(i).diameter;
+    const int stages = design.StageCount();
+    const int sides = static_cast<int>(design.sides.size());
+    const bool several = stages + sides > 1;
+    for (int i = 0; i < stages + sides; ++i) {
+        const bool isSide = i >= stages;
+        const Motor* motor = isSide ? setup_.SideMotor(i - stages) : setup_.MotorOf(i);
+        const double room = (isSide ? design.sides[static_cast<std::size_t>(i - stages)].design.MountOf(0) : design.MountOf(i)).diameter;
         QString problem;
+        if (isSide && !motor) {
+            continue; // They stay on.
+        }
         if (!motor) {
-            problem = several ? tr("The weight and the balance point are without motors. "
+            problem = stages > 1 ? tr("The weight and the balance point are without motors. "
                                    "Choose a motor for every stage to see the flight.")
                               : tr("The weight and the balance point are without a motor. Choose a motor to see the flight.");
         } else if (room <= 0.0) {
@@ -517,7 +645,8 @@ QString RocketPanel::MotorProblem(const rocketry::RocketDesign& design) const {
                           .arg(Fixed(1000.0 * motor->diameter, 1), Fixed(1000.0 * room, 1));
         }
         if (!problem.isEmpty()) {
-            return several ? StageName(i) + QStringLiteral(": ") + problem : problem;
+            const QString name = isSide ? SideName(i - stages) : stages > 1 ? StageName(i) : tr("Rocket");
+            return several ? name + QStringLiteral(": ") + problem : problem;
         }
     }
     return {};
@@ -579,6 +708,7 @@ void RocketPanel::Refresh() {
     ShowSetup(); // The stages may have changed.
     fly_->setEnabled(false);
     map_->setEnabled(false);
+    strength_->setEnabled(false);
     flown_->clear(); // It was about the rocket before the change.
     play_->hide();
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
@@ -612,7 +742,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
     QStringList notes;
     const QString motorProblem = MotorProblem(design);
     const bool canFly = motorProblem.isEmpty();
-    const auto motors = canFly ? setup_.Plan(design.StageCount()) : std::nullopt;
+    const auto motors = canFly ? setup_.Plan(design) : std::nullopt;
     const auto empty = rocketry::EmptyMass(design);
     double weight = empty.mass;
     double balance = empty.centerOfGravity;
@@ -621,7 +751,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
         const rocketry::StagedRocket loaded(design, *motors);
         weight = loaded.Mass(0.0);
         balance = loaded.CenterOfGravity(0.0);
-        landingWeight = loaded.Mass(loaded.Times(0).burnout);
+        landingWeight = loaded.Mass(loaded.LastBurnout());
     } else {
         notes << motorProblem;
     }
@@ -640,8 +770,16 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
         notes << tr("The stability is above 3 diameters, so the rocket turns into the wind.");
     }
 
-    values_.at("rocketStages")->setVisible(design.StageCount() > 1);
-    stagesLabel_->setVisible(design.StageCount() > 1);
+    for (int i = 0; i < static_cast<int>(design.sides.size()); ++i) {
+        if (canFly && design.sides[static_cast<std::size_t>(i)].dropsOff && !setup_.SideMotor(i)) {
+            notes << tr("%1 have no motor, so they stay on the rocket. Choose them in the list above to give them one.").arg(SideName(i));
+        }
+    }
+    const bool drops = design.StageCount() > 1 ||
+                       std::ranges::any_of(design.sides, [](const auto& side) { return side.dropsOff; });
+    values_.at("rocketStages")->setVisible(drops);
+    stagesLabel_->setVisible(drops);
+    auto fins = rocketry::CheckFins(design, setup_.Conditions());
     if (motors) {
         const Motor& motor = motors->top;
         const auto flight = rocketry::EstimateVerticalFlight(design, *motors, setup_.Conditions());
@@ -650,7 +788,20 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
         } else {
             fly_->setEnabled(true);
             map_->setEnabled(true);
+            strength_->setEnabled(!fins.empty());
             QStringList stages;
+            for (int i = 0; i < static_cast<int>(flight.sides.size()); ++i) {
+                const auto& side = flight.sides[static_cast<std::size_t>(i)];
+                if (side.dropHeight <= 0.0 || !design.sides[static_cast<std::size_t>(i)].dropsOff || !setup_.SideMotor(i)) {
+                    continue;
+                }
+                stages << tr("%1 drop off after %2 s at %3 m, then the stability is %4 diameters")
+                              .arg(SideName(i), Fixed(side.times.drop, 1), Fixed(side.dropHeight, 0), Fixed(side.margin, 2));
+                if (side.margin < kSafeMargin) {
+                    notes << tr("After %1 have dropped off, the stability is below 1 diameter. Use larger fins on the rocket itself.")
+                                 .arg(SideName(i));
+                }
+            }
             for (int i = design.StageCount() - 1; i > 0; --i) {
                 const auto& stage = flight.stages[static_cast<std::size_t>(i)];
                 const double left = flight.stages[static_cast<std::size_t>(i) - 1].margin;
@@ -668,6 +819,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
             SetValue("rocketHeight", tr("%1 m").arg(Fixed(flight.apogee, 0)));
             SetValue("rocketSpeed", tr("%1 m/s (Mach %2)").arg(Fixed(flight.maxSpeed, 0), Fixed(flight.maxMach, 2)));
             SetValue("rocketRailExit", tr("%1 m/s").arg(Fixed(flight.railExitSpeed, 1)));
+            fins = rocketry::CheckFins(design, *motors, flight, setup_.Conditions());
             QString delay = tr("%1 s").arg(Fixed(flight.IdealDelay(), 1));
             if (!motor.delays.empty()) {
                 const double nearest = *std::ranges::min_element(motor.delays, {}, [&](double d) {
@@ -681,6 +833,34 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
                             "Use a longer rail or a stronger motor.").arg(kSafeRailExitSpeed);
             }
         }
+    }
+
+    const rocketry::FinCheck* weakest = nullptr;
+    bool isAnyUnknown = false;
+    for (const auto& check : fins) {
+        if (!check.flutterSpeed) {
+            isAnyUnknown = true;
+            continue;
+        }
+        // The lower stage may stand less but also fly slower, so the part of the limit counts first.
+        if (!weakest || std::pair(check.share, -*check.flutterSpeed) > std::pair(weakest->share, -*weakest->flutterSpeed)) {
+            weakest = &check;
+        }
+        if (check.share > rocketry::kSafeFlutterShare) {
+            notes << (check.share >= 1.0
+                          ? tr("%1 would flutter and break: the rocket flies faster than they can stand. "
+                               "Make them thicker or shorter, or use a stiffer material.")
+                          : tr("%1 come close to the speed at which they flutter and break. "
+                               "Make them thicker or shorter, or use a stiffer material."))
+                         .arg(QString::fromStdString(check.name));
+        }
+    }
+    if (weakest) {
+        SetValue("rocketFlutter", fins.size() > 1 ? tr("%1 m/s (%2)").arg(Fixed(*weakest->flutterSpeed, 0), QString::fromStdString(weakest->name))
+                                                  : tr("%1 m/s").arg(Fixed(*weakest->flutterSpeed, 0)));
+    }
+    if (isAnyUnknown) {
+        notes << tr("The flutter speed of some fins is not known, because the stiffness of their material is not known.");
     }
 
     // All canopies open at once act like one with the sum of their areas.

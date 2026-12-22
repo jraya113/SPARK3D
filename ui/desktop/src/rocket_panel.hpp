@@ -28,6 +28,19 @@ class ICommandSession;
 
 namespace spark3d::ui::desktop {
 
+/// The load on one fin at the highest speed of the flight.
+struct FinLoad {
+    std::string name;
+    std::string bodyId;
+    kernel::Vec3 axis{};      ///< A point on the axis of the body that the fin stands on, in the model.
+    std::string material;     ///< In the material library. Empty when it has none that fits.
+    double force = 0.0;       ///< To the side, in newton.
+    double speed = 0.0;       ///< In m/s at the launch site
+};
+
+/// The angle between the fin and the air that this load is for, in degrees.
+inline constexpr double kFinLoadAngle = 5.0;
+
 /// Stability and expected flight of the document's rocket, kept up to date while it is designed.
 /// Also holds the motor and the launch site, which are saved with the document.
 class RocketPanel final : public QWidget {
@@ -47,6 +60,9 @@ public:
 
     /// Flies the rocket with the wind, the tilt of the rail and the parachute.
     void FlyInWind();
+    /// The load on a set of fins. Asks which one when there are several. Nothing when the user
+    /// cancels, or without fins or a flight.
+    [[nodiscard]] std::optional<FinLoad> ChooseFin();
     /// Opens the window that flies the rocket many times.
     void ShowLandingMap();
 
@@ -56,22 +72,36 @@ public:
 #endif
     /// The bodies of the rocket that flies, or only those of one stage, counted from the nose.
     [[nodiscard]] std::vector<std::string> Bodies(std::optional<int> stage = {}) const;
+    /// The bodies of one group of side boosters.
+    [[nodiscard]] std::vector<std::string> SideBodies(int side) const;
     /// Its center of gravity at the launch, in the model.
     [[nodiscard]] kernel::Vec3 Center() const;
 
 signals:
     void SetupChanged();
     void PlayRequested();
+    void StrengthRequested();
     /// The last flight no longer belongs to the rocket.
     void FlightOutdated();
 
 private:
     void ChooseMotor();
     void TakeMotor(std::optional<rocketry::Motor> motor);
-    /// The stage that the motor buttons work on, counted from the nose.
+    [[nodiscard]] std::vector<std::string> BodiesOf(const std::function<bool(std::size_t)>& wanted) const;
+    /// Nothing while the document has no rocket.
+    [[nodiscard]] const rocketry::RocketDesign* Design() const;
+    /// The stage that the motor buttons work on, counted from the nose. The groups of side boosters
+    /// follow the stages.
     [[nodiscard]] int Stage() const;
     [[nodiscard]] int StageCount() const;
+    [[nodiscard]] int SideCount() const;
+    /// The group of side boosters that the motor buttons work on, or -1.
+    [[nodiscard]] int Side() const { return Stage() < StageCount() ? -1 : Stage() - StageCount(); }
     [[nodiscard]] QString StageName(int stage) const;
+    [[nodiscard]] QString SideName(int side) const;
+    [[nodiscard]] rocketry::MotorMount MountHere() const;
+    /// The settings of the lower stage or the side boosters that are chosen.
+    [[nodiscard]] rocketry::FlightSetup::Stage& StageOf(rocketry::FlightSetup& setup) const;
     /// What keeps the motors from flying this rocket. Empty when all fit.
     [[nodiscard]] QString MotorProblem(const rocketry::RocketDesign& design) const;
     void AskForMotorFile();
@@ -94,6 +124,7 @@ private:
     QWidget* staging_ = nullptr; ///< The settings of a stage that drops off.
     QDoubleSpinBox* drop_ = nullptr;
     QDoubleSpinBox* light_ = nullptr;
+    QLabel* lightLabel_ = nullptr;
     QPushButton* removeMotor_ = nullptr;
     QDoubleSpinBox* rail_ = nullptr;
     QDoubleSpinBox* site_ = nullptr;
@@ -105,6 +136,7 @@ private:
     QPushButton* fly_ = nullptr;
     QPushButton* play_ = nullptr;
     QPushButton* map_ = nullptr;
+    QPushButton* strength_ = nullptr;
     QLabel* flown_ = nullptr;
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     std::optional<rocketry::RocketFlight> flight_;

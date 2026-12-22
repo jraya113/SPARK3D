@@ -61,11 +61,18 @@ struct Reaction {
     kernel::Vec3 force; // N, with which the support holds the part
 };
 
+/// How hot a heat spot gets.
+struct SpotTemperature {
+    int loadId = 0;
+    double celsius = 0.0; // The highest in the spot
+};
+
 struct StudyResult {
     Study study; // As it was when it was solved
     meshing::VolumeMesh mesh;
     std::vector<ResultStep> steps;
     std::vector<Reaction> reactions;
+    std::vector<SpotTemperature> spots; // In the order of the loads
     kernel::Vec3 appliedForce;
     double massKg = 0.0;
     double seconds = 0.0;
