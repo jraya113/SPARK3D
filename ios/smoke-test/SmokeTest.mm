@@ -42,10 +42,11 @@
     [self save:@"1-portrait"];
     XCUIDevice.sharedDevice.orientation = UIDeviceOrientationLandscapeLeft;
     [self save:@"2-landscape"];
-    [[self at:0.5 y:0.5] tap];
-    [self save:@"3-face-tapped"];
+    // Before anything is selected, because the arrow on a selected face takes touches too.
     [_app pinchWithScale:1.6 velocity:1.0];
-    [self save:@"4-pinched"];
+    [self save:@"3-pinched"];
+    [[self at:0.5 y:0.5] tap];
+    [self save:@"4-face-tapped"];
     [[self at:0.45 y:0.6] pressForDuration:0.0 thenDragToCoordinate:[self at:0.6 y:0.55]];
     [self save:@"5-turned"];
     [[self fromTopRight:167.0 y:64.0] tap];

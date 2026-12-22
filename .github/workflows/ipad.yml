@@ -15,7 +15,7 @@ on:
       - "vcpkg.json"
       - ".github/workflows/ipad.yml"
   push:
-    branches: [main, claude/ipad-app]
+    branches: [main]
   workflow_dispatch:
   workflow_call: # by release.yml
     inputs:
