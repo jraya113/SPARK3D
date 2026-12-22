@@ -71,6 +71,7 @@ TEST_F(ModelApiTest, ChangesSuppressesAndRemovesFeatures) {
     Do("add_feature", {{"type", "box"}, {"name", "Block"}, {"dx", 10}, {"dy", 10}, {"dz", 10}});
     Do("add_feature", {{"type", "PushPullFace"}, {"face", "right"}, {"offset", 5}, {"name", "Longer"}});
     EXPECT_NEAR(Volume(), 1500.0, 1e-6);
+    EXPECT_EQ(Do("add_feature", {{"type", "WorkPlane"}})["name"], "WorkPlane1");
     Do("change_feature", {{"feature", "Block"}, {"dz", 20}});
     EXPECT_NEAR(Volume(), 3000.0, 1e-6);
     Do("suppress_feature", {{"feature", "Longer"}});
@@ -78,6 +79,7 @@ TEST_F(ModelApiTest, ChangesSuppressesAndRemovesFeatures) {
     Do("undo");
     EXPECT_NEAR(Volume(), 3000.0, 1e-6);
     EXPECT_FALSE(Fails("remove_feature", {{"feature", "Block"}}).empty());
+    Do("remove_feature", {{"feature", "WorkPlane1"}});
     Do("remove_feature", {{"feature", "Block"}, {"withDependents", true}});
     EXPECT_TRUE(Do("list_features").empty());
 }

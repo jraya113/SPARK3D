@@ -1,6 +1,7 @@
 #include "spark3d/services/automation/model_api.hpp"
 
 #include "feature_schema.hpp"
+#include "spark3d/document/document_file.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/measure.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -192,9 +193,27 @@ json Measure(ICommandSession& session, const json& arguments) {
     return j;
 }
 
+/// "Hole2" for the second hole. The kinds that start from a sketch leave that word out.
+std::string NewName(FeatureType type, const ICommandSession& session) {
+    std::string base = FeatureTypeName(type);
+    if (constexpr std::string_view kEnd = "Sketch"; base.size() > kEnd.size() && base.ends_with(kEnd)) {
+        base.resize(base.size() - kEnd.size());
+    }
+    const auto features = session.ListFeatures();
+    for (int number = 1;; ++number) {
+        const std::string name = base + std::to_string(number);
+        if (std::none_of(features.begin(), features.end(), [&](const auto& f) { return f.name == name; })) {
+            return name;
+        }
+    }
+}
+
 json AddFeature(ICommandSession& session, const json& arguments) {
     FeatureNode f;
     ApplyFields(f, arguments, session);
+    if (f.name.empty()) {
+        f.name = NewName(f.type, session);
+    }
     const auto result = session.AddFeature(f);
     json j = Done(result);
     const auto added = session.GetFeature(result.affectedFeatureIds.at(0));
