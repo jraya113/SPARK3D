@@ -41,6 +41,9 @@ struct FeatureOutcome {
     kernel::Shape changedTarget{};
     /// What the feature did, when it knows that better than a comparison of the bodies would.
     std::vector<ToolStep> steps{};
+    /// IDs for the faces and edges of a new body, by index. They follow the ID of the body.
+    const std::vector<std::string>* faceIds = nullptr;
+    const std::vector<std::string>* edgeIds = nullptr;
 };
 
 /// True for the features evaluated here rather than in DocumentSession itself.

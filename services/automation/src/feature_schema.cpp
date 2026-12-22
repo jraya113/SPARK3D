@@ -81,8 +81,10 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::PatternPath, "Copies a body or some features along the line in a sketch", "body references sketch"},
     TypeText{FeatureType::Coil, "Turns a sketch around an axis as a spring", "sketch body operation"},
     TypeText{FeatureType::Emboss, "Raises a sketch from a face or sinks it in", "sketch body face"},
+    TypeText{FeatureType::Component, "A part from its own file, placed in an assembly. It cannot be added here", ""},
+    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free", "body face toolBody toolFace"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Emboss) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Constraint) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 

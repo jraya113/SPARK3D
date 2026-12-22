@@ -1,0 +1,56 @@
+#pragma once
+
+#include "feature_operations.hpp"
+#include "spark3d/assembly/constraint_solver.hpp"
+#include "spark3d/document/assembly_state.hpp"
+
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace spark3d::document {
+
+/// The components and constraints of a document as the solver sees them.
+class AssemblyModel {
+public:
+    /// `findBody` gives the bodies that were modeled in this document. They hold still.
+    AssemblyModel(const std::vector<FeatureNode>& features, const std::function<BodyView(std::string_view)>& findBody);
+
+    /// True when a constraint holds on to a body that was modeled in the document, so that the bodies
+    /// have to be there first.
+    [[nodiscard]] static bool NeedsBodies(const std::vector<FeatureNode>& features);
+
+    void Solve();
+    /// The components that are not where the document has them.
+    [[nodiscard]] std::vector<ComponentPlace> Moved() const;
+    /// The constraints that do not hold, with the reason.
+    [[nodiscard]] std::map<std::string, std::string> Errors() const;
+    [[nodiscard]] AssemblyState State() const;
+    /// Null when the body is no component or cannot move.
+    [[nodiscard]] static std::shared_ptr<ComponentDrag> Drag(std::shared_ptr<AssemblyModel> model,
+                                                             std::string_view bodyId, const kernel::Vec3& grabbed);
+
+private:
+    struct Part {
+        std::string featureId; // Empty for what was modeled in the document
+        std::string bodyId;
+        kernel::Plane3 start{};
+        std::shared_ptr<const ComponentPart> source;
+    };
+    struct Constraint {
+        std::string featureId;
+        bool isJoint = false;
+        std::string error;                // Of the faces, before the solver
+        std::optional<std::size_t> index; // In the solver
+    };
+    class Pull;
+
+    std::vector<Part> parts_;
+    std::vector<Constraint> constraints_;
+    std::unique_ptr<assembly::ConstraintSolver> solver_;
+};
+
+} // namespace spark3d::document

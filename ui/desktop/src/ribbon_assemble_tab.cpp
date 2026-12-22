@@ -30,45 +30,22 @@ void DesktopWorkspace::BuildAssembleTab() {
         MakeRibbonTab(
             ribbon_,
             {{tr("Component"),
-              {large(CommandItem("placeButton", tr("Place"), "asm.place", tr("Adds a block or a pin at a position"))),
+              {large(CommandItem("placeButton", tr("Place"), "asm.place", tr("Adds a part that is saved in its own file"))),
                large({QStringLiteral("fastenerButton"), tr("Content\nCenter"), QStringLiteral("fastener"),
                       [this]() { OnPlaceFastener(); }, tr("Adds a standard bolt, screw, nut or washer")})}},
              {tr("Relationships"),
               {large({QStringLiteral("constrainButton"), tr("Constrain"), QStringLiteral("constrain"),
                       [this]() { ExecuteRegistryCommand(QStringLiteral("asm.align")); },
-                      tr("Moves a body so that two flat faces meet<br>Shortcut: C")}),
-               large(CommandItem("jointButton", tr("Joint"), "asm.joint", tr("Connects two bodies so that they can still move")))}},
+                      tr("Holds two parts together at their faces, axes or edges<br>Shortcut: C")}),
+               large(CommandItem("jointButton", tr("Joint"), "asm.joint", tr("Connects two parts so that they can still move")))}},
              {tr("Inspect"),
               {large({QStringLiteral("interferenceButton"), tr("Interference"), QStringLiteral("interference"),
                       [this]() { OnAnalyzeInterference(); }, tr("Finds bodies that overlap")})}},
              {tr("Manage"),
-              {large({QStringLiteral("bomButton"), tr("Bill of\nMaterials"), QStringLiteral("bill-of-materials"),
+              {large(CommandItem("updateComponentsButton", tr("Update\nParts"), "asm.update", tr("Takes over changes that were saved in the part files"))),
+               large({QStringLiteral("bomButton"), tr("Bill of\nMaterials"), QStringLiteral("bill-of-materials"),
                       [this]() { OnShowBom(); }, tr("Lists the bodies with their mass")})}}}),
         tr("Assemble"));
-}
-
-void DesktopWorkspace::OnPlaceComponent() {
-    ParameterDialog dlg(tr("Place Component"), this);
-    const auto* kind = dlg.AddChoice(QStringLiteral("kind"), tr("Component:"),
-                                     {tr("Box Block (40×40×30 mm)"), tr("Cylinder Pin (R18×45 mm)")});
-    const auto spot = FreeSpot(18.0);
-    const auto* x = dlg.AddLength(QStringLiteral("x"), tr("Offset X:"), spot.x, -10000.0, 10000.0);
-    const auto* y = dlg.AddLength(QStringLiteral("y"), tr("Offset Y:"), spot.y, -10000.0, 10000.0);
-    const auto* z = dlg.AddLength(QStringLiteral("z"), tr("Offset Z:"), spot.z, -10000.0, 10000.0);
-    if (!dlg.Run()) {
-        return;
-    }
-    const bool isBox = kind->currentIndex() == 0;
-    auto f = isBox ? NewFeature(document::FeatureType::Box, "ComponentBox")
-                   : NewFeature(document::FeatureType::Cylinder, "ComponentCyl");
-    if (isBox) {
-        f.parameters = {{document::param::kDx, 40.0}, {document::param::kDy, 40.0}, {document::param::kDz, 30.0}};
-    } else {
-        f.parameters = {{document::param::kRadius, 18.0}, {document::param::kHeight, 45.0}};
-    }
-    f.origin = {x->value(), y->value(), z->value()};
-    Commit(f, tr("Placed component at (%1, %2, %3) mm.")
-                  .arg(x->value(), 0, 'f', 1).arg(y->value(), 0, 'f', 1).arg(z->value(), 0, 'f', 1));
 }
 
 void DesktopWorkspace::OnPlaceFastener() {
@@ -104,6 +81,10 @@ void DesktopWorkspace::OnPlaceFastener() {
 }
 
 void DesktopWorkspace::OnConstrain() {
+    if (HasComponents()) {
+        HoldParts(document::ConstraintKind::Mate);
+        return;
+    }
     ParameterDialog dlg(tr("Place Constraint"), this);
     const auto* type = dlg.AddChoice(QStringLiteral("type"), tr("Constraint Type:"),
                                      {tr("Mate (face to face)"), tr("Flush (same direction)"), tr("Angle")});
@@ -125,6 +106,10 @@ void DesktopWorkspace::OnConstrain() {
 }
 
 void DesktopWorkspace::OnJoint() {
+    if (HasComponents()) {
+        HoldParts(document::ConstraintKind::Rotational);
+        return;
+    }
     ParameterDialog dlg(tr("Place Joint"), this);
     const auto* type = dlg.AddChoice(QStringLiteral("type"), tr("Joint Type:"),
                                      {tr("Rigid (0 DOF)"), tr("Rotational (1 DOF)"), tr("Slider (1 DOF)"), tr("Cylindrical (2 DOF)")});

@@ -171,9 +171,11 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::WorkPoint: return "work-point";
     case FeatureType::Sketch: return "sketch";
     case FeatureType::ImportedBody: return "import";
+    case FeatureType::Component: return "part";
     case FeatureType::Fastener: return "fastener";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
+    case FeatureType::Constraint: return "constrain";
     case FeatureType::SheetMetalFace: return "sheet-face";
     case FeatureType::SheetMetalFlange: return "sheet-flange";
     case FeatureType::SheetMetalHem: return "sheet-hem";

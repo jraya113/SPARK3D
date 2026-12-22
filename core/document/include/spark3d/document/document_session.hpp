@@ -29,6 +29,11 @@ public:
     CommandResult UpdateFeature(
         const FeatureNode& feature,
         LaterFailures later = LaterFailures::Refuse) override;
+    CommandResult ReloadComponents(ComponentLibrary& library) override;
+    CommandResult SetComponentPlaces(const std::vector<ComponentPlace>& places) override;
+    [[nodiscard]] kernel::Result<std::shared_ptr<ComponentDrag>> DragComponent(
+        std::string_view bodyId, const kernel::Vec3& grabbed) const override;
+    [[nodiscard]] AssemblyState GetAssemblyState() const override;
     CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) override;
     CommandResult SetSuppressed(std::string_view featureId, bool suppressed) override;
     CommandResult MoveFeature(std::string_view featureId, std::string_view beforeFeatureId) override;
@@ -84,6 +89,8 @@ public:
     CommandResult ActivateConfiguration(std::string_view name) override;
     [[nodiscard]] std::vector<DesignRule> Rules() const override;
     CommandResult SetRules(std::vector<DesignRule> rules) override;
+    [[nodiscard]] Animation GetAnimation() const override;
+    CommandResult SetAnimation(Animation animation) override;
     [[nodiscard]] std::unique_ptr<ICommandSession> Copy() const override;
     CommandResult Adopt(std::string_view commandName, const ICommandSession& changed) override;
     CommandResult SetGlobalParameters(const std::vector<ParameterInput>& parameters) override;

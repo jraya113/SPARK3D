@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class vtkActor;
@@ -46,6 +47,12 @@ enum class SceneStyle {
     Paper,    // A plain light background with a grid on the ground plane
 };
 
+/// A body that is drawn away from its place in the document.
+struct BodyShift {
+    std::string bodyId;
+    kernel::Plane3 motion{}; // Where the origin and the axes of the model go
+};
+
 /// What a call to ModelScene::Sync did.
 struct SceneSyncResult {
     int rebuilt = 0;   // New bodies and bodies whose shape changed
@@ -79,6 +86,15 @@ public:
 
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+
+    /// Draws exactly these bodies at another place, until the next call or Sync. They cannot be picked
+    /// there, and their highlight is left out.
+    void SetBodyShifts(const std::vector<BodyShift>& shifts);
+    /// The point of a body under a point given in framebuffer pixels from the bottom left, with the ID
+    /// of the body.
+    [[nodiscard]] std::optional<std::pair<std::string, kernel::Vec3>> BodyPointAt(double x, double y) const;
+    /// The point under the pointer that is as far away as `depth`.
+    [[nodiscard]] kernel::Vec3 PointAtDepthOf(double x, double y, const kernel::Vec3& depth) const;
 
     void SetStyle(SceneStyle style);
     [[nodiscard]] SceneStyle Style() const noexcept;

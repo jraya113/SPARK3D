@@ -1,7 +1,9 @@
 #include "spark3d/document/document_session.hpp"
 
+#include "assembly_model.hpp"
 #include "feature_operations.hpp"
 #include "parameter_sheet_text.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -24,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <limits>
 #include <set>
 #include <sstream>
@@ -41,6 +44,11 @@ constexpr double kPi = 3.14159265358979323846;
 double ParamOr(const FeatureNode& f, const char* key, double fallback) {
     const auto it = f.parameters.find(key);
     return it == f.parameters.end() ? fallback : it->second;
+}
+
+bool MovesItsBody(FeatureType type) {
+    return type == FeatureType::Mate || type == FeatureType::Joint || type == FeatureType::MoveBody ||
+           type == FeatureType::ScaleBody;
 }
 
 double VecDot(const kernel::Vec3& a, const kernel::Vec3& b) {
@@ -66,6 +74,7 @@ struct BodyRecord {
     std::vector<FaceRef> faces;
     std::vector<EdgeRef> edges;
     std::set<std::string> usedIds; // Every ID ever given out, so a lost one is never reused
+    std::shared_ptr<const kernel::ShapeImpl> valid; // The last shape that is known to be valid
 };
 
 /// Everything that undo and rollback restore. Copies are cheap: shapes are immutable and
@@ -77,6 +86,7 @@ struct DocumentSnapshot {
     ParameterTable globalParams;
     ConfigurationTable configurations;
     std::vector<DesignRule> rules;
+    Animation animation;
     int nextFeatureNum = 1;
     int nextBodyNum = 1;
     std::uint64_t contentId = 0;
@@ -278,6 +288,22 @@ void UpdateTopologyIds(
     body.shape = newShape;
 }
 
+/// Gives the faces or edges of a new body the IDs that they have in the part they come from.
+template <typename Ref>
+void TakeIds(std::vector<Ref>& refs, const std::vector<std::string>& ids, const std::string& prefix,
+             std::set<std::string>& usedIds) {
+    if (ids.size() != refs.size()) {
+        return;
+    }
+    for (auto& ref : refs) {
+        usedIds.erase(ref.id);
+        ref.id = prefix + ids[static_cast<std::size_t>(ref.currentIndex)];
+    }
+    for (const auto& ref : refs) {
+        usedIds.insert(ref.id);
+    }
+}
+
 /// Puts a body at another place. Every face and edge keeps its ID, also when it now points in
 /// another direction.
 void MoveBody(BodyRecord& body, const kernel::Shape& movedShape) {
@@ -320,6 +346,16 @@ struct DocumentSession::Impl : DocumentSnapshot {
     /// What features did to their bodies, for the patterns that repeat them. Filled when asked for
     /// and emptied whenever the model is built again.
     mutable std::map<std::string, std::vector<ToolStep>> steps;
+
+    std::map<std::string, std::string> constraintErrors; // By feature ID, from the last rebuild
+
+    /// The bodies of the components as they were placed last, so that a rebuild does not look at
+    /// every face of every part again.
+    struct PlacedBody {
+        FeatureNode feature;
+        BodyRecord body;
+    };
+    std::map<std::string, PlacedBody> placedBodies; // By feature ID
 
     Impl() {
         app = new TDocStd_Application();
@@ -504,6 +540,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
 
     bool ValidateAllBodies(std::string& errorOut) const {
         for (const auto& b : bodies) {
+            if (b.valid && b.valid == b.shape.Impl()) {
+                continue;
+            }
             const auto report = kernel::KernelAdapter::Validate(b.shape);
             if (!report.isValid) {
                 errorOut = "Validation failed for body '" + b.id + "': " + report.message;
@@ -518,9 +557,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         const std::vector<BodyRecord> before = targetBodies;
         std::vector<ToolStep> found;
         const auto result = EvaluateFeature(f, targetBodies, &found);
-        const bool moves = f.type == FeatureType::Mate || f.type == FeatureType::Joint ||
-                           f.type == FeatureType::MoveBody || f.type == FeatureType::ScaleBody;
-        if (result.ok && found.empty() && !moves) {
+        if (result.ok && found.empty() && !MovesItsBody(f.type)) {
             const auto add = [&](kernel::BooleanOp op, const kernel::Shape& from, const kernel::Shape& minus) {
                 const auto rest = kernel::KernelAdapter::Boolean(from, minus, kernel::BooleanOp::Cut);
                 const auto volume = rest ? kernel::KernelAdapter::ComputeVolume(rest.value)
@@ -628,6 +665,22 @@ struct DocumentSession::Impl : DocumentSnapshot {
         const std::string outId = f.outputBodyId.empty() ? f.targetBodyId : f.outputBodyId;
         kernel::TopologyHistory shapeHistory;
 
+        if (f.type == FeatureType::Constraint) {
+            // The parts are where it wants them already.
+            for (const auto& id : {f.toolBodyId, f.targetBodyId}) {
+                if (!findTargetBody(id)) {
+                    return CommandResult::Failure(f.name, "Body not found: '" + id + "'");
+                }
+            }
+            const auto error = constraintErrors.find(f.id);
+            return error == constraintErrors.end() ? CommandResult::Success(f.name, {}, {f.id})
+                                                   : CommandResult::Failure(f.name, error->second);
+        }
+        if (MovesItsBody(f.type) && ComponentWith(f.targetBodyId)) {
+            return CommandResult::Failure(
+                f.name, "This is a placed part. Change its place, or hold it with a constraint or a joint");
+        }
+
         if (IsShapeOperation(f.type)) {
             FeatureContext context;
             context.findBody = [&](std::string_view id) {
@@ -670,7 +723,12 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 if (outcome.value.onlyMoved) {
                     MoveBody(*findTargetBody(outId), outcome.value.shape);
                 } else {
-                    upsertBody(outId, f.name, outcome.value.shape, history);
+                    BodyRecord& body = upsertBody(outId, f.name, outcome.value.shape, history);
+                    if (outcome.value.faceIds && outcome.value.edgeIds) {
+                        TakeIds(body.faces, *outcome.value.faceIds, body.id + "/face/", body.usedIds);
+                        TakeIds(body.edges, *outcome.value.edgeIds, body.id + "/edge/", body.usedIds);
+                        body.valid = body.shape.Impl(); // Checked when the part file was read
+                    }
                 }
                 affected.push_back(outId);
             }
@@ -977,10 +1035,89 @@ struct DocumentSession::Impl : DocumentSnapshot {
         return CommandResult::Failure("EvaluateFeature", "Unknown feature type");
     }
 
+    /// The component that this body is.
+    const FeatureNode* ComponentWith(std::string_view bodyId) const {
+        const auto found = std::find_if(features.begin(), features.end(), [&](const auto& f) {
+            return f.type == FeatureType::Component && f.outputBodyId == bodyId;
+        });
+        return found == features.end() ? nullptr : &*found;
+    }
+
+    [[nodiscard]] static AssemblyModel ModelOf(const std::vector<FeatureNode>& features,
+                                               const std::vector<BodyRecord>& bodies) {
+        return AssemblyModel(features, [&](std::string_view id) {
+            const auto found = std::find_if(bodies.begin(), bodies.end(), [&](const auto& b) { return b.id == id; });
+            return found == bodies.end() ? BodyView{} : BodyView{&found->shape, &found->faces, &found->edges};
+        });
+    }
+
+    /// Moves the components to where all constraints hold. True when one of them moved.
+    bool SolveConstraints(const std::vector<BodyRecord>& modeled) {
+        constraintErrors.clear();
+        if (std::none_of(features.begin(), features.end(),
+                         [](const auto& f) { return f.type == FeatureType::Constraint; })) {
+            return false;
+        }
+        AssemblyModel model = ModelOf(features, modeled);
+        model.Solve();
+        constraintErrors = model.Errors();
+        const auto moved = model.Moved();
+        for (const auto& part : moved) {
+            FindFeature(part.featureId)->plane = part.place;
+        }
+        return !moved.empty();
+    }
+
+    /// Puts a component where it was in the last rebuild, if it has not changed since.
+    std::optional<CommandResult> PlaceAgain(const FeatureNode& f, std::vector<BodyRecord>& targetBodies) const {
+        const auto last = placedBodies.find(f.id);
+        if (last == placedBodies.end()) {
+            return std::nullopt;
+        }
+        const auto same = [](const kernel::Vec3& a, const kernel::Vec3& b) {
+            return a.x == b.x && a.y == b.y && a.z == b.z;
+        };
+        const FeatureNode& old = last->second.feature;
+        if (old.component != f.component || old.name != f.name || old.outputBodyId != f.outputBodyId ||
+            !same(old.plane.origin, f.plane.origin) || !same(old.plane.normal, f.plane.normal) ||
+            !same(old.plane.xDir, f.plane.xDir)) {
+            return std::nullopt;
+        }
+        targetBodies.push_back(last->second.body);
+        return CommandResult::Success(f.name, {f.outputBodyId}, {f.id});
+    }
+
     /// Evaluates every active feature again. A feature that fails leaves the bodies as they are and
     /// keeps its error. `failedFeatureIds` lists the ones that did not fail before.
     CommandResult RebuildAllBodies(LaterFailures failures = LaterFailures::Refuse) {
+        std::set<std::string> failedBefore;
+        for (const auto& f : features) {
+            if (!f.error.empty()) {
+                failedBefore.insert(f.id);
+            }
+        }
+        const bool bodiesFirst = AssemblyModel::NeedsBodies(features);
+        if (!bodiesFirst) {
+            SolveConstraints({});
+        } else {
+            constraintErrors.clear();
+        }
         std::vector<BodyRecord> rebuiltBodies;
+        auto result = EvaluateAll(rebuiltBodies);
+        if (bodiesFirst && (SolveConstraints(rebuiltBodies) || !constraintErrors.empty())) {
+            rebuiltBodies.clear();
+            result = EvaluateAll(rebuiltBodies);
+        }
+        std::erase_if(result.failedFeatureIds, [&](const auto& id) { return failedBefore.contains(id); });
+        if (failures == LaterFailures::Refuse && !result.failedFeatureIds.empty()) {
+            return Failed(result.failedFeatureIds);
+        }
+        bodies = std::move(rebuiltBodies);
+        std::erase_if(placedBodies, [&](const auto& entry) { return !FindFeature(entry.first); });
+        return result;
+    }
+
+    CommandResult EvaluateAll(std::vector<BodyRecord>& rebuiltBodies) {
         CommandResult result = CommandResult::Success("Rebuild");
         steps.clear();
         std::set<std::string> repeated;
@@ -989,18 +1126,22 @@ struct DocumentSession::Impl : DocumentSnapshot {
         }
 
         for (auto& f : features) {
-            const bool failedBefore = !f.error.empty();
             f.error.clear();
             if (f.suppressed || f.rolledBack) {
                 continue;
             }
-            const auto evaluated = repeated.contains(f.id) ? EvaluateSteps(f, rebuiltBodies)
-                                                            : EvaluateFeature(f, rebuiltBodies);
+            const bool isRepeated = repeated.contains(f.id);
+            const bool isPart = f.type == FeatureType::Component && !isRepeated;
+            auto again = isPart ? PlaceAgain(f, rebuiltBodies) : std::nullopt;
+            const auto evaluated = again        ? std::move(*again)
+                                   : isRepeated ? EvaluateSteps(f, rebuiltBodies)
+                                                : EvaluateFeature(f, rebuiltBodies);
+            if (isPart && !again && evaluated.ok) {
+                placedBodies[f.id] = {f, rebuiltBodies.back()};
+            }
             if (!evaluated.ok) {
                 f.error = evaluated.error.empty() ? "This feature cannot be built" : evaluated.error;
-                if (!failedBefore) {
-                    result.failedFeatureIds.push_back(f.id);
-                }
+                result.failedFeatureIds.push_back(f.id);
                 continue;
             }
             result.affectedFeatureIds.push_back(f.id);
@@ -1011,10 +1152,6 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 }
             }
         }
-        if (failures == LaterFailures::Refuse && !result.failedFeatureIds.empty()) {
-            return Failed(result.failedFeatureIds);
-        }
-        bodies = std::move(rebuiltBodies);
         return result;
     }
 
@@ -1077,6 +1214,13 @@ struct DocumentSession::Impl : DocumentSnapshot {
             !feature.outputBodyId.empty() && !FindBody(feature.outputBodyId)) {
             ++nextBodyNum;
         }
+        if (feature.type == FeatureType::Constraint) {
+            const std::string id = feature.id;
+            features.insert(EndOfPart(), std::move(feature));
+            auto result = RebuildAllBodies();
+            const FeatureNode& added = *FindFeature(id);
+            return result.ok && !added.error.empty() ? CommandResult::Failure("AddFeature", added.error) : result;
+        }
         auto evaluated = EvaluateFeature(feature, bodies);
         if (evaluated.ok) {
             features.insert(EndOfPart(), feature);
@@ -1095,6 +1239,35 @@ struct DocumentSession::Impl : DocumentSnapshot {
         f.rolledBack = current.rolledBack;
         f.error = current.error;
         return f;
+    }
+
+    /// The features that take part in the model now.
+    [[nodiscard]] std::vector<FeatureNode> WithoutFailed() const {
+        std::vector<FeatureNode> active;
+        std::copy_if(features.begin(), features.end(), std::back_inserter(active),
+                     [](const auto& f) { return IsActive(f); });
+        return active;
+    }
+
+    [[nodiscard]] kernel::Result<FeaturePreview> PreviewConstraint(const FeatureNode& constraint) const {
+        using Out = kernel::Result<FeaturePreview>;
+        auto active = WithoutFailed();
+        active.push_back(constraint);
+        active.back().rolledBack = false;
+        AssemblyModel model = ModelOf(active, bodies);
+        model.Solve();
+        if (const auto errors = model.Errors(); errors.contains(constraint.id)) {
+            return Out::Failure(errors.at(constraint.id));
+        }
+        FeaturePreview preview;
+        for (const auto& part : model.Moved()) {
+            const auto placed = kernel::PlaceOnFrame(FindFeature(part.featureId)->component->shape, part.place);
+            if (!placed) {
+                return Out::Failure(placed.error);
+            }
+            preview.bodies.push_back({part.bodyId, placed.value});
+        }
+        return Out::Success(std::move(preview));
     }
 
     /// Counts a body ID as used, so that no later feature gets it.
@@ -1602,6 +1775,62 @@ CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFa
     });
 }
 
+CommandResult DocumentSession::ReloadComponents(ComponentLibrary& library) {
+    std::map<std::string, std::shared_ptr<const ComponentPart>> changed;
+    for (const auto& f : impl_->features) {
+        if (f.type == FeatureType::Component) {
+            auto part = library.Load(f.componentFile);
+            const bool stillMissing = part->shape.IsNull() && f.component && f.component->shape.IsNull();
+            if (part != f.component && !stillMissing) {
+                changed[f.id] = std::move(part);
+            }
+        }
+    }
+    if (changed.empty()) {
+        return CommandResult::Success("ReloadComponents");
+    }
+    return ExecuteTransaction("ReloadComponents", [&]() -> CommandResult {
+        for (auto& f : impl_->features) {
+            if (const auto part = changed.find(f.id); part != changed.end()) {
+                f.component = part->second;
+            }
+        }
+        return impl_->RebuildAllBodies(LaterFailures::Keep);
+    });
+}
+
+CommandResult DocumentSession::SetComponentPlaces(const std::vector<ComponentPlace>& places) {
+    return ExecuteTransaction("SetComponentPlaces", [&]() -> CommandResult {
+        for (const auto& part : places) {
+            FeatureNode* f = impl_->FindFeature(part.featureId);
+            if (!f || f->type != FeatureType::Component) {
+                return CommandResult::Failure("SetComponentPlaces", "Component not found: '" + part.featureId + "'");
+            }
+            f->plane = part.place;
+        }
+        return impl_->RebuildAllBodies();
+    });
+}
+
+kernel::Result<std::shared_ptr<ComponentDrag>> DocumentSession::DragComponent(
+    std::string_view bodyId, const kernel::Vec3& grabbed) const {
+    using Out = kernel::Result<std::shared_ptr<ComponentDrag>>;
+    const FeatureNode* f = impl_->ComponentWith(bodyId);
+    if (!f || !IsActive(*f)) {
+        return Out::Failure("Only placed parts can be dragged");
+    }
+    auto model = std::make_shared<AssemblyModel>(Impl::ModelOf(impl_->WithoutFailed(), impl_->bodies));
+    model->Solve();
+    auto drag = AssemblyModel::Drag(std::move(model), bodyId, grabbed);
+    return drag ? Out::Success(std::move(drag)) : Out::Failure(NameOf(*f) + " is grounded");
+}
+
+AssemblyState DocumentSession::GetAssemblyState() const {
+    AssemblyModel model = Impl::ModelOf(impl_->WithoutFailed(), impl_->bodies);
+    model.Solve();
+    return model.State();
+}
+
 CommandResult DocumentSession::RemoveFeature(std::string_view featureId, bool withDependents) {
     return ExecuteTransaction("RemoveFeature:" + std::string(featureId), [&]() -> CommandResult {
         const auto found = impl_->Locate(featureId);
@@ -1781,6 +2010,9 @@ kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode
         }
         if (auto error = impl_->ApplyFormulas(probe); !error.empty()) {
             return Out::Failure(std::move(error));
+        }
+        if (probe.type == FeatureType::Constraint) {
+            return impl_->PreviewConstraint(probe);
         }
         std::vector<BodyRecord> bodies = impl_->bodies;
         const auto result = impl_->EvaluateFeature(probe, bodies);
@@ -1993,6 +2225,11 @@ CommandResult DocumentSession::RenameGlobalParameter(std::string_view name, std:
         for (auto& rule : impl_->rules) {
             rule.text = RenameInFormula(rule.text, name, newName);
         }
+        for (auto& action : impl_->animation.actions) {
+            if (action.kind == AnimationAction::Kind::Parameter && action.target == name) {
+                action.target = newName;
+            }
+        }
         impl_->ForEachFormula([&](const FeatureNode&, std::string& formula) {
             formula = RenameInFormula(formula, name, newName);
         });
@@ -2040,6 +2277,22 @@ CommandResult DocumentSession::SetRules(std::vector<DesignRule> rules) {
         }
         impl_->rules = std::move(rules);
         return CommandResult::Success("SetRules"); // They run at the end of every command.
+    });
+}
+
+Animation DocumentSession::GetAnimation() const {
+    return impl_->animation;
+}
+
+CommandResult DocumentSession::SetAnimation(Animation animation) {
+    return ExecuteTransaction("SetAnimation", [&]() -> CommandResult {
+        for (const auto& action : animation.actions) {
+            if (auto error = CheckAction(action); !error.empty()) {
+                return CommandResult::Failure("SetAnimation", std::move(error));
+            }
+        }
+        impl_->animation = std::move(animation);
+        return CommandResult::Success("SetAnimation");
     });
 }
 
@@ -2120,9 +2373,20 @@ DocumentState DocumentSession::ExportState() const {
     state.boundaryGroups = whole.boundaryGroups;
     state.configurations = whole.configurations;
     state.rules = whole.rules;
+    state.animation = whole.animation;
     state.nextFeatureNum = whole.nextFeatureNum;
     state.nextBodyNum = whole.nextBodyNum;
+    // The size of a component is up to its own file, which may change.
+    std::set<std::string> placed;
+    for (const auto& f : whole.features) {
+        if (f.type == FeatureType::Component) {
+            placed.insert(f.outputBodyId);
+        }
+    }
     for (const auto& b : whole.bodies) {
+        if (placed.contains(b.id)) {
+            continue;
+        }
         if (const auto volume = kernel::KernelAdapter::ComputeVolume(b.shape)) {
             state.bodyVolumes[b.id] = volume.value;
         }
@@ -2159,13 +2423,22 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
         }
         loaded->boundaryGroups = state.boundaryGroups;
         loaded->rules = state.rules;
+        for (const auto& action : state.animation.actions) {
+            if (CheckAction(action).empty()) { // The model is worth more than a wrong animation.
+                loaded->animation.actions.push_back(action);
+            }
+        }
         loaded->configurations = state.configurations;
         if (auto problem = CheckConfigurationNames(loaded->configurations); !problem.empty()) {
             return CommandResult::Failure(name, std::move(problem), false);
         }
         loaded->nextFeatureNum = state.nextFeatureNum;
         loaded->nextBodyNum = state.nextBodyNum;
-        result = loaded->RebuildAllBodies();
+        // A part file may be missing, or no longer have the face that a constraint needs. The assembly
+        // opens all the same and marks what does not work.
+        const bool isAssembly = std::any_of(loaded->features.begin(), loaded->features.end(),
+                                            [](const auto& f) { return f.type == FeatureType::Component; });
+        result = loaded->RebuildAllBodies(isAssembly ? LaterFailures::Keep : LaterFailures::Refuse);
         std::string validationError;
         if (result.ok && !loaded->ValidateAllBodies(validationError)) {
             result = CommandResult::Failure(name, validationError, false);
