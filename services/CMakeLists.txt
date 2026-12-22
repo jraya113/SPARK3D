@@ -1,9 +1,16 @@
-add_subdirectory(automation)
-add_subdirectory(mcp)
 add_subdirectory(voice)
 
+# Commands that draw sketches need the constraint solver, which the first configuration of a build
+# folder does not have yet.
+if(TARGET spark3d::sketch)
+    add_subdirectory(automation)
+    add_subdirectory(mcp)
+endif()
+
 if(Qt6_FOUND)
-    add_subdirectory(scripting)
+    if(TARGET spark3d::sketch)
+        add_subdirectory(scripting)
+    endif()
     add_subdirectory(ai)
     add_subdirectory(cloud)
 endif()
