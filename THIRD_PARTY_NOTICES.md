@@ -28,17 +28,6 @@ Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |
 
-## Used only by the optional solver worker
-
-The worker in `services/cloud` is a separate Python program. The application does not contain it.
-
-| Software | License | Source |
-| --- | --- | --- |
-| FastAPI (`fastapi`) | MIT | https://github.com/fastapi/fastapi |
-| Uvicorn (`uvicorn`) | BSD-3-Clause | https://github.com/encode/uvicorn |
-| websockets (`websockets`) | BSD-3-Clause | https://github.com/python-websockets/websockets |
-| Python-Multipart (`python-multipart`) | Apache-2.0 | https://github.com/Kludex/python-multipart |
-
 ## Used only by the tests
 
 | Software | License | Source |

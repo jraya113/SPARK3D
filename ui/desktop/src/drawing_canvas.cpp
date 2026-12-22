@@ -29,7 +29,8 @@ using kernel::Vec2;
 namespace {
 
 constexpr double kReachPixels = 9.0;
-constexpr double kMargin = 18.0; // Around the paper, in pixels
+constexpr double kFingerReach = 2.5; // Times as far as with the mouse
+constexpr double kMargin = 18.0;     // Around the paper, in pixels
 
 Vec2 Minus(const Vec2& a, const Vec2& b) { return {a.u - b.u, a.v - b.v}; }
 double Length(const Vec2& a) { return std::hypot(a.u, a.v); }
@@ -132,10 +133,15 @@ void DrawingCanvas::SetPreview(std::optional<Drawing> preview) {
     Compose();
 }
 
+void DrawingCanvas::Redraw() {
+    update();
+    emit Redrawn();
+}
+
 void DrawingCanvas::Compose() {
     const Drawing& shown = preview_ ? *preview_ : editor_.Get();
     graphics_ = drawing::Compose(shown, static_cast<std::size_t>(sheet_), *model_, info_);
-    update();
+    Redraw();
 }
 
 // --- Tools ---
@@ -247,7 +253,9 @@ void DrawingCanvas::Prompt() {
                               : tr("Click where the upper left corner of the table goes.");
         break;
     }
-    emit Message(text);
+    if (tool_ != Tool::Select || !byTouch_) { // There a message covers part of the sheet.
+        emit Message(text);
+    }
 }
 
 const View* DrawingCanvas::ToolView() const {
@@ -259,7 +267,7 @@ std::shared_ptr<const drawing::ViewGeometry> DrawingCanvas::GeometryOf(const Vie
 }
 
 double DrawingCanvas::Reach() const {
-    return kReachPixels / scale_;
+    return (byTouch_ ? kFingerReach : 1.0) * kReachPixels / scale_;
 }
 
 const View* DrawingCanvas::ViewAt(const Vec2& at) const {
@@ -495,7 +503,7 @@ void DrawingCanvas::ClickSymbol(const Vec2& at) {
     clicks_ = {anchor->kind == AnchorKind::Whole ? drawing::NearestOn(*geometry->Find(anchor->body, anchor->edge), drawing::FromSheet(*view, at))
                                                  : anchor->last};
     Prompt();
-    update();
+    Redraw();
 }
 
 std::optional<Vec2> DrawingCanvas::TipOf(int id) const {
@@ -650,7 +658,7 @@ void DrawingCanvas::Click(const Vec2& at) {
             }
             clicks_.push_back(next);
             Prompt();
-            update();
+            Redraw();
             return;
         }
         break;
@@ -660,7 +668,7 @@ void DrawingCanvas::Click(const Vec2& at) {
             const auto anchor = tool_ == Tool::HoleTable ? AnchorAt(*view, at) : std::nullopt;
             clicks_.push_back(anchor && anchor->kind != AnchorKind::Whole ? anchor->last : drawing::FromSheet(*view, at));
             Prompt();
-            update();
+            Redraw();
             return;
         }
         break;
@@ -678,7 +686,7 @@ void DrawingCanvas::Click(const Vec2& at) {
             toolView_ = view->id;
             clicks_.push_back(next);
             Prompt();
-            update();
+            Redraw();
             return;
         }
         break;
@@ -711,7 +719,7 @@ void DrawingCanvas::UpdatePreview(const Vec2& at) {
 
 void DrawingCanvas::SelectItem(int id) {
     selected_ = id;
-    update();
+    Redraw();
     emit ToolChanged();
 }
 
@@ -760,12 +768,15 @@ Vec2 DrawingCanvas::FromScreen(const QPointF& at) const {
 }
 
 void DrawingCanvas::FitAll() {
-    const double wide = std::max(50.0, width() - 2.0 * kMargin);
-    const double high = std::max(50.0, height() - 2.0 * kMargin);
+    // The tablet has its buttons over the sides and the top of the sheet.
+    const double side = byTouch_ ? std::min(160.0, 0.2 * width()) : kMargin;
+    const double top = byTouch_ ? 80.0 : kMargin;
+    const double wide = std::max(50.0, width() - 2.0 * side);
+    const double high = std::max(50.0, height() - top - (byTouch_ ? 72.0 : kMargin));
     scale_ = std::min(wide / graphics_.width, high / graphics_.height);
-    origin_ = {0.5 * (width() - scale_ * graphics_.width), 0.5 * (height() - scale_ * graphics_.height)};
+    origin_ = {0.5 * (width() - scale_ * graphics_.width), top + 0.5 * (high - scale_ * graphics_.height)};
     fitted_ = true;
-    update();
+    Redraw();
 }
 
 void DrawingCanvas::mousePressEvent(QMouseEvent* event) {
@@ -794,8 +805,13 @@ void DrawingCanvas::mousePressEvent(QMouseEvent* event) {
     if (preview_) {
         return; // A panel shows what it would do. It has to be closed first.
     }
+    Press(event->position());
+}
+
+void DrawingCanvas::Press(const QPointF& position) {
+    const Vec2 at = FromScreen(position);
     SelectItem(ItemAt(at));
-    pressed_ = event->position();
+    pressed_ = position;
     dragFrom_ = at;
     const auto tip = TipOf(selected_);
     dragTip_ = tip && Length(Minus(at, *tip)) < 1.5 * Reach();
@@ -803,15 +819,23 @@ void DrawingCanvas::mousePressEvent(QMouseEvent* event) {
 
 void DrawingCanvas::mouseMoveEvent(QMouseEvent* event) {
     if (panFrom_) {
-        origin_ += event->position() - *panFrom_;
+        PanBy(event->position() - *panFrom_);
         panFrom_ = event->position();
-        fitted_ = false;
-        update();
         return;
     }
-    cursor_ = FromScreen(event->position());
+    Move(event->position());
+}
+
+void DrawingCanvas::PanBy(const QPointF& distance) {
+    origin_ += distance;
+    fitted_ = false;
+    Redraw();
+}
+
+void DrawingCanvas::Move(const QPointF& position) {
+    cursor_ = FromScreen(position);
     if (pressed_ && selected_ != 0) {
-        if (!dragging_ && (event->position() - *pressed_).manhattanLength() < QApplication::startDragDistance()) {
+        if (!dragging_ && (position - *pressed_).manhattanLength() < QApplication::startDragDistance()) {
             return;
         }
         dragging_ = true;
@@ -823,7 +847,7 @@ void DrawingCanvas::mouseMoveEvent(QMouseEvent* event) {
     if (tool_ == Tool::Select) {
         if (const int now = preview_ ? 0 : ItemAt(cursor_); now != hovered_) {
             hovered_ = now;
-            update();
+            Redraw();
         }
         return;
     }
@@ -838,7 +862,7 @@ void DrawingCanvas::mouseMoveEvent(QMouseEvent* event) {
         hoveredAnchor_ = view && picked_.size() < 2 ? AnchorAt(*view, cursor_) : std::nullopt;
     }
     UpdatePreview(cursor_);
-    update();
+    Redraw();
 }
 
 void DrawingCanvas::mouseReleaseEvent(QMouseEvent* event) {
@@ -849,9 +873,13 @@ void DrawingCanvas::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton) {
         return;
     }
+    Release(event->position());
+}
+
+void DrawingCanvas::Release(const QPointF& position) {
     pressed_.reset();
     if (std::exchange(dragging_, false)) {
-        const Vec2 at = FromScreen(event->position());
+        const Vec2 at = FromScreen(position);
         Edit(tr("Move"), [&](Drawing&, Sheet& sheet) { DragTo(sheet, at); });
     }
 }
@@ -865,10 +893,16 @@ void DrawingCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
         mousePressEvent(event); // Two quick clicks are two clicks.
         return;
     }
-    if (event->button() != Qt::LeftButton || preview_) {
+    if (event->button() == Qt::LeftButton) {
+        OpenAt(event->position());
+    }
+}
+
+void DrawingCanvas::OpenAt(const QPointF& position) {
+    if (preview_) {
         return;
     }
-    const Vec2 at = FromScreen(event->position());
+    const Vec2 at = FromScreen(position);
     if (const int id = ItemAt(at); id != 0) {
         emit EditRequested(id);
         return;
@@ -880,12 +914,89 @@ void DrawingCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 void DrawingCanvas::wheelEvent(QWheelEvent* event) {
-    const double factor = std::pow(1.0015, event->angleDelta().y());
+    ZoomAt(event->position(), std::pow(1.0015, event->angleDelta().y()));
+}
+
+void DrawingCanvas::ZoomAt(const QPointF& at, double factor) {
     const double next = std::clamp(scale_ * factor, 0.1, 200.0);
-    origin_ = event->position() - (event->position() - origin_) * (next / scale_);
+    origin_ = at - (at - origin_) * (next / scale_);
     scale_ = next;
     fitted_ = false;
-    update();
+    Redraw();
+}
+
+// --- Touch ---
+
+void DrawingCanvas::SetByTouch(bool on) {
+    byTouch_ = on;
+    if (fitted_) {
+        FitAll();
+    }
+}
+
+void DrawingCanvas::Tap(const QPointF& at) {
+    if (tool_ == Tool::Select) {
+        if (!preview_) {
+            SelectItem(ItemAt(FromScreen(at)));
+        }
+        return;
+    }
+    cursor_ = FromScreen(at);
+    Click(cursor_);
+    ForgetHover();
+}
+
+void DrawingCanvas::DoubleTap(const QPointF& at) {
+    if (tool_ == Tool::Select) {
+        OpenAt(at);
+    } else {
+        Tap(at); // Two quick taps are two taps.
+    }
+}
+
+void DrawingCanvas::DragStart(const QPointF& at) {
+    if (tool_ != Tool::Select) {
+        Move(at); // Shows what lifting the finger will do.
+    } else if (!preview_ && ItemAt(FromScreen(at)) != 0) {
+        Press(at);
+    } else {
+        panFrom_ = at;
+    }
+}
+
+void DrawingCanvas::DragMove(const QPointF& at) {
+    if (panFrom_) {
+        PanBy(at - *panFrom_);
+        panFrom_ = at;
+    } else {
+        Move(at);
+    }
+}
+
+void DrawingCanvas::DragEnd(const QPointF& at) {
+    if (std::exchange(panFrom_, std::nullopt)) {
+        return;
+    }
+    if (tool_ == Tool::Select) {
+        Release(at);
+    } else {
+        Tap(at);
+    }
+}
+
+void DrawingCanvas::DragCancel(const QPointF&) {
+    panFrom_.reset();
+    pressed_.reset();
+    if (std::exchange(dragging_, false)) {
+        SetPreview(std::nullopt);
+    }
+    ForgetHover();
+}
+
+void DrawingCanvas::ForgetHover() {
+    hovered_ = 0;
+    hoveredAnchor_.reset();
+    Redraw();
 }
 
 void DrawingCanvas::keyPressEvent(QKeyEvent* event) {
@@ -913,8 +1024,23 @@ void DrawingCanvas::resizeEvent(QResizeEvent* event) {
 // --- Painting ---
 
 void DrawingCanvas::paintEvent(QPaintEvent*) {
-    const Theme& theme = CurrentTheme();
     QPainter painter(this);
+    Paint(painter);
+}
+
+void DrawingCanvas::PaintCopy(QPainter& painter, const QSize& wanted) {
+    if (size() != wanted) {
+        resize(wanted);
+        if (fitted_) {
+            FitAll(); // A hidden widget hears of its new size only when it is shown.
+        }
+    }
+    painter.setFont(font());
+    Paint(painter);
+}
+
+void DrawingCanvas::Paint(QPainter& painter) {
+    const Theme& theme = CurrentTheme();
     painter.setRenderHint(QPainter::Antialiasing);
     painter.fillRect(rect(), theme.dark ? QColor(0x2b, 0x2f, 0x36) : QColor(0xb4, 0xbb, 0xc4));
     const QRectF paper(origin_, scale_ * QSizeF(graphics_.width, graphics_.height));

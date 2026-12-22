@@ -10,6 +10,7 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
     src/drawing_commands.cpp
+    src/drawing_template_commands.cpp
     src/sheet_painter.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp

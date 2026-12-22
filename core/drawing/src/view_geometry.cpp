@@ -32,6 +32,14 @@ Curve Arc(const Vec2& center, double radius, double start, double sweep) {
     return curve;
 }
 
+Curve Moved(Curve curve, const Vec2& by) {
+    for (auto& p : curve.points) {
+        p = Add(p, by);
+    }
+    curve.center = Add(curve.center, by);
+    return curve;
+}
+
 bool IsLeftOut(const View& view, const Vec2& at) {
     return std::any_of(view.breaks.begin(), view.breaks.end(), [&](const ViewBreak& part) {
         const double place = part.upright ? at.u : at.v;

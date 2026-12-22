@@ -76,7 +76,7 @@ constexpr Place kPlaces[] = {
     {"mbomButton", "process-plan", "More"},
     {"exportHtmlButton", "export-html", "More"},
     {"exportPdfButton", "export-pdf", "More"},
-    // The sheet of a drawing is only on the desktop so far.
+    // These stand around an open drawing.
     {"baseViewsButton", "", nullptr},
     {"projectedViewButton", "", nullptr},
     {"auxiliaryViewButton", "", nullptr},
@@ -96,6 +96,9 @@ constexpr Place kPlaces[] = {
     {"revisionTableButton", "", nullptr},
     {"newSheetButton", "", nullptr},
     {"sheetSetupButton", "", nullptr},
+    {"openTemplateButton", "", nullptr},
+    {"saveTemplateButton", "", nullptr},
+    {"titleBlockButton", "", nullptr},
     {"startSketchButton", "", nullptr},
     {"boxButton", "", nullptr},
     {"cylinderButton", "", nullptr},
