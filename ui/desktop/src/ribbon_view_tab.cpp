@@ -37,6 +37,10 @@ void DesktopWorkspace::BuildManageTab() {
                MakeLargeButton(this, {QStringLiteral("scriptsButton"), tr("Scripts"), QStringLiteral("script"),
                                       [this]() { OnShowScripts(); }, tr("Build and change the part with your own scripts")}),
 #endif
+#ifdef SPARK3D_HAS_ASSISTANT
+               MakeLargeButton(this, {QStringLiteral("assistantButton"), tr("AI\nAssistant"), QStringLiteral("assistant"),
+                                      [this]() { OnShowAssistant(); }, tr("Let an AI assistant build and rebuild parts with you")}),
+#endif
               }},
              {tr("Export"),
               {MakeLargeButton(this, {QStringLiteral("exportStlButton"), tr("Export\nSTL"), QStringLiteral("export-stl"),

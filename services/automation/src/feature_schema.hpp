@@ -43,6 +43,10 @@ struct NumberOrFormula {
 [[nodiscard]] document::SketchData DrawShapes(const json& shapes, const kernel::Plane3& plane, const document::ICommandSession& session);
 
 [[nodiscard]] json ToJson(const kernel::Vec3& v);
+/// Reads [x, y, z]. `what` names it in the error.
+[[nodiscard]] kernel::Vec3 VectorIn(const json& value, const std::string& what);
+/// The plane that a command names by "plane" and "offset", or by "normal" and "origin".
+[[nodiscard]] kernel::Plane3 PlaneFrom(const json& arguments);
 [[nodiscard]] json FrameToJson(const kernel::Plane3& plane);
 /// A point in space in the coordinates of a plane.
 [[nodiscard]] kernel::Vec2 OnPlane(const kernel::Vec3& p, const kernel::Plane3& plane);

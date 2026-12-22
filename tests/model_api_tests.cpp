@@ -159,6 +159,26 @@ TEST_F(ModelApiTest, Measures) {
     EXPECT_FALSE(Fails("measure", {{"item", "body_1/face/99"}}).empty());
 }
 
+TEST_F(ModelApiTest, ComparesTwoBodiesAndCutsThroughOne) {
+    Do("add_feature", {{"type", "Box"}, {"name", "Original"}, {"dx", 10}, {"dy", 20}, {"dz", 30}});
+    Do("add_feature", {{"type", "Box"}, {"name", "Rebuilt"}, {"dx", 10}, {"dy", 20}, {"dz", 30}});
+    EXPECT_EQ(Do("compare", {{"original", "Original"}, {"rebuilt", "Rebuilt"}})["match"], 1.0);
+    Do("add_feature", {{"type", "Hole"}, {"body", "Rebuilt"}, {"face", "top"}, {"diameter", 4}, {"throughAll", true}});
+    const auto result = Do("compare", {{"original", "Original"}, {"rebuilt", "Rebuilt"}});
+    EXPECT_EQ(result["missing"]["regions"], 1);
+    EXPECT_EQ(result["extra"]["regions"], 0);
+    EXPECT_NEAR(result["missing"]["largest"][0]["box"]["size"][2].get<double>(), 30.0, 1e-3);
+    EXPECT_FALSE(Fails("compare", {{"original", "Original"}, {"rebuilt", "Original"}}).empty());
+
+    const auto cut = Do("cross_section", {{"body", "Rebuilt"}, {"plane", "XY"}, {"offset", 5}});
+    EXPECT_NEAR(cut["area"].get<double>(), 200.0 - 4.0 * std::numbers::pi, 1e-6);
+    EXPECT_TRUE(std::any_of(cut["edges"].begin(), cut["edges"].end(), [](const auto& e) { return e["kind"] == "circle" && e["radius"] == 2.0; }));
+    const auto slanted = Do("cross_section", {{"body", "Original"}, {"normal", {1, 1, 0}}, {"origin", {5, 5, 0}}});
+    EXPECT_NEAR(slanted["area"].get<double>(), 10.0 * std::sqrt(2.0) * 30.0, 1e-6);
+    EXPECT_FALSE(Fails("cross_section", {{"body", "Original"}, {"plane", "XY"}, {"offset", 99}}).empty());
+    EXPECT_FALSE(Fails("cross_section", {{"body", "Original"}}).empty());
+}
+
 TEST_F(ModelApiTest, ACopyThatWasChangedIsTakenOverInOneStep) {
     Do("add_feature", {{"type", "Box"}, {"dx", 10}, {"dy", 10}, {"dz", 10}});
     const auto before = session.ContentId();

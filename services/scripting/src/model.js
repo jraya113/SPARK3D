@@ -122,6 +122,8 @@
         parameters: () => call("list_parameters"),
         setParameter: (name, value) => { call("set_parameters", { values: { [name]: value } }); },
         setParameters: values => { call("set_parameters", { values: values }); },
+        compare: (original, rebuilt) => call("compare", { original: original, rebuilt: rebuilt }),
+        crossSection: (body, place) => call("cross_section", Object.assign({ body: body }, place)),
         evaluate: formula => call("evaluate", { formula: String(formula) }),
 
         configurations: () => call("list_configurations").rows.map(row => row.name),

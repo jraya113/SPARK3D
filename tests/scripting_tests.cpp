@@ -1,5 +1,6 @@
 // Scripts that build and change a part.
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/services/automation/model_api.hpp"
 #include "spark3d/services/scripting/script_runner.hpp"
 #include "spark3d/sketch/sketch_editor.hpp"
@@ -9,12 +10,14 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <memory>
 #include <numbers>
 #include <thread>
 
 namespace {
 
 using namespace spark3d::document;
+using spark3d::kernel::KernelAdapter;
 using spark3d::services::automation::ModelApi;
 using spark3d::services::scripting::ScriptResult;
 using spark3d::services::scripting::ScriptRunner;
@@ -55,6 +58,45 @@ TEST_F(ScriptTest, BuildsAPart) {
     ASSERT_EQ(output.size(), 1);
     EXPECT_EQ(output[0], QStringLiteral("Volume %1 [60,30,5]").arg(expected, 0, 'f', 1));
     EXPECT_EQ(session.ListFeatures().size(), 5u);
+}
+
+// What an AI assistant does with a part from a STEP file: it measures the shape, builds it again
+// beside the original and compares the two.
+TEST_F(ScriptTest, RebuildsAnImportedPartWithFeatures) {
+    DocumentSession other;
+    other.SetSketchSolver(spark3d::sketch::SolveConstraints);
+    ASSERT_TRUE(RunOn(other, QStringLiteral(R"(
+        const base = model.extrude(model.sketch("XY", { kind: "rectangle", center: [0, 0], width: 80, height: 50 }), 8).body;
+        model.extrude(model.sketch("YZ", { kind: "rectangle", corner: [-25, 8], width: 50, height: 37 }), 8, { body: base, operation: "Fuse" });
+        for (const x of [-28, 28]) model.hole(base.face("bottom"), 7, { at: [x, 0, 0] });
+    )")).ok);
+    FeatureNode imported;
+    imported.type = FeatureType::ImportedBody;
+    imported.name = "Bracket";
+    imported.importedBrep = std::make_shared<const std::string>(KernelAdapter::SerializeBrep(other.GetBodyShape("body_1").value).value);
+    ASSERT_TRUE(session.AddFeature(imported).ok);
+
+    const auto result = Run(R"(
+        const old = model.body("Bracket");
+        const [length, width, height] = old.size, low = old.box.min;
+        const top = old.faces(f => f.kind === "plane" && f.normal[2] > 0.99).sort((a, b) => a.center[2] - b.center[2])[0];
+        const thick = top.center[2] - low[2];
+        const wall = old.face("top").box;
+        model.setParameters({ length: length, width: width, height: height, thick: thick });
+        const base = model.extrude(model.sketch("XY", { kind: "rectangle", center: [0, 0], width: "length", height: "width" }), "thick").body;
+        model.extrude(model.sketch("YZ", { kind: "rectangle", corner: [low[1], thick], width: "width", height: "height - thick" }),
+            wall.size[0], { body: base, operation: "Fuse" });
+        print(model.compare(old, base).extra.regions);
+        const holes = old.faces(f => f.kind === "cylinder");
+        for (const h of holes) model.hole(base.face("bottom"), 2 * h.radius, { at: [h.axis.origin[0], h.axis.origin[1], low[2]] });
+        const last = model.compare(old, base);
+        print(last.match, last.missing.regions, last.extra.regions);
+    )");
+    ASSERT_TRUE(result.ok) << result.error.toStdString() << " in line " << result.line;
+    EXPECT_EQ(output, (QStringList{"2", "1 0 0"}));
+    EXPECT_NEAR(Volume("body_2"), other.GetBodyVolume("body_1").value, 1e-3);
+    ASSERT_TRUE(session.SetGlobalParameter("length", "100").ok);
+    EXPECT_GT(Volume("body_2"), Volume("body_1"));
 }
 
 TEST_F(ScriptTest, ChangesWhatIsThere) {

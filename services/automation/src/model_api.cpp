@@ -3,6 +3,8 @@
 #include "feature_schema.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/kernel/compare.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/measure.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
@@ -120,20 +122,73 @@ json ListFaces(ICommandSession& session, const json& arguments) {
     return list;
 }
 
+json EdgeToJson(const kernel::EdgeInfo& info) {
+    json j{{"kind", kCurveNames.at(static_cast<std::size_t>(info.curveType))}, {"length", Tidy(info.length)}, {"start", ToJson(info.start)}, {"middle", ToJson(info.midpoint)}, {"end", ToJson(info.end)}};
+    if (info.curveType == kernel::EdgeCurveType::Circle) {
+        j["radius"] = Tidy(info.radius);
+        j["center"] = ToJson(info.center);
+        j["axis"] = ToJson(info.axis);
+    }
+    return j;
+}
+
 json ListEdges(ICommandSession& session, const json& arguments) {
     const auto body = BodyOf(arguments, session);
     json list = json::array();
     for (const auto& edge : session.ListEdges(body)) {
-        const auto& info = edge.info;
-        json j{{"id", edge.id}, {"body", body}, {"kind", kCurveNames.at(static_cast<std::size_t>(info.curveType))}, {"length", Tidy(info.length)}, {"start", ToJson(info.start)}, {"middle", ToJson(info.midpoint)}, {"end", ToJson(info.end)}};
-        if (info.curveType == kernel::EdgeCurveType::Circle) {
-            j["radius"] = Tidy(info.radius);
-            j["center"] = ToJson(info.center);
-            j["axis"] = ToJson(info.axis);
-        }
+        json j = EdgeToJson(edge.info);
+        j["id"] = edge.id;
+        j["body"] = body;
         list.push_back(std::move(j));
     }
     return list;
+}
+
+kernel::Shape ShapeOf(const std::string& body, const ICommandSession& session) {
+    const auto shape = session.GetBodyShape(body);
+    if (!shape) {
+        throw ApiError(shape.error);
+    }
+    return shape.value;
+}
+
+json Compare(ICommandSession& session, const json& arguments) {
+    const auto original = FindBody(TextOf(arguments, "original"), session);
+    const auto rebuilt = FindBody(TextOf(arguments, "rebuilt"), session);
+    if (original == rebuilt) {
+        throw ApiError("Both names mean the same body");
+    }
+    const auto result = kernel::CompareShapes(ShapeOf(original, session), ShapeOf(rebuilt, session));
+    if (!result) {
+        throw ApiError(result.error);
+    }
+    const auto& difference = result.value;
+    const auto regions = [](const std::vector<kernel::DifferentRegion>& all) {
+        constexpr std::size_t kMost = 20; // The largest ones are enough to see what to change next.
+        json list = json::array();
+        for (std::size_t i = 0; i < std::min(all.size(), kMost); ++i) {
+            list.push_back({{"volume", Tidy(all[i].volume)}, {"box", BoxToJson(all[i].bounds)}});
+        }
+        return json{{"regions", all.size()}, {"largest", list}};
+    };
+    return {{"match", Tidy(difference.Match())}, {"originalVolume", Tidy(difference.originalVolume)}, {"rebuiltVolume", Tidy(difference.rebuiltVolume)}, {"missing", regions(difference.missing)}, {"extra", regions(difference.extra)}};
+}
+
+json CrossSection(ICommandSession& session, const json& arguments) {
+    const auto body = BodyOf(arguments, session);
+    const auto cut = kernel::CrossSection(ShapeOf(body, session), PlaneFrom(arguments));
+    if (!cut) {
+        throw ApiError(cut.error);
+    }
+    double area = 0.0;
+    for (const auto& face : kernel::KernelAdapter::EnumerateFaces(cut.value)) {
+        area += face.area;
+    }
+    json edges = json::array();
+    for (const auto& edge : kernel::KernelAdapter::EnumerateEdges(cut.value)) {
+        edges.push_back(EdgeToJson(edge));
+    }
+    return {{"area", Tidy(area)}, {"edges", edges}};
 }
 
 /// "body_1", "body_1/face/0" or "body_1/edge/0".
@@ -315,6 +370,7 @@ std::vector<Entry> MakeEntries() {
     const json feature = Text("Feature ID or name");
     const json text = {{"type", "string"}};
     const json texts = {{"type", "array"}, {"items", text}};
+    const json point = {{"type", "array"}, {"items", {{"type", "number"}}}, {"minItems", 3}, {"maxItems", 3}};
     const json shapes = {
         {"type", "array"},
         {"items", {{"type", "object"}, {"properties", json::object()}, {"required", {"kind"}}}},
@@ -359,6 +415,12 @@ std::vector<Entry> MakeEntries() {
         {{"measure", "The size of a body, face or edge, or with 'to' the distance and angle between two of them",
           Schema({{"item", Text("Body, face or edge ID")}, {"to", Text("Second body, face or edge ID")}}, {"item"})},
          Measure},
+        {{"cross_section", "Cuts through a body with a plane, and gives the area and the outlines of the cut. It shows walls, hollows and depths",
+          Schema({{"body", body}, {"plane", {{"type", "string"}, {"enum", {"XY", "XZ", "YZ"}}, {"description", "Plane to cut along. Leave it out when you give a normal"}}}, {"offset", {{"type", "number"}, {"description", "Distance of the cut from the origin, along Z, Y or X"}}}, {"origin", point}, {"normal", point}})},
+         CrossSection},
+        {{"compare", "Compares a rebuilt body with the original, where they are. Gives the match from 0 to 1, and where material is missing or too much",
+          Schema({{"original", Text("Body ID or name")}, {"rebuilt", Text("Body ID or name")}}, {"original", "rebuilt"})},
+         Compare},
         {{"evaluate", "The value of a formula, which can use the parameters of the part", Schema({{"formula", text}}, {"formula"})}, Evaluate},
         {{"add_feature", std::string("Adds a feature to the part") + kMore, Schema(fields, {"type"}), true}, AddFeature},
         {{"change_feature", std::string("Changes some fields of a feature and rebuilds the part") + kMore, Schema(changed, {"feature"}), true}, ChangeFeature},

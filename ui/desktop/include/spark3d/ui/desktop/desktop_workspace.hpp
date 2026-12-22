@@ -27,6 +27,7 @@ class QFrame;
 class QKeyEvent;
 class QLabel;
 class QLineEdit;
+class QDialog;
 class QListWidget;
 class QMenu;
 class QTimer;
@@ -47,6 +48,7 @@ class HelpPopup;
 
 namespace spark3d::ui::desktop {
 
+class AssistantConnection;
 class DrawingCanvas;
 class ViewCubeWidget;
 class MarkingMenuWidget;
@@ -306,6 +308,12 @@ private:
     /// Writes and runs scripts that build and change the part.
     void OnShowScripts();
 #endif
+#ifdef SPARK3D_HAS_ASSISTANT
+    /// Lets AI assistants on this computer work on the document.
+    void OnShowAssistant();
+    /// Why nobody else may change the document right now, or an empty text.
+    [[nodiscard]] QString BusyReason() const;
+#endif
     /// Asks for a spreadsheet that sets the parameters from now on.
     void OnLinkSheet();
     void OnUnlinkSheet();
@@ -481,6 +489,10 @@ private:
     QTimer* errorTimer_ = nullptr;
     QLabel* bodyCountLabel_ = nullptr;
     QLabel* dofStatusLabel_ = nullptr;
+#ifdef SPARK3D_HAS_ASSISTANT
+    AssistantConnection* assistant_ = nullptr; // Created with its window
+    QDialog* assistantWindow_ = nullptr;
+#endif
     bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;
 };

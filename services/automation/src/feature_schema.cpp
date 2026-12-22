@@ -183,13 +183,6 @@ double PlainNumber(const json& value, const std::string& what) {
     return value.get<double>();
 }
 
-kernel::Vec3 VectorIn(const json& value, const std::string& what) {
-    if (!value.is_array() || value.size() != 3) {
-        throw ApiError(what + " must be a list of three numbers");
-    }
-    return {PlainNumber(value[0], what), PlainNumber(value[1], what), PlainNumber(value[2], what)};
-}
-
 FeatureType TypeIn(const std::string& name) {
     Names all;
     for (const auto type : FeatureTypes()) {
@@ -242,6 +235,44 @@ double Tidy(double value) {
     }
     const double scale = std::pow(10.0, 9.0 - std::floor(std::log10(std::abs(value))));
     return std::round(value * scale) / scale;
+}
+
+kernel::Vec3 VectorIn(const json& value, const std::string& what) {
+    if (!value.is_array() || value.size() != 3) {
+        throw ApiError(what + " must be a list of three numbers");
+    }
+    return {PlainNumber(value[0], what), PlainNumber(value[1], what), PlainNumber(value[2], what)};
+}
+
+kernel::Plane3 PlaneFrom(const json& arguments) {
+    kernel::Plane3 plane;
+    if (arguments.contains("normal")) {
+        plane.normal = VectorIn(arguments["normal"], "normal");
+        const auto& n = plane.normal;
+        const double length = std::hypot(n.x, n.y, n.z);
+        if (length < 1e-9) {
+            throw ApiError("normal must have a length");
+        }
+        plane.normal = {n.x / length, n.y / length, n.z / length};
+        // Any direction across the normal will do.
+        plane.xDir = std::abs(n.z) > 0.9 * length ? kernel::Vec3{plane.normal.z, 0.0, -plane.normal.x} : kernel::Vec3{-plane.normal.y, plane.normal.x, 0.0};
+        if (arguments.contains("origin")) {
+            plane.origin = VectorIn(arguments["origin"], "origin");
+        }
+        return plane;
+    }
+    const std::string name = arguments.value("plane", std::string());
+    const double offset = arguments.contains("offset") ? PlainNumber(arguments["offset"], "offset") : 0.0;
+    if (name == "XY") {
+        return {{0.0, 0.0, offset}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    }
+    if (name == "XZ") {
+        return {{0.0, offset, 0.0}, {0.0, 1.0, 0.0}, {1.0, 0.0, 0.0}};
+    }
+    if (name == "YZ") {
+        return {{offset, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+    }
+    throw ApiError("Give plane as XY, XZ or YZ, or a normal");
 }
 
 json ToJson(const kernel::Vec3& v) {

@@ -829,12 +829,32 @@ print(plate.volume);
 | `model.add({ type: "Rib", ... })` | Add any other kind of feature. `print(model.featureTypes())` lists all of them |
 | `model.feature("Hole1").set({ diameter: 8 })` | Change a feature. `suppress()` and `remove()` work too |
 | `body.faces()`, `body.edges()`, `body.face("top")`, `body.volume`, `body.size` | Look at a body. Faces and edges have `kind`, `center`, `normal`, `radius`, `area` or `length` |
+| `model.compare(original, rebuilt)` | See where two bodies differ: `match` from 0 to 1, `missing` and `extra` |
+| `model.crossSection(body, { plane: "XY", offset: 5 })` | Get the `area` and the outlines, `edges`, of a cut |
 | `model.parameter("width")`, `model.setParameter("width", 80)` | Read and set parameters. A text is a formula |
 | `model.configurations()`, `model.activate("Large")` | Use the [Table of Sizes](#configurationsButton) |
 
 - Lengths are in millimeters and angles in degrees. A point is `[x, y]` in a sketch and `[x, y, z]` in space.
 - A script can only change the part. It cannot reach files, the network or other programs, so scripts from other people are safe to try.
 - The window keeps the last script. Use **Save As** to keep more than one.
+
+#### AI Assistant {#assistantButton icon=assistant}
+
+Lets an AI program on your computer look at the open part, build features, and rebuild an imported part.
+
+SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude. What that program does with your part, and what it costs, is up to its maker.
+
+1. Click **AI Assistant** and then **Turn On**.
+2. Add the address to your AI program as an MCP server of the type HTTP. In Claude Code, the command is `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
+3. Ask for what you need, such as "Add a 6 mm hole in each corner of the plate".
+
+To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant measures the part, makes a second body beside it, and compares both until they match. The original stays, so check the result against it before you delete it.
+
+- Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
+- With **Only look, change nothing**, the assistant can measure and see the part but not change it.
+- The assistant has to wait while you have a sketch, a command or a window open.
+- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is always off when SPARK3D starts.
+- If another program uses the port, choose another number.
 
 #### Export STL {#exportStlButton exportStlAction file.export_stl icon=export-stl}
 
