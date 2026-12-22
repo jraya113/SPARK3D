@@ -136,10 +136,12 @@ jobs:
           zip -qry "ipa/SPARK3D-${TAG:+$TAG-}ipad-unsigned.ipa" Payload
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.target == 'device'
+        # Anyone can download what a run keeps, so only a release keeps the app.
+        if: matrix.target == 'device' && inputs.tag
         with:
           name: package-ipad
           path: ipa/*.ipa
+          retention-days: 1
           if-no-files-found: error
 
       # The runner only has newer systems. Without this one, the app starts on the oldest of those.
@@ -157,4 +159,5 @@ jobs:
         with:
           name: ipad-simulator
           path: screenshots
+          retention-days: 7
           if-no-files-found: ignore

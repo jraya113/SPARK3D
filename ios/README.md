@@ -6,7 +6,7 @@ This folder holds what only the iPad needs: `Info.plist.in`, the app icon, and `
 
 ## Get the app
 
-Download `SPARK3D-<version>-ipad-unsigned.ipa` from the [releases page](https://github.com/jraya113/SPARK3D/releases). Builds of other commits are under Actions > iPad app, as `package-ipad`.
+Download `SPARK3D-<version>-ipad-unsigned.ipa` from the [releases page](https://github.com/jraya113/SPARK3D/releases).
 
 An iPad only runs apps that are signed with an Apple account, so the file must be signed while it is installed.
 
