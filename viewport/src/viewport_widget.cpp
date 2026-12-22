@@ -470,7 +470,12 @@ void ViewportWidget::ClearSimulationOverlay() {
 
 void ViewportWidget::ShowResult(const ResultSurface& surface) {
     const bool shown = impl_->study->ShowResult(surface);
-    impl_->scene->SetReplacedBody(shown && !surface.keepBody ? surface.bodyId : std::string());
+    std::vector<std::string> replaced;
+    if (shown && !surface.keepBody) {
+        replaced = surface.moreBodyIds;
+        replaced.push_back(surface.bodyId);
+    }
+    impl_->scene->SetReplacedBodies(replaced);
     RefreshView();
 }
 
@@ -482,7 +487,7 @@ void ViewportWidget::MoveResult(const std::vector<kernel::Vec3>& points) {
 void ViewportWidget::ClearResult() {
     if (HasResult()) {
         impl_->study->ClearResult();
-        impl_->scene->SetReplacedBody({});
+        impl_->scene->SetReplacedBodies({});
         RefreshView();
     }
 }

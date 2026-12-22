@@ -143,6 +143,9 @@ json Write(const Study& s) {
     if (s.kind == StudyKind::Flow) {
         out["fluid"] = {{"name", s.fluid.name}, {"density", s.fluid.densityKgM3}, {"viscosity", s.fluid.viscosityMPas}};
     }
+    if (!s.rocketId.empty()) {
+        out["rocket"] = s.rocketId;
+    }
     return out;
 }
 
@@ -198,6 +201,7 @@ Study ReadStudy(const json& j) {
         const auto& fluid = j.at("fluid");
         s.fluid = {fluid.at("name").get<std::string>(), Number(fluid.at("density")), Number(fluid.at("viscosity"))};
     }
+    s.rocketId = j.value("rocket", std::string());
     return s;
 }
 

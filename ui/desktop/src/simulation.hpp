@@ -102,6 +102,13 @@ private:
     void EditItem(int studyId, int itemId);
     void DeleteItem(int studyId, int itemId);
     [[nodiscard]] const Study* Find(int id) const;
+
+    /// What the study is about: a body, or the closed outside of a whole rocket.
+    [[nodiscard]] kernel::Result<kernel::Shape> ShapeOf(const Study& study) const;
+    /// The same question without making the shape.
+    [[nodiscard]] bool HasShape(const Study& study) const;
+    /// The bodies of the rocket that the study is about. Empty for other studies.
+    [[nodiscard]] std::vector<std::string> RocketBodies(const Study& study) const;
     void Changed();
 
     [[nodiscard]] const Solved* CurrentResult() const;
@@ -129,6 +136,12 @@ private:
     simulation::StudyEditor editor_;
     simulation::StudyBook saved_;
     std::map<int, Solved> results_; // By study ID
+    /// The outside of a rocket, for as long as its bodies stay the same.
+    struct Outside {
+        std::vector<std::shared_ptr<const kernel::ShapeImpl>> bodies;
+        kernel::Result<kernel::Shape> shape;
+    };
+    mutable std::map<std::string, Outside> outsides_; // By rocket ID
     bool open_ = false;
     bool updating_ = false;
 

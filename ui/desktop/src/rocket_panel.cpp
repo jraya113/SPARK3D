@@ -209,8 +209,14 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
                               .arg(kFinLoadAngle));
     connect(strength_, &QPushButton::clicked, this, &RocketPanel::StrengthRequested);
     column->addWidget(strength_);
+    airflow_ = new QPushButton(tr("Detailed Airflow..."), content);
+    airflow_->setObjectName(QStringLiteral("rocketAirflowButton"));
+    airflow_->setToolTip(tr("Prepares a study of the air around the whole rocket, to check the quick estimate of its drag"));
+    connect(airflow_, &QPushButton::clicked, this, &RocketPanel::AirflowRequested);
+    column->addWidget(airflow_);
 #ifndef SPARK3D_HAS_SIMULATION
     strength_->hide();
+    airflow_->hide();
 #endif
     BuildWind(content, column);
     column->addStretch();
@@ -365,6 +371,34 @@ void RocketPanel::FlyInWind() {
     emit FlightOutdated(); // The one before
     flight_ = flight;
 #endif
+}
+
+std::optional<RocketWind> RocketPanel::StudyWind() const {
+    if (rockets_.empty()) {
+        return {};
+    }
+    const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
+    if (!rocket.design.Problems().empty()) {
+        return {};
+    }
+    const auto features = session_.ListFeatures();
+    const auto nose = std::ranges::find(features, rocket.noseFeatureId, &document::FeatureNode::id);
+    if (nose == features.end()) {
+        return {};
+    }
+    RocketWind wind{rocket.noseFeatureId, rocket.name, nose->outputBodyId, kFastestStudyWind};
+    if (const auto motors = setup_.Plan(rocket.design); motors && MotorProblem(rocket.design).isEmpty()) {
+        const auto flight = rocketry::EstimateVerticalFlight(rocket.design, *motors, setup_.Conditions());
+        if (flight.liftsOff) {
+            wind.speed = std::min(wind.speed, flight.maxSpeed);
+        }
+    }
+    const auto air = rocketry::StandardAir(setup_.siteHeight);
+    wind.density = air.density;
+    wind.viscosity = air.density * air.kinematicViscosity;
+    const rocketry::RocketAerodynamics aerodynamics(rocket.design);
+    wind.drag = 0.5 * air.density * wind.speed * wind.speed * aerodynamics.ReferenceArea() * aerodynamics.Drag(wind.speed, air).Total();
+    return wind;
 }
 
 std::optional<FinLoad> RocketPanel::ChooseFin() {
@@ -709,6 +743,7 @@ void RocketPanel::Refresh() {
     fly_->setEnabled(false);
     map_->setEnabled(false);
     strength_->setEnabled(false);
+    airflow_->setEnabled(StudyWind().has_value());
     flown_->clear(); // It was about the rocket before the change.
     play_->hide();
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT

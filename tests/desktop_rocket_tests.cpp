@@ -243,6 +243,24 @@ TEST_F(DesktopRocketTest, FinStrengthBecomesAStudy) {
                   workspace.findChild<QTabWidget*>("InventorRibbon")->currentIndex()), "Simulate");
 }
 
+TEST_F(DesktopRocketTest, DetailedAirflowBecomesAStudyOfTheWholeRocket) {
+    auto* airflow = workspace.findChild<QPushButton*>("rocketAirflowButton");
+    ASSERT_NE(airflow, nullptr);
+    EXPECT_FALSE(airflow->isEnabled());
+    BuildRocket();
+    ASSERT_TRUE(airflow->isEnabled()); // Also without a motor
+    airflow->click();
+    auto* study = Row("Air around Nose Cone1");
+    ASSERT_NE(study, nullptr);
+    EXPECT_EQ(study->toolTip(0), "Flow study of the whole rocket") << study->toolTip(0).toStdString();
+    ASSERT_EQ(study->childCount(), 2);
+    EXPECT_EQ(study->child(0)->text(0), "Air at the launch site");
+    const QString wind = study->child(1)->text(0);
+    EXPECT_TRUE(wind.startsWith("Air at 80 m/s (quick estimate: ")) << wind.toStdString();
+    EXPECT_NE(status.find("Press Simulate"), std::string::npos) << status;
+    EXPECT_EQ(study->foreground(0).style(), Qt::NoBrush); // No warning about a missing body
+}
+
 // A plate held at one edge under an even load bends by p L^4 / (8 E t^3 / 12) at its free edge. A wide plate bends
 // up to 9 % less, because its material can't narrow (Poisson's ratio 0.3).
 TEST_F(DesktopRocketTest, FinStrengthMatchesAHandCalculation) {

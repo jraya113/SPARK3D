@@ -60,6 +60,13 @@ TEST(StudyBookTest, SavingAndOpeningKeepsEverything) {
     const auto back = Parse(Serialize(book));
     ASSERT_TRUE(back) << back.error;
     EXPECT_EQ(back.value, book);
+
+    auto rocket = book;
+    rocket.studies.front().rocketId = "feature_3";
+    const auto flown = Parse(Serialize(rocket));
+    ASSERT_TRUE(flown) << flown.error;
+    EXPECT_EQ(flown.value, rocket);
+    EXPECT_FALSE(flown.value == book);
 }
 
 TEST(StudyBookTest, RejectsWhatIsNotAStudyBook) {

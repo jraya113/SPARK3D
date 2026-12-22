@@ -135,7 +135,7 @@ void Simulation::UpdateView() {
     const auto* study = editor_.Get().Active();
     bool fits = false; // The body still has the shape that was solved
     if (solved && study) {
-        const auto shape = workspace_.session_.GetBodyShape(solved->result.study.bodyId);
+        const auto shape = ShapeOf(solved->result.study);
         fits = shape && shape.value.Impl() == solved->shape;
     }
     const bool results = open_ && fits && show_->isChecked();
@@ -153,8 +153,8 @@ void Simulation::ShowSymbols(const Study* study) {
     }
     std::vector<StudySymbol> symbols;
     double size = 10.0;
-    const auto shape = study ? workspace_.session_.GetBodyShape(study->bodyId) : kernel::Result<kernel::Shape>::Failure({});
-    const auto box = study ? workspace_.session_.GetBodyBoundingBox(study->bodyId) : kernel::Result<kernel::BoundingBox>::Failure({});
+    const auto shape = study ? ShapeOf(*study) : kernel::Result<kernel::Shape>::Failure({});
+    const auto box = shape ? kernel::KernelAdapter::ComputeBoundingBox(shape.value) : kernel::Result<kernel::BoundingBox>::Failure({});
     if (shape && box) {
         const auto& b = box.value;
         size = 0.11 * std::hypot(b.SizeX(), b.SizeY(), b.SizeZ());
@@ -394,6 +394,7 @@ viewport::ResultSurface Simulation::FlowSurface(const Solved& solved, Quantity q
     viewport::ResultSurface out;
     out.bodyId = result.study.bodyId;
     out.keepBody = around && view != kWalls;
+    out.moreBodyIds = RocketBodies(result.study);
     out.isCut = view > kWalls;
     out.showMesh = mesh_->isChecked() && view >= kWalls;
     const auto values = simulation::ValuesOf(result, 0, quantity);

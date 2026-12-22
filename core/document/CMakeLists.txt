@@ -26,6 +26,7 @@ add_library(spark3d_document STATIC
     src/generated_features.cpp
     src/mold_features.cpp
     src/rocket_features.cpp
+    src/rocket_outside.cpp
     src/route_features.cpp
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp

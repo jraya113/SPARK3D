@@ -69,6 +69,7 @@
 #include <array>
 #include <cmath>
 #include <locale>
+#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -232,7 +233,7 @@ struct ModelScene::Impl {
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
     std::unordered_set<std::string> hidden;
-    std::string replaced;
+    std::set<std::string> replaced;
     std::unordered_map<std::string, gp_Trsf> shifted; // Where bodies are drawn, from their own place
     std::vector<BodyShift> exploded;
     LineActor trails; // Of the exploded view
@@ -563,7 +564,7 @@ struct ModelScene::Impl {
         if (entry.cutActor) {
             entry.cutActor->VisibilityOn();
         }
-        if (bodyId == replaced) {
+        if (replaced.contains(bodyId)) {
             entry.shadedActor->VisibilityOff();
             entry.edgeActor->VisibilityOn();
             entry.edgeActor->GetProperty()->SetOpacity(0.35);
@@ -1129,14 +1130,17 @@ void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
     impl_->UpdateHighlightForSelection();
 }
 
-void ModelScene::SetReplacedBody(const std::string& bodyId) {
-    if (impl_->replaced == bodyId) {
+void ModelScene::SetReplacedBodies(const std::vector<std::string>& bodyIds) {
+    std::set<std::string> wanted(bodyIds.begin(), bodyIds.end());
+    if (impl_->replaced == wanted) {
         return;
     }
-    if (const auto it = impl_->bodies.find(impl_->replaced); it != impl_->bodies.end()) {
-        it->second.edgeActor->GetProperty()->SetOpacity(1.0);
+    for (const auto& id : impl_->replaced) {
+        if (const auto it = impl_->bodies.find(id); it != impl_->bodies.end()) {
+            it->second.edgeActor->GetProperty()->SetOpacity(1.0);
+        }
     }
-    impl_->replaced = bodyId;
+    impl_->replaced = std::move(wanted);
     for (auto& [id, entry] : impl_->bodies) {
         impl_->ApplyDisplayMode(id, entry);
     }

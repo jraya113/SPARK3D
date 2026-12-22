@@ -58,6 +58,7 @@ void DesktopWorkspace::BuildRocketPanel() {
     connect(rocketPanel_, &RocketPanel::SetupChanged, this, &DesktopWorkspace::UpdateDocumentTitle);
     connect(rocketPanel_, &RocketPanel::PlayRequested, this, &DesktopWorkspace::PlayRocketFlight);
     connect(rocketPanel_, &RocketPanel::StrengthRequested, this, &DesktopWorkspace::OnFinStrength);
+    connect(rocketPanel_, &RocketPanel::AirflowRequested, this, &DesktopWorkspace::OnRocketAirflow);
     connect(rocketPanel_, &RocketPanel::FlightOutdated, this, &DesktopWorkspace::StopRocketFlight);
 }
 
@@ -167,9 +168,35 @@ void DesktopWorkspace::OnFinStrength() {
                                                      "Choose a material, then press Simulate."));
 }
 
+void DesktopWorkspace::OnRocketAirflow() {
+    const auto wind = rocketPanel_->StudyWind();
+    if (!wind) {
+        return;
+    }
+    const auto drag = QString::fromStdString(simulation::NumberText(wind->drag));
+    simulation::Study study;
+    study.name = tr("Air around %1").arg(QString::fromStdString(wind->name)).toStdString();
+    study.kind = simulation::StudyKind::Flow;
+    study.bodyId = wind->noseBodyId;
+    study.rocketId = wind->rocketId;
+    study.fluid = {tr("Air at the launch site").toStdString(), wind->density, 1000.0 * wind->viscosity};
+    simulation::Load air;
+    air.name = tr("Air at %1 m/s (quick estimate: %2 N of drag)").arg(wind->speed, 0, 'f', 0).arg(drag).toStdString();
+    air.kind = simulation::LoadKind::Wind;
+    air.magnitude = wind->speed;
+    air.along = simulation::LoadDirection::Vector;
+    air.direction = {0.0, 0.0, -1.0};
+    study.loads.push_back(air);
+    ribbon_->setCurrentIndex(simulateTabIndex_);
+    simulation_->Add(std::move(study), tr("The study of the air is ready. Press Simulate, which takes some minutes. "
+                                          "The quick estimate is %1 N of drag.").arg(drag));
+}
+
 #else
 
 void DesktopWorkspace::OnFinStrength() {}
+
+void DesktopWorkspace::OnRocketAirflow() {}
 
 #endif
 
