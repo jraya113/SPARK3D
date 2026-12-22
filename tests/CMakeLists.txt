@@ -138,6 +138,29 @@ target_link_libraries(spark3d_rocketry_tests
 )
 gtest_discover_tests(spark3d_rocketry_tests DISCOVERY_TIMEOUT 60)
 
+if(TARGET spark3d::electronics)
+    add_executable(spark3d_electronics_tests
+        circuit_tests.cpp
+        electronics_tests.cpp
+    )
+    target_link_libraries(spark3d_electronics_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::electronics
+            GTest::gtest
+            GTest::gtest_main
+    )
+    if(TARGET spark3d::io)
+        target_compile_definitions(spark3d_electronics_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
+    endif()
+    if(TARGET spark3d_circuit_program)
+        add_dependencies(spark3d_electronics_tests spark3d_circuit_program)
+        target_compile_definitions(spark3d_electronics_tests
+            PRIVATE SPARK3D_CIRCUIT_PROGRAM="$<TARGET_FILE:spark3d_circuit_program>")
+    endif()
+    gtest_discover_tests(spark3d_electronics_tests DISCOVERY_TIMEOUT 60)
+endif()
+
 if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
@@ -465,6 +488,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_sheet_metal_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
+        desktop_electronics_tests.cpp
         desktop_workspace_tests.cpp
     )
     target_link_libraries(spark3d_desktop_workspace_tests
@@ -481,6 +505,11 @@ if(TARGET spark3d::ui_desktop)
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)
+    endif()
+    if(TARGET spark3d_circuit_program)
+        add_dependencies(spark3d_desktop_workspace_tests spark3d_circuit_program)
+        target_compile_definitions(spark3d_desktop_workspace_tests
+            PRIVATE SPARK3D_CIRCUIT_PROGRAM="$<TARGET_FILE:spark3d_circuit_program>")
     endif()
     gtest_discover_tests(spark3d_desktop_workspace_tests DISCOVERY_TIMEOUT 60)
 endif()

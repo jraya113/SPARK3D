@@ -4,6 +4,7 @@
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
+#include "spark3d/electronics/device.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
 #include "spark3d/ui/desktop/view_settings.hpp"
@@ -16,6 +17,7 @@
 #include <QStringList>
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -87,6 +89,8 @@ public:
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard();
     [[nodiscard]] bool IsModified() const;
+    /// The program that simulates circuits, when it is not beside the app.
+    void SetCircuitProgram(std::filesystem::path program) { circuitProgram_ = std::move(program); }
     /// Treats the current content as saved, for example after creating the start document.
     void MarkSaved();
 
@@ -149,6 +153,7 @@ private:
     void BuildManageTab();
     void BuildViewTab();
     void BuildSimulateTab();
+    void BuildElectronicsTab();
     void BuildPresentationTab();
     void BuildStatusBarAndDocumentTabs();
     /// Shows the sketch over the 3D view and switches the modeling commands off.
@@ -346,9 +351,16 @@ private:
     struct ImportedParts {
         std::vector<document::FeatureNode> features; // None when the user canceled
         QString note; // Something the user should know, or nothing
+        std::optional<electronics::Device> device; // Of a circuit board
     };
     /// Reads such a file. Asks what to do with a mesh.
     [[nodiscard]] kernel::Result<ImportedParts> ImportFile(const QString& file);
+    /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
+    [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
+    void OnOpenKicadBoard();
+    /// Lists the connectors, components and connections of the board in this document.
+    void OnShowDevice();
+    void OnSimulateCircuit();
     /// Adds the parts of a file to this document.
     void OnImport();
     void OnMeshToSolid();
@@ -556,6 +568,10 @@ private:
     std::vector<QWidget*> modelControls_; // Switched off while sketching
 
     drawing::DrawingEditor drawing_;
+    std::optional<electronics::Device> device_; // The document is an electronic device
+    std::string circuitSetup_; // How that device is simulated, or nothing
+    std::string savedCircuitSetup_;
+    std::filesystem::path circuitProgram_; // Empty: beside the app
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
     std::uint64_t savedDrawingId_ = 0;

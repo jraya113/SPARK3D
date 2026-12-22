@@ -1,0 +1,23 @@
+{
+  "name": "ngspice",
+  "version": "41",
+  "description": "Circuit simulator (overlay that gets the unaltered upstream source from its present address)",
+  "homepage": "https://ngspice.sourceforge.io",
+  "license": "CC-BY-SA-4.0",
+  "supports": "!(linux | osx | arm | uwp)",
+  "dependencies": [
+    {
+      "name": "vcpkg-msbuild",
+      "host": true,
+      "platform": "windows"
+    }
+  ],
+  "default-features": [
+    "codemodels"
+  ],
+  "features": {
+    "codemodels": {
+      "description": "Adds optional code models for XSPICE, ADMS (verilog integration) and B-/E-/G- sources."
+    }
+  }
+}

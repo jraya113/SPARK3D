@@ -82,14 +82,14 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Coil, "Turns a sketch around an axis as a spring", "sketch body operation"},
     TypeText{FeatureType::Emboss, "Raises a sketch from a face or sinks it in", "sketch body face"},
     TypeText{FeatureType::Component, "A part from its own file, placed in an assembly. It cannot be added here", ""},
+    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free", "body face toolBody toolFace"},
     TypeText{FeatureType::SheetMetalContour, "Bends an open sketch of lines and arcs into a sheet", "sketch"},
     TypeText{FeatureType::SheetMetalFold, "Bends a flat piece of a sheet along a line in a sketch", "body face sketch"},
     TypeText{FeatureType::SheetMetalRip, "Cuts a wall of a sheet open along a line in a sketch", "body face sketch"},
     TypeText{FeatureType::SheetMetalCorner, "Lengthens two walls of a sheet until they meet. Give the two ends in faces", "body faces"},
     TypeText{FeatureType::SheetMetalConvert, "Covers a solid that has flat faces with a folded sheet. The face stays flat, and the edges stay open", "body face edges"},
-    TypeText{FeatureType::Constraint, "Holds a face or edge of a placed part to one of another part. Give an edge as a face", "body face toolBody toolFace"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Constraint) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalConvert) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -137,12 +137,12 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         switch (type) {
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
+        case FeatureType::Constraint:
+            return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball"};
         case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
         case FeatureType::SheetMetalHem: return {"Single", "Teardrop", "Rolled", "Double"};
         case FeatureType::SheetMetalCorner: return {"Miter", "FirstOverSecond", "SecondOverFirst"};
-        case FeatureType::Constraint:
-            return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball"};
         default: break;
         }
     }
@@ -150,9 +150,10 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 14> kSwitches{param::kGrounded, param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
+    constexpr std::array<std::string_view, 14> kSwitches{param::kGrounded, param::kDriven, param::kSlideLimited, param::kTurnLimited,
+                                                        param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
-                                                         param::kSymmetric, param::kOtherSide, param::kDriven, param::kSlideLimited, param::kTurnLimited};
+                                                        param::kSymmetric, param::kOtherSide};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 

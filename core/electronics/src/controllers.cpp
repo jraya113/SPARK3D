@@ -1,0 +1,333 @@
+#include "controllers.hpp"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <regex>
+#include <set>
+#include <string_view>
+#include <utility>
+
+namespace spark3d::electronics {
+
+namespace {
+
+/// Chips that simavr knows. A longer name comes before the shorter ones it begins with.
+constexpr auto kChips = std::to_array<std::string_view>({
+    "atmega1280", "atmega1281", "atmega1284p", "atmega1284", "atmega128rfa1", "atmega128", "atmega164pa",
+    "atmega164p", "atmega164", "atmega168pa", "atmega168p", "atmega168", "atmega169p", "atmega16m1",
+    "atmega16", "atmega2560", "atmega2561", "atmega324pa", "atmega324p", "atmega324a", "atmega324",
+    "atmega328pb", "atmega328p", "atmega328", "atmega32u4", "atmega32", "atmega48pa", "atmega48p",
+    "atmega48", "atmega644p", "atmega644", "atmega88pa", "atmega88p", "atmega88", "atmega8",
+    "attiny13", "attiny2313", "attiny4313", "attiny24", "attiny25", "attiny44", "attiny45",
+    "attiny84", "attiny85",
+});
+
+std::string Lower(std::string text) {
+    std::ranges::transform(text, text.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+    return text;
+}
+
+bool IsArduinoMega(const Component& c) {
+    return Lower(c.value + c.package).find("mega") != std::string::npos;
+}
+
+bool IsArduino(const Component& c) {
+    return Lower(c.value + c.package).find("arduino") != std::string::npos;
+}
+
+/// Where a pin of the chip is, by the numbers that are printed on an Arduino.
+std::string ArduinoPort(char kind, int number, bool isMega) {
+    // Pairs of a port and a bit, in the order of the numbers.
+    static constexpr std::string_view kUnoDigital = "D0D1D2D3D4D5D6D7B0B1B2B3B4B5";
+    static constexpr std::string_view kUnoAnalog = "C0C1C2C3C4C5";
+    static constexpr std::string_view kMegaDigital = "E0E1E4E5G5E3H3H4H5H6B4B5B6B7J1J0H1H0D3D2D1D0A0A1A2A3A4A5A6A7C7C6C5C4C3C2C1C0"
+                                                     "D7G2G1G0L7L6L5L4L3L2L1L0B3B2B1B0";
+    static constexpr std::string_view kMegaAnalog = "F0F1F2F3F4F5F6F7K0K1K2K3K4K5K6K7";
+    const auto table = kind == 'D' ? (isMega ? kMegaDigital : kUnoDigital) : (isMega ? kMegaAnalog : kUnoAnalog);
+    const auto at = static_cast<std::size_t>(number) * 2;
+    return at + 2 <= table.size() ? std::string(table.substr(at, 2)) : std::string();
+}
+
+/// The input of the analog converter that shares a pin, or -1.
+int AnalogChannel(std::string_view chip, char port, int bit) {
+    if (chip == "attiny85" || chip == "attiny45" || chip == "attiny25" || chip == "attiny13") {
+        static constexpr std::array<int, 6> kChannels{-1, -1, 1, 3, 2, 0};
+        return port == 'B' && bit < 6 ? kChannels[static_cast<std::size_t>(bit)] : -1;
+    }
+    if (chip.starts_with("atmega1280") || chip.starts_with("atmega2560")) {
+        return port == 'F' ? bit : port == 'K' ? bit + 8 : -1;
+    }
+    if (chip.starts_with("atmega128") || chip.starts_with("atmega169") || chip.starts_with("atmega2561") || chip.starts_with("atmega32u4")) {
+        return chip.starts_with("atmega1284") ? (port == 'A' ? bit : -1) : port == 'F' ? bit : -1;
+    }
+    if (chip == "attiny84" || chip == "attiny44" || chip == "attiny24" || chip.starts_with("atmega164") || chip == "atmega16" || chip.starts_with("atmega324") || chip == "atmega32" ||
+        chip.starts_with("atmega644")) {
+        return port == 'A' ? bit : -1;
+    }
+    if (chip.starts_with("atmega48") || chip.starts_with("atmega8") || chip.starts_with("atmega168") || chip.starts_with("atmega328")) {
+        return port == 'C' && bit < 6 ? bit : -1;
+    }
+    return -1;
+}
+
+const Pin* FirstPin(const Component& c, std::initializer_list<std::string_view> names) {
+    for (const auto name : names) {
+        const auto it = std::ranges::find_if(c.pins, [name](const Pin& p) { return Upper(p.name) == name; });
+        if (it != c.pins.end()) {
+            return &*it;
+        }
+    }
+    return nullptr;
+}
+
+/// The frequency of a crystal, from a value such as "16MHz" or "16M".
+double CrystalHertz(const std::string& value) {
+    static const std::regex pattern(R"((\d+(?:[.,]\d+)?)\s*(K|M)(?:HZ)?)");
+    std::smatch m;
+    const std::string text = Upper(value);
+    if (!std::regex_search(text, m, pattern)) {
+        return 0.0;
+    }
+    std::string number = m[1];
+    std::ranges::replace(number, ',', '.');
+    const double hertz = std::stod(number) * (m[2] == "M" ? 1e6 : 1e3);
+    // A slow crystal is for a clock with the time of day, not for the program.
+    return hertz >= 4e5 && hertz <= 2.4e7 ? hertz : 0.0;
+}
+
+} // namespace
+
+std::optional<std::string> ChipOf(const Component& component) {
+    const std::string value = Lower(component.value);
+    for (const auto chip : kChips) {
+        if (value.find(chip) != std::string::npos) {
+            return std::string(chip);
+        }
+    }
+    if (IsArduino(component) && component.pins.size() > 10) {
+        const std::string all = Lower(component.value + component.package);
+        if (IsArduinoMega(component)) {
+            return "atmega2560";
+        }
+        if (all.find("uno") != std::string::npos || all.find("nano") != std::string::npos || all.find("mini") != std::string::npos) {
+            // Boards with the same shape and another processor have more in their name.
+            const bool isOther = std::ranges::any_of(std::array{"r4", "every", "esp32", "33", "rp2040"},
+                                                     [&all](const char* word) { return all.find(word) != std::string::npos; });
+            return isOther ? std::nullopt : std::optional<std::string>("atmega328p");
+        }
+    }
+    return std::nullopt;
+}
+
+std::vector<Programmable> FindProgrammable(const Device& device) {
+    std::vector<Programmable> out;
+    for (const auto& component : device.components) {
+        const auto chip = ChipOf(component);
+        if (!chip) {
+            continue;
+        }
+        double hertz = IsArduino(component) ? 16e6 : 0.0;
+        for (const auto& other : device.components) {
+            if (hertz > 0.0 || !(other.reference.starts_with("Y") || other.reference.starts_with("X"))) {
+                continue;
+            }
+            const bool isConnected = std::ranges::any_of(other.pins, [&component](const Pin& p) {
+                return !p.net.empty() && Upper(p.net) != "GND" && std::ranges::find(component.pins, p.net, &Pin::net) != component.pins.end();
+            });
+            hertz = isConnected ? CrystalHertz(other.value) : 0.0;
+        }
+        out.push_back({component.reference, *chip, hertz > 0.0 ? hertz : 8e6});
+    }
+    return out;
+}
+
+kernel::Result<std::vector<unsigned char>> ReadIntelHex(std::string_view text) {
+    using Res = kernel::Result<std::vector<unsigned char>>;
+    constexpr std::size_t kMostBytes = 1 << 18; // The largest chip has 256 KB.
+    const auto damaged = [] { return Res::Failure("This is not a complete program file in the .hex format"); };
+    std::vector<unsigned char> out;
+    std::size_t base = 0;
+    bool hasEnded = false;
+    while (!text.empty() && !hasEnded) {
+        const auto end = std::min(text.find('\n'), text.size());
+        std::string_view line = text.substr(0, end);
+        text.remove_prefix(std::min(end + 1, text.size()));
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
+            line.remove_suffix(1);
+        }
+        if (line.empty()) {
+            continue;
+        }
+        if (line.front() != ':' || line.size() < 11 || line.size() % 2 == 0) {
+            return damaged();
+        }
+        std::vector<unsigned char> bytes;
+        unsigned sum = 0;
+        for (std::size_t i = 1; i < line.size(); i += 2) {
+            unsigned value = 0;
+            const auto [next, error] = std::from_chars(line.data() + i, line.data() + i + 2, value, 16);
+            if (error != std::errc() || next != line.data() + i + 2) {
+                return damaged();
+            }
+            bytes.push_back(static_cast<unsigned char>(value));
+            sum += value;
+        }
+        const std::size_t count = bytes[0];
+        if (sum % 256 != 0 || bytes.size() != count + 5) {
+            return damaged();
+        }
+        const std::size_t address = bytes[1] * 256U + bytes[2];
+        switch (bytes[3]) {
+            case 0:
+                if (base + address + count > kMostBytes) {
+                    return Res::Failure("The program is too large for the chip");
+                }
+                out.resize(std::max(out.size(), base + address + count), 0xFF);
+                std::copy_n(bytes.begin() + 4, count, out.begin() + static_cast<std::ptrdiff_t>(base + address));
+                break;
+            case 1: hasEnded = true; break;
+            case 2:
+            case 4:
+                if (count != 2) {
+                    return damaged();
+                }
+                base = (bytes[4] * 256U + bytes[5]) * (bytes[3] == 2 ? 16U : 65536U);
+                break;
+            default: break; // Where the program starts, which these chips do not use
+        }
+    }
+    return hasEnded && !out.empty() ? Res::Success(std::move(out)) : damaged();
+}
+
+void AddController(
+    Circuit& circuit,
+    const Component& component,
+    const Firmware& firmware,
+    std::vector<unsigned char> program,
+    int number,
+    const std::map<std::string, int>& pinCount,
+    const std::function<std::string(const Pin&)>& node) {
+    const auto leaveOut = [&](std::string reason) { circuit.leftOut.push_back({component.reference, std::move(reason)}); };
+    const Pin* ground = FirstPin(component, {"GND", "VSS", "AGND"});
+    const Pin* supply = FirstPin(component, {"VCC", "+5V", "5V", "VDD", "AVCC"});
+    if (!ground || !supply) {
+        leaveOut("Its supply pins are not named VCC and GND");
+        return;
+    }
+    Controller out;
+    out.reference = component.reference;
+    out.chip = ChipOf(component).value_or("");
+    out.hertz = firmware.hertz;
+    out.program = std::move(program);
+    out.supply = node(*supply);
+    out.ground = node(*ground);
+    if (const Pin* reference = FirstPin(component, {"AREF"}); reference && pinCount.at(reference->net) > 1) {
+        out.analogReference = node(*reference);
+    }
+
+    const std::string name = "mcu" + std::to_string(number);
+    auto& lines = circuit.netlist;
+    // Everything the chip takes goes through this source, which measures it.
+    const std::string inside = name + "v";
+    lines.push_back("v" + name + "s " + out.supply + " " + inside + " 0");
+    lines.push_back("b" + name + "s " + inside + " " + out.ground + " i=0.01*min(1,max(0,v(" + inside + "," + out.ground + ")-1.8))");
+    CircuitPart chip;
+    chip.reference = component.reference;
+    chip.description = "Microcontroller " + component.value;
+    chip.plus = out.supply;
+    chip.minus = out.ground;
+    chip.current = "v" + name + "s#branch";
+    chip.powerKnown = false; // Part of the current goes to what its pins feed.
+    chip.limitOf = CircuitPart::Limit::Voltage;
+    chip.limit = 6.0;
+    circuit.parts.push_back(std::move(chip));
+
+    const bool isArduino = IsArduino(component) && !Lower(component.value).starts_with("at");
+    if (isArduino) {
+        // The regulators on the board, and the capacitors beside them.
+        lines.push_back("c" + name + "s " + out.supply + " " + out.ground + " 47u");
+        const auto regulator = [&](const std::string& from, const std::string& to, const std::string& volts, const char* amps, const char* suffix) {
+            lines.push_back("b" + name + suffix + " " + from + " " + to + " i=min(" + amps + ",max(0,50*(min(" + volts + ",v(" + from + "," +
+                            out.ground + ")-1)-v(" + to + "," + out.ground + "))))");
+        };
+        if (const Pin* in = FirstPin(component, {"VIN"})) {
+            regulator(node(*in), out.supply, "5", "0.8", "r5");
+        }
+        if (const Pin* low = FirstPin(component, {"3V3", "+3V3", "3.3V"})) {
+            regulator(out.supply, node(*low), "3.3", "0.15", "r3");
+            lines.push_back("c" + name + "l " + node(*low) + " " + out.ground + " 1u");
+        }
+    }
+
+    static const std::regex portName(R"((?:^|[^A-Z0-9])P([A-L])([0-7])(?:$|[^0-9]))");
+    static const std::regex arduinoName(R"((?:^|[^A-Z0-9])([DA])(\d{1,2})(?:$|[^0-9]))");
+    static const std::regex analogName(R"((?:^|[^A-Z0-9])ADC(\d{1,2})(?:$|[^0-9]))");
+    std::map<std::pair<char, int>, std::string> used;
+    int count = 0;
+    for (const auto& pin : component.pins) {
+        const auto pins = pinCount.find(pin.net);
+        if (pins == pinCount.end() || pins->second < 2) {
+            continue;
+        }
+        const std::string label = Upper(pin.name);
+        Controller::Pin p;
+        p.node = node(pin);
+        std::smatch m;
+        if (isArduino && std::regex_search(label, m, arduinoName)) {
+            const int index = std::stoi(m[2]);
+            const auto port = ArduinoPort(m[1].str().front(), index, IsArduinoMega(component));
+            if (!port.empty()) {
+                p.port = port[0];
+                p.bit = port[1] - '0';
+            } else if (m[1] == "A" && index < 8) {
+                p.channel = index; // A6 and A7 of a Nano
+            }
+        } else if (!isArduino && std::regex_search(label, m, portName)) {
+            p.port = m[1].str().front();
+            p.bit = std::stoi(m[2]);
+        } else if (std::regex_search(label, m, analogName)) {
+            p.channel = std::stoi(m[1]);
+        }
+        const bool isClock = label.find("XTAL") != std::string::npos && !isArduino;
+        if ((p.bit < 0 && p.channel < 0) || label.find("RESET") != std::string::npos || (isClock && firmware.hertz != 8e6)) {
+            continue;
+        }
+        if (p.bit < 0) {
+            out.pins.push_back(std::move(p));
+            continue;
+        }
+        p.channel = AnalogChannel(out.chip, p.port, p.bit);
+        const std::string own = name + "p" + std::to_string(count++);
+        if (const auto [first, isNew] = used.try_emplace({p.port, p.bit}, p.node); !isNew) {
+            if (first->second != p.node) { // The same pin of the chip at two places of an Arduino
+                lines.push_back("r" + own + " " + first->second + " " + p.node + " 0.01");
+            }
+            continue;
+        }
+        // The pin conducts to the supply, to ground, weakly to the supply or not at all. The
+        // program sets how well, through two sources that carry a conductance instead of a voltage.
+        p.high = "v" + own + "h";
+        p.low = "v" + own + "l";
+        lines.push_back(p.high + " " + own + "h 0 dc 0 external");
+        lines.push_back(p.low + " " + own + "l 0 dc 0 external");
+        lines.push_back("b" + own + "h " + inside + " " + own + " i=v(" + own + "h)*v(" + inside + "," + own + ")");
+        lines.push_back("b" + own + "l " + own + " " + out.ground + " i=v(" + own + "l)*v(" + own + "," + out.ground + ")");
+        lines.push_back("v" + own + " " + own + " " + p.node + " 0");
+        lines.push_back("r" + own + " " + own + " 0 1e8");
+        CircuitPart part;
+        part.reference = component.reference;
+        part.description = std::string("Pin P") + p.port + std::to_string(p.bit) + (isArduino ? " (" + pin.name + ")" : "");
+        part.plus = p.node;
+        part.minus = out.ground;
+        part.current = "v" + own + "#branch";
+        part.powerKnown = false;
+        part.limitOf = CircuitPart::Limit::Current;
+        part.limit = 0.04;
+        circuit.parts.push_back(std::move(part));
+        out.pins.push_back(std::move(p));
+    }
+    circuit.controllers.push_back(std::move(out));
+}
+
+} // namespace spark3d::electronics

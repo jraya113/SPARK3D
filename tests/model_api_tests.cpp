@@ -139,6 +139,22 @@ TEST_F(ModelApiTest, PlacesCanBeGivenInSpace) {
     EXPECT_NE(Fails("add_feature", {{"type", "Hole"}, {"at", {0, 0, 0}}}).find("flat face"), std::string::npos);
 }
 
+TEST_F(ModelApiTest, BendsSheetMetal) {
+    Do("add_feature", {{"type", "Sketch"}, {"name", "Outline"}, {"plane", "XY"}, {"shapes", {{{"kind", "rectangle"}, {"center", {0, 0}}, {"width", 60}, {"height", 40}}}}});
+    Do("add_feature", {{"type", "SheetMetalFace"}, {"sketch", "Outline"}, {"thickness", 2}});
+    EXPECT_NEAR(Volume(), 60.0 * 40.0 * 2.0, 1e-3);
+    std::string edge;
+    for (const auto& e : Do("list_edges")) {
+        if (e["length"].get<double>() > 59.0 && e["middle"][1].get<double>() > 19.0 && e["middle"][2].get<double>() > 1.0) {
+            edge = e["id"].get<std::string>();
+        }
+    }
+    ASSERT_FALSE(edge.empty());
+    Do("add_feature", {{"type", "SheetMetalFlange"}, {"edges", {edge}}, {"length", 20}, {"angleDeg", 90}, {"position", "MaterialInside"}, {"extent", "Full"}});
+    EXPECT_GT(Volume(), 60.0 * 40.0 * 2.0 + 60.0 * 10.0 * 2.0);
+    EXPECT_NEAR(Do("list_bodies")[0]["box"]["max"][1].get<double>(), 20.0, 1e-4) << "the outer side of the flange lies where the edge was";
+}
+
 TEST_F(ModelApiTest, DescribesEveryKindOfFeature) {
     const auto types = Do("list_feature_types");
     ASSERT_EQ(types.size(), FeatureTypes().size());

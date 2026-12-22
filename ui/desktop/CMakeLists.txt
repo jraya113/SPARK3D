@@ -5,6 +5,10 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/spacemouse_controller.hpp
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
+    src/circuit_dialog.cpp
+    src/circuit_dialog.hpp
+    src/circuit_graph.cpp
+    src/circuit_graph.hpp
     src/component_commands.cpp
     src/bom_commands.cpp
     src/constraint_commands.cpp
@@ -17,6 +21,7 @@ add_library(spark3d_ui_desktop STATIC
     src/sheet_painter.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
+    src/electronics_commands.cpp
     src/feature_commands.cpp
     src/feature_form.cpp
     src/feature_form.hpp
@@ -85,6 +90,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::viewport
         spark3d::document
         spark3d::drawing
+        spark3d::electronics
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
