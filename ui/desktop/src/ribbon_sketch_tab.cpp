@@ -13,6 +13,16 @@
 
 namespace spark3d::ui::desktop {
 
+namespace {
+
+/// Drawing and constraint tools stay disabled until a sketch can hold their result.
+void DisableUnfinishedTool(QToolButton* button) {
+    button->setEnabled(false);
+    button->setToolTip(QObject::tr("This sketch tool is not available yet."));
+}
+
+} // namespace
+
 void DesktopWorkspace::BuildSketchTab() {
     auto makeCompactCol = [&](const std::vector<std::pair<QString, QString>>& items) -> QWidget* {
         auto* col = new QWidget(this);
@@ -26,9 +36,7 @@ void DesktopWorkspace::BuildSketchTab() {
             b->setIconSize(QSize(15, 15));
             b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
             b->setAutoRaise(true);
-            connect(b, &QToolButton::clicked, this, [this, text]() {
-                emit StatusMessage(tr("Inventor tool: %1").arg(text));
-            });
+            DisableUnfinishedTool(b);
             v->addWidget(b);
         }
         return col;
@@ -45,13 +53,12 @@ void DesktopWorkspace::BuildSketchTab() {
     auto* btnDim = MakeLargeButton(this, tr("Dimension"), QStringLiteral("dimension"));
     auto* btnConstruction = MakeLargeButton(this, tr("Construct"), QStringLiteral("plane"));
     btnConstruction->setCheckable(true);
+    for (auto* button : {btnLine, btnCircle, btnArc, btnRect, btnSpline, btnDim, btnConstruction}) {
+        DisableUnfinishedTool(button);
+    }
 
-    connect(btnSketchPlane, &QToolButton::clicked, this, [this]() {
-        OnStartFaceSketch();
-        EnterContextualSketchTab();
-    });
+    connect(btnSketchPlane, &QToolButton::clicked, this, &DesktopWorkspace::OnStartFaceSketch);
     connect(btnProjectGeom, &QToolButton::clicked, this, &DesktopWorkspace::OnProjectGeometry);
-    connect(btnConstruction, &QToolButton::toggled, this, &DesktopWorkspace::OnToggleConstruction);
 
     ribbon_->addTab(
         MakeRibbonTab(ribbon_, {
@@ -96,9 +103,11 @@ void DesktopWorkspace::EnterContextualSketchTab() {
         b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
         b->setMinimumSize(54, 54);
         b->setAutoRaise(true);
-        connect(b, &QToolButton::clicked, this, [this, cmdId]() {
-            ExecuteRegistryCommand(cmdId);
-        });
+        if (cmdId == QLatin1String("sketch.project")) {
+            connect(b, &QToolButton::clicked, this, &DesktopWorkspace::OnProjectGeometry);
+        } else {
+            DisableUnfinishedTool(b);
+        }
         return b;
     };
     auto makeSmallCol = [&](const std::vector<std::tuple<QString, QString, QString>>& items) {
@@ -113,9 +122,8 @@ void DesktopWorkspace::EnterContextualSketchTab() {
             b->setIconSize(QSize(14, 14));
             b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
             b->setAutoRaise(true);
-            connect(b, &QToolButton::clicked, this, [this, cmdId]() {
-                ExecuteRegistryCommand(cmdId);
-            });
+            b->setObjectName(cmdId);
+            DisableUnfinishedTool(b);
             v->addWidget(b);
         }
         return w;
@@ -206,7 +214,7 @@ void DesktopWorkspace::EnterContextualSketchTab() {
     contextualSketchTabIndex_ = ribbon_->addTab(tab, QString::fromUtf8("\xe2\x97\x8f Sketch"));
     ribbon_->tabBar()->setTabTextColor(contextualSketchTabIndex_, QColor(QStringLiteral("#1e7e34")));
     ribbon_->setCurrentIndex(contextualSketchTabIndex_);
-    emit StatusMessage(tr("Contextual green Sketch tab active — full Inventor 2D toolset ready."));
+    emit StatusMessage(tr("Sketch started. Select an edge or a face and use Project Geom."));
 }
 
 void DesktopWorkspace::ExitContextualSketchTab() {
@@ -227,21 +235,18 @@ void DesktopWorkspace::ExitContextualSketchTab() {
 
 void DesktopWorkspace::OnStartFaceSketch() {
 #ifdef SPARK3D_HAS_SKETCH
-    const auto sel = selection_;
-    if (sel.kind != viewport::SelectionKind::Face) {
-        emit StatusMessage(tr("Select a planar face first to start a Face Sketch."));
+    if (!RequireSelection(viewport::SelectionKind::Face, tr("Select a flat face to sketch on first."))) {
         return;
     }
     std::string err;
-    if (!activeSketch_.AnchorToFace(session_, sel.bodyId, sel.subId, &err)) {
-        emit StatusMessage(QString::fromStdString(err));
+    if (!activeSketch_.AnchorToFace(session_, selection_.bodyId, selection_.subId, &err)) {
+        Refuse(QString::fromStdString(err));
         return;
     }
-    emit StatusMessage(tr("Face Sketch anchored to %1 (TNaming tracked).")
-                           .arg(QString::fromStdString(sel.subId)));
+    EnterContextualSketchTab();
     UpdateSketchDofStatus();
 #else
-    emit StatusMessage(tr("Sketch module (libslvs) not linked in this build."));
+    Refuse(tr("Sketch module (libslvs) not linked in this build."));
 #endif
 }
 
@@ -269,39 +274,6 @@ void DesktopWorkspace::OnProjectGeometry() {
         emit StatusMessage(tr("Select an edge or face to project."));
         return;
     }
-    UpdateSketchDofStatus();
-#endif
-}
-
-void DesktopWorkspace::OnToggleConstruction(bool checked) {
-    constructionMode_ = checked;
-    emit StatusMessage(checked ? tr("Construction mode ON") : tr("Construction mode OFF"));
-}
-
-void DesktopWorkspace::OnAddRectSketchPattern() {
-#ifdef SPARK3D_HAS_SKETCH
-    if (!activeSketch_.IsAnchored()) {
-        emit StatusMessage(tr("Start a Face Sketch before creating a pattern."));
-        return;
-    }
-    const sketch::SketchSegment2D seed{{0.0, 0.0}, {10.0, 0.0}, constructionMode_};
-    activeSketch_.AddLine(seed.start, seed.end, seed.isConstruction);
-    activeSketch_.AddRectangularPattern(seed, 3, 2, 15.0, 10.0);
-    emit StatusMessage(tr("Added 3x2 rectangular sketch pattern."));
-    UpdateSketchDofStatus();
-#endif
-}
-
-void DesktopWorkspace::OnAddCircularSketchPattern() {
-#ifdef SPARK3D_HAS_SKETCH
-    if (!activeSketch_.IsAnchored()) {
-        emit StatusMessage(tr("Start a Face Sketch before creating a pattern."));
-        return;
-    }
-    const sketch::SketchSegment2D seed{{10.0, 0.0}, {16.0, 0.0}, constructionMode_};
-    activeSketch_.AddLine(seed.start, seed.end, seed.isConstruction);
-    activeSketch_.AddCircularPattern({0.0, 0.0}, seed, 6, 360.0);
-    emit StatusMessage(tr("Added 6-instance circular sketch pattern."));
     UpdateSketchDofStatus();
 #endif
 }

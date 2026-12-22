@@ -156,13 +156,11 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     else if (id == "model.fillet") { OnFilletSelected(); }
     else if (id == "model.chamfer") { OnChamferSelected(); }
     else if (id == "model.delete_heal") { OnDeleteFaceHeal(); }
-    else if (id == "sketch.on_face") {
-        OnStartFaceSketch();
-        EnterContextualSketchTab();
-    } else if (id == "sketch.project") { OnProjectGeometry(); }
+    else if (id == "sketch.on_face") { OnStartFaceSketch(); }
+    else if (id == "sketch.project") { OnProjectGeometry(); }
     else if (id == "sketch.finish") { ExitContextualSketchTab(); }
     else {
-        emit StatusMessage(tr("Command executed: %1").arg(commandId));
+        Refuse(tr("This command is not available yet."));
     }
 }
 

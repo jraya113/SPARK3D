@@ -303,6 +303,7 @@ TEST_F(DesktopWorkspaceTest, SurfaceCommandsWorkOnSurfaces) {
 
 TEST_F(DesktopWorkspaceTest, CommandsAskForWhatTheyNeedAndChangeNothing) {
     const char* const names[] = {
+        "startSketchButton",
         "extrudeButton", "holeButton", "filletButton", "chamferButton", "shellButton",
         "deleteFaceButton", "draftButton", "threadButton", "ribButton", "rectangularPatternButton",
         "circularPatternButton", "mirrorButton", "sheetFlangeButton", "sheetHemButton", "patchButton",
@@ -315,6 +316,12 @@ TEST_F(DesktopWorkspaceTest, CommandsAskForWhatTheyNeedAndChangeNothing) {
         EXPECT_EQ(status, Error()) << name;
         EXPECT_EQ(session.ListFeatures().size(), 2u) << name;
     }
+}
+
+TEST_F(DesktopWorkspaceTest, UnfinishedCommandsNeverReportSuccess) {
+    workspace.ExecuteRegistryCommand(QStringLiteral("sketch.line"));
+    EXPECT_NE(status.find("not available"), std::string::npos) << status;
+    EXPECT_TRUE(session.ListFeatures().empty());
 }
 
 TEST_F(DesktopWorkspaceTest, ARefusedCommandShowsTheReason) {

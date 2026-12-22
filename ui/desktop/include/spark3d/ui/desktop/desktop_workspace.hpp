@@ -43,6 +43,8 @@ public:
     /// Moves the shared ViewportWidget into this workspace without recreating it.
     void AttachViewport(viewport::ViewportWidget* viewport);
     void RefreshFromDocument();
+    /// Runs a command by its registry id, such as "model.hole".
+    void ExecuteRegistryCommand(const QString& commandId);
 
 signals:
     void StatusMessage(const QString& message);
@@ -65,7 +67,6 @@ private:
     void BuildStatusBarAndDocumentTabs();
     void EnterContextualSketchTab();
     void ExitContextualSketchTab();
-    void ExecuteRegistryCommand(const QString& commandId);
     void BuildModelBrowser();
     void BuildPropertyPanel();
     void ApplyInventorStyle();
@@ -156,9 +157,6 @@ private:
     void OnPublishPdf();
     void OnStartFaceSketch();
     void OnProjectGeometry();
-    void OnToggleConstruction(bool checked);
-    void OnAddRectSketchPattern();
-    void OnAddCircularSketchPattern();
     void UpdateSketchDofStatus();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
 
@@ -197,7 +195,6 @@ private:
     QDoubleSpinBox* filletSpin_ = nullptr;
     QDoubleSpinBox* chamferSpin_ = nullptr;
     QLabel* dofStatusLabel_ = nullptr;
-    bool constructionMode_ = false;
     bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;
 #ifdef SPARK3D_HAS_SKETCH

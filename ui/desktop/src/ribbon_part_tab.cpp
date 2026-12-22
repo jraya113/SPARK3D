@@ -23,10 +23,7 @@ void DesktopWorkspace::BuildPartTab() {
         MakeRibbonTab(
             ribbon_,
             {{tr("Sketch"),
-              {large("startSketchButton", tr("Start 2D\nSketch"), "sketch", [this]() {
-                  OnStartFaceSketch();
-                  EnterContextualSketchTab();
-              })}},
+              {large("startSketchButton", tr("Start 2D\nSketch"), "sketch", [this]() { OnStartFaceSketch(); })}},
              {tr("Create"),
               {large("extrudeButton", tr("Extrude"), "extrude", [this]() { OnPushPullSelected(); }),
                large("revolveButton", tr("Revolve"), "revolve", [this]() { OnRevolve(); }),

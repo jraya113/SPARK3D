@@ -161,10 +161,7 @@ void DesktopWorkspace::BuildModelBrowser() {
     modelBrowser_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(modelBrowser_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         QMenu ctx(modelBrowser_);
-        ctx.addAction(tr("Start 2D Sketch"), this, [this]() {
-            OnStartFaceSketch();
-            EnterContextualSketchTab();
-        });
+        ctx.addAction(tr("Start 2D Sketch"), this, &DesktopWorkspace::OnStartFaceSketch);
         ctx.addAction(tr("Extrude / Offset Face"), this, &DesktopWorkspace::OnPushPullSelected);
         ctx.addAction(tr("Shell..."), this, &DesktopWorkspace::OnShellSelected);
         ctx.addAction(tr("Fillet Edge"), this, &DesktopWorkspace::OnFilletSelected);
