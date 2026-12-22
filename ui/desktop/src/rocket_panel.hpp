@@ -28,6 +28,19 @@ class ICommandSession;
 
 namespace spark3d::ui::desktop {
 
+/// The load on one fin at the highest speed of the flight.
+struct FinLoad {
+    std::string name;
+    std::string bodyId;
+    kernel::Vec3 axis{};      ///< A point on the axis of the body that the fin stands on, in the model.
+    std::string material;     ///< In the material library. Empty when it has none that fits.
+    double force = 0.0;       ///< To the side, in newton.
+    double speed = 0.0;       ///< In m/s at the launch site
+};
+
+/// The angle between the fin and the air that this load is for, in degrees.
+inline constexpr double kFinLoadAngle = 5.0;
+
 /// Stability and expected flight of the document's rocket, kept up to date while it is designed.
 /// Also holds the motor and the launch site, which are saved with the document.
 class RocketPanel final : public QWidget {
@@ -47,6 +60,9 @@ public:
 
     /// Flies the rocket with the wind, the tilt of the rail and the parachute.
     void FlyInWind();
+    /// The load on a set of fins. Asks which one when there are several. Nothing when the user
+    /// cancels, or without fins or a flight.
+    [[nodiscard]] std::optional<FinLoad> ChooseFin();
     /// Opens the window that flies the rocket many times.
     void ShowLandingMap();
 
@@ -64,6 +80,7 @@ public:
 signals:
     void SetupChanged();
     void PlayRequested();
+    void StrengthRequested();
     /// The last flight no longer belongs to the rocket.
     void FlightOutdated();
 
@@ -119,6 +136,7 @@ private:
     QPushButton* fly_ = nullptr;
     QPushButton* play_ = nullptr;
     QPushButton* map_ = nullptr;
+    QPushButton* strength_ = nullptr;
     QLabel* flown_ = nullptr;
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     std::optional<rocketry::RocketFlight> flight_;

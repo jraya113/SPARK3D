@@ -1,20 +1,31 @@
 # SPARK3D user manual {#start}
 
-SPARK3D is a 3D modeling program for parts, assemblies and sheet metal. You draw a sketch, turn it into a solid, refine it, and save or export the result.
+SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-All lengths are in millimetres and all angles in degrees.
+New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
+
+Lengths are in millimeters and angles in degrees, unless a field shows another unit.
 
 **Find help while you work:** rest the mouse on an icon to see what it does, then click **Open in the manual** for more. In Tablet mode, press and hold an icon. **F1** opens this manual, at the command whose description is showing.
 
 ## Getting started
 
-### Start the program on Windows
+### Start the program {#start-program}
+
+**On Windows 10 or 11:**
 
 1. Unpack the whole SPARK3D zip file into a folder. The program needs the files next to it.
 2. Open `SPARK3D.exe` in that folder.
 3. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the free [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for X64, then open SPARK3D again.
+4. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed.
 
-SPARK3D opens with a sample block of 100 × 60 × 40 mm that you can practice on. It is not counted as unsaved work.
+**On Linux:** unpack the `.tar.gz` file and start `bin/SPARK3D`. It needs Ubuntu 24.04 or a system at least as new.
+
+**On an Android tablet or phone:** open the `.apk` file and allow the installation. It needs 64-bit Android 9 or newer. Tablets get [Tablet mode](#tablet), and phones get [a viewer](#phone).
+
+**On an iPad:** it needs iPadOS 17 or newer. The app file is not signed, so a program such as Sideloadly has to sign it with your Apple account while it installs the app. With a free account, this has to be repeated every 7 days.
+
+On a computer, SPARK3D opens with a sample block of 100 × 60 × 40 mm that you can practice on. It is not counted as unsaved work.
 
 ### Make your first part {#first-part}
 
@@ -48,11 +59,34 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
 | Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
 | File | New, Open, Save, Export and Parameters |
-| Ribbon | All commands, grouped in tabs. In a narrow window, some groups fold into one button |
+| Ribbon | All commands, grouped in [tabs](#tabs). In a narrow window, some groups fold into one button |
 | Model browser (left) | The bodies, the origin planes and the history of features |
 | 3D view (center) | Your model, with the view cube and the navigation buttons at the right |
 | Tabs below the 3D view | **Home** shows recent files. The other tab is your document |
 | Status bar (bottom) | What the last command did, or why it was refused |
+
+### Find the right tab {#tabs}
+
+| Tab | Use it to |
+| --- | --- |
+| [3D Model](#modeling) | Make solids, surfaces and freeform shapes, and change them |
+| [Sketch](#sketching) | Draw the flat outlines that solids are made from |
+| [Sheet Metal](#sheet-metal) | Fold and unfold sheets, and get the flat pattern |
+| [Assemble](#assemblies) | Put saved parts together, connect them and move them |
+| [Design](#design) | Add frames, pipes, gears, shafts, springs, bolted joints and molds |
+| [Rocket](#rockets) | Design a model rocket and calculate its flight |
+| [Inspect](#checks) | Measure, and check walls, draft and surfaces |
+| [Annotate](#annotate) | Write sizes, tolerances and weld symbols on the model |
+| [Manage](#manage) | Set parameters, materials and versions, write rules and scripts, and work by voice or with an AI program |
+| [View](#view-tab) | Change how the model and the window look |
+| [Simulate](#simulate) | Calculate stress, vibration, heat and flow |
+| [Electronics](#electronics) | Open circuit boards from KiCad and simulate them |
+| [Aircraft](#aircraft) | Design drones and airplanes and fly them |
+| [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists |
+| [Render](#render) | Make photorealistic pictures |
+| [Presentation](#presentation) | Make assembly instructions and videos |
+
+The **File** button opens, saves, imports and exports. See [Files](#files).
 
 ### Move around the model {#navigate}
 
@@ -819,6 +853,8 @@ You can also double-click the feature in the model browser.
 
 ## Manage tab {#manage}
 
+This tab holds what steers the whole document: its parameters and versions, its [materials](#materialsButton), rules and scripts, and import and export.
+
 #### Parameters {#parametersButton propertiesAction icon=parameters}
 
 Opens the table of named values. Number fields and sketch dimensions can use them.
@@ -1040,6 +1076,8 @@ Saves all bodies as a STEP file, which other CAD programs can open.
 The sizes, tolerances and other [annotations on the model](#annotations-step) are in the file, too.
 
 ## Material and checks {#checks}
+
+The material of the document decides its mass. The commands in the **Inspect** tab measure and check the model without changing it.
 
 #### Material {#materialChoice icon=material}
 
@@ -1422,6 +1460,8 @@ Commands in the **Design** tab make standard machine parts from a few numbers. E
 
 A part can stand anywhere, or on a face. Select a face before you start: a part on a flat face stands upright on it, and a part on a round face uses its axis. A gear or bearing on a shaft takes its bore from the shaft.
 
+![The Gears panel, with fields for the module and the number of teeth, and a preview of two gears that run together.](images/gears.png)
+
 #### Bolted Joint {#boltedJointButton design.bolts icon=bolted-joint}
 
 Adds bolts with nuts and washers, and drills the holes for them through every body in one step.
@@ -1481,6 +1521,15 @@ Runs a bent tube, or welded pipes with elbows and flanges, along the lines of sk
 
 Corners are rounded by themselves, so draw them sharp. A line that ends on the side of another one makes a branch.
 
+To connect two parts, set **Along** to **From one part to another** and select where the pipe starts and ends under **Places**: the round edge of an opening, or a flat face. The pipe leaves each place straight and finds a way with few bends.
+
+- **Way** runs it along the axes of the model, or straight across.
+- **Straight ends** sets how far it goes before the first bend. With 0 it takes what the bends need.
+- **Reach into the parts** pushes both ends into the openings.
+- For a certain way, or for branches to more places, also draw it as a sketch between the parts and check that sketch. Each place joins the nearest open end.
+
+When a part moves in the assembly, the pipe follows as soon as you let go of the part. The pipe doesn't keep clear of parts that stand in its way.
+
 #### Harness {#harnessButton design.harness icon=harness}
 
 Runs a bundle of wires along the lines of sketches or the edges of a body, and gives the length of each wire.
@@ -1488,8 +1537,13 @@ Runs a bundle of wires along the lines of sketches or the edges of a body, and g
 1. Draw the route as lines and arcs, with a line for each branch.
 2. Set the number of **Wires**. Choose a wire in **Show wire**, then the ends it connects and its copper area. The ends are listed with their position.
 3. Set the **Thickness of the sleeve** and the **Extra length** that each wire needs for its connectors.
+4. Choose an end in **Show end** and its **Connector**: one row, two rows or round. **Distance of the contacts** is for all of them.
 
-The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire. Connectors are not added.
+A cable can also run from one part to another and follow them, in the same way as a [pipe](#pipeButton). The places you select are then the first ends in the list.
+
+The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire, and the connectors.
+
+A connector gets a place for each wire that ends there. It is a plain body with about the size of a real plug, not the model of a certain product. Its front is at the end of the route, so the cable needs a straight part of about 14 mm there for contacts at 2.54 mm.
 
 #### Mold {#moldButton design.mold icon=mold}
 
@@ -1498,9 +1552,11 @@ Makes the two halves of a mold around a part: the cavity and the core.
 1. Check the part with **Draft Analysis** first. A part with an undercut cannot be molded in two halves.
 2. Select the part and the direction in which the mold opens.
 3. Give the size of the block as distances from the part, and the **Shrinkage** of the plastic. The mold is made larger by that much.
-4. Use **Show opened by** to see into the halves.
+4. Openings in the side of the part need slides, which leave sideways before the mold opens. Select the flat side faces with such openings under **Slides**. Each face gives one slide, which is wider than its openings by the amount you set.
+5. For the runner, draw straight lines where the two halves meet, before you use Mold, and choose that sketch in **Runner along**. A line that ends on the part gets a gate there. One end has to be away from the part: the sprue goes there, out through the cavity.
+6. Use **Show opened by** to see into the halves. The slides move out as well.
 
-The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. Runners, cooling and ejector pins are not made. Draw them with the usual commands.
+The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Cooling and ejector pins are not made. Draw them with the usual commands.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 
@@ -1538,6 +1594,8 @@ The stiffness is computed from the usual formulas for spring steel or stainless 
 Designs model rockets and high-power hobby rockets that fly on commercial motors. A rocket starts with a **Nose Cone**. Each part after that joins the last one by itself, or the part that you select first. The parts are normal features: double-click one in the model browser to change it, and the parts behind it follow.
 
 Every part has a material, which gives its weight. If you have weighed the real part, enter that in **Measured weight**, and it counts instead.
+
+![A rocket with three fins. The Rocket Flight panel at the right shows its motor, weight, stability, height and landing speed.](images/rocket.png)
 
 **Choose Ready Part** fills in the sizes and the weight of a part that is sold, from the OpenRocket parts database. It is in the panels of nose cones, tubes, transitions, launch lugs and parachutes. Search for a maker, a number or a tube size such as `BT-50`.
 
@@ -1624,8 +1682,9 @@ A rocket with several stages has a list above the motor. Choose a stage there to
 - **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
 - **Best ejection delay:** the seconds from burnout to the highest point.
 - **Height:** an estimate for a straight flight without wind.
-
 - **Stages:** when and how high each stage drops off, and the stability of what is left. The same goes for side boosters. What drops off is not followed to the ground.
+
+**Check Fin Strength** prepares a stress study of one fin in the Simulate tab. The fin is held at its root and pushed from the side by the air at the highest speed, which comes at an angle of 5°, as in a strong gust. Press **Simulate** to see how far it bends and how close the stress comes to the strength. Wood is taken as equally stiff in all directions, with the grain along the height of the fin. If the material has no known stiffness, choose one first.
 
 **Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
 
@@ -1980,7 +2039,7 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 ## Electronics tab {#electronics}
 
-An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from www.kicad.org, and open the board here. SPARK3D needs KiCad 7 or newer on this computer.
+An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer.
 
 #### Open Board {#openKicadBoardButton icon=circuit-board}
 
@@ -2080,7 +2139,7 @@ The ground, the voltages, the switches, the time and the programs are saved in t
 
 Connects the electronic devices of an assembly with wires, so that they can be simulated together.
 
-1. Save each device in a document of its own, and place them in an assembly with **Place Component**.
+1. Save each device in a document of its own, and place them in an assembly with [Place](#placeButton).
 2. Click **Wiring**, then **Add Wire**, and choose the two pins. **Connect Pin by Pin** joins two plugs with one wire for each pin number.
 3. Choose the cross-section of the copper and enter the length. SPARK3D suggests a length from the distance between the plugs. If the wire runs in a [Harness](#harnessButton), choose it under **Runs in**, and the length and the cross-section come from there.
 4. Click **OK**, then **Simulate Circuit**.
@@ -2176,6 +2235,8 @@ The propellers do not turn in the picture. The winged drone Peregrine only hover
 ## Drawing tab {#drawings}
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.
+
+![A sheet with three views and an isometric view of the plate, and a title block in the lower right corner.](images/drawing-sheet.png)
 
 To make a drawing:
 
@@ -2488,7 +2549,7 @@ Saves the assembly instructions as a PDF file.
 
 ## Files {#files}
 
-SPARK3D documents end in `.spark3d`. They keep the feature history, sketches, parameters, material and drawing. SPARK3D holds one document at a time.
+SPARK3D documents end in `.spark3d`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. SPARK3D holds one document at a time.
 
 #### File menu {#fileButton tablet.file icon=folder}
 
@@ -2609,6 +2670,14 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 
 The tools work as in Desktop mode.
 
+### What is only in Desktop mode {#tablet-differences}
+
+- The [Simulate tab](#simulate).
+- The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
+- [Rocket Flight](#rocketFlightButton), and **Fly** in the [Aircraft tab](#aircraft). Making rockets, and making and analyzing aircraft, works in Tablet mode.
+
+On a Windows tablet or a laptop, tap **Desktop** to use them.
+
 ### Make a drawing {#tablet-drawing}
 
 1. Tap **Drawing**, then **Base View**, and choose the side of the model.
@@ -2665,7 +2734,9 @@ Goes back to the model. The drawing stays in the document.
 
 #### Add {#tablet.add icon=insert}
 
-Holds the box, cylinder, sphere, component and fastener.
+Holds ready shapes and parts, from a box to gears and rocket parts.
+
+It has the box, cylinder and sphere, freeform shapes, placed components, standard parts, and the parts of the [Design](#design) and [Rocket](#rockets) tabs.
 
 #### Construct menu {#tablet.construct icon=construct}
 
@@ -2681,7 +2752,7 @@ Holds the main modeling commands, such as Extrude, Revolve and Hole, and **Find 
 
 #### More {#tablet.more icon=more}
 
-Holds everything else: assembly, sheet metal, surfaces, parameters and more.
+Holds everything else, in one group for each desktop tab: assembly, sheet metal, surfaces, annotations, parameters, electronics, aircraft and more.
 
 #### Items {#tablet.items icon=items}
 
@@ -2851,6 +2922,12 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | New features appear in the middle of the history | Right-click **End of Part** and choose **Move to the End** |
 | “Pick a straight edge where the sheet ends” | A fold needs a straight edge between the large face of a sheet and its narrow side. An edge that already has a fold does not work |
 | “Part of the body is not a sheet of the same thickness” | Remove what is not sheet metal, such as a block or a rib, before you unfold the part |
+| “Opening a KiCad board needs KiCad 7 or newer” | Install KiCad from [kicad.org](https://www.kicad.org), then open the board again |
+| “OpenFOAM, which calculates flows, is not installed” | Install it as described in [New Study](#newStudyButton) |
+| Simulate says that the body is not held | Add a **Fixed** support, or other supports that stop it from moving and turning in every direction |
+| A part of an assembly is missing | Put its file back in the folder of the assembly, then click **Update Parts** |
+| An imported mesh cannot be drilled or cut | Use [Convert to Solid](#meshToSolidButton) first |
+| “No microphone was found” | Connect one, or type the commands into the field at the bottom of the Voice Control window |
 | “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update SPARK3D |
 
 ## What SPARK3D cannot do yet {#limits}
@@ -2862,6 +2939,9 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Add center lines by hand, or put a shaded view on a drawing.
-- Model the threads of bolts, or make bolts in inch sizes in a bolted joint.
-- Simulate how air or water flows, several bodies that touch each other, or large bending. The tablet cannot simulate yet.
+- Model the threads of bolts and screws.
+- Simulate several bodies that touch each other, or large bending.
+- Calculate flows that change over time, or gases faster than about 100 m/s.
+- Simulate in Tablet mode, on Android or on an iPad.
+- Change a model on a phone.
 - Undo a change after you open or start another document.

@@ -1509,7 +1509,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
         const auto isHisBody = [&](const std::string& id) {
             return !id.empty() && id == maker.outputBodyId && id != maker.targetBodyId;
         };
-        return isHis(f.referenceFeatureId) || isHis(f.toolFaceId) || isHis(f.targetFaceId) ||
+        const auto isOnHisBody = [&](const std::string& id) { return isHisBody(id.substr(0, id.find('/'))); };
+        return std::any_of(f.targetFaceIds.begin(), f.targetFaceIds.end(), isOnHisBody) ||
+               isHis(f.referenceFeatureId) || isHis(f.toolFaceId) || isHis(f.targetFaceId) ||
                anyIsHis(f.referenceFeatureIds) || anyIsHis(f.targetEdgeIds) || anyIsHis(f.targetFaceIds) ||
                isHisBody(f.targetBodyId) || isHisBody(f.toolBodyId) ||
                std::any_of(f.toolBodyIds.begin(), f.toolBodyIds.end(), isHisBody);

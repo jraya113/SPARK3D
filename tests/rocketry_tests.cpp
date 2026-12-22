@@ -431,6 +431,20 @@ TEST(RocketryTest, FlutterSpeedMatchesTheReport) {
     EXPECT_FALSE(FlutterPressure(flat));
 }
 
+TEST(RocketryTest, SideForceOnAFinMatchesTheStabilityCalculation) {
+    auto design = SmallRocket();
+    design.fins[0].outline = TrapezoidalFin(0.05, 0.05, 0.0, 0.04);
+    auto bare = design;
+    bare.fins.clear();
+    const RocketAerodynamics with(design);
+    const double pressure = 5000.0;
+    const double angle = 0.05;
+    const double all = (with.Normal(0.3).slope - RocketAerodynamics(bare).Normal(0.3).slope) * with.ReferenceArea() * pressure * angle;
+    // Of three fins, one and a half stand across the wind.
+    EXPECT_NEAR(1.5 * FinSideForce(design.fins[0], 0.012, pressure, 0.3, angle), all, 0.02 * all);
+    EXPECT_EQ(FinSideForce(FinSet{}, 0.012, pressure, 0.3, angle), 0.0);
+}
+
 TEST(RocketryTest, FinsAreCheckedWhileTheyAreOnTheRocket) {
     auto design = TwoStages();
     for (auto& fins : design.fins) {

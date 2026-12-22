@@ -103,6 +103,26 @@ TEST_F(DesktopFrameTest, PipePanelOffersTubesAndStandardSizes) {
     EXPECT_EQ(Bodies(), 5U);
 }
 
+TEST_F(DesktopFrameTest, PipeConnectsTheSelectedFacesOfTwoBodies) {
+    const auto first = AddBox(50, 50, 50);
+    const auto second = AddBox(50, 50, 50, {300, 200, 0});
+    Select(Face(first, {1, 0, 0}));
+    ClickAndUse("pipeButton", [&](QDialog& panel) {
+        auto* source = panel.findChild<QComboBox*>("source");
+        EXPECT_EQ(source->currentIndex(), 2);
+        EXPECT_FALSE(panel.findChild<QComboBox*>("routeStyle")->isHidden());
+        Select(Face(second, {-1, 0, 0}), true);
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Pipe, 3);
+    EXPECT_EQ(Bodies(), 3U);
+    const auto pipe = session.ListFeatures().back();
+    EXPECT_EQ(pipe.targetFaceIds.size(), 2U);
+    EXPECT_TRUE(pipe.targetEdgeIds.empty());
+    EXPECT_NEAR(session.ListBodies()[2].bounds.min.x, 50.0, 1.0e-3);
+    EXPECT_NEAR(session.ListBodies()[2].bounds.max.x, 300.0, 1.0e-3);
+}
+
 TEST_F(DesktopFrameTest, HarnessPanelNamesTheEndsOfTheRoute) {
     AddSketch(Drawing().Chain({{0, 0}, {400, 0}, {400, 300}}, false));
     ClickAndUse("harnessButton", [&](QDialog& panel) {
@@ -122,6 +142,24 @@ TEST_F(DesktopFrameTest, HarnessPanelNamesTheEndsOfTheRoute) {
         EXPECT_EQ(dialog.findChild<QTableWidget*>("cutListTable")->item(0, 1)->text(), "2");
         dialog.reject();
     });
+}
+
+TEST_F(DesktopFrameTest, HarnessPanelAddsAConnectorToTheShownEnd) {
+    AddSketch(Drawing().Chain({{0, 0}, {400, 0}, {400, 300}}, false));
+    ClickAndUse("harnessButton", [&](QDialog& panel) {
+        auto* end = panel.findChild<QComboBox*>("end");
+        ASSERT_EQ(end->count(), 2);
+        end->setCurrentIndex(1);
+        EXPECT_TRUE(panel.findChild<QComboBox*>("connector1")->isHidden());
+        EXPECT_FALSE(panel.findChild<QComboBox*>("connector2")->isHidden());
+        panel.findChild<QComboBox*>("connector2")->setCurrentIndex(2);
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Harness, 2);
+    EXPECT_EQ(Bodies(), 2U);
+    const auto values = session.ListFeatures().back().parameters;
+    EXPECT_FALSE(values.contains("connector1"));
+    EXPECT_DOUBLE_EQ(values.at("connector2"), 2.0);
 }
 
 } // namespace

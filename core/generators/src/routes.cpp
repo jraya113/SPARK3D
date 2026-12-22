@@ -533,15 +533,25 @@ double BundleDiameter(const std::vector<double>& diameters) {
     return diameters.size() == 1 ? diameters.front() : 1.2 * std::sqrt(squares);
 }
 
-std::vector<Vec3> HarnessEnds(const std::vector<FrameLine>& lines) {
+std::vector<RouteEnd> RouteEnds(const std::vector<FrameLine>& lines) {
     const Network net = Connect(lines);
-    std::vector<Vec3> ends;
+    std::vector<RouteEnd> ends;
     for (std::size_t n = 0; n < net.nodes.size(); ++n) {
         if (net.at[n].size() == 1) {
-            ends.push_back(net.nodes[n]);
+            const End& end = net.at[n].front();
+            const FrameLine& line = net.lines[end.line];
+            ends.push_back({net.nodes[n], Minus({}, net.Leaving(end)), line.arc ? 0.0 : Norm(Minus(line.to, line.from))});
         }
     }
     return ends;
+}
+
+std::vector<Vec3> HarnessEnds(const std::vector<FrameLine>& lines) {
+    std::vector<Vec3> places;
+    for (const auto& end : RouteEnds(lines)) {
+        places.push_back(end.at);
+    }
+    return places;
 }
 
 Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSpec& spec) {
@@ -628,9 +638,35 @@ Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSp
             continue; // No wire goes there.
         }
         const double diameter = BundleDiameter(inRun[r]) + 2.0 * spec.sleeve;
-        const auto pieces = PiecesOf(runs[r], std::max(0.51, spec.bendFactor) * diameter);
+        auto pieces = PiecesOf(runs[r], std::max(0.51, spec.bendFactor) * diameter);
         if (!pieces) {
             return Out::Failure(pieces.error);
+        }
+        for (const bool atStart : {true, false}) {
+            const auto end = std::find(ends.begin(), ends.end(), atStart ? runs[r].first : runs[r].last);
+            const auto index = static_cast<std::size_t>(end - ends.begin());
+            if (end == ends.end() || index >= spec.connectors.size() || spec.connectors[index] == ConnectorKind::None) {
+                continue;
+            }
+            Piece& piece = atStart ? pieces.value.front() : pieces.value.back();
+            const double needed = ConnectorLength(spec.pitch);
+            if (piece.bend || piece.length < needed + (runs[r].lines.size() == 1 ? needed : 0.0)) {
+                return Out::Failure("The connector at end " + std::to_string(index + 1) +
+                                    " needs a longer straight part of the cable");
+            }
+            const Vec3 out = Unit(atStart ? Minus(piece.from, piece.to) : Minus(piece.to, piece.from));
+            const Vec3 front = atStart ? piece.from : piece.to;
+            HarnessConnector connector{static_cast<int>(index),
+                                       {spec.connectors[index], static_cast<int>(inRun[r].size()), spec.pitch, diameter},
+                                       {}};
+            const auto shape = MakeConnector(connector.spec, front, out);
+            if (!shape) {
+                return Out::Failure(shape.error);
+            }
+            connector.shape = shape.value;
+            harness.connectors.push_back(std::move(connector));
+            // The bundle ends inside the connector. The wires go on to its contacts.
+            (atStart ? piece.from : piece.to) = Add(front, out, -ConnectorDepth(spec.pitch));
         }
         for (const auto& piece : pieces.value) {
             const auto shape = Sweep(piece, diameter, 0.0);
@@ -666,6 +702,7 @@ Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSp
         }
         harness.wireLengths.push_back(length);
     }
+    std::ranges::sort(harness.connectors, {}, &HarnessConnector::end);
     return Out::Success(std::move(harness));
 }
 

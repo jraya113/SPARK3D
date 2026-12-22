@@ -72,6 +72,14 @@ jobs:
           [ "$GITHUB_REF" = refs/heads/main ] || least=10
           [ $((count - SPARK3D_RESTORED_PACKAGES)) -lt $least ] || echo "new=true" >> "$GITHUB_OUTPUT"
 
+      # Only after a complete build: a failed one doesn't know yet which packages it needs.
+      - name: Drop packages that are no longer used
+        if: steps.packages.outputs.new == 'true'
+        shell: bash
+        env:
+          CACHE_DIR: ${{ steps.vcpkg.outputs.cache-dir }}
+        run: python scripts/prune_package_cache.py "$CACHE_DIR" "$BUILD_DIR/vcpkg_installed"
+
       # Saved even when a later package fails, so the next run continues from here.
       - name: Save built packages
         if: always() && steps.packages.outputs.new == 'true' && env.SPARK3D_SAVE_PACKAGES == 'true'
@@ -193,6 +201,13 @@ jobs:
           least=1
           [ "$GITHUB_REF" = refs/heads/main ] || least=10
           [ $((count - SPARK3D_RESTORED_PACKAGES)) -lt $least ] || echo "new=true" >> "$GITHUB_OUTPUT"
+
+      # Only after a complete build: a failed one doesn't know yet which packages it needs.
+      - name: Drop packages that are no longer used
+        if: steps.packages.outputs.new == 'true'
+        env:
+          CACHE_DIR: ${{ steps.vcpkg.outputs.cache-dir }}
+        run: python3 scripts/prune_package_cache.py "$CACHE_DIR" "build/linux-gcc-release/vcpkg_installed"
 
       # Saved even when a later package fails, so the next run continues from here.
       - name: Save built packages
