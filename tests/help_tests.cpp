@@ -1,0 +1,469 @@
+#include "spark3d/document/document_session.hpp"
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/ui/help/help_popup.hpp"
+#include "spark3d/ui/help/manual.hpp"
+#include "spark3d/ui/help/manual_window.hpp"
+#include "spark3d/ui/icons/icon_library.hpp"
+#include "spark3d/ui/shell/command_registry.hpp"
+#include "spark3d/ui/tablet/tablet_workspace.hpp"
+
+#include <gtest/gtest.h>
+
+#include <QAction>
+#include <QApplication>
+#include <QCursor>
+#include <QDialog>
+#include <QFile>
+#include <QHelpEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QQuickItem>
+#include <QQuickWidget>
+#include <QQuickWindow>
+#include <QRegularExpression>
+#include <QScrollBar>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTextBrowser>
+#include <QTextFragment>
+#include <QTimer>
+#include <QToolButton>
+#include <QTreeWidget>
+
+#include <memory>
+#include <set>
+
+using namespace spark3d;
+using ui::desktop::DesktopWorkspace;
+using ui::help::HelpPopup;
+using ui::help::Manual;
+using ui::help::ManualWindow;
+using ui::help::Topic;
+using ui::tablet::TabletBridge;
+using ui::tablet::TabletWorkspace;
+
+namespace {
+
+/// Every command needs a description that a pop-up can show.
+void ExpectDescribed(const QString& id) {
+    const Topic* topic = Manual::Instance().Find(id);
+    ASSERT_NE(topic, nullptr) << "the manual has no section for " << id.toStdString();
+    EXPECT_FALSE(topic->summary.isEmpty()) << id.toStdString();
+    EXPECT_FALSE(topic->icon.isEmpty()) << id.toStdString();
+}
+
+/// The targets that the manual window can scroll to.
+std::set<QString> Anchors(const ManualWindow& window) {
+    std::set<QString> out;
+    const auto* document = window.findChild<QTextBrowser*>()->document();
+    for (auto block = document->begin(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            for (const auto& name : it.fragment().charFormat().anchorNames()) {
+                out.insert(name);
+            }
+        }
+    }
+    return out;
+}
+
+ManualWindow* OpenWindow() {
+    for (auto* widget : QApplication::topLevelWidgets()) {
+        if (auto* manual = qobject_cast<ManualWindow*>(widget); manual && manual->isVisible()) {
+            return manual;
+        }
+    }
+    return nullptr;
+}
+
+class HelpTest : public ::testing::Test {
+protected:
+    HelpTest() {
+        desktop.resize(1500, 850);
+        desktop.move(0, 0);
+        desktop.show();
+        QApplication::processEvents();
+        popup = desktop.findChild<HelpPopup*>();
+    }
+    ~HelpTest() override {
+        if (auto* window = OpenWindow()) {
+            window->close();
+            QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        }
+    }
+
+    /// Lets the mouse rest on a widget, as Qt reports it after its delay.
+    static void Rest(QWidget* widget, const QPoint& at) {
+        QCursor::setPos(widget->mapToGlobal(at));
+        QHelpEvent event(QEvent::ToolTip, at, widget->mapToGlobal(at));
+        QApplication::sendEvent(widget, &event);
+    }
+    static void Rest(QWidget* widget) { Rest(widget, widget->rect().center()); }
+
+    QToolButton* Button(const char* name) { return desktop.findChild<QToolButton*>(QString::fromLatin1(name)); }
+
+    void ClickLink() {
+        auto* link = popup->findChild<QLabel*>(QStringLiteral("helpLink"));
+        QCursor::setPos(link->mapToGlobal(link->rect().center()));
+        QTest::mouseClick(link, Qt::LeftButton);
+    }
+
+    document::DocumentSession session;
+    DesktopWorkspace desktop{session};
+    HelpPopup* popup = nullptr;
+};
+
+TEST(ManualTest, EveryIdLeadsToOnePlaceAndEveryIconExists) {
+    std::set<QString> ids;
+    const auto& topics = Manual::Instance().Topics();
+    ASSERT_GT(topics.size(), 100);
+    for (const auto& topic : topics) {
+        for (const auto& id : topic.ids) {
+            EXPECT_TRUE(ids.insert(id).second) << id.toStdString() << " is used twice";
+        }
+        if (topic.level == 4) {
+            EXPECT_FALSE(topic.summary.isEmpty()) << topic.title.toStdString();
+            EXPECT_LE(topic.summary.size(), 160) << topic.title.toStdString() << " is too long for a pop-up";
+            EXPECT_FALSE(ui::icons::FindIcon(topic.icon).isEmpty()) << topic.title.toStdString();
+        }
+    }
+}
+
+TEST(ManualTest, LinksAndPicturesInTheTextExist) {
+    static const QRegularExpression kLink(QStringLiteral("\\]\\(([^)]+)\\)"));
+    int links = 0;
+    for (auto it = kLink.globalMatch(Manual::Instance().Markdown()); it.hasNext(); ++links) {
+        const QString target = it.next().captured(1);
+        if (target.startsWith(QLatin1Char('#'))) {
+            EXPECT_NE(Manual::Instance().Find(target.sliced(1)), nullptr) << target.toStdString();
+        } else {
+            EXPECT_TRUE(QFile::exists(QStringLiteral(":/spark3d/ui/help/") + target)) << target.toStdString();
+        }
+    }
+    EXPECT_GT(links, 10);
+}
+
+TEST(ManualTest, WindowCanScrollToEveryTopic) {
+    const ManualWindow window;
+    const auto anchors = Anchors(window);
+    for (const auto& topic : Manual::Instance().Topics()) {
+        for (const auto& id : topic.ids) {
+            EXPECT_TRUE(anchors.contains(id)) << id.toStdString();
+        }
+    }
+}
+
+TEST(ManualTest, WindowScrollsAndSearches) {
+    ManualWindow window;
+    window.show();
+    window.GoTo(QStringLiteral("model.chamfer"));
+    QTest::qWait(50);
+    EXPECT_EQ(window.CurrentTopic(), QStringLiteral("chamferButton"));
+    auto* text = window.findChild<QTextBrowser*>();
+    EXPECT_GT(text->verticalScrollBar()->value(), 1000);
+    EXPECT_TRUE(text->cursorForPosition(QPoint(120, 20)).block().text().contains(QStringLiteral("Chamfer")))
+        << text->cursorForPosition(QPoint(120, 20)).block().text().toStdString();
+    window.GoTo(QStringLiteral("no such topic"));
+    QTest::qWait(50);
+    EXPECT_EQ(text->verticalScrollBar()->value(), 0);
+
+    auto* search = window.findChild<QLineEdit*>();
+    QTest::keyClicks(search, QStringLiteral("interfer"));
+    QTest::keyClick(search, Qt::Key_Return);
+    EXPECT_EQ(window.CurrentTopic(), QStringLiteral("interferenceButton"));
+    int shown = 0;
+    for (QTreeWidgetItemIterator it(window.findChild<QTreeWidget*>(), QTreeWidgetItemIterator::NotHidden); *it; ++it) {
+        ++shown;
+    }
+    EXPECT_GT(shown, 0);
+    EXPECT_LT(shown, 10);
+}
+
+TEST(ManualTest, EveryRegisteredCommandIsDescribed) {
+    for (const auto& command : ui::shell::CommandRegistry::Instance().AllCommands()) {
+        ExpectDescribed(QString::fromStdString(command.id));
+    }
+}
+
+TEST_F(HelpTest, EveryDesktopIconIsDescribed) {
+    int checked = 0;
+    for (const auto* button : desktop.findChildren<QToolButton*>()) {
+        // Folded panels only open their commands. Qt's own buttons, as in a dock's title, are subclasses.
+        if (!button->icon().isNull() && !button->text().contains(QChar(0x25be)) &&
+            button->metaObject() == &QToolButton::staticMetaObject) {
+            EXPECT_FALSE(button->objectName().isEmpty()) << button->text().toStdString();
+            ExpectDescribed(button->objectName());
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 120);
+    checked = 0;
+    for (const auto* menu : desktop.findChildren<QMenu*>()) {
+        for (const auto* action : menu->actions()) {
+            if (!action->isSeparator() && !action->text().isEmpty() &&
+                (action->objectName().endsWith(QLatin1String("Action")) ||
+                 action->objectName().startsWith(QLatin1String("menu.")))) {
+                ExpectDescribed(action->objectName());
+                ++checked;
+            }
+        }
+    }
+    EXPECT_EQ(checked, 14);
+    for (const char* name : {"selectionFilter", "materialChoice", "appearanceChoice", "commandSearch", "viewCube"}) {
+        EXPECT_NE(desktop.findChild<QWidget*>(QString::fromLatin1(name)), nullptr) << name;
+        ExpectDescribed(QString::fromLatin1(name));
+    }
+}
+
+TEST_F(HelpTest, PopupDescribesTheIconAndItsLinkOpensThatSection) {
+    Rest(Button("extrudeButton"));
+    ASSERT_TRUE(popup->isVisible());
+    EXPECT_EQ(popup->CurrentTopic(), QStringLiteral("extrudeButton"));
+    EXPECT_TRUE(popup->findChild<QLabel*>(QStringLiteral("helpText"))->text().contains(QStringLiteral("solid")));
+    EXPECT_EQ(popup->findChild<QLabel*>(QStringLiteral("helpShortcut"))->text(), QStringLiteral("E"));
+
+    ClickLink();
+    EXPECT_FALSE(popup->isVisible());
+    const auto* manual = OpenWindow();
+    ASSERT_NE(manual, nullptr);
+    EXPECT_EQ(manual->CurrentTopic(), QStringLiteral("extrudeButton"));
+}
+
+TEST_F(HelpTest, PopupStaysWhileTheMouseGoesToTheLink) {
+    auto* button = Button("holeButton");
+    Rest(button);
+    const QRect area = popup->geometry();
+    const QPoint from = button->mapToGlobal(button->rect().center());
+    const QPoint to = area.center();
+    EXPECT_FALSE(area.intersects(QRect(button->mapToGlobal(QPoint()), button->size())));
+    for (int step = 0; step <= 8; ++step) {
+        QCursor::setPos(from + (to - from) * step / 8);
+        QTest::qWait(150);
+        ASSERT_TRUE(popup->isVisible()) << "step " << step;
+    }
+    QCursor::setPos(area.topRight() + QPoint(300, 200));
+    QTest::qWait(200);
+    EXPECT_TRUE(popup->isVisible()) << "a short slip must not close it";
+    QTest::qWait(700);
+    EXPECT_FALSE(popup->isVisible());
+}
+
+TEST_F(HelpTest, PopupSaysWhyAButtonIsGrey) {
+    Rest(Button("extrudeButton"));
+    EXPECT_TRUE(popup->findChild<QLabel*>(QStringLiteral("helpNote"))->isHidden());
+    Rest(Button("sketch.line"));
+    const auto* note = popup->findChild<QLabel*>(QStringLiteral("helpNote"));
+    EXPECT_TRUE(note->isVisibleTo(popup));
+}
+
+TEST_F(HelpTest, OtherWidgetsKeepTheirTooltip) {
+    Rest(desktop.findChild<QTreeWidget*>(QStringLiteral("modelBrowser")));
+    EXPECT_FALSE(popup->isVisible());
+    QWidget stranger;
+    stranger.setObjectName(QStringLiteral("extrudeButton"));
+    Rest(&stranger);
+    EXPECT_FALSE(popup->isVisible());
+}
+
+TEST_F(HelpTest, MenuEntriesHaveAPopupWithAWorkingLink) {
+    auto* menu = Button("fileButton")->menu();
+    menu->popup(QPoint(10, 60));
+    auto* entry = menu->findChild<QAction*>(QStringLiteral("exportStlAction"));
+    Rest(menu, menu->actionGeometry(entry).center());
+    ASSERT_TRUE(popup->isVisible());
+    EXPECT_EQ(popup->CurrentTopic(), QStringLiteral("exportStlButton"));
+    EXPECT_FALSE(popup->geometry().intersects(menu->geometry()));
+    // An open menu gets every click, also one beside it.
+    auto* link = popup->findChild<QLabel*>(QStringLiteral("helpLink"));
+    QTest::mouseClick(menu, Qt::LeftButton, {}, menu->mapFromGlobal(link->mapToGlobal(link->rect().center())));
+    EXPECT_FALSE(menu->isVisible());
+    ASSERT_NE(OpenWindow(), nullptr);
+    EXPECT_EQ(OpenWindow()->CurrentTopic(), QStringLiteral("exportStlButton"));
+}
+
+TEST_F(HelpTest, F1OpensTheManualAtTheDescriptionOnShow) {
+    desktop.activateWindow();
+    Rest(Button("shellButton"));
+    QTest::keyClick(&desktop, Qt::Key_F1);
+    ASSERT_NE(OpenWindow(), nullptr);
+    EXPECT_EQ(OpenWindow()->CurrentTopic(), QStringLiteral("shellButton"));
+    Button("helpButton")->click();
+    EXPECT_EQ(OpenWindow()->CurrentTopic(), QStringLiteral("start"));
+}
+
+TEST_F(HelpTest, ManualLeavesAnOpenCommandPanelAlone) {
+    document::FeatureNode box;
+    box.type = document::FeatureType::Box;
+    box.parameters = {{"dx", 40.0}, {"dy", 40.0}, {"dz", 20.0}};
+    ASSERT_TRUE(session.AddFeature(box).ok);
+    desktop.RefreshFromDocument();
+    bool sawPanel = false;
+    QTimer::singleShot(0, &desktop, [&]() {
+        for (auto* panel : desktop.findChildren<QDialog*>(QStringLiteral("commandPanel"))) {
+            desktop.ExecuteRegistryCommand(QStringLiteral("help.manual"));
+            sawPanel = panel->isVisibleTo(&desktop) && OpenWindow() != nullptr;
+            panel->reject();
+        }
+    });
+    Button("moveBodyButton")->click();
+    EXPECT_TRUE(sawPanel);
+}
+
+/// The tablet workspace with the desktop behind it, drawn in software.
+class TabletHelpTest : public HelpTest {
+protected:
+    TabletHelpTest() {
+        tablet = std::make_unique<TabletWorkspace>(session);
+        tablet->Bridge()->SetHost(&desktop);
+        tablet->resize(1000, 750);
+        tablet->show();
+        overlay = tablet->findChild<QQuickWidget*>();
+        QTest::qWait(50);
+    }
+
+    template <typename Visit>
+    static void ForEachItem(QQuickItem* parent, const Visit& visit) {
+        for (auto* child : parent->childItems()) {
+            visit(child);
+            ForEachItem(child, visit);
+        }
+    }
+
+    QQuickItem* VisibleWith(const char* property, const QString& value) const {
+        QQuickItem* found = nullptr;
+        ForEachItem(overlay->rootObject(), [&](QQuickItem* item) {
+            if (!found && item->isVisible() && item->property(property).toString() == value) {
+                found = item;
+            }
+        });
+        return found;
+    }
+
+    static QPoint CenterOf(const QQuickItem* item) {
+        return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint();
+    }
+
+    /// Clicks go to the window of the Quick widget only through the widget.
+    void Hold(const QString& helpId, int ms = 1000) {
+        const auto* item = VisibleWith("helpId", helpId);
+        ASSERT_NE(item, nullptr) << helpId.toStdString();
+        QTest::mousePress(overlay, Qt::LeftButton, {}, CenterOf(item));
+        QTest::qWait(ms);
+        QTest::mouseRelease(overlay, Qt::LeftButton, {}, CenterOf(item));
+        QTest::qWait(50);
+    }
+
+    /// QTest::mouseMove only moves the cursor, which another window may be covering.
+    void MoveMouse(const QPoint& at) {
+        QMouseEvent move(QEvent::MouseMove, at, overlay->mapToGlobal(at), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(overlay, &move);
+    }
+
+    std::unique_ptr<TabletWorkspace> tablet;
+    QQuickWidget* overlay = nullptr;
+};
+
+TEST_F(TabletHelpTest, EveryTabletIconIsDescribed) {
+    int checked = 0;
+    const auto check = [&checked](const QVariantList& groups) {
+        for (const auto& group : groups) {
+            for (const auto& command : group.toMap().value(QStringLiteral("commands")).toList()) {
+                ExpectDescribed(command.toMap().value(QStringLiteral("id")).toString());
+                ++checked;
+            }
+        }
+    };
+    for (const char* menu : {"Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
+        check(tablet->Bridge()->menu(QString::fromLatin1(menu)));
+    }
+    EXPECT_GT(checked, 50);
+
+    // The other icons are written in QML, some of them in panels that are closed now.
+    checked = 0;
+    ForEachItem(overlay->rootObject(), [&checked](const QQuickItem* item) {
+        if (const QString id = item->property("helpId").toString(); !id.isEmpty()) {
+            ExpectDescribed(id);
+            ++checked;
+        }
+    });
+    EXPECT_GT(checked, 45);
+    for (const char* id : {"file.new", "file.open", "file.save", "file.save_as", "file.export_step", "file.export_stl",
+                           "edit.offset", "edit.extrude", "edit.shell", "edit.fillet", "edit.chamfer",
+                           "edit.extrude_sketch", "tablet.edit_sketch", "tablet.delete_face", "tablet.look_at",
+                           "tablet.isolate", "tablet.hide"}) {
+        ExpectDescribed(QString::fromLatin1(id));
+    }
+}
+
+TEST_F(TabletHelpTest, HoldingAnIconDescribesItWithoutRunningIt) {
+    Hold(QStringLiteral("tablet.tools"));
+    EXPECT_EQ(tablet->Bridge()->Help().value(QStringLiteral("id")).toString(), QStringLiteral("tablet.tools"));
+    EXPECT_NE(VisibleWith("objectName", QStringLiteral("helpCard")), nullptr);
+    EXPECT_TRUE(overlay->rootObject()->property("menu").toString().isEmpty()) << "the hold also opened the menu";
+
+    QTest::mouseClick(overlay, Qt::LeftButton, {}, QPoint(500, 600));
+    EXPECT_TRUE(tablet->Bridge()->Help().isEmpty());
+}
+
+TEST_F(TabletHelpTest, CardLinkOpensThatSection) {
+    Hold(QStringLiteral("tablet.history"));
+    const auto* card = VisibleWith("objectName", QStringLiteral("helpCard"));
+    ASSERT_NE(card, nullptr);
+    EXPECT_TRUE(QRectF(0, 0, 1000, 750).contains(card->mapRectToScene(card->boundingRect())));
+    const auto* link = VisibleWith("objectName", QStringLiteral("helpLink"));
+    ASSERT_NE(link, nullptr);
+    QTest::mouseClick(overlay, Qt::LeftButton, {}, CenterOf(link));
+    ASSERT_NE(OpenWindow(), nullptr);
+    EXPECT_EQ(OpenWindow()->CurrentTopic(), QStringLiteral("tablet.history"));
+}
+
+TEST_F(TabletHelpTest, GreyIconsAreDescribedButDoNotRun) {
+    ASSERT_FALSE(tablet->Bridge()->CanUndo());
+    Hold(QStringLiteral("edit.undo"));
+    EXPECT_EQ(tablet->Bridge()->Help().value(QStringLiteral("id")).toString(), QStringLiteral("undoButton"));
+}
+
+TEST_F(TabletHelpTest, CardDoesNotCoverTheMenuOfAClickedIcon) {
+    const auto* item = VisibleWith("helpId", QStringLiteral("tablet.add"));
+    ASSERT_NE(item, nullptr);
+    MoveMouse(QPoint(500, 600));
+    MoveMouse(CenterOf(item));
+    QTest::mouseClick(overlay, Qt::LeftButton, {}, CenterOf(item));
+    QTest::qWait(1000);
+    EXPECT_TRUE(tablet->Bridge()->Help().isEmpty());
+}
+
+TEST_F(TabletHelpTest, RestingMouseShowsTheCardUntilItLeaves) {
+    const auto* item = VisibleWith("helpId", QStringLiteral("tablet.add"));
+    ASSERT_NE(item, nullptr);
+    MoveMouse(QPoint(500, 600));
+    MoveMouse(CenterOf(item));
+    QTest::qWait(1000);
+    EXPECT_EQ(tablet->Bridge()->Help().value(QStringLiteral("id")).toString(), QStringLiteral("tablet.add"));
+    const auto* link = VisibleWith("objectName", QStringLiteral("helpLink"));
+    ASSERT_NE(link, nullptr);
+    MoveMouse(CenterOf(link));
+    QTest::qWait(700);
+    EXPECT_FALSE(tablet->Bridge()->Help().isEmpty()) << "it closed before the link could be clicked";
+    MoveMouse(QPoint(800, 650));
+    QTest::qWait(700);
+    EXPECT_TRUE(tablet->Bridge()->Help().isEmpty());
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    ::testing::InitGoogleTest(&argc, argv);
+    if (GTEST_FLAG_GET(list_tests)) {
+        return RUN_ALL_TESTS();
+    }
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    QApplication app(argc, argv);
+    const QTemporaryDir settings; // The tests must not touch the settings of the person who runs them.
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    return RUN_ALL_TESTS();
+}

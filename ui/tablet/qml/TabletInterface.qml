@@ -55,7 +55,8 @@ Item {
             id: fileButton
             anchors.centerIn: parent
             wide: true
-            enabled: tabletBridge.hasHost
+            usable: tabletBridge.hasHost
+            helpId: "tablet.file"
             width: Math.min(280, implicitWidth)
             icon: "part"
             text: tabletBridge.title.length > 0 ? tabletBridge.title : qsTr("Model")
@@ -78,9 +79,9 @@ Item {
             anchors.centerIn: parent
             Repeater {
                 model: [
-                    { id: "items", label: qsTr("Items"), icon: "items" },
-                    { id: "history", label: qsTr("History"), icon: "history" },
-                    { id: "appearance", label: qsTr("Visualize"), icon: "appearance" }
+                    { id: "items", help: "tablet.items", label: qsTr("Items"), icon: "items" },
+                    { id: "history", help: "tablet.history", label: qsTr("History"), icon: "history" },
+                    { id: "appearance", help: "tablet.visualize", label: qsTr("Visualize"), icon: "appearance" }
                 ]
                 delegate: IconButton {
                     required property var modelData
@@ -88,6 +89,7 @@ Item {
                     text: modelData.label
                     icon: modelData.icon
                     active: root.sidePanel === modelData.id
+                    helpId: modelData.help
                     onClicked: root.sidePanel = root.sidePanel === modelData.id ? "" : modelData.id
                 }
             }
@@ -96,6 +98,7 @@ Item {
                 height: 46
                 text: qsTr("Desktop")
                 icon: "desktop-tablet"
+                helpId: "ui.toggle_mode"
                 onClicked: tabletBridge.run("ui.toggle_mode")
             }
         }
@@ -160,13 +163,13 @@ Item {
                 id: menuColumn
                 Repeater {
                     model: [
-                        { id: "Search", label: qsTr("Search"), icon: "search" },
-                        { id: "Sketch", label: qsTr("Sketch"), icon: "sketch", host: true },
-                        { id: "Insert", label: qsTr("Add"), icon: "insert" },
-                        { id: "Construct", label: qsTr("Construct"), icon: "construct", host: true },
-                        { id: "Transform", label: qsTr("Transform"), icon: "transform", host: true },
-                        { id: "Tools", label: qsTr("Tools"), icon: "tools", host: true },
-                        { id: "More", label: qsTr("More"), icon: "more", host: true }
+                        { id: "Search", help: "tablet.search", label: qsTr("Search"), icon: "search" },
+                        { id: "Sketch", help: "tablet.sketch", label: qsTr("Sketch"), icon: "sketch", host: true },
+                        { id: "Insert", help: "tablet.add", label: qsTr("Add"), icon: "insert" },
+                        { id: "Construct", help: "tablet.construct", label: qsTr("Construct"), icon: "construct", host: true },
+                        { id: "Transform", help: "tablet.transform", label: qsTr("Transform"), icon: "transform", host: true },
+                        { id: "Tools", help: "tablet.tools", label: qsTr("Tools"), icon: "tools", host: true },
+                        { id: "More", help: "tablet.more", label: qsTr("More"), icon: "more", host: true }
                     ]
                     delegate: IconButton {
                         required property var modelData
@@ -174,6 +177,7 @@ Item {
                         text: modelData.label
                         icon: modelData.icon
                         active: root.menu === modelData.id
+                        helpId: modelData.help
                         onClicked: root.openMenu(modelData.id)
                     }
                 }
@@ -181,13 +185,15 @@ Item {
                 IconButton {
                     text: qsTr("Undo")
                     icon: "undo"
-                    enabled: tabletBridge.canUndo
+                    helpId: "edit.undo"
+                    usable: tabletBridge.canUndo
                     onClicked: tabletBridge.undo()
                 }
                 IconButton {
                     text: qsTr("Redo")
                     icon: "redo"
-                    enabled: tabletBridge.canRedo
+                    helpId: "edit.redo"
+                    usable: tabletBridge.canRedo
                     onClicked: tabletBridge.redo()
                 }
             }
@@ -205,13 +211,14 @@ Item {
         Row {
             id: viewRow
             anchors.centerIn: parent
-            IconButton { height: 46; text: qsTr("Fit"); icon: "fit"; onClicked: tabletBridge.fitAll() }
-            IconButton { height: 46; text: qsTr("Home"); icon: "home-view"; onClicked: tabletBridge.setView("home") }
+            IconButton { height: 46; text: qsTr("Fit"); icon: "fit"; helpId: "view.fit_all"; onClicked: tabletBridge.fitAll() }
+            IconButton { height: 46; text: qsTr("Home"); icon: "home-view"; helpId: "view.iso"; onClicked: tabletBridge.setView("home") }
             IconButton {
                 height: 46
                 visible: tabletBridge.hasHidden
                 text: qsTr("Show all")
                 icon: "show"
+                helpId: "tablet.show_all"
                 active: true
                 onClicked: tabletBridge.showAll()
             }
@@ -250,6 +257,9 @@ Item {
             { title: qsTr("Export"), commands: [
                 { id: "file.export_step", label: qsTr("STEP"), icon: "export-step" },
                 { id: "file.export_stl", label: qsTr("STL"), icon: "export-stl" }
+            ] },
+            { title: qsTr("Help"), commands: [
+                { id: "help.manual", label: qsTr("Manual"), icon: "help" }
             ] }
         ] : root.menu === "" ? [] : tabletBridge.menu(root.menu)
         onChosen: function(command) {
@@ -297,6 +307,8 @@ Item {
         anchors.margins: Theme.gap
         anchors.rightMargin: root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
     }
+
+    HelpCard { anchors.fill: parent }
 
     // --- Messages ---
     Rectangle {

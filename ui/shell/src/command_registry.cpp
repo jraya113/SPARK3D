@@ -60,6 +60,7 @@ void CommandRegistry::RegisterDefaults() {
         {"edit.undo", "Undo", "undo", "Ctrl+Z", false, false, AlwaysTrue},
         {"edit.redo", "Redo", "redo", "Ctrl+Y", false, false, AlwaysTrue},
         {"ui.toggle_mode", "Desktop / Tablet", "desktop-tablet", "Ctrl+Tab", false, false, AlwaysTrue},
+        {"help.manual", "Manual", "help", "F1", false, false, InRibbonOnly},
 
         // Viewport navigation
         {"view.fit_all", "Fit All", "fit", "Home", false, false, AlwaysTrue},

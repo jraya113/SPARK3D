@@ -2,6 +2,8 @@
 
 #include "command_menu.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/ui/help/manual.hpp"
+#include "spark3d/ui/help/manual_window.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
 #if defined(SPARK3D_HAS_QUICK_VTK)
@@ -178,10 +180,15 @@ TabletBridge::TabletBridge(document::ICommandSession& session, QObject* parent)
     : QObject(parent),
       session_(session),
       edit_(session),
-      previewTimer_(new QTimer(this)) {
+      previewTimer_(new QTimer(this)),
+      helpTimer_(new QTimer(this)) {
     // A drag asks for more values than the model can be rebuilt for, so only the last one counts.
     previewTimer_->setSingleShot(true);
     connect(previewTimer_, &QTimer::timeout, this, &TabletBridge::ShowPendingValue);
+    constexpr int kHelpGraceMs = 450;
+    helpTimer_->setSingleShot(true);
+    helpTimer_->setInterval(kHelpGraceMs);
+    connect(helpTimer_, &QTimer::timeout, this, &TabletBridge::hideHelp);
 }
 
 void TabletBridge::SetHost(shell::WorkspaceHost* host) {
@@ -848,6 +855,10 @@ void TabletBridge::RunOnHost(const std::string& command) {
 }
 
 void TabletBridge::run(const QString& command) {
+    if (command == QLatin1String("help.manual")) {
+        openManual();
+        return;
+    }
     for (const auto& action : kEditActions) {
         if (command == QLatin1String(action.id)) {
             CommitEdit();
@@ -882,6 +893,52 @@ void TabletBridge::run(const QString& command) {
     } else {
         RunOnHost(command.toStdString());
     }
+}
+
+void TabletBridge::showHelp(const QString& id, const QRectF& icon, bool held) {
+    const auto* topic = help::Manual::Instance().Find(id);
+    if (!topic || topic->summary.isEmpty()) {
+        return;
+    }
+    helpTimer_->stop();
+    helpHovers_ = 1;
+    help_ = {{QStringLiteral("id"), topic->ids.first()},
+             {QStringLiteral("title"), topic->title},
+             {QStringLiteral("text"), help::ToHtml(topic->summary)},
+             {QStringLiteral("held"), held},
+             {QStringLiteral("x"), icon.x()},
+             {QStringLiteral("y"), icon.y()},
+             {QStringLiteral("width"), icon.width()},
+             {QStringLiteral("height"), icon.height()}};
+    emit HelpUpdated();
+}
+
+void TabletBridge::hoverHelp(const QString& id, bool over) {
+    const auto* topic = help::Manual::Instance().Find(id);
+    if (!topic || help_.value(QStringLiteral("held")).toBool() ||
+        help_.value(QStringLiteral("id")).toString() != topic->ids.first()) {
+        return;
+    }
+    helpHovers_ += over ? 1 : -1; // The mouse may enter the next part before it leaves the last one.
+    if (helpHovers_ > 0) {
+        helpTimer_->stop();
+    } else {
+        helpTimer_->start();
+    }
+}
+
+void TabletBridge::hideHelp() {
+    helpTimer_->stop();
+    if (!help_.isEmpty()) {
+        help_.clear();
+        emit HelpUpdated();
+    }
+}
+
+void TabletBridge::openManual() {
+    const QString topic = help_.value(QStringLiteral("id")).toString();
+    hideHelp();
+    help::OpenManual(topic);
 }
 
 QString TabletBridge::IconFor(const document::FeatureNode& feature) {
