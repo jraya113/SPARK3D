@@ -20,8 +20,11 @@ foreach(_type IN ITEMS platforms platforminputcontexts platformthemes xcbglinteg
     endif()
 endforeach()
 
+# Debug files and compiler output hold the folders of the computer that built them.
 file(INSTALL "${_qt}/@SPARK3D_QT_QML@/" DESTINATION "${_prefix}/@SPARK3D_QT_QML@"
-    PATTERN "*.debug" EXCLUDE)
+    PATTERN "*.debug" EXCLUDE
+    PATTERN "*.pdb" EXCLUDE
+    PATTERN "objects-*" EXCLUDE)
 file(GLOB_RECURSE _qml "${_qt}/@SPARK3D_QT_QML@/*@CMAKE_SHARED_LIBRARY_SUFFIX@")
 
 # Microsoft's Visual C++ runtime must not be in the package. See InstallApp.cmake.

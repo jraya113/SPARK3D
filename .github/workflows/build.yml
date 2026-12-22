@@ -117,6 +117,9 @@ jobs:
         shell: bash
         run: cmake --install "$BUILD_DIR" --prefix package/SPARK3D
 
+      - name: Check the package for personal details
+        run: python scripts/check_personal_info.py package package/SPARK3D
+
       # Only for releases: anyone signed in to GitHub can download a public repository's artifacts.
       - name: Create the archive
         if: inputs.tag != ''
@@ -213,6 +216,9 @@ jobs:
           xvfb-run -a timeout 120 package/SPARK3D/bin/SPARK3D --self-test || status=$?
           mv build/moved build/linux-gcc-release
           exit $status
+
+      - name: Check the package for personal details
+        run: python scripts/check_personal_info.py package package/SPARK3D
 
       - name: Build with Clang
         run: |
