@@ -747,6 +747,11 @@ void ViewportWidget::RefreshView() {
     update();
 }
 
+void ViewportWidget::SetLighting(LightingPreset preset) {
+    ConfigureHdriEnvironment(impl_->renderer, preset);
+    RefreshView();
+}
+
 void ViewportWidget::showEvent(QShowEvent* event) {
     QVTKOpenGLNativeWidget::showEvent(event);
     // Schedule a repaint after Qt completes native OpenGL context initialization / reparenting.

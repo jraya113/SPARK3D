@@ -50,7 +50,9 @@ public:
     Q_INVOKABLE void pushPullSelected(double offsetMm);
     Q_INVOKABLE void offsetSelectedFace(double offsetMm);
     Q_INVOKABLE void deleteHealSelectedFace();
-    Q_INVOKABLE void alignSelected();
+    Q_INVOKABLE void shellSelectedFace(double thicknessMm);
+    /// Adds a "box", "cylinder" or "sphere" next to the existing bodies.
+    Q_INVOKABLE void addPrimitive(const QString& kind);
     Q_INVOKABLE void filletSelected(double radiusMm);
     Q_INVOKABLE void chamferSelected(double distanceMm);
     Q_INVOKABLE void sketchOnFace();
@@ -61,6 +63,8 @@ public:
     Q_INVOKABLE void commitGizmoDrag(double deltaMm);
     Q_INVOKABLE void executeCommand(const QString& label);
     Q_INVOKABLE void applyAppearance(const QString& presetId);
+    /// Accepts "studio", "warm" or "lab".
+    Q_INVOKABLE void applyLighting(const QString& presetId);
     Q_INVOKABLE void clearSelection();
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
