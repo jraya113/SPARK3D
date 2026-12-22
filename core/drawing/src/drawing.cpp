@@ -39,22 +39,23 @@ Frame Folded(const Frame& parent, const Vec2& direction, Projection projection, 
     return {Add(Mul(across, direction.u), Mul(fold, along.u)), Add(Mul(across, direction.v), Mul(fold, along.v))};
 }
 
-std::string NextLetter(const Drawing& drawing) {
-    std::set<std::string> used;
-    for (const auto& sheet : drawing.sheets) {
-        for (const auto& view : sheet.views) {
-            used.insert(view.name);
+/// Moves a place along one axis past the breaks, or back when `inverse`.
+double Shifted(const View& view, bool upright, double value, bool inverse) {
+    double shift = 0.0; // Of everything after the breaks so far
+    for (const auto& part : BreaksOf(view, upright)) {
+        const double length = part.to - part.from;
+        const double gap = std::min(kBreakGap / view.scale, length);
+        const double start = inverse ? part.from + shift : part.from;
+        const double end = inverse ? start + gap : part.to;
+        if (value <= start) {
+            break;
         }
-    }
-    for (int round = 0;; ++round) {
-        // I, O, Q and X look like digits or marks, so drawings leave them out.
-        for (const char c : std::string("ABCDEFGHJKLMNPRSTUVWYZ")) {
-            const std::string name = std::string(1, c) + (round == 0 ? std::string() : std::to_string(round));
-            if (!used.contains(name)) {
-                return name;
-            }
+        if (value < end) {
+            return inverse ? part.from + (value - start) * length / gap : part.from + shift + (value - start) * gap / length;
         }
+        shift -= length - gap;
     }
+    return inverse ? value - shift : value + shift;
 }
 
 template <typename Item>
@@ -68,6 +69,29 @@ bool FollowsParent(const View& view) {
 }
 
 } // namespace
+
+std::string NextLetter(const Drawing& drawing) {
+    std::set<std::string> used;
+    for (const auto& sheet : drawing.sheets) {
+        for (const auto& view : sheet.views) {
+            used.insert(view.name);
+        }
+        for (const auto& symbol : sheet.symbols) {
+            if (const auto* datum = std::get_if<Datum>(&symbol.sign)) {
+                used.insert(datum->letter);
+            }
+        }
+    }
+    for (int round = 0;; ++round) {
+        // I, O, Q and X look like digits or marks, so drawings leave them out.
+        for (const char c : std::string("ABCDEFGHJKLMNPRSTUVWYZ")) {
+            const std::string name = std::string(1, c) + (round == 0 ? std::string() : std::to_string(round));
+            if (!used.contains(name)) {
+                return name;
+            }
+        }
+    }
+}
 
 std::string ScaleText(double scale) {
     const auto number = [](double value) {
@@ -129,11 +153,45 @@ Frame FrameOf(StandardView view) {
 }
 
 Vec2 ToSheet(const View& view, const Vec2& at) {
-    return Add(view.at, Mul(at, view.scale));
+    const Vec2 shown = view.breaks.empty() ? at : Vec2{Shifted(view, true, at.u, false), Shifted(view, false, at.v, false)};
+    return Add(view.at, Mul(shown, view.scale));
 }
 
 Vec2 FromSheet(const View& view, const Vec2& at) {
-    return Mul(Sub(at, view.at), 1.0 / view.scale);
+    const Vec2 shown = Mul(Sub(at, view.at), 1.0 / view.scale);
+    return view.breaks.empty() ? shown : Vec2{Shifted(view, true, shown.u, true), Shifted(view, false, shown.v, true)};
+}
+
+std::vector<ViewBreak> BreaksOf(const View& view, bool upright) {
+    std::vector<ViewBreak> out;
+    for (const auto& part : view.breaks) {
+        if (part.upright == upright && part.to > part.from) {
+            out.push_back(part);
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const ViewBreak& a, const ViewBreak& b) { return a.from < b.from; });
+    std::vector<ViewBreak> joined;
+    for (const auto& part : out) {
+        if (!joined.empty() && part.from <= joined.back().to) {
+            joined.back().to = std::max(joined.back().to, part.to);
+        } else {
+            joined.push_back(part);
+        }
+    }
+    return joined;
+}
+
+bool AddBreak(View& view, const Vec2& from, const Vec2& to) {
+    const Vec2 way = Sub(to, from);
+    ViewBreak part;
+    part.upright = std::abs(way.u) >= std::abs(way.v);
+    part.from = part.upright ? std::min(from.u, to.u) : std::min(from.v, to.v);
+    part.to = part.upright ? std::max(from.u, to.u) : std::max(from.v, to.v);
+    if ((part.to - part.from) * view.scale < 1.5 * kBreakGap) {
+        return false;
+    }
+    view.breaks.push_back(part);
+    return true;
 }
 
 const View* FindView(const Sheet& sheet, int id) { return FindById(sheet.views, id); }
@@ -142,6 +200,26 @@ const Dimension* FindDimension(const Sheet& sheet, int id) { return FindById(she
 Dimension* FindDimension(Sheet& sheet, int id) { return FindById(sheet.dimensions, id); }
 const Note* FindNote(const Sheet& sheet, int id) { return FindById(sheet.notes, id); }
 Note* FindNote(Sheet& sheet, int id) { return FindById(sheet.notes, id); }
+const Symbol* FindSymbol(const Sheet& sheet, int id) { return FindById(sheet.symbols, id); }
+Symbol* FindSymbol(Sheet& sheet, int id) { return FindById(sheet.symbols, id); }
+const Table* FindTable(const Sheet& sheet, int id) { return FindById(sheet.tables, id); }
+Table* FindTable(Sheet& sheet, int id) { return FindById(sheet.tables, id); }
+
+bool HasItem(const Sheet& sheet, int id) {
+    return FindView(sheet, id) || FindDimension(sheet, id) || FindNote(sheet, id) || FindSymbol(sheet, id) || FindTable(sheet, id);
+}
+
+std::string LastRevision(const Drawing& drawing) {
+    std::string last;
+    for (const auto& sheet : drawing.sheets) {
+        for (const auto& table : sheet.tables) {
+            if (!table.revisions.empty()) {
+                last = table.revisions.back().name;
+            }
+        }
+    }
+    return last;
+}
 
 Drawing NewDrawing() {
     Drawing drawing;
@@ -194,6 +272,42 @@ int AddNote(Drawing& drawing, Sheet& sheet, Note note) {
     return sheet.notes.back().id;
 }
 
+int AddSymbol(Drawing& drawing, Sheet& sheet, Symbol symbol) {
+    if (auto* datum = std::get_if<Datum>(&symbol.sign); datum && datum->letter.empty()) {
+        datum->letter = NextLetter(drawing);
+    }
+    symbol.id = drawing.nextId++;
+    sheet.symbols.push_back(std::move(symbol));
+    return sheet.symbols.back().id;
+}
+
+int AddTable(Drawing& drawing, Sheet& sheet, Table table) {
+    table.id = drawing.nextId++;
+    sheet.tables.push_back(std::move(table));
+    return sheet.tables.back().id;
+}
+
+void ResizeSheet(Sheet& sheet, double width, double height) {
+    const Vec2 grown{width - sheet.width, height - sheet.height};
+    const Vec2 middle = Mul(grown, 0.5);
+    for (auto& view : sheet.views) {
+        view.at = Add(view.at, middle);
+    }
+    for (auto& note : sheet.notes) {
+        note.at = Add(note.at, middle);
+    }
+    for (auto& symbol : sheet.symbols) {
+        symbol.at = Add(symbol.at, middle);
+    }
+    for (auto& table : sheet.tables) {
+        table.at = Add(table.at, table.kind == TableKind::Parts       ? Vec2{grown.u, 0.0}
+                                 : table.kind == TableKind::Revisions ? grown
+                                                                      : middle);
+    }
+    sheet.width = width;
+    sheet.height = height;
+}
+
 void Remove(Sheet& sheet, int id) {
     std::set<int> gone{id};
     // A view comes after the one it depends on, so one pass finds them all.
@@ -207,6 +321,8 @@ void Remove(Sheet& sheet, int id) {
     std::erase_if(sheet.notes, [&](const Note& n) {
         return gone.contains(n.id) || (n.view != 0 && gone.contains(n.view));
     });
+    std::erase_if(sheet.symbols, [&](const Symbol& s) { return gone.contains(s.id) || gone.contains(s.view); });
+    std::erase_if(sheet.tables, [&](const Table& t) { return gone.contains(t.id) || (t.view != 0 && gone.contains(t.view)); });
 }
 
 void UpdateDependents(const Drawing& drawing, Sheet& sheet) {
@@ -226,6 +342,14 @@ void UpdateDependents(const Drawing& drawing, Sheet& sheet) {
             if (!view.pictorial) {
                 const Vec2 offset = Sub(view.at, parent->at);
                 view.at = Add(parent->at, Mul(view.direction, Dot(offset, view.direction)));
+                // A view above or below has the same width, so it leaves out the same stretches.
+                std::erase_if(view.breaks, [](const ViewBreak& part) { return part.ofParent; });
+                for (auto part : parent->breaks) {
+                    if (std::abs(part.upright ? view.direction.v : view.direction.u) > 1.0 - 1.0e-9) {
+                        part.ofParent = true;
+                        view.breaks.push_back(part);
+                    }
+                }
             }
         }
     }
@@ -254,6 +378,11 @@ void MoveView(Sheet& sheet, int id, const Vec2& by) {
             note.at = Add(note.at, step);
         }
     }
+    for (auto& symbol : sheet.symbols) {
+        if (along.contains(symbol.view)) {
+            symbol.at = Add(symbol.at, step);
+        }
+    }
 }
 
 void ChangeInPlace(const Drawing& drawing, Sheet& sheet, const CenterOf& centerOf, const std::function<void()>& change) {
@@ -265,7 +394,7 @@ void ChangeInPlace(const Drawing& drawing, Sheet& sheet, const CenterOf& centerO
     UpdateDependents(drawing, sheet);
     for (std::size_t i = 0; i < sheet.views.size() && i < places.size(); ++i) {
         auto& view = sheet.views[i];
-        view.at = Sub(places[i], Mul(centerOf(sheet, view), view.scale));
+        view.at = Add(view.at, Sub(places[i], ToSheet(view, centerOf(sheet, view))));
     }
     UpdateDependents(drawing, sheet); // Puts the views back in line with their parents.
 }

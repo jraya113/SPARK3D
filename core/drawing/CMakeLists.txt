@@ -21,7 +21,10 @@ add_library(spark3d_drawing STATIC
     src/drawing_file.cpp
     src/dxf_export.cpp
     src/model.cpp
+    src/painter.hpp
     src/sheet_graphics.cpp
+    src/symbols.cpp
+    src/tables.cpp
     src/vec.hpp
     src/view_geometry.cpp
 )

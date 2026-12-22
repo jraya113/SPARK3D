@@ -6,6 +6,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace spark3d::drawing {
@@ -38,6 +39,17 @@ enum class ViewKind { Base,
                       Section,
                       Detail };
 
+/// A stretch that a view leaves out, so that a long part fits on the sheet. What lies on its two
+/// sides moves together.
+struct ViewBreak {
+    bool upright = true; // The break lines are upright, so the view gets less wide
+    double from = 0.0;   // In the coordinates of the view
+    double to = 0.0;
+    bool ofParent = false; // Taken over from the view that this one lines up with
+};
+/// Between the two break lines, in mm on the sheet.
+inline constexpr double kBreakGap = 4.0;
+
 struct View {
     int id = 0;
     ViewKind kind = ViewKind::Base;
@@ -61,6 +73,7 @@ struct View {
     /// Detail views: the circle in the parent view that is enlarged.
     Vec2 detailCenter{};
     double detailRadius = 0.0;
+    std::vector<ViewBreak> breaks;
 };
 
 /// The part of an edge that a dimension holds on to.
@@ -117,6 +130,100 @@ struct Note {
     std::optional<Vec2> tip; // Of the arrow, in the coordinates of the view
 };
 
+/// The number of a part in the parts list, in a circle.
+struct Balloon {
+    std::string body;
+};
+
+/// Names a face, edge or axis that geometric tolerances refer to.
+struct Datum {
+    std::string letter;
+};
+
+enum class SurfaceProcess { Any,
+                            Machined,    // Material has to be removed
+                            NotMachined }; // Material must not be removed
+
+struct SurfaceTexture {
+    SurfaceProcess process = SurfaceProcess::Machined;
+    std::string value; // Such as "Ra 3.2"
+};
+
+/// What a geometric tolerance limits, after ISO 1101 and ASME Y14.5.
+enum class Characteristic { Straightness,
+                            Flatness,
+                            Roundness,
+                            Cylindricity,
+                            LineProfile,
+                            SurfaceProfile,
+                            Angularity,
+                            Perpendicularity,
+                            Parallelism,
+                            Position,
+                            Concentricity,
+                            Symmetry,
+                            Runout,
+                            TotalRunout };
+
+/// "(M)" and "(L)" in the texts become letters in a circle.
+struct GeometricTolerance {
+    Characteristic characteristic = Characteristic::Position;
+    bool diameter = false; // The zone is round
+    std::string value;
+    std::vector<std::string> datums; // Up to three, the most important one first
+};
+
+enum class WeldKind { Fillet,
+                      Square,
+                      V,
+                      Bevel,
+                      U,
+                      J };
+
+enum class WeldSide { Arrow, // Where the arrow points, drawn below the line
+                      Other,
+                      Both };
+
+struct Weld {
+    WeldKind kind = WeldKind::Fillet;
+    WeldSide side = WeldSide::Arrow;
+    std::string size;
+    std::string length;
+    std::string tail; // The process or a reference
+    bool allAround = false;
+    bool onSite = false;
+};
+
+/// A sign with an arrow to the model.
+struct Symbol {
+    int id = 0;
+    int view = 0;
+    Vec2 tip{}; // Of the arrow, in the coordinates of the view
+    Vec2 at{};  // Of the sign, on the sheet
+    std::variant<Balloon, Datum, SurfaceTexture, GeometricTolerance, Weld> sign;
+};
+
+enum class TableKind { Parts,
+                       Holes,
+                       Revisions };
+
+struct Revision {
+    std::string name;
+    std::string description;
+    std::string date;
+};
+
+struct Table {
+    int id = 0;
+    TableKind kind = TableKind::Parts;
+    /// The corner that stays in place when the table grows: the lower right one of a parts list,
+    /// the upper right one of a revision table, and the upper left one of a hole table.
+    Vec2 at{};
+    int view = 0; // Whose holes are listed
+    Vec2 origin{}; // The holes are measured from here, in the coordinates of the view
+    std::vector<Revision> revisions;
+};
+
 struct Sheet {
     int id = 0;
     std::string name;
@@ -125,6 +232,8 @@ struct Sheet {
     std::vector<View> views;
     std::vector<Dimension> dimensions;
     std::vector<Note> notes;
+    std::vector<Symbol> symbols;
+    std::vector<Table> tables;
 };
 
 /// What the user types into the title block. Empty fields take their value from the document.
@@ -172,6 +281,12 @@ inline constexpr std::array kScales{50.0, 20.0, 10.0, 5.0, 2.0, 1.0, 0.5,
 [[nodiscard]] Vec2 ToSheet(const View& view, const Vec2& at);
 [[nodiscard]] Vec2 FromSheet(const View& view, const Vec2& at);
 
+/// The stretches that a view leaves out in one direction, in order and without overlaps.
+[[nodiscard]] std::vector<ViewBreak> BreaksOf(const View& view, bool upright);
+/// Leaves out the stretch between two places in a view. The larger distance decides whether the
+/// break lines are upright. False when there is too little between them to leave out.
+bool AddBreak(View& view, const Vec2& from, const Vec2& to);
+
 // --- Finding things ---
 [[nodiscard]] const View* FindView(const Sheet& sheet, int id);
 [[nodiscard]] View* FindView(Sheet& sheet, int id);
@@ -179,6 +294,16 @@ inline constexpr std::array kScales{50.0, 20.0, 10.0, 5.0, 2.0, 1.0, 0.5,
 [[nodiscard]] Dimension* FindDimension(Sheet& sheet, int id);
 [[nodiscard]] const Note* FindNote(const Sheet& sheet, int id);
 [[nodiscard]] Note* FindNote(Sheet& sheet, int id);
+[[nodiscard]] const Symbol* FindSymbol(const Sheet& sheet, int id);
+[[nodiscard]] Symbol* FindSymbol(Sheet& sheet, int id);
+[[nodiscard]] const Table* FindTable(const Sheet& sheet, int id);
+[[nodiscard]] Table* FindTable(Sheet& sheet, int id);
+/// Any of them.
+[[nodiscard]] bool HasItem(const Sheet& sheet, int id);
+/// The first letter that no section, detail or datum has.
+[[nodiscard]] std::string NextLetter(const Drawing& drawing);
+/// What the newest revision table says last, or nothing.
+[[nodiscard]] std::string LastRevision(const Drawing& drawing);
 
 // --- Changing a drawing. `sheet` always belongs to `drawing`. ---
 /// A drawing with one empty A3 sheet.
@@ -190,7 +315,12 @@ Sheet& AddSheet(Drawing& drawing);
 int AddView(Drawing& drawing, Sheet& sheet, View view);
 int AddDimension(Drawing& drawing, Sheet& sheet, Dimension dimension);
 int AddNote(Drawing& drawing, Sheet& sheet, Note note);
-/// Removes a view, dimension or note. A view takes everything along that depends on it.
+/// A datum without a letter gets the next free one.
+int AddSymbol(Drawing& drawing, Sheet& sheet, Symbol symbol);
+int AddTable(Drawing& drawing, Sheet& sheet, Table table);
+/// Changes the paper. Views stay around the middle and tables at their corner of the sheet.
+void ResizeSheet(Sheet& sheet, double width, double height);
+/// Removes a view or another item. A view takes everything along that depends on it.
 void Remove(Sheet& sheet, int id);
 /// Works out the frames and scales that depend on another view again. Call it after a change to a
 /// view or to the projection.
