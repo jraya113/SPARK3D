@@ -8,7 +8,6 @@
 #endif
 
 #ifdef SPARK3D_HAS_CLOUD
-#include "spark3d/services/cloud/remote_solver_client.hpp"
 #include "spark3d/services/cloud/storage_provider.hpp"
 
 #include <QCoreApplication>
@@ -485,12 +484,6 @@ TEST(ServicesTest, CloudClientsKeepCredentialsOffUnencryptedConnections) {
     EnsureQtApplication();
 
     // Refused before any connection is made.
-    const RemoteSolverClient client("http://solver.example.com", "TOKEN");
-    EXPECT_NE(client.CheckHealth().error.find("without https"), std::string::npos);
-    EXPECT_NE(client.GetJobStatus("j").error.find("without https"), std::string::npos);
-    EXPECT_NE(client.CancelJob("j").error.find("without https"), std::string::npos);
-    EXPECT_NE(client.StreamLogs("j", {}).error.find("without https"), std::string::npos);
-
     StorageConfig config;
     config.endpoint = "http://files.example.com";
     config.bucket = "b";
@@ -518,24 +511,12 @@ TEST(ServicesTest, CloudClientsGiveUpOnServersThatDoNotAnswer) {
     EnsureQtApplication();
     StubHttpServer silent(/*answer=*/false);
 
-    const RemoteSolverClient client(silent.Url(), {}, 200);
-    EXPECT_FALSE(client.CheckHealth().ok);
-    EXPECT_FALSE(client.StreamLogs("j", {}).ok);
-
     StorageConfig config;
     config.endpoint = silent.Url();
     config.bucket = "b";
     config.timeoutMs = 200;
     std::vector<std::uint8_t> data;
     EXPECT_FALSE(S3StorageProvider(config).Download("k", data).ok);
-}
-
-TEST(ServicesTest, RemoteSolverClientToleratesUnexpectedAnswers) {
-    using spark3d::services::cloud::RemoteSolverClient;
-    EXPECT_FALSE(RemoteSolverClient::ParseHealthJson(R"({"status":1,"ccx":"yes"})").ok);
-    EXPECT_FALSE(RemoteSolverClient::ParseJobStatusJson(R"({"id":7,"status":null,"detail":[]})").ok);
-    EXPECT_EQ(RemoteSolverClient::BuildWebSocketLogUrl("http://127.0.0.1", "../x"),
-              "ws://127.0.0.1/ws/jobs/..%2Fx/logs");
 }
 
 TEST(ServicesTest, LocalDiskStorageRoundTrip) {
@@ -556,8 +537,7 @@ TEST(ServicesTest, LocalDiskStorageRoundTrip) {
     std::filesystem::remove_all(dir);
 }
 
-TEST(ServicesTest, S3SigV4AndRemoteSolverClientProtocol) {
-    using spark3d::services::cloud::RemoteSolverClient;
+TEST(ServicesTest, S3SigV4Headers) {
     using spark3d::services::cloud::S3StorageProvider;
     using spark3d::services::cloud::StorageConfig;
 
@@ -580,24 +560,6 @@ TEST(ServicesTest, S3SigV4AndRemoteSolverClientProtocol) {
     const auto sigPos = sig.authorization.find("Signature=");
     ASSERT_NE(sigPos, std::string::npos);
     EXPECT_EQ(sig.authorization.substr(sigPos + 10).size(), 64U);
-
-    EXPECT_EQ(RemoteSolverClient::BuildWebSocketLogUrl("https://solver.example.com/", "job-42"),
-              "wss://solver.example.com/ws/jobs/job-42/logs");
-    EXPECT_EQ(RemoteSolverClient::BuildWebSocketLogUrl("http://127.0.0.1:8080", "job-42"),
-              "ws://127.0.0.1:8080/ws/jobs/job-42/logs");
-
-    const auto health = RemoteSolverClient::ParseHealthJson(
-        R"({"status":"ok","ccx":true,"simpleFoam":true})");
-    EXPECT_TRUE(health.ok);
-    EXPECT_TRUE(health.hasCalculix);
-    EXPECT_TRUE(health.hasOpenFoam);
-
-    const auto status = RemoteSolverClient::ParseJobStatusJson(
-        R"({"id":"job-42","solver":"calculix","status":"completed","exit_code":0})");
-    EXPECT_TRUE(status.ok);
-    EXPECT_EQ(status.jobId, "job-42");
-    EXPECT_EQ(status.status, "completed");
-    EXPECT_EQ(status.exitCode, 0);
 }
 #endif
 
