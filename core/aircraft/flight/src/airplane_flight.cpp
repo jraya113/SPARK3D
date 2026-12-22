@@ -1,5 +1,7 @@
 #include "spark3d/aircraft/airplane_flight.hpp"
 
+#include "aero_table.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <locale>
@@ -38,20 +40,6 @@ std::string Problem(const Airplane& airplane) {
         return "The airplane needs a mass, and its drag can't be negative";
     }
     return {};
-}
-
-/// A value between the analyzed angles.
-template <typename Get>
-double At(const std::vector<AeroPoint>& points, double angleDeg, Get get) {
-    const auto next = std::ranges::lower_bound(points, angleDeg, {}, &AeroPoint::angleDeg);
-    if (next == points.begin()) {
-        return get(points.front());
-    }
-    if (next == points.end()) {
-        return get(points.back());
-    }
-    const AeroPoint& a = *std::prev(next);
-    return std::lerp(get(a), get(*next), (angleDeg - a.angleDeg) / (next->angleDeg - a.angleDeg));
 }
 
 /// Writes functions of the angle of attack in the language of JSBSim.

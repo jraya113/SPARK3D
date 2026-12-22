@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/aircraft/airplane_flight.hpp"
+#include "spark3d/aircraft/fuselage.hpp"
 #include "spark3d/aircraft/mass_items.hpp"
 #include "spark3d/aircraft/multirotor_flight.hpp"
 
@@ -27,6 +28,8 @@ struct DesignPart {
 
 struct AirplaneDesign {
     AirplaneShape shape;
+    std::vector<std::string> wingNames;    // As many as there are wings
+    std::vector<FuselageSection> fuselage; // Only for the picture. May be empty
     double cruiseMs = 12.0;
     /// `air` is empty. AnalyzeAirplane fills it for `centerOfGravity`.
     Airplane airplane;
@@ -34,7 +37,8 @@ struct AirplaneDesign {
 
 /// An aircraft to start from, with its data for a flight. Either a drone or an airplane.
 struct ReadyDesign {
-    std::string id; // The name of its folder
+    std::string id;   // The name of its folder. Empty when it comes from a document
+    std::string data; // The text of design.json, which a document can keep
     std::string name;
     std::string summary;
     std::string notes;
@@ -59,5 +63,32 @@ struct ReadyDesign {
 
 /// Reads design.json in every folder of `folder`, in the order of their names.
 [[nodiscard]] kernel::Result<std::vector<ReadyDesign>> ReadDesigns(const std::filesystem::path& folder);
+
+/// The design from the text of its design.json. It has no `parts` and no `licenseFile`, which only
+/// exist beside that file.
+[[nodiscard]] kernel::Result<ReadyDesign> ParseDesign(const std::string& data);
+
+/// What a user can change in a design without a new shape.
+struct DesignChange {
+    std::vector<MassItem> masses; // In the axes of flight: X forward, Y left, Z up
+    ElectricDrive drive;          // The number of motors and the test values of the propeller stay
+    double cruiseMs = 0.0;        // Of an airplane
+};
+
+[[nodiscard]] DesignChange ValuesOf(const ReadyDesign& design);
+/// The new text for `data`. Fails when the design would make no sense.
+[[nodiscard]] kernel::Result<std::string> ChangeDesign(const std::string& data, const DesignChange& change);
+
+struct NamedShape {
+    std::string name;
+    kernel::Shape shape;
+};
+
+/// Turns a part of the design, after PlacePart, into the axes of flight: X forward, Y left, Z up.
+[[nodiscard]] kernel::Result<kernel::Shape> TurnToFlight(const ReadyDesign& design, const kernel::Shape& part);
+/// The center of gravity in those axes, in mm.
+[[nodiscard]] kernel::Vec3 CenterInFlight(const ReadyDesign& design);
+/// The wings, the tail and the fuselage of an airplane, in those axes.
+[[nodiscard]] kernel::Result<std::vector<NamedShape>> MakeAirplaneBodies(const ReadyDesign& design);
 
 } // namespace spark3d::aircraft
