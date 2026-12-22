@@ -3,11 +3,14 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -142,6 +145,42 @@ TEST(PresentationTest, CollisionDetectionAndAutoSequencing) {
     ASSERT_EQ(seq.size(), 2U);
     EXPECT_EQ(seq[0], "top");
     EXPECT_EQ(seq[1], "bottom");
+}
+
+TEST(PresentationTest, SlidingContactDoesNotBlockSequencing) {
+    // A pin that fits its blind hole exactly, under a lid that rests on the block.
+    const auto block = KernelAdapter::MakeBox(20.0, 20.0, 20.0);
+    const auto pin = KernelAdapter::MakeCylinder(4.0, 10.0, {{10.0, 10.0, 10.0}, {0.0, 0.0, 1.0}});
+    const auto lid = KernelAdapter::MakeBox(20.0, 20.0, 5.0, {0.0, 0.0, 20.0});
+    const auto housing = KernelAdapter::Boolean(block.value, pin.value, spark3d::kernel::BooleanOp::Cut);
+    ASSERT_TRUE(housing.ok) << housing.error;
+    const std::map<std::string, spark3d::kernel::Shape> parts{
+        {"a_housing", housing.value}, {"b_pin", pin.value}, {"c_lid", lid.value}};
+
+    const auto seq = PresentationEngine::AutoSequenceParts(parts, {0.0, 0.0, 1.0}, 40.0, 10);
+    EXPECT_EQ(seq, (std::vector<std::string>{"c_lid", "b_pin", "a_housing"}));
+}
+
+TEST(PresentationTest, SequencingManyPartsIsFastAndCanBeCancelled) {
+    std::map<std::string, spark3d::kernel::Shape> parts;
+    std::vector<std::string> expected;
+    constexpr int kLevels = 40;
+    for (int i = 0; i < kLevels; ++i) {
+        // Named so that the lowest plate comes first in the map, which is the slowest order.
+        const std::string id = "p" + std::to_string(100 + i);
+        parts[id] = KernelAdapter::MakeBox(30.0, 30.0, 2.0, {0.0, 0.0, 5.0 * i}).value;
+        expected.insert(expected.begin(), id);
+    }
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_EQ(PresentationEngine::AutoSequenceParts(parts, {0.0, 0.0, 2.0}, 200.0, 40), expected);
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    RecordProperty("seconds", std::to_string(elapsed.count()));
+
+    const std::atomic<bool> cancelled{true};
+    EXPECT_TRUE(PresentationEngine::AutoSequenceParts(parts, {0.0, 0.0, 1.0}, 200.0, 40, &cancelled).empty());
+
+    // Without a usable direction nothing can collide, so the parts keep their order.
+    EXPECT_EQ(PresentationEngine::AutoSequenceParts(parts, {0.0, 0.0, 0.0}, 200.0, 40).front(), "p100");
 }
 
 TEST(PresentationTest, PublishesInteractiveHtmlAndPrintablePdf) {

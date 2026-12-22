@@ -6,6 +6,7 @@ set(SPARK3D_PRES_OCCT_LIBS
     TKMath
     TKBRep
     TKTopAlgo
+    TKBO
 )
 
 add_library(spark3d_presentation STATIC
