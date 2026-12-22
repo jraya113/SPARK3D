@@ -34,12 +34,9 @@ if("qt" IN_LIST FEATURES)
     if(NOT EXISTS "$ENV{QT_ANDROID_DIR}/lib/cmake/Qt6/Qt6Config.cmake")
         message(FATAL_ERROR "Set QT_ANDROID_DIR to the arm64-v8a folder of Qt for Android.")
     endif()
+    # The triplet passes the location of Qt.
     list(APPEND modules GUISupportQt GUISupportQtQuick)
     list(APPEND options
-        "-DCMAKE_PREFIX_PATH=$ENV{QT_ANDROID_DIR}"
-        "-DCMAKE_FIND_ROOT_PATH=$ENV{QT_ANDROID_DIR}"
-        "-DQt6_DIR=$ENV{QT_ANDROID_DIR}/lib/cmake/Qt6"
-        "-DQT_HOST_PATH=$ENV{QT_HOST_PATH}"
         -DVTK_QT_VERSION=6
         -DCMAKE_INSTALL_QMLDIR:PATH=qml
     )

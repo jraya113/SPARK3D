@@ -66,9 +66,6 @@ jobs:
   android:
     name: Android
     needs: tag
-    permissions:
-      actions: read
-      contents: read
     uses: ./.github/workflows/android.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}
