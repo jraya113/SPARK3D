@@ -114,6 +114,9 @@ TEST_F(DesktopInterfaceTest, RibbonFoldsInsteadOfCuttingButtonsOff) {
         return count;
     };
     auto* last = workspace.findChild<QToolButton*>(QStringLiteral("trimButton"));
+    constexpr int kRoomy = 3000; // Enough for every panel, whatever font the system has
+    workspace.resize(kRoomy, 800);
+    QApplication::processEvents();
     EXPECT_TRUE(last->isVisible());
     EXPECT_EQ(cutOff(), 0);
     workspace.resize(800, 700);
@@ -121,7 +124,7 @@ TEST_F(DesktopInterfaceTest, RibbonFoldsInsteadOfCuttingButtonsOff) {
     EXPECT_FALSE(last->isVisible());
     EXPECT_EQ(cutOff(), 0);
     EXPECT_LE(workspace.width(), 800);
-    workspace.resize(1360, 800);
+    workspace.resize(kRoomy, 800);
     QApplication::processEvents();
     EXPECT_TRUE(last->isVisible());
 }
@@ -208,20 +211,20 @@ TEST_F(DesktopInterfaceTest, MarkingMenuPicksByClickAndByStroke) {
     MarkingMenuWidget menu;
     QString picked;
     QObject::connect(&menu, &MarkingMenuWidget::CommandTriggered, [&](const QString& id) { picked = id; });
-    const QPoint up{0, -90};
+    const QPoint stroke{0, -90};
 
     menu.ShowAt({400, 400}, SelectionContext::Edge, WorkbenchContext::Part);
     QTest::mouseRelease(&menu, Qt::RightButton, {}, menu.Center()); // The click that opened it
     EXPECT_TRUE(menu.isVisible());
-    QTest::mouseMove(&menu, menu.Center() + up);
-    QTest::mouseClick(&menu, Qt::LeftButton, {}, menu.Center() + up);
+    QTest::mouseMove(&menu, menu.Center() + stroke);
+    QTest::mouseClick(&menu, Qt::LeftButton, {}, menu.Center() + stroke);
     EXPECT_EQ(picked, QStringLiteral("model.fillet"));
     EXPECT_FALSE(menu.isVisible());
 
     picked.clear();
     menu.ShowAt({400, 400}, SelectionContext::PlanarFace, WorkbenchContext::Part);
-    QTest::mouseMove(&menu, menu.Center() + up);
-    QTest::mouseRelease(&menu, Qt::RightButton, {}, menu.Center() + up);
+    QTest::mouseMove(&menu, menu.Center() + stroke);
+    QTest::mouseRelease(&menu, Qt::RightButton, {}, menu.Center() + stroke);
     EXPECT_EQ(picked, QStringLiteral("model.extrude"));
     EXPECT_FALSE(menu.isVisible());
 }

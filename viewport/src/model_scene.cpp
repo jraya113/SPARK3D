@@ -375,12 +375,12 @@ struct ModelScene::Impl {
         return item.kind == SelectionKind::Body ? entry.occtShape : TopoDS_Shape();
     }
 
-    /// Draws `items` with one of the highlight actors. All of them have the kind of the last one.
-    void ShowHighlight(vtkActor* actor, vtkPolyDataMapper* mapper, const std::vector<SelectionInfo>& items,
+    /// Draws `shownItems` with one of the highlight actors. All of them have the kind of the last one.
+    void ShowHighlight(vtkActor* actor, vtkPolyDataMapper* mapper, const std::vector<SelectionInfo>& shownItems,
                        double strength) const {
         vtkNew<vtkAppendPolyData> all;
         bool any = false;
-        for (const auto& item : items) {
+        for (const auto& item : shownItems) {
             const TopoDS_Shape shape = ShapeOf(item);
             if (shape.IsNull() || hidden.contains(item.bodyId)) {
                 continue;
@@ -411,13 +411,13 @@ struct ModelScene::Impl {
         mapper->SetInputData(all->GetOutput());
         vtkProperty* look = actor->GetProperty();
         look->SetColor(0.0, 0.47, 0.84);
-        if (items.back().kind == SelectionKind::Face) {
+        if (shownItems.back().kind == SelectionKind::Face) {
             look->SetRepresentationToSurface();
             look->SetOpacity(0.55 * strength);
         } else {
             look->SetRepresentationToWireframe();
             look->SetOpacity(strength);
-            look->SetLineWidth(items.back().kind == SelectionKind::Edge ? 5.0F : 2.5F);
+            look->SetLineWidth(shownItems.back().kind == SelectionKind::Edge ? 5.0F : 2.5F);
         }
         actor->VisibilityOn();
     }
