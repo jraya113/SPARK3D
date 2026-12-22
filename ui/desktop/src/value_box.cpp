@@ -7,11 +7,41 @@
 
 namespace spark3d::ui::desktop {
 
+namespace {
+
+constexpr int kTextMargin = 6; // The border and side padding that the theme gives to fields
+
+} // namespace
+
 ValueBox::ValueBox(Evaluator evaluator, QWidget* parent)
     : QDoubleSpinBox(parent),
       evaluator_(std::move(evaluator)) {
     // A half-typed formula has no value yet.
     lineEdit()->setMaxLength(200);
+    setButtonSymbols(QAbstractSpinBox::NoButtons);
+}
+
+void ValueBox::PlaceText() {
+    // Qt 6.12.0 makes the text one pixel wide when a field has a style sheet and no buttons.
+    QRect text = lineEdit()->geometry();
+    text.setLeft(kTextMargin);
+    text.setRight(width() - 1 - kTextMargin);
+    lineEdit()->setGeometry(text);
+}
+
+void ValueBox::resizeEvent(QResizeEvent* event) {
+    QDoubleSpinBox::resizeEvent(event);
+    PlaceText();
+}
+
+void ValueBox::changeEvent(QEvent* event) {
+    QDoubleSpinBox::changeEvent(event);
+    PlaceText();
+}
+
+void ValueBox::showEvent(QShowEvent* event) {
+    QDoubleSpinBox::showEvent(event);
+    PlaceText();
 }
 
 QString ValueBox::Typed(const QString& text) const {

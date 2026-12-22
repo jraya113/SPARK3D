@@ -205,7 +205,6 @@ ValueBox* ParameterDialog::AddNumber(
     spin->setRange(min, max);
     spin->setValue(value);
     spin->setSuffix(suffix);
-    spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
     connect(spin, &QDoubleSpinBox::valueChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(label, spin);
     return spin;

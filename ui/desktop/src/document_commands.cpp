@@ -62,7 +62,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     qat->setMovable(false);
     qat->setFloatable(false);
 
-    const auto addButton = [this, qat](const char* name, const char* icon, const QString& tip) {
+    const auto addButton = [qat](const char* name, const char* icon, const QString& tip) {
         auto* button = new QToolButton(qat);
         button->setObjectName(QString::fromLatin1(name));
         button->setToolTip(tip);

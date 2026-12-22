@@ -27,7 +27,14 @@ public:
     double valueFromText(const QString& text) const override;
     QString textFromValue(double value) const override;
 
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+
 private:
+    /// Gives the text the whole width of the field.
+    void PlaceText();
     /// The part before "=", without the unit.
     [[nodiscard]] QString Typed(const QString& text) const;
     [[nodiscard]] std::optional<double> Evaluate(const QString& typed) const;

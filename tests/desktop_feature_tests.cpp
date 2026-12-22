@@ -158,6 +158,28 @@ TEST_F(DesktopFeatureTest, AFieldTakesFormulasAndFollowsTheirParameters) {
     EXPECT_TRUE(session.ListFeatures().back().formulas.empty());
 }
 
+TEST_F(DesktopFeatureTest, NumberFieldsHaveRoomForTheirText) {
+    const auto box = AddBox(40, 40, 20);
+    Select(Face(box, up));
+    ClickAndUse(QStringLiteral("holeButton"), [](QDialog& panel) {
+        QApplication::processEvents();
+        int checked = 0;
+        for (const auto* field : panel.findChildren<QDoubleSpinBox*>()) {
+            if (!field->isVisible()) {
+                continue;
+            }
+            ++checked;
+            const auto* line = field->findChild<QLineEdit*>();
+            const auto name = field->objectName().toStdString();
+            EXPECT_GT(line->width(), line->fontMetrics().horizontalAdvance(line->text())) << name;
+            EXPECT_GE(line->x(), 4) << name;
+            EXPECT_LE(line->geometry().right(), field->width() - 4) << name;
+        }
+        EXPECT_GE(checked, 5);
+        panel.reject();
+    });
+}
+
 TEST_F(DesktopFeatureTest, APanelStaysOpenAndSaysWhatIsWrong) {
     const auto box = AddBox(40, 40, 20);
     Select(Face(box, up));
