@@ -4,6 +4,7 @@
 #include "spark3d/viewport/pbr_materials.hpp"
 
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepMesh_IncrementalMeshFactory.hxx>
 #include <IVtkOCC_Shape.hxx>
 #include <IVtkTools_DisplayModeFilter.hxx>
 #include <IVtkTools_ShapeDataSource.hxx>
@@ -70,6 +71,15 @@ void ConfigurePolygonOffset() {
     vtkMapper::SetResolveCoincidentTopologyToPolygonOffset();
     vtkMapper::SetResolveCoincidentTopologyPolygonOffsetParameters(1.0, 1.0);
     vtkMapper::SetResolveCoincidentTopologyLineOffsetParameters(-1.5, -1.5);
+}
+
+/// OCCT's display code meshes shapes with whichever mesher is registered. The standard one registers
+/// itself, but a static build such as the iPad app drops that code because nothing else calls it.
+void EnsureMesher() {
+    if (BRepMesh_DiscretAlgoFactory::DefaultFactory().IsNull()) {
+        // The constructor registers the object, and the registry keeps it.
+        const opencascade::handle<BRepMesh_DiscretAlgoFactory> mesher = new BRepMesh_IncrementalMeshFactory();
+    }
 }
 
 struct BodyRenderEntry {
@@ -612,6 +622,7 @@ std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& ses
 ModelScene::ModelScene(vtkRenderer* renderer)
     : impl_(std::make_unique<Impl>()) {
     ConfigurePolygonOffset();
+    EnsureMesher();
     impl_->renderer = renderer;
     impl_->shapePicker = vtkSmartPointer<IVtkTools_ShapePicker>::New();
     impl_->shapePicker->SetRenderer(renderer);
