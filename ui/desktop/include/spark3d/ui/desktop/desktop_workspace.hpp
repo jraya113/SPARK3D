@@ -50,6 +50,10 @@ namespace spark3d::sheetmetal {
 struct FlatPattern;
 }
 
+namespace spark3d::io {
+struct AssemblyDocument;
+} // namespace spark3d::io
+
 namespace spark3d::mbd {
 struct Annotation;
 struct AnnotationSet;
@@ -394,10 +398,15 @@ private:
         std::vector<document::FeatureNode> features; // None when the user canceled
         QString note; // Something the user should know, or nothing
         QString repairs; // What was changed to make solids of meshes, or nothing
-        std::optional<electronics::Device> device; // Of a circuit board
+        std::optional<electronics::Device> device{}; // Of a circuit board
+        std::shared_ptr<const io::AssemblyDocument> annotated{}; // The file itself, when it has annotations
     };
     /// Reads such a file. Asks what to do with a mesh.
     [[nodiscard]] kernel::Result<ImportedParts> ImportFile(const QString& file);
+    /// Puts what is written on the parts into `session`, where they have become `bodies`. Returns how
+    /// many annotations it left out.
+    static int AddFileAnnotations(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session);
+    [[nodiscard]] static QString LeftOutAnnotations(int count);
     /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
     [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
     void OnOpenKicadBoard();

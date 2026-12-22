@@ -168,6 +168,9 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
                 return Out::Failure(std::move(error));
             }
         }
+        if (!read.value.annotations.empty()) {
+            out.annotated = std::make_shared<const io::AssemblyDocument>(read.value);
+        }
         return out.features.empty() ? Out::Failure("The file has no parts") : Out::Success(std::move(out));
     }
 
@@ -252,6 +255,21 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
 #endif
 }
 
+int DesktopWorkspace::AddFileAnnotations(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session) {
+#ifdef SPARK3D_HAS_PRESENTATION
+    return parts.annotated ? TakeAnnotations(*parts.annotated, bodies, session) : 0;
+#else
+    static_cast<void>(parts);
+    static_cast<void>(bodies);
+    static_cast<void>(session);
+    return 0;
+#endif
+}
+
+QString DesktopWorkspace::LeftOutAnnotations(int count) {
+    return tr("%n annotation(s) of the file were left out, because SPARK3D cannot tell what they are about.", nullptr, count);
+}
+
 void DesktopWorkspace::OnImport() {
     const QString file = QFileDialog::getOpenFileName(this, tr("Import"), QString(), OpenFilter(false));
     if (file.isEmpty()) {
@@ -262,8 +280,17 @@ void DesktopWorkspace::OnImport() {
     if (parts && parts.value.features.empty()) {
         return;
     }
-    const auto added = parts ? session_.AddFeatures(parts.value.features)
-                             : document::CommandResult::Failure("Import", parts.error);
+    int leftOut = 0;
+    const auto add = [&]() {
+        if (!parts.value.annotated) {
+            return session_.AddFeatures(parts.value.features);
+        }
+        const auto changed = session_.Copy(); // The parts and what is written on them are one undo step.
+        const auto made = changed->AddFeatures(parts.value.features);
+        leftOut = made.ok ? AddFileAnnotations(parts.value, made.affectedBodyIds, *changed) : 0;
+        return made.ok ? session_.Adopt("Import", *changed) : made;
+    };
+    const auto added = parts ? add() : document::CommandResult::Failure("Import", parts.error);
     if (!added.ok) {
         const QString reason = tr("%1 was not imported. %2").arg(name, QString::fromStdString(added.error));
         Refuse(reason);
@@ -280,6 +307,10 @@ void DesktopWorkspace::OnImport() {
     }
     if (!parts.value.note.isEmpty()) {
         Refuse(parts.value.note);
+        return;
+    }
+    if (leftOut > 0) {
+        Refuse(LeftOutAnnotations(leftOut));
         return;
     }
     emit StatusMessage(tr("Imported %n part(s) from %1.", nullptr, static_cast<int>(parts.value.features.size())).arg(name) +
@@ -365,7 +396,7 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending)
     const auto written = [&]() {
         const WaitCursor wait;
         return WritePickedFile(file, [&](const std::filesystem::path& path) {
-            auto result = io::WriteModelFile(AssemblyOf(session_, documentName_.toStdString()), path);
+            auto result = io::WriteModelFile(AnnotatedAssemblyOf(session_, documentName_.toStdString()), path);
             leftOut = std::move(result.value);
             return result.ok ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(result.error);
         });

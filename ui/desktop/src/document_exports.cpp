@@ -2,7 +2,11 @@
 
 #include "part_number.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/mbd/step_annotations.hpp"
+#include "text_outlines.hpp"
 
+#include <cmath>
+#include <utility>
 #include <vector>
 
 namespace spark3d::ui::desktop {
@@ -28,6 +32,40 @@ io::AssemblyDocument AssemblyOf(const document::ICommandSession& session, const 
         }
     }
     return assembly;
+}
+
+io::AssemblyDocument AnnotatedAssemblyOf(const document::ICommandSession& session, const std::string& name) {
+    auto assembly = AssemblyOf(session, name);
+    const auto set = mbd::Parse(session.Record(mbd::kAnnotationsRecord));
+    if (!set || (set.value.items.empty() && set.value.general == mbd::GeneralTolerance::None)) {
+        return assembly;
+    }
+    const auto lines = [](const std::string& text, double height, bool) {
+        std::vector<std::vector<kernel::Vec2>> out;
+        for (const auto& curve : TextOutlines(QString::fromStdString(text), QStringLiteral("Arial"), height)) {
+            const auto& first = curve.points.front();
+            if (out.empty() || std::hypot(out.back().back().u - first.u, out.back().back().v - first.v) > 1.0e-6 * height) {
+                out.push_back({first});
+            }
+            out.back().insert(out.back().end(), curve.points.begin() + 1, curve.points.end());
+        }
+        return out;
+    };
+    mbd::AddToFile(set.value, mbd::PartFeatures(session), lines, assembly);
+    return assembly;
+}
+
+int TakeAnnotations(const io::AssemblyDocument& file, const std::vector<std::string>& bodies, document::ICommandSession& session) {
+    auto set = mbd::Parse(session.Record(mbd::kAnnotationsRecord));
+    if (!set) {
+        return static_cast<int>(file.annotations.size());
+    }
+    const auto general = set.value.general;
+    const auto read = mbd::ReadFromFile(file, bodies, session, std::move(set.value));
+    if (read.added > 0 || read.set.general != general) {
+        session.SetRecord(mbd::kAnnotationsRecord, mbd::Serialize(read.set));
+    }
+    return read.leftOut;
 }
 
 presentation::PresentationDocument WorkInstructions(
