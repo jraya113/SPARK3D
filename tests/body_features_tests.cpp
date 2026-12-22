@@ -94,8 +94,8 @@ TEST_F(BodyFeaturesTest, CombineJoinsCutsAndIntersects) {
     f.booleanOp = BooleanOp::Fuse;
     ASSERT_TRUE(session.AddFeature(f).ok);
     EXPECT_NEAR(Volume(a), 8000, 1e-6);
-    const auto far = Box(1, 1, 1, {500, 0, 0});
-    f.toolBodyIds = {far};
+    const auto farBox = Box(1, 1, 1, {500, 0, 0});
+    f.toolBodyIds = {farBox};
     Fails(f);
     f.toolBodyIds = {a};
     Fails(f);

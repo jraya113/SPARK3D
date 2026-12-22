@@ -116,14 +116,14 @@ TEST(MeasureTest, ALineAndAPlane) {
 }
 
 TEST(MeasureTest, TwoBodiesAndMissingParts) {
-    const auto near = KernelAdapter::MakeBox(10, 10, 10);
-    const auto far = KernelAdapter::MakeBox(10, 10, 10, {30, 0, 0});
-    const auto gap = MeasureSeparation({near.value}, {far.value});
+    const auto nearBox = KernelAdapter::MakeBox(10, 10, 10);
+    const auto farBox = KernelAdapter::MakeBox(10, 10, 10, {30, 0, 0});
+    const auto gap = MeasureSeparation({nearBox.value}, {farBox.value});
     ASSERT_TRUE(gap) << gap.error;
     EXPECT_NEAR(gap.value.distance, 20.0, 1.0e-6);
     EXPECT_FALSE(gap.value.angleDegrees);
-    EXPECT_FALSE(MeasureSize({near.value, Kind::Face, 99}));
-    EXPECT_FALSE(MeasureSeparation({near.value}, {}));
+    EXPECT_FALSE(MeasureSize({nearBox.value, Kind::Face, 99}));
+    EXPECT_FALSE(MeasureSeparation({nearBox.value}, {}));
 }
 
 } // namespace

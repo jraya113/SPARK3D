@@ -559,18 +559,18 @@ struct ModelScene::Impl {
             renderer->GetWorldPoint(at.data());
             return gp_Pnt(at[0] / at[3], at[1] / at[3], at[2] / at[3]);
         };
-        const gp_Pnt near = toWorld(0.0);
-        const gp_Pnt far = toWorld(1.0);
-        const double reach = near.Distance(far);
+        const gp_Pnt nearPoint = toWorld(0.0);
+        const gp_Pnt farPoint = toWorld(1.0);
+        const double reach = nearPoint.Distance(farPoint);
         RayHit best;
         if (reach <= 0.0) {
             return best;
         }
-        const gp_Lin ray(near, gp_Dir(gp_Vec(near, far)));
+        const gp_Lin ray(nearPoint, gp_Dir(gp_Vec(nearPoint, farPoint)));
         const auto side = [this](const gp_Pnt& p) { return cutPlane->EvaluateFunction(p.X(), p.Y(), p.Z()); };
         // Where the line enters the part of the space that is not cut away, and where it leaves it.
-        const double nearSide = side(near);
-        const double farSide = side(far);
+        const double nearSide = side(nearPoint);
+        const double farSide = side(farPoint);
         if (nearSide < 0.0 && farSide < 0.0) {
             return best;
         }
