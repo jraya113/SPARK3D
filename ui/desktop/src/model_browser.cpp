@@ -129,6 +129,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Gusset: return QStringLiteral("gusset");
     case FeatureType::Pipe: return QStringLiteral("pipe");
     case FeatureType::Harness: return QStringLiteral("harness");
+    case FeatureType::MoldSplit: return QStringLiteral("mold");
     case FeatureType::Component:
         return feature.component && !feature.component->children.empty() ? QStringLiteral("assembly") : QStringLiteral("part");
     }

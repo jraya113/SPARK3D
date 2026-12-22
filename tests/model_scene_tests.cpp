@@ -345,6 +345,24 @@ TEST_F(ModelSceneTest, CapturesOnlySketchesThatNoSolidUses) {
     EXPECT_TRUE(viewport::CaptureSketches(session_).empty());
 }
 
+TEST_F(ModelSceneTest, PaintingIsReplacedAndRemoved) {
+    viewport::Painting painting;
+    painting.points = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}};
+    painting.triangles = {{0, 1, 2}};
+    painting.colors = {{255, 0, 0}};
+    const int before = renderer_->GetActors()->GetNumberOfItems();
+    scene_.SetPainting(painting);
+    scene_.SetPainting(painting);
+    EXPECT_TRUE(scene_.HasPainting());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before + 1);
+    scene_.SetPainting(std::nullopt);
+    EXPECT_FALSE(scene_.HasPainting());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
+    painting.colors.clear(); // Not a color for every triangle
+    scene_.SetPainting(painting);
+    EXPECT_FALSE(scene_.HasPainting());
+}
+
 TEST_F(ModelSceneTest, FollowsEverySelectedItemThroughAnEdit) {
     AddBox("body_2", 200.0, 50.0);
     scene_.Sync(CaptureBodies(session_));

@@ -111,6 +111,7 @@ private:
     void RouteInputs();
     void Pipe();
     void Harness();
+    void MoldSplit();
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

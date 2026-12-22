@@ -120,6 +120,7 @@ void CommandRegistry::RegisterDefaults() {
         {"design.gusset", "Gusset", "gusset", "", false, false, InRibbonOnly},
         {"design.pipe", "Pipe", "pipe", "", false, false, InRibbonOnly},
         {"design.harness", "Harness", "harness", "", false, false, InRibbonOnly},
+        {"design.mold", "Mold", "mold", "", false, false, InRibbonOnly},
 
         // Active Sketch tools
         {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},

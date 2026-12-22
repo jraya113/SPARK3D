@@ -767,6 +767,22 @@ Checks the solids for faults in their geometry.
 
 It is in the **Inspect** tab. The result appears in the status bar.
 
+#### Draft Analysis {#draftAnalysisButton icon=draft-analysis}
+
+Colors a body by how a mold releases it, and shows undercuts and walls that need more draft.
+
+1. Choose the direction in which the mold opens, and the draft angle that the walls should have.
+2. Read the colors in the panel. Blue comes off the cavity half and purple off the core half. Yellow comes off too, but has less draft than you want. Red is an undercut: something is in the way on both sides.
+3. Close the panel to see the model as before.
+
+It is in the **Inspect** tab, on the desktop only. The body is checked in small triangles, so the edge of a color can be a little off.
+
+#### Wall Thickness {#wallThicknessButton icon=wall-thickness}
+
+Colors a body by the thickness of its walls, and shows where they are too thin or too thick.
+
+Set both limits. The thickness is measured from each spot of the surface straight through the wall. The panel also gives the thinnest and the thickest place. Beside a corner it looks along the next wall, so an edge shows up as thick. It is in the **Inspect** tab, on the desktop only.
+
 ## Assemble tab {#assemblies}
 
 An assembly is a document that holds parts from other files. A part can be used many times, and every copy follows its file. You can also draw bodies in the assembly itself.
@@ -889,6 +905,17 @@ Runs a bundle of wires along the lines of sketches or the edges of a body, and g
 3. Set the **Thickness of the sleeve** and the **Extra length** that each wire needs for its connectors.
 
 The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire. Connectors are not added.
+
+#### Mold {#moldButton design.mold icon=mold}
+
+Makes the two halves of a mold around a part: the cavity and the core.
+
+1. Check the part with **Draft Analysis** first. A part with an undercut cannot be molded in two halves.
+2. Select the part and the direction in which the mold opens.
+3. Give the size of the block as distances from the part, and the **Shrinkage** of the plastic. The mold is made larger by that much.
+4. Use **Show opened by** to see into the halves.
+
+The parting line follows the outline of the part, and through holes are shut off. Walls without draft go to the cavity, or to the core when you turn that on. Runners, cooling and ejector pins are not made. Draw them with the usual commands.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 

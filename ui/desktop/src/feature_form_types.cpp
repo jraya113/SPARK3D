@@ -49,6 +49,7 @@ bool FeatureForm::Build() {
     case Type::Gusset: Gusset(); return true;
     case Type::Pipe: Pipe(); return true;
     case Type::Harness: Harness(); return true;
+    case Type::MoldSplit: MoldSplit(); return true;
     case Type::DeleteFaces:
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;

@@ -296,6 +296,11 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         }();
         return kNames;
     }
+    case FeatureType::MoldSplit: {
+        static const Names kNames{param::kAxis, param::kFlipped, param::kSideMargin, param::kCavityMargin,
+                                  param::kCoreMargin, param::kShrinkage, param::kWallsToCore, param::kOpening};
+        return kNames;
+    }
     case FeatureType::PatternSketch:
     case FeatureType::BoundaryPatch:
     case FeatureType::TrimSurface:
@@ -362,6 +367,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::BoltedJoint:
     case FeatureType::EndCap:
     case FeatureType::Gusset:
+    case FeatureType::MoldSplit:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:

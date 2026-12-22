@@ -291,6 +291,11 @@ private:
     void OnMeasure();
     void OnSectionView();
     void OnValidate();
+    void OnCheckDraft();
+    void OnCheckThickness();
+    /// The body that a check colors, with the selected one filled in.
+    PickField* AddCheckedBody(ParameterDialog& panel);
+    void RunCheck(ParameterDialog& panel, const std::function<void()>& show);
     void OnShowShortcuts();
     void OnShowAppearanceStudio();
     void OnShowParameterTable();

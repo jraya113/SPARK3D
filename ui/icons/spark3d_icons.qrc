@@ -21,6 +21,9 @@
         <file>svg/cut-list.svg</file>
         <file>svg/pipe.svg</file>
         <file>svg/harness.svg</file>
+        <file>svg/mold.svg</file>
+        <file>svg/draft-analysis.svg</file>
+        <file>svg/wall-thickness.svg</file>
         <file>svg/boundary-patch.svg</file>
         <file>svg/box.svg</file>
         <file>svg/break-view.svg</file>

@@ -126,6 +126,10 @@ public:
     void ClearOverlay();
     [[nodiscard]] bool HasOverlay() const noexcept;
 
+    /// Draws a painted surface over the bodies, in place of the earlier one. It cannot be picked.
+    void SetPainting(const std::optional<Painting>& painting);
+    [[nodiscard]] bool HasPainting() const noexcept;
+
     [[nodiscard]] CameraState Camera() const;
     void SetCamera(const CameraState& state);
     void SetStandardView(StandardView view);

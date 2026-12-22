@@ -70,6 +70,7 @@ gtest_discover_tests(spark3d_core_tests)
 add_executable(spark3d_generator_tests
     frame_tests.cpp
     generator_tests.cpp
+    mold_split_tests.cpp
     route_tests.cpp
 )
 target_link_libraries(spark3d_generator_tests
@@ -141,6 +142,19 @@ if(TARGET spark3d::io)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_io_tests)
+
+    add_executable(spark3d_inspection_tests
+        inspection_tests.cpp
+    )
+    target_link_libraries(spark3d_inspection_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::inspection
+            spark3d::io
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_inspection_tests)
 
     add_executable(spark3d_v030_tests
         v030_tests.cpp
@@ -363,6 +377,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_frame_tests.cpp
         desktop_generator_tests.cpp
         desktop_interface_tests.cpp
+        desktop_mold_tests.cpp
         desktop_workspace_tests.cpp
     )
     target_link_libraries(spark3d_desktop_workspace_tests

@@ -2,6 +2,7 @@
 #include "feature_support.hpp"
 #include "frame_features.hpp"
 #include "generated_features.hpp"
+#include "mold_features.hpp"
 #include "route_features.hpp"
 
 #include "spark3d/assembly/assembly_engine.hpp"
@@ -1381,6 +1382,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Gusset: return EvaluateFrame(f, context);
     case FeatureType::Pipe:
     case FeatureType::Harness: return EvaluateRoute(f, context);
+    case FeatureType::MoldSplit: return EvaluateMold(f, context);
     default: return Fail("Not a shape operation");
     }
 }

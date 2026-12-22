@@ -55,6 +55,7 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"design.gusset", {FeatureType::Gusset, "Gusset"}},
         {"design.pipe", {FeatureType::Pipe, "Pipe"}},
         {"design.harness", {FeatureType::Harness, "Harness"}},
+        {"design.mold", {FeatureType::MoldSplit, "Mold"}},
     };
     return kCommands;
 }
@@ -72,7 +73,8 @@ bool NeedsSketch(FeatureType type) {
 bool NeedsBody(FeatureType type) {
     const auto effect = document::BodyEffectOf(type);
     return effect == document::BodyEffect::Changes || type == FeatureType::SplitBody ||
-           type == FeatureType::BoltedJoint || type == FeatureType::EndCap || type == FeatureType::Gusset;
+           type == FeatureType::BoltedJoint || type == FeatureType::EndCap || type == FeatureType::Gusset ||
+           type == FeatureType::MoldSplit;
 }
 
 } // namespace

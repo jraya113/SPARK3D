@@ -22,6 +22,7 @@ add_library(spark3d_kernel STATIC
     src/solid_features.cpp
     src/helical_features.cpp
     src/measure.cpp
+    src/mold_split.cpp
     src/outline_solids.cpp
 )
 add_library(spark3d::kernel ALIAS spark3d_kernel)

@@ -81,6 +81,7 @@ enum class FeatureType {
     Gusset,
     Pipe,    // Pipes with elbows and flanges, or a bent tube, along lines or edges
     Harness, // A bundle of wires along lines or edges
+    MoldSplit, // The two halves of a mold around a body
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
