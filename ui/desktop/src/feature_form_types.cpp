@@ -49,7 +49,7 @@ bool FeatureForm::Build() {
     case Type::Gusset: Gusset(); return true;
     case Type::Pipe: Pipe(); return true;
     case Type::Harness: Harness(); return true;
-    case Type::Constraint: Hold(); return true;
+    case Type::Constraint: assembly::IsMotion(static_cast<document::ConstraintKind>(Whole(param::kKind, 0))) ? Motion() : Hold(); return true;
     case Type::DeleteFaces:
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;

@@ -113,6 +113,11 @@ private:
     void Harness();
     /// How two components are held together.
     void Hold();
+    /// How joints are linked, or how a part follows a cam or a slot.
+    void Motion();
+    /// One of the two places that a constraint holds on to.
+    PickField* Side(const char* name, const QString& label, const QString& request, const std::string& bodyId,
+                    const std::string& itemId);
     /// The lower and the upper end of a motion.
     void Limits(const char* limited, const char* min, const char* max, const QString& label, Unit unit,
                 const std::function<bool()>& applies);

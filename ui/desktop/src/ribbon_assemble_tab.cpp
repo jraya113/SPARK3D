@@ -46,7 +46,9 @@ void DesktopWorkspace::BuildAssembleTab() {
               {large({QStringLiteral("constrainButton"), tr("Constrain"), QStringLiteral("constrain"),
                       [this]() { ExecuteRegistryCommand(QStringLiteral("asm.align")); },
                       tr("Holds two parts together at their faces, axes or edges<br>Shortcut: C")}),
-               large(CommandItem("jointButton", tr("Joint"), "asm.joint", tr("Connects two parts so that they can still move")))}},
+               large(CommandItem("jointButton", tr("Joint"), "asm.joint", tr("Connects two parts so that they can still move"))),
+               large({QStringLiteral("motionButton"), tr("Motion"), QStringLiteral("motion"),
+                      [this]() { OnMotion(); }, tr("Links the motion of parts: gears, racks, screws, cams and slots")})}},
              {tr("Inspect"),
               {large(CommandItem("explodeButton", tr("Exploded\nView"), "asm.explode",
                                  tr("Draws the parts apart, to show how they go together"))),
@@ -114,6 +116,14 @@ void DesktopWorkspace::OnConstrain() {
                     {document::param::kOffset, offset->value()},
                     {document::param::kAngleDeg, angle->value()}};
     Commit(f, tr("Moved %1 to meet the constraint.").arg(QString::fromStdString(f.targetBodyId)));
+}
+
+void DesktopWorkspace::OnMotion() {
+    if (!HasComponents()) {
+        Refuse(tr("Place parts and connect them with joints first."));
+        return;
+    }
+    HoldParts(document::ConstraintKind::Gear);
 }
 
 void DesktopWorkspace::OnJoint() {

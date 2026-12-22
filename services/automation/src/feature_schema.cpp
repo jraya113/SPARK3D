@@ -94,7 +94,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Gusset, "Stiffening plates in the corner between two flat faces", "body face toolBody toolFace"},
     TypeText{FeatureType::Pipe, "A bent tube or welded pipes along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the standard from 0", "references toolBody edges"},
     TypeText{FeatureType::Harness, "A bundle of wires along the lines of the sketches in references, or edges of toolBody. Its ends count from 0", "references toolBody edges"},
-    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free", "body face toolBody toolFace"},
+    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references", "references body face toolBody toolFace"},
 };
 static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Constraint) + 1, "Describe every kind of feature");
 
@@ -146,7 +146,8 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::Constraint:
-            return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball"};
+            return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball",
+                    "Gear", "Rack", "Screw", "Cam", "Slot"};
         case FeatureType::GearPair: return {"Cylindrical", "Internal", "Rack", "Bevel", "Worm"};
         case FeatureType::Spring: return {"Compression", "Extension", "Torsion", "Disc"};
         case FeatureType::Bearing: return {"Ball60", "Ball62", "Ball63", "Roller2", "Roller3", "Thrust511"};

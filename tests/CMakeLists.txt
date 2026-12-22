@@ -10,6 +10,7 @@ add_executable(spark3d_core_tests
     body_features_tests.cpp
     compare_tests.cpp
     measure_tests.cpp
+    motion_solver_tests.cpp
     configuration_tests.cpp
     design_rules_tests.cpp
     parameter_sheet_tests.cpp

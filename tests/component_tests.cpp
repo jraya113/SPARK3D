@@ -5,6 +5,7 @@
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
+#include <cmath>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -596,6 +597,45 @@ TEST_F(ConstraintTest, AnAnimationMovesAJoint) {
     EXPECT_EQ(session.ContentId(), before);
     ASSERT_TRUE(copy->RemoveFeature(id).ok);
     EXPECT_FALSE(ShowAt(*copy, animation, 1.0).ok);
+}
+
+TEST_F(ConstraintTest, GearsLinkTheJointsOfTheAssembly) {
+    ASSERT_TRUE(session.AddFeature(Component(plate, {0, 0, 200})).ok);
+    // Both plates turn on top of the grounded one.
+    const auto first = Add(Constrain(ConstraintKind::Rotational, {0, 0, 1}, {0, 0, -1}));
+    auto other = Constrain(ConstraintKind::Rotational, {0, 0, 1}, {0, 0, -1});
+    other.targetBodyId = "body_3";
+    other.targetFaceId = Face("body_3", {0, 0, -1});
+    other.parameters[param::kOffset] = 50.0;
+    const auto second = Add(other);
+    const auto before = session.ListFeatures()[2].plane;
+
+    FeatureNode gears;
+    gears.type = FeatureType::Constraint;
+    gears.referenceFeatureIds = {first, second};
+    gears.parameters = {{param::kKind, static_cast<double>(ConstraintKind::Gear)}, {param::kFirstCount, 10.0}, {param::kSecondCount, 30.0}};
+    const auto link = Add(gears);
+    EXPECT_TRUE(session.GetFeature(link)->parameters.contains(param::kAngleDeg)) << "it keeps how they stand now";
+    EXPECT_NEAR(session.ListFeatures()[2].plane.xDir.x, before.xDir.x, 1e-9);
+    EXPECT_EQ(session.GetAssemblyState().freedom.at(session.ListFeatures()[2].id), 1);
+
+    const auto turns = [&]() { return session.GetAssemblyState().joints; };
+    const double from = turns().at(second).turnDeg;
+    auto held = *session.GetFeature(first);
+    held.parameters[param::kDriven] = 1.0;
+    held.parameters[param::kAngleDeg] = turns().at(first).turnDeg + 720.0;
+    ASSERT_TRUE(session.UpdateFeature(held).ok);
+    EXPECT_NEAR(std::remainder(turns().at(second).turnDeg - (from - 240.0), 360.0), 0.0, 1e-3);
+
+    // It is saved, and goes together with its joint.
+    const auto text = spark3d::document::SerializeDocument(session.ExportState());
+    ASSERT_TRUE(text) << text.error;
+    const auto saved = spark3d::document::ParseDocument(text.value);
+    ASSERT_TRUE(saved) << saved.error;
+    EXPECT_EQ(saved.value.features.back().referenceFeatureIds, gears.referenceFeatureIds);
+    EXPECT_FALSE(session.RemoveFeature(second).ok);
+    ASSERT_TRUE(session.RemoveFeature(second, true).ok);
+    EXPECT_FALSE(session.GetFeature(link));
 }
 
 TEST_F(ConstraintTest, PreviewShowsWhereThePartsGo) {

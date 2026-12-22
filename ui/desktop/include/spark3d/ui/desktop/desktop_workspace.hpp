@@ -317,6 +317,7 @@ private:
     void OnPlaceFastener();
     void OnConstrain();
     void OnJoint();
+    void OnMotion();
     [[nodiscard]] bool HasComponents() const;
     /// Asks for a constraint or a joint between placed parts.
     void HoldParts(document::ConstraintKind kind);
