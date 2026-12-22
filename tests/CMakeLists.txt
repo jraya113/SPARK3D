@@ -202,6 +202,8 @@ if(TARGET spark3d::rocket_flight)
 endif()
 
 add_executable(spark3d_rocket_part_tests
+    openrocket_import_tests.cpp
+    openrocket_test_design.hpp
     rocket_part_tests.cpp
 )
 target_link_libraries(spark3d_rocket_part_tests

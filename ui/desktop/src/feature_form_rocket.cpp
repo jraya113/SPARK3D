@@ -219,7 +219,7 @@ void FeatureForm::RocketFins() {
     Choice(param::kEdge, "edge", Tr("Edges:"), {Tr("Square"), Tr("Rounded"), Tr("Airfoil")}, 0)
         ->setToolTip(Tr("Counts for the drag and the weight. The solid keeps square edges"));
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kBalsa);
-    RocketWeight();
+    RocketWeight(true);
     OnChange([=, this]() {
         const bool trapezoid = kind->currentIndex() == static_cast<int>(document::FinOutline::Trapezoid);
         panel_.SetShown(tip, trapezoid);

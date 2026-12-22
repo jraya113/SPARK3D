@@ -1479,6 +1479,15 @@ Every part has a material, which gives its weight. If you have weighed the real 
 
 **Choose Ready Part** fills in the sizes and the weight of a part that is sold, from the OpenRocket parts database. It is in the panels of nose cones, tubes, transitions, launch lugs and parachutes. Search for a maker, a number or a tube size such as `BT-50`.
 
+**File > Open** also reads designs made in OpenRocket (`.ork`), with their parts, weights, launch site and motor. A message lists what SPARK3D can't take over:
+
+- Stages stay together in flight, and only one motor counts.
+- Pods and side boosters are left out. Fins made of tubes, streamers and rail buttons count with their weight only.
+- Fins with a free outline become trapezoids of the same area, and tilted fins become straight.
+- A motor that is not in the list of SPARK3D has to be chosen again.
+
+Simulation results are not read. Saving makes a SPARK3D document and leaves the design as it is.
+
 ### Body
 
 #### Nose Cone {#noseConeButton rocket.nose icon=nose-cone}
@@ -2358,6 +2367,7 @@ Saves the document under a new name or in another folder.
 | OBJ | .obj | Meshes without units | Yes | Yes |
 | PLY | .ply | A mesh without units, often from a scanner | Yes | Yes |
 | glTF | .glb, .gltf | Meshes for the web and for presentations | Yes, unless compressed | .glb |
+| OpenRocket design | .ork | A model rocket, see [Rocket tab](#rockets) | Open only | No |
 | KiCad board | .kicad_pcb | A circuit board, see [Electronics](#electronics) | Yes, with KiCad installed | No |
 
 Colors, textures and materials are not imported from mesh files.
