@@ -291,12 +291,12 @@ RemoteJobStatus RemoteSolverClient::StreamLogs(
     const std::string& jobId,
     const LogCallback& onChunk,
     int pollIntervalMs) const {
-    if (const auto error = CheckTransport(); !error.empty()) {
-        return {false, jobId, "", "", -1, error};
-    }
 #ifdef SPARK3D_HAS_QT_WEBSOCKETS
     QWebSocket ws;
     QEventLoop loop;
+    if (const auto error = CheckTransport(); !error.empty()) {
+        return {false, jobId, "", "", -1, error};
+    }
     QObject::connect(&ws, &QWebSocket::textMessageReceived, [&](const QString& msg) {
         if (onChunk) {
             onChunk(msg.toStdString());
