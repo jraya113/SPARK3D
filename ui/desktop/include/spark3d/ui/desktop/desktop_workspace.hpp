@@ -75,6 +75,7 @@ struct RibbonItem;
 class FeatureForm;
 class Aircraft;
 class Simulation;
+class FlightPlayer;
 class RocketPanel;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
@@ -170,6 +171,8 @@ private:
     void BuildRocketTab();
     void BuildRocketPanel();
     void OnRocketFlight();
+    void PlayRocketFlight();
+    void StopRocketFlight();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
     void BuildRenderTab();
@@ -724,6 +727,9 @@ private:
     QDockWidget* rocketDock_ = nullptr;
     RocketPanel* rocketPanel_ = nullptr;
     std::string savedRocketSetup_;
+    int rocketTabIndex_ = -1;
+    QDockWidget* rocketFlightDock_ = nullptr; // Created with the first flight that is shown
+    FlightPlayer* rocketPlayer_ = nullptr;
     QToolButton* homeTab_ = nullptr;
     QToolButton* activeDocTab_ = nullptr;
     QLabel* titleLabel_ = nullptr;

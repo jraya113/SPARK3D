@@ -655,6 +655,7 @@ if(TARGET spark3d::ui_desktop)
     set(_desktop_environment)
     if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_aircraft_tests.cpp)
+        target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_AIRCRAFT=1)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::aircraft_flight)
         target_compile_definitions(spark3d_desktop_workspace_tests
             PRIVATE SPARK3D_DESIGNS_FOLDER="${CMAKE_SOURCE_DIR}/designs")

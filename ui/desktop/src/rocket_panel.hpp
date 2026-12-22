@@ -1,12 +1,17 @@
 #pragma once
 
 #include "spark3d/document/rocket_parts.hpp"
+#include "spark3d/kernel/kernel_types.hpp"
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+#include "spark3d/rocketry/rocket_flight.hpp"
+#endif
 #include "spark3d/rocketry/flight_setup.hpp"
 
 #include <QWidget>
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,8 +48,20 @@ public:
     /// Flies the rocket with the wind, the tilt of the rail and the parachute.
     void FlyInWind();
 
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    /// The last flight, as long as nothing has changed since.
+    [[nodiscard]] const std::optional<rocketry::RocketFlight>& Flight() const { return flight_; }
+#endif
+    /// The bodies of the rocket that flies.
+    [[nodiscard]] std::vector<std::string> Bodies() const;
+    /// Its center of gravity at the launch, in the model.
+    [[nodiscard]] kernel::Vec3 Center() const;
+
 signals:
     void SetupChanged();
+    void PlayRequested();
+    /// The last flight no longer belongs to the rocket.
+    void FlightOutdated();
 
 private:
     void ChooseMotor();
@@ -70,7 +87,11 @@ private:
     QDoubleSpinBox* tiltTo_ = nullptr;
     QDoubleSpinBox* delay_ = nullptr;
     QPushButton* fly_ = nullptr;
+    QPushButton* play_ = nullptr;
     QLabel* flown_ = nullptr;
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    std::optional<rocketry::RocketFlight> flight_;
+#endif
     double parachuteArea_ = 0.0; ///< Drag coefficient times area, all together.
     QWidget* results_ = nullptr;
     QLabel* notes_ = nullptr;

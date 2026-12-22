@@ -6,6 +6,13 @@
 #include <QDockWidget>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QSlider>
+#include <QTabWidget>
+
+#ifdef SPARK3D_HAS_AIRCRAFT
+#include "flight_player.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
+#endif
 
 namespace {
 
@@ -199,6 +206,49 @@ TEST_F(DesktopRocketTest, WindCarriesTheRocketAway) {
     EXPECT_TRUE(Shown("rocketFlown").isEmpty());
     fly->click();
     EXPECT_TRUE(Shown("rocketFlown").contains("may tear off")) << Shown("rocketFlown").toStdString();
+}
+#endif
+
+#if defined(SPARK3D_HAS_ROCKET_FLIGHT) && defined(SPARK3D_HAS_AIRCRAFT)
+TEST_F(DesktopRocketTest, FlightPlaysInTheViewWithTheNoseAhead) {
+    auto* view = new spark3d::viewport::ViewportWidget;
+    QObject::connect(&workspace, &DesktopWorkspace::DocumentMutated, &workspace, [&]() { view->SyncDocument(session); });
+    workspace.AttachViewport(view);
+    view->hide(); // Drawing it needs OpenGL, which these tests do without.
+    BuildRocket();
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    auto* show = workspace.findChild<QPushButton*>("playRocketButton");
+    EXPECT_TRUE(show->isHidden());
+    const auto before = view->CaptureCameraState();
+    workspace.findChild<QPushButton*>("flyRocketButton")->click();
+    ASSERT_FALSE(show->isHidden());
+    show->click();
+    auto* player = workspace.findChild<spark3d::ui::desktop::FlightPlayer*>();
+    ASSERT_NE(player, nullptr);
+    EXPECT_TRUE(player->IsShown());
+    EXPECT_TRUE(view->HasResult());
+    player->findChild<QToolButton*>("playFlight")->click(); // Pause
+    EXPECT_EQ(player->findChild<QComboBox*>("flightGraphChoice")->count(), 3); // No motors, no battery
+    auto* time = player->findChild<QSlider*>("flightTime");
+    time->setValue(100); // Two seconds, on the way up
+    EXPECT_GT(view->CaptureCameraState().focalPoint[2] - before.focalPoint[2], 50'000.0);
+    EXPECT_TRUE(player->findChild<QLabel*>("flightValues")->text().contains("Pitch: 90"))
+        << player->findChild<QLabel*>("flightValues")->text().toStdString();
+
+    // Another wind makes the flight old, and the model goes back.
+    workspace.findChild<QDoubleSpinBox*>("windSpeed")->setValue(3.0);
+    EXPECT_FALSE(player->IsShown());
+    EXPECT_FALSE(view->HasResult());
+    EXPECT_TRUE(show->isHidden());
+    EXPECT_EQ(view->CaptureCameraState(), before);
+
+    workspace.findChild<QPushButton*>("flyRocketButton")->click();
+    show->click();
+    EXPECT_TRUE(player->IsShown());
+    workspace.findChild<QTabWidget*>("InventorRibbon")->setCurrentIndex(0); // Another tab ends it
+    EXPECT_FALSE(player->IsShown());
+    EXPECT_FALSE(view->HasResult());
+    workspace.ReleaseViewport();
 }
 #endif
 

@@ -2,16 +2,23 @@
 
 #include "ribbon_builder.hpp"
 #include "rocket_panel.hpp"
+#if defined(SPARK3D_HAS_ROCKET_FLIGHT) && defined(SPARK3D_HAS_AIRCRAFT)
+#define SPARK3D_CAN_PLAY_ROCKETS
+#include "aircraft.hpp"
+#include "flight_player.hpp"
+#endif
 
 #include <QDockWidget>
 #include <QTabWidget>
 #include <QToolButton>
 
+#include <cmath>
+
 namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildRocketTab() {
     const auto large = [this](const RibbonItem& item) -> QWidget* { return MakeLargeButton(this, item); };
-    ribbon_->addTab(
+    rocketTabIndex_ = ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
             {{tr("Body"),
@@ -43,7 +50,47 @@ void DesktopWorkspace::BuildRocketPanel() {
     addDockWidget(Qt::RightDockWidgetArea, rocketDock_);
     rocketDock_->hide();
     connect(rocketPanel_, &RocketPanel::SetupChanged, this, &DesktopWorkspace::UpdateDocumentTitle);
+    connect(rocketPanel_, &RocketPanel::PlayRequested, this, &DesktopWorkspace::PlayRocketFlight);
+    connect(rocketPanel_, &RocketPanel::FlightOutdated, this, &DesktopWorkspace::StopRocketFlight);
 }
+
+#ifdef SPARK3D_CAN_PLAY_ROCKETS
+
+void DesktopWorkspace::PlayRocketFlight() {
+    if (!viewport_ || !rocketPanel_->Flight()) {
+        return;
+    }
+    ribbon_->setCurrentIndex(rocketTabIndex_); // This also ends the flight of an aircraft.
+    if (!rocketFlightDock_) {
+        rocketFlightDock_ = new QDockWidget(tr("Flight"), this);
+        rocketFlightDock_->setObjectName(QStringLiteral("rocketFlightDock"));
+        rocketFlightDock_->setFeatures(QDockWidget::NoDockWidgetFeatures);
+        rocketPlayer_ = new FlightPlayer(rocketFlightDock_);
+        rocketFlightDock_->setWidget(rocketPlayer_);
+        addDockWidget(Qt::BottomDockWidgetArea, rocketFlightDock_);
+        connect(rocketPlayer_, &FlightPlayer::CloseRequested, this, &DesktopWorkspace::StopRocketFlight);
+    }
+    // The rocket stands on Z in the model, and flies along X.
+    const double half = std::sqrt(0.5);
+    rocketFlightDock_->show();
+    rocketPlayer_->Play(viewport_, rocketPanel_->Bodies(), rocketPanel_->Center(),
+                        {rocketPanel_->Flight()->record, {}, {}}, {half, 0.0, half, 0.0});
+}
+
+void DesktopWorkspace::StopRocketFlight() {
+    if (rocketPlayer_ && rocketPlayer_->IsShown()) {
+        rocketPlayer_->Stop();
+        rocketFlightDock_->hide();
+    }
+}
+
+#else
+
+void DesktopWorkspace::PlayRocketFlight() {}
+
+void DesktopWorkspace::StopRocketFlight() {}
+
+#endif
 
 void DesktopWorkspace::OnRocketFlight() {
     rocketPanel_->Refresh();
