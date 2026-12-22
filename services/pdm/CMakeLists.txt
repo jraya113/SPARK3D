@@ -29,6 +29,7 @@ target_link_libraries(spark3d_pdm
         Qt6::Core
         Qt6::Network
     PRIVATE
+        spark3d::package
         SQLite::SQLite3
         OpenSSL::Crypto
 )
