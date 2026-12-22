@@ -488,6 +488,10 @@ std::vector<Rocket> RocketsOf(const std::vector<FeatureNode>& features) {
     return Build(features).Take();
 }
 
+std::string RocketPartProblem(const std::vector<FeatureNode>& earlier, const FeatureNode& part) {
+    return Build(earlier).Add(part).error;
+}
+
 std::optional<RocketJoint> RocketJointOf(const std::vector<FeatureNode>& features, const std::string& bodyId) {
     const Builder builder = Build(features);
     const Part* part = builder.Find(bodyId);

@@ -33,6 +33,9 @@ struct Rocket {
 
 [[nodiscard]] bool IsRocketPart(FeatureType type);
 
+/// What keeps a rocket part from joining the parts before it, in plain words. Empty when it fits.
+[[nodiscard]] std::string RocketPartProblem(const std::vector<FeatureNode>& earlier, const FeatureNode& part);
+
 /// The shape parameter that a nose or a transition gets when it names none.
 [[nodiscard]] double UsualShapeParameter(rocketry::NoseShape shape);
 

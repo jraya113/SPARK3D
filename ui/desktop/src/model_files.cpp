@@ -119,6 +119,8 @@ QString OpenFilter(bool withDocuments) {
     if (withDocuments) {
         all << QStringLiteral("*.spark3d");
         single << Tr("SPARK3D Documents (*.spark3d)");
+        all << QStringLiteral("*.ork");
+        single << Tr("OpenRocket Designs (*.ork)");
     }
 #ifdef SPARK3D_HAS_PRESENTATION
     for (const auto& format : io::FileFormats()) {
