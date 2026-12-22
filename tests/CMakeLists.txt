@@ -84,6 +84,18 @@ target_link_libraries(spark3d_process_tests
 )
 gtest_discover_tests(spark3d_process_tests)
 
+add_executable(spark3d_rocketry_tests
+    rocketry_tests.cpp
+)
+target_link_libraries(spark3d_rocketry_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::rocketry
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_rocketry_tests)
+
 if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
