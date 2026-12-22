@@ -4,18 +4,24 @@
 #include "spark3d/ui/shell/workspace_host.hpp"
 #include "spark3d/ui/tablet/live_edit.hpp"
 #include "spark3d/viewport/camera_math.hpp"
+#include "spark3d/viewport/measurement.hpp"
+#include "spark3d/viewport/section_cut.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QElapsedTimer>
 #include <QObject>
+#include <QPointF>
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <functional>
 #include <optional>
 #include <set>
 #include <string>
+#include <vector>
 
 class QPainter;
 class QTimer;
@@ -34,17 +40,30 @@ class TabletBridge : public QObject {
     // What is selected: "none", "face", "edge", "body" or "sketch"
     Q_PROPERTY(QString selectionKind READ SelectionKindString NOTIFY SelectionUpdated)
     Q_PROPERTY(QString selectionLabel READ SelectionLabel NOTIFY SelectionUpdated)
+    /// The size of the selected item, such as "R 5 mm"
+    Q_PROPERTY(QString selectionSize READ SelectionSize NOTIFY SelectionUpdated)
+    /// A command of the desktop has its panel open, and taps on the model belong to it
+    Q_PROPERTY(bool panelOpen READ PanelOpen NOTIFY SelectionUpdated)
     /// What can be done with the selection, each with id, label, icon and active
     Q_PROPERTY(QVariantList actions READ Actions NOTIFY EditUpdated)
 
-    // The value that is being dragged or typed
+    // The value that was dragged or typed last
     Q_PROPERTY(bool editActive READ EditActive NOTIFY EditUpdated)
     Q_PROPERTY(double editValue READ EditValue NOTIFY EditUpdated)
     Q_PROPERTY(QString editText READ EditText NOTIFY EditUpdated)
-    /// Where the drag arrow is in the view: visible, x, y, and angle in degrees from pointing right
-    Q_PROPERTY(QVariantMap handle READ Handle NOTIFY HandleUpdated)
+    /// What can be dragged in the view, each with visible, kind ("arrow", "turn" or "section"),
+    /// x, y, angle in degrees from pointing right, name, value, unit, text and labeled
+    Q_PROPERTY(QVariantList handles READ Handles NOTIFY HandleUpdated)
+    Q_PROPERTY(int handleCount READ HandleCount NOTIFY HandleUpdated)
     /// The camera's right, up and forward directions, for the orientation cube
     Q_PROPERTY(QVariantList viewAxes READ ViewAxes NOTIFY CameraUpdated)
+
+    /// The Measure command: on, hint, error, and rows with label and value
+    Q_PROPERTY(QVariantMap measure READ MeasureState NOTIFY SelectionUpdated)
+    /// The line between two measured items in the view: visible, x1, y1, x2, y2 and text
+    Q_PROPERTY(QVariantMap measureLine READ MeasureLine NOTIFY HandleUpdated)
+    /// The section view: on, base ("side", "front", "top" or "face"), offset, text and flipped
+    Q_PROPERTY(QVariantMap section READ SectionState NOTIFY SectionUpdated)
 
     // Side panels
     Q_PROPERTY(QVariantList items READ Items NOTIFY DocumentUpdated)
@@ -74,8 +93,8 @@ public:
 
     /// The shared viewport selected something, or its selection is gone.
     void UpdateSelection(const viewport::SelectionInfo& sel);
-    /// Result of a tap on the model.
-    void Picked(const viewport::SelectionInfo& sel);
+    /// Result of a tap on the model at a place in the view. `twice` is for a double tap.
+    void Picked(const viewport::SelectionInfo& item, double x, double y, bool twice);
     void UpdateCamera(const viewport::CameraState& camera);
     void UpdateTitle(const QString& title);
     /// Call after every change of the document.
@@ -85,16 +104,23 @@ public:
     void ShowToast(const QString& message);
     void PaintSketch(QPainter& painter, int width, int height);
 
-    [[nodiscard]] const viewport::SelectionInfo& Selection() const noexcept { return selection_; }
+    /// The selected items, in the order in which they were picked.
+    [[nodiscard]] const std::vector<viewport::SelectionInfo>& SelectedItems() const noexcept { return items_; }
     [[nodiscard]] QString Title() const { return title_; }
     [[nodiscard]] QString ToastMessage() const { return toast_; }
     [[nodiscard]] QString SelectionKindString() const;
     [[nodiscard]] QString SelectionLabel() const;
+    [[nodiscard]] QString SelectionSize() const;
+    [[nodiscard]] bool PanelOpen() const;
     [[nodiscard]] QVariantList Actions() const;
     [[nodiscard]] bool EditActive() const noexcept { return edit_.Active(); }
-    [[nodiscard]] double EditValue() const noexcept { return edit_.Value(); }
+    [[nodiscard]] double EditValue() const noexcept { return edit_.Value(activeHandle_); }
     [[nodiscard]] QString EditText() const;
-    [[nodiscard]] QVariantMap Handle() const;
+    [[nodiscard]] QVariantList Handles() const;
+    [[nodiscard]] int HandleCount() const;
+    [[nodiscard]] QVariantMap MeasureState() const;
+    [[nodiscard]] QVariantMap MeasureLine() const;
+    [[nodiscard]] QVariantMap SectionState() const;
     [[nodiscard]] QVariantList ViewAxes() const;
     [[nodiscard]] QVariantList Items() const;
     [[nodiscard]] QVariantList History() const;
@@ -109,6 +135,9 @@ public:
     Q_INVOKABLE void setViewSize(double width, double height);
     Q_INVOKABLE void tap(double x, double y);
     Q_INVOKABLE void doubleTap(double x, double y);
+    /// A tap on a handle that belongs to a double tap on the model: the first tap was here a moment
+    /// ago, and made the handle appear. Runs doubleTap and returns true, or returns false.
+    Q_INVOKABLE bool secondTap(double x, double y);
     Q_INVOKABLE void orbit(double dx, double dy);
     Q_INVOKABLE void pan(double dx, double dy);
     Q_INVOKABLE void zoom(double x, double y, double factor);
@@ -118,8 +147,11 @@ public:
     Q_INVOKABLE void drawCancel(double x, double y);
 
     // --- Values ---
-    Q_INVOKABLE void handlePress(double x, double y);
+    /// `handle` is an index in `handles`.
+    Q_INVOKABLE void handlePress(int handle, double x, double y);
     Q_INVOKABLE void handleMove(double x, double y);
+    Q_INVOKABLE void setHandleValue(int handle, double value);
+    /// Sets the value that was changed last.
     Q_INVOKABLE void setEditValue(double value);
     /// Keeps the current value and clears the selection.
     Q_INVOKABLE void finishEdit();
@@ -139,6 +171,22 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE void finishSketch();
+
+    // --- Looking into the model ---
+    Q_INVOKABLE void toggleMeasure();
+    Q_INVOKABLE void toggleSection();
+    /// Takes a base as in `section`. "face" uses the selected flat face.
+    Q_INVOKABLE void setSectionBase(const QString& base);
+    Q_INVOKABLE void flipSection();
+
+    // --- Steps of the history ---
+    Q_INVOKABLE void editStep(const QString& featureId);
+    Q_INVOKABLE void deleteStep(const QString& featureId);
+    Q_INVOKABLE void suppressStep(const QString& featureId);
+    /// Moves a step by one place, earlier or later.
+    Q_INVOKABLE void moveStep(const QString& featureId, bool later);
+    /// Leaves out everything after a step, or brings all steps back when the ID is empty.
+    Q_INVOKABLE void rollBackTo(const QString& featureId);
 
     // --- Help ---
     /// Shows what the icon with this id does. A finger `held` it, or a mouse rests on it.
@@ -173,6 +221,7 @@ signals:
     void SelectionUpdated();
     void EditUpdated();
     void HandleUpdated();
+    void SectionUpdated();
     void CameraUpdated();
     void DocumentUpdated();
     void SketchUpdated();
@@ -192,6 +241,8 @@ private:
     void OnEveryView(Change change);
     void StartEdit(EditKind kind);
     void StartDefaultEdit();
+    /// True when every selected face can be moved along its normal.
+    [[nodiscard]] bool CanOffset() const;
     /// Shows the value that the last drag asked for. False when the document refused it.
     bool ShowPendingValue();
     /// Keeps the current value.
@@ -199,7 +250,23 @@ private:
     /// Shows the document as it is while a value is still changing.
     void SyncViews();
     void Changed(const document::CommandResult& result, const QString& success);
-    void Select(const viewport::SelectionInfo& sel);
+    /// Selects these items, and shows them in the shared viewport.
+    void Select(std::vector<viewport::SelectionInfo> items);
+    /// Takes over what the shared viewport has selected.
+    void AdoptSelection();
+    void PickedForMeasuring(const viewport::SelectionInfo& item, bool twice);
+    /// The sketch that shows at a place in the view, where the model shows `behind`.
+    [[nodiscard]] std::string SketchAt(double x, double y, const viewport::SelectionInfo& behind) const;
+    void PickAt(double x, double y, bool twice);
+    void UpdateMeasurement();
+    void ApplySection();
+    [[nodiscard]] std::optional<viewport::SectionCut> CutAtSelection() const;
+    void Combine(kernel::BooleanOp op, const QString& success);
+    /// The type of the selected items, or None.
+    [[nodiscard]] viewport::SelectionKind Kind() const;
+    [[nodiscard]] std::vector<std::string> SelectedIds() const;
+    /// Runs something that may open a panel of the desktop workspace.
+    void WithHost(const std::function<void(shell::WorkspaceHost&)>& action);
     void SelectSketch(const std::string& id);
     void ClearSelection();
     void DeleteFace();
@@ -209,8 +276,15 @@ private:
     void Travel(bool redo);
     void RunOnHost(const std::string& command);
     [[nodiscard]] bool SketchOpen() const;
-    /// Screen distance for one millimeter along the arrow.
-    [[nodiscard]] viewport::ScreenPoint ScreenPerMm() const;
+    /// The section plane has a handle too, after those of the edit.
+    [[nodiscard]] EditHandle HandleAt(int handle) const;
+    [[nodiscard]] double HandleValue(int handle) const;
+    [[nodiscard]] QVariantMap ShowHandle(int handle) const;
+    /// Where a handle is now, without the offset that keeps a turning knob off the center.
+    [[nodiscard]] kernel::Vec3 HandleBase(int handle) const;
+    [[nodiscard]] std::optional<viewport::ScreenPoint> OnScreen(const kernel::Vec3& point) const;
+    /// Screen distance for one millimeter along a direction. Zero when it points at the viewer.
+    [[nodiscard]] viewport::ScreenPoint ScreenPerMm(const kernel::Vec3& base, const kernel::Vec3& direction) const;
 
     document::ICommandSession& session_;
     shell::WorkspaceHost* host_ = nullptr;
@@ -218,18 +292,29 @@ private:
     QuickVtkViewport* quick_ = nullptr;
     bool shown_ = true;
 
-    viewport::SelectionInfo selection_{};
+    std::vector<viewport::SelectionInfo> items_;
+    std::optional<QPointF> lastTap_; // On the model
+    QElapsedTimer sinceTap_;
     std::string sketchId_; // The selected sketch
-    bool pickBody_ = false;
+    bool hostBusy_ = false; // A command of the desktop is running, and may have a panel open
     std::set<std::string> hidden_;
 
     LiveEdit edit_;
     QTimer* previewTimer_ = nullptr;
-    std::optional<double> pendingValue_;
+    std::optional<double> pendingValue_; // Of the active handle
+    int activeHandle_ = 0;
     bool syncing_ = false;
     viewport::ScreenPoint pressAt_{};
-    viewport::ScreenPoint pressScale_{};
+    viewport::ScreenPoint pressScale_{}; // Per millimeter, or per degree for a turn seen from the side
+    viewport::ScreenPoint pressCenter_{};
+    double pressTurn_ = 0.0; // 1 or -1 for a turn seen from the front: which way is clockwise. Else 0
+    double pressAngle_ = 0.0;
     double pressValue_ = 0.0;
+    int pressHandle_ = -1;
+
+    bool measuring_ = false;
+    viewport::Measurement measurement_;
+    std::optional<viewport::SectionCut> section_;
 
     viewport::CameraState camera_{};
     QSizeF viewSize_;

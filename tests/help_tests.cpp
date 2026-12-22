@@ -485,7 +485,7 @@ TEST_F(TabletHelpTest, EveryTabletIconIsDescribed) {
     EXPECT_GT(checked, 45);
     for (const char* id : {"file.new", "file.open", "file.save", "file.save_as", "file.export_step", "file.export_stl",
                            "edit.offset", "edit.extrude", "edit.shell", "edit.fillet", "edit.chamfer",
-                           "edit.extrude_sketch", "tablet.edit_sketch", "tablet.delete_face", "tablet.look_at",
+                           "edit.extrude_sketch", "edit.tilt_face", "edit.move_body", "edit.scale_body", "tablet.edit_sketch", "tablet.delete_face", "tablet.look_at",
                            "tablet.isolate", "tablet.hide"}) {
         ExpectDescribed(QString::fromLatin1(id));
     }

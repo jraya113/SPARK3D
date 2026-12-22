@@ -1612,6 +1612,24 @@ Result<Shape> KernelAdapter::RotateFace(
     if (!NormalizeVec(axis.direction, d)) {
         return Result<Shape>::Failure("RotateFace: invalid rotation axis");
     }
+    const auto faces = EnumerateFaces(solid);
+    if (faceIndex >= 0 && static_cast<std::size_t>(faceIndex) < faces.size()) {
+        const auto& f = faces[static_cast<std::size_t>(faceIndex)];
+        const Vec3& n = f.normal;
+        const auto dot = [](const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+        const Vec3 off{axis.origin.x - f.centroid.x, axis.origin.y - f.centroid.y, axis.origin.z - f.centroid.z};
+        constexpr double kInFace = 1.0e-6;
+        if (f.surfaceType == FaceSurfaceType::Plane && std::abs(dot(d, n)) < kInFace && std::abs(dot(off, n)) < kInFace) {
+            // Turning a flat face about a line in it is a draft that leaves this line where it is.
+            // The faces around it grow or shrink to meet the new plane.
+            DraftSpec spec;
+            spec.faceIndices = {faceIndex};
+            spec.pullDirection = {d.y * n.z - d.z * n.y, d.z * n.x - d.x * n.z, d.x * n.y - d.y * n.x};
+            spec.neutralPlane = {axis.origin, spec.pullDirection, d};
+            spec.angleDegrees = angleDegrees;
+            return ApplyDraft(solid, spec, history);
+        }
+    }
     try {
         ShapeIndexedMap faceMap;
         TopExp::MapShapes(UnwrapShape(solid), TopAbs_FACE, faceMap);

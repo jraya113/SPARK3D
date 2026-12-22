@@ -94,8 +94,8 @@ TEST_F(BodyFeaturesTest, CombineJoinsCutsAndIntersects) {
     f.booleanOp = BooleanOp::Fuse;
     ASSERT_TRUE(session.AddFeature(f).ok);
     EXPECT_NEAR(Volume(a), 8000, 1e-6);
-    const auto far = Box(1, 1, 1, {500, 0, 0});
-    f.toolBodyIds = {far};
+    const auto farBox = Box(1, 1, 1, {500, 0, 0});
+    f.toolBodyIds = {farBox};
     Fails(f);
     f.toolBodyIds = {a};
     Fails(f);
@@ -139,6 +139,42 @@ TEST_F(BodyFeaturesTest, MoveAndScaleKeepTheFaces) {
     EXPECT_NEAR(Volume(body), 48000, 1e-6);
     EXPECT_TRUE(session.ResolveFaceIndex(body, top));
     EXPECT_FALSE(session.SetParameter(id, param::kFactor, 0).ok);
+}
+
+TEST_F(BodyFeaturesTest, TurnsABodyAboutAnyPoint) {
+    const auto body = Box(10, 20, 30, {100, 0, 0});
+    FeatureNode move = On(FeatureType::MoveBody, body);
+    move.origin = {105, 10, 0};
+    move.parameters = {{param::kAxis, static_cast<double>(StandardAxis::Z)}, {param::kAngleDeg, 90}};
+    Add(move);
+    const auto box = session.GetBodyBoundingBox(body).value;
+    EXPECT_NEAR(box.min.x, 95, 1e-5);
+    EXPECT_NEAR(box.max.x, 115, 1e-5);
+    EXPECT_NEAR(box.min.y, 5, 1e-5);
+}
+
+TEST_F(BodyFeaturesTest, SeveralFeaturesAreOneUndoStep) {
+    const auto body = Box(10, 20, 30);
+    const int steps = session.OcafUndoCount();
+    std::vector<FeatureNode> offsets;
+    for (const double side : {1.0, -1.0}) {
+        FeatureNode f = On(FeatureType::OffsetFace, body);
+        f.targetFaceId = FaceWhere(body, [side](const auto& face) { return face.normal.z * side > 0.9; });
+        f.parameters = {{param::kOffset, 5}};
+        offsets.push_back(f);
+    }
+    const auto added = session.AddFeatures(offsets);
+    ASSERT_TRUE(added.ok) << added.error;
+    EXPECT_EQ(added.affectedFeatureIds.size(), 2u);
+    EXPECT_NEAR(Volume(body), 10 * 20 * 40, 1e-6);
+    EXPECT_EQ(session.OcafUndoCount(), steps + 1);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(Volume(body), 6000, 1e-6);
+
+    offsets.back().targetFaceId = "gone";
+    EXPECT_FALSE(session.AddFeatures(offsets).ok);
+    EXPECT_NEAR(Volume(body), 6000, 1e-6);
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
 }
 
 TEST_F(BodyFeaturesTest, PatternsRepeatFeatures) {

@@ -1,5 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "parameter_dialog.hpp"
+
 #include <QComboBox>
 #include <QTabWidget>
 #include <QToolButton>
@@ -40,6 +42,27 @@ bool DesktopWorkspace::RunCommand(const std::string& name) {
     }
     ExecuteRegistryCommand(wanted);
     return true;
+}
+
+bool DesktopWorkspace::WantsPicks() const {
+    return ParameterDialog::Current() != nullptr;
+}
+
+void DesktopWorkspace::EditStep(const std::string& featureId) {
+    EditFeature(QString::fromStdString(featureId));
+}
+
+void DesktopWorkspace::DeleteStep(const std::string& featureId) {
+    ParameterDialog::RunCommand(this, [this, id = QString::fromStdString(featureId)]() { DeleteFeature(id); });
+}
+
+void DesktopWorkspace::SuppressStep(const std::string& featureId) {
+    ParameterDialog::RunCommand(this, [this, id = QString::fromStdString(featureId)]() { ToggleSuppressed(id); });
+}
+
+void DesktopWorkspace::MoveStep(const std::string& featureId, const std::string& beforeId) {
+    ParameterDialog::RunCommand(this, [this, id = QString::fromStdString(featureId),
+                                       before = QString::fromStdString(beforeId)]() { MoveInHistory(id, before); });
 }
 
 void DesktopWorkspace::SetAppearance(const std::string& presetId) {
