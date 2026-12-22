@@ -1890,6 +1890,26 @@ The stress is the one in the plastic itself, in the most loaded wall of the infi
 
 The results are estimates. The printer, the temperature, the speed and the brand of the filament change the real strength. The infill counts as an even material, which is within about 20 % of its real stiffness, and within about 35 % of the stress in it. Thin infill walls can also fold before they break, mostly below 15 % infill, and the study does not check that. Studies with heat take the part as solid plastic.
 
+#### Best Direction {#printDirectionButton icon=print-direction}
+
+Compares the ways to lay the body on the print bed, and finds the one in which the layers hold best.
+
+Simulate the study first. The list has every direction in which a flat face of the body lies on the bed, the strongest first, with the load between the layers and the height of the print. The numbers come from the stress of the last results, so click **Simulate** again after you choose one. The list does not count supports, which overhangs need while the part is printed.
+
+#### Reinforce {#reinforceButton icon=print-reinforce}
+
+Adds infill where it helps most, and walls, until the printed part is strong enough.
+
+Enter the safety factor that the part should have and how dense the infill may get. SPARK3D solves the study, tries denser infill and one more line of wall, keeps the one that gains more for its weight, and goes on until the part is strong enough. The study then has the new walls and the denser regions, and the message says how much more the part weighs.
+
+Thicker walls often help more than infill, above all when the part bends. Clear **Make the walls thicker where that helps more** to change the infill only. At the edge of a fixed face, the calculated stress has no limit, so the most loaded 0.5 % of the places does not count. To remove the denser regions, open **3D Printing** and clear **Keep the denser infill where the load is high**.
+
+#### Save for Slicer {#slicerFileButton icon=print-slicer}
+
+Saves the body as a 3MF file for a slicer, with its infill, its denser regions and its walls.
+
+Choose PrusaSlicer, OrcaSlicer or Bambu Studio, or Cura. The part lies on the bed as you set it in **3D Printing**. Open the file in the slicer, choose your printer and filament there, and look at the infill in the preview before you print. Bambu Studio can leave out the settings of files from other programs. If the preview shows the same infill everywhere, use OrcaSlicer.
+
 #### Fixed {#fixedSupportButton icon=support-fixed}
 
 Holds faces so that they cannot move at all, as a weld or a firm clamp does.

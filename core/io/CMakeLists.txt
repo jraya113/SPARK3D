@@ -33,6 +33,7 @@ add_library(spark3d_io STATIC
     src/obj_io.cpp
     src/ply_io.cpp
     src/gltf_io.cpp
+    src/slicer_project.cpp
     src/threemf_io.cpp
     src/file_formats.cpp
     src/drawing_io.cpp

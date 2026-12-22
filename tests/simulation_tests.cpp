@@ -2,6 +2,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/meshing/gmsh_mesher.hpp"
 #include "spark3d/simulation/deck.hpp"
+#include "spark3d/simulation/optimize_print.hpp"
 #include "spark3d/simulation/print_mesh.hpp"
 #include "spark3d/simulation/report.hpp"
 #include "spark3d/simulation/run_study.hpp"
@@ -376,6 +377,49 @@ TEST_F(SolveTest, InfillLowersTheWeightAndKeepsTheReactions) {
     EXPECT_LT(r.value.massKg, 0.55 * 0.012);
     EXPECT_NEAR(r.value.appliedForce.z, -9.81 * r.value.massKg, 1.0e-6);
     EXPECT_NEAR(r.value.reactions.at(0).force.z, 9.81 * r.value.massKg, 1.0e-4);
+}
+
+TEST_F(SolveTest, ReinforcingMakesAPartStrongerWithLittlePlastic) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 20.0, 20.0).value;
+    Study s = PrintedBar(bar, 200.0, {0, 0, -1});
+    s.elementSize = 5.0;
+    s.printing.infill = 0.15;
+    ReinforceOptions options;
+    options.thickerWalls = false;
+    options.mostRounds = 2;
+    const auto infill = ReinforceInfill(Request(bar, s), options);
+    ASSERT_TRUE(infill) << infill.error;
+    EXPECT_FALSE(infill.value.result.study.printing.denser.IsEmpty());
+    EXPECT_GT(infill.value.safetyAfter, 1.1 * infill.value.safetyBefore);
+    Study even = s; // As strong as with the same infill everywhere, but lighter
+    even.printing.infill = 0.4;
+    SOLVE(dense, bar, even);
+    EXPECT_GT(infill.value.safetyAfter, PrintSafety(dense.value));
+    EXPECT_LT(infill.value.result.massKg, dense.value.massKg);
+
+    // In a beam, the walls are far from the middle and help more.
+    options.thickerWalls = true;
+    options.mostRounds = 1;
+    const auto walls = ReinforceInfill(Request(bar, s), options);
+    ASSERT_TRUE(walls) << walls.error;
+    EXPECT_NEAR(walls.value.result.study.printing.wall, 1.25, 1.0e-9);
+    EXPECT_GT(walls.value.safetyAfter, 1.2 * walls.value.safetyBefore);
+    s.printing.infill = 1.0;
+    EXPECT_FALSE(ReinforceInfill(Request(bar, s), options));
+}
+
+TEST_F(SolveTest, TheStrongestDirectionHasTheLayersAlongThePull) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 20.0).value;
+    Study s = PrintedBar(bar, 1000.0, {1, 0, 0});
+    s.printing.up = {1, 0, 0};
+    SOLVE(standing, bar, s);
+    const auto ways = RankDirections(standing.value, bar);
+    ASSERT_EQ(ways.size(), 6U);
+    EXPECT_NEAR(ways.front().up.x, 0.0, 1.0e-9);
+    EXPECT_NEAR(ways.front().height, 10.0, 1.0e-6);
+    EXPECT_NEAR(ways.front().onBed, 2000.0, 1.0e-6);
+    EXPECT_NEAR(std::abs(ways.back().up.x), 1.0, 1.0e-9);
+    EXPECT_GT(ways.back().layerUse, 1.5 * ways.front().layerUse);
 }
 
 TEST_F(SolveTest, WarmingAPrintedPartGivesNoStress) {

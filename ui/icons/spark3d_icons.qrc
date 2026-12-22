@@ -275,6 +275,9 @@
         <file>svg/simulate.svg</file>
         <file>svg/study-material.svg</file>
         <file>svg/study-printing.svg</file>
+        <file>svg/print-direction.svg</file>
+        <file>svg/print-reinforce.svg</file>
+        <file>svg/print-slicer.svg</file>
         <file>svg/study-report.svg</file>
         <file>svg/study-settings.svg</file>
         <file>svg/support-displacement.svg</file>

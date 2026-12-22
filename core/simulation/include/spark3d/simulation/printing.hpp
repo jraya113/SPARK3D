@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/simulation/infill_plan.hpp"
 
 #include <array>
 #include <string>
@@ -34,10 +35,15 @@ struct Printing {
     double infillAngle = 45.0;  // Degrees, of the first infill line from the X axis of the print bed
     double wall = 0.8;          // mm, of solid plastic at the sides
     double topAndBottom = 0.8;  // mm, of solid plastic above and below
+    InfillPlan denser;          // Regions with more infill than `infill`
 
     [[nodiscard]] bool IsSolid() const noexcept { return infill >= 1.0; }
     friend bool operator==(const Printing& a, const Printing& b);
 };
+
+/// The X, Y and Z axis of the print bed in the model, for a part that stands on it this way. The
+/// infill angle counts from the first one.
+[[nodiscard]] std::array<kernel::Vec3, 3> PrintAxes(const kernel::Vec3& up);
 
 /// Measured values of the layers of a plastic.
 struct LayerPreset {

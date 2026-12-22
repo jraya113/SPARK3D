@@ -432,6 +432,14 @@ PrintMesh MakePrintMesh(const VolumeMesh& body, const std::function<double(const
     return Maker(body, thickness).Make();
 }
 
+Vec3 MiddleOf(const VolumeMesh& mesh, const VolumeMesh::Tetrahedron& element) {
+    Vec3 middle;
+    for (std::size_t i = 0; i < 4; ++i) {
+        middle = Plus(middle, Times(mesh.nodes[static_cast<std::size_t>(element[i])], 0.25));
+    }
+    return middle;
+}
+
 WedgePoint PointAt(const VolumeMesh& mesh, const PrintMesh::Wedge& wedge, const std::array<double, 3>& l, double z) {
     constexpr double slope[3][2] = {{-1, -1}, {1, 0}, {0, 1}};
     WedgePoint point;

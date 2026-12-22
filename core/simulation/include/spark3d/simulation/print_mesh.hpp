@@ -29,6 +29,9 @@ struct PrintMesh {
 [[nodiscard]] PrintMesh MakePrintMesh(
     const meshing::VolumeMesh& body, const std::function<double(const kernel::Vec3& normal)>& thickness);
 
+/// The middle of a tetrahedron.
+[[nodiscard]] kernel::Vec3 MiddleOf(const meshing::VolumeMesh& mesh, const meshing::VolumeMesh::Tetrahedron& element);
+
 /// A place in a wedge at which something is added up.
 struct WedgePoint {
     std::array<double, 15> shape{};

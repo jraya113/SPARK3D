@@ -69,6 +69,8 @@ StudyBook ExampleBook() {
     s.printing.infillAngle = 30.0;
     s.printing.wall = 1.2;
     s.printing.topAndBottom = 1.0;
+    s.printing.denser = EmptyPlan({{0.0, 0.0, 0.0}, {30.0, 20.0, 10.0}}, 0.15, 0.7);
+    s.printing.denser.levels[1000] = 2;
     book.studies.push_back(s);
     book.active = 1;
     book.nextId = 8;

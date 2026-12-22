@@ -101,7 +101,7 @@ Material ReadMaterial(const json& j) {
 }
 
 json Write(const Printing& p) {
-    return {{"up", {p.up.x, p.up.y, p.up.z}},
+    json out = {{"up", {p.up.x, p.up.y, p.up.z}},
             {"layerStiffness", p.layerStiffness},
             {"layerStrength", p.layerStrength},
             {"layerShear", p.layerShear},
@@ -110,6 +110,15 @@ json Write(const Printing& p) {
             {"infillAngle", p.infillAngle},
             {"wall", p.wall},
             {"topAndBottom", p.topAndBottom}};
+    if (!p.denser.IsEmpty()) {
+        const auto& d = p.denser;
+        out["denser"] = {{"origin", {d.origin.x, d.origin.y, d.origin.z}},
+                         {"step", d.step},
+                         {"count", d.count},
+                         {"densities", d.densities},
+                         {"levels", LevelsToText(d)}};
+    }
+    return out;
 }
 
 Printing ReadPrinting(const json& j) {
@@ -125,6 +134,21 @@ Printing ReadPrinting(const json& j) {
     p.infillAngle = Number(j.at("infillAngle"));
     p.wall = Number(j.at("wall"));
     p.topAndBottom = Number(j.at("topAndBottom"));
+    if (j.contains("denser")) {
+        const auto& saved = j.at("denser");
+        auto& d = p.denser;
+        const auto& origin = saved.at("origin");
+        d.origin = {Number(origin.at(0)), Number(origin.at(1)), Number(origin.at(2))};
+        d.step = Number(saved.at("step"));
+        d.count = saved.at("count").get<std::array<int, 3>>();
+        for (const auto& density : saved.at("densities")) {
+            d.densities.push_back(Number(density));
+        }
+        const bool fits = std::all_of(d.densities.begin(), d.densities.end(), [](double v) { return v > 0.0 && v <= 1.0; });
+        if (!(d.step > 0.0) || d.densities.size() > 20 || !fits || !LevelsFromText(d, saved.at("levels").get<std::string>())) {
+            throw std::runtime_error("the regions of the infill are damaged");
+        }
+    }
     return p;
 }
 

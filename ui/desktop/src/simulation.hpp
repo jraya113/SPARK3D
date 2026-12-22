@@ -3,12 +3,14 @@
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/heat.hpp"
 #include "spark3d/simulation/results.hpp"
+#include "spark3d/simulation/run_study.hpp"
 #include "spark3d/simulation/study.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QObject>
 #include <QTimer>
 
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -80,6 +82,9 @@ private:
     void OnDeleteStudy(int id);
     void OnMaterial();
     void OnPrinting();
+    void OnPrintDirection();
+    void OnReinforce();
+    void OnSaveForSlicer();
     void OnFluid();
     void OnSupport(simulation::SupportKind kind);
     void OnLoad(simulation::LoadKind kind);
@@ -99,6 +104,12 @@ private:
     /// Shows the study as the panel has it while it is open.
     void Follow(ParameterDialog& panel, std::function<Study()> current);
     void EndPanel();
+
+    /// Everything that solving the study needs. Says why and returns nothing when it cannot be solved.
+    [[nodiscard]] std::optional<simulation::RunRequest> RequestFor(const Study& study);
+    /// Keeps the window busy until the work in another thread is done.
+    void ShowProgress(const QString& title, std::atomic<bool>& cancelled, const std::function<bool()>& isDone,
+                      const std::function<QString()>& text);
 
     /// The study that is shown. Asks for a new one when there is none.
     [[nodiscard]] std::optional<Study> CurrentStudy();
@@ -146,6 +157,7 @@ private:
     QSlider* cut_ = nullptr;
     QToolButton* materialButton_ = nullptr;
     QToolButton* printingButton_ = nullptr;
+    std::vector<QToolButton*> printTools_;
     QToolButton* fluidButton_ = nullptr;
     QToolButton* localSize_ = nullptr;
     QToolButton* show_ = nullptr;

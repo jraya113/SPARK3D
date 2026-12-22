@@ -77,6 +77,7 @@ struct StudyResult {
     std::vector<ResultStep> steps;
     std::vector<Reaction> reactions;
     std::vector<SpotTemperature> spots; // In the order of the loads
+    std::vector<InfillLoad> infill;     // Of a printed part with infill, in a stress study
     kernel::Vec3 appliedForce;
     double massKg = 0.0;
     double seconds = 0.0;

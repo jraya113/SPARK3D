@@ -113,7 +113,15 @@ std::vector<Vec3> WallsOf(InfillPattern pattern, double angle) {
 bool operator==(const Printing& a, const Printing& b) {
     return a.on == b.on && a.up.x == b.up.x && a.up.y == b.up.y && a.up.z == b.up.z && a.layerStiffness == b.layerStiffness &&
            a.layerStrength == b.layerStrength && a.layerShear == b.layerShear && a.infill == b.infill && a.pattern == b.pattern &&
-           a.infillAngle == b.infillAngle && a.wall == b.wall && a.topAndBottom == b.topAndBottom;
+           a.infillAngle == b.infillAngle && a.wall == b.wall && a.topAndBottom == b.topAndBottom && a.denser == b.denser;
+}
+
+std::array<Vec3, 3> PrintAxes(const Vec3& direction) {
+    // The X axis of the print bed lies along that of the model, unless that one points upward.
+    const Vec3 up = Unit(direction);
+    const Vec3 beside = std::abs(up.x) < 0.9 ? Vec3{1, 0, 0} : Vec3{0, 1, 0};
+    const Vec3 first = Unit(Minus(beside, Times(up, Dot(beside, up))));
+    return {first, Cross(up, first), up};
 }
 
 const std::vector<LayerPreset>& LayerPresets() {
@@ -170,7 +178,8 @@ std::string Describe(const Printing& p) {
         return text + "solid";
     }
     return text + NumberText(100.0 * p.infill) + " % infill (" + TitleOf(p.pattern) + "), walls of " + NumberText(p.wall) +
-           " mm, top and bottom of " + NumberText(p.topAndBottom) + " mm";
+           " mm, top and bottom of " + NumberText(p.topAndBottom) + " mm" +
+           (p.denser.IsEmpty() ? "" : ", more infill where the load is high");
 }
 
 std::string ProblemWith(const Printing& p) {
@@ -197,13 +206,7 @@ PrintedPlastic::PrintedPlastic(const Material& material, const Printing& printin
       share_(std::min(1.0, printing.infill)),
       young_(material.youngMPa),
       pattern_(printing.pattern) {
-    // The X axis of the print bed lies along that of the model, unless that one points upward.
-    const Vec3 up = Unit(printing.up);
-    const Vec3 beside = std::abs(up.x) < 0.9 ? Vec3{1, 0, 0} : Vec3{0, 1, 0};
-    axes_[0] = Unit(Minus(beside, Times(up, Dot(beside, up))));
-    axes_[1] = Cross(up, axes_[0]);
-    axes_[2] = up;
-
+    axes_ = PrintAxes(printing.up);
     solidInPrint_ = LayeredSolid(material, printing);
     const double first = printing.infillAngle * kPi / 180.0;
     alongWalls_ = {{{std::cos(first), std::sin(first), 0.0}, {-std::sin(first), std::cos(first), 0.0}, {0.0, 0.0, 1.0}}};

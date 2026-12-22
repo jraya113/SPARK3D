@@ -482,6 +482,7 @@ void Simulation::OnPrinting() {
     auto* angle = panel.AddAngle(QStringLiteral("infillAngle"), tr("Infill angle:"), p.infillAngle, -360.0, 360.0);
     auto* wall = panel.AddLength(QStringLiteral("printWall"), tr("Wall thickness:"), p.wall, 0.0, 1000.0);
     auto* flat = panel.AddLength(QStringLiteral("printTop"), tr("Top and bottom:"), p.topAndBottom, 0.0, 1000.0);
+    auto* denser = panel.AddCheck(QStringLiteral("keepDenser"), tr("Keep the denser infill where the load is high"), true);
     panel.AddNote(QStringLiteral("printNote"))
         ->setText(tr("An estimate. The printer, the temperature and the brand of the plastic change the real strength."));
 
@@ -498,6 +499,7 @@ void Simulation::OnPrinting() {
         for (QWidget* input : std::initializer_list<QWidget*>{pattern, angle, wall, flat}) {
             panel.SetShown(input, filled);
         }
+        panel.SetShown(denser, filled && !p.denser.IsEmpty());
         for (auto* input : {stiffness, strength, shear}) {
             input->setEnabled(own());
         }
@@ -546,6 +548,10 @@ void Simulation::OnPrinting() {
         now.infillAngle = angle->value();
         now.wall = wall->value();
         now.topAndBottom = flat->value();
+        const auto smallest = std::ranges::min_element(now.denser.densities);
+        if (!denser->isChecked() || now.pattern != p.pattern || (smallest != now.denser.densities.end() && *smallest <= now.infill)) {
+            now.denser = {}; // It was made for another infill.
+        }
         return now;
     };
     panel.SetCheck([&]() {

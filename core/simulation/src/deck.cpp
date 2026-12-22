@@ -167,7 +167,11 @@ public:
         moves_ = study.kind != StudyKind::Heat;
         if (print_) {
             wedges_ = print_->wedges;
-            share_ = std::min(1.0, study.printing.infill);
+            const auto& printing = study.printing;
+            fill_.reserve(mesh.elements.size());
+            for (const auto& e : mesh.elements) {
+                fill_.push_back(printing.IsSolid() ? 1.0 : printing.denser.DensityAt(MiddleOf(mesh, e), printing.infill));
+            }
         }
     }
 
@@ -201,7 +205,7 @@ public:
 private:
     /// The share of a tetrahedron that is plastic.
     [[nodiscard]] double PlasticIn(std::size_t element) const {
-        return print_ ? share_ + (1.0 - share_) * print_->solid[element] : 1.0;
+        return print_ ? fill_[element] + (1.0 - fill_[element]) * print_->solid[element] : 1.0;
     }
 
     /// Calls `use` with places that are spread in the plastic, the volume that each stands for, and
@@ -521,40 +525,38 @@ private:
 
     /// The infill, the walls, and steps between them for tetrahedra that a wall ends in.
     void WritePrinted() {
-        const PrintedPlastic plastic(study_.material, study_.printing);
-        const auto write = [&](const std::string& name, double solid) {
+        const auto write = [&](const std::string& name, double density, double solid) {
+            Printing printing = study_.printing;
+            printing.infill = density;
+            const PrintedPlastic plastic(study_.material, printing);
             Stiffness mixed = plastic.Infill();
             for (std::size_t i = 0; i < 6; ++i) {
                 for (std::size_t j = 0; j < 6; ++j) {
                     mixed[i][j] += solid * (plastic.Solid()[i][j] - mixed[i][j]);
                 }
             }
-            WriteMaterial(name.c_str(), share_ + (1.0 - share_) * solid, &mixed);
+            WriteMaterial(name.c_str(), density + (1.0 - density) * solid, &mixed);
             out_ << "*SOLID SECTION, ELSET=" << name << ", MATERIAL=" << name << '\n';
         };
-        for (int level = 0; level <= kLevels; ++level) {
-            const std::string name = "FILL" + std::to_string(level);
-            bool any = false;
-            for (std::size_t e = 0; e < mesh_.elements.size(); ++e) {
-                if (static_cast<int>(std::lround(print_->solid[e] * kLevels)) != level) {
-                    continue;
-                }
-                if (!any) {
-                    out_ << "*ELEMENT, TYPE=C3D10, ELSET=" << name << '\n';
-                    any = true;
-                }
+        std::map<std::pair<double, int>, std::vector<std::size_t>> groups; // By density and level
+        for (std::size_t e = 0; e < mesh_.elements.size(); ++e) {
+            groups[{fill_[e], static_cast<int>(std::lround(print_->solid[e] * kLevels))}].push_back(e);
+        }
+        std::size_t number = 0;
+        for (const auto& [kind, elements] : groups) {
+            const std::string name = "FILL" + std::to_string(++number);
+            out_ << "*ELEMENT, TYPE=C3D10, ELSET=" << name << '\n';
+            for (const std::size_t e : elements) {
                 WriteElement(e, mesh_.elements[e]);
             }
-            if (any) {
-                write(name, static_cast<double>(level) / kLevels);
-            }
+            write(name, kind.first, static_cast<double>(kind.second) / kLevels);
         }
         if (!wedges_.empty()) {
             out_ << "*ELEMENT, TYPE=C3D15, ELSET=WALLS\n";
             for (std::size_t e = 0; e < wedges_.size(); ++e) {
                 WriteElement(mesh_.elements.size() + e, wedges_[e]);
             }
-            write("WALLS", 1.0);
+            write("WALLS", 1.0, 1.0);
         }
     }
 
@@ -754,7 +756,7 @@ private:
     double warming_ = 0.0;
     bool warm_ = false;
     bool moves_ = true;
-    double share_ = 1.0; // Of the inside that is plastic
+    std::vector<double> fill_; // For each tetrahedron, the share of its infill that is plastic
     std::vector<PrintMesh::Wedge> wedges_;
 };
 

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <vector>
 
@@ -46,14 +47,15 @@ Strain StrainOf(const Matrix<3>& g) {
 
 /// As CalculiX does, this takes the strain at the four exact places of an element and goes on in a
 /// straight line to its corners.
-void AddTetrahedra(const PrintMesh& print, const std::vector<Vec3>& moved, Mean& infill, Mean& walls) {
+/// `take` gets each element and the strain at its nodes.
+template <typename Take>
+void ForTetrahedra(const PrintMesh& print, const std::vector<Vec3>& moved, const Take& take) {
     const auto& mesh = print.mesh;
     constexpr std::size_t ends[6][2] = {{0, 1}, {1, 2}, {2, 0}, {0, 3}, {1, 3}, {2, 3}};
     constexpr double kNear = 0.585410196624969;
     constexpr double kFar = 0.138196601125011;
     for (std::size_t element = 0; element < mesh.elements.size(); ++element) {
         const auto& e = mesh.elements[element];
-        Mean& mean = print.solid[element] > 0.5 ? walls : infill;
         std::array<Strain, 4> inside{};
         for (std::size_t p = 0; p < 4; ++p) {
             std::array<double, 4> l{kFar, kFar, kFar, kFar};
@@ -100,9 +102,7 @@ void AddTetrahedra(const PrintMesh& print, const std::vector<Vec3>& moved, Mean&
                 at[4 + m][i] = 0.5 * (at[ends[m][0]][i] + at[ends[m][1]][i]);
             }
         }
-        for (std::size_t n = 0; n < 10; ++n) {
-            mean.Add(e[n], at[n]);
-        }
+        take(element, at);
     }
 }
 
@@ -159,7 +159,26 @@ void FindPrintedStress(StudyResult& result, const PrintMesh& print) {
         return;
     }
     const std::size_t size = print.mesh.nodes.size();
-    const PrintedPlastic plastic(result.study.material, result.study.printing);
+    const auto& printing = result.study.printing;
+    // The infill of each element, as a place in the list of densities
+    std::vector<double> densities;
+    std::vector<PrintedPlastic> plastics;
+    std::vector<std::size_t> kinds;
+    kinds.reserve(print.mesh.elements.size());
+    for (const auto& e : print.mesh.elements) {
+        const double density = printing.IsSolid() ? 1.0 : printing.denser.DensityAt(MiddleOf(print.mesh, e), printing.infill);
+        const auto found = std::find(densities.begin(), densities.end(), density);
+        kinds.push_back(static_cast<std::size_t>(found - densities.begin()));
+        if (found == densities.end()) {
+            Printing own = printing;
+            own.infill = density;
+            densities.push_back(density);
+            plastics.emplace_back(result.study.material, own);
+        }
+    }
+    if (plastics.empty()) {
+        return;
+    }
     double warming = 0.0;
     for (const auto& load : result.study.loads) {
         warming += load.kind == LoadKind::Warming ? load.magnitude : 0.0;
@@ -168,30 +187,62 @@ void FindPrintedStress(StudyResult& result, const PrintMesh& print) {
         if (step.displacement.size() != size) {
             continue;
         }
-        Mean infill(size);
+        const auto cold = [&](Strain strain) {
+            for (std::size_t i = 0; i < 3; ++i) {
+                strain[i] -= warming * result.study.material.expansionPerK;
+            }
+            return strain;
+        };
+        std::vector<Mean> infill(densities.size(), Mean(size));
         Mean walls(size);
-        AddTetrahedra(print, step.displacement, infill, walls);
+        result.infill.clear();
+        ForTetrahedra(print, step.displacement, [&](std::size_t element, const std::array<Strain, 10>& at) {
+            const auto& e = print.mesh.elements[element];
+            const bool solid = print.solid[element] > 0.5;
+            const std::size_t kind = kinds[element];
+            Strain middle{};
+            for (std::size_t n = 0; n < 10; ++n) {
+                (solid ? walls : infill[kind]).Add(e[n], at[n]);
+                for (std::size_t i = 0; n < 4 && i < 6; ++i) {
+                    middle[i] += 0.25 * at[n][i];
+                }
+            }
+            if (!solid && densities[kind] < 1.0) {
+                InfillLoad load{MiddleOf(print.mesh, e), 0.0, densities[kind], 0.0, 0.0};
+                const auto strain = cold(middle);
+                const auto& stiffness = plastics[kind].Infill();
+                for (std::size_t i = 0; i < 6; ++i) {
+                    for (std::size_t j = 0; j < 6; ++j) {
+                        load.energy += 0.5 * strain[i] * stiffness[i][j] * strain[j] / densities[kind];
+                    }
+                }
+                const auto corner = [&](std::size_t n) { return print.mesh.nodes[static_cast<std::size_t>(e[n])]; };
+                load.volume = std::abs(Dot(Cross(Minus(corner(1), corner(0)), Minus(corner(2), corner(0))), Minus(corner(3), corner(0)))) / 6.0;
+                for (std::size_t n = 0; n < 4; ++n) {
+                    load.reach = std::max(load.reach, Length(Minus(corner(n), load.at)));
+                }
+                result.infill.push_back(load);
+            }
+        });
         AddWedges(print, step.displacement, walls);
         step.stress.assign(size, Stress{});
         step.use.assign(size, 0.0);
         step.layerUse.assign(size, 0.0);
         for (std::size_t n = 0; n < size; ++n) {
             PlasticLoad worst;
-            const auto offer = [&](const Mean& mean, bool solid) {
-                if (!mean.Has(n)) {
-                    return;
-                }
-                auto strain = mean.At(n);
-                for (std::size_t i = 0; i < 3; ++i) {
-                    strain[i] -= warming * result.study.material.expansionPerK;
-                }
-                const auto load = solid ? plastic.InSolid(strain) : plastic.InInfill(strain);
+            const auto offer = [&worst](const PlasticLoad& load) {
                 if (load.Worst() >= worst.Worst()) {
                     worst = load;
                 }
             };
-            offer(infill, false);
-            offer(walls, true);
+            for (std::size_t kind = 0; kind < infill.size(); ++kind) {
+                if (infill[kind].Has(n)) {
+                    offer(plastics[kind].InInfill(cold(infill[kind].At(n))));
+                }
+            }
+            if (walls.Has(n)) {
+                offer(plastics.front().InSolid(cold(walls.At(n))));
+            }
             step.stress[n] = worst.stress;
             step.use[n] = worst.use;
             step.layerUse[n] = worst.layerUse;

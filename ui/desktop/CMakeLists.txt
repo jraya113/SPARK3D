@@ -234,6 +234,7 @@ if(TARGET spark3d::simulation_run)
         src/simulation.hpp
         src/simulation_board.cpp
         src/simulation_panels.cpp
+        src/simulation_printing.cpp
         src/simulation_view.cpp
     )
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SIMULATION=1)

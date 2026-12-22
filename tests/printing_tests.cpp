@@ -4,8 +4,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -157,6 +160,78 @@ TEST(PrintingTest, MoreInfillIsStifferAndFullInfillIsSolid) {
         }
         EXPECT_NEAR(before[0], 1000.0, 10.0);
         EXPECT_NEAR(before[2], 1000.0, 10.0);
+    }
+}
+
+/// The volume inside a surface, and whether every edge joins two triangles that turn the same way.
+std::pair<double, bool> VolumeOf(const ClosedSurface& surface) {
+    double volume = 0.0;
+    std::map<std::pair<std::uint32_t, std::uint32_t>, int> edges;
+    for (const auto& t : surface.triangles) {
+        const auto& a = surface.points[t[0]];
+        const auto& b = surface.points[t[1]];
+        const auto& c = surface.points[t[2]];
+        volume += (a.x * (b.y * c.z - b.z * c.y) - a.y * (b.x * c.z - b.z * c.x) + a.z * (b.x * c.y - b.y * c.x)) / 6.0;
+        for (std::size_t i = 0; i < 3; ++i) {
+            ++edges[{t[i], t[(i + 1) % 3]}];
+        }
+    }
+    const bool closed = std::all_of(edges.begin(), edges.end(), [&edges](const auto& e) {
+        const auto back = edges.find({e.first.second, e.first.first});
+        return back != edges.end() && back->second == e.second;
+    });
+    return {volume, closed};
+}
+
+TEST(InfillPlanTest, LoadedPlacesGetMoreInfillInsideClosedSurfaces) {
+    auto plan = EmptyPlan({{0.0, 0.0, 0.0}, {60.0, 20.0, 10.0}}, 0.15, 0.7);
+    ASSERT_FALSE(plan.IsEmpty());
+    EXPECT_TRUE(SurfaceOf(plan, 1).triangles.empty());
+    // A line of elements that store more and more
+    std::vector<InfillLoad> loads;
+    for (int x = 1; x < 60; x += 2) {
+        for (int y = 1; y < 20; y += 2) {
+            for (int z = 1; z < 10; z += 2) {
+                loads.push_back({{1.0 * x, 1.0 * y, 1.0 * z}, 1.5, 0.15, 8.0, 1.0e-6 * x * x * x * x});
+            }
+        }
+    }
+    Reinforce(plan, loads, 0.15, 0.3);
+    double mean = 0.0;
+    for (const auto& load : loads) {
+        mean += plan.DensityAt(load.at, 0.15) / static_cast<double>(loads.size());
+    }
+    EXPECT_NEAR(mean, 0.3, 0.03);
+    EXPECT_NEAR(plan.DensityAt({3.0, 10.0, 5.0}, 0.15), 0.15, 1.0e-9);
+    EXPECT_NEAR(plan.DensityAt({58.0, 10.0, 5.0}, 0.15), 0.7, 1.0e-9);
+    EXPECT_NEAR(plan.DensityAt({500.0, 10.0, 5.0}, 0.15), 0.15, 1.0e-9);
+    for (std::size_t level = 1; level <= plan.densities.size(); ++level) {
+        SCOPED_TRACE(level);
+        const auto [volume, closed] = VolumeOf(SurfaceOf(plan, level));
+        EXPECT_TRUE(closed);
+        // The same space as DensityAt has
+        double counted = 0.0;
+        constexpr double kStep = 0.37;
+        for (double x = -5.0; x < 65.0; x += kStep) {
+            for (double y = -5.0; y < 25.0; y += kStep) {
+                for (double z = -5.0; z < 15.0; z += kStep) {
+                    counted += plan.DensityAt({x, y, z}, 0.15) >= plan.densities[level - 1] ? kStep * kStep * kStep : 0.0;
+                }
+            }
+        }
+        EXPECT_NEAR(volume, counted, 0.03 * counted);
+    }
+}
+
+TEST(InfillPlanTest, LevelsSurviveTheDocument) {
+    auto plan = EmptyPlan({{0.0, 0.0, 0.0}, {30.0, 20.0, 10.0}}, 0.2, 0.7);
+    Reinforce(plan, {{{10.0, 10.0, 5.0}, 4.0, 0.2, 10.0, 1.0}}, 0.2, 0.5);
+    auto read = plan;
+    read.levels.clear();
+    ASSERT_TRUE(LevelsFromText(read, LevelsToText(plan)));
+    EXPECT_TRUE(read == plan);
+    for (const char* text : {"", "5x1", "x", "999999999999999999999x1", "7x99", "1x0 1x0"}) {
+        EXPECT_FALSE(LevelsFromText(read, text)) << text;
     }
 }
 

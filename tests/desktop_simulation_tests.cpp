@@ -164,6 +164,58 @@ TEST_F(DesktopSimulationTest, APrintedPartHasItsOwnPanelRowAndResult) {
     EXPECT_EQ(Row("3D printed, 20 % infill"), nullptr);
 }
 
+TEST_F(DesktopSimulationTest, APrintedPartGetsABetterDirectionMoreInfillAndAFileForTheSlicer) {
+    MakeBar();
+    Click(QStringLiteral("printDirectionButton"));
+    EXPECT_FALSE(Error().empty()); // Not printed yet
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        choice->setCurrentIndex(choice->findText(QStringLiteral("My own values")));
+        Accept(panel, {{"youngModulus", 2500.0}, {"poissonRatio", 0.35}, {"density", 1240.0}, {"yieldStrength", 50.0}});
+    });
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) { Accept(panel, {{"printUp", 0}, {"infill", 15.0}}); });
+    Click(QStringLiteral("printDirectionButton"));
+    EXPECT_FALSE(Error().empty()); // Not solved yet
+
+    const QTemporaryDir folder;
+    const QString file = folder.filePath(QStringLiteral("part.3mf"));
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        QTimer::singleShot(0, [&]() {
+            auto* chooser = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(chooser, nullptr);
+            chooser->selectFile(file);
+            QMetaObject::invokeMethod(chooser, "accept");
+        });
+        Accept(*panel, {{"slicer", 1}});
+    });
+    Click(QStringLiteral("slicerFileButton"));
+    EXPECT_GT(QFileInfo(file).size(), 500) << Error();
+
+    if (!spark3d::simulation::SolverIsInstalled()) {
+        GTEST_SKIP() << "CalculiX is not installed";
+    }
+    Click(QStringLiteral("solveButton"));
+    ClickAndUse(QStringLiteral("printDirectionButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("printDirection"));
+        EXPECT_EQ(choice->count(), 6);
+        EXPECT_TRUE(choice->itemText(5).contains("X up")) << choice->itemText(5).toStdString(); // The layers would be torn apart.
+        Accept(panel, {});
+    });
+    ClickAndUse(QStringLiteral("reinforceButton"), [&](QDialog& panel) { 
+        panel.findChild<QCheckBox*>(QStringLiteral("thickerWalls"))->setChecked(false);
+        Accept(panel, {{"safety", 3.0}, {"densest", 60.0}});
+    });
+    EXPECT_NE(Row("3D printed, 15 % infill and more"), nullptr) << status << Error();
+    ASSERT_NE(Row("Results"), nullptr);
+    ClickAndUse(QStringLiteral("studyPrintingButton"), [&](QDialog& panel) {
+        panel.findChild<QCheckBox*>(QStringLiteral("keepDenser"))->setChecked(false);
+        Accept(panel, {});
+    });
+    EXPECT_NE(Row("3D printed, 15 % infill"), nullptr);
+}
+
 TEST_F(DesktopSimulationTest, PanelsRefuseWhatCannotWork) {
     ClickAndAccept(QStringLiteral("newStudyButton"));
     Select(Face(body, up));
