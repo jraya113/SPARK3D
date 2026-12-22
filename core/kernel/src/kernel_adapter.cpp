@@ -2,6 +2,7 @@
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
+#include "mass_properties.hpp"
 #include "shape_impl.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -1987,9 +1988,7 @@ Result<double> KernelAdapter::ComputeVolume(const Shape& shape) {
         return Result<double>::Failure("ComputeVolume: shape is null");
     }
     try {
-        GProp_GProps props;
-        BRepGProp::VolumeProperties(UnwrapShape(shape), props);
-        return Result<double>::Success(props.Mass());
+        return Result<double>::Success(VolumeProperties(UnwrapShape(shape)).Mass());
     } catch (const Standard_Failure& ex) {
         return Result<double>::Failure(FormatFailure("ComputeVolume", ex));
     }
@@ -2000,9 +1999,7 @@ Result<double> KernelAdapter::ComputeSurfaceArea(const Shape& shape) {
         return Result<double>::Failure("ComputeSurfaceArea: shape is null");
     }
     try {
-        GProp_GProps props;
-        BRepGProp::SurfaceProperties(UnwrapShape(shape), props);
-        return Result<double>::Success(props.Mass());
+        return Result<double>::Success(SurfaceProperties(UnwrapShape(shape)).Mass());
     } catch (const Standard_Failure& ex) {
         return Result<double>::Failure(FormatFailure("ComputeSurfaceArea", ex));
     }
