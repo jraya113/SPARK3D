@@ -148,7 +148,7 @@ TEST(ManualTest, LinksAndPicturesInTheTextExist) {
         const QString target = it.next().captured(1);
         if (target.startsWith(QLatin1Char('#'))) {
             EXPECT_NE(Manual::Instance().Find(target.sliced(1)), nullptr) << target.toStdString();
-        } else {
+        } else if (!target.startsWith(QStringLiteral("https://"))) { // The browser opens those
             EXPECT_TRUE(QFile::exists(QStringLiteral(":/spark3d/ui/help/") + target)) << target.toStdString();
         }
     }

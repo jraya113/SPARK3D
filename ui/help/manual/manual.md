@@ -12,6 +12,7 @@ All lengths are in millimetres and all angles in degrees.
 
 1. Unpack the whole SPARK3D zip file into a folder. The program needs the files next to it.
 2. Open `SPARK3D.exe` in that folder.
+3. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the free [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for X64, then open SPARK3D again.
 
 SPARK3D opens with a sample block of 100 × 60 × 40 mm that you can practice on. It is not counted as unsaved work.
 

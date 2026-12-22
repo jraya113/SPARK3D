@@ -6,6 +6,7 @@
 
 #include <QAbstractTextDocumentLayout>
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QLineEdit>
 #include <QPalette>
 #include <QPixmap>
@@ -115,7 +116,13 @@ ManualWindow::ManualWindow() {
             [this](const QTreeWidgetItem* item) { GoTo(item->data(0, Qt::UserRole).toString()); });
     connect(contents_, &QTreeWidget::itemActivated, this,
             [this](const QTreeWidgetItem* item) { GoTo(item->data(0, Qt::UserRole).toString()); });
-    connect(text_, &QTextBrowser::anchorClicked, this, [this](const QUrl& link) { GoTo(link.fragment()); });
+    connect(text_, &QTextBrowser::anchorClicked, this, [this](const QUrl& link) {
+        if (link.scheme() == QLatin1String("https")) {
+            QDesktopServices::openUrl(link);
+        } else {
+            GoTo(link.fragment());
+        }
+    });
 
     UpdateColors();
 }
