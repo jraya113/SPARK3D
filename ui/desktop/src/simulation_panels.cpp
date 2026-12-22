@@ -1,9 +1,12 @@
+#include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
 #include "simulation.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
+#include <QAbstractItemView>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCompleter>
 #include <QLabel>
 #include <QLineEdit>
 #include <QToolButton>
@@ -24,6 +27,34 @@ using viewport::SelectionInfo;
 using viewport::SelectionKind;
 
 namespace {
+
+/// The values of a material that the user can type.
+struct OpenValues {
+    bool young = false;
+    bool poisson = false;
+    bool density = false;
+    bool yield = false;
+    bool conductivity = false;
+    bool expansion = false;
+};
+
+OpenValues MissingValues(const materials::Material& known) {
+    return {!known.youngsModulus, !known.poissonRatio, false, simulation::FromLibrary(known).yieldMPa == 0.0,
+            !known.conductivity,  !known.expansion};
+}
+
+/// True for this material of the library, also when the user typed the values that it lacks.
+bool IsFrom(const simulation::Material& used, const materials::Material& known) {
+    auto expected = simulation::FromLibrary(known);
+    const auto missing = MissingValues(known);
+    const auto allow = [](bool typed, double& value, double have) { value = typed ? have : value; };
+    allow(missing.young, expected.youngMPa, used.youngMPa);
+    allow(missing.poisson, expected.poisson, used.poisson);
+    allow(missing.yield, expected.yieldMPa, used.yieldMPa);
+    allow(missing.conductivity, expected.conductivityWmK, used.conductivityWmK);
+    allow(missing.expansion, expected.expansionPerK, used.expansionPerK);
+    return expected == used;
+}
 
 constexpr double kLargest = 1.0e9;
 constexpr std::array kStudyKinds{StudyKind::Stress, StudyKind::Vibration,  StudyKind::Buckling,
@@ -216,8 +247,10 @@ void Simulation::OnNewStudy() {
     Study study;
     study.id = book.nextId;
     study.name = FreshName(book.studies, "Study");
-    const auto* material = simulation::FindMaterial(workspace_.activeMaterialName_.toStdString());
-    study.material = material ? *material : simulation::MaterialLibrary().front();
+    // Generic stands for a material that nobody chose yet. It has no stiffness.
+    const auto* steel = materials::Find("Steel, Mild");
+    const bool chosen = workspace_.activeMaterialName_ != QLatin1String("Generic");
+    study.material = simulation::FromLibrary(steel && !chosen ? *steel : workspace_.activeMaterial_);
     if (StudyPanel(study, true)) {
         const QString message = tr("Started %1 with the material %2. Add supports and loads, then press Simulate.")
                                     .arg(Text(study.name), Text(study.material.name));
@@ -280,20 +313,21 @@ void Simulation::OnMaterial() {
     }
     auto& m = study->material;
     ParameterDialog panel(tr("Study Material"), &workspace_);
+    std::vector<materials::Material> known = OwnMaterials();
+    known.insert(known.end(), materials::Library().begin(), materials::Library().end());
     QStringList names;
-    int current = 0;
-    for (const auto& known : simulation::MaterialLibrary()) {
-        if (known == m) {
-            current = static_cast<int>(names.size());
-        }
-        names << Text(known.name);
+    for (const auto& material : known) {
+        names << Text(material.name);
     }
     names << tr("My own values");
-    if (names.at(current) != Text(m.name) || simulation::MaterialLibrary().at(static_cast<std::size_t>(current)) != m) {
-        current = static_cast<int>(names.size()) - 1;
-    }
+    const auto used = std::find_if(known.begin(), known.end(), [&m](const auto& material) { return IsFrom(m, material); });
     auto* choice = panel.AddChoice(QStringLiteral("studyMaterial"), tr("Material:"), names);
-    choice->setCurrentIndex(current);
+    choice->setCurrentIndex(static_cast<int>(used - known.begin()));
+    choice->setEditable(true); // To search in the list
+    choice->setInsertPolicy(QComboBox::NoInsert);
+    choice->completer()->setCompletionMode(QCompleter::PopupCompletion);
+    choice->completer()->setFilterMode(Qt::MatchContains);
+    choice->completer()->popup()->setMinimumWidth(320); // The names are longer than the field
     auto* name = panel.AddText(QStringLiteral("materialName"), tr("Name:"), Text(m.name));
     auto* young = panel.AddNumber(QStringLiteral("youngModulus"), tr("Stiffness (Young):"), tr(" MPa"), m.youngMPa, 0.0, 1.0e8, 2);
     auto* poisson = panel.AddNumber(QStringLiteral("poissonRatio"), tr("Poisson's ratio:"), {}, m.poisson, 0.0, 0.499, 3);
@@ -301,35 +335,79 @@ void Simulation::OnMaterial() {
     auto* yield = panel.AddNumber(QStringLiteral("yieldStrength"), tr("Strength (yield):"), tr(" MPa"), m.yieldMPa, 0.0, 1.0e6, 2);
     auto* conductivity = panel.AddNumber(QStringLiteral("conductivity"), tr("Heat conduction:"), tr(" W/(m K)"), m.conductivityWmK, 0.0, 1.0e5, 3);
     auto* expansion = panel.AddNumber(QStringLiteral("expansion"), tr("Growth per million K:"), {}, m.expansionPerK * 1.0e6, -1000.0, 1000.0, 3);
+    auto* note = panel.AddNote(QStringLiteral("materialNote"));
     const auto own = [&]() { return choice->currentIndex() == names.size() - 1; };
-    const auto fill = [&]() {
-        if (!own()) {
-            const auto& known = simulation::MaterialLibrary().at(static_cast<std::size_t>(choice->currentIndex()));
-            name->setText(Text(known.name));
-            young->setValue(known.youngMPa);
-            poisson->setValue(known.poisson);
-            density->setValue(known.densityKgM3);
-            yield->setValue(known.yieldMPa);
-            conductivity->setValue(known.conductivityWmK);
-            expansion->setValue(known.expansionPerK * 1.0e6);
+    const auto picked = [&]() -> const materials::Material& { return known.at(static_cast<std::size_t>(choice->currentIndex())); };
+    // Values that the library does not have stay open for typing.
+    const auto show = [&]() {
+        const auto open = own() ? OpenValues{true, true, true, true, true, true} : MissingValues(picked());
+        name->setEnabled(own());
+        young->setEnabled(open.young);
+        poisson->setEnabled(open.poisson);
+        density->setEnabled(open.density);
+        yield->setEnabled(open.yield);
+        conductivity->setEnabled(open.conductivity);
+        expansion->setEnabled(open.expansion);
+        QStringList text;
+        if (!own() && (picked().category == "Wood" || picked().category == "Timber and Panels" || picked().category == "Composite")) {
+            text << tr("Calculated as equally stiff in all directions, but it is weaker across the grain or the fibers.");
         }
-        for (QWidget* input : std::initializer_list<QWidget*>{name, young, poisson, density, yield, conductivity, expansion}) {
-            input->setEnabled(own());
+        if (!own() && (open.young || open.poisson || open.yield || open.conductivity || open.expansion)) {
+            text << tr("The fields that you can fill in have no known value. 0 means not known.");
         }
+        if (!own() && open.poisson) {
+            text << tr("Without one, Poisson's ratio is taken as 0.3.");
+        }
+        note->setText(text.join(QLatin1Char(' ')));
+        note->setVisible(!text.isEmpty());
     };
-    connect(choice, &QComboBox::currentIndexChanged, &panel, fill);
-    fill();
+    show();
+    connect(choice, &QComboBox::currentIndexChanged, &panel, [&]() {
+        if (choice->currentIndex() < 0) {
+            return;
+        }
+        if (!own()) {
+            const auto values = simulation::FromLibrary(picked());
+            name->setText(Text(values.name));
+            young->setValue(values.youngMPa);
+            poisson->setValue(values.poisson);
+            density->setValue(values.densityKgM3);
+            yield->setValue(values.yieldMPa);
+            conductivity->setValue(values.conductivityWmK);
+            expansion->setValue(values.expansionPerK * 1.0e6);
+        }
+        show();
+    });
+    panel.SetCheck([&]() {
+        const QString typed = choice->currentText().trimmed();
+        if (typed == choice->itemText(choice->currentIndex())) {
+            return QString();
+        }
+        const int found = choice->findText(typed, Qt::MatchFixedString);
+        if (found < 0) {
+            return tr("There is no material with the name %1. Choose one from the list.").arg(typed);
+        }
+        choice->setCurrentIndex(found);
+        return QString();
+    });
     if (!panel.Run()) {
         EndPanel();
         return;
     }
+    const auto open = own() ? OpenValues{true, true, true, true, true, true} : MissingValues(picked());
     if (own()) {
         const QString typed = name->text().trimmed();
-        m = {typed.isEmpty() ? tr("My own values").toStdString() : typed.toStdString(), young->value(), poisson->value(), density->value(),
-             yield->value(), conductivity->value(), expansion->value() * 1.0e-6};
+        m.name = typed.isEmpty() ? tr("My own values").toStdString() : typed.toStdString();
     } else {
-        m = simulation::MaterialLibrary().at(static_cast<std::size_t>(choice->currentIndex()));
+        m = simulation::FromLibrary(picked()); // With all digits
     }
+    const auto take = [](bool typed, double& value, double entered) { value = typed ? entered : value; };
+    take(open.young, m.youngMPa, young->value());
+    take(open.poisson, m.poisson, poisson->value());
+    take(open.density, m.densityKgM3, density->value());
+    take(open.yield, m.yieldMPa, yield->value());
+    take(open.conductivity, m.conductivityWmK, conductivity->value());
+    take(open.expansion, m.expansionPerK, expansion->value() * 1.0e-6);
     const QString message = tr("The study uses %1.").arg(Text(m.name));
     EndPanel();
     Store(std::move(*study), 0, message);

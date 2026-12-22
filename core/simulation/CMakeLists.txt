@@ -15,6 +15,7 @@ target_link_libraries(spark3d_simulation
     PUBLIC
         spark3d_compile_options
         spark3d::kernel
+        spark3d::materials
     PRIVATE
         nlohmann_json::nlohmann_json
 )

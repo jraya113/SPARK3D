@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/materials/material_library.hpp"
 
 #include <array>
 #include <optional>
@@ -23,9 +24,10 @@ struct Material {
     friend bool operator==(const Material&, const Material&) = default;
 };
 
-/// Common materials with typical values at room temperature.
-[[nodiscard]] const std::vector<Material>& MaterialLibrary();
-[[nodiscard]] const Material* FindMaterial(std::string_view name);
+/// The values of a material of the library or of the user. One that is not known is 0, except that
+/// Poisson's ratio is then 0.3. The strength is the one in tension where the material breaks
+/// before it yields.
+[[nodiscard]] Material FromLibrary(const materials::Material& known);
 
 /// A liquid or a gas in a flow study.
 struct Fluid {

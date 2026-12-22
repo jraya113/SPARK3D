@@ -1466,9 +1466,15 @@ Removes the study from the document. Undo brings it back.
 
 Sets how stiff, strong and heavy the body is, and how it carries heat.
 
-Choose a material from the list, or **My own values** to type the numbers from a data sheet.
+A new study takes the [material of the document](#materialChoice). If none was chosen yet, it takes mild steel.
 
-The list has typical values. The real strength depends on the exact alloy and its treatment.
+Choose another one from the list, or click in the field and type a part of its name. The list has your own materials and all of the [Materials](#materialsButton) window. **My own values** takes the numbers from a data sheet.
+
+Some values are not known for every material. Those fields stay open, so that you can type them. SPARK3D says so if a study needs a value that is missing: stiffness for stress, vibration and buckling, heat conduction for temperatures, and growth for thermal stress.
+
+The strength of materials that break before they yield, such as glass and gray cast iron, is their tensile strength.
+
+The values are typical ones. The real strength depends on the exact alloy and its treatment. Wood, timber and composites are calculated as equally stiff in all directions, with the stiffness along the grain, so check them with care.
 
 #### Fixed {#fixedSupportButton icon=support-fixed}
 

@@ -160,9 +160,20 @@ TEST_F(DesktopSimulationTest, StudiesAreSavedInTheDocument) {
 
 TEST_F(DesktopSimulationTest, MaterialFromTheListOrFromADataSheet) {
     ClickAndAccept(QStringLiteral("newStudyButton"));
-    const int own = static_cast<int>(spark3d::simulation::MaterialLibrary().size());
-    ClickAndAccept(QStringLiteral("studyMaterialButton"), {{"studyMaterial", 1}});
-    EXPECT_NE(Row(spark3d::simulation::MaterialLibrary().at(1).name), nullptr);
+    EXPECT_NE(Row("Steel, Mild (A36)"), nullptr) << "a document without a material starts with steel";
+    int own = 0;
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        EXPECT_EQ(choice->currentText(), "Steel, Mild (A36)");
+        own = choice->count() - 1;
+        EXPECT_GT(own, 600);
+        choice->setEditText(QStringLiteral("no such material"));
+        panel.accept();
+        EXPECT_EQ(panel.result(), 0) << "still open";
+        choice->setEditText(QStringLiteral("aluminum 6061-t6"));
+        panel.accept();
+    });
+    EXPECT_NE(Row("Aluminum 6061-T6"), nullptr);
     ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
         panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"))->setCurrentIndex(own);
         panel.findChild<QLineEdit*>(QStringLiteral("materialName"))->setText(QStringLiteral("Test Alloy"));
@@ -172,6 +183,20 @@ TEST_F(DesktopSimulationTest, MaterialFromTheListOrFromADataSheet) {
     ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
         EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"))->currentIndex(), own);
         EXPECT_DOUBLE_EQ(panel.findChild<QDoubleSpinBox*>(QStringLiteral("youngModulus"))->value(), 123456.0);
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopSimulationTest, ValuesThatTheLibraryLacksCanBeTyped) {
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("youngModulus"))->isEnabled());
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("conductivity"))->isEnabled());
+        Accept(panel, {{"conductivity", 50.0}});
+    });
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"))->currentText(), "Steel, Mild (A36)");
+        EXPECT_DOUBLE_EQ(panel.findChild<QDoubleSpinBox*>(QStringLiteral("conductivity"))->value(), 50.0);
         panel.reject();
     });
 }

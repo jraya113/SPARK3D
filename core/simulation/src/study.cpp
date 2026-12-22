@@ -253,6 +253,11 @@ std::string MissingInFlow(const Study& study) {
     return {};
 }
 
+std::string NotKnown(const Material& material, const char* value) {
+    return "The " + std::string(value) + " of " + (material.name.empty() ? "the material" : material.name) +
+           " is not known. Type it in Study Material, or choose another material";
+}
+
 } // namespace
 
 bool operator==(const Load& a, const Load& b) {
@@ -261,28 +266,19 @@ bool operator==(const Load& a, const Load& b) {
            a.along == b.along && same(a.direction, b.direction) && a.ambient == b.ambient;
 }
 
-const std::vector<Material>& MaterialLibrary() {
-    // Name, Young's modulus, Poisson's ratio, density, yield strength, conductivity, expansion.
-    // The strength of glass and gray cast iron is the one in tension, because they break before
-    // they yield.
-    static const std::vector<Material> kMaterials = {
-        {"Steel, Mild", 205000.0, 0.29, 7850.0, 250.0, 50.0, 12.0e-6},
-        {"Steel, Alloy 4140", 205000.0, 0.29, 7850.0, 655.0, 42.6, 12.3e-6},
-        {"Stainless Steel", 193000.0, 0.29, 8000.0, 215.0, 16.2, 17.2e-6},
-        {"Aluminum 6061", 68900.0, 0.33, 2700.0, 276.0, 167.0, 23.6e-6},
-        {"Aluminum 7075", 71700.0, 0.33, 2810.0, 503.0, 130.0, 23.4e-6},
-        {"Titanium Ti-6Al-4V", 113800.0, 0.342, 4430.0, 880.0, 6.7, 8.6e-6},
-        {"Cast Iron, Gray", 100000.0, 0.26, 7150.0, 200.0, 50.0, 10.5e-6},
-        {"Brass", 97000.0, 0.34, 8490.0, 310.0, 115.0, 20.5e-6},
-        {"Copper", 115000.0, 0.34, 8940.0, 69.0, 391.0, 16.9e-6},
-        {"ABS", 2300.0, 0.35, 1050.0, 41.0, 0.17, 90.0e-6},
-        {"Acetal", 2900.0, 0.35, 1410.0, 65.0, 0.31, 110.0e-6},
-        {"Nylon 6/6", 2900.0, 0.39, 1140.0, 80.0, 0.25, 80.0e-6},
-        {"PLA", 3500.0, 0.36, 1240.0, 50.0, 0.13, 68.0e-6},
-        {"Polycarbonate", 2380.0, 0.37, 1200.0, 62.0, 0.2, 68.0e-6},
-        {"Clear Glass", 70000.0, 0.22, 2500.0, 30.0, 1.0, 9.0e-6},
-    };
-    return kMaterials;
+Material FromLibrary(const materials::Material& known) {
+    static constexpr std::array kBreaksFirst{"Cast Iron", "Plastic",           "3D Printing", "Composite", "Glass",
+                                             "Ceramic",   "Timber and Panels", "Wood",        "Concrete",  "Stone"};
+    const bool breaks = std::find(kBreaksFirst.begin(), kBreaksFirst.end(), known.category) != kBreaksFirst.end();
+    Material m;
+    m.name = known.name;
+    m.youngMPa = known.youngsModulus.value_or(0.0);
+    m.poisson = known.poissonRatio.value_or(m.poisson);
+    m.densityKgM3 = known.density;
+    m.yieldMPa = known.yieldStrength.value_or(breaks ? known.tensileStrength.value_or(0.0) : 0.0);
+    m.conductivityWmK = known.conductivity.value_or(0.0);
+    m.expansionPerK = known.expansion.value_or(0.0);
+    return m;
 }
 
 const std::vector<Fluid>& FluidLibrary() {
@@ -293,12 +289,6 @@ const std::vector<Fluid>& FluidLibrary() {
         {"Glycerin", 1261.0, 1410.0},     {"Hydraulic Oil ISO VG 46, 40 \u00B0C", 860.0, 39.6},
     };
     return kFluids;
-}
-
-const Material* FindMaterial(std::string_view name) {
-    const auto& all = MaterialLibrary();
-    const auto it = std::find_if(all.begin(), all.end(), [name](const Material& m) { return m.name == name; });
-    return it == all.end() ? nullptr : &*it;
 }
 
 Study* StudyBook::Active() {
@@ -468,16 +458,19 @@ std::string MissingInput(const Study& study) {
         return MissingInFlow(study);
     }
     if (moves && !(m.youngMPa > 0.0)) {
-        return "The material needs a stiffness (Young's modulus)";
+        return NotKnown(m, "stiffness (Young's modulus)");
     }
     if (moves && !(m.poisson >= 0.0 && m.poisson < 0.5)) {
         return "Poisson's ratio of the material must be from 0 to less than 0.5";
     }
     if (warm && !(m.conductivityWmK > 0.0)) {
-        return "The material needs a thermal conductivity";
+        return NotKnown(m, "thermal conductivity");
     }
     if ((study.kind == StudyKind::Vibration || Any(study, {LoadKind::Gravity, LoadKind::Spin})) && !(m.densityKgM3 > 0.0)) {
-        return "The material needs a density";
+        return NotKnown(m, "density");
+    }
+    if ((study.kind == StudyKind::HeatStress || (moves && Any(study, {LoadKind::Warming}))) && m.expansionPerK == 0.0) {
+        return NotKnown(m, "thermal expansion");
     }
     if (warm && !Any(study, {LoadKind::Temperature, LoadKind::Convection})) {
         return "Give a face a temperature or a convection, so that the heat has somewhere to go";
