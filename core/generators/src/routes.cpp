@@ -533,15 +533,25 @@ double BundleDiameter(const std::vector<double>& diameters) {
     return diameters.size() == 1 ? diameters.front() : 1.2 * std::sqrt(squares);
 }
 
-std::vector<Vec3> HarnessEnds(const std::vector<FrameLine>& lines) {
+std::vector<RouteEnd> RouteEnds(const std::vector<FrameLine>& lines) {
     const Network net = Connect(lines);
-    std::vector<Vec3> ends;
+    std::vector<RouteEnd> ends;
     for (std::size_t n = 0; n < net.nodes.size(); ++n) {
         if (net.at[n].size() == 1) {
-            ends.push_back(net.nodes[n]);
+            const End& end = net.at[n].front();
+            const FrameLine& line = net.lines[end.line];
+            ends.push_back({net.nodes[n], Minus({}, net.Leaving(end)), line.arc ? 0.0 : Norm(Minus(line.to, line.from))});
         }
     }
     return ends;
+}
+
+std::vector<Vec3> HarnessEnds(const std::vector<FrameLine>& lines) {
+    std::vector<Vec3> places;
+    for (const auto& end : RouteEnds(lines)) {
+        places.push_back(end.at);
+    }
+    return places;
 }
 
 Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSpec& spec) {

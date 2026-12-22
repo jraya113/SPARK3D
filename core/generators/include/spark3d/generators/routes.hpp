@@ -42,6 +42,36 @@ struct PipeSpec {
     FlangeSize flange{};      // At the open ends, when it has bolts
 };
 
+/// A place where a route starts, such as an opening of a part, and the way out of the part there.
+struct RoutePort {
+    kernel::Vec3 at{};
+    kernel::Vec3 out{0.0, 0.0, 1.0};
+};
+
+/// Saved documents hold the numbers.
+enum class RouteStyle {
+    AlongAxes, // Only along x, y and z. Goes straight across where that leaves no room for the bends
+    Direct,
+};
+struct PortRouteSpec {
+    RouteStyle style = RouteStyle::AlongAxes;
+    double straight = 0.0; // Length straight out of each place, before the first bend. 0 finds one
+    double bendRadius = 40.0;
+};
+
+/// Lines that connect two places, or that connect places to the open ends of the `middle` lines.
+/// They come first, in the order of the places. They do not keep clear of parts in between.
+[[nodiscard]] kernel::Result<std::vector<FrameLine>> ConnectPorts(
+    const std::vector<RoutePort>& ports, const std::vector<FrameLine>& middle, const PortRouteSpec& spec);
+
+/// An open end of a route.
+struct RouteEnd {
+    kernel::Vec3 at{};
+    kernel::Vec3 out{};
+    double straight = 0.0; // Length of the line that ends there, 0 for an arc
+};
+[[nodiscard]] std::vector<RouteEnd> RouteEnds(const std::vector<FrameLine>& lines);
+
 struct PipePart {
     enum class Kind { Tube, Pipe, Elbow, Flange };
     Kind kind = Kind::Tube;

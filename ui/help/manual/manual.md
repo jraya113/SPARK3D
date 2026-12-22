@@ -1439,6 +1439,15 @@ Runs a bent tube, or welded pipes with elbows and flanges, along the lines of sk
 
 Corners are rounded by themselves, so draw them sharp. A line that ends on the side of another one makes a branch.
 
+To connect two parts, set **Along** to **From one part to another** and select where the pipe starts and ends under **Places**: the round edge of an opening, or a flat face. The pipe leaves each place straight and finds a way with few bends.
+
+- **Way** runs it along the axes of the model, or straight across.
+- **Straight ends** sets how far it goes before the first bend. With 0 it takes what the bends need.
+- **Reach into the parts** pushes both ends into the openings.
+- For a certain way, or for branches to more places, also draw it as a sketch between the parts and check that sketch. Each place joins the nearest open end.
+
+When a part moves in the assembly, the pipe follows as soon as you let go of the part. The pipe doesn't keep clear of parts that stand in its way.
+
 #### Harness {#harnessButton design.harness icon=harness}
 
 Runs a bundle of wires along the lines of sketches or the edges of a body, and gives the length of each wire.
@@ -1446,6 +1455,8 @@ Runs a bundle of wires along the lines of sketches or the edges of a body, and g
 1. Draw the route as lines and arcs, with a line for each branch.
 2. Set the number of **Wires**. Choose a wire in **Show wire**, then the ends it connects and its copper area. The ends are listed with their position.
 3. Set the **Thickness of the sleeve** and the **Extra length** that each wire needs for its connectors.
+
+A cable can also run from one part to another and follow them, in the same way as a [pipe](#pipeButton). The places you select are then the first ends in the list.
 
 The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire. Connectors are not added.
 

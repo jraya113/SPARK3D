@@ -344,12 +344,14 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::Pipe: {
         static const Names kNames{param::kKind, param::kSize, param::kOuterDiameter, param::kThickness,
-                                  param::kRadius, param::kFlanges};
+                                  param::kRadius, param::kFlanges, param::kRouteStyle,
+                                  param::kStraightEnd, param::kInsertion};
         return kNames;
     }
     case FeatureType::Harness: {
         static const Names kNames = [] {
-            Names names{param::kCount, param::kThickness, param::kFactor, param::kSlack};
+            Names names{param::kCount, param::kThickness, param::kFactor, param::kSlack, param::kRouteStyle,
+                        param::kStraightEnd, param::kInsertion};
             for (const auto& wire : {param::kWireFrom, param::kWireTo, param::kWireArea}) {
                 names.insert(names.end(), wire, wire + param::kMostWires);
             }

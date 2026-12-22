@@ -145,6 +145,10 @@ inline constexpr char kNotch[] = "notch"; // Cut off the inner corner, for the w
 // Pipes and cable harnesses. `kKind` is the PipeKind of a Pipe, and `kSize` the place in its list.
 inline constexpr char kFlanges[] = "flanges"; // 1 puts flanges on the open ends
 inline constexpr char kSlack[] = "slack";
+/// Of a route between the places in targetFaceIds, which can lie on different bodies.
+inline constexpr char kRouteStyle[] = "routeStyle";   // A generators::RouteStyle
+inline constexpr char kStraightEnd[] = "straightEnd"; // Straight length before the first bend. 0 finds one
+inline constexpr char kInsertion[] = "insertion";     // How far the ends reach into the places
 /// The wires of a harness. `kCount` says how many of them are used. Ends count from 0, in the
 /// order of generators::HarnessEnds.
 inline constexpr int kMostWires = 24;

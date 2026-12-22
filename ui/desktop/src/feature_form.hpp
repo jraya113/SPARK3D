@@ -144,7 +144,7 @@ private:
     void TrimMember();
     void EndCap();
     void Gusset();
-    /// The sketches or edges that a frame, pipe or cable follows.
+    /// The sketches or edges that a frame, pipe or cable follows, or the places that a pipe or cable connects.
     void RouteInputs();
     void Pipe();
     void Harness();

@@ -103,6 +103,26 @@ TEST_F(DesktopFrameTest, PipePanelOffersTubesAndStandardSizes) {
     EXPECT_EQ(Bodies(), 5U);
 }
 
+TEST_F(DesktopFrameTest, PipeConnectsTheSelectedFacesOfTwoBodies) {
+    const auto first = AddBox(50, 50, 50);
+    const auto second = AddBox(50, 50, 50, {300, 200, 0});
+    Select(Face(first, {1, 0, 0}));
+    ClickAndUse("pipeButton", [&](QDialog& panel) {
+        auto* source = panel.findChild<QComboBox*>("source");
+        EXPECT_EQ(source->currentIndex(), 2);
+        EXPECT_FALSE(panel.findChild<QComboBox*>("routeStyle")->isHidden());
+        Select(Face(second, {-1, 0, 0}), true);
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Pipe, 3);
+    EXPECT_EQ(Bodies(), 3U);
+    const auto pipe = session.ListFeatures().back();
+    EXPECT_EQ(pipe.targetFaceIds.size(), 2U);
+    EXPECT_TRUE(pipe.targetEdgeIds.empty());
+    EXPECT_NEAR(session.ListBodies()[2].bounds.min.x, 50.0, 1.0e-3);
+    EXPECT_NEAR(session.ListBodies()[2].bounds.max.x, 300.0, 1.0e-3);
+}
+
 TEST_F(DesktopFrameTest, HarnessPanelNamesTheEndsOfTheRoute) {
     AddSketch(Drawing().Chain({{0, 0}, {400, 0}, {400, 300}}, false));
     ClickAndUse("harnessButton", [&](QDialog& panel) {
