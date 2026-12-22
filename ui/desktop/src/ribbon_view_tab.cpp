@@ -22,7 +22,10 @@ void DesktopWorkspace::BuildManageTab() {
     ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
-            {{tr("Parameters"),
+            {{tr("Material"),
+              {MakeLargeButton(this, {QStringLiteral("materialsButton"), tr("Materials"), QStringLiteral("material"),
+                                      [this]() { OnShowMaterials(); }, tr("Every material with its physical properties")})}},
+             {tr("Parameters"),
               {MakeLargeButton(this, {QStringLiteral("parametersButton"), tr("Parameters"), QStringLiteral("parameters"),
                                       [this]() { OnShowParameterTable(); }, tr("Named values and formulas of the document")}),
                MakeLargeButton(this, {QStringLiteral("linkSheetButton"), tr("Link\nSpreadsheet"), QStringLiteral("parameter-sheet"),
@@ -32,9 +35,25 @@ void DesktopWorkspace::BuildManageTab() {
                                       [this]() { OnShowConfigurations(); }, tr("Several versions of the part in one document")})}},
              {tr("Automation"),
               {MakeLargeButton(this, {QStringLiteral("rulesButton"), tr("Rules"), QStringLiteral("rules"),
-                                      [this]() { OnShowRules(); }, tr("Set parameters and switch features by your own rules")})}},
+                                      [this]() { OnShowRules(); }, tr("Set parameters and switch features by your own rules")}),
+#ifdef SPARK3D_HAS_SCRIPTING
+               MakeLargeButton(this, {QStringLiteral("scriptsButton"), tr("Scripts"), QStringLiteral("script"),
+                                      [this]() { OnShowScripts(); }, tr("Build and change the part with your own scripts")}),
+#endif
+#ifdef SPARK3D_HAS_ASSISTANT
+               MakeLargeButton(this, {QStringLiteral("assistantButton"), tr("AI\nAssistant"), QStringLiteral("assistant"),
+                                      [this]() { OnShowAssistant(); }, tr("Let an AI assistant build and rebuild parts with you")}),
+#endif
+              }},
+             {tr("Import"),
+              {MakeLargeButton(this, {QStringLiteral("importButton"), tr("Import"), QStringLiteral("import-model"),
+                                      [this]() { OnImport(); }, tr("Adds the parts of a file to this document")}),
+               MakeLargeButton(this, {QStringLiteral("meshToSolidButton"), tr("Convert\nto Solid"), QStringLiteral("mesh-to-solid"),
+                                      [this]() { OnMeshToSolid(); }, tr("Makes a solid from an imported mesh")})}},
              {tr("Export"),
-              {MakeLargeButton(this, {QStringLiteral("exportStlButton"), tr("Export\nSTL"), QStringLiteral("export-stl"),
+              {MakeLargeButton(this, {QStringLiteral("exportButton"), tr("Export"), QStringLiteral("export"),
+                                      [this]() { OnExportModel(); }, tr("STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF")}),
+               MakeLargeButton(this, {QStringLiteral("exportStlButton"), tr("Export\nSTL"), QStringLiteral("export-stl"),
                                       [this]() { OnExportStl(); }, tr("For 3D printing")}),
                MakeLargeButton(this, {QStringLiteral("exportStepButton"), tr("Export\nSTEP"), QStringLiteral("export-step"),
                                       [this]() { OnExportStep(); }, tr("For other CAD software")})}}}),
@@ -50,13 +69,26 @@ void DesktopWorkspace::BuildViewTab() {
             }
         };
     };
-    const auto projection = [this](bool perspective) {
-        return [this, perspective]() {
-            if (viewport_) {
-                viewport_->SetPerspective(perspective);
-            }
-        };
-    };
+    const auto projection = [this](Projection kind) { return [this, kind]() { SetProjection(kind); }; };
+    auto* projections = MakeSmallButtons(
+        this, {{QStringLiteral("orthographicButton"), tr("Orthographic"), QStringLiteral("orthographic"),
+                projection(Projection::Orthographic), tr("Parallel edges stay parallel")},
+               {QStringLiteral("perspectiveButton"), tr("Perspective"), QStringLiteral("perspective"),
+                projection(Projection::Perspective), tr("Far parts look smaller")},
+               {QStringLiteral("perspectiveOrthoFacesButton"), tr("Perspective with Ortho Faces"),
+                QStringLiteral("perspective-ortho-faces"), projection(Projection::PerspectiveOrthoFaces),
+                tr("Perspective, but flat when you look squarely at a side of the view cube")}});
+    for (auto* button : projections->findChildren<QToolButton*>()) {
+        button->setCheckable(true);
+    }
+    auto* cube = MakeLargeButton(this, {QStringLiteral("viewCubeButton"), tr("View\nCube"), QStringLiteral("iso-view"),
+                                        [this]() {
+                                            auto options = viewOptions_;
+                                            options.showCube = !options.showCube;
+                                            ChangeViewOptions(options);
+                                        },
+                                        tr("Shows or hides the cube that turns the view")});
+    cube->setCheckable(true);
     const auto theme = [this](bool dark) {
         return [this, dark]() {
             Settings().setValue(QStringLiteral("darkTheme"), dark);
@@ -89,11 +121,7 @@ void DesktopWorkspace::BuildViewTab() {
                    this, {{QStringLiteral("shadedEdgesButton"), tr("Shaded with Edges"), QStringLiteral("shaded-edges"), display(viewport::DisplayMode::ShadedWithEdges), {}},
                           {QStringLiteral("shadedButton"), tr("Shaded"), QStringLiteral("shaded"), display(viewport::DisplayMode::Shaded), {}},
                           {QStringLiteral("wireframeButton"), tr("Wireframe"), QStringLiteral("wireframe"), display(viewport::DisplayMode::Wireframe), {}}}),
-               MakeSmallButtons(
-                   this, {{QStringLiteral("orthographicButton"), tr("Orthographic"), QStringLiteral("orthographic"),
-                           projection(false), tr("Parallel edges stay parallel")},
-                          {QStringLiteral("perspectiveButton"), tr("Perspective"), QStringLiteral("perspective"),
-                           projection(true), tr("Far parts look smaller")}}),
+               projections,
                large(CommandItem("sectionButton", tr("Section\nView"), "tools.section",
                                  tr("Cuts the picture of the model open at a plane. Again shows it whole"))),
                large({QStringLiteral("appearanceButton"), tr("Appearance"), QStringLiteral("appearance"),
@@ -104,12 +132,14 @@ void DesktopWorkspace::BuildViewTab() {
                MakeSmallButtons(this, {CommandItem("lookAtButton", tr("Look At"), "view.look_at",
                                                    tr("Turns the selected flat face to the front")),
                                        CommandItem("previousViewButton", tr("Previous"), "view.previous"),
-                                       CommandItem("zoomWindowButton", tr("Zoom Window"), "view.zoom_window")})}},
+                                       CommandItem("zoomWindowButton", tr("Zoom Window"), "view.zoom_window")}),
+               cube}},
              {tr("Theme"),
               {MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(false), {}},
                                        {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(true), {}}})}},
              {tr("Options"), {reverse}}}),
         tr("View"));
+    UpdateViewButtons();
 }
 
 void DesktopWorkspace::OnShowAppearanceStudio() {
@@ -118,14 +148,10 @@ void DesktopWorkspace::OnShowAppearanceStudio() {
     dlg.setWindowTitle(tr("PBR Visualization Studio (%1)").arg(activeMaterialName_));
     auto* form = new QFormLayout(&dlg);
     auto* combo = new QComboBox(&dlg);
-    const auto& catalog = MaterialCatalog();
-    const int matIdx = materialCombo_ ? materialCombo_->currentIndex() : 0;
-    const auto& mat = catalog[(matIdx >= 0 && matIdx < static_cast<int>(catalog.size()))
-                                  ? static_cast<std::size_t>(matIdx)
-                                  : 0u];
-    for (const auto& opt : mat.allowedAppearances) {
-        combo->addItem(QString::fromLatin1(opt.label), QString::fromLatin1(opt.id));
+    for (const auto& option : AppearancesFor(activeMaterial_)) {
+        combo->addItem(option.label, option.id);
     }
+    combo->setCurrentIndex(qMax(0, combo->findData(activeAppearanceId_)));
     form->addRow(tr("Material:"), new QLabel(activeMaterialName_, &dlg));
     form->addRow(tr("Compatible Appearance:"), combo);
     auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
@@ -170,44 +196,6 @@ void DesktopWorkspace::OnShowShortcuts() {
     dlg.exec();
 }
 
-void DesktopWorkspace::OnMaterialChanged(int index) {
-    const auto& catalog = MaterialCatalog();
-    if (index < 0 || index >= static_cast<int>(catalog.size())) {
-        return;
-    }
-    const auto& mat = catalog[static_cast<std::size_t>(index)];
-    activeMaterialName_ = QString::fromLatin1(mat.name);
-    activeMaterialDensityKgM3_ = mat.densityKgM3;
-    activeAppearanceId_ = QString::fromLatin1(mat.defaultAppearanceId);
-
-    if (appearanceCombo_) {
-        appearanceCombo_->blockSignals(true);
-        appearanceCombo_->clear();
-        int defaultIdx = 0;
-        for (std::size_t i = 0; i < mat.allowedAppearances.size(); ++i) {
-            const auto& opt = mat.allowedAppearances[i];
-            appearanceCombo_->addItem(QString::fromLatin1(opt.label), QString::fromLatin1(opt.id));
-            if (activeAppearanceId_ == QLatin1String(opt.id)) {
-                defaultIdx = static_cast<int>(i);
-            }
-        }
-        appearanceCombo_->setCurrentIndex(defaultIdx);
-        appearanceCombo_->blockSignals(false);
-    }
-
-    if (viewport_) {
-        viewport_->ApplyAppearancePreset(activeAppearanceId_.toStdString());
-    }
-    if (activeDocTab_) {
-        UpdateDocumentTitle(); // Not while the window is being built
-        RefreshDrawing();
-    }
-    emit StatusMessage(tr("Material: %1 (%2 kg/m³) — Appearance: %3")
-                           .arg(activeMaterialName_)
-                           .arg(activeMaterialDensityKgM3_, 0, 'f', 0)
-                           .arg(appearanceCombo_ ? appearanceCombo_->currentText() : activeAppearanceId_));
-}
-
 void DesktopWorkspace::OnAppearanceChanged(int index) {
     if (!appearanceCombo_ || index < 0 || index >= appearanceCombo_->count()) {
         return;
@@ -221,6 +209,7 @@ void DesktopWorkspace::OnAppearanceChanged(int index) {
         viewport_->ApplyAppearancePreset(presetId.toStdString());
     }
     UpdateDocumentTitle();
+    RefreshRender();
     emit StatusMessage(tr("Appearance: %1 (Material: %2)")
                            .arg(appearanceCombo_->currentText(), activeMaterialName_));
 }

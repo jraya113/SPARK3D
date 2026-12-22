@@ -1,5 +1,6 @@
 #include "spark3d/drawing/view_geometry.hpp"
 
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "vec.hpp"
 
@@ -769,7 +770,9 @@ Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotat
     : impl_(std::make_unique<Impl>()) {
     impl_->annotations = std::move(annotations);
     for (auto& body : bodies) {
-        const TopoDS_Shape& shape = kernel::OcctShape(body.shape);
+        // A mesh has no edges to draw, and cutting it for a section would fail.
+        const kernel::Shape drawn = kernel::WithoutMeshes(body.shape);
+        const TopoDS_Shape& shape = kernel::OcctShape(drawn);
         if (!shape.IsNull()) {
             // Working out hidden lines writes to the shape. A copy keeps the order of the edges.
             impl_->bodies.push_back({std::move(body.id), BRepBuilderAPI_Copy(shape).Shape(), std::move(body.edgeIds)});

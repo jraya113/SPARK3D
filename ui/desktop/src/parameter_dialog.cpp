@@ -34,6 +34,7 @@ namespace {
 constexpr int kMargin = 10; // Between the panel and the edge of the view
 constexpr int kWidth = 290;
 constexpr int kListRows = 5;
+constexpr int kLeastInputs = 80; // Height of the inputs in a very low window
 
 struct PanelState {
     QPointer<ParameterDialog> open;
@@ -94,7 +95,7 @@ std::vector<std::string> PickField::Ids(viewport::SelectionKind kind) const {
 }
 
 ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
-    : QDialog(State().host ? State().host.data() : parent) {
+    : QDialog(HostOr(parent)) {
     setObjectName(QStringLiteral("commandPanel"));
     setWindowTitle(title);
     setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
@@ -124,24 +125,26 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     headerRow->addWidget(close);
     column->addWidget(header_);
 
+    // The inputs scroll when the panel would be taller than the view. The buttons stay in sight.
     scroll_ = new QScrollArea(this);
+    scroll_->setObjectName(QStringLiteral("panelScroll"));
     scroll_->setFrameShape(QFrame::NoFrame);
-    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll_->setWidgetResizable(true);
+    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll_->setFocusPolicy(Qt::NoFocus);
-    auto* sections = new QWidget(scroll_);
-    auto* sectionColumn = new QVBoxLayout(sections);
-    sectionColumn->setContentsMargins(0, 0, 0, 0);
-    sectionColumn->setSpacing(0);
+    scroll_->setFixedHeight(0);
+    auto* inputs = new QWidget(scroll_);
+    inputs->setObjectName(QStringLiteral("panelInputs"));
+    auto* inputColumn = new QVBoxLayout(inputs);
+    inputColumn->setContentsMargins(0, 0, 0, 0);
+    inputColumn->setSpacing(0);
     for (auto*& slot : slots_) {
-        slot = new QWidget(sections);
+        slot = new QWidget(inputs);
         slot->hide();
-        sectionColumn->addWidget(slot);
+        inputColumn->addWidget(slot);
     }
-    sectionColumn->addStretch(1);
-    scroll_->setWidget(sections);
-    scroll_->viewport()->setAutoFillBackground(false);
-    sections->setAutoFillBackground(false);
+    inputColumn->addStretch(1);
+    scroll_->setWidget(inputs);
     column->addWidget(scroll_);
 
     column->addStretch(1);
@@ -516,6 +519,12 @@ bool ParameterDialog::Run() {
         Activate(next == fields_.end() ? nullptr : next->get());
     }
     parentWidget()->installEventFilter(this);
+    for (auto* input : scroll_->widget()->findChildren<QWidget*>()) {
+        if (qobject_cast<QAbstractSpinBox*>(input) || qobject_cast<QComboBox*>(input)) {
+            input->setFocusPolicy(Qt::StrongFocus); // The wheel alone gives no focus.
+            input->installEventFilter(this);
+        }
+    }
     show();
     PlaceInHost();
     raise();
@@ -542,20 +551,25 @@ void ParameterDialog::PlaceInHost() {
     if (const auto* window = qobject_cast<QMainWindow*>(parentWidget()); window && window->centralWidget()) {
         area = window->centralWidget()->geometry(); // Over the 3D view, not over the ribbon
     }
-    // Long labels wrap, so the height follows from the width.
-    const auto fit = [](QLayout* layout, int width) {
-        layout->activate();
-        const int wrapped = layout->totalHeightForWidth(width);
-        return wrapped > 0 ? wrapped : layout->totalSizeHint().height();
-    };
-    const int inside = fit(scroll_->widget()->layout(), kWidth - 2);
-    scroll_->setFixedHeight(inside);
-    int height = fit(layout(), kWidth);
-    if (const int excess = height - (area.height() - 2 * kMargin); excess > 0) {
-        scroll_->setFixedHeight(std::max(inside - excess, 4 * fontMetrics().height()));
-        height = fit(layout(), kWidth);
+    for (std::size_t i = 0; i < forms_.size(); ++i) {
+        const auto* form = forms_[i];
+        bool used = false;
+        for (int row = 0; form && !used && row < form->rowCount(); ++row) {
+            used = form->isRowVisible(row);
+        }
+        slots_[i]->setVisible(used); // No heading over nothing
     }
-    resize(kWidth, height);
+    // Long labels wrap, so the height follows from the width.
+    const auto heightOf = [](QLayout* column, int width) {
+        column->activate();
+        const int wrapped = column->totalHeightForWidth(width);
+        return wrapped > 0 ? wrapped : column->totalSizeHint().height();
+    };
+    const int around = heightOf(layout(), kWidth) - scroll_->minimumHeight();
+    const int inputs = heightOf(scroll_->widget()->layout(), kWidth - 2);
+    const int room = std::max(kLeastInputs, area.height() - 2 * kMargin - around);
+    scroll_->setFixedHeight(std::min(inputs, room));
+    resize(kWidth, around + scroll_->minimumHeight());
     if (!moved_) {
         const bool right = State().host && State().atRightEdge;
         move(std::max(0, right ? area.right() + 1 - width() - kMargin : area.left() + kMargin), area.top() + kMargin);
@@ -577,6 +591,11 @@ bool ParameterDialog::event(QEvent* event) {
 bool ParameterDialog::eventFilter(QObject* watched, QEvent* event) {
     if (watched == parentWidget() && event->type() == QEvent::Resize) {
         PlaceInHost();
+    } else if (event->type() == QEvent::Wheel && watched != header_ && watched != parentWidget()) {
+        if (const auto* input = qobject_cast<QWidget*>(watched); input && !input->hasFocus()) {
+            event->ignore(); // Scrolls the panel instead of changing a value on the way
+            return true;
+        }
     } else if (watched == header_ && event->type() == QEvent::MouseButtonPress) {
         dragFrom_ = static_cast<QMouseEvent*>(event)->position().toPoint();
     } else if (watched == header_ && event->type() == QEvent::MouseMove) {
@@ -605,6 +624,14 @@ void ParameterDialog::RunCommand(QObject* context, const std::function<void()>& 
     if (std::exchange(State().repeat, false)) {
         QTimer::singleShot(0, context, [context, command]() { RunCommand(context, command); });
     }
+}
+
+bool ParameterDialog::WillRepeat() {
+    return State().repeat;
+}
+
+QWidget* ParameterDialog::HostOr(QWidget* usual) {
+    return State().host ? State().host.data() : usual;
 }
 
 void ParameterDialog::SetHost(QWidget* host, bool atRightEdge) {

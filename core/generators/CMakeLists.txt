@@ -1,0 +1,32 @@
+# Standard machine parts from a few numbers: gears, shafts, springs, bearings, bolted joints
+# and frames.
+# All geometry goes through the kernel, so nothing here includes Open CASCADE.
+add_library(spark3d_generators STATIC
+    src/bearings.cpp
+    src/bolts.cpp
+    src/frames.cpp
+    src/gears.cpp
+    src/keyways.cpp
+    src/library.cpp
+    src/library_tables.cpp
+    src/part_shapes.cpp
+    src/profile_tables.cpp
+    src/profiles.cpp
+    src/routes.cpp
+    src/shafts.cpp
+    src/springs.cpp
+)
+add_library(spark3d::generators ALIAS spark3d_generators)
+
+target_include_directories(spark3d_generators
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_link_libraries(spark3d_generators
+    PUBLIC
+        spark3d_compile_options
+        spark3d::kernel
+)
+
+target_compile_features(spark3d_generators PUBLIC cxx_std_20)

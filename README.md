@@ -8,8 +8,7 @@ See [CLAUDE.md](CLAUDE.md) for mandatory engineering, architecture, and dependen
 
 These parts are built and tested, but **nothing in the app uses them yet**. Treat them as previews that can change:
 
-- `/core/meshing` and `/core/solvers`: Gmsh meshing, and running CalculiX and OpenFOAM. The app cannot run a simulation yet.
-- `/services/mcp`: control of a document by AI tools, through the Model Context Protocol.
+- `/core/electronics`: electronic devices made from KiCad circuit boards, and the simulation of their circuits with ngspice and of the programs of their microcontrollers with simavr. On Windows, simavr is built with MinGW-w64 GCC. Without it, everything else still builds.
 - `/services/ai`: client for hosted and local language models.
 - `/services/voice`: speech to text with a local `whisper.cpp` model. The Wispr Flow provider is a placeholder that does not work yet.
 - `/services/automation`: design rules and trade studies.
@@ -32,6 +31,7 @@ Download the file for your computer from the [Releases](https://github.com/jraya
   /io               STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF
   /meshing          Gmsh C++ bridge
   /solvers          Out-of-process CalculiX & OpenFOAM runners
+  /simulation       Studies: loads, supports, CalculiX and OpenFOAM input, results and report
   /presentation     Assembly work instructions, sequencer, MBOM/BOP
 /viewport           Unified VTK + OCCT IVtk rendering & ParaView filters
 /ui
@@ -39,14 +39,16 @@ Download the file for your computer from the [Releases](https://github.com/jraya
   /tablet           Shapr3D-style minimalist touch/stylus floating menus
   /shell            Shared Qt 6 host with live Desktop <-> Tablet switch button
 /services
-  /mcp              Model Context Protocol JSON-RPC server (experimental)
+  /mcp              Model Context Protocol server, for AI assistants that work on the open part
   /ai               Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) (experimental)
   /voice            ISpeechToTextProvider (whisper.cpp; Wispr Flow is a placeholder) (experimental)
-  /automation       Design rules and trade studies (experimental)
+  /automation       The commands of scripts and AI assistants, and trade studies
   /cloud            S3/MinIO storage and QtKeychain (experimental)
 /external           Git submodules ONLY for small unaltered upstream libs not in vcpkg
 /tests              GoogleTest headless geometry, mesh, and solver regression tests
 ```
+
+The iPad app is described in [ios/README.md](ios/README.md).
 
 ## License
 

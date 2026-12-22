@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
+#include "render_settings.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
@@ -59,13 +60,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     viewportLayout_->setContentsMargins(0, 0, 0, 0);
     setCentralWidget(viewportHost_);
 
-    viewCube_ = new ViewCubeWidget(viewportHost_);
-    viewCube_->setObjectName(QStringLiteral("viewCube"));
-    connect(viewCube_, &ViewCubeWidget::ViewSelected, this, [this](viewport::StandardView v) {
-        if (viewport_) {
-            viewport_->SetStandardView(v);
-        }
-    });
+    BuildViewCube();
     errorLabel_ = new QLabel(viewportHost_);
     errorLabel_->setObjectName(QStringLiteral("errorLabel"));
     errorLabel_->setWordWrap(true);
@@ -82,6 +77,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     });
 
     drawing_.Reset(FreshDrawing());
+    render_ = savedRender_ = std::make_shared<const RenderSettings>();
 
     help_ = help::HelpPopup::Install(this);
     BuildNavigationBar();
@@ -114,15 +110,29 @@ void DesktopWorkspace::BuildRibbon() {
     BuildSketchTab();
     BuildSheetMetalTab();
     BuildAssembleTab();
+    BuildDesignTab();
     BuildInspectTab();
     BuildAnnotateTab();
     BuildManageTab();
     BuildViewTab();
     BuildSimulateTab();
+    BuildElectronicsTab();
     BuildDrawingTab();
+    BuildRenderTab();
     BuildPresentationTab();
     ribbon_->setCurrentIndex(0);
-    connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) { ShowDrawing(index == drawingTabIndex_); });
+    connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) {
+        // The page that was open goes first, so that two of them never fight over the 3D view.
+        if (index != drawingTabIndex_) {
+            ShowDrawing(false);
+        }
+        if (index != simulateTabIndex_) {
+            ShowSimulation(false);
+        }
+        ShowRender(index == renderTabIndex_);
+        ShowDrawing(index == drawingTabIndex_);
+        ShowSimulation(index == simulateTabIndex_);
+    });
 
     auto* ribbonBar = new QToolBar(tr("Ribbon"), this);
     ribbonBar->setObjectName(QStringLiteral("ribbonBar"));
@@ -197,20 +207,23 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_->setParent(viewportHost_);
     viewportLayout_->addWidget(viewport_);
     viewport_->installEventFilter(this);
-    viewport_->setVisible(!inSketch_ && !drawingShown_);
+    viewport_->setVisible(!drawingShown_ && !renderShown_);
     viewport_->setFocusPolicy(Qt::StrongFocus);
-    if (!drawingShown_) {
+    if (!drawingShown_ && !renderShown_) {
         viewportHost_->setFocusProxy(viewport_);
     }
     viewport_->SetMouseStyle(viewport::MouseStyle::Cad);
     viewport_->SetReverseZoom(Settings().value(QStringLiteral("reverseZoom"), false).toBool());
     viewport_->SetBackground(CurrentTheme().canvasTop, CurrentTheme().canvasBottom);
+    if (inSketch_) {
+        ShowSketchCanvas(true);
+    }
     PositionOverlays();
 
     connect(viewport_, &viewport::ViewportWidget::SelectionChanged,
             this, &DesktopWorkspace::OnSelectionChanged, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::CameraChanged,
-            viewCube_, &ViewCubeWidget::SetCameraState, Qt::UniqueConnection);
+            this, &DesktopWorkspace::OnCameraChanged, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,
             this, &DesktopWorkspace::UpdateNavigationButtons, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::AnnotationClicked,
@@ -219,8 +232,16 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
             this, &DesktopWorkspace::OnAnnotationActivated, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::AnnotationDragged,
             this, &DesktopWorkspace::DragAnnotation, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragStarted,
+            this, &DesktopWorkspace::StartBodyDrag, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragged,
+            this, &DesktopWorkspace::DragBodyTo, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragFinished,
+            this, &DesktopWorkspace::FinishBodyDrag, Qt::UniqueConnection);
 
     OnSelectionChanged(viewport_->CurrentSelection());
+    ShowSimulation(ribbon_->currentIndex() == simulateTabIndex_);
+    OnCameraChanged(viewport_->CaptureCameraState());
 }
 
 void DesktopWorkspace::ReleaseViewport() {
@@ -230,6 +251,7 @@ void DesktopWorkspace::ReleaseViewport() {
     if (auto* panel = ParameterDialog::Current()) {
         panel->reject();
     }
+    ShowSimulation(false);
     viewportHost_->setFocusProxy(nullptr);
     viewport_->SetMouseStyle(viewport::MouseStyle::Orbit);
     viewport_->SetReverseZoom(false);
@@ -241,9 +263,14 @@ void DesktopWorkspace::ReleaseViewport() {
 void DesktopWorkspace::PositionOverlays() {
     constexpr int kMargin = 14;
     const int width = viewportHost_->width();
-    viewCube_->move(width - viewCube_->width() - kMargin, kMargin);
+    PlaceSketchCanvas();
+    const bool cubeAtLeft = viewOptions_.corner == CubeCorner::TopLeft || viewOptions_.corner == CubeCorner::BottomLeft;
+    const bool cubeAtTop = viewOptions_.corner == CubeCorner::TopRight || viewOptions_.corner == CubeCorner::TopLeft;
+    viewCube_->move(cubeAtLeft ? kMargin : width - viewCube_->width() - kMargin,
+                    cubeAtTop ? kMargin : viewportHost_->height() - viewCube_->height() - kMargin);
     navBar_->adjustSize();
-    navBar_->move(width - navBar_->width() - kMargin, viewCube_->geometry().bottom() + 10);
+    const bool cubeAboveBar = viewOptions_.showCube && viewOptions_.corner == CubeCorner::TopRight;
+    navBar_->move(width - navBar_->width() - kMargin, cubeAboveBar ? viewCube_->geometry().bottom() + 10 : kMargin);
     errorLabel_->setFixedWidth(std::clamp(width - 2 * kMargin, 100, 560));
     errorLabel_->adjustSize();
     errorLabel_->move((width - errorLabel_->width()) / 2, viewportHost_->height() - errorLabel_->height() - kMargin);

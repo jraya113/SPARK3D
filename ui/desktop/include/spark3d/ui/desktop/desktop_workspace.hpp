@@ -1,17 +1,24 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
+#include "spark3d/electronics/device.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
+#include "spark3d/materials/material_library.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
+#include "spark3d/ui/desktop/view_settings.hpp"
 #include "spark3d/ui/shell/workspace_host.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QByteArray>
 #include <QMainWindow>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -27,6 +34,7 @@ class QFrame;
 class QKeyEvent;
 class QLabel;
 class QLineEdit;
+class QDialog;
 class QListWidget;
 class QMenu;
 class QTimer;
@@ -38,7 +46,7 @@ class QTreeWidgetItem;
 class QVBoxLayout;
 
 namespace spark3d::sheetmetal {
-struct FlatPattern2D;
+struct FlatPattern;
 }
 
 namespace spark3d::mbd {
@@ -53,7 +61,10 @@ class HelpPopup;
 
 namespace spark3d::ui::desktop {
 
+class AssistantConnection;
 class DrawingCanvas;
+class RenderPage;
+struct RenderSettings;
 class ViewCubeWidget;
 class MarkingMenuWidget;
 class ParameterDialog;
@@ -61,12 +72,13 @@ class SketchCanvas;
 struct PickField;
 struct RibbonItem;
 class FeatureForm;
+class Simulation;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
 /// - Quick access row and tabbed Ribbon toolbar, whose panels fold when space is short
 /// - Left-side Model Browser tree with the feature history
 /// - Command panels, a navigation bar and a mini toolbar over the 3D view
-/// - Top-right ViewCube navigation widget
+/// - A view cube that turns the model
 class DesktopWorkspace : public QMainWindow, public shell::WorkspaceHost {
     Q_OBJECT
 
@@ -87,6 +99,8 @@ public:
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard();
     [[nodiscard]] bool IsModified() const;
+    /// The program that simulates circuits, when it is not beside the app.
+    void SetCircuitProgram(std::filesystem::path program) { circuitProgram_ = std::move(program); }
     /// Treats the current content as saved, for example after creating the start document.
     void MarkSaved();
 
@@ -94,6 +108,8 @@ public:
     void Select(const viewport::SelectionInfo& item, bool add = false);
     /// Command panels open over `host`, at its right edge. Null puts them back over the 3D view.
     void SetPanelHost(QWidget* host);
+    /// Shows the home view of the document.
+    void GoHome(bool animate);
     /// Switches between the light and the dark interface.
     void ApplyTheme(bool dark);
 
@@ -141,16 +157,19 @@ private:
     void BuildPartTab();
     void BuildSketchTab();
     void BuildAssembleTab();
+    void BuildDesignTab();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
+    void BuildRenderTab();
     void BuildInspectTab();
     void BuildAnnotateTab();
     void BuildManageTab();
     void BuildViewTab();
     void BuildSimulateTab();
+    void BuildElectronicsTab();
     void BuildPresentationTab();
     void BuildStatusBarAndDocumentTabs();
-    /// Shows the sketch in place of the 3D view and switches the modeling commands off.
+    /// Shows the sketch over the 3D view and switches the modeling commands off.
     void EnterSketchMode();
     void ExitSketchMode();
     void OnSelectionChanged(const viewport::SelectionInfo& selection);
@@ -186,6 +205,39 @@ private:
     void ShowMiniToolbar();
     void ShowMarkingMenu(const QPoint& at);
     void UpdateNavigationButtons(viewport::NavigationTool tool);
+
+    // View cube, projection and turning the view
+    struct ViewCenter {
+        kernel::Vec3 at{};
+        double radius = 0.0;
+    };
+    void BuildViewCube();
+    /// Shows the cube when it is switched on and there is a model to turn.
+    void ShowViewCube();
+    void ChangeViewOptions(const ViewOptions& options);
+    void ChangeDocumentView(const DocumentView& view);
+    void UpdateViewButtons();
+    void SetProjection(Projection projection);
+    /// This camera, with or without perspective as the user has chosen.
+    [[nodiscard]] viewport::CameraState InProjection(const viewport::CameraState& camera) const;
+    void OnCameraChanged(const viewport::CameraState& camera);
+    [[nodiscard]] std::optional<ViewCenter> CenterOfSelection() const;
+    /// What the view turns around: the locked place, the selection or the middle of the view.
+    [[nodiscard]] kernel::Vec3 TurnCenter(const viewport::CameraState& camera) const;
+    /// Turns the view to the side of the model that `direction` points to.
+    void LookFrom(const kernel::Vec3& direction);
+    void LookFromZone(const viewport::CubeZone& zone) { LookFrom(viewport::DirectionOf(zone, documentView_.frame)); }
+    /// Looks squarely at a flat face from outside, without changing the zoom.
+    void LookStraightAt(const kernel::Vec3& center, const kernel::Vec3& normal);
+    /// Turns the picture by a quarter.
+    void RollView(bool clockwise);
+    /// Goes to the closest side, edge or corner of the cube, if it is close enough.
+    void SnapView();
+    /// Makes the current view the home view. `fits` always shows the whole model from this side.
+    void SetHome(bool fits);
+    void SetCubeFrame(const viewport::CubeFrame& frame, const QString& message);
+    void ShowViewCubeMenu(const QPoint& at);
+    void OnViewCubeOptions();
     /// True when the key was used, for example F2 to pan while it is held.
     bool HandleViewKey(const QKeyEvent* event, bool pressed);
     /// Runs a "view." command. False when there is no such command.
@@ -233,6 +285,7 @@ private:
     std::optional<std::string> TargetBody(const QString& request);
     /// False, with a message, while the document has no body.
     bool RequireBodies();
+    bool RequireBodiesToDraw();
     /// Shows whether a file was written. Unlike Report, it does not count as a document change.
     void ReportFile(const kernel::Result<bool>& result, const QString& success);
     /// Runs the assembly sequencer on a worker thread. Empty when the user cancels.
@@ -257,25 +310,59 @@ private:
     void OnLoft();
     void OnRib();
     void OnPlaceComponent();
+    void OnUpdateComponents();
+    void OnReplaceComponent();
+    /// The part in this file, or null after a message when it cannot be used here.
+    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadPart(const std::string& file);
+    void OnOpenPart();
+    void OnExplodedView();
+    /// Draws the parts apart, or together when the exploded view is off.
+    void ShowExploded();
+    /// Where the exploded view draws the bodies, also while it is off.
+    [[nodiscard]] std::vector<viewport::BodyShift> ExplodedShifts() const;
+    void LeaveExplodedView();
+    void DragExploded(const kernel::Vec3& target);
+    void OnReturnToAssembly();
+    /// The component that is selected in the browser or the 3D view, also by one of its copies.
+    [[nodiscard]] std::optional<document::FeatureNode> SelectedComponent() const;
+    /// Why parts of this assembly are not shown, for example because their file is gone.
+    [[nodiscard]] QStringList MissingComponents() const;
     void OnPlaceFastener();
     void OnConstrain();
     void OnJoint();
+    void OnMotion();
+    [[nodiscard]] bool HasComponents() const;
+    /// Asks for a constraint or a joint between placed parts.
+    void HoldParts(document::ConstraintKind kind);
+    void StartBodyDrag(const std::string& bodyId, const kernel::Vec3& grabbed);
+    void DragBodyTo(const kernel::Vec3& target);
+    void FinishBodyDrag();
+    /// Puts the values that a joint has now into its free motions.
+    void ShowPosition(document::FeatureNode& joint) const;
     void OnAnalyzeInterference();
     void OnShowBom();
-    void OnSheetMetalFace();
-    void OnSheetMetalFlange();
-    void OnSheetMetalHem();
+    void OnShowCutList();
+    [[nodiscard]] std::vector<document::BomLine> PartLines() const;
+    [[nodiscard]] static QString PartNumberOf(const document::BomLine& line);
+    [[nodiscard]] static QString PartNameOf(const document::BomLine& line);
     void OnShowFlatPattern();
     /// Unfolds the selected sheet metal part. Shows the reason when that is not possible.
-    std::optional<sheetmetal::FlatPattern2D> FlatPatternOfSelection();
+    std::optional<sheetmetal::FlatPattern> FlatPatternOfSelection();
     void OnExportFlatPattern();
-    void OnBoundaryPatch();
+    void SaveFlatPattern(const sheetmetal::FlatPattern& pattern);
     void OnLoftSurface();
-    void OnExtendSurface();
-    void OnTrimSurface();
-    void OnStitch();
-    void OnThicken();
     void OnMesh();
+    /// Shows loads, supports and results in the 3D view, or takes them away.
+    void ShowSimulation(bool show);
+    // The studies of the document, for the file
+    [[nodiscard]] std::string SaveSimulation() const;
+    [[nodiscard]] std::string LoadSimulation(const std::string& text);
+    [[nodiscard]] bool SimulationIsModified() const;
+    void MarkSimulationSaved();
+    /// Undoes in the studies while their tab is open. False when another part has to do it.
+    bool UndoSimulation(bool redo);
+    /// Deletes the study, load or support that is marked in the browser. False when none is.
+    bool DeleteInSimulation();
     void OnOpen();
     bool OnSave();
     bool OnSaveAs();
@@ -283,7 +370,26 @@ private:
     /// Clears the document after ConfirmDiscard. `name` holds %1 for the running number.
     bool StartNewDocument(const QString& name);
     void UpdateDocumentTitle();
-    [[nodiscard]] kernel::Result<document::DocumentState> ImportFile(const QString& file) const;
+    /// The parts of a file from another program, ready to be added to a document.
+    struct ImportedParts {
+        std::vector<document::FeatureNode> features; // None when the user canceled
+        QString note; // Something the user should know, or nothing
+        std::optional<electronics::Device> device; // Of a circuit board
+    };
+    /// Reads such a file. Asks what to do with a mesh.
+    [[nodiscard]] kernel::Result<ImportedParts> ImportFile(const QString& file);
+    /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
+    [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
+    void OnOpenKicadBoard();
+    /// Lists the connectors, components and connections of the board in this document.
+    void OnShowDevice();
+    void OnSimulateCircuit();
+    /// Adds the parts of a file to this document.
+    void OnImport();
+    void OnMeshToSolid();
+    void OnExportModel();
+    /// Asks for a file and writes all bodies to it. `ending` allows only that format.
+    void ExportBodies(const QString& title, const QString& ending = {});
     [[nodiscard]] QString BodiesWithAnotherSize(const document::DocumentState& saved) const;
     void OnExportStl();
     void OnExportStep();
@@ -294,14 +400,31 @@ private:
     void OnNewDrawing();
     void OnNewPresentation();
     void OnMaterialChanged(int index);
+    void OnShowMaterials();
+    /// Gives the document this material, with its usual finish.
+    void SetMaterial(const materials::Material& material);
+    /// Fills the list above the 3D view with the favorites and the material of the document.
+    void FillMaterialChoice();
+    /// Writes the material and the finish to the document. An own material goes in whole.
+    void StoreMaterial(document::DocumentState& state) const;
+    /// Takes both from the document. Returns the name of a material that nothing describes.
+    QString RestoreMaterial(const document::DocumentState& state);
     void OnAppearanceChanged(int index);
     void SelectRibbonTabByName(const QString& tabTitle);
     void OnDeleteFaceHeal();
     void OnEditFeature();
     void OnFindFeatures();
+    void OnEditForm();
     void OnMeasure();
     void OnSectionView();
     void OnValidate();
+    void OnCheckDraft();
+    void OnCheckThickness();
+    void OnShowStripes();
+    void OnShowCurvature();
+    /// The body that a check colors, with the selected one filled in.
+    PickField* AddCheckedBody(ParameterDialog& panel);
+    void RunCheck(ParameterDialog& panel, const std::function<void()>& show);
     void OnShowShortcuts();
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
@@ -310,6 +433,17 @@ private:
     void ActivateConfiguration(const QString& name);
     /// The rules that keep parameters and features in line with each other.
     void OnShowRules();
+    void OnShowAnimation();
+#ifdef SPARK3D_HAS_SCRIPTING
+    /// Writes and runs scripts that build and change the part.
+    void OnShowScripts();
+#endif
+#ifdef SPARK3D_HAS_ASSISTANT
+    /// Lets AI assistants on this computer work on the document.
+    void OnShowAssistant();
+    /// Why nobody else may change the document right now, or an empty text.
+    [[nodiscard]] QString BusyReason() const;
+#endif
     /// Asks for a spreadsheet that sets the parameters from now on.
     void OnLinkSheet();
     void OnUnlinkSheet();
@@ -344,6 +478,10 @@ private:
     void OnSketchEscape();
     void ShowSketchCanvas(bool show);
     void PlaceSketchCanvas();
+    /// Turns the view so that the open sketch is seen head-on.
+    void FaceSketch();
+    /// Turns back to the view from before the sketch, unless the person has turned it since.
+    void LeaveSketchView();
     void SketchUndo(bool redo);
     void FitSketch();
     [[nodiscard]] bool SketchHasChanges() const;
@@ -403,6 +541,13 @@ private:
     void OnCheckAnnotations();
     void OnShowAnnotations();
 
+    // Pictures. The render page takes the place of the 3D view while the Render tab is open.
+    void ShowRender(bool show);
+    void OpenRenderPanel(int panel);
+    /// Brings the picture up to date with the model.
+    void RefreshRender();
+    void ResetRender(const RenderSettings& settings);
+
     // Drawings. The sheet takes the place of the 3D view while the Drawing tab is open.
     void ShowDrawing(bool show);
     [[nodiscard]] bool DrawingShown() const { return drawingShown_; }
@@ -449,8 +594,35 @@ protected:
 
 private:
     friend class FeatureForm; // The panels of the feature commands
+    friend class Simulation;  // The Simulate tab
 
     document::ICommandSession& session_;
+    document::ComponentLibrary components_;
+    std::string lastStandardPart_; // The key of the one that was placed last
+    std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
+    std::vector<document::ComponentPlace> dragged_;
+    /// The exploded view. A document keeps it, but opens with its parts together.
+    struct ExplodedView {
+        bool on = false;
+        double spacing = 100.0;                     // In percent of the usual gap
+        std::map<std::string, kernel::Vec3> moved;  // By hand, from where the spacing puts a body
+        [[nodiscard]] QString ToText() const;       // Empty when nothing was changed
+        static ExplodedView FromText(const QString& text);
+    };
+    ExplodedView exploded_;
+    QString savedExploded_;
+    struct ExplodedDrag {
+        std::string bodyId;
+        kernel::Vec3 grabbed{};
+        kernel::Vec3 before{}; // What was in ExplodedView::moved
+    };
+    std::optional<ExplodedDrag> explodedDrag_;
+    /// Takes the drags of a body while the panel of a form is open: the point, and whether it begins.
+    std::function<void(const std::string&, const kernel::Vec3&, bool)> formDrag_;
+    std::string formDragBody_;
+    std::vector<viewport::SelectionInfo> keptSelection_; // What was selected before EditFeature
+    QStringList returnTo_;   // The assemblies that a part was opened from, the outer one first
+    std::string placeAgain_; // The part file that "+" in the panel places next
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_;                 // Picked last
     std::vector<viewport::SelectionInfo> selectedItems_; // Everything that is selected
@@ -460,6 +632,11 @@ private:
     QWidget* viewportHost_ = nullptr;
     QVBoxLayout* viewportLayout_ = nullptr;
     ViewCubeWidget* viewCube_ = nullptr;
+    ViewOptions viewOptions_;
+    DocumentView documentView_;
+    DocumentView savedDocumentView_;
+    std::optional<ViewCenter> viewLock_;
+    kernel::Vec3 dragCenter_{}; // What a drag of the cube turns the view around
     QWidget* navBar_ = nullptr;
     std::vector<std::pair<viewport::NavigationTool, QToolButton*>> navButtons_;
     QFrame* miniToolbar_ = nullptr;
@@ -472,6 +649,7 @@ private:
     SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
     bool inSketch_ = false;
     bool byTouch_ = false; // The tablet shows the sketch and the drawing sheet
+    std::optional<viewport::CameraState> viewBeforeSketch_;
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;
@@ -481,7 +659,15 @@ private:
     std::shared_ptr<AnnotationModel> annotations_;
     int selectedAnnotation_ = 0;
 
+    Simulation* simulation_ = nullptr; // Null in builds that cannot simulate
+    std::string unusedSimulation_;     // Kept for saving in such builds
+    int simulateTabIndex_ = -1;
+
     drawing::DrawingEditor drawing_;
+    std::optional<electronics::Device> device_; // The document is an electronic device
+    std::string circuitSetup_; // How that device is simulated, or nothing
+    std::string savedCircuitSetup_;
+    std::filesystem::path circuitProgram_; // Empty: beside the app
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
     std::uint64_t savedDrawingId_ = 0;
@@ -492,6 +678,12 @@ private:
     int drawingTabIndex_ = -1;
     bool drawingShown_ = false;
 
+    RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
+    int renderTabIndex_ = -1;
+    bool renderShown_ = false;
+    std::shared_ptr<const RenderSettings> render_; // Of the document. Never null
+    std::shared_ptr<const RenderSettings> savedRender_;
+
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;
     QDockWidget* browserDock_ = nullptr;
@@ -501,6 +693,8 @@ private:
     QComboBox* filterChoice_ = nullptr; // Entries in the order of SelectionFilter
     QComboBox* materialCombo_ = nullptr;
     QComboBox* appearanceCombo_ = nullptr;
+    materials::Material activeMaterial_;
+    std::optional<materials::Material> documentMaterial_; // Came with the document
     QString activeMaterialName_ = QStringLiteral("Generic");
     double activeMaterialDensityKgM3_ = 1000.0;
     QString activeAppearanceId_ = QStringLiteral("default");
@@ -515,7 +709,7 @@ private:
     QFileSystemWatcher* sheetWatcher_ = nullptr;
     QTimer* sheetTimer_ = nullptr;
     std::uint64_t savedContentId_ = 0;
-    QString savedMaterialName_;
+    materials::Material savedMaterial_;
     QString savedAppearanceId_;
     std::vector<QAction*> sketchShortcuts_; // Active only while sketching
     std::vector<QAction*> modelShortcuts_;  // Active only while not sketching
@@ -523,6 +717,10 @@ private:
     QTimer* errorTimer_ = nullptr;
     QLabel* bodyCountLabel_ = nullptr;
     QLabel* dofStatusLabel_ = nullptr;
+#ifdef SPARK3D_HAS_ASSISTANT
+    AssistantConnection* assistant_ = nullptr; // Created with its window
+    QDialog* assistantWindow_ = nullptr;
+#endif
     bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;
 };

@@ -1,0 +1,157 @@
+#pragma once
+
+#include "spark3d/simulation/results.hpp"
+#include "spark3d/simulation/study.hpp"
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+
+#include <QObject>
+#include <QTimer>
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+class QComboBox;
+class QSlider;
+class QToolButton;
+class QTreeWidgetItem;
+class QWidget;
+
+namespace spark3d::ui::desktop {
+
+struct PickField;
+class ParameterDialog;
+struct RibbonGroup;
+
+/// The Simulate tab: the studies of the document, their loads and supports on the model, solving
+/// them, and the results in the 3D view.
+class Simulation final : public QObject {
+public:
+    explicit Simulation(DesktopWorkspace& workspace);
+
+    /// The panels of the ribbon tab.
+    [[nodiscard]] std::vector<RibbonGroup> BuildRibbon(QWidget* parent);
+
+    // --- The document ---
+    void Reset();
+    /// Empty when the document has no study.
+    [[nodiscard]] std::string Save() const;
+    /// The reason when the text cannot be read. The document has no studies then.
+    [[nodiscard]] std::string Load(const std::string& text);
+    [[nodiscard]] bool IsModified() const;
+    void MarkSaved();
+    /// The model may have changed. The browser calls this whenever it is filled again.
+    void ModelChanged();
+
+    // --- The view ---
+    /// Loads, supports and results are only shown while the tab is open.
+    void ShowTab(bool open);
+    void Undo(bool redo);
+    /// Adds the studies to the model browser.
+    void AddToBrowser(QTreeWidgetItem* root,
+                      const std::function<QTreeWidgetItem*(QTreeWidgetItem*, const QString&, const QString&)>& add);
+    /// Runs what a double-click on a row of the browser does. False for other rows.
+    bool OpenBrowserItem(const QTreeWidgetItem* item);
+    bool ShowBrowserMenu(const QTreeWidgetItem* item, const QPoint& at);
+    bool DeleteBrowserItem(const QTreeWidgetItem* item);
+
+private:
+    using Study = simulation::Study;
+    struct Solved {
+        simulation::StudyResult result;
+        std::shared_ptr<const kernel::ShapeImpl> shape; // Of the body when it was solved
+        std::vector<simulation::FlowLine> lines;        // Of a flow study
+    };
+
+    void OnNewStudy();
+    void OnEditStudy();
+    void OnCopyStudy();
+    void OnDeleteStudy(int id);
+    void OnMaterial();
+    void OnFluid();
+    void OnSupport(simulation::SupportKind kind);
+    void OnLoad(simulation::LoadKind kind);
+    void OnMeshSettings();
+    void OnLocalSize();
+    void OnSolve();
+    void OnReport();
+
+    /// Asks for the study's name, kind and body. False when the user cancels.
+    bool StudyPanel(Study& study, bool isNew);
+    bool SupportPanel(const Study& study, simulation::Support& support, bool isNew);
+    bool LoadPanel(const Study& study, simulation::Load& load, bool isNew);
+    bool LocalSizePanel(const Study& study, simulation::LocalSize& size, bool isNew);
+    /// A field for faces of the study's body, with the ones that are given.
+    PickField* AddFaces(ParameterDialog& panel, const Study& study, const std::vector<std::string>& ids, bool isNew);
+    [[nodiscard]] QString FacesProblem(const Study& study, const PickField& faces) const;
+    /// Shows the study as the panel has it while it is open.
+    void Follow(ParameterDialog& panel, std::function<Study()> current);
+    void EndPanel();
+
+    /// The study that is shown. Asks for a new one when there is none.
+    [[nodiscard]] std::optional<Study> CurrentStudy();
+    /// Replaces the study with the same ID, or adds it, as one undo step.
+    void Store(Study study, int nextId, const QString& message);
+    void SetActive(int id);
+    void EditItem(int studyId, int itemId);
+    void DeleteItem(int studyId, int itemId);
+    [[nodiscard]] const Study* Find(int id) const;
+    void Changed();
+
+    [[nodiscard]] const Solved* CurrentResult() const;
+    [[nodiscard]] bool IsOutOfDate(int studyId) const;
+    [[nodiscard]] static QString IconOf(simulation::SupportKind kind);
+    [[nodiscard]] static QString IconOf(simulation::LoadKind kind);
+    void UpdateRibbon();
+    void UpdateView();
+    void ShowSymbols(const Study* study);
+    void ShowResult();
+    void ClearResult();
+    [[nodiscard]] viewport::ResultSurface Surface(const Solved& solved, std::size_t step, simulation::Quantity quantity,
+                                                 double scale) const;
+    /// `place` says how far a cut lies from one side of the region to the other, from 0 to 1.
+    [[nodiscard]] viewport::ResultSurface FlowSurface(const Solved& solved, simulation::Quantity quantity, int view,
+                                                     double place) const;
+    /// The space around the body that the view of a flow shows.
+    [[nodiscard]] kernel::BoundingBox FlowRegion(const Solved& solved) const;
+    [[nodiscard]] std::vector<kernel::Vec3> MovedPoints(double scale) const;
+    [[nodiscard]] double Scale(const Solved& solved, std::size_t step) const;
+    void NextFrame();
+    [[nodiscard]] std::string ReportText();
+
+    DesktopWorkspace& workspace_;
+    simulation::StudyEditor editor_;
+    simulation::StudyBook saved_;
+    std::map<int, Solved> results_; // By study ID
+    bool open_ = false;
+    bool updating_ = false;
+
+    QComboBox* studies_ = nullptr;
+    QComboBox* quantity_ = nullptr;
+    QComboBox* step_ = nullptr;
+    QComboBox* scale_ = nullptr;
+    QComboBox* flowView_ = nullptr;
+    QSlider* cut_ = nullptr;
+    QToolButton* materialButton_ = nullptr;
+    QToolButton* fluidButton_ = nullptr;
+    QToolButton* localSize_ = nullptr;
+    QToolButton* show_ = nullptr;
+    QToolButton* animate_ = nullptr;
+    QToolButton* extremes_ = nullptr;
+    QToolButton* mesh_ = nullptr;
+    QToolButton* report_ = nullptr;
+    std::vector<std::pair<simulation::SupportKind, QToolButton*>> supportButtons_;
+    std::vector<std::pair<simulation::LoadKind, QToolButton*>> loadButtons_;
+
+    // What the view shows
+    std::vector<kernel::Vec3> restPoints_;
+    std::vector<kernel::Vec3> movement_;
+    double shownScale_ = 0.0;
+    QTimer animation_;
+    double phase_ = 0.0;
+};
+
+} // namespace spark3d::ui::desktop

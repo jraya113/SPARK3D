@@ -6,7 +6,8 @@
 #include <QStyleFactory>
 #include <QSurfaceFormat>
 #include <QTimer>
-#if !defined(__ANDROID__)
+#include <QtGlobal>
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
 #include <QVTKOpenGLNativeWidget.h>
 #endif
 
@@ -19,8 +20,8 @@ int main(int argc, char* argv[]) {
     // Force Qt Quick's RHI scene graph onto OpenGL on ALL platforms.
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 
-#if defined(__ANDROID__)
-    // Android GLES 3.0 + Qt Quick OpenGL scene graph for QQuickVTKItem.
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
+    // GLES 3.0 + Qt Quick OpenGL scene graph for QQuickVTKItem.
     QSurfaceFormat fmt;
     fmt.setRenderableType(QSurfaceFormat::OpenGLES);
     fmt.setMajorVersion(3);
@@ -52,7 +53,22 @@ int main(int argc, char* argv[]) {
     }
 
     spark3d::ui::shell::SparkShellWindow window;
+#ifdef Q_OS_IOS
+    // iPadOS starts the app in the background, where drawing is not allowed. A window shown that
+    // early never gets a working graphics context and stays black, so wait for the foreground.
+    if (QGuiApplication::applicationState() == Qt::ApplicationSuspended) {
+        QObject::connect(&app, &QGuiApplication::applicationStateChanged, &window,
+                         [&window](Qt::ApplicationState state) {
+                             if (state != Qt::ApplicationSuspended && !window.isVisible()) {
+                                 window.show();
+                             }
+                         });
+    } else {
+        window.show();
+    }
+#else
     window.show();
+#endif
 
     if (selfTest) {
         QTimer::singleShot(300, &app, [&]() {

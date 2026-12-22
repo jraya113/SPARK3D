@@ -552,10 +552,12 @@ kernel::Result<VolumeMesh> GmshMesher::MeshSolid(const kernel::Shape& shape, con
                 }
             }
         }
-        if (!sizes.empty()) {
-            gmsh::model::mesh::setSizeCallback([sizes](int dim, int tag, double, double, double, double size) {
+        if (!sizes.empty() || options.sizeAt) {
+            const auto& sizeAt = options.sizeAt;
+            gmsh::model::mesh::setSizeCallback([sizes, sizeAt](int dim, int tag, double x, double y, double z, double size) {
                 const auto it = sizes.find({dim, tag});
-                return it == sizes.end() ? size : std::min(size, it->second);
+                const double limit = it == sizes.end() ? size : std::min(size, it->second);
+                return sizeAt ? std::min(limit, sizeAt({x, y, z})) : limit;
             });
         }
         gmsh::model::mesh::generate(3);

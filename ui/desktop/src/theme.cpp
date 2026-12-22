@@ -213,6 +213,7 @@ QString PanelStyle(const Theme& theme) {
         QDialog#commandPanel { background: @surface; border: 1px solid @border; }
         QLabel { color: @text; background: transparent; font-size: 12px; }
         QWidget#panelHeader { background: @tabRow; }
+        QScrollArea#panelScroll, QWidget#panelInputs { background: transparent; }
         QLabel#panelTitle { font-weight: 600; }
         QToolButton { color: @text; background: transparent; border: none; padding: 3px; }
         QToolButton:hover { background: @hover; }

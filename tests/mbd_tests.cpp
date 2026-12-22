@@ -2,12 +2,15 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/drawing/dimensions.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/mbd/checks.hpp"
 
 #include <gtest/gtest.h>
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <string>
 
 namespace {
@@ -269,6 +272,24 @@ TEST_F(Annotations, AreShownInTheViewsThatTheyFace) {
     EXPECT_EQ(labels(), std::vector<std::string>{"\u00d810"});
     sheet.sheets[0].views[0].frame = drawing::FrameOf(drawing::StandardView::Front);
     EXPECT_EQ(labels(), std::vector<std::string>{"12"});
+}
+
+TEST_F(Annotations, MeshesHaveNoFeatures) {
+    const auto mesh = kernel::MakeMeshShape({{{0, 0, 0}, {9, 0, 0}, {0, 9, 0}, {0, 0, 9}}, {{{0, 2, 1}}, {{0, 1, 3}}, {{1, 2, 3}}, {{0, 3, 2}}}});
+    ASSERT_TRUE(mesh.ok) << mesh.error;
+    FeatureNode node;
+    node.type = FeatureType::ImportedBody;
+    node.name = "Mesh";
+    node.importedBrep = std::make_shared<const std::string>(kernel::KernelAdapter::SerializeBrep(mesh.value).value);
+    const auto made = session.AddFeature(node);
+    ASSERT_TRUE(made.ok) << made.error;
+    const auto id = made.affectedBodyIds.at(0);
+    const auto faces = session.ListFaces(id);
+    const PartFeatures part(session);
+    for (const auto& face : faces) {
+        EXPECT_EQ(part.Find({id, face.id, false}), nullptr);
+    }
+    EXPECT_NE(part.Find(Flat({0.0, 0.0, 1.0})), nullptr) << "The plate beside it still has them";
 }
 
 TEST_F(Annotations, CheckAcceptsAGoodPart) {

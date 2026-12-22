@@ -13,11 +13,11 @@ namespace spark3d::ui::tablet {
 /// Which 3D view the tablet workspace shows.
 enum class TabletView {
     SharedWidget, // The ViewportWidget it shares with the desktop, under a QML overlay
-    QuickItem,    // A QuickVtkViewport inside the QML scene, as on Android
+    QuickItem,    // A QuickVtkViewport inside the QML scene, as on Android and iPad
 };
 
 [[nodiscard]] constexpr TabletView DefaultTabletView() noexcept {
-#if defined(__ANDROID__) || defined(SPARK3D_USE_QUICK_VTK_VIEWPORT)
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS) || defined(SPARK3D_USE_QUICK_VTK_VIEWPORT)
     return TabletView::QuickItem;
 #else
     return TabletView::SharedWidget;
@@ -53,16 +53,22 @@ signals:
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
+    /// Watches the panels of commands, which lie over the page.
+    void childEvent(QChildEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void ConnectQuickViewport();
     void PlaceViewport();
+    /// Moves the Qt Quick viewport along with the shared one.
+    void FollowCamera(const viewport::CameraState& camera);
 
     document::ICommandSession& session_;
     viewport::ViewportWidget* viewport_ = nullptr;
     QuickVtkViewport* quickViewport_ = nullptr;
     QQuickWidget* qmlOverlay_ = nullptr;
     TabletBridge* bridge_ = nullptr;
+    bool cameraFromQuick_ = false; // The Qt Quick viewport moves the shared one now.
 };
 
 } // namespace spark3d::ui::tablet

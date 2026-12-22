@@ -57,27 +57,27 @@ void DesktopWorkspace::DispatchSpaceMouseCommand(const QString& commandId) {
         return;
     }
     if (commandId == QLatin1String("view.top") && viewport_) {
-        viewport_->SetStandardView(viewport::StandardView::Top);
+        LookFromZone({0, 0, 1});
         return;
     }
     if (commandId == QLatin1String("view.bottom") && viewport_) {
-        viewport_->SetStandardView(viewport::StandardView::Bottom);
+        LookFromZone({0, 0, -1});
         return;
     }
     if (commandId == QLatin1String("view.left") && viewport_) {
-        viewport_->SetStandardView(viewport::StandardView::Left);
+        LookFromZone({-1, 0, 0});
         return;
     }
     if (commandId == QLatin1String("view.right") && viewport_) {
-        viewport_->SetStandardView(viewport::StandardView::Right);
+        LookFromZone({1, 0, 0});
         return;
     }
     if (commandId == QLatin1String("view.front") && viewport_) {
-        viewport_->SetStandardView(viewport::StandardView::Front);
+        LookFromZone({0, -1, 0});
         return;
     }
     if (commandId == QLatin1String("view.back") && viewport_) {
-        viewport_->SetStandardView(viewport::StandardView::Back);
+        LookFromZone({0, 1, 0});
         return;
     }
     if (commandId == QLatin1String("spacemouse.roll_90") && viewport_) {

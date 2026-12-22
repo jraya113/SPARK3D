@@ -41,8 +41,13 @@ option(SPARK3D_REQUIRE_DEPS
     OFF
 )
 
-if(ANDROID AND SPARK3D_BUILD_TESTS)
-    message(STATUS "SPARK3D: Disabling host GTest target defaults on Android target (${ANDROID_ABI})")
+set(SPARK3D_MOBILE OFF)
+if(ANDROID OR IOS)
+    set(SPARK3D_MOBILE ON)
+endif()
+
+if(SPARK3D_MOBILE AND SPARK3D_BUILD_TESTS)
+    message(STATUS "SPARK3D: The unit tests run on the build machine, so they are off for ${CMAKE_SYSTEM_NAME}")
     set(SPARK3D_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 endif()
 
@@ -58,8 +63,10 @@ endif()
 # ------------------------------------------------------------------------------
 find_package(OpenCASCADE CONFIG ${_spark3d_find_mode})
 find_package(VTK CONFIG ${_spark3d_find_mode})
-if(NOT ANDROID)
+if(NOT SPARK3D_MOBILE)
     find_package(gmsh CONFIG ${_spark3d_find_mode})
+    find_package(JSBSim CONFIG ${_spark3d_find_mode})
+    find_package(flow5 CONFIG ${_spark3d_find_mode})
     # Reads and writes Excel files. Its package names these libraries but does not look for them.
     find_package(pugixml CONFIG ${_spark3d_find_mode})
     find_package(miniz CONFIG ${_spark3d_find_mode})
@@ -91,7 +98,7 @@ endif()
 if(SPARK3D_BUILD_UI)
     find_package(
         Qt6
-        COMPONENTS Widgets Quick QuickControls2 QuickWidgets OpenGLWidgets Svg
+        COMPONENTS Widgets Qml Quick QuickControls2 QuickWidgets OpenGLWidgets Svg
         OPTIONAL_COMPONENTS Multimedia WebSockets
         ${_spark3d_find_mode}
     )
@@ -108,7 +115,7 @@ if(SPARK3D_BUILD_UI)
             list(APPEND _spark3d_missing_qt ${_target})
         endif()
     endforeach()
-    if(_spark3d_missing_qt AND NOT ANDROID)
+    if(_spark3d_missing_qt AND NOT SPARK3D_MOBILE)
         if(SPARK3D_REQUIRE_DEPS)
             message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but not found: ${_spark3d_missing_qt}")
         endif()
@@ -126,7 +133,7 @@ find_program(SPARK3D_CCX_EXECUTABLE
     PATH_SUFFIXES bin
 )
 # Converts DWG to DXF. Installed by the libdxfrw port in vcpkg.json and run as its own process.
-if(NOT ANDROID)
+if(NOT SPARK3D_MOBILE)
     find_program(SPARK3D_DWG2DXF_EXECUTABLE
         NAMES dwg2dxf
         HINTS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/libdxfrw"
@@ -157,7 +164,11 @@ if(EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/include/slvs.h" AND
     EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/libslvs.so" OR
     EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/libslvs.a"))
     set(SPARK3D_LIBSLVS_INCLUDE_DIR "${SPARK3D_LIBSLVS_INSTALL_DIR}/include")
-    add_library(spark3d_libslvs_imported SHARED IMPORTED GLOBAL)
+    if(IOS)
+        add_library(spark3d_libslvs_imported STATIC IMPORTED GLOBAL)
+    else()
+        add_library(spark3d_libslvs_imported SHARED IMPORTED GLOBAL)
+    endif()
     if(WIN32)
         find_file(SPARK3D_LIBSLVS_DLL
             NAMES slvs.dll
@@ -182,6 +193,11 @@ if(EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/include/slvs.h" AND
         set_target_properties(spark3d_libslvs_imported PROPERTIES
             IMPORTED_LOCATION "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/libslvs.a"
         )
+        if(EXISTS "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/libslvs_mimalloc.a")
+            set_target_properties(spark3d_libslvs_imported PROPERTIES
+                INTERFACE_LINK_LIBRARIES "${SPARK3D_LIBSLVS_INSTALL_DIR}/lib/libslvs_mimalloc.a"
+            )
+        endif()
     endif()
 endif()
 
@@ -191,6 +207,7 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
     # SolveSpace libslvs (2D/3D constraint solver) — built strictly as library only
     if(_spark3d_libslvs_present)
         set(_libslvs_extra_args "")
+        set(_libslvs_generator "")
         if(ANDROID)
             list(APPEND _libslvs_extra_args
                 "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_ANDROID_NDK}/build/cmake/android.toolchain.cmake"
@@ -200,6 +217,18 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
                 # mimalloc otherwise uses ARMv8.1 instructions, which crash many older tablets.
                 "-DMI_NO_OPT_ARCH=ON"
             )
+        elseif(IOS)
+            list(APPEND _libslvs_extra_args
+                "-DCMAKE_SYSTEM_NAME=iOS"
+                "-DCMAKE_OSX_SYSROOT=${CMAKE_OSX_SYSROOT}"
+                "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}"
+                "-DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}"
+                "-DCMAKE_PROJECT_solvespace_INCLUDE=${CMAKE_SOURCE_DIR}/cmake/libslvs_static.cmake"
+                "-DFORCE_VENDORED_Eigen3=ON"
+                # Its allocator would use ARMv8.1 instructions, which iPads before the A11 chip don't have.
+                "-DMI_NO_OPT_ARCH=ON"
+            )
+            set(_libslvs_generator CMAKE_GENERATOR Ninja)
         elseif(CMAKE_TOOLCHAIN_FILE)
             list(APPEND _libslvs_extra_args "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
         endif()
@@ -209,6 +238,7 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
             BINARY_DIR "${CMAKE_BINARY_DIR}/_external/libslvs"
             INSTALL_DIR "${SPARK3D_LIBSLVS_INSTALL_DIR}"
             EXCLUDE_FROM_ALL TRUE
+            ${_libslvs_generator}
             CMAKE_ARGS
                 -DCMAKE_BUILD_TYPE=$<CONFIG>
                 -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
@@ -288,13 +318,14 @@ endif()
 # With SPARK3D_REQUIRE_DEPS, a component that was left out is an error. Otherwise its tests
 # would disappear without a trace and the build would still look green.
 # ------------------------------------------------------------------------------
-if(SPARK3D_REQUIRE_DEPS AND NOT ANDROID)
+if(SPARK3D_REQUIRE_DEPS AND NOT SPARK3D_MOBILE)
     set(_spark3d_expected
-        kernel document sketch mbd io meshing solvers assembly sheetmetal aircraft presentation
+        kernel document sketch mbd io meshing solvers simulation assembly sheetmetal aircraft flight presentation
+        aircraft_flight
         postproc automation mcp voice
     )
     if(SPARK3D_BUILD_UI)
-        list(APPEND _spark3d_expected ai cloud viewport ui_registry ui_desktop ui_tablet)
+        list(APPEND _spark3d_expected scripting ai cloud viewport ui_registry ui_desktop ui_tablet)
     endif()
     set(_spark3d_missing "")
     foreach(_component IN LISTS _spark3d_expected)
@@ -324,6 +355,8 @@ message(STATUS "  Gmsh                  : ${gmsh_FOUND}")
 if(NOT ANDROID)
     message(STATUS "  lib3mf                : ${lib3mf_FOUND}")
     message(STATUS "  OpenXLSX              : ${OpenXLSX_FOUND}")
+    message(STATUS "  JSBSim                : ${JSBSim_FOUND}")
+    message(STATUS "  flow5                 : ${flow5_FOUND}")
 endif()
 message(STATUS "  libharu (hpdf)        : ${unofficial-libharu_FOUND} / ${hpdf_FOUND} / ${libharu_FOUND}")
 message(STATUS "  nlohmann_json         : ${nlohmann_json_FOUND}")

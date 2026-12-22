@@ -1,4 +1,5 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
@@ -45,6 +46,7 @@
 #include <BRepTools.hxx>
 #include <BRepTools_History.hxx>
 #include <BRepTools_ReShape.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -66,6 +68,9 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
+#include <TopLoc_Location.hxx>
+#include <Poly_Triangulation.hxx>
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax1.hxx>
@@ -170,7 +175,12 @@ FaceSurfaceType ToSurfaceType(GeomAbs_SurfaceType type) {
 BoundingBox ComputeBoundsForShape(const TopoDS_Shape& shape) {
     BoundingBox bb{};
     Bnd_Box box;
-    BRepBndLib::AddOptimal(shape, box, false, false);
+    if (IsMesh(WrapShape(shape))) {
+        BRepBndLib::Add(shape, box, true); // Triangles are all that a mesh has.
+        box.SetGap(0.0);
+    } else {
+        BRepBndLib::AddOptimal(shape, box, false, false);
+    }
     if (box.IsVoid()) {
         return bb;
     }
@@ -195,12 +205,29 @@ std::string FormatFailure(const char* op, const Standard_Failure& ex) {
     return oss.str();
 }
 
+/// Open CASCADE calls every face without a surface invalid, but a mesh has nothing else.
+bool IsValidTopology(const TopoDS_Shape& shape) {
+    if (!IsMesh(WrapShape(shape))) {
+        return BRepCheck_Analyzer(shape, true).IsValid();
+    }
+    if (shape.ShapeType() == TopAbs_FACE) {
+        TopLoc_Location place;
+        const auto triangles = BRep_Tool::Triangulation(TopoDS::Face(shape), place);
+        return !triangles.IsNull() && triangles->NbTriangles() > 0;
+    }
+    for (TopoDS_Iterator part(shape); part.More(); part.Next()) {
+        if (!IsValidTopology(part.Value())) {
+            return false;
+        }
+    }
+    return true;
+}
+
 Result<Shape> CheckResult(const char* op, const TopoDS_Shape& shape) {
     if (shape.IsNull()) {
         return Result<Shape>::Failure(std::string(op) + " produced a null shape");
     }
-    BRepCheck_Analyzer analyzer(shape, true);
-    if (!analyzer.IsValid()) {
+    if (!IsValidTopology(shape)) {
         return Result<Shape>::Failure(std::string(op) + " produced an invalid B-Rep shape");
     }
     return Result<Shape>::Success(WrapShape(shape));
@@ -570,7 +597,7 @@ const TopoDS_Shape& OcctShape(const Shape& shape) noexcept {
 }
 
 Shape FromOcctShape(const TopoDS_Shape& shape) {
-    return WrapShape(shape);
+    return shape.IsNull() ? Shape() : WrapShape(shape);
 }
 
 Result<Shape> KernelAdapter::MakeRectangleFace(double width, double height, const Plane3& plane) {
@@ -1164,6 +1191,54 @@ Result<Shape> KernelAdapter::ReplaceFace(
     }
 }
 
+namespace {
+
+double VolumeOf(const TopoDS_Shape& shape) {
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(shape, props);
+    return props.Mass();
+}
+
+/// True when the faces run into each other smoothly at every edge that two of them share.
+bool RunsSmoothly(const TopoDS_Shape& faces) {
+    constexpr double kSmooth = 0.02; // Radians, about one degree
+    NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> neighbours;
+    TopExp::MapShapesAndAncestors(faces, TopAbs_EDGE, TopAbs_FACE, neighbours);
+    for (int i = 1; i <= neighbours.Extent(); ++i) {
+        const ShapeList& both = neighbours(i);
+        const TopoDS_Edge& edge = TopoDS::Edge(neighbours.FindKey(i));
+        if (both.Extent() != 2 || BRep_Tool::Degenerated(edge)) {
+            continue;
+        }
+        std::vector<gp_Vec> normals;
+        for (const TopoDS_Shape& shape : both) {
+            const TopoDS_Face& face = TopoDS::Face(shape);
+            double first = 0.0;
+            double last = 0.0;
+            const auto curve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+            if (curve.IsNull()) {
+                return false;
+            }
+            const gp_Pnt2d at = curve->Value(0.5 * (first + last));
+            gp_Pnt point;
+            gp_Vec along;
+            gp_Vec across;
+            BRepAdaptor_Surface(face).D1(at.X(), at.Y(), point, along, across);
+            gp_Vec normal = along.Crossed(across);
+            if (normal.Magnitude() < gp::Resolution()) {
+                return false;
+            }
+            normals.push_back(face.Orientation() == TopAbs_REVERSED ? normal.Reversed() : normal);
+        }
+        if (normals[0].Angle(normals[1]) > kSmooth) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
 Result<Shape> KernelAdapter::HollowSolid(
     const Shape& solid,
     const std::vector<int>& openFaceIndices,
@@ -1194,7 +1269,27 @@ Result<Shape> KernelAdapter::HollowSolid(
             return Result<Shape>::Failure("HollowSolid: BRepOffsetAPI_MakeThickSolid failed");
         }
         TopologyTracker tracker(UnwrapShape(solid), history);
-        return tracker.Finish(CheckResult("HollowSolid", builder.Shape()));
+        const double before = VolumeOf(UnwrapShape(solid));
+        if (std::abs(VolumeOf(builder.Shape()) - before) > 1.0e-9 * before) {
+            return tracker.Finish(CheckResult("HollowSolid", builder.Shape()));
+        }
+        // Open CASCADE gives the solid back as it was when an open face runs smoothly into the faces
+        // around it. The faces that stay can be thickened instead, as long as they have no sharp edge.
+        TopoDS_Shell stays;
+        BRep_Builder shells;
+        shells.MakeShell(stays);
+        for (TopExp_Explorer face(UnwrapShape(solid), TopAbs_FACE); face.More(); face.Next()) {
+            const bool opens = std::any_of(facesToRemove.begin(), facesToRemove.end(),
+                                           [&](const TopoDS_Shape& open) { return open.IsSame(face.Current()); });
+            if (!opens) {
+                shells.Add(stays, face.Current());
+            }
+        }
+        if (!RunsSmoothly(stays)) {
+            return Result<Shape>::Failure("This body cannot be hollowed out at these faces. Open a whole flat side, or round its sharp edges first");
+        }
+        const auto thick = ThickenSurface(WrapShape(stays), thickness);
+        return thick ? tracker.Finish(thick) : thick;
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
     }
@@ -1567,6 +1662,9 @@ Result<Shape> KernelAdapter::MirrorShape(const Shape& shape, const Plane3& mirro
     try {
         gp_Trsf trsf;
         trsf.SetMirror(ax2);
+        if (IsMesh(shape)) {
+            return TransformedMesh(shape, trsf);
+        }
         return CheckResult("MirrorShape", BRepBuilderAPI_Transform(UnwrapShape(shape), trsf, true).Shape());
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("MirrorShape", ex));
@@ -1980,8 +2078,7 @@ ValidationReport KernelAdapter::Validate(const Shape& shape) {
     report.faceCount = faces.Extent();
     report.edgeCount = edges.Extent();
 
-    BRepCheck_Analyzer analyzer(s, true);
-    report.isValid = analyzer.IsValid();
+    report.isValid = IsValidTopology(s);
     report.message = report.isValid ? "Valid B-Rep topology"
                                     : "BRepCheck_Analyzer reported invalid topology";
     return report;
@@ -2056,6 +2153,10 @@ std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
         info.area = props.Mass();
         info.centroid = FromPnt(props.CentreOfMass());
         info.bounds = ComputeBoundsForShape(face);
+        if (IsMesh(WrapShape(face))) {
+            result.push_back(info); // It has no direction or surface to describe.
+            continue;
+        }
 
         BRepAdaptor_Surface surf(face);
         info.surfaceType = ToSurfaceType(surf.GetType());
@@ -2172,6 +2273,40 @@ Result<std::vector<Vec3>> KernelAdapter::SampleEdge(
     } catch (const Standard_Failure& ex) {
         return Points::Failure(FormatFailure("SampleEdge", ex));
     }
+}
+
+std::vector<SurfacePlace> KernelAdapter::SampleFace(const Shape& shape, int faceIndex, int rows) {
+    std::vector<SurfacePlace> places;
+    const auto sub = GetFaceSubShape(shape, faceIndex);
+    if (!sub || rows < 1) {
+        return places;
+    }
+    try {
+        const TopoDS_Face face = TopoDS::Face(UnwrapShape(sub.value));
+        double u0 = 0.0;
+        double u1 = 0.0;
+        double v0 = 0.0;
+        double v1 = 0.0;
+        BRepTools::UVBounds(face, u0, u1, v0, v1);
+        const BRepTopAdaptor_FClass2d inside(face, 1.0e-6);
+        const BRepGProp_Face surface(face);
+        for (int i = 0; i < rows; ++i) {
+            for (int k = 0; k < rows; ++k) {
+                const double u = u0 + (u1 - u0) * (i + 0.5) / rows;
+                const double v = v0 + (v1 - v0) * (k + 0.5) / rows;
+                gp_Pnt p;
+                gp_Vec n;
+                surface.Normal(u, v, p, n);
+                if (n.Magnitude() > kEps && inside.Perform(gp_Pnt2d(u, v)) == TopAbs_IN) {
+                    n.Normalize();
+                    places.push_back({FromPnt(p), {n.X(), n.Y(), n.Z()}});
+                }
+            }
+        }
+    } catch (const Standard_Failure&) {
+        places.clear();
+    }
+    return places;
 }
 
 void KernelAdapter::SilenceStdoutDiagnostics() {

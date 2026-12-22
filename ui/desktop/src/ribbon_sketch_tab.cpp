@@ -110,7 +110,7 @@ void DesktopWorkspace::EnterSketchMode() {
     inSketch_ = true;
     lastCommand_.clear();
     for (int i = 0; i < ribbon_->count(); ++i) {
-        ribbon_->setTabEnabled(i, i == sketchTabIndex_);
+        ribbon_->setTabEnabled(i, i == sketchTabIndex_ || ribbon_->tabText(i) == tr("View"));
     }
     ribbon_->setCurrentIndex(sketchTabIndex_);
     ribbon_->tabBar()->setTabTextColor(sketchTabIndex_, CurrentTheme().sketchTab);
@@ -118,7 +118,7 @@ void DesktopWorkspace::EnterSketchMode() {
         action->setEnabled(true);
     }
     for (auto* action : modelShortcuts_) {
-        action->setEnabled(false);
+        action->setEnabled(action->objectName().startsWith(QLatin1String("view.")));
     }
     for (auto* button : sketchButtons_) {
         button->setEnabled(true);

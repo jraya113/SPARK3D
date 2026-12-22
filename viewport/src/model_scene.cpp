@@ -3,12 +3,14 @@
 #include "annotation_layer.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepMesh_IncrementalMeshFactory.hxx>
+#include <BRep_Tool.hxx>
 #include <IVtkOCC_Shape.hxx>
 #include <IVtkTools_DisplayModeFilter.hxx>
 #include <IVtkTools_ShapeDataSource.hxx>
@@ -18,37 +20,47 @@
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
+#include <Poly_Triangulation.hxx>
 #include <Standard_Failure.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
+#include <gp_XYZ.hxx>
 
 #include <vtkActor.h>
 #include <vtkAppendPolyData.h>
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
+#include <vtkCellData.h>
 #include <vtkCleanPolyData.h>
 #include <vtkContourTriangulator.h>
 #include <vtkCutter.h>
 #include <vtkDoubleArray.h>
+#include <vtkFloatArray.h>
 #include <vtkLookupTable.h>
 #include <vtkMapper.h>
 #include <vtkMath.h>
+#include <vtkMatrix4x4.h>
 #include <vtkNew.h>
 #include <vtkPlane.h>
 #include <vtkPointData.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
+#include <vtkUnsignedCharArray.h>
 #include <vtkProperty.h>
 #include <vtkRenderStepsPass.h>
 #include <vtkRenderer.h>
+#include <vtkShaderProperty.h>
 #include <vtkSmartPointer.h>
 #include <vtkTranslucentPass.h>
 #include <vtkTriangle.h>
@@ -56,6 +68,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <locale>
+#include <sstream>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -79,6 +94,15 @@ TopoDS_Shape CopyForDisplay(const kernel::Shape& shape) {
     } catch (const Standard_Failure&) {
         return TopoDS_Shape();
     }
+}
+
+void ApplyCamera(vtkCamera& camera, const CameraState& state) {
+    camera.SetPosition(state.position.data());
+    camera.SetFocalPoint(state.focalPoint.data());
+    camera.SetViewUp(state.viewUp.data());
+    camera.SetParallelScale(state.parallelScale);
+    camera.SetViewAngle(state.viewAngle);
+    camera.SetParallelProjection(state.parallelProjection ? 1 : 0);
 }
 
 void ConfigurePolygonOffset() {
@@ -113,7 +137,56 @@ struct BodyRenderEntry {
     std::vector<document::FaceRef> faceRefs;
     std::vector<document::EdgeRef> edgeRefs;
     bool hasOverlay = false;
+    bool isMesh = false; // Triangles without surfaces
 };
+
+struct MeshHit {
+    int face = -1; // Index of the nearest face, or -1
+    double distance = 0.0;
+    bool startsInside = false;
+};
+
+/// Where a line meets the triangles of a mesh, between two distances from its start.
+MeshHit CastRayAtMesh(const TopoDS_Shape& mesh, const gp_Lin& ray, double from, double to) {
+    MeshHit hit;
+    hit.distance = to;
+    const gp_XYZ start = ray.Location().XYZ();
+    const gp_XYZ along = ray.Direction().XYZ();
+    int crossings = 0;
+    int index = 0;
+    for (TopExp_Explorer it(mesh, TopAbs_FACE); it.More(); it.Next(), ++index) {
+        TopLoc_Location place;
+        const auto triangles = BRep_Tool::Triangulation(TopoDS::Face(it.Current()), place);
+        for (int i = 1; !triangles.IsNull() && i <= triangles->NbTriangles(); ++i) {
+            std::array<int, 3> corners{};
+            triangles->Triangle(i).Get(corners[0], corners[1], corners[2]);
+            const auto point = [&](int corner) { return triangles->Node(corner).Transformed(place).XYZ(); };
+            const gp_XYZ a = point(corners[0]);
+            const gp_XYZ ab = point(corners[1]) - a;
+            const gp_XYZ ac = point(corners[2]) - a;
+            const gp_XYZ across = along.Crossed(ac);
+            const double facing = ab.Dot(across);
+            if (facing == 0.0) {
+                continue;
+            }
+            const gp_XYZ offset = start - a;
+            const double u = offset.Dot(across) / facing;
+            const gp_XYZ turned = offset.Crossed(ab);
+            const double v = along.Dot(turned) / facing;
+            const double distance = ac.Dot(turned) / facing;
+            if (u < 0.0 || v < 0.0 || u + v > 1.0 || distance < from) {
+                continue;
+            }
+            ++crossings;
+            if (distance < hit.distance) {
+                hit.distance = distance;
+                hit.face = index;
+            }
+        }
+    }
+    hit.startsInside = crossings % 2 != 0;
+    return hit;
+}
 
 struct LineActor {
     vtkSmartPointer<vtkPolyDataMapper> mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
@@ -159,13 +232,19 @@ struct ModelScene::Impl {
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
     std::unordered_set<std::string> hidden;
+    std::string replaced;
+    std::unordered_map<std::string, gp_Trsf> shifted; // Where bodies are drawn, from their own place
+    std::vector<BodyShift> exploded;
+    LineActor trails; // Of the exploded view
     std::vector<BodyRenderEntry> preview;
     std::vector<std::string> ghosts;
 
     std::vector<SketchGeometry> sketches;
+    std::string openSketch;
     LineActor sketchLines;
     std::unique_ptr<AnnotationLayer> annotations;
     double pickRadius = 2.0;
+    vtkSmartPointer<vtkActor> painting; // Null without one
     LineActor gridLines;
     LineActor gridAxes;
     double gridSize = 0.0;
@@ -205,12 +284,25 @@ struct ModelScene::Impl {
         gridAxes.actor->GetProperty()->SetColor(0.62, 0.65, 0.70);
         sketchLines.actor->GetProperty()->SetColor(0.15, 0.39, 0.92);
         sketchLines.actor->GetProperty()->SetLineWidth(2.5);
-        for (LineActor* line : {&gridLines, &gridAxes, &sketchLines}) {
+        trails.actor->GetProperty()->SetColor(0.52, 0.58, 0.64);
+        trails.actor->GetProperty()->SetLineWidth(1.5);
+        for (LineActor* line : {&gridLines, &gridAxes, &sketchLines, &trails}) {
             renderer->AddActor(line->actor);
         }
         // The grid must neither shrink the model when fitting the view nor hide its base.
         gridLines.actor->UseBoundsOff();
         gridAxes.actor->UseBoundsOff();
+    }
+
+    void DrawSketches() {
+        std::vector<std::vector<kernel::Vec3>> lines;
+        for (const auto& sketch : sketches) {
+            if (sketch.id != openSketch) {
+                lines.insert(lines.end(), sketch.lines.begin(), sketch.lines.end());
+            }
+        }
+        sketchLines.SetLines(lines);
+        sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
     }
 
     /// Makes the grid reach well beyond the model.
@@ -319,16 +411,18 @@ struct ModelScene::Impl {
         prop->SetInterpolationToGouraud();
         prop->SetColor(0.76, 0.80, 0.85);
         prop->SetOpacity(1.0);
-        prop->SetSpecular(0.35);
+        // The light comes from the camera. Together these stay below white, so that a face seen
+        // head-on keeps its color and the lines drawn on it stand out.
+        prop->SetSpecular(0.05);
         prop->SetSpecularPower(28.0);
         prop->SetDiffuse(0.78);
         prop->SetAmbient(0.20);
         if (style == SceneStyle::Paper) {
             // Light bodies on the light background
             prop->SetColor(0.90, 0.92, 0.95);
-            prop->SetAmbient(0.62);
-            prop->SetDiffuse(0.42);
-            prop->SetSpecular(0.05);
+            prop->SetAmbient(0.60);
+            prop->SetDiffuse(0.36);
+            prop->SetSpecular(0.02);
         }
     }
 
@@ -336,6 +430,7 @@ struct ModelScene::Impl {
         BodyRenderEntry entry;
         entry.source = body.shape;
         entry.occtShape = occt;
+        entry.isMesh = kernel::IsMesh(body.shape);
         entry.ivtkShape = new IVtkOCC_Shape(occt);
         entry.ivtkShape->SetId(nextShapeId++);
         TopExp::MapShapes(occt, TopAbs_FACE, entry.faceMap);
@@ -468,6 +563,15 @@ struct ModelScene::Impl {
         if (entry.cutActor) {
             entry.cutActor->VisibilityOn();
         }
+        if (bodyId == replaced) {
+            entry.shadedActor->VisibilityOff();
+            entry.edgeActor->VisibilityOn();
+            entry.edgeActor->GetProperty()->SetOpacity(0.35);
+            if (entry.cutActor) {
+                entry.cutActor->VisibilityOff();
+            }
+            return;
+        }
         switch (displayMode) {
         case DisplayMode::ShadedWithEdges:
             entry.shadedActor->VisibilityOn();
@@ -512,7 +616,9 @@ struct ModelScene::Impl {
             if (shape.IsNull() || hidden.contains(item.bodyId)) {
                 continue;
             }
-            IVtkOCC_Shape::Handle ivtkSub = new IVtkOCC_Shape(shape);
+            const auto moved = shifted.find(item.bodyId);
+            IVtkOCC_Shape::Handle ivtkSub =
+                new IVtkOCC_Shape(moved == shifted.end() ? shape : shape.Moved(TopLoc_Location(moved->second)));
             vtkNew<IVtkTools_ShapeDataSource> source;
             source->SetShape(ivtkSub);
             source->Update();
@@ -566,9 +672,10 @@ struct ModelScene::Impl {
         SelectionInfo item; // Nothing for a cut surface
         double depth = 0.0; // From the eye, along the direction that the camera looks in
         bool any = false;
+        gp_Pnt point;
     };
 
-    RayHit CastRay(double x, double y) const {
+    RayHit CastRay(double x, double y, bool onlyMeshes) const {
         const auto toWorld = [&](double z) {
             renderer->SetDisplayPoint(x, y, z);
             renderer->DisplayToWorld();
@@ -584,7 +691,9 @@ struct ModelScene::Impl {
             return best;
         }
         const gp_Lin ray(nearPoint, gp_Dir(gp_Vec(nearPoint, farPoint)));
-        const auto side = [this](const gp_Pnt& p) { return !section ? 1.0 : cutPlane->EvaluateFunction(p.X(), p.Y(), p.Z()); };
+        const auto side = [this](const gp_Pnt& p) {
+            return section ? cutPlane->EvaluateFunction(p.X(), p.Y(), p.Z()) : 1.0;
+        };
         // Where the line enters the part of the space that is not cut away, and where it leaves it.
         const double nearSide = side(nearPoint);
         const double farSide = side(farPoint);
@@ -600,8 +709,31 @@ struct ModelScene::Impl {
             if (hidden.contains(bodyId)) {
                 continue;
             }
+            // A body that is drawn elsewhere meets the line where its own place would meet it moved back.
+            gp_Trsf back;
+            if (const auto moved = shifted.find(bodyId); moved != shifted.end()) {
+                back = moved->second.Inverted();
+            }
+            if (entry.isMesh) {
+                const MeshHit hit = CastRayAtMesh(entry.occtShape, ray.Transformed(back), from, nearest);
+                if (nearSide < 0.0 && entry.cutActor && hit.startsInside) {
+                    best = {};
+                    best.any = true;
+                    nearest = from;
+                    break;
+                }
+                if (hit.face >= 0) {
+                    nearest = hit.distance;
+                    best.any = true;
+                    best.item = ItemOf(bodyId, entry, hit.face, true);
+                }
+                continue;
+            }
+            if (onlyMeshes) {
+                continue;
+            }
             if (nearSide < 0.0 && entry.cutActor) {
-                const BRepClass3d_SolidClassifier where(entry.occtShape, place(from), 1.0e-7);
+                const BRepClass3d_SolidClassifier where(entry.occtShape, place(from).Transformed(back), 1.0e-7);
                 if (where.State() == TopAbs_IN) {
                     best = {};
                     best.any = true;
@@ -611,7 +743,7 @@ struct ModelScene::Impl {
             }
             IntCurvesFace_ShapeIntersector faces;
             faces.Load(entry.occtShape, 1.0e-7);
-            faces.Perform(ray, from, nearest);
+            faces.Perform(ray.Transformed(back), from, nearest);
             for (int i = 1; faces.IsDone() && i <= faces.NbPnt(); ++i) {
                 const double at = faces.WParameter(i);
                 const int index = entry.faceMap.FindIndex(faces.Face(i)) - 1;
@@ -628,6 +760,7 @@ struct ModelScene::Impl {
         renderer->GetActiveCamera()->GetPosition(eye.data());
         renderer->GetActiveCamera()->GetDirectionOfProjection(forward.data());
         const gp_Pnt hit = place(nearest);
+        best.point = hit;
         best.depth = (hit.X() - eye[0]) * forward[0] + (hit.Y() - eye[1]) * forward[1] + (hit.Z() - eye[2]) * forward[2];
         return best;
     }
@@ -644,15 +777,15 @@ struct ModelScene::Impl {
         return result;
     }
 
+    /// The picker does not know what is cut away or drawn at another place.
+    bool NeedsRay() const { return section || !shifted.empty(); }
+
     /// The face or edge under a point, or nothing.
     SelectionInfo PickKind(double x, double y, bool isFace) {
         for (const auto& [bodyId, entry] : bodies) {
-            const bool shown = !hidden.contains(bodyId);
+            const bool shown = !hidden.contains(bodyId) && !shifted.contains(bodyId);
             shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, shown && isFace);
             shapePicker->SetSelectionMode(entry.shadedActor, SM_Edge, shown && !isFace);
-        }
-        if (section && isFace) {
-            return CastRay(x, y).item; // The picker does not know what is cut away.
         }
         shapePicker->Pick(x, y, 0.0, renderer);
         if (section) {
@@ -683,28 +816,40 @@ struct ModelScene::Impl {
         return {};
     }
 
+    /// How far from the eye the picker found something, along the direction that the camera looks in.
+    double PickedDepth() const {
+        std::array<double, 3> at{};
+        std::array<double, 3> eye{};
+        std::array<double, 3> forward{};
+        shapePicker->GetPickPosition(at.data());
+        renderer->GetActiveCamera()->GetPosition(eye.data());
+        renderer->GetActiveCamera()->GetDirectionOfProjection(forward.data());
+        return (at[0] - eye[0]) * forward[0] + (at[1] - eye[1]) * forward[1] + (at[2] - eye[2]) * forward[2];
+    }
+
+    RayHit PickFace(double x, double y) {
+        if (NeedsRay()) {
+            return CastRay(x, y, false);
+        }
+        RayHit hit;
+        hit.item = PickKind(x, y, true);
+        hit.any = hit.item.kind != SelectionKind::None;
+        hit.depth = hit.any ? PickedDepth() : 0.0;
+        const RayHit mesh = CastRay(x, y, true); // The picker does not find faces without a surface.
+        return mesh.any && (!hit.any || mesh.depth < hit.depth) ? mesh : hit;
+    }
+
     /// True for an edge that was just picked but lies behind the face under the same point.
     bool IsCovered(const SelectionInfo& edge, double x, double y) {
         if (displayMode == DisplayMode::Wireframe) {
             return false;
         }
-        const auto depth = [this]() {
-            std::array<double, 3> at{};
-            std::array<double, 3> eye{};
-            std::array<double, 3> forward{};
-            shapePicker->GetPickPosition(at.data());
-            renderer->GetActiveCamera()->GetPosition(eye.data());
-            renderer->GetActiveCamera()->GetDirectionOfProjection(forward.data());
-            return (at[0] - eye[0]) * forward[0] + (at[1] - eye[1]) * forward[1] + (at[2] - eye[2]) * forward[2];
-        };
-        const double edgeDepth = depth();
-        const RayHit hit = section ? CastRay(x, y) : RayHit{};
-        const SelectionInfo face = section ? hit.item : PickKind(x, y, true);
-        if (face.kind == SelectionKind::None && !hit.any) {
+        const double edgeDepth = PickedDepth();
+        const RayHit hit = PickFace(x, y);
+        if (!hit.any) {
             return false;
         }
-        const double faceDepth = section ? hit.depth : depth();
-        const TopoDS_Shape faceShape = ShapeOf(face);
+        const TopoDS_Shape faceShape = ShapeOf(hit.item);
         const TopoDS_Shape edgeShape = ShapeOf(edge);
         for (TopExp_Explorer it(faceShape, TopAbs_EDGE); it.More(); it.Next()) {
             if (it.Current().IsSame(edgeShape)) {
@@ -712,7 +857,7 @@ struct ModelScene::Impl {
             }
         }
         constexpr double kSlack = 0.002; // Of the distance to the eye: rounding, and faces seen at an angle
-        return edgeDepth - faceDepth > kSlack * std::abs(faceDepth);
+        return edgeDepth - hit.depth > kSlack * std::abs(hit.depth);
     }
 
     int ResolveSubShapeIndex(const BodyRenderEntry& entry, IVtk_IdType subId, bool isFace) const {
@@ -793,7 +938,9 @@ std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& ses
     std::vector<SketchGeometry> out;
     for (const auto& feature : features) {
         const bool isUsed = std::any_of(features.begin(), features.end(), [&](const auto& other) {
-            return other.referenceFeatureId == feature.id && !other.suppressed;
+            const auto& more = other.referenceFeatureIds; // The sketches of a loft, frame or pipe
+            return !other.suppressed && (other.referenceFeatureId == feature.id ||
+                                         std::find(more.begin(), more.end(), feature.id) != more.end());
         });
         if (feature.type != document::FeatureType::Sketch || !feature.sketch || feature.suppressed || isUsed) {
             continue;
@@ -898,6 +1045,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     }
     impl_->Select(std::move(kept));
     result.selectionChanged = impl_->items != selectedBefore;
+    SetBodyShifts({}); // Also places the new actors of an exploded view.
     impl_->UpdateHighlightForSelection();
     return result;
 }
@@ -907,12 +1055,14 @@ void ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
         return;
     }
     impl_->sketches = sketches;
-    std::vector<std::vector<kernel::Vec3>> lines;
-    for (const auto& sketch : sketches) {
-        lines.insert(lines.end(), sketch.lines.begin(), sketch.lines.end());
+    impl_->DrawSketches();
+}
+
+void ModelScene::SetOpenSketch(const std::string& id) {
+    if (impl_->openSketch != id) {
+        impl_->openSketch = id;
+        impl_->DrawSketches();
     }
-    impl_->sketchLines.SetLines(lines);
-    impl_->sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
 }
 
 void ModelScene::SetAnnotations(const std::vector<drawing::ModelAnnotation>& annotations) {
@@ -929,7 +1079,7 @@ int ModelScene::PickAnnotation(double x, double y) {
         return 0;
     }
     const auto at = impl_->annotations->OnPlane(hit.id, x, y);
-    const auto body = impl_->CastRay(x, y);
+    const auto body = impl_->CastRay(x, y, false);
     if (!at || !body.any || impl_->displayMode == DisplayMode::Wireframe) {
         return hit.id;
     }
@@ -977,6 +1127,96 @@ void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
         impl_->ApplyDisplayMode(id, entry);
     }
     impl_->UpdateHighlightForSelection();
+}
+
+void ModelScene::SetReplacedBody(const std::string& bodyId) {
+    if (impl_->replaced == bodyId) {
+        return;
+    }
+    if (const auto it = impl_->bodies.find(impl_->replaced); it != impl_->bodies.end()) {
+        it->second.edgeActor->GetProperty()->SetOpacity(1.0);
+    }
+    impl_->replaced = bodyId;
+    for (auto& [id, entry] : impl_->bodies) {
+        impl_->ApplyDisplayMode(id, entry);
+    }
+}
+
+void ModelScene::SetExplodedView(const std::vector<BodyShift>& shifts) {
+    impl_->exploded = shifts;
+    SetBodyShifts({});
+}
+
+void ModelScene::SetBodyShifts(const std::vector<BodyShift>& wanted) {
+    const auto& shifts = wanted.empty() ? impl_->exploded : wanted;
+    const auto place = [this](const std::string& id, vtkMatrix4x4* matrix) {
+        if (const auto it = impl_->bodies.find(id); it != impl_->bodies.end()) {
+            for (vtkActor* actor : {it->second.shadedActor.Get(), it->second.edgeActor.Get(), it->second.cutActor.Get()}) {
+                if (actor) {
+                    actor->SetUserMatrix(matrix);
+                }
+            }
+        }
+    };
+    if (shifts.empty() && impl_->shifted.empty()) {
+        return;
+    }
+    for (const auto& [id, motion] : impl_->shifted) {
+        place(id, nullptr);
+    }
+    impl_->shifted.clear();
+    for (const auto& shift : shifts) {
+        const auto& [o, z, x] = shift.motion;
+        const kernel::Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+        vtkNew<vtkMatrix4x4> matrix;
+        int column = 0;
+        for (const kernel::Vec3& axis : {x, y, z, o}) {
+            matrix->SetElement(0, column, axis.x);
+            matrix->SetElement(1, column, axis.y);
+            matrix->SetElement(2, column, axis.z);
+            ++column;
+        }
+        place(shift.bodyId, matrix);
+        gp_Trsf motion;
+        motion.SetValues(x.x, y.x, z.x, o.x, x.y, y.y, z.y, o.y, x.z, y.z, z.z, o.z);
+        impl_->shifted[shift.bodyId] = motion;
+    }
+    std::vector<std::vector<kernel::Vec3>> trails;
+    for (const auto& shift : impl_->exploded) {
+        const auto body = impl_->bodies.find(shift.bodyId);
+        if (body == impl_->bodies.end() || impl_->hidden.contains(shift.bodyId)) {
+            continue;
+        }
+        const auto* box = body->second.shadedActor->GetMapper()->GetBounds(); // Not moved
+        const kernel::Vec3 from{0.5 * (box[0] + box[1]), 0.5 * (box[2] + box[3]), 0.5 * (box[4] + box[5])};
+        const gp_Pnt to = gp_Pnt(from.x, from.y, from.z).Transformed(impl_->shifted[shift.bodyId]);
+        trails.push_back({from, {to.X(), to.Y(), to.Z()}});
+    }
+    impl_->trails.SetLines(trails);
+    impl_->trails.actor->SetVisibility(trails.empty() ? 0 : 1);
+    impl_->UpdateHighlightForSelection();
+    impl_->UpdateHover();
+}
+
+std::optional<std::pair<std::string, kernel::Vec3>> ModelScene::BodyPointAt(double x, double y) const {
+    const auto hit = impl_->CastRay(x, y, false);
+    if (hit.item.kind == SelectionKind::None) {
+        return std::nullopt;
+    }
+    return std::pair{hit.item.bodyId, kernel::Vec3{hit.point.X(), hit.point.Y(), hit.point.Z()}};
+}
+
+kernel::Vec3 ModelScene::PointAtDepthOf(double x, double y, const kernel::Vec3& depth) const {
+    vtkRenderer* renderer = impl_->renderer;
+    std::array<double, 3> display{};
+    renderer->SetWorldPoint(depth.x, depth.y, depth.z, 1.0);
+    renderer->WorldToDisplay();
+    renderer->GetDisplayPoint(display.data());
+    std::array<double, 4> at{};
+    renderer->SetDisplayPoint(x, y, display[2]);
+    renderer->DisplayToWorld();
+    renderer->GetWorldPoint(at.data());
+    return {at[0] / at[3], at[1] / at[3], at[2] / at[3]};
 }
 
 void ModelScene::SetStyle(SceneStyle style) {
@@ -1068,7 +1308,7 @@ SelectionInfo ModelScene::Pick(double x, double y, SelectionFilter filter) {
             return seen ? edge : SelectionInfo{};
         }
     }
-    SelectionInfo face = impl_->PickKind(x, y, true);
+    SelectionInfo face = impl_->PickFace(x, y).item;
     if (filter == SelectionFilter::Bodies && face.kind != SelectionKind::None) {
         return {SelectionKind::Body, face.bodyId, {}, -1, face.bodyId};
     }
@@ -1194,6 +1434,108 @@ bool ModelScene::HasOverlay() const noexcept {
     });
 }
 
+namespace {
+
+/// Colors each pixel by the direction in which its surface reflects the view.
+std::string StripeShader(double count, bool upright) {
+    std::ostringstream code;
+    code.imbue(std::locale::classic());
+    code << "//VTK::Light::Impl\n"
+            "  vec3 stripeRay = cameraParallel != 0 ? vec3(0.0, 0.0, -1.0) : normalize(vertexVC.xyz);\n"
+            "  vec3 stripeOut = reflect(stripeRay, normalize(normalVCVSOutput));\n"
+         << "  float stripeAt = asin(clamp(stripeOut." << (upright ? 'x' : 'y') << ", -1.0, 1.0)) / 3.14159265 * " << std::fixed
+         << count << ";\n"
+         // The edge of a stripe is as wide as a pixel, so that it is neither blurred nor jagged.
+         << "  float stripeWave = abs(fract(stripeAt) - 0.5) - 0.25;\n"
+            "  float stripeEdge = max(fwidth(stripeAt), 1.0e-5);\n"
+            "  float stripe = clamp(stripeWave / stripeEdge + 0.5, 0.0, 1.0);\n"
+            "  gl_FragData[0].rgb = mix(vec3(0.06), vec3(0.96), stripe);\n";
+    return code.str();
+}
+
+} // namespace
+
+void ModelScene::SetPainting(const std::optional<Painting>& painting) {
+    if (impl_->painting) {
+        impl_->renderer->RemoveActor(impl_->painting);
+        impl_->painting = nullptr;
+    }
+    if (!painting || painting->triangles.empty()) {
+        return;
+    }
+    const std::size_t count = painting->points.size();
+    const bool isSmooth = painting->normals.size() == count;
+    const bool hasStripes = painting->stripes > 0.0 && isSmooth;
+    const bool byPoint = painting->pointColors.size() == count;
+    if (!hasStripes && !byPoint && painting->colors.size() != painting->triangles.size()) {
+        return;
+    }
+    vtkNew<vtkPoints> points;
+    points->SetNumberOfPoints(static_cast<vtkIdType>(painting->points.size()));
+    for (std::size_t i = 0; i < painting->points.size(); ++i) {
+        points->SetPoint(static_cast<vtkIdType>(i), painting->points[i].data());
+    }
+    vtkNew<vtkCellArray> cells;
+    vtkNew<vtkUnsignedCharArray> colors;
+    colors->SetNumberOfComponents(3);
+    for (std::size_t i = 0; i < painting->triangles.size(); ++i) {
+        cells->InsertNextCell(3);
+        for (const auto corner : painting->triangles[i]) {
+            cells->InsertCellPoint(static_cast<vtkIdType>(corner));
+        }
+        if (!hasStripes && !byPoint) {
+            colors->InsertNextTypedTuple(painting->colors[i].data());
+        }
+    }
+    vtkNew<vtkPolyData> data;
+    data->SetPoints(points);
+    data->SetPolys(cells);
+    if (isSmooth) {
+        vtkNew<vtkFloatArray> normals;
+        normals->SetNumberOfComponents(3);
+        for (const auto& normal : painting->normals) {
+            normals->InsertNextTypedTuple(normal.data());
+        }
+        data->GetPointData()->SetNormals(normals);
+    }
+    vtkNew<vtkPolyDataMapper> mapper;
+    mapper->SetInputData(data);
+    if (hasStripes) {
+        mapper->ScalarVisibilityOff();
+    } else if (byPoint) {
+        for (const auto& color : painting->pointColors) {
+            colors->InsertNextTypedTuple(color.data());
+        }
+        data->GetPointData()->SetScalars(colors);
+        mapper->SetScalarModeToUsePointData();
+    } else {
+        data->GetCellData()->SetScalars(colors);
+        mapper->SetScalarModeToUseCellData();
+    }
+    // Above the surface of the body, and below its edges and the selection
+    mapper->SetResolveCoincidentTopologyToPolygonOffset();
+    mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-0.5, -0.5);
+    impl_->painting = vtkSmartPointer<vtkActor>::New();
+    impl_->painting->SetMapper(mapper);
+    impl_->painting->PickableOff();
+    if (isSmooth) {
+        impl_->painting->GetProperty()->SetInterpolationToPhong();
+    } else {
+        impl_->painting->GetProperty()->SetInterpolationToFlat();
+    }
+    impl_->painting->GetProperty()->SetAmbient(0.6);
+    impl_->painting->GetProperty()->SetDiffuse(0.45);
+    if (hasStripes) {
+        impl_->painting->GetShaderProperty()->AddFragmentShaderReplacement(
+            "//VTK::Light::Impl", true, StripeShader(painting->stripes, painting->uprightStripes), false);
+    }
+    impl_->renderer->AddActor(impl_->painting);
+}
+
+bool ModelScene::HasPainting() const noexcept {
+    return impl_->painting != nullptr;
+}
+
 CameraState ModelScene::Camera() const {
     CameraState state;
     vtkCamera* cam = impl_->renderer->GetActiveCamera();
@@ -1214,12 +1556,7 @@ void ModelScene::SetCamera(const CameraState& state) {
     if (!cam) {
         return;
     }
-    cam->SetPosition(state.position.data());
-    cam->SetFocalPoint(state.focalPoint.data());
-    cam->SetViewUp(state.viewUp.data());
-    cam->SetParallelScale(state.parallelScale);
-    cam->SetViewAngle(state.viewAngle);
-    cam->SetParallelProjection(state.parallelProjection ? 1 : 0);
+    ApplyCamera(*cam, state);
     impl_->renderer->ResetCameraClippingRange();
     // A camera set over an empty scene shows nothing yet, so the first bodies still get framed.
     impl_->hasCamera = impl_->hasCamera || !impl_->bodies.empty();
@@ -1337,19 +1674,18 @@ void ModelScene::ZoomToWindow(double x0, double y0, double x1, double y1) {
     ZoomAt(0.5 * size[0], 0.5 * size[1], std::min(size[0] / width, size[1] / height));
 }
 
-void ModelScene::LookAt(const kernel::Vec3& center, const kernel::Vec3& normal) {
-    vtkCamera* cam = impl_->renderer->GetActiveCamera();
-    if (!cam) {
-        return;
+CameraState ModelScene::FittedCamera(const CameraState& state) const {
+    vtkCamera* own = impl_->renderer->GetActiveCamera();
+    if (!own) {
+        return state;
     }
-    const double distance = cam->GetDistance();
-    // Keep Z up, except when looking along it.
-    const bool alongZ = std::abs(normal.z) > 0.999;
-    cam->SetFocalPoint(center.x, center.y, center.z);
-    cam->SetPosition(center.x + normal.x * distance, center.y + normal.y * distance, center.z + normal.z * distance);
-    cam->SetViewUp(0.0, alongZ ? 1.0 : 0.0, alongZ ? 0.0 : 1.0);
-    cam->OrthogonalizeViewUp();
+    const CameraState before = Camera();
+    ApplyCamera(*own, state);
+    impl_->renderer->ResetCamera();
+    const CameraState fitted = Camera();
+    ApplyCamera(*own, before);
     impl_->renderer->ResetCameraClippingRange();
+    return fitted;
 }
 
 bool ModelScene::HasCamera() const noexcept {

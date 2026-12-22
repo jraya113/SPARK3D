@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/document_types.hpp"
+#include "spark3d/sheetmetal/sheetmetal_types.hpp"
 
 #include <functional>
 #include <optional>
@@ -15,6 +16,7 @@ struct BodyView {
     const kernel::Shape* shape = nullptr;
     const std::vector<FaceRef>* faces = nullptr;
     const std::vector<EdgeRef>* edges = nullptr;
+    sheetmetal::OpenBendsPtr openBends{}; // The bends of a sheet that lie flat for now
 };
 
 /// One change that a feature made to a body: what it joined or cut away.
@@ -28,6 +30,15 @@ struct FeatureContext {
     std::vector<FeatureNode> earlierFeatures;                  // In history order
     /// The changes that an earlier feature made, for the features that repeat them.
     std::function<kernel::Result<std::vector<ToolStep>>(const std::string& featureId)> stepsOf;
+    bool targetIsComponent = false; // Copies of it stay bodies of their own
+};
+
+/// A further body that a feature makes or changes, next to its main one.
+struct OtherBody {
+    std::string id;
+    std::string name; // Of a new body
+    kernel::Shape shape;
+    std::optional<kernel::TopologyHistory> history; // For a body that was there before
 };
 
 struct FeatureOutcome {
@@ -41,7 +52,19 @@ struct FeatureOutcome {
     kernel::Shape changedTarget{};
     /// What the feature did, when it knows that better than a comparison of the bodies would.
     std::vector<ToolStep> steps{};
+    /// Copies of the target body, which stays as it is. Their faces and edges have the same order.
+    std::vector<kernel::Shape> copies{};
+    /// IDs for the faces and edges of a new body, by index. They follow the ID of the body.
+    const std::vector<std::string>* faceIds = nullptr;
+    const std::vector<std::string>* edgeIds = nullptr;
+    std::vector<OtherBody> others{};
+    std::string bodyName{}; // Of `shape`, when it is new. Empty takes the name of the feature
+    /// The bends of the target body that lie flat from now on, or null in it for none.
+    std::optional<sheetmetal::OpenBendsPtr> openBends{};
 };
+
+/// The axis that the "axisLine" parameter names: an axis or a line of the sketch.
+[[nodiscard]] kernel::Result<kernel::Axis3> SketchAxis(const FeatureNode& f, const FeatureNode& sketch);
 
 /// True for the features evaluated here rather than in DocumentSession itself.
 [[nodiscard]] bool IsShapeOperation(FeatureType type);

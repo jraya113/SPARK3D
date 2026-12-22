@@ -1,0 +1,679 @@
+#include "feature_schema.hpp"
+
+#include "spark3d/document/document_file.hpp"
+#include "spark3d/document/feature_params.hpp"
+#include "spark3d/generators/profiles.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <cmath>
+#include <memory>
+#include <optional>
+#include <string_view>
+
+namespace spark3d::services::automation {
+
+using namespace document;
+
+namespace {
+
+struct TypeText {
+    FeatureType type;
+    const char* text;
+    const char* uses; // The fields beside its parameters, separated by spaces
+};
+
+constexpr std::array kTypeTexts{
+    TypeText{FeatureType::Box, "A box with one corner at the origin point", "origin"},
+    TypeText{FeatureType::Cylinder, "A cylinder that stands on the origin point", "origin direction"},
+    TypeText{FeatureType::Sphere, "A sphere around the origin point", "origin"},
+    TypeText{FeatureType::Cone, "A cone or a truncated cone", "origin direction"},
+    TypeText{FeatureType::Torus, "A ring around the origin point", "origin direction"},
+    TypeText{FeatureType::ExtrudeRect, "A rectangle on a frame, extruded. Prefer Sketch with ExtrudeSketch", "frame direction"},
+    TypeText{FeatureType::ExtrudeCircle, "A circle on a frame, extruded. Prefer Sketch with ExtrudeSketch", "frame direction"},
+    TypeText{FeatureType::ExtrudePolygon, "A polygon on a frame, extruded. Prefer Sketch with ExtrudeSketch", "frame direction polygon"},
+    TypeText{FeatureType::RevolveRect, "A rectangle on a frame, turned. Prefer Sketch with RevolveSketch", "frame origin direction"},
+    TypeText{FeatureType::LoftCircles, "A smooth body between two circles", "frame"},
+    TypeText{FeatureType::Boolean, "Joins, cuts or intersects two bodies", "body toolBody operation"},
+    TypeText{FeatureType::Fillet, "Rounds edges, or all edges around faces", "body edges faces"},
+    TypeText{FeatureType::Chamfer, "Bevels edges, or all edges around faces", "body edges faces"},
+    TypeText{FeatureType::PushPullFace, "Moves a flat face along its normal", "body face"},
+    TypeText{FeatureType::Shell, "Hollows a body and leaves the given faces open. A negative thickness keeps the outside, a positive one the inside", "body faces"},
+    TypeText{FeatureType::DeleteFaces, "Removes faces and closes the gap", "body faces"},
+    TypeText{FeatureType::OffsetFace, "Moves a face of any shape along its normal", "body face"},
+    TypeText{FeatureType::MoveFace, "Shifts a face", "body face"},
+    TypeText{FeatureType::RotateFace, "Tilts a face around the axis given by origin and direction", "body face origin direction"},
+    TypeText{FeatureType::Hole, "A drilled hole in a flat face, at the point at or at an offset from the center of the face. With a sketch instead, one hole at each of its loose points", "body face at sketch"},
+    TypeText{FeatureType::Thread, "A thread on a round face", "body face"},
+    TypeText{FeatureType::Rib, "A rib on a flat face", "body face"},
+    TypeText{FeatureType::Draft, "Leans faces for a mold", "body face faces"},
+    TypeText{FeatureType::Sweep, "A round bar along a simple path. Prefer SweepSketch", "origin references"},
+    TypeText{FeatureType::PatternRectangular, "Copies a body or some features in rows. An edge can give the direction", "body references edges"},
+    TypeText{FeatureType::PatternCircular, "Copies a body or some features around an axis, a round face or a work axis", "body references reference toolBody toolFace"},
+    TypeText{FeatureType::Mirror, "Mirrors a body or some features on a standard plane, a work plane or a flat face", "body references reference toolBody toolFace"},
+    TypeText{FeatureType::WorkPlane, "A plane to build on, at an offset from a standard plane or a flat face", "body face"},
+    TypeText{FeatureType::WorkAxis, "An axis to build on, through a point or a round face", "body face"},
+    TypeText{FeatureType::WorkPoint, "A point to build on", ""},
+    TypeText{FeatureType::Fastener, "A standard screw, nut or washer, on a face or at the origin point", "body face at origin"},
+    TypeText{FeatureType::Mate, "Puts a face of one body on a face of another", "body face toolBody toolFace"},
+    TypeText{FeatureType::Joint, "Connects two bodies so that they can move", "body face toolBody toolFace"},
+    TypeText{FeatureType::SheetMetalFace, "A flat piece of sheet metal: a rectangle, or the outline of a sketch. With a body, the outline is joined to that sheet", "origin sketch body"},
+    TypeText{FeatureType::SheetMetalFlange, "Bends up a flange on straight edges of a sheet metal body", "body edges"},
+    TypeText{FeatureType::SheetMetalHem, "Folds over straight edges of a sheet metal body", "body edges"},
+    TypeText{FeatureType::BoundaryPatch, "A surface inside a loop of edges", "body edges face"},
+    TypeText{FeatureType::LoftSurface, "A surface between two circles", "origin"},
+    TypeText{FeatureType::ExtendSurface, "Makes a surface larger", "body face"},
+    TypeText{FeatureType::TrimSurface, "Cuts a surface with another body, a plane, a work plane, a flat face or a sketch", "body toolBody toolFace reference"},
+    TypeText{FeatureType::StitchSurfaces, "Joins surfaces to one body", "toolBodies"},
+    TypeText{FeatureType::ThickenFace, "Makes a solid from a face, or from faces that hang together", "body face faces"},
+    TypeText{FeatureType::ImportedBody, "A body from another program. It cannot be added here", ""},
+    TypeText{FeatureType::Sketch, "A flat sketch on a standard plane, a work plane or a flat face. Draw it with shapes", "body face reference shapes geometry"},
+    TypeText{FeatureType::ExtrudeSketch, "Extrudes a sketch. With a body, it joins, cuts or intersects that body. With surface, the lines alone make a body without thickness", "sketch body operation toolBody toolFace"},
+    TypeText{FeatureType::RevolveSketch, "Turns a sketch around one of its axes or lines", "sketch body operation"},
+    TypeText{FeatureType::SweepSketch, "Moves a sketch along a path: the sketch in references, or edges of toolBody", "sketch references toolBody edges body operation"},
+    TypeText{FeatureType::LoftSketch, "A smooth body through the sketches in references, in order. The field sketch can hold a center line", "references sketch body operation"},
+    TypeText{FeatureType::RibSketch, "A rib from an open line in a sketch up to the body", "sketch body"},
+    TypeText{FeatureType::CombineBodies, "Joins, cuts or intersects a body with others", "body toolBodies operation"},
+    TypeText{FeatureType::SplitBody, "Cuts a body with a plane, a work plane, a flat face or a sketch line", "body reference toolBody toolFace"},
+    TypeText{FeatureType::MoveBody, "Turns a body around an axis through the origin point and then shifts it", "body origin reference toolBody toolFace"},
+    TypeText{FeatureType::ScaleBody, "Makes a body larger or smaller, seen from the origin point", "body origin"},
+    TypeText{FeatureType::PatternSketch, "Copies a body or some features to the loose points of a sketch. The first point is the original", "body references sketch"},
+    TypeText{FeatureType::PatternPath, "Copies a body or some features along the line in a sketch", "body references sketch"},
+    TypeText{FeatureType::Coil, "Turns a sketch around an axis as a spring", "sketch body operation"},
+    TypeText{FeatureType::Emboss, "Raises a sketch from a face or sinks it in", "sketch body face"},
+    TypeText{FeatureType::Component, "A part from its own file, placed in an assembly. It cannot be added here", ""},
+    TypeText{FeatureType::GearPair, "Two gears in mesh, or one of them, on a face or at the origin point", "body face at origin"},
+    TypeText{FeatureType::Shaft, "A shaft of round sections, count of them in use, on a face or at the origin point", "body face at origin"},
+    TypeText{FeatureType::Spring, "A spring, on a face or at the origin point", "body face at origin"},
+    TypeText{FeatureType::Bearing, "A standard bearing for the bore, on a face or at the origin point", "body face at origin"},
+    TypeText{FeatureType::BoltedJoint, "Bolts through bodies, with holes, nuts and washers. They stand on the points or circles of a sketch, or at one place. diameter is in mm, for inch sizes too: 6.35 is 1/4-20 UNC. For those, the grades stand for SAE 5, SAE 8 and ASTM A574", "body toolBodies face at sketch"},
+    TypeText{FeatureType::Frame, "Steel sections along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the section from 0", "references toolBody edges"},
+    TypeText{FeatureType::TrimMember, "Ends a member of a frame at a face of another body, or fits it around that body", "body toolBody toolFace"},
+    TypeText{FeatureType::EndCap, "Closes the flat ends of a member with plates", "body faces"},
+    TypeText{FeatureType::Gusset, "Stiffening plates in the corner between two flat faces", "body face toolBody toolFace"},
+    TypeText{FeatureType::Pipe, "A bent tube or welded pipes along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the standard from 0", "references toolBody edges"},
+    TypeText{FeatureType::Harness, "A bundle of wires along the lines of the sketches in references, or edges of toolBody. Its ends count from 0", "references toolBody edges"},
+    TypeText{FeatureType::MoldSplit, "The cavity and core halves of a mold around a body. axis is the way they open", "body"},
+    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references", "references body face toolBody toolFace"},
+    TypeText{FeatureType::SheetMetalContour, "Bends an open sketch of lines and arcs into a sheet", "sketch"},
+    TypeText{FeatureType::SheetMetalFold, "Bends a flat piece of a sheet along a line in a sketch", "body face sketch"},
+    TypeText{FeatureType::SheetMetalRip, "Cuts a wall of a sheet open along a line in a sketch", "body face sketch"},
+    TypeText{FeatureType::SheetMetalCorner, "Lengthens two walls of a sheet until they meet. Give the two ends in faces", "body faces"},
+    TypeText{FeatureType::SheetMetalConvert, "Covers a solid that has flat faces with a folded sheet. The face stays flat, and the edges stay open", "body face edges"},
+    TypeText{FeatureType::SheetMetalUnfold, "Lays bends of a sheet flat, so that shapes can be cut across them. The face stays in place. Give round faces of bends in faces, or none for all", "body face faces"},
+    TypeText{FeatureType::SheetMetalRefold, "Folds the bends again that SheetMetalUnfold laid flat", "body"},
+    TypeText{FeatureType::SheetMetalPunch, "Punches a hole or a dimple into a flat face of a sheet, at each loose point of a sketch", "body face sketch"},
+    TypeText{FeatureType::SheetMetalRoll, "Turns an open sketch of lines and arcs around an axis into a sheet", "sketch"},
+    TypeText{FeatureType::SheetMetalLoft, "A folded duct between two closed sketches on parallel planes, given in references", "references"},
+    TypeText{FeatureType::Freeform, "A smooth body that a cage of points pulls into shape", "cage"},
+    TypeText{FeatureType::OffsetSurface, "A surface at a distance from faces that hang together. A distance of 0 copies them", "body faces"},
+    TypeText{FeatureType::RuledSurface, "A surface that starts at edges of a body and runs straight from there", "body edges"},
+    TypeText{FeatureType::ExtendEdges, "Makes a surface larger at some of its open edges", "body edges"},
+    TypeText{FeatureType::ReplaceFace, "Moves a flat face of a solid to a surface and gives it that shape", "body face toolBody"},
+};
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ReplaceFace) + 1, "Describe every kind of feature");
+
+using Names = std::vector<std::string>;
+
+/// The names of the values that a parameter can have, or none when it is a number.
+Names ChoicesOf(FeatureType type, std::string_view parameter) {
+    if (parameter == param::kPlane) {
+        return {"YZ", "XZ", "XY"};
+    }
+    if (parameter == param::kAxis || parameter == param::kAxis2) {
+        return {"X", "Y", "Z"};
+    }
+    if (type == FeatureType::SheetMetalFlange || type == FeatureType::SheetMetalHem) {
+        if (parameter == param::kPosition) {
+            return {"FromEdge", "MaterialInside", "MaterialOutside"};
+        }
+        if (parameter == param::kExtent) {
+            return {"Full", "Centered", "Offsets"};
+        }
+        if (parameter == param::kRelief) {
+            return {"None", "Rectangular", "Round"};
+        }
+    }
+    if (type == FeatureType::SheetMetalFold && parameter == param::kPosition) {
+        return {"Middle", "Start", "End"};
+    }
+    if ((type == FeatureType::SheetMetalContour || type == FeatureType::SheetMetalRoll) && parameter == param::kSide) {
+        return {"Left", "Right", "Middle"};
+    }
+    if (parameter == param::kSide) {
+        return {"AlongNormal", "AgainstNormal", "BothSides", "TwoDistances"};
+    }
+    if (parameter == param::kExtent) {
+        return {"Distance", "ThroughAll", "ToNext", "ToFace"};
+    }
+    if (parameter == param::kKeep) {
+        return {"Both", "Front", "Back"};
+    }
+    if (parameter == param::kGrow) {
+        return {"WithinSketch", "NormalToSketch"};
+    }
+    if (parameter == param::kStandard) {
+        return type == FeatureType::Thread ? Names{"IsoMetric", "AnsiUnified"} : Names{"ISO", "ANSI"};
+    }
+    if (parameter == param::kMake) {
+        return {"Both", "First", "Second"};
+    }
+    if (parameter == param::kEnds) {
+        return {"Open", "Closed", "ClosedAndGround"};
+    }
+    if (parameter == param::kMaterial) {
+        return {"Steel", "Stainless"};
+    }
+    if (parameter == param::kEnd) {
+        return {"Nut", "ThreadedHole"};
+    }
+    if (parameter == param::kGrade) {
+        return {"8.8", "10.9", "12.9"};
+    }
+    if (parameter == param::kCorner) {
+        return {"Miter", "FirstRuns", "SecondRuns", "None"};
+    }
+    if (parameter == param::kKind) {
+        switch (type) {
+        case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
+        case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
+        case FeatureType::Constraint:
+            return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball",
+                    "Gear", "Rack", "Screw", "Cam", "Slot"};
+        case FeatureType::GearPair: return {"Cylindrical", "Internal", "Rack", "Bevel", "Worm"};
+        case FeatureType::Spring: return {"Compression", "Extension", "Torsion", "Disc"};
+        case FeatureType::Bearing: return {"Ball60", "Ball62", "Ball63", "Roller2", "Roller3", "Thrust511"};
+        case FeatureType::BoltedJoint: return {"Hex", "Socket", "Countersunk"};
+        case FeatureType::Frame: {
+            Names names;
+            for (int i = 0; i < generators::kProfileFamilies; ++i) {
+                names.push_back(generators::ProfileFamilyName(static_cast<generators::ProfileFamily>(i)));
+            }
+            return names;
+        }
+        case FeatureType::TrimMember: return {"ToFace", "AroundBody"};
+        case FeatureType::EndCap: return {"Section", "Rectangle"};
+        case FeatureType::Pipe: return {"Tube", "EN10220", "ASME"};
+        case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
+        case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
+        case FeatureType::SheetMetalHem: return {"Single", "Teardrop", "Rolled", "Double"};
+        case FeatureType::SheetMetalPunch: return {"Round", "Rectangle", "Slot", "Dimple"};
+        case FeatureType::RuledSurface: return {"Normal", "Tangent", "AlongAxis"};
+        case FeatureType::SheetMetalCorner: return {"Miter", "FirstOverSecond", "SecondOverFirst"};
+        default: break;
+        }
+    }
+    return {};
+}
+
+bool IsSwitch(std::string_view parameter) {
+    constexpr std::array<std::string_view, 24> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+                                                        param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kSlideLimited, param::kTurnLimited,
+                                                        param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
+                                                        param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
+                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent};
+    return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
+}
+
+const TypeText& TextOf(FeatureType type) {
+    return *std::find_if(kTypeTexts.begin(), kTypeTexts.end(), [&](const auto& t) { return t.type == type; });
+}
+
+std::string Lower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+std::optional<std::size_t> IndexOf(const Names& names, const std::string& name) {
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        if (Lower(names[i]) == Lower(name)) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+std::string Joined(const Names& names) {
+    std::string text;
+    for (const auto& name : names) {
+        text += (text.empty() ? "" : ", ") + name;
+    }
+    return text;
+}
+
+const Names kOperations{"Fuse", "Cut", "Common"};
+
+std::string TextIn(const json& value, const std::string& what) {
+    if (!value.is_string()) {
+        throw ApiError(what + " must be a text");
+    }
+    return value.get<std::string>();
+}
+
+Names TextsIn(const json& value, const std::string& what) {
+    if (value.is_string()) {
+        return {value.get<std::string>()};
+    }
+    if (!value.is_array()) {
+        throw ApiError(what + " must be a list of texts");
+    }
+    Names texts;
+    for (const auto& item : value) {
+        texts.push_back(TextIn(item, what));
+    }
+    return texts;
+}
+
+double PlainNumber(const json& value, const std::string& what) {
+    if (!value.is_number() || !std::isfinite(value.get<double>())) {
+        throw ApiError(what + " must be a number");
+    }
+    return value.get<double>();
+}
+
+FeatureType TypeIn(const std::string& name) {
+    Names all;
+    for (const auto type : FeatureTypes()) {
+        const std::string candidate = FeatureTypeName(type);
+        if (Lower(candidate) == Lower(name)) {
+            return type;
+        }
+        all.push_back(candidate);
+    }
+    throw ApiError("There is no kind of feature called '" + name + "'. Choose one of these: " + Joined(all));
+}
+
+void SetParameterIn(FeatureNode& f, const std::string& name, const json& value, const ICommandSession& session) {
+    f.formulas.erase(name);
+    if (value.is_null()) {
+        f.parameters.erase(name);
+        return;
+    }
+    if (value.is_boolean()) {
+        f.parameters[name] = value.get<bool>() ? 1.0 : 0.0;
+        return;
+    }
+    if (value.is_string()) {
+        const auto text = value.get<std::string>();
+        if (name == param::kAxisLine && (Lower(text) == "u" || Lower(text) == "v")) {
+            f.parameters[name] = Lower(text) == "u" ? kSketchAxisU : kSketchAxisV;
+            return;
+        }
+        if (const auto choices = ChoicesOf(f.type, name); !choices.empty()) {
+            const auto index = IndexOf(choices, text);
+            if (!index) {
+                throw ApiError(name + " must be one of these: " + Joined(choices));
+            }
+            f.parameters[name] = static_cast<double>(*index);
+            return;
+        }
+    }
+    const auto number = ReadNumber(value, name, session);
+    f.parameters[name] = number.value;
+    if (!number.formula.empty()) {
+        f.formulas[name] = number.formula;
+    }
+}
+
+} // namespace
+
+double Tidy(double value) {
+    if (!std::isfinite(value) || std::abs(value) < 1e-9) {
+        return 0.0;
+    }
+    const double scale = std::pow(10.0, 9.0 - std::floor(std::log10(std::abs(value))));
+    return std::round(value * scale) / scale;
+}
+
+kernel::Vec3 VectorIn(const json& value, const std::string& what) {
+    if (!value.is_array() || value.size() != 3) {
+        throw ApiError(what + " must be a list of three numbers");
+    }
+    return {PlainNumber(value[0], what), PlainNumber(value[1], what), PlainNumber(value[2], what)};
+}
+
+kernel::Plane3 PlaneFrom(const json& arguments) {
+    kernel::Plane3 plane;
+    if (arguments.contains("normal")) {
+        plane.normal = VectorIn(arguments["normal"], "normal");
+        const auto& n = plane.normal;
+        const double length = std::hypot(n.x, n.y, n.z);
+        if (length < 1e-9) {
+            throw ApiError("normal must have a length");
+        }
+        plane.normal = {n.x / length, n.y / length, n.z / length};
+        // Any direction across the normal will do.
+        plane.xDir = std::abs(n.z) > 0.9 * length ? kernel::Vec3{plane.normal.z, 0.0, -plane.normal.x} : kernel::Vec3{-plane.normal.y, plane.normal.x, 0.0};
+        if (arguments.contains("origin")) {
+            plane.origin = VectorIn(arguments["origin"], "origin");
+        }
+        return plane;
+    }
+    const std::string name = arguments.value("plane", std::string());
+    const double offset = arguments.contains("offset") ? PlainNumber(arguments["offset"], "offset") : 0.0;
+    if (name == "XY") {
+        return {{0.0, 0.0, offset}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    }
+    if (name == "XZ") {
+        return {{0.0, offset, 0.0}, {0.0, 1.0, 0.0}, {1.0, 0.0, 0.0}};
+    }
+    if (name == "YZ") {
+        return {{offset, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+    }
+    throw ApiError("Give plane as XY, XZ or YZ, or a normal");
+}
+
+json ToJson(const kernel::Vec3& v) {
+    return json::array({Tidy(v.x), Tidy(v.y), Tidy(v.z)});
+}
+
+json FrameToJson(const kernel::Plane3& plane) {
+    return {{"origin", ToJson(plane.origin)}, {"normal", ToJson(plane.normal)}, {"xDirection", ToJson(plane.xDir)}};
+}
+
+kernel::Vec2 OnPlane(const kernel::Vec3& p, const kernel::Plane3& plane) {
+    const auto& n = plane.normal;
+    const auto& x = plane.xDir;
+    const kernel::Vec3 y{n.y * x.z - n.z * x.y, n.z * x.x - n.x * x.z, n.x * x.y - n.y * x.x};
+    const kernel::Vec3 d{p.x - plane.origin.x, p.y - plane.origin.y, p.z - plane.origin.z};
+    return {d.x * x.x + d.y * x.y + d.z * x.z, d.x * y.x + d.y * y.y + d.z * y.z};
+}
+
+NumberOrFormula ReadNumber(const json& value, const std::string& what, const ICommandSession& session) {
+    if (!value.is_string()) {
+        return {PlainNumber(value, what), {}};
+    }
+    const auto formula = value.get<std::string>();
+    const auto result = session.EvaluateFormula(formula);
+    if (!result) {
+        throw ApiError(what + ": " + result.error);
+    }
+    return {result.value, formula};
+}
+
+json DescribeFeatureTypes() {
+    json types = json::array();
+    for (const auto& entry : kTypeTexts) {
+        json parameters = json::object();
+        for (const auto name : AllowedParameters(entry.type)) {
+            const auto choices = ChoicesOf(entry.type, name);
+            parameters[std::string(name)] = !choices.empty()          ? Joined(choices)
+                                            : IsSwitch(name)          ? "true or false"
+                                            : name == param::kAxisLine ? "U, V or the ID of a line in the sketch"
+                                                                       : "number or formula";
+        }
+        types.push_back({{"type", FeatureTypeName(entry.type)}, {"does", entry.text}, {"uses", entry.uses}, {"parameters", parameters}});
+    }
+    return types;
+}
+
+std::string FindBody(const std::string& name, const ICommandSession& session) {
+    const auto bodies = session.ListBodies();
+    if (std::any_of(bodies.begin(), bodies.end(), [&](const auto& b) { return b.id == name; })) {
+        return name;
+    }
+    for (const auto& f : session.ListFeatures()) {
+        if (f.name == name || f.id == name) {
+            const std::string id = f.outputBodyId.empty() ? f.targetBodyId : f.outputBodyId;
+            if (std::any_of(bodies.begin(), bodies.end(), [&](const auto& b) { return b.id == id; })) {
+                return id;
+            }
+        }
+    }
+    throw ApiError("There is no body called '" + name + "'");
+}
+
+std::string FindFeature(const std::string& name, const ICommandSession& session) {
+    const auto features = session.ListFeatures();
+    for (const auto& f : features) {
+        if (f.id == name) {
+            return f.id;
+        }
+    }
+    std::string found;
+    for (const auto& f : features) {
+        if (f.name == name) {
+            if (!found.empty()) {
+                throw ApiError("Several features are called '" + name + "'. Use the ID of one of them");
+            }
+            found = f.id;
+        }
+    }
+    if (found.empty()) {
+        throw ApiError("There is no feature called '" + name + "'");
+    }
+    return found;
+}
+
+std::string FindFace(const std::string& body, const std::string& name, const ICommandSession& session) {
+    struct Side {
+        const char* name;
+        kernel::Vec3 normal;
+    };
+    constexpr std::array kSides{Side{"top", {0, 0, 1}}, Side{"bottom", {0, 0, -1}}, Side{"back", {0, 1, 0}},
+                                Side{"front", {0, -1, 0}}, Side{"right", {1, 0, 0}}, Side{"left", {-1, 0, 0}}};
+    const auto side = std::find_if(kSides.begin(), kSides.end(), [&](const auto& s) { return Lower(name) == s.name; });
+    if (side == kSides.end()) {
+        return name;
+    }
+    const auto along = [&](const kernel::Vec3& v) { return v.x * side->normal.x + v.y * side->normal.y + v.z * side->normal.z; };
+    // The outermost one, and of several at the same height the largest.
+    const FaceRef* best = nullptr;
+    const auto faces = session.ListFaces(body);
+    for (const auto& face : faces) {
+        if (face.info.surfaceType != kernel::FaceSurfaceType::Plane || along(face.info.normal) < 0.999) {
+            continue;
+        }
+        const double ahead = best ? along(face.info.centroid) - along(best->info.centroid) : 1.0;
+        if (ahead > 1e-6 || (ahead > -1e-6 && face.info.area > best->info.area)) {
+            best = &face;
+        }
+    }
+    if (!best) {
+        throw ApiError("The body '" + body + "' has no flat face at the " + side->name);
+    }
+    return best->id;
+}
+
+json FeatureToJson(const FeatureNode& f, bool withGeometry) {
+    json j{{"id", f.id}, {"type", FeatureTypeName(f.type)}};
+    const auto text = [&](const char* key, const std::string& value) {
+        if (!value.empty()) {
+            j[key] = value;
+        }
+    };
+    const auto list = [&](const char* key, const Names& values) {
+        if (!values.empty()) {
+            j[key] = values;
+        }
+    };
+    text("name", f.name);
+    text("body", f.targetBodyId);
+    text("face", f.targetFaceId);
+    list("faces", f.targetFaceIds);
+    list("edges", f.targetEdgeIds);
+    text("toolBody", f.toolBodyId);
+    list("toolBodies", f.toolBodyIds);
+    text("toolFace", f.toolFaceId);
+    list("references", f.referenceFeatureIds);
+    const std::string uses = " " + std::string(TextOf(f.type).uses) + " ";
+    const auto usesField = [&](const char* field) { return uses.find(" " + std::string(field) + " ") != std::string::npos; };
+    text(usesField("sketch") ? "sketch" : "reference", f.referenceFeatureId);
+    if (usesField("operation") && (!f.targetBodyId.empty() || f.booleanOp != kernel::BooleanOp::Fuse)) {
+        j["operation"] = kOperations.at(static_cast<std::size_t>(f.booleanOp));
+    }
+    if (usesField("origin")) {
+        j["origin"] = ToJson(f.origin);
+    }
+    if (usesField("direction")) {
+        j["direction"] = ToJson(f.direction);
+    }
+    if (usesField("frame")) {
+        j["frame"] = FrameToJson(f.plane);
+    }
+    if (usesField("polygon")) {
+        for (const auto& p : f.polygon) {
+            j["polygon"].push_back({Tidy(p.u), Tidy(p.v)});
+        }
+    }
+    for (const auto& [name, value] : f.parameters) {
+        const auto choices = ChoicesOf(f.type, name);
+        const auto index = static_cast<std::size_t>(std::max(0.0, value));
+        if (const auto formula = f.formulas.find(name); formula != f.formulas.end()) {
+            j[name] = formula->second;
+        } else if (index < choices.size()) {
+            j[name] = choices[index];
+        } else if (IsSwitch(name)) {
+            j[name] = value != 0.0;
+        } else if (name == param::kAxisLine && value <= 0.0) {
+            j[name] = value == kSketchAxisU ? "U" : "V";
+        } else {
+            j[name] = Tidy(value);
+        }
+    }
+    if (withGeometry && f.sketch) {
+        j["geometry"] = json::parse(SerializeSketch(*f.sketch));
+    }
+    if (withGeometry && f.cage) {
+        j["cage"] = json::parse(SerializeCage(*f.cage));
+    }
+    if (f.suppressed) {
+        j["suppressed"] = true;
+    }
+    return j;
+}
+
+void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& session) {
+    if (!fields.is_object()) {
+        throw ApiError("A feature must be an object with a type");
+    }
+    if (f.id.empty()) {
+        if (!fields.contains("type")) {
+            throw ApiError("A feature needs a type, such as Box or ExtrudeSketch");
+        }
+        f.type = TypeIn(TextIn(fields.at("type"), "type"));
+        if (f.type == FeatureType::ImportedBody) {
+            throw ApiError("An imported body cannot be added this way");
+        }
+    }
+    // Faces are looked up on their body, so that one comes first.
+    if (fields.contains("body")) {
+        const auto name = TextIn(fields.at("body"), "body");
+        f.targetBodyId = name.empty() ? name : FindBody(name, session);
+    } else if (f.id.empty() && (BodyEffectOf(f.type) == BodyEffect::Changes || fields.contains("face"))) {
+        const auto bodies = session.ListBodies();
+        if (bodies.size() != 1) {
+            throw ApiError(bodies.empty() ? "There is no body yet that this could change" : "Say which body to change");
+        }
+        f.targetBodyId = bodies.front().id;
+    }
+    if (fields.contains("toolBody")) {
+        f.toolBodyId = FindBody(TextIn(fields.at("toolBody"), "toolBody"), session);
+    }
+    const auto faceOf = [&](const std::string& body, const std::string& name) { return name.empty() ? name : FindFace(body, name, session); };
+    for (const auto& [key, value] : fields.items()) {
+        if (key == "type" || key == "body" || key == "toolBody" || key == "id" || key == "feature" || key == "suppressed") {
+            continue;
+        }
+        if (key == "name") {
+            f.name = TextIn(value, key);
+        } else if (key == "face") {
+            f.targetFaceId = faceOf(f.targetBodyId, TextIn(value, key));
+        } else if (key == "faces") {
+            f.targetFaceIds.clear();
+            for (const auto& name : TextsIn(value, key)) {
+                f.targetFaceIds.push_back(faceOf(f.targetBodyId, name));
+            }
+        } else if (key == "edges") {
+            f.targetEdgeIds = TextsIn(value, key);
+        } else if (key == "toolFace") {
+            f.toolFaceId = faceOf(f.toolBodyId, TextIn(value, key));
+        } else if (key == "toolBodies") {
+            f.toolBodyIds.clear();
+            for (const auto& name : TextsIn(value, key)) {
+                f.toolBodyIds.push_back(FindBody(name, session));
+            }
+        } else if (key == "sketch" || key == "reference") {
+            const auto name = TextIn(value, key);
+            f.referenceFeatureId = name.empty() ? name : FindFeature(name, session);
+        } else if (key == "references") {
+            f.referenceFeatureIds.clear();
+            for (const auto& name : TextsIn(value, key)) {
+                f.referenceFeatureIds.push_back(FindFeature(name, session));
+            }
+        } else if (key == "operation") {
+            const auto index = IndexOf(kOperations, TextIn(value, key));
+            if (!index) {
+                throw ApiError("operation must be one of these: " + Joined(kOperations));
+            }
+            f.booleanOp = static_cast<kernel::BooleanOp>(*index);
+        } else if (key == "origin") {
+            f.origin = VectorIn(value, key);
+        } else if (key == "direction") {
+            f.direction = VectorIn(value, key);
+        } else if (key == "frame") {
+            if (!value.is_object() || !value.contains("origin") || !value.contains("normal") || !value.contains("xDirection")) {
+                throw ApiError("frame needs origin, normal and xDirection");
+            }
+            f.plane = {VectorIn(value["origin"], "origin"), VectorIn(value["normal"], "normal"), VectorIn(value["xDirection"], "xDirection")};
+        } else if (key == "polygon") {
+            if (!value.is_array()) {
+                throw ApiError("polygon must be a list of points");
+            }
+            f.polygon.clear();
+            for (const auto& point : value) {
+                if (!point.is_array() || point.size() != 2) {
+                    throw ApiError("polygon must be a list of points with two numbers each");
+                }
+                f.polygon.push_back({PlainNumber(point[0], key), PlainNumber(point[1], key)});
+            }
+        } else if ((key == "shapes" && f.type == FeatureType::Sketch) || (key == "at" && IsKnownParameter(f.type, param::kOffsetU))) {
+            continue; // These need the face or the plane, so they come last.
+        } else if (key == "geometry" && f.type == FeatureType::Sketch) {
+            auto sketch = ParseSketch(value.dump());
+            if (!sketch) {
+                throw ApiError(sketch.error);
+            }
+            f.sketch = std::make_shared<const SketchData>(std::move(sketch.value));
+        } else if (key == "cage" && f.type == FeatureType::Freeform) {
+            auto cage = ParseCage(value.dump());
+            if (!cage) {
+                throw ApiError(cage.error);
+            }
+            f.cage = std::make_shared<const freeform::Cage>(std::move(cage.value));
+        } else if (IsKnownParameter(f.type, key)) {
+            SetParameterIn(f, key, value, session);
+        } else {
+            Names known;
+            for (const auto name : AllowedParameters(f.type)) {
+                known.emplace_back(name);
+            }
+            throw ApiError(FeatureTypeName(f.type) + " has no field '" + key + "'. Its parameters are: " +
+                           (known.empty() ? "none" : Joined(known)));
+        }
+    }
+    if (const auto shapes = fields.find("shapes"); shapes != fields.end()) {
+        const auto plane = session.PlaneForSketch(f);
+        if (!plane) {
+            throw ApiError(plane.error);
+        }
+        f.sketch = std::make_shared<const SketchData>(DrawShapes(*shapes, plane.value, session));
+    }
+    if (const auto at = fields.find("at"); at != fields.end()) {
+        const auto plane = session.GetFacePlane(f.targetBodyId, f.targetFaceId);
+        if (!plane) {
+            throw ApiError("'at' needs a flat face");
+        }
+        const auto place = OnPlane(VectorIn(*at, "at"), plane.value);
+        f.parameters[param::kOffsetU] = place.u;
+        f.parameters[param::kOffsetV] = place.v;
+        f.formulas.erase(param::kOffsetU);
+        f.formulas.erase(param::kOffsetV);
+    }
+    if (f.type == FeatureType::Sketch && !f.sketch) {
+        f.sketch = std::make_shared<const SketchData>();
+    }
+}
+
+} // namespace spark3d::services::automation

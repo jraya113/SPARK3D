@@ -83,8 +83,8 @@ TEST(XcafTest, EveryExporterAcceptsABareFilename) {
     EXPECT_TRUE(IoPipeline::ExportIges(doc, "a.igs").ok);
     EXPECT_TRUE(IoPipeline::ExportBrep(box, "a.brep").ok);
     EXPECT_TRUE(IoPipeline::ExportStl(box, "a.stl").ok);
-    EXPECT_TRUE(IoPipeline::ExportObj(box, "a.obj").ok);
-    EXPECT_TRUE(IoPipeline::ExportPly(box, "a.ply").ok);
+    EXPECT_TRUE(IoPipeline::ExportObj(doc, "a.obj").ok);
+    EXPECT_TRUE(IoPipeline::ExportPly(doc, "a.ply").ok);
     EXPECT_TRUE(IoPipeline::ExportGltf(doc, "a.glb").ok);
     EXPECT_TRUE(IoPipeline::Export3mf(doc, "a.3mf").ok);
     EXPECT_TRUE(IoPipeline::Export3dPdf(doc, "a3d.pdf").ok);

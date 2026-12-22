@@ -1,4 +1,10 @@
+find_package(nlohmann_json CONFIG REQUIRED)
+
 add_library(spark3d_automation STATIC
+    src/draw_shapes.cpp
+    src/feature_schema.cpp
+    src/feature_schema.hpp
+    src/model_api.cpp
     src/rule_engine.cpp
 )
 add_library(spark3d::automation ALIAS spark3d_automation)
@@ -12,6 +18,9 @@ target_link_libraries(spark3d_automation
     PUBLIC
         spark3d_compile_options
         spark3d::document
+    PRIVATE
+        nlohmann_json::nlohmann_json
+        spark3d::sketch
 )
 
 target_compile_features(spark3d_automation PUBLIC cxx_std_20)

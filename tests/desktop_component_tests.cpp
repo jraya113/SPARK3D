@@ -1,0 +1,396 @@
+#include "desktop_test_fixture.hpp"
+#include "spark3d/document/component.hpp"
+#include "spark3d/document/document_file.hpp"
+
+#include <QMouseEvent>
+#include <QTreeWidget>
+
+namespace {
+
+class DesktopComponentTest : public DesktopWorkspaceTest {
+protected:
+    /// Saves a block as a document of its own.
+    QString SaveBlock(const char* name, double height) {
+        DocumentSession part;
+        FeatureNode f;
+        f.type = FeatureType::Box;
+        f.parameters = {{"dx", 40}, {"dy", 30}, {"dz", height}};
+        EXPECT_TRUE(part.AddFeature(f).ok);
+        const QString path = folder.filePath(QString::fromLatin1(name) + QStringLiteral(".spark3d"));
+        EXPECT_TRUE(spark3d::document::SaveDocument(part.ExportState(), path.toStdString()).ok);
+        return path;
+    }
+
+    /// Clicks Place, picks the file, and enters `values` into the panel that follows.
+    void Place(const QString& file, const std::map<QString, double>& values = {}) {
+        QTimer::singleShot(0, [this, file, values]() {
+            auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(dialog, nullptr) << status;
+            dialog->selectFile(file);
+            WhenPanelOpens([this, values](QDialog& panel) { Accept(panel, values); });
+            static_cast<QDialog*>(dialog)->accept();
+        });
+        Click(QStringLiteral("placeButton"));
+    }
+
+    void WhenPanelOpens(const std::function<void(QDialog&)>& use, int tries = 200) {
+        QTimer::singleShot(10, [this, use, tries]() {
+            auto* panel = OpenDialog();
+            if (panel && panel->objectName() == QStringLiteral("commandPanel")) {
+                use(*panel);
+            } else if (tries > 0) {
+                WhenPanelOpens(use, tries - 1);
+            } else {
+                ADD_FAILURE() << "no panel: " << status;
+            }
+        });
+    }
+};
+
+TEST_F(DesktopComponentTest, PartsArePlacedFromTheirFiles) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    ExpectAdded(FeatureType::Component, 1);
+    Place(block, {{"y", 100}, {"turnZ", 90}});
+    ExpectAdded(FeatureType::Component, 2);
+
+    const auto features = session.ListFeatures();
+    EXPECT_EQ(features[0].name, "block:1");
+    EXPECT_EQ(features[1].name, "block:2");
+    EXPECT_EQ(features[0].parameters.at("grounded"), 1.0);
+    EXPECT_EQ(features[1].parameters.at("grounded"), 0.0);
+    const auto bodies = session.ListBodies();
+    EXPECT_NEAR(bodies[0].bounds.min.x, 0.0, 1e-3);
+    EXPECT_NEAR(bodies[1].bounds.max.y, 140.0, 1e-3);
+    EXPECT_NEAR(bodies[1].bounds.SizeX(), 30.0, 1e-3);
+    ASSERT_NE(Row("block:2"), nullptr);
+}
+
+TEST_F(DesktopComponentTest, PlusPlacesTheSamePartAgain) {
+    const QString block = SaveBlock("block", 10);
+    QTimer::singleShot(0, [&]() {
+        auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(dialog, nullptr);
+        dialog->selectFile(block);
+        WhenPanelOpens([this](QDialog& panel) {
+            auto* plus = panel.findChild<QPushButton*>(QStringLiteral("repeatButton"));
+            ASSERT_NE(plus, nullptr);
+            WhenPanelOpens([this](QDialog& next) { Accept(next); }); // Without another file dialog
+            plus->click();
+        });
+        static_cast<QDialog*>(dialog)->accept();
+    });
+    Click(QStringLiteral("placeButton"));
+    for (int i = 0; i < 200 && session.ListFeatures().size() < 2; ++i) {
+        QTest::qWait(10);
+    }
+    ASSERT_EQ(session.ListFeatures().size(), 2u) << status;
+    EXPECT_GT(session.ListBodies()[1].bounds.min.x, session.ListBodies()[0].bounds.max.x);
+}
+
+TEST_F(DesktopComponentTest, ChangedPartFilesAreTakenOver) {
+    Place(SaveBlock("block", 10));
+    Click(QStringLiteral("updateComponentsButton"));
+    EXPECT_EQ(status, "All parts are up to date.");
+    QTest::qWait(20); // For another time stamp
+    SaveBlock("block", 25);
+    Click(QStringLiteral("updateComponentsButton"));
+    EXPECT_NEAR(Volume(LastBody()), 40.0 * 30.0 * 25.0, 1e-6) << status;
+}
+
+TEST_F(DesktopComponentTest, OpeningNamesTheMissingParts) {
+    const QString block = SaveBlock("block", 10);
+    const QString assembly = folder.filePath(QStringLiteral("assembly.spark3d"));
+    Place(block);
+    PickFile(assembly);
+    Run("file.save_as");
+    ASSERT_TRUE(QFile::remove(block));
+    ASSERT_TRUE(workspace.OpenFile(assembly));
+    EXPECT_NE(Error().find("block.spark3d was not found"), std::string::npos) << Error();
+    ASSERT_EQ(session.ListFeatures().size(), 1u);
+
+    // The assembly cannot be placed in itself.
+    Place(SaveBlock("block", 10));
+    Run("file.save");
+    PickFile(assembly);
+    Click(QStringLiteral("placeButton"));
+    EXPECT_NE(Error().find("cannot be placed in itself"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopComponentTest, PartsAreHeldTogetherAtPickedFaces) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"y", 100}});
+    const auto pick = [this](QDialog& panel, const char* field, const std::string& item) {
+        panel.findChild<QToolButton*>(QString::fromLatin1(field))->click();
+        Select(item);
+    };
+    ClickAndUse(QStringLiteral("constrainButton"), [&](QDialog& panel) {
+        pick(panel, "first", Face("body_1", up));
+        pick(panel, "second", Face("body_2", {0, 0, -1}));
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("angle"))->isHidden());
+        Accept(panel, {{"offset", 2}});
+    });
+    ExpectAdded(FeatureType::Constraint, 3);
+    EXPECT_EQ(session.ListFeatures().back().name, "Mate1");
+    EXPECT_NEAR(session.ListBodies()[1].bounds.min.z, 12.0, 1e-3);
+    EXPECT_TRUE(Row("block:2")->toolTip(0).contains(QStringLiteral("3 of 6"))) << Row("block:2")->toolTip(0).toStdString();
+
+    // What contradicts is refused in the panel, with the reason.
+    ClickAndUse(QStringLiteral("jointButton"), [&](QDialog& panel) {
+        pick(panel, "first", Face("body_1", up));
+        pick(panel, "second", Face("body_2", {0, 0, -1}));
+        Accept(panel, {{"type", 0}});
+    });
+    EXPECT_NE(Error().find("does not fit"), std::string::npos) << Error();
+    EXPECT_EQ(session.ListFeatures().size(), 3u);
+}
+
+TEST_F(DesktopComponentTest, MotionLinksTheJoints) {
+    Click(QStringLiteral("motionButton"));
+    EXPECT_NE(Error().find("Place parts"), std::string::npos) << Error();
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 40}});
+    Place(block, {{"x", 80}});
+    const auto pick = [this](QDialog& panel, const char* field, const std::string& item) {
+        panel.findChild<QToolButton*>(QString::fromLatin1(field))->click();
+        Select(item);
+    };
+    for (const auto& [body, offset] : std::map<std::string, double>{{"body_2", 5.0}, {"body_3", 30.0}}) {
+        ClickAndUse(QStringLiteral("jointButton"), [&](QDialog& panel) {
+            pick(panel, "first", Face("body_1", up));
+            pick(panel, "second", Face(body, {0, 0, -1}));
+            Accept(panel, {{"type", 1}, {"offset", offset}});
+        });
+        EXPECT_EQ(Error(), "");
+    }
+    ClickAndUse(QStringLiteral("motionButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("secondJoint"))->currentText(), QStringLiteral("Rotational Joint2"));
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("pitch"))->isHidden());
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("outline"))->isHidden());
+        Accept(panel, {{"firstCount", 12}, {"secondCount", 36}});
+    });
+    ExpectAdded(FeatureType::Constraint, 6);
+    const auto gears = session.ListFeatures().back();
+    EXPECT_EQ(gears.name, "Gears1");
+    EXPECT_EQ(gears.referenceFeatureIds.size(), 2u);
+    ClickAndUse(QStringLiteral("motionButton"), [&](QDialog& panel) {
+        Accept(panel, {{"type", 2}});
+    });
+    EXPECT_NE(Error(), "") << "there is no cylindrical joint for a screw";
+
+    // A round pin follows the outline of a part.
+    ClickAndUse(QStringLiteral("motionButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("type"))->setCurrentIndex(3);
+        EXPECT_FALSE(panel.findChild<QWidget*>(QStringLiteral("outline"))->isHidden());
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("firstJoint"))->isHidden());
+        panel.reject();
+    });
+    EXPECT_EQ(session.ListFeatures().size(), 6u);
+}
+
+TEST_F(DesktopComponentTest, PatternsKeepPlacedPartsApart) {
+    Place(SaveBlock("block", 10));
+    ClickAndUse(QStringLiteral("assemblyPatternButton"), [&](QDialog& panel) {
+        Accept(panel, {{"countX", 3}, {"spacingX", 60}, {"countY", 1}});
+    });
+    ExpectAdded(FeatureType::PatternRectangular, 2);
+    ASSERT_EQ(session.ListBodies().size(), 3u);
+    EXPECT_NEAR(session.ListBodies()[2].bounds.min.x, 120.0, 1e-3);
+    EXPECT_NE(Row("block:1, copy 2 in Rectangular Pattern1"), nullptr);
+}
+
+TEST_F(DesktopComponentTest, AnotherPartIsPutInTheSamePlace) {
+    const QString block = SaveBlock("block", 10);
+    const QString tall = SaveBlock("tall", 50);
+    Place(block);
+    Click(QStringLiteral("replaceComponentButton"));
+    EXPECT_NE(Error().find("Select a placed part"), std::string::npos) << Error();
+    Select("body_1");
+    PickFile(tall);
+    Click(QStringLiteral("replaceComponentButton"));
+    EXPECT_EQ(session.ListFeatures()[0].name, "tall:1");
+    EXPECT_NEAR(session.ListBodies()[0].bounds.max.z, 50.0, 1e-3);
+}
+
+TEST_F(DesktopComponentTest, APartIsOpenedFromItsAssemblyAndBack) {
+    const QString block = SaveBlock("block", 10);
+    const QString assembly = folder.filePath(QStringLiteral("assembly.spark3d"));
+    Place(block);
+    Place(block, {{"y", 100}});
+    PickFile(assembly);
+    Run("file.save_as");
+
+    Select("body_2");
+    Click(QStringLiteral("openPartButton"));
+    ASSERT_EQ(session.ListFeatures().size(), 1u) << Error();
+    ASSERT_TRUE(session.SetParameter(session.ListFeatures()[0].id, "dz", 25).ok);
+    Run("file.save");
+    Click(QStringLiteral("returnToAssemblyButton"));
+    ASSERT_EQ(session.ListBodies().size(), 2u) << Error();
+    EXPECT_NEAR(session.ListBodies()[0].bounds.max.z, 25.0, 1e-3);
+    EXPECT_NEAR(session.ListBodies()[1].bounds.max.z, 25.0, 1e-3);
+
+    Click(QStringLiteral("returnToAssemblyButton"));
+    EXPECT_NE(Error().find("was not opened from"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"y", 100}});
+    ClickAndUse(QStringLiteral("mirrorButton"), [&](QDialog& panel) {
+        panel.findChild<QToolButton*>(QStringLiteral("targetBody"))->click();
+        Select("body_1");
+        Accept(panel);
+    });
+    const QString csv = folder.filePath(QStringLiteral("parts.csv"));
+    ClickAndUse(QStringLiteral("bomButton"), [&](QDialog& dialog) {
+        auto* table = dialog.findChild<QTreeWidget*>(QStringLiteral("bomTable"));
+        ASSERT_NE(table, nullptr);
+        ASSERT_EQ(table->topLevelItemCount(), 2);
+        EXPECT_EQ(table->topLevelItem(0)->text(1), QStringLiteral("2"));
+        EXPECT_EQ(table->topLevelItem(1)->text(3), QStringLiteral("block (opposite hand)"));
+        PickFile(csv);
+        dialog.findChild<QPushButton*>(QStringLiteral("bomExport"))->click();
+        dialog.reject();
+    });
+    QFile file(csv);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    const QByteArray text = file.readAll();
+    EXPECT_TRUE(text.contains("\"1\",\"2\",\"block\",\"block\"")) << text.toStdString();
+}
+
+TEST_F(DesktopComponentTest, PartsWeighWhatTheMaterialInTheirFileWeighs) {
+    const QString block = SaveBlock("block", 10);
+    auto state = spark3d::document::LoadDocument(block.toStdString());
+    ASSERT_TRUE(state) << state.error;
+    state.value.properties["material"] = "Tungsten Mix"; // Only this file describes it.
+    state.value.properties["materialData"] = "name,density\nTungsten Mix,17000\n";
+    ASSERT_TRUE(spark3d::document::SaveDocument(state.value, block.toStdString()));
+    Place(block);
+    ClickAndUse(QStringLiteral("bomButton"), [&](QDialog& dialog) {
+        const auto* line = dialog.findChild<QTreeWidget*>(QStringLiteral("bomTable"))->topLevelItem(0);
+        ASSERT_NE(line, nullptr);
+        EXPECT_EQ(line->text(4), QStringLiteral("Tungsten Mix"));
+        EXPECT_NEAR(line->text(6).toDouble(), line->text(5).toDouble() * 17000.0e-9, 1.0e-4);
+        dialog.reject();
+    });
+}
+
+TEST_F(DesktopComponentTest, TheMouseDragsPartsWithinTheirJoints) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 60}});
+    auto* view = new spark3d::viewport::ViewportWidget;
+    workspace.AttachViewport(view);
+    workspace.resize(1200, 800);
+    workspace.show();
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&workspace));
+    QObject::connect(&workspace, &DesktopWorkspace::DocumentMutated, view, [&]() { view->SyncDocument(session); });
+    view->SyncDocument(session);
+    view->SetStandardView(spark3d::viewport::StandardView::Top);
+    QTest::qWait(50);
+
+    const auto find = [&](const std::string& body) {
+        for (int y = 5; y < view->height(); y += 10) {
+            for (int x = 5; x < view->width(); x += 10) {
+                if (view->ItemAt(x, y, spark3d::viewport::SelectionFilter::Bodies).bodyId == body) {
+                    return QPoint(x + 5, y + 5);
+                }
+            }
+        }
+        ADD_FAILURE() << body << " is not in view";
+        return QPoint();
+    };
+    const auto drag = [&](const std::string& body, QPoint by) {
+        const QPoint from = find(body);
+        QTest::mousePress(view, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 4; ++i) {
+            const QPointF at = from + by * i / 4;
+            QMouseEvent move(QEvent::MouseMove, at, view->mapToGlobal(at), Qt::NoButton, Qt::LeftButton, {});
+            QApplication::sendEvent(view, &move);
+        }
+        QTest::mouseRelease(view, Qt::LeftButton, {}, from + by);
+    };
+    const auto camera = view->CaptureCameraState();
+    const auto steps = session.ContentId();
+    drag("body_1", {0, 40});
+    EXPECT_EQ(session.ContentId(), steps);
+    EXPECT_NE(status.find("grounded"), std::string::npos) << status;
+    const auto before = session.ListBodies()[1].bounds.min;
+    drag("body_2", {0, -40});
+    const auto after = session.ListBodies()[1].bounds.min;
+    EXPECT_NEAR(after.x, before.x, 1e-3);
+    EXPECT_GT(after.y, before.y + 1.0);
+    EXPECT_NEAR(after.z, before.z, 1e-3);
+    EXPECT_EQ(view->CaptureCameraState().position, camera.position); // The view stays.
+    Run("edit.undo"); // The whole drag is one step.
+    EXPECT_NEAR(session.ListBodies()[1].bounds.min.y, before.y, 1e-9);
+    workspace.AttachViewport(nullptr);
+    delete view;
+}
+
+TEST_F(DesktopComponentTest, TheExplodedViewIsDraggedAndSaved) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 0}, {"z", 10}});
+    auto* view = new spark3d::viewport::ViewportWidget;
+    workspace.AttachViewport(view);
+    workspace.resize(1200, 800);
+    workspace.show();
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&workspace));
+    QObject::connect(&workspace, &DesktopWorkspace::DocumentMutated, view, [&]() { view->SyncDocument(session); });
+    view->SyncDocument(session);
+    const auto content = session.ContentId();
+    ClickAndUse(QStringLiteral("explodeButton"), [&](QDialog& panel) { Accept(panel, {{"spacing", 400}}); });
+    view->SetStandardView(spark3d::viewport::StandardView::Front);
+    QTest::qWait(50);
+
+    // Going up from the lower block, there is a gap before the upper one.
+    const auto bodyAt = [&](int y) {
+        return view->ItemAt(view->width() / 2, y, spark3d::viewport::SelectionFilter::Bodies).bodyId;
+    };
+    const auto lowest = [&](const std::string& body) {
+        for (int y = view->height() - 1; y > 0; --y) {
+            if (bodyAt(y) == body) {
+                return y;
+            }
+        }
+        return -1;
+    };
+    const auto highest = [&](const std::string& body) {
+        for (int y = 0; y < view->height(); ++y) {
+            if (bodyAt(y) == body) {
+                return y;
+            }
+        }
+        return -1;
+    };
+    const int start = lowest("body_2");
+    ASSERT_GT(start, 0);
+    EXPECT_GT(highest("body_1"), start + 5);
+
+    const QPoint from(view->width() / 2, start - 3);
+    const QPoint to = from - QPoint(0, 40);
+    QTest::mousePress(view, Qt::LeftButton, {}, from);
+    QMouseEvent move(QEvent::MouseMove, QPointF(to), view->mapToGlobal(QPointF(to)), Qt::NoButton, Qt::LeftButton, {});
+    QApplication::sendEvent(view, &move);
+    QTest::mouseRelease(view, Qt::LeftButton, {}, to);
+    EXPECT_NEAR(lowest("body_2"), start - 40, 2);
+    EXPECT_EQ(session.ContentId(), content); // Only the view
+
+    const QString file = folder.filePath(QStringLiteral("assembly.spark3d"));
+    PickFile(file);
+    Run("file.save_as");
+    Click(QStringLiteral("explodeButton"));
+    EXPECT_EQ(status, "The parts are together again.");
+    const auto saved = spark3d::document::LoadDocument(file.toStdString());
+    ASSERT_TRUE(saved) << saved.error;
+    EXPECT_NE(saved.value.properties.at("explodedView").find("body_2"), std::string::npos);
+    workspace.AttachViewport(nullptr);
+    delete view;
+}
+
+} // namespace

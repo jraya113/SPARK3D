@@ -1,0 +1,578 @@
+#include "spark3d/simulation/study.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <iomanip>
+#include <initializer_list>
+#include <locale>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <utility>
+
+namespace spark3d::simulation {
+
+namespace {
+
+using nlohmann::json;
+
+constexpr int kVersion = 1;
+constexpr std::size_t kUndoSteps = 100;
+
+template <typename Enum>
+struct NamedValue {
+    Enum value;
+    const char* name;
+};
+
+// These names are in saved files. Add new ones, but never change or reuse an existing one.
+constexpr std::array kStudyKinds{
+    NamedValue<StudyKind>{StudyKind::Stress, "stress"}, NamedValue<StudyKind>{StudyKind::Vibration, "vibration"},
+    NamedValue<StudyKind>{StudyKind::Buckling, "buckling"}, NamedValue<StudyKind>{StudyKind::Heat, "heat"},
+    NamedValue<StudyKind>{StudyKind::HeatStress, "heatStress"}, NamedValue<StudyKind>{StudyKind::Flow, "flow"}};
+constexpr std::array kSupportKinds{
+    NamedValue<SupportKind>{SupportKind::Fixed, "fixed"},
+    NamedValue<SupportKind>{SupportKind::Frictionless, "frictionless"}, NamedValue<SupportKind>{SupportKind::Pin, "pin"},
+    NamedValue<SupportKind>{SupportKind::Displacement, "displacement"}};
+constexpr std::array kLoadKinds{
+    NamedValue<LoadKind>{LoadKind::Force, "force"}, NamedValue<LoadKind>{LoadKind::Pressure, "pressure"},
+    NamedValue<LoadKind>{LoadKind::Bearing, "bearing"}, NamedValue<LoadKind>{LoadKind::Moment, "moment"},
+    NamedValue<LoadKind>{LoadKind::Gravity, "gravity"}, NamedValue<LoadKind>{LoadKind::Spin, "spin"},
+    NamedValue<LoadKind>{LoadKind::Warming, "warming"}, NamedValue<LoadKind>{LoadKind::Temperature, "temperature"},
+    NamedValue<LoadKind>{LoadKind::HeatFlow, "heatFlow"}, NamedValue<LoadKind>{LoadKind::Convection, "convection"},
+    NamedValue<LoadKind>{LoadKind::HeatSource, "heatSource"}, NamedValue<LoadKind>{LoadKind::Wind, "wind"},
+    NamedValue<LoadKind>{LoadKind::FlowSpeed, "flowSpeed"}, NamedValue<LoadKind>{LoadKind::FlowVolume, "flowVolume"},
+    NamedValue<LoadKind>{LoadKind::FlowPressure, "flowPressure"}};
+constexpr std::array kDirections{NamedValue<LoadDirection>{LoadDirection::Face, "face"},
+                                 NamedValue<LoadDirection>{LoadDirection::Vector, "vector"}};
+
+template <typename Enum, std::size_t N>
+const char* NameOf(const std::array<NamedValue<Enum>, N>& names, Enum value) {
+    const auto it = std::find_if(names.begin(), names.end(), [value](const auto& n) { return n.value == value; });
+    return it == names.end() ? "" : it->name;
+}
+
+template <typename Enum, std::size_t N>
+Enum ValueOf(const std::array<NamedValue<Enum>, N>& names, const json& j) {
+    const auto text = j.get<std::string>();
+    const auto it = std::find_if(names.begin(), names.end(), [&text](const auto& n) { return text == n.name; });
+    if (it == names.end()) {
+        throw std::runtime_error("\"" + text + "\" is unknown");
+    }
+    return it->value;
+}
+
+double Number(const json& j) {
+    const double value = j.get<double>();
+    if (!std::isfinite(value)) {
+        throw std::runtime_error("a number is not finite");
+    }
+    return value;
+}
+
+json Write(const Material& m) {
+    return {{"name", m.name},
+            {"young", m.youngMPa},
+            {"poisson", m.poisson},
+            {"density", m.densityKgM3},
+            {"yield", m.yieldMPa},
+            {"conductivity", m.conductivityWmK},
+            {"expansion", m.expansionPerK}};
+}
+
+Material ReadMaterial(const json& j) {
+    Material m;
+    m.name = j.at("name").get<std::string>();
+    m.youngMPa = Number(j.at("young"));
+    m.poisson = Number(j.at("poisson"));
+    m.densityKgM3 = Number(j.at("density"));
+    m.yieldMPa = Number(j.at("yield"));
+    m.conductivityWmK = Number(j.at("conductivity"));
+    m.expansionPerK = Number(j.at("expansion"));
+    return m;
+}
+
+json Write(const Study& s) {
+    json supports = json::array();
+    for (const auto& support : s.supports) {
+        json j{{"id", support.id},
+               {"name", support.name},
+               {"kind", NameOf(kSupportKinds, support.kind)},
+               {"faces", support.faceIds}};
+        if (support.kind == SupportKind::Pin) {
+            j["holds"] = {support.holdsRadial, support.holdsAxial, support.holdsTurning};
+        }
+        if (support.kind == SupportKind::Displacement) {
+            json move = json::array();
+            for (const auto& d : support.displacement) {
+                move.push_back(d ? json(*d) : json(nullptr));
+            }
+            j["move"] = std::move(move);
+        }
+        supports.push_back(std::move(j));
+    }
+    json loads = json::array();
+    for (const auto& load : s.loads) {
+        loads.push_back({{"id", load.id},
+                         {"name", load.name},
+                         {"kind", NameOf(kLoadKinds, load.kind)},
+                         {"faces", load.faceIds},
+                         {"magnitude", load.magnitude},
+                         {"along", NameOf(kDirections, load.along)},
+                         {"direction", {load.direction.x, load.direction.y, load.direction.z}},
+                         {"ambient", load.ambient}});
+    }
+    json sizes = json::array();
+    for (const auto& local : s.localSizes) {
+        sizes.push_back({{"id", local.id}, {"faces", local.faceIds}, {"size", local.size}});
+    }
+    json out{{"id", s.id},
+            {"name", s.name},
+            {"kind", NameOf(kStudyKinds, s.kind)},
+            {"body", s.bodyId},
+            {"material", Write(s.material)},
+            {"supports", std::move(supports)},
+            {"loads", std::move(loads)},
+            {"elementSize", s.elementSize},
+            {"localSizes", std::move(sizes)},
+            {"modes", s.modes},
+            {"freeTemperature", s.freeTemperature}};
+    if (s.kind == StudyKind::Flow) {
+        out["fluid"] = {{"name", s.fluid.name}, {"density", s.fluid.densityKgM3}, {"viscosity", s.fluid.viscosityMPas}};
+    }
+    return out;
+}
+
+Study ReadStudy(const json& j) {
+    Study s;
+    s.id = j.at("id").get<int>();
+    s.name = j.at("name").get<std::string>();
+    s.kind = ValueOf(kStudyKinds, j.at("kind"));
+    s.bodyId = j.at("body").get<std::string>();
+    s.material = ReadMaterial(j.at("material"));
+    for (const auto& entry : j.at("supports")) {
+        Support support;
+        support.id = entry.at("id").get<int>();
+        support.name = entry.at("name").get<std::string>();
+        support.kind = ValueOf(kSupportKinds, entry.at("kind"));
+        support.faceIds = entry.at("faces").get<std::vector<std::string>>();
+        if (support.kind == SupportKind::Pin) {
+            const auto& holds = entry.at("holds");
+            support.holdsRadial = holds.at(0).get<bool>();
+            support.holdsAxial = holds.at(1).get<bool>();
+            support.holdsTurning = holds.at(2).get<bool>();
+        }
+        if (support.kind == SupportKind::Displacement) {
+            for (std::size_t i = 0; i < 3; ++i) {
+                if (const auto& d = entry.at("move").at(i); !d.is_null()) {
+                    support.displacement[i] = Number(d);
+                }
+            }
+        }
+        s.supports.push_back(std::move(support));
+    }
+    for (const auto& entry : j.at("loads")) {
+        Load load;
+        load.id = entry.at("id").get<int>();
+        load.name = entry.at("name").get<std::string>();
+        load.kind = ValueOf(kLoadKinds, entry.at("kind"));
+        load.faceIds = entry.at("faces").get<std::vector<std::string>>();
+        load.magnitude = Number(entry.at("magnitude"));
+        load.along = ValueOf(kDirections, entry.at("along"));
+        const auto& d = entry.at("direction");
+        load.direction = {Number(d.at(0)), Number(d.at(1)), Number(d.at(2))};
+        load.ambient = Number(entry.at("ambient"));
+        s.loads.push_back(std::move(load));
+    }
+    s.elementSize = std::max(0.0, Number(j.at("elementSize")));
+    for (const auto& entry : j.at("localSizes")) {
+        s.localSizes.push_back(
+            {entry.at("id").get<int>(), entry.at("faces").get<std::vector<std::string>>(), Number(entry.at("size"))});
+    }
+    s.modes = std::clamp(j.at("modes").get<int>(), 1, 100);
+    s.freeTemperature = Number(j.at("freeTemperature"));
+    if (j.contains("fluid")) {
+        const auto& fluid = j.at("fluid");
+        s.fluid = {fluid.at("name").get<std::string>(), Number(fluid.at("density")), Number(fluid.at("viscosity"))};
+    }
+    return s;
+}
+
+bool Any(const Study& study, std::initializer_list<LoadKind> kinds) {
+    return std::any_of(study.loads.begin(), study.loads.end(), [&](const Load& load) {
+        return Accepts(study.kind, load.kind) && std::find(kinds.begin(), kinds.end(), load.kind) != kinds.end();
+    });
+}
+
+std::string MissingInFlow(const Study& study) {
+    if (!(study.fluid.densityKgM3 > 0.0) || !(study.fluid.viscosityMPas > 0.0)) {
+        return "The fluid needs a density and a viscosity";
+    }
+    int winds = 0;
+    int pressures = 0;
+    bool moves = false;
+    bool differ = false;
+    std::optional<double> first;
+    for (const auto& load : study.loads) {
+        if (!Accepts(StudyKind::Flow, load.kind)) {
+            continue;
+        }
+        if (load.kind == LoadKind::Wind) {
+            winds += 1;
+        } else if (load.kind == LoadKind::FlowPressure) {
+            pressures += 1;
+            differ = differ || (first && *first != load.magnitude);
+            first = load.magnitude;
+        }
+        if (load.kind != LoadKind::FlowPressure) {
+            moves = moves || load.magnitude != 0.0;
+        }
+    }
+    const bool inside = Any(study, {LoadKind::FlowSpeed, LoadKind::FlowVolume, LoadKind::FlowPressure});
+    if (winds == 0 && !inside) {
+        return "Add a wind for a flow around the body, or a speed, a volume or a pressure at each opening for a flow through it";
+    }
+    if (winds > 0 && inside) {
+        return "A study can have a wind around the body or a flow through it, but not both";
+    }
+    if (winds > 1) {
+        return "A study can only have one wind";
+    }
+    if (winds > 0) {
+        return moves ? "" : "The wind needs a speed";
+    }
+    if (pressures == 0) {
+        return "Give one opening a flow pressure, so that the fluid can come in or leave there. 0 is an open end";
+    }
+    if (!moves && !differ) {
+        return "Nothing moves the fluid. Give an opening a speed or a volume, or two openings different pressures";
+    }
+    return {};
+}
+
+std::string NotKnown(const Material& material, const char* value) {
+    return "The " + std::string(value) + " of " + (material.name.empty() ? "the material" : material.name) +
+           " is not known. Type it in Study Material, or choose another material";
+}
+
+} // namespace
+
+bool operator==(const Load& a, const Load& b) {
+    const auto same = [](const kernel::Vec3& u, const kernel::Vec3& v) { return u.x == v.x && u.y == v.y && u.z == v.z; };
+    return a.id == b.id && a.name == b.name && a.kind == b.kind && a.faceIds == b.faceIds && a.magnitude == b.magnitude &&
+           a.along == b.along && same(a.direction, b.direction) && a.ambient == b.ambient;
+}
+
+Material FromLibrary(const materials::Material& known) {
+    static constexpr std::array kBreaksFirst{"Cast Iron", "Plastic",           "3D Printing", "Composite", "Glass",
+                                             "Ceramic",   "Timber and Panels", "Wood",        "Concrete",  "Stone"};
+    const bool breaks = std::find(kBreaksFirst.begin(), kBreaksFirst.end(), known.category) != kBreaksFirst.end();
+    Material m;
+    m.name = known.name;
+    m.youngMPa = known.youngsModulus.value_or(0.0);
+    m.poisson = known.poissonRatio.value_or(m.poisson);
+    m.densityKgM3 = known.density;
+    m.yieldMPa = known.yieldStrength.value_or(breaks ? known.tensileStrength.value_or(0.0) : 0.0);
+    m.conductivityWmK = known.conductivity.value_or(0.0);
+    m.expansionPerK = known.expansion.value_or(0.0);
+    return m;
+}
+
+const std::vector<Fluid>& FluidLibrary() {
+    static const std::vector<Fluid> kFluids = {
+        {"Air", 1.204, 0.01825},          {"Water", 998.2, 1.002},
+        {"Water, 60 \u00B0C", 983.2, 0.466}, {"Seawater", 1025.0, 1.08},
+        {"Nitrogen", 1.165, 0.0176},      {"Ethanol", 789.0, 1.2},
+        {"Glycerin", 1261.0, 1410.0},     {"Hydraulic Oil ISO VG 46, 40 \u00B0C", 860.0, 39.6},
+    };
+    return kFluids;
+}
+
+Study* StudyBook::Active() {
+    const auto it = std::find_if(studies.begin(), studies.end(), [this](const Study& s) { return s.id == active; });
+    return it == studies.end() ? nullptr : &*it;
+}
+
+const Study* StudyBook::Active() const {
+    return const_cast<StudyBook*>(this)->Active();
+}
+
+bool NeedsFaces(LoadKind kind) {
+    return kind != LoadKind::Gravity && kind != LoadKind::Warming && kind != LoadKind::HeatSource &&
+           kind != LoadKind::Wind;
+}
+
+bool Accepts(StudyKind study, LoadKind load) {
+    switch (load) {
+    case LoadKind::Force:
+    case LoadKind::Pressure:
+    case LoadKind::Bearing:
+    case LoadKind::Moment:
+    case LoadKind::Gravity:
+    case LoadKind::Spin: return study == StudyKind::Stress || study == StudyKind::Buckling || study == StudyKind::HeatStress;
+    case LoadKind::Warming: return study == StudyKind::Stress;
+    case LoadKind::Temperature:
+    case LoadKind::HeatFlow:
+    case LoadKind::Convection:
+    case LoadKind::HeatSource: return study == StudyKind::Heat || study == StudyKind::HeatStress;
+    case LoadKind::Wind:
+    case LoadKind::FlowSpeed:
+    case LoadKind::FlowVolume:
+    case LoadKind::FlowPressure: return study == StudyKind::Flow;
+    }
+    return false;
+}
+
+bool Accepts(StudyKind study, SupportKind support) {
+    // A moved support is a load, which has no place where only shapes are looked for.
+    return study != StudyKind::Heat && study != StudyKind::Flow &&
+           (support != SupportKind::Displacement || study == StudyKind::Stress || study == StudyKind::HeatStress);
+}
+
+const char* TitleOf(StudyKind kind) {
+    switch (kind) {
+    case StudyKind::Stress: return "Stress";
+    case StudyKind::Vibration: return "Vibration";
+    case StudyKind::Buckling: return "Buckling";
+    case StudyKind::Heat: return "Heat";
+    case StudyKind::HeatStress: return "Heat and stress";
+    case StudyKind::Flow: return "Flow";
+    }
+    return "";
+}
+
+const char* TitleOf(SupportKind kind) {
+    switch (kind) {
+    case SupportKind::Fixed: return "Fixed";
+    case SupportKind::Frictionless: return "Frictionless";
+    case SupportKind::Pin: return "Pin";
+    case SupportKind::Displacement: return "Displacement";
+    }
+    return "";
+}
+
+const char* TitleOf(LoadKind kind) {
+    switch (kind) {
+    case LoadKind::Force: return "Force";
+    case LoadKind::Pressure: return "Pressure";
+    case LoadKind::Bearing: return "Bearing Load";
+    case LoadKind::Moment: return "Moment";
+    case LoadKind::Gravity: return "Gravity";
+    case LoadKind::Spin: return "Spin";
+    case LoadKind::Warming: return "Warming";
+    case LoadKind::Temperature: return "Temperature";
+    case LoadKind::HeatFlow: return "Heat Flow";
+    case LoadKind::Convection: return "Convection";
+    case LoadKind::HeatSource: return "Heat Source";
+    case LoadKind::Wind: return "Wind";
+    case LoadKind::FlowSpeed: return "Flow Speed";
+    case LoadKind::FlowVolume: return "Flow Volume";
+    case LoadKind::FlowPressure: return "Flow Pressure";
+    }
+    return "";
+}
+
+const char* UnitOf(LoadKind kind) {
+    switch (kind) {
+    case LoadKind::Force:
+    case LoadKind::Bearing: return "N";
+    case LoadKind::Pressure: return "MPa";
+    case LoadKind::Moment: return "N m";
+    case LoadKind::Gravity: return "m/s\u00B2";
+    case LoadKind::Spin: return "rpm";
+    case LoadKind::Warming: return "K";
+    case LoadKind::Temperature: return "\u00B0C";
+    case LoadKind::HeatFlow:
+    case LoadKind::HeatSource: return "W";
+    case LoadKind::Convection: return "W/(m\u00B2 K)";
+    case LoadKind::Wind:
+    case LoadKind::FlowSpeed: return "m/s";
+    case LoadKind::FlowVolume: return "L/min";
+    case LoadKind::FlowPressure: return "kPa";
+    }
+    return "";
+}
+
+std::string NumberText(double value) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(4) << value;
+    return out.str();
+}
+
+std::string Describe(const Support& support) {
+    const auto faces = std::to_string(support.faceIds.size()) + (support.faceIds.size() == 1 ? " face" : " faces");
+    std::string text;
+    const auto add = [&text](const std::string& part) { text += (text.empty() ? "" : ", ") + part; };
+    if (support.kind == SupportKind::Pin) {
+        if (support.holdsRadial) {
+            add("held across the axis");
+        }
+        if (support.holdsAxial) {
+            add("held along the axis");
+        }
+        if (support.holdsTurning) {
+            add("cannot turn");
+        }
+    }
+    if (support.kind == SupportKind::Displacement) {
+        for (std::size_t i = 0; i < 3; ++i) {
+            if (support.displacement[i]) {
+                add(std::string(1, "XYZ"[i]) + " " + NumberText(*support.displacement[i]) + " mm");
+            }
+        }
+    }
+    add("on " + faces);
+    return text;
+}
+
+std::string Describe(const Load& load) {
+    std::string text = NumberText(load.magnitude) + " " + UnitOf(load.kind);
+    const bool directed = load.kind == LoadKind::Force || load.kind == LoadKind::Bearing || load.kind == LoadKind::Gravity ||
+                          load.kind == LoadKind::Wind;
+    const bool turning = load.kind == LoadKind::Moment || load.kind == LoadKind::Spin;
+    if ((directed || turning) && load.along == LoadDirection::Vector) {
+        text += (directed ? " along (" : " around (") + NumberText(load.direction.x) + ", " + NumberText(load.direction.y) +
+                ", " + NumberText(load.direction.z) + ")";
+    }
+    if (load.kind == LoadKind::Convection) {
+        text += " to " + NumberText(load.ambient) + " \u00B0C";
+    }
+    if (NeedsFaces(load.kind)) {
+        text += " on " + std::to_string(load.faceIds.size()) + (load.faceIds.size() == 1 ? " face" : " faces");
+    }
+    return text;
+}
+
+std::string MissingInput(const Study& study) {
+    const Material& m = study.material;
+    const bool moves = study.kind != StudyKind::Heat;
+    const bool warm = study.kind == StudyKind::Heat || study.kind == StudyKind::HeatStress;
+    if (study.bodyId.empty()) {
+        return "Choose the body to simulate";
+    }
+    if (study.kind == StudyKind::Flow) {
+        return MissingInFlow(study);
+    }
+    if (moves && !(m.youngMPa > 0.0)) {
+        return NotKnown(m, "stiffness (Young's modulus)");
+    }
+    if (moves && !(m.poisson >= 0.0 && m.poisson < 0.5)) {
+        return "Poisson's ratio of the material must be from 0 to less than 0.5";
+    }
+    if (warm && !(m.conductivityWmK > 0.0)) {
+        return NotKnown(m, "thermal conductivity");
+    }
+    if ((study.kind == StudyKind::Vibration || Any(study, {LoadKind::Gravity, LoadKind::Spin})) && !(m.densityKgM3 > 0.0)) {
+        return NotKnown(m, "density");
+    }
+    if ((study.kind == StudyKind::HeatStress || (moves && Any(study, {LoadKind::Warming}))) && m.expansionPerK == 0.0) {
+        return NotKnown(m, "thermal expansion");
+    }
+    if (warm && !Any(study, {LoadKind::Temperature, LoadKind::Convection})) {
+        return "Give a face a temperature or a convection, so that the heat has somewhere to go";
+    }
+    const bool held = std::any_of(study.supports.begin(), study.supports.end(),
+                                  [&](const Support& s) { return Accepts(study.kind, s.kind); });
+    if (moves && study.kind != StudyKind::Vibration && !held) {
+        return "Add a support that holds the part";
+    }
+    const bool pulled = std::any_of(study.supports.begin(), study.supports.end(), [](const Support& s) {
+        return s.kind == SupportKind::Displacement &&
+               std::any_of(s.displacement.begin(), s.displacement.end(), [](const auto& d) { return d.value_or(0.0) != 0.0; });
+    });
+    const bool loaded = std::any_of(study.loads.begin(), study.loads.end(),
+                                    [&](const Load& l) { return Accepts(study.kind, l.kind) && l.magnitude != 0.0; });
+    if ((study.kind == StudyKind::Stress && !loaded && !pulled) || (study.kind == StudyKind::Buckling && !loaded)) {
+        return "Add a load";
+    }
+    return {};
+}
+
+std::string Serialize(const StudyBook& book) {
+    json studies = json::array();
+    for (const auto& study : book.studies) {
+        studies.push_back(Write(study));
+    }
+    return json{{"version", kVersion}, {"active", book.active}, {"nextId", book.nextId}, {"studies", std::move(studies)}}.dump();
+}
+
+kernel::Result<StudyBook> Parse(std::string_view text) {
+    using Out = kernel::Result<StudyBook>;
+    try {
+        const json j = json::parse(text);
+        if (j.at("version").get<int>() > kVersion) {
+            return Out::Failure("The simulation was saved by a newer version of SPARK3D");
+        }
+        StudyBook book;
+        for (const auto& study : j.at("studies")) {
+            book.studies.push_back(ReadStudy(study));
+        }
+        book.active = j.at("active").get<int>();
+        book.nextId = std::max(1, j.at("nextId").get<int>());
+        for (const auto& study : book.studies) { // IDs stay unique even in a damaged file.
+            book.nextId = std::max(book.nextId, study.id + 1);
+            for (const auto& s : study.supports) {
+                book.nextId = std::max(book.nextId, s.id + 1);
+            }
+            for (const auto& l : study.loads) {
+                book.nextId = std::max(book.nextId, l.id + 1);
+            }
+            for (const auto& l : study.localSizes) {
+                book.nextId = std::max(book.nextId, l.id + 1);
+            }
+        }
+        if (!book.Active()) {
+            book.active = book.studies.empty() ? 0 : book.studies.front().id;
+        }
+        return Out::Success(std::move(book));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("The simulation in the file cannot be read: ") + ex.what());
+    }
+}
+
+void StudyEditor::Set(StudyBook next) {
+    if (next == book_) {
+        return;
+    }
+    undo_.push_back(std::exchange(book_, std::move(next)));
+    if (undo_.size() > kUndoSteps) {
+        undo_.erase(undo_.begin());
+    }
+    redo_.clear();
+}
+
+void StudyEditor::Activate(int studyId) {
+    if (std::any_of(book_.studies.begin(), book_.studies.end(), [&](const Study& s) { return s.id == studyId; })) {
+        book_.active = studyId;
+    }
+}
+
+void StudyEditor::Reset(StudyBook book) {
+    book_ = std::move(book);
+    undo_.clear();
+    redo_.clear();
+}
+
+bool StudyEditor::Undo() {
+    if (undo_.empty()) {
+        return false;
+    }
+    redo_.push_back(std::exchange(book_, std::move(undo_.back())));
+    undo_.pop_back();
+    return true;
+}
+
+bool StudyEditor::Redo() {
+    if (redo_.empty()) {
+        return false;
+    }
+    undo_.push_back(std::exchange(book_, std::move(redo_.back())));
+    redo_.pop_back();
+    return true;
+}
+
+} // namespace spark3d::simulation

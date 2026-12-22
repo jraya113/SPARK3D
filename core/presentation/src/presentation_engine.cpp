@@ -849,7 +849,7 @@ kernel::Result<bool> PresentationEngine::ExportInteractiveHtml(
     tempGlb.replace_extension();
     tempGlb += "_tmp.glb";
     std::string glbB64;
-    const auto glbRes = io::IoPipeline::ExportGltf(assembly, tempGlb, linearDeflection);
+    const auto glbRes = io::IoPipeline::ExportGltf(assembly, tempGlb, {linearDeflection});
     if (glbRes && std::filesystem::exists(tempGlb)) {
         std::ifstream ifs(tempGlb, std::ios::binary | std::ios::ate);
         const auto sz = static_cast<std::size_t>(ifs.tellg());

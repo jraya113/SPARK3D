@@ -1,0 +1,194 @@
+#pragma once
+
+#include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/materials/material_library.hpp"
+
+#include <array>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace spark3d::simulation {
+
+/// Properties of a material in the units that data sheets use.
+struct Material {
+    std::string name;
+    double youngMPa = 0.0;
+    double poisson = 0.3;
+    double densityKgM3 = 0.0;
+    double yieldMPa = 0.0;            // Strength of a brittle material. 0 when unknown
+    double conductivityWmK = 0.0;     // W/(m K)
+    double expansionPerK = 0.0;       // Thermal expansion, 1/K
+
+    friend bool operator==(const Material&, const Material&) = default;
+};
+
+/// The values of a material of the library or of the user. One that is not known is 0, except that
+/// Poisson's ratio is then 0.3. The strength is the one in tension where the material breaks
+/// before it yields.
+[[nodiscard]] Material FromLibrary(const materials::Material& known);
+
+/// A liquid or a gas in a flow study.
+struct Fluid {
+    std::string name = "Air";
+    double densityKgM3 = 1.204;
+    double viscosityMPas = 0.01825; // Dynamic viscosity, mPa s
+
+    friend bool operator==(const Fluid&, const Fluid&) = default;
+};
+
+/// Common fluids at the temperature in their name, or at 20 °C, and at the pressure of the air.
+[[nodiscard]] const std::vector<Fluid>& FluidLibrary();
+
+enum class StudyKind {
+    Stress,     // Stress and bending under steady loads
+    Vibration,  // Natural frequencies
+    Buckling,   // By how much the loads can grow before the part buckles
+    Heat,       // Steady temperatures
+    HeatStress, // Steady temperatures, and the stress that they and the loads cause
+    Flow,       // Steady flow of a liquid or gas around the body or through it
+};
+
+enum class SupportKind {
+    Fixed,        // Does not move at all
+    Frictionless, // Slides along its face, but does not leave it or sink in
+    Pin,          // Around a cylinder, with a choice of free directions
+    Displacement, // Moves by a given distance along the axes
+};
+
+/// All faces of a support or load are on the body of the study.
+struct Support {
+    int id = 0;
+    std::string name;
+    SupportKind kind = SupportKind::Fixed;
+    std::vector<std::string> faceIds;
+    // Pin only: what the pin holds
+    bool holdsRadial = true;
+    bool holdsAxial = true;
+    bool holdsTurning = false;
+    /// Displacement only, in mm. An axis without a value is free.
+    std::array<std::optional<double>, 3> displacement;
+
+    friend bool operator==(const Support&, const Support&) = default;
+};
+
+enum class LoadKind {
+    Force,       // N in total, spread evenly over the faces
+    Pressure,    // MPa, against the face
+    Bearing,     // N in total on a round face, as from a shaft that presses against it
+    Moment,      // N m in total, around an axis through the middle of the faces
+    Gravity,     // m/s2, on the whole body. Magnitude and direction
+    Spin,        // rpm of the whole body around the axis of the face
+    Warming,     // K, of the whole body, compared with the temperature at which it is free of stress
+    Temperature, // Celsius, of the faces
+    HeatFlow,    // W in total, into the faces
+    Convection,  // W/(m2 K), to surroundings at `ambient`
+    HeatSource,  // W in total, made inside the whole body
+    Wind,         // m/s of the fluid far from the body, which it flows around
+    FlowSpeed,    // m/s into the body through the holes in the faces. Negative goes out
+    FlowVolume,   // L/min in total into the body through the holes in the faces. Negative goes out
+    FlowPressure, // kPa at the holes in the faces, compared with the pressure around the body
+};
+
+enum class LoadDirection {
+    Face,   // Against the first face, or around the axis of a round one
+    Vector, // Along `direction`
+};
+
+struct Load {
+    int id = 0;
+    std::string name;
+    LoadKind kind = LoadKind::Force;
+    std::vector<std::string> faceIds;
+    double magnitude = 0.0;
+    LoadDirection along = LoadDirection::Face;
+    kernel::Vec3 direction{0.0, 0.0, -1.0}; // Need not have the length 1
+    double ambient = 20.0;                  // Celsius
+
+    friend bool operator==(const Load& a, const Load& b);
+};
+
+/// Smaller elements on some faces.
+struct LocalSize {
+    int id = 0;
+    std::vector<std::string> faceIds;
+    double size = 1.0; // mm
+
+    friend bool operator==(const LocalSize&, const LocalSize&) = default;
+};
+
+struct Study {
+    int id = 0;
+    std::string name;
+    StudyKind kind = StudyKind::Stress;
+    std::string bodyId;
+    Material material;
+    std::vector<Support> supports;
+    std::vector<Load> loads;
+    double elementSize = 0.0; // mm. 0 picks one that suits the size of the body
+    std::vector<LocalSize> localSizes;
+    int modes = 6;                 // Vibration and buckling: how many shapes to find
+    double freeTemperature = 20.0; // Celsius, at which the body is free of stress
+    Fluid fluid;                   // Flow only
+
+    friend bool operator==(const Study&, const Study&) = default;
+};
+
+/// The studies of a document.
+struct StudyBook {
+    std::vector<Study> studies;
+    int active = 0; // ID of the study that is shown, or 0
+    int nextId = 1; // For studies, and for what they hold
+
+    [[nodiscard]] Study* Active();
+    [[nodiscard]] const Study* Active() const;
+
+    friend bool operator==(const StudyBook&, const StudyBook&) = default;
+};
+
+/// Names for the user.
+[[nodiscard]] const char* TitleOf(StudyKind kind);
+[[nodiscard]] const char* TitleOf(SupportKind kind);
+[[nodiscard]] const char* TitleOf(LoadKind kind);
+/// The unit of the magnitude, in UTF-8.
+[[nodiscard]] const char* UnitOf(LoadKind kind);
+/// A number with about four digits.
+[[nodiscard]] std::string NumberText(double value);
+/// What it does in a few words, such as "100 N along (0, 0, -1)".
+[[nodiscard]] std::string Describe(const Support& support);
+[[nodiscard]] std::string Describe(const Load& load);
+
+[[nodiscard]] bool NeedsFaces(LoadKind kind);
+/// False for loads that a study of this kind has no use for, such as a pressure in a heat study.
+[[nodiscard]] bool Accepts(StudyKind study, LoadKind load);
+[[nodiscard]] bool Accepts(StudyKind study, SupportKind support);
+
+/// What is still missing before the study can run, in words for the user. Empty when it is ready.
+[[nodiscard]] std::string MissingInput(const Study& study);
+
+/// JSON for the document file.
+[[nodiscard]] std::string Serialize(const StudyBook& book);
+[[nodiscard]] kernel::Result<StudyBook> Parse(std::string_view text);
+
+/// The studies with undo and redo.
+class StudyEditor {
+public:
+    [[nodiscard]] const StudyBook& Get() const noexcept { return book_; }
+    /// One undo step. Nothing happens when `next` is the same.
+    void Set(StudyBook next);
+    /// Shows another study, if there is one with this ID. This is no undo step.
+    void Activate(int studyId);
+    void Reset(StudyBook book = {});
+    [[nodiscard]] bool CanUndo() const noexcept { return !undo_.empty(); }
+    [[nodiscard]] bool CanRedo() const noexcept { return !redo_.empty(); }
+    bool Undo();
+    bool Redo();
+
+private:
+    StudyBook book_;
+    std::vector<StudyBook> undo_;
+    std::vector<StudyBook> redo_;
+};
+
+} // namespace spark3d::simulation

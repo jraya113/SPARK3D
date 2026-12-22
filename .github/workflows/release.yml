@@ -78,6 +78,14 @@ jobs:
       tag: ${{ needs.tag.outputs.tag }}
       ref: ${{ needs.tag.outputs.ref }}
 
+  ipad:
+    name: iPad
+    needs: tag
+    uses: ./.github/workflows/ipad.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+      ref: ${{ needs.tag.outputs.ref }}
+
   android:
     name: Android
     needs: tag
@@ -92,7 +100,7 @@ jobs:
   # A failed tablet build only leaves its own file out of the release.
   publish:
     name: Attach the archives to the release
-    needs: [tag, build, android]
+    needs: [tag, build, android, ipad]
     if: ${{ !cancelled() && needs.tag.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:

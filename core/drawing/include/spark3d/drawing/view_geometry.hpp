@@ -106,6 +106,7 @@ struct ModelBody {
 /// for and then kept. Not for use by several threads at once.
 class Model {
 public:
+    /// Bodies that are meshes are left out.
     explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {});
     ~Model();
     Model(const Model&) = delete;

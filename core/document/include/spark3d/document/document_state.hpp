@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/animation.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/design_rules.hpp"
 #include "spark3d/document/document_types.hpp"
@@ -24,6 +25,7 @@ struct DocumentState {
     std::vector<DesignRule> rules;
     /// Texts of other parts of the program by name, see ICommandSession::Record.
     std::map<std::string, std::string> records;
+    Animation animation;
     /// Settings that the document keeps for the user interface, such as the material.
     std::map<std::string, std::string> properties;
 };

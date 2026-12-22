@@ -41,6 +41,7 @@ Item {
         ]
     }
     ToolGrid {
+        visible: !tabletBridge.pageCovered
         anchors.right: parent.right
         anchors.rightMargin: Theme.gap
         anchors.verticalCenter: parent.verticalCenter
@@ -67,7 +68,7 @@ Item {
     Panel {
         anchors.top: parent.top
         anchors.topMargin: Theme.gap
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: tabletBridge.pageCovered ? Theme.gap : (parent.width - width) / 2 // Beside the panel of a command
         width: row.implicitWidth + 12
         height: 54
         Row {
@@ -77,6 +78,7 @@ Item {
             IconButton { icon: "undo"; helpId: "edit.undo"; text: qsTr("Undo"); height: 46; width: 50; onClicked: tabletBridge.undo() }
             IconButton { icon: "redo"; helpId: "edit.redo"; text: qsTr("Redo"); height: 46; width: 50; onClicked: tabletBridge.redo() }
             IconButton { icon: "fit"; helpId: "view.fit_all"; text: qsTr("Fit"); height: 46; width: 50; onClicked: tabletBridge.fitAll() }
+            IconButton { icon: "look-at"; helpId: "view.look_at"; text: qsTr("Look at"); height: 46; width: 56; onClicked: tabletBridge.run("view.look_at") }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(110, status.implicitWidth + 16)

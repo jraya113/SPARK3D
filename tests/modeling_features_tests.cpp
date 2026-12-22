@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <numbers>
@@ -288,23 +289,61 @@ TEST_F(ModelingFeaturesTest, SheetMetalBendsBuildOnTheFaceTheyBelongTo) {
     Add(On(Feature(FeatureType::SheetMetalFlange, {{"length", 30}, {"angleDeg", 90}}), body));
     EXPECT_GT(Volume(body), 10000.0 + 20.0 * 50.0 * 2.0);
     EXPECT_NEAR(session.GetBodyBoundingBox(body).value.min.x, 200.0, 1.0e-3);
-    ExpectRefused(On(Feature(FeatureType::SheetMetalHem), body), "Only one is supported");
+    // Without an edge, a fold goes to the end of the sheet, and that is taken now.
+    ExpectRefused(On(Feature(FeatureType::SheetMetalHem), body), "Pick a straight edge");
 
-    const auto described = DescribeSheetMetalBody(session.ListFeatures(), body);
-    ASSERT_TRUE(described.ok) << described.error;
-    EXPECT_DOUBLE_EQ(described.value.widthMm, 50.0);
-    ASSERT_EQ(described.value.flanges.size(), 1u);
-    EXPECT_DOUBLE_EQ(described.value.flanges.front().flangeLengthMm, 30.0);
+    const auto rule = FindSheetMetalRule(session.ListFeatures(), body);
+    ASSERT_TRUE(rule.has_value());
+    EXPECT_DOUBLE_EQ(rule->thicknessMm, 2.0);
+    const auto flat = FlatPatternOf(session, body);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_NEAR(flat.value.widthMm, 50.0, 1.0e-3);
+    EXPECT_EQ(flat.value.bends.size(), 1u);
 }
 
-TEST_F(ModelingFeaturesTest, SheetMetalBendsAreRefusedWhereTheyWouldLoseWork) {
-    ExpectRefused(On(Feature(FeatureType::SheetMetalFlange), AddBox(40, 40, 2)), "not a sheet metal");
-    const auto body = Add(Feature(FeatureType::SheetMetalFace));
-    auto hole = On(Feature(FeatureType::Hole, {{"throughAll", 1}}), body, Face(body, up));
-    hole.name = "Vent";
+TEST_F(ModelingFeaturesTest, SheetMetalFoldsGoOnChosenEdgesAndAfterHoles) {
+    const auto body = Add(Feature(FeatureType::SheetMetalFace, {{"width", 50}, {"length", 100}, {"thickness", 2}}));
+    auto hole = On(Feature(FeatureType::Hole, {{"throughAll", 1}, {"diameter", 6}}), body, Face(body, up));
     Add(hole);
-    ExpectRefused(On(Feature(FeatureType::SheetMetalHem), body), "before 'Vent'");
-    EXPECT_EQ(DescribeSheetMetalBody(session.ListFeatures(), body).value.otherFeature, "Vent");
+    const auto edgeAt = [&](double x, double y, double z) {
+        for (const auto& e : session.ListEdges(body)) {
+            const auto& m = e.info.midpoint;
+            if (std::hypot(m.x - x, m.y - y, m.z - z) < 1.0e-3) {
+                return e.id;
+            }
+        }
+        return std::string();
+    };
+    auto flange = On(Feature(FeatureType::SheetMetalFlange, {{"length", 20}, {"bendRadius", 3}}), body);
+    flange.name = "Side";
+    flange.targetEdgeIds = {edgeAt(50, 0, 2), edgeAt(50, 50, 2)};
+    Add(flange);
+    auto hem = On(Feature(FeatureType::SheetMetalHem, {{"kind", 0}, {"length", 10}, {"gap", 1}}), body);
+    hem.name = "Hem";
+    hem.targetEdgeIds = {edgeAt(100, 25, 2)};
+    Add(hem);
+
+    const auto check = [&]() {
+        const auto flat = FlatPatternOf(session, body);
+        ASSERT_TRUE(flat.ok) << flat.error;
+        std::vector<std::string> names;
+        for (const auto& bend : flat.value.bends) {
+            names.push_back(bend.id);
+        }
+        std::sort(names.begin(), names.end());
+        EXPECT_EQ(names, (std::vector<std::string>{"Hem", "Side", "Side (2)"}));
+        EXPECT_EQ(std::count_if(flat.value.outline.begin(), flat.value.outline.end(),
+                                [](const auto& c) { return c.kind == spark3d::kernel::SketchCurveKind::Circle; }), 1);
+    };
+    check();
+    ASSERT_TRUE(session.Rebuild().ok);
+    check();
+}
+
+TEST_F(ModelingFeaturesTest, SheetMetalFoldsNeedASheet) {
+    ExpectRefused(On(Feature(FeatureType::SheetMetalFlange), AddBox(40, 40, 2)), "Select a straight edge");
+    const auto solid = FlatPatternOf(session, AddBox(40, 40, 40, {100, 0, 0}));
+    EXPECT_TRUE(solid.ok); // A thick plate is a sheet, too
 }
 
 TEST_F(ModelingFeaturesTest, PatchClosesAHoleRimOrCoversAFace) {
@@ -322,7 +361,7 @@ TEST_F(ModelingFeaturesTest, PatchClosesAHoleRimOrCoversAFace) {
     patch.targetEdgeIds = {rim};
     EXPECT_NEAR(Area(Add(patch)), 9.0 * kPi, 1.0e-3);
     patch.targetEdgeIds = {straight};
-    ExpectRefused(patch, "not a closed loop");
+    ExpectRefused(patch, "closed loop");
 }
 
 TEST_F(ModelingFeaturesTest, SurfacesCanBeExtendedTrimmedAndThickened) {

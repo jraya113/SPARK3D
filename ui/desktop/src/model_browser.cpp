@@ -1,7 +1,12 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
+#ifdef SPARK3D_HAS_SIMULATION
+#include "simulation.hpp"
+#endif
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/generators/library.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "theme.hpp"
 
@@ -93,6 +98,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SplitBody: return QStringLiteral("split-body");
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");
+    case FeatureType::Freeform: return QStringLiteral("form");
     case FeatureType::Coil: return QStringLiteral("coil");
     case FeatureType::Emboss: return QStringLiteral("emboss");
     case FeatureType::WorkPlane: return QStringLiteral("work-plane");
@@ -104,8 +110,22 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SheetMetalFace: return QStringLiteral("sheet-face");
     case FeatureType::SheetMetalFlange: return QStringLiteral("sheet-flange");
     case FeatureType::SheetMetalHem: return QStringLiteral("sheet-hem");
+    case FeatureType::SheetMetalContour: return QStringLiteral("sheet-contour");
+    case FeatureType::SheetMetalFold: return QStringLiteral("sheet-bend");
+    case FeatureType::SheetMetalRip: return QStringLiteral("sheet-rip");
+    case FeatureType::SheetMetalCorner: return QStringLiteral("sheet-corner");
+    case FeatureType::SheetMetalConvert: return QStringLiteral("sheet-convert");
+    case FeatureType::SheetMetalUnfold: return QStringLiteral("sheet-unfold");
+    case FeatureType::SheetMetalRefold: return QStringLiteral("sheet-refold");
+    case FeatureType::SheetMetalPunch: return QStringLiteral("sheet-punch");
+    case FeatureType::SheetMetalRoll: return QStringLiteral("sheet-roll");
+    case FeatureType::SheetMetalLoft: return QStringLiteral("sheet-loft");
     case FeatureType::BoundaryPatch: return QStringLiteral("boundary-patch");
     case FeatureType::LoftSurface: return QStringLiteral("loft-surface");
+    case FeatureType::OffsetSurface: return QStringLiteral("offset-surface");
+    case FeatureType::RuledSurface: return QStringLiteral("ruled-surface");
+    case FeatureType::ReplaceFace: return QStringLiteral("replace-face");
+    case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return QStringLiteral("extend-surface");
     case FeatureType::TrimSurface: return QStringLiteral("trim-surface");
     case FeatureType::StitchSurfaces: return QStringLiteral("stitch");
@@ -119,8 +139,50 @@ QString IconOf(const document::FeatureNode& feature) {
         }
         break;
     case FeatureType::ImportedBody: return QStringLiteral("import");
+    case FeatureType::GearPair: return QStringLiteral("gear-pair");
+    case FeatureType::Shaft: return QStringLiteral("shaft");
+    case FeatureType::Spring: return QStringLiteral("spring");
+    case FeatureType::Bearing: return QStringLiteral("bearing");
+    case FeatureType::BoltedJoint: return QStringLiteral("bolted-joint");
+    case FeatureType::Frame: return QStringLiteral("frame");
+    case FeatureType::TrimMember: return QStringLiteral("trim-member");
+    case FeatureType::EndCap: return QStringLiteral("end-cap");
+    case FeatureType::Gusset: return QStringLiteral("gusset");
+    case FeatureType::Pipe: return QStringLiteral("pipe");
+    case FeatureType::Harness: return QStringLiteral("harness");
+    case FeatureType::MoldSplit: return QStringLiteral("mold");
+    case FeatureType::Constraint: {
+        const auto kind = feature.parameters.find(document::param::kKind);
+        const int value = kind == feature.parameters.end() ? 0 : static_cast<int>(kind->second);
+        if (assembly::IsMotion(static_cast<document::ConstraintKind>(value))) {
+            return QStringLiteral("motion");
+        }
+        return assembly::IsJoint(static_cast<document::ConstraintKind>(value)) ? QStringLiteral("joint")
+                                                                               : QStringLiteral("constrain");
+    }
+    case FeatureType::Component:
+        if (const auto item = generators::ReadLibraryKey(feature.componentFile)) {
+            const auto* family = generators::FindLibraryFamily(item->family);
+            const auto group = family ? family->group : generators::LibraryGroup::Bolts;
+            return group == generators::LibraryGroup::Steel      ? QStringLiteral("frame")
+                   : group == generators::LibraryGroup::Bearings ? QStringLiteral("bearing")
+                                                                 : QStringLiteral("fastener");
+        }
+        return feature.component && !feature.component->children.empty() ? QStringLiteral("assembly") : QStringLiteral("part");
     }
     return QStringLiteral("part");
+}
+
+/// How a component can still move.
+QString FreedomText(const document::FeatureNode& component, const document::AssemblyState& state) {
+    const auto grounded = component.parameters.find(document::param::kGrounded);
+    if (grounded != component.parameters.end() && grounded->second != 0.0) {
+        return DesktopWorkspace::tr("Grounded");
+    }
+    const auto freedom = state.freedom.find(component.id);
+    const int ways = freedom == state.freedom.end() ? 0 : freedom->second;
+    return ways == 0 ? DesktopWorkspace::tr("Held in place")
+                     : DesktopWorkspace::tr("Can still move in %1 of 6 ways").arg(ways);
 }
 
 } // namespace
@@ -157,6 +219,11 @@ void DesktopWorkspace::BuildModelBrowser() {
     connect(modelBrowser_, &QTreeWidget::customContextMenuRequested, this, &DesktopWorkspace::ShowBrowserMenu);
     connect(modelBrowser_, &QTreeWidget::itemClicked, this, &DesktopWorkspace::OnBrowserItemClicked);
     connect(modelBrowser_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
+#ifdef SPARK3D_HAS_SIMULATION
+        if (simulation_->OpenBrowserItem(item)) {
+            return;
+        }
+#endif
         if (const QString feature = item->data(0, kRoleFeatureId).toString(); !feature.isEmpty()) {
             EditFeature(feature);
         } else if (const int annotation = item->data(0, kRoleAnnotation).toInt(); annotation != 0) {
@@ -215,6 +282,10 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 void DesktopWorkspace::RefreshFromDocument() {
     UpdateDocumentTitle();
     RefreshDrawing();
+    RefreshRender();
+    if (exploded_.on) {
+        ShowExploded();
+    }
     if (selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
         OnSelectionChanged({}); // The selected body is gone.
     }
@@ -240,14 +311,31 @@ void DesktopWorkspace::RefreshFromDocument() {
         return item;
     };
     auto* root = dragging(new QTreeWidgetItem(modelBrowser_, {documentName_}), false);
-    root->setIcon(0, MakeCadIcon(QStringLiteral("part"), 16));
+    const auto features = session_.ListFeatures();
+    const bool isAssembly = std::any_of(features.begin(), features.end(),
+                                        [](const auto& f) { return f.type == FeatureType::Component; });
+    root->setIcon(0, MakeCadIcon(isAssembly ? QStringLiteral("assembly") : QStringLiteral("part"), 16));
     root->setData(0, kRoleGroup, QStringLiteral("root"));
 
     const auto bodies = session_.ListBodies();
     auto* bodiesRoot = add(root, tr("Solid Bodies (%1)").arg(bodies.size()), QStringLiteral("solid-bodies"));
     bodiesRoot->setData(0, kRoleGroup, QStringLiteral("bodies"));
     for (const auto& body : bodies) {
-        auto* item = add(bodiesRoot, QString::fromStdString(body.id), QStringLiteral("part"));
+        QString label = QString::fromStdString(body.id);
+        const auto owner = std::find_if(features.begin(), features.end(), [&](const auto& f) {
+            return f.type >= FeatureType::GearPair && !f.outputBodyId.empty() &&
+                   (body.id == f.outputBodyId || body.id.rfind(f.outputBodyId + ".", 0) == 0);
+        });
+        if (owner != features.end() && body.name != owner->name) { // A standard part has a name of its own.
+            label = tr("%1 (%2)").arg(label, QString::fromStdString(body.name));
+        }
+        if (const auto placed = document::ComponentOfBody(features, body.id); placed.pattern) {
+            label = tr("%1, copy %2 in %3")
+                       .arg(QString::fromStdString(placed.component->name),
+                            QString::fromStdString(body.id.substr(body.id.find_last_not_of("0123456789") + 1)),
+                            QString::fromStdString(placed.pattern->name));
+        }
+        auto* item = add(bodiesRoot, label, QStringLiteral("part"));
         item->setData(0, kRoleBodyId, QString::fromStdString(body.id));
         item->setToolTip(0, tr("%1 faces, %2 edges").arg(body.faceCount).arg(body.edgeCount));
     }
@@ -297,7 +385,6 @@ void DesktopWorkspace::RefreshFromDocument() {
     }
     add(origin, tr("Center Point"), QStringLiteral("work-point"));
 
-    const auto features = session_.ListFeatures();
     // A sketch moves below the first feature made from it.
     std::map<std::string, std::string> consumedBy;
     for (const auto& f : features) {
@@ -313,11 +400,18 @@ void DesktopWorkspace::RefreshFromDocument() {
             }
         }
     }
+    const auto motion = isAssembly ? session_.GetAssemblyState() : document::AssemblyState{};
     const auto addFeature = [&](QTreeWidgetItem* parent, const document::FeatureNode& f) {
         auto* item = add(parent, QString::fromStdString(f.name.empty() ? f.id : f.name), IconOf(f));
         item->setData(0, kRoleFeatureId, QString::fromStdString(f.id));
         dragging(item, true)->setFlags(item->flags() | Qt::ItemIsEditable);
-        item->setToolTip(0, tr("Double-click to edit, drag to move in the history"));
+        item->setToolTip(0, f.type == FeatureType::Component
+                                ? (f.component && generators::IsLibraryKey(f.componentFile)
+                                       ? tr("%1\n%2\nDouble-click to change its size or place")
+                                             .arg(QString::fromStdString(f.component->name), FreedomText(f, motion))
+                                       : tr("%1\n%2\nDouble-click to change its place")
+                                             .arg(QString::fromStdString(f.componentFile), FreedomText(f, motion)))
+                                : tr("Double-click to edit, drag to move in the history"));
         if (!f.error.empty()) {
             item->setIcon(0, WithWarning(item->icon(0)));
             item->setForeground(0, CurrentTheme().error);
@@ -361,6 +455,10 @@ void DesktopWorkspace::RefreshFromDocument() {
     if (!markerShown) {
         addMarker();
     }
+#ifdef SPARK3D_HAS_SIMULATION
+    simulation_->AddToBrowser(root, add);
+    simulation_->ModelChanged();
+#endif
 
     for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
         if (const QString group = (*it)->data(0, kRoleGroup).toString(); !group.isEmpty()) {
@@ -392,6 +490,11 @@ void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
 
 void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     const auto* item = modelBrowser_->itemAt(at);
+#ifdef SPARK3D_HAS_SIMULATION
+    if (simulation_->ShowBrowserMenu(item, modelBrowser_->viewport()->mapToGlobal(at))) {
+        return;
+    }
+#endif
     const QString feature = item ? item->data(0, kRoleFeatureId).toString() : QString();
     const int plane = item ? item->data(0, kRoleOriginPlane).toInt() : 0;
     const auto run = [this](auto command) {
@@ -401,6 +504,10 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     if (const auto f = session_.GetFeature(feature.toStdString())) {
         const bool isSketch = f->type == FeatureType::Sketch;
         menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
+        if (f->type == FeatureType::Component) {
+            menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
+            menu.addAction(tr("Replace Part..."), this, run([this]() { OnReplaceComponent(); }));
+        }
         menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
         menu.addSeparator();
         auto* suppress = menu.addAction(tr("Suppress Feature"), this,

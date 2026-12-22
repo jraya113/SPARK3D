@@ -1,6 +1,7 @@
 #include "spark3d/mbd/part_features.hpp"
 
 #include "math.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -173,11 +174,12 @@ PartFeatures::PartFeatures(const document::ICommandSession& session) {
         body->shape = shape.value;
         TopExp::MapShapes(kernel::OcctShape(shape.value), TopAbs_FACE, body->faces);
         TopExp::MapShapes(kernel::OcctShape(shape.value), TopAbs_EDGE, body->edges);
-        for (const auto& face : session.ListFaces(summary.id)) {
+        const bool isMesh = kernel::IsMesh(shape.value); // Its faces have no surface to measure.
+        for (const auto& face : isMesh ? std::vector<document::FaceRef>{} : session.ListFaces(summary.id)) {
             body->faceIndex.emplace(face.id, face.currentIndex);
             faces_.push_back({summary.id, face.id, false});
         }
-        for (const auto& edge : session.ListEdges(summary.id)) {
+        for (const auto& edge : isMesh ? std::vector<document::EdgeRef>{} : session.ListEdges(summary.id)) {
             body->edgeIndex.emplace(edge.id, edge.currentIndex);
         }
         if (const auto box = session.GetBodyBoundingBox(summary.id)) {
