@@ -5,11 +5,37 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/spacemouse_controller.hpp
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
+    src/document_commands.cpp
+    src/document_file_commands.cpp
+    src/file_path.hpp
+    src/home_page.cpp
     src/marking_menu_widget.cpp
+    src/material_catalog.cpp
+    src/material_catalog.hpp
+    src/model_browser.cpp
+    src/navigation.cpp
     src/parameter_dialog.cpp
     src/parameter_dialog.hpp
+    src/ribbon_assemble_tab.cpp
+    src/ribbon_builder.cpp
+    src/ribbon_builder.hpp
+    src/ribbon_drawing_tab.cpp
+    src/ribbon_inspect_tab.cpp
+    src/ribbon_part_tab.cpp
+    src/ribbon_presentation_tab.cpp
+    src/ribbon_sheet_metal_tab.cpp
+    src/ribbon_simulate_tab.cpp
+    src/ribbon_sketch_tab.cpp
+    src/settings.hpp
+    src/sketch_solids.cpp
+    src/surface_commands.cpp
+    src/ribbon_view_tab.cpp
     src/spacemouse_controller.cpp
+    src/spacemouse_input.cpp
+    src/theme.cpp
+    src/theme.hpp
     src/view_cube_widget.cpp
+    src/workspace_host.cpp
     src/desktop_workspace.cpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)
@@ -24,6 +50,7 @@ target_include_directories(spark3d_ui_desktop
 target_link_libraries(spark3d_ui_desktop
     PUBLIC
         spark3d_compile_options
+        spark3d::ui_icons
         spark3d::ui_registry
         spark3d::viewport
         spark3d::document
@@ -34,12 +61,20 @@ target_link_libraries(spark3d_ui_desktop
 
 if(TARGET spark3d::presentation)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRESENTATION=1)
+    target_sources(spark3d_ui_desktop PRIVATE src/document_exports.cpp)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::presentation spark3d::io)
 endif()
 
 if(TARGET spark3d::sketch)
-    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/sketch_canvas.cpp
+        src/sketch_canvas.hpp
+        src/sketch_commands.cpp
+    )
     target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)
+else()
+    target_sources(spark3d_ui_desktop PRIVATE src/sketch_commands_unavailable.cpp)
 endif()
 
 if(TARGET spark3d::assembly)
@@ -50,6 +85,11 @@ endif()
 if(TARGET spark3d::sheetmetal)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SHEETMETAL=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::sheetmetal)
+endif()
+
+if(TARGET spark3d::meshing)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MESHING=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::meshing)
 endif()
 
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)

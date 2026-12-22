@@ -5,7 +5,6 @@
 
 #include <QMainWindow>
 
-class QPushButton;
 class QStackedWidget;
 
 namespace spark3d::ui::desktop {
@@ -38,17 +37,18 @@ public:
     [[nodiscard]] document::DocumentSession& Session() noexcept { return session_; }
     [[nodiscard]] viewport::ViewportWidget* Viewport() const noexcept { return viewport_; }
 
+protected:
+    void closeEvent(QCloseEvent* event) override;
+
 private:
     void SeedTestSolid();
     void SyncAllViews();
-    void BuildTopBar();
 
     document::DocumentSession session_;
     viewport::ViewportWidget* viewport_ = nullptr;
     desktop::DesktopWorkspace* desktop_ = nullptr;
     tablet::TabletWorkspace* tablet_ = nullptr;
     QStackedWidget* stack_ = nullptr;
-    QPushButton* modeSwitchBtn_ = nullptr;
     UiMode mode_ = UiMode::Desktop;
 };
 

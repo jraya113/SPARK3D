@@ -24,6 +24,23 @@ struct BodyGeometry {
 
 [[nodiscard]] std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session);
 
+/// The lines of a sketch, as points in the model.
+struct SketchGeometry {
+    std::string id;
+    std::vector<std::vector<kernel::Vec3>> lines;
+
+    friend bool operator==(const SketchGeometry& a, const SketchGeometry& b);
+};
+
+/// Every sketch that no solid was made from yet. Construction lines are left out.
+[[nodiscard]] std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& session);
+
+/// How the space around the bodies looks.
+enum class SceneStyle {
+    Backdrop, // The background that the owner of the renderer has set
+    Paper,    // A plain light background with a grid on the ground plane
+};
+
 /// What a call to ModelScene::Sync did.
 struct SceneSyncResult {
     int rebuilt = 0;   // New bodies and bodies whose shape changed
@@ -47,11 +64,30 @@ public:
     /// their actors, material and simulation colors. The first bodies are framed isometrically.
     SceneSyncResult Sync(const std::vector<BodyGeometry>& bodies);
 
+    /// Draws these sketches in place of the earlier ones. They cannot be picked.
+    void SetSketches(const std::vector<SketchGeometry>& sketches);
+
+    /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
+    void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+
+    void SetStyle(SceneStyle style);
+    [[nodiscard]] SceneStyle Style() const noexcept;
+
     /// Returns the edge, else the face, under a point given in framebuffer pixels from the
     /// bottom left. Does not change the selection.
     [[nodiscard]] SelectionInfo Pick(double x, double y);
 
     void SetSelection(const SelectionInfo& selection);
+    /// Adds an item to the selection, or takes it out when it is selected already. The item
+    /// picked last is the one that Selection() returns.
+    void ToggleSelection(const SelectionInfo& item);
+    /// Every selected item, in the order in which they were picked.
+    [[nodiscard]] const std::vector<SelectionInfo>& SelectedItems() const noexcept;
+    void SetSelectionFilter(SelectionFilter filter);
+    [[nodiscard]] SelectionFilter CurrentSelectionFilter() const noexcept;
+
+    /// Outlines the item that a click would select. False when it was outlined already.
+    bool SetHover(const SelectionInfo& item);
     [[nodiscard]] const SelectionInfo& Selection() const noexcept;
 
     void SetDisplayMode(DisplayMode mode);
@@ -71,11 +107,16 @@ public:
     void SetCamera(const CameraState& state);
     void SetStandardView(StandardView view);
     void FitAll();
+    void OrbitBy(double azimuthDegrees, double elevationDegrees);
     /// Moves the camera so the model follows a drag of this many framebuffer pixels.
     void PanByPixels(double right, double up);
     /// Zooms by a factor while the model stays put under a point given in framebuffer pixels
     /// from the bottom left.
     void ZoomAt(double x, double y, double factor);
+    /// Fills the view with a rectangle given in framebuffer pixels from the bottom left.
+    void ZoomToWindow(double x0, double y0, double x1, double y1);
+    /// Looks straight at a flat face from outside, without changing the zoom.
+    void LookAt(const kernel::Vec3& center, const kernel::Vec3& normal);
     /// True once the camera was aimed at bodies.
     [[nodiscard]] bool HasCamera() const noexcept;
 

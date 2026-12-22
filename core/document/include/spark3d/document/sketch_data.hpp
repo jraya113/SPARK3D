@@ -1,0 +1,97 @@
+#pragma once
+
+#include "spark3d/kernel/sketch_profile.hpp"
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace spark3d::document {
+
+/// The contents of a 2D sketch. Curves share points by ID, which keeps their ends together.
+struct SketchPoint {
+    int id = 0;
+    kernel::Vec2 at{};
+    bool fixed = false; // Projected from the model, so the solver must not move it
+};
+
+struct SketchCurve {
+    int id = 0;
+    kernel::SketchCurveKind kind = kernel::SketchCurveKind::Line;
+    std::vector<int> points; // IDs, in the order given by SketchCurveKind
+    double radius = 0.0;     // Circle, or the second half axis of an ellipse
+    bool construction = false;
+    bool fixed = false;
+    std::string sourceBodyId; // The edge that a projected curve follows
+    std::string sourceEdgeId;
+};
+
+enum class SketchConstraintKind {
+    Coincident,        // 2 points
+    PointOnCurve,      // 1 point, 1 curve
+    Horizontal,        // 1 line, or 2 points
+    Vertical,          // 1 line, or 2 points
+    Parallel,          // 2 lines
+    Perpendicular,     // 2 lines
+    Tangent,           // 2 curves
+    Concentric,        // 2 circles or arcs
+    Equal,             // 2 lines, or 2 circles or arcs
+    Symmetric,         // 2 points, 1 line
+    Distance,          // 2 points
+    PointLineDistance, // 1 point, 1 line
+    Angle,             // 2 lines, in degrees
+    Diameter,          // 1 circle or arc
+};
+
+struct SketchConstraint {
+    int id = 0;
+    SketchConstraintKind kind = SketchConstraintKind::Coincident;
+    std::vector<int> points;
+    std::vector<int> curves;
+    double value = 0.0;   // Distance, PointLineDistance, Angle and Diameter
+    bool flipped = false; // Angle: measured against the reversed direction of the first line
+    std::string formula{}; // When not empty, the document computes `value` from it
+};
+
+/// Text as part of a profile. The outlines are saved with it, so that it looks the same on a
+/// computer without its font.
+struct SketchText {
+    int id = 0;
+    int anchor = 0; // The point at the start of the base line
+    std::string text;
+    std::string font;
+    double height = 10.0;
+    double angleDegrees = 0.0;
+    std::vector<kernel::ProfileCurve> outlines; // Seen from the anchor, before turning. Lines and splines
+};
+
+struct SketchData {
+    std::vector<SketchPoint> points;
+    std::vector<SketchCurve> curves;
+    std::vector<SketchConstraint> constraints;
+    std::vector<SketchText> texts;
+    int nextId = 1;
+};
+
+/// Moves the geometry to where its constraints want it. Returns the reason when that fails.
+using SketchSolveFunction = std::function<std::string(SketchData&)>;
+
+[[nodiscard]] const SketchPoint* FindPoint(const SketchData& sketch, int id);
+[[nodiscard]] const SketchCurve* FindCurve(const SketchData& sketch, int id);
+
+/// The curve with the positions of its points filled in.
+[[nodiscard]] kernel::ProfileCurve GeometryOf(const SketchData& sketch, const SketchCurve& curve);
+
+/// The outlines of a text at its place in the sketch.
+[[nodiscard]] std::vector<kernel::ProfileCurve> OutlinesOf(const SketchData& sketch, const SketchText& text);
+
+/// Every curve that bounds a profile: all but the construction lines, and the texts.
+[[nodiscard]] std::vector<kernel::ProfileCurve> ProfileOf(const SketchData& sketch);
+
+/// Points that no curve or text uses, which mark places such as those of holes. Leaves out projected ones.
+[[nodiscard]] std::vector<kernel::Vec2> LoosePointsOf(const SketchData& sketch);
+
+/// Empty when every ID in the sketch exists and is unique, otherwise what is wrong.
+[[nodiscard]] std::string CheckSketch(const SketchData& sketch);
+
+} // namespace spark3d::document

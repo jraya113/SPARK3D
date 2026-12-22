@@ -65,6 +65,7 @@ struct HoleSpec {
     bool throughAll = false;
     std::string threadSpec; // e.g. "M6x1.0" or "1/4-20 UNC"
     bool modelThread = false;
+    double pointAngleDeg = 0.0; // Tip angle of the drill. 0 leaves a flat bottom
 };
 
 struct RibSpec {
@@ -80,6 +81,21 @@ struct DraftSpec {
     Plane3 neutralPlane{};
     Vec3 pullDirection{0.0, 0.0, 1.0};
     double angleDegrees = 3.0;
+};
+
+struct FilletSpec {
+    std::vector<int> edgeIndices;
+    double radius = 1.0;
+    double endRadius = 0.0; // Where the edge ends. 0 keeps `radius` all along
+    bool flipped = false;   // Swaps the two ends
+};
+
+struct ChamferSpec {
+    std::vector<int> edgeIndices;
+    double distance = 1.0;
+    double secondDistance = 0.0; // On the other face. 0 means the same
+    double angleDegrees = 0.0;   // When not 0, gives the cut on the other face instead
+    bool flipped = false;        // Swaps the two faces
 };
 
 enum class FaceSurfaceType {

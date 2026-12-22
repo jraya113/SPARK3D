@@ -1,5 +1,8 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
+
+#include "shape_impl.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -85,27 +88,9 @@ namespace spark3d::kernel {
 using ShapeIndexedMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
 using ShapeList = NCollection_List<TopoDS_Shape>;
 
-struct ShapeImpl {
-    TopoDS_Shape shape;
-};
-
 namespace {
 
 constexpr double kEps = 1.0e-9;
-
-Shape WrapShape(const TopoDS_Shape& shape) {
-    auto impl = std::make_shared<ShapeImpl>();
-    impl->shape = shape;
-    return Shape(std::move(impl));
-}
-
-const TopoDS_Shape& UnwrapShape(const Shape& shape) {
-    static const TopoDS_Shape kNullShape;
-    if (!shape.Impl()) {
-        return kNullShape;
-    }
-    return shape.Impl()->shape;
-}
 
 gp_Pnt ToPnt(const Vec3& v) {
     return gp_Pnt(v.x, v.y, v.z);
@@ -957,10 +942,27 @@ Result<Shape> KernelAdapter::FilletEdges(
     const std::vector<int>& edgeIndices,
     double radius,
     TopologyHistory* history) {
+    return FilletEdges(solid, FilletSpec{edgeIndices, radius}, history);
+}
+
+Result<Shape> KernelAdapter::ChamferEdges(
+    const Shape& solid,
+    const std::vector<int>& edgeIndices,
+    double distance,
+    TopologyHistory* history) {
+    return ChamferEdges(solid, ChamferSpec{edgeIndices, distance}, history);
+}
+
+Result<Shape> KernelAdapter::FilletEdges(
+    const Shape& solid,
+    const FilletSpec& spec,
+    TopologyHistory* history) {
+    const std::vector<int>& edgeIndices = spec.edgeIndices;
+    const double radius = spec.radius;
     if (solid.IsNull()) {
         return Result<Shape>::Failure("FilletEdges: input solid is null");
     }
-    if (radius <= kEps) {
+    if (radius <= kEps || spec.endRadius < 0.0) {
         return Result<Shape>::Failure("FilletEdges: radius must be strictly positive");
     }
     if (edgeIndices.empty()) {
@@ -976,7 +978,14 @@ Result<Shape> KernelAdapter::FilletEdges(
                 return Result<Shape>::Failure(
                     "FilletEdges: edge index out of range (" + std::to_string(idx) + ")");
             }
-            fillet.Add(radius, TopoDS::Edge(edgeMap.FindKey(idx + 1)));
+            const TopoDS_Edge edge = TopoDS::Edge(edgeMap.FindKey(idx + 1));
+            if (spec.endRadius <= kEps) {
+                fillet.Add(radius, edge);
+            } else if (spec.flipped) {
+                fillet.Add(spec.endRadius, radius, edge);
+            } else {
+                fillet.Add(radius, spec.endRadius, edge);
+            }
         }
         fillet.Build();
         if (!fillet.IsDone()) {
@@ -995,11 +1004,15 @@ Result<Shape> KernelAdapter::FilletEdges(
 
 Result<Shape> KernelAdapter::ChamferEdges(
     const Shape& solid,
-    const std::vector<int>& edgeIndices,
-    double distance,
+    const ChamferSpec& spec,
     TopologyHistory* history) {
+    const std::vector<int>& edgeIndices = spec.edgeIndices;
+    const double distance = spec.distance;
     if (solid.IsNull()) {
         return Result<Shape>::Failure("ChamferEdges: input solid is null");
+    }
+    if (spec.secondDistance < 0.0 || spec.angleDegrees < 0.0 || spec.angleDegrees >= 90.0) {
+        return Result<Shape>::Failure("The chamfer angle must be less than 90 degrees, and no size negative");
     }
     if (distance <= kEps) {
         return Result<Shape>::Failure("ChamferEdges: distance must be strictly positive");
@@ -1011,13 +1024,26 @@ Result<Shape> KernelAdapter::ChamferEdges(
         ShapeIndexedMap edgeMap;
         TopExp::MapShapes(UnwrapShape(solid), TopAbs_EDGE, edgeMap);
 
+        NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> neighbours;
+        TopExp::MapShapesAndAncestors(UnwrapShape(solid), TopAbs_EDGE, TopAbs_FACE, neighbours);
         BRepFilletAPI_MakeChamfer chamfer(UnwrapShape(solid));
         for (int idx : edgeIndices) {
             if (idx < 0 || idx >= edgeMap.Extent()) {
                 return Result<Shape>::Failure(
                     "ChamferEdges: edge index out of range (" + std::to_string(idx) + ")");
             }
-            chamfer.Add(distance, TopoDS::Edge(edgeMap.FindKey(idx + 1)));
+            const TopoDS_Edge edge = TopoDS::Edge(edgeMap.FindKey(idx + 1));
+            if (spec.secondDistance <= kEps && spec.angleDegrees <= kEps) {
+                chamfer.Add(distance, edge);
+                continue;
+            }
+            const ShapeList& faces = neighbours.FindFromKey(edge);
+            const TopoDS_Face face = TopoDS::Face(spec.flipped ? faces.Last() : faces.First());
+            if (spec.angleDegrees > kEps) {
+                chamfer.AddDA(distance, spec.angleDegrees * 3.14159265358979323846 / 180.0, edge, face);
+            } else {
+                chamfer.Add(distance, spec.secondDistance, edge, face);
+            }
         }
         chamfer.Build();
         if (!chamfer.IsDone()) {
@@ -1177,13 +1203,10 @@ Result<Shape> KernelAdapter::MakeShell(
     return HollowSolid(solid, openFaceIndices, thickness, history);
 }
 
-Result<Shape> KernelAdapter::MakeHole(
-    const Shape& solid,
-    const HoleSpec& spec,
-    TopologyHistory* history) {
-    if (solid.IsNull()) {
-        return Result<Shape>::Failure("MakeHole: input solid is null");
-    }
+namespace {
+
+/// The material that a hole takes away.
+Result<Shape> HoleCutter(const Shape& solid, const HoleSpec& spec) {
     if (spec.diameter <= kEps) {
         return Result<Shape>::Failure("MakeHole: diameter must be positive");
     }
@@ -1224,6 +1247,22 @@ Result<Shape> KernelAdapter::MakeHole(
             if (f.IsDone()) cutter = f.Shape();
         }
 
+        // Tip of the drill, below the full diameter
+        if (!spec.throughAll && spec.pointAngleDeg > 0.0) {
+            if (spec.pointAngleDeg < 10.0 || spec.pointAngleDeg >= 180.0) {
+                return Result<Shape>::Failure("The drill point angle must be from 10 to 180 degrees");
+            }
+            constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+            const double tip = radius / std::tan(0.5 * spec.pointAngleDeg * kDegToRad);
+            const gp_Ax2 bottom = ax2.Translated(gp_Vec(ax2.Direction()) * depth);
+            BRepAlgoAPI_Fuse f(cutter, BRepPrimAPI_MakeCone(bottom, radius, 0.0, tip).Shape());
+            f.Build();
+            if (!f.IsDone()) {
+                return Result<Shape>::Failure("MakeHole: the drill point failed");
+            }
+            cutter = f.Shape();
+        }
+
         // Optional modeled ISO/ANSI thread relief grooves along the bore
         if (spec.modelThread && !spec.threadSpec.empty()) {
             const double pitch = 1.0;
@@ -1245,9 +1284,54 @@ Result<Shape> KernelAdapter::MakeHole(
             }
         }
 
+        return Result<Shape>::Success(WrapShape(cutter));
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("MakeHole", ex));
+    }
+}
+
+} // namespace
+
+Result<Shape> KernelAdapter::MakeHole(
+    const Shape& solid,
+    const HoleSpec& spec,
+    TopologyHistory* history) {
+    return MakeHoles(solid, {spec}, history);
+}
+
+Result<Shape> KernelAdapter::MakeHoles(
+    const Shape& solid,
+    const std::vector<HoleSpec>& specs,
+    TopologyHistory* history,
+    Shape* removed) {
+    if (solid.IsNull() || specs.empty()) {
+        return Result<Shape>::Failure("MakeHole: nothing to drill");
+    }
+    try {
+        std::vector<Shape> cutters;
+        for (const auto& spec : specs) {
+            const auto cutter = HoleCutter(solid, spec);
+            if (!cutter) {
+                return cutter;
+            }
+            if (specs.size() > 1) {
+                const auto touches = SolidsOverlap(solid, cutter.value);
+                if (!touches || !touches.value) {
+                    return Result<Shape>::Failure("One of the holes does not touch the body");
+                }
+            }
+            cutters.push_back(cutter.value);
+        }
+        const auto cutter = cutters.size() == 1 ? Result<Shape>::Success(cutters.front()) : UniteSolids(cutters);
+        if (!cutter) {
+            return cutter;
+        }
+        if (removed != nullptr) {
+            *removed = cutter.value;
+        }
         TopologyTracker tracker(UnwrapShape(solid), history);
         const TopoDS_Shape drilled =
-            RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(solid), cutter, &tracker);
+            RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(solid), UnwrapShape(cutter.value), &tracker);
         if (drilled.IsNull()) {
             return Result<Shape>::Failure("MakeHole: boolean cut failed");
         }

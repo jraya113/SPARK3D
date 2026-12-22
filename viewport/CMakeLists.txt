@@ -62,8 +62,10 @@ target_compile_features(spark3d_postproc PUBLIC cxx_std_20)
 # CAD scene shared by the desktop and tablet viewports. It needs OCCT's TKIVtk but no Qt.
 if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
     add_library(spark3d_scene STATIC
+        include/spark3d/viewport/camera_math.hpp
         include/spark3d/viewport/viewport_types.hpp
         include/spark3d/viewport/model_scene.hpp
+        src/camera_math.cpp
         src/model_scene.cpp
     )
     add_library(spark3d::scene ALIAS spark3d_scene)

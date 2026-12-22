@@ -33,6 +33,9 @@ bool OnSolidBody(SelectionContext s, WorkbenchContext) {
     return s == SelectionContext::SolidBody;
 }
 
+/// Never offered for a selection. The desktop shows these commands in its ribbon and by shortcut.
+bool InRibbonOnly(SelectionContext, WorkbenchContext) { return false; }
+
 bool InSketchOnly(SelectionContext, WorkbenchContext w) {
     return w == WorkbenchContext::ActiveSketch;
 }
@@ -51,43 +54,67 @@ const CommandRegistry& CommandRegistry::Instance() {
 void CommandRegistry::RegisterDefaults() {
     commands_ = {
         // File & session (QAT)
-        {"file.new", "New", "document-new", "Ctrl+N", false, false, AlwaysTrue},
-        {"file.open", "Open", "document-open", "Ctrl+O", false, false, AlwaysTrue},
-        {"file.save", "Save", "document-save", "Ctrl+S", false, false, AlwaysTrue},
-        {"edit.undo", "Undo", "edit-undo", "Ctrl+Z", false, false, AlwaysTrue},
-        {"edit.redo", "Redo", "edit-redo", "Ctrl+Y", false, false, AlwaysTrue},
-        {"ui.toggle_mode", "Desktop / Tablet", "view-refresh", "Ctrl+Tab", false, false, AlwaysTrue},
+        {"file.new", "New", "new", "Ctrl+N", false, false, AlwaysTrue},
+        {"file.open", "Open", "open", "Ctrl+O", false, false, AlwaysTrue},
+        {"file.save", "Save", "save", "Ctrl+S", false, false, AlwaysTrue},
+        {"edit.undo", "Undo", "undo", "Ctrl+Z", false, false, AlwaysTrue},
+        {"edit.redo", "Redo", "redo", "Ctrl+Y", false, false, AlwaysTrue},
+        {"ui.toggle_mode", "Desktop / Tablet", "desktop-tablet", "Ctrl+Tab", false, false, AlwaysTrue},
 
         // Viewport navigation
-        {"view.fit_all", "Fit All", "zoom-fit-best", "F6", false, false, AlwaysTrue},
-        {"view.iso", "Isometric", "view-isometric", "Home", false, false, AlwaysTrue},
+        {"view.fit_all", "Fit All", "fit", "Home", false, false, AlwaysTrue},
+        {"view.iso", "Home View", "home-view", "F6", false, false, AlwaysTrue},
+        {"view.previous", "Previous View", "previous-view", "F5", false, false, InRibbonOnly},
+        {"view.look_at", "Look At", "look-at", "PgUp", false, false, InRibbonOnly},
+        {"view.zoom_window", "Zoom Window", "zoom-window", "Shift+F3", false, false, InRibbonOnly},
+        {"view.pan", "Pan", "pan", "", false, false, InRibbonOnly},
+        {"view.zoom", "Zoom", "zoom", "", false, false, InRibbonOnly},
+        {"view.orbit", "Orbit", "orbit", "", false, false, InRibbonOnly},
 
         // Context-sensitive modeling actions (queried by both Marking Menu & Shapr3D floating menu)
         {"model.extrude", "Extrude", "extrude", "E", false, false, OnExtrudable},
         {"model.revolve", "Revolve", "revolve", "R", false, false, OnSketchProfile},
-        {"model.offset_face", "Offset Face", "offset", "O", false, false, OnAnyFace},
+        {"model.offset_face", "Offset Face", "offset-face", "O", false, false, OnAnyFace},
         {"model.shell", "Shell", "shell", "Shift+S", false, false, OnPlanarFace},
         {"sketch.on_face", "Sketch on Face", "sketch", "S", false, false, OnPlanarFace},
         {"model.fillet", "Fillet", "fillet", "F", false, false, OnEdge},
-        {"model.chamfer", "Chamfer", "chamfer", "Shift+C", false, false, OnEdge},
+        {"model.chamfer", "Chamfer", "chamfer", "Ctrl+Shift+K", false, false, OnEdge},
         {"model.hole", "Hole Wizard", "hole", "H", false, false, OnPlanarFace},
-        {"model.delete_heal", "Delete/Heal", "edit-delete", "Delete", false, true, OnAnyFace},
-        {"model.move_body", "Move", "transform-move", "M", false, false, OnSolidBody},
+        {"model.delete_heal", "Delete/Heal", "delete-face", "Delete", false, true, OnAnyFace},
+        {"model.move_body", "Move", "move-body", "", false, false, OnSolidBody},
+
+        // Modeling actions that the desktop offers in its ribbon
+        {"model.sweep", "Sweep", "sweep", "Ctrl+Shift+S", false, false, InRibbonOnly},
+        {"model.loft", "Loft", "loft", "Ctrl+Shift+L", false, false, InRibbonOnly},
+        {"model.rib", "Rib", "rib", "", false, false, InRibbonOnly},
+        {"model.draft", "Draft", "draft", "D", false, false, InRibbonOnly},
+        {"model.thread", "Thread", "thread", "", false, false, InRibbonOnly},
+        {"model.work_plane", "Work Plane", "work-plane", "]", false, false, InRibbonOnly},
+        {"model.work_axis", "Work Axis", "work-axis", "/", false, false, InRibbonOnly},
+        {"model.work_point", "Work Point", "work-point", ".", false, false, InRibbonOnly},
+        {"model.pattern_rect", "Rectangular Pattern", "pattern-rect", "Ctrl+Shift+R", false, false, InRibbonOnly},
+        {"model.pattern_circ", "Circular Pattern", "pattern-circ", "Ctrl+Shift+O", false, false, InRibbonOnly},
+        {"model.mirror", "Mirror", "mirror", "Ctrl+Shift+M", false, false, InRibbonOnly},
+        {"model.edit_feature", "Edit Feature", "edit-feature", "", false, false, InRibbonOnly},
+        {"tools.measure", "Measure", "measure", "M", false, false, InRibbonOnly},
 
         // Active Sketch tools
-        {"sketch.line", "Line", "draw-line", "L", true, false, InSketchOnly},
-        {"sketch.circle", "Circle", "draw-circle", "C", true, false, InSketchOnly},
-        {"sketch.rect", "Rectangle", "draw-rectangle", "Shift+R", true, false, InSketchOnly},
-        {"sketch.project", "Project Geometry", "project", "P", true, false, InSketchOnly},
+        {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},
+        {"sketch.circle", "Circle", "circle", "C", true, false, InSketchOnly},
+        {"sketch.arc", "Arc", "arc", "A", true, false, InRibbonOnly},
+        {"sketch.rect", "Rectangle", "rectangle", "Shift+R", true, false, InSketchOnly},
+        {"sketch.project", "Project Geometry", "project-edge", "P", true, false, InSketchOnly},
         {"sketch.dimension", "Dimension", "dimension", "D", true, false, InSketchOnly},
-        {"sketch.finish", "Finish Sketch", "dialog-ok-apply", "Esc", true, false, InSketchOnly},
+        {"sketch.trim", "Trim", "trim", "X", true, false, InRibbonOnly},
+        {"sketch.offset", "Offset", "offset", "O", true, false, InRibbonOnly},
+        {"sketch.finish", "Finish Sketch", "finish-sketch", "Esc", true, false, InSketchOnly},
 
         // Assembly actions
-        {"asm.place", "Place Component", "list-add", "Ctrl+Shift+P", false, false,
+        {"asm.place", "Place Component", "insert-component", "P", false, false,
          [](SelectionContext, WorkbenchContext w) { return w == WorkbenchContext::Assembly; }},
         {"asm.joint", "Joint", "joint", "J", false, false,
          [](SelectionContext, WorkbenchContext w) { return w == WorkbenchContext::Assembly; }},
-        {"asm.align", "Align", "align", "A", false, false,
+        {"asm.align", "Align", "align", "C", false, false,
          [](SelectionContext s, WorkbenchContext w) {
              return w == WorkbenchContext::Assembly || s == SelectionContext::PlanarFace;
          }},
@@ -140,19 +167,19 @@ std::array<std::string, 8> CommandRegistry::GetMarkingMenuSectors(
             "view.fit_all",    // S
             "edit.undo",       // SW
             "view.iso",        // W
-            "ui.toggle_mode",  // NW
+            "tools.measure",   // NW
         };
     }
     if (selection == SelectionContext::Edge) {
         return {
-            "model.fillet",    // N
-            "model.chamfer",   // NE
-            "view.fit_all",    // E
-            "edit.redo",       // SE
-            "view.iso",        // S
-            "edit.undo",       // SW
-            "model.extrude",   // W
-            "ui.toggle_mode",  // NW
+            "model.fillet",       // N
+            "model.chamfer",      // NE
+            "model.edit_feature", // E
+            "edit.redo",          // SE
+            "view.fit_all",       // S
+            "edit.undo",          // SW
+            "tools.measure",      // W
+            "view.iso",           // NW
         };
     }
     if (selection == SelectionContext::PlanarFace || selection == SelectionContext::CylindricalFace) {
@@ -168,14 +195,14 @@ std::array<std::string, 8> CommandRegistry::GetMarkingMenuSectors(
         };
     }
     return {
-        "model.extrude",  // N
-        "sketch.on_face", // NE
-        "view.fit_all",   // E
-        "edit.redo",      // SE
-        "view.iso",       // S
-        "edit.undo",      // SW
-        "model.fillet",   // W
-        "ui.toggle_mode", // NW
+        "sketch.on_face",   // N
+        "model.extrude",    // NE
+        "model.hole",       // E
+        "model.fillet",     // SE
+        "view.fit_all",     // S
+        "edit.undo",        // SW
+        "model.revolve",    // W
+        "model.work_plane", // NW
     };
 }
 

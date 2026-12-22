@@ -5,9 +5,13 @@
 
 #include <QApplication>
 #include <QFile>
+#include <QQmlComponent>
+#include <QQuickItem>
 #include <QQuickWidget>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
+
+#include <memory>
 
 namespace {
 
@@ -29,6 +33,24 @@ TEST(TabletWorkspaceTest, RegistersItsQmlResources) {
     const auto* overlay = workspace.findChild<QQuickWidget*>();
     ASSERT_NE(overlay, nullptr);
     EXPECT_NE(overlay->status(), QQuickWidget::Error);
+
+    QQmlComponent component(overlay->engine());
+    component.setData(R"(
+        import QtQuick
+        Row {
+            Image { source: "image://spark-icons/tablet-light/extrude"; sourceSize: Qt.size(24, 24) }
+            Image { source: "image://spark-icons/tablet-dark/no-such-icon"; sourceSize: Qt.size(24, 24) }
+        })",
+                      QUrl());
+    const std::unique_ptr<QObject> row(component.create());
+    ASSERT_NE(row, nullptr) << component.errorString().toStdString();
+    const auto images = qobject_cast<QQuickItem*>(row.get())->childItems();
+    ASSERT_EQ(images.size(), 2);
+    for (const auto* image : images) {
+        constexpr int kReady = 1; // Image.Ready
+        EXPECT_EQ(image->property("status").toInt(), kReady);
+        EXPECT_EQ(image->implicitWidth(), 24.0);
+    }
 }
 
 } // namespace

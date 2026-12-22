@@ -1,0 +1,371 @@
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+
+#include "parameter_dialog.hpp"
+#include "ribbon_builder.hpp"
+#include "spark3d/ui/desktop/marking_menu_widget.hpp"
+#include "spark3d/ui/desktop/view_cube_widget.hpp"
+
+#include <QComboBox>
+#include <QCursor>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <map>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+using viewport::NavigationTool;
+using viewport::SelectionKind;
+
+void DesktopWorkspace::BuildNavigationBar() {
+    navBar_ = new QWidget(viewportHost_);
+    navBar_->setObjectName(QStringLiteral("navigationBar"));
+    navBar_->setAttribute(Qt::WA_StyledBackground);
+    auto* column = new QVBoxLayout(navBar_);
+    column->setContentsMargins(3, 3, 3, 3);
+    column->setSpacing(2);
+    struct Entry {
+        const char* command;
+        const char* icon;
+        QString tip;
+        NavigationTool tool;
+    };
+    const Entry entries[] = {
+        {"view.pan", "pan", tr("Pan: drag with the left button (hold F2)"), NavigationTool::Pan},
+        {"view.zoom", "zoom", tr("Zoom: drag up or down with the left button (hold F3)"), NavigationTool::Zoom},
+        {"view.zoom_window", "zoom-window", tr("Zoom Window: drag a box around what to see (Shift+F3)"), NavigationTool::ZoomWindow},
+        {"view.orbit", "orbit", tr("Free Orbit: drag with the left button (hold F4)"), NavigationTool::Orbit},
+        {"view.look_at", "look-at", tr("Look At: turn the selected flat face to the front (Page Up)"), NavigationTool::None},
+        {"view.fit_all", "fit", tr("Zoom All (Home)"), NavigationTool::None},
+    };
+    for (const auto& entry : entries) {
+        auto* button = new QToolButton(navBar_);
+        const QString command = QString::fromLatin1(entry.command);
+        button->setObjectName(QStringLiteral("nav.") + command);
+        button->setToolTip(entry.tip);
+        button->setFocusPolicy(Qt::NoFocus);
+        button->setCheckable(entry.tool != NavigationTool::None);
+        SetThemedIcon(button, QString::fromLatin1(entry.icon), 20);
+        connect(button, &QToolButton::clicked, this, [this, command]() { ExecuteRegistryCommand(command); });
+        if (entry.tool != NavigationTool::None) {
+            navButtons_.emplace_back(entry.tool, button);
+        }
+        column->addWidget(button);
+    }
+    navBar_->adjustSize();
+}
+
+void DesktopWorkspace::BuildMiniToolbar() {
+    miniToolbar_ = new QFrame(viewportHost_);
+    miniToolbar_->setObjectName(QStringLiteral("miniToolbar"));
+    auto* row = new QHBoxLayout(miniToolbar_);
+    row->setContentsMargins(3, 3, 3, 3);
+    row->setSpacing(2);
+    struct Entry {
+        SelectionKind kind;
+        const char* command;
+        const char* icon;
+        QString tip;
+    };
+    const Entry entries[] = {
+        {SelectionKind::Face, "sketch.on_face", "sketch", tr("Create Sketch (S)")},
+        {SelectionKind::Face, "model.extrude", "extrude", tr("Move this face (E)")},
+        {SelectionKind::Face, "model.hole", "hole", tr("Hole (H)")},
+        {SelectionKind::Edge, "model.fillet", "fillet", tr("Fillet (F)")},
+        {SelectionKind::Edge, "model.chamfer", "chamfer", tr("Chamfer (Ctrl+Shift+K)")},
+        {SelectionKind::None, "model.edit_feature", "edit-feature", tr("Edit Feature")},
+    };
+    for (const auto& entry : entries) {
+        auto* button = new QToolButton(miniToolbar_);
+        const QString command = QString::fromLatin1(entry.command);
+        button->setObjectName(QStringLiteral("mini.") + command);
+        button->setToolTip(entry.tip);
+        button->setFocusPolicy(Qt::NoFocus);
+        SetThemedIcon(button, QString::fromLatin1(entry.icon), 24);
+        connect(button, &QToolButton::clicked, this, [this, command]() {
+            miniToolbar_->hide();
+            ExecuteRegistryCommand(command);
+        });
+        miniButtons_.emplace_back(entry.kind, button);
+        row->addWidget(button);
+    }
+    miniToolbar_->hide();
+}
+
+void DesktopWorkspace::ShowMiniToolbar() {
+    if (selection_.kind != SelectionKind::Face && selection_.kind != SelectionKind::Edge) {
+        miniToolbar_->hide();
+        return;
+    }
+    for (const auto& [kind, button] : miniButtons_) {
+        button->setVisible(kind == selection_.kind || (kind == SelectionKind::None && !FeatureOfSelection().isEmpty()));
+    }
+    miniToolbar_->adjustSize();
+    const QPoint at = viewportHost_->mapFromGlobal(QCursor::pos()) + QPoint(18, 18);
+    miniToolbar_->move(std::clamp(at.x(), 0, std::max(0, viewportHost_->width() - miniToolbar_->width())),
+                       std::clamp(at.y(), 0, std::max(0, viewportHost_->height() - miniToolbar_->height())));
+    miniToolbar_->show();
+    miniToolbar_->raise();
+}
+
+QString DesktopWorkspace::FeatureOfSelection() const {
+    std::string id;
+    if (selection_.kind == SelectionKind::Face) {
+        for (const auto& face : session_.ListFaces(selection_.bodyId)) {
+            if (face.id == selection_.subId) {
+                id = face.sourceFeatureId;
+            }
+        }
+    } else if (selection_.kind == SelectionKind::Edge) {
+        for (const auto& edge : session_.ListEdges(selection_.bodyId)) {
+            if (edge.id == selection_.subId) {
+                id = edge.sourceFeatureId;
+            }
+        }
+    }
+    const auto feature = session_.GetFeature(id);
+    return feature && !feature->parameters.empty() ? QString::fromStdString(id) : QString();
+}
+
+bool DesktopWorkspace::RunViewCommand(const std::string& id) {
+    static const std::map<std::string, NavigationTool> kTools{{"view.pan", NavigationTool::Pan},
+                                                              {"view.zoom", NavigationTool::Zoom},
+                                                              {"view.orbit", NavigationTool::Orbit},
+                                                              {"view.zoom_window", NavigationTool::ZoomWindow}};
+    if (!id.starts_with("view.")) {
+        return false;
+    }
+    if (!viewport_) {
+        return true;
+    }
+    if (const auto tool = kTools.find(id); tool != kTools.end()) {
+        const bool isOn = viewport_->CurrentNavigationTool() == tool->second;
+        viewport_->SetNavigationTool(isOn ? NavigationTool::None : tool->second);
+        UpdateNavigationButtons(viewport_->CurrentNavigationTool());
+    } else if (id == "view.fit_all") {
+        viewport_->FitAll();
+    } else if (id == "view.iso") {
+        viewport_->SetStandardView(viewport::StandardView::Isometric);
+    } else if (id == "view.previous") {
+        viewport_->PreviousView();
+    } else if (id == "view.look_at") {
+        const auto plane = selection_.kind == SelectionKind::Face
+                               ? session_.GetFacePlane(selection_.bodyId, selection_.subId)
+                               : kernel::Result<kernel::Plane3>::Failure("");
+        if (!plane) {
+            Refuse(tr("Select a flat face to look at first."));
+            return true;
+        }
+        viewport_->LookAt(plane.value.origin, plane.value.normal);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+void DesktopWorkspace::UpdateNavigationButtons(NavigationTool tool) {
+    for (const auto& [own, button] : navButtons_) {
+        button->setChecked(own == tool);
+    }
+}
+
+void DesktopWorkspace::ShowMarkingMenu(const QPoint& at) {
+    miniToolbar_->hide();
+    auto context = shell::SelectionContext::None;
+    if (selection_.kind == SelectionKind::Face) {
+        context = shell::SelectionContext::PlanarFace;
+    } else if (selection_.kind == SelectionKind::Edge) {
+        context = shell::SelectionContext::Edge;
+    } else if (selection_.kind == SelectionKind::Body) {
+        context = shell::SelectionContext::SolidBody;
+    }
+    markingMenu_->ShowAt(at, context,
+                         inSketch_ ? shell::WorkbenchContext::ActiveSketch : shell::WorkbenchContext::Part,
+                         shell::CommandRegistry::Instance().FindById(lastCommand_.toStdString())
+                             ? tr("Repeat %1").arg(CommandLabel(lastCommand_))
+                             : QString());
+}
+
+bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
+    if (event->isAutoRepeat() || !viewport_ || inSketch_) {
+        return false;
+    }
+    auto* panel = ParameterDialog::Current();
+    if (pressed && event->key() == Qt::Key_Escape) {
+        if (viewport_->CurrentNavigationTool() != NavigationTool::None) {
+            viewport_->SetNavigationTool(NavigationTool::None);
+        } else if (panel) {
+            panel->reject();
+        } else {
+            viewport_->ClearSelection();
+        }
+        return true;
+    }
+    if (pressed && panel && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+        panel->accept();
+        return true;
+    }
+    if (event->modifiers() != Qt::NoModifier) {
+        return false;
+    }
+    static const std::map<int, NavigationTool> kHeld{{Qt::Key_F2, NavigationTool::Pan},
+                                                     {Qt::Key_F3, NavigationTool::Zoom},
+                                                     {Qt::Key_F4, NavigationTool::Orbit}};
+    const auto tool = kHeld.find(event->key());
+    if (tool == kHeld.end()) {
+        return false;
+    }
+    viewport_->SetNavigationTool(pressed ? tool->second : NavigationTool::None);
+    return true;
+}
+
+bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == viewportHost_ && event->type() == QEvent::Resize) {
+        PositionOverlays();
+    }
+    if (watched != viewport_ || !viewport_ || viewport_->parentWidget() != viewportHost_) {
+        return QMainWindow::eventFilter(watched, event); // Borrowed by the tablet workspace
+    }
+    switch (event->type()) {
+    case QEvent::MouseButtonPress: {
+        const auto* mouse = static_cast<const QMouseEvent*>(event);
+        miniToolbar_->hide();
+        if (mouse->button() == Qt::RightButton) {
+            ShowMarkingMenu(mouse->globalPosition().toPoint());
+            return true;
+        }
+        pickedByMouse_ = mouse->button() == Qt::LeftButton;
+        break;
+    }
+    case QEvent::Wheel: miniToolbar_->hide(); break;
+    case QEvent::KeyPress:
+    case QEvent::KeyRelease:
+        if (HandleViewKey(static_cast<const QKeyEvent*>(event), event->type() == QEvent::KeyPress)) {
+            return true;
+        }
+        break;
+    default: break;
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+void DesktopWorkspace::Select(const viewport::SelectionInfo& item, bool add) {
+    pickedByMouse_ = false;
+    if (viewport_) {
+        // Both report back through SelectionChanged.
+        add ? viewport_->ToggleSelection(item) : viewport_->SetSelection(item);
+        return;
+    }
+    if (!add) {
+        selectedItems_.clear();
+    }
+    if (item.kind != SelectionKind::None) {
+        selectedItems_.push_back(item);
+    }
+    ShowSelection(item);
+}
+
+void DesktopWorkspace::OnSelectionChanged(const viewport::SelectionInfo& selection) {
+    selectedItems_.clear();
+    if (viewport_ && viewport_->CurrentSelection() == selection) {
+        selectedItems_ = viewport_->SelectedItems();
+    } else if (selection.kind != SelectionKind::None) {
+        selectedItems_ = {selection};
+    }
+    ShowSelection(selection);
+}
+
+void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
+    selection_ = selection;
+    if (auto* panel = ParameterDialog::Current()) {
+        panel->RefreshPicks();
+        miniToolbar_->hide();
+    } else if (std::exchange(pickedByMouse_, false)) {
+        ShowMiniToolbar();
+    } else {
+        miniToolbar_->hide();
+    }
+    if (selection_.kind != SelectionKind::None) {
+        emit StatusMessage(SelectionText());
+    }
+}
+
+QString DesktopWorkspace::SelectionText() const {
+    const QString body = QString::fromStdString(selection_.bodyId);
+    const int count = std::max(1, static_cast<int>(selectedItems_.size()));
+    switch (selection_.kind) {
+    case SelectionKind::None: return {};
+    case SelectionKind::Body: return body;
+    case SelectionKind::Face: return count == 1 ? tr("1 face of %1").arg(body) : tr("%1 faces of %2").arg(count).arg(body);
+    case SelectionKind::Edge: return count == 1 ? tr("1 edge of %1").arg(body) : tr("%1 edges of %2").arg(count).arg(body);
+    }
+    return {};
+}
+
+std::vector<std::string> DesktopWorkspace::SelectedIds() const {
+    std::vector<std::string> ids;
+    for (const auto& item : selectedItems_) {
+        // One feature changes one body.
+        if (item.kind == selection_.kind && item.bodyId == selection_.bodyId) {
+            ids.push_back(item.subId);
+        }
+    }
+    return ids;
+}
+
+void DesktopWorkspace::AddPick(ParameterDialog& dialog, SelectionKind kind, const QString& label,
+                               const QString& request, bool many) {
+    dialog.AddPick(label, request,
+                   [this, kind]() { return selection_.kind == kind ? SelectionText() : QString(); });
+    if (!viewport_) {
+        return;
+    }
+    viewport_->SetClicksAdd(many);
+    viewport_->SetSelectionFilter(kind == SelectionKind::Edge   ? viewport::SelectionFilter::Edges
+                                  : kind == SelectionKind::Face ? viewport::SelectionFilter::Faces
+                                                                : viewport::SelectionFilter::Bodies);
+    connect(&dialog, &QObject::destroyed, this, [this]() {
+        viewport_->SetClicksAdd(false);
+        viewport_->SetSelectionFilter(static_cast<viewport::SelectionFilter>(filterChoice_->currentIndex()));
+    });
+}
+
+bool DesktopWorkspace::RequireSelection(SelectionKind kind, const QString& request) {
+    if (selection_.kind == kind) {
+        return true;
+    }
+    ParameterDialog dialog(tr("Select"), this);
+    AddPick(dialog, kind, tr("Selection:"), request, false);
+    return dialog.Run();
+}
+
+std::optional<std::string> DesktopWorkspace::TargetBody(const QString& request) {
+    if (selection_.kind != SelectionKind::None) {
+        return selection_.bodyId;
+    }
+    const auto bodies = session_.ListBodies();
+    if (bodies.size() == 1) {
+        return bodies.front().id;
+    }
+    if (bodies.empty()) {
+        Refuse(tr("Add a body first."));
+        return std::nullopt;
+    }
+    if (!RequireSelection(SelectionKind::Body, request)) {
+        return std::nullopt;
+    }
+    return selection_.bodyId;
+}
+
+void DesktopWorkspace::SetPanelHost(QWidget* host) {
+    ParameterDialog::SetHost(host, true);
+}
+
+} // namespace spark3d::ui::desktop

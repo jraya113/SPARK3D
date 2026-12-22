@@ -30,7 +30,7 @@ enum class WorkbenchContext {
 struct CommandDef {
     std::string id;
     std::string label;
-    std::string iconName;
+    std::string iconName; // A drawing in ui/icons
     std::string shortcut;
     bool sketchOnly = false;
     bool destructive = false;
