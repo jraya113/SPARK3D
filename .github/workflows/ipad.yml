@@ -146,7 +146,7 @@ jobs:
 
       # The runner only has newer systems. Without this one, the app starts on the oldest of those.
       - name: Get the iPadOS 17 simulator
-        if: matrix.target == 'simulator'
+        if: false && matrix.target == 'simulator' # TEMPORARY: iPadOS 18 starts much faster
         continue-on-error: true
         run: xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tr '\r' '\n' | tail -n 3
 
