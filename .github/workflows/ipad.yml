@@ -1,0 +1,28 @@
+name: iPad app
+on:
+  push:
+    branches: [claude/ipad-app]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          pipx install aqtinstall==3.3.0
+          aqt list-qt mac ios --arch 6.12.0 || true
+          aqt install-qt mac ios 6.12.0 ios -O "$RUNNER_TEMP/qt"
+          cd "$RUNNER_TEMP/qt/6.12.0"; ls; cd ios; ls; ls lib | head -80
+          for f in lib/libQt6Core.a lib/QtCore.framework/QtCore; do [ -e $f ] && lipo -info $f; done
+          find . -name '*.xcframework' | head
+          find lib -path '*QtCore*' -maxdepth 6 | head -40
+          grep -rn "opengles\|QT_FEATURE_opengl" lib/QtGui.framework/Headers/qtgui-config.h include/QtGui/qtgui-config.h 2>/dev/null
+          grep -rn "ARCHITECTURES\|DEPLOYMENT" lib/cmake/Qt6/*.cmake | head -20
+          ls plugins plugins/platforms qml
+      - if: always()
+        run: |
+          xcodebuild -version; xcrun simctl list runtimes; xcrun simctl list devices available | grep -i ipad
+          arch -x86_64 /usr/bin/true && echo rosetta ok; cmake --version; sw_vers; sysctl -n hw.ncpu
