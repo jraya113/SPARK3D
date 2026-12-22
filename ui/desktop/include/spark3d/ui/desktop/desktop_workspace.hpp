@@ -626,6 +626,8 @@ private:
     void EditDrawingSymbol(drawing::Symbol symbol);
     void OnPartsList();
     void OnWeldTable();
+    void OnHarnessSheet();
+    void EditHarnessScale(int id);
     /// A table that follows the model. Selects the one that is there already.
     void AddModelTable(drawing::TableKind kind, const QString& title);
     /// Adds a line to the revision table of the sheet, or changes one.

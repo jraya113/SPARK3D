@@ -32,6 +32,7 @@ struct HarnessWireInfo {
     int wire = 0;        // Its place in the harness, from 0
     double area = 0.0;   // Of the copper, mm^2
     double length = 0.0; // Slack included
+    std::string label{}; // Such as "W1, J1.1 to J2.4". Empty when the wire has no name
 };
 /// The wires of all cable harnesses in the model as it is now.
 [[nodiscard]] std::vector<HarnessWireInfo> HarnessWires(const ICommandSession& session);

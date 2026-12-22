@@ -554,7 +554,9 @@ std::vector<Vec3> HarnessEnds(const std::vector<FrameLine>& lines) {
     return places;
 }
 
-Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSpec& spec) {
+namespace {
+
+Result<Harness> BuildHarness(const std::vector<FrameLine>& lines, const HarnessSpec& spec, bool withShapes) {
     using Out = Result<Harness>;
     if (lines.empty()) {
         return Out::Failure("Select the lines of the route");
@@ -580,6 +582,7 @@ Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSp
     }
 
     std::vector<std::vector<double>> inRun(runs.size());
+    std::vector<std::vector<int>> wiresIn(runs.size());
     std::vector<std::vector<std::size_t>> ways;
     for (std::size_t w = 0; w < spec.wires.size(); ++w) {
         const auto& wire = spec.wires[w];
@@ -625,6 +628,7 @@ Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSp
             const std::size_t r = by[n];
             ways.back().push_back(r);
             inRun[r].push_back(diameter);
+            wiresIn[r].push_back(static_cast<int>(w));
             n = runs[r].first == n ? runs[r].last : runs[r].first;
         }
     }
@@ -642,9 +646,13 @@ Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSp
         if (!pieces) {
             return Out::Failure(pieces.error);
         }
+        HarnessRun run{runs[r].first, runs[r].last, -1, -1, 0.0, diameter, wiresIn[r]};
         for (const bool atStart : {true, false}) {
             const auto end = std::find(ends.begin(), ends.end(), atStart ? runs[r].first : runs[r].last);
             const auto index = static_cast<std::size_t>(end - ends.begin());
+            if (end != ends.end()) {
+                (atStart ? run.firstEnd : run.lastEnd) = static_cast<int>(index);
+            }
             if (end == ends.end() || index >= spec.connectors.size() || spec.connectors[index] == ConnectorKind::None) {
                 continue;
             }
@@ -656,32 +664,40 @@ Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSp
             }
             const Vec3 out = Unit(atStart ? Minus(piece.from, piece.to) : Minus(piece.to, piece.from));
             const Vec3 front = atStart ? piece.from : piece.to;
+            const int contacts = index < spec.contacts.size() ? spec.contacts[index] : 0;
             HarnessConnector connector{static_cast<int>(index),
-                                       {spec.connectors[index], static_cast<int>(inRun[r].size()), spec.pitch, diameter},
+                                       {spec.connectors[index], contacts > 0 ? contacts : static_cast<int>(inRun[r].size()), spec.pitch, diameter},
                                        {}};
-            const auto shape = MakeConnector(connector.spec, front, out);
-            if (!shape) {
-                return Out::Failure(shape.error);
+            if (withShapes) {
+                const auto shape = MakeConnector(connector.spec, front, out);
+                if (!shape) {
+                    return Out::Failure(shape.error);
+                }
+                connector.shape = shape.value;
             }
-            connector.shape = shape.value;
             harness.connectors.push_back(std::move(connector));
             // The bundle ends inside the connector. The wires go on to its contacts.
             (atStart ? piece.from : piece.to) = Add(front, out, -ConnectorDepth(spec.pitch));
         }
         for (const auto& piece : pieces.value) {
+            real[r] += piece.length;
+            if (!withShapes) {
+                continue;
+            }
             const auto shape = Sweep(piece, diameter, 0.0);
             if (!shape) {
                 return Out::Failure(shape.error);
             }
-            real[r] += piece.length;
             shapes.push_back(shape.value);
         }
+        run.length = real[r];
+        harness.runs.push_back(std::move(run));
         harness.thickest = std::max(harness.thickest, diameter);
         for (const std::size_t n : {runs[r].first, runs[r].last}) {
             thickestAt[n] = std::max(thickestAt[n], diameter);
         }
     }
-    for (std::size_t n = 0; n < net.nodes.size(); ++n) {
+    for (std::size_t n = 0; withShapes && n < net.nodes.size(); ++n) {
         if (net.at[n].size() > 2 && thickestAt[n] > 0.0) { // A knot where the branches part
             const auto knot = KernelAdapter::MakeSphere(0.55 * thickestAt[n], net.nodes[n]);
             if (!knot) {
@@ -690,11 +706,13 @@ Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSp
             shapes.push_back(knot.value);
         }
     }
-    const auto all = kernel::UniteSolids(shapes);
-    if (!all) {
-        return Out::Failure(all.error);
+    if (withShapes) {
+        const auto all = kernel::UniteSolids(shapes);
+        if (!all) {
+            return Out::Failure(all.error);
+        }
+        harness.shape = all.value;
     }
-    harness.shape = all.value;
     for (const auto& way : ways) {
         double length = spec.slack;
         for (const std::size_t r : way) {
@@ -704,6 +722,16 @@ Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSp
     }
     std::ranges::sort(harness.connectors, {}, &HarnessConnector::end);
     return Out::Success(std::move(harness));
+}
+
+} // namespace
+
+Result<Harness> MakeHarness(const std::vector<FrameLine>& lines, const HarnessSpec& spec) {
+    return BuildHarness(lines, spec, true);
+}
+
+Result<Harness> DescribeHarness(const std::vector<FrameLine>& lines, const HarnessSpec& spec) {
+    return BuildHarness(lines, spec, false);
 }
 
 } // namespace spark3d::generators

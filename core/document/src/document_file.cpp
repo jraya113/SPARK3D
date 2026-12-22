@@ -1,6 +1,7 @@
 #include "spark3d/document/document_file.hpp"
 
 #include "spark3d/document/component.hpp"
+#include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/library.hpp"
 
 #include <nlohmann/json.hpp>
@@ -11,6 +12,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -264,6 +266,78 @@ freeform::Cage CageFrom(const json& j) {
     return cage;
 }
 
+constexpr std::array kConnectorNames{"none", "oneRow", "twoRows", "round"};
+static_assert(kConnectorNames.size() == static_cast<std::size_t>(generators::kConnectorKinds));
+
+json ToJson(const generators::HarnessPlan& plan) {
+    const auto nameOf = [&](int index) {
+        return index >= 0 && index < static_cast<int>(plan.connectors.size()) ? plan.connectors[static_cast<std::size_t>(index)].name
+                                                                              : std::string();
+    };
+    json j{{"connectors", json::array()}, {"wires", json::array()}};
+    for (const auto& c : plan.connectors) {
+        j["connectors"].push_back({{"name", c.name}, {"end", c.end}, {"kind", kConnectorNames.at(static_cast<std::size_t>(c.kind))}, {"pins", c.pins}});
+        if (!c.part.empty()) {
+            j["connectors"].back()["part"] = c.part;
+        }
+    }
+    for (const auto& w : plan.wires) {
+        j["wires"].push_back({{"name", w.name}, {"from", nameOf(w.from)}, {"fromPin", w.fromPin}, {"to", nameOf(w.to)}, {"toPin", w.toPin}, {"area", w.area}});
+        if (!w.color.empty()) {
+            j["wires"].back()["color"] = w.color;
+        }
+        if (!w.signal.empty()) {
+            j["wires"].back()["signal"] = w.signal;
+        }
+    }
+    return j;
+}
+
+generators::HarnessPlan HarnessFrom(const json& j) {
+    generators::HarnessPlan plan;
+    std::set<int> withPins;
+    for (const auto& c : j.at("connectors")) {
+        generators::PlanConnector connector;
+        const auto index = static_cast<int>(plan.connectors.size());
+        connector.name = c.at("name").get<std::string>();
+        connector.end = c.value("end", index);
+        const auto kind = std::find(kConnectorNames.begin(), kConnectorNames.end(), c.value("kind", std::string("oneRow")));
+        if (kind == kConnectorNames.end()) {
+            throw std::runtime_error("unknown kind of connector");
+        }
+        connector.kind = static_cast<generators::ConnectorKind>(kind - kConnectorNames.begin());
+        connector.part = c.value("part", std::string());
+        if (const auto pins = c.find("pins"); pins != c.end()) {
+            connector.pins = pins->is_string() ? generators::PinsFrom(pins->get<std::string>()) : pins->get<std::vector<std::string>>();
+            withPins.insert(index);
+        }
+        plan.connectors.push_back(std::move(connector));
+    }
+    for (const auto& w : j.at("wires")) {
+        generators::PlanWire wire;
+        wire.name = w.value("name", "W" + std::to_string(plan.wires.size() + 1));
+        const auto read = [&](const char* key, const char* pinKey, int& index, std::string& pin) {
+            const auto name = w.at(key).get<std::string>();
+            const auto it = std::find_if(plan.connectors.begin(), plan.connectors.end(), [&](const auto& c) { return c.name == name; });
+            if (it == plan.connectors.end()) {
+                throw std::runtime_error("there is no connector " + name);
+            }
+            index = static_cast<int>(it - plan.connectors.begin());
+            pin = w.at(pinKey).get<std::string>();
+            if (!withPins.contains(index) && std::find(it->pins.begin(), it->pins.end(), pin) == it->pins.end()) {
+                it->pins.push_back(pin);
+            }
+        };
+        read("from", "fromPin", wire.from, wire.fromPin);
+        read("to", "toPin", wire.to, wire.toPin);
+        wire.area = w.value("area", wire.area);
+        wire.color = w.value("color", std::string());
+        wire.signal = w.value("signal", std::string());
+        plan.wires.push_back(std::move(wire));
+    }
+    return plan;
+}
+
 SketchData SketchFrom(const json& j) {
     SketchData sketch;
     sketch.nextId = j.at("nextId").get<int>();
@@ -358,6 +432,9 @@ json ToJson(const FeatureNode& f) {
     if (f.sketch) {
         j["sketch"] = ToJson(*f.sketch);
     }
+    if (f.harness) {
+        j["harness"] = ToJson(*f.harness);
+    }
     return j;
 }
 
@@ -394,6 +471,9 @@ FeatureNode FeatureFrom(const json& j) {
         f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
     }
     f.componentFile = j.value("component", std::string());
+    if (const auto harness = j.find("harness"); harness != j.end()) {
+        f.harness = std::make_shared<const generators::HarnessPlan>(HarnessFrom(*harness));
+    }
     if (const auto cage = j.find("cage"); cage != j.end()) {
         f.cage = std::make_shared<const freeform::Cage>(CageFrom(*cage));
     }
@@ -545,6 +625,19 @@ kernel::Result<SketchData> ParseSketch(std::string_view text) {
         return Out::Success(SketchFrom(json::parse(text)));
     } catch (const std::exception& ex) {
         return Out::Failure(std::string("The sketch is damaged: ") + ex.what());
+    }
+}
+
+std::string SerializeHarness(const generators::HarnessPlan& plan) {
+    return ToJson(plan).dump();
+}
+
+kernel::Result<generators::HarnessPlan> ParseHarness(std::string_view text) {
+    using Out = kernel::Result<generators::HarnessPlan>;
+    try {
+        return Out::Success(HarnessFrom(json::parse(text)));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("The wires are damaged: ") + ex.what());
     }
 }
 

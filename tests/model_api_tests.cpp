@@ -230,6 +230,22 @@ TEST_F(ModelApiTest, APipeConnectsPlacesOnTwoBodies) {
     EXPECT_NE(Fails("add_feature", {{"type", "Pipe"}, {"faces", {"right", "left"}}}).find("body"), std::string::npos);
 }
 
+TEST_F(ModelApiTest, AHarnessTakesItsPinsAsAList) {
+    Do("add_feature", {{"type", "Sketch"}, {"name", "Way"}, {"plane", "XY"}, {"shapes", {{{"kind", "line"}, {"from", {0, 0}}, {"to", {300, 0}}}}}});
+    const json wires = {{{"from", "J1"}, {"fromPin", "2"}, {"to", "J2"}, {"toPin", "A"}, {"area", 0.75}, {"color", "red"}}};
+    Do("add_feature", {{"type", "Harness"}, {"name", "Cable"}, {"references", {"Way"}},
+                       {"harness", {{"connectors", {{{"name", "J1"}, {"kind", "twoRows"}, {"pins", "1-4"}}, {{"name", "J2"}}}}, {"wires", wires}}}});
+    const auto plan = Do("list_features")[1]["harness"];
+    EXPECT_EQ(plan["connectors"][0]["pins"].size(), 4U);
+    EXPECT_EQ(plan["connectors"][1]["pins"], json({"A"})) << "those that the wires use";
+    EXPECT_EQ(plan["connectors"][1]["end"], 1);
+    EXPECT_EQ(plan["wires"][0]["name"], "W1");
+    EXPECT_EQ(session.ListBodies()[1].name, "J1 Connector 2 x 2, 2.54 mm");
+    EXPECT_NE(Fails("change_feature", {{"feature", "Cable"}, {"harness", {{"connectors", json::array()}, {"wires", wires}}}}).find("no connector J1"), std::string::npos);
+    Do("change_feature", {{"feature", "Cable"}, {"harness", nullptr}});
+    EXPECT_FALSE(Do("list_features")[1].contains("harness"));
+}
+
 TEST_F(ModelApiTest, ACopyThatWasChangedIsTakenOverInOneStep) {
     Do("add_feature", {{"type", "Box"}, {"dx", 10}, {"dy", 10}, {"dz", 10}});
     const auto before = session.ContentId();

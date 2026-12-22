@@ -2,6 +2,7 @@
 
 #include "feature_support.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/generators/harness_plan.hpp"
 
 #include <functional>
 #include <limits>
@@ -57,10 +58,20 @@ Outcome Pipe(const FeatureNode& f, const FeatureContext& context) {
     return Outcome::Success(std::move(outcome));
 }
 
+const generators::PlanConnector* ConnectorAt(const generators::HarnessPlan& plan, int end) {
+    const auto it = std::find_if(plan.connectors.begin(), plan.connectors.end(), [&](const auto& c) { return c.end == end; });
+    return it == plan.connectors.end() ? nullptr : &*it;
+}
+
 Outcome Harness(const FeatureNode& f, const FeatureContext& context) {
     const auto lines = RouteLines(f, SourceOf(context));
     if (!lines) {
         return Fail(lines.error);
+    }
+    if (f.harness) { // Its messages use the names of the plan.
+        if (const auto problem = generators::ProblemOf(*f.harness, static_cast<int>(generators::HarnessEnds(lines.value).size()))) {
+            return Fail(*problem);
+        }
     }
     const auto harness = generators::MakeHarness(lines.value, HarnessOf(f));
     if (!harness) {
@@ -72,8 +83,11 @@ Outcome Harness(const FeatureNode& f, const FeatureContext& context) {
         outcome.bodyName = "Cable";
     }
     for (const auto& connector : harness.value.connectors) {
-        outcome.others.push_back({f.outputBodyId + ".c" + std::to_string(connector.end + 1),
-                                  generators::ConnectorName(connector.spec), connector.shape, std::nullopt});
+        std::string name = generators::ConnectorName(connector.spec);
+        if (const auto* planned = f.harness ? ConnectorAt(*f.harness, connector.end) : nullptr) {
+            name = planned->name + " " + (planned->part.empty() ? name : planned->part);
+        }
+        outcome.others.push_back({f.outputBodyId + ".c" + std::to_string(connector.end + 1), name, connector.shape, std::nullopt});
     }
     return Outcome::Success(std::move(outcome));
 }
@@ -287,12 +301,16 @@ generators::HarnessSpec HarnessOf(const FeatureNode& f) {
     spec.sleeve = Get(f, param::kThickness, spec.sleeve);
     spec.bendFactor = Get(f, param::kFactor, spec.bendFactor);
     spec.slack = Get(f, param::kSlack, spec.slack);
+    spec.pitch = Get(f, param::kPitch, spec.pitch);
+    if (f.harness) {
+        generators::UsePlan(*f.harness, spec);
+        return spec;
+    }
     const int count = std::clamp(GetInt(f, param::kCount, 1), 1, param::kMostWires);
     for (int i = 0; i < count; ++i) {
         spec.wires.push_back({GetInt(f, param::kWireFrom[i], 0), GetInt(f, param::kWireTo[i], 1),
                               Get(f, param::kWireArea[i], 0.5)});
     }
-    spec.pitch = Get(f, param::kPitch, spec.pitch);
     for (const char* const name : param::kConnector) {
         const int kind = GetInt(f, name, 0);
         spec.connectors.push_back(kind > 0 && kind < generators::kConnectorKinds

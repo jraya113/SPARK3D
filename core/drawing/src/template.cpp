@@ -30,7 +30,7 @@ Drawing MakeTemplate(const Drawing& drawing, const Sheet& sheet) {
         }
     }
     for (Table table : sheet.tables) {
-        if (table.kind != TableKind::Holes) {
+        if (table.kind != TableKind::Holes && !IsOfHarness(table.kind)) { // Those belong to one model.
             table.revisions.clear();
             AddTable(out, empty, std::move(table));
         }
@@ -72,6 +72,9 @@ void UseTemplate(Drawing& drawing, Sheet& sheet, const Drawing& from, const Cent
         }
     }
     for (const auto& table : model.tables) {
+        if (IsOfHarness(table.kind)) {
+            continue;
+        }
         const auto same = std::find_if(sheet.tables.begin(), sheet.tables.end(), [&](const Table& other) { return other.kind == table.kind; });
         if (same != sheet.tables.end() && table.kind != TableKind::Holes) {
             same->at = table.at;

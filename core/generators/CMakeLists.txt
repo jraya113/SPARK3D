@@ -7,6 +7,8 @@ add_library(spark3d_generators STATIC
     src/connectors.cpp
     src/frames.cpp
     src/gears.cpp
+    src/harness_layout.cpp
+    src/harness_plan.cpp
     src/keyways.cpp
     src/library.cpp
     src/library_tables.cpp

@@ -11,6 +11,10 @@
 #include <string>
 #include <vector>
 
+namespace spark3d::generators {
+struct HarnessPlan;
+}
+
 namespace spark3d::document {
 
 enum class FeatureType {
@@ -187,6 +191,8 @@ struct FeatureNode {
     std::shared_ptr<const freeform::Cage> cage;
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
+    /// The wires, connectors and pins of a Harness. Without it, the parameters say which ends the wires connect.
+    std::shared_ptr<const generators::HarnessPlan> harness;
     /// The file of a Component, absolute and with "/". A saved document holds it relative to its own
     /// folder. A standard part has a key of generators::LibraryKey here instead. `component` is what
     /// was read or built from it, and `plane` is where its origin lies.
