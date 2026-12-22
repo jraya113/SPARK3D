@@ -22,6 +22,8 @@ public:
 
     // --- Transactional feature commands (all pass through the safety gate) ---
     virtual CommandResult AddFeature(const FeatureNode& feature) = 0;
+    /// Adds several features in this order, as one undo step. When one of them fails, none is added.
+    virtual CommandResult AddFeatures(const std::vector<FeatureNode>& features) = 0;
     virtual CommandResult SetParameter(
         std::string_view featureId,
         std::string_view paramName,

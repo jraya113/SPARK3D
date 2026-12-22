@@ -332,6 +332,81 @@ TEST_F(ModelSceneTest, CapturesOnlySketchesThatNoSolidUses) {
     EXPECT_TRUE(viewport::CaptureSketches(session_).empty());
 }
 
+TEST_F(ModelSceneTest, FollowsEverySelectedItemThroughAnEdit) {
+    AddBox("body_2", 200.0, 50.0);
+    scene_.Sync(CaptureBodies(session_));
+    std::vector<SelectionInfo> bodies;
+    for (const char* id : {"body_1", "body_2"}) {
+        bodies.push_back({SelectionKind::Body, id, {}, -1, id});
+    }
+    scene_.SetSelectedItems(bodies);
+    ASSERT_TRUE(session_.SetParameter("feature_body_1", "dz", 50.0).ok);
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_EQ(scene_.SelectedItems(), bodies);
+    ASSERT_TRUE(session_.RemoveFeature("feature_body_2").ok);
+    EXPECT_TRUE(scene_.Sync(CaptureBodies(session_)).selectionChanged);
+    ASSERT_EQ(scene_.SelectedItems().size(), 1u);
+    EXPECT_EQ(scene_.Selection().bodyId, "body_1");
+}
+
+TEST_F(ModelSceneTest, SectionFillsTheCutAndPicksWhatIsLeft) {
+    // A shaft runs through the block from the front to the back.
+    document::FeatureNode shaft;
+    shaft.type = document::FeatureType::Cylinder;
+    shaft.outputBodyId = "tool";
+    shaft.origin = {50.0, 30.0, -10.0};
+    shaft.parameters = {{"radius", 10.0}, {"height", 60.0}};
+    ASSERT_TRUE(session_.AddFeature(shaft).ok);
+    document::FeatureNode cut;
+    cut.type = document::FeatureType::CombineBodies;
+    cut.booleanOp = kernel::BooleanOp::Cut;
+    cut.targetBodyId = "body_1";
+    cut.toolBodyIds = {"tool"};
+    const auto made = session_.AddFeature(cut);
+    ASSERT_TRUE(made.ok) << made.error;
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Front);
+    EXPECT_EQ(scene_.CutArea("body_1"), 0.0);
+    const SelectionInfo front = scene_.Pick(400.0, 300.0);
+    ASSERT_EQ(front.kind, SelectionKind::Face);
+
+    // The front half goes, so the hole lies open in the middle, between two cut surfaces.
+    scene_.SetSection(kernel::Plane3{{0.0, 30.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}});
+    EXPECT_NEAR(scene_.CutArea("body_1"), (100.0 - 20.0) * 40.0, 1.0);
+    const SelectionInfo hole = scene_.Pick(400.0, 300.0);
+    ASSERT_EQ(hole.kind, SelectionKind::Face);
+    EXPECT_NE(hole.subId, front.subId);
+    for (const auto& face : session_.ListFaces("body_1")) {
+        if (face.id == hole.subId) {
+            EXPECT_EQ(face.info.surfaceType, kernel::FaceSurfaceType::Cylinder);
+        }
+    }
+    EXPECT_EQ(scene_.Pick(300.0, 300.0).kind, SelectionKind::None) << "a cut surface is no face";
+
+    // The cut follows the model, and hidden bodies have none.
+    ASSERT_TRUE(session_.SetParameter("feature_body_1", "dx", 120.0).ok);
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_NEAR(scene_.CutArea("body_1"), (120.0 - 20.0) * 40.0, 1.0);
+    scene_.SetSection(std::nullopt);
+    EXPECT_EQ(scene_.CutArea("body_1"), 0.0);
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).subId, front.subId);
+}
+
+TEST_F(ModelSceneTest, WiderToleranceFindsAnEdgeBesideTheFinger) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Front);
+    // Walk down from the middle until the pick leaves the face: that is where its lower edge is.
+    int edge = 300;
+    while (edge > 0 && scene_.Pick(400.0, edge).kind == SelectionKind::Face) {
+        --edge;
+    }
+    ASSERT_GT(edge, 0);
+    EXPECT_EQ(scene_.Pick(400.0, edge + 8.0).kind, SelectionKind::Face);
+    scene_.SetPickRadius(14.0);
+    EXPECT_EQ(scene_.Pick(400.0, edge + 8.0).kind, SelectionKind::Edge);
+    EXPECT_EQ(scene_.Pick(400.0, edge + 8.0, viewport::SelectionFilter::Bodies).kind, SelectionKind::Body);
+}
+
 TEST(CameraMathTest, ProjectsPointsToTheScreen) {
     viewport::CameraState camera;
     camera.position = {0.0, -100.0, 0.0};

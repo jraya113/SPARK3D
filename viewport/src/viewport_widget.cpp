@@ -48,6 +48,7 @@ struct ViewportWidget::Impl {
     QRubberBand* zoomBox = nullptr;
     bool clicksAdd = false;
     bool reverseZoom = false;
+    double pickRadius = 2.0; // In widget pixels
     std::vector<CameraState> earlierViews;
 
     void BuildScalarBar() {
@@ -98,6 +99,7 @@ ViewportWidget::ViewportWidget(QWidget* parent)
     impl_->hoverTimer->setSingleShot(true);
     impl_->hoverTimer->setInterval(20); // Picking on every mouse event would lag on large models.
     connect(impl_->hoverTimer, &QTimer::timeout, this, [this]() {
+        UpdatePickRadius();
         const QPointF at = ToFramebuffer(impl_->hoverPos);
         if (impl_->scene->SetHover(impl_->scene->Pick(at.x(), at.y()))) {
             RefreshView();
@@ -130,14 +132,39 @@ void ViewportWidget::SyncDocument(const document::ICommandSession& session) {
 void ViewportWidget::ShowPreview(const document::FeaturePreview& preview) {
     impl_->scene->ShowPreview(preview);
     RefreshView();
+    emit PreviewShown(preview);
 }
 
 void ViewportWidget::ClearPreview() {
     impl_->scene->ClearPreview();
     RefreshView();
+    emit PreviewCleared();
+}
+
+void ViewportWidget::SetSection(const std::optional<kernel::Plane3>& plane) {
+    impl_->scene->SetSection(plane);
+    RefreshView();
+}
+
+const std::optional<kernel::Plane3>& ViewportWidget::Section() const noexcept {
+    return impl_->scene->Section();
 }
 
 SelectionInfo ViewportWidget::PickAtPixel(int x, int y) {
+    const SelectionInfo result = ItemAt(x, y, impl_->scene->CurrentSelectionFilter());
+    SetSelection(result);
+    return result;
+}
+
+void ViewportWidget::SetPickRadius(double pixels) {
+    impl_->pickRadius = pixels;
+}
+
+void ViewportWidget::UpdatePickRadius() {
+    impl_->scene->SetPickRadius(impl_->pickRadius * devicePixelRatioF());
+}
+
+SelectionInfo ViewportWidget::ItemAt(double x, double y, SelectionFilter filter) {
     if (height() <= 0) {
         return SelectionInfo{};
     }
@@ -150,12 +177,17 @@ SelectionInfo ViewportWidget::PickAtPixel(int x, int y) {
                                 impl_->renderWindow->GetSize()[1] == 0)) {
         impl_->renderWindow->SetSize(fbW, fbH);
     }
-    const double vtkX = static_cast<double>(x) * dpr;
-    const double vtkY = static_cast<double>(height() - y - 1) * dpr;
+    UpdatePickRadius();
+    const QPointF at = ToFramebuffer({x, y});
+    return impl_->scene->Pick(at.x(), at.y(), filter);
+}
 
-    const SelectionInfo result = impl_->scene->Pick(vtkX, vtkY);
-    SetSelection(result);
-    return result;
+void ViewportWidget::ClickItem(const SelectionInfo& item) {
+    if (impl_->clicksAdd) {
+        ToggleSelection(item);
+    } else {
+        SetSelection(item);
+    }
 }
 
 void ViewportWidget::SetSelection(const SelectionInfo& selection) {
@@ -378,6 +410,12 @@ void ViewportWidget::ToggleSelection(const SelectionInfo& item) {
     emit SelectionChanged(impl_->scene->Selection());
 }
 
+void ViewportWidget::SetSelectedItems(const std::vector<SelectionInfo>& items) {
+    impl_->scene->SetSelectedItems(items);
+    RefreshView();
+    emit SelectionChanged(impl_->scene->Selection());
+}
+
 const std::vector<SelectionInfo>& ViewportWidget::SelectedItems() const noexcept {
     return impl_->scene->SelectedItems();
 }
@@ -511,8 +549,7 @@ void ViewportWidget::PickUnderPointer(const QPointF& at, bool add) {
         PickAtPixel(static_cast<int>(at.x()), static_cast<int>(at.y()));
         return;
     }
-    const QPointF pixel = ToFramebuffer(at);
-    ToggleSelection(impl_->scene->Pick(pixel.x(), pixel.y()));
+    ToggleSelection(ItemAt(at.x(), at.y(), impl_->scene->CurrentSelectionFilter()));
 }
 
 void ViewportWidget::mousePressEvent(QMouseEvent* event) {

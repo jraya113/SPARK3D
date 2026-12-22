@@ -11,6 +11,7 @@
 #include <QWidget>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,15 +44,27 @@ public:
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
 
+    /// See ModelScene::SetSection.
+    void SetSection(const std::optional<kernel::Plane3>& plane);
+    [[nodiscard]] const std::optional<kernel::Plane3>& Section() const noexcept;
+
     /// Programmatically picks a B-Rep sub-shape at widget pixel coordinates (x, y).
     /// Used by both mouse/touch click handlers and automated smoke tests.
     SelectionInfo PickAtPixel(int x, int y);
+    /// What is at a point given in widget pixels, without selecting it.
+    [[nodiscard]] SelectionInfo ItemAt(double x, double y, SelectionFilter filter);
+    /// How far beside an edge a pick may land, in widget pixels. Fingers need more than a mouse.
+    void SetPickRadius(double pixels);
+    /// Does what a click on this item does: selects it, or adds it while clicks add.
+    void ClickItem(const SelectionInfo& item);
 
     /// Highlights a specific body/face/edge by stable ID (e.g. from Model Browser).
     void SetSelection(const SelectionInfo& selection);
     void ClearSelection();
     /// Adds an item to the selection, or takes it out again.
     void ToggleSelection(const SelectionInfo& item);
+    /// Selects exactly these items, of any kinds and bodies.
+    void SetSelectedItems(const std::vector<SelectionInfo>& items);
     [[nodiscard]] const std::vector<SelectionInfo>& SelectedItems() const noexcept;
     void SetSelectionFilter(SelectionFilter filter);
     [[nodiscard]] SelectionFilter CurrentSelectionFilter() const noexcept;
@@ -116,6 +129,9 @@ public:
 signals:
     void SelectionChanged(const spark3d::viewport::SelectionInfo& selection);
     void CameraChanged(const spark3d::viewport::CameraState& state);
+    /// For views that show the same model. The preview is only valid during the call.
+    void PreviewShown(const spark3d::document::FeaturePreview& preview);
+    void PreviewCleared();
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);
 
 protected:
@@ -132,6 +148,7 @@ private:
     void Drag(NavigationTool tool, const QPointF& to);
     void PickUnderPointer(const QPointF& at, bool add);
     void RememberView();
+    void UpdatePickRadius();
     [[nodiscard]] QPointF ToFramebuffer(const QPointF& at) const;
 
     struct Impl;
