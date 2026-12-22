@@ -27,6 +27,12 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 
 Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.
 
+## Methods rewritten for SPARK3D
+
+| Software | License | Source |
+| --- | --- | --- |
+| OpenRocket (rocket stability and drag in `core/rocketry`), Copyright (C) 2007-2025 Sampo Niskanen and others | GPL-3.0-or-later | https://github.com/openrocket/openrocket |
+
 ## Run as separate programs
 
 | Software | License | Source |

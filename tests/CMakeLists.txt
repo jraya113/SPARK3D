@@ -171,6 +171,18 @@ target_link_libraries(spark3d_process_tests
 )
 gtest_discover_tests(spark3d_process_tests DISCOVERY_TIMEOUT 60)
 
+add_executable(spark3d_rocketry_tests
+    rocketry_tests.cpp
+)
+target_link_libraries(spark3d_rocketry_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::rocketry
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_rocketry_tests DISCOVERY_TIMEOUT 60)
+
 if(TARGET spark3d::electronics)
     add_executable(spark3d_electronics_tests
         circuit_tests.cpp

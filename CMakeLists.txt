@@ -320,7 +320,7 @@ endif()
 # ------------------------------------------------------------------------------
 if(SPARK3D_REQUIRE_DEPS AND NOT SPARK3D_MOBILE)
     set(_spark3d_expected
-        kernel document sketch io meshing solvers simulation assembly sheetmetal aircraft flight presentation
+        kernel rocketry document sketch io meshing solvers simulation assembly sheetmetal aircraft flight presentation
         aircraft_flight
         postproc automation mcp voice
     )
