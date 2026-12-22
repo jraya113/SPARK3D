@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_state.hpp"
 #include "spark3d/document/document_types.hpp"
 #include "spark3d/document/parameter_table.hpp"
@@ -69,6 +70,15 @@ public:
     virtual CommandResult RenameGlobalParameter(std::string_view name, std::string_view newName) = 0;
     [[nodiscard]] virtual std::vector<GlobalParameter> ListGlobalParameters() const = 0;
     [[nodiscard]] virtual kernel::Result<double> EvaluateFormula(std::string_view formula) const = 0;
+
+    // --- Configurations: several versions of the part ---
+    /// The table is up to date: a change to the model also goes into the row of the active configuration.
+    [[nodiscard]] virtual ConfigurationTable Configurations() const = 0;
+    /// Replaces the table and shows its active configuration, in one undo step. A row that leaves a
+    /// column out gets the current value. An empty table ends the use of configurations.
+    virtual CommandResult SetConfigurations(ConfigurationTable table) = 0;
+    /// Changes the model to another configuration.
+    virtual CommandResult ActivateConfiguration(std::string_view name) = 0;
 
     /// Replaces the contents of a sketch and rebuilds everything made from it.
     virtual CommandResult SetSketch(std::string_view featureId, const SketchData& sketch) = 0;
@@ -171,6 +181,10 @@ public:
 
     /// Replaces the document by `state` and clears undo. On failure this document stays as it was.
     virtual CommandResult LoadState(const DocumentState& state) = 0;
+
+    /// A document of its own with the same content and nothing to undo. It shares the geometry, so
+    /// this is quick. Another thread may use the copy.
+    [[nodiscard]] virtual std::unique_ptr<ICommandSession> Copy() const = 0;
 
     /// Replaces the document by an empty one and clears undo.
     virtual void Reset() = 0;

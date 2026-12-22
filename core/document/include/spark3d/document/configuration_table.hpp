@@ -1,0 +1,55 @@
+#pragma once
+
+#include "spark3d/document/parameter_sheet.hpp"
+#include "spark3d/kernel/kernel_types.hpp"
+
+#include <filesystem>
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+// Several configurations of one part, such as its sizes. Zero Qt dependencies.
+namespace spark3d::document {
+
+struct FeatureNode;
+
+/// One version of the part, such as one size.
+struct Configuration {
+    std::string name;
+    std::map<std::string, std::string> parameters; // Formula by parameter name
+    std::map<std::string, bool> suppressed;        // By feature ID
+
+    bool operator==(const Configuration&) const = default;
+};
+
+/// The configurations of a part, one row each. Every row has a value for every column. The columns say
+/// what differs between them, and everything else is the same in all of them.
+struct ConfigurationTable {
+    std::vector<std::string> parameters; // Columns that hold a parameter
+    std::vector<std::string> features;   // Columns that say whether a feature is suppressed, by ID
+    std::vector<Configuration> rows;
+    std::string active; // The one that the document shows
+
+    [[nodiscard]] const Configuration* Find(std::string_view name) const;
+    [[nodiscard]] Configuration* Find(std::string_view name);
+    bool operator==(const ConfigurationTable&) const = default;
+};
+
+/// Why the names of the rows cannot be used, or empty.
+[[nodiscard]] std::string CheckConfigurationNames(const ConfigurationTable& table);
+
+/// A table from the cells of a sheet. The first row has the headings: the name of the configuration, then
+/// parameters such as "Width" or "Width [in]", and features such as "Include Hole1" with yes or no.
+[[nodiscard]] kernel::Result<ConfigurationTable> ConfigurationsFromSheet(
+    const SheetCells& cells, const std::vector<FeatureNode>& features);
+
+/// Reads an Excel (.xlsx) or CSV file. Of an Excel file it takes the sheet "Configurations", or the first one.
+[[nodiscard]] kernel::Result<ConfigurationTable> ReadConfigurationSheet(
+    const std::filesystem::path& file, const std::vector<FeatureNode>& features);
+
+/// Writes an Excel (.xlsx) or CSV file that ReadConfigurationSheet reads back.
+[[nodiscard]] kernel::Result<bool> WriteConfigurationSheet(
+    const ConfigurationTable& table, const std::vector<FeatureNode>& features, const std::filesystem::path& file);
+
+} // namespace spark3d::document
