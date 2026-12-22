@@ -2,6 +2,7 @@
 
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
@@ -23,6 +24,45 @@ constexpr char kCopy[] = "_copy";
 std::shared_ptr<const ComponentPart> Unusable(ComponentPart part, std::string error) {
     part.shape = {};
     part.error = std::move(error);
+    return std::make_shared<const ComponentPart>(std::move(part));
+}
+
+/// A direction at a right angle to this one, along X where that is possible.
+kernel::Vec3 AnyAcross(const kernel::Vec3& n) {
+    const kernel::Vec3 start = std::abs(n.x) < 0.9 ? kernel::Vec3{1.0, 0.0, 0.0} : kernel::Vec3{0.0, 1.0, 0.0};
+    const double along = start.x * n.x + start.y * n.y + start.z * n.z;
+    const kernel::Vec3 flat{start.x - along * n.x, start.y - along * n.y, start.z - along * n.z};
+    const double length = std::sqrt(flat.x * flat.x + flat.y * flat.y + flat.z * flat.z);
+    return {flat.x / length, flat.y / length, flat.z / length};
+}
+
+/// A standard part. It has no file: its key says how to build it.
+std::shared_ptr<const ComponentPart> StandardPart(const std::string& key) {
+    ComponentPart part;
+    part.file = key;
+    const auto item = generators::ReadLibraryKey(key);
+    if (!item) {
+        return Unusable(std::move(part), "\"" + key + "\" is not a part of the library");
+    }
+    part.name = generators::LibraryPartName(*item);
+    auto made = generators::MakeLibraryPart(*item);
+    if (!made) {
+        return Unusable(std::move(part), made.error);
+    }
+    part.shape = std::move(made.value);
+    // The same part is always built the same way, and another length or size of one kind has its faces
+    // in the same order, so a constraint finds its face again after a change of size.
+    const auto number = [](std::vector<std::string>& ids, std::size_t count, char kind) {
+        for (std::size_t i = 0; i < count; ++i) {
+            ids.push_back(kind + std::to_string(i + 1));
+        }
+    };
+    number(part.faceIds, kernel::KernelAdapter::EnumerateFaces(part.shape).size(), 'f');
+    number(part.edgeIds, kernel::KernelAdapter::EnumerateEdges(part.shape).size(), 'e');
+    if (const auto volume = kernel::KernelAdapter::ComputeVolume(part.shape)) {
+        part.ownVolume = volume.value;
+    }
+    part.properties["material"] = "Steel, Mild";
     return std::make_shared<const ComponentPart>(std::move(part));
 }
 
@@ -112,6 +152,9 @@ bool ComponentLibrary::IsCurrent(const std::string& file) const {
     if (entry == entries_.end()) {
         return false;
     }
+    if (generators::IsLibraryKey(file)) {
+        return true;
+    }
     std::error_code failed;
     const auto path = ComponentPath(file);
     if (std::filesystem::last_write_time(path, failed) != entry->second.changed || failed ||
@@ -133,6 +176,9 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         return entries_.at(file).part;
     }
     entries_.erase(file);
+    if (generators::IsLibraryKey(file)) {
+        return entries_.insert_or_assign(file, Entry{{}, 0, StandardPart(file)}).first->second.part;
+    }
 
     const auto path = ComponentPath(file);
     ComponentPart part;
@@ -175,6 +221,9 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
 }
 
 bool UsesFile(const ComponentPart& part, const std::filesystem::path& file) {
+    if (generators::IsLibraryKey(part.file)) {
+        return false;
+    }
     std::error_code failed;
     if (part.file == ComponentFileName(file) || std::filesystem::equivalent(ComponentPath(part.file), file, failed)) {
         return true;
@@ -182,6 +231,57 @@ bool UsesFile(const ComponentPart& part, const std::filesystem::path& file) {
     return std::any_of(part.children.begin(), part.children.end(), [&](const auto& child) {
         return child.part && UsesFile(*child.part, file);
     });
+}
+
+std::optional<Seat> SeatOnEdge(const kernel::Shape& body, int edgeIndex) {
+    const auto edges = kernel::KernelAdapter::EnumerateEdges(body);
+    if (edgeIndex < 0 || static_cast<std::size_t>(edgeIndex) >= edges.size()) {
+        return std::nullopt;
+    }
+    const auto& edge = edges[static_cast<std::size_t>(edgeIndex)];
+    if (edge.curveType != kernel::EdgeCurveType::Circle) {
+        return std::nullopt;
+    }
+    kernel::Vec3 normal = edge.axis;
+    for (const auto& face : kernel::KernelAdapter::EnumerateFaces(body)) {
+        const auto& n = face.normal;
+        if (face.surfaceType != kernel::FaceSurfaceType::Plane ||
+            std::abs(n.x * edge.axis.x + n.y * edge.axis.y + n.z * edge.axis.z) < 1.0 - 1.0e-6) {
+            continue;
+        }
+        const auto around = kernel::EdgesOfFace(body, face.index);
+        if (std::find(around.begin(), around.end(), edgeIndex) != around.end()) {
+            normal = n;
+            break;
+        }
+    }
+    return Seat{{edge.center, normal, AnyAcross(normal)}, 2.0 * edge.radius};
+}
+
+std::optional<Seat> SeatOnFace(const kernel::Shape& body, int faceIndex) {
+    const auto faces = kernel::KernelAdapter::EnumerateFaces(body);
+    if (faceIndex < 0 || static_cast<std::size_t>(faceIndex) >= faces.size()) {
+        return std::nullopt;
+    }
+    const auto& face = faces[static_cast<std::size_t>(faceIndex)];
+    if (face.surfaceType == kernel::FaceSurfaceType::Plane) {
+        return Seat{{face.centroid, face.normal, AnyAcross(face.normal)}, 0.0};
+    }
+    const auto cylinder = kernel::DescribeCylinderFace(body, faceIndex);
+    if (!cylinder) {
+        return std::nullopt;
+    }
+    // The end that faces up is the likely one for a part that goes in from outside.
+    std::optional<Seat> best;
+    for (const int edge : kernel::EdgesOfFace(body, faceIndex)) {
+        const auto seat = SeatOnEdge(body, edge);
+        const auto height = [](const Seat& s) { return s.place.normal.z + 0.1 * s.place.normal.y - 0.01 * s.place.normal.x; };
+        if (seat && (!best || height(*seat) > height(*best))) {
+            best = seat;
+        }
+    }
+    const auto& axis = cylinder.value.axis;
+    return best ? best : Seat{{axis.origin, axis.direction, AnyAcross(axis.direction)}, 2.0 * cylinder.value.radius};
 }
 
 PlacedPart ComponentOfBody(const std::vector<FeatureNode>& features, std::string_view bodyId) {

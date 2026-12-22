@@ -175,6 +175,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Sketch: return "sketch";
     case FeatureType::ImportedBody: return "import";
     case FeatureType::Component: return "part";
+    case FeatureType::Freeform: return "form";
     case FeatureType::Fastener: return "fastener";
     case FeatureType::GearPair: return "gear-pair";
     case FeatureType::Shaft: return "shaft";
@@ -187,6 +188,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Gusset: return "gusset";
     case FeatureType::Pipe: return "pipe";
     case FeatureType::Harness: return "harness";
+    case FeatureType::MoldSplit: return "mold";
     case FeatureType::RocketNose: return "nose-cone";
     case FeatureType::RocketTube: return "body-tube";
     case FeatureType::RocketTransition: return "rocket-transition";
@@ -200,8 +202,22 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::SheetMetalFace: return "sheet-face";
     case FeatureType::SheetMetalFlange: return "sheet-flange";
     case FeatureType::SheetMetalHem: return "sheet-hem";
+    case FeatureType::SheetMetalContour: return "sheet-contour";
+    case FeatureType::SheetMetalFold: return "sheet-bend";
+    case FeatureType::SheetMetalRip: return "sheet-rip";
+    case FeatureType::SheetMetalCorner: return "sheet-corner";
+    case FeatureType::SheetMetalConvert: return "sheet-convert";
+    case FeatureType::SheetMetalUnfold: return "sheet-unfold";
+    case FeatureType::SheetMetalRefold: return "sheet-refold";
+    case FeatureType::SheetMetalPunch: return "sheet-punch";
+    case FeatureType::SheetMetalRoll: return "sheet-roll";
+    case FeatureType::SheetMetalLoft: return "sheet-loft";
     case FeatureType::BoundaryPatch: return "boundary-patch";
     case FeatureType::LoftSurface: return "loft-surface";
+    case FeatureType::OffsetSurface: return "offset-surface";
+    case FeatureType::RuledSurface: return "ruled-surface";
+    case FeatureType::ReplaceFace: return "replace-face";
+    case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";
     case FeatureType::TrimSurface: return "trim-surface";
     case FeatureType::StitchSurfaces: return "stitch";
@@ -1954,7 +1970,7 @@ void TabletBridge::applyAppearance(const QString& presetId) {
         quickAppearance_ = id;
     }
     const auto* preset = viewport::FindMaterialPreset(id);
-    ShowToast(tr("Material: %1").arg(preset ? QString::fromStdString(preset->displayName) : tr("Plain")));
+    ShowToast(tr("Finish: %1").arg(preset ? QString::fromStdString(preset->displayName) : tr("Plain")));
 }
 
 void TabletBridge::applyLighting(const QString& presetId) {

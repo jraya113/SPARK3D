@@ -1,0 +1,75 @@
+#pragma once
+
+#include "spark3d/kernel/kernel_types.hpp"
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace spark3d::generators {
+
+// The library of standard parts. Nothing is stored as a model: each part is built from a few numbers
+// when it is needed. Dimensions were entered as plain numbers from the standards named with each
+// family and compared with tables that makers and distributors publish.
+
+enum class LibraryGroup {
+    Bolts,
+    SetScrews, // With studs and threaded rods
+    Nuts,
+    Washers,
+    Pins,
+    Rivets,
+    Rings,
+    Steel,
+    Bearings,
+};
+inline constexpr int kLibraryGroups = 9;
+[[nodiscard]] std::string LibraryGroupName(LibraryGroup group);
+
+struct LibrarySize {
+    std::string name; // "M8" or "1/4-20 UNC". Saved documents hold it, so never change one.
+    std::vector<double> values; // In mm, in the order that the family wants
+    std::vector<double> lengths; // The usual ones, in mm or inches as the family is. Empty without a length
+};
+
+struct LibraryFamily {
+    std::string id; // Saved documents hold it, so never change one.
+    std::string name; // "Hex head screw"
+    std::string standard; // "ISO 4017"
+    LibraryGroup group = LibraryGroup::Bolts;
+    bool inch = false;
+    bool anyLength = false; // Cut to length, so any length is fine
+    std::vector<LibrarySize> sizes;
+    /// The length is in mm.
+    std::function<kernel::Result<kernel::Shape>(const std::vector<double>& values, double length)> make;
+};
+[[nodiscard]] const std::vector<LibraryFamily>& LibraryFamilies();
+[[nodiscard]] const LibraryFamily* FindLibraryFamily(std::string_view id);
+
+/// One part of the library.
+struct LibraryItem {
+    std::string family;
+    std::string size;
+    double length = 0.0; // In the unit of the family. 0 without a length
+};
+
+/// How an assembly names a part of the library where it would name a file otherwise, such as
+/// "library:iso-4017?size=M8&length=30".
+[[nodiscard]] std::string LibraryKey(const LibraryItem& item);
+[[nodiscard]] bool IsLibraryKey(std::string_view text);
+/// Empty when the text is not a key. The family and the size may still be unknown.
+[[nodiscard]] std::optional<LibraryItem> ReadLibraryKey(std::string_view key);
+
+/// "30 mm", or "1-1/4 in" for a family in inches.
+[[nodiscard]] std::string LibraryLengthText(const LibraryFamily& family, double length);
+
+/// "Hex head screw ISO 4017 M8 x 30". Falls back to the ID for a family that is not known.
+[[nodiscard]] std::string LibraryPartName(const LibraryItem& item);
+
+/// Heads, washers, nuts and rings stand on Z = 0, and shanks and pins go down from there. Steel
+/// starts at Z = 0 and goes up. Threads are not modeled.
+[[nodiscard]] kernel::Result<kernel::Shape> MakeLibraryPart(const LibraryItem& item);
+
+} // namespace spark3d::generators

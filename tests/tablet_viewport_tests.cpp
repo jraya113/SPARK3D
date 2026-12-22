@@ -365,6 +365,48 @@ TEST_F(TabletViewportTest, FingersTapOrbitZoomAndPan) {
     EXPECT_NEAR(CameraDistance(), zoomedDistance, zoomedDistance * 0.01);
 }
 
+TEST_F(TabletViewportTest, FingersThatLandOneAfterTheOtherZoom) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    auto* view = workspace_->findChild<QQuickWidget*>();
+    // Real fingers never touch at the same moment, and a pinch can start with them side by side.
+    for (const double gap : {100.0, 20.0, 4.0}) {
+        for (const bool together : {true, false}) {
+            for (const bool alternate : {false, true}) {
+                const double distance = CameraDistance();
+                const auto at = [&](int step, int side) {
+                    return InWindow({400.0 + side * (gap / 2.0 + step * 10.0), 300.0});
+                };
+                auto touch = Touch(); // Remembers where a resting finger is
+                if (together) {
+                    touch.press(0, at(0, -1)).press(1, at(0, 1)).commit(false);
+                } else {
+                    touch.press(0, at(0, -1)).commit(false);
+                    view->grabFramebuffer();
+                    touch.stationary(0).press(1, at(0, 1)).commit(false);
+                }
+                view->grabFramebuffer();
+                for (int step = 1; step <= 10; ++step) {
+                    if (alternate) {
+                        touch.move(0, at(step, -1)).stationary(1).commit(false);
+                        view->grabFramebuffer();
+                        touch.stationary(0).move(1, at(step, 1)).commit(false);
+                    } else {
+                        touch.move(0, at(step, -1)).move(1, at(step, 1)).commit(false);
+                    }
+                    view->grabFramebuffer();
+                }
+                touch.release(0, at(10, -1)).release(1, at(10, 1)).commit(false);
+                view->grabFramebuffer();
+                EXPECT_TRUE(WaitFor([&]() { return CameraDistance() < distance * 0.9; }, 1000))
+                    << "gap " << gap << (together ? ", together" : ", one by one") << (alternate ? ", alternating" : "");
+                shared_->FitAll();
+                SyncAll();
+            }
+        }
+    }
+}
+
 TEST_F(TabletViewportTest, FollowsATurnOfTheSharedView) {
     SyncAll();
     ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
@@ -376,7 +418,6 @@ TEST_F(TabletViewportTest, FollowsATurnOfTheSharedView) {
     QApplication::processEvents();
     EXPECT_GT(viewport::DirectionToCamera(shared_->CaptureCameraState()).z, 0.999);
 }
-
 
 } // namespace
 

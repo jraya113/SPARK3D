@@ -1,7 +1,7 @@
 #include "model_files.hpp"
 
-#include "file_path.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -243,7 +243,7 @@ void DesktopWorkspace::OnImport() {
         return;
     }
     const QString name = QFileInfo(file).fileName();
-    const auto parts = ImportFile(file);
+    const auto parts = ImportFile(PickedFile(file).ReadablePath());
     if (parts && parts.value.features.empty()) {
         return;
     }
@@ -343,17 +343,22 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending)
         return;
     }
     const QString file = dialog.selectedFiles().front();
+    std::vector<std::string> leftOut;
     const auto written = [&]() {
         const WaitCursor wait;
-        return io::WriteModelFile(AssemblyOf(session_, documentName_.toStdString()), ToPath(file));
+        return WritePickedFile(file, [&](const std::filesystem::path& path) {
+            auto result = io::WriteModelFile(AssemblyOf(session_, documentName_.toStdString()), path);
+            leftOut = std::move(result.value);
+            return result.ok ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(result.error);
+        });
     }();
     if (!written) {
         Refuse(QString::fromStdString(written.error));
         return;
     }
-    if (!written.value.empty()) {
+    if (!leftOut.empty()) {
         QStringList names;
-        for (const auto& name : written.value) {
+        for (const auto& name : leftOut) {
             names << QString::fromStdString(name);
         }
         Refuse(tr("Exported %1 without these meshes, which this format cannot hold: %2")

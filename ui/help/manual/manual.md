@@ -583,6 +583,35 @@ Set the pitch, the number of turns and the taper.
 
 Raises or engraves a sketch or text on a flat or round face. It needs a sketch.
 
+### Freeform shapes {#freeform}
+
+A form is a smooth body, such as a grip or a housing with soft curves. It starts as a simple shape, and you pull its faces and edges until it is right. The surface stays smooth by itself. A form is a step in the history like any other, so you can drill, shell, round or combine it afterwards.
+
+#### Form {#formButton model.form icon=form}
+
+Adds a smooth body to start from.
+
+1. Choose a box, cylinder, sphere, ring or flat sheet, and enter its sizes.
+2. Enter how many faces it has in each direction. Start with few: they are easier to keep smooth, and you can add more later.
+3. Click **OK**. A flat sheet has no volume until you extrude it or thicken it.
+
+#### Edit Form {#editFormButton model.edit_form icon=edit-form}
+
+Changes the shape of a form. Double-clicking the form in the model browser does the same.
+
+1. Select faces or edges of the form. Several at once move together. Near corners, a face can be drawn as four small ones. They count as one, and so do the lines between them.
+2. Choose what to do:
+   - **Move** pulls them to another place, and turns or scales them. You can also drag them in the 3D view.
+   - **Extrude** pulls faces out and adds new faces around them, for a handle or a leg.
+   - **Add edge loop** cuts a row of faces in two, through the selected edge.
+   - **Sharpen edges** and **Smooth edges** set where the surface has an edge.
+   - **Delete faces** opens the form. It is a sheet without volume then.
+   - **Refine all** makes four faces from each one. This gives finer control everywhere, without a change of the shape.
+3. **Same on the other side** makes the change on both sides of the middle, so that the form stays symmetric.
+4. Click **OK**, or **+** to make the next change right away.
+
+**Good to know**: Shell can open a form anywhere while the rest of it has no sharp edge. Later steps that hold on to faces of the form, such as a hole, may need new picks after you add or delete faces.
+
 ### Refine a solid {#modify}
 
 #### Hole {#holeButton mini.model.hole model.hole icon=hole}
@@ -661,7 +690,7 @@ Turns an imported part into features that you can edit.
 
 A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them.
 
-1. Open the file and start the command. With several parts, select one first.
+1. Open the file and start the command. In Tablet mode it is in the **Tools** menu. With several parts, select one first.
 2. A panel shows what was found, and how well the new part matches the original. **Cancel** leaves everything as it was.
 3. Click **OK**. The features take the place of the import in the model browser. Double-click one to change it.
 
@@ -711,29 +740,56 @@ Repeats a body or features at the points of a sketch. The first point stands for
 
 Surfaces have no thickness. The **Surface** group builds them and turns them into solids.
 
-#### Patch {#patchButton icon=boundary-patch}
+[Extrude](#extrudeButton), [Revolve](#revolveButton), [Sweep](#sweepButton) and [Loft](#loftButton) make a surface when **Result** is **New surface**. An open sketch always gives a surface, because it has no area to fill.
 
-Makes a surface inside the outline of a face or a round edge. Select the face or edge first.
+#### Patch {#patchButton surface.patch icon=boundary-patch}
 
-#### Stitch {#stitchButton icon=stitch}
+Fills a closed loop of edges, or the outline of a face, with a surface.
 
-Joins all surfaces in the document that meet. A closed set becomes a solid.
+Turn on **Go on smoothly** when the patch should leave the faces around it without a crease. This does not work where they stand at a right angle to the opening.
 
-#### Thicken {#thickenButton icon=thicken}
+#### Stitch {#stitchButton surface.stitch icon=stitch}
 
-Makes a solid of the thickness you type from a face. Select the face first.
+Joins surfaces that meet along their edges. A closed set becomes a solid.
+
+The panel starts with the surfaces you have selected, or with all of them.
+
+#### Thicken {#thickenButton surface.thicken icon=thicken}
+
+Makes a solid from one or more faces that touch. Select a surface to use all of its faces.
+
+The thickness goes to one side, to the other side, or half to each.
+
+#### Offset Surface {#offsetSurfaceButton surface.offset icon=offset-surface}
+
+Makes a surface at a distance from one or more faces that touch.
+
+A negative distance goes to the other side. A distance of 0 copies the faces.
+
+#### Extend Surface {#extendButton surface.extend icon=extend-surface}
+
+Makes a surface larger at the open edges you select. It goes on straight from there.
+
+#### Trim Surface {#trimButton surface.trim icon=trim-surface}
+
+Cuts a part of a surface away.
+
+- **Cut with:** an origin plane, a work plane, a flat face, a sketch, or another body that crosses the surface. A closed sketch cuts a hole.
+- **Keep the other part:** swaps what stays and what goes.
+
+#### Ruled Surface {#ruledSurfaceButton surface.ruled icon=ruled-surface}
+
+Makes a straight strip that starts at the edges you select.
+
+It leaves the edge at a right angle to the face beside it, straight on from that face, or along an axis. **Tilt** turns it away from the first two directions.
+
+#### Replace Face {#replaceFaceButton surface.replace_face icon=replace-face}
+
+Moves a flat face of a solid to a surface and gives it that shape. The surface has to reach past the solid on every side.
 
 #### Loft Surface {#loftSurfaceButton icon=loft-surface}
 
 Makes a surface between two circles, without a solid.
-
-#### Extend Surface {#extendButton icon=extend-surface}
-
-Makes a surface that is larger than a flat face on every side. Select the face first.
-
-#### Trim Surface {#trimButton icon=trim-surface}
-
-Cuts away the part of a surface that lies inside a solid body. Select the surface first, then choose the body.
 
 ## Changing the history {#history}
 
@@ -894,7 +950,7 @@ SPARK3D has no AI of its own. It takes any program that supports the Model Conte
 2. Add the address to your AI program as an MCP server of the type HTTP. In Claude Code, the command is `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
 3. Ask for what you need, such as "Add a 6 mm hole in each corner of the plate".
 
-To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant measures the part, makes a second body beside it, and compares both until they match. The original stays, so check the result against it before you delete it.
+To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant first tries [Find Features](#findFeaturesButton), which replaces the import when it explains the whole shape. Otherwise it measures the part, makes a second body beside it, and compares both until they match. In that case the original stays, so check the result against it before you delete it.
 
 - Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it.
@@ -943,16 +999,37 @@ Saves all bodies as a STEP file, which other CAD programs can open.
 
 Sets the material of the whole document. It decides the mass and which finishes you can choose.
 
+The list shows your favorite materials. Choose **All Materials** at its end to open the [Materials](#materialsButton) window.
+
 The material is also printed on drawings and parts lists.
 
-| Material | Density (kg/m³) |
-| --- | --- |
-| Generic | 1,000 |
-| Polycarbonate | 1,200 |
-| Clear Glass | 2,500 |
-| Aluminum 6061 | 2,700 |
-| Steel, Mild | 7,850 |
-| Stainless Steel | 8,000 |
+#### Materials {#materialsButton icon=material}
+
+Shows more than 600 materials with their physical properties, and gives the document one of them.
+
+On the desktop it is in the **Manage** tab. In Tablet mode it is in the **More** menu.
+
+![The Materials window, with the categories on the left and the properties of the selected aluminum on the right.](images/materials.png)
+
+1. Type a part of the name, a number such as **6061** or **1.4301**, or a standard. You can also choose a category on the left.
+2. Select a material. Its properties are on the right, with the mass that your model has in it.
+3. Click **Use for This Document**, or double-click the material.
+
+Click the top of a column to sort the list, for example to find the stiffest or the lightest material.
+
+**Add to Favorites** puts a material in the short list above the 3D view.
+
+The materials are metals, plastics, materials for 3D printing, rubber, composites, foam, wood, glass, ceramic, stone, concrete, building materials and liquids. The properties are density, stiffness, strength, elongation, melting point, and how the material conducts and stores heat, expands and conducts electricity. A property that has no source is left out.
+
+**Your own materials**
+
+- **New** makes a material from values that you type. Only the name and the density are needed.
+- **Copy** starts with the values of the selected material.
+- **Edit** and **Delete** work for your own materials. The ones that come with SPARK3D stay as they are.
+
+A document keeps the values of your own material, so it opens the same way on another computer.
+
+The values are typical ones for choosing a material and for first calculations. Real strengths depend on the supplier, the heat treatment and the thickness, so check the data sheet of your supplier before you build something that must hold. The source of the values is below the properties.
 
 #### Measure {#measureButton tools.measure icon=measure}
 
@@ -969,6 +1046,45 @@ The distance is the shortest one between the two items. Measuring does not chang
 Checks the solids for faults in their geometry.
 
 It is in the **Inspect** tab. The result appears in the status bar.
+
+#### Draft Analysis {#draftAnalysisButton icon=draft-analysis}
+
+Colors a body by how a mold releases it, and shows undercuts and walls that need more draft.
+
+1. Choose the direction in which the mold opens, and the draft angle that the walls should have.
+2. Read the colors in the panel. Blue comes off the cavity half and purple off the core half. Yellow comes off too, but has less draft than you want. Red is an undercut: something is in the way on both sides.
+3. Close the panel to see the model as before.
+
+It is in the **Inspect** tab, on the desktop only. The body is checked in small triangles, so the edge of a color can be a little off.
+
+#### Wall Thickness {#wallThicknessButton icon=wall-thickness}
+
+Colors a body by the thickness of its walls, and shows where they are too thin or too thick.
+
+Set both limits. The thickness is measured from each spot of the surface straight through the wall. The panel also gives the thinnest and the thickest place. Beside a corner it looks along the next wall, so an edge shows up as thick. It is in the **Inspect** tab, on the desktop only.
+
+#### Zebra Stripes {#zebraButton icon=zebra-stripes}
+
+Draws black and white stripes on a body, like the reflection of a wall of lamps.
+
+Turn the view and watch the stripes where two faces meet:
+
+| The stripes | The faces |
+| --- | --- |
+| Break off and go on elsewhere | Meet at an edge |
+| Meet, but have a kink | Are smooth, but bend differently on each side |
+| Run on without a kink | Go over into each other evenly |
+
+More stripes show smaller faults. The body changes back when you close the panel. It is in the **Inspect** tab, on the desktop only.
+
+#### Curvature {#curvatureButton icon=curvature}
+
+Colors a body by how strongly its surface bends at each spot. Red bends outwards, blue bends inwards and grey is flat.
+
+- **Show:** the strongest bend, the average of the strongest and the weakest, or both multiplied (Gaussian). In the last one, domes and bowls are red, saddles are blue, and everything that can be unrolled into a flat sheet is grey.
+- **Full color at a radius of:** spots with this radius or a smaller one get the full color. A larger radius makes faint bends visible.
+
+The panel also gives the smallest radius outwards and inwards. An end mill has to be smaller than the inward one. It is in the **Inspect** tab, on the desktop only.
 
 ## Assemble tab {#assemblies}
 
@@ -1026,9 +1142,32 @@ A left hand made from a right hand is another part to make. The model of the par
 
 #### Content Center {#fastenerButton icon=fastener}
 
-Adds an ISO or ANSI hex bolt, socket head cap screw, hex nut or flat washer.
+Adds a standard part from the library: fasteners, pins, retaining rings, structural steel and bearings, metric or in inches.
 
-Select a flat face first to place the fastener on it.
+The library has over 100 kinds of parts in about 3,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
+
+1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1.
+2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits. Without a pick, type the place under X, Y and Z.
+3. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
+4. Choose **OK**, or **+** to place another one.
+
+The categories are:
+
+- **Bolts and screws**: hex, flange, structural, socket, low head, button, countersunk, shoulder, slotted, cross recessed, carriage and lag screws, and eye bolts.
+- **Set screws and rods**: flat, cone, dog and cup points, and threaded rod in any length.
+- **Nuts**: hex, thin, heavy, lock, flange, castle, cap, wing, square and coupling nuts.
+- **Washers**: plain, small, large, hardened and spring lock washers, and taper washers for beams and channels.
+- **Pins**: clevis pins, cotter pins, and dowel, taper, slotted and coiled spring pins.
+- **Rivets**: round head, countersunk and blind rivets.
+- **Retaining rings**: rings for shafts and bores, and E-clips.
+- **Structural steel**: beams, channels, angles, tees, tubes, pipe and bars in any length.
+- **Bearings**: ball, roller and thrust bearings.
+
+Inch screws come with coarse (UNC) and fine (UNF) threads. Threads are not modeled: a thread is a plain cylinder as wide as its outer diameter. Check the dimensions against the standard or the maker's data before you order or build something critical.
+
+To put a washer under a bolt, place the washer on the hole first, then place the bolt on the edge of the hole in the washer. A part stays where it was placed when the body under it changes later.
+
+To change the size, length or place, double-click the part in the browser.
 
 #### Constrain {#constrainButton asm.align icon=constrain}
 
@@ -1068,6 +1207,26 @@ Pick a face or an edge of each part, as for [Constrain](#constrainButton).
 **Limit the turn** and **Limit the slide** stop the motion at both ends. **Hold it at a position** moves the joint to the values you type and keeps it there.
 
 In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
+
+#### Motion {#motionButton icon=motion}
+
+Links the motion of parts that are connected by joints, so that a mechanism runs as a whole.
+
+First connect the parts with [Joint](#jointButton). Then click **Motion**, choose the type, and fill in what it needs:
+
+| Type | Needs |
+| --- | --- |
+| Gears or belt | Two joints that turn, and the numbers of teeth. For a belt, use the diameters of the wheels as whole numbers and tick **Both turn the same way**, as for a gear inside a ring gear |
+| Rack and pinion | A joint that turns, one that slides, and the slide for one full turn |
+| Screw | A cylindrical joint and the slide for one full turn, which is the pitch of the thread |
+| Cam and follower | A side face of the cam, and the round or flat face of the part that follows it. That part also needs a slider joint |
+| Pin in a slot | A wall of a slot with two round ends, straight or curved, and the round face of the pin |
+
+Drag one of the parts with the mouse, or hold its joint at a position, and the others follow. [Animation](#animationButton) makes a video of it.
+
+- The parts keep their present position when you add the motion. Turn the gears until their teeth fit before you link them.
+- Gears, racks and screws follow the numbers that you enter, not the shape of the teeth or the thread.
+- A cam must be flat, with the same outline all the way through. The follower stays on the cam even where a real one would lift off.
 
 #### Exploded View {#explodeButton asm.explode icon=explode}
 
@@ -1113,7 +1272,7 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
 
-The bolt length follows the thickness of the bodies and takes the next standard length. Sizes are metric, from M3 to M30. Threads are not modeled: a threaded hole has the diameter of its drill.
+The bolt length follows the thickness of the bodies and takes the next standard length. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. Threads are not modeled: a threaded hole has the diameter of its drill.
 
 #### Frame {#frameButton design.frame icon=frame}
 
@@ -1172,6 +1331,17 @@ Runs a bundle of wires along the lines of sketches or the edges of a body, and g
 3. Set the **Thickness of the sleeve** and the **Extra length** that each wire needs for its connectors.
 
 The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire. Connectors are not added.
+
+#### Mold {#moldButton design.mold icon=mold}
+
+Makes the two halves of a mold around a part: the cavity and the core.
+
+1. Check the part with **Draft Analysis** first. A part with an undercut cannot be molded in two halves.
+2. Select the part and the direction in which the mold opens.
+3. Give the size of the block as distances from the part, and the **Shrinkage** of the plastic. The mold is made larger by that much.
+4. Use **Show opened by** to see into the halves.
+
+The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. Runners, cooling and ejector pins are not made. Draw them with the usual commands.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 
@@ -1275,47 +1445,336 @@ The methods follow OpenRocket. The results are estimates and haven't been compar
 
 ## Sheet Metal tab {#sheet-metal}
 
-Start with a face, add a flange or a hem, then unfold it. Add the flange or hem before holes and other features. A sheet with a hole or another extra feature cannot be unfolded, because the flat pattern would leave it out.
+Start with a face, a contour flange or a solid that you convert. Fold its edges with flanges and hems, then unfold it. Holes and cutouts can come before or after a fold, and they stay in the flat pattern.
 
 ![A sheet with one flange bent up at its end, and the Sheet Metal tab above it.](images/sheet-metal.png)
 
-#### Sheet Metal Face {#sheetFaceButton icon=sheet-face}
+#### Sheet Metal Face {#sheetFaceButton sheet.face icon=sheet-face}
 
 Makes a flat sheet, the start of a sheet metal part.
 
-Type the width, length, thickness, bend radius and K-factor. The K-factor describes how the material stretches in a bend.
+**Outline** is a rectangle or a closed sketch. A sketch on a sheet can also add a tab to it, which is as thick as the sheet.
 
-#### Flange {#sheetFlangeButton icon=sheet-flange}
+Type the thickness, bend radius and K-factor, and the size of a rectangle. Every fold of the part uses this bend radius, unless you type another one for it. The K-factor says where the length of the sheet stays the same in a bend: 0 is the inside, 1 the outside.
 
-Bends a wall up at the end of a sheet. Set its height and the bend angle.
+#### Contour Flange {#sheetContourButton sheet.contour icon=sheet-contour}
 
-A part can have one flange or one hem.
+Makes a bent sheet from an open sketch that shows it from the side.
 
-#### Hem {#sheetHemButton icon=sheet-hem}
+Draw one row of lines and arcs. Sharp corners become bends with the bend radius you type. Arcs must touch their lines smoothly. **Sheet lies** says on which side of the sketch the material goes, seen along the first line you drew.
 
-Folds the end of a sheet back on itself. Set its length and the gap.
+#### Flange {#sheetFlangeButton sheet.flange icon=sheet-flange}
 
-A part can have one flange or one hem.
+Bends a wall up along one or more straight edges of a sheet.
+
+Select edges of the sheet, or of another flange. The wall goes to the side of the edge you pick: pick the upper edge to fold up and the lower one to fold down.
+
+- **Height** is measured on the outside, with the bend.
+- **Bend** says where the bend lies. *Starts at the edge* adds the bend to the sheet. *Keeps the outer size* puts the outside of the wall where the edge was. *Keeps the inner size* puts its inside there.
+- **Width** can be the whole edge, a part in the middle, or all but an offset at each end.
+- **Relief** is the slot beside a bend that ends before its edge does. It keeps the sheet from tearing.
+- **Corner gap** is left between two walls that meet at a corner. SPARK3D cuts both at an angle there.
+
+#### Hem {#sheetHemButton sheet.hem icon=sheet-hem}
+
+Folds edges of a sheet back on themselves, for a safe and stiff border.
+
+Choose the kind:
+
+- **Single** folds the edge over once and leaves the gap inside it.
+- **Teardrop** folds it over until its end comes down on the sheet.
+- **Rolled** rolls the edge up by the angle you type.
+- **Double** folds it over twice.
+
+The length is measured from the outside of the fold.
+
+#### Convert to Sheet Metal {#sheetConvertButton sheet.convert icon=sheet-convert}
+
+Turns a solid with flat faces into a folded sheet that covers it.
+
+Select the face that stays in place, then the edges to bend. Without edges, SPARK3D chooses bends that reach every face. Edges between two covered faces that are not bent are cut open, with the gap you type. Faces that no bend leads to stay open.
+
+The sheet lies inside the solid, or around it with **Put the sheet around the solid**. Round faces are not covered.
+
+#### Lofted Flange {#sheetLoftButton sheet.loft icon=sheet-loft}
+
+Makes a folded duct between two closed sketches, such as a rectangle and a circle.
+
+Draw the two ends on parallel planes, for example with a work plane. Both must bulge outwards everywhere. SPARK3D joins them with flat pieces and a bend between each two, so the duct can be unfolded and made on a press brake. More **Flat pieces** follow a round end more closely. Sharp corners get a small radius for the bends.
+
+The seam lies in the middle of the widest piece. The sheet lies inside the sketches, or around them with **Put the sheet around the sketches**.
+
+#### Contour Roll {#sheetRollButton sheet.roll icon=sheet-roll}
+
+Turns an open sketch of lines and arcs around an axis into a rolled sheet.
+
+Draw the section beside the axis, which can be an axis of the sketch or a line in it. The sheet stays open, so the angle goes up to 359 degrees. Only a straight section that is parallel to the axis can be unfolded.
+
+#### Fold {#sheetFoldButton sheet.fold icon=sheet-bend}
+
+Folds a flat piece of a sheet along the line of a sketch. The size of the flat pattern stays the same.
+
+Draw one line across the face. **Line is** says where the line lies in the bend. The part on the left of the line moves, or the other one with **Move the other side**. The line must divide the sheet into two parts, so cut a rip or a slot first where it does not.
+
+#### Rip {#sheetRipButton sheet.rip icon=sheet-rip}
+
+Cuts a sheet open along the lines and arcs of a sketch, so that it can be unfolded.
+
+Only the wall behind the selected face is cut. A round wall can be cut with straight lines.
+
+#### Corner {#sheetCornerButton sheet.corner icon=sheet-corner}
+
+Closes the open corner between two walls by lengthening them until they meet.
+
+Select the narrow end face of each wall. The walls can meet at an angle, or one can go over the end of the other. Only the flat part of a wall grows, not its bend.
+
+#### Punch {#sheetPunchButton sheet.punch icon=sheet-punch}
+
+Punches holes or dimples into a flat face, one at each point of a sketch.
+
+Place points with the Point tool in a sketch on the face. The shapes are round, a rectangle, a slot, and a dimple, which raises the sheet and leaves it whole. The length of a rectangle or slot runs along the horizontal axis of the sketch.
+
+#### Unfold {#sheetUnfoldButton sheet.unfold icon=sheet-unfold}
+
+Lays bends of a sheet flat, so that you can cut holes and slots across them.
+
+Select the flat face that stays in place, then the round faces of the bends to unfold. Without bends, all of them are unfolded. Change the flat sheet, then click **Refold**.
+
+#### Refold {#sheetRefoldButton sheet.refold icon=sheet-refold}
+
+Folds the bends again that Unfold laid flat, with everything you changed in between.
+
+Do not add another flange across an unfolded bend, and do not move the body before you refold it.
 
 #### Flat Pattern {#flatPatternButton icon=flat-pattern}
 
-Shows the unfolded size of a sheet metal part and the values of its bend.
+Unfolds a sheet metal part and shows its size, its outline and a table of its bends.
+
+Dashed lines are bends that go up, lines with dots are bends that go down. Select a row of the table to see that bend in the drawing. The thin line around a hole is the wide end of a countersink.
+
+It works on every body that is a sheet of one thickness with plain bends, also an imported one. For a part that was not made as sheet metal, SPARK3D uses a K-factor of 0.44.
 
 #### Export DXF {#flatPatternDxfButton icon=export-dxf}
 
 Saves the flat pattern at full size as a DXF file for a cutting machine.
 
+The file has the layers OUTLINE, BEND_UP, BEND_DOWN and FORM. FORM holds the wide ends of countersinks and the borders of raised shapes.
+
 ## Simulate tab {#simulate}
 
-#### Mesh {#meshButton icon=mesh}
+This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer, with CalculiX for bodies and OpenFOAM for flows.
 
-Divides a body into small elements and saves them for a simulation program.
+To check a part:
 
-Set the element size, then choose an INP file for CalculiX or an MSH file for OpenFOAM. SPARK3D cannot run the simulation yet.
+1. Click **New Study**, choose the body and what you want to know.
+2. Check the material with **Study Material**.
+3. Click **Fixed** and pick the faces that hold the part.
+4. Click **Force** or another load and pick the faces it acts on.
+5. Click **Simulate**. The colors show the result, with red for the highest stress.
 
-#### Stress Field {#stressFieldButton icon=stress}
+![A bracket held at its foot and pushed at the top. Colors show the stress, with red in the fillet, and a scale at the left gives the values.](images/stress-result.png)
 
-Will show the stresses from a simulation in color. It is not available yet, because SPARK3D cannot load results.
+While the tab is open, green marks show the supports, orange marks the loads, red and blue marks the heat, and blue arrows a flow. The studies are also in the model browser: double-click a load to change it, right-click it for more, and press **Delete** to remove it. Undo and Redo work on the studies while the tab is open.
+
+Studies are saved in the document. Results are not, so click **Simulate** again after you open it. When the model or the study changes, the old results are marked as out of date.
+
+A simulation is only as good as its loads and supports. Check important parts with a second method or a test. The calculation assumes that the part bends only a little and does not yield, so stresses above the yield strength are not exact.
+
+#### New Study {#newStudyButton icon=new-study}
+
+Starts a study of one body. Choose what to find out:
+
+- **Stress**: How the body bends under steady loads, and where the stress is highest.
+- **Vibration**: The frequencies at which the body shakes by itself. Loads are not needed.
+- **Buckling**: How much larger the loads can get before a slender body gives way. A factor below 1 means that it buckles under the loads you entered.
+- **Heat**: The temperatures after they have settled.
+- **Heat and stress**: The temperatures, and the stress that they cause together with the loads.
+- **Flow**: The speed and pressure of a gas or a liquid that flows steadily around the body or through it. This needs OpenFOAM, see below.
+
+SPARK3D comes with the program for all studies but the ones of flows. For those, install the free program OpenFOAM once:
+
+- **Windows**: Download the Windows package from [openfoam.com](https://www.openfoam.com/download/install-binary-windows-mingw.php). Start it as administrator and let it install Microsoft MPI too. Keep the folder that it suggests.
+- **Linux**: Install the package `openfoam` of your distribution.
+
+The list beside the button switches between the studies of the document.
+
+#### Edit Study {#editStudyButton icon=study-settings}
+
+Changes the name, the kind or the body of the study. After you choose another body, pick the faces of the loads and supports again.
+
+#### Copy Study {#copyStudyButton icon=copy-study}
+
+Makes a second study with the same material, loads and supports, for example to compare two loads.
+
+#### Delete Study {#deleteStudyButton icon=delete-study}
+
+Removes the study from the document. Undo brings it back.
+
+#### Study Material {#studyMaterialButton icon=study-material}
+
+Sets how stiff, strong and heavy the body is, and how it carries heat.
+
+A new study takes the [material of the document](#materialChoice). If none was chosen yet, it takes mild steel.
+
+Choose another one from the list, or click in the field and type a part of its name. The list has your own materials and all of the [Materials](#materialsButton) window. **My own values** takes the numbers from a data sheet.
+
+Some values are not known for every material. Those fields stay open, so that you can type them. SPARK3D says so if a study needs a value that is missing: stiffness for stress, vibration and buckling, heat conduction for temperatures, and growth for thermal stress.
+
+The strength of materials that break before they yield, such as glass and gray cast iron, is their tensile strength.
+
+The values are typical ones. The real strength depends on the exact alloy and its treatment. Wood, timber and composites are calculated as equally stiff in all directions, with the stiffness along the grain, so check them with care.
+
+#### Fixed {#fixedSupportButton icon=support-fixed}
+
+Holds faces so that they cannot move at all, as a weld or a firm clamp does.
+
+#### Frictionless {#frictionlessSupportButton icon=support-frictionless}
+
+Lets faces slide, but not lift off or sink in, as on a smooth table. It also works for the cut face of a symmetric part.
+
+#### Pin {#pinSupportButton icon=support-pin}
+
+Holds a round face as a pin or a bearing does. Choose whether it holds the face across the axis, along the axis, and against turning.
+
+#### Displacement {#displacementSupportButton icon=support-displacement}
+
+Moves faces by a distance along X, Y or Z. Directions that are not ticked stay free. A distance of 0 holds the faces in that direction.
+
+#### Force {#forceLoadButton icon=load-force}
+
+Pushes or pulls on faces. The size is the total of all the faces, in newtons. The weight of 1 kg is about 9.81 N.
+
+Choose the direction: against the face, along an axis, or your own. A negative size turns the force around.
+
+![The Force panel over the 3D view, with fields for the faces, the size and the direction. Arrows show the force on the top of the bracket.](images/force-panel.png)
+
+#### Pressure {#pressureLoadButton icon=load-pressure}
+
+Presses against faces, as a gas or a liquid does. 1 MPa is 10 bar. A negative size pulls.
+
+#### Bearing Load {#bearingLoadButton icon=load-bearing}
+
+Pushes on the wall of a hole or on a shaft, as the other part does: strongest in the middle, and only on the side that is pressed.
+
+#### Moment {#momentLoadButton icon=load-moment}
+
+Twists faces around an axis, in newton meters. For round faces, the axis is the one of the face.
+
+#### Gravity {#gravityLoadButton icon=load-gravity}
+
+Adds the weight of the body itself. The size is the acceleration, so 9.81 m/s² is the earth, and larger numbers stand for shocks.
+
+#### Spin {#spinLoadButton icon=load-spin}
+
+Turns the whole body around the axis of a round face. The speed pulls the material outward.
+
+#### Warming {#warmingLoadButton icon=load-warming}
+
+Warms the whole body evenly, so that it grows. A negative number cools it. Where supports stop the growth, stress builds up.
+
+#### Temperature {#temperatureLoadButton icon=heat-temperature}
+
+Keeps faces at a temperature. For heat studies.
+
+#### Heat Flow {#heatFlowLoadButton icon=heat-flow}
+
+Sends heat into faces, in watts for all the faces together. A negative number takes heat out.
+
+#### Convection {#convectionLoadButton icon=heat-convection}
+
+Cools or warms faces with the air or liquid around them.
+
+Type its temperature and how well it carries heat away: about 5 to 25 W/(m²K) for still air, and up to 200 for a fan.
+
+#### Heat Source {#heatSourceLoadButton icon=heat-source}
+
+Makes heat evenly inside the whole body, as electric current does. The size is the total in watts.
+
+#### Wind {#windButton icon=flow-wind}
+
+Lets a gas or a liquid flow around the body. For flow studies.
+
+Type the speed far away from the body, and the direction that the fluid flows to. SPARK3D adds the space around the body by itself. The report gives the force on the body and its drag coefficient.
+
+![Lines show the air that flows around a bracket, colored by speed: green where it is slow behind the bracket, red where it is fast beside it. A scale at the left gives the speeds.](images/flow-lines.png)
+
+To find how air flows through a body instead, leave out the wind and give each hole a speed, a volume or a pressure.
+
+#### Flow Speed {#flowSpeedButton icon=flow-speed}
+
+Sets how fast the fluid comes in through a hole, in m/s. A negative size lets it out.
+
+Pick the flat face around the hole. SPARK3D closes the hole there and fills the space inside with the fluid. If the faces have no holes, the body itself is taken as the fluid.
+
+#### Flow Volume {#flowVolumeButton icon=flow-volume}
+
+Sets how much fluid comes in through a hole, in liters per minute. A negative size lets it out.
+
+Pick the flat face around the hole. When it has several holes, the volume is the total of all.
+
+#### Flow Pressure {#flowPressureButton icon=flow-pressure}
+
+Sets the pressure at a hole, compared with the surroundings, in kPa. 0 is an open end.
+
+A flow through a body needs at least one, so that the fluid can come in or leave there. 100 kPa is 1 bar.
+
+#### Fluid {#fluidButton icon=flow-fluid}
+
+Chooses the gas or liquid of a flow study, such as air, water or oil.
+
+Choose **My own values** to type the density and the viscosity from a data sheet.
+
+#### Mesh Settings {#meshSettingsButton icon=mesh-settings}
+
+Sets the size of the small elements that the body is divided into.
+
+SPARK3D chooses one that fits the body. Smaller elements give more exact results and take longer.
+
+To see whether the elements are small enough, halve their size and simulate again. When the result hardly changes, they are.
+
+#### Local Size {#localSizeButton icon=mesh-local}
+
+Uses smaller elements on some faces, for example on a fillet where the stress is highest. Flow studies choose small elements at the walls by themselves.
+
+#### Simulate {#solveButton icon=simulate}
+
+Calculates the study. It takes from seconds to minutes, and **Cancel** stops it.
+
+If something is missing, such as a support that stops the body from sliding away, a message says what.
+
+#### Show Results {#showResultsButton icon=results-show}
+
+Switches between the results and the model with its loads.
+
+The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
+
+For a flow, the lists choose the speed or the pressure, and where it is shown: as **Flow lines** that follow the fluid, on the **Walls**, or on a **Cut** through the fluid. The slider moves the cut.
+
+Flows are steady and at most about 100 m/s fast in a gas. Behind a blunt body, a real flow often swings back and forth, and SPARK3D then shows a message. Drag and pressure loss are usually off by some percent, and more in narrow or short passages, so use them to compare shapes.
+
+#### Animate {#animateButton icon=results-animate}
+
+Moves the body back and forth, to show how it bends or vibrates.
+
+#### Min and Max {#extremesButton icon=results-extremes}
+
+Marks the places with the lowest and the highest value.
+
+At a sharp inner corner or at the edge of a fixed face, the stress keeps rising as the elements get smaller. That is a limit of the method. Add the fillet that the real part has.
+
+#### Mesh Lines {#meshLinesButton icon=results-mesh}
+
+Draws the edges of the elements on the result.
+
+#### Report {#reportButton icon=study-report}
+
+Saves the study with its material, loads, supports, results and pictures, as a web page or a PDF file.
+
+#### Export Mesh {#meshButton icon=mesh}
+
+Divides a body into small elements and saves them for another simulation program.
+
+Set the element size, then choose an INP file for CalculiX or an MSH file for OpenFOAM.
 
 ## Electronics tab {#electronics}
 
@@ -1550,6 +2009,82 @@ Saves the sheet as a DXF file for other CAD programs, in millimeters.
 
 Lines, circles and texts stay what they are. Dimensions become lines and texts. With several sheets, it saves the one that is shown.
 
+## Render tab {#render}
+
+This tab makes photorealistic pictures of the model. While it is open, the picture takes the place of the 3D view. It is grainy at first and gets clearer by itself. Nothing you change here changes the model.
+
+![The Render tab with a steel flange on a red base. The materials are listed at the right, and the line below the picture shows how far it is.](images/render-tab.png)
+
+| To do this | Do this |
+| --- | --- |
+| Turn the camera | Drag with the left mouse button |
+| Move the picture | Drag with the middle or the right mouse button |
+| Zoom | Roll the mouse wheel |
+| See everything | Press **Home** |
+| Select a body for its material | Click it. Click beside the model to select all bodies |
+| Take back a change | Press **Ctrl+Z** |
+
+A quick start: choose a material for each body, choose a light under **Lighting**, then click **Save Picture**. The document keeps these settings.
+
+#### Materials {#renderMaterialsButton icon=render-materials}
+
+Gives bodies and faces the look of metal, plastic, paint, wood, stone, glass and more.
+
+1. Click a body in the picture, or none to change all bodies. For one face, switch on **Click selects single faces** first.
+2. Click a material in the list. **As in the model** goes back to the appearance that the body has in the other tabs.
+
+**Add Material Folder** makes a material from pictures of a real surface. Sites such as [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com/textures) offer them for free. Download one as JPG or PNG, unpack it into its own folder and choose that folder. **Picture width** sets how large the pattern is on the model.
+
+These materials only affect the picture. The physical material with its density is in the quick access bar.
+
+#### Lighting {#renderLightingButton icon=render-lighting}
+
+Chooses where the light comes from: a studio, the sun and sky, or a photo of a real place.
+
+| Light | Good for |
+| --- | --- |
+| Soft studio | Most parts |
+| Light tent | Shiny parts, with hardly any shadows |
+| Dark studio | Bright lines along edges, for metal and dark parts |
+| Warm room | Furniture and household items |
+| Sun and sky | Clear shadows. **Sun height** sets the time of day |
+| Overcast | Even daylight |
+| Photo of surroundings | Reflections of a real place. See Open Surroundings |
+
+**Turn** moves the lights around the model. With **Lights follow the camera**, they keep their place beside you when you turn the view.
+
+#### Open Surroundings {#renderPhotoButton icon=render-surroundings}
+
+Lights the model with a photo of all directions around a place, so that it reflects that place.
+
+It opens files that end in `.hdr`. [Poly Haven](https://polyhaven.com/hdris) and [ambientCG](https://ambientcg.com) offer them for free. A width of 2K is enough for reflections, and 4K looks better as a background. To see the place behind the model, set **Background** to **Surroundings**.
+
+Keep the photo in the folder of the document. A document only remembers photos and material folders that are beside it.
+
+#### Background {#renderBackgroundButton icon=render-background}
+
+Sets the floor below the model and what is behind it.
+
+**Ground** can be a floor of any material, **Shadow only**, or **None**. The floor lies at the lowest point of the model.
+
+**Background** can be two colors that blend from top to bottom, the **Surroundings**, or **Transparent**. A transparent picture with the ground set to **Shadow only** fits on any page.
+
+#### Camera {#renderCameraButton icon=render-camera}
+
+Sets the view angle, the depth blur, the brightness and the colors of the picture.
+
+- **View angle**: a small one looks like a telephoto lens, a large one makes the model look big and close.
+- **Depth blur**: a small f-number blurs what is in front of and behind the center of the view.
+- **Exposure**: makes the whole picture lighter or darker.
+- **Colors**: **Natural colors** keeps the colors of the materials, and **Film** adds contrast.
+- **Round edges**: lets sharp edges catch the light, as real ones do. The model stays sharp.
+
+#### Save Picture {#renderPictureButton icon=render-picture}
+
+Makes the finished picture in the size and quality you choose, and saves it as PNG or JPG.
+
+A frame around the picture shows what will be on it. **Good** is enough for most pictures. Choose **High** or **Best** when glass, depth blur or dark corners still look grainy or smeared. A large picture can take many minutes, and **Cancel** stops it. A transparent background needs PNG.
+
 ## Presentation tab {#presentation}
 
 This tab makes assembly instructions with one step for each body. The exported files list the steps in the order in which the bodies were made, not in the order that Storyboard proposes.
@@ -1561,6 +2096,23 @@ Proposes an order in which the parts can be put together without colliding.
 #### MBOM / BOP {#mbomButton icon=process-plan}
 
 Lists the parts to make and the assembly steps. MBOM is the manufacturing bill of materials and BOP the bill of process.
+
+#### Animation {#animationButton icon=animation}
+
+Moves the model over time, and saves that as a video.
+
+1. Turn and zoom the 3D view to how the animation should begin, then click **Animation**.
+2. Each row of the table changes one thing, from one value to another and between two times. The list in the first column has the view, every parameter, and the joints of an assembly that can turn or slide. Click **Add** for more rows. Rows can run at the same time or after each other.
+3. Click **Play** to see it, or drag the slider.
+4. Choose a size and click **Save Video**. For single pictures, choose **Numbered pictures** as the file type.
+5. Click **OK** to keep the animation in the document. **Cancel** drops the changes.
+
+- **Turn the model** goes around the upright axis. 360° is one full turn, and a negative number turns the other way.
+- **Exploded view** moves the parts apart, from 0 % where they are together to 100 % where [Exploded View](#explodeButton) puts them. From 100 to 0 it shows how they go together.
+- **Zoom** 2 is twice as large as at the beginning.
+- With **Gentle**, a motion starts and stops slowly.
+- The part itself does not change. Parameters and joints get their own values back afterwards.
+- The video is an AVI file (Motion JPEG) with 30 pictures for each second, without sound. Such files are large. A video program can turn them into MP4.
 
 #### Export HTML {#exportHtmlButton icon=export-html}
 
@@ -1649,7 +2201,7 @@ A mesh can be shown, measured as a whole, moved, scaled and exported. Drawings l
 | A drawing for another CAD program | **Drawing** tab, **Export DXF** | DXF |
 | A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
 | Assembly instructions | **Presentation** tab, **Export HTML** or **Export PDF** | HTML or PDF |
-| A mesh for simulation | **Simulate** tab, **Mesh** | INP for CalculiX, MSH for OpenFOAM |
+| A mesh for simulation | **Simulate** tab, **Export Mesh** | INP for CalculiX, MSH for OpenFOAM |
 
 Exports contain every body in the document, except a flat pattern or a mesh, which is made from one body.
 
@@ -1740,7 +2292,7 @@ Holds the [patterns and mirror](#pattern), and the commands that change whole bo
 
 #### Tools {#tablet.tools icon=tools}
 
-Holds the main modeling commands, such as Extrude, Revolve and Hole.
+Holds the main modeling commands, such as Extrude, Revolve and Hole, and **Find Features** for imported parts.
 
 #### More {#tablet.more icon=more}
 
@@ -1796,7 +2348,7 @@ Sets how far the plane of the section view is from its start. Tap it to type a n
 
 #### Visualize {#tablet.visualize icon=appearance}
 
-Sets whether edges are shown, the material and the light.
+Sets whether edges are shown, the finish of the model and the light.
 
 #### Show or hide a body {#tablet.toggle_body tablet.hide icon=hide}
 
@@ -1874,7 +2426,8 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | Shell reports an invalid shape | Use a thinner wall, or move the holes apart. Walls must be thinner than half the gap between two holes |
 | A feature has a warning sign | Point at it to see the reason, then double-click it and pick its faces or edges again, or undo the last change |
 | New features appear in the middle of the history | Right-click **End of Part** and choose **Move to the End** |
-| “This part already has a flange or hem” | Delete the first one, or make a separate sheet |
+| “Pick a straight edge where the sheet ends” | A fold needs a straight edge between the large face of a sheet and its narrow side. An edge that already has a fold does not work |
+| “Part of the body is not a sheet of the same thickness” | Remove what is not sheet metal, such as a block or a rib, before you unfold the part |
 | “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update SPARK3D |
 
 ## What SPARK3D cannot do yet {#limits}
@@ -1885,8 +2438,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Show work planes, axes and points in the 3D view.
 - Turn the facets of a mesh back into round faces, or close gaps in a mesh.
 - Import colors and textures, or read compressed glTF files.
-- Add more than one flange or hem to a sheet metal part.
 - Add center lines by hand, or put a shaded view on a drawing.
-- Run a simulation or show stress results. It can only export a mesh.
 - Model the threads of bolts, or make bolts in inch sizes in a bolted joint.
+- Simulate how air or water flows, several bodies that touch each other, or large bending. The tablet cannot simulate yet.
 - Undo a change after you open or start another document.

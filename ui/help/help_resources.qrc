@@ -4,10 +4,15 @@
         <file alias="images/desktop-window.png">manual/images/desktop-window.png</file>
         <file alias="images/extrude-panel.png">manual/images/extrude-panel.png</file>
         <file alias="images/finished-part.png">manual/images/finished-part.png</file>
+        <file alias="images/force-panel.png">manual/images/force-panel.png</file>
         <file alias="images/history-rolled-back.png">manual/images/history-rolled-back.png</file>
         <file alias="images/marking-menu.png">manual/images/marking-menu.png</file>
+        <file alias="images/render-tab.png">manual/images/render-tab.png</file>
         <file alias="images/sheet-metal.png">manual/images/sheet-metal.png</file>
+        <file alias="images/materials.png">manual/images/materials.png</file>
         <file alias="images/sketch.png">manual/images/sketch.png</file>
+        <file alias="images/stress-result.png">manual/images/stress-result.png</file>
+        <file alias="images/flow-lines.png">manual/images/flow-lines.png</file>
         <file alias="images/tablet-mode.png">manual/images/tablet-mode.png</file>
     </qresource>
 </RCC>

@@ -1,3 +1,4 @@
+#include "picked_file.hpp"
 #include "spark3d/document/cut_list.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
@@ -85,6 +86,7 @@ void DesktopWorkspace::OnShowCutList() {
             return;
         }
         QSaveFile file(path);
+        file.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
         const auto text = QByteArray::fromStdString(document::CutListCsv(rows, activeMaterialDensityKgM3_));
         if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size() || !file.commit()) {
             QMessageBox::warning(&dialog, tr("Save Cut List"), tr("The file could not be written: %1").arg(file.errorString()));

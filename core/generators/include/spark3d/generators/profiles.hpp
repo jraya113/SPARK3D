@@ -23,8 +23,24 @@ enum class ProfileFamily {
     WideFlangeUs,
     SquareTubeUs,
     AngleUs,
+    Hem,
+    Ipn, // Beams and channels from here on may have sloped flanges.
+    Upn,
+    UnequalAngle,
+    Tee,
+    StandardBeamUs,
+    ChannelUs,
+    MiscChannelUs,
+    BearingPileUs,
+    TeeUs, // Cut from a W beam
+    UnequalAngleUs,
+    RectangularTubeUs,
+    PipeUs,
+    FlatBarUs,
+    RoundBarUs,
+    SquareBarUs,
 };
-inline constexpr int kProfileFamilies = 14;
+inline constexpr int kProfileFamilies = 30;
 
 /// Sizes in mm. What a family has no use for is 0.
 struct ProfileSize {
@@ -34,6 +50,7 @@ struct ProfileSize {
     double web = 0.0;    // Thickness of the web, or the wall of a tube or angle
     double flange = 0.0; // Thickness of the flanges
     double root = 0.0;   // Radius between web and flange, or the outer corner of a tube
+    double toe = 0.0;    // Radius at the tips of sloped flanges
 };
 
 [[nodiscard]] std::string ProfileFamilyName(ProfileFamily family);

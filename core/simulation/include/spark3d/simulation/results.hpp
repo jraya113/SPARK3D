@@ -2,11 +2,13 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/meshing/volume_mesh.hpp"
+#include "spark3d/simulation/flow_results.hpp"
 #include "spark3d/simulation/study.hpp"
 
 #include <array>
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,6 +47,8 @@ enum class Quantity {
     Safety, // Yield strength divided by the von Mises stress, at most kMaxSafety
     Temperature,
     HeatFlux,
+    FlowSpeed,
+    FlowPressure,
 };
 inline constexpr double kMaxSafety = 15.0;
 
@@ -66,6 +70,8 @@ struct StudyResult {
     double massKg = 0.0;
     double seconds = 0.0;
     std::vector<std::string> warnings;
+    /// Flow studies only. They have one step without values, and `mesh` is empty.
+    std::optional<FlowResult> flow;
 };
 
 /// What the results of this step can show, the most useful one first.
@@ -82,6 +88,13 @@ struct Range {
     Extreme high;
 };
 [[nodiscard]] Range RangeOf(const std::vector<double>& values);
+
+/// How hard the wind pushes the body along, for a flow around it.
+struct Drag {
+    double force = 0.0;       // N
+    double coefficient = 0.0; // For the area that the wind sees
+};
+[[nodiscard]] std::optional<Drag> DragOf(const StudyResult& result);
 
 /// How much to enlarge the displacements so that they can be seen.
 [[nodiscard]] double SuggestedScale(const StudyResult& result, std::size_t step);

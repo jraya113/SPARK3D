@@ -1,0 +1,351 @@
+#include "desktop_test_fixture.hpp"
+
+#include "spark3d/simulation/run_study.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
+
+#include <QLineEdit>
+#include <QSlider>
+#include <QTabWidget>
+
+namespace {
+
+class DesktopSimulationTest : public DesktopWorkspaceTest {
+protected:
+    DesktopSimulationTest() {
+        workspace.resize(1400, 900);
+        body = AddBox(100, 10, 10);
+        OpenTab(QStringLiteral("Simulate"));
+    }
+
+    void OpenTab(const QString& name) {
+        auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+        for (int i = 0; i < ribbon->count(); ++i) {
+            if (ribbon->tabText(i) == name) {
+                ribbon->setCurrentIndex(i);
+                return;
+            }
+        }
+        FAIL() << name.toStdString();
+    }
+
+    QToolButton& Button(const char* name) { return *workspace.findChild<QToolButton*>(QString::fromLatin1(name)); }
+    QComboBox& Choice(const char* name) { return *workspace.findChild<QComboBox*>(QString::fromLatin1(name)); }
+
+    /// Clicks a button with these faces selected, as a user who picks them first.
+    void AddOn(const QString& button, const std::string& face, const std::map<QString, double>& values = {}) {
+        Select(face);
+        ClickAndAccept(button, values);
+        EXPECT_TRUE(Error().empty()) << button.toStdString() << ": " << Error();
+    }
+
+    /// A bar that is held at one end and pushed down with 100 N at the other.
+    void MakeBar() {
+        ClickAndAccept(QStringLiteral("newStudyButton"));
+        AddOn(QStringLiteral("fixedSupportButton"), Face(body, {-1, 0, 0}));
+        AddOn(QStringLiteral("forceLoadButton"), Face(body, {1, 0, 0}), {{"magnitude", 100.0}, {"direction", 6}});
+    }
+
+    std::string body;
+};
+
+TEST_F(DesktopSimulationTest, StudyShowsItsPartsInTheBrowser) {
+    MakeBar();
+    auto* study = Row("Study 1");
+    ASSERT_NE(study, nullptr);
+    ASSERT_EQ(study->childCount(), 3);
+    EXPECT_EQ(study->child(1)->text(0), "Fixed 1");
+    EXPECT_EQ(study->child(2)->text(0), "Force 1");
+    EXPECT_TRUE(study->child(2)->toolTip(0).contains("100 N")) << study->child(2)->toolTip(0).toStdString();
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_FALSE(study->child(i)->icon(0).isNull()) << i;
+    }
+}
+
+TEST_F(DesktopSimulationTest, ALoadStartsAStudyWhenThereIsNone) {
+    Select(Face(body, up));
+    // The panel of the study comes first, then the one of the load.
+    QTimer::singleShot(0, [&]() {
+        auto* study = OpenDialog();
+        ASSERT_NE(study, nullptr);
+        ASSERT_NE(study->findChild<QComboBox*>(QStringLiteral("studyKind")), nullptr);
+        QTimer::singleShot(0, [&]() {
+            auto* load = OpenDialog();
+            ASSERT_NE(load, nullptr);
+            EXPECT_NE(load->findChild<QDoubleSpinBox*>(QStringLiteral("magnitude")), nullptr);
+            load->reject();
+        });
+        study->accept();
+    });
+    Click(QStringLiteral("pressureLoadButton"));
+    EXPECT_NE(Row("Study 1"), nullptr);
+    EXPECT_EQ(Row("Pressure 1"), nullptr);
+}
+
+TEST_F(DesktopSimulationTest, EachKindOfStudyOffersItsLoads) {
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 3}});
+    EXPECT_TRUE(Button("temperatureLoadButton").isEnabled());
+    EXPECT_FALSE(Button("forceLoadButton").isEnabled());
+    EXPECT_FALSE(Button("fixedSupportButton").isEnabled());
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    EXPECT_FALSE(Button("temperatureLoadButton").isEnabled());
+    EXPECT_TRUE(Button("forceLoadButton").isEnabled());
+    EXPECT_EQ(Choice("studyChoice").count(), 2);
+    EXPECT_EQ(Choice("studyChoice").currentText(), "Study 2");
+}
+
+TEST_F(DesktopSimulationTest, PanelsRefuseWhatCannotWork) {
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    Select(Face(body, up));
+    ClickAndAccept(QStringLiteral("forceLoadButton"), {{"magnitude", 0.0}});
+    EXPECT_EQ(Error(), "Enter a size other than 0.");
+    Select(Face(body, up));
+    ClickAndAccept(QStringLiteral("pinSupportButton"));
+    EXPECT_NE(Error().find("round faces"), std::string::npos) << Error();
+    Select(Face(body, up));
+    ClickAndAccept(QStringLiteral("displacementSupportButton"));
+    EXPECT_NE(Error().find("at least one axis"), std::string::npos) << Error();
+    EXPECT_EQ(Row("Study 1")->childCount(), 1);
+}
+
+TEST_F(DesktopSimulationTest, SaysWhatIsMissing) {
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    Click(QStringLiteral("solveButton"));
+    EXPECT_FALSE(Error().empty());
+    EXPECT_FALSE(Button("showResultsButton").isEnabled());
+}
+
+TEST_F(DesktopSimulationTest, UndoWorksOnTheStudiesWhileTheTabIsOpen) {
+    MakeBar();
+    Run("edit.undo");
+    EXPECT_EQ(Row("Force 1"), nullptr);
+    EXPECT_NE(Row("Fixed 1"), nullptr);
+    Run("edit.redo");
+    EXPECT_NE(Row("Force 1"), nullptr);
+    EXPECT_EQ(session.ListFeatures().size(), 1U);
+    OpenTab(QStringLiteral("3D Model"));
+    Run("edit.undo");
+    EXPECT_TRUE(session.ListFeatures().empty());
+    EXPECT_NE(Row("Force 1"), nullptr); // Kept, with a warning that its face is gone
+}
+
+TEST_F(DesktopSimulationTest, CopyAndDelete) {
+    MakeBar();
+    Click(QStringLiteral("copyStudyButton"));
+    ASSERT_NE(Row("Study 2"), nullptr);
+    EXPECT_EQ(Row("Study 2")->childCount(), 3);
+    Click(QStringLiteral("deleteStudyButton"));
+    EXPECT_EQ(Row("Study 2"), nullptr);
+    EXPECT_NE(Row("Study 1"), nullptr);
+}
+
+TEST_F(DesktopSimulationTest, StudiesAreSavedInTheDocument) {
+    MakeBar();
+    const QString path = folder.filePath(QStringLiteral("bar.spark3d"));
+    PickFile(path);
+    Run("file.save");
+    ASSERT_TRUE(QFile::exists(path)) << status << Error();
+    EXPECT_FALSE(workspace.IsModified());
+    ClickAndAccept(QStringLiteral("meshSettingsButton"), {{"automaticSize", 0}, {"elementSize", 4.0}});
+    EXPECT_TRUE(workspace.IsModified());
+    Run("edit.undo");
+    EXPECT_FALSE(workspace.IsModified());
+
+    DocumentSession otherSession;
+    DesktopWorkspace other{otherSession};
+    ASSERT_TRUE(other.OpenFile(path));
+    const auto* browser = other.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"));
+    EXPECT_EQ(browser->findItems(QStringLiteral("Force 1"), Qt::MatchExactly | Qt::MatchRecursive).size(), 1);
+    EXPECT_FALSE(other.IsModified());
+}
+
+TEST_F(DesktopSimulationTest, MaterialFromTheListOrFromADataSheet) {
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    EXPECT_NE(Row("Steel, Mild (A36)"), nullptr) << "a document without a material starts with steel";
+    int own = 0;
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        EXPECT_EQ(choice->currentText(), "Steel, Mild (A36)");
+        own = choice->count() - 1;
+        EXPECT_GT(own, 600);
+        choice->setEditText(QStringLiteral("no such material"));
+        panel.accept();
+        EXPECT_EQ(panel.result(), 0) << "still open";
+        choice->setEditText(QStringLiteral("aluminum 6061-t6"));
+        panel.accept();
+    });
+    EXPECT_NE(Row("Aluminum 6061-T6"), nullptr);
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"))->setCurrentIndex(own);
+        panel.findChild<QLineEdit*>(QStringLiteral("materialName"))->setText(QStringLiteral("Test Alloy"));
+        Accept(panel, {{"youngModulus", 123456.0}});
+    });
+    EXPECT_NE(Row("Test Alloy"), nullptr);
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"))->currentIndex(), own);
+        EXPECT_DOUBLE_EQ(panel.findChild<QDoubleSpinBox*>(QStringLiteral("youngModulus"))->value(), 123456.0);
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopSimulationTest, ValuesThatTheLibraryLacksCanBeTyped) {
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("youngModulus"))->isEnabled());
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("conductivity"))->isEnabled());
+        Accept(panel, {{"conductivity", 50.0}});
+    });
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"))->currentText(), "Steel, Mild (A36)");
+        EXPECT_DOUBLE_EQ(panel.findChild<QDoubleSpinBox*>(QStringLiteral("conductivity"))->value(), 50.0);
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopSimulationTest, FlowStudyHasAFluidAndItsOwnConditions) {
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 5}});
+    EXPECT_FALSE(Button("forceLoadButton").isEnabled());
+    EXPECT_FALSE(Button("fixedSupportButton").isEnabled());
+    EXPECT_FALSE(Button("studyMaterialButton").isEnabled());
+    EXPECT_FALSE(Button("localSizeButton").isEnabled());
+    EXPECT_NE(Row("Air"), nullptr);
+    ClickAndAccept(QStringLiteral("fluidButton"), {{"fluid", 1}});
+    EXPECT_NE(Row("Water"), nullptr);
+    const int own = static_cast<int>(spark3d::simulation::FluidLibrary().size());
+    ClickAndAccept(QStringLiteral("fluidButton"), {{"fluid", own}, {"viscosity", 0.0}});
+    EXPECT_NE(Error().find("greater than 0"), std::string::npos) << Error();
+
+    ClickAndAccept(QStringLiteral("windButton"), {{"magnitude", -3.0}});
+    EXPECT_EQ(Error(), "The size must be greater than 0.");
+    AddOn(QStringLiteral("flowPressureButton"), Face(body, {-1, 0, 0}), {{"magnitude", 0.0}}); // An open end
+    ASSERT_NE(Row("Flow Pressure 1"), nullptr);
+    EXPECT_FALSE(Row("Flow Pressure 1")->icon(0).isNull());
+    Click(QStringLiteral("solveButton"));
+    EXPECT_FALSE(Error().empty()); // Nothing moves the fluid.
+
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    EXPECT_FALSE(Button("fluidButton").isEnabled());
+    EXPECT_FALSE(Button("windButton").isEnabled());
+}
+
+/// Tests that run CalculiX and draw what it finds.
+class DesktopSolveTest : public DesktopSimulationTest {
+protected:
+    void SetUp() override {
+        if (!spark3d::simulation::SolverIsInstalled()) {
+            GTEST_SKIP() << "CalculiX is not installed";
+        }
+        view = new spark3d::viewport::ViewportWidget;
+        workspace.AttachViewport(view);
+        workspace.show();
+    }
+
+    spark3d::viewport::ViewportWidget* view = nullptr; // Owned by the workspace
+};
+
+TEST_F(DesktopSolveTest, ShowsTheResultOnTheModel) {
+    MakeBar();
+    EXPECT_FALSE(view->HasResult());
+    Click(QStringLiteral("solveButton"));
+    ASSERT_TRUE(Error().empty()) << Error();
+    EXPECT_TRUE(view->HasResult());
+    EXPECT_EQ(Choice("resultChoice").currentText(), "Von Mises stress");
+    EXPECT_NE(Row("Results"), nullptr);
+
+    Button("showResultsButton").click();
+    EXPECT_FALSE(view->HasResult());
+    Button("showResultsButton").click();
+    EXPECT_TRUE(view->HasResult());
+    OpenTab(QStringLiteral("3D Model"));
+    EXPECT_FALSE(view->HasResult());
+    OpenTab(QStringLiteral("Simulate"));
+    EXPECT_TRUE(view->HasResult());
+}
+
+TEST_F(DesktopSolveTest, ChangesMakeTheResultOutOfDate) {
+    MakeBar();
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    AddOn(QStringLiteral("pressureLoadButton"), Face(body, up));
+    EXPECT_NE(Row("Results (out of date)"), nullptr);
+    Run("edit.undo");
+    EXPECT_NE(Row("Results"), nullptr);
+
+    // A changed body no longer has the shape that the colors belong to.
+    AddOn(QStringLiteral("filletButton"), session.ListEdges(body).front().id, {{"radius", 1.0}});
+    EXPECT_NE(Row("Results (out of date)"), nullptr);
+    EXPECT_FALSE(view->HasResult());
+}
+
+TEST_F(DesktopSolveTest, VibrationOffersItsShapes) {
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 1}});
+    AddOn(QStringLiteral("fixedSupportButton"), Face(body, {-1, 0, 0}));
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    EXPECT_EQ(Choice("resultStepChoice").count(), 6);
+    EXPECT_TRUE(Choice("resultStepChoice").currentText().contains("Hz"));
+    Button("animateButton").click();
+    QTest::qWait(200);
+    EXPECT_TRUE(view->HasResult());
+    Button("animateButton").click();
+}
+
+/// Tests that run OpenFOAM and draw what it finds.
+class DesktopFlowTest : public DesktopSolveTest {
+protected:
+    void SetUp() override {
+        if (!spark3d::simulation::FlowSolverIsInstalled()) {
+            GTEST_SKIP() << "OpenFOAM is not installed";
+        }
+        view = new spark3d::viewport::ViewportWidget;
+        workspace.AttachViewport(view);
+        workspace.show();
+    }
+
+    void Show(int place) {
+        auto& box = Choice("flowViewChoice");
+        box.setCurrentIndex(place);
+        emit box.activated(place);
+    }
+};
+
+TEST_F(DesktopFlowTest, ShowsTheFlowThroughABody) {
+    // The bar has no holes, so it is the fluid itself.
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 5}});
+    AddOn(QStringLiteral("flowSpeedButton"), Face(body, {-1, 0, 0}), {{"magnitude", 0.02}});
+    AddOn(QStringLiteral("flowPressureButton"), Face(body, {1, 0, 0}));
+    ClickAndAccept(QStringLiteral("meshSettingsButton"), {{"automaticSize", 0}, {"elementSize", 3.0}});
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    EXPECT_TRUE(view->HasResult());
+    EXPECT_TRUE(Choice("resultScaleChoice").isHidden());
+    EXPECT_FALSE(Choice("flowViewChoice").isHidden());
+    EXPECT_EQ(Choice("resultChoice").currentText(), "Speed");
+    Show(1); // Walls
+    EXPECT_EQ(Choice("resultChoice").currentText(), "Pressure");
+    EXPECT_TRUE(view->HasResult());
+    for (const int cut : {2, 3, 4}) {
+        Show(cut);
+        EXPECT_TRUE(view->HasResult()) << cut;
+    }
+    workspace.findChild<QSlider*>(QStringLiteral("flowCutSlider"))->setValue(20);
+    EXPECT_TRUE(view->HasResult());
+    const QByteArray page = Export(QStringLiteral("reportButton"), QStringLiteral("flow.html"));
+    EXPECT_TRUE(page.contains("Flow Speed 1"));
+    EXPECT_TRUE(page.contains("OpenFOAM"));
+}
+
+TEST_F(DesktopSolveTest, ReportIsAWebPageOrAPdf) {
+    MakeBar();
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    const QByteArray page = Export(QStringLiteral("reportButton"), QStringLiteral("report.html"));
+    EXPECT_TRUE(page.contains("Force 1"));
+    const bool pictures = !view->Picture().isNull(); // Not without a display
+    EXPECT_EQ(page.contains("data:image/png;base64,"), pictures);
+    const QByteArray pdf = Export(QStringLiteral("reportButton"), QStringLiteral("report.pdf"));
+    EXPECT_TRUE(pdf.startsWith("%PDF"));
+    EXPECT_EQ(pdf.contains("/Subtype /Image"), pictures);
+    EXPECT_TRUE(view->HasResult());
+}
+
+} // namespace

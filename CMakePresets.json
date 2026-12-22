@@ -140,6 +140,50 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "ios-base",
+      "hidden": true,
+      "inherits": "base",
+      "generator": "Xcode",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "VCPKG_OVERLAY_PORTS": "${sourceDir}/cmake/vcpkg-overlays/ports;${sourceDir}/cmake/vcpkg-overlays/ios",
+        "VCPKG_INSTALL_OPTIONS": "--allow-unsupported;--clean-after-build",
+        "CMAKE_SYSTEM_NAME": "iOS",
+        "CMAKE_CONFIGURATION_TYPES": "Release",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "17.0",
+        "CMAKE_FIND_ROOT_PATH": "$env{QT_IOS_DIR}",
+        "Qt6_DIR": "$env{QT_IOS_DIR}/lib/cmake/Qt6",
+        "QT_HOST_PATH": "$env{QT_HOST_PATH}",
+        "SPARK3D_DEFAULT_TABLET_MODE": true,
+        "SPARK3D_ENABLE_LOCAL_SOLVERS": false,
+        "SPARK3D_BUILD_TESTS": false
+      }
+    },
+    {
+      "name": "ios-device",
+      "displayName": "iPad arm64 (Xcode, Release)",
+      "inherits": "ios-base",
+      "cacheVariables": {
+        "CMAKE_OSX_SYSROOT": "iphoneos",
+        "CMAKE_OSX_ARCHITECTURES": "arm64",
+        "VCPKG_TARGET_TRIPLET": "arm64-ios-spark3d"
+      }
+    },
+    {
+      "name": "ios-simulator",
+      "displayName": "iPad simulator x86_64 (Xcode, Release)",
+      "inherits": "ios-base",
+      "cacheVariables": {
+        "CMAKE_OSX_SYSROOT": "iphonesimulator",
+        "CMAKE_OSX_ARCHITECTURES": "x86_64",
+        "VCPKG_TARGET_TRIPLET": "x64-ios-simulator-spark3d"
+      }
     }
   ],
   "buildPresets": [
@@ -174,6 +218,16 @@
     {
       "name": "android-arm64-release",
       "configurePreset": "android-arm64-release"
+    },
+    {
+      "name": "ios-device",
+      "configurePreset": "ios-device",
+      "configuration": "Release"
+    },
+    {
+      "name": "ios-simulator",
+      "configurePreset": "ios-simulator",
+      "configuration": "Release"
     }
   ],
   "testPresets": [

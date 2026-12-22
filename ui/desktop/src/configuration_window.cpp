@@ -1,6 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "file_path.hpp"
+#include "picked_file.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "theme.hpp"
@@ -342,8 +342,7 @@ void DesktopWorkspace::OnShowConfigurations() {
             if (ending == QLatin1String("spark3d")) {
                 auto state = part.ExportState();
                 state.configurations = {};
-                state.properties["material"] = activeMaterialName_.toStdString();
-                state.properties["appearance"] = activeAppearanceId_.toStdString();
+                StoreMaterial(state);
                 written = document::SaveDocument(state, file);
             }
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -375,7 +374,7 @@ void DesktopWorkspace::OnShowConfigurations() {
         if (file.isEmpty()) {
             return;
         }
-        auto found = document::ReadConfigurationSheet(ToPath(file), session_.ListFeatures());
+        auto found = document::ReadConfigurationSheet(ToPath(PickedFile(file).ReadablePath()), session_.ListFeatures());
         if (!found) {
             say(tr("%1 was not used. %2").arg(QFileInfo(file).fileName(), QString::fromStdString(found.error)));
             return;
@@ -396,8 +395,9 @@ void DesktopWorkspace::OnShowConfigurations() {
         if (files.exec() != QDialog::Accepted || files.selectedFiles().isEmpty()) {
             return;
         }
-        const auto written = document::WriteConfigurationSheet(session_.Configurations(), session_.ListFeatures(),
-                                                               ToPath(files.selectedFiles().front()));
+        const auto written = WritePickedFile(files.selectedFiles().front(), [this](const std::filesystem::path& path) {
+            return document::WriteConfigurationSheet(session_.Configurations(), session_.ListFeatures(), path);
+        });
         say(written ? QString() : QString::fromStdString(written.error));
     });
     connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);

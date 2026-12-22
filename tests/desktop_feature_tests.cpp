@@ -731,3 +731,59 @@ TEST_F(DesktopSheetTest, TheParameterWindowSavesLinksAndUnlinks) {
 }
 
 } // namespace
+
+TEST_F(DesktopFeatureTest, AFormIsAddedAndPulledIntoShape) {
+    ClickAndAccept(QStringLiteral("formButton"), {{"width", 40}, {"depth", 30}, {"height", 20}});
+    ExpectAdded(FeatureType::Freeform, 1);
+    const auto body = LastBody();
+    const double before = Volume(body);
+    EXPECT_GT(before, 8000.0);
+
+    // The selected face is still there in the panel, although the form is being edited.
+    double highest = -1.0;
+    std::string top;
+    for (const auto& face : session.ListFaces(body)) {
+        if (face.info.centroid.z > highest) {
+            highest = face.info.centroid.z;
+            top = face.id;
+        }
+    }
+    Select(top);
+    ClickAndUse(QStringLiteral("editFormButton"), [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QToolButton*>(QStringLiteral("parts"))->text(), QStringLiteral("1 item"));
+        Accept(panel, {{"outward", 10}});
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    ASSERT_EQ(session.ListFeatures().size(), 1u) << "the form is changed, not added again";
+    const double pulled = Volume(body);
+    EXPECT_GT(pulled, before + 100.0);
+
+    Edit("Form1", [&](QDialog& panel) {
+        Select(session.ListFaces(body).front().id);
+        Accept(panel, {{"action", 1}, {"outward", 15}});
+    });
+    EXPECT_GT(Volume(body), pulled + 100.0);
+    EXPECT_TRUE(session.ValidateAll());
+
+    Run("edit.undo");
+    EXPECT_NEAR(Volume(body), pulled, 1.0e-6);
+    Run("edit.undo");
+    EXPECT_NEAR(Volume(body), before, 1.0e-6);
+}
+
+TEST_F(DesktopFeatureTest, EveryFormToStartFromWorks) {
+    for (int type = 0; type < 5; ++type) {
+        ClickAndAccept(QStringLiteral("formButton"), {{"type", type}});
+        ExpectAdded(FeatureType::Freeform, static_cast<std::size_t>(type) + 1);
+    }
+    // A ring whose tube is thicker than the ring makes no sense.
+    ClickAndAccept(QStringLiteral("formButton"), {{"type", 3}, {"radius", 5}, {"tube", 20}});
+    EXPECT_FALSE(Error().empty());
+    EXPECT_EQ(session.ListFeatures().size(), 5u);
+}
+
+TEST_F(DesktopFeatureTest, EditFormNeedsAForm) {
+    AddBox(10, 10, 10);
+    Click(QStringLiteral("editFormButton"));
+    EXPECT_FALSE(Error().empty());
+}

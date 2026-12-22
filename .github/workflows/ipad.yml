@@ -1,0 +1,187 @@
+# Builds the iPad app and starts it on a simulated iPad. Windows and Linux are built by ci.yml.
+name: iPad app
+
+on:
+  pull_request:
+    paths:
+      - "**/CMakeLists.txt"
+      - "**/*.cpp"
+      - "**/*.hpp"
+      - "**/*.qml"
+      - "cmake/**"
+      - "ios/**"
+      - "CMakePresets.json"
+      - "tools-manifest.json"
+      - "vcpkg.json"
+      - ".github/workflows/ipad.yml"
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call: # by release.yml
+    inputs:
+      tag:
+        description: Release that the app is named after. Empty keeps no app.
+        type: string
+        default: ""
+      ref:
+        description: Commit or tag to build. Empty builds the calling commit.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spark3d-ipad-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  app:
+    name: iPad app (${{ matrix.target }})
+    runs-on: macos-15
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: device
+            triplet: arm64-ios-spark3d
+            products: Release-iphoneos
+          - target: simulator
+            triplet: x64-ios-simulator-spark3d
+            products: Release-iphonesimulator
+    env:
+      PRESET: ios-${{ matrix.target }}
+      BUILD_DIR: build/ios-${{ matrix.target }}
+      # Qt's libraries are built with the iOS 26 SDK.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Qt for iOS
+        run: |
+          version="$(jq -r '.tools.qt6.platforms.ios.version' tools-manifest.json)"
+          pipx install "aqtinstall==$(jq -r '.tools.qt6.installer.version' tools-manifest.json)"
+          # The build tools (moc, rcc) come from the macOS package.
+          aqt install-qt mac desktop "$version" clang_64 -O "$RUNNER_TEMP/qt" & desktop=$!
+          aqt install-qt mac ios "$version" ios -O "$RUNNER_TEMP/qt" & ios=$!
+          wait "$desktop"
+          wait "$ios"
+          chmod +x "$RUNNER_TEMP/qt/$version/ios/bin/"*
+          {
+            echo "QT_HOST_PATH=$RUNNER_TEMP/qt/$version/macos"
+            echo "QT_IOS_DIR=$RUNNER_TEMP/qt/$version/ios"
+          } >> "$GITHUB_ENV"
+
+      - name: Set up vcpkg
+        id: vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-name: ${{ matrix.triplet }}
+
+      - name: Build dependencies
+        run: |
+          cmake --preset "$PRESET"
+          cmake --build "$BUILD_DIR" --config Release --target spark3d_ext_libslvs
+
+      - name: Check for new packages
+        id: packages
+        if: always() && steps.vcpkg.outputs.cache-dir != ''
+        env:
+          CACHE_DIR: ${{ steps.vcpkg.outputs.cache-dir }}
+        run: |
+          count="$(find "$CACHE_DIR" -name '*.zip' | wc -l | tr -d ' ')"
+          [ "$count" = "$SPARK3D_RESTORED_PACKAGES" ] || echo "new=true" >> "$GITHUB_OUTPUT"
+
+      # Saved even when a later package fails, so the next run continues from here.
+      - name: Save built packages
+        if: always() && steps.packages.outputs.new == 'true' && env.SPARK3D_SAVE_PACKAGES == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.vcpkg.outputs.cache-dir }}
+          key: ${{ steps.vcpkg.outputs.cache-key }}
+
+      # vcpkg stops at the first error. Building the rest shows all of them in one run.
+      - name: Show why a package failed
+        if: failure()
+        run: |
+          ninja="$(command -v ninja || find "$VCPKG_ROOT/downloads" -name ninja -type f | head -n 1)"
+          find "$VCPKG_ROOT/buildtrees" -maxdepth 3 -path '*${{ matrix.triplet }}*' -name build.ninja |
+          while read -r file; do
+            "$ninja" -C "$(dirname "$file")" -k 0 > remaining.log 2>&1 && continue
+            echo "== $file"
+            grep -E -A12 'error:|FAILED:|Undefined symbols' remaining.log | cut -c1-400 | head -n 400
+          done
+          find "$VCPKG_ROOT/buildtrees" -maxdepth 2 -name 'config-*-out.log' -exec grep -hE -A12 'CMake Error' {} \; | head -n 100
+
+      - name: Build the app
+        run: |
+          cmake --preset "$PRESET"
+          cmake --build "$BUILD_DIR" --config Release --target spark3d_app -- -quiet
+          app="$(find "$BUILD_DIR" -path '*${{ matrix.products }}/SPARK3D.app' -type d | head -n 1)"
+          [ -n "$app" ] || { echo "::error::The build made no SPARK3D.app"; exit 1; }
+          echo "APP=$app" >> "$GITHUB_ENV"
+          plutil -p "$app/Info.plist"
+          ls "$app/LICENSE" "$app/THIRD_PARTY_NOTICES.md"
+          du -sh "$app"
+
+      # The simulator can't show this: such an app stops at once on an iPad with an A9 or A10 chip.
+      - name: Check that older iPads have every instruction
+        if: matrix.target == 'device'
+        run: |
+          xcrun otool -tV "$APP/SPARK3D" |
+            awk '/^[^ \t].*:$/ { name = $0 }
+              $2 ~ /^(cas(a|l|al)?[bh]?|casp(a|l|al)?|swp(a|l|al)?[bh]?|ld(add|clr|set|eor|smax|smin|umax|umin)(a|l|al)?[bh]?)$/ {
+                count[name]++; total++ }
+              END { for (name in count) print count[name], name; print total + 0, "ARMv8.1 instructions"; exit total > 0 }' |
+            sort -rn | head -n 40 | tee instructions.txt
+          grep -qx "0 ARMv8.1 instructions" instructions.txt ||
+            { echo "::error::The app needs an A11 chip or newer"; exit 1; }
+
+      # An .ipa is a zip file with the app in a folder named Payload. The person who installs it
+      # signs it with their own Apple account.
+      - name: Package the app
+        if: matrix.target == 'device'
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p Payload ipa
+          cp -R "$APP" Payload/
+          zip -qry "ipa/SPARK3D-${TAG:+$TAG-}ipad-unsigned.ipa" Payload
+
+      - name: Check the app for personal details
+        if: matrix.target == 'device'
+        run: python3 scripts/check_personal_info.py package ipa/*.ipa
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        # Anyone can download what a run keeps, so only a release keeps the app.
+        if: matrix.target == 'device' && inputs.tag
+        with:
+          name: package-ipad
+          path: ipa/*.ipa
+          retention-days: 1
+          if-no-files-found: error
+
+      # The runner only has newer systems. Without this one, the app starts on the oldest of those.
+      - name: Get the iPadOS 17 simulator
+        if: matrix.target == 'simulator'
+        continue-on-error: true
+        run: xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tr '\r' '\n' | tail -n 3
+
+      - name: Start the app on a simulated iPad
+        if: matrix.target == 'simulator'
+        run: |
+          brew install --quiet xcodegen
+          scripts/run_ipad_simulator.sh "$APP" screenshots
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.target == 'simulator'
+        with:
+          name: ipad-simulator
+          path: screenshots
+          retention-days: 7
+          if-no-files-found: ignore

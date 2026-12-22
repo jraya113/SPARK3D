@@ -1,87 +1,104 @@
 #include "spark3d/document/sheet_metal_body.hpp"
 
+#include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/sheetmetal/sheetmetal_engine.hpp"
+
+#include <algorithm>
+#include <map>
+#include <string>
 
 namespace spark3d::document {
 
 namespace {
 
-double Get(const FeatureNode& f, const char* name, double fallback) {
-    const auto it = f.parameters.find(name);
-    return it == f.parameters.end() ? fallback : it->second;
+sheetmetal::SheetMetalRule RuleOf(const FeatureNode& f) {
+    const auto get = [&](const char* name, double fallback) {
+        const auto it = f.parameters.find(name);
+        return it == f.parameters.end() ? fallback : it->second;
+    };
+    sheetmetal::SheetMetalRule rule;
+    rule.thicknessMm = get(param::kThickness, 2.0);
+    rule.bendRadiusMm = get(param::kBendRadius, rule.thicknessMm);
+    rule.kFactor = get(param::kKFactor, 0.44);
+    rule.reliefWidthMm = rule.thicknessMm;
+    rule.reliefDepthMm = rule.thicknessMm * 1.5;
+    return rule;
+}
+
+/// The feature that made a face. Its ID says so, see FaceRef::id. `sourceFeatureId` names the last
+/// feature that touched the body.
+std::optional<FeatureNode> MakerOf(const ICommandSession& session, std::string_view bodyId, const FaceRef& face) {
+    const std::string start = std::string(bodyId) + "/face/";
+    const auto end = face.id.find('/', start.size());
+    if (face.id.starts_with(start) && end != std::string::npos) {
+        return session.GetFeature(face.id.substr(start.size(), end - start.size()));
+    }
+    for (const auto& f : session.ListFeatures()) {
+        if (IsActive(f) && f.outputBodyId == bodyId) {
+            return f;
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace
 
-kernel::Result<SheetMetalBody> DescribeSheetMetalBody(
+std::optional<sheetmetal::SheetMetalRule> FindSheetMetalRule(
     const std::vector<FeatureNode>& features, std::string_view bodyId) {
-    using Out = kernel::Result<SheetMetalBody>;
-    SheetMetalBody body;
-    bool found = false;
+    // Backwards, because a later feature can make a new body from an earlier one.
+    std::string body(bodyId);
+    for (auto f = features.rbegin(); f != features.rend(); ++f) {
+        // A conversion changes its body and makes no new one.
+        const bool isConversion = f->type == FeatureType::SheetMetalConvert && f->targetBodyId == body;
+        if (!IsActive(*f) || (f->outputBodyId != body && !isConversion)) {
+            continue;
+        }
+        // A face with a target is a tab of a sheet that is there already.
+        if ((f->type == FeatureType::SheetMetalFace && f->targetBodyId.empty()) ||
+            f->type == FeatureType::SheetMetalContour || f->type == FeatureType::SheetMetalRoll ||
+            f->type == FeatureType::SheetMetalLoft || isConversion) {
+            return RuleOf(*f);
+        }
+        if (!f->targetBodyId.empty()) {
+            body = f->targetBodyId;
+        }
+    }
+    return std::nullopt;
+}
 
-    for (const auto& f : features) {
-        if (!IsActive(f)) {
-            continue;
-        }
-        if (f.type == FeatureType::SheetMetalFace && f.outputBodyId == bodyId) {
-            found = true;
-            body.bodyId = std::string(bodyId);
-            body.widthMm = Get(f, param::kWidth, 80.0);
-            body.lengthMm = Get(f, param::kLength, 120.0);
-            body.origin = f.origin;
-            body.rule.thicknessMm = Get(f, param::kThickness, 2.0);
-            body.rule.bendRadiusMm = Get(f, param::kBendRadius, body.rule.thicknessMm);
-            body.rule.kFactor = Get(f, param::kKFactor, 0.44);
-            body.rule.reliefWidthMm = body.rule.thicknessMm;
-            body.rule.reliefDepthMm = body.rule.thicknessMm * 1.5;
-            continue;
-        }
-        if (!found) {
-            continue;
-        }
-        const bool replacesBody = f.outputBodyId == bodyId;
-        const bool changesBody =
-            f.targetBodyId == bodyId && BodyEffectOf(f.type) == BodyEffect::Changes;
-        if (!replacesBody && !changesBody) {
-            continue;
-        }
-        switch (f.type) {
-        case FeatureType::SheetMetalFlange: {
-            sheetmetal::FlangeSpec flange;
-            flange.id = f.id;
-            flange.flangeLengthMm = Get(f, param::kLength, 30.0);
-            flange.bendAngleDeg = Get(f, param::kAngleDeg, 90.0);
-            body.flanges.push_back(flange);
-            break;
-        }
-        case FeatureType::SheetMetalHem: {
-            sheetmetal::FlangeSpec hem;
-            hem.id = f.id;
-            hem.isHem = true;
-            hem.flangeLengthMm = Get(f, param::kLength, 12.0);
-            hem.hemGapMm = Get(f, param::kGap, 0.5);
-            hem.bendAngleDeg = 180.0;
-            hem.reliefType = sheetmetal::BendReliefType::None;
-            body.flanges.push_back(hem);
-            break;
-        }
-        case FeatureType::Mate:
-        case FeatureType::Joint:
-            body.wasMoved = true;
-            break;
-        case FeatureType::Thread:
-            break;
-        default:
-            if (body.otherFeature.empty()) {
-                body.otherFeature = f.name.empty() ? f.id : f.name;
-            }
-            break;
-        }
+kernel::Result<sheetmetal::FlatPattern> FlatPatternOf(const ICommandSession& session, std::string_view bodyId) {
+    using Out = kernel::Result<sheetmetal::FlatPattern>;
+    const auto shape = session.GetBodyShape(bodyId);
+    if (!shape) {
+        return Out::Failure(shape.error);
     }
-    if (!found) {
-        return Out::Failure("Body '" + std::string(bodyId) + "' is not a sheet metal part");
+    sheetmetal::UnfoldOptions options;
+    if (const auto rule = FindSheetMetalRule(session.ListFeatures(), bodyId)) {
+        options.kFactor = rule->kFactor;
     }
-    return Out::Success(std::move(body));
+    const auto development = sheetmetal::SheetMetalEngine::Develop(shape.value, options);
+    if (!development) {
+        return Out::Failure(development.error);
+    }
+    auto pattern = sheetmetal::SheetMetalEngine::MakeFlatPattern(development.value);
+    if (!pattern) {
+        return pattern;
+    }
+    const auto faces = session.ListFaces(bodyId);
+    std::map<std::string, int> used;
+    for (auto& bend : pattern.value.bends) {
+        const auto face = std::find_if(faces.begin(), faces.end(),
+                                       [&](const FaceRef& f) { return f.currentIndex == bend.faceIndex; });
+        const auto feature = face == faces.end() ? std::nullopt : MakerOf(session, bodyId, *face);
+        if (!feature) {
+            continue;
+        }
+        const std::string name = feature->name.empty() ? feature->id : feature->name;
+        const int number = ++used[name];
+        bend.id = number == 1 ? name : name + " (" + std::to_string(number) + ")";
+    }
+    return pattern;
 }
 
 } // namespace spark3d::document

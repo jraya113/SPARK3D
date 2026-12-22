@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/sheetmetal/sheetmetal_types.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/rocketry/parts_catalog.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -36,7 +37,7 @@ public:
 private:
     using Kind = viewport::SelectionKind;
     using FeatureType = document::FeatureType;
-    enum class Shape { Any, Closed, Open, Points }; // Which sketches to offer first
+    enum class Shape { Any, Closed, Open, Points, Outline }; // Which sketches to offer first
     enum class Unit { Length, Angle, Ratio, Count };
 
     [[nodiscard]] bool IsNew() const { return start_.id.empty(); }
@@ -72,7 +73,9 @@ private:
     /// The sketch that is stored as referenceFeatureId.
     QComboBox* Profile(Shape shape = Shape::Closed);
     void AxisLine(QComboBox* sketch);
-    void ResultInputs(QComboBox* sketch, QComboBox* side = nullptr);
+    /// Returns the choice of what the feature makes. With `surfaces`, its last item is a surface.
+    QComboBox* ResultInputs(QComboBox* sketch, QComboBox* side = nullptr, bool surfaces = false);
+    [[nodiscard]] bool IsOpenSketch(const QComboBox* sketch) const;
     /// What a pattern or mirror repeats: the whole body, or features of it.
     PickField* RepeatInputs();
     /// A plane or an axis: a standard one, a work feature, a face, or a sketch when `sketches` is set.
@@ -95,8 +98,39 @@ private:
     void Split();
     void WorkPlane();
     void WorkAxis();
-    /// Where a component lies.
-    void Placement();
+    void SheetFace();
+    void EdgeFold(bool hem);
+    /// The face that the sketch was drawn on, until the user picks another one.
+    PickField* FaceUnderSketch(QComboBox* sketch, const QString& request);
+    void SheetContour();
+    void SheetFold();
+    void SheetRip();
+    void SheetCorner();
+    void SheetConvert();
+    void SheetUnfold();
+    void SheetRefold();
+    void SheetPunch();
+    void SheetRoll();
+    void SheetLoft();
+    void Patch();
+    void Stitch();
+    void Thicken();
+    void OffsetSurfaces();
+    void ExtendSurfaceEdges();
+    void Ruled();
+    void Trim();
+    void ReplaceFaces();
+    [[nodiscard]] std::vector<std::string> SurfaceBodies() const;
+    /// A body that is stored as toolBodyId.
+    PickField* ToolBody(const char* name, const QString& label, const QString& request);
+    PickField* SurfaceFaces(const QString& request);
+    PickField* SurfaceEdges(const QString& request);
+    /// The values of the sheet with this body, or of the newest sheet.
+    [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
+    /// Which part of the library a component is, and what it sits on.
+    void StandardPart();
+    /// Where a component lies. Returns the fields of the place and the turns.
+    std::array<QDoubleSpinBox*, 6> Placement();
     /// Where a generated part stands. `reach` is about half its size. Returns the field of the face.
     PickField* Stand(double reach);
     /// Of a round face in the field. 0 when it holds none.
@@ -114,8 +148,18 @@ private:
     void RouteInputs();
     void Pipe();
     void Harness();
+    void MoldSplit();
     /// How two components are held together.
     void Hold();
+    /// How joints are linked, or how a part follows a cam or a slot.
+    void Motion();
+    /// The form that a freeform body starts with.
+    void NewForm();
+    /// Pulls a freeform body into shape.
+    void EditForm();
+    /// One of the two places that a constraint holds on to.
+    PickField* Side(const char* name, const QString& label, const QString& request, const std::string& bodyId,
+                    const std::string& itemId);
     /// The lower and the upper end of a motion.
     void Limits(const char* limited, const char* min, const char* max, const QString& label, Unit unit,
                 const std::function<bool()>& applies);
@@ -160,6 +204,8 @@ private:
     int previewMs_ = 0; // How long the last preview took
     bool fresh_ = false; // `problem_` belongs to the current inputs
     QString problem_;
+    std::function<QString()> problemOfInputs_; // Why Read() could not use the inputs, or nothing
+    bool dragging_ = false; // The mouse sets the inputs, so the preview keeps up with it
     bool changed_ = false;
     bool updating_ = false;
 };

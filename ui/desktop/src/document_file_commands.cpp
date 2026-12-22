@@ -1,13 +1,13 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "file_path.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
+#include "render_settings.hpp"
 #include "rocket_panel.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 
-#include <QComboBox>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -25,9 +25,9 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-constexpr const char* kMaterial = "material";
-constexpr const char* kAppearance = "appearance";
 constexpr const char* kDrawing = "drawing";
+constexpr const char* kSimulation = "simulation";
+constexpr const char* kRender = "render";
 constexpr const char* kDevice = "device";
 constexpr const char* kCircuit = "circuit";
 constexpr const char* kView = "view";
@@ -39,31 +39,26 @@ QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
 }
 
-/// Selects the entry whose text or data is `value`. Leaves the choice alone when there is none.
-void Choose(QComboBox* choice, const QString& value) {
-    const int byData = choice->findData(value);
-    const int index = byData >= 0 ? byData : choice->findText(value);
-    if (index >= 0) {
-        choice->setCurrentIndex(index);
-    }
-}
 
 } // namespace
 
 bool DesktopWorkspace::IsModified() const {
-    return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterialName_ != savedMaterialName_ ||
+    return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterial_ != savedMaterial_ ||
            activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ || sheetPath_ != savedSheetPath_ ||
-           rocketPanel_->SetupText() != savedRocketSetup_ || exploded_.ToText() != savedExploded_ || documentView_ != savedDocumentView_ || SketchHasChanges();
+           rocketPanel_->SetupText() != savedRocketSetup_ || *render_ != *savedRender_ || exploded_.ToText() != savedExploded_ || documentView_ != savedDocumentView_ || SimulationIsModified() ||
+           SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
     savedContentId_ = session_.ContentId();
     savedDrawingId_ = drawing_.ContentId();
-    savedMaterialName_ = activeMaterialName_;
+    savedMaterial_ = activeMaterial_;
+    MarkSimulationSaved();
     savedAppearanceId_ = activeAppearanceId_;
     savedCircuitSetup_ = circuitSetup_;
     savedDocumentView_ = documentView_;
     savedSheetPath_ = sheetPath_;
+    savedRender_ = render_;
     savedRocketSetup_ = rocketPanel_->SetupText();
     savedExploded_ = exploded_.ToText();
     UpdateDocumentTitle();
@@ -106,11 +101,13 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     session_.Reset();
     SetSheet({});
     drawing_.Reset(FreshDrawing());
+    static_cast<void>(LoadSimulation({}));
+    ResetRender({});
     device_.reset();
     circuitSetup_.clear();
     viewLock_.reset();
     ChangeDocumentView(NewDocumentView(viewOptions_));
-    materialCombo_->setCurrentIndex(0);
+    RestoreMaterial({});
     rocketPanel_->SetSetupText({});
     documentPath_.clear();
     returnTo_.clear();
@@ -151,11 +148,17 @@ bool DesktopWorkspace::OnSaveAs() {
 
 bool DesktopWorkspace::SaveTo(const QString& file) {
     auto state = session_.ExportState();
-    state.properties[kMaterial] = activeMaterialName_.toStdString();
-    state.properties[kAppearance] = activeAppearanceId_.toStdString();
+    StoreMaterial(state);
     // A document whose drawing was never used stays free of it.
     if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(FreshDrawing())) {
         state.properties[kDrawing] = text;
+    }
+    if (auto studies = SaveSimulation(); !studies.empty()) {
+        state.properties[kSimulation] = std::move(studies);
+    }
+    QStringList left;
+    if (*render_ != RenderSettings{}) {
+        state.properties[kRender] = ToText(*render_, file, &left);
     }
     if (const QString exploded = exploded_.ToText(); !exploded.isEmpty()) {
         state.properties[kExploded] = exploded.toStdString();
@@ -176,7 +179,8 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     if (!sheet.isEmpty()) {
         state.properties[kSheet] = sheet.toStdString();
     }
-    const auto saved = document::SaveDocument(state, ToPath(file));
+    const auto saved = WritePickedFile(
+        file, [&state](const std::filesystem::path& path) { return document::SaveDocument(state, path); });
     if (!saved) {
         const QString reason = QString::fromStdString(saved.error);
         Refuse(reason);
@@ -189,6 +193,12 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     ClearError();
     MarkSaved();
     RefreshDrawing(); // The title block shows the name of the document.
+    if (!left.isEmpty()) {
+        emit StatusMessage(tr("Saved %1. It does not remember these files of the Render tab, because they are in another folder: %2. "
+                              "Put them into the folder of the document and choose them again.")
+                               .arg(file, left.join(QStringLiteral(", "))));
+        return true;
+    }
     emit StatusMessage(sheetPath_.isEmpty() || !sheet.isEmpty()
                            ? tr("Saved %1").arg(file)
                            : tr("Saved %1. It does not remember its spreadsheet, because that is in another folder. "
@@ -209,15 +219,18 @@ void DesktopWorkspace::OnOpen() {
 
 bool DesktopWorkspace::OpenFile(const QString& file) {
     const QFileInfo info(file);
-    const bool isOwn = info.suffix().compare(QStringLiteral("spark3d"), Qt::CaseInsensitive) == 0;
+    const PickedFile picked(file);
+    const QString& path = picked.ReadablePath();
+    // Android's file addresses have no extension, but the copy is named like the file.
+    const bool isOwn = path.endsWith(QStringLiteral(".spark3d"), Qt::CaseInsensitive);
     kernel::Result<document::DocumentState> state;
     QString note;
     std::optional<electronics::Device> device;
     if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        state = document::LoadDocument(ToPath(file), &components_);
+        state = document::LoadDocument(ToPath(path), &components_);
     } else {
-        auto parts = ImportFile(file);
+        auto parts = ImportFile(path);
         if (parts && parts.value.features.empty()) {
             return false; // The user changed their mind.
         }
@@ -247,6 +260,8 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(FreshDrawing())
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
+    const std::string simulationError = LoadSimulation(property(kSimulation).toStdString());
+    ResetRender(FromText(property(kRender).toStdString(), file).value_or(RenderSettings{}));
     std::string deviceError;
     if (const QString text = property(kDevice); !text.isEmpty()) {
         if (auto saved = electronics::ParseDevice(text.toStdString())) {
@@ -260,9 +275,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     viewLock_.reset();
     const QString view = property(kView);
     ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
-    materialCombo_->setCurrentIndex(0);
-    Choose(materialCombo_, property(kMaterial));
-    Choose(appearanceCombo_, property(kAppearance));
+    const QString unknownMaterial = RestoreMaterial(state.value);
     rocketPanel_->SetSetupText(property(kRocketFlight).toStdString());
     documentName_ = info.completeBaseName();
     returnTo_.clear();
@@ -292,6 +305,13 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     } else if (!drawing) {
         Refuse(tr("Opened %1 without its drawing. %2. Saving the document would remove the drawing from the file.")
                    .arg(info.fileName(), QString::fromStdString(drawing.error)));
+    } else if (!unknownMaterial.isEmpty()) {
+        Refuse(tr("Opened %1, but this version of SPARK3D does not know its material %2. It now has the material Generic, "
+                  "so choose another one before you use its mass.")
+                   .arg(info.fileName(), unknownMaterial));
+    } else if (!simulationError.empty()) {
+        Refuse(tr("Opened %1 without its simulations. %2. Saving the document would remove them from the file.")
+                   .arg(info.fileName(), QString::fromStdString(simulationError)));
     } else if (!deviceError.empty()) {
         Refuse(tr("Opened %1 without its connectors and components. %2. Saving the document would remove them from the file.")
                    .arg(info.fileName(), QString::fromStdString(deviceError)));

@@ -1,0 +1,188 @@
+#include "desktop_test_fixture.hpp"
+#include "spark3d/document/component.hpp"
+#include "spark3d/generators/library.hpp"
+
+namespace {
+
+class DesktopLibraryTest : public DesktopWorkspaceTest {
+protected:
+    static void Choose(QDialog& panel, const char* name, const QVariant& data) {
+        auto* choice = panel.findChild<QComboBox*>(QString::fromLatin1(name));
+        ASSERT_NE(choice, nullptr) << name;
+        const int index = choice->findData(data);
+        ASSERT_GE(index, 0) << name << " has no " << data.toString().toStdString();
+        choice->setCurrentIndex(index);
+    }
+    static std::string Chosen(QDialog& panel, const char* name) {
+        return panel.findChild<QComboBox*>(QString::fromLatin1(name))->currentData().toString().toStdString();
+    }
+
+    /// Opens the panel, chooses a type and hands the panel on. `inch` and the group follow from it.
+    void PlaceStandard(const char* id, const std::function<void(QDialog&)>& use) {
+        const auto* family = spark3d::generators::FindLibraryFamily(id);
+        ASSERT_NE(family, nullptr);
+        ClickAndUse(QStringLiteral("fastenerButton"), [&](QDialog& panel) {
+            panel.findChild<QComboBox*>(QStringLiteral("units"))->setCurrentIndex(family->inch ? 1 : 0);
+            Choose(panel, "group", static_cast<int>(family->group));
+            Choose(panel, "family", QString::fromLatin1(id));
+            use(panel);
+        });
+    }
+
+    std::string PlateWithHole(double diameter) {
+        const auto plate = AddBox(60, 60, 12);
+        Select(Face(plate, {0, 0, 1}));
+        ClickAndAccept(QStringLiteral("holeButton"), {{"diameter", diameter}, {"extent", 1}});
+        return plate;
+    }
+
+    std::string Rim(const std::string& body, double height) {
+        for (const auto& edge : session.ListEdges(body)) {
+            if (edge.info.radius > 0.0 && std::abs(edge.info.center.z - height) < 1.0e-6) {
+                return edge.id;
+            }
+        }
+        return {};
+    }
+};
+
+TEST_F(DesktopLibraryTest, PartsAreChosenByTypeSizeAndLength) {
+    PlaceStandard("asme-b18.2.1-hex", [&](QDialog& panel) {
+        Choose(panel, "size", QStringLiteral("1/2-13 UNC"));
+        Choose(panel, "length", 2.0);
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Component, 1);
+    const auto f = session.ListFeatures().at(0);
+    EXPECT_EQ(f.componentFile, "library:asme-b18.2.1-hex?size=1/2-13 UNC&length=2");
+    EXPECT_EQ(f.name, "Hex cap screw ASME B18.2.1 1/2-13 UNC x 2 in:1");
+    EXPECT_NEAR(session.ListBodies()[0].bounds.min.z, -50.8, 1.0e-2);
+
+    // The next one starts with the same part.
+    ClickAndUse(QStringLiteral("fastenerButton"), [&](QDialog& panel) {
+        EXPECT_EQ(Chosen(panel, "size"), "1/2-13 UNC");
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Component, 2);
+    EXPECT_GT(session.ListBodies()[1].bounds.min.x, session.ListBodies()[0].bounds.max.x);
+}
+
+TEST_F(DesktopLibraryTest, ABoltAWasherAndANutFitOnAHole) {
+    const auto plate = PlateWithHole(9);
+    Select(Rim(plate, 12));
+    PlaceStandard("iso-7089", [&](QDialog& panel) {
+        EXPECT_EQ(Chosen(panel, "size"), "M8"); // Fits the hole
+        Accept(panel);
+    });
+    const auto washer = LastBody();
+    EXPECT_NEAR(session.ListBodies().back().bounds.min.z, 12.0, 1.0e-3);
+    std::string rim;
+    for (const auto& edge : session.ListEdges(washer)) {
+        if (std::abs(edge.info.radius - 4.2) < 1.0e-6 && edge.info.center.z > 13.0) {
+            rim = edge.id;
+        }
+    }
+    Select(rim);
+    PlaceStandard("iso-4017", [&](QDialog& panel) {
+        EXPECT_EQ(Chosen(panel, "size"), "M8");
+        Choose(panel, "length", 30.0);
+        Accept(panel);
+    });
+    EXPECT_NEAR(session.ListBodies().back().bounds.min.z, 13.6 - 30.0, 1.0e-3);
+    Select(Rim(plate, 0)); // Below the plate, so the nut hangs under it
+    PlaceStandard("iso-4032", [&](QDialog& panel) { Accept(panel); });
+    EXPECT_NEAR(session.ListBodies().back().bounds.max.z, 0.0, 1.0e-3);
+    EXPECT_NEAR(session.ListBodies().back().bounds.min.z, -6.8, 1.0e-3);
+    EXPECT_NEAR(0.5 * (session.ListBodies().back().bounds.min.x + session.ListBodies().back().bounds.max.x), 30.0, 1.0e-3);
+}
+
+TEST_F(DesktopLibraryTest, SteelTakesAnyLength) {
+    PlaceStandard("steel-us-w", [&](QDialog& panel) {
+        Choose(panel, "size", QStringLiteral("W8x31"));
+        EXPECT_FALSE(panel.findChild<QComboBox*>(QStringLiteral("length"))->isVisibleTo(&panel));
+        Accept(panel, {{"cutLength", 1234.5}});
+    });
+    ExpectAdded(FeatureType::Component, 1);
+    EXPECT_NEAR(session.ListBodies()[0].bounds.SizeZ(), 1234.5, 1.0e-3);
+}
+
+TEST_F(DesktopLibraryTest, SizeLengthAndPlaceCanBeChangedLater) {
+    PlaceStandard("iso-4762", [&](QDialog& panel) {
+        Choose(panel, "size", QStringLiteral("M6"));
+        Choose(panel, "length", 20.0);
+        Accept(panel, {{"x", 10}});
+    });
+    const std::string id = session.ListFeatures().at(0).id;
+    ASSERT_NE(Row("Socket head cap screw ISO 4762 M6 x 20:1"), nullptr);
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        EXPECT_EQ(Chosen(*panel, "size"), "M6");
+        EXPECT_EQ(Chosen(*panel, "length"), "20");
+        Choose(*panel, "size", QStringLiteral("M10"));
+        Choose(*panel, "length", 45.0);
+        Accept(*panel, {{"y", 7}});
+    });
+    workspace.EditStep(id);
+    const auto f = session.ListFeatures().at(0);
+    EXPECT_EQ(f.componentFile, "library:iso-4762?size=M10&length=45") << status;
+    EXPECT_EQ(f.name, "Socket head cap screw ISO 4762 M10 x 45:1");
+    EXPECT_NEAR(f.plane.origin.x, 10.0, 1.0e-6);
+    EXPECT_NEAR(f.plane.origin.y, 7.0, 1.0e-6);
+    EXPECT_NEAR(session.ListBodies()[0].bounds.min.z, -45.0, 1.0e-3);
+}
+
+TEST_F(DesktopLibraryTest, EveryTypeCanBeChosen) {
+    ClickAndUse(QStringLiteral("fastenerButton"), [&](QDialog& panel) {
+        auto* units = panel.findChild<QComboBox*>(QStringLiteral("units"));
+        auto* group = panel.findChild<QComboBox*>(QStringLiteral("group"));
+        auto* family = panel.findChild<QComboBox*>(QStringLiteral("family"));
+        auto* size = panel.findChild<QComboBox*>(QStringLiteral("size"));
+        int types = 0;
+        for (int u = 0; u < units->count(); ++u) {
+            units->setCurrentIndex(u);
+            for (int g = 0; g < group->count(); ++g) {
+                group->setCurrentIndex(g);
+                for (int f = 0; f < family->count(); ++f) {
+                    family->setCurrentIndex(f);
+                    const auto* now = spark3d::generators::FindLibraryFamily(Chosen(panel, "family"));
+                    ASSERT_NE(now, nullptr);
+                    EXPECT_EQ(static_cast<std::size_t>(size->count()), now->sizes.size()) << now->id;
+                    ++types;
+                }
+            }
+        }
+        EXPECT_EQ(static_cast<std::size_t>(types), spark3d::generators::LibraryFamilies().size());
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopLibraryTest, ChangingTheUnitsKeepsLengthsRound) {
+    PlaceStandard("steel-ipe", [&](QDialog& panel) { // 1000 mm
+        Choose(panel, "size", QStringLiteral("IPE 100"));
+        panel.findChild<QComboBox*>(QStringLiteral("units"))->setCurrentIndex(1);
+        Accept(panel);
+    });
+    const auto steel = spark3d::generators::ReadLibraryKey(session.ListFeatures().at(0).componentFile);
+    ASSERT_TRUE(steel);
+    EXPECT_TRUE(steel->family.starts_with("steel-us-")) << steel->family;
+    EXPECT_EQ(steel->length, std::round(steel->length));
+
+    PlaceStandard("iso-4017", [&](QDialog& panel) {
+        Choose(panel, "size", QStringLiteral("M8"));
+        Choose(panel, "length", 25.0);
+        panel.findChild<QComboBox*>(QStringLiteral("units"))->setCurrentIndex(1);
+        EXPECT_NEAR(panel.findChild<QComboBox*>(QStringLiteral("length"))->currentData().toDouble(), 1.0, 0.26);
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopLibraryTest, AStandardPartHasNoFileToOpen) {
+    PlaceStandard("iso-4017", [&](QDialog& panel) { Accept(panel); });
+    Select(LastBody());
+    Click(QStringLiteral("openPartButton"));
+    EXPECT_NE(Error().find("no file to open"), std::string::npos) << Error();
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+}
+
+} // namespace

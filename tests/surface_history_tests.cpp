@@ -1,0 +1,162 @@
+// Surfaces in the history of a document. The geometry is tested in surface_features_tests.cpp.
+#include "sketch_model_fixture.hpp"
+
+#include <algorithm>
+#include <functional>
+
+namespace {
+
+using namespace spark3d::tests;
+using namespace spark3d::document;
+using namespace spark3d;
+
+class SurfaceHistoryTest : public SketchModelTest {
+protected:
+    double Area(const std::string& body) {
+        return kernel::KernelAdapter::ComputeSurfaceArea(session.GetBodyShape(body).value).value;
+    }
+    bool IsSolid(const std::string& body) { return session.ValidateBody(body).solidCount > 0; }
+    /// A flat surface over the ground, `width` along X and `length` along Y.
+    /// The horizontal axis of a sketch on the XZ plane runs against X.
+    std::string Plate(double width, double length) {
+        auto f = Extrude(Sketch(Drawing().Chain({{0, 0}, {-width, 0}}, false), StandardPlane::XZ, 0), ExtrudeExtent::Distance);
+        f.parameters[param::kDistance] = length;
+        f.parameters[param::kSurface] = 1;
+        return BodyOf(Add(f));
+    }
+    FeatureNode On(FeatureType type, const std::string& body, std::map<std::string, double> values = {}) {
+        FeatureNode f;
+        f.type = type;
+        f.targetBodyId = body;
+        f.parameters = std::move(values);
+        return f;
+    }
+    std::vector<std::string> EdgesWhere(const std::string& body, const std::function<bool(const Vec3&)>& test) {
+        std::vector<std::string> ids;
+        for (const auto& e : session.ListEdges(body)) {
+            if (test(e.info.start) && test(e.info.midpoint) && test(e.info.end)) {
+                ids.push_back(e.id);
+            }
+        }
+        return ids;
+    }
+};
+
+TEST_F(SurfaceHistoryTest, SketchFeaturesMakeSurfaces) {
+    const auto open = Sketch(Drawing().Chain({{10, 0}, {10, 30}, {25, 30}}, false));
+    auto extrude = Extrude(open, ExtrudeExtent::Distance);
+    extrude.parameters[param::kDistance] = 20;
+    EXPECT_FALSE(session.AddFeature(extrude).ok) << "an open sketch has no area";
+    extrude.parameters[param::kSurface] = 1;
+    extrude.parameters[param::kSide] = static_cast<double>(ExtrudeSide::BothSides);
+    const auto id = Add(extrude);
+    EXPECT_NEAR(Area(BodyOf(id)), 45.0 * 20.0, 1.0e-3);
+    EXPECT_FALSE(IsSolid(BodyOf(id)));
+    EXPECT_NEAR(session.GetBodyBoundingBox(BodyOf(id)).value.min.z, -10.0, 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kDistance, 30).ok);
+    EXPECT_NEAR(Area(BodyOf(id)), 45.0 * 30.0, 1.0e-3);
+    extrude.parameters[param::kTaperDeg] = 5;
+    EXPECT_NE(Fails(extrude).find("straight to a distance"), std::string::npos);
+
+    auto revolve = From(FeatureType::RevolveSketch, open);
+    revolve.parameters = {{param::kAngleDeg, 360}, {param::kAxisLine, kSketchAxisV}, {param::kSurface, 1}};
+    EXPECT_NEAR(Area(BodyOf(Add(revolve))), 2 * kPi * 10 * 30 + kPi * (625 - 100), 0.01);
+
+    FeatureNode loft;
+    loft.type = FeatureType::LoftSketch;
+    loft.referenceFeatureIds = {Sketch(Drawing().Circle({100, 0}, 20)), Sketch(Drawing().Circle({100, 0}, 10), StandardPlane::XY, 30)};
+    loft.parameters = {{param::kRuled, 1}, {param::kSurface, 1}};
+    EXPECT_NEAR(Area(BodyOf(Add(loft))), kPi * 30 * std::hypot(10.0, 30.0), 0.01);
+
+    auto sweep = From(FeatureType::SweepSketch, Sketch(Drawing().Chain({{-5, 0}, {5, 0}}, false), StandardPlane::XZ, 0));
+    sweep.referenceFeatureIds = {Sketch(Drawing().Chain({{0, 0}, {0, 60}}, false))};
+    sweep.parameters = {{param::kSurface, 1}};
+    EXPECT_NEAR(Area(BodyOf(Add(sweep))), 600.0, 1.0e-2);
+}
+
+TEST_F(SurfaceHistoryTest, SurfacesAreExtendedTrimmedAndThickened) {
+    const auto plate = Plate(50, 30);
+    auto extend = On(FeatureType::ExtendEdges, plate, {{param::kDistance, 10}});
+    extend.targetEdgeIds = EdgesWhere(plate, [](const Vec3& p) { return std::abs(p.x) < 1.0e-6; });
+    ASSERT_EQ(extend.targetEdgeIds.size(), 1u);
+    const auto extended = Add(extend);
+    EXPECT_NEAR(Area(plate), 1800.0, 1.0e-3);
+
+    auto trim = On(FeatureType::TrimSurface, plate, {{param::kPlane, static_cast<double>(StandardPlane::YZ)}});
+    const auto byPlane = Add(trim);
+    const double one = Area(plate);
+    ASSERT_TRUE(session.SetParameter(byPlane, param::kFlipped, 1).ok);
+    EXPECT_NEAR(std::min(one, Area(plate)), 300.0, 1.0e-3);
+    EXPECT_NEAR(std::max(one, Area(plate)), 1500.0, 1.0e-3);
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(Area(plate), 1800.0, 1.0e-3);
+
+    trim.parameters.clear();
+    trim.referenceFeatureId = Sketch(Drawing().Circle({20, 15}, 5));
+    Add(trim);
+    EXPECT_NEAR(Area(plate), 1800.0 - 25 * kPi, 1.0e-3) << "a closed outline cuts a hole";
+
+    auto thicken = On(FeatureType::ThickenFace, plate, {{param::kThickness, 2}, {param::kSymmetric, 1}});
+    thicken.targetFaceIds = {session.ListFaces(plate).front().id};
+    const auto solid = BodyOf(Add(thicken));
+    EXPECT_TRUE(IsSolid(solid));
+    EXPECT_NEAR(Volume(solid), 2 * (1800.0 - 25 * kPi), 0.01);
+    EXPECT_NEAR(session.GetBodyBoundingBox(solid).value.min.z, -1.0, 1.0e-3);
+
+    ASSERT_TRUE(session.SetParameter(extended, param::kDistance, 20).ok);
+    EXPECT_NEAR(Volume(solid), 2 * (2100.0 - 25 * kPi), 0.01) << "later features follow";
+}
+
+TEST_F(SurfaceHistoryTest, FacesAndEdgesOfASolidGiveSurfaces) {
+    const auto box = BodyOf(Add([&] {
+        auto f = Extrude(Sketch(Drawing().Rect({0, 0}, {40, 30})), ExtrudeExtent::Distance);
+        f.parameters[param::kDistance] = 20;
+        return f;
+    }()));
+    const auto top = FaceWhere(box, [](const kernel::FaceInfo& f) { return f.normal.z > 0.9; });
+    auto offset = On(FeatureType::OffsetSurface, box, {{param::kDistance, 5}});
+    offset.targetFaceIds = {top};
+    const auto above = BodyOf(Add(offset));
+    EXPECT_NEAR(Area(above), 1200.0, 1.0e-3);
+    EXPECT_NEAR(session.GetBodyBoundingBox(above).value.min.z, 25.0, 1.0e-3);
+
+    auto ruled = On(FeatureType::RuledSurface, box, {{param::kKind, static_cast<double>(RuledKind::AlongAxis)},
+                                                     {param::kAxis, 2}, {param::kLength, 10}});
+    ruled.targetEdgeIds = EdgesWhere(box, [](const Vec3& p) { return std::abs(p.z - 20) < 1.0e-6; });
+    ASSERT_EQ(ruled.targetEdgeIds.size(), 4u);
+    const auto collar = Add(ruled);
+    EXPECT_NEAR(Area(BodyOf(collar)), 1400.0, 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(collar, param::kFlipped, 1).ok);
+    EXPECT_NEAR(session.GetBodyBoundingBox(BodyOf(collar)).value.min.z, 10.0, 1.0e-3);
+
+    auto patch = On(FeatureType::BoundaryPatch, box);
+    patch.targetEdgeIds = ruled.targetEdgeIds;
+    EXPECT_NEAR(Area(BodyOf(Add(patch))), 1200.0, 1.0e-3);
+}
+
+TEST_F(SurfaceHistoryTest, AFaceTakesTheShapeOfASurface) {
+    const auto box = BodyOf(Add([&] {
+        auto f = Extrude(Sketch(Drawing().Rect({0, 0}, {40, 30})), ExtrudeExtent::Distance);
+        f.parameters[param::kDistance] = 20;
+        return f;
+    }()));
+    auto roof = Extrude(Sketch(Drawing().Chain({{10, 25}, {-20, 35}, {-50, 25}}, false), StandardPlane::XZ, -10), ExtrudeExtent::Distance);
+    roof.parameters[param::kDistance] = 60;
+    roof.parameters[param::kSurface] = 1;
+    const auto surface = BodyOf(Add(roof));
+    auto replace = On(FeatureType::ReplaceFace, box);
+    replace.targetFaceId = FaceWhere(box, [](const kernel::FaceInfo& f) { return f.normal.z > 0.9; });
+    EXPECT_NE(Fails(replace).find("Select the surface"), std::string::npos);
+    replace.toolBodyId = surface;
+    Add(replace);
+    const double low = 25 + 10.0 / 3;
+    EXPECT_NEAR(Volume(box), 40 * 30 * (low + 35) / 2, 0.01);
+    EXPECT_FALSE(IsSolid(surface)) << "the surface stays";
+
+
+    ASSERT_TRUE(session.Rebuild().ok);
+    EXPECT_NEAR(Volume(box), 40 * 30 * (low + 35) / 2, 0.01);
+}
+
+} // namespace

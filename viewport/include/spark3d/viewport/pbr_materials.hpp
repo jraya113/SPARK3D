@@ -20,6 +20,7 @@ struct PbrMaterialSpec {
     double opacity = 1.0;
     double coatStrength = 0.0;
     double coatRoughness = 0.1;
+    std::string group; // "Metal", "Plastic", "Paint" and so on
 };
 
 enum class LightingPreset {
@@ -50,8 +51,8 @@ struct InstanceLodDecision {
     std::size_t estimatedTriangles = 0;
 };
 
-/// Curated drag-and-drop PBR material library (anodized aluminum, powder-coated steel,
-/// brushed stainless, polycarbonate, glass) usable in both Desktop and Tablet modes.
+/// The finishes that a model can have in the 3D view, in Desktop and Tablet mode, sorted by group
+/// after the most common ones. The ids are the same as in the renderer for photorealistic pictures.
 [[nodiscard]] const std::vector<PbrMaterialSpec>& GetMaterialPresets();
 [[nodiscard]] const PbrMaterialSpec* FindMaterialPreset(std::string_view id);
 
