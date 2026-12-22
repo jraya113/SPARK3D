@@ -384,6 +384,40 @@ TEST(SketchEditorTest, CornersAreRoundedAndCut) {
     EXPECT_NE(editor.FilletCorner(r.corners[0], 1), "") << "that corner is gone";
 }
 
+TEST(SketchEditorTest, ACutCornerKeepsItsDimensions) {
+    SketchEditor editor;
+    int p[4] = {};
+    ASSERT_EQ(editor.Edit([&]() -> EditError {
+        const Vec2 at[4] = {{0, 0}, {40, 0}, {40, 20}, {0, 20}};
+        for (int i = 0; i < 4; ++i) {
+            p[i] = editor.AddPoint(at[i]);
+        }
+        for (int i = 0; i < 4; ++i) {
+            const int line = editor.AddLine(p[i], p[(i + 1) % 4]);
+            editor.TryConstrain({0, i % 2 == 0 ? SketchConstraintKind::Horizontal : SketchConstraintKind::Vertical,
+                                 {}, {line}, 0.0, false});
+        }
+        return editor.Constrain({0, SketchConstraintKind::Distance, {p[0], p[1]}, {}, 40.0, false});
+    }), "");
+    ASSERT_EQ(editor.FilletCorner(p[0], 5), "");
+    ASSERT_EQ(editor.ChamferCorner(p[1], 2), "");
+    const auto& all = editor.Data().constraints;
+    const auto width = std::find_if(all.begin(), all.end(), [](const auto& c) { return c.kind == SketchConstraintKind::Distance; });
+    ASSERT_NE(width, all.end());
+    EXPECT_TRUE(document::LoosePointsOf(editor.Data()).empty()); // The old corners are no places for holes.
+    ASSERT_EQ(editor.SetDimension(width->id, 60), "");
+    double left = 1e9;
+    double right = -1e9;
+    for (const auto& c : editor.Data().curves) {
+        for (const auto& at : kernel::SampleCurve(document::GeometryOf(editor.Data(), c))) {
+            left = std::min(left, at.u);
+            right = std::max(right, at.u);
+        }
+    }
+    EXPECT_NEAR(right - left, 60, 1e-4);
+    EXPECT_TRUE(document::IsClosedProfile(editor.Data()));
+}
+
 TEST(SketchEditorTest, KnowsWhetherTheProfileIsClosed) {
     SketchEditor editor;
     EXPECT_FALSE(document::IsClosedProfile(editor.Data()));

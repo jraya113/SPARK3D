@@ -130,6 +130,18 @@ std::vector<kernel::Vec2> LoosePointsOf(const SketchData& sketch) {
     for (const auto& text : sketch.texts) {
         used.insert(text.anchor);
     }
+    // The former corner of a fillet or chamfer lies on both of its lines. Only dimensions use it.
+    std::set<int> onLine;
+    for (const auto& c : sketch.constraints) {
+        if (c.kind != SketchConstraintKind::PointOnCurve) {
+            continue;
+        }
+        const auto* curve = FindCurve(sketch, c.curves[0]);
+        const bool isEdge = curve && curve->kind == kernel::SketchCurveKind::Line && !curve->construction;
+        if (isEdge && !onLine.insert(c.points[0]).second) {
+            used.insert(c.points[0]);
+        }
+    }
     std::vector<kernel::Vec2> out;
     for (const auto& point : sketch.points) {
         if (!point.fixed && used.count(point.id) == 0) {

@@ -99,7 +99,8 @@ void DesktopWorkspace::BuildSketchTab() {
                       tr("Turns the selection into construction lines, or draws new ones that way")})}},
              {tr("Exit"),
               {large({"sketch.finish", tr("Finish\nSketch"), "finish-sketch", tr("Keeps the sketch and returns to the model (Esc)")}),
-               large({"sketch.cancel", tr("Cancel\nSketch"), "cancel-sketch", tr("Closes the sketch without its changes")})}}}),
+               large({"sketch.cancel", tr("Cancel\nSketch"), "cancel-sketch", tr("Closes the sketch without its changes")})},
+              true}}),
         tr("Sketch"));
 }
 
