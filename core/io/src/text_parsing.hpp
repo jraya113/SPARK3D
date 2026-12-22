@@ -18,7 +18,7 @@
 #endif
 #endif
 
-/// Exception-free, locale-independent parsing for untrusted text files (private to core/io).
+/// Exception-free, locale-independent parsing for untrusted text files (private to core/io and core/electronics).
 namespace spark3d::io::detail {
 
 inline constexpr std::string_view kWhitespace = " \t\r\n\f\v";
