@@ -241,7 +241,7 @@ RemoteArtifactResult RemoteSolverClient::DownloadArtifact(
 RemoteJobStatus RemoteSolverClient::StreamLogs(
     const std::string& jobId,
     const LogCallback& onChunk,
-    int pollIntervalMs) const {
+    [[maybe_unused]] int pollIntervalMs) const {
 #ifdef SPARK3D_HAS_QT_WEBSOCKETS
     QWebSocket ws;
     QEventLoop loop;
