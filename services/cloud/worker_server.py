@@ -13,15 +13,33 @@ import asyncio
 import os
 import re
 import shutil
+import signal
 import subprocess
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Dict, Optional
+from typing import AsyncIterator, Dict, Set
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 
-app = FastAPI(title="SPARK3D Remote Solver Worker", version="0.1.0")
+
+
+def _positive_setting(name: str, default: int) -> int:
+    """Reads a whole number above zero from the environment, or stops the worker."""
+    text = os.environ.get(name, "").strip() or str(default)
+    if not text.isascii() or not text.isdigit() or int(text) == 0:
+        raise RuntimeError(f"{name} must be a whole number above 0, not {text!r}")
+    return int(text)
+
+
+MAX_UPLOAD_BYTES = _positive_setting("SPARK3D_MAX_UPLOAD_MB", 256) * 1024 * 1024
+MAX_RUNNING_JOBS = _positive_setting("SPARK3D_MAX_RUNNING_JOBS", 2)
+JOB_TIMEOUT_S = _positive_setting("SPARK3D_JOB_TIMEOUT_S", 24 * 60 * 60)
+# Finished jobs beyond this number are deleted, oldest first.
+KEEP_FINISHED_JOBS = _positive_setting("SPARK3D_KEEP_FINISHED_JOBS", 20)
+# How long a solver gets to exit after a polite stop request.
+STOP_GRACE_S = 5
 
 MAX_JOB_NAME_LENGTH = 200
 # Files on disk never use a client-supplied name.
@@ -65,13 +83,116 @@ class LocalOnlyMiddleware:
             await response(scope, receive, send)
 
 
-app.add_middleware(LocalOnlyMiddleware)
+class UploadLimitMiddleware:
+    """Refuses oversized bodies up front, before the form parser writes them to disk.
+
+    The server never passes on more than Content-Length bytes, so checking the header is
+    enough. Bodies without one (chunked) are refused.
+    """
+
+    def __init__(self, app) -> None:
+        self._app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http":
+            headers = dict(scope["headers"])
+            error = None
+            if b"transfer-encoding" in headers:
+                error = JSONResponse({"detail": "Content-Length is required"}, status_code=411)
+            elif int(headers.get(b"content-length", b"0")) > MAX_UPLOAD_BYTES:
+                error = JSONResponse(
+                    {"detail": f"Upload is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB"},
+                    status_code=413,
+                )
+            if error is not None:
+                await error(scope, receive, send)
+                return
+        await self._app(scope, receive, send)
+
 
 JOBS_ROOT = Path(os.environ.get("SPARK3D_JOBS_DIR", "/tmp/spark3d_jobs"))
 JOBS_ROOT.mkdir(parents=True, exist_ok=True)
 
-_job_state: Dict[str, dict] = {}
+# Both are changed only on the event loop, so no lock is needed.
+_job_state: Dict[str, dict] = {}  # oldest first
 _job_procs: Dict[str, subprocess.Popen] = {}
+# The event loop keeps only weak references to tasks.
+_watchers: Set[asyncio.Task] = set()
+
+
+def _signal_job(proc: subprocess.Popen, force: bool) -> None:
+    """Stops a solver together with any processes it started."""
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        proc.kill() if force else proc.terminate()
+        return
+    try:
+        os.killpg(proc.pid, signal.SIGKILL if force else signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+
+
+async def _wait(proc: subprocess.Popen, timeout: float) -> bool:
+    """True once the process has ended, False if it is still running after the timeout."""
+    try:
+        await asyncio.to_thread(proc.wait, timeout)
+        return True
+    except subprocess.TimeoutExpired:
+        return False
+
+
+async def _watch(job: dict, proc: subprocess.Popen) -> None:
+    """Follows one solver until it ends, enforcing the time limit and cancel requests."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + JOB_TIMEOUT_S
+    while not await _wait(proc, min(1.0, max(0.0, deadline - loop.time()))):
+        timed_out = loop.time() >= deadline
+        if timed_out and job["status"] == "running":
+            job["error"] = f"Stopped after the time limit of {JOB_TIMEOUT_S} seconds"
+        if timed_out or job["status"] == "cancelled":
+            _signal_job(proc, force=False)
+            if not await _wait(proc, STOP_GRACE_S):
+                _signal_job(proc, force=True)
+                await _wait(proc, STOP_GRACE_S)
+            break
+    job["exit_code"] = proc.poll()
+    if job["status"] == "running":  # A cancelled job stays cancelled.
+        ok = job["exit_code"] == 0 and job["error"] is None
+        job["status"] = "completed" if ok else "failed"
+    _job_procs.pop(job["id"], None)
+    _delete_old_jobs()
+
+
+def _delete_old_jobs() -> None:
+    finished = [job_id for job_id in _job_state if job_id not in _job_procs]
+    for job_id in finished[: max(0, len(finished) - KEEP_FINISHED_JOBS)]:
+        shutil.rmtree(_job_state.pop(job_id)["work_dir"], ignore_errors=True)
+
+
+def _delete_leftover_jobs() -> None:
+    """Removes jobs of an earlier run, which can no longer be reached through the API."""
+    for path in JOBS_ROOT.iterdir():
+        try:
+            is_job = str(uuid.UUID(path.name)) == path.name and not path.is_symlink()
+        except ValueError:
+            continue
+        if is_job:
+            shutil.rmtree(path, ignore_errors=True)
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    _delete_leftover_jobs()
+    yield
+    for proc in list(_job_procs.values()):
+        _signal_job(proc, force=True)
+
+
+app = FastAPI(title="SPARK3D Remote Solver Worker", version="0.1.0", lifespan=_lifespan)
+# The one added last runs first.
+app.add_middleware(UploadLimitMiddleware)
+app.add_middleware(LocalOnlyMiddleware)
 
 
 # CalculiX keywords and parameters that read or write a file named in the deck.
@@ -128,66 +249,76 @@ async def submit_job(
             detail="Input deck must be self-contained: it may not name other files (*INCLUDE, INPUT=, FILE=)",
         )
 
+    ccx = shutil.which("ccx")
+    if ccx is None:
+        raise HTTPException(status_code=503, detail="CalculiX (ccx) is not installed on this worker")
+    if len(_job_procs) >= MAX_RUNNING_JOBS:
+        raise HTTPException(
+            status_code=429, detail=f"The worker is already running {len(_job_procs)} jobs"
+        )
+
+    # No await from here on, so two requests cannot both take the last free slot.
     job_id = str(uuid.uuid4())
     work_dir = JOBS_ROOT / job_id
-    work_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        work_dir.mkdir(parents=True)
+        (work_dir / f"{CALCULIX_JOB}.inp").write_bytes(deck)
+        with open(work_dir / "solver.log", "wb") as log:
+            proc = subprocess.Popen(
+                [ccx, "-i", CALCULIX_JOB],
+                cwd=work_dir,
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+    except OSError as err:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        raise HTTPException(status_code=500, detail=f"Could not start the job: {err.strerror}") from err
 
-    (work_dir / f"{CALCULIX_JOB}.inp").write_bytes(deck)
-
-    log_path = work_dir / "solver.log"
-    _job_state[job_id] = {
+    job = {
         "id": job_id,
         "solver": solver,
         "job_name": job_name,
         "status": "running",
         "exit_code": None,
-        "log_path": str(log_path),
-        "work_dir": str(work_dir),
+        "error": None,
+        "work_dir": work_dir,
     }
-
-    log_fh = open(log_path, "w", encoding="utf-8", buffering=1)
-    proc = subprocess.Popen(
-        ["ccx", "-i", CALCULIX_JOB],
-        cwd=work_dir,
-        stdout=log_fh,
-        stderr=subprocess.STDOUT,
-        text=True,
-    )
+    _job_state[job_id] = job
     _job_procs[job_id] = proc
-
-    async def _watch() -> None:
-        code = await asyncio.to_thread(proc.wait)
-        log_fh.close()
-        _job_state[job_id]["exit_code"] = code
-        _job_state[job_id]["status"] = "completed" if code == 0 else "failed"
-        _job_procs.pop(job_id, None)
-
-    asyncio.create_task(_watch())
+    watcher = asyncio.create_task(_watch(job, proc))
+    _watchers.add(watcher)
+    watcher.add_done_callback(_watchers.discard)
     return {"job_id": job_id, "status": "running"}
 
 
-@app.get("/jobs/{job_id}")
-def get_job(job_id: str) -> dict:
-    if job_id not in _job_state:
+def _find_job(job_id: str) -> dict:
+    job = _job_state.get(job_id)
+    if job is None:
         raise HTTPException(status_code=404, detail="Job not found")
-    return _job_state[job_id]
+    return job
+
+
+@app.get("/jobs/{job_id}")
+async def get_job(job_id: str) -> dict:
+    return {key: value for key, value in _find_job(job_id).items() if key != "work_dir"}
 
 
 @app.post("/jobs/{job_id}/cancel")
-def cancel_job(job_id: str) -> dict:
-    proc: Optional[subprocess.Popen] = _job_procs.get(job_id)
-    if proc is None:
-        raise HTTPException(status_code=404, detail="Running job not found")
-    proc.terminate()
-    _job_state[job_id]["status"] = "cancelled"
+async def cancel_job(job_id: str) -> dict:
+    job = _find_job(job_id)
+    if job["status"] == "running":
+        job["status"] = "cancelled"
+        _signal_job(_job_procs[job_id], force=False)  # _watch forces it if needed.
+    elif job["status"] != "cancelled":
+        raise HTTPException(status_code=409, detail=f"Job already {job['status']}")
     return {"job_id": job_id, "status": "cancelled"}
 
 
 @app.get("/jobs/{job_id}/artifacts/{filename}")
-def download_artifact(job_id: str, filename: str) -> FileResponse:
-    if job_id not in _job_state:
-        raise HTTPException(status_code=404, detail="Job not found")
-    path = Path(_job_state[job_id]["work_dir"]) / Path(filename).name
+async def download_artifact(job_id: str, filename: str) -> FileResponse:
+    path = _find_job(job_id)["work_dir"] / Path(filename).name
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Artifact not found")
     return FileResponse(path)
@@ -196,14 +327,17 @@ def download_artifact(job_id: str, filename: str) -> FileResponse:
 @app.websocket("/ws/jobs/{job_id}/logs")
 async def stream_logs(websocket: WebSocket, job_id: str) -> None:
     await websocket.accept()
-    if job_id not in _job_state:
+    job = _job_state.get(job_id)
+    if job is None:
         await websocket.send_text("ERROR: job not found")
         await websocket.close()
         return
-    log_path = Path(_job_state[job_id]["log_path"])
+    log_path = job["work_dir"] / "solver.log"
     pos = 0
     try:
         while True:
+            # Read the status first, so output written just before the end is still sent.
+            status = job["status"]
             if log_path.exists():
                 with open(log_path, "r", encoding="utf-8", errors="replace") as fh:
                     fh.seek(pos)
@@ -211,8 +345,8 @@ async def stream_logs(websocket: WebSocket, job_id: str) -> None:
                     if chunk:
                         pos = fh.tell()
                         await websocket.send_text(chunk)
-            if _job_state[job_id]["status"] != "running":
-                await websocket.send_text(f"[STATUS] {_job_state[job_id]['status']}")
+            if status != "running":
+                await websocket.send_text(f"[STATUS] {status}")
                 await websocket.close()
                 break
             await asyncio.sleep(0.25)
