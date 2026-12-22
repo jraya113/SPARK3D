@@ -146,6 +146,10 @@ kernel::Result<WiredSystem> ConnectDevices(const std::vector<PlacedDevice>& devi
             firmware.reference = PartName(placed, firmware.reference);
             out.setup.firmware.push_back(std::move(firmware));
         }
+        for (auto operation : setup.operations) {
+            operation.reference = PartName(placed, operation.reference);
+            out.setup.operations.push_back(std::move(operation));
+        }
         seconds = std::max(seconds, setup.seconds);
     }
     out.setup.seconds = seconds;
@@ -241,6 +245,14 @@ CircuitSetup UseSavedSetup(const WiredSystem& system, const CircuitSetup& saved)
     for (const auto& firmware : system.setup.firmware) {
         if (std::ranges::find(out.firmware, firmware.reference, &Firmware::reference) == out.firmware.end()) {
             out.firmware.push_back(firmware);
+        }
+    }
+    std::erase_if(out.operations, [&system](const Operation& o) {
+        return std::ranges::find(system.device.components, o.reference, &Component::reference) == system.device.components.end();
+    });
+    for (const auto& operation : system.setup.operations) {
+        if (std::ranges::find(out.operations, operation.reference, &Operation::reference) == out.operations.end()) {
+            out.operations.push_back(operation);
         }
     }
     return out;

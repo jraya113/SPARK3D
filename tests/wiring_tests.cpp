@@ -1,4 +1,5 @@
 #include "device_program.hpp"
+#include "display_program.hpp"
 
 #include "spark3d/electronics/wiring.hpp"
 
@@ -154,6 +155,25 @@ TEST(WiringTest, SavedSetupFollowsTheDevicesAndTheWires) {
     EXPECT_EQ(SetupToSave(wired.value, changed).firmware.size(), 1u);
 }
 
+TEST(WiringTest, SwitchesKeepTheirPositionFromTheDeviceOrTheAssembly) {
+    auto lamp = Lamp();
+    lamp.device.components.push_back(Part("SW1", "SW_Push", {{"1", "", "+12V"}, {"2", "", "GND"}}));
+    lamp.setup = SuggestSetup(lamp.device);
+    lamp.setup->operations = {{"SW1", 1.0, 0.001, 0.002}};
+    const auto wired = ConnectDevices({PowerSupply(), lamp}, Pair(0.5, 2.0));
+    ASSERT_TRUE(wired) << wired.error;
+    ASSERT_EQ(wired.value.setup.operations.size(), 1u);
+    EXPECT_EQ(wired.value.setup.operations[0].reference, "SW1 (Lamp:1)");
+
+    auto saved = wired.value.setup;
+    saved.operations = {{"SW1 (Lamp:1)", 0.0}, {"SW9 (Gone:1)", 1.0}};
+    const auto used = UseSavedSetup(wired.value, saved);
+    ASSERT_EQ(used.operations.size(), 1u);
+    EXPECT_DOUBLE_EQ(used.operations[0].position, 0.0);
+    saved.operations.clear();
+    EXPECT_EQ(UseSavedSetup(wired.value, saved).operations.size(), 1u);
+}
+
 #ifdef SPARK3D_CIRCUIT_PROGRAM
 CircuitResult Simulate(const std::vector<PlacedDevice>& devices, const std::vector<Wire>& wires) {
     const auto system = ConnectDevices(devices, wires);
@@ -222,6 +242,24 @@ TEST(WiringTest, ProgramOnOneDeviceSwitchesAnother) {
     }
     EXPECT_GE(changes, 5); // It switches every millisecond
     EXPECT_TRUE(result.serial.at("U1 (Controller:1)").starts_with("ready"));
+}
+
+TEST(WiringTest, DisplayShowsWhatAProgramOnAnotherDeviceWrites) {
+    auto controller = Placed("f1", "Controller:1",
+                             {Part("U1", "ATmega328P-PU", {{"7", "VCC", "VCC"}, {"8", "GND", "GND"}, {"27", "PC4", "DATA"}, {"28", "PC5", "CLOCK"}}),
+                              Part("J1", "Out", {{"1", "", "VCC"}, {"2", "", "GND"}, {"3", "", "DATA"}, {"4", "", "CLOCK"}}, true)});
+    controller.setup = SuggestSetup(controller.device);
+    controller.setup->seconds = 0.1;
+    controller.setup->firmware = {{"U1", "display.hex", kDisplayProgram, 16e6}};
+    const auto display = Placed("f2", "Display:1",
+                                {Part("J1", "LCD1602_I2C", {{"1", "VCC", "PLUS"}, {"2", "GND", "GND"}, {"3", "SDA", "SDA"}, {"4", "SCL", "SCL"}}, true)});
+    auto wires = Pair(0.25, 0.5);
+    wires.push_back({{"f1", "J1", "3"}, {"f2", "J1", "3"}, 0.25, 0.5});
+    wires.push_back({{"f1", "J1", "4"}, {"f2", "J1", "4"}, 0.25, 0.5});
+    const auto result = Simulate({controller, display}, wires);
+    ASSERT_EQ(result.screens.size(), 1u);
+    EXPECT_EQ(result.screens[0].reference, "J1 (Display:1)");
+    EXPECT_TRUE(result.screens[0].frames.back().content.starts_with("25°C")) << result.screens[0].frames.back().content;
 }
 #endif
 
