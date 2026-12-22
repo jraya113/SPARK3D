@@ -150,6 +150,13 @@ constexpr Place kPlaces[] = {
     {"revisionTableButton", "", nullptr},
     {"newSheetButton", "", nullptr},
     {"sheetSetupButton", "", nullptr},
+    // These are around the picture. The tablet opens it beside Visualize.
+    {"renderMaterialsButton", "", nullptr},
+    {"renderLightingButton", "", nullptr},
+    {"renderPhotoButton", "", nullptr},
+    {"renderBackgroundButton", "", nullptr},
+    {"renderCameraButton", "", nullptr},
+    {"renderPictureButton", "", nullptr},
     {"meshToSolidButton", "mesh-to-solid", "Tools", QT_TRANSLATE_NOOP("TabletMenu", "Convert to Solid")},
     {"importButton", "", nullptr},
     {"openKicadBoardButton", "", nullptr},

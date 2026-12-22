@@ -119,8 +119,29 @@ void RenderCanvas::SetAspect(double aspect) {
     }
 }
 
+void RenderCanvas::SetByTouch(bool on) {
+    byTouch_ = on;
+    emit Resized();
+}
+
+void RenderCanvas::SetMargins(const QMarginsF& margins) {
+    if (margins != margins_) {
+        margins_ = margins;
+        if (byTouch_) {
+            emit Resized();
+            emit Redrawn();
+        }
+    }
+}
+
 QRectF RenderCanvas::PictureRect() const {
-    const QRectF all(rect());
+    QRectF all(rect());
+    if (byTouch_) {
+        all = all.marginsRemoved(margins_);
+        if (all.width() < 1.0 || all.height() < 1.0) {
+            return {};
+        }
+    }
     if (aspect_ <= 0.0 || all.isEmpty()) {
         return all;
     }
@@ -131,17 +152,40 @@ QRectF RenderCanvas::PictureRect() const {
 void RenderCanvas::ShowPicture(const QImage& picture) {
     picture_ = picture;
     update();
+    emit Redrawn();
 }
 
 void RenderCanvas::ShowMark(const QImage& mark) {
+    if (mark_.isNull() && mark.isNull()) {
+        return;
+    }
     mark_ = mark;
     update();
+    emit Redrawn();
 }
 
 void RenderCanvas::paintEvent(QPaintEvent*) {
     QPainter painter(this);
-    const Theme& theme = CurrentTheme();
-    painter.fillRect(rect(), theme.surface);
+    Paint(painter);
+}
+
+void RenderCanvas::PaintCopy(QPainter& painter, const QSize& wanted) {
+    if (size() != wanted) {
+        // Another size needs another picture, which must not be started while this one is painted.
+        QMetaObject::invokeMethod(this, [this, wanted]() {
+            if (byTouch_ && size() != wanted) {
+                resize(wanted);
+                emit Resized(); // A hidden widget hears of its new size only when it is shown.
+                emit Redrawn();
+            }
+        }, Qt::QueuedConnection);
+    }
+    Paint(painter);
+}
+
+void RenderCanvas::Paint(QPainter& painter) {
+    // The tablet has colors of its own.
+    painter.fillRect(rect(), byTouch_ ? QColor(0xdf, 0xe4, 0xea) : CurrentTheme().surface);
     if (picture_.isNull()) {
         return;
     }
@@ -187,15 +231,25 @@ void RenderCanvas::mouseMoveEvent(QMouseEvent* event) {
     if (pan != ((event->modifiers() & Qt::ShiftModifier) != 0)) {
         PanBy(by.x(), by.y());
     } else {
-        OrbitBy(by.x() * kDegreesPerPixel, by.y() * kDegreesPerPixel);
+        TurnBy(by);
     }
 }
 
+void RenderCanvas::TurnBy(const QPointF& by) {
+    OrbitBy(by.x() * kDegreesPerPixel, by.y() * kDegreesPerPixel);
+}
+
 void RenderCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (!dragged_ && event->button() == Qt::LeftButton) {
+        Tap(event->position());
+    }
+}
+
+void RenderCanvas::Tap(const QPointF& at) {
     const QRectF place = PictureRect();
-    if (!dragged_ && event->button() == Qt::LeftButton && place.contains(event->position())) {
-        const QPointF at = event->position() - place.topLeft();
-        emit Clicked(at.x() / place.width(), at.y() / place.height());
+    if (place.contains(at)) {
+        const QPointF inside = at - place.topLeft();
+        emit Clicked(inside.x() / place.width(), inside.y() / place.height());
     }
 }
 
