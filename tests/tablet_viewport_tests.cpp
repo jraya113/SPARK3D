@@ -209,7 +209,7 @@ TEST_F(TabletViewportTest, SelectedFaceIsTintedAndTheRestStays) {
     const QPoint background(before.width() / 2, 4);
 
     Click(QPointF(view->width() / 2.0, view->height() / 2.0));
-    ASSERT_TRUE(WaitFor([this]() { return workspace_->Bridge()->Selection().kind == SelectionKind::Face; }));
+    ASSERT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "face"; }));
     EXPECT_TRUE(WaitFor([&]() { return view->grabFramebuffer().pixel(center) != before.pixel(center); }));
     const QImage after = view->grabFramebuffer();
     EXPECT_EQ(after.pixel(background), before.pixel(background));
@@ -333,6 +333,47 @@ TEST_F(TabletViewportTest, FingersTapOrbitZoomAndPan) {
         return shared_->CaptureCameraState().focalPoint[2] > zoomed.focalPoint[2] + 1.0;
     }));
     EXPECT_NEAR(CameraDistance(), zoomedDistance, zoomedDistance * 0.01);
+}
+
+TEST_F(TabletViewportTest, FingersThatLandOneAfterTheOtherZoom) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    auto* view = workspace_->findChild<QQuickWidget*>();
+    // Real fingers never touch at the same moment, and a pinch can start with them side by side.
+    for (const double gap : {100.0, 20.0, 4.0}) {
+        for (const bool together : {true, false}) {
+            for (const bool alternate : {false, true}) {
+                const double distance = CameraDistance();
+                const auto at = [&](int step, int side) {
+                    return InWindow({400.0 + side * (gap / 2.0 + step * 10.0), 300.0});
+                };
+                if (together) {
+                    Touch().press(0, at(0, -1)).press(1, at(0, 1)).commit(false);
+                } else {
+                    Touch().press(0, at(0, -1)).commit(false);
+                    view->grabFramebuffer();
+                    Touch().stationary(0).press(1, at(0, 1)).commit(false);
+                }
+                view->grabFramebuffer();
+                for (int step = 1; step <= 10; ++step) {
+                    if (alternate) {
+                        Touch().move(0, at(step, -1)).stationary(1).commit(false);
+                        view->grabFramebuffer();
+                        Touch().stationary(0).move(1, at(step, 1)).commit(false);
+                    } else {
+                        Touch().move(0, at(step, -1)).move(1, at(step, 1)).commit(false);
+                    }
+                    view->grabFramebuffer();
+                }
+                Touch().release(0, at(10, -1)).release(1, at(10, 1)).commit(false);
+                view->grabFramebuffer();
+                EXPECT_TRUE(WaitFor([&]() { return CameraDistance() < distance * 0.9; }, 1000))
+                    << "gap " << gap << (together ? ", together" : ", one by one") << (alternate ? ", alternating" : "");
+                shared_->FitAll();
+                SyncAll();
+            }
+        }
+    }
 }
 
 } // namespace
