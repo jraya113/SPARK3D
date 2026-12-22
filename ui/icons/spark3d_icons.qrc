@@ -64,6 +64,7 @@
         <file>svg/finish-sketch.svg</file>
         <file>svg/fit.svg</file>
         <file>svg/flat-pattern.svg</file>
+        <file>svg/flip-direction.svg</file>
         <file>svg/folder.svg</file>
         <file>svg/help.svg</file>
         <file>svg/hidden-edges.svg</file>
@@ -94,6 +95,8 @@
         <file>svg/mirror.svg</file>
         <file>svg/more.svg</file>
         <file>svg/move-body.svg</file>
+        <file>svg/move-earlier.svg</file>
+        <file>svg/move-later.svg</file>
         <file>svg/move.svg</file>
         <file>svg/new-assembly.svg</file>
         <file>svg/new-drawing.svg</file>
@@ -172,8 +175,11 @@
         <file>svg/small/explode.svg</file>
         <file>svg/small/extrude.svg</file>
         <file>svg/small/feature.svg</file>
+        <file>svg/small/flip-direction.svg</file>
         <file>svg/small/hole.svg</file>
         <file>svg/small/move-body.svg</file>
+        <file>svg/small/move-earlier.svg</file>
+        <file>svg/small/move-later.svg</file>
         <file>svg/small/new-assembly.svg</file>
         <file>svg/small/new-drawing.svg</file>
         <file>svg/small/new-part.svg</file>
