@@ -14,7 +14,7 @@ namespace spark3d::services::cloud {
 /// local MinIO). Returns an empty string when allowed, otherwise the reason.
 [[nodiscard]] inline std::string CheckCredentialTransport(const QUrl& url) {
     const QString scheme = url.scheme().toLower();
-    if (scheme == QLatin1String("https") || scheme == QLatin1String("wss")) {
+    if (scheme == QLatin1String("https")) {
         return {};
     }
     const QString host = url.host().toLower();
