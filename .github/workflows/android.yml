@@ -48,7 +48,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2]
+        copy: [before, after]
     env:
       BUILD_DIR: build/android-arm64-release
     steps:
@@ -119,6 +119,11 @@ jobs:
         run: |
           find "$VCPKG_ROOT/buildtrees" -maxdepth 2 -name '*-err.log' -size +0 -newer vcpkg.json -print -exec tail -n 60 {} \;
           find "$VCPKG_ROOT/buildtrees" -maxdepth 2 -name 'install-*-out.log' -exec grep -hE -A12 'error:|FAILED:' {} \; | head -n 200
+
+      - if: matrix.copy == 'before'
+        run: |
+          sed -i 's/|assetsPaths"/"/' android/AndroidManifest.xml
+          grep configChanges= android/AndroidManifest.xml
 
       - name: Build the app
         env:
@@ -194,70 +199,41 @@ jobs:
           echo "::error::The emulator did not start"
           exit 1
 
-      # Temporary: starts the app on several freshly booted emulators and shows what a hang looks like.
+      # Temporary: changes the theme while the app starts and while it runs.
       - name: Start the app many times
         run: |
-          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
-          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           app=org.spark3d.app
-          hung=0
-          report() {
-            adb exec-out screencap -p > shots/hang.png
-            echo "PICTURE $1 $(base64 -w0 shots/hang.png)"
-            adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp|mTopFullscreen" | sed "s/^/FOCUS $1 /" || true
-            adb shell dumpsys activity activities | grep -E "ResumedActivity|\* Hist|state=" | cut -c1-200 | head -n 30 | sed "s/^/ACT $1 /" || true
-            adb shell dumpsys power | grep -E "mWakefulness=|Display Power" | sed "s/^/POWER $1 /" || true
-            adb logcat -d --pid="$2" | cut -c1-300 | tail -n 120 | sed "s/^/LOG $1 /"
-            adb logcat -d | grep -E "ActivityTaskManager|ActivityManager|WindowManager|am_|ANR|spark3d|SurfaceFlinger" | cut -c1-260 | tail -n 100 | sed "s/^/SYS $1 /"
-            adb shell top -H -b -n 1 -p "$2" | head -n 45 | sed "s/^/TOP $1 /"
-            [ $hung -le 3 ] || return 0
-            rm -rf br br.zip; adb bugreport br.zip > /dev/null 2>&1 || true
-            unzip -qo br.zip -d br || true
-            python3 - "$2" <<'EOF' | cut -c1-260 | head -n 700 | sed "s/^/TRACE $1 /"
-          import pathlib, re, sys
-          for f in pathlib.Path("br").rglob("*"):
-              if not f.is_file(): continue
-              t = f.read_text(errors="replace")
-              for m in re.finditer(r"----- pid %s at .*?----- end %s -----" % (sys.argv[1], sys.argv[1]), t, re.S):
-                  print("FILE", f); print(m[0]); sys.exit()
-          EOF
-          }
-          for n in $(seq 9); do
-            if [ "$n" -gt 1 ]; then
-              adb emu kill > /dev/null 2>&1 || true
-              for _ in $(seq 30); do pgrep -f "avd tablet" > /dev/null || break; sleep 1; done
-              pkill -9 -f "avd tablet" || true
-              sleep 2
-              nohup emulator -avd tablet -wipe-data -no-window -no-audio -no-boot-anim -no-snapshot \
-                -gpu swangle_indirect -memory 4096 > shots/emulator.log 2>&1 &
-              for _ in $(seq 100); do
-                [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" != 1 ] || break
-                sleep 2
-              done
-            fi
-            sleep 20
-            adb install -g apk/*.apk > /dev/null || { echo "NOBOOT $n"; continue; }
-            adb logcat -c || true
-            adb shell am start -W -n $app/org.qtproject.qt.android.bindings.QtActivity > /dev/null
+          sleep 60
+          adb install -g apk/*.apk > /dev/null
+          adb shell cmd overlay list | grep -A8 -i "^android$" | head -n 20
+          on=com.android.internal.systemui.navbar.threebutton
+          off=com.android.internal.systemui.navbar.gestural
+          shows() {
             began=$SECONDS; size=0
-            while [ $((SECONDS - began)) -lt 60 ]; do
+            while [ $((SECONDS - began)) -lt 45 ]; do
               sleep 3
               adb exec-out screencap -p > shots/s.png
               size=$(stat -c %s shots/s.png)
               [ "$size" -lt 100000 ] || break
             done
-            pid="$(adb shell pidof $app | tr -d '\r')"
-            echo "START $n: $size bytes after $((SECONDS - began)) s, pid $pid"
-            if [ "$size" -ge 100000 ]; then
-              # A run that passed lost its picture later on.
-              sleep 30
-              adb exec-out screencap -p > shots/s.png
-              size=$(stat -c %s shots/s.png)
-              echo "LATER $n: $size bytes"
-            fi
-            [ "$size" -ge 100000 ] || { hung=$((hung + 1)); report "$n" "$pid"; }
+          }
+          for n in $(seq 12); do
+            adb shell am force-stop $app; sleep 2
+            adb logcat -b all -c || true
+            if [ $((n % 2)) = 0 ]; then o=$on; else o=$off; fi
+            wait=$(python3 -c "print(0.4 * $n)")
+            adb shell "am start -n $app/org.qtproject.qt.android.bindings.QtActivity > /dev/null; sleep $wait; cmd overlay enable-exclusive --category $o"
+            shows
+            echo "START $n: theme change after $wait s, $size bytes after $((SECONDS - began)) s, pid $(adb shell pidof $app | tr -d '\r')"
+            adb logcat -b events -d | grep -E "relaunch|wm_on_(create|destroy)|configuration_changed" | grep -E "spark3d|Qt|configuration" | cut -c1-260 | sed "s/^/EVENT $n /" || true
           done
-          echo "HUNG $hung"
+          shows
+          if [ $o = $on ]; then o=$off; else o=$on; fi
+          first="$(adb shell pidof $app | tr -d '\r')"
+          adb shell cmd overlay enable-exclusive --category $o
+          sleep 10; shows
+          echo "RUNNING pid $first, then $(adb shell pidof $app | tr -d '\r'), $size bytes"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

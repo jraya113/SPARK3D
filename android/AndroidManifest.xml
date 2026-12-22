@@ -22,9 +22,13 @@
         android:allowBackup="true"
         android:supportsRtl="true">
 
+        <!-- configChanges names every change that Android can report. For one that it doesn't name,
+             Android makes the activity again. Qt can't continue from that: it restarts the app and
+             loses unsaved work, or shows an empty screen if SPARK3D was still starting. A new
+             color theme (assetsPaths) does this, also just after a tablet is switched on. -->
         <activity
             android:name="org.qtproject.qt.android.bindings.QtActivity"
-            android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"
+            android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|touchscreen|mcc|mnc|density|colorMode|fontWeightAdjustment|grammaticalGender|assetsPaths"
             android:label="SPARK3D"
             android:screenOrientation="sensorLandscape"
             android:launchMode="singleTop"
