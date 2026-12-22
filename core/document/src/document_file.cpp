@@ -1,0 +1,294 @@
+#include "spark3d/document/document_file.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <array>
+#include <cmath>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <system_error>
+#include <utility>
+
+namespace spark3d::document {
+
+namespace {
+
+using nlohmann::json;
+
+constexpr const char* kFormatName = "SPARK3D document";
+
+template <typename Enum>
+struct NamedValue {
+    Enum value;
+    const char* name;
+};
+
+// These names are in saved files. Add new ones, but never change or reuse an existing one.
+constexpr std::array kFeatureTypes{
+    NamedValue{FeatureType::Box, "Box"},
+    NamedValue{FeatureType::Cylinder, "Cylinder"},
+    NamedValue{FeatureType::Sphere, "Sphere"},
+    NamedValue{FeatureType::Cone, "Cone"},
+    NamedValue{FeatureType::Torus, "Torus"},
+    NamedValue{FeatureType::ExtrudeRect, "ExtrudeRect"},
+    NamedValue{FeatureType::ExtrudeCircle, "ExtrudeCircle"},
+    NamedValue{FeatureType::ExtrudePolygon, "ExtrudePolygon"},
+    NamedValue{FeatureType::RevolveRect, "RevolveRect"},
+    NamedValue{FeatureType::LoftCircles, "LoftCircles"},
+    NamedValue{FeatureType::Boolean, "Boolean"},
+    NamedValue{FeatureType::Fillet, "Fillet"},
+    NamedValue{FeatureType::Chamfer, "Chamfer"},
+    NamedValue{FeatureType::PushPullFace, "PushPullFace"},
+    NamedValue{FeatureType::Shell, "Shell"},
+    NamedValue{FeatureType::DeleteFaces, "DeleteFaces"},
+    NamedValue{FeatureType::OffsetFace, "OffsetFace"},
+    NamedValue{FeatureType::MoveFace, "MoveFace"},
+    NamedValue{FeatureType::RotateFace, "RotateFace"},
+    NamedValue{FeatureType::Hole, "Hole"},
+    NamedValue{FeatureType::Thread, "Thread"},
+    NamedValue{FeatureType::Rib, "Rib"},
+    NamedValue{FeatureType::Draft, "Draft"},
+    NamedValue{FeatureType::Sweep, "Sweep"},
+    NamedValue{FeatureType::PatternRectangular, "PatternRectangular"},
+    NamedValue{FeatureType::PatternCircular, "PatternCircular"},
+    NamedValue{FeatureType::Mirror, "Mirror"},
+    NamedValue{FeatureType::WorkPlane, "WorkPlane"},
+    NamedValue{FeatureType::WorkAxis, "WorkAxis"},
+    NamedValue{FeatureType::WorkPoint, "WorkPoint"},
+    NamedValue{FeatureType::Fastener, "Fastener"},
+    NamedValue{FeatureType::Mate, "Mate"},
+    NamedValue{FeatureType::Joint, "Joint"},
+    NamedValue{FeatureType::SheetMetalFace, "SheetMetalFace"},
+    NamedValue{FeatureType::SheetMetalFlange, "SheetMetalFlange"},
+    NamedValue{FeatureType::SheetMetalHem, "SheetMetalHem"},
+    NamedValue{FeatureType::BoundaryPatch, "BoundaryPatch"},
+    NamedValue{FeatureType::LoftSurface, "LoftSurface"},
+    NamedValue{FeatureType::ExtendSurface, "ExtendSurface"},
+    NamedValue{FeatureType::TrimSurface, "TrimSurface"},
+    NamedValue{FeatureType::StitchSurfaces, "StitchSurfaces"},
+    NamedValue{FeatureType::ThickenFace, "ThickenFace"},
+    NamedValue{FeatureType::ImportedBody, "ImportedBody"},
+};
+
+constexpr std::array kBooleanOps{
+    NamedValue{kernel::BooleanOp::Fuse, "Fuse"},
+    NamedValue{kernel::BooleanOp::Cut, "Cut"},
+    NamedValue{kernel::BooleanOp::Common, "Common"},
+};
+
+template <typename Table, typename Enum>
+const char* NameOf(const Table& table, Enum value) {
+    for (const auto& entry : table) {
+        if (entry.value == value) {
+            return entry.name;
+        }
+    }
+    throw std::runtime_error("the document has a feature that cannot be saved");
+}
+
+template <typename Table>
+auto ValueOf(const Table& table, const std::string& name) {
+    for (const auto& entry : table) {
+        if (name == entry.name) {
+            return entry.value;
+        }
+    }
+    throw std::runtime_error("unknown feature kind \"" + name + "\"");
+}
+
+double Finite(double value) {
+    if (!std::isfinite(value)) {
+        throw std::runtime_error("the document has a value that is not a number");
+    }
+    return value;
+}
+
+json ToJson(const kernel::Vec3& v) {
+    return json::array({Finite(v.x), Finite(v.y), Finite(v.z)});
+}
+
+kernel::Vec3 Vec3From(const json& j) {
+    return {j.at(0).get<double>(), j.at(1).get<double>(), j.at(2).get<double>()};
+}
+
+json ToJson(const FeatureNode& f) {
+    json j;
+    j["id"] = f.id;
+    j["name"] = f.name;
+    j["type"] = NameOf(kFeatureTypes, f.type);
+    j["outputBody"] = f.outputBodyId;
+    j["targetBody"] = f.targetBodyId;
+    j["targetFace"] = f.targetFaceId;
+    j["targetFaces"] = f.targetFaceIds;
+    j["targetEdges"] = f.targetEdgeIds;
+    j["toolBody"] = f.toolBodyId;
+    j["toolBodies"] = f.toolBodyIds;
+    j["toolFace"] = f.toolFaceId;
+    j["reference"] = f.referenceFeatureId;
+    j["boolean"] = NameOf(kBooleanOps, f.booleanOp);
+    j["origin"] = ToJson(f.origin);
+    j["direction"] = ToJson(f.direction);
+    j["plane"] = {{"origin", ToJson(f.plane.origin)},
+                  {"normal", ToJson(f.plane.normal)},
+                  {"xDir", ToJson(f.plane.xDir)}};
+    j["polygon"] = json::array();
+    for (const auto& p : f.polygon) {
+        j["polygon"].push_back(json::array({Finite(p.u), Finite(p.v)}));
+    }
+    j["parameters"] = json::object();
+    for (const auto& [name, value] : f.parameters) {
+        j["parameters"][name] = Finite(value);
+    }
+    j["suppressed"] = f.suppressed;
+    if (f.importedBrep) {
+        j["brep"] = *f.importedBrep;
+    }
+    return j;
+}
+
+FeatureNode FeatureFrom(const json& j) {
+    FeatureNode f;
+    f.id = j.at("id").get<std::string>();
+    f.name = j.at("name").get<std::string>();
+    f.type = ValueOf(kFeatureTypes, j.at("type").get<std::string>());
+    f.outputBodyId = j.at("outputBody").get<std::string>();
+    f.targetBodyId = j.at("targetBody").get<std::string>();
+    f.targetFaceId = j.at("targetFace").get<std::string>();
+    f.targetFaceIds = j.at("targetFaces").get<std::vector<std::string>>();
+    f.targetEdgeIds = j.at("targetEdges").get<std::vector<std::string>>();
+    f.toolBodyId = j.at("toolBody").get<std::string>();
+    f.toolBodyIds = j.at("toolBodies").get<std::vector<std::string>>();
+    f.toolFaceId = j.at("toolFace").get<std::string>();
+    f.referenceFeatureId = j.at("reference").get<std::string>();
+    f.booleanOp = ValueOf(kBooleanOps, j.at("boolean").get<std::string>());
+    f.origin = Vec3From(j.at("origin"));
+    f.direction = Vec3From(j.at("direction"));
+    const json& plane = j.at("plane");
+    f.plane = {Vec3From(plane.at("origin")), Vec3From(plane.at("normal")), Vec3From(plane.at("xDir"))};
+    for (const auto& p : j.at("polygon")) {
+        f.polygon.push_back({p.at(0).get<double>(), p.at(1).get<double>()});
+    }
+    f.parameters = j.at("parameters").get<std::map<std::string, double>>();
+    f.suppressed = j.at("suppressed").get<bool>();
+    if (const auto brep = j.find("brep"); brep != j.end()) {
+        f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
+    }
+    return f;
+}
+
+} // namespace
+
+kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
+    using Out = kernel::Result<std::string>;
+    try {
+        json j;
+        j["format"] = kFormatName;
+        j["version"] = kDocumentFileVersion;
+        j["nextFeature"] = state.nextFeatureNum;
+        j["nextBody"] = state.nextBodyNum;
+        j["features"] = json::array();
+        for (const auto& f : state.features) {
+            j["features"].push_back(ToJson(f));
+        }
+        j["parameters"] = state.parameterExpressions;
+        j["bindings"] = json::array();
+        for (const auto& b : state.parameterBindings) {
+            j["bindings"].push_back(
+                {{"feature", b.featureId}, {"parameter", b.paramName}, {"global", b.globalParamName}});
+        }
+        j["boundaryGroups"] = json::array();
+        for (const auto& g : state.boundaryGroups) {
+            j["boundaryGroups"].push_back({{"name", g.groupName}, {"body", g.bodyId}, {"faces", g.faceIds}});
+        }
+        j["bodyVolumes"] = json::object();
+        for (const auto& [body, volume] : state.bodyVolumes) {
+            j["bodyVolumes"][body] = Finite(volume);
+        }
+        j["properties"] = state.properties;
+        return Out::Success(j.dump(1));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("Cannot save: ") + ex.what());
+    }
+}
+
+kernel::Result<DocumentState> ParseDocument(std::string_view text) {
+    using Out = kernel::Result<DocumentState>;
+    const json j = json::parse(text, nullptr, false);
+    if (!j.is_object() || j.value("format", json()) != kFormatName) {
+        return Out::Failure("This file is not a SPARK3D document");
+    }
+    try {
+        const int version = j.at("version").get<int>();
+        if (version > kDocumentFileVersion) {
+            return Out::Failure("This document was saved by a newer version of SPARK3D");
+        }
+        if (version < 1) {
+            return Out::Failure("This document has an unknown version");
+        }
+        DocumentState state;
+        state.nextFeatureNum = j.at("nextFeature").get<int>();
+        state.nextBodyNum = j.at("nextBody").get<int>();
+        for (const auto& f : j.at("features")) {
+            state.features.push_back(FeatureFrom(f));
+        }
+        state.parameterExpressions = j.at("parameters").get<std::map<std::string, std::string>>();
+        for (const auto& b : j.at("bindings")) {
+            state.parameterBindings.push_back({b.at("feature").get<std::string>(),
+                                               b.at("parameter").get<std::string>(),
+                                               b.at("global").get<std::string>()});
+        }
+        for (const auto& g : j.at("boundaryGroups")) {
+            state.boundaryGroups.push_back({g.at("name").get<std::string>(), g.at("body").get<std::string>(),
+                                            g.at("faces").get<std::vector<std::string>>()});
+        }
+        state.bodyVolumes = j.at("bodyVolumes").get<std::map<std::string, double>>();
+        state.properties = j.at("properties").get<std::map<std::string, std::string>>();
+        return Out::Success(std::move(state));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("The document is damaged: ") + ex.what());
+    }
+}
+
+kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesystem::path& path) {
+    using Out = kernel::Result<bool>;
+    const auto text = SerializeDocument(state);
+    if (!text) {
+        return Out::Failure(text.error);
+    }
+    std::filesystem::path temporary = path;
+    temporary += ".tmp";
+    std::error_code ignored;
+    {
+        std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
+        file.write(text.value.data(), static_cast<std::streamsize>(text.value.size()));
+        file.close();
+        if (!file) {
+            std::filesystem::remove(temporary, ignored);
+            return Out::Failure("Cannot write to this folder. The document was not saved");
+        }
+    }
+    std::error_code failed;
+    std::filesystem::rename(temporary, path, failed);
+    if (failed) {
+        std::filesystem::remove(temporary, ignored);
+        return Out::Failure("Cannot replace the file. The document was not saved: " + failed.message());
+    }
+    return Out::Success(true);
+}
+
+kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return kernel::Result<DocumentState>::Failure("Cannot open the file");
+    }
+    const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    if (file.bad()) {
+        return kernel::Result<DocumentState>::Failure("Cannot read the file");
+    }
+    return ParseDocument(text);
+}
+
+} // namespace spark3d::document

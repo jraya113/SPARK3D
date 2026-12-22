@@ -1,8 +1,10 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/document_state.hpp"
 #include "spark3d/document/parameter_table.hpp"
 
+#include <cstdint>
 #include <memory>
 
 namespace spark3d::document {
@@ -120,6 +122,20 @@ public:
     [[nodiscard]] int OcafUndoCount() const;
     /// Returns the number of OCAF redo deltas currently available (for diagnostics/tests).
     [[nodiscard]] int OcafRedoCount() const;
+
+    // --- Saving and opening ---
+    /// Everything needed to rebuild this document. `properties` is left empty for the caller.
+    [[nodiscard]] DocumentState ExportState() const;
+
+    /// Replaces the document by `state` and clears undo. On failure this document stays as it was.
+    CommandResult LoadState(const DocumentState& state);
+
+    /// Replaces the document by an empty one and clears undo.
+    void Reset();
+
+    /// Identifies the current content. It changes with every command, and undoing the command
+    /// brings the earlier value back, so equal values mean equal content.
+    [[nodiscard]] std::uint64_t ContentId() const;
 
 private:
     struct Impl;
