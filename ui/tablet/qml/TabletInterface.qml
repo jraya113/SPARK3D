@@ -270,7 +270,7 @@ Item {
         anchors.leftMargin: 8
         anchors.verticalCenter: mainMenu.verticalCenter
         maximumHeight: root.height - 160
-        width: 168
+        width: 184
         title: tabletBridge.selectionLabel
         groups: [{ title: "", commands: tabletBridge.actions }]
         onChosen: function(command) { tabletBridge.run(command) }

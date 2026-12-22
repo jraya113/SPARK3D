@@ -8,7 +8,9 @@ namespace spark3d::kernel {
 
 /// A body, or one of its faces or edges.
 struct MeasuredItem {
-    enum class Kind { Body, Face, Edge };
+    enum class Kind { Body,
+                      Face,
+                      Edge };
 
     Shape body;
     Kind kind = Kind::Body;

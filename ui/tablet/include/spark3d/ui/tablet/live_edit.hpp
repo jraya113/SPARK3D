@@ -32,7 +32,9 @@ struct EditTarget {
 
 /// One of the values of an edit, and where the person can drag it.
 struct EditHandle {
-    enum class Unit { Length, Angle, Factor };
+    enum class Unit { Length,
+                      Angle,
+                      Factor };
 
     kernel::Vec3 base{};
     kernel::Vec3 direction{0.0, 0.0, 1.0}; // Which way a larger value goes, or the axis of an angle

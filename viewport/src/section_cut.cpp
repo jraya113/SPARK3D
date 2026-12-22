@@ -7,10 +7,14 @@ namespace spark3d::viewport {
 
 kernel::Vec3 SectionCut::Axis() const {
     switch (base) {
-    case Base::Side: return {1.0, 0.0, 0.0};
-    case Base::Front: return {0.0, 1.0, 0.0};
-    case Base::Top: return {0.0, 0.0, 1.0};
-    case Base::Face: break;
+    case Base::Side:
+        return {1.0, 0.0, 0.0};
+    case Base::Front:
+        return {0.0, 1.0, 0.0};
+    case Base::Top:
+        return {0.0, 0.0, 1.0};
+    case Base::Face:
+        break;
     }
     return face.normal;
 }
@@ -23,7 +27,8 @@ kernel::Plane3 SectionCut::Plane() const {
     kernel::Plane3 plane;
     plane.origin = {from.x + offset * axis.x, from.y + offset * axis.y, from.z + offset * axis.z};
     plane.normal = {side * axis.x, side * axis.y, side * axis.z};
-    plane.xDir = base == Base::Face ? face.xDir : base == Base::Side ? kernel::Vec3{0.0, 1.0, 0.0} : kernel::Vec3{1.0, 0.0, 0.0};
+    plane.xDir = base == Base::Face ? face.xDir : base == Base::Side ? kernel::Vec3{0.0, 1.0, 0.0}
+                                                                     : kernel::Vec3{1.0, 0.0, 0.0};
     return plane;
 }
 

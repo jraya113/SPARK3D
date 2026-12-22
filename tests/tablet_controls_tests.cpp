@@ -1,3 +1,4 @@
+#include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
@@ -366,6 +367,22 @@ TEST(LiveEditTest, ScalesFromTheMiddleAndTiltsFaces) {
     EXPECT_EQ(edit.SetValue(5.0, 1 - alongY), "") << "both ways at once";
     EXPECT_TRUE(session.ValidateAll());
     EXPECT_NEAR(session.GetBodyVolume("body_1").value, kBlock, 1.0);
+    EXPECT_TRUE(edit.Finish());
+
+    ASSERT_EQ(edit.Start(EditKind::MoveBody, body), "");
+    EXPECT_EQ(edit.SetValue(20.0, 5), "");
+    EXPECT_EQ(edit.SetValue(7.0, 0), "");
+    EXPECT_TRUE(edit.Finish());
+    const auto text = document::SerializeDocument(session.ExportState());
+    ASSERT_TRUE(text) << text.error;
+    document::DocumentSession opened;
+    ASSERT_TRUE(opened.LoadState(document::ParseDocument(text.value).value).ok);
+    const auto was = session.GetBodyBoundingBox("body_1").value;
+    const auto is = opened.GetBodyBoundingBox("body_1").value;
+    EXPECT_NEAR(is.min.x, was.min.x, 1.0e-6) << "the file keeps where a body was turned and a face tilted";
+    EXPECT_NEAR(is.min.y, was.min.y, 1.0e-6);
+    EXPECT_NEAR(is.max.y, was.max.y, 1.0e-6);
+    EXPECT_NEAR(is.max.z, was.max.z, 1.0e-6);
 }
 
 TEST_F(TabletControlsTest, TapsCollectFacesOfOneBody) {

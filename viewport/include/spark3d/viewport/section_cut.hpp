@@ -10,7 +10,10 @@ namespace spark3d::viewport {
 /// The plane of a section view as the user sets it up: an origin plane or a flat face, moved by
 /// an offset. The half that faces the usual viewer is left out.
 struct SectionCut {
-    enum class Base { Side, Front, Top, Face }; // The first three as in document::StandardPlane
+    enum class Base { Side,
+                      Front,
+                      Top,
+                      Face }; // The first three as in document::StandardPlane
 
     Base base = Base::Front;
     kernel::Plane3 face{};

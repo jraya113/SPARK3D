@@ -303,7 +303,8 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
     } else {
         miniToolbar_->hide();
     }
-    if (selection_.kind != SelectionKind::None) {
+    // The tablet shows the selection in a panel of its own.
+    if (selection_.kind != SelectionKind::None && isVisible()) {
         emit StatusMessage(SelectionText());
     }
 }
@@ -313,7 +314,8 @@ QString DesktopWorkspace::SelectionText() const {
     const int count = std::max(1, static_cast<int>(selectedItems_.size()));
     switch (selection_.kind) {
     case SelectionKind::None: return {};
-    case SelectionKind::Body: return body;
+    case SelectionKind::Body:
+        return count == 1 ? body : tr("%1 bodies").arg(count);
     case SelectionKind::Face: return count == 1 ? tr("1 face of %1").arg(body) : tr("%1 faces of %2").arg(count).arg(body);
     case SelectionKind::Edge: return count == 1 ? tr("1 edge of %1").arg(body) : tr("%1 edges of %2").arg(count).arg(body);
     }

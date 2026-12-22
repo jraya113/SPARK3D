@@ -62,8 +62,10 @@ bool LiveEdit::AllowsNegative() const noexcept {
     case EditKind::OffsetFace:
     case EditKind::TiltFace:
     case EditKind::ExtrudeSketch:
-    case EditKind::MoveBody: return true;
-    default: return false;
+    case EditKind::MoveBody:
+        return true;
+    default:
+        return false;
     }
 }
 

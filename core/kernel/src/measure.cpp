@@ -46,9 +46,12 @@ struct Frame {
 
 Result<Shape> ShapeOf(const MeasuredItem& item) {
     switch (item.kind) {
-    case MeasuredItem::Kind::Face: return KernelAdapter::GetFaceSubShape(item.body, item.index);
-    case MeasuredItem::Kind::Edge: return KernelAdapter::GetEdgeSubShape(item.body, item.index);
-    case MeasuredItem::Kind::Body: break;
+    case MeasuredItem::Kind::Face:
+        return KernelAdapter::GetFaceSubShape(item.body, item.index);
+    case MeasuredItem::Kind::Edge:
+        return KernelAdapter::GetEdgeSubShape(item.body, item.index);
+    case MeasuredItem::Kind::Body:
+        break;
     }
     return item.body ? Result<Shape>::Success(item.body) : Result<Shape>::Failure("There is nothing to measure");
 }
@@ -71,11 +74,20 @@ Frame FrameOf(const MeasuredItem& item, const TopoDS_Shape& shape) {
             out.direction = surface.Plane().Axis().Direction();
             out.isPlane = true;
             break;
-        case GeomAbs_Cylinder: out.axis = surface.Cylinder().Axis(); break;
-        case GeomAbs_Cone: out.axis = surface.Cone().Axis(); break;
-        case GeomAbs_Torus: out.axis = surface.Torus().Axis(); break;
-        case GeomAbs_Sphere: out.center = surface.Sphere().Location(); break;
-        default: break;
+        case GeomAbs_Cylinder:
+            out.axis = surface.Cylinder().Axis();
+            break;
+        case GeomAbs_Cone:
+            out.axis = surface.Cone().Axis();
+            break;
+        case GeomAbs_Torus:
+            out.axis = surface.Torus().Axis();
+            break;
+        case GeomAbs_Sphere:
+            out.center = surface.Sphere().Location();
+            break;
+        default:
+            break;
         }
         if (out.axis) {
             out.direction = out.axis->Direction();

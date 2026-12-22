@@ -78,12 +78,9 @@ void DesktopWorkspace::BuildViewTab() {
             ribbon_,
             {{tr("Appearance"),
               {MakeSmallButtons(
-                   this, {{QStringLiteral("shadedEdgesButton"), tr("Shaded with Edges"), QStringLiteral("shaded-edges"),
-                           display(viewport::DisplayMode::ShadedWithEdges), {}},
-                          {QStringLiteral("shadedButton"), tr("Shaded"), QStringLiteral("shaded"),
-                           display(viewport::DisplayMode::Shaded), {}},
-                          {QStringLiteral("wireframeButton"), tr("Wireframe"), QStringLiteral("wireframe"),
-                           display(viewport::DisplayMode::Wireframe), {}}}),
+                   this, {{QStringLiteral("shadedEdgesButton"), tr("Shaded with Edges"), QStringLiteral("shaded-edges"), display(viewport::DisplayMode::ShadedWithEdges), {}},
+                          {QStringLiteral("shadedButton"), tr("Shaded"), QStringLiteral("shaded"), display(viewport::DisplayMode::Shaded), {}},
+                          {QStringLiteral("wireframeButton"), tr("Wireframe"), QStringLiteral("wireframe"), display(viewport::DisplayMode::Wireframe), {}}}),
                MakeSmallButtons(
                    this, {{QStringLiteral("orthographicButton"), tr("Orthographic"), QStringLiteral("orthographic"),
                            projection(false), tr("Parallel edges stay parallel")},

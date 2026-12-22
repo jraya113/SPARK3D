@@ -150,6 +150,15 @@ protected:
         QApplication::processEvents();
     }
 
+    std::string TopFace() const {
+        for (const auto& face : session_.ListFaces("body_1")) {
+            if (face.info.normal.z > 0.9) {
+                return face.id;
+            }
+        }
+        return {};
+    }
+
     double CameraDistance() const {
         const auto cam = shared_->CaptureCameraState();
         return std::hypot(
@@ -186,6 +195,39 @@ TEST_F(TabletViewportTest, TapSelectsAFaceAndPushPullUsesIt) {
 
     Click({400.0, 590.0});
     EXPECT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "none"; }));
+}
+
+TEST_F(TabletViewportTest, TapsCollectFacesAndASectionOpensTheModel) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    auto* bridge = workspace_->Bridge();
+
+    Click({400.0, 220.0});
+    ASSERT_TRUE(WaitFor([&]() { return shared_->SelectedItems().size() == 1; }));
+    Click({330.0, 370.0});
+    ASSERT_TRUE(WaitFor([&]() { return shared_->SelectedItems().size() == 2; }));
+    EXPECT_EQ(bridge->SelectionKindString(), "face");
+    Click({400.0, 590.0});
+    ASSERT_TRUE(WaitFor([&]() { return bridge->SelectionKindString() == "none"; }));
+
+    auto* view = workspace_->findChild<QQuickWidget*>();
+    bridge->toggleSection();
+    bridge->setSectionBase(QStringLiteral("top"));
+    QApplication::processEvents();
+    view->grabFramebuffer();
+    // The upper half is gone from the picture, so a tap there finds nothing or something lower.
+    Click({400.0, 220.0});
+    EXPECT_FALSE(WaitFor([&]() {
+        return !shared_->SelectedItems().empty() && shared_->SelectedItems().front().subId == TopFace();
+    },
+                         500));
+    bridge->toggleSection();
+    Click({400.0, 590.0});
+    QApplication::processEvents();
+    Click({400.0, 220.0});
+    EXPECT_TRUE(WaitFor([&]() {
+        return !shared_->SelectedItems().empty() && shared_->SelectedItems().front().subId == TopFace();
+    }));
 }
 
 TEST_F(TabletViewportTest, DragOrbitsWithoutSelectingAndSharesTheCamera) {

@@ -117,16 +117,26 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::ExtrudeCircle:
     case FeatureType::ExtrudePolygon:
     case FeatureType::ExtrudeSketch: return "extrude";
-    case FeatureType::SweepSketch: return "sweep";
-    case FeatureType::LoftSketch: return "loft";
-    case FeatureType::RibSketch: return "rib";
-    case FeatureType::Coil: return "coil";
-    case FeatureType::Emboss: return "emboss";
-    case FeatureType::SplitBody: return "split-body";
-    case FeatureType::MoveBody: return "move-body";
-    case FeatureType::ScaleBody: return "scale";
-    case FeatureType::PatternSketch: return "pattern-sketch";
-    case FeatureType::PatternPath: return "pattern-path";
+    case FeatureType::SweepSketch:
+        return "sweep";
+    case FeatureType::LoftSketch:
+        return "loft";
+    case FeatureType::RibSketch:
+        return "rib";
+    case FeatureType::Coil:
+        return "coil";
+    case FeatureType::Emboss:
+        return "emboss";
+    case FeatureType::SplitBody:
+        return "split-body";
+    case FeatureType::MoveBody:
+        return "move-body";
+    case FeatureType::ScaleBody:
+        return "scale";
+    case FeatureType::PatternSketch:
+        return "pattern-sketch";
+    case FeatureType::PatternPath:
+        return "pattern-path";
     case FeatureType::PushPullFace: return "push-pull";
     case FeatureType::RevolveRect:
     case FeatureType::RevolveSketch: return "revolve";
@@ -169,7 +179,8 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::TrimSurface: return "trim-surface";
     case FeatureType::StitchSurfaces: return "stitch";
     case FeatureType::ThickenFace: return "thicken";
-    case FeatureType::MoveFace: return "move";
+    case FeatureType::MoveFace:
+        return "move";
     case FeatureType::RotateFace: return "rotate";
     default: return "feature";
     }
@@ -190,7 +201,7 @@ QString NameOf(FeatureType type) {
 }
 
 constexpr double kDegrees = 180.0 / std::numbers::pi;
-constexpr double kTurnRadius = 104.0; // Of the turning knobs around the center, in view pixels
+constexpr double kTurnRadius = 140.0; // Of the turning knobs around the center, in view pixels
 
 kernel::Vec3 Plus(const kernel::Vec3& a, const kernel::Vec3& b, double scale) {
     return {a.x + scale * b.x, a.y + scale * b.y, a.z + scale * b.z};
@@ -413,9 +424,12 @@ QString TabletBridge::SelectionLabel() const {
     }
     const auto count = items_.size();
     switch (Kind()) {
-    case SelectionKind::Face: return count == 1 ? tr("Face") : tr("%1 faces").arg(count);
-    case SelectionKind::Edge: return count == 1 ? tr("Edge") : tr("%1 edges").arg(count);
-    case SelectionKind::Body: return count == 1 ? tr("Body") : tr("%1 bodies").arg(count);
+    case SelectionKind::Face:
+        return count == 1 ? tr("Face") : tr("%1 faces").arg(count);
+    case SelectionKind::Edge:
+        return count == 1 ? tr("Edge") : tr("%1 edges").arg(count);
+    case SelectionKind::Body:
+        return count == 1 ? tr("Body") : tr("%1 bodies").arg(count);
     case SelectionKind::None: break;
     }
     return {};
@@ -838,9 +852,12 @@ namespace {
 
 QString UnitText(EditHandle::Unit unit, double value) {
     switch (unit) {
-    case EditHandle::Unit::Length: return TabletBridge::tr("%1 mm").arg(viewport::NumberText(value));
-    case EditHandle::Unit::Angle: return TabletBridge::tr("%1°").arg(viewport::NumberText(value, 2));
-    case EditHandle::Unit::Factor: return TabletBridge::tr("%1 ×").arg(viewport::NumberText(value));
+    case EditHandle::Unit::Length:
+        return TabletBridge::tr("%1 mm").arg(viewport::NumberText(value));
+    case EditHandle::Unit::Angle:
+        return TabletBridge::tr("%1°").arg(viewport::NumberText(value, 2));
+    case EditHandle::Unit::Factor:
+        return TabletBridge::tr("%1 ×").arg(viewport::NumberText(value));
     }
     return {};
 }
@@ -937,13 +954,13 @@ QVariantMap TabletBridge::ShowHandle(int handle) const {
                     {QStringLiteral("x"), 0.0},
                     {QStringLiteral("y"), 0.0},
                     {QStringLiteral("angle"), 0.0},
-                    {QStringLiteral("name"), isSection                             ? tr("Section position")
+                    {QStringLiteral("name"), isSection                                    ? tr("Section position")
                                              : many && moves && index < std::size(kNames) ? tr(kNames[index])
-                                                                                   : tr("Exact value")},
+                                                                                          : tr("Exact value")},
                     {QStringLiteral("value"), value},
-                    {QStringLiteral("unit"), turns                                    ? tr("deg")
+                    {QStringLiteral("unit"), turns                                  ? tr("deg")
                                              : own.unit == EditHandle::Unit::Factor ? tr("times")
-                                                                                      : tr("mm")},
+                                                                                    : tr("mm")},
                     {QStringLiteral("text"), UnitText(own.unit, value)},
                     // Six labels at once would hide the model.
                     {QStringLiteral("labeled"), !many || (handle == activeHandle_ && edit_.HasResult())}};
@@ -1545,8 +1562,7 @@ QVariantMap TabletBridge::MeasureLine() const {
     const auto from = between && !viewSize_.isEmpty() ? OnScreen(between->from) : std::nullopt;
     const auto to = from ? OnScreen(between->to) : std::nullopt;
     if (!to || between->distance <= 1.0e-6) {
-        return {{QStringLiteral("visible"), false}, {QStringLiteral("x1"), 0.0}, {QStringLiteral("y1"), 0.0},
-                {QStringLiteral("x2"), 0.0}, {QStringLiteral("y2"), 0.0}, {QStringLiteral("text"), QString()}};
+        return {{QStringLiteral("visible"), false}, {QStringLiteral("x1"), 0.0}, {QStringLiteral("y1"), 0.0}, {QStringLiteral("x2"), 0.0}, {QStringLiteral("y2"), 0.0}, {QStringLiteral("text"), QString()}};
     }
     return {{QStringLiteral("visible"), true},
             {QStringLiteral("x1"), from->x},
