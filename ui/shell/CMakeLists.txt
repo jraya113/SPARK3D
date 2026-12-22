@@ -1,6 +1,6 @@
 find_package(Qt6 COMPONENTS Core Gui Widgets Quick REQUIRED)
 
-add_executable(spark3d_app
+qt_add_executable(spark3d_app
     include/spark3d/ui/shell/spark_shell_window.hpp
     src/spark_shell_window.cpp
     src/main.cpp
@@ -36,9 +36,13 @@ if(ANDROID)
     set_target_properties(spark3d_app PROPERTIES
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_SOURCE_DIR}/android"
         QT_ANDROID_ABIS "arm64-v8a"
-        QT_ANDROID_MIN_SDK_VERSION 24
-        QT_ANDROID_TARGET_SDK_VERSION 34
+        QT_ANDROID_MIN_SDK_VERSION 28
+        QT_ANDROID_TARGET_SDK_VERSION 36
     )
+    if(TARGET spark3d::sketch)
+        get_target_property(_spark3d_libslvs spark3d_libslvs_imported IMPORTED_LOCATION)
+        set_target_properties(spark3d_app PROPERTIES QT_ANDROID_EXTRA_LIBS "${_spark3d_libslvs}")
+    endif()
 endif()
 
 if(TARGET spark3d::cloud)

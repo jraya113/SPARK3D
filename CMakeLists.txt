@@ -55,8 +55,8 @@ endif()
 # ------------------------------------------------------------------------------
 find_package(OpenCASCADE CONFIG ${_spark3d_find_mode})
 find_package(VTK CONFIG ${_spark3d_find_mode})
-find_package(gmsh CONFIG ${_spark3d_find_mode})
 if(NOT ANDROID)
+    find_package(gmsh CONFIG ${_spark3d_find_mode})
     find_package(lib3mf CONFIG ${_spark3d_find_mode})
 endif()
 find_package(unofficial-libharu CONFIG QUIET)
@@ -81,6 +81,9 @@ if(SPARK3D_BUILD_UI)
         OPTIONAL_COMPONENTS Multimedia WebSockets Pdf
         ${_spark3d_find_mode}
     )
+    if(ANDROID AND Qt6_FOUND)
+        qt_policy(SET QTP0002 NEW) # Paths for the packaging tool may be generator expressions
+    endif()
 endif()
 
 # ------------------------------------------------------------------------------
@@ -155,7 +158,14 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
     # SolveSpace libslvs (2D/3D constraint solver) — built strictly as library only
     if(_spark3d_libslvs_present)
         set(_libslvs_extra_args "")
-        if(CMAKE_TOOLCHAIN_FILE)
+        if(ANDROID)
+            list(APPEND _libslvs_extra_args
+                "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_ANDROID_NDK}/build/cmake/android.toolchain.cmake"
+                "-DANDROID_ABI=${ANDROID_ABI}"
+                "-DANDROID_PLATFORM=${ANDROID_PLATFORM}"
+                "-DANDROID_STL=c++_shared"
+            )
+        elseif(CMAKE_TOOLCHAIN_FILE)
             list(APPEND _libslvs_extra_args "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
         endif()
         ExternalProject_Add(

@@ -9,15 +9,21 @@
     {
       "name": "opencascade",
       "features": [
-        {
-          "name": "vtk",
-          "platform": "!android"
-        }
+        "vtk"
       ]
     },
     {
       "name": "vtk",
       "platform": "!android",
+      "features": [
+        "opengl",
+        "qt"
+      ]
+    },
+    {
+      "name": "vtk",
+      "platform": "android",
+      "default-features": false,
       "features": [
         "opengl",
         "qt"
