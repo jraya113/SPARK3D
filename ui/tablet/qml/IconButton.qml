@@ -33,7 +33,7 @@ Rectangle {
         name: button.icon
         visible: button.icon.length > 0
         x: button.wide ? 12 : (button.width - width) / 2
-        y: button.wide ? (button.height - height) / 2 : 6
+        y: button.wide || button.text.length === 0 ? (button.height - height) / 2 : 6
     }
     Text {
         id: label

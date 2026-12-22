@@ -6,6 +6,7 @@
 #include <QMainWindow>
 
 class QStackedWidget;
+class QUrl;
 
 namespace spark3d::ui::desktop {
 class DesktopWorkspace;
@@ -36,6 +37,10 @@ public:
 
     [[nodiscard]] document::DocumentSession& Session() noexcept { return session_; }
     [[nodiscard]] viewport::ViewportWidget* Viewport() const noexcept { return viewport_; }
+
+public slots:
+    /// A file that another app opens with this one. Asks first when changes are not saved.
+    void OpenUrl(const QUrl& url);
 
 protected:
     void closeEvent(QCloseEvent* event) override;

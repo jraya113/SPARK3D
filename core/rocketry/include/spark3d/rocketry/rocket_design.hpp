@@ -26,6 +26,8 @@ struct BodySection {
     /// Ogive: 0 cone to 1 tangent ogive. Power series: the exponent, 0 to 1. Parabolic series:
     /// 0 to 1. Haack series: 0 (von Karman) to 1/3 (least volume drag). Unused by the others.
     double shapeParameter = 1.0;
+    /// Stages count from the nose. Stage 0 flies to the top, and the last one drops off first.
+    int stage = 0;
 
     /// Outer radius at a distance from the front of the piece.
     [[nodiscard]] double RadiusAt(double x) const;
@@ -39,6 +41,8 @@ struct FinPoint {
     double y = 0.0;
 };
 
+inline constexpr std::size_t kMostFinCorners = 200;
+
 /// Equal flat fins spaced evenly around the body.
 struct FinSet {
     std::string name;
@@ -50,6 +54,8 @@ struct FinSet {
     FinCrossSection crossSection = FinCrossSection::Square;
     /// The outline from the front of the root to its back. Both ends have y = 0.
     std::vector<FinPoint> outline;
+    int stage = 0;
+    bool isSmooth = false; ///< The points lie on a curve. Otherwise they are corners with straight edges.
 
     [[nodiscard]] double RootChord() const;
     [[nodiscard]] double Span() const;
@@ -60,6 +66,9 @@ struct FinSet {
                                                    double sweepLength,
                                                    double span);
 [[nodiscard]] std::vector<FinPoint> EllipticalFin(double rootChord, double span);
+/// What keeps these corners from being the outline of a fin, or nothing. The outline starts and
+/// ends on the body and is above it everywhere else.
+[[nodiscard]] std::string OutlineProblem(const std::vector<FinPoint>& outline);
 
 /// A tube on the outside that guides the rocket along a launch rod.
 struct LaunchLug {
@@ -68,6 +77,7 @@ struct LaunchLug {
     double outerRadius = 0.0;
     double innerRadius = 0.0;
     double density = 0.0;
+    int stage = 0;
 };
 
 /// Anything inside with a known mass: electronics, a parachute, a ring, a ballast weight.
@@ -78,6 +88,15 @@ struct MassItem {
     double length = 0.0;
     double radius = 0.0;
     double innerRadius = 0.0; ///< Of a ring or a tube.
+    int stage = 0;
+};
+
+/// Where the motors of a stage sit. Several equal motors side by side burn together.
+struct MotorMount {
+    double aftPosition = 0.0; ///< Of the back end of the motors, from the nose tip.
+    double diameter = 0.0;    ///< Room inside each tube.
+    int count = 1;
+    int stage = 0;
 };
 
 struct RocketDesign {
@@ -88,9 +107,14 @@ struct RocketDesign {
     std::vector<MassItem> masses;
     /// Height of the bumps in the surface. 60 micrometers is regular paint.
     double surfaceRoughness = 60e-6;
-    /// Where the back end of the motor sits, from the nose tip.
-    double motorAftPosition = 0.0;
-    double motorMountDiameter = 0.0;
+    /// At most one for each stage.
+    std::vector<MotorMount> mounts;
+
+    [[nodiscard]] int StageCount() const;
+    /// The mount of a stage, or one without room when it has none.
+    [[nodiscard]] MotorMount MountOf(int stage) const;
+    /// The rocket after everything behind this stage has dropped off.
+    [[nodiscard]] RocketDesign UpTo(int stage) const;
 
     [[nodiscard]] double BodyLength() const;
     [[nodiscard]] double MaxRadius() const;

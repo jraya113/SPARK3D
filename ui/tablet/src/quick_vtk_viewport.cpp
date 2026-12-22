@@ -77,7 +77,11 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
 }
 
 void QuickVtkViewport::SyncDocument(const document::ICommandSession& session) {
-    bodies_ = viewport::CaptureBodies(session);
+    SyncDocument(session, viewport::CaptureBodies(session));
+}
+
+void QuickVtkViewport::SyncDocument(const document::ICommandSession& session, std::vector<viewport::BodyGeometry> bodies) {
+    bodies_ = std::move(bodies);
     sketches_ = viewport::CaptureSketches(session);
     annotations_ = viewport::CaptureAnnotations(session);
     OnScene([this](viewport::ModelScene& scene) {

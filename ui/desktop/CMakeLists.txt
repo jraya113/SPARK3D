@@ -112,6 +112,8 @@ add_library(spark3d_ui_desktop STATIC
     src/code_editor.hpp
     src/configuration_window.cpp
     src/desktop_workspace.cpp
+    src/text_outlines.cpp
+    src/text_outlines.hpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)
 
@@ -180,8 +182,6 @@ if(TARGET spark3d::sketch)
         src/sketch_canvas.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp
-        src/text_outlines.cpp
-        src/text_outlines.hpp
     )
     target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)
@@ -205,6 +205,7 @@ if(TARGET spark3d::meshing)
 endif()
 
 if(TARGET spark3d::rocket_flight)
+    target_sources(spark3d_ui_desktop PRIVATE src/landing_map.cpp src/landing_map.hpp)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_ROCKET_FLIGHT=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::rocket_flight)
 endif()

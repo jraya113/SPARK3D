@@ -1,0 +1,105 @@
+#include "spark3d/ui/phone/phone_window.hpp"
+
+#include "spark3d/ui/phone/phone_model.hpp"
+#include "spark3d/ui/tablet/icon_provider.hpp"
+#include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
+#include "spark3d/ui/tablet/tablet_bridge.hpp"
+
+#include <QKeyEvent>
+#include <QPalette>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickWidget>
+#include <QStandardPaths>
+#include <QUrl>
+#include <QVariant>
+
+// Q_INIT_RESOURCE declares a global symbol, so it must be expanded outside every namespace.
+static void InitPhoneResources() {
+    Q_INIT_RESOURCE(tablet_resources);
+    Q_INIT_RESOURCE(phone_resources);
+}
+
+namespace spark3d::ui::phone {
+
+using tablet::QuickVtkViewport;
+using tablet::TabletBridge;
+
+PhoneWindow::PhoneWindow(const QString& folder, QWidget* parent)
+    : QMainWindow(parent) {
+    InitPhoneResources();
+    setWindowTitle(QStringLiteral("SPARK3D"));
+    resize(412, 892);
+    // Shows beside the camera hole and the system bars.
+    QPalette colors = palette();
+    colors.setColor(QPalette::Window, Qt::white);
+    setPalette(colors);
+
+    qmlRegisterType<QuickVtkViewport>("Spark3D.Viewport", 1, 0, "SparkQuickVtkViewport");
+    view_ = new QQuickWidget(this);
+    tablet::AddIconProvider(*view_->engine());
+    // Both belong to the QML widget, which deletes its bindings before its children.
+    bridge_ = new TabletBridge(session_, view_);
+    bridge_->SetViewOnly(true);
+    const QString own = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/models");
+    model_ = new PhoneModel(session_, folder.isEmpty() ? own : folder, view_);
+    view_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);
+    view_->rootContext()->setContextProperty(QStringLiteral("phone"), model_);
+    view_->setResizeMode(QQuickWidget::SizeRootObjectToView);
+    view_->setClearColor(Qt::white);
+    view_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/phone/qml/PhoneInterface.qml")));
+    setCentralWidget(view_);
+    view_->setFocus();
+    view_->installEventFilter(this);
+
+    if (const auto* root = view_->rootObject()) {
+        viewport_ = root->findChild<QuickVtkViewport*>();
+    }
+    if (!viewport_) {
+        return;
+    }
+    bridge_->SetQuickViewport(viewport_);
+    connect(viewport_, &QuickVtkViewport::Picked, bridge_, &TabletBridge::Picked);
+    connect(viewport_, &QuickVtkViewport::CameraMoved, bridge_, &TabletBridge::UpdateCamera);
+    connect(bridge_, &TabletBridge::SelectionUpdated, viewport_, [this]() {
+        viewport_->SetSelectedItems(bridge_->SelectedItems());
+    });
+    connect(model_, &PhoneModel::loaded, this, &PhoneWindow::Show);
+    connect(model_, &PhoneModel::Closed, this, [this]() { Show({}, {}); });
+    connect(model_, &PhoneModel::Message, bridge_, &TabletBridge::ShowToast);
+}
+
+void PhoneWindow::Show(const std::vector<viewport::BodyGeometry>& bodies, const std::string& finish) {
+    bridge_->StartOver();
+    viewport_->SyncDocument(session_, bodies);
+    viewport_->ApplyAppearancePreset(finish);
+    bridge_->UpdateDocument();
+    if (!bodies.empty()) {
+        bridge_->setView(QStringLiteral("home"));
+    }
+}
+
+void PhoneWindow::OpenUrl(const QUrl& url) {
+    model_->Open({url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded)});
+}
+
+bool PhoneWindow::eventFilter(QObject* watched, QEvent* event) {
+    // The QML widget takes every key, also those that nothing in it wants.
+    if (watched == view_ && (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)) {
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        if (key == Qt::Key_Back || key == Qt::Key_Escape) {
+            if (event->type() == QEvent::KeyRelease) {
+                QVariant handled;
+                QMetaObject::invokeMethod(view_->rootObject(), "goBack", Q_RETURN_ARG(QVariant, handled));
+                if (!handled.toBool() && key == Qt::Key_Back) {
+                    close();
+                }
+            }
+            return true;
+        }
+    }
+    return QMainWindow::eventFilter(watched, event);
+}
+
+} // namespace spark3d::ui::phone

@@ -47,13 +47,15 @@ public:
 
     /// Flies the rocket with the wind, the tilt of the rail and the parachute.
     void FlyInWind();
+    /// Opens the window that flies the rocket many times.
+    void ShowLandingMap();
 
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     /// The last flight, as long as nothing has changed since.
     [[nodiscard]] const std::optional<rocketry::RocketFlight>& Flight() const { return flight_; }
 #endif
-    /// The bodies of the rocket that flies.
-    [[nodiscard]] std::vector<std::string> Bodies() const;
+    /// The bodies of the rocket that flies, or only those of one stage, counted from the nose.
+    [[nodiscard]] std::vector<std::string> Bodies(std::optional<int> stage = {}) const;
     /// Its center of gravity at the launch, in the model.
     [[nodiscard]] kernel::Vec3 Center() const;
 
@@ -65,11 +67,21 @@ signals:
 
 private:
     void ChooseMotor();
+    void TakeMotor(std::optional<rocketry::Motor> motor);
+    /// The stage that the motor buttons work on, counted from the nose.
+    [[nodiscard]] int Stage() const;
+    [[nodiscard]] int StageCount() const;
+    [[nodiscard]] QString StageName(int stage) const;
+    /// What keeps the motors from flying this rocket. Empty when all fit.
+    [[nodiscard]] QString MotorProblem(const rocketry::RocketDesign& design) const;
     void AskForMotorFile();
     void ChangeSetup(const std::function<void(rocketry::FlightSetup&)>& change);
     void ShowSetup();
     void ShowRocket(const document::Rocket& rocket);
     void BuildWind(QWidget* content, QVBoxLayout* column);
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    [[nodiscard]] rocketry::RocketLaunch Launch() const;
+#endif
     void AddValue(QFormLayout* form, const char* name, const QString& label, const QString& tip);
     void SetValue(const char* name, const QString& value);
 
@@ -77,7 +89,11 @@ private:
     rocketry::FlightSetup setup_;
     std::vector<document::Rocket> rockets_;
     QComboBox* rocketChoice_ = nullptr;
+    QComboBox* stageChoice_ = nullptr;
     QLabel* motorName_ = nullptr;
+    QWidget* staging_ = nullptr; ///< The settings of a stage that drops off.
+    QDoubleSpinBox* drop_ = nullptr;
+    QDoubleSpinBox* light_ = nullptr;
     QPushButton* removeMotor_ = nullptr;
     QDoubleSpinBox* rail_ = nullptr;
     QDoubleSpinBox* site_ = nullptr;
@@ -88,13 +104,14 @@ private:
     QDoubleSpinBox* delay_ = nullptr;
     QPushButton* fly_ = nullptr;
     QPushButton* play_ = nullptr;
+    QPushButton* map_ = nullptr;
     QLabel* flown_ = nullptr;
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     std::optional<rocketry::RocketFlight> flight_;
 #endif
-    double parachuteArea_ = 0.0; ///< Drag coefficient times area, all together.
     QWidget* results_ = nullptr;
     QLabel* notes_ = nullptr;
+    QLabel* stagesLabel_ = nullptr;
     std::map<std::string, QLabel*> values_;
 };
 

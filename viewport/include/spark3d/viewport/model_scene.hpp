@@ -23,9 +23,14 @@ struct BodyGeometry {
     kernel::Shape shape;
     std::vector<document::FaceRef> faces;
     std::vector<document::EdgeRef> edges;
+    kernel::Shape display; // See PrepareForDisplay. Null: the scene makes it
 };
 
 [[nodiscard]] std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session);
+
+/// Makes the triangles that the scene draws, which takes most of the time that a large model needs to
+/// appear. The scene is quick with these bodies, so this can be done before, on any thread.
+void PrepareForDisplay(std::vector<BodyGeometry>& bodies);
 
 /// The lines of a sketch, as points in the model.
 struct SketchGeometry {

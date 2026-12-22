@@ -165,7 +165,8 @@ public:
 
     void Reset() {
         std::ranges::fill(memory_, std::uint8_t{0});
-        command_ = waiting_ = 0;
+        command_ = 0;
+        waiting_ = 0;
         mode_ = 2;
         column_ = page_ = pageStart_ = columnStart_ = 0;
         pageEnd_ = 7;

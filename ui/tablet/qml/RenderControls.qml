@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic // The native style of Windows refuses other backgrounds
 
 // Everything around a photorealistic picture: the panels to choose from on the left, the open one on the right.
 Item {

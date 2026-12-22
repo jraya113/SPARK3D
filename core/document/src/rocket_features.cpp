@@ -6,6 +6,7 @@
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/materials.hpp"
 
+#include <algorithm>
 #include <map>
 
 namespace spark3d::document {
@@ -16,11 +17,14 @@ using namespace support;
 using generators::RocketShoulder;
 using rocketry::BodySection;
 using rocketry::NoseShape;
+using kernel::Vec2;
 
 constexpr double kMm = 0.001;
 constexpr double kGram = 0.001;
 constexpr int kMostFins = 12;
 constexpr int kMostRings = 12;
+constexpr int kMostMotors = 7;
+constexpr int kMostStages = 10;
 /// How much smaller a shoulder is than the tube that it slides into, across the diameter.
 constexpr double kShoulderPlay = 0.1 * kMm;
 
@@ -38,6 +42,7 @@ struct Ring {
 /// What one feature adds to a rocket. Lengths are in meters from the tip of the nose.
 struct Part {
     std::size_t rocket = 0;
+    int stage = 0;
     double start = 0.0;
     double length = 0.0;
     BodySection section; // Of a nose cone, a body tube or a transition
@@ -50,6 +55,7 @@ struct Part {
     rocketry::FinSet fins;
     double bodyRadius = 0.0; // Under the fins or the launch lug
     std::vector<Ring> rings;
+    std::vector<Vec2> tubes; // Of a motor mount, around the axis
 };
 
 using Added = kernel::Result<Part>;
@@ -93,16 +99,23 @@ public:
         const auto part = f.type == FeatureType::RocketNose ? Nose(f) : Joined(f);
         if (part) {
             rockets_[part.value.rocket].featureIds.push_back(f.id);
+            rockets_[part.value.rocket].featureStages.push_back(part.value.stage);
         }
         return part;
     }
 
     std::vector<Rocket> Take() {
-        for (std::size_t i = 0; i < rockets_.size(); ++i) {
-            auto& design = rockets_[i].design;
-            if (design.motorMountDiameter <= 0.0) { // The motor sits in the last tube.
-                design.motorAftPosition = design.BodyLength();
-                design.motorMountDiameter = 2.0 * lastInnerRadius_[i];
+        for (auto& rocket : rockets_) {
+            auto& design = rocket.design;
+            for (int stage = 0; stage < design.StageCount(); ++stage) {
+                if (design.MountOf(stage).diameter > 0.0) {
+                    continue;
+                }
+                // The motor sits in the last tube of the stage.
+                const auto kept = design.UpTo(stage);
+                const auto& last = kept.body.back();
+                design.mounts.push_back({kept.BodyLength(), 2.0 * std::max(0.0, last.aftRadius - last.wallThickness), 1,
+                                         stage});
             }
         }
         return std::move(rockets_);
@@ -133,11 +146,9 @@ private:
         rocket.tip = f.origin;
         rocket.design.name = rocket.name;
         rockets_.push_back(std::move(rocket));
-        lastInnerRadius_.push_back(0.0);
         auto added = Finish(f, std::move(part), std::move(s), rocketry::kPolystyrene);
         if (!added) {
             rockets_.pop_back();
-            lastInnerRadius_.pop_back();
         }
         return added;
     }
@@ -211,14 +222,15 @@ private:
             }
         }
         s.density = Weighed(f, density.value, volume);
+        s.stage = part.stage;
         for (auto& extra : extras) {
             extra.mass *= s.density;
+            extra.stage = part.stage;
             rocket.design.masses.push_back(std::move(extra));
         }
         part.section = s;
         part.isTube = f.type == FeatureType::RocketTube;
         rocket.design.body.push_back(std::move(s));
-        lastInnerRadius_[part.rocket] = part.innerRadius;
         parts_[f.outputBodyId] = part;
         return Added::Success(std::move(part));
     }
@@ -254,6 +266,10 @@ private:
         }
         Part part;
         part.rocket = host.rocket;
+        part.stage = host.stage + (GetInt(f, param::kNewStage, 0) != 0 ? 1 : 0);
+        if (part.stage >= kMostStages) {
+            return Added::Failure("A rocket can have up to " + std::to_string(kMostStages) + " stages");
+        }
         const double before = host.section.aftRadius;
         const double own = 0.5 * Mm(f, param::kDiameter, 0.0);
         BodySection s;
@@ -287,26 +303,44 @@ private:
     Added Fins(const FeatureNode& f, const Part& host) {
         const int kind = GetInt(f, param::kKind, 0);
         const int edge = GetInt(f, param::kEdge, 0);
-        if (kind < 0 || kind > static_cast<int>(FinOutline::Elliptical) || edge < 0 ||
+        if (kind < 0 || kind > static_cast<int>(FinOutline::Free) || edge < 0 ||
             edge > static_cast<int>(rocketry::FinCrossSection::Airfoil)) {
             return Added::Failure("Unknown kind of fin");
         }
-        const double root = Mm(f, param::kRootChord, 50.0);
+        const bool isFree = kind == static_cast<int>(FinOutline::Free);
+        double root = Mm(f, param::kRootChord, 50.0);
         const double tip = Mm(f, param::kTipChord, 30.0);
         const double sweep = Mm(f, param::kSweep, 25.0);
         const double span = Mm(f, param::kSpan, 35.0);
         const double offset = Mm(f, param::kOffset, 0.0);
         Part part;
         part.rocket = host.rocket;
+        part.stage = host.stage;
         rocketry::FinSet& fins = part.fins;
         fins.name = NameOf(f);
+        fins.stage = host.stage;
         fins.count = GetInt(f, param::kCount, 3);
         fins.thickness = Mm(f, param::kThickness, 2.0);
         fins.crossSection = static_cast<rocketry::FinCrossSection>(edge);
         if (fins.count < 1 || fins.count > kMostFins) {
             return Added::Failure("A set can have 1 to " + std::to_string(kMostFins) + " fins");
         }
-        if (root <= 0.0 || span <= 0.0 || fins.thickness <= 0.0 || tip < 0.0) {
+        if (isFree) {
+            // u runs from the front of the root to the tail and v out from the tube.
+            for (const auto& corner : f.polygon) {
+                fins.outline.push_back({kMm * (corner.u - f.polygon.front().u), kMm * corner.v});
+            }
+            if (auto problem = rocketry::OutlineProblem(fins.outline); !problem.empty()) {
+                return Added::Failure(std::move(problem));
+            }
+            fins.outline.front().y = 0.0;
+            fins.outline.back().y = 0.0;
+            root = fins.RootChord();
+        } else {
+            fins.isSmooth = kind == static_cast<int>(FinOutline::Elliptical);
+            fins.outline = fins.isSmooth ? rocketry::EllipticalFin(root, span) : rocketry::TrapezoidalFin(root, tip, sweep, span);
+        }
+        if (root <= 0.0 || fins.Span() <= 0.0 || fins.thickness <= 0.0 || tip < 0.0) {
             return Added::Failure("The fins need a root, a height and a thickness");
         }
         if (offset < -1.0e-9 || offset + root > host.length + 1.0e-9) {
@@ -315,9 +349,6 @@ private:
         if (fins.thickness >= host.section.aftRadius) {
             return Added::Failure("The fins are too thick for this tube");
         }
-        fins.outline = kind == static_cast<int>(FinOutline::Elliptical)
-                           ? rocketry::EllipticalFin(root, span)
-                           : rocketry::TrapezoidalFin(root, tip, sweep, span);
         fins.position = host.start + host.length - offset - root;
         const auto density = DensityOf(f, param::kMaterial, rocketry::kBalsa);
         if (!density) {
@@ -326,6 +357,7 @@ private:
         rocketry::RocketDesign alone;
         alone.fins.push_back(fins);
         alone.fins.back().density = 1.0;
+        alone.fins.back().stage = 0;
         fins.density = Weighed(f, density.value, rocketry::EmptyMass(alone).mass);
         part.start = fins.position;
         part.length = root;
@@ -336,11 +368,13 @@ private:
 
     Added MotorMount(const FeatureNode& f, const Part& host) {
         auto& design = rockets_[host.rocket].design;
-        if (design.motorMountDiameter > 0.0) {
-            return Added::Failure("This rocket has a motor mount already");
+        if (design.MountOf(host.stage).diameter > 0.0) {
+            return Added::Failure(host.stage > 0 ? "This stage has a motor mount already"
+                                                 : "This rocket has a motor mount already");
         }
         Part part;
         part.rocket = host.rocket;
+        part.stage = host.stage;
         part.length = Mm(f, param::kLength, 70.0);
         part.innerRadius = 0.5 * Mm(f, param::kInnerDiameter, 18.2);
         const double wall = Mm(f, param::kThickness, 0.5);
@@ -351,8 +385,16 @@ private:
         if (part.length <= 0.0 || part.innerRadius <= 0.0 || wall <= 0.0) {
             return Added::Failure("The motor mount needs a length, a diameter and a wall");
         }
-        if (part.outerRadius > host.innerRadius + 1.0e-9) {
-            return Added::Failure("The motor mount is too wide for the tube around it");
+        const int tubes = GetInt(f, param::kMotorTubes, 1);
+        if (tubes < 1 || tubes > kMostMotors) {
+            return Added::Failure("A motor mount can hold 1 to " + std::to_string(kMostMotors) + " motors");
+        }
+        part.tubes = generators::TubePlaces(tubes, part.outerRadius);
+        const double away = std::hypot(part.tubes.front().u, part.tubes.front().v);
+        const double widest = away + part.outerRadius;
+        if (widest > host.innerRadius + 1.0e-9) {
+            return Added::Failure(tubes > 1 ? "The motor tubes do not fit side by side in the tube around them"
+                                            : "The motor mount is too wide for the tube around it");
         }
         if (part.start < 0.0 || end <= host.start) {
             return Added::Failure("The motor mount does not lie in this tube");
@@ -372,35 +414,41 @@ private:
         if (rings > 0 && (thickness <= 0.0 || rings * thickness > room)) {
             return Added::Failure("The rings do not fit along the motor mount");
         }
-        if (rings > 0 && host.innerRadius - part.outerRadius < 0.05 * kMm) {
+        if (rings > 0 && host.innerRadius - widest < 0.05 * kMm) {
             return Added::Failure("The motor mount fills the tube. Set the number of rings to 0");
         }
         for (int i = 0; i < rings; ++i) {
             const double share = rings == 1 ? 0.5 : static_cast<double>(i) / (rings - 1);
             part.rings.push_back({from + share * (room - thickness), thickness, host.innerRadius, part.outerRadius});
         }
-        const double tube = TubeVolume(part.length, part.outerRadius, part.innerRadius);
+        const double tube = tubes * TubeVolume(part.length, part.outerRadius, part.innerRadius);
+        // A single hole of the same area as those for the tubes
+        for (auto& r : part.rings) {
+            r.innerRadius = std::sqrt(static_cast<double>(tubes)) * part.outerRadius;
+        }
         double calculated = density.value * tube;
         for (const auto& r : part.rings) {
             calculated += ringDensity.value * TubeVolume(r.thickness, r.outerRadius, r.innerRadius);
         }
         const double given = kGram * Get(f, param::kMass, 0.0);
         const double factor = given > 0.0 ? given / calculated : 1.0;
-        design.masses.push_back({NameOf(f), factor * density.value * tube, part.start, part.length, part.outerRadius,
-                                 part.innerRadius});
+        // Tubes around the axis turn as hard as one tube that is wider by their distance from it.
+        const double turns = std::sqrt((tubes > 6 ? 6.0 / 7.0 : 1.0) * away * away);
+        design.masses.push_back({NameOf(f), factor * density.value * tube, part.start, part.length,
+                                 std::hypot(part.outerRadius, turns), std::hypot(part.innerRadius, turns), part.stage});
         for (const auto& r : part.rings) {
             design.masses.push_back(
                 {NameOf(f) + " ring", factor * ringDensity.value * TubeVolume(r.thickness, r.outerRadius, r.innerRadius),
-                 r.start, r.thickness, r.outerRadius, r.innerRadius});
+                 r.start, r.thickness, r.outerRadius, r.innerRadius, part.stage});
         }
-        design.motorMountDiameter = 2.0 * part.innerRadius;
-        design.motorAftPosition = end + Mm(f, param::kOverhang, 5.0);
+        design.mounts.push_back({end + Mm(f, param::kOverhang, 5.0), 2.0 * part.innerRadius, tubes, part.stage});
         return Added::Success(std::move(part));
     }
 
     Added Lug(const FeatureNode& f, const Part& host) {
         Part part;
         part.rocket = host.rocket;
+        part.stage = host.stage;
         part.length = Mm(f, param::kLength, 30.0);
         part.innerRadius = 0.5 * Mm(f, param::kInnerDiameter, 4.0);
         const double wall = Mm(f, param::kThickness, 0.4);
@@ -420,7 +468,8 @@ private:
         }
         const double volume = TubeVolume(part.length, part.outerRadius, part.innerRadius);
         rockets_[part.rocket].design.lugs.push_back(
-            {part.start, part.length, part.outerRadius, part.innerRadius, Weighed(f, density.value, volume)});
+            {part.start, part.length, part.outerRadius, part.innerRadius, Weighed(f, density.value, volume),
+             part.stage});
         return Added::Success(std::move(part));
     }
 
@@ -431,6 +480,7 @@ private:
         }
         Part part;
         part.rocket = host.rocket;
+        part.stage = host.stage;
         part.length = Mm(f, param::kLength, 40.0);
         const double offset = Mm(f, param::kOffset, 30.0);
         part.start = host.start + offset;
@@ -449,14 +499,13 @@ private:
             if (canopy <= 0.0 || drag <= 0.0) {
                 return Added::Failure("The parachute needs a diameter and a drag coefficient");
             }
-            rocket.parachutes.push_back({NameOf(f), canopy, drag});
+            rocket.parachutes.push_back({NameOf(f), canopy, drag, part.stage});
         }
-        rocket.design.masses.push_back({NameOf(f), mass, part.start, part.length, radius});
+        rocket.design.masses.push_back({NameOf(f), mass, part.start, part.length, radius, 0.0, part.stage});
         return Added::Success(std::move(part));
     }
 
     std::vector<Rocket> rockets_;
-    std::vector<double> lastInnerRadius_;
     std::map<std::string, Part> parts_; // By the body of the nose, tube or transition
 };
 
@@ -471,6 +520,14 @@ Builder Build(const std::vector<FeatureNode>& features) {
 }
 
 } // namespace
+
+double Rocket::ParachuteDragArea() const {
+    double sum = 0.0;
+    for (const auto& chute : parachutes) {
+        sum += chute.stage == 0 ? chute.dragCoefficient * chute.diameter * chute.diameter : 0.0;
+    }
+    return 0.25 * std::numbers::pi * sum;
+}
 
 bool IsRocketPart(FeatureType type) {
     return type >= FeatureType::RocketNose && type <= FeatureType::RocketLoad;
@@ -539,10 +596,21 @@ Outcome EvaluateRocketPart(const FeatureNode& f, const FeatureContext& context) 
         return Outcome::Success(std::move(outcome));
     }
     case FeatureType::RocketMotorMount: {
-        auto outcome = Done(place(generators::MakeRocketTube(part.length, part.outerRadius, part.innerRadius), part.start));
+        const auto tube = generators::MakeRocketTube(part.length, part.outerRadius, part.innerRadius);
+        const auto tubeAt = [&](const Vec2& at) { return place(tube, part.start, {at.u / kMm, at.v / kMm, 0.0}); };
+        auto outcome = Done(tubeAt(part.tubes.front()));
+        for (std::size_t i = 1; outcome && i < part.tubes.size(); ++i) {
+            const auto next = tubeAt(part.tubes[i]);
+            if (!next) {
+                return Fail(next.error);
+            }
+            const std::string number = std::to_string(i + 1);
+            outcome.value.others.push_back({f.outputBodyId + ".tube" + number, "Motor tube " + number, next.value, {}});
+        }
         for (std::size_t i = 0; outcome && i < part.rings.size(); ++i) {
             const Ring& r = part.rings[i];
-            const auto ring = place(generators::MakeRocketTube(r.thickness, r.outerRadius, r.innerRadius), r.start);
+            const auto ring = place(generators::MakeCenteringRing(r.thickness, r.outerRadius, part.outerRadius, part.tubes),
+                                    r.start);
             if (!ring) {
                 return Fail(ring.error);
             }

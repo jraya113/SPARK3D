@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic // The native style of Windows refuses other backgrounds
 import Spark3D.Tablet 1.0
 
 // The whole touch interface. Whatever shows the 3D model lies underneath.

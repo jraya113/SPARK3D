@@ -30,10 +30,16 @@ class FlightPlayer final : public QWidget {
 public:
     explicit FlightPlayer(QWidget* parent);
 
+    /// Bodies that leave the vehicle. They disappear at that time.
+    struct Drop {
+        double time = 0.0;
+        std::vector<std::string> bodies;
+    };
+
     /// `center` is the center of gravity of the bodies in mm. `toFlight` turns the axes of the model to
     /// those of the flight, with X to the nose, Y left and Z up. A drone has them already.
     void Play(viewport::ViewportWidget* view, std::vector<std::string> bodies, const kernel::Vec3& center,
-              aircraft::PlannedFlight flight, const flight::Quaternion& toFlight = {});
+              aircraft::PlannedFlight flight, const flight::Quaternion& toFlight = {}, std::vector<Drop> drops = {});
     /// Puts the model and the view back to where they were.
     void Stop();
     [[nodiscard]] bool IsShown() const noexcept { return shown_; }
@@ -70,6 +76,7 @@ private:
 
     QPointer<viewport::ViewportWidget> viewport_;
     std::vector<std::string> bodies_;
+    std::vector<Drop> drops_;
     kernel::Vec3 center_{};
     flight::Quaternion toFlight_{};
     aircraft::PlannedFlight flight_;

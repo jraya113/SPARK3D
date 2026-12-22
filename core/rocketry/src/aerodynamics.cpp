@@ -276,10 +276,12 @@ RocketAerodynamics::RocketAerodynamics(const RocketDesign& design)
         const std::vector<FinStrip> strips = FinStrips(f.outline, kSlices);
         double middleSweep = 0.0;
         double leadSweep = 0.0;
+        double outlineArea = 0.0; // With notches in the edges filled
         for (std::size_t i = 0; i < strips.size(); ++i) {
             const FinStrip& s = strips[i];
             const double area = s.chord * s.height;
-            fins.area += area;
+            outlineArea += area;
+            fins.area += s.solid * s.height;
             fins.meanChord += area * s.chord;
             fins.meanChordLead += area * s.lead;
             length_ = std::max(length_, f.position + s.lead + s.chord);
@@ -292,8 +294,8 @@ RocketAerodynamics::RocketAerodynamics(const RocketDesign& design)
                 leadSweep += dy / std::hypot(lead, dy);
             }
         }
-        fins.meanChord /= fins.area;
-        fins.meanChordLead /= fins.area;
+        fins.meanChord /= outlineArea;
+        fins.meanChordLead /= outlineArea;
         fins.cosMiddleSweep = middleSweep / static_cast<double>(strips.size() - 1);
         fins.cosLeadSweep = leadSweep / static_cast<double>(strips.size() - 1);
         fins.aspectRatio = 2.0 * Square(fins.span) / fins.area;

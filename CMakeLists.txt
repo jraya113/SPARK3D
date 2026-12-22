@@ -301,6 +301,7 @@ if(SPARK3D_BUILD_UI AND OpenCASCADE_FOUND AND _spark3d_has_tkivtk AND VTK_FOUND 
     add_subdirectory(ui/help)
     add_subdirectory(ui/desktop)
     add_subdirectory(ui/tablet)
+    add_subdirectory(ui/phone)
     add_subdirectory(ui/shell)
 elseif(SPARK3D_BUILD_UI)
     message(STATUS

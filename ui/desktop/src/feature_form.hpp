@@ -177,6 +177,8 @@ private:
     void RocketTube();
     void RocketTransition();
     void RocketFins();
+    /// A table with the corners of a fin, which is stored as `polygon`.
+    QWidget* FinCorners(const std::vector<kernel::Vec2>& corners);
     void RocketMotorMount();
     void RocketLug();
     void RocketLoad();

@@ -966,6 +966,7 @@ Every part becomes a body, and one undo takes them all out again. Use **Open** i
 
 - **Import as**: **Solid** makes a body that you can cut, drill and change. **Mesh** keeps the triangles as they are.
 - **Units in the file**: STL, OBJ and PLY files do not say what they are measured in. Choose the unit that gives the size you expect. The size below it follows.
+- **Simplify**: replaces the triangles with fewer and larger ones that follow the same surface. **Triangles to keep** sets how many. This is on when a solid would need more than 20,000 faces, as detailed scans do. Fine detail gets lost, and the file on your disk stays as it is.
 
 A mesh that cannot become a solid is imported as a mesh, with the reason.
 
@@ -974,8 +975,9 @@ A mesh that cannot become a solid is imported as a mesh, with the reason.
 Turns an imported mesh into a solid that you can model with.
 
 1. Select the mesh and click the button.
+2. For a mesh with more than 5,000 triangles, choose whether to **Simplify** it and how many triangles to keep.
 
-Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
+Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
 
 #### Export {#exportButton exportAction file.export icon=export}
 
@@ -1497,11 +1499,11 @@ Every part has a material, which gives its weight. If you have weighed the real 
 
 **Choose Ready Part** fills in the sizes and the weight of a part that is sold, from the OpenRocket parts database. It is in the panels of nose cones, tubes, transitions, launch lugs and parachutes. Search for a maker, a number or a tube size such as `BT-50`.
 
-**File > Open** also reads designs made in OpenRocket (`.ork`), with their parts, weights, launch site and motor. A message lists what SPARK3D can't take over:
+**File > Open** also reads designs made in OpenRocket (`.ork`), with their parts, stages, weights, launch site and motors. A message lists what SPARK3D can't take over:
 
-- Stages stay together in flight, and only one motor counts.
+- A stage without a motor stays with the stage next to it. Each stage has one motor, or one group of up to seven equal motors.
 - Pods and side boosters are left out. Fins made of tubes, streamers and rail buttons count with their weight only.
-- Fins with a free outline become trapezoids of the same area, and tilted fins become straight.
+- Tilted fins become straight.
 - A motor that is not in the list of SPARK3D has to be chosen again.
 
 Simulation results are not read. Saving makes a SPARK3D document and leaves the design as it is.
@@ -1520,6 +1522,8 @@ The **Shoulder** is the part that slides into the tube behind. It needs the wall
 
 Adds a tube behind the last part. A diameter of 0 follows the part in front.
 
+For a rocket with several stages, turn on **Starts a stage that drops off** for the first tube or transition of the lower stage. That part and everything behind it drops off in flight. Give each stage its own fins and motor mount.
+
 #### Transition {#rocketTransitionButton rocket.transition icon=rocket-transition}
 
 Changes the diameter between two tubes, or narrows the tail as a boattail.
@@ -1528,7 +1532,9 @@ Changes the diameter between two tubes, or narrows the tail as a boattail.
 
 #### Fins {#rocketFinsButton rocket.fins icon=rocket-fins}
 
-Adds equal flat fins around a tube, with the outline of a trapezoid or an ellipse.
+Adds equal flat fins around a tube, with the outline of a trapezoid, an ellipse or a free shape.
+
+For your own shape, set **Outline** to **Free**. The table lists the corners from the front of the root around to its back: **Back** is the distance toward the tail, **Out** the distance from the tube. It starts with the trapezoid. **Add Corner** puts a new corner in the middle of the edge behind the selected one. The edges between the corners are straight, and they must not cross.
 
 The distance counts from the back of the tube. **Edges** counts for the drag and the weight, while the solid keeps square edges.
 
@@ -1544,6 +1550,8 @@ Adds the tube that holds the motor, with its centering rings.
 
 Choose a common motor diameter, from 13 to 98 mm, or enter another size. Without a motor mount, the motor sits in the last body tube.
 
+**Motors side by side** makes a group of up to seven equal tubes. All motors of the group are the same and light together.
+
 #### Parachute or Load {#rocketLoadButton rocket.load icon=parachute}
 
 Adds the weight of a parachute, electronics, ballast or something else.
@@ -1558,14 +1566,20 @@ Opens a panel with the weight, the stability and the expected flight. It follows
 
 **Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
 
+A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first.
+
 - **Stability:** how far the pressure point lies behind the balance point, in body diameters. Aim for 1 to 2. Below 0 the rocket tumbles.
 - **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
 - **Best ejection delay:** the seconds from burnout to the highest point.
 - **Height:** an estimate for a straight flight without wind.
 
+- **Stages:** when and how high each stage drops off, and the stability of what is left. What drops off is not followed to the ground.
+
 **Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
 
 **Show in 3D** then plays the flight in the 3D view, with graphs of its height, speed and angles. The view follows the rocket or shows the whole path. The flight ends when you change the rocket or open another tab.
+
+**Landing Map** flies the rocket many times, each time with a little more or less wind, tilt, motor power, weight and drag. Enter how much each of them may differ. The map shows every landing around the pad with north up, and how far away 9 of 10 launches land. Use it to choose a field that is large enough. It takes the same wind at every height, and leaves out gusts and parachutes that fail.
 
 The methods follow OpenRocket. The results are estimates and haven't been compared with real launches. Check a rocket by the safety rules of your club before you fly it.
 
@@ -2658,6 +2672,44 @@ Tap **Show all** to bring them back.
 
 Shows every body that is hidden.
 
+## SPARK3D on a phone {#phone}
+
+On an Android phone or a foldable, SPARK3D is a viewer. It opens models and assemblies, but does not change them, and it has no simulation.
+
+### Open a model {#phone-open}
+
+1. Tap **Open a file** and choose a SPARK3D document or a STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF file. You can also open a file from an email or a file manager and choose SPARK3D.
+2. If an assembly needs parts from other files, a message names them. Tap **Choose the folder** and pick the folder that holds them. SPARK3D also looks in the folders inside it.
+
+You can also choose the assembly and its part files together in **Open a file**.
+
+The start screen lists the last 12 models. They are copies on the phone, so they also open without a connection. Android can clear them away when space runs out.
+
+Mesh files that do not say their unit, such as STL, are shown in millimeters. Colors saved in a STEP file are not shown.
+
+### Look around {#phone-navigate}
+
+| To do this | Do this |
+| --- | --- |
+| Turn the view | Drag with one finger |
+| Move or zoom | Drag or pinch with two fingers |
+| See everything | Tap **Fit** |
+| Look from one side | Tap that side of the cube, or tap **Views** |
+| See the name, size and weight of a part | Tap the part |
+| Go one step back | Use the back gesture or button of the phone |
+
+Weight is shown when the document has a material.
+
+### Tools on a phone {#phone-tools}
+
+| Tool | What it does |
+| --- | --- |
+| **Parts** | Lists the parts. Tap a name to find the part, or its eye to hide it. On an open foldable the list stays at the left. |
+| **Measure** | Measures a face or an edge, or the distance between two of them. Double-tap measures a whole part. |
+| **Section** | Cuts the model open. Move the slider or the arrow. |
+| **Explode** | Moves the parts away from each other. The slider sets how far. |
+| **Look** | Changes edges, light and finish on the screen only. |
+
 ## Keyboard shortcuts {#shortcuts}
 
 These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
@@ -2730,7 +2782,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
 - Show work planes, axes and points in the 3D view.
-- Turn the facets of a mesh back into round faces, or make a solid of a mesh that needs more than 20,000 faces, such as a detailed scan.
+- Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Add center lines by hand, or put a shaded view on a drawing.
 - Model the threads of bolts, or make bolts in inch sizes in a bolted joint.

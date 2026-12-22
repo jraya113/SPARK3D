@@ -42,6 +42,8 @@ class TabletBridge : public QObject {
     // What is selected: "none", "face", "edge", "body" or "sketch"
     Q_PROPERTY(QString selectionKind READ SelectionKindString NOTIFY SelectionUpdated)
     Q_PROPERTY(QString selectionLabel READ SelectionLabel NOTIFY SelectionUpdated)
+    /// The body of the selected item, or empty with several items
+    Q_PROPERTY(QString selectionBody READ SelectionBody NOTIFY SelectionUpdated)
     /// The size of the selected item, such as "R 5 mm"
     Q_PROPERTY(QString selectionSize READ SelectionSize NOTIFY SelectionUpdated)
     /// A command of the desktop has its panel open, and taps on the model belong to it
@@ -64,8 +66,13 @@ class TabletBridge : public QObject {
     Q_PROPERTY(QVariantMap measure READ MeasureState NOTIFY SelectionUpdated)
     /// The line between two measured items in the view: visible, x1, y1, x2, y2 and text
     Q_PROPERTY(QVariantMap measureLine READ MeasureLine NOTIFY HandleUpdated)
-    /// The section view: on, base ("side", "front", "top" or "face"), offset, text and flipped
+    /// The section view: on, base ("side", "front", "top" or "face"), offset, text and flipped, and
+    /// low and high, the offsets at both ends of the model
     Q_PROPERTY(QVariantMap section READ SectionState NOTIFY SectionUpdated)
+
+    /// How far apart the exploded view of a view-only interface draws the parts, in percent of the
+    /// usual gap. 0 shows them in their places.
+    Q_PROPERTY(double spread READ Spread WRITE setSpread NOTIFY SpreadUpdated)
 
     // Side panels
     Q_PROPERTY(QVariantList items READ Items NOTIFY DocumentUpdated)
@@ -107,6 +114,11 @@ public:
     void SetHost(shell::WorkspaceHost* host);
     void SetViewport(viewport::ViewportWidget* viewport);
     void SetQuickViewport(QuickVtkViewport* viewport);
+    /// For an app that only shows models. Nothing changes the document then, a tap selects one whole
+    /// body, and a second tap on it takes the selection away.
+    void SetViewOnly(bool viewOnly);
+    /// Forgets everything about the last document. Call when another one takes its place.
+    void StartOver();
     /// While false, changes in the shared viewport are left to the desktop.
     void SetShown(bool shown);
 
@@ -141,6 +153,7 @@ public:
     [[nodiscard]] QString ToastMessage() const { return toast_; }
     [[nodiscard]] QString SelectionKindString() const;
     [[nodiscard]] QString SelectionLabel() const;
+    [[nodiscard]] QString SelectionBody() const;
     [[nodiscard]] QString SelectionSize() const;
     [[nodiscard]] bool PanelOpen() const;
     [[nodiscard]] QVariantList Actions() const;
@@ -152,6 +165,8 @@ public:
     [[nodiscard]] QVariantMap MeasureState() const;
     [[nodiscard]] QVariantMap MeasureLine() const;
     [[nodiscard]] QVariantMap SectionState() const;
+    [[nodiscard]] double Spread() const noexcept { return spread_; }
+    void setSpread(double percent);
     [[nodiscard]] QVariantList ViewAxes() const;
     [[nodiscard]] QVariantList Items() const;
     [[nodiscard]] QVariantList History() const;
@@ -280,6 +295,7 @@ signals:
     void EditUpdated();
     void HandleUpdated();
     void SectionUpdated();
+    void SpreadUpdated();
     void CameraUpdated();
     void DocumentUpdated();
     void SketchUpdated();
@@ -358,6 +374,7 @@ private:
     viewport::ViewportWidget* viewport_ = nullptr;
     QuickVtkViewport* quick_ = nullptr;
     bool shown_ = true;
+    bool viewOnly_ = false;
 
     std::vector<viewport::SelectionInfo> items_;
     std::optional<QPointF> lastTap_; // On the model
@@ -389,6 +406,7 @@ private:
     bool measuring_ = false;
     viewport::Measurement measurement_;
     std::optional<viewport::SectionCut> section_;
+    double spread_ = 0.0;
 
     viewport::CameraState camera_{};
     QSizeF viewSize_;
