@@ -60,6 +60,10 @@
         "occ"
       ]
     },
+    {
+      "name": "jsbsim",
+      "platform": "!android"
+    },
     "lib3mf",
     {
       "name": "openxlsx",

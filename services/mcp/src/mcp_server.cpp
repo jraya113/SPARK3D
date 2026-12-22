@@ -1,11 +1,13 @@
 #include "spark3d/services/mcp/mcp_server.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/services/automation/model_api.hpp"
 #include "spark3d/services/automation/rule_engine.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdio>
 #include <iostream>
@@ -25,6 +27,7 @@
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <sys/select.h>
 #include <sys/time.h>
 #include <unistd.h>
 #endif
@@ -277,16 +280,6 @@ std::string MakeResult(const json& id, const json& result) {
     });
 }
 
-std::string MakeToolContent(const json& id, const json& payload, bool isError = false) {
-    return MakeResult(id, {
-        {"isError", isError},
-        {"content", json::array({{
-            {"type", "text"},
-            {"text", Dump(payload)},
-        }})},
-    });
-}
-
 /// Parses JSON and throws on malformed or very deeply nested text, which would
 /// otherwise exhaust the stack in later recursive passes.
 json ParseBounded(const std::string& text) {
@@ -315,124 +308,112 @@ json ObjectSchema(json properties, json required = json::array()) {
     };
 }
 
-/// Every tool with its input schema. tools/list publishes it and tools/call checks
-/// arguments against it, so the two cannot drift apart.
-const json& ToolDefinitions() {
-    static const json tools = [] {
-        const json none = ObjectSchema(json::object());
-        const json text = {{"type", "string"}};
-        const json number = {{"type", "number"}};
-        const json body = Property("string", "Body ID from cad_list_bodies (default body_1)");
-        const json edges = ArrayOf(text, "Edge IDs from cad_query_edges");
-        json origin = ArrayOf(number, "Corner position [x, y, z] in mm (default 0, 0, 0)");
-        origin["minItems"] = 3;
-        origin["maxItems"] = 3;
-        const json rule = ObjectSchema(
-            {
-                {"name", Property("string", "Rule name (default: the target)")},
-                {"target", Property("string", "Parameter that the rule sets")},
-                {"expression", Property("string", "Formula, for example dx * 0.1")},
-            },
-            {"target", "expression"});
+struct ToolDefinition {
+    std::string name;
+    std::string description;
+    json schema;
+    bool changes = false;
+};
 
-        json list = json::array();
-        const auto add = [&list](const char* name, const char* description, const json& schema) {
-            list.push_back({{"name", name}, {"description", description}, {"inputSchema", schema}});
-        };
-        add("cad_list_bodies", "List all bodies in the active CAD session", none);
-        add("cad_query_faces",
-            "Query stable face IDs, surface types, areas, normals, and centroids for a body",
-            ObjectSchema({{"body_id", body}}));
-        add("cad_query_edges", "Query stable edge IDs, lengths, and midpoints for a body",
-            ObjectSchema({{"body_id", body}}));
-        add("cad_add_box", "Create a parametric B-Rep box inside the safety gate",
-            ObjectSchema({
-                {"name", Property("string", "Feature name (default Box)")},
-                {"dx", Property("number", "Size along X in mm (default 10)")},
-                {"dy", Property("number", "Size along Y in mm (default 10)")},
-                {"dz", Property("number", "Size along Z in mm (default 10)")},
-                {"origin", origin},
-            }));
-        add("cad_add_cylinder", "Create a parametric B-Rep cylinder inside the safety gate",
-            ObjectSchema({
-                {"name", Property("string", "Feature name (default Cylinder)")},
-                {"radius", Property("number", "Radius in mm (default 5)")},
-                {"height", Property("number", "Height in mm (default 10)")},
-            }));
-        add("cad_push_pull_face", "Offset a planar face along its outward normal",
-            ObjectSchema(
-                {
-                    {"body_id", body},
-                    {"face_id", Property("string", "Face ID from cad_query_faces")},
-                    {"offset", Property("number", "Distance in mm; negative values move inward")},
-                },
-                {"face_id", "offset"}));
-        add("cad_fillet_edges",
-            "Apply a fillet radius to one or more stable edge IDs (auto-rolls back if invalid)",
-            ObjectSchema(
-                {
-                    {"body_id", body},
-                    {"edge_ids", edges},
-                    {"radius", Property("number", "Fillet radius in mm (default 1)")},
-                },
-                json::array({"edge_ids"})));
-        add("cad_chamfer_edges", "Apply a chamfer distance to one or more stable edge IDs",
-            ObjectSchema(
-                {
-                    {"body_id", body},
-                    {"edge_ids", edges},
-                    {"distance", Property("number", "Chamfer distance in mm (default 1)")},
-                },
-                json::array({"edge_ids"})));
-        add("cad_set_parameter", "Update a feature parameter and rebuild the parametric tree",
-            ObjectSchema(
-                {
-                    {"feature_id", Property("string", "Feature ID")},
-                    {"param_name", Property("string", "Parameter name, for example dx")},
-                    {"value", Property("number", "New value")},
-                },
-                {"feature_id", "param_name", "value"}));
-        add("cad_undo", "Undo last OCAF transaction", none);
-        add("cad_redo", "Redo previously undone OCAF transaction", none);
-        add("mesh_assign_boundary",
-            "Assign named CAD faces to a Gmsh 2D Physical Group boundary condition",
-            ObjectSchema(
-                {
-                    {"group_name", Property("string", "Physical group name, for example FIXED")},
-                    {"body_id", body},
-                    {"face_ids", ArrayOf(text, "Face IDs from cad_query_faces")},
-                },
-                {"group_name", "face_ids"}));
-        add("sim_get_summary", "Read the latest FEA/CFD simulation summary", none);
-        add("automation_trade_study",
-            "Run a parametric design-table sweep and log mass + estimated peak von Mises stress "
-            "through ICommandSession",
-            ObjectSchema(
-                {
-                    {"feature_id", Property("string", "Feature to vary")},
-                    {"body_id", body},
-                    {"param_name", Property("string", "Parameter to vary (default dz)")},
-                    {"values", ArrayOf(number, "Values to try, in order")},
-                    {"rules", ArrayOf(rule, "Formulas that set dependent parameters")},
-                    {"density_kg_m3", Property("number", "Material density (default 2700)")},
-                    {"load_n", Property("number", "Tip load in N (default 1000)")},
-                },
-                {"feature_id", "values"}));
+/// The tools for simulation and series of sizes, which scripts do not have.
+std::vector<ToolDefinition> SimulationTools() {
+    const json text = {{"type", "string"}};
+    const json number = {{"type", "number"}};
+    const json body = Property("string", "Body ID from list_bodies (default body_1)");
+    const json rule = ObjectSchema(
+        {
+            {"name", Property("string", "Rule name (default: the target)")},
+            {"target", Property("string", "Parameter that the rule sets")},
+            {"expression", Property("string", "Formula, for example dx * 0.1")},
+        },
+        {"target", "expression"});
+    return {
+        {"mesh_assign_boundary", "Assign named CAD faces to a Gmsh 2D Physical Group boundary condition",
+         ObjectSchema(
+             {
+                 {"group_name", Property("string", "Physical group name, for example FIXED")},
+                 {"body_id", body},
+                 {"face_ids", ArrayOf(text, "Face IDs from list_faces")},
+             },
+             {"group_name", "face_ids"})},
+        {"sim_get_summary", "Read the latest FEA/CFD simulation summary", ObjectSchema(json::object())},
+        {"automation_trade_study",
+         "Give a parameter of a feature several values in turn, and report the volume, mass and estimated peak von "
+         "Mises stress for each. The last value stays",
+         ObjectSchema(
+             {
+                 {"feature_id", Property("string", "Feature to vary")},
+                 {"body_id", body},
+                 {"param_name", Property("string", "Parameter to vary (default dz)")},
+                 {"values", ArrayOf(number, "Values to try, in order")},
+                 {"rules", ArrayOf(rule, "Formulas that set dependent parameters")},
+                 {"density_kg_m3", Property("number", "Material density (default 2700)")},
+                 {"load_n", Property("number", "Tip load in N (default 1000)")},
+             },
+             {"feature_id", "values"}),
+         true},
+    };
+}
+
+/// tools/list publishes these and tools/call checks arguments against them, so the two cannot
+/// drift apart.
+const std::vector<ToolDefinition>& BuiltInTools() {
+    static const std::vector<ToolDefinition> tools = [] {
+        std::vector<ToolDefinition> list;
+        for (const auto& command : automation::ModelApi::Commands()) {
+            list.push_back({command.name, command.description, json::parse(command.schema), command.changes});
+        }
+        for (auto& tool : SimulationTools()) {
+            list.push_back(std::move(tool));
+        }
         return list;
     }();
     return tools;
 }
 
-/// Checks a value against the schema keywords used in ToolDefinitions().
+constexpr const char* kInstructions =
+    "SPARK3D is a parametric CAD program, and these tools work on the part that is open in it. Lengths are in mm and "
+    "angles in degrees. Call list_features and list_bodies first. A part is a list of features: a Sketch, an "
+    "ExtrudeSketch of it, a Hole in a face, a Fillet of edges and so on. list_feature_types says what each kind takes. "
+    "Use parameters of the part (set_parameters) and formulas for sizes that belong together, so that the person can "
+    "change them later. IDs of faces and edges can change after a change to the part, so list them again. Each change "
+    "is one step that undo takes back. When a change fails, the part stays as it was and the error says why.";
+
+constexpr const char* kRemodelSteps =
+    "Rebuild %BODY% as a part with editable features. It has a shape but no history, for example because it was "
+    "imported from a STEP file.\n\n"
+    "1. Measure it. Use list_bodies for its size, list_faces and list_edges for flat faces, cylinders and radii, and "
+    "cross_section through the middle and through holes for walls and depths. If there is a tool called look, use it to "
+    "see the shape. If there is a tool that recognizes features, start from what it finds.\n"
+    "2. Decide how a designer would have made the part: one main shape, then what is added and cut away, then holes, "
+    "and fillets and chamfers last. Look for symmetry and for patterns of equal holes.\n"
+    "3. Round measured sizes only when the difference is less than 0.001 mm. Make the main sizes parameters with clear "
+    "names.\n"
+    "4. Build the new body beside the features that exist, in the same position as the original. Give every feature a "
+    "clear name. Never change or remove the original body.\n"
+    "5. After the main shape and after every few features, call compare with the original and the new body. The boxes "
+    "of the regions show where material is missing or too much. Correct the features until the match is above 0.9999 or "
+    "no better match is possible.\n"
+    "6. Tell the person the final match, what still differs and where, and which parameters they can change. Say it "
+    "plainly when some shape could not be rebuilt.";
+
+/// Checks a value against the schema keywords that the tools use.
 /// Returns an empty string when it fits, otherwise the reason.
 std::string CheckAgainstSchema(const json& value, const json& schema, const std::string& where) {
+    if (!schema.contains("type")) {
+        return {};
+    }
     const std::string type = schema.at("type").get<std::string>();
     const bool fits = (type == "string" && value.is_string()) ||
                       (type == "number" && value.is_number()) ||
+                      (type == "boolean" && value.is_boolean()) ||
                       (type == "array" && value.is_array()) ||
                       (type == "object" && value.is_object());
     if (!fits) {
         return where + " must be " + (type == "array" || type == "object" ? "an " : "a ") + type;
+    }
+    if (schema.contains("enum") && std::find(schema["enum"].begin(), schema["enum"].end(), value) == schema["enum"].end()) {
+        return where + " must be one of " + Dump(schema["enum"]);
     }
     if (type == "array") {
         if (value.size() < schema.value("minItems", std::size_t{0}) ||
@@ -447,7 +428,7 @@ std::string CheckAgainstSchema(const json& value, const json& schema, const std:
             }
         }
     } else if (type == "object") {
-        for (const auto& name : schema.at("required")) {
+        for (const auto& name : schema.value("required", json::array())) {
             if (!value.contains(name.get<std::string>())) {
                 return where + "." + name.get<std::string>() + " is required";
             }
@@ -464,19 +445,8 @@ std::string CheckAgainstSchema(const json& value, const json& schema, const std:
     return {};
 }
 
-const char* SurfaceTypeName(kernel::FaceSurfaceType t) {
-    switch (t) {
-    case kernel::FaceSurfaceType::Plane: return "plane";
-    case kernel::FaceSurfaceType::Cylinder: return "cylinder";
-    case kernel::FaceSurfaceType::Cone: return "cone";
-    case kernel::FaceSurfaceType::Sphere: return "sphere";
-    case kernel::FaceSurfaceType::Torus: return "torus";
-    case kernel::FaceSurfaceType::BSpline: return "bspline";
-    case kernel::FaceSurfaceType::Bezier: return "bezier";
-    case kernel::FaceSurfaceType::Other: return "other";
-    }
-    return "other";
-}
+/// The versions of the protocol that this server can speak. They differ in nothing that it uses.
+constexpr std::array kProtocolVersions{"2025-06-18", "2025-03-26", "2024-11-05"};
 
 } // namespace
 
@@ -486,9 +456,34 @@ McpServer::McpServer(
     : session_(session),
       onMutated_(std::move(onMutated)) {}
 
+void McpServer::AddTool(ExtraTool tool) {
+    extraTools_.push_back(std::move(tool));
+}
+
+void McpServer::SetDocumentThread(std::function<bool(const std::function<void()>&)> run) {
+    documentThread_ = std::move(run);
+}
+
+void McpServer::SetChangeGate(std::function<std::string()> gate) {
+    changeGate_ = std::move(gate);
+}
+
+void McpServer::SetCallLog(std::function<void(const std::string&, bool, const std::string&)> log) {
+    callLog_ = std::move(log);
+}
+
 std::string McpServer::BuildToolsListResponse(const std::string& idJson) const {
-    const json id = json::parse(idJson);
-    return MakeResult(id, {{"tools", ToolDefinitions()}});
+    json list = json::array();
+    const auto add = [&list](const std::string& name, const std::string& description, json schema, bool changes) {
+        list.push_back({{"name", name}, {"description", description}, {"inputSchema", std::move(schema)}, {"annotations", {{"readOnlyHint", !changes}, {"openWorldHint", false}}}});
+    };
+    for (const auto& tool : BuiltInTools()) {
+        add(tool.name, tool.description, tool.schema, tool.changes);
+    }
+    for (const auto& tool : extraTools_) {
+        add(tool.name, tool.description, json::parse(tool.schema), tool.changes);
+    }
+    return MakeResult(json::parse(idJson), {{"tools", std::move(list)}});
 }
 
 std::string McpServer::HandleToolCall(
@@ -496,233 +491,144 @@ std::string McpServer::HandleToolCall(
     const std::string& name,
     const std::string& argsJson) {
     const json id = json::parse(idJson);
-    const json args = argsJson.empty() ? json::object() : json::parse(argsJson);
+    const json args = json::parse(argsJson);
 
-    const auto& tools = ToolDefinitions();
-    const auto tool = std::find_if(tools.begin(), tools.end(), [&name](const json& t) {
-        return t.at("name").get<std::string>() == name;
-    });
-    if (tool == tools.end()) {
+    const auto isNamed = [&name](const auto& tool) { return tool.name == name; };
+    const auto& builtIn = BuiltInTools();
+    const auto tool = std::find_if(builtIn.begin(), builtIn.end(), isNamed);
+    const auto extra = std::find_if(extraTools_.begin(), extraTools_.end(), isNamed);
+    if (tool == builtIn.end() && extra == extraTools_.end()) {
         return MakeError(id, -32602, "Unknown tool: " + name);
     }
-    if (const auto error = CheckAgainstSchema(args, tool->at("inputSchema"), "arguments"); !error.empty()) {
+    const json schema = tool != builtIn.end() ? tool->schema : json::parse(extra->schema);
+    if (const auto error = CheckAgainstSchema(args, schema, "arguments"); !error.empty()) {
         return MakeError(id, -32602, "Invalid tool arguments: " + error);
     }
 
-    bool mutated = false;
-    std::string response;
+    const bool changes = tool != builtIn.end() ? tool->changes : extra->changes;
+    const auto refused = [&]() { return changes && changeGate_ ? changeGate_() : std::string(); };
+    ToolAnswer answer;
+    if (tool == builtIn.end()) {
+        const std::string reason = refused();
+        answer = reason.empty() ? extra->run(argsJson) : ToolAnswer{false, reason, {}};
+    } else {
+        bool changed = false;
+        std::string failure;
+        const auto action = [&]() {
+            // An exception must not pass through the event loop of another thread.
+            try {
+                const std::string reason = refused();
+                answer = reason.empty() ? UseDocument(name, argsJson, changed) : ToolAnswer{false, reason, {}};
+                if (changed && onMutated_) {
+                    onMutated_();
+                }
+            } catch (const std::exception& ex) {
+                failure = ex.what();
+            } catch (...) {
+                failure = "Internal error"; // OCCT can throw types that do not derive from std::exception.
+            }
+        };
+        if (!documentThread_) {
+            action();
+        } else if (!documentThread_(action)) {
+            answer = {false, "SPARK3D has stopped the connection", {}};
+        }
+        if (!failure.empty()) {
+            return MakeError(id, -32603, "Internal error: " + failure);
+        }
+    }
+    if (callLog_) {
+        callLog_(name, answer.ok, answer.ok ? std::string() : answer.text);
+    }
+    json content = json::array();
+    if (!answer.pngBase64.empty()) {
+        content.push_back({{"type", "image"}, {"data", answer.pngBase64}, {"mimeType", "image/png"}});
+    }
+    if (!answer.text.empty() || content.empty()) {
+        content.push_back({{"type", "text"}, {"text", answer.text}});
+    }
+    return MakeResult(id, {{"isError", !answer.ok}, {"content", std::move(content)}});
+}
 
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
+ToolAnswer McpServer::UseDocument(const std::string& name, const std::string& argsJson, bool& changed) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto& commands = automation::ModelApi::Commands();
+    const auto command = std::find_if(commands.begin(), commands.end(), [&name](const auto& c) { return c.name == name; });
+    if (command != commands.end()) {
+        auto result = automation::ModelApi(session_).Call(name, argsJson);
+        changed = command->changes && result.ok;
+        return {result.ok, result.ok ? std::move(result.value) : std::move(result.error), {}};
+    }
+    const json args = json::parse(argsJson);
+    if (name == "mesh_assign_boundary") {
+        BoundaryAssignment ba;
+        ba.groupName = args.at("group_name").get<std::string>();
+        ba.bodyId = args.value("body_id", "body_1");
+        ba.faceIds = args.at("face_ids").get<std::vector<std::string>>();
+        if (ba.groupName.empty()) {
+            return {false, "group_name must not be empty", {}};
+        }
+        boundaries_[ba.groupName] = ba;
+        return {true, Dump({{"group_name", ba.groupName}, {"face_count", ba.faceIds.size()}}), {}};
+    }
+    if (name == "sim_get_summary") {
+        return {true, Dump({
+                          {"available", simSummary_.available},
+                          {"solver", simSummary_.solver},
+                          {"maxVonMisesMPa", simSummary_.maxVonMisesMPa},
+                          {"maxDisplacementMm", simSummary_.maxDisplacementMm},
+                          {"message", simSummary_.message},
+                      }), {}};
+    }
+    // automation_trade_study
+    const std::string featureId = args.value("feature_id", "");
+    const std::string bodyId = args.value("body_id", "body_1");
+    const std::string paramName = args.value("param_name", "dz");
+    const double density = args.value("density_kg_m3", 2700.0);
+    const double loadN = args.value("load_n", 1000.0);
 
-        if (name == "cad_list_bodies") {
-            json arr = json::array();
-            for (const auto& b : session_.ListBodies()) {
-                arr.push_back({
-                    {"id", b.id},
-                    {"name", b.name},
-                    {"faceCount", b.faceCount},
-                    {"edgeCount", b.edgeCount},
-                    {"volume", b.volume},
-                    {"bounds", {
-                        {"min", {b.bounds.min.x, b.bounds.min.y, b.bounds.min.z}},
-                        {"max", {b.bounds.max.x, b.bounds.max.y, b.bounds.max.z}},
-                    }},
-                });
-            }
-            response = MakeToolContent(id, {{"bodies", arr}});
-        } else if (name == "cad_query_faces") {
-            const std::string bodyId = args.value("body_id", "body_1");
-            json arr = json::array();
-            for (const auto& f : session_.ListFaces(bodyId)) {
-                arr.push_back({
-                    {"id", f.id},
-                    {"index", f.currentIndex},
-                    {"surfaceType", SurfaceTypeName(f.info.surfaceType)},
-                    {"area", f.info.area},
-                    {"centroid", {f.info.centroid.x, f.info.centroid.y, f.info.centroid.z}},
-                    {"normal", {f.info.normal.x, f.info.normal.y, f.info.normal.z}},
-                });
-            }
-            response = MakeToolContent(id, {{"body_id", bodyId}, {"faces", arr}});
-        } else if (name == "cad_query_edges") {
-            const std::string bodyId = args.value("body_id", "body_1");
-            json arr = json::array();
-            for (const auto& e : session_.ListEdges(bodyId)) {
-                arr.push_back({
-                    {"id", e.id},
-                    {"index", e.currentIndex},
-                    {"length", e.info.length},
-                    {"midpoint", {e.info.midpoint.x, e.info.midpoint.y, e.info.midpoint.z}},
-                });
-            }
-            response = MakeToolContent(id, {{"body_id", bodyId}, {"edges", arr}});
-        } else if (name == "cad_add_box") {
-            document::FeatureNode f;
-            f.type = document::FeatureType::Box;
-            f.name = args.value("name", "Box");
-            f.parameters["dx"] = args.value("dx", 10.0);
-            f.parameters["dy"] = args.value("dy", 10.0);
-            f.parameters["dz"] = args.value("dz", 10.0);
-            if (args.contains("origin") && args["origin"].is_array() && args["origin"].size() == 3) {
-                f.origin = {args["origin"][0].get<double>(), args["origin"][1].get<double>(), args["origin"][2].get<double>()};
-            }
-            const auto res = session_.AddFeature(f);
-            mutated = res.ok;
-            response = MakeToolContent(id, {
-                {"ok", res.ok},
-                {"rolledBack", res.rolledBack},
-                {"error", res.error},
-                {"affectedBodies", res.affectedBodyIds},
-            }, !res.ok);
-        } else if (name == "cad_add_cylinder") {
-            document::FeatureNode f;
-            f.type = document::FeatureType::Cylinder;
-            f.name = args.value("name", "Cylinder");
-            f.parameters["radius"] = args.value("radius", 5.0);
-            f.parameters["height"] = args.value("height", 10.0);
-            const auto res = session_.AddFeature(f);
-            mutated = res.ok;
-            response = MakeToolContent(id, {
-                {"ok", res.ok},
-                {"rolledBack", res.rolledBack},
-                {"error", res.error},
-                {"affectedBodies", res.affectedBodyIds},
-            }, !res.ok);
-        } else if (name == "cad_push_pull_face") {
-            const auto res = session_.PushPullFace(
-                args.value("body_id", "body_1"),
-                args.value("face_id", ""),
-                args.value("offset", 0.0));
-            mutated = res.ok;
-            response = MakeToolContent(id, {
-                {"ok", res.ok}, {"rolledBack", res.rolledBack}, {"error", res.error},
-            }, !res.ok);
-        } else if (name == "cad_fillet_edges") {
-            std::vector<std::string> edgeIds;
-            if (args.contains("edge_ids") && args["edge_ids"].is_array()) {
-                edgeIds = args["edge_ids"].get<std::vector<std::string>>();
-            }
-            const auto res = session_.FilletEdges(
-                args.value("body_id", "body_1"),
-                edgeIds,
-                args.value("radius", 1.0));
-            mutated = res.ok;
-            response = MakeToolContent(id, {
-                {"ok", res.ok}, {"rolledBack", res.rolledBack}, {"error", res.error},
-            }, !res.ok);
-        } else if (name == "cad_chamfer_edges") {
-            std::vector<std::string> edgeIds;
-            if (args.contains("edge_ids") && args["edge_ids"].is_array()) {
-                edgeIds = args["edge_ids"].get<std::vector<std::string>>();
-            }
-            const auto res = session_.ChamferEdges(
-                args.value("body_id", "body_1"),
-                edgeIds,
-                args.value("distance", 1.0));
-            mutated = res.ok;
-            response = MakeToolContent(id, {
-                {"ok", res.ok}, {"rolledBack", res.rolledBack}, {"error", res.error},
-            }, !res.ok);
-        } else if (name == "cad_set_parameter") {
-            const auto res = session_.SetParameter(
-                args.value("feature_id", ""),
-                args.value("param_name", ""),
-                args.value("value", 0.0));
-            mutated = res.ok;
-            response = MakeToolContent(id, {
-                {"ok", res.ok}, {"rolledBack", res.rolledBack}, {"error", res.error},
-            }, !res.ok);
-        } else if (name == "cad_undo") {
-            const auto res = session_.Undo();
-            mutated = res.ok;
-            response = MakeToolContent(id, {{"ok", res.ok}, {"error", res.error}}, !res.ok);
-        } else if (name == "cad_redo") {
-            const auto res = session_.Redo();
-            mutated = res.ok;
-            response = MakeToolContent(id, {{"ok", res.ok}, {"error", res.error}}, !res.ok);
-        } else if (name == "mesh_assign_boundary") {
-            BoundaryAssignment ba;
-            ba.groupName = args.value("group_name", "");
-            ba.bodyId = args.value("body_id", "body_1");
-            if (args.contains("face_ids") && args["face_ids"].is_array()) {
-                ba.faceIds = args["face_ids"].get<std::vector<std::string>>();
-            }
-            if (ba.groupName.empty()) {
-                response = MakeToolContent(id, {{"ok", false}, {"error", "group_name is required"}}, true);
-            } else {
-                boundaries_[ba.groupName] = ba;
-                response = MakeToolContent(id, {{"ok", true}, {"group_name", ba.groupName}, {"face_count", ba.faceIds.size()}});
-            }
-        } else if (name == "sim_get_summary") {
-            response = MakeToolContent(id, {
-                {"available", simSummary_.available},
-                {"solver", simSummary_.solver},
-                {"maxVonMisesMPa", simSummary_.maxVonMisesMPa},
-                {"maxDisplacementMm", simSummary_.maxDisplacementMm},
-                {"message", simSummary_.message},
+    automation::RuleEngine engine;
+    if (args.contains("rules") && args["rules"].is_array()) {
+        for (const auto& r : args["rules"]) {
+            engine.AddRule({
+                r.value("name", r.value("target", "rule")),
+                r.value("target", ""),
+                r.value("expression", ""),
             });
-        } else if (name == "automation_trade_study") {
-            const std::string featureId = args.value("feature_id", "");
-            const std::string bodyId = args.value("body_id", "body_1");
-            const std::string paramName = args.value("param_name", "dz");
-            const double density = args.value("density_kg_m3", 2700.0);
-            const double loadN = args.value("load_n", 1000.0);
-
-            automation::RuleEngine engine;
-            if (args.contains("rules") && args["rules"].is_array()) {
-                for (const auto& r : args["rules"]) {
-                    engine.AddRule({
-                        r.value("name", r.value("target", "rule")),
-                        r.value("target", ""),
-                        r.value("expression", ""),
-                    });
-                }
-            }
-
-            std::vector<automation::DesignTableRow> rows;
-            if (args.contains("values") && args["values"].is_array()) {
-                int idx = 1;
-                for (const auto& val : args["values"]) {
-                    automation::DesignTableRow row;
-                    row.configName = "cfg_" + std::to_string(idx++);
-                    row.parameterOverrides[paramName] = val.get<double>();
-                    rows.push_back(std::move(row));
-                }
-            }
-
-            const auto sweep = engine.RunDesignTableSweep(
-                session_, featureId, bodyId, paramName, rows, density, loadN);
-            json arr = json::array();
-            bool allOk = !sweep.empty();
-            for (const auto& pt : sweep) {
-                allOk = allOk && pt.ok;
-                arr.push_back({
-                    {"config", pt.configName},
-                    {"ok", pt.ok},
-                    {"param", paramName},
-                    {"value", pt.drivenValue},
-                    {"volumeMm3", pt.volumeMm3},
-                    {"massKg", pt.massKg},
-                    {"maxVonMisesMPa", pt.estimatedMaxStressMPa},
-                    {"error", pt.error},
-                });
-            }
-            // A failed row can come after rows, or parameters of the same row, that were applied.
-            mutated = !sweep.empty();
-            response = MakeToolContent(id, {
-                {"ok", allOk},
-                {"feature_id", featureId},
-                {"body_id", bodyId},
-                {"points", arr},
-            }, !allOk);
         }
     }
 
-    if (mutated && onMutated_) {
-        onMutated_();
+    std::vector<automation::DesignTableRow> rows;
+    if (args.contains("values") && args["values"].is_array()) {
+        int idx = 1;
+        for (const auto& val : args["values"]) {
+            automation::DesignTableRow row;
+            row.configName = "cfg_" + std::to_string(idx++);
+            row.parameterOverrides[paramName] = val.get<double>();
+            rows.push_back(std::move(row));
+        }
     }
-    return response;
+
+    const auto sweep = engine.RunDesignTableSweep(
+        session_, featureId, bodyId, paramName, rows, density, loadN);
+    json arr = json::array();
+    bool allOk = !sweep.empty();
+    for (const auto& pt : sweep) {
+        allOk = allOk && pt.ok;
+        arr.push_back({
+            {"config", pt.configName},
+            {"ok", pt.ok},
+            {"param", paramName},
+            {"value", pt.drivenValue},
+            {"volumeMm3", pt.volumeMm3},
+            {"massKg", pt.massKg},
+            {"maxVonMisesMPa", pt.estimatedMaxStressMPa},
+            {"error", pt.error},
+        });
+    }
+    // A failed row can come after rows, or parameters of the same row, that were applied.
+    changed = !sweep.empty();
+    return {allOk, Dump({{"feature_id", featureId}, {"body_id", bodyId}, {"points", arr}}), {}};
 }
 
 std::string McpServer::HandleJsonRpc(const std::string& requestJson) {
@@ -768,10 +674,37 @@ std::string McpServer::DispatchRequest(
     const std::string& paramsJson) {
     const json id = json::parse(idJson);
     if (method == "initialize") {
+        const json params = paramsJson.empty() ? json::object() : json::parse(paramsJson);
+        const json wanted = params.is_object() ? params.value("protocolVersion", json()) : json();
+        const bool known = std::any_of(kProtocolVersions.begin(), kProtocolVersions.end(), [&](const char* v) { return wanted == v; });
         return MakeResult(id, {
-            {"protocolVersion", "2025-03-26"},
+            {"protocolVersion", known ? wanted : json(kProtocolVersions.front())},
             {"serverInfo", {{"name", "spark3d-mcp"}, {"version", SPARK3D_VERSION}}},
-            {"capabilities", {{"tools", json::object()}}},
+            {"capabilities", {{"tools", json::object()}, {"prompts", json::object()}}},
+            {"instructions", kInstructions},
+        });
+    }
+    if (method == "prompts/list") {
+        return MakeResult(id, {{"prompts", json::array({{
+            {"name", "remodel_part"},
+            {"title", "Rebuild a part with editable features"},
+            {"description", "Measures a body without history, rebuilds it with features and compares the two"},
+            {"arguments", json::array({{{"name", "body"}, {"description", "Body to rebuild, by ID or name. Not needed when there is only one"}, {"required", false}}})},
+        }})}});
+    }
+    if (method == "prompts/get") {
+        const json params = paramsJson.empty() ? json::object() : json::parse(paramsJson);
+        if (!params.is_object() || params.value("name", json()) != "remodel_part") {
+            return MakeError(id, -32602, "Unknown prompt");
+        }
+        const json arguments = params.value("arguments", json::object());
+        const json body = arguments.is_object() ? arguments.value("body", json()) : json();
+        std::string text = kRemodelSteps;
+        constexpr std::string_view kBody = "%BODY%";
+        text.replace(text.find(kBody), kBody.size(), body.is_string() ? "the body \"" + body.get<std::string>() + "\"" : "the body in this document");
+        return MakeResult(id, {
+            {"description", "Rebuild a part with editable features"},
+            {"messages", json::array({{{"role", "user"}, {"content", {{"type", "text"}, {"text", text}}}}})},
         });
     }
     if (method == "ping") {
@@ -788,7 +721,7 @@ std::string McpServer::DispatchRequest(
         if (!params.contains("name") || !params["name"].is_string()) {
             return MakeError(id, -32602, "params.name must be a string");
         }
-        const std::string argsJson = params.contains("arguments") ? Dump(params["arguments"]) : "{}";
+        const std::string argsJson = params.contains("arguments") && !params["arguments"].is_null() ? Dump(params["arguments"]) : "{}";
         return HandleToolCall(idJson, params["name"].get<std::string>(), argsJson);
     }
     return MakeError(id, -32601, "Method not found: " + method);
@@ -874,7 +807,7 @@ McpServer::HttpReply McpServer::HandleHttpRequest(const std::string& rawRequest)
     return {200, response};
 }
 
-bool McpServer::RunHttpServer(int port, std::atomic<bool>& stopFlag) {
+bool McpServer::RunHttpServer(int port, std::atomic<bool>& stopFlag, const std::function<void(int port)>& onListening) {
 #ifdef _WIN32
     WSADATA wsa{};
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
@@ -921,22 +854,37 @@ bool McpServer::RunHttpServer(int port, std::atomic<bool>& stopFlag) {
         return false;
     }
 
+    // A client that sends nothing must not block the others for long.
+    const auto setTimeout = [](SocketT s, int milliseconds) {
 #ifdef _WIN32
-    DWORD timeoutMs = 200;
-    setsockopt(listenSock, SOL_SOCKET, SO_RCVTIMEO,
-               reinterpret_cast<const char*>(&timeoutMs), sizeof(timeoutMs));
+        const DWORD value = static_cast<DWORD>(milliseconds);
 #else
-    timeval tv{};
-    tv.tv_sec = 0;
-    tv.tv_usec = 200000;
-    setsockopt(listenSock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        const timeval value{milliseconds / 1000, (milliseconds % 1000) * 1000};
 #endif
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&value), sizeof(value));
+        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&value), sizeof(value));
+    };
+    if (onListening) {
+        sockaddr_in bound{};
+        socklen_t length = sizeof(bound);
+        getsockname(listenSock, reinterpret_cast<sockaddr*>(&bound), &length);
+        onListening(ntohs(bound.sin_port));
+    }
 
     while (!stopFlag.load()) {
+        // On Windows a receive timeout does not end accept(), so wait for a client first.
+        fd_set waiting;
+        FD_ZERO(&waiting);
+        FD_SET(listenSock, &waiting);
+        timeval interval{0, 200000};
+        if (select(static_cast<int>(listenSock) + 1, &waiting, nullptr, nullptr, &interval) <= 0) {
+            continue;
+        }
         SocketT client = accept(listenSock, nullptr, nullptr);
         if (client == kInvalidSock) {
             continue;
         }
+        setTimeout(client, 2000);
         SendHttpResponse(client, HandleHttpRequest(ReadHttpRequest(client)));
         closeSock(client);
     }

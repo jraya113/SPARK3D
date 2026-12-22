@@ -845,6 +845,63 @@ note('The plate has ', holes, ' holes');
 - Functions such as `min`, `max`, `round`, `sqrt` and `sin` work as in formulas. Lengths are in millimeters.
 - Rules also run for each row of the [Table of Sizes](#configurationsButton).
 
+#### Scripts {#scriptsButton icon=script}
+
+Builds and changes the part with a script in JavaScript, for work that repeats or follows a calculation.
+
+1. Click **Scripts**. **New** has an empty script and examples, such as a gear.
+2. Write or change the script and click **Run**. **Stop** ends it early.
+3. If something is wrong, the message names the line, and the part stays as it was. Otherwise **Undo** takes the whole script back.
+
+**New > From This Part** writes the present part as a script. It is a good start for a part of your own, and it shows how each feature is written.
+
+```
+model.setParameters({ width: 60, thick: 5 });
+const outline = model.sketch("XY", {
+    kind: "rectangle", center: [0, 0], width: "width", height: 40
+});
+const plate = model.extrude(outline, "thick").body;
+model.hole(plate.face("top"), 6, { at: [10, 0, 5] });
+model.fillet(plate.edges(e => e.kind === "circle"), 0.5);
+print(plate.volume);
+```
+
+| Write | To |
+| --- | --- |
+| `model.box(dx, dy, dz)`, `model.cylinder(radius, height)`, `model.sphere(radius)` | Make a simple body |
+| `model.sketch(place, shapes)` | Draw on `"XY"`, `"XZ"`, `"YZ"`, a flat face or a work plane. Shapes are `rectangle`, `circle`, `line`, `polyline`, `arc`, `slot`, `polygon`, `ellipse`, `spline` and `point` |
+| `model.extrude(sketch, distance)`, `model.revolve(sketch)`, `model.sweep(sketch, path)`, `model.loft(sketches)` | Make a body from sketches. With `{ body: plate, operation: "Cut" }` at the end, it changes that body instead |
+| `model.hole(face, diameter)`, `model.fillet(edges, radius)`, `model.chamfer(edges, distance)`, `model.shell(openFaces, thickness)` | Change a body |
+| `model.add({ type: "Rib", ... })` | Add any other kind of feature. `print(model.featureTypes())` lists all of them |
+| `model.feature("Hole1").set({ diameter: 8 })` | Change a feature. `suppress()` and `remove()` work too |
+| `body.faces()`, `body.edges()`, `body.face("top")`, `body.volume`, `body.size` | Look at a body. Faces and edges have `kind`, `center`, `normal`, `radius`, `area` or `length` |
+| `model.compare(original, rebuilt)` | See where two bodies differ: `match` from 0 to 1, `missing` and `extra` |
+| `model.crossSection(body, { plane: "XY", offset: 5 })` | Get the `area` and the outlines, `edges`, of a cut |
+| `model.parameter("width")`, `model.setParameter("width", 80)` | Read and set parameters. A text is a formula |
+| `model.configurations()`, `model.activate("Large")` | Use the [Table of Sizes](#configurationsButton) |
+
+- Lengths are in millimeters and angles in degrees. A point is `[x, y]` in a sketch and `[x, y, z]` in space.
+- A script can only change the part. It cannot reach files, the network or other programs, so scripts from other people are safe to try.
+- The window keeps the last script. Use **Save As** to keep more than one.
+
+#### AI Assistant {#assistantButton icon=assistant}
+
+Lets an AI program on your computer look at the open part, build features, and rebuild an imported part.
+
+SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude. What that program does with your part, and what it costs, is up to its maker.
+
+1. Click **AI Assistant** and then **Turn On**.
+2. Add the address to your AI program as an MCP server of the type HTTP. In Claude Code, the command is `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
+3. Ask for what you need, such as "Add a 6 mm hole in each corner of the plate".
+
+To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant measures the part, makes a second body beside it, and compares both until they match. The original stays, so check the result against it before you delete it.
+
+- Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
+- With **Only look, change nothing**, the assistant can measure and see the part but not change it.
+- The assistant has to wait while you have a sketch, a command or a window open.
+- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is always off when SPARK3D starts.
+- If another program uses the port, choose another number.
+
 #### Import {#importButton importAction file.import icon=import-model}
 
 Adds the parts of a file from another program to this document. See [Files from other programs](#formats) for the formats.
