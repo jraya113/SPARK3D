@@ -145,6 +145,27 @@ TEST_F(ModelSceneTest, MaterialSurvivesEditsAndCoversNewBodies) {
     EXPECT_NEAR(scene_.BodyActor("body_1")->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
 }
 
+TEST_F(ModelSceneTest, OneBodyHasALookOfItsOwn) {
+    AddBox("body_2", 200.0, 50.0);
+    scene_.SetBodyLooks({{"body_2", "glass"}});
+    scene_.Sync(CaptureBodies(session_));
+    auto* first = scene_.BodyActor("body_1");
+    auto* second = scene_.BodyActor("body_2");
+    EXPECT_NEAR(first->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
+    EXPECT_NEAR(second->GetProperty()->GetOpacity(), 0.28, 1.0e-6);
+    ASSERT_TRUE(scene_.ApplyAppearance("aluminum_brushed"));
+    EXPECT_NEAR(second->GetProperty()->GetOpacity(), 0.28, 1.0e-6);
+
+    scene_.SetBodyLooks({{"body_2", {}, std::array{1.0, 0.5, 0.0}}});
+    EXPECT_EQ(first->GetProperty()->GetInterpolation(), VTK_PBR);
+    std::array<double, 3> color{};
+    second->GetProperty()->GetDiffuseColor(color.data());
+    EXPECT_EQ(color, (std::array{1.0, 0.5, 0.0}));
+    EXPECT_NEAR(second->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
+    scene_.SetBodyLooks({});
+    EXPECT_EQ(second->GetProperty()->GetInterpolation(), VTK_PBR);
+}
+
 TEST_F(ModelSceneTest, PicksTheFaceTheDocumentKnows) {
     scene_.Sync(CaptureBodies(session_));
     scene_.SetStandardView(StandardView::Top);

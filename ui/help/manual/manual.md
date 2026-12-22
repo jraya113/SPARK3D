@@ -1128,6 +1128,17 @@ A document keeps the values of your own material, so it opens the same way on an
 
 The values are typical ones for choosing a material and for first calculations. Real strengths depend on the supplier, the heat treatment and the thickness, so check the data sheet of your supplier before you build something that must hold. The source of the values is below the properties.
 
+#### Body Material {#bodyMaterialButton icon=body-material}
+
+Gives single bodies a material of their own. All other bodies have the material of the document.
+
+1. Click **Body Material** in the **Manage** tab and select one or more bodies.
+2. Type a part of the name in **Material** and choose one from the list. The first entry gives the bodies the material of the document again.
+
+The model browser shows the material behind the name of the body, and the 3D view shows the body in its usual finish. Mass properties, the parts list, the cut list and new simulation studies use it.
+
+A placed part has the material of its own file. Open that file to change it.
+
 #### Measure {#measureButton tools.measure icon=measure}
 
 Shows the size of the selected faces, edges and bodies. With two items, it also shows the distance and the angle between them.
@@ -1137,6 +1148,16 @@ Shows the size of the selected faces, edges and bodies. With two items, it also 
 3. Close the panel to stop.
 
 The distance is the shortest one between the two items. Measuring does not change the model.
+
+#### Mass Properties {#massPropertiesButton icon=mass-properties}
+
+Shows the mass, the volume, the surface, the center of mass and the moments of inertia.
+
+1. Click **Mass Properties** in the **Inspect** tab. The panel shows the values of all bodies together.
+2. Select bodies to see only their values.
+3. Check **Keep the center of mass in the view** and click **OK** to keep its sign, a circle with two dark quarters. It follows every change of the model. Open the command again to turn it off.
+
+The mass comes from the [material](#materialsButton) of each body. Moments of inertia are around axes through the center of mass, in the directions of X, Y and Z. The smallest and the largest one do not depend on how the part is turned. Surfaces and meshes that are not closed have no mass.
 
 #### Check Model {#validateButton icon=validate}
 

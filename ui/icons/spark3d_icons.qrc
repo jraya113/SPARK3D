@@ -24,6 +24,8 @@
         <file>svg/base-views.svg</file>
         <file>svg/bearing.svg</file>
         <file>svg/bill-of-materials.svg</file>
+        <file>svg/body-material.svg</file>
+        <file>svg/mass-properties.svg</file>
         <file>svg/body-tube.svg</file>
         <file>svg/bolted-joint.svg</file>
         <file>svg/frame.svg</file>

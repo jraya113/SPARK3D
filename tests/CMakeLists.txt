@@ -21,6 +21,7 @@ add_executable(spark3d_core_tests
     design_rules_tests.cpp
     parameter_sheet_tests.cpp
     length_unit_tests.cpp
+    body_materials_tests.cpp
     mbd_tests.cpp
     stack_up_tests.cpp
     weld_tests.cpp

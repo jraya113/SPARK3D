@@ -3,6 +3,7 @@
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/electronics/device.hpp"
@@ -105,6 +106,8 @@ public:
     void RefreshFromDocument();
     /// Runs a command by its registry id, such as "model.hole".
     void ExecuteRegistryCommand(const QString& commandId);
+    /// Its own material, that of its file for a placed part, or else that of the document.
+    [[nodiscard]] materials::Material MaterialOfBody(const std::string& bodyId) const;
 
     /// Opens a SPARK3D document or imports a STEP, IGES or BREP file, without asking about
     /// unsaved changes. Shows the reason and keeps the current document when that fails.
@@ -472,6 +475,16 @@ private:
     void OnNewPresentation();
     void OnMaterialChanged(int index);
     void OnShowMaterials();
+    /// Gives single bodies a material of their own.
+    void OnBodyMaterial();
+    /// Mass, center of mass and moments of inertia of all or some bodies.
+    void OnMassProperties();
+    /// One of the materials in use, by its name, or Generic when nothing describes it.
+    [[nodiscard]] materials::Material MaterialNamed(const std::string& name) const;
+    [[nodiscard]] kernel::Result<document::MassReport> MassOfBodies(const std::vector<std::string>& bodyIds) const;
+    /// Draws the bodies with a material of their own in its usual finish.
+    void ShowBodyLooks();
+    void ShowCenterOfMass();
     /// Gives the document this material, with its usual finish.
     void SetMaterial(const materials::Material& material);
     /// Fills the list above the 3D view with the favorites and the material of the document.
@@ -799,6 +812,9 @@ private:
     QComboBox* appearanceCombo_ = nullptr;
     materials::Material activeMaterial_;
     std::optional<materials::Material> documentMaterial_; // Came with the document
+    std::vector<materials::Material> materialsInFile_;    // Those of single bodies, with the values that the file has
+    std::vector<viewport::BodyLook> bodyLooks_;
+    bool showsCenterOfMass_ = false;
     QString activeMaterialName_ = QStringLiteral("Generic");
     double activeMaterialDensityKgM3_ = 1000.0;
     QString activeAppearanceId_ = QStringLiteral("default");

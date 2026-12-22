@@ -170,6 +170,11 @@ public:
     /// Applies a named PBR material preset from GetMaterialPresets() to all bodies,
     /// including bodies added later.
     void ApplyAppearancePreset(const std::string& presetId);
+    /// See ModelScene::SetBodyLooks.
+    void SetBodyLooks(const std::vector<BodyLook>& looks);
+    /// See ModelScene::SetCenterMark.
+    void SetCenterMark(const std::optional<kernel::Vec3>& at);
+    [[nodiscard]] const std::optional<kernel::Vec3>& CenterMark() const noexcept;
 
     /// Renders a single frame (safe in headless/smoke test mode).
     void RefreshView();
@@ -190,6 +195,8 @@ signals:
     void PreviewCleared();
     void BodiesShifted(const std::vector<spark3d::viewport::BodyShift>& shifts);
     void ExplodedViewShown(const std::vector<spark3d::viewport::BodyShift>& shifts);
+    void BodyLooksChanged(const std::vector<spark3d::viewport::BodyLook>& looks);
+    void CenterMarked(const std::optional<spark3d::kernel::Vec3>& at);
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);
     /// The left button drags a body, in MouseStyle::Cad: first where it was grabbed, then where the
     /// pointer is, as far from the eye as that point.

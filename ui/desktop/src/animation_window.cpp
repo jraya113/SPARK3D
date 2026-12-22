@@ -112,10 +112,12 @@ void DesktopWorkspace::OnShowAnimation() {
 
     viewport::PictureOptions look;
     look.appearance = activeAppearanceId_.toStdString();
+    look.looks = bodyLooks_;
     look.top = Rgb(CurrentTheme().canvasTop);
     look.bottom = Rgb(CurrentTheme().canvasBottom);
     if (viewport_) {
         look.camera = viewport_->CaptureCameraState();
+        look.centerMark = viewport_->CenterMark();
     }
     look.exploded = ExplodedShifts();
     AnimationPlayer player(session_, look, exploded_.on ? 100.0 : 0.0);

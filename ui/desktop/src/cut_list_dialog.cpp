@@ -18,7 +18,10 @@
 namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::OnShowCutList() {
-    const auto rows = document::CutListOf(session_);
+    auto rows = document::CutListOf(session_);
+    for (auto& row : rows) {
+        row.density = row.material.empty() ? activeMaterialDensityKgM3_ : MaterialNamed(row.material).density;
+    }
     if (rows.empty()) {
         Refuse(tr("The cut list is for frames, pipes and cables. Make one with the Frame, Pipe or Harness command first."));
         return;
@@ -32,7 +35,7 @@ void DesktopWorkspace::OnShowCutList() {
     auto* table = new QTableWidget(static_cast<int>(rows.size()), 8, &dialog);
     table->setObjectName(QStringLiteral("cutListTable"));
     table->setHorizontalHeaderLabels({tr("Item"), tr("Quantity"), tr("Part"), tr("Length (%1)").arg(QLatin1String(document::SymbolOf(Unit()))), tr("End 1"), tr("End 2"),
-                                      tr("Mass (kg, %1)").arg(activeMaterialName_), tr("Bends")});
+                                      tr("Mass (kg)"), tr("Bends")});
     table->horizontalHeaderItem(7)->setToolTip(tr("For each bend: the straight length before it, how far to turn the tube, and "
                                                   "the angle. The last number is the straight length that is left."));
     table->verticalHeader()->hide();
@@ -43,13 +46,13 @@ void DesktopWorkspace::OnShowCutList() {
     int item = 0;
     for (const auto& row : rows) {
         const auto count = static_cast<double>(row.quantity);
-        const double each = row.volume * 1.0e-9 * activeMaterialDensityKgM3_;
+        const double each = row.volume * 1.0e-9 * row.density;
         mass += count * each;
         length += count * row.length;
         const QString name = QString::fromStdString(row.name);
         const QStringList cells{QString::number(item + 1),
                                 QString::number(row.quantity),
-                                row.bent ? tr("%1, bent").arg(name) : name,
+                                (row.bent ? tr("%1, bent").arg(name) : name) + (row.material.empty() ? QString() : QStringLiteral(", ") + QString::fromStdString(row.material)),
                                 row.length > 0.0 ? QString::number(row.length / document::MillimetersIn(Unit()), 'f', isInch ? 3 : 1) : QString(),
                                 row.angles ? tr("%1°").arg(row.startAngle, 0, 'f', 1) : QString(),
                                 row.angles ? tr("%1°").arg(row.endAngle, 0, 'f', 1) : QString(),

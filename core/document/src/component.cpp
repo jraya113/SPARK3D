@@ -1,5 +1,7 @@
 #include "spark3d/document/component.hpp"
 
+#include "spark3d/document/body_materials.hpp"
+
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/generators/library.hpp"
@@ -69,6 +71,7 @@ std::shared_ptr<const ComponentPart> StandardPart(const std::string& key) {
 /// Joins the bodies of an open part into one shape and keeps the IDs of their faces and edges.
 std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     const auto features = session.ListFeatures();
+    const auto materials = BodyMaterials(part.records);
     std::vector<kernel::Shape> shapes;
     for (const auto& body : session.ListBodies()) {
         const auto shape = session.GetBodyShape(body.id);
@@ -80,6 +83,9 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
             part.children.push_back({placed.component->name, placed.component->component, placed.mirrored});
         } else {
             part.ownVolume += body.volume;
+            if (const auto own = materials.find(body.id); own != materials.end()) {
+                part.otherMaterials[own->second] += body.volume;
+            }
         }
         const auto append = [](auto& ids, const auto& refs) {
             const std::size_t first = ids.size();

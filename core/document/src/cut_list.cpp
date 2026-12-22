@@ -1,5 +1,7 @@
 #include "spark3d/document/cut_list.hpp"
 
+#include "spark3d/document/body_materials.hpp"
+
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/generators/frames.hpp"
@@ -112,7 +114,7 @@ CutListRow RowOf(const HarnessWireInfo& wire) {
 
 void Append(std::vector<CutListRow>& rows, CutListRow row) {
     const auto same = std::find_if(rows.begin(), rows.end(), [&](const CutListRow& other) {
-        return other.name == row.name && other.bent == row.bent && other.bends == row.bends &&
+        return other.name == row.name && other.material == row.material && other.bent == row.bent && other.bends == row.bends &&
                std::abs(other.length - row.length) < 0.05 && std::abs(other.startAngle - row.startAngle) < 0.05 &&
                std::abs(other.endAngle - row.endAngle) < 0.05 &&
                std::abs(other.volume - row.volume) <= 1.0e-3 * row.volume;
@@ -140,6 +142,11 @@ std::vector<HarnessWireInfo> HarnessWires(const ICommandSession& session) {
 std::vector<CutListRow> CutListOf(const ICommandSession& session) {
     std::vector<CutListRow> rows;
     const auto bodies = session.ListBodies();
+    const auto materials = BodyMaterials(session);
+    const auto materialOf = [&materials](const std::string& body) {
+        const auto own = materials.find(body);
+        return own == materials.end() ? std::string() : own->second;
+    };
     for (const auto& f : session.ListFeatures()) {
         const bool isMember = f.type == FeatureType::Frame;
         const bool isPipe = f.type == FeatureType::Pipe;
@@ -153,6 +160,7 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
                     row.name = body.name;
                     row.volume = body.volume;
                     row.bodyIds = {body.id};
+            row.material = materialOf(body.id);
                     Append(rows, std::move(row));
                 }
             }
@@ -172,6 +180,7 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
             row.name = body.name;
             row.volume = body.volume;
             row.bodyIds = {body.id};
+            row.material = materialOf(body.id);
             const std::string prefix = f.outputBodyId + ".p";
             const std::size_t part = body.id.rfind(prefix, 0) == 0
                                          ? static_cast<std::size_t>(std::atoi(body.id.c_str() + prefix.size())) - 1
@@ -213,7 +222,7 @@ std::string CutListCsv(const std::vector<CutListRow>& rows, double densityKgM3) 
     out << "Item,Quantity,Part,Length (mm),End 1 (deg),End 2 (deg),Mass each (kg),Mass (kg),Bends\n" << std::fixed;
     int item = 0;
     for (const auto& row : rows) {
-        const double mass = row.volume * 1.0e-9 * densityKgM3;
+        const double mass = row.volume * 1.0e-9 * (row.density > 0.0 ? row.density : densityKgM3);
         const int count = row.quantity;
         std::string name;
         for (const char c : row.name) {

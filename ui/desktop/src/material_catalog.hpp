@@ -39,9 +39,13 @@ void SaveFavoriteMaterials(const QStringList& names);
 /// The values of a material that came in a file, or nothing when the file only has the name.
 [[nodiscard]] std::optional<materials::Material> MaterialInside(const std::map<std::string, std::string>& properties);
 
+/// The same for any material that is used in the document, by its name.
+[[nodiscard]] std::optional<materials::Material> MaterialOf(const std::map<std::string, std::string>& properties,
+                                                            const std::string& name);
+
 /// The keys of the material in the properties of a document
 inline constexpr const char* kMaterialKey = "material";
-inline constexpr const char* kMaterialDataKey = "materialData"; // Only for one that is not in the library
+inline constexpr const char* kMaterialDataKey = "materialData"; // Those that are not in the library
 
 /// The number as a person writes it, such as "68.9" or "1.72e-8".
 [[nodiscard]] QString NumberText(double value);

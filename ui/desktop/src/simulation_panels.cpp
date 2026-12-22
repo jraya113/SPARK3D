@@ -256,6 +256,9 @@ void Simulation::OnNewStudy() {
     const bool chosen = workspace_.activeMaterialName_ != QLatin1String("Generic");
     study.material = simulation::FromLibrary(steel && !chosen ? *steel : workspace_.activeMaterial_);
     if (StudyPanel(study, true)) {
+        if (const auto own = document::BodyMaterials(workspace_.session_); own.contains(study.bodyId)) {
+            study.material = simulation::FromLibrary(workspace_.MaterialOfBody(study.bodyId));
+        }
         const QString message = tr("Started %1 with the material %2. Add supports and loads, then press Simulate.")
                                     .arg(Text(study.name), Text(study.material.name));
         const QString flowMessage = tr("Started %1 with %2. Add a wind, or a speed, volume or pressure at each hole, then press Simulate.")

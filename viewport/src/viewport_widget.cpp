@@ -45,6 +45,7 @@ struct ViewportWidget::Impl {
     bool hasPress = false;
     std::optional<std::pair<std::string, kernel::Vec3>> pressedBody; // While it is dragged
     bool exploded = false;
+    std::optional<kernel::Vec3> centerMark;
 
     MouseStyle mouseStyle = MouseStyle::Orbit;
     vtkNew<vtkInteractorStyleTrackballCamera> orbitStyle;
@@ -508,6 +509,23 @@ QImage ViewportWidget::Picture() {
     }
     RefreshView();
     return picture;
+}
+
+void ViewportWidget::SetBodyLooks(const std::vector<BodyLook>& looks) {
+    impl_->scene->SetBodyLooks(looks);
+    RefreshView();
+    emit BodyLooksChanged(looks);
+}
+
+void ViewportWidget::SetCenterMark(const std::optional<kernel::Vec3>& at) {
+    impl_->centerMark = at;
+    impl_->scene->SetCenterMark(at);
+    RefreshView();
+    emit CenterMarked(at);
+}
+
+const std::optional<kernel::Vec3>& ViewportWidget::CenterMark() const noexcept {
+    return impl_->centerMark;
 }
 
 void ViewportWidget::ApplyAppearancePreset(const std::string& presetId) {

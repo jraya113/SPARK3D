@@ -58,6 +58,8 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
     state->scene->SetStyle(viewport::SceneStyle::Paper);
     state->scene->SetDisplayMode(displayMode_);
     state->scene->ApplyAppearance(appearance_);
+    state->scene->SetBodyLooks(looks_);
+    state->scene->SetCenterMark(centerMark_);
     state->scene->SetHiddenBodies(hidden_);
     state->scene->Sync(bodies_);
     state->scene->SetSketches(sketches_);
@@ -122,6 +124,16 @@ void QuickVtkViewport::SetDisplayMode(viewport::DisplayMode mode) {
 void QuickVtkViewport::ApplyAppearancePreset(const std::string& presetId) {
     appearance_ = presetId;
     OnScene([presetId](viewport::ModelScene& scene) { scene.ApplyAppearance(presetId); });
+}
+
+void QuickVtkViewport::SetBodyLooks(const std::vector<viewport::BodyLook>& looks) {
+    looks_ = looks;
+    OnScene([looks](viewport::ModelScene& scene) { scene.SetBodyLooks(looks); });
+}
+
+void QuickVtkViewport::SetCenterMark(const std::optional<kernel::Vec3>& at) {
+    centerMark_ = at;
+    OnScene([at](viewport::ModelScene& scene) { scene.SetCenterMark(at); });
 }
 
 void QuickVtkViewport::SetHiddenBodies(const std::vector<std::string>& bodyIds) {

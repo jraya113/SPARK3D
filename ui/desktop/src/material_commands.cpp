@@ -89,6 +89,7 @@ void DesktopWorkspace::SetMaterial(const materials::Material& material) {
         UpdateDocumentTitle(); // Not while the window is being built
         RefreshDrawing();
         RefreshRender();
+        ShowCenterOfMass();
     }
     emit StatusMessage(tr("Material: %1 (%2 kg/m³), appearance: %3")
                            .arg(activeMaterialName_, NumberText(activeMaterialDensityKgM3_), appearanceCombo_->currentText()));
@@ -107,8 +108,22 @@ void DesktopWorkspace::OnShowMaterials() {
 void DesktopWorkspace::StoreMaterial(document::DocumentState& state) const {
     state.properties[kMaterialKey] = activeMaterial_.name;
     state.properties[kAppearance] = activeAppearanceId_.toStdString();
-    if (const auto* known = materials::Find(activeMaterial_.name); !known || *known != activeMaterial_) {
-        state.properties[kMaterialDataKey] = materials::WriteCsv({&activeMaterial_, 1});
+    std::vector<materials::Material> special; // Not as in the library
+    const auto add = [&special](const materials::Material& material) {
+        const auto* known = materials::Find(material.name);
+        const auto same = [&material](const auto& other) { return other.name == material.name; };
+        if ((!known || *known != material) && std::none_of(special.begin(), special.end(), same)) {
+            special.push_back(material);
+        }
+    };
+    add(activeMaterial_);
+    for (const auto& [body, name] : document::BodyMaterials(state.records)) {
+        if (const auto material = MaterialNamed(name); material.name == name) {
+            add(material);
+        }
+    }
+    if (!special.empty()) {
+        state.properties[kMaterialDataKey] = materials::WriteCsv(special);
     }
 }
 
@@ -119,6 +134,7 @@ QString DesktopWorkspace::RestoreMaterial(const document::DocumentState& state) 
     };
     const std::string name = property(kMaterialKey);
     documentMaterial_ = MaterialInside(state.properties);
+    materialsInFile_ = materials::ReadCsv(property(kMaterialDataKey));
     const auto material = MaterialOf(state.properties);
     const bool isUnknown = !material && !name.empty();
     SetMaterial(material ? *material : *materials::Find("Generic"));

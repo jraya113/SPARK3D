@@ -27,7 +27,7 @@ struct BomLine {
 using DensityOf = std::function<double(const std::string& material, const ComponentPart* part)>;
 
 /// The parts of the document in the order in which they were added. `material` is that of the bodies
-/// modeled in it. A placed part has the material of its own file, or `fallback` without one.
+/// modeled in it, unless they have one of their own. A placed part has the material of its own file, or `fallback` without one.
 [[nodiscard]] std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::string& material,
                                                    const std::string& fallback, const DensityOf& density);
 

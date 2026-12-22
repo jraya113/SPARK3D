@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 
+#include <array>
 #include <optional>
 
 namespace spark3d::kernel {
@@ -39,6 +40,16 @@ struct Separation {
     std::optional<double> centerDistance;
 };
 
+/// What a body weighs per density, in mm.
+struct BodyMass {
+    double volume = 0.0;
+    double area = 0.0;
+    Vec3 center{};
+    std::array<std::array<double, 3>, 3> inertia{}; // Around the center, for a density of 1
+};
+
+/// Fails for a body that encloses nothing, such as an open surface.
+[[nodiscard]] Result<BodyMass> MeasureMass(const Shape& body);
 [[nodiscard]] Result<ItemSize> MeasureSize(const MeasuredItem& item);
 [[nodiscard]] Result<Separation> MeasureSeparation(const MeasuredItem& a, const MeasuredItem& b);
 
