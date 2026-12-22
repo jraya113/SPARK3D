@@ -138,7 +138,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         sketchCanvas_->hide();
         sketchCanvas_->installEventFilter(this);
         sketchCanvas_->SetProjector([this](const viewport::CameraState& camera) { return InProjection(camera); });
-        UseSketchByTouch(sketchByTouch_);
+        PlaceSketchCanvas();
         connect(sketchCanvas_, &SketchCanvas::Changed, this, [this]() {
             ClearError();
             UpdateSketchDofStatus();
@@ -276,8 +276,13 @@ void DesktopWorkspace::ShowSketchCanvas(bool show) {
 }
 
 void DesktopWorkspace::PlaceSketchCanvas() {
-    // PaintSketch gives the canvas the size of the tablet's view.
-    if (sketchCanvas_ && !sketchByTouch_) {
+    if (!sketchCanvas_) {
+        return;
+    }
+    constexpr double kFingerReach = 2.5;
+    sketchCanvas_->SetReach(byTouch_ ? kFingerReach : 1.0);
+    // PaintPage gives the canvas the size of the tablet's view.
+    if (!byTouch_) {
         sketchCanvas_->setGeometry(viewportHost_->rect());
     }
 }
@@ -361,51 +366,6 @@ shell::HostSketchState DesktopWorkspace::SketchState() const {
         state.constraintStatus = sketch::DofStatusLabel(sketchCanvas_->Editor().Status().dofStatus);
     }
     return state;
-}
-
-void DesktopWorkspace::UseSketchByTouch(bool on) {
-    sketchByTouch_ = on;
-    if (!sketchCanvas_) {
-        return;
-    }
-    constexpr double kFingerReach = 2.5;
-    sketchCanvas_->SetReach(on ? kFingerReach : 1.0);
-    PlaceSketchCanvas();
-}
-
-void DesktopWorkspace::PaintSketch(QPainter& painter, int width, int height) {
-    if (inSketch_ && width > 0 && height > 0) {
-        sketchCanvas_->resize(width, height);
-        sketchCanvas_->Paint(painter);
-    }
-}
-
-void DesktopWorkspace::TouchSketch(shell::SketchTouch touch, double x, double y) {
-    if (!inSketch_) {
-        return;
-    }
-    const QPointF at(x, y);
-    switch (touch) {
-    case shell::SketchTouch::Tap: sketchCanvas_->Tap(at); break;
-    case shell::SketchTouch::DoubleTap: sketchCanvas_->DoubleTap(at); break;
-    case shell::SketchTouch::DragStart: sketchCanvas_->DragStart(at); break;
-    case shell::SketchTouch::DragMove: sketchCanvas_->DragMove(at); return;
-    case shell::SketchTouch::DragEnd: sketchCanvas_->DragEnd(at); break;
-    case shell::SketchTouch::DragCancel: sketchCanvas_->DragCancel(at); break;
-    }
-    emit SketchStateChanged(); // The selection may be another one now.
-}
-
-void DesktopWorkspace::PanSketch(double dx, double dy) {
-    if (inSketch_) {
-        sketchCanvas_->PanBy({dx, dy});
-    }
-}
-
-void DesktopWorkspace::ZoomSketch(double x, double y, double factor) {
-    if (inSketch_) {
-        sketchCanvas_->ZoomAt({x, y}, factor);
-    }
 }
 
 bool DesktopWorkspace::EditedSketch(const std::string& error, const QString& success) {

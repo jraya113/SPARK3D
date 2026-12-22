@@ -122,6 +122,7 @@
         <file>svg/orthographic.svg</file>
         <file>svg/pan.svg</file>
         <file>svg/parallel.svg</file>
+        <file>svg/parameter-sheet.svg</file>
         <file>svg/parameters.svg</file>
         <file>svg/part.svg</file>
         <file>svg/parts-list.svg</file>
@@ -171,6 +172,9 @@
         <file>svg/sheet-flange.svg</file>
         <file>svg/sheet-hem.svg</file>
         <file>svg/sheet-setup.svg</file>
+        <file>svg/open-template.svg</file>
+        <file>svg/save-template.svg</file>
+        <file>svg/title-block.svg</file>
         <file>svg/shell.svg</file>
         <file>svg/shortcuts.svg</file>
         <file>svg/show.svg</file>

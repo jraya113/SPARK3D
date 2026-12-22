@@ -1293,6 +1293,17 @@ void SketchCanvas::paintEvent(QPaintEvent*) {
     Paint(painter);
 }
 
+void SketchCanvas::PaintCopy(QPainter& painter, const QSize& wanted) {
+    if (size() != wanted) {
+        resize(wanted);
+        if (!view_ && !fitted_) {
+            FitAll(); // A hidden widget hears of its new size only when it is shown.
+        }
+    }
+    painter.setFont(font());
+    Paint(painter);
+}
+
 void SketchCanvas::Paint(QPainter& painter) {
     painter.setRenderHint(QPainter::Antialiasing, true);
     const Theme& theme = CurrentTheme();

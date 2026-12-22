@@ -51,6 +51,7 @@ constexpr Place kPlaces[] = {
     {"interferenceButton", "interference", "More"},
     {"bomButton", "bill-of-materials", "More"},
     {"parametersButton", "parameters", "More"},
+    {"linkSheetButton", "parameter-sheet", "More", QT_TRANSLATE_NOOP("TabletMenu", "Link Spreadsheet")},
     {"sheetFaceButton", "sheet-face", "More", QT_TRANSLATE_NOOP("TabletMenu", "Sheet Metal Face")},
     {"sheetFlangeButton", "sheet-flange", "More"},
     {"sheetHemButton", "sheet-hem", "More"},
@@ -77,7 +78,7 @@ constexpr Place kPlaces[] = {
     {"mbomButton", "process-plan", "More"},
     {"exportHtmlButton", "export-html", "More"},
     {"exportPdfButton", "export-pdf", "More"},
-    // The sheet of a drawing is only on the desktop so far.
+    // These stand around an open drawing.
     {"baseViewsButton", "", nullptr},
     {"projectedViewButton", "", nullptr},
     {"auxiliaryViewButton", "", nullptr},
@@ -97,6 +98,9 @@ constexpr Place kPlaces[] = {
     {"revisionTableButton", "", nullptr},
     {"newSheetButton", "", nullptr},
     {"sheetSetupButton", "", nullptr},
+    {"openTemplateButton", "", nullptr},
+    {"saveTemplateButton", "", nullptr},
+    {"titleBlockButton", "", nullptr},
     {"startSketchButton", "", nullptr},
     {"boxButton", "", nullptr},
     {"cylinderButton", "", nullptr},

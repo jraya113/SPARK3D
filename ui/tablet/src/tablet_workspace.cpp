@@ -1,12 +1,14 @@
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 
 #include "spark3d/ui/tablet/icon_provider.hpp"
-#include "spark3d/ui/tablet/sketch_view.hpp"
+#include "spark3d/ui/tablet/page_view.hpp"
 
 #if defined(SPARK3D_HAS_QUICK_VTK)
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 #endif
 
+#include <QChildEvent>
+#include <QDialog>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -25,7 +27,7 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
     : QWidget(parent),
       session_(session) {
     InitTabletResources();
-    qmlRegisterType<SketchView>("Spark3D.Tablet", 1, 0, "SparkSketchView");
+    qmlRegisterType<PageView>("Spark3D.Tablet", 1, 0, "SparkPageView");
 #if defined(SPARK3D_HAS_QUICK_VTK)
     qmlRegisterType<QuickVtkViewport>("Spark3D.Viewport", 1, 0, "SparkQuickVtkViewport");
 #else
@@ -48,6 +50,14 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
         qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletOverlay.qml")));
     }
 
+    connect(bridge_, &TabletBridge::SketchUpdated, this, [this]() {
+        if (!quickViewport_) {
+            // On top, it would cover the panels of commands too. Only the 3D view below it needs that:
+            // a sheet leaves nothing of the overlay transparent.
+            qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop, !bridge_->SheetOpen());
+            update();
+        }
+    });
     connect(bridge_, &TabletBridge::DocumentMutated, this, &TabletWorkspace::DocumentMutated);
     connect(bridge_, &TabletBridge::StatusMessage, this, &TabletWorkspace::StatusMessage);
 }
@@ -145,6 +155,29 @@ void TabletWorkspace::PlaceViewport() {
     }
     qmlOverlay_->setGeometry(rect());
     qmlOverlay_->raise();
+}
+
+void TabletWorkspace::childEvent(QChildEvent* event) {
+    QWidget::childEvent(event);
+    if (event->type() == QEvent::ChildPolished && qobject_cast<QDialog*>(event->child())) {
+        event->child()->installEventFilter(this);
+    }
+}
+
+bool TabletWorkspace::eventFilter(QObject* watched, QEvent* event) {
+    switch (event->type()) {
+    case QEvent::Show:
+    case QEvent::Hide:
+    case QEvent::Move:
+    case QEvent::Resize:
+        if (const auto* panel = qobject_cast<QDialog*>(watched); panel && panel->parentWidget() == this) {
+            const bool shows = event->type() != QEvent::Hide && (event->type() == QEvent::Show || panel->isVisible());
+            bridge_->SetCovered(shows ? panel->geometry() : QRect());
+        }
+        break;
+    default: break;
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void TabletWorkspace::resizeEvent(QResizeEvent* event) {

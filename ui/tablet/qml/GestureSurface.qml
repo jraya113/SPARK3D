@@ -1,12 +1,14 @@
 import QtQuick
 
-// Turns touches, pen strokes and mouse input on the 3D view or the sketch into bridge calls.
+// Turns touches, pen strokes and mouse input on the 3D view, the sketch or the drawing into bridge calls.
 //   Fingers: one orbits, two pan and zoom, three swipe to undo (left) or redo (right).
 //   In a sketch the pen draws. Without a pen, one finger draws.
+//   In a drawing one finger or the pen moves the item under it, or else the sheet.
 Item {
     id: surface
     property bool penSeen: false
     readonly property bool sketching: tabletBridge.sketch.open
+    readonly property bool onPage: sketching || tabletBridge.sheet.open
     signal touched()
 
     onWidthChanged: tabletBridge.setViewSize(width, height)
@@ -93,7 +95,7 @@ Item {
 
     Stroke {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        action: surface.sketching ? "draw" : "orbit"
+        action: surface.onPage ? "draw" : "orbit"
     }
     Stroke {
         acceptedDevices: PointerDevice.Mouse
@@ -102,12 +104,12 @@ Item {
     }
     Stroke {
         acceptedDevices: PointerDevice.Stylus | PointerDevice.Airbrush
-        action: surface.sketching ? "draw" : "orbit"
+        action: surface.onPage ? "draw" : "orbit"
         onActiveChanged: surface.penSeen = true
     }
     Stroke {
         acceptedDevices: PointerDevice.TouchScreen
-        action: surface.sketching && !surface.penSeen ? "draw" : "orbit"
+        action: surface.onPage && !(surface.sketching && surface.penSeen) ? "draw" : "orbit"
     }
 
     // Each of these follows one finger, so the second is active only while two are down.

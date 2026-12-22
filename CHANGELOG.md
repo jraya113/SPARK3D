@@ -4,9 +4,6 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ## [Unreleased]
 
-### Security
-- **Solver worker (`/services/cloud`)**: The worker is now for the same computer only: `compose.yaml` publishes it on `127.0.0.1`, and it refuses requests from web pages. Client-supplied names are no longer used in file paths, decks that reference other files are rejected, and the container runs as a non-root user. OpenFOAM jobs, which could not complete, now return 501. **Result files are now named `job.*`.**
-
 ### Added
 - **Saving and opening**: Save, Save As and Open work with SPARK3D documents (`.spark3d`), which keep the feature history, equations, boundary groups and material. Open also imports STEP, IGES and BREP files. New clears the document, and New, Open and closing the window ask about unsaved changes first. Export STEP is in the File menu.
 - **Sketches**: Start 2D Sketch opens a drawing canvas on a flat face, an origin plane or a work plane. Every tool in the Sketch tab works, constraints and dimensions move the geometry, and edges of the model can be projected. Extrude and Revolve turn a finished sketch into a new body, or join it to, cut it from or overlap it with an existing one. A sketch is part of the feature history: double-click it there to edit it, and the solids made from it follow.
@@ -23,12 +20,13 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Part modeling on the desktop**: One panel makes and edits each feature, with a live preview in the 3D view. Its fields take faces, edges and bodies that are picked while it is open, and number fields take formulas such as `width / 2`. New buttons in the 3D Model tab: Coil, Emboss, Combine, Split Body, Move Body, Scale Body, and patterns Along Path and At Points. Sweep, Loft, Rib and Hole use sketches.
 - **History in the model browser**: Drag a feature to move it, or drag End of Part to roll the model back. New features go in at the marker. Delete removes the selected feature and asks about those that need it. Features that no longer work have a warning sign, and pointing at one shows the reason.
 - **Parameters**: Manage > Parameters adds, changes, renames and deletes parameters. Each change is one undo step.
+- **Parameters from a spreadsheet**: Manage > Link Spreadsheet takes the parameters from an Excel or CSV file with names, values and units. The model follows when the file is saved, as one undo step. The parameters can also be saved as a spreadsheet to start from. The Android app reads CSV only.
 - **Manual in the app**: The help button and F1 open the user manual in its own window, with contents, search and pictures. It works without internet.
 - **Help on every icon**: Resting the mouse on an icon shows what it does, its shortcut and a link to its section of the manual. On a tablet, press and hold the icon.
 - **Direct modeling on the tablet**: Tap several faces, edges or bodies to work on them together. Double-tap a body and drag its arrows to move or turn it, or scale it, and join, cut or intersect bodies. A flat face can be tilted. Tap a step in History to change, move, suppress or delete it, or to end the history there. All sketch tools of the desktop are now on the tablet.
 - **Measure**: Shows the length, area or volume of the selected items, and the distance and angle between two of them, on the desktop and the tablet.
 - **Section View**: Cuts the 3D view open at a plane or a flat face, which can be moved and flipped. The model stays whole. It is in the View tab and at the bottom of the tablet screen.
-- **Drawings**: The Drawing tab shows a real sheet with base, projected, auxiliary, section and detail views of the model. Dimensions with tolerances, notes and arrows hold on to the edges of the model and follow its changes. A drawing can have several sheets with a title block, in first or third angle projection, and is saved in the document with its own undo. Long parts can be shown broken. Balloons, a parts list, a hole table and a revision table can be added, and symbols for surfaces, geometric tolerances and welds. It exports to PDF and DXF.
+- **Drawings**: The Drawing tab shows a real sheet with base, projected, auxiliary, section and detail views of the model. Dimensions with tolerances, notes and arrows hold on to the edges of the model and follow its changes. A drawing can have several sheets with a title block, in first or third angle projection, and is saved in the document with its own undo. Long parts can be shown broken. Balloons, a parts list, a hole table and a revision table can be added, and symbols for surfaces, geometric tolerances and welds. Your own title block can be read from a DXF file, and a sheet can be saved as a template that new drawings start with. The tablet shows the same sheet with the same tools. It exports to PDF and DXF.
 - **View cube**: All six sides, twelve edges and eight corners of the cube can be clicked, and dragging the cube turns the model. Round arrows roll the view, and triangles lead to the next side. Right-clicking it opens a menu that sets the home view and the front or top of the model, locks the view to the selection and changes the projection. Its position, size and behavior can be set, and a compass can be shown. The home view and the front are saved with the document. The view now turns smoothly.
 - **Perspective with Ortho Faces**: A third projection in the View tab, which shows true shapes while you look squarely at a side of the view cube.
 - **About SPARK3D**: The About button shows the version and its date, the license, and every open source package in the program with its version, license text and website. On the tablet it is in the File menu.
@@ -50,8 +48,6 @@ All notable changes to **SPARK3D** are documented in this file.
 - **MCP server**: Badly typed requests get an error instead of ending the process, and requests from web pages are refused. Every tool now publishes an input schema.
 - **Storage and credentials**: Storage keys can no longer leave their folder. API keys, tokens and passwords are kept out of URLs and are only sent over https or to this computer, and network requests time out.
 - **Solver lookup**: Solver programs are no longer searched for in the current folder. Use `toolchains/` next to the application, `SPARK3D_TOOLCHAINS_DIR` or `PATH`.
-- **Solver worker jobs**: Uploads, running jobs and run time are limited, old jobs are deleted, and cancelled jobs stay cancelled.
-- **Solver worker image**: OpenFOAM is no longer in the Docker image, because the worker cannot run OpenFOAM jobs. The image is much smaller and builds faster.
 - **Voice and AI**: The Whisper model is loaded once instead of for every phrase. AI requests need a model name, because the built-in names were outdated.
 - **Holes and faces**: Offsetting a hole or boss changes its radius instead of filling it in or drilling through it. Through holes pass through parts of any size, and Thicken returns a solid.
 - **Sheet metal**: Folded parts match their flat patterns at every bend angle, and flat patterns show the relief notches.
@@ -59,6 +55,9 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Face and edge IDs**: IDs follow the history of each operation instead of the nearest position, so fillets and loads stay on their own faces. Commands report the loads and supports whose faces they removed.
 - **Projected sketch edges**: Edges keep their real end points, and arcs and circles stay arcs and circles.
 - **Assembly**: Constraints rotate parts as well as moving them, and those that conflict or are not supported (Tangent) are reported. Parts that only touch no longer count as colliding.
+
+### Removed
+- **Docker solver worker**: The experimental solver service in `/services/cloud` and its client are gone, together with their Python packages. Nothing in the app used them. Simulations will run on your own computer instead.
 
 ### Changed
 - **Experimental parts**: The README now says that meshing, solvers, MCP, AI, voice, automation and cloud are not used by the app yet, and that the Wispr Flow provider is a placeholder. Earlier entries below describe them as finished features.

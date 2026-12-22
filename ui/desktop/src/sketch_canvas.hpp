@@ -98,8 +98,6 @@ public:
     void FaceSketch(bool animate);
     [[nodiscard]] bool FacesSketch() const;
 
-    void Paint(QPainter& painter);
-
     // --- Touch and pen input, in widget coordinates ---
     void Tap(const QPointF& at);
     void DoubleTap(const QPointF& at);
@@ -109,6 +107,8 @@ public:
     void DragEnd(const QPointF& at);
     /// Ends a drag without drawing, because a second finger started to move the view.
     void DragCancel(const QPointF& at);
+    /// Draws the canvas at this size, without the widgets around it. The tablet shows it like this.
+    void PaintCopy(QPainter& painter, const QSize& wanted);
     void PanBy(const QPointF& distance);
     void ZoomAt(const QPointF& at, double factor);
     /// How far from a point or curve a click still hits it, compared to a mouse.
@@ -141,6 +141,7 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    void Paint(QPainter& painter);
     /// Where a click lands: on a point, on a curve, or on neither.
     struct Snap {
         kernel::Vec2 at{};

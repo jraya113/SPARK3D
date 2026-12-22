@@ -5,54 +5,14 @@ Item {
     id: controls
     readonly property var sketch: tabletBridge.sketch
 
-    component ToolGrid: Panel {
-        id: toolGrid
-        property var tools: []
-        property string caption: ""
-        width: 136
-        height: Math.min(parent.height - 150, grid.implicitHeight + 38)
-        Text {
-            x: 12
-            y: 9
-            text: toolGrid.caption
-            color: Theme.quiet
-            font.pixelSize: 11
-        }
-        Flickable {
-            anchors.fill: parent
-            anchors.margins: 6
-            anchors.topMargin: 28
-            contentHeight: grid.implicitHeight
-            clip: true
-            interactive: contentHeight > height
-            boundsBehavior: Flickable.StopAtBounds
-            Grid {
-                id: grid
-                columns: 2
-                Repeater {
-                    model: toolGrid.tools
-                    delegate: IconButton {
-                        required property var modelData
-                        width: 62
-                        text: modelData.label
-                        icon: modelData.icon
-                        active: controls.sketch.tool === modelData.id ||
-                                (modelData.id === "sketch.construction" && controls.sketch.construction)
-                        helpId: modelData.id
-                        usable: modelData.needsSelection !== true || controls.sketch.hasSelection
-                        onClicked: tabletBridge.run(modelData.id)
-                    }
-                }
-            }
-        }
-    }
-
     ToolGrid {
         anchors.left: parent.left
         anchors.leftMargin: Theme.gap
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: 26
         caption: qsTr("Draw")
+        tool: controls.sketch.tool
+        hasSelection: controls.sketch.hasSelection
         tools: [
             { id: "sketch.select", label: qsTr("Select"), icon: "select" },
             { id: "sketch.line", label: qsTr("Line"), icon: "line" },
@@ -81,11 +41,14 @@ Item {
         ]
     }
     ToolGrid {
+        visible: !tabletBridge.pageCovered
         anchors.right: parent.right
         anchors.rightMargin: Theme.gap
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: 26
         caption: qsTr("Constrain")
+        tool: controls.sketch.construction ? "sketch.construction" : ""
+        hasSelection: controls.sketch.hasSelection
         tools: [
             { id: "sketch.dimension", label: qsTr("Dimension"), icon: "sketch-dimension", needsSelection: true },
             { id: "sketch.construction", label: qsTr("Constr. line"), icon: "construction-line" },
@@ -105,7 +68,7 @@ Item {
     Panel {
         anchors.top: parent.top
         anchors.topMargin: Theme.gap
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: tabletBridge.pageCovered ? Theme.gap : (parent.width - width) / 2 // Beside the panel of a command
         width: row.implicitWidth + 12
         height: 54
         Row {

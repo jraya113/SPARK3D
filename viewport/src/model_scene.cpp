@@ -325,7 +325,7 @@ struct ModelScene::Impl {
         prop->SetOpacity(1.0);
         // The light comes from the camera. Together these stay below white, so that a face seen
         // head-on keeps its color and the lines drawn on it stand out.
-        prop->SetSpecular(0.10);
+        prop->SetSpecular(0.05);
         prop->SetSpecularPower(28.0);
         prop->SetDiffuse(0.78);
         prop->SetAmbient(0.20);

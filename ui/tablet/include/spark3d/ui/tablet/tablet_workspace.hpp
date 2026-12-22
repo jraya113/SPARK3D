@@ -53,6 +53,9 @@ signals:
 
 protected:
     void resizeEvent(QResizeEvent* event) override;
+    /// Watches the panels of commands, which lie over the page.
+    void childEvent(QChildEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void ConnectQuickViewport();
