@@ -1,0 +1,178 @@
+#include "surface_operations.hpp"
+
+#include "feature_support.hpp"
+#include "spark3d/document/sketch_data.hpp"
+#include "spark3d/kernel/surface_features.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace spark3d::document {
+
+namespace {
+
+using namespace support;
+
+bool IsOn(const FeatureNode& f, const char* name) {
+    return Get(f, name, 0.0) != 0.0;
+}
+bool IsSurface(const Shape& shape) {
+    return SolidCount(shape) == 0;
+}
+
+/// The current indices of faces or edges. The error names the first one that is gone.
+template <typename Ref>
+kernel::Result<std::vector<int>> IndicesOf(const std::vector<Ref>& refs, const std::vector<std::string>& ids, const char* what) {
+    using Out = kernel::Result<std::vector<int>>;
+    std::vector<int> indices;
+    for (const auto& id : ids) {
+        const auto it = std::find_if(refs.begin(), refs.end(), [&](const Ref& ref) { return ref.id == id; });
+        if (it == refs.end()) {
+            return Out::Failure(std::string(what) + " not found: '" + id + "'");
+        }
+        indices.push_back(it->currentIndex);
+    }
+    return Out::Success(std::move(indices));
+}
+
+/// Runs `action(shape, indices)` for the edges that the feature names.
+template <typename Action>
+Outcome OnEdges(const FeatureNode& f, const FeatureContext& context, const Action& action) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape || !body.edges) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    if (f.targetEdgeIds.empty()) {
+        return Fail("Select at least one edge");
+    }
+    const auto edges = IndicesOf(*body.edges, f.targetEdgeIds, "Edge");
+    return edges ? Done(action(*body.shape, edges.value)) : Fail(edges.error);
+}
+
+/// Runs `action(shape, indices)` for the faces that the feature names.
+template <typename Action>
+Outcome OnFaces(const FeatureNode& f, const FeatureContext& context, const Action& action) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape || !body.faces) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    auto ids = f.targetFaceIds;
+    if (!f.targetFaceId.empty()) {
+        ids.push_back(f.targetFaceId);
+    }
+    if (ids.empty()) {
+        return Fail("Select a face first");
+    }
+    const auto faces = IndicesOf(*body.faces, ids, "Face");
+    return faces ? Done(action(*body.shape, faces.value)) : Fail(faces.error);
+}
+
+Outcome Ruled(const FeatureNode& f, const FeatureContext& context) {
+    kernel::RuledSpec spec;
+    spec.length = Get(f, param::kLength, 10.0);
+    spec.otherFace = IsOn(f, param::kOtherSide);
+    const bool flipped = IsOn(f, param::kFlipped);
+    const auto kind = static_cast<RuledKind>(std::lround(Get(f, param::kKind, 0.0)));
+    if (kind == RuledKind::AlongAxis) {
+        const double sense = flipped ? -1.0 : 1.0;
+        const auto axis = static_cast<StandardAxis>(std::lround(Get(f, param::kAxis, 2.0)));
+        spec.alongDirection = true;
+        spec.direction = {axis == StandardAxis::X ? sense : 0.0, axis == StandardAxis::Y ? sense : 0.0,
+                          axis == StandardAxis::Z ? sense : 0.0};
+    } else {
+        spec.angleDegrees = Get(f, param::kAngleDeg, 0.0) + (kind == RuledKind::Tangent ? 90.0 : 0.0);
+        if (flipped) {
+            spec.angleDegrees = 180.0 - spec.angleDegrees;
+        }
+    }
+    return OnEdges(f, context, [&](const Shape& body, const std::vector<int>& edges) {
+        return kernel::RuledFromEdges(body, edges, spec);
+    });
+}
+
+Outcome Trim(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView surface = context.findBody(f.targetBodyId);
+    if (!surface.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    if (!IsSurface(*surface.shape)) {
+        return Fail("Trim works on surfaces. Select a surface body");
+    }
+    const auto sketch = std::find_if(context.earlierFeatures.begin(), context.earlierFeatures.end(), [&](const auto& e) {
+        return IsActive(e) && e.id == f.referenceFeatureId && e.type == FeatureType::Sketch && e.sketch;
+    });
+    kernel::Result<Shape> tool;
+    if (f.toolFaceId.empty() && !f.toolBodyId.empty()) {
+        const BodyView body = context.findBody(f.toolBodyId);
+        if (!body.shape) {
+            return Fail(BodyMissing(f.toolBodyId));
+        }
+        tool = kernel::Result<Shape>::Success(*body.shape);
+    } else if (sketch != context.earlierFeatures.end() && f.toolFaceId.empty()) {
+        const auto curves = ProfileOf(*sketch->sketch);
+        if (!IsClosedProfile(*sketch->sketch)) {
+            tool = kernel::SideOfCurves(curves, sketch->plane, *surface.shape);
+        } else {
+            // A closed outline cuts straight through, in both directions.
+            const auto faces = kernel::MakeProfileFaces(curves, sketch->plane);
+            const auto box = KernelAdapter::ComputeBoundingBox(*surface.shape);
+            if (!faces || !box) {
+                return Fail(faces ? box.error : faces.error);
+            }
+            const auto& [o, n, x] = sketch->plane;
+            const double reach = 1.0 + 2.0 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()) +
+                                 std::hypot(o.x - box.value.min.x, o.y - box.value.min.y, o.z - box.value.min.z);
+            const auto start = kernel::TranslateShape(faces.value, {-n.x * reach, -n.y * reach, -n.z * reach});
+            tool = start ? kernel::ExtrudeFaces(start.value, {n.x * 2 * reach, n.y * 2 * reach, n.z * 2 * reach}) : start;
+        }
+    } else {
+        const auto plane = ToolPlane(f, context, StandardPlane::XY);
+        if (!plane) {
+            return Fail(plane.error);
+        }
+        tool = kernel::SideOfPlane(plane.value, *surface.shape);
+    }
+    return tool ? Done(kernel::TrimWith(*surface.shape, tool.value, IsOn(f, param::kFlipped))) : Fail(tool.error);
+}
+
+Outcome Replace(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView surface = context.findBody(f.toolBodyId);
+    if (!surface.shape) {
+        return Fail(f.toolBodyId.empty() ? "Select the surface that shapes the new face" : BodyMissing(f.toolBodyId));
+    }
+    return OnFaces(f, context, [&](const Shape& body, const std::vector<int>& faces) {
+        return kernel::ReplaceFaceWith(body, faces.front(), *surface.shape);
+    });
+}
+
+} // namespace
+
+kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const FeatureContext& context) {
+    switch (f.type) {
+    case FeatureType::BoundaryPatch:
+        return OnEdges(f, context, [&](const Shape& body, const std::vector<int>& edges) {
+            return kernel::PatchEdges(body, edges, IsOn(f, param::kTangent));
+        });
+    case FeatureType::ThickenFace:
+        return OnFaces(f, context, [&](const Shape& body, const std::vector<int>& faces) {
+            const double thickness = Get(f, param::kThickness, 2.5);
+            return kernel::ThickenFaces(body, faces, IsOn(f, param::kFlipped) ? -thickness : thickness,
+                                        IsOn(f, param::kSymmetric));
+        });
+    case FeatureType::OffsetSurface:
+        return OnFaces(f, context, [&](const Shape& body, const std::vector<int>& faces) {
+            return kernel::OffsetFaces(body, faces, Get(f, param::kDistance, 5.0));
+        });
+    case FeatureType::ExtendEdges:
+        return OnEdges(f, context, [&](const Shape& body, const std::vector<int>& edges) {
+            return kernel::ExtendAtEdges(body, edges, Get(f, param::kDistance, 5.0));
+        });
+    case FeatureType::RuledSurface: return Ruled(f, context);
+    case FeatureType::TrimSurface: return Trim(f, context);
+    case FeatureType::ReplaceFace: return Replace(f, context);
+    default: return Fail("Not a surface operation");
+    }
+}
+
+} // namespace spark3d::document

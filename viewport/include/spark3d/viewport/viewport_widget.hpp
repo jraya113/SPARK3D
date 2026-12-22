@@ -3,13 +3,16 @@
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
+#include "spark3d/viewport/study_scene.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <QVTKOpenGLNativeWidget.h>
 #include <QColor>
+#include <QImage>
 #include <QPointF>
 #include <QWidget>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -43,10 +46,27 @@ public:
     /// Draws what a command would do. See ModelScene::ShowPreview.
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
+    /// See ModelScene::SetOpenSketch.
+    void SetOpenSketch(const std::string& id);
+
+    /// See ModelScene::SetBodyShifts.
+    void SetBodyShifts(const std::vector<BodyShift>& shifts);
+    void SetExplodedView(const std::vector<BodyShift>& shifts);
+    [[nodiscard]] bool ShowsExplodedView() const noexcept;
+
+    /// A finger starts to drag at a point of the widget. When one of these bodies is there, it follows
+    /// the finger, with the signals of a drag by the mouse. If not, the view turns.
+    void GrabBody(double x, double y, const std::vector<std::string>& bodyIds);
+    void DragOrOrbit(double x, double y, double azimuthDegrees, double elevationDegrees);
+    void DropBody();
 
     /// See ModelScene::SetSection.
     void SetSection(const std::optional<kernel::Plane3>& plane);
     [[nodiscard]] const std::optional<kernel::Plane3>& Section() const noexcept;
+
+    /// See ModelScene::SetPainting.
+    void SetPainting(const std::optional<Painting>& painting);
+    [[nodiscard]] bool HasPainting() const noexcept;
 
     /// Programmatically picks a B-Rep sub-shape at widget pixel coordinates (x, y).
     /// Used by both mouse/touch click handlers and automated smoke tests.
@@ -91,10 +111,22 @@ public:
     void RollBy(double deltaRollDeg);
     void PanBy(double deltaX, double deltaY);
     void ZoomBy(double factor);
-    void LookAt(const kernel::Vec3& center, const kernel::Vec3& normal);
     /// Goes back to where the camera was before the last change of view.
     void PreviousView();
-    void SetPerspective(bool on);
+    /// Keeps the current view for PreviousView, before something moves it step by step.
+    void RememberView();
+
+    // --- Smooth turns ---
+    /// Moves the camera to `target`, in a short smooth turn or at once. CameraChanged is sent for
+    /// every step. `done` runs when the camera has arrived, or when the turn was cut short.
+    void TurnTo(const CameraState& target, bool animate, std::function<void()> done = {});
+    [[nodiscard]] bool IsTurning() const noexcept;
+    /// Leaves the camera where the turn has brought it. Moving the view by hand does this too.
+    void StopTurn();
+    /// Goes to the end of the turn at once.
+    void FinishTurn();
+    /// This camera, moved so that the whole model fits in the view. Does not change the view.
+    [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
     /// The colors behind the model, at the top and at the bottom of the view.
     void SetBackground(const QColor& top, const QColor& bottom);
 
@@ -117,6 +149,16 @@ public:
     void ShowSimulationOverlay(const std::string& bodyId, const std::vector<double>& pointScalars);
     void ClearSimulationOverlay();
 
+    /// Draws a simulation result in place of its body. See StudyScene.
+    void ShowResult(const ResultSurface& surface);
+    void MoveResult(const std::vector<kernel::Vec3>& points);
+    void ClearResult();
+    [[nodiscard]] bool HasResult() const noexcept;
+    /// Draws loads and supports on the model. `size` is the length of an arrow in mm.
+    void ShowSymbols(const std::vector<StudySymbol>& symbols, double size);
+    /// The picture without the coordinate axes in the corner, for example for a report.
+    [[nodiscard]] QImage Picture();
+
     /// Applies a named PBR material preset from GetMaterialPresets() to all bodies,
     /// including bodies added later.
     void ApplyAppearancePreset(const std::string& presetId);
@@ -133,7 +175,14 @@ signals:
     /// For views that show the same model. The preview is only valid during the call.
     void PreviewShown(const spark3d::document::FeaturePreview& preview);
     void PreviewCleared();
+    void BodiesShifted(const std::vector<spark3d::viewport::BodyShift>& shifts);
+    void ExplodedViewShown(const std::vector<spark3d::viewport::BodyShift>& shifts);
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);
+    /// The left button drags a body, in MouseStyle::Cad: first where it was grabbed, then where the
+    /// pointer is, as far from the eye as that point.
+    void BodyDragStarted(const std::string& bodyId, const spark3d::kernel::Vec3& grabbed);
+    void BodyDragged(const spark3d::kernel::Vec3& to);
+    void BodyDragFinished();
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -147,8 +196,10 @@ protected:
 private:
     /// Moves the camera with a mouse drag from the last position to `to`.
     void Drag(NavigationTool tool, const QPointF& to);
+    void DragBody(const QPointF& to);
     void PickUnderPointer(const QPointF& at, bool add);
-    void RememberView();
+    void EndTurn();
+    void ShowCamera(const CameraState& state);
     void UpdatePickRadius();
     [[nodiscard]] QPointF ToFramebuffer(const QPointF& at) const;
 

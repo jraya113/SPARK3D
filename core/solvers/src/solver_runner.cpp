@@ -2,16 +2,23 @@
 
 #include "spark3d/process/process_runner.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <sstream>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
+#include <cwchar>
 #else
 #include <cerrno>
 #include <fcntl.h>
@@ -39,11 +46,56 @@ void FlushPendingLines(std::string& pending, const LogCallback& onLogLine) {
     }
 }
 
+/// The environment of this program with some variables added or replaced, for a new process.
+#ifdef _WIN32
+std::wstring EnvironmentWith(const std::map<std::string, std::string>& extra) {
+    std::map<std::wstring, std::wstring> all; // The keys are in capitals, because Windows ignores case.
+    const auto key = [](std::wstring name) {
+        CharUpperW(name.data());
+        return name;
+    };
+    if (wchar_t* const block = GetEnvironmentStringsW()) {
+        for (const wchar_t* entry = block; *entry != L'\0'; entry += std::wcslen(entry) + 1) {
+            const std::wstring text(entry);
+            all[key(text.substr(0, text.find(L'=', 1)))] = text; // Some names start with "=".
+        }
+        FreeEnvironmentStringsW(block);
+    }
+    for (const auto& [name, value] : extra) {
+        const std::wstring wide = process::Utf8ToWide(name);
+        all[key(wide)] = wide + L"=" + process::Utf8ToWide(value);
+    }
+    std::wstring out;
+    for (const auto& [name, text] : all) {
+        out += text;
+        out.push_back(L'\0');
+    }
+    out.push_back(L'\0');
+    return out;
+}
+#else
+std::vector<std::string> EnvironmentWith(const std::map<std::string, std::string>& extra) {
+    std::vector<std::string> out;
+    for (char** entry = environ; entry != nullptr && *entry != nullptr; ++entry) {
+        const std::string text(*entry);
+        if (!extra.contains(text.substr(0, text.find('=')))) {
+            out.push_back(text);
+        }
+    }
+    for (const auto& [name, value] : extra) {
+        out.push_back(name + "=" + value);
+    }
+    return out;
+}
+#endif
+
+/// `argv[0]` must be a whole path when there are `variables`.
 SolverRunResult RunProcessStreaming(
     const std::vector<std::string>& argv,
     const std::filesystem::path& workDir,
     const LogCallback& onLogLine,
-    std::atomic<bool>* cancelToken) {
+    std::atomic<bool>* cancelToken,
+    const std::map<std::string, std::string>& variables = {}) {
     SolverRunResult res;
     if (argv.empty()) {
         res.error = "RunProcessStreaming: empty command";
@@ -75,14 +127,15 @@ SolverRunResult RunProcessStreaming(
     std::wstring cmd = process::Utf8ToWide(process::BuildWindowsCommandLine(argv));
 
     const std::wstring wDir = workDir.wstring();
+    std::wstring environment = EnvironmentWith(variables);
     const BOOL ok = CreateProcessW(
         nullptr,
         cmd.data(),
         nullptr,
         nullptr,
         TRUE,
-        CREATE_NO_WINDOW,
-        nullptr,
+        CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+        environment.data(),
         wDir.empty() ? nullptr : wDir.c_str(),
         &si,
         &pi);
@@ -146,6 +199,19 @@ SolverRunResult RunProcessStreaming(
         return res;
     }
 
+    // Built before fork(), because the child may only call async-signal-safe functions.
+    std::vector<char*> cArgs;
+    for (const auto& a : argv) {
+        cArgs.push_back(const_cast<char*>(a.c_str()));
+    }
+    cArgs.push_back(nullptr);
+    std::vector<std::string> environment = EnvironmentWith(variables);
+    std::vector<char*> cEnvironment;
+    for (auto& entry : environment) {
+        cEnvironment.push_back(entry.data());
+    }
+    cEnvironment.push_back(nullptr);
+
     const pid_t pid = fork();
     if (pid < 0) {
         close(pipeFds[0]);
@@ -166,13 +232,7 @@ SolverRunResult RunProcessStreaming(
             }
         }
 
-        std::vector<char*> cArgs;
-        cArgs.reserve(argv.size() + 1);
-        for (const auto& a : argv) {
-            cArgs.push_back(const_cast<char*>(a.c_str()));
-        }
-        cArgs.push_back(nullptr);
-        execvp(cArgs[0], cArgs.data());
+        execve(cArgs[0], cArgs.data(), cEnvironment.data());
         _exit(127);
     }
 
@@ -350,6 +410,42 @@ std::filesystem::path DiscoverToolchainsRoot() {
     return std::filesystem::is_directory(candidate, ec) ? candidate : std::filesystem::path{};
 }
 
+#ifdef _WIN32
+/// Looks where the installer of OpenFOAM puts it unless the user chooses another folder. The
+/// folder of the programs is named, because a search through 30,000 files would take long.
+std::filesystem::path FindInstalledOpenFoam(const std::string& program) {
+    std::error_code ec;
+    const auto foldersIn = [&ec](const std::filesystem::path& parent) {
+        std::vector<std::filesystem::path> found;
+        for (std::filesystem::directory_iterator it(parent, ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->is_directory(ec)) {
+                found.push_back(it->path());
+            }
+        }
+        std::sort(found.rbegin(), found.rend()); // The newest version first
+        return found;
+    };
+    for (const wchar_t* variable : {L"APPDATA", L"ProgramData", L"ProgramFiles"}) {
+        std::wstring base(32768, L'\0');
+        const DWORD length = GetEnvironmentVariableW(variable, base.data(), static_cast<DWORD>(base.size()));
+        if (length == 0 || length >= base.size()) {
+            continue;
+        }
+        base.resize(length);
+        for (const auto& version : foldersIn(std::filesystem::path(base) / "ESI-OpenCFD" / "OpenFOAM")) {
+            for (const auto& root : foldersIn(version / "msys64" / "home" / "ofuser" / "OpenFOAM")) {
+                for (const auto& platform : foldersIn(root / "platforms")) {
+                    if (auto candidate = platform / "bin" / program; std::filesystem::is_regular_file(candidate, ec)) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+    }
+    return {};
+}
+#endif
+
 /// Resolves a solver program by name, or returns an empty path. The bare name is never passed
 /// on, because Windows would also look for it in the current folder.
 std::filesystem::path FindSolver(const std::string& name) {
@@ -358,6 +454,33 @@ std::filesystem::path FindSolver(const std::string& name) {
 #else
     return SolverRunner::FindExecutable(name);
 #endif
+}
+
+/// OpenFOAM finds its settings and libraries through these. Its own start scripts set them for a
+/// shell, and the one for Windows names the wrong folder.
+std::map<std::string, std::string> OpenFoamVariables(const std::filesystem::path& program) {
+    std::map<std::string, std::string> variables;
+    std::error_code ec;
+    const auto isRoot = [&ec](const std::filesystem::path& p) { return std::filesystem::exists(p / "etc" / "controlDict", ec); };
+    const auto platform = program.parent_path().parent_path(); // Holds bin and lib
+    auto root = platform.parent_path().parent_path();
+    if (isRoot(root)) {
+#ifndef _WIN32
+        const char* before = std::getenv("LD_LIBRARY_PATH");
+        const auto lib = platform / "lib";
+        variables["LD_LIBRARY_PATH"] = lib.string() + ":" + (lib / "sys-openmpi").string() + ":" + (lib / "dummy").string() +
+                                       (before ? ":" + std::string(before) : std::string());
+#endif
+    } else if (root = platform / "share" / "openfoam"; !isRoot(root)) { // As Debian and Ubuntu install it
+        return variables;
+    }
+    variables["WM_PROJECT_DIR"] = process::PathToUtf8(root);
+    variables["WM_PROJECT"] = "OpenFOAM";
+    const std::string name = root.filename().string(); // Such as OpenFOAM-v2512
+    if (const auto dash = name.rfind('-'); dash != std::string::npos) {
+        variables["WM_PROJECT_VERSION"] = name.substr(dash + 1);
+    }
+    return variables;
 }
 
 SolverRunResult SolverNotFound(const std::string& name) {
@@ -438,7 +561,13 @@ std::filesystem::path SolverRunner::FindExecutable(
             return found;
         }
     }
-    return SearchPathEnv(name);
+    auto found = SearchPathEnv(name);
+#ifdef _WIN32
+    if (found.empty()) {
+        found = FindInstalledOpenFoam(name);
+    }
+#endif
+    return found;
 }
 
 SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
@@ -453,7 +582,9 @@ SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
         }
     }
     const std::vector<std::string> argv{process::PathToUtf8(exe), "-i", job.jobName};
-    SolverRunResult res = RunProcessStreaming(argv, job.workDir, job.onLogLine, job.cancelToken);
+    const std::string threads = std::to_string(job.threads > 0 ? job.threads : std::max(1U, std::thread::hardware_concurrency()));
+    SolverRunResult res =
+        RunProcessStreaming(argv, job.workDir, job.onLogLine, job.cancelToken, {{"OMP_NUM_THREADS", threads}});
     const std::filesystem::path frd = job.workDir / (job.jobName + ".frd");
     if (std::filesystem::exists(frd)) {
         res.outputPath = frd;
@@ -465,31 +596,43 @@ SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
 }
 
 SolverRunResult SolverRunner::RunOpenFoam(const OpenFoamJob& job) {
-    auto binExe = [&](const std::string& name) -> std::string {
-        if (!job.openFoamBinDir.empty()) {
-            return process::PathToUtf8(job.openFoamBinDir / name);
+    const auto find = [&job](const std::string& name) -> std::filesystem::path {
+        if (job.openFoamBinDir.empty()) {
+            return FindSolver(name);
         }
-        return process::PathToUtf8(FindSolver(name));
+#ifdef _WIN32
+        return job.openFoamBinDir / (name + ".exe");
+#else
+        return job.openFoamBinDir / name;
+#endif
+    };
+    const auto run = [&job](const std::filesystem::path& program, std::vector<std::string> arguments) {
+        arguments.insert(arguments.begin(), process::PathToUtf8(program));
+        auto res = RunProcessStreaming(arguments, job.caseDir, job.onLogLine, job.cancelToken, OpenFoamVariables(program));
+        if (!res.ok && !res.cancelled && res.error.empty()) {
+            // Windows ends a program with this code when a library that it needs is missing.
+            constexpr unsigned kLibraryMissing = 0xC0000135U;
+            res.error = static_cast<unsigned>(res.exitCode) == kLibraryMissing
+                            ? "OpenFOAM cannot start, because Microsoft MPI is missing. Install it from Microsoft's download page"
+                            : "OpenFOAM exited with code " + std::to_string(res.exitCode);
+        }
+        return res;
     };
 
     if (!job.mshFile.empty()) {
-        const std::string converter = binExe("gmshToFoam");
+        const auto converter = find("gmshToFoam");
         if (converter.empty()) {
             return SolverNotFound("gmshToFoam");
         }
-        const std::vector<std::string> convArgv{converter, process::PathToUtf8(job.mshFile)};
-        const auto convRes = RunProcessStreaming(convArgv, job.caseDir, job.onLogLine, job.cancelToken);
-        if (!convRes.ok) {
-            return convRes;
+        if (auto converted = run(converter, {process::PathToUtf8(job.mshFile)}); !converted.ok) {
+            return converted;
         }
     }
-
-    const std::string solver = binExe(job.solverName);
+    const auto solver = find(job.solverName);
     if (solver.empty()) {
         return SolverNotFound(job.solverName);
     }
-    const std::vector<std::string> solveArgv{solver};
-    SolverRunResult res = RunProcessStreaming(solveArgv, job.caseDir, job.onLogLine, job.cancelToken);
+    SolverRunResult res = run(solver, {});
     res.outputPath = job.caseDir;
     return res;
 }

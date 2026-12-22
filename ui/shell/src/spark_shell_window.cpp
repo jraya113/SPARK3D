@@ -73,11 +73,11 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     SeedTestSolid();
     // Also needed for a start in tablet mode, whose commands act on the desktop's selection.
     SetMode(UiMode::Desktop);
-#if defined(__ANDROID__) || defined(SPARK3D_DEFAULT_TABLET_MODE)
+#if defined(SPARK3D_DEFAULT_TABLET_MODE)
     SetMode(UiMode::Tablet);
 #endif
     SyncAllViews();
-    viewport_->SetStandardView(viewport::StandardView::Isometric);
+    desktop_->GoHome(false);
 }
 
 void SparkShellWindow::SeedTestSolid() {

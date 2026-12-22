@@ -101,6 +101,35 @@ TEST(KernelTest, PrimitivesAreValidWithExpectedVolume) {
         1.0e-1);
 }
 
+TEST(KernelTest, PlacesOnAFaceAreInsideItAndPointOutOfTheBody) {
+    const auto box = KernelAdapter::MakeBox(10.0, 20.0, 30.0).value;
+    const auto hole = KernelAdapter::MakeCylinder(4.0, 30.0, {{5.0, 10.0, 0.0}, {0.0, 0.0, 1.0}}).value;
+    const auto part = KernelAdapter::Boolean(box, hole, BooleanOp::Cut).value;
+    int walls = 0;
+    int ends = 0;
+    for (const auto& face : KernelAdapter::EnumerateFaces(part)) {
+        const auto places = KernelAdapter::SampleFace(part, face.index, 3);
+        ASSERT_FALSE(places.empty()) << face.index;
+        for (const auto& p : places) {
+            const Vec3 out{p.at.x - 5.0, p.at.y - 10.0, 0.0};
+            if (face.surfaceType == FaceSurfaceType::Cylinder) {
+                ++walls; // Out of the body is into the hole.
+                EXPECT_NEAR(std::hypot(out.x, out.y), 4.0, 1.0e-6);
+                EXPECT_NEAR(p.normal.x * out.x + p.normal.y * out.y, -4.0, 1.0e-6);
+            } else {
+                EXPECT_NEAR(p.normal.x * face.normal.x + p.normal.y * face.normal.y + p.normal.z * face.normal.z, 1.0, 1.0e-9);
+                if (std::abs(face.normal.z) > 0.9) {
+                    ++ends;
+                    EXPECT_GT(std::hypot(out.x, out.y), 4.0) << "in the hole";
+                }
+            }
+        }
+    }
+    EXPECT_EQ(walls, 9);
+    EXPECT_GT(ends, 0);
+    EXPECT_TRUE(KernelAdapter::SampleFace(part, 99, 3).empty());
+}
+
 TEST(KernelTest, ExtrudeRevolveLoftSweepProduceValidSolids) {
     // Extrude
     const auto rect = KernelAdapter::MakeRectangleFace(10.0, 5.0);

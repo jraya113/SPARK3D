@@ -3,6 +3,10 @@
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#ifdef SPARK3D_HAS_SIMULATION
+#include "simulation.hpp"
+#endif
+#include "spark3d/kernel/mesh_shape.hpp"
 
 #ifdef SPARK3D_HAS_MESHING
 #include "spark3d/meshing/gmsh_mesher.hpp"
@@ -15,28 +19,100 @@
 #include <QLabel>
 #include <QTabWidget>
 #include <QToolButton>
+#include <QTreeWidget>
+
+#include <string>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildSimulateTab() {
-    auto* mesh = MakeLargeButton(this, {QStringLiteral("meshButton"), tr("Mesh\n(Gmsh)"), QStringLiteral("mesh"),
-                                        [this]() { OnMesh(); }, {}});
+    auto* mesh = MakeLargeButton(this, {QStringLiteral("meshButton"), tr("Export\nMesh"), QStringLiteral("mesh"),
+                                        [this]() { OnMesh(); }, tr("Saves the elements of a body for another simulation program")});
 #ifndef SPARK3D_HAS_MESHING
     mesh->setEnabled(false);
     mesh->setToolTip(tr("This build does not include Gmsh."));
 #endif
-    // Stays disabled until a solver result can be loaded: never show placeholder values here.
-    auto* stress = MakeLargeButton(this, tr("Stress\nField"), QStringLiteral("stress"));
-    stress->setObjectName(QStringLiteral("stressFieldButton"));
-    stress->setEnabled(false);
-    stress->setToolTip(tr("Not available yet: no solver results can be loaded."));
-    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Mesh"), {mesh}}, {tr("Results"), {stress}}}), tr("Simulate"));
+    std::vector<RibbonGroup> groups;
+#ifdef SPARK3D_HAS_SIMULATION
+    simulation_ = new Simulation(*this);
+    groups = simulation_->BuildRibbon(this);
+#endif
+    groups.push_back({tr("Export"), {mesh}});
+    simulateTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, groups), tr("Simulate"));
 }
+
+#ifdef SPARK3D_HAS_SIMULATION
+
+void DesktopWorkspace::ShowSimulation(bool show) {
+    simulation_->ShowTab(show && viewport_);
+}
+
+std::string DesktopWorkspace::SaveSimulation() const {
+    return simulation_->Save();
+}
+
+std::string DesktopWorkspace::LoadSimulation(const std::string& text) {
+    return simulation_->Load(text);
+}
+
+bool DesktopWorkspace::SimulationIsModified() const {
+    return simulation_ && simulation_->IsModified();
+}
+
+void DesktopWorkspace::MarkSimulationSaved() {
+    simulation_->MarkSaved();
+}
+
+bool DesktopWorkspace::UndoSimulation(bool redo) {
+    if (ribbon_->currentIndex() != simulateTabIndex_) {
+        return false;
+    }
+    simulation_->Undo(redo);
+    return true;
+}
+
+bool DesktopWorkspace::DeleteInSimulation() {
+    return modelBrowser_->hasFocus() && simulation_->DeleteBrowserItem(modelBrowser_->currentItem());
+}
+
+#else
+
+void DesktopWorkspace::ShowSimulation(bool) {}
+
+std::string DesktopWorkspace::SaveSimulation() const {
+    return unusedSimulation_;
+}
+
+std::string DesktopWorkspace::LoadSimulation(const std::string& text) {
+    unusedSimulation_ = text;
+    return {};
+}
+
+bool DesktopWorkspace::SimulationIsModified() const {
+    return false;
+}
+
+void DesktopWorkspace::MarkSimulationSaved() {}
+
+bool DesktopWorkspace::UndoSimulation(bool) {
+    return false;
+}
+
+bool DesktopWorkspace::DeleteInSimulation() {
+    return false;
+}
+
+#endif
 
 void DesktopWorkspace::OnMesh() {
 #ifdef SPARK3D_HAS_MESHING
     const auto body = TargetBody(tr("Select the body to mesh"));
     if (!body) {
+        return;
+    }
+    if (const auto shape = session_.GetBodyShape(*body); shape && kernel::IsMesh(shape.value)) {
+        Refuse(tr("%1 is a mesh. Convert it to a solid first.").arg(QString::fromStdString(*body)));
         return;
     }
     ParameterDialog dlg(tr("Gmsh Mesh Settings"), this);

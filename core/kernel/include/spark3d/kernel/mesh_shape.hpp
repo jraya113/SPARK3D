@@ -1,0 +1,51 @@
+#pragma once
+
+#include "spark3d/kernel/kernel_types.hpp"
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+namespace spark3d::kernel {
+
+/// Triangles that share their corners. Seen from outside, the corners run counter-clockwise.
+struct Triangles {
+    std::vector<Vec3> points;
+    std::vector<std::array<std::uint32_t, 3>> corners; // Indices into `points`
+};
+
+/// Makes triangles share the corners that lie at the same place, apart from rounding errors, and
+/// leaves out triangles that have no area because of that.
+[[nodiscard]] Triangles JoinCorners(const Triangles& mesh);
+
+/// Keeps the triangles as they are, in a shape with a single face and no edges. It can be shown,
+/// measured, moved, scaled and exported. Everything that needs exact faces has to refuse it.
+[[nodiscard]] Result<Shape> MakeMeshShape(const Triangles& mesh);
+
+/// True when any part of the shape is made of triangles only, as MakeMeshShape builds it.
+[[nodiscard]] bool IsMesh(const Shape& shape);
+
+/// The triangles of a shape that MakeMeshShape built, at the place where the shape is.
+[[nodiscard]] Triangles TrianglesOf(const Shape& mesh);
+
+/// The shape without its parts that are triangles only. Null when nothing else is left.
+[[nodiscard]] Shape WithoutMeshes(const Shape& shape);
+
+/// Above this many faces, every later command on the solid takes many seconds.
+inline constexpr std::size_t kMaxFacesOfMeshSolid = 20000;
+
+/// What SolidFromMesh added to close a mesh.
+struct ClosedGaps {
+    int count = 0;
+    double largest = 0.0; // The size of the largest gap, from corner to corner of the box around it
+};
+
+/// Turns closed triangles into a solid that can be modeled. Triangles that lie in one plane become
+/// one face, so flat parts get their real faces back. Curved parts stay faceted.
+/// Fails when the solid would have more than `maxFaces` faces, or when the mesh has gaps. With
+/// `closed`, it covers gaps up to a quarter of the size of the mesh and says how many there were.
+[[nodiscard]] Result<Shape> SolidFromMesh(const Triangles& mesh, std::size_t maxFaces = kMaxFacesOfMeshSolid,
+                                          ClosedGaps* closed = nullptr);
+
+} // namespace spark3d::kernel

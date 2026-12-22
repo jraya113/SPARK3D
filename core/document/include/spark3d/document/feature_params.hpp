@@ -56,6 +56,8 @@ inline constexpr char kTaperDeg[] = "taperDeg";   // Positive makes the shape na
 inline constexpr char kPointAngleDeg[] = "pointAngleDeg"; // Drill tip. 0 is a flat bottom
 inline constexpr char kParallel[] = "parallel";   // 1 keeps the direction of a swept profile
 inline constexpr char kRuled[] = "ruled";         // 1 joins loft sections by straight pieces
+inline constexpr char kSurface[] = "surface";     // 1 makes a surface from the lines of a sketch
+inline constexpr char kTangent[] = "tangent";     // 1 lets a patch go on smoothly from its neighbors
 inline constexpr char kGrow[] = "grow";           // A RibDirection
 inline constexpr char kFlipped[] = "flipped";     // 1 turns to the other side
 inline constexpr char kRadius2[] = "radius2";     // At the end of an edge. 0 is the same radius
@@ -69,6 +71,114 @@ inline constexpr char kLeftHanded[] = "leftHanded";
 inline constexpr char kModeled[] = "modeled"; // 1 cuts a thread into the body, 0 only notes it
 inline constexpr char kEngrave[] = "engrave"; // 1 sinks a profile into the face, 0 raises it
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
+inline constexpr char kPosition[] = "position"; // A sheetmetal::BendPosition
+inline constexpr char kStartOffset[] = "startOffset"; // From the ends of an edge
+inline constexpr char kEndOffset[] = "endOffset";
+inline constexpr char kRelief[] = "relief"; // A sheetmetal::BendReliefType
+inline constexpr char kReliefWidth[] = "reliefWidth";
+inline constexpr char kReliefDepth[] = "reliefDepth";
+inline constexpr char kMiterGap[] = "miterGap";
+inline constexpr char kSymmetric[] = "symmetric"; // 1 goes half to each side of the sketch
+inline constexpr char kOtherSide[] = "otherSide"; // 1 moves the part on the other side of a fold line
+inline constexpr char kGrounded[] = "grounded"; // 1 keeps a component where it is
+
+// Generated parts
+inline constexpr char kTurnDeg[] = "turnDeg"; // Around the part's own axis
+inline constexpr char kModule[] = "module";
+inline constexpr char kTeeth[] = "teeth";
+inline constexpr char kTeeth2[] = "teeth2"; // Of the second gear
+inline constexpr char kPressureAngleDeg[] = "pressureAngleDeg";
+inline constexpr char kHelixAngleDeg[] = "helixAngleDeg";
+inline constexpr char kShift[] = "shift";
+inline constexpr char kShift2[] = "shift2";
+inline constexpr char kBacklash[] = "backlash";
+inline constexpr char kShaftAngleDeg[] = "shaftAngleDeg";
+inline constexpr char kWormDiameter[] = "wormDiameter";
+inline constexpr char kRim[] = "rim";
+inline constexpr char kMake[] = "make"; // A GearsMade
+inline constexpr char kBore[] = "bore";
+inline constexpr char kHubDiameter[] = "hubDiameter";
+inline constexpr char kHubLength[] = "hubLength";
+inline constexpr char kKeyway[] = "keyway";
+inline constexpr char kBore2[] = "bore2";
+inline constexpr char kHubDiameter2[] = "hubDiameter2";
+inline constexpr char kHubLength2[] = "hubLength2";
+inline constexpr char kKeyway2[] = "keyway2";
+inline constexpr char kChamfer[] = "chamfer";
+inline constexpr char kFillet[] = "fillet";
+inline constexpr char kKeys[] = "keys"; // 1 also makes the keys that lie in the keyways
+/// The sections of a shaft. `kCount` says how many of them are used.
+inline constexpr int kMostSections = 10;
+inline constexpr const char* kSectionDiameter[kMostSections] = {
+    "diameter1", "diameter2", "diameter3", "diameter4", "diameter5",
+    "diameter6", "diameter7", "diameter8", "diameter9", "diameter10"};
+inline constexpr const char* kSectionEndDiameter[kMostSections] = {
+    "endDiameter1", "endDiameter2", "endDiameter3", "endDiameter4", "endDiameter5",
+    "endDiameter6", "endDiameter7", "endDiameter8", "endDiameter9", "endDiameter10"};
+inline constexpr const char* kSectionLength[kMostSections] = {
+    "length1", "length2", "length3", "length4", "length5", "length6", "length7", "length8", "length9", "length10"};
+inline constexpr const char* kSectionKey[kMostSections] = {
+    "key1", "key2", "key3", "key4", "key5", "key6", "key7", "key8", "key9", "key10"};
+inline constexpr char kEnds[] = "ends"; // A generators::SpringEnds
+inline constexpr char kMaterial[] = "material"; // A generators::SpringMaterial
+inline constexpr char kWire[] = "wire";
+inline constexpr char kOuterDiameter[] = "outerDiameter";
+inline constexpr char kInnerDiameter[] = "innerDiameter";
+inline constexpr char kLegLength[] = "legLength";
+inline constexpr char kEnd[] = "end"; // A BoltEnd
+inline constexpr char kHeadWasher[] = "headWasher";
+inline constexpr char kNutWasher[] = "nutWasher";
+inline constexpr char kGrade[] = "grade"; // A generators::BoltClass
+inline constexpr char kEngagement[] = "engagement"; // Of the thread in the last body. 0 follows the size
+
+// Frames. `kKind` is the generators::ProfileFamily of a Frame, and `kSize` the place in its list.
+inline constexpr char kSize[] = "size";
+inline constexpr char kCorner[] = "corner"; // A generators::FrameCorner
+inline constexpr char kAlignU[] = "alignU"; // -1, 0 or 1
+inline constexpr char kAlignV[] = "alignV";
+inline constexpr char kMargin[] = "margin";
+inline constexpr char kShorten[] = "shorten"; // 1 takes the thickness of an EndCap off the member
+inline constexpr char kLeg[] = "leg";         // Of a Gusset, along each of its faces
+inline constexpr char kLeg2[] = "leg2";
+inline constexpr char kNotch[] = "notch"; // Cut off the inner corner, for the weld
+
+// Pipes and cable harnesses. `kKind` is the PipeKind of a Pipe, and `kSize` the place in its list.
+inline constexpr char kFlanges[] = "flanges"; // 1 puts flanges on the open ends
+inline constexpr char kSlack[] = "slack";
+/// The wires of a harness. `kCount` says how many of them are used. Ends count from 0, in the
+/// order of generators::HarnessEnds.
+inline constexpr int kMostWires = 24;
+inline constexpr const char* kWireFrom[kMostWires] = {
+    "wireFrom1", "wireFrom2", "wireFrom3", "wireFrom4", "wireFrom5", "wireFrom6", "wireFrom7", "wireFrom8",
+    "wireFrom9", "wireFrom10", "wireFrom11", "wireFrom12", "wireFrom13", "wireFrom14", "wireFrom15",
+    "wireFrom16", "wireFrom17", "wireFrom18", "wireFrom19", "wireFrom20", "wireFrom21", "wireFrom22",
+    "wireFrom23", "wireFrom24"};
+inline constexpr const char* kWireTo[kMostWires] = {
+    "wireTo1", "wireTo2", "wireTo3", "wireTo4", "wireTo5", "wireTo6", "wireTo7", "wireTo8", "wireTo9",
+    "wireTo10", "wireTo11", "wireTo12", "wireTo13", "wireTo14", "wireTo15", "wireTo16", "wireTo17",
+    "wireTo18", "wireTo19", "wireTo20", "wireTo21", "wireTo22", "wireTo23", "wireTo24"};
+inline constexpr const char* kWireArea[kMostWires] = {
+    "wireArea1", "wireArea2", "wireArea3", "wireArea4", "wireArea5", "wireArea6", "wireArea7", "wireArea8",
+    "wireArea9", "wireArea10", "wireArea11", "wireArea12", "wireArea13", "wireArea14", "wireArea15",
+    "wireArea16", "wireArea17", "wireArea18", "wireArea19", "wireArea20", "wireArea21", "wireArea22",
+    "wireArea23", "wireArea24"};
+
+// Mold halves. `kAxis` and `kFlipped` say which way the cavity half opens.
+inline constexpr char kSideMargin[] = "sideMargin";
+inline constexpr char kCavityMargin[] = "cavityMargin";
+inline constexpr char kCoreMargin[] = "coreMargin";
+inline constexpr char kShrinkage[] = "shrinkage"; // In percent
+inline constexpr char kWallsToCore[] = "wallsToCore";
+inline constexpr char kOpening[] = "opening"; // How far the halves are drawn apart
+inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
+inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
+inline constexpr char kSlideMin[] = "slideMin";
+inline constexpr char kSlideMax[] = "slideMax";
+inline constexpr char kFirstCount[] = "firstCount"; // Teeth of the gear at the first joint
+inline constexpr char kSecondCount[] = "secondCount";
+inline constexpr char kTurnLimited[] = "turnLimited"; // The same for its angle, in degrees
+inline constexpr char kTurnMin[] = "turnMin";
+inline constexpr char kTurnMax[] = "turnMax";
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.
@@ -82,6 +192,9 @@ enum class BodyEffect {
     AddsNew,  // Always creates a body, even when it starts from a target body
 };
 [[nodiscard]] BodyEffect BodyEffectOf(FeatureType type);
+
+/// A Constraint that links joints, such as gears, and has no bodies of its own.
+[[nodiscard]] bool IsLinkOfJoints(const FeatureNode& feature);
 
 [[nodiscard]] bool IsKnownParameter(FeatureType type, std::string_view name);
 

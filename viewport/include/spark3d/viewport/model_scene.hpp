@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class vtkActor;
@@ -46,6 +47,12 @@ enum class SceneStyle {
     Paper,    // A plain light background with a grid on the ground plane
 };
 
+/// A body that is drawn away from its place in the document.
+struct BodyShift {
+    std::string bodyId;
+    kernel::Plane3 motion{}; // Where the origin and the axes of the model go
+};
+
 /// Blends see-through surfaces directly into the picture. VTK's default collects them in textures
 /// first, which needs more than OpenGL ES 3.0 offers: on an iPad, the first selected face turned
 /// the whole view black. Overlapping see-through surfaces are not sorted.
@@ -76,6 +83,8 @@ public:
 
     /// Draws these sketches in place of the earlier ones. They cannot be picked.
     void SetSketches(const std::vector<SketchGeometry>& sketches);
+    /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
+    void SetOpenSketch(const std::string& id);
 
     /// Draws the result of a command that is not carried out yet. The bodies that it changes or
     /// removes turn into ghosts, which can still be picked, while the new shapes cannot.
@@ -84,6 +93,21 @@ public:
 
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+
+    /// Draws only the edges of this body, because something else is drawn in its place. An empty ID
+    /// brings the body back.
+    void SetReplacedBody(const std::string& bodyId);
+    /// Draws exactly these bodies at another place, until the next call or Sync. Their faces can be
+    /// picked there, but not their edges.
+    void SetBodyShifts(const std::vector<BodyShift>& shifts);
+    /// The same for an exploded view. It stays through Sync, with a line from the place of each body to
+    /// where it is drawn. SetBodyShifts({}) goes back to it. Empty puts the parts together again.
+    void SetExplodedView(const std::vector<BodyShift>& shifts);
+    /// The point of a body under a point given in framebuffer pixels from the bottom left, with the ID
+    /// of the body.
+    [[nodiscard]] std::optional<std::pair<std::string, kernel::Vec3>> BodyPointAt(double x, double y) const;
+    /// The point under the pointer that is as far away as `depth`.
+    [[nodiscard]] kernel::Vec3 PointAtDepthOf(double x, double y, const kernel::Vec3& depth) const;
 
     void SetStyle(SceneStyle style);
     [[nodiscard]] SceneStyle Style() const noexcept;
@@ -131,6 +155,10 @@ public:
     void ClearOverlay();
     [[nodiscard]] bool HasOverlay() const noexcept;
 
+    /// Draws a painted surface over the bodies, in place of the earlier one. It cannot be picked.
+    void SetPainting(const std::optional<Painting>& painting);
+    [[nodiscard]] bool HasPainting() const noexcept;
+
     [[nodiscard]] CameraState Camera() const;
     void SetCamera(const CameraState& state);
     void SetStandardView(StandardView view);
@@ -143,8 +171,8 @@ public:
     void ZoomAt(double x, double y, double factor);
     /// Fills the view with a rectangle given in framebuffer pixels from the bottom left.
     void ZoomToWindow(double x0, double y0, double x1, double y1);
-    /// Looks straight at a flat face from outside, without changing the zoom.
-    void LookAt(const kernel::Vec3& center, const kernel::Vec3& normal);
+    /// This camera, moved so that everything fits in the view. The scene keeps its own.
+    [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
     /// True once the camera was aimed at bodies.
     [[nodiscard]] bool HasCamera() const noexcept;
 

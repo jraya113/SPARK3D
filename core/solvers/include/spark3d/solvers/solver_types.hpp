@@ -25,13 +25,14 @@ struct CalculixJob {
     std::filesystem::path ccxExecutable; // Auto-resolved from toolchains/ or PATH if empty
     LogCallback onLogLine;
     std::atomic<bool>* cancelToken = nullptr;
+    unsigned threads = 0; // 0 uses every processor core
 };
 
 struct OpenFoamJob {
     std::filesystem::path caseDir;
     std::filesystem::path mshFile; // Optional MSH 2.2 ASCII mesh to convert via gmshToFoam
     std::string solverName = "simpleFoam";
-    std::filesystem::path openFoamBinDir;
+    std::filesystem::path openFoamBinDir; // Auto-resolved like ccxExecutable if empty
     LogCallback onLogLine;
     std::atomic<bool>* cancelToken = nullptr;
 };

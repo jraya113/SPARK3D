@@ -23,6 +23,7 @@ struct FeatureCommand {
 /// The commands that open a panel for one type of feature.
 const std::map<std::string, FeatureCommand>& FeatureCommands() {
     static const std::map<std::string, FeatureCommand> kCommands{
+        {"model.form", {FeatureType::Freeform, "Form"}},
         {"model.coil", {FeatureType::Coil, "Coil"}},
         {"model.emboss", {FeatureType::Emboss, "Emboss"}},
         {"model.hole", {FeatureType::Hole, "Hole"}},
@@ -44,6 +45,39 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.pattern_path", {FeatureType::PatternPath, "Path Pattern"}},
         {"model.pattern_sketch", {FeatureType::PatternSketch, "Sketch Pattern"}},
         {"model.mirror", {FeatureType::Mirror, "Mirror"}},
+        {"surface.patch", {FeatureType::BoundaryPatch, "Patch"}},
+        {"surface.stitch", {FeatureType::StitchSurfaces, "Stitch"}},
+        {"surface.thicken", {FeatureType::ThickenFace, "Thicken"}},
+        {"surface.extend", {FeatureType::ExtendEdges, "Extend Surface"}},
+        {"surface.trim", {FeatureType::TrimSurface, "Trim Surface"}},
+        {"surface.offset", {FeatureType::OffsetSurface, "Offset Surface"}},
+        {"surface.ruled", {FeatureType::RuledSurface, "Ruled Surface"}},
+        {"surface.replace_face", {FeatureType::ReplaceFace, "Replace Face"}},
+        {"design.gears", {FeatureType::GearPair, "Gears"}},
+        {"design.shaft", {FeatureType::Shaft, "Shaft"}},
+        {"design.spring", {FeatureType::Spring, "Spring"}},
+        {"design.bearing", {FeatureType::Bearing, "Bearing"}},
+        {"design.bolts", {FeatureType::BoltedJoint, "Bolted Joint"}},
+        {"design.frame", {FeatureType::Frame, "Frame"}},
+        {"design.trim_member", {FeatureType::TrimMember, "Trim Member"}},
+        {"design.end_cap", {FeatureType::EndCap, "End Cap"}},
+        {"design.gusset", {FeatureType::Gusset, "Gusset"}},
+        {"design.pipe", {FeatureType::Pipe, "Pipe"}},
+        {"design.harness", {FeatureType::Harness, "Harness"}},
+        {"sheet.face", {FeatureType::SheetMetalFace, "Sheet Metal Face"}},
+        {"sheet.flange", {FeatureType::SheetMetalFlange, "Flange"}},
+        {"sheet.hem", {FeatureType::SheetMetalHem, "Hem"}},
+        {"sheet.contour", {FeatureType::SheetMetalContour, "Contour Flange"}},
+        {"sheet.fold", {FeatureType::SheetMetalFold, "Fold"}},
+        {"sheet.rip", {FeatureType::SheetMetalRip, "Rip"}},
+        {"sheet.corner", {FeatureType::SheetMetalCorner, "Corner"}},
+        {"sheet.convert", {FeatureType::SheetMetalConvert, "Convert to Sheet Metal"}},
+        {"design.mold", {FeatureType::MoldSplit, "Mold"}},
+        {"sheet.unfold", {FeatureType::SheetMetalUnfold, "Unfold"}},
+        {"sheet.refold", {FeatureType::SheetMetalRefold, "Refold"}},
+        {"sheet.punch", {FeatureType::SheetMetalPunch, "Punch"}},
+        {"sheet.roll", {FeatureType::SheetMetalRoll, "Contour Roll"}},
+        {"sheet.loft", {FeatureType::SheetMetalLoft, "Lofted Flange"}},
     };
     return kCommands;
 }
@@ -52,6 +86,12 @@ bool NeedsSketch(FeatureType type) {
     switch (type) {
     case FeatureType::Coil:
     case FeatureType::Emboss:
+    case FeatureType::SheetMetalContour:
+    case FeatureType::SheetMetalFold:
+    case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalPunch:
+    case FeatureType::SheetMetalRoll:
+    case FeatureType::SheetMetalLoft:
     case FeatureType::PatternPath:
     case FeatureType::PatternSketch: return true;
     default: return false;
@@ -59,8 +99,19 @@ bool NeedsSketch(FeatureType type) {
 }
 
 bool NeedsBody(FeatureType type) {
-    const auto effect = document::BodyEffectOf(type);
-    return effect == document::BodyEffect::Changes || type == FeatureType::SplitBody;
+    switch (type) {
+    case FeatureType::SplitBody:
+    case FeatureType::BoltedJoint:
+    case FeatureType::EndCap:
+    case FeatureType::Gusset:
+    case FeatureType::MoldSplit:
+    case FeatureType::BoundaryPatch:
+    case FeatureType::StitchSurfaces:
+    case FeatureType::ThickenFace:
+    case FeatureType::OffsetSurface:
+    case FeatureType::RuledSurface: return true;
+    default: return document::BodyEffectOf(type) == document::BodyEffect::Changes;
+    }
 }
 
 } // namespace
@@ -78,7 +129,9 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
     if (NeedsBody(type) && !RequireBodies()) {
         return;
     }
-    if (NeedsSketch(type) && !HasSketch()) {
+    const bool followsLines = type == FeatureType::Frame || type == FeatureType::Pipe || type == FeatureType::Harness;
+    const bool noLines = followsLines && session_.ListBodies().empty();
+    if ((NeedsSketch(type) || noLines) && !HasSketch()) {
         Refuse(tr("Draw a sketch first."));
         return;
     }
@@ -92,17 +145,28 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
         made = form.Read();
     }
     const bool onlyNoted = type == FeatureType::Thread && made.parameters[document::param::kModeled] == 0.0;
+    if (type == FeatureType::StitchSurfaces) {
+        if (Commit(made, {})) {
+            const bool closed = session_.ValidateBody(session_.ListFeatures().back().outputBodyId).solidCount > 0;
+            emit StatusMessage((closed ? tr("Stitched %1 surfaces into a solid.") : tr("Stitched %1 surfaces into one open surface."))
+                                   .arg(made.toolBodyIds.size()));
+        }
+        return;
+    }
     Commit(made, onlyNoted ? tr("Added the thread to the history. The solid keeps its smooth face.")
                            : tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
 }
 
 void DesktopWorkspace::EditFeature(const QString& featureId) {
     ParameterDialog::RunCommand(this, [this, featureId]() {
-        const auto feature = session_.GetFeature(featureId.toStdString());
+        auto feature = session_.GetFeature(featureId.toStdString());
         if (!feature || inSketch_) {
             return;
         }
         LeaveDrawing();
+        if (feature->type == FeatureType::Constraint) {
+            ShowPosition(*feature);
+        }
         if (feature->type == FeatureType::Sketch) {
             EditSketch(feature->id);
             return;
@@ -113,6 +177,7 @@ void DesktopWorkspace::EditFeature(const QString& featureId) {
             return;
         }
         ClearError();
+        keptSelection_ = selectedItems_;
         Select({});
         emit DocumentMutated();
         std::optional<FeatureNode> edited;
@@ -125,6 +190,7 @@ void DesktopWorkspace::EditFeature(const QString& featureId) {
                 edited = form.Read();
             }
         }
+        keptSelection_.clear();
         session_.EndFeatureEdit();
         Select({});
         if (!edited) {

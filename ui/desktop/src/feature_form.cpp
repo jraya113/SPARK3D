@@ -32,6 +32,11 @@ bool CanRepeat(const FeatureNode& f) {
     case FeatureType::Coil:
     case FeatureType::RibSketch:
     case FeatureType::Emboss:
+    case FeatureType::SheetMetalFlange:
+    case FeatureType::SheetMetalHem:
+    case FeatureType::SheetMetalFace:
+    case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalPunch:
     case FeatureType::Hole: return !f.targetBodyId.empty();
     case FeatureType::Thread: return f.parameters.contains(param::kModeled) && f.parameters.at(param::kModeled) != 0.0;
     case FeatureType::PatternRectangular:
@@ -66,6 +71,7 @@ FeatureForm::~FeatureForm() {
     if (workspace_.viewport_) {
         workspace_.viewport_->ClearPreview();
     }
+    workspace_.formDrag_ = nullptr;
     before_.many = false;
     workspace_.ShowPickField(before_); // Brings back what the user had selected.
     workspace_.ResetPicking();
@@ -93,7 +99,7 @@ void FeatureForm::Changed() {
     updating_ = false;
     changed_ = true;
     fresh_ = false;
-    if (previewMs_ < kSlowPreviewMs) {
+    if (previewMs_ < kSlowPreviewMs && !(dragging_ && timer_.isActive())) {
         timer_.start(std::max(kPreviewDelayMs, 2 * previewMs_));
     }
 }
@@ -111,7 +117,12 @@ void FeatureForm::ShowPreview() {
     }
     QElapsedTimer clock;
     clock.start();
-    const auto preview = workspace_.session_.PreviewFeature(Read());
+    const auto feature = Read();
+    if (problemOfInputs_) {
+        problem_ = problemOfInputs_();
+    }
+    const auto preview = problem_.isEmpty() ? workspace_.session_.PreviewFeature(feature)
+                                            : kernel::Result<document::FeaturePreview>::Failure(problem_.toStdString());
     if (!preview) {
         problem_ = QString::fromStdString(preview.error);
     }
@@ -331,6 +342,9 @@ QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Sha
         case Shape::Closed: return document::IsClosedProfile(*f->sketch);
         case Shape::Open: return !document::ProfileOf(*f->sketch).empty() && !document::IsClosedProfile(*f->sketch);
         case Shape::Points: return !document::LoosePointsOf(*f->sketch).empty();
+        case Shape::Outline: // Closed, or the lines that were drawn just now
+            return document::IsClosedProfile(*f->sketch) ||
+                   (id == workspace_.lastSketchId_ && !document::ProfileOf(*f->sketch).empty());
         }
         return true;
     };
@@ -388,17 +402,50 @@ void FeatureForm::AxisLine(QComboBox* sketch) {
     OnRead([axis](FeatureNode& f) { f.parameters[param::kAxisLine] = axis->currentData().toDouble(); });
 }
 
-void FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side) {
+bool FeatureForm::IsOpenSketch(const QComboBox* sketch) const {
+    const auto f = workspace_.session_.GetFeature(sketch->currentData().toString().toStdString());
+    return f && f->sketch && !document::ProfileOf(*f->sketch).empty() && !document::IsClosedProfile(*f->sketch);
+}
+
+QComboBox* FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side, bool surfaces) {
     panel_.SetSection(ParameterDialog::Section::Output);
     auto* operation = panel_.AddChoice(QStringLiteral("operation"), Tr("Result:"), {Tr("New body")});
     QStringList names;
     for (const auto& body : workspace_.session_.ListBodies()) {
         names << QString::fromStdString(body.id);
     }
+    const auto offerSurface = [this, operation, sketch, surfaces]() {
+        if (!surfaces) {
+            return;
+        }
+        operation->addItem(Tr("New surface"));
+        const int last = operation->count() - 1;
+        // Open lines have no area, so they can only make a surface.
+        const auto choose = [this, operation, sketch, last]() {
+            if (IsOpenSketch(sketch)) {
+                operation->setCurrentIndex(last);
+            }
+        };
+        if (IsNew()) {
+            choose();
+        } else if (Whole(param::kSurface, 0) != 0) {
+            operation->setCurrentIndex(last);
+        }
+        connect(sketch, &QComboBox::currentIndexChanged, operation, choose);
+        OnRead([operation, last](FeatureNode& f) {
+            if (operation->currentIndex() == last) {
+                f.parameters[param::kSurface] = 1.0;
+                f.targetBodyId.clear();
+            } else {
+                f.parameters.erase(param::kSurface);
+            }
+        });
+    };
     if (names.isEmpty()) {
         panel_.SetSection(ParameterDialog::Section::Behavior);
         OnRead([](FeatureNode& f) { f.targetBodyId.clear(); });
-        return;
+        offerSurface();
+        return operation;
     }
     operation->addItems({Tr("Join to a body"), Tr("Cut from a body"), Tr("Keep the overlap with a body")});
     auto* body = panel_.AddChoice(QStringLiteral("body"), Tr("Body:"), names);
@@ -413,7 +460,7 @@ void FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side) {
             // Cuts go into the face that the sketch lies on.
             connect(operation, &QComboBox::currentIndexChanged, side, [side](int index) {
                 if (side->currentIndex() <= 1) {
-                    side->setCurrentIndex(index >= 2 ? 1 : 0);
+                    side->setCurrentIndex(index == 2 || index == 3 ? 1 : 0);
                 }
             });
         }
@@ -423,7 +470,9 @@ void FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side) {
                                    : start_.booleanOp == kernel::BooleanOp::Cut ? 2
                                                                                 : 3);
     }
-    OnChange([this, operation, body]() { panel_.SetShown(body, operation->currentIndex() > 0); });
+    OnChange([this, operation, body]() {
+        panel_.SetShown(body, operation->currentIndex() > 0 && operation->currentIndex() <= 3);
+    });
     OnRead([operation, body](FeatureNode& f) {
         const int index = operation->currentIndex();
         f.targetBodyId = index == 0 ? std::string() : body->currentText().toStdString();
@@ -431,6 +480,8 @@ void FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side) {
                       : index == 3 ? kernel::BooleanOp::Common
                                    : kernel::BooleanOp::Fuse;
     });
+    offerSurface();
+    return operation;
 }
 
 // --- Patterns ---

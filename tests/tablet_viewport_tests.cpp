@@ -1,6 +1,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
+#include "spark3d/viewport/camera_math.hpp"
 
 #include <gtest/gtest.h>
 
@@ -308,6 +309,35 @@ TEST_F(TabletViewportTest, DragOrbitsWithoutSelectingAndSharesTheCamera) {
     EXPECT_EQ(workspace_->Bridge()->SelectionKindString(), "none");
 }
 
+TEST_F(TabletViewportTest, AFingerMovesASelectedPartOfAnExplodedView) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    // The desktop does this for the Exploded View command.
+    shared_->SetExplodedView({{"body_1", {{0.0, 0.0, 5.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}}});
+    viewport::SelectionInfo body;
+    body.kind = viewport::SelectionKind::Body;
+    body.bodyId = "body_1";
+    shared_->SetSelection(body);
+    ASSERT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "body"; }));
+    EXPECT_TRUE(workspace_->Bridge()->Handles().isEmpty());
+
+    std::vector<std::string> dragged;
+    int moves = 0;
+    int drops = 0;
+    QObject::connect(shared_, &viewport::ViewportWidget::BodyDragStarted, shared_,
+                     [&](const std::string& id, const kernel::Vec3&) { dragged.push_back(id); });
+    QObject::connect(shared_, &viewport::ViewportWidget::BodyDragged, shared_, [&]() { ++moves; });
+    QObject::connect(shared_, &viewport::ViewportWidget::BodyDragFinished, shared_, [&]() { ++drops; });
+    workspace_->findChild<QQuickWidget*>()->grabFramebuffer();
+    QApplication::processEvents();
+    const auto camera = shared_->CaptureCameraState();
+    Swipe({{{400.0, 300.0}, {460.0, 300.0}}});
+    EXPECT_TRUE(WaitFor([&]() { return drops == 1; }));
+    EXPECT_EQ(dragged, std::vector<std::string>{"body_1"});
+    EXPECT_GT(moves, 0);
+    EXPECT_EQ(shared_->CaptureCameraState().position, camera.position) << "the view stays";
+}
+
 TEST_F(TabletViewportTest, FingersTapOrbitZoomAndPan) {
     SyncAll();
     ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
@@ -333,6 +363,60 @@ TEST_F(TabletViewportTest, FingersTapOrbitZoomAndPan) {
         return shared_->CaptureCameraState().focalPoint[2] > zoomed.focalPoint[2] + 1.0;
     }));
     EXPECT_NEAR(CameraDistance(), zoomedDistance, zoomedDistance * 0.01);
+}
+
+TEST_F(TabletViewportTest, FingersThatLandOneAfterTheOtherZoom) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    auto* view = workspace_->findChild<QQuickWidget*>();
+    // Real fingers never touch at the same moment, and a pinch can start with them side by side.
+    for (const double gap : {100.0, 20.0, 4.0}) {
+        for (const bool together : {true, false}) {
+            for (const bool alternate : {false, true}) {
+                const double distance = CameraDistance();
+                const auto at = [&](int step, int side) {
+                    return InWindow({400.0 + side * (gap / 2.0 + step * 10.0), 300.0});
+                };
+                auto touch = Touch(); // Remembers where a resting finger is
+                if (together) {
+                    touch.press(0, at(0, -1)).press(1, at(0, 1)).commit(false);
+                } else {
+                    touch.press(0, at(0, -1)).commit(false);
+                    view->grabFramebuffer();
+                    touch.stationary(0).press(1, at(0, 1)).commit(false);
+                }
+                view->grabFramebuffer();
+                for (int step = 1; step <= 10; ++step) {
+                    if (alternate) {
+                        touch.move(0, at(step, -1)).stationary(1).commit(false);
+                        view->grabFramebuffer();
+                        touch.stationary(0).move(1, at(step, 1)).commit(false);
+                    } else {
+                        touch.move(0, at(step, -1)).move(1, at(step, 1)).commit(false);
+                    }
+                    view->grabFramebuffer();
+                }
+                touch.release(0, at(10, -1)).release(1, at(10, 1)).commit(false);
+                view->grabFramebuffer();
+                EXPECT_TRUE(WaitFor([&]() { return CameraDistance() < distance * 0.9; }, 1000))
+                    << "gap " << gap << (together ? ", together" : ", one by one") << (alternate ? ", alternating" : "");
+                shared_->FitAll();
+                SyncAll();
+            }
+        }
+    }
+}
+
+TEST_F(TabletViewportTest, FollowsATurnOfTheSharedView) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    const auto top = viewport::FacingCamera(shared_->CaptureCameraState(), {50, 30, 20}, {0, 0, 1}, {0, 1, 0});
+    const auto picture = [this]() { return workspace_->findChild<QQuickWidget*>()->grabFramebuffer(); };
+    const QImage before = picture();
+    shared_->TurnTo(top, false);
+    EXPECT_TRUE(WaitFor([&]() { return picture() != before; }));
+    QApplication::processEvents();
+    EXPECT_GT(viewport::DirectionToCamera(shared_->CaptureCameraState()).z, 0.999);
 }
 
 } // namespace

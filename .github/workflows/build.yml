@@ -67,7 +67,10 @@ jobs:
         run: |
           count="$(find "$CACHE_DIR" -name '*.zip' | wc -l | tr -d ' ')"
           echo "$count packages, $SPARK3D_RESTORED_PACKAGES of them restored"
-          [ "$count" = "$SPARK3D_RESTORED_PACKAGES" ] || echo "new=true" >> "$GITHUB_OUTPUT"
+          # A branch saves only when it built many, because each copy takes space from main's.
+          least=1
+          [ "$GITHUB_REF" = refs/heads/main ] || least=10
+          [ $((count - SPARK3D_RESTORED_PACKAGES)) -lt $least ] || echo "new=true" >> "$GITHUB_OUTPUT"
 
       # Saved even when a later package fails, so the next run continues from here.
       - name: Save built packages
@@ -152,7 +155,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build pkg-config curl zip unzip tar clang calculix-ccx \
+            ninja-build pkg-config curl zip unzip tar clang calculix-ccx openfoam \
             bison flex gperf gfortran \
             autoconf autoconf-archive automake libtool libltdl-dev linux-libc-dev \
             libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
@@ -183,7 +186,10 @@ jobs:
         run: |
           count="$(find "$CACHE_DIR" -name '*.zip' | wc -l | tr -d ' ')"
           echo "$count packages, $SPARK3D_RESTORED_PACKAGES of them restored"
-          [ "$count" = "$SPARK3D_RESTORED_PACKAGES" ] || echo "new=true" >> "$GITHUB_OUTPUT"
+          # A branch saves only when it built many, because each copy takes space from main's.
+          least=1
+          [ "$GITHUB_REF" = refs/heads/main ] || least=10
+          [ $((count - SPARK3D_RESTORED_PACKAGES)) -lt $least ] || echo "new=true" >> "$GITHUB_OUTPUT"
 
       # Saved even when a later package fails, so the next run continues from here.
       - name: Save built packages

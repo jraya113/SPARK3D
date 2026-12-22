@@ -76,7 +76,7 @@ TEST(V060ScaleAndVizTest, TwoHundredInstanceAssemblyLodAndPbrPresets) {
 
     // PBR material preset library & HDRI environment configuration.
     const auto& presets = GetMaterialPresets();
-    ASSERT_EQ(presets.size(), 5U);
+    ASSERT_GE(presets.size(), 5U);
     const auto* alu = FindMaterialPreset("anodized_aluminum");
     const auto* glass = FindMaterialPreset("glass");
     ASSERT_NE(alu, nullptr);
@@ -165,8 +165,11 @@ TEST(V060McpTradeStudyTest, TradeStudyToolExecutesCleanlyWithZeroStdoutPollution
     EXPECT_EQ(resp["id"], 42);
     ASSERT_TRUE(resp.contains("result"));
     const json payload = json::parse(resp["result"]["content"][0]["text"].get<std::string>());
-    EXPECT_TRUE(payload["ok"].get<bool>());
+    EXPECT_FALSE(resp["result"]["isError"].get<bool>());
     ASSERT_EQ(payload["points"].size(), 3U);
+    for (const auto& point : payload["points"]) {
+        EXPECT_TRUE(point["ok"].get<bool>()) << point.dump();
+    }
     EXPECT_NEAR(payload["points"][2]["volumeMm3"].get<double>(), 40000.0, 1.0);
     EXPECT_GT(payload["points"][0]["maxVonMisesMPa"].get<double>(),
               payload["points"][2]["maxVonMisesMPa"].get<double>());

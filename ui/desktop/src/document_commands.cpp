@@ -1,9 +1,9 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
-#include "file_path.hpp"
-#include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
+#include "render_page.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/help/about_window.hpp"
@@ -16,6 +16,7 @@
 #endif
 
 #include <QAction>
+#include <QAbstractItemView>
 #include <QComboBox>
 #include <QCompleter>
 #include <QDialog>
@@ -52,6 +53,8 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
     add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
     menu->addSeparator();
+    add("importAction", tr("Import..."), "import-model", [this]() { OnImport(); });
+    add("exportAction", tr("Export..."), "export", [this]() { OnExportModel(); });
     add("exportStlAction", tr("Export STL (3D Print)..."), "export-stl", [this]() { OnExportStl(); });
     add("exportStepAction", tr("Export STEP..."), "export-step", [this]() { OnExportStep(); });
     menu->addSeparator();
@@ -124,13 +127,10 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     // Coupled, so that Appearance only offers finishes that the selected Material can have
     materialCombo_ = new QComboBox(qat);
     materialCombo_->setObjectName(QStringLiteral("materialChoice"));
-    for (const auto& m : MaterialCatalog()) {
-        materialCombo_->addItem(QString::fromLatin1(m.name));
-    }
-    materialCombo_->setToolTip(tr("Physical Material (updates density and compatible Appearances)"));
+    materialCombo_->setToolTip(tr("Material of the document. It sets the mass and the finishes to choose from."));
     materialCombo_->setFixedWidth(130);
-    connect(materialCombo_, &QComboBox::currentIndexChanged,
-            this, &DesktopWorkspace::OnMaterialChanged);
+    materialCombo_->view()->setMinimumWidth(240); // Shows long names whole
+    connect(materialCombo_, &QComboBox::currentIndexChanged, this, &DesktopWorkspace::OnMaterialChanged);
     qat->addWidget(materialCombo_);
 
     appearanceCombo_ = new QComboBox(qat);
@@ -141,8 +141,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
             this, &DesktopWorkspace::OnAppearanceChanged);
     qat->addWidget(appearanceCombo_);
 
-    // Populate initial compatible appearances for Generic material.
-    OnMaterialChanged(0);
+    RestoreMaterial({});
 
     titleLabel_ = new QLabel(qat);
     titleLabel_->setObjectName(QStringLiteral("documentTitle"));
@@ -193,10 +192,12 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
         QTimer::singleShot(0, search, &QLineEdit::clear);
         viewportHost_->setFocus();
         if (match->second->isEnabled() && ribbon_->isEnabled()) {
-            // A drawing command needs the sheet, and all others need the model.
+            // A drawing command needs the sheet, a render command the picture, and all others need the model.
             const bool forDrawing = ribbon_->widget(drawingTabIndex_)->isAncestorOf(match->second);
             if (forDrawing) {
                 ribbon_->setCurrentIndex(drawingTabIndex_);
+            } else if (ribbon_->widget(renderTabIndex_)->isAncestorOf(match->second)) {
+                ribbon_->setCurrentIndex(renderTabIndex_);
             } else {
                 LeaveDrawing();
             }
@@ -242,7 +243,17 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
         drawingCanvas_->FitAll();
         return;
     }
-    if (id.starts_with("view.") && !inSketch_) {
+    if (renderShown_ && id.starts_with("view.")) {
+        if (id == "view.fit_all") {
+            renderPage_->FitAll();
+        } else if (id == "view.iso") {
+            renderPage_->ShowCorner();
+        } else {
+            Refuse(tr("Leave the Render tab first."));
+        }
+        return;
+    }
+    if (id.starts_with("view.")) {
         RunViewCommand(id); // Works while a command panel is open.
         return;
     }
@@ -254,6 +265,8 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
         {"file.new", &DesktopWorkspace::OnNewPart},
         {"file.open", &DesktopWorkspace::OnOpen},
+        {"file.import", &DesktopWorkspace::OnImport},
+        {"file.export", &DesktopWorkspace::OnExportModel},
         {"file.export_step", &DesktopWorkspace::OnExportStep},
         {"file.export_stl", &DesktopWorkspace::OnExportStl},
         {"edit.undo", &DesktopWorkspace::OnUndo},
@@ -266,8 +279,14 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.rib", &DesktopWorkspace::OnRib},
         {"model.delete_heal", &DesktopWorkspace::OnDeleteFaceHeal},
         {"model.find_features", &DesktopWorkspace::OnFindFeatures},
+        {"model.edit_form", &DesktopWorkspace::OnEditForm},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
+        {"asm.update", &DesktopWorkspace::OnUpdateComponents},
+        {"asm.replace", &DesktopWorkspace::OnReplaceComponent},
+        {"asm.open_part", &DesktopWorkspace::OnOpenPart},
+        {"asm.explode", &DesktopWorkspace::OnExplodedView},
+        {"asm.return", &DesktopWorkspace::OnReturnToAssembly},
         {"asm.joint", &DesktopWorkspace::OnJoint},
         {"asm.align", &DesktopWorkspace::OnConstrain},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
@@ -294,7 +313,6 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     ClearError();
     if (inSketch_) {
         if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
-        if (id == "view.fit_all") { FitSketch(); return; }
         if (id == "sketch.finish") { OnFinishSketch(); return; }
         if (id == "sketch.cancel") { OnCancelSketch(); return; }
         lastCommand_ = QString::fromStdString(id);
@@ -304,6 +322,13 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
             return;
         }
     }
+    if (renderShown_ && (id == "edit.undo" || id == "edit.redo")) {
+        const bool redo = id == "edit.redo";
+        if (!(redo ? renderPage_->Redo() : renderPage_->Undo())) {
+            emit StatusMessage(redo ? tr("There is nothing to redo in the Render tab.") : tr("There is nothing to undo in the Render tab."));
+        }
+        return;
+    }
     if (drawingShown_ && (id == "edit.undo" || id == "edit.redo")) {
         const bool redo = id == "edit.redo";
         if (!(redo ? drawing_.Redo() : drawing_.Undo())) {
@@ -312,6 +337,9 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         }
         drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
         drawingCanvas_->AfterEdit();
+        return;
+    }
+    if ((id == "edit.undo" || id == "edit.redo") && UndoSimulation(id == "edit.redo")) {
         return;
     }
     if (id.starts_with("model.") || id.starts_with("asm.") || id.starts_with("tools.") || id == "sketch.on_face") {
@@ -347,6 +375,9 @@ void DesktopWorkspace::BuildShortcuts() {
             connect(action, &QAction::triggered, this, &DesktopWorkspace::OnSketchEscape);
         } else if (command.id == "model.delete_heal") {
             connect(action, &QAction::triggered, this, [this, id]() {
+                if (DeleteInSimulation()) {
+                    return;
+                }
                 if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
                     ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
                 } else {
@@ -420,45 +451,6 @@ void DesktopWorkspace::ReportFile(const kernel::Result<bool>& result, const QStr
     }
     ClearError();
     emit StatusMessage(success);
-}
-
-void DesktopWorkspace::OnExportStl() {
-#ifdef SPARK3D_HAS_PRESENTATION
-    if (!RequireBodies()) {
-        return;
-    }
-    const QString file = QFileDialog::getSaveFileName(
-        this, tr("Export STL"), QStringLiteral("part.stl"), tr("STL Files (*.stl)"));
-    if (file.isEmpty()) {
-        return;
-    }
-    const auto shape = AllBodies(session_);
-    if (!shape) {
-        Refuse(QString::fromStdString(shape.error));
-        return;
-    }
-    ReportFile(io::IoPipeline::ExportStl(shape.value, ToPath(file), true),
-               tr("Exported %1 bodies to %2.").arg(session_.ListBodies().size()).arg(file));
-#else
-    Refuse(tr("This build cannot export files."));
-#endif
-}
-
-void DesktopWorkspace::OnExportStep() {
-#ifdef SPARK3D_HAS_PRESENTATION
-    if (!RequireBodies()) {
-        return;
-    }
-    const QString file = QFileDialog::getSaveFileName(
-        this, tr("Export STEP"), QStringLiteral("part.step"), tr("STEP Files (*.step *.stp)"));
-    if (file.isEmpty()) {
-        return;
-    }
-    ReportFile(io::IoPipeline::ExportStep(AssemblyOf(session_, "SPARK3D_Part"), ToPath(file)),
-               tr("Exported STEP: %1").arg(file));
-#else
-    Refuse(tr("This build cannot export files."));
-#endif
 }
 
 } // namespace spark3d::ui::desktop

@@ -1,0 +1,108 @@
+#include "picked_file.hpp"
+
+#include <gtest/gtest.h>
+
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+
+#include <fstream>
+
+namespace {
+
+using spark3d::kernel::Result;
+using spark3d::ui::desktop::PickedFile;
+using spark3d::ui::desktop::ToPath;
+using spark3d::ui::desktop::WritePickedFile;
+
+constexpr bool kThroughACopy = false;
+
+class PickedFileTest : public ::testing::Test {
+protected:
+    [[nodiscard]] QString Path(const QString& name) const { return folder.filePath(name); }
+
+    static void Put(const QString& path, const QByteArray& text) {
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        ASSERT_EQ(file.write(text), text.size());
+    }
+
+    [[nodiscard]] static QByteArray Get(const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("missing");
+    }
+
+    QTemporaryDir folder;
+};
+
+TEST_F(PickedFileTest, ReadsACopyWithTheSameNameAndRemovesItAfterwards) {
+    // More than one block, and a name that needs Unicode.
+    const QByteArray text = QByteArray("part\0data", 9).repeated(300'000);
+    const QString original = Path(QStringLiteral("Größe.step"));
+    Put(original, text);
+
+    QString copy;
+    {
+        const PickedFile picked(original, kThroughACopy);
+        copy = picked.ReadablePath();
+        EXPECT_NE(copy, original);
+        EXPECT_EQ(QFileInfo(copy).fileName(), QFileInfo(original).fileName());
+        EXPECT_EQ(Get(copy), text);
+    }
+    EXPECT_FALSE(QFileInfo::exists(copy));
+    EXPECT_EQ(Get(original), text);
+}
+
+TEST_F(PickedFileTest, LeavesNoFileToReadWhenThePickedOneIsGone) {
+    const PickedFile picked(Path(QStringLiteral("gone.spark3d")), kThroughACopy);
+    EXPECT_FALSE(QFileInfo::exists(picked.ReadablePath()));
+}
+
+TEST_F(PickedFileTest, ReplacesTheWholePickedFile) {
+    const QString file = Path(QStringLiteral("part.stl"));
+    Put(file, "an older and much longer file");
+
+    const auto written = WritePickedFile(
+        file,
+        [&](const std::filesystem::path& path) {
+            EXPECT_NE(path, ToPath(file));
+            EXPECT_EQ(path.extension(), ".stl");
+            std::ofstream(path) << "new";
+            return Result<bool>::Success(true);
+        },
+        kThroughACopy);
+
+    EXPECT_TRUE(written) << written.error;
+    EXPECT_EQ(Get(file), "new");
+}
+
+TEST_F(PickedFileTest, KeepsThePickedFileWhenTheExportFails) {
+    const QString file = Path(QStringLiteral("part.stl"));
+    Put(file, "old");
+
+    const auto written = WritePickedFile(
+        file,
+        [](const std::filesystem::path& path) {
+            std::ofstream(path) << "half";
+            return Result<bool>::Failure("No bodies");
+        },
+        kThroughACopy);
+
+    EXPECT_EQ(written.error, "No bodies");
+    EXPECT_EQ(Get(file), "old");
+}
+
+TEST_F(PickedFileTest, ReportsAPickedFileThatCannotBeWritten) {
+    const auto written = WritePickedFile(
+        Path(QStringLiteral("no such folder/part.stl")),
+        [](const std::filesystem::path& path) {
+            std::ofstream(path) << "new";
+            return Result<bool>::Success(true);
+        },
+        kThroughACopy);
+
+    EXPECT_FALSE(written);
+    EXPECT_NE(written.error.find("part.stl"), std::string::npos);
+}
+
+} // namespace
