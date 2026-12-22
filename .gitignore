@@ -145,3 +145,6 @@ sdk/
 Thumbs.db
 Desktop.ini
 *.log
+
+# Python
+__pycache__/

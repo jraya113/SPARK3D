@@ -28,6 +28,8 @@ public:
     [[nodiscard]] std::vector<ComponentPlace> Moved() const;
     /// The constraints that do not hold, with the reason.
     [[nodiscard]] std::map<std::string, std::string> Errors() const;
+    /// How two linked joints stand to each other. Nothing for other constraints.
+    [[nodiscard]] std::optional<double> PhaseOf(std::string_view featureId) const;
     [[nodiscard]] AssemblyState State() const;
     /// Null when the body is no component or cannot move.
     [[nodiscard]] static std::shared_ptr<ComponentDrag> Drag(std::shared_ptr<AssemblyModel> model,

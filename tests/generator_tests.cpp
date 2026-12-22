@@ -209,16 +209,39 @@ TEST(BearingTest, EverySizeHasItsOuterDimensions) {
 
 TEST(BoltTest, EverySizeIsASolid) {
     for (const auto& size : BoltSizes()) {
-        const std::string name = "M" + std::to_string(size.diameter);
+        const std::string name = BoltThreadName(size);
         ExpectSolids(MakeBolt(size, BoltHead::Hex, 60.0), 1, name);
         ExpectSolids(MakeBolt(size, BoltHead::Socket, 60.0), 1, name);
         ExpectSolids(MakeNut(size), 1, name);
         ExpectSolids(MakeWasher(size), 1, name);
         EXPECT_EQ(static_cast<bool>(MakeBolt(size, BoltHead::Countersunk, 60.0)), size.sinkKey > 0.0);
     }
-    EXPECT_DOUBLE_EQ(StandardBoltLength(31.0), 35.0);
-    EXPECT_DOUBLE_EQ(StandardBoltLength(301.0), 0.0);
+    const BoltSize& m8 = *FindBoltSize(8.0);
+    EXPECT_DOUBLE_EQ(StandardBoltLength(m8, 31.0), 35.0);
+    EXPECT_DOUBLE_EQ(StandardBoltLength(m8, 301.0), 0.0);
+    EXPECT_EQ(BoltThreadName(m8), "M8");
     EXPECT_NEAR(StrengthOf(*FindBoltSize(10.0), BoltClass::C8_8).stressArea, 58.0, 0.05);
+}
+
+TEST(BoltTest, InchSizesComeFromTheLibrary) {
+    const auto* half = FindBoltSize(12.7);
+    ASSERT_TRUE(half);
+    EXPECT_TRUE(half->inch);
+    EXPECT_EQ(BoltThreadName(*half), "1/2-13 UNC");
+    EXPECT_NEAR(half->hexWidth, 0.75 * 25.4, 1.0e-9);
+    EXPECT_NEAR(half->clearance, 0.562 * 25.4, 1.0e-9);
+    EXPECT_NEAR(StandardBoltLength(*half, 30.0), 1.25 * 25.4, 1.0e-9);
+    EXPECT_NEAR(StandardBoltLength(*half, 1.0), 0.5 * 25.4, 1.0e-9);
+    EXPECT_DOUBLE_EQ(StandardBoltLength(*half, 12.5 * 25.4), 0.0);
+    EXPECT_EQ(BoltLengthText(*half, 1.25 * 25.4), "1-1/4 in");
+    // Published: a stress area of 0.1419 in2, and 12,050 lbf of proof load in grade 5.
+    const auto strength = StrengthOf(*half, BoltClass::C8_8);
+    EXPECT_NEAR(strength.stressArea / 645.16, 0.1419, 2.0e-4);
+    EXPECT_NEAR(strength.proofLoad / 4.448222, 12050.0, 30.0);
+    // The nut of 7/16 is wider than the head.
+    const auto* odd = FindBoltSize(0.4375 * 25.4);
+    ASSERT_TRUE(odd);
+    EXPECT_GT(odd->nutWidth, odd->hexWidth + 1.0);
 }
 
 // --- In a document ---
@@ -354,6 +377,37 @@ TEST_F(GeneratedPartTest, ScrewsGoIntoThreadedHolesAtSketchPoints) {
     EXPECT_NEAR(before - Volume(lower), 2.0 * spark3d::tests::kPi * r * r * (15.75 + tip / 3.0), 0.5);
 }
 
+TEST_F(GeneratedPartTest, CountersunkScrewsFitTheirHoles) {
+    struct Case {
+        double diameter;
+        const char* screw;
+        const char* nut;
+        const char* washer;
+    };
+    for (const auto& c : {Case{8.0, "Countersunk screw M8 x 35", "Hex nut M8", "Washer M8"},
+                          Case{9.525, "Countersunk screw 3/8-16 UNC x 1-1/2 in", "Hex nut 3/8-16 UNC", "Washer 3/8"}}) {
+        const auto lower = Box(60, 40, 10, {0, 0, 0});
+        const auto upper = Box(60, 40, 12, {0, 0, 10});
+        auto f = Bolts(lower, upper);
+        f.parameters[param::kDiameter] = c.diameter;
+        f.parameters[param::kKind] = static_cast<double>(BoltHead::Countersunk);
+        const auto feature = Add(f);
+        const auto made = session.GetFeature(feature)->outputBodyId;
+        const auto names = Names();
+        EXPECT_EQ(names.at(made), c.screw);
+        EXPECT_EQ(names.at(made + ".nut1"), c.nut);
+        EXPECT_EQ(names.at(made + ".nutwasher1"), c.washer);
+        for (const auto& plate : {lower, upper}) {
+            for (const char* part : {"", ".nut1", ".nutwasher1"}) {
+                EXPECT_LT(Shared(session.GetBodyShape(plate).value, session.GetBodyShape(made + part).value), 1.0e-3)
+                    << c.screw << part;
+            }
+        }
+        while (!session.ListFeatures().empty()) {
+            ASSERT_TRUE(session.RemoveFeature(session.ListFeatures().back().id).ok);
+        }
+    }
+}
 TEST_F(GeneratedPartTest, BoltedJointFollowsAThickerPlateAndRefusesNonsense) {
     const auto lower = Box(60, 40, 10);
     const auto upper = Box(60, 40, 12, {0, 0, 10});

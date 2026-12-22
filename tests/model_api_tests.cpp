@@ -139,6 +139,22 @@ TEST_F(ModelApiTest, PlacesCanBeGivenInSpace) {
     EXPECT_NE(Fails("add_feature", {{"type", "Hole"}, {"at", {0, 0, 0}}}).find("flat face"), std::string::npos);
 }
 
+TEST_F(ModelApiTest, BendsSheetMetal) {
+    Do("add_feature", {{"type", "Sketch"}, {"name", "Outline"}, {"plane", "XY"}, {"shapes", {{{"kind", "rectangle"}, {"center", {0, 0}}, {"width", 60}, {"height", 40}}}}});
+    Do("add_feature", {{"type", "SheetMetalFace"}, {"sketch", "Outline"}, {"thickness", 2}});
+    EXPECT_NEAR(Volume(), 60.0 * 40.0 * 2.0, 1e-3);
+    std::string edge;
+    for (const auto& e : Do("list_edges")) {
+        if (e["length"].get<double>() > 59.0 && e["middle"][1].get<double>() > 19.0 && e["middle"][2].get<double>() > 1.0) {
+            edge = e["id"].get<std::string>();
+        }
+    }
+    ASSERT_FALSE(edge.empty());
+    Do("add_feature", {{"type", "SheetMetalFlange"}, {"edges", {edge}}, {"length", 20}, {"angleDeg", 90}, {"position", "MaterialInside"}, {"extent", "Full"}});
+    EXPECT_GT(Volume(), 60.0 * 40.0 * 2.0 + 60.0 * 10.0 * 2.0);
+    EXPECT_NEAR(Do("list_bodies")[0]["box"]["max"][1].get<double>(), 20.0, 1e-4) << "the outer side of the flange lies where the edge was";
+}
+
 TEST_F(ModelApiTest, DescribesEveryKindOfFeature) {
     const auto types = Do("list_feature_types");
     ASSERT_EQ(types.size(), FeatureTypes().size());
@@ -168,6 +184,10 @@ TEST_F(ModelApiTest, AddsGeneratedPartsAndFrames) {
     EXPECT_EQ(features[4].value("kind", ""), "EN10220");
     EXPECT_TRUE(features[4].value("flanges", false));
     EXPECT_EQ(Do("list_bodies").size(), 6U) << "gear, bearing, member, and a pipe with two flanges";
+    Do("add_feature", {{"type", "Box"}, {"name", "Block"}, {"dx", 20}, {"dy", 20}, {"dz", 10}, {"origin", {0, -200, 0}}});
+    Do("add_feature", {{"type", "MoldSplit"}, {"body", "Block"}, {"wallsToCore", true}, {"axis", "Z"}});
+    EXPECT_TRUE(Do("list_features")[6].value("wallsToCore", false));
+    EXPECT_EQ(Do("list_bodies").size(), 9U) << "the block and the two halves around it";
     EXPECT_NE(Fails("add_feature", {{"type", "Spring"}, {"kind", "Leaf"}}).find("Torsion"), std::string::npos);
 }
 
@@ -216,4 +236,25 @@ TEST_F(ModelApiTest, ACopyThatWasChangedIsTakenOverInOneStep) {
     ASSERT_TRUE(session.Redo().ok);
     EXPECT_EQ(session.ListFeatures().size(), 2u);
     EXPECT_FALSE(session.Adopt("Script", session).ok);
+}
+
+TEST_F(ModelApiTest, AFormIsGivenByItsPoints) {
+    const json cage = {{"points", {{0, 0, 0}, {20, 0, 0}, {20, 20, 0}, {0, 20, 0}, {0, 0, 20}, {20, 0, 20}, {20, 20, 20}, {0, 20, 20}}},
+                       {"faces", {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}}}};
+    Do("add_feature", {{"type", "Freeform"}, {"cage", cage}});
+    const double smooth = Volume();
+    EXPECT_GT(smooth, 1000.0);
+    EXPECT_LT(smooth, 8000.0) << "it lies inside of its points";
+
+    auto sharp = cage;
+    sharp["creases"] = {{4, 5}, {5, 6}, {6, 7}, {4, 7}};
+    Do("change_feature", {{"feature", session.ListFeatures().front().id}, {"cage", sharp}});
+    EXPECT_GT(Volume(), smooth * 1.1);
+
+    auto damaged = cage;
+    damaged["faces"].erase(0);
+    damaged["faces"][0] = {4, 5, 99};
+    Fails("add_feature", {{"type", "Freeform"}, {"cage", damaged}});
+    Fails("add_feature", {{"type", "Freeform"}, {"cage", "round"}});
+    Fails("add_feature", {{"type", "Freeform"}});
 }

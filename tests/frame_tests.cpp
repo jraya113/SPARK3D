@@ -84,6 +84,19 @@ TEST(ProfileTest, AreasMatchTheTablesOfTheStandards) {
         return SectionArea(family, Spec(family, name).size) / 100.0; // cm^2
     };
     EXPECT_NEAR(area(ProfileFamily::Ipe, "IPE 100"), 10.3, 0.05);
+    // Sloped flanges and round toes
+    EXPECT_NEAR(area(ProfileFamily::Ipn, "IPN 200"), 33.4, 0.2);
+    EXPECT_NEAR(area(ProfileFamily::Upn, "UPN 200"), 32.2, 0.2);
+    EXPECT_NEAR(area(ProfileFamily::Upn, "UPN 400"), 91.5, 0.2);
+    EXPECT_NEAR(area(ProfileFamily::Hem, "HEM 200"), 131.3, 0.1);
+    EXPECT_NEAR(area(ProfileFamily::UnequalAngle, "L 100x50x8"), 11.4, 0.1);
+    EXPECT_NEAR(area(ProfileFamily::StandardBeamUs, "S12x35"), 10.2 * 6.4516, 0.7);
+    EXPECT_NEAR(area(ProfileFamily::ChannelUs, "C8x11.5"), 3.37 * 6.4516, 0.2);
+    EXPECT_NEAR(area(ProfileFamily::MiscChannelUs, "MC12x31"), 9.12 * 6.4516, 0.6);
+    EXPECT_NEAR(area(ProfileFamily::BearingPileUs, "HP12x53"), 15.5 * 6.4516, 0.8);
+    EXPECT_NEAR(area(ProfileFamily::TeeUs, "WT4x15.5"), 4.56 * 6.4516, 0.3);
+    EXPECT_NEAR(area(ProfileFamily::UnequalAngleUs, "L 4 x 3 x 1/4"), 1.69 * 6.4516, 0.1);
+    EXPECT_NEAR(area(ProfileFamily::PipeUs, "Pipe 2 STD"), 1.07 * 6.4516, 0.1);
     EXPECT_NEAR(area(ProfileFamily::Ipe, "IPE 300"), 53.8, 0.05);
     EXPECT_NEAR(area(ProfileFamily::Ipe, "IPE 600"), 156.0, 0.5);
     EXPECT_NEAR(area(ProfileFamily::Hea, "HEA 200"), 53.8, 0.05);

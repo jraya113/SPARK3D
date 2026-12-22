@@ -3,6 +3,7 @@
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/model_scene.hpp"
+#include "spark3d/viewport/study_scene.hpp"
 
 #include <gtest/gtest.h>
 
@@ -13,6 +14,8 @@
 #include <vtkMapper.h>
 #include <vtkNew.h>
 #include <vtkPolyData.h>
+#include <vtkProp.h>
+#include <vtkPropCollection.h>
 #include <vtkProperty.h>
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
@@ -362,6 +365,34 @@ TEST_F(ModelSceneTest, CapturesOnlySketchesThatNoSolidUses) {
     EXPECT_TRUE(viewport::CaptureSketches(session_).empty());
 }
 
+TEST_F(ModelSceneTest, PaintingIsReplacedAndRemoved) {
+    viewport::Painting painting;
+    painting.points = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}};
+    painting.triangles = {{0, 1, 2}};
+    painting.colors = {{255, 0, 0}};
+    const int before = renderer_->GetActors()->GetNumberOfItems();
+    scene_.SetPainting(painting);
+    scene_.SetPainting(painting);
+    EXPECT_TRUE(scene_.HasPainting());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before + 1);
+    scene_.SetPainting(std::nullopt);
+    EXPECT_FALSE(scene_.HasPainting());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
+    painting.colors.clear(); // Not a color for every triangle
+    scene_.SetPainting(painting);
+    EXPECT_FALSE(scene_.HasPainting());
+    painting.stripes = 10; // Stripes need normals.
+    scene_.SetPainting(painting);
+    EXPECT_FALSE(scene_.HasPainting());
+    painting.normals.assign(3, {0, 0, 1});
+    scene_.SetPainting(painting);
+    EXPECT_TRUE(scene_.HasPainting());
+    painting.stripes = 0;
+    painting.pointColors = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}};
+    scene_.SetPainting(painting);
+    EXPECT_TRUE(scene_.HasPainting());
+}
+
 TEST_F(ModelSceneTest, FollowsEverySelectedItemThroughAnEdit) {
     AddBox("body_2", 200.0, 50.0);
     scene_.Sync(CaptureBodies(session_));
@@ -490,6 +521,82 @@ TEST(CameraMathTest, LooksStraightAtAPlane) {
     EXPECT_NEAR(axes.right.y, 1.0, 1.0e-9);
     EXPECT_NEAR(axes.up.z, 1.0, 1.0e-9);
     EXPECT_NEAR(viewport::ModelPerPixel(camera, 400.0, plane.origin), 0.2, 1.0e-9);
+}
+
+/// A triangle with a value at each corner.
+viewport::ResultSurface Triangle() {
+    viewport::ResultSurface surface;
+    surface.bodyId = "body_1";
+    surface.points = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}};
+    surface.triangles = {{0, 1, 2}};
+    surface.values = {1.0, 2.0, 3.0};
+    surface.low = 1.0;
+    surface.high = 3.0;
+    surface.title = "Stress\n(MPa)";
+    surface.markers = {{{0, 10, 0}, "Max: 3 MPa", 2}};
+    return surface;
+}
+
+TEST_F(ModelSceneTest, ResultsAreShownAndTakenAway) {
+    viewport::StudyScene study(renderer_);
+    const int before = renderer_->GetViewProps()->GetNumberOfItems();
+    ASSERT_TRUE(study.ShowResult(Triangle()));
+    EXPECT_TRUE(study.HasResult());
+    study.MoveResult({{0, 0, 5}, {10, 0, 5}, {0, 10, 5}});
+    double bounds[6];
+    renderer_->ComputeVisiblePropBounds(bounds);
+    EXPECT_NEAR(bounds[4], 5.0, 1.0);
+    study.MoveResult({{0, 0, 90}}); // Not as many points as before
+    renderer_->ComputeVisiblePropBounds(bounds);
+    EXPECT_LT(bounds[5], 50.0);
+    study.ClearResult();
+    EXPECT_FALSE(study.HasResult());
+    EXPECT_EQ(renderer_->VisibleActorCount(), 0);
+    EXPECT_GE(renderer_->GetViewProps()->GetNumberOfItems(), before);
+}
+
+TEST_F(ModelSceneTest, ResultsThatDoNotFitTogetherAreNotShown) {
+    viewport::StudyScene study(renderer_);
+    auto surface = Triangle();
+    surface.values.pop_back();
+    EXPECT_FALSE(study.ShowResult(surface));
+    EXPECT_FALSE(study.HasResult());
+    surface = Triangle();
+    surface.triangles.push_back({0, 1, 3});
+    EXPECT_FALSE(study.ShowResult(surface));
+}
+
+TEST_F(ModelSceneTest, FlowLinesNeedNoSurface) {
+    viewport::StudyScene study(renderer_);
+    viewport::ResultSurface surface;
+    surface.lines = {{{{0, 0, 0}, {0, 0, 40}, {0, 30, 70}}, {1.0, 2.0, 3.0}}};
+    surface.high = 3.0;
+    ASSERT_TRUE(study.ShowResult(surface));
+    EXPECT_TRUE(study.HasResult());
+    double bounds[6];
+    renderer_->ComputeVisiblePropBounds(bounds);
+    EXPECT_NEAR(bounds[5], 70.0, 1.0);
+    surface.lines.front().values.pop_back();
+    EXPECT_FALSE(study.ShowResult(surface));
+    EXPECT_FALSE(study.HasResult());
+}
+
+TEST_F(ModelSceneTest, SymbolsCannotBePickedAndAreReplaced) {
+    viewport::StudyScene study(renderer_);
+    using Shape = viewport::StudySymbol::Shape;
+    std::vector<viewport::StudySymbol> symbols;
+    for (const auto shape : {Shape::Arrow, Shape::Turn, Shape::Hold, Shape::Roll, Shape::Dot}) {
+        symbols.push_back({shape, {0, 0, 40}, {0, 0, -1}, false, {200, 100, 0}, 1.0});
+    }
+    study.ShowSymbols(symbols, 10.0);
+    EXPECT_GT(renderer_->VisibleActorCount(), 0);
+    auto* props = renderer_->GetViewProps();
+    props->InitTraversal();
+    while (auto* prop = props->GetNextProp()) {
+        EXPECT_FALSE(prop->GetVisibility() && prop->GetPickable());
+    }
+    study.ShowSymbols({}, 10.0);
+    EXPECT_EQ(renderer_->VisibleActorCount(), 0);
 }
 
 TEST_F(ModelSceneTest, BodiesAreDrawnAwayFromTheirPlaceUntilTheNextSync) {

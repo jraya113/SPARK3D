@@ -1,7 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "file_path.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
 
 #include <QDir>
@@ -115,7 +115,9 @@ void DesktopWorkspace::OnSaveSheet() {
         return;
     }
     const QString file = dialog.selectedFiles().front();
-    const auto written = document::WriteParameterSheet(session_.ListGlobalParameters(), ToPath(file));
+    const auto written = WritePickedFile(file, [this](const std::filesystem::path& path) {
+        return document::WriteParameterSheet(session_.ListGlobalParameters(), path);
+    });
     if (!written) {
         Refuse(QString::fromStdString(written.error));
         return;

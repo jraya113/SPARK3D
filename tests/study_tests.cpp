@@ -13,7 +13,7 @@ StudyBook ExampleBook() {
     s.name = "Bracket \"A\"";
     s.kind = StudyKind::HeatStress;
     s.bodyId = "body-7";
-    s.material = MaterialLibrary().front();
+    s.material = {"Test Steel", 205000.0, 0.29, 7850.0, 250.0, 50.0, 12.0e-6};
     Support pin;
     pin.id = 2;
     pin.name = "Pin 1";
@@ -87,6 +87,21 @@ TEST(StudyBookTest, UndoAndRedo) {
     EXPECT_FALSE(editor.CanRedo());
 }
 
+TEST(StudyBookTest, ShowingAnotherStudyIsNoUndoStep) {
+    StudyEditor editor;
+    auto book = ExampleBook();
+    Study second = book.studies[0];
+    second.id = 20;
+    book.studies.push_back(second);
+    editor.Set(book);
+    editor.Activate(20);
+    EXPECT_EQ(editor.Get().active, 20);
+    editor.Activate(99); // There is no such study.
+    EXPECT_EQ(editor.Get().active, 20);
+    ASSERT_TRUE(editor.Undo());
+    EXPECT_FALSE(editor.CanUndo());
+}
+
 TEST(StudyBookTest, SaysWhatIsMissing) {
     Study s;
     EXPECT_FALSE(MissingInput(s).empty());
@@ -98,19 +113,60 @@ TEST(StudyBookTest, SaysWhatIsMissing) {
     EXPECT_EQ(MissingInput(s), "");
 }
 
-TEST(MaterialLibraryTest, EveryMaterialCanBeUsedInEveryStudy) {
-    ASSERT_GE(MaterialLibrary().size(), 10U);
-    for (const auto& m : MaterialLibrary()) {
-        EXPECT_GT(m.youngMPa, 0.0) << m.name;
-        EXPECT_GT(m.poisson, 0.0) << m.name;
-        EXPECT_LT(m.poisson, 0.5) << m.name;
-        EXPECT_GT(m.densityKgM3, 0.0) << m.name;
-        EXPECT_GT(m.yieldMPa, 0.0) << m.name;
-        EXPECT_GT(m.conductivityWmK, 0.0) << m.name;
-        EXPECT_GT(m.expansionPerK, 0.0) << m.name;
-        EXPECT_EQ(FindMaterial(m.name), &m);
+TEST(StudyBookTest, SaysWhichValueOfTheMaterialIsMissing) {
+    const Study complete = ExampleBook().studies[0]; // Heat and stress
+    Study s = complete;
+    s.material.expansionPerK = 0.0;
+    EXPECT_NE(MissingInput(s).find("thermal expansion of Test Steel"), std::string::npos) << MissingInput(s);
+    s.kind = StudyKind::Heat; // Nothing has to grow
+    EXPECT_EQ(MissingInput(s), "");
+    s.material.conductivityWmK = 0.0;
+    EXPECT_NE(MissingInput(s).find("thermal conductivity"), std::string::npos) << MissingInput(s);
+    s = complete;
+    s.material.youngMPa = 0.0;
+    EXPECT_NE(MissingInput(s).find("stiffness"), std::string::npos) << MissingInput(s);
+    s = complete;
+    s.kind = StudyKind::Vibration;
+    s.material.densityKgM3 = 0.0;
+    EXPECT_NE(MissingInput(s).find("density"), std::string::npos) << MissingInput(s);
+}
+
+TEST(StudyMaterialTest, TakesTheValuesOfTheLibrary) {
+    const auto* known = spark3d::materials::Find("Aluminum 6061-T6");
+    ASSERT_NE(known, nullptr);
+    const Material m = FromLibrary(*known);
+    EXPECT_EQ(m.name, known->name);
+    EXPECT_EQ(m.youngMPa, known->youngsModulus);
+    EXPECT_EQ(m.poisson, known->poissonRatio);
+    EXPECT_EQ(m.densityKgM3, known->density);
+    EXPECT_EQ(m.yieldMPa, known->yieldStrength);
+    EXPECT_EQ(m.conductivityWmK, known->conductivity);
+    EXPECT_EQ(m.expansionPerK, known->expansion);
+}
+
+TEST(StudyMaterialTest, OnlyABrittleMaterialUsesItsTensileStrength) {
+    spark3d::materials::Material known;
+    known.name = "Test";
+    known.category = "Glass";
+    known.tensileStrength = 30.0;
+    EXPECT_EQ(FromLibrary(known).yieldMPa, 30.0);
+    known.category = "Steel";
+    EXPECT_EQ(FromLibrary(known).yieldMPa, 0.0) << "it would yield before";
+    EXPECT_EQ(FromLibrary(known).youngMPa, 0.0) << "not known";
+    EXPECT_EQ(FromLibrary(known).poisson, 0.3);
+}
+
+TEST(StudyMaterialTest, EveryMaterialOfTheLibraryIsUsableOrSaysWhatItLacks) {
+    Study s = ExampleBook().studies[0];
+    s.kind = StudyKind::Vibration;
+    int usable = 0;
+    for (const auto& known : spark3d::materials::Library()) {
+        s.material = FromLibrary(known);
+        const std::string missing = MissingInput(s);
+        EXPECT_EQ(missing.empty(), known.youngsModulus.has_value()) << known.name << ": " << missing;
+        usable += missing.empty() ? 1 : 0;
     }
-    EXPECT_EQ(FindMaterial("Unobtainium"), nullptr);
+    EXPECT_GT(usable, 400);
 }
 
 } // namespace

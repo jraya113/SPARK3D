@@ -8,7 +8,6 @@ See [CLAUDE.md](CLAUDE.md) for mandatory engineering, architecture, and dependen
 
 These parts are built and tested, but **nothing in the app uses them yet**. Treat them as previews that can change:
 
-- `/core/meshing`, `/core/solvers` and `/core/simulation`: Gmsh meshing, running CalculiX and OpenFOAM, and stress, vibration, buckling and heat studies. The app cannot run a simulation yet.
 - `/core/electronics`: electronic devices made from KiCad circuit boards, and the simulation of their circuits with ngspice and of the programs of their microcontrollers with simavr. On Windows, simavr is built with MinGW-w64 GCC. Without it, everything else still builds.
 - `/services/ai`: client for hosted and local language models.
 - `/services/voice`: speech to text with a local `whisper.cpp` model. The Wispr Flow provider is a placeholder that does not work yet.
@@ -32,7 +31,7 @@ Download the file for your computer from the [Releases](https://github.com/jraya
   /io               STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF
   /meshing          Gmsh C++ bridge
   /solvers          Out-of-process CalculiX & OpenFOAM runners
-  /simulation       Studies: loads, supports, CalculiX input, results and report
+  /simulation       Studies: loads, supports, CalculiX and OpenFOAM input, results and report
   /presentation     Assembly work instructions, sequencer, MBOM/BOP
 /viewport           Unified VTK + OCCT IVtk rendering & ParaView filters
 /ui
@@ -48,6 +47,8 @@ Download the file for your computer from the [Releases](https://github.com/jraya
 /external           Git submodules ONLY for small unaltered upstream libs not in vcpkg
 /tests              GoogleTest headless geometry, mesh, and solver regression tests
 ```
+
+The iPad app is described in [ios/README.md](ios/README.md).
 
 ## License
 

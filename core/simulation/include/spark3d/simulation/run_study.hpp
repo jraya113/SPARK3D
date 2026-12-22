@@ -19,13 +19,16 @@ struct RunRequest {
     Study study;
     kernel::Shape shape;
     std::map<std::string, int> faceIndices;  // By face ID
-    std::filesystem::path solver;            // Empty looks for CalculiX beside the application and on PATH
+    std::filesystem::path solver;            // Empty looks beside the application and on PATH
     std::function<void(RunStage)> onStage;   // Called from the thread of the run
+    std::function<void(int done, int most)> onIteration; // The same, in a flow study
     std::atomic<bool>* cancel = nullptr;
 };
 
 /// True when CalculiX is installed where SPARK3D looks for it.
 [[nodiscard]] bool SolverIsInstalled();
+/// The same for OpenFOAM, which flow studies need.
+[[nodiscard]] bool FlowSolverIsInstalled();
 
 /// The element size that a study with elementSize 0 uses, in mm.
 [[nodiscard]] double AutomaticElementSize(const kernel::Shape& shape);
@@ -34,5 +37,7 @@ struct RunRequest {
 /// Takes seconds to minutes. A cancelled run fails with an empty error. Meshing cannot be
 /// interrupted, so cancelling takes effect after it.
 [[nodiscard]] kernel::Result<StudyResult> RunStudy(const RunRequest& request);
+/// The part of RunStudy for flow studies. It uses OpenFOAM.
+[[nodiscard]] kernel::Result<StudyResult> RunFlow(const RunRequest& request);
 
 } // namespace spark3d::simulation

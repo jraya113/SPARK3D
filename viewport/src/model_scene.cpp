@@ -37,10 +37,12 @@
 #include <vtkAppendPolyData.h>
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
+#include <vtkCellData.h>
 #include <vtkCleanPolyData.h>
 #include <vtkContourTriangulator.h>
 #include <vtkCutter.h>
 #include <vtkDoubleArray.h>
+#include <vtkFloatArray.h>
 #include <vtkLookupTable.h>
 #include <vtkMapper.h>
 #include <vtkMath.h>
@@ -51,9 +53,11 @@
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
+#include <vtkUnsignedCharArray.h>
 #include <vtkProperty.h>
 #include <vtkRenderStepsPass.h>
 #include <vtkRenderer.h>
+#include <vtkShaderProperty.h>
 #include <vtkSmartPointer.h>
 #include <vtkTranslucentPass.h>
 #include <vtkTriangle.h>
@@ -61,6 +65,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <locale>
+#include <sstream>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -222,6 +229,7 @@ struct ModelScene::Impl {
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
     std::unordered_set<std::string> hidden;
+    std::string replaced;
     std::unordered_map<std::string, gp_Trsf> shifted; // Where bodies are drawn, from their own place
     std::vector<BodyShift> exploded;
     LineActor trails; // Of the exploded view
@@ -231,6 +239,7 @@ struct ModelScene::Impl {
     std::vector<SketchGeometry> sketches;
     std::string openSketch;
     LineActor sketchLines;
+    vtkSmartPointer<vtkActor> painting; // Null without one
     LineActor gridLines;
     LineActor gridAxes;
     double gridSize = 0.0;
@@ -548,6 +557,15 @@ struct ModelScene::Impl {
         }
         if (entry.cutActor) {
             entry.cutActor->VisibilityOn();
+        }
+        if (bodyId == replaced) {
+            entry.shadedActor->VisibilityOff();
+            entry.edgeActor->VisibilityOn();
+            entry.edgeActor->GetProperty()->SetOpacity(0.35);
+            if (entry.cutActor) {
+                entry.cutActor->VisibilityOff();
+            }
+            return;
         }
         switch (displayMode) {
         case DisplayMode::ShadedWithEdges:
@@ -1067,6 +1085,19 @@ void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
     impl_->UpdateHighlightForSelection();
 }
 
+void ModelScene::SetReplacedBody(const std::string& bodyId) {
+    if (impl_->replaced == bodyId) {
+        return;
+    }
+    if (const auto it = impl_->bodies.find(impl_->replaced); it != impl_->bodies.end()) {
+        it->second.edgeActor->GetProperty()->SetOpacity(1.0);
+    }
+    impl_->replaced = bodyId;
+    for (auto& [id, entry] : impl_->bodies) {
+        impl_->ApplyDisplayMode(id, entry);
+    }
+}
+
 void ModelScene::SetExplodedView(const std::vector<BodyShift>& shifts) {
     impl_->exploded = shifts;
     SetBodyShifts({});
@@ -1356,6 +1387,108 @@ bool ModelScene::HasOverlay() const noexcept {
     return std::any_of(impl_->bodies.begin(), impl_->bodies.end(), [](const auto& body) {
         return body.second.hasOverlay;
     });
+}
+
+namespace {
+
+/// Colors each pixel by the direction in which its surface reflects the view.
+std::string StripeShader(double count, bool upright) {
+    std::ostringstream code;
+    code.imbue(std::locale::classic());
+    code << "//VTK::Light::Impl\n"
+            "  vec3 stripeRay = cameraParallel != 0 ? vec3(0.0, 0.0, -1.0) : normalize(vertexVC.xyz);\n"
+            "  vec3 stripeOut = reflect(stripeRay, normalize(normalVCVSOutput));\n"
+         << "  float stripeAt = asin(clamp(stripeOut." << (upright ? 'x' : 'y') << ", -1.0, 1.0)) / 3.14159265 * " << std::fixed
+         << count << ";\n"
+         // The edge of a stripe is as wide as a pixel, so that it is neither blurred nor jagged.
+         << "  float stripeWave = abs(fract(stripeAt) - 0.5) - 0.25;\n"
+            "  float stripeEdge = max(fwidth(stripeAt), 1.0e-5);\n"
+            "  float stripe = clamp(stripeWave / stripeEdge + 0.5, 0.0, 1.0);\n"
+            "  gl_FragData[0].rgb = mix(vec3(0.06), vec3(0.96), stripe);\n";
+    return code.str();
+}
+
+} // namespace
+
+void ModelScene::SetPainting(const std::optional<Painting>& painting) {
+    if (impl_->painting) {
+        impl_->renderer->RemoveActor(impl_->painting);
+        impl_->painting = nullptr;
+    }
+    if (!painting || painting->triangles.empty()) {
+        return;
+    }
+    const std::size_t count = painting->points.size();
+    const bool isSmooth = painting->normals.size() == count;
+    const bool hasStripes = painting->stripes > 0.0 && isSmooth;
+    const bool byPoint = painting->pointColors.size() == count;
+    if (!hasStripes && !byPoint && painting->colors.size() != painting->triangles.size()) {
+        return;
+    }
+    vtkNew<vtkPoints> points;
+    points->SetNumberOfPoints(static_cast<vtkIdType>(painting->points.size()));
+    for (std::size_t i = 0; i < painting->points.size(); ++i) {
+        points->SetPoint(static_cast<vtkIdType>(i), painting->points[i].data());
+    }
+    vtkNew<vtkCellArray> cells;
+    vtkNew<vtkUnsignedCharArray> colors;
+    colors->SetNumberOfComponents(3);
+    for (std::size_t i = 0; i < painting->triangles.size(); ++i) {
+        cells->InsertNextCell(3);
+        for (const auto corner : painting->triangles[i]) {
+            cells->InsertCellPoint(static_cast<vtkIdType>(corner));
+        }
+        if (!hasStripes && !byPoint) {
+            colors->InsertNextTypedTuple(painting->colors[i].data());
+        }
+    }
+    vtkNew<vtkPolyData> data;
+    data->SetPoints(points);
+    data->SetPolys(cells);
+    if (isSmooth) {
+        vtkNew<vtkFloatArray> normals;
+        normals->SetNumberOfComponents(3);
+        for (const auto& normal : painting->normals) {
+            normals->InsertNextTypedTuple(normal.data());
+        }
+        data->GetPointData()->SetNormals(normals);
+    }
+    vtkNew<vtkPolyDataMapper> mapper;
+    mapper->SetInputData(data);
+    if (hasStripes) {
+        mapper->ScalarVisibilityOff();
+    } else if (byPoint) {
+        for (const auto& color : painting->pointColors) {
+            colors->InsertNextTypedTuple(color.data());
+        }
+        data->GetPointData()->SetScalars(colors);
+        mapper->SetScalarModeToUsePointData();
+    } else {
+        data->GetCellData()->SetScalars(colors);
+        mapper->SetScalarModeToUseCellData();
+    }
+    // Above the surface of the body, and below its edges and the selection
+    mapper->SetResolveCoincidentTopologyToPolygonOffset();
+    mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-0.5, -0.5);
+    impl_->painting = vtkSmartPointer<vtkActor>::New();
+    impl_->painting->SetMapper(mapper);
+    impl_->painting->PickableOff();
+    if (isSmooth) {
+        impl_->painting->GetProperty()->SetInterpolationToPhong();
+    } else {
+        impl_->painting->GetProperty()->SetInterpolationToFlat();
+    }
+    impl_->painting->GetProperty()->SetAmbient(0.6);
+    impl_->painting->GetProperty()->SetDiffuse(0.45);
+    if (hasStripes) {
+        impl_->painting->GetShaderProperty()->AddFragmentShaderReplacement(
+            "//VTK::Light::Impl", true, StripeShader(painting->stripes, painting->uprightStripes), false);
+    }
+    impl_->renderer->AddActor(impl_->painting);
+}
+
+bool ModelScene::HasPainting() const noexcept {
+    return impl_->painting != nullptr;
 }
 
 CameraState ModelScene::Camera() const {

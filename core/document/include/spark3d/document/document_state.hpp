@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/animation.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/design_rules.hpp"
 #include "spark3d/document/document_types.hpp"
@@ -22,6 +23,7 @@ struct DocumentState {
     std::map<std::string, double> bodyVolumes;
     ConfigurationTable configurations;
     std::vector<DesignRule> rules;
+    Animation animation;
     /// Settings that the document keeps for the user interface, such as the material.
     std::map<std::string, std::string> properties;
 };

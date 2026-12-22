@@ -1,6 +1,7 @@
 #include "spark3d/document/document_file.hpp"
 
 #include "spark3d/document/component.hpp"
+#include "spark3d/generators/library.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -99,7 +100,23 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Gusset, "Gusset"},
     NamedValue{FeatureType::Pipe, "Pipe"},
     NamedValue{FeatureType::Harness, "Harness"},
+    NamedValue{FeatureType::MoldSplit, "MoldSplit"},
     NamedValue{FeatureType::Constraint, "Constraint"},
+    NamedValue{FeatureType::SheetMetalContour, "SheetMetalContour"},
+    NamedValue{FeatureType::SheetMetalFold, "SheetMetalFold"},
+    NamedValue{FeatureType::SheetMetalRip, "SheetMetalRip"},
+    NamedValue{FeatureType::SheetMetalCorner, "SheetMetalCorner"},
+    NamedValue{FeatureType::SheetMetalConvert, "SheetMetalConvert"},
+    NamedValue{FeatureType::SheetMetalUnfold, "SheetMetalUnfold"},
+    NamedValue{FeatureType::SheetMetalRefold, "SheetMetalRefold"},
+    NamedValue{FeatureType::SheetMetalPunch, "SheetMetalPunch"},
+    NamedValue{FeatureType::SheetMetalRoll, "SheetMetalRoll"},
+    NamedValue{FeatureType::SheetMetalLoft, "SheetMetalLoft"},
+    NamedValue{FeatureType::Freeform, "Freeform"},
+    NamedValue{FeatureType::OffsetSurface, "OffsetSurface"},
+    NamedValue{FeatureType::RuledSurface, "RuledSurface"},
+    NamedValue{FeatureType::ExtendEdges, "ExtendEdges"},
+    NamedValue{FeatureType::ReplaceFace, "ReplaceFace"},
     NamedValue{FeatureType::RocketNose, "RocketNose"},
     NamedValue{FeatureType::RocketTube, "RocketTube"},
     NamedValue{FeatureType::RocketTransition, "RocketTransition"},
@@ -226,6 +243,27 @@ json ToJson(const SketchData& sketch) {
     return j;
 }
 
+json ToJson(const freeform::Cage& cage) {
+    json points = json::array();
+    for (const auto& p : cage.points) {
+        points.push_back(json::array({Finite(p.x), Finite(p.y), Finite(p.z)}));
+    }
+    return {{"points", points}, {"faces", cage.faces}, {"creases", cage.creases}};
+}
+
+freeform::Cage CageFrom(const json& j) {
+    freeform::Cage cage;
+    for (const auto& p : j.at("points")) {
+        cage.points.push_back({p.at(0).get<double>(), p.at(1).get<double>(), p.at(2).get<double>()});
+    }
+    cage.faces = j.at("faces").get<std::vector<std::vector<int>>>();
+    for (const auto& c : j.value("creases", json::array())) {
+        cage.creases.push_back(freeform::EdgeOf(c.at(0).get<int>(), c.at(1).get<int>()));
+    }
+    std::sort(cage.creases.begin(), cage.creases.end());
+    return cage;
+}
+
 SketchData SketchFrom(const json& j) {
     SketchData sketch;
     sketch.nextId = j.at("nextId").get<int>();
@@ -314,6 +352,9 @@ json ToJson(const FeatureNode& f) {
     if (!f.componentFile.empty()) {
         j["component"] = f.componentFile;
     }
+    if (f.cage) {
+        j["cage"] = ToJson(*f.cage);
+    }
     if (f.sketch) {
         j["sketch"] = ToJson(*f.sketch);
     }
@@ -353,6 +394,9 @@ FeatureNode FeatureFrom(const json& j) {
         f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
     }
     f.componentFile = j.value("component", std::string());
+    if (const auto cage = j.find("cage"); cage != j.end()) {
+        f.cage = std::make_shared<const freeform::Cage>(CageFrom(*cage));
+    }
     if (const auto sketch = j.find("sketch"); sketch != j.end()) {
         f.sketch = std::make_shared<const SketchData>(SketchFrom(*sketch));
     }
@@ -394,6 +438,9 @@ kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
         }
         for (const auto& rule : state.rules) {
             j["rules"].push_back({{"name", rule.name}, {"text", rule.text}, {"enabled", rule.enabled}});
+        }
+        for (const auto& action : state.animation.actions) {
+            j["animation"].push_back({{"kind", static_cast<int>(action.kind)}, {"target", action.target}, {"from", action.from}, {"to", action.to}, {"start", action.start}, {"end", action.end}, {"smooth", action.smooth}});
         }
         j["properties"] = state.properties;
         return Out::Success(j.dump(1));
@@ -452,6 +499,17 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
                                        rule.at("enabled").get<bool>()});
             }
         }
+        if (const auto actions = j.find("animation"); actions != j.end()) {
+            for (const auto& action : *actions) {
+                const int kind = action.at("kind").get<int>();
+                if (kind < 0 || kind > static_cast<int>(AnimationAction::Kind::ExplodeView)) {
+                    continue; // From a newer version
+                }
+                state.animation.actions.push_back({static_cast<AnimationAction::Kind>(kind), action.at("target").get<std::string>(),
+                                                   action.at("from").get<double>(), action.at("to").get<double>(), action.at("start").get<double>(),
+                                                   action.at("end").get<double>(), action.at("smooth").get<bool>()});
+            }
+        }
         state.properties = j.at("properties").get<std::map<std::string, std::string>>();
         return Out::Success(std::move(state));
     } catch (const std::exception& ex) {
@@ -484,12 +542,25 @@ kernel::Result<SketchData> ParseSketch(std::string_view text) {
     }
 }
 
+std::string SerializeCage(const freeform::Cage& cage) {
+    return ToJson(cage).dump();
+}
+
+kernel::Result<freeform::Cage> ParseCage(std::string_view text) {
+    using Out = kernel::Result<freeform::Cage>;
+    try {
+        return Out::Success(CageFrom(json::parse(text)));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("The form is damaged: ") + ex.what());
+    }
+}
+
 kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesystem::path& path) {
     using Out = kernel::Result<bool>;
     DocumentState written = state;
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : written.features) {
-        if (!f.componentFile.empty()) {
+        if (!f.componentFile.empty() && !generators::IsLibraryKey(f.componentFile)) {
             // Parts next to the assembly can move to another folder or computer together with it.
             std::error_code failed;
             const auto relative = std::filesystem::proximate(ComponentPath(f.componentFile), folder, failed);
@@ -541,7 +612,9 @@ kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, Co
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : state.value.features) {
         if (f.type == FeatureType::Component) {
-            f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
+            if (!generators::IsLibraryKey(f.componentFile)) {
+                f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
+            }
             f.component = (library ? *library : own).Load(f.componentFile);
         }
     }

@@ -1,0 +1,216 @@
+#pragma once
+
+#include "render_settings.hpp"
+#include "spark3d/document/command_session.hpp"
+
+#include <QWidget>
+
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <memory>
+#include <set>
+#include <thread>
+#include <vector>
+
+class QCheckBox;
+class QComboBox;
+class QDoubleSpinBox;
+class QFormLayout;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QProgressBar;
+class QPushButton;
+class QSlider;
+class QSpinBox;
+class QStackedWidget;
+class QTimer;
+
+namespace spark3d::ui::desktop {
+
+class RenderCanvas;
+
+/// The Render tab: a photorealistic picture of the model that keeps improving, and beside it the
+/// panels with the materials, the light, the background, the camera and the finished picture.
+class RenderPage final : public QWidget {
+    Q_OBJECT
+
+public:
+    enum class Panel { Materials, Lighting, Background, Camera, Picture };
+
+    RenderPage(const document::ICommandSession& session, QWidget* parent);
+    ~RenderPage() override;
+
+    /// Starts and stops the work on the picture. It only runs while the page is shown.
+    void SetActive(bool active);
+    /// Takes over the bodies of the document, and the finish that they have in the 3D view.
+    void SyncDocument(const std::string& appearanceId);
+    /// Starts from this view.
+    void TakeCamera(const viewport::CameraState& camera);
+    void ShowPanel(Panel panel);
+
+    [[nodiscard]] const RenderSettings& Settings() const noexcept { return settings_; }
+    /// Replaces everything, as when a document is opened. Cannot be undone.
+    void Reset(const RenderSettings& settings);
+    /// Changes the settings so that Undo can bring back the old ones. Changes with the same `kind`
+    /// that follow each other quickly count as one.
+    void Change(const RenderSettings& settings, const QString& kind);
+    bool Undo();
+    bool Redo();
+
+    [[nodiscard]] RenderCanvas& Canvas() { return *canvas_; }
+    void FitAll();
+    /// Looks at the model from a corner.
+    void ShowCorner();
+    void OpenPhoto();
+    /// Uses a file with surroundings as the light. False when it cannot be read.
+    bool UsePhoto(const QString& file);
+    /// Adds a folder with pictures of a surface to the materials and applies it. False when that fails.
+    bool UseMaterialFolder(const QString& folder);
+
+    /// Makes the finished picture and saves it. The page shows the progress and can cancel.
+    void SavePicture(const QString& file);
+    [[nodiscard]] bool IsSaving() const noexcept { return saver_ != nullptr; }
+    void CancelSaving();
+
+    /// What gets the next material: a body, one of its faces, or everything when both are empty.
+    void Select(const std::string& bodyId, const std::string& faceId);
+    void ApplyMaterial(const std::string& materialId);
+
+    /// How many passes the shown picture has.
+    [[nodiscard]] int PassesShown() const noexcept { return passesShown_; }
+
+signals:
+    void Message(const QString& text);
+    void Refused(const QString& reason);
+    void SettingsChanged();
+    void Saved(const QString& file);
+
+protected:
+    void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
+
+private:
+    struct Body {
+        std::string id;
+        QString name;
+        kernel::Shape shape;
+        kernel::BoundingBox bounds;
+        std::shared_ptr<const render::Mesh> mesh;
+        std::vector<std::string> faces; // IDs, by the index in the shape
+    };
+    struct Finished {
+        QImage image;
+        int passes = 0;
+    };
+
+    [[nodiscard]] QWidget* BuildMaterials();
+    [[nodiscard]] QWidget* BuildLighting();
+    [[nodiscard]] QWidget* BuildBackground();
+    [[nodiscard]] QWidget* BuildCamera();
+    [[nodiscard]] QWidget* BuildPicture();
+    void FillMaterialList();
+    void ShowSettings();
+    /// Changes one setting from an input.
+    template <typename Edit>
+    void Set(const QString& kind, const Edit& edit);
+
+    [[nodiscard]] render::Material MaterialOf(const std::string& id);
+    [[nodiscard]] std::shared_ptr<const render::PreparedScene> Prepare();
+    [[nodiscard]] kernel::BoundingBox Bounds() const;
+    [[nodiscard]] render::Camera CurrentCamera() const;
+    /// The scene or the camera is another one now.
+    void Restart(bool sceneChanged, bool quick);
+    void WaitForSnapshot();
+    void Poll();
+    void FinishSaving();
+    void OnClicked(double x, double y);
+    void MarkSelection();
+    [[nodiscard]] QString NameOfSelection() const;
+    [[nodiscard]] std::string MaterialOfSelection() const;
+    void StartThumbnails();
+    void ShowThumbnail(const QString& id, const QImage& image);
+
+    const document::ICommandSession& session_;
+    std::vector<Body> bodies_;
+    std::string appearance_;
+    bool framed_ = false; // The camera was aimed at bodies
+    bool active_ = false;
+    bool paused_ = false; // Goes on when the page is shown again
+
+    RenderSettings settings_;
+    std::vector<RenderSettings> undo_;
+    std::vector<RenderSettings> redo_;
+    QString lastKind_;
+    std::chrono::steady_clock::time_point lastChange_;
+    std::map<std::string, render::Material> folders_; // Loaded ones
+    std::set<std::string> missing_;                   // Reported once
+    QString photoFile_;
+    std::shared_ptr<const render::Image> photo_;
+
+    std::string selectedBody_;
+    std::string selectedFace_;
+
+    render::Renderer renderer_;
+    std::shared_ptr<const render::PreparedScene> prepared_;
+    std::future<Finished> snapshot_; // Runs on another thread, because it takes a moment
+    int nextSnapshot_ = 1;
+    int passesShown_ = 0;
+    bool quick_ = false;
+    bool waiting_ = false; // The camera has moved on since the quick picture was started
+    bool waitingForScene_ = false;
+    QTimer* poll_ = nullptr;
+    QTimer* settle_ = nullptr; // Ends the quick picture once the camera rests
+
+    std::unique_ptr<render::Renderer> saver_;
+    QString saveFile_;
+    std::future<QString> writing_; // The reason when the file could not be written
+
+    std::thread thumbnails_;
+    std::atomic<bool> stopThumbnails_{false};
+
+    bool filling_ = false; // The inputs take over the settings, not the other way round
+    RenderCanvas* canvas_ = nullptr;
+    QLabel* progressLabel_ = nullptr;
+    QStackedWidget* panels_ = nullptr;
+    QLabel* panelTitle_ = nullptr;
+
+    QLabel* selectionLabel_ = nullptr;
+    QCheckBox* singleFaces_ = nullptr;
+    QLineEdit* search_ = nullptr;
+    QComboBox* group_ = nullptr;
+    QListWidget* materials_ = nullptr;
+    QDoubleSpinBox* pictureWidth_ = nullptr;
+
+    QComboBox* lighting_ = nullptr;
+    QLabel* photoLabel_ = nullptr;
+    QSlider* turn_ = nullptr;
+    QSlider* brightness_ = nullptr;
+    QSlider* sunHeight_ = nullptr;
+    QCheckBox* follow_ = nullptr;
+
+    QComboBox* ground_ = nullptr;
+    QComboBox* groundMaterial_ = nullptr;
+    QComboBox* backdrop_ = nullptr;
+    QPushButton* topColor_ = nullptr;
+    QPushButton* bottomColor_ = nullptr;
+
+    QDoubleSpinBox* viewAngle_ = nullptr;
+    QCheckBox* parallel_ = nullptr;
+    QComboBox* aperture_ = nullptr;
+    QSlider* exposure_ = nullptr;
+    QComboBox* tone_ = nullptr;
+    QDoubleSpinBox* edges_ = nullptr;
+
+    QComboBox* size_ = nullptr;
+    QSpinBox* width_ = nullptr;
+    QSpinBox* height_ = nullptr;
+    QComboBox* quality_ = nullptr;
+    QCheckBox* smooth_ = nullptr;
+    QPushButton* save_ = nullptr;
+    QPushButton* cancel_ = nullptr;
+    QProgressBar* saveProgress_ = nullptr;
+};
+
+} // namespace spark3d::ui::desktop

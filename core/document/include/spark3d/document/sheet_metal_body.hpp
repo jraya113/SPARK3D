@@ -3,28 +3,21 @@
 #include "spark3d/document/document_types.hpp"
 #include "spark3d/sheetmetal/sheetmetal_types.hpp"
 
-#include <string>
+#include <optional>
 #include <string_view>
 #include <vector>
 
 namespace spark3d::document {
 
-/// The sheet metal definition of a body, read from its feature history.
-struct SheetMetalBody {
-    std::string bodyId;
-    double widthMm = 0.0;
-    double lengthMm = 0.0;
-    kernel::Vec3 origin{};
-    sheetmetal::SheetMetalRule rule{};
-    std::vector<sheetmetal::FlangeSpec> flanges;
-    /// Name of the first other feature that changed the body's shape, such as a hole. A flat
-    /// pattern would leave it out. Empty when there is none.
-    std::string otherFeature;
-    bool wasMoved = false; // By an assembly constraint
-};
+class ICommandSession;
 
-/// Fails when `bodyId` does not start with a sheet metal face.
-[[nodiscard]] kernel::Result<SheetMetalBody> DescribeSheetMetalBody(
+/// The sheet metal rule that a body was made with, also after it was split, moved or mirrored.
+/// Nothing when it was not made as sheet metal, such as an imported part.
+[[nodiscard]] std::optional<sheetmetal::SheetMetalRule> FindSheetMetalRule(
     const std::vector<FeatureNode>& features, std::string_view bodyId);
+
+/// Unfolds a body. Each bend has the name of the feature that made it.
+[[nodiscard]] kernel::Result<sheetmetal::FlatPattern> FlatPatternOf(
+    const ICommandSession& session, std::string_view bodyId);
 
 } // namespace spark3d::document

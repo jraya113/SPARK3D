@@ -367,6 +367,10 @@ private:
                 deck_.totalHeat += load.magnitude;
                 break;
             case LoadKind::Convection: AddConvection(load, faces); break;
+            case LoadKind::Wind:
+            case LoadKind::FlowSpeed:
+            case LoadKind::FlowVolume:
+            case LoadKind::FlowPressure: break; // Only for flow studies, which have no deck
             case LoadKind::HeatSource: {
                 const double volume = Volume(mesh_);
                 ForEachPoint(mesh_, [&](const VolumePoint& p) {
@@ -567,6 +571,7 @@ private:
         case StudyKind::Buckling: out_ << "*BUCKLE\n" << study_.modes << ", 1.0e-3\n"; break;
         case StudyKind::Heat: out_ << "*HEAT TRANSFER, STEADY STATE\n"; break;
         case StudyKind::HeatStress: out_ << "*UNCOUPLED TEMPERATURE-DISPLACEMENT, STEADY STATE\n"; break;
+        case StudyKind::Flow: break; // OpenFOAM solves it.
         }
         if (study_.kind == StudyKind::Stress || study_.kind == StudyKind::HeatStress) {
             WriteBoundaries();
@@ -613,6 +618,7 @@ private:
         case StudyKind::Buckling: out_ << "*NODE FILE\nU\n"; break;
         case StudyKind::Heat: out_ << "*NODE FILE\nNT\n*EL FILE\nHFL\n"; break;
         case StudyKind::HeatStress: out_ << "*NODE FILE\nU, NT, RF\n*EL FILE\nS, HFL\n"; break;
+        case StudyKind::Flow: break;
         }
         out_ << "*END STEP\n";
     }

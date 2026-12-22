@@ -2,6 +2,7 @@
 
 #include "spark3d/assembly/constraint_types.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/freeform/cage.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <map>
@@ -82,10 +83,27 @@ enum class FeatureType {
     Gusset,
     Pipe,    // Pipes with elbows and flanges, or a bent tube, along lines or edges
     Harness, // A bundle of wires along lines or edges
+    MoldSplit, // The two halves of a mold around a body
     /// Holds a face or edge of one component, `targetFaceId` on targetBodyId, to one of another
     /// component or body, `toolFaceId` on toolBodyId. Both may name an edge. The document moves the
-    /// components so that all constraints hold together.
+    /// components so that all constraints hold together. The kinds that link joints have the joints
+    /// in referenceFeatureIds and no faces.
     Constraint,
+    SheetMetalContour,
+    SheetMetalFold,
+    SheetMetalRip,
+    SheetMetalCorner,
+    SheetMetalConvert,
+    SheetMetalUnfold,
+    SheetMetalRefold,
+    SheetMetalPunch,
+    SheetMetalRoll,
+    SheetMetalLoft,
+    Freeform, // A smooth body, or a sheet, that a cage of points pulls into shape
+    OffsetSurface,
+    RuledSurface,
+    ExtendEdges, // Of a surface body, while ExtendSurface makes a new one from a flat face
+    ReplaceFace, // toolBodyId is the surface that shapes the new face
     // Parts of a model rocket. All but the nose name the body that they join as toolBodyId.
     RocketNose,
     RocketTube,
@@ -114,6 +132,7 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
+enum class RuledKind { Normal, Tangent, AlongAxis }; // Which way a RuledSurface leaves its edges
 enum class GearsMade { Both, First, Second };
 enum class FinOutline { Trapezoid, Elliptical };
 enum class RocketLoadKind { Parachute, Electronics, Ballast, Other };
@@ -162,10 +181,13 @@ struct FeatureNode {
     std::string error;       // Why the last rebuild had to leave this feature out
     /// OCCT BREP text of an ImportedBody. Shared, so that undo steps do not copy it.
     std::shared_ptr<const std::string> importedBrep;
+    /// The points of a Freeform body, where they are in the model.
+    std::shared_ptr<const freeform::Cage> cage;
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
     /// The file of a Component, absolute and with "/". A saved document holds it relative to its own
-    /// folder. `component` is what was read from it, and `plane` is where its origin lies.
+    /// folder. A standard part has a key of generators::LibraryKey here instead. `component` is what
+    /// was read or built from it, and `plane` is where its origin lies.
     std::string componentFile;
     std::shared_ptr<const ComponentPart> component;
 };

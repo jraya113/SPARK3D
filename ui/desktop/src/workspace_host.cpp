@@ -93,6 +93,7 @@ void DesktopWorkspace::SetAppearance(const std::string& presetId) {
         viewport_->ApplyAppearancePreset(presetId);
     }
     UpdateDocumentTitle();
+    RefreshRender();
 }
 
 // --- The drawing sheet ---

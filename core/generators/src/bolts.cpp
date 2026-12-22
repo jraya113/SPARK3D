@@ -1,8 +1,11 @@
 #include "spark3d/generators/bolts.hpp"
 
+#include "library_tables.hpp"
+#include "part_shapes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/outline_solids.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <numbers>
@@ -16,41 +19,64 @@ using kernel::KernelAdapter;
 using kernel::Result;
 using kernel::Shape;
 using kernel::Vec2;
-using Made = Result<Shape>;
+using parts::ChamferedHexagon;
+using parts::Combine;
+using parts::Hexagon;
+using parts::Made;
 
-/// A hexagonal prism from Z = `from` upwards.
-Made Hexagon(double acrossFlats, double from, double height) {
-    std::vector<Vec2> corners;
-    for (int i = 0; i < 6; ++i) {
-        const double angle = std::numbers::pi / 3.0 * i;
-        const double radius = acrossFlats / std::sqrt(3.0);
-        corners.push_back({radius * std::cos(angle), radius * std::sin(angle)});
-    }
-    const auto face = KernelAdapter::MakePolygonFace(corners, {{0.0, 0.0, from}, {0, 0, 1}, {1, 0, 0}});
-    return face ? KernelAdapter::Extrude(face.value, {0, 0, 1}, height) : face;
+constexpr double kInch = 25.4;
+
+/// The row of the library for a coarse inch thread, or for a part that goes on it.
+const LibrarySize& InchRow(const char* family, double diameter, bool threaded) {
+    const auto& sizes = FindLibraryFamily(family)->sizes;
+    return *std::find_if(sizes.begin(), sizes.end(), [&](const auto& size) {
+        return std::abs(size.values.front() - diameter) < 1.0e-6 && (!threaded || size.name.ends_with("UNC"));
+    });
 }
 
-Made Combine(const Made& a, const Made& b, BooleanOp op) {
-    return !a || !b ? (a ? b : a) : KernelAdapter::Boolean(a.value, b.value, op);
+BoltSize InchSize(double inches, double clearance) {
+    const double d = inches * kInch;
+    // Behind the diameter and the pitch come the numbers of each table.
+    const auto& hex = InchRow("asme-b18.2.1-hex", d, true).values;
+    const auto& nut = InchRow("asme-b18.2.2-hex", d, true).values;
+    const auto& washer = InchRow("asme-b18.21.1-sae", d, false).values;
+    const auto& socket = InchRow("asme-b18.3-socket", d, true).values;
+    const auto& flat = InchRow("asme-b18.3-flat", d, true).values;
+    BoltSize size;
+    size.diameter = d;
+    size.pitch = hex[1];
+    size.clearance = clearance * kInch;
+    size.hexWidth = hex[2];
+    size.hexHeight = hex[3];
+    size.nutHeight = nut[3];
+    size.nutWidth = nut[2];
+    size.washerInner = washer[1];
+    size.washerOuter = washer[2];
+    size.washerThickness = washer[3];
+    size.socketDiameter = socket[2];
+    size.socketKey = socket[4];
+    size.sinkDiameter = flat[2];
+    size.sinkKey = flat[3];
+    size.sinkAngle = 82.0;
+    size.inch = true;
+    return size;
 }
 
-/// A hexagon whose corners are turned off at 30 degrees, at the top and with `bothEnds` below too.
-Made ChamferedHexagon(double acrossFlats, double height, bool bothEnds) {
-    const double flat = 0.475 * acrossFlats;
-    const double wide = 0.6 * acrossFlats; // Beyond the corners
-    const double drop = (wide - flat) * std::tan(std::numbers::pi / 6.0);
-    std::vector<Vec2> outline{{0.0, 0.0}, {bothEnds ? flat : wide, 0.0}};
-    if (bothEnds) {
-        outline.push_back({wide, drop});
+std::vector<BoltSize> WithInchSizes(std::vector<BoltSize> sizes) {
+    // Diameter and clearance hole. The standard has no hole for 9/16.
+    static constexpr std::array<std::array<double, 2>, 9> kInchSizes{{{0.25, 0.281}, {0.3125, 0.344}, {0.375, 0.406},
+                                                                      {0.4375, 0.469}, {0.5, 0.562}, {0.625, 0.688},
+                                                                      {0.75, 0.812}, {0.875, 0.938}, {1.0, 1.094}}};
+    for (const auto& [diameter, clearance] : kInchSizes) {
+        sizes.push_back(InchSize(diameter, clearance));
     }
-    outline.insert(outline.end(), {{wide, height - drop}, {flat, height}, {0.0, height}});
-    return Combine(Hexagon(acrossFlats, 0.0, height), kernel::TurnPolygon(outline), BooleanOp::Common);
+    return sizes;
 }
 
 } // namespace
 
 const std::vector<BoltSize>& BoltSizes() {
-    static const std::vector<BoltSize> kSizes{
+    static const std::vector<BoltSize> kSizes = WithInchSizes({
         {3, 0.5, 3.4, 5.5, 2, 2.4, 3.2, 7, 0.5, 5.5, 2.5, 6.72, 2},
         {4, 0.7, 4.5, 7, 2.8, 3.2, 4.3, 9, 0.8, 7, 3, 8.96, 2.5},
         {5, 0.8, 5.5, 8, 3.5, 4.7, 5.3, 10, 1, 8.5, 4, 11.2, 3},
@@ -63,7 +89,7 @@ const std::vector<BoltSize>& BoltSizes() {
         {20, 2.5, 22, 30, 12.5, 18, 21, 37, 3, 30, 17, 40.32, 12},
         {24, 3, 26, 36, 15, 21.5, 25, 44, 4, 36, 19, 0, 0},
         {30, 3.5, 33, 46, 18.7, 25.6, 31, 56, 4, 45, 22, 0, 0},
-    };
+    });
     return kSizes;
 }
 
@@ -76,7 +102,26 @@ const BoltSize* FindBoltSize(double diameter) {
     return nullptr;
 }
 
-double StandardBoltLength(double atLeast) {
+std::string BoltThreadName(const BoltSize& size) {
+    if (size.inch) {
+        return InchRow("asme-b18.2.1-hex", size.diameter, true).name;
+    }
+    return "M" + BoltLengthText(size, size.diameter);
+}
+
+std::string BoltLengthText(const BoltSize& size, double length) {
+    if (size.inch) {
+        return LibraryLengthText(*FindLibraryFamily("asme-b18.2.1-hex"), length / kInch);
+    }
+    const auto tenths = std::lround(length * 10.0);
+    return std::to_string(tenths / 10) + (tenths % 10 == 0 ? "" : "." + std::to_string(std::abs(tenths % 10)));
+}
+
+double StandardBoltLength(const BoltSize& size, double atLeast) {
+    if (size.inch) {
+        const auto usual = tables::UsualLengths(std::max(0.5, atLeast / kInch), 12.0, true);
+        return usual.empty() ? 0.0 : usual.front() * kInch;
+    }
     static constexpr std::array kLengths{6,  8,  10, 12, 16, 20, 25,  30,  35,  40,  45,  50,  55,  60,  65,  70,
                                          80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200, 220, 240, 260, 280, 300};
     for (const int length : kLengths) {
@@ -98,12 +143,13 @@ Result<Shape> MakeBolt(const BoltSize& size, BoltHead head, double length) {
         if (size.sinkKey <= 0.0) {
             return Made::Failure("There is no standard countersunk screw in this size");
         }
-        const double rim = 0.04 * size.diameter; // The edge of the head is not sharp.
+        const double rim = SinkRim(size);
         const double wide = 0.5 * size.sinkDiameter;
-        if (length <= wide - radius + rim + 2.0 * tip) {
+        const double cone = (wide - radius) / std::tan(0.5 * size.sinkAngle * std::numbers::pi / 180.0);
+        if (length <= cone + rim + 2.0 * tip) {
             return Made::Failure("The bolt is too short for its head");
         }
-        shank.insert(shank.end(), {{radius, radius - wide - rim}, {wide, -rim}, {wide, 0.0}, {0.0, 0.0}});
+        shank.insert(shank.end(), {{radius, -cone - rim}, {wide, -rim}, {wide, 0.0}, {0.0, 0.0}});
         return Combine(kernel::TurnPolygon(shank), Hexagon(size.sinkKey, -0.35 * size.diameter, size.diameter),
                        BooleanOp::Cut);
     }
@@ -121,7 +167,7 @@ Result<Shape> MakeBolt(const BoltSize& size, BoltHead head, double length) {
 }
 
 Result<Shape> MakeNut(const BoltSize& size) {
-    return Combine(ChamferedHexagon(size.hexWidth, size.nutHeight, true),
+    return Combine(ChamferedHexagon(size.nutWidth > 0.0 ? size.nutWidth : size.hexWidth, size.nutHeight, true),
                    KernelAdapter::MakeCylinder(0.5 * size.diameter, size.nutHeight + 2.0, {{0, 0, -1.0}, {0, 0, 1}}),
                    BooleanOp::Cut);
 }
@@ -135,9 +181,15 @@ Result<Shape> MakeWasher(const BoltSize& size) {
 
 BoltStrength StrengthOf(const BoltSize& size, BoltClass grade) {
     BoltStrength out;
-    out.stressArea = 0.25 * std::numbers::pi * std::pow(size.diameter - 0.9382 * size.pitch, 2.0);
-    // Proof stress in MPa. Class 8.8 is a little stronger above M16.
-    const double proof = grade == BoltClass::C12_9 ? 970.0
+    out.stressArea = 0.25 * std::numbers::pi * std::pow(size.diameter - (size.inch ? 0.9743 : 0.9382) * size.pitch, 2.0);
+    // Proof stress in MPa. Class 8.8 is a little stronger above M16. Those of inch screws are 85, 120, and
+    // 140 or 135 ksi, for sizes up to 1 inch.
+    constexpr double kKsi = 6.894757;
+    const double inchProof = grade == BoltClass::C12_9   ? (size.diameter > 0.5 * kInch + 1.0e-6 ? 135.0 : 140.0)
+                             : grade == BoltClass::C10_9 ? 120.0
+                                                         : 85.0;
+    const double proof = size.inch ? inchProof * kKsi
+                         : grade == BoltClass::C12_9 ? 970.0
                          : grade == BoltClass::C10_9 ? 830.0
                          : size.diameter > 16.0 ? 600.0
                                                 : 580.0;

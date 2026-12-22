@@ -1,48 +1,13 @@
 #include "spark3d/process/dwg_converter.hpp"
 
 #include "spark3d/process/process_runner.hpp"
+#include "spark3d/process/temporary_folder.hpp"
 
-#include <random>
 #include <system_error>
 
 namespace spark3d::process {
 
 namespace fs = std::filesystem;
-
-namespace {
-
-/// A new, empty folder that is deleted with everything in it.
-class TemporaryFolder {
-public:
-    TemporaryFolder() {
-        std::error_code ec;
-        const fs::path root = fs::temp_directory_path(ec);
-        std::random_device random;
-        for (int attempt = 0; !ec && attempt < 100; ++attempt) {
-            const fs::path candidate = root / ("spark3d_dwg_" + std::to_string(random()));
-            if (fs::create_directory(candidate, ec)) {
-                path_ = candidate;
-                return;
-            }
-        }
-    }
-    ~TemporaryFolder() {
-        if (!path_.empty()) {
-            std::error_code ec;
-            fs::remove_all(path_, ec);
-        }
-    }
-    TemporaryFolder(const TemporaryFolder&) = delete;
-    TemporaryFolder& operator=(const TemporaryFolder&) = delete;
-
-    /// Empty when the folder could not be created.
-    [[nodiscard]] const fs::path& Path() const { return path_; }
-
-private:
-    fs::path path_;
-};
-
-} // namespace
 
 std::string RunDwg2Dxf(const fs::path& program,
                        const fs::path& input,
@@ -52,7 +17,7 @@ std::string RunDwg2Dxf(const fs::path& program,
     if (!fs::is_regular_file(input, ec)) {
         return "the input file was not found";
     }
-    const TemporaryFolder folder;
+    const TemporaryFolder folder("spark3d_dwg_");
     if (folder.Path().empty()) {
         return "no temporary folder could be created";
     }

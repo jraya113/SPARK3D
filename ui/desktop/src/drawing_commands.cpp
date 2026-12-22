@@ -1,10 +1,10 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
-#include "file_path.hpp"
 #include "parameter_dialog.hpp"
-#include "spark3d/document/bill_of_materials.hpp"
+#include "picked_file.hpp"
 #include "sheet_painter.hpp"
+#include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/template.hpp"
@@ -188,7 +188,7 @@ void DesktopWorkspace::PlaceDrawingCanvas() {
 }
 
 void DesktopWorkspace::LeaveDrawing() {
-    if (drawingShown_) {
+    if (drawingShown_ || renderShown_) {
         SelectRibbonTabByName(tr("3D Model"));
     }
 }
@@ -835,7 +835,10 @@ void DesktopWorkspace::OnExportDrawing(bool dxf) {
             error = sheets.back().errors.front();
         }
     }
-    const auto written = dxf ? drawing::ExportDxf(sheets.front(), ToPath(file)) : WriteSheetsPdf(sheets, file, documentName_);
+    const auto written = WritePickedFile(file, [&](const std::filesystem::path& path) {
+        return dxf ? drawing::ExportDxf(sheets.front(), path)
+                   : WriteSheetsPdf(sheets, QString::fromStdU16String(path.u16string()), documentName_);
+    });
     ReportFile(written, isEmpty ? tr("Exported a drawing with the standard views: %1").arg(file) : tr("Exported drawing: %1").arg(file));
     if (written && lost > 0) {
         Refuse(tr("The file is written, but %1 dimensions have lost their edges and show a question mark.").arg(lost));

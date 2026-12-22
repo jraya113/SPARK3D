@@ -56,6 +56,8 @@ inline constexpr char kTaperDeg[] = "taperDeg";   // Positive makes the shape na
 inline constexpr char kPointAngleDeg[] = "pointAngleDeg"; // Drill tip. 0 is a flat bottom
 inline constexpr char kParallel[] = "parallel";   // 1 keeps the direction of a swept profile
 inline constexpr char kRuled[] = "ruled";         // 1 joins loft sections by straight pieces
+inline constexpr char kSurface[] = "surface";     // 1 makes a surface from the lines of a sketch
+inline constexpr char kTangent[] = "tangent";     // 1 lets a patch go on smoothly from its neighbors
 inline constexpr char kGrow[] = "grow";           // A RibDirection
 inline constexpr char kFlipped[] = "flipped";     // 1 turns to the other side
 inline constexpr char kRadius2[] = "radius2";     // At the end of an edge. 0 is the same radius
@@ -69,6 +71,15 @@ inline constexpr char kLeftHanded[] = "leftHanded";
 inline constexpr char kModeled[] = "modeled"; // 1 cuts a thread into the body, 0 only notes it
 inline constexpr char kEngrave[] = "engrave"; // 1 sinks a profile into the face, 0 raises it
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
+inline constexpr char kPosition[] = "position"; // A sheetmetal::BendPosition
+inline constexpr char kStartOffset[] = "startOffset"; // From the ends of an edge
+inline constexpr char kEndOffset[] = "endOffset";
+inline constexpr char kRelief[] = "relief"; // A sheetmetal::BendReliefType
+inline constexpr char kReliefWidth[] = "reliefWidth";
+inline constexpr char kReliefDepth[] = "reliefDepth";
+inline constexpr char kMiterGap[] = "miterGap";
+inline constexpr char kSymmetric[] = "symmetric"; // 1 goes half to each side of the sketch
+inline constexpr char kOtherSide[] = "otherSide"; // 1 moves the part on the other side of a fold line
 inline constexpr char kGrounded[] = "grounded"; // 1 keeps a component where it is
 
 // Generated parts
@@ -151,10 +162,20 @@ inline constexpr const char* kWireArea[kMostWires] = {
     "wireArea9", "wireArea10", "wireArea11", "wireArea12", "wireArea13", "wireArea14", "wireArea15",
     "wireArea16", "wireArea17", "wireArea18", "wireArea19", "wireArea20", "wireArea21", "wireArea22",
     "wireArea23", "wireArea24"};
+
+// Mold halves. `kAxis` and `kFlipped` say which way the cavity half opens.
+inline constexpr char kSideMargin[] = "sideMargin";
+inline constexpr char kCavityMargin[] = "cavityMargin";
+inline constexpr char kCoreMargin[] = "coreMargin";
+inline constexpr char kShrinkage[] = "shrinkage"; // In percent
+inline constexpr char kWallsToCore[] = "wallsToCore";
+inline constexpr char kOpening[] = "opening"; // How far the halves are drawn apart
 inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
 inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
 inline constexpr char kSlideMin[] = "slideMin";
 inline constexpr char kSlideMax[] = "slideMax";
+inline constexpr char kFirstCount[] = "firstCount"; // Teeth of the gear at the first joint
+inline constexpr char kSecondCount[] = "secondCount";
 inline constexpr char kTurnLimited[] = "turnLimited"; // The same for its angle, in degrees
 inline constexpr char kTurnMin[] = "turnMin";
 inline constexpr char kTurnMax[] = "turnMax";
@@ -189,6 +210,9 @@ enum class BodyEffect {
     AddsNew,  // Always creates a body, even when it starts from a target body
 };
 [[nodiscard]] BodyEffect BodyEffectOf(FeatureType type);
+
+/// A Constraint that links joints, such as gears, and has no bodies of its own.
+[[nodiscard]] bool IsLinkOfJoints(const FeatureNode& feature);
 
 [[nodiscard]] bool IsKnownParameter(FeatureType type, std::string_view name);
 

@@ -3,6 +3,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/tablet/live_edit.hpp"
@@ -18,8 +19,11 @@
 #include <QDialog>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QProgressDialog>
+#include <QPushButton>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QQuickWindow>
@@ -658,7 +662,7 @@ TEST_F(TabletControlsTest, EveryCommandAndStepHasADrawing) {
         EXPECT_FALSE(ui::icons::FindIcon(command.value("icon").toString()).isEmpty())
             << command.value("label").toString().toStdString();
     }
-    for (int type = 0; type <= static_cast<int>(document::FeatureType::Emboss); ++type) {
+    for (int type = 0; type <= static_cast<int>(document::FeatureType::RocketLoad); ++type) {
         document::FeatureNode step;
         step.type = static_cast<document::FeatureType>(type);
         const QString icon = TabletBridge::IconFor(step);
@@ -756,6 +760,49 @@ TEST_F(TabletControlsTest, MenuRunsADesktopCommand) {
     Click("Sweep");
     EXPECT_TRUE(sawDialog);
     EXPECT_EQ(session_.ListBodies().size(), 2u) << Toast();
+}
+
+TEST_F(TabletControlsTest, FindsTheFeaturesOfAnImport) {
+    ASSERT_TRUE(session_.Undo().ok);
+    kernel::HoleSpec hole;
+    hole.axis = {{20, 20, 10}, {0, 0, -1}};
+    hole.diameter = 8.0;
+    hole.throughAll = true;
+    const auto plate = kernel::KernelAdapter::MakeHole(kernel::KernelAdapter::MakeBox(60, 40, 10).value, hole);
+    document::FeatureNode part;
+    part.type = document::FeatureType::ImportedBody;
+    part.name = "Plate";
+    part.importedBrep = std::make_shared<const std::string>(kernel::KernelAdapter::SerializeBrep(plate.value).value);
+    ASSERT_TRUE(session_.AddFeature(part).ok);
+    emit workspace_->DocumentMutated();
+
+    bool sawProgress = false;
+    bool sawResult = false;
+    QTimer watch;
+    QObject::connect(&watch, &QTimer::timeout, workspace_.get(), [&]() {
+        // Both lie over the tablet interface, not over the hidden desktop.
+        if (auto* progress = workspace_->findChild<QProgressDialog*>("findFeaturesProgress");
+            progress && progress->isVisible()) {
+            sawProgress = true;
+            const auto* cancel = progress->findChild<QPushButton*>();
+            EXPECT_GE(cancel->height(), 44);
+            EXPECT_TRUE(progress->rect().contains(cancel->geometry()));
+        }
+        if (auto* panel = workspace_->findChild<QDialog*>("commandPanel"); panel && panel->isVisible()) {
+            watch.stop();
+            sawResult = panel->findChild<QLabel*>("comparison")->text().contains("matches the original");
+            panel->accept();
+        }
+    });
+    watch.start(1);
+    Click("Tools");
+    Click("Find Features");
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return session_.ListFeatures().size() > 1; }, 30000)) << Toast();
+    watch.stop();
+    EXPECT_TRUE(sawProgress);
+    EXPECT_TRUE(sawResult);
+    EXPECT_EQ(session_.ListFeatures().back().type, document::FeatureType::Hole);
+    EXPECT_EQ(Toast(), "Replaced the import with 4 features.");
 }
 
 TEST_F(TabletControlsTest, DrawsASketchAndExtrudesIt) {
