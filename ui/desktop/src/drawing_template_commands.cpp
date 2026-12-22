@@ -1,8 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
-#include "file_path.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "settings.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/template.hpp"
@@ -86,7 +86,7 @@ void DesktopWorkspace::OnOpenTemplate() {
         if (file.isEmpty()) {
             return;
         }
-        auto read = drawing::ReadTemplate(ToPath(file));
+        auto read = drawing::ReadTemplate(ToPath(PickedFile(file).ReadablePath()));
         if (!read) {
             Refuse(tr("%1 was not opened. %2").arg(QFileInfo(file).fileName(), QString::fromStdString(read.error)));
             return;
@@ -120,7 +120,8 @@ void DesktopWorkspace::OnSaveTemplate() {
         return;
     }
     const Drawing made = drawing::MakeTemplate(drawing_.Get(), drawingCanvas_->CurrentSheet());
-    const auto written = drawing::WriteTemplate(made, ToPath(file));
+    const auto written = WritePickedFile(
+        file, [&made](const std::filesystem::path& path) { return drawing::WriteTemplate(made, path); });
     if (written && start->isChecked()) {
         RememberStart(&made);
     }
@@ -160,7 +161,10 @@ void DesktopWorkspace::OnTitleBlock() {
     if (what->currentIndex() == kWrite) {
         const QString file = AskWhereToSave(this, tr("Save Title Block"), tr("Title Block"), DxfFilter(), QStringLiteral("dxf"));
         if (!file.isEmpty()) {
-            ReportFile(drawing::WriteTitleBlockDxf(shown.get(), ToPath(file)), tr("Saved the title block: %1").arg(file));
+            ReportFile(WritePickedFile(file, [&shown](const std::filesystem::path& path) {
+                           return drawing::WriteTitleBlockDxf(shown.get(), path);
+                       }),
+                       tr("Saved the title block: %1").arg(file));
         }
         return;
     }
@@ -169,7 +173,7 @@ void DesktopWorkspace::OnTitleBlock() {
         if (file.isEmpty()) {
             return;
         }
-        auto read = drawing::ReadTitleBlockDxf(ToPath(file));
+        auto read = drawing::ReadTitleBlockDxf(ToPath(PickedFile(file).ReadablePath()));
         if (!read) {
             Refuse(tr("%1 was not opened. %2").arg(QFileInfo(file).fileName(), QString::fromStdString(read.error)));
             return;

@@ -55,6 +55,8 @@ add_library(spark3d_ui_desktop STATIC
     src/parameter_sheet_commands.cpp
     src/parameter_table.cpp
     src/parameter_dialog.hpp
+    src/picked_file.cpp
+    src/picked_file.hpp
     src/ribbon_assemble_tab.cpp
     src/rules_window.cpp
     src/ribbon_builder.cpp

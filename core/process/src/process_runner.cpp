@@ -14,6 +14,9 @@
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #endif
 
 namespace spark3d::process {
@@ -69,7 +72,7 @@ std::wstring Utf8ToWide(std::string_view text) {
 }
 #endif
 
-int RunProcess(const std::vector<std::string>& argv, const RunOptions& options) {
+int RunProcess(const std::vector<std::string>& argv, [[maybe_unused]] const RunOptions& options) {
     if (argv.empty()) {
         return -1;
     }
@@ -97,6 +100,8 @@ int RunProcess(const std::vector<std::string>& argv, const RunOptions& options) 
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     return timedOut ? kTimedOut : static_cast<int>(exitCode);
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+    return -1; // iPad apps may not start other programs.
 #else
     // Built before fork(), because the child may only call async-signal-safe functions.
     std::vector<char*> cArgs;

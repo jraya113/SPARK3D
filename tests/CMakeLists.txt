@@ -558,6 +558,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp
         desktop_workspace_tests.cpp
+        picked_file_tests.cpp
     )
     target_link_libraries(spark3d_desktop_workspace_tests
         PRIVATE
@@ -569,7 +570,8 @@ if(TARGET spark3d::ui_desktop)
             Qt6::Network
             Qt6::Test
     )
-    # For the canvases of sketches and drawings, which the desktop library keeps to itself.
+    # For the canvases of sketches and drawings, and the file helpers, which the desktop library
+    # keeps to itself.
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)

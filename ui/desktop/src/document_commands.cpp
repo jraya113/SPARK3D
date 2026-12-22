@@ -1,8 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
-#include "file_path.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "render_page.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/document_session.hpp"

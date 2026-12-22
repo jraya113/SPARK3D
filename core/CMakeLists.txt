@@ -1,9 +1,9 @@
 # Headless C++20 CAD/CAE engine — strictly ZERO Qt dependencies.
 option(SPARK3D_ENABLE_LOCAL_SOLVERS
-    "Build local out-of-process CalculiX/OpenFOAM runners (not available on Android)"
+    "Build local out-of-process CalculiX/OpenFOAM runners (not available on tablets)"
     ON
 )
-if(ANDROID)
+if(SPARK3D_MOBILE)
     set(SPARK3D_ENABLE_LOCAL_SOLVERS OFF CACHE BOOL "" FORCE)
 endif()
 

@@ -51,6 +51,16 @@
           "expectedSubdir": "qt/6.12.0/gcc_64",
           "verifyFile": "bin/qmake6"
         },
+        "ios": {
+          "version": "6.11.3",
+          "aqtHost": "mac",
+          "aqtTarget": "ios",
+          "aqtArch": "ios",
+          "aqtModules": [],
+          "expectedSubdir": "qt/6.11.3/ios",
+          "verifyFile": "lib/cmake/Qt6/qt.toolchain.cmake",
+          "note": "Qt 6.12 needs iPadOS 18, and iPads such as the 6th generation stop at iPadOS 17. The build tools come from the macOS desktop package (clang_64) of the same version."
+        },
         "android-arm64": {
           "aqtHost": "all_os",
           "aqtTarget": "android",

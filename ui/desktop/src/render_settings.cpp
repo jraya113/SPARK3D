@@ -1,6 +1,6 @@
 #include "render_settings.hpp"
 
-#include "file_path.hpp"
+#include "picked_file.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
 #include <QDir>
@@ -243,7 +243,7 @@ render::Material MaterialOfAppearance(const std::string& appearanceId) {
 
 kernel::Result<std::shared_ptr<const render::Image>> LoadSurroundings(const QString& file) {
     using Out = kernel::Result<std::shared_ptr<const render::Image>>;
-    auto read = render::ReadHdr(ToPath(file));
+    auto read = render::ReadHdr(ToPath(PickedFile(file).ReadablePath()));
     if (!read) {
         return Out::Failure(read.error);
     }

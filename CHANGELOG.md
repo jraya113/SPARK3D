@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **iPad app**: The tablet interface runs on iPads with iPadOS 17 or later, and opens, saves and exports through the Files app. GitHub builds an unsigned app, and `ios/README.md` explains how to install it. Meshing is not available on iPad.
 - **Saving and opening**: Save, Save As and Open work with SPARK3D documents (`.spark3d`), which keep the feature history, equations, boundary groups and material. Open also imports STEP, IGES and BREP files. New clears the document, and New, Open and closing the window ask about unsaved changes first. Export STEP is in the File menu.
 - **Sketches**: Start 2D Sketch opens a drawing canvas on a flat face, an origin plane or a work plane. Every tool in the Sketch tab works, constraints and dimensions move the geometry, and edges of the model can be projected. Extrude and Revolve turn a finished sketch into a new body, or join it to, cut it from or overlap it with an existing one. A sketch is part of the feature history: double-click it there to edit it, and the solids made from it follow.
 - **Sketching in the 3D view**: Starting or editing a sketch turns the view to look straight at its plane, and the model stays visible behind it. The view can be turned while drawing, and Look At turns it back. When the sketch is closed, the view returns to where it was, unless it was turned. Faces seen head-on are no longer bright white.

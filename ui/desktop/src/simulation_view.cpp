@@ -1,4 +1,4 @@
-#include "file_path.hpp"
+#include "picked_file.hpp"
 #include "simulation.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/simulation/report.hpp"
@@ -576,6 +576,7 @@ void Simulation::OnReport() {
     const bool pdf = QFileInfo(file).suffix().compare(QLatin1String("pdf"), Qt::CaseInsensitive) == 0;
     const std::string html = ReportText();
     QSaveFile out(file);
+    out.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
     bool written = out.open(QIODevice::WriteOnly);
     if (written && pdf) {
         QPdfWriter writer(&out);
