@@ -52,13 +52,15 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/core/generators` | Gears, shafts, springs, bearings, bolts, frames, pipes and the library of standard parts | Headless; zero Qt headers |
 | `/core/inspection` | Draft, undercut and wall thickness of a surface | Headless; zero Qt headers |
 | `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title block, DXF | Headless; zero Qt headers |
+| `/core/mbd` | Sizes, tolerances, datums and weld symbols on the model, and their check | Headless; zero Qt headers |
 | `/core/recognition` | Finds the features of an imported solid and compares solids | Headless; zero Qt headers |
 | `/core/document` | OCAF / parametric feature tree & undo/redo | Headless; zero Qt headers |
 | `/core/io` | STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF | Headless; zero Qt headers |
 | `/core/meshing` | Gmsh C++ bridge | Headless; zero Qt headers |
 | `/core/solvers` | Out-of-process CalculiX & OpenFOAM runners | Headless; zero Qt headers |
 | `/core/electronics` | Electronic devices: KiCad boards, their parts, pins and connections | Headless; zero Qt headers |
-| `/core/aircraft` | Airfoils, wings and their airflow (flow5), drone frames, electric motors with propellers, and airplanes in flight | Headless; zero Qt headers |
+| `/core/aircraft` | Airfoils, wings and their airflow (flow5), drone frames, electric motors with propellers, and airplanes and drones in flight | Headless; zero Qt headers |
+| `/core/rocketry` | Model rockets: weight, stability, drag, motor files, height estimate | Headless; zero Qt headers |
 | `/core/flight` | Moves any aircraft, drone or rocket through the air with JSBSim, and records the flight | Headless; zero Qt headers |
 | `/core/simulation` | Studies: loads, supports, CalculiX and OpenFOAM input, results and report | Headless; zero Qt headers |
 | `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP | Headless; zero Qt headers |
@@ -73,6 +75,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |
 | `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface boundary |
 | `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
+| `/designs` | Aircraft to start from, with their authors and licenses | Unchanged design files and `design.json` only |
 | `/external` | Git submodules ONLY for small unaltered libs not in vcpkg | No raw vendored dumps |
 | `/tests` | GoogleTest headless geometry, mesh, and solver regression tests | Automated regression suite |
 

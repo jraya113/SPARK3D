@@ -104,6 +104,9 @@ void DesktopWorkspace::ShowHome(bool show) {
     }
     homePage_->setVisible(show);
     browserDock_->setVisible(!show);
+    if (show) {
+        rocketDock_->hide();
+    }
     ribbon_->setEnabled(!show);
 }
 

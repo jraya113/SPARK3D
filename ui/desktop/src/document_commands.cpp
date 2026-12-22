@@ -289,6 +289,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.return", &DesktopWorkspace::OnReturnToAssembly},
         {"asm.joint", &DesktopWorkspace::OnJoint},
         {"asm.align", &DesktopWorkspace::OnConstrain},
+        {"rocket.flight", &DesktopWorkspace::OnRocketFlight},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
         {"tools.section", &DesktopWorkspace::OnSectionView},
     };
@@ -380,6 +381,8 @@ void DesktopWorkspace::BuildShortcuts() {
                 }
                 if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
                     ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
+                } else if (const int annotation = FocusedAnnotation(); annotation != 0) {
+                    ParameterDialog::RunCommand(this, [this, annotation]() { DeleteAnnotation(annotation); });
                 } else {
                     ExecuteRegistryCommand(id);
                 }

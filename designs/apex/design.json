@@ -1,0 +1,52 @@
+{
+  "name": "Apex 5\"",
+  "kind": "multirotor",
+  "summary": "A quick racing frame of carbon plates for 5 inch propellers, 214 mm from motor to motor.",
+  "author": "w0rxbend",
+  "source": "https://github.com/w0rxbend/frameworx",
+  "revision": "51d28c2b53c2f1bf0b0eb782b067de2ca88884d4",
+  "license": "CERN-OHL-S-2.0",
+  "licenseFile": "../licenses/CERN-OHL-S-2.0.txt",
+  "changes": "None. The file is frames/apex/exports/assembly/apex_frame.step.",
+  "notes": "The frame is the work of its author. The motor, propeller, battery and masses are typical values that SPARK3D adds for the flight, not measurements.",
+  "forward": "+y",
+  "up": "+z",
+  "parts": [{"name": "Frame", "file": "apex_frame.step"}],
+  "masses": [
+    {"name": "Bottom plate", "g": 22, "at": [0, -12, 1], "sizeMm": [70, 130, 2]},
+    {"name": "Middle plate", "g": 18, "at": [0, 2, 17], "sizeMm": [70, 90, 2]},
+    {"name": "Top plate", "g": 7, "at": [0, -2, 65], "sizeMm": [38, 79, 2]},
+    {"name": "Arm", "g": 23, "at": [42, 44, 7], "sizeMm": [60, 60, 6]},
+    {"name": "Arm", "g": 23, "at": [42, -44, 7], "sizeMm": [60, 60, 6]},
+    {"name": "Arm", "g": 23, "at": [-42, 44, 7], "sizeMm": [60, 60, 6]},
+    {"name": "Arm", "g": 23, "at": [-42, -44, 7], "sizeMm": [60, 60, 6]},
+    {"name": "Standoffs", "g": 4, "at": [0, -4, 31], "sizeMm": [56, 128, 22]},
+    {"name": "Motor and propeller", "g": 40, "at": [75.66, 75.66, 24], "sizeMm": [28, 28, 28]},
+    {"name": "Motor and propeller", "g": 40, "at": [-75.66, 75.66, 24], "sizeMm": [28, 28, 28]},
+    {"name": "Motor and propeller", "g": 40, "at": [-75.66, -75.66, 24], "sizeMm": [28, 28, 28]},
+    {"name": "Motor and propeller", "g": 40, "at": [75.66, -75.66, 24], "sizeMm": [28, 28, 28]},
+    {"name": "Speed controller", "g": 15, "at": [0, 0, 22], "sizeMm": [38, 38, 6]},
+    {"name": "Flight controller", "g": 10, "at": [0, 0, 32], "sizeMm": [36, 36, 6]},
+    {"name": "Video transmitter", "g": 25, "at": [0, -55, 28], "sizeMm": [30, 30, 10]},
+    {"name": "Camera", "g": 10, "at": [0, 50, 35], "sizeMm": [19, 19, 19]},
+    {"name": "Wires, screws and receiver", "g": 35, "at": [0, 0, 25], "sizeMm": [60, 80, 20]},
+    {"name": "Battery", "g": 200, "at": [0, -2, 84], "sizeMm": [35, 70, 35]}
+  ],
+  "motors": [
+    {"at": [75.66, 75.66, 10], "clockwise": false},
+    {"at": [-75.66, 75.66, 10], "clockwise": true},
+    {"at": [-75.66, -75.66, 10], "clockwise": false},
+    {"at": [75.66, -75.66, 10], "clockwise": true}
+  ],
+  "drive": {
+    "motor": {"turnsPerVolt": 1900, "resistanceOhm": 0.055, "noLoadCurrentA": 1.2, "maxCurrentA": 45},
+    "propeller": {
+      "diameterMm": 129.5,
+      "points": [[0, 0.17, 0.1], [0.3, 0.135, 0.095], [0.6, 0.08, 0.07], [0.9, 0.015, 0.03], [1.0, -0.01, 0.015]]
+    },
+    "battery": {"cells": 6, "cellVoltage": 3.7, "capacityMah": 1300, "resistanceOhm": 0.02, "usablePart": 0.8}
+  },
+  "rotorInertiaKgM2": 7e-06,
+  "bodyDragMm2": 8000,
+  "otherPowerW": 10
+}

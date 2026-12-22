@@ -23,6 +23,8 @@ struct DocumentState {
     std::map<std::string, double> bodyVolumes;
     ConfigurationTable configurations;
     std::vector<DesignRule> rules;
+    /// Texts of other parts of the program by name, see ICommandSession::Record.
+    std::map<std::string, std::string> records;
     Animation animation;
     /// Settings that the document keeps for the user interface, such as the material.
     std::map<std::string, std::string> properties;

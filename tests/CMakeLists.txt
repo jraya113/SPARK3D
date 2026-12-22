@@ -19,6 +19,9 @@ add_executable(spark3d_core_tests
     configuration_tests.cpp
     design_rules_tests.cpp
     parameter_sheet_tests.cpp
+    mbd_tests.cpp
+    stack_up_tests.cpp
+    weld_tests.cpp
 )
 
 if(TARGET OpenXLSX::OpenXLSX)
@@ -33,6 +36,7 @@ target_link_libraries(spark3d_core_tests
         spark3d::assembly
         spark3d::freeform
         spark3d::document
+        spark3d::mbd
         GTest::gtest
         GTest::gtest_main
 )
@@ -148,6 +152,7 @@ endif()
 if(TARGET spark3d::aircraft_flight)
     add_executable(spark3d_airplane_flight_tests
         airplane_flight_tests.cpp
+        multirotor_flight_tests.cpp
     )
     target_link_libraries(spark3d_airplane_flight_tests
         PRIVATE
@@ -157,7 +162,59 @@ if(TARGET spark3d::aircraft_flight)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_airplane_flight_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_ready_designs_tests
+        ready_designs_tests.cpp
+    )
+    target_link_libraries(spark3d_ready_designs_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::aircraft_flight
+            GTest::gtest
+            GTest::gtest_main
+    )
+    target_compile_definitions(spark3d_ready_designs_tests
+        PRIVATE SPARK3D_DESIGNS_FOLDER="${CMAKE_SOURCE_DIR}/designs")
+    if(TARGET spark3d::io)
+        target_link_libraries(spark3d_ready_designs_tests PRIVATE spark3d::io)
+        target_compile_definitions(spark3d_ready_designs_tests PRIVATE SPARK3D_READS_STEP)
+    endif()
+    if(TARGET spark3d_aerodynamics_program)
+        add_dependencies(spark3d_ready_designs_tests spark3d_aerodynamics_program)
+        target_compile_definitions(spark3d_ready_designs_tests
+            PRIVATE SPARK3D_AERODYNAMICS_PROGRAM="$<TARGET_FILE:spark3d_aerodynamics_program>")
+    endif()
+    gtest_discover_tests(spark3d_ready_designs_tests DISCOVERY_TIMEOUT 60)
 endif()
+
+if(TARGET spark3d::rocket_flight)
+    add_executable(spark3d_rocket_flight_tests
+        rocket_flight_tests.cpp
+    )
+    target_link_libraries(spark3d_rocket_flight_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::rocket_flight
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_rocket_flight_tests DISCOVERY_TIMEOUT 60)
+endif()
+
+add_executable(spark3d_rocket_part_tests
+    rocket_part_tests.cpp
+)
+target_link_libraries(spark3d_rocket_part_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::kernel
+        spark3d::document
+        spark3d::generators
+        spark3d::rocketry
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_rocket_part_tests DISCOVERY_TIMEOUT 60)
 
 add_executable(spark3d_process_tests
     process_tests.cpp
@@ -170,6 +227,18 @@ target_link_libraries(spark3d_process_tests
         GTest::gtest_main
 )
 gtest_discover_tests(spark3d_process_tests DISCOVERY_TIMEOUT 60)
+
+add_executable(spark3d_rocketry_tests
+    rocketry_tests.cpp
+)
+target_link_libraries(spark3d_rocketry_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::rocketry
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_rocketry_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::electronics)
     add_executable(spark3d_electronics_tests
@@ -538,6 +607,7 @@ if(TARGET spark3d::ui_desktop)
 
     find_package(Qt6 COMPONENTS Network Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
+        desktop_annotation_tests.cpp
         desktop_drawing_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
@@ -555,15 +625,20 @@ if(TARGET spark3d::ui_desktop)
         desktop_surface_tests.cpp
         desktop_library_tests.cpp
         desktop_mold_tests.cpp
+        desktop_rocket_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp
         desktop_workspace_tests.cpp
         picked_file_tests.cpp
     )
+    target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
+        SPARK3D_ROCKET_DATA="${PROJECT_SOURCE_DIR}/ui/desktop/data"
+        $<$<TARGET_EXISTS:spark3d::rocket_flight>:SPARK3D_HAS_ROCKET_FLIGHT=1>)
     target_link_libraries(spark3d_desktop_workspace_tests
         PRIVATE
             spark3d_compile_options
+            spark3d::rocketry
             spark3d::ui_desktop
             spark3d::document
             $<TARGET_NAME_IF_EXISTS:spark3d::mcp>
@@ -578,6 +653,18 @@ if(TARGET spark3d::ui_desktop)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)
     endif()
     set(_desktop_environment)
+    if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_aircraft_tests.cpp)
+        target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_AIRCRAFT=1)
+        target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::aircraft_flight)
+        target_compile_definitions(spark3d_desktop_workspace_tests
+            PRIVATE SPARK3D_DESIGNS_FOLDER="${CMAKE_SOURCE_DIR}/designs")
+        if(TARGET spark3d_aerodynamics_program)
+            add_dependencies(spark3d_desktop_workspace_tests spark3d_aerodynamics_program)
+            target_compile_definitions(spark3d_desktop_workspace_tests
+                PRIVATE SPARK3D_AERODYNAMICS_PROGRAM="$<TARGET_FILE:spark3d_aerodynamics_program>")
+        endif()
+    endif()
     if(TARGET spark3d::simulation_run)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_simulation_tests.cpp)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::simulation_run)

@@ -3,6 +3,7 @@
 #include "spark3d/drawing/view_geometry.hpp"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -82,6 +83,7 @@ struct DocumentInfo {
     std::string material;
     std::string date;
     std::vector<Part> parts{};
+    double density = 0.0; // Of the welds, in kg/m3. 0 when it is not known
 };
 
 inline constexpr double kTextHeight = 3.5;
@@ -89,6 +91,16 @@ inline constexpr double kFrameMargin = 10.0;
 
 /// `sheet` is an index into drawing.sheets.
 [[nodiscard]] SheetGraphics Compose(const Drawing& drawing, std::size_t sheet, const Model& model, const DocumentInfo& info);
+
+/// An annotation of the model in its own plane, as if that were a sheet. Texts have their usual size on
+/// it: a point (u, v) of the sheet is at (u * right + v * up) * textHeight / kTextHeight in the model.
+/// `lost` names the annotation when its plane cannot show it.
+[[nodiscard]] SheetGraphics DrawAnnotation(const ModelAnnotation& annotation);
+/// How long a distance, a radius or an angle looks in the plane of the annotation, in mm of the model or
+/// degrees. Nothing when the plane cannot show it.
+[[nodiscard]] std::optional<double> ShownValue(const ModelAnnotation& annotation);
+/// Whether a view with annotations shows this one: it must face the viewer.
+[[nodiscard]] bool FacesView(const ModelAnnotation& annotation, const View& view);
 
 /// The user's own title block of this sheet, or null. A sheet that is too small for it gets the
 /// standard one.

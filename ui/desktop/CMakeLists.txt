@@ -5,6 +5,10 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/spacemouse_controller.hpp
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
+    src/annotation_commands.cpp
+    src/stack_up_chart.cpp
+    src/stack_up_chart.hpp
+    src/stack_up_commands.cpp
     src/circuit_dialog.cpp
     src/circuit_dialog.hpp
     src/circuit_graph.cpp
@@ -30,6 +34,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_frames.cpp
     src/feature_form_generated.cpp
     src/feature_form_routes.cpp
+    src/feature_form_rocket.cpp
     src/feature_form_types.cpp
     src/form_commands.cpp
     src/flat_pattern_window.cpp
@@ -58,6 +63,7 @@ add_library(spark3d_ui_desktop STATIC
     src/parameter_dialog.hpp
     src/picked_file.cpp
     src/picked_file.hpp
+    src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
     src/rules_window.cpp
     src/ribbon_builder.cpp
@@ -74,10 +80,18 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_part_tab.cpp
     src/ribbon_presentation_tab.cpp
     src/ribbon_render_tab.cpp
+    src/ribbon_rocket_tab.cpp
     src/ribbon_sheet_metal_tab.cpp
+    rocket_data.qrc
+    src/rocket_lists.cpp
+    src/rocket_lists.hpp
+    src/rocket_panel.cpp
+    src/rocket_panel.hpp
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
     src/settings.hpp
+    src/sign_form.cpp
+    src/sign_form.hpp
     src/surface_commands.cpp
     src/surface_forms.cpp
     src/ribbon_view_tab.cpp
@@ -99,7 +113,7 @@ add_library(spark3d_ui_desktop STATIC
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)
 
-set_target_properties(spark3d_ui_desktop PROPERTIES AUTOMOC ON)
+set_target_properties(spark3d_ui_desktop PROPERTIES AUTOMOC ON AUTORCC ON)
 
 target_include_directories(spark3d_ui_desktop
     PUBLIC
@@ -116,7 +130,9 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::render
         spark3d::document
         spark3d::generators
+        spark3d::rocketry
         spark3d::drawing
+        spark3d::mbd
         spark3d::materials
         spark3d::inspection
         spark3d::electronics
@@ -186,6 +202,11 @@ if(TARGET spark3d::meshing)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::meshing)
 endif()
 
+if(TARGET spark3d::rocket_flight)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_ROCKET_FLIGHT=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::rocket_flight)
+endif()
+
 if(TARGET spark3d::simulation_run)
     target_sources(spark3d_ui_desktop PRIVATE
         src/simulation.cpp
@@ -195,6 +216,22 @@ if(TARGET spark3d::simulation_run)
     )
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SIMULATION=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::simulation_run)
+endif()
+
+if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/aircraft.cpp
+        src/aircraft.hpp
+        src/aircraft_dialogs.cpp
+        src/aircraft_dialogs.hpp
+        src/flight_player.cpp
+        src/flight_player.hpp
+    )
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_AIRCRAFT=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::aircraft_flight spark3d::io)
+    # The app looks for the designs in its own folder. An installed app gets them from InstallApp.cmake.
+    file(COPY "${CMAKE_SOURCE_DIR}/designs" DESTINATION "${CMAKE_BINARY_DIR}/ui/shell"
+        PATTERN ".gitattributes" EXCLUDE)
 endif()
 
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)

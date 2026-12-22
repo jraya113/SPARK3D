@@ -50,6 +50,12 @@ namespace spark3d::sheetmetal {
 struct FlatPattern;
 }
 
+namespace spark3d::mbd {
+struct Annotation;
+struct AnnotationSet;
+struct Reference;
+}
+
 namespace spark3d::ui::help {
 class HelpPopup;
 }
@@ -67,7 +73,10 @@ class SketchCanvas;
 struct PickField;
 struct RibbonItem;
 class FeatureForm;
+class Aircraft;
 class Simulation;
+class FlightPlayer;
+class RocketPanel;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
 /// - Quick access row and tabbed Ribbon toolbar, whose panels fold when space is short
@@ -96,6 +105,12 @@ public:
     [[nodiscard]] bool IsModified() const;
     /// The program that simulates circuits, when it is not beside the app.
     void SetCircuitProgram(std::filesystem::path program) { circuitProgram_ = std::move(program); }
+    /// The folder with the aircraft to start from, and the program that calculates the airflow. Without
+    /// a call, both are looked for beside the app.
+    void SetAircraftFiles(std::filesystem::path designs, std::filesystem::path program) {
+        designsFolder_ = std::move(designs);
+        airflowProgram_ = std::move(program);
+    }
     /// Treats the current content as saved, for example after creating the start document.
     void MarkSaved();
 
@@ -153,14 +168,23 @@ private:
     void BuildSketchTab();
     void BuildAssembleTab();
     void BuildDesignTab();
+    void BuildRocketTab();
+    void BuildRocketPanel();
+    void OnRocketFlight();
+    void PlayRocketFlight();
+    void StopRocketFlight();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
     void BuildRenderTab();
     void BuildInspectTab();
+    void BuildAnnotateTab();
     void BuildManageTab();
     void BuildViewTab();
     void BuildSimulateTab();
     void BuildElectronicsTab();
+    void BuildAircraftTab();
+    /// A flight is only played while its tab is open.
+    void ShowAircraft(bool show);
     void BuildPresentationTab();
     void BuildStatusBarAndDocumentTabs();
     /// Shows the sketch over the 3D view and switches the modeling commands off.
@@ -363,11 +387,13 @@ private:
     bool SaveTo(const QString& file);
     /// Clears the document after ConfirmDiscard. `name` holds %1 for the running number.
     bool StartNewDocument(const QString& name);
+    void ClearDocument(const QString& name);
     void UpdateDocumentTitle();
     /// The parts of a file from another program, ready to be added to a document.
     struct ImportedParts {
         std::vector<document::FeatureNode> features; // None when the user canceled
         QString note; // Something the user should know, or nothing
+        QString repairs; // What was changed to make solids of meshes, or nothing
         std::optional<electronics::Device> device; // Of a circuit board
     };
     /// Reads such a file. Asks what to do with a mesh.
@@ -504,6 +530,42 @@ private:
     void OnSketchPatternRectangular();
     void OnSketchPatternCircular();
 
+    // Annotations on the model: sizes, tolerances, datums, signs and notes
+    struct AnnotationModel;
+    struct AnnotationRow {
+        int id = 0;
+        QString kind; // Such as "Datum"
+        QString text;
+        QString icon;
+        bool hidden = false;
+        bool lost = false; // A face or edge that it is about is gone
+    };
+    /// Up to date with the document. Valid until the document changes.
+    [[nodiscard]] AnnotationModel& Annotations();
+    [[nodiscard]] std::vector<drawing::ModelAnnotation> ShownAnnotations();
+    [[nodiscard]] std::vector<AnnotationRow> AnnotationRows();
+    bool StoreAnnotations(const mbd::AnnotationSet& set, const QString& success);
+    void RefreshAnnotations();
+    [[nodiscard]] viewport::SelectionInfo ItemOf(const mbd::Reference& reference) const;
+    /// Selects it together with the faces or edges that it is about.
+    void SelectAnnotation(int id);
+    void DragAnnotation(int id, const kernel::Vec3& by, bool done);
+    /// False, with a message, when nothing can be annotated.
+    bool MayAnnotate();
+    void EditAnnotation(int id);
+    /// One without an ID is new.
+    void EditAnnotation(mbd::Annotation item);
+    /// Edits it after a double-click.
+    void OnAnnotationActivated(int id);
+    void DeleteAnnotation(int id);
+    void HideAnnotation(int id, bool hide);
+    /// The annotation that has the keyboard focus in the browser or is selected in the view, or 0.
+    [[nodiscard]] int FocusedAnnotation() const;
+    void OnAnnotationSettings();
+    void OnCheckAnnotations();
+    void OnStackUp();
+    void OnShowAnnotations();
+
     // Pictures. The render page takes the place of the 3D view while the Render tab is open.
     void ShowRender(bool show);
     void OpenRenderPanel(int panel);
@@ -533,6 +595,9 @@ private:
     /// Asks for the texts of a sign. One without an ID is new.
     void EditDrawingSymbol(drawing::Symbol symbol);
     void OnPartsList();
+    void OnWeldTable();
+    /// A table that follows the model. Selects the one that is there already.
+    void AddModelTable(drawing::TableKind kind, const QString& title);
     /// Adds a line to the revision table of the sheet, or changes one.
     void OnRevisionTable();
     void OnNewSheet();
@@ -558,6 +623,7 @@ protected:
 private:
     friend class FeatureForm; // The panels of the feature commands
     friend class Simulation;  // The Simulate tab
+    friend class Aircraft;    // The Aircraft tab
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
@@ -619,6 +685,9 @@ private:
     std::vector<QToolButton*> sketchButtons_;
     std::vector<QWidget*> modelControls_; // Switched off while sketching
 
+    std::shared_ptr<AnnotationModel> annotations_;
+    int selectedAnnotation_ = 0;
+
     Simulation* simulation_ = nullptr; // Null in builds that cannot simulate
     std::string unusedSimulation_;     // Kept for saving in such builds
     int simulateTabIndex_ = -1;
@@ -630,6 +699,12 @@ private:
     std::string wiring_; // Wires between the devices of an assembly, or nothing
     std::string savedWiring_;
     std::filesystem::path circuitProgram_; // Empty: beside the app
+    Aircraft* aircraft_ = nullptr;         // Null in builds without JSBSim
+    std::string aircraftData_;             // The text of a design.json when the document is an aircraft
+    std::string savedAircraftData_;
+    std::filesystem::path designsFolder_;  // Empty: beside the app
+    std::filesystem::path airflowProgram_; // Empty: beside the app
+    int aircraftTabIndex_ = -1;
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
     std::uint64_t savedDrawingId_ = 0;
@@ -649,6 +724,12 @@ private:
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;
     QDockWidget* browserDock_ = nullptr;
+    QDockWidget* rocketDock_ = nullptr;
+    RocketPanel* rocketPanel_ = nullptr;
+    std::string savedRocketSetup_;
+    int rocketTabIndex_ = -1;
+    QDockWidget* rocketFlightDock_ = nullptr; // Created with the first flight that is shown
+    FlightPlayer* rocketPlayer_ = nullptr;
     QToolButton* homeTab_ = nullptr;
     QToolButton* activeDocTab_ = nullptr;
     QLabel* titleLabel_ = nullptr;

@@ -94,6 +94,9 @@ public:
     CommandResult ActivateConfiguration(std::string_view name) override;
     [[nodiscard]] std::vector<DesignRule> Rules() const override;
     CommandResult SetRules(std::vector<DesignRule> rules) override;
+
+    [[nodiscard]] std::string Record(std::string_view name) const override;
+    CommandResult SetRecord(std::string_view name, std::string text) override;
     [[nodiscard]] Animation GetAnimation() const override;
     CommandResult SetAnimation(Animation animation) override;
     [[nodiscard]] std::unique_ptr<ICommandSession> Copy() const override;

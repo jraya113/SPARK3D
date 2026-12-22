@@ -20,6 +20,7 @@ target_link_libraries(spark3d_automation
         spark3d::document
     PRIVATE
         nlohmann_json::nlohmann_json
+        spark3d::rocketry
         spark3d::sketch
 )
 

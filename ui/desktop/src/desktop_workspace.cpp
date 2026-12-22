@@ -86,6 +86,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     BuildRibbon();
     BuildStatusBarAndDocumentTabs();
     BuildModelBrowser();
+    BuildRocketPanel();
     BuildHomePage();
     BuildShortcuts();
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
@@ -111,11 +112,14 @@ void DesktopWorkspace::BuildRibbon() {
     BuildSheetMetalTab();
     BuildAssembleTab();
     BuildDesignTab();
+    BuildRocketTab();
     BuildInspectTab();
+    BuildAnnotateTab();
     BuildManageTab();
     BuildViewTab();
     BuildSimulateTab();
     BuildElectronicsTab();
+    BuildAircraftTab();
     BuildDrawingTab();
     BuildRenderTab();
     BuildPresentationTab();
@@ -128,9 +132,16 @@ void DesktopWorkspace::BuildRibbon() {
         if (index != simulateTabIndex_) {
             ShowSimulation(false);
         }
+        if (index != aircraftTabIndex_) {
+            ShowAircraft(false);
+        }
+        if (index != rocketTabIndex_) {
+            StopRocketFlight();
+        }
         ShowRender(index == renderTabIndex_);
         ShowDrawing(index == drawingTabIndex_);
         ShowSimulation(index == simulateTabIndex_);
+        ShowAircraft(index == aircraftTabIndex_);
     });
 
     auto* ribbonBar = new QToolBar(tr("Ribbon"), this);
@@ -225,6 +236,12 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
             this, &DesktopWorkspace::OnCameraChanged, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,
             this, &DesktopWorkspace::UpdateNavigationButtons, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::AnnotationClicked,
+            this, &DesktopWorkspace::SelectAnnotation, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::AnnotationActivated,
+            this, &DesktopWorkspace::OnAnnotationActivated, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::AnnotationDragged,
+            this, &DesktopWorkspace::DragAnnotation, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::BodyDragStarted,
             this, &DesktopWorkspace::StartBodyDrag, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::BodyDragged,
@@ -234,6 +251,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
 
     OnSelectionChanged(viewport_->CurrentSelection());
     ShowSimulation(ribbon_->currentIndex() == simulateTabIndex_);
+    ShowAircraft(ribbon_->currentIndex() == aircraftTabIndex_);
     OnCameraChanged(viewport_->CaptureCameraState());
 }
 
@@ -245,6 +263,7 @@ void DesktopWorkspace::ReleaseViewport() {
         panel->reject();
     }
     ShowSimulation(false);
+    ShowAircraft(false);
     viewportHost_->setFocusProxy(nullptr);
     viewport_->SetMouseStyle(viewport::MouseStyle::Orbit);
     viewport_->SetReverseZoom(false);

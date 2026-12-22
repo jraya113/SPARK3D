@@ -3,12 +3,15 @@
 #include "parameter_dialog.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/sheetmetal/sheetmetal_types.hpp"
+#include "spark3d/document/rocket_parts.hpp"
+#include "spark3d/rocketry/parts_catalog.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QTimer>
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -160,6 +163,23 @@ private:
     /// The lower and the upper end of a motion.
     void Limits(const char* limited, const char* min, const char* max, const QString& label, Unit unit,
                 const std::function<bool()>& applies);
+    /// The rocket part that this one follows or sits on. Starts with the last one that fits.
+    PickField* Joins(const QString& label, const QString& request, bool onTube);
+    [[nodiscard]] std::optional<document::RocketJoint> JointOf(const PickField* field) const;
+    void RocketMaterial(const char* param, const char* name, const QString& label, int fallback);
+    /// `ownDensity` for parts that can come from the list of ready parts.
+    void RocketWeight(bool ownDensity = false);
+    /// A button that fills in the values of a part that is sold.
+    void ReadyPart(rocketry::CatalogKind kind);
+    void FillFrom(const rocketry::CatalogPart& part);
+    void RocketProfile(rocketry::NoseShape fallback);
+    void RocketNose();
+    void RocketTube();
+    void RocketTransition();
+    void RocketFins();
+    void RocketMotorMount();
+    void RocketLug();
+    void RocketLoad();
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

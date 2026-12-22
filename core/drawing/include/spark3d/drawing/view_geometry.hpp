@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/drawing/drawing.hpp"
+#include "spark3d/drawing/model_annotations.hpp"
 
 #include <memory>
 #include <string>
@@ -101,17 +102,21 @@ struct ModelBody {
     std::vector<std::string> edgeIds; // By the index of the edge in the shape
 };
 
+/// The ID of the bodies that are weld beads. No body of a document has it.
+inline constexpr const char* kWeldBody = "weld";
+
 /// The bodies that a drawing shows, at one moment. Views are worked out when they are first asked
 /// for and then kept. Not for use by several threads at once.
 class Model {
 public:
     /// Bodies that are meshes are left out.
-    explicit Model(std::vector<ModelBody> bodies);
+    explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {});
     ~Model();
     Model(const Model&) = delete;
     Model& operator=(const Model&) = delete;
 
     [[nodiscard]] bool Empty() const;
+    [[nodiscard]] const std::vector<ModelAnnotation>& Annotations() const;
     /// Never null. `view` must belong to `sheet`, together with the views that it depends on.
     [[nodiscard]] std::shared_ptr<const ViewGeometry> Geometry(const Sheet& sheet, const View& view) const;
 

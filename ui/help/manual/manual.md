@@ -975,7 +975,7 @@ Turns an imported mesh into a solid that you can model with.
 
 1. Select the mesh and click the button.
 
-Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. The mesh must be closed: a scan or model with gaps stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
+Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
 
 #### Export {#exportButton exportAction file.export icon=export}
 
@@ -1085,6 +1085,103 @@ Colors a body by how strongly its surface bends at each spot. Red bends outwards
 - **Full color at a radius of:** spots with this radius or a smaller one get the full color. A larger radius makes faint bends visible.
 
 The panel also gives the smallest radius outwards and inwards. An end mill has to be smaller than the inward one. It is in the **Inspect** tab, on the desktop only.
+
+## Annotate tab {#annotate}
+
+Puts sizes, tolerances, weld symbols and notes on the model itself, so that the model says everything needed to make and check the part. They belong to the faces and edges that they are on, and follow the model when it changes.
+
+![A bracket with its sizes, datums, a position tolerance and a weld symbol written on the model.](images/annotations.png)
+
+To add one:
+
+1. Turn the model so that you see the face well. The annotation is written in a plane that faces you.
+2. Click the button, then the face or edge.
+3. Fill in the panel and click **OK**.
+
+On the model:
+
+- Drag an annotation to move it.
+- Double-click it to change it. To turn it to the way you look now, check **Place it again for this view**.
+- Click it to see which faces it is about. **Delete** removes it.
+- The model browser lists all of them under **Annotations**. Right-click one there to hide it. A warning sign means that its face or edge is gone.
+
+To show the annotations on a drawing, double-click a view there and check **Annotations of the model**. The view shows those that face the viewer.
+
+#### Size {#modelSizeButton icon=model-size}
+
+Writes a diameter, radius, length, distance or angle on the model, with its tolerance.
+
+Pick a round face or edge, a straight edge, or two faces or edges for the distance or angle between them. The value always comes from the model. **Tolerance** says what it may be off:
+
+- **General**: the general tolerance from **Settings**.
+- **Symmetric**, **Upper and lower**, **Limits**: the values that you type.
+- **Fit**: a class of ISO 286, such as `H7` or `g6`. The panel shows the limits. It knows sizes up to 500 mm.
+- **Exact**: in a box. A geometric tolerance says how far the place may be off.
+- **Reference**: in brackets, for information only.
+
+#### Note on the model {#modelNoteButton icon=model-note}
+
+Writes a text with an arrow to a face or an edge.
+
+#### Datum on the model {#modelDatumButton icon=model-datum}
+
+Names a face, or the axis of a hole or shaft, that geometric tolerances refer to.
+
+It gets the next free letter. I, O and Q are left out. Pick two faces for a datum in the middle between them.
+
+#### Geometric Tolerance on the model {#modelToleranceButton icon=model-tolerance}
+
+Limits the form, the direction or the place of a face, a hole or a shaft.
+
+Choose what it limits, and type the tolerance and up to three datums. **Round zone** is for the axis of a hole or shaft. Write `(M)` or `(L)` after a value for the letter in a circle.
+
+#### Surface Texture on the model {#modelSurfaceButton icon=model-surface}
+
+Says how smooth a face has to be, such as `Ra 3.2`.
+
+#### Weld Symbol on the model {#modelWeldButton icon=model-weld}
+
+Says how the parts are welded at an edge or a face.
+
+The inputs are those of [Weld Symbol](#weldSymbolButton) on a drawing.
+
+Pick **both faces of the joint** to get the weld itself. The faces must form an inside corner for a fillet, or lie edge to edge for a groove. The panel then shows the length and the weight of the weld, with the density of the document's material.
+
+- **Size** of a fillet: `6` for both legs, `6x8` for two different ones in the order of the faces, or `a4` for the thickness from the root to the face.
+- **Length:** leave it empty to weld the whole joint. `30` is one piece in the middle, `30-60` a piece of 30 every 60, and `3x30 (60)` three pieces with gaps of 60.
+- **Other side** is the back of the same wall. **All around** welds every wall of the part that meets the larger face.
+
+Fillets appear as solid beads in the 3D view and in the views of a drawing. They are not part of the bodies, so they do not change the weight or the export of the model. Grooves have a length, and a weight for square, V and bevel grooves with a depth, but no bead. At corners, beads end square.
+
+#### Check Annotations {#checkAnnotationsButton icon=annotation-check}
+
+Looks for annotations that are missing, wrong or in conflict with each other.
+
+It finds, for example, a tolerance that names a datum that does not exist, an exact size without a geometric tolerance, a flatness that allows more than the size does, a tolerance on the wrong kind of face, and faces that nothing says anything about. Click a line to see where it is. It does not replace a review by someone who knows the part.
+
+#### Tolerance Stack-up {#stackUpButton icon=stack-up}
+
+Works out how far a gap or a distance can be off, through all sizes and touching parts between two faces.
+
+Pick two faces, holes or edges. SPARK3D looks for the shortest chain from one to the other. It follows the sizes on the model, exact sizes with their tolerance of position or profile, faces of two parts that touch, and pins in holes. The parts of an assembly bring the sizes from their own files. Where no size is written, it takes the distance from the model with the general tolerance.
+
+The result has three answers. **Worst case** is when every size is off to the same side. **Statistical** is what 99.73 % of all assemblies keep to, by the root of the sum of squares. **Simulated** puts 100,000 assemblies together by chance and counts, and the chart shows them. Type what the distance must keep to, and the panel says whether it does, how many of a million do not, and what would help. Cp and Cpk above 1.33 usually count as good.
+
+The list shows each step with its share of the spread, so the size that matters most is easy to see. Click a step to see it on the model. Type another tolerance under *Try ±* to see what it changes. This does not change the annotation. *Spread of the sizes* says whether most parts are near the middle of the tolerance, and *Cp of the sizes* how well the maker holds it.
+
+![The panel of a tolerance stack-up](images/stack-up.png)
+
+The chain runs along one direction. Angles, bending, and flatness or squareness inside the limits of a size do not count. A pin can move by half of its largest play to each side.
+
+#### Annotation Settings {#annotationSettingsButton icon=annotation-settings}
+
+Sets the general tolerance of the part and the height of the letters.
+
+The general tolerance applies to every size without one of its own. The classes f, m, c and v are from ISO 2768-1, and A to D from ISO 13920 for welded parts.
+
+#### Show or Hide Annotations {#showAnnotationsButton icon=annotations-show}
+
+Shows or hides all annotations in the 3D view. Drawings show them anyway.
 
 ## Assemble tab {#assemblies}
 
@@ -1373,6 +1470,77 @@ The outside follows the standard. The inside is only a likeness, because every m
 Makes a compression, extension, torsion or disc spring, and shows its stiffness.
 
 The stiffness is computed from the usual formulas for spring steel or stainless steel. For a compression spring the panel also shows the force and the stress when it is pressed together. Compare the stress with what the maker of the wire allows.
+
+## Rocket tab {#rockets}
+
+Designs model rockets and high-power hobby rockets that fly on commercial motors. A rocket starts with a **Nose Cone**. Each part after that joins the last one by itself, or the part that you select first. The parts are normal features: double-click one in the model browser to change it, and the parts behind it follow.
+
+Every part has a material, which gives its weight. If you have weighed the real part, enter that in **Measured weight**, and it counts instead.
+
+**Choose Ready Part** fills in the sizes and the weight of a part that is sold, from the OpenRocket parts database. It is in the panels of nose cones, tubes, transitions, launch lugs and parachutes. Search for a maker, a number or a tube size such as `BT-50`.
+
+### Body
+
+#### Nose Cone {#noseConeButton rocket.nose icon=nose-cone}
+
+Starts a rocket with its nose cone, tip up.
+
+The **Shape** can be a cone, an ogive, an ellipsoid, or a power, parabolic or Haack series. The **Shape number** fine-tunes it: rest the mouse on the field to see what it does.
+
+The **Shoulder** is the part that slides into the tube behind. It needs the wall of that tube.
+
+#### Body Tube {#bodyTubeButton rocket.tube icon=body-tube}
+
+Adds a tube behind the last part. A diameter of 0 follows the part in front.
+
+#### Transition {#rocketTransitionButton rocket.transition icon=rocket-transition}
+
+Changes the diameter between two tubes, or narrows the tail as a boattail.
+
+### Attach
+
+#### Fins {#rocketFinsButton rocket.fins icon=rocket-fins}
+
+Adds equal flat fins around a tube, with the outline of a trapezoid or an ellipse.
+
+The distance counts from the back of the tube. **Edges** counts for the drag and the weight, while the solid keeps square edges.
+
+#### Launch Lug {#launchLugButton rocket.lug icon=launch-lug}
+
+Adds the small tube that slides along the launch rod. **Turn by** moves it between two fins.
+
+### Inside
+
+#### Motor Mount {#motorMountButton rocket.mount icon=motor-mount}
+
+Adds the tube that holds the motor, with its centering rings.
+
+Choose a common motor diameter, from 13 to 98 mm, or enter another size. Without a motor mount, the motor sits in the last body tube.
+
+#### Parachute or Load {#rocketLoadButton rocket.load icon=parachute}
+
+Adds the weight of a parachute, electronics, ballast or something else.
+
+It isn't drawn in the model. A parachute also needs its diameter when open, which gives the landing speed.
+
+### Flight
+
+#### Rocket Flight {#rocketFlightButton rocket.flight icon=rocket-flight}
+
+Opens a panel with the weight, the stability and the expected flight. It follows every change of the rocket.
+
+**Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
+
+- **Stability:** how far the pressure point lies behind the balance point, in body diameters. Aim for 1 to 2. Below 0 the rocket tumbles.
+- **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
+- **Best ejection delay:** the seconds from burnout to the highest point.
+- **Height:** an estimate for a straight flight without wind.
+
+**Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
+
+**Show in 3D** then plays the flight in the 3D view, with graphs of its height, speed and angles. The view follows the rocket or shows the whole path. The flight ends when you change the rocket or open another tab.
+
+The methods follow OpenRocket. The results are estimates and haven't been compared with real launches. Check a rocket by the safety rules of your club before you fly it.
 
 ## Sheet Metal tab {#sheet-metal}
 
@@ -1767,6 +1935,58 @@ The text below the wires names likely mistakes, such as a device without a groun
 
 Wires are saved in the assembly. They connect the devices that are placed in it directly, not those inside a placed assembly or made by a pattern.
 
+## Aircraft tab {#aircraft}
+
+This tab is for drones and airplanes. You start from a ready design, change its weights, motor, propeller and battery, see how well it flies, and watch it fly in the 3D view.
+
+The results come from calculations, not from measurements. Check a real aircraft yourself before you build or fly it.
+
+#### Open Design {#openAircraftButton icon=aircraft-open}
+
+Starts a new document from a ready drone or airplane.
+
+Choose a design to read what it is, who made it and which license it has, then click **Open**. There are three drones with open designs from other people, a trainer airplane and a motor glider. If you share a changed version of a design by someone else, keep its license and the name of its author, and say what you changed.
+
+The parts are ordinary bodies, so every modeling command works on them. A change to the 3D model does not change the flight: enter new weights in **Aircraft Data**.
+
+#### Aircraft Data {#aircraftDataButton icon=aircraft-data}
+
+Changes the weights, battery, motors and propeller that the flight is calculated with.
+
+- **Weights** lists each part with its weight and the place of its middle, measured forward, left and up from the origin of the design. Below the list are the whole weight and the center of gravity.
+- **Kv** is how many turns per minute a motor makes for each volt. It is in the data sheet of the motor, with its resistance and highest current.
+- **Usual speed** is the speed of an airplane in calm level flight.
+
+The data is saved in the document, and Undo takes a change back.
+
+#### Analyze {#analyzeAircraftButton icon=aircraft-analyze}
+
+Shows how long and how fast the aircraft flies, how much it can carry, and whether it is stable.
+
+For an airplane, SPARK3D first calculates the air around the wings with flow5. This takes about a minute, and only happens again after a change that needs it. The body of the airplane is not part of that calculation.
+
+- **Thrust compared with the weight** should be 2 or more for a drone.
+- **Center of gravity ahead of the neutral point** says how stable an airplane is. Below 0% it turns over, and about 5 to 35% flies well.
+- **Best glide** is how far the airplane glides for each meter of height that it loses.
+
+The graph shows the flight time, power or throttle for other speeds or for extra weight. Choose above it what it shows, and point at it to read the values. Advice below the figures names what is wrong and what helps.
+
+![The analysis of a racing drone. The figures at the left say that it hovers for 12.6 minutes, and the graph shows how extra weight shortens the flight.](images/drone-analysis.png)
+
+#### Fly {#flyAircraftButton icon=aircraft-fly}
+
+Simulates a flight with JSBSim and plays it in the 3D view.
+
+1. Choose the flight. Drones hover, climb, and fly a square or a circle. Airplanes fly straight without steering, in a circle, climb, or glide with the motor off.
+2. Enter the height, size and speed, and the wind if you want some.
+3. Click **OK**. The aircraft moves along its path, colored by speed, and thin lines show how high it is.
+
+An autopilot steers, except in **Straight, without steering**. In the **Flight** panel you can pause, move the slider to any moment, play slower or faster, follow the aircraft or show the whole path, and choose what the graph shows. **End Flight** brings the model back to its place.
+
+The propellers do not turn in the picture. The winged drone Peregrine only hovers and flies like a drone: its change to flying on its wings is not simulated.
+
+![An airplane flies a circle in the 3D view. Its path is colored by speed, and the graph in the Flight panel below shows its height.](images/airplane-flight.png)
+
 ## Drawing tab {#drawings}
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.
@@ -1843,7 +2063,7 @@ Writes a size on the sheet. It follows the model when the model changes.
 - For a distance, click two points, two parallel edges, or a point and an edge.
 - For an angle, click two edges that are not parallel.
 
-Double-click a dimension to add text, a tolerance or more decimals. Sizes in an isometric view are not true, so it takes no dimensions.
+Double-click a dimension to add text, a tolerance or more decimals, or to mark it as exact or for reference. Sizes in an isometric view are not true, so it takes no dimensions.
 
 #### Text {#drawingTextButton icon=drawing-text}
 
@@ -1877,7 +2097,9 @@ Click the edge and then where the letter goes. Each one gets the next free lette
 
 Says how two parts are welded together.
 
-Click the joint and then where the symbol goes. Choose the weld and its side, and type the size, the length and the process if you need them. A sign below the line stands for the side that the arrow points at, as in AWS A2.4.
+Click the joint and then where the symbol goes. Choose the weld and its side, and type what you need: the size, the length, the angle and root gap of a groove, the shape of the surface, and the process. **Both sides, different** gives each side values of its own.
+
+With **AWS A2.4**, a sign below the line stands for the side that the arrow points at. With **ISO 2553**, that side is on the solid line, and the other one on the dashed line.
 
 #### Balloon {#balloonButton icon=balloon}
 
@@ -1890,6 +2112,12 @@ Click an edge of the part and then where the balloon goes. Press **Esc** when yo
 Lists the bodies of the model above the title block, with their number, name and material.
 
 Bodies with the same name and volume share a line, and the list counts them. It follows the model. Drag it to move it.
+
+#### Weld Table {#weldTableButton icon=weld-table}
+
+Lists the welds of the model with their type, size, length, process and weight.
+
+It lists the welds that were made with [Weld Symbol](#modelWeldButton) on both faces of a joint. The table follows the model. The weight uses the density of the document's material, and leaves out what stands proud of a groove.
 
 #### Hole Table {#holeTableButton icon=hole-table}
 
@@ -2384,7 +2612,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
 - Show work planes, axes and points in the 3D view.
-- Turn the facets of a mesh back into round faces, or close gaps in a mesh.
+- Turn the facets of a mesh back into round faces, or make a solid of a mesh that needs more than 20,000 faces, such as a detailed scan.
 - Import colors and textures, or read compressed glTF files.
 - Add center lines by hand, or put a shaded view on a drawing.
 - Model the threads of bolts, or make bolts in inch sizes in a bolted joint.

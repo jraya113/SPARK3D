@@ -59,6 +59,10 @@ struct ViewportWidget::Impl {
     bool reverseZoom = false;
     double pickRadius = 2.0; // In widget pixels
     std::vector<CameraState> earlierViews;
+    int annotation = 0; // That the mouse holds
+    std::optional<kernel::Vec3> annotationFrom;
+    bool annotationsPickable = true;
+    bool annotationMoved = false;
 
     QVariantAnimation* turn = nullptr; // Created with the first turn
     bool turning = false;
@@ -135,6 +139,7 @@ void ViewportWidget::SyncDocument(const document::ICommandSession& session) {
     const bool hadCamera = impl_->scene->HasCamera();
     const SceneSyncResult result = impl_->scene->Sync(CaptureBodies(session));
     impl_->scene->SetSketches(CaptureSketches(session));
+    impl_->scene->SetAnnotations(CaptureAnnotations(session));
 
     // Bodies that were rebuilt lost their simulation colors.
     impl_->scalarBar->SetVisibility(impl_->scene->HasOverlay());
@@ -145,6 +150,27 @@ void ViewportWidget::SyncDocument(const document::ICommandSession& session) {
     }
     if (result.selectionChanged) {
         emit SelectionChanged(impl_->scene->Selection());
+    }
+}
+
+void ViewportWidget::ShowAnnotations(const std::vector<drawing::ModelAnnotation>& annotations, int selected) {
+    impl_->scene->SetAnnotations(annotations);
+    impl_->scene->SelectAnnotation(selected);
+    RefreshView();
+}
+
+int ViewportWidget::AnnotationAt(double x, double y) {
+    UpdatePickRadius();
+    const QPointF at = ToFramebuffer({x, y});
+    return impl_->scene->PickAnnotation(at.x(), at.y());
+}
+
+void ViewportWidget::DragAnnotation(const QPointF& to, bool done) {
+    const QPointF at = ToFramebuffer(to);
+    const auto place = impl_->scene->OnAnnotationPlane(impl_->annotation, at.x(), at.y());
+    if (place && impl_->annotationFrom) {
+        const auto& from = *impl_->annotationFrom;
+        emit AnnotationDragged(impl_->annotation, {place->x - from.x, place->y - from.y, place->z - from.z}, done);
     }
 }
 
@@ -567,6 +593,10 @@ SelectionFilter ViewportWidget::CurrentSelectionFilter() const noexcept {
     return impl_->scene->CurrentSelectionFilter();
 }
 
+void ViewportWidget::SetAnnotationsPickable(bool on) {
+    impl_->annotationsPickable = on;
+}
+
 void ViewportWidget::SetClicksAdd(bool on, bool anything) {
     impl_->clicksAdd = on;
     impl_->clicksAddAnything = on && anything;
@@ -755,6 +785,12 @@ void ViewportWidget::mousePressEvent(QMouseEvent* event) {
     } else if (event->button() == Qt::LeftButton) {
         impl_->dragging = impl_->tool;
         impl_->hasPress = impl_->tool == NavigationTool::None;
+        impl_->annotation = impl_->hasPress && impl_->annotationsPickable ? AnnotationAt(event->position().x(), event->position().y()) : 0;
+        impl_->annotationMoved = false;
+        if (impl_->annotation != 0) {
+            const QPointF at = ToFramebuffer(event->position());
+            impl_->annotationFrom = impl_->scene->OnAnnotationPlane(impl_->annotation, at.x(), at.y());
+        }
     }
     if (impl_->dragging != NavigationTool::None) {
         RememberView();
@@ -776,6 +812,11 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
     }
     if (impl_->dragging != NavigationTool::None) {
         Drag(impl_->dragging, event->position());
+    } else if (impl_->annotation != 0) {
+        impl_->annotationMoved = impl_->annotationMoved || (event->pos() - impl_->pressPos).manhattanLength() >= 5;
+        if (impl_->annotationMoved) {
+            DragAnnotation(event->position(), false);
+        }
     } else if (impl_->hasPress && event->buttons() == Qt::LeftButton) {
         if (!impl_->pressedBody && (event->pos() - impl_->pressPos).manhattanLength() >= 5) {
             impl_->hasPress = false;
@@ -820,6 +861,13 @@ void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
                 emit CameraChanged(CaptureCameraState());
             }
             SetNavigationTool(NavigationTool::None);
+        } else if (event->button() == Qt::LeftButton && impl_->annotation != 0) {
+            if (impl_->annotationMoved) {
+                DragAnnotation(event->position(), true);
+            } else {
+                emit AnnotationClicked(impl_->annotation);
+            }
+            impl_->annotation = 0;
         } else if (event->button() == Qt::LeftButton && impl_->hasPress && isClick) {
             const bool add = impl_->clicksAdd || (event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier));
             PickUnderPointer(event->position(), add);
@@ -846,6 +894,10 @@ void ViewportWidget::mouseDoubleClickEvent(QMouseEvent* event) {
         QVTKOpenGLNativeWidget::mouseDoubleClickEvent(event);
     } else if (event->button() == Qt::MiddleButton) {
         FitAll();
+        event->accept();
+    } else if (const int id = event->button() == Qt::LeftButton && impl_->annotationsPickable ? AnnotationAt(event->position().x(), event->position().y()) : 0;
+               id != 0) {
+        emit AnnotationActivated(id);
         event->accept();
     } else {
         mousePressEvent(event); // Two quick clicks are two clicks.

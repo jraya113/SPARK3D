@@ -212,6 +212,7 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         return Unusable(std::move(part), shown + " cannot be used: " + opened.error);
     }
     part.properties = state.value.properties;
+    part.records = state.value.records;
     if (const auto error = TakeBodies(session, part); !error.empty()) {
         return Unusable(std::move(part), shown + " cannot be used: " + error);
     }

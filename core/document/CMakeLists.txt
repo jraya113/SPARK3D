@@ -25,6 +25,7 @@ add_library(spark3d_document STATIC
     src/frame_features.cpp
     src/generated_features.cpp
     src/mold_features.cpp
+    src/rocket_features.cpp
     src/route_features.cpp
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp
@@ -69,6 +70,7 @@ target_link_libraries(spark3d_document
         spark3d::generators
         spark3d::assembly
         spark3d::freeform
+        spark3d::rocketry
         spark3d::sheetmetal
     PRIVATE
         nlohmann_json::nlohmann_json

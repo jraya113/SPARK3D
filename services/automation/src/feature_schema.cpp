@@ -2,7 +2,9 @@
 
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/generators/profiles.hpp"
+#include "spark3d/rocketry/materials.hpp"
 
 #include <algorithm>
 #include <array>
@@ -111,8 +113,15 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::RuledSurface, "A surface that starts at edges of a body and runs straight from there", "body edges"},
     TypeText{FeatureType::ExtendEdges, "Makes a surface larger at some of its open edges", "body edges"},
     TypeText{FeatureType::ReplaceFace, "Moves a flat face of a solid to a surface and gives it that shape", "body face toolBody"},
+    TypeText{FeatureType::RocketNose, "Starts a model rocket with its nose cone, tip up at origin", "origin"},
+    TypeText{FeatureType::RocketTube, "A body tube behind another part of the rocket. A diameter of 0 follows that part", "toolBody"},
+    TypeText{FeatureType::RocketTransition, "Changes the diameter behind another part of the rocket", "toolBody"},
+    TypeText{FeatureType::RocketFins, "Equal flat fins around a body tube", "toolBody"},
+    TypeText{FeatureType::RocketMotorMount, "The tube for the motor inside a body tube, with centering rings", "toolBody"},
+    TypeText{FeatureType::RocketLug, "The small tube on a body tube that slides along the launch rod", "toolBody"},
+    TypeText{FeatureType::RocketLoad, "The weight of a parachute or of something else inside a part of the rocket. It is not drawn", "toolBody"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ReplaceFace) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::RocketLoad) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -174,8 +183,22 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kCorner) {
         return {"Miter", "FirstRuns", "SecondRuns", "None"};
     }
+    if (parameter == param::kEdge) {
+        return {"Square", "Rounded", "Airfoil"};
+    }
+    if (parameter == param::kRingMaterial || (parameter == param::kMaterial && IsRocketPart(type))) {
+        Names names;
+        for (const auto& material : rocketry::RocketMaterials()) {
+            names.emplace_back(material.name);
+        }
+        return names;
+    }
     if (parameter == param::kKind) {
         switch (type) {
+        case FeatureType::RocketNose:
+        case FeatureType::RocketTransition: return {"Conical", "Ogive", "Ellipsoid", "PowerSeries", "ParabolicSeries", "HaackSeries"};
+        case FeatureType::RocketFins: return {"Trapezoid", "Elliptical"};
+        case FeatureType::RocketLoad: return {"Parachute", "Electronics", "Ballast", "Other"};
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::Constraint:

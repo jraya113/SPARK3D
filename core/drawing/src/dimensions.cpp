@@ -256,6 +256,26 @@ std::vector<Dimension> OverallDimensions(const View& view, const ViewGeometry& g
     return out;
 }
 
+std::optional<double> AngleAt(const AnchorPlace& a, const AnchorPlace& b, const Vec2& at) {
+    if (a.kind != AnchorPlace::Kind::Line || b.kind != AnchorPlace::Kind::Line || Parallel(a, b)) {
+        return std::nullopt;
+    }
+    const Vec2 meet = Add(a.from, Mul(Sub(a.to, a.from),
+                                      Cross(Sub(b.from, a.from), Sub(b.to, b.from)) / Cross(Sub(a.to, a.from), Sub(b.to, b.from))));
+    // The two lines make four angles. `at` says which one is meant.
+    Vec2 one = Unit(Sub(a.to, a.from));
+    Vec2 two = Unit(Sub(b.to, b.from));
+    const Vec2 text = Sub(at, meet);
+    const double turn = Cross(one, two);
+    if (Cross(text, two) * turn < 0.0) {
+        one = Mul(one, -1.0);
+    }
+    if (Cross(one, text) * Cross(one, two) < 0.0) {
+        two = Mul(two, -1.0);
+    }
+    return std::acos(std::clamp(Dot(one, two), -1.0, 1.0)) * 180.0 / kPi;
+}
+
 std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dimension) {
     std::vector<AnchorPlace> places;
     for (const auto& anchor : dimension.anchors) {
@@ -278,24 +298,7 @@ std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dim
     const auto& a = places[0];
     const auto& b = places[1];
     if (dimension.kind == DimensionKind::Angle) {
-        if (a.kind != Kind::Line || b.kind != Kind::Line || Parallel(a, b)) {
-            return std::nullopt;
-        }
-        const Vec2 meet = Add(a.from, Mul(Sub(a.to, a.from),
-                                          Cross(Sub(b.from, a.from), Sub(b.to, b.from)) /
-                                              Cross(Sub(a.to, a.from), Sub(b.to, b.from))));
-        // The two lines make four angles. The text says which one is meant.
-        Vec2 one = Unit(Sub(a.to, a.from));
-        Vec2 two = Unit(Sub(b.to, b.from));
-        const Vec2 text = Sub(dimension.textAt, meet);
-        const double turn = Cross(one, two);
-        if (Cross(text, two) * turn < 0.0) {
-            one = Mul(one, -1.0);
-        }
-        if (Cross(one, text) * Cross(one, two) < 0.0) {
-            two = Mul(two, -1.0);
-        }
-        return std::acos(std::clamp(Dot(one, two), -1.0, 1.0)) * 180.0 / kPi;
+        return AngleAt(a, b, dimension.textAt);
     }
     const Vec2 way = Sub(b.from, a.from);
     switch (dimension.kind) {
@@ -334,7 +337,8 @@ std::string DimensionText(const Dimension& dimension, double value) {
     const auto number = [&](double v) { return NumberText(v, dimension.decimals); };
     const auto offset = [&](double v) { return (v > 0.0 ? "+" : "") + number(v); };
     std::string text = dimension.prefix;
-    switch (dimension.tolerance) {
+    // Exact and reference sizes have no tolerance.
+    switch (dimension.basic || dimension.reference ? ToleranceKind::None : dimension.tolerance) {
     case ToleranceKind::None:
         text += number(value) + dimension.suffix;
         break;
@@ -348,7 +352,7 @@ std::string DimensionText(const Dimension& dimension, double value) {
         text += number(value + dimension.upper) + "/" + number(value + dimension.lower) + dimension.suffix;
         break;
     }
-    return text;
+    return dimension.reference ? "(" + text + ")" : text;
 }
 
 void RememberPlaces(const ViewGeometry& geometry, Dimension& dimension) {

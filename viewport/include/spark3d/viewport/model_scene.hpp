@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/drawing/model_annotations.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <memory>
@@ -36,6 +37,9 @@ struct SketchGeometry {
 
 /// Every sketch that no solid was made from yet. Construction lines are left out.
 [[nodiscard]] std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& session);
+
+/// What is annotated on the model, unless it is hidden.
+[[nodiscard]] std::vector<drawing::ModelAnnotation> CaptureAnnotations(const document::ICommandSession& session);
 
 /// `items` with `item` added, or taken out when it is there already. Commands work on items of one
 /// kind, and on faces and edges of one body, so the items that no longer fit are dropped.
@@ -85,6 +89,16 @@ public:
     void SetSketches(const std::vector<SketchGeometry>& sketches);
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
     void SetOpenSketch(const std::string& id);
+
+    /// Draws these annotations in place of the earlier ones.
+    void SetAnnotations(const std::vector<drawing::ModelAnnotation>& annotations);
+    /// Shows one of them in another color, or none for 0.
+    void SelectAnnotation(int id);
+    /// The annotation under a point given in framebuffer pixels from the bottom left, unless a body
+    /// covers it. 0 for none.
+    [[nodiscard]] int PickAnnotation(double x, double y);
+    /// The point of the plane of an annotation that is under such a point.
+    [[nodiscard]] std::optional<kernel::Vec3> OnAnnotationPlane(int id, double x, double y) const;
 
     /// Draws the result of a command that is not carried out yet. The bodies that it changes or
     /// removes turn into ghosts, which can still be picked, while the new shapes cannot.

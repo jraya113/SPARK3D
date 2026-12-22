@@ -43,23 +43,6 @@ std::string Problem(const ElectricDrive& d, double airDensity) {
     return {};
 }
 
-/// Between the test values. Past the last one its values are kept.
-PropellerPoint At(const Propeller& propeller, double advanceRatio) {
-    const auto& points = propeller.points;
-    const auto next = std::upper_bound(points.begin(), points.end(), advanceRatio,
-                                       [](double ratio, const PropellerPoint& p) { return ratio < p.advanceRatio; });
-    if (next == points.begin()) {
-        return points.front();
-    }
-    if (next == points.end()) {
-        return points.back();
-    }
-    const auto& a = *(next - 1);
-    const double part = (advanceRatio - a.advanceRatio) / (next->advanceRatio - a.advanceRatio);
-    return {advanceRatio, std::lerp(a.thrustCoefficient, next->thrustCoefficient, part),
-            std::lerp(a.powerCoefficient, next->powerCoefficient, part)};
-}
-
 /// `otherPowerW` of other devices lowers the battery voltage too.
 DriveState Settle(const ElectricDrive& drive, double throttle, double speed, double density, double otherPowerW) {
     const Motor& motor = drive.motor;
@@ -77,12 +60,12 @@ DriveState Settle(const ElectricDrive& drive, double throttle, double speed, dou
         return (throttle * (restVoltage - otherCurrent * drop) - turns / turnsPerVolt) /
                (motor.resistanceOhm + throttle * throttle * drive.motorCount * drop);
     };
-    const auto propellerAt = [&](double turns) {
-        return At(drive.propeller, turns > 0.0 ? speed / (turns * diameter) : 0.0);
+    const auto coefficientsAt = [&](double turns) {
+        return PropellerAt(drive.propeller, turns > 0.0 ? speed / (turns * diameter) : 0.0);
     };
     // Torque left over. It falls as the turns grow.
     const auto excess = [&](double turns) {
-        const double needed = propellerAt(turns).powerCoefficient * density * turns * turns * std::pow(diameter, 5) /
+        const double needed = coefficientsAt(turns).powerCoefficient * density * turns * turns * std::pow(diameter, 5) /
                               (2.0 * std::numbers::pi);
         return (currentAt(turns) - motor.noLoadCurrentA) * torquePerAmpere - needed;
     };
@@ -98,7 +81,7 @@ DriveState Settle(const ElectricDrive& drive, double throttle, double speed, dou
             turns = 0.5 * (low + high);
             (excess(turns) > 0.0 ? low : high) = turns;
         }
-        const PropellerPoint propeller = propellerAt(turns);
+        const PropellerPoint propeller = coefficientsAt(turns);
         state.turnsPerMinute = 60.0 * turns;
         state.motorCurrentA = currentAt(turns);
         state.thrustN =
@@ -113,6 +96,22 @@ DriveState Settle(const ElectricDrive& drive, double throttle, double speed, dou
 }
 
 } // namespace
+
+PropellerPoint PropellerAt(const Propeller& propeller, double advanceRatio) {
+    const auto& points = propeller.points;
+    const auto next = std::upper_bound(points.begin(), points.end(), advanceRatio,
+                                       [](double ratio, const PropellerPoint& p) { return ratio < p.advanceRatio; });
+    if (next == points.begin()) {
+        return points.front();
+    }
+    if (next == points.end()) {
+        return points.back();
+    }
+    const auto& a = *(next - 1);
+    const double part = (advanceRatio - a.advanceRatio) / (next->advanceRatio - a.advanceRatio);
+    return {advanceRatio, std::lerp(a.thrustCoefficient, next->thrustCoefficient, part),
+            std::lerp(a.powerCoefficient, next->powerCoefficient, part)};
+}
 
 kernel::Result<DriveState> RunDrive(const ElectricDrive& drive, double throttle, double speedMps, double airDensity) {
     using Out = kernel::Result<DriveState>;

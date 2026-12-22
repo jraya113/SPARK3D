@@ -340,7 +340,7 @@ TEST(AboutTest, EverySoftwareHasALicenseAndAWebsite) {
     for (const auto& line : AboutMarkdown().split(QLatin1Char('\n'))) {
         if (!line.startsWith(QLatin1Char('|')) || line.startsWith(QStringLiteral("| ---")) ||
             line.startsWith(QStringLiteral("| Software")) || line.startsWith(QStringLiteral("| Package")) ||
-            line.startsWith(QStringLiteral("| Data"))) {
+            line.startsWith(QStringLiteral("| Data")) || line.startsWith(QStringLiteral("| Design"))) {
             continue;
         }
         ++rows;
