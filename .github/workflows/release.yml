@@ -63,9 +63,18 @@ jobs:
     with:
       tag: ${{ needs.tag.outputs.tag }}
 
+  ipad:
+    name: iPad
+    needs: tag
+    uses: ./.github/workflows/ipad.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+
+  # Waits for the iPad app, but a failed one doesn't hold back the desktop archives.
   publish:
     name: Attach the archives to the release
-    needs: [tag, build]
+    needs: [tag, build, ipad]
+    if: ${{ !cancelled() && needs.tag.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

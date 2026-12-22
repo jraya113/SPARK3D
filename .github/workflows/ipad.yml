@@ -17,6 +17,12 @@ on:
   push:
     branches: [main, claude/ipad-app]
   workflow_dispatch:
+  workflow_call: # by release.yml
+    inputs:
+      tag:
+        description: Release tag to build. Empty builds the calling commit.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -48,6 +54,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
           submodules: recursive
           persist-credentials: false
 
@@ -121,15 +128,17 @@ jobs:
       # signs it with their own Apple account.
       - name: Package the app
         if: matrix.target == 'device'
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           mkdir -p Payload ipa
           cp -R "$APP" Payload/
-          zip -qry ipa/SPARK3D-unsigned.ipa Payload
+          zip -qry "ipa/SPARK3D-${TAG:+$TAG-}ipad-unsigned.ipa" Payload
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.target == 'device'
         with:
-          name: ipad-app-unsigned
+          name: package-ipad
           path: ipa/*.ipa
           if-no-files-found: error
 

@@ -6,7 +6,7 @@ This folder holds what only the iPad needs: `Info.plist.in`, the app icon, and `
 
 ## Get the app
 
-The workflow "iPad app" builds it on GitHub. Open a finished run under Actions, and download `ipad-app-unsigned`. The zip file holds `SPARK3D-unsigned.ipa`.
+Download `SPARK3D-<version>-ipad-unsigned.ipa` from the [releases page](https://github.com/jraya113/SPARK3D/releases). Builds of other commits are under Actions > iPad app, as `package-ipad`.
 
 An iPad only runs apps that are signed with an Apple account, so the file must be signed while it is installed.
 
@@ -16,7 +16,7 @@ An iPad only runs apps that are signed with an Apple account, so the file must b
 
 1. Install the versions of iTunes and iCloud that Sideloadly asks for. The ones from the Microsoft Store do not work.
 2. Connect the iPad by USB, and choose Trust on it.
-3. Drop `SPARK3D-unsigned.ipa` on Sideloadly, enter an Apple account, and press Start.
+3. Drop the `.ipa` file on Sideloadly, enter an Apple account, and press Start.
 4. On the iPad, switch on Settings > Privacy & Security > Developer Mode, and trust the account under Settings > General > VPN & Device Management.
 
 With a free account the app runs for 7 days and must then be installed again. Sideloadly can do that by itself while the PC sees the iPad. With a paid Apple Developer account it lasts up to a year.
