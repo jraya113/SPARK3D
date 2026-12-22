@@ -22,6 +22,8 @@
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 
+#include "text_parsing.hpp"
+
 #include <hpdf.h>
 
 extern "C" {
@@ -38,7 +40,8 @@ HPDF_EXPORT(HPDF_STATUS) HPDF_3DView_SetPerspectiveProjection(HPDF_Dict view, HP
 #include <cstring>
 #include <fstream>
 #include <limits>
-#include <regex>
+#include <map>
+#include <optional>
 #include <sstream>
 
 #ifdef _WIN32
@@ -138,6 +141,57 @@ void AppendNodeMeshForPdf(const AssemblyNode& node, TriangleMesh& out, double de
     for (const auto& c : node.children) {
         AppendNodeMeshForPdf(c, out, defl);
     }
+}
+
+using SvgAttributes = std::map<std::string_view, std::string_view>;
+
+/// Parses the attributes of a tag, starting just after the tag name and leaving `pos` after
+/// the closing '>'. Returns nothing when the tag is malformed.
+std::optional<SvgAttributes> ParseSvgAttributes(std::string_view xml, std::size_t& pos) {
+    SvgAttributes attributes;
+    while (true) {
+        pos = xml.find_first_not_of(detail::kWhitespace, pos);
+        if (pos == std::string_view::npos) {
+            return std::nullopt;
+        }
+        if (xml[pos] == '>') {
+            ++pos;
+            return attributes;
+        }
+        if (xml[pos] == '/') {
+            ++pos;
+            continue;
+        }
+        const auto equals = xml.find_first_of("=>", pos);
+        if (equals == std::string_view::npos || xml[equals] != '=') {
+            return std::nullopt;
+        }
+        const auto name = detail::Trim(xml.substr(pos, equals - pos));
+        const auto open = xml.find_first_not_of(detail::kWhitespace, equals + 1);
+        if (open == std::string_view::npos || (xml[open] != '"' && xml[open] != '\'')) {
+            return std::nullopt;
+        }
+        const auto close = xml.find(xml[open], open + 1);
+        if (close == std::string_view::npos) {
+            return std::nullopt;
+        }
+        attributes[name] = xml.substr(open + 1, close - open - 1);
+        pos = close + 1;
+    }
+}
+
+/// Parses an SVG coordinate in user units or pixels. A missing attribute is 0, as in the SVG standard.
+/// "mm" is read as one user unit, because SPARK3D drawings use millimetres.
+std::optional<double> ParseSvgCoordinate(const SvgAttributes& attributes, std::string_view name) {
+    const auto it = attributes.find(name);
+    if (it == attributes.end()) {
+        return 0.0;
+    }
+    std::string_view text = detail::Trim(it->second);
+    if (text.ends_with("px") || text.ends_with("mm")) {
+        text.remove_suffix(2);
+    }
+    return detail::ParseDouble(text);
 }
 
 void PushU16(std::vector<std::uint8_t>& b, std::uint16_t v) {
@@ -418,34 +472,72 @@ kernel::Result<bool> IoPipeline::ExportDrawingSvg(
 
 kernel::Result<Sketch2DData> IoPipeline::ImportSvg(const std::filesystem::path& path) {
     std::ifstream ifs(path);
-    if (!ifs) {
+    if (!ifs || !std::filesystem::is_regular_file(path)) {
         return kernel::Result<Sketch2DData>::Failure("ImportSvg: unable to open file");
     }
     std::ostringstream oss;
     oss << ifs.rdbuf();
-    const std::string xml = oss.str();
+    const std::string text = oss.str();
+    const std::string_view xml(text);
+    const auto fail = [](const char* what) {
+        return kernel::Result<Sketch2DData>::Failure(std::string("ImportSvg: ") + what);
+    };
 
+    // Collects <line> and <polyline> elements with a plain scan. (std::regex can overflow
+    // the stack on long input.)
     Sketch2DData out;
-    // Parse <line x1="" y1="" x2="" y2=""/>
-    const std::regex lineRe(
-        R"re(<line[^>]*x1="([^"]+)"[^>]*y1="([^"]+)"[^>]*x2="([^"]+)"[^>]*y2="([^"]+)")re");
-    for (std::sregex_iterator it(xml.begin(), xml.end(), lineRe), end; it != end; ++it) {
-        out.segments.push_back({
-            {std::stod((*it)[1].str()), std::stod((*it)[2].str())},
-            {std::stod((*it)[3].str()), std::stod((*it)[4].str())},
-            "svg",
-        });
-    }
-    // Parse <polyline points="x,y x,y ..."/>
-    const std::regex polyRe(R"re(<polyline[^>]*points="([^"]+)")re");
-    for (std::sregex_iterator it(xml.begin(), xml.end(), polyRe), end; it != end; ++it) {
-        std::string pts = (*it)[1].str();
-        std::replace(pts.begin(), pts.end(), ',', ' ');
-        std::istringstream iss(pts);
+    std::size_t pos = 0;
+    while ((pos = xml.find('<', pos)) != std::string_view::npos) {
+        if (xml.substr(pos).starts_with("<!--")) {
+            const auto end = xml.find("-->", pos + 4);
+            if (end == std::string_view::npos) {
+                return fail("unterminated comment");
+            }
+            pos = end + 3;
+            continue;
+        }
+        ++pos;
+        const auto nameEnd = xml.find_first_of(" \t\r\n\f\v/>", pos);
+        const std::string_view name = xml.substr(pos, nameEnd == std::string_view::npos ? nameEnd : nameEnd - pos);
+        if (name != "line" && name != "polyline") {
+            continue;
+        }
+        if (nameEnd == std::string_view::npos) {
+            return fail("unterminated element");
+        }
+        pos = nameEnd;
+        const auto attributes = ParseSvgAttributes(xml, pos);
+        if (!attributes) {
+            return fail("malformed line or polyline element");
+        }
+        if (name == "line") {
+            const auto x1 = ParseSvgCoordinate(*attributes, "x1");
+            const auto y1 = ParseSvgCoordinate(*attributes, "y1");
+            const auto x2 = ParseSvgCoordinate(*attributes, "x2");
+            const auto y2 = ParseSvgCoordinate(*attributes, "y2");
+            if (!x1 || !y1 || !x2 || !y2) {
+                return fail("line has an invalid coordinate");
+            }
+            out.segments.push_back({{*x1, *y1}, {*x2, *y2}, "svg"});
+            continue;
+        }
+        const auto points = attributes->find("points");
+        if (points == attributes->end()) {
+            continue;
+        }
+        const auto fields = detail::SplitFields(points->second, ", \t\r\n\f\v");
+        if (fields.size() % 2 != 0) {
+            return fail("polyline has an odd number of coordinates");
+        }
         Polyline2D poly;
-        double x = 0.0, y = 0.0;
-        while (iss >> x >> y) {
-            poly.points.push_back({x, y});
+        poly.points.reserve(fields.size() / 2);
+        for (std::size_t i = 0; i < fields.size(); i += 2) {
+            const auto x = detail::ParseDouble(fields[i]);
+            const auto y = detail::ParseDouble(fields[i + 1]);
+            if (!x || !y) {
+                return fail("polyline has an invalid coordinate");
+            }
+            poly.points.push_back({*x, *y});
         }
         if (poly.points.size() >= 2) {
             out.polylines.push_back(std::move(poly));
@@ -561,31 +653,37 @@ kernel::Result<bool> IoPipeline::ExportDrawingDxf(
 
 kernel::Result<Sketch2DData> IoPipeline::ImportDxf(const std::filesystem::path& path) {
     std::ifstream ifs(path);
-    if (!ifs) {
+    if (!ifs || !std::filesystem::is_regular_file(path)) {
         return kernel::Result<Sketch2DData>::Failure("ImportDxf: unable to open file");
     }
     Sketch2DData out;
-    std::string code;
-    std::string val;
+    std::string codeLine;
+    std::string valueLine;
+    std::size_t lineNo = 0;
     bool inLine = false;
     Sketch2DSegment cur{};
 
-    while (std::getline(ifs, code) && std::getline(ifs, val)) {
-        // Trim CR/whitespace
-        while (!code.empty() && (code.back() == '\r' || code.back() == ' ')) code.pop_back();
-        while (!val.empty() && (val.back() == '\r' || val.back() == ' ')) val.pop_back();
+    while (std::getline(ifs, codeLine) && std::getline(ifs, valueLine)) {
+        lineNo += 2;
+        // Group codes are often right-aligned, so trim both sides.
+        const std::string_view code = detail::Trim(codeLine);
+        const std::string_view value = detail::Trim(valueLine);
         if (code == "0") {
             if (inLine) {
                 out.segments.push_back(cur);
             }
-            inLine = (val == "LINE");
+            inLine = (value == "LINE");
             cur = Sketch2DSegment{};
-        } else if (inLine) {
-            if (code == "8") cur.layer = val;
-            else if (code == "10") cur.start.u = std::stod(val);
-            else if (code == "20") cur.start.v = std::stod(val);
-            else if (code == "11") cur.end.u = std::stod(val);
-            else if (code == "21") cur.end.v = std::stod(val);
+        } else if (inLine && code == "8") {
+            cur.layer = value;
+        } else if (inLine && (code == "10" || code == "20" || code == "11" || code == "21")) {
+            const auto number = detail::ParseDouble(value);
+            if (!number) {
+                return kernel::Result<Sketch2DData>::Failure(
+                    "ImportDxf: invalid coordinate at line " + std::to_string(lineNo));
+            }
+            kernel::Vec2& point = code[1] == '0' ? cur.start : cur.end;
+            (code[0] == '1' ? point.u : point.v) = *number;
         }
     }
     if (inLine) {
