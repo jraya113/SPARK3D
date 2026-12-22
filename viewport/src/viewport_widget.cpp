@@ -47,6 +47,7 @@ struct ViewportWidget::Impl {
     QTimer* hoverTimer = nullptr;
     QRubberBand* zoomBox = nullptr;
     bool clicksAdd = false;
+    bool clicksAddAnything = false;
     bool reverseZoom = false;
     double pickRadius = 2.0; // In widget pixels
     std::vector<CameraState> earlierViews;
@@ -405,7 +406,15 @@ QPointF ViewportWidget::ToFramebuffer(const QPointF& at) const {
 }
 
 void ViewportWidget::ToggleSelection(const SelectionInfo& item) {
-    impl_->scene->ToggleSelection(item);
+    if (impl_->clicksAddAnything && item.kind != SelectionKind::None) {
+        auto items = impl_->scene->SelectedItems();
+        if (std::erase(items, item) == 0) {
+            items.push_back(item);
+        }
+        impl_->scene->SetSelectedItems(items);
+    } else {
+        impl_->scene->ToggleSelection(item);
+    }
     RefreshView();
     emit SelectionChanged(impl_->scene->Selection());
 }
@@ -428,8 +437,9 @@ SelectionFilter ViewportWidget::CurrentSelectionFilter() const noexcept {
     return impl_->scene->CurrentSelectionFilter();
 }
 
-void ViewportWidget::SetClicksAdd(bool on) {
+void ViewportWidget::SetClicksAdd(bool on, bool anything) {
     impl_->clicksAdd = on;
+    impl_->clicksAddAnything = on && anything;
 }
 
 void ViewportWidget::SetMouseStyle(MouseStyle style) {

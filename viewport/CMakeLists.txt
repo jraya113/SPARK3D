@@ -65,8 +65,10 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         include/spark3d/viewport/camera_math.hpp
         include/spark3d/viewport/viewport_types.hpp
         include/spark3d/viewport/model_scene.hpp
+        include/spark3d/viewport/section_cut.hpp
         src/camera_math.cpp
         src/model_scene.cpp
+        src/section_cut.cpp
     )
     add_library(spark3d::scene ALIAS spark3d_scene)
 
@@ -112,7 +114,9 @@ if(SPARK3D_BUILD_UI AND Qt6_FOUND AND _spark3d_has_tkivtk)
     find_package(VTK COMPONENTS GUISupportQt REQUIRED)
 
     add_library(spark3d_viewport STATIC
+        include/spark3d/viewport/measurement.hpp
         include/spark3d/viewport/viewport_widget.hpp
+        src/measurement.cpp
         src/viewport_widget.cpp
     )
     add_library(spark3d::viewport ALIAS spark3d_viewport)

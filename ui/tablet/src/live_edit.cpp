@@ -4,12 +4,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <utility>
 
 namespace spark3d::ui::tablet {
 
 namespace {
 
+namespace param = document::param;
+using document::FeatureNode;
+using document::FeatureType;
+
 constexpr double kSmallest = 1.0e-4;
+constexpr std::size_t kArrows = 3; // Before the turns, see PlaceMoveHandles
 
 /// The middle of the drawn shapes, so that the arrow stands on them and not at the plane's origin.
 kernel::Vec3 MiddleOf(const document::FeatureNode& sketch) {
@@ -41,33 +48,89 @@ kernel::Vec3 MiddleOf(const document::FeatureNode& sketch) {
 LiveEdit::LiveEdit(document::ICommandSession& session)
     : session_(session) {}
 
+double LiveEdit::Value(std::size_t handle) const noexcept {
+    return handle < values_.size() ? values_[handle] : 0.0;
+}
+
 bool LiveEdit::AllowsNegative() const noexcept {
-    return kind_ == EditKind::Extrude || kind_ == EditKind::OffsetFace || kind_ == EditKind::ExtrudeSketch;
+    switch (kind_) {
+    case EditKind::Extrude:
+    case EditKind::OffsetFace:
+    case EditKind::MoveFace:
+    case EditKind::ExtrudeSketch:
+    case EditKind::MoveBody: return true;
+    default: return false;
+    }
 }
 
 std::string LiveEdit::Start(EditKind kind, const EditTarget& target) {
     Finish();
     kind_ = kind;
     target_ = target;
-    auto error = PlaceHandle();
+    auto error = PlaceHandles();
     if (!error.empty()) {
-        kind_ = EditKind::None;
+        Finish();
+        return error;
     }
-    return error;
+    for (const auto& handle : handles_) {
+        values_.push_back(RestValue(handle.unit));
+    }
+    return {};
 }
 
-std::string LiveEdit::PlaceHandle() {
+void LiveEdit::PlaceMoveHandles(const kernel::Vec3& center) {
+    using Unit = EditHandle::Unit;
+    for (const Unit unit : {Unit::Length, Unit::Angle}) {
+        for (const kernel::Vec3& axis : {kernel::Vec3{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}) {
+            handles_.push_back({center, axis, unit});
+        }
+    }
+}
+
+std::string LiveEdit::PlaceHandles() {
     if (kind_ == EditKind::ExtrudeSketch) {
         const auto sketch = session_.GetFeature(target_.sketchId);
         if (!sketch || !sketch->sketch) {
             return "This sketch no longer exists.";
         }
-        handle_ = {MiddleOf(*sketch), sketch->plane.normal};
+        handles_ = {{MiddleOf(*sketch), sketch->plane.normal}};
         return {};
+    }
+    if (kind_ == EditKind::MoveBody || kind_ == EditKind::ScaleBody) {
+        kernel::BoundingBox all;
+        bool first = true;
+        for (const auto& id : target_.bodyIds) {
+            const auto box = session_.GetBodyBoundingBox(id);
+            if (!box) {
+                return "This body no longer exists.";
+            }
+            const auto& [low, high] = box.value;
+            all.min = first ? low : kernel::Vec3{std::min(all.min.x, low.x), std::min(all.min.y, low.y), std::min(all.min.z, low.z)};
+            all.max = first ? high : kernel::Vec3{std::max(all.max.x, high.x), std::max(all.max.y, high.y), std::max(all.max.z, high.z)};
+            first = false;
+        }
+        if (first) {
+            return "Select a body first.";
+        }
+        const kernel::Vec3 center{0.5 * (all.min.x + all.max.x), 0.5 * (all.min.y + all.max.y),
+                                  0.5 * (all.min.z + all.max.z)};
+        if (kind_ == EditKind::MoveBody) {
+            PlaceMoveHandles(center);
+        } else {
+            // The arrow stands on top of the body and goes up with it.
+            const double half = std::max(0.5 * all.SizeZ(), kSmallest);
+            handles_ = {{center, {0.0, 0.0, 1.0}, EditHandle::Unit::Factor, half}};
+        }
+        return {};
+    }
+    // The handle belongs to what was picked last.
+    if (target_.subIds.empty()) {
+        return "Select a face or an edge first.";
     }
     if (kind_ == EditKind::Fillet || kind_ == EditKind::Chamfer) {
         const auto edges = session_.ListEdges(target_.bodyId);
-        const auto edge = std::find_if(edges.begin(), edges.end(), [&](const auto& e) { return e.id == target_.subId; });
+        const auto edge =
+            std::find_if(edges.begin(), edges.end(), [&](const auto& e) { return e.id == target_.subIds.back(); });
         if (edge == edges.end()) {
             return "This edge no longer exists.";
         }
@@ -77,49 +140,129 @@ std::string LiveEdit::PlaceHandle() {
                          at.y - 0.5 * (box.value.min.y + box.value.max.y),
                          at.z - 0.5 * (box.value.min.z + box.value.max.z)};
         const double length = std::sqrt(out.x * out.x + out.y * out.y + out.z * out.z);
-        handle_ = {at, length > kSmallest ? kernel::Vec3{out.x / length, out.y / length, out.z / length}
-                                          : kernel::Vec3{0.0, 0.0, 1.0}};
+        handles_ = {{at, length > kSmallest ? kernel::Vec3{out.x / length, out.y / length, out.z / length}
+                                            : kernel::Vec3{0.0, 0.0, 1.0}}};
         return {};
     }
     const auto faces = session_.ListFaces(target_.bodyId);
-    const auto face = std::find_if(faces.begin(), faces.end(), [&](const auto& f) { return f.id == target_.subId; });
+    const auto face =
+        std::find_if(faces.begin(), faces.end(), [&](const auto& f) { return f.id == target_.subIds.back(); });
     if (face == faces.end()) {
         return "This face no longer exists.";
     }
-    handle_ = {face->info.centroid, face->info.normal};
+    if (kind_ == EditKind::MoveFace) {
+        PlaceMoveHandles(face->info.centroid);
+        return {};
+    }
+    handles_ = {{face->info.centroid, face->info.normal}};
     if (kind_ == EditKind::Shell) {
         // The walls grow into the body.
-        handle_.direction = {-face->info.normal.x, -face->info.normal.y, -face->info.normal.z};
+        handles_.front().direction = {-face->info.normal.x, -face->info.normal.y, -face->info.normal.z};
     }
     return {};
 }
 
-document::CommandResult LiveEdit::Apply(double value) {
-    const auto& [body, sub, sketchId] = target_;
+std::vector<FeatureNode> LiveEdit::MoveSteps(const FeatureNode& move, const FeatureNode& turn) const {
+    std::vector<FeatureNode> steps;
+    for (const std::size_t handle : turns_) {
+        if (std::abs(values_[handle]) >= kSmallest) {
+            FeatureNode f = turn;
+            f.origin = handles_[handle].base;
+            f.direction = handles_[handle].direction;
+            f.parameters[param::kAngleDeg] = values_[handle];
+            if (f.type == FeatureType::MoveBody) {
+                f.parameters[param::kAxis] = static_cast<double>(handle - kArrows);
+            }
+            steps.push_back(std::move(f));
+        }
+    }
+    if (std::hypot(values_[0], values_[1], values_[2]) >= kSmallest) {
+        // A body is turned and moved in one step, so that the history stays short.
+        if (steps.empty() || move.type != FeatureType::MoveBody) {
+            steps.push_back(move);
+        }
+        steps.back().parameters[param::kDx] = values_[0];
+        steps.back().parameters[param::kDy] = values_[1];
+        steps.back().parameters[param::kDz] = values_[2];
+    }
+    return steps;
+}
+
+document::CommandResult LiveEdit::Apply() {
+    const auto& [body, subs, sketchId, bodyIds] = target_;
+    const double value = values_.front();
+    std::vector<FeatureNode> steps;
+    const auto add = [&steps](std::vector<FeatureNode> more) {
+        steps.insert(steps.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
+    };
     switch (kind_) {
     case EditKind::Extrude:
-        return session_.PushPullFace(body, sub, value);
+        for (const auto& face : subs) {
+            FeatureNode f;
+            f.type = FeatureType::PushPullFace;
+            f.targetBodyId = body;
+            f.targetFaceId = face;
+            f.parameters[param::kOffset] = value;
+            steps.push_back(std::move(f));
+        }
+        return session_.AddFeatures(steps);
     case EditKind::OffsetFace:
-        return session_.OffsetFace(body, sub, value);
+        for (const auto& face : subs) {
+            FeatureNode f;
+            f.type = FeatureType::OffsetFace;
+            f.targetBodyId = body;
+            f.targetFaceId = face;
+            f.parameters[param::kOffset] = value;
+            steps.push_back(std::move(f));
+        }
+        return session_.AddFeatures(steps);
+    case EditKind::MoveFace: {
+        FeatureNode move;
+        move.type = FeatureType::MoveFace;
+        move.targetBodyId = body;
+        move.targetFaceId = subs.back();
+        FeatureNode turn = move;
+        turn.type = FeatureType::RotateFace;
+        return session_.AddFeatures(MoveSteps(move, turn));
+    }
+    case EditKind::MoveBody:
+        for (const auto& id : bodyIds) {
+            FeatureNode move;
+            move.type = FeatureType::MoveBody;
+            move.name = "Move Body";
+            move.targetBodyId = id;
+            add(MoveSteps(move, move));
+        }
+        return session_.AddFeatures(steps);
+    case EditKind::ScaleBody:
+        for (const auto& id : bodyIds) {
+            FeatureNode f;
+            f.type = FeatureType::ScaleBody;
+            f.name = "Scale";
+            f.targetBodyId = id;
+            f.origin = handles_.front().base;
+            f.parameters[param::kFactor] = value;
+            steps.push_back(std::move(f));
+        }
+        return session_.AddFeatures(steps);
     case EditKind::Shell:
         // Negative: the walls grow inward, so the outer size stays the same.
-        return session_.ShellBody(body, {sub}, -value);
+        return session_.ShellBody(body, subs, -value);
     case EditKind::Fillet:
-        return session_.FilletEdges(body, {sub}, value);
+        return session_.FilletEdges(body, subs, value);
     case EditKind::Chamfer:
-        return session_.ChamferEdges(body, {sub}, value);
+        return session_.ChamferEdges(body, subs, value);
     case EditKind::ExtrudeSketch: {
         const auto sketch = session_.GetFeature(sketchId);
         if (!sketch) {
             return document::CommandResult::Failure("Extrude", "This sketch no longer exists.");
         }
-        document::FeatureNode f;
-        f.type = document::FeatureType::ExtrudeSketch;
+        FeatureNode f;
+        f.type = FeatureType::ExtrudeSketch;
         f.name = "Extrude";
         f.referenceFeatureId = sketchId;
         const auto side = value > 0.0 ? document::ExtrudeSide::AlongNormal : document::ExtrudeSide::AgainstNormal;
-        f.parameters = {{document::param::kDistance, std::abs(value)},
-                        {document::param::kSide, static_cast<double>(side)}};
+        f.parameters = {{param::kDistance, std::abs(value)}, {param::kSide, static_cast<double>(side)}};
         if (!sketch->targetBodyId.empty()) {
             // Out of the face adds to the body it lies on, into the face cuts it.
             f.targetBodyId = sketch->targetBodyId;
@@ -140,30 +283,44 @@ void LiveEdit::TakeBack() {
     applied_ = false;
 }
 
-std::string LiveEdit::SetValue(double value) {
-    if (!Active()) {
+std::string LiveEdit::SetValue(double value, std::size_t handle) {
+    if (!Active() || handle >= values_.size()) {
         return {};
     }
-    if (!AllowsNegative()) {
+    if (kind_ == EditKind::ScaleBody) {
+        value = std::max(value, 0.01);
+    } else if (!AllowsNegative()) {
         value = std::max(value, 0.0);
     }
-    if (value == value_) {
+    if (value == values_[handle]) {
         return {};
     }
-    const double before = value_;
-    const auto show = [this](double wanted) -> std::string {
+    if (handles_[handle].unit == EditHandle::Unit::Angle &&
+        std::find(turns_.begin(), turns_.end(), handle) == turns_.end()) {
+        turns_.push_back(handle);
+    }
+    const double before = values_[handle];
+    const auto show = [&](double wanted) -> std::string {
         TakeBack();
-        value_ = 0.0;
-        if (std::abs(wanted) < kSmallest) {
+        values_[handle] = wanted;
+        bool atRest = true;
+        for (std::size_t i = 0; i < values_.size(); ++i) {
+            const double rest = RestValue(handles_[i].unit);
+            if (std::abs(values_[i] - rest) < kSmallest) {
+                values_[i] = rest;
+            } else {
+                atRest = false;
+            }
+        }
+        if (atRest) {
             return {};
         }
-        const auto result = Apply(wanted);
+        const auto result = Apply();
         if (!result.ok) {
             return result.error;
         }
         applied_ = true;
         appliedContent_ = session_.ContentId();
-        value_ = wanted;
         return {};
     };
     auto error = show(value);
@@ -176,7 +333,9 @@ std::string LiveEdit::SetValue(double value) {
 bool LiveEdit::Finish() {
     const bool changed = applied_;
     applied_ = false;
-    value_ = 0.0;
+    handles_.clear();
+    values_.clear();
+    turns_.clear();
     kind_ = EditKind::None;
     return changed;
 }

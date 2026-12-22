@@ -68,8 +68,9 @@ public:
     [[nodiscard]] const std::vector<SelectionInfo>& SelectedItems() const noexcept;
     void SetSelectionFilter(SelectionFilter filter);
     [[nodiscard]] SelectionFilter CurrentSelectionFilter() const noexcept;
-    /// While this is on, every click adds to the selection, as if Ctrl were held.
-    void SetClicksAdd(bool on);
+    /// While this is on, every click adds to the selection, as if Ctrl were held. With `anything`,
+    /// the items may be of different kinds and bodies.
+    void SetClicksAdd(bool on, bool anything = false);
 
     // --- Mouse ---
     void SetMouseStyle(MouseStyle style);

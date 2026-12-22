@@ -89,6 +89,8 @@ void DesktopWorkspace::BuildViewTab() {
                            projection(false), tr("Parallel edges stay parallel")},
                           {QStringLiteral("perspectiveButton"), tr("Perspective"), QStringLiteral("perspective"),
                            projection(true), tr("Far parts look smaller")}}),
+               large(CommandItem("sectionButton", tr("Section\nView"), "tools.section",
+                                 tr("Cuts the picture of the model open at a plane. Again shows it whole"))),
                large({QStringLiteral("appearanceButton"), tr("Appearance"), QStringLiteral("appearance"),
                       [this]() { OnShowAppearanceStudio(); }, tr("Finish of the bodies")})}},
              {tr("Navigate"),

@@ -362,11 +362,8 @@ void DesktopWorkspace::ShowPickField(const PickField& field) {
                                       : faces        ? viewport::SelectionFilter::Faces
                                       : edges        ? viewport::SelectionFilter::Edges
                                                      : viewport::SelectionFilter::Bodies);
-        viewport_->SetClicksAdd(field.many);
-        viewport_->SetSelection(items.empty() ? viewport::SelectionInfo{} : items.front());
-        for (std::size_t i = 1; i < items.size(); ++i) {
-            viewport_->ToggleSelection(items[i]);
-        }
+        viewport_->SetClicksAdd(field.many, field.mixed);
+        viewport_->SetSelectedItems(items);
     } else {
         selectedItems_ = items;
         selection_ = items.empty() ? viewport::SelectionInfo{} : items.back();

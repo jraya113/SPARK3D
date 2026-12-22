@@ -36,6 +36,20 @@ public:
     /// there is no such command or it is switched off.
     virtual bool RunCommand(const std::string& name) = 0;
 
+    /// True while a command panel is open and waits for picks in the 3D view. Taps on the model
+    /// then belong to the panel.
+    [[nodiscard]] virtual bool WantsPicks() const = 0;
+
+    // --- Steps of the history, by feature ID. Each asks the person when other steps are affected. ---
+    /// Opens the panel or the sketch that the step was made with.
+    virtual void EditStep(const std::string& featureId) = 0;
+    virtual void DeleteStep(const std::string& featureId) = 0;
+    /// Leaves the step out of the model, or brings it back.
+    virtual void SuppressStep(const std::string& featureId) = 0;
+    /// Puts a step right before another one, or at the end when `beforeId` is empty. Without a
+    /// `featureId`, rolls the model back to right before `beforeId`, or forward to the end.
+    virtual void MoveStep(const std::string& featureId, const std::string& beforeId) = 0;
+
     /// Starts a sketch on an origin plane, given as a document::StandardPlane.
     virtual void StartSketch(int standardPlane) = 0;
     virtual void EditSketch(const std::string& featureId) = 0;
