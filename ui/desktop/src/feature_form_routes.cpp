@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QListWidget>
+#include <QSignalBlocker>
 #include <QToolButton>
 
 #include <algorithm>
@@ -255,6 +256,19 @@ void FeatureForm::Harness() {
     Length(param::kThickness, "sleeve", Tr("Thickness of the sleeve:"), 0.5, 0.0, 50.0);
     Number(param::kFactor, "bendFactor", Tr("Bend radius / diameter:"), Unit::Ratio, 4.0, 1.0, 50.0);
     Length(param::kSlack, "slack", Tr("Extra length of each wire:"), 0.0, 0.0);
+    auto* end = panel_.AddChoice(QStringLiteral("end"), Tr("Show end:"), {});
+    std::vector<QComboBox*> connectors;
+    for (const char* const name : param::kConnector) {
+        connectors.push_back(Choice(name, name, Tr("Connector:"), {Tr("None"), Tr("One row"), Tr("Two rows"), Tr("Round")}, 0));
+    }
+    auto* pitch = Length(param::kPitch, "pitch", Tr("Distance of the contacts:"), 2.54, 0.5, 50.0);
+    OnRead([connectors](FeatureNode& f) {
+        for (int i = 0; i < param::kMostConnectors; ++i) { // Only the ones that are there go into the file.
+            if (connectors[static_cast<std::size_t>(i)]->currentIndex() <= 0) {
+                f.parameters.erase(param::kConnector[i]);
+            }
+        }
+    });
     auto* note = panel_.AddNote(QStringLiteral("facts"));
     const auto used = [count]() { return std::clamp(static_cast<int>(std::lround(count->value())), 1, param::kMostWires); };
     OnRead([rows, used](FeatureNode& f) {
@@ -283,6 +297,26 @@ void FeatureForm::Harness() {
                 ends << Tr("End %1 (%2, %3, %4)").arg(++number).arg(Tenths(end.x), Tenths(end.y), Tenths(end.z));
             }
         }
+        const int places = std::min(static_cast<int>(ends.size()), param::kMostConnectors);
+        if (end->count() != places) {
+            const int before = std::max(0, end->currentIndex());
+            const QSignalBlocker quiet(end);
+            end->clear();
+            end->addItems(ends.mid(0, places));
+            end->setCurrentIndex(std::min(before, places - 1));
+        } else {
+            for (int i = 0; i < places; ++i) {
+                end->setItemText(i, ends[i]);
+            }
+        }
+        panel_.SetShown(end, places > 0);
+        bool any = false;
+        for (int i = 0; i < param::kMostConnectors; ++i) {
+            auto* box = connectors[static_cast<std::size_t>(i)];
+            panel_.SetShown(box, places > 0 && i == end->currentIndex());
+            any = any || box->currentIndex() > 0;
+        }
+        panel_.SetShown(pitch, any);
         if (shown->currentIndex() >= used()) {
             shown->setCurrentIndex(used() - 1);
         }

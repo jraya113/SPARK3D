@@ -351,7 +351,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::Harness: {
         static const Names kNames = [] {
             Names names{param::kCount, param::kThickness, param::kFactor, param::kSlack, param::kRouteStyle,
-                        param::kStraightEnd, param::kInsertion};
+                        param::kStraightEnd, param::kInsertion, param::kPitch};
+            names.insert(names.end(), param::kConnector, param::kConnector + param::kMostConnectors);
             for (const auto& wire : {param::kWireFrom, param::kWireTo, param::kWireArea}) {
                 names.insert(names.end(), wire, wire + param::kMostWires);
             }

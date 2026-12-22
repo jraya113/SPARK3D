@@ -63,7 +63,19 @@ Outcome Harness(const FeatureNode& f, const FeatureContext& context) {
         return Fail(lines.error);
     }
     const auto harness = generators::MakeHarness(lines.value, HarnessOf(f));
-    return harness ? Done(kernel::Result<Shape>::Success(harness.value.shape)) : Fail(harness.error);
+    if (!harness) {
+        return Fail(harness.error);
+    }
+    FeatureOutcome outcome;
+    outcome.shape = harness.value.shape;
+    if (!harness.value.connectors.empty()) {
+        outcome.bodyName = "Cable";
+    }
+    for (const auto& connector : harness.value.connectors) {
+        outcome.others.push_back({f.outputBodyId + ".c" + std::to_string(connector.end + 1),
+                                  generators::ConnectorName(connector.spec), connector.shape, std::nullopt});
+    }
+    return Outcome::Success(std::move(outcome));
 }
 
 using PortResult = kernel::Result<generators::RoutePort>;
@@ -105,6 +117,12 @@ Lines Connected(const FeatureNode& f, const RouteSource& source, std::vector<Fra
         spec.straight += Get(f, param::kInsertion, 0.0); // Counts from the outside of the part.
     }
     spec.bendRadius = BendRadiusOf(f);
+    if (f.type == FeatureType::Harness) {
+        const auto harness = HarnessOf(f);
+        if (std::ranges::any_of(harness.connectors, [](auto kind) { return kind != generators::ConnectorKind::None; })) {
+            spec.least = generators::ConnectorLength(harness.pitch);
+        }
+    }
     return generators::ConnectPorts(ports, middle, spec);
 }
 
@@ -273,6 +291,13 @@ generators::HarnessSpec HarnessOf(const FeatureNode& f) {
     for (int i = 0; i < count; ++i) {
         spec.wires.push_back({GetInt(f, param::kWireFrom[i], 0), GetInt(f, param::kWireTo[i], 1),
                               Get(f, param::kWireArea[i], 0.5)});
+    }
+    spec.pitch = Get(f, param::kPitch, spec.pitch);
+    for (const char* const name : param::kConnector) {
+        const int kind = GetInt(f, name, 0);
+        spec.connectors.push_back(kind > 0 && kind < generators::kConnectorKinds
+                                      ? static_cast<generators::ConnectorKind>(kind)
+                                      : generators::ConnectorKind::None);
     }
     return spec;
 }

@@ -1455,10 +1455,13 @@ Runs a bundle of wires along the lines of sketches or the edges of a body, and g
 1. Draw the route as lines and arcs, with a line for each branch.
 2. Set the number of **Wires**. Choose a wire in **Show wire**, then the ends it connects and its copper area. The ends are listed with their position.
 3. Set the **Thickness of the sleeve** and the **Extra length** that each wire needs for its connectors.
+4. Choose an end in **Show end** and its **Connector**: one row, two rows or round. **Distance of the contacts** is for all of them.
 
 A cable can also run from one part to another and follow them, in the same way as a [pipe](#pipeButton). The places you select are then the first ends in the list.
 
-The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire. Connectors are not added.
+The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire, and the connectors.
+
+A connector gets a place for each wire that ends there. It is a plain body with about the size of a real plug, not the model of a certain product. Its front is at the end of the route, so the cable needs a straight part of about 14 mm there for contacts at 2.54 mm.
 
 #### Mold {#moldButton design.mold icon=mold}
 

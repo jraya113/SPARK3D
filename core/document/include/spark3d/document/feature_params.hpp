@@ -167,6 +167,12 @@ inline constexpr const char* kWireArea[kMostWires] = {
     "wireArea16", "wireArea17", "wireArea18", "wireArea19", "wireArea20", "wireArea21", "wireArea22",
     "wireArea23", "wireArea24"};
 
+/// The generators::ConnectorKind at each end of the route. `kPitch` is that of their contacts.
+inline constexpr int kMostConnectors = 12;
+inline constexpr const char* kConnector[kMostConnectors] = {
+    "connector1", "connector2", "connector3", "connector4",  "connector5",  "connector6",
+    "connector7", "connector8", "connector9", "connector10", "connector11", "connector12"};
+
 // Mold halves. `kAxis` and `kFlipped` say which way the cavity half opens.
 inline constexpr char kSideMargin[] = "sideMargin";
 inline constexpr char kCavityMargin[] = "cavityMargin";

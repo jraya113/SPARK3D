@@ -144,4 +144,22 @@ TEST_F(DesktopFrameTest, HarnessPanelNamesTheEndsOfTheRoute) {
     });
 }
 
+TEST_F(DesktopFrameTest, HarnessPanelAddsAConnectorToTheShownEnd) {
+    AddSketch(Drawing().Chain({{0, 0}, {400, 0}, {400, 300}}, false));
+    ClickAndUse("harnessButton", [&](QDialog& panel) {
+        auto* end = panel.findChild<QComboBox*>("end");
+        ASSERT_EQ(end->count(), 2);
+        end->setCurrentIndex(1);
+        EXPECT_TRUE(panel.findChild<QComboBox*>("connector1")->isHidden());
+        EXPECT_FALSE(panel.findChild<QComboBox*>("connector2")->isHidden());
+        panel.findChild<QComboBox*>("connector2")->setCurrentIndex(2);
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::Harness, 2);
+    EXPECT_EQ(Bodies(), 2U);
+    const auto values = session.ListFeatures().back().parameters;
+    EXPECT_FALSE(values.contains("connector1"));
+    EXPECT_DOUBLE_EQ(values.at("connector2"), 2.0);
+}
+
 } // namespace

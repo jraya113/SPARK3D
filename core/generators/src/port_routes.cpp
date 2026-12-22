@@ -106,6 +106,11 @@ std::optional<Lines> Way(const RoutePort& port, const std::function<Vec3(double 
         for (const double tight : {1.0, 0.75, 0.5, 0.25}) {
             lengths.push_back(tight * spec.bendRadius);
         }
+        if (spec.least > 0.0) { // Room for a part at the end
+            for (double& length : lengths) {
+                length += spec.least;
+            }
+        }
     }
     auto styles = std::vector{spec.style};
     if (spec.style == RouteStyle::AlongAxes) {

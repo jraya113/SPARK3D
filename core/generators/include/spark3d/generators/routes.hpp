@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/generators/connectors.hpp"
 #include "spark3d/generators/frames.hpp"
 
 #include <string>
@@ -56,6 +57,7 @@ enum class RouteStyle {
 struct PortRouteSpec {
     RouteStyle style = RouteStyle::AlongAxes;
     double straight = 0.0; // Length straight out of each place, before the first bend. 0 finds one
+    double least = 0.0;    // What stays straight at each place when `straight` is 0
     double bendRadius = 40.0;
 };
 
@@ -123,12 +125,21 @@ struct HarnessSpec {
     double sleeve = 0.5;     // Thickness of the tape or sleeve around the wires
     double bendFactor = 4.0; // Radius of a bend, as a multiple of the diameter
     double slack = 0.0;      // Extra length of each wire, in mm
+    std::vector<ConnectorKind> connectors; // By end, as in HarnessEnds. Ends that are missing have none
+    double pitch = 2.54;                   // Of the contacts in the connectors
+};
+
+struct HarnessConnector {
+    int end = 0;
+    ConnectorSpec spec;
+    kernel::Shape shape;
 };
 
 struct Harness {
     kernel::Shape shape;
     std::vector<double> wireLengths; // Slack included
     double thickest = 0.0;           // Largest diameter of the bundle
+    std::vector<HarnessConnector> connectors; // At ends without a wire there is none.
 };
 
 /// The open ends of the route, in the order of its lines.

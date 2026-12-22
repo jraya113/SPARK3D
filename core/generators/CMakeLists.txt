@@ -4,6 +4,7 @@
 add_library(spark3d_generators STATIC
     src/bearings.cpp
     src/bolts.cpp
+    src/connectors.cpp
     src/frames.cpp
     src/gears.cpp
     src/keyways.cpp
