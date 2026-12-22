@@ -1,6 +1,7 @@
 #include "spark3d/io/io_pipeline.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/process/process_runner.hpp"
 
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -315,7 +316,7 @@ kernel::Result<bool> IoPipeline::ExportStl(
     mesher.Perform();
     StlAPI_Writer writer;
     writer.ASCIIMode() = !binary;
-    const bool ok = writer.Write(occt, path.string().c_str());
+    const bool ok = writer.Write(occt, process::PathToUtf8(path).c_str());
     return ok ? kernel::Result<bool>::Success(true)
               : kernel::Result<bool>::Failure("ExportStl: StlAPI_Writer failed");
 }
@@ -326,7 +327,7 @@ kernel::Result<kernel::Shape> IoPipeline::ImportStl(const std::filesystem::path&
     }
     TopoDS_Shape shape;
     StlAPI_Reader reader;
-    if (!reader.Read(shape, path.string().c_str()) || shape.IsNull()) {
+    if (!reader.Read(shape, process::PathToUtf8(path).c_str()) || shape.IsNull()) {
         return kernel::Result<kernel::Shape>::Failure("ImportStl: StlAPI_Reader failed");
     }
     return kernel::Result<kernel::Shape>::Success(FromOcct(shape));
@@ -714,7 +715,7 @@ kernel::Result<bool> IoPipeline::Export3mf(
         model->AddBuildItem(meshObj.get(), wrapper->GetIdentityTransform());
 
         Lib3MF::PWriter writer = model->QueryWriter("3mf");
-        writer->WriteToFile(path.string());
+        writer->WriteToFile(process::PathToUtf8(path));
         return kernel::Result<bool>::Success(true);
     } catch (const std::exception& ex) {
         return kernel::Result<bool>::Failure(std::string("Export3mf failed: ") + ex.what());
@@ -729,7 +730,7 @@ kernel::Result<TriangleMesh> IoPipeline::Import3mf(const std::filesystem::path& 
         Lib3MF::PWrapper wrapper = Lib3MF::CWrapper::loadLibrary();
         Lib3MF::PModel model = wrapper->CreateModel();
         Lib3MF::PReader reader = model->QueryReader("3mf");
-        reader->ReadFromFile(path.string());
+        reader->ReadFromFile(process::PathToUtf8(path));
 
         TriangleMesh mesh;
         Lib3MF::PMeshObjectIterator it = model->GetMeshObjects();
