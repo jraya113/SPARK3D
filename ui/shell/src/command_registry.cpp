@@ -51,39 +51,39 @@ const CommandRegistry& CommandRegistry::Instance() {
 void CommandRegistry::RegisterDefaults() {
     commands_ = {
         // File & session (QAT)
-        {"file.new", "New", "document-new", "Ctrl+N", false, false, AlwaysTrue},
-        {"file.open", "Open", "document-open", "Ctrl+O", false, false, AlwaysTrue},
-        {"file.save", "Save", "document-save", "Ctrl+S", false, false, AlwaysTrue},
-        {"edit.undo", "Undo", "edit-undo", "Ctrl+Z", false, false, AlwaysTrue},
-        {"edit.redo", "Redo", "edit-redo", "Ctrl+Y", false, false, AlwaysTrue},
-        {"ui.toggle_mode", "Desktop / Tablet", "view-refresh", "Ctrl+Tab", false, false, AlwaysTrue},
+        {"file.new", "New", "new", "Ctrl+N", false, false, AlwaysTrue},
+        {"file.open", "Open", "open", "Ctrl+O", false, false, AlwaysTrue},
+        {"file.save", "Save", "save", "Ctrl+S", false, false, AlwaysTrue},
+        {"edit.undo", "Undo", "undo", "Ctrl+Z", false, false, AlwaysTrue},
+        {"edit.redo", "Redo", "redo", "Ctrl+Y", false, false, AlwaysTrue},
+        {"ui.toggle_mode", "Desktop / Tablet", "desktop-tablet", "Ctrl+Tab", false, false, AlwaysTrue},
 
         // Viewport navigation
-        {"view.fit_all", "Fit All", "zoom-fit-best", "F6", false, false, AlwaysTrue},
-        {"view.iso", "Isometric", "view-isometric", "Home", false, false, AlwaysTrue},
+        {"view.fit_all", "Fit All", "fit", "F6", false, false, AlwaysTrue},
+        {"view.iso", "Isometric", "home-view", "Home", false, false, AlwaysTrue},
 
         // Context-sensitive modeling actions (queried by both Marking Menu & Shapr3D floating menu)
         {"model.extrude", "Extrude", "extrude", "E", false, false, OnExtrudable},
         {"model.revolve", "Revolve", "revolve", "R", false, false, OnSketchProfile},
-        {"model.offset_face", "Offset Face", "offset", "O", false, false, OnAnyFace},
+        {"model.offset_face", "Offset Face", "offset-face", "O", false, false, OnAnyFace},
         {"model.shell", "Shell", "shell", "Shift+S", false, false, OnPlanarFace},
         {"sketch.on_face", "Sketch on Face", "sketch", "S", false, false, OnPlanarFace},
         {"model.fillet", "Fillet", "fillet", "F", false, false, OnEdge},
         {"model.chamfer", "Chamfer", "chamfer", "Shift+C", false, false, OnEdge},
         {"model.hole", "Hole Wizard", "hole", "H", false, false, OnPlanarFace},
-        {"model.delete_heal", "Delete/Heal", "edit-delete", "Delete", false, true, OnAnyFace},
-        {"model.move_body", "Move", "transform-move", "M", false, false, OnSolidBody},
+        {"model.delete_heal", "Delete/Heal", "delete-face", "Delete", false, true, OnAnyFace},
+        {"model.move_body", "Move", "move-body", "M", false, false, OnSolidBody},
 
         // Active Sketch tools
-        {"sketch.line", "Line", "draw-line", "L", true, false, InSketchOnly},
-        {"sketch.circle", "Circle", "draw-circle", "C", true, false, InSketchOnly},
-        {"sketch.rect", "Rectangle", "draw-rectangle", "Shift+R", true, false, InSketchOnly},
-        {"sketch.project", "Project Geometry", "project", "P", true, false, InSketchOnly},
+        {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},
+        {"sketch.circle", "Circle", "circle", "C", true, false, InSketchOnly},
+        {"sketch.rect", "Rectangle", "rectangle", "Shift+R", true, false, InSketchOnly},
+        {"sketch.project", "Project Geometry", "project-edge", "P", true, false, InSketchOnly},
         {"sketch.dimension", "Dimension", "dimension", "D", true, false, InSketchOnly},
-        {"sketch.finish", "Finish Sketch", "dialog-ok-apply", "Esc", true, false, InSketchOnly},
+        {"sketch.finish", "Finish Sketch", "finish-sketch", "Esc", true, false, InSketchOnly},
 
         // Assembly actions
-        {"asm.place", "Place Component", "list-add", "Ctrl+Shift+P", false, false,
+        {"asm.place", "Place Component", "insert-component", "Ctrl+Shift+P", false, false,
          [](SelectionContext, WorkbenchContext w) { return w == WorkbenchContext::Assembly; }},
         {"asm.joint", "Joint", "joint", "J", false, false,
          [](SelectionContext, WorkbenchContext w) { return w == WorkbenchContext::Assembly; }},

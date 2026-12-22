@@ -1,12 +1,13 @@
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
+#include "spark3d/ui/tablet/icon_provider.hpp"
 
 #if defined(SPARK3D_HAS_QUICK_VTK)
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
-#include <QQmlEngine>
 #endif
 
 #include <QQmlContext>
+#include <QQmlEngine>
 #include <QQuickWidget>
 #include <QResizeEvent>
 #include <QUrl>
@@ -318,6 +319,7 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
 #endif
     // Construct qmlOverlay_ before bridge_ so Qt destroys QML bindings before TabletBridge.
     qmlOverlay_ = new QQuickWidget(this);
+    AddIconProvider(*qmlOverlay_->engine());
     bridge_ = new TabletBridge(session, this);
     qmlOverlay_->setResizeMode(QQuickWidget::SizeRootObjectToView);
 #if (defined(__ANDROID__) || defined(SPARK3D_USE_QUICK_VTK_VIEWPORT)) && defined(SPARK3D_HAS_QUICK_VTK)
