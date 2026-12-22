@@ -4,7 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iterator>
+#include <numbers>
 #include <utility>
 
 namespace spark3d::ui::tablet {
@@ -16,7 +16,11 @@ using document::FeatureNode;
 using document::FeatureType;
 
 constexpr double kSmallest = 1.0e-4;
-constexpr std::size_t kArrows = 3; // Before the turns, see PlaceMoveHandles
+constexpr std::size_t kArrows = 3; // Before the turns of MoveBody
+
+kernel::Vec3 Cross(const kernel::Vec3& a, const kernel::Vec3& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
 
 /// The middle of the drawn shapes, so that the arrow stands on them and not at the plane's origin.
 kernel::Vec3 MiddleOf(const document::FeatureNode& sketch) {
@@ -56,7 +60,7 @@ bool LiveEdit::AllowsNegative() const noexcept {
     switch (kind_) {
     case EditKind::Extrude:
     case EditKind::OffsetFace:
-    case EditKind::MoveFace:
+    case EditKind::TiltFace:
     case EditKind::ExtrudeSketch:
     case EditKind::MoveBody: return true;
     default: return false;
@@ -76,15 +80,6 @@ std::string LiveEdit::Start(EditKind kind, const EditTarget& target) {
         values_.push_back(RestValue(handle.unit));
     }
     return {};
-}
-
-void LiveEdit::PlaceMoveHandles(const kernel::Vec3& center) {
-    using Unit = EditHandle::Unit;
-    for (const Unit unit : {Unit::Length, Unit::Angle}) {
-        for (const kernel::Vec3& axis : {kernel::Vec3{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}) {
-            handles_.push_back({center, axis, unit});
-        }
-    }
 }
 
 std::string LiveEdit::PlaceHandles() {
@@ -115,7 +110,12 @@ std::string LiveEdit::PlaceHandles() {
         const kernel::Vec3 center{0.5 * (all.min.x + all.max.x), 0.5 * (all.min.y + all.max.y),
                                   0.5 * (all.min.z + all.max.z)};
         if (kind_ == EditKind::MoveBody) {
-            PlaceMoveHandles(center);
+            using Unit = EditHandle::Unit;
+            for (const Unit unit : {Unit::Length, Unit::Angle}) {
+                for (const kernel::Vec3& axis : {kernel::Vec3{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}) {
+                    handles_.push_back({center, axis, unit});
+                }
+            }
         } else {
             // The arrow stands on top of the body and goes up with it.
             const double half = std::max(0.5 * all.SizeZ(), kSmallest);
@@ -150,8 +150,15 @@ std::string LiveEdit::PlaceHandles() {
     if (face == faces.end()) {
         return "This face no longer exists.";
     }
-    if (kind_ == EditKind::MoveFace) {
-        PlaceMoveHandles(face->info.centroid);
+    if (kind_ == EditKind::TiltFace) {
+        const auto plane = session_.GetFacePlane(target_.bodyId, face->id);
+        if (!plane) {
+            return "Only a flat face can be tilted.";
+        }
+        const auto& x = plane.value.xDir;
+        for (const auto& axis : {x, Cross(plane.value.normal, x)}) {
+            handles_.push_back({face->info.centroid, axis, EditHandle::Unit::Angle});
+        }
         return {};
     }
     handles_ = {{face->info.centroid, face->info.normal}};
@@ -162,23 +169,23 @@ std::string LiveEdit::PlaceHandles() {
     return {};
 }
 
-std::vector<FeatureNode> LiveEdit::MoveSteps(const FeatureNode& move, const FeatureNode& turn) const {
+std::vector<FeatureNode> LiveEdit::MoveSteps(const std::string& bodyId) const {
+    FeatureNode move;
+    move.type = FeatureType::MoveBody;
+    move.name = "Move Body";
+    move.targetBodyId = bodyId;
     std::vector<FeatureNode> steps;
     for (const std::size_t handle : turns_) {
         if (std::abs(values_[handle]) >= kSmallest) {
-            FeatureNode f = turn;
-            f.origin = handles_[handle].base;
-            f.direction = handles_[handle].direction;
-            f.parameters[param::kAngleDeg] = values_[handle];
-            if (f.type == FeatureType::MoveBody) {
-                f.parameters[param::kAxis] = static_cast<double>(handle - kArrows);
-            }
-            steps.push_back(std::move(f));
+            steps.push_back(move);
+            steps.back().origin = handles_[handle].base;
+            steps.back().parameters = {{param::kAxis, static_cast<double>(handle - kArrows)},
+                                       {param::kAngleDeg, values_[handle]}};
         }
     }
     if (std::hypot(values_[0], values_[1], values_[2]) >= kSmallest) {
-        // A body is turned and moved in one step, so that the history stays short.
-        if (steps.empty() || move.type != FeatureType::MoveBody) {
+        // Turning and moving fit into one step, so that the history stays short.
+        if (steps.empty()) {
             steps.push_back(move);
         }
         steps.back().parameters[param::kDx] = values_[0];
@@ -188,13 +195,37 @@ std::vector<FeatureNode> LiveEdit::MoveSteps(const FeatureNode& move, const Feat
     return steps;
 }
 
+std::vector<FeatureNode> LiveEdit::TiltSteps() const {
+    std::vector<FeatureNode> steps;
+    for (std::size_t i = 0; i < values_.size(); ++i) {
+        if (std::abs(values_[i]) < kSmallest) {
+            continue;
+        }
+        FeatureNode f;
+        f.type = FeatureType::RotateFace;
+        f.name = "Tilt Face";
+        f.targetBodyId = target_.bodyId;
+        f.targetFaceId = target_.subIds.back();
+        f.origin = handles_[i].base;
+        f.direction = handles_[i].direction;
+        if (i == 1) {
+            // The first tilt has taken the second axis along.
+            const double angle = values_[0] * std::numbers::pi / 180.0;
+            const auto& y = handles_[1].direction;
+            const auto up = Cross(handles_[0].direction, y);
+            f.direction = {std::cos(angle) * y.x + std::sin(angle) * up.x, std::cos(angle) * y.y + std::sin(angle) * up.y,
+                           std::cos(angle) * y.z + std::sin(angle) * up.z};
+        }
+        f.parameters[param::kAngleDeg] = values_[i];
+        steps.push_back(std::move(f));
+    }
+    return steps;
+}
+
 document::CommandResult LiveEdit::Apply() {
     const auto& [body, subs, sketchId, bodyIds] = target_;
     const double value = values_.front();
     std::vector<FeatureNode> steps;
-    const auto add = [&steps](std::vector<FeatureNode> more) {
-        steps.insert(steps.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
-    };
     switch (kind_) {
     case EditKind::Extrude:
         for (const auto& face : subs) {
@@ -216,22 +247,13 @@ document::CommandResult LiveEdit::Apply() {
             steps.push_back(std::move(f));
         }
         return session_.AddFeatures(steps);
-    case EditKind::MoveFace: {
-        FeatureNode move;
-        move.type = FeatureType::MoveFace;
-        move.targetBodyId = body;
-        move.targetFaceId = subs.back();
-        FeatureNode turn = move;
-        turn.type = FeatureType::RotateFace;
-        return session_.AddFeatures(MoveSteps(move, turn));
-    }
+    case EditKind::TiltFace:
+        return session_.AddFeatures(TiltSteps());
     case EditKind::MoveBody:
         for (const auto& id : bodyIds) {
-            FeatureNode move;
-            move.type = FeatureType::MoveBody;
-            move.name = "Move Body";
-            move.targetBodyId = id;
-            add(MoveSteps(move, move));
+            for (auto& step : MoveSteps(id)) {
+                steps.push_back(std::move(step));
+            }
         }
         return session_.AddFeatures(steps);
     case EditKind::ScaleBody:

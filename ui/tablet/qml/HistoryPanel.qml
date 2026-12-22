@@ -1,6 +1,6 @@
 import QtQuick
 
-// Every step that made the model. Tap a step to change its numbers.
+// Every step that made the model. Tap a step to change its numbers, its place or the step itself.
 Panel {
     id: panel
     property string openStep: ""
@@ -14,6 +14,17 @@ Panel {
         color: Theme.ink
         font.pixelSize: 15
         font.weight: Font.DemiBold
+    }
+    IconButton {
+        anchors.right: parent.right
+        anchors.margins: 6
+        y: 4
+        height: 38
+        wide: true
+        visible: tabletBridge.hasHost && tabletBridge.history.some(function(step) { return step.rolledBack })
+        text: qsTr("To the end")
+        icon: "end-of-part"
+        onClicked: tabletBridge.rollBackTo("")
     }
     Flickable {
         anchors.fill: parent
@@ -37,12 +48,29 @@ Panel {
                         text: step.modelData.name
                         icon: step.modelData.icon
                         active: step.open
+                        opacity: step.modelData.suppressed || step.modelData.rolledBack ? 0.45 : 1.0
                         onClicked: {
                             if (step.modelData.isSketch) {
                                 tabletBridge.selectItem(step.modelData.id)
                             }
                             panel.openStep = step.open ? "" : step.modelData.id
                         }
+                    }
+                    Text {
+                        visible: step.modelData.error.length > 0
+                        width: parent.width
+                        leftPadding: 46
+                        rightPadding: 8
+                        bottomPadding: 6
+                        text: step.modelData.error
+                        wrapMode: Text.WordWrap
+                        color: "#b3261e"
+                        font.pixelSize: 12
+                    }
+                    StepCommands {
+                        visible: step.open && tabletBridge.hasHost
+                        width: parent.width
+                        step: step.modelData
                     }
                     Repeater {
                         model: step.open ? step.modelData.parameters : []

@@ -32,10 +32,16 @@ Item {
         }
     }
 
-    ValueHandle {
-        visible: place.visible && !root.sketching
-        onTypeValue: keypad.ask(qsTr("Exact value"), qsTr("mm"), tabletBridge.editValue,
-                                function(value) { tabletBridge.setEditValue(value) })
+    MeasureLine { anchors.fill: parent }
+    Repeater {
+        id: handles
+        function ask(index) {
+            const handle = tabletBridge.handles[index]
+            keypad.ask(handle.name, handle.unit, handle.value,
+                       function(value) { tabletBridge.setHandleValue(index, value) })
+        }
+        model: tabletBridge.handleCount
+        delegate: ValueHandle { onTypeValue: handles.ask(index) }
     }
 
     SketchControls {
@@ -196,6 +202,7 @@ Item {
 
     // --- Bottom left: the view ---
     Panel {
+        id: viewBar
         visible: !root.sketching
         x: Theme.gap
         anchors.bottom: parent.bottom
@@ -209,6 +216,20 @@ Item {
             IconButton { height: 46; text: qsTr("Home"); icon: "home-view"; onClicked: tabletBridge.setView("home") }
             IconButton {
                 height: 46
+                text: qsTr("Measure")
+                icon: "measure"
+                active: tabletBridge.measure.on
+                onClicked: tabletBridge.toggleMeasure()
+            }
+            IconButton {
+                height: 46
+                text: qsTr("Section")
+                icon: "section-view"
+                active: tabletBridge.section.on
+                onClicked: tabletBridge.toggleSection()
+            }
+            IconButton {
+                height: 46
                 visible: tabletBridge.hasHidden
                 text: qsTr("Show all")
                 icon: "show"
@@ -218,9 +239,24 @@ Item {
         }
     }
 
+    SectionPanel {
+        id: sectionPanel
+        visible: tabletBridge.section.on && !root.sketching
+        x: Math.min(viewBar.x + viewBar.width + 8, root.width - width - Theme.gap)
+        // Above the view buttons where the screen is too narrow for both
+        y: viewBar.x + viewBar.width + 8 + width + Theme.gap > root.width ? viewBar.y - height - 8 : viewBar.y
+        onTypeOffset: handles.ask(tabletBridge.handleCount - 1)
+    }
+    MeasurePanel {
+        visible: tabletBridge.measure.on && !root.sketching
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: documentBar.bottom
+        anchors.topMargin: 8
+    }
+
     // --- What fits the selection, beside the main menu ---
     CommandList {
-        visible: root.selecting && root.menu === "" && !root.sketching
+        visible: root.selecting && root.menu === "" && !root.sketching && !tabletBridge.panelOpen && !tabletBridge.measure.on
         anchors.left: mainMenu.right
         anchors.leftMargin: 8
         anchors.verticalCenter: mainMenu.verticalCenter
@@ -230,6 +266,14 @@ Item {
         groups: [{ title: "", commands: tabletBridge.actions }]
         onChosen: function(command) { tabletBridge.run(command) }
         onClosed: tabletBridge.finishEdit()
+        Text {
+            visible: text.length > 0
+            leftPadding: 8
+            bottomPadding: 6
+            text: tabletBridge.selectionSize
+            color: Theme.quiet
+            font.pixelSize: 12
+        }
     }
 
     // --- Open menus ---
@@ -305,7 +349,7 @@ Item {
         opacity: 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 24
+        anchors.bottomMargin: sectionPanel.visible ? root.height - sectionPanel.y + 10 : 24
         width: Math.min(root.width - 48, message.implicitWidth + 36)
         height: message.height + 22
         radius: 14

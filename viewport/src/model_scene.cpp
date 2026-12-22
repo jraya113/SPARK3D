@@ -808,7 +808,7 @@ ModelScene::~ModelScene() = default;
 SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     ClearPreview();
     SceneSyncResult result;
-    const SelectionInfo selectionBefore = impl_->selection;
+    const std::vector<SelectionInfo> selectedBefore = impl_->items;
 
     std::unordered_set<std::string> present;
     for (const auto& body : bodies) {
@@ -863,7 +863,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
         SetHover({}); // Its outline may show the old shape.
     }
     impl_->Select(std::move(kept));
-    result.selectionChanged = !(impl_->selection == selectionBefore);
+    result.selectionChanged = impl_->items != selectedBefore;
     impl_->UpdateHighlightForSelection();
     return result;
 }

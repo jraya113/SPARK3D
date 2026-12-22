@@ -13,7 +13,7 @@ enum class EditKind {
     None,
     Extrude,
     OffsetFace,
-    MoveFace,
+    TiltFace,
     Shell,
     Fillet,
     Chamfer,
@@ -24,10 +24,10 @@ enum class EditKind {
 
 /// What an edit works on: faces or edges of a body, a sketch, or whole bodies.
 struct EditTarget {
-    std::string bodyId;
-    std::vector<std::string> subIds;
-    std::string sketchId;
-    std::vector<std::string> bodyIds;
+    std::string bodyId{};
+    std::vector<std::string> subIds{};
+    std::string sketchId{};
+    std::vector<std::string> bodyIds{};
 };
 
 /// One of the values of an edit, and where the person can drag it.
@@ -72,13 +72,10 @@ public:
 
 private:
     [[nodiscard]] std::string PlaceHandles();
-    /// Three arrows and three turns about `center`.
-    void PlaceMoveHandles(const kernel::Vec3& center);
     document::CommandResult Apply();
-    /// The steps that move and turn something as the values say. `move` and `turn` set the type
-    /// and the target of each step.
-    [[nodiscard]] std::vector<document::FeatureNode> MoveSteps(
-        const document::FeatureNode& move, const document::FeatureNode& turn) const;
+    /// The steps that turn and move a body as the values say.
+    [[nodiscard]] std::vector<document::FeatureNode> MoveSteps(const std::string& bodyId) const;
+    [[nodiscard]] std::vector<document::FeatureNode> TiltSteps() const;
     /// Undoes the result, unless something else has changed the document since.
     void TakeBack();
 
