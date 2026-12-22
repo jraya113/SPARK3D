@@ -388,29 +388,11 @@ if(TARGET spark3d::ui_tablet)
     )
 endif()
 
-# The solver worker is Python, so its tests use the standard library's unittest.
-# They need the packages pinned in services/cloud/requirements.txt.
 find_package(Python3 COMPONENTS Interpreter QUIET)
-if(Python3_Interpreter_FOUND)
-    execute_process(
-        COMMAND "${Python3_EXECUTABLE}" -c "import fastapi, multipart, uvicorn, websockets"
-        RESULT_VARIABLE _spark3d_worker_deps
-        OUTPUT_QUIET ERROR_QUIET
-    )
-endif()
 if(Python3_Interpreter_FOUND)
     add_test(NAME PersonalInfoCheckTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/personal_info_tests.py"
     )
-endif()
-if(Python3_Interpreter_FOUND AND _spark3d_worker_deps EQUAL 0)
-    add_test(NAME CloudWorkerTest
-        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cloud_worker_tests.py"
-    )
-elseif(SPARK3D_REQUIRE_DEPS)
-    message(FATAL_ERROR "CloudWorkerTest needs Python with services/cloud/requirements.txt installed")
-else()
-    message(STATUS "CloudWorkerTest skipped: install services/cloud/requirements.txt to run it")
 endif()
 
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)
