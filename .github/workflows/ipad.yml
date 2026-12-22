@@ -153,6 +153,10 @@ jobs:
           cp -R "$APP" Payload/
           zip -qry "ipa/SPARK3D-${TAG:+$TAG-}ipad-unsigned.ipa" Payload
 
+      - name: Check the app for personal details
+        if: matrix.target == 'device'
+        run: python3 scripts/check_personal_info.py package ipa/*.ipa
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         # Anyone can download what a run keeps, so only a release keeps the app.
         if: matrix.target == 'device' && inputs.tag
@@ -173,16 +177,6 @@ jobs:
         run: |
           brew install --quiet xcodegen
           scripts/run_ipad_simulator.sh "$APP" screenshots
-
-      # TEMPORARY: lets the pictures be read from the log.
-      - if: always() && matrix.target == 'simulator'
-        run: |
-          shopt -s nullglob
-          for f in screenshots/*.png; do
-            sips -Z 1100 -s format jpeg -s formatOptions 55 "$f" --out /tmp/s.jpg > /dev/null
-            echo "IMG-BEGIN $(basename "$f")"; base64 -b 180 -i /tmp/s.jpg; echo "IMG-END"
-          done
-          ls -la screenshots || true
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.target == 'simulator'

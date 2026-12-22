@@ -347,25 +347,26 @@ TEST_F(TabletViewportTest, FingersThatLandOneAfterTheOtherZoom) {
                 const auto at = [&](int step, int side) {
                     return InWindow({400.0 + side * (gap / 2.0 + step * 10.0), 300.0});
                 };
+                auto touch = Touch(); // Remembers where a resting finger is
                 if (together) {
-                    Touch().press(0, at(0, -1)).press(1, at(0, 1)).commit(false);
+                    touch.press(0, at(0, -1)).press(1, at(0, 1)).commit(false);
                 } else {
-                    Touch().press(0, at(0, -1)).commit(false);
+                    touch.press(0, at(0, -1)).commit(false);
                     view->grabFramebuffer();
-                    Touch().stationary(0).press(1, at(0, 1)).commit(false);
+                    touch.stationary(0).press(1, at(0, 1)).commit(false);
                 }
                 view->grabFramebuffer();
                 for (int step = 1; step <= 10; ++step) {
                     if (alternate) {
-                        Touch().move(0, at(step, -1)).stationary(1).commit(false);
+                        touch.move(0, at(step, -1)).stationary(1).commit(false);
                         view->grabFramebuffer();
-                        Touch().stationary(0).move(1, at(step, 1)).commit(false);
+                        touch.stationary(0).move(1, at(step, 1)).commit(false);
                     } else {
-                        Touch().move(0, at(step, -1)).move(1, at(step, 1)).commit(false);
+                        touch.move(0, at(step, -1)).move(1, at(step, 1)).commit(false);
                     }
                     view->grabFramebuffer();
                 }
-                Touch().release(0, at(10, -1)).release(1, at(10, 1)).commit(false);
+                touch.release(0, at(10, -1)).release(1, at(10, 1)).commit(false);
                 view->grabFramebuffer();
                 EXPECT_TRUE(WaitFor([&]() { return CameraDistance() < distance * 0.9; }, 1000))
                     << "gap " << gap << (together ? ", together" : ", one by one") << (alternate ? ", alternating" : "");
