@@ -44,6 +44,41 @@ TEST(RenderImageTest, DrawsTheModelInTheMiddleOfThePicture) {
     EXPECT_NE(At(picture.value, 100, 75), background);
 }
 
+TEST(RenderImageTest, HasABackgroundAndAnAppearance) {
+    document::DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Box("body_1", 0.0)).ok);
+    PicturePainter painter;
+    PictureOptions options;
+    options.width = 100;
+    options.height = 100;
+    options.top = {1.0, 0.0, 0.0};
+    options.bottom = {0.0, 0.0, 1.0};
+    const auto plain = painter.Draw(session, options);
+    ASSERT_TRUE(plain) << plain.error;
+    EXPECT_GT(At(plain.value, 0, 0)[0], 240);
+    EXPECT_GT(At(plain.value, 0, 99)[2], 240);
+    options.appearance = "brushed_stainless";
+    const auto copper = painter.Draw(session, options);
+    ASSERT_TRUE(copper) << copper.error;
+    EXPECT_NE(At(copper.value, 50, 50), At(plain.value, 50, 50));
+    EXPECT_EQ(At(copper.value, 0, 0), At(plain.value, 0, 0));
+    options.appearance = "no such thing";
+    EXPECT_FALSE(painter.Draw(session, options));
+}
+
+TEST(RenderImageTest, TurnsAndZoomsTheView) {
+    viewport::CameraState camera;
+    camera.focalPoint = {10.0, 0.0, 5.0};
+    camera.position = {10.0, -100.0, 5.0}; // From the front
+    const auto turned = viewport::TurnedAndZoomed(camera, 90.0, 2.0);
+    // The model turns counterclockwise, so its left side comes to the front.
+    EXPECT_NEAR(turned.position[0], -40.0, 1e-9);
+    EXPECT_NEAR(turned.position[1], 0.0, 1e-9);
+    EXPECT_NEAR(turned.position[2], 5.0, 1e-9);
+    EXPECT_NEAR(turned.parallelScale, camera.parallelScale / 2.0, 1e-9);
+    EXPECT_NEAR(turned.viewUp[2], 1.0, 1e-9);
+}
+
 TEST(RenderImageTest, FollowsTheDocumentAndTheOptions) {
     document::DocumentSession session;
     ASSERT_TRUE(session.AddFeature(Box("body_1", 0.0)).ok);

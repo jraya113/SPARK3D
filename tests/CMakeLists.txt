@@ -360,6 +360,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_drawing_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
+        $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
         desktop_component_tests.cpp

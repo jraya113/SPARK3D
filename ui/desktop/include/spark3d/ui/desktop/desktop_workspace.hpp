@@ -317,6 +317,7 @@ private:
     void ActivateConfiguration(const QString& name);
     /// The rules that keep parameters and features in line with each other.
     void OnShowRules();
+    void OnShowAnimation();
 #ifdef SPARK3D_HAS_SCRIPTING
     /// Writes and runs scripts that build and change the part.
     void OnShowScripts();

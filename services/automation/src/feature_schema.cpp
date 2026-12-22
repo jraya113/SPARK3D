@@ -115,6 +115,8 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         switch (type) {
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
+        case FeatureType::Constraint:
+            return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball"};
         case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
         default: break;
@@ -124,7 +126,8 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 8> kSwitches{param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
+    constexpr std::array<std::string_view, 12> kSwitches{param::kGrounded, param::kDriven, param::kSlideLimited, param::kTurnLimited,
+                                                        param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }

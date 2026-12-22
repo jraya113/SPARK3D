@@ -1223,6 +1223,22 @@ Proposes an order in which the parts can be put together without colliding.
 
 Lists the parts to make and the assembly steps. MBOM is the manufacturing bill of materials and BOP the bill of process.
 
+#### Animation {#animationButton icon=animation}
+
+Moves the model over time, and saves that as a video.
+
+1. Turn and zoom the 3D view to how the animation should begin, then click **Animation**.
+2. Each row of the table changes one thing, from one value to another and between two times. The list in the first column has the view, every parameter, and the joints of an assembly that can turn or slide. Click **Add** for more rows. Rows can run at the same time or after each other.
+3. Click **Play** to see it, or drag the slider.
+4. Choose a size and click **Save Video**. For single pictures, choose **Numbered pictures** as the file type.
+5. Click **OK** to keep the animation in the document. **Cancel** drops the changes.
+
+- **Turn the model** goes around the upright axis. 360° is one full turn, and a negative number turns the other way.
+- **Zoom** 2 is twice as large as at the beginning.
+- With **Gentle**, a motion starts and stops slowly.
+- The part itself does not change. Parameters and joints get their own values back afterwards.
+- The video is an AVI file (Motion JPEG) with 30 pictures for each second, without sound. Such files are large. A video program can turn them into MP4.
+
 #### Export HTML {#exportHtmlButton icon=export-html}
 
 Saves the assembly instructions as a web page.
