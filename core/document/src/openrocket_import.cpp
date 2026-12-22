@@ -3,6 +3,7 @@
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
+#include "spark3d/rocketry/materials.hpp"
 #include "spark3d/rocketry/openrocket_file.hpp"
 
 #include <algorithm>
@@ -12,6 +13,8 @@
 #include <numbers>
 #include <optional>
 #include <set>
+#include <string_view>
+#include <utility>
 
 namespace spark3d::document {
 
@@ -55,6 +58,25 @@ std::vector<const Node*> PartsIn(const Node& n) {
 
 double TubeVolume(double length, double outer, double inner) {
     return kPi * length * std::max(0.0, outer * outer - inner * inner);
+}
+
+/// The place in the list of rocket materials that goes with the name in the design, or -1.
+int MaterialOf(const Node& n) {
+    std::string name = n.Text("material");
+    std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    constexpr std::pair<std::string_view, std::string_view> kWords[] = {
+        {"balsa", "Balsa"},           {"plywood", "Birch plywood"},     {"basswood", "Basswood"},
+        {"fiberglass", "Fiberglass"}, {"carbon fiber", "Carbon fiber"}, {"aluminum", "Aluminum"},
+        {"polycarbonate", "Polycarbonate"}, {"polystyrene", "Polystyrene"}, {"cardboard", "Cardboard"},
+        {"phenolic", "Phenolic tube"}};
+    for (const auto& [word, material] : kWords) {
+        if (name.find(word) != std::string::npos) {
+            const auto& all = rocketry::RocketMaterials();
+            const auto it = std::ranges::find(all, material, [](const auto& m) { return std::string_view(m.name); });
+            return it == all.end() ? -1 : static_cast<int>(it - all.begin());
+        }
+    }
+    return -1;
 }
 
 double Density(const Node& n, std::string_view material = "material") {
@@ -974,6 +996,9 @@ private:
         const double offset = host.End() - item.start - t.root;
         const double fitting = std::clamp(offset, 0.0, std::max(0.0, host.section.length - t.root));
         v[param::kOffset] = kMm * fitting;
+        if (const int material = MaterialOf(n); material >= 0) {
+            f.parameters[param::kMaterial] = material; // Its stiffness counts too.
+        }
         SetWeight(f, Density(n), t.span > 0.0 ? Volume(fins) : 0.0, item.mass);
         if (const auto problem = Add(std::move(f)); !problem.empty()) {
             Note(NameOf(n) + " counts with its weight only. " + problem + ".");

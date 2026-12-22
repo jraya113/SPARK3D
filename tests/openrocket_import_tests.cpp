@@ -374,6 +374,14 @@ TEST(OpenRocketImport, PodsStayOnTheRocket) {
                 1000.0 * 2 * 700.0 * 3.14159265358979 * 0.1 * (0.01 * 0.01 - 0.0095 * 0.0095), 1.0e-6);
 }
 
+TEST(OpenRocketImport, FinsKeepTheStiffnessOfTheirMaterial) {
+    EXPECT_DOUBLE_EQ(Built(Import(Design())).fins[0].shearModulus, 138.0e6);
+    const auto glass = Import(test::With(Design(), "density=\"170.0\">Balsa", "density=\"1850.0\">Fiberglass"));
+    EXPECT_DOUBLE_EQ(Built(glass).fins[0].shearModulus, 4000.0e6);
+    const auto unknown = Import(test::With(Design(), "density=\"170.0\">Balsa", "density=\"900.0\">Something"));
+    EXPECT_DOUBLE_EQ(Built(unknown).fins[0].shearModulus, 0.0);
+}
+
 TEST(OpenRocketImport, NeedsANoseCone) {
     auto text = test::With(Design(), "<nosecone>", "<something>");
     text = test::With(text, "</nosecone>", "</something>");

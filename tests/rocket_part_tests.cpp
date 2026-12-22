@@ -350,6 +350,19 @@ TEST_F(RocketPartTest, SideBoostersStandAroundTheTube) {
     EXPECT_TRUE(joint->isBeside);
 }
 
+TEST_F(RocketPartTest, FinsKnowTheStiffnessOfTheirMaterial) {
+    AddRocket();
+    const auto fins = [this] { return document::RocketsOf(session.ListFeatures()).front().design.fins.back(); };
+    EXPECT_DOUBLE_EQ(fins().shearModulus, 138.0e6); // Balsa
+    Add(FeatureType::RocketFins, tube, {{param::kMaterial, rocketry::kPlywood}, {param::kDensity, 700.0}});
+    EXPECT_DOUBLE_EQ(fins().shearModulus, 620.0e6);
+    // Far too heavy for balsa, so it is something else.
+    Add(FeatureType::RocketFins, tube, {{param::kDensity, 1850.0}});
+    EXPECT_DOUBLE_EQ(fins().shearModulus, 0.0);
+    Add(FeatureType::RocketFins, tube, {{param::kMaterial, rocketry::kCardboard}});
+    EXPECT_DOUBLE_EQ(fins().shearModulus, 0.0);
+}
+
 TEST_F(RocketPartTest, SideBoostersThatDoNotFitAreRefused) {
     AddRocket();
     const auto refused = [&](const std::string& joins, std::map<std::string, double> values) {

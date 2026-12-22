@@ -57,6 +57,7 @@ struct FinSet {
     int stage = 0;
     bool isSmooth = false; ///< The points lie on a curve. Otherwise they are corners with straight edges.
     double turn = 0.0; ///< Of the first fin around the body. On a side booster it counts from outward.
+    double shearModulus = 0.0; ///< Of the material, in pascal. 0 when it is not known.
 
     [[nodiscard]] double RootChord() const;
     [[nodiscard]] double Span() const;

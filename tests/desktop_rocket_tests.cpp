@@ -208,6 +208,18 @@ TEST_F(DesktopRocketTest, FlightPanelFollowsTheDesign) {
     EXPECT_EQ(Shown("rocketHeight"), "-");
 }
 
+TEST_F(DesktopRocketTest, ThinFinsAreReportedBeforeTheyBreak) {
+    ClickAndAccept("noseConeButton");
+    ClickAndAccept("bodyTubeButton");
+    ClickAndAccept("rocketFinsButton", {{"thickness", 0.8}});
+    ClickAndAccept("motorMountButton");
+    const double thin = Value("rocketFlutter");
+    EXPECT_GT(thin, 20.0);
+    EXPECT_FALSE(Shown("rocketNotes").contains("flutter"));
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    EXPECT_TRUE(Shown("rocketNotes").contains("would flutter and break")) << Shown("rocketNotes").toStdString();
+}
+
 TEST_F(DesktopRocketTest, FlightPanelExplainsWhatIsWrong) {
     ClickAndAccept("noseConeButton", {{"thickness", 0}});
     Click("rocketFlightButton");

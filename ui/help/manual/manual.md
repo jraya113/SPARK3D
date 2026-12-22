@@ -1576,6 +1576,7 @@ Opens a panel with the weight, the stability and the expected flight. It follows
 A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first. Side boosters are in the same list. All motors of a group are equal. They light with the stage that carries them, or later if you enter a delay.
 
 - **Stability:** how far the pressure point lies behind the balance point, in body diameters. Aim for 1 to 2. Below 0 the rocket tumbles.
+- **Fins flutter at:** the speed at which the weakest fins start to swing by themselves and break. The panel warns above 80 % of it. Thicker, shorter or stiffer fins stand more. It is an estimate from a NASA report for fins that are glued on firmly.
 - **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
 - **Best ejection delay:** the seconds from burnout to the highest point.
 - **Height:** an estimate for a straight flight without wind.

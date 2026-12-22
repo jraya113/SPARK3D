@@ -6,6 +6,7 @@
 #endif
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/rocketry/aerodynamics.hpp"
+#include "spark3d/rocketry/flutter.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/recovery.hpp"
 #include "spark3d/rocketry/staging.hpp"
@@ -189,6 +190,8 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
              tr("When and how high each stage drops off, and the stability of what is left"));
     AddValue(form, "rocketHeight", tr("Height:"), tr("Above the launch site, straight up and without wind"));
     AddValue(form, "rocketSpeed", tr("Top speed:"), {});
+    AddValue(form, "rocketFlutter", tr("Fins flutter at:"),
+             tr("At this speed the weakest fins start to swing by themselves and break. An estimate for firmly glued fins"));
     AddValue(form, "rocketRailExit", tr("Speed off the rail:"), {});
     AddValue(form, "rocketDelay", tr("Best ejection delay:"), tr("Seconds from the last burnout to the highest point"));
     AddValue(form, "rocketDescent", tr("Landing speed:"), tr("With every parachute open"));
@@ -704,6 +707,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
                        std::ranges::any_of(design.sides, [](const auto& side) { return side.dropsOff; });
     values_.at("rocketStages")->setVisible(drops);
     stagesLabel_->setVisible(drops);
+    auto fins = rocketry::CheckFins(design, setup_.Conditions());
     if (motors) {
         const Motor& motor = motors->top;
         const auto flight = rocketry::EstimateVerticalFlight(design, *motors, setup_.Conditions());
@@ -742,6 +746,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
             SetValue("rocketHeight", tr("%1 m").arg(Fixed(flight.apogee, 0)));
             SetValue("rocketSpeed", tr("%1 m/s (Mach %2)").arg(Fixed(flight.maxSpeed, 0), Fixed(flight.maxMach, 2)));
             SetValue("rocketRailExit", tr("%1 m/s").arg(Fixed(flight.railExitSpeed, 1)));
+            fins = rocketry::CheckFins(design, *motors, flight, setup_.Conditions());
             QString delay = tr("%1 s").arg(Fixed(flight.IdealDelay(), 1));
             if (!motor.delays.empty()) {
                 const double nearest = *std::ranges::min_element(motor.delays, {}, [&](double d) {
@@ -755,6 +760,34 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
                             "Use a longer rail or a stronger motor.").arg(kSafeRailExitSpeed);
             }
         }
+    }
+
+    const rocketry::FinCheck* weakest = nullptr;
+    bool isAnyUnknown = false;
+    for (const auto& check : fins) {
+        if (!check.flutterSpeed) {
+            isAnyUnknown = true;
+            continue;
+        }
+        // The lower stage may stand less but also fly slower, so the part of the limit counts first.
+        if (!weakest || std::pair(check.share, -*check.flutterSpeed) > std::pair(weakest->share, -*weakest->flutterSpeed)) {
+            weakest = &check;
+        }
+        if (check.share > rocketry::kSafeFlutterShare) {
+            notes << (check.share >= 1.0
+                          ? tr("%1 would flutter and break: the rocket flies faster than they can stand. "
+                               "Make them thicker or shorter, or use a stiffer material.")
+                          : tr("%1 come close to the speed at which they flutter and break. "
+                               "Make them thicker or shorter, or use a stiffer material."))
+                         .arg(QString::fromStdString(check.name));
+        }
+    }
+    if (weakest) {
+        SetValue("rocketFlutter", fins.size() > 1 ? tr("%1 m/s (%2)").arg(Fixed(*weakest->flutterSpeed, 0), QString::fromStdString(weakest->name))
+                                                  : tr("%1 m/s").arg(Fixed(*weakest->flutterSpeed, 0)));
+    }
+    if (isAnyUnknown) {
+        notes << tr("The flutter speed of some fins is not known, because the stiffness of their material is not known.");
     }
 
     // All canopies open at once act like one with the sum of their areas.

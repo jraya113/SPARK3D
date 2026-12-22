@@ -87,6 +87,20 @@ kernel::Result<double> DensityOf(const FeatureNode& f, const char* name, int fal
                : Out::Failure("Unknown material");
 }
 
+/// In pascal, or 0 when it is not known. With an own density far from that of the chosen material,
+/// the part is most likely made of something else.
+double ShearModulusOf(const FeatureNode& f, const char* name, int fallback) {
+    const auto& all = rocketry::RocketMaterials();
+    const int index = GetInt(f, name, fallback);
+    if (index < 0 || index >= static_cast<int>(all.size())) {
+        return 0.0;
+    }
+    const auto& material = all[static_cast<std::size_t>(index)];
+    const double own = Get(f, param::kDensity, 0.0);
+    const bool fits = own == 0.0 || (own > 0.6 * material.density && own < 1.6 * material.density);
+    return fits ? 1.0e6 * material.shearModulus : 0.0;
+}
+
 /// The density that gives a part the weight that was measured, or that of its material.
 double Weighed(const FeatureNode& f, double density, double volume) {
     const double mass = kGram * Get(f, param::kMass, 0.0);
@@ -438,6 +452,7 @@ private:
         alone.fins.back().density = 1.0;
         alone.fins.back().stage = 0;
         fins.density = Weighed(f, density.value, rocketry::EmptyMass(alone).mass);
+        fins.shearModulus = ShearModulusOf(f, param::kMaterial, rocketry::kBalsa);
         part.start = fins.position;
         part.length = root;
         part.bodyRadius = host.section.aftRadius;
