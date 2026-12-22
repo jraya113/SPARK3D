@@ -14,6 +14,7 @@ struct RocketParachute {
     std::string name;
     double diameter = 0.0; ///< In meters.
     double dragCoefficient = 0.0;
+    int stage = 0;
 };
 
 /// A rocket as the features of a document describe it, ready for the calculations in `rocketry`.
@@ -25,6 +26,10 @@ struct Rocket {
     std::vector<RocketParachute> parachutes;
     /// Every feature that belongs to it, in history order.
     std::vector<std::string> featureIds;
+    std::vector<int> featureStages; ///< The stage of each of them, counted from the nose.
+
+    /// Drag coefficient times area of the parachutes in the top stage, all open.
+    [[nodiscard]] double ParachuteDragArea() const;
 };
 
 /// The rockets that the features make. Each nose cone starts one, and the parts that follow it name
@@ -32,6 +37,9 @@ struct Rocket {
 [[nodiscard]] std::vector<Rocket> RocketsOf(const std::vector<FeatureNode>& features);
 
 [[nodiscard]] bool IsRocketPart(FeatureType type);
+
+/// What keeps a rocket part from joining the parts before it, in plain words. Empty when it fits.
+[[nodiscard]] std::string RocketPartProblem(const std::vector<FeatureNode>& earlier, const FeatureNode& part);
 
 /// The shape parameter that a nose or a transition gets when it names none.
 [[nodiscard]] double UsualShapeParameter(rocketry::NoseShape shape);

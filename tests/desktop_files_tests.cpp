@@ -2,7 +2,11 @@
 
 #include "spark3d/kernel/mesh_shape.hpp"
 
+#include <QCheckBox>
 #include <QListWidget>
+
+#include <cmath>
+#include <numbers>
 
 namespace {
 
@@ -137,6 +141,78 @@ TEST_F(DesktopFilesTest, SmallGapsAreClosedAndCounted) {
     Click(QStringLiteral("meshToSolidButton"));
     EXPECT_FALSE(IsMesh(LastBody())) << Error();
     EXPECT_TRUE(said.contains(QStringLiteral("Gaps closed: 1."))) << said.toStdString();
+}
+
+TEST_F(DesktopFilesTest, DetailedScanIsSimplifiedToASolid) {
+    // A ball with more triangles than a solid may have faces
+    constexpr int kAround = 180;
+    constexpr int kRings = 70;
+    QByteArray text = "v 0 0 10\nv 0 0 -10\n";
+    for (int ring = 1; ring < kRings; ++ring) {
+        for (int i = 0; i < kAround; ++i) {
+            const double tilt = std::numbers::pi * ring / kRings;
+            const double turn = 2.0 * std::numbers::pi * i / kAround;
+            const double radius = 10.0 + 0.01 * ((7 * i + 3 * ring) % 5); // Rough, so that no two triangles are flat
+            text += "v " + QByteArray::number(radius * std::sin(tilt) * std::cos(turn), 'g', 9) + ' ' +
+                    QByteArray::number(radius * std::sin(tilt) * std::sin(turn), 'g', 9) + ' ' +
+                    QByteArray::number(radius * std::cos(tilt), 'g', 9) + '\n';
+        }
+    }
+    const auto corner = [](int ring, int i) {
+        const int at = ring == 0 ? 1 : ring == kRings ? 2 : 3 + (ring - 1) * kAround + i % kAround;
+        return QByteArray::number(at) + ' ';
+    };
+    for (int ring = 0; ring < kRings; ++ring) {
+        for (int i = 0; i < kAround; ++i) {
+            if (ring > 0) {
+                text += "f " + corner(ring, i) + corner(ring + 1, i) + corner(ring, i + 1) + '\n';
+            }
+            if (ring < kRings - 1) {
+                text += "f " + corner(ring, i + 1) + corner(ring + 1, i) + corner(ring + 1, i + 1) + '\n';
+            }
+        }
+    }
+    QFile file(folder.filePath(QStringLiteral("ball.obj")));
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write(text);
+    file.close();
+    QString said;
+    QObject::connect(&workspace, &spark3d::ui::desktop::DesktopWorkspace::StatusMessage, &workspace,
+                     [&said](const QString& message) { said = message; });
+
+    // A solid needs fewer triangles, and a mesh does not.
+    PickFile(file.fileName());
+    WithDialog([this](QDialog& dialog) {
+        const auto* simplify = dialog.findChild<QCheckBox*>(QStringLiteral("simplify"));
+        const auto* size = dialog.findChild<QLabel*>(QStringLiteral("meshSize"));
+        ASSERT_NE(simplify, nullptr);
+        EXPECT_TRUE(simplify->isChecked());
+        EXPECT_TRUE(size->text().contains(QStringLiteral("limit"))) << size->text().toStdString();
+        dialog.findChild<QComboBox*>(QStringLiteral("result"))->setCurrentIndex(1);
+        EXPECT_FALSE(simplify->isChecked());
+        EXPECT_FALSE(size->text().contains(QStringLiteral("limit"))) << size->text().toStdString();
+        Accept(dialog);
+    });
+    Click(QStringLiteral("importButton"));
+    ASSERT_EQ(session.ListBodies().size(), 1u) << Error();
+    ASSERT_TRUE(IsMesh(LastBody()));
+    const double volume = Volume(LastBody());
+    EXPECT_FALSE(said.contains(QStringLiteral("Simplified"))) << said.toStdString();
+
+    ClickAndAccept(QStringLiteral("meshToSolidButton"), {{"triangles", 800}});
+    ASSERT_FALSE(IsMesh(LastBody())) << Error();
+    EXPECT_LE(session.ListFaces(LastBody()).size(), 800u);
+    EXPECT_NEAR(Volume(LastBody()), volume, 0.02 * volume);
+    EXPECT_TRUE(said.contains(QStringLiteral("Simplified from "))) << said.toStdString();
+    Run("edit.undo");
+    EXPECT_TRUE(IsMesh(LastBody()));
+    Run("edit.undo");
+
+    Import(file.fileName(), {{"triangles", 600}});
+    ASSERT_EQ(session.ListBodies().size(), 1u) << Error();
+    EXPECT_FALSE(IsMesh(LastBody())) << Error();
+    EXPECT_NEAR(Volume(LastBody()), volume, 0.02 * volume);
+    EXPECT_TRUE(said.contains(QStringLiteral("Simplified from "))) << said.toStdString();
 }
 
 TEST_F(DesktopFilesTest, CanceledImportChangesNothing) {

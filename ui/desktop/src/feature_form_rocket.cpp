@@ -6,9 +6,13 @@
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QTableWidget>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <cmath>
@@ -24,6 +28,32 @@ namespace {
 /// Whole tenths of a millimeter
 double Rounded(double mm) {
     return std::round(10.0 * mm) / 10.0;
+}
+
+void SetCorners(QTableWidget* table, const std::vector<kernel::Vec2>& corners) {
+    const QSignalBlocker quiet(table);
+    const int count = static_cast<int>(corners.size());
+    table->setRowCount(count);
+    for (int row = 0; row < count; ++row) {
+        const auto& corner = corners[static_cast<std::size_t>(row)];
+        for (const int column : {0, 1}) {
+            auto* cell = new QTableWidgetItem;
+            cell->setData(Qt::EditRole, column == 0 ? corner.u : corner.v);
+            // The outline starts and ends on the tube.
+            if (row == 0 || (column == 1 && row + 1 == count)) {
+                cell->setFlags(Qt::ItemIsSelectable);
+            }
+            table->setItem(row, column, cell);
+        }
+    }
+}
+
+std::vector<kernel::Vec2> CornersOf(const QTableWidget* table) {
+    std::vector<kernel::Vec2> corners;
+    for (int row = 0; row < table->rowCount(); ++row) {
+        corners.push_back({table->item(row, 0)->data(Qt::EditRole).toDouble(), table->item(row, 1)->data(Qt::EditRole).toDouble()});
+    }
+    return corners;
 }
 
 } // namespace
@@ -61,10 +91,11 @@ void FeatureForm::RocketMaterial(const char* name, const char* object, const QSt
 
 void FeatureForm::RocketWeight(bool ownDensity) {
     if (ownDensity) {
-        Number(param::kDensity, "density", Tr("Own density in kg/m³ (0 is that of the material):"), Unit::Ratio, 0.0, 0.0,
-               3.0e4);
+        Number(param::kDensity, "density", Tr("Own density (kg/m³):"), Unit::Ratio, 0.0, 0.0, 3.0e4)
+            ->setToolTip(Tr("0 takes the density of the material"));
     }
-    Number(param::kMass, "mass", Tr("Measured weight in grams (0 is calculated):"), Unit::Ratio, 0.0, 0.0, 1.0e6);
+    Number(param::kMass, "mass", Tr("Measured weight (g):"), Unit::Ratio, 0.0, 0.0, 1.0e6)
+        ->setToolTip(Tr("0 takes the calculated weight"));
 }
 
 void FeatureForm::ReadyPart(rocketry::CatalogKind kind) {
@@ -182,6 +213,7 @@ void FeatureForm::RocketTube() {
     Positive(param::kThickness, "thickness", Tr("Wall:"), 0.5);
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kCardboard);
     RocketWeight(true);
+    Check(param::kNewStage, "newStage", Tr("Starts a stage that drops off"));
 }
 
 void FeatureForm::RocketTransition() {
@@ -198,7 +230,61 @@ void FeatureForm::RocketTransition() {
     auto* fit = Positive(param::kFitWall, "fitWall", Tr("Wall of the tubes it fits in:"), 0.5);
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kPolystyrene);
     RocketWeight(true);
+    Check(param::kNewStage, "newStage", Tr("Starts a stage that drops off"));
     OnChange([=, this]() { panel_.SetShown(fit, before->value() > 0.0 || after->value() > 0.0); });
+}
+
+QWidget* FeatureForm::FinCorners(const std::vector<kernel::Vec2>& corners) {
+    auto* box = new QWidget(&panel_);
+    auto* table = new QTableWidget(0, 2, box);
+    table->setObjectName(QStringLiteral("finCorners"));
+    table->setHorizontalHeaderLabels({Tr("Back (mm)"), Tr("Out (mm)")});
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    table->setToolTip(Tr("The corners in order, from the front of the root around to its back. "
+                         "Back counts from the front of the root to the tail, Out from the tube"));
+    table->setMinimumHeight(190);
+    SetCorners(table, corners);
+    auto* add = new QPushButton(Tr("Add Corner"), box);
+    add->setObjectName(QStringLiteral("addCorner"));
+    add->setToolTip(Tr("Adds a corner in the middle of the edge behind the selected one"));
+    auto* remove = new QPushButton(Tr("Remove Corner"), box);
+    remove->setObjectName(QStringLiteral("removeCorner"));
+    auto* buttons = new QHBoxLayout;
+    auto* layout = new QVBoxLayout(box);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(table);
+    layout->addLayout(buttons);
+    for (auto* button : {add, remove}) {
+        button->setAutoDefault(false);
+        buttons->addWidget(button);
+    }
+    connect(table, &QTableWidget::itemChanged, &panel_, [this]() { emit panel_.ValueChanged(); });
+    connect(add, &QPushButton::clicked, &panel_, [this, table]() {
+        auto points = CornersOf(table);
+        const int row = std::clamp(table->currentRow(), 0, table->rowCount() - 2);
+        const auto& a = points[static_cast<std::size_t>(row)];
+        const auto& b = points[static_cast<std::size_t>(row) + 1];
+        points.insert(points.begin() + row + 1, {(a.u + b.u) / 2.0, (a.v + b.v) / 2.0});
+        SetCorners(table, points);
+        table->setCurrentCell(row + 1, 0);
+        emit panel_.ValueChanged();
+    });
+    const auto update = [table, remove]() {
+        const int row = table->currentRow();
+        remove->setEnabled(table->rowCount() > 3 && row > 0 && row + 1 < table->rowCount());
+    };
+    connect(table, &QTableWidget::currentCellChanged, remove, update);
+    connect(remove, &QPushButton::clicked, &panel_, [this, table, update]() {
+        auto points = CornersOf(table);
+        const int row = table->currentRow();
+        points.erase(points.begin() + row);
+        SetCorners(table, points);
+        update();
+        emit panel_.ValueChanged();
+    });
+    update();
+    panel_.AddWidget(box);
+    return box;
 }
 
 void FeatureForm::RocketFins() {
@@ -207,21 +293,39 @@ void FeatureForm::RocketFins() {
     // Fins of about 1.5 diameters suit most rockets as a start.
     const double size = joint ? joint->aftDiameter : 25.0;
     const double room = joint ? joint->length : 1.0e9;
-    auto* kind = Choice(param::kKind, "type", Tr("Outline:"), {Tr("Trapezoid"), Tr("Ellipse")}, 0);
+    auto* kind = Choice(param::kKind, "type", Tr("Outline:"), {Tr("Trapezoid"), Tr("Ellipse"), Tr("Free")}, 0);
     Number(param::kCount, "count", Tr("Number of fins:"), Unit::Count, 3.0, 1.0, 12.0);
-    Positive(param::kRootChord, "rootChord", Tr("Length at the tube:"), Rounded(std::min(2.0 * size, 0.9 * room)));
+    auto* root = Positive(param::kRootChord, "rootChord", Tr("Length at the tube:"), Rounded(std::min(2.0 * size, 0.9 * room)));
     auto* tip = Length(param::kTipChord, "tipChord", Tr("Length at the tip:"), Rounded(1.2 * size), 0.0);
     auto* sweep = Length(param::kSweep, "sweep", Tr("Sweep of the front edge:"), Rounded(size));
-    Positive(param::kSpan, "span", Tr("Height:"), Rounded(1.4 * size));
+    auto* span = Positive(param::kSpan, "span", Tr("Height:"), Rounded(1.4 * size));
+    auto* corners = FinCorners(start_.polygon);
+    auto* table = corners->findChild<QTableWidget*>();
     Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
     Length(param::kOffset, "offset", Tr("Distance from the back of the tube:"), 0.0, 0.0);
     Angle(param::kTurnDeg, "turn", Tr("Turn by:"), 0.0);
     Choice(param::kEdge, "edge", Tr("Edges:"), {Tr("Square"), Tr("Rounded"), Tr("Airfoil")}, 0)
         ->setToolTip(Tr("Counts for the drag and the weight. The solid keeps square edges"));
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kBalsa);
-    RocketWeight();
+    RocketWeight(true);
+    OnRead([kind, table](FeatureNode& f) {
+        f.polygon.clear();
+        if (kind->currentIndex() == static_cast<int>(document::FinOutline::Free)) {
+            f.polygon = CornersOf(table);
+        }
+    });
     OnChange([=, this]() {
         const bool trapezoid = kind->currentIndex() == static_cast<int>(document::FinOutline::Trapezoid);
+        const bool isFree = kind->currentIndex() == static_cast<int>(document::FinOutline::Free);
+        if (isFree && table->rowCount() == 0) { // Starts from the trapezoid.
+            SetCorners(table, {{0.0, 0.0},
+                               {sweep->value(), span->value()},
+                               {sweep->value() + std::max(1.0, tip->value()), span->value()},
+                               {root->value(), 0.0}});
+        }
+        panel_.SetShown(corners, isFree);
+        panel_.SetShown(root, !isFree);
+        panel_.SetShown(span, !isFree);
         panel_.SetShown(tip, trapezoid);
         panel_.SetShown(sweep, trapezoid);
     });
@@ -253,6 +357,7 @@ void FeatureForm::RocketMotorMount() {
         }
     });
     connect(inner, &QDoubleSpinBox::valueChanged, motor, show);
+    Number(param::kMotorTubes, "motorTubes", Tr("Motors side by side:"), Unit::Count, 1.0, 1.0, 7.0);
     Positive(param::kThickness, "thickness", Tr("Wall:"), 0.5);
     Positive(param::kLength, "length", Tr("Length:"), 70.0);
     Length(param::kOffset, "offset", Tr("Distance from the back of the tube:"), 0.0);

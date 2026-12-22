@@ -33,6 +33,11 @@ target_link_libraries(spark3d_app
 target_compile_features(spark3d_app PRIVATE cxx_std_20)
 target_compile_definitions(spark3d_app PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
 
+if(TARGET spark3d::ui_phone)
+    target_compile_definitions(spark3d_app PRIVATE SPARK3D_HAS_PHONE=1)
+    target_link_libraries(spark3d_app PRIVATE spark3d::ui_phone)
+endif()
+
 if(ANDROID)
     # Android only installs an update with a higher version code. The last two digits count the
     # review builds of a version, and the final release has 99: 0.8.0-review.2 is 80002, 0.8.0 is 80099.
@@ -52,7 +57,8 @@ if(ANDROID)
         QT_ANDROID_ABIS "arm64-v8a"
         QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_TARGET_SDK_VERSION 36
-        # The QML files belong to the tablet library, but Qt only looks in this folder for imports.
+        # The QML files belong to the tablet library, but Qt only looks in this folder for imports. The
+        # phone's files import nothing else.
         QT_QML_ROOT_PATH "${CMAKE_SOURCE_DIR}/ui/tablet/qml"
     )
     # The Android tools always add debug data, which would make the app a gigabyte.

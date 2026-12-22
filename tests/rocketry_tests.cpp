@@ -149,8 +149,7 @@ RocketDesign SmallRocket() {
     d.fins = {{"Fins", 3, 0.32, 0.0016, 160.0, FinCrossSection::Rounded, TrapezoidalFin(0.05, 0.03, 0.025, 0.035)}};
     d.lugs = {{0.19, 0.04, 0.003, 0.002, 700.0}};
     d.masses = {{"Parachute", 0.008, 0.12, 0.05, 0.008}};
-    d.motorAftPosition = 0.37;
-    d.motorMountDiameter = 0.018;
+    d.mounts = {{0.37, 0.018}};
     return d;
 }
 
@@ -259,6 +258,92 @@ TEST(RocketryTest, HeightMatchesOpenRocket) {
     EXPECT_GT(flight.marginAtLaunch, 1.0);
 }
 
+/// The small rocket on a booster with its own fins and motor.
+RocketDesign TwoStages() {
+    RocketDesign d = SmallRocket();
+    d.masses.push_back({"Motor mount", 0.0008635924, 0.3, 0.07, 0.0095});
+    d.body.push_back({"Booster", 0.1, 0.012, 0.012, 0.0004, 700.0, NoseShape::Conical, 1.0, 1});
+    d.fins.push_back({"Booster fins", 3, 0.41, 0.0016, 160.0, FinCrossSection::Rounded,
+                      TrapezoidalFin(0.06, 0.04, 0.03, 0.05), 1});
+    d.masses.push_back({"Booster ballast", 0.002, 0.38, 0.05, 0.01, 0.0, 1});
+    d.mounts.push_back({0.47, 0.018, 1, 1});
+    return d;
+}
+
+TEST(RocketryTest, StagesLightAndDropInTurn) {
+    MotorPlan plan(TestMotor());
+    plan.boosters = {{TestMotor(), 0.5, 1.0}, {TestMotor(), 0.0, 0.25}};
+    const auto times = TimesOf(plan);
+    ASSERT_EQ(times.size(), 3U);
+    EXPECT_DOUBLE_EQ(times[2].ignition, 0.0);
+    EXPECT_DOUBLE_EQ(times[2].drop, 1.6);
+    EXPECT_DOUBLE_EQ(times[1].ignition, 1.85);
+    EXPECT_DOUBLE_EQ(times[1].burnout, 3.45);
+    EXPECT_DOUBLE_EQ(times[1].drop, 3.95);
+    EXPECT_DOUBLE_EQ(times[0].ignition, 4.95);
+}
+
+TEST(RocketryTest, DroppedStagesTakeTheirWeightAlong) {
+    const RocketDesign design = TwoStages();
+    ASSERT_TRUE(design.Problems().empty());
+    EXPECT_EQ(design.StageCount(), 2);
+    const RocketDesign top = design.UpTo(0);
+    EXPECT_NEAR(top.BodyLength(), 0.37, 1e-12);
+    EXPECT_EQ(top.fins.size(), 1U);
+
+    MotorPlan plan(TestMotor());
+    plan.boosters = {{TestMotor(), 0.2, 0.3}};
+    const StagedRocket rocket(design, plan);
+    EXPECT_EQ(rocket.LastStage(1.7), 1);
+    EXPECT_EQ(rocket.LastStage(1.9), 0);
+    EXPECT_NEAR(rocket.Mass(0.0), EmptyMass(design).mass + 2.0 * TestMotor().totalMass, 1e-9);
+    EXPECT_NEAR(rocket.Mass(1.9), EmptyMass(top).mass + TestMotor().totalMass, 1e-9);
+    EXPECT_EQ(rocket.Thrust(1.9), 0.0);
+    EXPECT_NEAR(rocket.Thrust(2.1 + 0.2), TestMotor().Thrust(0.2), 1e-9);
+    // By hand: the balance point of what is left, with its full motor in the back.
+    auto left = EmptyMass(top);
+    left.Add(CylinderMass(TestMotor().totalMass, 0.37 - TestMotor().length, TestMotor().length, 0.009));
+    EXPECT_NEAR(rocket.CenterOfGravity(1.9), left.centerOfGravity, 1e-9);
+    EXPECT_NEAR(rocket.Margin(0), StabilityMargin(RocketAerodynamics(top), left.centerOfGravity), 1e-9);
+
+    auto wrong = design;
+    wrong.body.back().stage = 2;
+    EXPECT_FALSE(wrong.Problems().empty());
+}
+
+TEST(RocketryTest, SecondStageFliesHigherThanOne) {
+    const RocketDesign design = TwoStages();
+    MotorPlan plan(TestMotor());
+    plan.boosters = {{TestMotor(), 0.0, 0.0}};
+    const auto two = EstimateVerticalFlight(design, plan);
+    const auto one = EstimateVerticalFlight(design.UpTo(0), TestMotor());
+    EXPECT_GT(two.apogee, 1.2 * one.apogee);
+    EXPECT_NEAR(two.burnTime, 3.2, 1e-9);
+    ASSERT_EQ(two.stages.size(), 2U);
+    EXPECT_GT(two.stages[1].dropHeight, 10.0);
+    EXPECT_LT(two.stages[1].dropHeight, two.apogee);
+    EXPECT_NEAR(two.stages[1].margin, two.marginAtLaunch, 1e-12);
+
+    // It has turned over long before a motor that waits this long.
+    plan.boosters.front().lightDelay = 30.0;
+    EXPECT_TRUE(EstimateVerticalFlight(design, plan).turnsTooEarly);
+}
+
+TEST(RocketryTest, EqualMotorsPushTogether) {
+    RocketDesign design = SmallRocket();
+    design.mounts.front().count = 3;
+    Motor triple = TestMotor();
+    triple.propellantMass *= 3.0;
+    triple.totalMass *= 3.0;
+    for (auto& p : triple.curve) {
+        p.thrust *= 3.0;
+    }
+    const auto three = EstimateVerticalFlight(design, TestMotor());
+    const auto one = EstimateVerticalFlight(SmallRocket(), triple);
+    EXPECT_NEAR(three.apogee, one.apogee, 1e-6);
+    EXPECT_NEAR(three.marginAtLaunch, one.marginAtLaunch, 1e-9);
+}
+
 TEST(RocketryTest, WeakMotorStaysOnThePad) {
     RocketDesign design = SmallRocket();
     design.masses.push_back({"Ballast", 2.0, 0.2, 0.05, 0.01});
@@ -280,6 +365,20 @@ TEST(RocketryTest, RocketWithoutFinsIsUnstable) {
     EXPECT_GT(StabilityMargin(RocketAerodynamics(design), center), 1.0);
 }
 
+TEST(RocketryTest, TwoFinsInFrontCountForTheirWorstDirection) {
+    const RocketDesign plain = SmallRocket();
+    RocketDesign front = plain;
+    front.fins.push_back(plain.fins.front());
+    front.fins.back().count = 2;
+    front.fins.back().position = 0.1;
+    RocketDesign four = front;
+    four.fins.back().count = 4;
+    const double two = RocketAerodynamics(front).Normal(0.3).centerOfPressure;
+    EXPECT_LT(two, RocketAerodynamics(plain).Normal(0.3).centerOfPressure - 0.01);
+    // Of four fins, two stand across the wind.
+    EXPECT_NEAR(two, RocketAerodynamics(four).Normal(0.3).centerOfPressure, 1e-6);
+}
+
 TEST(RocketryTest, NoseShapesReachBothEnds) {
     for (const NoseShape shape : {NoseShape::Conical, NoseShape::Ogive, NoseShape::Ellipsoid, NoseShape::PowerSeries,
                                   NoseShape::ParabolicSeries, NoseShape::HaackSeries}) {
@@ -296,6 +395,40 @@ TEST(RocketryTest, NoseShapesReachBothEnds) {
         BodySection tail{"Tail", 0.1, 0.02, 0.0, 0.0, 0.0, shape, 0.3};
         EXPECT_NEAR(tail.RadiusAt(0.03), s.RadiusAt(0.07), 1e-9);
     }
+}
+
+TEST(RocketryTest, NotchInAFinTakesItsWeightAway) {
+    RocketDesign design;
+    BodySection body;
+    body.length = 0.5;
+    body.foreRadius = body.aftRadius = 0.0125;
+    body.wallThickness = 0.0005;
+    design.body.push_back(body);
+    FinSet fins;
+    fins.count = 1;
+    fins.position = 0.4;
+    fins.thickness = 0.002;
+    fins.density = 1000.0;
+    // 80 x 40 mm with a slot of 20 x 20 mm from the outer edge, 10 mm behind the front
+    fins.outline = {{0.0, 0.0}, {0.0, 0.04}, {0.01, 0.04}, {0.01, 0.02}, {0.03, 0.02}, {0.03, 0.04}, {0.08, 0.04}, {0.08, 0.0}};
+    EXPECT_EQ(OutlineProblem(fins.outline), "");
+    design.fins.push_back(fins);
+    const auto fin = EmptyMass(design);
+    EXPECT_NEAR(fin.mass, 1000.0 * 0.002 * (0.08 * 0.04 - 0.02 * 0.02), 1e-9);
+    EXPECT_NEAR(fin.centerOfGravity, 0.4 + (0.0032 * 0.04 - 0.0004 * 0.02) / 0.0028, 1e-9);
+}
+
+TEST(RocketryTest, FinCornersThatMakeNoFinAreNamed) {
+    const auto problem = [](std::vector<FinPoint> outline) { return OutlineProblem(outline); };
+    EXPECT_EQ(problem(TrapezoidalFin(0.05, 0.03, 0.025, 0.035)), "");
+    EXPECT_EQ(problem(TrapezoidalFin(0.05, 0.0, 0.025, 0.035)), "Two corners of the fins lie in the same place");
+    EXPECT_NE(problem({{0.0, 0.0}, {0.05, 0.0}}).find("three"), std::string::npos);
+    EXPECT_NE(problem({{0.0, 0.0}, {0.02, 0.03}, {0.05, 0.01}}).find("on the tube"), std::string::npos);
+    EXPECT_NE(problem({{0.05, 0.0}, {0.02, 0.03}, {0.0, 0.0}}).find("behind"), std::string::npos);
+    EXPECT_NE(problem({{0.0, 0.0}, {0.02, 0.0}, {0.03, 0.03}, {0.05, 0.0}}).find("Corner 2"), std::string::npos);
+    EXPECT_NE(problem({{0.0, 0.0}, {0.04, 0.03}, {0.01, 0.03}, {0.05, 0.0}}).find("cross"), std::string::npos);
+    EXPECT_NE(problem({{0.0, 0.0}, {0.02, 0.04}, {0.02, 0.02}, {0.02, 0.05}, {0.05, 0.0}}).find("back over"), std::string::npos);
+    EXPECT_NE(problem({{0.0, 0.0}, {0.02, std::nan("")}, {0.05, 0.0}}).find("can't be used"), std::string::npos);
 }
 
 TEST(RocketryTest, ProblemsNameThePart) {

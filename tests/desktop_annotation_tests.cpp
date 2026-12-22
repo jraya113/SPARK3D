@@ -241,4 +241,26 @@ TEST_F(DesktopAnnotationTest, DrawingViewsShowThem) {
     EXPECT_EQ(texts(), before + 1);
 }
 
+TEST_F(DesktopAnnotationTest, StepFilesKeepTheAnnotations) {
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    AddOn("modelToleranceButton", Face(body, {0, 0, 1}), {{"value", "0.1"}, {"datum1", "A"}}, {{"characteristic", 8}});
+    const auto texts = Texts();
+    ASSERT_EQ(texts.size(), 2U) << refusal;
+    const auto file = Export(QStringLiteral("exportStepButton"), QStringLiteral("part.step"));
+    EXPECT_TRUE(file.contains("PARALLELISM_TOLERANCE"));
+
+    PickFile(folder.filePath(QStringLiteral("part.step")));
+    Click(QStringLiteral("importButton"));
+    ASSERT_EQ(session.ListBodies().size(), 2U) << Error();
+    EXPECT_EQ(Texts(), (std::vector<std::string>{"A", "0.1 | A", "B", "0.1 | B"}));
+    workspace.ExecuteRegistryCommand(QStringLiteral("edit.undo"));
+    EXPECT_EQ(session.ListBodies().size(), 1U) << "One step takes back the part and its annotations";
+    EXPECT_EQ(Texts(), texts);
+
+    ASSERT_TRUE(workspace.OpenFile(folder.filePath(QStringLiteral("part.step")))) << Error();
+    EXPECT_EQ(Texts(), texts);
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_FALSE(session.CanUndo());
+}
+
 } // namespace

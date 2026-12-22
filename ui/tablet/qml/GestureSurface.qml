@@ -3,6 +3,7 @@ import QtQuick
 // Turns touches, pen strokes and mouse input on the 3D view, the sketch or the drawing into bridge calls.
 //   Fingers: one orbits, or moves a selected part of an assembly, two pan and zoom, three swipe to undo (left) or redo (right).
 //   In a sketch the pen draws. Without a pen, one finger draws.
+//   On a photorealistic picture the fingers move its camera.
 //   In a drawing one finger or the pen moves the item under it, or else the sheet.
 Item {
     id: surface

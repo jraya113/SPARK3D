@@ -24,6 +24,7 @@ add_library(spark3d_document STATIC
     src/cut_list.cpp
     src/frame_features.cpp
     src/generated_features.cpp
+    src/imported_body.cpp
     src/mold_features.cpp
     src/rocket_features.cpp
     src/route_features.cpp
@@ -31,6 +32,7 @@ add_library(spark3d_document STATIC
     src/sheet_metal_features.cpp
     src/surface_operations.cpp
     src/sketch_data.cpp
+    src/openrocket_import.cpp
     src/parameter_sheet.cpp
     src/parameter_sheet_text.hpp
     src/parameter_table.cpp

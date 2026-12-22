@@ -3,10 +3,11 @@
 #include "aircraft_dialogs.hpp"
 #include "file_path.hpp"
 #include "flight_player.hpp"
-#include "model_files.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "spark3d/aircraft/own_design.hpp"
 #include "spark3d/aircraft/performance.hpp"
+#include "spark3d/document/imported_body.hpp"
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
@@ -16,8 +17,10 @@
 #include <QDockWidget>
 #include <QEventLoop>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLocale>
 #include <QProgressDialog>
+#include <QSpinBox>
 #include <QTimer>
 #include <QToolButton>
 
@@ -80,6 +83,13 @@ kernel::Result<Features> MakeFeatures(const ReadyDesign& design) {
     std::vector<aircraft::NamedShape> bodies;
     if (design.airplane) {
         auto made = aircraft::MakeAirplaneBodies(design);
+        if (!made) {
+            return Out::Failure(made.error);
+        }
+        bodies = std::move(made.value);
+    }
+    if (const auto size = aircraft::DroneSizeOf(design.data)) {
+        auto made = aircraft::MakeDroneBodies(*size);
         if (!made) {
             return Out::Failure(made.error);
         }
@@ -162,7 +172,11 @@ std::vector<RibbonGroup> Aircraft::BuildRibbon(QWidget* parent) {
                                         [this, run]() { ParameterDialog::RunCommand(this, [this, run]() { (this->*run)(); }); }, tip});
     };
     return {{tr("Design"),
-             {button("openAircraftButton", tr("Open\nDesign"), "aircraft-open", &Aircraft::OnOpenDesign,
+             {button("newDroneButton", tr("New\nDrone"), "aircraft-new-drone", &Aircraft::OnNewDrone,
+                     tr("Makes a drone from your own dimensions")),
+              button("newAirplaneButton", tr("New\nAirplane"), "aircraft-new-airplane", &Aircraft::OnNewAirplane,
+                     tr("Makes an airplane from your own dimensions")),
+              button("openAircraftButton", tr("Open\nDesign"), "aircraft-open", &Aircraft::OnOpenDesign,
                      tr("Starts from a ready drone or airplane")),
               button("aircraftDataButton", tr("Aircraft\nData"), "aircraft-data", &Aircraft::OnData,
                      tr("Changes the weights, motor, propeller and battery"))}},
@@ -197,6 +211,131 @@ std::filesystem::path Aircraft::DesignsFolder() const {
     return ToPath(app.absoluteFilePath(QStringLiteral("designs")));
 }
 
+void Aircraft::OnNewDrone() {
+    if (!workspace_.ConfirmDiscard()) {
+        return;
+    }
+    // The numbers of the drone that is open, so that it can be changed.
+    auto size = aircraft::DroneSizeOf(workspace_.aircraftData_).value_or(aircraft::DroneSize{});
+    ParameterDialog panel(tr("New Drone"), &workspace_);
+    const auto* name = panel.AddText(QStringLiteral("aircraftName"), tr("Name:"), Text(size.name));
+    constexpr int kMotors[] = {4, 6, 8, 10, 12};
+    auto* motors = panel.AddChoice(QStringLiteral("motorCount"), tr("Motors:"), {QStringLiteral("4"), QStringLiteral("6"), QStringLiteral("8"), QStringLiteral("10"), QStringLiteral("12")});
+    motors->setCurrentIndex((size.motorCount - 4) / 2);
+    auto* layout = panel.AddChoice(QStringLiteral("motorLayout"), tr("Front:"), {tr("Between arms (X)"), tr("On an arm (+)")});
+    layout->setCurrentIndex(size.motorInFront ? 1 : 0);
+    const auto* diagonal = panel.AddLength(QStringLiteral("droneDiagonal"), tr("Motor to motor:"), size.diagonalMm, 60.0, 3000.0);
+    const auto* propeller = panel.AddLength(QStringLiteral("propellerDiameter"), tr("Propeller:"), size.propellerMm, 25.0, 1500.0);
+    const auto* cells = panel.AddCount(QStringLiteral("batteryCells"), tr("Battery cells:"), size.cells, 1, 14);
+    const auto* capacity = panel.AddNumber(QStringLiteral("batteryCapacity"), tr("Capacity:"), tr(" mAh"), size.capacityMah, 50.0, 100000.0, 0);
+    const auto* load = panel.AddNumber(QStringLiteral("aircraftLoad"), tr("Load:"), tr(" g"), 1000.0 * size.payloadKg, 0.0, 50000.0, 0);
+    const auto* thrust = panel.AddRatio(QStringLiteral("thrustToWeight"), tr("Thrust / weight:"), size.thrustToWeight, 1.5, 12.0);
+    auto* note = panel.AddNote(QStringLiteral("aircraftNote"));
+    const auto make = [&]() {
+        size = {name->text().trimmed().toStdString(), kMotors[std::max(0, motors->currentIndex())], diagonal->value(), layout->currentIndex() == 1,
+                propeller->value(), cells->value(), capacity->value(), load->value() / 1000.0, thrust->value()};
+        return aircraft::NewDrone(size);
+    };
+    const auto show = [&]() {
+        const auto data = make();
+        const auto design = data ? aircraft::ParseDesign(data.value) : kernel::Result<ReadyDesign>::Failure(data.error);
+        if (!design) {
+            note->setText(Text(design.error) + QLatin1Char('.'));
+            return;
+        }
+        const auto& drone = *design.value.multirotor;
+        const auto hover = aircraft::EstimateHover(drone.drive, drone.massKg, drone.otherPowerW);
+        const QLocale locale;
+        note->setText(hover ? tr("Weighs %1 kg, hovers for %2 min. Motors: %3 Kv.")
+                                  .arg(locale.toString(drone.massKg, 'f', 2), locale.toString(hover.value.minutes, 'f', 0),
+                                       locale.toString(drone.drive.motor.turnsPerVolt, 'f', 0))
+                            : Text(hover.error) + QLatin1Char('.'));
+    };
+    show();
+    connect(&panel, &ParameterDialog::ValueChanged, &panel, show);
+    panel.SetCheck([&]() -> QString {
+        if (name->text().trimmed().isEmpty()) {
+            return tr("The drone needs a name.");
+        }
+        const auto data = make();
+        return data ? QString() : Text(data.error) + QLatin1Char('.');
+    });
+    if (panel.Run()) {
+        OpenOwn(make().value);
+    }
+}
+
+void Aircraft::OnNewAirplane() {
+    if (!workspace_.ConfirmDiscard()) {
+        return;
+    }
+    auto size = aircraft::AirplaneSizeOf(workspace_.aircraftData_).value_or(aircraft::AirplaneSize{});
+    ParameterDialog panel(tr("New Airplane"), &workspace_);
+    const auto* name = panel.AddText(QStringLiteral("aircraftName"), tr("Name:"), Text(size.name));
+    const auto* span = panel.AddLength(QStringLiteral("wingSpan"), tr("Wing span:"), size.spanMm, 300.0, 10000.0);
+    const auto* root = panel.AddLength(QStringLiteral("rootChord"), tr("Wing depth, middle:"), size.rootChordMm, 40.0, 2000.0);
+    const auto* tip = panel.AddLength(QStringLiteral("tipChord"), tr("Wing depth, tip:"), size.tipChordMm, 30.0, 2000.0);
+    const auto* sweep = panel.AddAngle(QStringLiteral("wingSweep"), tr("Sweep:"), size.sweepDeg, -20.0, 35.0);
+    const auto* dihedral = panel.AddAngle(QStringLiteral("wingDihedral"), tr("Rise to the tip:"), size.dihedralDeg, -5.0, 15.0);
+    const auto* airfoil = panel.AddText(QStringLiteral("wingAirfoil"), tr("NACA airfoil:"), Text(size.airfoil));
+    auto* place = panel.AddChoice(QStringLiteral("wingPlace"), tr("Wing:"), {tr("On top of the body"), tr("Below the body")});
+    place->setCurrentIndex(size.lowWing ? 1 : 0);
+    const auto* length = panel.AddLength(QStringLiteral("bodyLength"), tr("Length:"), size.lengthMm, 250.0, 8000.0);
+    const auto* width = panel.AddLength(QStringLiteral("bodyWidth"), tr("Body width:"), size.bodyWidthMm, 15.0, 1000.0);
+    const auto* propeller = panel.AddLength(QStringLiteral("propellerDiameter"), tr("Propeller:"), size.propellerMm, 50.0, 1500.0);
+    const auto* cells = panel.AddCount(QStringLiteral("batteryCells"), tr("Battery cells:"), size.cells, 1, 14);
+    const auto* capacity = panel.AddNumber(QStringLiteral("batteryCapacity"), tr("Capacity:"), tr(" mAh"), size.capacityMah, 50.0, 100000.0, 0);
+    const auto* load = panel.AddNumber(QStringLiteral("aircraftLoad"), tr("Load:"), tr(" g"), 1000.0 * size.payloadKg, 0.0, 50000.0, 0);
+    auto* note = panel.AddNote(QStringLiteral("aircraftNote"));
+    const auto make = [&]() {
+        size = {name->text().trimmed().toStdString(), span->value(), root->value(), tip->value(), sweep->value(), dihedral->value(),
+                airfoil->text().trimmed().toStdString(), place->currentIndex() == 1, length->value(), width->value(), propeller->value(),
+                cells->value(), capacity->value(), load->value() / 1000.0};
+        return aircraft::NewAirplane(size);
+    };
+    const auto show = [&]() {
+        const auto data = make();
+        const auto design = data ? aircraft::ParseDesign(data.value) : kernel::Result<ReadyDesign>::Failure(data.error);
+        if (!design) {
+            note->setText(Text(design.error) + QLatin1Char('.'));
+            return;
+        }
+        const auto& airplane = *design.value.airplane;
+        const auto& masses = design.value.masses;
+        const auto weight = std::find_if(masses.begin(), masses.end(), [](const auto& m) { return m.name == "Weight in the nose"; });
+        const QLocale locale;
+        QString text = tr("Weighs %1 kg, flies at %2 m/s. Motor: %3 Kv.")
+                           .arg(locale.toString(airplane.airplane.massKg, 'f', 2), locale.toString(airplane.cruiseMs, 'f', 1),
+                                locale.toString(airplane.airplane.drive.motor.turnsPerVolt, 'f', 0));
+        if (weight != masses.end()) {
+            text += QLatin1Char(' ') + tr("It needs %1 g in the nose for its balance. A larger battery helps.").arg(locale.toString(1000.0 * weight->massKg, 'f', 0));
+        }
+        note->setText(text);
+    };
+    show();
+    connect(&panel, &ParameterDialog::ValueChanged, &panel, show);
+    connect(airfoil, &QLineEdit::textChanged, &panel, show);
+    panel.SetCheck([&]() -> QString {
+        if (name->text().trimmed().isEmpty()) {
+            return tr("The airplane needs a name.");
+        }
+        const auto data = make();
+        return data ? QString() : Text(data.error) + QLatin1Char('.');
+    });
+    if (panel.Run()) {
+        OpenOwn(make().value);
+    }
+}
+
+void Aircraft::OpenOwn(const std::string& data) {
+    const auto design = aircraft::ParseDesign(data);
+    if (!design) {
+        workspace_.Refuse(Text(design.error));
+        return;
+    }
+    Open(design.value);
+}
+
 void Aircraft::OnOpenDesign() {
     const auto designs = aircraft::ReadDesigns(DesignsFolder());
     if (!designs) {
@@ -220,23 +359,25 @@ bool Aircraft::Open(const ReadyDesign& design) {
         return false;
     }
     workspace_.ClearDocument(tr("Aircraft%1"));
-    const auto loaded = workspace_.session_.LoadState(DocumentOf(std::move(features.value)));
+    const auto loaded = workspace_.session_.LoadState(document::DocumentOf(std::move(features.value)));
     if (!loaded.ok) {
         workspace_.Refuse(tr("%1 was not opened. %2").arg(Text(design.name), Text(loaded.error)));
         return false;
     }
     workspace_.aircraftData_ = design.data;
     plan_.reset();
-    workspace_.MarkSaved(); // Opening a design again costs nothing, so there is nothing to lose yet.
+    if (!design.id.empty()) {
+        workspace_.MarkSaved(); // Opening a ready design again costs nothing, so there is nothing to lose yet.
+    }
     emit workspace_.DocumentMutated();
     workspace_.GoHome(false);
-    emit workspace_.StatusMessage(tr("Opened %1 by %2, license %3.").arg(Text(design.name), Text(design.author), Text(design.license)));
+    emit workspace_.StatusMessage(design.author.empty() ? tr("Made %1. Analyze shows how well it flies.").arg(Text(design.name)) : tr("Opened %1 by %2, license %3.").arg(Text(design.name), Text(design.author), Text(design.license)));
     return true;
 }
 
 std::optional<ReadyDesign> Aircraft::Current() {
     if (workspace_.aircraftData_.empty()) {
-        workspace_.Refuse(tr("This document is not an aircraft. Open a design first."));
+        workspace_.Refuse(tr("This document is not an aircraft. Open or make one first."));
         return std::nullopt;
     }
     auto design = aircraft::ParseDesign(workspace_.aircraftData_);
@@ -269,7 +410,14 @@ bool Aircraft::AddAirflow(ReadyDesign& design) {
     const auto& center = airplane.airplane.centerOfGravity;
     std::ostringstream key;
     key.precision(17);
-    key << design.name << ' ' << center.x << ' ' << center.y << ' ' << center.z << ' ' << airplane.cruiseMs;
+    key << center.x << ' ' << center.y << ' ' << center.z << ' ' << airplane.cruiseMs;
+    for (const auto& wing : airplane.shape.wings) {
+        const auto& at = wing.rootLeadingEdge;
+        key << " wing " << at.x << ' ' << at.y << ' ' << at.z << ' ' << wing.incidenceDeg;
+        for (const auto& s : wing.stations) {
+            key << ' ' << s.spanMm << ' ' << s.chordMm << ' ' << s.leadingEdgeMm << ' ' << s.twistDeg << ' ' << s.dihedralDeg << ' ' << s.airfoil.name;
+        }
+    }
     if (!airflow_ || airflowOf_ != key.str()) {
         auto program = workspace_.airflowProgram_;
         if (program.empty()) {

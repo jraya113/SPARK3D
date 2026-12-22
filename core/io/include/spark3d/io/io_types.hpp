@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/io/step_annotation.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
@@ -35,6 +36,7 @@ struct AssemblyNode {
 struct AssemblyDocument {
     std::string name = "SPARK3D_Assembly";
     std::vector<AssemblyNode> roots;
+    std::vector<StepAnnotation> annotations; // Only in STEP files of AP242
 };
 
 enum class StepSchema {

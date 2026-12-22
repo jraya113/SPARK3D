@@ -50,6 +50,10 @@ namespace spark3d::sheetmetal {
 struct FlatPattern;
 }
 
+namespace spark3d::io {
+struct AssemblyDocument;
+} // namespace spark3d::io
+
 namespace spark3d::mbd {
 struct Annotation;
 struct AnnotationSet;
@@ -139,6 +143,16 @@ public:
     [[nodiscard]] shell::HostSheetState SheetState() const override;
     void OnSheet(shell::SheetAction action) override;
     void ShowSheet(int index) override;
+    [[nodiscard]] shell::HostRenderState RenderState() const override;
+    void ShowRenderPage(bool show) override;
+    [[nodiscard]] std::vector<shell::HostControl> RenderControls(shell::RenderPanel panel) const override;
+    void SetRenderControl(const std::string& id, double value) override;
+    [[nodiscard]] std::vector<shell::HostMaterial> RenderMaterials() const override;
+    void SearchRenderMaterials(const std::string& text) override;
+    void UseRenderMaterial(const std::string& id) override;
+    [[nodiscard]] QImage RenderMaterialPicture(const std::string& id) const override;
+    void SetRenderMargins(double left, double top, double right, double bottom) override;
+    void TurnRender(double dx, double dy) override;
     void UseByTouch(bool on) override;
     void PaintPage(QPainter& painter, int width, int height) override;
     void TouchPage(shell::PageTouch touch, double x, double y) override;
@@ -159,6 +173,8 @@ signals:
     void SheetStateChanged();
     /// The drawing sheet looks different now.
     void SheetRedrawn();
+    /// Something on the page of the Render tab is another one now.
+    void RenderChanged(shell::RenderChange what);
 
 private:
     void BuildQuickAccessToolbar();
@@ -395,10 +411,15 @@ private:
         std::vector<document::FeatureNode> features; // None when the user canceled
         QString note; // Something the user should know, or nothing
         QString repairs; // What was changed to make solids of meshes, or nothing
-        std::optional<electronics::Device> device; // Of a circuit board
+        std::optional<electronics::Device> device{}; // Of a circuit board
+        std::shared_ptr<const io::AssemblyDocument> annotated{}; // The file itself, when it has annotations
     };
     /// Reads such a file. Asks what to do with a mesh.
     [[nodiscard]] kernel::Result<ImportedParts> ImportFile(const QString& file);
+    /// Puts what is written on the parts into `session`, where they have become `bodies`. Returns how
+    /// many annotations it left out.
+    static int AddFileAnnotations(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session);
+    [[nodiscard]] static QString LeftOutAnnotations(int count);
     /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
     [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
     void OnOpenKicadBoard();

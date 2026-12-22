@@ -65,6 +65,7 @@ target_compile_features(spark3d_postproc PUBLIC cxx_std_20)
 if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
     add_library(spark3d_scene STATIC
         include/spark3d/viewport/camera_math.hpp
+        include/spark3d/viewport/exploded_view.hpp
         include/spark3d/viewport/viewport_types.hpp
         include/spark3d/viewport/model_scene.hpp
         include/spark3d/viewport/render_image.hpp
@@ -73,6 +74,7 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/annotation_layer.hpp
         include/spark3d/viewport/study_scene.hpp
         src/camera_math.cpp
+        src/exploded_view.cpp
         src/model_scene.cpp
         src/render_image.cpp
         src/section_cut.cpp
@@ -102,6 +104,7 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
             spark3d::document
             spark3d::drawing
         PRIVATE
+            spark3d::assembly
             spark3d::mbd
             TKernel
             TKMath

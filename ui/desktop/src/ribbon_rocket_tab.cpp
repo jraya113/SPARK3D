@@ -72,9 +72,16 @@ void DesktopWorkspace::PlayRocketFlight() {
     }
     // The rocket stands on Z in the model, and flies along X.
     const double half = std::sqrt(0.5);
+    std::vector<FlightPlayer::Drop> drops;
+    const auto& dropped = rocketPanel_->Flight()->drops;
+    for (std::size_t i = 1; i < dropped.size(); ++i) {
+        if (dropped[i]) {
+            drops.push_back({dropped[i]->first, rocketPanel_->Bodies(static_cast<int>(i))});
+        }
+    }
     rocketFlightDock_->show();
     rocketPlayer_->Play(viewport_, rocketPanel_->Bodies(), rocketPanel_->Center(),
-                        {rocketPanel_->Flight()->record, {}, {}}, {half, 0.0, half, 0.0});
+                        {rocketPanel_->Flight()->record, {}, {}}, {half, 0.0, half, 0.0}, std::move(drops));
 }
 
 void DesktopWorkspace::StopRocketFlight() {

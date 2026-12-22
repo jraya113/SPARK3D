@@ -1008,6 +1008,7 @@ Every part becomes a body, and one undo takes them all out again. Use **Open** i
 
 - **Import as**: **Solid** makes a body that you can cut, drill and change. **Mesh** keeps the triangles as they are.
 - **Units in the file**: STL, OBJ and PLY files do not say what they are measured in. Choose the unit that gives the size you expect. The size below it follows.
+- **Simplify**: replaces the triangles with fewer and larger ones that follow the same surface. **Triangles to keep** sets how many. This is on when a solid would need more than 20,000 faces, as detailed scans do. Fine detail gets lost, and the file on your disk stays as it is.
 
 A mesh that cannot become a solid is imported as a mesh, with the reason.
 
@@ -1016,8 +1017,9 @@ A mesh that cannot become a solid is imported as a mesh, with the reason.
 Turns an imported mesh into a solid that you can model with.
 
 1. Select the mesh and click the button.
+2. For a mesh with more than 5,000 triangles, choose whether to **Simplify** it and how many triangles to keep.
 
-Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
+Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
 
 #### Export {#exportButton exportAction file.export icon=export}
 
@@ -1034,6 +1036,8 @@ Saves all bodies as an STL file for 3D printing.
 #### Export STEP {#exportStepButton exportStepAction file.export_step icon=export-step}
 
 Saves all bodies as a STEP file, which other CAD programs can open.
+
+The sizes, tolerances and other [annotations on the model](#annotations-step) are in the file, too.
 
 ## Material and checks {#checks}
 
@@ -1148,6 +1152,22 @@ On the model:
 - The model browser lists all of them under **Annotations**. Right-click one there to hide it. A warning sign means that its face or edge is gone.
 
 To show the annotations on a drawing, double-click a view there and check **Annotations of the model**. The view shows those that face the viewer.
+
+### Annotations in STEP files {#annotations-step}
+
+[Export STEP](#exportStepButton) writes the annotations into the file (AP242), so that programs for measuring and machining can read them. [Open](#openButton) and [Import](#importButton) read them from the STEP files of other programs, too.
+
+| Annotation | In the STEP file |
+| --- | --- |
+| Size, datum, geometric tolerance | As data that other programs can work with, and as a picture |
+| Note, surface texture, weld symbol | As a picture with a line of text. SPARK3D reads its own ones back as notes |
+| General tolerance | As a property of each part |
+
+- Hidden annotations are in the file as well.
+- A tolerance that needs more than a number, such as `0.1/100`, or a datum that is not on the model, is written as a picture only.
+- Weld beads are not in the file.
+- SPARK3D leaves out what it cannot tell the face of, and says how many annotations that were.
+- When a part of a file stands in several places, only the first one gets the annotations.
 
 #### Size {#modelSizeButton icon=model-size}
 
@@ -1521,6 +1541,15 @@ Every part has a material, which gives its weight. If you have weighed the real 
 
 **Choose Ready Part** fills in the sizes and the weight of a part that is sold, from the OpenRocket parts database. It is in the panels of nose cones, tubes, transitions, launch lugs and parachutes. Search for a maker, a number or a tube size such as `BT-50`.
 
+**File > Open** also reads designs made in OpenRocket (`.ork`), with their parts, stages, weights, launch site and motors. A message lists what SPARK3D can't take over:
+
+- A stage without a motor stays with the stage next to it. Each stage has one motor, or one group of up to seven equal motors.
+- Pods and side boosters are left out. Fins made of tubes, streamers and rail buttons count with their weight only.
+- Tilted fins become straight.
+- A motor that is not in the list of SPARK3D has to be chosen again.
+
+Simulation results are not read. Saving makes a SPARK3D document and leaves the design as it is.
+
 ### Body
 
 #### Nose Cone {#noseConeButton rocket.nose icon=nose-cone}
@@ -1535,6 +1564,8 @@ The **Shoulder** is the part that slides into the tube behind. It needs the wall
 
 Adds a tube behind the last part. A diameter of 0 follows the part in front.
 
+For a rocket with several stages, turn on **Starts a stage that drops off** for the first tube or transition of the lower stage. That part and everything behind it drops off in flight. Give each stage its own fins and motor mount.
+
 #### Transition {#rocketTransitionButton rocket.transition icon=rocket-transition}
 
 Changes the diameter between two tubes, or narrows the tail as a boattail.
@@ -1543,7 +1574,9 @@ Changes the diameter between two tubes, or narrows the tail as a boattail.
 
 #### Fins {#rocketFinsButton rocket.fins icon=rocket-fins}
 
-Adds equal flat fins around a tube, with the outline of a trapezoid or an ellipse.
+Adds equal flat fins around a tube, with the outline of a trapezoid, an ellipse or a free shape.
+
+For your own shape, set **Outline** to **Free**. The table lists the corners from the front of the root around to its back: **Back** is the distance toward the tail, **Out** the distance from the tube. It starts with the trapezoid. **Add Corner** puts a new corner in the middle of the edge behind the selected one. The edges between the corners are straight, and they must not cross.
 
 The distance counts from the back of the tube. **Edges** counts for the drag and the weight, while the solid keeps square edges.
 
@@ -1559,6 +1592,8 @@ Adds the tube that holds the motor, with its centering rings.
 
 Choose a common motor diameter, from 13 to 98 mm, or enter another size. Without a motor mount, the motor sits in the last body tube.
 
+**Motors side by side** makes a group of up to seven equal tubes. All motors of the group are the same and light together.
+
 #### Parachute or Load {#rocketLoadButton rocket.load icon=parachute}
 
 Adds the weight of a parachute, electronics, ballast or something else.
@@ -1573,14 +1608,20 @@ Opens a panel with the weight, the stability and the expected flight. It follows
 
 **Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
 
+A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first.
+
 - **Stability:** how far the pressure point lies behind the balance point, in body diameters. Aim for 1 to 2. Below 0 the rocket tumbles.
 - **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
 - **Best ejection delay:** the seconds from burnout to the highest point.
 - **Height:** an estimate for a straight flight without wind.
 
+- **Stages:** when and how high each stage drops off, and the stability of what is left. What drops off is not followed to the ground.
+
 **Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
 
 **Show in 3D** then plays the flight in the 3D view, with graphs of its height, speed and angles. The view follows the rocket or shows the whole path. The flight ends when you change the rocket or open another tab.
+
+**Landing Map** flies the rocket many times, each time with a little more or less wind, tilt, motor power, weight and drag. Enter how much each of them may differ. The map shows every landing around the pad with north up, and how far away 9 of 10 launches land. Use it to choose a field that is large enough. It takes the same wind at every height, and leaves out gusts and parachutes that fail.
 
 The methods follow OpenRocket. The results are estimates and haven't been compared with real launches. Check a rocket by the safety rules of your club before you fly it.
 
@@ -1945,9 +1986,31 @@ Applies voltages to the board and calculates the voltage of every connection ove
 2. Enter the time to simulate. The voltages are switched on at its start.
 3. Click **Simulate**, and check the connections to see in the graph. Point at the graph to read the values.
 
-**Components** shows the voltage, current and power of each component. One that gets more than its limit is red and at the top. The limits come from the size of a resistor, the kind of a diode or transistor, and a voltage in the value of a capacitor, such as `10uF/25V`.
+**Components** shows the voltage, current and power of each component, and what it does, such as "Lit 40 % of the time" for a lamp or "Turns at 2950 rpm" for a motor. One that gets more than its limit is red and at the top. The limits come from the size of a resistor, the kind of a diode or transistor, and a voltage in the value of a capacitor, such as `10uF/25V`.
 
-These components are simulated: resistors, capacitors, inductors, diodes, LEDs, Zener diodes, common transistors, linear voltage regulators, common operational amplifiers, potentiometers, batteries and fuses. **What is simulated** names the components that are left out, such as chips without a model, and what SPARK3D had to assume. The models are typical for their kind and not the data of a manufacturer, so check important values against the data sheet.
+These components are simulated: resistors, capacitors, inductors, diodes, LEDs, Zener diodes, common transistors, linear voltage regulators, common operational amplifiers, potentiometers, batteries, fuses, switches, jumpers, relays, lamps, DC motors, servos, buzzers, speakers and displays. **What is simulated** names the components that are left out, such as chips without a model, and what SPARK3D had to assume. The models are typical for their kind and not the data of a manufacturer, so check important values against the data sheet.
+
+**Switches and potentiometers** can be moved before the simulation starts. A switch is not pressed, pressed, or pressed **For a time**, between two moments that you enter. A potentiometer is turned to a percentage of its way. Contacts close cleanly and don't bounce. Rotary switches and encoders are left out.
+
+Some parts need their ratings in the value in KiCad:
+
+| Part | Value, for example | What is assumed |
+|---|---|---|
+| Lamp | `12V 5W` | The resistance of the hot lamp, also while it is cold |
+| DC motor or fan | `12V 0.5A 3000rpm` | Six times the current at standstill, and a load that takes the rated current at the rated speed |
+| Relay | `12V` | A coil of 0.36 W that pulls in at 70 % and releases at 25 % of its voltage. Without a value, 5 V |
+| Buzzer | `active` if it makes its own tone | Otherwise it needs a tone from the circuit |
+| Speaker | `8` | Its resistance in ohms |
+
+A servo turns to the angle that the length of its pulses asks for. The current it needs to move is not simulated.
+
+**Displays** appears when the board has a display. Choose one, and move the slider to see what it showed at each moment:
+
+- Displays of digits with seven segments, with one or more digits. SPARK3D reads them from the current in each segment.
+- Text displays with an HD44780 or a compatible chip, on wires or behind an I2C adapter with "I2C" and "LCD" in its value. The size comes from the value, such as `LCD2004`.
+- OLED displays with an SSD1306 or SH1106 on I2C, with 128 × 64 or 128 × 32 dots.
+
+Text and OLED displays need a microcontroller with a program. I2C works on the I2C pins of the chip. The usual addresses are 0x27 for text and 0x3C for OLED, and another one can be in the value, such as `LCD1602 I2C 0x3F`. Characters that a program draws itself appear as ▒.
 
 **Programs of microcontrollers:** a board with an AVR microcontroller, such as an ATmega328P or ATtiny85, or with an Arduino Uno, Nano, Mini or Mega can run its real program in the simulation:
 
@@ -1956,9 +2019,9 @@ These components are simulated: resistors, capacitors, inductors, diodes, LEDs, 
 3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
 4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
 
-The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as displays, sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
+The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
 
-The ground, the voltages, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
+The ground, the voltages, the switches, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
 
 #### Wiring {#wiringButton icon=wiring}
 
@@ -1968,6 +2031,8 @@ Connects the electronic devices of an assembly with wires, so that they can be s
 2. Click **Wiring**, then **Add Wire**, and choose the two pins. **Connect Pin by Pin** joins two plugs with one wire for each pin number.
 3. Choose the cross-section of the copper and enter the length. SPARK3D suggests a length from the distance between the plugs. If the wire runs in a [Harness](#harnessButton), choose it under **Runs in**, and the length and the cross-section come from there.
 4. Click **OK**, then **Simulate Circuit**.
+
+**Save Wire List…** writes a table (`.csv`) for making the wires: the two ends of each one, its copper and its length, and how much wire of each size is needed.
 
 The text below the wires names likely mistakes, such as a device without a ground wire. **Remove** takes out the selected wire.
 
@@ -1979,9 +2044,35 @@ Wires are saved in the assembly. They connect the devices that are placed in it 
 
 ## Aircraft tab {#aircraft}
 
-This tab is for drones and airplanes. You start from a ready design, change its weights, motor, propeller and battery, see how well it flies, and watch it fly in the 3D view.
+This tab is for drones and airplanes. You make one from your own dimensions or start from a ready design, change its weights, motor, propeller and battery, see how well it flies, and watch it fly in the 3D view.
 
 The results come from calculations, not from measurements. Check a real aircraft yourself before you build or fly it.
+
+#### New Drone {#newDroneButton icon=aircraft-new-drone}
+
+Makes a drone from your own dimensions, with motors that can lift it.
+
+1. Enter the number of motors, the distance from a motor to the one across, the propeller and the battery.
+2. **Load** is what the drone carries, such as a camera. **Thrust / weight** is how strong it is at full throttle: 2 to 3 for calm flight and filming, 5 or more for racing.
+3. Read the line below, which shows the weight, the time it hovers and the motor that fits. It changes with every number. **Kv** is how many turns per minute a motor makes for each volt.
+4. Click **OK**.
+
+SPARK3D works out the frame, the motors and all weights. These are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
+
+**Change the dimensions later:** click **New Drone** again while the drone is open. The panel then starts with its numbers. OK makes a new document, so changes to the 3D model and to the aircraft data are not in it.
+
+#### New Airplane {#newAirplaneButton icon=aircraft-new-airplane}
+
+Makes an airplane from your own dimensions, with a tail, motor and balance that fit.
+
+1. Enter the wing, the length and width of the body, the propeller and the battery. The wing depth is measured from its front edge to its rear edge.
+2. **NACA airfoil** is the cross section of the wing, as four digits: `2412` is good for most airplanes, `4412` for slow ones and gliders, and `0012` flies equally well upside down.
+3. Read the line below, which shows the weight, the usual speed and the motor that fits.
+4. Click **OK**.
+
+SPARK3D works out the size of the tail and fin, and puts the battery where the airplane is in balance. When the tail is too heavy for that, it adds a weight in the nose. The weights are estimates, as for a drone, and the dimensions are changed later in the same way.
+
+![A drone and the New Drone panel, with fields for the motors, size, propeller and battery. The line below them shows its weight and how long it hovers.](images/new-drone.png)
 
 #### Open Design {#openAircraftButton icon=aircraft-open}
 
@@ -2242,13 +2333,15 @@ This tab makes photorealistic pictures of the model. While it is open, the pictu
 | Select a body for its material | Click it. Click beside the model to select all bodies |
 | Take back a change | Press **Ctrl+Z** |
 
+On the tablet, tap **Render** at the top right. See [Make a photorealistic picture](#tablet-render).
+
 A quick start: choose a material for each body, choose a light under **Lighting**, then click **Save Picture**. The document keeps these settings.
 
 #### Materials {#renderMaterialsButton icon=render-materials}
 
 Gives bodies and faces the look of metal, plastic, paint, wood, stone, glass and more.
 
-1. Click a body in the picture, or none to change all bodies. For one face, switch on **Click selects single faces** first.
+1. Click a body in the picture, or none to change all bodies. For one face, switch on **Select single faces** first.
 2. Click a material in the list. **As in the model** goes back to the appearance that the body has in the other tabs.
 
 **Add Material Folder** makes a material from pictures of a real surface. Sites such as [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com/textures) offer them for free. Download one as JPG or PNG, unpack it into its own folder and choose that folder. **Picture width** sets how large the pattern is on the model.
@@ -2400,6 +2493,7 @@ Saves the document under a new name or in another folder.
 | OBJ | .obj | Meshes without units | Yes | Yes |
 | PLY | .ply | A mesh without units, often from a scanner | Yes | Yes |
 | glTF | .glb, .gltf | Meshes for the web and for presentations | Yes, unless compressed | .glb |
+| OpenRocket design | .ork | A model rocket, see [Rocket tab](#rockets) | Open only | No |
 | KiCad board | .kicad_pcb | A circuit board, see [Electronics](#electronics) | Yes, with KiCad installed | No |
 
 Colors, textures and materials are not imported from mesh files.
@@ -2474,7 +2568,27 @@ To place something exactly, keep the finger down and move it. The sheet shows th
 
 The tools are described in [Drawing tab](#drawings).
 
+### Make a photorealistic picture {#tablet-render}
+
+1. Tap **Render** at the top right. The picture is grainy at first and gets clearer by itself.
+2. Tap a body in the picture, then a material. Tap beside the model to change all bodies.
+3. Choose the light under **Lighting**, and what is around the model under **Background**.
+4. Tap **Picture**, choose the size and the quality, then tap **Save Picture**.
+5. Tap **Done** to go back to the model.
+
+Drag with one finger to turn the camera. Move and pinch with two fingers to pan and zoom. Tap the open panel's icon again to close the panel and see a larger picture.
+
+The settings are the same as in Desktop mode, and are described in [Render tab](#render). Android and iPad do not offer **Add Material Folder**.
+
 ### Menus and panels {#tablet-menus}
+
+#### Render {#tablet.render icon=render-picture}
+
+Shows a photorealistic picture of the model, with its materials, light, background and camera beside it.
+
+#### Close the picture {#tablet.render_done icon=finish-sketch}
+
+Goes back to the model. The document keeps the materials and settings of the picture.
 
 #### Drawing {#tablet.drawing icon=new-drawing}
 
@@ -2582,6 +2696,44 @@ Tap **Show all** to bring them back.
 
 Shows every body that is hidden.
 
+## SPARK3D on a phone {#phone}
+
+On an Android phone or a foldable, SPARK3D is a viewer. It opens models and assemblies, but does not change them, and it has no simulation.
+
+### Open a model {#phone-open}
+
+1. Tap **Open a file** and choose a SPARK3D document or a STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF file. You can also open a file from an email or a file manager and choose SPARK3D.
+2. If an assembly needs parts from other files, a message names them. Tap **Choose the folder** and pick the folder that holds them. SPARK3D also looks in the folders inside it.
+
+You can also choose the assembly and its part files together in **Open a file**.
+
+The start screen lists the last 12 models. They are copies on the phone, so they also open without a connection. Android can clear them away when space runs out.
+
+Mesh files that do not say their unit, such as STL, are shown in millimeters. Colors saved in a STEP file are not shown.
+
+### Look around {#phone-navigate}
+
+| To do this | Do this |
+| --- | --- |
+| Turn the view | Drag with one finger |
+| Move or zoom | Drag or pinch with two fingers |
+| See everything | Tap **Fit** |
+| Look from one side | Tap that side of the cube, or tap **Views** |
+| See the name, size and weight of a part | Tap the part |
+| Go one step back | Use the back gesture or button of the phone |
+
+Weight is shown when the document has a material.
+
+### Tools on a phone {#phone-tools}
+
+| Tool | What it does |
+| --- | --- |
+| **Parts** | Lists the parts. Tap a name to find the part, or its eye to hide it. On an open foldable the list stays at the left. |
+| **Measure** | Measures a face or an edge, or the distance between two of them. Double-tap measures a whole part. |
+| **Section** | Cuts the model open. Move the slider or the arrow. |
+| **Explode** | Moves the parts away from each other. The slider sets how far. |
+| **Look** | Changes edges, light and finish on the screen only. |
+
 ## Keyboard shortcuts {#shortcuts}
 
 These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
@@ -2654,7 +2806,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
 - Show work planes, axes and points in the 3D view.
-- Turn the facets of a mesh back into round faces, or make a solid of a mesh that needs more than 20,000 faces, such as a detailed scan.
+- Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Add center lines by hand, or put a shaded view on a drawing.
 - Model the threads of bolts, or make bolts in inch sizes in a bolted joint.

@@ -1,4 +1,5 @@
 #include "spark3d/aircraft/flight_plan.hpp"
+#include "spark3d/aircraft/own_design.hpp"
 #include "spark3d/aircraft/performance.hpp"
 #include "spark3d/aircraft/ready_designs.hpp"
 
@@ -84,6 +85,93 @@ TEST(ReadyDesignsTest, DronesFlyAndTurn) {
         EXPECT_NEAR(end.position.z, 15.0, 0.3) << design.id;
     }
     EXPECT_EQ(flown, 3);
+}
+
+TEST(OwnDesignTest, DronesOfEverySizeFly) {
+    const std::vector<DroneSize> sizes = {{},
+                                          {"Tiny", 4, 80, false, 40, 1, 300, 0, 3},
+                                          {"Racer", 4, 220, false, 127, 6, 1300, 0.05, 6},
+                                          {"Six", 6, 700, true, 330, 6, 10000, 1.5, 2.5},
+                                          {"Twelve", 12, 1600, false, 380, 12, 20000, 5, 2}};
+    for (const auto& size : sizes) {
+        const auto data = NewDrone(size);
+        ASSERT_TRUE(data) << size.name << ": " << data.error;
+        const auto design = ParseDesign(data.value);
+        ASSERT_TRUE(design) << size.name << ": " << design.error;
+        const Multirotor& drone = *design.value.multirotor;
+        const auto hover = EstimateHover(drone.drive, drone.massKg, drone.otherPowerW);
+        ASSERT_TRUE(hover) << size.name << ": " << hover.error;
+        EXPECT_NEAR(hover.value.thrustToWeight, size.thrustToWeight, 0.05 * size.thrustToWeight) << size.name;
+        EXPECT_FALSE(hover.value.fullThrottle.motorOverloaded) << size.name;
+        const auto flight = FlyPlan(design.value, {Maneuver::Square, 8.0, 12.0, 5.0, 3.0, 45.0});
+        ASSERT_TRUE(flight) << size.name << ": " << flight.error;
+        EXPECT_EQ(flight.value.problem, "") << size.name;
+        const auto& end = flight.value.record.back().position;
+        EXPECT_NEAR(std::hypot(end.x, end.y), 0.0, 0.3) << size.name;
+        EXPECT_NEAR(end.z, 8.0, 0.3) << size.name;
+
+        const auto bodies = MakeDroneBodies(size);
+        ASSERT_TRUE(bodies) << size.name << ": " << bodies.error;
+        EXPECT_EQ(bodies.value.size(), 2U + 2U * static_cast<std::size_t>(size.motorCount)) << size.name;
+        const auto again = DroneSizeOf(data.value);
+        ASSERT_TRUE(again) << size.name;
+        EXPECT_EQ(NewDrone(*again).value, data.value) << size.name;
+        EXPECT_FALSE(AirplaneSizeOf(data.value)) << size.name;
+    }
+}
+
+TEST(OwnDesignTest, AirplanesAreInBalance) {
+    const std::vector<AirplaneSize> sizes = {
+        {},
+        {"Small", 800, 140, 110, 3, 5, "2412", false, 650, 50, 152, 2, 850, 0},
+        {"Big", 3000, 320, 220, 3, 3, "4412", false, 2000, 150, 406, 6, 10000, 1.5},
+        {"Swept", 1200, 260, 150, 30, 2, "0012", true, 1100, 80, 254, 4, 3000, 0.1}};
+    for (const auto& size : sizes) {
+        const auto data = NewAirplane(size);
+        ASSERT_TRUE(data) << size.name << ": " << data.error;
+        const auto design = ParseDesign(data.value);
+        ASSERT_TRUE(design) << size.name << ": " << design.error;
+        const AirplaneDesign& airplane = *design.value.airplane;
+        const auto& wings = airplane.shape.wings;
+        const auto balance = EstimateBalance(wings[0], wings[1], airplane.airplane.centerOfGravity.x);
+        ASSERT_TRUE(balance) << size.name << ": " << balance.error;
+        EXPECT_NEAR(balance.value.staticMargin, 0.15, 0.01) << size.name;
+        const auto wing = MeasureWing(wings[0]);
+        ASSERT_TRUE(wing) << size.name << ": " << wing.error;
+        const auto full = RunDrive(airplane.airplane.drive, 1.0);
+        ASSERT_TRUE(full) << size.name << ": " << full.error;
+        EXPECT_GT(full.value.thrustN, 0.65 * 9.81 * airplane.airplane.massKg) << size.name;
+        EXPECT_FALSE(full.value.motorOverloaded) << size.name;
+        const auto bodies = MakeAirplaneBodies(design.value);
+        ASSERT_TRUE(bodies) << size.name << ": " << bodies.error;
+        EXPECT_EQ(bodies.value.size(), 4U) << size.name;
+        const auto again = AirplaneSizeOf(data.value);
+        ASSERT_TRUE(again) << size.name;
+        EXPECT_EQ(NewAirplane(*again).value, data.value) << size.name;
+        EXPECT_FALSE(DroneSizeOf(data.value)) << size.name;
+    }
+}
+
+TEST(OwnDesignTest, RefusesWhatCantFly) {
+    DroneSize drone;
+    drone.propellerMm = 400.0;
+    EXPECT_NE(NewDrone(drone).error.find("touch each other"), std::string::npos);
+    EXPECT_FALSE(MakeDroneBodies(drone));
+    drone = {};
+    drone.motorCount = 5;
+    EXPECT_FALSE(NewDrone(drone));
+    drone = {};
+    drone.payloadKg = 40.0;
+    EXPECT_NE(NewDrone(drone).error.find("battery is too weak"), std::string::npos) << NewDrone(drone).error;
+    AirplaneSize airplane;
+    airplane.lengthMm = 450.0;
+    EXPECT_NE(NewAirplane(airplane).error.find("too short"), std::string::npos) << NewAirplane(airplane).error;
+    airplane = {};
+    airplane.airfoil = "wing";
+    EXPECT_FALSE(NewAirplane(airplane));
+    EXPECT_FALSE(DroneSizeOf(""));
+    EXPECT_FALSE(AirplaneSizeOf("{}"));
+    EXPECT_FALSE(DroneSizeOf("not json"));
 }
 
 ReadyDesign Design(const std::string& id) {

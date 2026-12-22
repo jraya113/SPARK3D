@@ -67,6 +67,12 @@ void DesktopWorkspace::ShowRender(bool show) {
             render_ = std::make_shared<const RenderSettings>(renderPage_->Settings());
             UpdateDocumentTitle();
         });
+        connect(renderPage_, &RenderPage::Changed, this, [this](shell::RenderChange what) {
+            if (renderShown_) {
+                emit RenderChanged(what);
+            }
+        });
+        renderPage_->UseByTouch(byTouch_);
     }
     renderShown_ = show;
     const bool hasViewport = viewport_ && viewport_->parentWidget() == viewportHost_;
@@ -79,9 +85,9 @@ void DesktopWorkspace::ShowRender(bool show) {
     if (show) {
         if (hasViewport) {
             viewport_->hide();
-            if (viewport_->HasFramedCamera()) {
-                renderPage_->TakeCamera(viewport_->CaptureCameraState());
-            }
+        }
+        if (viewport_ && viewport_->HasFramedCamera()) { // Also while the tablet has it
+            renderPage_->TakeCamera(viewport_->CaptureCameraState());
         }
         renderPage_->show();
         viewportHost_->setFocusProxy(&renderPage_->Canvas());
@@ -94,12 +100,13 @@ void DesktopWorkspace::ShowRender(bool show) {
         if (hasViewport) {
             viewport_->show();
             viewportHost_->setFocusProxy(viewport_);
-            if (!session_.ListBodies().empty()) {
-                viewport_->RestoreCameraState(renderPage_->Canvas().Camera());
-            }
+        }
+        if (viewport_ && !session_.ListBodies().empty()) {
+            viewport_->RestoreCameraState(renderPage_->Canvas().Camera());
         }
     }
     PositionOverlays();
+    emit RenderChanged(shell::RenderChange::State);
 }
 
 void DesktopWorkspace::RefreshRender() {

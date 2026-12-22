@@ -25,7 +25,7 @@ struct CalculixJob {
     std::filesystem::path ccxExecutable; // Auto-resolved from toolchains/ or PATH if empty
     LogCallback onLogLine;
     std::atomic<bool>* cancelToken = nullptr;
-    unsigned threads = 0; // 0 uses every processor core
+    unsigned threads = 0; // 0 uses every processor core. The equations are always solved on one.
 };
 
 struct OpenFoamJob {

@@ -1,4 +1,5 @@
 #include "desktop_test_fixture.hpp"
+#include "openrocket_test_design.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/rocketry/motor.hpp"
 #include "spark3d/rocketry/parts_catalog.hpp"
@@ -6,9 +7,15 @@
 #include <QDockWidget>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QSlider>
+#include <QSpinBox>
 #include <QTabWidget>
+#include <QTableWidget>
 
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+#include "landing_map.hpp"
+#endif
 #ifdef SPARK3D_HAS_AIRCRAFT
 #include "flight_player.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -60,6 +67,18 @@ TEST_F(DesktopRocketTest, PartsJoinTheRocketWithoutPicking) {
     }
 }
 
+TEST_F(DesktopRocketTest, OpensAnOpenRocketDesignAndListsWhatDiffers) {
+    const auto text = std::string(spark3d::test::kOpenRocketDesign);
+    const QString path = WriteMotors(QStringLiteral("design.ork"), QByteArray::fromStdString(text));
+    ASSERT_TRUE(workspace.OpenFile(path)) << Error();
+    EXPECT_EQ(spark3d::document::RocketsOf(session.ListFeatures()).size(), 1U);
+    EXPECT_FALSE(workspace.IsModified());
+    const auto* box = workspace.findChild<QMessageBox*>("rocketDifferences");
+    ASSERT_NE(box, nullptr); // Its motor is made up, so SPARK3D has none.
+    EXPECT_TRUE(box->informativeText().contains(QStringLiteral("Test Works T10"))) << box->informativeText().toStdString();
+    delete box;
+}
+
 TEST_F(DesktopRocketTest, PartsNeedANoseConeFirst) {
     Click("bodyTubeButton");
     EXPECT_NE(Error().find("nose cone"), std::string::npos) << Error();
@@ -104,6 +123,44 @@ TEST_F(DesktopRocketTest, NoseAndFinPanelsShowOnlyWhatCounts) {
         EXPECT_FALSE(sweep->isVisibleTo(&panel));
     });
     ExpectAdded(FeatureType::RocketFins, 3);
+}
+
+TEST_F(DesktopRocketTest, FreeFinsStartFromTheTrapezoidAndTakeCorners) {
+    ClickAndAccept("noseConeButton");
+    ClickAndAccept("bodyTubeButton");
+    ClickAndUse("rocketFinsButton", [&](QDialog& panel) {
+        auto* table = panel.findChild<QTableWidget*>("finCorners");
+        auto* add = panel.findChild<QPushButton*>("addCorner");
+        auto* remove = panel.findChild<QPushButton*>("removeCorner");
+        ASSERT_TRUE(table && add && remove);
+        EXPECT_FALSE(table->isVisibleTo(&panel));
+        for (const auto& [name, value] : {std::pair{"rootChord", 50.0}, {"tipChord", 30.0}, {"sweep", 20.0}, {"span", 40.0}}) {
+            panel.findChild<QDoubleSpinBox*>(QLatin1String(name))->setValue(value);
+        }
+        panel.findChild<QComboBox*>("type")->setCurrentIndex(2);
+        EXPECT_TRUE(table->isVisibleTo(&panel));
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>("span")->isVisibleTo(&panel));
+        ASSERT_EQ(table->rowCount(), 4);
+        EXPECT_FALSE(table->item(3, 1)->flags() & Qt::ItemIsEditable); // It stays on the tube.
+        table->setCurrentCell(1, 0);
+        add->click();
+        ASSERT_EQ(table->rowCount(), 5);
+        EXPECT_DOUBLE_EQ(table->item(2, 0)->data(Qt::EditRole).toDouble(), 35.0);
+        table->item(2, 1)->setData(Qt::EditRole, 45.0);
+        table->setCurrentCell(3, 0);
+        EXPECT_TRUE(remove->isEnabled());
+        remove->click();
+        EXPECT_EQ(table->rowCount(), 4);
+        table->setCurrentCell(0, 0);
+        EXPECT_FALSE(remove->isEnabled());
+        Accept(panel, {});
+    });
+    ExpectAdded(FeatureType::RocketFins, 3);
+    const auto corners = session.ListFeatures().back().polygon;
+    ASSERT_EQ(corners.size(), 4U);
+    EXPECT_DOUBLE_EQ(corners[2].u, 35.0);
+    EXPECT_DOUBLE_EQ(corners[2].v, 45.0);
+    EXPECT_DOUBLE_EQ(corners[3].u, 50.0);
 }
 
 TEST_F(DesktopRocketTest, MotorSizeAndDiameterFollowEachOther) {
@@ -189,6 +246,41 @@ TEST_F(DesktopRocketTest, FileWithoutMotorsIsRefused) {
     EXPECT_TRUE(Shown("rocketMotor").contains("No motor"));
 }
 
+TEST_F(DesktopRocketTest, EveryStageGetsItsMotor) {
+    BuildRocket();
+    auto* stage = workspace.findChild<QComboBox*>("rocketStage");
+    EXPECT_TRUE(stage->isHidden());
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    const double alone = Value("rocketHeight");
+    ClickAndAccept("bodyTubeButton", {{"length", 100}, {"newStage", 1}});
+    ClickAndAccept("rocketFinsButton", {{"span", 60}});
+    ClickAndAccept("motorMountButton");
+    ASSERT_FALSE(stage->isHidden());
+    ASSERT_EQ(stage->count(), 2);
+    EXPECT_TRUE(Shown("rocketNotes").contains("Bottom stage: ")) << Shown("rocketNotes").toStdString();
+    EXPECT_EQ(Shown("rocketHeight"), "-");
+
+    auto* drop = workspace.findChild<QDoubleSpinBox*>("dropDelay");
+    EXPECT_TRUE(drop->parentWidget()->isHidden()); // The top stage does not drop off.
+    stage->setCurrentIndex(1);
+    emit stage->activated(1);
+    EXPECT_FALSE(drop->parentWidget()->isHidden());
+    EXPECT_TRUE(Shown("rocketMotor").contains("No motor"));
+    ReadMotor(WriteMotors("two.eng", kTestMotor));
+    EXPECT_EQ(stage->currentIndex(), 1);
+    EXPECT_GT(Value("rocketHeight"), alone);
+    EXPECT_TRUE(Shown("rocketStages").contains("Bottom stage drops off after 1.9 s")) << Shown("rocketStages").toStdString();
+    drop->setValue(0.5);
+    EXPECT_TRUE(Shown("rocketStages").contains("after 2.4 s")) << Shown("rocketStages").toStdString();
+    workspace.findChild<QDoubleSpinBox*>("lightDelay")->setValue(60.0);
+    EXPECT_TRUE(Shown("rocketNotes").contains("before its last stage lights")) << Shown("rocketNotes").toStdString();
+    workspace.findChild<QDoubleSpinBox*>("lightDelay")->setValue(0.0);
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    workspace.findChild<QPushButton*>("flyRocketButton")->click();
+    EXPECT_TRUE(Shown("rocketFlown").contains("Bottom stage drops off after 2.4 s")) << Shown("rocketFlown").toStdString();
+#endif
+}
+
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
 TEST_F(DesktopRocketTest, WindCarriesTheRocketAway) {
     BuildRocket();
@@ -206,6 +298,35 @@ TEST_F(DesktopRocketTest, WindCarriesTheRocketAway) {
     EXPECT_TRUE(Shown("rocketFlown").isEmpty());
     fly->click();
     EXPECT_TRUE(Shown("rocketFlown").contains("may tear off")) << Shown("rocketFlown").toStdString();
+}
+#endif
+
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+TEST_F(DesktopRocketTest, LandingMapShowsManyLaunches) {
+    BuildRocket();
+    auto* open = workspace.findChild<QPushButton*>("landingMapButton");
+    EXPECT_FALSE(open->isEnabled()); // No motor yet
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    workspace.findChild<QDoubleSpinBox*>("windSpeed")->setValue(4.0);
+    ASSERT_TRUE(open->isEnabled());
+    bool wasShown = false;
+    QTimer::singleShot(0, [&]() {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(dialog, nullptr);
+        EXPECT_EQ(dialog->findChild<QDoubleSpinBox*>("spreadDelay"), nullptr); // It opens at the top.
+        dialog->findChild<QDoubleSpinBox*>("spreadWind")->setValue(2.0);
+        dialog->findChild<QSpinBox*>("spreadLaunches")->setValue(10);
+        dialog->findChild<QPushButton*>("spreadCalculate")->click();
+        const auto* map = dialog->findChild<spark3d::ui::desktop::LandingMap*>("landingMap");
+        EXPECT_EQ(map->Spread().points.size(), 10U);
+        const QString result = dialog->findChild<QLabel*>("spreadResult")->text();
+        EXPECT_TRUE(result.contains("9 of 10 launches land within")) << result.toStdString();
+        EXPECT_FALSE(dialog->grab().isNull());
+        wasShown = true;
+        dialog->reject();
+    });
+    open->click();
+    EXPECT_TRUE(wasShown);
 }
 #endif
 
@@ -282,7 +403,7 @@ TEST_F(DesktopRocketTest, MotorAndSiteAreSavedWithTheDocument) {
 class DesktopRocketListTest : public DesktopRocketTest {
 protected:
     void PickRow(const QString& search, int expectedRows = 0) {
-        QTimer::singleShot(0, [this, search, expectedRows]() {
+        QTimer::singleShot(0, [search, expectedRows]() {
             auto* list = qobject_cast<QDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(list, nullptr);
             auto* rows = list->findChild<QTreeWidget*>("readyRows");

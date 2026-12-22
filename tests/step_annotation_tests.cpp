@@ -1,0 +1,348 @@
+// Sizes, tolerances and datums in STEP files.
+#include "spark3d/document/document_session.hpp"
+#include "spark3d/io/file_formats.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/mbd/step_annotations.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+namespace {
+
+using namespace spark3d;
+using namespace spark3d::io;
+using document::FeatureNode;
+using document::FeatureType;
+using kernel::Vec3;
+
+/// A plate of 80 x 50 x 12 with a hole of 10 mm at (20, 15).
+class StepAnnotations : public ::testing::Test {
+protected:
+    StepAnnotations() {
+        FeatureNode plate;
+        plate.type = FeatureType::Box;
+        plate.parameters = {{"dx", 80.0}, {"dy", 50.0}, {"dz", 12.0}};
+        const auto made = session.AddFeature(plate);
+        EXPECT_TRUE(made.ok) << made.error;
+        body = made.affectedBodyIds.at(0);
+        FeatureNode hole;
+        hole.type = FeatureType::Hole;
+        hole.targetBodyId = body;
+        hole.targetFaceId = Flat({0.0, 0.0, 1.0}).item;
+        hole.origin = {20.0, 15.0, 12.0};
+        hole.parameters = {{"diameter", 10.0}, {"throughAll", 1.0}, {"offsetU", -10.0}, {"offsetV", -20.0}};
+        const auto cut = session.AddFeature(hole);
+        EXPECT_TRUE(cut.ok) << cut.error;
+    }
+    ~StepAnnotations() override { std::filesystem::remove(file); }
+
+    [[nodiscard]] mbd::Reference Flat(const Vec3& normal) const {
+        const mbd::PartFeatures part(session);
+        for (const auto& face : part.Faces()) {
+            const auto* feature = part.Find(face);
+            const auto& d = feature->direction;
+            if (feature->shape == mbd::Feature::Shape::Plane && d.x * normal.x + d.y * normal.y + d.z * normal.z > 0.999) {
+                return face;
+            }
+        }
+        ADD_FAILURE() << "No such face";
+        return {};
+    }
+    [[nodiscard]] mbd::Reference HoleFace() const {
+        const mbd::PartFeatures part(session);
+        for (const auto& face : part.Faces()) {
+            if (part.Find(face)->shape == mbd::Feature::Shape::Cylinder) {
+                return face;
+            }
+        }
+        ADD_FAILURE() << "No hole";
+        return {};
+    }
+
+    /// Writes the file and reads it again.
+    [[nodiscard]] AssemblyDocument There(const std::vector<StepAnnotation>& annotations) const {
+        AssemblyDocument out;
+        for (const auto& summary : session.ListBodies()) {
+            AssemblyNode node;
+            node.name = summary.id;
+            node.shape = session.GetBodyShape(summary.id).value;
+            out.roots.push_back(node);
+        }
+        out.annotations = annotations;
+        const auto written = WriteModelFile(out, file);
+        EXPECT_TRUE(written) << written.error;
+        auto read = ReadExactFile(file);
+        EXPECT_TRUE(read) << read.error;
+        return read.value;
+    }
+    [[nodiscard]] std::string FileText() const {
+        std::ifstream in(file, std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        return text.str();
+    }
+
+    static StepAnnotation Start(StepAnnotation::Kind kind, const char* text, std::vector<kernel::Shape> on) {
+        StepAnnotation out;
+        out.kind = kind;
+        out.text = text;
+        out.on = std::move(on);
+        out.hasPlane = true;
+        out.at = {30.0, -5.0, 25.0};
+        out.lines = {{{20.0, -5.0, 12.0}, {30.0, -5.0, 25.0}, {40.0, -5.0, 25.0}}};
+        return out;
+    }
+
+    document::DocumentSession session;
+    std::string body;
+    std::filesystem::path file = std::filesystem::temp_directory_path() /
+                                 (std::string("spark3d_") + ::testing::UnitTest::GetInstance()->current_test_info()->name() + ".step");
+};
+
+TEST_F(StepAnnotations, SizesKeepTheirToleranceAndFaces) {
+    const mbd::PartFeatures part(session);
+    const auto hole = part.ShapeOf(HoleFace());
+    const auto left = part.ShapeOf(Flat({-1.0, 0.0, 0.0}));
+    const auto right = part.ShapeOf(Flat({1.0, 0.0, 0.0}));
+    auto diameter = Start(StepAnnotation::Kind::Size, "\u00d810 H7", {hole});
+    diameter.size.kind = StepSize::Kind::Diameter;
+    diameter.size.value = 10.0;
+    diameter.size.fit = "H7";
+    diameter.size.notes = {"4x"};
+    auto length = Start(StepAnnotation::Kind::Size, "80 +0.2 -0.1", {left});
+    length.to = {right};
+    length.size.value = 80.0;
+    length.size.upper = 0.2;
+    length.size.lower = -0.1;
+    length.size.decimals = 1;
+    auto limits = length;
+    limits.size.asLimits = true;
+    auto exact = Start(StepAnnotation::Kind::Size, "20", {left});
+    exact.to = {hole};
+    exact.size.value = 20.0;
+    exact.size.exact = true;
+    auto reference = exact;
+    reference.size.exact = false;
+    reference.size.reference = true;
+
+    const auto back = There({diameter, length, limits, exact, reference});
+    ASSERT_EQ(back.annotations.size(), 5u) << FileText();
+    const auto& fit = back.annotations[0];
+    EXPECT_EQ(fit.kind, StepAnnotation::Kind::Size);
+    EXPECT_EQ(fit.text, "\u00d810 H7");
+    EXPECT_EQ(fit.size.kind, StepSize::Kind::Diameter);
+    EXPECT_NEAR(fit.size.value, 10.0, 1.0e-9);
+    EXPECT_EQ(fit.size.fit, "H7");
+    EXPECT_FALSE(fit.size.upper);
+    EXPECT_EQ(fit.size.notes, std::vector<std::string>{"4x"});
+    ASSERT_EQ(fit.on.size(), 1u);
+    EXPECT_TRUE(fit.hasPlane);
+    EXPECT_NEAR(fit.at.z, 25.0, 1.0e-9);
+    EXPECT_NEAR(fit.right.x, 1.0, 1.0e-9);
+    EXPECT_NEAR(fit.up.z, 1.0, 1.0e-9);
+
+    for (const std::size_t i : {1u, 2u}) {
+        const auto& size = back.annotations[i].size;
+        EXPECT_EQ(size.kind, StepSize::Kind::Distance);
+        ASSERT_TRUE(size.upper && size.lower);
+        EXPECT_NEAR(size.value + *size.upper, 80.2, 1.0e-9);
+        EXPECT_NEAR(size.value + *size.lower, 79.9, 1.0e-9);
+        EXPECT_EQ(size.asLimits, i == 2);
+        EXPECT_EQ(back.annotations[i].on.size(), 1u);
+        EXPECT_EQ(back.annotations[i].to.size(), 1u);
+    }
+    EXPECT_TRUE(back.annotations[3].size.exact);
+    EXPECT_FALSE(back.annotations[3].size.reference);
+    EXPECT_TRUE(back.annotations[4].size.reference);
+    EXPECT_FALSE(back.annotations[4].size.exact);
+
+    // Other programs need these exactly as the standard has them.
+    const auto text = FileText();
+    EXPECT_NE(text.find("AP242"), std::string::npos);
+    EXPECT_NE(text.find("LIMITS_AND_FITS('H','hole','7','')"), std::string::npos);
+    EXPECT_NE(text.find("LENGTH_MEASURE_WITH_UNIT(LENGTH_MEASURE(-0.1)"), std::string::npos);
+    EXPECT_NE(text.find("\\X2\\00D8\\X0\\10 H7"), std::string::npos);
+}
+
+TEST_F(StepAnnotations, AnglesAreInDegrees) {
+    const mbd::PartFeatures part(session);
+    auto angle = Start(StepAnnotation::Kind::Size, "90", {part.ShapeOf(Flat({-1.0, 0.0, 0.0}))});
+    angle.to = {part.ShapeOf(Flat({0.0, 0.0, 1.0}))};
+    angle.size.kind = StepSize::Kind::Angle;
+    angle.size.value = 90.0;
+    angle.size.upper = 0.5;
+    angle.size.lower = -0.5;
+    const auto back = There({angle});
+    ASSERT_EQ(back.annotations.size(), 1u);
+    EXPECT_NEAR(back.annotations[0].size.value, 90.0, 1.0e-6) << FileText();
+    EXPECT_NEAR(back.annotations[0].size.upper.value_or(0.0), 0.5, 1.0e-6);
+}
+
+TEST_F(StepAnnotations, TolerancesKeepTheirDatums) {
+    const mbd::PartFeatures part(session);
+    const auto hole = part.ShapeOf(HoleFace());
+    const auto a = Start(StepAnnotation::Kind::Datum, "A", {part.ShapeOf(Flat({0.0, 0.0, -1.0}))});
+    const auto b = Start(StepAnnotation::Kind::Datum, "B", {part.ShapeOf(Flat({-1.0, 0.0, 0.0}))});
+    const auto c = Start(StepAnnotation::Kind::Datum, "C", {part.ShapeOf(Flat({1.0, 0.0, 0.0}))});
+    auto position = Start(StepAnnotation::Kind::Tolerance, "position", {hole});
+    position.tolerance = {ToleranceKind::Position, true, 0.2, MaterialCondition::Maximum, {{{"A", {}}}, {{"B", MaterialCondition::Least}, {"C", {}}}}};
+    auto flat = Start(StepAnnotation::Kind::Tolerance, "flatness", {part.ShapeOf(Flat({0.0, 0.0, 1.0}))});
+    flat.tolerance = {ToleranceKind::Flatness, false, 0.05, MaterialCondition::None, {}};
+
+    const auto back = There({position, a, flat, b, c});
+    ASSERT_EQ(back.annotations.size(), 5u) << FileText();
+    for (std::size_t i = 0; i < 3; ++i) {
+        const auto& datum = back.annotations[i];
+        EXPECT_EQ(datum.kind, StepAnnotation::Kind::Datum);
+        EXPECT_EQ(datum.text, std::string(1, static_cast<char>('A' + i)));
+        EXPECT_EQ(datum.on.size(), 1u);
+        EXPECT_TRUE(datum.hasPlane) << datum.text;
+    }
+    const auto& hold = back.annotations[3].tolerance;
+    EXPECT_EQ(hold.kind, ToleranceKind::Position);
+    EXPECT_TRUE(hold.diameter);
+    EXPECT_NEAR(hold.value, 0.2, 1.0e-9);
+    EXPECT_EQ(hold.condition, MaterialCondition::Maximum);
+    ASSERT_EQ(hold.datums.size(), 2u);
+    ASSERT_EQ(hold.datums[0].size(), 1u);
+    EXPECT_EQ(hold.datums[0][0].letter, "A");
+    ASSERT_EQ(hold.datums[1].size(), 2u);
+    EXPECT_EQ(hold.datums[1][0].letter, "B");
+    EXPECT_EQ(hold.datums[1][0].condition, MaterialCondition::Least);
+    EXPECT_EQ(hold.datums[1][1].letter, "C");
+    EXPECT_EQ(back.annotations[4].tolerance.kind, ToleranceKind::Flatness);
+    EXPECT_FALSE(back.annotations[4].tolerance.diameter);
+    EXPECT_TRUE(back.annotations[4].tolerance.datums.empty());
+}
+
+/// Everything that can be written on a model, there and back.
+TEST_F(StepAnnotations, ADocumentReadsItsOwnFile) {
+    using drawing::Characteristic;
+    using drawing::Sign;
+    using mbd::SizeKind;
+    using mbd::SizeTolerance;
+    // A second body away from the origin, so that its place counts too.
+    FeatureNode block;
+    block.type = FeatureType::Box;
+    block.origin = {100.0, 20.0, 5.0};
+    block.parameters = {{"dx", 30.0}, {"dy", 20.0}, {"dz", 10.0}};
+    const auto second = session.AddFeature(block).affectedBodyIds.at(0);
+
+    mbd::AnnotationSet set;
+    set.general = mbd::GeneralTolerance::Medium;
+    const auto add = [&](std::vector<mbd::Reference> on, decltype(mbd::Annotation::content) content) {
+        const mbd::PartFeatures part(session);
+        mbd::Annotation item;
+        item.id = set.nextId++;
+        item.on = std::move(on);
+        item.content = std::move(content);
+        mbd::Place(item, part, {}, set.textHeight, mbd::Shown(set, part));
+        set.items.push_back(std::move(item));
+    };
+    const auto size = [](SizeKind kind, SizeTolerance tolerance, double upper = 0.0, double lower = 0.0) {
+        mbd::Size out;
+        out.kind = kind;
+        out.tolerance = tolerance;
+        out.upper = upper;
+        out.lower = lower;
+        return out;
+    };
+    const auto top = Flat({0.0, 0.0, 1.0});
+    const auto bottom = Flat({0.0, 0.0, -1.0});
+    const auto left = Flat({-1.0, 0.0, 0.0});
+    const auto right = Flat({1.0, 0.0, 0.0});
+    ASSERT_EQ(left.body, body);
+    add({bottom}, Sign(drawing::Datum{"A"}));
+    add({left}, Sign(drawing::Datum{"B"}));
+    auto fit = size(SizeKind::Diameter, SizeTolerance::Fit);
+    fit.prefix = "4x ";
+    add({HoleFace()}, fit);
+    add({left, HoleFace()}, size(SizeKind::Distance, SizeTolerance::Exact));
+    add({left, right}, size(SizeKind::Distance, SizeTolerance::Limits, 0.2, -0.1));
+    add({bottom, top}, size(SizeKind::Distance, SizeTolerance::Deviation, 0.0, -0.05));
+    add({HoleFace()}, Sign(drawing::GeometricTolerance{Characteristic::Position, true, "0.2(M)", {"A", "B"}}));
+    add({top}, Sign(drawing::GeometricTolerance{Characteristic::Parallelism, false, "0.05", {"A"}}));
+    add({top}, mbd::Note{"Break all edges\n0.5 mm"});
+    add({top}, Sign(drawing::SurfaceTexture{drawing::SurfaceProcess::Machined, "Ra 1.6"}));
+    {
+        const mbd::PartFeatures part(session);
+        const auto end = std::find_if(part.Faces().begin(), part.Faces().end(), [&](const auto& face) {
+            return face.body == second && part.Find(face)->direction.x > 0.999;
+        });
+        ASSERT_NE(end, part.Faces().end());
+        add({*end}, Sign(drawing::GeometricTolerance{Characteristic::Flatness, false, "0.02", {}}));
+    }
+
+    AssemblyDocument out;
+    for (const auto& summary : session.ListBodies()) {
+        AssemblyNode node;
+        node.name = summary.id;
+        node.shape = session.GetBodyShape(summary.id).value;
+        out.roots.push_back(node);
+    }
+    mbd::AddToFile(set, mbd::PartFeatures(session), {}, out);
+    ASSERT_EQ(out.annotations.size(), set.items.size());
+    ASSERT_TRUE(WriteModelFile(out, file));
+    const auto read = ReadExactFile(file);
+    ASSERT_TRUE(read) << read.error;
+
+    document::DocumentSession other;
+    std::vector<std::string> bodies;
+    for (const auto& part : read.value.roots) {
+        FeatureNode imported;
+        imported.type = FeatureType::ImportedBody;
+        imported.importedBrep = std::make_shared<const std::string>(kernel::KernelAdapter::SerializeBrep(part.shape).value);
+        bodies.push_back(other.AddFeature(imported).affectedBodyIds.at(0));
+    }
+    const auto taken = mbd::ReadFromFile(read.value, bodies, other, {});
+    EXPECT_EQ(taken.leftOut, 0);
+    EXPECT_EQ(taken.set.general, mbd::GeneralTolerance::Medium);
+    ASSERT_EQ(taken.set.items.size(), set.items.size());
+
+    const mbd::PartFeatures before(session);
+    const mbd::PartFeatures after(other);
+    std::vector<std::string> wanted;
+    for (const auto& item : set.items) {
+        const auto* note = std::get_if<mbd::Note>(&item.content);
+        const auto* sign = std::get_if<Sign>(&item.content);
+        wanted.push_back(note                                                              ? "Break all edges / 0.5 mm"
+                         : sign && std::holds_alternative<drawing::SurfaceTexture>(*sign) ? "Surface texture: Ra 1.6"
+                                                                                          : mbd::Describe(item, before));
+    }
+    std::vector<std::string> got;
+    for (const auto& item : taken.set.items) {
+        got.push_back(mbd::Describe(item, after));
+        // Each stays where it was, on the same face.
+        const auto same = std::find_if(set.items.begin(), set.items.end(), [&](const auto& old) {
+            const auto a = mbd::TipOf(old, before);
+            const auto b = mbd::TipOf(item, after);
+            const Vec3 from{a.x + old.offset.x, a.y + old.offset.y, a.z + old.offset.z};
+            const Vec3 to{b.x + item.offset.x, b.y + item.offset.y, b.z + item.offset.z};
+            const auto& m = before.Find(old.on.front())->middle;
+            const auto& n = after.Find(item.on.front())->middle;
+            return std::hypot(from.x - to.x, from.y - to.y, from.z - to.z) < 1.0e-6 && std::hypot(m.x - n.x, m.y - n.y, m.z - n.z) < 1.0e-6;
+        });
+        EXPECT_NE(same, set.items.end()) << got.back();
+    }
+    std::sort(wanted.begin(), wanted.end());
+    std::sort(got.begin(), got.end());
+    EXPECT_EQ(got, wanted);
+
+    // A second time, the letters A and B are taken.
+    const auto twice = mbd::ReadFromFile(read.value, bodies, other, taken.set);
+    std::vector<std::string> texts;
+    for (const auto& item : twice.set.items) {
+        texts.push_back(mbd::Describe(item, after));
+    }
+    EXPECT_EQ(std::count(texts.begin(), texts.end(), "C"), 1);
+    EXPECT_EQ(std::count(texts.begin(), texts.end(), "D"), 1);
+    EXPECT_EQ(std::count(texts.begin(), texts.end(), "0.05 | C"), 1);
+}
+
+} // namespace

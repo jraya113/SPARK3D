@@ -276,10 +276,12 @@ RocketAerodynamics::RocketAerodynamics(const RocketDesign& design)
         const std::vector<FinStrip> strips = FinStrips(f.outline, kSlices);
         double middleSweep = 0.0;
         double leadSweep = 0.0;
+        double outlineArea = 0.0; // With notches in the edges filled
         for (std::size_t i = 0; i < strips.size(); ++i) {
             const FinStrip& s = strips[i];
             const double area = s.chord * s.height;
-            fins.area += area;
+            outlineArea += area;
+            fins.area += s.solid * s.height;
             fins.meanChord += area * s.chord;
             fins.meanChordLead += area * s.lead;
             length_ = std::max(length_, f.position + s.lead + s.chord);
@@ -292,8 +294,8 @@ RocketAerodynamics::RocketAerodynamics(const RocketDesign& design)
                 leadSweep += dy / std::hypot(lead, dy);
             }
         }
-        fins.meanChord /= fins.area;
-        fins.meanChordLead /= fins.area;
+        fins.meanChord /= outlineArea;
+        fins.meanChordLead /= outlineArea;
         fins.cosMiddleSweep = middleSweep / static_cast<double>(strips.size() - 1);
         fins.cosLeadSweep = leadSweep / static_cast<double>(strips.size() - 1);
         fins.aspectRatio = 2.0 * Square(fins.span) / fins.area;
@@ -386,17 +388,28 @@ NormalForce RocketAerodynamics::Normal(double mach, double tilt) const {
         slope += lift;
         moment += lift * s.planformCenter;
     }
-    for (const Fins& f : fins_) {
-        if (f.count < 3) {
-            continue;
-        }
+    // `share` is the part of the fins that stands across the wind.
+    const auto add = [&](const Fins& f, double share) {
         const double body = 1.0 + f.bodyRadius / (f.span + f.bodyRadius);
         const double one = FinSlope(f, mach, std::min(angle, kStallAngle)) / referenceArea_;
         // Fins stop lifting more once they stall.
         const double stall = angle > kStallAngle ? kStallAngle / angle : 1.0;
-        const double all = one * f.count / 2.0 * f.interference * body * stall;
+        const double all = one * f.count * share * f.interference * body * stall;
         slope += all;
         moment += all * FinCenter(f, mach);
+    };
+    for (const Fins& f : fins_) {
+        if (f.count >= 3) {
+            add(f, 0.5);
+        }
+    }
+    // One or two fins help in one direction only. Take the worst one: in front they stand across
+    // the wind and make the rocket less stable, at the back they do nothing.
+    const double center = slope > 1e-9 ? moment / slope : 0.0;
+    for (const Fins& f : fins_) {
+        if (f.count < 3 && FinCenter(f, mach) < center) {
+            add(f, 1.0);
+        }
     }
     NormalForce result;
     result.slope = slope;

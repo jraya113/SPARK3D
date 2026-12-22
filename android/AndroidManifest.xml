@@ -20,19 +20,45 @@
         android:label="SPARK3D"
         android:hardwareAccelerated="true"
         android:allowBackup="true"
-        android:supportsRtl="true">
+        android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="false">
 
+        <!-- configChanges names every change that Android can report. For one that it doesn't name,
+             Android makes the activity again. Qt can't continue from that: it restarts the app and
+             loses unsaved work, or shows an empty screen if SPARK3D was still starting. A new
+             color theme (assetsPaths) does this, also just after a tablet is switched on. -->
         <activity
             android:name="org.qtproject.qt.android.bindings.QtActivity"
-            android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"
+            android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|touchscreen|mcc|mnc|density|colorMode|fontWeightAdjustment|grammaticalGender|assetsPaths"
             android:label="SPARK3D"
-            android:screenOrientation="sensorLandscape"
-            android:launchMode="singleTop"
+            android:screenOrientation="fullUser"
+            android:resizeableActivity="true"
+            android:launchMode="singleTask"
             android:exported="true">
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Files that other apps open with this one. Most of them only know a general type. -->
+            <intent-filter android:label="SPARK3D">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/step" />
+                <data android:mimeType="application/x-step" />
+                <data android:mimeType="application/p21" />
+                <data android:mimeType="application/iges" />
+                <data android:mimeType="application/sla" />
+                <data android:mimeType="application/x-ply" />
+                <data android:mimeType="application/x-tgif" />
+                <data android:mimeType="application/vnd.ms-pki.stl" />
+                <data android:mimeType="application/vnd.ms-3mfdocument" />
+                <data android:mimeType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml" />
+                <data android:mimeType="model/*" />
             </intent-filter>
 
             <meta-data android:name="android.app.lib_name" android:value="-- %%INSERT_APP_LIB_NAME%% --" />

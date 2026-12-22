@@ -6,6 +6,7 @@
 #include "spark3d/presentation/presentation_types.hpp"
 
 #include <string>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -15,6 +16,14 @@ namespace spark3d::ui::desktop {
 /// Every body of the document as its own part.
 [[nodiscard]] io::AssemblyDocument AssemblyOf(
     const document::ICommandSession& session, const std::string& name);
+
+/// The same with the sizes, tolerances and other annotations of the model, for a STEP file.
+[[nodiscard]] io::AssemblyDocument AnnotatedAssemblyOf(
+    const document::ICommandSession& session, const std::string& name);
+
+/// Adds the annotations of a file to those of the document, where the parts of the file have become
+/// `bodies`. Returns how many it had to leave out.
+int TakeAnnotations(const io::AssemblyDocument& file, const std::vector<std::string>& bodies, document::ICommandSession& session);
 
 /// One build step per body, and a parts list that states `material`.
 [[nodiscard]] presentation::PresentationDocument WorkInstructions(

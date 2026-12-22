@@ -376,28 +376,28 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::RocketTube: {
-        static const Names kNames{param::kDiameter, param::kLength, param::kThickness, param::kMaterial, param::kDensity, param::kMass};
+        static const Names kNames{param::kDiameter, param::kLength, param::kThickness, param::kMaterial, param::kDensity, param::kMass, param::kNewStage};
         return kNames;
     }
     case FeatureType::RocketTransition: {
         static const Names kNames{param::kKind, param::kShapeParameter, param::kDiameter, param::kDiameterEnd,
                                   param::kLength, param::kThickness,
                                   param::kShoulderLength, param::kShoulderLength2,
-                                  param::kFitWall, param::kMaterial, param::kDensity, param::kMass};
+                                  param::kFitWall, param::kMaterial, param::kDensity, param::kMass, param::kNewStage};
         return kNames;
     }
     case FeatureType::RocketFins: {
         static const Names kNames{param::kKind, param::kCount, param::kRootChord, param::kTipChord, param::kSweep,
                                   param::kSpan, param::kThickness, param::kEdge,
                                   param::kOffset, param::kTurnDeg, param::kMaterial,
-                                  param::kMass};
+                                  param::kDensity, param::kMass};
         return kNames;
     }
     case FeatureType::RocketMotorMount: {
         static const Names kNames{param::kLength, param::kInnerDiameter, param::kThickness, param::kOffset,
                                   param::kOverhang, param::kCount,
                                   param::kRingThickness, param::kMaterial,
-                                  param::kRingMaterial, param::kMass};
+                                  param::kRingMaterial, param::kMass, param::kMotorTubes};
         return kNames;
     }
     case FeatureType::RocketLug: {

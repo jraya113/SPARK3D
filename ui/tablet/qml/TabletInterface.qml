@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic // The native style of Windows refuses other backgrounds
 import Spark3D.Tablet 1.0
 
 // The whole touch interface. Whatever shows the 3D model lies underneath.
@@ -9,13 +9,16 @@ Item {
     property string sidePanel: "" // "items", "history" or "appearance"
     readonly property bool sketching: tabletBridge.sketch.open
     readonly property bool drawing: tabletBridge.sheet.open
-    readonly property bool onPage: sketching || drawing // Over the 3D view or instead of it
+    readonly property bool rendering: tabletBridge.render.open
+    readonly property bool onPage: sketching || drawing || rendering // Over the 3D view or instead of it
     readonly property bool rightSide: !onPage && !tabletBridge.panelOpen // The panel of a command goes there
     readonly property bool selecting: tabletBridge.selectionKind !== "none"
 
     function openMenu(name) {
         menu = menu === name ? "" : name
     }
+    readonly property string renderPanel: tabletBridge.renderPanel
+    onRenderPanelChanged: keypad.visible = false
     onOnPageChanged: {
         menu = ""
         keypad.visible = false
@@ -58,6 +61,17 @@ Item {
     DrawingControls {
         anchors.fill: parent
         visible: root.drawing
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: root.rendering
+        sourceComponent: RenderControls {
+            onTypeNumber: function(control) {
+                keypad.ask(control.label, control.unit, control.value,
+                           function(value) { tabletBridge.setRenderControl(control.id, value) })
+            }
+        }
     }
 
     // --- Top left: the document ---
@@ -109,6 +123,14 @@ Item {
                     helpId: modelData.help
                     onClicked: root.sidePanel = root.sidePanel === modelData.id ? "" : modelData.id
                 }
+            }
+            IconButton {
+                visible: tabletBridge.hasHost
+                height: 46
+                text: qsTr("Render")
+                icon: "render-picture"
+                helpId: "tablet.render"
+                onClicked: tabletBridge.run("tablet.render")
             }
             IconButton {
                 visible: tabletBridge.hasHost && Qt.platform.os !== "android"
@@ -375,7 +397,7 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: Theme.gap
-        anchors.rightMargin: root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
+        anchors.rightMargin: root.rendering ? 300 + 2 * Theme.gap : root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
     }
 
     HelpCard { anchors.fill: parent }

@@ -3,6 +3,7 @@
 #include "spark3d/electronics/circuit.hpp"
 #include "spark3d/electronics/device.hpp"
 
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -60,6 +61,12 @@ struct WiredSystem {
     std::vector<std::string> notes; // What probably is a mistake, such as a device without a ground wire
 };
 [[nodiscard]] kernel::Result<WiredSystem> ConnectDevices(const std::vector<PlacedDevice>& devices, const std::vector<Wire>& wires);
+
+/// The wires as a table for the workshop, with a comma between the cells: where each one starts and
+/// ends, its copper and its length, and below them how much is needed of each size.
+/// `harnesses` gives the names of the Harness features by their ID.
+[[nodiscard]] std::string WireListCsv(
+    const std::vector<PlacedDevice>& devices, const std::vector<Wire>& wires, const std::map<std::string, std::string>& harnesses);
 
 /// The setup to simulate `system` with, from the one that was saved for it. Programs that were not
 /// chosen for this assembly come from the devices, so they follow a change there.
