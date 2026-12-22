@@ -467,6 +467,10 @@ void StudyEditor::Set(StudyBook next) {
     redo_.clear();
 }
 
+void StudyEditor::Activate(int studyId) {
+    book_.active = studyId;
+}
+
 void StudyEditor::Reset(StudyBook book) {
     book_ = std::move(book);
     undo_.clear();

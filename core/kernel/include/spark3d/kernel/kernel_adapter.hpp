@@ -273,6 +273,10 @@ public:
         int edgeIndex,
         double deflection = 0.01);
 
+    /// Places spread over a face, at most `rows` times `rows`, with the directions out of the body.
+    /// A narrow face may have none.
+    [[nodiscard]] static std::vector<SurfacePlace> SampleFace(const Shape& shape, int faceIndex, int rows);
+
     /// Redirects Open CASCADE's default messenger printers away from stdout onto stderr
     /// so library diagnostics never corrupt structured stdout transports (e.g., MCP stdio).
     static void SilenceStdoutDiagnostics();

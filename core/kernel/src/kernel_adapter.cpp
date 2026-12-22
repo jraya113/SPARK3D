@@ -44,6 +44,7 @@
 #include <BRepTools.hxx>
 #include <BRepTools_History.hxx>
 #include <BRepTools_ReShape.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
 #include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
@@ -2171,6 +2172,40 @@ Result<std::vector<Vec3>> KernelAdapter::SampleEdge(
     } catch (const Standard_Failure& ex) {
         return Points::Failure(FormatFailure("SampleEdge", ex));
     }
+}
+
+std::vector<SurfacePlace> KernelAdapter::SampleFace(const Shape& shape, int faceIndex, int rows) {
+    std::vector<SurfacePlace> places;
+    const auto sub = GetFaceSubShape(shape, faceIndex);
+    if (!sub || rows < 1) {
+        return places;
+    }
+    try {
+        const TopoDS_Face face = TopoDS::Face(UnwrapShape(sub.value));
+        double u0 = 0.0;
+        double u1 = 0.0;
+        double v0 = 0.0;
+        double v1 = 0.0;
+        BRepTools::UVBounds(face, u0, u1, v0, v1);
+        const BRepTopAdaptor_FClass2d inside(face, 1.0e-6);
+        const BRepGProp_Face surface(face);
+        for (int i = 0; i < rows; ++i) {
+            for (int k = 0; k < rows; ++k) {
+                const double u = u0 + (u1 - u0) * (i + 0.5) / rows;
+                const double v = v0 + (v1 - v0) * (k + 0.5) / rows;
+                gp_Pnt p;
+                gp_Vec n;
+                surface.Normal(u, v, p, n);
+                if (n.Magnitude() > kEps && inside.Perform(gp_Pnt2d(u, v)) == TopAbs_IN) {
+                    n.Normalize();
+                    places.push_back({FromPnt(p), {n.X(), n.Y(), n.Z()}});
+                }
+            }
+        }
+    } catch (const Standard_Failure&) {
+        places.clear();
+    }
+    return places;
 }
 
 void KernelAdapter::SilenceStdoutDiagnostics() {

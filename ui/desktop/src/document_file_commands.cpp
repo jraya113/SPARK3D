@@ -30,6 +30,7 @@ namespace {
 constexpr const char* kMaterial = "material";
 constexpr const char* kAppearance = "appearance";
 constexpr const char* kDrawing = "drawing";
+constexpr const char* kSimulation = "simulation";
 
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
@@ -74,12 +75,13 @@ std::string AddImported(const io::AssemblyNode& node, document::DocumentState& s
 
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterialName_ != savedMaterialName_ ||
-           activeAppearanceId_ != savedAppearanceId_ || SketchHasChanges();
+           activeAppearanceId_ != savedAppearanceId_ || SimulationIsModified() || SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
     savedContentId_ = session_.ContentId();
     savedDrawingId_ = drawing_.ContentId();
+    MarkSimulationSaved();
     savedMaterialName_ = activeMaterialName_;
     savedAppearanceId_ = activeAppearanceId_;
     UpdateDocumentTitle();
@@ -121,6 +123,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     }
     session_.Reset();
     drawing_.Reset(FreshDrawing());
+    static_cast<void>(LoadSimulation({}));
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
     documentName_ = name.arg(++docCounter_);
@@ -162,6 +165,9 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     // A document whose drawing was never used stays free of it.
     if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(FreshDrawing())) {
         state.properties[kDrawing] = text;
+    }
+    if (auto studies = SaveSimulation(); !studies.empty()) {
+        state.properties[kSimulation] = std::move(studies);
     }
     const auto saved = document::SaveDocument(state, ToPath(file));
     if (!saved) {
@@ -219,6 +225,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(FreshDrawing())
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
+    const std::string simulationError = LoadSimulation(property(kSimulation).toStdString());
     materialCombo_->setCurrentIndex(0);
     Choose(materialCombo_, property(kMaterial));
     Choose(appearanceCombo_, property(kAppearance));
@@ -236,6 +243,9 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     } else if (!drawing) {
         Refuse(tr("Opened %1 without its drawing. %2. Saving the document would remove the drawing from the file.")
                    .arg(info.fileName(), QString::fromStdString(drawing.error)));
+    } else if (!simulationError.empty()) {
+        Refuse(tr("Opened %1 without its simulations. %2. Saving the document would remove them from the file.")
+                   .arg(info.fileName(), QString::fromStdString(simulationError)));
     } else {
         emit StatusMessage(tr("Opened %1").arg(file));
     }

@@ -80,6 +80,10 @@ public:
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
 
+    /// Draws only the edges of this body, because something else is drawn in its place. An empty ID
+    /// brings the body back.
+    void SetReplacedBody(const std::string& bodyId);
+
     void SetStyle(SceneStyle style);
     [[nodiscard]] SceneStyle Style() const noexcept;
 
