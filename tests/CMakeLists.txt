@@ -287,7 +287,9 @@ if(TARGET spark3d::ui_help AND TARGET spark3d::ui_tablet)
         SPARK3D_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
         $<$<BOOL:${VCPKG_TARGET_TRIPLET}>:SPARK3D_USES_VCPKG>
     )
-    gtest_discover_tests(spark3d_help_tests)
+    gtest_discover_tests(spark3d_help_tests
+        PROPERTIES ${_spark3d_qml_test_properties}
+    )
     add_test(NAME AboutData.ReadsThePackagesOfVcpkg
         COMMAND "${CMAKE_COMMAND}" -DSOURCE=${CMAKE_SOURCE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/about_data
             -P "${CMAKE_CURRENT_SOURCE_DIR}/about_data_test.cmake"
