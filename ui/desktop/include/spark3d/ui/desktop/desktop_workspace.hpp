@@ -3,6 +3,7 @@
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
+#include "spark3d/materials/material_library.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
 #include "spark3d/ui/shell/workspace_host.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -287,6 +288,15 @@ private:
     void OnNewDrawing();
     void OnNewPresentation();
     void OnMaterialChanged(int index);
+    void OnShowMaterials();
+    /// Gives the document this material, with its usual finish.
+    void SetMaterial(const materials::Material& material);
+    /// Fills the list above the 3D view with the favorites and the material of the document.
+    void FillMaterialChoice();
+    /// Writes the material and the finish to the document. An own material goes in whole.
+    void StoreMaterial(document::DocumentState& state) const;
+    /// Takes both from the document. Returns the name of a material that nothing describes.
+    QString RestoreMaterial(const document::DocumentState& state);
     void OnAppearanceChanged(int index);
     void SelectRibbonTabByName(const QString& tabTitle);
     void OnDeleteFaceHeal();
@@ -455,6 +465,8 @@ private:
     QComboBox* filterChoice_ = nullptr; // Entries in the order of SelectionFilter
     QComboBox* materialCombo_ = nullptr;
     QComboBox* appearanceCombo_ = nullptr;
+    materials::Material activeMaterial_;
+    std::optional<materials::Material> documentMaterial_; // Came with the document
     QString activeMaterialName_ = QStringLiteral("Generic");
     double activeMaterialDensityKgM3_ = 1000.0;
     QString activeAppearanceId_ = QStringLiteral("default");
@@ -469,7 +481,7 @@ private:
     QFileSystemWatcher* sheetWatcher_ = nullptr;
     QTimer* sheetTimer_ = nullptr;
     std::uint64_t savedContentId_ = 0;
-    QString savedMaterialName_;
+    materials::Material savedMaterial_;
     QString savedAppearanceId_;
     std::vector<QAction*> sketchShortcuts_; // Active only while sketching
     std::vector<QAction*> modelShortcuts_;  // Active only while not sketching

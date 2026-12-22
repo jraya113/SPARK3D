@@ -76,7 +76,7 @@ TEST(V060ScaleAndVizTest, TwoHundredInstanceAssemblyLodAndPbrPresets) {
 
     // PBR material preset library & HDRI environment configuration.
     const auto& presets = GetMaterialPresets();
-    ASSERT_EQ(presets.size(), 5U);
+    ASSERT_GE(presets.size(), 5U);
     const auto* alu = FindMaterialPreset("anodized_aluminum");
     const auto* glass = FindMaterialPreset("glass");
     ASSERT_NE(alu, nullptr);

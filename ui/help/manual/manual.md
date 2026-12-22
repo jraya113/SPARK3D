@@ -813,16 +813,37 @@ Saves all bodies as a STEP file, which other CAD programs can open.
 
 Sets the material of the whole document. It decides the mass and which finishes you can choose.
 
+The list shows your favorite materials. Choose **All Materials** at its end to open the [Materials](#materialsButton) window.
+
 The material is also printed on drawings and parts lists.
 
-| Material | Density (kg/m³) |
-| --- | --- |
-| Generic | 1,000 |
-| Polycarbonate | 1,200 |
-| Clear Glass | 2,500 |
-| Aluminum 6061 | 2,700 |
-| Steel, Mild | 7,850 |
-| Stainless Steel | 8,000 |
+#### Materials {#materialsButton icon=material}
+
+Shows more than 600 materials with their physical properties, and gives the document one of them.
+
+On the desktop it is in the **Manage** tab. In Tablet mode it is in the **More** menu.
+
+![The Materials window, with the categories on the left and the properties of the selected aluminum on the right.](images/materials.png)
+
+1. Type a part of the name, a number such as **6061** or **1.4301**, or a standard. You can also choose a category on the left.
+2. Select a material. Its properties are on the right, with the mass that your model has in it.
+3. Click **Use for This Document**, or double-click the material.
+
+Click the top of a column to sort the list, for example to find the stiffest or the lightest material.
+
+**Add to Favorites** puts a material in the short list above the 3D view.
+
+The materials are metals, plastics, materials for 3D printing, rubber, composites, foam, wood, glass, ceramic, stone, concrete, building materials and liquids. The properties are density, stiffness, strength, elongation, melting point, and how the material conducts and stores heat, expands and conducts electricity. A property that has no source is left out.
+
+**Your own materials**
+
+- **New** makes a material from values that you type. Only the name and the density are needed.
+- **Copy** starts with the values of the selected material.
+- **Edit** and **Delete** work for your own materials. The ones that come with SPARK3D stay as they are.
+
+A document keeps the values of your own material, so it opens the same way on another computer.
+
+The values are typical ones for choosing a material and for first calculations. Real strengths depend on the supplier, the heat treatment and the thickness, so check the data sheet of your supplier before you build something that must hold. The source of the values is below the properties.
 
 #### Measure {#measureButton tools.measure icon=measure}
 
@@ -1334,7 +1355,7 @@ Sets how far the plane of the section view is from its start. Tap it to type a n
 
 #### Visualize {#tablet.visualize icon=appearance}
 
-Sets whether edges are shown, the material and the light.
+Sets whether edges are shown, the finish of the model and the light.
 
 #### Show or hide a body {#tablet.toggle_body tablet.hide icon=hide}
 

@@ -8,6 +8,7 @@ if(ANDROID)
 endif()
 
 add_subdirectory(process)
+add_subdirectory(materials)
 add_subdirectory(kernel)
 add_subdirectory(document)
 add_subdirectory(drawing)

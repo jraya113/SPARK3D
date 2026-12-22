@@ -2,7 +2,6 @@
 
 #include "drawing_canvas.hpp"
 #include "file_path.hpp"
-#include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -16,6 +15,7 @@
 #endif
 
 #include <QAction>
+#include <QAbstractItemView>
 #include <QComboBox>
 #include <QCompleter>
 #include <QDialog>
@@ -124,13 +124,10 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     // Coupled, so that Appearance only offers finishes that the selected Material can have
     materialCombo_ = new QComboBox(qat);
     materialCombo_->setObjectName(QStringLiteral("materialChoice"));
-    for (const auto& m : MaterialCatalog()) {
-        materialCombo_->addItem(QString::fromLatin1(m.name));
-    }
-    materialCombo_->setToolTip(tr("Physical Material (updates density and compatible Appearances)"));
+    materialCombo_->setToolTip(tr("Material of the document. It sets the mass and the finishes to choose from."));
     materialCombo_->setFixedWidth(130);
-    connect(materialCombo_, &QComboBox::currentIndexChanged,
-            this, &DesktopWorkspace::OnMaterialChanged);
+    materialCombo_->view()->setMinimumWidth(240); // Shows long names whole
+    connect(materialCombo_, &QComboBox::currentIndexChanged, this, &DesktopWorkspace::OnMaterialChanged);
     qat->addWidget(materialCombo_);
 
     appearanceCombo_ = new QComboBox(qat);
@@ -141,8 +138,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
             this, &DesktopWorkspace::OnAppearanceChanged);
     qat->addWidget(appearanceCombo_);
 
-    // Populate initial compatible appearances for Generic material.
-    OnMaterialChanged(0);
+    RestoreMaterial({});
 
     titleLabel_ = new QLabel(qat);
     titleLabel_->setObjectName(QStringLiteral("documentTitle"));

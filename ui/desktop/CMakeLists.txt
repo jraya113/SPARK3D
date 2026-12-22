@@ -22,6 +22,10 @@ add_library(spark3d_ui_desktop STATIC
     src/marking_menu_widget.cpp
     src/material_catalog.cpp
     src/material_catalog.hpp
+    src/material_commands.cpp
+    src/material_form.cpp
+    src/materials_window.cpp
+    src/materials_window.hpp
     src/model_browser.cpp
     src/navigation.cpp
     src/parameter_dialog.cpp
@@ -73,6 +77,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::viewport
         spark3d::document
         spark3d::drawing
+        spark3d::materials
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
