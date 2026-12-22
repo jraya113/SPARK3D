@@ -88,6 +88,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Coil, "Coil"},
     NamedValue{FeatureType::Emboss, "Emboss"},
     NamedValue{FeatureType::Component, "Component"},
+    NamedValue{FeatureType::Constraint, "Constraint"},
 };
 
 constexpr std::array kBooleanOps{

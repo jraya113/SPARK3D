@@ -1,0 +1,38 @@
+#pragma once
+
+#include "spark3d/document/command_session.hpp"
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace spark3d::document {
+
+/// A part of an assembly, with everything that is the same part.
+struct BomLine {
+    std::string name;
+    std::string file; // Of a placed part. Empty for a body that was modeled in the document
+    std::string material;
+    bool mirrored = false; // The opposite hand of the part in the file
+    int count = 0;         // In one of the assembly that holds it
+    double volume = 0.0;   // Of one, in mm³
+    double massKg = 0.0;   // Of one
+    std::vector<std::string> bodies; // In the document. Empty below the first level
+    std::vector<BomLine> children;   // When the part is an assembly
+    double ownVolume = 0.0;          // Without the children
+    double ownMassKg = 0.0;
+};
+
+using DensityOf = std::function<double(const std::string& material)>; // In kg/m³
+
+/// The parts of the document in the order in which they were added. `material` is that of the bodies
+/// modeled in it. A placed part has the material of its own file, or `fallback` without one.
+[[nodiscard]] std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::string& material,
+                                                   const std::string& fallback, const DensityOf& density);
+
+/// The same without the levels: the single parts of all assemblies, with how many there are in all.
+[[nodiscard]] std::vector<BomLine> PartsOnly(const std::vector<BomLine>& lines);
+
+[[nodiscard]] double TotalMassKg(const std::vector<BomLine>& lines);
+
+} // namespace spark3d::document

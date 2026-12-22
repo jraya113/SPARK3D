@@ -100,6 +100,8 @@ public:
     /// Result of a tap on the model at a place in the view. `twice` is for a double tap.
     void Picked(const viewport::SelectionInfo& item, double x, double y, bool twice);
     void UpdateCamera(const viewport::CameraState& camera);
+    /// Puts the arrows away while an exploded view is shown.
+    void PutArrowsAway();
     void UpdateTitle(const QString& title);
     /// Call after every change of the document.
     void UpdateDocument();
@@ -153,6 +155,10 @@ public:
     /// ago, and made the handle appear. Runs doubleTap and returns true, or returns false.
     Q_INVOKABLE bool secondTap(double x, double y);
     Q_INVOKABLE void orbit(double dx, double dy);
+    /// One finger starts to drag. A selected part of an assembly follows it. Anywhere else, the view turns.
+    Q_INVOKABLE void grab(double x, double y);
+    Q_INVOKABLE void dragTo(double x, double y, double dx, double dy);
+    Q_INVOKABLE void drop();
     Q_INVOKABLE void pan(double dx, double dy);
     Q_INVOKABLE void zoom(double x, double y, double factor);
     Q_INVOKABLE void drawStart(double x, double y);
@@ -279,6 +285,7 @@ private:
     void PickAt(double x, double y, bool twice);
     void UpdateMeasurement();
     void ApplySection();
+    [[nodiscard]] bool Exploded() const;
     [[nodiscard]] std::optional<viewport::SectionCut> CutAtSelection() const;
     void Combine(kernel::BooleanOp op, const QString& success);
     /// The type of the selected items, or None.

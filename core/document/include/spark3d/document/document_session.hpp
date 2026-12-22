@@ -30,6 +30,12 @@ public:
         const FeatureNode& feature,
         LaterFailures later = LaterFailures::Refuse) override;
     CommandResult ReloadComponents(ComponentLibrary& library) override;
+    CommandResult ReplaceComponents(const std::vector<std::string>& featureIds,
+                                    const std::shared_ptr<const ComponentPart>& part) override;
+    CommandResult SetComponentPlaces(const std::vector<ComponentPlace>& places) override;
+    [[nodiscard]] kernel::Result<std::shared_ptr<ComponentDrag>> DragComponent(
+        std::string_view bodyId, const kernel::Vec3& grabbed) const override;
+    [[nodiscard]] AssemblyState GetAssemblyState() const override;
     CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) override;
     CommandResult ReplaceFeature(
         std::string_view featureId, const std::vector<FeatureNode>& replacement) override;

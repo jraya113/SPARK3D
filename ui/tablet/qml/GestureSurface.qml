@@ -1,7 +1,7 @@
 import QtQuick
 
 // Turns touches, pen strokes and mouse input on the 3D view, the sketch or the drawing into bridge calls.
-//   Fingers: one orbits, two pan and zoom, three swipe to undo (left) or redo (right).
+//   Fingers: one orbits, or moves a selected part of an assembly, two pan and zoom, three swipe to undo (left) or redo (right).
 //   In a sketch the pen draws. Without a pen, one finger draws.
 //   In a drawing one finger or the pen moves the item under it, or else the sheet.
 Item {
@@ -40,6 +40,8 @@ Item {
                 } else {
                     tabletBridge.drawEnd(last.x, last.y)
                 }
+            } else if (current === "orbit") {
+                tabletBridge.drop()
             }
             current = ""
         }
@@ -50,6 +52,8 @@ Item {
                 last = centroid.position
                 if (current === "draw") {
                     tabletBridge.drawStart(centroid.pressPosition.x, centroid.pressPosition.y)
+                } else if (current === "orbit") {
+                    tabletBridge.grab(centroid.pressPosition.x, centroid.pressPosition.y)
                 }
             } else {
                 // Wait until every handler knows whether another finger came down.
@@ -62,7 +66,7 @@ Item {
             }
             const now = centroid.position
             if (current === "orbit") {
-                tabletBridge.orbit(now.x - last.x, now.y - last.y)
+                tabletBridge.dragTo(now.x, now.y, now.x - last.x, now.y - last.y)
             } else if (current === "pan") {
                 tabletBridge.pan(now.x - last.x, now.y - last.y)
             } else {

@@ -60,6 +60,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | --- | --- |
 | Turn the view | Hold **Shift** and drag with the middle mouse button |
 | Pan | Drag with the middle mouse button |
+| Move a part of an assembly | [Drag it](#drag-parts) with the left mouse button |
 | Zoom | Turn the mouse wheel. The view zooms at the pointer |
 | See everything | Press **Home**, or double-click the middle mouse button |
 | Go to the home view | Press **F6**, or click the house next to the view cube |
@@ -934,6 +935,38 @@ Reads the part files again and takes over what has changed since the assembly wa
 
 Opening an assembly always reads the newest parts. When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
 
+#### Open Part {#openPartButton asm.open_part icon=open-part}
+
+Opens the file of the selected part, so that you can change it.
+
+SPARK3D holds one document at a time, so it asks about unsaved changes of the assembly first. Save the part when it is done, and choose **Return**.
+
+#### Return {#returnToAssemblyButton asm.return icon=return-to-assembly}
+
+Goes back to the assembly that the part was opened from. All its copies there show the saved changes.
+
+#### Replace {#replaceComponentButton asm.replace icon=replace-component}
+
+Puts another part in the place of the selected one.
+
+Choose the file of the new part. When the old one is placed several times, SPARK3D asks if all of them are meant. Constraints stay, but one that was on a face or an edge of the old part may not find it on the new one. Then it has a warning sign: double-click it and pick the face again.
+
+#### Rectangular {#assemblyPatternButton icon=pattern-rect}
+
+Repeats a placed part in rows and columns, with the panel of the [pattern for bodies](#rectangularPatternButton).
+
+Each copy is a body of its own and follows the original part. Constraints and joints hold the original, not a copy.
+
+#### Circular {#assemblyCircularButton icon=pattern-circ}
+
+Repeats a placed part around an axis, with the panel of the [pattern for bodies](#circularPatternButton).
+
+#### Mirror {#assemblyMirrorButton icon=mirror}
+
+Adds the opposite hand of a placed part on the other side of a plane.
+
+A left hand made from a right hand is another part to make. The model of the part stays in one file.
+
 #### Content Center {#fastenerButton icon=fastener}
 
 Adds an ISO or ANSI hex bolt, socket head cap screw, hex nut or flat washer.
@@ -942,15 +975,52 @@ Select a flat face first to place the fastener on it.
 
 #### Constrain {#constrainButton asm.align icon=constrain}
 
-Moves one body so that two flat faces meet (Mate), point the same way (Flush) or stand at an angle (Angle).
+Holds two parts together at their faces, axes or edges, and keeps them so when the parts change.
 
-The dialog lists the faces by name. Choose the face that stays and the face that moves. If you select the face that stays before you open the dialog, it is filled in for you.
+1. Choose the type.
+2. Click a face or an edge of one part, then of the other. A round face or a round edge stands for its axis.
+3. Type a distance or an angle if you need one, and choose **OK**.
+
+| Type | What it does |
+| --- | --- |
+| Mate | Puts two flat faces against each other, or lines up two axes |
+| Flush | Makes two flat faces level, facing the same way |
+| Angle | Keeps an angle between two faces or axes |
+| Tangent | Makes a round face touch another face |
+| Insert | Puts a round edge onto another one, such as a bolt in its hole |
+
+The part that is not grounded moves. Each constraint is a step in the browser: double-click it to change it, or delete it to let go. Point at a part in the browser to see in how many ways it can still move. When a new constraint contradicts the others, SPARK3D says so and leaves it out.
+
+In a document without placed parts, Constrain moves one body once. Choose the face that stays and the face that moves from the lists.
 
 #### Joint {#jointButton asm.joint icon=joint}
 
-Connects two bodies at two flat faces or two round faces: Rigid, Rotational, Slider or Cylindrical.
+Connects two parts so that they can still move, such as a hinge or a slide.
 
-Choose the face that stays and the face that moves, then set how far the body slides or turns.
+Pick a face or an edge of each part, as for [Constrain](#constrainButton).
+
+| Type | How the parts can move |
+| --- | --- |
+| Rigid | Not at all |
+| Rotational | Turn about an axis |
+| Slider | Slide along an axis |
+| Cylindrical | Turn about an axis and slide along it |
+| Planar | Slide and turn on a face |
+| Ball | Turn in every direction about a point |
+
+**Limit the turn** and **Limit the slide** stop the motion at both ends. **Hold it at a position** moves the joint to the values you type and keeps it there.
+
+In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
+
+#### Exploded View {#explodeButton asm.explode icon=explode}
+
+Draws the parts apart, to show how they go together. The model itself does not change.
+
+A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part.
+
+After **OK**, drag a part to move it along the X, Y or Z axis. In Tablet mode, double-tap the part first. Choose **Exploded View** again to put the parts together. The document keeps the spacing and what you moved.
+
+While the parts are apart, you can select their faces, but not their edges.
 
 #### Interference {#interferenceButton icon=interference}
 
@@ -958,7 +1028,18 @@ Lists which bodies overlap or touch.
 
 #### Bill of Materials {#bomButton icon=bill-of-materials}
 
-Lists every body with its volume and mass. The mass depends on the [material](#materialChoice).
+Lists the parts of the document, how many of each there are, and their mass.
+
+- **Structured** shows each assembly with its parts below it. The quantity is the number in one assembly.
+- **Parts only** leaves the assemblies out and counts every single part.
+
+Placed parts from the same file share a line, and an opposite hand has its own. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
+
+The [parts list](#partsListButton) of a drawing shows the first level of this list, and its balloons have the same numbers.
+
+### Drag parts {#drag-parts}
+
+With no command open, drag a placed part with the left mouse button. It moves as far as its constraints, joints and limits allow, and takes connected parts along. A grounded part stays where it is. The whole drag is one step for **Undo**.
 
 ## Sheet Metal tab {#sheet-metal}
 
@@ -1309,6 +1390,7 @@ Tablet mode is a layout for a touchscreen or pen. The model fills the screen, an
 | Select a face or edge | Tap it |
 | Select a whole body | Double-tap it, or tap it in **Items** |
 | Turn the view | Drag with one finger |
+| Move a part of an assembly | Double-tap it, then drag it with one finger |
 | Pan or zoom | Drag or pinch with two fingers |
 | See everything, or go to the home view | Tap **Fit** or **Home** |
 | Undo or redo | Swipe left or right with three fingers, or tap **Undo** or **Redo** |
