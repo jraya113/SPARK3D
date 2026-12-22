@@ -3,6 +3,7 @@
 #include "spark3d/document/document_types.hpp"
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,6 +26,8 @@ struct FeatureOutcome {
     kernel::Shape shape; // Null when the feature leaves every body as it is
     std::vector<std::string> removedBodyIds;
     bool onlyMoved = false; // The same faces and edges in the same order, at another place
+    /// Where the faces and edges of the target body went. Empty when that is not known.
+    std::optional<kernel::TopologyHistory> history;
 };
 
 /// True for the features evaluated here rather than in DocumentSession itself.

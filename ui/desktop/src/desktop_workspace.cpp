@@ -564,7 +564,16 @@ bool DesktopWorkspace::Report(const document::CommandResult& result, const QStri
     }
     errorLabel_->clear();
     emit DocumentMutated();
-    if (!success.isEmpty()) {
+    if (!result.lostReferences.empty()) {
+        QStringList lost;
+        for (const auto& reference : result.lostReferences) {
+            lost << QString::fromStdString(reference);
+        }
+        const QString warning =
+            tr("These loads or supports lost their face: %1. Assign them again.").arg(lost.join(QStringLiteral(", ")));
+        errorLabel_->setText(warning);
+        emit StatusMessage(warning);
+    } else if (!success.isEmpty()) {
         emit StatusMessage(success);
     }
     return true;

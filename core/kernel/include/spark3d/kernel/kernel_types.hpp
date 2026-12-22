@@ -109,6 +109,14 @@ struct EdgeInfo {
     BoundingBox bounds{};
 };
 
+/// Where the faces and edges of a shape went during one operation. `faces[i]` holds the indices
+/// in the result that old face `i` became: empty if it is gone, several if it was split. Two old
+/// faces with the same index were merged. Result faces that appear nowhere are new.
+struct TopologyHistory {
+    std::vector<std::vector<int>> faces;
+    std::vector<std::vector<int>> edges;
+};
+
 struct ValidationReport {
     bool isValid = false;
     bool isNull = true;
