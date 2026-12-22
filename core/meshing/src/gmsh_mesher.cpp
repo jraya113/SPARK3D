@@ -1,11 +1,12 @@
 #include "spark3d/meshing/gmsh_mesher.hpp"
 
-#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/occt_shape.hpp"
 
+#include <BRepBuilderAPI_Copy.hxx>
+#include <BRepGProp.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
-#include <BRepTools.hxx>
-#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <GProp_GProps.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Poly_Triangulation.hxx>
 #include <TopAbs_Orientation.hxx>
@@ -21,15 +22,17 @@
 #include <gmsh.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <iomanip>
-#include <limits>
 #include <map>
-#include <sstream>
+#include <mutex>
+#include <optional>
 #include <tuple>
 #include <unordered_map>
+#include <utility>
 
 namespace spark3d::meshing {
 
@@ -37,23 +40,9 @@ namespace {
 
 using ShapeIndexedMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
 
+/// A copy, because meshing writes to the shape that the document shows.
 TopoDS_Shape ToOcct(const kernel::Shape& shape) {
-    const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
-    if (!brep) {
-        return TopoDS_Shape();
-    }
-    std::istringstream iss(brep.value);
-    TopoDS_Shape out;
-    BRep_Builder builder;
-    BRepTools::Read(out, iss, builder);
-    return out;
-}
-
-double DistSq(const kernel::Vec3& a, const kernel::Vec3& b) {
-    const double dx = a.x - b.x;
-    const double dy = a.y - b.y;
-    const double dz = a.z - b.z;
-    return dx * dx + dy * dy + dz * dz;
+    return shape.IsNull() ? TopoDS_Shape() : BRepBuilderAPI_Copy(kernel::OcctShape(shape), true, false).Shape();
 }
 
 /// Imports an OCCT B-Rep solid directly into Gmsh's in-memory discrete geometry model
@@ -62,10 +51,10 @@ double DistSq(const kernel::Vec3& a, const kernel::Vec3& b) {
 /// even when Gmsh is built without OCCT header linkage (e.g., OCCT 8.0.1 + Gmsh 4.15.2).
 bool ImportOcctFacesIntoGmshDiscrete(
     const TopoDS_Shape& occt,
-    const MeshOptions& options,
+    double minSize,
     std::vector<int>& outFaceTags,
     int& outVolumeTag) {
-    const double deflection = std::max(0.05, std::min(options.minSize * 0.25, 1.0));
+    const double deflection = std::max(0.05, std::min(minSize * 0.25, 1.0));
     BRepMesh_IncrementalMesh mesher(occt, deflection, false, 0.35, true);
     mesher.Perform();
 
@@ -161,27 +150,281 @@ bool ImportOcctFacesIntoGmshDiscrete(
     return true;
 }
 
-class GmshSessionGuard {
+/// Gmsh keeps one global model, so only one thread at a time may use it.
+class GmshSession {
 public:
-    GmshSessionGuard() {
-        gmsh::initialize();
+    GmshSession() : lock_(Mutex()) {
+        // Without the settings files of the user, which could change the result.
+        gmsh::initialize(0, nullptr, false, false);
         gmsh::option::setNumber("General.Terminal", 0);
     }
-    ~GmshSessionGuard() {
+    ~GmshSession() {
         try {
             gmsh::finalize();
         } catch (...) {
         }
     }
-    GmshSessionGuard(const GmshSessionGuard&) = delete;
-    GmshSessionGuard& operator=(const GmshSessionGuard&) = delete;
+    GmshSession(const GmshSession&) = delete;
+    GmshSession& operator=(const GmshSession&) = delete;
+
+private:
+    static std::mutex& Mutex() {
+        static std::mutex mutex;
+        return mutex;
+    }
+    std::lock_guard<std::mutex> lock_;
 };
+
+/// The Gmsh surface of every face, in the order of the faces of the solid. 0 where there is none.
+struct ImportedModel {
+    std::vector<int> faceTags;
+    std::vector<int> volumeTags;
+    bool exact = false; // Gmsh reads the surfaces themselves, not triangles on them
+};
+
+/// Finds the surface that Gmsh made from each face. Gmsh numbers them in the same order, but does
+/// not promise to, so size and place are compared as well.
+std::vector<int> MatchFaces(const TopoDS_Shape& occt) {
+    struct Size {
+        double area = 0.0;
+        double x = 0.0, y = 0.0, z = 0.0;
+    };
+    gmsh::vectorpair surfaces;
+    gmsh::model::getEntities(surfaces, 2);
+    std::vector<Size> made;
+    double extent = 0.0;
+    for (const auto& [dim, tag] : surfaces) {
+        Size s;
+        gmsh::model::occ::getMass(2, tag, s.area);
+        gmsh::model::occ::getCenterOfMass(2, tag, s.x, s.y, s.z);
+        extent = std::max(extent, std::sqrt(std::abs(s.area)));
+        made.push_back(s);
+    }
+    ShapeIndexedMap faces;
+    TopExp::MapShapes(occt, TopAbs_FACE, faces);
+    std::vector<int> tags(static_cast<std::size_t>(faces.Extent()), 0);
+    std::vector<bool> taken(made.size(), false);
+    for (std::size_t i = 0; i < tags.size(); ++i) {
+        GProp_GProps props;
+        BRepGProp::SurfaceProperties(faces.FindKey(static_cast<int>(i) + 1), props);
+        const gp_Pnt center = props.CentreOfMass();
+        const auto fits = [&](std::size_t k) {
+            const Size& s = made[k];
+            const double away = std::hypot(s.x - center.X(), s.y - center.Y(), s.z - center.Z());
+            return !taken[k] && std::abs(s.area - props.Mass()) <= 1.0e-4 * extent * extent && away <= 1.0e-4 * extent;
+        };
+        std::size_t found = i < made.size() && fits(i) ? i : 0;
+        while (found < made.size() && !fits(found)) {
+            ++found;
+        }
+        if (found < made.size()) {
+            taken[found] = true;
+            tags[i] = surfaces[found].second;
+        }
+    }
+    return tags;
+}
+
+/// Puts the shape into the open Gmsh model. `minSize` is only used when Gmsh cannot read the shape.
+std::optional<ImportedModel> ImportShape(const TopoDS_Shape& occt, double minSize) {
+    ImportedModel model;
+    try {
+        gmsh::vectorpair made;
+        gmsh::model::occ::importShapesNativePointer(&occt, made, false);
+        gmsh::model::occ::synchronize();
+        gmsh::vectorpair volumes;
+        gmsh::model::getEntities(volumes, 3);
+        for (const auto& [dim, tag] : volumes) {
+            model.volumeTags.push_back(tag);
+        }
+        model.faceTags = MatchFaces(occt);
+        model.exact = true;
+        return model;
+    } catch (const std::exception&) {
+        gmsh::clear(); // This Gmsh was built without Open CASCADE.
+        gmsh::model::add("spark3d_mesh");
+    }
+    std::vector<int> tags;
+    int volume = -1;
+    if (!ImportOcctFacesIntoGmshDiscrete(occt, minSize, tags, volume)) {
+        return std::nullopt;
+    }
+    ShapeIndexedMap faces;
+    TopExp::MapShapes(occt, TopAbs_FACE, faces);
+    model.faceTags.assign(static_cast<std::size_t>(faces.Extent()), 0);
+    for (const int tag : tags) {
+        model.faceTags[static_cast<std::size_t>(tag) - 1] = tag;
+    }
+    if (volume > 0) {
+        model.volumeTags.push_back(volume);
+    }
+    return model;
+}
+
+/// The surfaces of these faces, each once.
+std::vector<int> TagsOf(const ImportedModel& model, const std::vector<int>& faceIndices) {
+    std::vector<int> tags;
+    for (const int index : faceIndices) {
+        const auto i = static_cast<std::size_t>(index);
+        if (index >= 0 && i < model.faceTags.size() && model.faceTags[i] > 0 &&
+            std::find(tags.begin(), tags.end(), model.faceTags[i]) == tags.end()) {
+            tags.push_back(model.faceTags[i]);
+        }
+    }
+    return tags;
+}
+
+kernel::Vec3 Minus(const kernel::Vec3& a, const kernel::Vec3& b) {
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+kernel::Vec3 Cross(const kernel::Vec3& a, const kernel::Vec3& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+double Dot(const kernel::Vec3& a, const kernel::Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+double Length(const kernel::Vec3& v) {
+    return std::sqrt(Dot(v, v));
+}
+
+constexpr int kEdgeEnds[6][2] = {{0, 1}, {1, 2}, {2, 0}, {0, 3}, {1, 3}, {2, 3}};
+
+/// The smallest volume ratio in an element: 1 where it is straight, and 0 or less where it folds
+/// over itself.
+double SmallestJacobian(const std::vector<kernel::Vec3>& nodes, const VolumeMesh::Tetrahedron& e) {
+    const auto at = [&](std::size_t i) { return nodes[static_cast<std::size_t>(e[i])]; };
+    const double straight = Dot(Cross(Minus(at(1), at(0)), Minus(at(2), at(0))), Minus(at(3), at(0)));
+    // Barycentric coordinates of the corners and of points close to where solvers integrate.
+    constexpr double a = 0.58541020;
+    constexpr double b = 0.13819660;
+    constexpr double points[8][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1},
+                                     {a, b, b, b}, {b, a, b, b}, {b, b, a, b}, {b, b, b, a}};
+    double smallest = 1.0e30;
+    for (const auto& l : points) {
+        double shape[10][4]{}; // Derivatives by the four barycentric coordinates
+        for (int i = 0; i < 4; ++i) {
+            shape[i][i] = 4.0 * l[i] - 1.0;
+        }
+        for (int i = 0; i < 6; ++i) {
+            shape[4 + i][kEdgeEnds[i][0]] = 4.0 * l[kEdgeEnds[i][1]];
+            shape[4 + i][kEdgeEnds[i][1]] = 4.0 * l[kEdgeEnds[i][0]];
+        }
+        kernel::Vec3 d[3];
+        for (std::size_t n = 0; n < 10; ++n) {
+            const kernel::Vec3 p = at(n);
+            for (int k = 0; k < 3; ++k) {
+                const double w = shape[n][k + 1] - shape[n][0];
+                d[k].x += w * p.x;
+                d[k].y += w * p.y;
+                d[k].z += w * p.z;
+            }
+        }
+        smallest = std::min(smallest, Dot(Cross(d[0], d[1]), d[2]) / straight);
+    }
+    return smallest;
+}
+
+/// Moves the middle nodes of folded elements to the middle of their straight edges. Coarse
+/// elements at a tight curve fold, and a solver stops at the first one.
+std::size_t StraightenFolded(VolumeMesh& mesh) {
+    constexpr double kFolded = 0.05;
+    std::size_t total = 0;
+    for (int pass = 0; pass < 5; ++pass) { // Straightening one element can fold its neighbour.
+        std::size_t changed = 0;
+        for (const auto& e : mesh.elements) {
+            if (SmallestJacobian(mesh.nodes, e) > kFolded) {
+                continue;
+            }
+            ++changed;
+            for (std::size_t i = 0; i < 6; ++i) {
+                const auto& a = mesh.nodes[static_cast<std::size_t>(e[static_cast<std::size_t>(kEdgeEnds[i][0])])];
+                const auto& b = mesh.nodes[static_cast<std::size_t>(e[static_cast<std::size_t>(kEdgeEnds[i][1])])];
+                mesh.nodes[static_cast<std::size_t>(e[4 + i])] = {0.5 * (a.x + b.x), 0.5 * (a.y + b.y), 0.5 * (a.z + b.z)};
+            }
+        }
+        total += changed;
+        if (changed == 0) {
+            break;
+        }
+    }
+    return total;
+}
+
+/// Fills in the triangles, nodes and outward normals of one face.
+void ReadFace(
+    int tag,
+    bool exact,
+    const std::unordered_map<std::size_t, int>& numbers,
+    const std::map<std::array<int, 3>, int>& opposite,
+    const VolumeMesh& mesh,
+    VolumeMesh::Face& face) {
+    std::vector<std::size_t> tags;
+    std::vector<std::size_t> ends;
+    gmsh::model::mesh::getElementsByType(9 /* 6-node triangle */, tags, ends, tag);
+    std::map<int, kernel::Vec3> normals; // From the triangles, by node
+    for (std::size_t i = 0; i + 6 <= ends.size(); i += 6) {
+        VolumeMesh::Triangle t{};
+        for (std::size_t k = 0; k < 6; ++k) {
+            t[k] = numbers.at(ends[i + k]);
+        }
+        const auto at = [&](int n) { return mesh.nodes[static_cast<std::size_t>(n)]; };
+        kernel::Vec3 normal = Cross(Minus(at(t[1]), at(t[0])), Minus(at(t[2]), at(t[0])));
+        std::array<int, 3> key{t[0], t[1], t[2]};
+        std::sort(key.begin(), key.end());
+        // The fourth corner of the element behind the triangle lies inside the solid.
+        if (const auto it = opposite.find(key); it != opposite.end() && Dot(normal, Minus(at(it->second), at(t[0]))) > 0.0) {
+            std::swap(t[1], t[2]);
+            std::swap(t[3], t[5]);
+            normal = {-normal.x, -normal.y, -normal.z};
+        }
+        for (const int n : t) {
+            auto& sum = normals[n];
+            sum = {sum.x + normal.x, sum.y + normal.y, sum.z + normal.z};
+        }
+        face.triangles.push_back(t);
+    }
+    std::vector<double> places;
+    for (auto& [node, normal] : normals) {
+        const double length = Length(normal);
+        normal = length > 0.0 ? kernel::Vec3{normal.x / length, normal.y / length, normal.z / length} : normal;
+        face.nodes.push_back(node);
+        face.normals.push_back(normal);
+        const auto& p = mesh.nodes[static_cast<std::size_t>(node)];
+        places.insert(places.end(), {p.x, p.y, p.z});
+    }
+    if (!exact || places.empty()) {
+        return;
+    }
+    std::vector<double> closest;
+    std::vector<double> parameters;
+    std::vector<double> surface;
+    try {
+        gmsh::model::getClosestPoint(2, tag, places, closest, parameters);
+        gmsh::model::getNormal(tag, parameters, surface);
+    } catch (const std::exception&) {
+        return; // The normals of the triangles are close enough.
+    }
+    if (surface.size() != places.size()) {
+        return;
+    }
+    for (std::size_t i = 0; i < face.normals.size(); ++i) {
+        kernel::Vec3 n{surface[3 * i], surface[3 * i + 1], surface[3 * i + 2]};
+        const double along = Dot(n, face.normals[i]);
+        // At the tip of a cone or the pole of a sphere the surface has no useful normal.
+        if (std::abs(Length(n) - 1.0) < 1.0e-6 && std::abs(along) > 0.5) {
+            face.normals[i] = along > 0.0 ? n : kernel::Vec3{-n.x, -n.y, -n.z};
+        }
+    }
+}
 
 } // namespace
 
 bool GmshMesher::IsAvailable() {
     try {
-        GmshSessionGuard guard;
+        GmshSession guard;
         return true;
     } catch (...) {
         return false;
@@ -204,99 +447,22 @@ kernel::Result<MeshStats> GmshMesher::MeshShapeToFile(
     }
 
     try {
-        GmshSessionGuard guard;
+        GmshSession guard;
         gmsh::model::add("spark3d_mesh");
 
         MeshStats stats;
-        bool usedNativeOcc = false;
-        std::vector<int> discreteFaceTags;
-        int discreteVolumeTag = -1;
-
-        // 1. Try native in-memory OCCT pointer import first (when Gmsh is linked with matching OCCT).
-        try {
-            gmsh::vectorpair outDimTags;
-            gmsh::model::occ::importShapesNativePointer(&occt, outDimTags, false);
-            gmsh::model::occ::synchronize();
-            usedNativeOcc = true;
-        } catch (const std::exception&) {
-            // 2. Fall back to in-memory OCCT face tessellation -> Gmsh discrete surface entities
-            //    + closed volume (zero temp files, exact 1-to-1 face index Physical Groups).
-            if (!ImportOcctFacesIntoGmshDiscrete(occt, options, discreteFaceTags, discreteVolumeTag)) {
-                return kernel::Result<MeshStats>::Failure(
-                    "MeshShapeToFile: failed to import OCCT faces into Gmsh");
-            }
+        const auto model = ImportShape(occt, options.minSize);
+        if (!model) {
+            return kernel::Result<MeshStats>::Failure("Gmsh could not read the faces of the body");
         }
-
-        if (usedNativeOcc) {
-            gmsh::vectorpair volumes;
-            gmsh::model::getEntities(volumes, 3);
-            if (!volumes.empty()) {
-                std::vector<int> volTags;
-                volTags.reserve(volumes.size());
-                for (const auto& [dim, tag] : volumes) {
-                    volTags.push_back(tag);
-                }
-                gmsh::model::addPhysicalGroup(3, volTags, -1, options.volumeGroupName);
-                stats.physicalGroups.push_back(options.volumeGroupName);
-            }
-
-            if (!options.faceGroups.empty()) {
-                const auto faceInfos = kernel::KernelAdapter::EnumerateFaces(shape);
-                gmsh::vectorpair surfaces;
-                gmsh::model::getEntities(surfaces, 2);
-
-                std::vector<std::pair<int, kernel::Vec3>> gmshFaceCenters;
-                for (const auto& [dim, tag] : surfaces) {
-                    double cx = 0.0, cy = 0.0, cz = 0.0;
-                    gmsh::model::occ::getCenterOfMass(2, tag, cx, cy, cz);
-                    gmshFaceCenters.push_back({tag, {cx, cy, cz}});
-                }
-
-                for (const auto& group : options.faceGroups) {
-                    std::vector<int> matchedTags;
-                    for (int faceIdx : group.faceIndices) {
-                        if (faceIdx < 0 || static_cast<std::size_t>(faceIdx) >= faceInfos.size()) {
-                            continue;
-                        }
-                        const auto& target = faceInfos[static_cast<std::size_t>(faceIdx)].centroid;
-                        int bestTag = -1;
-                        double bestDist = std::numeric_limits<double>::max();
-                        for (const auto& [tag, center] : gmshFaceCenters) {
-                            const double d = DistSq(target, center);
-                            if (d < bestDist) {
-                                bestDist = d;
-                                bestTag = tag;
-                            }
-                        }
-                        if (bestTag >= 0 &&
-                            std::find(matchedTags.begin(), matchedTags.end(), bestTag) == matchedTags.end()) {
-                            matchedTags.push_back(bestTag);
-                        }
-                    }
-                    if (!matchedTags.empty()) {
-                        gmsh::model::addPhysicalGroup(2, matchedTags, -1, group.name);
-                        stats.physicalGroups.push_back(group.name);
-                    }
-                }
-            }
-        } else {
-            if (discreteVolumeTag > 0) {
-                gmsh::model::addPhysicalGroup(3, {discreteVolumeTag}, -1, options.volumeGroupName);
-                stats.physicalGroups.push_back(options.volumeGroupName);
-            }
-            for (const auto& group : options.faceGroups) {
-                std::vector<int> matchedTags;
-                for (int faceIdx : group.faceIndices) {
-                    const int tag = faceIdx + 1;
-                    if (std::find(discreteFaceTags.begin(), discreteFaceTags.end(), tag) != discreteFaceTags.end() &&
-                        std::find(matchedTags.begin(), matchedTags.end(), tag) == matchedTags.end()) {
-                        matchedTags.push_back(tag);
-                    }
-                }
-                if (!matchedTags.empty()) {
-                    gmsh::model::addPhysicalGroup(2, matchedTags, -1, group.name);
-                    stats.physicalGroups.push_back(group.name);
-                }
+        if (!model->volumeTags.empty()) {
+            gmsh::model::addPhysicalGroup(3, model->volumeTags, -1, options.volumeGroupName);
+            stats.physicalGroups.push_back(options.volumeGroupName);
+        }
+        for (const auto& group : options.faceGroups) {
+            if (const auto tags = TagsOf(*model, group.faceIndices); !tags.empty()) {
+                gmsh::model::addPhysicalGroup(2, tags, -1, group.name);
+                stats.physicalGroups.push_back(group.name);
             }
         }
 
@@ -340,6 +506,118 @@ kernel::Result<MeshStats> GmshMesher::MeshShapeToFile(
     } catch (const std::exception& ex) {
         return kernel::Result<MeshStats>::Failure(
             std::string("GmshMesher::MeshShapeToFile failed: ") + ex.what());
+    }
+}
+
+kernel::Result<VolumeMesh> GmshMesher::MeshSolid(const kernel::Shape& shape, const VolumeMeshOptions& options) {
+    using Out = kernel::Result<VolumeMesh>;
+    const TopoDS_Shape occt = ToOcct(shape);
+    if (occt.IsNull()) {
+        return Out::Failure("There is no body to divide into elements");
+    }
+    if (!(options.size > 0.0)) {
+        return Out::Failure("The element size must be more than zero");
+    }
+    double smallest = options.minSize > 0.0 ? std::min(options.minSize, options.size) : 0.1 * options.size;
+    for (const auto& local : options.faceSizes) {
+        if (!(local.size > 0.0)) {
+            return Out::Failure("The element size must be more than zero");
+        }
+        smallest = std::min(smallest, local.size);
+    }
+    try {
+        GmshSession session;
+        gmsh::model::add("spark3d_mesh");
+        const auto model = ImportShape(occt, smallest);
+        if (!model || model->volumeTags.empty()) {
+            return Out::Failure("The body is not a closed solid, so it cannot be divided into elements");
+        }
+        gmsh::option::setNumber("Mesh.Algorithm3D", 1); // Delaunay
+        gmsh::option::setNumber("Mesh.MeshSizeMin", smallest);
+        gmsh::option::setNumber("Mesh.MeshSizeMax", options.size);
+        gmsh::option::setNumber("Mesh.MeshSizeFromCurvature", options.elementsAroundCircle);
+        gmsh::option::setNumber("Mesh.SecondOrderIncomplete", 0);
+        gmsh::option::setNumber("Mesh.ElementOrder", 2);
+
+        // Sizes on faces and their edges. From there, Gmsh lets the elements grow into the rest.
+        std::map<std::pair<int, int>, double> sizes; // By dimension and tag
+        for (const auto& local : options.faceSizes) {
+            for (const int tag : TagsOf(*model, local.faceIndices)) {
+                gmsh::vectorpair entities;
+                gmsh::model::getBoundary({{2, tag}}, entities, false, false, false);
+                entities.emplace_back(2, tag);
+                for (const auto& entity : entities) {
+                    const auto [it, isNew] = sizes.emplace(entity, local.size);
+                    it->second = std::min(it->second, local.size);
+                }
+            }
+        }
+        if (!sizes.empty()) {
+            gmsh::model::mesh::setSizeCallback([sizes](int dim, int tag, double, double, double, double size) {
+                const auto it = sizes.find({dim, tag});
+                return it == sizes.end() ? size : std::min(size, it->second);
+            });
+        }
+        gmsh::model::mesh::generate(3);
+
+        std::vector<std::size_t> tags;
+        std::vector<std::size_t> ends;
+        gmsh::model::mesh::getElementsByType(11 /* 10-node tetrahedron */, tags, ends);
+        if (ends.empty()) {
+            return Out::Failure("Gmsh could not fill the body with elements. Try another element size");
+        }
+        std::vector<std::size_t> nodeTags;
+        std::vector<double> places;
+        std::vector<double> parameters;
+        gmsh::model::mesh::getNodes(nodeTags, places, parameters, -1, -1, false, false);
+        std::unordered_map<std::size_t, std::size_t> placeOf;
+        for (std::size_t i = 0; i < nodeTags.size(); ++i) {
+            placeOf.emplace(nodeTags[i], 3 * i);
+        }
+
+        VolumeMesh mesh;
+        std::unordered_map<std::size_t, int> numbers; // Only the nodes that elements use
+        mesh.elements.reserve(ends.size() / 10);
+        for (std::size_t i = 0; i + 10 <= ends.size(); i += 10) {
+            // Gmsh has the middles of edges 1-3 and 2-3 the other way round.
+            constexpr std::size_t order[10] = {0, 1, 2, 3, 4, 5, 6, 7, 9, 8};
+            VolumeMesh::Tetrahedron e{};
+            for (std::size_t k = 0; k < 10; ++k) {
+                const auto [it, isNew] = numbers.try_emplace(ends[i + order[k]], static_cast<int>(mesh.nodes.size()));
+                if (isNew) {
+                    const std::size_t at = placeOf.at(it->first);
+                    mesh.nodes.push_back({places[at], places[at + 1], places[at + 2]});
+                }
+                e[k] = it->second;
+            }
+            mesh.elements.push_back(e);
+        }
+        mesh.straightened = StraightenFolded(mesh);
+
+        std::map<std::array<int, 3>, int> opposite;
+        for (const auto& e : mesh.elements) {
+            for (std::size_t skip = 0; skip < 4; ++skip) {
+                std::array<int, 3> key{};
+                for (std::size_t k = 0, n = 0; k < 4; ++k) {
+                    if (k != skip) {
+                        key[n++] = e[k];
+                    }
+                }
+                std::sort(key.begin(), key.end());
+                opposite[key] = e[skip];
+            }
+        }
+        mesh.faces.resize(model->faceTags.size());
+        for (std::size_t i = 0; i < mesh.faces.size(); ++i) {
+            if (model->faceTags[i] > 0) {
+                ReadFace(model->faceTags[i], model->exact, numbers, opposite, mesh, mesh.faces[i]);
+            }
+        }
+        return Out::Success(std::move(mesh));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("The body could not be divided into elements: ") + ex.what());
+    } catch (const std::string& reason) { // Older parts of Gmsh throw plain texts.
+        return Out::Failure("The body could not be divided into elements: " + reason);
     }
 }
 
