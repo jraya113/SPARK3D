@@ -145,6 +145,7 @@ void DesktopWorkspace::ExitSketchMode() {
     }
     ShowSketchCanvas(false);
     dofStatusLabel_->clear();
+    emit SketchStateChanged();
 }
 
 } // namespace spark3d::ui::desktop

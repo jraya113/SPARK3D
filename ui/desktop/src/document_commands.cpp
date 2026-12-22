@@ -223,13 +223,16 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
         RunViewCommand(id); // Works while a command panel is open.
         return;
     }
-    ParameterDialog::RunCommand(this, [this, id]() { RunCommand(id); });
+    ParameterDialog::RunCommand(this, [this, id]() { RunRegistryCommand(id); });
 }
 
-void DesktopWorkspace::RunCommand(const std::string& id) {
+void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
+    miniToolbar_->hide();
     static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
         {"file.new", &DesktopWorkspace::OnNewPart},
         {"file.open", &DesktopWorkspace::OnOpen},
+        {"file.export_step", &DesktopWorkspace::OnExportStep},
+        {"file.export_stl", &DesktopWorkspace::OnExportStl},
         {"edit.undo", &DesktopWorkspace::OnUndo},
         {"edit.redo", &DesktopWorkspace::OnRedo},
         {"sketch.on_face", &DesktopWorkspace::OnStartFaceSketch},
@@ -264,12 +267,16 @@ void DesktopWorkspace::RunCommand(const std::string& id) {
     }
     if (id == "edit.repeat") {
         if (!lastCommand_.isEmpty()) {
-            RunCommand(lastCommand_.toStdString());
+            RunRegistryCommand(lastCommand_.toStdString());
         }
         return;
     }
     if (id == "file.save") {
         OnSave();
+        return;
+    }
+    if (id == "file.save_as") {
+        OnSaveAs();
         return;
     }
     ClearError();

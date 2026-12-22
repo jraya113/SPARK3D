@@ -1,6 +1,21 @@
 <RCC>
     <qresource prefix="/spark3d/ui/tablet">
-        <file>qml/TabletOverlay.qml</file>
+        <file>qml/qmldir</file>
+        <file>qml/AppearancePanel.qml</file>
+        <file>qml/CommandIcon.qml</file>
+        <file>qml/CommandList.qml</file>
+        <file>qml/GestureSurface.qml</file>
+        <file>qml/HistoryPanel.qml</file>
+        <file>qml/IconButton.qml</file>
+        <file>qml/ItemsPanel.qml</file>
+        <file>qml/Keypad.qml</file>
+        <file>qml/OrientationCube.qml</file>
+        <file>qml/Panel.qml</file>
+        <file>qml/SketchControls.qml</file>
         <file>qml/TabletAndroidView.qml</file>
+        <file>qml/TabletInterface.qml</file>
+        <file>qml/TabletOverlay.qml</file>
+        <file>qml/Theme.qml</file>
+        <file>qml/ValueHandle.qml</file>
     </qresource>
 </RCC>

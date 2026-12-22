@@ -363,7 +363,7 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
                        run([this, feature]() { DeleteFeature(feature); }));
         menu.addSeparator();
     } else if (plane > 0) {
-        menu.addAction(tr("New Sketch"), this, run([this, plane]() { StartSketchOnPlane(plane - 1); }));
+        menu.addAction(tr("New Sketch"), this, run([this, plane]() { StartSketch(plane - 1); }));
         menu.addSeparator();
     }
     menu.addAction(tr("Zoom All"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("view.fit_all")); });

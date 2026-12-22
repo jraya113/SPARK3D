@@ -35,7 +35,6 @@ QString Fields() {
         }
         QAbstractSpinBox:focus, QComboBox:focus, QLineEdit:focus { border-color: @accent; }
         QAbstractSpinBox:disabled, QComboBox:disabled, QLineEdit:disabled { color: @faintText; }
-        QComboBox::drop-down { border: none; width: 18px; }
         QToolTip { background: @field; color: @text; border: 1px solid @border; padding: 4px; }
         QMenu { background: @field; color: @text; border: 1px solid @border; padding: 3px; }
         QMenu::item { padding: 5px 24px 5px 24px; }

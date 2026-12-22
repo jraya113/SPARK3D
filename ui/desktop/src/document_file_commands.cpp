@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "file_path.hpp"
+#include "parameter_dialog.hpp"
 #include "spark3d/document/document_file.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -92,6 +93,9 @@ void DesktopWorkspace::UpdateDocumentTitle() {
 }
 
 bool DesktopWorkspace::ConfirmDiscard() {
+    if (auto* panel = ParameterDialog::Current()) {
+        panel->reject();
+    }
     if (!IsModified()) {
         return true;
     }

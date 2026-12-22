@@ -229,6 +229,7 @@ if(TARGET spark3d::ui_tablet)
     target_link_libraries(spark3d_tablet_controls_tests
         PRIVATE
             spark3d_compile_options
+            spark3d::ui_desktop
             spark3d::ui_tablet
             spark3d::document
             Qt6::Test

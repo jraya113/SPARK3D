@@ -2,6 +2,7 @@
 
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
+#include "spark3d/ui/shell/workspace_host.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QMainWindow>
@@ -45,7 +46,7 @@ struct RibbonItem;
 /// - Left-side Model Browser tree with the feature history
 /// - Command panels, a navigation bar and a mini toolbar over the 3D view
 /// - Top-right ViewCube navigation widget
-class DesktopWorkspace : public QMainWindow {
+class DesktopWorkspace : public QMainWindow, public shell::WorkspaceHost {
     Q_OBJECT
 
 public:
@@ -75,12 +76,29 @@ public:
     /// Switches between the light and the dark interface.
     void ApplyTheme(bool dark);
 
+    // --- For the tablet interface, which shares the commands and the open sketch ---
+    [[nodiscard]] std::vector<shell::HostCommand> Commands() const override;
+    bool RunCommand(const std::string& name) override;
+    void StartSketch(int standardPlane) override;
+    void EditSketch(const std::string& featureId) override;
+    [[nodiscard]] shell::HostSketchState SketchState() const override;
+    [[nodiscard]] std::string LastSketchId() const override { return lastSketchId_; }
+    void UseSketchByTouch(bool on) override;
+    void PaintSketch(QPainter& painter, int width, int height) override;
+    void TouchSketch(shell::SketchTouch touch, double x, double y) override;
+    void PanSketch(double dx, double dy) override;
+    void ZoomSketch(double x, double y, double factor) override;
+    [[nodiscard]] std::string Appearance() const override { return activeAppearanceId_.toStdString(); }
+    void SetAppearance(const std::string& presetId) override;
+
 signals:
     void StatusMessage(const QString& message);
     void DocumentMutated();
     void ModeSwitchRequested();
     /// The document's name, with a star while it has unsaved changes.
     void DocumentTitleChanged(const QString& title);
+    /// A sketch was opened or closed, or its tool, selection or constraint status changed.
+    void SketchStateChanged();
 
 private:
     void BuildQuickAccessToolbar();
@@ -130,7 +148,7 @@ private:
     bool HandleViewKey(const QKeyEvent* event, bool pressed);
     /// Runs a "view." command. False when there is no such command.
     bool RunViewCommand(const std::string& id);
-    void RunCommand(const std::string& id);
+    void RunRegistryCommand(const std::string& id);
     void BuildCommandSearch(QLineEdit* search);
     [[nodiscard]] static QString CommandLabel(const QString& commandId);
     /// A ribbon button for a registry command, with its icon and shortcut.
@@ -262,11 +280,8 @@ private:
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
 
     void OnStartFaceSketch();
-    /// Starts a sketch on the YZ, XZ or XY plane.
-    void StartSketchOnPlane(int plane);
     /// Opens a new sketch on the face or plane that `place` names.
     void PlaceSketch(document::FeatureNode place);
-    void EditSketch(const std::string& featureId);
     void OpenSketch(const document::FeatureNode& place, document::SketchData contents);
     /// Puts the sketch into the document and closes it. False when the document refused it, and
     /// the sketch stays open.
@@ -329,6 +344,7 @@ private:
 
     SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
     bool inSketch_ = false;
+    bool sketchByTouch_ = false;
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;

@@ -250,12 +250,23 @@ void SketchCanvas::resizeEvent(QResizeEvent* event) {
 }
 
 void SketchCanvas::wheelEvent(QWheelEvent* event) {
-    fitted_ = true;
-    const Vec2 before = ToSketch(event->position());
-    scale_ = std::clamp(scale_ * std::pow(1.0015, event->angleDelta().y()), 1.0e-3, 1.0e4);
-    const Vec2 after = ToSketch(event->position());
-    center_ = {center_.u + before.u - after.u, center_.v + before.v - after.v};
+    ZoomAt(event->position(), std::pow(1.0015, event->angleDelta().y()));
     event->accept();
+}
+
+void SketchCanvas::ZoomAt(const QPointF& at, double factor) {
+    fitted_ = true;
+    const Vec2 before = ToSketch(at);
+    scale_ = std::clamp(scale_ * factor, 1.0e-3, 1.0e4);
+    const Vec2 after = ToSketch(at);
+    center_ = {center_.u + before.u - after.u, center_.v + before.v - after.v};
+    update();
+}
+
+void SketchCanvas::PanBy(const QPointF& distance) {
+    fitted_ = true;
+    center_.u -= distance.x() / scale_;
+    center_.v += distance.y() / scale_;
     update();
 }
 
@@ -264,7 +275,7 @@ void SketchCanvas::wheelEvent(QWheelEvent* event) {
 int SketchCanvas::CurveAt(const QPointF& screen) const {
     const Vec2 at = ToSketch(screen);
     int nearest = 0;
-    double reach = kCurveReach / scale_;
+    double reach = reach_ * kCurveReach / scale_;
     for (const auto& curve : editor_.Data().curves) {
         const auto samples = kernel::SampleCurve(document::GeometryOf(editor_.Data(), curve), 96);
         const double distance = Distance(NearestOn(samples, at), at);
@@ -279,7 +290,7 @@ int SketchCanvas::CurveAt(const QPointF& screen) const {
 SketchCanvas::Snap SketchCanvas::SnapAt(const QPointF& screen) const {
     Snap snap;
     snap.at = ToSketch(screen);
-    double reach = kPointReach / scale_;
+    double reach = reach_ * kPointReach / scale_;
     for (const auto& point : editor_.Data().points) {
         const double distance = Distance(point.at, ToSketch(screen));
         if (distance < reach) {
@@ -302,7 +313,7 @@ SketchCanvas::Snap SketchCanvas::SnapAt(const QPointF& screen) const {
         } else {
             snap.at = NearestOn(kernel::SampleCurve(shape, 400), snap.at);
         }
-    } else if (Distance(ToScreen({}), screen) < kPointReach) {
+    } else if (Distance(ToScreen({}), screen) < reach_ * kPointReach) {
         snap.at = {}; // The origin of the sketch
     }
     return snap;
@@ -338,7 +349,7 @@ int SketchCanvas::Place(const Snap& snap) {
     return point;
 }
 
-void SketchCanvas::DrawnLine(const Snap& end) {
+void SketchCanvas::DrawnLine(const Snap& end, bool chain) {
     const Snap start = clicks_.back();
     if (Distance(start.at, end.at) * scale_ < 2.0) {
         return;
@@ -356,7 +367,7 @@ void SketchCanvas::DrawnLine(const Snap& end) {
         return {};
     }));
     clicks_.clear();
-    if (worked && end.point == 0) {
+    if (worked && chain && end.point == 0) {
         // The next line continues here, until one ends on a point that was already there.
         clicks_.push_back({document::FindPoint(editor_.Data(), last)->at, last, 0});
         emit Message(tr("Click the end of the next line. Press Esc to stop."));
@@ -427,7 +438,7 @@ void SketchCanvas::FinishSpline() {
 void SketchCanvas::ProjectAt(const QPointF& screen) {
     const Vec2 at = ToSketch(screen);
     const sketch::ProjectedEdge2D* nearest = nullptr;
-    double reach = kPointReach / scale_;
+    double reach = reach_ * kPointReach / scale_;
     for (const auto& edge : model_) {
         const auto samples = kernel::SampleCurve(ShapeOf(edge), 96);
         if (samples.empty()) {
@@ -457,7 +468,7 @@ void SketchCanvas::Click(const QPointF& screen) {
             clicks_.push_back(snap);
             emit Message(tr("Click the end of the line."));
         } else {
-            DrawnLine(Straightened(snap));
+            DrawnLine(Straightened(snap), !drawingByDrag_);
         }
         break;
     case Tool::Circle:
@@ -556,7 +567,7 @@ void SketchCanvas::SelectWithin(const QRectF& box) {
 void SketchCanvas::mousePressEvent(QMouseEvent* event) {
     fitted_ = true;
     setFocus();
-    cursor_ = pressed_ = event->position();
+    cursor_ = event->position();
     if (event->button() == Qt::MiddleButton) {
         panFrom_ = event->position();
         return;
@@ -572,26 +583,36 @@ void SketchCanvas::mousePressEvent(QMouseEvent* event) {
     if (event->button() != Qt::LeftButton) {
         return;
     }
+    Press(event->position());
+}
+
+void SketchCanvas::Press(const QPointF& at) {
+    cursor_ = pressed_ = at;
     if (tool_ != Tool::Select) {
-        Click(event->position());
+        Click(at);
         return;
     }
     // Decide between a click and a drag when the mouse moves or is released.
     dragging_ = false;
-    draggedPoint_ = SnapAt(event->position()).point;
+    draggedPoint_ = SnapAt(at).point;
     if (draggedPoint_ == 0) {
-        boxFrom_ = event->position();
+        boxFrom_ = at;
     }
 }
 
 void SketchCanvas::mouseMoveEvent(QMouseEvent* event) {
-    cursor_ = event->position();
     if (panFrom_) {
-        center_.u -= (cursor_.x() - panFrom_->x()) / scale_;
-        center_.v += (cursor_.y() - panFrom_->y()) / scale_;
+        cursor_ = event->position();
+        PanBy(cursor_ - *panFrom_);
         panFrom_ = cursor_;
-    } else if ((event->buttons() & Qt::LeftButton) && tool_ == Tool::Select &&
-               (dragging_ || Distance(cursor_, pressed_) > kDragStart)) {
+    } else {
+        Move(event->position(), event->buttons() & Qt::LeftButton);
+    }
+}
+
+void SketchCanvas::Move(const QPointF& at, bool pressed) {
+    cursor_ = at;
+    if (pressed && tool_ == Tool::Select && (dragging_ || Distance(cursor_, pressed_) > kDragStart)) {
         dragging_ = true;
         if (draggedPoint_ != 0) {
             const auto error = editor_.MovePoint(draggedPoint_, ToSketch(cursor_));
@@ -610,15 +631,21 @@ void SketchCanvas::mouseReleaseEvent(QMouseEvent* event) {
         panFrom_.reset();
         return;
     }
-    if (event->button() != Qt::LeftButton || tool_ != Tool::Select) {
+    if (event->button() == Qt::LeftButton) {
+        Release(event->position());
+    }
+}
+
+void SketchCanvas::Release(const QPointF& at) {
+    if (tool_ != Tool::Select) {
         return;
     }
     if (!dragging_) {
-        ClickSelect(event->position());
+        ClickSelect(at);
     } else if (draggedPoint_ != 0) {
         editor_.EndMove();
     } else if (boxFrom_) {
-        SelectWithin(QRectF(*boxFrom_, event->position()).normalized());
+        SelectWithin(QRectF(*boxFrom_, at).normalized());
     }
     boxFrom_.reset();
     dragging_ = false;
@@ -627,9 +654,12 @@ void SketchCanvas::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void SketchCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (event->button() != Qt::LeftButton) {
-        return;
+    if (event->button() == Qt::LeftButton) {
+        DoubleTap(event->position());
     }
+}
+
+void SketchCanvas::DoubleTap(const QPointF& at) {
     if (tool_ == Tool::Spline) {
         FinishSpline(); // The first click of the pair has already added the point.
         return;
@@ -639,16 +669,66 @@ void SketchCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
         return;
     }
     if (tool_ != Tool::Select) {
-        mousePressEvent(event); // Two quick clicks are two clicks.
+        Press(at); // Two quick clicks are two clicks.
         return;
     }
     for (const auto& label : Labels()) {
-        if (label.isDimension && label.box.contains(event->position())) {
+        if (label.isDimension && label.box.contains(at)) {
             selection_ = {};
             emit DimensionActivated(label.constraint);
             return;
         }
     }
+}
+
+// --- Touch ---
+
+void SketchCanvas::Tap(const QPointF& at) {
+    fitted_ = true;
+    Press(at);
+    Release(at);
+}
+
+void SketchCanvas::DragStart(const QPointF& at) {
+    fitted_ = true;
+    // A spline takes many points, and the other tools change what is under the finger.
+    drawingByDrag_ = tool_ == Tool::Line || tool_ == Tool::Circle || tool_ == Tool::Rect;
+    if (drawingByDrag_) {
+        clicks_.clear(); // A drag always draws a whole new shape.
+        Click(at);
+        cursor_ = at;
+    } else if (tool_ == Tool::Select) {
+        Press(at);
+    }
+}
+
+void SketchCanvas::DragMove(const QPointF& at) {
+    Move(at, true);
+}
+
+void SketchCanvas::DragEnd(const QPointF& at) {
+    cursor_ = at;
+    if (drawingByDrag_) {
+        Click(at);
+        clicks_.clear();
+        drawingByDrag_ = false;
+        update();
+    } else if (tool_ == Tool::Select) {
+        Move(at, true);
+        Release(at);
+    } else {
+        Click(at);
+    }
+}
+
+void SketchCanvas::DragCancel(const QPointF& at) {
+    if (tool_ == Tool::Select) {
+        DragEnd(at);
+        return;
+    }
+    clicks_.clear();
+    drawingByDrag_ = false;
+    update();
 }
 
 void SketchCanvas::keyPressEvent(QKeyEvent* event) {

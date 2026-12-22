@@ -7,13 +7,27 @@ void DesktopWorkspace::OnStartFaceSketch() {
     Refuse(tr("This build has no sketch solver (libslvs), so it cannot open sketches."));
 }
 
-void DesktopWorkspace::StartSketchOnPlane(int) {
-    OnStartFaceSketch();
-}
-
 void DesktopWorkspace::EditSketch(const std::string&) {
     OnStartFaceSketch();
 }
+
+void DesktopWorkspace::PlaceSketch(document::FeatureNode) {
+    OnStartFaceSketch();
+}
+
+void DesktopWorkspace::StartSketch(int) {
+    OnStartFaceSketch();
+}
+
+shell::HostSketchState DesktopWorkspace::SketchState() const {
+    return {};
+}
+
+void DesktopWorkspace::UseSketchByTouch(bool) {}
+void DesktopWorkspace::PaintSketch(QPainter&, int, int) {}
+void DesktopWorkspace::TouchSketch(shell::SketchTouch, double, double) {}
+void DesktopWorkspace::PanSketch(double, double) {}
+void DesktopWorkspace::ZoomSketch(double, double, double) {}
 
 bool DesktopWorkspace::RunSketchCommand(const std::string&) {
     return false;

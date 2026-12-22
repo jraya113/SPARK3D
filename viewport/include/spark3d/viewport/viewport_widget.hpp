@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
@@ -79,9 +80,18 @@ public:
     /// The colors behind the model, at the top and at the bottom of the view.
     void SetBackground(const QColor& top, const QColor& bottom);
 
+    /// Zooms while the model stays put under a point given in widget pixels from the top left.
+    void ZoomAt(double x, double y, double factor);
+    /// Moves the camera so the model follows a drag of this many widget pixels.
+    void PanByPixels(double dx, double dy);
+
     // --- Display & simulation overlay in the exact same vtkRenderer ---
     void SetDisplayMode(DisplayMode mode);
     [[nodiscard]] DisplayMode CurrentDisplayMode() const noexcept;
+    /// Leaves these bodies out of the picture and out of picking.
+    void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+    /// SceneStyle::Backdrop brings back the background from before the change.
+    void SetStyle(SceneStyle style);
 
     /// Attaches a scalar simulation field (e.g. von Mises stress) directly onto
     /// the rendered body in the exact same vtkRenderer.
