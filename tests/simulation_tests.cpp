@@ -10,6 +10,9 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <numbers>
@@ -143,6 +146,35 @@ protected:
 #define SOLVE(name, shape, study)                    \
     const auto name = RunStudy(Request(shape, study)); \
     ASSERT_TRUE(name) << name.error
+
+/// Two nodes in the way that CalculiX writes them.
+double SumOfResults(const std::string& first, const std::string& second) {
+    const auto file = std::filesystem::temp_directory_path() / "spark3d_exponents.frd";
+    std::ofstream(file, std::ios::binary) << "  100CL  101 1.000000000           2                     0    1           1\n"
+                                          << " -4  STRESS      6    1\n -1         1" << first << "\n -1         2" << second << "\n -3\n";
+    const auto steps = ReadFrd(file, 2);
+    std::filesystem::remove(file);
+    if (!steps) {
+        return -1.0;
+    }
+    double sum = 0.0;
+    for (const auto& stress : steps.value.at(0).stress) {
+        for (std::size_t i = 0; i < 6; ++i) {
+            sum += stress[i] * static_cast<double>(i + 1);
+        }
+    }
+    return sum;
+}
+
+TEST(ReadFrdTest, ExponentsHaveTwoOrThreeDigits) {
+    const double expected = 1.0 - 4.0 + 9.0 - 0.16 - 0.25 + 3600.0 + 1.0;
+    EXPECT_NEAR(SumOfResults(" 1.00000E+00-2.00000E+00 3.00000E+00-4.00000E-02-5.00000E-02 6.00000E+02",
+                             " 1.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00"), expected, 1.0e-9);
+    EXPECT_NEAR(SumOfResults("1.00000E+000-2.00000E+0003.00000E+000-4.00000E-002-5.00000E-0026.00000E+002\r",
+                             "1.00000E+0000.00000E+0000.00000E+0000.00000E+0000.00000E+0000.00000E+000\r"), expected, 1.0e-9);
+    EXPECT_EQ(SumOfResults(" 1.00000E+00         NaN 3.00000E+00 4.00000E+00 5.00000E+00 6.00000E+00",
+                           " 1.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00"), -1.0);
+}
 
 TEST_F(SolveTest, ABeamBendsAsTheTextbookSays) {
     const Shape beam = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
@@ -280,6 +312,22 @@ TEST_F(SolveTest, ACantileverVibratesAtItsNaturalFrequency) {
     };
     EXPECT_NEAR(r.value.steps[0].value, natural(0.010), 0.02 * natural(0.010));
     EXPECT_NEAR(r.value.steps[1].value, natural(0.012), 0.02 * natural(0.012));
+}
+
+TEST_F(SolveTest, TheLastShapeIsAsExactAsTheFirst) {
+    const Shape beam = KernelAdapter::MakeBox(200.0, 12.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Vibration, 7.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(beam, &Vec3::x, 0.0));
+    s.modes = 12;
+    SOLVE(many, beam, s);
+    ASSERT_EQ(many.value.steps.size(), 12U);
+    for (const int modes : {1, 2, 3, 4}) {
+        s.modes = modes;
+        SOLVE(r, beam, s);
+        ASSERT_EQ(r.value.steps.size(), static_cast<std::size_t>(modes));
+        const double exact = many.value.steps[static_cast<std::size_t>(modes) - 1].value;
+        EXPECT_NEAR(r.value.steps.back().value, exact, 0.005 * exact) << modes;
+    }
 }
 
 TEST_F(SolveTest, AColumnBucklesAtTheLoadOfEuler) {

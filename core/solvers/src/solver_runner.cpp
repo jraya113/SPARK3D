@@ -513,7 +513,7 @@ SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
         }
     }
     const std::vector<std::string> argv{process::PathToUtf8(exe), "-i", job.jobName};
-    const std::string threads = std::to_string(std::max(1U, std::thread::hardware_concurrency()));
+    const std::string threads = std::to_string(job.threads > 0 ? job.threads : std::max(1U, std::thread::hardware_concurrency()));
     SolverRunResult res =
         RunProcessStreaming(argv, job.workDir, job.onLogLine, job.cancelToken, {{"OMP_NUM_THREADS", threads}});
     const std::filesystem::path frd = job.workDir / (job.jobName + ".frd");

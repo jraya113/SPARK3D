@@ -29,6 +29,33 @@ double NumberAt(std::string_view line, std::size_t start, std::size_t width) {
     return read.ec == std::errc{} ? value : std::numeric_limits<double>::quiet_NaN();
 }
 
+/// Reads the values of a node, which have no gaps between them when they are negative. The Windows
+/// program writes three digits in the exponent and moves the columns, so go by the digits.
+std::array<double, 6> ValuesAt(std::string_view line, std::size_t start) {
+    std::array<double, 6> values{};
+    std::size_t at = start;
+    for (double& value : values) {
+        while (at < line.size() && (line[at] == ' ' || line[at] == '\r')) {
+            ++at;
+        }
+        if (at >= line.size()) {
+            break;
+        }
+        const auto exponent = line.find('E', at);
+        if (exponent == std::string_view::npos) {
+            value = std::numeric_limits<double>::quiet_NaN(); // Written as NaN or Inf
+            break;
+        }
+        std::size_t end = exponent + 2; // After the sign
+        while (end < line.size() && end < exponent + 5 && line[end] >= '0' && line[end] <= '9') {
+            ++end;
+        }
+        value = NumberAt(line, at, end - at);
+        at = end;
+    }
+    return values;
+}
+
 enum class Field { None, Displacement, Stress, Force, Temperature, HeatFlux };
 
 Field FieldOf(std::string_view header) {
@@ -82,10 +109,9 @@ kernel::Result<std::vector<ResultStep>> ReadFrd(const std::filesystem::path& fil
                 continue; // A helper node that is not part of the body
             }
             const auto n = static_cast<std::size_t>(number) - 1;
-            std::array<double, 6> v{};
-            for (std::size_t i = 0; i < 6; ++i) {
-                v[i] = NumberAt(text, 13 + 12 * i, 12);
-                worst += std::abs(v[i]); // Becomes NaN or infinite when one value is.
+            const auto v = ValuesAt(text, 13);
+            for (const double value : v) {
+                worst += std::abs(value); // Becomes NaN or infinite when one value is.
             }
             auto& step = steps.back();
             switch (field) {

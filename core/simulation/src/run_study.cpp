@@ -184,6 +184,9 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& request) {
     job.workDir = folder.Path();
     job.ccxExecutable = request.solver;
     job.cancelToken = request.cancel;
+    if (request.study.kind == StudyKind::Vibration || request.study.kind == StudyKind::Buckling) {
+        job.threads = 1; // CalculiX 2.21 now and then finds wrong shapes with more.
+    }
     const auto run = solvers::SolverRunner::RunCalculix(job);
     if (run.cancelled) {
         return Out::Failure({});
