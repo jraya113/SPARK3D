@@ -4,6 +4,7 @@
 #include "parameter_sheet_text.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <BRepTools.hxx>
@@ -25,6 +26,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <set>
 #include <sstream>
 #include <unordered_map>
@@ -226,8 +228,10 @@ std::vector<Ref> AssignIds(
             nearest->role = TopoRole::Modified;
         }
     }
-    const auto nextFreeId = [&usedIds](const std::string& prefix) {
-        int number = 0;
+    // Counts on for each prefix. Starting over would take minutes for a body with many faces.
+    std::map<std::string, int> nextNumbers;
+    const auto nextFreeId = [&usedIds, &nextNumbers](const std::string& prefix) {
+        int& number = nextNumbers[prefix];
         std::string id;
         do {
             id = prefix + std::to_string(number++);
@@ -624,6 +628,20 @@ struct DocumentSession::Impl : DocumentSnapshot {
             targetBodies.push_back(std::move(rec));
             return targetBodies.back();
         };
+
+        // A mesh can be placed and scaled. Everything else needs faces and edges.
+        if (f.type != FeatureType::MoveBody && f.type != FeatureType::ScaleBody) {
+            std::vector<std::string> used = f.toolBodyIds;
+            used.push_back(f.targetBodyId);
+            used.push_back(f.toolBodyId);
+            for (const auto& id : used) {
+                const BodyRecord* body = findTargetBody(id);
+                if (body && kernel::IsMesh(body->shape)) {
+                    return CommandResult::Failure(
+                        f.name, "'" + (body->name.empty() ? id : body->name) + "' is a mesh. Convert it to a solid first");
+                }
+            }
+        }
 
         const std::string outId = f.outputBodyId.empty() ? f.targetBodyId : f.outputBodyId;
         kernel::TopologyHistory shapeHistory;

@@ -2,6 +2,7 @@
 
 #include "spark3d/io/detail/pdf_file.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/process/dwg_converter.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -336,7 +337,7 @@ kernel::Result<Drawing2D> IoPipeline::ProjectOrthographic(
     const kernel::Shape& shape,
     OrthoView view,
     int edgeSamples) {
-    const TopoDS_Shape occt = ToOcct(shape);
+    const TopoDS_Shape occt = ToOcct(kernel::WithoutMeshes(shape));
     if (occt.IsNull()) {
         return kernel::Result<Drawing2D>::Failure("ProjectOrthographic: shape is null");
     }

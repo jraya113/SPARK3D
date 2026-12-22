@@ -262,6 +262,7 @@ private:
     std::optional<std::string> TargetBody(const QString& request);
     /// False, with a message, while the document has no body.
     bool RequireBodies();
+    bool RequireBodiesToDraw();
     /// Shows whether a file was written. Unlike Report, it does not count as a document change.
     void ReportFile(const kernel::Result<bool>& result, const QString& success);
     /// Runs the assembly sequencer on a worker thread. Empty when the user cancels.
@@ -312,7 +313,19 @@ private:
     /// Clears the document after ConfirmDiscard. `name` holds %1 for the running number.
     bool StartNewDocument(const QString& name);
     void UpdateDocumentTitle();
-    [[nodiscard]] kernel::Result<document::DocumentState> ImportFile(const QString& file) const;
+    /// The parts of a file from another program, ready to be added to a document.
+    struct ImportedParts {
+        std::vector<document::FeatureNode> features; // None when the user canceled
+        QString note; // Something the user should know, or nothing
+    };
+    /// Reads such a file. Asks what to do with a mesh.
+    [[nodiscard]] kernel::Result<ImportedParts> ImportFile(const QString& file);
+    /// Adds the parts of a file to this document.
+    void OnImport();
+    void OnMeshToSolid();
+    void OnExportModel();
+    /// Asks for a file and writes all bodies to it. `ending` allows only that format.
+    void ExportBodies(const QString& title, const QString& ending = {});
     [[nodiscard]] QString BodiesWithAnotherSize(const document::DocumentState& saved) const;
     void OnExportStl();
     void OnExportStep();
