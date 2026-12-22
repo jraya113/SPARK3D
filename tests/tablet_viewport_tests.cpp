@@ -188,6 +188,23 @@ TEST_F(TabletViewportTest, TapSelectsAFaceAndPushPullUsesIt) {
     EXPECT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "none"; }));
 }
 
+TEST_F(TabletViewportTest, SelectedFaceIsTintedAndTheRestStays) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    auto* view = workspace_->findChild<QQuickWidget*>();
+    const QImage before = view->grabFramebuffer();
+    const QPoint center = before.rect().center();
+    const QPoint background(before.width() / 2, 4);
+
+    Click(QPointF(view->width() / 2.0, view->height() / 2.0));
+    ASSERT_TRUE(WaitFor([this]() { return workspace_->Bridge()->Selection().kind == SelectionKind::Face; }));
+    EXPECT_TRUE(WaitFor([&]() { return view->grabFramebuffer().pixel(center) != before.pixel(center); }));
+    const QImage after = view->grabFramebuffer();
+    EXPECT_EQ(after.pixel(background), before.pixel(background));
+    // The highlight is see-through, so the face stays bright under it.
+    EXPECT_GT(qBlue(after.pixel(center)), 100);
+}
+
 TEST_F(TabletViewportTest, DragOrbitsWithoutSelectingAndSharesTheCamera) {
     SyncAll();
     ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));

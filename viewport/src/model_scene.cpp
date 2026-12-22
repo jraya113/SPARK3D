@@ -34,8 +34,10 @@
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkProperty.h>
+#include <vtkRenderStepsPass.h>
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
+#include <vtkTranslucentPass.h>
 
 #include <algorithm>
 #include <array>
@@ -617,6 +619,13 @@ std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& ses
         out.push_back(std::move(sketch));
     }
     return out;
+}
+
+void UseDirectBlending(vtkRenderer* renderer) {
+    vtkNew<vtkTranslucentPass> blending;
+    vtkNew<vtkRenderStepsPass> steps;
+    steps->SetTranslucentPass(blending);
+    renderer->SetPass(steps);
 }
 
 ModelScene::ModelScene(vtkRenderer* renderer)

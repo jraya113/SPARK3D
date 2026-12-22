@@ -71,6 +71,9 @@ ViewportWidget::ViewportWidget(QWidget* parent)
     impl_->renderer->SetBackground(0.93, 0.95, 0.98);
     impl_->renderer->SetBackground2(0.68, 0.76, 0.86);
     impl_->renderer->AutomaticLightCreationOn();
+#if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
+    UseDirectBlending(impl_->renderer);
+#endif
     impl_->renderWindow->AddRenderer(impl_->renderer);
 
     vtkNew<vtkInteractorStyleTrackballCamera> style;
