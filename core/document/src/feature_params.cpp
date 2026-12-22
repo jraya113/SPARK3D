@@ -62,6 +62,93 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kAngleDeg};
         return kNames;
     }
+    case FeatureType::Hole: {
+        static const Names kNames{param::kKind, param::kDiameter, param::kDepth, param::kThroughAll,
+                                  param::kHeadDiameter, param::kHeadDepth, param::kHeadAngleDeg,
+                                  param::kOffsetU, param::kOffsetV};
+        return kNames;
+    }
+    case FeatureType::Thread: {
+        static const Names kNames{param::kStandard, param::kPitch, param::kLength};
+        return kNames;
+    }
+    case FeatureType::Rib: {
+        static const Names kNames{param::kLength, param::kThickness, param::kDepth, param::kAngleDeg};
+        return kNames;
+    }
+    case FeatureType::Draft: {
+        static const Names kNames{param::kAngleDeg, param::kAxis};
+        return kNames;
+    }
+    case FeatureType::Sweep: {
+        static const Names kNames{param::kRadius, param::kLength, param::kRise};
+        return kNames;
+    }
+    case FeatureType::PatternRectangular: {
+        static const Names kNames{param::kCountX, param::kSpacingX, param::kCountY, param::kSpacingY};
+        return kNames;
+    }
+    case FeatureType::PatternCircular: {
+        static const Names kNames{param::kCount, param::kAngleDeg, param::kAxis};
+        return kNames;
+    }
+    case FeatureType::Mirror: {
+        static const Names kNames{param::kPlane};
+        return kNames;
+    }
+    case FeatureType::WorkPlane: {
+        static const Names kNames{param::kPlane, param::kOffset};
+        return kNames;
+    }
+    case FeatureType::WorkAxis: {
+        static const Names kNames{param::kAxis, param::kDx, param::kDy, param::kDz};
+        return kNames;
+    }
+    case FeatureType::WorkPoint: {
+        static const Names kNames{param::kDx, param::kDy, param::kDz};
+        return kNames;
+    }
+    case FeatureType::Fastener: {
+        static const Names kNames{param::kKind, param::kStandard, param::kDiameter, param::kLength,
+                                  param::kOffsetU, param::kOffsetV};
+        return kNames;
+    }
+    case FeatureType::Mate: {
+        static const Names kNames{param::kKind, param::kOffset, param::kAngleDeg};
+        return kNames;
+    }
+    case FeatureType::Joint: {
+        static const Names kNames{param::kKind, param::kAngleDeg, param::kOffset};
+        return kNames;
+    }
+    case FeatureType::SheetMetalFace: {
+        static const Names kNames{param::kWidth, param::kLength, param::kThickness,
+                                  param::kBendRadius, param::kKFactor};
+        return kNames;
+    }
+    case FeatureType::SheetMetalFlange: {
+        static const Names kNames{param::kLength, param::kAngleDeg};
+        return kNames;
+    }
+    case FeatureType::SheetMetalHem: {
+        static const Names kNames{param::kLength, param::kGap};
+        return kNames;
+    }
+    case FeatureType::LoftSurface: {
+        static const Names kNames{param::kRadiusBottom, param::kRadiusTop, param::kHeight};
+        return kNames;
+    }
+    case FeatureType::ExtendSurface: {
+        static const Names kNames{param::kDistance};
+        return kNames;
+    }
+    case FeatureType::ThickenFace: {
+        static const Names kNames{param::kThickness};
+        return kNames;
+    }
+    case FeatureType::BoundaryPatch:
+    case FeatureType::TrimSurface:
+    case FeatureType::StitchSurfaces:
     case FeatureType::Boolean:
     case FeatureType::DeleteFaces:
         return kNone;
@@ -72,6 +159,58 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
 bool IsKnownParameter(FeatureType type, std::string_view name) {
     const auto& names = AllowedParameters(type);
     return std::find(names.begin(), names.end(), name) != names.end();
+}
+
+BodyEffect BodyEffectOf(FeatureType type) {
+    switch (type) {
+    case FeatureType::Fillet:
+    case FeatureType::Chamfer:
+    case FeatureType::PushPullFace:
+    case FeatureType::Shell:
+    case FeatureType::DeleteFaces:
+    case FeatureType::OffsetFace:
+    case FeatureType::MoveFace:
+    case FeatureType::RotateFace:
+    case FeatureType::Hole:
+    case FeatureType::Thread:
+    case FeatureType::Rib:
+    case FeatureType::Draft:
+    case FeatureType::PatternRectangular:
+    case FeatureType::PatternCircular:
+    case FeatureType::Mirror:
+    case FeatureType::Mate:
+    case FeatureType::Joint:
+    case FeatureType::SheetMetalFlange:
+    case FeatureType::SheetMetalHem:
+    case FeatureType::TrimSurface:
+        return BodyEffect::Changes;
+    case FeatureType::WorkPlane:
+    case FeatureType::WorkAxis:
+    case FeatureType::WorkPoint:
+        return BodyEffect::None;
+    case FeatureType::Fastener:
+    case FeatureType::BoundaryPatch:
+    case FeatureType::ExtendSurface:
+    case FeatureType::StitchSurfaces:
+    case FeatureType::ThickenFace:
+        return BodyEffect::AddsNew;
+    case FeatureType::Box:
+    case FeatureType::Cylinder:
+    case FeatureType::Sphere:
+    case FeatureType::Cone:
+    case FeatureType::Torus:
+    case FeatureType::ExtrudeRect:
+    case FeatureType::ExtrudeCircle:
+    case FeatureType::ExtrudePolygon:
+    case FeatureType::RevolveRect:
+    case FeatureType::LoftCircles:
+    case FeatureType::Boolean:
+    case FeatureType::Sweep:
+    case FeatureType::SheetMetalFace:
+    case FeatureType::LoftSurface:
+        return BodyEffect::Creates;
+    }
+    return BodyEffect::Creates;
 }
 
 } // namespace spark3d::document

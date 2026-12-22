@@ -7,6 +7,9 @@ All notable changes to **SPARK3D** are documented in this file.
 ### Security
 - **Solver worker (`/services/cloud`)**: The worker is now for the same computer only: `compose.yaml` publishes it on `127.0.0.1`, and it refuses requests from web pages. Client-supplied names are no longer used in file paths, decks that reference other files are rejected, and the container runs as a non-root user. OpenFOAM jobs, which could not complete, now return 501. **Result files are now named `job.*`.**
 
+### Added
+- **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
+
 ### Fixed
 - **Revolve and Loft**: Both ignored the angle and radii typed into their dialogs and used default sizes. Revolve now also builds an upright profile next to its axis, and a loft is placed beside existing bodies.
 - **Stress Field**: The button showed generated sample values as simulation results. It is now disabled until real solver results can be loaded, and the viewport no longer repeats values to fill a mesh.

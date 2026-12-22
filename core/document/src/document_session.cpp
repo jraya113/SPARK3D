@@ -1,7 +1,7 @@
 #include "spark3d/document/document_session.hpp"
 
+#include "feature_operations.hpp"
 #include "spark3d/document/feature_params.hpp"
-
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <BRepTools.hxx>
@@ -260,6 +260,20 @@ void UpdateTopologyIds(
     body.shape = newShape;
 }
 
+/// Puts a body at another place. Every face and edge keeps its ID, also when it now points in
+/// another direction.
+void MoveBody(BodyRecord& body, const kernel::Shape& movedShape) {
+    const auto faces = kernel::KernelAdapter::EnumerateFaces(movedShape);
+    const auto edges = kernel::KernelAdapter::EnumerateEdges(movedShape);
+    for (auto& f : body.faces) {
+        f.info = faces.at(static_cast<std::size_t>(f.currentIndex));
+    }
+    for (auto& e : body.edges) {
+        e.info = edges.at(static_cast<std::size_t>(e.currentIndex));
+    }
+    body.shape = movedShape;
+}
+
 } // namespace
 
 struct DocumentSession::Impl : DocumentSnapshot {
@@ -504,6 +518,35 @@ struct DocumentSession::Impl : DocumentSnapshot {
 
         const std::string outId = f.outputBodyId.empty() ? f.targetBodyId : f.outputBodyId;
         kernel::TopologyHistory history;
+
+        if (IsShapeOperation(f.type)) {
+            FeatureContext context;
+            context.findBody = [&](std::string_view id) {
+                const BodyRecord* b = findTargetBody(id);
+                return b ? BodyView{&b->shape, &b->faces, &b->edges} : BodyView{};
+            };
+            const auto self = std::find_if(
+                features.begin(), features.end(), [&](const auto& other) { return other.id == f.id; });
+            context.earlierFeatures.assign(features.begin(), self);
+
+            const auto outcome = EvaluateShapeOperation(f, context);
+            if (!outcome) {
+                return CommandResult::Failure(f.name, outcome.error);
+            }
+            std::vector<std::string> affected = outcome.value.removedBodyIds;
+            std::erase_if(targetBodies, [&](const BodyRecord& b) {
+                return std::find(affected.begin(), affected.end(), b.id) != affected.end();
+            });
+            if (!outcome.value.shape.IsNull()) {
+                if (outcome.value.onlyMoved) {
+                    MoveBody(*findTargetBody(outId), outcome.value.shape);
+                } else {
+                    upsertBody(outId, f.name, outcome.value.shape);
+                }
+                affected.push_back(outId);
+            }
+            return CommandResult::Success(f.name, std::move(affected), {f.id});
+        }
 
         switch (f.type) {
         case FeatureType::Box: {
@@ -809,6 +852,8 @@ struct DocumentSession::Impl : DocumentSnapshot {
             UpdateTopologyIds(*target, res.value, f.id, &history);
             return CommandResult::Success("RotateFace", {target->id}, {f.id});
         }
+        default:
+            break; // Shape operations are evaluated above.
         }
         return CommandResult::Failure("EvaluateFeature", "Unknown feature type");
     }
@@ -918,12 +963,10 @@ CommandResult DocumentSession::AddFeature(const FeatureNode& featureInput) {
     if (feature.name.empty()) {
         feature.name = feature.id;
     }
-    const bool createsNewBody =
-        feature.type != FeatureType::Fillet && feature.type != FeatureType::Chamfer &&
-        feature.type != FeatureType::PushPullFace && feature.type != FeatureType::Shell &&
-        feature.type != FeatureType::DeleteFaces && feature.type != FeatureType::OffsetFace &&
-        feature.type != FeatureType::MoveFace && feature.type != FeatureType::RotateFace;
-    if (createsNewBody && feature.outputBodyId.empty() && feature.targetBodyId.empty()) {
+    const BodyEffect effect = BodyEffectOf(feature.type);
+    const bool createsNewBody = effect == BodyEffect::Creates || effect == BodyEffect::AddsNew;
+    if (createsNewBody && feature.outputBodyId.empty() &&
+        (feature.targetBodyId.empty() || effect == BodyEffect::AddsNew)) {
         feature.outputBodyId = "body_" + std::to_string(impl_->nextBodyNum);
     }
 
@@ -1300,20 +1343,7 @@ kernel::Result<kernel::Plane3> DocumentSession::GetFacePlane(
                 return kernel::Result<kernel::Plane3>::Failure(
                     "GetFacePlane: face is not planar: '" + std::string(faceId) + "'");
             }
-            const kernel::Vec3 n = NormalizeOrDefault(f.info.normal, {0.0, 0.0, 1.0});
-            const kernel::Vec3 ref = (std::abs(n.z) < 0.9)
-                                         ? kernel::Vec3{0.0, 0.0, 1.0}
-                                         : kernel::Vec3{1.0, 0.0, 0.0};
-            const kernel::Vec3 rawX{
-                ref.y * n.z - ref.z * n.y,
-                ref.z * n.x - ref.x * n.z,
-                ref.x * n.y - ref.y * n.x,
-            };
-            kernel::Plane3 plane;
-            plane.origin = f.info.centroid;
-            plane.normal = n;
-            plane.xDir = NormalizeOrDefault(rawX, {1.0, 0.0, 0.0});
-            return kernel::Result<kernel::Plane3>::Success(plane);
+            return kernel::Result<kernel::Plane3>::Success(PlaneOfFace(f.info));
         }
     }
     return kernel::Result<kernel::Plane3>::Failure(

@@ -1,0 +1,855 @@
+#include "feature_operations.hpp"
+
+#include "spark3d/assembly/assembly_engine.hpp"
+#include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/sheet_metal_body.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/sheetmetal/sheetmetal_engine.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <numbers>
+#include <optional>
+
+namespace spark3d::document {
+
+namespace {
+
+using kernel::Axis3;
+using kernel::KernelAdapter;
+using kernel::Plane3;
+using kernel::Shape;
+using kernel::Vec3;
+using Outcome = kernel::Result<FeatureOutcome>;
+
+constexpr double kTolerance = 1.0e-6;
+constexpr double kDegrees = 180.0 / std::numbers::pi;
+
+Vec3 operator+(const Vec3& a, const Vec3& b) {
+    return {a.x + b.x, a.y + b.y, a.z + b.z};
+}
+Vec3 operator-(const Vec3& a, const Vec3& b) {
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+Vec3 operator*(const Vec3& v, double s) {
+    return {v.x * s, v.y * s, v.z * s};
+}
+double Dot(const Vec3& a, const Vec3& b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+Vec3 Cross(const Vec3& a, const Vec3& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+double Length(const Vec3& v) {
+    return std::sqrt(Dot(v, v));
+}
+Vec3 UnitOr(const Vec3& v, const Vec3& fallback) {
+    const double length = Length(v);
+    return length > 1.0e-12 ? v * (1.0 / length) : fallback;
+}
+/// Some unit vector at a right angle to `v`.
+Vec3 AnyPerpendicular(const Vec3& v) {
+    return UnitOr(Cross(std::abs(v.z) < 0.9 ? Vec3{0, 0, 1} : Vec3{1, 0, 0}, v), {1, 0, 0});
+}
+double AngleBetweenDeg(const Vec3& a, const Vec3& b) {
+    return std::atan2(Length(Cross(a, b)), Dot(a, b)) * kDegrees;
+}
+
+double Get(const FeatureNode& f, const char* name, double fallback) {
+    const auto it = f.parameters.find(name);
+    return it == f.parameters.end() ? fallback : it->second;
+}
+int GetInt(const FeatureNode& f, const char* name, int fallback) {
+    return static_cast<int>(std::lround(Get(f, name, fallback)));
+}
+
+Outcome Fail(std::string message) {
+    return Outcome::Failure(std::move(message));
+}
+Outcome Done(const kernel::Result<Shape>& shape) {
+    return shape ? Outcome::Success({shape.value, {}, false}) : Fail(shape.error);
+}
+
+int SolidCount(const Shape& shape) {
+    return KernelAdapter::Validate(shape).solidCount;
+}
+double Volume(const Shape& shape) {
+    const auto volume = KernelAdapter::ComputeVolume(shape);
+    return volume ? volume.value : 0.0;
+}
+double Area(const Shape& shape) {
+    const auto area = KernelAdapter::ComputeSurfaceArea(shape);
+    return area ? area.value : 0.0;
+}
+
+const FaceRef* FindFace(const BodyView& body, std::string_view faceId) {
+    if (!body.faces) {
+        return nullptr;
+    }
+    const auto it = std::find_if(
+        body.faces->begin(), body.faces->end(), [&](const FaceRef& f) { return f.id == faceId; });
+    return it == body.faces->end() ? nullptr : &*it;
+}
+
+std::string BodyMissing(const std::string& id) {
+    return id.empty() ? "Select a body first" : "Body not found: '" + id + "'";
+}
+std::string FaceMissing(const std::string& id) {
+    return id.empty() ? "Select a face first" : "Face not found: '" + id + "'";
+}
+
+struct TargetFace {
+    BodyView body;
+    const FaceRef* face = nullptr;
+    std::string error;
+};
+TargetFace FindTargetFace(const FeatureContext& context,
+                          const std::string& bodyId,
+                          const std::string& faceId,
+                          bool mustBePlanar) {
+    TargetFace out;
+    out.body = context.findBody(bodyId);
+    if (!out.body.shape) {
+        out.error = BodyMissing(bodyId);
+        return out;
+    }
+    out.face = FindFace(out.body, faceId);
+    if (!out.face) {
+        out.error = FaceMissing(faceId);
+    } else if (mustBePlanar && out.face->info.surfaceType != kernel::FaceSurfaceType::Plane) {
+        out.error = "Select a flat face";
+        out.face = nullptr;
+    }
+    return out;
+}
+
+Vec3 PointOnFace(const FeatureNode& f, const Plane3& plane) {
+    return plane.origin + plane.xDir * Get(f, param::kOffsetU, 0.0) +
+           Cross(plane.normal, plane.xDir) * Get(f, param::kOffsetV, 0.0);
+}
+
+// --- Work features ---
+
+Vec3 AxisDirection(int axis) {
+    switch (static_cast<StandardAxis>(axis)) {
+    case StandardAxis::X: return {1, 0, 0};
+    case StandardAxis::Y: return {0, 1, 0};
+    case StandardAxis::Z: break;
+    }
+    return {0, 0, 1};
+}
+
+Plane3 OriginPlane(int plane) {
+    switch (static_cast<StandardPlane>(plane)) {
+    case StandardPlane::YZ: return {{}, {1, 0, 0}, {0, 1, 0}};
+    case StandardPlane::XZ: return {{}, {0, 1, 0}, {1, 0, 0}};
+    case StandardPlane::XY: break;
+    }
+    return {{}, {0, 0, 1}, {1, 0, 0}};
+}
+
+kernel::Result<Plane3> WorkPlaneOf(const FeatureNode& f, const FeatureContext& context) {
+    Plane3 plane = OriginPlane(GetInt(f, param::kPlane, static_cast<int>(StandardPlane::XY)));
+    if (!f.targetFaceId.empty()) {
+        const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
+        if (!target.face) {
+            return kernel::Result<Plane3>::Failure(target.error);
+        }
+        plane = PlaneOfFace(target.face->info);
+    }
+    plane.origin = plane.origin + plane.normal * Get(f, param::kOffset, 0.0);
+    return kernel::Result<Plane3>::Success(plane);
+}
+
+kernel::Result<Axis3> WorkAxisOf(const FeatureNode& f, const FeatureContext& context) {
+    using Out = kernel::Result<Axis3>;
+    if (!f.targetFaceId.empty()) {
+        const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, false);
+        if (!target.face) {
+            return Out::Failure(target.error);
+        }
+        const auto cylinder =
+            kernel::DescribeCylinderFace(*target.body.shape, target.face->currentIndex);
+        return cylinder ? Out::Success(cylinder.value.axis)
+                        : Out::Failure("Select a cylindrical face for the work axis");
+    }
+    return Out::Success(
+        {{Get(f, param::kDx, 0.0), Get(f, param::kDy, 0.0), Get(f, param::kDz, 0.0)},
+         AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)))});
+}
+
+const FeatureNode* FindReference(
+    const FeatureNode& f, const FeatureContext& context, FeatureType type) {
+    for (const auto& earlier : context.earlierFeatures) {
+        if (earlier.id == f.referenceFeatureId && earlier.type == type && !earlier.suppressed) {
+            return &earlier;
+        }
+    }
+    return nullptr;
+}
+
+// --- Part features ---
+
+/// Clearance hole diameter for a metric screw, ISO 273 medium series.
+std::optional<double> ClearanceDiameter(double screwDiameter) {
+    static const std::map<int, double> kByTenths{
+        {10, 1.2},  {16, 1.8},  {20, 2.4},   {25, 2.9},   {30, 3.4},   {40, 4.5},
+        {50, 5.5},  {60, 6.6},  {80, 9.0},   {100, 11.0}, {120, 13.5}, {140, 15.5},
+        {160, 17.5}, {180, 20.0}, {200, 22.0}, {220, 24.0}, {240, 26.0}};
+    const double tenths = screwDiameter * 10.0;
+    const auto it = kByTenths.find(static_cast<int>(std::lround(tenths)));
+    if (it == kByTenths.end() || std::abs(tenths - it->first) > 0.01) {
+        return std::nullopt;
+    }
+    return it->second;
+}
+
+Outcome Hole(const FeatureNode& f, const FeatureContext& context) {
+    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
+    if (!target.face) {
+        return Fail(target.error);
+    }
+    const int kind = GetInt(f, param::kKind, 0);
+    if (kind < 0 || kind > static_cast<int>(kernel::HoleType::Clearance)) {
+        return Fail("Unknown hole type");
+    }
+    const Plane3 plane = PlaneOfFace(target.face->info);
+    kernel::HoleSpec spec;
+    spec.type = static_cast<kernel::HoleType>(kind);
+    spec.axis = {PointOnFace(f, plane), plane.normal * -1.0};
+    spec.diameter = Get(f, param::kDiameter, 6.0);
+    spec.depth = Get(f, param::kDepth, 12.0);
+    spec.throughAll = GetInt(f, param::kThroughAll, 0) != 0;
+    if (spec.type == kernel::HoleType::Clearance) {
+        const auto diameter = ClearanceDiameter(spec.diameter);
+        if (!diameter) {
+            return Fail("There is no standard clearance hole for this screw size. Use a size from "
+                        "M1 to M24, or a simple hole");
+        }
+        spec.diameter = *diameter;
+    }
+    const double headDiameter = Get(f, param::kHeadDiameter, spec.diameter * 2.0);
+    if ((spec.type == kernel::HoleType::Counterbore || spec.type == kernel::HoleType::Countersink) &&
+        headDiameter <= spec.diameter) {
+        return Fail("The head diameter must be larger than the hole diameter");
+    }
+    spec.cboreDiameter = headDiameter;
+    spec.cboreDepth = Get(f, param::kHeadDepth, spec.diameter);
+    spec.csinkDiameter = headDiameter;
+    spec.csinkAngleDeg = Get(f, param::kHeadAngleDeg, 90.0);
+
+    const auto drilled = KernelAdapter::MakeHole(*target.body.shape, spec);
+    if (drilled && Volume(drilled.value) >= Volume(*target.body.shape) - kTolerance) {
+        return Fail("The hole does not touch the body at this position");
+    }
+    return Done(drilled);
+}
+
+Outcome Thread(const FeatureNode& f, const FeatureContext& context) {
+    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, false);
+    if (!target.face) {
+        return Fail(target.error);
+    }
+    const auto cylinder = kernel::DescribeCylinderFace(*target.body.shape, target.face->currentIndex);
+    if (!cylinder) {
+        return Fail("Select a cylindrical face, such as a hole or a shaft, for the thread");
+    }
+    const double pitch = Get(f, param::kPitch, 1.0);
+    const double length = Get(f, param::kLength, cylinder.value.length);
+    if (pitch <= 0.0 || pitch >= cylinder.value.radius) {
+        return Fail("The thread pitch does not fit the diameter of the face");
+    }
+    if (length <= 0.0 || length > cylinder.value.length + kTolerance) {
+        return Fail("The thread is longer than the face");
+    }
+    return Outcome::Success({}); // A thread is a note on the face. It does not change the solid.
+}
+
+Outcome Rib(const FeatureNode& f, const FeatureContext& context) {
+    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
+    if (!target.face) {
+        return Fail(target.error);
+    }
+    const Plane3 plane = PlaneOfFace(target.face->info);
+    const double angle = Get(f, param::kAngleDeg, 0.0) / kDegrees;
+    const Vec3 direction =
+        plane.xDir * std::cos(angle) + Cross(plane.normal, plane.xDir) * std::sin(angle);
+    const double halfLength = 0.5 * Get(f, param::kLength, 30.0);
+    kernel::RibSpec spec;
+    spec.start = plane.origin - direction * halfLength;
+    spec.end = plane.origin + direction * halfLength;
+    spec.extrudeDirection = plane.normal;
+    spec.thickness = Get(f, param::kThickness, 4.0);
+    spec.depth = Get(f, param::kDepth, 12.0);
+
+    const auto ribbed = KernelAdapter::MakeRib(*target.body.shape, spec);
+    if (ribbed && (SolidCount(ribbed.value) != SolidCount(*target.body.shape) ||
+                   Volume(ribbed.value) <= Volume(*target.body.shape) + kTolerance)) {
+        return Fail("The rib does not touch the body at this position");
+    }
+    return Done(ribbed);
+}
+
+Outcome Draft(const FeatureNode& f, const FeatureContext& context) {
+    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
+    if (!target.face) {
+        return Fail(target.error);
+    }
+    const Vec3 pull = AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)));
+    if (std::abs(Dot(pull, target.face->info.normal)) > 0.999) {
+        return Fail("The face is at a right angle to the pull direction, so it cannot be drafted. "
+                    "Select a side face or another direction");
+    }
+    const auto bounds = KernelAdapter::ComputeBoundingBox(*target.body.shape);
+    if (!bounds) {
+        return Fail(bounds.error);
+    }
+    kernel::DraftSpec spec;
+    spec.faceIndices = {target.face->currentIndex};
+    spec.pullDirection = pull;
+    spec.angleDegrees = Get(f, param::kAngleDeg, 3.0);
+    spec.neutralPlane = {bounds.value.min, pull, AnyPerpendicular(pull)};
+
+    const auto drafted = KernelAdapter::ApplyDraft(*target.body.shape, spec);
+    if (drafted && std::abs(Volume(drafted.value) - Volume(*target.body.shape)) <= kTolerance) {
+        return Fail("The draft does not change the body");
+    }
+    return Done(drafted);
+}
+
+Outcome Sweep(const FeatureNode& f) {
+    const double length = Get(f, param::kLength, 60.0);
+    const double rise = Get(f, param::kRise, 30.0);
+    const std::vector<Vec3> path{
+        f.origin, f.origin + Vec3{length * 0.5, 0.0, rise * 0.25}, f.origin + Vec3{length, 0.0, rise}};
+    const Vec3 start = UnitOr(path[1] - path[0], {1, 0, 0});
+    const auto profile = KernelAdapter::MakeCircleFace(
+        Get(f, param::kRadius, 5.0), {f.origin, start, AnyPerpendicular(start)});
+    return profile ? Done(KernelAdapter::SweepAlongPath3D(profile.value, path)) : Fail(profile.error);
+}
+
+/// Replaces a compound of copies by one shape in which overlapping copies are united.
+Outcome United(const kernel::Result<Shape>& copies) {
+    return copies ? Done(kernel::UniteSolids({copies.value})) : Fail(copies.error);
+}
+
+Outcome PatternRectangular(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    const int countX = GetInt(f, param::kCountX, 2);
+    const int countY = GetInt(f, param::kCountY, 1);
+    if (countX < 1 || countY < 1 || countX * countY < 2) {
+        return Fail("A pattern needs at least two copies");
+    }
+    return United(KernelAdapter::PatternRectangular(
+        *body.shape, {1, 0, 0}, countX, Get(f, param::kSpacingX, 50.0), {0, 1, 0}, countY,
+        Get(f, param::kSpacingY, 50.0)));
+}
+
+Outcome PatternCircular(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    const int count = GetInt(f, param::kCount, 6);
+    if (count < 2) {
+        return Fail("A pattern needs at least two copies");
+    }
+    Axis3 axis{{}, AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)))};
+    if (!f.referenceFeatureId.empty()) {
+        const auto* reference = FindReference(f, context, FeatureType::WorkAxis);
+        if (!reference) {
+            return Fail("Work axis not found: '" + f.referenceFeatureId + "'");
+        }
+        const auto found = WorkAxisOf(*reference, context);
+        if (!found) {
+            return Fail(found.error);
+        }
+        axis = found.value;
+    }
+    return United(KernelAdapter::PatternCircular(
+        *body.shape, axis, count, Get(f, param::kAngleDeg, 360.0)));
+}
+
+Outcome Mirror(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    Plane3 plane = OriginPlane(GetInt(f, param::kPlane, static_cast<int>(StandardPlane::YZ)));
+    if (!f.referenceFeatureId.empty()) {
+        const auto* reference = FindReference(f, context, FeatureType::WorkPlane);
+        if (!reference) {
+            return Fail("Work plane not found: '" + f.referenceFeatureId + "'");
+        }
+        const auto found = WorkPlaneOf(*reference, context);
+        if (!found) {
+            return Fail(found.error);
+        }
+        plane = found.value;
+    }
+    const auto mirrored = KernelAdapter::MirrorShape(*body.shape, plane);
+    return mirrored ? Done(kernel::UniteSolids({*body.shape, mirrored.value})) : Fail(mirrored.error);
+}
+
+// --- Assembly ---
+
+Outcome Fastener(const FeatureNode& f, const FeatureContext& context) {
+    const int kind = GetInt(f, param::kKind, 0);
+    if (kind < 0 || kind > static_cast<int>(assembly::FastenerType::FlatWasher)) {
+        return Fail("Unknown fastener type");
+    }
+    assembly::FastenerSpec spec;
+    spec.type = static_cast<assembly::FastenerType>(kind);
+    spec.standard = GetInt(f, param::kStandard, 0) == 0 ? assembly::FastenerStandard::ISO
+                                                        : assembly::FastenerStandard::ANSI;
+    spec.nominalDiameterMm = Get(f, param::kDiameter, 8.0);
+    spec.lengthMm = Get(f, param::kLength, 25.0);
+    const auto fastener = assembly::AssemblyEngine::GenerateFastener(spec);
+    if (!fastener) {
+        return Fail(fastener.error);
+    }
+    if (f.targetFaceId.empty()) {
+        return Done(kernel::TranslateShape(fastener.value, f.origin));
+    }
+    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
+    if (!target.face) {
+        return Fail(target.error);
+    }
+    Plane3 plane = PlaneOfFace(target.face->info);
+    plane.origin = PointOnFace(f, plane);
+    return Done(kernel::PlaceOnFrame(fastener.value, plane));
+}
+
+/// The point and direction by which a constraint holds a face.
+struct Connector {
+    Axis3 axis;
+    bool isCylinder = false;
+};
+kernel::Result<Connector> ConnectorOf(const FeatureContext& context,
+                                      const std::string& bodyId,
+                                      const std::string& faceId) {
+    using Out = kernel::Result<Connector>;
+    const auto target = FindTargetFace(context, bodyId, faceId, false);
+    if (!target.face) {
+        return Out::Failure(target.error);
+    }
+    if (target.face->info.surfaceType == kernel::FaceSurfaceType::Plane) {
+        const Plane3 plane = PlaneOfFace(target.face->info);
+        return Out::Success({{plane.origin, plane.normal}, false});
+    }
+    const auto cylinder = kernel::DescribeCylinderFace(*target.body.shape, target.face->currentIndex);
+    if (!cylinder) {
+        return Out::Failure("Constraints need flat or cylindrical faces");
+    }
+    Axis3 axis = cylinder.value.axis;
+    axis.origin = axis.origin + axis.direction * (0.5 * cylinder.value.length);
+    return Out::Success({axis, true});
+}
+
+/// How far the constrained faces are from where the constraint wants them.
+struct ConstraintError {
+    double angleDeg = 0.0;
+    double distance = 0.0;
+    [[nodiscard]] bool IsZero() const { return angleDeg < 1.0e-3 && distance < 1.0e-3; }
+};
+kernel::Result<ConstraintError> MeasureConstraint(const FeatureNode& f, const FeatureContext& context) {
+    using Out = kernel::Result<ConstraintError>;
+    const auto fixed = ConnectorOf(context, f.toolBodyId, f.toolFaceId);
+    const auto moving = ConnectorOf(context, f.targetBodyId, f.targetFaceId);
+    if (!fixed || !moving) {
+        return Out::Failure(!fixed ? fixed.error : moving.error);
+    }
+    const Axis3& a = fixed.value.axis;
+    const Axis3& b = moving.value.axis;
+    const double angle = AngleBetweenDeg(a.direction, b.direction);
+    const Vec3 between = b.origin - a.origin;
+    const double along = Dot(between, a.direction);
+    ConstraintError error;
+
+    if (f.type == FeatureType::Mate) {
+        switch (static_cast<MateKind>(GetInt(f, param::kKind, 0))) {
+        case MateKind::Mate:
+            error = {180.0 - angle, std::abs(along - Get(f, param::kOffset, 0.0))};
+            break;
+        case MateKind::Flush:
+            error = {angle, std::abs(along - Get(f, param::kOffset, 0.0))};
+            break;
+        case MateKind::Angle:
+            error.angleDeg = std::abs(angle - Get(f, param::kAngleDeg, 0.0));
+            break;
+        }
+        return Out::Success(error);
+    }
+    const auto kind = static_cast<JointKind>(GetInt(f, param::kKind, 0));
+    error.angleDeg = fixed.value.isCylinder ? std::min(angle, 180.0 - angle) : 180.0 - angle;
+    error.distance = Length(between - a.direction * along);
+    const bool slides = kind == JointKind::Slider || kind == JointKind::Cylindrical;
+    error.distance += std::abs(along - (slides ? Get(f, param::kOffset, 0.0) : 0.0));
+    return Out::Success(error);
+}
+
+/// Turns the moving body by the smallest angle that points `from` along `to`.
+kernel::Result<Shape> TurnTowards(
+    const Shape& shape, const Vec3& pivot, const Vec3& from, const Vec3& to) {
+    const double angle = AngleBetweenDeg(from, to);
+    if (angle < 1.0e-9) {
+        return kernel::Result<Shape>::Success(shape);
+    }
+    return kernel::RotateShape(
+        shape, {pivot, UnitOr(Cross(from, to), AnyPerpendicular(from))}, angle);
+}
+
+/// Moves f.targetBodyId so that its face meets the face on f.toolBodyId, which stays in place.
+Outcome Constrain(const FeatureNode& f, const FeatureContext& context) {
+    if (f.targetBodyId == f.toolBodyId) {
+        return Fail("Select faces on two different bodies");
+    }
+    const auto fixed = ConnectorOf(context, f.toolBodyId, f.toolFaceId);
+    const auto moving = ConnectorOf(context, f.targetBodyId, f.targetFaceId);
+    if (!fixed || !moving) {
+        return Fail(!fixed ? fixed.error : moving.error);
+    }
+    const Shape& start = *context.findBody(f.targetBodyId).shape;
+    const Axis3& a = fixed.value.axis;
+    const Axis3& b = moving.value.axis;
+    const double offset = Get(f, param::kOffset, 0.0);
+    const int kind = GetInt(f, param::kKind, 0);
+    kernel::Result<Shape> moved;
+
+    if (f.type == FeatureType::Mate) {
+        if (fixed.value.isCylinder || moving.value.isCylinder) {
+            return Fail("This constraint needs two flat faces. Use a joint for cylindrical faces");
+        }
+        const double along = Dot(b.origin - a.origin, a.direction);
+        const Vec3 slide = a.direction * (offset - along);
+        switch (static_cast<MateKind>(kind)) {
+        case MateKind::Mate:
+        case MateKind::Flush: {
+            const bool flush = static_cast<MateKind>(kind) == MateKind::Flush;
+            moved = TurnTowards(start, b.origin, b.direction, a.direction * (flush ? 1.0 : -1.0));
+            if (moved) {
+                moved = kernel::TranslateShape(moved.value, slide);
+            }
+            break;
+        }
+        case MateKind::Angle: {
+            const double wanted = Get(f, param::kAngleDeg, 0.0);
+            if (wanted < 0.0 || wanted > 180.0) {
+                return Fail("The angle must be between 0 and 180 degrees");
+            }
+            const Vec3 hinge =
+                UnitOr(Cross(a.direction, b.direction), AnyPerpendicular(a.direction));
+            moved = kernel::RotateShape(
+                start, {b.origin, hinge}, wanted - AngleBetweenDeg(a.direction, b.direction));
+            break;
+        }
+        default:
+            return Fail("Unknown constraint type");
+        }
+    } else {
+        if (kind < 0 || kind > static_cast<int>(JointKind::Cylindrical)) {
+            return Fail("Unknown joint type");
+        }
+        if (fixed.value.isCylinder != moving.value.isCylinder) {
+            return Fail("A joint needs two flat faces or two cylindrical faces");
+        }
+        const bool sameWay = fixed.value.isCylinder && Dot(a.direction, b.direction) >= 0.0;
+        moved = TurnTowards(start, b.origin, b.direction, a.direction * (sameWay ? 1.0 : -1.0));
+        const auto joint = static_cast<JointKind>(kind);
+        const bool slides = joint == JointKind::Slider || joint == JointKind::Cylindrical;
+        const bool turns = joint == JointKind::Rotational || joint == JointKind::Cylindrical;
+        if (moved) {
+            moved = kernel::TranslateShape(
+                moved.value, a.origin - b.origin + a.direction * (slides ? offset : 0.0));
+        }
+        if (moved && turns) {
+            moved = kernel::RotateShape(moved.value, a, Get(f, param::kAngleDeg, 0.0));
+        }
+    }
+    if (!moved) {
+        return Fail(moved.error);
+    }
+
+    // The faces of a moved body keep their order, so measure earlier constraints by index.
+    std::vector<FaceRef> movedFaces = *context.findBody(f.targetBodyId).faces;
+    const auto infos = KernelAdapter::EnumerateFaces(moved.value);
+    for (auto& face : movedFaces) {
+        if (face.currentIndex >= 0 && face.currentIndex < static_cast<int>(infos.size())) {
+            face.info = infos[static_cast<std::size_t>(face.currentIndex)];
+        }
+    }
+    FeatureContext after = context;
+    after.findBody = [&](std::string_view id) {
+        BodyView view = context.findBody(id);
+        if (id == f.targetBodyId) {
+            view.shape = &moved.value;
+            view.faces = &movedFaces;
+        }
+        return view;
+    };
+    for (const auto& earlier : context.earlierFeatures) {
+        const bool isConstraint =
+            earlier.type == FeatureType::Mate || earlier.type == FeatureType::Joint;
+        if (!isConstraint || earlier.suppressed ||
+            (earlier.targetBodyId != f.targetBodyId && earlier.toolBodyId != f.targetBodyId)) {
+            continue;
+        }
+        const auto before = MeasureConstraint(earlier, context);
+        const auto now = MeasureConstraint(earlier, after);
+        if (before && before.value.IsZero() && (!now || !now.value.IsZero())) {
+            return Fail("This would break the earlier constraint '" +
+                        (earlier.name.empty() ? earlier.id : earlier.name) + "'");
+        }
+    }
+    return Outcome::Success({moved.value, {}, true});
+}
+
+// --- Sheet metal ---
+
+Outcome SheetMetalFace(const FeatureNode& f) {
+    const auto body = DescribeSheetMetalBody({f}, f.outputBodyId);
+    if (!body) {
+        return Fail(body.error);
+    }
+    const auto face = sheetmetal::SheetMetalEngine::MakeBaseFace(
+        body.value.widthMm, body.value.lengthMm, body.value.rule);
+    return face ? Done(kernel::TranslateShape(face.value, f.origin)) : Fail(face.error);
+}
+
+Outcome SheetMetalBend(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView view = context.findBody(f.targetBodyId);
+    if (!view.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    std::vector<FeatureNode> history = context.earlierFeatures;
+    history.push_back(f);
+    const auto described = DescribeSheetMetalBody(history, f.targetBodyId);
+    if (!described) {
+        return Fail(described.error);
+    }
+    const SheetMetalBody& body = described.value;
+    if (body.flanges.size() > 1) {
+        return Fail("This part already has a flange or hem. Only one is supported so far");
+    }
+    if (!body.otherFeature.empty()) {
+        return Fail("Add the flange or hem before '" + body.otherFeature +
+                    "'. The bend rebuilds the sheet, so that feature would be lost");
+    }
+    if (body.wasMoved) {
+        return Fail("Add the flange or hem before constraining the part in the assembly");
+    }
+    const auto& bend = body.flanges.front();
+    if (bend.flangeLengthMm <= 0.0) {
+        return Fail("The length must be positive");
+    }
+    const auto bent =
+        bend.isHem ? sheetmetal::SheetMetalEngine::AddHem(body.widthMm, body.lengthMm,
+                                                          bend.flangeLengthMm, bend.hemGapMm, body.rule)
+                   : sheetmetal::SheetMetalEngine::AddEdgeFlange(body.widthMm, body.lengthMm, bend,
+                                                                 body.rule);
+    if (!bent) {
+        return Fail(bent.error);
+    }
+    if (SolidCount(bent.value) != 1 || Volume(bent.value) <= Volume(*view.shape) + kTolerance) {
+        return Fail("The bend could not be added to the sheet");
+    }
+    return Done(kernel::TranslateShape(bent.value, body.origin));
+}
+
+// --- Surfaces ---
+
+Outcome Patch(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    std::vector<Shape> boundary;
+    if (!f.targetFaceId.empty()) {
+        const auto* face = FindFace(body, f.targetFaceId);
+        if (!face) {
+            return Fail(FaceMissing(f.targetFaceId));
+        }
+        const auto shape = KernelAdapter::GetFaceSubShape(*body.shape, face->currentIndex);
+        const auto loop = shape ? kernel::OuterBoundary(shape.value) : shape;
+        if (!loop) {
+            return Fail(loop.error);
+        }
+        boundary.push_back(loop.value);
+    }
+    for (const auto& id : f.targetEdgeIds) {
+        const auto it = std::find_if(body.edges->begin(), body.edges->end(),
+                                     [&](const EdgeRef& e) { return e.id == id; });
+        if (it == body.edges->end()) {
+            return Fail("Edge not found: '" + id + "'");
+        }
+        const auto edge = KernelAdapter::GetEdgeSubShape(*body.shape, it->currentIndex);
+        if (!edge) {
+            return Fail(edge.error);
+        }
+        if (f.targetEdgeIds.size() == 1 && !kernel::IsClosedEdge(edge.value)) {
+            return Fail("The edge is not a closed loop. Select a round edge or a face");
+        }
+        boundary.push_back(edge.value);
+    }
+    if (boundary.empty()) {
+        return Fail("Select a face or a closed edge for the patch");
+    }
+    const auto patch = KernelAdapter::BoundaryPatch(boundary);
+    if (patch && Area(patch.value) <= kTolerance) {
+        return Fail("The patch is empty");
+    }
+    return Done(patch);
+}
+
+Outcome LoftSurface(const FeatureNode& f) {
+    const double height = Get(f, param::kHeight, 30.0);
+    if (height <= 0.0) {
+        return Fail("The height must be positive");
+    }
+    Plane3 bottom;
+    bottom.origin = f.origin;
+    Plane3 top = bottom;
+    top.origin.z += height;
+    const auto first = KernelAdapter::MakeCircleFace(Get(f, param::kRadiusBottom, 20.0), bottom);
+    const auto second = KernelAdapter::MakeCircleFace(Get(f, param::kRadiusTop, 12.0), top);
+    if (!first || !second) {
+        return Fail(!first ? first.error : second.error);
+    }
+    return Done(KernelAdapter::LoftedSurface({first.value, second.value}));
+}
+
+Outcome Extend(const FeatureNode& f, const FeatureContext& context) {
+    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
+    if (!target.face) {
+        return Fail(target.error);
+    }
+    const auto face = KernelAdapter::GetFaceSubShape(*target.body.shape, target.face->currentIndex);
+    if (!face) {
+        return Fail(face.error);
+    }
+    return Done(KernelAdapter::ExtendSurface(face.value, Get(f, param::kDistance, 5.0)));
+}
+
+Outcome Trim(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView surface = context.findBody(f.targetBodyId);
+    const BodyView tool = context.findBody(f.toolBodyId);
+    if (!surface.shape || !tool.shape) {
+        return Fail(BodyMissing(!surface.shape ? f.targetBodyId : f.toolBodyId));
+    }
+    if (SolidCount(*surface.shape) > 0) {
+        return Fail("Trim works on surfaces. Select a surface body");
+    }
+    if (SolidCount(*tool.shape) == 0) {
+        return Fail("Trim needs a solid body as the cutting tool");
+    }
+    const auto trimmed = KernelAdapter::TrimSurface(*surface.shape, *tool.shape);
+    if (trimmed) {
+        const double area = Area(trimmed.value);
+        if (area <= kTolerance) {
+            return Fail("The cutting tool covers the whole surface, so nothing would be left");
+        }
+        if (area >= Area(*surface.shape) - kTolerance) {
+            return Fail("The cutting tool does not touch the surface");
+        }
+    }
+    return Done(trimmed);
+}
+
+Outcome Stitch(const FeatureNode& f, const FeatureContext& context) {
+    if (f.toolBodyIds.size() < 2) {
+        return Fail("Stitch needs at least two surface bodies");
+    }
+    std::vector<Shape> faces;
+    for (const auto& id : f.toolBodyIds) {
+        const BodyView body = context.findBody(id);
+        if (!body.shape) {
+            return Fail(BodyMissing(id));
+        }
+        if (SolidCount(*body.shape) > 0) {
+            return Fail("Stitch works on surfaces, and '" + id + "' is a solid");
+        }
+        for (const auto& face : *body.faces) {
+            const auto shape = KernelAdapter::GetFaceSubShape(*body.shape, face.currentIndex);
+            if (!shape) {
+                return Fail(shape.error);
+            }
+            faces.push_back(shape.value);
+        }
+    }
+    const auto stitched = KernelAdapter::StitchSurfaces(faces, 1.0e-3, true);
+    if (!stitched) {
+        return Fail(stitched.error);
+    }
+    if (kernel::CountConnectedParts(stitched.value) != 1) {
+        return Fail("The surfaces do not meet along shared edges, so they cannot be stitched");
+    }
+    return Outcome::Success({stitched.value, f.toolBodyIds, false});
+}
+
+Outcome Thicken(const FeatureNode& f, const FeatureContext& context) {
+    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, false);
+    if (!target.face) {
+        return Fail(target.error);
+    }
+    const auto face = KernelAdapter::GetFaceSubShape(*target.body.shape, target.face->currentIndex);
+    if (!face) {
+        return Fail(face.error);
+    }
+    const auto solid = KernelAdapter::ThickenSurface(face.value, Get(f, param::kThickness, 2.5));
+    if (solid && SolidCount(solid.value) != 1) {
+        return Fail("This face could not be thickened into a solid");
+    }
+    return Done(solid);
+}
+
+template <typename T>
+Outcome WorkFeature(const kernel::Result<T>& resolved) {
+    return resolved ? Outcome::Success({}) : Fail(resolved.error);
+}
+
+} // namespace
+
+Plane3 PlaneOfFace(const kernel::FaceInfo& face) {
+    const Vec3 normal = UnitOr(face.normal, {0, 0, 1});
+    return {face.centroid, normal, AnyPerpendicular(normal)};
+}
+
+bool IsShapeOperation(FeatureType type) {
+    return type >= FeatureType::Hole;
+}
+
+Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& context) {
+    switch (f.type) {
+    case FeatureType::Hole: return Hole(f, context);
+    case FeatureType::Thread: return Thread(f, context);
+    case FeatureType::Rib: return Rib(f, context);
+    case FeatureType::Draft: return Draft(f, context);
+    case FeatureType::Sweep: return Sweep(f);
+    case FeatureType::PatternRectangular: return PatternRectangular(f, context);
+    case FeatureType::PatternCircular: return PatternCircular(f, context);
+    case FeatureType::Mirror: return Mirror(f, context);
+    case FeatureType::WorkPlane: return WorkFeature(WorkPlaneOf(f, context));
+    case FeatureType::WorkAxis: return WorkFeature(WorkAxisOf(f, context));
+    case FeatureType::WorkPoint: return Outcome::Success({});
+    case FeatureType::Fastener: return Fastener(f, context);
+    case FeatureType::Mate:
+    case FeatureType::Joint: return Constrain(f, context);
+    case FeatureType::SheetMetalFace: return SheetMetalFace(f);
+    case FeatureType::SheetMetalFlange:
+    case FeatureType::SheetMetalHem: return SheetMetalBend(f, context);
+    case FeatureType::BoundaryPatch: return Patch(f, context);
+    case FeatureType::LoftSurface: return LoftSurface(f);
+    case FeatureType::ExtendSurface: return Extend(f, context);
+    case FeatureType::TrimSurface: return Trim(f, context);
+    case FeatureType::StitchSurfaces: return Stitch(f, context);
+    case FeatureType::ThickenFace: return Thicken(f, context);
+    default: return Fail("Not a shape operation");
+    }
+}
+
+} // namespace spark3d::document
