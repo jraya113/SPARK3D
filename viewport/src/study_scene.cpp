@@ -300,7 +300,7 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
         vtkNew<vtkCellArray> lines;
         vtkNew<vtkDoubleArray> along;
         for (const auto& line : surface.lines) {
-            lines->InsertNextCell(static_cast<vtkIdType>(line.points.size()));
+            lines->InsertNextCell(static_cast<int>(line.points.size()));
             for (std::size_t i = 0; i < line.points.size(); ++i) {
                 const Vec3& p = line.points[i];
                 lines->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
