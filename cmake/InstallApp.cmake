@@ -24,6 +24,12 @@ else()
     set_target_properties(spark3d_app PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 endif()
 
+# On Windows, libslvs installs its import library but leaves the DLL in its build folder.
+set(SPARK3D_LIBSLVS_DLL_DIR "${SPARK3D_LIBSLVS_INSTALL_DIR}/bin")
+if(SPARK3D_LIBSLVS_DLL)
+    get_filename_component(SPARK3D_LIBSLVS_DLL_DIR "${SPARK3D_LIBSLVS_DLL}" DIRECTORY)
+endif()
+
 install(TARGETS spark3d_app RUNTIME DESTINATION "${SPARK3D_APP_DIR}")
 
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" CONTENT
