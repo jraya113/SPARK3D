@@ -30,6 +30,12 @@ if(TARGET spark3d::sketch)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::sketch)
     target_sources(spark3d_core_tests PRIVATE sketch_tests.cpp)
 endif()
+if(TARGET spark3d::recognition)
+    target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
+    target_include_directories(spark3d_core_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+    target_link_directories(spark3d_core_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
+    target_sources(spark3d_core_tests PRIVATE recognition_tests.cpp)
+endif()
 
 # Copy runtime DLLs on Windows so ctest runs cleanly out of the box.
 if(WIN32)
