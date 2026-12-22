@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -298,7 +299,8 @@ private:
     void ResetPicking();
     /// Opens the panel of a command that makes one type of feature. False for other commands.
     bool RunFeatureCommand(const std::string& id);
-    void CreateFeature(document::FeatureType type, const char* name);
+    /// `values` are parameters to start from.
+    void CreateFeature(document::FeatureType type, const char* name, const std::map<std::string, double>& values = {});
     /// Adds a line to the panel that asks for faces, edges or a body, and lets clicks pick only
     /// those while the panel is open.
     void AddPick(ParameterDialog& dialog, viewport::SelectionKind kind, const QString& label,

@@ -30,13 +30,20 @@ struct FlightSetup {
     std::optional<double> ejectionDelay;
     std::optional<Motor> motor; ///< Of the top stage.
     std::vector<Stage> boosters; ///< From the front to the back.
+    /// For the side boosters and pods, in the order of `RocketDesign::sides`. See `SideMotors`.
+    std::vector<Stage> sides;
 
     /// The motor of a stage, counted from the nose. Nothing when none was chosen.
     [[nodiscard]] const Motor* MotorOf(int stage) const;
     /// The settings of a stage that drops off. `stage` is 1 or more.
     [[nodiscard]] Stage& BoosterOf(int stage);
+    [[nodiscard]] Stage& SideOf(int side);
+    /// Nothing when none was chosen.
+    [[nodiscard]] const Motor* SideMotor(int side) const;
     /// The motors for a rocket with this many stages, or nothing while one is missing.
     [[nodiscard]] std::optional<MotorPlan> Plan(int stages) const;
+    /// The same with the side boosters, which may go without a motor.
+    [[nodiscard]] std::optional<MotorPlan> Plan(const RocketDesign& design) const;
     [[nodiscard]] LaunchConditions Conditions() const;
 };
 

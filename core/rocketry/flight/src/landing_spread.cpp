@@ -51,6 +51,9 @@ void MakeHeavier(RocketDesign& design, double factor) {
     for (auto& item : design.masses) {
         item.mass *= factor;
     }
+    for (auto& side : design.sides) {
+        MakeHeavier(side.design, factor);
+    }
 }
 
 } // namespace
@@ -120,6 +123,11 @@ kernel::Result<LandingSpread> SpreadLandings(const RocketDesign& design, const M
         Strengthen(stronger.top, deviations.Factor(spread.motorImpulse));
         for (auto& booster : stronger.boosters) {
             Strengthen(booster.motor, deviations.Factor(spread.motorImpulse));
+        }
+        for (auto& side : stronger.sides) { // All of a group alike, because the flight has no force from one side
+            if (side.motor) {
+                Strengthen(*side.motor, deviations.Factor(spread.motorImpulse));
+            }
         }
 
         const auto flight = FlyRocket(heavier, stronger, varied);

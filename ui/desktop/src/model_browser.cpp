@@ -164,7 +164,8 @@ QString IconOf(const document::FeatureNode& feature) {
         return assembly::IsJoint(static_cast<document::ConstraintKind>(value)) ? QStringLiteral("joint")
                                                                                : QStringLiteral("constrain");
     }
-    case FeatureType::RocketNose: return QStringLiteral("nose-cone");
+    case FeatureType::RocketNose:
+        return feature.toolBodyId.empty() ? QStringLiteral("nose-cone") : QStringLiteral("side-boosters");
     case FeatureType::RocketTube: return QStringLiteral("body-tube");
     case FeatureType::RocketTransition: return QStringLiteral("rocket-transition");
     case FeatureType::RocketFins: return QStringLiteral("rocket-fins");

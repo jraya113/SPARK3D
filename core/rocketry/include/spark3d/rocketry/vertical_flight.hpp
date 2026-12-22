@@ -25,7 +25,7 @@ struct VerticalFlight {
     double maxSpeed = 0.0;
     double maxMach = 0.0;
     double maxAcceleration = 0.0;
-    double burnTime = 0.0; ///< Until the last motor burns out, from the first ignition.
+    double burnTime = 0.0; ///< Until the motor of the top stage burns out, from the first ignition.
     double apogee = 0.0; ///< Above the launch site.
     double timeToApogee = 0.0;
     /// Body diameters between the centers of gravity and pressure, with the motor full.
@@ -34,11 +34,13 @@ struct VerticalFlight {
     struct Stage {
         StageTimes times;
         double dropHeight = 0.0; ///< Above the launch site. 0 for the top stage.
-        double margin = 0.0;     ///< When the stage has come to the back, in body diameters.
-        /// While the stage is at the back, in pascal.
-        double highestPressure = 0.0;
+        /// When the stage has come to the back, in body diameters. For side boosters, when they have dropped off.
+        double margin = 0.0;
     };
     std::vector<Stage> stages; ///< Counts from the nose.
+    /// In the order of `RocketDesign::sides`. Pods that stay on have no drop height.
+    std::vector<Stage> sides;
+    std::vector<double> highestPressures; ///< In each phase of `StagedRocket`, in pascal.
 
     /// Seconds from burnout to the highest point: the ejection delay to look for.
     [[nodiscard]] double IdealDelay() const { return timeToApogee - burnTime; }

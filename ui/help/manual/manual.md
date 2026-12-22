@@ -1544,7 +1544,8 @@ Every part has a material, which gives its weight. If you have weighed the real 
 **File > Open** also reads designs made in OpenRocket (`.ork`), with their parts, stages, weights, launch site and motors. A message lists what SPARK3D can't take over:
 
 - A stage without a motor stays with the stage next to it. Each stage has one motor, or one group of up to seven equal motors.
-- Pods and side boosters are left out. Fins made of tubes, streamers and rail buttons count with their weight only.
+- Pods and side boosters need a nose cone and at least two of them. Others count with their weight only.
+- Fins made of tubes, streamers and rail buttons count with their weight only.
 - Tilted fins become straight.
 - A motor that is not in the list of SPARK3D has to be chosen again.
 
@@ -1569,6 +1570,14 @@ For a rocket with several stages, turn on **Starts a stage that drops off** for 
 #### Transition {#rocketTransitionButton rocket.transition icon=rocket-transition}
 
 Changes the diameter between two tubes, or narrows the tail as a boattail.
+
+#### Side Boosters {#sideBoostersButton rocket.sides icon=side-boosters}
+
+Starts two to eight equal small rockets around a tube, which burn together with it and can drop off in flight.
+
+The panel makes their nose cones. Then add tubes, fins, a motor mount and a parachute as for any rocket: select a part of one side booster first, and the part appears on all of them. **Tips behind the tube's front** sets how far down they sit. A fin with **Turn by** 0 points away from the rocket.
+
+They drop off after their motors have burnt out. Turn on **Stay on the rocket** for pods that never drop off. Give them their motor in **Rocket Flight**. Without one they stay on.
 
 ### Attach
 
@@ -1608,14 +1617,15 @@ Opens a panel with the weight, the stability and the expected flight. It follows
 
 **Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
 
-A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first.
+A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first. Side boosters are in the same list. All motors of a group are equal. They light with the stage that carries them, or later if you enter a delay.
 
 - **Stability:** how far the pressure point lies behind the balance point, in body diameters. Aim for 1 to 2. Below 0 the rocket tumbles.
+- **Fins flutter at:** the speed at which the weakest fins start to swing by themselves and break. The panel warns above 80 % of it. Thicker, shorter or stiffer fins stand more. It is an estimate from a NASA report for fins that are glued on firmly.
 - **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
 - **Best ejection delay:** the seconds from burnout to the highest point.
 - **Height:** an estimate for a straight flight without wind.
 
-- **Stages:** when and how high each stage drops off, and the stability of what is left. What drops off is not followed to the ground.
+- **Stages:** when and how high each stage drops off, and the stability of what is left. The same goes for side boosters. What drops off is not followed to the ground.
 
 **Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
 
