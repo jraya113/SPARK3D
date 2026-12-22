@@ -8,19 +8,22 @@ Item {
     property string menu: ""      // The open menu on the left
     property string sidePanel: "" // "items", "history" or "appearance"
     readonly property bool sketching: tabletBridge.sketch.open
+    readonly property bool drawing: tabletBridge.sheet.open
+    readonly property bool onPage: sketching || drawing // Instead of the 3D view
+    readonly property bool rightSide: !onPage && !tabletBridge.panelOpen // The panel of a command goes there
     readonly property bool selecting: tabletBridge.selectionKind !== "none"
 
     function openMenu(name) {
         menu = menu === name ? "" : name
     }
-    onSketchingChanged: {
+    onOnPageChanged: {
         menu = ""
         keypad.visible = false
     }
 
-    SparkSketchView {
+    SparkPageView {
         anchors.fill: parent
-        visible: root.sketching
+        visible: root.onPage
         bridge: tabletBridge
     }
 
@@ -52,10 +55,15 @@ Item {
         visible: root.sketching
     }
 
+    DrawingControls {
+        anchors.fill: parent
+        visible: root.drawing
+    }
+
     // --- Top left: the document ---
     Panel {
         id: documentBar
-        visible: !root.sketching
+        visible: !root.onPage
         x: Theme.gap
         y: Theme.gap
         width: fileButton.width + 8
@@ -77,7 +85,7 @@ Item {
     // --- Top right: panels and the way back to the desktop interface ---
     Panel {
         id: panelBar
-        visible: !root.sketching
+        visible: root.rightSide
         anchors.right: parent.right
         anchors.margins: Theme.gap
         y: Theme.gap
@@ -114,7 +122,7 @@ Item {
     }
 
     ItemsPanel {
-        visible: root.sidePanel === "items" && !root.sketching
+        visible: root.sidePanel === "items" && root.rightSide
         anchors.right: parent.right
         anchors.rightMargin: Theme.gap
         anchors.top: panelBar.bottom
@@ -123,7 +131,7 @@ Item {
         anchors.bottomMargin: Theme.gap
     }
     HistoryPanel {
-        visible: root.sidePanel === "history" && !root.sketching
+        visible: root.sidePanel === "history" && root.rightSide
         anchors.right: parent.right
         anchors.rightMargin: Theme.gap
         anchors.top: panelBar.bottom
@@ -137,7 +145,7 @@ Item {
         }
     }
     AppearancePanel {
-        visible: root.sidePanel === "appearance" && !root.sketching
+        visible: root.sidePanel === "appearance" && root.rightSide
         anchors.right: parent.right
         anchors.rightMargin: Theme.gap
         anchors.top: panelBar.bottom
@@ -145,7 +153,7 @@ Item {
     }
 
     OrientationCube {
-        visible: !root.sketching
+        visible: root.rightSide
         anchors.right: parent.right
         anchors.rightMargin: root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
         anchors.top: panelBar.bottom
@@ -155,7 +163,7 @@ Item {
     // --- Left: the main menu ---
     Panel {
         id: mainMenu
-        visible: !root.sketching
+        visible: !root.onPage
         x: Theme.gap
         anchors.top: documentBar.bottom
         anchors.topMargin: Math.max(8, (parent.height - documentBar.height - height) / 2 - Theme.gap)
@@ -178,6 +186,7 @@ Item {
                         { id: "Construct", help: "tablet.construct", label: qsTr("Construct"), icon: "construct", host: true },
                         { id: "Transform", help: "tablet.transform", label: qsTr("Transform"), icon: "transform", host: true },
                         { id: "Tools", help: "tablet.tools", label: qsTr("Tools"), icon: "tools", host: true },
+                        { id: "Drawing", help: "tablet.drawing", label: qsTr("Drawing"), icon: "new-drawing", host: true },
                         { id: "More", help: "tablet.more", label: qsTr("More"), icon: "more", host: true }
                     ]
                     delegate: IconButton {
@@ -187,7 +196,14 @@ Item {
                         icon: modelData.icon
                         active: root.menu === modelData.id
                         helpId: modelData.help
-                        onClicked: root.openMenu(modelData.id)
+                        onClicked: {
+                            if (modelData.id === "Drawing") {
+                                root.menu = ""
+                                tabletBridge.run("tablet.drawing")
+                            } else {
+                                root.openMenu(modelData.id)
+                            }
+                        }
                     }
                 }
                 Rectangle { width: 60; height: 1; color: Theme.line }
@@ -212,7 +228,7 @@ Item {
     // --- Bottom left: the view ---
     Panel {
         id: viewBar
-        visible: !root.sketching
+        visible: !root.onPage
         x: Theme.gap
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Theme.gap
@@ -253,14 +269,14 @@ Item {
 
     SectionPanel {
         id: sectionPanel
-        visible: tabletBridge.section.on && !root.sketching
+        visible: tabletBridge.section.on && !root.onPage
         x: Math.min(viewBar.x + viewBar.width + 8, root.width - width - Theme.gap)
         // Above the view buttons where the screen is too narrow for both
         y: viewBar.x + viewBar.width + 8 + width + Theme.gap > root.width ? viewBar.y - height - 8 : viewBar.y
         onTypeOffset: handles.ask(tabletBridge.handleCount - 1)
     }
     MeasurePanel {
-        visible: tabletBridge.measure.on && !root.sketching
+        visible: tabletBridge.measure.on && !root.onPage
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: documentBar.bottom
         anchors.topMargin: 8
@@ -269,7 +285,7 @@ Item {
     // --- What fits the selection, beside the main menu ---
     CommandList {
         id: selectionList
-        visible: root.selecting && root.menu === "" && !root.sketching && !tabletBridge.panelOpen && !tabletBridge.measure.on
+        visible: root.selecting && root.menu === "" && !root.onPage && !tabletBridge.panelOpen && !tabletBridge.measure.on
         anchors.left: mainMenu.right
         anchors.leftMargin: 8
         anchors.verticalCenter: mainMenu.verticalCenter
@@ -371,7 +387,8 @@ Item {
         opacity: 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: sectionPanel.visible ? root.height - sectionPanel.y + 10 : 24
+        anchors.bottomMargin: sectionPanel.visible ? root.height - sectionPanel.y + 10
+                              : root.drawing && tabletBridge.sheet.sheets.length > 1 ? 76 : 24
         width: Math.min(root.width - 48, message.implicitWidth + 36)
         height: message.height + 22
         radius: 14

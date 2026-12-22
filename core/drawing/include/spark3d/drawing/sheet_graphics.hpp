@@ -32,10 +32,6 @@ struct Stroke {
     Curve curve;
 };
 
-enum class Align { Left,
-                   Center,
-                   Right };
-
 struct Label {
     int owner = 0;
     std::string text;    // UTF-8, one line
@@ -89,12 +85,14 @@ struct DocumentInfo {
 };
 
 inline constexpr double kTextHeight = 3.5;
-inline constexpr double kTitleBlockHeight = 40.0;
 inline constexpr double kFrameMargin = 10.0;
 
 /// `sheet` is an index into drawing.sheets.
 [[nodiscard]] SheetGraphics Compose(const Drawing& drawing, std::size_t sheet, const Model& model, const DocumentInfo& info);
 
+/// The user's own title block of this sheet, or null. A sheet that is too small for it gets the
+/// standard one.
+[[nodiscard]] const OwnTitleBlock* BlockOf(const Sheet& sheet);
 /// Lower left and upper right corner of the title block.
 [[nodiscard]] std::array<Vec2, 2> TitleBlockArea(const Sheet& sheet);
 /// The scale that the title block names: that of the first base view.

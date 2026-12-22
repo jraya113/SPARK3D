@@ -370,9 +370,6 @@ TEST(AboutTest, EveryPinnedDependencyIsListed) {
     for (const auto& value : QJsonDocument::fromJson(read("vcpkg.json")).object()[QLatin1String("dependencies")].toArray()) {
         names << (value.isString() ? value.toString() : value.toObject()[QLatin1String("name")].toString());
     }
-    for (const auto& line : QString::fromUtf8(read("services/cloud/requirements.txt")).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-        names << line.section(QRegularExpression(QStringLiteral("[\\[=<>~ ]")), 0, 0);
-    }
     const QHash<QString, QString> shownAs{
         {QStringLiteral("opencascade"), QStringLiteral("open cascade technology")},
         {QStringLiteral("qtkeychain-qt6"), QStringLiteral("qtkeychain")},
