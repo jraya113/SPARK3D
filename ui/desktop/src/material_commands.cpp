@@ -88,6 +88,7 @@ void DesktopWorkspace::SetMaterial(const materials::Material& material) {
     if (activeDocTab_) {
         UpdateDocumentTitle(); // Not while the window is being built
         RefreshDrawing();
+        RefreshRender();
     }
     emit StatusMessage(tr("Material: %1 (%2 kg/m³), appearance: %3")
                            .arg(activeMaterialName_, NumberText(activeMaterialDensityKgM3_), appearanceCombo_->currentText()));

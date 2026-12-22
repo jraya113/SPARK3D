@@ -190,6 +190,12 @@
         <file>svg/results-mesh.svg</file>
         <file>svg/results-show.svg</file>
         <file>svg/reverse-zoom.svg</file>
+        <file>svg/render-background.svg</file>
+        <file>svg/render-camera.svg</file>
+        <file>svg/render-lighting.svg</file>
+        <file>svg/render-materials.svg</file>
+        <file>svg/render-picture.svg</file>
+        <file>svg/render-surroundings.svg</file>
         <file>svg/revision-table.svg</file>
         <file>svg/revolve.svg</file>
         <file>svg/rib.svg</file>

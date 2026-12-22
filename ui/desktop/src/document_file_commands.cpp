@@ -3,6 +3,7 @@
 #include "file_path.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
+#include "render_settings.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 
@@ -25,6 +26,7 @@ namespace {
 
 constexpr const char* kDrawing = "drawing";
 constexpr const char* kSimulation = "simulation";
+constexpr const char* kRender = "render";
 constexpr const char* kDevice = "device";
 constexpr const char* kCircuit = "circuit";
 constexpr const char* kView = "view";
@@ -41,7 +43,8 @@ QString DocumentFilter() {
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterial_ != savedMaterial_ ||
            activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ || sheetPath_ != savedSheetPath_ ||
-           exploded_.ToText() != savedExploded_ || documentView_ != savedDocumentView_ || SimulationIsModified() || SketchHasChanges();
+           *render_ != *savedRender_ || exploded_.ToText() != savedExploded_ || documentView_ != savedDocumentView_ || SimulationIsModified() ||
+           SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
@@ -53,6 +56,7 @@ void DesktopWorkspace::MarkSaved() {
     savedCircuitSetup_ = circuitSetup_;
     savedDocumentView_ = documentView_;
     savedSheetPath_ = sheetPath_;
+    savedRender_ = render_;
     savedExploded_ = exploded_.ToText();
     UpdateDocumentTitle();
 }
@@ -95,6 +99,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     SetSheet({});
     drawing_.Reset(FreshDrawing());
     static_cast<void>(LoadSimulation({}));
+    ResetRender({});
     device_.reset();
     circuitSetup_.clear();
     viewLock_.reset();
@@ -147,6 +152,10 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     if (auto studies = SaveSimulation(); !studies.empty()) {
         state.properties[kSimulation] = std::move(studies);
     }
+    QStringList left;
+    if (*render_ != RenderSettings{}) {
+        state.properties[kRender] = ToText(*render_, file, &left);
+    }
     if (const QString exploded = exploded_.ToText(); !exploded.isEmpty()) {
         state.properties[kExploded] = exploded.toStdString();
     }
@@ -176,6 +185,12 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     ClearError();
     MarkSaved();
     RefreshDrawing(); // The title block shows the name of the document.
+    if (!left.isEmpty()) {
+        emit StatusMessage(tr("Saved %1. It does not remember these files of the Render tab, because they are in another folder: %2. "
+                              "Put them into the folder of the document and choose them again.")
+                               .arg(file, left.join(QStringLiteral(", "))));
+        return true;
+    }
     emit StatusMessage(sheetPath_.isEmpty() || !sheet.isEmpty()
                            ? tr("Saved %1").arg(file)
                            : tr("Saved %1. It does not remember its spreadsheet, because that is in another folder. "
@@ -235,6 +250,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
     const std::string simulationError = LoadSimulation(property(kSimulation).toStdString());
+    ResetRender(FromText(property(kRender).toStdString(), file).value_or(RenderSettings{}));
     std::string deviceError;
     if (const QString text = property(kDevice); !text.isEmpty()) {
         if (auto saved = electronics::ParseDevice(text.toStdString())) {

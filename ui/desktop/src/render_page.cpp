@@ -1,0 +1,1289 @@
+#include "render_page.hpp"
+
+#include "render_canvas.hpp"
+#include "spark3d/render/shape_mesh.hpp"
+
+#include <QCheckBox>
+#include <QColorDialog>
+#include <QComboBox>
+#include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QImageWriter>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QSlider>
+#include <QSpinBox>
+#include <QStackedWidget>
+#include <QTimer>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <numbers>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+namespace {
+
+constexpr int kLivePasses = 512;
+constexpr int kQuickPasses = 6;
+constexpr double kQuickPixels = 36000.0;
+constexpr int kSettleMs = 250;
+constexpr int kPollMs = 30;
+constexpr int kQuickPollMs = 5;
+constexpr int kThumbnail = 44;
+constexpr int kThumbnailDelayMs = 700;
+constexpr int kPanelWidth = 290;
+constexpr std::size_t kMostUndo = 100;
+constexpr auto kOneChange = std::chrono::milliseconds(1200);
+constexpr int kIdRole = Qt::UserRole;
+
+struct PictureSize {
+    const char* name;
+    int width;
+    int height;
+};
+constexpr std::array<PictureSize, 7> kSizes{{{QT_TRANSLATE_NOOP("spark3d::ui::desktop::RenderPage", "Full HD (1920 × 1080)"), 1920, 1080},
+                                             {QT_TRANSLATE_NOOP("spark3d::ui::desktop::RenderPage", "4K (3840 × 2160)"), 3840, 2160},
+                                             {QT_TRANSLATE_NOOP("spark3d::ui::desktop::RenderPage", "Photo 3:2 (2400 × 1600)"), 2400, 1600},
+                                             {QT_TRANSLATE_NOOP("spark3d::ui::desktop::RenderPage", "Square (1600 × 1600)"), 1600, 1600},
+                                             {QT_TRANSLATE_NOOP("spark3d::ui::desktop::RenderPage", "Upright (1080 × 1920)"), 1080, 1920},
+                                             {QT_TRANSLATE_NOOP("spark3d::ui::desktop::RenderPage", "A4 across, 300 dpi (3508 × 2480)"), 3508, 2480},
+                                             {QT_TRANSLATE_NOOP("spark3d::ui::desktop::RenderPage", "A4 upright, 300 dpi (2480 × 3508)"), 2480, 3508}}};
+constexpr std::array<int, 4> kPasses{32, 128, 512, 2048};
+constexpr std::array<double, 7> kApertures{0.0, 1.4, 2.8, 5.6, 8.0, 16.0, 32.0};
+
+QImage ToImage(const render::Picture& picture, bool transparent) {
+    if (picture.rgba.empty()) {
+        return {};
+    }
+    const QImage view(picture.rgba.data(), picture.width, picture.height, 4 * picture.width, QImage::Format_RGBA8888);
+    return view.convertToFormat(transparent ? QImage::Format_ARGB32 : QImage::Format_RGB32);
+}
+
+QSlider* MakeSlider(QWidget* parent, const char* name, int least, int most) {
+    auto* slider = new QSlider(Qt::Horizontal, parent);
+    slider->setObjectName(QLatin1String(name));
+    slider->setRange(least, most);
+    return slider;
+}
+
+/// A form in its own page.
+QFormLayout* MakeForm(QWidget* page) {
+    auto* form = new QFormLayout(page);
+    form->setContentsMargins(0, 0, 0, 0);
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    return form;
+}
+
+QLabel* MakeNote(QWidget* parent, const QString& text) {
+    auto* note = new QLabel(text, parent);
+    note->setWordWrap(true);
+    note->setOpenExternalLinks(true);
+    return note;
+}
+
+void Choose(QComboBox* box, const QVariant& data) {
+    box->setCurrentIndex(std::max(0, box->findData(data)));
+}
+
+/// Pictures of balls made of each material. They are the same in every document.
+std::map<QString, QImage>& Thumbnails() {
+    static std::map<QString, QImage> pictures;
+    return pictures;
+}
+
+/// A ball for the thumbnails.
+std::shared_ptr<const render::Mesh> Ball() {
+    auto mesh = std::make_shared<render::Mesh>();
+    constexpr int kAround = 48;
+    constexpr int kDown = 24;
+    constexpr float kPi = 3.14159265F;
+    for (int j = 0; j <= kDown; ++j) {
+        for (int i = 0; i <= kAround; ++i) {
+            const float phi = 2.0F * kPi * static_cast<float>(i) / static_cast<float>(kAround);
+            const float theta = kPi * static_cast<float>(j) / static_cast<float>(kDown);
+            const render::Vec3f n{std::sin(theta) * std::cos(phi), std::sin(theta) * std::sin(phi), std::cos(theta)};
+            mesh->positions.push_back(n * 10.0F);
+            mesh->normals.push_back(n);
+        }
+    }
+    for (int j = 0; j < kDown; ++j) {
+        for (int i = 0; i < kAround; ++i) {
+            const auto a = static_cast<std::uint32_t>(j * (kAround + 1) + i);
+            const auto b = a + static_cast<std::uint32_t>(kAround) + 1U;
+            mesh->triangles.push_back({a, b, a + 1U});
+            mesh->triangles.push_back({a + 1U, b, b + 1U});
+        }
+    }
+    return mesh;
+}
+
+} // namespace
+
+RenderPage::RenderPage(const document::ICommandSession& session, QWidget* parent) : QWidget(parent), session_(session) {
+    setObjectName(QStringLiteral("renderPage"));
+    auto* row = new QHBoxLayout(this);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(0);
+
+    auto* left = new QVBoxLayout;
+    left->setSpacing(0);
+    canvas_ = new RenderCanvas(this);
+    left->addWidget(canvas_, 1);
+    progressLabel_ = new QLabel(this);
+    progressLabel_->setObjectName(QStringLiteral("renderProgress"));
+    progressLabel_->setContentsMargins(8, 3, 8, 3);
+    left->addWidget(progressLabel_);
+    row->addLayout(left, 1);
+
+    auto* side = new QWidget(this);
+    side->setObjectName(QStringLiteral("renderPanels"));
+    side->setFixedWidth(kPanelWidth);
+    auto* column = new QVBoxLayout(side);
+    column->setContentsMargins(10, 8, 10, 8);
+    panelTitle_ = new QLabel(side);
+    panelTitle_->setObjectName(QStringLiteral("renderPanelTitle"));
+    QFont bold = panelTitle_->font();
+    bold.setBold(true);
+    panelTitle_->setFont(bold);
+    column->addWidget(panelTitle_);
+    panels_ = new QStackedWidget(side);
+    for (auto* panel : {BuildMaterials(), BuildLighting(), BuildBackground(), BuildCamera(), BuildPicture()}) {
+        panels_->addWidget(panel);
+    }
+    column->addWidget(panels_, 1);
+    row->addWidget(side);
+
+    poll_ = new QTimer(this);
+    poll_->setInterval(kPollMs);
+    connect(poll_, &QTimer::timeout, this, &RenderPage::Poll);
+    settle_ = new QTimer(this);
+    settle_->setSingleShot(true);
+    settle_->setInterval(kSettleMs);
+    connect(settle_, &QTimer::timeout, this, [this]() { Restart(false, false); });
+    connect(canvas_, &RenderCanvas::CameraChanged, this, [this]() {
+        // Lights that follow the camera change the scene, too.
+        Restart(settings_.lightsFollowCamera, true);
+        settle_->start();
+        const bool wasFilling = std::exchange(filling_, true);
+        viewAngle_->setValue(canvas_->Camera().viewAngle);
+        parallel_->setChecked(canvas_->Camera().parallelProjection);
+        filling_ = wasFilling;
+    });
+    connect(canvas_, &RenderCanvas::Resized, this, [this]() {
+        Restart(false, true);
+        settle_->start();
+    });
+    connect(canvas_, &RenderCanvas::Clicked, this, &RenderPage::OnClicked);
+
+    ShowPanel(Panel::Materials);
+    ShowSettings();
+}
+
+RenderPage::~RenderPage() {
+    stopThumbnails_ = true;
+    if (thumbnails_.joinable()) {
+        thumbnails_.join();
+    }
+    WaitForSnapshot();
+    if (writing_.valid()) {
+        writing_.wait();
+    }
+}
+
+// --- The panels ---
+
+QWidget* RenderPage::BuildMaterials() {
+    auto* page = new QWidget(this);
+    auto* column = new QVBoxLayout(page);
+    column->setContentsMargins(0, 0, 0, 0);
+    selectionLabel_ = new QLabel(page);
+    selectionLabel_->setObjectName(QStringLiteral("renderSelection"));
+    selectionLabel_->setWordWrap(true);
+    column->addWidget(selectionLabel_);
+    singleFaces_ = new QCheckBox(tr("Click selects single faces"), page);
+    singleFaces_->setObjectName(QStringLiteral("renderSingleFaces"));
+    column->addWidget(singleFaces_);
+    search_ = new QLineEdit(page);
+    search_->setObjectName(QStringLiteral("renderMaterialSearch"));
+    search_->setPlaceholderText(tr("Search materials"));
+    search_->setClearButtonEnabled(true);
+    column->addWidget(search_);
+    group_ = new QComboBox(page);
+    group_->setObjectName(QStringLiteral("renderMaterialGroup"));
+    group_->addItem(tr("All groups"));
+    for (const auto& material : render::MaterialLibrary()) {
+        const QString name = QString::fromStdString(material.group);
+        if (group_->findText(name) < 0) {
+            group_->addItem(name);
+        }
+    }
+    column->addWidget(group_);
+    materials_ = new QListWidget(page);
+    materials_->setObjectName(QStringLiteral("renderMaterials"));
+    materials_->setIconSize({kThumbnail, kThumbnail});
+    materials_->setUniformItemSizes(true);
+    column->addWidget(materials_, 1);
+
+    auto* folder = new QPushButton(tr("Add Material Folder..."), page);
+    folder->setObjectName(QStringLiteral("renderAddFolder"));
+    column->addWidget(folder);
+    auto* form = new QFormLayout;
+    pictureWidth_ = new QDoubleSpinBox(page);
+    pictureWidth_->setObjectName(QStringLiteral("renderPictureWidth"));
+    pictureWidth_->setRange(1.0, 100000.0);
+    pictureWidth_->setDecimals(1);
+    pictureWidth_->setSuffix(tr(" mm"));
+    form->addRow(tr("Picture width:"), pictureWidth_);
+    column->addLayout(form);
+    column->addWidget(MakeNote(page, tr("Free material folders: <a href=\"https://ambientcg.com\">ambientCG</a>, "
+                                        "<a href=\"https://polyhaven.com/textures\">Poly Haven</a>")));
+
+    connect(search_, &QLineEdit::textChanged, this, [this]() { FillMaterialList(); });
+    connect(group_, &QComboBox::currentIndexChanged, this, [this]() { FillMaterialList(); });
+    connect(materials_, &QListWidget::itemClicked, this, [this](const QListWidgetItem* item) {
+        ApplyMaterial(item->data(kIdRole).toString().toStdString());
+    });
+    connect(singleFaces_, &QCheckBox::toggled, this, [this]() { Select(selectedBody_, {}); });
+    connect(folder, &QPushButton::clicked, this, [this]() {
+        const QString chosen = QFileDialog::getExistingDirectory(this, tr("Folder with Pictures of a Material"));
+        if (!chosen.isEmpty()) {
+            UseMaterialFolder(chosen);
+        }
+    });
+    connect(pictureWidth_, &QDoubleSpinBox::valueChanged, this, [this](double value) {
+        const std::string id = MaterialOfSelection();
+        if (id.starts_with(kFolderMaterial)) {
+            Set(QStringLiteral("pictureWidth"), [&](RenderSettings& s) { s.folderSizes[id] = value; });
+        }
+    });
+    return page;
+}
+
+QWidget* RenderPage::BuildLighting() {
+    auto* page = new QWidget(this);
+    auto* form = MakeForm(page);
+    lighting_ = new QComboBox(page);
+    lighting_->setObjectName(QStringLiteral("renderLighting"));
+    for (const auto& [name, setup] : {std::pair{tr("Soft studio"), render::Lighting::SoftStudio},
+                                      std::pair{tr("Light tent"), render::Lighting::ProductTent},
+                                      std::pair{tr("Dark studio"), render::Lighting::DarkStudio},
+                                      std::pair{tr("Warm room"), render::Lighting::WarmRoom},
+                                      std::pair{tr("Sun and sky"), render::Lighting::SunAndSky},
+                                      std::pair{tr("Overcast"), render::Lighting::Overcast},
+                                      std::pair{tr("Photo of surroundings"), render::Lighting::Photo}}) {
+        lighting_->addItem(name, static_cast<int>(setup));
+    }
+    form->addRow(tr("Light:"), lighting_);
+    photoLabel_ = new QLabel(page);
+    photoLabel_->setObjectName(QStringLiteral("renderPhotoName"));
+    photoLabel_->setWordWrap(true);
+    form->addRow(tr("Photo:"), photoLabel_);
+    turn_ = MakeSlider(page, "renderLightTurn", -180, 180);
+    form->addRow(tr("Turn:"), turn_);
+    brightness_ = MakeSlider(page, "renderBrightness", -30, 30);
+    form->addRow(tr("Brightness:"), brightness_);
+    sunHeight_ = MakeSlider(page, "renderSunHeight", 2, 90);
+    form->addRow(tr("Sun height:"), sunHeight_);
+    follow_ = new QCheckBox(tr("Lights follow the camera"), page);
+    follow_->setObjectName(QStringLiteral("renderLightsFollow"));
+    form->addRow(follow_);
+    form->addRow(MakeNote(page, tr("Free photos of surroundings, as HDR files: <a href=\"https://polyhaven.com/hdris\">Poly Haven</a>, "
+                                   "<a href=\"https://ambientcg.com\">ambientCG</a>")));
+
+    connect(lighting_, &QComboBox::currentIndexChanged, this, [this]() {
+        if (filling_) {
+            return;
+        }
+        const auto chosen = static_cast<render::Lighting>(lighting_->currentData().toInt());
+        if (chosen == render::Lighting::Photo && settings_.photo.isEmpty()) {
+            OpenPhoto();
+            ShowSettings(); // Goes back when no file was chosen.
+            return;
+        }
+        Set(QStringLiteral("lighting"), [chosen](RenderSettings& s) {
+            s.lighting = chosen;
+            // A studio is built around the camera. The sun and a photo stay where they are.
+            s.lightsFollowCamera = chosen != render::Lighting::Photo && chosen != render::Lighting::SunAndSky;
+        });
+    });
+    connect(turn_, &QSlider::valueChanged, this,
+            [this](int value) { Set(QStringLiteral("turn"), [value](RenderSettings& s) { s.lightTurn = value; }); });
+    connect(brightness_, &QSlider::valueChanged, this,
+            [this](int value) { Set(QStringLiteral("brightness"), [value](RenderSettings& s) { s.brightness = 0.1 * value; }); });
+    connect(sunHeight_, &QSlider::valueChanged, this,
+            [this](int value) { Set(QStringLiteral("sunHeight"), [value](RenderSettings& s) { s.sunHeight = value; }); });
+    connect(follow_, &QCheckBox::toggled, this,
+            [this](bool on) { Set(QStringLiteral("follow"), [on](RenderSettings& s) { s.lightsFollowCamera = on; }); });
+    return page;
+}
+
+QWidget* RenderPage::BuildBackground() {
+    auto* page = new QWidget(this);
+    auto* form = MakeForm(page);
+    ground_ = new QComboBox(page);
+    ground_->setObjectName(QStringLiteral("renderGround"));
+    ground_->addItem(tr("Floor"), static_cast<int>(render::Ground::Surface));
+    ground_->addItem(tr("Shadow only"), static_cast<int>(render::Ground::Shadow));
+    ground_->addItem(tr("None"), static_cast<int>(render::Ground::None));
+    form->addRow(tr("Ground:"), ground_);
+    groundMaterial_ = new QComboBox(page);
+    groundMaterial_->setObjectName(QStringLiteral("renderGroundMaterial"));
+    for (const auto& material : render::MaterialLibrary()) {
+        if (material.transmission <= 0.0F) {
+            groundMaterial_->addItem(QString::fromStdString(material.name), QString::fromStdString(material.id));
+        }
+    }
+    form->addRow(tr("Floor material:"), groundMaterial_);
+    backdrop_ = new QComboBox(page);
+    backdrop_->setObjectName(QStringLiteral("renderBackdrop"));
+    backdrop_->addItem(tr("Colors"), static_cast<int>(render::Backdrop::Color));
+    backdrop_->addItem(tr("Surroundings"), static_cast<int>(render::Backdrop::Surroundings));
+    backdrop_->addItem(tr("Transparent"), static_cast<int>(render::Backdrop::Transparent));
+    form->addRow(tr("Background:"), backdrop_);
+    const auto color = [this, page](const char* name, QColor RenderSettings::*member) {
+        auto* button = new QPushButton(page);
+        button->setObjectName(QLatin1String(name));
+        connect(button, &QPushButton::clicked, this, [this, member]() {
+            const QColor chosen = QColorDialog::getColor(settings_.*member, this, tr("Background Color"));
+            if (chosen.isValid()) {
+                Set(QString(), [&](RenderSettings& s) { s.*member = chosen; });
+            }
+        });
+        return button;
+    };
+    topColor_ = color("renderTopColor", &RenderSettings::backdropTop);
+    form->addRow(tr("Top color:"), topColor_);
+    bottomColor_ = color("renderBottomColor", &RenderSettings::backdropBottom);
+    form->addRow(tr("Bottom color:"), bottomColor_);
+
+    connect(ground_, &QComboBox::currentIndexChanged, this, [this]() {
+        Set(QStringLiteral("ground"), [this](RenderSettings& s) { s.ground = static_cast<render::Ground>(ground_->currentData().toInt()); });
+    });
+    connect(groundMaterial_, &QComboBox::currentIndexChanged, this, [this]() {
+        Set(QStringLiteral("groundMaterial"), [this](RenderSettings& s) { s.groundMaterial = groundMaterial_->currentData().toString().toStdString(); });
+    });
+    connect(backdrop_, &QComboBox::currentIndexChanged, this, [this]() {
+        Set(QStringLiteral("backdrop"), [this](RenderSettings& s) {
+            s.backdrop = static_cast<render::Backdrop>(backdrop_->currentData().toInt());
+            if (s.backdrop != render::Backdrop::Color && s.ground == render::Ground::Surface) {
+                s.ground = render::Ground::Shadow; // A floor would hide most of it.
+            }
+        });
+    });
+    return page;
+}
+
+QWidget* RenderPage::BuildCamera() {
+    auto* page = new QWidget(this);
+    auto* form = MakeForm(page);
+    viewAngle_ = new QDoubleSpinBox(page);
+    viewAngle_->setObjectName(QStringLiteral("renderViewAngle"));
+    viewAngle_->setRange(5.0, 100.0);
+    viewAngle_->setDecimals(0);
+    viewAngle_->setSuffix(tr("°"));
+    form->addRow(tr("View angle:"), viewAngle_);
+    parallel_ = new QCheckBox(tr("Without perspective"), page);
+    parallel_->setObjectName(QStringLiteral("renderParallel"));
+    form->addRow(parallel_);
+    aperture_ = new QComboBox(page);
+    aperture_->setObjectName(QStringLiteral("renderAperture"));
+    for (const double number : kApertures) {
+        aperture_->addItem(number == 0.0 ? tr("Off, all sharp") : tr("f/%1").arg(number), number);
+    }
+    form->addRow(tr("Depth blur:"), aperture_);
+    exposure_ = MakeSlider(page, "renderExposure", -30, 30);
+    form->addRow(tr("Exposure:"), exposure_);
+    tone_ = new QComboBox(page);
+    tone_->setObjectName(QStringLiteral("renderTone"));
+    tone_->addItem(tr("Natural colors"), static_cast<int>(render::Tone::Natural));
+    tone_->addItem(tr("Film, more contrast"), static_cast<int>(render::Tone::Film));
+    tone_->addItem(tr("Unchanged"), static_cast<int>(render::Tone::Straight));
+    form->addRow(tr("Colors:"), tone_);
+    edges_ = new QDoubleSpinBox(page);
+    edges_->setObjectName(QStringLiteral("renderEdgeRadius"));
+    edges_->setRange(-0.05, 100.0);
+    edges_->setDecimals(2);
+    edges_->setSingleStep(0.05);
+    edges_->setSuffix(tr(" mm"));
+    edges_->setSpecialValueText(tr("Automatic"));
+    form->addRow(tr("Round edges:"), edges_);
+    form->addRow(MakeNote(page, tr("The camera focuses on the point that it turns around. Real edges are never perfectly sharp, "
+                                   "so slightly rounded ones look real. The model does not change.")));
+
+    connect(viewAngle_, &QDoubleSpinBox::valueChanged, this, [this](double value) {
+        if (!filling_) {
+            // The model keeps its size in the picture.
+            auto camera = canvas_->Camera();
+            const double factor = std::tan(0.5 * camera.viewAngle * std::numbers::pi / 180.0) / std::tan(0.5 * value * std::numbers::pi / 180.0);
+            for (std::size_t i = 0; i < 3; ++i) {
+                camera.position[i] = camera.focalPoint[i] + factor * (camera.position[i] - camera.focalPoint[i]);
+            }
+            camera.viewAngle = value;
+            canvas_->SetCamera(camera);
+        }
+    });
+    connect(parallel_, &QCheckBox::toggled, this, [this](bool on) {
+        if (!filling_) {
+            auto camera = canvas_->Camera();
+            const double distance = std::hypot(camera.position[0] - camera.focalPoint[0], camera.position[1] - camera.focalPoint[1],
+                                               camera.position[2] - camera.focalPoint[2]);
+            camera.parallelScale = distance * std::tan(0.5 * camera.viewAngle * std::numbers::pi / 180.0);
+            camera.parallelProjection = on;
+            canvas_->SetCamera(camera);
+        }
+    });
+    connect(aperture_, &QComboBox::currentIndexChanged, this,
+            [this]() { Set(QStringLiteral("aperture"), [this](RenderSettings& s) { s.aperture = aperture_->currentData().toDouble(); }); });
+    connect(exposure_, &QSlider::valueChanged, this, [this](int value) {
+        Set(QStringLiteral("exposure"), [value](RenderSettings& s) { s.tone.exposure = 0.1F * static_cast<float>(value); });
+    });
+    connect(tone_, &QComboBox::currentIndexChanged, this, [this]() {
+        Set(QStringLiteral("tone"), [this](RenderSettings& s) { s.tone.tone = static_cast<render::Tone>(tone_->currentData().toInt()); });
+    });
+    connect(edges_, &QDoubleSpinBox::valueChanged, this,
+            [this](double value) { Set(QStringLiteral("edges"), [value](RenderSettings& s) { s.edgeRadius = value < -0.001 ? -1.0 : value; }); });
+    return page;
+}
+
+QWidget* RenderPage::BuildPicture() {
+    auto* page = new QWidget(this);
+    auto* form = MakeForm(page);
+    size_ = new QComboBox(page);
+    size_->setObjectName(QStringLiteral("renderSize"));
+    for (const auto& size : kSizes) {
+        size_->addItem(tr(size.name), QSize(size.width, size.height));
+    }
+    size_->addItem(tr("Own size"));
+    form->addRow(tr("Size:"), size_);
+    const auto pixels = [page](const char* name) {
+        auto* box = new QSpinBox(page);
+        box->setObjectName(QLatin1String(name));
+        box->setRange(16, 16384);
+        box->setSuffix(QStringLiteral(" px"));
+        box->setKeyboardTracking(false);
+        return box;
+    };
+    width_ = pixels("renderWidth");
+    form->addRow(tr("Width:"), width_);
+    height_ = pixels("renderHeight");
+    form->addRow(tr("Height:"), height_);
+    quality_ = new QComboBox(page);
+    quality_->setObjectName(QStringLiteral("renderQuality"));
+    const std::array<QString, 4> names{tr("Draft"), tr("Good"), tr("High"), tr("Best, slow")};
+    for (std::size_t i = 0; i < kPasses.size(); ++i) {
+        quality_->addItem(tr("%1 (%2 passes)").arg(names[i]).arg(kPasses[i]), kPasses[i]);
+    }
+    form->addRow(tr("Quality:"), quality_);
+    smooth_ = new QCheckBox(tr("Remove grain"), page);
+    smooth_->setObjectName(QStringLiteral("renderSmooth"));
+    form->addRow(smooth_);
+    save_ = new QPushButton(tr("Save Picture..."), page);
+    save_->setObjectName(QStringLiteral("renderSave"));
+    form->addRow(save_);
+    saveProgress_ = new QProgressBar(page);
+    saveProgress_->setObjectName(QStringLiteral("renderSaveProgress"));
+    saveProgress_->hide();
+    form->addRow(saveProgress_);
+    cancel_ = new QPushButton(tr("Cancel"), page);
+    cancel_->setObjectName(QStringLiteral("renderCancel"));
+    cancel_->hide();
+    form->addRow(cancel_);
+
+    connect(size_, &QComboBox::currentIndexChanged, this, [this]() {
+        const QSize size = size_->currentData().toSize();
+        if (size.isValid() && !size.isEmpty()) {
+            Set(QStringLiteral("size"), [size](RenderSettings& s) {
+                s.width = size.width();
+                s.height = size.height();
+            });
+        }
+    });
+    connect(width_, &QSpinBox::valueChanged, this, [this](int value) { Set(QStringLiteral("width"), [value](RenderSettings& s) { s.width = value; }); });
+    connect(height_, &QSpinBox::valueChanged, this, [this](int value) { Set(QStringLiteral("height"), [value](RenderSettings& s) { s.height = value; }); });
+    connect(quality_, &QComboBox::currentIndexChanged, this,
+            [this]() { Set(QStringLiteral("quality"), [this](RenderSettings& s) { s.passes = quality_->currentData().toInt(); }); });
+    connect(smooth_, &QCheckBox::toggled, this,
+            [this](bool on) { Set(QStringLiteral("smooth"), [on](RenderSettings& s) { s.tone.smooth = on; }); });
+    connect(save_, &QPushButton::clicked, this, [this]() {
+        if (bodies_.empty()) {
+            emit Refused(tr("There is no body to render yet."));
+            return;
+        }
+        const bool transparent = settings_.backdrop == render::Backdrop::Transparent;
+        QFileDialog dialog(this, tr("Save Picture"), QString(),
+                           transparent ? tr("PNG picture (*.png)") : tr("PNG picture (*.png);;JPG picture (*.jpg)"));
+        dialog.setAcceptMode(QFileDialog::AcceptSave);
+        dialog.setDefaultSuffix(QStringLiteral("png"));
+        connect(&dialog, &QFileDialog::filterSelected, &dialog, [&dialog](const QString& filter) {
+            dialog.setDefaultSuffix(filter.contains(QLatin1String("*.jpg")) ? QStringLiteral("jpg") : QStringLiteral("png"));
+        });
+        if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty()) {
+            SavePicture(dialog.selectedFiles().front());
+        }
+    });
+    connect(cancel_, &QPushButton::clicked, this, &RenderPage::CancelSaving);
+    return page;
+}
+
+void RenderPage::ShowPanel(Panel panel) {
+    const std::array<QString, 5> titles{tr("Materials"), tr("Lighting"), tr("Background"), tr("Camera"), tr("Picture")};
+    panels_->setCurrentIndex(static_cast<int>(panel));
+    panelTitle_->setText(titles[static_cast<std::size_t>(panel)]);
+}
+
+void RenderPage::FillMaterialList() {
+    const bool wasFilling = std::exchange(filling_, true);
+    materials_->clear();
+    const QString wanted = search_->text().trimmed();
+    const std::string current = MaterialOfSelection();
+    const auto add = [&](const QString& id, const QString& name) {
+        auto* item = new QListWidgetItem(name, materials_);
+        item->setData(kIdRole, id);
+        item->setSizeHint({0, kThumbnail + 6});
+        QPixmap empty(kThumbnail, kThumbnail);
+        empty.fill(Qt::transparent);
+        const auto picture = Thumbnails().find(id);
+        item->setIcon(picture == Thumbnails().end() ? QIcon(empty) : QIcon(QPixmap::fromImage(picture->second)));
+        if (id.toStdString() == current) {
+            materials_->setCurrentItem(item);
+        }
+    };
+    if (wanted.isEmpty() && group_->currentIndex() == 0) {
+        add({}, tr("As in the model"));
+        for (const auto& [id, material] : folders_) {
+            add(QString::fromStdString(id), QString::fromStdString(material.name));
+        }
+    }
+    for (const auto& material : render::MaterialLibrary()) {
+        const QString name = QString::fromStdString(material.name);
+        const QString group = QString::fromStdString(material.group);
+        if ((group_->currentIndex() == 0 || group == group_->currentText()) &&
+            (wanted.isEmpty() || name.contains(wanted, Qt::CaseInsensitive) || group.contains(wanted, Qt::CaseInsensitive))) {
+            add(QString::fromStdString(material.id), name);
+        }
+    }
+    filling_ = wasFilling;
+}
+
+void RenderPage::ShowSettings() {
+    filling_ = true;
+    const auto& s = settings_;
+    Choose(lighting_, static_cast<int>(s.lighting));
+    photoLabel_->setText(s.photo.isEmpty() ? tr("None. Click Open Surroundings.") : QFileInfo(s.photo).fileName());
+    turn_->setValue(static_cast<int>(std::lround(s.lightTurn)));
+    brightness_->setValue(static_cast<int>(std::lround(10.0 * s.brightness)));
+    sunHeight_->setValue(static_cast<int>(std::lround(s.sunHeight)));
+    sunHeight_->setEnabled(s.lighting == render::Lighting::SunAndSky);
+    follow_->setChecked(s.lightsFollowCamera);
+    Choose(ground_, static_cast<int>(s.ground));
+    Choose(groundMaterial_, QString::fromStdString(s.groundMaterial));
+    groundMaterial_->setEnabled(s.ground == render::Ground::Surface);
+    Choose(backdrop_, static_cast<int>(s.backdrop));
+    for (const auto& [button, color] : {std::pair{topColor_, s.backdropTop}, std::pair{bottomColor_, s.backdropBottom}}) {
+        QPixmap patch(32, 14);
+        patch.fill(color);
+        button->setIcon(QIcon(patch));
+        button->setIconSize(patch.size());
+        button->setText(color.name());
+        button->setEnabled(s.backdrop == render::Backdrop::Color);
+    }
+    viewAngle_->setValue(canvas_->Camera().viewAngle);
+    parallel_->setChecked(canvas_->Camera().parallelProjection);
+    Choose(aperture_, s.aperture);
+    exposure_->setValue(static_cast<int>(std::lround(10.0F * s.tone.exposure)));
+    Choose(tone_, static_cast<int>(s.tone.tone));
+    edges_->setValue(s.edgeRadius < 0.0 ? edges_->minimum() : s.edgeRadius);
+    const auto known = std::find_if(kSizes.begin(), kSizes.end(), [&s](const PictureSize& size) { return size.width == s.width && size.height == s.height; });
+    size_->setCurrentIndex(static_cast<int>(known - kSizes.begin()));
+    width_->setValue(s.width);
+    height_->setValue(s.height);
+    Choose(quality_, s.passes);
+    smooth_->setChecked(s.tone.smooth);
+    canvas_->SetAspect(static_cast<double>(s.width) / s.height);
+
+    selectionLabel_->setText(tr("Material of: %1").arg(NameOfSelection()));
+    const std::string material = MaterialOfSelection();
+    pictureWidth_->setEnabled(material.starts_with(kFolderMaterial));
+    const auto size = s.folderSizes.find(material);
+    pictureWidth_->setValue(size == s.folderSizes.end() ? 100.0 : size->second);
+    for (int i = 0; i < materials_->count(); ++i) {
+        if (materials_->item(i)->data(kIdRole).toString().toStdString() == material) {
+            materials_->setCurrentRow(i);
+        }
+    }
+    filling_ = false;
+}
+
+template <typename Edit>
+void RenderPage::Set(const QString& kind, const Edit& edit) {
+    if (filling_) {
+        return;
+    }
+    RenderSettings changed = settings_;
+    edit(changed);
+    Change(changed, kind);
+}
+
+// --- Settings ---
+
+void RenderPage::Reset(const RenderSettings& settings) {
+    CancelSaving();
+    settings_ = settings;
+    undo_.clear();
+    redo_.clear();
+    lastKind_.clear();
+    folders_.clear();
+    missing_.clear();
+    selectedBody_.clear();
+    selectedFace_.clear();
+    framed_ = false;
+    ShowSettings();
+    FillMaterialList();
+    Restart(true, false);
+}
+
+void RenderPage::Change(const RenderSettings& settings, const QString& kind) {
+    if (settings == settings_) {
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (kind.isEmpty() || kind != lastKind_ || now - lastChange_ > kOneChange || undo_.empty()) {
+        undo_.push_back(settings_);
+        if (undo_.size() > kMostUndo) {
+            undo_.erase(undo_.begin());
+        }
+    }
+    lastKind_ = kind;
+    lastChange_ = now;
+    redo_.clear();
+    RenderSettings before = std::exchange(settings_, settings);
+    ShowSettings();
+    // Another tone, size or quality needs no new light.
+    before.tone = settings_.tone;
+    before.width = settings_.width;
+    before.height = settings_.height;
+    before.passes = settings_.passes;
+    if (before != settings_) {
+        Restart(true, false);
+    } else {
+        nextSnapshot_ = std::min(nextSnapshot_, std::max(1, renderer_.PassesDone()));
+        passesShown_ = 0; // Shows the picture again, with the new tone
+    }
+    emit SettingsChanged();
+}
+
+bool RenderPage::Undo() {
+    if (undo_.empty()) {
+        return false;
+    }
+    redo_.push_back(settings_);
+    settings_ = undo_.back();
+    undo_.pop_back();
+    lastKind_.clear();
+    ShowSettings();
+    Restart(true, false);
+    emit SettingsChanged();
+    return true;
+}
+
+bool RenderPage::Redo() {
+    if (redo_.empty()) {
+        return false;
+    }
+    undo_.push_back(settings_);
+    settings_ = redo_.back();
+    redo_.pop_back();
+    lastKind_.clear();
+    ShowSettings();
+    Restart(true, false);
+    emit SettingsChanged();
+    return true;
+}
+
+void RenderPage::OpenPhoto() {
+    const QString file = QFileDialog::getOpenFileName(this, tr("Open Surroundings"), QString(), tr("Photos of all directions (*.hdr)"));
+    if (!file.isEmpty()) {
+        UsePhoto(file);
+    }
+}
+
+bool RenderPage::UsePhoto(const QString& file) {
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    auto photo = LoadSurroundings(file);
+    QGuiApplication::restoreOverrideCursor();
+    if (!photo) {
+        emit Refused(tr("%1 cannot be used. %2.").arg(QFileInfo(file).fileName(), QString::fromStdString(photo.error)));
+        return false;
+    }
+    photo_ = std::move(photo.value);
+    photoFile_ = file;
+    RenderSettings changed = settings_;
+    changed.photo = file;
+    changed.lighting = render::Lighting::Photo;
+    changed.lightsFollowCamera = false;
+    Change(changed, {});
+    emit Message(tr("%1 lights the model now. To see it behind the model, set Background to Surroundings.").arg(QFileInfo(file).fileName()));
+    return true;
+}
+
+bool RenderPage::UseMaterialFolder(const QString& folder) {
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    auto material = LoadMaterialFolder(folder);
+    QGuiApplication::restoreOverrideCursor();
+    if (!material) {
+        emit Refused(QString::fromStdString(material.error) + QLatin1Char('.'));
+        return false;
+    }
+    const std::string id = material.value.id;
+    folders_[id] = std::move(material.value);
+    missing_.erase(id);
+    search_->clear();
+    group_->setCurrentIndex(0);
+    ApplyMaterial(id);
+    FillMaterialList();
+    StartThumbnails();
+    return true;
+}
+
+render::Material RenderPage::MaterialOf(const std::string& id) {
+    if (id.empty()) {
+        return MaterialOfAppearance(appearance_);
+    }
+    if (!id.starts_with(kFolderMaterial)) {
+        const auto* known = render::FindMaterial(id);
+        return known ? *known : MaterialOfAppearance(appearance_);
+    }
+    if (!folders_.contains(id) && !missing_.contains(id)) {
+        auto loaded = LoadMaterialFolder(QString::fromStdString(id.substr(std::string_view(kFolderMaterial).size())));
+        if (loaded) {
+            folders_[id] = std::move(loaded.value);
+            FillMaterialList();
+        } else {
+            missing_.insert(id);
+            emit Refused(QString::fromStdString(loaded.error) + QLatin1Char('.'));
+        }
+    }
+    const auto found = folders_.find(id);
+    if (found == folders_.end()) {
+        return MaterialOfAppearance(appearance_);
+    }
+    render::Material material = found->second;
+    const auto size = settings_.folderSizes.find(id);
+    material.imageSize = size == settings_.folderSizes.end() ? 100.0F : static_cast<float>(size->second);
+    return material;
+}
+
+// --- The model ---
+
+void RenderPage::SyncDocument(const std::string& appearanceId) {
+    std::vector<Body> bodies;
+    bool changed = appearanceId != appearance_;
+    appearance_ = appearanceId;
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    for (const auto& summary : session_.ListBodies()) {
+        const auto shape = session_.GetBodyShape(summary.id);
+        if (!shape) {
+            continue;
+        }
+        Body body{summary.id, QString::fromStdString(summary.name), shape.value, summary.bounds, nullptr, {}};
+        for (const auto& face : session_.ListFaces(summary.id)) {
+            if (face.currentIndex >= 0) {
+                const auto index = static_cast<std::size_t>(face.currentIndex);
+                body.faces.resize(std::max(body.faces.size(), index + 1));
+                body.faces[index] = face.id;
+            }
+        }
+        const auto old = std::find_if(bodies_.begin(), bodies_.end(), [&](const Body& b) { return b.id == body.id; });
+        if (old != bodies_.end() && old->shape.Impl() == body.shape.Impl()) {
+            body.mesh = old->mesh;
+        } else {
+            changed = true;
+            auto mesh = render::MeshOfShape(body.id, body.shape);
+            if (!mesh) {
+                emit Refused(tr("%1 is missing in the picture. %2.").arg(body.name, QString::fromStdString(mesh.error)));
+                continue;
+            }
+            body.mesh = std::move(mesh.value);
+        }
+        bodies.push_back(std::move(body));
+    }
+    QGuiApplication::restoreOverrideCursor();
+    changed = changed || bodies.size() != bodies_.size();
+    bodies_ = std::move(bodies);
+    if (std::none_of(bodies_.begin(), bodies_.end(), [this](const Body& b) { return b.id == selectedBody_; })) {
+        selectedBody_.clear();
+        selectedFace_.clear();
+    }
+    ShowSettings();
+    if (changed) {
+        Restart(true, false);
+    }
+}
+
+kernel::BoundingBox RenderPage::Bounds() const {
+    if (bodies_.empty()) {
+        return {{-10.0, -10.0, 0.0}, {10.0, 10.0, 10.0}};
+    }
+    kernel::BoundingBox all = bodies_.front().bounds;
+    for (const auto& body : bodies_) {
+        all.min = {std::min(all.min.x, body.bounds.min.x), std::min(all.min.y, body.bounds.min.y), std::min(all.min.z, body.bounds.min.z)};
+        all.max = {std::max(all.max.x, body.bounds.max.x), std::max(all.max.y, body.bounds.max.y), std::max(all.max.z, body.bounds.max.z)};
+    }
+    return all;
+}
+
+void RenderPage::TakeCamera(const viewport::CameraState& camera) {
+    framed_ = true;
+    canvas_->SetCamera(camera);
+}
+
+void RenderPage::ShowCorner() {
+    viewport::CameraState camera = canvas_->Camera();
+    for (std::size_t i = 0; i < 3; ++i) {
+        camera.position[i] = camera.focalPoint[i] + (i == 1 ? -1.0 : 1.0);
+    }
+    camera.viewUp = {0.0, 0.0, 1.0};
+    framed_ = true;
+    canvas_->SetCamera(camera);
+    FitAll();
+}
+
+void RenderPage::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    if (paused_) {
+        paused_ = false;
+        SetActive(true);
+    }
+}
+
+void RenderPage::hideEvent(QHideEvent* event) {
+    QWidget::hideEvent(event);
+    if (active_) { // Another mode or a minimized window. The processor has better things to do.
+        SetActive(false);
+        paused_ = true;
+    }
+}
+
+void RenderPage::FitAll() {
+    canvas_->Fit(Bounds());
+}
+
+std::shared_ptr<const render::PreparedScene> RenderPage::Prepare() {
+    const RenderSettings& s = settings_;
+    render::Scene scene;
+    for (const auto& body : bodies_) {
+        const auto own = s.bodyMaterials.find(body.id);
+        render::Object object{body.mesh, MaterialOf(own == s.bodyMaterials.end() ? s.material : own->second), {}};
+        for (std::size_t i = 0; i < body.faces.size(); ++i) {
+            if (const auto face = s.faceMaterials.find({body.id, body.faces[i]}); face != s.faceMaterials.end()) {
+                object.faceMaterials.emplace_back(static_cast<int>(i), MaterialOf(face->second));
+            }
+        }
+        scene.objects.push_back(std::move(object));
+    }
+    scene.lighting = s.lighting;
+    if (s.lighting == render::Lighting::Photo) {
+        if (photoFile_ != s.photo || !photo_) {
+            auto photo = LoadSurroundings(s.photo);
+            photoFile_ = s.photo;
+            photo_ = photo ? photo.value : nullptr;
+            if (!photo) {
+                emit Refused(tr("The surroundings %1 are missing. %2.").arg(QFileInfo(s.photo).fileName(), QString::fromStdString(photo.error)));
+            }
+        }
+        scene.photo = photo_;
+        if (!photo_) {
+            scene.lighting = render::Lighting::SoftStudio;
+        }
+    }
+    scene.lightTurn = static_cast<float>(s.lightTurn + (s.lightsFollowCamera ? TurnOf(canvas_->Camera()) : 0.0));
+    scene.lightStrength = static_cast<float>(std::exp2(s.brightness));
+    scene.sunHeight = static_cast<float>(s.sunHeight);
+    scene.ground = s.ground;
+    if (const auto* material = render::FindMaterial(s.groundMaterial)) {
+        scene.groundMaterial = *material;
+    }
+    const auto box = Bounds();
+    scene.groundHeight = static_cast<float>(box.min.z);
+    scene.backdrop = s.backdrop;
+    scene.backdropTop = ToLinear(s.backdropTop);
+    scene.backdropBottom = ToLinear(s.backdropBottom);
+    const double size = std::hypot(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
+    scene.edgeRadius = static_cast<float>(s.edgeRadius >= 0.0 ? s.edgeRadius : std::clamp(0.003 * size, 0.02, 1.0));
+    return prepared_ ? std::make_shared<render::PreparedScene>(std::move(scene), *prepared_)
+                     : std::make_shared<render::PreparedScene>(std::move(scene));
+}
+
+render::Camera RenderPage::CurrentCamera() const {
+    render::Camera camera = ToCamera(canvas_->Camera());
+    camera.aperture = static_cast<float>(settings_.aperture);
+    return camera;
+}
+
+// --- The picture ---
+
+void RenderPage::SetActive(bool active) {
+    active_ = active;
+    paused_ = false;
+    if (active) {
+        poll_->start();
+        Restart(true, false);
+        if (materials_->count() == 0) {
+            FillMaterialList();
+        }
+        QTimer::singleShot(kThumbnailDelayMs, this, [this]() {
+            if (active_) {
+                StartThumbnails();
+            }
+        });
+    } else {
+        settle_->stop();
+        WaitForSnapshot();
+        renderer_.Stop();
+        if (!IsSaving()) {
+            poll_->stop();
+        }
+    }
+}
+
+void RenderPage::WaitForSnapshot() {
+    if (snapshot_.valid()) {
+        snapshot_.wait();
+        snapshot_ = {};
+    }
+}
+
+void RenderPage::Restart(bool sceneChanged, bool quick) {
+    if (sceneChanged && !active_) {
+        return; // SetActive prepares the scene.
+    }
+    if (!active_ || IsSaving()) {
+        return;
+    }
+    if (!framed_ && !bodies_.empty()) {
+        framed_ = true;
+        FitAll(); // Comes back here.
+        return;
+    }
+    if (quick && quick_ && passesShown_ == 0 && renderer_.PassesWanted() > 0) {
+        // While the camera keeps moving, each picture gets the time to appear. Poll goes on from there.
+        waiting_ = true;
+        waitingForScene_ = waitingForScene_ || sceneChanged;
+        return;
+    }
+    sceneChanged = sceneChanged || waitingForScene_;
+    waiting_ = false;
+    waitingForScene_ = false;
+    WaitForSnapshot();
+    renderer_.Stop();
+    const QRectF place = canvas_->PictureRect();
+    double width = place.width() * canvas_->devicePixelRatioF();
+    double height = place.height() * canvas_->devicePixelRatioF();
+    if (width < 2.0 || height < 2.0) {
+        return;
+    }
+    if (sceneChanged || !prepared_) {
+        prepared_ = Prepare();
+    }
+    if (quick) {
+        const double scale = std::min(1.0, std::sqrt(kQuickPixels / (width * height)));
+        width *= scale;
+        height *= scale;
+    }
+    quick_ = quick;
+    poll_->setInterval(quick ? kQuickPollMs : kPollMs);
+    nextSnapshot_ = 1;
+    passesShown_ = 0;
+    canvas_->ShowMark({});
+    renderer_.Start(prepared_, CurrentCamera(), {static_cast<int>(width), static_cast<int>(height)}, quick ? kQuickPasses : kLivePasses);
+}
+
+void RenderPage::Poll() {
+    if (IsSaving()) {
+        FinishSaving();
+        return;
+    }
+    if (snapshot_.valid() && snapshot_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        const Finished finished = snapshot_.get();
+        if (!finished.image.isNull()) {
+            canvas_->ShowPicture(finished.image);
+            if (passesShown_ == 0 && !quick_) {
+                MarkSelection();
+            }
+            passesShown_ = finished.passes;
+            // Every new picture costs time, so they come less and less often.
+            nextSnapshot_ = std::max(nextSnapshot_, std::min(finished.passes + finished.passes / 2 + 1, renderer_.PassesWanted()));
+            if (waiting_) {
+                Restart(false, true);
+                return;
+            }
+        }
+    }
+    const int done = renderer_.PassesDone();
+    if (!snapshot_.valid() && done > 0 && done >= nextSnapshot_ && done > passesShown_) {
+        const bool transparent = settings_.backdrop == render::Backdrop::Transparent;
+        snapshot_ = std::async(std::launch::async, [this, done, transparent, tone = settings_.tone]() {
+            return Finished{ToImage(renderer_.Snapshot(tone), transparent), done};
+        });
+    }
+    if (!quick_) {
+        progressLabel_->setText(bodies_.empty() ? tr("There is no body to show yet.")
+                                : done >= renderer_.PassesWanted() ? tr("Ready")
+                                                                   : tr("Getting clearer: pass %1 of %2").arg(done).arg(renderer_.PassesWanted()));
+    }
+}
+
+void RenderPage::SavePicture(const QString& file) {
+    if (IsSaving()) {
+        return;
+    }
+    settle_->stop();
+    WaitForSnapshot();
+    renderer_.Stop();
+    prepared_ = Prepare();
+    saveFile_ = file;
+    saver_ = std::make_unique<render::Renderer>();
+    saver_->Start(prepared_, CurrentCamera(), {settings_.width, settings_.height}, settings_.passes);
+    saveProgress_->setRange(0, settings_.passes);
+    saveProgress_->setValue(0);
+    saveProgress_->show();
+    cancel_->show();
+    save_->setEnabled(false);
+    progressLabel_->setText(tr("Making the picture..."));
+    poll_->start();
+}
+
+void RenderPage::FinishSaving() {
+    saveProgress_->setValue(saver_->PassesDone());
+    if (!writing_.valid()) {
+        if (saver_->PassesDone() < saver_->PassesWanted() || saver_->IsRunning()) {
+            return;
+        }
+        progressLabel_->setText(tr("Saving the picture..."));
+        writing_ = std::async(std::launch::async, [this, file = saveFile_, tone = settings_.tone,
+                                                   transparent = settings_.backdrop == render::Backdrop::Transparent]() -> QString {
+            QImageWriter writer(file);
+            writer.setQuality(QFileInfo(file).suffix().compare(QLatin1String("png"), Qt::CaseInsensitive) == 0 ? -1 : 95);
+            return writer.write(ToImage(saver_->Snapshot(tone), transparent)) ? QString() : writer.errorString();
+        });
+        return;
+    }
+    if (writing_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        return;
+    }
+    const QString error = writing_.get();
+    const QString file = saveFile_;
+    CancelSaving();
+    if (error.isEmpty()) {
+        emit Message(tr("Saved %1").arg(file));
+        emit Saved(file);
+    } else {
+        emit Refused(tr("The picture was not saved. %1.").arg(error));
+    }
+}
+
+void RenderPage::CancelSaving() {
+    if (!IsSaving()) {
+        return;
+    }
+    if (writing_.valid()) {
+        writing_.wait();
+        writing_ = {};
+    }
+    saver_.reset();
+    saveProgress_->hide();
+    cancel_->hide();
+    save_->setEnabled(true);
+    if (active_) {
+        Restart(true, false);
+    } else {
+        poll_->stop();
+    }
+}
+
+// --- Selection ---
+
+void RenderPage::OnClicked(double x, double y) {
+    if (!prepared_) {
+        return;
+    }
+    const QRectF place = canvas_->PictureRect();
+    const auto hit = render::PickInPicture(*prepared_, CurrentCamera(), place.width() / place.height(), x, y);
+    if (!hit) {
+        Select({}, {});
+        return;
+    }
+    std::string face;
+    if (singleFaces_->isChecked()) {
+        const auto body = std::find_if(bodies_.begin(), bodies_.end(), [&](const Body& b) { return b.id == hit->bodyId; });
+        const auto index = static_cast<std::size_t>(std::max(0, hit->face));
+        if (body != bodies_.end() && index < body->faces.size()) {
+            face = body->faces[index];
+        }
+    }
+    Select(hit->bodyId, face);
+}
+
+void RenderPage::Select(const std::string& bodyId, const std::string& faceId) {
+    selectedBody_ = bodyId;
+    selectedFace_ = faceId;
+    ShowSettings();
+    MarkSelection();
+}
+
+QString RenderPage::NameOfSelection() const {
+    const auto body = std::find_if(bodies_.begin(), bodies_.end(), [this](const Body& b) { return b.id == selectedBody_; });
+    if (body == bodies_.end()) {
+        return tr("all bodies. Click one in the picture to change only that one");
+    }
+    return selectedFace_.empty() ? body->name : tr("one face of %1").arg(body->name);
+}
+
+std::string RenderPage::MaterialOfSelection() const {
+    if (selectedBody_.empty()) {
+        return settings_.material;
+    }
+    if (const auto face = settings_.faceMaterials.find({selectedBody_, selectedFace_}); face != settings_.faceMaterials.end()) {
+        return face->second;
+    }
+    const auto body = settings_.bodyMaterials.find(selectedBody_);
+    return body == settings_.bodyMaterials.end() ? settings_.material : body->second;
+}
+
+void RenderPage::ApplyMaterial(const std::string& materialId) {
+    RenderSettings changed = settings_;
+    const auto forget = [&](const std::string& body) {
+        std::erase_if(changed.faceMaterials, [&](const auto& entry) { return body.empty() || entry.first.first == body; });
+    };
+    if (selectedBody_.empty()) {
+        changed.material = materialId;
+        changed.bodyMaterials.clear();
+        forget({});
+    } else if (selectedFace_.empty()) {
+        forget(selectedBody_);
+        changed.bodyMaterials[selectedBody_] = materialId;
+        if (materialId.empty()) {
+            changed.bodyMaterials.erase(selectedBody_);
+        }
+    } else {
+        changed.faceMaterials[{selectedBody_, selectedFace_}] = materialId;
+        if (materialId.empty()) {
+            changed.faceMaterials.erase({selectedBody_, selectedFace_});
+        }
+    }
+    Change(changed, {});
+}
+
+void RenderPage::MarkSelection() {
+    if (selectedBody_.empty() || !prepared_ || quick_) {
+        canvas_->ShowMark({});
+        return;
+    }
+    const QRectF place = canvas_->PictureRect();
+    constexpr int kStep = 3;
+    const int width = static_cast<int>(place.width()) / kStep;
+    const int height = static_cast<int>(place.height()) / kStep;
+    if (width < 3 || height < 3) {
+        return;
+    }
+    int wantedFace = -1;
+    const auto body = std::find_if(bodies_.begin(), bodies_.end(), [this](const Body& b) { return b.id == selectedBody_; });
+    if (!selectedFace_.empty() && body != bodies_.end()) {
+        wantedFace = static_cast<int>(std::find(body->faces.begin(), body->faces.end(), selectedFace_) - body->faces.begin());
+    }
+    std::vector<char> inside(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    const auto at = [width](int x, int y) { return static_cast<std::size_t>(y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(x); };
+    const auto camera = CurrentCamera();
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const auto hit = render::PickInPicture(*prepared_, camera, place.width() / place.height(), (x + 0.5) / width, (y + 0.5) / height);
+            inside[at(x, y)] = hit && hit->bodyId == selectedBody_ && (wantedFace < 0 || hit->face == wantedFace) ? 1 : 0;
+        }
+    }
+    QImage mark(width, height, QImage::Format_ARGB32_Premultiplied);
+    mark.fill(Qt::transparent);
+    const QRgb color = qPremultiply(qRgba(0x1e, 0x88, 0xff, 230));
+    for (int y = 1; y + 1 < height; ++y) {
+        for (int x = 1; x + 1 < width; ++x) {
+            if (inside[at(x, y)] != 0 &&
+                (inside[at(x - 1, y)] == 0 || inside[at(x + 1, y)] == 0 || inside[at(x, y - 1)] == 0 || inside[at(x, y + 1)] == 0)) {
+                mark.setPixel(x, y, color);
+            }
+        }
+    }
+    canvas_->ShowMark(mark);
+}
+
+// --- Pictures of the materials ---
+
+void RenderPage::StartThumbnails() {
+    if (thumbnails_.joinable()) {
+        stopThumbnails_ = true;
+        thumbnails_.join();
+        stopThumbnails_ = false;
+    }
+    std::vector<render::Material> wanted;
+    for (const auto& [id, material] : folders_) {
+        if (!Thumbnails().contains(QString::fromStdString(id))) {
+            wanted.push_back(material);
+            wanted.back().imageSize = 20.0F;
+        }
+    }
+    for (const auto& material : render::MaterialLibrary()) {
+        if (!Thumbnails().contains(QString::fromStdString(material.id))) {
+            wanted.push_back(material);
+        }
+    }
+    if (wanted.empty()) {
+        return;
+    }
+    const int size = static_cast<int>(kThumbnail * devicePixelRatioF());
+    thumbnails_ = std::thread([this, wanted = std::move(wanted), size]() {
+        const auto ball = Ball();
+        std::shared_ptr<render::PreparedScene> earlier;
+        for (const auto& material : wanted) {
+            render::Scene scene;
+            scene.objects.push_back({ball, material, {}});
+            scene.ground = render::Ground::None;
+            // Clear materials need something behind them.
+            const bool clear = material.transmission > 0.0F;
+            scene.backdrop = clear ? render::Backdrop::Surroundings : render::Backdrop::Transparent;
+            auto prepared = earlier ? std::make_shared<render::PreparedScene>(std::move(scene), *earlier)
+                                    : std::make_shared<render::PreparedScene>(std::move(scene));
+            earlier = prepared;
+            render::Camera camera;
+            camera.position = {0.0F, -60.0F, 14.0F};
+            camera.viewAngle = 20.0F;
+            const auto picture = render::RenderPicture(prepared, camera, {size, size}, 24, {}, &stopThumbnails_);
+            if (!picture || stopThumbnails_) {
+                return;
+            }
+            const QImage image = ToImage(*picture, !clear);
+            QMetaObject::invokeMethod(this, [this, id = QString::fromStdString(material.id), image]() { ShowThumbnail(id, image); },
+                                      Qt::QueuedConnection);
+        }
+    });
+}
+
+void RenderPage::ShowThumbnail(const QString& id, const QImage& image) {
+    Thumbnails()[id] = image;
+    for (int i = 0; i < materials_->count(); ++i) {
+        if (materials_->item(i)->data(kIdRole).toString() == id) {
+            materials_->item(i)->setIcon(QIcon(QPixmap::fromImage(image)));
+        }
+    }
+}
+
+} // namespace spark3d::ui::desktop

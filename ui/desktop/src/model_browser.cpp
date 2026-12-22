@@ -269,6 +269,7 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 void DesktopWorkspace::RefreshFromDocument() {
     UpdateDocumentTitle();
     RefreshDrawing();
+    RefreshRender();
     if (exploded_.on) {
         ShowExploded();
     }

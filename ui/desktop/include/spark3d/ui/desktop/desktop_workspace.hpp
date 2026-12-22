@@ -57,6 +57,8 @@ namespace spark3d::ui::desktop {
 
 class AssistantConnection;
 class DrawingCanvas;
+class RenderPage;
+struct RenderSettings;
 class ViewCubeWidget;
 class MarkingMenuWidget;
 class ParameterDialog;
@@ -152,6 +154,7 @@ private:
     void BuildDesignTab();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
+    void BuildRenderTab();
     void BuildInspectTab();
     void BuildManageTab();
     void BuildViewTab();
@@ -498,6 +501,13 @@ private:
     void OnSketchPatternRectangular();
     void OnSketchPatternCircular();
 
+    // Pictures. The render page takes the place of the 3D view while the Render tab is open.
+    void ShowRender(bool show);
+    void OpenRenderPanel(int panel);
+    /// Brings the picture up to date with the model.
+    void RefreshRender();
+    void ResetRender(const RenderSettings& settings);
+
     // Drawings. The sheet takes the place of the 3D view while the Drawing tab is open.
     void ShowDrawing(bool show);
     [[nodiscard]] bool DrawingShown() const { return drawingShown_; }
@@ -620,6 +630,12 @@ private:
     std::vector<QToolButton*> drawingButtons_;
     int drawingTabIndex_ = -1;
     bool drawingShown_ = false;
+
+    RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
+    int renderTabIndex_ = -1;
+    bool renderShown_ = false;
+    std::shared_ptr<const RenderSettings> render_; // Of the document. Never null
+    std::shared_ptr<const RenderSettings> savedRender_;
 
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;
