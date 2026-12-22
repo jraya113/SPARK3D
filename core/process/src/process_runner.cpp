@@ -10,7 +10,9 @@
 #include <windows.h>
 #else
 #include <cerrno>
+#include <csignal>
 #include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -70,7 +72,7 @@ std::wstring Utf8ToWide(std::string_view text) {
 }
 #endif
 
-int RunProcess(const std::vector<std::string>& argv) {
+int RunProcess(const std::vector<std::string>& argv, [[maybe_unused]] const RunOptions& options) {
     if (argv.empty()) {
         return -1;
     }
@@ -81,15 +83,23 @@ int RunProcess(const std::vector<std::string>& argv) {
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+                        CREATE_NO_WINDOW, nullptr,
+                        options.workingDirectory.empty() ? nullptr : options.workingDirectory.c_str(),
+                        &si, &pi)) {
         return -1;
     }
-    WaitForSingleObject(pi.hProcess, INFINITE);
+    const DWORD limit = options.timeLimit.count() > 0 ? static_cast<DWORD>(options.timeLimit.count()) : INFINITE;
+    const bool timedOut = WaitForSingleObject(pi.hProcess, limit) == WAIT_TIMEOUT;
+    if (timedOut) {
+        // Its files can be deleted only after it has really ended.
+        TerminateProcess(pi.hProcess, 1);
+        WaitForSingleObject(pi.hProcess, INFINITE);
+    }
     DWORD exitCode = 1;
     GetExitCodeProcess(pi.hProcess, &exitCode);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
-    return static_cast<int>(exitCode);
+    return timedOut ? kTimedOut : static_cast<int>(exitCode);
 #elif defined(__APPLE__) && TARGET_OS_IPHONE
     return -1; // iPad apps may not start other programs.
 #else
@@ -100,20 +110,41 @@ int RunProcess(const std::vector<std::string>& argv) {
         cArgs.push_back(const_cast<char*>(a.c_str()));
     }
     cArgs.push_back(nullptr);
+    const char* workingDirectory = options.workingDirectory.empty() ? nullptr : options.workingDirectory.c_str();
 
     const pid_t pid = fork();
     if (pid < 0) {
         return -1;
     }
     if (pid == 0) {
+        if (workingDirectory != nullptr && chdir(workingDirectory) != 0) {
+            _exit(127);
+        }
         execvp(cArgs[0], cArgs.data());
         _exit(127);
     }
     int status = 0;
-    while (waitpid(pid, &status, 0) < 0) {
-        if (errno != EINTR) {
-            return -1;
+    const bool limited = options.timeLimit.count() > 0;
+    const auto deadline = std::chrono::steady_clock::now() + options.timeLimit;
+    bool timedOut = false;
+    for (;;) {
+        const pid_t ended = waitpid(pid, &status, limited && !timedOut ? WNOHANG : 0);
+        if (ended == pid) {
+            break;
         }
+        if (ended < 0) {
+            if (errno != EINTR) {
+                return -1;
+            }
+        } else if (std::chrono::steady_clock::now() >= deadline) {
+            kill(pid, SIGKILL);
+            timedOut = true;
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
+    if (timedOut) {
+        return kTimedOut;
     }
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 #endif

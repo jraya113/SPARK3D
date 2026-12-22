@@ -76,6 +76,7 @@ Panel {
                             text: modelData.label
                             icon: modelData.icon
                             active: modelData.active === true
+                            helpId: modelData.id
                             onClicked: list.chosen(modelData.id)
                         }
                     }

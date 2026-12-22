@@ -1,0 +1,13 @@
+<RCC>
+    <qresource prefix="/spark3d/ui/help">
+        <file alias="manual.md">manual/manual.md</file>
+        <file alias="images/desktop-window.png">manual/images/desktop-window.png</file>
+        <file alias="images/extrude-panel.png">manual/images/extrude-panel.png</file>
+        <file alias="images/finished-part.png">manual/images/finished-part.png</file>
+        <file alias="images/history-rolled-back.png">manual/images/history-rolled-back.png</file>
+        <file alias="images/marking-menu.png">manual/images/marking-menu.png</file>
+        <file alias="images/sheet-metal.png">manual/images/sheet-metal.png</file>
+        <file alias="images/sketch.png">manual/images/sketch.png</file>
+        <file alias="images/tablet-mode.png">manual/images/tablet-mode.png</file>
+    </qresource>
+</RCC>

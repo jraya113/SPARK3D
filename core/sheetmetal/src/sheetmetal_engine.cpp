@@ -1,7 +1,7 @@
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
-#include "spark3d/process/process_runner.hpp"
+#include "spark3d/process/dwg_converter.hpp"
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -432,13 +432,12 @@ kernel::Result<bool> SheetMetalEngine::ExportFlatPatternDxfViaHelper(
         std::filesystem::rename(tempDxf, outputPath, ec);
         return kernel::Result<bool>::Success(!ec);
     }
-    const int rc = process::RunProcess(
-        {process::PathToUtf8(libdxfrwHelperExe), process::PathToUtf8(tempDxf), "-y", process::PathToUtf8(outputPath)});
+    const std::string error =
+        process::RunDwg2Dxf(libdxfrwHelperExe, tempDxf, outputPath, std::chrono::minutes(2));
     std::error_code ec;
     std::filesystem::remove(tempDxf, ec);
-    if (rc != 0 || !std::filesystem::exists(outputPath)) {
-        return kernel::Result<bool>::Failure(
-            "ExportFlatPatternDxfViaHelper: libdxfrw helper exited with code " + std::to_string(rc));
+    if (!error.empty()) {
+        return kernel::Result<bool>::Failure("ExportFlatPatternDxfViaHelper: " + error);
     }
     return kernel::Result<bool>::Success(true);
 }

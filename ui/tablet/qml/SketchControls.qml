@@ -38,7 +38,8 @@ Item {
                         icon: modelData.icon
                         active: controls.sketch.tool === modelData.id ||
                                 (modelData.id === "sketch.construction" && controls.sketch.construction)
-                        enabled: modelData.needsSelection !== true || controls.sketch.hasSelection
+                        helpId: modelData.id
+                        usable: modelData.needsSelection !== true || controls.sketch.hasSelection
                         onClicked: tabletBridge.run(modelData.id)
                     }
                 }
@@ -103,9 +104,9 @@ Item {
             id: row
             anchors.centerIn: parent
             spacing: 4
-            IconButton { icon: "undo"; text: qsTr("Undo"); height: 46; width: 50; onClicked: tabletBridge.undo() }
-            IconButton { icon: "redo"; text: qsTr("Redo"); height: 46; width: 50; onClicked: tabletBridge.redo() }
-            IconButton { icon: "fit"; text: qsTr("Fit"); height: 46; width: 50; onClicked: tabletBridge.fitAll() }
+            IconButton { icon: "undo"; helpId: "edit.undo"; text: qsTr("Undo"); height: 46; width: 50; onClicked: tabletBridge.undo() }
+            IconButton { icon: "redo"; helpId: "edit.redo"; text: qsTr("Redo"); height: 46; width: 50; onClicked: tabletBridge.redo() }
+            IconButton { icon: "fit"; helpId: "view.fit_all"; text: qsTr("Fit"); height: 46; width: 50; onClicked: tabletBridge.fitAll() }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(110, status.implicitWidth + 16)
@@ -125,8 +126,8 @@ Item {
                     font.pixelSize: 11
                 }
             }
-            IconButton { wide: true; text: qsTr("Cancel"); onClicked: tabletBridge.run("sketch.cancel") }
-            IconButton { wide: true; strong: true; text: qsTr("Done"); onClicked: tabletBridge.finishSketch() }
+            IconButton { wide: true; helpId: "sketch.cancel"; text: qsTr("Cancel"); onClicked: tabletBridge.run("sketch.cancel") }
+            IconButton { wide: true; strong: true; helpId: "sketch.finish"; text: qsTr("Done"); onClicked: tabletBridge.finishSketch() }
         }
     }
 }

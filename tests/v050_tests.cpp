@@ -131,6 +131,31 @@ TEST(V050DrawingTest, Dwg2DxfHelperConvertsADrawing) {
     const auto converted = IoPipeline::ConvertDwgToDxfOutOfProcess(input, output, SPARK3D_DWG2DXF_EXECUTABLE);
     ASSERT_TRUE(converted.ok) << converted.error;
     EXPECT_NE(ReadAllText(output).find("LINE"), std::string::npos);
+
+    // Names that no single Windows code page can hold.
+    const auto foreignInput = dir / std::filesystem::path(u"Geh\u00E4use \u90E8\u54C1.dxf");
+    const auto foreignOutput = dir / std::filesystem::path(u"\u90E8\u54C1 Geh\u00E4use.dxf");
+    std::filesystem::copy_file(input, foreignInput, std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::remove(foreignOutput);
+    const auto foreign =
+        IoPipeline::ConvertDwgToDxfOutOfProcess(foreignInput, foreignOutput, SPARK3D_DWG2DXF_EXECUTABLE);
+    ASSERT_TRUE(foreign.ok) << foreign.error;
+    EXPECT_NE(ReadAllText(foreignOutput).find("LINE"), std::string::npos);
+}
+
+TEST(V050DrawingTest, DamagedDwgIsAnErrorAndLeavesTheOutputAlone) {
+    const auto dir = TempDir("dwg_damaged");
+    const auto input = dir / "damaged.dwg";
+    const auto output = dir / "converted.dxf";
+    std::ofstream(input) << "AC1015 this is not a drawing";
+    std::ofstream(output) << "earlier";
+
+    // libdxfrw reads this file forever, so only the time limit ends it.
+    const auto converted = IoPipeline::ConvertDwgToDxfOutOfProcess(
+        input, output, SPARK3D_DWG2DXF_EXECUTABLE, std::chrono::seconds(2));
+    EXPECT_FALSE(converted.ok);
+    EXPECT_FALSE(converted.error.empty());
+    EXPECT_EQ(ReadAllText(output), "earlier");
 }
 #endif
 

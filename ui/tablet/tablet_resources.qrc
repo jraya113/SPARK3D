@@ -5,6 +5,7 @@
         <file>qml/CommandIcon.qml</file>
         <file>qml/CommandList.qml</file>
         <file>qml/GestureSurface.qml</file>
+        <file>qml/HelpCard.qml</file>
         <file>qml/HistoryPanel.qml</file>
         <file>qml/IconButton.qml</file>
         <file>qml/ItemsPanel.qml</file>

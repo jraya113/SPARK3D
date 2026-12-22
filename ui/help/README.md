@@ -1,0 +1,42 @@
+# ui/help
+
+The user manual, the help pop-ups that lead to it, and the About window. The desktop and the tablet share both. Nothing here needs the internet.
+
+`manual/manual.md` is the only source. It is compiled into the program, and holds:
+
+- the text of the manual window
+- the description in the pop-up of every icon: the first paragraph of its section
+
+## Adding a command
+
+Give it a section, with the names that lead there in braces:
+
+```
+#### Fillet {#filletButton model.fillet edit.fillet icon=fillet}
+
+Rounds one or more edges.
+
+1. Select the edges.
+```
+
+- The first name after `#` is the section's own name. The others are the object names of buttons and actions, and the ids of commands in the registry, that show the same help.
+- The first paragraph is the pop-up. Keep it to 160 characters.
+- Leave shortcuts out: they are added from the command registry.
+- On the tablet, a button that isn't a registry command takes its section from the `helpId` property of `IconButton`.
+
+`tests/help_tests.cpp` fails when a button or a command has no section, when a link or a picture leads nowhere, or when a description is too long.
+
+## How the pop-up works
+
+- **Desktop:** `HelpPopup::Install(window)` replaces the tooltips of the window. The pop-up stays open for a moment after the mouse leaves the icon, and for as long as the mouse is on it, so that its link can be clicked. F1 opens the section of the icon under the mouse.
+- **Tablet:** press and hold an icon, or rest a mouse or pen on it. A hold does not run the command.
+- A button that is turned off can say why with the `helpNote` property (`kHelpNote`).
+
+## The About window
+
+Nothing in it is typed in by hand:
+
+- **Version:** `project(SPARK3D VERSION ...)` in the top `CMakeLists.txt`.
+- **Date:** the newest commit, read by `about_data.cmake` when the build is configured. Without a Git history it is the day of the build.
+- **Open source software:** `THIRD_PARTY_NOTICES.md`. A test fails when a dependency in `vcpkg.json`, `tools-manifest.json` or `services/cloud/requirements.txt` is missing there.
+- **All packages:** what vcpkg built, from the `vcpkg.spdx.json` and `copyright` files that it installs. Some recipes name no license, so `about_data.cmake` holds those, and a test fails when one is missing. A build without vcpkg lists only libslvs here.

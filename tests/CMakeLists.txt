@@ -271,6 +271,33 @@ if(TARGET spark3d::ui_tablet)
     )
 endif()
 
+if(TARGET spark3d::ui_help AND TARGET spark3d::ui_tablet)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    add_executable(spark3d_help_tests
+        help_tests.cpp
+    )
+    target_link_libraries(spark3d_help_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_desktop
+            spark3d::ui_help
+            spark3d::ui_icons
+            spark3d::ui_tablet
+            spark3d::document
+            Qt6::Test
+            GTest::gtest
+    )
+    target_compile_definitions(spark3d_help_tests PRIVATE
+        SPARK3D_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+        $<$<BOOL:${VCPKG_TARGET_TRIPLET}>:SPARK3D_USES_VCPKG>
+    )
+    gtest_discover_tests(spark3d_help_tests)
+    add_test(NAME AboutData.ReadsThePackagesOfVcpkg
+        COMMAND "${CMAKE_COMMAND}" -DSOURCE=${CMAKE_SOURCE_DIR} -DWORK=${CMAKE_CURRENT_BINARY_DIR}/about_data
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/about_data_test.cmake"
+    )
+endif()
+
 if(TARGET spark3d::ui_icons)
     add_executable(spark3d_icon_tests
         icon_tests.cpp
