@@ -21,12 +21,10 @@ from pathlib import Path
 import websockets
 
 WORKER_DIR = Path(__file__).resolve().parent.parent / "services" / "cloud"
-TOKEN = "test-token-" + "x" * 32
-AUTH = {"Authorization": f"Bearer {TOKEN}"}
 VALID_DECK = b"** INPUT= in a comment is fine\n*NODE\n1,0,0,0\n*NODE FILE,OUTPUT=3D\nU\n"
-# Runs in the job directory. Records its arguments and environment, then writes a result.
-STUB = """import json, os, sys
-json.dump({"argv": sys.argv[1:], "env": sorted(os.environ)}, open("stub.json", "w"))
+# Runs in the job directory. Records its arguments, then writes a result.
+STUB = """import json, sys
+json.dump(sys.argv[1:], open("stub.json", "w"))
 open("job.frd", "w").write("result")
 print("solver output")
 """
@@ -36,11 +34,6 @@ def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
-
-
-def worker_env(**extra):
-    env = {k: v for k, v in os.environ.items() if k != "SPARK3D_WORKER_TOKEN"}
-    return {**env, **extra}
 
 
 class CloudWorkerTest(unittest.TestCase):
@@ -61,12 +54,12 @@ class CloudWorkerTest(unittest.TestCase):
             [sys.executable, "-m", "uvicorn", "worker_server:app",
              "--host", "127.0.0.1", "--port", str(cls.port), "--log-level", "warning"],
             cwd=WORKER_DIR,
-            env=worker_env(
-                SPARK3D_WORKER_TOKEN=TOKEN,
-                SPARK3D_JOBS_DIR=str(cls.jobs),
-                PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-                PYTHONDONTWRITEBYTECODE="1",
-            ),
+            env={
+                **os.environ,
+                "SPARK3D_JOBS_DIR": str(cls.jobs),
+                "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+                "PYTHONDONTWRITEBYTECODE": "1",
+            },
         )
         for _ in range(100):
             try:
@@ -84,9 +77,9 @@ class CloudWorkerTest(unittest.TestCase):
         cls._tmp.cleanup()
 
     @classmethod
-    def request(cls, method, path, body=None, headers=AUTH):
+    def request(cls, method, path, body=None, headers=None):
         req = urllib.request.Request(
-            f"http://127.0.0.1:{cls.port}{path}", data=body, headers=headers, method=method
+            f"http://127.0.0.1:{cls.port}{path}", data=body, headers=headers or {}, method=method
         )
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
@@ -97,7 +90,7 @@ class CloudWorkerTest(unittest.TestCase):
 
     @classmethod
     def submit(cls, job_name="job", filename="part.inp", deck=VALID_DECK,
-               solver="calculix", headers=AUTH):
+               solver="calculix", headers=None):
         boundary = uuid.uuid4().hex
         body = b""
         for key, value in (("solver", solver), ("job_name", job_name)):
@@ -108,7 +101,7 @@ class CloudWorkerTest(unittest.TestCase):
         body += deck + f"\r\n--{boundary}--\r\n".encode()
         return cls.request(
             "POST", "/jobs", body,
-            {**headers, "Content-Type": f"multipart/form-data; boundary={boundary}"},
+            {**(headers or {}), "Content-Type": f"multipart/form-data; boundary={boundary}"},
         )
 
     def wait_for(self, job_id):
@@ -119,45 +112,47 @@ class CloudWorkerTest(unittest.TestCase):
             time.sleep(0.05)
         self.fail("job did not finish")
 
-    def test_refuses_to_start_without_a_strong_token(self):
-        for extra in ({}, {"SPARK3D_WORKER_TOKEN": ""}, {"SPARK3D_WORKER_TOKEN": "short"}):
-            result = subprocess.run(
-                [sys.executable, "-B", "-c", "import worker_server"], cwd=WORKER_DIR,
-                env=worker_env(SPARK3D_JOBS_DIR=str(self.root / "unused"), **extra),
-                capture_output=True, text=True, timeout=30,
-            )
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("SPARK3D_WORKER_TOKEN must be set", result.stderr)
+    def test_local_names_are_accepted(self):
+        for host in ("localhost", "LOCALHOST:8080", "127.0.0.1:9999", "[::1]:8080"):
+            with self.subTest(host=host):
+                self.assertEqual(self.request("GET", "/health", None, {"Host": host})[0], 200)
 
-    def test_every_http_route_needs_the_token(self):
-        bad = ({}, {"Authorization": "Bearer wrong"}, {"Authorization": f"Basic {TOKEN}"},
-               {"Authorization": "Bearer"}, {"Authorization": f"Bearer {TOKEN}x"})
-        routes = (("GET", "/health"), ("POST", "/jobs"), ("GET", "/jobs/x"),
-                  ("POST", "/jobs/x/cancel"), ("GET", "/jobs/x/artifacts/y"),
-                  ("GET", "/docs"), ("GET", "/openapi.json"))
-        for headers in bad:
-            for method, path in routes:
-                with self.subTest(path=path, headers=headers):
-                    self.assertEqual(self.request(method, path, None, headers)[0], 401)
+    def test_web_pages_and_other_host_names_are_refused(self):
+        refused = (
+            {"Origin": "https://evil.example"},
+            {"Origin": "null"},
+            {"Origin": f"http://127.0.0.1:{self.port}"},
+            {"Sec-Fetch-Site": "cross-site"},
+            {"Host": "evil.example:8080"},
+            {"Host": "127.0.0.1.evil.example:8080"},
+            {"Host": "192.168.1.20:8080"},
+        )
         before = set(self.jobs.iterdir())
-        self.assertEqual(self.submit(headers={})[0], 401)
+        for headers in refused:
+            for method, path in (("GET", "/health"), ("GET", "/jobs/x"),
+                                 ("POST", "/jobs/x/cancel"), ("GET", "/jobs/x/artifacts/y")):
+                with self.subTest(path=path, headers=headers):
+                    self.assertEqual(self.request(method, path, None, headers)[0], 403)
+            with self.subTest(path="submit", headers=headers):
+                self.assertEqual(self.submit(headers=headers)[0], 403)
         self.assertEqual(set(self.jobs.iterdir()), before)
 
-    def test_log_websocket_needs_the_token(self):
+    def test_log_websocket_refuses_web_pages(self):
         async def attempt():
-            async with websockets.connect(f"ws://127.0.0.1:{self.port}/ws/jobs/x/logs"):
+            url = f"ws://127.0.0.1:{self.port}/ws/jobs/x/logs"
+            async with websockets.connect(url, origin="https://evil.example"):
                 pass
         with self.assertRaises(websockets.InvalidStatus) as ctx:
             asyncio.run(attempt())
         self.assertEqual(ctx.exception.response.status_code, 403)
 
     @unittest.skipIf(os.name == "nt", "the stub solver is a shell script")
-    def test_log_websocket_streams_with_the_token(self):
+    def test_log_websocket_streams_to_local_programs(self):
         job_id = json.loads(self.submit()[1])["job_id"]
 
         async def read_log():
             url = f"ws://127.0.0.1:{self.port}/ws/jobs/{job_id}/logs"
-            async with websockets.connect(url, additional_headers=AUTH) as ws:
+            async with websockets.connect(url) as ws:
                 return "".join([message async for message in ws])
         log = asyncio.run(asyncio.wait_for(read_log(), 10))
         self.assertIn("solver output", log)
@@ -191,8 +186,7 @@ class CloudWorkerTest(unittest.TestCase):
                                  {"job.inp", "job.frd", "solver.log", "stub.json"})
                 self.assertEqual((self.jobs / job_id / "job.inp").read_bytes(), VALID_DECK)
                 stub = json.loads(self.request("GET", f"/jobs/{job_id}/artifacts/stub.json")[1])
-                self.assertEqual(stub["argv"], ["-i", "job"])
-                self.assertNotIn("SPARK3D_WORKER_TOKEN", stub["env"])
+                self.assertEqual(stub, ["-i", "job"])
         self.assertEqual({p.name for p in self.root.iterdir()}, {"bin", "jobs"})
 
 
