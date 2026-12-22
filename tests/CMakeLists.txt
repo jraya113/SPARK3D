@@ -490,6 +490,7 @@ endif()
 
 if(TARGET spark3d::scene)
     add_executable(spark3d_model_scene_tests
+        actor_cut_tests.cpp
         camera_tests.cpp
         model_scene_tests.cpp
         render_image_tests.cpp
@@ -505,6 +506,7 @@ if(TARGET spark3d::scene)
             GTest::gtest
             GTest::gtest_main
     )
+    target_include_directories(spark3d_model_scene_tests PRIVATE ${PROJECT_SOURCE_DIR}/viewport/src)
     target_include_directories(spark3d_model_scene_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
     target_link_directories(spark3d_model_scene_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
     gtest_discover_tests(spark3d_model_scene_tests DISCOVERY_TIMEOUT 60)

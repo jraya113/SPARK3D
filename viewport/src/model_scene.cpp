@@ -1,5 +1,6 @@
 #include "spark3d/viewport/model_scene.hpp"
 
+#include "actor_cut.hpp"
 #include "annotation_layer.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
@@ -349,18 +350,11 @@ struct ModelScene::Impl {
         }
     }
 
-    void ClipMapper(vtkMapper* mapper) const {
-        mapper->RemoveAllClippingPlanes();
-        if (section) {
-            mapper->AddClippingPlane(cutPlane);
-        }
-    }
-
     /// Cuts one body open at the section plane, and fills the cut.
     void CutBody(BodyRenderEntry& entry) {
         RemoveCut(entry);
-        ClipMapper(entry.shadedMapper);
-        ClipMapper(entry.edgeMapper);
+        CutActor(entry.shadedActor, section ? cutPlane.Get() : nullptr);
+        CutActor(entry.edgeActor, section ? cutPlane.Get() : nullptr);
         if (!section) {
             return;
         }
@@ -1277,8 +1271,8 @@ void ModelScene::SetSection(const std::optional<kernel::Plane3>& plane) {
     for (auto& entry : impl_->preview) {
         impl_->CutBody(entry);
     }
-    impl_->ClipMapper(impl_->highlightMapper);
-    impl_->ClipMapper(impl_->hoverMapper);
+    CutActor(impl_->highlightActor, plane ? impl_->cutPlane.Get() : nullptr);
+    CutActor(impl_->hoverActor, plane ? impl_->cutPlane.Get() : nullptr);
     impl_->annotations->SetCut(plane ? impl_->cutPlane.Get() : nullptr);
 }
 

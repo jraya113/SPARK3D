@@ -28,6 +28,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -126,6 +127,17 @@ TEST_F(PhoneFilesTest, KeepsACopyOfWhatWasOpened) {
     shelf_.Remove(entry.value.id);
     EXPECT_TRUE(shelf_.Entries().empty());
 }
+
+#ifdef Q_OS_LINUX
+TEST_F(PhoneFilesTest, CopiesAFileThatDoesNotTellItsSize) {
+    // Like a file from another app on Android
+    ASSERT_TRUE(QFile::link("/proc/version", At("mail.stl")));
+    ASSERT_EQ(QFileInfo(At("mail.stl")).size(), 0);
+    const auto entry = shelf_.Add(At("mail.stl"));
+    ASSERT_TRUE(entry) << entry.error;
+    EXPECT_GT(std::filesystem::file_size(entry.value.path), 0U);
+}
+#endif
 
 TEST_F(PhoneFilesTest, TheShelfStaysShort) {
     const QString first = Write(At("files/0.spark3d"), {Box(20.0)});

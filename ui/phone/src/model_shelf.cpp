@@ -41,9 +41,9 @@ bool Copy(const QString& from, const QString& to) {
     if (!in.open(QIODevice::ReadOnly) || !out.open(QIODevice::WriteOnly)) {
         return false;
     }
-    while (!in.atEnd()) {
-        const QByteArray part = in.read(1 << 20);
-        if (part.isEmpty() || out.write(part) != part.size()) {
+    // Another app may hand over a file without its size, and Qt then calls it at its end from the start.
+    for (QByteArray part = in.read(1 << 20); !part.isEmpty(); part = in.read(1 << 20)) {
+        if (out.write(part) != part.size()) {
             return false;
         }
     }
