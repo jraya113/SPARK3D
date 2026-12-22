@@ -12,6 +12,7 @@
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QStandardPaths>
+#include <QThread>
 #include <QUrl>
 #include <QVariant>
 
@@ -81,6 +82,10 @@ void PhoneWindow::Show(const std::vector<viewport::BodyGeometry>& bodies, const 
 }
 
 void PhoneWindow::OpenUrl(const QUrl& url) {
+    if (QThread::currentThread() != thread()) { // Android delivers it on its own thread.
+        QMetaObject::invokeMethod(this, [this, url]() { OpenUrl(url); }, Qt::QueuedConnection);
+        return;
+    }
     model_->Open({url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded)});
 }
 

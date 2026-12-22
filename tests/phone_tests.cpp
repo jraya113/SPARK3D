@@ -31,6 +31,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -384,6 +385,15 @@ TEST_F(PhoneWindowTest, TheBackButtonGoesBackStepByStep) {
     EXPECT_FALSE(window_->Model()->Opened());
     Shot("start");
     EXPECT_TRUE(Find("startScreen")->isVisible());
+}
+
+TEST_F(PhoneWindowTest, OpensAFileThatArrivesOnAnotherThread) {
+    // As on Android, where the system's own thread hands over a file from another app
+    const auto file = QUrl::fromLocalFile(Write(At("arm.spark3d"), {Box(30.0)}));
+    std::thread([this, file]() { window_->OpenUrl(file); }).join();
+    EXPECT_FALSE(window_->Model()->Busy()); // Nothing happens before the window's own thread turns to it.
+    ASSERT_TRUE(WaitFor([this]() { return window_->Model()->Opened(); })) << window_->Model()->Error().toStdString();
+    EXPECT_EQ(window_->Model()->Title(), "arm");
 }
 
 TEST_F(PhoneWindowTest, OpensAnAssemblyWithItsPartsAndAnotherOneAfterIt) {
