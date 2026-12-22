@@ -77,7 +77,7 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     SetMode(UiMode::Tablet);
 #endif
     SyncAllViews();
-    viewport_->SetStandardView(viewport::StandardView::Isometric);
+    desktop_->GoHome(false);
 }
 
 void SparkShellWindow::SeedTestSolid() {

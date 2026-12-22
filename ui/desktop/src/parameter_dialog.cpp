@@ -582,6 +582,10 @@ void ParameterDialog::RunCommand(QObject* context, const std::function<void()>& 
     }
 }
 
+bool ParameterDialog::WillRepeat() {
+    return State().repeat;
+}
+
 void ParameterDialog::SetHost(QWidget* host, bool atRightEdge) {
     if (auto* open = Current()) {
         open->reject();

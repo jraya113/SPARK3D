@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QPointF>
+#include <QRect>
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
@@ -75,6 +76,7 @@ class TabletBridge : public QObject {
 
     /// The open sketch: open, tool, construction, hasSelection and status
     Q_PROPERTY(QVariantMap sketch READ Sketch NOTIFY SketchUpdated)
+    Q_PROPERTY(bool pageCovered READ PageCovered NOTIFY PageRedrawn)
     /// The open drawing sheet: open, tool, hasSelection, canUndo, canRedo, sheets and current
     Q_PROPERTY(QVariantMap sheet READ Sheet NOTIFY SheetUpdated)
     /// False when the tablet runs without the desktop workspace, and so without its commands
@@ -107,6 +109,10 @@ public:
     void UpdateSheet();
     void ShowToast(const QString& message);
     void PaintPage(QPainter& painter, int width, int height);
+    /// Where the panel of a command lies. The sketch is drawn on top of everything, so it leaves
+    /// this place out. Empty without a panel.
+    void SetCovered(const QRect& place);
+    [[nodiscard]] bool PageCovered() const noexcept { return !covered_.isEmpty(); }
 
     /// The selected items, in the order in which they were picked.
     [[nodiscard]] const std::vector<viewport::SelectionInfo>& SelectedItems() const noexcept { return items_; }
@@ -135,6 +141,7 @@ public:
     [[nodiscard]] QVariantMap Sketch() const;
     [[nodiscard]] QVariantMap Sheet() const;
     /// A sketch or a sheet takes the place of the 3D view.
+    [[nodiscard]] bool SheetOpen() const;
     [[nodiscard]] bool PageOpen() const { return SheetOpen() || SketchOpen(); }
     [[nodiscard]] bool HasHost() const noexcept { return host_ != nullptr; }
 
@@ -289,7 +296,6 @@ private:
     void RunOnHost(const std::string& command);
     /// False while a drawing sheet covers the sketch.
     [[nodiscard]] bool SketchOpen() const;
-    [[nodiscard]] bool SheetOpen() const;
     /// The section plane has a handle too, after those of the edit.
     [[nodiscard]] EditHandle HandleAt(int handle) const;
     [[nodiscard]] double HandleValue(int handle) const;
@@ -310,6 +316,7 @@ private:
     std::optional<QPointF> lastTap_; // On the model
     QElapsedTimer sinceTap_;
     std::string sketchId_; // The selected sketch
+    QRect covered_;
     bool hostBusy_ = false; // A command of the desktop is running, and may have a panel open
     std::set<std::string> hidden_;
 

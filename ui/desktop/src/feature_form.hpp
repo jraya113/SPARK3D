@@ -6,6 +6,7 @@
 
 #include <QTimer>
 
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -91,6 +92,8 @@ private:
     void Split();
     void WorkPlane();
     void WorkAxis();
+    /// Where a component lies.
+    void Placement();
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

@@ -29,6 +29,7 @@ public:
     CommandResult UpdateFeature(
         const FeatureNode& feature,
         LaterFailures later = LaterFailures::Refuse) override;
+    CommandResult ReloadComponents(ComponentLibrary& library) override;
     CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) override;
     CommandResult ReplaceFeature(
         std::string_view featureId, const std::vector<FeatureNode>& replacement) override;

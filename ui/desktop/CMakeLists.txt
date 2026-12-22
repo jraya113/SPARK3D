@@ -5,6 +5,7 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/spacemouse_controller.hpp
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
+    src/component_commands.cpp
     src/document_commands.cpp
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
@@ -24,6 +25,8 @@ add_library(spark3d_ui_desktop STATIC
     src/material_catalog.cpp
     src/material_catalog.hpp
     src/model_browser.cpp
+    src/model_files.cpp
+    src/model_files.hpp
     src/navigation.cpp
     src/parameter_dialog.cpp
     src/parameter_sheet_commands.cpp
@@ -49,6 +52,9 @@ add_library(spark3d_ui_desktop STATIC
     src/theme.hpp
     src/value_box.cpp
     src/value_box.hpp
+    include/spark3d/ui/desktop/view_settings.hpp
+    src/view_cube_commands.cpp
+    src/view_settings.cpp
     src/view_cube_widget.cpp
     src/workspace_host.cpp
     src/code_editor.cpp

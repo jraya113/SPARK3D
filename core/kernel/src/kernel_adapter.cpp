@@ -1,4 +1,5 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
@@ -66,6 +67,9 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Iterator.hxx>
+#include <TopLoc_Location.hxx>
+#include <Poly_Triangulation.hxx>
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax1.hxx>
@@ -170,7 +174,12 @@ FaceSurfaceType ToSurfaceType(GeomAbs_SurfaceType type) {
 BoundingBox ComputeBoundsForShape(const TopoDS_Shape& shape) {
     BoundingBox bb{};
     Bnd_Box box;
-    BRepBndLib::AddOptimal(shape, box, false, false);
+    if (IsMesh(WrapShape(shape))) {
+        BRepBndLib::Add(shape, box, true); // Triangles are all that a mesh has.
+        box.SetGap(0.0);
+    } else {
+        BRepBndLib::AddOptimal(shape, box, false, false);
+    }
     if (box.IsVoid()) {
         return bb;
     }
@@ -195,12 +204,29 @@ std::string FormatFailure(const char* op, const Standard_Failure& ex) {
     return oss.str();
 }
 
+/// Open CASCADE calls every face without a surface invalid, but a mesh has nothing else.
+bool IsValidTopology(const TopoDS_Shape& shape) {
+    if (!IsMesh(WrapShape(shape))) {
+        return BRepCheck_Analyzer(shape, true).IsValid();
+    }
+    if (shape.ShapeType() == TopAbs_FACE) {
+        TopLoc_Location place;
+        const auto triangles = BRep_Tool::Triangulation(TopoDS::Face(shape), place);
+        return !triangles.IsNull() && triangles->NbTriangles() > 0;
+    }
+    for (TopoDS_Iterator part(shape); part.More(); part.Next()) {
+        if (!IsValidTopology(part.Value())) {
+            return false;
+        }
+    }
+    return true;
+}
+
 Result<Shape> CheckResult(const char* op, const TopoDS_Shape& shape) {
     if (shape.IsNull()) {
         return Result<Shape>::Failure(std::string(op) + " produced a null shape");
     }
-    BRepCheck_Analyzer analyzer(shape, true);
-    if (!analyzer.IsValid()) {
+    if (!IsValidTopology(shape)) {
         return Result<Shape>::Failure(std::string(op) + " produced an invalid B-Rep shape");
     }
     return Result<Shape>::Success(WrapShape(shape));
@@ -1567,6 +1593,9 @@ Result<Shape> KernelAdapter::MirrorShape(const Shape& shape, const Plane3& mirro
     try {
         gp_Trsf trsf;
         trsf.SetMirror(ax2);
+        if (IsMesh(shape)) {
+            return TransformedMesh(shape, trsf);
+        }
         return CheckResult("MirrorShape", BRepBuilderAPI_Transform(UnwrapShape(shape), trsf, true).Shape());
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("MirrorShape", ex));
@@ -1980,8 +2009,7 @@ ValidationReport KernelAdapter::Validate(const Shape& shape) {
     report.faceCount = faces.Extent();
     report.edgeCount = edges.Extent();
 
-    BRepCheck_Analyzer analyzer(s, true);
-    report.isValid = analyzer.IsValid();
+    report.isValid = IsValidTopology(s);
     report.message = report.isValid ? "Valid B-Rep topology"
                                     : "BRepCheck_Analyzer reported invalid topology";
     return report;
@@ -2056,6 +2084,10 @@ std::vector<FaceInfo> KernelAdapter::EnumerateFaces(const Shape& shape) {
         info.area = props.Mass();
         info.centroid = FromPnt(props.CentreOfMass());
         info.bounds = ComputeBoundsForShape(face);
+        if (IsMesh(WrapShape(face))) {
+            result.push_back(info); // It has no direction or surface to describe.
+            continue;
+        }
 
         BRepAdaptor_Surface surf(face);
         info.surfaceType = ToSurfaceType(surf.GetType());
