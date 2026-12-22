@@ -45,13 +45,15 @@ constexpr double kSafeMargin = 1.0;
 /// Above this, the rocket turns strongly into the wind.
 constexpr double kLargeMargin = 3.0;
 constexpr double kFastLanding = 8.0;
-/// Faster than this through the air, an opening parachute can tear off.
-constexpr double kFastEjection = 20.0;
 constexpr double kMotorPlay = 0.0005;
 
 QString Fixed(double value, int decimals) {
     return QString::number(value, 'f', decimals);
 }
+
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+/// Faster than this through the air, an opening parachute can tear off.
+constexpr double kFastEjection = 20.0;
 
 /// The name of a direction, such as "north-east".
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
