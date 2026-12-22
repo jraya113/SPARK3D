@@ -44,7 +44,7 @@
     XCUIDevice.sharedDevice.orientation = UIDeviceOrientationLandscapeLeft;
     [self save:@"2-landscape"];
     // Before anything is selected, because the arrow on a selected face takes touches too.
-    NSLog(@"PINCH1 %@", NSStringFromCGRect(_app.frame));
+    NSLog(@"PINCH1 %f x %f", _app.frame.size.width, _app.frame.size.height);
     [_app pinchWithScale:1.6 velocity:1.0];
     NSLog(@"PINCH2");
     [self save:@"3-first-pinch"];

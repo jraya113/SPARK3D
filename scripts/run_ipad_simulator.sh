@@ -23,6 +23,15 @@ xcrun simctl list runtimes --json | jq -e --arg runtime "$runtime" --arg model "
 device="$(xcrun simctl create spark3d "$model" "$runtime")"
 echo "Simulated iPad: $(xcrun simctl list devices | grep "$device") on $runtime"
 
+rm -rf /tmp/spark3d-smoke-test
+# XcodeGen and Xcode disagree on relative paths unless the project lies beside its sources.
+mkdir -p "$root/build/smoke-test"
+cp "$root"/ios/smoke-test/* "$root/build/smoke-test/"
+xcodegen --quiet --spec "$root/build/smoke-test/project.yml"
+options=(-project "$root/build/smoke-test/SmokeTest.xcodeproj" -scheme SmokeTest
+  -destination "id=$device" -derivedDataPath "$root/build/smoke-test/derived")
+xcodebuild build-for-testing -quiet "${options[@]}"
+
 xcrun simctl boot "$device"
 xcrun simctl bootstatus "$device" -b
 xcrun simctl install "$device" "$app"
@@ -42,14 +51,6 @@ ps -p "$pid" > /dev/null || { echo "SPARK3D stopped by itself"; status=1; }
 cat "$out/stdout.log" || true
 head -n 250 "$out/stderr.log" || true
 
-rm -rf /tmp/spark3d-smoke-test
-# XcodeGen and Xcode disagree on relative paths unless the project lies beside its sources.
-mkdir -p "$root/build/smoke-test"
-cp "$root"/ios/smoke-test/* "$root/build/smoke-test/"
-xcodegen --quiet --spec "$root/build/smoke-test/project.yml"
-options=(-project "$root/build/smoke-test/SmokeTest.xcodeproj" -scheme SmokeTest
-  -destination "id=$device" -derivedDataPath "$root/build/smoke-test/derived")
-xcodebuild build-for-testing -quiet "${options[@]}"
 run_test() {
   xcodebuild test-without-building "${options[@]}" > "$out/smoke-test.log" 2>&1 && return
   tail -n 80 "$out/smoke-test.log"
