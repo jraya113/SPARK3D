@@ -26,14 +26,18 @@ namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildPresentationTab() {
     // Presentation tab — Inventor grouped panels (Create | Publish)
-    auto* btnSeq = MakeLargeButton(this, tr("Storyboard"), QStringLiteral("revolve"));
-    auto* btnMbom = MakeLargeButton(this, tr("MBOM /\nBOP"), QStringLiteral("fx"));
-    auto* btnPubHtml = MakeLargeButton(this, tr("Export\nHTML"), QStringLiteral("viz"));
-    auto* btnPubPdf = MakeLargeButton(this, tr("Export\nPDF"), QStringLiteral("stl"));
+    auto* btnSeq = MakeLargeButton(this, tr("Storyboard"), QStringLiteral("storyboard"));
+    auto* btnMbom = MakeLargeButton(this, tr("MBOM /\nBOP"), QStringLiteral("process-plan"));
+    auto* btnPubHtml = MakeLargeButton(this, tr("Export\nHTML"), QStringLiteral("export-html"));
+    auto* btnPubPdf = MakeLargeButton(this, tr("Export\nPDF"), QStringLiteral("export-pdf"));
     btnSeq->setObjectName(QStringLiteral("storyboardButton"));
+    btnSeq->setToolTip(tr("Plans the order in which the parts go together"));
     btnMbom->setObjectName(QStringLiteral("mbomButton"));
+    btnMbom->setToolTip(tr("Shows the manufacturing bill of materials and the process plan"));
     btnPubHtml->setObjectName(QStringLiteral("exportHtmlButton"));
+    btnPubHtml->setToolTip(tr("Writes the work instructions to a web page"));
     btnPubPdf->setObjectName(QStringLiteral("exportPdfButton"));
+    btnPubPdf->setToolTip(tr("Writes the work instructions to a PDF file"));
     connect(btnSeq, &QToolButton::clicked, this, &DesktopWorkspace::OnShowStoryboard);
     connect(btnMbom, &QToolButton::clicked, this, &DesktopWorkspace::OnShowMbomBop);
     connect(btnPubHtml, &QToolButton::clicked, this, &DesktopWorkspace::OnPublishHtml);

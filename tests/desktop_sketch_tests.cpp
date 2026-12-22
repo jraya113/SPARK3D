@@ -75,14 +75,14 @@ TEST_F(DesktopSketchTest, SketchInAnEmptyPartBecomesASolid) {
 TEST_F(DesktopSketchTest, EditingASketchChangesTheSolid) {
     FinishRect();
     ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 5}});
-    DoubleClickInBrowser("(Sketch)");
+    DoubleClickInBrowser("Sketch1");
     ASSERT_TRUE(Canvas()->isVisible());
     const auto& constraints = Drawn().constraints;
     const auto width = std::find_if(constraints.begin(), constraints.end(),
                                     [](const auto& c) { return std::abs(c.value - 40.0) < 1.0e-9; });
     ASSERT_NE(width, constraints.end());
-    QTimer::singleShot(0, []() {
-        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+    QTimer::singleShot(0, [this]() {
+        auto* dialog = OpenDialog();
         ASSERT_NE(dialog, nullptr);
         dialog->findChild<QDoubleSpinBox*>(QStringLiteral("value"))->setValue(60);
         dialog->accept();
@@ -206,7 +206,7 @@ TEST_F(DesktopSketchTest, ProjectedEdgesFollowTheModel) {
     Click(QStringLiteral("sketch.finish"));
     ASSERT_TRUE(session.PushPullFace(box, Face(box, {1, 0, 0}), 15).ok);
     workspace.RefreshFromDocument();
-    DoubleClickInBrowser("(Sketch)");
+    DoubleClickInBrowser("Sketch1");
     EXPECT_TRUE(Error().empty()) << Error();
     EXPECT_NEAR(spark3d::document::GeometryOf(Drawn(), Drawn().curves[0]).points[0].u, 55.0, 1.0e-6);
 }
@@ -256,7 +256,7 @@ TEST_F(DesktopSketchTest, AnOpenSketchIsSavedOrAskedAbout) {
     Run("file.new");
     EXPECT_TRUE(session.ListFeatures().empty());
     ASSERT_TRUE(workspace.OpenFile(path)) << status;
-    DoubleClickInBrowser("(Sketch)");
+    DoubleClickInBrowser("Sketch1");
     EXPECT_EQ(Drawn().curves.size(), 4u);
 
     DrawRect(20, 20, 30, 30);

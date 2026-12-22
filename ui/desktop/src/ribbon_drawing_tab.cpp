@@ -24,12 +24,21 @@ namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildDrawingTab() {
     // Drawing tab — Inventor grouped panels (Create | Annotate | Export)
-    auto* btnDwgOrtho = MakeLargeButton(this, tr("Base\nViews"), QStringLiteral("rect"));
-    auto* btnDwgSec = MakeLargeButton(this, tr("Section"), QStringLiteral("trim"));
-    auto* btnDwgDet = MakeLargeButton(this, tr("Detail"), QStringLiteral("circle"));
-    auto* btnDwgDim = MakeLargeButton(this, tr("Dimension"), QStringLiteral("dimension"));
-    auto* btnDwgExp = MakeLargeButton(this, tr("Export\nPDF"), QStringLiteral("stl"));
+    auto* btnDwgOrtho = MakeLargeButton(this, tr("Base\nViews"), QStringLiteral("base-views"));
+    auto* btnDwgSec = MakeLargeButton(this, tr("Section"), QStringLiteral("drawing-section"));
+    auto* btnDwgDet = MakeLargeButton(this, tr("Detail"), QStringLiteral("detail-view"));
+    auto* btnDwgDim = MakeLargeButton(this, tr("Dimension"), QStringLiteral("drawing-dimension"));
+    auto* btnDwgExp = MakeLargeButton(this, tr("Export\nPDF"), QStringLiteral("export-pdf"));
+    btnDwgOrtho->setObjectName(QStringLiteral("baseViewsButton"));
+    btnDwgOrtho->setToolTip(tr("Projects the model to the front and reports the edges that show"));
+    btnDwgSec->setObjectName(QStringLiteral("drawingSectionButton"));
+    btnDwgSec->setToolTip(tr("Cuts the model at a height and reports the edges that show"));
+    btnDwgDet->setObjectName(QStringLiteral("detailViewButton"));
+    btnDwgDet->setToolTip(tr("Enlarges the middle of the front view and reports the edges that show"));
+    btnDwgDim->setObjectName(QStringLiteral("drawingDimensionButton"));
+    btnDwgDim->setToolTip(tr("Shows the overall size of the model"));
     btnDwgExp->setObjectName(QStringLiteral("exportDrawingButton"));
+    btnDwgExp->setToolTip(tr("Writes a drawing with the front view to a PDF file"));
     connect(btnDwgOrtho, &QToolButton::clicked, this, [this]() {
 #ifdef SPARK3D_HAS_PRESENTATION
         const auto bodies = session_.ListBodies();

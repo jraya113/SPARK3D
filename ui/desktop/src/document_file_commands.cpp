@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "file_path.hpp"
+#include "parameter_dialog.hpp"
 #include "spark3d/document/document_file.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -84,7 +85,7 @@ void DesktopWorkspace::MarkSaved() {
 void DesktopWorkspace::UpdateDocumentTitle() {
     const QString title = documentName_ + (IsModified() ? QStringLiteral(" *") : QString());
     activeDocTab_->setText(title);
-    modelBrowser_->setHeaderLabel(title);
+    titleLabel_->setText(tr("%1  -  SPARK3D").arg(title));
     if (title != documentTitle_) {
         documentTitle_ = title;
         emit DocumentTitleChanged(title);
@@ -92,6 +93,9 @@ void DesktopWorkspace::UpdateDocumentTitle() {
 }
 
 bool DesktopWorkspace::ConfirmDiscard() {
+    if (auto* panel = ParameterDialog::Current()) {
+        panel->reject();
+    }
     if (!IsModified()) {
         return true;
     }
@@ -115,7 +119,8 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
     documentName_ = name.arg(++docCounter_);
-    errorLabel_->clear();
+    ShowHome(false);
+    ClearError();
     MarkSaved();
     emit DocumentMutated();
     emit StatusMessage(tr("Started %1.").arg(documentName_));
@@ -158,7 +163,8 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     }
     documentPath_ = file;
     documentName_ = QFileInfo(file).completeBaseName();
-    errorLabel_->clear();
+    AddRecentFile(file);
+    ClearError();
     MarkSaved();
     emit StatusMessage(tr("Saved %1").arg(file));
     return true;
@@ -204,7 +210,9 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     Choose(appearanceCombo_, property(kAppearance));
     documentName_ = info.completeBaseName();
     documentPath_ = isOwn ? file : QString(); // Saving never overwrites an imported file.
-    errorLabel_->clear();
+    AddRecentFile(file);
+    ShowHome(false);
+    ClearError();
     MarkSaved();
     emit DocumentMutated();
     if (const QString changed = BodiesWithAnotherSize(state.value); !changed.isEmpty()) {

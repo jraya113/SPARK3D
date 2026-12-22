@@ -1,10 +1,18 @@
 find_package(Qt6 COMPONENTS Core Gui Widgets Qml Quick QuickControls2 QuickWidgets REQUIRED)
-find_package(VTK COMPONENTS GUISupportQtQuick InteractionStyle RenderingCore QUIET)
+find_package(VTK COMPONENTS GUISupportQtQuick RenderingCore QUIET)
 
 add_library(spark3d_ui_tablet STATIC
     include/spark3d/ui/tablet/icon_provider.hpp
     include/spark3d/ui/tablet/tablet_workspace.hpp
+    include/spark3d/ui/tablet/live_edit.hpp
+    include/spark3d/ui/tablet/sketch_view.hpp
+    include/spark3d/ui/tablet/tablet_bridge.hpp
+    src/command_menu.cpp
+    src/command_menu.hpp
     src/icon_provider.cpp
+    src/live_edit.cpp
+    src/sketch_view.cpp
+    src/tablet_bridge.cpp
     src/tablet_workspace.cpp
     tablet_resources.qrc
 )
@@ -35,11 +43,6 @@ target_link_libraries(spark3d_ui_tablet
         Qt6::QuickControls2
         Qt6::QuickWidgets
 )
-
-if(TARGET spark3d::sketch)
-    target_compile_definitions(spark3d_ui_tablet PUBLIC SPARK3D_HAS_SKETCH=1)
-    target_link_libraries(spark3d_ui_tablet PUBLIC spark3d::sketch)
-endif()
 
 if(VTK_GUISupportQtQuick_FOUND)
     target_sources(spark3d_ui_tablet PRIVATE

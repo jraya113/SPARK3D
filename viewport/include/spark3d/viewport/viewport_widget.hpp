@@ -1,10 +1,13 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <QVTKOpenGLNativeWidget.h>
+#include <QColor>
+#include <QPointF>
 #include <QWidget>
 
 #include <memory>
@@ -12,6 +15,7 @@
 #include <vector>
 
 class QMouseEvent;
+class QWheelEvent;
 
 namespace spark3d::viewport {
 
@@ -42,6 +46,20 @@ public:
     /// Highlights a specific body/face/edge by stable ID (e.g. from Model Browser).
     void SetSelection(const SelectionInfo& selection);
     void ClearSelection();
+    /// Adds an item to the selection, or takes it out again.
+    void ToggleSelection(const SelectionInfo& item);
+    [[nodiscard]] const std::vector<SelectionInfo>& SelectedItems() const noexcept;
+    void SetSelectionFilter(SelectionFilter filter);
+    [[nodiscard]] SelectionFilter CurrentSelectionFilter() const noexcept;
+    /// While this is on, every click adds to the selection, as if Ctrl were held.
+    void SetClicksAdd(bool on);
+
+    // --- Mouse ---
+    void SetMouseStyle(MouseStyle style);
+    void SetNavigationTool(NavigationTool tool);
+    [[nodiscard]] NavigationTool CurrentNavigationTool() const noexcept;
+    /// Rolling the wheel away from the user zooms out instead of in.
+    void SetReverseZoom(bool on);
     [[nodiscard]] const SelectionInfo& CurrentSelection() const noexcept;
 
     // --- Camera state preservation across Desktop <-> Tablet switches ---
@@ -55,10 +73,25 @@ public:
     void RollBy(double deltaRollDeg);
     void PanBy(double deltaX, double deltaY);
     void ZoomBy(double factor);
+    void LookAt(const kernel::Vec3& center, const kernel::Vec3& normal);
+    /// Goes back to where the camera was before the last change of view.
+    void PreviousView();
+    void SetPerspective(bool on);
+    /// The colors behind the model, at the top and at the bottom of the view.
+    void SetBackground(const QColor& top, const QColor& bottom);
+
+    /// Zooms while the model stays put under a point given in widget pixels from the top left.
+    void ZoomAt(double x, double y, double factor);
+    /// Moves the camera so the model follows a drag of this many widget pixels.
+    void PanByPixels(double dx, double dy);
 
     // --- Display & simulation overlay in the exact same vtkRenderer ---
     void SetDisplayMode(DisplayMode mode);
     [[nodiscard]] DisplayMode CurrentDisplayMode() const noexcept;
+    /// Leaves these bodies out of the picture and out of picking.
+    void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+    /// SceneStyle::Backdrop brings back the background from before the change.
+    void SetStyle(SceneStyle style);
 
     /// Attaches a scalar simulation field (e.g. von Mises stress) directly onto
     /// the rendered body in the exact same vtkRenderer.
@@ -79,13 +112,24 @@ public:
 signals:
     void SelectionChanged(const spark3d::viewport::SelectionInfo& selection);
     void CameraChanged(const spark3d::viewport::CameraState& state);
+    void NavigationToolChanged(spark3d::viewport::NavigationTool tool);
 
 protected:
     void showEvent(QShowEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
+    void leaveEvent(QEvent* event) override;
 
 private:
+    /// Moves the camera with a mouse drag from the last position to `to`.
+    void Drag(NavigationTool tool, const QPointF& to);
+    void PickUnderPointer(const QPointF& at, bool add);
+    void RememberView();
+    [[nodiscard]] QPointF ToFramebuffer(const QPointF& at) const;
+
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

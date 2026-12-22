@@ -1,0 +1,169 @@
+#include "command_menu.hpp"
+
+#include "spark3d/ui/shell/workspace_host.hpp"
+
+#include <QCoreApplication>
+#include <QStringList>
+
+#include <algorithm>
+#include <string_view>
+
+namespace spark3d::ui::tablet {
+
+namespace {
+
+/// Where a desktop command goes on the tablet, and its icon there.
+struct Place {
+    std::string_view command;
+    const char* icon;
+    const char* menu; // Null: the tablet has its own control for it
+    const char* label = nullptr; // Where the ribbon's label only makes sense beside its group
+};
+
+constexpr Place kPlaces[] = {
+    {"workPlaneButton", "work-plane", "Construct", QT_TRANSLATE_NOOP("TabletMenu", "Work Plane")},
+    {"workAxisButton", "work-axis", "Construct", QT_TRANSLATE_NOOP("TabletMenu", "Work Axis")},
+    {"workPointButton", "work-point", "Construct", QT_TRANSLATE_NOOP("TabletMenu", "Work Point")},
+    {"rectangularPatternButton", "pattern-rect", "Transform", QT_TRANSLATE_NOOP("TabletMenu", "Rectangular Pattern")},
+    {"circularPatternButton", "pattern-circ", "Transform", QT_TRANSLATE_NOOP("TabletMenu", "Circular Pattern")},
+    {"mirrorButton", "mirror", "Transform"},
+    {"extrudeButton", "extrude", "Tools"},
+    {"revolveButton", "revolve", "Tools"},
+    {"sweepButton", "sweep", "Tools"},
+    {"loftButton", "loft", "Tools"},
+    {"holeButton", "hole", "Tools"},
+    {"threadButton", "thread", "Tools"},
+    {"ribButton", "rib", "Tools"},
+    {"draftButton", "draft", "Tools"},
+    {"placeButton", "insert-component", "Insert", QT_TRANSLATE_NOOP("TabletMenu", "Component")},
+    {"fastenerButton", "fastener", "Insert", QT_TRANSLATE_NOOP("TabletMenu", "Fastener")},
+    {"constrainButton", "constrain", "More"},
+    {"jointButton", "joint", "More"},
+    {"interferenceButton", "interference", "More"},
+    {"bomButton", "bill-of-materials", "More"},
+    {"parametersButton", "parameters", "More"},
+    {"sheetFaceButton", "sheet-face", "More", QT_TRANSLATE_NOOP("TabletMenu", "Sheet Metal Face")},
+    {"sheetFlangeButton", "sheet-flange", "More"},
+    {"sheetHemButton", "sheet-hem", "More"},
+    {"flatPatternButton", "flat-pattern", "More"},
+    {"flatPatternDxfButton", "export-dxf", "More"},
+    {"patchButton", "boundary-patch", "More"},
+    {"loftSurfaceButton", "loft-surface", "More"},
+    {"extendButton", "extend-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Extend Surface")},
+    {"trimButton", "trim-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Trim Surface")},
+    {"stitchButton", "stitch", "More"},
+    {"thickenButton", "thicken", "More"},
+    {"meshButton", "mesh", "More"},
+    {"Drawing/Base Views", "base-views", "More"},
+    {"Drawing/Section", "drawing-section", "More"},
+    {"Drawing/Detail", "detail-view", "More"},
+    {"Drawing/Dimension", "drawing-dimension", "More"},
+    {"Drawing/Export PDF", "export-pdf", "More"},
+    {"Inspect/Measure", "measure", "More"},
+    {"Inspect/Validate B-Rep", "validate", "More"},
+    {"Simulate/Stress Field", "stress", "More"},
+    {"Presentation/Storyboard", "storyboard", "More"},
+    {"Presentation/MBOM / BOP", "process-plan", "More"},
+    {"Presentation/Export HTML", "export-html", "More"},
+    {"Presentation/Export PDF", "export-pdf", "More"},
+    {"Visualize/iLogic Rules", "rules", "More"},
+    {"startSketchButton", "", nullptr},
+    {"boxButton", "", nullptr},
+    {"cylinderButton", "", nullptr},
+    {"filletButton", "", nullptr},
+    {"chamferButton", "", nullptr},
+    {"shellButton", "", nullptr},
+    {"deleteFaceButton", "", nullptr},
+    {"exportStlButton", "", nullptr},
+    {"undoButton", "", nullptr},
+    {"redoButton", "", nullptr},
+    {"Inspect/Zoom All", "", nullptr},
+    {"Inspect/Shaded + Edges", "", nullptr},
+    {"Inspect/Wireframe", "", nullptr},
+    {"Visualize/PBR Studio", "", nullptr},
+    {"Visualize/Shortcuts", "", nullptr},
+    {"Visualize/Space Mouse", "", nullptr},
+};
+
+QString Tr(const char* text) {
+    return QCoreApplication::translate("TabletMenu", text);
+}
+
+const Place* PlaceOf(const std::string& command) {
+    const auto it = std::find_if(std::begin(kPlaces), std::end(kPlaces),
+                                 [&](const Place& place) { return place.command == command; });
+    return it == std::end(kPlaces) ? nullptr : it;
+}
+
+QVariantMap Group(const QString& title, const QVariantList& commands) {
+    return {{QStringLiteral("title"), title}, {QStringLiteral("commands"), commands}};
+}
+
+} // namespace
+
+QVariantMap MenuEntry(const QString& id, const QString& label, const QString& icon) {
+    return {{QStringLiteral("id"), id}, {QStringLiteral("label"), label}, {QStringLiteral("icon"), icon}};
+}
+
+QVariantList MenuGroups(const QString& menu, const std::vector<shell::HostCommand>& desktop) {
+    QVariantList groups;
+    if (menu == QLatin1String("Sketch") && !desktop.empty()) {
+        groups << Group(Tr("New sketch on"),
+                        {MenuEntry(QStringLiteral("sketch:2"), Tr("Top plane (XY)"), QStringLiteral("plane-xy")),
+                         MenuEntry(QStringLiteral("sketch:1"), Tr("Front plane (XZ)"), QStringLiteral("plane-xz")),
+                         MenuEntry(QStringLiteral("sketch:0"), Tr("Side plane (YZ)"), QStringLiteral("plane-yz")),
+                         MenuEntry(QStringLiteral("sketch.on_face"), Tr("Face or work plane"), QStringLiteral("face"))});
+    } else if (menu == QLatin1String("Insert")) {
+        groups << Group(Tr("Bodies"),
+                        {MenuEntry(QStringLiteral("add:box"), Tr("Box"), QStringLiteral("box")),
+                         MenuEntry(QStringLiteral("add:cylinder"), Tr("Cylinder"), QStringLiteral("cylinder")),
+                         MenuEntry(QStringLiteral("add:sphere"), Tr("Sphere"), QStringLiteral("sphere"))});
+    }
+
+    // One group for each ribbon tab, in the order of the ribbon
+    QStringList tabs;
+    QList<QVariantList> commands;
+    for (const auto& command : desktop) {
+        const Place* place = PlaceOf(command.name);
+        if (place && !place->menu) {
+            continue;
+        }
+        if (menu != QLatin1String(place ? place->menu : "More")) {
+            continue;
+        }
+        const QString tab = QString::fromStdString(command.group);
+        if (!tabs.contains(tab)) {
+            tabs << tab;
+            commands.emplace_back();
+        }
+        commands[tabs.indexOf(tab)] << MenuEntry(QString::fromStdString(command.name),
+                                                 place && place->label ? Tr(place->label)
+                                                                       : QString::fromStdString(command.label),
+                                                 QLatin1String(place ? place->icon : "feature"));
+    }
+    for (qsizetype i = 0; i < tabs.size(); ++i) {
+        groups << Group(tabs[i], commands[i]);
+    }
+    return groups;
+}
+
+QVariantList AllMenuEntries(const std::vector<shell::HostCommand>& desktop) {
+    QVariantList out;
+    for (const char* menu : {"Sketch", "Insert", "Construct", "Transform", "Tools", "More"}) {
+        for (const auto& group : MenuGroups(QLatin1String(menu), desktop)) {
+            const QString title = group.toMap().value(QStringLiteral("title")).toString();
+            for (const auto& command : group.toMap().value(QStringLiteral("commands")).toList()) {
+                auto entry = command.toMap();
+                entry[QStringLiteral("group")] = title;
+                if (QLatin1String(menu) == QLatin1String("Sketch")) {
+                    entry[QStringLiteral("label")] =
+                        Tr("Sketch: %1").arg(entry.value(QStringLiteral("label")).toString());
+                }
+                out << entry;
+            }
+        }
+    }
+    return out;
+}
+
+} // namespace spark3d::ui::tablet

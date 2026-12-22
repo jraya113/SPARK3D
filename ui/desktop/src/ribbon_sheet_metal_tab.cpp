@@ -21,18 +21,18 @@ namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildSheetMetalTab() {
     const auto large = [this](const char* name, const QString& text, const char* icon, auto onClick) {
-        return MakeLargeButton(this, {QString::fromLatin1(name), text, QString::fromLatin1(icon), onClick});
+        return MakeLargeButton(this, {QString::fromLatin1(name), text, QString::fromLatin1(icon), onClick, {}});
     };
     ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
             {{tr("Create"),
-              {large("sheetFaceButton", tr("Face"), "plane", [this]() { OnSheetMetalFace(); }),
-               large("sheetFlangeButton", tr("Flange"), "extrude", [this]() { OnSheetMetalFlange(); }),
-               large("sheetHemButton", tr("Hem"), "fillet", [this]() { OnSheetMetalHem(); })}},
+              {large("sheetFaceButton", tr("Face"), "sheet-face", [this]() { OnSheetMetalFace(); }),
+               large("sheetFlangeButton", tr("Flange"), "sheet-flange", [this]() { OnSheetMetalFlange(); }),
+               large("sheetHemButton", tr("Hem"), "sheet-hem", [this]() { OnSheetMetalHem(); })}},
              {tr("Flat Pattern"),
-              {large("flatPatternButton", tr("Flat\nPattern"), "rect", [this]() { OnShowFlatPattern(); }),
-               large("flatPatternDxfButton", tr("Export\nDXF"), "stl", [this]() { OnExportFlatPattern(); })}}}),
+              {large("flatPatternButton", tr("Flat\nPattern"), "flat-pattern", [this]() { OnShowFlatPattern(); }),
+               large("flatPatternDxfButton", tr("Export\nDXF"), "export-dxf", [this]() { OnExportFlatPattern(); })}}}),
         tr("Sheet Metal"));
 }
 
@@ -57,7 +57,7 @@ void DesktopWorkspace::OnSheetMetalFace() {
 }
 
 void DesktopWorkspace::OnSheetMetalFlange() {
-    const auto body = TargetBody(tr("Select a sheet metal part first."));
+    const auto body = TargetBody(tr("Select a sheet metal part"));
     if (!body) {
         return;
     }
@@ -74,7 +74,7 @@ void DesktopWorkspace::OnSheetMetalFlange() {
 }
 
 void DesktopWorkspace::OnSheetMetalHem() {
-    const auto body = TargetBody(tr("Select a sheet metal part first."));
+    const auto body = TargetBody(tr("Select a sheet metal part"));
     if (!body) {
         return;
     }
@@ -92,7 +92,7 @@ void DesktopWorkspace::OnSheetMetalHem() {
 
 #ifdef SPARK3D_HAS_SHEETMETAL
 std::optional<sheetmetal::FlatPattern2D> DesktopWorkspace::FlatPatternOfSelection() {
-    const auto body = TargetBody(tr("Select a sheet metal part first."));
+    const auto body = TargetBody(tr("Select a sheet metal part"));
     if (!body) {
         return std::nullopt;
     }
@@ -135,7 +135,7 @@ void DesktopWorkspace::OnShowFlatPattern() {
                     .arg(bend.bendAllowanceMm, 0, 'f', 3)
                     .arg(bend.bendDeductionMm, 0, 'f', 3);
     }
-    errorLabel_->clear();
+    ClearError();
     QMessageBox::information(this, tr("Flat Pattern"), text);
 #else
     Refuse(tr("Sheet Metal module unavailable."));

@@ -1,10 +1,6 @@
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 
-#include <vtkCommand.h>
-#include <vtkInteractorStyleMultiTouchCamera.h>
-#include <vtkNew.h>
 #include <vtkRenderWindow.h>
-#include <vtkRenderWindowInteractor.h>
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
 
@@ -12,6 +8,7 @@
 #include <QMetaObject>
 
 #include <memory>
+#include <utility>
 
 namespace spark3d::ui::tablet {
 
@@ -39,39 +36,89 @@ viewport::ModelScene* SceneOf(const QQuickVTKItem::vtkUserData& userData) {
 
 QuickVtkViewport::QuickVtkViewport(QQuickItem* parent)
     : QQuickVTKItem(parent) {
-    setAcceptTouchEvents(true);
-    setAcceptedMouseButtons(Qt::AllButtons);
-    // Nothing here reacts to hovering, and each hover event would cost a redraw.
+    setAcceptTouchEvents(false);
+    setAcceptedMouseButtons(Qt::NoButton);
     setAcceptHoverEvents(false);
 }
 
 QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* renderWindow) {
     auto state = vtkSmartPointer<QuickVtkState>::New();
     state->renderer = vtkSmartPointer<vtkRenderer>::New();
-    state->renderer->GradientBackgroundOn();
-    state->renderer->SetBackground(0.88, 0.91, 0.95);
-    state->renderer->SetBackground2(0.54, 0.63, 0.74);
     renderWindow->AddRenderer(state->renderer);
 
-    if (vtkRenderWindowInteractor* iren = renderWindow->GetInteractor()) {
-        vtkNew<vtkInteractorStyleMultiTouchCamera> multiTouch;
-        iren->SetInteractorStyle(multiTouch);
-    }
-
     state->scene = std::make_unique<viewport::ModelScene>(state->renderer);
+    if (lighting_) {
+        viewport::ConfigureHdriEnvironment(state->renderer, *lighting_);
+    }
+    state->scene->SetStyle(viewport::SceneStyle::Paper);
+    state->scene->SetDisplayMode(displayMode_);
+    state->scene->ApplyAppearance(appearance_);
+    state->scene->SetHiddenBodies(hidden_);
     state->scene->Sync(bodies_);
+    state->scene->SetSketches(sketches_);
     state->scene->SetSelection(selection_);
     if (camera_) {
         state->scene->SetCamera(*camera_);
     }
+    ReportCamera(*state->scene);
     return state;
 }
 
 void QuickVtkViewport::SyncDocument(const document::ICommandSession& session) {
     bodies_ = viewport::CaptureBodies(session);
-    dispatch_async([this](vtkRenderWindow*, vtkUserData userData) {
+    sketches_ = viewport::CaptureSketches(session);
+    OnScene([this](viewport::ModelScene& scene) {
+        scene.Sync(bodies_);
+        scene.SetSketches(sketches_);
+    }, true); // The first bodies get framed.
+}
+
+void QuickVtkViewport::OnScene(std::function<void(viewport::ModelScene&)> change, bool movesCamera) {
+    dispatch_async([this, change = std::move(change), movesCamera](vtkRenderWindow*, vtkUserData userData) {
         if (auto* scene = SceneOf(userData)) {
-            scene->Sync(bodies_);
+            change(*scene);
+            if (movesCamera) {
+                ReportCamera(*scene);
+            }
+        }
+    });
+}
+
+void QuickVtkViewport::SetStandardView(viewport::StandardView view) {
+    OnScene([view](viewport::ModelScene& scene) { scene.SetStandardView(view); }, true);
+}
+
+void QuickVtkViewport::FitAll() {
+    OnScene([](viewport::ModelScene& scene) { scene.FitAll(); }, true);
+}
+
+void QuickVtkViewport::OrbitBy(double azimuthDegrees, double elevationDegrees) {
+    OnScene([=](viewport::ModelScene& scene) { scene.OrbitBy(azimuthDegrees, elevationDegrees); }, true);
+}
+
+void QuickVtkViewport::SetDisplayMode(viewport::DisplayMode mode) {
+    displayMode_ = mode;
+    OnScene([mode](viewport::ModelScene& scene) { scene.SetDisplayMode(mode); });
+}
+
+void QuickVtkViewport::ApplyAppearancePreset(const std::string& presetId) {
+    appearance_ = presetId;
+    OnScene([presetId](viewport::ModelScene& scene) { scene.ApplyAppearance(presetId); });
+}
+
+void QuickVtkViewport::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
+    hidden_ = bodyIds;
+    OnScene([bodyIds](viewport::ModelScene& scene) { scene.SetHiddenBodies(bodyIds); });
+}
+
+void QuickVtkViewport::SetLighting(viewport::LightingPreset preset) {
+    lighting_ = preset;
+    dispatch_async([preset](vtkRenderWindow*, vtkUserData userData) {
+        auto* state = static_cast<QuickVtkState*>(userData.Get());
+        if (state && state->scene) {
+            state->scene->SetStyle(viewport::SceneStyle::Backdrop);
+            viewport::ConfigureHdriEnvironment(state->renderer, preset);
+            state->scene->SetStyle(viewport::SceneStyle::Paper);
         }
     });
 }
@@ -85,7 +132,7 @@ void QuickVtkViewport::SetSelection(const viewport::SelectionInfo& selection) {
     });
 }
 
-void QuickVtkViewport::SetCamera(const viewport::CameraState& camera) {
+void QuickVtkViewport::RestoreCameraState(const viewport::CameraState& camera) {
     camera_ = camera;
     dispatch_async([camera](vtkRenderWindow*, vtkUserData userData) {
         if (auto* scene = SceneOf(userData)) {
@@ -94,7 +141,7 @@ void QuickVtkViewport::SetCamera(const viewport::CameraState& camera) {
     });
 }
 
-void QuickVtkViewport::pickAt(double x, double y) {
+void QuickVtkViewport::PickAt(double x, double y) {
     dispatch_async([this, x, y](vtkRenderWindow* renderWindow, vtkUserData userData) {
         auto* scene = SceneOf(userData);
         if (!scene || width() <= 0.0 || height() <= 0.0) {
@@ -109,16 +156,7 @@ void QuickVtkViewport::pickAt(double x, double y) {
     });
 }
 
-void QuickVtkViewport::resetIsometricCamera() {
-    dispatch_async([this](vtkRenderWindow*, vtkUserData userData) {
-        if (auto* scene = SceneOf(userData)) {
-            scene->SetStandardView(viewport::StandardView::Isometric);
-            ReportCamera(*scene);
-        }
-    });
-}
-
-void QuickVtkViewport::zoomAt(double x, double y, double factor) {
+void QuickVtkViewport::ZoomAt(double x, double y, double factor) {
     dispatch_async([this, x, y, factor](vtkRenderWindow* renderWindow, vtkUserData userData) {
         auto* scene = SceneOf(userData);
         if (!scene || width() <= 0.0 || height() <= 0.0) {
@@ -130,7 +168,7 @@ void QuickVtkViewport::zoomAt(double x, double y, double factor) {
     });
 }
 
-void QuickVtkViewport::panBy(double dx, double dy) {
+void QuickVtkViewport::PanByPixels(double dx, double dy) {
     dispatch_async([this, dx, dy](vtkRenderWindow* renderWindow, vtkUserData userData) {
         auto* scene = SceneOf(userData);
         if (!scene || height() <= 0.0) {
@@ -142,39 +180,12 @@ void QuickVtkViewport::panBy(double dx, double dy) {
     });
 }
 
-void QuickVtkViewport::touchUngrabEvent() {
-    QQuickVTKItem::touchUngrabEvent();
-    // A QML handler took the fingers over, so VTK never sees them lift: end its orbit here.
-    dispatch_async([](vtkRenderWindow* renderWindow, vtkUserData) {
-        if (vtkRenderWindowInteractor* iren = renderWindow->GetInteractor()) {
-            iren->InvokeEvent(vtkCommand::LeftButtonReleaseEvent, nullptr);
-        }
-    });
-}
-
 bool QuickVtkViewport::event(QEvent* event) {
     // QQuickVTKItem hands every event to VTK, which would drop these two instead of running them.
     if (event->type() == QEvent::MetaCall || event->type() == QEvent::DeferredDelete) {
         return QQuickItem::event(event);
     }
-    const bool handled = QQuickVTKItem::event(event);
-    switch (event->type()) {
-    case QEvent::MouseMove:
-    case QEvent::MouseButtonRelease:
-    case QEvent::Wheel:
-    case QEvent::TouchUpdate:
-    case QEvent::TouchEnd:
-        // Runs right after the base class has passed the event to VTK.
-        dispatch_async([this](vtkRenderWindow*, vtkUserData userData) {
-            if (const auto* scene = SceneOf(userData)) {
-                ReportCamera(*scene);
-            }
-        });
-        break;
-    default:
-        break;
-    }
-    return handled;
+    return QQuickVTKItem::event(event);
 }
 
 void QuickVtkViewport::ReportCamera(const viewport::ModelScene& scene) {

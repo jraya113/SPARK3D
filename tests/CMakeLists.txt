@@ -232,7 +232,9 @@ if(TARGET spark3d::ui_tablet)
     target_link_libraries(spark3d_tablet_controls_tests
         PRIVATE
             spark3d_compile_options
+            spark3d::ui_desktop
             spark3d::ui_tablet
+            spark3d::ui_icons
             spark3d::document
             Qt6::Test
             GTest::gtest
@@ -269,6 +271,7 @@ if(TARGET spark3d::ui_desktop)
 
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
+        desktop_interface_tests.cpp
         desktop_workspace_tests.cpp
     )
     target_link_libraries(spark3d_desktop_workspace_tests
