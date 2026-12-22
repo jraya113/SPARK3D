@@ -296,6 +296,12 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         }();
         return kNames;
     }
+    case FeatureType::Constraint: {
+        static const Names kNames{param::kKind, param::kOffset, param::kAngleDeg, param::kFlipped, param::kDriven,
+                                  param::kSlideLimited, param::kSlideMin, param::kSlideMax,
+                                  param::kTurnLimited, param::kTurnMin, param::kTurnMax};
+        return kNames;
+    }
     case FeatureType::PatternSketch:
     case FeatureType::BoundaryPatch:
     case FeatureType::TrimSurface:
@@ -348,6 +354,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::WorkAxis:
     case FeatureType::WorkPoint:
     case FeatureType::Sketch:
+    case FeatureType::Constraint:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BoundaryPatch:

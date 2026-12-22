@@ -112,11 +112,14 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
 
 void DesktopWorkspace::EditFeature(const QString& featureId) {
     ParameterDialog::RunCommand(this, [this, featureId]() {
-        const auto feature = session_.GetFeature(featureId.toStdString());
+        auto feature = session_.GetFeature(featureId.toStdString());
         if (!feature || inSketch_) {
             return;
         }
         LeaveDrawing();
+        if (feature->type == FeatureType::Constraint) {
+            ShowPosition(*feature);
+        }
         if (feature->type == FeatureType::Sketch) {
             EditSketch(feature->id);
             return;

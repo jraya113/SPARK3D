@@ -28,6 +28,7 @@ struct FeatureContext {
     std::vector<FeatureNode> earlierFeatures;                  // In history order
     /// The changes that an earlier feature made, for the features that repeat them.
     std::function<kernel::Result<std::vector<ToolStep>>(const std::string& featureId)> stepsOf;
+    bool targetIsComponent = false; // Copies of it stay bodies of their own
 };
 
 /// A further body that a feature makes or changes, next to its main one.
@@ -49,6 +50,8 @@ struct FeatureOutcome {
     kernel::Shape changedTarget{};
     /// What the feature did, when it knows that better than a comparison of the bodies would.
     std::vector<ToolStep> steps{};
+    /// Copies of the target body, which stays as it is. Their faces and edges have the same order.
+    std::vector<kernel::Shape> copies{};
     /// IDs for the faces and edges of a new body, by index. They follow the ID of the body.
     const std::vector<std::string>* faceIds = nullptr;
     const std::vector<std::string>* edgeIds = nullptr;

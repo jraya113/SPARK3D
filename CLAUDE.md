@@ -49,6 +49,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/core/kernel` | Open CASCADE (OCCT) adapter | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D constraint solver adapter | Headless; zero Qt headers |
 | `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title block, DXF | Headless; zero Qt headers |
+| `/core/recognition` | Finds the features of an imported solid and compares solids | Headless; zero Qt headers |
 | `/core/document` | OCAF / parametric feature tree & undo/redo | Headless; zero Qt headers |
 | `/core/io` | STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF | Headless; zero Qt headers |
 | `/core/meshing` | Gmsh C++ bridge | Headless; zero Qt headers |
@@ -63,7 +64,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/services/mcp` | Model Context Protocol JSON-RPC server | Clean interface boundary |
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |
 | `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface boundary |
-| `/services/cloud` | S3/MinIO storage, QtKeychain, Docker remote solver client | Clean interface boundary |
+| `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
 | `/external` | Git submodules ONLY for small unaltered libs not in vcpkg | No raw vendored dumps |
 | `/tests` | GoogleTest headless geometry, mesh, and solver regression tests | Automated regression suite |
 

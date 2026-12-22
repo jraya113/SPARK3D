@@ -151,6 +151,13 @@ inline constexpr const char* kWireArea[kMostWires] = {
     "wireArea9", "wireArea10", "wireArea11", "wireArea12", "wireArea13", "wireArea14", "wireArea15",
     "wireArea16", "wireArea17", "wireArea18", "wireArea19", "wireArea20", "wireArea21", "wireArea22",
     "wireArea23", "wireArea24"};
+inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
+inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
+inline constexpr char kSlideMin[] = "slideMin";
+inline constexpr char kSlideMax[] = "slideMax";
+inline constexpr char kTurnLimited[] = "turnLimited"; // The same for its angle, in degrees
+inline constexpr char kTurnMin[] = "turnMin";
+inline constexpr char kTurnMax[] = "turnMax";
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.

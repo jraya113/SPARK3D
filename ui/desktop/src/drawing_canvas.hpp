@@ -74,8 +74,26 @@ public:
     [[nodiscard]] QPointF ToScreen(const kernel::Vec2& at) const;
     [[nodiscard]] kernel::Vec2 FromScreen(const QPointF& at) const;
 
+    // --- For the tablet, in widget coordinates ---
+    /// Fingers hit things from further away, and the tablet's buttons lie over the edges.
+    void SetByTouch(bool on);
+    void Tap(const QPointF& at);
+    void DoubleTap(const QPointF& at);
+    /// A drag moves the item under the finger, or else the sheet. With a tool it shows what a tap at
+    /// that place would do, and does it at the end.
+    void DragStart(const QPointF& at);
+    void DragMove(const QPointF& at);
+    void DragEnd(const QPointF& at);
+    void DragCancel(const QPointF& at);
+    /// Draws the canvas at this size, without the widgets around it. The tablet shows it like this.
+    void PaintCopy(QPainter& painter, const QSize& wanted);
+    void PanBy(const QPointF& distance);
+    void ZoomAt(const QPointF& at, double factor);
+
 signals:
     void Changed();
+    /// It looks different now. The tablet shows a copy of it.
+    void Redrawn();
     void ToolChanged();
     void Message(const QString& text);
     /// Double click on an item. 0 stands for the title block.
@@ -97,6 +115,7 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    void Paint(QPainter& painter);
     /// How far from something a click still hits it, in mm on the sheet.
     [[nodiscard]] double Reach() const;
     [[nodiscard]] const drawing::View* ViewAt(const kernel::Vec2& at) const;
@@ -109,6 +128,13 @@ private:
     /// model, to centers and to a level or upright line.
     [[nodiscard]] kernel::Vec2 SnapCut(const drawing::View& view, const kernel::Vec2& at) const;
 
+    void Redraw();
+    void Press(const QPointF& position);
+    void Move(const QPointF& position);
+    void Release(const QPointF& position);
+    /// Asks for the panel of what is there.
+    void OpenAt(const QPointF& position);
+    void ForgetHover();
     void Click(const kernel::Vec2& at);
     void ClickDimension(const kernel::Vec2& at);
     /// Adds what the running tool would make with a click at `at` to a drawing. False when it
@@ -152,6 +178,7 @@ private:
     kernel::Vec2 dragFrom_{};
     bool dragTip_ = false; // Of an arrow, instead of its text or sign
     bool dragging_ = false;
+    bool byTouch_ = false;
 };
 
 } // namespace spark3d::ui::desktop

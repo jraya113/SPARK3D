@@ -1,6 +1,6 @@
 # Headless C++20 CAD/CAE engine — strictly ZERO Qt dependencies.
 option(SPARK3D_ENABLE_LOCAL_SOLVERS
-    "Build local out-of-process CalculiX/OpenFOAM runners (disable on Android to use remote Docker worker)"
+    "Build local out-of-process CalculiX/OpenFOAM runners (not available on Android)"
     ON
 )
 if(ANDROID)
@@ -22,6 +22,7 @@ endif()
 # Optional sketch solver target when libslvs is available.
 if(TARGET spark3d_libslvs_imported)
     add_subdirectory(sketch)
+    add_subdirectory(recognition)
 endif()
 
 # Optional Gmsh meshing bridge when gmsh is available.

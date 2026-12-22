@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/assembly/constraint_types.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
@@ -81,12 +82,22 @@ enum class FeatureType {
     Gusset,
     Pipe,    // Pipes with elbows and flanges, or a bent tube, along lines or edges
     Harness, // A bundle of wires along lines or edges
+    /// Holds a face or edge of one component, `targetFaceId` on targetBodyId, to one of another
+    /// component or body, `toolFaceId` on toolBodyId. Both may name an edge. The document moves the
+    /// components so that all constraints hold together.
+    Constraint,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
 /// new entries and never reorder them.
-enum class StandardPlane { YZ, XZ, XY };
+enum class StandardPlane {
+    YZ,
+    XZ,
+    XY,
+    Free, // Sketches only: FeatureNode::plane says where it lies
+};
 enum class StandardAxis { X, Y, Z };
+using ConstraintKind = assembly::ConstraintKind; // Of a Constraint. The next two are for bodies of one document
 enum class MateKind { Mate, Flush, Angle };
 enum class JointKind { Rigid, Rotational, Slider, Cylindrical };
 enum class ThreadStandard { IsoMetric, AnsiUnified };
@@ -223,6 +234,8 @@ struct CommandResult {
     /// Features that worked before this command and cannot be rebuilt after it. When the command
     /// succeeded they stay in the history, marked with their error.
     std::vector<std::string> failedFeatureIds;
+    /// What the rules of the document say about this command.
+    std::vector<std::string> notes;
 
     [[nodiscard]] explicit operator bool() const noexcept { return ok; }
 

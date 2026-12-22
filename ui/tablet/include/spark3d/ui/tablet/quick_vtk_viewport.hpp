@@ -31,8 +31,12 @@ public:
     void SyncDocument(const document::ICommandSession& session);
     void SetSelectedItems(const std::vector<viewport::SelectionInfo>& items);
     void SetSection(const std::optional<kernel::Plane3>& plane);
+    void SetBodyShifts(const std::vector<viewport::BodyShift>& shifts);
+    void SetExplodedView(const std::vector<viewport::BodyShift>& shifts);
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
+    /// See ModelScene::SetOpenSketch.
+    void SetOpenSketch(const std::string& id);
     void RestoreCameraState(const viewport::CameraState& camera);
     void SetStandardView(viewport::StandardView view);
     void FitAll();
@@ -50,12 +54,21 @@ public:
     /// Moves the model by a distance in item coordinates.
     void PanByPixels(double dx, double dy);
 
+    /// See ViewportWidget::GrabBody. Points are in item coordinates.
+    void GrabBody(double x, double y, const std::vector<std::string>& bodyIds);
+    void DragOrOrbit(double x, double y, double azimuthDegrees, double elevationDegrees);
+    void DropBody();
+
 signals:
     /// Result of PickAt, with the point and `twice` as they were given. Kind None means that
     /// empty space was tapped.
     void Picked(const spark3d::viewport::SelectionInfo& item, double x, double y, bool twice);
     /// The person orbited, panned or zoomed, or the view was reset.
     void CameraMoved(const spark3d::viewport::CameraState& camera);
+    /// The same as the signals of ViewportWidget.
+    void BodyDragStarted(const std::string& bodyId, const spark3d::kernel::Vec3& grabbed);
+    void BodyDragged(const spark3d::kernel::Vec3& to);
+    void BodyDragFinished();
 
 protected:
     bool event(QEvent* event) override;
@@ -67,12 +80,14 @@ private:
 
     std::vector<viewport::BodyGeometry> bodies_;
     std::vector<viewport::SketchGeometry> sketches_;
+    std::string openSketch_;
     std::vector<std::string> hidden_;
     viewport::DisplayMode displayMode_ = viewport::DisplayMode::ShadedWithEdges;
     std::string appearance_;
     std::optional<viewport::LightingPreset> lighting_;
     std::vector<viewport::SelectionInfo> items_;
     std::optional<kernel::Plane3> section_;
+    std::vector<viewport::BodyShift> exploded_;
     std::optional<document::FeaturePreview> preview_;
     std::optional<viewport::CameraState> camera_;
 };

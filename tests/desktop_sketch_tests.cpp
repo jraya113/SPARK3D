@@ -1,5 +1,7 @@
 #include "desktop_test_fixture.hpp"
 #include "sketch_canvas.hpp"
+#include "spark3d/viewport/camera_math.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QLineEdit>
 #include <QTabWidget>
@@ -442,3 +444,135 @@ TEST_F(DesktopSketchTest, AChangeThatBreaksTheSolidIsAskedAbout) {
 }
 
 } // namespace
+/// Sketches over a 3D view. The view stays hidden, because it needs OpenGL to draw itself.
+class SketchViewTest : public DesktopSketchTest {
+protected:
+    SketchViewTest() {
+        box = AddBox(100, 60, 40);
+        view = new spark3d::viewport::ViewportWidget;
+        workspace.AttachViewport(view);
+        view->hide();
+        view->SyncDocument(session);
+        view->FitAll();
+        before = Side();
+    }
+
+    Vec3 Side() const { return spark3d::viewport::DirectionToCamera(view->CaptureCameraState()); }
+
+    void ExpectSide(const Vec3& side) {
+        view->FinishTurn();
+        EXPECT_NEAR(Side().x, side.x, 1.0e-6);
+        EXPECT_NEAR(Side().y, side.y, 1.0e-6);
+        EXPECT_NEAR(Side().z, side.z, 1.0e-6);
+    }
+
+    void SketchOnFace(const Vec3& normal) {
+        Select(Face(box, normal));
+        Click(QStringLiteral("startSketchButton"));
+        ASSERT_NE(Canvas(), nullptr) << status;
+        ASSERT_TRUE(Canvas()->isVisible()) << status;
+    }
+
+    void LookFrom(const Vec3& side) {
+        view->TurnTo(spark3d::viewport::FacingCamera(view->CaptureCameraState(), {50, 30, 20}, side, up), false);
+    }
+
+    std::string box;
+    spark3d::viewport::ViewportWidget* view = nullptr; // Owned by the workspace
+    Vec3 before;
+};
+
+TEST_F(SketchViewTest, StartingASketchTurnsTheViewToItsPlane) {
+    for (const Vec3 side : {Vec3{0, -1, 0}, Vec3{1, 0, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}}) {
+        SketchOnFace(side);
+        ExpectSide(side);
+        EXPECT_TRUE(Canvas()->FacesSketch());
+        // Upright, and the whole part is in sight
+        EXPECT_NEAR(Canvas()->ToScreen({0, 0}).x(), Canvas()->ToScreen({0, 10}).x(), 1.0e-6);
+        EXPECT_GT(Canvas()->ToScreen({0, 0}).y(), Canvas()->ToScreen({0, 10}).y());
+        for (int i = 0; i < 8; ++i) {
+            const Vec3 corner{i & 1 ? 100.0 : 0.0, i & 2 ? 60.0 : 0.0, i & 4 ? 40.0 : 0.0};
+            const auto at = spark3d::viewport::ProjectToScreen(view->CaptureCameraState(), Canvas()->width(),
+                                                               Canvas()->height(), corner);
+            ASSERT_TRUE(at);
+            EXPECT_TRUE(Canvas()->rect().contains(QPointF(at->x, at->y).toPoint()));
+        }
+        Click(QStringLiteral("sketch.cancel"));
+        ExpectSide(before);
+    }
+}
+
+TEST_F(SketchViewTest, StartingASketchOnAPlaneTurnsTheViewToo) {
+    ClickAndAccept(QStringLiteral("startSketchButton"));
+    ASSERT_NE(Canvas(), nullptr) << status;
+    view->FinishTurn();
+    EXPECT_TRUE(Canvas()->FacesSketch());
+}
+
+TEST_F(SketchViewTest, DrawingWorksInATurnedView) {
+    SketchOnFace({0, -1, 0});
+    view->FinishTurn();
+    LookFrom({1, -1, 0.8});
+    EXPECT_FALSE(Canvas()->FacesSketch());
+    DrawRect(10, 8, 60, 30);
+    ASSERT_EQ(Drawn().points.size(), 4u) << status;
+    for (const auto& point : Drawn().points) {
+        EXPECT_LT(std::min(std::abs(point.at.u - 10), std::abs(point.at.u - 60)), 0.5);
+        EXPECT_LT(std::min(std::abs(point.at.v - 8), std::abs(point.at.v - 30)), 0.5);
+    }
+    // Whoever turned the view keeps it.
+    const Vec3 turned = Side();
+    Click(QStringLiteral("sketch.finish"));
+    ExpectSide(turned);
+}
+
+TEST_F(SketchViewTest, PerspectiveWithOrthoFacesShowsTheSketchFlat) {
+    workspace.findChild<QToolButton*>(QStringLiteral("perspectiveOrthoFacesButton"))->click();
+    ASSERT_FALSE(view->CaptureCameraState().parallelProjection);
+    SketchOnFace({0, -1, 0});
+    ExpectSide({0, -1, 0});
+    EXPECT_TRUE(view->CaptureCameraState().parallelProjection);
+    DrawRect(10, 8, 60, 30);
+    EXPECT_EQ(Drawn().points.size(), 4u) << status;
+    LookFrom({1, -1, 0.8});
+    EXPECT_FALSE(view->CaptureCameraState().parallelProjection);
+    LookFrom({0, -1, 0});
+    Click(QStringLiteral("sketch.finish"));
+    ExpectSide(before);
+    EXPECT_FALSE(view->CaptureCameraState().parallelProjection);
+    workspace.findChild<QToolButton*>(QStringLiteral("perspectiveButton"))->click();
+}
+
+TEST_F(SketchViewTest, NothingIsDrawnWhenTheSketchIsSeenFromTheSide) {
+    SketchOnFace({0, -1, 0});
+    view->FinishTurn();
+    view->TurnTo(spark3d::viewport::FacingCamera(view->CaptureCameraState(), {50, 0, 20}, {1, 0, 0}, up), false);
+    const QPoint middle = Canvas()->rect().center();
+    EXPECT_FALSE(Canvas()->ToSketch(middle));
+    Click(QStringLiteral("sketch.point"));
+    QTest::mouseClick(Canvas(), Qt::LeftButton, {}, middle);
+    EXPECT_TRUE(Drawn().points.empty());
+    Run("view.look_at");
+    ExpectSide({0, -1, 0});
+    ClickAt(20, 20);
+    EXPECT_EQ(Drawn().points.size(), 1u);
+}
+
+TEST_F(SketchViewTest, MiddleButtonAndWheelMoveTheView) {
+    SketchOnFace({0, -1, 0});
+    view->FinishTurn();
+    const auto drag = [this](Qt::KeyboardModifiers keys) {
+        auto* canvas = Canvas();
+        QTest::mousePress(canvas, Qt::MiddleButton, keys, QPoint(300, 300));
+        const QPointF to(380, 340);
+        QMouseEvent move(QEvent::MouseMove, to, canvas->mapToGlobal(to), Qt::NoButton, Qt::MiddleButton, keys);
+        QApplication::sendEvent(canvas, &move);
+        QTest::mouseRelease(canvas, Qt::MiddleButton, keys, to.toPoint());
+    };
+    const QPointF origin = Canvas()->ToScreen({0, 0});
+    drag({});
+    EXPECT_TRUE(Canvas()->FacesSketch());
+    EXPECT_GT(std::abs(Canvas()->ToScreen({0, 0}).x() - origin.x()), 5.0);
+    drag(Qt::ShiftModifier);
+    EXPECT_FALSE(Canvas()->FacesSketch());
+}

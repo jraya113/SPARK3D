@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QPointF>
+#include <QRect>
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
@@ -75,6 +76,9 @@ class TabletBridge : public QObject {
 
     /// The open sketch: open, tool, construction, hasSelection and status
     Q_PROPERTY(QVariantMap sketch READ Sketch NOTIFY SketchUpdated)
+    Q_PROPERTY(bool pageCovered READ PageCovered NOTIFY PageRedrawn)
+    /// The open drawing sheet: open, tool, hasSelection, canUndo, canRedo, sheets and current
+    Q_PROPERTY(QVariantMap sheet READ Sheet NOTIFY SheetUpdated)
     /// False when the tablet runs without the desktop workspace, and so without its commands
     Q_PROPERTY(bool hasHost READ HasHost NOTIFY HostUpdated)
     // The description of an icon: id, title, text, held and the icon's area x, y, width
@@ -96,13 +100,21 @@ public:
     /// Result of a tap on the model at a place in the view. `twice` is for a double tap.
     void Picked(const viewport::SelectionInfo& item, double x, double y, bool twice);
     void UpdateCamera(const viewport::CameraState& camera);
+    /// Puts the arrows away while an exploded view is shown.
+    void PutArrowsAway();
     void UpdateTitle(const QString& title);
     /// Call after every change of the document.
     void UpdateDocument();
     /// Call when the open sketch changed.
     void UpdateSketch();
+    /// Call when the open drawing sheet changed.
+    void UpdateSheet();
     void ShowToast(const QString& message);
-    void PaintSketch(QPainter& painter, int width, int height);
+    void PaintPage(QPainter& painter, int width, int height);
+    /// Where the panel of a command lies. The sketch is drawn on top of everything, so it leaves
+    /// this place out. Empty without a panel.
+    void SetCovered(const QRect& place);
+    [[nodiscard]] bool PageCovered() const noexcept { return !covered_.isEmpty(); }
 
     /// The selected items, in the order in which they were picked.
     [[nodiscard]] const std::vector<viewport::SelectionInfo>& SelectedItems() const noexcept { return items_; }
@@ -129,9 +141,13 @@ public:
     [[nodiscard]] bool HasHidden() const noexcept { return !hidden_.empty(); }
     [[nodiscard]] QString DisplayModeName() const;
     [[nodiscard]] QVariantMap Sketch() const;
+    [[nodiscard]] QVariantMap Sheet() const;
+    /// A sketch or a sheet takes the place of the 3D view.
+    [[nodiscard]] bool SheetOpen() const;
+    [[nodiscard]] bool PageOpen() const { return SheetOpen() || SketchOpen(); }
     [[nodiscard]] bool HasHost() const noexcept { return host_ != nullptr; }
 
-    // --- Gestures, in view coordinates. While a sketch is open they go to the sketch. ---
+    // --- Gestures, in view coordinates. While a sketch or a sheet is open they go to it. ---
     Q_INVOKABLE void setViewSize(double width, double height);
     Q_INVOKABLE void tap(double x, double y);
     Q_INVOKABLE void doubleTap(double x, double y);
@@ -139,6 +155,10 @@ public:
     /// ago, and made the handle appear. Runs doubleTap and returns true, or returns false.
     Q_INVOKABLE bool secondTap(double x, double y);
     Q_INVOKABLE void orbit(double dx, double dy);
+    /// One finger starts to drag. A selected part of an assembly follows it. Anywhere else, the view turns.
+    Q_INVOKABLE void grab(double x, double y);
+    Q_INVOKABLE void dragTo(double x, double y, double dx, double dy);
+    Q_INVOKABLE void drop();
     Q_INVOKABLE void pan(double dx, double dy);
     Q_INVOKABLE void zoom(double x, double y, double factor);
     Q_INVOKABLE void drawStart(double x, double y);
@@ -171,6 +191,8 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
     Q_INVOKABLE void finishSketch();
+    /// Shows another sheet of the drawing, counted from 0.
+    Q_INVOKABLE void showSheet(int index);
 
     // --- Looking into the model ---
     Q_INVOKABLE void toggleMeasure();
@@ -225,6 +247,9 @@ signals:
     void CameraUpdated();
     void DocumentUpdated();
     void SketchUpdated();
+    void SheetUpdated();
+    /// The open sketch or sheet looks different now.
+    void PageRedrawn();
     void AppearanceUpdated();
     void HostUpdated();
     void HelpUpdated();
@@ -260,6 +285,7 @@ private:
     void PickAt(double x, double y, bool twice);
     void UpdateMeasurement();
     void ApplySection();
+    [[nodiscard]] bool Exploded() const;
     [[nodiscard]] std::optional<viewport::SectionCut> CutAtSelection() const;
     void Combine(kernel::BooleanOp op, const QString& success);
     /// The type of the selected items, or None.
@@ -275,6 +301,7 @@ private:
     void ApplyHidden();
     void Travel(bool redo);
     void RunOnHost(const std::string& command);
+    /// False while a drawing sheet covers the sketch.
     [[nodiscard]] bool SketchOpen() const;
     /// The section plane has a handle too, after those of the edit.
     [[nodiscard]] EditHandle HandleAt(int handle) const;
@@ -296,6 +323,7 @@ private:
     std::optional<QPointF> lastTap_; // On the model
     QElapsedTimer sinceTap_;
     std::string sketchId_; // The selected sketch
+    QRect covered_;
     bool hostBusy_ = false; // A command of the desktop is running, and may have a panel open
     std::set<std::string> hidden_;
 

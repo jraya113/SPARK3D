@@ -1,6 +1,7 @@
 #include "spark3d/io/io_pipeline.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/process/process_runner.hpp"
 
 #include <BRepTools.hxx>
@@ -8,6 +9,8 @@
 #include <IFSelect_ReturnStatus.hxx>
 #include <IGESCAFControl_Reader.hxx>
 #include <IGESCAFControl_Writer.hxx>
+#include <IGESData_GlobalSection.hxx>
+#include <IGESData_IGESModel.hxx>
 #include <Interface_Static.hxx>
 #include <NCollection_Sequence.hxx>
 #include <Quantity_Color.hxx>
@@ -19,6 +22,7 @@
 #include <TCollection_ExtendedString.hxx>
 #include <TDataStd_Name.hxx>
 #include <TDataStd_NamedData.hxx>
+#include <TCollection_HAsciiString.hxx>
 #include <TDF_Label.hxx>
 #include <TDocStd_Document.hxx>
 #include <TopLoc_Location.hxx>
@@ -117,7 +121,8 @@ void AddNodeToXcaf(
             }
         }
     } else {
-        const TopoDS_Shape occt = ToOcct(node.shape);
+        // Neither format can hold a body that is triangles only.
+        const TopoDS_Shape occt = ToOcct(kernel::WithoutMeshes(node.shape));
         if (occt.IsNull()) {
             return;
         }
@@ -348,6 +353,11 @@ kernel::Result<bool> IoPipeline::ExportIges(
         if (!writer.Transfer(xcafDoc)) {
             return kernel::Result<bool>::Failure("ExportIges: XCAF transfer failed");
         }
+        // Open CASCADE fills in the name of the computer's user as the author.
+        IGESData_GlobalSection header = writer.Model()->GlobalSection();
+        header.SetAuthorName(new TCollection_HAsciiString(""));
+        header.SetCompanyName(new TCollection_HAsciiString(""));
+        writer.Model()->SetGlobalSection(header);
         if (!writer.Write(process::PathToUtf8(path).c_str())) {
             return kernel::Result<bool>::Failure("ExportIges: failed to write IGES file");
         }
