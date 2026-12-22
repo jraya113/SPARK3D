@@ -1,0 +1,117 @@
+#include "spark3d/process/process_runner.hpp"
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <cerrno>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+namespace spark3d::process {
+
+std::string PathToUtf8(const std::filesystem::path& path) {
+    const std::u8string text = path.u8string();
+    return std::string(text.begin(), text.end());
+}
+
+std::string QuoteWindowsArgument(std::string_view arg) {
+    // Every special character is ASCII, so working on UTF-8 bytes is safe.
+    if (!arg.empty() && arg.find_first_of(" \t\n\v\"") == std::string_view::npos) {
+        return std::string(arg);
+    }
+    std::string out = "\"";
+    std::size_t backslashes = 0;
+    for (const char c : arg) {
+        if (c == '\\') {
+            ++backslashes;
+            continue;
+        }
+        // Backslashes are only special in front of a quote, where each one must be doubled.
+        out.append(c == '"' ? backslashes * 2 + 1 : backslashes, '\\');
+        out.push_back(c);
+        backslashes = 0;
+    }
+    out.append(backslashes * 2, '\\');
+    out.push_back('"');
+    return out;
+}
+
+std::string BuildWindowsCommandLine(const std::vector<std::string>& argv) {
+    std::string cmd;
+    for (const auto& arg : argv) {
+        if (!cmd.empty()) {
+            cmd.push_back(' ');
+        }
+        cmd += QuoteWindowsArgument(arg);
+    }
+    return cmd;
+}
+
+#ifdef _WIN32
+std::wstring Utf8ToWide(std::string_view text) {
+    if (text.empty()) {
+        return {};
+    }
+    const int size = static_cast<int>(text.size());
+    const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(), size, nullptr, 0);
+    std::wstring out(static_cast<std::size_t>(length), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), size, out.data(), length);
+    return out;
+}
+#endif
+
+int RunProcess(const std::vector<std::string>& argv) {
+    if (argv.empty()) {
+        return -1;
+    }
+#ifdef _WIN32
+    // CreateProcessW may write to the command line, so it needs its own buffer.
+    std::wstring cmd = Utf8ToWide(BuildWindowsCommandLine(argv));
+    STARTUPINFOW si{};
+    si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE,
+                        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        return -1;
+    }
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD exitCode = 1;
+    GetExitCodeProcess(pi.hProcess, &exitCode);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return static_cast<int>(exitCode);
+#else
+    // Built before fork(), because the child may only call async-signal-safe functions.
+    std::vector<char*> cArgs;
+    cArgs.reserve(argv.size() + 1);
+    for (const auto& a : argv) {
+        cArgs.push_back(const_cast<char*>(a.c_str()));
+    }
+    cArgs.push_back(nullptr);
+
+    const pid_t pid = fork();
+    if (pid < 0) {
+        return -1;
+    }
+    if (pid == 0) {
+        execvp(cArgs[0], cArgs.data());
+        _exit(127);
+    }
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            return -1;
+        }
+    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
+#endif
+}
+
+} // namespace spark3d::process

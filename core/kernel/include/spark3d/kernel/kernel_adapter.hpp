@@ -242,11 +242,19 @@ public:
     [[nodiscard]] static ValidationReport Validate(const Shape& shape);
     [[nodiscard]] static Result<double> ComputeVolume(const Shape& shape);
     [[nodiscard]] static Result<double> ComputeSurfaceArea(const Shape& shape);
+    /// True if the solids share volume. False if they are apart or only touch.
+    [[nodiscard]] static Result<bool> SolidsOverlap(const Shape& a, const Shape& b);
     [[nodiscard]] static Result<BoundingBox> ComputeBoundingBox(const Shape& shape);
     [[nodiscard]] static std::vector<FaceInfo> EnumerateFaces(const Shape& shape);
     [[nodiscard]] static std::vector<EdgeInfo> EnumerateEdges(const Shape& shape);
     [[nodiscard]] static Result<Shape> GetFaceSubShape(const Shape& shape, int faceIndex);
     [[nodiscard]] static Result<Shape> GetEdgeSubShape(const Shape& shape, int edgeIndex);
+
+    /// Points along an edge, from start to end, that stay within `deflection` mm of the curve.
+    [[nodiscard]] static Result<std::vector<Vec3>> SampleEdge(
+        const Shape& shape,
+        int edgeIndex,
+        double deflection = 0.01);
 
     /// Redirects Open CASCADE's default messenger printers away from stdout onto stderr
     /// so library diagnostics never corrupt structured stdout transports (e.g., MCP stdio).

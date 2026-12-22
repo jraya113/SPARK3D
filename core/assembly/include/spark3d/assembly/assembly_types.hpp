@@ -53,10 +53,10 @@ enum class JointType {
 };
 
 enum class MateType {
-    Mate,
-    Flush,
-    Angle,
-    Tangent,
+    Mate,    // faces against each other: directions opposed
+    Flush,   // faces level: directions equal
+    Angle,   // `value` degrees between the directions
+    Tangent, // not supported by SolveConstraints yet
 };
 
 struct AssemblyConstraint {
@@ -68,7 +68,7 @@ struct AssemblyConstraint {
     std::string instanceB;
     kernel::Axis3 axisA{};
     kernel::Axis3 axisB{};
-    double value = 0.0; // offset mm or angle deg
+    double value = 0.0; // offset mm (Mate, Flush) or angle deg (Angle)
 };
 
 struct SolveAssemblyResult {
@@ -76,6 +76,7 @@ struct SolveAssemblyResult {
     int totalRemainingDof = 0;
     int constrainedPairs = 0;
     std::string message;
+    std::vector<std::string> failedConstraints; // IDs that are unsupported or not satisfied
 };
 
 struct InterferenceReport {
@@ -84,6 +85,7 @@ struct InterferenceReport {
     bool hasCollision = false;
     double minDistanceMm = 0.0;
     double requiredClearanceMm = 0.0;
+    bool isContact = false; // the parts touch without overlapping
 };
 
 enum class FastenerStandard {
