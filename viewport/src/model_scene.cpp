@@ -222,6 +222,13 @@ struct ModelScene::Impl {
         prop->SetSpecularPower(28.0);
         prop->SetDiffuse(0.78);
         prop->SetAmbient(0.20);
+        if (style == SceneStyle::Paper) {
+            // Light bodies on the light background
+            prop->SetColor(0.90, 0.92, 0.95);
+            prop->SetAmbient(0.62);
+            prop->SetDiffuse(0.42);
+            prop->SetSpecular(0.05);
+        }
     }
 
     BodyRenderEntry BuildEntry(const BodyGeometry& body, const TopoDS_Shape& occt) {
@@ -259,6 +266,11 @@ struct ModelScene::Impl {
         vtkNew<IVtkTools_DisplayModeFilter> wireFilter;
         wireFilter->SetInputConnection(entry.dataSource->GetOutputPort());
         wireFilter->SetDisplayMode(DM_Wireframe);
+        // Only real edges: no helper lines across faces and no seams around cylinders.
+        auto edgeTypes = wireFilter->MeshTypesForMode(DM_Wireframe);
+        edgeTypes.Remove(MT_IsoLine);
+        edgeTypes.Remove(MT_SeamEdge);
+        wireFilter->SetMeshTypesForMode(DM_Wireframe, edgeTypes);
 
         entry.edgeMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
         entry.edgeMapper->SetInputConnection(wireFilter->GetOutputPort());
@@ -361,17 +373,30 @@ struct ModelScene::Impl {
             highlightActor->GetProperty()->SetRepresentationToSurface();
             highlightActor->GetProperty()->SetColor(1.0, 0.58, 0.05);
             highlightActor->GetProperty()->SetOpacity(0.55);
+            highlightActor->GetProperty()->SetLineWidth(4.0);
+            if (style == SceneStyle::Paper) {
+                highlightActor->GetProperty()->SetColor(0.12, 0.44, 0.90);
+                highlightActor->GetProperty()->SetOpacity(0.45);
+            }
         } else if (selection.kind == SelectionKind::Edge && selection.occtIndex >= 0 &&
                    selection.occtIndex < entry.edgeMap.Extent()) {
             subShape = entry.edgeMap.FindKey(selection.occtIndex + 1);
             highlightActor->GetProperty()->SetRepresentationToWireframe();
-            highlightActor->GetProperty()->SetColor(0.05, 0.85, 1.0);
+            if (style == SceneStyle::Paper) {
+                highlightActor->GetProperty()->SetColor(0.12, 0.44, 0.90);
+            } else {
+                highlightActor->GetProperty()->SetColor(0.05, 0.85, 1.0);
+            }
             highlightActor->GetProperty()->SetOpacity(1.0);
             highlightActor->GetProperty()->SetLineWidth(5.0);
         } else if (selection.kind == SelectionKind::Body) {
             subShape = entry.occtShape;
             highlightActor->GetProperty()->SetRepresentationToWireframe();
-            highlightActor->GetProperty()->SetColor(1.0, 0.72, 0.15);
+            if (style == SceneStyle::Paper) {
+                highlightActor->GetProperty()->SetColor(0.12, 0.44, 0.90);
+            } else {
+                highlightActor->GetProperty()->SetColor(1.0, 0.72, 0.15);
+            }
             highlightActor->GetProperty()->SetOpacity(0.8);
             highlightActor->GetProperty()->SetLineWidth(2.5);
         }
@@ -386,7 +411,19 @@ struct ModelScene::Impl {
         subSource->SetShape(ivtkSub);
         subSource->Update();
 
-        highlightMapper->SetInputData(subSource->GetOutput());
+        // Face and outline, without the helper lines that OCCT draws across faces
+        vtkNew<IVtkTools_DisplayModeFilter> shown;
+        shown->SetInputConnection(subSource->GetOutputPort());
+        shown->SetDisplayMode(DM_Wireframe);
+        auto types = shown->MeshTypesForMode(DM_Wireframe);
+        types.Remove(MT_IsoLine);
+        if (selection.kind == SelectionKind::Face) {
+            types.Add(MT_ShadedFace);
+        }
+        shown->SetMeshTypesForMode(DM_Wireframe, types);
+        shown->Update();
+
+        highlightMapper->SetInputData(shown->GetOutput());
         highlightActor->VisibilityOn();
     }
 
@@ -577,6 +614,10 @@ void ModelScene::SetStyle(SceneStyle style) {
     }
     impl_->gridLines.actor->SetVisibility(isPaper ? 1 : 0);
     impl_->gridAxes.actor->SetVisibility(isPaper ? 1 : 0);
+    for (auto& [id, entry] : impl_->bodies) {
+        impl_->ApplyCurrentAppearance(entry);
+    }
+    impl_->UpdateHighlightForSelection();
 }
 
 SceneStyle ModelScene::Style() const noexcept {

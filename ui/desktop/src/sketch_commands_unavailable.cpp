@@ -23,10 +23,8 @@ shell::HostSketchState DesktopWorkspace::SketchState() const {
     return {};
 }
 
-QWidget* DesktopWorkspace::LendSketchSurface(QWidget*) {
-    return nullptr;
-}
-
+void DesktopWorkspace::UseSketchByTouch(bool) {}
+void DesktopWorkspace::PaintSketch(QPainter&, int, int) {}
 void DesktopWorkspace::TouchSketch(shell::SketchTouch, double, double) {}
 void DesktopWorkspace::PanSketch(double, double) {}
 void DesktopWorkspace::ZoomSketch(double, double, double) {}

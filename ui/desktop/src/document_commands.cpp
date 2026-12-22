@@ -127,6 +127,9 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     if (id == "file.new") { OnNewPart(); }
     else if (id == "file.open") { OnOpen(); }
     else if (id == "file.save") { OnSave(); }
+    else if (id == "file.save_as") { OnSaveAs(); }
+    else if (id == "file.export_step") { OnExportStep(); }
+    else if (id == "file.export_stl") { OnExportStl(); }
     else if (id == "edit.undo") { OnUndo(); }
     else if (id == "edit.redo") { OnRedo(); }
     else if (id == "ui.toggle_mode") { emit ModeSwitchRequested(); }

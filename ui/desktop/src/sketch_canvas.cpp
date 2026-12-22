@@ -719,6 +719,16 @@ void SketchCanvas::DragEnd(const QPointF& at) {
     }
 }
 
+void SketchCanvas::DragCancel(const QPointF& at) {
+    if (tool_ == Tool::Select) {
+        DragEnd(at);
+        return;
+    }
+    clicks_.clear();
+    drawingByDrag_ = false;
+    update();
+}
+
 void SketchCanvas::keyPressEvent(QKeyEvent* event) {
     if ((event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace) && !selection_.Empty()) {
         Done(editor_.Remove(selection_));

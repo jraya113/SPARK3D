@@ -66,10 +66,13 @@ public:
     void EditSketch(const std::string& featureId) override;
     [[nodiscard]] shell::HostSketchState SketchState() const override;
     [[nodiscard]] std::string LastSketchId() const override { return lastSketchId_; }
-    QWidget* LendSketchSurface(QWidget* parent) override;
+    void UseSketchByTouch(bool on) override;
+    void PaintSketch(QPainter& painter, int width, int height) override;
     void TouchSketch(shell::SketchTouch touch, double x, double y) override;
     void PanSketch(double dx, double dy) override;
     void ZoomSketch(double x, double y, double factor) override;
+    [[nodiscard]] std::string Appearance() const override { return activeAppearanceId_.toStdString(); }
+    void SetAppearance(const std::string& presetId) override;
 
 signals:
     void StatusMessage(const QString& message);
@@ -263,6 +266,7 @@ private:
 
     SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
     bool inSketch_ = false;
+    bool sketchByTouch_ = false;
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;

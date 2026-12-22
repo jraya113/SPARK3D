@@ -40,13 +40,23 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     connect(tablet_, &tablet::TabletWorkspace::DocumentMutated,
             this, &SparkShellWindow::SyncAllViews);
     connect(desktop_, &desktop::DesktopWorkspace::StatusMessage,
-            this, [this](const QString& msg) { statusBar()->showMessage(msg, 5000); });
+            this, [this](const QString& msg) {
+                if (mode_ == UiMode::Tablet) {
+                    tablet_->Bridge()->ShowToast(msg);
+                } else {
+                    statusBar()->showMessage(msg, 5000);
+                }
+            });
+    tablet_->Bridge()->SetHost(desktop_);
+    connect(desktop_, &desktop::DesktopWorkspace::SketchStateChanged,
+            tablet_->Bridge(), &tablet::TabletBridge::UpdateSketch);
     connect(tablet_, &tablet::TabletWorkspace::StatusMessage,
             this, [this](const QString& msg) { statusBar()->showMessage(msg, 5000); });
 
     const auto showTitle = [this](const QString& title) {
         titleLabel_->setText(tr("SPARK3D Professional  —  %1").arg(title));
         setWindowTitle(tr("%1 — SPARK3D").arg(title));
+        tablet_->Bridge()->UpdateTitle(title);
     };
     connect(desktop_, &desktop::DesktopWorkspace::DocumentTitleChanged, this, showTitle);
     showTitle(tr("Part1"));
@@ -56,10 +66,10 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     connect(toggle, &QShortcut::activated, this, &SparkShellWindow::ToggleMode);
 
     SeedTestSolid();
+    // Also needed for a start in tablet mode, whose commands act on the desktop's selection.
+    SetMode(UiMode::Desktop);
 #if defined(__ANDROID__) || defined(SPARK3D_DEFAULT_TABLET_MODE)
     SetMode(UiMode::Tablet);
-#else
-    SetMode(UiMode::Desktop);
 #endif
     SyncAllViews();
     viewport_->SetStandardView(viewport::StandardView::Isometric);
@@ -69,6 +79,7 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
 
 void SparkShellWindow::BuildTopBar() {
     auto* topBar = new QToolBar(tr("SPARK3D Mode Bar"), this);
+    topBar_ = topBar;
     topBar->setMovable(false);
     topBar->setFloatable(false);
     topBar->setStyleSheet(QStringLiteral(R"(
@@ -138,12 +149,10 @@ void SparkShellWindow::SeedTestSolid() {
 }
 
 void SparkShellWindow::closeEvent(QCloseEvent* event) {
-#if !defined(__ANDROID__) // The tablet app cannot save yet.
     if (!desktop_->ConfirmDiscard()) {
         event->ignore();
         return;
     }
-#endif
     QMainWindow::closeEvent(event);
 }
 
@@ -159,7 +168,14 @@ void SparkShellWindow::SetMode(UiMode mode) {
     const auto savedSelection = viewport_->CurrentSelection();
 
     mode_ = mode;
+    // The tablet interface fills the window and has its own way back.
+    topBar_->setVisible(mode_ == UiMode::Desktop);
+    statusBar()->setVisible(mode_ == UiMode::Desktop);
+    // The stack is as wide as its widest page, and the ribbon is wider than many tablets.
+    const auto wanted = mode_ == UiMode::Desktop ? QSizePolicy::Preferred : QSizePolicy::Ignored;
+    desktop_->setSizePolicy(wanted, wanted);
     if (mode_ == UiMode::Desktop) {
+        tablet_->ReleaseViewport();
         desktop_->AttachViewport(viewport_);
         stack_->setCurrentWidget(desktop_);
         modeSwitchBtn_->setText(tr("Desktop Mode  →  Switch to Tablet Mode"));
@@ -167,8 +183,6 @@ void SparkShellWindow::SetMode(UiMode mode) {
     } else {
         tablet_->AttachViewport(viewport_);
         stack_->setCurrentWidget(tablet_);
-        modeSwitchBtn_->setText(tr("Tablet Mode  →  Switch to Desktop Mode"));
-        statusBar()->showMessage(tr("Tablet Mode (Shapr3D-style) — camera & document preserved."));
     }
 
     // Restore exact camera state and selection so zero state is lost across switches.

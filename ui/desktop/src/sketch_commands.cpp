@@ -129,6 +129,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
     if (!sketchCanvas_) {
         sketchCanvas_ = new SketchCanvas(viewportHost_);
         viewportLayout_->addWidget(sketchCanvas_);
+        UseSketchByTouch(sketchByTouch_);
         connect(sketchCanvas_, &SketchCanvas::Changed, this, [this]() {
             errorLabel_->clear();
             UpdateSketchDofStatus();
@@ -294,19 +295,25 @@ shell::HostSketchState DesktopWorkspace::SketchState() const {
     return state;
 }
 
-QWidget* DesktopWorkspace::LendSketchSurface(QWidget* parent) {
+void DesktopWorkspace::UseSketchByTouch(bool on) {
+    sketchByTouch_ = on;
     if (!sketchCanvas_) {
-        return nullptr;
+        return;
     }
     constexpr double kFingerReach = 2.5;
-    sketchCanvas_->SetReach(parent ? kFingerReach : 1.0);
-    if (parent) {
-        sketchCanvas_->setParent(parent);
-    } else if (sketchCanvas_->parentWidget() != viewportHost_) {
+    sketchCanvas_->SetReach(on ? kFingerReach : 1.0);
+    // PaintSketch gives the canvas the size of the tablet's view, so no layout may change it.
+    viewportLayout_->removeWidget(sketchCanvas_);
+    if (!on) {
         viewportLayout_->addWidget(sketchCanvas_);
     }
-    sketchCanvas_->setVisible(inSketch_);
-    return sketchCanvas_;
+}
+
+void DesktopWorkspace::PaintSketch(QPainter& painter, int width, int height) {
+    if (inSketch_ && width > 0 && height > 0) {
+        sketchCanvas_->resize(width, height);
+        sketchCanvas_->render(&painter);
+    }
 }
 
 void DesktopWorkspace::TouchSketch(shell::SketchTouch touch, double x, double y) {
@@ -320,6 +327,7 @@ void DesktopWorkspace::TouchSketch(shell::SketchTouch touch, double x, double y)
     case shell::SketchTouch::DragStart: sketchCanvas_->DragStart(at); break;
     case shell::SketchTouch::DragMove: sketchCanvas_->DragMove(at); return;
     case shell::SketchTouch::DragEnd: sketchCanvas_->DragEnd(at); break;
+    case shell::SketchTouch::DragCancel: sketchCanvas_->DragCancel(at); break;
     }
     emit SketchStateChanged(); // The selection may be another one now.
 }

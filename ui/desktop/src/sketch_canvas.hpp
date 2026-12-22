@@ -54,6 +54,8 @@ public:
     void DragStart(const QPointF& at);
     void DragMove(const QPointF& at);
     void DragEnd(const QPointF& at);
+    /// Ends a drag without drawing, because a second finger started to move the view.
+    void DragCancel(const QPointF& at);
     void PanBy(const QPointF& distance);
     void ZoomAt(const QPointF& at, double factor);
     /// How far from a point or curve a click still hits it, compared to a mouse.
