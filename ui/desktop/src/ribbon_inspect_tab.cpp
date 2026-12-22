@@ -1,8 +1,14 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
+#include "spark3d/viewport/measurement.hpp"
+#include "spark3d/viewport/section_cut.hpp"
 
-#include <QMessageBox>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
+#include <QSignalBlocker>
 #include <QTabWidget>
 #include <QToolButton>
 
@@ -14,7 +20,7 @@ void DesktopWorkspace::BuildInspectTab() {
             ribbon_,
             {{tr("Measure"),
               {MakeLargeButton(this, CommandItem("measureButton", tr("Measure"), "tools.measure",
-                                                 tr("Shows the size and the volume of every body")))}},
+                                                 tr("Sizes of a body, face or edge, or the distance and angle between two")))}},
              {tr("Analysis"),
               {MakeLargeButton(this, {QStringLiteral("validateButton"), tr("Check\nModel"), QStringLiteral("validate"),
                                       [this]() { OnValidate(); }, tr("Looks for faults in the geometry")})}}}),
@@ -22,27 +28,116 @@ void DesktopWorkspace::BuildInspectTab() {
 }
 
 void DesktopWorkspace::OnMeasure() {
-    const auto bodies = session_.ListBodies();
-    if (bodies.empty()) {
-        QMessageBox::information(this, tr("Measure"), tr("No solid bodies in document."));
+    if (!RequireBodies()) {
         return;
     }
-    QString msg;
-    for (const auto& b : bodies) {
-        msg += tr("Body: %1\n  Volume: %2 mm³\n  Bounds: %3 × %4 × %5 mm\n  Faces: %6   Edges: %7\n\n")
-                   .arg(QString::fromStdString(b.id))
-                   .arg(b.volume, 0, 'f', 2)
-                   .arg(b.bounds.SizeX(), 0, 'f', 2)
-                   .arg(b.bounds.SizeY(), 0, 'f', 2)
-                   .arg(b.bounds.SizeZ(), 0, 'f', 2)
-                   .arg(b.faceCount)
-                   .arg(b.edgeCount);
+    using viewport::SelectionKind;
+    ParameterDialog panel(tr("Measure"), this);
+    PickField wanted;
+    wanted.request = tr("Select one or two items");
+    wanted.kinds = {SelectionKind::Face, SelectionKind::Edge, SelectionKind::Body};
+    wanted.many = wanted.manyBodies = wanted.mixed = wanted.optional = true;
+    auto* field = panel.AddPickField(QStringLiteral("items"), tr("Items:"), wanted);
+    panel.SetSection(ParameterDialog::Section::Output);
+    auto* note = panel.AddNote(QStringLiteral("measurement"));
+    const auto show = [this, field, note]() {
+        if (field->items.size() > 2 && viewport_) {
+            // The oldest makes room for the newest.
+            viewport_->SetSelectedItems({field->items.end() - 2, field->items.end()});
+            return; // Comes back here with two
+        }
+        QStringList lines;
+        const auto add = [&](const std::vector<viewport::SelectionInfo>& items) {
+            const auto measured = viewport::Measure(session_, items);
+            for (const auto& [label, value] : measured.rows) {
+                lines << tr("%1: %2").arg(label, value);
+            }
+            if (!measured.error.isEmpty()) {
+                lines << measured.error;
+            }
+        };
+        if (field->items.empty()) {
+            for (const auto& body : session_.ListBodies()) {
+                lines << QString::fromStdString(body.id);
+                add({{SelectionKind::Body, body.id, {}, -1, body.id}});
+            }
+        } else {
+            add(field->items);
+        }
+        note->setText(lines.join(QLatin1Char('\n')));
+    };
+    connect(&panel, &ParameterDialog::ValueChanged, note, show);
+    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
+    if (selection_.kind != SelectionKind::None) {
+        panel.SetItems(field, {selection_});
     }
-    if (selection_.kind != viewport::SelectionKind::None) {
-        const auto& sel = selection_;
-        msg += tr("Selected: %1").arg(QString::fromStdString(sel.label.empty() ? sel.bodyId : sel.label));
+    panel.Activate(field);
+    show();
+    static_cast<void>(panel.Run());
+    ResetPicking();
+}
+
+void DesktopWorkspace::OnSectionView() {
+    if (!viewport_) {
+        return;
     }
-    QMessageBox::information(this, tr("Measure"), msg);
+    if (viewport_->Section()) {
+        viewport_->SetSection(std::nullopt);
+        emit StatusMessage(tr("The model is shown whole again."));
+        return;
+    }
+    if (!RequireBodies()) {
+        return;
+    }
+    using viewport::SectionCut;
+    using viewport::SelectionKind;
+    constexpr double kReach = 100000.0;
+    ParameterDialog panel(tr("Section View"), this);
+    const auto offered = viewport::CutBelow(session_, selection_);
+    PickField wanted;
+    wanted.request = tr("Select a flat face");
+    wanted.kinds = {SelectionKind::Face};
+    auto* face = panel.AddPickField(QStringLiteral("face"), tr("Face:"), wanted);
+    auto* plane = panel.AddChoice(QStringLiteral("plane"), tr("Plane:"),
+                                  {tr("Side (YZ)"), tr("Front (XZ)"), tr("Top (XY)"), tr("Flat face")});
+    auto cut = offered.value_or(viewport::MiddleCut(session_, SectionCut::Base::Front));
+    plane->setCurrentIndex(static_cast<int>(cut.base));
+    auto* offset = panel.AddLength(QStringLiteral("offset"), tr("Position:"), cut.offset, -kReach, kReach);
+    auto* flipped = panel.AddCheck(QStringLiteral("flipped"), tr("Show the other half"), false);
+    if (offered) {
+        panel.SetItems(face, {selection_});
+    }
+    const auto show = [&]() {
+        const auto base = static_cast<SectionCut::Base>(plane->currentIndex());
+        const bool onFace = base == SectionCut::Base::Face;
+        panel.SetShown(face->button, onFace);
+        const auto below = onFace && !face->items.empty() ? viewport::CutBelow(session_, face->items.back()) : std::nullopt;
+        if (onFace && !below) {
+            viewport_->SetSection(std::nullopt);
+            panel.SetMessage(face->items.empty() ? QString() : tr("This face is not flat."));
+            cut.base = base;
+            return;
+        }
+        panel.SetMessage({});
+        const bool moved = onFace && (cut.base != base || cut.face.origin.x != below->face.origin.x ||
+                                      cut.face.origin.y != below->face.origin.y || cut.face.origin.z != below->face.origin.z);
+        if (moved || cut.base != base) {
+            cut = onFace ? *below : viewport::MiddleCut(session_, base);
+            const QSignalBlocker quiet(offset);
+            offset->setValue(cut.offset);
+        }
+        cut.offset = offset->value();
+        cut.flipped = flipped->isChecked();
+        viewport_->SetSection(cut.Plane());
+    };
+    panel.SetCheck([this]() { return viewport_->Section() ? QString() : tr("Select a flat face"); });
+    connect(&panel, &ParameterDialog::ValueChanged, plane, show);
+    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
+    show();
+    if (!panel.Run()) {
+        viewport_->SetSection(std::nullopt);
+    }
+    ResetPicking();
 }
 
 void DesktopWorkspace::OnValidate() {

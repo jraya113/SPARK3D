@@ -76,7 +76,7 @@ void TabletWorkspace::ConnectQuickViewport() {
         }
     });
     connect(bridge_, &TabletBridge::SelectionUpdated, quickViewport_, [this]() {
-        quickViewport_->SetSelection(bridge_->Selection());
+        quickViewport_->SetSelectedItems(bridge_->SelectedItems());
     });
 #endif
 }
@@ -107,6 +107,15 @@ void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
             bridge_, &TabletBridge::UpdateSelection, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::CameraChanged,
             bridge_, &TabletBridge::UpdateCamera, Qt::UniqueConnection);
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (quickViewport_) {
+        // The panels of the desktop's commands show their previews in the shared viewport.
+        connect(viewport_, &viewport::ViewportWidget::PreviewShown,
+                quickViewport_, &QuickVtkViewport::ShowPreview, Qt::UniqueConnection);
+        connect(viewport_, &viewport::ViewportWidget::PreviewCleared,
+                quickViewport_, &QuickVtkViewport::ClearPreview, Qt::UniqueConnection);
+    }
+#endif
     bridge_->SetViewport(viewport_);
     bridge_->SetShown(true);
 }

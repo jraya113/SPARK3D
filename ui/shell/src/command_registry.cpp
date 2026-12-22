@@ -69,6 +69,7 @@ void CommandRegistry::RegisterDefaults() {
         {"view.previous", "Previous View", "previous-view", "F5", false, false, InRibbonOnly},
         {"view.look_at", "Look At", "look-at", "PgUp", false, false, InRibbonOnly},
         {"view.zoom_window", "Zoom Window", "zoom-window", "Shift+F3", false, false, InRibbonOnly},
+        {"tools.section", "Section View", "section-view", "", false, false, InRibbonOnly},
         {"view.pan", "Pan", "pan", "", false, false, InRibbonOnly},
         {"view.zoom", "Zoom", "zoom", "", false, false, InRibbonOnly},
         {"view.orbit", "Orbit", "orbit", "", false, false, InRibbonOnly},

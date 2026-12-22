@@ -4,6 +4,7 @@
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,10 @@ struct SketchGeometry {
 
 /// Every sketch that no solid was made from yet. Construction lines are left out.
 [[nodiscard]] std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& session);
+
+/// `items` with `item` added, or taken out when it is there already. Commands work on items of one
+/// kind, and on faces and edges of one body, so the items that no longer fit are dropped.
+[[nodiscard]] std::vector<SelectionInfo> Toggled(std::vector<SelectionInfo> items, const SelectionInfo& item);
 
 /// How the space around the bodies looks.
 enum class SceneStyle {
@@ -78,14 +83,27 @@ public:
     void SetStyle(SceneStyle style);
     [[nodiscard]] SceneStyle Style() const noexcept;
 
+    /// Cuts the bodies open at a plane, and leaves out what lies on the side that its normal points
+    /// to. The cut surfaces are drawn in a color of their own. This only changes the picture.
+    void SetSection(const std::optional<kernel::Plane3>& plane);
+    [[nodiscard]] const std::optional<kernel::Plane3>& Section() const noexcept;
+    /// The area of the cut surfaces of a body. Zero without a section through it.
+    [[nodiscard]] double CutArea(const std::string& bodyId) const;
+
     /// Returns the edge, else the face, under a point given in framebuffer pixels from the
     /// bottom left. Does not change the selection.
     [[nodiscard]] SelectionInfo Pick(double x, double y);
+    /// The same with another filter than the current one.
+    [[nodiscard]] SelectionInfo Pick(double x, double y, SelectionFilter filter);
+    /// How far beside an edge a pick may land, in framebuffer pixels. Fingers need more than a mouse.
+    void SetPickRadius(double pixels);
 
     void SetSelection(const SelectionInfo& selection);
     /// Adds an item to the selection, or takes it out when it is selected already. The item
     /// picked last is the one that Selection() returns.
     void ToggleSelection(const SelectionInfo& item);
+    /// Selects exactly these items, of any kinds and bodies.
+    void SetSelectedItems(const std::vector<SelectionInfo>& items);
     /// Every selected item, in the order in which they were picked.
     [[nodiscard]] const std::vector<SelectionInfo>& SelectedItems() const noexcept;
     void SetSelectionFilter(SelectionFilter filter);

@@ -29,7 +29,10 @@ public:
 
     /// Shows the bodies of the document. Call after every document change.
     void SyncDocument(const document::ICommandSession& session);
-    void SetSelection(const viewport::SelectionInfo& selection);
+    void SetSelectedItems(const std::vector<viewport::SelectionInfo>& items);
+    void SetSection(const std::optional<kernel::Plane3>& plane);
+    void ShowPreview(const document::FeaturePreview& preview);
+    void ClearPreview();
     void RestoreCameraState(const viewport::CameraState& camera);
     void SetStandardView(viewport::StandardView view);
     void FitAll();
@@ -40,16 +43,17 @@ public:
     void SetLighting(viewport::LightingPreset preset);
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
 
-    /// Looks up the edge or face at a point in item coordinates, then emits Picked.
-    void PickAt(double x, double y);
+    /// Looks up what is at a point in item coordinates, then emits Picked.
+    void PickAt(double x, double y, viewport::SelectionFilter filter, bool twice = false);
     /// Zooms by a factor around a point in item coordinates.
     void ZoomAt(double x, double y, double factor);
     /// Moves the model by a distance in item coordinates.
     void PanByPixels(double dx, double dy);
 
 signals:
-    /// Result of PickAt. Kind None means that empty space was tapped.
-    void Picked(const spark3d::viewport::SelectionInfo& selection);
+    /// Result of PickAt, with the point and `twice` as they were given. Kind None means that
+    /// empty space was tapped.
+    void Picked(const spark3d::viewport::SelectionInfo& item, double x, double y, bool twice);
     /// The person orbited, panned or zoomed, or the view was reset.
     void CameraMoved(const spark3d::viewport::CameraState& camera);
 
@@ -67,7 +71,9 @@ private:
     viewport::DisplayMode displayMode_ = viewport::DisplayMode::ShadedWithEdges;
     std::string appearance_;
     std::optional<viewport::LightingPreset> lighting_;
-    viewport::SelectionInfo selection_{};
+    std::vector<viewport::SelectionInfo> items_;
+    std::optional<kernel::Plane3> section_;
+    std::optional<document::FeaturePreview> preview_;
     std::optional<viewport::CameraState> camera_;
 };
 
