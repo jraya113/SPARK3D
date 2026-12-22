@@ -8,6 +8,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Solver worker (`/services/cloud`)**: The worker is now for the same computer only: `compose.yaml` publishes it on `127.0.0.1`, and it refuses requests from web pages. Client-supplied names are no longer used in file paths, decks that reference other files are rejected, and the container runs as a non-root user. OpenFOAM jobs, which could not complete, now return 501. **Result files are now named `job.*`.**
 
 ### Fixed
+- **Revolve and Loft**: Both ignored the angle and radii typed into their dialogs and used default sizes. Revolve now also builds an upright profile next to its axis, and a loft is placed beside existing bodies.
 - **Stress Field**: The button showed generated sample values as simulation results. It is now disabled until real solver results can be loaded, and the viewport no longer repeats values to fill a mesh.
 - **MCP server**: Badly typed requests get an error instead of ending the process, and requests from web pages are refused. Every tool now publishes an input schema.
 - **Storage and credentials**: Storage keys can no longer leave their folder. API keys, tokens and passwords are kept out of URLs and are only sent over https or to this computer, and network requests time out.
