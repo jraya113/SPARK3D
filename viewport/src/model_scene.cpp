@@ -4,8 +4,8 @@
 #include "spark3d/viewport/pbr_materials.hpp"
 
 #include <BRepBuilderAPI_Copy.hxx>
-#include <BRepMesh_IncrementalMeshFactory.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepMesh_IncrementalMeshFactory.hxx>
 #include <IVtkOCC_Shape.hxx>
 #include <IVtkTools_DisplayModeFilter.hxx>
 #include <IVtkTools_ShapeDataSource.hxx>

@@ -1,4 +1,6 @@
-# Builds, tests and packages a release tag, then attaches the archives to its GitHub release.
+# Builds, tests and packages a release, then attaches the archives to its GitHub release.
+# Started by hand, the tag does not have to exist yet: the chosen branch is built, and GitHub creates
+# the tag when someone publishes the draft.
 # Nothing is uploaded unless Windows and Linux build and pass every test.
 name: SPARK3D Release Packaging
 
@@ -9,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing release tag to attach artifacts to (e.g. v0.8.0)"
+        description: "Release tag, new or existing (e.g. v0.8.0-review.1)"
         required: true
         type: string
 
@@ -26,6 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      ref: ${{ steps.commit.outputs.ref }}
     steps:
       # The tag is text that someone typed. It only reaches scripts through env, never by
       # pasting an expression into the script, and it must look like a version.
@@ -40,9 +43,20 @@ jobs:
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
+      - name: Choose the commit
+        id: commit
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Lists every tag that starts with this name, so compare the whole name.
+          found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
+            --jq ".[].ref | select(. == \"refs/tags/$TAG\")")"
+          echo "ref=${found:-$GITHUB_SHA}" | tee -a "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          ref: ${{ steps.commit.outputs.ref }}
           persist-credentials: false
 
       - name: Compare the tag with the project version
@@ -62,6 +76,7 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}
+      ref: ${{ needs.tag.outputs.ref }}
 
   ipad:
     name: iPad
@@ -77,6 +92,7 @@ jobs:
     uses: ./.github/workflows/android.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}
+      ref: ${{ needs.tag.outputs.ref }}
     secrets:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -94,6 +110,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.tag.outputs.tag }}
+      REF: ${{ needs.tag.outputs.ref }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -105,9 +122,15 @@ jobs:
       # A tag such as v1.2.3-review.1 is marked as a pre-release.
       - name: Upload
         run: |
-          options=(--draft --verify-tag --title "SPARK3D $TAG" --generate-notes)
+          options=(--draft --title "SPARK3D $TAG" --generate-notes)
+          if [[ "$REF" == refs/tags/* ]]; then options+=(--verify-tag); else options+=(--target "$REF"); fi
           [[ "$TAG" != *-* ]] || options+=(--prerelease)
-          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" "${options[@]}"
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" "${options[@]}"
+          elif [[ "$REF" != refs/tags/* ]]; then
+            # An earlier draft: the tag must end up on the commit that these archives come from.
+            gh release edit "$TAG" --draft --target "$REF"
+          fi
           gh release upload "$TAG" archives/* --clobber
 
       # Unlike a draft release, artifacts can be downloaded by anyone signed in to GitHub.
