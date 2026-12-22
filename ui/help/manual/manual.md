@@ -864,9 +864,31 @@ The plates stand in the middle of the length that both faces share. **Cut off th
 
 #### Cut List {#cutListButton icon=cut-list}
 
-Lists the members of all frames with their length, the angles of their ends and their mass, and the plates.
+Lists the members of frames, pipes, bent tubes and wires with their length, the angles of their ends and their mass.
 
-Members that are the same share a line. The length is measured from tip to tip, on the body as it is now, so it includes trimmed ends. Save the list as a CSV file to open it in a spreadsheet.
+Members that are the same share a line. The length is measured from tip to tip, on the body as it is now, so it includes trimmed ends. Plates, elbows and flanges are counted. Save the list as a CSV file to open it in a spreadsheet.
+
+A bent tube also shows its **Bends**, in the order in which a bending machine takes them. Each has the straight length before it, how far to turn the tube, and the angle. The last number is the straight length that is left.
+
+#### Pipe {#pipeButton design.pipe icon=pipe}
+
+Runs a bent tube, or welded pipes with elbows and flanges, along the lines of sketches or the edges of a body.
+
+1. Draw the middle of the pipe as lines and arcs in one or more sketches. Lines that meet at their ends form one run.
+2. Choose the **Kind**. A bent tube is one body with the **Bend radius** you give. A welded pipe has a body for each straight pipe, elbow and flange, in the sizes of EN 10220 or ASME schedule 40.
+3. Turn on **Flanges** to close the open ends of a welded pipe with flanges for 16 bar.
+
+Corners are rounded by themselves, so draw them sharp. A line that ends on the side of another one makes a branch.
+
+#### Harness {#harnessButton design.harness icon=harness}
+
+Runs a bundle of wires along the lines of sketches or the edges of a body, and gives the length of each wire.
+
+1. Draw the route as lines and arcs, with a line for each branch.
+2. Set the number of **Wires**. Choose a wire in **Show wire**, then the ends it connects and its copper area. The ends are listed with their position.
+3. Set the **Thickness of the sleeve** and the **Extra length** that each wire needs for its connectors.
+
+The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire. Connectors are not added.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 

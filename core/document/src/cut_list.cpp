@@ -1,11 +1,13 @@
 #include "spark3d/document/cut_list.hpp"
 
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/route_lines.hpp"
 #include "spark3d/generators/frames.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <iomanip>
 #include <locale>
 #include <optional>
@@ -58,6 +60,66 @@ bool IsBent(const kernel::Shape& shape, double volume, double area, const std::o
     return volume / area > generators::MeasureMember(shape, *along).length * (1.0 + 1.0e-3) + 1.0;
 }
 
+std::string BendsOf(const generators::TubeFacts& tube) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::fixed << std::setprecision(1);
+    for (const auto& bend : tube.bends) {
+        out << Rounded(bend.feed, 0.1) << " / " << Rounded(bend.rotation, 0.1) << "° / " << Rounded(bend.angle, 0.1)
+            << "°; ";
+    }
+    if (!tube.bends.empty()) {
+        out << Rounded(tube.last, 0.1);
+    }
+    return out.str();
+}
+
+/// The parts of a Pipe, in the order of its bodies. Empty when its lines are gone.
+generators::PipeRoute PartsOf(const FeatureNode& f, const ICommandSession& session) {
+    const auto choice = PipeOf(f);
+    const auto lines = RouteLines(f, session);
+    if (!choice || !lines) {
+        return {};
+    }
+    auto route = generators::MakePipe(lines.value, choice.value.spec);
+    return route ? std::move(route.value) : generators::PipeRoute{};
+}
+
+std::vector<CutListRow> WiresOf(const FeatureNode& f, const ICommandSession& session) {
+    std::vector<CutListRow> rows;
+    const auto lines = RouteLines(f, session);
+    const auto spec = HarnessOf(f);
+    const auto harness = lines ? generators::MakeHarness(lines.value, spec) : kernel::Result<generators::Harness>{};
+    if (!harness) {
+        return rows;
+    }
+    for (std::size_t i = 0; i < harness.value.wireLengths.size() && i < spec.wires.size(); ++i) {
+        std::ostringstream name;
+        name.imbue(std::locale::classic());
+        name << "Wire " << spec.wires[i].area << " mm²";
+        CutListRow row;
+        row.name = name.str();
+        row.length = Rounded(harness.value.wireLengths[i], 0.1);
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+void Append(std::vector<CutListRow>& rows, CutListRow row) {
+    const auto same = std::find_if(rows.begin(), rows.end(), [&](const CutListRow& other) {
+        return other.name == row.name && other.bent == row.bent && other.bends == row.bends &&
+               std::abs(other.length - row.length) < 0.05 && std::abs(other.startAngle - row.startAngle) < 0.05 &&
+               std::abs(other.endAngle - row.endAngle) < 0.05 &&
+               std::abs(other.volume - row.volume) <= 1.0e-3 * row.volume;
+    });
+    if (same == rows.end()) {
+        rows.push_back(std::move(row));
+        return;
+    }
+    same->quantity += row.quantity;
+    same->bodyIds.insert(same->bodyIds.end(), row.bodyIds.begin(), row.bodyIds.end());
+}
+
 } // namespace
 
 std::vector<CutListRow> CutListOf(const ICommandSession& session) {
@@ -65,9 +127,17 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
     const auto bodies = session.ListBodies();
     for (const auto& f : session.ListFeatures()) {
         const bool isMember = f.type == FeatureType::Frame;
-        if (!IsActive(f) || (!isMember && f.type != FeatureType::EndCap && f.type != FeatureType::Gusset)) {
+        const bool isPipe = f.type == FeatureType::Pipe;
+        if (IsActive(f) && f.type == FeatureType::Harness) {
+            for (auto& wire : WiresOf(f, session)) {
+                Append(rows, std::move(wire));
+            }
+        }
+        if (!IsActive(f) ||
+            (!isMember && !isPipe && f.type != FeatureType::EndCap && f.type != FeatureType::Gusset)) {
             continue;
         }
+        const auto route = isPipe ? PartsOf(f, session) : generators::PipeRoute{};
         for (const auto& body : bodies) {
             const bool own = body.id == f.outputBodyId || body.id.rfind(f.outputBodyId + ".", 0) == 0;
             const auto shape = own ? session.GetBodyShape(body.id) : kernel::Result<kernel::Shape>{};
@@ -78,6 +148,19 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
             row.name = body.name;
             row.volume = body.volume;
             row.bodyIds = {body.id};
+            const std::string prefix = f.outputBodyId + ".p";
+            const std::size_t part = body.id.rfind(prefix, 0) == 0
+                                         ? static_cast<std::size_t>(std::atoi(body.id.c_str() + prefix.size())) - 1
+                                         : 0;
+            if (part < route.parts.size()) {
+                row.length = Rounded(route.parts[part].length, 0.1);
+                if (route.parts[part].kind == generators::PipePart::Kind::Elbow) {
+                    row.length = 0.0;
+                } else if (route.parts[part].kind == generators::PipePart::Kind::Tube && part < route.tubes.size()) {
+                    row.bends = BendsOf(route.tubes[part]);
+                    row.bent = !row.bends.empty();
+                }
+            }
             if (const double area = AreaOf(f); isMember && area > 0.0) {
                 const auto along = LongestEdge(shape.value);
                 row.bent = IsBent(shape.value, body.volume, area, along);
@@ -85,22 +168,13 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
                     row.length = Rounded(body.volume / area, 0.1);
                 } else {
                     const auto facts = generators::MeasureMember(shape.value, *along);
+                    row.angles = true;
                     row.length = Rounded(facts.length, 0.1);
                     row.startAngle = Rounded(std::min(facts.startAngle, facts.endAngle), 0.1);
                     row.endAngle = Rounded(std::max(facts.startAngle, facts.endAngle), 0.1);
                 }
             }
-            const auto same = std::find_if(rows.begin(), rows.end(), [&](const CutListRow& other) {
-                return other.name == row.name && other.bent == row.bent && std::abs(other.length - row.length) < 0.05 &&
-                       std::abs(other.startAngle - row.startAngle) < 0.05 &&
-                       std::abs(other.endAngle - row.endAngle) < 0.05 &&
-                       std::abs(other.volume - row.volume) < 1.0e-3 * row.volume;
-            });
-            if (same == rows.end()) {
-                rows.push_back(std::move(row));
-            } else {
-                same->bodyIds.push_back(body.id);
-            }
+            Append(rows, std::move(row));
         }
     }
     std::stable_sort(rows.begin(), rows.end(), [](const CutListRow& a, const CutListRow& b) {
@@ -112,11 +186,11 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
 std::string CutListCsv(const std::vector<CutListRow>& rows, double densityKgM3) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
-    out << "Item,Quantity,Part,Length (mm),End 1 (deg),End 2 (deg),Mass each (kg),Mass (kg)\n" << std::fixed;
+    out << "Item,Quantity,Part,Length (mm),End 1 (deg),End 2 (deg),Mass each (kg),Mass (kg),Bends\n" << std::fixed;
     int item = 0;
     for (const auto& row : rows) {
         const double mass = row.volume * 1.0e-9 * densityKgM3;
-        const auto count = row.bodyIds.size();
+        const int count = row.quantity;
         std::string name;
         for (const char c : row.name) {
             name += c == '"' ? "\"\"" : std::string(1, c);
@@ -126,12 +200,18 @@ std::string CutListCsv(const std::vector<CutListRow>& rows, double densityKgM3) 
             out << row.length;
         }
         out << ',';
-        if (row.length > 0.0 && !row.bent) {
+        if (row.angles) {
             out << row.startAngle << ',' << row.endAngle;
         } else {
             out << ',';
         }
-        out << ',' << std::setprecision(3) << mass << ',' << mass * static_cast<double>(count) << '\n';
+        out << ',' << std::setprecision(3);
+        if (row.volume > 0.0) {
+            out << mass << ',' << mass * count;
+        } else {
+            out << ',';
+        }
+        out << ",\"" << row.bends << "\"\n";
     }
     return out.str();
 }

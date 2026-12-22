@@ -118,6 +118,8 @@ void CommandRegistry::RegisterDefaults() {
         {"design.trim_member", "Trim Member", "trim-member", "", false, false, InRibbonOnly},
         {"design.end_cap", "End Cap", "end-cap", "", false, false, InRibbonOnly},
         {"design.gusset", "Gusset", "gusset", "", false, false, InRibbonOnly},
+        {"design.pipe", "Pipe", "pipe", "", false, false, InRibbonOnly},
+        {"design.harness", "Harness", "harness", "", false, false, InRibbonOnly},
 
         // Active Sketch tools
         {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},

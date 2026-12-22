@@ -107,6 +107,10 @@ private:
     void TrimMember();
     void EndCap();
     void Gusset();
+    /// The sketches or edges that a frame, pipe or cable follows.
+    void RouteInputs();
+    void Pipe();
+    void Harness();
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

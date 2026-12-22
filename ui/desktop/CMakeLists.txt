@@ -19,6 +19,7 @@ add_library(spark3d_ui_desktop STATIC
     src/cut_list_dialog.cpp
     src/feature_form_frames.cpp
     src/feature_form_generated.cpp
+    src/feature_form_routes.cpp
     src/feature_form_types.cpp
     src/file_path.hpp
     src/home_page.cpp

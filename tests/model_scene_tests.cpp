@@ -330,6 +330,19 @@ TEST_F(ModelSceneTest, CapturesOnlySketchesThatNoSolidUses) {
     const auto extruded = session_.AddFeature(solid);
     ASSERT_TRUE(extruded.ok) << extruded.error;
     EXPECT_TRUE(viewport::CaptureSketches(session_).empty());
+
+    // A frame names its sketches in a list.
+    sketch.parameters["offset"] = 50.0;
+    const auto second = session_.AddFeature(sketch);
+    ASSERT_TRUE(second.ok) << second.error;
+    ASSERT_EQ(viewport::CaptureSketches(session_).size(), 1u);
+    document::FeatureNode tube;
+    tube.type = document::FeatureType::Pipe;
+    tube.referenceFeatureIds = {viewport::CaptureSketches(session_).front().id};
+    tube.parameters = {{"outerDiameter", 1.0}, {"thickness", 0.2}, {"radius", 1.5}};
+    const auto bent = session_.AddFeature(tube);
+    ASSERT_TRUE(bent.ok) << bent.error;
+    EXPECT_TRUE(viewport::CaptureSketches(session_).empty());
 }
 
 TEST_F(ModelSceneTest, FollowsEverySelectedItemThroughAnEdit) {

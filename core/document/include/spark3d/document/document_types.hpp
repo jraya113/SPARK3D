@@ -79,6 +79,8 @@ enum class FeatureType {
     TrimMember,  // Ends a member of a frame at a face, or fits it around another body
     EndCap,
     Gusset,
+    Pipe,    // Pipes with elbows and flanges, or a bent tube, along lines or edges
+    Harness, // A bundle of wires along lines or edges
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -97,6 +99,7 @@ enum class GearsMade { Both, First, Second };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
 enum class TrimKind { ToFace, AroundBody };
 enum class CapShape { Section, Rectangle };
+enum class PipeKind { Tube, En, Asme }; // Bent tube, or welded pipe of a standard
 enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other

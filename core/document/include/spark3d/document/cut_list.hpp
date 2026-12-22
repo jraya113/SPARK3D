@@ -7,19 +7,22 @@
 
 namespace spark3d::document {
 
-/// Parts of a frame that are the same: cut from the same section to the same length and angles.
+/// Parts that are the same: cut from the same section, pipe or wire to the same length and angles.
 struct CutListRow {
-    std::string name;    // "SHS 40x40x3" or "Plate 40x40x5"
-    double length = 0.0; // From tip to tip. 0 for plates
+    std::string name;    // "SHS 40x40x3", "Pipe DN 50" or "Wire 0.5 mm²"
+    double length = 0.0; // From tip to tip. 0 for plates, elbows and flanges
+    bool angles = false;     // The angles below are known. Pipes have no square end at a branch
     double startAngle = 0.0; // How far the ends are off a square cut, the smaller one first
     double endAngle = 0.0;
     bool bent = false; // Then `length` is measured along the middle of the section
-    double volume = 0.0; // Of one of them
+    std::string bends;   // Of a tube: straight length, turn of the tube and angle, for each bend
+    double volume = 0.0; // Of one of them. 0 for wires, whose weight is not known
+    int quantity = 1;
     std::vector<std::string> bodyIds;
 };
 
-/// Every member, cap and gusset of the frames in the model as it is now, trimmed ends included.
-/// Members come first, by section and then the longest first.
+/// Every member, cap and gusset of the frames in the model as it is now, trimmed ends included,
+/// and the pipes, elbows, flanges and wires. Parts with a length come first, by section and then the longest first.
 [[nodiscard]] std::vector<CutListRow> CutListOf(const ICommandSession& session);
 
 /// The list as a table for a spreadsheet. Texts are in quotes, and numbers use a point.

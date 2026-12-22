@@ -8,6 +8,7 @@ add_library(spark3d_generators STATIC
     src/gears.cpp
     src/keyways.cpp
     src/profiles.cpp
+    src/routes.cpp
     src/shafts.cpp
     src/springs.cpp
 )

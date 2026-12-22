@@ -768,7 +768,9 @@ std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& ses
     std::vector<SketchGeometry> out;
     for (const auto& feature : features) {
         const bool isUsed = std::any_of(features.begin(), features.end(), [&](const auto& other) {
-            return other.referenceFeatureId == feature.id && !other.suppressed;
+            const auto& more = other.referenceFeatureIds; // The sketches of a loft, frame or pipe
+            return !other.suppressed && (other.referenceFeatureId == feature.id ||
+                                         std::find(more.begin(), more.end(), feature.id) != more.end());
         });
         if (feature.type != document::FeatureType::Sketch || !feature.sketch || feature.suppressed || isUsed) {
             continue;

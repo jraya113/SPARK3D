@@ -89,4 +89,39 @@ TEST_F(DesktopFrameTest, MemberIsTrimmedToAFace) {
     EXPECT_NEAR(session.ListBodies().front().bounds.max.x, 350.0, 1.0e-3);
 }
 
+TEST_F(DesktopFrameTest, PipePanelOffersTubesAndStandardSizes) {
+    AddSketch(Drawing().Chain({{0, 0}, {400, 0}, {400, 300}}, false));
+    ClickAndUse("pipeButton", [&](QDialog& panel) {
+        auto* facts = panel.findChild<QLabel*>("facts");
+        EXPECT_TRUE(facts->text().contains("682.8")) << facts->text().toStdString();
+        panel.findChild<QComboBox*>("kind")->setCurrentIndex(1);
+        EXPECT_GT(panel.findChild<QComboBox*>("size")->count(), 5);
+        EXPECT_TRUE(facts->text().contains("Elbows: 1")) << facts->text().toStdString();
+        Accept(panel, {{"flanges", 1}});
+    });
+    ExpectAdded(FeatureType::Pipe, 2);
+    EXPECT_EQ(Bodies(), 5U);
+}
+
+TEST_F(DesktopFrameTest, HarnessPanelNamesTheEndsOfTheRoute) {
+    AddSketch(Drawing().Chain({{0, 0}, {400, 0}, {400, 300}}, false));
+    ClickAndUse("harnessButton", [&](QDialog& panel) {
+        auto* from = panel.findChild<QComboBox*>("wireFrom1");
+        auto* to = panel.findChild<QComboBox*>("wireTo1");
+        ASSERT_EQ(from->count(), 2);
+        EXPECT_EQ(from->currentText(), "End 1 (0.0, 0.0, 0.0)");
+        EXPECT_EQ(to->currentIndex(), 1);
+        EXPECT_TRUE(panel.findChild<QLabel*>("facts")->text().startsWith("Wire 1 is 6"));
+        Accept(panel, {{"count", 2}});
+    });
+    ExpectAdded(FeatureType::Harness, 2);
+    const auto values = session.ListFeatures().back().parameters;
+    EXPECT_DOUBLE_EQ(values.at("wireTo2"), 1.0);
+    EXPECT_FALSE(values.contains("wireTo3"));
+    ClickAndUse("cutListButton", [&](QDialog& dialog) {
+        EXPECT_EQ(dialog.findChild<QTableWidget*>("cutListTable")->item(0, 1)->text(), "2");
+        dialog.reject();
+    });
+}
+
 } // namespace

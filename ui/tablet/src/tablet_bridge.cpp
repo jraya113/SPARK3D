@@ -181,6 +181,8 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::TrimMember: return "trim-member";
     case FeatureType::EndCap: return "end-cap";
     case FeatureType::Gusset: return "gusset";
+    case FeatureType::Pipe: return "pipe";
+    case FeatureType::Harness: return "harness";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
     case FeatureType::SheetMetalFace: return "sheet-face";
