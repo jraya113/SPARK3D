@@ -26,6 +26,11 @@ if(TARGET spark3d_libslvs_imported)
     add_subdirectory(recognition)
 endif()
 
+# Optional flight simulation when JSBSim is available.
+if(JSBSim_FOUND)
+    add_subdirectory(flight)
+endif()
+
 # Optional Gmsh meshing bridge when gmsh is available.
 if(gmsh_FOUND)
     add_subdirectory(meshing)
