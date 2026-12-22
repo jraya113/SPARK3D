@@ -130,8 +130,10 @@ protected:
                     touch.move(id, pos, target);
                 }
             }
-            touch.commit();
-            QApplication::processEvents();
+            touch.commit(false);
+            // Qt merges the moves between two frames into one. A machine too slow to draw in
+            // between would turn the whole gesture into a single jump, so draw after each step.
+            target->grabFramebuffer();
         }
         // Draw once more so the last step reaches the camera, then deliver its report.
         target->grabFramebuffer();
