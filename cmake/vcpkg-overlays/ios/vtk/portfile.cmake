@@ -45,7 +45,10 @@ if("qt" IN_LIST FEATURES)
 endif()
 list(TRANSFORM modules REPLACE "(.+)" "-DVTK_MODULE_ENABLE_VTK_\\1=YES")
 
-string(APPEND VCPKG_C_FLAGS " ")
+# VTK's zlib and libpng take iOS for the classic Mac OS, which had no fdopen and kept its math
+# functions in <fp.h>. They leave fdopen alone when a macro has its name, and <fp.h> out when
+# <math.h> comes first.
+string(APPEND VCPKG_C_FLAGS " -Dfdopen=fdopen -include math.h")
 string(APPEND VCPKG_CXX_FLAGS " -include ${CMAKE_CURRENT_LIST_DIR}/ios_compat.h")
 
 vcpkg_cmake_configure(
