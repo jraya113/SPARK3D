@@ -1,4 +1,5 @@
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #ifdef SPARK3D_HAS_SKETCH
@@ -777,5 +778,49 @@ TEST(V020SketchAndTNamingTest, ConstructionPatternsDofStatusAndAutoConstraintInf
               InferredConstraintKind::Tangent);
 }
 #endif
+
+TEST(FeatureParamsTest, KnowsWhichNamesEachFeatureReads) {
+    using spark3d::document::AllowedParameters;
+    using spark3d::document::IsKnownParameter;
+
+    EXPECT_TRUE(IsKnownParameter(FeatureType::RevolveRect, "angleRadians"));
+    EXPECT_FALSE(IsKnownParameter(FeatureType::RevolveRect, "angle"));
+    EXPECT_TRUE(IsKnownParameter(FeatureType::LoftCircles, "radiusBottom"));
+    EXPECT_FALSE(IsKnownParameter(FeatureType::LoftCircles, "r1"));
+    EXPECT_FALSE(IsKnownParameter(FeatureType::Box, "heigth"));
+    EXPECT_TRUE(AllowedParameters(FeatureType::Boolean).empty());
+}
+
+TEST(FeatureParamsTest, EveryAllowedSizeChangesTheSolid) {
+    using spark3d::document::AllowedParameters;
+
+    for (const FeatureType type :
+         {FeatureType::Box, FeatureType::Cylinder, FeatureType::Sphere, FeatureType::Cone,
+          FeatureType::Torus, FeatureType::ExtrudeRect, FeatureType::ExtrudeCircle,
+          FeatureType::RevolveRect, FeatureType::LoftCircles}) {
+        for (const auto name : AllowedParameters(type)) {
+            double volumes[2]{};
+            for (int i = 0; i < 2; ++i) {
+                DocumentSession session;
+                FeatureNode f;
+                f.type = type;
+                f.outputBodyId = "body";
+                f.plane = {{1.0, 0.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}};
+                if (type == FeatureType::ExtrudeRect || type == FeatureType::ExtrudeCircle ||
+                    type == FeatureType::LoftCircles) {
+                    f.plane = {};
+                }
+                // A torus needs a major radius above its default minor radius of 2.
+                const double base = name == spark3d::document::param::kMajorRadius ? 4.0 : 1.0;
+                f.parameters[std::string(name)] = i == 0 ? base : base * 1.5;
+                const auto res = session.AddFeature(f);
+                ASSERT_TRUE(res.ok) << name << ": " << res.error;
+                volumes[i] = session.GetBodyVolume("body").value;
+            }
+            EXPECT_GT(std::abs(volumes[1] - volumes[0]), 1.0e-3)
+                << "feature type " << static_cast<int>(type) << " ignores " << name;
+        }
+    }
+}
 
 } // namespace
