@@ -807,6 +807,13 @@ Outcome Thicken(const FeatureNode& f, const FeatureContext& context) {
     return Done(solid);
 }
 
+Outcome Imported(const FeatureNode& f) {
+    if (!f.importedBrep) {
+        return Fail("The imported body has no geometry");
+    }
+    return Done(KernelAdapter::DeserializeBrep(*f.importedBrep));
+}
+
 template <typename T>
 Outcome WorkFeature(const kernel::Result<T>& resolved) {
     return resolved ? Outcome::Success({}) : Fail(resolved.error);
@@ -848,6 +855,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::TrimSurface: return Trim(f, context);
     case FeatureType::StitchSurfaces: return Stitch(f, context);
     case FeatureType::ThickenFace: return Thicken(f, context);
+    case FeatureType::ImportedBody: return Imported(f);
     default: return Fail("Not a shape operation");
     }
 }
