@@ -9,6 +9,7 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDoubleSpinBox>
@@ -90,23 +91,34 @@ protected:
         EXPECT_TRUE(sawDialog) << buttonName.toStdString() << ": " << status;
     }
 
-    /// Clicks a ribbon button, enters `values` into the dialog it opens and accepts it.
-    /// For a drop-down list the value is the index of the entry.
-    void ClickAndAccept(const QString& buttonName, const std::map<QString, double>& values = {}) {
-        ClickAndUse(buttonName, [&](QDialog& dialog) {
-            for (const auto& [name, value] : values) {
-                if (auto* number = dialog.findChild<QDoubleSpinBox*>(name)) {
-                    number->setValue(value);
-                } else if (auto* count = dialog.findChild<QSpinBox*>(name)) {
-                    count->setValue(static_cast<int>(value));
-                } else if (auto* choice = dialog.findChild<QComboBox*>(name)) {
-                    choice->setCurrentIndex(static_cast<int>(value));
-                } else {
-                    ADD_FAILURE() << "the dialog has no input " << name.toStdString();
-                }
+    /// Enters `values` into a panel and accepts it. For a drop-down list the value is the index of
+    /// the entry. When the panel refuses, this keeps the reason for Error() and cancels.
+    void Accept(QDialog& dialog, const std::map<QString, double>& values = {}) {
+        for (const auto& [name, value] : values) {
+            if (auto* number = dialog.findChild<QDoubleSpinBox*>(name)) {
+                number->setValue(value);
+            } else if (auto* count = dialog.findChild<QSpinBox*>(name)) {
+                count->setValue(static_cast<int>(value));
+            } else if (auto* check = dialog.findChild<QCheckBox*>(name)) {
+                check->setChecked(value != 0.0);
+            } else if (auto* choice = dialog.findChild<QComboBox*>(name)) {
+                choice->setCurrentIndex(static_cast<int>(value));
+            } else {
+                ADD_FAILURE() << "the dialog has no input " << name.toStdString();
             }
-            dialog.accept();
-        });
+        }
+        dialog.accept();
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("panelMessage"));
+        if (dialog.result() != QDialog::Accepted && message) {
+            refusal = message->text().toStdString();
+            dialog.reject();
+        }
+    }
+
+    /// Clicks a ribbon button, enters `values` into the panel it opens and accepts it.
+    void ClickAndAccept(const QString& buttonName, const std::map<QString, double>& values = {}) {
+        refusal.clear();
+        ClickAndUse(buttonName, [&](QDialog& dialog) { Accept(dialog, values); });
     }
 
     std::string AddBox(double dx, double dy, double dz, Vec3 origin = {}) {
@@ -201,9 +213,13 @@ protected:
     }
 
     /// Presses a button in the message box that opens next, then runs `next`.
-    void Answer(QMessageBox::StandardButton button, const std::function<void()>& next = {}) {
-        QTimer::singleShot(0, [button, next]() {
+    void Answer(QMessageBox::StandardButton button, const std::function<void()>& next = {}, int tries = 200) {
+        QTimer::singleShot(tries == 200 ? 0 : 10, [this, button, next, tries]() {
             auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (!box && tries > 0) {
+                Answer(button, next, tries - 1); // Showing a box over a visible window takes a moment.
+                return;
+            }
             ASSERT_NE(box, nullptr);
             if (next) {
                 next();
@@ -217,7 +233,7 @@ protected:
     double Volume(const std::string& body) const { return session.GetBodyVolume(body).value; }
     std::string LastBody() const { return session.ListBodies().back().id; }
     std::string Error() const {
-        return workspace.findChild<QLabel*>(QStringLiteral("errorLabel"))->text().toStdString();
+        return refusal.empty() ? workspace.findChild<QLabel*>(QStringLiteral("errorLabel"))->text().toStdString() : refusal;
     }
 
     /// The last command must have added exactly one feature of this type.
@@ -236,6 +252,7 @@ protected:
     DesktopWorkspace workspace{session};
     std::string status;
     std::string title;
+    std::string refusal; // Why the last panel did not accept its values
     QTemporaryDir folder;
     const Vec3 up{0, 0, 1};
 };

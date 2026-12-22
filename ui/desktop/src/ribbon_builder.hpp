@@ -22,6 +22,7 @@ struct RibbonItem {
 struct RibbonGroup {
     QString caption;
     std::vector<QWidget*> items;
+    bool foldsLast = false; // Stays open while other panels can fold instead
 };
 
 /// Gives the button an icon that follows the theme.
@@ -37,6 +38,7 @@ void RefreshThemedIcons(QWidget* root);
 [[nodiscard]] QWidget* MakeSmallButtons(QWidget* parent, const std::vector<RibbonItem>& items);
 
 /// One tab of the ribbon. Panels that do not fit fold into a single button, from the right.
+/// Those marked as foldsLast do so after all others.
 class RibbonPage final : public QWidget {
 public:
     RibbonPage(QWidget* parent, const std::vector<RibbonGroup>& groups);
@@ -55,6 +57,7 @@ private:
         QToolButton* folded = nullptr;
         QWidget* popup = nullptr;
         bool isFolded = false;
+        bool foldsLast = false;
     };
     void Fit();
     void Fold(Panel& panel, bool fold);
