@@ -70,6 +70,7 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         include/spark3d/viewport/model_scene.hpp
         include/spark3d/viewport/render_image.hpp
         include/spark3d/viewport/section_cut.hpp
+        src/actor_cut.cpp
         src/annotation_layer.cpp
         src/annotation_layer.hpp
         include/spark3d/viewport/study_scene.hpp

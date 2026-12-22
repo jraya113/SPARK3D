@@ -1,4 +1,6 @@
 #include "spark3d/rocketry/aerodynamics.hpp"
+#include "spark3d/rocketry/atmosphere.hpp"
+#include "spark3d/rocketry/flutter.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/motor.hpp"
 #include "spark3d/rocketry/vertical_flight.hpp"
@@ -309,6 +311,153 @@ TEST(RocketryTest, DroppedStagesTakeTheirWeightAlong) {
     auto wrong = design;
     wrong.body.back().stage = 2;
     EXPECT_FALSE(wrong.Problems().empty());
+}
+
+/// The small rocket with two boosters beside its tube.
+RocketDesign WithSides() {
+    RocketDesign d = SmallRocket();
+    SideGroup group;
+    group.name = "Boosters";
+    group.position = 0.2;
+    group.distance = 0.022;
+    group.design.body = {{"Tip", 0.03, 0.0, 0.0095, 0.001, 900.0, NoseShape::Ogive, 1.0},
+                         {"Side tube", 0.15, 0.0095, 0.0095, 0.0004, 700.0}};
+    group.design.fins = {{"Side fins", 1, 0.14, 0.0016, 160.0, FinCrossSection::Rounded,
+                          TrapezoidalFin(0.04, 0.03, 0.02, 0.04)}};
+    group.design.mounts = {{0.18, 0.018}};
+    d.sides = {group};
+    return d;
+}
+
+MotorPlan SidePlan() {
+    MotorPlan plan(TestMotor());
+    plan.sides = {{TestMotor(), 0.2, 0.0}};
+    return plan;
+}
+
+TEST(RocketryTest, SideBoostersWeighAsManyRocketsBesideTheAxis) {
+    const RocketDesign design = WithSides();
+    ASSERT_TRUE(design.Problems().empty());
+    EXPECT_NEAR(design.Tail(), 0.38, 1e-12);
+    const auto one = EmptyMass(design.sides[0].design);
+    const auto both = SideMass(design.sides[0]);
+    EXPECT_NEAR(both.mass, 2.0 * one.mass, 1e-12);
+    EXPECT_NEAR(both.centerOfGravity, 0.2 + one.centerOfGravity, 1e-12);
+    EXPECT_NEAR(EmptyMass(design).mass, EmptyMass(SmallRocket()).mass + both.mass, 1e-12);
+
+    auto wrong = design;
+    wrong.sides[0].count = 1;
+    EXPECT_FALSE(wrong.Problems().empty());
+    wrong = design;
+    wrong.sides[0].stage = 1;
+    EXPECT_FALSE(wrong.Problems().empty());
+    wrong = design;
+    wrong.sides[0].design.sides = design.sides;
+    EXPECT_FALSE(wrong.Problems().empty());
+}
+
+TEST(RocketryTest, SideFinsAllAroundHoldTheRocketStraight) {
+    auto design = WithSides();
+    const double without = RocketAerodynamics(SmallRocket()).Normal(0.3).centerOfPressure;
+    const double pair = RocketAerodynamics(design).Normal(0.3).centerOfPressure;
+    // One fin on each of two boosters lies in one plane and does nothing in the worst wind. With
+    // four boosters, two of the fins always stand across the wind.
+    design.sides[0].count = 4;
+    const double four = RocketAerodynamics(design).Normal(0.3).centerOfPressure;
+    EXPECT_GT(four, pair + 0.005);
+    EXPECT_GT(four, without);
+    // A pair on each booster, turned by a right angle on every other one, is even as well.
+    design = WithSides();
+    design.sides[0].design.fins[0].count = 4;
+    EXPECT_GT(RocketAerodynamics(design).Normal(0.3).centerOfPressure, pair + 0.005);
+}
+
+TEST(RocketryTest, SideBoostersBurnAlongAndDropOff) {
+    const RocketDesign design = WithSides();
+    const StagedRocket rocket(design, SidePlan());
+    EXPECT_NEAR(rocket.SideTimes(0).drop, 1.8, 1e-12);
+    ASSERT_EQ(rocket.Phases().size(), 2U);
+    EXPECT_EQ(rocket.PhaseAt(1.7), 0U);
+    EXPECT_EQ(rocket.PhaseAt(1.9), 1U);
+    EXPECT_TRUE(rocket.HasSide(0, 1.7));
+    EXPECT_FALSE(rocket.HasSide(0, 1.9));
+    EXPECT_NEAR(rocket.Thrust(0.2), 3.0 * TestMotor().Thrust(0.2), 1e-9);
+    EXPECT_NEAR(rocket.Mass(0.0), EmptyMass(design).mass + 3.0 * TestMotor().totalMass, 1e-9);
+    const double alone = EmptyMass(SmallRocket()).mass + TestMotor().totalMass - TestMotor().propellantMass;
+    EXPECT_NEAR(rocket.Mass(1.9), alone, 1e-9);
+    const StagedRocket small(SmallRocket(), MotorPlan(TestMotor()));
+    EXPECT_NEAR(rocket.CenterOfGravity(1.9), small.CenterOfGravity(1.9), 1e-9);
+    EXPECT_NEAR(rocket.Aerodynamics(1.9).Normal(0.3).centerOfPressure,
+                RocketAerodynamics(SmallRocket()).Normal(0.3).centerOfPressure, 1e-9);
+
+    const auto boosted = EstimateVerticalFlight(design, SidePlan());
+    EXPECT_GT(boosted.apogee, 1.2 * EstimateVerticalFlight(SmallRocket(), TestMotor()).apogee);
+    ASSERT_EQ(boosted.sides.size(), 1U);
+    EXPECT_GT(boosted.sides[0].dropHeight, 10.0);
+}
+
+TEST(RocketryTest, SideBoostersWithoutAMotorStay) {
+    auto plan = SidePlan();
+    plan.sides[0].motor.reset();
+    const StagedRocket empty(WithSides(), plan);
+    EXPECT_TRUE(empty.HasSide(0, 100.0));
+    auto pods = WithSides();
+    pods.sides[0].dropsOff = false;
+    const StagedRocket stay(pods, SidePlan());
+    EXPECT_TRUE(stay.HasSide(0, 100.0));
+    EXPECT_NEAR(stay.Thrust(0.2), 3.0 * TestMotor().Thrust(0.2), 1e-9);
+    EXPECT_EQ(EstimateVerticalFlight(pods, SidePlan()).sides[0].dropHeight, 0.0);
+}
+
+TEST(RocketryTest, FlutterSpeedMatchesTheReport) {
+    // The example of NACA TN 4197: a wing with an aspect ratio of 2 for one panel and no taper,
+    // 4 % thick. The report reads 1.25 million psi for a modulus that reaches Mach 1 at sea level.
+    FinSet wing;
+    wing.outline = TrapezoidalFin(0.1, 0.1, 0.0, 0.2);
+    wing.thickness = 0.004;
+    wing.crossSection = FinCrossSection::Airfoil;
+    wing.shearModulus = 1.25e6 * 6894.757;
+    const Air ground = StandardAir(0.0);
+    ASSERT_TRUE(FlutterPressure(wing));
+    EXPECT_NEAR(std::sqrt(2.0 * *FlutterPressure(wing) / ground.density) / ground.soundSpeed, 1.0, 0.02);
+
+    // A flat plate is twice as stiff against twisting as a solid airfoil of the same thickness.
+    auto flat = wing;
+    flat.crossSection = FinCrossSection::Square;
+    EXPECT_NEAR(*FlutterPressure(flat), 2.0 * *FlutterPressure(wing), 1e-6 * *FlutterPressure(flat));
+    flat.thickness *= 2.0;
+    EXPECT_NEAR(*FlutterPressure(flat), 16.0 * *FlutterPressure(wing), 1e-6 * *FlutterPressure(flat));
+    flat.shearModulus = 0.0;
+    EXPECT_FALSE(FlutterPressure(flat));
+}
+
+TEST(RocketryTest, FinsAreCheckedWhileTheyAreOnTheRocket) {
+    auto design = TwoStages();
+    for (auto& fins : design.fins) {
+        fins.shearModulus = 138.0e6;
+    }
+    design.fins.push_back(design.fins.front()); // One of a material that is not known
+    design.fins.back().shearModulus = 0.0;
+    MotorPlan plan(TestMotor());
+    plan.boosters = {{TestMotor(), 0.0, 0.0}};
+    const LaunchConditions conditions;
+    const auto flight = EstimateVerticalFlight(design, plan, conditions);
+    const auto checks = CheckFins(design, plan, flight, conditions);
+    ASSERT_EQ(checks.size(), 3U);
+    EXPECT_FALSE(checks[2].flutterSpeed);
+    // The top stage flies on faster after the booster has dropped off.
+    const double speed = checks[0].share * *checks[0].flutterSpeed;
+    EXPECT_NEAR(speed, flight.maxSpeed, 0.03 * flight.maxSpeed);
+    EXPECT_LT(checks[1].share * *checks[1].flutterSpeed, 0.9 * speed);
+    EXPECT_EQ(CheckFins(design)[0].share, 0.0);
+    EXPECT_EQ(CheckFins(design)[0].flutterSpeed, checks[0].flutterSpeed);
+
+    auto sides = WithSides();
+    sides.sides[0].design.fins[0].shearModulus = 138.0e6;
+    const auto beside = CheckFins(sides, SidePlan(), EstimateVerticalFlight(sides, SidePlan()), conditions);
+    ASSERT_EQ(beside.size(), 2U);
+    EXPECT_EQ(beside[1].name, "Side fins");
+    EXPECT_GT(beside[1].share, 0.0);
 }
 
 TEST(RocketryTest, SecondStageFliesHigherThanOne) {

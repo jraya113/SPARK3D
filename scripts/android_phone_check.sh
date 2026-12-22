@@ -28,7 +28,15 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
 
 # Taps a button once it shows.
 tap() {
-  local place=""
+  wait_for "$1"
+  # shellcheck disable=SC2086 # Two numbers
+  adb shell input tap $place
+  sleep "${2:-3}"
+}
+
+# Waits for a button and keeps its place.
+wait_for() {
+  place=""
   for _ in $(seq 15); do
     place="$(place_of "$1")"
     [ -z "$place" ] || break
@@ -39,18 +47,19 @@ tap() {
     echo "::error::The phone interface has no button \"$1\""
     exit 1
   fi
-  # shellcheck disable=SC2086 # Two numbers
-  adb shell input tap $place
-  sleep "${2:-3}"
 }
 
+# Android's own home screen may stop when the screen changes, and its message would cover the app.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am force-stop $app
 adb shell wm size 1080x2400
 adb shell wm density 420
 sleep 5
 adb shell am start -W -n $app/org.qtproject.qt.android.bindings.QtActivity
-tap "Try an example" 15
+tap "Try an example"
+wait_for "Explode"
+sleep 5
 shot phone
 tap "Explode" 4
 shot phone-explode
@@ -112,11 +121,20 @@ if [ -n "$id" ]; then
     -d "content://media/external/file/$id" --grant-read-uri-permission $app
   sleep 12
   shot phone-opened-file
-  [ -n "$(place_of wedge)" ] || { echo "::error::The app did not open the file of another app"; failed=1; }
+  if [ -z "$(place_of wedge)" ]; then
+    echo "::error::The app did not open the file of another app"
+    adb exec-out cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' || true # What it says instead
+    failed=1
+  fi
 fi
 
 adb logcat -d > "$shots/logcat-phone.txt"
 grep -E 'FATAL|DEBUG  *:|F libc|qrc:/| default :' "$shots/logcat-phone.txt" | cut -c1-300 | tail -n 80 || true
+# A shader that this phone refuses, for example, leaves the model drawn wrong.
+if grep -E ' E VTK +:' "$shots/logcat-phone.txt" | cut -c1-300 | head -n 60 | grep .; then
+  echo "::error::The 3D view reported a problem"
+  failed=1
+fi
 adb shell pidof $app
 if grep -qE 'qrc:/.*(unavailable|not found|not installed|Error)' "$shots/logcat-phone.txt"; then
   echo "::error::The phone interface reported a problem"

@@ -195,6 +195,7 @@ inline constexpr char kRingThickness[] = "ringThickness";
 inline constexpr char kDensity[] = "density"; // In kg/m³. 0 takes that of the material
 inline constexpr char kRingMaterial[] = "ringMaterial";
 inline constexpr char kNewStage[] = "newStage"; // 1 when this tube and all behind it drop off in flight
+inline constexpr char kStaysOn[] = "staysOn"; // 1 when the rockets beside the rocket are pods that never drop off
 inline constexpr char kMotorTubes[] = "motorTubes"; // Equal tubes side by side, 1 to 7
 inline constexpr char kOverhang[] = "overhang"; // How far the motor sticks out of its mount
 inline constexpr char kCanopy[] = "canopy"; // Diameter of an open parachute

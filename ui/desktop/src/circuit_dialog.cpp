@@ -162,9 +162,9 @@ CircuitDialog::CircuitDialog(
     halves->addWidget(pages_, 1);
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(halves, 1);
-    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
-    connect(buttons, &QDialogButtonBox::rejected, this, &CircuitDialog::reject);
-    layout->addWidget(buttons);
+    buttons_ = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    connect(buttons_, &QDialogButtonBox::rejected, this, &CircuitDialog::reject);
+    layout->addWidget(buttons_);
 
     for (const auto& supply : setup.supplies) {
         AddSupply(Text(supply.net), supply.volts);
@@ -178,6 +178,18 @@ CircuitDialog::CircuitDialog(
 }
 
 CircuitDialog::~CircuitDialog() = default;
+
+void CircuitDialog::OfferBoardHeat() {
+    heat_ = buttons_->addButton(tr("Board Heat…"), QDialogButtonBox::ActionRole);
+    heat_->setObjectName(QStringLiteral("boardHeat"));
+    heat_->setAutoDefault(false);
+    heat_->setEnabled(false); // Until there is a result
+    heat_->setToolTip(tr("Makes a study of how warm the board gets from the power of its components"));
+    connect(heat_, &QPushButton::clicked, this, [this]() {
+        wantedHeat_ = electronics::HeatOf(device_, result_);
+        reject();
+    });
+}
 
 QComboBox* CircuitDialog::MakeNetList(const QString& chosen) {
     auto* list = new QComboBox(this);
@@ -422,6 +434,9 @@ void CircuitDialog::Start() {
         return;
     }
     start_->setEnabled(false);
+    if (heat_) {
+        heat_->setEnabled(false);
+    }
     message_->setText(tr("Simulating…"));
     running_ = std::async(std::launch::async, [circuit = std::move(circuit.value), program = program_]() mutable {
         auto result = electronics::RunCircuit(program, circuit);
@@ -451,6 +466,9 @@ void CircuitDialog::Finish() {
     screen_->Show(nullptr);
     result_ = std::move(run.result.value);
     ShowResult();
+    if (heat_) {
+        heat_->setEnabled(true);
+    }
 }
 
 void CircuitDialog::ShowResult() {

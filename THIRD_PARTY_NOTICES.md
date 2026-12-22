@@ -51,6 +51,7 @@ These are works of their own beside the program, in the folder `designs`. The fi
 | Software | License | Source |
 | --- | --- | --- |
 | Rocket parts in `ui/desktop/data/rocket_parts.csv`, taken from the OpenRocket parts database and converted to one table. Copyright 2014-2022 Dave Cook, Stephen J. Heilman and others | Apache-2.0 | https://github.com/openrocket/openrocket-database |
+| Whisper speech model `small.en`, converted for whisper.cpp. Copyright (c) 2022 OpenAI | MIT | https://huggingface.co/ggerganov/whisper.cpp |
 | Motor thrust data in `ui/desktop/data/motors.eng`, only files that ThrustCurve.org marks as public domain | Public domain | https://www.thrustcurve.org |
 
 ## Run as separate programs

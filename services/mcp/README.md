@@ -2,7 +2,9 @@
 
 Model Context Protocol (MCP) JSON-RPC server exposing SPARK3D document, modeling, meshing, and solver actions as structured tools.
 
-**Status: experimental.** The app does not use this yet; only the tests do.
+The app starts the server under Manage > AI Assistant (`ui/desktop/src/assistant_connection.*`).
+
+`spark3d-connect` (`program/`) is a small program for AI programs that start their servers themselves, such as the Claude desktop app. It passes each message on to the open SPARK3D, and answers with the known list of tools while SPARK3D is closed. The build packs it into `SPARK3D.mcpb`, an extension that Claude installs.
 
 - **Boundary**: Communicates with `/core` through clean service interfaces without UI coupling.
 - **Policy**: C++20, `clang-format`, zero compiler warnings, and unit-tested JSON-RPC handlers.

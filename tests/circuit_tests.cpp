@@ -2,6 +2,7 @@
 #include "display_program.hpp"
 
 #include "spark3d/electronics/circuit.hpp"
+#include "spark3d/electronics/heat.hpp"
 
 #include <gtest/gtest.h>
 
@@ -205,6 +206,40 @@ TEST(CircuitTest, SegmentsAreReadAsText) {
     EXPECT_EQ(DigitText(""), "");
 }
 
+TEST(HeatTest, RestOfThePowerIsTheHeatOfTheOnlyChip) {
+    using Power = CircuitPart::Power;
+    const auto part = [](const char* reference, Power power, double watts) {
+        PartResult p;
+        p.reference = reference;
+        p.power = power;
+        p.averageProduct = watts;
+        return p;
+    };
+    const Device board = Board({Two("R1", "1k", "A", "B"), Two("BT1", "3V", "A", "B"), Two("U1", "chip", "A", "B"), Two("U2", "chip", "A", "B")});
+    CircuitResult result;
+    result.parts = {part("VCC", Power::Delivered, 2.0), part("BT1", Power::Delivered, 0.5), part("R1", Power::Heat, 0.4), part("C1", Power::Stored, 0.1),
+                    part("M1", Power::Work, 1.2), part("U1", Power::Partial, 9.0), part("U1", Power::Partial, 9.0)};
+    auto heat = HeatOf(board, result);
+    ASSERT_EQ(heat.components.size(), 2u);
+    EXPECT_EQ(heat.components[0].reference, "U1");
+    EXPECT_NEAR(heat.components[0].watts, 0.8, 1e-12);
+    EXPECT_EQ(heat.components[1].reference, "R1");
+    EXPECT_TRUE(heat.unknown.empty());
+    EXPECT_EQ(heat.movers, std::vector<std::string>{"M1"});
+
+    result.parts.push_back(part("U2", Power::Partial, 1.0));
+    heat = HeatOf(board, result);
+    ASSERT_EQ(heat.components.size(), 1u);
+    EXPECT_EQ(heat.unknown, (std::vector<std::string>{"U1", "U2"}));
+    EXPECT_NEAR(heat.unknownWatts, 0.8, 1e-12);
+}
+
+TEST(HeatTest, CopperMakesABoardCarryHeat) {
+    EXPECT_NEAR(BoardConductivity(1.6, 2, 0.5), 8.7, 0.1);
+    EXPECT_NEAR(BoardConductivity(1.6, 0, 0.5), 0.3, 1e-9);
+    EXPECT_GT(BoardConductivity(1.6, 4, 0.5), BoardConductivity(1.6, 2, 0.5));
+}
+
 #ifdef SPARK3D_CIRCUIT_PROGRAM
 CircuitResult Simulate(std::vector<Component> components, std::vector<Supply> supplies, double seconds = 0.01) {
     const auto circuit = BuildCircuit(Board(std::move(components)), {"GND", std::move(supplies), seconds});
@@ -354,6 +389,14 @@ TEST(FirmwareSimulationTest, ProgramAndCircuitActOnEachOther) {
     ASSERT_TRUE(up.serial.contains("U1"));
     EXPECT_EQ(up.serial.at("U1"), "ready\n");
     EXPECT_TRUE(up.notes.empty());
+    // The chip takes 10 mA for itself, and its pins lose a little.
+    EXPECT_NEAR(Find(up, "R1").averagePower.value_or(0) + Find(up, "D1").averagePower.value_or(0), 0.021, 0.004);
+    Device board = Board({});
+    board.components.push_back(Chip({}));
+    const auto heat = HeatOf(board, up);
+    ASSERT_EQ(heat.components.size(), 1u);
+    EXPECT_EQ(heat.components[0].reference, "U1");
+    EXPECT_NEAR(heat.components[0].watts, 0.051, 0.004);
     EXPECT_LE(up.seconds.size(), 20001u);
 
     const auto pressed = run("10");
@@ -495,6 +538,8 @@ TEST(LoadTest, SegmentsShowADigit) {
     EXPECT_EQ(Find(result, "U5").state, "Shows \"2.\" at the end");
     EXPECT_NEAR(Find(result, "U5").peakCurrent, 3.0 / 335.0, 1e-3);
     EXPECT_EQ(std::ranges::count(result.parts, "U5", &PartResult::reference), 1);
+    // Five segments and the point are lit, and the display makes the heat of all of them.
+    EXPECT_NEAR(Find(result, "U5").averagePower.value_or(0), 6 * 2.0 * 3.0 / 335.0, 0.02);
 }
 
 std::vector<Component> BoardWithDisplays() {

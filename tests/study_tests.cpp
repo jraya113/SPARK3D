@@ -45,13 +45,23 @@ StudyBook ExampleBook() {
     force.along = LoadDirection::Vector;
     force.direction = {0.1, 0.2, 0.3};
     s.loads.push_back(force);
+    Load spot;
+    spot.id = 7;
+    spot.name = "R1";
+    spot.kind = LoadKind::HeatSpot;
+    spot.faceIds = {"face-6"};
+    spot.magnitude = 0.25;
+    spot.at = {1.5, -2.5, 1.6};
+    spot.diameter = 3.25;
+    s.loads.push_back(spot);
     s.elementSize = 2.5;
     s.localSizes.push_back({6, {"face-1"}, 0.4});
+    s.leftOutHoles = 1.5;
     s.modes = 9;
     s.freeTemperature = 18.0;
     book.studies.push_back(s);
     book.active = 1;
-    book.nextId = 7;
+    book.nextId = 8;
     return book;
 }
 

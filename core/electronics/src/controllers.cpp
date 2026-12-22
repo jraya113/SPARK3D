@@ -238,7 +238,7 @@ void AddController(
     chip.plus = out.supply;
     chip.minus = out.ground;
     chip.current = "v" + name + "s#branch";
-    chip.powerKnown = false; // Part of the current goes to what its pins feed.
+    chip.power = CircuitPart::Power::Partial; // Part of the current goes to what its pins feed.
     chip.limitOf = CircuitPart::Limit::Voltage;
     chip.limit = 6.0;
     circuit.parts.push_back(std::move(chip));
@@ -321,7 +321,7 @@ void AddController(
         part.plus = p.node;
         part.minus = out.ground;
         part.current = "v" + own + "#branch";
-        part.powerKnown = false;
+        part.power = CircuitPart::Power::Partial;
         part.limitOf = CircuitPart::Limit::Current;
         part.limit = 0.04;
         circuit.parts.push_back(std::move(part));

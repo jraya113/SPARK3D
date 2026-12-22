@@ -1,15 +1,18 @@
 #pragma once
 
 #include "spark3d/electronics/circuit.hpp"
+#include "spark3d/electronics/heat.hpp"
 
 #include <QDialog>
 
 #include <filesystem>
 #include <future>
+#include <optional>
 #include <string>
 #include <vector>
 
 class QComboBox;
+class QDialogButtonBox;
 class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
@@ -39,6 +42,11 @@ public:
 
     /// The setup as it is in the window now.
     [[nodiscard]] electronics::CircuitSetup Setup() const;
+
+    /// Adds a button that closes the window to continue with the temperature of the board.
+    void OfferBoardHeat();
+    /// What the components turn into heat, if the user pressed that button.
+    [[nodiscard]] const std::optional<electronics::DeviceHeat>& WantedHeat() const { return wantedHeat_; }
 
     /// Gives a microcontroller the program in a .hex file. Says why when it can't.
     Q_INVOKABLE bool LoadProgram(const QString& component, const QString& file);
@@ -92,6 +100,9 @@ private:
     QSlider* screenTime_;
     QLabel* screenTimeText_;
     QPlainTextEdit* serial_ = nullptr;
+    QDialogButtonBox* buttons_;
+    QPushButton* heat_ = nullptr;
+    std::optional<electronics::DeviceHeat> wantedHeat_;
     QTimer* poll_;
     std::future<Run> running_;
     electronics::CircuitResult result_;

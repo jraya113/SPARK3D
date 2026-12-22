@@ -49,6 +49,28 @@ if(TARGET spark3d_circuit_program)
     endif()
 endif()
 
+# The extension that connects the Claude desktop app.
+get_property(_claude_extension GLOBAL PROPERTY SPARK3D_CLAUDE_EXTENSION)
+if(_claude_extension)
+    install(FILES "${_claude_extension}" DESTINATION "${SPARK3D_APP_DIR}")
+endif()
+
+# The model that voice control recognizes speech with. It comes from tools-manifest.json.
+find_file(SPARK3D_SPEECH_MODEL NAMES ggml-small.en-q5_1.bin
+    PATHS "${CMAKE_SOURCE_DIR}/toolchains/speech" NO_DEFAULT_PATH
+    DOC "Whisper speech model for voice control")
+if(NOT SPARK3D_SPEECH_MODEL)
+    if(SPARK3D_REQUIRE_DEPS)
+        message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but the speech model is missing. Run scripts/setup_tools with the tool \"speech\".")
+    endif()
+else()
+    add_custom_command(TARGET spark3d_app POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:spark3d_app>/speech"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${SPARK3D_SPEECH_MODEL}" "$<TARGET_FILE_DIR:spark3d_app>/speech"
+        VERBATIM)
+    install(FILES "${SPARK3D_SPEECH_MODEL}" DESTINATION "${SPARK3D_APP_DIR}/speech")
+endif()
+
 # The program that calculates the airflow around an airplane, which the app starts from its own folder.
 set(SPARK3D_AERODYNAMICS_PROGRAM "")
 if(TARGET spark3d_aerodynamics_program)

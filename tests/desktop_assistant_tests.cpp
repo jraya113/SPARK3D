@@ -2,6 +2,7 @@
 #include "desktop_test_fixture.hpp"
 
 #include "assistant_connection.hpp"
+#include "spark3d/services/mcp/bridge.hpp"
 
 #include <QEventLoop>
 #include <QImage>
@@ -12,12 +13,18 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 
+#include <filesystem>
+#include <future>
+
 using spark3d::ui::desktop::AssistantConnection;
 
 namespace {
 
 class DesktopAssistantTest : public DesktopWorkspaceTest {
 protected:
+    QTemporaryDir folder;
+    std::filesystem::path connectionFile{folder.filePath(QStringLiteral("assistant.json")).toStdString()};
+    bool named = qputenv("SPARK3D_CONNECTION_FILE", folder.filePath(QStringLiteral("assistant.json")).toLocal8Bit());
     AssistantConnection connection{session, [this]() { return busy; }, nullptr};
     QString busy;
 
@@ -160,4 +167,31 @@ TEST_F(DesktopAssistantTest, TheWindowTurnsTheConnectionOnAndOff) {
     toggle->click();
     EXPECT_TRUE(port->isEnabled());
     port->setValue(8765);
+}
+
+// The Claude desktop app starts a small program that passes the messages on.
+TEST_F(DesktopAssistantTest, TheBridgeReachesTheRunningProgram) {
+    const auto ask = [this](const char* method, const QJsonObject& params) {
+        const auto message = QJsonDocument(QJsonObject{{"jsonrpc", "2.0"}, {"id", 7}, {"method", method}, {"params", params}}).toJson(QJsonDocument::Compact).toStdString();
+        auto answer = std::async(std::launch::async, [this, message]() { return spark3d::services::mcp::Bridge(connectionFile).Answer(message); });
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return answer.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }, 60000));
+        const auto reply = QJsonDocument::fromJson(QByteArray::fromStdString(answer.get())).object();
+        EXPECT_EQ(reply["id"].toInt(), 7);
+        return reply["result"].toObject();
+    };
+    ASSERT_TRUE(connection.Start(0));
+    ASSERT_TRUE(std::filesystem::exists(connectionFile));
+    const auto tools = ask("tools/list", {})["tools"].toArray();
+    EXPECT_GT(tools.size(), 20);
+    const auto built = ask("tools/call", {{"name", "add_feature"}, {"arguments", kBox}});
+    EXPECT_TRUE(Worked(built)) << Text(built);
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+    connection.Stop();
+
+    // Closed: Claude still sees the tools, and hears what to do when it uses one.
+    EXPECT_EQ(ask("tools/list", {})["tools"].toArray(), tools);
+    EXPECT_FALSE(ask("initialize", {{"protocolVersion", "2025-06-18"}})["instructions"].toString().isEmpty());
+    const auto refused = ask("tools/call", {{"name", "add_feature"}, {"arguments", kBox}});
+    EXPECT_FALSE(Worked(refused));
+    EXPECT_NE(Text(refused).find("open SPARK3D"), std::string::npos) << Text(refused);
 }

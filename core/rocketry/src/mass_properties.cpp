@@ -81,6 +81,18 @@ MassProperties CylinderMass(double mass, double position, double length, double 
     return m;
 }
 
+MassProperties AroundRocket(const SideGroup& side, const MassProperties& one) {
+    MassProperties all;
+    all.mass = side.count * one.mass;
+    all.centerOfGravity = side.position + one.centerOfGravity;
+    const double around = all.mass * side.distance * side.distance;
+    all.rollInertia = side.count * one.rollInertia + around;
+    all.pitchInertia = side.count * one.pitchInertia + around / 2.0; // The mean of all directions
+    return all;
+}
+
+MassProperties SideMass(const SideGroup& side) { return AroundRocket(side, EmptyMass(side.design)); }
+
 MassProperties StageMass(const RocketDesign& design, int stage) {
     MassProperties total;
     double start = 0.0;
@@ -112,6 +124,11 @@ MassProperties StageMass(const RocketDesign& design, int stage) {
             total.Add(CylinderMass(m.mass, m.position, m.length, m.radius, m.innerRadius));
         }
     }
+    for (const SideGroup& s : design.sides) {
+        if (s.stage == stage && !s.dropsOff) {
+            total.Add(SideMass(s));
+        }
+    }
     return total;
 }
 
@@ -119,6 +136,11 @@ MassProperties EmptyMass(const RocketDesign& design) {
     MassProperties total;
     for (int i = 0; i < design.StageCount(); ++i) {
         total.Add(StageMass(design, i));
+    }
+    for (const SideGroup& s : design.sides) {
+        if (s.dropsOff) {
+            total.Add(SideMass(s));
+        }
     }
     return total;
 }

@@ -105,6 +105,24 @@
         }
       }
     },
+    "speech": {
+      "version": "small.en-q5_1",
+      "upstreamCommit": "5359861c739e955e79d9a303bcbc70fb988958b1",
+      "description": "Whisper speech model (English, 190 MB) that voice control uses with whisper.cpp. Shipped with the app",
+      "homepage": "https://huggingface.co/ggerganov/whisper.cpp",
+      "license": "MIT",
+      "platforms": {
+        "any": {
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.en-q5_1.bin",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "bfdff4894dcb76bbf647d56263ea2a96645423f1669176f4844a1bf8e478ad30"
+          },
+          "expectedSubdir": "speech",
+          "verifyFile": "ggml-small.en-q5_1.bin"
+        }
+      }
+    },
     "mesa": {
       "version": "26.2.4",
       "upstreamTag": "26.2.4",

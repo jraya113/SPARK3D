@@ -8,6 +8,8 @@ namespace spark3d::rocketry {
 struct RocketMaterial {
     const char* name = "";
     double density = 0.0; ///< In kilograms per cubic meter.
+    /// How stiff a flat sheet is against twisting, in megapascal. 0 when there is no good source.
+    double shearModulus = 0.0;
 };
 
 /// Saved documents hold a place in this list, so append new entries and never reorder them.

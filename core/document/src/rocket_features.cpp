@@ -25,8 +25,11 @@ constexpr int kMostFins = 12;
 constexpr int kMostRings = 12;
 constexpr int kMostMotors = 7;
 constexpr int kMostStages = 10;
+constexpr int kMostSides = 8;
+constexpr int kMostSideGroups = 6;
 /// How much smaller a shoulder is than the tube that it slides into, across the diameter.
 constexpr double kShoulderPlay = 0.1 * kMm;
+constexpr const char* kCopy = ".side";
 
 double Mm(const FeatureNode& f, const char* name, double fallback) {
     return kMm * Get(f, name, fallback);
@@ -56,6 +59,7 @@ struct Part {
     double bodyRadius = 0.0; // Under the fins or the launch lug
     std::vector<Ring> rings;
     std::vector<Vec2> tubes; // Of a motor mount, around the axis
+    int side = -1; // The group beside the rocket. Lengths then count from the tip of its own nose.
 };
 
 using Added = kernel::Result<Part>;
@@ -83,6 +87,20 @@ kernel::Result<double> DensityOf(const FeatureNode& f, const char* name, int fal
                : Out::Failure("Unknown material");
 }
 
+/// In pascal, or 0 when it is not known. With an own density far from that of the chosen material,
+/// the part is most likely made of something else.
+double ShearModulusOf(const FeatureNode& f, const char* name, int fallback) {
+    const auto& all = rocketry::RocketMaterials();
+    const int index = GetInt(f, name, fallback);
+    if (index < 0 || index >= static_cast<int>(all.size())) {
+        return 0.0;
+    }
+    const auto& material = all[static_cast<std::size_t>(index)];
+    const double own = Get(f, param::kDensity, 0.0);
+    const bool fits = own == 0.0 || (own > 0.6 * material.density && own < 1.6 * material.density);
+    return fits ? 1.0e6 * material.shearModulus : 0.0;
+}
+
 /// The density that gives a part the weight that was measured, or that of its material.
 double Weighed(const FeatureNode& f, double density, double volume) {
     const double mass = kGram * Get(f, param::kMass, 0.0);
@@ -99,14 +117,16 @@ public:
         const auto part = f.type == FeatureType::RocketNose ? Nose(f) : Joined(f);
         if (part) {
             rockets_[part.value.rocket].featureIds.push_back(f.id);
-            rockets_[part.value.rocket].featureStages.push_back(part.value.stage);
+            const int side = part.value.side;
+            rockets_[part.value.rocket].featureStages.push_back(
+                side < 0 ? part.value.stage : rockets_[part.value.rocket].design.sides[static_cast<std::size_t>(side)].stage);
+            rockets_[part.value.rocket].featureSides.push_back(side);
         }
         return part;
     }
 
     std::vector<Rocket> Take() {
-        for (auto& rocket : rockets_) {
-            auto& design = rocket.design;
+        const auto addMounts = [](rocketry::RocketDesign& design) {
             for (int stage = 0; stage < design.StageCount(); ++stage) {
                 if (design.MountOf(stage).diameter > 0.0) {
                     continue;
@@ -117,16 +137,31 @@ public:
                 design.mounts.push_back({kept.BodyLength(), 2.0 * std::max(0.0, last.aftRadius - last.wallThickness), 1,
                                          stage});
             }
+        };
+        for (auto& rocket : rockets_) {
+            addMounts(rocket.design);
+            for (auto& side : rocket.design.sides) {
+                addMounts(side.design);
+            }
         }
         return std::move(rockets_);
     }
 
     [[nodiscard]] const Part* Find(const std::string& bodyId) const {
-        const auto it = parts_.find(bodyId);
+        const auto it = parts_.find(OriginalOf(bodyId));
         return it == parts_.end() ? nullptr : &it->second;
     }
 
+    /// The rocket, or the ones beside it, that a part belongs to.
+    [[nodiscard]] rocketry::RocketDesign& DesignOf(const Part& part) {
+        auto& design = rockets_[part.rocket].design;
+        return part.side < 0 ? design : design.sides[static_cast<std::size_t>(part.side)].design;
+    }
+
 private:
+    /// Each part of a side booster has copies on the other ones, such as body_7.side2.
+    static std::string OriginalOf(const std::string& bodyId) { return bodyId.substr(0, bodyId.find(kCopy)); }
+
     static std::string NameOf(const FeatureNode& f) { return f.name.empty() ? f.id : f.name; }
 
     Added Nose(const FeatureNode& f) {
@@ -136,6 +171,9 @@ private:
         s.wallThickness = Mm(f, param::kThickness, 1.5);
         if (auto problem = ReadShape(f, s, NoseShape::Ogive); !problem.empty()) {
             return Added::Failure(std::move(problem));
+        }
+        if (!f.toolBodyId.empty()) {
+            return Side(f, std::move(s));
         }
         Part part;
         part.rocket = rockets_.size();
@@ -149,6 +187,55 @@ private:
         auto added = Finish(f, std::move(part), std::move(s), rocketry::kPolystyrene);
         if (!added) {
             rockets_.pop_back();
+        }
+        return added;
+    }
+
+    /// The nose of rockets that stand around a tube of another one.
+    Added Side(const FeatureNode& f, BodySection s) {
+        const Part* host = Find(f.toolBodyId);
+        if (!host || !host->isTube) {
+            return Added::Failure("Select a body tube of a rocket for the side boosters");
+        }
+        if (host->side >= 0) {
+            return Added::Failure("A side booster can't carry other side boosters");
+        }
+        auto& sides = rockets_[host->rocket].design.sides;
+        rocketry::SideGroup group;
+        group.name = NameOf(f);
+        group.count = GetInt(f, param::kCount, 2);
+        group.turn = Get(f, param::kTurnDeg, 0.0) / kDegrees;
+        group.stage = host->stage;
+        group.dropsOff = GetInt(f, param::kStaysOn, 0) == 0;
+        group.design.name = group.name;
+        const double offset = Mm(f, param::kOffset, 0.0);
+        const double gap = Mm(f, param::kGap, 0.0);
+        group.position = host->start + offset;
+        group.distance = host->section.aftRadius + gap + s.aftRadius;
+        if (group.count < 2 || group.count > kMostSides) {
+            return Added::Failure("A rocket can have 2 to " + std::to_string(kMostSides) + " side boosters in a group");
+        }
+        if (sides.size() >= kMostSideGroups) {
+            return Added::Failure("A rocket can have up to " + std::to_string(kMostSideGroups) + " groups of side boosters");
+        }
+        if (gap < 0.0) {
+            return Added::Failure("The gap between the bodies cannot be below zero");
+        }
+        if (group.position < -1.0e-9 || offset > host->length) {
+            return Added::Failure("The tips of the side boosters must lie beside the rocket, not in front of it or behind the tube");
+        }
+        if (group.distance * std::sin(std::numbers::pi / group.count) < s.aftRadius - 1.0e-9) {
+            return Added::Failure("The side boosters touch each other. Use fewer or thinner ones, or a larger gap");
+        }
+        group.position = std::max(0.0, group.position);
+        Part part;
+        part.rocket = host->rocket;
+        part.side = static_cast<int>(sides.size());
+        part.rear = Shoulder(f, param::kShoulderLength, s.aftRadius, 15.0);
+        sides.push_back(std::move(group));
+        auto added = Finish(f, std::move(part), std::move(s), rocketry::kPolystyrene);
+        if (!added) {
+            sides.pop_back();
         }
         return added;
     }
@@ -200,8 +287,8 @@ private:
         }
         const bool solid = s.wallThickness >= widest;
         s.name = NameOf(f);
-        auto& rocket = rockets_[part.rocket];
-        part.start = rocket.design.BodyLength();
+        auto& design = DesignOf(part);
+        part.start = design.BodyLength();
         part.length = s.length;
         part.innerRadius = solid ? 0.0 : std::max(0.0, s.aftRadius - s.wallThickness);
 
@@ -226,18 +313,18 @@ private:
         for (auto& extra : extras) {
             extra.mass *= s.density;
             extra.stage = part.stage;
-            rocket.design.masses.push_back(std::move(extra));
+            design.masses.push_back(std::move(extra));
         }
         part.section = s;
         part.isTube = f.type == FeatureType::RocketTube;
-        rocket.design.body.push_back(std::move(s));
+        design.body.push_back(std::move(s));
         parts_[f.outputBodyId] = part;
         return Added::Success(std::move(part));
     }
 
     /// The parts that name another one.
     Added Joined(const FeatureNode& f) {
-        const auto it = parts_.find(f.toolBodyId);
+        const auto it = parts_.find(OriginalOf(f.toolBodyId));
         if (it == parts_.end()) {
             return Added::Failure(f.toolBodyId.empty() ? "Select the rocket part that this one joins"
                                                        : "Select a nose cone, a body tube or a transition of a rocket");
@@ -266,7 +353,11 @@ private:
         }
         Part part;
         part.rocket = host.rocket;
+        part.side = host.side;
         part.stage = host.stage + (GetInt(f, param::kNewStage, 0) != 0 ? 1 : 0);
+        if (part.side >= 0 && part.stage > 0) {
+            return Added::Failure("A side booster has one stage. Turn off the new stage");
+        }
         if (part.stage >= kMostStages) {
             return Added::Failure("A rocket can have up to " + std::to_string(kMostStages) + " stages");
         }
@@ -315,12 +406,14 @@ private:
         const double offset = Mm(f, param::kOffset, 0.0);
         Part part;
         part.rocket = host.rocket;
+        part.side = host.side;
         part.stage = host.stage;
         rocketry::FinSet& fins = part.fins;
         fins.name = NameOf(f);
         fins.stage = host.stage;
         fins.count = GetInt(f, param::kCount, 3);
         fins.thickness = Mm(f, param::kThickness, 2.0);
+        fins.turn = Get(f, param::kTurnDeg, 0.0) / kDegrees;
         fins.crossSection = static_cast<rocketry::FinCrossSection>(edge);
         if (fins.count < 1 || fins.count > kMostFins) {
             return Added::Failure("A set can have 1 to " + std::to_string(kMostFins) + " fins");
@@ -359,21 +452,24 @@ private:
         alone.fins.back().density = 1.0;
         alone.fins.back().stage = 0;
         fins.density = Weighed(f, density.value, rocketry::EmptyMass(alone).mass);
+        fins.shearModulus = ShearModulusOf(f, param::kMaterial, rocketry::kBalsa);
         part.start = fins.position;
         part.length = root;
         part.bodyRadius = host.section.aftRadius;
-        rockets_[part.rocket].design.fins.push_back(fins);
+        DesignOf(part).fins.push_back(fins);
         return Added::Success(std::move(part));
     }
 
     Added MotorMount(const FeatureNode& f, const Part& host) {
-        auto& design = rockets_[host.rocket].design;
+        auto& design = DesignOf(host);
         if (design.MountOf(host.stage).diameter > 0.0) {
-            return Added::Failure(host.stage > 0 ? "This stage has a motor mount already"
+            return Added::Failure(host.side >= 0  ? "The side booster has a motor mount already"
+                                  : host.stage > 0 ? "This stage has a motor mount already"
                                                  : "This rocket has a motor mount already");
         }
         Part part;
         part.rocket = host.rocket;
+        part.side = host.side;
         part.stage = host.stage;
         part.length = Mm(f, param::kLength, 70.0);
         part.innerRadius = 0.5 * Mm(f, param::kInnerDiameter, 18.2);
@@ -448,6 +544,7 @@ private:
     Added Lug(const FeatureNode& f, const Part& host) {
         Part part;
         part.rocket = host.rocket;
+        part.side = host.side;
         part.stage = host.stage;
         part.length = Mm(f, param::kLength, 30.0);
         part.innerRadius = 0.5 * Mm(f, param::kInnerDiameter, 4.0);
@@ -467,7 +564,7 @@ private:
             return Added::Failure(density.error);
         }
         const double volume = TubeVolume(part.length, part.outerRadius, part.innerRadius);
-        rockets_[part.rocket].design.lugs.push_back(
+        DesignOf(part).lugs.push_back(
             {part.start, part.length, part.outerRadius, part.innerRadius, Weighed(f, density.value, volume),
              part.stage});
         return Added::Success(std::move(part));
@@ -480,6 +577,7 @@ private:
         }
         Part part;
         part.rocket = host.rocket;
+        part.side = host.side;
         part.stage = host.stage;
         part.length = Mm(f, param::kLength, 40.0);
         const double offset = Mm(f, param::kOffset, 30.0);
@@ -499,9 +597,12 @@ private:
             if (canopy <= 0.0 || drag <= 0.0) {
                 return Added::Failure("The parachute needs a diameter and a drag coefficient");
             }
-            rocket.parachutes.push_back({NameOf(f), canopy, drag, part.stage});
+            const auto* side = part.side < 0 ? nullptr : &rocket.design.sides[static_cast<std::size_t>(part.side)];
+            for (int i = 0; i < (side ? side->count : 1); ++i) {
+                rocket.parachutes.push_back({NameOf(f), canopy, drag, side ? side->stage : part.stage, side && side->dropsOff});
+            }
         }
-        rocket.design.masses.push_back({NameOf(f), mass, part.start, part.length, radius, 0.0, part.stage});
+        DesignOf(part).masses.push_back({NameOf(f), mass, part.start, part.length, radius, 0.0, part.stage});
         return Added::Success(std::move(part));
     }
 
@@ -524,7 +625,7 @@ Builder Build(const std::vector<FeatureNode>& features) {
 double Rocket::ParachuteDragArea() const {
     double sum = 0.0;
     for (const auto& chute : parachutes) {
-        sum += chute.stage == 0 ? chute.dragCoefficient * chute.diameter * chute.diameter : 0.0;
+        sum += chute.stage == 0 && !chute.dropsOff ? chute.dragCoefficient * chute.diameter * chute.diameter : 0.0;
     }
     return 0.25 * std::numbers::pi * sum;
 }
@@ -556,20 +657,13 @@ std::optional<RocketJoint> RocketJointOf(const std::vector<FeatureNode>& feature
         return std::nullopt;
     }
     return RocketJoint{2.0 * part->section.foreRadius / kMm, 2.0 * part->section.aftRadius / kMm,
-                       2.0 * part->innerRadius / kMm, part->length / kMm, part->isTube, !part->isTaken};
+                       2.0 * part->innerRadius / kMm, part->length / kMm, part->isTube, !part->isTaken, part->side >= 0};
 }
 
-Outcome EvaluateRocketPart(const FeatureNode& f, const FeatureContext& context) {
-    Builder builder = Build(context.earlierFeatures);
-    const auto added = builder.Add(f);
-    if (!added) {
-        return Fail(added.error);
-    }
-    const Part& part = added.value;
-    if (f.type == FeatureType::RocketLoad) {
-        return Outcome::Success({});
-    }
-    const Vec3 tip = builder.Take()[part.rocket].tip;
+namespace {
+
+/// The solids of a part on the first body, with the nose tip of the rocket or the side booster at `tip`.
+Outcome MakeSolids(const FeatureNode& f, const Part& part, const Vec3& tip) {
     /// Moves a solid from the axis at Z = 0 to its place along the rocket.
     const auto place = [&](const kernel::Result<Shape>& solid, double start, const Vec3& aside = {}) {
         return solid ? kernel::TranslateShape(solid.value, tip + aside + Vec3{0.0, 0.0, -start / kMm}) : solid;
@@ -627,6 +721,63 @@ Outcome EvaluateRocketPart(const FeatureNode& f, const FeatureContext& context) 
     }
     default: return Done(place(generators::MakeRocketSection(part.section, part.front, part.rear), part.start));
     }
+}
+
+/// Puts copies of the solids around the rocket, one for each side booster of the group.
+Outcome AroundRocket(const FeatureNode& f, const Outcome& made, const Vec3& tip, const rocketry::SideGroup& side) {
+    if (!made) {
+        return made;
+    }
+    const FeatureOutcome& one = made.value;
+    const std::string name = !one.bodyName.empty() ? one.bodyName : f.name.empty() ? "Side booster" : f.name;
+    const kernel::Axis3 axis{tip, {0.0, 0.0, 1.0}};
+    FeatureOutcome all;
+    all.bodyName = one.bodyName;
+    for (int i = 0; i < side.count; ++i) {
+        const std::string number = std::to_string(i + 1);
+        const std::string copy = i == 0 ? std::string() : kCopy + number;
+        const std::string called = i == 0 ? std::string() : " (" + number + ")";
+        const double angle = side.turn * kDegrees + 360.0 * i / side.count;
+        const auto body = kernel::RotateShape(one.shape, axis, angle);
+        if (!body) {
+            return Fail(body.error);
+        }
+        if (i == 0) {
+            all.shape = body.value;
+        } else {
+            all.others.push_back({f.outputBodyId + copy, name + called, body.value, {}});
+        }
+        for (const auto& other : one.others) {
+            const auto turned = kernel::RotateShape(other.shape, axis, angle);
+            if (!turned) {
+                return Fail(turned.error);
+            }
+            all.others.push_back({other.id + copy, other.name + called, turned.value, {}});
+        }
+    }
+    return Outcome::Success(std::move(all));
+}
+
+} // namespace
+
+Outcome EvaluateRocketPart(const FeatureNode& f, const FeatureContext& context) {
+    Builder builder = Build(context.earlierFeatures);
+    const auto added = builder.Add(f);
+    if (!added) {
+        return Fail(added.error);
+    }
+    const Part& part = added.value;
+    if (f.type == FeatureType::RocketLoad) {
+        return Outcome::Success({});
+    }
+    const Rocket rocket = builder.Take()[part.rocket];
+    if (part.side < 0) {
+        return MakeSolids(f, part, rocket.tip);
+    }
+    const auto& side = rocket.design.sides[static_cast<std::size_t>(part.side)];
+    // Made to the right of the rocket first, so that "turn" of a fin or a lug counts from outward.
+    const Vec3 tip = rocket.tip + Vec3{side.distance / kMm, 0.0, -side.position / kMm};
+    return AroundRocket(f, MakeSolids(f, part, tip), rocket.tip, side);
 }
 
 } // namespace spark3d::document

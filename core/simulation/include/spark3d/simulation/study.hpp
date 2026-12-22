@@ -85,6 +85,7 @@ enum class LoadKind {
     HeatFlow,    // W in total, into the faces
     Convection,  // W/(m2 K), to surroundings at `ambient`
     HeatSource,  // W in total, made inside the whole body
+    HeatSpot,    // W in total, into a round spot of a face
     Wind,         // m/s of the fluid far from the body, which it flows around
     FlowSpeed,    // m/s into the body through the holes in the faces. Negative goes out
     FlowVolume,   // L/min in total into the body through the holes in the faces. Negative goes out
@@ -105,6 +106,9 @@ struct Load {
     LoadDirection along = LoadDirection::Face;
     kernel::Vec3 direction{0.0, 0.0, -1.0}; // Need not have the length 1
     double ambient = 20.0;                  // Celsius
+    // Only for a heat spot, in mm
+    kernel::Vec3 at{}; // The middle
+    double diameter = 5.0;
 
     friend bool operator==(const Load& a, const Load& b);
 };
@@ -128,6 +132,7 @@ struct Study {
     std::vector<Load> loads;
     double elementSize = 0.0; // mm. 0 picks one that suits the size of the body
     std::vector<LocalSize> localSizes;
+    double leftOutHoles = 0.0;     // mm. Holes up to this size are filled before the study is solved. Not for flows
     int modes = 6;                 // Vibration and buckling: how many shapes to find
     double freeTemperature = 20.0; // Celsius, at which the body is free of stress
     Fluid fluid;                   // Flow only

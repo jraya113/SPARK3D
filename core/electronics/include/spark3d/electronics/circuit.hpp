@@ -83,6 +83,14 @@ struct Programmable {
 /// A component that has a model in the simulation.
 struct CircuitPart {
     enum class Limit { None, Power, Current, Voltage };
+    /// What becomes of the voltage times the current of the part.
+    enum class Power {
+        Heat,
+        Stored,    // Given back later, as by a capacitor
+        Work,      // Mostly movement, as in a motor
+        Partial,   // Only one path through a component that has more, so its heat is not known from this alone
+        Delivered, // Made by a supply
+    };
     /// What can be seen or heard of the part.
     enum class Shows { Nothing, Lamp, Led, Speed, Angle, Tone, Buzz, Contact };
 
@@ -93,7 +101,7 @@ struct CircuitPart {
     double resistance = 0.0;  // Above zero: the current follows from the voltage
     std::string current;      // Otherwise the name of the simulated current, or nothing
     double currentSign = 1.0; // Makes a current from plus to minus positive
-    bool powerKnown = true;
+    Power power = Power::Heat;
     Limit limitOf = Limit::None;
     double limit = 0.0; // What the part can stand, in W, A or V
     Shows shows = Shows::Nothing;
@@ -175,7 +183,9 @@ struct PartResult {
     double peakVoltage = 0.0; // Largest magnitudes
     double peakCurrent = 0.0;
     double averageCurrent = 0.0; // Of the magnitude
-    std::optional<double> averagePower; // Heat, or for a supply the power it delivers
+    CircuitPart::Power power = CircuitPart::Power::Heat;
+    double averageProduct = 0.0;        // Of the voltage and the current, in W. `power` says what it is
+    std::optional<double> averagePower; // Heat, or for a supply the power it delivers. Of a whole display
     CircuitPart::Limit limitOf = CircuitPart::Limit::None;
     double limit = 0.0;
     bool overLimit = false;
