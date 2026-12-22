@@ -279,6 +279,14 @@ Item {
             width: parent.width
             height: Theme.touch
             placeholderText: qsTr("Search commands")
+            // The desktop's dark theme must not reach the tablet
+            color: Theme.ink
+            placeholderTextColor: Theme.quiet
+            background: Rectangle {
+                radius: 8
+                color: Theme.panel
+                border.color: searchField.activeFocus ? Theme.accent : Theme.line
+            }
         }
     }
 
