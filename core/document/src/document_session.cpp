@@ -78,6 +78,14 @@ struct BodyRecord {
     std::set<std::string> usedIds; // Every ID ever given out, so a lost one is never reused
     std::shared_ptr<const kernel::ShapeImpl> valid; // The last shape that is known to be valid
     sheetmetal::OpenBendsPtr openBends; // The bends of a sheet that lie flat, see SheetMetalUnfold
+
+    /// The size of a shape. Panels and drags ask for it again and again.
+    struct Measured {
+        std::shared_ptr<const kernel::ShapeImpl> of;
+        double volume = 0.0;
+        kernel::BoundingBox bounds{};
+    };
+    mutable Measured measured;
 };
 
 /// Everything that undo and rollback restore. Copies are cheap: shapes are immutable and
@@ -2746,12 +2754,13 @@ std::vector<BodySummary> DocumentSession::ListBodies() const {
         s.name = b.name;
         s.faceCount = static_cast<int>(b.faces.size());
         s.edgeCount = static_cast<int>(b.edges.size());
-        const auto vol = kernel::KernelAdapter::ComputeVolume(b.shape);
-        s.volume = vol ? vol.value : 0.0;
-        const auto bb = kernel::KernelAdapter::ComputeBoundingBox(b.shape);
-        if (bb) {
-            s.bounds = bb.value;
+        if (!b.measured.of || b.measured.of != b.shape.Impl()) {
+            const auto vol = kernel::KernelAdapter::ComputeVolume(b.shape);
+            const auto bb = kernel::KernelAdapter::ComputeBoundingBox(b.shape);
+            b.measured = {b.shape.Impl(), vol ? vol.value : 0.0, bb ? bb.value : kernel::BoundingBox{}};
         }
+        s.volume = b.measured.volume;
+        s.bounds = b.measured.bounds;
         out.push_back(std::move(s));
     }
     return out;

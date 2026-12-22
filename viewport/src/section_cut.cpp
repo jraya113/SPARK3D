@@ -35,20 +35,31 @@ kernel::Plane3 SectionCut::Plane() const {
 SectionCut MiddleCut(const document::ICommandSession& session, SectionCut::Base base) {
     SectionCut cut;
     cut.base = base;
-    const auto along = [&cut](const kernel::Vec3& p) {
-        const auto axis = cut.Axis();
-        return p.x * axis.x + p.y * axis.y + p.z * axis.z;
-    };
+    const auto [low, high] = ReachOf(session, cut);
+    cut.offset = 0.5 * (low + high);
+    return cut;
+}
+
+std::pair<double, double> ReachOf(const document::ICommandSession& session, const SectionCut& cut) {
+    const kernel::Vec3 axis = cut.Axis();
+    const kernel::Vec3 from = cut.base == SectionCut::Base::Face ? cut.face.origin : kernel::Vec3{};
     double low = 0.0;
     double high = 0.0;
     bool first = true;
     for (const auto& body : session.ListBodies()) {
-        low = first ? along(body.bounds.min) : std::min(low, along(body.bounds.min));
-        high = first ? along(body.bounds.max) : std::max(high, along(body.bounds.max));
+        const kernel::Vec3& lowest = body.bounds.min;
+        const kernel::Vec3& highest = body.bounds.max;
+        // The corners of the box that lie farthest along the axis, and farthest against it
+        const auto end = [&](bool upper) {
+            return axis.x * ((axis.x > 0.0) == upper ? highest.x : lowest.x) +
+                   axis.y * ((axis.y > 0.0) == upper ? highest.y : lowest.y) +
+                   axis.z * ((axis.z > 0.0) == upper ? highest.z : lowest.z) - (axis.x * from.x + axis.y * from.y + axis.z * from.z);
+        };
+        low = first ? end(false) : std::min(low, end(false));
+        high = first ? end(true) : std::max(high, end(true));
         first = false;
     }
-    cut.offset = 0.5 * (low + high);
-    return cut;
+    return {low, high};
 }
 
 std::optional<SectionCut> CutBelow(const document::ICommandSession& session, const SelectionInfo& face) {

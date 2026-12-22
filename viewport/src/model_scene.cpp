@@ -898,9 +898,24 @@ std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session
         if (!shape || shape.value.IsNull()) {
             continue;
         }
-        out.push_back({summary.id, shape.value, session.ListFaces(summary.id), session.ListEdges(summary.id)});
+        out.push_back({summary.id, shape.value, session.ListFaces(summary.id), session.ListEdges(summary.id), {}});
     }
     return out;
+}
+
+void PrepareForDisplay(std::vector<BodyGeometry>& bodies) {
+    EnsureMesher();
+    for (auto& body : bodies) {
+        const TopoDS_Shape occt = CopyForDisplay(body.shape);
+        if (occt.IsNull()) {
+            continue;
+        }
+        // The same source as in the scene, so that the triangles are as fine.
+        vtkNew<IVtkTools_ShapeDataSource> source;
+        source->SetShape(new IVtkOCC_Shape(occt));
+        source->Update();
+        body.display = kernel::FromOcctShape(occt);
+    }
 }
 
 std::vector<drawing::ModelAnnotation> CaptureAnnotations(const document::ICommandSession& session) {
@@ -1019,7 +1034,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
             impl_->bodies.erase(it);
         }
         rebuilt.insert(body.id);
-        const TopoDS_Shape occt = CopyForDisplay(body.shape);
+        const TopoDS_Shape occt = body.display ? kernel::OcctShape(body.display) : CopyForDisplay(body.shape);
         if (occt.IsNull()) {
             continue;
         }
@@ -1103,7 +1118,7 @@ void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
             continue;
         }
         impl_->MakeGhost(body.id);
-        auto entry = impl_->BuildEntry({body.id, body.shape, {}, {}}, shape);
+        auto entry = impl_->BuildEntry({body.id, body.shape, {}, {}, {}}, shape);
         entry.shadedActor->PickableOff();
         entry.edgeActor->PickableOff();
         entry.edgeActor->GetProperty()->SetColor(0.02, 0.45, 0.72);

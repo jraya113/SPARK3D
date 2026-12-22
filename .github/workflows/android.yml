@@ -11,6 +11,7 @@ on:
       - "android/**"
       - "cmake/**"
       - "CMakePresets.json"
+      - "scripts/android_phone_check.sh"
       - "tools-manifest.json"
       - "vcpkg.json"
       - ".github/workflows/android.yml"
@@ -227,6 +228,24 @@ jobs:
             echo "::error::The app started, but its interface did not show"
             exit 1
           fi
+
+      - name: Show the app on a phone and on a foldable
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          scripts/android_phone_check.sh shots
+
+      # Small copies in the log, for reviewers who cannot download the pictures.
+      - name: Put small pictures into the log
+        if: always()
+        run: |
+          command -v convert > /dev/null || sudo apt-get install -y imagemagick > /dev/null
+          for shot in shots/*.png; do
+            [ -s "$shot" ] || continue
+            echo "::group::$(basename "$shot")"
+            convert "$shot" -resize 560x560 -quality 60 jpg:- | base64 -w 0 || true
+            echo
+            echo "::endgroup::"
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

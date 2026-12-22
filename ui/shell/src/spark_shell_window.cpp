@@ -12,6 +12,7 @@
 #include <QKeySequence>
 #include <QShortcut>
 #include <QStackedWidget>
+#include <QUrl>
 
 namespace spark3d::ui::shell {
 
@@ -97,6 +98,12 @@ void SparkShellWindow::closeEvent(QCloseEvent* event) {
         return;
     }
     QMainWindow::closeEvent(event);
+}
+
+void SparkShellWindow::OpenUrl(const QUrl& url) {
+    if (desktop_->ConfirmDiscard()) {
+        desktop_->OpenFile(url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded));
+    }
 }
 
 void SparkShellWindow::SyncAllViews() {

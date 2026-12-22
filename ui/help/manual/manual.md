@@ -2540,6 +2540,44 @@ Tap **Show all** to bring them back.
 
 Shows every body that is hidden.
 
+## SPARK3D on a phone {#phone}
+
+On an Android phone or a foldable, SPARK3D is a viewer. It opens models and assemblies, but does not change them, and it has no simulation.
+
+### Open a model {#phone-open}
+
+1. Tap **Open a file** and choose a SPARK3D document or a STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF file. You can also open a file from an email or a file manager and choose SPARK3D.
+2. If an assembly needs parts from other files, a message names them. Tap **Choose the folder** and pick the folder that holds them. SPARK3D also looks in the folders inside it.
+
+You can also choose the assembly and its part files together in **Open a file**.
+
+The start screen lists the last 12 models. They are copies on the phone, so they also open without a connection. Android can clear them away when space runs out.
+
+Mesh files that do not say their unit, such as STL, are shown in millimeters. Colors saved in a STEP file are not shown.
+
+### Look around {#phone-navigate}
+
+| To do this | Do this |
+| --- | --- |
+| Turn the view | Drag with one finger |
+| Move or zoom | Drag or pinch with two fingers |
+| See everything | Tap **Fit** |
+| Look from one side | Tap that side of the cube, or tap **Views** |
+| See the name, size and weight of a part | Tap the part |
+| Go one step back | Use the back gesture or button of the phone |
+
+Weight is shown when the document has a material.
+
+### Tools on a phone {#phone-tools}
+
+| Tool | What it does |
+| --- | --- |
+| **Parts** | Lists the parts. Tap a name to find the part, or its eye to hide it. On an open foldable the list stays at the left. |
+| **Measure** | Measures a face or an edge, or the distance between two of them. Double-tap measures a whole part. |
+| **Section** | Cuts the model open. Move the slider or the arrow. |
+| **Explode** | Moves the parts away from each other. The slider sets how far. |
+| **Look** | Changes edges, light and finish on the screen only. |
+
 ## Keyboard shortcuts {#shortcuts}
 
 These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
