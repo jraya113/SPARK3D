@@ -100,7 +100,7 @@ struct LineActor {
         vtkNew<vtkPoints> points;
         vtkNew<vtkCellArray> cells;
         for (const auto& line : lines) {
-            cells->InsertNextCell(static_cast<vtkIdType>(line.size()));
+            cells->InsertNextCell(static_cast<int>(line.size()));
             for (const auto& p : line) {
                 cells->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
             }
