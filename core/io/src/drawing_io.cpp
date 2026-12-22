@@ -976,7 +976,7 @@ kernel::Result<bool> IoPipeline::ExportMultiSheetPdf2D(
                                   "  Rev: " + sheet.titleBlock.revision +
                                   "  Scale: " + sheet.titleBlock.scale;
         HPDF_Page_TextOut(page, tbX + 8.0f, tbY + 34.0f, line2.c_str());
-        const std::string line3 = "Mat: " + sheet.titleBlock.material +
+        const std::string line3 = "Mat: " + sheet.titleBlock.material + "  Date: " + sheet.titleBlock.date +
                                   "  Sheet " + std::to_string(sIdx + 1) +
                                   "/" + std::to_string(doc.sheets.size());
         HPDF_Page_TextOut(page, tbX + 8.0f, tbY + 18.0f, line3.c_str());
