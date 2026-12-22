@@ -188,6 +188,7 @@
         <file>svg/small/solid-bodies.svg</file>
         <file>svg/small/split-body.svg</file>
         <file>svg/small/thicken.svg</file>
+        <file>svg/small/tilt-face.svg</file>
         <file>svg/snap-grid.svg</file>
         <file>svg/solid-bodies.svg</file>
         <file>svg/spacemouse.svg</file>
@@ -205,6 +206,7 @@
         <file>svg/tangent.svg</file>
         <file>svg/thicken.svg</file>
         <file>svg/thread.svg</file>
+        <file>svg/tilt-face.svg</file>
         <file>svg/tools.svg</file>
         <file>svg/torus.svg</file>
         <file>svg/transform.svg</file>
