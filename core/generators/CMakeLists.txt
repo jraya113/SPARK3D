@@ -1,10 +1,13 @@
-# Standard machine parts from a few numbers: gears, shafts, springs, bearings and bolted joints.
+# Standard machine parts from a few numbers: gears, shafts, springs, bearings, bolted joints
+# and frames.
 # All geometry goes through the kernel, so nothing here includes Open CASCADE.
 add_library(spark3d_generators STATIC
     src/bearings.cpp
     src/bolts.cpp
+    src/frames.cpp
     src/gears.cpp
     src/keyways.cpp
+    src/profiles.cpp
     src/shafts.cpp
     src/springs.cpp
 )

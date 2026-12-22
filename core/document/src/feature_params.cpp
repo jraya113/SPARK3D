@@ -262,6 +262,25 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kOffsetV, param::kFlipped};
         return kNames;
     }
+    case FeatureType::Frame: {
+        static const Names kNames{param::kKind, param::kSize, param::kCorner, param::kTurnDeg, param::kAlignU,
+                                  param::kAlignV, param::kGap};
+        return kNames;
+    }
+    case FeatureType::TrimMember: {
+        static const Names kNames{param::kKind, param::kGap};
+        return kNames;
+    }
+    case FeatureType::EndCap: {
+        static const Names kNames{param::kKind, param::kThickness, param::kMargin, param::kShorten, param::kWidth,
+                                  param::kHeight};
+        return kNames;
+    }
+    case FeatureType::Gusset: {
+        static const Names kNames{param::kLeg, param::kLeg2, param::kThickness, param::kNotch, param::kChamfer,
+                                  param::kOffset, param::kCount};
+        return kNames;
+    }
     case FeatureType::PatternSketch:
     case FeatureType::BoundaryPatch:
     case FeatureType::TrimSurface:
@@ -308,6 +327,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::PatternSketch:
     case FeatureType::PatternPath:
     case FeatureType::Emboss:
+    case FeatureType::TrimMember:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -325,6 +345,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Spring:
     case FeatureType::Bearing:
     case FeatureType::BoltedJoint:
+    case FeatureType::EndCap:
+    case FeatureType::Gusset:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:
@@ -347,6 +369,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::LoftSketch:
     case FeatureType::Coil:
     case FeatureType::Component:
+    case FeatureType::Frame:
         return BodyEffect::Creates;
     }
     return BodyEffect::Creates;

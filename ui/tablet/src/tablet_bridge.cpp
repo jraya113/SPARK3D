@@ -177,6 +177,10 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Spring: return "spring";
     case FeatureType::Bearing: return "bearing";
     case FeatureType::BoltedJoint: return "bolted-joint";
+    case FeatureType::Frame: return "frame";
+    case FeatureType::TrimMember: return "trim-member";
+    case FeatureType::EndCap: return "end-cap";
+    case FeatureType::Gusset: return "gusset";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
     case FeatureType::SheetMetalFace: return "sheet-face";

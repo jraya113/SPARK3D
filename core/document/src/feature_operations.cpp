@@ -1,5 +1,6 @@
 #include "feature_operations.hpp"
 #include "feature_support.hpp"
+#include "frame_features.hpp"
 #include "generated_features.hpp"
 
 #include "spark3d/assembly/assembly_engine.hpp"
@@ -1373,6 +1374,10 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Spring:
     case FeatureType::Bearing:
     case FeatureType::BoltedJoint: return EvaluateGenerated(f, context);
+    case FeatureType::Frame:
+    case FeatureType::TrimMember:
+    case FeatureType::EndCap:
+    case FeatureType::Gusset: return EvaluateFrame(f, context);
     default: return Fail("Not a shape operation");
     }
 }

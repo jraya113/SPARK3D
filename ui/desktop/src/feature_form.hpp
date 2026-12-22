@@ -103,6 +103,10 @@ private:
     void Spring();
     void Bearing();
     void BoltedJoint();
+    void Frame();
+    void TrimMember();
+    void EndCap();
+    void Gusset();
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

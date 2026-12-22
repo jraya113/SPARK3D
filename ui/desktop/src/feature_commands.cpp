@@ -49,6 +49,10 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"design.spring", {FeatureType::Spring, "Spring"}},
         {"design.bearing", {FeatureType::Bearing, "Bearing"}},
         {"design.bolts", {FeatureType::BoltedJoint, "Bolted Joint"}},
+        {"design.frame", {FeatureType::Frame, "Frame"}},
+        {"design.trim_member", {FeatureType::TrimMember, "Trim Member"}},
+        {"design.end_cap", {FeatureType::EndCap, "End Cap"}},
+        {"design.gusset", {FeatureType::Gusset, "Gusset"}},
     };
     return kCommands;
 }
@@ -66,7 +70,7 @@ bool NeedsSketch(FeatureType type) {
 bool NeedsBody(FeatureType type) {
     const auto effect = document::BodyEffectOf(type);
     return effect == document::BodyEffect::Changes || type == FeatureType::SplitBody ||
-           type == FeatureType::BoltedJoint;
+           type == FeatureType::BoltedJoint || type == FeatureType::EndCap || type == FeatureType::Gusset;
 }
 
 } // namespace
@@ -84,7 +88,8 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
     if (NeedsBody(type) && !RequireBodies()) {
         return;
     }
-    if (NeedsSketch(type) && !HasSketch()) {
+    const bool noLines = type == FeatureType::Frame && session_.ListBodies().empty();
+    if ((NeedsSketch(type) || noLines) && !HasSketch()) {
         Refuse(tr("Draw a sketch first."));
         return;
     }

@@ -43,6 +43,10 @@ bool FeatureForm::Build() {
     case Type::Spring: Spring(); return true;
     case Type::Bearing: Bearing(); return true;
     case Type::BoltedJoint: BoltedJoint(); return true;
+    case Type::Frame: Frame(); return true;
+    case Type::TrimMember: TrimMember(); return true;
+    case Type::EndCap: EndCap(); return true;
+    case Type::Gusset: Gusset(); return true;
     case Type::DeleteFaces:
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;

@@ -93,6 +93,10 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Spring, "Spring"},
     NamedValue{FeatureType::Bearing, "Bearing"},
     NamedValue{FeatureType::BoltedJoint, "BoltedJoint"},
+    NamedValue{FeatureType::Frame, "Frame"},
+    NamedValue{FeatureType::TrimMember, "TrimMember"},
+    NamedValue{FeatureType::EndCap, "EndCap"},
+    NamedValue{FeatureType::Gusset, "Gusset"},
 };
 
 constexpr std::array kBooleanOps{

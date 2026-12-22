@@ -251,6 +251,7 @@ private:
     void OnJoint();
     void OnAnalyzeInterference();
     void OnShowBom();
+    void OnShowCutList();
     void OnSheetMetalFace();
     void OnSheetMetalFlange();
     void OnSheetMetalHem();

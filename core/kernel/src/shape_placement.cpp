@@ -5,10 +5,13 @@
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
+#include <BRepOffsetAPI_MakeOffset.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <GeomAbs_JoinType.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
@@ -154,6 +157,51 @@ Result<Shape> OuterBoundary(const Shape& face) {
             return Result<Shape>::Failure("OuterBoundary: the face has no boundary");
         }
         return Result<Shape>::Success(WrapShape(wire));
+    });
+}
+
+Result<Shape> FillFace(const Shape& face, double margin) {
+    return Guarded<Shape>("FillFace", [&] {
+        const auto outer = OuterBoundary(face);
+        if (!outer) {
+            return outer;
+        }
+        const TopoDS_Wire wire = TopoDS::Wire(UnwrapShape(outer.value));
+        const BRepBuilderAPI_MakeFace filled(wire, true);
+        if (!filled.IsDone()) {
+            return Result<Shape>::Failure("Select a flat face");
+        }
+        if (std::abs(margin) < 1.0e-9) {
+            return Result<Shape>::Success(WrapShape(filled.Face()));
+        }
+        BRepOffsetAPI_MakeOffset offset(filled.Face(), GeomAbs_Intersection);
+        offset.Perform(margin);
+        if (!offset.IsDone() || offset.Shape().IsNull() || offset.Shape().ShapeType() != TopAbs_WIRE) {
+            return Result<Shape>::Failure("The margin does not fit this face");
+        }
+        const BRepBuilderAPI_MakeFace grown(TopoDS::Wire(offset.Shape()), true);
+        if (!grown.IsDone()) {
+            return Result<Shape>::Failure("The margin does not fit this face");
+        }
+        return Result<Shape>::Success(WrapShape(grown.Face()));
+    });
+}
+
+Result<Shape> LargestSolid(const Shape& shape) {
+    return Guarded<Shape>("LargestSolid", [&] {
+        ShapeMap solids;
+        TopExp::MapShapes(UnwrapShape(shape), TopAbs_SOLID, solids);
+        Shape best;
+        double most = 0.0;
+        for (int i = 1; i <= solids.Extent(); ++i) {
+            const Shape solid = WrapShape(solids.FindKey(i));
+            const auto volume = KernelAdapter::ComputeVolume(solid);
+            if (volume && volume.value > most) {
+                most = volume.value;
+                best = solid;
+            }
+        }
+        return most > 0.0 ? Result<Shape>::Success(best) : Result<Shape>::Failure("Nothing is left of the body");
     });
 }
 

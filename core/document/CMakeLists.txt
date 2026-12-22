@@ -16,6 +16,8 @@ add_library(spark3d_document STATIC
     src/document_session.cpp
     src/feature_operations.cpp
     src/feature_params.cpp
+    src/cut_list.cpp
+    src/frame_features.cpp
     src/generated_features.cpp
     src/sheet_metal_body.cpp
     src/sketch_data.cpp

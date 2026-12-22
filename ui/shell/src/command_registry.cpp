@@ -114,6 +114,10 @@ void CommandRegistry::RegisterDefaults() {
         {"design.shaft", "Shaft", "shaft", "", false, false, InRibbonOnly},
         {"design.bearing", "Bearing", "bearing", "", false, false, InRibbonOnly},
         {"design.spring", "Spring", "spring", "", false, false, InRibbonOnly},
+        {"design.frame", "Frame", "frame", "", false, false, InRibbonOnly},
+        {"design.trim_member", "Trim Member", "trim-member", "", false, false, InRibbonOnly},
+        {"design.end_cap", "End Cap", "end-cap", "", false, false, InRibbonOnly},
+        {"design.gusset", "Gusset", "gusset", "", false, false, InRibbonOnly},
 
         // Active Sketch tools
         {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},

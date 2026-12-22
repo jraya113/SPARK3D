@@ -75,6 +75,10 @@ enum class FeatureType {
     Spring,
     Bearing,
     BoltedJoint, // Bolts with their holes, nuts and washers
+    Frame,       // Standard sections along the lines of sketches or the edges of a body
+    TrimMember,  // Ends a member of a frame at a face, or fits it around another body
+    EndCap,
+    Gusset,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -91,6 +95,8 @@ enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
 enum class GearsMade { Both, First, Second };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
+enum class TrimKind { ToFace, AroundBody };
+enum class CapShape { Section, Rectangle };
 enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other

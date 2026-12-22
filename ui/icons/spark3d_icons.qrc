@@ -14,6 +14,11 @@
         <file>svg/bearing.svg</file>
         <file>svg/bill-of-materials.svg</file>
         <file>svg/bolted-joint.svg</file>
+        <file>svg/frame.svg</file>
+        <file>svg/trim-member.svg</file>
+        <file>svg/end-cap.svg</file>
+        <file>svg/gusset.svg</file>
+        <file>svg/cut-list.svg</file>
         <file>svg/boundary-patch.svg</file>
         <file>svg/box.svg</file>
         <file>svg/break-view.svg</file>

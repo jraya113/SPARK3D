@@ -832,6 +832,42 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 
 The bolt length follows the thickness of the bodies and takes the next standard length. Sizes are metric, from M3 to M30. Threads are not modeled: a threaded hole has the diameter of its drill.
 
+#### Frame {#frameButton design.frame icon=frame}
+
+Puts beams, tubes or bars along the lines of sketches or the edges of a body, and joins them at the corners.
+
+1. Draw the frame as lines and arcs in one or more sketches, one line for each member. Or use the edges of a body.
+2. Choose the **Section** and its **Size**.
+3. Choose how the **Corners** are made. A mitered corner cuts both members at half the angle. Otherwise one of them runs through and the other ends at its side.
+
+Every member is a body of its own. A line that ends on another line stops at the side of that member, so posts and braces fit. Where three or more members meet, the first two form the corner and the others end at their sides. An arc makes a bent member.
+
+Use **Line runs through** to put an edge of the section on the line instead of its middle, and **Turn section by** to turn an angle or a channel.
+
+#### Trim Member {#trimMemberButton design.trim_member icon=trim-member}
+
+Ends a member of a frame at a flat face, or cuts it so that it fits around another body.
+
+A member that is too short for the face gets longer. The larger part of the member always stays.
+
+#### End Cap {#endCapButton design.end_cap icon=end-cap}
+
+Closes the ends of a member with plates in the shape of its section, or with rectangular foot plates.
+
+Turn on **Shorten the member by the thickness** to keep the total length the same.
+
+#### Gusset {#gussetButton design.gusset icon=gusset}
+
+Puts one or more stiffening plates into the corner between two flat faces.
+
+The plates stand in the middle of the length that both faces share. **Cut off the inner corner** leaves room for a weld.
+
+#### Cut List {#cutListButton icon=cut-list}
+
+Lists the members of all frames with their length, the angles of their ends and their mass, and the plates.
+
+Members that are the same share a line. The length is measured from tip to tip, on the body as it is now, so it includes trimmed ends. Save the list as a CSV file to open it in a spreadsheet.
+
 #### Gears {#gearsButton design.gears icon=gear-pair}
 
 Makes two gears that run together, or one of them: spur, helical, ring gear, rack, bevel, or worm and wheel.

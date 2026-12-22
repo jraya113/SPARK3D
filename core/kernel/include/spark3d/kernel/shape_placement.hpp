@@ -33,6 +33,13 @@ struct CylinderFace {
 /// The closed outer edge loop of a face, without the loops of its holes.
 [[nodiscard]] Result<Shape> OuterBoundary(const Shape& face);
 
+/// The flat face inside the outer edge loop of a flat face, moved outwards by `margin` on all sides.
+/// A negative margin makes it smaller. Sharp corners stay sharp.
+[[nodiscard]] Result<Shape> FillFace(const Shape& face, double margin = 0.0);
+
+/// The solid in `shape` with the largest volume.
+[[nodiscard]] Result<Shape> LargestSolid(const Shape& shape);
+
 /// Indices of the edges around a face, holes included.
 [[nodiscard]] std::vector<int> EdgesOfFace(const Shape& shape, int faceIndex);
 

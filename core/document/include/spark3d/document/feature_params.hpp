@@ -119,6 +119,17 @@ inline constexpr char kHeadWasher[] = "headWasher";
 inline constexpr char kNutWasher[] = "nutWasher";
 inline constexpr char kGrade[] = "grade"; // A generators::BoltClass
 inline constexpr char kEngagement[] = "engagement"; // Of the thread in the last body. 0 follows the size
+
+// Frames. `kKind` is the generators::ProfileFamily of a Frame, and `kSize` the place in its list.
+inline constexpr char kSize[] = "size";
+inline constexpr char kCorner[] = "corner"; // A generators::FrameCorner
+inline constexpr char kAlignU[] = "alignU"; // -1, 0 or 1
+inline constexpr char kAlignV[] = "alignV";
+inline constexpr char kMargin[] = "margin";
+inline constexpr char kShorten[] = "shorten"; // 1 takes the thickness of an EndCap off the member
+inline constexpr char kLeg[] = "leg";         // Of a Gusset, along each of its faces
+inline constexpr char kLeg2[] = "leg2";
+inline constexpr char kNotch[] = "notch"; // Cut off the inner corner, for the weld
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.

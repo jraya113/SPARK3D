@@ -123,6 +123,10 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Spring: return QStringLiteral("spring");
     case FeatureType::Bearing: return QStringLiteral("bearing");
     case FeatureType::BoltedJoint: return QStringLiteral("bolted-joint");
+    case FeatureType::Frame: return QStringLiteral("frame");
+    case FeatureType::TrimMember: return QStringLiteral("trim-member");
+    case FeatureType::EndCap: return QStringLiteral("end-cap");
+    case FeatureType::Gusset: return QStringLiteral("gusset");
     case FeatureType::Component:
         return feature.component && !feature.component->children.empty() ? QStringLiteral("assembly") : QStringLiteral("part");
     }
