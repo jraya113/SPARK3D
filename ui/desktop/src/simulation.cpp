@@ -13,6 +13,7 @@
 #include <QMenu>
 #include <QProgressDialog>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QToolButton>
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
@@ -35,6 +36,7 @@ namespace {
 constexpr int kRoleStudy = Qt::UserRole + 20; // The study of a row in the browser
 constexpr int kRoleItem = Qt::UserRole + 21;  // The support, load or local size of the study
 constexpr int kFrameMs = 40;
+constexpr int kFlowLines = 60;
 
 /// The study without what does not change its results.
 simulation::Study WithoutNames(simulation::Study s) {
@@ -130,6 +132,13 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
                  load(LoadKind::Convection, "convectionLoadButton", "heat-convection", tr("Cools or warms faces with air or a liquid"))});
     auto* heat2 = MakeSmallButtons(
         parent, {load(LoadKind::HeatSource, "heatSourceLoadButton", "heat-source", tr("Makes heat inside the body, as a resistor does"))});
+    auto* wind = MakeLargeButton(parent, load(LoadKind::Wind, "windButton", "flow-wind", tr("Lets a gas or a liquid flow around the body")));
+    auto* flows = MakeSmallButtons(
+        parent, {load(LoadKind::FlowSpeed, "flowSpeedButton", "flow-speed", tr("Sets how fast the fluid comes in or goes out through a hole")),
+                 load(LoadKind::FlowVolume, "flowVolumeButton", "flow-volume", tr("Sets how many liters per minute come in or go out through a hole")),
+                 load(LoadKind::FlowPressure, "flowPressureButton", "flow-pressure", tr("Sets the pressure at a hole, or leaves it open"))});
+    auto* fluid = MakeLargeButton(parent, command("fluidButton", tr("Fluid"), "flow-fluid", tr("Chooses the gas or liquid that flows"),
+                                                  [this]() { OnFluid(); }));
 
     auto* meshTools = MakeSmallButtons(
         parent, {command("meshSettingsButton", tr("Mesh Settings"), "mesh-settings", tr("Sets the size of the elements that the body is divided into"),
@@ -145,10 +154,30 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     step_ = choice(resultColumn, "resultStepChoice", tr("Which shape is shown, with its frequency or load factor"));
     scale_ = choice(resultColumn, "resultScaleChoice", tr("How much the movement is enlarged"));
     scale_->addItems({tr("Enlarged movement"), tr("Enlarged 3 times more"), tr("Actual movement"), tr("No movement")});
-    for (auto* box : {quantity_, step_, scale_}) {
+    flowView_ = choice(resultColumn, "flowViewChoice", tr("Where the flow is shown"));
+    flowView_->addItems({tr("Flow lines"), tr("Walls"), tr("Cut across X"), tr("Cut across Y"), tr("Cut across Z")});
+    cut_ = new QSlider(Qt::Horizontal, resultColumn);
+    cut_->setObjectName(QStringLiteral("flowCutSlider"));
+    cut_->setToolTip(tr("Moves the cut through the flow"));
+    cut_->setRange(1, 99);
+    cut_->setValue(50);
+    cut_->setFocusPolicy(Qt::NoFocus);
+    for (auto* box : {quantity_, step_, scale_, flowView_}) {
         resultLayout->addWidget(box);
-        connect(box, &QComboBox::activated, this, [this]() { UpdateView(); });
+        connect(box, &QComboBox::activated, this, [this, box]() {
+            // The fluid stands still at the walls, so only the pressure is worth showing there.
+            const int pressure = quantity_->findData(static_cast<int>(simulation::Quantity::FlowPressure));
+            if (box == flowView_ && flowView_->currentIndex() == 1) {
+                quantity_->setCurrentIndex(pressure);
+            } else if (box == quantity_ && pressure >= 0 && quantity_->currentIndex() != pressure && flowView_->currentIndex() == 1) {
+                flowView_->setCurrentIndex(0);
+            }
+            cut_->setEnabled(flowView_->currentIndex() > 1);
+            UpdateView();
+        });
     }
+    resultLayout->addWidget(cut_);
+    connect(cut_, &QSlider::valueChanged, this, [this]() { UpdateView(); });
     const auto toggle = [this](QWidget* buttons, const char* name, bool on) {
         auto* button = buttons->findChild<QToolButton*>(QString::fromLatin1(name));
         button->setCheckable(true);
@@ -196,15 +225,21 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
           std::pair{LoadKind::Gravity, "gravityLoadButton"}, std::pair{LoadKind::Spin, "spinLoadButton"},
           std::pair{LoadKind::Warming, "warmingLoadButton"}, std::pair{LoadKind::Temperature, "temperatureLoadButton"},
           std::pair{LoadKind::HeatFlow, "heatFlowLoadButton"}, std::pair{LoadKind::Convection, "convectionLoadButton"},
-          std::pair{LoadKind::HeatSource, "heatSourceLoadButton"}}) {
-        loadButtons_.emplace_back(kind, find({force, loads1, loads2, heat1, heat2}, name));
+          std::pair{LoadKind::HeatSource, "heatSourceLoadButton"}, std::pair{LoadKind::Wind, "windButton"},
+          std::pair{LoadKind::FlowSpeed, "flowSpeedButton"}, std::pair{LoadKind::FlowVolume, "flowVolumeButton"},
+          std::pair{LoadKind::FlowPressure, "flowPressureButton"}}) {
+        loadButtons_.emplace_back(kind, find({force, loads1, loads2, heat1, heat2, wind, flows}, name));
     }
+    materialButton_ = find({material}, "studyMaterialButton");
+    fluidButton_ = find({fluid}, "fluidButton");
+    localSize_ = find({meshTools}, "localSizeButton");
     UpdateRibbon();
     return {{tr("Study"), {newStudy, studyColumn, studyEdits}, true},
             {tr("Material"), {material}},
             {tr("Supports"), {fixed, otherSupports}, true},
             {tr("Loads"), {force, loads1, loads2}, true},
             {tr("Heat"), {heat1, heat2}},
+            {tr("Flow"), {wind, flows, fluid}},
             {tr("Mesh"), {meshTools}},
             {tr("Solve"), {solve}, true},
             {tr("Results"), {resultColumn, display, display2}, true}};
@@ -231,6 +266,9 @@ void Simulation::UpdateRibbon() {
     for (const auto& [load, button] : loadButtons_) {
         button->setEnabled(study ? simulation::Accepts(kind, load) : true);
     }
+    materialButton_->setEnabled(kind != StudyKind::Flow);
+    localSize_->setEnabled(kind != StudyKind::Flow);
+    fluidButton_->setEnabled(!study || kind == StudyKind::Flow);
 
     const auto* solved = CurrentResult();
     const QSignalBlocker quietQuantity(quantity_);
@@ -256,7 +294,12 @@ void Simulation::UpdateRibbon() {
     const bool moves = solved && !solved->result.steps.front().displacement.empty();
     quantity_->setEnabled(solved);
     step_->setVisible(step_->count() > 0);
+    const bool flows = solved && solved->result.flow;
+    scale_->setVisible(!flows);
     scale_->setEnabled(moves);
+    flowView_->setVisible(flows);
+    cut_->setVisible(flows);
+    cut_->setEnabled(flowView_->currentIndex() > 1);
     for (auto* button : {show_, extremes_, mesh_, report_}) {
         button->setEnabled(solved);
     }
@@ -398,7 +441,11 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
         if (!workspace_.session_.GetBodyShape(study.bodyId)) {
             warn(top, tr("The body of this study no longer exists. Right-click and choose Edit Study."));
         }
-        row(top, study.material.name.empty() ? tr("No material") : Text(study.material.name), QStringLiteral("study-material"), study.id, -1);
+        if (study.kind == StudyKind::Flow) {
+            row(top, Text(study.fluid.name), QStringLiteral("flow-fluid"), study.id, -1);
+        } else {
+            row(top, study.material.name.empty() ? tr("No material") : Text(study.material.name), QStringLiteral("study-material"), study.id, -1);
+        }
         for (const auto& s : study.supports) {
             auto* item = row(top, Text(s.name), IconOf(s.kind), study.id, s.id);
             item->setToolTip(0, Text(simulation::Describe(s)));
@@ -442,7 +489,9 @@ bool Simulation::OpenBrowserItem(const QTreeWidgetItem* item) {
         if (part > 0) {
             ParameterDialog::RunCommand(&workspace_, [this, study, part]() { EditItem(study, part); });
         } else if (part == -1) {
-            ParameterDialog::RunCommand(&workspace_, [this]() { OnMaterial(); });
+            const auto* opened = Find(study);
+            const bool flows = opened && opened->kind == StudyKind::Flow;
+            ParameterDialog::RunCommand(&workspace_, [this, flows]() { flows ? OnFluid() : OnMaterial(); });
         } else if (part == -2) {
             show_->setChecked(true);
         }
@@ -555,22 +604,37 @@ void Simulation::OnSolve() {
 
     std::atomic<bool> cancelled = false;
     std::atomic<int> stage = 0;
+    std::atomic<int> done = 0; // Rounds of a flow study
     request.cancel = &cancelled;
     request.onStage = [&stage](simulation::RunStage s) { stage = static_cast<int>(s); };
+    request.onIteration = [&done](int now, int) { done = now; };
     QProgressDialog progress(QString(), tr("Cancel"), 0, 0, &workspace_);
     progress.setObjectName(QStringLiteral("solveProgress"));
     progress.setWindowTitle(tr("Simulate"));
     progress.setWindowModality(Qt::WindowModal); // Keeps the document unchanged meanwhile.
     progress.setMinimumWidth(360);
     connect(&progress, &QProgressDialog::canceled, this, [&cancelled]() { cancelled = true; });
-    const QStringList stages{tr("Dividing the body into elements…"), tr("CalculiX is calculating…"), tr("Reading the results…")};
+    const bool flows = study->kind == StudyKind::Flow;
+    const QStringList stages{flows ? tr("Dividing the fluid into cells…") : tr("Dividing the body into elements…"),
+                             flows ? tr("OpenFOAM is calculating…") : tr("CalculiX is calculating…"), tr("Reading the results…")};
     progress.setLabelText(stages.front());
 
-    auto work = std::async(std::launch::async, [&request]() { return simulation::RunStudy(request); });
+    auto work = std::async(std::launch::async, [&request]() {
+        auto found = simulation::RunStudy(request);
+        std::vector<simulation::FlowLine> lines;
+        if (found && found.value.flow) {
+            lines = simulation::FlowLines(*found.value.flow, simulation::LineStarts(*found.value.flow, kFlowLines));
+        }
+        return std::pair(std::move(found), std::move(lines));
+    });
     QEventLoop loop;
     QTimer poll;
     connect(&poll, &QTimer::timeout, &loop, [&]() {
-        progress.setLabelText(stages.at(stage));
+        QString text = stages.at(stage);
+        if (stage == static_cast<int>(simulation::RunStage::Solving) && done > 0) {
+            text += QLatin1Char('\n') + tr("Round %1. It stops when the flow no longer changes.").arg(done.load());
+        }
+        progress.setLabelText(text);
         if (work.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             loop.quit();
         }
@@ -578,13 +642,13 @@ void Simulation::OnSolve() {
     poll.start(50);
     progress.show();
     loop.exec();
-    auto result = work.get();
+    auto [result, lines] = work.get();
     progress.reset();
     if (!result) {
         workspace_.Refuse(result.error.empty() ? tr("The simulation was cancelled.") : tr("%1.").arg(Text(result.error)));
         return;
     }
-    results_[study->id] = {std::move(result.value), shape.value.Impl()};
+    results_[study->id] = {std::move(result.value), shape.value.Impl(), std::move(lines)};
     {
         const QSignalBlocker quiet(show_);
         show_->setChecked(true);
@@ -596,9 +660,9 @@ void Simulation::OnSolve() {
         workspace_.Refuse(tr("%1.").arg(Text(solved.warnings.front())));
         return;
     }
-    emit workspace_.StatusMessage(tr("Solved %1 with %2 elements in %3 s.")
+    emit workspace_.StatusMessage((flows ? tr("Solved %1 with %2 cells in %3 s.") : tr("Solved %1 with %2 elements in %3 s."))
                                       .arg(Text(study->name))
-                                      .arg(solved.mesh.elements.size())
+                                      .arg(solved.flow ? solved.flow->mesh.cellCount : solved.mesh.elements.size())
                                       .arg(Text(simulation::NumberText(solved.seconds))));
 }
 

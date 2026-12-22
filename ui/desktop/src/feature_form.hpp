@@ -34,7 +34,7 @@ public:
 private:
     using Kind = viewport::SelectionKind;
     using FeatureType = document::FeatureType;
-    enum class Shape { Any, Closed, Open, Points }; // Which sketches to offer first
+    enum class Shape { Any, Closed, Open, Points, Outline }; // Which sketches to offer first
     enum class Unit { Length, Angle, Ratio, Count };
 
     [[nodiscard]] bool IsNew() const { return start_.id.empty(); }
@@ -70,7 +70,9 @@ private:
     /// The sketch that is stored as referenceFeatureId.
     QComboBox* Profile(Shape shape = Shape::Closed);
     void AxisLine(QComboBox* sketch);
-    void ResultInputs(QComboBox* sketch, QComboBox* side = nullptr);
+    /// Returns the choice of what the feature makes. With `surfaces`, its last item is a surface.
+    QComboBox* ResultInputs(QComboBox* sketch, QComboBox* side = nullptr, bool surfaces = false);
+    [[nodiscard]] bool IsOpenSketch(const QComboBox* sketch) const;
     /// What a pattern or mirror repeats: the whole body, or features of it.
     PickField* RepeatInputs();
     /// A plane or an axis: a standard one, a work feature, a face, or a sketch when `sketches` is set.
@@ -107,6 +109,19 @@ private:
     void SheetPunch();
     void SheetRoll();
     void SheetLoft();
+    void Patch();
+    void Stitch();
+    void Thicken();
+    void OffsetSurfaces();
+    void ExtendSurfaceEdges();
+    void Ruled();
+    void Trim();
+    void ReplaceFaces();
+    [[nodiscard]] std::vector<std::string> SurfaceBodies() const;
+    /// A body that is stored as toolBodyId.
+    PickField* ToolBody(const char* name, const QString& label, const QString& request);
+    PickField* SurfaceFaces(const QString& request);
+    PickField* SurfaceEdges(const QString& request);
     /// The values of the sheet with this body, or of the newest sheet.
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.
@@ -135,6 +150,10 @@ private:
     void Hold();
     /// How joints are linked, or how a part follows a cam or a slot.
     void Motion();
+    /// The form that a freeform body starts with.
+    void NewForm();
+    /// Pulls a freeform body into shape.
+    void EditForm();
     /// One of the two places that a constraint holds on to.
     PickField* Side(const char* name, const QString& label, const QString& request, const std::string& bodyId,
                     const std::string& itemId);
@@ -165,6 +184,8 @@ private:
     int previewMs_ = 0; // How long the last preview took
     bool fresh_ = false; // `problem_` belongs to the current inputs
     QString problem_;
+    std::function<QString()> problemOfInputs_; // Why Read() could not use the inputs, or nothing
+    bool dragging_ = false; // The mouse sets the inputs, so the preview keeps up with it
     bool changed_ = false;
     bool updating_ = false;
 };

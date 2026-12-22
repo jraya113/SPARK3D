@@ -2,6 +2,7 @@
 
 #include "spark3d/assembly/constraint_types.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/freeform/cage.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <map>
@@ -98,6 +99,11 @@ enum class FeatureType {
     SheetMetalPunch,
     SheetMetalRoll,
     SheetMetalLoft,
+    Freeform, // A smooth body, or a sheet, that a cage of points pulls into shape
+    OffsetSurface,
+    RuledSurface,
+    ExtendEdges, // Of a surface body, while ExtendSurface makes a new one from a flat face
+    ReplaceFace, // toolBodyId is the surface that shapes the new face
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -118,6 +124,7 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
+enum class RuledKind { Normal, Tangent, AlongAxis }; // Which way a RuledSurface leaves its edges
 enum class GearsMade { Both, First, Second };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
 enum class TrimKind { ToFace, AroundBody };
@@ -164,6 +171,8 @@ struct FeatureNode {
     std::string error;       // Why the last rebuild had to leave this feature out
     /// OCCT BREP text of an ImportedBody. Shared, so that undo steps do not copy it.
     std::shared_ptr<const std::string> importedBrep;
+    /// The points of a Freeform body, where they are in the model.
+    std::shared_ptr<const freeform::Cage> cage;
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
     /// The file of a Component, absolute and with "/". A saved document holds it relative to its own

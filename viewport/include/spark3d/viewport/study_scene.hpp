@@ -19,6 +19,12 @@ struct ResultSurface {
         int point = -1; // The marker follows this point
     };
 
+    /// A path through the space, such as the way of a fluid.
+    struct Line {
+        std::vector<kernel::Vec3> points;
+        std::vector<double> values; // One for each point
+    };
+
     std::string bodyId;
     std::vector<kernel::Vec3> points;
     std::vector<std::array<int, 3>> triangles;
@@ -28,6 +34,9 @@ struct ResultSurface {
     std::string title;          // Of the color scale, in UTF-8
     bool lowIsBad = false;      // Red for the low end
     bool showMesh = false;
+    bool isCut = false;         // Lies beside or inside the body, and light would only blur its colors
+    bool keepBody = false;      // The body is drawn as well
+    std::vector<Line> lines;    // With the same colors. There may be lines without triangles
     std::vector<Marker> markers;
 };
 

@@ -3,6 +3,7 @@
 
 #include "material_catalog.hpp"
 #include "part_number.hpp"
+#include "picked_file.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
 
 #include <QComboBox>
@@ -138,6 +139,8 @@ void DesktopWorkspace::OnShowBom() {
             return;
         }
         QSaveFile out(file);
+        // A tablet lets the app write to the picked file only, not beside it.
+        out.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
         const QByteArray text = AsCsv(*tree);
         if (out.open(QIODevice::WriteOnly) && out.write(text) == text.size() && out.commit()) {
             emit StatusMessage(tr("Exported %1").arg(file));

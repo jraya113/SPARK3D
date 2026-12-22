@@ -343,12 +343,7 @@ private:
     std::optional<sheetmetal::FlatPattern> FlatPatternOfSelection();
     void OnExportFlatPattern();
     void SaveFlatPattern(const sheetmetal::FlatPattern& pattern);
-    void OnBoundaryPatch();
     void OnLoftSurface();
-    void OnExtendSurface();
-    void OnTrimSurface();
-    void OnStitch();
-    void OnThicken();
     void OnMesh();
     /// Shows loads, supports and results in the 3D view, or takes them away.
     void ShowSimulation(bool show);
@@ -372,6 +367,7 @@ private:
     struct ImportedParts {
         std::vector<document::FeatureNode> features; // None when the user canceled
         QString note; // Something the user should know, or nothing
+        QString repairs; // What was changed to make solids of meshes, or nothing
         std::optional<electronics::Device> device; // Of a circuit board
     };
     /// Reads such a file. Asks what to do with a mesh.
@@ -412,11 +408,14 @@ private:
     void OnDeleteFaceHeal();
     void OnEditFeature();
     void OnFindFeatures();
+    void OnEditForm();
     void OnMeasure();
     void OnSectionView();
     void OnValidate();
     void OnCheckDraft();
     void OnCheckThickness();
+    void OnShowStripes();
+    void OnShowCurvature();
     /// The body that a check colors, with the selected one filled in.
     PickField* AddCheckedBody(ParameterDialog& panel);
     void RunCheck(ParameterDialog& panel, const std::function<void()>& show);
@@ -577,6 +576,10 @@ private:
         kernel::Vec3 before{}; // What was in ExplodedView::moved
     };
     std::optional<ExplodedDrag> explodedDrag_;
+    /// Takes the drags of a body while the panel of a form is open: the point, and whether it begins.
+    std::function<void(const std::string&, const kernel::Vec3&, bool)> formDrag_;
+    std::string formDragBody_;
+    std::vector<viewport::SelectionInfo> keptSelection_; // What was selected before EditFeature
     QStringList returnTo_;   // The assemblies that a part was opened from, the outer one first
     std::string placeAgain_; // The part file that "+" in the panel places next
     viewport::ViewportWidget* viewport_ = nullptr;

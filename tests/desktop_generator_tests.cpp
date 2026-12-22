@@ -109,6 +109,23 @@ TEST_F(DesktopGeneratorTest, BoltedJointJoinsTwoPlates) {
     EXPECT_NE(NameOf(session.ListFeatures().back().outputBodyId).find("M6"), std::string::npos);
 }
 
+TEST_F(DesktopGeneratorTest, InchBoltsShowTheirGrades) {
+    AddBox(60, 40, 10);
+    const auto upper = AddBox(60, 40, 12, {0, 0, 10});
+    Select(Face(upper, up));
+    ClickAndUse("boltedJointButton", [&](QDialog& panel) {
+        auto* size = panel.findChild<QComboBox*>("size");
+        auto* grade = panel.findChild<QComboBox*>("grade");
+        EXPECT_EQ(size->currentText(), "M8");
+        EXPECT_EQ(grade->itemText(1), "10.9");
+        size->setCurrentIndex(size->findText("1/4-20 UNC"));
+        EXPECT_EQ(grade->itemText(1), "SAE grade 8");
+        Accept(panel, {});
+    });
+    ExpectAdded(FeatureType::BoltedJoint, 3);
+    EXPECT_NE(NameOf(session.ListFeatures().back().outputBodyId).find("1/4-20 UNC"), std::string::npos);
+}
+
 TEST_F(DesktopGeneratorTest, ImpossiblePartsAreRefused) {
     ClickAndAccept("shaftButton", {{"bore", 50}});
     EXPECT_NE(Error().find("bore"), std::string::npos) << Error();

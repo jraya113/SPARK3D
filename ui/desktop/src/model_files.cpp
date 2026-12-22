@@ -1,7 +1,7 @@
 #include "model_files.hpp"
 
-#include "file_path.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -66,6 +66,14 @@ std::string AddBody(const std::string& name, const kernel::Shape& shape, std::ve
     f.importedBrep = std::make_shared<const std::string>(brep.value);
     out.push_back(std::move(f));
     return {};
+}
+
+/// A sentence that goes after another one, or nothing.
+QString DescribeGaps(const kernel::ClosedGaps& gaps) {
+    return gaps.count == 0 ? QString()
+                           : QLatin1Char(' ') + Tr("Gaps closed: %1. The largest was %2 mm wide.")
+                                                    .arg(gaps.count)
+                                                    .arg(QLocale().toString(gaps.largest, 'f', 1));
 }
 
 /// Length of 1 in the file, in millimeters.
@@ -201,6 +209,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
     const double factor = scale();
     std::size_t facesLeft = kernel::kMaxFacesOfMeshSolid;
     int kept = 0;
+    kernel::ClosedGaps gaps;
     std::string reason;
     for (auto& part : read.value) {
         for (auto& p : part.mesh.points) {
@@ -208,8 +217,11 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
         }
         kernel::Result<kernel::Shape> shape;
         if (wantsSolid) {
-            shape = kernel::SolidFromMesh(part.mesh, facesLeft);
+            kernel::ClosedGaps closed;
+            shape = kernel::SolidFromMesh(part.mesh, facesLeft, &closed);
             if (shape) {
+                gaps.count += closed.count;
+                gaps.largest = std::max(gaps.largest, closed.largest);
                 facesLeft -= std::min(facesLeft, kernel::KernelAdapter::EnumerateFaces(shape.value).size());
             } else {
                 ++kept;
@@ -224,6 +236,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
             return Out::Failure(std::move(error));
         }
     }
+    out.repairs = DescribeGaps(gaps);
     if (kept > 0) {
         const QString why = QString::fromStdString(reason);
         out.note = read.value.size() == 1
@@ -243,7 +256,7 @@ void DesktopWorkspace::OnImport() {
         return;
     }
     const QString name = QFileInfo(file).fileName();
-    const auto parts = ImportFile(file);
+    const auto parts = ImportFile(PickedFile(file).ReadablePath());
     if (parts && parts.value.features.empty()) {
         return;
     }
@@ -267,7 +280,8 @@ void DesktopWorkspace::OnImport() {
         Refuse(parts.value.note);
         return;
     }
-    emit StatusMessage(tr("Imported %n part(s) from %1.", nullptr, static_cast<int>(parts.value.features.size())).arg(name));
+    emit StatusMessage(tr("Imported %n part(s) from %1.", nullptr, static_cast<int>(parts.value.features.size())).arg(name) +
+                       parts.value.repairs);
 }
 
 void DesktopWorkspace::OnMeshToSolid() {
@@ -288,7 +302,8 @@ void DesktopWorkspace::OnMeshToSolid() {
     }
 
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto solid = kernel::SolidFromMesh(kernel::TrianglesOf(shape.value));
+    kernel::ClosedGaps gaps;
+    const auto solid = kernel::SolidFromMesh(kernel::TrianglesOf(shape.value), kernel::kMaxFacesOfMeshSolid, &gaps);
     const auto brep = solid ? kernel::KernelAdapter::SerializeBrep(solid.value)
                             : kernel::Result<std::string>::Failure(solid.error);
     auto changed = document::CommandResult::Failure("Convert to Solid", brep.error);
@@ -306,7 +321,8 @@ void DesktopWorkspace::OnMeshToSolid() {
     emit DocumentMutated();
     emit StatusMessage(tr("Converted %1 to a solid with %2 faces.")
                            .arg(QString::fromStdString(*body))
-                           .arg(session_.ListFaces(*body).size()));
+                           .arg(session_.ListFaces(*body).size()) +
+                       DescribeGaps(gaps));
 }
 
 void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending) {
@@ -343,17 +359,22 @@ void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending)
         return;
     }
     const QString file = dialog.selectedFiles().front();
+    std::vector<std::string> leftOut;
     const auto written = [&]() {
         const WaitCursor wait;
-        return io::WriteModelFile(AssemblyOf(session_, documentName_.toStdString()), ToPath(file));
+        return WritePickedFile(file, [&](const std::filesystem::path& path) {
+            auto result = io::WriteModelFile(AssemblyOf(session_, documentName_.toStdString()), path);
+            leftOut = std::move(result.value);
+            return result.ok ? kernel::Result<bool>::Success(true) : kernel::Result<bool>::Failure(result.error);
+        });
     }();
     if (!written) {
         Refuse(QString::fromStdString(written.error));
         return;
     }
-    if (!written.value.empty()) {
+    if (!leftOut.empty()) {
         QStringList names;
-        for (const auto& name : written.value) {
+        for (const auto& name : leftOut) {
             names << QString::fromStdString(name);
         }
         Refuse(tr("Exported %1 without these meshes, which this format cannot hold: %2")

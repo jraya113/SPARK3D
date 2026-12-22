@@ -583,6 +583,35 @@ Set the pitch, the number of turns and the taper.
 
 Raises or engraves a sketch or text on a flat or round face. It needs a sketch.
 
+### Freeform shapes {#freeform}
+
+A form is a smooth body, such as a grip or a housing with soft curves. It starts as a simple shape, and you pull its faces and edges until it is right. The surface stays smooth by itself. A form is a step in the history like any other, so you can drill, shell, round or combine it afterwards.
+
+#### Form {#formButton model.form icon=form}
+
+Adds a smooth body to start from.
+
+1. Choose a box, cylinder, sphere, ring or flat sheet, and enter its sizes.
+2. Enter how many faces it has in each direction. Start with few: they are easier to keep smooth, and you can add more later.
+3. Click **OK**. A flat sheet has no volume until you extrude it or thicken it.
+
+#### Edit Form {#editFormButton model.edit_form icon=edit-form}
+
+Changes the shape of a form. Double-clicking the form in the model browser does the same.
+
+1. Select faces or edges of the form. Several at once move together. Near corners, a face can be drawn as four small ones. They count as one, and so do the lines between them.
+2. Choose what to do:
+   - **Move** pulls them to another place, and turns or scales them. You can also drag them in the 3D view.
+   - **Extrude** pulls faces out and adds new faces around them, for a handle or a leg.
+   - **Add edge loop** cuts a row of faces in two, through the selected edge.
+   - **Sharpen edges** and **Smooth edges** set where the surface has an edge.
+   - **Delete faces** opens the form. It is a sheet without volume then.
+   - **Refine all** makes four faces from each one. This gives finer control everywhere, without a change of the shape.
+3. **Same on the other side** makes the change on both sides of the middle, so that the form stays symmetric.
+4. Click **OK**, or **+** to make the next change right away.
+
+**Good to know**: Shell can open a form anywhere while the rest of it has no sharp edge. Later steps that hold on to faces of the form, such as a hole, may need new picks after you add or delete faces.
+
 ### Refine a solid {#modify}
 
 #### Hole {#holeButton mini.model.hole model.hole icon=hole}
@@ -711,29 +740,56 @@ Repeats a body or features at the points of a sketch. The first point stands for
 
 Surfaces have no thickness. The **Surface** group builds them and turns them into solids.
 
-#### Patch {#patchButton icon=boundary-patch}
+[Extrude](#extrudeButton), [Revolve](#revolveButton), [Sweep](#sweepButton) and [Loft](#loftButton) make a surface when **Result** is **New surface**. An open sketch always gives a surface, because it has no area to fill.
 
-Makes a surface inside the outline of a face or a round edge. Select the face or edge first.
+#### Patch {#patchButton surface.patch icon=boundary-patch}
 
-#### Stitch {#stitchButton icon=stitch}
+Fills a closed loop of edges, or the outline of a face, with a surface.
 
-Joins all surfaces in the document that meet. A closed set becomes a solid.
+Turn on **Go on smoothly** when the patch should leave the faces around it without a crease. This does not work where they stand at a right angle to the opening.
 
-#### Thicken {#thickenButton icon=thicken}
+#### Stitch {#stitchButton surface.stitch icon=stitch}
 
-Makes a solid of the thickness you type from a face. Select the face first.
+Joins surfaces that meet along their edges. A closed set becomes a solid.
+
+The panel starts with the surfaces you have selected, or with all of them.
+
+#### Thicken {#thickenButton surface.thicken icon=thicken}
+
+Makes a solid from one or more faces that touch. Select a surface to use all of its faces.
+
+The thickness goes to one side, to the other side, or half to each.
+
+#### Offset Surface {#offsetSurfaceButton surface.offset icon=offset-surface}
+
+Makes a surface at a distance from one or more faces that touch.
+
+A negative distance goes to the other side. A distance of 0 copies the faces.
+
+#### Extend Surface {#extendButton surface.extend icon=extend-surface}
+
+Makes a surface larger at the open edges you select. It goes on straight from there.
+
+#### Trim Surface {#trimButton surface.trim icon=trim-surface}
+
+Cuts a part of a surface away.
+
+- **Cut with:** an origin plane, a work plane, a flat face, a sketch, or another body that crosses the surface. A closed sketch cuts a hole.
+- **Keep the other part:** swaps what stays and what goes.
+
+#### Ruled Surface {#ruledSurfaceButton surface.ruled icon=ruled-surface}
+
+Makes a straight strip that starts at the edges you select.
+
+It leaves the edge at a right angle to the face beside it, straight on from that face, or along an axis. **Tilt** turns it away from the first two directions.
+
+#### Replace Face {#replaceFaceButton surface.replace_face icon=replace-face}
+
+Moves a flat face of a solid to a surface and gives it that shape. The surface has to reach past the solid on every side.
 
 #### Loft Surface {#loftSurfaceButton icon=loft-surface}
 
 Makes a surface between two circles, without a solid.
-
-#### Extend Surface {#extendButton icon=extend-surface}
-
-Makes a surface that is larger than a flat face on every side. Select the face first.
-
-#### Trim Surface {#trimButton icon=trim-surface}
-
-Cuts away the part of a surface that lies inside a solid body. Select the surface first, then choose the body.
 
 ## Changing the history {#history}
 
@@ -919,7 +975,7 @@ Turns an imported mesh into a solid that you can model with.
 
 1. Select the mesh and click the button.
 
-Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. The mesh must be closed: a scan or model with gaps stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
+Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
 
 #### Export {#exportButton exportAction file.export icon=export}
 
@@ -1006,6 +1062,29 @@ It is in the **Inspect** tab, on the desktop only. The body is checked in small 
 Colors a body by the thickness of its walls, and shows where they are too thin or too thick.
 
 Set both limits. The thickness is measured from each spot of the surface straight through the wall. The panel also gives the thinnest and the thickest place. Beside a corner it looks along the next wall, so an edge shows up as thick. It is in the **Inspect** tab, on the desktop only.
+
+#### Zebra Stripes {#zebraButton icon=zebra-stripes}
+
+Draws black and white stripes on a body, like the reflection of a wall of lamps.
+
+Turn the view and watch the stripes where two faces meet:
+
+| The stripes | The faces |
+| --- | --- |
+| Break off and go on elsewhere | Meet at an edge |
+| Meet, but have a kink | Are smooth, but bend differently on each side |
+| Run on without a kink | Go over into each other evenly |
+
+More stripes show smaller faults. The body changes back when you close the panel. It is in the **Inspect** tab, on the desktop only.
+
+#### Curvature {#curvatureButton icon=curvature}
+
+Colors a body by how strongly its surface bends at each spot. Red bends outwards, blue bends inwards and grey is flat.
+
+- **Show:** the strongest bend, the average of the strongest and the weakest, or both multiplied (Gaussian). In the last one, domes and bowls are red, saddles are blue, and everything that can be unrolled into a flat sheet is grey.
+- **Full color at a radius of:** spots with this radius or a smaller one get the full color. A larger radius makes faint bends visible.
+
+The panel also gives the smallest radius outwards and inwards. An end mill has to be smaller than the inward one. It is in the **Inspect** tab, on the desktop only.
 
 ## Assemble tab {#assemblies}
 
@@ -1193,7 +1272,7 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
 
-The bolt length follows the thickness of the bodies and takes the next standard length. Sizes are metric, from M3 to M30. Threads are not modeled: a threaded hole has the diameter of its drill.
+The bolt length follows the thickness of the bodies and takes the next standard length. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. Threads are not modeled: a threaded hole has the diameter of its drill.
 
 #### Frame {#frameButton design.frame icon=frame}
 
@@ -1262,7 +1341,7 @@ Makes the two halves of a mold around a part: the cavity and the core.
 3. Give the size of the block as distances from the part, and the **Shrinkage** of the plastic. The mold is made larger by that much.
 4. Use **Show opened by** to see into the halves.
 
-The parting line follows the outline of the part, and through holes are shut off. Walls without draft go to the cavity, or to the core when you turn that on. Runners, cooling and ejector pins are not made. Draw them with the usual commands.
+The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. Runners, cooling and ejector pins are not made. Draw them with the usual commands.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 
@@ -1414,7 +1493,7 @@ The file has the layers OUTLINE, BEND_UP, BEND_DOWN and FORM. FORM holds the wid
 
 ## Simulate tab {#simulate}
 
-This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. The calculation runs on your own computer with CalculiX.
+This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer, with CalculiX for bodies and OpenFOAM for flows.
 
 To check a part:
 
@@ -1424,9 +1503,9 @@ To check a part:
 4. Click **Force** or another load and pick the faces it acts on.
 5. Click **Simulate**. The colors show the result, with red for the highest stress.
 
-![A bracket held at its foot and pushed at the top. Colors show the stress, with red in the fillet, and a scale at the right gives the values.](images/stress-result.png)
+![A bracket held at its foot and pushed at the top. Colors show the stress, with red in the fillet, and a scale at the left gives the values.](images/stress-result.png)
 
-While the tab is open, green marks show the supports, orange marks the loads, and red and blue marks the heat. The studies are also in the model browser: double-click a load to change it, right-click it for more, and press **Delete** to remove it. Undo and Redo work on the studies while the tab is open.
+While the tab is open, green marks show the supports, orange marks the loads, red and blue marks the heat, and blue arrows a flow. The studies are also in the model browser: double-click a load to change it, right-click it for more, and press **Delete** to remove it. Undo and Redo work on the studies while the tab is open.
 
 Studies are saved in the document. Results are not, so click **Simulate** again after you open it. When the model or the study changes, the old results are marked as out of date.
 
@@ -1441,6 +1520,12 @@ Starts a study of one body. Choose what to find out:
 - **Buckling**: How much larger the loads can get before a slender body gives way. A factor below 1 means that it buckles under the loads you entered.
 - **Heat**: The temperatures after they have settled.
 - **Heat and stress**: The temperatures, and the stress that they cause together with the loads.
+- **Flow**: The speed and pressure of a gas or a liquid that flows steadily around the body or through it. This needs OpenFOAM, see below.
+
+SPARK3D comes with the program for all studies but the ones of flows. For those, install the free program OpenFOAM once:
+
+- **Windows**: Download the Windows package from [openfoam.com](https://www.openfoam.com/download/install-binary-windows-mingw.php). Start it as administrator and let it install Microsoft MPI too. Keep the folder that it suggests.
+- **Linux**: Install the package `openfoam` of your distribution.
 
 The list beside the button switches between the studies of the document.
 
@@ -1460,9 +1545,15 @@ Removes the study from the document. Undo brings it back.
 
 Sets how stiff, strong and heavy the body is, and how it carries heat.
 
-Choose a material from the list, or **My own values** to type the numbers from a data sheet.
+A new study takes the [material of the document](#materialChoice). If none was chosen yet, it takes mild steel.
 
-The list has typical values. The real strength depends on the exact alloy and its treatment.
+Choose another one from the list, or click in the field and type a part of its name. The list has your own materials and all of the [Materials](#materialsButton) window. **My own values** takes the numbers from a data sheet.
+
+Some values are not known for every material. Those fields stay open, so that you can type them. SPARK3D says so if a study needs a value that is missing: stiffness for stress, vibration and buckling, heat conduction for temperatures, and growth for thermal stress.
+
+The strength of materials that break before they yield, such as glass and gray cast iron, is their tensile strength.
+
+The values are typical ones. The real strength depends on the exact alloy and its treatment. Wood, timber and composites are calculated as equally stiff in all directions, with the stiffness along the grain, so check them with care.
 
 #### Fixed {#fixedSupportButton icon=support-fixed}
 
@@ -1530,6 +1621,40 @@ Type its temperature and how well it carries heat away: about 5 to 25 W/(m²K) f
 
 Makes heat evenly inside the whole body, as electric current does. The size is the total in watts.
 
+#### Wind {#windButton icon=flow-wind}
+
+Lets a gas or a liquid flow around the body. For flow studies.
+
+Type the speed far away from the body, and the direction that the fluid flows to. SPARK3D adds the space around the body by itself. The report gives the force on the body and its drag coefficient.
+
+![Lines show the air that flows around a bracket, colored by speed: green where it is slow behind the bracket, red where it is fast beside it. A scale at the left gives the speeds.](images/flow-lines.png)
+
+To find how air flows through a body instead, leave out the wind and give each hole a speed, a volume or a pressure.
+
+#### Flow Speed {#flowSpeedButton icon=flow-speed}
+
+Sets how fast the fluid comes in through a hole, in m/s. A negative size lets it out.
+
+Pick the flat face around the hole. SPARK3D closes the hole there and fills the space inside with the fluid. If the faces have no holes, the body itself is taken as the fluid.
+
+#### Flow Volume {#flowVolumeButton icon=flow-volume}
+
+Sets how much fluid comes in through a hole, in liters per minute. A negative size lets it out.
+
+Pick the flat face around the hole. When it has several holes, the volume is the total of all.
+
+#### Flow Pressure {#flowPressureButton icon=flow-pressure}
+
+Sets the pressure at a hole, compared with the surroundings, in kPa. 0 is an open end.
+
+A flow through a body needs at least one, so that the fluid can come in or leave there. 100 kPa is 1 bar.
+
+#### Fluid {#fluidButton icon=flow-fluid}
+
+Chooses the gas or liquid of a flow study, such as air, water or oil.
+
+Choose **My own values** to type the density and the viscosity from a data sheet.
+
 #### Mesh Settings {#meshSettingsButton icon=mesh-settings}
 
 Sets the size of the small elements that the body is divided into.
@@ -1540,7 +1665,7 @@ To see whether the elements are small enough, halve their size and simulate agai
 
 #### Local Size {#localSizeButton icon=mesh-local}
 
-Uses smaller elements on some faces, for example on a fillet where the stress is highest.
+Uses smaller elements on some faces, for example on a fillet where the stress is highest. Flow studies choose small elements at the walls by themselves.
 
 #### Simulate {#solveButton icon=simulate}
 
@@ -1553,6 +1678,10 @@ If something is missing, such as a support that stops the body from sliding away
 Switches between the results and the model with its loads.
 
 The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
+
+For a flow, the lists choose the speed or the pressure, and where it is shown: as **Flow lines** that follow the fluid, on the **Walls**, or on a **Cut** through the fluid. The slider moves the cut.
+
+Flows are steady and at most about 100 m/s fast in a gas. Behind a blunt body, a real flow often swings back and forth, and SPARK3D then shows a message. Drag and pressure loss are usually off by some percent, and more in narrow or short passages, so use them to compare shapes.
 
 #### Animate {#animateButton icon=results-animate}
 
@@ -2238,7 +2367,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
 - Show work planes, axes and points in the 3D view.
-- Turn the facets of a mesh back into round faces, or close gaps in a mesh.
+- Turn the facets of a mesh back into round faces, or make a solid of a mesh that needs more than 20,000 faces, such as a detailed scan.
 - Import colors and textures, or read compressed glTF files.
 - Add center lines by hand, or put a shaded view on a drawing.
 - Model the threads of bolts, or make bolts in inch sizes in a bolted joint.

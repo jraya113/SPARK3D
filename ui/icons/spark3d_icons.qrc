@@ -54,6 +54,11 @@
         <file>svg/desktop-tablet.svg</file>
         <file>svg/detail-view.svg</file>
         <file>svg/device-contents.svg</file>
+        <file>svg/flow-fluid.svg</file>
+        <file>svg/flow-pressure.svg</file>
+        <file>svg/flow-speed.svg</file>
+        <file>svg/flow-volume.svg</file>
+        <file>svg/flow-wind.svg</file>
         <file>svg/simulate-circuit.svg</file>
         <file>svg/dimension.svg</file>
         <file>svg/done.svg</file>
@@ -85,7 +90,9 @@
         <file>svg/feature.svg</file>
         <file>svg/fillet.svg</file>
         <file>svg/finish-sketch.svg</file>
+        <file>svg/edit-form.svg</file>
         <file>svg/find-features.svg</file>
+        <file>svg/form.svg</file>
         <file>svg/fit.svg</file>
         <file>svg/flat-pattern.svg</file>
         <file>svg/flip-direction.svg</file>
@@ -207,6 +214,8 @@
         <file>svg/animation.svg</file>
         <file>svg/motion.svg</file>
         <file>svg/assistant.svg</file>
+        <file>svg/curvature.svg</file>
+        <file>svg/offset-surface.svg</file>
         <file>svg/script.svg</file>
         <file>svg/search.svg</file>
         <file>svg/section-view.svg</file>
@@ -255,7 +264,9 @@
         <file>svg/sketch-text.svg</file>
         <file>svg/sketch.svg</file>
         <file>svg/slot.svg</file>
+        <file>svg/small/edit-form.svg</file>
         <file>svg/small/find-features.svg</file>
+        <file>svg/small/form.svg</file>
         <file>svg/small/about.svg</file>
         <file>svg/small/assembly.svg</file>
         <file>svg/small/base-views.svg</file>
@@ -320,7 +331,9 @@
         <file>svg/validate.svg</file>
         <file>svg/replace-component.svg</file>
         <file>svg/open-part.svg</file>
+        <file>svg/replace-face.svg</file>
         <file>svg/return-to-assembly.svg</file>
+        <file>svg/ruled-surface.svg</file>
         <file>svg/update-parts.svg</file>
         <file>svg/vertical.svg</file>
         <file>svg/view-representation.svg</file>
@@ -329,6 +342,7 @@
         <file>svg/work-axis.svg</file>
         <file>svg/work-plane.svg</file>
         <file>svg/work-point.svg</file>
+        <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>
         <file>svg/zoom.svg</file>
     </qresource>

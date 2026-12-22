@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "animation_player.hpp"
+#include "picked_file.hpp"
 #include "theme.hpp"
 #include "value_box.hpp"
 
@@ -350,7 +351,7 @@ void DesktopWorkspace::OnShowAnimation() {
         QString chosen;
         const QString folder = documentPath_.isEmpty() ? QString() : QFileInfo(documentPath_).path() + QLatin1Char('/');
         QString file = QFileDialog::getSaveFileName(&dialog, tr("Save Video"), folder + tr("Animation") + QStringLiteral(".avi"),
-                                                    videos + QStringLiteral(";;") + pictures, &chosen);
+                                                    kCoreCanOpenPickedFiles ? videos + QStringLiteral(";;") + pictures : videos, &chosen);
         if (file.isEmpty()) {
             return;
         }
@@ -364,11 +365,17 @@ void DesktopWorkspace::OnShowAnimation() {
         progress.setWindowTitle(tr("Save Video"));
         progress.setWindowModality(Qt::WindowModal);
         progress.setAutoReset(false);
-        const QString wrong = player.Save(file, pixels.width(), pixels.height(), kFramesPerSecond, [&](int done, int all) {
-            progress.setMaximum(all);
-            progress.setValue(done); // This also lets the window answer.
-            return !progress.wasCanceled();
+        const auto saved = WritePickedFile(file, [&](const std::filesystem::path& path) {
+            const QString problem = player.Save(QString::fromStdU16String(path.u16string()), pixels.width(), pixels.height(), kFramesPerSecond, [&](int done, int all) {
+                progress.setMaximum(all);
+                progress.setValue(done); // This also lets the window answer.
+                return !progress.wasCanceled();
+            });
+            // Nothing was written after a cancel either, so there is nothing to copy to the picked file.
+            return problem.isEmpty() && !progress.wasCanceled() ? kernel::Result<bool>::Success(true)
+                                                                : kernel::Result<bool>::Failure(problem.toStdString());
         });
+        const QString wrong = QString::fromStdString(saved.error);
         const bool canceled = progress.wasCanceled();
         progress.reset();
         say(!wrong.isEmpty() ? wrong : canceled ? tr("Nothing was saved.") : tr("Saved %1").arg(QFileInfo(file).fileName()), !wrong.isEmpty());

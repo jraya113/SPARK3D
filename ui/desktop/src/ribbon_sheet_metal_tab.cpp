@@ -1,7 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "file_path.hpp"
 #include "flat_pattern_window.hpp"
+#include "picked_file.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
@@ -80,7 +80,9 @@ void DesktopWorkspace::SaveFlatPattern(const sheetmetal::FlatPattern& pattern) {
     if (file.isEmpty()) {
         return;
     }
-    ReportFile(sheetmetal::SheetMetalEngine::ExportFlatPatternDxf(pattern, ToPath(file)),
+    ReportFile(WritePickedFile(file, [&](const std::filesystem::path& path) {
+                   return sheetmetal::SheetMetalEngine::ExportFlatPatternDxf(pattern, path);
+               }),
                tr("Exported the %1 × %2 mm flat pattern: %3")
                    .arg(pattern.lengthMm, 0, 'f', 2)
                    .arg(pattern.widthMm, 0, 'f', 2)

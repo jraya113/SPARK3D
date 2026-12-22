@@ -110,6 +110,35 @@ TEST_F(DesktopFilesTest, MeshWithAGapStaysAMeshAndSaysWhy) {
     EXPECT_NE(Error().find("gap"), std::string::npos) << Error();
 }
 
+TEST_F(DesktopFilesTest, SmallGapsAreClosedAndCounted) {
+    // The triangle 0 2 3 of the box with a small triangle cut out of it
+    const QByteArray sides = "f 1 3 10\nf 1 10 9\nf 3 4 11\nf 3 11 10\nf 4 1 9\nf 4 9 11\n"
+                             "f 1 4 2\nf 5 6 8\nf 5 8 7\nf 1 2 6\nf 1 6 5\nf 3 7 8\nf 3 8 4\n"
+                             "f 1 5 7\nf 1 7 3\nf 2 4 8\nf 2 8 6\n";
+    const QByteArray corners = "v 0 0 0\nv 10 0 0\nv 0 20 0\nv 10 20 0\nv 0 0 30\nv 10 0 30\nv 0 20 30\nv 10 20 30\n"
+                               "v 3 12 0\nv 3 14 0\nv 4 14 0\n";
+    QFile file(folder.filePath(QStringLiteral("scan.obj")));
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write(corners + sides);
+    file.close();
+    QString said;
+    QObject::connect(&workspace, &spark3d::ui::desktop::DesktopWorkspace::StatusMessage, &workspace,
+                     [&said](const QString& text) { said = text; });
+    Import(file.fileName(), {});
+    ASSERT_EQ(session.ListBodies().size(), 1u) << Error();
+    EXPECT_FALSE(IsMesh(LastBody())) << Error();
+    EXPECT_NEAR(Volume(LastBody()), 6000.0, 1.0e-6);
+    EXPECT_TRUE(said.contains(QStringLiteral("Gaps closed: 1."))) << said.toStdString();
+
+    Run("edit.undo");
+    Import(file.fileName(), {{"result", 1}});
+    ASSERT_TRUE(IsMesh(LastBody()));
+    said.clear();
+    Click(QStringLiteral("meshToSolidButton"));
+    EXPECT_FALSE(IsMesh(LastBody())) << Error();
+    EXPECT_TRUE(said.contains(QStringLiteral("Gaps closed: 1."))) << said.toStdString();
+}
+
 TEST_F(DesktopFilesTest, CanceledImportChangesNothing) {
     AddBox(5, 5, 5);
     const auto cancel = [](QDialog& dialog) { dialog.reject(); };

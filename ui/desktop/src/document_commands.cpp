@@ -1,8 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "drawing_canvas.hpp"
-#include "file_path.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "render_page.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -279,6 +279,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.rib", &DesktopWorkspace::OnRib},
         {"model.delete_heal", &DesktopWorkspace::OnDeleteFaceHeal},
         {"model.find_features", &DesktopWorkspace::OnFindFeatures},
+        {"model.edit_form", &DesktopWorkspace::OnEditForm},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
         {"asm.update", &DesktopWorkspace::OnUpdateComponents},

@@ -64,12 +64,12 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::BoundaryPatch, "A surface inside a loop of edges", "body edges face"},
     TypeText{FeatureType::LoftSurface, "A surface between two circles", "origin"},
     TypeText{FeatureType::ExtendSurface, "Makes a surface larger", "body face"},
-    TypeText{FeatureType::TrimSurface, "Cuts a surface with another body", "body toolBody"},
+    TypeText{FeatureType::TrimSurface, "Cuts a surface with another body, a plane, a work plane, a flat face or a sketch", "body toolBody toolFace reference"},
     TypeText{FeatureType::StitchSurfaces, "Joins surfaces to one body", "toolBodies"},
-    TypeText{FeatureType::ThickenFace, "Makes a solid from a face", "body face"},
+    TypeText{FeatureType::ThickenFace, "Makes a solid from a face, or from faces that hang together", "body face faces"},
     TypeText{FeatureType::ImportedBody, "A body from another program. It cannot be added here", ""},
     TypeText{FeatureType::Sketch, "A flat sketch on a standard plane, a work plane or a flat face. Draw it with shapes", "body face reference shapes geometry"},
-    TypeText{FeatureType::ExtrudeSketch, "Extrudes a sketch. With a body, it joins, cuts or intersects that body", "sketch body operation toolBody toolFace"},
+    TypeText{FeatureType::ExtrudeSketch, "Extrudes a sketch. With a body, it joins, cuts or intersects that body. With surface, the lines alone make a body without thickness", "sketch body operation toolBody toolFace"},
     TypeText{FeatureType::RevolveSketch, "Turns a sketch around one of its axes or lines", "sketch body operation"},
     TypeText{FeatureType::SweepSketch, "Moves a sketch along a path: the sketch in references, or edges of toolBody", "sketch references toolBody edges body operation"},
     TypeText{FeatureType::LoftSketch, "A smooth body through the sketches in references, in order. The field sketch can hold a center line", "references sketch body operation"},
@@ -87,7 +87,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Shaft, "A shaft of round sections, count of them in use, on a face or at the origin point", "body face at origin"},
     TypeText{FeatureType::Spring, "A spring, on a face or at the origin point", "body face at origin"},
     TypeText{FeatureType::Bearing, "A standard bearing for the bore, on a face or at the origin point", "body face at origin"},
-    TypeText{FeatureType::BoltedJoint, "Bolts through bodies, with holes, nuts and washers. They stand on the points or circles of a sketch, or at one place", "body toolBodies face at sketch"},
+    TypeText{FeatureType::BoltedJoint, "Bolts through bodies, with holes, nuts and washers. They stand on the points or circles of a sketch, or at one place. diameter is in mm, for inch sizes too: 6.35 is 1/4-20 UNC. For those, the grades stand for SAE 5, SAE 8 and ASTM A574", "body toolBodies face at sketch"},
     TypeText{FeatureType::Frame, "Steel sections along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the section from 0", "references toolBody edges"},
     TypeText{FeatureType::TrimMember, "Ends a member of a frame at a face of another body, or fits it around that body", "body toolBody toolFace"},
     TypeText{FeatureType::EndCap, "Closes the flat ends of a member with plates", "body faces"},
@@ -106,8 +106,13 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SheetMetalPunch, "Punches a hole or a dimple into a flat face of a sheet, at each loose point of a sketch", "body face sketch"},
     TypeText{FeatureType::SheetMetalRoll, "Turns an open sketch of lines and arcs around an axis into a sheet", "sketch"},
     TypeText{FeatureType::SheetMetalLoft, "A folded duct between two closed sketches on parallel planes, given in references", "references"},
+    TypeText{FeatureType::Freeform, "A smooth body that a cage of points pulls into shape", "cage"},
+    TypeText{FeatureType::OffsetSurface, "A surface at a distance from faces that hang together. A distance of 0 copies them", "body faces"},
+    TypeText{FeatureType::RuledSurface, "A surface that starts at edges of a body and runs straight from there", "body edges"},
+    TypeText{FeatureType::ExtendEdges, "Makes a surface larger at some of its open edges", "body edges"},
+    TypeText{FeatureType::ReplaceFace, "Moves a flat face of a solid to a surface and gives it that shape", "body face toolBody"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalLoft) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ReplaceFace) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -194,6 +199,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
         case FeatureType::SheetMetalHem: return {"Single", "Teardrop", "Rolled", "Double"};
         case FeatureType::SheetMetalPunch: return {"Round", "Rectangle", "Slot", "Dimple"};
+        case FeatureType::RuledSurface: return {"Normal", "Tangent", "AlongAxis"};
         case FeatureType::SheetMetalCorner: return {"Miter", "FirstOverSecond", "SecondOverFirst"};
         default: break;
         }
@@ -202,11 +208,11 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 22> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 24> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
-                                                        param::kSymmetric, param::kOtherSide};
+                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 
@@ -529,6 +535,9 @@ json FeatureToJson(const FeatureNode& f, bool withGeometry) {
     if (withGeometry && f.sketch) {
         j["geometry"] = json::parse(SerializeSketch(*f.sketch));
     }
+    if (withGeometry && f.cage) {
+        j["cage"] = json::parse(SerializeCage(*f.cage));
+    }
     if (f.suppressed) {
         j["suppressed"] = true;
     }
@@ -627,6 +636,12 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
                 throw ApiError(sketch.error);
             }
             f.sketch = std::make_shared<const SketchData>(std::move(sketch.value));
+        } else if (key == "cage" && f.type == FeatureType::Freeform) {
+            auto cage = ParseCage(value.dump());
+            if (!cage) {
+                throw ApiError(cage.error);
+            }
+            f.cage = std::make_shared<const freeform::Cage>(std::move(cage.value));
         } else if (IsKnownParameter(f.type, key)) {
             SetParameterIn(f, key, value, session);
         } else {

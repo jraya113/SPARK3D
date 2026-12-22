@@ -284,13 +284,23 @@ TEST(MoldSplitTest, SphereWithSlantedPull) {
 }
 
 TEST(MoldSplitTest, CylinderOnItsSide) {
-    const Mold mold = Split(Cylinder(10, 50, {{0, 0, 0}, {1, 0, 0}}), {}, 5.0e-4);
-    EXPECT_FALSE(mold.halves.flat);
+    const Mold mold = Split(Cylinder(10, 50, {{0, 0, 3}, {1, 0, 0}}), {});
+    EXPECT_TRUE(mold.halves.flat);
     ASSERT_EQ(mold.halves.partingLines.size(), 1U);
-    // Along the sides at the height of the axis, and around the lower half of both ends.
+    // Straight through the axis: along both sides and across the two flat ends.
     const auto [low, high] = HeightRange(mold.halves.partingLines[0]);
-    EXPECT_NEAR(low, -10.0, 0.05); // The line is a row of points, which need not hit the lowest spot
-    EXPECT_NEAR(high, 0.0, 1.0e-9);
+    EXPECT_NEAR(low, 3.0, 1.0e-9);
+    EXPECT_NEAR(high, 3.0, 1.0e-9);
+    EXPECT_EQ(mold.halves.partingLines[0].size(), 5U);
+    EXPECT_NEAR(mold.cavity, mold.core, 1.0e-3);
+    EXPECT_NEAR(mold.cavity, 110.0 * 80.0 * 40.0 - 0.5 * kPi * 100.0 * 50.0, 1.0e-3);
+
+    // The same with the other half forming the walls: no wall is left whole to choose for.
+    MoldSpec spec;
+    spec.wallsToCore = true;
+    const Mold other = Split(Cylinder(10, 50, {{0, 0, 3}, {1, 0, 0}}), spec);
+    EXPECT_TRUE(other.halves.flat);
+    EXPECT_NEAR(other.cavity, other.core, 1.0e-3);
 
     // Upright it is a plain flat split.
     const Mold upright = Split(Cylinder(10, 50, {{0, 0, 0}, {0, 0, 1}}), {});
@@ -298,9 +308,83 @@ TEST(MoldSplitTest, CylinderOnItsSide) {
 }
 
 TEST(MoldSplitTest, ConeOnItsSide) {
-    const Mold mold = Split(Made(KernelAdapter::MakeCone(10, 4, 30, {{0, 0, 0}, {1, 0, 0}})), {}, 5.0e-4);
+    const Mold mold = Split(Made(KernelAdapter::MakeCone(10, 4, 30, {{0, 0, 0}, {1, 0, 0}})), {});
+    EXPECT_TRUE(mold.halves.flat);
+    ASSERT_EQ(mold.halves.partingLines.size(), 1U);
+    const auto [low, high] = HeightRange(mold.halves.partingLines[0]);
+    EXPECT_NEAR(low, 0.0, 1.0e-9);
+    EXPECT_NEAR(high, 0.0, 1.0e-9);
+    EXPECT_NEAR(mold.cavity, mold.core, 1.0e-3);
+}
+
+TEST(MoldSplitTest, TubeOnItsSideIsAnUndercut) {
+    // Nothing can form the bore across the pull.
+    const Shape tube = Cut(Cylinder(10, 50, {{0, 0, 0}, {1, 0, 0}}), Cylinder(6, 60, {{-5, 0, 0}, {1, 0, 0}}));
+    ExpectFailure(tube, {}, "undercut");
+    // Along the bore it parts at one end, with the bore shut off.
+    MoldSpec spec;
+    spec.pull = {1, 0, 0};
+    const Mold mold = Split(tube, spec);
+    EXPECT_TRUE(mold.halves.flat);
+    EXPECT_EQ(mold.halves.partingLines.size(), 2U);
+}
+
+TEST(MoldSplitTest, SlotShapedBarOnItsSide) {
+    // Flat above and below, round at both sides. Its ends come in three pieces each, in one plane.
+    const Shape bar = Fuse(Fuse(Box(60, 20, 10, {0, 0, -5}), Cylinder(5, 60, {{0, 0, 0}, {1, 0, 0}})),
+                           Cylinder(5, 60, {{0, 20, 0}, {1, 0, 0}}));
+    for (const bool wallsToCore : {false, true}) {
+        MoldSpec spec;
+        spec.wallsToCore = wallsToCore;
+        const Mold mold = Split(bar, spec);
+        EXPECT_TRUE(mold.halves.flat);
+        ASSERT_EQ(mold.halves.partingLines.size(), 1U);
+        const auto [low, high] = HeightRange(mold.halves.partingLines[0]);
+        EXPECT_NEAR(low, 0.0, 1.0e-9);
+        EXPECT_NEAR(high, 0.0, 1.0e-9);
+        EXPECT_NEAR(mold.cavity, mold.core, 1.0e-3);
+    }
+
+    // Standing on a round side it has no silhouette on its ends, which stay whole.
+    const Mold upright = Split(Made(RotateShape(bar, {{}, {1, 0, 0}}, 90.0)), {}, 5.0e-4);
+    EXPECT_FALSE(upright.halves.flat);
+    EXPECT_GT(upright.cavity, upright.core + 1000.0);
+}
+
+TEST(MoldSplitTest, BarOutOfTheSideOfABlock) {
+    // The free end of the bar is divided at the height of its axis. The wall it stands out of is cut
+    // at that height too, so the parting line steps up from the foot of the block to the bar.
+    const Shape part = Fuse(Box(30, 30, 30), Cylinder(5, 40, {{20, 15, 15}, {1, 0, 0}}));
+    const Mold mold = Split(part, {});
     EXPECT_FALSE(mold.halves.flat);
-    EXPECT_EQ(mold.halves.partingLines.size(), 1U);
+    ASSERT_EQ(mold.halves.partingLines.size(), 1U);
+    const auto [low, high] = HeightRange(mold.halves.partingLines[0]);
+    EXPECT_NEAR(low, 0.0, 1.0e-9);
+    EXPECT_NEAR(high, 15.0, 1.0e-9);
+    // Under the bar and in front of that wall the core stands up to the axis.
+    EXPECT_GT(mold.core, 120.0 * 90.0 * 30.0 + 60000.0);
+    EXPECT_LT(mold.core, 120.0 * 90.0 * 30.0 + 60.0 * 90.0 * 15.0);
+
+    // The walls that are not cut still follow the setting: here the line runs around the top.
+    MoldSpec spec;
+    spec.wallsToCore = true;
+    const Mold other = Split(part, spec);
+    EXPECT_FALSE(other.halves.flat);
+    const auto [lowOther, highOther] = HeightRange(other.halves.partingLines[0]);
+    EXPECT_NEAR(lowOther, 15.0, 1.0e-9);
+    EXPECT_NEAR(highOther, 30.0, 1.0e-9);
+    EXPECT_NEAR(other.cavity, mold.core, 1.0e-3); // The same mold upside down: the bar sits in the middle
+}
+
+TEST(MoldSplitTest, HalfRoundHandle) {
+    // Half a ring, lying flat: its two round ends are divided at the height of the middle.
+    const Shape ring = Made(KernelAdapter::MakeTorus(20, 4, {{0, 0, 0}, {0, 0, 1}}));
+    const Shape handle = Made(KernelAdapter::Boolean(ring, Box(60, 30, 20, {-30, 0, -10}), BooleanOp::Common));
+    const Mold mold = Split(handle, {});
+    EXPECT_TRUE(mold.halves.flat);
+    ASSERT_EQ(mold.halves.partingLines.size(), 1U);
+    EXPECT_NEAR(HeightRange(mold.halves.partingLines[0]).first, 0.0, 1.0e-6);
+    EXPECT_NEAR(mold.cavity, mold.core, 1.0e-3);
 }
 
 TEST(MoldSplitTest, RingLyingFlat) {
@@ -386,9 +470,14 @@ TEST(MoldSplitTest, BarrelWithFreeFormSkin) {
         sections.push_back(Made(KernelAdapter::MakeCircleFace(radii[i], across)));
     }
     const Shape barrel = Made(KernelAdapter::Loft(sections));
-    const Mold mold = Split(barrel, {}, 5.0e-4);
-    EXPECT_FALSE(mold.halves.flat);
-    EXPECT_EQ(mold.halves.partingLines.size(), 1U);
+    const Mold mold = Split(barrel, {});
+    // Its silhouette lies at the height of the axis, and its flat ends are divided there.
+    EXPECT_TRUE(mold.halves.flat);
+    ASSERT_EQ(mold.halves.partingLines.size(), 1U);
+    const auto [low, high] = HeightRange(mold.halves.partingLines[0]);
+    EXPECT_NEAR(low, 0.0, 1.0e-5);
+    EXPECT_NEAR(high, 0.0, 1.0e-5);
+    EXPECT_NEAR(mold.cavity, mold.core, 1.0);
 }
 
 TEST(MoldSplitTest, PullAlongX) {

@@ -381,6 +381,16 @@ TEST_F(ModelSceneTest, PaintingIsReplacedAndRemoved) {
     painting.colors.clear(); // Not a color for every triangle
     scene_.SetPainting(painting);
     EXPECT_FALSE(scene_.HasPainting());
+    painting.stripes = 10; // Stripes need normals.
+    scene_.SetPainting(painting);
+    EXPECT_FALSE(scene_.HasPainting());
+    painting.normals.assign(3, {0, 0, 1});
+    scene_.SetPainting(painting);
+    EXPECT_TRUE(scene_.HasPainting());
+    painting.stripes = 0;
+    painting.pointColors = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}};
+    scene_.SetPainting(painting);
+    EXPECT_TRUE(scene_.HasPainting());
 }
 
 TEST_F(ModelSceneTest, FollowsEverySelectedItemThroughAnEdit) {
@@ -554,6 +564,21 @@ TEST_F(ModelSceneTest, ResultsThatDoNotFitTogetherAreNotShown) {
     surface = Triangle();
     surface.triangles.push_back({0, 1, 3});
     EXPECT_FALSE(study.ShowResult(surface));
+}
+
+TEST_F(ModelSceneTest, FlowLinesNeedNoSurface) {
+    viewport::StudyScene study(renderer_);
+    viewport::ResultSurface surface;
+    surface.lines = {{{{0, 0, 0}, {0, 0, 40}, {0, 30, 70}}, {1.0, 2.0, 3.0}}};
+    surface.high = 3.0;
+    ASSERT_TRUE(study.ShowResult(surface));
+    EXPECT_TRUE(study.HasResult());
+    double bounds[6];
+    renderer_->ComputeVisiblePropBounds(bounds);
+    EXPECT_NEAR(bounds[5], 70.0, 1.0);
+    surface.lines.front().values.pop_back();
+    EXPECT_FALSE(study.ShowResult(surface));
+    EXPECT_FALSE(study.HasResult());
 }
 
 TEST_F(ModelSceneTest, SymbolsCannotBePickedAndAreReplaced) {

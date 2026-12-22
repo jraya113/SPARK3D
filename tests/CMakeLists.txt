@@ -5,9 +5,13 @@ add_executable(spark3d_core_tests
     constraint_solver_tests.cpp
     document_file_tests.cpp
     feature_history_tests.cpp
+    freeform_tests.cpp
     modeling_features_tests.cpp
     sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
+    surface_features_tests.cpp
+    surface_samples_tests.cpp
+    surface_history_tests.cpp
     body_features_tests.cpp
     compare_tests.cpp
     measure_tests.cpp
@@ -27,6 +31,7 @@ target_link_libraries(spark3d_core_tests
         spark3d_compile_options
         spark3d::kernel
         spark3d::assembly
+        spark3d::freeform
         spark3d::document
         GTest::gtest
         GTest::gtest_main
@@ -555,12 +560,14 @@ if(TARGET spark3d::ui_desktop)
         desktop_interface_tests.cpp
         desktop_material_tests.cpp
         desktop_sheet_metal_tests.cpp
+        desktop_surface_tests.cpp
         desktop_library_tests.cpp
         desktop_mold_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp
         desktop_workspace_tests.cpp
+        picked_file_tests.cpp
     )
     target_link_libraries(spark3d_desktop_workspace_tests
         PRIVATE
@@ -572,7 +579,8 @@ if(TARGET spark3d::ui_desktop)
             Qt6::Network
             Qt6::Test
     )
-    # For the canvases of sketches and drawings, which the desktop library keeps to itself.
+    # For the canvases of sketches and drawings, and the file helpers, which the desktop library
+    # keeps to itself.
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)
@@ -645,6 +653,7 @@ gtest_discover_tests(spark3d_study_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::simulation_run)
     add_executable(spark3d_simulation_tests
+        flow_tests.cpp
         simulation_tests.cpp
     )
     target_link_libraries(spark3d_simulation_tests
@@ -654,7 +663,7 @@ if(TARGET spark3d::simulation_run)
             GTest::gtest
             GTest::gtest_main
     )
-    # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
+    # Lets the tests find the solvers that scripts/setup_tools.ps1 installed.
     gtest_discover_tests(spark3d_simulation_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
     )
@@ -674,7 +683,7 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postp
             GTest::gtest
             GTest::gtest_main
     )
-    # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
+    # Lets the tests find the solvers that scripts/setup_tools.ps1 installed.
     gtest_discover_tests(spark3d_cae_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
     )

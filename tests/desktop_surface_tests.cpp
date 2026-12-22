@@ -1,0 +1,154 @@
+// The panels of the surface commands.
+#include "desktop_test_fixture.hpp"
+#include "sketch_model_fixture.hpp"
+
+namespace {
+
+using spark3d::document::StandardPlane;
+using spark3d::tests::Drawing;
+namespace param = spark3d::document::param;
+
+class DesktopSurfaceTest : public DesktopWorkspaceTest {
+protected:
+    /// Adds a sketch and makes it the one that the next command offers, as if it was just drawn.
+    std::string AddSketch(const Drawing& drawing, StandardPlane plane = StandardPlane::XY, double offset = 0.0) {
+        FeatureNode f;
+        f.type = FeatureType::Sketch;
+        f.sketch = std::make_shared<const spark3d::document::SketchData>(drawing.Data());
+        f.parameters = {{param::kPlane, static_cast<double>(plane)}, {param::kOffset, offset}};
+        const auto result = session.AddFeature(f);
+        EXPECT_TRUE(result.ok) << result.error;
+        workspace.RefreshFromDocument();
+        return result.affectedFeatureIds.at(0);
+    }
+    /// A flat surface over the ground: X from -width to 0, Y from 0 to length.
+    std::string AddPlate(double width, double length) {
+        AddSketch(Drawing().Chain({{0, 0}, {width, 0}}, false), StandardPlane::XZ);
+        ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", length}});
+        EXPECT_TRUE(Error().empty()) << Error();
+        return LastBody();
+    }
+    double Area(const std::string& body) const {
+        return KernelAdapter::ComputeSurfaceArea(session.GetBodyShape(body).value).value;
+    }
+    bool IsSolid(const std::string& body) const { return session.ValidateBody(body).solidCount > 0; }
+};
+
+TEST_F(DesktopSurfaceTest, AnOpenSketchBecomesASurface) {
+    AddSketch(Drawing().Chain({{10, 0}, {10, 30}, {25, 30}}, false));
+    ClickAndUse(QStringLiteral("extrudeButton"), [&](QDialog& panel) {
+        const auto* result = panel.findChild<QComboBox*>(QStringLiteral("operation"));
+        EXPECT_EQ(result->currentIndex(), result->count() - 1) << "open lines can only make a surface";
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("taper"))->isHidden());
+        Accept(panel, {{"distance", 20}, {"side", 2}});
+    });
+    ExpectAdded(FeatureType::ExtrudeSketch, 2);
+    EXPECT_NEAR(Area(LastBody()), 900.0, 1.0e-3);
+    ClickAndAccept(QStringLiteral("revolveButton"));
+    ExpectAdded(FeatureType::RevolveSketch, 3);
+    EXPECT_FALSE(IsSolid(LastBody()));
+
+    AddSketch(Drawing().Rect({100, 0}, {120, 20}));
+    ClickAndUse(QStringLiteral("extrudeButton"), [&](QDialog& panel) {
+        auto* result = panel.findChild<QComboBox*>(QStringLiteral("operation"));
+        EXPECT_EQ(result->currentIndex(), 0) << "a closed sketch still makes a solid";
+        Accept(panel, {{"distance", 10}, {"operation", result->count() - 1.0}});
+    });
+    ExpectAdded(FeatureType::ExtrudeSketch, 5);
+    EXPECT_NEAR(Area(LastBody()), 800.0, 1.0e-3) << "a tube without ends";
+}
+
+TEST_F(DesktopSurfaceTest, OpenSketchesCanBeLofted) {
+    AddSketch(Drawing().Chain({{0, 0}, {40, 0}}, false));
+    AddSketch(Drawing().Chain({{0, 0}, {40, 0}}, false), StandardPlane::XY, 30);
+    ClickAndAccept(QStringLiteral("loftButton"));
+    ExpectAdded(FeatureType::LoftSketch, 3);
+    EXPECT_NEAR(Area(LastBody()), 1200.0, 1.0e-2);
+}
+
+TEST_F(DesktopSurfaceTest, ASurfaceIsExtendedTrimmedAndThickened) {
+    const auto plate = AddPlate(50, 30);
+    EXPECT_NEAR(Area(plate), 1500.0, 1.0e-3);
+    Select(EdgeAt(plate, {0, 15, 0}));
+    ClickAndAccept(QStringLiteral("extendButton"), {{"distance", 10}});
+    ExpectAdded(FeatureType::ExtendEdges, 3);
+    EXPECT_NEAR(Area(plate), 1800.0, 1.0e-3);
+
+    AddSketch(Drawing().Circle({-20, 15}, 5));
+    ClickAndAccept(QStringLiteral("trimButton"), {{"plane", 4}, {"flipped", 1}}); // After the planes and the first sketch
+    ExpectAdded(FeatureType::TrimSurface, 5);
+    EXPECT_NEAR(Area(plate), 25 * kPi, 1.0e-3) << "the part inside the circle";
+    ASSERT_TRUE(session.Undo().ok);
+    workspace.RefreshFromDocument();
+    ClickAndAccept(QStringLiteral("trimButton"), {{"plane", 4}});
+    ExpectAdded(FeatureType::TrimSurface, 5);
+    EXPECT_NEAR(Area(plate), 1800.0 - 25 * kPi, 1.0e-3);
+
+    Select(plate); // The whole surface
+    ClickAndAccept(QStringLiteral("thickenButton"), {{"thickness", 2}, {"symmetric", 1}});
+    ExpectAdded(FeatureType::ThickenFace, 6);
+    EXPECT_NEAR(Volume(LastBody()), 2 * (1800.0 - 25 * kPi), 0.01);
+}
+
+TEST_F(DesktopSurfaceTest, ABodyCutsASurface) {
+    const auto plate = AddPlate(50, 30);
+    AddBox(20, 60, 20, {-30, -10, -10});
+    Select(plate);
+    ClickAndAccept(QStringLiteral("trimButton"), {{"flipped", 1}});
+    ExpectAdded(FeatureType::TrimSurface, 4);
+    EXPECT_NEAR(Area(plate), 600.0, 1.0e-3) << "what lies inside the box";
+}
+
+TEST_F(DesktopSurfaceTest, FacesAndEdgesOfASolidGiveSurfaces) {
+    const auto box = AddBox(40, 30, 20);
+    Select(Face(box, up));
+    Select(Face(box, {1, 0, 0}), true);
+    ClickAndAccept(QStringLiteral("offsetSurfaceButton"), {{"distance", 0}});
+    ExpectAdded(FeatureType::OffsetSurface, 2);
+    EXPECT_NEAR(Area(LastBody()), 1200.0 + 600.0, 1.0e-3);
+
+    Select(EdgeAt(box, {20, 0, 20}));
+    ClickAndUse(QStringLiteral("ruledSurfaceButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QComboBox*>(QStringLiteral("axis"))->isHidden());
+        Accept(panel, {{"kind", 2}, {"axis", 2}, {"length", 10}});
+    });
+    ExpectAdded(FeatureType::RuledSurface, 3);
+    EXPECT_NEAR(Area(LastBody()), 400.0, 1.0e-3);
+
+    Select(EdgeAt(box, {20, 0, 20}));
+    for (const Vec3& middle : {Vec3{20, 30, 20}, Vec3{0, 15, 20}, Vec3{40, 15, 20}}) {
+        Select(EdgeAt(box, middle), true);
+    }
+    ClickAndAccept(QStringLiteral("patchButton"));
+    ExpectAdded(FeatureType::BoundaryPatch, 4);
+    EXPECT_NEAR(Area(LastBody()), 1200.0, 1.0e-3);
+}
+
+TEST_F(DesktopSurfaceTest, AFaceTakesTheShapeOfASurface) {
+    const auto box = AddBox(40, 30, 20, {0, 0, 0});
+    AddSketch(Drawing().Chain({{10, 25}, {-20, 35}, {-50, 25}}, false), StandardPlane::XZ, -10);
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 60}});
+    ExpectAdded(FeatureType::ExtrudeSketch, 3);
+    Select(Face(box, up));
+    ClickAndAccept(QStringLiteral("replaceFaceButton")); // The only surface is chosen already.
+    ExpectAdded(FeatureType::ReplaceFace, 4);
+    EXPECT_NEAR(Volume(box), 40 * 30 * (25 + 10.0 / 3 + 35) / 2, 0.01);
+}
+
+TEST_F(DesktopSurfaceTest, SurfaceFeaturesCanBeEdited) {
+    const auto plate = AddPlate(50, 30);
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        const auto* result = panel->findChild<QComboBox*>(QStringLiteral("operation"));
+        EXPECT_EQ(result->currentIndex(), result->count() - 1);
+        Accept(*panel, {{"distance", 40}});
+    });
+    auto* row = Row("Extrude1");
+    ASSERT_NE(row, nullptr);
+    emit row->treeWidget()->itemDoubleClicked(row, 0);
+    EXPECT_NEAR(Area(plate), 2000.0, 1.0e-3) << Error();
+    EXPECT_FALSE(IsSolid(plate));
+}
+
+} // namespace

@@ -1,8 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "file_path.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "render_settings.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
@@ -172,7 +172,8 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     if (!sheet.isEmpty()) {
         state.properties[kSheet] = sheet.toStdString();
     }
-    const auto saved = document::SaveDocument(state, ToPath(file));
+    const auto saved = WritePickedFile(
+        file, [&state](const std::filesystem::path& path) { return document::SaveDocument(state, path); });
     if (!saved) {
         const QString reason = QString::fromStdString(saved.error);
         Refuse(reason);
@@ -211,19 +212,24 @@ void DesktopWorkspace::OnOpen() {
 
 bool DesktopWorkspace::OpenFile(const QString& file) {
     const QFileInfo info(file);
-    const bool isOwn = info.suffix().compare(QStringLiteral("spark3d"), Qt::CaseInsensitive) == 0;
+    const PickedFile picked(file);
+    const QString& path = picked.ReadablePath();
+    // Android's file addresses have no extension, but the copy is named like the file.
+    const bool isOwn = path.endsWith(QStringLiteral(".spark3d"), Qt::CaseInsensitive);
     kernel::Result<document::DocumentState> state;
     QString note;
+    QString repairs;
     std::optional<electronics::Device> device;
     if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        state = document::LoadDocument(ToPath(file), &components_);
+        state = document::LoadDocument(ToPath(path), &components_);
     } else {
-        auto parts = ImportFile(file);
+        auto parts = ImportFile(path);
         if (parts && parts.value.features.empty()) {
             return false; // The user changed their mind.
         }
         note = parts.value.note;
+        repairs = parts.value.repairs;
         device = std::move(parts.value.device);
         state = parts ? kernel::Result<document::DocumentState>::Success(DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
@@ -306,7 +312,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     } else if (!note.isEmpty()) {
         Refuse(note);
     } else {
-        emit StatusMessage(tr("Opened %1").arg(file));
+        emit StatusMessage(repairs.isEmpty() ? tr("Opened %1").arg(file) : tr("Opened %1.").arg(file) + repairs);
         if (!sheetPath_.isEmpty()) {
             UpdateFromSheet();
         }

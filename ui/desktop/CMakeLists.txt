@@ -30,6 +30,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_generated.cpp
     src/feature_form_routes.cpp
     src/feature_form_types.cpp
+    src/form_commands.cpp
     src/flat_pattern_window.cpp
     src/sheet_metal_forms.cpp
     src/file_path.hpp
@@ -38,6 +39,7 @@ add_library(spark3d_ui_desktop STATIC
     src/library_commands.cpp
     src/marking_menu_widget.cpp
     src/mold_checks.cpp
+    src/surface_analysis.cpp
     src/feature_form_mold.cpp
     src/material_catalog.cpp
     src/material_catalog.hpp
@@ -53,6 +55,8 @@ add_library(spark3d_ui_desktop STATIC
     src/parameter_sheet_commands.cpp
     src/parameter_table.cpp
     src/parameter_dialog.hpp
+    src/picked_file.cpp
+    src/picked_file.hpp
     src/ribbon_assemble_tab.cpp
     src/rules_window.cpp
     src/ribbon_builder.cpp
@@ -74,6 +78,7 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_sketch_tab.cpp
     src/settings.hpp
     src/surface_commands.cpp
+    src/surface_forms.cpp
     src/ribbon_view_tab.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp

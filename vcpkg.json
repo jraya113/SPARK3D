@@ -14,7 +14,7 @@
     },
     {
       "name": "vtk",
-      "platform": "!android",
+      "platform": "!(android | ios)",
       "features": [
         "opengl",
         "qt"
@@ -22,7 +22,7 @@
     },
     {
       "name": "vtk",
-      "platform": "android",
+      "platform": "android | ios",
       "default-features": false,
       "features": [
         "opengl",
@@ -31,15 +31,15 @@
     },
     {
       "name": "qtsvg",
-      "platform": "!android"
+      "platform": "!(android | ios)"
     },
     {
       "name": "qtwebsockets",
-      "platform": "!android"
+      "platform": "!(android | ios)"
     },
     {
       "name": "qtmultimedia",
-      "platform": "!android",
+      "platform": "!(android | ios)",
       "default-features": false,
       "features": [
         "widgets",
@@ -51,22 +51,22 @@
     },
     {
       "name": "qtkeychain-qt6",
-      "platform": "!android"
+      "platform": "!(android | ios)"
     },
     {
       "name": "gmsh",
-      "platform": "!android",
+      "platform": "!(android | ios)",
       "features": [
         "occ"
       ]
     },
     {
       "name": "jsbsim",
-      "platform": "!android"
+      "platform": "!(android | ios)"
     },
     {
       "name": "flow5",
-      "platform": "!android"
+      "platform": "!(android | ios)"
     },
     {
       "name": "embree",
@@ -88,19 +88,25 @@
     },
     {
       "name": "openxlsx",
-      "platform": "!android"
+      "platform": "!(android | ios)"
     },
     "libharu",
     {
       "name": "libdxfrw",
-      "platform": "!android",
+      "platform": "!(android | ios)",
       "features": [
         "dwg2dxf"
       ]
     },
     "exprtk",
     "nlohmann-json",
-    "gtest",
-    "whisper-cpp"
+    {
+      "name": "gtest",
+      "platform": "!ios"
+    },
+    {
+      "name": "whisper-cpp",
+      "platform": "!ios"
+    }
   ]
 }

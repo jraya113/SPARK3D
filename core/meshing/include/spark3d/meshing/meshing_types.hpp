@@ -1,5 +1,8 @@
 #pragma once
 
+#include "spark3d/kernel/kernel_types.hpp"
+
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -35,6 +38,8 @@ struct VolumeMeshOptions {
     double minSize = 0.0;           // Smallest edge length. 0 means a tenth of `size`
     int elementsAroundCircle = 12;  // Curved faces get at least this many. 0 turns it off
     std::vector<FaceMeshSize> faceSizes;
+    /// The largest edge length at a place, for elements that grow away from something. Optional.
+    std::function<double(const kernel::Vec3&)> sizeAt;
 };
 
 struct MeshStats {

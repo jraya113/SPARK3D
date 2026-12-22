@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "code_editor.hpp"
+#include "picked_file.hpp"
 #include "settings.hpp"
 #include "theme.hpp"
 
@@ -236,6 +237,8 @@ void DesktopWorkspace::OnShowScripts() {
             path += QStringLiteral(".js");
         }
         QSaveFile file(path);
+        // A tablet lets the app write to the picked file only, not beside it.
+        file.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
         const QByteArray text = editor->toPlainText().toUtf8();
         const bool saved = file.open(QIODevice::WriteOnly) && file.write(text) == text.size() && file.commit();
         say(saved ? tr("Saved %1").arg(QFileInfo(path).fileName()) : tr("Cannot write %1").arg(QFileInfo(path).fileName()), !saved);

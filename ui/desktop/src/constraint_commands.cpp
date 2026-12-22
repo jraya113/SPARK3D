@@ -103,6 +103,12 @@ void DesktopWorkspace::StartBodyDrag(const std::string& bodyId, const kernel::Ve
     drag_.reset();
     dragged_.clear();
     explodedDrag_.reset();
+    formDragBody_.clear();
+    if (formDrag_) {
+        formDragBody_ = bodyId;
+        formDrag_(bodyId, grabbed, true);
+        return;
+    }
     if (inSketch_ || drawingShown_ || ParameterDialog::Current()) {
         return;
     }
@@ -123,6 +129,10 @@ void DesktopWorkspace::StartBodyDrag(const std::string& bodyId, const kernel::Ve
 }
 
 void DesktopWorkspace::DragBodyTo(const kernel::Vec3& target) {
+    if (formDrag_ && !formDragBody_.empty()) {
+        formDrag_(formDragBody_, target, false);
+        return;
+    }
     if (explodedDrag_) {
         DragExploded(target);
         return;

@@ -92,6 +92,8 @@ void CommandRegistry::RegisterDefaults() {
         {"model.rib", "Rib", "rib", "", false, false, InRibbonOnly},
         {"model.coil", "Coil", "coil", "", false, false, InRibbonOnly},
         {"model.emboss", "Emboss", "emboss", "", false, false, InRibbonOnly},
+        {"model.form", "Form", "form", "", false, false, InRibbonOnly},
+        {"model.edit_form", "Edit Form", "edit-form", "", false, false, InRibbonOnly},
         {"model.combine", "Combine", "union", "", false, false, InRibbonOnly},
         {"model.split_body", "Split Body", "split-body", "", false, false, InRibbonOnly},
         {"model.find_features", "Find Features", "find-features", "", false, false, InRibbonOnly},
@@ -120,6 +122,14 @@ void CommandRegistry::RegisterDefaults() {
         {"sheet.punch", "Punch", "sheet-punch", "", false, false, InRibbonOnly},
         {"sheet.roll", "Contour Roll", "sheet-roll", "", false, false, InRibbonOnly},
         {"sheet.loft", "Lofted Flange", "sheet-loft", "", false, false, InRibbonOnly},
+        {"surface.patch", "Patch", "boundary-patch", "", false, false, InRibbonOnly},
+        {"surface.stitch", "Stitch", "stitch", "", false, false, InRibbonOnly},
+        {"surface.thicken", "Thicken", "thicken", "", false, false, InRibbonOnly},
+        {"surface.offset", "Offset Surface", "offset-surface", "", false, false, InRibbonOnly},
+        {"surface.extend", "Extend Surface", "extend-surface", "", false, false, InRibbonOnly},
+        {"surface.trim", "Trim Surface", "trim-surface", "", false, false, InRibbonOnly},
+        {"surface.ruled", "Ruled Surface", "ruled-surface", "", false, false, InRibbonOnly},
+        {"surface.replace_face", "Replace Face", "replace-face", "", false, false, InRibbonOnly},
         {"tools.measure", "Measure", "measure", "M", false, false, InRibbonOnly},
 
         // Generated parts

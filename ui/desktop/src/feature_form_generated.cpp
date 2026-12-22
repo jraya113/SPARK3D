@@ -345,12 +345,14 @@ void FeatureForm::BoltedJoint() {
     OnRead([bodies](FeatureNode& f) { f.toolBodyIds = bodies->Ids(Kind::Body); });
 
     auto* head = Choice(param::kKind, "head", Tr("Bolt:"),
-                        {Tr("Hex head (ISO 4014)"), Tr("Socket head (ISO 4762)"), Tr("Countersunk (ISO 10642)")}, 0);
+                        {Tr("Hex head"), Tr("Socket head"), Tr("Countersunk")}, 0);
     auto* size = panel_.AddChoice(QStringLiteral("size"), Tr("Size:"), {});
     for (const auto& s : generators::BoltSizes()) {
-        size->addItem(Tr("M%1").arg(s.diameter), s.diameter);
+        size->addItem(QString::fromStdString(generators::BoltThreadName(s)), s.diameter);
     }
-    size->setCurrentIndex(std::max(0, size->findData(Value(param::kDiameter, 8.0))));
+    if (const auto* chosen = generators::FindBoltSize(Value(param::kDiameter, 8.0))) {
+        size->setCurrentIndex(static_cast<int>(chosen - generators::BoltSizes().data()));
+    }
     OnRead([size](FeatureNode& f) { f.parameters[param::kDiameter] = size->currentData().toDouble(); });
     auto* end = Choice(param::kEnd, "end", Tr("Held by:"), {Tr("A nut"), Tr("A threaded hole in the last body")}, 0);
     auto* washer = Check(param::kHeadWasher, "headWasher", Tr("Washer under the head"), true);
@@ -373,6 +375,11 @@ void FeatureForm::BoltedJoint() {
         panel_.SetShown(nutWasher, nut);
         panel_.SetShown(engagement, !nut);
         if (const auto* bolt = generators::FindBoltSize(size->currentData().toDouble())) {
+            const QStringList grades = bolt->inch ? QStringList{Tr("SAE grade 5"), Tr("SAE grade 8"), Tr("ASTM A574")}
+                                                  : QStringList{Tr("8.8"), Tr("10.9"), Tr("12.9")};
+            for (int i = 0; i < grades.size(); ++i) {
+                grade->setItemText(i, grades[i]);
+            }
             const auto strength = generators::StrengthOf(*bolt, static_cast<generators::BoltClass>(grade->currentIndex()));
             note->setText(Tr("Each bolt can clamp with %1 kN. That takes about %2 N m, with an ordinary dry thread.")
                               .arg(strength.preload / 1000.0, 0, 'f', 1)

@@ -396,6 +396,14 @@ std::vector<Entry> MakeEntries() {
         {"toolFace", Text("Face on the second body")},
         {"operation", Text("Fuse, Cut or Common with the body")},
         {"shapes", shapes},
+        {"cage",
+         {{"type", "object"},
+          {"properties", json::object()},
+          {"required", {"points", "faces"}},
+          {"description",
+           "For a Freeform: points [x, y, z] around the body, faces as lists of point indices, counterclockwise from outside, best with four "
+           "each, and creases as pairs of point indices where the surface stays sharp. The body is the smooth surface of Catmull and Clark, so "
+           "it lies a little inside the points"}}},
     };
     const char* const kMore =
         ". The parameters of the kind go beside the other fields, for example {type: Hole, face: top, diameter: 6, "

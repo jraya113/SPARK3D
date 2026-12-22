@@ -28,6 +28,7 @@ add_library(spark3d_document STATIC
     src/route_features.cpp
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp
+    src/surface_operations.cpp
     src/sketch_data.cpp
     src/parameter_sheet.cpp
     src/parameter_sheet_text.hpp
@@ -67,6 +68,7 @@ target_link_libraries(spark3d_document
         spark3d::kernel
         spark3d::generators
         spark3d::assembly
+        spark3d::freeform
         spark3d::sheetmetal
     PRIVATE
         nlohmann_json::nlohmann_json
