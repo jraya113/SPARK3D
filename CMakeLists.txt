@@ -67,7 +67,11 @@ if(NOT unofficial-libharu_FOUND AND NOT hpdf_FOUND)
     find_package(libharu CONFIG ${_spark3d_find_mode})
 endif()
 find_package(nlohmann_json CONFIG ${_spark3d_find_mode})
-find_package(whisper CONFIG QUIET)
+if(ANDROID)
+    find_package(whisper CONFIG QUIET)
+else()
+    find_package(whisper CONFIG ${_spark3d_find_mode})
+endif()
 
 if(SPARK3D_BUILD_TESTS)
     enable_testing()
@@ -78,9 +82,25 @@ if(SPARK3D_BUILD_UI)
     find_package(
         Qt6
         COMPONENTS Widgets Quick QuickControls2 QuickWidgets OpenGLWidgets Svg
-        OPTIONAL_COMPONENTS Multimedia WebSockets Pdf
+        OPTIONAL_COMPONENTS Multimedia WebSockets
         ${_spark3d_find_mode}
     )
+    find_package(Qt6Keychain CONFIG QUIET)
+
+    # Without these three, microphone input, live solver logs and secret storage are left out of
+    # the build. All are in vcpkg.json, so say when one was not found.
+    set(_spark3d_missing_qt "")
+    foreach(_target IN ITEMS Qt6::Multimedia Qt6::WebSockets Qt6Keychain::Qt6Keychain)
+        if(NOT TARGET ${_target})
+            list(APPEND _spark3d_missing_qt ${_target})
+        endif()
+    endforeach()
+    if(_spark3d_missing_qt AND NOT ANDROID)
+        if(SPARK3D_REQUIRE_DEPS)
+            message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but not found: ${_spark3d_missing_qt}")
+        endif()
+        message(WARNING "Not found, so the features that need them are off: ${_spark3d_missing_qt}")
+    endif()
 endif()
 
 # ------------------------------------------------------------------------------
@@ -295,6 +315,7 @@ message(STATUS "  nlohmann_json         : ${nlohmann_json_FOUND}")
 message(STATUS "  whisper-cpp           : ${whisper_FOUND}")
 message(STATUS "  GTest                 : ${GTest_FOUND}")
 message(STATUS "  Qt6                   : ${Qt6_FOUND}")
+message(STATUS "  Qt6Keychain           : ${Qt6Keychain_FOUND}")
 message(STATUS "  CalculiX (ccx)        : ${SPARK3D_CCX_EXECUTABLE}")
 message(STATUS "  OpenFOAM (simpleFoam) : ${SPARK3D_OPENFOAM_EXECUTABLE}")
 message(STATUS "  libslvs submodule     : ${_spark3d_libslvs_present}")

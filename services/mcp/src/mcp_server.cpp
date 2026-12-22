@@ -521,7 +521,7 @@ std::string McpServer::HandleJsonRpc(const std::string& requestJson) {
     if (method == "initialize") {
         return MakeResult(id, {
             {"protocolVersion", "2025-03-26"},
-            {"serverInfo", {{"name", "spark3d-mcp"}, {"version", "0.1.0"}}},
+            {"serverInfo", {{"name", "spark3d-mcp"}, {"version", SPARK3D_VERSION}}},
             {"capabilities", {{"tools", json::object()}}},
         });
     }

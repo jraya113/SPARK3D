@@ -1,4 +1,5 @@
-FROM ubuntu:24.04
+# ubuntu:24.04, pinned by digest. To update it, run: docker buildx imagetools inspect ubuntu:24.04
+FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -6,6 +7,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    gnupg \
     python3 \
     python3-pip \
     python3-venv \
@@ -13,7 +15,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Official OpenFOAM v2512 Debian repository
-RUN curl -s https://dl.openfoam.com/add-debian-repo.sh | bash \
+# (These are the steps of the vendor's add-debian-repo.sh. They are written out so that no
+# downloaded script runs as root, and the key is trusted for this repository only.)
+RUN curl -fsSL https://dl.openfoam.com/pubkey.gpg -o /tmp/openfoam.asc \
+    && gpg --dearmor -o /usr/share/keyrings/openfoam.gpg /tmp/openfoam.asc \
+    && rm /tmp/openfoam.asc \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/openfoam.gpg] https://dl.openfoam.com/repos/deb noble main" \
+        > /etc/apt/sources.list.d/openfoam.list \
     && apt-get update \
     && apt-get install -y --no-install-recommends openfoam2512-default \
     && rm -rf /var/lib/apt/lists/*

@@ -247,6 +247,7 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
             GTest::gtest
             GTest::gtest_main
     )
+    target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
     if(TARGET spark3d::ai)
         target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_HAS_AI=1)
         target_link_libraries(spark3d_services_tests PRIVATE spark3d::ai)

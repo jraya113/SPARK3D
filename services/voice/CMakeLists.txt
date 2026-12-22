@@ -1,4 +1,3 @@
-find_package(whisper CONFIG QUIET)
 find_package(Qt6 COMPONENTS Core Multimedia WebSockets QUIET)
 
 add_library(spark3d_voice STATIC
