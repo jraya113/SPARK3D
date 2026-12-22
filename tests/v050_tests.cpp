@@ -103,6 +103,105 @@ TEST(V050SheetMetalTest, KFactorFlatPatternMatchesAnalyticalBendAllowance) {
     EXPECT_NE(dxf.find("BEND_UP"), std::string::npos);
 }
 
+double PolygonArea(const std::vector<spark3d::kernel::Vec2>& points) {
+    double twice = 0.0;
+    for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+        twice += points[i].u * points[i + 1].v - points[i + 1].u * points[i].v;
+    }
+    return std::abs(twice) * 0.5;
+}
+
+TEST(V050SheetMetalTest, FlangeHeightMatchesRequestedLength) {
+    SheetMetalRule rule; // t = 2, R = 2
+    FlangeSpec flange;
+    flange.flangeLengthMm = 25.0;
+    const auto part = SheetMetalEngine::AddEdgeFlange(50.0, 100.0, flange, rule);
+    ASSERT_TRUE(part.ok) << part.error;
+    const auto box = KernelAdapter::ComputeBoundingBox(part.value);
+    ASSERT_TRUE(box.ok);
+    EXPECT_NEAR(box.value.SizeZ(), 25.0, 1.0e-3);
+    EXPECT_NEAR(box.value.SizeX(), 104.0, 1.0e-3); // base + R + t
+}
+
+TEST(V050SheetMetalTest, FoldedVolumeMatchesFlatAreaTimesThickness) {
+    // With K = 0.5 the neutral line is mid-thickness, so bending keeps the volume exactly.
+    SheetMetalRule rule;
+    rule.kFactor = 0.5;
+    for (const double angle : {30.0, 90.0, 135.0, 180.0}) {
+        for (const auto relief :
+             {BendReliefType::None, BendReliefType::Rectangular, BendReliefType::Round}) {
+            FlangeSpec flange;
+            flange.flangeLengthMm = 25.0;
+            flange.bendAngleDeg = angle;
+            flange.isHem = angle >= 180.0;
+            flange.hemGapMm = 3.0;
+            flange.reliefType = relief;
+            const auto part = SheetMetalEngine::AddEdgeFlange(50.0, 100.0, flange, rule);
+            ASSERT_TRUE(part.ok) << part.error;
+            const auto flat = SheetMetalEngine::UnfoldFlatPattern(50.0, 100.0, {flange}, rule);
+            ASSERT_TRUE(flat.ok) << flat.error;
+            const auto report = KernelAdapter::Validate(part.value);
+            EXPECT_TRUE(report.isValid) << report.message;
+            EXPECT_EQ(report.solidCount, 1);
+            const double flatVolume =
+                PolygonArea(flat.value.outerContours.at(0).points) * rule.thicknessMm;
+            // Round reliefs are drawn as short straight segments in the flat pattern.
+            const double tolerance = relief == BendReliefType::Round ? 0.05 : 1.0e-3;
+            EXPECT_NEAR(KernelAdapter::ComputeVolume(part.value).value, flatVolume, tolerance)
+                << "angle " << angle;
+        }
+    }
+}
+
+TEST(V050SheetMetalTest, HemHasFiniteSetbackAndKeepsItsLeg) {
+    SheetMetalRule rule;
+    EXPECT_NEAR(SheetMetalEngine::ComputeOutsideSetback(2.0, 2.0, 180.0), 4.0, 1.0e-9);
+
+    FlangeSpec hem;
+    hem.id = "hem_1";
+    hem.isHem = true;
+    hem.hemGapMm = 3.0; // R = 1.5
+    hem.flangeLengthMm = 12.0;
+    hem.reliefType = BendReliefType::None;
+    const auto flat = SheetMetalEngine::UnfoldFlatPattern(80.0, 120.0, {hem}, rule);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    const double allowance = std::numbers::pi * (1.5 + 0.44 * 2.0);
+    EXPECT_NEAR(flat.value.developedLengthMm, 120.0 + allowance + (12.0 - 3.5), 1.0e-9);
+    ASSERT_EQ(flat.value.bendTable.size(), 1U);
+    EXPECT_NEAR(flat.value.bendTable[0].bendDeductionMm, 2.0 * 3.5 - allowance, 1.0e-9);
+
+    const auto part = SheetMetalEngine::AddHem(80.0, 120.0, 12.0, 3.0, rule);
+    ASSERT_TRUE(part.ok) << part.error;
+    const auto box = KernelAdapter::ComputeBoundingBox(part.value);
+    EXPECT_NEAR(box.value.SizeX(), 123.5, 1.0e-3);
+    EXPECT_NEAR(box.value.SizeZ(), 2.0 * 2.0 + 3.0, 1.0e-3);
+}
+
+TEST(V050SheetMetalTest, SharpBendWithZeroRadiusWorks) {
+    SheetMetalRule rule;
+    rule.kFactor = 0.5;
+    FlangeSpec flange;
+    flange.bendRadiusMm = 0.0;
+    flange.reliefType = BendReliefType::None;
+    const auto part = SheetMetalEngine::AddEdgeFlange(50.0, 100.0, flange, rule);
+    ASSERT_TRUE(part.ok) << part.error;
+    EXPECT_EQ(KernelAdapter::Validate(part.value).solidCount, 1);
+    const auto flat = SheetMetalEngine::UnfoldFlatPattern(50.0, 100.0, {flange}, rule);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(part.value).value,
+                flat.value.developedLengthMm * 50.0 * rule.thicknessMm, 1.0e-3);
+}
+
+TEST(V050SheetMetalTest, FlangeShorterThanItsBendIsRejected) {
+    SheetMetalRule rule;
+    FlangeSpec flange;
+    flange.flangeLengthMm = 3.0; // the bend alone needs 4 mm
+    EXPECT_FALSE(SheetMetalEngine::AddEdgeFlange(50.0, 100.0, flange, rule).ok);
+    const auto flat = SheetMetalEngine::UnfoldFlatPattern(50.0, 100.0, {flange}, rule);
+    EXPECT_FALSE(flat.ok);
+    EXPECT_NE(flat.error.find("too short"), std::string::npos) << flat.error;
+}
+
 TEST(V050SurfacingTest, StitchSurfacesBuildsValidClosedSolidAndSurfaceOpsWork) {
     auto box = KernelAdapter::MakeBox(20.0, 20.0, 20.0);
     ASSERT_TRUE(box.ok);
