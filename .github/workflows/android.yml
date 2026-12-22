@@ -160,7 +160,7 @@ jobs:
       - name: Start a tablet emulator
         env:
           # The emulator needs an x86-64 image here, and this one also runs arm64 apps.
-          IMAGE: system-images;android-33;google_apis;x86_64
+          IMAGE: system-images;android-30;google_apis;x86_64
         run: |
           df -h /
           sudo chmod 666 /dev/kvm
@@ -185,6 +185,7 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           mkdir -p shots
+          adb shell getprop ro.product.cpu.abilist
           adb install -g apk/*.apk
           adb logcat -c
           adb shell am start -W -n org.spark3d.app/org.qtproject.qt.android.bindings.QtActivity
@@ -233,3 +234,26 @@ jobs:
           path: apk/*.apk
           if-no-files-found: error
           retention-days: 1
+
+  # Temporary: which emulator images run arm64 apps?
+  probe:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["android-30;google_apis", "android-31;google_apis", "android-34;google_apis_playstore", "android-35;google_apis_playstore", "android-36;google_apis_playstore"]
+    steps:
+      - env:
+          IMAGE: system-images;${{ matrix.image }};x86_64
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          yes | sdkmanager --install "$IMAGE" > /dev/null || true
+          d="$ANDROID_HOME/$(tr ';' '/' <<< "$IMAGE")"
+          ls "$d"; cat "$d/build.prop" "$d/source.properties" | grep -i abi || true
+          sudo chmod 666 /dev/kvm
+          yes | sdkmanager --install emulator platform-tools > /dev/null || true
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --name t --package "$IMAGE" --device pixel_c
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > e.log 2>&1 &
+          for _ in $(seq 120); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+          echo "PROBE $IMAGE $(adb shell getprop ro.product.cpu.abilist) bridge=$(adb shell getprop ro.dalvik.vm.native.bridge)"
