@@ -125,6 +125,7 @@ void CommandRegistry::RegisterDefaults() {
         // Assembly actions
         {"asm.place", "Place Component", "insert-component", "P", false, false,
          [](SelectionContext, WorkbenchContext w) { return w == WorkbenchContext::Assembly; }},
+        {"asm.update", "Update Parts", "update-parts", "", false, false, InRibbonOnly},
         {"asm.joint", "Joint", "joint", "J", false, false,
          [](SelectionContext, WorkbenchContext w) { return w == WorkbenchContext::Assembly; }},
         {"asm.align", "Align", "align", "C", false, false,

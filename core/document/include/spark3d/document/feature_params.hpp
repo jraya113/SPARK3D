@@ -76,6 +76,7 @@ inline constexpr char kRelief[] = "relief"; // A sheetmetal::BendReliefType
 inline constexpr char kReliefWidth[] = "reliefWidth";
 inline constexpr char kReliefDepth[] = "reliefDepth";
 inline constexpr char kMiterGap[] = "miterGap";
+inline constexpr char kGrounded[] = "grounded"; // 1 keeps a component where it is
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.

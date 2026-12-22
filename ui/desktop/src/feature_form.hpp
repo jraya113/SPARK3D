@@ -6,6 +6,7 @@
 
 #include <QTimer>
 
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -93,6 +94,8 @@ private:
     void WorkAxis();
     void SheetFace();
     void EdgeFold(bool hem);
+    /// Where a component lies.
+    void Placement();
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

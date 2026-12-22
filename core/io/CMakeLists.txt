@@ -27,6 +27,11 @@ set(SPARK3D_IO_OCCT_LIBS
 add_library(spark3d_io STATIC
     src/brep_io.cpp
     src/mesh_io.cpp
+    src/obj_io.cpp
+    src/ply_io.cpp
+    src/gltf_io.cpp
+    src/threemf_io.cpp
+    src/file_formats.cpp
     src/drawing_io.cpp
 )
 add_library(spark3d::io ALIAS spark3d_io)
