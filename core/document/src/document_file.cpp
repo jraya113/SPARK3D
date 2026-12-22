@@ -366,6 +366,9 @@ kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
                                    {"active", state.configurations.active},
                                    {"rows", rows}};
         }
+        for (const auto& rule : state.rules) {
+            j["rules"].push_back({{"name", rule.name}, {"text", rule.text}, {"enabled", rule.enabled}});
+        }
         j["properties"] = state.properties;
         return Out::Success(j.dump(1));
     } catch (const std::exception& ex) {
@@ -415,6 +418,12 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
                 for (const auto& id : to.features) {
                     read.suppressed[id] = suppressed.at(id);
                 }
+            }
+        }
+        if (const auto rules = j.find("rules"); rules != j.end()) {
+            for (const auto& rule : *rules) {
+                state.rules.push_back({rule.at("name").get<std::string>(), rule.at("text").get<std::string>(),
+                                       rule.at("enabled").get<bool>()});
             }
         }
         state.properties = j.at("properties").get<std::map<std::string, std::string>>();

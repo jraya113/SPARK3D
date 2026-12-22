@@ -1,6 +1,7 @@
 #include "spark3d/document/document_session.hpp"
 
 #include "feature_operations.hpp"
+#include "parameter_sheet_text.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -75,6 +76,7 @@ struct DocumentSnapshot {
     std::vector<BoundaryGroupBinding> boundaryGroups;
     ParameterTable globalParams;
     ConfigurationTable configurations;
+    std::vector<DesignRule> rules;
     int nextFeatureNum = 1;
     int nextBodyNum = 1;
     std::uint64_t contentId = 0;
@@ -1292,20 +1294,21 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 continue;
             }
             changed = true;
-            f.suppressed = suppress;
-            f.suppressedWith.clear();
-            for (auto& other : features) {
-                if (!suppress && other.suppressedWith == id && !row->suppressed.contains(other.id)) {
-                    other.suppressed = false;
-                    other.suppressedWith.clear();
-                }
-            }
+            Suppress(f, suppress, row->suppressed);
         }
-        if (!changed) {
-            return CommandResult::Success("Configuration");
+        if (auto ruled = RunRules(changed); !ruled.ok) {
+            return failed(ruled.error);
         }
+        auto result = changed ? RebuildWithSuppressed() : CommandResult::Success("Configuration");
+        if (!result.ok) {
+            result.error = failed(result.error).error;
+        }
+        return result;
+    }
+
+    /// Rebuilds after features were suppressed. Whatever needs one of them goes along with it.
+    CommandResult RebuildWithSuppressed() {
         auto result = RebuildAllBodies(LaterFailures::Keep);
-        // Whatever needs a suppressed feature goes along with it. Other failures are real.
         std::vector<std::string> real;
         for (const auto& id : result.failedFeatureIds) {
             FeatureNode& f = *FindFeature(id);
@@ -1320,11 +1323,85 @@ struct DocumentSession::Impl : DocumentSnapshot {
             f.suppressedWith = maker->suppressedWith.empty() ? maker->id : maker->suppressedWith;
         }
         if (!real.empty()) {
-            auto failure = Failed(real);
-            failure.error = failed(failure.error).error;
-            return failure;
+            return Failed(real);
         }
         result.failedFeatureIds.clear();
+        return result;
+    }
+
+    /// Suppresses a feature, or brings it back with those that went along with it. Those in
+    /// `decided` stay as they are.
+    void Suppress(FeatureNode& f, bool suppress, const std::map<std::string, bool>& decided) {
+        f.suppressed = suppress;
+        f.suppressedWith.clear();
+        for (auto& other : features) {
+            if (!suppress && other.suppressedWith == f.id && !decided.contains(other.id)) {
+                other.suppressed = false;
+                other.suppressedWith.clear();
+            }
+        }
+    }
+
+    /// Lets the rules change parameters and features until they agree. Does not rebuild, but sets
+    /// `changed` when that is needed.
+    CommandResult RunRules(bool& changed) {
+        constexpr int kMostPasses = 20;
+        auto result = CommandResult::Success("Rules");
+        for (int pass = 0; pass < kMostPasses; ++pass) {
+            bool settled = true;
+            result.notes.clear();
+            for (const auto& rule : rules) {
+                if (!rule.enabled) {
+                    continue;
+                }
+                auto outcome = RunRule(rule, globalParams, features);
+                if (!outcome) {
+                    return CommandResult::Failure("Rules", outcome.error);
+                }
+                result.notes.insert(result.notes.end(), outcome.value.notes.begin(), outcome.value.notes.end());
+                std::string error;
+                if (!outcome.value.parameters.empty()) {
+                    settled = false;
+                    if (!globalParams.SetExpressions(outcome.value.parameters, &error)) {
+                        return CommandResult::Failure("Rules", "Rule " + rule.name + ": " + error);
+                    }
+                }
+                for (const auto& [id, include] : outcome.value.included) {
+                    if (FeatureNode& f = *FindFeature(id); f.suppressed == include) {
+                        // One that lacks what it is made from cannot come back.
+                        if (include && !f.suppressedWith.empty() && FindFeature(f.suppressedWith)) {
+                            continue;
+                        }
+                        settled = false;
+                        changed = true;
+                        Suppress(f, !include, outcome.value.included);
+                    }
+                }
+            }
+            if (settled) {
+                for (auto& f : features) {
+                    if (auto error = ApplyFormulas(f, &changed); !error.empty()) {
+                        return CommandResult::Failure("Rules", std::move(error));
+                    }
+                }
+                return result;
+            }
+        }
+        return CommandResult::Failure("Rules", "The rules never agree with each other");
+    }
+
+    /// Makes sure that the model follows the rules, whatever the command did.
+    CommandResult EnforceRules() {
+        if (std::none_of(rules.begin(), rules.end(), [](const auto& rule) { return rule.enabled; })) {
+            return CommandResult::Success("Rules");
+        }
+        bool changed = false;
+        auto ruled = RunRules(changed);
+        if (!ruled.ok || !changed) {
+            return ruled;
+        }
+        auto result = RebuildWithSuppressed();
+        result.notes = std::move(ruled.notes);
         return result;
     }
 
@@ -1335,7 +1412,10 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure("Parameters", std::move(error));
             }
         }
-        return changed ? RebuildAllBodies() : CommandResult::Success("Parameters");
+        if (auto ruled = RunRules(changed); !ruled.ok) {
+            return ruled;
+        }
+        return changed ? RebuildWithSuppressed() : CommandResult::Success("Parameters");
     }
 
     /// Calls `visit` with every formula of a feature or a sketch dimension.
@@ -1408,6 +1488,12 @@ CommandResult DocumentSession::ExecuteTransaction(
             return failure;
         }
 
+        if (auto ruled = impl_->EnforceRules(); !ruled.ok) {
+            return rollback(ruled.error);
+        } else {
+            res.notes = std::move(ruled.notes);
+            res.affectedBodyIds.insert(res.affectedBodyIds.end(), ruled.affectedBodyIds.begin(), ruled.affectedBodyIds.end());
+        }
         impl_->KeepConfiguration();
 
         // 3. VALIDATE via BRepCheck_Analyzer::IsValid() on all bodies
@@ -1502,6 +1588,11 @@ CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFa
             return CommandResult::Failure("UpdateFeature", std::move(error));
         }
         impl_->Claim(updated.outputBodyId);
+        if (updated.name != f->name && !f->name.empty()) {
+            for (auto& rule : impl_->rules) {
+                rule.text = RenameInQuotes(rule.text, f->name, updated.name);
+            }
+        }
         *f = std::move(updated);
         auto result = impl_->RebuildAllBodies(later);
         if (result.ok && !f->error.empty()) {
@@ -1899,6 +1990,9 @@ CommandResult DocumentSession::RenameGlobalParameter(std::string_view name, std:
         }
         impl_->globalParams = std::move(renamed);
         impl_->RenameInConfigurations(name, newName);
+        for (auto& rule : impl_->rules) {
+            rule.text = RenameInFormula(rule.text, name, newName);
+        }
         impl_->ForEachFormula([&](const FeatureNode&, std::string& formula) {
             formula = RenameInFormula(formula, name, newName);
         });
@@ -1928,6 +2022,24 @@ CommandResult DocumentSession::ActivateConfiguration(std::string_view name) {
         }
         impl_->configurations.active = row->name;
         return impl_->ApplyConfiguration();
+    });
+}
+
+std::vector<DesignRule> DocumentSession::Rules() const {
+    return impl_->rules;
+}
+
+CommandResult DocumentSession::SetRules(std::vector<DesignRule> rules) {
+    return ExecuteTransaction("SetRules", [&]() -> CommandResult {
+        std::set<std::string> names;
+        for (const auto& rule : rules) {
+            if (rule.name.empty() || !names.insert(ToLower(rule.name)).second) {
+                return CommandResult::Failure(
+                    "SetRules", rule.name.empty() ? "Every rule needs a name" : "Two rules are called '" + rule.name + "'");
+            }
+        }
+        impl_->rules = std::move(rules);
+        return CommandResult::Success("SetRules"); // They run at the end of every command.
     });
 }
 
@@ -2007,6 +2119,7 @@ DocumentState DocumentSession::ExportState() const {
     }
     state.boundaryGroups = whole.boundaryGroups;
     state.configurations = whole.configurations;
+    state.rules = whole.rules;
     state.nextFeatureNum = whole.nextFeatureNum;
     state.nextBodyNum = whole.nextBodyNum;
     for (const auto& b : whole.bodies) {
@@ -2045,6 +2158,7 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
             }
         }
         loaded->boundaryGroups = state.boundaryGroups;
+        loaded->rules = state.rules;
         loaded->configurations = state.configurations;
         if (auto problem = CheckConfigurationNames(loaded->configurations); !problem.empty()) {
             return CommandResult::Failure(name, std::move(problem), false);
