@@ -1,18 +1,21 @@
 #pragma once
 
 #include "spark3d/viewport/model_scene.hpp"
+#include "spark3d/viewport/pbr_materials.hpp"
 
 #include <QQuickVTKItem.h>
 
+#include <functional>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace spark3d::ui::tablet {
 
 /// Touch-native VTK Qt Quick item used on Android (and optionally desktop tablet mode).
 /// Draws the document through the same ModelScene as the desktop ViewportWidget, inside a
-/// GLES/OpenGL2 Qt Quick scene graph. VTK turns one-finger drags into orbiting. It does not
-/// recognize two-finger gestures from Qt, so QML handlers pass those to zoomAt and panBy.
+/// GLES/OpenGL2 Qt Quick scene graph. It takes no input itself: the gestures on top of it reach
+/// the functions below through TabletBridge.
 ///
 /// Qt Quick may destroy and recreate the VTK side at any time, for example when Android
 /// suspends the app. This item therefore keeps what it needs to build the scene again.
@@ -27,30 +30,43 @@ public:
     /// Shows the bodies of the document. Call after every document change.
     void SyncDocument(const document::ICommandSession& session);
     void SetSelection(const viewport::SelectionInfo& selection);
-    void SetCamera(const viewport::CameraState& camera);
+    void RestoreCameraState(const viewport::CameraState& camera);
+    void SetStandardView(viewport::StandardView view);
+    void FitAll();
+    void OrbitBy(double azimuthDegrees, double elevationDegrees);
+
+    void SetDisplayMode(viewport::DisplayMode mode);
+    void ApplyAppearancePreset(const std::string& presetId);
+    void SetLighting(viewport::LightingPreset preset);
+    void SetHiddenBodies(const std::vector<std::string>& bodyIds);
 
     /// Looks up the edge or face at a point in item coordinates, then emits Picked.
-    Q_INVOKABLE void pickAt(double x, double y);
-    Q_INVOKABLE void resetIsometricCamera();
+    void PickAt(double x, double y);
     /// Zooms by a factor around a point in item coordinates.
-    Q_INVOKABLE void zoomAt(double x, double y, double factor);
+    void ZoomAt(double x, double y, double factor);
     /// Moves the model by a distance in item coordinates.
-    Q_INVOKABLE void panBy(double dx, double dy);
+    void PanByPixels(double dx, double dy);
 
 signals:
-    /// Result of pickAt. Kind None means that empty space was tapped.
+    /// Result of PickAt. Kind None means that empty space was tapped.
     void Picked(const spark3d::viewport::SelectionInfo& selection);
     /// The person orbited, panned or zoomed, or the view was reset.
     void CameraMoved(const spark3d::viewport::CameraState& camera);
 
 protected:
     bool event(QEvent* event) override;
-    void touchUngrabEvent() override;
 
 private:
     void ReportCamera(const viewport::ModelScene& scene);
+    /// Runs `change` on the scene, then reports the camera when `movesCamera` is set.
+    void OnScene(std::function<void(viewport::ModelScene&)> change, bool movesCamera = false);
 
     std::vector<viewport::BodyGeometry> bodies_;
+    std::vector<viewport::SketchGeometry> sketches_;
+    std::vector<std::string> hidden_;
+    viewport::DisplayMode displayMode_ = viewport::DisplayMode::ShadedWithEdges;
+    std::string appearance_;
+    std::optional<viewport::LightingPreset> lighting_;
     viewport::SelectionInfo selection_{};
     std::optional<viewport::CameraState> camera_;
 };

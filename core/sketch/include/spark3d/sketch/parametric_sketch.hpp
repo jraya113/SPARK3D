@@ -74,6 +74,12 @@ public:
         std::string_view faceId,
         std::string* errorOut = nullptr);
 
+    /// Places the sketch on a plane that belongs to no face.
+    void SetPlane(const kernel::Plane3& plane);
+
+    /// Every edge of every body as seen in this plane, without adding any to the sketch.
+    [[nodiscard]] std::vector<ProjectedEdge2D> ProjectModel(const document::ICommandSession& session) const;
+
     /// Re-resolves the parent face plane via TNaming and re-projects all associative
     /// edge references after an upstream parametric rebuild or push/pull edit.
     [[nodiscard]] bool UpdateFromSession(

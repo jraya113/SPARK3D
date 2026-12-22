@@ -1,5 +1,10 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
+    document_file_tests.cpp
+    feature_history_tests.cpp
+    modeling_features_tests.cpp
+    sketch_solids_tests.cpp
+    body_features_tests.cpp
 )
 
 target_link_libraries(spark3d_core_tests
@@ -14,6 +19,7 @@ target_link_libraries(spark3d_core_tests
 if(TARGET spark3d::sketch)
     target_compile_definitions(spark3d_core_tests PRIVATE SPARK3D_HAS_SKETCH=1)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::sketch)
+    target_sources(spark3d_core_tests PRIVATE sketch_tests.cpp)
 endif()
 
 # Copy runtime DLLs on Windows so ctest runs cleanly out of the box.
@@ -244,7 +250,9 @@ if(TARGET spark3d::ui_tablet)
     target_link_libraries(spark3d_tablet_controls_tests
         PRIVATE
             spark3d_compile_options
+            spark3d::ui_desktop
             spark3d::ui_tablet
+            spark3d::ui_icons
             spark3d::document
             Qt6::Test
             GTest::gtest
@@ -252,6 +260,20 @@ if(TARGET spark3d::ui_tablet)
     gtest_discover_tests(spark3d_tablet_controls_tests
         PROPERTIES ${_spark3d_qml_test_properties}
     )
+endif()
+
+if(TARGET spark3d::ui_icons)
+    add_executable(spark3d_icon_tests
+        icon_tests.cpp
+    )
+    target_link_libraries(spark3d_icon_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_icons
+            spark3d::ui_registry
+            GTest::gtest
+    )
+    gtest_discover_tests(spark3d_icon_tests)
 endif()
 
 if(TARGET spark3d::ui_desktop)
@@ -267,7 +289,9 @@ if(TARGET spark3d::ui_desktop)
     )
     gtest_discover_tests(spark3d_spacemouse_tests)
 
+    find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
+        desktop_interface_tests.cpp
         desktop_workspace_tests.cpp
     )
     target_link_libraries(spark3d_desktop_workspace_tests
@@ -276,7 +300,13 @@ if(TARGET spark3d::ui_desktop)
             spark3d::ui_desktop
             spark3d::document
             GTest::gtest
+            Qt6::Test
     )
+    if(TARGET spark3d::sketch)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)
+        # For the sketch canvas, which the desktop library keeps to itself.
+        target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
+    endif()
     gtest_discover_tests(spark3d_desktop_workspace_tests)
 endif()
 

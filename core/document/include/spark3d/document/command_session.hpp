@@ -1,7 +1,10 @@
 #pragma once
 
+#include "spark3d/document/document_state.hpp"
 #include "spark3d/document/document_types.hpp"
+#include "spark3d/document/parameter_table.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -24,6 +27,50 @@ public:
         std::string_view paramName,
         double value) = 0;
     virtual CommandResult Rebuild() = 0;
+
+    // --- Feature history ---
+    /// Replaces the feature with the same ID by `feature`, in one undo step, and rebuilds
+    /// everything after it. The feature itself must work, and it keeps its type and its place.
+    virtual CommandResult UpdateFeature(
+        const FeatureNode& feature,
+        LaterFailures later = LaterFailures::Refuse) = 0;
+    /// Takes a feature out of the history. Unless `withDependents` is set, this fails while other
+    /// features need it, and `failedFeatureIds` says which.
+    virtual CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) = 0;
+    /// Suppressing takes the features along that need this one, and unsuppressing brings them back.
+    virtual CommandResult SetSuppressed(std::string_view featureId, bool suppressed) = 0;
+    /// Puts a feature right before another one, or at the end when `beforeFeatureId` is empty.
+    virtual CommandResult MoveFeature(std::string_view featureId, std::string_view beforeFeatureId) = 0;
+    /// Rolls the model back to right before a feature, or forward to the end when the ID is empty.
+    /// New features go in at this place.
+    virtual CommandResult MoveEndOfPart(std::string_view beforeFeatureId) = 0;
+
+    /// Shows the model as it was right before a feature, so that the feature can be edited there.
+    /// This is no undo step, and all other changes are refused until EndFeatureEdit.
+    virtual CommandResult BeginFeatureEdit(std::string_view featureId) = 0;
+    /// Brings the whole model back. Pass the edited feature to UpdateFeature after this.
+    virtual void EndFeatureEdit() = 0;
+    /// The feature that is being edited, or empty.
+    [[nodiscard]] virtual std::string EditedFeatureId() const = 0;
+
+    /// Computes a new feature, or the one being edited, without changing the document.
+    [[nodiscard]] virtual kernel::Result<FeaturePreview> PreviewFeature(const FeatureNode& feature) const = 0;
+
+    // --- Parameters and formulas ---
+    /// Adds or changes a parameter, and everything whose formula uses it.
+    virtual CommandResult SetGlobalParameter(std::string_view name, std::string_view expression) = 0;
+    /// Fails while a formula uses the parameter.
+    virtual CommandResult RemoveGlobalParameter(std::string_view name) = 0;
+    /// Also changes the name in every formula.
+    virtual CommandResult RenameGlobalParameter(std::string_view name, std::string_view newName) = 0;
+    [[nodiscard]] virtual std::vector<GlobalParameter> ListGlobalParameters() const = 0;
+    [[nodiscard]] virtual kernel::Result<double> EvaluateFormula(std::string_view formula) const = 0;
+
+    /// Replaces the contents of a sketch and rebuilds everything made from it.
+    virtual CommandResult SetSketch(std::string_view featureId, const SketchData& sketch) = 0;
+
+    /// Where a Sketch feature that is not in the document yet would lie. Its contents may be empty.
+    [[nodiscard]] virtual kernel::Result<kernel::Plane3> PlaneForSketch(const FeatureNode& sketch) const = 0;
 
     /// Executes an arbitrary mutating function inside the safety gate:
     /// snapshot -> execute -> BRepCheck_Analyzer::IsValid() -> commit or auto-rollback.
@@ -113,6 +160,20 @@ public:
     [[nodiscard]] virtual kernel::ValidationReport ValidateBody(
         std::string_view bodyId) const = 0;
     [[nodiscard]] virtual bool ValidateAll(std::string* errorOut = nullptr) const = 0;
+
+    // --- Saving and opening ---
+    /// Everything needed to rebuild this document. `properties` is left empty for the caller.
+    [[nodiscard]] virtual DocumentState ExportState() const = 0;
+
+    /// Replaces the document by `state` and clears undo. On failure this document stays as it was.
+    virtual CommandResult LoadState(const DocumentState& state) = 0;
+
+    /// Replaces the document by an empty one and clears undo.
+    virtual void Reset() = 0;
+
+    /// Identifies the current content. It changes with every command, and undoing the command
+    /// brings the earlier value back, so equal values mean equal content.
+    [[nodiscard]] virtual std::uint64_t ContentId() const = 0;
 };
 
 } // namespace spark3d::document

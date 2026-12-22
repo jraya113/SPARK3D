@@ -49,6 +49,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/core/solvers` | Out-of-process CalculiX & OpenFOAM runners | Headless; zero Qt headers |
 | `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP | Headless; zero Qt headers |
 | `/viewport` | Unified VTK + OCCT IVtk rendering & ParaView filters | Depends on `/core`; no `/ui` deps |
+| `/ui/icons` | Original SVG command icons and their light and dark themes | Qt 6 Gui/Svg only; shared by desktop and tablet |
 | `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks | Qt 6 desktop UI layer |
 | `/ui/tablet` | Shapr3D-style minimalist touch/stylus floating menus | Qt 6 tablet UI layer |
 | `/ui/shell` | Shared Qt 6 host with live Desktop <-> Tablet switch button | Qt 6 host shell |

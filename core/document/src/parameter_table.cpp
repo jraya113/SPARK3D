@@ -143,6 +143,44 @@ bool ParameterTable::SetExpression(
     return true;
 }
 
+kernel::Result<double> ParameterTable::Evaluate(std::string_view formula) const {
+    std::string name = "result";
+    while (std::any_of(params_.begin(), params_.end(),
+                       [&](const auto& entry) { return ToLower(entry.first) == name; })) {
+        name += "x";
+    }
+    ParameterTable scratch = *this;
+    std::string error;
+    if (!scratch.SetExpression(name, formula, &error)) {
+        if (error.starts_with(name + ": ")) {
+            error.erase(0, name.size() + 2);
+        }
+        return kernel::Result<double>::Failure("The formula '" + std::string(formula) + "' has no value: " + error);
+    }
+    return kernel::Result<double>::Success(scratch.params_.at(name).value);
+}
+
+std::string RenameInFormula(std::string_view formula, std::string_view from, std::string_view to) {
+    const auto isStart = [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0 || c == '_'; };
+    const auto isPart = [&](char c) {
+        return isStart(c) || std::isdigit(static_cast<unsigned char>(c)) != 0 || c == '.';
+    };
+    const std::string wanted = ToLower(std::string(from));
+    std::string out;
+    for (std::size_t i = 0; i < formula.size();) {
+        std::size_t end = i + 1;
+        if (isPart(formula[i])) { // A whole name or number, so that "2e3" does not contain an "e3"
+            while (end < formula.size() && isPart(formula[end])) {
+                ++end;
+            }
+        }
+        const std::string word(formula.substr(i, end - i));
+        out += isStart(word.front()) && ToLower(word) == wanted ? std::string(to) : word;
+        i = end;
+    }
+    return out;
+}
+
 bool ParameterTable::Remove(std::string_view name) {
     return params_.erase(std::string(name)) > 0;
 }

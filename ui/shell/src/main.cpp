@@ -1,7 +1,6 @@
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 
 #include <QApplication>
-#include <QPalette>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QStyleFactory>
@@ -41,20 +40,9 @@ int main(int argc, char* argv[]) {
     app.setApplicationName(QStringLiteral("SPARK3D"));
     app.setApplicationVersion(QStringLiteral("0.7.0"));
 
-    // Use Fusion with an explicit Autodesk Inventor light palette so Windows 11 Dark Mode
-    // never renders unreadable white-on-light-gray text inside docks, trees, or dialogs.
+    // Fusion looks the same everywhere and follows the palette that the desktop workspace sets, so
+    // Windows 11 Dark Mode never renders unreadable text inside docks, trees, or dialogs.
     app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
-    QPalette light;
-    light.setColor(QPalette::Window, QColor(232, 236, 241));
-    light.setColor(QPalette::WindowText, QColor(15, 23, 42));
-    light.setColor(QPalette::Base, QColor(248, 250, 252));
-    light.setColor(QPalette::AlternateBase, QColor(238, 242, 246));
-    light.setColor(QPalette::Text, QColor(15, 23, 42));
-    light.setColor(QPalette::Button, QColor(245, 247, 250));
-    light.setColor(QPalette::ButtonText, QColor(15, 23, 42));
-    light.setColor(QPalette::Highlight, QColor(37, 99, 235));
-    light.setColor(QPalette::HighlightedText, Qt::white);
-    app.setPalette(light);
 
     bool selfTest = false;
     for (int i = 1; i < argc; ++i) {

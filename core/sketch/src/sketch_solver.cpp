@@ -55,6 +55,9 @@ struct SketchSolver::Impl {
     Slvs_hEntity nextEntity = 1;
     Slvs_hConstraint nextConstraint = 1;
 
+    Slvs_hGroup group = kDefaultGroup; // Entities in kWorkplaneGroup are not solved for
+    std::vector<Slvs_hParam> dragged;
+
     std::vector<Slvs_Param> params;
     std::vector<Slvs_Entity> entities;
     std::vector<Slvs_Constraint> constraints;
@@ -63,10 +66,12 @@ struct SketchSolver::Impl {
     std::unordered_map<Slvs_hEntity, std::size_t> entityIndex;
     std::unordered_set<Slvs_hEntity> constructionEntities;
 
-    Slvs_hParam AddParam(double value, Slvs_hGroup group = kDefaultGroup) {
+    Slvs_hParam AddParam(double value) { return AddParam(value, group); }
+
+    Slvs_hParam AddParam(double value, Slvs_hGroup inGroup) {
         const Slvs_hParam h = nextParam++;
         paramIndex[h] = params.size();
-        params.push_back(Slvs_MakeParam(h, group, value));
+        params.push_back(Slvs_MakeParam(h, inGroup, value));
         return h;
     }
 
@@ -107,13 +112,15 @@ struct SketchSolver::Impl {
 
     Slvs_hEntity EnsureNormal2D(Slvs_hEntity workplane) {
         const Slvs_hEntity nh = nextEntity++;
-        return PushEntity(Slvs_MakeNormal2d(nh, kDefaultGroup, workplane));
+        return PushEntity(Slvs_MakeNormal2d(nh, group, workplane));
     }
 
     void Clear() {
         nextParam = 1;
         nextEntity = 1;
         nextConstraint = 1;
+        group = kDefaultGroup;
+        dragged.clear();
         params.clear();
         entities.clear();
         constraints.clear();
@@ -146,6 +153,21 @@ SketchSolver& SketchSolver::operator=(SketchSolver&& other) noexcept {
 
 void SketchSolver::Clear() {
     impl_->Clear();
+}
+
+void SketchSolver::AddFixedGeometry(bool on) {
+    impl_->group = on ? kWorkplaneGroup : kDefaultGroup;
+}
+
+void SketchSolver::SetDragged(const std::vector<EntityId>& points) {
+    impl_->dragged.clear();
+    for (const EntityId id : points) {
+        const Slvs_Entity* e = impl_->FindEntity(id);
+        if (e && e->type == SLVS_E_POINT_IN_2D && e->group == kDefaultGroup) {
+            impl_->dragged.push_back(e->param[0]);
+            impl_->dragged.push_back(e->param[1]);
+        }
+    }
 }
 
 EntityId SketchSolver::AddWorkplane(
@@ -182,7 +204,7 @@ EntityId SketchSolver::AddPoint2D(EntityId workplane, double u, double v) {
     const Slvs_hParam pu = impl_->AddParam(u);
     const Slvs_hParam pv = impl_->AddParam(v);
     const Slvs_hEntity h = impl_->nextEntity++;
-    return impl_->PushEntity(Slvs_MakePoint2d(h, kDefaultGroup, workplane, pu, pv));
+    return impl_->PushEntity(Slvs_MakePoint2d(h, impl_->group, workplane, pu, pv));
 }
 
 EntityId SketchSolver::AddPoint3D(double x, double y, double z) {
@@ -190,7 +212,7 @@ EntityId SketchSolver::AddPoint3D(double x, double y, double z) {
     const Slvs_hParam py = impl_->AddParam(y);
     const Slvs_hParam pz = impl_->AddParam(z);
     const Slvs_hEntity h = impl_->nextEntity++;
-    return impl_->PushEntity(Slvs_MakePoint3d(h, kDefaultGroup, px, py, pz));
+    return impl_->PushEntity(Slvs_MakePoint3d(h, impl_->group, px, py, pz));
 }
 
 EntityId SketchSolver::AddLine2D(
@@ -199,7 +221,7 @@ EntityId SketchSolver::AddLine2D(
     EntityId ptB,
     bool isConstruction) {
     const Slvs_hEntity h = impl_->nextEntity++;
-    const EntityId id = impl_->PushEntity(Slvs_MakeLineSegment(h, kDefaultGroup, workplane, ptA, ptB));
+    const EntityId id = impl_->PushEntity(Slvs_MakeLineSegment(h, impl_->group, workplane, ptA, ptB));
     if (isConstruction) {
         impl_->constructionEntities.insert(id);
     }
@@ -208,7 +230,7 @@ EntityId SketchSolver::AddLine2D(
 
 EntityId SketchSolver::AddLine3D(EntityId ptA, EntityId ptB, bool isConstruction) {
     const Slvs_hEntity h = impl_->nextEntity++;
-    const EntityId id = impl_->PushEntity(Slvs_MakeLineSegment(h, kDefaultGroup, SLVS_FREE_IN_3D, ptA, ptB));
+    const EntityId id = impl_->PushEntity(Slvs_MakeLineSegment(h, impl_->group, SLVS_FREE_IN_3D, ptA, ptB));
     if (isConstruction) {
         impl_->constructionEntities.insert(id);
     }
@@ -223,11 +245,11 @@ EntityId SketchSolver::AddCircle2D(
     const Slvs_hEntity normal = impl_->EnsureNormal2D(workplane);
     const Slvs_hParam pr = impl_->AddParam(radius);
     const Slvs_hEntity distEntity = impl_->nextEntity++;
-    impl_->PushEntity(Slvs_MakeDistance(distEntity, kDefaultGroup, workplane, pr));
+    impl_->PushEntity(Slvs_MakeDistance(distEntity, impl_->group, workplane, pr));
 
     const Slvs_hEntity h = impl_->nextEntity++;
     const EntityId id = impl_->PushEntity(
-        Slvs_MakeCircle(h, kDefaultGroup, workplane, centerPt, normal, distEntity));
+        Slvs_MakeCircle(h, impl_->group, workplane, centerPt, normal, distEntity));
     if (isConstruction) {
         impl_->constructionEntities.insert(id);
     }
@@ -243,7 +265,7 @@ EntityId SketchSolver::AddArc2D(
     const Slvs_hEntity normal = impl_->EnsureNormal2D(workplane);
     const Slvs_hEntity h = impl_->nextEntity++;
     const EntityId id = impl_->PushEntity(
-        Slvs_MakeArcOfCircle(h, kDefaultGroup, workplane, normal, centerPt, startPt, endPt));
+        Slvs_MakeArcOfCircle(h, impl_->group, workplane, normal, centerPt, startPt, endPt));
     if (isConstruction) {
         impl_->constructionEntities.insert(id);
     }
@@ -489,6 +511,41 @@ ConstraintId SketchSolver::AddVertical(EntityId line, EntityId workplane) {
     return h;
 }
 
+ConstraintId SketchSolver::AddHorizontal(EntityId ptA, EntityId ptB, EntityId workplane) {
+    const Slvs_hConstraint h = impl_->nextConstraint++;
+    impl_->constraints.push_back(
+        Slvs_MakeConstraint(h, kDefaultGroup, SLVS_C_HORIZONTAL, workplane, 0.0, ptA, ptB, 0, 0));
+    return h;
+}
+
+ConstraintId SketchSolver::AddVertical(EntityId ptA, EntityId ptB, EntityId workplane) {
+    const Slvs_hConstraint h = impl_->nextConstraint++;
+    impl_->constraints.push_back(
+        Slvs_MakeConstraint(h, kDefaultGroup, SLVS_C_VERTICAL, workplane, 0.0, ptA, ptB, 0, 0));
+    return h;
+}
+
+ConstraintId SketchSolver::AddEqualLength(EntityId lineA, EntityId lineB, EntityId workplane) {
+    const Slvs_hConstraint h = impl_->nextConstraint++;
+    impl_->constraints.push_back(Slvs_MakeConstraint(
+        h, kDefaultGroup, SLVS_C_EQUAL_LENGTH_LINES, workplane, 0.0, 0, 0, lineA, lineB));
+    return h;
+}
+
+ConstraintId SketchSolver::AddEqualRadius(EntityId circleA, EntityId circleB, EntityId workplane) {
+    const Slvs_hConstraint h = impl_->nextConstraint++;
+    impl_->constraints.push_back(Slvs_MakeConstraint(
+        h, kDefaultGroup, SLVS_C_EQUAL_RADIUS, workplane, 0.0, 0, 0, circleA, circleB));
+    return h;
+}
+
+ConstraintId SketchSolver::AddSymmetric(EntityId ptA, EntityId ptB, EntityId line, EntityId workplane) {
+    const Slvs_hConstraint h = impl_->nextConstraint++;
+    impl_->constraints.push_back(Slvs_MakeConstraint(
+        h, kDefaultGroup, SLVS_C_SYMMETRIC_LINE, workplane, 0.0, ptA, ptB, line, 0));
+    return h;
+}
+
 ConstraintId SketchSolver::AddFixedPoint(EntityId pt, EntityId workplane) {
     const Slvs_hConstraint h = impl_->nextConstraint++;
     impl_->constraints.push_back(
@@ -513,8 +570,8 @@ SolveResult SketchSolver::Solve(bool findFailedConstraints) {
     sys.entities = static_cast<int>(impl_->entities.size());
     sys.constraint = impl_->constraints.empty() ? nullptr : impl_->constraints.data();
     sys.constraints = static_cast<int>(impl_->constraints.size());
-    sys.dragged = nullptr;
-    sys.ndragged = 0;
+    sys.dragged = impl_->dragged.empty() ? nullptr : impl_->dragged.data();
+    sys.ndragged = static_cast<int>(impl_->dragged.size());
 
     std::vector<Slvs_hConstraint> failedBuf(std::max<std::size_t>(1, impl_->constraints.size()), 0);
     sys.calculateFaileds = findFailedConstraints ? 1 : 0;
