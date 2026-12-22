@@ -124,10 +124,35 @@ private:
     PickField* SurfaceEdges(const QString& request);
     /// The values of the sheet with this body, or of the newest sheet.
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
-    /// Where a component lies.
-    void Placement();
+    /// Which part of the library a component is, and what it sits on.
+    void StandardPart();
+    /// Where a component lies. Returns the fields of the place and the turns.
+    std::array<QDoubleSpinBox*, 6> Placement();
+    /// Where a generated part stands. `reach` is about half its size. Returns the field of the face.
+    PickField* Stand(double reach);
+    /// Of a round face in the field. 0 when it holds none.
+    [[nodiscard]] double FaceDiameter(const PickField* face) const;
+    void GearPair();
+    void Shaft();
+    void Spring();
+    void Bearing();
+    void BoltedJoint();
+    void Frame();
+    void TrimMember();
+    void EndCap();
+    void Gusset();
+    /// The sketches or edges that a frame, pipe or cable follows.
+    void RouteInputs();
+    void Pipe();
+    void Harness();
+    void MoldSplit();
     /// How two components are held together.
     void Hold();
+    /// How joints are linked, or how a part follows a cam or a slot.
+    void Motion();
+    /// One of the two places that a constraint holds on to.
+    PickField* Side(const char* name, const QString& label, const QString& request, const std::string& bodyId,
+                    const std::string& itemId);
     /// The lower and the upper end of a motion.
     void Limits(const char* limited, const char* min, const char* max, const QString& label, Unit unit,
                 const std::function<bool()>& applies);

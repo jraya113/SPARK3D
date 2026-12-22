@@ -130,6 +130,20 @@ void CommandRegistry::RegisterDefaults() {
         {"surface.replace_face", "Replace Face", "replace-face", "", false, false, InRibbonOnly},
         {"tools.measure", "Measure", "measure", "M", false, false, InRibbonOnly},
 
+        // Generated parts
+        {"design.bolts", "Bolted Joint", "bolted-joint", "", false, false, InRibbonOnly},
+        {"design.gears", "Gears", "gear-pair", "", false, false, InRibbonOnly},
+        {"design.shaft", "Shaft", "shaft", "", false, false, InRibbonOnly},
+        {"design.bearing", "Bearing", "bearing", "", false, false, InRibbonOnly},
+        {"design.spring", "Spring", "spring", "", false, false, InRibbonOnly},
+        {"design.frame", "Frame", "frame", "", false, false, InRibbonOnly},
+        {"design.trim_member", "Trim Member", "trim-member", "", false, false, InRibbonOnly},
+        {"design.end_cap", "End Cap", "end-cap", "", false, false, InRibbonOnly},
+        {"design.gusset", "Gusset", "gusset", "", false, false, InRibbonOnly},
+        {"design.pipe", "Pipe", "pipe", "", false, false, InRibbonOnly},
+        {"design.harness", "Harness", "harness", "", false, false, InRibbonOnly},
+        {"design.mold", "Mold", "mold", "", false, false, InRibbonOnly},
+
         // Active Sketch tools
         {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},
         {"sketch.circle", "Circle", "circle", "C", true, false, InSketchOnly},

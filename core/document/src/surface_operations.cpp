@@ -1,9 +1,7 @@
 #include "surface_operations.hpp"
 
-#include "spark3d/document/feature_params.hpp"
+#include "feature_support.hpp"
 #include "spark3d/document/sketch_data.hpp"
-#include "spark3d/kernel/kernel_adapter.hpp"
-#include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/surface_features.hpp"
 
 #include <algorithm>
@@ -14,35 +12,13 @@ namespace spark3d::document {
 
 namespace {
 
-using kernel::KernelAdapter;
-using kernel::Shape;
-using Outcome = kernel::Result<FeatureOutcome>;
+using namespace support;
 
-double Get(const FeatureNode& f, const char* name, double fallback) {
-    const auto it = f.parameters.find(name);
-    return it == f.parameters.end() ? fallback : it->second;
-}
 bool IsOn(const FeatureNode& f, const char* name) {
     return Get(f, name, 0.0) != 0.0;
 }
-
-Outcome Fail(std::string message) {
-    return Outcome::Failure(std::move(message));
-}
-Outcome Done(const kernel::Result<Shape>& made) {
-    if (!made) {
-        return Fail(made.error);
-    }
-    FeatureOutcome outcome;
-    outcome.shape = made.value;
-    return Outcome::Success(std::move(outcome));
-}
-
-std::string BodyMissing(const std::string& id) {
-    return id.empty() ? "Select a surface first" : "Body not found: '" + id + "'";
-}
 bool IsSurface(const Shape& shape) {
-    return KernelAdapter::Validate(shape).solidCount == 0;
+    return SolidCount(shape) == 0;
 }
 
 /// The current indices of faces or edges. The error names the first one that is gone.

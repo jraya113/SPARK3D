@@ -33,6 +33,14 @@ struct FeatureContext {
     bool targetIsComponent = false; // Copies of it stay bodies of their own
 };
 
+/// A further body that a feature makes or changes, next to its main one.
+struct OtherBody {
+    std::string id;
+    std::string name; // Of a new body
+    kernel::Shape shape;
+    std::optional<kernel::TopologyHistory> history; // For a body that was there before
+};
+
 struct FeatureOutcome {
     kernel::Shape shape; // Null when the feature leaves every body as it is
     std::vector<std::string> removedBodyIds;
@@ -49,6 +57,8 @@ struct FeatureOutcome {
     /// IDs for the faces and edges of a new body, by index. They follow the ID of the body.
     const std::vector<std::string>* faceIds = nullptr;
     const std::vector<std::string>* edgeIds = nullptr;
+    std::vector<OtherBody> others{};
+    std::string bodyName{}; // Of `shape`, when it is new. Empty takes the name of the feature
     /// The bends of the target body that lie flat from now on, or null in it for none.
     std::optional<sheetmetal::OpenBendsPtr> openBends{};
 };

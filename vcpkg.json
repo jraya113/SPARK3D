@@ -64,6 +64,10 @@
       "name": "jsbsim",
       "platform": "!android"
     },
+    {
+      "name": "flow5",
+      "platform": "!android"
+    },
     "lib3mf",
     {
       "name": "ngspice",

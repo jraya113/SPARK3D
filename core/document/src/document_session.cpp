@@ -89,6 +89,7 @@ struct DocumentSnapshot {
     ParameterTable globalParams;
     ConfigurationTable configurations;
     std::vector<DesignRule> rules;
+    Animation animation;
     int nextFeatureNum = 1;
     int nextBodyNum = 1;
     std::uint64_t contentId = 0;
@@ -711,9 +712,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
         kernel::TopologyHistory shapeHistory;
 
         if (f.type == FeatureType::Constraint) {
-            // The parts are where it wants them already.
+            // The parts are where it wants them already. A link has joints in place of bodies.
             for (const auto& id : {f.toolBodyId, f.targetBodyId}) {
-                if (!findTargetBody(id)) {
+                if (!IsLinkOfJoints(f) && !findTargetBody(id)) {
                     return CommandResult::Failure(f.name, "Body not found: '" + id + "'");
                 }
             }
@@ -777,7 +778,8 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 if (outcome.value.onlyMoved) {
                     MoveBody(*findTargetBody(outId), outcome.value.shape);
                 } else {
-                    BodyRecord& body = upsertBody(outId, f.name, outcome.value.shape, history);
+                    BodyRecord& body = upsertBody(outId, outcome.value.bodyName.empty() ? f.name : outcome.value.bodyName,
+                                                  outcome.value.shape, history);
                     if (outcome.value.openBends) {
                         body.openBends = *outcome.value.openBends;
                     }
@@ -788,6 +790,10 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     }
                 }
                 affected.push_back(outId);
+            }
+            for (const auto& other : outcome.value.others) {
+                upsertBody(other.id, other.name, other.shape, other.history ? &*other.history : nullptr);
+                affected.push_back(other.id);
             }
             return CommandResult::Success(f.name, std::move(affected), {f.id});
         }
@@ -1118,6 +1124,12 @@ struct DocumentSession::Impl : DocumentSnapshot {
         AssemblyModel model = ModelOf(features, modeled);
         model.Solve();
         constraintErrors = model.Errors();
+        for (auto& f : features) {
+            // A new link keeps the joints as they stand to each other now.
+            if (IsLinkOfJoints(f) && IsActive(f) && !f.parameters.contains(param::kAngleDeg) && !constraintErrors.contains(f.id)) {
+                f.parameters[param::kAngleDeg] = model.PhaseOf(f.id).value_or(0.0);
+            }
+        }
         const auto moved = model.Moved();
         for (const auto& part : moved) {
             FindFeature(part.featureId)->plane = part.place;
@@ -2406,6 +2418,11 @@ CommandResult DocumentSession::RenameGlobalParameter(std::string_view name, std:
         for (auto& rule : impl_->rules) {
             rule.text = RenameInFormula(rule.text, name, newName);
         }
+        for (auto& action : impl_->animation.actions) {
+            if (action.kind == AnimationAction::Kind::Parameter && action.target == name) {
+                action.target = newName;
+            }
+        }
         impl_->ForEachFormula([&](const FeatureNode&, std::string& formula) {
             formula = RenameInFormula(formula, name, newName);
         });
@@ -2453,6 +2470,22 @@ CommandResult DocumentSession::SetRules(std::vector<DesignRule> rules) {
         }
         impl_->rules = std::move(rules);
         return CommandResult::Success("SetRules"); // They run at the end of every command.
+    });
+}
+
+Animation DocumentSession::GetAnimation() const {
+    return impl_->animation;
+}
+
+CommandResult DocumentSession::SetAnimation(Animation animation) {
+    return ExecuteTransaction("SetAnimation", [&]() -> CommandResult {
+        for (const auto& action : animation.actions) {
+            if (auto error = CheckAction(action); !error.empty()) {
+                return CommandResult::Failure("SetAnimation", std::move(error));
+            }
+        }
+        impl_->animation = std::move(animation);
+        return CommandResult::Success("SetAnimation");
     });
 }
 
@@ -2533,6 +2566,7 @@ DocumentState DocumentSession::ExportState() const {
     state.boundaryGroups = whole.boundaryGroups;
     state.configurations = whole.configurations;
     state.rules = whole.rules;
+    state.animation = whole.animation;
     state.nextFeatureNum = whole.nextFeatureNum;
     state.nextBodyNum = whole.nextBodyNum;
     // The size of a component is up to its own file, which may change.
@@ -2576,6 +2610,11 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
         }
         loaded->boundaryGroups = state.boundaryGroups;
         loaded->rules = state.rules;
+        for (const auto& action : state.animation.actions) {
+            if (CheckAction(action).empty()) { // The model is worth more than a wrong animation.
+                loaded->animation.actions.push_back(action);
+            }
+        }
         loaded->configurations = state.configurations;
         if (auto problem = CheckConfigurationNames(loaded->configurations); !problem.empty()) {
             return CommandResult::Failure(name, std::move(problem), false);

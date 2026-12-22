@@ -5,6 +5,7 @@
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
+#include <cmath>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -328,7 +329,7 @@ TEST_F(ComponentTest, TheBillOfMaterialsCountsRepeats) {
     ASSERT_TRUE(session.AddFeature(mirror).ok);
     AddBox(session, 1, 1, 1, {0, 500, 0});
 
-    const auto density = [](const std::string& material) { return material == "Heavy" ? 10000.0 : 1000.0; };
+    const auto density = [](const std::string& material, const auto*) { return material == "Heavy" ? 10000.0 : 1000.0; };
     const auto lines = BillOfMaterials(session, "Heavy", "Plain", density);
     ASSERT_EQ(lines.size(), 4u);
     EXPECT_EQ(lines[0].name, "stack");
@@ -418,6 +419,108 @@ TEST_F(ComponentTest, AFileThatContainsItselfIsRefused) {
     ASSERT_FALSE(part->shape.IsNull()) << part->error;
     EXPECT_EQ(library.Load(ComponentFileName(a))->children.size(), 1u);
     ASSERT_EQ(part->children[0].part->children.size(), 0u) << "the inner a must be left out";
+}
+
+TEST_F(ComponentTest, StandardPartsNeedNoFile) {
+    DocumentSession assembly;
+    FeatureNode f;
+    f.type = FeatureType::Component;
+    f.componentFile = "library:iso-4017?size=M8&length=30";
+    f.component = library.Load(f.componentFile);
+    ASSERT_FALSE(f.component->shape.IsNull()) << f.component->error;
+    EXPECT_EQ(f.component->name, "Hex head screw ISO 4017 M8 x 30");
+    EXPECT_GT(f.component->ownVolume, 1500.0);
+    EXPECT_EQ(library.Load(f.componentFile), f.component); // Built once
+    f.plane.origin = {5, 6, 7};
+    ASSERT_TRUE(assembly.AddFeature(f).ok);
+    ASSERT_TRUE(spark3d::document::SaveDocument(assembly.ExportState(), folder / "assembly.spark3d").ok);
+
+    // The file names the part, so it opens in any folder.
+    fs::create_directories(folder / "elsewhere");
+    fs::rename(folder / "assembly.spark3d", folder / "elsewhere" / "assembly.spark3d");
+    const auto state = spark3d::document::LoadDocument(folder / "elsewhere" / "assembly.spark3d");
+    ASSERT_TRUE(state) << state.error;
+    EXPECT_EQ(state.value.features.at(0).componentFile, f.componentFile);
+    DocumentSession opened;
+    ASSERT_TRUE(opened.LoadState(state.value).ok);
+    ASSERT_EQ(opened.ListBodies().size(), 1u);
+    EXPECT_NEAR(opened.ListBodies()[0].bounds.min.z, 7.0 - 30.0, 1.0e-3);
+    EXPECT_TRUE(opened.ReloadComponents(library).ok);
+    EXPECT_EQ(opened.ListBodies().size(), 1u);
+}
+
+TEST_F(ComponentTest, AMirroredStandardPartIsTheSamePart) {
+    DocumentSession session;
+    FeatureNode bolt;
+    bolt.type = FeatureType::Component;
+    bolt.componentFile = "library:iso-4017?size=M8&length=30";
+    bolt.component = library.Load(bolt.componentFile);
+    bolt.plane.origin = {50, 0, 0};
+    const auto added = session.AddFeature(bolt);
+    ASSERT_TRUE(added.ok) << added.error;
+    FeatureNode mirror;
+    mirror.type = FeatureType::Mirror;
+    mirror.targetBodyId = added.affectedBodyIds.at(0);
+    ASSERT_TRUE(session.AddFeature(mirror).ok);
+    const auto lines = BillOfMaterials(session, "", "Plain", [](const std::string&, const auto*) { return 7850.0; });
+    ASSERT_EQ(lines.size(), 1u);
+    EXPECT_EQ(lines[0].count, 2);
+    EXPECT_FALSE(lines[0].mirrored);
+}
+
+TEST_F(ComponentTest, AnotherLengthKeepsTheFacesOfAStandardPart) {
+    const auto shorter = library.Load("library:iso-4017?size=M8&length=30");
+    const auto longer = library.Load("library:iso-4017?size=M10&length=60");
+    ASSERT_EQ(shorter->faceIds, longer->faceIds);
+    ASSERT_EQ(shorter->edgeIds, longer->edgeIds);
+    using spark3d::kernel::KernelAdapter;
+    const auto a = KernelAdapter::EnumerateFaces(shorter->shape);
+    const auto b = KernelAdapter::EnumerateFaces(longer->shape);
+    ASSERT_EQ(a.size(), b.size());
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        EXPECT_EQ(a[i].surfaceType, b[i].surfaceType) << i;
+        EXPECT_NEAR(a[i].normal.z, b[i].normal.z, 0.05) << i;
+    }
+}
+
+TEST_F(ComponentTest, UnknownStandardPartsSaySo) {
+    EXPECT_NE(library.Load("library:iso-4017?size=M7&length=30")->error.find("no size M7"), std::string::npos);
+    EXPECT_NE(library.Load("library:nonsense")->error.find("not a part of the library"), std::string::npos);
+}
+
+TEST_F(ComponentTest, StandardPartsSitOnHolesShaftsAndFaces) {
+    using spark3d::kernel::KernelAdapter;
+    const auto box = KernelAdapter::MakeBox(40, 40, 10);
+    const auto drill = KernelAdapter::MakeCylinder(4.5, 20, {{10, 12, -5}, {0, 0, 1}});
+    const auto plate = KernelAdapter::Boolean(box.value, drill.value, spark3d::kernel::BooleanOp::Cut);
+    ASSERT_TRUE(plate);
+    int rims = 0;
+    for (const auto& edge : KernelAdapter::EnumerateEdges(plate.value)) {
+        const auto seat = spark3d::document::SeatOnEdge(plate.value, edge.index);
+        if (edge.curveType != spark3d::kernel::EdgeCurveType::Circle) {
+            EXPECT_FALSE(seat);
+            continue;
+        }
+        ++rims;
+        ASSERT_TRUE(seat);
+        EXPECT_NEAR(seat->diameter, 9.0, 1.0e-6);
+        EXPECT_NEAR(seat->place.origin.x, 10.0, 1.0e-6);
+        EXPECT_NEAR(seat->place.origin.y, 12.0, 1.0e-6);
+        EXPECT_NEAR(seat->place.normal.z, seat->place.origin.z > 5.0 ? 1.0 : -1.0, 1.0e-6); // Away from the plate
+    }
+    EXPECT_EQ(rims, 2);
+    for (const auto& face : KernelAdapter::EnumerateFaces(plate.value)) {
+        const auto seat = spark3d::document::SeatOnFace(plate.value, face.index);
+        ASSERT_TRUE(seat);
+        if (face.surfaceType == spark3d::kernel::FaceSurfaceType::Cylinder) {
+            EXPECT_NEAR(seat->place.origin.z, 10.0, 1.0e-6); // The upper end
+            EXPECT_NEAR(seat->diameter, 9.0, 1.0e-6);
+        } else {
+            EXPECT_EQ(seat->diameter, 0.0);
+            EXPECT_NEAR(seat->place.normal.x, face.normal.x, 1.0e-9);
+        }
+    }
+    EXPECT_FALSE(spark3d::document::SeatOnFace(plate.value, 99));
 }
 
 TEST_F(ComponentTest, FeaturesOfTheAssemblyChangeOneCopyOnly) {
@@ -580,6 +683,61 @@ TEST_F(ConstraintTest, JointsAreDraggedDrivenAndLimited) {
                          {param::kSlideLimited, 1.0}, {param::kSlideMin, 0.0}, {param::kSlideMax, 5.0}};
     ASSERT_TRUE(session.UpdateFeature(slider).ok);
     EXPECT_NEAR(Second().min.x, 35.0, 1e-5);
+}
+
+TEST_F(ConstraintTest, AnAnimationMovesAJoint) {
+    using spark3d::document::AnimationAction;
+    const auto id = Add(Constrain(ConstraintKind::Slider, {1, 0, 0}, {-1, 0, 0}));
+    const spark3d::document::Animation animation{{{AnimationAction::Kind::SlideJoint, id, 0.0, 20.0, 1.0, 3.0, false}}};
+    const auto before = session.ContentId();
+    const auto copy = session.Copy();
+    for (const auto& [seconds, slide] : std::map<double, double>{{0.0, 0.0}, {2.0, 10.0}, {3.0, 20.0}, {9.0, 20.0}}) {
+        const auto shown = ShowAt(*copy, animation, seconds);
+        ASSERT_TRUE(shown.ok) << shown.error;
+        EXPECT_NEAR(copy->ListBodies().at(1).bounds.min.x, 30.0 + slide, 1e-5) << seconds;
+    }
+    EXPECT_EQ(session.ContentId(), before);
+    ASSERT_TRUE(copy->RemoveFeature(id).ok);
+    EXPECT_FALSE(ShowAt(*copy, animation, 1.0).ok);
+}
+
+TEST_F(ConstraintTest, GearsLinkTheJointsOfTheAssembly) {
+    ASSERT_TRUE(session.AddFeature(Component(plate, {0, 0, 200})).ok);
+    // Both plates turn on top of the grounded one.
+    const auto first = Add(Constrain(ConstraintKind::Rotational, {0, 0, 1}, {0, 0, -1}));
+    auto other = Constrain(ConstraintKind::Rotational, {0, 0, 1}, {0, 0, -1});
+    other.targetBodyId = "body_3";
+    other.targetFaceId = Face("body_3", {0, 0, -1});
+    other.parameters[param::kOffset] = 50.0;
+    const auto second = Add(other);
+    const auto before = session.ListFeatures()[2].plane;
+
+    FeatureNode gears;
+    gears.type = FeatureType::Constraint;
+    gears.referenceFeatureIds = {first, second};
+    gears.parameters = {{param::kKind, static_cast<double>(ConstraintKind::Gear)}, {param::kFirstCount, 10.0}, {param::kSecondCount, 30.0}};
+    const auto link = Add(gears);
+    EXPECT_TRUE(session.GetFeature(link)->parameters.contains(param::kAngleDeg)) << "it keeps how they stand now";
+    EXPECT_NEAR(session.ListFeatures()[2].plane.xDir.x, before.xDir.x, 1e-9);
+    EXPECT_EQ(session.GetAssemblyState().freedom.at(session.ListFeatures()[2].id), 1);
+
+    const auto turns = [&]() { return session.GetAssemblyState().joints; };
+    const double from = turns().at(second).turnDeg;
+    auto held = *session.GetFeature(first);
+    held.parameters[param::kDriven] = 1.0;
+    held.parameters[param::kAngleDeg] = turns().at(first).turnDeg + 720.0;
+    ASSERT_TRUE(session.UpdateFeature(held).ok);
+    EXPECT_NEAR(std::remainder(turns().at(second).turnDeg - (from - 240.0), 360.0), 0.0, 1e-3);
+
+    // It is saved, and goes together with its joint.
+    const auto text = spark3d::document::SerializeDocument(session.ExportState());
+    ASSERT_TRUE(text) << text.error;
+    const auto saved = spark3d::document::ParseDocument(text.value);
+    ASSERT_TRUE(saved) << saved.error;
+    EXPECT_EQ(saved.value.features.back().referenceFeatureIds, gears.referenceFeatureIds);
+    EXPECT_FALSE(session.RemoveFeature(second).ok);
+    ASSERT_TRUE(session.RemoveFeature(second, true).ok);
+    EXPECT_FALSE(session.GetFeature(link));
 }
 
 TEST_F(ConstraintTest, PreviewShowsWhereThePartsGo) {

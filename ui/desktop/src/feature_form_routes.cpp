@@ -1,0 +1,261 @@
+// The inputs of pipes and cable harnesses, and the lines that they and frames follow.
+#include "feature_form.hpp"
+#include "spark3d/document/route_lines.hpp"
+#include "spark3d/document/sketch_data.hpp"
+#include "spark3d/generators/routes.hpp"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
+#include <QListWidget>
+#include <QToolButton>
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <tuple>
+#include <vector>
+
+namespace spark3d::ui::desktop {
+
+namespace param = document::param;
+using document::FeatureNode;
+using document::FeatureType;
+
+namespace {
+
+/// True when a route can follow every curve of the sketch.
+bool IsSkeleton(const document::SketchData& sketch) {
+    bool any = false;
+    for (const auto& curve : sketch.curves) {
+        if (curve.construction) {
+            continue;
+        }
+        if (curve.kind != kernel::SketchCurveKind::Line && curve.kind != kernel::SketchCurveKind::Arc) {
+            return false;
+        }
+        any = true;
+    }
+    return any;
+}
+
+QString Tenths(double value) {
+    return QString::number(value, 'f', 1);
+}
+
+} // namespace
+
+void FeatureForm::RouteInputs() {
+    panel_.SetSection(ParameterDialog::Section::Input);
+    auto* source = panel_.AddChoice(QStringLiteral("source"), Tr("Along:"), {Tr("Lines of sketches"), Tr("Edges of a body")});
+    auto* sketches = panel_.AddList(QStringLiteral("sketches"), Tr("Sketches:"), false);
+    auto* edges = Pick("frameEdges", Tr("Edges:"), Tr("Select straight edges or arcs of one body"), {Kind::Edge}, true);
+    Fill(edges, Kind::Edge, start_.toolBodyId, start_.targetEdgeIds);
+    panel_.SetSection(ParameterDialog::Section::Behavior);
+    std::string newest = workspace_.lastSketchId_;
+    const auto features = workspace_.session_.ListFeatures();
+    const auto usable = [](const FeatureNode& f) {
+        return f.type == FeatureType::Sketch && document::IsActive(f) && f.sketch && IsSkeleton(*f.sketch);
+    };
+    if (std::none_of(features.begin(), features.end(), [&](const auto& f) { return usable(f) && f.id == newest; })) {
+        for (const auto& f : features) {
+            newest = usable(f) ? f.id : newest;
+        }
+    }
+    for (const auto& f : features) {
+        const bool used = std::find(start_.referenceFeatureIds.begin(), start_.referenceFeatureIds.end(), f.id) !=
+                          start_.referenceFeatureIds.end();
+        if (!usable(f) && !used) {
+            continue;
+        }
+        auto* item = new QListWidgetItem(QString::fromStdString(f.name.empty() ? f.id : f.name));
+        item->setData(Qt::UserRole, QString::fromStdString(f.id));
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        item->setCheckState(used || (IsNew() && f.id == newest) ? Qt::Checked : Qt::Unchecked);
+        sketches->addItem(item);
+    }
+    source->setCurrentIndex(!edges->items.empty() || sketches->count() == 0 ? 1 : 0);
+    OnRead([source, sketches, edges](FeatureNode& f) {
+        f.referenceFeatureIds.clear();
+        f.targetEdgeIds.clear();
+        f.toolBodyId.clear();
+        if (source->currentIndex() == 1) {
+            f.toolBodyId = edges->BodyId();
+            f.targetEdgeIds = edges->Ids(Kind::Edge);
+            return;
+        }
+        for (int i = 0; i < sketches->count(); ++i) {
+            if (sketches->item(i)->checkState() == Qt::Checked) {
+                f.referenceFeatureIds.push_back(sketches->item(i)->data(Qt::UserRole).toString().toStdString());
+            }
+        }
+    });
+    OnChange([=, this]() {
+        const bool alongEdges = source->currentIndex() == 1;
+        panel_.SetShown(sketches, !alongEdges);
+        panel_.SetShown(edges->button, alongEdges);
+    });
+}
+
+void FeatureForm::Pipe() {
+    using document::PipeKind;
+    RouteInputs();
+    auto* kind = Choice(param::kKind, "kind", Tr("Kind:"),
+                        {Tr("Bent tube"), Tr("Welded pipe, EN 10220"), Tr("Welded pipe, ASME schedule 40")}, 0);
+    const auto standard = [kind]() {
+        return kind->currentIndex() == static_cast<int>(PipeKind::Asme) ? generators::PipeStandard::AsmeSch40
+                                                                        : generators::PipeStandard::En10220;
+    };
+    auto* size = panel_.AddChoice(QStringLiteral("size"), Tr("Size:"), {});
+    const auto list = [size, standard]() {
+        const int before = size->currentIndex();
+        size->clear();
+        for (const auto& s : generators::PipeSizes(standard())) {
+            size->addItem(QString::fromStdString(s.name));
+        }
+        size->setCurrentIndex(std::clamp(before, 0, size->count() - 1));
+    };
+    list();
+    size->setCurrentIndex(std::clamp(Whole(param::kSize, 2), 0, size->count() - 1));
+    connect(kind, &QComboBox::currentIndexChanged, size, list);
+    OnRead([size](FeatureNode& f) { f.parameters[param::kSize] = std::max(0, size->currentIndex()); });
+    auto* outer = Positive(param::kOuterDiameter, "outerDiameter", Tr("Outer diameter:"), 20.0);
+    auto* wall = Positive(param::kThickness, "thickness", Tr("Wall thickness:"), 2.0);
+    auto* radius = Positive(param::kRadius, "radius", Tr("Bend radius, to the middle:"), 40.0);
+    auto* flanges = Check(param::kFlanges, "flanges", Tr("Flanges at the open ends"));
+    auto* note = panel_.AddNote(QStringLiteral("facts"));
+    OnChange([=, this]() {
+        const bool tube = kind->currentIndex() == static_cast<int>(PipeKind::Tube);
+        for (QWidget* box : {static_cast<QWidget*>(outer), static_cast<QWidget*>(wall), static_cast<QWidget*>(radius)}) {
+            panel_.SetShown(box, tube);
+        }
+        panel_.SetShown(size, !tube);
+        panel_.SetShown(flanges, !tube);
+        const FeatureNode f = Read();
+        const auto choice = document::PipeOf(f);
+        const auto lines = document::RouteLines(f, workspace_.session_);
+        if (!choice || !lines || lines.value.empty()) {
+            note->clear();
+            return;
+        }
+        const auto runs = generators::DescribePipe(lines.value, choice.value.spec.bendRadius);
+        if (!runs) {
+            note->clear(); // The preview says why.
+            return;
+        }
+        double length = 0.0;
+        std::size_t bends = 0;
+        for (const auto& run : runs.value) {
+            length += run.length;
+            bends += run.bends.size();
+        }
+        if (tube) {
+            note->setText(Tr("Tube to cut: %1 mm. Pieces: %2, bends: %3. The Cut List describes the bends.")
+                              .arg(Tenths(length))
+                              .arg(runs.value.size())
+                              .arg(bends));
+        } else {
+            note->setText(Tr("Pipe %1 x %2 mm, %3 mm along the middle. Elbows: %4. Flanges follow EN 1092-1, PN 16.")
+                              .arg(choice.value.spec.outer)
+                              .arg(choice.value.spec.wall)
+                              .arg(Tenths(length))
+                              .arg(bends));
+        }
+    });
+}
+
+void FeatureForm::Harness() {
+    RouteInputs();
+    auto* count = Number(param::kCount, "count", Tr("Wires:"), Unit::Count, 1.0, 1.0, param::kMostWires);
+    auto* shown = panel_.AddChoice(QStringLiteral("wire"), Tr("Show wire:"), {});
+    for (int i = 1; i <= param::kMostWires; ++i) {
+        shown->addItem(QString::number(i));
+    }
+    struct Row {
+        QComboBox* from;
+        QComboBox* to;
+        QComboBox* area;
+    };
+    QStringList areas;
+    for (const auto& size : generators::WireSizes()) {
+        areas << Tr("%1 mm²").arg(size.area);
+    }
+    std::vector<Row> rows;
+    for (int i = 0; i < param::kMostWires; ++i) {
+        Row row{panel_.AddChoice(QString::fromLatin1(param::kWireFrom[i]), Tr("From:"), {}),
+                panel_.AddChoice(QString::fromLatin1(param::kWireTo[i]), Tr("To:"), {}),
+                panel_.AddChoice(QString::fromLatin1(param::kWireArea[i]), Tr("Copper area:"), areas)};
+        const double wanted = Value(param::kWireArea[i], 0.5);
+        const auto& sizes = generators::WireSizes();
+        const auto nearest = std::min_element(sizes.begin(), sizes.end(), [&](const auto& a, const auto& b) {
+            return std::abs(a.area - wanted) < std::abs(b.area - wanted);
+        });
+        row.area->setCurrentIndex(static_cast<int>(nearest - sizes.begin()));
+        rows.push_back(row);
+    }
+    Length(param::kThickness, "sleeve", Tr("Thickness of the sleeve:"), 0.5, 0.0, 50.0);
+    Number(param::kFactor, "bendFactor", Tr("Bend radius / diameter:"), Unit::Ratio, 4.0, 1.0, 50.0);
+    Length(param::kSlack, "slack", Tr("Extra length of each wire:"), 0.0, 0.0);
+    auto* note = panel_.AddNote(QStringLiteral("facts"));
+    const auto used = [count]() { return std::clamp(static_cast<int>(std::lround(count->value())), 1, param::kMostWires); };
+    OnRead([rows, used](FeatureNode& f) {
+        for (int i = 0; i < param::kMostWires; ++i) {
+            const auto& row = rows[static_cast<std::size_t>(i)];
+            if (i >= used()) { // Keeps wires that are not used out of the file.
+                f.parameters.erase(param::kWireFrom[i]);
+                f.parameters.erase(param::kWireTo[i]);
+                f.parameters.erase(param::kWireArea[i]);
+                continue;
+            }
+            if (row.from->count() > 0) { // Without lines there are no ends to choose from.
+                f.parameters[param::kWireFrom[i]] = row.from->currentIndex();
+                f.parameters[param::kWireTo[i]] = row.to->currentIndex();
+            }
+            const auto area = static_cast<std::size_t>(std::max(0, row.area->currentIndex()));
+            f.parameters[param::kWireArea[i]] = generators::WireSizes()[area].area;
+        }
+    });
+    OnChange([=, this]() {
+        const auto lines = document::RouteLines(Read(), workspace_.session_);
+        QStringList ends;
+        if (lines) {
+            int number = 0;
+            for (const auto& end : generators::HarnessEnds(lines.value)) {
+                ends << Tr("End %1 (%2, %3, %4)").arg(++number).arg(Tenths(end.x), Tenths(end.y), Tenths(end.z));
+            }
+        }
+        if (shown->currentIndex() >= used()) {
+            shown->setCurrentIndex(used() - 1);
+        }
+        for (int i = 0; i < param::kMostWires; ++i) {
+            const auto& row = rows[static_cast<std::size_t>(i)];
+            for (const auto& [box, name, fallback] :
+                 {std::tuple{row.from, param::kWireFrom[i], 0}, std::tuple{row.to, param::kWireTo[i], 1}}) {
+                bool same = box->count() == ends.size();
+                for (int k = 0; same && k < box->count(); ++k) {
+                    same = box->itemText(k) == ends[k];
+                }
+                if (!same) {
+                    const int before = box->count() > 0 ? box->currentIndex() : Whole(name, fallback);
+                    box->clear();
+                    box->addItems(ends);
+                    box->setCurrentIndex(std::clamp(before, 0, std::max(0, static_cast<int>(ends.size()) - 1)));
+                }
+                panel_.SetShown(box, i == shown->currentIndex());
+            }
+            panel_.SetShown(row.area, i == shown->currentIndex());
+        }
+        const auto harness = lines ? generators::MakeHarness(lines.value, document::HarnessOf(Read()))
+                                   : kernel::Result<generators::Harness>{};
+        const auto wire = static_cast<std::size_t>(std::max(0, shown->currentIndex()));
+        if (!harness || wire >= harness.value.wireLengths.size()) {
+            note->clear(); // The preview says why.
+            return;
+        }
+        note->setText(Tr("Wire %1 is %2 mm long. The bundle is up to %3 mm thick.")
+                          .arg(wire + 1)
+                          .arg(Tenths(harness.value.wireLengths[wire]), Tenths(harness.value.thickest)));
+    });
+}
+
+} // namespace spark3d::ui::desktop

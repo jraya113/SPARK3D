@@ -1,5 +1,6 @@
 // The inputs of each type of feature. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "spark3d/generators/library.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -45,6 +46,22 @@ bool FeatureForm::Build() {
     case Type::SheetMetalRip: SheetRip(); return true;
     case Type::SheetMetalCorner: SheetCorner(); return true;
     case Type::SheetMetalConvert: SheetConvert(); return true;
+    case Type::Component:
+        generators::IsLibraryKey(start_.componentFile) ? StandardPart() : static_cast<void>(Placement());
+        return true;
+    case Type::GearPair: GearPair(); return true;
+    case Type::Shaft: Shaft(); return true;
+    case Type::Spring: Spring(); return true;
+    case Type::Bearing: Bearing(); return true;
+    case Type::BoltedJoint: BoltedJoint(); return true;
+    case Type::Frame: Frame(); return true;
+    case Type::TrimMember: TrimMember(); return true;
+    case Type::EndCap: EndCap(); return true;
+    case Type::Gusset: Gusset(); return true;
+    case Type::Pipe: Pipe(); return true;
+    case Type::Harness: Harness(); return true;
+    case Type::Constraint: assembly::IsMotion(static_cast<document::ConstraintKind>(Whole(param::kKind, 0))) ? Motion() : Hold(); return true;
+    case Type::MoldSplit: MoldSplit(); return true;
     case Type::SheetMetalUnfold: SheetUnfold(); return true;
     case Type::SheetMetalRefold: SheetRefold(); return true;
     case Type::SheetMetalPunch: SheetPunch(); return true;
@@ -58,8 +75,6 @@ bool FeatureForm::Build() {
     case Type::RuledSurface: Ruled(); return true;
     case Type::TrimSurface: Trim(); return true;
     case Type::ReplaceFace: ReplaceFaces(); return true;
-    case Type::Component: Placement(); return true;
-    case Type::Constraint: Hold(); return true;
     case Type::DeleteFaces:
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;

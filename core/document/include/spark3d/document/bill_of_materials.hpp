@@ -23,7 +23,8 @@ struct BomLine {
     double ownMassKg = 0.0;
 };
 
-using DensityOf = std::function<double(const std::string& material)>; // In kg/m³
+/// In kg/m³. `part` is the placed part that has the material, or null for a body of the document.
+using DensityOf = std::function<double(const std::string& material, const ComponentPart* part)>;
 
 /// The parts of the document in the order in which they were added. `material` is that of the bodies
 /// modeled in it. A placed part has the material of its own file, or `fallback` without one.

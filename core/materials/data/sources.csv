@@ -1,0 +1,11 @@
+key,title,license,url
+freecad,FreeCAD material cards,LGPL-2.0-or-later and CC-BY,https://github.com/FreeCAD/FreeCAD
+wikipedia,Wikipedia,CC-BY-SA-4.0,https://en.wikipedia.org
+woodhandbook,"Wood Handbook, FPL-GTR-282, U.S. Forest Products Laboratory (from the xylarium data)",Public domain; Apache-2.0,https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr282/chapter_05_fpl_gtr282.pdf
+eurocode,"Eurocodes EN 1992, EN 1993 and EN 338 (from the Blueprints library)",MIT,https://github.com/Blueprints-org/blueprints
+pymatgen,pymatgen table of the elements,MIT,https://github.com/materialsproject/pymatgen
+ht,"ht library, with values of EN 12524, EN 1745 and ASHRAE",MIT,https://github.com/CalebBell/ht
+elmer,Elmer FEM material library,GPL-2.0-or-later,https://github.com/ElmerCSC/elmerfem
+openrocket,OpenRocket materials,GPL-3.0-or-later,https://github.com/openrocket/openrocket
+pnnl,"Compendium of Material Composition Data, Pacific Northwest National Laboratory",BSD-2-Clause (from PyNE),https://github.com/pyne/pyne
+fdm,Ultimaker generic materials for 3D printing,CC0-1.0,https://github.com/Ultimaker/fdm_materials

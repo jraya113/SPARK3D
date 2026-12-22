@@ -16,7 +16,6 @@
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
-#include <algorithm>
 #include <functional>
 
 namespace spark3d::ui::desktop {
@@ -56,11 +55,14 @@ QByteArray AsCsv(const QTreeWidget& tree) {
 } // namespace
 
 std::vector<BomLine> DesktopWorkspace::PartLines() const {
-    const auto& catalog = MaterialCatalog();
+    const auto& plain = *materials::Find("Generic");
     return document::BillOfMaterials(
-        session_, activeMaterialName_.toStdString(), catalog.front().name, [&](const std::string& material) {
-            const auto known = std::find_if(catalog.begin(), catalog.end(), [&](const auto& m) { return material == m.name; });
-            return known == catalog.end() ? catalog.front().densityKgM3 : known->densityKgM3;
+        session_, activeMaterial_.name, plain.name, [&](const std::string&, const document::ComponentPart* part) {
+            if (!part) {
+                return activeMaterial_.density;
+            }
+            const auto material = MaterialOf(part->properties); // Can be one that only the file of the part has
+            return material ? material->density : plain.density;
         });
 }
 

@@ -4,13 +4,6 @@
 
 namespace {
 
-TEST_F(DesktopWorkspaceTest, StressFieldIsDisabledWhileThereAreNoSolverResults) {
-    const auto* button = workspace.findChild<QToolButton*>(QStringLiteral("stressFieldButton"));
-    ASSERT_NE(button, nullptr);
-    EXPECT_FALSE(button->isEnabled());
-    EXPECT_FALSE(button->toolTip().isEmpty());
-}
-
 TEST_F(DesktopWorkspaceTest, RevolveUsesTheAngleTheUserTypes) {
     ClickAndAccept(QStringLiteral("revolveButton"), {{"width", 10.0}, {"height", 20.0}, {"angle", 90.0}});
     ExpectAdded(FeatureType::RevolveRect, 1);
@@ -38,8 +31,8 @@ TEST_F(DesktopWorkspaceTest, CommandsThatMakeBodiesPlaceThemSideBySide) {
     ExpectAdded(FeatureType::LoftSurface, 5);
     ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 50}});
     ExpectAdded(FeatureType::SheetMetalFace, 6);
-    ClickAndAccept(QStringLiteral("fastenerButton"), {{"type", 2}, {"diameter", 10}});
-    ExpectAdded(FeatureType::Fastener, 7);
+    ClickAndAccept(QStringLiteral("fastenerButton"), {{"length", 0}});
+    ExpectAdded(FeatureType::Component, 7);
 
     const auto bodies = session.ListBodies();
     ASSERT_EQ(bodies.size(), 7u);

@@ -23,7 +23,11 @@ void DesktopWorkspace::BuildInspectTab() {
                                                  tr("Sizes of a body, face or edge, or the distance and angle between two")))}},
              {tr("Analysis"),
               {MakeLargeButton(this, {QStringLiteral("validateButton"), tr("Check\nModel"), QStringLiteral("validate"),
-                                      [this]() { OnValidate(); }, tr("Looks for faults in the geometry")})}}}),
+                                      [this]() { OnValidate(); }, tr("Looks for faults in the geometry")}),
+               MakeLargeButton(this, {QStringLiteral("draftAnalysisButton"), tr("Draft\nAnalysis"), QStringLiteral("draft-analysis"),
+                                      [this]() { OnCheckDraft(); }, tr("Shows which walls come out of a mold, and undercuts")}),
+               MakeLargeButton(this, {QStringLiteral("wallThicknessButton"), tr("Wall\nThickness"), QStringLiteral("wall-thickness"),
+                                      [this]() { OnCheckThickness(); }, tr("Shows where walls are too thin or too thick")})}}}),
         tr("Inspect"));
 }
 

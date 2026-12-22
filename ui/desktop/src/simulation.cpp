@@ -1,0 +1,605 @@
+#include "simulation.hpp"
+
+#include "parameter_dialog.hpp"
+#include "ribbon_builder.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/simulation/run_study.hpp"
+#include "theme.hpp"
+
+#include <QApplication>
+#include <QComboBox>
+#include <QEventLoop>
+#include <QLabel>
+#include <QMenu>
+#include <QProgressDialog>
+#include <QSignalBlocker>
+#include <QToolButton>
+#include <QTreeWidgetItem>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <set>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+using simulation::LoadKind;
+using simulation::StudyKind;
+using simulation::SupportKind;
+
+namespace {
+
+constexpr int kRoleStudy = Qt::UserRole + 20; // The study of a row in the browser
+constexpr int kRoleItem = Qt::UserRole + 21;  // The support, load or local size of the study
+constexpr int kFrameMs = 40;
+
+/// The study without what does not change its results.
+simulation::Study WithoutNames(simulation::Study s) {
+    s.name.clear();
+    s.id = 0;
+    for (auto& support : s.supports) {
+        support.name.clear();
+    }
+    for (auto& load : s.loads) {
+        load.name.clear();
+    }
+    return s;
+}
+
+QString Text(const std::string& text) {
+    return QString::fromStdString(text);
+}
+
+} // namespace
+
+Simulation::Simulation(DesktopWorkspace& workspace)
+    : QObject(&workspace),
+      workspace_(workspace) {
+    animation_.setInterval(kFrameMs);
+    connect(&animation_, &QTimer::timeout, this, &Simulation::NextFrame);
+}
+
+// --- Ribbon ---
+
+std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
+    const auto command = [this](const char* name, const QString& text, const char* icon, const QString& tip, auto run) {
+        return RibbonItem{QString::fromLatin1(name), text, QString::fromLatin1(icon),
+                          [this, run]() { ParameterDialog::RunCommand(&workspace_, run); }, tip};
+    };
+    const auto choice = [](QWidget* owner, const char* name, const QString& tip) {
+        auto* box = new QComboBox(owner);
+        box->setObjectName(QString::fromLatin1(name));
+        box->setToolTip(tip);
+        box->setMinimumWidth(150);
+        box->setFocusPolicy(Qt::NoFocus);
+        return box;
+    };
+    const auto column = [](QWidget* owner) {
+        auto* layout = new QVBoxLayout(owner);
+        layout->setContentsMargins(2, 2, 2, 2);
+        layout->setSpacing(3);
+        return layout;
+    };
+
+    auto* newStudy = MakeLargeButton(parent, command("newStudyButton", tr("New\nStudy"), "new-study",
+                                                     tr("Starts a simulation of one body"), [this]() { OnNewStudy(); }));
+    auto* studyColumn = new QWidget(parent);
+    auto* studyLayout = column(studyColumn);
+    studies_ = choice(studyColumn, "studyChoice", tr("The study that is shown"));
+    studyLayout->addWidget(studies_);
+    studyLayout->addStretch();
+    connect(studies_, &QComboBox::activated, this, [this]() { SetActive(studies_->currentData().toInt()); });
+    auto* studyEdits = MakeSmallButtons(
+        parent, {command("editStudyButton", tr("Edit Study"), "study-settings", tr("Changes the name, the kind and the body of the study"),
+                         [this]() { OnEditStudy(); }),
+                 command("copyStudyButton", tr("Copy Study"), "copy-study", tr("Makes a second study with the same loads and supports"),
+                         [this]() { OnCopyStudy(); }),
+                 command("deleteStudyButton", tr("Delete Study"), "delete-study", tr("Removes the study from the document"),
+                         [this]() { OnDeleteStudy(editor_.Get().active); })});
+    auto* material = MakeLargeButton(parent, command("studyMaterialButton", tr("Study\nMaterial"), "study-material",
+                                                     tr("Says how stiff, strong and heavy the body is, and how it carries heat"),
+                                                     [this]() { OnMaterial(); }));
+
+    const auto support = [this, command](SupportKind kind, const char* name, const char* icon, const QString& tip) {
+        return command(name, tr(simulation::TitleOf(kind)), icon, tip, [this, kind]() { OnSupport(kind); });
+    };
+    auto* fixed = MakeLargeButton(parent, support(SupportKind::Fixed, "fixedSupportButton", "support-fixed", tr("Holds faces so that they cannot move")));
+    auto* otherSupports = MakeSmallButtons(
+        parent, {support(SupportKind::Frictionless, "frictionlessSupportButton", "support-frictionless", tr("Lets faces slide, but not lift off or sink in")),
+                 support(SupportKind::Pin, "pinSupportButton", "support-pin", tr("Holds a round face the way a pin or a bearing does")),
+                 support(SupportKind::Displacement, "displacementSupportButton", "support-displacement", tr("Moves faces by a given distance"))});
+
+    const auto load = [this, command](LoadKind kind, const char* name, const char* icon, const QString& tip) {
+        return command(name, tr(simulation::TitleOf(kind)), icon, tip, [this, kind]() { OnLoad(kind); });
+    };
+    auto* force = MakeLargeButton(parent, load(LoadKind::Force, "forceLoadButton", "load-force", tr("Pushes or pulls on faces")));
+    auto* loads1 = MakeSmallButtons(
+        parent, {load(LoadKind::Pressure, "pressureLoadButton", "load-pressure", tr("Presses against faces, as a gas or a liquid does")),
+                 load(LoadKind::Bearing, "bearingLoadButton", "load-bearing", tr("Pushes on one side of a hole, as a shaft in it does")),
+                 load(LoadKind::Moment, "momentLoadButton", "load-moment", tr("Twists faces around an axis"))});
+    auto* loads2 = MakeSmallButtons(
+        parent, {load(LoadKind::Gravity, "gravityLoadButton", "load-gravity", tr("Adds the weight of the body itself")),
+                 load(LoadKind::Spin, "spinLoadButton", "load-spin", tr("Turns the whole body fast, which pulls it outward")),
+                 load(LoadKind::Warming, "warmingLoadButton", "load-warming", tr("Warms or cools the whole body, so that it grows or shrinks"))});
+    auto* heat1 = MakeSmallButtons(
+        parent, {load(LoadKind::Temperature, "temperatureLoadButton", "heat-temperature", tr("Keeps faces at a temperature")),
+                 load(LoadKind::HeatFlow, "heatFlowLoadButton", "heat-flow", tr("Sends heat into faces")),
+                 load(LoadKind::Convection, "convectionLoadButton", "heat-convection", tr("Cools or warms faces with air or a liquid"))});
+    auto* heat2 = MakeSmallButtons(
+        parent, {load(LoadKind::HeatSource, "heatSourceLoadButton", "heat-source", tr("Makes heat inside the body, as a resistor does"))});
+
+    auto* meshTools = MakeSmallButtons(
+        parent, {command("meshSettingsButton", tr("Mesh Settings"), "mesh-settings", tr("Sets the size of the elements that the body is divided into"),
+                         [this]() { OnMeshSettings(); }),
+                 command("localSizeButton", tr("Local Size"), "mesh-local", tr("Uses smaller elements on some faces, for exact results there"),
+                         [this]() { OnLocalSize(); })});
+    auto* solve = MakeLargeButton(parent, command("solveButton", tr("Simulate"), "simulate",
+                                                  tr("Calculates the results of the study"), [this]() { OnSolve(); }));
+
+    auto* resultColumn = new QWidget(parent);
+    auto* resultLayout = column(resultColumn);
+    quantity_ = choice(resultColumn, "resultChoice", tr("What the colors show"));
+    step_ = choice(resultColumn, "resultStepChoice", tr("Which shape is shown, with its frequency or load factor"));
+    scale_ = choice(resultColumn, "resultScaleChoice", tr("How much the movement is enlarged"));
+    scale_->addItems({tr("Enlarged movement"), tr("Enlarged 3 times more"), tr("Actual movement"), tr("No movement")});
+    for (auto* box : {quantity_, step_, scale_}) {
+        resultLayout->addWidget(box);
+        connect(box, &QComboBox::activated, this, [this]() { UpdateView(); });
+    }
+    const auto toggle = [this](QWidget* buttons, const char* name, bool on) {
+        auto* button = buttons->findChild<QToolButton*>(QString::fromLatin1(name));
+        button->setCheckable(true);
+        button->setChecked(on);
+        connect(button, &QToolButton::toggled, this, [this]() {
+            if (!updating_) {
+                UpdateView();
+            }
+        });
+        return button;
+    };
+    auto* display = MakeSmallButtons(
+        parent, {{QStringLiteral("showResultsButton"), tr("Show Results"), QStringLiteral("results-show"), {}, tr("Shows the results, or the model with its loads")},
+                 {QStringLiteral("animateButton"), tr("Animate"), QStringLiteral("results-animate"), {}, tr("Moves the body back and forth")},
+                 {QStringLiteral("extremesButton"), tr("Min and Max"), QStringLiteral("results-extremes"), {}, tr("Marks the places with the lowest and the highest value")}});
+    auto* display2 = MakeSmallButtons(
+        parent, {{QStringLiteral("meshLinesButton"), tr("Mesh Lines"), QStringLiteral("results-mesh"), {}, tr("Draws the edges of the elements")},
+                 command("reportButton", tr("Report"), "study-report", tr("Saves the study and its results as a web page or a PDF file"),
+                         [this]() { OnReport(); })});
+    show_ = toggle(display, "showResultsButton", true);
+    animate_ = toggle(display, "animateButton", false);
+    extremes_ = toggle(display, "extremesButton", true);
+    mesh_ = toggle(display2, "meshLinesButton", false);
+    report_ = display2->findChild<QToolButton*>(QStringLiteral("reportButton"));
+
+    const auto find = [](std::initializer_list<QWidget*> owners, const char* name) {
+        for (auto* owner : owners) {
+            auto* self = qobject_cast<QToolButton*>(owner);
+            if (self && self->objectName() == QLatin1String(name)) {
+                return self;
+            }
+            if (auto* child = owner->findChild<QToolButton*>(QString::fromLatin1(name))) {
+                return child;
+            }
+        }
+        return static_cast<QToolButton*>(nullptr);
+    };
+    for (const auto& [kind, name] : {std::pair{SupportKind::Fixed, "fixedSupportButton"}, std::pair{SupportKind::Frictionless, "frictionlessSupportButton"},
+                                     std::pair{SupportKind::Pin, "pinSupportButton"}, std::pair{SupportKind::Displacement, "displacementSupportButton"}}) {
+        supportButtons_.emplace_back(kind, find({fixed, otherSupports}, name));
+    }
+    for (const auto& [kind, name] :
+         {std::pair{LoadKind::Force, "forceLoadButton"}, std::pair{LoadKind::Pressure, "pressureLoadButton"},
+          std::pair{LoadKind::Bearing, "bearingLoadButton"}, std::pair{LoadKind::Moment, "momentLoadButton"},
+          std::pair{LoadKind::Gravity, "gravityLoadButton"}, std::pair{LoadKind::Spin, "spinLoadButton"},
+          std::pair{LoadKind::Warming, "warmingLoadButton"}, std::pair{LoadKind::Temperature, "temperatureLoadButton"},
+          std::pair{LoadKind::HeatFlow, "heatFlowLoadButton"}, std::pair{LoadKind::Convection, "convectionLoadButton"},
+          std::pair{LoadKind::HeatSource, "heatSourceLoadButton"}}) {
+        loadButtons_.emplace_back(kind, find({force, loads1, loads2, heat1, heat2}, name));
+    }
+    UpdateRibbon();
+    return {{tr("Study"), {newStudy, studyColumn, studyEdits}, true},
+            {tr("Material"), {material}},
+            {tr("Supports"), {fixed, otherSupports}, true},
+            {tr("Loads"), {force, loads1, loads2}, true},
+            {tr("Heat"), {heat1, heat2}},
+            {tr("Mesh"), {meshTools}},
+            {tr("Solve"), {solve}, true},
+            {tr("Results"), {resultColumn, display, display2}, true}};
+}
+
+void Simulation::UpdateRibbon() {
+    updating_ = true;
+    const auto& book = editor_.Get();
+    const auto* study = book.Active();
+    {
+        const QSignalBlocker quiet(studies_);
+        studies_->clear();
+        for (const auto& s : book.studies) {
+            studies_->addItem(Text(s.name), s.id);
+        }
+        studies_->setCurrentIndex(studies_->findData(book.active));
+        studies_->setEnabled(!book.studies.empty());
+    }
+    // Without a study, a load or support starts one for stress.
+    const auto kind = study ? study->kind : StudyKind::Stress;
+    for (const auto& [support, button] : supportButtons_) {
+        button->setEnabled(simulation::Accepts(kind, support));
+    }
+    for (const auto& [load, button] : loadButtons_) {
+        button->setEnabled(study ? simulation::Accepts(kind, load) : true);
+    }
+
+    const auto* solved = CurrentResult();
+    const QSignalBlocker quietQuantity(quantity_);
+    const QSignalBlocker quietStep(step_);
+    const auto wanted = quantity_->currentData();
+    const int stepBefore = std::max(0, step_->currentIndex());
+    quantity_->clear();
+    step_->clear();
+    if (solved) {
+        const auto& result = solved->result;
+        const bool modes = result.study.kind == StudyKind::Vibration || result.study.kind == StudyKind::Buckling;
+        for (const auto q : simulation::QuantitiesOf(result, 0)) {
+            quantity_->addItem(modes ? tr("Movement") : tr(simulation::TitleOf(q)), static_cast<int>(q));
+        }
+        quantity_->setCurrentIndex(std::max(0, quantity_->findData(wanted)));
+        for (std::size_t i = 0; modes && i < result.steps.size(); ++i) {
+            const QString value = Text(simulation::NumberText(result.steps[i].value));
+            step_->addItem(result.study.kind == StudyKind::Vibration ? tr("Shape %1: %2 Hz").arg(i + 1).arg(value)
+                                                                     : tr("Shape %1: factor %2").arg(i + 1).arg(value));
+        }
+        step_->setCurrentIndex(std::min(stepBefore, step_->count() - 1));
+    }
+    const bool moves = solved && !solved->result.steps.front().displacement.empty();
+    quantity_->setEnabled(solved);
+    step_->setVisible(step_->count() > 0);
+    scale_->setEnabled(moves);
+    for (auto* button : {show_, extremes_, mesh_, report_}) {
+        button->setEnabled(solved);
+    }
+    animate_->setEnabled(moves);
+    if (!moves) {
+        animate_->setChecked(false);
+    }
+    updating_ = false;
+}
+
+// --- The document ---
+
+void Simulation::Reset() {
+    editor_.Reset();
+    saved_ = {};
+    results_.clear();
+    Changed();
+}
+
+std::string Simulation::Save() const {
+    return editor_.Get().studies.empty() ? std::string() : simulation::Serialize(editor_.Get());
+}
+
+std::string Simulation::Load(const std::string& text) {
+    Reset();
+    if (text.empty()) {
+        return {};
+    }
+    auto book = simulation::Parse(text);
+    if (!book) {
+        return book.error;
+    }
+    editor_.Reset(std::move(book.value));
+    MarkSaved();
+    Changed();
+    return {};
+}
+
+bool Simulation::IsModified() const {
+    auto now = editor_.Get();
+    now.active = saved_.active; // Looking at another study is no change.
+    return now != saved_;
+}
+
+void Simulation::MarkSaved() {
+    saved_ = editor_.Get();
+}
+
+const simulation::Study* Simulation::Find(int id) const {
+    const auto& studies = editor_.Get().studies;
+    const auto it = std::find_if(studies.begin(), studies.end(), [id](const auto& s) { return s.id == id; });
+    return it == studies.end() ? nullptr : &*it;
+}
+
+void Simulation::Store(Study study, int nextId, const QString& message) {
+    auto book = editor_.Get();
+    const auto it = std::find_if(book.studies.begin(), book.studies.end(), [&](const auto& s) { return s.id == study.id; });
+    book.active = study.id;
+    book.nextId = std::max(book.nextId, nextId);
+    if (it == book.studies.end()) {
+        book.studies.push_back(std::move(study));
+    } else {
+        *it = std::move(study);
+    }
+    editor_.Set(std::move(book));
+    Changed();
+    if (!message.isEmpty()) {
+        emit workspace_.StatusMessage(message);
+    }
+}
+
+void Simulation::SetActive(int id) {
+    editor_.Activate(id);
+    Changed();
+}
+
+void Simulation::Changed() {
+    if (!studies_) {
+        return; // The ribbon does not exist yet.
+    }
+    UpdateRibbon();
+    workspace_.RefreshFromDocument(); // Also calls ModelChanged
+}
+
+void Simulation::ModelChanged() {
+    UpdateView();
+}
+
+void Simulation::Undo(bool redo) {
+    if (redo ? editor_.Redo() : editor_.Undo()) {
+        Changed();
+        return;
+    }
+    emit workspace_.StatusMessage(redo ? tr("There is nothing to redo in the simulation.")
+                                       : tr("There is nothing to undo in the simulation. Open another tab to undo changes of the model."));
+}
+
+std::optional<simulation::Study> Simulation::CurrentStudy() {
+    if (const auto* study = editor_.Get().Active()) {
+        return *study;
+    }
+    if (!editor_.Get().studies.empty()) {
+        SetActive(editor_.Get().studies.front().id);
+        return *editor_.Get().Active();
+    }
+    OnNewStudy();
+    const auto* study = editor_.Get().Active();
+    return study ? std::optional(*study) : std::nullopt;
+}
+
+// --- Browser ---
+
+void Simulation::AddToBrowser(QTreeWidgetItem* root,
+                              const std::function<QTreeWidgetItem*(QTreeWidgetItem*, const QString&, const QString&)>& add) {
+    const auto& book = editor_.Get();
+    const auto row = [&](QTreeWidgetItem* parent, const QString& text, const QString& icon, int study, int item) {
+        auto* added = add(parent, text, icon);
+        added->setData(0, kRoleStudy, study);
+        added->setData(0, kRoleItem, item);
+        return added;
+    };
+    const auto warn = [](QTreeWidgetItem* item, const QString& reason) {
+        item->setForeground(0, CurrentTheme().error);
+        item->setToolTip(0, reason);
+    };
+    const auto lost = [this](const Study& study, const std::vector<std::string>& faces) {
+        return std::any_of(faces.begin(), faces.end(),
+                           [&](const std::string& id) { return !workspace_.session_.ResolveFaceIndex(study.bodyId, id); });
+    };
+    const QString gone = tr("A face of this no longer exists. Double-click and pick the faces again.");
+    for (const auto& study : book.studies) {
+        auto* top = row(root, Text(study.name), QStringLiteral("new-study"), study.id, 0);
+        top->setToolTip(0, tr("%1 study of %2").arg(tr(simulation::TitleOf(study.kind)), Text(study.bodyId)));
+        if (study.id == book.active) {
+            QFont font = top->font(0);
+            font.setBold(true);
+            top->setFont(0, font);
+        }
+        if (!workspace_.session_.GetBodyShape(study.bodyId)) {
+            warn(top, tr("The body of this study no longer exists. Right-click and choose Edit Study."));
+        }
+        row(top, study.material.name.empty() ? tr("No material") : Text(study.material.name), QStringLiteral("study-material"), study.id, -1);
+        for (const auto& s : study.supports) {
+            auto* item = row(top, Text(s.name), IconOf(s.kind), study.id, s.id);
+            item->setToolTip(0, Text(simulation::Describe(s)));
+            if (lost(study, s.faceIds)) {
+                warn(item, gone);
+            }
+        }
+        for (const auto& l : study.loads) {
+            auto* item = row(top, Text(l.name), IconOf(l.kind), study.id, l.id);
+            item->setToolTip(0, Text(simulation::Describe(l)));
+            if (lost(study, l.faceIds)) {
+                warn(item, gone);
+            }
+        }
+        for (const auto& size : study.localSizes) {
+            auto* item = row(top, tr("Elements of %1 mm").arg(Text(simulation::NumberText(size.size))), QStringLiteral("mesh-local"), study.id, size.id);
+            if (lost(study, size.faceIds)) {
+                warn(item, gone);
+            }
+        }
+        if (results_.contains(study.id)) {
+            const bool old = IsOutOfDate(study.id);
+            auto* item = row(top, old ? tr("Results (out of date)") : tr("Results"), QStringLiteral("results-show"), study.id, -2);
+            if (old) {
+                warn(item, tr("The study or the body has changed. Press Simulate again."));
+            }
+        }
+    }
+}
+
+bool Simulation::OpenBrowserItem(const QTreeWidgetItem* item) {
+    if (!item || !item->data(0, kRoleStudy).isValid()) {
+        return false;
+    }
+    const int study = item->data(0, kRoleStudy).toInt();
+    const int part = item->data(0, kRoleItem).toInt();
+    // The tree must not be rebuilt while it reports the click.
+    QMetaObject::invokeMethod(this, [this, study, part]() {
+        workspace_.SelectRibbonTabByName(DesktopWorkspace::tr("Simulate"));
+        SetActive(study);
+        if (part > 0) {
+            ParameterDialog::RunCommand(&workspace_, [this, study, part]() { EditItem(study, part); });
+        } else if (part == -1) {
+            ParameterDialog::RunCommand(&workspace_, [this]() { OnMaterial(); });
+        } else if (part == -2) {
+            show_->setChecked(true);
+        }
+    }, Qt::QueuedConnection);
+    return true;
+}
+
+bool Simulation::DeleteBrowserItem(const QTreeWidgetItem* item) {
+    if (!item || !item->data(0, kRoleStudy).isValid()) {
+        return false;
+    }
+    const int study = item->data(0, kRoleStudy).toInt();
+    const int part = item->data(0, kRoleItem).toInt();
+    if (part >= 0) {
+        ParameterDialog::RunCommand(&workspace_, [this, study, part]() { part > 0 ? DeleteItem(study, part) : OnDeleteStudy(study); });
+    }
+    return true;
+}
+
+bool Simulation::ShowBrowserMenu(const QTreeWidgetItem* item, const QPoint& at) {
+    if (!item || !item->data(0, kRoleStudy).isValid()) {
+        return false;
+    }
+    const int study = item->data(0, kRoleStudy).toInt();
+    const int part = item->data(0, kRoleItem).toInt();
+    const auto run = [this](auto command) {
+        return [this, command]() { ParameterDialog::RunCommand(&workspace_, command); };
+    };
+    QMenu menu(&workspace_);
+    if (part == 0) {
+        menu.addAction(tr("Show Study"), this, [this, item]() { OpenBrowserItem(item); });
+        menu.addAction(tr("Edit Study"), this, run([this, study]() {
+            SetActive(study);
+            OnEditStudy();
+        }));
+        menu.addAction(tr("Copy Study"), this, run([this, study]() {
+            SetActive(study);
+            OnCopyStudy();
+        }));
+        menu.addSeparator();
+        menu.addAction(tr("Delete"), this, run([this, study]() { OnDeleteStudy(study); }));
+    } else {
+        menu.addAction(part == -2 ? tr("Show") : tr("Edit"), this, [this, item]() { OpenBrowserItem(item); });
+        if (part > 0) {
+            menu.addAction(tr("Delete"), this, run([this, study, part]() { DeleteItem(study, part); }));
+        }
+    }
+    menu.exec(at);
+    return true;
+}
+
+// --- Solving ---
+
+bool Simulation::IsOutOfDate(int studyId) const {
+    const auto it = results_.find(studyId);
+    const auto* study = Find(studyId);
+    if (it == results_.end() || !study) {
+        return true;
+    }
+    const auto shape = workspace_.session_.GetBodyShape(study->bodyId);
+    return !shape || shape.value.Impl() != it->second.shape || WithoutNames(*study) != WithoutNames(it->second.result.study);
+}
+
+const Simulation::Solved* Simulation::CurrentResult() const {
+    const auto it = results_.find(editor_.Get().active);
+    return it == results_.end() || it->second.result.steps.empty() ? nullptr : &it->second;
+}
+
+void Simulation::OnSolve() {
+    const auto study = CurrentStudy();
+    if (!study) {
+        return;
+    }
+    if (const auto missing = simulation::MissingInput(*study); !missing.empty()) {
+        workspace_.Refuse(tr("%1.").arg(Text(missing)));
+        return;
+    }
+    simulation::RunRequest request;
+    request.study = *study;
+    const auto shape = workspace_.session_.GetBodyShape(study->bodyId);
+    if (!shape) {
+        workspace_.Refuse(tr("The body of this study no longer exists. Choose another one with Edit Study."));
+        return;
+    }
+    if (kernel::IsMesh(shape.value)) {
+        workspace_.Refuse(tr("%1 is a mesh. Convert it to a solid first.").arg(Text(study->bodyId)));
+        return;
+    }
+    request.shape = shape.value;
+    for (const auto& face : workspace_.session_.ListFaces(study->bodyId)) {
+        request.faceIndices[face.id] = face.currentIndex;
+    }
+    // IDs of faces that a later feature split still lead to one of the parts.
+    const auto resolve = [&](const std::vector<std::string>& ids) {
+        for (const auto& id : ids) {
+            if (const auto index = workspace_.session_.ResolveFaceIndex(study->bodyId, id)) {
+                request.faceIndices[id] = *index;
+            }
+        }
+    };
+    for (const auto& s : study->supports) {
+        resolve(s.faceIds);
+    }
+    for (const auto& l : study->loads) {
+        resolve(l.faceIds);
+    }
+    for (const auto& l : study->localSizes) {
+        resolve(l.faceIds);
+    }
+
+    std::atomic<bool> cancelled = false;
+    std::atomic<int> stage = 0;
+    request.cancel = &cancelled;
+    request.onStage = [&stage](simulation::RunStage s) { stage = static_cast<int>(s); };
+    QProgressDialog progress(QString(), tr("Cancel"), 0, 0, &workspace_);
+    progress.setObjectName(QStringLiteral("solveProgress"));
+    progress.setWindowTitle(tr("Simulate"));
+    progress.setWindowModality(Qt::WindowModal); // Keeps the document unchanged meanwhile.
+    progress.setMinimumWidth(360);
+    connect(&progress, &QProgressDialog::canceled, this, [&cancelled]() { cancelled = true; });
+    const QStringList stages{tr("Dividing the body into elements…"), tr("CalculiX is calculating…"), tr("Reading the results…")};
+    progress.setLabelText(stages.front());
+
+    auto work = std::async(std::launch::async, [&request]() { return simulation::RunStudy(request); });
+    QEventLoop loop;
+    QTimer poll;
+    connect(&poll, &QTimer::timeout, &loop, [&]() {
+        progress.setLabelText(stages.at(stage));
+        if (work.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            loop.quit();
+        }
+    });
+    poll.start(50);
+    progress.show();
+    loop.exec();
+    auto result = work.get();
+    progress.reset();
+    if (!result) {
+        workspace_.Refuse(result.error.empty() ? tr("The simulation was cancelled.") : tr("%1.").arg(Text(result.error)));
+        return;
+    }
+    results_[study->id] = {std::move(result.value), shape.value.Impl()};
+    {
+        const QSignalBlocker quiet(show_);
+        show_->setChecked(true);
+    }
+    workspace_.ClearError();
+    Changed();
+    const auto& solved = results_[study->id].result;
+    if (!solved.warnings.empty()) {
+        workspace_.Refuse(tr("%1.").arg(Text(solved.warnings.front())));
+        return;
+    }
+    emit workspace_.StatusMessage(tr("Solved %1 with %2 elements in %3 s.")
+                                      .arg(Text(study->name))
+                                      .arg(solved.mesh.elements.size())
+                                      .arg(Text(simulation::NumberText(solved.seconds))));
+}
+
+} // namespace spark3d::ui::desktop

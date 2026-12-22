@@ -1,0 +1,641 @@
+#include "parameter_dialog.hpp"
+#include "simulation.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QToolButton>
+
+#include <algorithm>
+#include <array>
+#include <set>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+using kernel::Vec3;
+using simulation::LoadDirection;
+using simulation::LoadKind;
+using simulation::StudyKind;
+using simulation::SupportKind;
+using viewport::SelectionInfo;
+using viewport::SelectionKind;
+
+namespace {
+
+constexpr double kLargest = 1.0e9;
+constexpr std::array kStudyKinds{StudyKind::Stress, StudyKind::Vibration, StudyKind::Buckling, StudyKind::Heat, StudyKind::HeatStress};
+constexpr std::array<Vec3, 6> kAxes{Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, -1, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}};
+
+QString Text(const std::string& text) {
+    return QString::fromStdString(text);
+}
+
+/// "Force 2" when the study has a "Force 1" already.
+template <typename Items>
+std::string FreshName(const Items& items, const std::string& title) {
+    for (int number = 1;; ++number) {
+        std::string name = title + " " + std::to_string(number);
+        if (std::none_of(items.begin(), items.end(), [&](const auto& item) { return item.name == name; })) {
+            return name;
+        }
+    }
+}
+
+struct Preset {
+    double value;
+    double largest;
+    int decimals;
+};
+
+Preset PresetOf(LoadKind kind) {
+    switch (kind) {
+    case LoadKind::Force:
+    case LoadKind::Bearing: return {100.0, kLargest, 3};
+    case LoadKind::Pressure: return {1.0, 1.0e6, 6};
+    case LoadKind::Moment: return {10.0, kLargest, 4};
+    case LoadKind::Gravity: return {9.81, 1.0e6, 4};
+    case LoadKind::Spin: return {1000.0, 1.0e7, 2};
+    case LoadKind::Warming: return {50.0, 5000.0, 2};
+    case LoadKind::Temperature: return {100.0, 5000.0, 2};
+    case LoadKind::HeatFlow:
+    case LoadKind::HeatSource: return {10.0, kLargest, 4};
+    case LoadKind::Convection: return {10.0, 1.0e6, 3};
+    }
+    return {1.0, kLargest, 3};
+}
+
+template <typename Item>
+Item* ById(std::vector<Item>& items, int id) {
+    const auto it = std::find_if(items.begin(), items.end(), [id](const Item& item) { return item.id == id; });
+    return it == items.end() ? nullptr : &*it;
+}
+
+template <typename Item>
+void Put(std::vector<Item>& items, const Item& item) {
+    if (auto* old = ById(items, item.id)) {
+        *old = item;
+    } else {
+        items.push_back(item);
+    }
+}
+
+} // namespace
+
+// --- Shared by the panels ---
+
+PickField* Simulation::AddFaces(ParameterDialog& panel, const Study& study, const std::vector<std::string>& ids, bool isNew) {
+    PickField field;
+    field.request = tr("Select faces of %1").arg(Text(study.bodyId));
+    field.kinds = {SelectionKind::Face};
+    field.many = true;
+    if (isNew) {
+        // What was selected before the command
+        for (const auto& item : workspace_.selectedItems_) {
+            if (item.kind == SelectionKind::Face && item.bodyId == study.bodyId) {
+                field.items.push_back(item);
+            }
+        }
+    }
+    for (const auto& id : ids) {
+        if (const auto index = workspace_.session_.ResolveFaceIndex(study.bodyId, id)) {
+            field.items.push_back({SelectionKind::Face, study.bodyId, id, *index, id});
+        }
+    }
+    return panel.AddPickField(QStringLiteral("faces"), tr("Faces:"), std::move(field));
+}
+
+QString Simulation::FacesProblem(const Study& study, const PickField& faces) const {
+    if (faces.BodyId() != study.bodyId) {
+        return tr("The study %1 is about %2. Select faces of that body.").arg(Text(study.name), Text(study.bodyId));
+    }
+    return {};
+}
+
+void Simulation::Follow(ParameterDialog& panel, std::function<Study()> current) {
+    ClearResult(); // Faces are picked on the model.
+    const auto show = [this, current]() {
+        const Study study = current();
+        ShowSymbols(&study);
+    };
+    connect(&panel, &ParameterDialog::ValueChanged, this, show);
+    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
+    show();
+}
+
+void Simulation::EndPanel() {
+    workspace_.Select({});
+    workspace_.ResetPicking();
+    UpdateView();
+}
+
+// --- Studies ---
+
+bool Simulation::StudyPanel(Study& study, bool isNew) {
+    ParameterDialog panel(isNew ? tr("New Study") : tr("Edit Study"), &workspace_);
+    PickField body;
+    body.request = tr("Select the body to simulate");
+    body.kinds = {SelectionKind::Body};
+    const auto bodies = workspace_.session_.ListBodies();
+    const auto offer = [&](const std::string& id) {
+        if (body.items.empty() && workspace_.session_.GetBodyShape(id)) {
+            body.items = {{SelectionKind::Body, id, {}, -1, id}};
+        }
+    };
+    offer(study.bodyId);
+    offer(workspace_.selection_.bodyId);
+    if (bodies.size() == 1) {
+        offer(bodies.front().id);
+    }
+    auto* pick = panel.AddPickField(QStringLiteral("studyBody"), tr("Body:"), std::move(body));
+    auto* name = panel.AddText(QStringLiteral("studyName"), tr("Name:"), Text(study.name));
+    QStringList kinds;
+    for (const auto kind : kStudyKinds) {
+        kinds << tr(simulation::TitleOf(kind));
+    }
+    auto* kind = panel.AddChoice(QStringLiteral("studyKind"), tr("Study:"), kinds);
+    kind->setCurrentIndex(static_cast<int>(std::find(kStudyKinds.begin(), kStudyKinds.end(), study.kind) - kStudyKinds.begin()));
+    auto* modes = panel.AddCount(QStringLiteral("studyModes"), tr("Shapes to find:"), study.modes, 1, 50);
+    auto* note = panel.AddNote(QStringLiteral("studyNote"));
+    note->setWordWrap(true);
+    const auto update = [&]() {
+        const auto chosen = kStudyKinds.at(static_cast<std::size_t>(kind->currentIndex()));
+        panel.SetShown(modes, chosen == StudyKind::Vibration || chosen == StudyKind::Buckling);
+        switch (chosen) {
+        case StudyKind::Stress: note->setText(tr("How the body bends under loads, and where the stress is highest.")); break;
+        case StudyKind::Vibration: note->setText(tr("The frequencies at which the body starts to shake by itself.")); break;
+        case StudyKind::Buckling: note->setText(tr("How much larger the loads may get before a slender body gives way.")); break;
+        case StudyKind::Heat: note->setText(tr("How warm each place gets when temperatures no longer change.")); break;
+        case StudyKind::HeatStress: note->setText(tr("The temperatures, and the stress that they and the loads cause.")); break;
+        }
+    };
+    connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
+    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { workspace_.ShowPickField(*panel.ActiveField()); });
+    panel.SetCheck([this, pick]() {
+        const auto shape = workspace_.session_.GetBodyShape(pick->BodyId());
+        return shape && kernel::IsMesh(shape.value) ? tr("%1 is a mesh. Convert it to a solid first.").arg(Text(pick->BodyId())) : QString();
+    });
+    update();
+    const bool accepted = panel.Run();
+    if (accepted) {
+        const std::string body2 = pick->BodyId();
+        if (!study.bodyId.empty() && body2 != study.bodyId) {
+            // Faces belong to one body. The user picks them again on the new one.
+            study.localSizes.clear();
+            for (auto& s : study.supports) {
+                s.faceIds.clear();
+            }
+            for (auto& l : study.loads) {
+                l.faceIds.clear();
+            }
+        }
+        study.bodyId = body2;
+        study.kind = kStudyKinds.at(static_cast<std::size_t>(kind->currentIndex()));
+        study.modes = modes->value();
+        if (const auto text = name->text().trimmed(); !text.isEmpty()) {
+            study.name = text.toStdString();
+        }
+    }
+    EndPanel();
+    return accepted;
+}
+
+void Simulation::OnNewStudy() {
+    if (!workspace_.RequireBodies()) {
+        return;
+    }
+    const auto& book = editor_.Get();
+    Study study;
+    study.id = book.nextId;
+    study.name = FreshName(book.studies, "Study");
+    const auto* material = simulation::FindMaterial(workspace_.activeMaterialName_.toStdString());
+    study.material = material ? *material : simulation::MaterialLibrary().front();
+    if (StudyPanel(study, true)) {
+        const QString message = tr("Started %1 with the material %2. Add supports and loads, then press Simulate.")
+                                    .arg(Text(study.name), Text(study.material.name));
+        const int next = study.id + 1;
+        Store(std::move(study), next, message);
+    }
+}
+
+void Simulation::OnEditStudy() {
+    const auto* active = editor_.Get().Active();
+    if (!active) {
+        workspace_.Refuse(tr("There is no study yet. Start one with New Study."));
+        return;
+    }
+    Study study = *active;
+    if (StudyPanel(study, false)) {
+        Store(std::move(study), 0, tr("Changed the study."));
+    }
+}
+
+void Simulation::OnCopyStudy() {
+    const auto* active = editor_.Get().Active();
+    if (!active) {
+        workspace_.Refuse(tr("There is no study yet. Start one with New Study."));
+        return;
+    }
+    const auto& book = editor_.Get();
+    Study copy = *active;
+    copy.id = book.nextId;
+    copy.name = FreshName(book.studies, "Study");
+    const QString message = tr("Copied %1 to %2.").arg(Text(active->name), Text(copy.name));
+    const int next = copy.id + 1;
+    Store(std::move(copy), next, message);
+}
+
+void Simulation::OnDeleteStudy(int id) {
+    auto book = editor_.Get();
+    const auto it = std::find_if(book.studies.begin(), book.studies.end(), [id](const Study& s) { return s.id == id; });
+    if (it == book.studies.end()) {
+        workspace_.Refuse(tr("There is no study to delete."));
+        return;
+    }
+    const QString name = Text(it->name);
+    book.studies.erase(it);
+    if (book.active == id) {
+        book.active = book.studies.empty() ? 0 : book.studies.front().id;
+    }
+    editor_.Set(std::move(book));
+    Changed();
+    emit workspace_.StatusMessage(tr("Deleted %1. Undo brings it back.").arg(name));
+}
+
+void Simulation::OnMaterial() {
+    auto study = CurrentStudy();
+    if (!study) {
+        return;
+    }
+    auto& m = study->material;
+    ParameterDialog panel(tr("Study Material"), &workspace_);
+    QStringList names;
+    int current = 0;
+    for (const auto& known : simulation::MaterialLibrary()) {
+        if (known == m) {
+            current = static_cast<int>(names.size());
+        }
+        names << Text(known.name);
+    }
+    names << tr("My own values");
+    if (names.at(current) != Text(m.name) || simulation::MaterialLibrary().at(static_cast<std::size_t>(current)) != m) {
+        current = static_cast<int>(names.size()) - 1;
+    }
+    auto* choice = panel.AddChoice(QStringLiteral("studyMaterial"), tr("Material:"), names);
+    choice->setCurrentIndex(current);
+    auto* name = panel.AddText(QStringLiteral("materialName"), tr("Name:"), Text(m.name));
+    auto* young = panel.AddNumber(QStringLiteral("youngModulus"), tr("Stiffness (Young):"), tr(" MPa"), m.youngMPa, 0.0, 1.0e8, 2);
+    auto* poisson = panel.AddNumber(QStringLiteral("poissonRatio"), tr("Poisson's ratio:"), {}, m.poisson, 0.0, 0.499, 3);
+    auto* density = panel.AddNumber(QStringLiteral("density"), tr("Density:"), tr(" kg/m³"), m.densityKgM3, 0.0, 1.0e6, 2);
+    auto* yield = panel.AddNumber(QStringLiteral("yieldStrength"), tr("Strength (yield):"), tr(" MPa"), m.yieldMPa, 0.0, 1.0e6, 2);
+    auto* conductivity = panel.AddNumber(QStringLiteral("conductivity"), tr("Heat conduction:"), tr(" W/(m K)"), m.conductivityWmK, 0.0, 1.0e5, 3);
+    auto* expansion = panel.AddNumber(QStringLiteral("expansion"), tr("Growth per million K:"), {}, m.expansionPerK * 1.0e6, -1000.0, 1000.0, 3);
+    const auto own = [&]() { return choice->currentIndex() == names.size() - 1; };
+    const auto fill = [&]() {
+        if (!own()) {
+            const auto& known = simulation::MaterialLibrary().at(static_cast<std::size_t>(choice->currentIndex()));
+            name->setText(Text(known.name));
+            young->setValue(known.youngMPa);
+            poisson->setValue(known.poisson);
+            density->setValue(known.densityKgM3);
+            yield->setValue(known.yieldMPa);
+            conductivity->setValue(known.conductivityWmK);
+            expansion->setValue(known.expansionPerK * 1.0e6);
+        }
+        for (QWidget* input : std::initializer_list<QWidget*>{name, young, poisson, density, yield, conductivity, expansion}) {
+            input->setEnabled(own());
+        }
+    };
+    connect(choice, &QComboBox::currentIndexChanged, &panel, fill);
+    fill();
+    if (!panel.Run()) {
+        EndPanel();
+        return;
+    }
+    if (own()) {
+        const QString typed = name->text().trimmed();
+        m = {typed.isEmpty() ? tr("My own values").toStdString() : typed.toStdString(), young->value(), poisson->value(), density->value(),
+             yield->value(), conductivity->value(), expansion->value() * 1.0e-6};
+    } else {
+        m = simulation::MaterialLibrary().at(static_cast<std::size_t>(choice->currentIndex()));
+    }
+    const QString message = tr("The study uses %1.").arg(Text(m.name));
+    EndPanel();
+    Store(std::move(*study), 0, message);
+}
+
+// --- Supports ---
+
+bool Simulation::SupportPanel(const Study& study, simulation::Support& support, bool isNew) {
+    ParameterDialog panel(tr(simulation::TitleOf(support.kind)), &workspace_);
+    auto* faces = AddFaces(panel, study, support.faceIds, isNew);
+    auto* name = panel.AddText(QStringLiteral("itemName"), tr("Name:"), Text(support.name));
+    std::vector<std::function<void(simulation::Support&)>> reads;
+    if (support.kind == SupportKind::Pin) {
+        auto* radial = panel.AddCheck(QStringLiteral("holdsRadial"), tr("Hold across the axis"), support.holdsRadial);
+        auto* axial = panel.AddCheck(QStringLiteral("holdsAxial"), tr("Hold along the axis"), support.holdsAxial);
+        auto* turning = panel.AddCheck(QStringLiteral("holdsTurning"), tr("Stop it from turning"), support.holdsTurning);
+        reads.push_back([radial, axial, turning](simulation::Support& s) {
+            s.holdsRadial = radial->isChecked();
+            s.holdsAxial = axial->isChecked();
+            s.holdsTurning = turning->isChecked();
+        });
+    }
+    if (support.kind == SupportKind::Displacement) {
+        for (std::size_t i = 0; i < 3; ++i) {
+            const QString axis = QStringLiteral("XYZ").mid(static_cast<qsizetype>(i), 1);
+            const auto& given = support.displacement[i];
+            auto* on = panel.AddCheck(QStringLiteral("moves%1").arg(axis), tr("Set the movement along %1").arg(axis), given.has_value());
+            auto* distance = panel.AddLength(QStringLiteral("distance%1").arg(axis), tr("%1 distance:").arg(axis), given.value_or(0.0), -1.0e5, 1.0e5);
+            panel.SetShown(distance, on->isChecked());
+            connect(on, &QCheckBox::toggled, &panel, [&panel, distance](bool checked) { panel.SetShown(distance, checked); });
+            reads.push_back([on, distance, i](simulation::Support& s) {
+                s.displacement[i] = on->isChecked() ? std::optional(distance->value()) : std::nullopt;
+            });
+        }
+    }
+    const auto read = [&]() {
+        simulation::Support now = support;
+        now.faceIds = faces->Ids(SelectionKind::Face);
+        if (const auto text = name->text().trimmed(); !text.isEmpty()) {
+            now.name = text.toStdString();
+        }
+        for (const auto& write : reads) {
+            write(now);
+        }
+        return now;
+    };
+    panel.SetCheck([&]() -> QString {
+        const auto now = read();
+        if (const QString problem = FacesProblem(study, *faces); !problem.isEmpty()) {
+            return problem;
+        }
+        if (now.kind == SupportKind::Pin) {
+            for (const auto& item : faces->items) {
+                for (const auto& face : workspace_.session_.ListFaces(study.bodyId)) {
+                    if (face.currentIndex == item.occtIndex && face.info.surfaceType != kernel::FaceSurfaceType::Cylinder) {
+                        return tr("A pin holds round faces. Select the wall of a hole or of a shaft.");
+                    }
+                }
+            }
+            if (!now.holdsRadial && !now.holdsAxial && !now.holdsTurning) {
+                return tr("Choose what the pin holds.");
+            }
+        }
+        if (now.kind == SupportKind::Displacement &&
+            std::none_of(now.displacement.begin(), now.displacement.end(), [](const auto& d) { return d.has_value(); })) {
+            return tr("Set the movement along at least one axis.");
+        }
+        return {};
+    });
+    Follow(panel, [&]() {
+        Study now = study;
+        Put(now.supports, read());
+        return now;
+    });
+    const bool accepted = panel.Run();
+    if (accepted) {
+        support = read();
+    }
+    EndPanel();
+    return accepted;
+}
+
+void Simulation::OnSupport(SupportKind kind) {
+    auto study = CurrentStudy();
+    if (!study) {
+        return;
+    }
+    simulation::Support support;
+    support.id = editor_.Get().nextId;
+    support.kind = kind;
+    support.name = FreshName(study->supports, simulation::TitleOf(kind));
+    if (SupportPanel(*study, support, true)) {
+        study->supports.push_back(support);
+        Store(std::move(*study), support.id + 1, tr("Added %1.").arg(Text(support.name)));
+    }
+}
+
+// --- Loads ---
+
+bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNew) {
+    ParameterDialog panel(tr(simulation::TitleOf(load.kind)), &workspace_);
+    PickField* faces = simulation::NeedsFaces(load.kind) ? AddFaces(panel, study, load.faceIds, isNew) : nullptr;
+    auto* name = panel.AddText(QStringLiteral("itemName"), tr("Name:"), Text(load.name));
+    const auto preset = PresetOf(load.kind);
+    // Tiny loads would vanish in the rounding of the field.
+    auto* magnitude = panel.AddNumber(QStringLiteral("magnitude"), tr("Size:"), QStringLiteral(" ") + QString::fromUtf8(simulation::UnitOf(load.kind)),
+                                      load.magnitude, -preset.largest, preset.largest, preset.decimals);
+    QDoubleSpinBox* ambient = nullptr;
+    if (load.kind == LoadKind::Convection) {
+        ambient = panel.AddNumber(QStringLiteral("ambient"), tr("Air or liquid at:"), tr(" °C"), load.ambient, -273.15, 5000.0, 2);
+    }
+
+    const bool turning = load.kind == LoadKind::Moment || load.kind == LoadKind::Spin;
+    const bool needsDirection = turning || load.kind == LoadKind::Force || load.kind == LoadKind::Bearing || load.kind == LoadKind::Gravity;
+    const bool canFollowFace = turning || load.kind == LoadKind::Force;
+    QComboBox* direction = nullptr;
+    std::array<QDoubleSpinBox*, 3> parts{};
+    if (needsDirection) {
+        QStringList items;
+        if (canFollowFace) {
+            items << (turning ? tr("Axis of the face") : tr("Against the face"));
+        }
+        items << tr("X") << tr("-X") << tr("Y") << tr("-Y") << tr("Z") << tr("-Z") << tr("Other direction");
+        direction = panel.AddChoice(QStringLiteral("direction"), turning ? tr("Around:") : tr("Direction:"), items);
+        const int first = canFollowFace ? 1 : 0;
+        const int other = static_cast<int>(items.size()) - 1;
+        const std::array values{load.direction.x, load.direction.y, load.direction.z};
+        for (std::size_t i = 0; i < 3; ++i) {
+            const QString axis = QStringLiteral("XYZ").mid(static_cast<qsizetype>(i), 1);
+            parts[i] = panel.AddNumber(QStringLiteral("direction%1").arg(axis), tr("%1 part:").arg(axis), {}, values[i], -1.0e6, 1.0e6, 4);
+        }
+        int current = other;
+        if (load.along == LoadDirection::Face && canFollowFace) {
+            current = 0;
+        } else {
+            for (std::size_t i = 0; i < kAxes.size(); ++i) {
+                const auto& axis = kAxes.at(i);
+                if (axis.x == load.direction.x && axis.y == load.direction.y && axis.z == load.direction.z) {
+                    current = first + static_cast<int>(i);
+                }
+            }
+        }
+        direction->setCurrentIndex(current);
+        const auto show = [&panel, parts, direction, other]() {
+            for (auto* part : parts) {
+                panel.SetShown(part, direction->currentIndex() == other);
+            }
+        };
+        connect(direction, &QComboBox::currentIndexChanged, &panel, show);
+        show();
+    }
+    const auto read = [&]() {
+        simulation::Load now = load;
+        if (faces) {
+            now.faceIds = faces->Ids(SelectionKind::Face);
+        }
+        if (const auto text = name->text().trimmed(); !text.isEmpty()) {
+            now.name = text.toStdString();
+        }
+        now.magnitude = magnitude->value();
+        if (ambient) {
+            now.ambient = ambient->value();
+        }
+        if (direction) {
+            const int axis = direction->currentIndex() - (canFollowFace ? 1 : 0);
+            now.along = axis < 0 ? LoadDirection::Face : LoadDirection::Vector;
+            if (axis >= 0 && axis < static_cast<int>(kAxes.size())) {
+                now.direction = kAxes.at(static_cast<std::size_t>(axis));
+            } else if (axis >= 0) {
+                now.direction = {parts[0]->value(), parts[1]->value(), parts[2]->value()};
+            }
+        }
+        return now;
+    };
+    panel.SetCheck([&]() -> QString {
+        const auto now = read();
+        if (faces) {
+            if (const QString problem = FacesProblem(study, *faces); !problem.isEmpty()) {
+                return problem;
+            }
+        }
+        // Zero is a real temperature, but no real load.
+        if (now.kind != LoadKind::Temperature && now.magnitude == 0.0) {
+            return tr("Enter a size other than 0.");
+        }
+        if (now.kind == LoadKind::Convection && now.magnitude < 0.0) {
+            return tr("The size must be greater than 0.");
+        }
+        if (now.kind == LoadKind::Temperature && now.magnitude < -273.15) {
+            return tr("Nothing can be colder than -273.15 °C.");
+        }
+        if (now.along == LoadDirection::Vector && needsDirection && now.direction.x == 0.0 && now.direction.y == 0.0 && now.direction.z == 0.0) {
+            return tr("Enter a direction.");
+        }
+        return {};
+    });
+    Follow(panel, [&]() {
+        Study now = study;
+        Put(now.loads, read());
+        return now;
+    });
+    const bool accepted = panel.Run();
+    if (accepted) {
+        load = read();
+    }
+    EndPanel();
+    return accepted;
+}
+
+void Simulation::OnLoad(LoadKind kind) {
+    auto study = CurrentStudy();
+    if (!study) {
+        return;
+    }
+    if (!simulation::Accepts(study->kind, kind)) {
+        workspace_.Refuse(tr("A study of the kind %1 has no use for this.").arg(tr(simulation::TitleOf(study->kind))));
+        return;
+    }
+    simulation::Load load;
+    load.id = editor_.Get().nextId;
+    load.kind = kind;
+    load.name = FreshName(study->loads, simulation::TitleOf(kind));
+    load.magnitude = PresetOf(kind).value;
+    if (kind == LoadKind::Gravity || kind == LoadKind::Bearing) {
+        load.along = LoadDirection::Vector;
+    }
+    if (LoadPanel(*study, load, true)) {
+        study->loads.push_back(load);
+        Store(std::move(*study), load.id + 1, tr("Added %1.").arg(Text(load.name)));
+    }
+}
+
+// --- Mesh ---
+
+void Simulation::OnMeshSettings() {
+    auto study = CurrentStudy();
+    if (!study) {
+        return;
+    }
+    ParameterDialog panel(tr("Mesh Settings"), &workspace_);
+    auto* automatic = panel.AddCheck(QStringLiteral("automaticSize"), tr("Choose the element size for me"), study->elementSize <= 0.0);
+    auto* size = panel.AddLength(QStringLiteral("elementSize"), tr("Element size:"), study->elementSize > 0.0 ? study->elementSize : 5.0, 0.01, 1.0e5);
+    panel.SetShown(size, !automatic->isChecked());
+    connect(automatic, &QCheckBox::toggled, &panel, [&](bool on) { panel.SetShown(size, !on); });
+    panel.AddNote(QStringLiteral("meshNote"))->setText(tr("Smaller elements give more exact results and take longer."));
+    const bool accepted = panel.Run();
+    const double chosen = automatic->isChecked() ? 0.0 : size->value();
+    EndPanel();
+    if (accepted) {
+        study->elementSize = chosen;
+        Store(std::move(*study), 0, chosen > 0.0 ? tr("The elements will be about %1 mm large.").arg(Text(simulation::NumberText(chosen)))
+                                                 : tr("SPARK3D chooses the element size."));
+    }
+}
+
+bool Simulation::LocalSizePanel(const Study& study, simulation::LocalSize& local, bool isNew) {
+    ParameterDialog panel(tr("Local Size"), &workspace_);
+    auto* faces = AddFaces(panel, study, local.faceIds, isNew);
+    auto* size = panel.AddLength(QStringLiteral("elementSize"), tr("Element size:"), local.size, 0.01, 1.0e5);
+    panel.SetCheck([&]() { return FacesProblem(study, *faces); });
+    Follow(panel, [&]() { return study; });
+    const bool accepted = panel.Run();
+    if (accepted) {
+        local.faceIds = faces->Ids(SelectionKind::Face);
+        local.size = size->value();
+    }
+    EndPanel();
+    return accepted;
+}
+
+void Simulation::OnLocalSize() {
+    auto study = CurrentStudy();
+    if (!study) {
+        return;
+    }
+    simulation::LocalSize local;
+    local.id = editor_.Get().nextId;
+    if (LocalSizePanel(*study, local, true)) {
+        study->localSizes.push_back(local);
+        Store(std::move(*study), local.id + 1, tr("These faces get smaller elements."));
+    }
+}
+
+// --- From the browser ---
+
+void Simulation::EditItem(int studyId, int itemId) {
+    const auto* found = Find(studyId);
+    if (!found) {
+        return;
+    }
+    Study study = *found;
+    bool changed = false;
+    if (auto* support = ById(study.supports, itemId)) {
+        changed = SupportPanel(*found, *support, false);
+    } else if (auto* load = ById(study.loads, itemId)) {
+        changed = LoadPanel(*found, *load, false);
+    } else if (auto* size = ById(study.localSizes, itemId)) {
+        changed = LocalSizePanel(*found, *size, false);
+    }
+    if (changed) {
+        Store(std::move(study), 0, tr("Changed the study."));
+    }
+}
+
+void Simulation::DeleteItem(int studyId, int itemId) {
+    const auto* found = Find(studyId);
+    if (!found) {
+        return;
+    }
+    Study study = *found;
+    const auto is = [itemId](const auto& item) { return item.id == itemId; };
+    std::erase_if(study.supports, is);
+    std::erase_if(study.loads, is);
+    std::erase_if(study.localSizes, is);
+    Store(std::move(study), 0, tr("Deleted it from the study. Undo brings it back."));
+}
+
+} // namespace spark3d::ui::desktop

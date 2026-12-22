@@ -176,6 +176,18 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::ImportedBody: return "import";
     case FeatureType::Component: return "part";
     case FeatureType::Fastener: return "fastener";
+    case FeatureType::GearPair: return "gear-pair";
+    case FeatureType::Shaft: return "shaft";
+    case FeatureType::Spring: return "spring";
+    case FeatureType::Bearing: return "bearing";
+    case FeatureType::BoltedJoint: return "bolted-joint";
+    case FeatureType::Frame: return "frame";
+    case FeatureType::TrimMember: return "trim-member";
+    case FeatureType::EndCap: return "end-cap";
+    case FeatureType::Gusset: return "gusset";
+    case FeatureType::Pipe: return "pipe";
+    case FeatureType::Harness: return "harness";
+    case FeatureType::MoldSplit: return "mold";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
     case FeatureType::Constraint: return "constrain";
@@ -1950,7 +1962,7 @@ void TabletBridge::applyAppearance(const QString& presetId) {
         quickAppearance_ = id;
     }
     const auto* preset = viewport::FindMaterialPreset(id);
-    ShowToast(tr("Material: %1").arg(preset ? QString::fromStdString(preset->displayName) : tr("Plain")));
+    ShowToast(tr("Finish: %1").arg(preset ? QString::fromStdString(preset->displayName) : tr("Plain")));
 }
 
 void TabletBridge::applyLighting(const QString& presetId) {

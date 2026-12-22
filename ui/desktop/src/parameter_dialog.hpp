@@ -21,6 +21,7 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QScrollArea;
 class QSpinBox;
 class QToolButton;
 
@@ -67,6 +68,15 @@ public:
         const QString& name, const QString& label, double value, double min, double max);
     ValueBox* AddRatio(
         const QString& name, const QString& label, double value, double min, double max);
+    /// A number with another unit.
+    ValueBox* AddNumber(
+        const QString& name,
+        const QString& label,
+        const QString& suffix,
+        double value,
+        double min,
+        double max,
+        int decimals = 3);
     QSpinBox* AddCount(const QString& name, const QString& label, int value, int min, int max);
     /// Like AddCount, but it takes formulas too.
     ValueBox* AddWholeNumber(const QString& name, const QString& label, int value, int min, int max);
@@ -124,6 +134,8 @@ public:
     /// Where panels open from now on: over `host`, at its right edge or else at its left.
     /// Cancels an open panel. Null opens them over the parent given to the constructor.
     static void SetHost(QWidget* host, bool atRightEdge);
+    /// The host of the panels, or `usual` when none is set.
+    [[nodiscard]] static QWidget* HostOr(QWidget* usual);
 
 signals:
     /// The user changed a number or a choice.
@@ -145,14 +157,6 @@ private:
         std::function<QString()> current;
     };
 
-    ValueBox* AddNumber(
-        const QString& name,
-        const QString& label,
-        const QString& suffix,
-        double value,
-        double min,
-        double max,
-        int decimals = 3);
     /// The form of the current section, created on first use.
     QFormLayout* Form();
     void PlaceInHost();
@@ -172,6 +176,7 @@ private:
     QPushButton* ok_ = nullptr;
     QPushButton* repeat_ = nullptr;
     QWidget* header_ = nullptr;
+    QScrollArea* scroll_ = nullptr; // Holds the sections
     QPoint dragFrom_;
     bool moved_ = false; // By the user, so it stays there
 };

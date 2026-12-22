@@ -1,8 +1,12 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
+#ifdef SPARK3D_HAS_SIMULATION
+#include "simulation.hpp"
+#endif
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/generators/library.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "theme.hpp"
 
@@ -133,13 +137,35 @@ QString IconOf(const document::FeatureNode& feature) {
         }
         break;
     case FeatureType::ImportedBody: return QStringLiteral("import");
+    case FeatureType::GearPair: return QStringLiteral("gear-pair");
+    case FeatureType::Shaft: return QStringLiteral("shaft");
+    case FeatureType::Spring: return QStringLiteral("spring");
+    case FeatureType::Bearing: return QStringLiteral("bearing");
+    case FeatureType::BoltedJoint: return QStringLiteral("bolted-joint");
+    case FeatureType::Frame: return QStringLiteral("frame");
+    case FeatureType::TrimMember: return QStringLiteral("trim-member");
+    case FeatureType::EndCap: return QStringLiteral("end-cap");
+    case FeatureType::Gusset: return QStringLiteral("gusset");
+    case FeatureType::Pipe: return QStringLiteral("pipe");
+    case FeatureType::Harness: return QStringLiteral("harness");
+    case FeatureType::MoldSplit: return QStringLiteral("mold");
     case FeatureType::Constraint: {
         const auto kind = feature.parameters.find(document::param::kKind);
         const int value = kind == feature.parameters.end() ? 0 : static_cast<int>(kind->second);
+        if (assembly::IsMotion(static_cast<document::ConstraintKind>(value))) {
+            return QStringLiteral("motion");
+        }
         return assembly::IsJoint(static_cast<document::ConstraintKind>(value)) ? QStringLiteral("joint")
                                                                                : QStringLiteral("constrain");
     }
     case FeatureType::Component:
+        if (const auto item = generators::ReadLibraryKey(feature.componentFile)) {
+            const auto* family = generators::FindLibraryFamily(item->family);
+            const auto group = family ? family->group : generators::LibraryGroup::Bolts;
+            return group == generators::LibraryGroup::Steel      ? QStringLiteral("frame")
+                   : group == generators::LibraryGroup::Bearings ? QStringLiteral("bearing")
+                                                                 : QStringLiteral("fastener");
+        }
         return feature.component && !feature.component->children.empty() ? QStringLiteral("assembly") : QStringLiteral("part");
     }
     return QStringLiteral("part");
@@ -191,6 +217,11 @@ void DesktopWorkspace::BuildModelBrowser() {
     connect(modelBrowser_, &QTreeWidget::customContextMenuRequested, this, &DesktopWorkspace::ShowBrowserMenu);
     connect(modelBrowser_, &QTreeWidget::itemClicked, this, &DesktopWorkspace::OnBrowserItemClicked);
     connect(modelBrowser_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
+#ifdef SPARK3D_HAS_SIMULATION
+        if (simulation_->OpenBrowserItem(item)) {
+            return;
+        }
+#endif
         if (const QString feature = item->data(0, kRoleFeatureId).toString(); !feature.isEmpty()) {
             EditFeature(feature);
         } else if (const QString row = item->data(0, kRoleConfiguration).toString(); !row.isEmpty()) {
@@ -247,6 +278,7 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 void DesktopWorkspace::RefreshFromDocument() {
     UpdateDocumentTitle();
     RefreshDrawing();
+    RefreshRender();
     if (exploded_.on) {
         ShowExploded();
     }
@@ -285,14 +317,21 @@ void DesktopWorkspace::RefreshFromDocument() {
     auto* bodiesRoot = add(root, tr("Solid Bodies (%1)").arg(bodies.size()), QStringLiteral("solid-bodies"));
     bodiesRoot->setData(0, kRoleGroup, QStringLiteral("bodies"));
     for (const auto& body : bodies) {
-        QString text = QString::fromStdString(body.id);
+        QString label = QString::fromStdString(body.id);
+        const auto owner = std::find_if(features.begin(), features.end(), [&](const auto& f) {
+            return f.type >= FeatureType::GearPair && !f.outputBodyId.empty() &&
+                   (body.id == f.outputBodyId || body.id.rfind(f.outputBodyId + ".", 0) == 0);
+        });
+        if (owner != features.end() && body.name != owner->name) { // A standard part has a name of its own.
+            label = tr("%1 (%2)").arg(label, QString::fromStdString(body.name));
+        }
         if (const auto placed = document::ComponentOfBody(features, body.id); placed.pattern) {
-            text = tr("%1, copy %2 in %3")
+            label = tr("%1, copy %2 in %3")
                        .arg(QString::fromStdString(placed.component->name),
                             QString::fromStdString(body.id.substr(body.id.find_last_not_of("0123456789") + 1)),
                             QString::fromStdString(placed.pattern->name));
         }
-        auto* item = add(bodiesRoot, text, QStringLiteral("part"));
+        auto* item = add(bodiesRoot, label, QStringLiteral("part"));
         item->setData(0, kRoleBodyId, QString::fromStdString(body.id));
         item->setToolTip(0, tr("%1 faces, %2 edges").arg(body.faceCount).arg(body.edgeCount));
     }
@@ -345,8 +384,11 @@ void DesktopWorkspace::RefreshFromDocument() {
         item->setData(0, kRoleFeatureId, QString::fromStdString(f.id));
         dragging(item, true)->setFlags(item->flags() | Qt::ItemIsEditable);
         item->setToolTip(0, f.type == FeatureType::Component
-                                ? tr("%1\n%2\nDouble-click to change its place")
-                                      .arg(QString::fromStdString(f.componentFile), FreedomText(f, motion))
+                                ? (f.component && generators::IsLibraryKey(f.componentFile)
+                                       ? tr("%1\n%2\nDouble-click to change its size or place")
+                                             .arg(QString::fromStdString(f.component->name), FreedomText(f, motion))
+                                       : tr("%1\n%2\nDouble-click to change its place")
+                                             .arg(QString::fromStdString(f.componentFile), FreedomText(f, motion)))
                                 : tr("Double-click to edit, drag to move in the history"));
         if (!f.error.empty()) {
             item->setIcon(0, WithWarning(item->icon(0)));
@@ -391,6 +433,10 @@ void DesktopWorkspace::RefreshFromDocument() {
     if (!markerShown) {
         addMarker();
     }
+#ifdef SPARK3D_HAS_SIMULATION
+    simulation_->AddToBrowser(root, add);
+    simulation_->ModelChanged();
+#endif
 
     for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
         if (const QString group = (*it)->data(0, kRoleGroup).toString(); !group.isEmpty()) {
@@ -416,6 +462,11 @@ void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
 
 void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     const auto* item = modelBrowser_->itemAt(at);
+#ifdef SPARK3D_HAS_SIMULATION
+    if (simulation_->ShowBrowserMenu(item, modelBrowser_->viewport()->mapToGlobal(at))) {
+        return;
+    }
+#endif
     const QString feature = item ? item->data(0, kRoleFeatureId).toString() : QString();
     const int plane = item ? item->data(0, kRoleOriginPlane).toInt() : 0;
     const auto run = [this](auto command) {

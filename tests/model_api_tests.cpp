@@ -167,6 +167,30 @@ TEST_F(ModelApiTest, DescribesEveryKindOfFeature) {
     }
 }
 
+TEST_F(ModelApiTest, AddsGeneratedPartsAndFrames) {
+    Do("add_feature", {{"type", "GearPair"}, {"kind", "Bevel"}, {"make", "First"}, {"width", 10}, {"teeth", 20}, {"teeth2", 30}, {"keyway", false}});
+    Do("add_feature", {{"type", "Bearing"}, {"kind", "Ball62"}, {"bore", 20}, {"origin", {200, 0, 0}}});
+    Do("add_feature", {{"type", "Sketch"}, {"name", "Lines"}, {"plane", "XY"}, {"shapes", {{{"kind", "line"}, {"from", {0, 500}}, {"to", {1000, 500}}}}}});
+    Do("add_feature", {{"type", "Frame"}, {"kind", "Square tube"}, {"size", 2}, {"corner", "FirstRuns"}, {"references", {"Lines"}}});
+    Do("add_feature", {{"type", "Pipe"}, {"kind", "EN10220"}, {"size", 1}, {"flanges", true}, {"references", {"Lines"}}});
+    const auto features = Do("list_features");
+    ASSERT_EQ(features.size(), 5U);
+    EXPECT_EQ(features[0].value("kind", ""), "Bevel");
+    EXPECT_EQ(features[0].value("make", ""), "First");
+    EXPECT_FALSE(features[0].value("keyway", true));
+    EXPECT_EQ(features[1].value("kind", ""), "Ball62");
+    EXPECT_EQ(features[3].value("kind", ""), "Square tube");
+    EXPECT_EQ(features[3].value("corner", ""), "FirstRuns");
+    EXPECT_EQ(features[4].value("kind", ""), "EN10220");
+    EXPECT_TRUE(features[4].value("flanges", false));
+    EXPECT_EQ(Do("list_bodies").size(), 6U) << "gear, bearing, member, and a pipe with two flanges";
+    Do("add_feature", {{"type", "Box"}, {"name", "Block"}, {"dx", 20}, {"dy", 20}, {"dz", 10}, {"origin", {0, -200, 0}}});
+    Do("add_feature", {{"type", "MoldSplit"}, {"body", "Block"}, {"wallsToCore", true}, {"axis", "Z"}});
+    EXPECT_TRUE(Do("list_features")[6].value("wallsToCore", false));
+    EXPECT_EQ(Do("list_bodies").size(), 9U) << "the block and the two halves around it";
+    EXPECT_NE(Fails("add_feature", {{"type", "Spring"}, {"kind", "Leaf"}}).find("Torsion"), std::string::npos);
+}
+
 TEST_F(ModelApiTest, Measures) {
     Do("add_feature", {{"type", "Box"}, {"dx", 10}, {"dy", 20}, {"dz", 30}});
     EXPECT_NEAR(Do("measure", {{"item", "body_1"}})["volume"].get<double>(), 6000.0, 1e-6);
