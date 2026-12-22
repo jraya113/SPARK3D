@@ -220,6 +220,16 @@ Goes back to the view before the last move, turn or zoom.
 
 Zooms in on a box that you drag with the left mouse button.
 
+#### Section View {#sectionButton tools.section icon=section-view}
+
+Cuts the 3D view open at a plane, so that you can look inside. The model itself stays whole.
+
+1. Start the command. On the desktop it is in the **View** tab. In Tablet mode it is at the bottom of the screen.
+2. Choose the plane, or a flat face.
+3. Move the plane with **Offset** on the desktop, or with the arrow on the model in Tablet mode.
+
+Start the command again to show the whole model.
+
 ### Colors and options
 
 #### Light {#lightThemeButton icon=light-theme}
@@ -569,6 +579,12 @@ The walls go inside or outside the shape. Walls around two holes must not overla
 
 Tilts a flat side face by an angle, so that a molded part comes out of its mold.
 
+#### Tilt Face {#edit.tilt_face icon=tilt-face}
+
+Turns a flat face about its middle by an angle. It is in the list of a selected face in Tablet mode.
+
+Drag one of the round arrows, or tap its value and type the angle.
+
 #### Thread {#threadButton model.thread icon=thread}
 
 Notes an ISO or ANSI thread on a round face.
@@ -595,11 +611,13 @@ Joins other bodies to one body, cuts them away from it, or keeps only the overla
 
 Cuts a body in two at a plane, a flat face, a work plane or a sketch. Keep both halves or one.
 
-#### Move Body {#moveBodyButton model.move_body icon=move-body}
+#### Move Body {#moveBodyButton model.move_body edit.move_body icon=move-body}
 
 Shifts a body in X, Y and Z, and turns it around an axis.
 
-#### Scale Body {#scaleBodyButton model.scale_body icon=scale}
+In Tablet mode, double-tap a body. Drag a straight arrow to shift it, or a round arrow to turn it.
+
+#### Scale Body {#scaleBodyButton model.scale_body edit.scale_body icon=scale}
 
 Makes a body larger or smaller around a point.
 
@@ -735,9 +753,13 @@ The material is also printed on drawings and parts lists.
 
 #### Measure {#measureButton tools.measure icon=measure}
 
-Lists the volume, the size and the number of faces and edges of every body.
+Shows the size of the selected faces, edges and bodies. With two items, it also shows the distance and the angle between them.
 
-It is in the **Inspect** tab.
+1. Start the command. On the desktop it is in the **Inspect** tab. In Tablet mode it is at the bottom of the screen.
+2. Select one or more items. A line in the 3D view shows the shortest distance between two items.
+3. Close the panel to stop.
+
+The distance is the shortest one between the two items. Measuring does not change the model.
 
 #### Check Model {#validateButton icon=validate}
 
@@ -956,7 +978,7 @@ Tablet mode is a layout for a touchscreen or pen. The model fills the screen, an
 | Undo or redo | Swipe left or right with three fingers, or tap **Undo** or **Redo** |
 | See what an icon does | Press and hold it |
 
-One item can be selected at a time.
+Tap more faces or edges to select them together. Tap one again to take it out, or tap beside the model to clear the selection.
 
 ### Change a face, edge or sketch {#tablet-edit}
 
@@ -974,8 +996,7 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 2. Choose a tool and draw with a finger or a pen. Once you use a pen, one finger moves the sketch instead of drawing.
 3. Tap **Done** to finish, or **Cancel** to leave without keeping the changes.
 
-The tools work as in Desktop mode. 3-Point Arc, Ellipse, Polygon, Slot, Point, Text and the corner fillet and chamfer are only in Desktop mode.
-
+The tools work as in Desktop mode.
 ### Menus and panels {#tablet-menus}
 
 #### Add {#tablet.add icon=insert}
@@ -1004,7 +1025,47 @@ Lists the bodies and sketches. Tap one to select it, or tap the eye to hide or s
 
 #### History {#tablet.history icon=history}
 
-Lists the steps of the model. Tap a step to change its numbers.
+Lists the steps of the model. Tap a step to change its numbers, its place or the step itself.
+
+#### Edit step {#tablet.edit_step icon=edit-feature}
+
+Opens the step again, with the values and items it was made with.
+
+#### Earlier {#tablet.step_earlier icon=move-earlier}
+
+Moves the step one place up in the history. A step cannot go before a step that it needs.
+
+#### Later {#tablet.step_later icon=move-later}
+
+Moves the step one place down in the history.
+
+#### Suppress {#tablet.suppress_step icon=suppress}
+
+Leaves the step out of the model without deleting it. Tap it again to bring the step back.
+
+#### End here {#tablet.end_here icon=end-of-part}
+
+Shows the model as it was after this step. New steps go in at this place.
+
+#### To the end {#tablet.to_the_end icon=end-of-part}
+
+Brings back all the steps after the place where the history ends now.
+
+#### Delete step {#tablet.delete_step icon=delete}
+
+Removes the step. SPARK3D asks before it deletes other steps that need it.
+
+#### Section plane {#tablet.section_plane icon=section-view}
+
+Chooses the plane of the section view: side, front, top, or the flat face that you select.
+
+#### Flip section {#tablet.section_flip icon=flip-direction}
+
+Shows the other half of the model in the section view.
+
+#### Section position {#tablet.section_position icon=section-view}
+
+Sets how far the plane of the section view is from its start. Tap it to type a number.
 
 #### Visualize {#tablet.visualize icon=appearance}
 

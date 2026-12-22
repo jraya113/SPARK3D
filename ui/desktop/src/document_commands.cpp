@@ -258,6 +258,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.joint", &DesktopWorkspace::OnJoint},
         {"asm.align", &DesktopWorkspace::OnConstrain},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
+        {"tools.section", &DesktopWorkspace::OnSectionView},
     };
     if (id == "ui.toggle_mode") {
         emit ModeSwitchRequested();

@@ -20,6 +20,7 @@ public:
     DocumentSession& operator=(DocumentSession&&) noexcept;
 
     CommandResult AddFeature(const FeatureNode& feature) override;
+    CommandResult AddFeatures(const std::vector<FeatureNode>& features) override;
     CommandResult SetParameter(
         std::string_view featureId,
         std::string_view paramName,

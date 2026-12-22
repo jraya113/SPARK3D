@@ -1,3 +1,4 @@
+#include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
@@ -8,6 +9,7 @@
 
 #include <QApplication>
 #include <QDialog>
+#include <QDoubleSpinBox>
 #include <QFileDialog>
 #include <QLineEdit>
 #include <QLocale>
@@ -24,10 +26,12 @@
 #include <memory>
 #include <numbers>
 #include <string>
+#include <vector>
 
 using namespace spark3d;
 using ui::desktop::DesktopWorkspace;
 using ui::tablet::EditKind;
+using ui::tablet::EditTarget;
 using ui::tablet::LiveEdit;
 using ui::tablet::TabletBridge;
 using ui::tablet::TabletWorkspace;
@@ -151,9 +155,11 @@ protected:
         QTest::qWait(50);
     }
 
-    /// Drags the arrow by this many pixels in the direction it points.
-    void DragArrow(double pixels) {
-        const auto handle = Bridge()->Handle();
+    QVariantMap Handle(int index = 0) const { return Bridge()->Handles().value(index).toMap(); }
+
+    /// Drags an arrow by this many pixels in the direction it points.
+    void DragArrow(double pixels, int index = 0) {
+        const auto handle = Handle(index);
         ASSERT_TRUE(handle.value("visible").toBool());
         const double angle = handle.value("angle").toDouble() * std::numbers::pi / 180.0;
         const QPointF along(std::cos(angle), std::sin(angle));
@@ -167,6 +173,43 @@ protected:
             out << entry.toMap().value("label").toString();
         }
         return out;
+    }
+
+    static SelectionInfo Item(SelectionKind kind, const std::string& body, const std::string& subId = {}) {
+        SelectionInfo item;
+        item.kind = kind;
+        item.bodyId = body;
+        item.subId = subId;
+        return item;
+    }
+
+    /// What a tap on this part of the model does. The offscreen window has no 3D picture to tap on.
+    void Pick(SelectionKind kind, const std::string& body, const std::string& subId = {}, bool twice = false) {
+        Bridge()->Picked(Item(kind, body, subId), -1000.0, -1000.0, twice);
+        QTest::qWait(20);
+    }
+    void PickNothing() { Pick(SelectionKind::None, {}); }
+
+    std::string AddBox(double x, double size) {
+        document::FeatureNode box;
+        box.type = document::FeatureType::Box;
+        box.name = "Cube";
+        box.origin = {x, 0.0, 0.0};
+        box.parameters = {{"dx", size}, {"dy", size}, {"dz", size}};
+        const auto result = session_.AddFeature(box);
+        EXPECT_TRUE(result.ok) << result.error;
+        emit workspace_->DocumentMutated();
+        return result.affectedBodyIds.front();
+    }
+
+    std::string FaceTo(double x, double y, double z) const {
+        for (const auto& face : session_.ListFaces("body_1")) {
+            const auto& n = face.info.normal;
+            if (n.x * x + n.y * y + n.z * z > 0.9) {
+                return face.id;
+            }
+        }
+        return {};
     }
 
     std::string Toast() const { return Bridge()->ToastMessage().toStdString(); }
@@ -184,7 +227,7 @@ TEST(LiveEditTest, KeepsOneUndoStepForManyValues) {
     document::DocumentSession session;
     AddBlock(session);
     LiveEdit edit(session);
-    ASSERT_EQ(edit.Start(EditKind::Extrude, {"body_1", TopFace(session), {}}), "");
+    ASSERT_EQ(edit.Start(EditKind::Extrude, {"body_1", {TopFace(session)}}), "");
     const int before = session.OcafUndoCount();
     for (const double value : {1.0, 4.0, -3.0, 10.0}) {
         EXPECT_EQ(edit.SetValue(value), "");
@@ -201,13 +244,13 @@ TEST(LiveEditTest, CancelAndZeroLeaveTheDocumentAsItWas) {
     AddBlock(session);
     const auto content = session.ContentId();
     LiveEdit edit(session);
-    edit.Start(EditKind::Shell, {"body_1", TopFace(session), {}});
+    edit.Start(EditKind::Shell, {"body_1", {TopFace(session)}});
     EXPECT_EQ(edit.SetValue(3.0), "");
     EXPECT_NE(session.ContentId(), content);
     edit.Cancel();
     EXPECT_EQ(session.ContentId(), content);
 
-    edit.Start(EditKind::Extrude, {"body_1", TopFace(session), {}});
+    edit.Start(EditKind::Extrude, {"body_1", {TopFace(session)}});
     edit.SetValue(5.0);
     edit.SetValue(0.0);
     EXPECT_FALSE(edit.Finish());
@@ -218,7 +261,7 @@ TEST(LiveEditTest, RefusedValueKeepsTheLastOneThatWorked) {
     document::DocumentSession session;
     AddBlock(session);
     LiveEdit edit(session);
-    edit.Start(EditKind::Fillet, {"body_1", session.ListEdges("body_1").front().id, {}});
+    edit.Start(EditKind::Fillet, {"body_1", {session.ListEdges("body_1").front().id}});
     ASSERT_EQ(edit.SetValue(5.0), "");
     const double rounded = session.GetBodyVolume("body_1").value;
     EXPECT_NE(edit.SetValue(500.0), "");
@@ -230,7 +273,7 @@ TEST(LiveEditTest, DoesNotUndoWhatSomeoneElseDid) {
     document::DocumentSession session;
     AddBlock(session);
     LiveEdit edit(session);
-    edit.Start(EditKind::Extrude, {"body_1", TopFace(session), {}});
+    edit.Start(EditKind::Extrude, {"body_1", {TopFace(session)}});
     edit.SetValue(5.0);
     document::FeatureNode other;
     other.type = document::FeatureType::Sphere;
@@ -239,6 +282,341 @@ TEST(LiveEditTest, DoesNotUndoWhatSomeoneElseDid) {
     ASSERT_TRUE(session.AddFeature(other).ok);
     edit.Cancel();
     EXPECT_EQ(session.ListBodies().size(), 2u);
+}
+
+TEST(LiveEditTest, MovesAndTurnsABodyInPlace) {
+    document::DocumentSession session;
+    AddBlock(session);
+    LiveEdit edit(session);
+    EditTarget body;
+    body.bodyIds = {"body_1"};
+    ASSERT_EQ(edit.Start(EditKind::MoveBody, body), "");
+    ASSERT_EQ(edit.Handles().size(), 6u);
+    const int before = session.OcafUndoCount();
+    EXPECT_EQ(edit.SetValue(15.0, 0), "");
+    EXPECT_EQ(edit.SetValue(90.0, 5), ""); // Around Z, through the middle
+    EXPECT_EQ(edit.SetValue(-10.0, 2), "");
+    const auto box = session.GetBodyBoundingBox("body_1").value;
+    EXPECT_NEAR(box.min.x, 15.0 + 50.0 - 30.0, 1.0e-4);
+    EXPECT_NEAR(box.max.y, 30.0 + 50.0, 1.0e-4);
+    EXPECT_NEAR(box.min.z, -10.0, 1.0e-4);
+    EXPECT_EQ(session.ListFeatures().size(), 2u) << "one step in the history";
+
+    // A second turn comes after the first, around the axis that the arrows show.
+    EXPECT_EQ(edit.SetValue(90.0, 3), "");
+    const auto turned = session.GetBodyBoundingBox("body_1").value;
+    EXPECT_NEAR(turned.SizeX(), 60.0, 1.0e-4);
+    EXPECT_NEAR(turned.SizeY(), 40.0, 1.0e-4);
+    EXPECT_NEAR(turned.SizeZ(), 100.0, 1.0e-4);
+    EXPECT_NEAR(0.5 * (turned.min.z + turned.max.z), 10.0, 1.0e-4);
+    EXPECT_TRUE(edit.Finish());
+    EXPECT_EQ(session.OcafUndoCount(), before + 1);
+}
+
+TEST(LiveEditTest, WorksOnSeveralItemsAtOnce) {
+    document::DocumentSession session;
+    AddBlock(session);
+    LiveEdit edit(session);
+    std::vector<std::string> ends;
+    for (const auto& face : session.ListFaces("body_1")) {
+        if (std::abs(face.info.normal.x) > 0.9) {
+            ends.push_back(face.id);
+        }
+    }
+    ASSERT_EQ(ends.size(), 2u);
+    ASSERT_EQ(edit.Start(EditKind::OffsetFace, {"body_1", ends}), "");
+    EXPECT_EQ(edit.SetValue(5.0), "");
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, 110.0 * 60.0 * 40.0, 1.0);
+    edit.Cancel();
+    ASSERT_EQ(edit.Start(EditKind::Shell, {"body_1", ends}), "");
+    EXPECT_EQ(edit.SetValue(2.0), "");
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, kBlock - 100.0 * 56.0 * 36.0, 1.0);
+    edit.Cancel();
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, kBlock, 1.0e-3);
+}
+
+TEST(LiveEditTest, ScalesFromTheMiddleAndTiltsFaces) {
+    document::DocumentSession session;
+    AddBlock(session);
+    LiveEdit edit(session);
+    EditTarget body;
+    body.bodyIds = {"body_1"};
+    ASSERT_EQ(edit.Start(EditKind::ScaleBody, body), "");
+    EXPECT_EQ(edit.Value(), 1.0);
+    EXPECT_EQ(edit.SetValue(2.0), "");
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, 8.0 * kBlock, 1.0);
+    EXPECT_NEAR(session.GetBodyBoundingBox("body_1").value.min.x, -50.0, 1.0e-4);
+    EXPECT_EQ(edit.SetValue(1.0), "");
+    EXPECT_FALSE(edit.Finish()) << "a factor of 1 changes nothing";
+
+    ASSERT_EQ(edit.Start(EditKind::TiltFace, {"body_1", {TopFace(session)}}), "");
+    ASSERT_EQ(edit.Handles().size(), 2u);
+    const std::size_t alongY = std::abs(edit.Handles()[1].direction.y) > 0.9 ? 1 : 0;
+    ASSERT_GT(std::abs(edit.Handles()[alongY].direction.y), 0.9);
+    EXPECT_EQ(edit.SetValue(10.0, alongY), "");
+    // It turns about its middle, so as much goes up as comes down.
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, kBlock, 1.0);
+    const auto box = session.GetBodyBoundingBox("body_1").value;
+    EXPECT_NEAR(box.max.z, 40.0 + 50.0 * std::tan(10.0 * std::numbers::pi / 180.0), 1.0e-3);
+    const auto sign = edit.Handles()[alongY].direction.y;
+    for (const auto& face : session.ListFaces("body_1")) {
+        if (face.info.normal.z > 0.9) {
+            EXPECT_NEAR(face.info.normal.x * sign, std::sin(10.0 * std::numbers::pi / 180.0), 1.0e-6);
+        }
+    }
+    EXPECT_EQ(edit.SetValue(5.0, 1 - alongY), "") << "both ways at once";
+    EXPECT_TRUE(session.ValidateAll());
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, kBlock, 1.0);
+    EXPECT_TRUE(edit.Finish());
+
+    ASSERT_EQ(edit.Start(EditKind::MoveBody, body), "");
+    EXPECT_EQ(edit.SetValue(20.0, 5), "");
+    EXPECT_EQ(edit.SetValue(7.0, 0), "");
+    EXPECT_TRUE(edit.Finish());
+    const auto text = document::SerializeDocument(session.ExportState());
+    ASSERT_TRUE(text) << text.error;
+    document::DocumentSession opened;
+    ASSERT_TRUE(opened.LoadState(document::ParseDocument(text.value).value).ok);
+    const auto was = session.GetBodyBoundingBox("body_1").value;
+    const auto is = opened.GetBodyBoundingBox("body_1").value;
+    EXPECT_NEAR(is.min.x, was.min.x, 1.0e-6) << "the file keeps where a body was turned and a face tilted";
+    EXPECT_NEAR(is.min.y, was.min.y, 1.0e-6);
+    EXPECT_NEAR(is.max.y, was.max.y, 1.0e-6);
+    EXPECT_NEAR(is.max.z, was.max.z, 1.0e-6);
+}
+
+TEST_F(TabletControlsTest, TapsCollectFacesOfOneBody) {
+    Pick(SelectionKind::Face, "body_1", FaceTo(1, 0, 0));
+    Pick(SelectionKind::Face, "body_1", FaceTo(-1, 0, 0));
+    EXPECT_TRUE(Shows("2 faces"));
+    EXPECT_EQ(viewport_->SelectedItems().size(), 2u);
+    Bridge()->setEditValue(5.0);
+    EXPECT_NEAR(Volume(), 110.0 * 60.0 * 40.0, 1.0) << Toast();
+    Bridge()->cancelEdit();
+
+    Pick(SelectionKind::Face, "body_1", FaceTo(1, 0, 0));
+    Pick(SelectionKind::Face, "body_1", FaceTo(1, 0, 0));
+    EXPECT_EQ(Bridge()->SelectionKindString(), "none") << "a second tap takes it out again";
+    Pick(SelectionKind::Face, "body_1", FaceTo(1, 0, 0));
+    Pick(SelectionKind::Edge, "body_1", session_.ListEdges("body_1").front().id);
+    EXPECT_TRUE(Shows("Edge"));
+    EXPECT_TRUE(Shows("Fillet"));
+    PickNothing();
+    EXPECT_EQ(Bridge()->SelectionKindString(), "none");
+}
+
+TEST_F(TabletControlsTest, PanelsDoNotCoverTheValueOfAnArrow) {
+    viewport_->SetStandardView(viewport::StandardView::Front);
+    Pick(SelectionKind::Face, "body_1", FaceTo(-1, 0, 0)); // Its arrow points to the left
+    Bridge()->setEditValue(15.0);
+    // The hidden 3D view may have no size, and then it can't pan. So move the camera itself.
+    const auto start = viewport_->CaptureCameraState();
+    const auto moveCamera = [&](double x) {
+        auto camera = start;
+        camera.position[0] += x;
+        camera.focalPoint[0] += x;
+        viewport_->RestoreCameraState(camera);
+        QTest::qWait(20);
+        return Handle().value("x").toDouble();
+    };
+    const double before = moveCamera(0.0);
+    const double perMm = (moveCamera(10.0) - before) / 10.0;
+    ASSERT_LT(perMm, 0.0);
+    moveCamera((310.0 - before) / perMm);
+    ASSERT_NEAR(Handle().value("x").toDouble(), 310.0, 5.0);
+    const auto left = [this](const char* text) {
+        const auto* item = FindText(overlay_->quickWindow()->contentItem(), text);
+        return item ? item->mapToScene(QPointF()).x() : 0.0;
+    };
+    const double panel = left("Offset Face");
+    ASSERT_GT(panel, 0.0);
+    EXPECT_GT(left("15 mm"), panel + 184.0);
+}
+
+TEST_F(TabletControlsTest, SeveralEdgesGetOneFillet) {
+    for (const auto& edge : session_.ListEdges("body_1")) {
+        if (std::abs(edge.info.midpoint.z - 20.0) < 1.0) {
+            Pick(SelectionKind::Edge, "body_1", edge.id);
+        }
+    }
+    EXPECT_TRUE(Shows("4 edges"));
+    Bridge()->setEditValue(5.0);
+    EXPECT_NEAR(Volume(), kBlock - (4.0 - std::numbers::pi) * 25.0 * 40.0, 1.0) << Toast();
+    EXPECT_EQ(session_.ListFeatures().size(), 2u);
+}
+
+TEST_F(TabletControlsTest, JoinsAndCutsBodies) {
+    const std::string tool = AddBox(90.0, 30.0);
+    Pick(SelectionKind::Body, "body_1", {}, true);
+    EXPECT_FALSE(Shows("Union"));
+    Pick(SelectionKind::Body, tool);
+    EXPECT_TRUE(Shows("2 bodies"));
+    Click("Subtract");
+    ASSERT_EQ(session_.ListBodies().size(), 1u) << Toast();
+    EXPECT_NEAR(Volume(), kBlock - 10.0 * 30.0 * 30.0, 1.0);
+    EXPECT_EQ(Bridge()->SelectionKindString(), "body");
+    Click("Undo");
+    ASSERT_EQ(session_.ListBodies().size(), 2u);
+    Bridge()->finishEdit();
+    Pick(SelectionKind::Body, "body_1");
+    Pick(SelectionKind::Body, tool);
+    Click("Union");
+    EXPECT_NEAR(Volume(), kBlock + 20.0 * 30.0 * 30.0, 1.0) << Toast();
+}
+
+TEST_F(TabletControlsTest, ArrowsMoveAndKnobsTurnABody) {
+    viewport_->SetStandardView(viewport::StandardView::Isometric);
+    Pick(SelectionKind::Body, "body_1", {}, true);
+    ASSERT_EQ(Bridge()->HandleCount(), 6);
+    for (int i = 0; i < 6; ++i) {
+        EXPECT_TRUE(Handle(i).value("visible").toBool()) << i;
+    }
+    DragArrow(50.0, 2);
+    const auto up = session_.GetBodyBoundingBox("body_1").value;
+    EXPECT_GT(up.min.z, 1.0) << Toast();
+    EXPECT_NEAR(up.min.x, 0.0, 1.0e-6);
+    EXPECT_TRUE(Handle(2).value("labeled").toBool());
+
+    // Seen from above, dragging a knob counter-clockwise turns the body the same way.
+    viewport_->SetStandardView(viewport::StandardView::Top);
+    QTest::qWait(20);
+    const auto knob = Handle(5);
+    ASSERT_TRUE(knob.value("visible").toBool());
+    const QPointF at(knob.value("x").toDouble(), knob.value("y").toDouble());
+    const QPointF center(500.0, 375.0);
+    ASSERT_GT(std::hypot(at.x() - center.x(), at.y() - center.y()), 50.0);
+    const QPointF r = at - center;
+    const double quarter = 30.0 * std::numbers::pi / 180.0;
+    Drag(at, center + QPointF(r.x() * std::cos(quarter) + r.y() * std::sin(quarter),
+                              -r.x() * std::sin(quarter) + r.y() * std::cos(quarter)));
+    EXPECT_NEAR(Bridge()->EditValue(), 30.0, 3.0) << Toast();
+    Bridge()->finishEdit();
+    EXPECT_EQ(session_.ListFeatures().size(), 2u);
+}
+
+TEST_F(TabletControlsTest, TapOnAnArrowTypesItsValue) {
+    Pick(SelectionKind::Body, "body_1", {}, true);
+    const auto handle = Handle(0);
+    const double angle = handle.value("angle").toDouble() * std::numbers::pi / 180.0;
+    ClickAt(QPointF(handle.value("x").toDouble(), handle.value("y").toDouble()) + 50.0 * QPointF(std::cos(angle), std::sin(angle)));
+    ASSERT_TRUE(Shows("Move along X"));
+    Click("7");
+    Click("Done");
+    EXPECT_NEAR(session_.GetBodyBoundingBox("body_1").value.min.x, 7.0, 1.0e-4) << Toast();
+}
+
+TEST_F(TabletControlsTest, MeasuresOneAndTwoItems) {
+    Click("Measure");
+    Pick(SelectionKind::Face, "body_1", FaceTo(1, 0, 0));
+    EXPECT_TRUE(Shows(viewport::NumberText(2400.0) + " mm²"));
+    EXPECT_FALSE(Bridge()->EditActive());
+    Pick(SelectionKind::Face, "body_1", FaceTo(-1, 0, 0));
+    EXPECT_TRUE(Shows("Distance"));
+    EXPECT_TRUE(Shows("100 mm"));
+    EXPECT_TRUE(Bridge()->MeasureLine().value("visible").toBool());
+    Pick(SelectionKind::Edge, "body_1", session_.ListEdges("body_1").front().id);
+    EXPECT_EQ(viewport_->SelectedItems().size(), 2u) << "the oldest item makes room";
+    Pick(SelectionKind::Body, "body_1", {}, true);
+    EXPECT_EQ(viewport_->SelectedItems().back().kind, SelectionKind::Body);
+    Click("Measure");
+    EXPECT_FALSE(Bridge()->MeasureState().value("on").toBool());
+    EXPECT_EQ(Bridge()->SelectionKindString(), "none");
+}
+
+TEST_F(TabletControlsTest, SectionCutsThePictureOnly) {
+    const auto content = session_.ContentId();
+    Click("Section");
+    ASSERT_TRUE(viewport_->Section());
+    EXPECT_NEAR(viewport_->Section()->origin.y, 30.0, 1.0e-6);
+    Click("Top");
+    EXPECT_NEAR(viewport_->Section()->origin.z, 20.0, 1.0e-6);
+    EXPECT_GT(viewport_->Section()->normal.z, 0.9);
+    Click("Flip");
+    EXPECT_LT(viewport_->Section()->normal.z, -0.9);
+    DragArrow(30.0);
+    EXPECT_GT(viewport_->Section()->origin.z, 21.0);
+    Bridge()->setHandleValue(0, 12.5);
+    EXPECT_NEAR(viewport_->Section()->origin.z, 12.5, 1.0e-6);
+    Click("On face");
+    EXPECT_EQ(Toast(), "Select a flat face first.");
+    Pick(SelectionKind::Face, "body_1", FaceTo(1, 0, 0));
+    Click("On face");
+    EXPECT_NEAR(viewport_->Section()->origin.x, 75.0, 1.0e-6);
+    EXPECT_EQ(session_.ContentId(), content);
+    workspace_->ReleaseViewport();
+    EXPECT_FALSE(viewport_->Section()) << "the desktop shows the whole model";
+}
+
+TEST_F(TabletControlsTest, TapInsideASketchSelectsIt) {
+    Bridge()->run("sketch:2");
+    Bridge()->run("sketch.rect");
+    QTest::qWait(50);
+    Drag({400.0, 300.0}, {600.0, 450.0});
+    Click("Done");
+    const auto handle = Handle();
+    Bridge()->finishEdit();
+    ASSERT_EQ(Bridge()->SelectionKindString(), "none");
+    // The arrow stood in the middle of the sketch.
+    Bridge()->Picked({}, handle.value("x").toDouble(), handle.value("y").toDouble(), false);
+    EXPECT_EQ(Bridge()->SelectionKindString(), "sketch");
+    Bridge()->Picked({}, -500.0, -500.0, false);
+    EXPECT_EQ(Bridge()->SelectionKindString(), "none");
+}
+
+TEST_F(TabletControlsTest, HistoryEditsSuppressesMovesAndDeletesSteps) {
+    const std::string second = AddBox(200.0, 10.0);
+    const std::string step = session_.ListFeatures().back().id;
+    Click("History");
+    Click(Bridge()->History().back().toMap().value("name").toString());
+    Click("Suppress");
+    EXPECT_EQ(session_.ListBodies().size(), 1u);
+    Click("Bring back");
+    EXPECT_EQ(session_.ListBodies().size(), 2u);
+    Click("Earlier");
+    EXPECT_EQ(session_.ListFeatures().front().id, step) << Toast();
+    Click("End here");
+    EXPECT_TRUE(session_.ListFeatures().back().rolledBack);
+    Click("To the end");
+    EXPECT_FALSE(session_.ListFeatures().back().rolledBack);
+
+    QTimer::singleShot(150, [&]() {
+        if (auto* panel = workspace_->findChild<QDialog*>("commandPanel")) {
+            EXPECT_TRUE(Bridge()->PanelOpen());
+            EXPECT_EQ(Bridge()->HandleCount(), 0);
+            panel->findChild<QDoubleSpinBox*>("dx")->setValue(25.0);
+            panel->accept();
+        }
+    });
+    Click("Edit");
+    QTest::qWait(200);
+    EXPECT_FALSE(Bridge()->PanelOpen());
+    EXPECT_NEAR(session_.GetBodyVolume(second).value, 2500.0, 1.0e-6) << Toast();
+    Click("Delete");
+    EXPECT_EQ(session_.ListFeatures().size(), 1u) << Toast();
+}
+
+TEST_F(TabletControlsTest, OpenPanelTakesTheTaps) {
+    std::vector<std::string> edges;
+    for (const auto& edge : session_.ListEdges("body_1")) {
+        edges.push_back(edge.id);
+    }
+    int picked = 0;
+    QTimer::singleShot(150, [&]() {
+        auto* panel = workspace_->findChild<QDialog*>("commandPanel");
+        ASSERT_NE(panel, nullptr);
+        // The same feature as with the arrow, but from the desktop's command
+        Pick(SelectionKind::Edge, "body_1", edges[0]);
+        Pick(SelectionKind::Edge, "body_1", edges[1]);
+        picked = static_cast<int>(viewport_->SelectedItems().size());
+        EXPECT_EQ(Bridge()->HandleCount(), 0);
+        EXPECT_TRUE(Bridge()->Actions().isEmpty());
+        panel->accept();
+    });
+    Bridge()->run("filletButton");
+    QTest::qWait(400);
+    EXPECT_EQ(picked, 2);
+    ASSERT_EQ(session_.ListFeatures().size(), 2u) << Toast();
+    EXPECT_EQ(session_.ListFeatures().back().targetEdgeIds.size(), 2u);
 }
 
 TEST_F(TabletControlsTest, AddMenuCreatesBodiesNextToEachOther) {
@@ -268,7 +646,7 @@ TEST_F(TabletControlsTest, EveryCommandAndStepHasADrawing) {
         EXPECT_FALSE(ui::icons::FindIcon(command.value("icon").toString()).isEmpty())
             << command.value("label").toString().toStdString();
     }
-    for (int type = 0; type <= static_cast<int>(document::FeatureType::RevolveSketch); ++type) {
+    for (int type = 0; type <= static_cast<int>(document::FeatureType::Emboss); ++type) {
         document::FeatureNode step;
         step.type = static_cast<document::FeatureType>(type);
         const QString icon = TabletBridge::IconFor(step);
@@ -465,7 +843,7 @@ TEST_F(TabletControlsTest, MaterialAndLightAreButtons) {
 TEST_F(TabletControlsTest, ShowsNoQmlErrors) {
     g_messages.clear();
     const QtMessageHandler previous = qInstallMessageHandler(RecordMessage);
-    for (const char* panel : {"Items", "History", "Visualize", "Search", "More", "Tools"}) {
+    for (const char* panel : {"Items", "History", "Visualize", "Search", "More", "Tools", "Measure", "Section"}) {
         Click(panel);
     }
     SelectTopFace();

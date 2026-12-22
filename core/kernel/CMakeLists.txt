@@ -21,6 +21,7 @@ add_library(spark3d_kernel STATIC
     src/sketch_profile.cpp
     src/solid_features.cpp
     src/helical_features.cpp
+    src/measure.cpp
 )
 add_library(spark3d::kernel ALIAS spark3d_kernel)
 

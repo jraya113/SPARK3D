@@ -1,0 +1,129 @@
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/measure.hpp"
+
+#include <gtest/gtest.h>
+
+#include <functional>
+#include <numbers>
+
+using namespace spark3d::kernel;
+
+namespace {
+
+constexpr double kPi = std::numbers::pi;
+using Kind = MeasuredItem::Kind;
+
+/// A block of 100 x 60 x 40 mm with two upright holes of 10 and 20 mm, 50 mm apart.
+Shape Plate() {
+    const auto block = KernelAdapter::MakeBox(100, 60, 40);
+    const auto small = KernelAdapter::MakeCylinder(5, 60, {{25, 30, -10}, {0, 0, 1}});
+    const auto large = KernelAdapter::MakeCylinder(10, 60, {{75, 30, -10}, {0, 0, 1}});
+    const auto once = KernelAdapter::Boolean(block.value, small.value, BooleanOp::Cut);
+    return KernelAdapter::Boolean(once.value, large.value, BooleanOp::Cut).value;
+}
+
+MeasuredItem Face(const Shape& body, const std::function<bool(const FaceInfo&)>& wanted) {
+    for (const auto& face : KernelAdapter::EnumerateFaces(body)) {
+        if (wanted(face)) {
+            return {body, Kind::Face, face.index};
+        }
+    }
+    ADD_FAILURE() << "no such face";
+    return {};
+}
+
+MeasuredItem Edge(const Shape& body, const std::function<bool(const EdgeInfo&)>& wanted) {
+    for (const auto& edge : KernelAdapter::EnumerateEdges(body)) {
+        if (wanted(edge)) {
+            return {body, Kind::Edge, edge.index};
+        }
+    }
+    ADD_FAILURE() << "no such edge";
+    return {};
+}
+
+bool IsTop(const FaceInfo& f) { return f.normal.z > 0.9; }
+bool IsRound(const FaceInfo& f) { return f.surfaceType == FaceSurfaceType::Cylinder; }
+
+TEST(MeasureTest, SizeOfABodyAndItsParts) {
+    const Shape plate = Plate();
+    const double holes = kPi * (25.0 + 100.0);
+    const auto body = MeasureSize({plate});
+    ASSERT_TRUE(body) << body.error;
+    EXPECT_NEAR(*body.value.volume, (6000.0 - holes) * 40.0, 1.0e-3);
+    EXPECT_NEAR(body.value.box->SizeX(), 100.0, 1.0e-3);
+    EXPECT_FALSE(body.value.length);
+
+    const auto top = MeasureSize(Face(plate, IsTop));
+    ASSERT_TRUE(top) << top.error;
+    EXPECT_NEAR(*top.value.area, 6000.0 - holes, 1.0e-3);
+    EXPECT_NEAR(*top.value.perimeter, 320.0 + kPi * 30.0, 1.0e-3);
+
+    const auto hole = MeasureSize(Face(plate, [](const auto& f) { return IsRound(f) && f.centroid.x < 50.0; }));
+    EXPECT_NEAR(*hole.value.radius, 5.0, 1.0e-6);
+    EXPECT_FALSE(hole.value.perimeter);
+
+    const auto rim = MeasureSize(Edge(plate, [](const auto& e) { return e.radius > 9.0; }));
+    EXPECT_NEAR(*rim.value.length, 20.0 * kPi, 1.0e-3);
+    EXPECT_NEAR(*rim.value.radius, 10.0, 1.0e-6);
+    EXPECT_FALSE(rim.value.arcDegrees);
+}
+
+TEST(MeasureTest, DistanceAndAngleBetweenFlatFaces) {
+    const Shape plate = Plate();
+    const auto top = Face(plate, IsTop);
+    const auto bottom = Face(plate, [](const auto& f) { return f.normal.z < -0.9; });
+    const auto side = Face(plate, [](const auto& f) { return f.normal.x > 0.9; });
+    const auto apart = MeasureSeparation(top, bottom);
+    ASSERT_TRUE(apart) << apart.error;
+    EXPECT_NEAR(apart.value.distance, 40.0, 1.0e-6);
+    EXPECT_NEAR(apart.value.from.z - apart.value.to.z, 40.0, 1.0e-6);
+    EXPECT_NEAR(*apart.value.angleDegrees, 0.0, 1.0e-6);
+    EXPECT_FALSE(apart.value.centerDistance);
+
+    const auto corner = MeasureSeparation(top, side);
+    EXPECT_NEAR(corner.value.distance, 0.0, 1.0e-6);
+    EXPECT_NEAR(*corner.value.angleDegrees, 90.0, 1.0e-6);
+}
+
+TEST(MeasureTest, HolesHaveACenterDistance) {
+    const Shape plate = Plate();
+    const auto left = Face(plate, [](const auto& f) { return IsRound(f) && f.centroid.x < 50.0; });
+    const auto right = Face(plate, [](const auto& f) { return IsRound(f) && f.centroid.x > 50.0; });
+    const auto walls = MeasureSeparation(left, right);
+    ASSERT_TRUE(walls) << walls.error;
+    EXPECT_NEAR(walls.value.distance, 35.0, 1.0e-6);
+    EXPECT_NEAR(*walls.value.centerDistance, 50.0, 1.0e-6);
+    EXPECT_NEAR(*walls.value.angleDegrees, 0.0, 1.0e-6);
+
+    const auto rim = Edge(plate, [](const auto& e) { return e.radius > 9.0 && e.center.z > 39.0; });
+    EXPECT_NEAR(*MeasureSeparation(left, rim).value.centerDistance, 50.0, 1.0e-6);
+    // The rim lies in the top face.
+    EXPECT_NEAR(*MeasureSeparation(rim, Face(plate, IsTop)).value.angleDegrees, 0.0, 1.0e-6);
+}
+
+TEST(MeasureTest, ALineAndAPlane) {
+    const Shape plate = Plate();
+    const auto upright = Edge(plate, [](const auto& e) {
+        return e.curveType == EdgeCurveType::Line && e.start.x == e.end.x && e.start.y == e.end.y && e.start.x < 1.0;
+    });
+    const auto top = Face(plate, IsTop);
+    const auto side = Face(plate, [](const auto& f) { return f.normal.x > 0.9; });
+    EXPECT_NEAR(*MeasureSeparation(upright, top).value.angleDegrees, 90.0, 1.0e-6);
+    const auto across = MeasureSeparation(upright, side);
+    EXPECT_NEAR(*across.value.angleDegrees, 0.0, 1.0e-6);
+    EXPECT_NEAR(across.value.distance, 100.0, 1.0e-6);
+}
+
+TEST(MeasureTest, TwoBodiesAndMissingParts) {
+    const auto nearBox = KernelAdapter::MakeBox(10, 10, 10);
+    const auto farBox = KernelAdapter::MakeBox(10, 10, 10, {30, 0, 0});
+    const auto gap = MeasureSeparation({nearBox.value}, {farBox.value});
+    ASSERT_TRUE(gap) << gap.error;
+    EXPECT_NEAR(gap.value.distance, 20.0, 1.0e-6);
+    EXPECT_FALSE(gap.value.angleDegrees);
+    EXPECT_FALSE(MeasureSize({nearBox.value, Kind::Face, 99}));
+    EXPECT_FALSE(MeasureSeparation({nearBox.value}, {}));
+}
+
+} // namespace

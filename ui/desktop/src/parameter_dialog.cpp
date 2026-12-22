@@ -53,6 +53,10 @@ QString Describe(const PickField& field) {
                                               [kind](const auto& item) { return item.kind == kind; }));
     };
     const auto tr = [](const char* text, int n) { return ParameterDialog::tr(text, nullptr, n).arg(n); };
+    if (field.mixed) {
+        const int all = static_cast<int>(field.items.size());
+        return all == 1 ? ParameterDialog::tr("1 item") : tr("%1 items", all);
+    }
     QStringList parts;
     if (const int bodies = count(SelectionKind::Body); bodies > 0) {
         QStringList names;
@@ -287,6 +291,15 @@ QComboBox* ParameterDialog::AddChoice(
     connect(combo, &QComboBox::currentIndexChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(label, combo);
     return combo;
+}
+
+QLabel* ParameterDialog::AddNote(const QString& name) {
+    auto* note = new QLabel(this);
+    note->setObjectName(name);
+    note->setWordWrap(true);
+    note->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    Form()->addRow(note);
+    return note;
 }
 
 void ParameterDialog::AddPick(
