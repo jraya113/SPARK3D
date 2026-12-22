@@ -46,6 +46,11 @@ enum class SceneStyle {
     Paper,    // A plain light background with a grid on the ground plane
 };
 
+/// Blends see-through surfaces directly into the picture. VTK's default collects them in textures
+/// first, which needs more than OpenGL ES 3.0 offers: on an iPad, the first selected face turned
+/// the whole view black. Overlapping see-through surfaces are not sorted.
+void UseDirectBlending(vtkRenderer* renderer);
+
 /// What a call to ModelScene::Sync did.
 struct SceneSyncResult {
     int rebuilt = 0;   // New bodies and bodies whose shape changed
