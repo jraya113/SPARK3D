@@ -206,17 +206,22 @@ int CountSolids(const TopoDS_Shape& shape) {
     return solids.Extent();
 }
 
+/// Copies topology but shares surfaces and curves. OCCT builders add curves and tolerances to
+/// the shapes they are given, and those shapes may be shared with the document's undo steps.
+TopoDS_Shape WorkingCopy(const TopoDS_Shape& shape) {
+    return BRepBuilderAPI_Copy(shape, false).Shape();
+}
+
 /// Runs one boolean without modifying `object` or `tool`. Returns a null shape on failure.
 template <typename BooleanAlgo>
 TopoDS_Shape RunBoolean(const TopoDS_Shape& object, const TopoDS_Shape& tool) {
     ShapeList objects;
-    objects.Append(object);
+    objects.Append(WorkingCopy(object));
     ShapeList tools;
-    tools.Append(tool);
+    tools.Append(WorkingCopy(tool));
     BooleanAlgo algo;
     algo.SetArguments(objects);
     algo.SetTools(tools);
-    algo.SetNonDestructive(true);
     algo.Build();
     return algo.IsDone() ? algo.Shape() : TopoDS_Shape();
 }
@@ -692,32 +697,26 @@ Result<Shape> KernelAdapter::Boolean(const Shape& lhs, const Shape& rhs, Boolean
         switch (op) {
         case BooleanOp::Fuse: {
             opName = "Boolean(Fuse)";
-            BRepAlgoAPI_Fuse algo(UnwrapShape(lhs), UnwrapShape(rhs));
-            algo.Build();
-            if (!algo.IsDone()) {
+            result = RunBoolean<BRepAlgoAPI_Fuse>(UnwrapShape(lhs), UnwrapShape(rhs));
+            if (result.IsNull()) {
                 return Result<Shape>::Failure("Boolean(Fuse): OCCT algorithm failed");
             }
-            result = algo.Shape();
             break;
         }
         case BooleanOp::Cut: {
             opName = "Boolean(Cut)";
-            BRepAlgoAPI_Cut algo(UnwrapShape(lhs), UnwrapShape(rhs));
-            algo.Build();
-            if (!algo.IsDone()) {
+            result = RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(lhs), UnwrapShape(rhs));
+            if (result.IsNull()) {
                 return Result<Shape>::Failure("Boolean(Cut): OCCT algorithm failed");
             }
-            result = algo.Shape();
             break;
         }
         case BooleanOp::Common: {
             opName = "Boolean(Common)";
-            BRepAlgoAPI_Common algo(UnwrapShape(lhs), UnwrapShape(rhs));
-            algo.Build();
-            if (!algo.IsDone()) {
+            result = RunBoolean<BRepAlgoAPI_Common>(UnwrapShape(lhs), UnwrapShape(rhs));
+            if (result.IsNull()) {
                 return Result<Shape>::Failure("Boolean(Common): OCCT algorithm failed");
             }
-            result = algo.Shape();
             break;
         }
         }
@@ -839,7 +838,7 @@ Result<Shape> KernelAdapter::PushPullFace(const Shape& solid, int faceIndex, dou
                                nDir.Z() * offsetDistance);
 
         // Extrude the face along its outward normal (push = fuse, pull = cut).
-        BRepPrimAPI_MakePrism prism(face, offsetVec, true);
+        BRepPrimAPI_MakePrism prism(WorkingCopy(face), offsetVec, true);
         prism.Build();
         if (!prism.IsDone()) {
             return Result<Shape>::Failure("PushPullFace: failed to extrude face delta");
@@ -847,34 +846,19 @@ Result<Shape> KernelAdapter::PushPullFace(const Shape& solid, int faceIndex, dou
 
         TopoDS_Shape combined;
         if (offsetDistance > 0.0) {
-            BRepAlgoAPI_Fuse fuse(UnwrapShape(solid), prism.Shape());
-            fuse.Build();
-            if (!fuse.IsDone()) {
+            combined = RunBoolean<BRepAlgoAPI_Fuse>(UnwrapShape(solid), prism.Shape());
+            if (combined.IsNull()) {
                 return Result<Shape>::Failure("PushPullFace: fuse failed");
             }
-            combined = fuse.Shape();
         } else {
-            BRepAlgoAPI_Cut cut(UnwrapShape(solid), prism.Shape());
-            cut.Build();
-            if (!cut.IsDone()) {
+            combined = RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(solid), prism.Shape());
+            if (combined.IsNull()) {
                 return Result<Shape>::Failure("PushPullFace: cut failed");
             }
-            combined = cut.Shape();
         }
 
         // Unify coplanar adjacent faces created by the prism boolean so topology stays clean.
-        try {
-            ShapeUpgrade_UnifySameDomain unify(combined, true, true, false);
-            unify.Build();
-            const TopoDS_Shape unified = unify.Shape();
-            if (!unified.IsNull() && BRepCheck_Analyzer(unified, true).IsValid()) {
-                combined = unified;
-            }
-        } catch (const Standard_Failure&) {
-            // Keep pre-unify valid boolean result if unification throws.
-        }
-
-        return CheckResult("PushPullFace", combined);
+        return CheckResult("PushPullFace", UnifyFaces(combined));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("PushPullFace", ex));
     }
@@ -1009,12 +993,11 @@ Result<Shape> KernelAdapter::MakeHole(const Shape& solid, const HoleSpec& spec) 
             }
         }
 
-        BRepAlgoAPI_Cut cut(UnwrapShape(solid), cutter);
-        cut.Build();
-        if (!cut.IsDone()) {
+        const TopoDS_Shape drilled = RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(solid), cutter);
+        if (drilled.IsNull()) {
             return Result<Shape>::Failure("MakeHole: boolean cut failed");
         }
-        return CheckResult("MakeHole", cut.Shape());
+        return CheckResult("MakeHole", drilled);
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("MakeHole", ex));
     }
@@ -1068,12 +1051,11 @@ Result<Shape> KernelAdapter::MakeRib(const Shape& solid, const RibSpec& spec) {
         }
         const TopoDS_Shape ribSolid =
             BRepPrimAPI_MakePrism(face.Shape(), gp_Vec(dir.x * spec.depth, dir.y * spec.depth, dir.z * spec.depth)).Shape();
-        BRepAlgoAPI_Fuse fuse(UnwrapShape(solid), ribSolid);
-        fuse.Build();
-        if (!fuse.IsDone()) {
+        const TopoDS_Shape ribbed = RunBoolean<BRepAlgoAPI_Fuse>(UnwrapShape(solid), ribSolid);
+        if (ribbed.IsNull()) {
             return Result<Shape>::Failure("MakeRib: failed to fuse rib into solid");
         }
-        return CheckResult("MakeRib", fuse.Shape());
+        return CheckResult("MakeRib", ribbed);
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("MakeRib", ex));
     }
@@ -1089,14 +1071,15 @@ Result<Shape> KernelAdapter::ApplyDraft(const Shape& solid, const DraftSpec& spe
         return Result<Shape>::Failure("ApplyDraft: invalid pull direction or neutral plane");
     }
     try {
+        const TopoDS_Shape working = WorkingCopy(UnwrapShape(solid));
         ShapeIndexedMap faceMap;
-        TopExp::MapShapes(UnwrapShape(solid), TopAbs_FACE, faceMap);
+        TopExp::MapShapes(working, TopAbs_FACE, faceMap);
         constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
         const double angleRad = spec.angleDegrees * kDegToRad;
         const gp_Dir pullDir(pull.x, pull.y, pull.z);
         const gp_Pln neutralPln(ToPnt(spec.neutralPlane.origin), gp_Dir(neutralN.x, neutralN.y, neutralN.z));
 
-        BRepOffsetAPI_DraftAngle draft(UnwrapShape(solid));
+        BRepOffsetAPI_DraftAngle draft(working);
         for (int idx : spec.faceIndices) {
             if (idx < 0 || idx >= faceMap.Extent()) {
                 return Result<Shape>::Failure("ApplyDraft: face index out of range");
@@ -1422,12 +1405,12 @@ Result<Shape> KernelAdapter::TrimSurface(const Shape& surface, const Shape& cutt
         return Result<Shape>::Failure("TrimSurface: null input shape");
     }
     try {
-        BRepAlgoAPI_Cut cut(UnwrapShape(surface), UnwrapShape(cuttingTool));
-        cut.Build();
-        if (!cut.IsDone()) {
+        const TopoDS_Shape trimmed =
+            RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(surface), UnwrapShape(cuttingTool));
+        if (trimmed.IsNull()) {
             return Result<Shape>::Failure("TrimSurface: surface cut failed");
         }
-        return CheckResult("TrimSurface", cut.Shape());
+        return CheckResult("TrimSurface", trimmed);
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("TrimSurface", ex));
     }
