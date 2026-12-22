@@ -50,6 +50,11 @@ std::string Unescape(std::string_view text) {
             out += text[i];
         }
     }
+    // KiCad writes a slash inside a name this way, because a slash also separates sheets.
+    constexpr std::string_view kSlash = "{slash}";
+    for (auto at = out.find(kSlash); at != std::string::npos; at = out.find(kSlash, at + 1)) {
+        out.replace(at, kSlash.size(), "/");
+    }
     return out;
 }
 

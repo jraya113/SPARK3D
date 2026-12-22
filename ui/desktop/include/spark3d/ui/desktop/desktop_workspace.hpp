@@ -8,6 +8,7 @@
 #include "spark3d/ui/shell/workspace_host.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QByteArray>
 #include <QMainWindow>
 #include <QString>
 
@@ -15,12 +16,14 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 class QComboBox;
 class QDockWidget;
+class QFileSystemWatcher;
 class QFrame;
 class QKeyEvent;
 class QLabel;
@@ -315,6 +318,18 @@ private:
     void OnShowShortcuts();
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
+    /// Asks for a spreadsheet that sets the parameters from now on.
+    void OnLinkSheet();
+    void OnUnlinkSheet();
+    void OnSaveSheet();
+    /// Takes the parameters from the linked spreadsheet. True when it could be read and used.
+    bool UpdateFromSheet();
+    /// Does the same as soon as no command is open, when the file has changed.
+    void UpdateFromChangedSheet();
+    void SetSheet(const QString& file);
+    /// The place of the spreadsheet as the document stores it: only from the folder of the document
+    /// `document` down, so that it names no other folder of the computer. Otherwise empty.
+    [[nodiscard]] QString SheetBeside(const QString& document) const;
     void OnUndo();
     void OnRedo();
     void OnShowStoryboard();
@@ -464,6 +479,12 @@ private:
     QString documentPath_; // Empty until the document is saved
     QString documentName_ = QStringLiteral("Part1");
     QString documentTitle_;
+    QString sheetPath_; // The spreadsheet that sets the parameters, or empty
+    QString savedSheetPath_;
+    QByteArray sheetContent_; // What the parameters were last taken from
+    std::set<std::string> sheetNames_; // Lower case. These parameters are changed in the spreadsheet only.
+    QFileSystemWatcher* sheetWatcher_ = nullptr;
+    QTimer* sheetTimer_ = nullptr;
     std::uint64_t savedContentId_ = 0;
     QString savedMaterialName_;
     QString savedAppearanceId_;
