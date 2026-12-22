@@ -15,6 +15,12 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Solver lookup**: Solver programs are no longer searched for in the current folder. Use `toolchains/` next to the application, `SPARK3D_TOOLCHAINS_DIR` or `PATH`.
 - **Solver worker jobs**: Uploads, running jobs and run time are limited, old jobs are deleted, and cancelled jobs stay cancelled.
 - **Voice and AI**: The Whisper model is loaded once instead of for every phrase. AI requests need a model name, because the built-in names were outdated.
+- **Holes and faces**: Offsetting a hole or boss changes its radius instead of filling it in or drilling through it. Through holes pass through parts of any size, and Thicken returns a solid.
+- **Sheet metal**: Folded parts match their flat patterns at every bend angle, and flat patterns show the relief notches.
+- **Undo and parameters**: Undo and redo restore formulas and their links to features. Formulas that refer to each other in a circle are reported, and a parameter name that a feature does not use is refused. A failed command no longer blocks later ones.
+- **Face and edge IDs**: IDs follow the history of each operation instead of the nearest position, so fillets and loads stay on their own faces. Commands report the loads and supports whose faces they removed.
+- **Projected sketch edges**: Edges keep their real end points, and arcs and circles stay arcs and circles.
+- **Assembly**: Constraints rotate parts as well as moving them, and those that conflict or are not supported (Tangent) are reported. Parts that only touch no longer count as colliding.
 
 ### Changed
 - **Experimental parts**: The README now says that meshing, solvers, MCP, AI, voice, automation and cloud are not used by the app yet, and that the Wispr Flow provider is a placeholder. Earlier entries below describe them as finished features.
