@@ -271,7 +271,7 @@ jobs:
       - name: Put small pictures into the log
         if: always()
         run: |
-          command -v convert > /dev/null || sudo apt-get install -y imagemagick > /dev/null
+          command -v convert > /dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends imagemagick; } > /dev/null
           for shot in shots/*.png; do
             [ -s "$shot" ] || continue
             echo "::group::$(basename "$shot")"
