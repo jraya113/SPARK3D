@@ -84,6 +84,13 @@ The physical properties in `core/materials/data/materials.csv` come from the ope
 | OpenRocket, material database | GPL-3.0-or-later | https://github.com/openrocket/openrocket |
 | PyNE, Compendium of Material Composition Data of PNNL | BSD-2-Clause | https://github.com/pyne/pyne |
 | Ultimaker generic materials | CC0-1.0 | https://github.com/Ultimaker/fdm_materials |
+| MIL-HDBK-5J, Metallic Materials and Elements for Aerospace Vehicle Structures, U.S. Department of Defense, 2003 | Public domain | https://everyspec.com/MIL-HDBK/MIL-HDBK-0001-0099/MIL_HDBK_5J_139/ |
+| MIL-HDBK-700A, Plastics, U.S. Department of Defense, 1975 | Public domain | https://everyspec.com/MIL-HDBK/MIL-HDBK-0700-0799/ |
+| Wood Handbook (FPL-GTR-190), elastic ratios and heat equations, U.S. Forest Products Laboratory, 2010 | Public domain | https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr190/ |
+| metku, heat values of EN 1993-1-2 | MIT | https://github.com/kuisidu/metku |
+| AgentCAD materials library, values from data sheets and standards | Apache-2.0 | https://github.com/n3r/AgentCAD |
+| solidcraft material cards, values from data sheets | MIT or Apache-2.0 | https://github.com/tangency-labs/solidcraft |
+| mendeleev, table of the elements | MIT | https://github.com/lmmentel/mendeleev |
 
 Creative Commons allows using CC-BY-SA-4.0 material under GPL-3.0.
 

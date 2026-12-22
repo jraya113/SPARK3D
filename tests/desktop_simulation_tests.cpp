@@ -1,7 +1,10 @@
 #include "desktop_test_fixture.hpp"
 
+#include "spark3d/materials/material_library.hpp"
 #include "spark3d/simulation/run_study.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
+
+#include <algorithm>
 
 #include <QLineEdit>
 #include <QSlider>
@@ -217,14 +220,20 @@ TEST_F(DesktopSimulationTest, MaterialFromTheListOrFromADataSheet) {
 }
 
 TEST_F(DesktopSimulationTest, ValuesThatTheLibraryLacksCanBeTyped) {
+    const auto& library = spark3d::materials::Library();
+    const auto lacking = std::find_if(library.begin(), library.end(), [](const auto& m) { return m.youngsModulus && !m.conductivity; });
+    ASSERT_NE(lacking, library.end());
+    const auto name = QString::fromStdString(lacking->name);
     ClickAndAccept(QStringLiteral("newStudyButton"));
     ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
+        auto* choice = panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        choice->setCurrentIndex(choice->findText(name));
         EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("youngModulus"))->isEnabled());
         EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>(QStringLiteral("conductivity"))->isEnabled());
         Accept(panel, {{"conductivity", 50.0}});
     });
     ClickAndUse(QStringLiteral("studyMaterialButton"), [&](QDialog& panel) {
-        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"))->currentText(), "Steel, Mild (A36)");
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("studyMaterial"))->currentText(), name);
         EXPECT_DOUBLE_EQ(panel.findChild<QDoubleSpinBox*>(QStringLiteral("conductivity"))->value(), 50.0);
         panel.reject();
     });
