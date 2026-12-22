@@ -158,6 +158,20 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kFlipped};
         return kNames;
     }
+    case FeatureType::SheetMetalPunch: {
+        static const Names kNames{param::kKind, param::kLength, param::kWidth, param::kHeight, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::SheetMetalRoll: {
+        static const Names kNames{param::kAngleDeg, param::kAxisLine, param::kThickness, param::kBendRadius,
+                                  param::kKFactor, param::kSide};
+        return kNames;
+    }
+    case FeatureType::SheetMetalLoft: {
+        static const Names kNames{param::kThickness, param::kBendRadius, param::kKFactor, param::kCount,
+                                  param::kGap, param::kFlipped};
+        return kNames;
+    }
     case FeatureType::SheetMetalFlange: {
         static const Names kNames{param::kLength, param::kAngleDeg, param::kBendRadius, param::kFlipped,
                                   param::kPosition, param::kExtent, param::kWidth, param::kStartOffset,
@@ -248,6 +262,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kTurnLimited, param::kTurnMin, param::kTurnMax};
         return kNames;
     }
+    case FeatureType::SheetMetalUnfold:
+    case FeatureType::SheetMetalRefold:
     case FeatureType::PatternSketch:
     case FeatureType::BoundaryPatch:
     case FeatureType::TrimSurface:
@@ -298,6 +314,9 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalRip:
     case FeatureType::SheetMetalCorner:
     case FeatureType::SheetMetalConvert:
+    case FeatureType::SheetMetalUnfold:
+    case FeatureType::SheetMetalRefold:
+    case FeatureType::SheetMetalPunch:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -334,6 +353,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Coil:
     case FeatureType::Component:
     case FeatureType::SheetMetalContour:
+    case FeatureType::SheetMetalRoll:
+    case FeatureType::SheetMetalLoft:
         return BodyEffect::Creates;
     }
     return BodyEffect::Creates;

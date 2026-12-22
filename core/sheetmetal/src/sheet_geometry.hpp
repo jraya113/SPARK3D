@@ -50,6 +50,13 @@ struct SurfacePoint {
 [[nodiscard]] kernel::TopologyHistory TraceMoved(
     const TopoDS_Shape& before, const TopoDS_Shape& after, const std::vector<gp_Trsf>& moves);
 
+/// Where the inside of a face went that changed its form, such as a bend that was unfolded.
+struct FaceTrace {
+    int before = -1;
+    SurfacePoint after;
+};
+void AddTraces(kernel::TopologyHistory& history, const TopoDS_Shape& after, const std::vector<FaceTrace>& traces);
+
 /// Joins shapes that touch. Null when that fails.
 [[nodiscard]] TopoDS_Shape JoinAll(const std::vector<TopoDS_Shape>& shapes);
 [[nodiscard]] TopoDS_Shape CutAway(const TopoDS_Shape& shape, const TopoDS_Shape& tool);

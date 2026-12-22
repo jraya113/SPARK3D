@@ -88,8 +88,13 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SheetMetalRip, "Cuts a wall of a sheet open along a line in a sketch", "body face sketch"},
     TypeText{FeatureType::SheetMetalCorner, "Lengthens two walls of a sheet until they meet. Give the two ends in faces", "body faces"},
     TypeText{FeatureType::SheetMetalConvert, "Covers a solid that has flat faces with a folded sheet. The face stays flat, and the edges stay open", "body face edges"},
+    TypeText{FeatureType::SheetMetalUnfold, "Lays bends of a sheet flat, so that shapes can be cut across them. The face stays in place. Give round faces of bends in faces, or none for all", "body face faces"},
+    TypeText{FeatureType::SheetMetalRefold, "Folds the bends again that SheetMetalUnfold laid flat", "body"},
+    TypeText{FeatureType::SheetMetalPunch, "Punches a hole or a dimple into a flat face of a sheet, at each loose point of a sketch", "body face sketch"},
+    TypeText{FeatureType::SheetMetalRoll, "Turns an open sketch of lines and arcs around an axis into a sheet", "sketch"},
+    TypeText{FeatureType::SheetMetalLoft, "A folded duct between two closed sketches on parallel planes, given in references", "references"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalConvert) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalLoft) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -115,7 +120,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (type == FeatureType::SheetMetalFold && parameter == param::kPosition) {
         return {"Middle", "Start", "End"};
     }
-    if (type == FeatureType::SheetMetalContour && parameter == param::kSide) {
+    if ((type == FeatureType::SheetMetalContour || type == FeatureType::SheetMetalRoll) && parameter == param::kSide) {
         return {"Left", "Right", "Middle"};
     }
     if (parameter == param::kSide) {
@@ -142,6 +147,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
         case FeatureType::SheetMetalHem: return {"Single", "Teardrop", "Rolled", "Double"};
+        case FeatureType::SheetMetalPunch: return {"Round", "Rectangle", "Slot", "Dimple"};
         case FeatureType::SheetMetalCorner: return {"Miter", "FirstOverSecond", "SecondOverFirst"};
         default: break;
         }

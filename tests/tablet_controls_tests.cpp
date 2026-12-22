@@ -658,7 +658,7 @@ TEST_F(TabletControlsTest, EveryCommandAndStepHasADrawing) {
         EXPECT_FALSE(ui::icons::FindIcon(command.value("icon").toString()).isEmpty())
             << command.value("label").toString().toStdString();
     }
-    for (int type = 0; type <= static_cast<int>(document::FeatureType::SheetMetalConvert); ++type) {
+    for (int type = 0; type <= static_cast<int>(document::FeatureType::SheetMetalLoft); ++type) {
         document::FeatureNode step;
         step.type = static_cast<document::FeatureType>(type);
         const QString icon = TabletBridge::IconFor(step);

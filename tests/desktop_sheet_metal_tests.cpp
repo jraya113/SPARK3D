@@ -99,4 +99,36 @@ TEST_F(DesktopSheetMetalTest, ConvertAndCornerWorkOnTheSelection) {
     ExpectAdded(FeatureType::SheetMetalCorner, 6);
 }
 
+TEST_F(DesktopSheetMetalTest, PunchUnfoldAndRefoldTakeTheirInputs) {
+    AddSketch(Drawing().Chain({{0, 30}, {0, 0}, {60, 0}}, false));
+    ClickAndAccept(QStringLiteral("sheetContourButton"), {{"width", 40}});
+    const auto sheet = LastBody();
+    Select(FaceNear(sheet, {30, 2, 20}, {0, 1, 0}));
+    ClickAndAccept(QStringLiteral("sheetUnfoldButton"));
+    ExpectAdded(FeatureType::SheetMetalUnfold, 3);
+    Select(sheet);
+    ClickAndAccept(QStringLiteral("sheetRefoldButton"));
+    ExpectAdded(FeatureType::SheetMetalRefold, 4);
+
+    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"outline", 0}, {"width", 50}, {"length", 100}});
+    const auto plate = LastBody();
+    const auto [x, y, z] = session.ListFeatures().back().origin;
+    Drawing points;
+    points.Point({x + 30, y + 25});
+    AddSketch(points, 2.0);
+    Select(Face(plate, up));
+    ClickAndAccept(QStringLiteral("sheetPunchButton"), {{"kind", 2}, {"length", 20}, {"width", 8}});
+    ExpectAdded(FeatureType::SheetMetalPunch, 7);
+}
+
+TEST_F(DesktopSheetMetalTest, RollAndLoftUseSketches) {
+    AddSketch(Drawing().Chain({{20, 0}, {20, 30}}, false));
+    ClickAndAccept(QStringLiteral("sheetRollButton"), {{"angle", 270}});
+    ExpectAdded(FeatureType::SheetMetalRoll, 2);
+    AddSketch(Drawing().Rect({-40, -30}, {40, 30}));
+    AddSketch(Drawing().Circle({0, 0}, 20), 50.0);
+    ClickAndAccept(QStringLiteral("sheetLoftButton"), {{"thickness", 1}, {"bendRadius", 1}, {"facets", 4}});
+    ExpectAdded(FeatureType::SheetMetalLoft, 5);
+}
+
 } // namespace

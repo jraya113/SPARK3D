@@ -45,6 +45,11 @@ bool FeatureForm::Build() {
     case Type::SheetMetalRip: SheetRip(); return true;
     case Type::SheetMetalCorner: SheetCorner(); return true;
     case Type::SheetMetalConvert: SheetConvert(); return true;
+    case Type::SheetMetalUnfold: SheetUnfold(); return true;
+    case Type::SheetMetalRefold: SheetRefold(); return true;
+    case Type::SheetMetalPunch: SheetPunch(); return true;
+    case Type::SheetMetalRoll: SheetRoll(); return true;
+    case Type::SheetMetalLoft: SheetLoft(); return true;
     case Type::Component: Placement(); return true;
     case Type::Constraint: Hold(); return true;
     case Type::DeleteFaces:

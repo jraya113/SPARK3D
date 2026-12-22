@@ -77,6 +77,7 @@ struct BodyRecord {
     std::vector<EdgeRef> edges;
     std::set<std::string> usedIds; // Every ID ever given out, so a lost one is never reused
     std::shared_ptr<const kernel::ShapeImpl> valid; // The last shape that is known to be valid
+    sheetmetal::OpenBendsPtr openBends; // The bends of a sheet that lie flat, see SheetMetalUnfold
 };
 
 /// Everything that undo and rollback restore. Copies are cheap: shapes are immutable and
@@ -319,6 +320,7 @@ void MoveBody(BodyRecord& body, const kernel::Shape& movedShape) {
         e.info = edges.at(static_cast<std::size_t>(e.currentIndex));
     }
     body.shape = movedShape;
+    body.openBends = nullptr; // They know their old place only.
 }
 
 /// Another body with the same faces and edges. Their IDs only differ in the ID of the body.
@@ -731,7 +733,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
             context.targetIsComponent = placed.component != nullptr;
             context.findBody = [&](std::string_view id) {
                 const BodyRecord* b = findTargetBody(id);
-                return b ? BodyView{&b->shape, &b->faces, &b->edges} : BodyView{};
+                return b ? BodyView{&b->shape, &b->faces, &b->edges, b->openBends} : BodyView{};
             };
             const auto self = std::find_if(
                 features.begin(), features.end(), [&](const auto& other) { return other.id == f.id; });
@@ -776,6 +778,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     MoveBody(*findTargetBody(outId), outcome.value.shape);
                 } else {
                     BodyRecord& body = upsertBody(outId, f.name, outcome.value.shape, history);
+                    if (outcome.value.openBends) {
+                        body.openBends = *outcome.value.openBends;
+                    }
                     if (outcome.value.faceIds && outcome.value.edgeIds) {
                         TakeIds(body.faces, *outcome.value.faceIds, body.id + "/face/", body.usedIds);
                         TakeIds(body.edges, *outcome.value.edgeIds, body.id + "/edge/", body.usedIds);

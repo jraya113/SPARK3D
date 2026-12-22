@@ -1,4 +1,4 @@
-#include "sheet_geometry.hpp"
+#include "convert_solid.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
@@ -22,38 +22,9 @@
 
 #include <algorithm>
 #include <cmath>
-#include <set>
 #include <utility>
 
 namespace spark3d::sheetmetal {
-
-namespace {
-
-/// A flat face and one of its straight edges.
-struct Border {
-    int face = -1;
-    gp_Vec normal;
-    gp_Vec inwards; // Along the face, away from the edge
-};
-
-/// A straight edge between two flat faces that are not in one plane.
-struct Crease {
-    int edge = -1;
-    gp_Pnt from;
-    gp_Pnt to;
-    gp_Vec along;
-    double length = 0.0;
-    Border sides[2];
-    double turn = 0.0; // Radians a sheet bends here
-    bool isConvex = true;
-    bool isOnOutline = true; // Of both faces, so not at a hole
-
-    [[nodiscard]] bool Touches(int face) const { return sides[0].face == face || sides[1].face == face; }
-    [[nodiscard]] const Border& Of(int face) const { return sides[sides[0].face == face ? 0 : 1]; }
-    [[nodiscard]] bool HasEnd(const gp_Pnt& p) const {
-        return p.Distance(from) < kLengthTolerance || p.Distance(to) < kLengthTolerance;
-    }
-};
 
 std::vector<Crease> FindCreases(const TopoDS_Shape& solid) {
     std::vector<Crease> creases;
@@ -105,12 +76,7 @@ std::vector<Crease> FindCreases(const TopoDS_Shape& solid) {
     return creases;
 }
 
-/// The faces of the sheet and the creases that hold them together.
-struct Layout {
-    std::set<int> faces;
-    std::vector<Crease> bends;
-    std::vector<Crease> cuts; // Between two faces of the sheet
-};
+namespace {
 
 kernel::Result<Layout> Arrange(const std::vector<Crease>& creases, const ConvertSpec& spec) {
     using Out = kernel::Result<Layout>;
@@ -191,7 +157,8 @@ public:
         if (sheet.IsNull() || OnlySolid(sheet).IsNull()) {
             return Out::Failure("The sheet would fall apart. Use a smaller bend radius or thickness");
         }
-        if (VolumeOf(sheet) < volume * (1.0 - 1.0e-5)) {
+        // Slivers at the ends of slanted edges may overlap, and an open end is cut there anyway.
+        if (VolumeOf(sheet) < volume * (1.0 - 1.0e-4)) {
             return Out::Failure("The walls would run into each other. Use a smaller bend radius or thickness");
         }
         return Out::Success(sheet);
@@ -295,6 +262,10 @@ private:
 
 } // namespace
 
+kernel::Result<TopoDS_Shape> CoverSolid(const TopoDS_Shape& solid, const ConvertSpec& spec, Layout layout) {
+    return Converter(solid, spec, std::move(layout)).Run();
+}
+
 kernel::Result<SheetEdit> SheetMetalEngine::ConvertSolid(const kernel::Shape& solid, const ConvertSpec& spec) {
     using Out = kernel::Result<SheetEdit>;
     const TopoDS_Solid original = OnlySolid(kernel::OcctShape(solid));
@@ -315,7 +286,7 @@ kernel::Result<SheetEdit> SheetMetalEngine::ConvertSolid(const kernel::Shape& so
         if (!layout) {
             return Out::Failure(layout.error);
         }
-        const auto sheet = Converter(copy, spec, std::move(layout.value)).Run();
+        const auto sheet = CoverSolid(copy, spec, std::move(layout.value));
         if (!sheet) {
             return Out::Failure(sheet.error);
         }

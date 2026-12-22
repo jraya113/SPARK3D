@@ -1,9 +1,13 @@
 #pragma once
 
 #include "sheet_geometry.hpp"
+#include "spark3d/sheetmetal/sheetmetal_types.hpp"
 
 #include <gp_Ax1.hxx>
 #include <gp_Ax3.hxx>
+
+#include <optional>
+#include <vector>
 
 namespace spark3d::sheetmetal {
 
@@ -26,5 +30,22 @@ struct RollSpec {
 
 /// The bent piece of a flat face that lies in the plane Z = 0 of the frame. Null when that fails.
 [[nodiscard]] TopoDS_Shape RollFace(const TopoDS_Face& flat, const RollSpec& roll);
+
+/// A bend that lies flat in the sheet: where its material is, before it is bent.
+struct OpenBend {
+    RollSpec roll;
+    TopoDS_Shape zone; // Everything in it is bent
+    double low = 0.0;  // Its range along Y of the frame
+    double high = 0.0;
+};
+
+struct OpenBends {
+    std::vector<OpenBend> bends;
+    gp_Pnt anchor; // On the piece that stays in place
+};
+
+/// Folds a flat sheet at all of the bends. Without an anchor, the piece before the first bend stays.
+[[nodiscard]] kernel::Result<SheetEdit> FoldBends(
+    const TopoDS_Solid& sheet, const std::vector<OpenBend>& bends, const std::optional<gp_Pnt>& anchor);
 
 } // namespace spark3d::sheetmetal
