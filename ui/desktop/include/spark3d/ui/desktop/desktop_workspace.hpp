@@ -127,6 +127,7 @@ private:
     void BuildPartTab();
     void BuildSketchTab();
     void BuildAssembleTab();
+    void BuildDesignTab();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
     void BuildInspectTab();

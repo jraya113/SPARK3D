@@ -1,0 +1,122 @@
+#include "desktop_test_fixture.hpp"
+
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QTest>
+#include <QWindow>
+
+namespace {
+
+class DesktopGeneratorTest : public DesktopWorkspaceTest {
+protected:
+    QString Facts(QDialog& panel) {
+        auto* note = panel.findChild<QLabel*>(QStringLiteral("facts"));
+        return note ? note->text() : QString();
+    }
+    std::string NameOf(const std::string& body) const {
+        for (const auto& b : session.ListBodies()) {
+            if (b.id == body) {
+                return b.name;
+            }
+        }
+        return {};
+    }
+};
+
+TEST_F(DesktopGeneratorTest, GearsAreMadeAndShowTheirCenterDistance) {
+    ClickAndUse("gearsButton", [&](QDialog& panel) {
+        EXPECT_TRUE(Facts(panel).contains("60 mm")) << Facts(panel).toStdString();
+        panel.findChild<QDoubleSpinBox*>("teeth2")->setValue(30);
+        EXPECT_TRUE(Facts(panel).contains("50 mm")) << Facts(panel).toStdString();
+        Accept(panel, {{"width", 10}});
+    });
+    ExpectAdded(FeatureType::GearPair, 1);
+    EXPECT_EQ(session.ListBodies().size(), 2U);
+    EXPECT_NE(Row(session.ListFeatures().back().name), nullptr);
+}
+
+TEST_F(DesktopGeneratorTest, LongPanelScrollsAndKeepsItsButtonsInSight) {
+    workspace.resize(1200, 700);
+    workspace.show();
+    QApplication::processEvents();
+    ClickAndUse("gearsButton", [&](QDialog& panel) {
+        QApplication::processEvents();
+        auto* scroll = panel.findChild<QScrollArea*>("panelScroll");
+        ASSERT_NE(scroll, nullptr);
+        EXPECT_LT(scroll->height(), scroll->widget()->height());
+        EXPECT_LE(panel.geometry().bottom(), panel.parentWidget()->height());
+        auto* ok = panel.findChild<QPushButton*>("okButton");
+        EXPECT_TRUE(panel.rect().contains(ok->geometry()));
+
+        // The wheel over a value that isn't in use scrolls, and leaves the value alone.
+        auto* y = panel.findChild<QDoubleSpinBox*>("y");
+        ASSERT_NE(y, nullptr);
+        ASSERT_FALSE(y->hasFocus());
+        const QPoint at = y->mapTo(&workspace, QPoint(5, 5));
+        QTest::wheelEvent(workspace.windowHandle(), at, {0, -120});
+        QApplication::processEvents();
+        EXPECT_DOUBLE_EQ(y->value(), 0.0);
+        EXPECT_GT(scroll->verticalScrollBar()->value(), 0);
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopGeneratorTest, ShaftShowsOneSectionAtATime) {
+    ClickAndUse("shaftButton", [&](QDialog& panel) {
+        auto* first = panel.findChild<QDoubleSpinBox*>("diameter1");
+        auto* second = panel.findChild<QDoubleSpinBox*>("diameter2");
+        EXPECT_TRUE(first->isVisibleTo(&panel));
+        EXPECT_FALSE(second->isVisibleTo(&panel));
+        panel.findChild<QComboBox*>("section")->setCurrentIndex(1);
+        EXPECT_FALSE(first->isVisibleTo(&panel));
+        EXPECT_TRUE(second->isVisibleTo(&panel));
+        Accept(panel, {{"count", 2}, {"diameter1", 25}, {"length1", 50}, {"key1", 30}, {"diameter2", 20}, {"keys", 1}});
+    });
+    ExpectAdded(FeatureType::Shaft, 1);
+    EXPECT_FALSE(session.ListFeatures().back().parameters.contains("diameter3"));
+    EXPECT_EQ(session.ListBodies().size(), 2U);
+}
+
+TEST_F(DesktopGeneratorTest, BearingTakesTheSizeOfTheShaft) {
+    ClickAndAccept("shaftButton", {{"count", 1}, {"diameter1", 35}});
+    ExpectAdded(FeatureType::Shaft, 1);
+    Select(RoundFace(LastBody()));
+    ClickAndAccept("bearingButton", {{"offset", 5}});
+    ExpectAdded(FeatureType::Bearing, 2);
+    EXPECT_EQ(NameOf(LastBody()), "Bearing 6207");
+}
+
+TEST_F(DesktopGeneratorTest, EveryKindOfSpringHasFacts) {
+    for (int kind = 0; kind < 4; ++kind) {
+        ClickAndUse("springButton", [&](QDialog& panel) {
+            panel.findChild<QComboBox*>("type")->setCurrentIndex(kind);
+            EXPECT_FALSE(Facts(panel).isEmpty()) << kind;
+            Accept(panel, kind == 3 ? std::map<QString, double>{} : std::map<QString, double>{{"turns", 3}});
+        });
+        ExpectAdded(FeatureType::Spring, static_cast<std::size_t>(kind) + 1);
+    }
+}
+
+TEST_F(DesktopGeneratorTest, BoltedJointJoinsTwoPlates) {
+    const auto lower = AddBox(60, 40, 10);
+    const auto upper = AddBox(60, 40, 12, {0, 0, 10});
+    const double before = Volume(lower);
+    Select(Face(upper, up));
+    ClickAndAccept("boltedJointButton", {{"size", 3}});
+    ExpectAdded(FeatureType::BoltedJoint, 3);
+    EXPECT_LT(Volume(lower), before);
+    EXPECT_EQ(session.ListBodies().size(), 6U);
+    EXPECT_NE(NameOf(session.ListFeatures().back().outputBodyId).find("M6"), std::string::npos);
+}
+
+TEST_F(DesktopGeneratorTest, ImpossiblePartsAreRefused) {
+    ClickAndAccept("shaftButton", {{"bore", 50}});
+    EXPECT_NE(Error().find("bore"), std::string::npos) << Error();
+    EXPECT_TRUE(session.ListFeatures().empty());
+    ClickAndUse("springButton", [&](QDialog& panel) {
+        Accept(panel, {{"length", 5}});
+    });
+    EXPECT_NE(refusal.find("too short"), std::string::npos) << refusal;
+}
+
+} // namespace

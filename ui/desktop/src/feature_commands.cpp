@@ -44,6 +44,11 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.pattern_path", {FeatureType::PatternPath, "Path Pattern"}},
         {"model.pattern_sketch", {FeatureType::PatternSketch, "Sketch Pattern"}},
         {"model.mirror", {FeatureType::Mirror, "Mirror"}},
+        {"design.gears", {FeatureType::GearPair, "Gears"}},
+        {"design.shaft", {FeatureType::Shaft, "Shaft"}},
+        {"design.spring", {FeatureType::Spring, "Spring"}},
+        {"design.bearing", {FeatureType::Bearing, "Bearing"}},
+        {"design.bolts", {FeatureType::BoltedJoint, "Bolted Joint"}},
     };
     return kCommands;
 }
@@ -60,7 +65,8 @@ bool NeedsSketch(FeatureType type) {
 
 bool NeedsBody(FeatureType type) {
     const auto effect = document::BodyEffectOf(type);
-    return effect == document::BodyEffect::Changes || type == FeatureType::SplitBody;
+    return effect == document::BodyEffect::Changes || type == FeatureType::SplitBody ||
+           type == FeatureType::BoltedJoint;
 }
 
 } // namespace

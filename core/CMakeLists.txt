@@ -9,6 +9,7 @@ endif()
 
 add_subdirectory(process)
 add_subdirectory(kernel)
+add_subdirectory(generators)
 add_subdirectory(document)
 add_subdirectory(drawing)
 add_subdirectory(assembly)

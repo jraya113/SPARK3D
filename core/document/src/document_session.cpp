@@ -688,7 +688,8 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 if (outcome.value.onlyMoved) {
                     MoveBody(*findTargetBody(outId), outcome.value.shape);
                 } else {
-                    BodyRecord& body = upsertBody(outId, f.name, outcome.value.shape, history);
+                    BodyRecord& body = upsertBody(outId, outcome.value.bodyName.empty() ? f.name : outcome.value.bodyName,
+                                                  outcome.value.shape, history);
                     if (outcome.value.faceIds && outcome.value.edgeIds) {
                         TakeIds(body.faces, *outcome.value.faceIds, body.id + "/face/", body.usedIds);
                         TakeIds(body.edges, *outcome.value.edgeIds, body.id + "/edge/", body.usedIds);
@@ -696,6 +697,10 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     }
                 }
                 affected.push_back(outId);
+            }
+            for (const auto& other : outcome.value.others) {
+                upsertBody(other.id, other.name, other.shape, other.history ? &*other.history : nullptr);
+                affected.push_back(other.id);
             }
             return CommandResult::Success(f.name, std::move(affected), {f.id});
         }

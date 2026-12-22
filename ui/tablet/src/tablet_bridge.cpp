@@ -172,6 +172,11 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::ImportedBody: return "import";
     case FeatureType::Component: return "part";
     case FeatureType::Fastener: return "fastener";
+    case FeatureType::GearPair: return "gear-pair";
+    case FeatureType::Shaft: return "shaft";
+    case FeatureType::Spring: return "spring";
+    case FeatureType::Bearing: return "bearing";
+    case FeatureType::BoltedJoint: return "bolted-joint";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
     case FeatureType::SheetMetalFace: return "sheet-face";

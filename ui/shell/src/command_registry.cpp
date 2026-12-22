@@ -108,6 +108,13 @@ void CommandRegistry::RegisterDefaults() {
         {"model.edit_feature", "Edit Feature", "edit-feature", "", false, false, InRibbonOnly},
         {"tools.measure", "Measure", "measure", "M", false, false, InRibbonOnly},
 
+        // Generated parts
+        {"design.bolts", "Bolted Joint", "bolted-joint", "", false, false, InRibbonOnly},
+        {"design.gears", "Gears", "gear-pair", "", false, false, InRibbonOnly},
+        {"design.shaft", "Shaft", "shaft", "", false, false, InRibbonOnly},
+        {"design.bearing", "Bearing", "bearing", "", false, false, InRibbonOnly},
+        {"design.spring", "Spring", "spring", "", false, false, InRibbonOnly},
+
         // Active Sketch tools
         {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},
         {"sketch.circle", "Circle", "circle", "C", true, false, InSketchOnly},

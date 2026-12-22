@@ -70,6 +70,55 @@ inline constexpr char kModeled[] = "modeled"; // 1 cuts a thread into the body, 
 inline constexpr char kEngrave[] = "engrave"; // 1 sinks a profile into the face, 0 raises it
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
 inline constexpr char kGrounded[] = "grounded"; // 1 keeps a component where it is
+
+// Generated parts
+inline constexpr char kTurnDeg[] = "turnDeg"; // Around the part's own axis
+inline constexpr char kModule[] = "module";
+inline constexpr char kTeeth[] = "teeth";
+inline constexpr char kTeeth2[] = "teeth2"; // Of the second gear
+inline constexpr char kPressureAngleDeg[] = "pressureAngleDeg";
+inline constexpr char kHelixAngleDeg[] = "helixAngleDeg";
+inline constexpr char kShift[] = "shift";
+inline constexpr char kShift2[] = "shift2";
+inline constexpr char kBacklash[] = "backlash";
+inline constexpr char kShaftAngleDeg[] = "shaftAngleDeg";
+inline constexpr char kWormDiameter[] = "wormDiameter";
+inline constexpr char kRim[] = "rim";
+inline constexpr char kMake[] = "make"; // A GearsMade
+inline constexpr char kBore[] = "bore";
+inline constexpr char kHubDiameter[] = "hubDiameter";
+inline constexpr char kHubLength[] = "hubLength";
+inline constexpr char kKeyway[] = "keyway";
+inline constexpr char kBore2[] = "bore2";
+inline constexpr char kHubDiameter2[] = "hubDiameter2";
+inline constexpr char kHubLength2[] = "hubLength2";
+inline constexpr char kKeyway2[] = "keyway2";
+inline constexpr char kChamfer[] = "chamfer";
+inline constexpr char kFillet[] = "fillet";
+inline constexpr char kKeys[] = "keys"; // 1 also makes the keys that lie in the keyways
+/// The sections of a shaft. `kCount` says how many of them are used.
+inline constexpr int kMostSections = 10;
+inline constexpr const char* kSectionDiameter[kMostSections] = {
+    "diameter1", "diameter2", "diameter3", "diameter4", "diameter5",
+    "diameter6", "diameter7", "diameter8", "diameter9", "diameter10"};
+inline constexpr const char* kSectionEndDiameter[kMostSections] = {
+    "endDiameter1", "endDiameter2", "endDiameter3", "endDiameter4", "endDiameter5",
+    "endDiameter6", "endDiameter7", "endDiameter8", "endDiameter9", "endDiameter10"};
+inline constexpr const char* kSectionLength[kMostSections] = {
+    "length1", "length2", "length3", "length4", "length5", "length6", "length7", "length8", "length9", "length10"};
+inline constexpr const char* kSectionKey[kMostSections] = {
+    "key1", "key2", "key3", "key4", "key5", "key6", "key7", "key8", "key9", "key10"};
+inline constexpr char kEnds[] = "ends"; // A generators::SpringEnds
+inline constexpr char kMaterial[] = "material"; // A generators::SpringMaterial
+inline constexpr char kWire[] = "wire";
+inline constexpr char kOuterDiameter[] = "outerDiameter";
+inline constexpr char kInnerDiameter[] = "innerDiameter";
+inline constexpr char kLegLength[] = "legLength";
+inline constexpr char kEnd[] = "end"; // A BoltEnd
+inline constexpr char kHeadWasher[] = "headWasher";
+inline constexpr char kNutWasher[] = "nutWasher";
+inline constexpr char kGrade[] = "grade"; // A generators::BoltClass
+inline constexpr char kEngagement[] = "engagement"; // Of the thread in the last body. 0 follows the size
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.
