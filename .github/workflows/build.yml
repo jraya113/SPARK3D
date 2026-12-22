@@ -44,9 +44,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install CalculiX, Open Image Denoise, the speech model and Renode
+      - name: Install CalculiX, Open Image Denoise, the speech model, Renode and NSIS
         shell: pwsh
-        run: ./scripts/setup_tools.ps1 -Tools calculix, oidn, speech, renode
+        run: ./scripts/setup_tools.ps1 -Tools calculix, oidn, speech, renode, nsis
 
       # Qt Quick Controls has file names so long that vcpkg's default build folder takes them
       # past the 260-character limit of Windows paths, so packages are built in D:/b.
@@ -128,6 +128,24 @@ jobs:
       - name: Check the package for personal details
         run: python scripts/check_personal_info.py package package/SPARK3D
 
+      # Also without a release, so that a broken installer is found before one.
+      - name: Make the installer
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          python scripts/make_installer.py windows package/SPARK3D "SPARK3D-${TAG:-dev}-windows-x64-setup.exe" \
+            --tag "$TAG" --makensis toolchains/nsis/3.13/nsis-3.13/makensis.exe
+          python scripts/check_personal_info.py package SPARK3D-*-setup.exe
+
+      - name: Install, start and remove the app
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $mesa = (Get-Content tools-manifest.json -Raw | ConvertFrom-Json).tools.mesa.platforms."windows-x64"
+          ./scripts/test_installer.ps1 -Setup (Get-Item SPARK3D-*-setup.exe) -Package package/SPARK3D `
+            -OpenGLDir "toolchains/$($mesa.expectedSubdir)/x64"
+
       # Only for releases: anyone signed in to GitHub can download a public repository's artifacts.
       - name: Create the archive
         if: inputs.tag != ''
@@ -143,7 +161,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-windows-x64
-          path: SPARK3D-*-windows-x64.zip
+          path: |
+            SPARK3D-*-windows-x64.zip
+            SPARK3D-*-windows-x64-setup.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
@@ -163,7 +183,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            ninja-build pkg-config curl zip unzip tar clang calculix-ccx openfoam \
+            ninja-build pkg-config curl zip unzip tar clang calculix-ccx openfoam dpkg-dev \
             bison flex gperf gfortran \
             autoconf autoconf-archive automake libtool libltdl-dev linux-libc-dev \
             libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
@@ -241,6 +261,22 @@ jobs:
       - name: Check the package for personal details
         run: python scripts/check_personal_info.py package package/SPARK3D
 
+      # Also without a release, so that a broken installer is found before one.
+      - name: Make the installer
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          python scripts/make_installer.py linux package/SPARK3D "SPARK3D-${TAG:-dev}-linux-x64.deb" --tag "$TAG"
+          python scripts/check_personal_info.py package SPARK3D-*.deb
+
+      # In a clean Ubuntu, because this computer has many libraries that others don't.
+      - name: Install, start and remove the app
+        timeout-minutes: 15
+        run: |
+          mkdir installer && ln SPARK3D-*.deb installer/spark3d.deb
+          docker run --rm -v "$PWD/installer:/installer:ro" -v "$PWD/scripts:/scripts:ro" ubuntu:24.04 \
+            /scripts/test_linux_package.sh /installer/spark3d.deb
+
       - name: Build with Clang
         run: |
           cmake --preset linux-clang-release
@@ -262,7 +298,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: package-linux-x64
-          path: SPARK3D-*-linux-x64.tar.gz
+          path: |
+            SPARK3D-*-linux-x64.tar.gz
+            SPARK3D-*-linux-x64.deb
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
