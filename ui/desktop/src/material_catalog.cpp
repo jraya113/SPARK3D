@@ -81,6 +81,27 @@ std::optional<materials::Material> FindMaterial(const QString& name) {
     return std::nullopt;
 }
 
+std::optional<materials::Material> MaterialInside(const std::map<std::string, std::string>& properties) {
+    const auto name = properties.find(kMaterialKey);
+    const auto values = properties.find(kMaterialDataKey);
+    if (name != properties.end() && values != properties.end()) {
+        for (auto& material : materials::ReadCsv(values->second)) {
+            if (material.name == name->second) {
+                return std::move(material);
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<materials::Material> MaterialOf(const std::map<std::string, std::string>& properties) {
+    if (auto inside = MaterialInside(properties)) {
+        return inside;
+    }
+    const auto name = properties.find(kMaterialKey);
+    return name == properties.end() ? std::nullopt : FindMaterial(QString::fromStdString(name->second));
+}
+
 QString NumberText(double value) {
     const double size = std::abs(value);
     if (size != 0.0 && (size < 1.0e-3 || size >= 1.0e7)) {

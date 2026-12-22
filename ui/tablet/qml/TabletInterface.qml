@@ -9,7 +9,7 @@ Item {
     property string sidePanel: "" // "items", "history" or "appearance"
     readonly property bool sketching: tabletBridge.sketch.open
     readonly property bool drawing: tabletBridge.sheet.open
-    readonly property bool onPage: sketching || drawing // Instead of the 3D view
+    readonly property bool onPage: sketching || drawing // Over the 3D view or instead of it
     readonly property bool rightSide: !onPage && !tabletBridge.panelOpen // The panel of a command goes there
     readonly property bool selecting: tabletBridge.selectionKind !== "none"
 
@@ -153,9 +153,9 @@ Item {
     }
 
     OrientationCube {
-        visible: root.rightSide
+        visible: root.sketching ? !tabletBridge.pageCovered : root.rightSide
         anchors.right: parent.right
-        anchors.rightMargin: root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
+        anchors.rightMargin: root.sketching ? 136 + 2 * Theme.gap : root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
         anchors.top: panelBar.bottom
         anchors.topMargin: 6
     }
@@ -316,13 +316,15 @@ Item {
         groups: root.menu === "File" ? [
             { title: "", commands: [
                 { id: "file.new", label: qsTr("New"), icon: "new" },
-                { id: "file.open", label: qsTr("Open or import"), icon: "open" },
+                { id: "file.open", label: qsTr("Open"), icon: "open" },
+                { id: "file.import", label: qsTr("Import into this document"), icon: "import-model" },
                 { id: "file.save", label: qsTr("Save"), icon: "save" },
                 { id: "file.save_as", label: qsTr("Save as"), icon: "save-as" }
             ] },
             { title: qsTr("Export"), commands: [
                 { id: "file.export_step", label: qsTr("STEP"), icon: "export-step" },
-                { id: "file.export_stl", label: qsTr("STL"), icon: "export-stl" }
+                { id: "file.export_stl", label: qsTr("STL"), icon: "export-stl" },
+                { id: "file.export", label: qsTr("Other formats"), icon: "export" }
             ] },
             { title: qsTr("Help"), commands: [
                 { id: "help.manual", label: qsTr("Manual"), icon: "help" },

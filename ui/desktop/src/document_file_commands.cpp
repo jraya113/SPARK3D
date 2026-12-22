@@ -1,14 +1,10 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "file_path.hpp"
+#include "model_files.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
-
-#ifdef SPARK3D_HAS_PRESENTATION
-#include "spark3d/io/io_pipeline.hpp"
-#include "spark3d/kernel/kernel_adapter.hpp"
-#endif
 
 #include <QDir>
 #include <QFileDialog>
@@ -28,43 +24,23 @@ namespace spark3d::ui::desktop {
 namespace {
 
 constexpr const char* kDrawing = "drawing";
+constexpr const char* kDevice = "device";
+constexpr const char* kCircuit = "circuit";
+constexpr const char* kView = "view";
 constexpr const char* kSheet = "parameterSheet";
+constexpr const char* kExploded = "explodedView";
 
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
 }
 
-#ifdef SPARK3D_HAS_PRESENTATION
-/// Adds one feature for every part in the tree. Returns the reason when a part cannot be used.
-std::string AddImported(const io::AssemblyNode& node, document::DocumentState& state) {
-    for (const auto& child : node.children) {
-        if (auto error = AddImported(child, state); !error.empty()) {
-            return error;
-        }
-    }
-    if (node.shape.IsNull()) {
-        return {};
-    }
-    const auto brep = kernel::KernelAdapter::SerializeBrep(node.shape);
-    if (!brep) {
-        return brep.error;
-    }
-    document::FeatureNode f;
-    f.type = document::FeatureType::ImportedBody;
-    f.id = "feat_" + std::to_string(state.nextFeatureNum++);
-    f.name = node.name.empty() ? "Imported Part" : node.name;
-    f.outputBodyId = "body_" + std::to_string(state.nextBodyNum++);
-    f.importedBrep = std::make_shared<const std::string>(brep.value);
-    state.features.push_back(std::move(f));
-    return {};
-}
-#endif
 
 } // namespace
 
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterial_ != savedMaterial_ ||
-           activeAppearanceId_ != savedAppearanceId_ || sheetPath_ != savedSheetPath_ || SketchHasChanges();
+           activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ || sheetPath_ != savedSheetPath_ ||
+           exploded_.ToText() != savedExploded_ || documentView_ != savedDocumentView_ || SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
@@ -72,7 +48,10 @@ void DesktopWorkspace::MarkSaved() {
     savedDrawingId_ = drawing_.ContentId();
     savedMaterial_ = activeMaterial_;
     savedAppearanceId_ = activeAppearanceId_;
+    savedCircuitSetup_ = circuitSetup_;
+    savedDocumentView_ = documentView_;
     savedSheetPath_ = sheetPath_;
+    savedExploded_ = exploded_.ToText();
     UpdateDocumentTitle();
 }
 
@@ -113,13 +92,21 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     session_.Reset();
     SetSheet({});
     drawing_.Reset(FreshDrawing());
+    device_.reset();
+    circuitSetup_.clear();
+    viewLock_.reset();
+    ChangeDocumentView(NewDocumentView(viewOptions_));
     RestoreMaterial({});
     documentPath_.clear();
+    returnTo_.clear();
+    exploded_ = {};
+    LeaveExplodedView();
     documentName_ = name.arg(++docCounter_);
     ShowHome(false);
     ClearError();
     MarkSaved();
     emit DocumentMutated();
+    GoHome(false);
     emit StatusMessage(tr("Started %1.").arg(documentName_));
     return true;
 }
@@ -154,6 +141,18 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(FreshDrawing())) {
         state.properties[kDrawing] = text;
     }
+    if (const QString exploded = exploded_.ToText(); !exploded.isEmpty()) {
+        state.properties[kExploded] = exploded.toStdString();
+    }
+    if (device_) {
+        state.properties[kDevice] = electronics::Serialize(*device_);
+    }
+    if (!circuitSetup_.empty()) {
+        state.properties[kCircuit] = circuitSetup_;
+    }
+    if (documentView_ != DocumentView{}) {
+        state.properties[kView] = Serialize(documentView_);
+    }
     const QString sheet = SheetBeside(file);
     if (!sheet.isEmpty()) {
         state.properties[kSheet] = sheet.toStdString();
@@ -183,11 +182,7 @@ void DesktopWorkspace::OnOpen() {
     if (!ConfirmDiscard()) {
         return;
     }
-    QString filter = tr("All Supported Files (*.spark3d *.step *.stp *.iges *.igs *.brep)");
-#ifndef SPARK3D_HAS_PRESENTATION
-    filter = DocumentFilter();
-#endif
-    const QString file = QFileDialog::getOpenFileName(this, tr("Open"), QString(), filter);
+    const QString file = QFileDialog::getOpenFileName(this, tr("Open"), QString(), OpenFilter(true));
     if (!file.isEmpty()) {
         OpenFile(file);
     }
@@ -196,8 +191,23 @@ void DesktopWorkspace::OnOpen() {
 bool DesktopWorkspace::OpenFile(const QString& file) {
     const QFileInfo info(file);
     const bool isOwn = info.suffix().compare(QStringLiteral("spark3d"), Qt::CaseInsensitive) == 0;
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto state = isOwn ? document::LoadDocument(ToPath(file)) : ImportFile(file);
+    kernel::Result<document::DocumentState> state;
+    QString note;
+    std::optional<electronics::Device> device;
+    if (isOwn) {
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        state = document::LoadDocument(ToPath(file), &components_);
+    } else {
+        auto parts = ImportFile(file);
+        if (parts && parts.value.features.empty()) {
+            return false; // The user changed their mind.
+        }
+        note = parts.value.note;
+        device = std::move(parts.value.device);
+        state = parts ? kernel::Result<document::DocumentState>::Success(DocumentOf(std::move(parts.value.features)))
+                      : kernel::Result<document::DocumentState>::Failure(parts.error);
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    }
     const auto loaded = state ? session_.LoadState(state.value) : document::CommandResult::Failure("Open", state.error);
     QGuiApplication::restoreOverrideCursor();
     if (!loaded.ok) {
@@ -218,8 +228,24 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(FreshDrawing())
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
+    std::string deviceError;
+    if (const QString text = property(kDevice); !text.isEmpty()) {
+        if (auto saved = electronics::ParseDevice(text.toStdString())) {
+            device = std::move(saved.value);
+        } else {
+            deviceError = saved.error;
+        }
+    }
+    device_ = std::move(device);
+    circuitSetup_ = property(kCircuit).toStdString();
+    viewLock_.reset();
+    const QString view = property(kView);
+    ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
     const QString unknownMaterial = RestoreMaterial(state.value);
     documentName_ = info.completeBaseName();
+    returnTo_.clear();
+    exploded_ = ExplodedView::FromText(property(kExploded));
+    LeaveExplodedView();
     documentPath_ = isOwn ? file : QString(); // Saving never overwrites an imported file.
     SetSheet({});
     if (const QString sheet = QDir::cleanPath(property(kSheet)); !property(kSheet).isEmpty()) {
@@ -234,10 +260,13 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     ClearError();
     MarkSaved();
     emit DocumentMutated();
+    GoHome(false);
     if (const QString changed = BodiesWithAnotherSize(state.value); !changed.isEmpty()) {
         Refuse(tr("Opened %1, but these bodies have another size than when they were saved: %2. "
                   "Check them before you save.")
                    .arg(info.fileName(), changed));
+    } else if (const auto missing = MissingComponents(); !missing.isEmpty()) {
+        Refuse(tr("Opened %1 without some of its parts: %2.").arg(info.fileName(), missing.join(QStringLiteral(", "))));
     } else if (!drawing) {
         Refuse(tr("Opened %1 without its drawing. %2. Saving the document would remove the drawing from the file.")
                    .arg(info.fileName(), QString::fromStdString(drawing.error)));
@@ -245,6 +274,11 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         Refuse(tr("Opened %1, but this version of SPARK3D does not know its material %2. It now has the material Generic, "
                   "so choose another one before you use its mass.")
                    .arg(info.fileName(), unknownMaterial));
+    } else if (!deviceError.empty()) {
+        Refuse(tr("Opened %1 without its connectors and components. %2. Saving the document would remove them from the file.")
+                   .arg(info.fileName(), QString::fromStdString(deviceError)));
+    } else if (!note.isEmpty()) {
+        Refuse(note);
     } else {
         emit StatusMessage(tr("Opened %1").arg(file));
         if (!sheetPath_.isEmpty()) {
@@ -263,44 +297,6 @@ QString DesktopWorkspace::BodiesWithAnotherSize(const document::DocumentState& s
         }
     }
     return changed.join(QStringLiteral(", "));
-}
-
-kernel::Result<document::DocumentState> DesktopWorkspace::ImportFile(const QString& file) const {
-    using Out = kernel::Result<document::DocumentState>;
-#ifdef SPARK3D_HAS_PRESENTATION
-    const QString kind = QFileInfo(file).suffix().toLower();
-    io::AssemblyDocument parts;
-    if (kind == QLatin1String("step") || kind == QLatin1String("stp") || kind == QLatin1String("iges") ||
-        kind == QLatin1String("igs")) {
-        auto read = kind.startsWith(QLatin1Char('s')) ? io::IoPipeline::ImportStep(ToPath(file))
-                                                      : io::IoPipeline::ImportIges(ToPath(file));
-        if (!read) {
-            return Out::Failure(read.error);
-        }
-        parts = std::move(read.value);
-    } else if (kind == QLatin1String("brep")) {
-        const auto read = io::IoPipeline::ImportBrep(ToPath(file));
-        if (!read) {
-            return Out::Failure(read.error);
-        }
-        parts.roots.push_back({QFileInfo(file).completeBaseName().toStdString(), read.value, {}, false, {}, {}});
-    } else {
-        return Out::Failure("SPARK3D cannot open this kind of file");
-    }
-    document::DocumentState state;
-    for (const auto& root : parts.roots) {
-        if (const auto error = AddImported(root, state); !error.empty()) {
-            return Out::Failure(error);
-        }
-    }
-    if (state.features.empty()) {
-        return Out::Failure("The file has no parts");
-    }
-    return Out::Success(std::move(state));
-#else
-    static_cast<void>(file);
-    return Out::Failure("This build can only open SPARK3D documents");
-#endif
 }
 
 } // namespace spark3d::ui::desktop

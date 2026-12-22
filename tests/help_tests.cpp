@@ -220,7 +220,7 @@ TEST_F(HelpTest, EveryDesktopIconIsDescribed) {
             }
         }
     }
-    EXPECT_EQ(checked, 14);
+    EXPECT_EQ(checked, 16);
     for (const char* name : {"selectionFilter", "materialChoice", "appearanceChoice", "commandSearch", "viewCube"}) {
         EXPECT_NE(desktop.findChild<QWidget*>(QString::fromLatin1(name)), nullptr) << name;
         ExpectDescribed(QString::fromLatin1(name));
@@ -481,7 +481,7 @@ TEST_F(TabletHelpTest, EveryTabletIconIsDescribed) {
         }
     });
     EXPECT_GT(checked, 45);
-    for (const char* id : {"file.new", "file.open", "file.save", "file.save_as", "file.export_step", "file.export_stl",
+    for (const char* id : {"file.new", "file.open", "file.save", "file.save_as", "file.export_step", "file.export_stl", "file.import", "file.export",
                            "edit.offset", "edit.extrude", "edit.shell", "edit.fillet", "edit.chamfer",
                            "edit.extrude_sketch", "edit.tilt_face", "edit.move_body", "edit.scale_body", "tablet.edit_sketch", "tablet.delete_face", "tablet.look_at",
                            "tablet.isolate", "tablet.hide"}) {

@@ -5,6 +5,14 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/spacemouse_controller.hpp
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
+    src/circuit_dialog.cpp
+    src/circuit_dialog.hpp
+    src/circuit_graph.cpp
+    src/circuit_graph.hpp
+    src/component_commands.cpp
+    src/bom_commands.cpp
+    src/constraint_commands.cpp
+    src/explode_commands.cpp
     src/document_commands.cpp
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
@@ -13,6 +21,7 @@ add_library(spark3d_ui_desktop STATIC
     src/sheet_painter.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
+    src/electronics_commands.cpp
     src/feature_commands.cpp
     src/feature_form.cpp
     src/feature_form.hpp
@@ -28,6 +37,8 @@ add_library(spark3d_ui_desktop STATIC
     src/materials_window.cpp
     src/materials_window.hpp
     src/model_browser.cpp
+    src/model_files.cpp
+    src/model_files.hpp
     src/navigation.cpp
     src/parameter_dialog.cpp
     src/parameter_sheet_commands.cpp
@@ -53,6 +64,9 @@ add_library(spark3d_ui_desktop STATIC
     src/theme.hpp
     src/value_box.cpp
     src/value_box.hpp
+    include/spark3d/ui/desktop/view_settings.hpp
+    src/view_cube_commands.cpp
+    src/view_settings.cpp
     src/view_cube_widget.cpp
     src/workspace_host.cpp
     src/code_editor.cpp
@@ -79,10 +93,27 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::document
         spark3d::drawing
         spark3d::materials
+        spark3d::electronics
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
 )
+
+if(TARGET spark3d::scripting)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SCRIPTING=1)
+    target_sources(spark3d_ui_desktop PRIVATE src/script_window.cpp)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::automation spark3d::scripting)
+endif()
+
+if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_ASSISTANT=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/assistant_connection.cpp
+        src/assistant_connection.hpp
+        src/assistant_window.cpp
+    )
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp)
+endif()
 
 if(TARGET spark3d::presentation)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRESENTATION=1)

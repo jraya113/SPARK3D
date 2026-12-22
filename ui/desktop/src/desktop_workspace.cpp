@@ -59,13 +59,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     viewportLayout_->setContentsMargins(0, 0, 0, 0);
     setCentralWidget(viewportHost_);
 
-    viewCube_ = new ViewCubeWidget(viewportHost_);
-    viewCube_->setObjectName(QStringLiteral("viewCube"));
-    connect(viewCube_, &ViewCubeWidget::ViewSelected, this, [this](viewport::StandardView v) {
-        if (viewport_) {
-            viewport_->SetStandardView(v);
-        }
-    });
+    BuildViewCube();
     errorLabel_ = new QLabel(viewportHost_);
     errorLabel_->setObjectName(QStringLiteral("errorLabel"));
     errorLabel_->setWordWrap(true);
@@ -118,6 +112,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildManageTab();
     BuildViewTab();
     BuildSimulateTab();
+    BuildElectronicsTab();
     BuildDrawingTab();
     BuildPresentationTab();
     ribbon_->setCurrentIndex(0);
@@ -196,7 +191,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_->setParent(viewportHost_);
     viewportLayout_->addWidget(viewport_);
     viewport_->installEventFilter(this);
-    viewport_->setVisible(!inSketch_ && !drawingShown_);
+    viewport_->setVisible(!drawingShown_);
     viewport_->setFocusPolicy(Qt::StrongFocus);
     if (!drawingShown_) {
         viewportHost_->setFocusProxy(viewport_);
@@ -204,16 +199,26 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_->SetMouseStyle(viewport::MouseStyle::Cad);
     viewport_->SetReverseZoom(Settings().value(QStringLiteral("reverseZoom"), false).toBool());
     viewport_->SetBackground(CurrentTheme().canvasTop, CurrentTheme().canvasBottom);
+    if (inSketch_) {
+        ShowSketchCanvas(true);
+    }
     PositionOverlays();
 
     connect(viewport_, &viewport::ViewportWidget::SelectionChanged,
             this, &DesktopWorkspace::OnSelectionChanged, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::CameraChanged,
-            viewCube_, &ViewCubeWidget::SetCameraState, Qt::UniqueConnection);
+            this, &DesktopWorkspace::OnCameraChanged, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,
             this, &DesktopWorkspace::UpdateNavigationButtons, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragStarted,
+            this, &DesktopWorkspace::StartBodyDrag, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragged,
+            this, &DesktopWorkspace::DragBodyTo, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragFinished,
+            this, &DesktopWorkspace::FinishBodyDrag, Qt::UniqueConnection);
 
     OnSelectionChanged(viewport_->CurrentSelection());
+    OnCameraChanged(viewport_->CaptureCameraState());
 }
 
 void DesktopWorkspace::ReleaseViewport() {
@@ -234,9 +239,14 @@ void DesktopWorkspace::ReleaseViewport() {
 void DesktopWorkspace::PositionOverlays() {
     constexpr int kMargin = 14;
     const int width = viewportHost_->width();
-    viewCube_->move(width - viewCube_->width() - kMargin, kMargin);
+    PlaceSketchCanvas();
+    const bool cubeAtLeft = viewOptions_.corner == CubeCorner::TopLeft || viewOptions_.corner == CubeCorner::BottomLeft;
+    const bool cubeAtTop = viewOptions_.corner == CubeCorner::TopRight || viewOptions_.corner == CubeCorner::TopLeft;
+    viewCube_->move(cubeAtLeft ? kMargin : width - viewCube_->width() - kMargin,
+                    cubeAtTop ? kMargin : viewportHost_->height() - viewCube_->height() - kMargin);
     navBar_->adjustSize();
-    navBar_->move(width - navBar_->width() - kMargin, viewCube_->geometry().bottom() + 10);
+    const bool cubeAboveBar = viewOptions_.showCube && viewOptions_.corner == CubeCorner::TopRight;
+    navBar_->move(width - navBar_->width() - kMargin, cubeAboveBar ? viewCube_->geometry().bottom() + 10 : kMargin);
     errorLabel_->setFixedWidth(std::clamp(width - 2 * kMargin, 100, 560));
     errorLabel_->adjustSize();
     errorLabel_->move((width - errorLabel_->width()) / 2, viewportHost_->height() - errorLabel_->height() - kMargin);

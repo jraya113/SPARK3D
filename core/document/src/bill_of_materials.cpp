@@ -1,0 +1,112 @@
+#include "spark3d/document/bill_of_materials.hpp"
+
+#include "spark3d/document/component.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace spark3d::document {
+
+namespace {
+
+constexpr double kCubicMetersPerCubicMillimeter = 1.0e-9;
+
+bool SamePart(const BomLine& a, const BomLine& b) {
+    if (a.file != b.file || a.mirrored != b.mirrored) {
+        return false;
+    }
+    // Modeled bodies are the same part when neither their name nor their size tells them apart.
+    return !a.file.empty() || (a.name == b.name && std::abs(a.volume - b.volume) <= 1.0e-6 * a.volume);
+}
+
+/// Adds to the line of the same part, or makes a new line.
+void Add(std::vector<BomLine>& lines, BomLine line) {
+    const auto same = std::find_if(lines.begin(), lines.end(), [&](const auto& other) { return SamePart(other, line); });
+    if (same == lines.end()) {
+        lines.push_back(std::move(line));
+        return;
+    }
+    same->count += line.count;
+    same->bodies.insert(same->bodies.end(), line.bodies.begin(), line.bodies.end());
+}
+
+BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fallback, const DensityOf& density) {
+    BomLine line;
+    line.name = part.name;
+    line.file = part.file;
+    line.mirrored = mirrored;
+    line.count = 1;
+    const auto material = part.properties.find("material");
+    line.material = material == part.properties.end() || material->second.empty() ? fallback : material->second;
+    line.ownVolume = part.ownVolume;
+    line.ownMassKg = part.ownVolume * kCubicMetersPerCubicMillimeter * density(line.material, &part);
+    for (const auto& child : part.children) {
+        if (child.part) {
+            Add(line.children, LineOf(*child.part, child.mirrored != mirrored, fallback, density));
+        }
+    }
+    line.volume = line.ownVolume;
+    line.massKg = line.ownMassKg + TotalMassKg(line.children);
+    for (const auto& child : line.children) {
+        line.volume += child.count * child.volume;
+    }
+    if (!line.children.empty() && line.ownVolume <= 0.0) {
+        line.material.clear(); // It has no material of its own.
+    }
+    return line;
+}
+
+void AddParts(std::vector<BomLine>& out, const std::vector<BomLine>& lines, int times) {
+    for (const auto& line : lines) {
+        if (line.children.empty() || line.ownVolume > 0.0) {
+            BomLine part = line;
+            part.children.clear();
+            part.volume = part.ownVolume;
+            part.massKg = part.ownMassKg;
+            part.count *= times;
+            Add(out, std::move(part));
+        }
+        AddParts(out, line.children, times * line.count);
+    }
+}
+
+} // namespace
+
+std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::string& material,
+                                     const std::string& fallback, const DensityOf& density) {
+    const auto features = session.ListFeatures();
+    std::vector<BomLine> lines;
+    for (const auto& body : session.ListBodies()) {
+        const auto placed = ComponentOfBody(features, body.id);
+        BomLine line;
+        if (placed.component && placed.component->component) {
+            line = LineOf(*placed.component->component, placed.mirrored, fallback, density);
+        } else {
+            line.name = body.name.empty() ? body.id : body.name;
+            line.material = material;
+            line.count = 1;
+            line.volume = line.ownVolume = body.volume;
+            line.massKg = line.ownMassKg = body.volume * kCubicMetersPerCubicMillimeter * density(material, nullptr);
+        }
+        line.bodies = {body.id};
+        Add(lines, std::move(line));
+    }
+    return lines;
+}
+
+std::vector<BomLine> PartsOnly(const std::vector<BomLine>& lines) {
+    std::vector<BomLine> out;
+    AddParts(out, lines, 1);
+    return out;
+}
+
+double TotalMassKg(const std::vector<BomLine>& lines) {
+    double sum = 0.0;
+    for (const auto& line : lines) {
+        sum += line.count * line.massKg;
+    }
+    return sum;
+}
+
+} // namespace spark3d::document

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 
 #include <array>
 #include <cstdint>
@@ -48,6 +49,18 @@ struct TriangleMesh {
     std::vector<std::array<std::uint32_t, 3>> triangles;
 
     [[nodiscard]] bool Empty() const noexcept { return triangles.empty(); }
+};
+
+/// One object of a mesh file, in millimeters and with Z up.
+struct MeshPart {
+    std::string name;
+    kernel::Triangles mesh;
+};
+
+/// How closely triangles follow a curved face.
+struct MeshOptions {
+    double linearDeflection = 0.1; // Largest distance, in millimeters
+    double angularDeflection = 0.35; // Largest turn from one triangle to the next, in radians
 };
 
 struct Polyline2D {

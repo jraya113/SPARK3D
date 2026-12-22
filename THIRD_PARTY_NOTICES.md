@@ -16,6 +16,10 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | OpenXLSX | BSD-3-Clause | https://codeberg.org/lars_uffmann/OpenXLSX |
 | pugixml (used by OpenXLSX) | MIT | https://github.com/zeux/pugixml |
 | miniz (used by OpenXLSX) | MIT | https://github.com/richgel999/miniz |
+| JSBSim | LGPL-2.1-or-later | https://github.com/JSBSim-Team/jsbsim |
+| SimGear (parts of it are in JSBSim) | GPL-2.0-or-later and LGPL-2.0-or-later, some files public domain | https://gitlab.com/flightgear/simgear |
+| GeographicLib (part of JSBSim) | MIT | https://geographiclib.sourceforge.io |
+| Expat (used by JSBSim and VTK) | MIT | https://libexpat.github.io |
 | libharu | Zlib | https://github.com/libharu/libharu |
 | ExprTk | MIT | https://github.com/ArashPartow/exprtk |
 | JSON for Modern C++ | MIT | https://github.com/nlohmann/json |
@@ -23,13 +27,22 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 
 Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.
 
+## Methods rewritten for SPARK3D
+
+| Software | License | Source |
+| --- | --- | --- |
+| OpenRocket (rocket stability and drag in `core/rocketry`), Copyright (C) 2007-2025 Sampo Niskanen and others | GPL-3.0-or-later | https://github.com/openrocket/openrocket |
+
 ## Run as separate programs
 
 | Software | License | Source |
 | --- | --- | --- |
+| ngspice (`ngspice`, on Linux `libngspice`), in the program `spark3d-circuit` that comes with SPARK3D | BSD-3-Clause, with parts under LGPL-2.0-or-later, MPL-2.0 and MIT | https://ngspice.sourceforge.io |
+| simavr, in the library `spark3d-avr` that `spark3d-circuit` loads | GPL-3.0-or-later | https://github.com/buserror/simavr |
 | CalculiX CrunchiX (`ccx`) | GPL-2.0-or-later | https://github.com/Dhondtguido/CalculiX |
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |
+| KiCad (`kicad-cli`), installed by the user | GPL-3.0-or-later | https://www.kicad.org |
 
 ## Values of the materials
 

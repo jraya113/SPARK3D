@@ -60,7 +60,20 @@
         "occ"
       ]
     },
+    {
+      "name": "jsbsim",
+      "platform": "!android"
+    },
     "lib3mf",
+    {
+      "name": "ngspice",
+      "platform": "windows",
+      "default-features": false
+    },
+    {
+      "name": "libngspice",
+      "platform": "linux"
+    },
     {
       "name": "openxlsx",
       "platform": "!android"

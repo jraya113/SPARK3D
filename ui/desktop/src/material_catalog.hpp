@@ -5,7 +5,9 @@
 #include <QString>
 #include <QStringList>
 
+#include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 // What the desktop adds to the library of materials: the user's own ones, the favorites and the
@@ -30,6 +32,16 @@ void SaveFavoriteMaterials(const QStringList& names);
 
 /// An own material with this name, or else the one of the library.
 [[nodiscard]] std::optional<materials::Material> FindMaterial(const QString& name);
+
+/// The material that a file names in the properties of its document, with the values that came in the
+/// file if it is not one of the library.
+[[nodiscard]] std::optional<materials::Material> MaterialOf(const std::map<std::string, std::string>& properties);
+/// The values of a material that came in a file, or nothing when the file only has the name.
+[[nodiscard]] std::optional<materials::Material> MaterialInside(const std::map<std::string, std::string>& properties);
+
+/// The keys of the material in the properties of a document
+inline constexpr const char* kMaterialKey = "material";
+inline constexpr const char* kMaterialDataKey = "materialData"; // Only for one that is not in the library
 
 /// The number as a person writes it, such as "68.9" or "1.72e-8".
 [[nodiscard]] QString NumberText(double value);

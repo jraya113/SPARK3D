@@ -3,6 +3,7 @@
 #include "mass_properties.hpp"
 #include "shape_impl.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -159,6 +160,10 @@ Result<ItemSize> MeasureSize(const MeasuredItem& item) {
         }
         const TopoDS_Shape shape = UnwrapShape(found.value);
         ItemSize out;
+        if (item.kind == MeasuredItem::Kind::Face && IsMesh(found.value)) {
+            out.area = AreaOf(shape);
+            return Result<ItemSize>::Success(out);
+        }
         switch (item.kind) {
         case MeasuredItem::Kind::Body: {
             out.volume = std::abs(VolumeProperties(shape).Mass());
@@ -203,6 +208,9 @@ Result<Separation> MeasureSeparation(const MeasuredItem& a, const MeasuredItem& 
         const auto second = ShapeOf(b);
         if (!first || !second) {
             return Result<Separation>::Failure(first ? second.error : first.error);
+        }
+        if (IsMesh(first.value) || IsMesh(second.value)) {
+            return Result<Separation>::Failure("Distances to a mesh cannot be measured. Convert it to a solid first");
         }
         const TopoDS_Shape shapeA = UnwrapShape(first.value);
         const TopoDS_Shape shapeB = UnwrapShape(second.value);

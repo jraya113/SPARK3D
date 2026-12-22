@@ -13,8 +13,6 @@ namespace spark3d::ui::desktop {
 
 namespace {
 
-constexpr const char* kMaterial = "material";
-constexpr const char* kMaterialData = "materialData"; // The values of a material that is not in the library
 constexpr const char* kAppearance = "appearance";
 constexpr const char* kAllMaterials = "all";
 
@@ -106,10 +104,10 @@ void DesktopWorkspace::OnShowMaterials() {
 }
 
 void DesktopWorkspace::StoreMaterial(document::DocumentState& state) const {
-    state.properties[kMaterial] = activeMaterial_.name;
+    state.properties[kMaterialKey] = activeMaterial_.name;
     state.properties[kAppearance] = activeAppearanceId_.toStdString();
     if (const auto* known = materials::Find(activeMaterial_.name); !known || *known != activeMaterial_) {
-        state.properties[kMaterialData] = materials::WriteCsv({&activeMaterial_, 1});
+        state.properties[kMaterialDataKey] = materials::WriteCsv({&activeMaterial_, 1});
     }
 }
 
@@ -118,17 +116,9 @@ QString DesktopWorkspace::RestoreMaterial(const document::DocumentState& state) 
         const auto it = state.properties.find(name);
         return it == state.properties.end() ? std::string() : it->second;
     };
-    const std::string name = property(kMaterial);
-    documentMaterial_.reset();
-    for (auto& material : materials::ReadCsv(property(kMaterialData))) {
-        if (material.name == name) {
-            documentMaterial_ = std::move(material);
-        }
-    }
-    auto material = documentMaterial_;
-    if (!material && !name.empty()) {
-        material = FindMaterial(QString::fromStdString(name));
-    }
+    const std::string name = property(kMaterialKey);
+    documentMaterial_ = MaterialInside(state.properties);
+    const auto material = MaterialOf(state.properties);
     const bool isUnknown = !material && !name.empty();
     SetMaterial(material ? *material : *materials::Find("Generic"));
     if (const auto finish = property(kAppearance); !finish.empty()) {
