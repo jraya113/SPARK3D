@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
@@ -11,6 +12,7 @@
 #include <QByteArray>
 #include <QMainWindow>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <functional>
@@ -262,6 +264,7 @@ private:
     std::optional<std::string> TargetBody(const QString& request);
     /// False, with a message, while the document has no body.
     bool RequireBodies();
+    bool RequireBodiesToDraw();
     /// Shows whether a file was written. Unlike Report, it does not count as a document change.
     void ReportFile(const kernel::Result<bool>& result, const QString& success);
     /// Runs the assembly sequencer on a worker thread. Empty when the user cancels.
@@ -286,6 +289,9 @@ private:
     void OnLoft();
     void OnRib();
     void OnPlaceComponent();
+    void OnUpdateComponents();
+    /// Why parts of this assembly are not shown, for example because their file is gone.
+    [[nodiscard]] QStringList MissingComponents() const;
     void OnPlaceFastener();
     void OnConstrain();
     void OnJoint();
@@ -312,7 +318,19 @@ private:
     /// Clears the document after ConfirmDiscard. `name` holds %1 for the running number.
     bool StartNewDocument(const QString& name);
     void UpdateDocumentTitle();
-    [[nodiscard]] kernel::Result<document::DocumentState> ImportFile(const QString& file) const;
+    /// The parts of a file from another program, ready to be added to a document.
+    struct ImportedParts {
+        std::vector<document::FeatureNode> features; // None when the user canceled
+        QString note; // Something the user should know, or nothing
+    };
+    /// Reads such a file. Asks what to do with a mesh.
+    [[nodiscard]] kernel::Result<ImportedParts> ImportFile(const QString& file);
+    /// Adds the parts of a file to this document.
+    void OnImport();
+    void OnMeshToSolid();
+    void OnExportModel();
+    /// Asks for a file and writes all bodies to it. `ending` allows only that format.
+    void ExportBodies(const QString& title, const QString& ending = {});
     [[nodiscard]] QString BodiesWithAnotherSize(const document::DocumentState& saved) const;
     void OnExportStl();
     void OnExportStep();
@@ -336,6 +354,8 @@ private:
     /// The table with one row for each version of the part.
     void OnShowConfigurations();
     void ActivateConfiguration(const QString& name);
+    /// The rules that keep parameters and features in line with each other.
+    void OnShowRules();
     /// Asks for a spreadsheet that sets the parameters from now on.
     void OnLinkSheet();
     void OnUnlinkSheet();
@@ -446,6 +466,8 @@ private:
     friend class FeatureForm; // The panels of the feature commands
 
     document::ICommandSession& session_;
+    document::ComponentLibrary components_;
+    std::string placeAgain_; // The part file that "+" in the panel places next
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_;                 // Picked last
     std::vector<viewport::SelectionInfo> selectedItems_; // Everything that is selected

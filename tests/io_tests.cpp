@@ -262,6 +262,9 @@ TEST(IoTest, StlObjPlyRoundTrip) {
     ASSERT_TRUE(box.ok);
     const auto origBb = KernelAdapter::ComputeBoundingBox(box.value).value;
 
+    AssemblyDocument doc;
+    doc.roots.push_back({"Box", box.value, {}, false, {}, {}});
+
     const auto stlPath = tmp.File("box.stl");
     ASSERT_TRUE(IoPipeline::ExportStl(box.value, stlPath, true).ok);
     const auto stlLoaded = IoPipeline::ImportStl(stlPath);
@@ -274,14 +277,14 @@ TEST(IoTest, StlObjPlyRoundTrip) {
     EXPECT_NEAR(IoPipeline::ComputeMeshVolume(stlMesh.value), 1000.0, kVolTol);
 
     const auto objPath = tmp.File("box.obj");
-    ASSERT_TRUE(IoPipeline::ExportObj(box.value, objPath).ok);
+    ASSERT_TRUE(IoPipeline::ExportObj(doc, objPath).ok);
     const auto objLoaded = IoPipeline::ImportObj(objPath);
     ASSERT_TRUE(objLoaded.ok) << objLoaded.error;
     ExpectBoundsNear(origBb, IoPipeline::ComputeMeshBounds(objLoaded.value), kBboxTol);
     EXPECT_NEAR(IoPipeline::ComputeMeshVolume(objLoaded.value), 1000.0, kVolTol);
 
     const auto plyPath = tmp.File("box.ply");
-    ASSERT_TRUE(IoPipeline::ExportPly(box.value, plyPath).ok);
+    ASSERT_TRUE(IoPipeline::ExportPly(doc, plyPath).ok);
     const auto plyLoaded = IoPipeline::ImportPly(plyPath);
     ASSERT_TRUE(plyLoaded.ok) << plyLoaded.error;
     ExpectBoundsNear(origBb, IoPipeline::ComputeMeshBounds(plyLoaded.value), kBboxTol);
@@ -347,7 +350,8 @@ TEST(IoTest, ObjAndPlyImportersRejectMalformedInput) {
     const auto ply = [&](const std::string& vertices, const std::string& faces, const std::string& body) {
         return IoPipeline::ImportPly(WriteFile(
             tmp.File("in.ply"),
-            "ply\nformat ascii 1.0\nelement vertex " + vertices + "\nelement face " + faces + "\nend_header\n" + body));
+            "ply\nformat ascii 1.0\nelement vertex " + vertices + "\nproperty float x\nproperty float y\nproperty float z\nelement face " +
+                faces + "\nproperty list uchar int vertex_indices\nend_header\n" + body));
     };
     const std::string plyTri = "0 0 0\n1 0 0\n0 1 0\n";
     ASSERT_TRUE(ply("3", "1", plyTri + "3 0 1 2\n").ok);
@@ -399,7 +403,7 @@ TEST(IoTest, GltfImporterChecksEveryRange) {
     const auto ok = import(good, bin);
     ASSERT_TRUE(ok.ok) << ok.error;
     ASSERT_EQ(ok.value.triangles.size(), 1U);
-    EXPECT_EQ(ok.value.positions[1][0], 1.0F);
+    EXPECT_EQ(ok.value.positions[1][0], 1000.0F) << "glTF counts in meters";
 
     struct Edit {
         const char* from;

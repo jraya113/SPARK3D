@@ -37,6 +37,7 @@ bool FeatureForm::Build() {
     case Type::SplitBody: Split(); return true;
     case Type::WorkPlane: WorkPlane(); return true;
     case Type::WorkAxis: WorkAxis(); return true;
+    case Type::Component: Placement(); return true;
     case Type::DeleteFaces:
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;

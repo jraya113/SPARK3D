@@ -29,6 +29,7 @@ public:
     CommandResult UpdateFeature(
         const FeatureNode& feature,
         LaterFailures later = LaterFailures::Refuse) override;
+    CommandResult ReloadComponents(ComponentLibrary& library) override;
     CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) override;
     CommandResult SetSuppressed(std::string_view featureId, bool suppressed) override;
     CommandResult MoveFeature(std::string_view featureId, std::string_view beforeFeatureId) override;
@@ -82,6 +83,8 @@ public:
     [[nodiscard]] ConfigurationTable Configurations() const override;
     CommandResult SetConfigurations(ConfigurationTable table) override;
     CommandResult ActivateConfiguration(std::string_view name) override;
+    [[nodiscard]] std::vector<DesignRule> Rules() const override;
+    CommandResult SetRules(std::vector<DesignRule> rules) override;
     [[nodiscard]] std::unique_ptr<ICommandSession> Copy() const override;
     CommandResult SetGlobalParameters(const std::vector<ParameterInput>& parameters) override;
     CommandResult RemoveGlobalParameter(std::string_view name) override;
