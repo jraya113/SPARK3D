@@ -1,9 +1,9 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "spark3d",
-  "version-semver": "0.7.0",
   "description": "SPARK3D modular C++20 CAD/CAE platform",
   "homepage": "https://github.com/jraya113/SPARK3D",
+  "license": "GPL-3.0-only",
   "builtin-baseline": "2b79905aad2ce7189465c685f90636347f3ba767",
   "dependencies": [
     {
@@ -24,6 +24,30 @@
       ]
     },
     {
+      "name": "qtsvg",
+      "platform": "!android"
+    },
+    {
+      "name": "qtwebsockets",
+      "platform": "!android"
+    },
+    {
+      "name": "qtmultimedia",
+      "platform": "!android",
+      "default-features": false,
+      "features": [
+        "widgets",
+        {
+          "name": "pulseaudio",
+          "platform": "linux"
+        }
+      ]
+    },
+    {
+      "name": "qtkeychain-qt6",
+      "platform": "!android"
+    },
+    {
       "name": "gmsh",
       "platform": "!android"
     },
@@ -32,6 +56,13 @@
       "platform": "!android"
     },
     "libharu",
+    {
+      "name": "libdxfrw",
+      "platform": "!android",
+      "features": [
+        "dwg2dxf"
+      ]
+    },
     "exprtk",
     "nlohmann-json",
     "gtest",

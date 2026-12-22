@@ -23,4 +23,5 @@ if(WIN32)
     target_link_libraries(spark3d_mcp PRIVATE ws2_32)
 endif()
 
+target_compile_definitions(spark3d_mcp PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
 target_compile_features(spark3d_mcp PUBLIC cxx_std_20)
