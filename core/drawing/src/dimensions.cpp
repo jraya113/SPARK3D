@@ -89,6 +89,17 @@ std::optional<AnchorPlace> Locate(const ViewGeometry& geometry, const Anchor& an
     return std::nullopt;
 }
 
+Vec2 NearestOn(const SourceEdge& edge, const Vec2& at) {
+    Vec2 best = edge.start;
+    for (std::size_t i = 0; i + 1 < edge.points.size(); ++i) {
+        const Vec2 place = Closest(at, edge.points[i], edge.points[i + 1]);
+        if (Distance(at, place) < Distance(at, best)) {
+            best = place;
+        }
+    }
+    return best;
+}
+
 std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden) {
     std::optional<Anchor> best;
     double closest = reach;

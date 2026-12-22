@@ -14,7 +14,7 @@ namespace {
 
 using nlohmann::json;
 
-constexpr int kVersion = 1;
+constexpr int kVersion = 2; // 2 added breaks, symbols and tables.
 
 template <typename Enum>
 struct NamedValue {
@@ -46,6 +46,33 @@ constexpr std::array kToleranceKinds{
     NamedValue<ToleranceKind>{ToleranceKind::Limits, "limits"}};
 constexpr std::array kProjections{NamedValue<Projection>{Projection::ThirdAngle, "third"},
                                   NamedValue<Projection>{Projection::FirstAngle, "first"}};
+
+constexpr std::array kSurfaceProcesses{
+    NamedValue<SurfaceProcess>{SurfaceProcess::Any, "any"}, NamedValue<SurfaceProcess>{SurfaceProcess::Machined, "machined"},
+    NamedValue<SurfaceProcess>{SurfaceProcess::NotMachined, "notMachined"}};
+constexpr std::array kCharacteristics{
+    NamedValue<Characteristic>{Characteristic::Straightness, "straightness"},
+    NamedValue<Characteristic>{Characteristic::Flatness, "flatness"},
+    NamedValue<Characteristic>{Characteristic::Roundness, "roundness"},
+    NamedValue<Characteristic>{Characteristic::Cylindricity, "cylindricity"},
+    NamedValue<Characteristic>{Characteristic::LineProfile, "lineProfile"},
+    NamedValue<Characteristic>{Characteristic::SurfaceProfile, "surfaceProfile"},
+    NamedValue<Characteristic>{Characteristic::Angularity, "angularity"},
+    NamedValue<Characteristic>{Characteristic::Perpendicularity, "perpendicularity"},
+    NamedValue<Characteristic>{Characteristic::Parallelism, "parallelism"},
+    NamedValue<Characteristic>{Characteristic::Position, "position"},
+    NamedValue<Characteristic>{Characteristic::Concentricity, "concentricity"},
+    NamedValue<Characteristic>{Characteristic::Symmetry, "symmetry"},
+    NamedValue<Characteristic>{Characteristic::Runout, "runout"},
+    NamedValue<Characteristic>{Characteristic::TotalRunout, "totalRunout"}};
+constexpr std::array kWeldKinds{
+    NamedValue<WeldKind>{WeldKind::Fillet, "fillet"}, NamedValue<WeldKind>{WeldKind::Square, "square"},
+    NamedValue<WeldKind>{WeldKind::V, "v"}, NamedValue<WeldKind>{WeldKind::Bevel, "bevel"},
+    NamedValue<WeldKind>{WeldKind::U, "u"}, NamedValue<WeldKind>{WeldKind::J, "j"}};
+constexpr std::array kWeldSides{NamedValue<WeldSide>{WeldSide::Arrow, "arrow"}, NamedValue<WeldSide>{WeldSide::Other, "other"},
+                                NamedValue<WeldSide>{WeldSide::Both, "both"}};
+constexpr std::array kTableKinds{NamedValue<TableKind>{TableKind::Parts, "parts"}, NamedValue<TableKind>{TableKind::Holes, "holes"},
+                                 NamedValue<TableKind>{TableKind::Revisions, "revisions"}};
 
 template <typename Table, typename Enum>
 const char* NameOf(const Table& table, Enum value) {
@@ -83,8 +110,19 @@ double Positive(const json& j) {
 Vec2 Vec2From(const json& j) { return {Number(j.at(0)), Number(j.at(1))}; }
 Vec3 Vec3From(const json& j) { return {Number(j.at(0)), Number(j.at(1)), Number(j.at(2))}; }
 
+/// A list that files of version 1 do not have.
+json ListIn(const json& j, const char* name) {
+    const auto it = j.find(name);
+    return it == j.end() ? json::array() : *it;
+}
+
 json ToJson(const View& v) {
-    return {{"id", v.id},
+    json breaks = json::array();
+    for (const auto& part : v.breaks) {
+        breaks.push_back({{"upright", part.upright}, {"from", part.from}, {"to", part.to}, {"ofParent", part.ofParent}});
+    }
+    return {{"breaks", breaks},
+            {"id", v.id},
             {"kind", NameOf(kViewKinds, v.kind)},
             {"parent", v.parent},
             {"right", ToJson(v.frame.right)},
@@ -125,6 +163,9 @@ View ViewFrom(const json& j) {
     v.cutTo = Vec2From(j.at("cutTo"));
     v.detailCenter = Vec2From(j.at("detailCenter"));
     v.detailRadius = Number(j.at("detailRadius"));
+    for (const auto& part : ListIn(j, "breaks")) {
+        v.breaks.push_back({part.at("upright").get<bool>(), Number(part.at("from")), Number(part.at("to")), part.at("ofParent").get<bool>()});
+    }
     return v;
 }
 
@@ -186,6 +227,85 @@ Note NoteFrom(const json& j) {
     return n;
 }
 
+json ToJson(const Balloon& s) { return {{"kind", "balloon"}, {"body", s.body}}; }
+json ToJson(const Datum& s) { return {{"kind", "datum"}, {"letter", s.letter}}; }
+json ToJson(const SurfaceTexture& s) {
+    return {{"kind", "surface"}, {"process", NameOf(kSurfaceProcesses, s.process)}, {"value", s.value}};
+}
+json ToJson(const GeometricTolerance& s) {
+    return {{"kind", "tolerance"},
+            {"characteristic", NameOf(kCharacteristics, s.characteristic)},
+            {"diameter", s.diameter},
+            {"value", s.value},
+            {"datums", s.datums}};
+}
+json ToJson(const Weld& s) {
+    return {{"kind", "weld"},
+            {"weld", NameOf(kWeldKinds, s.kind)},
+            {"side", NameOf(kWeldSides, s.side)},
+            {"size", s.size},
+            {"length", s.length},
+            {"tail", s.tail},
+            {"allAround", s.allAround},
+            {"onSite", s.onSite}};
+}
+
+json ToJson(const Symbol& s) {
+    return {{"id", s.id},
+            {"view", s.view},
+            {"tip", ToJson(s.tip)},
+            {"at", ToJson(s.at)},
+            {"sign", std::visit([](const auto& sign) { return ToJson(sign); }, s.sign)}};
+}
+
+Symbol SymbolFrom(const json& j) {
+    Symbol s;
+    s.id = j.at("id").get<int>();
+    s.view = j.at("view").get<int>();
+    s.tip = Vec2From(j.at("tip"));
+    s.at = Vec2From(j.at("at"));
+    const auto& sign = j.at("sign");
+    const auto text = [&sign](const char* name) { return sign.at(name).get<std::string>(); };
+    const auto kind = text("kind");
+    if (kind == "balloon") {
+        s.sign = Balloon{text("body")};
+    } else if (kind == "datum") {
+        s.sign = Datum{text("letter")};
+    } else if (kind == "surface") {
+        s.sign = SurfaceTexture{ValueOf(kSurfaceProcesses, sign.at("process")), text("value")};
+    } else if (kind == "tolerance") {
+        s.sign = GeometricTolerance{ValueOf(kCharacteristics, sign.at("characteristic")), sign.at("diameter").get<bool>(),
+                                    text("value"), sign.at("datums").get<std::vector<std::string>>()};
+    } else if (kind == "weld") {
+        s.sign = Weld{ValueOf(kWeldKinds, sign.at("weld")), ValueOf(kWeldSides, sign.at("side")), text("size"), text("length"),
+                      text("tail"), sign.at("allAround").get<bool>(), sign.at("onSite").get<bool>()};
+    } else {
+        throw std::runtime_error("unknown symbol " + kind);
+    }
+    return s;
+}
+
+json ToJson(const Table& t) {
+    json revisions = json::array();
+    for (const auto& revision : t.revisions) {
+        revisions.push_back({{"name", revision.name}, {"description", revision.description}, {"date", revision.date}});
+    }
+    return {{"id", t.id}, {"kind", NameOf(kTableKinds, t.kind)}, {"at", ToJson(t.at)}, {"view", t.view}, {"origin", ToJson(t.origin)}, {"revisions", revisions}};
+}
+
+Table TableFrom(const json& j) {
+    Table t;
+    t.id = j.at("id").get<int>();
+    t.kind = ValueOf(kTableKinds, j.at("kind"));
+    t.at = Vec2From(j.at("at"));
+    t.view = j.at("view").get<int>();
+    t.origin = Vec2From(j.at("origin"));
+    for (const auto& revision : j.at("revisions")) {
+        t.revisions.push_back({revision.at("name").get<std::string>(), revision.at("description").get<std::string>(), revision.at("date").get<std::string>()});
+    }
+    return t;
+}
+
 /// IDs must be different, and what depends on a view must come after it.
 void Check(const Drawing& drawing) {
     std::set<int> ids;
@@ -220,6 +340,18 @@ void Check(const Drawing& drawing) {
                 throw std::runtime_error("a note has no view");
             }
         }
+        for (const auto& symbol : sheet.symbols) {
+            take(symbol.id);
+            if (!views.contains(symbol.view)) {
+                throw std::runtime_error("a symbol has no view");
+            }
+        }
+        for (const auto& table : sheet.tables) {
+            take(table.id);
+            if (table.kind == TableKind::Holes ? !views.contains(table.view) : table.view != 0) {
+                throw std::runtime_error("a table has no view");
+            }
+        }
     }
 }
 
@@ -250,6 +382,14 @@ std::string Serialize(const Drawing& drawing) {
         }
         for (const auto& note : sheet.notes) {
             s["notes"].push_back(ToJson(note));
+        }
+        s["symbols"] = json::array();
+        for (const auto& symbol : sheet.symbols) {
+            s["symbols"].push_back(ToJson(symbol));
+        }
+        s["tables"] = json::array();
+        for (const auto& table : sheet.tables) {
+            s["tables"].push_back(ToJson(table));
         }
         j["sheets"].push_back(std::move(s));
     }
@@ -288,6 +428,12 @@ kernel::Result<Drawing> Parse(std::string_view text) {
             }
             for (const auto& note : s.at("notes")) {
                 sheet.notes.push_back(NoteFrom(note));
+            }
+            for (const auto& symbol : ListIn(s, "symbols")) {
+                sheet.symbols.push_back(SymbolFrom(symbol));
+            }
+            for (const auto& table : ListIn(s, "tables")) {
+                sheet.tables.push_back(TableFrom(table));
             }
             drawing.sheets.push_back(std::move(sheet));
         }

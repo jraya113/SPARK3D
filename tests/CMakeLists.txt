@@ -378,6 +378,13 @@ if(TARGET spark3d::ui_tablet)
     )
 endif()
 
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME PersonalInfoCheckTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/personal_info_tests.py"
+    )
+endif()
+
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)
     add_executable(spark3d_cae_tests
         cae_tests.cpp

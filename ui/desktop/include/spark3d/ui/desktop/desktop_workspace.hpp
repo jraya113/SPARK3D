@@ -351,6 +351,11 @@ private:
     void EditDrawingDimension(int id);
     /// Asks for the text of a note. One without an ID is new.
     void EditDrawingNote(drawing::Note note);
+    /// Asks for the texts of a sign. One without an ID is new.
+    void EditDrawingSymbol(drawing::Symbol symbol);
+    void OnPartsList();
+    /// Adds a line to the revision table of the sheet, or changes one.
+    void OnRevisionTable();
     void OnNewSheet();
     void OnDeleteSheet();
     void OnSheetSetup();
