@@ -32,6 +32,12 @@ jobs:
             exit 1
           fi
 
+      - name: Verify clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format-18
+          git ls-files -z '*.cpp' '*.hpp' '*.h' | xargs -0 clang-format-18 --dry-run --Werror
+
   build:
     name: Build
     uses: ./.github/workflows/build.yml

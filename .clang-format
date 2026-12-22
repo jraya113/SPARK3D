@@ -1,0 +1,9 @@
+# CI checks this with clang-format 18 (the version in Ubuntu 24.04).
+# ColumnLimit 0 keeps the line breaks the author chose.
+BasedOnStyle: Google
+IndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 0
+SortIncludes: Never
+IndentCaseLabels: false
+SpacesBeforeTrailingComments: 1
