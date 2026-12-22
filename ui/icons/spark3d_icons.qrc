@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/spark3d/ui/icons">
+        <file>svg/about.svg</file>
         <file>svg/add.svg</file>
         <file>svg/align.svg</file>
         <file>svg/appearance.svg</file>
@@ -165,6 +166,7 @@
         <file>svg/sketch-text.svg</file>
         <file>svg/sketch.svg</file>
         <file>svg/slot.svg</file>
+        <file>svg/small/about.svg</file>
         <file>svg/small/assembly.svg</file>
         <file>svg/small/base-views.svg</file>
         <file>svg/small/detail-view.svg</file>
@@ -172,6 +174,7 @@
         <file>svg/small/explode.svg</file>
         <file>svg/small/extrude.svg</file>
         <file>svg/small/feature.svg</file>
+        <file>svg/small/help.svg</file>
         <file>svg/small/hole.svg</file>
         <file>svg/small/move-body.svg</file>
         <file>svg/small/new-assembly.svg</file>

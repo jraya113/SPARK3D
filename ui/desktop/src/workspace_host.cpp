@@ -6,15 +6,6 @@
 
 namespace spark3d::ui::desktop {
 
-namespace {
-
-QString NameOf(const QToolButton& button, const QString& tab) {
-    return button.objectName().isEmpty() ? QStringLiteral("%1/%2").arg(tab, button.text().simplified())
-                                         : button.objectName();
-}
-
-} // namespace
-
 std::vector<shell::HostCommand> DesktopWorkspace::Commands() const {
     std::vector<shell::HostCommand> out;
     for (int i = 0; i < ribbon_->count(); ++i) {
@@ -24,8 +15,9 @@ std::vector<shell::HostCommand> DesktopWorkspace::Commands() const {
         const QString tab = ribbon_->tabText(i);
         for (const auto* button : ribbon_->widget(i)->findChildren<QToolButton*>()) {
             const QString label = button->text().simplified();
-            if (!label.isEmpty()) {
-                out.push_back({NameOf(*button, tab).toStdString(), label.toStdString(), tab.toStdString()});
+            // The buttons that stand for a folded panel have no name.
+            if (!label.isEmpty() && !button->objectName().isEmpty()) {
+                out.push_back({button->objectName().toStdString(), label.toStdString(), tab.toStdString()});
             }
         }
     }
@@ -36,7 +28,7 @@ bool DesktopWorkspace::RunCommand(const std::string& name) {
     const QString wanted = QString::fromStdString(name);
     for (int i = 0; i < ribbon_->count(); ++i) {
         for (auto* button : ribbon_->widget(i)->findChildren<QToolButton*>()) {
-            if (NameOf(*button, ribbon_->tabText(i)) == wanted) {
+            if (button->objectName() == wanted) {
                 const bool usable = button->isEnabledTo(ribbon_);
                 button->click();
                 return usable;

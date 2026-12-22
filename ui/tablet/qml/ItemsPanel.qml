@@ -22,6 +22,7 @@ Panel {
         wide: true
         visible: tabletBridge.hasHidden
         text: qsTr("Show all")
+        helpId: "tablet.show_all"
         onClicked: tabletBridge.showAll()
     }
     ListView {
@@ -50,6 +51,7 @@ Panel {
                 width: 44
                 height: 44
                 icon: row.modelData.shown ? "show" : "hide"
+                helpId: "tablet.toggle_body"
                 Accessible.name: row.modelData.shown ? qsTr("Hide") : qsTr("Show")
                 onClicked: tabletBridge.toggleVisible(row.modelData.id)
             }

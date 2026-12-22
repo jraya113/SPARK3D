@@ -8,6 +8,10 @@ Rectangle {
     property bool active: false
     property bool wide: false
     property bool strong: false // The main action of a panel
+    // Not `enabled`, because a grey button must still say what it does when it is held.
+    property bool usable: true
+    property string helpId: "" // The manual describes this command
+    property bool keepsHelp: false // The link in the description itself
     signal clicked()
 
     implicitWidth: wide ? label.implicitWidth + (icon.length > 0 ? 58 : 32) : 60
@@ -15,10 +19,14 @@ Rectangle {
     radius: 9
     color: strong ? (area.pressed ? Qt.darker(Theme.accent, 1.15) : Theme.accent)
                   : active ? Theme.accentSoft : area.pressed ? Theme.pressed : "transparent"
-    opacity: enabled ? 1.0 : 0.35
+    opacity: usable ? 1.0 : 0.35
     Accessible.role: Accessible.Button
     Accessible.name: text
-    Accessible.onPressAction: button.clicked()
+    Accessible.onPressAction: if (button.usable) button.clicked()
+
+    function showHelp(held) {
+        tabletBridge.showHelp(helpId, mapToItem(null, 0, 0, width, height), held)
+    }
 
     CommandIcon {
         id: picture
@@ -42,6 +50,22 @@ Rectangle {
     MouseArea {
         id: area
         anchors.fill: parent
-        onClicked: button.clicked()
+        hoverEnabled: true
+        property bool used: false // Its menu may be open now, and a description would cover it
+        onPressed: {
+            used = true
+            if (!button.keepsHelp) tabletBridge.hideHelp()
+        }
+        onClicked: if (button.usable) button.clicked()
+        onContainsMouseChanged: {
+            if (!containsMouse) used = false
+            if (button.helpId.length > 0) tabletBridge.hoverHelp(button.helpId, containsMouse)
+        }
+        onPressAndHold: if (!button.keepsHelp) button.showHelp(true)
+    }
+    Timer {
+        interval: 700
+        running: area.containsMouse && !area.used && button.helpId.length > 0 && !button.keepsHelp
+        onTriggered: button.showHelp(false)
     }
 }

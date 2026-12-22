@@ -1,0 +1,285 @@
+#include "spark3d/ui/help/help_popup.hpp"
+
+#include "spark3d/ui/help/manual.hpp"
+#include "spark3d/ui/help/manual_window.hpp"
+#include "spark3d/ui/icons/icon_library.hpp"
+
+#include <QAction>
+#include <QApplication>
+#include <QCursor>
+#include <QHBoxLayout>
+#include <QHelpEvent>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QScreen>
+#include <QTimer>
+#include <QToolBar>
+#include <QToolTip>
+#include <QVBoxLayout>
+
+#include <algorithm>
+
+namespace spark3d::ui::help {
+
+namespace {
+
+constexpr int kWidth = 300;
+constexpr int kGap = 4;
+constexpr int kPollMs = 80;
+constexpr int kGraceMs = 450;
+
+QRect OnScreen(const QWidget& widget, const QRect& area) {
+    return {widget.mapToGlobal(area.topLeft()), area.size()};
+}
+
+/// The space between two rectangles that lie below or beside each other, as wide as both together.
+QRect Between(const QRect& a, const QRect& b) {
+    const QRect both = a.united(b);
+    if (a.bottom() < b.top()) {
+        return {QPoint(both.left(), a.bottom()), QPoint(both.right(), b.top())};
+    }
+    if (b.bottom() < a.top()) {
+        return {QPoint(both.left(), b.bottom()), QPoint(both.right(), a.top())};
+    }
+    if (a.right() < b.left()) {
+        return {QPoint(a.right(), both.top()), QPoint(b.left(), both.bottom())};
+    }
+    return {QPoint(b.right(), both.top()), QPoint(a.left(), both.bottom())};
+}
+
+} // namespace
+
+HelpPopup* HelpPopup::Install(QWidget* root) {
+    auto* popup = new HelpPopup(root);
+    qApp->installEventFilter(popup);
+    return popup;
+}
+
+HelpPopup::HelpPopup(QWidget* root)
+    : QFrame(root, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus),
+      root_(root) {
+    setObjectName(QStringLiteral("helpPopup"));
+    setAttribute(Qt::WA_ShowWithoutActivating);
+    setFrameShape(QFrame::NoFrame);
+
+    const auto label = [this](const char* name) {
+        auto* out = new QLabel(this);
+        out->setObjectName(QString::fromLatin1(name));
+        out->setTextFormat(Qt::RichText);
+        return out;
+    };
+    icon_ = label("helpIcon");
+    title_ = label("helpTitle");
+    shortcut_ = label("helpShortcut");
+    text_ = label("helpText");
+    note_ = label("helpNote");
+    link_ = label("helpLink");
+    for (auto* paragraph : {text_, note_}) {
+        paragraph->setWordWrap(true);
+        paragraph->setFixedWidth(kWidth);
+    }
+    link_->setText(QStringLiteral("<a href=\"manual\">%1</a>").arg(tr("Open in the manual")));
+    // The event filter follows the link, because an open menu would keep the click from the label.
+
+    auto* head = new QHBoxLayout();
+    head->setSpacing(8);
+    head->addWidget(icon_);
+    head->addWidget(title_, 1);
+    head->addWidget(shortcut_);
+    auto* column = new QVBoxLayout(this);
+    column->setContentsMargins(12, 10, 12, 10);
+    column->setSpacing(7);
+    column->setSizeConstraint(QLayout::SetFixedSize);
+    column->addLayout(head);
+    column->addWidget(text_);
+    column->addWidget(note_);
+    column->addWidget(link_);
+
+    watch_ = new QTimer(this);
+    watch_->setInterval(kPollMs);
+    connect(watch_, &QTimer::timeout, this, &HelpPopup::HideWhenLeft);
+}
+
+QString HelpPopup::CurrentTopic() const {
+    return isVisible() ? topic_ : QString();
+}
+
+void HelpPopup::OpenManualHere() {
+    const QString topic = CurrentTopic();
+    hide();
+    while (QWidget* menu = QApplication::activePopupWidget()) {
+        if (!menu->close()) {
+            break;
+        }
+    }
+    OpenManual(topic);
+}
+
+bool HelpPopup::BelongsToRoot(const QWidget* widget) const {
+    while (widget && widget != root_) {
+        widget = widget->parentWidget();
+    }
+    return widget != nullptr;
+}
+
+bool HelpPopup::ShowForWidget(QWidget* widget, const QPoint& at) {
+    if (auto* menu = qobject_cast<QMenu*>(widget)) {
+        const auto* action = menu->actionAt(at);
+        return action && ShowFor(action->objectName(), {},
+                                 OnScreen(*menu, menu->actionGeometry(const_cast<QAction*>(action))),
+                                 OnScreen(*menu, menu->rect()), true);
+    }
+    const QRect source = OnScreen(*widget, widget->rect());
+    QRect edge = source;
+    bool beside = false;
+    if (widget->window()->windowType() == Qt::Popup) {
+        edge = OnScreen(*widget->window(), widget->window()->rect());
+    } else {
+        for (auto* parent = widget->parentWidget(); parent && parent != root_; parent = parent->parentWidget()) {
+            if (qobject_cast<QToolBar*>(parent)) {
+                const QRect bar = OnScreen(*parent, parent->rect());
+                edge = QRect(source.left(), bar.top(), source.width(), bar.height());
+                break;
+            }
+        }
+        // In a column of buttons, the pop-up must not cover the next ones.
+        const QWidget* parent = widget->parentWidget();
+        beside = parent && parent->height() > 2 * widget->height() && parent->width() < 2 * widget->width() &&
+                 edge == source;
+    }
+    return ShowFor(widget->objectName(), widget->isEnabled() ? QString() : widget->property(kHelpNote).toString(), source, edge, beside);
+}
+
+bool HelpPopup::ShowFor(const QString& name, const QString& note, const QRect& source, const QRect& edge,
+                        bool beside) {
+    const auto* topic = name.isEmpty() ? nullptr : Manual::Instance().Find(name);
+    if (!topic || topic->summary.isEmpty()) {
+        return false;
+    }
+    QToolTip::hideText();
+    UpdateColors();
+    topic_ = topic->ids.first();
+    constexpr int kIconPixels = 28;
+    icon_->setPixmap(icons::MakeIcon(topic->icon, icons::DesktopIconTheme())
+                         .pixmap(QSize(kIconPixels, kIconPixels), root_->devicePixelRatioF()));
+    title_->setText(QStringLiteral("<b>%1</b>").arg(topic->title.toHtmlEscaped()));
+    shortcut_->setText(topic->shortcut.toHtmlEscaped());
+    text_->setText(ToHtml(topic->summary));
+    note_->setText(note.toHtmlEscaped());
+    note_->setVisible(!note.isEmpty());
+    for (auto* paragraph : {text_, note_}) {
+        paragraph->ensurePolished();
+        paragraph->setFixedHeight(std::max(0, paragraph->heightForWidth(kWidth))); // The layout does not ask for it
+    }
+    layout()->activate();
+    adjustSize();
+
+    const auto* screen = QGuiApplication::screenAt(source.center());
+    const QRect room = (screen ? screen : root_->screen())->availableGeometry();
+    QPoint place(source.left(), edge.bottom() + 1 + kGap);
+    if (beside) {
+        place = {edge.right() + 1 + kGap, source.top()};
+        if (place.x() + width() > room.right()) {
+            place.setX(edge.left() - kGap - width());
+        }
+    } else if (place.y() + height() > room.bottom()) {
+        place.setY(edge.top() - kGap - height());
+    }
+    place.setX(std::clamp(place.x(), room.left(), std::max(room.left(), room.right() - width())));
+    place.setY(std::clamp(place.y(), room.top(), std::max(room.top(), room.bottom() - height())));
+    move(place);
+    stay_ = Between(source, QRect(place, size())).united(source);
+    awayMs_ = 0;
+    watch_->start();
+    show();
+    raise();
+    return true;
+}
+
+void HelpPopup::HideWhenLeft() {
+    const QPoint mouse = QCursor::pos();
+    if (geometry().adjusted(-kGap, -kGap, kGap, kGap).contains(mouse) || stay_.contains(mouse)) {
+        awayMs_ = 0;
+        return;
+    }
+    awayMs_ += kPollMs;
+    if (awayMs_ >= kGraceMs || !isVisible()) {
+        hide();
+        watch_->stop();
+    }
+}
+
+void HelpPopup::UpdateColors() {
+    const bool dark = icons::DesktopIconTheme() == icons::IconTheme::DesktopDark;
+    const auto pick = [dark](const char* light, const char* darkColor) {
+        return QString::fromLatin1(dark ? darkColor : light);
+    };
+    setStyleSheet(QStringLiteral("QFrame#helpPopup { background: %1; border: 1px solid %2; }"
+                                 "QLabel { background: transparent; color: %3; font-size: 12px; border: none; }"
+                                 "QLabel#helpTitle { font-size: 13px; }"
+                                 "QLabel#helpShortcut, QLabel#helpNote { color: %4; }")
+                      .arg(pick("#ffffff", "#2e3642"), pick("#9aa3ae", "#6d7a8c"), pick("#2b2f36", "#f0f2f5"),
+                           pick("#5b636e", "#b4bdc9")));
+    QPalette colors = link_->palette();
+    colors.setColor(QPalette::Link, QColor(pick("#0067a8", "#6cb2ff")));
+    link_->setPalette(colors);
+}
+
+bool HelpPopup::eventFilter(QObject* watched, QEvent* event) {
+    switch (event->type()) {
+    case QEvent::ToolTip: {
+        auto* widget = qobject_cast<QWidget*>(watched);
+        if (widget && root_ && BelongsToRoot(widget)) {
+            return ShowForWidget(widget, static_cast<QHelpEvent*>(event)->pos());
+        }
+        break;
+    }
+    case QEvent::MouseButtonPress:
+    case QEvent::MouseButtonDblClick: {
+        if (!isVisible()) {
+            break;
+        }
+        const QPoint at = static_cast<QMouseEvent*>(event)->globalPosition().toPoint();
+        if (!geometry().contains(at)) {
+            hide();
+            break;
+        }
+        swallowRelease_ = true; // Otherwise an open menu takes a click beside it and closes.
+        if (OnScreen(*link_, link_->rect()).contains(at)) {
+            OpenManualHere();
+        }
+        return true;
+    }
+    case QEvent::MouseButtonRelease:
+        if (swallowRelease_ && watched->isWindowType()) {
+            swallowRelease_ = false;
+            return true;
+        }
+        break;
+    case QEvent::Wheel:
+        hide();
+        break;
+    case QEvent::KeyPress:
+        if (isVisible()) {
+            const int key = static_cast<QKeyEvent*>(event)->key();
+            if (key == Qt::Key_F1) {
+                OpenManualHere(); // A menu has the keyboard, so the shortcut does not work there.
+                return true;
+            }
+            if (key != Qt::Key_Shift && key != Qt::Key_Control && key != Qt::Key_Alt) {
+                hide();
+            }
+        }
+        break;
+    case QEvent::ApplicationDeactivate:
+        hide();
+        break;
+    default:
+        break;
+    }
+    return QFrame::eventFilter(watched, event);
+}
+
+} // namespace spark3d::ui::help
