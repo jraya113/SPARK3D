@@ -17,7 +17,6 @@
 #include <Poly_Triangulation.hxx>
 #include <RWPly_CafWriter.hxx>
 #include <StlAPI_Reader.hxx>
-#include <StlAPI_Writer.hxx>
 #include <Standard_Failure.hxx>
 #include <TDataStd_Name.hxx>
 #include <TDocStd_Document.hxx>
@@ -48,6 +47,7 @@
 #include <exception>
 #include <fstream>
 #include <limits>
+#include <locale>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -155,6 +155,66 @@ void AppendLe32(std::vector<std::uint8_t>& buf, std::uint32_t v) {
     buf.push_back(static_cast<std::uint8_t>((v >> 8) & 0xFFU));
     buf.push_back(static_cast<std::uint8_t>((v >> 16) & 0xFFU));
     buf.push_back(static_cast<std::uint8_t>((v >> 24) & 0xFFU));
+}
+
+/// The facet normal and the three corners of a triangle, as STL stores them.
+std::array<std::array<float, 3>, 4> StlFacet(
+    const TriangleMesh& mesh,
+    const std::array<std::uint32_t, 3>& triangle) {
+    const auto& a = mesh.positions[triangle[0]];
+    const auto& b = mesh.positions[triangle[1]];
+    const auto& c = mesh.positions[triangle[2]];
+    const std::array<double, 3> u{b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    const std::array<double, 3> v{c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+    const std::array<double, 3> n{
+        u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+    const double length = std::hypot(n[0], n[1], n[2]);
+    std::array<float, 3> normal{};
+    if (length > 0.0) {
+        for (std::size_t i = 0; i < 3; ++i) {
+            normal[i] = static_cast<float>(n[i] / length);
+        }
+    }
+    return {normal, a, b, c};
+}
+
+void WriteBinaryStl(std::ostream& os, const TriangleMesh& mesh) {
+    // The header must not start with "solid", which marks an ASCII file.
+    std::vector<std::uint8_t> out(80, std::uint8_t{0});
+    constexpr std::string_view kTitle = "STL exported by SPARK3D";
+    std::copy(kTitle.begin(), kTitle.end(), out.begin());
+    out.reserve(84 + mesh.triangles.size() * 50);
+    AppendLe32(out, static_cast<std::uint32_t>(mesh.triangles.size()));
+    for (const auto& triangle : mesh.triangles) {
+        for (const auto& vector : StlFacet(mesh, triangle)) {
+            for (const float value : vector) {
+                std::uint32_t bits = 0;
+                std::memcpy(&bits, &value, sizeof(bits));
+                AppendLe32(out, bits);
+            }
+        }
+        out.insert(out.end(), 2, std::uint8_t{0});
+    }
+    os.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
+}
+
+void WriteAsciiStl(std::ostream& os, const TriangleMesh& mesh) {
+    os.imbue(std::locale::classic());
+    os.precision(std::numeric_limits<float>::max_digits10);
+    const auto write = [&os](const char* label, const std::array<float, 3>& v) {
+        os << label << v[0] << ' ' << v[1] << ' ' << v[2] << '\n';
+    };
+    os << "solid SPARK3D\n";
+    for (const auto& triangle : mesh.triangles) {
+        const auto facet = StlFacet(mesh, triangle);
+        write("  facet normal ", facet[0]);
+        os << "    outer loop\n";
+        for (std::size_t i = 1; i < facet.size(); ++i) {
+            write("      vertex ", facet[i]);
+        }
+        os << "    endloop\n  endfacet\n";
+    }
+    os << "endsolid SPARK3D\n";
 }
 
 std::uint32_t ReadLe32(const std::vector<std::uint8_t>& buf, std::size_t offset) {
@@ -452,20 +512,29 @@ kernel::Result<bool> IoPipeline::ExportStl(
     const std::filesystem::path& path,
     bool binary,
     double linearDeflection) {
-    const TopoDS_Shape occt = ToOcct(shape);
-    if (occt.IsNull()) {
-        return kernel::Result<bool>::Failure("ExportStl: shape is null");
+    const auto mesh = TessellateShape(shape, linearDeflection);
+    if (!mesh) {
+        return kernel::Result<bool>::Failure("ExportStl: " + mesh.error);
+    }
+    if (mesh.value.triangles.size() > std::numeric_limits<std::uint32_t>::max()) {
+        return kernel::Result<bool>::Failure("ExportStl: too many triangles");
     }
     if (!path.parent_path().empty()) {
         std::filesystem::create_directories(path.parent_path());
     }
-    BRepMesh_IncrementalMesh mesher(occt, linearDeflection, false, 0.35, true);
-    mesher.Perform();
-    StlAPI_Writer writer;
-    writer.ASCIIMode() = !binary;
-    const bool ok = writer.Write(occt, process::PathToUtf8(path).c_str());
-    return ok ? kernel::Result<bool>::Success(true)
-              : kernel::Result<bool>::Failure("ExportStl: StlAPI_Writer failed");
+    // StlAPI_Writer opens the file by an ANSI name on Windows, so the file is written here.
+    std::ofstream ofs(path, std::ios::binary);
+    if (!ofs) {
+        return kernel::Result<bool>::Failure("ExportStl: failed to open file");
+    }
+    if (binary) {
+        WriteBinaryStl(ofs, mesh.value);
+    } else {
+        WriteAsciiStl(ofs, mesh.value);
+    }
+    ofs.close();
+    return ofs ? kernel::Result<bool>::Success(true)
+               : kernel::Result<bool>::Failure("ExportStl: failed to write file");
 }
 
 kernel::Result<kernel::Shape> IoPipeline::ImportStl(const std::filesystem::path& path) try {
