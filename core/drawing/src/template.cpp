@@ -1,0 +1,112 @@
+#include "spark3d/drawing/template.hpp"
+
+#include "spark3d/drawing/drawing_file.hpp"
+#include "spark3d/drawing/sheet_graphics.hpp"
+
+#include "vec.hpp"
+
+#include <algorithm>
+#include <fstream>
+#include <iterator>
+#include <system_error>
+#include <utility>
+
+namespace spark3d::drawing {
+
+using namespace detail;
+
+Drawing MakeTemplate(const Drawing& drawing, const Sheet& sheet) {
+    Drawing out;
+    out.projection = drawing.projection;
+    Sheet empty;
+    empty.id = out.nextId++;
+    empty.name = "Sheet 1";
+    empty.width = sheet.width;
+    empty.height = sheet.height;
+    empty.block = sheet.block;
+    for (const auto& note : sheet.notes) {
+        if (note.view == 0) {
+            AddNote(out, empty, note);
+        }
+    }
+    for (Table table : sheet.tables) {
+        if (table.kind != TableKind::Holes) {
+            table.revisions.clear();
+            AddTable(out, empty, std::move(table));
+        }
+    }
+    out.sheets.push_back(std::move(empty));
+    return out;
+}
+
+void SetProjection(Drawing& drawing, Projection projection, const CenterOf& centerOf) {
+    const Projection before = drawing.projection;
+    for (auto& sheet : drawing.sheets) { // Each one has to see the change.
+        drawing.projection = before;
+        ChangeInPlace(drawing, sheet, centerOf, [&]() { drawing.projection = projection; });
+    }
+}
+
+void SetTitleBlock(Drawing& drawing, const std::shared_ptr<const OwnTitleBlock>& block) {
+    for (auto& sheet : drawing.sheets) {
+        const Vec2 before = TablePlace(sheet, TableKind::Parts);
+        sheet.block = block;
+        const Vec2 after = TablePlace(sheet, TableKind::Parts);
+        for (auto& table : sheet.tables) {
+            if (table.kind == TableKind::Parts && Distance(table.at, before) < 0.01) {
+                table.at = after; // It goes on standing on the title block.
+            }
+        }
+    }
+}
+
+void UseTemplate(Drawing& drawing, Sheet& sheet, const Drawing& from, const CenterOf& centerOf) {
+    const Sheet& model = from.sheets.front();
+    SetProjection(drawing, from.projection, centerOf);
+    ResizeSheet(sheet, model.width, model.height);
+    SetTitleBlock(drawing, model.block);
+    for (const auto& note : model.notes) {
+        const bool isThere = std::any_of(sheet.notes.begin(), sheet.notes.end(), [&](const Note& other) { return other.view == 0 && other.text == note.text; });
+        if (note.view == 0 && !isThere) {
+            AddNote(drawing, sheet, note);
+        }
+    }
+    for (const auto& table : model.tables) {
+        const auto same = std::find_if(sheet.tables.begin(), sheet.tables.end(), [&](const Table& other) { return other.kind == table.kind; });
+        if (same != sheet.tables.end() && table.kind != TableKind::Holes) {
+            same->at = table.at;
+        } else if (table.kind != TableKind::Holes) {
+            AddTable(drawing, sheet, table);
+        }
+    }
+}
+
+kernel::Result<bool> WriteTemplate(const Drawing& from, const std::filesystem::path& path) {
+    using Out = kernel::Result<bool>;
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    file << Serialize(from);
+    file.close();
+    if (!file) {
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+        return Out::Failure("The template could not be written");
+    }
+    return Out::Success(true);
+}
+
+kernel::Result<Drawing> ReadTemplate(const std::filesystem::path& path) {
+    using Out = kernel::Result<Drawing>;
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return Out::Failure("The template could not be opened");
+    }
+    const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    auto read = Parse(text);
+    if (!read) {
+        return Out::Failure("This is no template that SPARK3D can read. " + read.error);
+    }
+    // Whatever else is in the file does not belong in a template.
+    return Out::Success(MakeTemplate(read.value, read.value.sheets.front()));
+}
+
+} // namespace spark3d::drawing

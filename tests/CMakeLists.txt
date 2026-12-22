@@ -81,6 +81,7 @@ gtest_discover_tests(spark3d_process_tests)
 if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
+        drawing_template_tests.cpp
     )
     target_link_libraries(spark3d_drawing_tests
         PRIVATE
@@ -277,6 +278,7 @@ if(TARGET spark3d::ui_tablet)
             Qt6::Test
             GTest::gtest
     )
+    target_include_directories(spark3d_tablet_controls_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src) # For the canvas of drawings
     gtest_discover_tests(spark3d_tablet_controls_tests
         PROPERTIES ${_spark3d_qml_test_properties}
     )
