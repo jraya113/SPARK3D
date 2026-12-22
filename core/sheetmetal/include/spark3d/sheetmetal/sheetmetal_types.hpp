@@ -46,9 +46,10 @@ struct FlatPolyline2D {
 
 struct FlangeSpec {
     std::string id;
-    double flangeLengthMm = 25.0; // outside flange leg length
+    // Overall outside length, bend included. For a hem, measured from the outermost point of the fold.
+    double flangeLengthMm = 25.0;
     double bendAngleDeg = 90.0;
-    double bendRadiusMm = -1.0;   // < 0 uses rule.bendRadiusMm
+    double bendRadiusMm = -1.0;   // < 0 uses rule.bendRadiusMm, or half of hemGapMm for a hem
     double kFactor = -1.0;        // < 0 uses rule.kFactor
     BendReliefType reliefType = BendReliefType::Rectangular;
     bool isHem = false;

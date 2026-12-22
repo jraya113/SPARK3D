@@ -1,6 +1,8 @@
 #include "spark3d/io/io_pipeline.hpp"
 
+#include "spark3d/io/detail/pdf_file.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/process/process_runner.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAlgoAPI_Section.hxx>
@@ -22,6 +24,8 @@
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 
+#include "text_parsing.hpp"
+
 #include <hpdf.h>
 
 extern "C" {
@@ -38,22 +42,41 @@ HPDF_EXPORT(HPDF_STATUS) HPDF_3DView_SetPerspectiveProjection(HPDF_Dict view, HP
 #include <cstring>
 #include <fstream>
 #include <limits>
-#include <regex>
+#include <map>
+#include <optional>
 #include <sstream>
-
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#else
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
 
 namespace spark3d::io {
 
 namespace {
+
+/// PDF user space is 1/72 inch, so this factor prints one model millimetre as one millimetre.
+constexpr double kPdfPointsPerMm = 72.0 / 25.4;
+
+/// Detail view geometry is already magnified by ProjectDetailView, so drawing it with the
+/// view scale as well would enlarge it twice.
+double SheetScale(const DrawingView& view) {
+    return view.type == DrawingViewType::Detail ? 1.0 : view.scale;
+}
+
+std::string EscapeXml(const std::string& text) {
+    std::string out;
+    out.reserve(text.size());
+    for (const char c : text) {
+        switch (c) {
+        case '&': out += "&amp;"; break;
+        case '<': out += "&lt;"; break;
+        case '>': out += "&gt;"; break;
+        case '"': out += "&quot;"; break;
+        default: out.push_back(c); break;
+        }
+    }
+    return out;
+}
+
+/// DXF header stating that one drawing unit is one millimetre ($INSUNITS = 4).
+constexpr const char* kDxfMillimetreHeader =
+    "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n";
 
 TopoDS_Shape ToOcct(const kernel::Shape& shape) {
     const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
@@ -138,6 +161,57 @@ void AppendNodeMeshForPdf(const AssemblyNode& node, TriangleMesh& out, double de
     for (const auto& c : node.children) {
         AppendNodeMeshForPdf(c, out, defl);
     }
+}
+
+using SvgAttributes = std::map<std::string_view, std::string_view>;
+
+/// Parses the attributes of a tag, starting just after the tag name and leaving `pos` after
+/// the closing '>'. Returns nothing when the tag is malformed.
+std::optional<SvgAttributes> ParseSvgAttributes(std::string_view xml, std::size_t& pos) {
+    SvgAttributes attributes;
+    while (true) {
+        pos = xml.find_first_not_of(detail::kWhitespace, pos);
+        if (pos == std::string_view::npos) {
+            return std::nullopt;
+        }
+        if (xml[pos] == '>') {
+            ++pos;
+            return attributes;
+        }
+        if (xml[pos] == '/') {
+            ++pos;
+            continue;
+        }
+        const auto equals = xml.find_first_of("=>", pos);
+        if (equals == std::string_view::npos || xml[equals] != '=') {
+            return std::nullopt;
+        }
+        const auto name = detail::Trim(xml.substr(pos, equals - pos));
+        const auto open = xml.find_first_not_of(detail::kWhitespace, equals + 1);
+        if (open == std::string_view::npos || (xml[open] != '"' && xml[open] != '\'')) {
+            return std::nullopt;
+        }
+        const auto close = xml.find(xml[open], open + 1);
+        if (close == std::string_view::npos) {
+            return std::nullopt;
+        }
+        attributes[name] = xml.substr(open + 1, close - open - 1);
+        pos = close + 1;
+    }
+}
+
+/// Parses an SVG coordinate in user units or pixels. A missing attribute is 0, as in the SVG standard.
+/// "mm" is read as one user unit, because SPARK3D drawings use millimetres.
+std::optional<double> ParseSvgCoordinate(const SvgAttributes& attributes, std::string_view name) {
+    const auto it = attributes.find(name);
+    if (it == attributes.end()) {
+        return 0.0;
+    }
+    std::string_view text = detail::Trim(it->second);
+    if (text.ends_with("px") || text.ends_with("mm")) {
+        text.remove_suffix(2);
+    }
+    return detail::ParseDouble(text);
 }
 
 void PushU16(std::vector<std::uint8_t>& b, std::uint16_t v) {
@@ -268,58 +342,6 @@ std::vector<std::uint8_t> BuildU3dStream(const TriangleMesh& mesh, const std::st
     return u3d;
 }
 
-int RunArgvProcess(const std::vector<std::string>& argv) {
-    if (argv.empty()) {
-        return -1;
-    }
-#ifdef _WIN32
-    std::wstring cmd;
-    for (std::size_t i = 0; i < argv.size(); ++i) {
-        if (i > 0) cmd.push_back(L' ');
-        const std::wstring w(argv[i].begin(), argv[i].end());
-        if (!w.empty() && w.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
-            cmd += w;
-        } else {
-            cmd.push_back(L'"');
-            for (wchar_t ch : w) {
-                if (ch == L'"') cmd.push_back(L'\\');
-                cmd.push_back(ch);
-            }
-            cmd.push_back(L'"');
-        }
-    }
-    std::vector<wchar_t> buf(cmd.begin(), cmd.end());
-    buf.push_back(L'\0');
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        return -1;
-    }
-    WaitForSingleObject(pi.hProcess, INFINITE);
-    DWORD exitCode = 1;
-    GetExitCodeProcess(pi.hProcess, &exitCode);
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    return static_cast<int>(exitCode);
-#else
-    const pid_t pid = fork();
-    if (pid < 0) return -1;
-    if (pid == 0) {
-        std::vector<char*> cArgs;
-        cArgs.reserve(argv.size() + 1);
-        for (const auto& a : argv) cArgs.push_back(const_cast<char*>(a.c_str()));
-        cArgs.push_back(nullptr);
-        execvp(cArgs[0], cArgs.data());
-        _exit(127);
-    }
-    int status = 0;
-    if (waitpid(pid, &status, 0) < 0) return -1;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
-#endif
-}
-
 } // namespace
 
 kernel::Result<Drawing2D> IoPipeline::ProjectOrthographic(
@@ -382,7 +404,7 @@ kernel::Result<bool> IoPipeline::ExportDrawingSvg(
     ofs << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
         << "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\""
         << x0 << ' ' << y0 << ' ' << w << ' ' << h << "\">\n"
-        << "  <title>" << title << "</title>\n";
+        << "  <title>" << EscapeXml(title) << "</title>\n";
 
     auto writeGroup = [&](const char* id, const char* stroke, double width, const char* dash,
                           const std::vector<Polyline2D>& polys) {
@@ -418,34 +440,72 @@ kernel::Result<bool> IoPipeline::ExportDrawingSvg(
 
 kernel::Result<Sketch2DData> IoPipeline::ImportSvg(const std::filesystem::path& path) {
     std::ifstream ifs(path);
-    if (!ifs) {
+    if (!ifs || !std::filesystem::is_regular_file(path)) {
         return kernel::Result<Sketch2DData>::Failure("ImportSvg: unable to open file");
     }
     std::ostringstream oss;
     oss << ifs.rdbuf();
-    const std::string xml = oss.str();
+    const std::string text = oss.str();
+    const std::string_view xml(text);
+    const auto fail = [](const char* what) {
+        return kernel::Result<Sketch2DData>::Failure(std::string("ImportSvg: ") + what);
+    };
 
+    // Collects <line> and <polyline> elements with a plain scan. (std::regex can overflow
+    // the stack on long input.)
     Sketch2DData out;
-    // Parse <line x1="" y1="" x2="" y2=""/>
-    const std::regex lineRe(
-        R"re(<line[^>]*x1="([^"]+)"[^>]*y1="([^"]+)"[^>]*x2="([^"]+)"[^>]*y2="([^"]+)")re");
-    for (std::sregex_iterator it(xml.begin(), xml.end(), lineRe), end; it != end; ++it) {
-        out.segments.push_back({
-            {std::stod((*it)[1].str()), std::stod((*it)[2].str())},
-            {std::stod((*it)[3].str()), std::stod((*it)[4].str())},
-            "svg",
-        });
-    }
-    // Parse <polyline points="x,y x,y ..."/>
-    const std::regex polyRe(R"re(<polyline[^>]*points="([^"]+)")re");
-    for (std::sregex_iterator it(xml.begin(), xml.end(), polyRe), end; it != end; ++it) {
-        std::string pts = (*it)[1].str();
-        std::replace(pts.begin(), pts.end(), ',', ' ');
-        std::istringstream iss(pts);
+    std::size_t pos = 0;
+    while ((pos = xml.find('<', pos)) != std::string_view::npos) {
+        if (xml.substr(pos).starts_with("<!--")) {
+            const auto end = xml.find("-->", pos + 4);
+            if (end == std::string_view::npos) {
+                return fail("unterminated comment");
+            }
+            pos = end + 3;
+            continue;
+        }
+        ++pos;
+        const auto nameEnd = xml.find_first_of(" \t\r\n\f\v/>", pos);
+        const std::string_view name = xml.substr(pos, nameEnd == std::string_view::npos ? nameEnd : nameEnd - pos);
+        if (name != "line" && name != "polyline") {
+            continue;
+        }
+        if (nameEnd == std::string_view::npos) {
+            return fail("unterminated element");
+        }
+        pos = nameEnd;
+        const auto attributes = ParseSvgAttributes(xml, pos);
+        if (!attributes) {
+            return fail("malformed line or polyline element");
+        }
+        if (name == "line") {
+            const auto x1 = ParseSvgCoordinate(*attributes, "x1");
+            const auto y1 = ParseSvgCoordinate(*attributes, "y1");
+            const auto x2 = ParseSvgCoordinate(*attributes, "x2");
+            const auto y2 = ParseSvgCoordinate(*attributes, "y2");
+            if (!x1 || !y1 || !x2 || !y2) {
+                return fail("line has an invalid coordinate");
+            }
+            out.segments.push_back({{*x1, *y1}, {*x2, *y2}, "svg"});
+            continue;
+        }
+        const auto points = attributes->find("points");
+        if (points == attributes->end()) {
+            continue;
+        }
+        const auto fields = detail::SplitFields(points->second, ", \t\r\n\f\v");
+        if (fields.size() % 2 != 0) {
+            return fail("polyline has an odd number of coordinates");
+        }
         Polyline2D poly;
-        double x = 0.0, y = 0.0;
-        while (iss >> x >> y) {
-            poly.points.push_back({x, y});
+        poly.points.reserve(fields.size() / 2);
+        for (std::size_t i = 0; i < fields.size(); i += 2) {
+            const auto x = detail::ParseDouble(fields[i]);
+            const auto y = detail::ParseDouble(fields[i + 1]);
+            if (!x || !y) {
+                return fail("polyline has an invalid coordinate");
+            }
+            poly.points.push_back({*x, *y});
         }
         if (poly.points.size() >= 2) {
             out.polylines.push_back(std::move(poly));
@@ -523,11 +583,11 @@ kernel::Result<bool> IoPipeline::ExportDrawingPdf2D(
     HPDF_Page_TextOut(page, margin, ph - 28.0f, title.c_str());
     HPDF_Page_EndText(page);
 
-    const HPDF_STATUS st = HPDF_SaveToFile(pdf, path.string().c_str());
+    const bool saved = detail::SavePdf(pdf, path);
     HPDF_Free(pdf);
-    return (st == HPDF_OK)
+    return saved
                ? kernel::Result<bool>::Success(true)
-               : kernel::Result<bool>::Failure("ExportDrawingPdf2D: HPDF_SaveToFile failed");
+               : kernel::Result<bool>::Failure("ExportDrawingPdf2D: failed to write file");
 }
 
 kernel::Result<bool> IoPipeline::ExportDrawingDxf(
@@ -540,7 +600,7 @@ kernel::Result<bool> IoPipeline::ExportDrawingDxf(
     if (!ofs) {
         return kernel::Result<bool>::Failure("ExportDrawingDxf: failed to open file");
     }
-    ofs << "0\nSECTION\n2\nENTITIES\n";
+    ofs << kDxfMillimetreHeader << "0\nSECTION\n2\nENTITIES\n";
     auto writeLayer = [&](const char* layer, const std::vector<Polyline2D>& polys) {
         for (const auto& poly : polys) {
             for (std::size_t i = 0; i + 1 < poly.points.size(); ++i) {
@@ -561,31 +621,37 @@ kernel::Result<bool> IoPipeline::ExportDrawingDxf(
 
 kernel::Result<Sketch2DData> IoPipeline::ImportDxf(const std::filesystem::path& path) {
     std::ifstream ifs(path);
-    if (!ifs) {
+    if (!ifs || !std::filesystem::is_regular_file(path)) {
         return kernel::Result<Sketch2DData>::Failure("ImportDxf: unable to open file");
     }
     Sketch2DData out;
-    std::string code;
-    std::string val;
+    std::string codeLine;
+    std::string valueLine;
+    std::size_t lineNo = 0;
     bool inLine = false;
     Sketch2DSegment cur{};
 
-    while (std::getline(ifs, code) && std::getline(ifs, val)) {
-        // Trim CR/whitespace
-        while (!code.empty() && (code.back() == '\r' || code.back() == ' ')) code.pop_back();
-        while (!val.empty() && (val.back() == '\r' || val.back() == ' ')) val.pop_back();
+    while (std::getline(ifs, codeLine) && std::getline(ifs, valueLine)) {
+        lineNo += 2;
+        // Group codes are often right-aligned, so trim both sides.
+        const std::string_view code = detail::Trim(codeLine);
+        const std::string_view value = detail::Trim(valueLine);
         if (code == "0") {
             if (inLine) {
                 out.segments.push_back(cur);
             }
-            inLine = (val == "LINE");
+            inLine = (value == "LINE");
             cur = Sketch2DSegment{};
-        } else if (inLine) {
-            if (code == "8") cur.layer = val;
-            else if (code == "10") cur.start.u = std::stod(val);
-            else if (code == "20") cur.start.v = std::stod(val);
-            else if (code == "11") cur.end.u = std::stod(val);
-            else if (code == "21") cur.end.v = std::stod(val);
+        } else if (inLine && code == "8") {
+            cur.layer = value;
+        } else if (inLine && (code == "10" || code == "20" || code == "11" || code == "21")) {
+            const auto number = detail::ParseDouble(value);
+            if (!number) {
+                return kernel::Result<Sketch2DData>::Failure(
+                    "ImportDxf: invalid coordinate at line " + std::to_string(lineNo));
+            }
+            kernel::Vec2& point = code[1] == '0' ? cur.start : cur.end;
+            (code[0] == '1' ? point.u : point.v) = *number;
         }
     }
     if (inLine) {
@@ -605,7 +671,8 @@ kernel::Result<bool> IoPipeline::ConvertDwgToDxfOutOfProcess(
     if (exe.empty()) {
         exe = "dwg2dxf";
     }
-    const int rc = RunArgvProcess({exe.string(), dwgPath.string(), "-y", dxfOutputPath.string()});
+    const int rc = process::RunProcess(
+        {process::PathToUtf8(exe), process::PathToUtf8(dwgPath), "-y", process::PathToUtf8(dxfOutputPath)});
     if (rc != 0 || !std::filesystem::exists(dxfOutputPath)) {
         return kernel::Result<bool>::Failure(
             "ConvertDwgToDxfOutOfProcess: dwg2dxf helper exited with code " + std::to_string(rc));
@@ -667,11 +734,11 @@ kernel::Result<bool> IoPipeline::Export3dPdf(
     HPDF_Page_TextOut(page, 42.0f, ph - 32.0f, title.c_str());
     HPDF_Page_EndText(page);
 
-    const HPDF_STATUS st = HPDF_SaveToFile(pdf, path.string().c_str());
+    const bool saved = detail::SavePdf(pdf, path);
     HPDF_Free(pdf);
-    return (st == HPDF_OK)
+    return saved
                ? kernel::Result<bool>::Success(true)
-               : kernel::Result<bool>::Failure("Export3dPdf: HPDF_SaveToFile failed");
+               : kernel::Result<bool>::Failure("Export3dPdf: failed to write file");
 }
 
 kernel::Result<Drawing2D> IoPipeline::ProjectSectionView(
@@ -791,8 +858,10 @@ kernel::Result<bool> IoPipeline::UpdateDrawingDocument(
     }
 
     auto refreshDims = [](DrawingView& v) {
-        const double w = v.geometry.maxPt.u - v.geometry.minPt.u;
-        const double h = v.geometry.maxPt.v - v.geometry.minPt.v;
+        // Detail geometry is magnified, but its dimensions state the real size of the part.
+        const double toModel = v.type == DrawingViewType::Detail ? 1.0 / v.scale : 1.0;
+        const double w = (v.geometry.maxPt.u - v.geometry.minPt.u) * toModel;
+        const double h = (v.geometry.maxPt.v - v.geometry.minPt.v) * toModel;
         for (auto& d : v.dimensions) {
             if (d.binding == "bbox_width") {
                 d.p1 = {v.geometry.minPt.u, v.geometry.maxPt.v};
@@ -810,7 +879,7 @@ kernel::Result<bool> IoPipeline::UpdateDrawingDocument(
                 d.value = 0.5 * std::min(w, h);
                 d.unit = "mm";
             } else if (d.type == DimensionType::LinearAligned) {
-                d.value = std::hypot(d.p2.u - d.p1.u, d.p2.v - d.p1.v);
+                d.value = std::hypot(d.p2.u - d.p1.u, d.p2.v - d.p1.v) * toModel;
                 d.unit = "mm";
             }
             std::ostringstream oss;
@@ -840,9 +909,8 @@ kernel::Result<bool> IoPipeline::UpdateDrawingDocument(
                     if (parent.id == view.parentViewId) {
                         auto det = ProjectDetailView(
                             parent.geometry, view.detailCenter, view.detailRadius, view.scale);
-                        if (det) {
-                            view.geometry = std::move(det.value);
-                        }
+                        if (!det) return kernel::Result<bool>::Failure(det.error);
+                        view.geometry = std::move(det.value);
                         break;
                     }
                 }
@@ -863,6 +931,15 @@ kernel::Result<bool> IoPipeline::ExportMultiSheetPdf2D(
     if (!path.parent_path().empty()) {
         std::filesystem::create_directories(path.parent_path());
     }
+    for (const auto& sheet : doc.sheets) {
+        // PDF pages must measure between 3 and 14400 points (about 1 mm to 5 m).
+        const auto fits = [](double mm) {
+            return mm * kPdfPointsPerMm >= 3.0 && mm * kPdfPointsPerMm <= 14400.0;
+        };
+        if (!fits(sheet.widthMm) || !fits(sheet.heightMm)) {
+            return kernel::Result<bool>::Failure("ExportMultiSheetPdf2D: sheet size is out of range");
+        }
+    }
     HPDF_Doc pdf = HPDF_New(nullptr, nullptr);
     if (!pdf) {
         return kernel::Result<bool>::Failure("ExportMultiSheetPdf2D: HPDF_New failed");
@@ -873,7 +950,8 @@ kernel::Result<bool> IoPipeline::ExportMultiSheetPdf2D(
     for (std::size_t sIdx = 0; sIdx < doc.sheets.size(); ++sIdx) {
         const auto& sheet = doc.sheets[sIdx];
         HPDF_Page page = HPDF_AddPage(pdf);
-        HPDF_Page_SetSize(page, HPDF_PAGE_SIZE_A3, HPDF_PAGE_LANDSCAPE);
+        HPDF_Page_SetWidth(page, static_cast<HPDF_REAL>(sheet.widthMm * kPdfPointsPerMm));
+        HPDF_Page_SetHeight(page, static_cast<HPDF_REAL>(sheet.heightMm * kPdfPointsPerMm));
         const float pw = HPDF_Page_GetWidth(page);
         const float ph = HPDF_Page_GetHeight(page);
 
@@ -906,9 +984,9 @@ kernel::Result<bool> IoPipeline::ExportMultiSheetPdf2D(
 
         // Draw views
         for (const auto& v : sheet.views) {
-            const float ox = static_cast<float>(v.sheetPosition.u * (pw / sheet.widthMm));
-            const float oy = static_cast<float>(v.sheetPosition.v * (ph / sheet.heightMm));
-            const float sc = static_cast<float>(v.scale * 2.0);
+            const float ox = static_cast<float>(v.sheetPosition.u * kPdfPointsPerMm);
+            const float oy = static_cast<float>(v.sheetPosition.v * kPdfPointsPerMm);
+            const float sc = static_cast<float>(SheetScale(v) * kPdfPointsPerMm);
             auto drawPolys = [&](const std::vector<Polyline2D>& polys, float lw, bool dashed) {
                 HPDF_Page_SetLineWidth(page, lw);
                 if (dashed) {
@@ -946,11 +1024,11 @@ kernel::Result<bool> IoPipeline::ExportMultiSheetPdf2D(
         }
     }
 
-    const HPDF_STATUS st = HPDF_SaveToFile(pdf, path.string().c_str());
+    const bool saved = detail::SavePdf(pdf, path);
     HPDF_Free(pdf);
-    return (st == HPDF_OK)
+    return saved
                ? kernel::Result<bool>::Success(true)
-               : kernel::Result<bool>::Failure("ExportMultiSheetPdf2D: HPDF_SaveToFile failed");
+               : kernel::Result<bool>::Failure("ExportMultiSheetPdf2D: failed to write file");
 }
 
 kernel::Result<bool> IoPipeline::ExportDrawingSheetSvg(
@@ -964,34 +1042,37 @@ kernel::Result<bool> IoPipeline::ExportDrawingSheetSvg(
         return kernel::Result<bool>::Failure("ExportDrawingSheetSvg: unable to open output file");
     }
     ofs << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-        << "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "
+        << "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"" << sheet.widthMm << "mm\" height=\""
+        << sheet.heightMm << "mm\" viewBox=\"0 0 "
         << sheet.widthMm << ' ' << sheet.heightMm << "\">\n"
         << "  <rect x=\"5\" y=\"5\" width=\"" << (sheet.widthMm - 10.0)
         << "\" height=\"" << (sheet.heightMm - 10.0) << "\" fill=\"none\" stroke=\"#0f172a\" stroke-width=\"0.6\"/>\n";
 
+    // Sheet and view coordinates have Y pointing up; SVG has Y pointing down. The Y values
+    // are negated one by one, because a mirrored group would also mirror the text.
     for (const auto& v : sheet.views) {
-        ofs << "  <g transform=\"translate(" << v.sheetPosition.u << ',' << v.sheetPosition.v
-            << ") scale(" << v.scale << ")\">\n";
+        ofs << "  <g transform=\"translate(" << v.sheetPosition.u << ',' << (sheet.heightMm - v.sheetPosition.v)
+            << ") scale(" << SheetScale(v) << ")\">\n";
         for (const auto& p : v.geometry.visibleSharp) {
             if (p.points.size() < 2) continue;
             ofs << "    <polyline fill=\"none\" stroke=\"#000\" stroke-width=\"0.4\" points=\"";
-            for (const auto& pt : p.points) ofs << pt.u << ',' << pt.v << ' ';
+            for (const auto& pt : p.points) ofs << pt.u << ',' << -pt.v << ' ';
             ofs << "\"/>\n";
         }
         for (const auto& cl : v.centerlines) {
-            ofs << "    <line x1=\"" << cl.start.u << "\" y1=\"" << cl.start.v
-                << "\" x2=\"" << cl.end.u << "\" y2=\"" << cl.end.v
+            ofs << "    <line x1=\"" << cl.start.u << "\" y1=\"" << -cl.start.v
+                << "\" x2=\"" << cl.end.u << "\" y2=\"" << -cl.end.v
                 << "\" stroke=\"#dc2626\" stroke-width=\"0.25\" stroke-dasharray=\"4,1.5,0.8,1.5\"/>\n";
         }
         for (const auto& d : v.dimensions) {
-            ofs << "    <text x=\"" << d.textPos.u << "\" y=\"" << d.textPos.v
-                << "\" font-size=\"4\" fill=\"#1d4ed8\">" << d.label << "</text>\n";
+            ofs << "    <text x=\"" << d.textPos.u << "\" y=\"" << -d.textPos.v
+                << "\" font-size=\"4\" fill=\"#1d4ed8\">" << EscapeXml(d.label) << "</text>\n";
         }
         ofs << "  </g>\n";
     }
     ofs << "  <text x=\"" << (sheet.widthMm - 110.0) << "\" y=\"" << (sheet.heightMm - 12.0)
-        << "\" font-size=\"5\" fill=\"#0f172a\">" << sheet.titleBlock.title
-        << " | Rev " << sheet.titleBlock.revision << "</text>\n"
+        << "\" font-size=\"5\" fill=\"#0f172a\">" << EscapeXml(sheet.titleBlock.title)
+        << " | Rev " << EscapeXml(sheet.titleBlock.revision) << "</text>\n"
         << "</svg>\n";
     return kernel::Result<bool>::Success(static_cast<bool>(ofs));
 }
@@ -1006,11 +1087,11 @@ kernel::Result<bool> IoPipeline::ExportDrawingSheetDxf(
     if (!ofs) {
         return kernel::Result<bool>::Failure("ExportDrawingSheetDxf: unable to open output file");
     }
-    ofs << "0\nSECTION\n2\nENTITIES\n";
+    ofs << kDxfMillimetreHeader << "0\nSECTION\n2\nENTITIES\n";
     for (const auto& v : sheet.views) {
         const auto ox = v.sheetPosition.u;
         const auto oy = v.sheetPosition.v;
-        const auto sc = v.scale;
+        const auto sc = SheetScale(v);
         auto writePolys = [&](const char* layer, const std::vector<Polyline2D>& polys) {
             for (const auto& p : polys) {
                 for (std::size_t i = 0; i + 1 < p.points.size(); ++i) {

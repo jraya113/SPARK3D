@@ -6,6 +6,8 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
     src/marking_menu_widget.cpp
+    src/parameter_dialog.cpp
+    src/parameter_dialog.hpp
     src/spacemouse_controller.cpp
     src/view_cube_widget.cpp
     src/desktop_workspace.cpp

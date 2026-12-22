@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,11 +20,14 @@ class ISpeechToTextProvider {
 public:
     virtual ~ISpeechToTextProvider() = default;
     [[nodiscard]] virtual std::string Name() const = 0;
+    /// False when the provider cannot work in this build or setup. Do not offer it to users then.
+    [[nodiscard]] virtual bool IsAvailable() const = 0;
     [[nodiscard]] virtual SttResult Transcribe(const std::vector<std::int16_t>& pcm16kMono) = 0;
 };
 
-/// Cloud WebSocket STT adapter targeting the Wispr Flow API with a CAD engineering
-/// vocabulary dictionary to improve accuracy on domain terms (fillet, chamfer, B-Rep, etc.).
+/// Placeholder for the Wispr Flow cloud API. Streaming is not implemented: IsAvailable() is
+/// false and Transcribe() always fails. It only holds the settings and the CAD vocabulary
+/// (fillet, chamfer, B-Rep, etc.) that a real client will need.
 class WisprFlowProvider final : public ISpeechToTextProvider {
 public:
     explicit WisprFlowProvider(
@@ -31,12 +35,13 @@ public:
         std::string wsEndpoint = "wss://api.wisprflow.ai/v1/stream");
 
     [[nodiscard]] std::string Name() const override { return "WisprFlow"; }
+    [[nodiscard]] bool IsAvailable() const override { return false; }
     [[nodiscard]] SttResult Transcribe(const std::vector<std::int16_t>& pcm16kMono) override;
 
     [[nodiscard]] const std::vector<std::string>& Vocabulary() const noexcept { return vocab_; }
     void SetVocabulary(std::vector<std::string> vocab) { vocab_ = std::move(vocab); }
 
-    /// Default CAD/CAE engineering vocabulary dictionary sent during WebSocket handshake.
+    /// Default CAD/CAE engineering vocabulary dictionary for a future streaming client.
     [[nodiscard]] static std::vector<std::string> DefaultCadVocabulary();
 
 private:
@@ -45,16 +50,26 @@ private:
     std::vector<std::string> vocab_;
 };
 
-/// Local offline fallback STT adapter backed by whisper.cpp (linked via vcpkg).
+/// Local offline STT adapter backed by whisper.cpp (linked via vcpkg). The model is loaded on
+/// first use and kept, so later phrases do not wait for it.
 class WhisperCppProvider final : public ISpeechToTextProvider {
 public:
     explicit WhisperCppProvider(std::string modelPath = {});
+    ~WhisperCppProvider() override;
+
+    WhisperCppProvider(const WhisperCppProvider&) = delete;
+    WhisperCppProvider& operator=(const WhisperCppProvider&) = delete;
 
     [[nodiscard]] std::string Name() const override { return "whisper.cpp"; }
+    /// True when whisper.cpp is linked and the model file exists.
+    [[nodiscard]] bool IsAvailable() const override;
     [[nodiscard]] SttResult Transcribe(const std::vector<std::int16_t>& pcm16kMono) override;
 
 private:
+    struct Impl;
+
     std::string modelPath_;
+    std::unique_ptr<Impl> impl_;
 };
 
 /// Push-to-talk audio recorder configured for 16 kHz mono 16-bit signed PCM.

@@ -59,13 +59,57 @@ vtk_module_autoinit(
 
 target_compile_features(spark3d_postproc PUBLIC cxx_std_20)
 
+# CAD scene shared by the desktop and tablet viewports. It needs OCCT's TKIVtk but no Qt.
+if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
+    add_library(spark3d_scene STATIC
+        include/spark3d/viewport/viewport_types.hpp
+        include/spark3d/viewport/model_scene.hpp
+        src/model_scene.cpp
+    )
+    add_library(spark3d::scene ALIAS spark3d_scene)
+
+    target_include_directories(spark3d_scene
+        PUBLIC
+            ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+
+    target_include_directories(spark3d_scene SYSTEM
+        PRIVATE
+            ${OpenCASCADE_INCLUDE_DIR}
+    )
+
+    target_link_directories(spark3d_scene
+        PRIVATE
+            ${OpenCASCADE_LIBRARY_DIR}
+    )
+
+    target_link_libraries(spark3d_scene
+        PUBLIC
+            spark3d_compile_options
+            spark3d::postproc
+            spark3d::document
+        PRIVATE
+            TKernel
+            TKMath
+            TKBRep
+            TKTopAlgo
+            TKIVtk
+    )
+
+    vtk_module_autoinit(
+        TARGETS spark3d_scene
+        MODULES ${SPARK3D_POSTPROC_VTK_LIBS}
+    )
+
+    target_compile_features(spark3d_scene PUBLIC cxx_std_20)
+endif()
+
 # Interactive Qt 6 + VTK + OCCT TKIVtk viewport widget (built only when UI is enabled)
 if(SPARK3D_BUILD_UI AND Qt6_FOUND AND _spark3d_has_tkivtk)
     find_package(Qt6 COMPONENTS Core Gui Widgets OpenGLWidgets REQUIRED)
     find_package(VTK COMPONENTS GUISupportQt REQUIRED)
 
     add_library(spark3d_viewport STATIC
-        include/spark3d/viewport/viewport_types.hpp
         include/spark3d/viewport/viewport_widget.hpp
         src/viewport_widget.cpp
     )
@@ -78,19 +122,10 @@ if(SPARK3D_BUILD_UI AND Qt6_FOUND AND _spark3d_has_tkivtk)
             ${CMAKE_CURRENT_SOURCE_DIR}/include
     )
 
-    target_include_directories(spark3d_viewport SYSTEM
-        PRIVATE
-            ${OpenCASCADE_INCLUDE_DIR}
-    )
-
-    target_link_directories(spark3d_viewport
-        PRIVATE
-            ${OpenCASCADE_LIBRARY_DIR}
-    )
-
     target_link_libraries(spark3d_viewport
         PUBLIC
             spark3d_compile_options
+            spark3d::scene
             spark3d::postproc
             spark3d::document
             Qt6::Core
@@ -98,12 +133,6 @@ if(SPARK3D_BUILD_UI AND Qt6_FOUND AND _spark3d_has_tkivtk)
             Qt6::Widgets
             Qt6::OpenGLWidgets
             VTK::GUISupportQt
-        PRIVATE
-            TKernel
-            TKMath
-            TKBRep
-            TKTopAlgo
-            TKIVtk
     )
 
     vtk_module_autoinit(

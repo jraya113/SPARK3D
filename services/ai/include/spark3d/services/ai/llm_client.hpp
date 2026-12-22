@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace spark3d::services::ai {
@@ -16,9 +17,10 @@ enum class LlmProvider {
 struct LlmConfig {
     LlmProvider provider = LlmProvider::Ollama;
     std::string endpointUrl; // Overrides default endpoint when set
-    std::string model;       // e.g. "gemini-2.5-pro", "claude-sonnet-4", "gpt-4.1", "qwen2.5:14b"
+    std::string model;       // Required, except for LlamaCpp. Model names retire, so there is no default
     std::string apiKey;      // Supplied from SecretStore / QtKeychain (never committed!)
     int timeoutMs = 30000;
+    int maxTokens = 4096;    // Longest answer, for providers that require a limit (Claude)
 };
 
 struct ChatMessage {
@@ -58,6 +60,10 @@ public:
         const LlmConfig& config,
         const std::vector<ChatMessage>& messages,
         const std::string& systemPrompt = {});
+    /// Provider headers, including the API key. Keys are never put in the URL, which ends up in
+    /// logs and error messages.
+    [[nodiscard]] static std::vector<std::pair<std::string, std::string>> BuildAuthHeaders(
+        const LlmConfig& config);
     [[nodiscard]] static LlmResponse ParseResponsePayload(
         LlmProvider provider,
         const std::string& body);

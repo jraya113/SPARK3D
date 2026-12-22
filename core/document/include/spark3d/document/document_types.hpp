@@ -66,7 +66,8 @@ enum class TopoRole {
 };
 
 struct FaceRef {
-    std::string id;               // Persistent deterministic TNaming ID, e.g. "body_1/face/0"
+    std::string id;               // Persistent ID: "body_1/face/0" for a face of the first feature,
+                                  // "body_1/face/<feature ID>/0" for one that a later feature made
     std::string parentId;         // Parent ID when Split (e.g. "body_1/face/0" -> "body_1/face/0.s0")
     std::string sourceFeatureId;  // Feature ID that last generated/modified/split this face
     TopoRole role = TopoRole::Generated;
@@ -75,7 +76,7 @@ struct FaceRef {
 };
 
 struct EdgeRef {
-    std::string id;               // Persistent deterministic TNaming ID, e.g. "body_1/edge/0"
+    std::string id;               // Persistent ID, formed like FaceRef::id
     std::string parentId;         // Parent ID when Split
     std::string sourceFeatureId;  // Feature ID that last generated/modified/split this edge
     TopoRole role = TopoRole::Generated;
@@ -96,6 +97,9 @@ struct CommandResult {
     std::string error;
     std::vector<std::string> affectedBodyIds;
     std::vector<std::string> affectedFeatureIds;
+    /// Faces of boundary groups that this command removed, as "group: face ID". A load or
+    /// support on such a face no longer acts on the body.
+    std::vector<std::string> lostReferences;
 
     [[nodiscard]] explicit operator bool() const noexcept { return ok; }
 

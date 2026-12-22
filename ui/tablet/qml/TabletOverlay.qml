@@ -133,7 +133,6 @@ Item {
                 model: [
                     { glyph: "✎", label: "Sketch", action: "sketch" },
                     { glyph: "＋", label: "Add", action: "add" },
-                    { glyph: "⇄", label: "Move", action: "align" },
                     { glyph: "◈", label: "Tools", action: "tools" },
                     { glyph: "◉", label: "Visuals", action: "viz" }
                 ]
@@ -165,15 +164,24 @@ Item {
                         hoverEnabled: true
                         onClicked: {
                             if (modelData.action === "sketch") tabletBridge.sketchOnFace()
-                            else if (modelData.action === "align") tabletBridge.alignSelected()
                             else if (modelData.action === "viz") vizToggle.checked = !vizToggle.checked
                             else if (modelData.action === "tools") keypadPopup.open()
-                            else tabletBridge.fitAll()
+                            else if (modelData.action === "add") addMenu.open()
                         }
                     }
                 }
             }
         }
+    }
+
+    // Shapes offered by the "Add" button of the tool rail
+    Menu {
+        id: addMenu
+        x: leftToolRail.x + leftToolRail.width + 10
+        y: leftToolRail.y
+        MenuItem { text: "Box"; onTriggered: tabletBridge.addPrimitive("box") }
+        MenuItem { text: "Cylinder"; onTriggered: tabletBridge.addPrimitive("cylinder") }
+        MenuItem { text: "Sphere"; onTriggered: tabletBridge.addPrimitive("sphere") }
     }
 
     // One-tap Visualization Mode swatch & lighting preset drawer (v0.6.0)
@@ -216,7 +224,26 @@ Item {
                 }
             }
             Rectangle { width: 1; height: 18; color: "#475569" }
-            Label { text: "HDRI: Studio | Warm | Lab"; color: "#e2e8f0"; font.pixelSize: 11 }
+            Label { text: "Light:"; color: "#94a3b8"; font.pixelSize: 11 }
+            Repeater {
+                model: [
+                    { id: "studio", label: "Studio" },
+                    { id: "warm", label: "Warm" },
+                    { id: "lab", label: "Lab" }
+                ]
+                delegate: Label {
+                    text: modelData.label
+                    color: lightArea.containsMouse ? "#60a5fa" : "#e2e8f0"
+                    font.pixelSize: 11
+                    MouseArea {
+                        id: lightArea
+                        anchors.fill: parent
+                        anchors.margins: -8 // Easier to hit with a finger
+                        hoverEnabled: true
+                        onClicked: tabletBridge.applyLighting(modelData.id)
+                    }
+                }
+            }
         }
     }
 
@@ -329,13 +356,30 @@ Item {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 12
-            Label { text: "Exact Dimension (mm / deg)"; color: "#f8fafc"; font.bold: true }
+            Label { text: "Exact Dimension (mm)"; color: "#f8fafc"; font.bold: true }
             SpinBox {
                 id: exactDimSpin
-                from: -500
-                to: 500
-                value: 5
+                objectName: "exactDimSpin"
+                // SpinBox only stores whole numbers, so this one counts hundredths of a millimeter.
+                readonly property int unitsPerMm: 100
+                from: -500 * unitsPerMm
+                to: 500 * unitsPerMm
+                value: 5 * unitsPerMm
+                stepSize: unitsPerMm
                 editable: true
+                validator: DoubleValidator {
+                    bottom: exactDimSpin.from / exactDimSpin.unitsPerMm
+                    top: exactDimSpin.to / exactDimSpin.unitsPerMm
+                    decimals: 2
+                    notation: DoubleValidator.StandardNotation
+                    locale: exactDimSpin.locale.name
+                }
+                textFromValue: function(value, locale) {
+                    return Number(value / unitsPerMm).toLocaleString(locale, "f", 2)
+                }
+                valueFromText: function(text, locale) {
+                    return Math.round(Number.fromLocaleString(locale, text) * unitsPerMm)
+                }
                 Layout.fillWidth: true
             }
             RowLayout {
@@ -343,8 +387,12 @@ Item {
                 Button { text: "Cancel"; onClicked: keypadPopup.close() }
                 Button {
                     text: "Apply"
+                    enabled: exactDimSpin.contentItem.acceptableInput
                     onClicked: {
-                        tabletBridge.applyQuickDimension(exactDimSpin.value)
+                        // Take over typed text that was not confirmed with Enter yet.
+                        exactDimSpin.value = exactDimSpin.valueFromText(
+                            exactDimSpin.contentItem.text, exactDimSpin.locale)
+                        tabletBridge.applyQuickDimension(exactDimSpin.value / exactDimSpin.unitsPerMm)
                         keypadPopup.close()
                     }
                 }
