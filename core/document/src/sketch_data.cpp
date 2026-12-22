@@ -1,0 +1,117 @@
+#include "spark3d/document/sketch_data.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+namespace spark3d::document {
+
+namespace {
+
+template <typename Items>
+auto Find(const Items& items, int id) -> decltype(items.data()) {
+    const auto it = std::find_if(items.begin(), items.end(), [&](const auto& item) { return item.id == id; });
+    return it == items.end() ? nullptr : &*it;
+}
+
+struct Needs {
+    std::size_t points;
+    std::size_t curves;
+};
+
+bool HasRightInputs(const SketchConstraint& c) {
+    const auto is = [&](Needs needs) {
+        return c.points.size() == needs.points && c.curves.size() == needs.curves;
+    };
+    switch (c.kind) {
+    case SketchConstraintKind::Coincident:
+    case SketchConstraintKind::Distance:
+        return is({2, 0});
+    case SketchConstraintKind::PointOnCurve:
+    case SketchConstraintKind::PointLineDistance:
+        return is({1, 1});
+    case SketchConstraintKind::Horizontal:
+    case SketchConstraintKind::Vertical:
+        return is({0, 1}) || is({2, 0});
+    case SketchConstraintKind::Parallel:
+    case SketchConstraintKind::Perpendicular:
+    case SketchConstraintKind::Tangent:
+    case SketchConstraintKind::Concentric:
+    case SketchConstraintKind::Equal:
+    case SketchConstraintKind::Angle:
+        return is({0, 2});
+    case SketchConstraintKind::Symmetric:
+        return is({2, 1});
+    case SketchConstraintKind::Diameter:
+        return is({0, 1});
+    }
+    return false;
+}
+
+} // namespace
+
+const SketchPoint* FindPoint(const SketchData& sketch, int id) {
+    return Find(sketch.points, id);
+}
+
+const SketchCurve* FindCurve(const SketchData& sketch, int id) {
+    return Find(sketch.curves, id);
+}
+
+kernel::ProfileCurve GeometryOf(const SketchData& sketch, const SketchCurve& curve) {
+    kernel::ProfileCurve out;
+    out.kind = curve.kind;
+    out.radius = curve.radius;
+    for (const int id : curve.points) {
+        if (const auto* point = FindPoint(sketch, id)) {
+            out.points.push_back(point->at);
+        }
+    }
+    return out;
+}
+
+std::vector<kernel::ProfileCurve> ProfileOf(const SketchData& sketch) {
+    std::vector<kernel::ProfileCurve> out;
+    for (const auto& curve : sketch.curves) {
+        if (!curve.construction) {
+            out.push_back(GeometryOf(sketch, curve));
+        }
+    }
+    return out;
+}
+
+std::string CheckSketch(const SketchData& sketch) {
+    std::set<int> ids;
+    const auto isNew = [&](int id) { return id > 0 && id < sketch.nextId && ids.insert(id).second; };
+    for (const auto& point : sketch.points) {
+        if (!isNew(point.id) || !std::isfinite(point.at.u) || !std::isfinite(point.at.v)) {
+            return "The sketch has a damaged point";
+        }
+    }
+    const auto pointsExist = [&](const std::vector<int>& points) {
+        return std::all_of(points.begin(), points.end(), [&](int id) { return FindPoint(sketch, id) != nullptr; });
+    };
+    for (const auto& curve : sketch.curves) {
+        const auto count = curve.points.size();
+        bool complete = false;
+        switch (curve.kind) {
+        case kernel::SketchCurveKind::Line: complete = count == 2; break;
+        case kernel::SketchCurveKind::Circle: complete = count == 1 && curve.radius > 0.0; break;
+        case kernel::SketchCurveKind::Arc: complete = count == 3; break;
+        case kernel::SketchCurveKind::Spline: complete = count >= 2; break;
+        }
+        if (!isNew(curve.id) || !complete || !pointsExist(curve.points)) {
+            return "The sketch has a damaged curve";
+        }
+    }
+    for (const auto& constraint : sketch.constraints) {
+        if (!isNew(constraint.id) || !HasRightInputs(constraint) || !pointsExist(constraint.points) ||
+            !std::all_of(constraint.curves.begin(), constraint.curves.end(),
+                         [&](int id) { return FindCurve(sketch, id) != nullptr; })) {
+            return "The sketch has a damaged constraint";
+        }
+    }
+    return {};
+}
+
+} // namespace spark3d::document

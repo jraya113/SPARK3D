@@ -1,0 +1,400 @@
+#include "spark3d/kernel/sketch_profile.hpp"
+
+#include "shape_impl.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
+
+#include <BOPAlgo_Tools.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeRevol.hxx>
+#include <BRepTools.hxx>
+#include <BRepTopAdaptor_FClass2d.hxx>
+#include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
+#include <Geom2dAPI_InterCurveCurve.hxx>
+#include <Geom2dAPI_Interpolate.hxx>
+#include <Geom2d_BSplineCurve.hxx>
+#include <Geom2d_Circle.hxx>
+#include <Geom2d_Curve.hxx>
+#include <Geom2d_Line.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
+#include <ElSLib.hxx>
+#include <GeomAPI.hxx>
+#include <Geom_Curve.hxx>
+#include <Geom_Plane.hxx>
+#include <NCollection_HArray1.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <Precision.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <Standard_Failure.hxx>
+#include <TopAbs_ShapeEnum.hxx>
+#include <TopExp.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp_Ax22d.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Dir2d.hxx>
+#include <gp_Pln.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Pnt2d.hxx>
+#include <gp_Vec.hxx>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <string>
+
+namespace spark3d::kernel {
+
+namespace {
+
+using ShapeMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
+
+constexpr double kMinSize = 1.0e-6;
+
+gp_Pnt2d ToPoint(const Vec2& p) {
+    return {p.u, p.v};
+}
+gp_Pnt ToPoint(const Vec3& p) {
+    return {p.x, p.y, p.z};
+}
+gp_Dir ToDirection(const Vec3& v) {
+    return {v.x, v.y, v.z};
+}
+
+double Distance(const Vec2& a, const Vec2& b) {
+    return std::hypot(a.u - b.u, a.v - b.v);
+}
+
+/// Null when the curve has no length.
+Handle(Geom2d_Curve) ToGeometry(const ProfileCurve& c) {
+    const std::size_t needed = c.kind == SketchCurveKind::Circle ? 1
+                               : c.kind == SketchCurveKind::Arc  ? 3
+                                                                 : 2;
+    if (c.points.size() < needed) {
+        return {};
+    }
+    const auto& p = c.points;
+    switch (c.kind) {
+    case SketchCurveKind::Line:
+        if (Distance(p[0], p[1]) < kMinSize) {
+            return {};
+        }
+        return new Geom2d_TrimmedCurve(
+            new Geom2d_Line(ToPoint(p[0]), gp_Dir2d(p[1].u - p[0].u, p[1].v - p[0].v)), 0.0,
+            Distance(p[0], p[1]));
+    case SketchCurveKind::Circle:
+        if (c.radius < kMinSize) {
+            return {};
+        }
+        return new Geom2d_Circle(gp_Ax22d(ToPoint(p[0]), gp_Dir2d(1.0, 0.0)), c.radius);
+    case SketchCurveKind::Arc: {
+        const double radius = Distance(p[0], p[1]);
+        if (radius < kMinSize || Distance(p[1], p[2]) < kMinSize) {
+            return {};
+        }
+        const auto angle = [&](const Vec2& at) { return std::atan2(at.v - p[0].v, at.u - p[0].u); };
+        const double start = angle(p[1]);
+        double end = angle(p[2]);
+        if (end <= start) {
+            end += 2.0 * std::numbers::pi;
+        }
+        const Handle(Geom2d_Circle) circle =
+            new Geom2d_Circle(gp_Ax22d(ToPoint(p[0]), gp_Dir2d(1.0, 0.0)), radius);
+        return new Geom2d_TrimmedCurve(circle, start, end);
+    }
+    case SketchCurveKind::Spline: {
+        std::vector<Vec2> distinct;
+        for (const auto& at : p) {
+            if (distinct.empty() || Distance(distinct.back(), at) > kMinSize) {
+                distinct.push_back(at);
+            }
+        }
+        const bool closed = distinct.size() > 3 && Distance(distinct.front(), distinct.back()) < kMinSize;
+        if (closed) {
+            distinct.pop_back();
+        }
+        if (distinct.size() < 2) {
+            return {};
+        }
+        const Handle(NCollection_HArray1<gp_Pnt2d>) through =
+            new NCollection_HArray1<gp_Pnt2d>(1, static_cast<int>(distinct.size()));
+        for (std::size_t i = 0; i < distinct.size(); ++i) {
+            through->SetValue(static_cast<int>(i) + 1, ToPoint(distinct[i]));
+        }
+        Geom2dAPI_Interpolate interpolate(through, closed, kMinSize);
+        interpolate.Perform();
+        if (!interpolate.IsDone()) {
+            return {};
+        }
+        return Handle(Geom2d_Curve)(interpolate.Curve());
+    }
+    }
+    return {};
+}
+
+/// Every edge that has a loose end, or that hangs on one, is left out: it cannot bound a face.
+TopoDS_Compound WithoutLooseEnds(const TopoDS_Shape& wires) {
+    ShapeMap edges;
+    TopExp::MapShapes(wires, TopAbs_EDGE, edges);
+    std::vector<bool> keep(static_cast<std::size_t>(edges.Extent()) + 1, true);
+    for (bool changed = true; changed;) {
+        changed = false;
+        NCollection_IndexedDataMap<TopoDS_Shape, int, TopTools_ShapeMapHasher> uses;
+        const auto endsOf = [&](int i) {
+            TopoDS_Vertex a;
+            TopoDS_Vertex b;
+            TopExp::Vertices(TopoDS::Edge(edges.FindKey(i)), a, b);
+            return std::pair(a, b);
+        };
+        for (int i = 1; i <= edges.Extent(); ++i) {
+            if (!keep[static_cast<std::size_t>(i)]) {
+                continue;
+            }
+            const auto [a, b] = endsOf(i);
+            for (const auto& vertex : {a, b}) {
+                if (int* count = uses.ChangeSeek(vertex)) {
+                    ++*count;
+                } else {
+                    uses.Add(vertex, 1);
+                }
+            }
+        }
+        for (int i = 1; i <= edges.Extent(); ++i) {
+            if (!keep[static_cast<std::size_t>(i)]) {
+                continue;
+            }
+            const auto [a, b] = endsOf(i);
+            if (uses.FindFromKey(a) < 2 || uses.FindFromKey(b) < 2) {
+                keep[static_cast<std::size_t>(i)] = false;
+                changed = true;
+            }
+        }
+    }
+    BRep_Builder builder;
+    TopoDS_Compound kept;
+    builder.MakeCompound(kept);
+    for (int i = 1; i <= edges.Extent(); ++i) {
+        if (keep[static_cast<std::size_t>(i)]) {
+            builder.Add(kept, edges.FindKey(i));
+        }
+    }
+    return kept;
+}
+
+/// A face with the outer loop of `face` and without its holes.
+TopoDS_Face Filled(const TopoDS_Face& face, const gp_Pln& plane) {
+    return BRepBuilderAPI_MakeFace(plane, BRepTools::OuterWire(face), true).Face();
+}
+
+/// True when `inner` lies within the outer loop of `outer`. The two must not overlap partly.
+bool Encloses(const TopoDS_Face& outer, const TopoDS_Face& inner, const gp_Pln& plane) {
+    const TopoDS_Face filled = Filled(outer, plane);
+    const BRepTopAdaptor_FClass2d classifier(filled, Precision::Confusion());
+    // A point on the loop of `inner` may touch `outer`, so ask at several places.
+    ShapeMap edges;
+    TopExp::MapShapes(BRepTools::OuterWire(inner), TopAbs_EDGE, edges);
+    for (int i = 1; i <= edges.Extent(); ++i) {
+        double first = 0.0;
+        double last = 0.0;
+        const auto curve = BRep_Tool::Curve(TopoDS::Edge(edges.FindKey(i)), first, last);
+        if (curve.IsNull()) {
+            continue;
+        }
+        for (const double t : {0.31, 0.5, 0.77}) {
+            double u = 0.0;
+            double v = 0.0;
+            ElSLib::Parameters(plane, curve->Value(first + t * (last - first)), u, v);
+            const auto state = classifier.Perform(gp_Pnt2d(u, v));
+            if (state != TopAbs_ON) {
+                return state == TopAbs_IN;
+            }
+        }
+    }
+    return false;
+}
+
+template <typename Action>
+Result<Shape> Guarded(const char* failure, const Action& action) {
+    try {
+        return action();
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(std::string(failure) + ": " +
+                                      (ex.what() ? ex.what() : "geometry kernel error"));
+    }
+}
+
+} // namespace
+
+std::vector<Vec2> IntersectCurves(const ProfileCurve& a, const ProfileCurve& b) {
+    std::vector<Vec2> out;
+    try {
+        const auto first = ToGeometry(a);
+        const auto second = ToGeometry(b);
+        if (first.IsNull() || second.IsNull()) {
+            return out;
+        }
+        const Geom2dAPI_InterCurveCurve crossing(first, second, 1.0e-7);
+        for (int i = 1; i <= crossing.NbPoints(); ++i) {
+            const gp_Pnt2d p = crossing.Point(i);
+            out.push_back({p.X(), p.Y()});
+        }
+    } catch (const Standard_Failure&) {
+        out.clear();
+    }
+    return out;
+}
+
+std::vector<Vec2> SampleCurve(const ProfileCurve& curve, int segments) {
+    if (curve.kind == SketchCurveKind::Line) {
+        return curve.points;
+    }
+    std::vector<Vec2> out;
+    try {
+        const auto geometry = ToGeometry(curve);
+        if (geometry.IsNull()) {
+            return curve.points;
+        }
+        const double first = geometry->FirstParameter();
+        const double step = (geometry->LastParameter() - first) / segments;
+        for (int i = 0; i <= segments; ++i) {
+            const gp_Pnt2d p = geometry->Value(first + step * i);
+            out.push_back({p.X(), p.Y()});
+        }
+    } catch (const Standard_Failure&) {
+        return curve.points;
+    }
+    return out;
+}
+
+Result<Shape> MakeProfileFaces(const std::vector<ProfileCurve>& curves, const Plane3& plane) {
+    return Guarded("The profile could not be built", [&]() -> Result<Shape> {
+        const gp_Pln surface(gp_Ax3(ToPoint(plane.origin), ToDirection(plane.normal), ToDirection(plane.xDir)));
+        BRep_Builder builder;
+        TopoDS_Compound edges;
+        builder.MakeCompound(edges);
+        for (const auto& curve : curves) {
+            const auto geometry = ToGeometry(curve);
+            if (!geometry.IsNull()) {
+                builder.Add(edges, BRepBuilderAPI_MakeEdge(GeomAPI::To3d(geometry, surface)).Edge());
+            }
+        }
+        const auto notClosed = [] {
+            return Result<Shape>::Failure(
+                "The sketch has no closed profile. Connect the ends of its lines");
+        };
+        TopoDS_Shape split;
+        if (BOPAlgo_Tools::EdgesToWires(edges, split) != 0) {
+            return notClosed();
+        }
+        TopoDS_Shape loops;
+        TopoDS_Shape regions;
+        if (BOPAlgo_Tools::EdgesToWires(WithoutLooseEnds(split), loops, true) != 0 ||
+            !BOPAlgo_Tools::WiresToFaces(loops, regions)) {
+            return notClosed();
+        }
+
+        ShapeMap faces;
+        TopExp::MapShapes(regions, TopAbs_FACE, faces);
+        std::vector<TopoDS_Face> filled;
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            const TopoDS_Face face = TopoDS::Face(faces.FindKey(i));
+            int around = 0;
+            for (int j = 1; j <= faces.Extent(); ++j) {
+                if (i != j && Encloses(TopoDS::Face(faces.FindKey(j)), face, surface)) {
+                    ++around;
+                }
+            }
+            if (around % 2 == 0) {
+                filled.push_back(face);
+            }
+        }
+        if (filled.empty()) {
+            return notClosed();
+        }
+        TopoDS_Compound result;
+        builder.MakeCompound(result);
+        for (const auto& face : filled) {
+            // The region may lie upside down. Turn it, so that all face the same way and join.
+            const bool flipped = [&] {
+                const Handle(Geom_Plane) found = Handle(Geom_Plane)::DownCast(BRep_Tool::Surface(face));
+                if (found.IsNull()) {
+                    return false;
+                }
+                gp_Dir normal = found->Pln().Axis().Direction();
+                if (face.Orientation() == TopAbs_REVERSED) {
+                    normal.Reverse();
+                }
+                return normal.Dot(surface.Axis().Direction()) < 0.0;
+            }();
+            builder.Add(result, flipped ? face.Reversed() : TopoDS_Shape(face));
+        }
+        ShapeUpgrade_UnifySameDomain unify(result, true, true, false);
+        unify.Build();
+        return Result<Shape>::Success(WrapShape(unify.Shape()));
+    });
+}
+
+Result<Shape> ExtrudeFaces(const Shape& faces, const Vec3& path) {
+    return Guarded("The profile could not be extruded", [&]() -> Result<Shape> {
+        const gp_Vec along(path.x, path.y, path.z);
+        if (along.Magnitude() < kMinSize) {
+            return Result<Shape>::Failure("The extrusion distance must be positive");
+        }
+        BRepPrimAPI_MakePrism prism(UnwrapShape(faces), along);
+        return UniteSolids({WrapShape(prism.Shape())});
+    });
+}
+
+Result<Shape> RevolveFaces(const Shape& faces, const Axis3& axis, double angleDegrees) {
+    return Guarded("The profile could not be revolved", [&]() -> Result<Shape> {
+        if (angleDegrees < 1.0e-3 || angleDegrees > 360.0 + 1.0e-9) {
+            return Result<Shape>::Failure("The angle must be between 0 and 360 degrees");
+        }
+        const gp_Ax1 around(ToPoint(axis.origin), ToDirection(axis.direction));
+
+        // Solids that cross their own axis overlap themselves, so the profile must keep to one side.
+        ShapeMap edges;
+        TopExp::MapShapes(UnwrapShape(faces), TopAbs_EDGE, edges);
+        ShapeMap parts;
+        TopExp::MapShapes(UnwrapShape(faces), TopAbs_FACE, parts);
+        if (parts.IsEmpty()) {
+            return Result<Shape>::Failure("There is no profile to revolve");
+        }
+        const Handle(Geom_Plane) base =
+            Handle(Geom_Plane)::DownCast(BRep_Tool::Surface(TopoDS::Face(parts.FindKey(1))));
+        if (base.IsNull()) {
+            return Result<Shape>::Failure("The profile is not flat");
+        }
+        const gp_Vec side = gp_Vec(base->Pln().Axis().Direction()).Crossed(gp_Vec(around.Direction()));
+        double low = 0.0;
+        double high = 0.0;
+        for (int i = 1; i <= edges.Extent(); ++i) {
+            double first = 0.0;
+            double last = 0.0;
+            const auto curve = BRep_Tool::Curve(TopoDS::Edge(edges.FindKey(i)), first, last);
+            for (int k = 0; !curve.IsNull() && k <= 64; ++k) {
+                const gp_Pnt at = curve->Value(first + (last - first) * k / 64.0);
+                const double distance = gp_Vec(around.Location(), at).Dot(side);
+                low = std::min(low, distance);
+                high = std::max(high, distance);
+            }
+        }
+        if (low < -1.0e-5 && high > 1.0e-5) {
+            return Result<Shape>::Failure(
+                "The axis runs through the profile. Keep the profile on one side of it");
+        }
+        BRepPrimAPI_MakeRevol revol(UnwrapShape(faces), around,
+                                    std::min(angleDegrees, 360.0) * std::numbers::pi / 180.0);
+        return UniteSolids({WrapShape(revol.Shape())});
+    });
+}
+
+} // namespace spark3d::kernel

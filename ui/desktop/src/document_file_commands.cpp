@@ -71,7 +71,7 @@ std::string AddImported(const io::AssemblyNode& node, document::DocumentState& s
 
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || activeMaterialName_ != savedMaterialName_ ||
-           activeAppearanceId_ != savedAppearanceId_;
+           activeAppearanceId_ != savedAppearanceId_ || SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
@@ -108,8 +108,8 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     if (!ConfirmDiscard()) {
         return false;
     }
-    if (inContextualSketch_) {
-        ExitContextualSketchTab();
+    if (inSketch_) {
+        ExitSketchMode();
     }
     session_.Reset();
     materialCombo_->setCurrentIndex(0);
@@ -123,10 +123,16 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
 }
 
 bool DesktopWorkspace::OnSave() {
+    if (!OnFinishSketch()) {
+        return false; // A file without the drawn changes would look saved.
+    }
     return documentPath_.isEmpty() ? OnSaveAs() : SaveTo(documentPath_);
 }
 
 bool DesktopWorkspace::OnSaveAs() {
+    if (!OnFinishSketch()) {
+        return false;
+    }
     const QString suggestion = documentPath_.isEmpty() ? documentName_ + QStringLiteral(".spark3d") : documentPath_;
     QFileDialog dialog(this, tr("Save Document"), suggestion, DocumentFilter());
     dialog.setAcceptMode(QFileDialog::AcceptSave);
@@ -186,8 +192,8 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         return false;
     }
 
-    if (inContextualSketch_) {
-        ExitContextualSketchTab();
+    if (inSketch_) {
+        ExitSketchMode();
     }
     const auto property = [&state](const char* name) {
         const auto it = state.value.properties.find(name);

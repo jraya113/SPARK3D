@@ -1,6 +1,11 @@
 add_library(spark3d_sketch STATIC
     src/sketch_solver.cpp
     src/parametric_sketch.cpp
+    src/sketch_editor.cpp
+    src/sketch_geometry.cpp
+    src/sketch_geometry.hpp
+    src/sketch_solve.cpp
+    src/sketch_solve.hpp
 )
 add_library(spark3d::sketch ALIAS spark3d_sketch)
 

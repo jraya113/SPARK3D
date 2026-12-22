@@ -1,0 +1,130 @@
+#pragma once
+
+#include "spark3d/document/sketch_data.hpp"
+#include "spark3d/sketch/parametric_sketch.hpp"
+#include "spark3d/sketch/sketch_solver.hpp"
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace spark3d::sketch {
+
+struct SketchSelection {
+    std::vector<int> points;
+    std::vector<int> curves;
+    std::vector<int> constraints;
+
+    [[nodiscard]] bool Empty() const { return points.empty() && curves.empty() && constraints.empty(); }
+};
+
+/// Empty when an edit worked, otherwise the reason why the sketch was left as it was.
+using EditError = std::string;
+
+/// Moves geometry: first turned and scaled around `center`, then shifted.
+struct SketchTransform {
+    kernel::Vec2 shift{};
+    kernel::Vec2 center{};
+    double angleDegrees = 0.0;
+    double scale = 1.0;
+};
+
+/// Draws and changes a 2D sketch. Every change is solved at once, so the geometry always meets
+/// its constraints, and a change that has no solution is refused. Zero Qt dependencies.
+class SketchEditor {
+public:
+    SketchEditor() = default;
+    explicit SketchEditor(document::SketchData sketch);
+
+    [[nodiscard]] const document::SketchData& Data() const { return data_; }
+    [[nodiscard]] const SolveResult& Status() const { return status_; }
+
+    /// Runs several edits as one undo step. When one returns an error, all are taken back.
+    EditError Edit(const std::function<EditError()>& edits);
+    [[nodiscard]] bool CanUndo() const { return !undo_.empty(); }
+    [[nodiscard]] bool CanRedo() const { return !redo_.empty(); }
+    void Undo();
+    void Redo();
+
+    // --- Drawing. These return the new ID and must run inside Edit. ---
+    int AddPoint(const kernel::Vec2& at);
+    int AddLine(int start, int end, bool construction = false);
+    int AddCircle(int center, double radius, bool construction = false);
+    /// Counter-clockwise from start to end.
+    int AddArc(int center, int start, int end, bool construction = false);
+    int AddSpline(const std::vector<int>& through, bool construction = false);
+
+    /// Adds an edge of the model, or moves the copy that is already there to where the edge is now.
+    EditError Project(const ProjectedEdge2D& edge);
+
+    // --- Constraints ---
+    EditError Constrain(document::SketchConstraint constraint);
+    /// Adds the constraint if it fits and says something new. For relations found while drawing.
+    bool TryConstrain(document::SketchConstraint constraint);
+    /// Builds the constraint that `kind` makes of the selection. The error says what to select.
+    EditError ConstrainSelection(document::SketchConstraintKind kind, const SketchSelection& selection);
+
+    struct Dimension {
+        document::SketchConstraint constraint; // With the present size as its value
+        std::string label;
+    };
+    /// What a dimension of this selection measures. Empty when the selection does not fit one.
+    [[nodiscard]] std::optional<Dimension> DimensionOf(const SketchSelection& selection) const;
+    EditError SetDimension(int constraintId, double value);
+
+    // --- Changes ---
+    /// Moves a point as far as the constraints allow. Repeated moves join into one undo step until
+    /// EndMove.
+    EditError MovePoint(int point, const kernel::Vec2& to);
+    void EndMove() { moving_ = false; }
+    EditError Remove(const SketchSelection& selection);
+    EditError ToggleConstruction(const std::vector<int>& curves);
+    /// Removes the piece of a line, circle or arc at `at`, up to the curves that cross it.
+    EditError Trim(int curve, const kernel::Vec2& at);
+    /// Lengthens the end nearest to `at` up to the next curve.
+    EditError Extend(int curve, const kernel::Vec2& at);
+    EditError Split(int curve, const kernel::Vec2& at);
+    /// Adds a copy at a distance: outwards for closed shapes, to the left for open ones. A single
+    /// curve stands for the whole chain it belongs to.
+    EditError Offset(const std::vector<int>& curves, double distance);
+    EditError Transform(const SketchSelection& selection, const SketchTransform& transform, bool copy);
+    EditError PatternRectangular(const SketchSelection& selection, int columns, int rows,
+                                 double spacingU, double spacingV);
+    EditError PatternCircular(const SketchSelection& selection, const kernel::Vec2& center, int count,
+                              double totalAngleDegrees);
+    /// Adds a mirrored copy that stays symmetric. The last selected line is the mirror line.
+    EditError Mirror(const SketchSelection& selection);
+
+private:
+    struct Chain {
+        std::vector<int> curves;
+        std::vector<bool> reversed;
+        bool closed = false;
+    };
+
+    document::SketchPoint& PointRef(int id);
+    document::SketchCurve& CurveRef(int id);
+    int AddCurve(document::SketchCurve curve);
+    [[nodiscard]] kernel::ProfileCurve Geometry(int curve) const;
+    [[nodiscard]] bool IsUsed(int point) const;
+    [[nodiscard]] std::vector<int> CurvesAt(int point) const;
+    [[nodiscard]] std::vector<int> PointsOf(const SketchSelection& selection) const;
+    /// Where other curves cross this one, as parameters between 0 and 1 with the crossing curve.
+    [[nodiscard]] std::vector<std::pair<double, int>> Crossings(const kernel::ProfileCurve& curve,
+                                                                int except) const;
+    [[nodiscard]] std::optional<Chain> ChainOf(const std::vector<int>& curves) const;
+    /// Drops constraints that name something which is gone, and points that nothing uses any more.
+    void DropDangling(const std::vector<int>& maybeUnused);
+    EditError Copy(const SketchSelection& selection, const SketchTransform& transform);
+    int NewPointOn(const kernel::Vec2& at, int curve);
+
+    document::SketchData data_;
+    SolveResult status_;
+    std::vector<document::SketchData> undo_;
+    std::vector<document::SketchData> redo_;
+    int depth_ = 0;
+    bool moving_ = false;
+};
+
+} // namespace spark3d::sketch

@@ -71,12 +71,39 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::StitchSurfaces, "StitchSurfaces"},
     NamedValue{FeatureType::ThickenFace, "ThickenFace"},
     NamedValue{FeatureType::ImportedBody, "ImportedBody"},
+    NamedValue{FeatureType::Sketch, "Sketch"},
+    NamedValue{FeatureType::ExtrudeSketch, "ExtrudeSketch"},
+    NamedValue{FeatureType::RevolveSketch, "RevolveSketch"},
 };
 
 constexpr std::array kBooleanOps{
     NamedValue{kernel::BooleanOp::Fuse, "Fuse"},
     NamedValue{kernel::BooleanOp::Cut, "Cut"},
     NamedValue{kernel::BooleanOp::Common, "Common"},
+};
+
+constexpr std::array kCurveKinds{
+    NamedValue{kernel::SketchCurveKind::Line, "Line"},
+    NamedValue{kernel::SketchCurveKind::Circle, "Circle"},
+    NamedValue{kernel::SketchCurveKind::Arc, "Arc"},
+    NamedValue{kernel::SketchCurveKind::Spline, "Spline"},
+};
+
+constexpr std::array kConstraintKinds{
+    NamedValue{SketchConstraintKind::Coincident, "Coincident"},
+    NamedValue{SketchConstraintKind::PointOnCurve, "PointOnCurve"},
+    NamedValue{SketchConstraintKind::Horizontal, "Horizontal"},
+    NamedValue{SketchConstraintKind::Vertical, "Vertical"},
+    NamedValue{SketchConstraintKind::Parallel, "Parallel"},
+    NamedValue{SketchConstraintKind::Perpendicular, "Perpendicular"},
+    NamedValue{SketchConstraintKind::Tangent, "Tangent"},
+    NamedValue{SketchConstraintKind::Concentric, "Concentric"},
+    NamedValue{SketchConstraintKind::Equal, "Equal"},
+    NamedValue{SketchConstraintKind::Symmetric, "Symmetric"},
+    NamedValue{SketchConstraintKind::Distance, "Distance"},
+    NamedValue{SketchConstraintKind::PointLineDistance, "PointLineDistance"},
+    NamedValue{SketchConstraintKind::Angle, "Angle"},
+    NamedValue{SketchConstraintKind::Diameter, "Diameter"},
 };
 
 template <typename Table, typename Enum>
@@ -96,7 +123,7 @@ auto ValueOf(const Table& table, const std::string& name) {
             return entry.value;
         }
     }
-    throw std::runtime_error("unknown feature kind \"" + name + "\"");
+    throw std::runtime_error("unknown kind \"" + name + "\"");
 }
 
 double Finite(double value) {
@@ -112,6 +139,61 @@ json ToJson(const kernel::Vec3& v) {
 
 kernel::Vec3 Vec3From(const json& j) {
     return {j.at(0).get<double>(), j.at(1).get<double>(), j.at(2).get<double>()};
+}
+
+json ToJson(const SketchData& sketch) {
+    json j;
+    j["nextId"] = sketch.nextId;
+    j["points"] = json::array();
+    for (const auto& p : sketch.points) {
+        j["points"].push_back(
+            {{"id", p.id}, {"at", json::array({Finite(p.at.u), Finite(p.at.v)})}, {"fixed", p.fixed}});
+    }
+    j["curves"] = json::array();
+    for (const auto& c : sketch.curves) {
+        j["curves"].push_back({{"id", c.id},
+                               {"kind", NameOf(kCurveKinds, c.kind)},
+                               {"points", c.points},
+                               {"radius", Finite(c.radius)},
+                               {"construction", c.construction},
+                               {"fixed", c.fixed},
+                               {"sourceBody", c.sourceBodyId},
+                               {"sourceEdge", c.sourceEdgeId}});
+    }
+    j["constraints"] = json::array();
+    for (const auto& c : sketch.constraints) {
+        j["constraints"].push_back({{"id", c.id},
+                                    {"kind", NameOf(kConstraintKinds, c.kind)},
+                                    {"points", c.points},
+                                    {"curves", c.curves},
+                                    {"value", Finite(c.value)},
+                                    {"flipped", c.flipped}});
+    }
+    return j;
+}
+
+SketchData SketchFrom(const json& j) {
+    SketchData sketch;
+    sketch.nextId = j.at("nextId").get<int>();
+    for (const auto& p : j.at("points")) {
+        sketch.points.push_back({p.at("id").get<int>(),
+                                 {p.at("at").at(0).get<double>(), p.at("at").at(1).get<double>()},
+                                 p.at("fixed").get<bool>()});
+    }
+    for (const auto& c : j.at("curves")) {
+        sketch.curves.push_back({c.at("id").get<int>(), ValueOf(kCurveKinds, c.at("kind").get<std::string>()),
+                                 c.at("points").get<std::vector<int>>(), c.at("radius").get<double>(),
+                                 c.at("construction").get<bool>(), c.at("fixed").get<bool>(),
+                                 c.at("sourceBody").get<std::string>(), c.at("sourceEdge").get<std::string>()});
+    }
+    for (const auto& c : j.at("constraints")) {
+        sketch.constraints.push_back({c.at("id").get<int>(),
+                                      ValueOf(kConstraintKinds, c.at("kind").get<std::string>()),
+                                      c.at("points").get<std::vector<int>>(),
+                                      c.at("curves").get<std::vector<int>>(), c.at("value").get<double>(),
+                                      c.at("flipped").get<bool>()});
+    }
+    return sketch;
 }
 
 json ToJson(const FeatureNode& f) {
@@ -146,6 +228,9 @@ json ToJson(const FeatureNode& f) {
     if (f.importedBrep) {
         j["brep"] = *f.importedBrep;
     }
+    if (f.sketch) {
+        j["sketch"] = ToJson(*f.sketch);
+    }
     return j;
 }
 
@@ -175,6 +260,9 @@ FeatureNode FeatureFrom(const json& j) {
     f.suppressed = j.at("suppressed").get<bool>();
     if (const auto brep = j.find("brep"); brep != j.end()) {
         f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
+    }
+    if (const auto sketch = j.find("sketch"); sketch != j.end()) {
+        f.sketch = std::make_shared<const SketchData>(SketchFrom(*sketch));
     }
     return f;
 }

@@ -113,6 +113,17 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
 
 void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     const std::string id = commandId.toStdString();
+    if (inSketch_) {
+        if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
+        if (id == "view.fit_all") { FitSketch(); return; }
+        if (id == "sketch.finish") { OnFinishSketch(); return; }
+        if (id == "sketch.cancel") { OnCancelSketch(); return; }
+        if (RunSketchCommand(id)) { return; }
+        if (id.starts_with("model.") || id.starts_with("asm.") || id.starts_with("view.") || id == "sketch.on_face") {
+            Refuse(tr("Finish the sketch first."));
+            return;
+        }
+    }
     if (id == "file.new") { OnNewPart(); }
     else if (id == "file.open") { OnOpen(); }
     else if (id == "file.save") { OnSave(); }
@@ -121,7 +132,8 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     else if (id == "ui.toggle_mode") { emit ModeSwitchRequested(); }
     else if (id == "view.fit_all" && viewport_) { viewport_->FitAll(); }
     else if (id == "view.iso" && viewport_) { viewport_->SetStandardView(viewport::StandardView::Isometric); }
-    else if (id == "model.extrude" || id == "model.offset_face") { OnPushPullSelected(); }
+    else if (id == "model.extrude") { OnExtrude(); }
+    else if (id == "model.offset_face") { OnPushPullSelected(); }
     else if (id == "model.revolve") { OnRevolve(); }
     else if (id == "model.shell") { OnShellSelected(); }
     else if (id == "model.hole") { OnHoleWizard(); }
@@ -132,8 +144,7 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     else if (id == "asm.joint") { OnJoint(); }
     else if (id == "asm.align") { OnConstrain(); }
     else if (id == "sketch.on_face") { OnStartFaceSketch(); }
-    else if (id == "sketch.project") { OnProjectGeometry(); }
-    else if (id == "sketch.finish") { ExitContextualSketchTab(); }
+    else if (id.starts_with("sketch.")) { Refuse(tr("Start a sketch first.")); }
     else {
         Refuse(tr("This command is not available yet."));
     }
@@ -150,11 +161,18 @@ void DesktopWorkspace::BuildShortcuts() {
         action->setShortcut(QKeySequence(QString::fromStdString(command.shortcut)));
         // The tablet workspace is in the same window, so stay silent while it is shown.
         action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-        connect(action, &QAction::triggered, this, [this, id]() { ExecuteRegistryCommand(id); });
+        if (command.id == "sketch.finish") {
+            connect(action, &QAction::triggered, this, &DesktopWorkspace::OnSketchEscape);
+        } else {
+            connect(action, &QAction::triggered, this, [this, id]() { ExecuteRegistryCommand(id); });
+        }
         addAction(action);
         if (command.sketchOnly) {
             action->setEnabled(false);
             sketchShortcuts_.push_back(action);
+        } else if (command.id.starts_with("model.") || command.id.starts_with("asm.") ||
+                   command.id == "view.iso" || command.id == "sketch.on_face") {
+            modelShortcuts_.push_back(action); // Delete, for one, belongs to the sketch while one is open.
         }
     }
 }
@@ -172,16 +190,16 @@ void DesktopWorkspace::OnNewAssembly() {
 }
 
 void DesktopWorkspace::OnNewDrawing() {
-    if (inContextualSketch_) {
-        ExitContextualSketchTab();
+    if (!OnFinishSketch()) {
+        return;
     }
     SelectRibbonTabByName(tr("Drawing"));
     emit StatusMessage(tr("Drawings show the current model."));
 }
 
 void DesktopWorkspace::OnNewPresentation() {
-    if (inContextualSketch_) {
-        ExitContextualSketchTab();
+    if (!OnFinishSketch()) {
+        return;
     }
     SelectRibbonTabByName(tr("Presentation"));
     emit StatusMessage(tr("Presentations show the current model."));

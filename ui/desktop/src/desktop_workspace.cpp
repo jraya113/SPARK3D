@@ -31,6 +31,7 @@ constexpr int kRoleKind = Qt::UserRole;
 constexpr int kRoleBodyId = Qt::UserRole + 1;
 constexpr int kRoleSubId = Qt::UserRole + 2;
 constexpr int kRoleOcctIdx = Qt::UserRole + 3;
+constexpr int kRoleSketchId = Qt::UserRole + 4;
 
 } // namespace
 
@@ -162,7 +163,7 @@ void DesktopWorkspace::BuildModelBrowser() {
     connect(modelBrowser_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         QMenu ctx(modelBrowser_);
         ctx.addAction(tr("Start 2D Sketch"), this, &DesktopWorkspace::OnStartFaceSketch);
-        ctx.addAction(tr("Extrude / Offset Face"), this, &DesktopWorkspace::OnPushPullSelected);
+        ctx.addAction(tr("Extrude / Offset Face"), this, &DesktopWorkspace::OnExtrude);
         ctx.addAction(tr("Shell..."), this, &DesktopWorkspace::OnShellSelected);
         ctx.addAction(tr("Fillet Edge"), this, &DesktopWorkspace::OnFilletSelected);
         ctx.addAction(tr("Chamfer Edge"), this, &DesktopWorkspace::OnChamferSelected);
@@ -177,6 +178,12 @@ void DesktopWorkspace::BuildModelBrowser() {
     });
     connect(modelBrowser_, &QTreeWidget::itemClicked,
             this, &DesktopWorkspace::OnBrowserItemClicked);
+    connect(modelBrowser_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
+        if (const QString sketch = item->data(0, kRoleSketchId).toString(); !sketch.isEmpty()) {
+            EditSketch(sketch.toStdString());
+        }
+    });
+    modelControls_.push_back(browserTabs);
     browserTabs->addTab(modelBrowser_, tr("Model"));
 
     // iLogic browser tab matching Inventor 2020/2024 (Thalmet / Klietsch GmbH)
@@ -249,6 +256,8 @@ void DesktopWorkspace::BuildPropertyPanel() {
     layout->addRow(tr("Chamfer Dist:"), chamferSpin_);
     layout->addRow(applyChamfer);
     layout->addRow(errorLabel_);
+    modelControls_.insert(modelControls_.end(),
+                          {offsetSpin_, applyPushPull, filletSpin_, applyFillet, chamferSpin_, applyChamfer});
 
     dock->setWidget(panel);
     addDockWidget(Qt::RightDockWidgetArea, dock);
@@ -261,6 +270,7 @@ void DesktopWorkspace::ApplyInventorStyle() {
         QDoubleSpinBox { color: #0f172a; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 3px; padding: 2px 4px; }
         QPushButton { color: #0f172a; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 4px 10px; }
         QPushButton:hover { background: #dbeafe; border-color: #2563eb; }
+        QPushButton:disabled, QDoubleSpinBox:disabled { color: #94a3b8; background: #f1f5f9; }
         QToolBar#InventorQAT {
             background: #f3f4f6;
             border-bottom: 1px solid #d1d5db;
@@ -307,6 +317,9 @@ void DesktopWorkspace::ApplyInventorStyle() {
             border-left: 1px solid #c5cdd8;
             border-right: 1px solid #c5cdd8;
         }
+        QTabWidget#InventorRibbon QTabBar::tab:disabled { color: #94a3b8; }
+        QTabWidget#InventorRibbon QToolButton:disabled { color: #94a3b8; }
+        QTabWidget#InventorRibbon QToolButton:checked { background: #dbeafe; border-color: #2563eb; }
         QTabWidget#InventorRibbon QToolButton {
             background: transparent;
             border: 1px solid transparent;
@@ -347,6 +360,7 @@ void DesktopWorkspace::ApplyInventorStyle() {
         }
         QTreeWidget::item { color: #0f172a; padding: 2px 0; }
         QTreeWidget::item:selected { background: #dbeafe; color: #0f172a; }
+        QTreeWidget:disabled, QTreeWidget::item:disabled { color: #94a3b8; }
     )"));
 }
 
@@ -359,7 +373,7 @@ bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
             if (sel.kind == viewport::SelectionKind::Face) ctx = shell::SelectionContext::PlanarFace;
             else if (sel.kind == viewport::SelectionKind::Edge) ctx = shell::SelectionContext::Edge;
             else if (sel.kind == viewport::SelectionKind::Body) ctx = shell::SelectionContext::SolidBody;
-            const auto wb = inContextualSketch_ ? shell::WorkbenchContext::ActiveSketch
+            const auto wb = inSketch_ ? shell::WorkbenchContext::ActiveSketch
                                                 : shell::WorkbenchContext::Part;
             markingMenu_->ShowAt(me->globalPosition().toPoint(), ctx, wb);
             return true;
@@ -376,7 +390,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_->setParent(viewportHost_);
     viewportLayout_->addWidget(viewport_);
     viewport_->installEventFilter(this);
-    viewport_->show();
+    viewport_->setVisible(!inSketch_);
     viewCube_->raise();
     PositionViewCube();
 
@@ -445,7 +459,12 @@ void DesktopWorkspace::RefreshFromDocument() {
 
     auto* featRoot = new QTreeWidgetItem(modelBrowser_, {tr("Feature History")});
     for (const auto& f : session_.ListFeatures()) {
-        new QTreeWidgetItem(featRoot, {QString::fromStdString(f.id + " (" + f.name + ")")});
+        auto* item = new QTreeWidgetItem(featRoot, {QString::fromStdString(f.id + " (" + f.name + ")")});
+        if (f.type == document::FeatureType::Sketch) {
+            item->setIcon(0, MakeCadIcon(QStringLiteral("sketch"), 16));
+            item->setData(0, kRoleSketchId, QString::fromStdString(f.id));
+            item->setToolTip(0, tr("Double-click to edit the sketch"));
+        }
     }
 
     bodiesRoot->setExpanded(true);

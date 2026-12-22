@@ -1,301 +1,148 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "ribbon_builder.hpp"
-#include "spark3d/ui/desktop/cad_icons.hpp"
 
 #include <QAction>
-#include <QHBoxLayout>
 #include <QLabel>
-#include <QPushButton>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QToolButton>
-#include <QVBoxLayout>
 
 namespace spark3d::ui::desktop {
 
-namespace {
-
-/// Drawing and constraint tools stay disabled until a sketch can hold their result.
-void DisableUnfinishedTool(QToolButton* button) {
-    button->setEnabled(false);
-    button->setToolTip(QObject::tr("This sketch tool is not available yet."));
-}
-
-} // namespace
-
 void DesktopWorkspace::BuildSketchTab() {
-    auto makeCompactCol = [&](const std::vector<std::pair<QString, QString>>& items) -> QWidget* {
-        auto* col = new QWidget(this);
-        auto* v = new QVBoxLayout(col);
-        v->setContentsMargins(1, 0, 1, 0);
-        v->setSpacing(1);
-        for (const auto& [text, iconName] : items) {
-            auto* b = new QToolButton(col);
-            b->setText(text);
-            b->setIcon(MakeCadIcon(iconName, 15));
-            b->setIconSize(QSize(15, 15));
-            b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-            b->setAutoRaise(true);
-            DisableUnfinishedTool(b);
-            v->addWidget(b);
+    struct Tool {
+        const char* command;
+        QString text;
+        const char* icon;
+        QString tip;
+    };
+    // Every button is named after its command and is switched on by EnterSketchMode.
+    const auto item = [this](const Tool& tool) {
+        const QString command = QString::fromLatin1(tool.command);
+        return RibbonItem{command, tool.text, QString::fromLatin1(tool.icon),
+                          [this, command]() { ExecuteRegistryCommand(command); }};
+    };
+    const auto prepare = [this](QToolButton* button, const Tool& tool) {
+        button->setProperty("command", QString::fromLatin1(tool.command));
+        button->setToolTip(tool.tip);
+        button->setCheckable(true);
+        button->setEnabled(false);
+        sketchButtons_.push_back(button);
+    };
+    const auto large = [&](const Tool& tool) -> QWidget* {
+        auto* button = MakeLargeButton(this, item(tool));
+        prepare(button, tool);
+        return button;
+    };
+    const auto small = [&](const std::vector<Tool>& tools) {
+        std::vector<RibbonItem> items;
+        for (const auto& tool : tools) {
+            items.push_back(item(tool));
         }
-        return col;
+        auto* column = MakeSmallButtons(this, items);
+        for (const auto& tool : tools) {
+            prepare(column->findChild<QToolButton*>(QString::fromLatin1(tool.command)), tool);
+        }
+        return column;
     };
 
-    // Sketch tab — full Inventor 2D Sketch grouped panels
-    auto* btnSketchPlane = MakeLargeButton(this, tr("Start 2D\nSketch"), QStringLiteral("sketch"));
-    auto* btnLine = MakeLargeButton(this, tr("Line"), QStringLiteral("line"));
-    auto* btnCircle = MakeLargeButton(this, tr("Circle"), QStringLiteral("circle"));
-    auto* btnArc = MakeLargeButton(this, tr("Arc"), QStringLiteral("arc"));
-    auto* btnRect = MakeLargeButton(this, tr("Rect"), QStringLiteral("rect"));
-    auto* btnSpline = MakeLargeButton(this, tr("Spline"), QStringLiteral("spline"));
-    auto* btnProjectGeom = MakeLargeButton(this, tr("Project\nGeom"), QStringLiteral("axis"));
-    auto* btnDim = MakeLargeButton(this, tr("Dimension"), QStringLiteral("dimension"));
-    auto* btnConstruction = MakeLargeButton(this, tr("Construct"), QStringLiteral("plane"));
-    btnConstruction->setCheckable(true);
-    for (auto* button : {btnLine, btnCircle, btnArc, btnRect, btnSpline, btnDim, btnConstruction}) {
-        DisableUnfinishedTool(button);
-    }
+    auto* start = MakeLargeButton(this, {QStringLiteral("sketchTabStartButton"), tr("Start 2D\nSketch"),
+                                         QStringLiteral("sketch"), [this]() { OnStartFaceSketch(); }});
+    modelControls_.push_back(start);
 
-    connect(btnSketchPlane, &QToolButton::clicked, this, &DesktopWorkspace::OnStartFaceSketch);
-    connect(btnProjectGeom, &QToolButton::clicked, this, &DesktopWorkspace::OnProjectGeometry);
-
-    ribbon_->addTab(
-        MakeRibbonTab(ribbon_, {
-            {tr("Create"), {btnSketchPlane, btnLine, btnCircle, btnArc, btnRect, btnSpline, btnProjectGeom}},
-            {tr("Modify"), {makeCompactCol({{tr("Trim"), QStringLiteral("trim")},
-                                            {tr("Extend"), QStringLiteral("axis")},
-                                            {tr("Offset"), QStringLiteral("shell")}}),
-                            makeCompactCol({{tr("Move"), QStringLiteral("extrude")},
-                                            {tr("Copy"), QStringLiteral("box")},
-                                            {tr("Rotate"), QStringLiteral("revolve")}})}},
-            {tr("Pattern"), {makeCompactCol({{tr("Rectangular"), QStringLiteral("box")},
-                                             {tr("Circular"), QStringLiteral("circle")},
-                                             {tr("Mirror"), QStringLiteral("mirror")}})}},
-            {tr("Constrain"), {btnDim,
-                               makeCompactCol({{tr("Coincident"), QStringLiteral("sketch")},
-                                               {tr("Parallel"), QStringLiteral("line")},
-                                               {tr("Perpendicular"), QStringLiteral("plane")}}),
-                               makeCompactCol({{tr("Tangent"), QStringLiteral("circle")},
-                                               {tr("Horizontal"), QStringLiteral("axis")},
-                                               {tr("Vertical"), QStringLiteral("axis")}})}},
-            {tr("Format"), {btnConstruction}},
-        }),
+    const QString onSelection = tr("Select what this applies to first, then click here.");
+    sketchTabIndex_ = ribbon_->addTab(
+        MakeRibbonTab(
+            ribbon_,
+            {{tr("Sketch"), {start}},
+             {tr("Create"),
+              {large({"sketch.line", tr("Line"), "line", tr("Click the start, then every next corner (L)")}),
+               large({"sketch.circle", tr("Circle"), "circle", tr("Click the center, then the edge (C)")}),
+               large({"sketch.arc", tr("Arc"), "arc", tr("Click the center, the start and the end")}),
+               large({"sketch.rect", tr("Rect"), "rect", tr("Click two opposite corners (Shift+R)")}),
+               large({"sketch.spline", tr("Spline"), "spline", tr("Click points, and double-click the last one")}),
+               large({"sketch.project", tr("Project\nGeom"), "axis", tr("Click edges of the model to use them (P)")})}},
+             {tr("Modify"),
+              {small({{"sketch.trim", tr("Trim"), "trim", tr("Click the piece to remove")},
+                      {"sketch.extend", tr("Extend"), "axis", tr("Click near the end to lengthen")},
+                      {"sketch.split", tr("Split"), "trim", tr("Click where to split")}}),
+               small({{"sketch.move", tr("Move / Copy"), "extrude", onSelection},
+                      {"sketch.rotate", tr("Rotate / Scale"), "revolve", onSelection},
+                      {"sketch.offset", tr("Offset"), "shell", onSelection}})}},
+             {tr("Pattern"),
+              {small({{"sketch.pattern_rect", tr("Rectangular"), "box", onSelection},
+                      {"sketch.pattern_circ", tr("Circular"), "circle", onSelection},
+                      {"sketch.mirror", tr("Mirror"), "mirror",
+                       tr("Select what to mirror, and the mirror line last")}})}},
+             {tr("Constrain"),
+              {large({"sketch.dimension", tr("Dimension"), "dimension", tr("Sets the size of the selection (D)")}),
+               small({{"sketch.coincident", tr("Coincident"), "sketch", onSelection},
+                      {"sketch.parallel", tr("Parallel"), "line", onSelection},
+                      {"sketch.perp", tr("Perpendicular"), "plane", onSelection}}),
+               small({{"sketch.tangent", tr("Tangent"), "circle", onSelection},
+                      {"sketch.concentric", tr("Concentric"), "circle", onSelection},
+                      {"sketch.equal", tr("Equal"), "dimension", onSelection}}),
+               small({{"sketch.horiz", tr("Horizontal"), "axis", onSelection},
+                      {"sketch.vert", tr("Vertical"), "axis", onSelection},
+                      {"sketch.symmetric", tr("Symmetric"), "mirror", tr("Select two points and the line between them")}})}},
+             {tr("Format"),
+              {large({"sketch.construction", tr("Construct"), "plane",
+                      tr("Turns the selection into construction lines, or draws new ones that way")})}},
+             {tr("Exit"),
+              {large({"sketch.finish", tr("Finish\nSketch"), "sketch", tr("Keeps the sketch and returns to the model (Esc)")}),
+               large({"sketch.cancel", tr("Cancel\nSketch"), "delete", tr("Closes the sketch without its changes")})}}}),
         tr("Sketch"));
-
 }
 
-void DesktopWorkspace::EnterContextualSketchTab() {
-    if (!ribbon_ || contextualSketchTab_) {
-        return;
+void DesktopWorkspace::EnterSketchMode() {
+    inSketch_ = true;
+    for (int i = 0; i < ribbon_->count(); ++i) {
+        ribbon_->setTabEnabled(i, i == sketchTabIndex_);
     }
-    inContextualSketch_ = true;
+    ribbon_->setCurrentIndex(sketchTabIndex_);
+    ribbon_->tabBar()->setTabTextColor(sketchTabIndex_, QColor(QStringLiteral("#1e7e34")));
     for (auto* action : sketchShortcuts_) {
         action->setEnabled(true);
     }
-    auto* tab = new QWidget(ribbon_);
-    auto* layout = new QHBoxLayout(tab);
-    layout->setContentsMargins(6, 2, 8, 2);
-    layout->setSpacing(4);
-
-    auto makeSketchLarge = [&](const QString& text, const QString& icon, const QString& cmdId) {
-        auto* b = new QToolButton(tab);
-        b->setText(text);
-        b->setIcon(MakeCadIcon(icon, 24, QColor(QStringLiteral("#1e7e34"))));
-        b->setIconSize(QSize(24, 24));
-        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
-        b->setMinimumSize(54, 54);
-        b->setAutoRaise(true);
-        if (cmdId == QLatin1String("sketch.project")) {
-            connect(b, &QToolButton::clicked, this, &DesktopWorkspace::OnProjectGeometry);
-        } else {
-            DisableUnfinishedTool(b);
-        }
-        return b;
-    };
-    auto makeSmallCol = [&](const std::vector<std::tuple<QString, QString, QString>>& items) {
-        auto* w = new QWidget(tab);
-        auto* v = new QVBoxLayout(w);
-        v->setContentsMargins(2, 1, 2, 1);
-        v->setSpacing(1);
-        for (const auto& [txt, ic, cmdId] : items) {
-            auto* b = new QToolButton(w);
-            b->setText(txt);
-            b->setIcon(MakeCadIcon(ic, 14, QColor(QStringLiteral("#1e7e34"))));
-            b->setIconSize(QSize(14, 14));
-            b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-            b->setAutoRaise(true);
-            b->setObjectName(cmdId);
-            DisableUnfinishedTool(b);
-            v->addWidget(b);
-        }
-        return w;
-    };
-    auto addGroup = [&](const QString& caption, QWidget* content) {
-        auto* g = new QWidget(tab);
-        auto* gv = new QVBoxLayout(g);
-        gv->setContentsMargins(4, 1, 4, 1);
-        gv->setSpacing(1);
-        gv->addWidget(content);
-        auto* lbl = new QLabel(caption, g);
-        lbl->setAlignment(Qt::AlignCenter);
-        lbl->setStyleSheet(QStringLiteral("color: #64748b; font-size: 9px;"));
-        gv->addWidget(lbl);
-        layout->addWidget(g);
-        auto* sep = new QFrame(tab);
-        sep->setFrameShape(QFrame::VLine);
-        sep->setStyleSheet(QStringLiteral("color: #cbd5e1;"));
-        layout->addWidget(sep);
-    };
-
-    // Create panel
-    auto* createRow = new QWidget(tab);
-    auto* cr = new QHBoxLayout(createRow);
-    cr->setContentsMargins(0, 0, 0, 0);
-    cr->setSpacing(2);
-    cr->addWidget(makeSketchLarge(tr("Line"), QStringLiteral("line"), QStringLiteral("sketch.line")));
-    cr->addWidget(makeSketchLarge(tr("Circle"), QStringLiteral("circle"), QStringLiteral("sketch.circle")));
-    cr->addWidget(makeSketchLarge(tr("Arc"), QStringLiteral("arc"), QStringLiteral("sketch.arc")));
-    cr->addWidget(makeSketchLarge(tr("Rect"), QStringLiteral("rect"), QStringLiteral("sketch.rect")));
-    cr->addWidget(makeSketchLarge(tr("Spline"), QStringLiteral("spline"), QStringLiteral("sketch.spline")));
-    cr->addWidget(makeSketchLarge(tr("Project\nGeom"), QStringLiteral("axis"), QStringLiteral("sketch.project")));
-    addGroup(tr("Create"), createRow);
-
-    // Modify panel
-    addGroup(tr("Modify"), makeSmallCol({
-        {tr("Trim"), QStringLiteral("trim"), QStringLiteral("sketch.trim")},
-        {tr("Extend"), QStringLiteral("axis"), QStringLiteral("sketch.extend")},
-        {tr("Offset"), QStringLiteral("shell"), QStringLiteral("sketch.offset")},
-    }));
-    addGroup(tr("Transform"), makeSmallCol({
-        {tr("Move / Copy"), QStringLiteral("extrude"), QStringLiteral("sketch.move")},
-        {tr("Rotate / Scale"), QStringLiteral("revolve"), QStringLiteral("sketch.rotate")},
-        {tr("Split / Stretch"), QStringLiteral("trim"), QStringLiteral("sketch.split")},
-    }));
-
-    // Pattern panel
-    addGroup(tr("Pattern"), makeSmallCol({
-        {tr("Rectangular"), QStringLiteral("box"), QStringLiteral("sketch.pattern_rect")},
-        {tr("Circular"), QStringLiteral("circle"), QStringLiteral("sketch.pattern_circ")},
-        {tr("Mirror"), QStringLiteral("mirror"), QStringLiteral("sketch.mirror")},
-    }));
-
-    // Constrain panel
-    auto* conRow = new QWidget(tab);
-    auto* conH = new QHBoxLayout(conRow);
-    conH->setContentsMargins(0, 0, 0, 0);
-    conH->setSpacing(2);
-    conH->addWidget(makeSketchLarge(tr("Dim"), QStringLiteral("dimension"), QStringLiteral("sketch.dimension")));
-    conH->addWidget(makeSmallCol({
-        {tr("Coincident"), QStringLiteral("sketch"), QStringLiteral("sketch.coincident")},
-        {tr("Parallel"), QStringLiteral("line"), QStringLiteral("sketch.parallel")},
-        {tr("Perpendicular"), QStringLiteral("plane"), QStringLiteral("sketch.perp")},
-    }));
-    conH->addWidget(makeSmallCol({
-        {tr("Tangent"), QStringLiteral("circle"), QStringLiteral("sketch.tangent")},
-        {tr("Concentric"), QStringLiteral("circle"), QStringLiteral("sketch.concentric")},
-        {tr("Equal"), QStringLiteral("dimension"), QStringLiteral("sketch.equal")},
-    }));
-    conH->addWidget(makeSmallCol({
-        {tr("Horizontal"), QStringLiteral("axis"), QStringLiteral("sketch.horiz")},
-        {tr("Vertical"), QStringLiteral("axis"), QStringLiteral("sketch.vert")},
-        {tr("Symmetric"), QStringLiteral("mirror"), QStringLiteral("sketch.symmetric")},
-    }));
-    addGroup(tr("Constrain"), conRow);
-
-    layout->addStretch(1);
-
-    auto* btnFinish = new QPushButton(QString::fromUtf8("\xe2\x9c\x93\nFinish\nSketch"), tab);
-    btnFinish->setMinimumSize(72, 64);
-    btnFinish->setStyleSheet(QStringLiteral(
-        "QPushButton { background: #1e7e34; color: #ffffff; font-weight: 700; font-size: 11px; border-radius: 5px; padding: 4px 10px; }"
-        "QPushButton:hover { background: #218838; }"));
-    connect(btnFinish, &QPushButton::clicked, this, &DesktopWorkspace::ExitContextualSketchTab);
-    layout->addWidget(btnFinish);
-
-    contextualSketchTab_ = tab;
-    contextualSketchTabIndex_ = ribbon_->addTab(tab, QString::fromUtf8("\xe2\x97\x8f Sketch"));
-    ribbon_->tabBar()->setTabTextColor(contextualSketchTabIndex_, QColor(QStringLiteral("#1e7e34")));
-    ribbon_->setCurrentIndex(contextualSketchTabIndex_);
-    emit StatusMessage(tr("Sketch started. Select an edge or a face and use Project Geom."));
+    for (auto* action : modelShortcuts_) {
+        action->setEnabled(false);
+    }
+    for (auto* button : sketchButtons_) {
+        button->setEnabled(true);
+    }
+    for (auto* control : modelControls_) {
+        control->setEnabled(false);
+    }
+    ShowSketchCanvas(true);
+    UpdateSketchButtons();
+    errorLabel_->clear();
+    UpdateDocumentTitle();
+    emit StatusMessage(tr("Sketch started. Pick a tool, or project edges of the model."));
 }
 
-void DesktopWorkspace::ExitContextualSketchTab() {
-    if (!ribbon_ || !contextualSketchTab_) {
-        return;
+void DesktopWorkspace::ExitSketchMode() {
+    inSketch_ = false;
+    for (int i = 0; i < ribbon_->count(); ++i) {
+        ribbon_->setTabEnabled(i, true);
     }
-    inContextualSketch_ = false;
+    ribbon_->tabBar()->setTabTextColor(sketchTabIndex_, QColor());
+    ribbon_->setCurrentIndex(0);
     for (auto* action : sketchShortcuts_) {
         action->setEnabled(false);
     }
-    const int idx = ribbon_->indexOf(contextualSketchTab_);
-    if (idx >= 0) {
-        ribbon_->removeTab(idx);
+    for (auto* action : modelShortcuts_) {
+        action->setEnabled(true);
     }
-    contextualSketchTab_->deleteLater();
-    contextualSketchTab_ = nullptr;
-    contextualSketchTabIndex_ = -1;
-    ribbon_->setCurrentIndex(0);
-    emit StatusMessage(tr("Exited sketch mode."));
-}
-
-void DesktopWorkspace::OnStartFaceSketch() {
-#ifdef SPARK3D_HAS_SKETCH
-    if (!RequireSelection(viewport::SelectionKind::Face, tr("Select a flat face to sketch on first."))) {
-        return;
+    UpdateSketchButtons();
+    for (auto* button : sketchButtons_) {
+        button->setEnabled(false);
     }
-    std::string err;
-    if (!activeSketch_.AnchorToFace(session_, selection_.bodyId, selection_.subId, &err)) {
-        Refuse(QString::fromStdString(err));
-        return;
+    for (auto* control : modelControls_) {
+        control->setEnabled(true);
     }
-    EnterContextualSketchTab();
-    UpdateSketchDofStatus();
-#else
-    Refuse(tr("Sketch module (libslvs) not linked in this build."));
-#endif
-}
-
-void DesktopWorkspace::OnProjectGeometry() {
-#ifdef SPARK3D_HAS_SKETCH
-    if (!activeSketch_.IsAnchored()) {
-        emit StatusMessage(tr("Start a Face Sketch before projecting geometry."));
-        return;
-    }
-    const auto sel = selection_;
-    if (sel.kind == viewport::SelectionKind::Edge) {
-        std::string err;
-        if (activeSketch_.ProjectEdge(session_, sel.bodyId, sel.subId, &err)) {
-            emit StatusMessage(tr("Projected edge %1 as associative construction geometry.")
-                                   .arg(QString::fromStdString(sel.subId)));
-        } else {
-            emit StatusMessage(QString::fromStdString(err));
-        }
-    } else if (sel.kind == viewport::SelectionKind::Face) {
-        const int n = activeSketch_.ProjectFaceBoundary(session_, sel.bodyId, sel.subId);
-        emit StatusMessage(tr("Projected %1 boundary edge(s) from %2.")
-                               .arg(n)
-                               .arg(QString::fromStdString(sel.subId)));
-    } else {
-        emit StatusMessage(tr("Select an edge or face to project."));
-        return;
-    }
-    UpdateSketchDofStatus();
-#endif
-}
-
-void DesktopWorkspace::UpdateSketchDofStatus() {
-#ifdef SPARK3D_HAS_SKETCH
-    if (!dofStatusLabel_ || !activeSketch_.IsAnchored()) {
-        return;
-    }
-    const auto res = activeSketch_.Solve();
-    dofStatusLabel_->setText(
-        tr("Sketch DOF: %1 (%2)")
-            .arg(QString::fromLatin1(sketch::DofStatusLabel(res.dofStatus)))
-            .arg(res.dof));
-#endif
+    ShowSketchCanvas(false);
+    dofStatusLabel_->setText(tr("Sketch DOF: —"));
 }
 
 } // namespace spark3d::ui::desktop

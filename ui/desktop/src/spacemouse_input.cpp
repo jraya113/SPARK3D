@@ -58,8 +58,8 @@ void DesktopWorkspace::DispatchSpaceMouseCommand(const QString& commandId) {
         if (sel.kind == viewport::SelectionKind::Face) ctx = shell::SelectionContext::PlanarFace;
         else if (sel.kind == viewport::SelectionKind::Edge) ctx = shell::SelectionContext::Edge;
         else if (sel.kind == viewport::SelectionKind::Body) ctx = shell::SelectionContext::SolidBody;
-        const auto wb = inContextualSketch_ ? shell::WorkbenchContext::ActiveSketch
-                                            : shell::WorkbenchContext::Part;
+        const auto wb = inSketch_ ? shell::WorkbenchContext::ActiveSketch
+                                  : shell::WorkbenchContext::Part;
         markingMenu_->ShowAt(QCursor::pos(), ctx, wb);
         return;
     }

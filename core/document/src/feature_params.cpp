@@ -146,6 +146,18 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kThickness};
         return kNames;
     }
+    case FeatureType::Sketch: {
+        static const Names kNames{param::kPlane, param::kOffset};
+        return kNames;
+    }
+    case FeatureType::ExtrudeSketch: {
+        static const Names kNames{param::kDistance, param::kSide};
+        return kNames;
+    }
+    case FeatureType::RevolveSketch: {
+        static const Names kNames{param::kAngleDeg, param::kAxisLine};
+        return kNames;
+    }
     case FeatureType::BoundaryPatch:
     case FeatureType::TrimSurface:
     case FeatureType::StitchSurfaces:
@@ -188,6 +200,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
     case FeatureType::WorkPoint:
+    case FeatureType::Sketch:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BoundaryPatch:
@@ -210,6 +223,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalFace:
     case FeatureType::LoftSurface:
     case FeatureType::ImportedBody:
+    case FeatureType::ExtrudeSketch:
+    case FeatureType::RevolveSketch:
         return BodyEffect::Creates;
     }
     return BodyEffect::Creates;

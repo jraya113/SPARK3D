@@ -25,7 +25,7 @@ void DesktopWorkspace::BuildPartTab() {
             {{tr("Sketch"),
               {large("startSketchButton", tr("Start 2D\nSketch"), "sketch", [this]() { OnStartFaceSketch(); })}},
              {tr("Create"),
-              {large("extrudeButton", tr("Extrude"), "extrude", [this]() { OnPushPullSelected(); }),
+              {large("extrudeButton", tr("Extrude"), "extrude", [this]() { OnExtrude(); }),
                large("revolveButton", tr("Revolve"), "revolve", [this]() { OnRevolve(); }),
                large("sweepButton", tr("Sweep"), "sweep", [this]() { OnSweep(); }),
                large("loftButton", tr("Loft"), "loft", [this]() { OnLoft(); }),
@@ -64,6 +64,10 @@ void DesktopWorkspace::BuildPartTab() {
 }
 
 void DesktopWorkspace::OnRevolve() {
+    if (HasSketch()) {
+        OnRevolveSketch();
+        return;
+    }
     ParameterDialog dlg(tr("Revolve"), this);
     const auto* width = dlg.AddLength(QStringLiteral("width"), tr("Profile Width:"), 12.0, 1.0, 500.0);
     const auto* height = dlg.AddLength(QStringLiteral("height"), tr("Profile Height:"), 24.0, 1.0, 500.0);

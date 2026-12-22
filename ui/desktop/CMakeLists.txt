@@ -24,6 +24,7 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
     src/ribbon_surfaces_tab.cpp
+    src/sketch_solids.cpp
     src/ribbon_visualize_tab.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
@@ -57,8 +58,14 @@ if(TARGET spark3d::presentation)
 endif()
 
 if(TARGET spark3d::sketch)
-    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/sketch_canvas.cpp
+        src/sketch_canvas.hpp
+        src/sketch_commands.cpp
+    )
     target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)
+else()
+    target_sources(spark3d_ui_desktop PRIVATE src/sketch_commands_unavailable.cpp)
 endif()
 
 if(TARGET spark3d::assembly)

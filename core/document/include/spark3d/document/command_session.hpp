@@ -27,6 +27,12 @@ public:
         double value) = 0;
     virtual CommandResult Rebuild() = 0;
 
+    /// Replaces the contents of a sketch and rebuilds everything made from it.
+    virtual CommandResult SetSketch(std::string_view featureId, const SketchData& sketch) = 0;
+
+    /// Where a Sketch feature that is not in the document yet would lie. Its contents may be empty.
+    [[nodiscard]] virtual kernel::Result<kernel::Plane3> PlaneForSketch(const FeatureNode& sketch) const = 0;
+
     /// Executes an arbitrary mutating function inside the safety gate:
     /// snapshot -> execute -> BRepCheck_Analyzer::IsValid() -> commit or auto-rollback.
     virtual CommandResult ExecuteTransaction(

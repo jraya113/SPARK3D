@@ -5,6 +5,7 @@
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/kernel/sketch_profile.hpp"
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
 
 #include <algorithm>
@@ -70,7 +71,7 @@ Outcome Fail(std::string message) {
 }
 Outcome Done(const kernel::Result<Shape>& shape,
              std::optional<kernel::TopologyHistory> history = std::nullopt) {
-    return shape ? Outcome::Success({shape.value, {}, false, std::move(history)}) : Fail(shape.error);
+    return shape ? Outcome::Success({shape.value, {}, false, std::move(history), {}}) : Fail(shape.error);
 }
 
 int SolidCount(const Shape& shape) {
@@ -400,6 +401,129 @@ Outcome Mirror(const FeatureNode& f, const FeatureContext& context) {
     return mirrored ? Done(kernel::UniteSolids({*body.shape, mirrored.value})) : Fail(mirrored.error);
 }
 
+// --- Sketches ---
+
+Outcome PlaceSketch(const FeatureNode& f, const FeatureContext& context) {
+    if (!f.sketch) {
+        return Fail("The sketch is empty");
+    }
+    if (auto damage = CheckSketch(*f.sketch); !damage.empty()) {
+        return Fail(std::move(damage));
+    }
+    const FeatureNode* base = &f;
+    if (!f.referenceFeatureId.empty()) {
+        base = FindReference(f, context, FeatureType::WorkPlane);
+        if (!base) {
+            return Fail("Work plane not found: '" + f.referenceFeatureId + "'");
+        }
+    }
+    const auto found = WorkPlaneOf(*base, context);
+    if (!found) {
+        return Fail(found.error);
+    }
+    FeatureOutcome outcome;
+    outcome.plane = SketchPlane(found.value);
+    return Outcome::Success(std::move(outcome));
+}
+
+const FeatureNode* SketchOf(const FeatureNode& f, const FeatureContext& context) {
+    return FindReference(f, context, FeatureType::Sketch);
+}
+
+/// Joins, cuts or intersects the target body with `tool`, or makes `tool` a body of its own.
+Outcome Combine(const FeatureNode& f, const FeatureContext& context, const kernel::Result<Shape>& tool) {
+    if (!tool || f.targetBodyId.empty()) {
+        return Done(tool);
+    }
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    kernel::TopologyHistory history;
+    const auto combined = KernelAdapter::Boolean(*body.shape, tool.value, f.booleanOp, &history);
+    if (!combined) {
+        return Fail(combined.error);
+    }
+    const double before = Volume(*body.shape);
+    const double after = Volume(combined.value);
+    switch (f.booleanOp) {
+    case kernel::BooleanOp::Fuse:
+        if (SolidCount(combined.value) > SolidCount(*body.shape)) {
+            return Fail("The new shape does not touch the body. Make it a new body instead");
+        }
+        if (after <= before + kTolerance) {
+            return Fail("The new shape lies inside the body, so nothing would change");
+        }
+        break;
+    case kernel::BooleanOp::Cut:
+        if (after <= kTolerance) {
+            return Fail("The cut would remove the whole body");
+        }
+        if (after >= before - kTolerance) {
+            return Fail("The cut does not touch the body. Try the other direction");
+        }
+        break;
+    case kernel::BooleanOp::Common:
+        if (after <= kTolerance) {
+            return Fail("The new shape and the body do not overlap");
+        }
+        if (after >= before - kTolerance) {
+            return Fail("The body lies inside the new shape, so nothing would change");
+        }
+        break;
+    }
+    return Done(combined, std::move(history));
+}
+
+Outcome ExtrudeSketch(const FeatureNode& f, const FeatureContext& context) {
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail("Sketch not found: '" + f.referenceFeatureId + "'");
+    }
+    const double distance = Get(f, param::kDistance, 10.0);
+    if (distance <= 0.0) {
+        return Fail("The extrusion distance must be positive");
+    }
+    Plane3 plane = sketch->plane;
+    Vec3 path = plane.normal * distance;
+    switch (static_cast<ExtrudeSide>(GetInt(f, param::kSide, 0))) {
+    case ExtrudeSide::AlongNormal: break;
+    case ExtrudeSide::AgainstNormal: path = path * -1.0; break;
+    case ExtrudeSide::BothSides: plane.origin = plane.origin - path * 0.5; break;
+    default: return Fail("Unknown extrusion direction");
+    }
+    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), plane);
+    return profile ? Combine(f, context, kernel::ExtrudeFaces(profile.value, path)) : Fail(profile.error);
+}
+
+Outcome RevolveSketch(const FeatureNode& f, const FeatureContext& context) {
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail("Sketch not found: '" + f.referenceFeatureId + "'");
+    }
+    const Plane3& plane = sketch->plane;
+    const Vec3 vDir = Cross(plane.normal, plane.xDir);
+    Axis3 axis{plane.origin, plane.xDir};
+    const int lineId = GetInt(f, param::kAxisLine, kSketchAxisV);
+    if (lineId == kSketchAxisV) {
+        axis.direction = vDir;
+    } else if (lineId != kSketchAxisU) {
+        const auto* line = FindCurve(*sketch->sketch, lineId);
+        if (!line || line->kind != kernel::SketchCurveKind::Line) {
+            return Fail("The sketch no longer has the line that was the axis");
+        }
+        const auto ends = GeometryOf(*sketch->sketch, *line).points;
+        const auto inSpace = [&](const kernel::Vec2& p) {
+            return plane.origin + plane.xDir * p.u + vDir * p.v;
+        };
+        axis = {inSpace(ends[0]), inSpace(ends[1]) - inSpace(ends[0])};
+    }
+    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), plane);
+    return profile ? Combine(f, context,
+                             kernel::RevolveFaces(profile.value, axis, Get(f, param::kAngleDeg, 360.0)))
+                   : Fail(profile.error);
+}
+
 // --- Assembly ---
 
 Outcome Fastener(const FeatureNode& f, const FeatureContext& context) {
@@ -610,7 +734,7 @@ Outcome Constrain(const FeatureNode& f, const FeatureContext& context) {
                         (earlier.name.empty() ? earlier.id : earlier.name) + "'");
         }
     }
-    return Outcome::Success({moved.value, {}, true, {}});
+    return Outcome::Success({moved.value, {}, true, {}, {}});
 }
 
 // --- Sheet metal ---
@@ -792,7 +916,7 @@ Outcome Stitch(const FeatureNode& f, const FeatureContext& context) {
     if (kernel::CountConnectedParts(stitched.value) != 1) {
         return Fail("The surfaces do not meet along shared edges, so they cannot be stitched");
     }
-    return Outcome::Success({stitched.value, f.toolBodyIds, false, {}});
+    return Outcome::Success({stitched.value, f.toolBodyIds, false, {}, {}});
 }
 
 Outcome Thicken(const FeatureNode& f, const FeatureContext& context) {
@@ -830,6 +954,14 @@ Plane3 PlaneOfFace(const kernel::FaceInfo& face) {
     return {face.centroid, normal, AnyPerpendicular(normal)};
 }
 
+Plane3 SketchPlane(const Plane3& plane) {
+    Plane3 out = plane;
+    out.origin = plane.normal * Dot(plane.origin, plane.normal);
+    const Vec3 up = std::abs(plane.normal.z) < 0.999 ? Vec3{0, 0, 1} : Vec3{0, 1, 0};
+    out.xDir = UnitOr(Cross(up, plane.normal), plane.xDir);
+    return out;
+}
+
 bool IsShapeOperation(FeatureType type) {
     return type >= FeatureType::Hole;
 }
@@ -860,6 +992,9 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::StitchSurfaces: return Stitch(f, context);
     case FeatureType::ThickenFace: return Thicken(f, context);
     case FeatureType::ImportedBody: return Imported(f);
+    case FeatureType::Sketch: return PlaceSketch(f, context);
+    case FeatureType::ExtrudeSketch: return ExtrudeSketch(f, context);
+    case FeatureType::RevolveSketch: return RevolveSketch(f, context);
     default: return Fail("Not a shape operation");
     }
 }
