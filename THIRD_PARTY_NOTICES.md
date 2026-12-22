@@ -1,6 +1,6 @@
 # Third-party notices
 
-SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software below, built from the original source. vcpkg applies the small build patches that are in its recipes at the pinned version. Each item keeps its own license. Release archives contain the license text of every bundled package in the `licenses` folder, including packages that these depend on.
+SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software below, built from the original source, except where a line says otherwise. vcpkg applies the small build patches that are in its recipes at the pinned version. Each item keeps its own license. Release archives contain the license text of every bundled package in the `licenses` folder, including packages that these depend on.
 
 ## Linked into the application
 
@@ -20,6 +20,9 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | SimGear (parts of it are in JSBSim) | GPL-2.0-or-later and LGPL-2.0-or-later, some files public domain | https://gitlab.com/flightgear/simgear |
 | GeographicLib (part of JSBSim) | MIT | https://geographiclib.sourceforge.io |
 | Expat (used by JSBSim and VTK) | MIT | https://libexpat.github.io |
+| Embree | Apache-2.0 | https://github.com/RenderKit/embree |
+| Open Image Denoise (`oidn`), as published by Intel | Apache-2.0 | https://github.com/RenderKit/oidn |
+| oneTBB (part of Open Image Denoise) | Apache-2.0 | https://github.com/uxlfoundation/oneTBB |
 | libharu | Zlib | https://github.com/libharu/libharu |
 | ExprTk | MIT | https://github.com/ArashPartow/exprtk |
 | JSON for Modern C++ | MIT | https://github.com/nlohmann/json |

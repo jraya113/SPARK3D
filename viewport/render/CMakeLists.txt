@@ -8,12 +8,16 @@ add_library(spark3d_render STATIC
     include/spark3d/render/scene.hpp
     include/spark3d/render/shape_mesh.hpp
     include/spark3d/render/vec.hpp
+    src/denoiser.cpp
+    src/denoiser.hpp
     src/environment.cpp
     src/environment.hpp
     src/geometry.cpp
     src/geometry.hpp
     src/image.cpp
     src/material_library.cpp
+    src/ray_tree.cpp
+    src/ray_tree.hpp
     src/reflection.cpp
     src/renderer.cpp
     src/sampling.hpp
@@ -40,4 +44,13 @@ target_link_libraries(spark3d_render
         TKTopAlgo
         TKMesh
 )
+# Faster and cleaner pictures. Without these two, the renderer uses its own code.
+if(TARGET embree)
+    target_link_libraries(spark3d_render PRIVATE embree)
+    target_compile_definitions(spark3d_render PRIVATE SPARK3D_HAS_EMBREE)
+endif()
+if(TARGET OpenImageDenoise)
+    target_link_libraries(spark3d_render PRIVATE OpenImageDenoise)
+    target_compile_definitions(spark3d_render PRIVATE SPARK3D_HAS_DENOISER)
+endif()
 target_compile_features(spark3d_render PUBLIC cxx_std_20)

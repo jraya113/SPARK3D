@@ -10,14 +10,14 @@
 .PARAMETER InstallDir
     Override installation directory (defaults to manifest installDir, i.e., toolchains/).
 .PARAMETER Tools
-    Subset of tools to process: all, qt6, calculix, openfoam, mesa. "all" leaves out mesa,
+    Subset of tools to process: all, qt6, calculix, oidn, openfoam, mesa. "all" leaves out mesa,
     a software OpenGL for running the tests on computers without a graphics card.
 #>
 [CmdletBinding()]
 param(
     [switch]$VerifyOnly,
     [string]$InstallDir = "",
-    [ValidateSet("all", "qt6", "calculix", "openfoam", "mesa")]
+    [ValidateSet("all", "qt6", "calculix", "oidn", "openfoam", "mesa")]
     [string[]]$Tools = @("all")
 )
 
@@ -35,7 +35,7 @@ if ([string]::IsNullOrWhiteSpace($InstallDir)) {
 }
 $DownloadsDir = Join-Path $InstallDir "_downloads"
 
-$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "openfoam") } else { $Tools }
+$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "openfoam") } else { $Tools }
 
 function Test-Checksum {
     param(
@@ -162,6 +162,34 @@ if ($Selected -contains "mesa") {
         if ($LASTEXITCODE -ne 0) { throw "7z failed with exit code $LASTEXITCODE" }
         if (-not (Test-Path $mesaMarker)) { throw "Mesa has no $($plat.verifyFile)" }
         Write-Host "  [OK] Mesa $($mesa.version) ready in $mesaDir" -ForegroundColor Green
+    }
+}
+
+# --- Open Image Denoise ---
+if ($Selected -contains "oidn") {
+    $oidn = $Manifest.tools.oidn
+    $plat = $oidn.platforms."windows-x64"
+    $oidnDir = Join-Path $InstallDir $plat.expectedSubdir
+    $oidnMarker = Join-Path $oidnDir $plat.verifyFile
+    Write-Host "==> Open Image Denoise $($oidn.version)" -ForegroundColor Yellow
+
+    if (Test-Path $oidnMarker) {
+        Write-Host "  [OK] Found $oidnMarker" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] Open Image Denoise $($oidn.version) not found in $oidnDir" -ForegroundColor Red
+        $Failures++
+    } else {
+        Ensure-Dir $DownloadsDir
+        Ensure-Dir $oidnDir
+        $archivePath = Join-Path $DownloadsDir $plat.archiveName
+        if (-not (Test-Path $archivePath)) {
+            Write-Host "  [DOWNLOAD] $($plat.url)"
+            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+        }
+        Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        Expand-Archive -Path $archivePath -DestinationPath $oidnDir -Force
+        if (-not (Test-Path $oidnMarker)) { throw "The archive has no $($plat.verifyFile)" }
+        Write-Host "  [OK] Open Image Denoise $($oidn.version) ready in $oidnDir" -ForegroundColor Green
     }
 }
 

@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|openfoam]
+Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|openfoam]
 EOF
       exit 0
       ;;
@@ -135,6 +135,35 @@ if has_tool "calculix"; then
   else
     echo "  [INFO] Install stock CalculiX via system package manager: ${CCX_HINT}"
     FAILURES=$((FAILURES + 1))
+  fi
+fi
+
+# --- Open Image Denoise ---
+if has_tool "oidn"; then
+  OIDN_VER="$(json_get 'tools.oidn.version')"
+  OIDN_URL="$(json_get 'tools.oidn.platforms.linux-x64.url')"
+  OIDN_ARCH="$(json_get 'tools.oidn.platforms.linux-x64.archiveName')"
+  OIDN_ALGO="$(json_get 'tools.oidn.platforms.linux-x64.checksum.algorithm')"
+  OIDN_SUM="$(json_get 'tools.oidn.platforms.linux-x64.checksum.value')"
+  OIDN_DIR="${INSTALL_DIR}/$(json_get 'tools.oidn.platforms.linux-x64.expectedSubdir')"
+  OIDN_VERIFY="$(json_get 'tools.oidn.platforms.linux-x64.verifyFile')"
+  echo "==> Open Image Denoise ${OIDN_VER}"
+  if [[ -e "${OIDN_DIR}/${OIDN_VERIFY}" ]]; then
+    echo "  [OK] Found ${OIDN_DIR}/${OIDN_VERIFY}"
+  elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+    echo "  [MISSING] Open Image Denoise ${OIDN_VER} not found in ${OIDN_DIR}"
+    FAILURES=$((FAILURES + 1))
+  else
+    mkdir -p "${DOWNLOADS_DIR}" "${OIDN_DIR}"
+    if [[ ! -f "${DOWNLOADS_DIR}/${OIDN_ARCH}" ]]; then
+      echo "  [DOWNLOAD] ${OIDN_URL}"
+      curl -fSL --retry 3 -o "${DOWNLOADS_DIR}/${OIDN_ARCH}.part" "${OIDN_URL}"
+      mv "${DOWNLOADS_DIR}/${OIDN_ARCH}.part" "${DOWNLOADS_DIR}/${OIDN_ARCH}"
+    fi
+    verify_checksum "${DOWNLOADS_DIR}/${OIDN_ARCH}" "${OIDN_ALGO}" "${OIDN_SUM}"
+    tar -xzf "${DOWNLOADS_DIR}/${OIDN_ARCH}" -C "${OIDN_DIR}"
+    [[ -e "${OIDN_DIR}/${OIDN_VERIFY}" ]] || { echo "ERROR: The archive has no ${OIDN_VERIFY}" >&2; exit 1; }
+    echo "  [OK] Open Image Denoise ${OIDN_VER} ready in ${OIDN_DIR}"
   fi
 fi
 

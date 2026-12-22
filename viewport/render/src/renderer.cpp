@@ -1,5 +1,6 @@
 #include "spark3d/render/renderer.hpp"
 
+#include "denoiser.hpp"
 #include "environment.hpp"
 #include "geometry.hpp"
 #include "sampling.hpp"
@@ -631,14 +632,21 @@ Picture Renderer::Snapshot(const ToneSettings& tone) const {
         return facts;
     };
     std::vector<PixelFacts> facts = factsOf([](const Pixel& p) { return p.light; }, [](const Pixel& p) { return p.squares; }, true);
-    RemoveDots(facts, r.size.width, r.size.height, passes);
+    if (!tone.smooth || !Denoise(facts, r.size.width, r.size.height)) {
+        RemoveDots(facts, r.size.width, r.size.height, passes);
+        if (tone.smooth) {
+            RemoveGrain(facts, r.size.width, r.size.height);
+        }
+    }
     if (tone.smooth) {
-        RemoveGrain(facts, r.size.width, r.size.height);
-        if (prepared.scene.ground == Ground::Shadow && prepared.scene.backdrop != Backdrop::Surroundings) {
+        // The backdrop is grainy in the shadow on an invisible floor, and where glass shows it.
+        if ((prepared.scene.ground == Ground::Shadow || prepared.hasGlass) && prepared.scene.backdrop != Backdrop::Surroundings) {
             const auto shades = factsOf([transparent](const Pixel& p) { return transparent ? kWhite * p.opacity : p.backdrop; },
                                         [](const Pixel& p) { return p.shadeSquares; }, false);
             auto smooth = shades;
-            RemoveGrain(smooth, r.size.width, r.size.height);
+            if (!Denoise(smooth, r.size.width, r.size.height)) {
+                RemoveGrain(smooth, r.size.width, r.size.height);
+            }
             for (std::size_t i = 0; i < sums.size(); ++i) {
                 if (transparent) {
                     sums[i].opacity = smooth[i].light.x / scale;
