@@ -164,6 +164,130 @@ TEST(HarnessTest, CableBendsAtCorners) {
     EXPECT_GT(cable.value.wireLengths[0], 380.0);
 }
 
+TEST(HarnessTest, ConnectorsHoldTheEndsOfTheWires) {
+    for (const auto kind : {ConnectorKind::OneRow, ConnectorKind::TwoRows, ConnectorKind::Round}) {
+        for (const int wires : {1, 3, 8}) {
+            HarnessSpec spec;
+            spec.wires.assign(static_cast<std::size_t>(wires), {0, 1, 0.5});
+            const std::vector<FrameLine> lines{{{0, 0, 0}, {200, 0, 0}}, {{200, 0, 0}, {200, 200, 0}}};
+            const auto plain = MakeHarness(lines, spec);
+            spec.connectors = {kind, ConnectorKind::None};
+            const auto cable = MakeHarness(lines, spec);
+            ASSERT_TRUE(plain && cable) << cable.error;
+            EXPECT_DOUBLE_EQ(cable.value.wireLengths[0], plain.value.wireLengths[0]);
+            ASSERT_EQ(cable.value.connectors.size(), 1U);
+            const auto& plug = cable.value.connectors[0];
+            EXPECT_EQ(plug.end, 0);
+            EXPECT_EQ(plug.spec.wires, wires);
+            ExpectSolid(plug.shape);
+            ExpectSolid(cable.value.shape);
+            const auto box = KernelAdapter::ComputeBoundingBox(plug.shape);
+            ASSERT_TRUE(box) << box.error;
+            EXPECT_NEAR(box.value.min.x, 0.0, 1.0e-3); // The front is where the cable was to end.
+            EXPECT_NEAR(box.value.max.x, ConnectorLength(2.54), 1.0e-3);
+            const auto both = KernelAdapter::Boolean(plug.shape, cable.value.shape, kernel::BooleanOp::Common);
+            EXPECT_TRUE(!both || KernelAdapter::Validate(both.value).solidCount == 0);
+        }
+    }
+    EXPECT_EQ(ConnectorName({ConnectorKind::TwoRows, 5, 2.54, 3.0}), "Connector 2 x 3, 2.54 mm");
+}
+
+TEST(HarnessTest, AConnectorNeedsAStraightEnd) {
+    HarnessSpec spec;
+    spec.wires = {{0, 1, 0.5}};
+    spec.connectors = {ConnectorKind::OneRow, ConnectorKind::OneRow};
+    EXPECT_FALSE(MakeHarness({{{0, 0, 0}, {20, 0, 0}}}, spec));
+    const auto cable = MakeHarness({{{0, 0, 0}, {60, 0, 0}}}, spec);
+    ASSERT_TRUE(cable) << cable.error;
+    EXPECT_EQ(cable.value.connectors.size(), 2U);
+    // A way between two places leaves room for it.
+    PortRouteSpec way;
+    way.bendRadius = 10.0;
+    way.least = ConnectorLength(spec.pitch);
+    const auto lines = ConnectPorts({{{0, 0, 0}, {1, 0, 0}}, {{0, 60, 0}, {1, 0, 0}}}, {}, way);
+    ASSERT_TRUE(lines) << lines.error;
+    EXPECT_TRUE(MakeHarness(lines.value, spec));
+}
+
+const RoutePort kRight{{0, 0, 0}, {1, 0, 0}};
+
+TEST(PortRouteTest, PlacesThatFaceEachOtherGetOneLine) {
+    const auto lines = ConnectPorts({kRight, {{300, 0, 0}, {-1, 0, 0}}}, {}, {});
+    ASSERT_TRUE(lines) << lines.error;
+    ASSERT_EQ(lines.value.size(), 1U);
+}
+
+TEST(PortRouteTest, RunsAlongTheAxesWithFewBends) {
+    struct Case {
+        RoutePort to;
+        std::size_t bends;
+    };
+    for (const auto& [to, bends] : {Case{{{300, 200, 0}, {0, -1, 0}}, 1}, Case{{{300, 200, 0}, {-1, 0, 0}}, 2},
+                                    Case{{{0, 200, 0}, {1, 0, 0}}, 2}, Case{{{300, 200, 100}, {0, -1, 0}}, 2},
+                                    Case{{{-300, 200, 0}, {1, 0, 0}}, 2}}) {
+        const auto lines = ConnectPorts({kRight, to}, {}, {});
+        ASSERT_TRUE(lines) << lines.error;
+        const auto& all = lines.value;
+        EXPECT_NEAR(all.front().from.x, 0.0, 1.0e-9);
+        EXPECT_GT(all.front().to.x, 0.0); // Straight out of the first part
+        EXPECT_NEAR(all.back().to.x, to.at.x, 1.0e-9);
+        EXPECT_NEAR(all.back().to.y, to.at.y, 1.0e-9);
+        EXPECT_NEAR(all.back().to.z, to.at.z, 1.0e-9);
+        for (const auto& line : all) {
+            const int axes = (std::abs(line.to.x - line.from.x) > 1.0e-6 ? 1 : 0) +
+                             (std::abs(line.to.y - line.from.y) > 1.0e-6 ? 1 : 0) +
+                             (std::abs(line.to.z - line.from.z) > 1.0e-6 ? 1 : 0);
+            EXPECT_EQ(axes, 1);
+        }
+        const auto runs = DescribePipe(all, 40.0);
+        ASSERT_TRUE(runs) << runs.error;
+        EXPECT_EQ(runs.value[0].bends.size(), bends);
+        const auto pipe = MakePipe(all, {});
+        ASSERT_TRUE(pipe) << pipe.error;
+        ExpectSolid(pipe.value.parts[0].shape);
+    }
+}
+
+TEST(PortRouteTest, ASmallOffsetIsCrossedAtAnAngle) {
+    const auto lines = ConnectPorts({kRight, {{400, 30, 0}, {-1, 0, 0}}}, {}, {});
+    ASSERT_TRUE(lines) << lines.error;
+    const auto runs = DescribePipe(lines.value, 40.0);
+    ASSERT_TRUE(runs) << runs.error;
+    ASSERT_EQ(runs.value[0].bends.size(), 2U);
+    EXPECT_LT(runs.value[0].bends[0].angle, 45.0);
+}
+
+TEST(PortRouteTest, StraightEndsAreKept) {
+    PortRouteSpec spec;
+    spec.straight = 100.0;
+    const auto lines = ConnectPorts({kRight, {{0, 200, 0}, {1, 0, 0}}}, {}, spec);
+    ASSERT_TRUE(lines) << lines.error;
+    EXPECT_NEAR(lines.value.front().to.x, 100.0, 1.0e-9);
+    spec.straight = 5.0;
+    EXPECT_FALSE(ConnectPorts({kRight, {{0, 200, 0}, {1, 0, 0}}}, {}, spec));
+}
+
+TEST(PortRouteTest, PlacesJoinTheOpenEndsOfASketch) {
+    const std::vector<FrameLine> middle{{{200, 200, 0}, {600, 200, 0}}, {{400, 200, 0}, {400, 500, 0}}};
+    const std::vector<RoutePort> ports{{{800, 0, 0}, {-1, 0, 0}}, {{0, 0, 0}, {1, 0, 0}}, {{400, 500, 0}, {0, -1, 0}}};
+    const auto lines = ConnectPorts(ports, middle, {});
+    ASSERT_TRUE(lines) << lines.error;
+    const auto ends = HarnessEnds(lines.value); // In the order of the places
+    ASSERT_EQ(ends.size(), 3U);
+    for (std::size_t i = 0; i < 3; ++i) {
+        EXPECT_NEAR(ends[i].x, ports[i].at.x, 1.0e-9) << i;
+        EXPECT_NEAR(ends[i].y, ports[i].at.y, 1.0e-9) << i;
+    }
+    EXPECT_FALSE(ConnectPorts({ports[0], ports[1], ports[2], kRight}, middle, {}));
+}
+
+TEST(PortRouteTest, SaysWhatIsMissing) {
+    EXPECT_FALSE(ConnectPorts({kRight}, {}, {}));
+    EXPECT_FALSE(ConnectPorts({kRight, kRight}, {}, {}));
+    EXPECT_FALSE(ConnectPorts({kRight, {{300, 0, 0}, {-1, 0, 0}}, {{0, 300, 0}, {-1, 0, 0}}}, {}, {}));
+    EXPECT_FALSE(ConnectPorts({kRight, {{10, 0, 0}, {1, 0, 0}}}, {}, {}));
+}
+
 class RouteFeatureTest : public spark3d::tests::SketchModelTest {
 protected:
     using Drawing = spark3d::tests::Drawing;
@@ -264,6 +388,25 @@ TEST_F(RouteFeatureTest, HarnessListsItsWiresAndIsSaved) {
     ASSERT_TRUE(other.LoadState(read.value).ok);
     EXPECT_EQ(document::CutListOf(other).size(), 2U);
     EXPECT_NEAR(other.ListBodies()[0].volume, session.ListBodies()[0].volume, 1.0);
+}
+
+TEST_F(RouteFeatureTest, ConnectorsAreBodiesAndInTheCutList) {
+    const auto sketch = Sketch(Drawing().Chain({{0, 0}, {300, 0}, {300, 200}}, false));
+    const auto id = Add(Along(document::FeatureType::Harness, {sketch},
+                              {{"count", 2}, {"wireFrom1", 0}, {"wireTo1", 1}, {"wireFrom2", 0}, {"wireTo2", 1},
+                               {"connector1", 1}, {"connector2", 3}}));
+    ASSERT_EQ(session.ListBodies().size(), 3U);
+    EXPECT_EQ(session.ListBodies()[1].name, "Connector 2, 2.54 mm");
+    EXPECT_EQ(session.ListBodies()[2].name, "Round connector 2, 2.54 mm");
+    const auto rows = document::CutListOf(session);
+    ASSERT_EQ(rows.size(), 3U);
+    EXPECT_EQ(rows[1].name, "Connector 2, 2.54 mm");
+    EXPECT_GT(rows[1].volume, 0.0);
+    // Without the first one, the second keeps its ID.
+    const auto second = session.ListBodies()[2].id;
+    ASSERT_TRUE(session.SetParameter(id, "connector1", 0.0).ok);
+    ASSERT_EQ(session.ListBodies().size(), 2U);
+    EXPECT_EQ(session.ListBodies()[1].id, second);
 }
 
 } // namespace

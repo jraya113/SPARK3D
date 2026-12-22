@@ -3,6 +3,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/route_lines.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <cmath>
@@ -600,6 +601,63 @@ protected:
     DocumentSession session;
     fs::path plate;
 };
+
+TEST_F(ConstraintTest, PipesFollowThePartsTheyConnect) {
+    FeatureNode pipe;
+    pipe.type = FeatureType::Pipe;
+    pipe.targetFaceIds = {Face("body_1", {1, 0, 0}), Face("body_2", {1, 0, 0})};
+    pipe.parameters = {{param::kKind, 0.0}, {param::kOuterDiameter, 6.0}, {param::kThickness, 1.0}, {param::kRadius, 12.0}};
+    Add(pipe);
+    ASSERT_EQ(session.ListBodies().size(), 3U);
+    const auto component = session.ListFeatures().at(1).id;
+
+    // The middle of the face at the end of the second plate has to be on the end of the pipe.
+    const auto reaches = [&](const DocumentSession& in) {
+        const auto route = spark3d::document::RouteLines(in.ListFeatures().back(), in);
+        ASSERT_TRUE(route) << route.error;
+        for (const auto& face : in.ListFaces("body_2")) {
+            if (face.id == pipe.targetFaceIds[1]) {
+                const auto& end = route.value.back().to;
+                EXPECT_NEAR(end.x, face.info.centroid.x, 1.0e-6);
+                EXPECT_NEAR(end.y, face.info.centroid.y, 1.0e-6);
+                EXPECT_NEAR(end.z, face.info.centroid.z, 1.0e-6);
+            }
+        }
+        const auto bounds = in.ListBodies().at(2).bounds;
+        const auto& end = route.value.back().to;
+        EXPECT_LE(bounds.min.z, end.z + 3.01);
+        EXPECT_GE(bounds.max.z, end.z - 3.01);
+        EXPECT_GE(bounds.max.x, end.x - 0.01);
+    };
+    reaches(session);
+    const double before = session.ListBodies().at(2).bounds.max.z;
+
+    // Moved by hand
+    const auto moved = session.SetComponentPlaces({{component, "body_2", spark3d::document::PlaceFromAngles({60, 90, 150}, {0, 0, 0})}});
+    ASSERT_TRUE(moved.ok) << moved.error;
+    reaches(session);
+    EXPECT_GT(session.ListBodies().at(2).bounds.max.z, before + 20.0);
+
+    // Moved by a constraint that comes after the pipe
+    auto distance = Constrain(ConstraintKind::Mate, {0, 0, 1}, {0, 0, 1});
+    distance.parameters[param::kOffset] = 200.0;
+    Add(distance);
+    {
+        const auto route = spark3d::document::RouteLines(session.ListFeatures().at(2), session);
+        ASSERT_TRUE(route) << route.error;
+        EXPECT_NEAR(route.value.back().to.z, Second().min.z + 5.0, 1.0e-4);
+        EXPECT_GT(session.ListBodies().at(2).bounds.max.z, 195.0);
+    }
+
+    // Saved and opened again
+    const auto file = folder / "assembly.spark3d";
+    Save(session, file);
+    DocumentSession opened;
+    Open(opened, file);
+    ASSERT_EQ(opened.ListBodies().size(), 3U);
+    EXPECT_NEAR(opened.ListBodies().at(2).bounds.max.z, session.ListBodies().at(2).bounds.max.z, 1.0e-6);
+    EXPECT_NEAR(opened.ListBodies().at(2).volume, session.ListBodies().at(2).volume, 1.0e-3);
+}
 
 TEST_F(ConstraintTest, HoldTogetherAndFollowTheirValues) {
     const auto stacked = Add(Constrain(ConstraintKind::Mate, {0, 0, 1}, {0, 0, -1}));

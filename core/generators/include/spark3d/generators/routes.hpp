@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/generators/connectors.hpp"
 #include "spark3d/generators/frames.hpp"
 
 #include <string>
@@ -41,6 +42,37 @@ struct PipeSpec {
     bool pieces = false;      // Straight pipes and elbows apart, to weld. Otherwise one bent tube
     FlangeSize flange{};      // At the open ends, when it has bolts
 };
+
+/// A place where a route starts, such as an opening of a part, and the way out of the part there.
+struct RoutePort {
+    kernel::Vec3 at{};
+    kernel::Vec3 out{0.0, 0.0, 1.0};
+};
+
+/// Saved documents hold the numbers.
+enum class RouteStyle {
+    AlongAxes, // Only along x, y and z. Goes straight across where that leaves no room for the bends
+    Direct,
+};
+struct PortRouteSpec {
+    RouteStyle style = RouteStyle::AlongAxes;
+    double straight = 0.0; // Length straight out of each place, before the first bend. 0 finds one
+    double least = 0.0;    // What stays straight at each place when `straight` is 0
+    double bendRadius = 40.0;
+};
+
+/// Lines that connect two places, or that connect places to the open ends of the `middle` lines.
+/// They come first, in the order of the places. They do not keep clear of parts in between.
+[[nodiscard]] kernel::Result<std::vector<FrameLine>> ConnectPorts(
+    const std::vector<RoutePort>& ports, const std::vector<FrameLine>& middle, const PortRouteSpec& spec);
+
+/// An open end of a route.
+struct RouteEnd {
+    kernel::Vec3 at{};
+    kernel::Vec3 out{};
+    double straight = 0.0; // Length of the line that ends there, 0 for an arc
+};
+[[nodiscard]] std::vector<RouteEnd> RouteEnds(const std::vector<FrameLine>& lines);
 
 struct PipePart {
     enum class Kind { Tube, Pipe, Elbow, Flange };
@@ -93,12 +125,21 @@ struct HarnessSpec {
     double sleeve = 0.5;     // Thickness of the tape or sleeve around the wires
     double bendFactor = 4.0; // Radius of a bend, as a multiple of the diameter
     double slack = 0.0;      // Extra length of each wire, in mm
+    std::vector<ConnectorKind> connectors; // By end, as in HarnessEnds. Ends that are missing have none
+    double pitch = 2.54;                   // Of the contacts in the connectors
+};
+
+struct HarnessConnector {
+    int end = 0;
+    ConnectorSpec spec;
+    kernel::Shape shape;
 };
 
 struct Harness {
     kernel::Shape shape;
     std::vector<double> wireLengths; // Slack included
     double thickest = 0.0;           // Largest diameter of the bundle
+    std::vector<HarnessConnector> connectors; // At ends without a wire there is none.
 };
 
 /// The open ends of the route, in the order of its lines.

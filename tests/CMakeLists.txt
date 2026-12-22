@@ -103,6 +103,7 @@ add_executable(spark3d_generator_tests
     frame_tests.cpp
     generator_tests.cpp
     library_tests.cpp
+    mold_slides_tests.cpp
     mold_split_tests.cpp
     route_tests.cpp
 )
@@ -245,6 +246,7 @@ gtest_discover_tests(spark3d_rocketry_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::electronics)
     add_executable(spark3d_electronics_tests
+        arm_firmware_tests.cpp
         circuit_tests.cpp
         electronics_tests.cpp
         wiring_tests.cpp
@@ -264,7 +266,10 @@ if(TARGET spark3d::electronics)
         target_compile_definitions(spark3d_electronics_tests
             PRIVATE SPARK3D_CIRCUIT_PROGRAM="$<TARGET_FILE:spark3d_circuit_program>")
     endif()
-    gtest_discover_tests(spark3d_electronics_tests DISCOVERY_TIMEOUT 60)
+    # Lets the tests find a Renode that scripts/setup_tools installed.
+    gtest_discover_tests(spark3d_electronics_tests DISCOVERY_TIMEOUT 60
+        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+    )
 endif()
 
 add_executable(spark3d_material_tests
