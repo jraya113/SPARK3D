@@ -11,6 +11,7 @@ set(SPARK3D_OCAF_LIBS
 
 add_library(spark3d_document STATIC
     src/document_session.cpp
+    src/feature_params.cpp
     src/parameter_table.cpp
 )
 add_library(spark3d::document ALIAS spark3d_document)

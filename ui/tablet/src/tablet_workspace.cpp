@@ -11,6 +11,11 @@
 #include <QResizeEvent>
 #include <QUrl>
 
+// Q_INIT_RESOURCE declares a global symbol, so it must be expanded outside every namespace.
+static void InitTabletResources() {
+    Q_INIT_RESOURCE(tablet_resources);
+}
+
 namespace spark3d::ui::tablet {
 
 TabletBridge::TabletBridge(document::ICommandSession& session, QObject* parent)
@@ -307,7 +312,7 @@ void TabletBridge::applyQuickDimension(double valueMm) {
 
 TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* parent)
     : QWidget(parent) {
-    Q_INIT_RESOURCE(tablet_resources);
+    InitTabletResources();
 #if defined(SPARK3D_HAS_QUICK_VTK)
     qmlRegisterType<QuickVtkViewport>("Spark3D.Viewport", 1, 0, "SparkQuickVtkViewport");
 #endif
