@@ -1,5 +1,6 @@
 #include "spark3d/generators/bolts.hpp"
 
+#include "part_shapes.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/outline_solids.hpp"
 
@@ -16,36 +17,10 @@ using kernel::KernelAdapter;
 using kernel::Result;
 using kernel::Shape;
 using kernel::Vec2;
-using Made = Result<Shape>;
-
-/// A hexagonal prism from Z = `from` upwards.
-Made Hexagon(double acrossFlats, double from, double height) {
-    std::vector<Vec2> corners;
-    for (int i = 0; i < 6; ++i) {
-        const double angle = std::numbers::pi / 3.0 * i;
-        const double radius = acrossFlats / std::sqrt(3.0);
-        corners.push_back({radius * std::cos(angle), radius * std::sin(angle)});
-    }
-    const auto face = KernelAdapter::MakePolygonFace(corners, {{0.0, 0.0, from}, {0, 0, 1}, {1, 0, 0}});
-    return face ? KernelAdapter::Extrude(face.value, {0, 0, 1}, height) : face;
-}
-
-Made Combine(const Made& a, const Made& b, BooleanOp op) {
-    return !a || !b ? (a ? b : a) : KernelAdapter::Boolean(a.value, b.value, op);
-}
-
-/// A hexagon whose corners are turned off at 30 degrees, at the top and with `bothEnds` below too.
-Made ChamferedHexagon(double acrossFlats, double height, bool bothEnds) {
-    const double flat = 0.475 * acrossFlats;
-    const double wide = 0.6 * acrossFlats; // Beyond the corners
-    const double drop = (wide - flat) * std::tan(std::numbers::pi / 6.0);
-    std::vector<Vec2> outline{{0.0, 0.0}, {bothEnds ? flat : wide, 0.0}};
-    if (bothEnds) {
-        outline.push_back({wide, drop});
-    }
-    outline.insert(outline.end(), {{wide, height - drop}, {flat, height}, {0.0, height}});
-    return Combine(Hexagon(acrossFlats, 0.0, height), kernel::TurnPolygon(outline), BooleanOp::Common);
-}
+using parts::ChamferedHexagon;
+using parts::Combine;
+using parts::Hexagon;
+using parts::Made;
 
 } // namespace
 

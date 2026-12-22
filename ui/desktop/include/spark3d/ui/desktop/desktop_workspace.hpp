@@ -530,6 +530,7 @@ private:
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
+    std::string lastStandardPart_; // The key of the one that was placed last
     std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
     std::vector<document::ComponentPlace> dragged_;
     /// The exploded view. A document keeps it, but opens with its parts together.

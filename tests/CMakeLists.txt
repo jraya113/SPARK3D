@@ -92,6 +92,7 @@ gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 add_executable(spark3d_generator_tests
     frame_tests.cpp
     generator_tests.cpp
+    library_tests.cpp
     route_tests.cpp
 )
 target_link_libraries(spark3d_generator_tests
@@ -529,6 +530,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_interface_tests.cpp
         desktop_material_tests.cpp
         desktop_sheet_metal_tests.cpp
+        desktop_library_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp

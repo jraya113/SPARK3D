@@ -1,6 +1,7 @@
 #include "spark3d/document/document_file.hpp"
 
 #include "spark3d/document/component.hpp"
+#include "spark3d/generators/library.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -501,7 +502,7 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
     DocumentState written = state;
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : written.features) {
-        if (!f.componentFile.empty()) {
+        if (!f.componentFile.empty() && !generators::IsLibraryKey(f.componentFile)) {
             // Parts next to the assembly can move to another folder or computer together with it.
             std::error_code failed;
             const auto relative = std::filesystem::proximate(ComponentPath(f.componentFile), folder, failed);
@@ -553,7 +554,9 @@ kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, Co
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : state.value.features) {
         if (f.type == FeatureType::Component) {
-            f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
+            if (!generators::IsLibraryKey(f.componentFile)) {
+                f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
+            }
             f.component = (library ? *library : own).Load(f.componentFile);
         }
     }

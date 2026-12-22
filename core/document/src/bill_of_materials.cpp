@@ -1,6 +1,7 @@
 #include "spark3d/document/bill_of_materials.hpp"
 
 #include "spark3d/document/component.hpp"
+#include "spark3d/generators/library.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -35,7 +36,7 @@ BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fall
     BomLine line;
     line.name = part.name;
     line.file = part.file;
-    line.mirrored = mirrored;
+    line.mirrored = mirrored && !generators::IsLibraryKey(part.file); // A mirrored bolt is the same bolt
     line.count = 1;
     const auto material = part.properties.find("material");
     line.material = material == part.properties.end() || material->second.empty() ? fallback : material->second;

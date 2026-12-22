@@ -54,7 +54,7 @@ constexpr Place kPlaces[] = {
     {"assemblyPatternButton", "", nullptr},
     {"assemblyCircularButton", "", nullptr},
     {"assemblyMirrorButton", "", nullptr},
-    {"fastenerButton", "fastener", "Insert", QT_TRANSLATE_NOOP("TabletMenu", "Fastener")},
+    {"fastenerButton", "fastener", "Insert", QT_TRANSLATE_NOOP("TabletMenu", "Standard part")},
     {"boltedJointButton", "bolted-joint", "Insert"},
     {"gearsButton", "gear-pair", "Insert"},
     {"shaftButton", "shaft", "Insert"},
