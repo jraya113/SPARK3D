@@ -24,7 +24,7 @@ public:
         double bendAngleDeg,
         double kFactor) noexcept;
 
-    /// OSSB = tan(angleRad / 2) * (R + T)
+    /// OSSB = tan(angleRad / 2) * (R + T), or R + T for a 180 degree hem
     [[nodiscard]] static double ComputeOutsideSetback(
         double bendRadiusMm,
         double thicknessMm,
