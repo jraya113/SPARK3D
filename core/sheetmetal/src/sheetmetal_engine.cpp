@@ -433,7 +433,7 @@ kernel::Result<bool> SheetMetalEngine::ExportFlatPatternDxfViaHelper(
         return kernel::Result<bool>::Success(!ec);
     }
     const int rc = process::RunProcess(
-        {process::PathToUtf8(libdxfrwHelperExe), process::PathToUtf8(tempDxf), "-o", process::PathToUtf8(outputPath)});
+        {process::PathToUtf8(libdxfrwHelperExe), process::PathToUtf8(tempDxf), "-y", process::PathToUtf8(outputPath)});
     std::error_code ec;
     std::filesystem::remove(tempDxf, ec);
     if (rc != 0 || !std::filesystem::exists(outputPath)) {

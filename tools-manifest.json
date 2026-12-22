@@ -105,6 +105,24 @@
         }
       }
     },
+    "mesa": {
+      "version": "26.2.4",
+      "upstreamTag": "26.2.4",
+      "description": "Mesa software OpenGL, only for running the tests on Windows computers without a graphics card (such as GitHub's)",
+      "homepage": "https://github.com/pal1000/mesa-dist-win",
+      "platforms": {
+        "windows-x64": {
+          "url": "https://github.com/pal1000/mesa-dist-win/releases/download/26.2.4/mesa3d-26.2.4-release-msvc.7z",
+          "archiveName": "mesa3d-26.2.4-release-msvc.7z",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "351fc8c8b695878ffb3eaa044b3ead08672a48b1a045e3c3e3975811df0f6695"
+          },
+          "expectedSubdir": "mesa/26.2.4",
+          "verifyFile": "x64/opengl32.dll"
+        }
+      }
+    },
     "openfoam": {
       "version": "v2512",
       "upstreamTag": "OpenFOAM-v2512",

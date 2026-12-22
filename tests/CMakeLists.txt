@@ -169,6 +169,10 @@ if(TARGET spark3d::sheetmetal AND TARGET spark3d::io)
             GTest::gtest
             GTest::gtest_main
     )
+    if(SPARK3D_DWG2DXF_EXECUTABLE)
+        target_compile_definitions(spark3d_v050_tests PRIVATE
+            SPARK3D_DWG2DXF_EXECUTABLE="${SPARK3D_DWG2DXF_EXECUTABLE}")
+    endif()
     gtest_discover_tests(spark3d_v050_tests)
 endif()
 
@@ -388,6 +392,7 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
             GTest::gtest
             GTest::gtest_main
     )
+    target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
     if(TARGET spark3d::ai)
         target_compile_definitions(spark3d_services_tests PRIVATE SPARK3D_HAS_AI=1)
         target_link_libraries(spark3d_services_tests PRIVATE spark3d::ai)

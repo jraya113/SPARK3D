@@ -31,9 +31,15 @@ target_link_libraries(spark3d_app
 )
 
 target_compile_features(spark3d_app PRIVATE cxx_std_20)
+target_compile_definitions(spark3d_app PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
 
 if(ANDROID)
+    # The version code must grow with every release: 0.7.5 becomes 705.
+    math(EXPR _spark3d_version_code
+        "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
     set_target_properties(spark3d_app PROPERTIES
+        QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
+        QT_ANDROID_VERSION_CODE "${_spark3d_version_code}"
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_SOURCE_DIR}/android"
         QT_ANDROID_ABIS "arm64-v8a"
         QT_ANDROID_MIN_SDK_VERSION 28
@@ -49,7 +55,11 @@ if(IOS)
     set(SPARK3D_IOS_TEAM_ID "" CACHE STRING "Apple team that signs the iPad app. Empty leaves it unsigned.")
     set(_spark3d_ios_assets "${CMAKE_SOURCE_DIR}/ios/Assets.xcassets")
     target_sources(spark3d_app PRIVATE "${_spark3d_ios_assets}")
-    set_source_files_properties("${_spark3d_ios_assets}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set(_spark3d_ios_notices "${CMAKE_SOURCE_DIR}/LICENSE" "${CMAKE_SOURCE_DIR}/THIRD_PARTY_NOTICES.md")
+    target_sources(spark3d_app PRIVATE ${_spark3d_ios_notices})
+    set_source_files_properties("${_spark3d_ios_assets}" ${_spark3d_ios_notices}
+        PROPERTIES MACOSX_PACKAGE_LOCATION Resources
+    )
     set(QT_NO_SET_DEFAULT_IOS_LAUNCH_SCREEN ON) # Info.plist asks for a plain one, without Qt's text.
     set_target_properties(spark3d_app PROPERTIES
         MACOSX_BUNDLE ON

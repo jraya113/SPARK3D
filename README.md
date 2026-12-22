@@ -15,6 +15,13 @@ These parts are built and tested, but **nothing in the app uses them yet**. Trea
 - `/services/automation`: design rules and trade studies.
 - `/services/cloud`: file storage, key storage, and the Docker solver worker. The worker runs CalculiX only.
 
+## Install
+
+Download the file for your computer from the [Releases](https://github.com/jraya113/SPARK3D/releases) page. Versions with `-review` in the name are for trying out and can have bugs, so keep copies of your work.
+
+- **Windows 10 or 11 (64-bit)**: Extract the `.zip` file to a folder of your own, for example in Documents, and start `SPARK3D.exe`. The program is not signed, so Windows may show "Windows protected your PC" the first time. Choose **More info**, then **Run anyway**. To remove SPARK3D, delete the folder.
+- **Linux (x64)**: Extract the `.tar.gz` file and start `bin/SPARK3D`. The files are built on Ubuntu 24.04 and need a system at least that new.
+
 ## Repository Layout
 
 ```text
@@ -42,6 +49,10 @@ These parts are built and tested, but **nothing in the app uses them yet**. Trea
 ```
 
 The iPad app is described in [ios/README.md](ios/README.md).
+
+## License
+
+SPARK3D is licensed under the [GNU General Public License, version 3](LICENSE). The libraries and tools it uses keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Dependency Policy
 

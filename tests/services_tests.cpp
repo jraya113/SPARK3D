@@ -48,6 +48,7 @@ TEST(ServicesTest, McpJsonRpcLifecycleCadEditsBoundariesAndSummary) {
     const auto initResp = json::parse(server.HandleJsonRpc(
         R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})"));
     EXPECT_EQ(initResp["result"]["serverInfo"]["name"], "spark3d-mcp");
+    EXPECT_EQ(initResp["result"]["serverInfo"]["version"], SPARK3D_VERSION);
 
     // Notification returns empty string per JSON-RPC 2.0
     EXPECT_TRUE(server.HandleJsonRpc(

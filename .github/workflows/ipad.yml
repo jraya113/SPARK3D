@@ -122,6 +122,7 @@ jobs:
           [ -n "$app" ] || { echo "::error::The build made no SPARK3D.app"; exit 1; }
           echo "APP=$app" >> "$GITHUB_ENV"
           plutil -p "$app/Info.plist"
+          ls "$app/LICENSE" "$app/THIRD_PARTY_NOTICES.md"
           du -sh "$app"
 
       # An .ipa is a zip file with the app in a folder named Payload. The person who installs it

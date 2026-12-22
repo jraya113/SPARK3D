@@ -672,7 +672,7 @@ kernel::Result<bool> IoPipeline::ConvertDwgToDxfOutOfProcess(
         exe = "dwg2dxf";
     }
     const int rc = process::RunProcess(
-        {process::PathToUtf8(exe), process::PathToUtf8(dwgPath), "-o", process::PathToUtf8(dxfOutputPath)});
+        {process::PathToUtf8(exe), process::PathToUtf8(dwgPath), "-y", process::PathToUtf8(dxfOutputPath)});
     if (rc != 0 || !std::filesystem::exists(dxfOutputPath)) {
         return kernel::Result<bool>::Failure(
             "ConvertDwgToDxfOutOfProcess: dwg2dxf helper exited with code " + std::to_string(rc));

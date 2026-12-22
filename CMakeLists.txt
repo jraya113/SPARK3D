@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.28)
 
 project(
     SPARK3D
-    VERSION 0.7.5
+    VERSION 0.8.0
     DESCRIPTION "Modular C++20 CAD/CAE platform with headless engine, VTK+OCCT viewport, and switchable Qt 6 UI"
     LANGUAGES C CXX
 )
@@ -32,7 +32,7 @@ option(SPARK3D_DEFAULT_TABLET_MODE
 )
 option(SPARK3D_BUILD_TESTS "Build GoogleTest headless regression tests" ON)
 option(SPARK3D_BUILD_EXTERNAL_SOLVERS
-    "Configure unaltered /external submodules (libslvs, standalone GPLv2 libdxfrw CLI helper) via ExternalProject"
+    "Configure unaltered /external submodule libslvs via ExternalProject"
     ON
 )
 option(SPARK3D_REQUIRE_DEPS
@@ -51,8 +51,10 @@ if(SPARK3D_MOBILE AND SPARK3D_BUILD_TESTS)
 endif()
 
 set(_spark3d_find_mode QUIET)
+set(_spark3d_find_program_mode "")
 if(SPARK3D_REQUIRE_DEPS)
     set(_spark3d_find_mode REQUIRED)
+    set(_spark3d_find_program_mode REQUIRED)
 endif()
 
 # ------------------------------------------------------------------------------
@@ -72,7 +74,11 @@ if(NOT unofficial-libharu_FOUND AND NOT hpdf_FOUND)
     find_package(libharu CONFIG ${_spark3d_find_mode})
 endif()
 find_package(nlohmann_json CONFIG ${_spark3d_find_mode})
-find_package(whisper CONFIG QUIET)
+if(ANDROID)
+    find_package(whisper CONFIG QUIET)
+else()
+    find_package(whisper CONFIG ${_spark3d_find_mode})
+endif()
 
 if(SPARK3D_BUILD_TESTS)
     enable_testing()
@@ -83,11 +89,27 @@ if(SPARK3D_BUILD_UI)
     find_package(
         Qt6
         COMPONENTS Widgets Quick QuickControls2 QuickWidgets OpenGLWidgets Svg
-        OPTIONAL_COMPONENTS Multimedia WebSockets Pdf
+        OPTIONAL_COMPONENTS Multimedia WebSockets
         ${_spark3d_find_mode}
     )
     if(ANDROID AND Qt6_FOUND)
         qt_policy(SET QTP0002 NEW) # Paths for the packaging tool may be generator expressions
+    endif()
+    find_package(Qt6Keychain CONFIG QUIET)
+
+    # Without these three, microphone input, live solver logs and secret storage are left out of
+    # the build. All are in vcpkg.json, so say when one was not found.
+    set(_spark3d_missing_qt "")
+    foreach(_target IN ITEMS Qt6::Multimedia Qt6::WebSockets Qt6Keychain::Qt6Keychain)
+        if(NOT TARGET ${_target})
+            list(APPEND _spark3d_missing_qt ${_target})
+        endif()
+    endforeach()
+    if(_spark3d_missing_qt AND NOT SPARK3D_MOBILE)
+        if(SPARK3D_REQUIRE_DEPS)
+            message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but not found: ${_spark3d_missing_qt}")
+        endif()
+        message(WARNING "Not found, so the features that need them are off: ${_spark3d_missing_qt}")
     endif()
 endif()
 
@@ -100,6 +122,14 @@ find_program(SPARK3D_CCX_EXECUTABLE
     HINTS "${_spark3d_tools_root}/calculix/2.24.0"
     PATH_SUFFIXES bin
 )
+# Converts DWG to DXF. Installed by the libdxfrw port in vcpkg.json and run as its own process.
+if(NOT SPARK3D_MOBILE)
+    find_program(SPARK3D_DWG2DXF_EXECUTABLE
+        NAMES dwg2dxf
+        HINTS "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/tools/libdxfrw"
+        ${_spark3d_find_program_mode}
+    )
+endif()
 find_program(SPARK3D_OPENFOAM_EXECUTABLE
     NAMES simpleFoam simpleFoam.exe
     HINTS "${_spark3d_tools_root}/openfoam/v2512"
@@ -111,14 +141,9 @@ find_program(SPARK3D_OPENFOAM_EXECUTABLE
 # (Prevents upstream CMake overrides from leaking into SPARK3D and isolates GPLv2)
 # ------------------------------------------------------------------------------
 set(_libslvs_src "${CMAKE_SOURCE_DIR}/external/libslvs")
-set(_libdxfrw_src "${CMAKE_SOURCE_DIR}/external/libdxfrw")
 set(_spark3d_libslvs_present OFF)
-set(_spark3d_libdxfrw_present OFF)
 if(EXISTS "${_libslvs_src}/CMakeLists.txt")
     set(_spark3d_libslvs_present ON)
-endif()
-if(EXISTS "${_libdxfrw_src}/CMakeLists.txt")
-    set(_spark3d_libdxfrw_present ON)
 endif()
 
 set(SPARK3D_LIBSLVS_INSTALL_DIR "${CMAKE_BINARY_DIR}/_external/libslvs-install"
@@ -207,26 +232,6 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
                 -DENABLE_CLI=OFF
                 -DENABLE_TESTS=OFF
                 ${_libslvs_extra_args}
-        )
-    endif()
-
-    # LibreCAD libdxfrw — built strictly as a standalone GPLv2 CLI helper (dwg2dxf)
-    # invoked out-of-process by /core/io; never linked into /core.
-    if(_spark3d_libdxfrw_present)
-        ExternalProject_Add(
-            spark3d_ext_libdxfrw_cli
-            SOURCE_DIR "${_libdxfrw_src}"
-            BINARY_DIR "${CMAKE_BINARY_DIR}/_external/libdxfrw"
-            INSTALL_DIR "${CMAKE_BINARY_DIR}/_external/libdxfrw-install"
-            EXCLUDE_FROM_ALL TRUE
-            CMAKE_ARGS
-                -DCMAKE_BUILD_TYPE=$<CONFIG>
-                -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
-                -DLIBDXFRW_BUILD_LIBRARY=ON
-                -DLIBDXFRW_BUILD_DWG2DXF=ON
-                -DLIBDXFRW_BUILD_DOC=OFF
-                -DLIBDXFRW_BUILD_TESTS=OFF
-                -DLIBDXFRW_INSTALL_DEV=OFF
         )
     endif()
 endif()
@@ -334,9 +339,10 @@ message(STATUS "  nlohmann_json         : ${nlohmann_json_FOUND}")
 message(STATUS "  whisper-cpp           : ${whisper_FOUND}")
 message(STATUS "  GTest                 : ${GTest_FOUND}")
 message(STATUS "  Qt6                   : ${Qt6_FOUND}")
+message(STATUS "  Qt6Keychain           : ${Qt6Keychain_FOUND}")
 message(STATUS "  CalculiX (ccx)        : ${SPARK3D_CCX_EXECUTABLE}")
+message(STATUS "  libdxfrw (dwg2dxf)    : ${SPARK3D_DWG2DXF_EXECUTABLE}")
 message(STATUS "  OpenFOAM (simpleFoam) : ${SPARK3D_OPENFOAM_EXECUTABLE}")
 message(STATUS "  libslvs submodule     : ${_spark3d_libslvs_present}")
-message(STATUS "  libdxfrw submodule    : ${_spark3d_libdxfrw_present}")
 message(STATUS "  ExternalProject rules : ${SPARK3D_BUILD_EXTERNAL_SOLVERS}")
 message(STATUS "===============================================")

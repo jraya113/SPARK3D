@@ -39,7 +39,7 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("SPARK3D"));
-    app.setApplicationVersion(QStringLiteral("0.7.0"));
+    app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));
 
     // Fusion looks the same everywhere and follows the palette that the desktop workspace sets, so
     // Windows 11 Dark Mode never renders unreadable text inside docks, trees, or dialogs.
