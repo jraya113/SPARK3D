@@ -28,9 +28,11 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -125,6 +127,17 @@ TEST_F(PhoneFilesTest, KeepsACopyOfWhatWasOpened) {
     shelf_.Remove(entry.value.id);
     EXPECT_TRUE(shelf_.Entries().empty());
 }
+
+#ifdef Q_OS_LINUX
+TEST_F(PhoneFilesTest, CopiesAFileThatDoesNotTellItsSize) {
+    // Like a file from another app on Android
+    ASSERT_TRUE(QFile::link("/proc/version", At("mail.stl")));
+    ASSERT_EQ(QFileInfo(At("mail.stl")).size(), 0);
+    const auto entry = shelf_.Add(At("mail.stl"));
+    ASSERT_TRUE(entry) << entry.error;
+    EXPECT_GT(std::filesystem::file_size(entry.value.path), 0U);
+}
+#endif
 
 TEST_F(PhoneFilesTest, TheShelfStaysShort) {
     const QString first = Write(At("files/0.spark3d"), {Box(20.0)});
@@ -384,6 +397,15 @@ TEST_F(PhoneWindowTest, TheBackButtonGoesBackStepByStep) {
     EXPECT_FALSE(window_->Model()->Opened());
     Shot("start");
     EXPECT_TRUE(Find("startScreen")->isVisible());
+}
+
+TEST_F(PhoneWindowTest, OpensAFileThatArrivesOnAnotherThread) {
+    // As on Android, where the system's own thread hands over a file from another app
+    const auto file = QUrl::fromLocalFile(Write(At("arm.spark3d"), {Box(30.0)}));
+    std::thread([this, file]() { window_->OpenUrl(file); }).join();
+    EXPECT_FALSE(window_->Model()->Busy()); // Nothing happens before the window's own thread turns to it.
+    ASSERT_TRUE(WaitFor([this]() { return window_->Model()->Opened(); })) << window_->Model()->Error().toStdString();
+    EXPECT_EQ(window_->Model()->Title(), "arm");
 }
 
 TEST_F(PhoneWindowTest, OpensAnAssemblyWithItsPartsAndAnotherOneAfterIt) {

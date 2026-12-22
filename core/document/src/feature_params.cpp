@@ -372,7 +372,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::RocketNose: {
         static const Names kNames{param::kKind, param::kShapeParameter, param::kDiameter, param::kLength,
                                   param::kThickness, param::kShoulderLength,
-                                  param::kFitWall, param::kMaterial, param::kDensity, param::kMass};
+                                  param::kFitWall, param::kMaterial, param::kDensity, param::kMass,
+                                  param::kCount, param::kOffset, param::kGap, param::kTurnDeg, param::kStaysOn};
         return kNames;
     }
     case FeatureType::RocketTube: {

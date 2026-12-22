@@ -947,16 +947,58 @@ Lets an AI program on your computer look at the open part, build features, and r
 SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude. What that program does with your part, and what it costs, is up to its maker.
 
 1. Click **AI Assistant** and then **Turn On**.
-2. Add the address to your AI program as an MCP server of the type HTTP. In Claude Code, the command is `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
-3. Ask for what you need, such as "Add a 6 mm hole in each corner of the plate".
+2. Connect your AI program. This is needed only once:
+   - **Claude desktop app**: Click **Add to Claude...** and then **Install** in the window that Claude opens. If nothing opens, start Claude, go to its settings for extensions, and drag the file `SPARK3D.mcpb` from the SPARK3D folder into them.
+   - **Claude Code**: Run `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
+   - **Other programs**: Add the address as an MCP server of the type HTTP.
+3. Ask for what you need in your AI program, such as "Build a 60 mm wide L bracket with two 6 mm holes in each leg" or "Add a 6 mm hole in each corner of the plate". The part grows in SPARK3D while the assistant works.
 
 To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant first tries [Find Features](#findFeaturesButton), which replaces the import when it explains the whole shape. Otherwise it measures the part, makes a second body beside it, and compares both until they match. In that case the original stays, so check the result against it before you delete it.
 
 - Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it.
 - The assistant has to wait while you have a sketch, a command or a window open.
-- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is always off when SPARK3D starts.
+- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is off when SPARK3D starts, unless **Turn on when SPARK3D starts** is set.
 - If another program uses the port, choose another number.
+
+#### Voice Control {#voiceButton icon=voice}
+
+Builds the part from what you say, one command after another.
+
+The words are recognized on your computer, so no sound leaves it, and it works without internet. It understands English.
+
+1. Click **Voice Control** and then **Listen**.
+2. Say a command and pause. The window shows what was heard and what was done, usually after two or three seconds.
+3. Go on with the next command. Click **Stop Listening** or say "stop listening" to end.
+
+A small part from start to finish:
+
+- "Start a sketch on the X-Z plane"
+- "Rectangle 60 by 40"
+- "Circle, diameter 12, at 15, 0"
+- "Extrude 10 millimeters"
+- "Chamfer the front edges 1 millimeter"
+- "Hole 6 at minus 10, 5"
+
+You can also say several commands at once, such as "Sketch on the top face, circle diameter 20, then extrude 5". When one of them does not work, the rest is left out.
+
+| To | Say |
+| --- | --- |
+| Draw | "Square 30", "Slot 40 by 8", "Hexagon, 20 across flats", "Line from 0, 0 to 40, 0", "Line 20 up", "Close the shape" |
+| Build | "Cut 5 deep", "Cut through all", "Revolve 360 degrees", "Box 40 by 30 by 10", "Cylinder, diameter 20, height 40" |
+| Change edges and walls | "Fillet all edges 2", "Fillet the vertical edges 3", "Shell 2, open at the top", "Pull the top face 5" |
+| Repeat the last feature | "Circular pattern, 6 copies around Z", "Rectangular pattern 3 by 2, spacing 20 by 15", "Mirror on the YZ plane" |
+| Correct | "Undo", "Delete that", "Delete fillet 1", "Change the diameter of hole 1 to 8", "Set width to 60" |
+| Start over | "New part" |
+| Look around | "Front view", "Home view", "Zoom all", "Select the top face" |
+
+- The list in the window has more examples. Double-click one to put it into the field at the bottom, where you can also type commands.
+- Any other button of the ribbon opens when you say its name, such as "Materials". Say "OK" or "Cancel" to close its panel.
+- Sizes are in millimeters unless you say another unit, such as "2 inches".
+- In a sketch, places count from its middle, first to the right and then up. A hole counts from the middle of the face. It goes into the selected face, the one you name ("in the top face"), or else the largest flat side.
+- "Fillet 2" without saying which edges takes the edges that are selected.
+- The microphone is only on while the button says **Stop Listening**. Closing the window turns it off.
+- For work that is easier to describe as a whole, use the [AI Assistant](#assistantButton).
 
 #### Import {#importButton importAction file.import icon=import-model}
 
@@ -1502,7 +1544,8 @@ Every part has a material, which gives its weight. If you have weighed the real 
 **File > Open** also reads designs made in OpenRocket (`.ork`), with their parts, stages, weights, launch site and motors. A message lists what SPARK3D can't take over:
 
 - A stage without a motor stays with the stage next to it. Each stage has one motor, or one group of up to seven equal motors.
-- Pods and side boosters are left out. Fins made of tubes, streamers and rail buttons count with their weight only.
+- Pods and side boosters need a nose cone and at least two of them. Others count with their weight only.
+- Fins made of tubes, streamers and rail buttons count with their weight only.
 - Tilted fins become straight.
 - A motor that is not in the list of SPARK3D has to be chosen again.
 
@@ -1527,6 +1570,14 @@ For a rocket with several stages, turn on **Starts a stage that drops off** for 
 #### Transition {#rocketTransitionButton rocket.transition icon=rocket-transition}
 
 Changes the diameter between two tubes, or narrows the tail as a boattail.
+
+#### Side Boosters {#sideBoostersButton rocket.sides icon=side-boosters}
+
+Starts two to eight equal small rockets around a tube, which burn together with it and can drop off in flight.
+
+The panel makes their nose cones. Then add tubes, fins, a motor mount and a parachute as for any rocket: select a part of one side booster first, and the part appears on all of them. **Tips behind the tube's front** sets how far down they sit. A fin with **Turn by** 0 points away from the rocket.
+
+They drop off after their motors have burnt out. Turn on **Stay on the rocket** for pods that never drop off. Give them their motor in **Rocket Flight**. Without one they stay on.
 
 ### Attach
 
@@ -1566,14 +1617,15 @@ Opens a panel with the weight, the stability and the expected flight. It follows
 
 **Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
 
-A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first.
+A rocket with several stages has a list above the motor. Choose a stage there to give it its motor. For a stage that drops off, also enter when it drops off after its burnout, and when the next stage lights after that. The bottom stage lights first. Side boosters are in the same list. All motors of a group are equal. They light with the stage that carries them, or later if you enter a delay.
 
 - **Stability:** how far the pressure point lies behind the balance point, in body diameters. Aim for 1 to 2. Below 0 the rocket tumbles.
+- **Fins flutter at:** the speed at which the weakest fins start to swing by themselves and break. The panel warns above 80 % of it. Thicker, shorter or stiffer fins stand more. It is an estimate from a NASA report for fins that are glued on firmly.
 - **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.
 - **Best ejection delay:** the seconds from burnout to the highest point.
 - **Height:** an estimate for a straight flight without wind.
 
-- **Stages:** when and how high each stage drops off, and the stability of what is left. What drops off is not followed to the ground.
+- **Stages:** when and how high each stage drops off, and the stability of what is left. The same goes for side boosters. What drops off is not followed to the ground.
 
 **Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
 

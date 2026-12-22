@@ -32,12 +32,13 @@ set(_msvc_runtime "^([Mm][Ss][Vv][Cc][Pp]|[Vv][Cc][Rr][Uu][Nn][Tt][Ii][Mm][Ee]|[
 
 file(GET_RUNTIME_DEPENDENCIES
     EXECUTABLES "$<TARGET_FILE:spark3d_app>" @SPARK3D_CIRCUIT_PROGRAM@ @SPARK3D_AERODYNAMICS_PROGRAM@
-    MODULES ${_plugins} ${_qml}
+    MODULES ${_plugins} ${_qml} @SPARK3D_DENOISER_PART@
     DIRECTORIES
         "$<TARGET_FILE_DIR:spark3d_app>"
         "${_qt}/bin"
         "${_qt}/lib"
         "@SPARK3D_LIBSLVS_DLL_DIR@"
+        "@SPARK3D_DENOISER_DIR@"
         "@SPARK3D_LIBSLVS_INSTALL_DIR@/lib"
     PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-" "^[Hh]vsi[Ff]ile[Tt]rust" "${_msvc_runtime}"
     POST_EXCLUDE_REGEXES "^/lib" "^/usr/lib" "[/\\\\][Ss]ystem32[/\\\\]"

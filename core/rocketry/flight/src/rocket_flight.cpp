@@ -39,17 +39,22 @@ double Gravity(double altitude) {
     return 9.80665 * std::pow(6371000.0 / (6371000.0 + altitude), 2);
 }
 
-/// Moments of inertia of what is left when this stage has come to the back. The propellant counts
-/// half.
+/// Moments of inertia of what is left at this time. The propellant counts half.
 struct Inertias {
     double roll = 0.0;
     double pitch = 0.0;
 };
-Inertias InertiasOf(const StagedRocket& rocket, int lastStage) {
+Inertias InertiasOf(const StagedRocket& rocket, double time) {
     MassProperties all;
-    for (int i = 0; i <= lastStage; ++i) {
+    for (int i = 0; i <= rocket.LastStage(time); ++i) {
         all.Add(rocket.Empty(i));
         all.Add(rocket.MotorInertia(i));
+    }
+    for (int i = 0; i < rocket.SideCount(); ++i) {
+        if (rocket.HasSide(i, time)) {
+            all.Add(rocket.SideEmpty(i));
+            all.Add(rocket.SideMotorInertia(i));
+        }
     }
     return {all.rollInertia, all.pitchInertia};
 }
@@ -58,15 +63,16 @@ Inertias InertiasOf(const StagedRocket& rocket, int lastStage) {
 /// `kSampleTime`.
 double StepFor(const StagedRocket& rocket, const VerticalFlight& straight) {
     double swing = 1.0; // Radians per second
-    for (int i = 0; i < rocket.StageCount(); ++i) {
+    const auto& phases = rocket.Phases();
+    for (std::size_t i = 0; i < phases.size(); ++i) {
         // At burnout it is fast and its center of gravity lies the farthest forward.
-        const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(i);
-        const double balance = rocket.CenterOfGravity(rocket.Times(i).burnout);
+        const RocketAerodynamics& aerodynamics = phases[i].aerodynamics;
+        const double end = std::max(phases[i].start, std::min(phases[i].end, rocket.LastBurnout()) - 1e-6);
+        const double balance = rocket.CenterOfGravity(end);
         const NormalForce normal = aerodynamics.Normal(straight.maxMach);
-        const double stiffness = straight.stages[static_cast<std::size_t>(i)].highestPressure
-                                 * aerodynamics.ReferenceArea() * normal.slope
+        const double stiffness = straight.highestPressures[i] * aerodynamics.ReferenceArea() * normal.slope
                                  * std::abs(normal.centerOfPressure - balance);
-        swing = std::max(swing, std::sqrt(std::abs(stiffness) / InertiasOf(rocket, i).pitch));
+        swing = std::max(swing, std::sqrt(std::abs(stiffness) / InertiasOf(rocket, end).pitch));
     }
     const double step = std::clamp(0.12 / swing, kShortestStep, kLongestStep);
     return kSampleTime / std::ceil(kSampleTime / step - 1e-9);
@@ -88,6 +94,24 @@ std::vector<flight::PointMass> MovingMasses(const StagedRocket& rocket, double t
         const double away = empty.mass > 0.0 ? std::sqrt(inertia / empty.mass) : 0.0;
         for (const double side : {-1.0, 1.0}) {
             masses.push_back({i <= last ? 0.5 * empty.mass : 0.0, {-empty.centerOfGravity + side * away, 0.0, 0.0}});
+        }
+    }
+    // Side boosters also have a large inertia around the long axis: four masses in a cross, two of
+    // them in front and two behind.
+    for (int i = 0; i < rocket.SideCount(); ++i) {
+        masses.push_back({rocket.SideMotorMass(i, time), {-rocket.SideMotorCenter(i), 0.0, 0.0}});
+        const MassProperties& empty = rocket.SideEmpty(i);
+        if (empty.mass <= 0.0) {
+            continue; // Pods that stay on
+        }
+        const double roll = empty.rollInertia + rocket.SideMotorInertia(i).rollInertia;
+        const double pitch = empty.pitchInertia + rocket.SideMotorInertia(i).pitchInertia;
+        const double out = std::sqrt(roll / empty.mass);
+        const double along = std::sqrt(std::max(0.0, pitch - 0.5 * roll) / empty.mass);
+        const double each = rocket.HasSide(i, time) ? 0.25 * empty.mass : 0.0;
+        for (const double side : {-1.0, 1.0}) {
+            masses.push_back({each, {-empty.centerOfGravity + along, side * out, 0.0}});
+            masses.push_back({each, {-empty.centerOfGravity - along, 0.0, side * out}});
         }
     }
     return masses;
@@ -120,7 +144,8 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
     RocketFlight flight;
     flight.burnoutTime = rocket.Times(0).burnout;
     flight.drops.resize(static_cast<std::size_t>(rocket.StageCount()));
-    const double firstBurnout = rocket.Times(rocket.StageCount() - 1).burnout;
+    flight.sideDrops.resize(static_cast<std::size_t>(rocket.SideCount()));
+    const double firstBurnout = rocket.FirstBurnout();
     const double stepTime = StepFor(rocket, EstimateVerticalFlight(design, motors, launch.site));
 
     // On the rail, the rocket can only slide.
@@ -138,7 +163,7 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
             rail.speeds.push_back(speed);
         }
         const double middle = time + 0.5 * stepTime;
-        const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(rocket.LastStage(middle));
+        const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(middle);
         const double drag = 0.5 * airAt(distance * lean).density * speed * speed * aerodynamics.ReferenceArea()
                             * launch.dragFactor * aerodynamics.Drag(speed, airAt(distance * lean)).Total();
         const double pull = (rocket.Thrust(middle) - drag) / rocket.Mass(middle)
@@ -159,7 +184,7 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
 
     flight::Vehicle vehicle;
     vehicle.name = "rocket";
-    const RocketAerodynamics& whole = rocket.Aerodynamics(rocket.StageCount() - 1);
+    const RocketAerodynamics& whole = rocket.Aerodynamics(0.0);
     const MassProperties& top = rocket.Empty(0);
     const MassProperties topMotors = rocket.MotorInertia(0);
     vehicle.wingAreaM2 = whole.ReferenceArea();
@@ -182,7 +207,7 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
     const Vec3 wind{launch.windSpeed * towards.x, launch.windSpeed * towards.y, 0.0};
 
     // The rocket stands with its tail on the ground.
-    const double standing = (design.BodyLength() - rocket.CenterOfGravity(0.0)) * lean;
+    const double standing = (design.Tail() - rocket.CenterOfGravity(0.0)) * lean;
     flight::FlightStart start;
     start.heightM = standing + distance * lean;
     start.headingDeg = launch.railDirection;
@@ -214,7 +239,13 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
         for (; last > rocket.LastStage(at); --last) {
             flight.drops[static_cast<std::size_t>(last)] = {at, height};
         }
-        const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(last);
+        for (int i = 0; i < rocket.SideCount(); ++i) {
+            auto& drop = flight.sideDrops[static_cast<std::size_t>(i)];
+            if (!drop && !rocket.HasSide(i, at)) {
+                drop = {at, height};
+            }
+        }
+        const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(at);
         const double area = aerodynamics.ReferenceArea();
         const double balance = rocket.CenterOfGravity(at);
         const double sideways = std::hypot(v.y, v.z);
@@ -252,7 +283,7 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
         Vec3 moment{};
         double acts = balance;
         if (isOpen) {
-            const Inertias inertias = InertiasOf(rocket, last);
+            const Inertias inertias = InertiasOf(rocket, at);
             const double drag = 0.5 * air.density * launch.parachuteDragArea * airspeed;
             force = {force.x - drag * v.x, -drag * v.y, -drag * v.z};
             moment = {-inertias.roll / kSwingTime * now.turnRate.x, -inertias.pitch / kSwingTime * now.turnRate.y,

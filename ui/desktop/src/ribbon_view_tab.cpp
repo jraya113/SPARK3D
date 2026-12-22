@@ -44,6 +44,10 @@ void DesktopWorkspace::BuildManageTab() {
                MakeLargeButton(this, {QStringLiteral("assistantButton"), tr("AI\nAssistant"), QStringLiteral("assistant"),
                                       [this]() { OnShowAssistant(); }, tr("Let an AI assistant build and rebuild parts with you")}),
 #endif
+#ifdef SPARK3D_HAS_VOICE
+               MakeLargeButton(this, {QStringLiteral("voiceButton"), tr("Voice\nControl"), QStringLiteral("voice"),
+                                      [this]() { OnShowVoice(); }, tr("Build the part by speaking")}),
+#endif
               }},
              {tr("Import"),
               {MakeLargeButton(this, {QStringLiteral("importButton"), tr("Import"), QStringLiteral("import-model"),

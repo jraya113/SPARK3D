@@ -24,7 +24,13 @@ struct MassProperties {
                                           double outerRadius,
                                           double innerRadius = 0.0);
 
-/// The parts of one stage without its motors.
+/// A group beside the rocket without its motors, all of them together.
+[[nodiscard]] MassProperties SideMass(const SideGroup& side);
+/// The same for something that each of them carries. `one` counts from its nose tip.
+[[nodiscard]] MassProperties AroundRocket(const SideGroup& side, const MassProperties& one);
+
+/// The parts of one stage without its motors. Pods that stay on belong to it. Side boosters that
+/// drop off don't.
 [[nodiscard]] MassProperties StageMass(const RocketDesign& design, int stage);
 
 /// The rocket without a motor.

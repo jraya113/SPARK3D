@@ -179,6 +179,7 @@ RocketDesign RocketDesign::UpTo(int stage) const {
     drop(kept.lugs);
     drop(kept.masses);
     drop(kept.mounts);
+    drop(kept.sides);
     return kept;
 }
 
@@ -189,7 +190,18 @@ double RocketDesign::MaxRadius() const {
     for (const BodySection& s : body) {
         radius = std::max({radius, s.foreRadius, s.aftRadius});
     }
+    for (const SideGroup& side : sides) {
+        radius = std::max(radius, side.design.MaxRadius());
+    }
     return radius;
+}
+
+double RocketDesign::Tail() const {
+    double tail = BodyLength();
+    for (const SideGroup& side : sides) {
+        tail = std::max(tail, side.position + side.design.BodyLength());
+    }
+    return tail;
 }
 
 double RocketDesign::SectionStart(std::size_t index) const {
@@ -267,6 +279,15 @@ std::vector<std::string> RocketDesign::Problems() const {
         if (!IsNotNegative(m.mass) || !IsNotNegative(m.length) || !IsNotNegative(m.radius)
             || !IsNotNegative(m.innerRadius) || !std::isfinite(m.position)) {
             problems.push_back("The item \"" + m.name + "\" has a value that can't be used.");
+        }
+    }
+    for (const SideGroup& s : sides) {
+        if (s.count < 2 || !IsNotNegative(s.position) || !IsPositive(s.distance) || !std::isfinite(s.turn) || s.stage < 0
+            || s.stage >= StageCount() || s.design.StageCount() > 1 || !s.design.sides.empty()) {
+            problems.push_back("The side boosters \"" + s.name + "\" have a value that can't be used.");
+        }
+        for (const std::string& problem : s.design.Problems()) {
+            problems.push_back(s.name + ": " + problem);
         }
     }
     return problems;

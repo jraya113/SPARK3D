@@ -127,6 +127,48 @@ TEST(RocketFlight, StagesDropOffAndTheTopFliesOn) {
     ASSERT_TRUE(windy.value.landingTime);
 }
 
+TEST(RocketFlight, SideBoostersDropOff) {
+    auto design = SmallRocket();
+    SideGroup group;
+    group.name = "Boosters";
+    group.position = 0.2;
+    group.distance = 0.0225;
+    BodySection tip;
+    tip.length = 0.03;
+    tip.aftRadius = 0.0095;
+    tip.wallThickness = 0.001;
+    tip.density = 900.0;
+    BodySection tube;
+    tube.length = 0.15;
+    tube.foreRadius = tube.aftRadius = 0.0095;
+    tube.wallThickness = 0.0005;
+    tube.density = 680.0;
+    group.design.body = {tip, tube};
+    group.design.mounts = {{0.18, 0.0182}};
+    design.sides = {group};
+    ASSERT_TRUE(design.Problems().empty());
+    MotorPlan plan(TestMotor());
+    plan.sides = {{TestMotor(), 0.3, 0.0}};
+    const auto quick = EstimateVerticalFlight(design, plan);
+    const auto flight = FlyRocket(design, plan, {});
+    ASSERT_TRUE(flight) << flight.error;
+    EXPECT_NEAR(flight.value.apogee, quick.apogee, 0.005 * quick.apogee);
+    ASSERT_EQ(flight.value.sideDrops.size(), 1U);
+    ASSERT_TRUE(flight.value.sideDrops[0]);
+    EXPECT_NEAR(flight.value.sideDrops[0]->first, quick.sides[0].times.drop, 0.01);
+    EXPECT_NEAR(flight.value.sideDrops[0]->second, quick.sides[0].dropHeight, 1.0);
+    const double drop = quick.sides[0].times.drop;
+    const auto before = flight::SampleAt(flight.value.record, drop - 0.05);
+    const auto after = flight::SampleAt(flight.value.record, drop + 0.05);
+    const double empty = TestMotor().totalMass - TestMotor().propellantMass;
+    EXPECT_NEAR(before.massKg - after.massKg, SideMass(design.sides[0]).mass + 2.0 * empty, 1e-6);
+
+    design.sides[0].dropsOff = false;
+    const auto pods = FlyRocket(design, plan, {});
+    ASSERT_TRUE(pods) << pods.error;
+    EXPECT_FALSE(pods.value.sideDrops[0]);
+}
+
 TEST(RocketFlight, ParachuteSetsTheLandingSpeedAndTheWindTheDrift) {
     const auto design = SmallRocket();
     RocketLaunch launch;

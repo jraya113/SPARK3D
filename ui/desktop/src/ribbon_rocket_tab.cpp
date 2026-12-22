@@ -12,6 +12,7 @@
 #include <QTabWidget>
 #include <QToolButton>
 
+#include <algorithm>
 #include <cmath>
 
 namespace spark3d::ui::desktop {
@@ -25,7 +26,9 @@ void DesktopWorkspace::BuildRocketTab() {
               {large(CommandItem("noseConeButton", tr("Nose\nCone"), "rocket.nose", tr("Starts a rocket with its nose cone"))),
                large(CommandItem("bodyTubeButton", tr("Body\nTube"), "rocket.tube", tr("Adds a tube behind the last part"))),
                large(CommandItem("rocketTransitionButton", tr("Transition"), "rocket.transition",
-                                 tr("Changes the diameter between two tubes, or narrows the tail")))}},
+                                 tr("Changes the diameter between two tubes, or narrows the tail"))),
+               large(CommandItem("sideBoostersButton", tr("Side\nBoosters"), "rocket.sides",
+                                 tr("Starts small rockets around a tube, which can drop off in flight")))}},
              {tr("Attach"),
               {large(CommandItem("rocketFinsButton", tr("Fins"), "rocket.fins", tr("Adds equal fins around a tube"))),
                large(CommandItem("launchLugButton", tr("Launch\nLug"), "rocket.lug",
@@ -79,6 +82,13 @@ void DesktopWorkspace::PlayRocketFlight() {
             drops.push_back({dropped[i]->first, rocketPanel_->Bodies(static_cast<int>(i))});
         }
     }
+    const auto& sides = rocketPanel_->Flight()->sideDrops;
+    for (std::size_t i = 0; i < sides.size(); ++i) {
+        if (sides[i]) {
+            drops.push_back({sides[i]->first, rocketPanel_->SideBodies(static_cast<int>(i))});
+        }
+    }
+    std::ranges::sort(drops, {}, &FlightPlayer::Drop::time);
     rocketFlightDock_->show();
     rocketPlayer_->Play(viewport_, rocketPanel_->Bodies(), rocketPanel_->Center(),
                         {rocketPanel_->Flight()->record, {}, {}}, {half, 0.0, half, 0.0}, std::move(drops));

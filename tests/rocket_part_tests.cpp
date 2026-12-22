@@ -309,6 +309,83 @@ TEST_F(RocketPartTest, PartsThatDoNotFitAreRefused) {
     EXPECT_EQ(session.ListFeatures().size(), count);
 }
 
+TEST_F(RocketPartTest, SideBoostersStandAroundTheTube) {
+    AddRocket();
+    const std::map<std::string, double> place{{param::kCount, 3.0},  {param::kOffset, 100.0}, {param::kGap, 2.0},
+                                              {param::kDiameter, 22.0}, {param::kLength, 40.0},  {param::kTurnDeg, 90.0}};
+    const auto tip = Add(FeatureType::RocketNose, tube, place, "Boosters");
+    const auto side = Add(FeatureType::RocketTube, tip, {{param::kLength, 110.0}}, "Side tube");
+    Add(FeatureType::RocketFins, side, {{param::kCount, 1.0}}, "Side fins");
+    Add(FeatureType::RocketMotorMount, side, {{param::kLength, 70.0}}, "Side mount");
+    Add(FeatureType::RocketLoad, side, {{param::kMass, 2.0}, {param::kCanopy, 200.0}}, "Side parachute");
+
+    // The first one stands at a right angle, the others a third of a turn further.
+    const auto first = Bounds(side);
+    EXPECT_NEAR(0.5 * (first.min.x + first.max.x), 0.0, 0.1);
+    EXPECT_NEAR(0.5 * (first.min.y + first.max.y), 12.5 + 2.0 + 11.0, 0.1);
+    const auto second = Bounds(side + ".side2");
+    EXPECT_NEAR(0.5 * (second.min.x + second.max.x), -25.5 * std::sin(2.0 * kPi / 3.0), 0.1);
+    EXPECT_NEAR(second.min.z, first.min.z, 1e-6);
+    EXPECT_NEAR(Bounds(tube).max.z - Bounds(tip + ".side3").max.z, 100.0, 0.1);
+
+    const auto rocket = document::RocketsOf(session.ListFeatures()).front();
+    EXPECT_TRUE(rocket.design.Problems().empty());
+    ASSERT_EQ(rocket.design.sides.size(), 1U);
+    const auto& group = rocket.design.sides[0];
+    EXPECT_EQ(group.name, "Boosters");
+    EXPECT_EQ(group.count, 3);
+    EXPECT_TRUE(group.dropsOff);
+    EXPECT_NEAR(group.position, 0.18, 1e-9);
+    EXPECT_NEAR(group.distance, 0.0255, 1e-9);
+    EXPECT_NEAR(group.design.MountOf(0).aftPosition, 0.155, 1e-9);
+    EXPECT_EQ(rocket.design.fins.size(), 1U);
+    EXPECT_EQ(group.design.fins.size(), 1U);
+    EXPECT_EQ(rocket.featureSides, (std::vector<int>{-1, -1, -1, -1, -1, -1, 0, 0, 0, 0, 0}));
+    // The parachutes of the boosters leave with them.
+    EXPECT_EQ(rocket.parachutes.size(), 4U);
+    EXPECT_NEAR(rocket.ParachuteDragArea(), 0.8 * kPi / 4.0 * 0.3 * 0.3, 1e-9);
+    // A part can be picked on any of the copies.
+    const auto joint = document::RocketJointOf(session.ListFeatures(), side + ".side2");
+    ASSERT_TRUE(joint);
+    EXPECT_TRUE(joint->isBeside);
+}
+
+TEST_F(RocketPartTest, FinsKnowTheStiffnessOfTheirMaterial) {
+    AddRocket();
+    const auto fins = [this] { return document::RocketsOf(session.ListFeatures()).front().design.fins.back(); };
+    EXPECT_DOUBLE_EQ(fins().shearModulus, 138.0e6); // Balsa
+    Add(FeatureType::RocketFins, tube, {{param::kMaterial, rocketry::kPlywood}, {param::kDensity, 700.0}});
+    EXPECT_DOUBLE_EQ(fins().shearModulus, 620.0e6);
+    // Far too heavy for balsa, so it is something else.
+    Add(FeatureType::RocketFins, tube, {{param::kDensity, 1850.0}});
+    EXPECT_DOUBLE_EQ(fins().shearModulus, 0.0);
+    Add(FeatureType::RocketFins, tube, {{param::kMaterial, rocketry::kCardboard}});
+    EXPECT_DOUBLE_EQ(fins().shearModulus, 0.0);
+}
+
+TEST_F(RocketPartTest, SideBoostersThatDoNotFitAreRefused) {
+    AddRocket();
+    const auto refused = [&](const std::string& joins, std::map<std::string, double> values) {
+        values.emplace(param::kDiameter, 20.0);
+        values.emplace(param::kLength, 40.0);
+        return !Try(FeatureType::RocketNose, joins, values).ok;
+    };
+    EXPECT_TRUE(refused(tube, {{param::kCount, 1.0}}));
+    EXPECT_TRUE(refused(tube, {{param::kCount, 9.0}}));
+    EXPECT_TRUE(refused(tube, {{param::kCount, 8.0}})); // They touch each other.
+    EXPECT_TRUE(refused(tube, {{param::kOffset, -100.0}}));
+    EXPECT_TRUE(refused(tube, {{param::kOffset, 260.0}}));
+    EXPECT_TRUE(refused(tube, {{param::kGap, -1.0}}));
+    EXPECT_TRUE(refused(nose, {}));
+    const auto tip = Add(FeatureType::RocketNose, tube, {{param::kDiameter, 20.0}, {param::kLength, 40.0}, {param::kStaysOn, 1.0}});
+    const auto side = Add(FeatureType::RocketTube, tip, {{param::kLength, 110.0}});
+    EXPECT_TRUE(refused(side, {}));
+    EXPECT_FALSE(Try(FeatureType::RocketTube, side, {{param::kLength, 50.0}, {param::kNewStage, 1.0}}).ok);
+    EXPECT_FALSE(document::RocketsOf(session.ListFeatures()).front().design.sides[0].dropsOff);
+    // The rocket itself goes on behind its own tube.
+    EXPECT_TRUE(Try(FeatureType::RocketTube, tube, {{param::kLength, 50.0}}).ok);
+}
+
 TEST_F(RocketPartTest, ANewStageTakesItsPartsAlong) {
     AddRocket();
     const auto booster = Add(FeatureType::RocketTube, tube, {{param::kLength, 100.0}, {param::kNewStage, 1.0}}, "Booster");
@@ -494,6 +571,35 @@ TEST(FlightSetup, KeepsTheMotorsOfAllStages) {
     const auto plan = read.Plan(2);
     ASSERT_TRUE(plan);
     EXPECT_DOUBLE_EQ(plan->boosters.front().lightDelay, 1.5);
+}
+
+TEST(FlightSetup, KeepsTheMotorsOfSideBoosters) {
+    rocketry::Motor motor;
+    motor.name = "Side";
+    motor.diameter = 0.018;
+    motor.length = 0.07;
+    motor.propellantMass = 0.01;
+    motor.totalMass = 0.02;
+    motor.curve = {{0.0, 0.0}, {0.2, 14.0}, {1.0, 0.0}};
+    rocketry::FlightSetup setup;
+    setup.SideOf(1).motor = motor;
+    setup.SideOf(1).lightDelay = 0.5;
+    auto read = rocketry::ReadFlightSetup(rocketry::WriteFlightSetup(setup));
+    EXPECT_FALSE(read.motor);
+    EXPECT_EQ(read.SideMotor(0), nullptr);
+    ASSERT_NE(read.SideMotor(1), nullptr);
+    EXPECT_EQ(read.SideMotor(1)->name, "Side");
+    EXPECT_DOUBLE_EQ(read.SideOf(1).lightDelay, 0.5);
+
+    motor.name = "Top";
+    setup.motor = motor;
+    motor.name = "Booster";
+    setup.BoosterOf(1).motor = motor;
+    read = rocketry::ReadFlightSetup(rocketry::WriteFlightSetup(setup));
+    ASSERT_NE(read.MotorOf(1), nullptr);
+    EXPECT_EQ(read.MotorOf(1)->name, "Booster");
+    ASSERT_NE(read.SideMotor(1), nullptr);
+    EXPECT_EQ(read.SideMotor(1)->name, "Side");
 }
 
 TEST(FlightSetup, DamagedTextGivesTheUsualValues) {
