@@ -160,7 +160,7 @@ jobs:
       - name: Start the app on tablet emulators
         env:
           # The emulator needs x86-64 images here, and these also run arm64 apps. Temporary: several.
-          IMAGES: android-36;google_apis_playstore
+          IMAGES: android-36;google_apis_playstore;swangle_indirect android-35;google_apis_playstore;swiftshader_indirect android-34;google_apis_playstore;swiftshader_indirect android-34;google_apis_playstore;swangle_indirect
         run: |
           sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
@@ -169,14 +169,15 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME" shots
           app=org.spark3d.app
           started=no
-          for image in $IMAGES; do
-            name="${image%%;*}"
+          for entry in $IMAGES; do
+            image="${entry%;*}"; gpu="${entry##*;}"
+            name="${image%%;*}-$gpu"
             echo "TRY $image"
             df -h / | tail -n 1
             yes | sdkmanager --install emulator platform-tools "system-images;$image;x86_64" > /dev/null || true
             echo no | avdmanager create avd --name "$name" --package "system-images;$image;x86_64" --device pixel_c
             nohup emulator -avd "$name" -no-window -no-audio -no-boot-anim -no-snapshot \
-              -gpu swiftshader_indirect -memory 4096 > "shots/$name-emulator.log" 2>&1 &
+              -gpu $gpu -memory 4096 > "shots/$name-emulator.log" 2>&1 &
             pid=$!
             for _ in $(seq 100); do
               kill -0 $pid 2> /dev/null || break
@@ -189,6 +190,9 @@ jobs:
               adb shell am start -W -n $app/org.qtproject.qt.android.bindings.QtActivity || true
               sleep 60
               adb exec-out screencap -p > "shots/$name.png" || true
+              adb shell dumpsys SurfaceFlinger | grep -m 3 -i "gles" || true
+              adb shell input tap 90 720; sleep 6
+              adb exec-out screencap -p > "shots/$name-add.png" || true
               adb logcat -d > "shots/$name.txt" || true
               grep -E 'org.spark3d.app|libspark3d|FATAL|DEBUG  *:|F libc|undefined|unimplemented|ndk_translation|berberis|vtk|QML|qml' "shots/$name.txt" | cut -c1-300 | tail -n 100 || true
               # A missing QML module leaves a black screen, but the app keeps running.
@@ -196,8 +200,7 @@ jobs:
             fi
             adb emu kill || true
             wait $pid || true
-            [ $started = no ] || break
-            rm -rf "$ANDROID_AVD_HOME/$name.avd" "$ANDROID_HOME/system-images/$name"
+            rm -rf "$ANDROID_AVD_HOME/$name.avd"
           done
           [ $started = yes ]
 
