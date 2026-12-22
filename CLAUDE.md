@@ -27,7 +27,7 @@ This document defines mandatory rules for all human and AI contributors working 
 - Enforce the unidirectional dependency architecture:
   - `/core` (headless C++ CAD/CAE engine — zero UI dependencies)
   - `/viewport` (unified VTK + OCCT IVtk rendering & ParaView filters; depends on `/core`)
-  - `/ui/desktop`, `/ui/tablet`, `/ui/shell`, `/ui/help` (Qt 6 presentation & host layers; depend on `/viewport` and `/core`)
+  - `/ui/desktop`, `/ui/tablet`, `/ui/phone`, `/ui/shell`, `/ui/help` (Qt 6 presentation & host layers; depend on `/viewport` and `/core`)
   - `/services/*` (MCP, AI, voice, cloud integrations; communicate through clean interfaces without leaking UI dependencies into `/core`)
 
 ## 5. C++20, Formatting, Zero Warnings, and Unit Tests
@@ -70,6 +70,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/ui/help` | User manual, help pop-ups of icons and the About window | Qt 6 UI library; shared by desktop and tablet |
 | `/ui/desktop` | Autodesk Inventor-style ribbon, model browser, docks | Qt 6 desktop UI layer |
 | `/ui/tablet` | Shapr3D-style minimalist touch/stylus floating menus | Qt 6 tablet UI layer |
+| `/ui/phone` | Viewer for models and assemblies on phones and foldables | Qt 6 phone UI layer; reuses parts of the tablet, never depends on `/ui/desktop` |
 | `/ui/shell` | Shared Qt 6 host with live Desktop <-> Tablet switch button | Qt 6 host shell |
 | `/services/mcp` | Model Context Protocol JSON-RPC server | Clean interface boundary |
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |

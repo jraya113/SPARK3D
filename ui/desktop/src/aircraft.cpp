@@ -359,7 +359,7 @@ bool Aircraft::Open(const ReadyDesign& design) {
         return false;
     }
     workspace_.ClearDocument(tr("Aircraft%1"));
-    const auto loaded = workspace_.session_.LoadState(DocumentOf(std::move(features.value)));
+    const auto loaded = workspace_.session_.LoadState(document::DocumentOf(std::move(features.value)));
     if (!loaded.ok) {
         workspace_.Refuse(tr("%1 was not opened. %2").arg(Text(design.name), Text(loaded.error)));
         return false;

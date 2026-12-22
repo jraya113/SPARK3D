@@ -529,6 +529,25 @@ if(TARGET spark3d::ui_tablet AND TARGET VTK::GUISupportQtQuick)
     )
 endif()
 
+if(TARGET spark3d::ui_phone)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    add_executable(spark3d_phone_tests
+        phone_tests.cpp
+    )
+    target_link_libraries(spark3d_phone_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_phone
+            spark3d::document
+            spark3d::io
+            Qt6::Test
+            GTest::gtest
+    )
+    gtest_discover_tests(spark3d_phone_tests DISCOVERY_TIMEOUT 60
+        PROPERTIES RESOURCE_LOCK display ${_spark3d_qml_test_properties}
+    )
+endif()
+
 if(TARGET spark3d::ui_registry AND TARGET spark3d::viewport)
     add_executable(spark3d_ui_registry_tests
         ui_registry_tests.cpp

@@ -4,6 +4,7 @@
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <optional>
+#include <utility>
 
 namespace spark3d::viewport {
 
@@ -28,6 +29,8 @@ struct SectionCut {
 
 /// A cut through the middle of all bodies.
 [[nodiscard]] SectionCut MiddleCut(const document::ICommandSession& session, SectionCut::Base base);
+/// The smallest and the largest offset at which this cut still touches the bodies.
+[[nodiscard]] std::pair<double, double> ReachOf(const document::ICommandSession& session, const SectionCut& cut);
 /// A cut just below a flat face. Empty when the item is none.
 [[nodiscard]] std::optional<SectionCut> CutBelow(const document::ICommandSession& session, const SelectionInfo& face);
 

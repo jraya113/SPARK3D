@@ -1,18 +1,60 @@
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 
+#ifdef SPARK3D_HAS_PHONE
+#include "spark3d/ui/phone/phone_window.hpp"
+#endif
+
 #include <QApplication>
+#include <QDesktopServices>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QStyleFactory>
 #include <QSurfaceFormat>
 #include <QTimer>
 #include <QtGlobal>
+#ifdef Q_OS_ANDROID
+#include <QCoreApplication>
+#include <QJniObject>
+#endif
 #if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
 #include <QVTKOpenGLNativeWidget.h>
 #endif
 
 #include <cmath>
 #include <iostream>
+#include <string>
+
+namespace {
+
+#if defined(Q_OS_ANDROID) && defined(SPARK3D_HAS_PHONE)
+/// True on phones and on foldables, also while a foldable is open and as wide as a tablet.
+bool IsPhone() {
+    const auto resources = QJniObject::callStaticObjectMethod(
+        "android/content/res/Resources", "getSystem", "()Landroid/content/res/Resources;");
+    const auto screen = resources.callObjectMethod("getConfiguration", "()Landroid/content/res/Configuration;");
+    constexpr int kSmallestTabletDp = 600; // Where Android itself draws the line
+    if (screen.isValid() && screen.getField<jint>("smallestScreenWidthDp") < kSmallestTabletDp) {
+        return true;
+    }
+    const QJniObject context = QNativeInterface::QAndroidApplication::context();
+    const auto packages = context.callObjectMethod("getPackageManager", "()Landroid/content/pm/PackageManager;");
+    const auto hinge = QJniObject::fromString(QStringLiteral("android.hardware.sensor.hinge_angle"));
+    return packages.isValid() && packages.callMethod<jboolean>("hasSystemFeature", "(Ljava/lang/String;)Z", hinge.object<jstring>());
+}
+#endif
+
+#ifdef Q_OS_ANDROID
+/// The tablet's interface is made for a wide screen.
+void KeepWide() {
+    constexpr jint kSensorLandscape = 6; // ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    QJniObject activity = QNativeInterface::QAndroidApplication::context();
+    if (activity.isValid() && QNativeInterface::QAndroidApplication::isActivityContext()) {
+        activity.callMethod<void>("setRequestedOrientation", "(I)V", kSensorLandscape);
+    }
+}
+#endif
+
+} // namespace
 
 int main(int argc, char* argv[]) {
     // CRITICAL on Windows: QQuickWidget defaults to D3D11, which is incompatible with
@@ -52,7 +94,28 @@ int main(int argc, char* argv[]) {
         }
     }
 
+#ifdef SPARK3D_HAS_PHONE
+    bool phone = false;
+#ifdef Q_OS_ANDROID
+    phone = IsPhone();
+#else
+    // Shows the phone's interface on a computer, to try it out.
+    phone = QCoreApplication::arguments().contains(QStringLiteral("--phone"));
+#endif
+    if (phone) {
+        spark3d::ui::phone::PhoneWindow window;
+        // A file that another app opens with this one arrives as such an address.
+        QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
+        window.show();
+        return app.exec();
+    }
+#endif
+
     spark3d::ui::shell::SparkShellWindow window;
+#ifdef Q_OS_ANDROID
+    KeepWide();
+    QDesktopServices::setUrlHandler(QStringLiteral("content"), &window, "OpenUrl");
+#endif
 #ifdef Q_OS_IOS
     // iPadOS starts the app in the background, where drawing is not allowed. A window shown that
     // early never gets a working graphics context and stays black, so wait for the foreground.

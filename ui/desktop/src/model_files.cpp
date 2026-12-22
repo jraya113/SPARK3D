@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
+#include "spark3d/document/imported_body.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -113,16 +114,11 @@ public:
 };
 
 std::string AddBody(const std::string& name, const kernel::Shape& shape, std::vector<document::FeatureNode>& out) {
-    const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
-    if (!brep) {
-        return brep.error;
+    auto body = document::MakeImportedBody(name, shape);
+    if (body) {
+        out.push_back(std::move(body.value));
     }
-    document::FeatureNode f;
-    f.type = document::FeatureType::ImportedBody;
-    f.name = name.empty() ? "Imported Part" : name;
-    f.importedBrep = std::make_shared<const std::string>(brep.value);
-    out.push_back(std::move(f));
-    return {};
+    return body.error;
 }
 
 /// Length of 1 in the file, in millimeters.
@@ -181,16 +177,6 @@ QString OpenFilter(bool withDocuments) {
 #endif
     single.prepend(Tr("All Supported Files (%1)").arg(all.join(QLatin1Char(' '))));
     return single.join(QStringLiteral(";;"));
-}
-
-document::DocumentState DocumentOf(std::vector<document::FeatureNode> features) {
-    document::DocumentState state;
-    for (auto& f : features) {
-        f.id = "feat_" + std::to_string(state.nextFeatureNum++);
-        f.outputBodyId = "body_" + std::to_string(state.nextBodyNum++);
-        state.features.push_back(std::move(f));
-    }
-    return state;
 }
 
 kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(const QString& file) {

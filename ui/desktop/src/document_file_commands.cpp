@@ -8,6 +8,7 @@
 #include "rocket_panel.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/imported_body.hpp"
 #include "spark3d/document/openrocket_import.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 
@@ -275,7 +276,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         note = parts.value.note;
         repairs = parts.value.repairs;
         device = std::move(parts.value.device);
-        state = parts ? kernel::Result<document::DocumentState>::Success(DocumentOf(std::move(parts.value.features)))
+        state = parts ? kernel::Result<document::DocumentState>::Success(document::DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         if (parts && parts.value.annotated) {
