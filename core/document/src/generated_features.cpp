@@ -253,7 +253,9 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
 
     FeatureOutcome outcome;
     const char* headNames[] = {"Hex bolt", "Socket head screw", "Countersunk screw"};
-    const std::string thread = "M" + Number(size->diameter);
+    const std::string thread = generators::BoltThreadName(*size);
+    const std::string screw = size->inch ? thread.substr(0, thread.rfind('-')) : thread; // "1/4", without its thread
+    const double leastStep = size->inch ? 25.4 / 16.0 : 1.0;
     const auto add = [&](std::string id, std::string name, const kernel::Result<Shape>& part, const Plane3& at) {
         const auto placed = part ? kernel::PlaceOnFrame(part.value, at) : part;
         if (placed) {
@@ -289,18 +291,19 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
                                              size->nutHeight + 2.0 * size->pitch;
         double length = Get(f, param::kLength, 0.0);
         if (length <= 0.0) {
-            length = generators::StandardBoltLength(needed);
+            length = generators::StandardBoltLength(*size, needed);
             if (threaded && wanted <= 0.0 && length - washer > last.to) {
                 // A shorter one that still holds is better than one that sticks out.
-                for (double shorter = needed - 1.0; shorter >= washer + last.from + size->diameter; shorter -= 1.0) {
-                    if (const double other = generators::StandardBoltLength(shorter); other - washer <= last.to) {
+                for (double shorter = needed - leastStep; shorter >= washer + last.from + size->diameter; shorter -= leastStep) {
+                    if (const double other = generators::StandardBoltLength(*size, shorter); other - washer <= last.to) {
                         length = other;
                         break;
                     }
                 }
             }
             if (length <= 0.0) {
-                return Fail("The bodies are too thick for the longest standard bolt of 300 mm");
+                return Fail("The bodies are too thick for the longest standard bolt, " +
+                            std::string(size->inch ? "12 in" : "300 mm"));
             }
         } else if (threaded ? length - washer <= last.from : length < needed - 2.0 * size->pitch - kTolerance) {
             return Fail("The bolt is too short. It must be at least " +
@@ -316,8 +319,10 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
             hole.throughAll = true;
             if (head == BoltHead::Countersunk && body == stack.front().second) {
                 hole.type = kernel::HoleType::Countersink;
-                hole.csinkDiameter = 1.02 * size->sinkDiameter;
-                hole.csinkAngleDeg = 90.0;
+                // Wide enough for the straight edge of the head, which lies below the face.
+                hole.csinkDiameter = 1.02 * size->sinkDiameter + 2.0 * generators::SinkRim(*size) *
+                                                                     std::tan(0.5 * size->sinkAngle / kDegrees);
+                hole.csinkAngleDeg = size->sinkAngle;
             }
             if (tapped) {
                 const double depth = length - washer - last.from + 3.0 * size->pitch;
@@ -337,7 +342,7 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
         const Plane3 top{place.at, up, side};
         const Plane3 underHead{place.at + up * washer, up, side};
         const auto bolt = kernel::Result<Shape>(generators::MakeBolt(*size, head, length));
-        const std::string name = std::string(headNames[kind]) + " " + thread + " x " + Number(length);
+        const std::string name = std::string(headNames[kind]) + " " + thread + " x " + generators::BoltLengthText(*size, length);
         kernel::Result<Shape> placed = bolt;
         if (i == 0) {
             placed = bolt ? kernel::PlaceOnFrame(bolt.value, underHead) : bolt;
@@ -347,11 +352,11 @@ Outcome BoltedJoint(const FeatureNode& f, const FeatureContext& context) {
             placed = add("bolt" + number, name, bolt, underHead);
         }
         if (placed && headWasher) {
-            placed = add("washer" + number, "Washer " + thread, generators::MakeWasher(*size), top);
+            placed = add("washer" + number, "Washer " + screw, generators::MakeWasher(*size), top);
         }
         const Vec3 bottom = place.at + place.into * grip;
         if (placed && nutWasher) {
-            placed = add("nutwasher" + number, "Washer " + thread, generators::MakeWasher(*size),
+            placed = add("nutwasher" + number, "Washer " + screw, generators::MakeWasher(*size),
                          {bottom, place.into, side});
         }
         if (placed && !threaded) {

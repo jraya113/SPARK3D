@@ -49,6 +49,8 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/core/kernel` | Open CASCADE (OCCT) adapter | Headless; zero Qt headers |
 | `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D constraint solver adapter | Headless; zero Qt headers |
+| `/core/generators` | Gears, shafts, springs, bearings, bolts, frames, pipes and the library of standard parts | Headless; zero Qt headers |
+| `/core/inspection` | Draft, undercut and wall thickness of a surface | Headless; zero Qt headers |
 | `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title block, DXF | Headless; zero Qt headers |
 | `/core/recognition` | Finds the features of an imported solid and compares solids | Headless; zero Qt headers |
 | `/core/document` | OCAF / parametric feature tree & undo/redo | Headless; zero Qt headers |
