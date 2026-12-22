@@ -18,6 +18,12 @@ struct GlobalParameter {
     std::string error;
 };
 
+/// A parameter as someone wants it.
+struct ParameterInput {
+    std::string name;
+    std::string expression;
+};
+
 /// The formula with every use of parameter `from` replaced by `to`. Ignores upper and lower case.
 [[nodiscard]] std::string RenameInFormula(std::string_view formula, std::string_view from, std::string_view to);
 
@@ -31,6 +37,9 @@ public:
     /// Adds or updates a named expression and re-evaluates dependent equations.
     /// On failure the table is left exactly as it was.
     bool SetExpression(std::string_view name, std::string_view expression, std::string* errorOut = nullptr);
+
+    /// The same for several at once, which may refer to each other in any order.
+    bool SetExpressions(const std::vector<ParameterInput>& inputs, std::string* errorOut = nullptr);
 
     /// Removes a parameter by name.
     bool Remove(std::string_view name);

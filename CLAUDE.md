@@ -64,7 +64,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/services/mcp` | Model Context Protocol JSON-RPC server | Clean interface boundary |
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |
 | `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface boundary |
-| `/services/cloud` | S3/MinIO storage, QtKeychain, Docker remote solver client | Clean interface boundary |
+| `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
 | `/external` | Git submodules ONLY for small unaltered libs not in vcpkg | No raw vendored dumps |
 | `/tests` | GoogleTest headless geometry, mesh, and solver regression tests | Automated regression suite |
 

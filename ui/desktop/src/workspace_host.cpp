@@ -1,12 +1,30 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "drawing_canvas.hpp"
 #include "parameter_dialog.hpp"
+#ifdef SPARK3D_HAS_SKETCH
+#include "sketch_canvas.hpp"
+#endif
 
 #include <QComboBox>
+#include <QPainter>
+#include <QSignalBlocker>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QToolButton>
 
 namespace spark3d::ui::desktop {
+
+namespace {
+
+template <typename Canvas>
+void Paint(Canvas& canvas, QPainter& painter, int width, int height) {
+    // Telling anyone that the page looks different, while it is being painted, would never end.
+    const QSignalBlocker quiet(&canvas);
+    canvas.PaintCopy(painter, {width, height});
+}
+
+} // namespace
 
 std::vector<shell::HostCommand> DesktopWorkspace::Commands() const {
     std::vector<shell::HostCommand> out;
@@ -75,6 +93,132 @@ void DesktopWorkspace::SetAppearance(const std::string& presetId) {
         viewport_->ApplyAppearancePreset(presetId);
     }
     UpdateDocumentTitle();
+}
+
+// --- The drawing sheet ---
+
+shell::HostSheetState DesktopWorkspace::SheetState() const {
+    if (!drawingShown_) {
+        return {};
+    }
+    shell::HostSheetState state;
+    state.open = true;
+    for (const auto* button : drawingButtons_) {
+        if (button->isChecked()) {
+            state.tool = button->objectName().toStdString();
+        }
+    }
+    state.hasSelection = drawingCanvas_->Selected() != 0;
+    state.canUndo = drawing_.CanUndo();
+    state.canRedo = drawing_.CanRedo();
+    for (const auto& sheet : drawing_.Get().sheets) {
+        state.sheets.push_back(sheet.name);
+    }
+    state.current = drawingCanvas_->SheetIndex();
+    return state;
+}
+
+void DesktopWorkspace::OnSheet(shell::SheetAction action) {
+    ParameterDialog::RunCommand(this, [this, action]() {
+        if (action == shell::SheetAction::Open) {
+            OnNewDrawing();
+            return;
+        }
+        if (!drawingShown_) {
+            return;
+        }
+        switch (action) {
+        case shell::SheetAction::Open: break;
+        case shell::SheetAction::Close: LeaveDrawing(); break;
+        case shell::SheetAction::Select: drawingCanvas_->SetTool(DrawingCanvas::Tool::Select); break;
+        case shell::SheetAction::Edit:
+            if (const int id = drawingCanvas_->Selected(); id != 0) {
+                OnEditDrawingItem(id);
+            }
+            break;
+        case shell::SheetAction::Delete: drawingCanvas_->DeleteSelected(); break;
+        }
+    });
+}
+
+void DesktopWorkspace::ShowSheet(int index) {
+    if (drawingShown_) {
+        sheetTabs_->setCurrentIndex(index);
+        emit SheetStateChanged();
+    }
+}
+
+// --- The page under the fingers ---
+
+void DesktopWorkspace::UseByTouch(bool on) {
+    byTouch_ = on;
+    PlaceSketchCanvas();
+    PlaceDrawingCanvas();
+}
+
+void DesktopWorkspace::PaintPage(QPainter& painter, int width, int height) {
+    if (width <= 0 || height <= 0) {
+        return;
+    }
+    if (drawingShown_) {
+        Paint(*drawingCanvas_, painter, width, height);
+        return;
+    }
+#ifdef SPARK3D_HAS_SKETCH
+    if (inSketch_) {
+        Paint(*sketchCanvas_, painter, width, height);
+    }
+#endif
+}
+
+void DesktopWorkspace::TouchPage(shell::PageTouch touch, double x, double y) {
+    const QPointF at(x, y);
+    const auto pass = [&](auto& canvas) {
+        switch (touch) {
+        case shell::PageTouch::Tap: canvas.Tap(at); break;
+        case shell::PageTouch::DoubleTap: canvas.DoubleTap(at); break;
+        case shell::PageTouch::DragStart: canvas.DragStart(at); break;
+        case shell::PageTouch::DragMove: canvas.DragMove(at); break;
+        case shell::PageTouch::DragEnd: canvas.DragEnd(at); break;
+        case shell::PageTouch::DragCancel: canvas.DragCancel(at); break;
+        }
+    };
+    if (drawingShown_) {
+        pass(*drawingCanvas_);
+        return;
+    }
+#ifdef SPARK3D_HAS_SKETCH
+    if (inSketch_) {
+        pass(*sketchCanvas_);
+        if (touch != shell::PageTouch::DragMove) {
+            emit SketchStateChanged(); // The selection may be another one now.
+        }
+    }
+#endif
+}
+
+void DesktopWorkspace::PanPage(double dx, double dy) {
+    if (drawingShown_) {
+        drawingCanvas_->PanBy({dx, dy});
+        return;
+    }
+#ifdef SPARK3D_HAS_SKETCH
+    if (inSketch_) {
+        sketchCanvas_->PanBy({dx, dy});
+    }
+#endif
+}
+
+void DesktopWorkspace::ZoomPage(double x, double y, double factor) {
+    if (drawingShown_) {
+        drawingCanvas_->ZoomAt({x, y}, factor);
+        return;
+    }
+#ifdef SPARK3D_HAS_SKETCH
+    if (inSketch_) {
+        sketchCanvas_->ZoomAt({x, y}, factor);
+    }
+#endif
 }
 
 } // namespace spark3d::ui::desktop
