@@ -3,6 +3,7 @@
 #include "spark3d/document/document_file.hpp"
 
 #include <QMouseEvent>
+#include <QTreeWidget>
 
 namespace {
 
@@ -189,6 +190,32 @@ TEST_F(DesktopComponentTest, APartIsOpenedFromItsAssemblyAndBack) {
 
     Click(QStringLiteral("returnToAssemblyButton"));
     EXPECT_NE(Error().find("was not opened from"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"y", 100}});
+    ClickAndUse(QStringLiteral("mirrorButton"), [&](QDialog& panel) {
+        panel.findChild<QToolButton*>(QStringLiteral("targetBody"))->click();
+        Select("body_1");
+        Accept(panel);
+    });
+    const QString csv = folder.filePath(QStringLiteral("parts.csv"));
+    ClickAndUse(QStringLiteral("bomButton"), [&](QDialog& dialog) {
+        auto* table = dialog.findChild<QTreeWidget*>(QStringLiteral("bomTable"));
+        ASSERT_NE(table, nullptr);
+        ASSERT_EQ(table->topLevelItemCount(), 2);
+        EXPECT_EQ(table->topLevelItem(0)->text(1), QStringLiteral("2"));
+        EXPECT_EQ(table->topLevelItem(1)->text(3), QStringLiteral("block (opposite hand)"));
+        PickFile(csv);
+        dialog.findChild<QPushButton*>(QStringLiteral("bomExport"))->click();
+        dialog.reject();
+    });
+    QFile file(csv);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    const QByteArray text = file.readAll();
+    EXPECT_TRUE(text.contains("\"1\",\"2\",\"block\",\"block\"")) << text.toStdString();
 }
 
 TEST_F(DesktopComponentTest, TheMouseDragsPartsWithinTheirJoints) {

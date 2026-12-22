@@ -897,7 +897,14 @@ Lists which bodies overlap or touch.
 
 #### Bill of Materials {#bomButton icon=bill-of-materials}
 
-Lists every body with its volume and mass. The mass depends on the [material](#materialChoice).
+Lists the parts of the document, how many of each there are, and their mass.
+
+- **Structured** shows each assembly with its parts below it. The quantity is the number in one assembly.
+- **Parts only** leaves the assemblies out and counts every single part.
+
+Placed parts from the same file share a line, and an opposite hand has its own. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
+
+The [parts list](#partsListButton) of a drawing shows the first level of this list, and its balloons have the same numbers.
 
 ### Drag parts {#drag-parts}
 

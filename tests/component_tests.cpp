@@ -1,3 +1,4 @@
+#include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -303,6 +304,51 @@ TEST_F(ComponentTest, AnotherPartTakesTheSamePlace) {
     ASSERT_TRUE(session.Undo().ok); // One step
     EXPECT_NEAR(session.ListBodies()[1].volume, 6000, 1e-6);
     EXPECT_FALSE(session.ReplaceComponents({features[0].id}, library.Load(ComponentFileName(folder / "none.spark3d"))).ok);
+}
+
+TEST_F(ComponentTest, TheBillOfMaterialsCountsRepeats) {
+    using spark3d::document::BillOfMaterials;
+    const auto plate = SavePlate(); // 30 x 20 x 10
+    DocumentSession stack;
+    ASSERT_TRUE(stack.AddFeature(Component(plate)).ok);
+    ASSERT_TRUE(stack.AddFeature(Component(plate, {0, 0, 10})).ok);
+    AddBox(stack, 10, 10, 10, {0, 0, 40});
+    const auto stackPath = folder / "stack.spark3d";
+    auto state = stack.ExportState();
+    state.properties["material"] = "Heavy";
+    ASSERT_TRUE(spark3d::document::SaveDocument(state, stackPath).ok);
+
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Component(stackPath)).ok);
+    ASSERT_TRUE(session.AddFeature(Component(stackPath, {100, 0, 0})).ok);
+    ASSERT_TRUE(session.AddFeature(Component(plate, {200, 0, 0})).ok);
+    FeatureNode mirror;
+    mirror.type = FeatureType::Mirror;
+    mirror.targetBodyId = session.ListBodies()[2].id;
+    ASSERT_TRUE(session.AddFeature(mirror).ok);
+    AddBox(session, 1, 1, 1, {0, 500, 0});
+
+    const auto density = [](const std::string& material) { return material == "Heavy" ? 10000.0 : 1000.0; };
+    const auto lines = BillOfMaterials(session, "Heavy", "Plain", density);
+    ASSERT_EQ(lines.size(), 4u);
+    EXPECT_EQ(lines[0].name, "stack");
+    EXPECT_EQ(lines[0].count, 2);
+    EXPECT_EQ(lines[0].bodies.size(), 2u);
+    ASSERT_EQ(lines[0].children.size(), 1u);
+    EXPECT_EQ(lines[0].children[0].count, 2);
+    EXPECT_NEAR(lines[0].volume, 13000, 1e-6);
+    EXPECT_NEAR(lines[0].massKg, 0.012 + 0.01, 1e-9); // Two plain plates and a heavy block
+    EXPECT_EQ(lines[1].material, "Plain");
+    EXPECT_FALSE(lines[1].mirrored);
+    EXPECT_TRUE(lines[2].mirrored);
+    EXPECT_EQ(lines[3].material, "Heavy");
+
+    const auto parts = spark3d::document::PartsOnly(lines);
+    ASSERT_EQ(parts.size(), 4u); // Block of the stack, plate, its opposite hand, small box
+    EXPECT_NEAR(parts[0].volume, 1000, 1e-6);
+    EXPECT_EQ(parts[1].name, "plate");
+    EXPECT_EQ(parts[1].count, 5);
+    EXPECT_NEAR(spark3d::document::TotalMassKg(parts), spark3d::document::TotalMassKg(lines), 1e-12);
 }
 
 TEST_F(ComponentTest, AMissingPartDoesNotKeepTheAssemblyFromOpening) {

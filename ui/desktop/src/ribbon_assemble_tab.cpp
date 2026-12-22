@@ -1,7 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
-#include "part_number.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/feature_params.hpp"
 
@@ -10,15 +9,10 @@
 #endif
 
 #include <QComboBox>
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QDoubleSpinBox>
-#include <QHeaderView>
 #include <QMessageBox>
 #include <QTabWidget>
-#include <QTableWidget>
 #include <QToolButton>
-#include <QVBoxLayout>
 
 #include <optional>
 
@@ -58,7 +52,7 @@ void DesktopWorkspace::BuildAssembleTab() {
              {tr("Manage"),
               {large(CommandItem("updateComponentsButton", tr("Update\nParts"), "asm.update", tr("Takes over changes that were saved in the part files"))),
                large({QStringLiteral("bomButton"), tr("Bill of\nMaterials"), QStringLiteral("bill-of-materials"),
-                      [this]() { OnShowBom(); }, tr("Lists the bodies with their mass")})}}}),
+                      [this]() { OnShowBom(); }, tr("Lists the parts with their number and mass")})}}}),
         tr("Assemble"));
 }
 
@@ -229,34 +223,6 @@ void DesktopWorkspace::OnAnalyzeInterference() {
 #else
     emit StatusMessage(tr("Presentation/BRepExtrema module unavailable."));
 #endif
-}
-
-void DesktopWorkspace::OnShowBom() {
-    QDialog dlg(this);
-    dlg.setWindowTitle(tr("Bill of Materials — Structured"));
-    dlg.resize(580, 280);
-    auto* v = new QVBoxLayout(&dlg);
-    auto* tbl = new QTableWidget(&dlg);
-    const auto bodies = session_.ListBodies();
-    tbl->setColumnCount(5);
-    tbl->setHorizontalHeaderLabels({tr("Item"), tr("Part Number"), tr("Name"), tr("Volume (mm³)"),
-                                      tr("Mass (kg, %1)").arg(activeMaterialName_)});
-    tbl->horizontalHeader()->setStretchLastSection(true);
-    tbl->setRowCount(static_cast<int>(bodies.size()));
-    for (int i = 0; i < static_cast<int>(bodies.size()); ++i) {
-        const auto& b = bodies[static_cast<std::size_t>(i)];
-        const double massKg = b.volume * 1.0e-9 * activeMaterialDensityKgM3_;
-        tbl->setItem(i, 0, new QTableWidgetItem(QString::number(i + 1)));
-        tbl->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(PartNumber(b.id))));
-        tbl->setItem(i, 2, new QTableWidgetItem(QString::fromStdString(b.name.empty() ? b.id : b.name)));
-        tbl->setItem(i, 3, new QTableWidgetItem(QString::number(b.volume, 'f', 1)));
-        tbl->setItem(i, 4, new QTableWidgetItem(QString::number(massKg, 'f', 4)));
-    }
-    v->addWidget(tbl);
-    auto* btns = new QDialogButtonBox(QDialogButtonBox::Close, &dlg);
-    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    v->addWidget(btns);
-    dlg.exec();
 }
 
 } // namespace spark3d::ui::desktop

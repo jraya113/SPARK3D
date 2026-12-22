@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
@@ -275,6 +276,9 @@ private:
     void ShowPosition(document::FeatureNode& joint) const;
     void OnAnalyzeInterference();
     void OnShowBom();
+    [[nodiscard]] std::vector<document::BomLine> PartLines() const;
+    [[nodiscard]] static QString PartNumberOf(const document::BomLine& line);
+    [[nodiscard]] static QString PartNameOf(const document::BomLine& line);
     void OnSheetMetalFace();
     void OnSheetMetalFlange();
     void OnSheetMetalHem();
