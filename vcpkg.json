@@ -52,6 +52,10 @@
       "platform": "!android"
     },
     {
+      "name": "jsbsim",
+      "platform": "!android"
+    },
+    {
       "name": "lib3mf",
       "platform": "!android"
     },
