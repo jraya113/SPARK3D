@@ -74,7 +74,7 @@ jobs:
 
       # Saved even when a later package fails, so the next run continues from here.
       - name: Save built packages
-        if: always() && steps.packages.outputs.new == 'true'
+        if: always() && steps.packages.outputs.new == 'true' && env.SPARK3D_SAVE_PACKAGES == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.vcpkg.outputs.cache-dir }}
@@ -193,7 +193,7 @@ jobs:
 
       # Saved even when a later package fails, so the next run continues from here.
       - name: Save built packages
-        if: always() && steps.packages.outputs.new == 'true'
+        if: always() && steps.packages.outputs.new == 'true' && env.SPARK3D_SAVE_PACKAGES == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.vcpkg.outputs.cache-dir }}
