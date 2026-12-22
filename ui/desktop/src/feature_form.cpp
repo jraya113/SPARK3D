@@ -66,6 +66,7 @@ FeatureForm::~FeatureForm() {
     if (workspace_.viewport_) {
         workspace_.viewport_->ClearPreview();
     }
+    workspace_.formDrag_ = nullptr;
     before_.many = false;
     workspace_.ShowPickField(before_); // Brings back what the user had selected.
     workspace_.ResetPicking();
@@ -93,7 +94,7 @@ void FeatureForm::Changed() {
     updating_ = false;
     changed_ = true;
     fresh_ = false;
-    if (previewMs_ < kSlowPreviewMs) {
+    if (previewMs_ < kSlowPreviewMs && !(dragging_ && timer_.isActive())) {
         timer_.start(std::max(kPreviewDelayMs, 2 * previewMs_));
     }
 }
@@ -111,7 +112,12 @@ void FeatureForm::ShowPreview() {
     }
     QElapsedTimer clock;
     clock.start();
-    const auto preview = workspace_.session_.PreviewFeature(Read());
+    const auto feature = Read();
+    if (problemOfInputs_) {
+        problem_ = problemOfInputs_();
+    }
+    const auto preview = problem_.isEmpty() ? workspace_.session_.PreviewFeature(feature)
+                                            : kernel::Result<document::FeaturePreview>::Failure(problem_.toStdString());
     if (!preview) {
         problem_ = QString::fromStdString(preview.error);
     }

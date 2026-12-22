@@ -92,6 +92,8 @@ void CommandRegistry::RegisterDefaults() {
         {"model.rib", "Rib", "rib", "", false, false, InRibbonOnly},
         {"model.coil", "Coil", "coil", "", false, false, InRibbonOnly},
         {"model.emboss", "Emboss", "emboss", "", false, false, InRibbonOnly},
+        {"model.form", "Form", "form", "", false, false, InRibbonOnly},
+        {"model.edit_form", "Edit Form", "edit-form", "", false, false, InRibbonOnly},
         {"model.combine", "Combine", "union", "", false, false, InRibbonOnly},
         {"model.split_body", "Split Body", "split-body", "", false, false, InRibbonOnly},
         {"model.find_features", "Find Features", "find-features", "", false, false, InRibbonOnly},

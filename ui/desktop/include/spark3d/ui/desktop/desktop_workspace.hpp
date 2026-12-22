@@ -387,6 +387,7 @@ private:
     void OnDeleteFaceHeal();
     void OnEditFeature();
     void OnFindFeatures();
+    void OnEditForm();
     void OnMeasure();
     void OnSectionView();
     void OnValidate();
@@ -538,6 +539,10 @@ private:
         kernel::Vec3 before{}; // What was in ExplodedView::moved
     };
     std::optional<ExplodedDrag> explodedDrag_;
+    /// Takes the drags of a body while the panel of a form is open: the point, and whether it begins.
+    std::function<void(const std::string&, const kernel::Vec3&, bool)> formDrag_;
+    std::string formDragBody_;
+    std::vector<viewport::SelectionInfo> keptSelection_; // What was selected before EditFeature
     QStringList returnTo_;   // The assemblies that a part was opened from, the outer one first
     std::string placeAgain_; // The part file that "+" in the panel places next
     viewport::ViewportWidget* viewport_ = nullptr;

@@ -23,6 +23,7 @@ struct FeatureCommand {
 /// The commands that open a panel for one type of feature.
 const std::map<std::string, FeatureCommand>& FeatureCommands() {
     static const std::map<std::string, FeatureCommand> kCommands{
+        {"model.form", {FeatureType::Freeform, "Form"}},
         {"model.coil", {FeatureType::Coil, "Coil"}},
         {"model.emboss", {FeatureType::Emboss, "Emboss"}},
         {"model.hole", {FeatureType::Hole, "Hole"}},
@@ -116,6 +117,7 @@ void DesktopWorkspace::EditFeature(const QString& featureId) {
             return;
         }
         ClearError();
+        keptSelection_ = selectedItems_;
         Select({});
         emit DocumentMutated();
         std::optional<FeatureNode> edited;
@@ -128,6 +130,7 @@ void DesktopWorkspace::EditFeature(const QString& featureId) {
                 edited = form.Read();
             }
         }
+        keptSelection_.clear();
         session_.EndFeatureEdit();
         Select({});
         if (!edited) {

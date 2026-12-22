@@ -1487,6 +1487,17 @@ Outcome Imported(const FeatureNode& f) {
     return Done(KernelAdapter::DeserializeBrep(*f.importedBrep));
 }
 
+Outcome MakeForm(const FeatureNode& f) {
+    if (!f.cage) {
+        return Fail("The form has no points");
+    }
+    auto form = freeform::ShapeOf(*f.cage);
+    if (!form) {
+        return Fail(form.error);
+    }
+    return Done(kernel::Result<kernel::Shape>::Success(std::move(form.value.shape)));
+}
+
 Outcome Place(const FeatureNode& f) {
     if (!f.component) {
         return Fail("The component has no part file");
@@ -1567,6 +1578,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Coil: return TurnSketch(f, context);
     case FeatureType::Emboss: return Emboss(f, context);
     case FeatureType::Component: return Place(f);
+    case FeatureType::Freeform: return MakeForm(f);
     default: return Fail("Not a shape operation");
     }
 }

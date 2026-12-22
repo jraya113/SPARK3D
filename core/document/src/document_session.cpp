@@ -2152,7 +2152,8 @@ CommandResult DocumentSession::BeginFeatureEdit(std::string_view featureId) {
             false);
     }
     DocumentSnapshot whole = impl_->Capture();
-    for (auto it = edited; it != impl_->features.end(); ++it) {
+    // The faces of a form are what its edits start from, so the form itself stays.
+    for (auto it = edited->type == FeatureType::Freeform ? std::next(edited) : edited; it != impl_->features.end(); ++it) {
         it->rolledBack = true;
     }
     try {
@@ -2198,6 +2199,9 @@ kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode
             return impl_->PreviewConstraint(probe);
         }
         std::vector<BodyRecord> bodies = impl_->bodies;
+        if (current && !current->rolledBack) { // See BeginFeatureEdit
+            std::erase_if(bodies, [&](const auto& body) { return body.id == current->outputBodyId; });
+        }
         const auto result = impl_->EvaluateFeature(probe, bodies);
         if (!result.ok) {
             return Out::Failure(result.error);

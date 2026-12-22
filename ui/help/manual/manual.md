@@ -583,6 +583,35 @@ Set the pitch, the number of turns and the taper.
 
 Raises or engraves a sketch or text on a flat or round face. It needs a sketch.
 
+### Freeform shapes {#freeform}
+
+A form is a smooth body, such as a grip or a housing with soft curves. It starts as a simple shape, and you pull its faces and edges until it is right. The surface stays smooth by itself. A form is a step in the history like any other, so you can drill, shell, round or combine it afterwards.
+
+#### Form {#formButton model.form icon=form}
+
+Adds a smooth body to start from.
+
+1. Choose a box, cylinder, sphere, ring or flat sheet, and enter its sizes.
+2. Enter how many faces it has in each direction. Start with few: they are easier to keep smooth, and you can add more later.
+3. Click **OK**. A flat sheet has no volume until you extrude it or thicken it.
+
+#### Edit Form {#editFormButton model.edit_form icon=edit-form}
+
+Changes the shape of a form. Double-clicking the form in the model browser does the same.
+
+1. Select faces or edges of the form. Several at once move together. Near corners, a face can be drawn as four small ones. They count as one, and so do the lines between them.
+2. Choose what to do:
+   - **Move** pulls them to another place, and turns or scales them. You can also drag them in the 3D view.
+   - **Extrude** pulls faces out and adds new faces around them, for a handle or a leg.
+   - **Add edge loop** cuts a row of faces in two, through the selected edge.
+   - **Sharpen edges** and **Smooth edges** set where the surface has an edge.
+   - **Delete faces** opens the form. It is a sheet without volume then.
+   - **Refine all** makes four faces from each one. This gives finer control everywhere, without a change of the shape.
+3. **Same on the other side** makes the change on both sides of the middle, so that the form stays symmetric.
+4. Click **OK**, or **+** to make the next change right away.
+
+**Good to know**: Shell can open a form anywhere while the rest of it has no sharp edge. Later steps that hold on to faces of the form, such as a hole, may need new picks after you add or delete faces.
+
 ### Refine a solid {#modify}
 
 #### Hole {#holeButton mini.model.hole model.hole icon=hole}

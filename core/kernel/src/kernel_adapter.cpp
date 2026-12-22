@@ -1190,6 +1190,54 @@ Result<Shape> KernelAdapter::ReplaceFace(
     }
 }
 
+namespace {
+
+double VolumeOf(const TopoDS_Shape& shape) {
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(shape, props);
+    return props.Mass();
+}
+
+/// True when the faces run into each other smoothly at every edge that two of them share.
+bool RunsSmoothly(const TopoDS_Shape& faces) {
+    constexpr double kSmooth = 0.02; // Radians, about one degree
+    NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> neighbours;
+    TopExp::MapShapesAndAncestors(faces, TopAbs_EDGE, TopAbs_FACE, neighbours);
+    for (int i = 1; i <= neighbours.Extent(); ++i) {
+        const ShapeList& both = neighbours(i);
+        const TopoDS_Edge& edge = TopoDS::Edge(neighbours.FindKey(i));
+        if (both.Extent() != 2 || BRep_Tool::Degenerated(edge)) {
+            continue;
+        }
+        std::vector<gp_Vec> normals;
+        for (const TopoDS_Shape& shape : both) {
+            const TopoDS_Face& face = TopoDS::Face(shape);
+            double first = 0.0;
+            double last = 0.0;
+            const auto curve = BRep_Tool::CurveOnSurface(edge, face, first, last);
+            if (curve.IsNull()) {
+                return false;
+            }
+            const gp_Pnt2d at = curve->Value(0.5 * (first + last));
+            gp_Pnt point;
+            gp_Vec along;
+            gp_Vec across;
+            BRepAdaptor_Surface(face).D1(at.X(), at.Y(), point, along, across);
+            gp_Vec normal = along.Crossed(across);
+            if (normal.Magnitude() < gp::Resolution()) {
+                return false;
+            }
+            normals.push_back(face.Orientation() == TopAbs_REVERSED ? normal.Reversed() : normal);
+        }
+        if (normals[0].Angle(normals[1]) > kSmooth) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
 Result<Shape> KernelAdapter::HollowSolid(
     const Shape& solid,
     const std::vector<int>& openFaceIndices,
@@ -1220,7 +1268,27 @@ Result<Shape> KernelAdapter::HollowSolid(
             return Result<Shape>::Failure("HollowSolid: BRepOffsetAPI_MakeThickSolid failed");
         }
         TopologyTracker tracker(UnwrapShape(solid), history);
-        return tracker.Finish(CheckResult("HollowSolid", builder.Shape()));
+        const double before = VolumeOf(UnwrapShape(solid));
+        if (std::abs(VolumeOf(builder.Shape()) - before) > 1.0e-9 * before) {
+            return tracker.Finish(CheckResult("HollowSolid", builder.Shape()));
+        }
+        // Open CASCADE gives the solid back as it was when an open face runs smoothly into the faces
+        // around it. The faces that stay can be thickened instead, as long as they have no sharp edge.
+        TopoDS_Shell stays;
+        BRep_Builder shells;
+        shells.MakeShell(stays);
+        for (TopExp_Explorer face(UnwrapShape(solid), TopAbs_FACE); face.More(); face.Next()) {
+            const bool opens = std::any_of(facesToRemove.begin(), facesToRemove.end(),
+                                           [&](const TopoDS_Shape& open) { return open.IsSame(face.Current()); });
+            if (!opens) {
+                shells.Add(stays, face.Current());
+            }
+        }
+        if (!RunsSmoothly(stays)) {
+            return Result<Shape>::Failure("This body cannot be hollowed out at these faces. Open a whole flat side, or round its sharp edges first");
+        }
+        const auto thick = ThickenSurface(WrapShape(stays), thickness);
+        return thick ? tracker.Finish(thick) : thick;
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
     }

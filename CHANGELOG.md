@@ -25,6 +25,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Table of sizes**: Manage > Table of Sizes keeps several versions of a part in one document, one row each, with the parameters and features that differ. The model browser switches between them. All versions can be checked and exported at once, and the table can be saved to and read from an Excel or CSV file.
 - **AI Assistant**: Manage > AI Assistant lets an AI program on the same computer look at the open part, build features and run scripts, through the Model Context Protocol. It can find the features of an imported part or rebuild it, and compare the result with the original. The connection is off until it is turned on. Its earlier `cad_` tools are replaced by the commands that scripts use.
 - **Animation**: Presentation > Animation turns and zooms the view, changes parameters, moves the joints of an assembly and takes it apart over time. It plays in the window, is kept in the document, and can be saved as an AVI video or as numbered pictures.
+- **Freeform shapes**: 3D Model > Form adds a smooth body from a box, cylinder, sphere, ring or sheet. Edit Form pulls, turns, scales and extrudes its faces and edges, makes edges sharp, and can do the same on the other side. It stays a normal solid that can be drilled, shelled and rounded.
 - **Scripts**: Manage > Scripts builds and changes a part with JavaScript, in one undo step. It has examples, writes the present part as a script, and cannot reach anything but the part.
 - **Rules**: Manage > Rules holds short rules that run after every change. They set parameters, switch features on and off, and refuse values with a message.
 - **Manual in the app**: The help button and F1 open the user manual in its own window, with contents, search and pictures. It works without internet.
@@ -53,6 +54,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Shell**: Opening a face that runs smoothly into its neighbors, for example beside a fillet, left the body solid without a message. It now makes the hollow, or says why it cannot.
 - **Left mouse button on the desktop**: Dragging with it also turned the view. It now does so only with the Orbit tool.
 - **IGES files**: Exported files held the name of the computer's user as the author. That field is now empty. Imported files opened as loose faces and are now solids.
 - **glTF size and direction**: Exported models were a thousand times too large in other programs, and lay on their side.

@@ -26,6 +26,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form.cpp
     src/feature_form.hpp
     src/feature_form_types.cpp
+    src/form_commands.cpp
     src/file_path.hpp
     src/find_features_command.cpp
     src/home_page.cpp

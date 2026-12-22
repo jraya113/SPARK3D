@@ -197,3 +197,24 @@ TEST_F(ModelApiTest, ACopyThatWasChangedIsTakenOverInOneStep) {
     EXPECT_EQ(session.ListFeatures().size(), 2u);
     EXPECT_FALSE(session.Adopt("Script", session).ok);
 }
+
+TEST_F(ModelApiTest, AFormIsGivenByItsPoints) {
+    const json cage = {{"points", {{0, 0, 0}, {20, 0, 0}, {20, 20, 0}, {0, 20, 0}, {0, 0, 20}, {20, 0, 20}, {20, 20, 20}, {0, 20, 20}}},
+                       {"faces", {{0, 3, 2, 1}, {4, 5, 6, 7}, {0, 1, 5, 4}, {1, 2, 6, 5}, {2, 3, 7, 6}, {3, 0, 4, 7}}}};
+    Do("add_feature", {{"type", "Freeform"}, {"cage", cage}});
+    const double smooth = Volume();
+    EXPECT_GT(smooth, 1000.0);
+    EXPECT_LT(smooth, 8000.0) << "it lies inside of its points";
+
+    auto sharp = cage;
+    sharp["creases"] = {{4, 5}, {5, 6}, {6, 7}, {4, 7}};
+    Do("update_feature", {{"feature", session.ListFeatures().front().id}, {"cage", sharp}});
+    EXPECT_GT(Volume(), smooth * 1.1);
+
+    auto damaged = cage;
+    damaged["faces"].erase(0);
+    damaged["faces"][0] = {4, 5, 99};
+    Fails("add_feature", {{"type", "Freeform"}, {"cage", damaged}});
+    Fails("add_feature", {{"type", "Freeform"}, {"cage", "round"}});
+    Fails("add_feature", {{"type", "Freeform"}});
+}

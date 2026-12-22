@@ -227,6 +227,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::Boolean:
     case FeatureType::DeleteFaces:
     case FeatureType::ImportedBody:
+    case FeatureType::Freeform:
         return kNone;
     }
     return kNone;
@@ -307,6 +308,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::LoftSketch:
     case FeatureType::Coil:
     case FeatureType::Component:
+    case FeatureType::Freeform:
         return BodyEffect::Creates;
     }
     return BodyEffect::Creates;
