@@ -8,6 +8,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Solver worker (`/services/cloud`)**: Every route and the log WebSocket now require a bearer token, and the worker refuses to start without `SPARK3D_WORKER_TOKEN`. Client-supplied names are no longer used in file paths, decks that reference other files are rejected, and the container runs as a non-root user. OpenFOAM jobs, which could not complete, now return 501. **Existing deployments must set the token, and result files are now named `job.*`.**
 
 ### Fixed
+- **Revolve and Loft**: Both ignored the angle and radii typed into their dialogs and used default sizes. Revolve now also builds an upright profile next to its axis, and a loft is placed beside existing bodies.
 - **Stress Field**: The button showed generated sample values as simulation results. It is now disabled until real solver results can be loaded, and the viewport no longer repeats values to fill a mesh.
 
 ## [v0.7.5] - 2026-12-21

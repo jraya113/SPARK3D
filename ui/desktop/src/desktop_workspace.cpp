@@ -1,5 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "parameter_dialog.hpp"
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
@@ -51,6 +53,7 @@
 #include "spark3d/document/document_session.hpp"
 
 #include <cmath>
+#include <numbers>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -603,8 +606,10 @@ void DesktopWorkspace::BuildRibbon() {
     auto* btnStart2DSketch = makeLargeBtn(tr("Start 2D\nSketch"), QStringLiteral("sketch"));
     auto* btnExtrude = makeLargeBtn(tr("Extrude"), QStringLiteral("extrude"));
     auto* btnRevolve = makeLargeBtn(tr("Revolve"), QStringLiteral("revolve"));
+    btnRevolve->setObjectName(QStringLiteral("revolveButton"));
     auto* btnSweep = makeLargeBtn(tr("Sweep"), QStringLiteral("sweep"));
     auto* btnLoft = makeLargeBtn(tr("Loft"), QStringLiteral("loft"));
+    btnLoft->setObjectName(QStringLiteral("loftButton"));
     auto* btnBox = makeLargeBtn(tr("Box"), QStringLiteral("box"));
     auto* btnCyl = makeLargeBtn(tr("Cylinder"), QStringLiteral("cylinder"));
     auto* btnHole = makeLargeBtn(tr("Hole"), QStringLiteral("hole"));
@@ -623,42 +628,26 @@ void DesktopWorkspace::BuildRibbon() {
     });
     connect(btnExtrude, &QToolButton::clicked, this, &DesktopWorkspace::OnPushPullSelected);
     connect(btnRevolve, &QToolButton::clicked, this, [this]() {
-        QDialog dlg(this);
-        dlg.setWindowTitle(tr("Revolve"));
-        auto* form = new QFormLayout(&dlg);
-        auto* widthSpin = new QDoubleSpinBox(&dlg);
-        widthSpin->setRange(1.0, 500.0);
-        widthSpin->setValue(12.0);
-        widthSpin->setSuffix(QStringLiteral(" mm"));
-        auto* heightSpin = new QDoubleSpinBox(&dlg);
-        heightSpin->setRange(1.0, 500.0);
-        heightSpin->setValue(24.0);
-        heightSpin->setSuffix(QStringLiteral(" mm"));
-        auto* angleSpin = new QDoubleSpinBox(&dlg);
-        angleSpin->setRange(1.0, 360.0);
-        angleSpin->setValue(360.0);
-        angleSpin->setSuffix(QStringLiteral(" deg"));
-        form->addRow(tr("Profile Width:"), widthSpin);
-        form->addRow(tr("Profile Height:"), heightSpin);
-        form->addRow(tr("Revolve Angle:"), angleSpin);
-        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-        form->addRow(btns);
-        if (dlg.exec() != QDialog::Accepted) return;
+        ParameterDialog dlg(tr("Revolve"), this);
+        const auto* width = dlg.AddLength(QStringLiteral("width"), tr("Profile Width:"), 12.0, 1.0, 500.0);
+        const auto* height = dlg.AddLength(QStringLiteral("height"), tr("Profile Height:"), 24.0, 1.0, 500.0);
+        const auto* angle = dlg.AddAngle(QStringLiteral("angle"), tr("Revolve Angle:"), 360.0, 1.0, 360.0);
+        if (!dlg.Run()) return;
 
         document::FeatureNode f;
         f.name = "Revolve";
         f.type = document::FeatureType::RevolveRect;
         f.origin = {static_cast<double>(session_.ListBodies().size()) * 65.0, 0.0, 0.0};
+        // The profile stands upright on the axis: width along +X, height along +Z.
+        f.plane = {f.origin, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}};
         f.parameters = {
-            {"width", widthSpin->value()},
-            {"height", heightSpin->value()},
-            {"angle", angleSpin->value() * 3.14159265358979323846 / 180.0},
+            {document::param::kWidth, width->value()},
+            {document::param::kHeight, height->value()},
+            {document::param::kAngleRadians, angle->value() * std::numbers::pi / 180.0},
         };
         const auto res = session_.AddFeature(f);
         errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
-        emit StatusMessage(res.ok ? tr("Created Revolve feature (%1 deg).").arg(angleSpin->value(), 0, 'f', 1)
+        emit StatusMessage(res.ok ? tr("Created Revolve feature (%1 deg).").arg(angle->value(), 0, 'f', 1)
                                   : QString::fromStdString(res.error));
         emit DocumentMutated();
     });
@@ -707,45 +696,28 @@ void DesktopWorkspace::BuildRibbon() {
         emit StatusMessage(tr("Sweep succeeded (vol=%1 mm³).").arg(vol.ok ? vol.value : 0.0, 0, 'f', 1));
     });
     connect(btnLoft, &QToolButton::clicked, this, [this]() {
-        QDialog dlg(this);
-        dlg.setWindowTitle(tr("Loft"));
-        auto* form = new QFormLayout(&dlg);
-        auto* r1Spin = new QDoubleSpinBox(&dlg);
-        r1Spin->setRange(1.0, 500.0);
-        r1Spin->setValue(20.0);
-        r1Spin->setSuffix(QStringLiteral(" mm"));
-        auto* r2Spin = new QDoubleSpinBox(&dlg);
-        r2Spin->setRange(1.0, 500.0);
-        r2Spin->setValue(10.0);
-        r2Spin->setSuffix(QStringLiteral(" mm"));
-        auto* hSpin = new QDoubleSpinBox(&dlg);
-        hSpin->setRange(1.0, 500.0);
-        hSpin->setValue(35.0);
-        hSpin->setSuffix(QStringLiteral(" mm"));
-        form->addRow(tr("Bottom Radius:"), r1Spin);
-        form->addRow(tr("Top Radius:"), r2Spin);
-        form->addRow(tr("Height:"), hSpin);
-        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-        form->addRow(btns);
-        if (dlg.exec() != QDialog::Accepted) return;
+        ParameterDialog dlg(tr("Loft"), this);
+        const auto* bottom = dlg.AddLength(QStringLiteral("radiusBottom"), tr("Bottom Radius:"), 20.0, 1.0, 500.0);
+        const auto* top = dlg.AddLength(QStringLiteral("radiusTop"), tr("Top Radius:"), 10.0, 1.0, 500.0);
+        const auto* height = dlg.AddLength(QStringLiteral("height"), tr("Height:"), 35.0, 1.0, 500.0);
+        if (!dlg.Run()) return;
 
         document::FeatureNode f;
         f.name = "Loft";
         f.type = document::FeatureType::LoftCircles;
         f.origin = {static_cast<double>(session_.ListBodies().size()) * 65.0, 0.0, 0.0};
+        f.plane.origin = f.origin; // The document places a loft by its plane, not by its origin.
         f.parameters = {
-            {"r1", r1Spin->value()},
-            {"r2", r2Spin->value()},
-            {"height", hSpin->value()},
+            {document::param::kRadiusBottom, bottom->value()},
+            {document::param::kRadiusTop, top->value()},
+            {document::param::kHeight, height->value()},
         };
         const auto res = session_.AddFeature(f);
         errorLabel_->setText(res.ok ? QString() : QString::fromStdString(res.error));
         emit StatusMessage(res.ok ? tr("Created Loft feature (R%1 -> R%2, H%3 mm).")
-                                        .arg(r1Spin->value(), 0, 'f', 1)
-                                        .arg(r2Spin->value(), 0, 'f', 1)
-                                        .arg(hSpin->value(), 0, 'f', 1)
+                                        .arg(bottom->value(), 0, 'f', 1)
+                                        .arg(top->value(), 0, 'f', 1)
+                                        .arg(height->value(), 0, 'f', 1)
                                   : QString::fromStdString(res.error));
         emit DocumentMutated();
     });

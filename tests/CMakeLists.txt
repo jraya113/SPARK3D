@@ -176,7 +176,6 @@ if(TARGET spark3d::ui_desktop)
             spark3d::ui_desktop
             spark3d::document
             GTest::gtest
-            GTest::gtest_main
     )
     gtest_discover_tests(spark3d_desktop_workspace_tests)
 endif()
