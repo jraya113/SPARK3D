@@ -11,7 +11,13 @@ Item {
     // Handles for all three axes have the colors of the axes: X red, Y green and Z blue.
     readonly property color tint: place.kind === "section" ? "#c8641b"
                                 : tabletBridge.handleCount < 6 ? "#1f6fe5" : ["#d33f3f", "#2f9a44", "#1f6fe5"][index % 3]
+    property real leftEdge: 0 // What is left of here is covered by panels
     signal typeValue()
+
+    // The handle can appear right under the finger. Then a second tap still means the model.
+    function tapped() {
+        if (!tabletBridge.secondTap(grip.from.x, grip.from.y)) handle.typeValue()
+    }
 
     visible: place.visible
     x: place.x
@@ -78,14 +84,16 @@ Item {
                     tabletBridge.handleMove(at.x, at.y)
                 }
             }
-            onReleased: if (!dragged) handle.typeValue()
+            onReleased: if (!dragged) handle.tapped()
         }
     }
 
     Rectangle {
         visible: handle.place.labeled
-        x: (arrow.turns ? 70 : 104) * Math.cos(handle.turn) - width / 2
-        y: (arrow.turns ? 50 : 92) * Math.sin(handle.turn) - height / 2
+        readonly property real beyondTip: (arrow.turns ? 70 : 104) * Math.cos(handle.turn) - width / 2
+        readonly property bool covered: handle.x + beyondTip < handle.leftEdge
+        x: Math.max(handle.leftEdge - handle.x, covered ? -52 * Math.cos(handle.turn) - width / 2 : beyondTip)
+        y: (covered ? -36 : arrow.turns ? 50 : 92) * Math.sin(handle.turn) - height / 2
         width: Math.max(64, value.implicitWidth + 24)
         height: 36
         radius: 18
@@ -103,7 +111,9 @@ Item {
         MouseArea {
             anchors.fill: parent
             anchors.margins: -5
-            onClicked: handle.typeValue()
+            // Not onClicked, which leaves out the second of two quick taps
+            onPressed: function(mouse) { grip.from = mapToItem(handle.parent, mouse.x, mouse.y) }
+            onReleased: if (containsMouse) handle.tapped()
         }
     }
 }

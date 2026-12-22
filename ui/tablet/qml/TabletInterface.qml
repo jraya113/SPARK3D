@@ -41,7 +41,10 @@ Item {
                        function(value) { tabletBridge.setHandleValue(index, value) })
         }
         model: tabletBridge.handleCount
-        delegate: ValueHandle { onTypeValue: handles.ask(index) }
+        delegate: ValueHandle {
+            leftEdge: selectionList.visible ? selectionList.x + selectionList.width + 8 : mainMenu.x + mainMenu.width + 8
+            onTypeValue: handles.ask(index)
+        }
     }
 
     SketchControls {
@@ -265,6 +268,7 @@ Item {
 
     // --- What fits the selection, beside the main menu ---
     CommandList {
+        id: selectionList
         visible: root.selecting && root.menu === "" && !root.sketching && !tabletBridge.panelOpen && !tabletBridge.measure.on
         anchors.left: mainMenu.right
         anchors.leftMargin: 8
@@ -348,6 +352,7 @@ Item {
 
     Keypad {
         id: keypad
+        objectName: "keypad"
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: Theme.gap

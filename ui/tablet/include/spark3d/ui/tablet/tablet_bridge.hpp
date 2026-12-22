@@ -8,7 +8,9 @@
 #include "spark3d/viewport/section_cut.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QElapsedTimer>
 #include <QObject>
+#include <QPointF>
 #include <QRectF>
 #include <QSizeF>
 #include <QString>
@@ -133,6 +135,9 @@ public:
     Q_INVOKABLE void setViewSize(double width, double height);
     Q_INVOKABLE void tap(double x, double y);
     Q_INVOKABLE void doubleTap(double x, double y);
+    /// A tap on a handle that belongs to a double tap on the model: the first tap was here a moment
+    /// ago, and made the handle appear. Runs doubleTap and returns true, or returns false.
+    Q_INVOKABLE bool secondTap(double x, double y);
     Q_INVOKABLE void orbit(double dx, double dy);
     Q_INVOKABLE void pan(double dx, double dy);
     Q_INVOKABLE void zoom(double x, double y, double factor);
@@ -288,6 +293,8 @@ private:
     bool shown_ = true;
 
     std::vector<viewport::SelectionInfo> items_;
+    std::optional<QPointF> lastTap_; // On the model
+    QElapsedTimer sinceTap_;
     std::string sketchId_; // The selected sketch
     bool hostBusy_ = false; // A command of the desktop is running, and may have a panel open
     std::set<std::string> hidden_;

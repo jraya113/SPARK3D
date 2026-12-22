@@ -405,6 +405,22 @@ TEST_F(TabletControlsTest, TapsCollectFacesOfOneBody) {
     EXPECT_EQ(Bridge()->SelectionKindString(), "none");
 }
 
+TEST_F(TabletControlsTest, PanelsDoNotCoverTheValueOfAnArrow) {
+    viewport_->SetStandardView(viewport::StandardView::Front);
+    Pick(SelectionKind::Face, "body_1", FaceTo(-1, 0, 0)); // Its arrow points to the left
+    Bridge()->setEditValue(15.0);
+    Bridge()->pan(310.0 - Handle().value("x").toDouble(), 0.0);
+    QTest::qWait(50);
+    ASSERT_NEAR(Handle().value("x").toDouble(), 310.0, 5.0);
+    const auto left = [this](const char* text) {
+        const auto* item = FindText(overlay_->quickWindow()->contentItem(), text);
+        return item ? item->mapToScene(QPointF()).x() : 0.0;
+    };
+    const double panel = left("Offset Face");
+    ASSERT_GT(panel, 0.0);
+    EXPECT_GT(left("15 mm"), panel + 184.0);
+}
+
 TEST_F(TabletControlsTest, SeveralEdgesGetOneFillet) {
     for (const auto& edge : session_.ListEdges("body_1")) {
         if (std::abs(edge.info.midpoint.z - 20.0) < 1.0) {

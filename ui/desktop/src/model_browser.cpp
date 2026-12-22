@@ -71,7 +71,8 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::PushPullFace: return QStringLiteral("push-pull");
     case FeatureType::OffsetFace: return QStringLiteral("offset-face");
     case FeatureType::MoveFace: return QStringLiteral("move-body");
-    case FeatureType::RotateFace: return QStringLiteral("tilt-face");
+    case FeatureType::RotateFace:
+        return QStringLiteral("tilt-face");
     case FeatureType::Shell: return QStringLiteral("shell");
     case FeatureType::DeleteFaces: return QStringLiteral("delete-face");
     case FeatureType::Hole: return QStringLiteral("hole");

@@ -12,7 +12,9 @@
 #endif
 
 #include <QColor>
+#include <QGuiApplication>
 #include <QLocale>
+#include <QStyleHints>
 #include <QTimer>
 
 #include <algorithm>
@@ -181,7 +183,8 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::ThickenFace: return "thicken";
     case FeatureType::MoveFace:
         return "move";
-    case FeatureType::RotateFace: return "tilt-face";
+    case FeatureType::RotateFace:
+        return "tilt-face";
     default: return "feature";
     }
 }
@@ -676,6 +679,9 @@ void TabletBridge::UpdateSelection(const viewport::SelectionInfo&) {
 }
 
 void TabletBridge::Picked(const viewport::SelectionInfo& item, double x, double y, bool twice) {
+    if (lastTap_) {
+        sinceTap_.restart(); // Looking up the item took a moment that is not the person's.
+    }
     if (PanelOpen()) {
         if (!twice && viewport_) {
             viewport_->ClickItem(item);
@@ -1048,6 +1054,7 @@ void TabletBridge::handlePress(int handle, double x, double y) {
 }
 
 void TabletBridge::handleMove(double x, double y) {
+    lastTap_.reset();
     if (pressHandle_ < 0 || pressHandle_ >= HandleCount()) {
         return;
     }
@@ -1185,7 +1192,19 @@ void TabletBridge::tap(double x, double y) {
         host_->TouchSketch(shell::SketchTouch::Tap, x, y);
         return;
     }
+    lastTap_ = QPointF(x, y);
+    sinceTap_.start();
     PickAt(x, y, false);
+}
+
+bool TabletBridge::secondTap(double x, double y) {
+    const auto first = std::exchange(lastTap_, std::nullopt);
+    if (!first || sinceTap_.elapsed() > QGuiApplication::styleHints()->mouseDoubleClickInterval() ||
+        std::hypot(x - first->x(), y - first->y()) > kDoubleTapReach) {
+        return false;
+    }
+    doubleTap(first->x(), first->y());
+    return true;
 }
 
 void TabletBridge::doubleTap(double x, double y) {
