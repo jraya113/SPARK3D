@@ -421,6 +421,38 @@ TEST_F(ModelSceneTest, WiderToleranceFindsAnEdgeBesideTheFinger) {
     EXPECT_EQ(scene_.Pick(400.0, edge + 8.0, viewport::SelectionFilter::Bodies).kind, SelectionKind::Body);
 }
 
+TEST_F(ModelSceneTest, AnnotationsArePickedAndMovedInTheirPlane) {
+    drawing::ModelAnnotation note;
+    note.id = 7;
+    note.frame = {{1.0, 0.0, 0.0}, {0.0, 0.0, 1.0}};
+    note.tip = {20.0, 0.0, 30.0};
+    note.at = {50.0, 0.0, 70.0};
+    note.content = std::string("Weld here");
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetAnnotations({note});
+    scene_.SetStandardView(StandardView::Front);
+    const auto camera = scene_.Camera();
+    const auto on = [&](const kernel::Vec3& p) {
+        const auto at = viewport::ProjectToScreen(camera, 800.0, 600.0, p);
+        return kernel::Vec2{at->x, 600.0 - at->y}; // VTK counts from the bottom
+    };
+    const auto text = on({52.0, 0.0, 71.0});
+    EXPECT_EQ(scene_.PickAnnotation(text.u, text.v), 7);
+    const auto leader = on({23.0, 0.0, 34.0});
+    EXPECT_EQ(scene_.PickAnnotation(leader.u, leader.v), 7);
+    const auto away = on({90.0, 0.0, 20.0});
+    EXPECT_EQ(scene_.PickAnnotation(away.u, away.v), 0);
+    const auto place = scene_.OnAnnotationPlane(7, away.u, away.v);
+    ASSERT_TRUE(place);
+    EXPECT_NEAR(place->x, 90.0, 1.0e-6);
+    EXPECT_NEAR(place->y, 0.0, 1.0e-6);
+    EXPECT_NEAR(place->z, 20.0, 1.0e-6);
+    scene_.SetStandardView(StandardView::Top);
+    EXPECT_FALSE(scene_.OnAnnotationPlane(7, 400.0, 300.0)) << "The plane is seen from its edge";
+    scene_.SetAnnotations({});
+    EXPECT_EQ(scene_.PickAnnotation(text.u, text.v), 0);
+}
+
 TEST(CameraMathTest, ProjectsPointsToTheScreen) {
     viewport::CameraState camera;
     camera.position = {0.0, -100.0, 0.0};

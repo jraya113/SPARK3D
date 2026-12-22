@@ -9,6 +9,7 @@ add_executable(spark3d_core_tests
     configuration_tests.cpp
     design_rules_tests.cpp
     parameter_sheet_tests.cpp
+    mbd_tests.cpp
 )
 
 if(TARGET OpenXLSX::OpenXLSX)
@@ -21,6 +22,7 @@ target_link_libraries(spark3d_core_tests
         spark3d_compile_options
         spark3d::kernel
         spark3d::document
+        spark3d::mbd
         GTest::gtest
         GTest::gtest_main
 )
@@ -391,6 +393,7 @@ if(TARGET spark3d::ui_desktop)
 
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
+        desktop_annotation_tests.cpp
         desktop_drawing_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp

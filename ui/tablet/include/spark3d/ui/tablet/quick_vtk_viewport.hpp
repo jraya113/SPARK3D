@@ -67,6 +67,7 @@ private:
 
     std::vector<viewport::BodyGeometry> bodies_;
     std::vector<viewport::SketchGeometry> sketches_;
+    std::vector<drawing::ModelAnnotation> annotations_;
     std::vector<std::string> hidden_;
     viewport::DisplayMode displayMode_ = viewport::DisplayMode::ShadedWithEdges;
     std::string appearance_;

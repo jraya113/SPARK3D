@@ -349,6 +349,8 @@ void DesktopWorkspace::BuildShortcuts() {
             connect(action, &QAction::triggered, this, [this, id]() {
                 if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
                     ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
+                } else if (const int annotation = FocusedAnnotation(); annotation != 0) {
+                    ParameterDialog::RunCommand(this, [this, annotation]() { DeleteAnnotation(annotation); });
                 } else {
                     ExecuteRegistryCommand(id);
                 }

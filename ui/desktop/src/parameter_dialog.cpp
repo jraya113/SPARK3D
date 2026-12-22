@@ -17,6 +17,7 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QStyle>
 #include <QTimer>
@@ -123,11 +124,25 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     headerRow->addWidget(close);
     column->addWidget(header_);
 
+    scroll_ = new QScrollArea(this);
+    scroll_->setFrameShape(QFrame::NoFrame);
+    scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll_->setWidgetResizable(true);
+    scroll_->setFocusPolicy(Qt::NoFocus);
+    auto* sections = new QWidget(scroll_);
+    auto* sectionColumn = new QVBoxLayout(sections);
+    sectionColumn->setContentsMargins(0, 0, 0, 0);
+    sectionColumn->setSpacing(0);
     for (auto*& slot : slots_) {
-        slot = new QWidget(this);
+        slot = new QWidget(sections);
         slot->hide();
-        column->addWidget(slot);
+        sectionColumn->addWidget(slot);
     }
+    sectionColumn->addStretch(1);
+    scroll_->setWidget(sections);
+    scroll_->viewport()->setAutoFillBackground(false);
+    sections->setAutoFillBackground(false);
+    column->addWidget(scroll_);
 
     column->addStretch(1);
     message_ = new QLabel(this);
@@ -523,15 +538,25 @@ bool ParameterDialog::Run() {
 }
 
 void ParameterDialog::PlaceInHost() {
+    QRect area = parentWidget()->rect();
+    if (const auto* window = qobject_cast<QMainWindow*>(parentWidget()); window && window->centralWidget()) {
+        area = window->centralWidget()->geometry(); // Over the 3D view, not over the ribbon
+    }
     // Long labels wrap, so the height follows from the width.
-    layout()->activate();
-    const int wrapped = layout()->totalHeightForWidth(kWidth);
-    resize(kWidth, wrapped > 0 ? wrapped : sizeHint().height());
+    const auto fit = [](QLayout* layout, int width) {
+        layout->activate();
+        const int wrapped = layout->totalHeightForWidth(width);
+        return wrapped > 0 ? wrapped : layout->totalSizeHint().height();
+    };
+    const int inside = fit(scroll_->widget()->layout(), kWidth - 2);
+    scroll_->setFixedHeight(inside);
+    int height = fit(layout(), kWidth);
+    if (const int excess = height - (area.height() - 2 * kMargin); excess > 0) {
+        scroll_->setFixedHeight(std::max(inside - excess, 4 * fontMetrics().height()));
+        height = fit(layout(), kWidth);
+    }
+    resize(kWidth, height);
     if (!moved_) {
-        QRect area = parentWidget()->rect();
-        if (const auto* window = qobject_cast<QMainWindow*>(parentWidget()); window && window->centralWidget()) {
-            area = window->centralWidget()->geometry(); // Over the 3D view, not over the ribbon
-        }
         const bool right = State().host && State().atRightEdge;
         move(std::max(0, right ? area.right() + 1 - width() - kMargin : area.left() + kMargin), area.top() + kMargin);
     }

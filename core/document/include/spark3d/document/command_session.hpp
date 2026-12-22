@@ -93,6 +93,12 @@ public:
     /// command, and a command that a rule refuses fails.
     virtual CommandResult SetRules(std::vector<DesignRule> rules) = 0;
 
+    // --- Records: what other parts of the program keep in the document, such as annotations ---
+    /// Empty when there is no such record.
+    [[nodiscard]] virtual std::string Record(std::string_view name) const = 0;
+    /// Replaces a record in one undo step, without a change to the model. An empty text removes it.
+    virtual CommandResult SetRecord(std::string_view name, std::string text) = 0;
+
     /// Replaces the contents of a sketch and rebuilds everything made from it.
     virtual CommandResult SetSketch(std::string_view featureId, const SketchData& sketch) = 0;
 

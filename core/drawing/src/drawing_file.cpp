@@ -14,7 +14,9 @@ namespace {
 
 using nlohmann::json;
 
-constexpr int kVersion = 3; // 2 added breaks, symbols and tables. 3 added own title blocks.
+// 2 added breaks, symbols and tables. 3 added own title blocks. 4 added both sides of a weld, exact
+// and reference sizes, and the annotations of the model.
+constexpr int kVersion = 4;
 
 template <typename Enum>
 struct NamedValue {
@@ -68,9 +70,16 @@ constexpr std::array kCharacteristics{
 constexpr std::array kWeldKinds{
     NamedValue<WeldKind>{WeldKind::Fillet, "fillet"}, NamedValue<WeldKind>{WeldKind::Square, "square"},
     NamedValue<WeldKind>{WeldKind::V, "v"}, NamedValue<WeldKind>{WeldKind::Bevel, "bevel"},
-    NamedValue<WeldKind>{WeldKind::U, "u"}, NamedValue<WeldKind>{WeldKind::J, "j"}};
-constexpr std::array kWeldSides{NamedValue<WeldSide>{WeldSide::Arrow, "arrow"}, NamedValue<WeldSide>{WeldSide::Other, "other"},
-                                NamedValue<WeldSide>{WeldSide::Both, "both"}};
+    NamedValue<WeldKind>{WeldKind::U, "u"}, NamedValue<WeldKind>{WeldKind::J, "j"},
+    NamedValue<WeldKind>{WeldKind::FlareV, "flareV"}, NamedValue<WeldKind>{WeldKind::FlareBevel, "flareBevel"},
+    NamedValue<WeldKind>{WeldKind::Plug, "plug"}, NamedValue<WeldKind>{WeldKind::Spot, "spot"},
+    NamedValue<WeldKind>{WeldKind::Seam, "seam"}, NamedValue<WeldKind>{WeldKind::Back, "back"},
+    NamedValue<WeldKind>{WeldKind::Surfacing, "surfacing"}, NamedValue<WeldKind>{WeldKind::Edge, "edge"}};
+constexpr std::array kWeldContours{
+    NamedValue<WeldContour>{WeldContour::None, "none"}, NamedValue<WeldContour>{WeldContour::Flush, "flush"},
+    NamedValue<WeldContour>{WeldContour::Convex, "convex"}, NamedValue<WeldContour>{WeldContour::Concave, "concave"}};
+constexpr std::array kWeldStandards{NamedValue<WeldStandard>{WeldStandard::Aws, "aws"},
+                                    NamedValue<WeldStandard>{WeldStandard::Iso, "iso"}};
 constexpr std::array kTableKinds{NamedValue<TableKind>{TableKind::Parts, "parts"}, NamedValue<TableKind>{TableKind::Holes, "holes"},
                                  NamedValue<TableKind>{TableKind::Revisions, "revisions"}};
 
@@ -109,6 +118,12 @@ double Positive(const json& j) {
 }
 Vec2 Vec2From(const json& j) { return {Number(j.at(0)), Number(j.at(1))}; }
 Vec3 Vec3From(const json& j) { return {Number(j.at(0)), Number(j.at(1)), Number(j.at(2))}; }
+
+/// A switch that older files do not have.
+bool Switch(const json& j, const char* name) {
+    const auto it = j.find(name);
+    return it != j.end() && it->get<bool>();
+}
 
 /// A list that files of version 1 do not have.
 json ListIn(const json& j, const char* name) {
@@ -187,7 +202,8 @@ json ToJson(const View& v) {
             {"cutFrom", ToJson(v.cutFrom)},
             {"cutTo", ToJson(v.cutTo)},
             {"detailCenter", ToJson(v.detailCenter)},
-            {"detailRadius", v.detailRadius}};
+            {"detailRadius", v.detailRadius},
+            {"annotations", v.annotations}};
 }
 
 View ViewFrom(const json& j) {
@@ -210,6 +226,7 @@ View ViewFrom(const json& j) {
     v.cutTo = Vec2From(j.at("cutTo"));
     v.detailCenter = Vec2From(j.at("detailCenter"));
     v.detailRadius = Number(j.at("detailRadius"));
+    v.annotations = Switch(j, "annotations");
     for (const auto& part : ListIn(j, "breaks")) {
         v.breaks.push_back({part.at("upright").get<bool>(), Number(part.at("from")), Number(part.at("to")), part.at("ofParent").get<bool>()});
     }
@@ -231,7 +248,9 @@ json ToJson(const Dimension& d) {
             {"decimals", d.decimals},
             {"tolerance", NameOf(kToleranceKinds, d.tolerance)},
             {"upper", d.upper},
-            {"lower", d.lower}};
+            {"lower", d.lower},
+            {"basic", d.basic},
+            {"reference", d.reference}};
 }
 
 Dimension DimensionFrom(const json& j) {
@@ -250,6 +269,8 @@ Dimension DimensionFrom(const json& j) {
     d.tolerance = ValueOf(kToleranceKinds, j.at("tolerance"));
     d.upper = Number(j.at("upper"));
     d.lower = Number(j.at("lower"));
+    d.basic = Switch(j, "basic");
+    d.reference = Switch(j, "reference");
     return d;
 }
 
@@ -286,15 +307,92 @@ json ToJson(const GeometricTolerance& s) {
             {"value", s.value},
             {"datums", s.datums}};
 }
-json ToJson(const Weld& s) {
-    return {{"kind", "weld"},
-            {"weld", NameOf(kWeldKinds, s.kind)},
-            {"side", NameOf(kWeldSides, s.side)},
+json ToJson(const WeldSign& s) {
+    return {{"weld", NameOf(kWeldKinds, s.kind)},
             {"size", s.size},
             {"length", s.length},
-            {"tail", s.tail},
-            {"allAround", s.allAround},
-            {"onSite", s.onSite}};
+            {"angle", s.angle},
+            {"root", s.root},
+            {"contour", NameOf(kWeldContours, s.contour)},
+            {"finish", s.finish}};
+}
+json ToJson(const Weld& s) {
+    json j{{"kind", "weld"},
+           {"tail", s.tail},
+           {"allAround", s.allAround},
+           {"onSite", s.onSite},
+           {"staggered", s.staggered},
+           {"standard", NameOf(kWeldStandards, s.standard)}};
+    if (s.arrow) {
+        j["arrow"] = ToJson(*s.arrow);
+    }
+    if (s.other) {
+        j["other"] = ToJson(*s.other);
+    }
+    return j;
+}
+json ToJson(const Sign& s) {
+    return std::visit([](const auto& sign) { return ToJson(sign); }, s);
+}
+
+WeldSign WeldSignFrom(const json& j) {
+    const auto text = [&j](const char* name) { return j.at(name).get<std::string>(); };
+    return {ValueOf(kWeldKinds, j.at("weld")), text("size"), text("length"), text("angle"), text("root"),
+            ValueOf(kWeldContours, j.at("contour")), text("finish")};
+}
+
+Weld WeldFrom(const json& j) {
+    Weld weld;
+    weld.tail = j.at("tail").get<std::string>();
+    weld.allAround = j.at("allAround").get<bool>();
+    weld.onSite = j.at("onSite").get<bool>();
+    weld.arrow.reset();
+    if (j.contains("side")) { // Before version 4, both sides were the same.
+        const WeldSign sign{ValueOf(kWeldKinds, j.at("weld")), j.at("size").get<std::string>(), j.at("length").get<std::string>(),
+                            {}, {}, WeldContour::None, {}};
+        const auto side = j.at("side").get<std::string>();
+        if (side != "other") {
+            weld.arrow = sign;
+        }
+        if (side != "arrow") {
+            weld.other = sign;
+        }
+        return weld;
+    }
+    weld.staggered = j.at("staggered").get<bool>();
+    weld.standard = ValueOf(kWeldStandards, j.at("standard"));
+    if (const auto side = j.find("arrow"); side != j.end()) {
+        weld.arrow = WeldSignFrom(*side);
+    }
+    if (const auto side = j.find("other"); side != j.end()) {
+        weld.other = WeldSignFrom(*side);
+    }
+    if (!weld.arrow && !weld.other) {
+        throw std::runtime_error("a weld symbol has no weld");
+    }
+    return weld;
+}
+
+Sign SignFrom(const json& sign) {
+    const auto text = [&sign](const char* name) { return sign.at(name).get<std::string>(); };
+    const auto kind = text("kind");
+    if (kind == "balloon") {
+        return Balloon{text("body")};
+    }
+    if (kind == "datum") {
+        return Datum{text("letter")};
+    }
+    if (kind == "surface") {
+        return SurfaceTexture{ValueOf(kSurfaceProcesses, sign.at("process")), text("value")};
+    }
+    if (kind == "tolerance") {
+        return GeometricTolerance{ValueOf(kCharacteristics, sign.at("characteristic")), sign.at("diameter").get<bool>(),
+                                  text("value"), sign.at("datums").get<std::vector<std::string>>()};
+    }
+    if (kind == "weld") {
+        return WeldFrom(sign);
+    }
+    throw std::runtime_error("unknown symbol " + kind);
 }
 
 json ToJson(const Symbol& s) {
@@ -302,7 +400,7 @@ json ToJson(const Symbol& s) {
             {"view", s.view},
             {"tip", ToJson(s.tip)},
             {"at", ToJson(s.at)},
-            {"sign", std::visit([](const auto& sign) { return ToJson(sign); }, s.sign)}};
+            {"sign", ToJson(s.sign)}};
 }
 
 Symbol SymbolFrom(const json& j) {
@@ -311,24 +409,7 @@ Symbol SymbolFrom(const json& j) {
     s.view = j.at("view").get<int>();
     s.tip = Vec2From(j.at("tip"));
     s.at = Vec2From(j.at("at"));
-    const auto& sign = j.at("sign");
-    const auto text = [&sign](const char* name) { return sign.at(name).get<std::string>(); };
-    const auto kind = text("kind");
-    if (kind == "balloon") {
-        s.sign = Balloon{text("body")};
-    } else if (kind == "datum") {
-        s.sign = Datum{text("letter")};
-    } else if (kind == "surface") {
-        s.sign = SurfaceTexture{ValueOf(kSurfaceProcesses, sign.at("process")), text("value")};
-    } else if (kind == "tolerance") {
-        s.sign = GeometricTolerance{ValueOf(kCharacteristics, sign.at("characteristic")), sign.at("diameter").get<bool>(),
-                                    text("value"), sign.at("datums").get<std::vector<std::string>>()};
-    } else if (kind == "weld") {
-        s.sign = Weld{ValueOf(kWeldKinds, sign.at("weld")), ValueOf(kWeldSides, sign.at("side")), text("size"), text("length"),
-                      text("tail"), sign.at("allAround").get<bool>(), sign.at("onSite").get<bool>()};
-    } else {
-        throw std::runtime_error("unknown symbol " + kind);
-    }
+    s.sign = SignFrom(j.at("sign"));
     return s;
 }
 
@@ -403,6 +484,19 @@ void Check(const Drawing& drawing) {
 }
 
 } // namespace
+
+std::string SerializeSign(const Sign& sign) {
+    return ToJson(sign).dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+kernel::Result<Sign> ParseSign(std::string_view text) {
+    using Out = kernel::Result<Sign>;
+    try {
+        return Out::Success(SignFrom(json::parse(text)));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("The symbol is damaged: ") + ex.what());
+    }
+}
 
 std::string Serialize(const Drawing& drawing) {
     json j;

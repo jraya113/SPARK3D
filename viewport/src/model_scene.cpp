@@ -1,5 +1,8 @@
 #include "spark3d/viewport/model_scene.hpp"
 
+#include "annotation_layer.hpp"
+#include "spark3d/mbd/annotations.hpp"
+
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
@@ -161,6 +164,8 @@ struct ModelScene::Impl {
 
     std::vector<SketchGeometry> sketches;
     LineActor sketchLines;
+    std::unique_ptr<AnnotationLayer> annotations;
+    double pickRadius = 2.0;
     LineActor gridLines;
     LineActor gridAxes;
     double gridSize = 0.0;
@@ -579,7 +584,7 @@ struct ModelScene::Impl {
             return best;
         }
         const gp_Lin ray(nearPoint, gp_Dir(gp_Vec(nearPoint, farPoint)));
-        const auto side = [this](const gp_Pnt& p) { return cutPlane->EvaluateFunction(p.X(), p.Y(), p.Z()); };
+        const auto side = [this](const gp_Pnt& p) { return !section ? 1.0 : cutPlane->EvaluateFunction(p.X(), p.Y(), p.Z()); };
         // Where the line enters the part of the space that is not cut away, and where it leaves it.
         const double nearSide = side(nearPoint);
         const double farSide = side(farPoint);
@@ -753,6 +758,14 @@ std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session
     return out;
 }
 
+std::vector<drawing::ModelAnnotation> CaptureAnnotations(const document::ICommandSession& session) {
+    const auto set = mbd::Parse(session.Record(mbd::kAnnotationsRecord));
+    if (!set || !set.value.shown || set.value.items.empty()) {
+        return {};
+    }
+    return mbd::Shown(set.value, mbd::PartFeatures(session));
+}
+
 std::vector<SelectionInfo> Toggled(std::vector<SelectionInfo> items, const SelectionInfo& item) {
     if (const auto it = std::find(items.begin(), items.end(), item); it != items.end()) {
         items.erase(it);
@@ -815,6 +828,7 @@ ModelScene::ModelScene(vtkRenderer* renderer)
     ConfigurePolygonOffset();
     EnsureMesher();
     impl_->renderer = renderer;
+    impl_->annotations = std::make_unique<AnnotationLayer>(renderer);
     impl_->shapePicker = vtkSmartPointer<IVtkTools_ShapePicker>::New();
     impl_->shapePicker->SetRenderer(renderer);
     impl_->shapePicker->SetPixelTolerance(4);
@@ -899,6 +913,36 @@ void ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
     }
     impl_->sketchLines.SetLines(lines);
     impl_->sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
+}
+
+void ModelScene::SetAnnotations(const std::vector<drawing::ModelAnnotation>& annotations) {
+    impl_->annotations->Set(annotations);
+}
+
+void ModelScene::SelectAnnotation(int id) {
+    impl_->annotations->Select(id);
+}
+
+int ModelScene::PickAnnotation(double x, double y) {
+    const auto hit = impl_->annotations->Pick(x, y, 2.0 * impl_->pickRadius);
+    if (hit.id == 0) {
+        return 0;
+    }
+    const auto at = impl_->annotations->OnPlane(hit.id, x, y);
+    const auto body = impl_->CastRay(x, y);
+    if (!at || !body.any || impl_->displayMode == DisplayMode::Wireframe) {
+        return hit.id;
+    }
+    std::array<double, 3> eye{};
+    std::array<double, 3> forward{};
+    impl_->renderer->GetActiveCamera()->GetPosition(eye.data());
+    impl_->renderer->GetActiveCamera()->GetDirectionOfProjection(forward.data());
+    const double depth = (at->x - eye[0]) * forward[0] + (at->y - eye[1]) * forward[1] + (at->z - eye[2]) * forward[2];
+    return depth - body.depth > 0.002 * std::abs(body.depth) ? 0 : hit.id;
+}
+
+std::optional<kernel::Vec3> ModelScene::OnAnnotationPlane(int id, double x, double y) const {
+    return impl_->annotations->OnPlane(id, x, y);
 }
 
 void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
@@ -1003,6 +1047,7 @@ double ModelScene::CutArea(const std::string& bodyId) const {
 }
 
 void ModelScene::SetPickRadius(double pixels) {
+    impl_->pickRadius = pixels;
     impl_->shapePicker->SetPixelTolerance(static_cast<int>(std::lround(2.0 * pixels))); // The size of a square
 }
 

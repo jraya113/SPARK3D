@@ -369,6 +369,9 @@ kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
         for (const auto& rule : state.rules) {
             j["rules"].push_back({{"name", rule.name}, {"text", rule.text}, {"enabled", rule.enabled}});
         }
+        if (!state.records.empty()) {
+            j["records"] = state.records;
+        }
         j["properties"] = state.properties;
         return Out::Success(j.dump(1));
     } catch (const std::exception& ex) {
@@ -425,6 +428,9 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
                 state.rules.push_back({rule.at("name").get<std::string>(), rule.at("text").get<std::string>(),
                                        rule.at("enabled").get<bool>()});
             }
+        }
+        if (const auto records = j.find("records"); records != j.end()) {
+            state.records = records->get<std::map<std::string, std::string>>();
         }
         state.properties = j.at("properties").get<std::map<std::string, std::string>>();
         return Out::Success(std::move(state));

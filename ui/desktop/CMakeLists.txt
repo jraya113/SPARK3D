@@ -5,6 +5,7 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/spacemouse_controller.hpp
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
+    src/annotation_commands.cpp
     src/document_commands.cpp
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
@@ -41,6 +42,8 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
     src/settings.hpp
+    src/sign_form.cpp
+    src/sign_form.hpp
     src/surface_commands.cpp
     src/ribbon_view_tab.cpp
     src/spacemouse_controller.cpp
@@ -74,6 +77,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::viewport
         spark3d::document
         spark3d::drawing
+        spark3d::mbd
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets

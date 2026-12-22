@@ -115,6 +115,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildSheetMetalTab();
     BuildAssembleTab();
     BuildInspectTab();
+    BuildAnnotateTab();
     BuildManageTab();
     BuildViewTab();
     BuildSimulateTab();
@@ -212,6 +213,12 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
             viewCube_, &ViewCubeWidget::SetCameraState, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,
             this, &DesktopWorkspace::UpdateNavigationButtons, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::AnnotationClicked,
+            this, &DesktopWorkspace::SelectAnnotation, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::AnnotationActivated,
+            this, &DesktopWorkspace::OnAnnotationActivated, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::AnnotationDragged,
+            this, &DesktopWorkspace::DragAnnotation, Qt::UniqueConnection);
 
     OnSelectionChanged(viewport_->CurrentSelection());
 }

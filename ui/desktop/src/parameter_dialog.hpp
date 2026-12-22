@@ -21,6 +21,7 @@ class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QScrollArea;
 class QSpinBox;
 class QToolButton;
 
@@ -159,6 +160,7 @@ private:
 
     std::array<QFormLayout*, 3> forms_{};
     std::array<QWidget*, 3> slots_{};
+    QScrollArea* scroll_ = nullptr; // Around the sections, for windows that are lower than the panel
     Section section_ = Section::Behavior;
     std::vector<Pick> picks_;
     std::vector<std::unique_ptr<PickField>> fields_;

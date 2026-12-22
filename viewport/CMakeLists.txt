@@ -10,6 +10,7 @@ find_package(VTK COMPONENTS
     InteractionWidgets
     RenderingAnnotation
     RenderingCore
+    RenderingFreeType
     RenderingOpenGL2
     REQUIRED
 )
@@ -28,6 +29,7 @@ set(SPARK3D_POSTPROC_VTK_LIBS
     VTK::InteractionWidgets
     VTK::RenderingAnnotation
     VTK::RenderingCore
+    VTK::RenderingFreeType
     VTK::RenderingOpenGL2
 )
 
@@ -66,6 +68,8 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         include/spark3d/viewport/viewport_types.hpp
         include/spark3d/viewport/model_scene.hpp
         include/spark3d/viewport/section_cut.hpp
+        src/annotation_layer.cpp
+        src/annotation_layer.hpp
         src/camera_math.cpp
         src/model_scene.cpp
         src/section_cut.cpp
@@ -92,7 +96,9 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
             spark3d_compile_options
             spark3d::postproc
             spark3d::document
+            spark3d::drawing
         PRIVATE
+            spark3d::mbd
             TKernel
             TKMath
             TKBRep

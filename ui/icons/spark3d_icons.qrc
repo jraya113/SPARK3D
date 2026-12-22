@@ -3,6 +3,10 @@
         <file>svg/about.svg</file>
         <file>svg/add.svg</file>
         <file>svg/align.svg</file>
+        <file>svg/annotation-check.svg</file>
+        <file>svg/annotation-settings.svg</file>
+        <file>svg/annotations-show.svg</file>
+        <file>svg/annotations.svg</file>
         <file>svg/appearance.svg</file>
         <file>svg/apply.svg</file>
         <file>svg/arc-3-point.svg</file>
@@ -103,6 +107,12 @@
         <file>svg/measure.svg</file>
         <file>svg/mesh.svg</file>
         <file>svg/mirror.svg</file>
+        <file>svg/model-datum.svg</file>
+        <file>svg/model-note.svg</file>
+        <file>svg/model-size.svg</file>
+        <file>svg/model-surface.svg</file>
+        <file>svg/model-tolerance.svg</file>
+        <file>svg/model-weld.svg</file>
         <file>svg/more.svg</file>
         <file>svg/move-body.svg</file>
         <file>svg/move-earlier.svg</file>

@@ -1,0 +1,156 @@
+#include "desktop_test_fixture.hpp"
+
+#include "drawing_canvas.hpp"
+#include "spark3d/mbd/annotations.hpp"
+
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPlainTextEdit>
+#include <vtkGenericOpenGLRenderWindow.h>
+#include <vtkRenderWindowInteractor.h>
+
+namespace {
+
+using namespace spark3d;
+using mbd::SizeKind;
+using mbd::SizeTolerance;
+
+class DesktopAnnotationTest : public DesktopWorkspaceTest {
+protected:
+    DesktopAnnotationTest() { body = AddBox(60, 40, 20); }
+
+    mbd::AnnotationSet Set() const { return mbd::Parse(session.Record(mbd::kAnnotationsRecord)).value; }
+    std::vector<std::string> Texts() const {
+        std::vector<std::string> out;
+        const mbd::PartFeatures part(session);
+        for (const auto& item : Set().items) {
+            out.push_back(mbd::Describe(item, part));
+        }
+        return out;
+    }
+    void AddOn(const char* button, const std::string& face, const std::map<QString, QString>& texts = {}, const std::map<QString, double>& values = {}) {
+        Select(face);
+        refusal.clear();
+        ClickAndUse(QString::fromLatin1(button), [&](QDialog& panel) {
+            for (const auto& [name, text] : texts) {
+                panel.findChild<QLineEdit*>(name)->setText(text);
+            }
+            Accept(panel, values);
+        });
+    }
+
+    std::string body;
+};
+
+TEST_F(DesktopAnnotationTest, SizeBetweenTwoFacesFollowsTheModel) {
+    Select(Face(body, {0, 0, 1}));
+    ClickAndUse(QStringLiteral("modelSizeButton"), [&](QDialog& panel) {
+        Accept(panel);
+        EXPECT_NE(refusal.find("no size"), std::string::npos) << "One flat face has no size: " << refusal;
+    });
+    EXPECT_TRUE(Set().items.empty());
+    Select(Face(body, {0, 0, 1}));
+    refusal.clear();
+    ClickAndUse(QStringLiteral("modelSizeButton"), [&](QDialog& panel) {
+        Select(Face(body, {0, 0, -1}), true);
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("kind"))->count(), 1);
+        Accept(panel, {{"tolerance", static_cast<double>(SizeTolerance::Symmetric)}, {"upper", 0.05}});
+    });
+    ASSERT_EQ(Set().items.size(), 1U) << refusal;
+    EXPECT_EQ(Texts().front(), "20 ±0.05");
+    ASSERT_NE(Row("Annotations (1)"), nullptr);
+    ASSERT_NE(Row("Size: 20 ±0.05"), nullptr);
+
+    ASSERT_TRUE(session.PushPullFace(body, Face(body, {0, 0, 1}), 5.0).ok);
+    workspace.RefreshFromDocument();
+    EXPECT_NE(Row("Size: 25 ±0.05"), nullptr);
+    workspace.ExecuteRegistryCommand(QStringLiteral("edit.undo"));
+    workspace.ExecuteRegistryCommand(QStringLiteral("edit.undo"));
+    EXPECT_TRUE(Set().items.empty());
+}
+
+TEST_F(DesktopAnnotationTest, SignsUseTheInputsOfTheDrawing) {
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    AddOn("modelDatumButton", Face(body, {-1, 0, 0}));
+    AddOn("modelToleranceButton", Face(body, {0, 0, 1}), {{"value", "0.1"}, {"datum1", "A"}}, {{"characteristic", 8}});
+    AddOn("modelSurfaceButton", Face(body, {0, 0, 1}), {{"value", "Ra 1.6"}});
+    AddOn("modelWeldButton", Face(body, {1, 0, 0}), {{"size", "5"}, {"size2", "8"}, {"angle2", "60°"}, {"tail", "135"}},
+          {{"side", 3}, {"weld2", 2}, {"standard", 1}});
+    EXPECT_EQ(Texts(), (std::vector<std::string>{"A", "B", "0.1 | A", "Ra 1.6", "5"}));
+    const auto weld = std::get<drawing::Weld>(std::get<drawing::Sign>(Set().items.at(4).content));
+    ASSERT_TRUE(weld.arrow && weld.other);
+    EXPECT_EQ(weld.arrow->kind, drawing::WeldKind::Fillet);
+    EXPECT_EQ(weld.other->kind, drawing::WeldKind::V);
+    EXPECT_EQ(weld.other->angle, "60°");
+    EXPECT_EQ(weld.standard, drawing::WeldStandard::Iso);
+    EXPECT_NE(Row("Datum: B"), nullptr);
+}
+
+TEST_F(DesktopAnnotationTest, NoteNeedsATextAndAFace) {
+    ClickAndUse(QStringLiteral("modelNoteButton"), [&](QDialog& panel) {
+        auto* text = panel.findChild<QPlainTextEdit*>(QStringLiteral("text"));
+        Accept(panel);
+        EXPECT_TRUE(Set().items.empty());
+        static_cast<void>(text);
+    });
+    Select(Face(body, {0, 0, 1}));
+    ClickAndUse(QStringLiteral("modelNoteButton"), [&](QDialog& panel) {
+        panel.findChild<QPlainTextEdit*>(QStringLiteral("text"))->setPlainText(QStringLiteral("Deburr"));
+        Accept(panel);
+    });
+    EXPECT_EQ(Texts(), std::vector<std::string>{"Deburr"});
+}
+
+TEST_F(DesktopAnnotationTest, CheckListsWhatIsWrong) {
+    AddOn("modelToleranceButton", Face(body, {0, 0, 1}), {{"value", "0.1"}, {"datum1", "C"}}, {{"characteristic", 8}});
+    ClickAndUse(QStringLiteral("checkAnnotationsButton"), [&](QDialog& panel) {
+        auto* list = panel.findChild<QListWidget*>(QStringLiteral("findings"));
+        ASSERT_GT(list->count(), 0);
+        EXPECT_TRUE(list->item(0)->text().startsWith(QStringLiteral("Error"))) << list->item(0)->text().toStdString();
+        list->setCurrentRow(0);
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopAnnotationTest, SettingsAndHiding) {
+    AddOn("modelDatumButton", Face(body, {0, 0, -1}));
+    ClickAndAccept(QStringLiteral("annotationSettingsButton"), {{"general", 2}, {"textHeight", 5.0}});
+    EXPECT_EQ(Set().general, mbd::GeneralTolerance::Medium);
+    EXPECT_DOUBLE_EQ(Set().textHeight, 5.0);
+    Click(QStringLiteral("showAnnotationsButton"));
+    EXPECT_FALSE(Set().shown);
+    Click(QStringLiteral("showAnnotationsButton"));
+    EXPECT_TRUE(Set().shown);
+}
+
+TEST_F(DesktopAnnotationTest, OnlyTheProgramMovesTheCameraOnTheDesktop) {
+    auto* view = new viewport::ViewportWidget;
+    auto* interactor = view->renderWindow()->GetInteractor();
+    ASSERT_NE(interactor, nullptr);
+    EXPECT_NE(interactor->GetInteractorStyle(), nullptr);
+    workspace.AttachViewport(view);
+    EXPECT_EQ(interactor->GetInteractorStyle(), nullptr) << "VTK would turn the view while an annotation is dragged";
+}
+
+TEST_F(DesktopAnnotationTest, DrawingViewsShowThem) {
+    AddOn("modelDatumButton", Face(body, {0, 0, 1}));
+    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 0}, {"otherViews", 0}, {"scale", 6}});
+    auto& canvas = *workspace.findChild<ui::desktop::DrawingCanvas*>(QStringLiteral("drawingCanvas"));
+    const auto texts = [&]() {
+        const auto& all = canvas.Graphics().labels;
+        return std::count_if(all.begin(), all.end(), [](const auto& text) { return text.text == "A"; });
+    };
+    const auto before = texts();
+    bool seen = false;
+    QTimer::singleShot(0, [&]() {
+        if (auto* panel = OpenDialog()) {
+            seen = true;
+            Accept(*panel, {{"annotations", 1}});
+        }
+    });
+    emit canvas.EditRequested(canvas.CurrentSheet().views.front().id);
+    EXPECT_TRUE(seen);
+    EXPECT_EQ(texts(), before + 1);
+}
+
+} // namespace

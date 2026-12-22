@@ -41,6 +41,12 @@ namespace spark3d::sheetmetal {
 struct FlatPattern2D;
 }
 
+namespace spark3d::mbd {
+struct Annotation;
+struct AnnotationSet;
+struct Reference;
+}
+
 namespace spark3d::ui::help {
 class HelpPopup;
 }
@@ -138,6 +144,7 @@ private:
     void BuildSheetMetalTab();
     void BuildDrawingTab();
     void BuildInspectTab();
+    void BuildAnnotateTab();
     void BuildManageTab();
     void BuildViewTab();
     void BuildSimulateTab();
@@ -361,6 +368,41 @@ private:
     void OnSketchPatternRectangular();
     void OnSketchPatternCircular();
 
+    // Annotations on the model: sizes, tolerances, datums, signs and notes
+    struct AnnotationModel;
+    struct AnnotationRow {
+        int id = 0;
+        QString kind; // Such as "Datum"
+        QString text;
+        QString icon;
+        bool hidden = false;
+        bool lost = false; // A face or edge that it is about is gone
+    };
+    /// Up to date with the document. Valid until the document changes.
+    [[nodiscard]] AnnotationModel& Annotations();
+    [[nodiscard]] std::vector<drawing::ModelAnnotation> ShownAnnotations();
+    [[nodiscard]] std::vector<AnnotationRow> AnnotationRows();
+    bool StoreAnnotations(const mbd::AnnotationSet& set, const QString& success);
+    void RefreshAnnotations();
+    [[nodiscard]] viewport::SelectionInfo ItemOf(const mbd::Reference& reference) const;
+    /// Selects it together with the faces or edges that it is about.
+    void SelectAnnotation(int id);
+    void DragAnnotation(int id, const kernel::Vec3& by, bool done);
+    /// False, with a message, when nothing can be annotated.
+    bool MayAnnotate();
+    void EditAnnotation(int id);
+    /// One without an ID is new.
+    void EditAnnotation(mbd::Annotation item);
+    /// Edits it after a double-click.
+    void OnAnnotationActivated(int id);
+    void DeleteAnnotation(int id);
+    void HideAnnotation(int id, bool hide);
+    /// The annotation that has the keyboard focus in the browser or is selected in the view, or 0.
+    [[nodiscard]] int FocusedAnnotation() const;
+    void OnAnnotationSettings();
+    void OnCheckAnnotations();
+    void OnShowAnnotations();
+
     // Drawings. The sheet takes the place of the 3D view while the Drawing tab is open.
     void ShowDrawing(bool show);
     [[nodiscard]] bool DrawingShown() const { return drawingShown_; }
@@ -435,6 +477,9 @@ private:
     int sketchTabIndex_ = -1;
     std::vector<QToolButton*> sketchButtons_;
     std::vector<QWidget*> modelControls_; // Switched off while sketching
+
+    std::shared_ptr<AnnotationModel> annotations_;
+    int selectedAnnotation_ = 0;
 
     drawing::DrawingEditor drawing_;
     std::shared_ptr<const drawing::Model> drawingModel_;

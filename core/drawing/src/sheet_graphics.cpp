@@ -178,7 +178,15 @@ void DrawDimensionText(Painter& paint, const Dimension& dimension, double value,
     const Vec2 along{std::cos(angle), std::sin(angle)};
     const Vec2 up = drawing::detail::Left(along);
     const bool stacked = dimension.tolerance == ToleranceKind::Deviation || dimension.tolerance == ToleranceKind::Limits;
-    if (!stacked) {
+    if (dimension.basic) {
+        const double half = 0.5 * TextWidth(DimensionText(dimension, value), kTextHeight) + 1.0;
+        const auto corner = [&](double u, double v) { return Add(at, Add(Mul(along, u), Mul(up, v))); };
+        const std::array corners{corner(-half, -0.7), corner(half, -0.7), corner(half, kTextHeight + 0.9), corner(-half, kTextHeight + 0.9)};
+        for (std::size_t i = 0; i < corners.size(); ++i) {
+            paint.Line(Pen::Thin, corners[i], corners[(i + 1) % corners.size()]);
+        }
+    }
+    if (!stacked || dimension.basic || dimension.reference) {
         paint.Text(DimensionText(dimension, value), at, kTextHeight, Align::Center, angle);
         return;
     }
@@ -360,38 +368,45 @@ void DrawDimension(const View& view, const ViewGeometry& geometry, const Dimensi
         place.radius *= view.scale;
         places.push_back(place);
     }
-    switch (dimension.kind) {
-    case DimensionKind::Radius:
-    case DimensionKind::Diameter:
-        DrawRound(paint, dimension, *value, places[0].from, places[0].radius, text);
-        break;
-    case DimensionKind::Angle:
-        DrawAngle(paint, dimension, *value, places[0], places[1], text);
-        break;
-    default:
-        DrawLinear(paint, dimension, *value, places[0], places[1], text);
-        break;
-    }
+    DrawSize(paint, dimension, *value, places, text);
 }
 
 void DrawNote(const Sheet& sheet, const Note& note, SheetGraphics& out) {
     Painter paint(out, note.id);
-    std::istringstream lines(note.text);
-    double width = 0.0;
-    int row = 0;
-    for (std::string line; std::getline(lines, line); ++row) {
-        paint.Text(line, {note.at.u, note.at.v - row * note.height * 1.6}, note.height);
-        width = std::max(width, TextWidth(line, note.height));
-    }
     const View* view = FindView(sheet, note.view);
-    if (!note.tip || !view) {
-        return;
-    }
-    const double middle = note.at.v + 0.5 * note.height;
-    paint.Leader(ToSheet(*view, *note.tip), {note.at.u - 1.5, middle}, {note.at.u + width + 1.5, middle});
+    DrawText(paint, note.text, note.height, note.at, note.tip && view ? std::optional(ToSheet(*view, *note.tip)) : std::nullopt);
 }
 
 } // namespace
+
+void DrawSize(Painter& paint, const Dimension& dimension, double value, const std::vector<AnchorPlace>& places, const Vec2& text) {
+    switch (dimension.kind) {
+    case DimensionKind::Radius:
+    case DimensionKind::Diameter:
+        DrawRound(paint, dimension, value, places[0].from, places[0].radius, text);
+        break;
+    case DimensionKind::Angle:
+        DrawAngle(paint, dimension, value, places[0], places[1], text);
+        break;
+    default:
+        DrawLinear(paint, dimension, value, places[0], places[1], text);
+        break;
+    }
+}
+
+void DrawText(Painter& paint, const std::string& text, double height, const Vec2& at, const std::optional<Vec2>& tip) {
+    std::istringstream lines(text);
+    double width = 0.0;
+    int row = 0;
+    for (std::string line; std::getline(lines, line); ++row) {
+        paint.Text(line, {at.u, at.v - row * height * 1.6}, height);
+        width = std::max(width, TextWidth(line, height));
+    }
+    if (tip) {
+        const double middle = at.v + 0.5 * height;
+        paint.Leader(*tip, {at.u - 1.5, middle}, {at.u + width + 1.5, middle});
+    }
+}
 
 const PenStyle& StyleOf(Pen pen) {
     static const std::array<PenStyle, 7> kStyles{
@@ -434,6 +449,11 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
     for (const auto& view : sheet.views) {
         if (const View* parent = FindView(sheet, view.parent)) {
             DrawOrigin(drawing, *parent, view, out);
+        }
+    }
+    for (const auto& view : sheet.views) {
+        if (view.annotations) {
+            DrawAnnotations(model, view, out);
         }
     }
     for (const auto& dimension : sheet.dimensions) {

@@ -59,6 +59,7 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
     state->scene->SetHiddenBodies(hidden_);
     state->scene->Sync(bodies_);
     state->scene->SetSketches(sketches_);
+    state->scene->SetAnnotations(annotations_);
     state->scene->SetSelectedItems(items_);
     state->scene->SetSection(section_);
     if (preview_) {
@@ -74,9 +75,11 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
 void QuickVtkViewport::SyncDocument(const document::ICommandSession& session) {
     bodies_ = viewport::CaptureBodies(session);
     sketches_ = viewport::CaptureSketches(session);
+    annotations_ = viewport::CaptureAnnotations(session);
     OnScene([this](viewport::ModelScene& scene) {
         scene.Sync(bodies_);
         scene.SetSketches(sketches_);
+        scene.SetAnnotations(annotations_);
     }, true); // The first bodies get framed.
 }
 

@@ -287,6 +287,9 @@ void DesktopWorkspace::OnSelectionChanged(const viewport::SelectionInfo& selecti
     } else if (selection.kind != SelectionKind::None) {
         selectedItems_ = {selection};
     }
+    if (std::exchange(selectedAnnotation_, 0) != 0 && !ParameterDialog::Current()) {
+        RefreshAnnotations();
+    }
     ShowSelection(selection);
 }
 
@@ -350,6 +353,7 @@ void DesktopWorkspace::AddPick(ParameterDialog& dialog, SelectionKind kind, cons
 void DesktopWorkspace::ResetPicking() {
     if (viewport_) {
         viewport_->SetClicksAdd(false);
+        viewport_->SetAnnotationsPickable(true);
         viewport_->SetSelectionFilter(static_cast<viewport::SelectionFilter>(filterChoice_->currentIndex()));
     }
 }
@@ -365,6 +369,7 @@ void DesktopWorkspace::ShowPickField(const PickField& field) {
                                       : edges        ? viewport::SelectionFilter::Edges
                                                      : viewport::SelectionFilter::Bodies);
         viewport_->SetClicksAdd(field.many, field.mixed);
+        viewport_->SetAnnotationsPickable(false);
         viewport_->SetSelectedItems(items);
     } else {
         selectedItems_ = items;

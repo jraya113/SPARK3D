@@ -44,6 +44,14 @@ public:
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
 
+    /// Draws these annotations in place of those of the document, until the next SyncDocument, and
+    /// shows one of them as selected.
+    void ShowAnnotations(const std::vector<drawing::ModelAnnotation>& annotations, int selected);
+    /// Whether clicks can select and drag annotations. They cannot while a command asks for faces.
+    void SetAnnotationsPickable(bool on);
+    /// Which annotation is under a point given in widget pixels. 0 for none.
+    [[nodiscard]] int AnnotationAt(double x, double y);
+
     /// See ModelScene::SetSection.
     void SetSection(const std::optional<kernel::Plane3>& plane);
     [[nodiscard]] const std::optional<kernel::Plane3>& Section() const noexcept;
@@ -128,6 +136,11 @@ public:
     void SetLighting(LightingPreset preset);
 
 signals:
+    // With the mouse style Cad, and not while clicks add to the selection:
+    void AnnotationClicked(int id);
+    void AnnotationActivated(int id); // By a double-click
+    /// The user drags it by this distance since the mouse was pressed. `done` when they let go.
+    void AnnotationDragged(int id, const spark3d::kernel::Vec3& by, bool done);
     void SelectionChanged(const spark3d::viewport::SelectionInfo& selection);
     void CameraChanged(const spark3d::viewport::CameraState& state);
     /// For views that show the same model. The preview is only valid during the call.
@@ -150,6 +163,7 @@ private:
     void PickUnderPointer(const QPointF& at, bool add);
     void RememberView();
     void UpdatePickRadius();
+    void DragAnnotation(const QPointF& to, bool done);
     [[nodiscard]] QPointF ToFramebuffer(const QPointF& at) const;
 
     struct Impl;

@@ -78,6 +78,7 @@ struct DocumentSnapshot {
     ParameterTable globalParams;
     ConfigurationTable configurations;
     std::vector<DesignRule> rules;
+    std::map<std::string, std::shared_ptr<const std::string>, std::less<>> records;
     int nextFeatureNum = 1;
     int nextBodyNum = 1;
     std::uint64_t contentId = 0;
@@ -2146,6 +2147,22 @@ CommandResult DocumentSession::SetRules(std::vector<DesignRule> rules) {
     });
 }
 
+std::string DocumentSession::Record(std::string_view name) const {
+    const auto it = impl_->records.find(name);
+    return it == impl_->records.end() ? std::string() : *it->second;
+}
+
+CommandResult DocumentSession::SetRecord(std::string_view name, std::string text) {
+    return ExecuteTransaction("SetRecord:" + std::string(name), [&]() -> CommandResult {
+        if (text.empty()) {
+            impl_->records.erase(std::string(name));
+        } else {
+            impl_->records.insert_or_assign(std::string(name), std::make_shared<const std::string>(std::move(text)));
+        }
+        return CommandResult::Success("SetRecord");
+    });
+}
+
 kernel::Result<double> DocumentSession::EvaluateFormula(std::string_view formula) const {
     return impl_->globalParams.Evaluate(formula);
 }
@@ -2223,6 +2240,9 @@ DocumentState DocumentSession::ExportState() const {
     state.boundaryGroups = whole.boundaryGroups;
     state.configurations = whole.configurations;
     state.rules = whole.rules;
+    for (const auto& [name, text] : whole.records) {
+        state.records.emplace(name, *text);
+    }
     state.nextFeatureNum = whole.nextFeatureNum;
     state.nextBodyNum = whole.nextBodyNum;
     for (const auto& b : whole.bodies) {
@@ -2262,6 +2282,9 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
         }
         loaded->boundaryGroups = state.boundaryGroups;
         loaded->rules = state.rules;
+        for (const auto& [name, text] : state.records) {
+            loaded->records.emplace(name, std::make_shared<const std::string>(text));
+        }
         loaded->configurations = state.configurations;
         if (auto problem = CheckConfigurationNames(loaded->configurations); !problem.empty()) {
             return CommandResult::Failure(name, std::move(problem), false);
