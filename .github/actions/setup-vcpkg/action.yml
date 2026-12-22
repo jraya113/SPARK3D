@@ -73,6 +73,23 @@ runs:
         key: ${{ steps.paths.outputs.cache-key }}
         restore-keys: ${{ steps.paths.outputs.cache-prefix }}
 
+    # GitHub keeps 10 GB of caches per repository and deletes old ones above that. If every pull
+    # request saved its own copy (1.6 GB on Windows), they would push out the copy on main that
+    # all of them start from. So only main saves, and branches that change the packages.
+    - name: Decide whether to save new packages
+      if: inputs.cache-name != ''
+      shell: bash
+      run: |
+        save=true
+        if [ "$GITHUB_REF" != refs/heads/main ]; then
+          git fetch --quiet --no-tags --depth=1 origin main
+          if git diff --quiet FETCH_HEAD HEAD -- vcpkg.json cmake/triplets cmake/vcpkg-overlays; then
+            save=false
+          fi
+        fi
+        echo "Save new packages: $save"
+        echo "SPARK3D_SAVE_PACKAGES=$save" >> "$GITHUB_ENV"
+
     - name: Count restored packages
       shell: bash
       env:

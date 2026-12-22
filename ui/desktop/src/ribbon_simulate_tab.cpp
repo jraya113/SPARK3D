@@ -18,6 +18,7 @@
 #include <QLabel>
 #include <QTabWidget>
 #include <QToolButton>
+#include <QTreeWidget>
 
 #include <string>
 #include <vector>
@@ -70,6 +71,10 @@ bool DesktopWorkspace::UndoSimulation(bool redo) {
     return true;
 }
 
+bool DesktopWorkspace::DeleteInSimulation() {
+    return modelBrowser_->hasFocus() && simulation_->DeleteBrowserItem(modelBrowser_->currentItem());
+}
+
 #else
 
 void DesktopWorkspace::ShowSimulation(bool) {}
@@ -90,6 +95,10 @@ bool DesktopWorkspace::SimulationIsModified() const {
 void DesktopWorkspace::MarkSimulationSaved() {}
 
 bool DesktopWorkspace::UndoSimulation(bool) {
+    return false;
+}
+
+bool DesktopWorkspace::DeleteInSimulation() {
     return false;
 }
 

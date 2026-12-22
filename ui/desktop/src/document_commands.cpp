@@ -349,6 +349,9 @@ void DesktopWorkspace::BuildShortcuts() {
             connect(action, &QAction::triggered, this, &DesktopWorkspace::OnSketchEscape);
         } else if (command.id == "model.delete_heal") {
             connect(action, &QAction::triggered, this, [this, id]() {
+                if (DeleteInSimulation()) {
+                    return;
+                }
                 if (const QString feature = FocusedFeature(); !feature.isEmpty()) {
                     ParameterDialog::RunCommand(this, [this, feature]() { DeleteFeature(feature); });
                 } else {

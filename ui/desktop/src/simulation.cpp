@@ -337,8 +337,7 @@ void Simulation::Changed() {
         return; // The ribbon does not exist yet.
     }
     UpdateRibbon();
-    UpdateView();
-    workspace_.RefreshFromDocument();
+    workspace_.RefreshFromDocument(); // Also calls ModelChanged
 }
 
 void Simulation::ModelChanged() {
@@ -400,7 +399,7 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
         }
         row(top, study.material.name.empty() ? tr("No material") : Text(study.material.name), QStringLiteral("study-material"), study.id, -1);
         for (const auto& s : study.supports) {
-            auto* item = row(top, Text(s.name), QStringLiteral("support-") + QString::fromLatin1(simulation::TitleOf(s.kind)).toLower(), study.id, s.id);
+            auto* item = row(top, Text(s.name), IconOf(s.kind), study.id, s.id);
             item->setToolTip(0, Text(simulation::Describe(s)));
             if (lost(study, s.faceIds)) {
                 warn(item, gone);

@@ -329,6 +329,7 @@ void DesktopWorkspace::RefreshFromDocument() {
     }
 #ifdef SPARK3D_HAS_SIMULATION
     simulation_->AddToBrowser(root, add);
+    simulation_->ModelChanged();
 #endif
 
     for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {

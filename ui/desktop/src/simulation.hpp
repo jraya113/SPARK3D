@@ -42,7 +42,7 @@ public:
     [[nodiscard]] std::string Load(const std::string& text);
     [[nodiscard]] bool IsModified() const;
     void MarkSaved();
-    /// The model may have changed.
+    /// The model may have changed. The browser calls this whenever it is filled again.
     void ModelChanged();
 
     // --- The view ---
@@ -101,6 +101,7 @@ private:
 
     [[nodiscard]] const Solved* CurrentResult() const;
     [[nodiscard]] bool IsOutOfDate(int studyId) const;
+    [[nodiscard]] static QString IconOf(simulation::SupportKind kind);
     [[nodiscard]] static QString IconOf(simulation::LoadKind kind);
     void UpdateRibbon();
     void UpdateView();

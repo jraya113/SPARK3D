@@ -86,6 +86,16 @@ SurfacePlace AxisOf(const std::vector<SurfacePlace>& places) {
 
 } // namespace
 
+QString Simulation::IconOf(SupportKind kind) {
+    switch (kind) {
+    case SupportKind::Fixed: return QStringLiteral("support-fixed");
+    case SupportKind::Frictionless: return QStringLiteral("support-frictionless");
+    case SupportKind::Pin: return QStringLiteral("support-pin");
+    case SupportKind::Displacement: return QStringLiteral("support-displacement");
+    }
+    return {};
+}
+
 QString Simulation::IconOf(LoadKind kind) {
     switch (kind) {
     case LoadKind::Force: return QStringLiteral("load-force");
