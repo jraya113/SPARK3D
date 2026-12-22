@@ -1,5 +1,6 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/tablet/live_edit.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 
@@ -251,6 +252,23 @@ TEST_F(TabletControlsTest, AddMenuCreatesBodiesNextToEachOther) {
         EXPECT_GT(bodies[i].bounds.min.x, bodies[i - 1].bounds.max.x) << bodies[i].name;
         EXPECT_NEAR(bodies[i].bounds.SizeZ(), 40.0, 0.1) << bodies[i].name;
         EXPECT_NEAR(bodies[i].bounds.min.z, 0.0, 0.1) << bodies[i].name;
+    }
+}
+
+TEST_F(TabletControlsTest, EveryCommandAndStepHasADrawing) {
+    const auto commands = Bridge()->search({});
+    EXPECT_GT(commands.size(), 40);
+    for (const auto& entry : commands) {
+        const auto command = entry.toMap();
+        EXPECT_FALSE(ui::icons::FindIcon(command.value("icon").toString()).isEmpty())
+            << command.value("label").toString().toStdString();
+    }
+    for (int type = 0; type <= static_cast<int>(document::FeatureType::RevolveSketch); ++type) {
+        document::FeatureNode step;
+        step.type = static_cast<document::FeatureType>(type);
+        const QString icon = TabletBridge::IconFor(step);
+        EXPECT_NE(icon, "feature") << type;
+        EXPECT_FALSE(ui::icons::FindIcon(icon).isEmpty()) << icon.toStdString();
     }
 }
 
