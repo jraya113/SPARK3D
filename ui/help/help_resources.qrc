@@ -19,5 +19,8 @@
         <file alias="images/new-drone.png">manual/images/new-drone.png</file>
         <file alias="images/flow-lines.png">manual/images/flow-lines.png</file>
         <file alias="images/tablet-mode.png">manual/images/tablet-mode.png</file>
+        <file alias="images/drawing-sheet.png">manual/images/drawing-sheet.png</file>
+        <file alias="images/gears.png">manual/images/gears.png</file>
+        <file alias="images/rocket.png">manual/images/rocket.png</file>
     </qresource>
 </RCC>
