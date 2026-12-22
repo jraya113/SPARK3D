@@ -1022,6 +1022,35 @@ CommandResult DocumentSession::Rebuild() {
     });
 }
 
+CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature) {
+    return ExecuteTransaction("UpdateFeature:" + feature.id, [&]() -> CommandResult {
+        FeatureNode* f = impl_->FindFeature(feature.id);
+        if (!f || f->type != feature.type) {
+            return CommandResult::Failure("UpdateFeature", "Feature not found: '" + feature.id + "'");
+        }
+        for (const auto& [name, value] : feature.parameters) {
+            if (auto error = UnknownParameterError(feature.type, name); !error.empty()) {
+                return CommandResult::Failure("UpdateFeature", std::move(error));
+            }
+        }
+        const std::string outputBodyId = f->outputBodyId;
+        *f = feature;
+        f->outputBodyId = outputBodyId;
+        return impl_->RebuildAllBodies();
+    });
+}
+
+CommandResult DocumentSession::RemoveFeature(std::string_view featureId) {
+    return ExecuteTransaction("RemoveFeature:" + std::string(featureId), [&]() -> CommandResult {
+        const auto erased = std::erase_if(impl_->features, [&](const FeatureNode& f) { return f.id == featureId; });
+        if (erased == 0) {
+            return CommandResult::Failure(
+                "RemoveFeature", "Feature not found: '" + std::string(featureId) + "'");
+        }
+        return impl_->RebuildAllBodies();
+    });
+}
+
 CommandResult DocumentSession::SetSketch(std::string_view featureId, const SketchData& sketch) {
     return ExecuteTransaction("SetSketch:" + std::string(featureId), [&]() -> CommandResult {
         FeatureNode* f = impl_->FindFeature(featureId);

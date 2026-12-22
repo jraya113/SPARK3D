@@ -53,14 +53,7 @@ void DesktopWorkspace::RegisterSpaceMouseRawInput() {
 
 void DesktopWorkspace::DispatchSpaceMouseCommand(const QString& commandId) {
     if (commandId == QLatin1String("ui.marking_menu") && markingMenu_ && viewport_) {
-        const auto sel = viewport_->CurrentSelection();
-        shell::SelectionContext ctx = shell::SelectionContext::None;
-        if (sel.kind == viewport::SelectionKind::Face) ctx = shell::SelectionContext::PlanarFace;
-        else if (sel.kind == viewport::SelectionKind::Edge) ctx = shell::SelectionContext::Edge;
-        else if (sel.kind == viewport::SelectionKind::Body) ctx = shell::SelectionContext::SolidBody;
-        const auto wb = inSketch_ ? shell::WorkbenchContext::ActiveSketch
-                                  : shell::WorkbenchContext::Part;
-        markingMenu_->ShowAt(QCursor::pos(), ctx, wb);
+        ShowMarkingMenu(QCursor::pos());
         return;
     }
     if (commandId == QLatin1String("view.top") && viewport_) {

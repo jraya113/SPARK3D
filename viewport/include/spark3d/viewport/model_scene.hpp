@@ -78,6 +78,16 @@ public:
     [[nodiscard]] SelectionInfo Pick(double x, double y);
 
     void SetSelection(const SelectionInfo& selection);
+    /// Adds an item to the selection, or takes it out when it is selected already. The item
+    /// picked last is the one that Selection() returns.
+    void ToggleSelection(const SelectionInfo& item);
+    /// Every selected item, in the order in which they were picked.
+    [[nodiscard]] const std::vector<SelectionInfo>& SelectedItems() const noexcept;
+    void SetSelectionFilter(SelectionFilter filter);
+    [[nodiscard]] SelectionFilter CurrentSelectionFilter() const noexcept;
+
+    /// Outlines the item that a click would select. False when it was outlined already.
+    bool SetHover(const SelectionInfo& item);
     [[nodiscard]] const SelectionInfo& Selection() const noexcept;
 
     void SetDisplayMode(DisplayMode mode);
@@ -103,6 +113,10 @@ public:
     /// Zooms by a factor while the model stays put under a point given in framebuffer pixels
     /// from the bottom left.
     void ZoomAt(double x, double y, double factor);
+    /// Fills the view with a rectangle given in framebuffer pixels from the bottom left.
+    void ZoomToWindow(double x0, double y0, double x1, double y1);
+    /// Looks straight at a flat face from outside, without changing the zoom.
+    void LookAt(const kernel::Vec3& center, const kernel::Vec3& normal);
     /// True once the camera was aimed at bodies.
     [[nodiscard]] bool HasCamera() const noexcept;
 

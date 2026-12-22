@@ -17,10 +17,15 @@
 #include <QMouseEvent>
 #include <QOpenGLContext>
 #include <QPoint>
+#include <QRubberBand>
 #include <QShowEvent>
 #include <QTimer>
+#include <QWheelEvent>
 
+#include <array>
 #include <cmath>
+#include <numbers>
+#include <vector>
 
 namespace spark3d::viewport {
 
@@ -33,6 +38,17 @@ struct ViewportWidget::Impl {
 
     QPoint pressPos{};
     bool hasPress = false;
+
+    MouseStyle mouseStyle = MouseStyle::Orbit;
+    NavigationTool tool = NavigationTool::None;
+    NavigationTool dragging = NavigationTool::None;
+    QPointF lastPos;
+    QPointF hoverPos;
+    QTimer* hoverTimer = nullptr;
+    QRubberBand* zoomBox = nullptr;
+    bool clicksAdd = false;
+    bool reverseZoom = false;
+    std::vector<CameraState> earlierViews;
 
     void BuildScalarBar() {
         scalarBar = vtkSmartPointer<vtkScalarBarActor>::New();
@@ -77,6 +93,16 @@ ViewportWidget::ViewportWidget(QWidget* parent)
         impl_->axesWidget->SetEnabled(1);
         impl_->axesWidget->InteractiveOff();
     }
+
+    impl_->hoverTimer = new QTimer(this);
+    impl_->hoverTimer->setSingleShot(true);
+    impl_->hoverTimer->setInterval(20); // Picking on every mouse event would lag on large models.
+    connect(impl_->hoverTimer, &QTimer::timeout, this, [this]() {
+        const QPointF at = ToFramebuffer(impl_->hoverPos);
+        if (impl_->scene->SetHover(impl_->scene->Pick(at.x(), at.y()))) {
+            RefreshView();
+        }
+    });
 
     setMinimumSize(320, 240);
     setFocusPolicy(Qt::StrongFocus);
@@ -151,12 +177,14 @@ void ViewportWidget::RestoreCameraState(const CameraState& state) {
 }
 
 void ViewportWidget::SetStandardView(StandardView view) {
+    RememberView();
     impl_->scene->SetStandardView(view);
     RefreshView();
     emit CameraChanged(CaptureCameraState());
 }
 
 void ViewportWidget::FitAll() {
+    RememberView();
     impl_->scene->FitAll();
     RefreshView();
     emit CameraChanged(CaptureCameraState());
@@ -285,6 +313,16 @@ void ViewportWidget::ClearSimulationOverlay() {
 
 void ViewportWidget::ApplyAppearancePreset(const std::string& presetId) {
     if (impl_->scene->ApplyAppearance(presetId)) {
+        if (!impl_->renderer->GetEnvironmentTexture()) {
+            // Metal shows little more than its reflections, so without surroundings it is black.
+            std::array<double, 3> bottom{};
+            std::array<double, 3> top{};
+            impl_->renderer->GetBackground(bottom.data());
+            impl_->renderer->GetBackground2(top.data());
+            ConfigureHdriEnvironment(impl_->renderer, LightingPreset::StudioNeutral);
+            impl_->renderer->SetBackground(bottom.data());
+            impl_->renderer->SetBackground2(top.data());
+        }
         RefreshView();
     }
 }
@@ -319,26 +357,267 @@ void ViewportWidget::showEvent(QShowEvent* event) {
     });
 }
 
-void ViewportWidget::mousePressEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton) {
-        impl_->pressPos = event->pos();
-        impl_->hasPress = true;
+QPointF ViewportWidget::ToFramebuffer(const QPointF& at) const {
+    const double dpr = devicePixelRatioF();
+    return {at.x() * dpr, (height() - at.y() - 1.0) * dpr};
+}
+
+void ViewportWidget::ToggleSelection(const SelectionInfo& item) {
+    impl_->scene->ToggleSelection(item);
+    RefreshView();
+    emit SelectionChanged(impl_->scene->Selection());
+}
+
+const std::vector<SelectionInfo>& ViewportWidget::SelectedItems() const noexcept {
+    return impl_->scene->SelectedItems();
+}
+
+void ViewportWidget::SetSelectionFilter(SelectionFilter filter) {
+    impl_->scene->SetSelectionFilter(filter);
+}
+
+SelectionFilter ViewportWidget::CurrentSelectionFilter() const noexcept {
+    return impl_->scene->CurrentSelectionFilter();
+}
+
+void ViewportWidget::SetClicksAdd(bool on) {
+    impl_->clicksAdd = on;
+}
+
+void ViewportWidget::SetMouseStyle(MouseStyle style) {
+    impl_->mouseStyle = style;
+    setMouseTracking(true); // VTK needs it as well.
+    if (style != MouseStyle::Cad) {
+        SetNavigationTool(NavigationTool::None);
+        impl_->hoverTimer->stop();
+        if (impl_->scene->SetHover({})) {
+            RefreshView();
+        }
     }
-    QVTKOpenGLNativeWidget::mousePressEvent(event);
+}
+
+void ViewportWidget::SetNavigationTool(NavigationTool tool) {
+    if (tool == impl_->tool) {
+        return;
+    }
+    impl_->tool = tool;
+    switch (tool) {
+    case NavigationTool::None: unsetCursor(); break;
+    case NavigationTool::Pan: setCursor(Qt::OpenHandCursor); break;
+    case NavigationTool::Zoom: setCursor(Qt::SizeVerCursor); break;
+    case NavigationTool::Orbit: setCursor(Qt::SizeAllCursor); break;
+    case NavigationTool::ZoomWindow: setCursor(Qt::CrossCursor); break;
+    }
+    emit NavigationToolChanged(tool);
+}
+
+NavigationTool ViewportWidget::CurrentNavigationTool() const noexcept {
+    return impl_->tool;
+}
+
+void ViewportWidget::SetReverseZoom(bool on) {
+    impl_->reverseZoom = on;
+}
+
+void ViewportWidget::LookAt(const kernel::Vec3& center, const kernel::Vec3& normal) {
+    RememberView();
+    impl_->scene->LookAt(center, normal);
+    RefreshView();
+    emit CameraChanged(CaptureCameraState());
+}
+
+void ViewportWidget::RememberView() {
+    constexpr std::size_t kMost = 50;
+    const CameraState now = CaptureCameraState();
+    if (!impl_->earlierViews.empty() && impl_->earlierViews.back() == now) {
+        return;
+    }
+    impl_->earlierViews.push_back(now);
+    if (impl_->earlierViews.size() > kMost) {
+        impl_->earlierViews.erase(impl_->earlierViews.begin());
+    }
+}
+
+void ViewportWidget::PreviousView() {
+    if (!impl_->earlierViews.empty()) {
+        const CameraState state = impl_->earlierViews.back();
+        impl_->earlierViews.pop_back();
+        RestoreCameraState(state);
+    }
+}
+
+void ViewportWidget::SetPerspective(bool on) {
+    CameraState state = CaptureCameraState();
+    if (state.parallelProjection != on) {
+        return;
+    }
+    // Keep the model at the same size on the screen.
+    const double half = std::tan(state.viewAngle * std::numbers::pi / 360.0);
+    std::array<double, 3> offset{};
+    double distance = 0.0;
+    for (std::size_t i = 0; i < 3; ++i) {
+        offset[i] = state.position[i] - state.focalPoint[i];
+        distance += offset[i] * offset[i];
+    }
+    distance = std::sqrt(distance);
+    if (on && distance > 0.0) {
+        for (std::size_t i = 0; i < 3; ++i) {
+            state.position[i] = state.focalPoint[i] + offset[i] * state.parallelScale / (half * distance);
+        }
+    } else {
+        state.parallelScale = distance * half;
+    }
+    state.parallelProjection = !on;
+    RestoreCameraState(state);
+}
+
+void ViewportWidget::SetBackground(const QColor& top, const QColor& bottom) {
+    impl_->renderer->SetBackground(bottom.redF(), bottom.greenF(), bottom.blueF());
+    impl_->renderer->SetBackground2(top.redF(), top.greenF(), top.blueF());
+    RefreshView();
+}
+
+void ViewportWidget::Drag(NavigationTool tool, const QPointF& to) {
+    const QPointF delta = to - impl_->lastPos;
+    impl_->lastPos = to;
+    const double dpr = devicePixelRatioF();
+    switch (tool) {
+    case NavigationTool::None: return;
+    case NavigationTool::Pan: impl_->scene->PanByPixels(delta.x() * dpr, -delta.y() * dpr); break;
+    case NavigationTool::Orbit: OrbitBy(-0.4 * delta.x(), 0.4 * delta.y()); return;
+    case NavigationTool::Zoom:
+        impl_->scene->ZoomAt(0.5 * width() * dpr, 0.5 * height() * dpr, std::pow(1.01, delta.y()));
+        break;
+    case NavigationTool::ZoomWindow:
+        impl_->zoomBox->setGeometry(QRectF(impl_->pressPos, to).normalized().toRect());
+        return;
+    }
+    RefreshView();
+    emit CameraChanged(CaptureCameraState());
+}
+
+void ViewportWidget::PickUnderPointer(const QPointF& at, bool add) {
+    if (!add) {
+        PickAtPixel(static_cast<int>(at.x()), static_cast<int>(at.y()));
+        return;
+    }
+    const QPointF pixel = ToFramebuffer(at);
+    ToggleSelection(impl_->scene->Pick(pixel.x(), pixel.y()));
+}
+
+void ViewportWidget::mousePressEvent(QMouseEvent* event) {
+    if (impl_->mouseStyle == MouseStyle::Orbit) {
+        if (event->button() == Qt::LeftButton) {
+            impl_->pressPos = event->pos();
+            impl_->hasPress = true;
+        }
+        QVTKOpenGLNativeWidget::mousePressEvent(event);
+        return;
+    }
+    setFocus();
+    impl_->hoverTimer->stop();
+    impl_->pressPos = event->pos();
+    impl_->lastPos = event->position();
+    if (event->button() == Qt::MiddleButton) {
+        impl_->dragging =
+            event->modifiers().testFlag(Qt::ShiftModifier) ? NavigationTool::Orbit : NavigationTool::Pan;
+    } else if (event->button() == Qt::LeftButton) {
+        impl_->dragging = impl_->tool;
+        impl_->hasPress = impl_->tool == NavigationTool::None;
+    }
+    if (impl_->dragging != NavigationTool::None) {
+        RememberView();
+    }
+    if (impl_->dragging == NavigationTool::ZoomWindow) {
+        if (!impl_->zoomBox) {
+            impl_->zoomBox = new QRubberBand(QRubberBand::Rectangle, this);
+        }
+        impl_->zoomBox->setGeometry(QRect(impl_->pressPos, QSize()));
+        impl_->zoomBox->show();
+    }
+    event->accept();
+}
+
+void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
+    if (impl_->mouseStyle == MouseStyle::Orbit) {
+        QVTKOpenGLNativeWidget::mouseMoveEvent(event);
+        return;
+    }
+    if (impl_->dragging != NavigationTool::None) {
+        Drag(impl_->dragging, event->position());
+    } else if (event->buttons() == Qt::NoButton && impl_->tool == NavigationTool::None) {
+        impl_->hoverPos = event->position();
+        if (!impl_->hoverTimer->isActive()) {
+            impl_->hoverTimer->start();
+        }
+    }
+    event->accept();
 }
 
 void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
+    const bool isClick = (event->pos() - impl_->pressPos).manhattanLength() < 5;
+    if (impl_->mouseStyle == MouseStyle::Cad) {
+        if (impl_->dragging == NavigationTool::ZoomWindow) {
+            impl_->zoomBox->hide();
+            const QPointF from = ToFramebuffer(impl_->pressPos);
+            const QPointF to = ToFramebuffer(event->position());
+            if (!isClick) {
+                impl_->scene->ZoomToWindow(from.x(), from.y(), to.x(), to.y());
+                RefreshView();
+                emit CameraChanged(CaptureCameraState());
+            }
+            SetNavigationTool(NavigationTool::None);
+        } else if (event->button() == Qt::LeftButton && impl_->hasPress && isClick) {
+            const bool add = impl_->clicksAdd || (event->modifiers() & (Qt::ControlModifier | Qt::ShiftModifier));
+            PickUnderPointer(event->position(), add);
+        }
+        impl_->dragging = NavigationTool::None;
+        impl_->hasPress = false;
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton && impl_->hasPress) {
-        const QPoint delta = event->pos() - impl_->pressPos;
         impl_->hasPress = false;
         // Treat small movement (< 5 px) as a CAD face/edge pick rather than orbit drag.
-        if (delta.manhattanLength() < 5) {
+        if (isClick) {
             PickAtPixel(event->pos().x(), event->pos().y());
         } else {
             emit CameraChanged(CaptureCameraState());
         }
     }
     QVTKOpenGLNativeWidget::mouseReleaseEvent(event);
+}
+
+void ViewportWidget::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (impl_->mouseStyle == MouseStyle::Orbit) {
+        QVTKOpenGLNativeWidget::mouseDoubleClickEvent(event);
+    } else if (event->button() == Qt::MiddleButton) {
+        FitAll();
+        event->accept();
+    } else {
+        mousePressEvent(event); // Two quick clicks are two clicks.
+    }
+}
+
+void ViewportWidget::wheelEvent(QWheelEvent* event) {
+    if (impl_->mouseStyle == MouseStyle::Orbit) {
+        QVTKOpenGLNativeWidget::wheelEvent(event);
+        return;
+    }
+    const double away = event->angleDelta().y() * (impl_->reverseZoom ? -1.0 : 1.0);
+    const QPointF at = ToFramebuffer(event->position());
+    impl_->scene->ZoomAt(at.x(), at.y(), std::pow(1.0015, away));
+    RefreshView();
+    emit CameraChanged(CaptureCameraState());
+    event->accept();
+}
+
+void ViewportWidget::leaveEvent(QEvent* event) {
+    impl_->hoverTimer->stop();
+    if (impl_->scene->SetHover({})) {
+        RefreshView();
+    }
+    QVTKOpenGLNativeWidget::leaveEvent(event);
 }
 
 } // namespace spark3d::viewport

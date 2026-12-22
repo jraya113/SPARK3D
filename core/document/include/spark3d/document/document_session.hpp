@@ -25,6 +25,8 @@ public:
         std::string_view paramName,
         double value) override;
     CommandResult Rebuild() override;
+    CommandResult UpdateFeature(const FeatureNode& feature) override;
+    CommandResult RemoveFeature(std::string_view featureId) override;
     CommandResult SetSketch(std::string_view featureId, const SketchData& sketch) override;
     [[nodiscard]] kernel::Result<kernel::Plane3> PlaneForSketch(const FeatureNode& sketch) const override;
 

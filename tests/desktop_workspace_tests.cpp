@@ -1,5 +1,7 @@
 #include "desktop_test_fixture.hpp"
 
+#include <QSettings>
+
 namespace {
 
 TEST_F(DesktopWorkspaceTest, StressFieldIsDisabledWhileThereAreNoSolverResults) {
@@ -169,9 +171,16 @@ TEST_F(DesktopWorkspaceTest, CommandsAskForWhatTheyNeedAndChangeNothing) {
     AddBox(10, 10, 10);
     AddBox(10, 10, 10, {50, 0, 0}); // With two bodies, a command must not pick one by itself.
     for (const char* name : names) {
+        bool asked = false;
+        QTimer::singleShot(0, [&]() {
+            if (auto* panel = OpenDialog()) {
+                asked = !panel->findChild<QPushButton*>(QStringLiteral("okButton"))->isEnabled();
+                panel->reject();
+            }
+        });
         Click(QString::fromLatin1(name));
-        EXPECT_NE(Error().find("irst"), std::string::npos) << name << ": " << Error();
-        EXPECT_EQ(status, Error()) << name;
+        QApplication::processEvents();
+        EXPECT_TRUE(asked || Error().find("irst") != std::string::npos) << name << ": " << Error();
         EXPECT_EQ(session.ListFeatures().size(), 2u) << name;
     }
 }
@@ -371,17 +380,29 @@ TEST_F(DesktopWorkspaceTest, RegistryShortcutsRunTheirCommands) {
     EXPECT_TRUE(session.ListBodies().empty()) << status;
     QTest::keyClick(&workspace, Qt::Key_Y, Qt::ControlModifier);
     EXPECT_EQ(session.ListBodies().size(), 1u) << status;
+    QString opened;
+    QTimer::singleShot(0, [&]() {
+        if (auto* panel = OpenDialog()) {
+            opened = panel->windowTitle();
+            QTest::keyClick(panel, Qt::Key_Escape);
+        }
+    });
     QTest::keyClick(&workspace, Qt::Key_F);
-    EXPECT_NE(status.find("Select an edge first"), std::string::npos) << status;
+    QApplication::processEvents();
+    EXPECT_EQ(opened, QStringLiteral("Fillet")) << status;
 
-    std::map<QString, QString> used;
+    // A key may mean one thing in a sketch and another in the model, as in other CAD programs.
+    std::map<QString, QString> model;
+    std::map<QString, QString> sketch;
     for (const auto* action : workspace.actions()) {
-        const QString key = action->shortcut().toString();
-        if (!key.isEmpty()) {
-            EXPECT_TRUE(used.emplace(key, action->objectName()).second) << key.toStdString() << " is used twice";
+        const bool inSketch = action->objectName().startsWith(QStringLiteral("sketch.")) && !action->isEnabled();
+        for (const auto& shortcut : action->shortcuts()) {
+            const QString key = shortcut.toString();
+            EXPECT_TRUE((inSketch ? sketch : model).emplace(key, action->objectName()).second)
+                << key.toStdString() << " is used twice";
         }
     }
-    EXPECT_GT(used.size(), 20u);
+    EXPECT_GT(model.size(), 20u);
     EXPECT_FALSE(workspace.findChild<QAction*>(QStringLiteral("sketch.finish"))->isEnabled());
 }
 
@@ -394,7 +415,7 @@ TEST_F(DesktopWorkspaceTest, MeshWritesAFileAndReportsItsSize) {
     AddBox(20, 20, 20);
     const QString file = folder.filePath(QStringLiteral("part.inp"));
     QTimer::singleShot(0, [&]() {
-        auto* settings = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        auto* settings = OpenDialog();
         ASSERT_NE(settings, nullptr);
         settings->findChild<QDoubleSpinBox*>(QStringLiteral("size"))->setValue(10.0);
         QTimer::singleShot(0, [&]() {
@@ -416,6 +437,8 @@ int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
+    const QTemporaryDir settings; // The tests must not touch the settings of the person who runs them.
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     ::testing::InitGoogleTest(&argc, argv);
     return RUN_ALL_TESTS();
 }

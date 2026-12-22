@@ -70,6 +70,7 @@ protected:
         AddBlock(session_);
         desktop_ = std::make_unique<DesktopWorkspace>(session_);
         workspace_ = std::make_unique<TabletWorkspace>(session_);
+        desktop_->SetPanelHost(workspace_.get());
         viewport_ = new viewport::ViewportWidget;
         viewport_->SyncDocument(session_);
         desktop_->AttachViewport(viewport_);
@@ -258,6 +259,10 @@ TEST_F(TabletControlsTest, AddMenuCreatesBodiesNextToEachOther) {
 TEST_F(TabletControlsTest, EveryCommandAndStepHasADrawing) {
     const auto commands = Bridge()->search({});
     EXPECT_GT(commands.size(), 40);
+    // Buttons of the desktop's window, and those that the tablet has its own controls for
+    for (const char* name : {"Dark", "Reverse Zoom", "SpaceMouse", "Wireframe", "Zoom All"}) {
+        EXPECT_TRUE(Bridge()->search(name).isEmpty()) << name;
+    }
     for (const auto& entry : commands) {
         const auto command = entry.toMap();
         EXPECT_FALSE(ui::icons::FindIcon(command.value("icon").toString()).isEmpty())
@@ -351,9 +356,10 @@ TEST_F(TabletControlsTest, EveryDesktopCommandIsReachable) {
 TEST_F(TabletControlsTest, MenuRunsADesktopCommand) {
     bool sawDialog = false;
     QTimer::singleShot(150, [&]() {
-        if (auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget())) {
-            sawDialog = true;
-            dialog->accept();
+        // The panel of the command lies over the tablet interface, not over the hidden desktop.
+        if (auto* panel = workspace_->findChild<QDialog*>("commandPanel")) {
+            sawDialog = panel->isVisible();
+            panel->accept();
         }
     });
     Click("Tools");

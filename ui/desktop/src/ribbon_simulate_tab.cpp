@@ -19,14 +19,14 @@
 namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildSimulateTab() {
-    auto* mesh = MakeLargeButton(this, {QStringLiteral("meshButton"), tr("Mesh\n(Gmsh)"), QStringLiteral("rect"),
-                                        [this]() { OnMesh(); }});
+    auto* mesh = MakeLargeButton(this, {QStringLiteral("meshButton"), tr("Mesh\n(Gmsh)"), QStringLiteral("mesh"),
+                                        [this]() { OnMesh(); }, {}});
 #ifndef SPARK3D_HAS_MESHING
     mesh->setEnabled(false);
     mesh->setToolTip(tr("This build does not include Gmsh."));
 #endif
     // Stays disabled until a solver result can be loaded: never show placeholder values here.
-    auto* stress = MakeLargeButton(this, tr("Stress\nField"), QStringLiteral("viz"));
+    auto* stress = MakeLargeButton(this, tr("Stress\nField"), QStringLiteral("stress"));
     stress->setObjectName(QStringLiteral("stressFieldButton"));
     stress->setEnabled(false);
     stress->setToolTip(tr("Not available yet: no solver results can be loaded."));
@@ -35,7 +35,7 @@ void DesktopWorkspace::BuildSimulateTab() {
 
 void DesktopWorkspace::OnMesh() {
 #ifdef SPARK3D_HAS_MESHING
-    const auto body = TargetBody(tr("Select the body to mesh first."));
+    const auto body = TargetBody(tr("Select the body to mesh"));
     if (!body) {
         return;
     }
@@ -70,7 +70,7 @@ void DesktopWorkspace::OnMesh() {
         Refuse(QString::fromStdString(mesh.error));
         return;
     }
-    errorLabel_->clear();
+    ClearError();
     emit StatusMessage(tr("Meshed %1: %2 nodes, %3 elements, saved to %4.")
                            .arg(QString::fromStdString(*body))
                            .arg(mesh.value.nodeCount)

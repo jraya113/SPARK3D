@@ -27,6 +27,13 @@ public:
         double value) = 0;
     virtual CommandResult Rebuild() = 0;
 
+    /// Replaces the feature with the same ID by `feature`, in one undo step, and rebuilds
+    /// everything after it. Changes parameters, the name, or whether it is suppressed. The type
+    /// and the bodies that it makes stay as they are.
+    virtual CommandResult UpdateFeature(const FeatureNode& feature) = 0;
+    /// Takes a feature out of the history. Fails while a later feature still needs it.
+    virtual CommandResult RemoveFeature(std::string_view featureId) = 0;
+
     /// Replaces the contents of a sketch and rebuilds everything made from it.
     virtual CommandResult SetSketch(std::string_view featureId, const SketchData& sketch) = 0;
 

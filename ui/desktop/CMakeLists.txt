@@ -8,9 +8,12 @@ add_library(spark3d_ui_desktop STATIC
     src/document_commands.cpp
     src/document_file_commands.cpp
     src/file_path.hpp
+    src/home_page.cpp
     src/marking_menu_widget.cpp
     src/material_catalog.cpp
     src/material_catalog.hpp
+    src/model_browser.cpp
+    src/navigation.cpp
     src/parameter_dialog.cpp
     src/parameter_dialog.hpp
     src/ribbon_assemble_tab.cpp
@@ -23,11 +26,14 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_sheet_metal_tab.cpp
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
-    src/ribbon_surfaces_tab.cpp
+    src/settings.hpp
     src/sketch_solids.cpp
-    src/ribbon_visualize_tab.cpp
+    src/surface_commands.cpp
+    src/ribbon_view_tab.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
+    src/theme.cpp
+    src/theme.hpp
     src/view_cube_widget.cpp
     src/workspace_host.cpp
     src/desktop_workspace.cpp

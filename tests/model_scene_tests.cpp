@@ -137,6 +137,50 @@ TEST_F(ModelSceneTest, PicksTheFaceTheDocumentKnows) {
     EXPECT_EQ(scene_.Pick(2.0, 2.0).kind, SelectionKind::None);
 }
 
+TEST_F(ModelSceneTest, EdgesBehindAFaceAreNotPicked) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Isometric);
+    // Three edges meet in the corner that is farthest from the eye.
+    renderer_->SetWorldPoint(0.0, 60.0, 0.0, 1.0);
+    renderer_->WorldToDisplay();
+    const double* corner = renderer_->GetDisplayPoint();
+    const double x = corner[0];
+    const double y = corner[1];
+
+    EXPECT_EQ(scene_.Pick(x, y).kind, SelectionKind::Face);
+    scene_.SetDisplayMode(viewport::DisplayMode::Wireframe);
+    EXPECT_EQ(scene_.Pick(x, y).kind, SelectionKind::Edge);
+}
+
+TEST_F(ModelSceneTest, FilterDecidesWhatAClickSelects) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top);
+    scene_.SetSelectionFilter(viewport::SelectionFilter::Bodies);
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).kind, SelectionKind::Body);
+    scene_.SetSelectionFilter(viewport::SelectionFilter::Edges);
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).kind, SelectionKind::None);
+    scene_.SetSelectionFilter(viewport::SelectionFilter::Faces);
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).kind, SelectionKind::Face);
+}
+
+TEST_F(ModelSceneTest, SecondToggleTakesAnItemOut) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top);
+    const SelectionInfo face = scene_.Pick(400.0, 300.0);
+    SelectionInfo other = face;
+    other.occtIndex = face.occtIndex == 0 ? 1 : 0;
+    other.subId = "another face";
+    EXPECT_TRUE(scene_.SetHover(face));
+    EXPECT_FALSE(scene_.SetHover(face));
+    scene_.ToggleSelection(face);
+    scene_.ToggleSelection(other);
+    ASSERT_EQ(scene_.SelectedItems().size(), 2u);
+    EXPECT_EQ(scene_.Selection(), other);
+    scene_.ToggleSelection(other);
+    ASSERT_EQ(scene_.SelectedItems().size(), 1u);
+    EXPECT_EQ(scene_.Selection(), face);
+}
+
 TEST_F(ModelSceneTest, PanKeepsTheModelUnderTheFinger) {
     scene_.Sync(CaptureBodies(session_));
     scene_.SetStandardView(StandardView::Top);

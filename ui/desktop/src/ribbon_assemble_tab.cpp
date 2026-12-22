@@ -25,22 +25,25 @@
 namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildAssembleTab() {
-    const auto large = [this](const char* name, const QString& text, const char* icon, auto onClick) {
-        return MakeLargeButton(this, {QString::fromLatin1(name), text, QString::fromLatin1(icon), onClick});
-    };
+    const auto large = [this](const RibbonItem& item) -> QWidget* { return MakeLargeButton(this, item); };
     ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
             {{tr("Component"),
-              {large("placeButton", tr("Place"), "box", [this]() { OnPlaceComponent(); }),
-               large("fastenerButton", tr("Content\nCenter"), "cylinder", [this]() { OnPlaceFastener(); })}},
+              {large(CommandItem("placeButton", tr("Place"), "asm.place", tr("Adds a block or a pin at a position"))),
+               large({QStringLiteral("fastenerButton"), tr("Content\nCenter"), QStringLiteral("fastener"),
+                      [this]() { OnPlaceFastener(); }, tr("Adds a standard bolt, screw, nut or washer")})}},
              {tr("Relationships"),
-              {large("constrainButton", tr("Constrain"), "dimension", [this]() { OnConstrain(); }),
-               large("jointButton", tr("Joint"), "revolve", [this]() { OnJoint(); })}},
+              {large({QStringLiteral("constrainButton"), tr("Constrain"), QStringLiteral("constrain"),
+                      [this]() { ExecuteRegistryCommand(QStringLiteral("asm.align")); },
+                      tr("Moves a body so that two flat faces meet<br>Shortcut: C")}),
+               large(CommandItem("jointButton", tr("Joint"), "asm.joint", tr("Connects two bodies so that they can still move")))}},
              {tr("Inspect"),
-              {large("interferenceButton", tr("Analyze\nInterf."), "fit", [this]() { OnAnalyzeInterference(); })}},
+              {large({QStringLiteral("interferenceButton"), tr("Interference"), QStringLiteral("interference"),
+                      [this]() { OnAnalyzeInterference(); }, tr("Finds bodies that overlap")})}},
              {tr("Manage"),
-              {large("bomButton", tr("Bill of\nMaterials"), "fx", [this]() { OnShowBom(); })}}}),
+              {large({QStringLiteral("bomButton"), tr("Bill of\nMaterials"), QStringLiteral("bill-of-materials"),
+                      [this]() { OnShowBom(); }, tr("Lists the bodies with their mass")})}}}),
         tr("Assemble"));
 }
 
@@ -158,6 +161,7 @@ std::optional<DesktopWorkspace::FacePair> DesktopWorkspace::AddFacePair(Paramete
         Refuse(tr("Add at least 2 bodies first."));
         return std::nullopt;
     }
+    dialog.SetSection(ParameterDialog::Section::Input);
     FacePair pair{dialog.AddChoice(QStringLiteral("fixedFace"), tr("Face that stays:"), {}),
                   dialog.AddChoice(QStringLiteral("movingFace"), tr("Face that moves:"), {})};
     int firstOfSecondBody = 0;
@@ -182,6 +186,7 @@ std::optional<DesktopWorkspace::FacePair> DesktopWorkspace::AddFacePair(Paramete
             pair.moving->addItem(label, QStringList{bodyId, faceId});
         }
     }
+    dialog.SetSection(ParameterDialog::Section::Behavior);
     pair.moving->setCurrentIndex(firstOfSecondBody);
     if (selection_.kind == viewport::SelectionKind::Face) {
         const int selected = pair.fixed->findData(
