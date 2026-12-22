@@ -132,6 +132,14 @@ AssemblyModel::AssemblyModel(const std::vector<FeatureNode>& features,
             c.slideLimits = RangeOf(f, param::kSlideLimited, param::kSlideMin, param::kSlideMax);
             c.turnLimits = RangeOf(f, param::kTurnLimited, param::kTurnMin, param::kTurnMax);
             out.isJoint = assembly::IsJoint(c.kind);
+            for (const auto& [part, datum] : {std::pair{c.b, c.second}, std::pair{c.a, c.first}}) {
+                if (!rigid[static_cast<std::size_t>(part)].fixed && datum.form != assembly::Datum::Form::Point) {
+                    out.second = static_cast<std::size_t>(part);
+                    out.axis = datum.direction;
+                    out.isExact = datum.form != assembly::Datum::Form::Plane;
+                    break;
+                }
+            }
             out.index = used.size();
             used.push_back(c);
         }
@@ -187,6 +195,20 @@ AssemblyState AssemblyModel::State() const {
     for (std::size_t i = 0; i < parts_.size(); ++i) {
         if (!parts_[i].featureId.empty()) {
             out.freedom[parts_[i].featureId] = freedom[i];
+        }
+    }
+    for (const bool exact : {true, false}) {
+        for (const auto& c : constraints_) {
+            const bool hasAxis = c.axis.x != 0.0 || c.axis.y != 0.0 || c.axis.z != 0.0;
+            if (hasAxis && c.isExact == exact && !parts_[c.second].featureId.empty()) {
+                const auto& x = solver_->Parts()[c.second].place.xDir;
+                const auto& z = solver_->Parts()[c.second].place.normal;
+                const kernel::Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+                const auto& a = c.axis;
+                out.axes.try_emplace(parts_[c.second].featureId,
+                                     kernel::Vec3{a.x * x.x + a.y * y.x + a.z * z.x, a.x * x.y + a.y * y.y + a.z * z.y,
+                                                  a.x * x.z + a.y * y.z + a.z * z.z});
+            }
         }
     }
     for (const auto& c : constraints_) {

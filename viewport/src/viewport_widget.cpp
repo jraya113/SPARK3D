@@ -142,6 +142,11 @@ void ViewportWidget::SetBodyShifts(const std::vector<BodyShift>& shifts) {
     RefreshView();
 }
 
+void ViewportWidget::SetExplodedView(const std::vector<BodyShift>& shifts) {
+    impl_->scene->SetExplodedView(shifts);
+    RefreshView();
+}
+
 void ViewportWidget::ClearPreview() {
     impl_->scene->ClearPreview();
     RefreshView();

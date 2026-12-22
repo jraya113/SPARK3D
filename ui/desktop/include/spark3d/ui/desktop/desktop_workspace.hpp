@@ -258,6 +258,11 @@ private:
     /// The part in this file, or null after a message when it cannot be used here.
     [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadPart(const std::string& file);
     void OnOpenPart();
+    void OnExplodedView();
+    /// Draws the parts apart, or together when the exploded view is off.
+    void ShowExploded();
+    void LeaveExplodedView();
+    void DragExploded(const kernel::Vec3& target);
     void OnReturnToAssembly();
     /// The component that is selected in the browser or the 3D view, also by one of its copies.
     [[nodiscard]] std::optional<document::FeatureNode> SelectedComponent() const;
@@ -430,6 +435,22 @@ private:
     document::ComponentLibrary components_;
     std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
     std::vector<document::ComponentPlace> dragged_;
+    /// The exploded view. A document keeps it, but opens with its parts together.
+    struct ExplodedView {
+        bool on = false;
+        double spacing = 100.0;                     // In percent of the usual gap
+        std::map<std::string, kernel::Vec3> moved;  // By hand, from where the spacing puts a body
+        [[nodiscard]] QString ToText() const;       // Empty when nothing was changed
+        static ExplodedView FromText(const QString& text);
+    };
+    ExplodedView exploded_;
+    QString savedExploded_;
+    struct ExplodedDrag {
+        std::string bodyId;
+        kernel::Vec3 grabbed{};
+        kernel::Vec3 before{}; // What was in ExplodedView::moved
+    };
+    std::optional<ExplodedDrag> explodedDrag_;
     QStringList returnTo_;   // The assemblies that a part was opened from, the outer one first
     std::string placeAgain_; // The part file that "+" in the panel places next
     viewport::ViewportWidget* viewport_ = nullptr;

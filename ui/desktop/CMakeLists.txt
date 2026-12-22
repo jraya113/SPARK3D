@@ -8,6 +8,7 @@ add_library(spark3d_ui_desktop STATIC
     src/component_commands.cpp
     src/bom_commands.cpp
     src/constraint_commands.cpp
+    src/explode_commands.cpp
     src/document_commands.cpp
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp

@@ -461,4 +461,31 @@ TEST_F(ModelSceneTest, BodiesAreDrawnAwayFromTheirPlaceUntilTheNextSync) {
     EXPECT_NEAR(scene_.BodyActor("body_2")->GetBounds()[4], 0.0, 1.0e-6);
 }
 
+TEST_F(ModelSceneTest, AnExplodedViewStaysThroughSyncAndCanBePicked) {
+    AddBox("body_2", 200.0, 50.0);
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top);
+    const kernel::Plane3 up{{0.0, 0.0, 300.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    scene_.SetExplodedView({{"body_1", up}});
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top); // From above the moved body
+    EXPECT_NEAR(scene_.BodyActor("body_1")->GetBounds()[4], 300.0, 1.0e-6);
+    std::optional<std::pair<std::string, kernel::Vec3>> under;
+    double x = 100.0;
+    for (; x < 700.0 && (!under || under->first != "body_1"); x += 10.0) {
+        under = scene_.BodyPointAt(x, 300.0);
+    }
+    ASSERT_TRUE(under && under->first == "body_1");
+    EXPECT_NEAR(under->second.z, 340.0, 1.0e-3);
+    const auto face = scene_.Pick(x - 10.0, 300.0);
+    EXPECT_EQ(face.bodyId, "body_1");
+    EXPECT_EQ(face.kind, SelectionKind::Face);
+
+    scene_.SetBodyShifts({{"body_1", {{0.0, 0.0, 700.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}}});
+    scene_.SetBodyShifts({});
+    EXPECT_NEAR(scene_.BodyActor("body_1")->GetBounds()[4], 300.0, 1.0e-6);
+    scene_.SetExplodedView({});
+    EXPECT_NEAR(scene_.BodyActor("body_1")->GetBounds()[4], 0.0, 1.0e-6);
+}
+
 } // namespace

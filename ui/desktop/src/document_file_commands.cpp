@@ -32,6 +32,7 @@ constexpr const char* kMaterial = "material";
 constexpr const char* kAppearance = "appearance";
 constexpr const char* kDrawing = "drawing";
 constexpr const char* kSheet = "parameterSheet";
+constexpr const char* kExploded = "explodedView";
 
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
@@ -76,7 +77,8 @@ std::string AddImported(const io::AssemblyNode& node, document::DocumentState& s
 
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterialName_ != savedMaterialName_ ||
-           activeAppearanceId_ != savedAppearanceId_ || sheetPath_ != savedSheetPath_ || SketchHasChanges();
+           activeAppearanceId_ != savedAppearanceId_ || sheetPath_ != savedSheetPath_ ||
+           exploded_.ToText() != savedExploded_ || SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
@@ -85,6 +87,7 @@ void DesktopWorkspace::MarkSaved() {
     savedMaterialName_ = activeMaterialName_;
     savedAppearanceId_ = activeAppearanceId_;
     savedSheetPath_ = sheetPath_;
+    savedExploded_ = exploded_.ToText();
     UpdateDocumentTitle();
 }
 
@@ -128,6 +131,8 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
     returnTo_.clear();
+    exploded_ = {};
+    LeaveExplodedView();
     documentName_ = name.arg(++docCounter_);
     ShowHome(false);
     ClearError();
@@ -167,6 +172,9 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     // A document whose drawing was never used stays free of it.
     if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(FreshDrawing())) {
         state.properties[kDrawing] = text;
+    }
+    if (const QString exploded = exploded_.ToText(); !exploded.isEmpty()) {
+        state.properties[kExploded] = exploded.toStdString();
     }
     const QString sheet = SheetBeside(file);
     if (!sheet.isEmpty()) {
@@ -237,6 +245,8 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     Choose(appearanceCombo_, property(kAppearance));
     documentName_ = info.completeBaseName();
     returnTo_.clear();
+    exploded_ = ExplodedView::FromText(property(kExploded));
+    LeaveExplodedView();
     documentPath_ = isOwn ? file : QString(); // Saving never overwrites an imported file.
     SetSheet({});
     if (const QString sheet = QDir::cleanPath(property(kSheet)); !property(kSheet).isEmpty()) {

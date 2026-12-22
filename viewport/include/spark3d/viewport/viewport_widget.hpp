@@ -46,6 +46,7 @@ public:
 
     /// See ModelScene::SetBodyShifts.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);
+    void SetExplodedView(const std::vector<BodyShift>& shifts);
 
     /// See ModelScene::SetSection.
     void SetSection(const std::optional<kernel::Plane3>& plane);

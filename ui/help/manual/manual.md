@@ -891,6 +891,16 @@ Pick a face or an edge of each part, as for [Constrain](#constrainButton).
 
 In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
 
+#### Exploded View {#explodeButton asm.explode icon=explode}
+
+Draws the parts apart, to show how they go together. The model itself does not change.
+
+A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part.
+
+After **OK**, drag a part to move it along the X, Y or Z axis. Choose **Exploded View** again to put the parts together. The document keeps the spacing and what you moved.
+
+While the parts are apart, you can select their faces, but not their edges. The tablet has no exploded view yet.
+
 #### Interference {#interferenceButton icon=interference}
 
 Lists which bodies overlap or touch.

@@ -22,6 +22,8 @@ struct AssemblyState {
     std::map<std::string, int> freedom;
     /// By the ID of the Constraint feature, for the joints among them.
     std::map<std::string, assembly::JointPosition> joints;
+    /// By the ID of the Component feature: the line along which it is put in, from its constraints.
+    std::map<std::string, kernel::Vec3> axes;
 };
 
 /// Moves a component by a point on it, together with the parts that are joined to it. The document

@@ -271,4 +271,65 @@ TEST_F(DesktopComponentTest, TheMouseDragsPartsWithinTheirJoints) {
     delete view;
 }
 
+TEST_F(DesktopComponentTest, TheExplodedViewIsDraggedAndSaved) {
+    const QString block = SaveBlock("block", 10);
+    Place(block);
+    Place(block, {{"x", 0}, {"z", 10}});
+    auto* view = new spark3d::viewport::ViewportWidget;
+    workspace.AttachViewport(view);
+    workspace.resize(1200, 800);
+    workspace.show();
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&workspace));
+    QObject::connect(&workspace, &DesktopWorkspace::DocumentMutated, view, [&]() { view->SyncDocument(session); });
+    view->SyncDocument(session);
+    const auto content = session.ContentId();
+    ClickAndUse(QStringLiteral("explodeButton"), [&](QDialog& panel) { Accept(panel, {{"spacing", 400}}); });
+    view->SetStandardView(spark3d::viewport::StandardView::Front);
+    QTest::qWait(50);
+
+    // Going up from the lower block, there is a gap before the upper one.
+    const auto bodyAt = [&](int y) {
+        return view->ItemAt(view->width() / 2, y, spark3d::viewport::SelectionFilter::Bodies).bodyId;
+    };
+    const auto lowest = [&](const std::string& body) {
+        for (int y = view->height() - 1; y > 0; --y) {
+            if (bodyAt(y) == body) {
+                return y;
+            }
+        }
+        return -1;
+    };
+    const auto highest = [&](const std::string& body) {
+        for (int y = 0; y < view->height(); ++y) {
+            if (bodyAt(y) == body) {
+                return y;
+            }
+        }
+        return -1;
+    };
+    const int start = lowest("body_2");
+    ASSERT_GT(start, 0);
+    EXPECT_GT(highest("body_1"), start + 5);
+
+    const QPoint from(view->width() / 2, start - 3);
+    const QPoint to = from - QPoint(0, 40);
+    QTest::mousePress(view, Qt::LeftButton, {}, from);
+    QMouseEvent move(QEvent::MouseMove, QPointF(to), view->mapToGlobal(QPointF(to)), Qt::NoButton, Qt::LeftButton, {});
+    QApplication::sendEvent(view, &move);
+    QTest::mouseRelease(view, Qt::LeftButton, {}, to);
+    EXPECT_NEAR(lowest("body_2"), start - 40, 2);
+    EXPECT_EQ(session.ContentId(), content); // Only the view
+
+    const QString file = folder.filePath(QStringLiteral("assembly.spark3d"));
+    PickFile(file);
+    Run("file.save_as");
+    Click(QStringLiteral("explodeButton"));
+    EXPECT_EQ(status, "The parts are together again.");
+    const auto saved = spark3d::document::LoadDocument(file.toStdString());
+    ASSERT_TRUE(saved) << saved.error;
+    EXPECT_NE(saved.value.properties.at("explodedView").find("body_2"), std::string::npos);
+    workspace.AttachViewport(nullptr);
+    delete view;
+}
+
 } // namespace

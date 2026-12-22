@@ -270,6 +270,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.update", &DesktopWorkspace::OnUpdateComponents},
         {"asm.replace", &DesktopWorkspace::OnReplaceComponent},
         {"asm.open_part", &DesktopWorkspace::OnOpenPart},
+        {"asm.explode", &DesktopWorkspace::OnExplodedView},
         {"asm.return", &DesktopWorkspace::OnReturnToAssembly},
         {"asm.joint", &DesktopWorkspace::OnJoint},
         {"asm.align", &DesktopWorkspace::OnConstrain},

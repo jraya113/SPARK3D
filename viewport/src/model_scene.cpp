@@ -18,11 +18,13 @@
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS_Shape.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include <vtkActor.h>
@@ -145,7 +147,9 @@ struct ModelScene::Impl {
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
     std::unordered_set<std::string> hidden;
-    std::unordered_set<std::string> shifted;
+    std::unordered_map<std::string, gp_Trsf> shifted; // Where bodies are drawn, from their own place
+    std::vector<BodyShift> exploded;
+    LineActor trails; // Of the exploded view
     std::vector<BodyRenderEntry> preview;
     std::vector<std::string> ghosts;
 
@@ -190,7 +194,9 @@ struct ModelScene::Impl {
         gridAxes.actor->GetProperty()->SetColor(0.62, 0.65, 0.70);
         sketchLines.actor->GetProperty()->SetColor(0.15, 0.39, 0.92);
         sketchLines.actor->GetProperty()->SetLineWidth(2.5);
-        for (LineActor* line : {&gridLines, &gridAxes, &sketchLines}) {
+        trails.actor->GetProperty()->SetColor(0.52, 0.58, 0.64);
+        trails.actor->GetProperty()->SetLineWidth(1.5);
+        for (LineActor* line : {&gridLines, &gridAxes, &sketchLines, &trails}) {
             renderer->AddActor(line->actor);
         }
         // The grid must neither shrink the model when fitting the view nor hide its base.
@@ -494,10 +500,12 @@ struct ModelScene::Impl {
         bool any = false;
         for (const auto& item : shownItems) {
             const TopoDS_Shape shape = ShapeOf(item);
-            if (shape.IsNull() || hidden.contains(item.bodyId) || shifted.contains(item.bodyId)) {
+            if (shape.IsNull() || hidden.contains(item.bodyId)) {
                 continue;
             }
-            IVtkOCC_Shape::Handle ivtkSub = new IVtkOCC_Shape(shape);
+            const auto moved = shifted.find(item.bodyId);
+            IVtkOCC_Shape::Handle ivtkSub =
+                new IVtkOCC_Shape(moved == shifted.end() ? shape : shape.Moved(TopLoc_Location(moved->second)));
             vtkNew<IVtkTools_ShapeDataSource> source;
             source->SetShape(ivtkSub);
             source->Update();
@@ -583,11 +591,16 @@ struct ModelScene::Impl {
         double nearest = to;
         const auto place = [&ray](double distance) { return ray.Location().Translated(gp_Vec(ray.Direction()) * distance); };
         for (const auto& [bodyId, entry] : bodies) {
-            if (hidden.contains(bodyId) || shifted.contains(bodyId)) {
+            if (hidden.contains(bodyId)) {
                 continue;
             }
+            // A body that is drawn elsewhere meets the line where its own place would meet it moved back.
+            gp_Trsf back;
+            if (const auto moved = shifted.find(bodyId); moved != shifted.end()) {
+                back = moved->second.Inverted();
+            }
             if (nearSide < 0.0 && entry.cutActor) {
-                const BRepClass3d_SolidClassifier where(entry.occtShape, place(from), 1.0e-7);
+                const BRepClass3d_SolidClassifier where(entry.occtShape, place(from).Transformed(back), 1.0e-7);
                 if (where.State() == TopAbs_IN) {
                     best = {};
                     best.any = true;
@@ -597,7 +610,7 @@ struct ModelScene::Impl {
             }
             IntCurvesFace_ShapeIntersector faces;
             faces.Load(entry.occtShape, 1.0e-7);
-            faces.Perform(ray, from, nearest);
+            faces.Perform(ray.Transformed(back), from, nearest);
             for (int i = 1; faces.IsDone() && i <= faces.NbPnt(); ++i) {
                 const double at = faces.WParameter(i);
                 const int index = entry.faceMap.FindIndex(faces.Face(i)) - 1;
@@ -631,6 +644,9 @@ struct ModelScene::Impl {
         return result;
     }
 
+    /// The picker does not know what is cut away or drawn at another place.
+    bool NeedsRay() const { return section || !shifted.empty(); }
+
     /// The face or edge under a point, or nothing.
     SelectionInfo PickKind(double x, double y, bool isFace) {
         for (const auto& [bodyId, entry] : bodies) {
@@ -638,8 +654,8 @@ struct ModelScene::Impl {
             shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, shown && isFace);
             shapePicker->SetSelectionMode(entry.shadedActor, SM_Edge, shown && !isFace);
         }
-        if (section && isFace) {
-            return CastRay(x, y).item; // The picker does not know what is cut away.
+        if (isFace && NeedsRay()) {
+            return CastRay(x, y).item;
         }
         shapePicker->Pick(x, y, 0.0, renderer);
         if (section) {
@@ -685,12 +701,12 @@ struct ModelScene::Impl {
             return (at[0] - eye[0]) * forward[0] + (at[1] - eye[1]) * forward[1] + (at[2] - eye[2]) * forward[2];
         };
         const double edgeDepth = depth();
-        const RayHit hit = section ? CastRay(x, y) : RayHit{};
-        const SelectionInfo face = section ? hit.item : PickKind(x, y, true);
+        const RayHit hit = NeedsRay() ? CastRay(x, y) : RayHit{};
+        const SelectionInfo face = NeedsRay() ? hit.item : PickKind(x, y, true);
         if (face.kind == SelectionKind::None && !hit.any) {
             return false;
         }
-        const double faceDepth = section ? hit.depth : depth();
+        const double faceDepth = NeedsRay() ? hit.depth : depth();
         const TopoDS_Shape faceShape = ShapeOf(face);
         const TopoDS_Shape edgeShape = ShapeOf(edge);
         for (TopExp_Explorer it(faceShape, TopAbs_EDGE); it.More(); it.Next()) {
@@ -811,7 +827,6 @@ ModelScene::~ModelScene() = default;
 
 SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     ClearPreview();
-    SetBodyShifts({});
     SceneSyncResult result;
     const std::vector<SelectionInfo> selectedBefore = impl_->items;
 
@@ -869,6 +884,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     }
     impl_->Select(std::move(kept));
     result.selectionChanged = impl_->items != selectedBefore;
+    SetBodyShifts({}); // Also places the new actors of an exploded view.
     impl_->UpdateHighlightForSelection();
     return result;
 }
@@ -920,7 +936,13 @@ void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
     impl_->UpdateHighlightForSelection();
 }
 
-void ModelScene::SetBodyShifts(const std::vector<BodyShift>& shifts) {
+void ModelScene::SetExplodedView(const std::vector<BodyShift>& shifts) {
+    impl_->exploded = shifts;
+    SetBodyShifts({});
+}
+
+void ModelScene::SetBodyShifts(const std::vector<BodyShift>& wanted) {
+    const auto& shifts = wanted.empty() ? impl_->exploded : wanted;
     const auto place = [this](const std::string& id, vtkMatrix4x4* matrix) {
         if (const auto it = impl_->bodies.find(id); it != impl_->bodies.end()) {
             for (vtkActor* actor : {it->second.shadedActor.Get(), it->second.edgeActor.Get(), it->second.cutActor.Get()}) {
@@ -933,7 +955,7 @@ void ModelScene::SetBodyShifts(const std::vector<BodyShift>& shifts) {
     if (shifts.empty() && impl_->shifted.empty()) {
         return;
     }
-    for (const auto& id : impl_->shifted) {
+    for (const auto& [id, motion] : impl_->shifted) {
         place(id, nullptr);
     }
     impl_->shifted.clear();
@@ -949,8 +971,23 @@ void ModelScene::SetBodyShifts(const std::vector<BodyShift>& shifts) {
             ++column;
         }
         place(shift.bodyId, matrix);
-        impl_->shifted.insert(shift.bodyId);
+        gp_Trsf motion;
+        motion.SetValues(x.x, y.x, z.x, o.x, x.y, y.y, z.y, o.y, x.z, y.z, z.z, o.z);
+        impl_->shifted[shift.bodyId] = motion;
     }
+    std::vector<std::vector<kernel::Vec3>> trails;
+    for (const auto& shift : impl_->exploded) {
+        const auto body = impl_->bodies.find(shift.bodyId);
+        if (body == impl_->bodies.end() || impl_->hidden.contains(shift.bodyId)) {
+            continue;
+        }
+        const auto* box = body->second.shadedActor->GetMapper()->GetBounds(); // Not moved
+        const kernel::Vec3 from{0.5 * (box[0] + box[1]), 0.5 * (box[2] + box[3]), 0.5 * (box[4] + box[5])};
+        const gp_Pnt to = gp_Pnt(from.x, from.y, from.z).Transformed(impl_->shifted[shift.bodyId]);
+        trails.push_back({from, {to.X(), to.Y(), to.Z()}});
+    }
+    impl_->trails.SetLines(trails);
+    impl_->trails.actor->SetVisibility(trails.empty() ? 0 : 1);
     impl_->UpdateHighlightForSelection();
     impl_->UpdateHover();
 }
