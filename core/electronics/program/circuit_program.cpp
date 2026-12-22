@@ -4,7 +4,9 @@
 // process when it runs into certain errors. Here that cannot harm the open document.
 
 #include "avr_library.hpp"
+#include "chip_controller.hpp"
 #include "display_memory.hpp"
+#include "renode_controller.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -199,89 +201,48 @@ private:
     std::vector<Frame> frames_;
 };
 
-/// A microcontroller whose program runs in step with the circuit. The circuit simulator can take a
-/// step back, a program cannot. So a program only advances to times that the circuit has accepted,
-/// and its pins act on the circuit from there on.
-class Controller {
+/// An 8-bit AVR chip, which simavr simulates.
+class AvrController : public ChipController {
 public:
-    Controller(const AvrLibrary& library, const nlohmann::json& j)
-        : library_(library), reference_(j.at("reference").get<std::string>()), supply_(j.at("supply").get<std::string>()),
-          ground_(j.at("ground").get<std::string>()), analogReference_(j.at("analogReference").get<std::string>()) {
+    AvrController(const AvrLibrary& library, const nlohmann::json& j) : ChipController(j), library_(library) {
         const auto program = j.at("program").get<std::vector<unsigned char>>();
         const auto chip = j.at("chip").get<std::string>();
         avr_ = library_.create(chip.c_str(), j.at("hertz").get<double>(), program.data(), program.size());
         if (!avr_) {
-            throw std::runtime_error("The program of " + reference_ + " is too large for its chip, or the chip is unknown");
-        }
-        for (const auto& p : j.at("pins")) {
-            pins_.push_back({p.at("port").get<std::string>().at(0), p.at("bit").get<int>(), p.at("channel").get<int>(),
-                             p.at("node").get<std::string>(), p.at("high").get<std::string>(), p.at("low").get<std::string>()});
+            throw std::runtime_error("The program of " + Reference() + " is too large for its chip, or the chip is unknown");
         }
     }
-    ~Controller() { library_.destroy(avr_); }
-    Controller(const Controller&) = delete;
-    Controller& operator=(const Controller&) = delete;
+    ~AvrController() override { library_.destroy(avr_); }
+    AvrController(const AvrController&) = delete;
+    AvrController& operator=(const AvrController&) = delete;
 
     void AddDisplay(const nlohmann::json& j) {
         displays_.emplace_back(j);
         displays_.back().Watch(library_, avr_, static_cast<int>(displays_.size()) - 1);
-        library_.listen(avr_, &Controller::OnEvent, this);
+        library_.listen(avr_, &AvrController::OnEvent, this);
     }
     [[nodiscard]] std::vector<Display>& Displays() { return displays_; }
 
-    /// Sets the value of one of the sources of the pins. Returns false when it is not one of them.
-    bool Source(const char* name, double& value) const {
-        for (const auto& pin : pins_) {
-            if (pin.high == name) {
-                value = pin.highConducts;
-                return true;
-            }
-            if (pin.low == name) {
-                value = pin.lowConducts;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// Finds the places of the nodes in the values of a step.
-    void FindNodes(const std::vector<std::string>& names) {
-        const auto place = [&names](const std::string& node) {
-            return static_cast<int>(std::ranges::find(names, node) - names.begin());
-        };
-        count_ = static_cast<int>(names.size());
-        supplyPlace_ = place(supply_);
-        groundPlace_ = place(ground_);
-        referencePlace_ = place(analogReference_);
-        for (auto& pin : pins_) {
-            pin.place = place(pin.node);
-        }
+    void FindNodes(const std::vector<std::string>& names) override {
+        ChipController::FindNodes(names);
         for (auto& display : displays_) {
             display.FindNodes(names);
         }
     }
 
-    void Advance(double from, double to, const std::vector<double>& values) {
-        // Node 0 is not in the list. It is the ground of the whole circuit.
-        const auto at = [&](int place) { return place < count_ ? values[static_cast<std::size_t>(place)] : 0.0; };
-        const double ground = at(groundPlace_);
-        const double supply = at(supplyPlace_) - ground;
+    void Advance(double from, double to, const std::vector<double>& values) override {
         for (auto& display : displays_) {
             display.Supply(values);
         }
-        Run(at, ground, supply, from, to);
+        Run(from, to, values);
         for (auto& display : displays_) {
             display.Look(to);
         }
     }
 
-    [[nodiscard]] const std::string& Reference() const { return reference_; }
-    [[nodiscard]] const std::string& Serial() const { return serial_; }
-    [[nodiscard]] const std::vector<std::string>& Notes() const { return notes_; }
-
 private:
     static void OnEvent(void* user, int event, int a, int b) {
-        auto& self = *static_cast<Controller*>(user);
+        auto& self = *static_cast<AvrController*>(user);
         if (event == SPARK3D_AVR_PIN_CHANGED) {
             self.displays_[static_cast<std::size_t>(a)].PinChanged(self.library_, self.avr_, b);
             return;
@@ -291,36 +252,31 @@ private:
         }
     }
 
-    void Run(const auto& at, double ground, double supply, double from, double to) {
-        if (supply < (isOn_ ? 2.5 : 2.7)) {
+    void Run(double from, double to, const std::vector<double>& values) {
+        const auto volts = Measure(values);
+        if (volts.supply < (isOn_ ? 2.5 : 2.7)) {
             isOn_ = false;
-            for (auto& pin : pins_) {
-                pin.highConducts = pin.lowConducts = 0.0;
-            }
+            Release();
             return;
         }
-        const double reference = at(referencePlace_) - ground;
-        library_.setSupply(avr_, supply, reference > 0.5 ? reference : supply);
+        library_.setSupply(avr_, volts.supply, volts.reference > 0.5 ? volts.reference : volts.supply);
         if (!isOn_) {
             isOn_ = true;
             isEnded_ = false;
             library_.reset(avr_);
         }
         for (const auto& pin : pins_) {
-            const double volts = at(pin.place) - ground;
             if (pin.bit >= 0) {
-                library_.setPin(avr_, pin.port, pin.bit, volts);
+                library_.setPin(avr_, pin.port, pin.bit, pin.volts);
             }
             if (pin.channel >= 0) {
-                library_.setAnalog(avr_, pin.channel, volts);
+                library_.setAnalog(avr_, pin.channel, pin.volts);
             }
         }
         if (!isEnded_ && !library_.run(avr_, to - from)) {
             isEnded_ = true;
-            notes_.push_back("The program of " + reference_ + " ended after " + std::to_string(to * 1000.0) + " ms.");
+            notes_.push_back("The program of " + Reference() + " ended after " + std::to_string(to * 1000.0) + " ms.");
         }
-        constexpr double kStrong = 1.0 / 25.0; // A pin that is switched on has about 25 Ohm.
-        constexpr double kWeak = 1.0 / 35000.0;
         for (auto& pin : pins_) {
             if (pin.bit >= 0) {
                 const int state = library_.pin(avr_, pin.port, pin.bit);
@@ -330,44 +286,19 @@ private:
         }
         char text[256];
         while (const std::size_t length = library_.serial(avr_, text, sizeof(text))) {
-            constexpr std::size_t kMostText = 1 << 20;
-            if (serial_.size() < kMostText) {
-                serial_.append(text, length);
-            }
+            AddSerial({text, length});
         }
     }
 
-    struct Pin {
-        char port;
-        int bit;
-        int channel;
-        std::string node;
-        std::string high;
-        std::string low;
-        int place = 0;
-        double highConducts = 0.0; // In siemens
-        double lowConducts = 0.0;
-    };
-
     const AvrLibrary& library_;
-    std::string reference_;
-    std::string supply_;
-    std::string ground_;
-    std::string analogReference_;
-    std::vector<Pin> pins_;
     spark3d_avr* avr_ = nullptr;
-    int count_ = 0;
-    int supplyPlace_ = 0;
-    int groundPlace_ = 0;
-    int referencePlace_ = 0;
     bool isOn_ = false;
     bool isEnded_ = false;
-    std::string serial_;
-    std::vector<std::string> notes_;
     std::vector<Display> displays_;
 };
 
-std::vector<std::unique_ptr<Controller>> controllers;
+std::vector<std::unique_ptr<ChipController>> controllers;
+std::vector<AvrController*> avrControllers; // Those of them that can have displays
 double acceptedTime = 0.0;
 
 int OnSource(double* value, double, char* name, int, void*) {
@@ -422,21 +353,30 @@ int Simulate(const std::filesystem::path& job) {
     const auto content = nlohmann::json::parse(in);
     auto lines = content.at("netlist").get<std::vector<std::string>>();
     AvrLibrary library;
-    if (!content.at("controllers").empty() && !library.Load()) {
-        return WriteError("The part that runs programs of microcontrollers is missing");
-    }
+    // They use the library, so they go before it.
+    struct Clear {
+        ~Clear() {
+            avrControllers.clear();
+            controllers.clear();
+        }
+    } clear;
     for (const auto& controller : content.at("controllers")) {
-        controllers.push_back(std::make_unique<Controller>(library, controller));
+        if (controller.contains("renode")) {
+            controllers.push_back(std::make_unique<RenodeController>(controller));
+            continue;
+        }
+        if (avrControllers.empty() && !library.Load()) {
+            return WriteError("The part that runs programs of microcontrollers is missing");
+        }
+        auto avr = std::make_unique<AvrController>(library, controller);
         for (const auto& display : content.at("displays")) {
             if (display.at("controller") == controller.at("reference")) {
-                controllers.back()->AddDisplay(display);
+                avr->AddDisplay(display);
             }
         }
+        avrControllers.push_back(avr.get());
+        controllers.push_back(std::move(avr));
     }
-    // They use the library, so they go first.
-    struct Clear {
-        ~Clear() { controllers.clear(); }
-    } clear;
     std::vector<char*> circuit;
     for (auto& line : lines) {
         circuit.push_back(line.data());
@@ -476,14 +416,17 @@ int Simulate(const std::filesystem::path& job) {
     nlohmann::json header{{"points", points}, {"names", names}, {"serial", nlohmann::json::object()}, {"notes", nlohmann::json::array()},
                           {"screens", nlohmann::json::array()}};
     for (const auto& controller : controllers) {
+        controller->Finish();
         if (!controller->Serial().empty()) {
             header["serial"][controller->Reference()] = controller->Serial();
         }
-        for (auto& display : controller->Displays()) {
-            header["screens"].push_back(display.Result());
-        }
         for (const auto& note : controller->Notes()) {
             header["notes"].push_back(note);
+        }
+    }
+    for (auto* controller : avrControllers) {
+        for (auto& display : controller->Displays()) {
+            header["screens"].push_back(display.Result());
         }
     }
     // A program can send any byte, also ones that are no text.

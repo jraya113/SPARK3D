@@ -48,8 +48,10 @@ public:
     /// What the components turn into heat, if the user pressed that button.
     [[nodiscard]] const std::optional<electronics::DeviceHeat>& WantedHeat() const { return wantedHeat_; }
 
-    /// Gives a microcontroller the program in a .hex file. Says why when it can't.
+    /// Gives a microcontroller the program in a .hex or .elf file. Says why when it can't.
     Q_INVOKABLE bool LoadProgram(const QString& component, const QString& file);
+    /// Uses the Renode in this folder from now on. Says why when it is not there.
+    Q_INVOKABLE bool UseRenode(const QString& folder);
 
 public slots:
     /// Closing waits until a running simulation has ended.
@@ -63,6 +65,7 @@ private:
 
     void AddPrograms(QFormLayout* form, const electronics::CircuitSetup& setup);
     void ShowPrograms();
+    void ShowRenode();
     void AddOperations(QFormLayout* form, const electronics::CircuitSetup& setup);
     [[nodiscard]] electronics::Operation OperationIn(int row) const;
     [[nodiscard]] QWidget* MakeScreens();
@@ -82,6 +85,8 @@ private:
     QComboBox* ground_;
     QTableWidget* supplies_;
     QTableWidget* programs_ = nullptr; // Only when the device has a microcontroller
+    std::vector<electronics::Programmable> chips_; // One for each row
+    QWidget* renodeRow_ = nullptr; // Only when a chip needs Renode. Hidden once that is found
     std::vector<electronics::Firmware> firmware_; // One for each row, with an empty program until one is chosen
     QTableWidget* operations_ = nullptr; // Only when the device has something to move
     std::vector<electronics::Operable> operable_; // One for each row

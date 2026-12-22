@@ -1,5 +1,7 @@
 #include "spark3d/rocketry/materials.hpp"
 
+#include <array>
+
 namespace spark3d::rocketry {
 
 const std::vector<RocketMaterial>& RocketMaterials() {
@@ -26,6 +28,12 @@ const std::vector<RocketMaterial>& RocketMaterials() {
         {"Aluminum", 2700.0, 26000.0},
     };
     return kMaterials;
+}
+
+const char* LibraryName(int index) {
+    constexpr std::array kNames{"", "Balsa", "", "", "Basswood, American", "PLA", "", "ABS",
+                                "Glass Epoxy Laminate (FR-4, G10)", "", "", "Polycarbonate", "Aluminum 6061-T6"};
+    return index >= 0 && index < static_cast<int>(kNames.size()) ? kNames[static_cast<std::size_t>(index)] : "";
 }
 
 } // namespace spark3d::rocketry

@@ -1,8 +1,11 @@
 #include "mold_features.hpp"
 
 #include "feature_support.hpp"
-#include "spark3d/kernel/mold_split.hpp"
+#include "route_features.hpp"
+#include "spark3d/kernel/mold_slides.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 
+#include <string>
 #include <utility>
 
 namespace spark3d::document {
@@ -24,26 +27,72 @@ Outcome EvaluateMold(const FeatureNode& f, const FeatureContext& context) {
     spec.coreMargin = Get(f, param::kCoreMargin, spec.coreMargin);
     spec.shrinkage = Get(f, param::kShrinkage, 0.0);
     spec.wallsToCore = GetInt(f, param::kWallsToCore, 0) != 0;
-    auto halves = kernel::SplitMold(*part.shape, spec);
-    if (!halves) {
-        return Fail(halves.error);
+
+    kernel::SlideSpec sides;
+    sides.margin = Get(f, param::kSlideMargin, sides.margin);
+    for (const auto& id : f.targetFaceIds) {
+        const FaceRef* face = FindFace(part, id);
+        if (!face) {
+            return Fail(FaceMissing(id));
+        }
+        sides.faces.push_back(face->currentIndex);
     }
+    auto mold = kernel::SplitMoldWithSlides(*part.shape, spec, sides);
+    if (!mold) {
+        return Fail(mold.error);
+    }
+    if (!f.referenceFeatureIds.empty()) {
+        const auto lines = RouteLines(f, SourceOf(context));
+        if (!lines) {
+            return Fail(lines.error);
+        }
+        // The runner grows with the part, so it still ends on it.
+        const double growth = 1.0 + spec.shrinkage / 100.0;
+        kernel::RunnerSpec runner;
+        for (const auto& line : lines.value) {
+            if (line.arc) {
+                return Fail("The runner can only follow straight lines");
+            }
+            runner.lines.emplace_back(line.from * growth, line.to * growth);
+        }
+        runner.diameter = Get(f, param::kRunnerDiameter, runner.diameter);
+        runner.gateDiameter = Get(f, param::kGateDiameter, runner.gateDiameter);
+        runner.gateLength = Get(f, param::kGateLength, runner.gateLength);
+        runner.nozzle = Get(f, param::kNozzle, runner.nozzle);
+        const auto grown = kernel::ScaleShape(*part.shape, {}, growth);
+        mold = grown ? kernel::CutRunner(mold.value, grown.value, spec.pull, runner)
+                     : kernel::Result<kernel::SlideMold>::Failure(grown.error);
+        if (!mold) {
+            return Fail(mold.error);
+        }
+    }
+
+    auto& halves = mold.value.halves;
     if (const double opening = Get(f, param::kOpening, 0.0); opening != 0.0) {
         if (opening < 0.0) {
             return Fail("The halves cannot be closer than closed");
         }
-        const auto cavity = kernel::TranslateShape(halves.value.cavity, spec.pull * (0.5 * opening));
-        const auto core = kernel::TranslateShape(halves.value.core, spec.pull * (-0.5 * opening));
-        if (!cavity || !core) {
-            return Fail(cavity ? core.error : cavity.error);
+        const auto move = [&](Shape& shape, const Vec3& way) {
+            const auto moved = kernel::TranslateShape(shape, way);
+            shape = moved ? moved.value : shape;
+            return static_cast<bool>(moved);
+        };
+        bool all = move(halves.cavity, spec.pull * (0.5 * opening)) && move(halves.core, spec.pull * (-0.5 * opening));
+        for (auto& slide : mold.value.slides) {
+            all = all && move(slide.shape, slide.out * (0.5 * opening));
         }
-        halves.value.cavity = cavity.value;
-        halves.value.core = core.value;
+        if (!all) {
+            return Fail("The pieces of the mold could not be moved apart");
+        }
     }
     FeatureOutcome outcome;
-    outcome.shape = halves.value.cavity;
+    outcome.shape = halves.cavity;
     outcome.bodyName = "Cavity";
-    outcome.others.push_back({f.outputBodyId + ".core", "Core", halves.value.core, std::nullopt});
+    outcome.others.push_back({f.outputBodyId + ".core", "Core", halves.core, std::nullopt});
+    for (std::size_t i = 0; i < mold.value.slides.size(); ++i) {
+        const std::string number = std::to_string(i + 1);
+        outcome.others.push_back({f.outputBodyId + ".slide" + number, "Slide " + number, mold.value.slides[i].shape, std::nullopt});
+    }
     return Outcome::Success(std::move(outcome));
 }
 
