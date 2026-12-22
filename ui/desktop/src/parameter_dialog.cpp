@@ -40,6 +40,13 @@ QDoubleSpinBox* ParameterDialog::AddAngle(
     return AddNumber(name, label, QStringLiteral(" deg"), value, min, max);
 }
 
+QDoubleSpinBox* ParameterDialog::AddRatio(
+    const QString& name, const QString& label, double value, double min, double max) {
+    auto* spin = AddNumber(name, label, {}, value, min, max);
+    spin->setSingleStep(0.02);
+    return spin;
+}
+
 QSpinBox* ParameterDialog::AddCount(
     const QString& name, const QString& label, int value, int min, int max) {
     auto* spin = new QSpinBox(this);

@@ -11,6 +11,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Desktop ribbon commands**: Holes, patterns, mirror, ribs, drafts, fasteners, constraints, joints, sheet metal and surface commands now change the document instead of only reporting success. New bodies are placed beside existing ones. A command that needs a selection asks for it instead of picking the first face or body, and Mesh writes a file. Sketch tools that do nothing yet are disabled.
 - **Revolve and Loft**: Both ignored the angle and radii typed into their dialogs and used default sizes. Revolve now also builds an upright profile next to its axis, and a loft is placed beside existing bodies.
 - **Stress Field**: The button showed generated sample values as simulation results. It is now disabled until real solver results can be loaded, and the viewport no longer repeats values to fill a mesh.
 - **MCP server**: Badly typed requests get an error instead of ending the process, and requests from web pages are refused. Every tool now publishes an input schema.
