@@ -1,71 +1,228 @@
 #pragma once
 
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/kernel/sketch_profile.hpp"
 
+#include <functional>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace spark3d::sheetmetal {
 
+/// The numbers are stored in documents, so append new entries and never reorder them.
 enum class BendReliefType {
     None,
     Rectangular,
     Round,
 };
 
+/// What every bend of a part shares, unless a feature says otherwise.
 struct SheetMetalRule {
     double thicknessMm = 2.0;
-    double bendRadiusMm = 2.0;
+    double bendRadiusMm = 2.0; // On the inside of the bend
     double kFactor = 0.44;
     double reliefWidthMm = 2.0;
     double reliefDepthMm = 3.0;
 };
 
-struct BendTableRow {
-    std::string bendId;
+/// One bend in the flat pattern.
+struct FlatBend {
+    std::string id;     // "bend_1" and so on. A document gives it the name of its feature
+    int faceIndex = -1; // Of the bend in the folded body
     double angleDeg = 90.0;
-    double radiusMm = 2.0;
+    double radiusMm = 2.0; // Inside
     double kFactor = 0.44;
     double bendAllowanceMm = 0.0;
     double bendDeductionMm = 0.0;
-    std::string direction = "UP"; // "UP" or "DOWN"
+    bool up = true; // Folds towards the viewer of the flat pattern
+    /// The center line of the bend, in pieces where a cutout interrupts it.
+    std::vector<std::pair<kernel::Vec2, kernel::Vec2>> lines;
 };
 
-struct BendLine2D {
-    std::string bendId;
-    kernel::Vec2 start{};
-    kernel::Vec2 end{};
-    double angleDeg = 90.0;
-    std::string direction = "UP"; // "UP" or "DOWN"
+/// The unfolded sheet in millimetres, with its lower left corner at the origin.
+struct FlatPattern {
+    std::vector<kernel::ProfileCurve> outline; // The edges of the sheet, holes included
+    std::vector<kernel::ProfileCurve> forms;   // Where a punched shape such as a dimple begins
+    std::vector<FlatBend> bends;
+    double lengthMm = 0.0; // Along X
+    double widthMm = 0.0;  // Along Y
+    double thicknessMm = 0.0;
+    double areaMm2 = 0.0;
 };
 
-struct FlatPolyline2D {
-    std::vector<kernel::Vec2> points;
-    bool closed = true;
-};
-
-struct FlangeSpec {
-    std::string id;
-    // Overall outside length, bend included. For a hem, measured from the outermost point of the fold.
-    double flangeLengthMm = 25.0;
-    double bendAngleDeg = 90.0;
-    double bendRadiusMm = -1.0;   // < 0 uses rule.bendRadiusMm, or half of hemGapMm for a hem
-    double kFactor = -1.0;        // < 0 uses rule.kFactor
-    BendReliefType reliefType = BendReliefType::Rectangular;
-    bool isHem = false;
-    double hemGapMm = 0.5;
-    std::string direction = "UP";
-};
-
-struct FlatPattern2D {
-    std::vector<FlatPolyline2D> outerContours;
-    std::vector<BendLine2D> bendLines;
-    std::vector<BendTableRow> bendTable;
-    double developedLengthMm = 0.0;
-    double widthMm = 0.0;
-    double thicknessMm = 2.0;
-    double bendRadiusMm = 2.0;
+struct UnfoldOptions {
     double kFactor = 0.44;
+    int stationaryFace = -1; // The flat face that stays in place. -1 takes the largest one
+};
+
+/// A part taken apart into flat pieces and bends, with the place of each in the flat sheet.
+struct SheetDevelopment;
+using DevelopmentPtr = std::shared_ptr<const SheetDevelopment>;
+
+/// One fold of a flange or hem, seen along the edge: a bend, then a straight piece.
+struct FoldStep {
+    double angleDeg = 90.0;
+    double radiusMm = 2.0; // Inside
+    double legMm = 0.0;    // Length of the straight piece. 0 ends with the bend
+};
+
+/// Where the bend lies, seen from the edge that was picked. Stored in documents.
+enum class BendPosition {
+    FromEdge,        // The sheet keeps its size and the bend starts at the edge
+    MaterialInside,  // The outer side of the flange lies where the edge was
+    MaterialOutside, // The inner side of the flange lies where the edge was
+};
+
+/// How much of the edge gets the flange. Stored in documents.
+enum class FlangeWidth {
+    Full,
+    Centered, // `widthMm` in the middle of the edge
+    Offsets,  // All but `startOffsetMm` and `endOffsetMm` at the ends
+};
+
+struct EdgeFoldSpec {
+    std::vector<int> edges;       // Straight edges of the sheet
+    std::vector<FoldStep> steps;  // At least one
+    BendPosition position = BendPosition::FromEdge;
+    bool flipped = false;         // Folds away from the side of the picked edge
+    FlangeWidth width = FlangeWidth::Full;
+    double widthMm = 0.0;
+    double startOffsetMm = 0.0;
+    double endOffsetMm = 0.0;
+    BendReliefType relief = BendReliefType::Rectangular; // Where the sheet goes on beside the bend
+    /// Half a relief in each corner of the sheet, as the first versions of SPARK3D cut them.
+    bool cornerReliefs = false;
+    double miterGapMm = 0.5; // Between two flanges that would run into each other at a corner
+};
+
+/// What a fold takes away from a body and what it adds. `removed` may be null.
+struct EdgeFold {
+    kernel::Shape removed;
+    kernel::Shape added;
+};
+
+enum class HemKind {
+    Single,   // Folded back flat
+    Teardrop, // Folded back until its end meets the sheet
+    Rolled,   // Only rolled up
+    Double,   // Folded back twice
+};
+
+/// Where the material lies, seen along the section. Stored in documents.
+enum class SheetSide {
+    Left,
+    Right,
+    Middle, // Half on each side
+};
+
+struct ContourSpec {
+    double thicknessMm = 2.0;
+    double radiusMm = 2.0; // Inside, of the bends that take the place of sharp corners
+    SheetSide side = SheetSide::Left;
+    double widthMm = 50.0;  // At a right angle to the section
+    bool symmetric = false; // Half of the width on each side of the section
+    bool flipped = false;   // Against the normal of the plane
+};
+
+/// Where a fold line lies in the flat width of its bend. Stored in documents.
+enum class FoldLine {
+    Middle,
+    Start,
+    End,
+};
+
+struct LineFoldSpec {
+    int face = -1;           // The flat face with the line
+    kernel::Vec3 start{};    // Of the line
+    kernel::Vec3 end{};
+    double angleDeg = 90.0;
+    double radiusMm = 2.0;   // Inside
+    double kFactor = 0.44;
+    FoldLine line = FoldLine::Middle;
+    bool down = false;       // Folds away from the face
+    bool otherSide = false;  // Moves the part on the right of the line instead of the left one
+};
+
+struct RipSpec {
+    int face = -1; // Flat or round
+    kernel::Plane3 plane{};
+    std::vector<kernel::ProfileCurve> lines; // Where the cuts go, on `plane`
+    double gapMm = 0.5;
+};
+
+/// How two walls meet at a corner. Stored in documents.
+enum class CornerKind {
+    Miter,
+    FirstOverSecond,
+    SecondOverFirst,
+};
+
+struct CornerSpec {
+    int firstFace = -1; // The narrow side of each wall that looks at the corner
+    int secondFace = -1;
+    CornerKind kind = CornerKind::Miter;
+    double gapMm = 0.5;
+};
+
+struct ConvertSpec {
+    int baseFace = -1;
+    double thicknessMm = 2.0;
+    double radiusMm = 2.0;
+    bool outwards = false;      // The sheet lies around the solid instead of inside it
+    std::vector<int> bendEdges; // Empty chooses them, so that every face is joined to the base
+    double gapMm = 0.5;         // At the edges that are cut open
+};
+
+/// A changed sheet and where its faces and edges went.
+struct SheetEdit {
+    kernel::Shape shape;
+    kernel::TopologyHistory history;
+};
+
+/// The bends that lie flat in a sheet and can be folded again. Opaque outside of core/sheetmetal.
+struct OpenBends;
+using OpenBendsPtr = std::shared_ptr<const OpenBends>;
+
+struct UnfoldEdit {
+    SheetEdit sheet;
+    OpenBendsPtr bends;
+};
+
+/// The shape of a punch. Stored in documents.
+enum class PunchKind {
+    Round,
+    Rectangle,
+    Slot,   // With round ends
+    Dimple, // Raises the sheet and leaves it whole
+};
+
+struct PunchSpec {
+    int face = -1; // Flat
+    std::vector<kernel::Vec3> places;
+    kernel::Vec3 xDir{1.0, 0.0, 0.0}; // The length of the punch runs along it
+    PunchKind kind = PunchKind::Round;
+    double lengthMm = 10.0; // The diameter of a round punch
+    double widthMm = 5.0;
+    double heightMm = 2.0;  // Dimple only
+    bool down = false;      // Dimple only
+};
+
+struct RollFlangeSpec {
+    double thicknessMm = 2.0;
+    double radiusMm = 2.0;
+    SheetSide side = SheetSide::Left;
+    kernel::Axis3 axis{};
+    double angleDeg = 180.0;
+};
+
+struct LoftFlangeSpec {
+    double thicknessMm = 2.0;
+    double radiusMm = 2.0;
+    int facets = 6;        // Flat pieces in a quarter turn of a round section
+    double gapMm = 0.5;    // Of the open seam
+    bool outwards = false; // The sheet lies around the sections instead of inside them
 };
 
 } // namespace spark3d::sheetmetal

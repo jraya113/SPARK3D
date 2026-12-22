@@ -118,6 +118,12 @@ struct FaceInfo {
     BoundingBox bounds{};
 };
 
+/// A place on a face, and the direction out of the body there.
+struct SurfacePlace {
+    Vec3 at{};
+    Vec3 normal{};
+};
+
 enum class EdgeCurveType {
     Line,
     Circle, // full circle or arc

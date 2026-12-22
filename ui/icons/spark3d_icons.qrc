@@ -11,7 +11,19 @@
         <file>svg/auxiliary-view.svg</file>
         <file>svg/balloon.svg</file>
         <file>svg/base-views.svg</file>
+        <file>svg/bearing.svg</file>
         <file>svg/bill-of-materials.svg</file>
+        <file>svg/bolted-joint.svg</file>
+        <file>svg/frame.svg</file>
+        <file>svg/trim-member.svg</file>
+        <file>svg/end-cap.svg</file>
+        <file>svg/gusset.svg</file>
+        <file>svg/cut-list.svg</file>
+        <file>svg/pipe.svg</file>
+        <file>svg/harness.svg</file>
+        <file>svg/mold.svg</file>
+        <file>svg/draft-analysis.svg</file>
+        <file>svg/wall-thickness.svg</file>
         <file>svg/boundary-patch.svg</file>
         <file>svg/box.svg</file>
         <file>svg/break-view.svg</file>
@@ -30,12 +42,14 @@
         <file>svg/constrain.svg</file>
         <file>svg/construct.svg</file>
         <file>svg/construction-line.svg</file>
+        <file>svg/copy-study.svg</file>
         <file>svg/copy.svg</file>
         <file>svg/cylinder.svg</file>
         <file>svg/dark-theme.svg</file>
         <file>svg/datum.svg</file>
         <file>svg/delete-body.svg</file>
         <file>svg/delete-face.svg</file>
+        <file>svg/delete-study.svg</file>
         <file>svg/delete.svg</file>
         <file>svg/desktop-tablet.svg</file>
         <file>svg/detail-view.svg</file>
@@ -78,7 +92,12 @@
         <file>svg/flat-pattern.svg</file>
         <file>svg/flip-direction.svg</file>
         <file>svg/folder.svg</file>
+        <file>svg/gear-pair.svg</file>
         <file>svg/geometric-tolerance.svg</file>
+        <file>svg/heat-convection.svg</file>
+        <file>svg/heat-flow.svg</file>
+        <file>svg/heat-source.svg</file>
+        <file>svg/heat-temperature.svg</file>
         <file>svg/help.svg</file>
         <file>svg/hidden-edges.svg</file>
         <file>svg/hide.svg</file>
@@ -101,12 +120,21 @@
         <file>svg/leader-text.svg</file>
         <file>svg/light-theme.svg</file>
         <file>svg/line.svg</file>
+        <file>svg/load-bearing.svg</file>
+        <file>svg/load-force.svg</file>
+        <file>svg/load-gravity.svg</file>
+        <file>svg/load-moment.svg</file>
+        <file>svg/load-pressure.svg</file>
+        <file>svg/load-spin.svg</file>
+        <file>svg/load-warming.svg</file>
         <file>svg/lock.svg</file>
         <file>svg/loft-surface.svg</file>
         <file>svg/loft.svg</file>
         <file>svg/look-at.svg</file>
         <file>svg/material.svg</file>
         <file>svg/measure.svg</file>
+        <file>svg/mesh-local.svg</file>
+        <file>svg/mesh-settings.svg</file>
         <file>svg/mesh.svg</file>
         <file>svg/mesh-to-solid.svg</file>
         <file>svg/mirror.svg</file>
@@ -119,6 +147,7 @@
         <file>svg/new-drawing.svg</file>
         <file>svg/new-part.svg</file>
         <file>svg/new-presentation.svg</file>
+        <file>svg/new-study.svg</file>
         <file>svg/new.svg</file>
         <file>svg/new-sheet.svg</file>
         <file>svg/offset-face.svg</file>
@@ -158,7 +187,17 @@
         <file>svg/rectangle.svg</file>
         <file>svg/redo.svg</file>
         <file>svg/remote-solve.svg</file>
+        <file>svg/results-animate.svg</file>
+        <file>svg/results-extremes.svg</file>
+        <file>svg/results-mesh.svg</file>
+        <file>svg/results-show.svg</file>
         <file>svg/reverse-zoom.svg</file>
+        <file>svg/render-background.svg</file>
+        <file>svg/render-camera.svg</file>
+        <file>svg/render-lighting.svg</file>
+        <file>svg/render-materials.svg</file>
+        <file>svg/render-picture.svg</file>
+        <file>svg/render-surroundings.svg</file>
         <file>svg/revision-table.svg</file>
         <file>svg/revolve.svg</file>
         <file>svg/rib.svg</file>
@@ -180,13 +219,31 @@
         <file>svg/settings.svg</file>
         <file>svg/shaded-edges.svg</file>
         <file>svg/shaded.svg</file>
+        <file>svg/shaft.svg</file>
         <file>svg/sheet-bend.svg</file>
+        <file>svg/sheet-contour.svg</file>
+        <file>svg/sheet-convert.svg</file>
+        <file>svg/sheet-corner.svg</file>
         <file>svg/sheet-face.svg</file>
         <file>svg/sheet-flange.svg</file>
         <file>svg/sheet-hem.svg</file>
+        <file>svg/sheet-loft.svg</file>
+        <file>svg/sheet-punch.svg</file>
+        <file>svg/sheet-refold.svg</file>
+        <file>svg/sheet-rip.svg</file>
+        <file>svg/sheet-roll.svg</file>
         <file>svg/sheet-setup.svg</file>
+        <file>svg/sheet-unfold.svg</file>
         <file>svg/open-template.svg</file>
         <file>svg/save-template.svg</file>
+        <file>svg/simulate.svg</file>
+        <file>svg/study-material.svg</file>
+        <file>svg/study-report.svg</file>
+        <file>svg/study-settings.svg</file>
+        <file>svg/support-displacement.svg</file>
+        <file>svg/support-fixed.svg</file>
+        <file>svg/support-frictionless.svg</file>
+        <file>svg/support-pin.svg</file>
         <file>svg/title-block.svg</file>
         <file>svg/shell.svg</file>
         <file>svg/shortcuts.svg</file>
@@ -206,12 +263,14 @@
         <file>svg/small/about.svg</file>
         <file>svg/small/assembly.svg</file>
         <file>svg/small/base-views.svg</file>
+        <file>svg/small/bearing.svg</file>
         <file>svg/small/detail-view.svg</file>
         <file>svg/small/emboss.svg</file>
         <file>svg/small/explode.svg</file>
         <file>svg/small/extrude.svg</file>
         <file>svg/small/feature.svg</file>
         <file>svg/small/flip-direction.svg</file>
+        <file>svg/small/gear-pair.svg</file>
         <file>svg/small/help.svg</file>
         <file>svg/small/hole.svg</file>
         <file>svg/small/move-body.svg</file>
@@ -241,11 +300,11 @@
         <file>svg/spacemouse.svg</file>
         <file>svg/sphere.svg</file>
         <file>svg/spline.svg</file>
+        <file>svg/spring.svg</file>
         <file>svg/split-body.svg</file>
         <file>svg/split.svg</file>
         <file>svg/stitch.svg</file>
         <file>svg/storyboard.svg</file>
-        <file>svg/stress.svg</file>
         <file>svg/subtract.svg</file>
         <file>svg/suppress.svg</file>
         <file>svg/surface-texture.svg</file>

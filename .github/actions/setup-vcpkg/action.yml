@@ -65,6 +65,24 @@ runs:
           echo "cache-key=vcpkg-$CACHE_NAME-${BASELINE:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
         } >> "$GITHUB_OUTPUT"
 
+    # gitlab.freedesktop.org sometimes answers 404 for this archive. GitHub's mirror of FreeType
+    # serves the same bytes. vcpkg looks for a file by its SHA512 in this folder first, and at the
+    # usual address when it isn't there. Its own downloads folder is emptied after every package.
+    - name: Get FreeType from its mirror
+      shell: bash
+      run: |
+        assets="$RUNNER_TEMP/vcpkg-assets"
+        [ "$RUNNER_OS" != Windows ] || assets="$(cygpath -m "$assets")"
+        mkdir -p "$assets"
+        version="$(jq -r .version .vcpkg/ports/freetype/vcpkg.json | tr -d '\r' | tr . -)"
+        if curl --fail --silent --show-error --location --retry 3 --output "$assets/freetype" \
+          "https://github.com/freetype/freetype/archive/refs/tags/VER-$version.tar.gz"; then
+          mv "$assets/freetype" "$assets/$(shasum -a 512 < "$assets/freetype" | cut -d ' ' -f 1)"
+          echo "X_VCPKG_ASSET_SOURCES=clear;x-azurl,file:///${assets#/}/,,read" >> "$GITHUB_ENV"
+        else
+          echo "::warning::FreeType's mirror did not answer"
+        fi
+
     - name: Restore built packages
       if: inputs.cache-name != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

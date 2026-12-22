@@ -339,7 +339,8 @@ TEST(AboutTest, EverySoftwareHasALicenseAndAWebsite) {
     int rows = 0;
     for (const auto& line : AboutMarkdown().split(QLatin1Char('\n'))) {
         if (!line.startsWith(QLatin1Char('|')) || line.startsWith(QStringLiteral("| ---")) ||
-            line.startsWith(QStringLiteral("| Software")) || line.startsWith(QStringLiteral("| Package"))) {
+            line.startsWith(QStringLiteral("| Software")) || line.startsWith(QStringLiteral("| Package")) ||
+            line.startsWith(QStringLiteral("| Data"))) {
             continue;
         }
         ++rows;

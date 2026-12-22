@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
+#include "render_settings.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
@@ -76,6 +77,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     });
 
     drawing_.Reset(FreshDrawing());
+    render_ = savedRender_ = std::make_shared<const RenderSettings>();
 
     help_ = help::HelpPopup::Install(this);
     BuildNavigationBar();
@@ -108,15 +110,28 @@ void DesktopWorkspace::BuildRibbon() {
     BuildSketchTab();
     BuildSheetMetalTab();
     BuildAssembleTab();
+    BuildDesignTab();
     BuildInspectTab();
     BuildManageTab();
     BuildViewTab();
     BuildSimulateTab();
     BuildElectronicsTab();
     BuildDrawingTab();
+    BuildRenderTab();
     BuildPresentationTab();
     ribbon_->setCurrentIndex(0);
-    connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) { ShowDrawing(index == drawingTabIndex_); });
+    connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) {
+        // The page that was open goes first, so that two of them never fight over the 3D view.
+        if (index != drawingTabIndex_) {
+            ShowDrawing(false);
+        }
+        if (index != simulateTabIndex_) {
+            ShowSimulation(false);
+        }
+        ShowRender(index == renderTabIndex_);
+        ShowDrawing(index == drawingTabIndex_);
+        ShowSimulation(index == simulateTabIndex_);
+    });
 
     auto* ribbonBar = new QToolBar(tr("Ribbon"), this);
     ribbonBar->setObjectName(QStringLiteral("ribbonBar"));
@@ -191,9 +206,9 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_->setParent(viewportHost_);
     viewportLayout_->addWidget(viewport_);
     viewport_->installEventFilter(this);
-    viewport_->setVisible(!drawingShown_);
+    viewport_->setVisible(!drawingShown_ && !renderShown_);
     viewport_->setFocusPolicy(Qt::StrongFocus);
-    if (!drawingShown_) {
+    if (!drawingShown_ && !renderShown_) {
         viewportHost_->setFocusProxy(viewport_);
     }
     viewport_->SetMouseStyle(viewport::MouseStyle::Cad);
@@ -218,6 +233,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
             this, &DesktopWorkspace::FinishBodyDrag, Qt::UniqueConnection);
 
     OnSelectionChanged(viewport_->CurrentSelection());
+    ShowSimulation(ribbon_->currentIndex() == simulateTabIndex_);
     OnCameraChanged(viewport_->CaptureCameraState());
 }
 
@@ -228,6 +244,7 @@ void DesktopWorkspace::ReleaseViewport() {
     if (auto* panel = ParameterDialog::Current()) {
         panel->reject();
     }
+    ShowSimulation(false);
     viewportHost_->setFocusProxy(nullptr);
     viewport_->SetMouseStyle(viewport::MouseStyle::Orbit);
     viewport_->SetReverseZoom(false);

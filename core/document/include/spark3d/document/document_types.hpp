@@ -72,11 +72,33 @@ enum class FeatureType {
     Coil,
     Emboss,
     Component, // Another document, placed in this one
+    GearPair,  // Two gears in mesh, or one of them
+    Shaft,
+    Spring,
+    Bearing,
+    BoltedJoint, // Bolts with their holes, nuts and washers
+    Frame,       // Standard sections along the lines of sketches or the edges of a body
+    TrimMember,  // Ends a member of a frame at a face, or fits it around another body
+    EndCap,
+    Gusset,
+    Pipe,    // Pipes with elbows and flanges, or a bent tube, along lines or edges
+    Harness, // A bundle of wires along lines or edges
+    MoldSplit, // The two halves of a mold around a body
     /// Holds a face or edge of one component, `targetFaceId` on targetBodyId, to one of another
     /// component or body, `toolFaceId` on toolBodyId. Both may name an edge. The document moves the
     /// components so that all constraints hold together. The kinds that link joints have the joints
     /// in referenceFeatureIds and no faces.
     Constraint,
+    SheetMetalContour,
+    SheetMetalFold,
+    SheetMetalRip,
+    SheetMetalCorner,
+    SheetMetalConvert,
+    SheetMetalUnfold,
+    SheetMetalRefold,
+    SheetMetalPunch,
+    SheetMetalRoll,
+    SheetMetalLoft,
     Freeform, // A smooth body, or a sheet, that a cage of points pulls into shape
 };
 
@@ -98,6 +120,11 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
+enum class GearsMade { Both, First, Second };
+enum class BoltEnd { Nut, ThreadedHole }; // In the last body
+enum class TrimKind { ToFace, AroundBody };
+enum class CapShape { Section, Rectangle };
+enum class PipeKind { Tube, En, Asme }; // Bent tube, or welded pipe of a standard
 enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other
@@ -144,7 +171,8 @@ struct FeatureNode {
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
     /// The file of a Component, absolute and with "/". A saved document holds it relative to its own
-    /// folder. `component` is what was read from it, and `plane` is where its origin lies.
+    /// folder. A standard part has a key of generators::LibraryKey here instead. `component` is what
+    /// was read or built from it, and `plane` is where its origin lies.
     std::string componentFile;
     std::shared_ptr<const ComponentPart> component;
 };

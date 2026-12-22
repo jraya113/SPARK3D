@@ -1,6 +1,7 @@
 #include "spark3d/document/bill_of_materials.hpp"
 
 #include "spark3d/document/component.hpp"
+#include "spark3d/generators/library.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -35,12 +36,12 @@ BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fall
     BomLine line;
     line.name = part.name;
     line.file = part.file;
-    line.mirrored = mirrored;
+    line.mirrored = mirrored && !generators::IsLibraryKey(part.file); // A mirrored bolt is the same bolt
     line.count = 1;
     const auto material = part.properties.find("material");
     line.material = material == part.properties.end() || material->second.empty() ? fallback : material->second;
     line.ownVolume = part.ownVolume;
-    line.ownMassKg = part.ownVolume * kCubicMetersPerCubicMillimeter * density(line.material);
+    line.ownMassKg = part.ownVolume * kCubicMetersPerCubicMillimeter * density(line.material, &part);
     for (const auto& child : part.children) {
         if (child.part) {
             Add(line.children, LineOf(*child.part, child.mirrored != mirrored, fallback, density));
@@ -87,7 +88,7 @@ std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::
             line.material = material;
             line.count = 1;
             line.volume = line.ownVolume = body.volume;
-            line.massKg = line.ownMassKg = body.volume * kCubicMetersPerCubicMillimeter * density(material);
+            line.massKg = line.ownMassKg = body.volume * kCubicMetersPerCubicMillimeter * density(material, nullptr);
         }
         line.bodies = {body.id};
         Add(lines, std::move(line));

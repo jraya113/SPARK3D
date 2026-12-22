@@ -262,6 +262,23 @@ TEST_F(DesktopComponentTest, TheBillOfMaterialsIsShownAndExported) {
     EXPECT_TRUE(text.contains("\"1\",\"2\",\"block\",\"block\"")) << text.toStdString();
 }
 
+TEST_F(DesktopComponentTest, PartsWeighWhatTheMaterialInTheirFileWeighs) {
+    const QString block = SaveBlock("block", 10);
+    auto state = spark3d::document::LoadDocument(block.toStdString());
+    ASSERT_TRUE(state) << state.error;
+    state.value.properties["material"] = "Tungsten Mix"; // Only this file describes it.
+    state.value.properties["materialData"] = "name,density\nTungsten Mix,17000\n";
+    ASSERT_TRUE(spark3d::document::SaveDocument(state.value, block.toStdString()));
+    Place(block);
+    ClickAndUse(QStringLiteral("bomButton"), [&](QDialog& dialog) {
+        const auto* line = dialog.findChild<QTreeWidget*>(QStringLiteral("bomTable"))->topLevelItem(0);
+        ASSERT_NE(line, nullptr);
+        EXPECT_EQ(line->text(4), QStringLiteral("Tungsten Mix"));
+        EXPECT_NEAR(line->text(6).toDouble(), line->text(5).toDouble() * 17000.0e-9, 1.0e-4);
+        dialog.reject();
+    });
+}
+
 TEST_F(DesktopComponentTest, TheMouseDragsPartsWithinTheirJoints) {
     const QString block = SaveBlock("block", 10);
     Place(block);

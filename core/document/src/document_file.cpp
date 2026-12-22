@@ -1,6 +1,7 @@
 #include "spark3d/document/document_file.hpp"
 
 #include "spark3d/document/component.hpp"
+#include "spark3d/generators/library.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -88,8 +89,30 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Coil, "Coil"},
     NamedValue{FeatureType::Emboss, "Emboss"},
     NamedValue{FeatureType::Component, "Component"},
-    NamedValue{FeatureType::Freeform, "Freeform"},
+    NamedValue{FeatureType::GearPair, "GearPair"},
+    NamedValue{FeatureType::Shaft, "Shaft"},
+    NamedValue{FeatureType::Spring, "Spring"},
+    NamedValue{FeatureType::Bearing, "Bearing"},
+    NamedValue{FeatureType::BoltedJoint, "BoltedJoint"},
+    NamedValue{FeatureType::Frame, "Frame"},
+    NamedValue{FeatureType::TrimMember, "TrimMember"},
+    NamedValue{FeatureType::EndCap, "EndCap"},
+    NamedValue{FeatureType::Gusset, "Gusset"},
+    NamedValue{FeatureType::Pipe, "Pipe"},
+    NamedValue{FeatureType::Harness, "Harness"},
+    NamedValue{FeatureType::MoldSplit, "MoldSplit"},
     NamedValue{FeatureType::Constraint, "Constraint"},
+    NamedValue{FeatureType::SheetMetalContour, "SheetMetalContour"},
+    NamedValue{FeatureType::SheetMetalFold, "SheetMetalFold"},
+    NamedValue{FeatureType::SheetMetalRip, "SheetMetalRip"},
+    NamedValue{FeatureType::SheetMetalCorner, "SheetMetalCorner"},
+    NamedValue{FeatureType::SheetMetalConvert, "SheetMetalConvert"},
+    NamedValue{FeatureType::SheetMetalUnfold, "SheetMetalUnfold"},
+    NamedValue{FeatureType::SheetMetalRefold, "SheetMetalRefold"},
+    NamedValue{FeatureType::SheetMetalPunch, "SheetMetalPunch"},
+    NamedValue{FeatureType::SheetMetalRoll, "SheetMetalRoll"},
+    NamedValue{FeatureType::SheetMetalLoft, "SheetMetalLoft"},
+    NamedValue{FeatureType::Freeform, "Freeform"},
 };
 
 constexpr std::array kBooleanOps{
@@ -526,7 +549,7 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
     DocumentState written = state;
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : written.features) {
-        if (!f.componentFile.empty()) {
+        if (!f.componentFile.empty() && !generators::IsLibraryKey(f.componentFile)) {
             // Parts next to the assembly can move to another folder or computer together with it.
             std::error_code failed;
             const auto relative = std::filesystem::proximate(ComponentPath(f.componentFile), folder, failed);
@@ -578,7 +601,9 @@ kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, Co
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : state.value.features) {
         if (f.type == FeatureType::Component) {
-            f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
+            if (!generators::IsLibraryKey(f.componentFile)) {
+                f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
+            }
             f.component = (library ? *library : own).Load(f.componentFile);
         }
     }
