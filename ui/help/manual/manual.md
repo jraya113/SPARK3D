@@ -859,10 +859,6 @@ Pick a face or an edge of each part, as for [Constrain](#constrainButton).
 
 In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
 
-#### Drag parts {#drag-parts}
-
-With no command open, drag a placed part with the left mouse button. It moves as far as its constraints, joints and limits allow, and takes connected parts along. A grounded part stays where it is. The whole drag is one step for **Undo**.
-
 #### Interference {#interferenceButton icon=interference}
 
 Lists which bodies overlap or touch.
@@ -870,6 +866,10 @@ Lists which bodies overlap or touch.
 #### Bill of Materials {#bomButton icon=bill-of-materials}
 
 Lists every body with its volume and mass. The mass depends on the [material](#materialChoice).
+
+### Drag parts {#drag-parts}
+
+With no command open, drag a placed part with the left mouse button. It moves as far as its constraints, joints and limits allow, and takes connected parts along. A grounded part stays where it is. The whole drag is one step for **Undo**.
 
 ## Sheet Metal tab {#sheet-metal}
 
