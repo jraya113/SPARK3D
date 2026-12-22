@@ -4,7 +4,13 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/electronics/kicad.hpp"
 
+#include <QComboBox>
+#include <QElapsedTimer>
+#include <QListWidget>
+#include <QPushButton>
 #include <QTabWidget>
+#include <QTableWidget>
+#include <QTextBrowser>
 
 namespace {
 
@@ -74,6 +80,55 @@ TEST_F(DesktopElectronicsTest, DamagedDeviceIsReported) {
     ASSERT_TRUE(workspace.OpenFile(DeviceFile("{\"version\": 1}")));
     EXPECT_NE(Error().find("without its connectors"), std::string::npos) << Error();
 }
+
+#ifdef SPARK3D_CIRCUIT_PROGRAM
+TEST_F(DesktopElectronicsTest, CircuitIsSimulatedAndItsSetupIsSaved) {
+    workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    const QString path = DeviceFile(TestDevice());
+    ASSERT_TRUE(workspace.OpenFile(path)) << Error();
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [](QDialog& dialog) {
+        const auto button = [&dialog](const char* name) { return dialog.findChild<QPushButton*>(QString::fromLatin1(name)); };
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("circuitMessage"));
+        auto* ground = dialog.findChild<QComboBox*>(QStringLiteral("circuitGround"));
+        EXPECT_EQ(ground->currentText(), QStringLiteral("GND"));
+        ground->setCurrentIndex(-1);
+        button("startCircuit")->click();
+        EXPECT_TRUE(message->text().contains(QStringLiteral("ground"))) << message->text().toStdString();
+        ground->setCurrentText(QStringLiteral("GND"));
+
+        auto* supplies = dialog.findChild<QTableWidget*>(QStringLiteral("circuitSupplies"));
+        EXPECT_EQ(supplies->rowCount(), 0); // OUT is not the name of a supply
+        button("addSupply")->click();
+        ASSERT_EQ(supplies->rowCount(), 1);
+        qobject_cast<QComboBox*>(supplies->cellWidget(0, 0))->setCurrentText(QStringLiteral("OUT"));
+        button("startCircuit")->click();
+        QElapsedTimer waited;
+        for (waited.start(); !button("startCircuit")->isEnabled() && waited.elapsed() < 30000;) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        EXPECT_TRUE(message->text().startsWith(QStringLiteral("Done"))) << message->text().toStdString();
+        const auto* nets = dialog.findChild<QListWidget*>(QStringLiteral("circuitNets"));
+        ASSERT_EQ(nets->count(), 1);
+        EXPECT_EQ(nets->item(0)->checkState(), Qt::Checked);
+        const auto* parts = dialog.findChild<QTreeWidget*>(QStringLiteral("circuitParts"));
+        ASSERT_EQ(parts->topLevelItemCount(), 2); // R1 and the supply
+        EXPECT_EQ(parts->topLevelItem(0)->text(0), QStringLiteral("R1"));
+        EXPECT_TRUE(parts->topLevelItem(0)->text(2).startsWith(QLocale().toString(5))) << parts->topLevelItem(0)->text(2).toStdString();
+        dialog.grab();
+        dialog.reject();
+    });
+    EXPECT_TRUE(workspace.IsModified());
+    Run("file.save");
+    EXPECT_FALSE(workspace.IsModified());
+    Run("file.new");
+    ASSERT_TRUE(workspace.OpenFile(path)) << Error();
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [](QDialog& dialog) {
+        EXPECT_EQ(dialog.findChild<QTableWidget*>(QStringLiteral("circuitSupplies"))->rowCount(), 1);
+        dialog.reject();
+    });
+    EXPECT_FALSE(workspace.IsModified());
+}
+#endif
 
 TEST_F(DesktopElectronicsTest, KicadBoardOpensAsADevice) {
     const QString board = folder.filePath(QStringLiteral("tester.kicad_pcb"));

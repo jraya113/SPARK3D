@@ -1,0 +1,239 @@
+#include "spark3d/electronics/circuit.hpp"
+
+#include "component_models.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <exception>
+#include <regex>
+#include <set>
+#include <utility>
+
+namespace spark3d::electronics {
+
+namespace {
+
+constexpr double kMostSeconds = 1000.0;
+
+/// The last part of a name such as "/power/VCC", in capitals.
+std::string ShortName(const std::string& net) {
+    const auto slash = net.rfind('/');
+    return Upper(slash == std::string::npos ? net : net.substr(slash + 1));
+}
+
+/// The voltage in a name such as "+5V", "3V3", "-12V" or "VCC", or 0.
+double SupplyVoltage(const std::string& net) {
+    const std::string name = ShortName(net);
+    static const std::regex pattern(R"(^([+-]?)(\d{1,2})(?:V(\d{1,2})?|\.(\d{1,2})V?)[A-Z_]*$)");
+    std::smatch m;
+    if (std::regex_match(name, m, pattern)) {
+        const std::string fraction = m[3].matched ? m[3].str() : m[4].str();
+        const double volts = std::stod(m[2]) + (fraction.empty() ? 0.0 : std::stod("0." + fraction));
+        return m[1] == "-" ? -volts : volts;
+    }
+    if (name == "VCC" || name == "VBUS") {
+        return 5.0;
+    }
+    if (name == "VDD") {
+        return 3.3;
+    }
+    return 0.0;
+}
+
+std::string Join(const std::vector<std::string>& parts, const char* separator) {
+    std::string out;
+    for (const auto& part : parts) {
+        out += (out.empty() ? "" : separator) + part;
+    }
+    return out;
+}
+
+} // namespace
+
+std::optional<double> ParseQuantity(std::string_view text) {
+    std::string clean(text);
+    for (const auto& [from, to] : {std::pair<std::string, std::string>{"\xC2\xB5", "u"}, {"\xCE\xBC", "u"}, {",", "."},
+                                   {"\xCE\xA9", "R"}, {"\xE2\x84\xA6", "R"}}) {
+        for (auto at = clean.find(from); at != std::string::npos; at = clean.find(from, at + to.size())) {
+            clean.replace(at, from.size(), to);
+        }
+    }
+    static const std::regex pattern(
+        R"(^\s*(\d*\.?\d*)\s*(meg|Meg|MEG|[pnumkKMGR])?(\d*)\s*(?:[Oo]hms?|OHMS?|[FHR])?(?:[\s/_;%-].*)?$)");
+    std::smatch m;
+    if (!std::regex_match(clean, m, pattern) || (m[1].length() == 0 && m[3].length() == 0) || m[1] == ".") {
+        return std::nullopt;
+    }
+    const std::string whole = m[1].length() == 0 ? "0" : m[1].str();
+    // "4k7" puts the prefix where the decimal point is.
+    if (m[3].length() > 0 && (!m[2].matched || whole.find('.') != std::string::npos)) {
+        return std::nullopt;
+    }
+    double value = 0.0;
+    try {
+        value = std::stod(m[3].length() > 0 ? whole + "." + m[3].str() : whole);
+    } catch (const std::exception&) {
+        return std::nullopt;
+    }
+    const std::string prefix = m[2];
+    if (prefix.size() == 3) {
+        return value * 1e6;
+    }
+    switch (prefix.empty() ? ' ' : prefix.front()) {
+        case 'p': return value * 1e-12;
+        case 'n': return value * 1e-9;
+        case 'u': return value * 1e-6;
+        case 'm': return value * 1e-3;
+        case 'k':
+        case 'K': return value * 1e3;
+        case 'M': return value * 1e6;
+        case 'G': return value * 1e9;
+        default: return value;
+    }
+}
+
+CircuitSetup SuggestSetup(const Device& device) {
+    CircuitSetup out;
+    std::map<std::string, std::size_t> pinCount;
+    std::set<std::string> regulated;
+    for (const auto& component : device.components) {
+        for (const auto& pin : component.pins) {
+            ++pinCount[pin.net];
+        }
+        if (const Pin* output = RegulatorOutput(component)) {
+            regulated.insert(output->net);
+        }
+    }
+    std::size_t most = 0;
+    for (const auto& net : device.Nets()) {
+        const std::string name = ShortName(net);
+        const bool isGround = name == "0" || name == "VSS" || name.ends_with("GND") || name.starts_with("GND");
+        if (isGround && pinCount[net] > most) {
+            most = pinCount[net];
+            out.ground = net;
+        }
+    }
+    for (const auto& net : device.Nets()) {
+        if (const double volts = SupplyVoltage(net); volts != 0.0 && !regulated.contains(net)) {
+            out.supplies.push_back({net, volts});
+        }
+    }
+    return out;
+}
+
+std::string Serialize(const CircuitSetup& setup) {
+    nlohmann::json supplies = nlohmann::json::array();
+    for (const auto& supply : setup.supplies) {
+        supplies.push_back({{"net", supply.net}, {"volts", supply.volts}});
+    }
+    return nlohmann::json{{"version", 1}, {"ground", setup.ground}, {"seconds", setup.seconds}, {"supplies", supplies}}.dump();
+}
+
+kernel::Result<CircuitSetup> ParseCircuitSetup(std::string_view text) {
+    using Res = kernel::Result<CircuitSetup>;
+    try {
+        const auto j = nlohmann::json::parse(text);
+        if (j.at("version").get<int>() != 1) {
+            return Res::Failure("The circuit setup was made by a newer version of SPARK3D");
+        }
+        CircuitSetup out;
+        out.ground = j.at("ground").get<std::string>();
+        out.seconds = j.at("seconds").get<double>();
+        for (const auto& item : j.at("supplies")) {
+            out.supplies.push_back({item.at("net").get<std::string>(), item.at("volts").get<double>()});
+        }
+        return Res::Success(std::move(out));
+    } catch (const nlohmann::json::exception&) {
+        return Res::Failure("The circuit setup is damaged");
+    }
+}
+
+kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& setup) {
+    using Res = kernel::Result<Circuit>;
+    const auto nets = device.Nets();
+    const auto isNet = [&nets](const std::string& net) { return std::ranges::find(nets, net) != nets.end(); };
+    if (!isNet(setup.ground)) {
+        return Res::Failure("Choose the connection that is the ground");
+    }
+    if (!(setup.seconds > 0.0) || setup.seconds > kMostSeconds) {
+        return Res::Failure("The time must be more than 0 and at most 1000 seconds");
+    }
+    std::set<std::string> supplied;
+    for (const auto& supply : setup.supplies) {
+        if (!isNet(supply.net) || supply.net == setup.ground) {
+            return Res::Failure("\"" + supply.net + "\" cannot be a supply. Choose another connection of the board");
+        }
+        if (!std::isfinite(supply.volts) || !supplied.insert(supply.net).second) {
+            return Res::Failure("The supply of \"" + supply.net + "\" is not clear. Give it one voltage");
+        }
+    }
+
+    Circuit out;
+    out.netlist.emplace_back("* SPARK3D device");
+    int number = 0;
+    for (const auto& net : nets) {
+        const std::string node = net == setup.ground ? "0" : "n" + std::to_string(++number);
+        out.nodeOfNet[net] = node;
+        if (node != "0") {
+            // Keeps connections that lead nowhere at a defined voltage.
+            out.netlist.push_back("rleak" + std::to_string(number) + " " + node + " 0 1e9");
+        }
+    }
+
+    int free = 0;
+    const auto node = [&out, &free](const Pin& pin) {
+        const auto it = out.nodeOfNet.find(pin.net);
+        // A pin that is connected to nothing still needs a node of its own.
+        return it != out.nodeOfNet.end() ? it->second : "free" + std::to_string(++free);
+    };
+    int id = 0;
+    for (const auto& component : device.components) {
+        if (component.isConnector || HasNoFunction(component)) {
+            continue;
+        }
+        auto model = ModelComponent(component, std::to_string(++id), node);
+        if (!model.leftOut.empty()) {
+            out.leftOut.push_back({component.reference, model.leftOut});
+            continue;
+        }
+        std::ranges::move(model.lines, std::back_inserter(out.netlist));
+        std::ranges::move(model.parts, std::back_inserter(out.parts));
+        std::ranges::move(model.assumptions, std::back_inserter(out.assumptions));
+    }
+    for (int i = 1; i <= free; ++i) {
+        out.netlist.push_back("rfree" + std::to_string(i) + " free" + std::to_string(i) + " 0 1e9");
+    }
+
+    // The supplies are switched on at the start, so charging capacitors can be seen.
+    const std::string rise = SpiceNumber(setup.seconds / 1000.0);
+    int supply = 0;
+    for (const auto& [net, volts] : setup.supplies) {
+        const std::string name = "vsupply" + std::to_string(++supply);
+        const std::string to = out.nodeOfNet.at(net);
+        out.netlist.push_back(name + " " + name + "a 0 pwl(0 0 " + rise + " " + SpiceNumber(volts) + ")");
+        out.netlist.push_back("r" + name + " " + name + "a " + to + " 0.05");
+        CircuitPart part;
+        part.reference = net;
+        part.description = "Supply";
+        part.plus = to;
+        part.minus = "0";
+        part.current = name + "#branch";
+        part.currentSign = -1.0;
+        out.parts.push_back(std::move(part));
+    }
+
+    std::vector<std::string> saved{"all"};
+    for (const auto& part : out.parts) {
+        if (part.current.starts_with('@')) {
+            saved.push_back(part.current);
+        }
+    }
+    out.netlist.push_back(".save " + Join(saved, " "));
+    out.netlist.push_back(".tran " + rise + " " + SpiceNumber(setup.seconds) + " 0 " + rise);
+    out.netlist.emplace_back(".end");
+    return Res::Success(std::move(out));
+}
+
+} // namespace spark3d::electronics

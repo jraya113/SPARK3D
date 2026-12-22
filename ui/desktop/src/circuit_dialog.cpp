@@ -1,0 +1,344 @@
+#include "circuit_dialog.hpp"
+
+#include "circuit_graph.hpp"
+
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QListWidget>
+#include <QLocale>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QSplitter>
+#include <QTableWidget>
+#include <QTabWidget>
+#include <QTextBrowser>
+#include <QTimer>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+namespace spark3d::ui::desktop {
+
+namespace {
+
+QString Text(const std::string& text) {
+    return QString::fromStdString(text);
+}
+
+/// A number with a prefix that fits its size, such as "12.5 mA".
+QString WithUnit(double value, const QString& unit) {
+    struct Prefix {
+        double factor;
+        const char* name;
+    };
+    static constexpr Prefix kPrefixes[] = {{1.0, ""}, {1e-3, "m"}, {1e-6, "µ"}};
+    for (const auto& [factor, name] : kPrefixes) {
+        if (std::abs(value) >= factor) {
+            return QLocale().toString(value / factor, 'g', 4) + QLatin1Char(' ') + QString::fromUtf8(name) + unit;
+        }
+    }
+    return QStringLiteral("0 ") + unit;
+}
+
+} // namespace
+
+CircuitDialog::CircuitDialog(
+    const electronics::Device& device, const electronics::CircuitSetup& setup, std::filesystem::path program, QWidget* parent)
+    : QDialog(parent), device_(device), program_(std::move(program)) {
+    setObjectName(QStringLiteral("circuitDialog"));
+    setWindowTitle(tr("Simulate Circuit"));
+    resize(1040, 640);
+    for (const auto& net : device_.Nets()) {
+        if (!net.starts_with("unconnected-")) {
+            nets_ << Text(net);
+        }
+    }
+
+    auto* left = new QWidget(this);
+    auto* form = new QFormLayout(left);
+    form->setRowWrapPolicy(QFormLayout::WrapAllRows);
+    form->setContentsMargins(0, 0, 0, 0);
+    ground_ = MakeNetList(Text(setup.ground));
+    ground_->setObjectName(QStringLiteral("circuitGround"));
+    form->addRow(tr("Ground (0 V):"), ground_);
+
+    supplies_ = new QTableWidget(0, 2, left);
+    supplies_->setObjectName(QStringLiteral("circuitSupplies"));
+    supplies_->setHorizontalHeaderLabels({tr("Connection"), tr("Voltage")});
+    supplies_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+    supplies_->verticalHeader()->hide();
+    supplies_->setSelectionBehavior(QAbstractItemView::SelectRows);
+    form->addRow(tr("Voltages applied from outside:"), supplies_);
+    auto* add = new QPushButton(tr("Add"), left);
+    add->setObjectName(QStringLiteral("addSupply"));
+    auto* remove = new QPushButton(tr("Remove"), left);
+    remove->setObjectName(QStringLiteral("removeSupply"));
+    auto* edit = new QHBoxLayout;
+    edit->addWidget(add);
+    edit->addWidget(remove);
+    edit->addStretch();
+    form->addRow(edit);
+    connect(add, &QPushButton::clicked, this, [this]() { AddSupply(QString(), 5.0); });
+    connect(remove, &QPushButton::clicked, this, [this]() { supplies_->removeRow(supplies_->currentRow() < 0 ? supplies_->rowCount() - 1 : supplies_->currentRow()); });
+
+    milliseconds_ = new QDoubleSpinBox(left);
+    milliseconds_->setObjectName(QStringLiteral("circuitTime"));
+    milliseconds_->setRange(0.001, 1e6);
+    milliseconds_->setDecimals(3);
+    milliseconds_->setSuffix(tr(" ms"));
+    milliseconds_->setValue(setup.seconds * 1000.0);
+    form->addRow(tr("Time to simulate:"), milliseconds_);
+    start_ = new QPushButton(tr("Simulate"), left);
+    start_->setObjectName(QStringLiteral("startCircuit"));
+    start_->setDefault(true);
+    form->addRow(start_);
+    message_ = new QLabel(left);
+    message_->setObjectName(QStringLiteral("circuitMessage"));
+    message_->setWordWrap(true);
+    form->addRow(message_);
+    connect(start_, &QPushButton::clicked, this, &CircuitDialog::Start);
+
+    pages_ = new QTabWidget(this);
+    auto* voltages = new QSplitter(pages_);
+    netList_ = new QListWidget(voltages);
+    netList_->setObjectName(QStringLiteral("circuitNets"));
+    graph_ = new CircuitGraph(voltages);
+    graph_->setObjectName(QStringLiteral("circuitGraph"));
+    voltages->setStretchFactor(1, 1);
+    voltages->setSizes({190, 560});
+    connect(netList_, &QListWidget::itemChanged, this, &CircuitDialog::ShowGraph);
+    pages_->addTab(voltages, tr("Voltages"));
+    parts_ = new QTreeWidget(pages_);
+    parts_->setObjectName(QStringLiteral("circuitParts"));
+    parts_->setRootIsDecorated(false);
+    parts_->setAlternatingRowColors(true);
+    parts_->setHeaderLabels({tr("Component"), tr("Model"), tr("Highest voltage"), tr("Highest current"), tr("Average current"), tr("Average power"), tr("Limit")});
+    parts_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    pages_->addTab(parts_, tr("Components"));
+    notes_ = new QTextBrowser(pages_);
+    notes_->setObjectName(QStringLiteral("circuitNotes"));
+    pages_->addTab(notes_, tr("What is simulated"));
+
+    auto* halves = new QHBoxLayout;
+    left->setFixedWidth(270);
+    halves->addWidget(left);
+    halves->addWidget(pages_, 1);
+    auto* layout = new QVBoxLayout(this);
+    layout->addLayout(halves, 1);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    connect(buttons, &QDialogButtonBox::rejected, this, &CircuitDialog::reject);
+    layout->addWidget(buttons);
+
+    for (const auto& supply : setup.supplies) {
+        AddSupply(Text(supply.net), supply.volts);
+    }
+    if (const auto circuit = electronics::BuildCircuit(device_, Setup())) {
+        ShowNotes(circuit.value);
+    }
+    poll_ = new QTimer(this);
+    poll_->setInterval(20);
+    connect(poll_, &QTimer::timeout, this, &CircuitDialog::Finish);
+}
+
+CircuitDialog::~CircuitDialog() = default;
+
+QComboBox* CircuitDialog::MakeNetList(const QString& chosen) {
+    auto* list = new QComboBox(this);
+    list->addItems(nets_);
+    list->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    list->setMinimumContentsLength(8);
+    list->setCurrentIndex(nets_.indexOf(chosen)); // -1 leaves it empty
+    return list;
+}
+
+void CircuitDialog::AddSupply(const QString& net, double volts) {
+    const int row = supplies_->rowCount();
+    supplies_->insertRow(row);
+    supplies_->setCellWidget(row, 0, MakeNetList(net));
+    auto* box = new QDoubleSpinBox(supplies_);
+    box->setRange(-1000.0, 1000.0);
+    box->setDecimals(3);
+    box->setSuffix(QStringLiteral(" V"));
+    box->setValue(volts);
+    supplies_->setCellWidget(row, 1, box);
+}
+
+electronics::CircuitSetup CircuitDialog::Setup() const {
+    electronics::CircuitSetup out;
+    out.ground = ground_->currentText().toStdString();
+    out.seconds = milliseconds_->value() / 1000.0;
+    for (int row = 0; row < supplies_->rowCount(); ++row) {
+        const auto net = qobject_cast<QComboBox*>(supplies_->cellWidget(row, 0))->currentText();
+        if (!net.isEmpty()) {
+            out.supplies.push_back({net.toStdString(), qobject_cast<QDoubleSpinBox*>(supplies_->cellWidget(row, 1))->value()});
+        }
+    }
+    return out;
+}
+
+void CircuitDialog::Start() {
+    auto circuit = electronics::BuildCircuit(device_, Setup());
+    if (!circuit) {
+        message_->setText(Text(circuit.error) + QLatin1Char('.'));
+        return;
+    }
+    start_->setEnabled(false);
+    message_->setText(tr("Simulating…"));
+    running_ = std::async(std::launch::async, [circuit = std::move(circuit.value), program = program_]() mutable {
+        auto result = electronics::RunCircuit(program, circuit);
+        return Run{std::move(circuit), std::move(result)};
+    });
+    poll_->start();
+}
+
+void CircuitDialog::Finish() {
+    if (running_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        return;
+    }
+    poll_->stop();
+    auto run = running_.get();
+    start_->setEnabled(true);
+    if (closing_) {
+        QDialog::reject();
+        return;
+    }
+    ShowNotes(run.circuit);
+    if (!run.result) {
+        message_->setText(Text(run.result.error) + QLatin1Char('.'));
+        return;
+    }
+    // The graph points into the old result until ShowResult gives it the new one.
+    graph_->Show(nullptr, {});
+    result_ = std::move(run.result.value);
+    ShowResult();
+}
+
+void CircuitDialog::ShowResult() {
+    // Keeps the choice of connections between two simulations. At first it shows the supplies.
+    QStringList checked;
+    for (int i = 0; i < netList_->count(); ++i) {
+        if (netList_->item(i)->checkState() == Qt::Checked) {
+            checked << netList_->item(i)->text();
+        }
+    }
+    if (netList_->count() == 0) {
+        for (const auto& supply : Setup().supplies) {
+            checked << Text(supply.net);
+        }
+        // Then connections with a name of their own. KiCad starts those of one sheet with a slash,
+        // so the ones without are used in the whole circuit.
+        for (const bool everywhere : {true, false}) {
+            for (const auto& name : nets_) {
+                const bool isNamed = !name.startsWith(QStringLiteral("Net-")) && name.startsWith(QLatin1Char('/')) != everywhere;
+                if (checked.size() < 4 && isNamed && name != ground_->currentText() && !checked.contains(name)) {
+                    checked << name;
+                }
+            }
+        }
+    }
+    {
+        const QSignalBlocker quiet(netList_);
+        netList_->clear();
+        for (const auto& net : nets_) {
+            if (result_.volts.contains(net.toStdString()) && net != ground_->currentText()) {
+                auto* item = new QListWidgetItem(net, netList_);
+                item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
+                item->setCheckState(checked.contains(net) ? Qt::Checked : Qt::Unchecked);
+            }
+        }
+    }
+    ShowGraph();
+
+    auto parts = result_.parts;
+    std::ranges::stable_partition(parts, [](const electronics::PartResult& p) { return p.overLimit; });
+    parts_->clear();
+    int over = 0;
+    for (const auto& part : parts) {
+        QString limit;
+        switch (part.limitOf) {
+            case electronics::CircuitPart::Limit::Power: limit = WithUnit(part.limit, QStringLiteral("W")); break;
+            case electronics::CircuitPart::Limit::Current: limit = WithUnit(part.limit, QStringLiteral("A")); break;
+            case electronics::CircuitPart::Limit::Voltage: limit = WithUnit(part.limit, QStringLiteral("V")); break;
+            case electronics::CircuitPart::Limit::None: break;
+        }
+        auto* row = new QTreeWidgetItem(
+            parts_, {Text(part.reference), Text(part.description), WithUnit(part.peakVoltage, QStringLiteral("V")),
+                     WithUnit(part.peakCurrent, QStringLiteral("A")), WithUnit(part.averageCurrent, QStringLiteral("A")),
+                     part.averagePower ? WithUnit(*part.averagePower, QStringLiteral("W")) : QString(),
+                     part.overLimit ? tr("Over %1").arg(limit) : limit});
+        if (part.overLimit) {
+            ++over;
+            for (int column = 0; column < parts_->columnCount(); ++column) {
+                row->setForeground(column, QColor(0xd0, 0x30, 0x20));
+            }
+        }
+    }
+    pages_->setTabText(1, over > 0 ? tr("Components (%1 over limit)").arg(over) : tr("Components"));
+    message_->setText(over > 0 ? tr("Done. %n component(s) get more than their limit.", nullptr, over) : tr("Done. No simulated component is over its limit."));
+}
+
+void CircuitDialog::ShowGraph() {
+    std::vector<CircuitGraph::Line> lines;
+    const QSignalBlocker quiet(netList_);
+    for (int i = 0; i < netList_->count(); ++i) {
+        auto* item = netList_->item(i);
+        const auto volts = result_.volts.find(item->text().toStdString());
+        if (item->checkState() == Qt::Checked && volts != result_.volts.end()) {
+            const QColor color = CircuitGraph::LineColor(static_cast<int>(lines.size()));
+            item->setForeground(color);
+            lines.push_back({item->text(), color, &volts->second});
+        } else {
+            item->setData(Qt::ForegroundRole, QVariant());
+        }
+    }
+    graph_->Show(&result_.seconds, std::move(lines));
+}
+
+void CircuitDialog::ShowNotes(const electronics::Circuit& circuit) {
+    QString text = QStringLiteral("<p>") +
+                   tr("The models are typical for each kind of component. They are not the data of its manufacturer, so check important values "
+                      "against the data sheet and a real board.") +
+                   QStringLiteral("</p>");
+    const auto list = [&text](const QString& title, const QStringList& items) {
+        if (!items.isEmpty()) {
+            text += QStringLiteral("<h4>") + title.toHtmlEscaped() + QStringLiteral("</h4><ul>");
+            for (const auto& item : items) {
+                text += QStringLiteral("<li>") + item.toHtmlEscaped() + QStringLiteral("</li>");
+            }
+            text += QStringLiteral("</ul>");
+        }
+    };
+    QStringList items;
+    for (const auto& item : circuit.leftOut) {
+        items << Text(item.reference) + QStringLiteral(": ") + Text(item.reason) + QLatin1Char('.');
+    }
+    list(tr("Not simulated"), items);
+    items.clear();
+    for (const auto& item : circuit.assumptions) {
+        items << Text(item);
+    }
+    list(tr("Assumptions"), items);
+    notes_->setHtml(text);
+    pages_->setTabText(2, circuit.leftOut.empty() ? tr("What is simulated") : tr("What is simulated (%1 left out)").arg(circuit.leftOut.size()));
+}
+
+void CircuitDialog::reject() {
+    if (running_.valid()) {
+        closing_ = true;
+        message_->setText(tr("Closing when the simulation has ended…"));
+        return;
+    }
+    QDialog::reject();
+}
+
+} // namespace spark3d::ui::desktop

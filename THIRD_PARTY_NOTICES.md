@@ -24,6 +24,7 @@ Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.
 
 | Software | License | Source |
 | --- | --- | --- |
+| ngspice (`ngspice`, on Linux `libngspice`), in the program `spark3d-circuit` that comes with SPARK3D | BSD-3-Clause, with parts under LGPL-2.0-or-later and MIT | https://ngspice.sourceforge.io |
 | CalculiX CrunchiX (`ccx`) | GPL-2.0-or-later | https://github.com/Dhondtguido/CalculiX |
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |

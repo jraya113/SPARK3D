@@ -27,6 +27,7 @@ constexpr const char* kMaterial = "material";
 constexpr const char* kAppearance = "appearance";
 constexpr const char* kDrawing = "drawing";
 constexpr const char* kDevice = "device";
+constexpr const char* kCircuit = "circuit";
 
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
@@ -45,7 +46,7 @@ void Choose(QComboBox* choice, const QString& value) {
 
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterialName_ != savedMaterialName_ ||
-           activeAppearanceId_ != savedAppearanceId_ || SketchHasChanges();
+           activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ || SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
@@ -53,6 +54,7 @@ void DesktopWorkspace::MarkSaved() {
     savedDrawingId_ = drawing_.ContentId();
     savedMaterialName_ = activeMaterialName_;
     savedAppearanceId_ = activeAppearanceId_;
+    savedCircuitSetup_ = circuitSetup_;
     UpdateDocumentTitle();
 }
 
@@ -93,6 +95,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     session_.Reset();
     drawing_.Reset(FreshDrawing());
     device_.reset();
+    circuitSetup_.clear();
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
     documentName_ = name.arg(++docCounter_);
@@ -137,6 +140,9 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     }
     if (device_) {
         state.properties[kDevice] = electronics::Serialize(*device_);
+    }
+    if (!circuitSetup_.empty()) {
+        state.properties[kCircuit] = circuitSetup_;
     }
     const auto saved = document::SaveDocument(state, ToPath(file));
     if (!saved) {
@@ -214,6 +220,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         }
     }
     device_ = std::move(device);
+    circuitSetup_ = property(kCircuit).toStdString();
     materialCombo_->setCurrentIndex(0);
     Choose(materialCombo_, property(kMaterial));
     Choose(appearanceCombo_, property(kAppearance));

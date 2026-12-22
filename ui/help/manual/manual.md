@@ -894,6 +894,20 @@ SPARK3D does not follow later changes in KiCad. Open the board again to get them
 
 Lists the connectors with their pins, the components and the connections of the board.
 
+#### Simulate Circuit {#simulateCircuitButton icon=simulate-circuit}
+
+Applies voltages to the board and calculates the voltage of every connection over time.
+
+1. Check the ground and the voltages that are applied from outside. SPARK3D suggests them from names such as `GND` and `+5V`.
+2. Enter the time to simulate. The voltages are switched on at its start.
+3. Click **Simulate**, and check the connections to see in the graph. Point at the graph to read the values.
+
+**Components** shows the voltage, current and power of each component. One that gets more than its limit is red and at the top. The limits come from the size of a resistor, the kind of a diode or transistor, and a voltage in the value of a capacitor, such as `10uF/25V`.
+
+These components are simulated: resistors, capacitors, inductors, diodes, LEDs, Zener diodes, common transistors, linear voltage regulators, common operational amplifiers, potentiometers, batteries and fuses. **What is simulated** names the components that are left out, such as chips without a model, and what SPARK3D had to assume. The models are typical for their kind and not the data of a manufacturer, so check important values against the data sheet.
+
+The ground, the voltages and the time are saved in the document.
+
 ## Drawing tab {#drawings}
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.

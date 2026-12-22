@@ -1,6 +1,9 @@
 find_package(nlohmann_json CONFIG REQUIRED)
 
 add_library(spark3d_electronics STATIC
+    src/circuit.cpp
+    src/circuit_run.cpp
+    src/component_models.cpp
     src/device.cpp
     src/kicad_board.cpp
     src/kicad_cli.cpp
@@ -27,4 +30,28 @@ target_compile_features(spark3d_electronics PUBLIC cxx_std_20)
 if(TARGET spark3d::io)
     target_sources(spark3d_electronics PRIVATE src/kicad_device.cpp)
     target_link_libraries(spark3d_electronics PRIVATE spark3d::io)
+endif()
+
+# The program that simulates circuits. It is separate from the app: see circuit_program.cpp.
+find_path(SPARK3D_NGSPICE_INCLUDE_DIR ngspice/sharedspice.h)
+find_library(SPARK3D_NGSPICE_LIBRARY ngspice)
+if(SPARK3D_NGSPICE_INCLUDE_DIR AND SPARK3D_NGSPICE_LIBRARY)
+    add_executable(spark3d_circuit_program program/circuit_program.cpp)
+    # The app looks for it in its own folder.
+    set_target_properties(spark3d_circuit_program PROPERTIES
+        OUTPUT_NAME "spark3d-circuit"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/ui/shell"
+    )
+    target_include_directories(spark3d_circuit_program SYSTEM PRIVATE "${SPARK3D_NGSPICE_INCLUDE_DIR}")
+    target_link_libraries(spark3d_circuit_program
+        PRIVATE
+            spark3d_compile_options
+            nlohmann_json::nlohmann_json
+            "${SPARK3D_NGSPICE_LIBRARY}"
+    )
+    target_compile_features(spark3d_circuit_program PRIVATE cxx_std_20)
+elseif(SPARK3D_REQUIRE_DEPS AND NOT ANDROID)
+    message(FATAL_ERROR "ngspice was not found (SPARK3D_REQUIRE_DEPS)")
+else()
+    message(STATUS "ngspice was not found: circuits cannot be simulated")
 endif()

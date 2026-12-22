@@ -1,14 +1,14 @@
 #include "spark3d/electronics/kicad_device.hpp"
 
+#include "temporary_folder.hpp"
+
 #include "spark3d/electronics/kicad.hpp"
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
 #include <map>
-#include <random>
 #include <set>
-#include <system_error>
 #include <utility>
 
 namespace spark3d::electronics {
@@ -16,37 +16,6 @@ namespace spark3d::electronics {
 namespace {
 
 namespace fs = std::filesystem;
-
-/// A new, empty folder that is deleted with everything in it.
-class TemporaryFolder {
-public:
-    TemporaryFolder() {
-        std::error_code ec;
-        const fs::path root = fs::temp_directory_path(ec);
-        std::random_device random;
-        for (int attempt = 0; !ec && attempt < 100; ++attempt) {
-            const fs::path candidate = root / ("spark3d_board_" + std::to_string(random()));
-            if (fs::create_directory(candidate, ec)) {
-                path_ = candidate;
-                return;
-            }
-        }
-    }
-    ~TemporaryFolder() {
-        if (!path_.empty()) {
-            std::error_code ec;
-            fs::remove_all(path_, ec);
-        }
-    }
-    TemporaryFolder(const TemporaryFolder&) = delete;
-    TemporaryFolder& operator=(const TemporaryFolder&) = delete;
-
-    /// Empty when the folder could not be created.
-    [[nodiscard]] const fs::path& Path() const { return path_; }
-
-private:
-    fs::path path_;
-};
 
 using ShapesByName = std::map<std::string, std::vector<kernel::Shape>>;
 
@@ -87,7 +56,7 @@ kernel::Result<DeviceModel> ImportKicadDevice(const fs::path& board, const fs::p
     if (!read) {
         return Res::Failure(read.error);
     }
-    const TemporaryFolder folder;
+    const TemporaryFolder folder("spark3d_board_");
     if (folder.Path().empty()) {
         return Res::Failure("No temporary folder could be created");
     }

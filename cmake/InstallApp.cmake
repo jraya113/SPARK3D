@@ -32,6 +32,16 @@ endif()
 
 install(TARGETS spark3d_app RUNTIME DESTINATION "${SPARK3D_APP_DIR}")
 
+# The program that simulates circuits, which the app starts from its own folder.
+set(SPARK3D_CIRCUIT_PROGRAM "")
+if(TARGET spark3d_circuit_program)
+    if(NOT WIN32)
+        set_target_properties(spark3d_circuit_program PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+    endif()
+    install(TARGETS spark3d_circuit_program RUNTIME DESTINATION "${SPARK3D_APP_DIR}")
+    set(SPARK3D_CIRCUIT_PROGRAM "$<TARGET_FILE:spark3d_circuit_program>")
+endif()
+
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" CONTENT
 "[Paths]
 Prefix = @_spark3d_qt_conf_prefix@

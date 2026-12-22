@@ -99,6 +99,7 @@ constexpr Place kPlaces[] = {
     {"importButton", "", nullptr},
     {"openKicadBoardButton", "", nullptr},
     {"deviceContentsButton", "device-contents", "More"},
+    {"simulateCircuitButton", "simulate-circuit", "More"},
     {"exportButton", "", nullptr},
     {"openTemplateButton", "", nullptr},
     {"saveTemplateButton", "", nullptr},

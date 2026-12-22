@@ -5,6 +5,10 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/spacemouse_controller.hpp
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
+    src/circuit_dialog.cpp
+    src/circuit_dialog.hpp
+    src/circuit_graph.cpp
+    src/circuit_graph.hpp
     src/document_commands.cpp
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp

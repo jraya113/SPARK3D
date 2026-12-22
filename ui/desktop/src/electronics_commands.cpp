@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "circuit_dialog.hpp"
 #include "file_path.hpp"
 #include "ribbon_builder.hpp"
 
@@ -8,6 +9,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #endif
 
+#include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QEventLoop>
@@ -61,7 +63,9 @@ void DesktopWorkspace::BuildElectronicsTab() {
 #endif
     auto* device = MakeLargeButton(this, {QStringLiteral("deviceContentsButton"), tr("Device\nContents"), QStringLiteral("device-contents"),
                                           [this]() { OnShowDevice(); }, tr("Lists the connectors, components and connections of the board")});
-    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Device"), {open, device}}}), tr("Electronics"));
+    auto* simulate = MakeLargeButton(this, {QStringLiteral("simulateCircuitButton"), tr("Simulate\nCircuit"), QStringLiteral("simulate-circuit"),
+                                            [this]() { OnSimulateCircuit(); }, tr("Applies voltages to the board and shows what its circuit does")});
+    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Device"), {open, device}}, {tr("Circuit"), {simulate}}}), tr("Electronics"));
 }
 
 void DesktopWorkspace::OnOpenKicadBoard() {
@@ -147,6 +151,31 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportKicadBoa
     static_cast<void>(file);
     return Out::Failure("This build cannot read KiCad boards");
 #endif
+}
+
+void DesktopWorkspace::OnSimulateCircuit() {
+    if (!device_) {
+        Refuse(tr("This document is not an electronic device. Open a KiCad board first."));
+        return;
+    }
+    auto program = circuitProgram_;
+    if (program.empty()) {
+#ifdef Q_OS_WIN
+        constexpr const char* kProgram = "/spark3d-circuit.exe";
+#else
+        constexpr const char* kProgram = "/spark3d-circuit";
+#endif
+        program = ToPath(QCoreApplication::applicationDirPath() + QString::fromLatin1(kProgram));
+    }
+    const auto saved = electronics::ParseCircuitSetup(circuitSetup_);
+    const auto setup = saved ? saved.value : electronics::SuggestSetup(*device_);
+    CircuitDialog dialog(*device_, setup, std::move(program), this);
+    const auto before = electronics::Serialize(dialog.Setup());
+    dialog.exec();
+    if (const auto after = electronics::Serialize(dialog.Setup()); after != before) {
+        circuitSetup_ = after;
+        UpdateDocumentTitle();
+    }
 }
 
 void DesktopWorkspace::OnShowDevice() {

@@ -55,6 +55,15 @@
       "name": "lib3mf",
       "platform": "!android"
     },
+    {
+      "name": "ngspice",
+      "platform": "windows",
+      "default-features": false
+    },
+    {
+      "name": "libngspice",
+      "platform": "linux"
+    },
     "libharu",
     {
       "name": "libdxfrw",

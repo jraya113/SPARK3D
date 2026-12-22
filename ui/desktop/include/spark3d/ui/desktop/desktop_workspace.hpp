@@ -12,6 +12,7 @@
 #include <QString>
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -79,6 +80,8 @@ public:
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard();
     [[nodiscard]] bool IsModified() const;
+    /// The program that simulates circuits, when it is not beside the app.
+    void SetCircuitProgram(std::filesystem::path program) { circuitProgram_ = std::move(program); }
     /// Treats the current content as saved, for example after creating the start document.
     void MarkSaved();
 
@@ -289,6 +292,7 @@ private:
     void OnOpenKicadBoard();
     /// Lists the connectors, components and connections of the board in this document.
     void OnShowDevice();
+    void OnSimulateCircuit();
     /// Adds the parts of a file to this document.
     void OnImport();
     void OnMeshToSolid();
@@ -438,6 +442,9 @@ private:
 
     drawing::DrawingEditor drawing_;
     std::optional<electronics::Device> device_; // The document is an electronic device
+    std::string circuitSetup_; // How that device is simulated, or nothing
+    std::string savedCircuitSetup_;
+    std::filesystem::path circuitProgram_; // Empty: beside the app
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
     std::uint64_t savedDrawingId_ = 0;
