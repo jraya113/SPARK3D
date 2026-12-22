@@ -5,6 +5,7 @@
 
 #include <gp_Ax1.hxx>
 
+#include <atomic>
 #include <chrono>
 #include <optional>
 #include <variant>
@@ -59,12 +60,15 @@ struct Peeled {
 
 class Deadline {
 public:
-    explicit Deadline(double seconds)
-        : end_(std::chrono::steady_clock::now() +
+    explicit Deadline(double seconds, const std::atomic<bool>* cancelled = nullptr)
+        : cancelled_(cancelled),
+          end_(std::chrono::steady_clock::now() +
                std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(seconds))) {}
-    [[nodiscard]] bool Passed() const { return std::chrono::steady_clock::now() > end_; }
+    [[nodiscard]] bool Cancelled() const { return cancelled_ != nullptr && *cancelled_; }
+    [[nodiscard]] bool Passed() const { return Cancelled() || std::chrono::steady_clock::now() > end_; }
 
 private:
+    const std::atomic<bool>* cancelled_;
     std::chrono::steady_clock::time_point end_;
 };
 

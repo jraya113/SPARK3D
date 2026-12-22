@@ -32,7 +32,16 @@ void DesktopWorkspace::BuildManageTab() {
                                       [this]() { OnShowConfigurations(); }, tr("Several versions of the part in one document")})}},
              {tr("Automation"),
               {MakeLargeButton(this, {QStringLiteral("rulesButton"), tr("Rules"), QStringLiteral("rules"),
-                                      [this]() { OnShowRules(); }, tr("Set parameters and switch features by your own rules")})}},
+                                      [this]() { OnShowRules(); }, tr("Set parameters and switch features by your own rules")}),
+#ifdef SPARK3D_HAS_SCRIPTING
+               MakeLargeButton(this, {QStringLiteral("scriptsButton"), tr("Scripts"), QStringLiteral("script"),
+                                      [this]() { OnShowScripts(); }, tr("Build and change the part with your own scripts")}),
+#endif
+#ifdef SPARK3D_HAS_ASSISTANT
+               MakeLargeButton(this, {QStringLiteral("assistantButton"), tr("AI\nAssistant"), QStringLiteral("assistant"),
+                                      [this]() { OnShowAssistant(); }, tr("Let an AI assistant build and rebuild parts with you")}),
+#endif
+              }},
              {tr("Import"),
               {MakeLargeButton(this, {QStringLiteral("importButton"), tr("Import"), QStringLiteral("import-model"),
                                       [this]() { OnImport(); }, tr("Adds the parts of a file to this document")}),

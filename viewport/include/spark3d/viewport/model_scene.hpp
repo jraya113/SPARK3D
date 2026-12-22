@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class vtkActor;
@@ -44,6 +45,12 @@ struct SketchGeometry {
 enum class SceneStyle {
     Backdrop, // The background that the owner of the renderer has set
     Paper,    // A plain light background with a grid on the ground plane
+};
+
+/// A body that is drawn away from its place in the document.
+struct BodyShift {
+    std::string bodyId;
+    kernel::Plane3 motion{}; // Where the origin and the axes of the model go
 };
 
 /// Blends see-through surfaces directly into the picture. VTK's default collects them in textures
@@ -86,6 +93,18 @@ public:
 
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+
+    /// Draws exactly these bodies at another place, until the next call or Sync. Their faces can be
+    /// picked there, but not their edges.
+    void SetBodyShifts(const std::vector<BodyShift>& shifts);
+    /// The same for an exploded view. It stays through Sync, with a line from the place of each body to
+    /// where it is drawn. SetBodyShifts({}) goes back to it. Empty puts the parts together again.
+    void SetExplodedView(const std::vector<BodyShift>& shifts);
+    /// The point of a body under a point given in framebuffer pixels from the bottom left, with the ID
+    /// of the body.
+    [[nodiscard]] std::optional<std::pair<std::string, kernel::Vec3>> BodyPointAt(double x, double y) const;
+    /// The point under the pointer that is as far away as `depth`.
+    [[nodiscard]] kernel::Vec3 PointAtDepthOf(double x, double y, const kernel::Vec3& depth) const;
 
     void SetStyle(SceneStyle style);
     [[nodiscard]] SceneStyle Style() const noexcept;

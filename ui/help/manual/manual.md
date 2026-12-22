@@ -60,6 +60,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | --- | --- |
 | Turn the view | Hold **Shift** and drag with the middle mouse button |
 | Pan | Drag with the middle mouse button |
+| Move a part of an assembly | [Drag it](#drag-parts) with the left mouse button |
 | Zoom | Turn the mouse wheel. The view zooms at the pointer |
 | See everything | Press **Home**, or double-click the middle mouse button |
 | Go to the home view | Press **F6**, or click the house next to the view cube |
@@ -654,6 +655,18 @@ In Tablet mode, double-tap a body. Drag a straight arrow to shift it, or a round
 
 Makes a body larger or smaller around a point.
 
+#### Find Features {#findFeaturesButton model.find_features icon=find-features}
+
+Turns an imported part into features that you can edit.
+
+A STEP, IGES or BREP file holds only the finished shape. This command finds its extrusions, turned bodies, pockets, holes, fillets and chamfers, and builds the part again from them.
+
+1. Open the file and start the command. With several parts, select one first.
+2. A panel shows what was found, and how well the new part matches the original. **Cancel** leaves everything as it was.
+3. Click **OK**. The features take the place of the import in the model browser. Double-click one to change it.
+
+Whatever the command can't explain stays as a fixed shape at the start of the history, with the features that it found on top. The new history is one way to make the part, and may differ from how it was designed. Free-form surfaces stay as they are, and patterns and threads are not recognized. Difficult parts take up to a minute.
+
 ### Work planes, axes and points {#work-features}
 
 Work features are references for other commands. They appear in the model browser and are not drawn in the 3D view.
@@ -832,6 +845,63 @@ note('The plate has ', holes, ' holes');
 - Functions such as `min`, `max`, `round`, `sqrt` and `sin` work as in formulas. Lengths are in millimeters.
 - Rules also run for each row of the [Table of Sizes](#configurationsButton).
 
+#### Scripts {#scriptsButton icon=script}
+
+Builds and changes the part with a script in JavaScript, for work that repeats or follows a calculation.
+
+1. Click **Scripts**. **New** has an empty script and examples, such as a gear.
+2. Write or change the script and click **Run**. **Stop** ends it early.
+3. If something is wrong, the message names the line, and the part stays as it was. Otherwise **Undo** takes the whole script back.
+
+**New > From This Part** writes the present part as a script. It is a good start for a part of your own, and it shows how each feature is written.
+
+```
+model.setParameters({ width: 60, thick: 5 });
+const outline = model.sketch("XY", {
+    kind: "rectangle", center: [0, 0], width: "width", height: 40
+});
+const plate = model.extrude(outline, "thick").body;
+model.hole(plate.face("top"), 6, { at: [10, 0, 5] });
+model.fillet(plate.edges(e => e.kind === "circle"), 0.5);
+print(plate.volume);
+```
+
+| Write | To |
+| --- | --- |
+| `model.box(dx, dy, dz)`, `model.cylinder(radius, height)`, `model.sphere(radius)` | Make a simple body |
+| `model.sketch(place, shapes)` | Draw on `"XY"`, `"XZ"`, `"YZ"`, a flat face or a work plane. Shapes are `rectangle`, `circle`, `line`, `polyline`, `arc`, `slot`, `polygon`, `ellipse`, `spline` and `point` |
+| `model.extrude(sketch, distance)`, `model.revolve(sketch)`, `model.sweep(sketch, path)`, `model.loft(sketches)` | Make a body from sketches. With `{ body: plate, operation: "Cut" }` at the end, it changes that body instead |
+| `model.hole(face, diameter)`, `model.fillet(edges, radius)`, `model.chamfer(edges, distance)`, `model.shell(openFaces, thickness)` | Change a body |
+| `model.add({ type: "Rib", ... })` | Add any other kind of feature. `print(model.featureTypes())` lists all of them |
+| `model.feature("Hole1").set({ diameter: 8 })` | Change a feature. `suppress()` and `remove()` work too |
+| `body.faces()`, `body.edges()`, `body.face("top")`, `body.volume`, `body.size` | Look at a body. Faces and edges have `kind`, `center`, `normal`, `radius`, `area` or `length` |
+| `model.compare(original, rebuilt)` | See where two bodies differ: `match` from 0 to 1, `missing` and `extra` |
+| `model.crossSection(body, { plane: "XY", offset: 5 })` | Get the `area` and the outlines, `edges`, of a cut |
+| `model.parameter("width")`, `model.setParameter("width", 80)` | Read and set parameters. A text is a formula |
+| `model.configurations()`, `model.activate("Large")` | Use the [Table of Sizes](#configurationsButton) |
+
+- Lengths are in millimeters and angles in degrees. A point is `[x, y]` in a sketch and `[x, y, z]` in space.
+- A script can only change the part. It cannot reach files, the network or other programs, so scripts from other people are safe to try.
+- The window keeps the last script. Use **Save As** to keep more than one.
+
+#### AI Assistant {#assistantButton icon=assistant}
+
+Lets an AI program on your computer look at the open part, build features, and rebuild an imported part.
+
+SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude. What that program does with your part, and what it costs, is up to its maker.
+
+1. Click **AI Assistant** and then **Turn On**.
+2. Add the address to your AI program as an MCP server of the type HTTP. In Claude Code, the command is `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
+3. Ask for what you need, such as "Add a 6 mm hole in each corner of the plate".
+
+To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant measures the part, makes a second body beside it, and compares both until they match. The original stays, so check the result against it before you delete it.
+
+- Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
+- With **Only look, change nothing**, the assistant can measure and see the part but not change it.
+- The assistant has to wait while you have a sketch, a command or a window open.
+- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is always off when SPARK3D starts.
+- If another program uses the port, choose another number.
+
 #### Import {#importButton importAction file.import icon=import-model}
 
 Adds the parts of a file from another program to this document. See [Files from other programs](#formats) for the formats.
@@ -922,6 +992,38 @@ Reads the part files again and takes over what has changed since the assembly wa
 
 Opening an assembly always reads the newest parts. When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
 
+#### Open Part {#openPartButton asm.open_part icon=open-part}
+
+Opens the file of the selected part, so that you can change it.
+
+SPARK3D holds one document at a time, so it asks about unsaved changes of the assembly first. Save the part when it is done, and choose **Return**.
+
+#### Return {#returnToAssemblyButton asm.return icon=return-to-assembly}
+
+Goes back to the assembly that the part was opened from. All its copies there show the saved changes.
+
+#### Replace {#replaceComponentButton asm.replace icon=replace-component}
+
+Puts another part in the place of the selected one.
+
+Choose the file of the new part. When the old one is placed several times, SPARK3D asks if all of them are meant. Constraints stay, but one that was on a face or an edge of the old part may not find it on the new one. Then it has a warning sign: double-click it and pick the face again.
+
+#### Rectangular {#assemblyPatternButton icon=pattern-rect}
+
+Repeats a placed part in rows and columns, with the panel of the [pattern for bodies](#rectangularPatternButton).
+
+Each copy is a body of its own and follows the original part. Constraints and joints hold the original, not a copy.
+
+#### Circular {#assemblyCircularButton icon=pattern-circ}
+
+Repeats a placed part around an axis, with the panel of the [pattern for bodies](#circularPatternButton).
+
+#### Mirror {#assemblyMirrorButton icon=mirror}
+
+Adds the opposite hand of a placed part on the other side of a plane.
+
+A left hand made from a right hand is another part to make. The model of the part stays in one file.
+
 #### Content Center {#fastenerButton icon=fastener}
 
 Adds an ISO or ANSI hex bolt, socket head cap screw, hex nut or flat washer.
@@ -930,15 +1032,52 @@ Select a flat face first to place the fastener on it.
 
 #### Constrain {#constrainButton asm.align icon=constrain}
 
-Moves one body so that two flat faces meet (Mate), point the same way (Flush) or stand at an angle (Angle).
+Holds two parts together at their faces, axes or edges, and keeps them so when the parts change.
 
-The dialog lists the faces by name. Choose the face that stays and the face that moves. If you select the face that stays before you open the dialog, it is filled in for you.
+1. Choose the type.
+2. Click a face or an edge of one part, then of the other. A round face or a round edge stands for its axis.
+3. Type a distance or an angle if you need one, and choose **OK**.
+
+| Type | What it does |
+| --- | --- |
+| Mate | Puts two flat faces against each other, or lines up two axes |
+| Flush | Makes two flat faces level, facing the same way |
+| Angle | Keeps an angle between two faces or axes |
+| Tangent | Makes a round face touch another face |
+| Insert | Puts a round edge onto another one, such as a bolt in its hole |
+
+The part that is not grounded moves. Each constraint is a step in the browser: double-click it to change it, or delete it to let go. Point at a part in the browser to see in how many ways it can still move. When a new constraint contradicts the others, SPARK3D says so and leaves it out.
+
+In a document without placed parts, Constrain moves one body once. Choose the face that stays and the face that moves from the lists.
 
 #### Joint {#jointButton asm.joint icon=joint}
 
-Connects two bodies at two flat faces or two round faces: Rigid, Rotational, Slider or Cylindrical.
+Connects two parts so that they can still move, such as a hinge or a slide.
 
-Choose the face that stays and the face that moves, then set how far the body slides or turns.
+Pick a face or an edge of each part, as for [Constrain](#constrainButton).
+
+| Type | How the parts can move |
+| --- | --- |
+| Rigid | Not at all |
+| Rotational | Turn about an axis |
+| Slider | Slide along an axis |
+| Cylindrical | Turn about an axis and slide along it |
+| Planar | Slide and turn on a face |
+| Ball | Turn in every direction about a point |
+
+**Limit the turn** and **Limit the slide** stop the motion at both ends. **Hold it at a position** moves the joint to the values you type and keeps it there.
+
+In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
+
+#### Exploded View {#explodeButton asm.explode icon=explode}
+
+Draws the parts apart, to show how they go together. The model itself does not change.
+
+A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part.
+
+After **OK**, drag a part to move it along the X, Y or Z axis. In Tablet mode, double-tap the part first. Choose **Exploded View** again to put the parts together. The document keeps the spacing and what you moved.
+
+While the parts are apart, you can select their faces, but not their edges.
 
 #### Interference {#interferenceButton icon=interference}
 
@@ -946,7 +1085,18 @@ Lists which bodies overlap or touch.
 
 #### Bill of Materials {#bomButton icon=bill-of-materials}
 
-Lists every body with its volume and mass. The mass depends on the [material](#materialChoice).
+Lists the parts of the document, how many of each there are, and their mass.
+
+- **Structured** shows each assembly with its parts below it. The quantity is the number in one assembly.
+- **Parts only** leaves the assemblies out and counts every single part.
+
+Placed parts from the same file share a line, and an opposite hand has its own. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
+
+The [parts list](#partsListButton) of a drawing shows the first level of this list, and its balloons have the same numbers.
+
+### Drag parts {#drag-parts}
+
+With no command open, drag a placed part with the left mouse button. It moves as far as its constraints, joints and limits allow, and takes connected parts along. A grounded part stays where it is. The whole drag is one step for **Undo**.
 
 ## Sheet Metal tab {#sheet-metal}
 
@@ -1350,6 +1500,7 @@ Tablet mode is a layout for a touchscreen or pen. The model fills the screen, an
 | Select a face or edge | Tap it |
 | Select a whole body | Double-tap it, or tap it in **Items** |
 | Turn the view | Drag with one finger |
+| Move a part of an assembly | Double-tap it, then drag it with one finger |
 | Pan or zoom | Drag or pinch with two fingers |
 | See everything, or go to the home view | Tap **Fit** or **Home** |
 | Undo or redo | Swipe left or right with three fingers, or tap **Undo** or **Redo** |

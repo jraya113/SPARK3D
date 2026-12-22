@@ -1,0 +1,38 @@
+#pragma once
+
+#include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/simulation/results.hpp"
+#include "spark3d/simulation/study.hpp"
+
+#include <atomic>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <string>
+
+namespace spark3d::simulation {
+
+enum class RunStage { Meshing, Solving, Reading };
+
+/// Everything a run needs, copied out of the document, so that it can go on in another thread.
+struct RunRequest {
+    Study study;
+    kernel::Shape shape;
+    std::map<std::string, int> faceIndices;  // By face ID
+    std::filesystem::path solver;            // Empty looks for CalculiX beside the application and on PATH
+    std::function<void(RunStage)> onStage;   // Called from the thread of the run
+    std::atomic<bool>* cancel = nullptr;
+};
+
+/// True when CalculiX is installed where SPARK3D looks for it.
+[[nodiscard]] bool SolverIsInstalled();
+
+/// The element size that a study with elementSize 0 uses, in mm.
+[[nodiscard]] double AutomaticElementSize(const kernel::Shape& shape);
+
+/// Divides the body into elements, solves the study with CalculiX and reads the results.
+/// Takes seconds to minutes. A cancelled run fails with an empty error. Meshing cannot be
+/// interrupted, so cancelling takes effect after it.
+[[nodiscard]] kernel::Result<StudyResult> RunStudy(const RunRequest& request);
+
+} // namespace spark3d::simulation

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
@@ -30,6 +31,7 @@ class QFrame;
 class QKeyEvent;
 class QLabel;
 class QLineEdit;
+class QDialog;
 class QListWidget;
 class QMenu;
 class QTimer;
@@ -50,6 +52,7 @@ class HelpPopup;
 
 namespace spark3d::ui::desktop {
 
+class AssistantConnection;
 class DrawingCanvas;
 class ViewCubeWidget;
 class MarkingMenuWidget;
@@ -290,13 +293,36 @@ private:
     void OnRib();
     void OnPlaceComponent();
     void OnUpdateComponents();
+    void OnReplaceComponent();
+    /// The part in this file, or null after a message when it cannot be used here.
+    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadPart(const std::string& file);
+    void OnOpenPart();
+    void OnExplodedView();
+    /// Draws the parts apart, or together when the exploded view is off.
+    void ShowExploded();
+    void LeaveExplodedView();
+    void DragExploded(const kernel::Vec3& target);
+    void OnReturnToAssembly();
+    /// The component that is selected in the browser or the 3D view, also by one of its copies.
+    [[nodiscard]] std::optional<document::FeatureNode> SelectedComponent() const;
     /// Why parts of this assembly are not shown, for example because their file is gone.
     [[nodiscard]] QStringList MissingComponents() const;
     void OnPlaceFastener();
     void OnConstrain();
     void OnJoint();
+    [[nodiscard]] bool HasComponents() const;
+    /// Asks for a constraint or a joint between placed parts.
+    void HoldParts(document::ConstraintKind kind);
+    void StartBodyDrag(const std::string& bodyId, const kernel::Vec3& grabbed);
+    void DragBodyTo(const kernel::Vec3& target);
+    void FinishBodyDrag();
+    /// Puts the values that a joint has now into its free motions.
+    void ShowPosition(document::FeatureNode& joint) const;
     void OnAnalyzeInterference();
     void OnShowBom();
+    [[nodiscard]] std::vector<document::BomLine> PartLines() const;
+    [[nodiscard]] static QString PartNumberOf(const document::BomLine& line);
+    [[nodiscard]] static QString PartNameOf(const document::BomLine& line);
     void OnShowFlatPattern();
     /// Unfolds the selected sheet metal part. Shows the reason when that is not possible.
     std::optional<sheetmetal::FlatPattern> FlatPatternOfSelection();
@@ -343,6 +369,7 @@ private:
     void SelectRibbonTabByName(const QString& tabTitle);
     void OnDeleteFaceHeal();
     void OnEditFeature();
+    void OnFindFeatures();
     void OnMeasure();
     void OnSectionView();
     void OnValidate();
@@ -354,6 +381,16 @@ private:
     void ActivateConfiguration(const QString& name);
     /// The rules that keep parameters and features in line with each other.
     void OnShowRules();
+#ifdef SPARK3D_HAS_SCRIPTING
+    /// Writes and runs scripts that build and change the part.
+    void OnShowScripts();
+#endif
+#ifdef SPARK3D_HAS_ASSISTANT
+    /// Lets AI assistants on this computer work on the document.
+    void OnShowAssistant();
+    /// Why nobody else may change the document right now, or an empty text.
+    [[nodiscard]] QString BusyReason() const;
+#endif
     /// Asks for a spreadsheet that sets the parameters from now on.
     void OnLinkSheet();
     void OnUnlinkSheet();
@@ -465,6 +502,25 @@ private:
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
+    std::shared_ptr<document::ComponentDrag> drag_; // While the mouse drags a part
+    std::vector<document::ComponentPlace> dragged_;
+    /// The exploded view. A document keeps it, but opens with its parts together.
+    struct ExplodedView {
+        bool on = false;
+        double spacing = 100.0;                     // In percent of the usual gap
+        std::map<std::string, kernel::Vec3> moved;  // By hand, from where the spacing puts a body
+        [[nodiscard]] QString ToText() const;       // Empty when nothing was changed
+        static ExplodedView FromText(const QString& text);
+    };
+    ExplodedView exploded_;
+    QString savedExploded_;
+    struct ExplodedDrag {
+        std::string bodyId;
+        kernel::Vec3 grabbed{};
+        kernel::Vec3 before{}; // What was in ExplodedView::moved
+    };
+    std::optional<ExplodedDrag> explodedDrag_;
+    QStringList returnTo_;   // The assemblies that a part was opened from, the outer one first
     std::string placeAgain_; // The part file that "+" in the panel places next
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_;                 // Picked last
@@ -541,6 +597,10 @@ private:
     QTimer* errorTimer_ = nullptr;
     QLabel* bodyCountLabel_ = nullptr;
     QLabel* dofStatusLabel_ = nullptr;
+#ifdef SPARK3D_HAS_ASSISTANT
+    AssistantConnection* assistant_ = nullptr; // Created with its window
+    QDialog* assistantWindow_ = nullptr;
+#endif
     bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;
 };

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/assembly/constraint_types.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
@@ -70,6 +71,10 @@ enum class FeatureType {
     Coil,
     Emboss,
     Component, // Another document, placed in this one
+    /// Holds a face or edge of one component, `targetFaceId` on targetBodyId, to one of another
+    /// component or body, `toolFaceId` on toolBodyId. Both may name an edge. The document moves the
+    /// components so that all constraints hold together.
+    Constraint,
     SheetMetalContour,
     SheetMetalFold,
     SheetMetalRip,
@@ -86,6 +91,7 @@ enum class StandardPlane {
     Free, // Sketches only: FeatureNode::plane says where it lies
 };
 enum class StandardAxis { X, Y, Z };
+using ConstraintKind = assembly::ConstraintKind; // Of a Constraint. The next two are for bodies of one document
 enum class MateKind { Mate, Flush, Angle };
 enum class JointKind { Rigid, Rotational, Slider, Cylindrical };
 enum class ThreadStandard { IsoMetric, AnsiUnified };

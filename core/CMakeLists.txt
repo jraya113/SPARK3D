@@ -8,11 +8,13 @@ if(ANDROID)
 endif()
 
 add_subdirectory(process)
+add_subdirectory(rocketry)
 add_subdirectory(kernel)
 add_subdirectory(document)
 add_subdirectory(drawing)
 add_subdirectory(assembly)
 add_subdirectory(sheetmetal)
+add_subdirectory(aircraft)
 
 if(SPARK3D_ENABLE_LOCAL_SOLVERS)
     add_subdirectory(solvers)
@@ -24,10 +26,17 @@ if(TARGET spark3d_libslvs_imported)
     add_subdirectory(recognition)
 endif()
 
+# Optional flight simulation when JSBSim is available.
+if(JSBSim_FOUND)
+    add_subdirectory(flight)
+endif()
+
 # Optional Gmsh meshing bridge when gmsh is available.
 if(gmsh_FOUND)
     add_subdirectory(meshing)
 endif()
+
+add_subdirectory(simulation)
 
 # Optional I/O pipeline when lib3mf, unofficial-libharu, and nlohmann_json are available.
 if(lib3mf_FOUND AND unofficial-libharu_FOUND AND nlohmann_json_FOUND)
