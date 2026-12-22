@@ -8,7 +8,6 @@ if(ANDROID)
 endif()
 
 add_subdirectory(process)
-add_subdirectory(rocketry)
 add_subdirectory(kernel)
 add_subdirectory(document)
 add_subdirectory(drawing)
