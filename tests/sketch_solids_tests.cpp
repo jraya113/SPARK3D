@@ -265,4 +265,92 @@ TEST_F(SketchSolidsTest, NewFeaturesSurviveSaving) {
     EXPECT_NEAR(other.GetBodyVolume(BodyOf(id)).value, 7000, 1.0e-2);
 }
 
+TEST_F(SketchSolidsTest, CoilWindsAroundAnAxis) {
+    FeatureNode f = From(FeatureType::Coil, Sketch(Drawing().Circle({10, 0}, 1)));
+    f.parameters = {{param::kPitch, 4}, {param::kTurns, 5}, {param::kAxisLine, kSketchAxisV}};
+    const auto id = Add(f);
+    EXPECT_NEAR(Volume(BodyOf(id)), kPi * std::hypot(20 * kPi, 4) * 5, 3);
+    const auto box = session.GetBodyBoundingBox(BodyOf(id)).value;
+    EXPECT_NEAR(box.max.y - box.min.y, 22, 0.05);
+    ASSERT_TRUE(session.SetParameter(id, param::kLeftHanded, 1).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kTaperDeg, 10).ok);
+    EXPECT_FALSE(session.SetParameter(id, param::kTaperDeg, 0).ok && session.SetParameter(id, param::kPitch, 1.5).ok);
+    f.referenceFeatureId = Sketch(Drawing().Circle({0, 0}, 1));
+    Fails(f);
+}
+
+TEST_F(SketchSolidsTest, ThreadsCanBeModeled) {
+    const auto body = Box(40, 40, 10);
+    FeatureNode hole = From(FeatureType::Hole, Sketch(Drawing().Mark({20, 20}), StandardPlane::XY, 10), body);
+    hole.parameters = {{param::kDiameter, 6.8}, {param::kThroughAll, 1}};
+    Add(hole);
+    const double before = Volume(body);
+    FeatureNode thread = From(FeatureType::Thread, {}, body);
+    thread.targetFaceId = FaceWhere(body, [](const auto& f) { return f.surfaceType == kernel::FaceSurfaceType::Cylinder; });
+    thread.parameters = {{param::kPitch, 1.25}, {param::kLength, 8}};
+    const auto id = Add(thread);
+    EXPECT_EQ(Volume(body), before);
+    ASSERT_TRUE(session.SetParameter(id, param::kModeled, 1).ok);
+    EXPECT_NEAR(before - Volume(body), 0.6766 * 0.703 * (3.4 + 0.27) * 2 * kPi * 8 / 1.25, 3);
+}
+
+TEST_F(SketchSolidsTest, EmbossFollowsFlatAndRoundFaces) {
+    const auto body = Box(40, 40, 10);
+    const auto top = Sketch(Drawing().Rect({10, 10}, {20, 20}), StandardPlane::XY, 10);
+    FeatureNode f = From(FeatureType::Emboss, top, body);
+    f.targetFaceId = FaceWhere(body, [](const auto& face) { return face.normal.z > 0.9; });
+    f.parameters = {{param::kDepth, 2}};
+    const auto id = Add(f);
+    EXPECT_NEAR(Volume(body), 16200, 1e-6);
+    ASSERT_TRUE(session.SetParameter(id, param::kEngrave, 1).ok);
+    EXPECT_NEAR(Volume(body), 15800, 1e-6);
+
+    FeatureNode shaft;
+    shaft.type = FeatureType::Cylinder;
+    shaft.origin = {100, 0, 0};
+    shaft.parameters = {{"radius", 10}, {"height", 30}};
+    const auto rod = BodyOf(Add(shaft));
+    // Seen along Y, from outside the rod, so that the front and the back both lie in line.
+    const Vec2 a = On(StandardPlane::XZ, {97, 0, 10});
+    const Vec2 b = On(StandardPlane::XZ, {103, 0, 20});
+    for (const double offset : {0.0, 20.0, -20.0}) {
+        FeatureNode g = From(FeatureType::Emboss, Sketch(Drawing().Rect(a, b), StandardPlane::XZ, offset), rod);
+        g.targetFaceId = FaceWhere(rod, [](const auto& face) { return face.surfaceType == kernel::FaceSurfaceType::Cylinder; });
+        g.parameters = {{param::kDepth, 1}};
+        // The area between two arcs over a strip 6 wide.
+        const auto under = [](double r) { return 3 * std::sqrt(r * r - 9) + r * r * std::asin(3 / r); };
+        const auto raised = Add(g);
+        EXPECT_NEAR(Volume(rod) - 3000 * kPi, 10 * (under(11) - under(10)), 1e-3) << offset;
+        EXPECT_NEAR(session.GetBodyBoundingBox(rod).value.max.y, offset < 0 ? 10 : 11, 0.01) << offset;
+        ASSERT_TRUE(session.RemoveFeature(raised).ok);
+    }
+}
+
+TEST_F(SketchSolidsTest, TextIsSavedWithItsOutlines) {
+    Drawing drawing;
+    SketchData data = drawing.Data();
+    data.points.push_back({1, {5, 5}});
+    SketchText text{2, 1, "I", "Test", 10, 90, {}};
+    const std::vector<Vec2> p{{0, 0}, {2, 0}, {2, 10}, {0, 10}};
+    for (std::size_t i = 0; i < 4; ++i) {
+        text.outlines.push_back({kernel::SketchCurveKind::Line, {p[i], p[(i + 1) % 4]}, 0.0});
+    }
+    data.texts.push_back(text);
+    data.nextId = 3;
+    FeatureNode sketch;
+    sketch.type = FeatureType::Sketch;
+    sketch.sketch = std::make_shared<const SketchData>(data);
+    FeatureNode f = Extrude(Add(sketch), ExtrudeExtent::Distance);
+    const auto body = BodyOf(Add(f));
+    EXPECT_NEAR(Volume(body), 200, 1e-6);
+    EXPECT_NEAR(session.GetBodyBoundingBox(body).value.min.x, -5, 1e-5);
+    const auto saved = SerializeDocument(session.ExportState());
+    ASSERT_TRUE(saved) << saved.error;
+    const auto state = ParseDocument(saved.value);
+    ASSERT_TRUE(state) << state.error;
+    DocumentSession other;
+    ASSERT_TRUE(other.LoadState(state.value).ok);
+    EXPECT_NEAR(other.GetBodyVolume(body).value, 200, 1e-6);
+}
+
 } // namespace

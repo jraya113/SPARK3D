@@ -64,6 +64,10 @@ inline constexpr char kSpacing[] = "spacing";     // 0 spreads copies over the w
 inline constexpr char kKeep[] = "keep";           // A KeepSide
 inline constexpr char kKeepTools[] = "keepTools"; // 1 keeps the bodies that were combined
 inline constexpr char kFactor[] = "factor";
+inline constexpr char kTurns[] = "turns";
+inline constexpr char kLeftHanded[] = "leftHanded";
+inline constexpr char kModeled[] = "modeled"; // 1 cuts a thread into the body, 0 only notes it
+inline constexpr char kEngrave[] = "engrave"; // 1 sinks a profile into the face, 0 raises it
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
 } // namespace param
 

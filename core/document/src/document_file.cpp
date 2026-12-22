@@ -83,6 +83,8 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::ScaleBody, "ScaleBody"},
     NamedValue{FeatureType::PatternSketch, "PatternSketch"},
     NamedValue{FeatureType::PatternPath, "PatternPath"},
+    NamedValue{FeatureType::Coil, "Coil"},
+    NamedValue{FeatureType::Emboss, "Emboss"},
 };
 
 constexpr std::array kBooleanOps{
@@ -96,6 +98,7 @@ constexpr std::array kCurveKinds{
     NamedValue{kernel::SketchCurveKind::Circle, "Circle"},
     NamedValue{kernel::SketchCurveKind::Arc, "Arc"},
     NamedValue{kernel::SketchCurveKind::Spline, "Spline"},
+    NamedValue{kernel::SketchCurveKind::Ellipse, "Ellipse"},
 };
 
 constexpr std::array kConstraintKinds{
@@ -181,6 +184,23 @@ json ToJson(const SketchData& sketch) {
             j["constraints"].back()["formula"] = c.formula;
         }
     }
+    for (const auto& t : sketch.texts) {
+        json outlines = json::array();
+        for (const auto& c : t.outlines) {
+            json points = json::array();
+            for (const auto& p : c.points) {
+                points.push_back(json::array({Finite(p.u), Finite(p.v)}));
+            }
+            outlines.push_back({{"kind", NameOf(kCurveKinds, c.kind)}, {"points", points}});
+        }
+        j["texts"].push_back({{"id", t.id},
+                              {"anchor", t.anchor},
+                              {"text", t.text},
+                              {"font", t.font},
+                              {"height", Finite(t.height)},
+                              {"angle", Finite(t.angleDegrees)},
+                              {"outlines", outlines}});
+    }
     return j;
 }
 
@@ -204,6 +224,20 @@ SketchData SketchFrom(const json& j) {
                                       c.at("points").get<std::vector<int>>(),
                                       c.at("curves").get<std::vector<int>>(), c.at("value").get<double>(),
                                       c.at("flipped").get<bool>(), c.value("formula", std::string())});
+    }
+    for (const auto& t : j.value("texts", json::array())) {
+        SketchText text{t.at("id").get<int>(), t.at("anchor").get<int>(), t.at("text").get<std::string>(),
+                        t.at("font").get<std::string>(), t.at("height").get<double>(),
+                        t.at("angle").get<double>(), {}};
+        for (const auto& c : t.at("outlines")) {
+            kernel::ProfileCurve curve;
+            curve.kind = ValueOf(kCurveKinds, c.at("kind").get<std::string>());
+            for (const auto& p : c.at("points")) {
+                curve.points.push_back({p.at(0).get<double>(), p.at(1).get<double>()});
+            }
+            text.outlines.push_back(std::move(curve));
+        }
+        sketch.texts.push_back(std::move(text));
     }
     return sketch;
 }

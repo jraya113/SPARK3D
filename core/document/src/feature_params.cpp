@@ -76,7 +76,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::Thread: {
-        static const Names kNames{param::kStandard, param::kPitch, param::kLength};
+        static const Names kNames{param::kStandard, param::kPitch, param::kLength,
+                                  param::kModeled, param::kLeftHanded, param::kFlipped};
         return kNames;
     }
     case FeatureType::Rib: {
@@ -199,6 +200,15 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kCount, param::kSpacing, param::kParallel};
         return kNames;
     }
+    case FeatureType::Coil: {
+        static const Names kNames{param::kPitch, param::kTurns, param::kTaperDeg, param::kLeftHanded,
+                                  param::kAxisLine};
+        return kNames;
+    }
+    case FeatureType::Emboss: {
+        static const Names kNames{param::kDepth, param::kEngrave};
+        return kNames;
+    }
     case FeatureType::PatternSketch:
     case FeatureType::BoundaryPatch:
     case FeatureType::TrimSurface:
@@ -244,6 +254,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::ScaleBody:
     case FeatureType::PatternSketch:
     case FeatureType::PatternPath:
+    case FeatureType::Emboss:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -276,6 +287,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::RevolveSketch:
     case FeatureType::SweepSketch:
     case FeatureType::LoftSketch:
+    case FeatureType::Coil:
         return BodyEffect::Creates;
     }
     return BodyEffect::Creates;

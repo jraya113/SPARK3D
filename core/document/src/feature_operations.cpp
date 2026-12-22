@@ -3,6 +3,7 @@
 #include "spark3d/assembly/assembly_engine.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
+#include "spark3d/kernel/helical_features.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/sketch_profile.hpp"
@@ -323,7 +324,21 @@ Outcome Thread(const FeatureNode& f, const FeatureContext& context) {
     if (length <= 0.0 || length > cylinder.value.length + kTolerance) {
         return Fail("The thread is longer than the face");
     }
-    return Outcome::Success({}); // A thread is a note on the face. It does not change the solid.
+    if (GetInt(f, param::kModeled, 0) == 0) {
+        return Outcome::Success({}); // Only a note on the face. The solid stays as it is.
+    }
+    kernel::ThreadCut cut;
+    cut.faceIndex = target.face->currentIndex;
+    cut.pitch = pitch;
+    cut.length = length;
+    cut.fromFarEnd = GetInt(f, param::kFlipped, 0) != 0;
+    cut.leftHanded = GetInt(f, param::kLeftHanded, 0) != 0;
+    kernel::TopologyHistory history;
+    Shape groove;
+    const auto threaded = kernel::CutThread(*target.body.shape, cut, &history, &groove);
+    auto outcome = Done(threaded, std::move(history));
+    outcome.value.steps = {{kernel::BooleanOp::Cut, groove}};
+    return outcome;
 }
 
 Outcome Rib(const FeatureNode& f, const FeatureContext& context) {
@@ -872,32 +887,71 @@ Outcome RibSketch(const FeatureNode& f, const FeatureContext& context) {
     return Combine(join, context, kernel::MakeRibFromCurves(*body.shape, rib));
 }
 
-Outcome RevolveSketch(const FeatureNode& f, const FeatureContext& context) {
+/// The axis that the "axisLine" parameter names.
+kernel::Result<Axis3> SketchAxis(const FeatureNode& f, const FeatureNode& sketch) {
+    using Out = kernel::Result<Axis3>;
+    const Plane3& plane = sketch.plane;
+    const int lineId = GetInt(f, param::kAxisLine, kSketchAxisV);
+    if (lineId == kSketchAxisU) {
+        return Out::Success({plane.origin, plane.xDir});
+    }
+    if (lineId == kSketchAxisV) {
+        return Out::Success({plane.origin, Cross(plane.normal, plane.xDir)});
+    }
+    const auto* line = FindCurve(*sketch.sketch, lineId);
+    if (!line || line->kind != kernel::SketchCurveKind::Line) {
+        return Out::Failure("The sketch no longer has the line that was the axis");
+    }
+    const auto ends = GeometryOf(*sketch.sketch, *line).points;
+    return Out::Success({InSpace(plane, ends[0]), InSpace(plane, ends[1]) - InSpace(plane, ends[0])});
+}
+
+/// Turns or winds the profile of a sketch around an axis of the same sketch.
+Outcome TurnSketch(const FeatureNode& f, const FeatureContext& context) {
     const auto* sketch = SketchOf(f, context);
     if (!sketch) {
-        return Fail("Sketch not found: '" + f.referenceFeatureId + "'");
+        return Fail(SketchMissing(f.referenceFeatureId));
     }
-    const Plane3& plane = sketch->plane;
-    const Vec3 vDir = Cross(plane.normal, plane.xDir);
-    Axis3 axis{plane.origin, plane.xDir};
-    const int lineId = GetInt(f, param::kAxisLine, kSketchAxisV);
-    if (lineId == kSketchAxisV) {
-        axis.direction = vDir;
-    } else if (lineId != kSketchAxisU) {
-        const auto* line = FindCurve(*sketch->sketch, lineId);
-        if (!line || line->kind != kernel::SketchCurveKind::Line) {
-            return Fail("The sketch no longer has the line that was the axis");
-        }
-        const auto ends = GeometryOf(*sketch->sketch, *line).points;
-        const auto inSpace = [&](const kernel::Vec2& p) {
-            return plane.origin + plane.xDir * p.u + vDir * p.v;
-        };
-        axis = {inSpace(ends[0]), inSpace(ends[1]) - inSpace(ends[0])};
+    const auto axis = SketchAxis(f, *sketch);
+    if (!axis) {
+        return Fail(axis.error);
     }
-    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), plane);
-    return profile ? Combine(f, context,
-                             kernel::RevolveFaces(profile.value, axis, Get(f, param::kAngleDeg, 360.0)))
-                   : Fail(profile.error);
+    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
+    if (!profile) {
+        return Fail(profile.error);
+    }
+    if (f.type == FeatureType::RevolveSketch) {
+        return Combine(f, context,
+                       kernel::RevolveFaces(profile.value, axis.value, Get(f, param::kAngleDeg, 360.0)));
+    }
+    kernel::HelixSpec helix;
+    helix.axis = axis.value;
+    helix.pitch = Get(f, param::kPitch, 5.0);
+    helix.turns = Get(f, param::kTurns, 5.0);
+    helix.taperDegrees = Get(f, param::kTaperDeg, 0.0);
+    helix.leftHanded = GetInt(f, param::kLeftHanded, 0) != 0;
+    return Combine(f, context, kernel::SweepHelix(profile.value, helix));
+}
+
+Outcome Emboss(const FeatureNode& f, const FeatureContext& context) {
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(SketchMissing(f.referenceFeatureId));
+    }
+    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, false);
+    if (!target.face) {
+        return Fail(target.error);
+    }
+    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
+    if (!profile) {
+        return Fail(profile.error);
+    }
+    const bool engrave = GetInt(f, param::kEngrave, 0) != 0;
+    FeatureNode change = f;
+    change.booleanOp = engrave ? kernel::BooleanOp::Cut : kernel::BooleanOp::Fuse;
+    return Combine(change, context,
+                   kernel::MakeEmboss(profile.value, *target.body.shape, target.face->currentIndex,
+                                      Get(f, param::kDepth, 1.0), engrave));
 }
 
 // --- Bodies ---
@@ -1462,7 +1516,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::ImportedBody: return Imported(f);
     case FeatureType::Sketch: return PlaceSketch(f, context);
     case FeatureType::ExtrudeSketch: return ExtrudeSketch(f, context);
-    case FeatureType::RevolveSketch: return RevolveSketch(f, context);
+    case FeatureType::RevolveSketch: return TurnSketch(f, context);
     case FeatureType::SweepSketch: return SweepSketch(f, context);
     case FeatureType::LoftSketch: return LoftSketch(f, context);
     case FeatureType::RibSketch: return RibSketch(f, context);
@@ -1472,6 +1526,8 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::ScaleBody: return ScaleBody(f, context);
     case FeatureType::PatternSketch: return PatternSketch(f, context);
     case FeatureType::PatternPath: return PatternPath(f, context);
+    case FeatureType::Coil: return TurnSketch(f, context);
+    case FeatureType::Emboss: return Emboss(f, context);
     default: return Fail("Not a shape operation");
     }
 }

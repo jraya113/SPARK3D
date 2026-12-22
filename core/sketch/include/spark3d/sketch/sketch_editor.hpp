@@ -58,6 +58,24 @@ public:
     int AddArc(int center, int start, int end, bool construction = false);
     int AddSpline(const std::vector<int>& through, bool construction = false);
 
+    /// `along` is the end of one half axis, and `other` the length of the other one.
+    int AddEllipse(int center, int along, double other, bool construction = false);
+
+    // --- Shapes made of several curves, with the constraints that keep their form ---
+    EditError AddPolygon(const kernel::Vec2& center, const kernel::Vec2& corner, int sides);
+    /// A straight slot around the line from `a` to `b`, with round ends.
+    EditError AddSlot(const kernel::Vec2& a, const kernel::Vec2& b, double radius);
+    EditError AddArcThrough(const kernel::Vec2& start, const kernel::Vec2& middle, const kernel::Vec2& end);
+    /// Rounds the corner where exactly two lines meet.
+    EditError FilletCorner(int point, double radius);
+    /// Cuts the same length off both lines of a corner.
+    EditError ChamferCorner(int point, double distance);
+
+    /// Adds a text, or replaces the one with the same ID and keeps its anchor. The anchor of a new
+    /// one is a point that must exist.
+    EditError SetText(document::SketchText text);
+    EditError RemoveText(int id);
+
     /// Adds an edge of the model, or moves the copy that is already there to where the edge is now.
     EditError Project(const ProjectedEdge2D& edge);
 
@@ -110,6 +128,14 @@ private:
     document::SketchPoint& PointRef(int id);
     document::SketchCurve& CurveRef(int id);
     int AddCurve(document::SketchCurve curve);
+    struct Corner {
+        int lines[2] = {0, 0};
+        kernel::Vec2 away[2]{}; // Unit vectors along the lines, away from the corner
+        double lengths[2] = {0.0, 0.0};
+    };
+    EditError FindCorner(int point, Corner& corner) const;
+    /// Ends both lines `back` before their corner, and returns the two new points.
+    EditError CutCorner(int point, const Corner& corner, double back, int (&ends)[2]);
     [[nodiscard]] kernel::ProfileCurve Geometry(int curve) const;
     [[nodiscard]] bool IsUsed(int point) const;
     [[nodiscard]] std::vector<int> CurvesAt(int point) const;

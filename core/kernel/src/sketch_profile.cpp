@@ -18,6 +18,7 @@
 #include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Circle.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom2d_Ellipse.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom2d_TrimmedCurve.hxx>
 #include <ElSLib.hxx>
@@ -41,6 +42,7 @@
 #include <gp_Ax3.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Dir2d.hxx>
+#include <gp_Elips2d.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
@@ -100,6 +102,18 @@ Handle(Geom2d_Curve) ToGeometry(const ProfileCurve& c) {
         const Handle(Geom2d_Circle) circle =
             new Geom2d_Circle(gp_Ax22d(ToPoint(p[0]), gp_Dir2d(1.0, 0.0)), radius);
         return new Geom2d_TrimmedCurve(circle, start, end);
+    }
+    case SketchCurveKind::Ellipse: {
+        const double other = Distance(p[0], p[1]);
+        if (other < kMinSize || c.radius < kMinSize) {
+            return {};
+        }
+        const gp_Dir2d along(p[1].u - p[0].u, p[1].v - p[0].v);
+        const gp_Dir2d across(-along.Y(), along.X());
+        // OCCT wants the longer half axis first.
+        return new Geom2d_Ellipse(other >= c.radius
+                                      ? gp_Elips2d(gp_Ax22d(ToPoint(p[0]), along, across), other, c.radius)
+                                      : gp_Elips2d(gp_Ax22d(ToPoint(p[0]), across, along.Reversed()), c.radius, other));
     }
     case SketchCurveKind::Spline: {
         std::vector<Vec2> distinct;

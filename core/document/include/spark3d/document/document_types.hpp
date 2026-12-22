@@ -67,6 +67,8 @@ enum class FeatureType {
     ScaleBody,
     PatternSketch,
     PatternPath,
+    Coil,
+    Emboss,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
