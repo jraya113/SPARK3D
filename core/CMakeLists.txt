@@ -44,3 +44,8 @@ if(lib3mf_FOUND AND unofficial-libharu_FOUND AND nlohmann_json_FOUND)
     add_subdirectory(io)
     add_subdirectory(presentation)
 endif()
+
+# After io, which it uses when it is there.
+if(nlohmann_json_FOUND)
+    add_subdirectory(electronics)
+endif()

@@ -82,8 +82,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Coil, "Turns a sketch around an axis as a spring", "sketch body operation"},
     TypeText{FeatureType::Emboss, "Raises a sketch from a face or sinks it in", "sketch body face"},
     TypeText{FeatureType::Component, "A part from its own file, placed in an assembly. It cannot be added here", ""},
+    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free", "body face toolBody toolFace"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Component) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Constraint) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -114,6 +115,8 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         switch (type) {
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
+        case FeatureType::Constraint:
+            return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball"};
         case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
         default: break;
@@ -123,7 +126,8 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 9> kSwitches{param::kGrounded, param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
+    constexpr std::array<std::string_view, 12> kSwitches{param::kGrounded, param::kDriven, param::kSlideLimited, param::kTurnLimited,
+                                                        param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }

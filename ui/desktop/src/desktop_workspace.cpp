@@ -113,6 +113,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildManageTab();
     BuildViewTab();
     BuildSimulateTab();
+    BuildElectronicsTab();
     BuildDrawingTab();
     BuildPresentationTab();
     ribbon_->setCurrentIndex(0);
