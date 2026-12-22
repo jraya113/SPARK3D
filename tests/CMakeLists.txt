@@ -199,6 +199,7 @@ if(TARGET spark3d::ui_desktop)
     )
     gtest_discover_tests(spark3d_spacemouse_tests)
 
+    find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
         desktop_workspace_tests.cpp
     )
@@ -208,6 +209,7 @@ if(TARGET spark3d::ui_desktop)
             spark3d::ui_desktop
             spark3d::document
             GTest::gtest
+            Qt6::Test
     )
     gtest_discover_tests(spark3d_desktop_workspace_tests)
 endif()

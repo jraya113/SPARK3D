@@ -94,7 +94,9 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     BuildStatusBarAndDocumentTabs();
     BuildModelBrowser();
     BuildPropertyPanel();
+    BuildShortcuts();
     ApplyInventorStyle();
+    MarkSaved();
 }
 
 void DesktopWorkspace::BuildRibbon() {
@@ -140,7 +142,6 @@ void DesktopWorkspace::BuildStatusBarAndDocumentTabs() {
     auto* tabHome = new QToolButton(docTabs);
     tabHome->setText(tr("Home"));
     activeDocTab_ = new QToolButton(docTabs);
-    activeDocTab_->setText(tr("Part1.ipt"));
     activeDocTab_->setCheckable(true);
     activeDocTab_->setChecked(true);
     docTabs->addWidget(tabHome);
@@ -157,7 +158,6 @@ void DesktopWorkspace::BuildModelBrowser() {
 
     modelBrowser_ = new QTreeWidget(browserTabs);
     modelBrowser_->setObjectName(QStringLiteral("modelBrowser"));
-    modelBrowser_->setHeaderLabel(tr("Part1.ipt"));
     modelBrowser_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(modelBrowser_, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& pos) {
         QMenu ctx(modelBrowser_);
@@ -389,6 +389,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
 }
 
 void DesktopWorkspace::RefreshFromDocument() {
+    UpdateDocumentTitle();
     modelBrowser_->clear();
     if (selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
         OnSelectionChanged({}); // The selected body is gone.

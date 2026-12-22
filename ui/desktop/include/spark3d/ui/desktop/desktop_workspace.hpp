@@ -11,6 +11,7 @@
 #include <QMainWindow>
 #include <QString>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -51,13 +52,25 @@ public:
     /// Runs a command by its registry id, such as "model.hole".
     void ExecuteRegistryCommand(const QString& commandId);
 
+    /// Opens a SPARK3D document or imports a STEP, IGES or BREP file, without asking about
+    /// unsaved changes. Shows the reason and keeps the current document when that fails.
+    bool OpenFile(const QString& file);
+    /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
+    [[nodiscard]] bool ConfirmDiscard();
+    [[nodiscard]] bool IsModified() const;
+    /// Treats the current content as saved, for example after creating the start document.
+    void MarkSaved();
+
 signals:
     void StatusMessage(const QString& message);
     void DocumentMutated();
     void ModeSwitchRequested();
+    /// The document's name, with a star while it has unsaved changes.
+    void DocumentTitleChanged(const QString& title);
 
 private:
     void BuildQuickAccessToolbar();
+    void BuildShortcuts();
     void BuildRibbon();
     void BuildPartTab();
     void BuildSketchTab();
@@ -142,6 +155,15 @@ private:
     void OnStitch();
     void OnThicken();
     void OnMesh();
+    void OnOpen();
+    bool OnSave();
+    bool OnSaveAs();
+    bool SaveTo(const QString& file);
+    /// Clears the document after ConfirmDiscard. `name` holds %1 for the running number.
+    bool StartNewDocument(const QString& name);
+    void UpdateDocumentTitle();
+    [[nodiscard]] kernel::Result<document::DocumentState> ImportFile(const QString& file) const;
+    [[nodiscard]] QString BodiesWithAnotherSize(const document::DocumentState& saved) const;
     void OnExportStl();
     void OnExportStep();
     void OnAddBox();
@@ -202,6 +224,13 @@ private:
     double activeMaterialDensityKgM3_ = 1000.0;
     QString activeAppearanceId_ = QStringLiteral("default");
     int docCounter_ = 1;
+    QString documentPath_; // Empty until the document is saved
+    QString documentName_ = QStringLiteral("Part1");
+    QString documentTitle_;
+    std::uint64_t savedContentId_ = 0;
+    QString savedMaterialName_;
+    QString savedAppearanceId_;
+    std::vector<QAction*> sketchShortcuts_; // Active only while sketching
     QLabel* selectionLabel_ = nullptr;
     QLabel* metricsLabel_ = nullptr;
     QLabel* errorLabel_ = nullptr;

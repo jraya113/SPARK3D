@@ -5,6 +5,7 @@
 
 #include <QMainWindow>
 
+class QLabel;
 class QPushButton;
 class QStackedWidget;
 
@@ -38,6 +39,9 @@ public:
     [[nodiscard]] document::DocumentSession& Session() noexcept { return session_; }
     [[nodiscard]] viewport::ViewportWidget* Viewport() const noexcept { return viewport_; }
 
+protected:
+    void closeEvent(QCloseEvent* event) override;
+
 private:
     void SeedTestSolid();
     void SyncAllViews();
@@ -49,6 +53,7 @@ private:
     tablet::TabletWorkspace* tablet_ = nullptr;
     QStackedWidget* stack_ = nullptr;
     QPushButton* modeSwitchBtn_ = nullptr;
+    QLabel* titleLabel_ = nullptr;
     UiMode mode_ = UiMode::Desktop;
 };
 
