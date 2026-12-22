@@ -12,6 +12,7 @@
 - (void)setUp {
     self.continueAfterFailure = NO;
     _app = [[XCUIApplication alloc] initWithBundleIdentifier:@"org.spark3d.app"];
+    _app.launchEnvironment = @{@"QT_LOGGING_RULES": @"qt.qpa.input.events=true;qt.quick.handler*=true;qt.quick.touch*=true;qt.quick.pointer*=true;qt.pointer*=true"};
     [_app launch];
     [NSThread sleepForTimeInterval:15];
 }
@@ -43,7 +44,13 @@
     XCUIDevice.sharedDevice.orientation = UIDeviceOrientationLandscapeLeft;
     [self save:@"2-landscape"];
     // Before anything is selected, because the arrow on a selected face takes touches too.
+    NSLog(@"PINCH1 %@", NSStringFromCGRect(_app.frame));
     [_app pinchWithScale:1.6 velocity:1.0];
+    NSLog(@"PINCH2");
+    [self save:@"3-first-pinch"];
+    NSLog(@"PINCH3");
+    [_app pinchWithScale:4.0 velocity:4.0];
+    NSLog(@"PINCH4");
     [self save:@"3-pinched"];
     [[self at:0.5 y:0.5] tap];
     [self save:@"4-face-tapped"];

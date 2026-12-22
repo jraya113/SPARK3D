@@ -55,6 +55,9 @@ run_test() {
   tail -n 80 "$out/smoke-test.log"
   return 1
 }
+xcrun simctl spawn "$device" log stream --level debug --style compact \
+  --predicate 'process == "SPARK3D" OR process BEGINSWITH "SmokeTest"' > "$out/trace.log" 2>&1 &
+trace=$!
 if ! run_test; then
   # On a slow computer the test's own app can fail to start in time. Try again only when no test
   # began. A test that began and failed says something about SPARK3D.
@@ -65,6 +68,11 @@ if ! run_test; then
     run_test || status=1
   fi
 fi
+kill "$trace" || true
+echo "== trace $(wc -l < "$out/trace.log")"
+awk '/PINCH1/ { on = 1 } /PINCH4/ { print; on = 0 } on' "$out/trace.log" |
+  grep -E "PINCH|qt\\.|[Tt]ouch|Handler" | cut -c1-420 | head -n 900
+echo "== end of trace"
 cp /tmp/spark3d-smoke-test/*.png "$out/" || status=1
 
 if [ "$status" -ne 0 ]; then
