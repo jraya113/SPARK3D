@@ -6,6 +6,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMimeData>
+#include <QTableWidget>
 
 namespace {
 
@@ -370,6 +371,54 @@ TEST_F(DesktopFeatureTest, HistoryIsRolledBackAndReorderedByDragging) {
     Drag("Cylinder1", "Box1");
     EXPECT_EQ(Names(), (std::vector<std::string>{"Cylinder1", "Box1"})) << status;
     EXPECT_EQ(session.ListBodies().size(), 2u);
+}
+
+TEST_F(DesktopFeatureTest, TheParameterTableChangesTheModel) {
+    const auto use = [&](const std::function<void(QDialog&, QTableWidget&)>& act) {
+        bool done = false;
+        QTimer::singleShot(0, [&]() {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(dialog, nullptr);
+            act(*dialog, *dialog->findChild<QTableWidget*>(QStringLiteral("parameterTable")));
+            dialog->accept();
+            done = true;
+        });
+        Click(QStringLiteral("parametersButton"));
+        EXPECT_TRUE(done);
+    };
+    const auto type = [](QTableWidget& table, int row, int column, const char* text) {
+        table.item(row, column)->setText(QString::fromLatin1(text));
+        QApplication::processEvents();
+    };
+    use([&](QDialog& dialog, QTableWidget& table) {
+        dialog.findChild<QPushButton*>(QStringLiteral("addParameter"))->click();
+        ASSERT_EQ(table.rowCount(), 1);
+        type(table, 0, 0, "width");
+        type(table, 0, 1, "2 * 15");
+        EXPECT_EQ(table.item(0, 2)->text(), QStringLiteral("30"));
+        EXPECT_EQ(dialog.findChild<QLabel*>(QStringLiteral("parameterProblem"))->text(), QString());
+    });
+    Click(QStringLiteral("boxButton"));
+    Edit("Box1", [&](QDialog& panel) {
+        Type(panel, "dx", QStringLiteral("width"));
+        Accept(panel, {{"dy", 10}, {"dz", 10}});
+    });
+    EXPECT_NEAR(Volume(LastBody()), 3000.0, 1.0e-6) << Error();
+    use([&](QDialog& dialog, QTableWidget& table) {
+        const auto* problem = dialog.findChild<QLabel*>(QStringLiteral("parameterProblem"));
+        type(table, 0, 1, "nonsense +");
+        EXPECT_FALSE(problem->text().isEmpty());
+        EXPECT_EQ(table.item(0, 1)->text(), QStringLiteral("2 * 15")); // Put back
+        type(table, 0, 1, "40");
+        EXPECT_TRUE(problem->text().isEmpty()) << problem->text().toStdString();
+        type(table, 0, 0, "wide");
+        table.setCurrentCell(0, 0);
+        dialog.findChild<QPushButton*>(QStringLiteral("deleteParameter"))->click();
+        EXPECT_FALSE(problem->text().isEmpty()); // The box still uses it.
+        EXPECT_EQ(table.rowCount(), 1);
+    });
+    EXPECT_NEAR(Volume(LastBody()), 4000.0, 1.0e-6);
+    EXPECT_EQ(session.ListFeatures().back().formulas.at("dx"), "wide");
 }
 
 } // namespace

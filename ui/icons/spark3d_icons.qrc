@@ -4,6 +4,7 @@
         <file>svg/align.svg</file>
         <file>svg/appearance.svg</file>
         <file>svg/apply.svg</file>
+        <file>svg/arc-3-point.svg</file>
         <file>svg/arc.svg</file>
         <file>svg/assembly.svg</file>
         <file>svg/balloon.svg</file>
@@ -149,6 +150,8 @@
         <file>svg/shell.svg</file>
         <file>svg/shortcuts.svg</file>
         <file>svg/show.svg</file>
+        <file>svg/sketch-chamfer.svg</file>
+        <file>svg/sketch-fillet.svg</file>
         <file>svg/sketch-mirror.svg</file>
         <file>svg/sketch-pattern-circ.svg</file>
         <file>svg/sketch-pattern-rect.svg</file>

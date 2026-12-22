@@ -6,11 +6,13 @@
 #include <QString>
 #include <QWidget>
 
+#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
 
 class QPainter;
+class QPainterPath;
 
 namespace spark3d::ui::desktop {
 
@@ -20,7 +22,26 @@ class SketchCanvas final : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Tool { Select, Line, Circle, Arc, Rect, Spline, Project, Trim, Extend, Split };
+    enum class Tool {
+        Select,
+        Line,
+        Circle,
+        Arc,
+        ArcThrough,
+        Rect,
+        Polygon,
+        Slot,
+        Ellipse,
+        Spline,
+        Point,
+        Text,
+        Project,
+        Trim,
+        Extend,
+        Split,
+        Fillet,
+        Chamfer
+    };
 
     explicit SketchCanvas(QWidget* parent = nullptr);
 
@@ -41,7 +62,16 @@ public:
     void SetConstructionMode(bool on) { construction_ = on; }
     [[nodiscard]] bool ConstructionMode() const { return construction_; }
 
-    /// In the order in which the user picked it.
+    /// The number of sides that the polygon tool draws.
+    void SetPolygonSides(int sides) { sides_ = sides; }
+    [[nodiscard]] int PolygonSides() const { return sides_; }
+    /// The radius of the fillet tool, or the distance of the chamfer tool.
+    void SetCornerSize(double size) { cornerSize_ = size; }
+    [[nodiscard]] double CornerSize() const { return cornerSize_; }
+    /// Rounds or cuts these corners as one step, in the size set before.
+    bool CutCorners(const std::vector<int>& points, bool round);
+
+    /// In the order in which the user picked it. A text is selected by its anchor point.
     [[nodiscard]] const sketch::SketchSelection& Selection() const { return selection_; }
     void ClearSelection();
 
@@ -69,6 +99,9 @@ signals:
     void ToolChanged();
     void Message(const QString& text);
     void DimensionActivated(int constraintId);
+    /// The user clicked where a new text goes. `place` puts its anchor there, within an edit.
+    void TextPlaced(const std::function<int()>& place);
+    void TextActivated(int textId);
     void MenuRequested(const QPoint& globalPosition);
 
 protected:
@@ -100,8 +133,13 @@ private:
     [[nodiscard]] int CurveAt(const QPointF& screen) const;
     /// The end of a line from the first click, straightened when it is nearly level or upright.
     [[nodiscard]] Snap Straightened(const Snap& end) const;
+    [[nodiscard]] const document::SketchText* TextAt(const QPointF& screen) const;
+    [[nodiscard]] QPainterPath PathOf(const document::SketchText& text) const;
     /// The point for a click, for use within an edit.
     int Place(const Snap& snap);
+    /// Runs an edit that draws a whole shape. Ties the shape to the points and curves that were
+    /// clicked, and makes construction lines of it if that is switched on.
+    void DrawnShape(const std::function<sketch::EditError()>& draw);
     void Press(const QPointF& at);
     void Move(const QPointF& at, bool pressed);
     void Release(const QPointF& at);
@@ -130,6 +168,8 @@ private:
     sketch::SketchSelection selection_;
     std::vector<Snap> clicks_; // Of the shape that is being drawn
 
+    int sides_ = 6;
+    double cornerSize_ = 2.0;
     double reach_ = 1.0;
     double scale_ = 4.0; // Pixels per millimetre
     kernel::Vec2 center_{};

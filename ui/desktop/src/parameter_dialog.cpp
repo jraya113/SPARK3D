@@ -10,6 +10,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QMainWindow>
 #include <QMouseEvent>
@@ -266,6 +267,14 @@ QListWidget* ParameterDialog::AddList(const QString& name, const QString& label,
     Form()->addRow(new QLabel(label, this));
     Form()->addRow(list);
     return list;
+}
+
+QLineEdit* ParameterDialog::AddText(const QString& name, const QString& label, const QString& value) {
+    auto* line = new QLineEdit(value, this);
+    line->setObjectName(name);
+    connect(line, &QLineEdit::textChanged, this, &ParameterDialog::ValueChanged);
+    Form()->addRow(label, line);
+    return line;
 }
 
 QComboBox* ParameterDialog::AddChoice(

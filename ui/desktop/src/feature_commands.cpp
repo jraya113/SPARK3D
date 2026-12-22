@@ -171,6 +171,13 @@ bool DesktopWorkspace::ChangeFeature(const FeatureNode& feature, const QString& 
     return Report(result, success);
 }
 
+std::function<std::optional<double>(const QString&)> DesktopWorkspace::FormulaEvaluator() const {
+    return [this](const QString& formula) -> std::optional<double> {
+        const auto value = session_.EvaluateFormula(formula.toStdString());
+        return value ? std::optional(value.value) : std::nullopt;
+    };
+}
+
 void DesktopWorkspace::ToggleSuppressed(const QString& featureId) {
     if (const auto f = session_.GetFeature(featureId.toStdString())) {
         const QString name = QString::fromStdString(f->name);

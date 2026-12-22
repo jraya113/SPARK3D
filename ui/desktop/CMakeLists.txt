@@ -19,6 +19,7 @@ add_library(spark3d_ui_desktop STATIC
     src/model_browser.cpp
     src/navigation.cpp
     src/parameter_dialog.cpp
+    src/parameter_table.cpp
     src/parameter_dialog.hpp
     src/ribbon_assemble_tab.cpp
     src/ribbon_builder.cpp
@@ -75,6 +76,8 @@ if(TARGET spark3d::sketch)
         src/sketch_canvas.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp
+        src/text_outlines.cpp
+        src/text_outlines.hpp
     )
     target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)

@@ -94,7 +94,7 @@ QString ValueBox::textFromValue(double value) const {
         if (now && std::abs(*now - value) <= std::pow(10.0, -decimals())) {
             return formula_ + QStringLiteral(" = ") + number;
         }
-        formula_.clear();
+        // Keep the formula. Qt also asks for the text of the limits, to find the width of the field.
     }
     return number;
 }

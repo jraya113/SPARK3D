@@ -54,10 +54,7 @@ FeatureForm::FeatureForm(DesktopWorkspace& workspace, ParameterDialog& panel, Fe
         offeredItems_ = workspace_.selectedItems_;
         before_.items = offeredItems_;
     }
-    panel_.SetEvaluator([this](const QString& formula) -> std::optional<double> {
-        const auto value = workspace_.session_.EvaluateFormula(formula.toStdString());
-        return value ? std::optional(value.value) : std::nullopt;
-    });
+    panel_.SetEvaluator(workspace_.FormulaEvaluator());
     panel_.SetCheck([this]() { return Problem(); });
     timer_.setSingleShot(true);
     connect(&timer_, &QTimer::timeout, this, &FeatureForm::ShowPreview);

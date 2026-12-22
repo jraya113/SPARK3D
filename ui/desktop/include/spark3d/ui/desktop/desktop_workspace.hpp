@@ -9,6 +9,7 @@
 #include <QString>
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -304,6 +305,12 @@ private:
     bool RequireSketchSelection();
     void OnSketchDimension();
     void OnEditDimension(int constraintId);
+    void OnSketchPolygon();
+    void OnSketchCorner(bool round);
+    /// Asks for a text. `place` returns the anchor of a new one; null changes `textId` instead.
+    void OnSketchText(int textId, const std::function<int()>& place);
+    /// For number fields that take formulas with the parameters of the document.
+    [[nodiscard]] std::function<std::optional<double>(const QString&)> FormulaEvaluator() const;
     void OnSketchOffset();
     void OnSketchMove(bool copyByDefault);
     void OnSketchRotate();

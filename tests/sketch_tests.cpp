@@ -384,6 +384,21 @@ TEST(SketchEditorTest, CornersAreRoundedAndCut) {
     EXPECT_NE(editor.FilletCorner(r.corners[0], 1), "") << "that corner is gone";
 }
 
+TEST(SketchEditorTest, KnowsWhetherTheProfileIsClosed) {
+    SketchEditor editor;
+    EXPECT_FALSE(document::IsClosedProfile(editor.Data()));
+    ASSERT_EQ(editor.AddSlot({0, 0}, {20, 0}, 5), ""); // The line through its middle is construction.
+    EXPECT_TRUE(document::IsClosedProfile(editor.Data()));
+    ASSERT_EQ(editor.AddArcThrough({50, 0}, {55, 5}, {60, 0}), "");
+    EXPECT_FALSE(document::IsClosedProfile(editor.Data()));
+    editor.Undo();
+    ASSERT_EQ(editor.Edit([&]() -> EditError {
+        editor.AddCircle(editor.AddPoint({50, 0}), 4);
+        return {};
+    }), "");
+    EXPECT_TRUE(document::IsClosedProfile(editor.Data()));
+}
+
 TEST(SketchEditorTest, EllipsesAndTextsAreProfiles) {
     SketchEditor editor;
     int center = 0;

@@ -17,6 +17,7 @@ class QComboBox;
 class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
+class QLineEdit;
 class QListWidget;
 class QPushButton;
 class QSpinBox;
@@ -70,6 +71,7 @@ public:
     QCheckBox* AddCheck(const QString& name, const QString& label, bool on);
     /// A list with check marks. When `ordered`, the user can drag the entries into another order.
     QListWidget* AddList(const QString& name, const QString& label, bool ordered);
+    QLineEdit* AddText(const QString& name, const QString& label, const QString& value);
     QComboBox* AddChoice(const QString& name, const QString& label, const QStringList& items);
     /// Adds a line that shows what is selected in the model. `current` returns its name, or
     /// nothing while the selection does not fit. The user can only accept once it fits.

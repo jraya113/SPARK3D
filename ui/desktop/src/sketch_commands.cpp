@@ -1,5 +1,6 @@
 #include "parameter_dialog.hpp"
 #include "sketch_canvas.hpp"
+#include "text_outlines.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
@@ -7,7 +8,10 @@
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QFontDatabase>
+#include <QFontInfo>
 #include <QLabel>
+#include <QLineEdit>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -16,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace spark3d::ui::desktop {
 
@@ -31,7 +36,9 @@ const std::map<std::string, Tool>& DrawingTools() {
         {"sketch.select", Tool::Select}, {"sketch.line", Tool::Line},       {"sketch.circle", Tool::Circle},
         {"sketch.arc", Tool::Arc},       {"sketch.rect", Tool::Rect},       {"sketch.spline", Tool::Spline},
         {"sketch.project", Tool::Project}, {"sketch.trim", Tool::Trim},     {"sketch.extend", Tool::Extend},
-        {"sketch.split", Tool::Split},
+        {"sketch.split", Tool::Split},   {"sketch.arc3", Tool::ArcThrough}, {"sketch.slot", Tool::Slot},
+        {"sketch.ellipse", Tool::Ellipse}, {"sketch.point", Tool::Point},   {"sketch.text", Tool::Text},
+        {"sketch.polygon", Tool::Polygon}, {"sketch.fillet", Tool::Fillet}, {"sketch.chamfer", Tool::Chamfer},
     };
     return kTools;
 }
@@ -138,6 +145,9 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         connect(sketchCanvas_, &SketchCanvas::ToolChanged, this, &DesktopWorkspace::UpdateSketchButtons);
         connect(sketchCanvas_, &SketchCanvas::Message, this, &DesktopWorkspace::StatusMessage);
         connect(sketchCanvas_, &SketchCanvas::DimensionActivated, this, &DesktopWorkspace::OnEditDimension);
+        connect(sketchCanvas_, &SketchCanvas::TextPlaced, this,
+                [this](const std::function<int()>& place) { OnSketchText(0, place); });
+        connect(sketchCanvas_, &SketchCanvas::TextActivated, this, [this](int text) { OnSketchText(text, {}); });
         connect(sketchCanvas_, &SketchCanvas::MenuRequested, this, &DesktopWorkspace::ShowMarkingMenu);
     }
     openSketch_ = place;
@@ -175,7 +185,7 @@ bool DesktopWorkspace::OnFinishSketch() {
     }
     const auto& editor = sketchCanvas_->Editor();
     const bool isNew = openSketch_.id.empty();
-    if (isNew && editor.Data().curves.empty()) {
+    if (isNew && editor.Data().points.empty()) {
         ExitSketchMode();
         emit StatusMessage(tr("Closed the empty sketch."));
         return true;
@@ -186,9 +196,13 @@ bool DesktopWorkspace::OnFinishSketch() {
             return false; // Keep the drawing open, so that nothing is lost.
         }
         openSketch_.id = session_.ListFeatures().back().id;
-    } else if (editor.CanUndo() && !Report(session_.SetSketch(openSketch_.id, editor.Data()), {})) {
-        return false;
+    } else if (editor.CanUndo()) {
+        openSketch_.sketch = std::make_shared<const document::SketchData>(editor.Data());
+        if (!ChangeFeature(openSketch_, {})) {
+            return false;
+        }
     }
+    const bool hasProfile = !document::ProfileOf(editor.Data()).empty();
     lastSketchId_ = openSketch_.id;
     ExitSketchMode();
     if (viewport_) {
@@ -196,7 +210,8 @@ bool DesktopWorkspace::OnFinishSketch() {
     }
     OnSelectionChanged({}); // Extrude and Revolve now use the sketch instead of the face below it.
     UpdateDocumentTitle();
-    emit StatusMessage(tr("Finished the sketch. Use Extrude or Revolve to make a solid from it."));
+    emit StatusMessage(hasProfile ? tr("Finished the sketch. Use Extrude or Revolve to make a solid from it.")
+                                  : tr("Finished the sketch. Use Hole or a sketch pattern to put something at its points."));
     return true;
 }
 
@@ -361,6 +376,9 @@ bool DesktopWorkspace::EditedSketch(const std::string& error, const QString& suc
 bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
     auto& editor = sketchCanvas_->Editor();
     const auto selection = sketchCanvas_->Selection();
+    if (id == "sketch.polygon") { OnSketchPolygon(); return true; }
+    if (id == "sketch.fillet") { OnSketchCorner(true); return true; }
+    if (id == "sketch.chamfer") { OnSketchCorner(false); return true; }
     if (const auto tool = DrawingTools().find(id); tool != DrawingTools().end()) {
         sketchCanvas_->SetTool(tool->second);
         sketchCanvas_->setFocus();
@@ -423,6 +441,7 @@ void DesktopWorkspace::OnSketchDimension() {
     }
     const bool isAngle = dimension->constraint.kind == SketchConstraintKind::Angle;
     ParameterDialog dlg(tr("Dimension"), this);
+    dlg.SetEvaluator(FormulaEvaluator());
     const QString label = QString::fromStdString(dimension->label) + QStringLiteral(":");
     const auto* value =
         isAngle ? dlg.AddAngle(QStringLiteral("value"), label, dimension->constraint.value, 0.01, 179.99)
@@ -431,6 +450,7 @@ void DesktopWorkspace::OnSketchDimension() {
         return;
     }
     dimension->constraint.value = value->value();
+    dimension->constraint.formula = value->Formula().toStdString();
     if (EditedSketch(editor.Constrain(dimension->constraint), tr("Added the dimension. Double-click it to change it."))) {
         sketchCanvas_->ClearSelection();
     }
@@ -444,13 +464,91 @@ void DesktopWorkspace::OnEditDimension(int constraintId) {
         return;
     }
     ParameterDialog dlg(tr("Dimension"), this);
-    const auto* value =
+    dlg.SetEvaluator(FormulaEvaluator());
+    auto* value =
         found->kind == SketchConstraintKind::Angle
             ? dlg.AddAngle(QStringLiteral("value"), tr("Angle:"), found->value, 0.01, 179.99)
             : dlg.AddLength(QStringLiteral("value"), tr("Size:"), found->value, 0.01, kReach);
-    if (dlg.Run()) {
-        EditedSketch(editor.SetDimension(constraintId, value->value()), tr("Changed the dimension."));
+    if (!found->formula.empty()) {
+        value->SetFormula(QString::fromStdString(found->formula));
     }
+    if (dlg.Run()) {
+        EditedSketch(editor.SetDimension(constraintId, value->value(), value->Formula().toStdString()),
+                     tr("Changed the dimension."));
+    }
+}
+
+void DesktopWorkspace::OnSketchPolygon() {
+    ParameterDialog dlg(tr("Polygon"), this);
+    const auto* sides = dlg.AddCount(QStringLiteral("sides"), tr("Number of sides:"), sketchCanvas_->PolygonSides(), 3, 60);
+    if (dlg.Run()) {
+        sketchCanvas_->SetPolygonSides(sides->value());
+        sketchCanvas_->SetTool(Tool::Polygon);
+        sketchCanvas_->setFocus();
+    }
+    UpdateSketchButtons();
+}
+
+void DesktopWorkspace::OnSketchCorner(bool round) {
+    ParameterDialog dlg(round ? tr("Sketch Fillet") : tr("Sketch Chamfer"), this);
+    dlg.SetEvaluator(FormulaEvaluator());
+    const auto* size = dlg.AddLength(QStringLiteral("size"), round ? tr("Radius:") : tr("Distance:"),
+                                     sketchCanvas_->CornerSize(), 0.01, kReach);
+    if (!dlg.Run()) {
+        UpdateSketchButtons();
+        return;
+    }
+    sketchCanvas_->SetCornerSize(size->value());
+    // Corners that are selected already are done at once. Otherwise the user clicks them next.
+    const auto corners = sketchCanvas_->Selection().points;
+    if (corners.empty()) {
+        sketchCanvas_->SetTool(round ? Tool::Fillet : Tool::Chamfer);
+    } else if (sketchCanvas_->CutCorners(corners, round)) {
+        sketchCanvas_->ClearSelection();
+    }
+    sketchCanvas_->setFocus();
+    UpdateSketchButtons();
+}
+
+void DesktopWorkspace::OnSketchText(int textId, const std::function<int()>& place) {
+    auto& editor = sketchCanvas_->Editor();
+    const auto& texts = editor.Data().texts;
+    const auto found = std::find_if(texts.begin(), texts.end(), [&](const auto& t) { return t.id == textId; });
+    document::SketchText text;
+    if (found != texts.end()) {
+        text = *found;
+    } else if (!place) {
+        return;
+    }
+    ParameterDialog dlg(tr("Text"), this);
+    const auto* words = dlg.AddText(QStringLiteral("text"), tr("Text:"), QString::fromStdString(text.text));
+    const QString usual = text.font.empty() ? QFontInfo(font()).family() : QString::fromStdString(text.font);
+    auto* family = dlg.AddChoice(QStringLiteral("font"), tr("Font:"), QFontDatabase::families());
+    if (family->findText(usual) < 0) {
+        family->addItem(usual); // The font of a file from another computer
+    }
+    family->setCurrentText(usual);
+    const auto* height = dlg.AddLength(QStringLiteral("height"), tr("Height of capitals:"), text.height, 0.1, 10000.0);
+    const auto* angle = dlg.AddAngle(QStringLiteral("angle"), tr("Angle:"), text.angleDegrees, -360.0, 360.0);
+    dlg.SetCheck([&]() { return words->text().trimmed().isEmpty() ? tr("Enter a text.") : QString(); });
+    if (!dlg.Run()) {
+        return;
+    }
+    const std::string oldText = std::exchange(text.text, words->text().toStdString());
+    const std::string oldFont = std::exchange(text.font, family->currentText().toStdString());
+    const double oldHeight = std::exchange(text.height, height->value());
+    text.angleDegrees = angle->value();
+    // Keep the saved outlines when only the angle changes, because the font may be missing here.
+    if (text.outlines.empty() || oldText != text.text || oldFont != text.font || oldHeight != text.height) {
+        text.outlines = TextOutlines(words->text(), family->currentText(), text.height);
+    }
+    EditedSketch(editor.Edit([&]() -> EditError {
+        if (place) {
+            text.anchor = place();
+        }
+        return editor.SetText(text);
+    }),
+                 place ? tr("Added the text. Double-click it to change it.") : tr("Changed the text."));
 }
 
 void DesktopWorkspace::OnSketchOffset() {
