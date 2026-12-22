@@ -7,6 +7,7 @@ add_executable(spark3d_core_tests
     modeling_features_tests.cpp
     sketch_solids_tests.cpp
     body_features_tests.cpp
+    compare_tests.cpp
     measure_tests.cpp
     configuration_tests.cpp
     design_rules_tests.cpp
@@ -280,6 +281,7 @@ if(TARGET spark3d::scene)
     add_executable(spark3d_model_scene_tests
         camera_tests.cpp
         model_scene_tests.cpp
+        render_image_tests.cpp
     )
     target_link_libraries(spark3d_model_scene_tests
         PRIVATE
@@ -409,11 +411,13 @@ if(TARGET spark3d::ui_desktop)
     )
     gtest_discover_tests(spark3d_spacemouse_tests DISCOVERY_TIMEOUT 60)
 
-    find_package(Qt6 COMPONENTS Test REQUIRED)
+    find_package(Qt6 COMPONENTS Network Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
         desktop_drawing_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
+        $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
+        $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
         desktop_component_tests.cpp
         desktop_feature_tests.cpp
         desktop_interface_tests.cpp
@@ -426,7 +430,9 @@ if(TARGET spark3d::ui_desktop)
             spark3d_compile_options
             spark3d::ui_desktop
             spark3d::document
+            $<TARGET_NAME_IF_EXISTS:spark3d::mcp>
             GTest::gtest
+            Qt6::Network
             Qt6::Test
     )
     # For the canvases of sketches and drawings, which the desktop library keeps to itself.
@@ -494,6 +500,25 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postp
     gtest_discover_tests(spark3d_cae_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
     )
+endif()
+
+if(TARGET spark3d::scripting)
+    add_executable(spark3d_scripting_tests
+        model_api_tests.cpp
+        scripting_tests.cpp
+    )
+    target_link_libraries(spark3d_scripting_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::automation
+            spark3d::document
+            spark3d::scripting
+            spark3d::sketch
+            nlohmann_json::nlohmann_json
+            Qt6::Core
+            GTest::gtest
+    )
+    gtest_discover_tests(spark3d_scripting_tests)
 endif()
 
 if(TARGET spark3d::mcp AND TARGET spark3d::voice)

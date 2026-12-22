@@ -216,6 +216,10 @@ public:
     /// this is quick. Another thread may use the copy.
     [[nodiscard]] virtual std::unique_ptr<ICommandSession> Copy() const = 0;
 
+    /// Takes over the content of `changed`, a copy of this document that was worked on, in one undo
+    /// step with this name.
+    virtual CommandResult Adopt(std::string_view commandName, const ICommandSession& changed) = 0;
+
     /// Replaces the document by an empty one and clears undo.
     virtual void Reset() = 0;
 
