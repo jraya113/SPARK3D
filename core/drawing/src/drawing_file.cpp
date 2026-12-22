@@ -14,7 +14,7 @@ namespace {
 
 using nlohmann::json;
 
-constexpr int kVersion = 2; // 2 added breaks, symbols and tables.
+constexpr int kVersion = 3; // 2 added breaks, symbols and tables. 3 added own title blocks.
 
 template <typename Enum>
 struct NamedValue {
@@ -114,6 +114,53 @@ Vec3 Vec3From(const json& j) { return {Number(j.at(0)), Number(j.at(1)), Number(
 json ListIn(const json& j, const char* name) {
     const auto it = j.find(name);
     return it == j.end() ? json::array() : *it;
+}
+
+constexpr std::array kAligns{NamedValue<Align>{Align::Left, "left"}, NamedValue<Align>{Align::Center, "center"},
+                             NamedValue<Align>{Align::Right, "right"}};
+
+json ToJson(const OwnTitleBlock& block) {
+    json strokes = json::array();
+    for (const auto& stroke : block.strokes) {
+        const auto& curve = stroke.curve;
+        json s{{"thick", stroke.thick}};
+        if (curve.kind == Curve::Kind::Arc) {
+            s["center"] = ToJson(curve.center);
+            s["radius"] = curve.radius;
+            s["start"] = curve.start;
+            s["sweep"] = curve.sweep;
+        } else {
+            s["from"] = ToJson(curve.points.front());
+            s["to"] = ToJson(curve.points.back());
+        }
+        strokes.push_back(std::move(s));
+    }
+    json texts = json::array();
+    for (const auto& text : block.texts) {
+        texts.push_back({{"text", text.text}, {"at", ToJson(text.at)}, {"height", text.height}, {"angle", text.angle}, {"align", NameOf(kAligns, text.align)}});
+    }
+    return {{"width", block.width}, {"height", block.height}, {"strokes", strokes}, {"texts", texts}};
+}
+
+OwnTitleBlock BlockFrom(const json& j) {
+    OwnTitleBlock block;
+    block.width = Positive(j.at("width"));
+    block.height = Positive(j.at("height"));
+    for (const auto& s : j.at("strokes")) {
+        const bool isArc = s.contains("center");
+        const double sweep = isArc ? Positive(s.at("sweep")) : 0.0;
+        if (sweep > 7.0) { // Radians. More than a full circle would take very many points.
+            throw std::runtime_error("an arc is too long");
+        }
+        block.strokes.push_back({isArc ? Arc(Vec2From(s.at("center")), Positive(s.at("radius")), Number(s.at("start")), sweep)
+                                       : Line(Vec2From(s.at("from")), Vec2From(s.at("to"))),
+                                 s.at("thick").get<bool>()});
+    }
+    for (const auto& t : j.at("texts")) {
+        block.texts.push_back({t.at("text").get<std::string>(), Vec2From(t.at("at")), Positive(t.at("height")), Number(t.at("angle")),
+                               ValueOf(kAligns, t.at("align"))});
+    }
+    return block;
 }
 
 json ToJson(const View& v) {
@@ -367,7 +414,8 @@ std::string Serialize(const Drawing& drawing) {
                        {"number", block.number},
                        {"author", block.author},
                        {"revision", block.revision},
-                       {"date", block.date}};
+                       {"date", block.date},
+                       {"more", block.more}};
     j["sheets"] = json::array();
     for (const auto& sheet : drawing.sheets) {
         json s{{"id", sheet.id}, {"name", sheet.name}, {"width", sheet.width}, {"height", sheet.height}};
@@ -391,6 +439,9 @@ std::string Serialize(const Drawing& drawing) {
         for (const auto& table : sheet.tables) {
             s["tables"].push_back(ToJson(table));
         }
+        if (sheet.block) {
+            s["block"] = ToJson(*sheet.block);
+        }
         j["sheets"].push_back(std::move(s));
     }
     // A text that is no valid UTF-8 must not stop the document from being saved.
@@ -411,9 +462,10 @@ kernel::Result<Drawing> Parse(std::string_view text) {
         drawing.nextId = j.at("nextId").get<int>();
         drawing.projection = ValueOf(kProjections, j.at("projection"));
         const auto& block = j.at("titleBlock");
-        drawing.titleBlock = {block.at("title").get<std::string>(), block.at("number").get<std::string>(),
-                              block.at("author").get<std::string>(), block.at("revision").get<std::string>(),
-                              block.at("date").get<std::string>()};
+        drawing.titleBlock = {block.at("title").get<std::string>(), block.at("number").get<std::string>(), block.at("author").get<std::string>(), block.at("revision").get<std::string>(), block.at("date").get<std::string>(), {}};
+        if (const auto more = block.find("more"); more != block.end()) {
+            drawing.titleBlock.more = more->get<std::map<std::string, std::string>>();
+        }
         for (const auto& s : j.at("sheets")) {
             Sheet sheet;
             sheet.id = s.at("id").get<int>();
@@ -434,6 +486,9 @@ kernel::Result<Drawing> Parse(std::string_view text) {
             }
             for (const auto& table : ListIn(s, "tables")) {
                 sheet.tables.push_back(TableFrom(table));
+            }
+            if (const auto own = s.find("block"); own != s.end()) {
+                sheet.block = std::make_shared<const OwnTitleBlock>(BlockFrom(*own));
             }
             drawing.sheets.push_back(std::move(sheet));
         }

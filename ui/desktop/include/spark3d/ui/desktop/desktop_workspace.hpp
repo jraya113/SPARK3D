@@ -103,11 +103,14 @@ public:
     void EditSketch(const std::string& featureId) override;
     [[nodiscard]] shell::HostSketchState SketchState() const override;
     [[nodiscard]] std::string LastSketchId() const override { return lastSketchId_; }
-    void UseSketchByTouch(bool on) override;
-    void PaintSketch(QPainter& painter, int width, int height) override;
-    void TouchSketch(shell::SketchTouch touch, double x, double y) override;
-    void PanSketch(double dx, double dy) override;
-    void ZoomSketch(double x, double y, double factor) override;
+    [[nodiscard]] shell::HostSheetState SheetState() const override;
+    void OnSheet(shell::SheetAction action) override;
+    void ShowSheet(int index) override;
+    void UseByTouch(bool on) override;
+    void PaintPage(QPainter& painter, int width, int height) override;
+    void TouchPage(shell::PageTouch touch, double x, double y) override;
+    void PanPage(double dx, double dy) override;
+    void ZoomPage(double x, double y, double factor) override;
     [[nodiscard]] std::string Appearance() const override { return activeAppearanceId_.toStdString(); }
     void SetAppearance(const std::string& presetId) override;
 
@@ -119,6 +122,10 @@ signals:
     void DocumentTitleChanged(const QString& title);
     /// A sketch was opened or closed, or its tool, selection or constraint status changed.
     void SketchStateChanged();
+    /// The drawing sheet was opened or closed, or its tool, selection or sheets changed.
+    void SheetStateChanged();
+    /// The drawing sheet looks different now.
+    void SheetRedrawn();
 
 private:
     void BuildQuickAccessToolbar();
@@ -344,6 +351,7 @@ private:
     void OnCancelSketch();
     void OnSketchEscape();
     void ShowSketchCanvas(bool show);
+    void PlaceSketchCanvas();
     void SketchUndo(bool redo);
     void FitSketch();
     [[nodiscard]] bool SketchHasChanges() const;
@@ -396,6 +404,12 @@ private:
     void OnDeleteSheet();
     void OnSheetSetup();
     void OnExportDrawing(bool dxf);
+    void OnOpenTemplate();
+    void OnSaveTemplate();
+    void OnTitleBlock();
+    /// The sheet of a new document: the standard one, or from the template that the user chose for it.
+    [[nodiscard]] static drawing::Drawing FreshDrawing();
+    void PlaceDrawingCanvas();
 
     /// True when a finished sketch can be used.
     [[nodiscard]] bool HasSketch() const;
@@ -435,7 +449,7 @@ private:
 
     SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
     bool inSketch_ = false;
-    bool sketchByTouch_ = false;
+    bool byTouch_ = false; // The tablet shows the sketch and the drawing sheet
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;

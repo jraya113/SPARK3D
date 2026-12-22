@@ -44,12 +44,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install the solver worker's packages and CalculiX
+      - name: Install CalculiX
         shell: pwsh
-        run: |
-          python -m pip install --disable-pip-version-check -r services/cloud/requirements.txt
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./scripts/setup_tools.ps1 -Tools calculix
+        run: ./scripts/setup_tools.ps1 -Tools calculix
 
       # Qt Quick Controls has file names so long that vcpkg's default build folder takes them
       # past the 260-character limit of Windows paths, so packages are built in D:/b.
@@ -74,7 +71,7 @@ jobs:
 
       # Saved even when a later package fails, so the next run continues from here.
       - name: Save built packages
-        if: always() && steps.packages.outputs.new == 'true'
+        if: always() && steps.packages.outputs.new == 'true' && env.SPARK3D_SAVE_PACKAGES == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.vcpkg.outputs.cache-dir }}
@@ -173,9 +170,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install the solver worker's packages
-        run: python -m pip install --disable-pip-version-check -r services/cloud/requirements.txt
-
       - name: Build dependencies
         run: |
           cmake --preset linux-gcc-release -DVCPKG_INSTALL_OPTIONS=--clean-after-build
@@ -193,7 +187,7 @@ jobs:
 
       # Saved even when a later package fails, so the next run continues from here.
       - name: Save built packages
-        if: always() && steps.packages.outputs.new == 'true'
+        if: always() && steps.packages.outputs.new == 'true' && env.SPARK3D_SAVE_PACKAGES == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.vcpkg.outputs.cache-dir }}

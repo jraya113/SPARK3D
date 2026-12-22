@@ -1,0 +1,199 @@
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+
+#include "drawing_canvas.hpp"
+#include "file_path.hpp"
+#include "parameter_dialog.hpp"
+#include "settings.hpp"
+#include "spark3d/drawing/drawing_file.hpp"
+#include "spark3d/drawing/template.hpp"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QLabel>
+#include <QTabWidget>
+
+#include <memory>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+using drawing::Drawing;
+using drawing::Sheet;
+using drawing::View;
+
+namespace {
+
+/// The template of new drawings, as the text of a template file. Without it they get the standard sheet.
+const QString kStartTemplate = QStringLiteral("drawing/template");
+const QString kSuffix = QStringLiteral("spark3dsheet");
+
+QString TemplateFilter() {
+    return DesktopWorkspace::tr("SPARK3D Sheet Templates (*.%1)").arg(kSuffix);
+}
+
+QString DxfFilter() {
+    return DesktopWorkspace::tr("DXF Files (*.dxf)");
+}
+
+/// Asks where to save. The dialog adds the suffix itself, so that it can ask before it replaces that very file.
+QString AskWhereToSave(QWidget* parent, const QString& title, const QString& name, const QString& filter, const QString& suffix) {
+    QFileDialog dialog(parent, title, name + QLatin1Char('.') + suffix, filter);
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setDefaultSuffix(suffix);
+    dialog.selectFile(name + QLatin1Char('.') + suffix);
+    return dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty() ? dialog.selectedFiles().front() : QString();
+}
+
+void RememberStart(const Drawing* start) {
+    auto settings = Settings();
+    if (start) {
+        settings.setValue(kStartTemplate, QString::fromStdString(drawing::Serialize(*start)));
+    } else {
+        settings.remove(kStartTemplate);
+    }
+}
+
+} // namespace
+
+Drawing DesktopWorkspace::FreshDrawing() {
+    const QString text = Settings().value(kStartTemplate).toString();
+    if (!text.isEmpty()) {
+        if (auto start = drawing::Parse(text.toStdString())) {
+            return std::move(start.value);
+        }
+    }
+    return drawing::NewDrawing();
+}
+
+void DesktopWorkspace::OnOpenTemplate() {
+    ribbon_->setCurrentIndex(drawingTabIndex_);
+    ShowDrawing(true);
+    ParameterDialog panel(tr("Open Template"), this);
+    auto* from = panel.AddChoice(QStringLiteral("template"), tr("Template:"), {tr("From a file"), tr("Standard sheet")});
+    auto* start = panel.AddCheck(QStringLiteral("start"), tr("Start new drawings with it"), false);
+    panel.AddNote(QStringLiteral("note"))
+        ->setText(tr("The sheet gets the paper, the notes and the tables of the template. All sheets get its title block and its projection. "
+                     "Views and dimensions stay."));
+    if (!panel.Run()) {
+        return;
+    }
+    const bool isStandard = from->currentIndex() == 1;
+    Drawing chosen = drawing::NewDrawing();
+    if (!isStandard) {
+        const QString file = QFileDialog::getOpenFileName(this, tr("Open Template"), QString(), TemplateFilter());
+        if (file.isEmpty()) {
+            return;
+        }
+        auto read = drawing::ReadTemplate(ToPath(file));
+        if (!read) {
+            Refuse(tr("%1 was not opened. %2").arg(QFileInfo(file).fileName(), QString::fromStdString(read.error)));
+            return;
+        }
+        chosen = std::move(read.value);
+    }
+    if (start->isChecked()) {
+        RememberStart(isStandard ? nullptr : &chosen);
+    }
+    const auto& model = drawingCanvas_->CurrentModel();
+    drawingCanvas_->Edit(tr("Open Template"), [&](Drawing& drawing, Sheet& sheet) {
+        drawing::UseTemplate(drawing, sheet, chosen, [&model](const Sheet& on, const View& view) { return model.Geometry(on, view)->Center(); });
+    });
+    emit StatusMessage(start->isChecked() ? tr("The sheet uses the template now, and new drawings start with it.")
+                                          : tr("The sheet uses the template now."));
+}
+
+void DesktopWorkspace::OnSaveTemplate() {
+    ribbon_->setCurrentIndex(drawingTabIndex_);
+    ShowDrawing(true);
+    ParameterDialog panel(tr("Save Template"), this);
+    auto* start = panel.AddCheck(QStringLiteral("start"), tr("Start new drawings with it"), true);
+    panel.AddNote(QStringLiteral("note"))
+        ->setText(tr("The template keeps the paper, the projection, the title block, the notes without an arrow, and the tables of parts "
+                     "and revisions. It leaves out what is typed into the title block, such as names."));
+    if (!panel.Run()) {
+        return;
+    }
+    const QString file = AskWhereToSave(this, tr("Save Template"), tr("Sheet"), TemplateFilter(), kSuffix);
+    if (file.isEmpty()) {
+        return;
+    }
+    const Drawing made = drawing::MakeTemplate(drawing_.Get(), drawingCanvas_->CurrentSheet());
+    const auto written = drawing::WriteTemplate(made, ToPath(file));
+    if (written && start->isChecked()) {
+        RememberStart(&made);
+    }
+    ReportFile(written, tr("Saved the template: %1").arg(file));
+}
+
+void DesktopWorkspace::OnTitleBlock() {
+    ribbon_->setCurrentIndex(drawingTabIndex_);
+    ShowDrawing(true);
+    enum { kRead,
+           kStandard,
+           kWrite };
+    ParameterDialog panel(tr("Title Block"), this);
+    auto* what = panel.AddChoice(QStringLiteral("titleBlock"), tr("Title block:"),
+                                 {tr("My own, from a DXF file"), tr("Standard"), tr("Save this one as DXF")});
+    auto* note = panel.AddNote(QStringLiteral("note"));
+    const auto explain = [&]() {
+        const QString names = QStringLiteral("<TITLE>, <NUMBER>, <AUTHOR>, <MATERIAL>, <DATE>, <SCALE>, <REVISION>, <SHEET>, <SHEETS>");
+        note->setTextFormat(Qt::PlainText);
+        note->setText(what->currentIndex() == kRead
+                          ? tr("Draw the title block in millimeters or inches. It goes to the lower right corner of the sheet. These texts are "
+                               "replaced by their values: %1. Any other name in angle brackets gets its own line in Sheet Setup.")
+                                .arg(names)
+                      : what->currentIndex() == kStandard
+                          ? tr("All sheets get the title block of SPARK3D again.")
+                          : tr("Writes the title block of this sheet to a DXF file. Change it in a program that draws DXF files, then come back "
+                               "here and choose the file."));
+    };
+    connect(what, &QComboBox::currentIndexChanged, &panel, explain);
+    explain();
+    if (!panel.Run()) {
+        return;
+    }
+    const auto shown = drawingCanvas_->CurrentSheet().block;
+    std::shared_ptr<const drawing::OwnTitleBlock> block;
+    int leftOut = 0;
+    if (what->currentIndex() == kWrite) {
+        const QString file = AskWhereToSave(this, tr("Save Title Block"), tr("Title Block"), DxfFilter(), QStringLiteral("dxf"));
+        if (!file.isEmpty()) {
+            ReportFile(drawing::WriteTitleBlockDxf(shown.get(), ToPath(file)), tr("Saved the title block: %1").arg(file));
+        }
+        return;
+    }
+    if (what->currentIndex() == kRead) {
+        const QString file = QFileDialog::getOpenFileName(this, tr("Open Title Block"), QString(), DxfFilter());
+        if (file.isEmpty()) {
+            return;
+        }
+        auto read = drawing::ReadTitleBlockDxf(ToPath(file));
+        if (!read) {
+            Refuse(tr("%1 was not opened. %2").arg(QFileInfo(file).fileName(), QString::fromStdString(read.error)));
+            return;
+        }
+        for (const auto& sheet : drawing_.Get().sheets) {
+            if (!drawing::Fits(read.value.block, sheet)) {
+                Refuse(tr("The title block is %1 x %2 mm. That is too large for %3.")
+                           .arg(read.value.block.width, 0, 'f', 0)
+                           .arg(read.value.block.height, 0, 'f', 0)
+                           .arg(QString::fromStdString(sheet.name)));
+                return;
+            }
+        }
+        leftOut = read.value.leftOut;
+        block = std::make_shared<const drawing::OwnTitleBlock>(std::move(read.value.block));
+    }
+    const bool asksMore = block && !drawing::ExtraFields(*block).empty();
+    drawingCanvas_->Edit(tr("Title Block"), [&](Drawing& drawing, Sheet&) { drawing::SetTitleBlock(drawing, block); });
+    if (leftOut > 0) {
+        Refuse(tr("The title block is on the sheets, but %1 things in the file can't be shown, such as pictures and hatches.").arg(leftOut));
+    } else {
+        emit StatusMessage(asksMore ? tr("The title block is on the sheets. Fill in its fields in Sheet Setup.")
+                                    : tr("The title block is on the sheets."));
+    }
+}
+
+} // namespace spark3d::ui::desktop

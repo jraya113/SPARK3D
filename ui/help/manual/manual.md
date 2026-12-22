@@ -396,9 +396,9 @@ Turns the selected curves into dashed helper lines, or draws new ones that way. 
 
 With no tool active, click curves, points or constraint signs to select them. Each click adds or removes one. Drag a box to select every curve that lies completely inside it, and drag a point to move it. Press **Delete** to remove the selection.
 
-#### Select {#sketch.select icon=select}
+#### Select {#sketch.select tablet.drawing_select icon=select}
 
-Puts the drawing tool away, so that a tap or click selects curves and points.
+Puts the tool away, so that a tap or click selects things and a drag moves them.
 
 In Desktop mode, press **Esc** instead.
 
@@ -900,7 +900,7 @@ On the sheet:
 
 The drawing is saved in the document. A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
 
-The sheet is only on the desktop. The tablet can export the drawing.
+On the tablet, tap **Drawing** in the menu. See [Make a drawing](#tablet-drawing).
 
 #### Base View {#baseViewsButton icon=base-views}
 
@@ -1031,6 +1031,30 @@ Sets the paper size, the projection and the texts of the title block.
 Third angle projection is usual in North America, first angle in Europe and Asia. It applies to all sheets, and so does the title block.
 
 Gray texts come from the document and are used while the field is empty. SPARK3D never fills in **Drawn by**.
+
+#### Open Template {#openTemplateButton icon=open-template}
+
+Gives the sheet the paper, the notes and the tables of a template. All sheets get its title block and projection.
+
+Views and dimensions stay. Turn on **Start new drawings with it** to use the template for every new document. To go back, choose **Standard sheet** and turn it on again.
+
+#### Save Template {#saveTemplateButton icon=save-template}
+
+Saves this sheet without its views as a template for other drawings.
+
+A template keeps the paper, the projection, the title block, the notes without an arrow, and the tables of parts and revisions. It leaves out what you typed into the title block, so that no names are passed on. The file ends in `.spark3dsheet`.
+
+#### Title Block {#titleBlockButton icon=title-block}
+
+Puts your own title block on all sheets, from a DXF file, or brings the standard one back.
+
+To make your own:
+
+1. Choose **Save this one as DXF** to get the title block in use as a file, or start with an empty DXF file.
+2. Change it in a program that draws DXF files. Use lines, circles, arcs and texts. Pictures and hatches are left out.
+3. Choose **My own, from a DXF file** and open it. It goes to the lower right corner of the sheet.
+
+These texts are replaced by their values: `<TITLE>`, `<NUMBER>`, `<AUTHOR>`, `<MATERIAL>`, `<DATE>`, `<SCALE>`, `<REVISION>`, `<SHEET>`, `<SHEETS>`, `<PROJECTION>`. Any other name in capital letters, such as `<COMPANY>`, gets its own line in **Sheet Setup**.
 
 #### Export Drawing as PDF {#exportDrawingButton icon=export-pdf}
 
@@ -1164,7 +1188,39 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 
 The tools work as in Desktop mode.
 
+### Make a drawing {#tablet-drawing}
+
+1. Tap **Drawing**, then **Base View**, and choose the side of the model.
+2. Choose a tool at the left and tap the sheet. A message says what to tap next.
+3. Tap **PDF** or **DXF** at the right to export, or **Done** to go back to the model.
+
+Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it.
+
+To place something exactly, keep the finger down and move it. The sheet shows the result, and lifting the finger puts it there.
+
+The tools are described in [Drawing tab](#drawings).
+
 ### Menus and panels {#tablet-menus}
+
+#### Drawing {#tablet.drawing icon=new-drawing}
+
+Shows the drawing sheet of the model, with its tools around it.
+
+#### Edit on the sheet {#tablet.drawing_edit icon=edit-feature}
+
+Changes the view, dimension, text, symbol or table that is selected on the sheet.
+
+#### Delete from the sheet {#tablet.drawing_delete icon=delete}
+
+Removes what is selected on the sheet, together with the views made from it.
+
+#### Choose a sheet {#tablet.drawing_sheets icon=new-sheet}
+
+Shows another sheet of the drawing.
+
+#### Close the drawing {#tablet.drawing_done icon=finish-sketch}
+
+Goes back to the model. The drawing stays in the document.
 
 #### Add {#tablet.add icon=insert}
 
@@ -1184,7 +1240,7 @@ Holds the main modeling commands, such as Extrude, Revolve and Hole.
 
 #### More {#tablet.more icon=more}
 
-Holds everything else: assembly, sheet metal, surfaces, drawings, parameters and more.
+Holds everything else: assembly, sheet metal, surfaces, parameters and more.
 
 #### Items {#tablet.items icon=items}
 
@@ -1325,7 +1381,6 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Show work planes, axes and points in the 3D view.
 - Place your own files as parts in an assembly.
 - Add more than one flange or hem to a sheet metal part.
-- Show a drawing sheet on the tablet. It can only export the drawing.
-- Use your own title block or template for drawings.
+- Add center lines by hand, or put a shaded view on a drawing.
 - Run a simulation or show stress results. It can only export a mesh.
 - Undo a change after you open or start another document.

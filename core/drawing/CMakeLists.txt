@@ -25,6 +25,9 @@ add_library(spark3d_drawing STATIC
     src/sheet_graphics.cpp
     src/symbols.cpp
     src/tables.cpp
+    src/template.cpp
+    src/title_block.cpp
+    src/title_block_dxf.cpp
     src/vec.hpp
     src/view_geometry.cpp
 )
