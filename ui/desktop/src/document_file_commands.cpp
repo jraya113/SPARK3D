@@ -11,6 +11,7 @@
 #endif
 
 #include <QComboBox>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -30,6 +31,7 @@ namespace {
 constexpr const char* kMaterial = "material";
 constexpr const char* kAppearance = "appearance";
 constexpr const char* kDrawing = "drawing";
+constexpr const char* kSheet = "parameterSheet";
 
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
@@ -74,7 +76,7 @@ std::string AddImported(const io::AssemblyNode& node, document::DocumentState& s
 
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterialName_ != savedMaterialName_ ||
-           activeAppearanceId_ != savedAppearanceId_ || SketchHasChanges();
+           activeAppearanceId_ != savedAppearanceId_ || sheetPath_ != savedSheetPath_ || SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
@@ -82,6 +84,7 @@ void DesktopWorkspace::MarkSaved() {
     savedDrawingId_ = drawing_.ContentId();
     savedMaterialName_ = activeMaterialName_;
     savedAppearanceId_ = activeAppearanceId_;
+    savedSheetPath_ = sheetPath_;
     UpdateDocumentTitle();
 }
 
@@ -120,7 +123,8 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
         ExitSketchMode();
     }
     session_.Reset();
-    drawing_.Reset(drawing::NewDrawing());
+    SetSheet({});
+    drawing_.Reset(FreshDrawing());
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
     documentName_ = name.arg(++docCounter_);
@@ -160,8 +164,12 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     state.properties[kMaterial] = activeMaterialName_.toStdString();
     state.properties[kAppearance] = activeAppearanceId_.toStdString();
     // A document whose drawing was never used stays free of it.
-    if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(drawing::NewDrawing())) {
+    if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(FreshDrawing())) {
         state.properties[kDrawing] = text;
+    }
+    const QString sheet = SheetBeside(file);
+    if (!sheet.isEmpty()) {
+        state.properties[kSheet] = sheet.toStdString();
     }
     const auto saved = document::SaveDocument(state, ToPath(file));
     if (!saved) {
@@ -176,7 +184,11 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     ClearError();
     MarkSaved();
     RefreshDrawing(); // The title block shows the name of the document.
-    emit StatusMessage(tr("Saved %1").arg(file));
+    emit StatusMessage(sheetPath_.isEmpty() || !sheet.isEmpty()
+                           ? tr("Saved %1").arg(file)
+                           : tr("Saved %1. It does not remember its spreadsheet, because that is in another folder. "
+                                "Put both into one folder and link it again.")
+                                 .arg(file));
     return true;
 }
 
@@ -216,14 +228,22 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         return it == state.value.properties.end() ? QString() : QString::fromStdString(it->second);
     };
     const QString sheets = property(kDrawing);
-    auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(drawing::NewDrawing())
+    auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(FreshDrawing())
                                     : drawing::Parse(sheets.toStdString());
-    drawing_.Reset(drawing ? std::move(drawing.value) : drawing::NewDrawing());
+    drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
     materialCombo_->setCurrentIndex(0);
     Choose(materialCombo_, property(kMaterial));
     Choose(appearanceCombo_, property(kAppearance));
     documentName_ = info.completeBaseName();
     documentPath_ = isOwn ? file : QString(); // Saving never overwrites an imported file.
+    SetSheet({});
+    if (const QString sheet = QDir::cleanPath(property(kSheet)); !property(kSheet).isEmpty()) {
+        // Never follows a document to another folder or computer.
+        const QString whole = info.absoluteDir().absoluteFilePath(sheet);
+        if (QDir::isRelativePath(sheet) && !sheet.startsWith(QLatin1String("..")) && !sheet.contains(QLatin1Char(':'))) {
+            SetSheet(whole);
+        }
+    }
     AddRecentFile(file);
     ShowHome(false);
     ClearError();
@@ -240,6 +260,9 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
                    .arg(info.fileName(), QString::fromStdString(drawing.error)));
     } else {
         emit StatusMessage(tr("Opened %1").arg(file));
+        if (!sheetPath_.isEmpty()) {
+            UpdateFromSheet();
+        }
     }
     return true;
 }

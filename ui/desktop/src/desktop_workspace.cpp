@@ -81,6 +81,8 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
         statusBar()->showMessage(message);
     });
 
+    drawing_.Reset(FreshDrawing());
+
     help_ = help::HelpPopup::Install(this);
     BuildNavigationBar();
     BuildMiniToolbar();

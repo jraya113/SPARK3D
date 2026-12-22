@@ -11,6 +11,7 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
     src/drawing_commands.cpp
+    src/drawing_template_commands.cpp
     src/sheet_painter.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
@@ -26,6 +27,7 @@ add_library(spark3d_ui_desktop STATIC
     src/model_browser.cpp
     src/navigation.cpp
     src/parameter_dialog.cpp
+    src/parameter_sheet_commands.cpp
     src/parameter_table.cpp
     src/parameter_dialog.hpp
     src/ribbon_assemble_tab.cpp
