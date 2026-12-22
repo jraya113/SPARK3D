@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/viewport/pbr_materials.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <QVTKOpenGLNativeWidget.h>
@@ -71,6 +72,9 @@ public:
 
     /// Renders a single frame (safe in headless/smoke test mode).
     void RefreshView();
+
+    /// Sets the background and the surroundings that PBR materials reflect.
+    void SetLighting(LightingPreset preset);
 
 signals:
     void SelectionChanged(const spark3d::viewport::SelectionInfo& selection);
