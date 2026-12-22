@@ -12,7 +12,9 @@ function(_spark3d_gmsh_upgrade_cxx17)
             set_property(TARGET "${_t}" PROPERTY CXX_STANDARD 17)
             target_include_directories("${_t}" PRIVATE "${_spark3d_gmsh_occt8}")
             if(MSVC)
-                target_compile_options("${_t}" PRIVATE /bigobj)
+                # OpenCASCADE 8 defines UNICODE for everything that links it, but Gmsh calls
+                # the Windows functions with plain characters.
+                target_compile_options("${_t}" PRIVATE /bigobj /UUNICODE /U_UNICODE)
             endif()
         endif()
     endforeach()
