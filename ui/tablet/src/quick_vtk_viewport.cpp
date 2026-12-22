@@ -10,7 +10,6 @@
 
 #include <QEvent>
 #include <QMetaObject>
-#include <QPointF>
 
 #include <memory>
 
@@ -120,14 +119,14 @@ void QuickVtkViewport::resetIsometricCamera() {
 }
 
 void QuickVtkViewport::zoomAt(double x, double y, double factor) {
-    if (factor <= 0.0) {
-        return;
-    }
-    pinchHandlerScale(QPointF(x, y), factor);
-    dispatch_async([this](vtkRenderWindow*, vtkUserData userData) {
-        if (const auto* scene = SceneOf(userData)) {
-            ReportCamera(*scene);
+    dispatch_async([this, x, y, factor](vtkRenderWindow* renderWindow, vtkUserData userData) {
+        auto* scene = SceneOf(userData);
+        if (!scene || width() <= 0.0 || height() <= 0.0) {
+            return;
         }
+        const int* size = renderWindow->GetSize();
+        scene->ZoomAt(x * size[0] / width(), (height() - y) * size[1] / height(), factor);
+        ReportCamera(*scene);
     });
 }
 

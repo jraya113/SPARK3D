@@ -668,6 +668,21 @@ void ModelScene::PanByPixels(double right, double up) {
     impl_->renderer->ResetCameraClippingRange();
 }
 
+void ModelScene::ZoomAt(double x, double y, double factor) {
+    vtkCamera* cam = impl_->renderer->GetActiveCamera();
+    if (!cam || factor <= 0.01) {
+        return;
+    }
+    if (cam->GetParallelProjection()) {
+        cam->SetParallelScale(cam->GetParallelScale() / factor);
+    } else {
+        cam->Dolly(factor);
+    }
+    // Zooming moved the point away from the center of the view. Move it back.
+    const int* size = impl_->renderer->GetSize();
+    PanByPixels((x - size[0] / 2.0) * (1.0 - factor), (y - size[1] / 2.0) * (1.0 - factor));
+}
+
 bool ModelScene::HasCamera() const noexcept {
     return impl_->hasCamera;
 }

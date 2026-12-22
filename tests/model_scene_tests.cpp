@@ -145,6 +145,21 @@ TEST_F(ModelSceneTest, PanKeepsTheModelUnderTheFinger) {
     EXPECT_EQ(scene_.Pick(400.0 + 390.0, 300.0).kind, SelectionKind::Face);
 }
 
+TEST_F(ModelSceneTest, ZoomKeepsThePointUnderTheFingers) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top);
+    // Find the right edge of the box along the middle row, then zoom in around it.
+    double edge = 400.0;
+    while (edge < 799.0 && scene_.Pick(edge, 300.0).kind != SelectionKind::None) {
+        edge += 1.0;
+    }
+    ASSERT_LT(edge, 799.0);
+
+    scene_.ZoomAt(edge, 300.0, 1.5);
+    EXPECT_NE(scene_.Pick(edge - 25.0, 300.0).kind, SelectionKind::None);
+    EXPECT_EQ(scene_.Pick(edge + 25.0, 300.0).kind, SelectionKind::None);
+}
+
 TEST_F(ModelSceneTest, SelectionFollowsAFaceAndIsDroppedWithItsBody) {
     AddBox("body_2", 200.0, 50.0);
     scene_.Sync(CaptureBodies(session_));

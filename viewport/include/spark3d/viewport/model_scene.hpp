@@ -73,6 +73,9 @@ public:
     void FitAll();
     /// Moves the camera so the model follows a drag of this many framebuffer pixels.
     void PanByPixels(double right, double up);
+    /// Zooms by a factor while the model stays put under a point given in framebuffer pixels
+    /// from the bottom left.
+    void ZoomAt(double x, double y, double factor);
     /// True once the camera was aimed at bodies.
     [[nodiscard]] bool HasCamera() const noexcept;
 
