@@ -54,6 +54,7 @@ QString Fixed(double value, int decimals) {
 }
 
 /// The name of a direction, such as "north-east".
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
 QString CompassName(double degrees) {
     static const std::array<const char*, 8> kNames{
         QT_TRANSLATE_NOOP("spark3d::ui::desktop::RocketPanel", "north"),
@@ -67,6 +68,7 @@ QString CompassName(double degrees) {
     const auto index = static_cast<std::size_t>(std::lround(degrees / 45.0) + 8) % kNames.size();
     return RocketPanel::tr(kNames[index]);
 }
+#endif
 
 /// Motors come from any program, so a file can hold far more than a motor. Nobody needs that much.
 constexpr qint64 kLargestMotorFile = 20 * 1024 * 1024;
