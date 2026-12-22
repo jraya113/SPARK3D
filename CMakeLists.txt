@@ -226,6 +226,7 @@ set(_spark3d_has_tkivtk OFF)
 if(OpenCASCADE_FOUND AND DEFINED OpenCASCADE_LIBRARY_DIR)
     if(EXISTS "${OpenCASCADE_LIBRARY_DIR}/TKIVtk.lib" OR
        EXISTS "${OpenCASCADE_LIBRARY_DIR}/libTKIVtk.so" OR
+       EXISTS "${OpenCASCADE_LIBRARY_DIR}/libTKIVtk.a" OR
        EXISTS "${OpenCASCADE_LIBRARY_DIR}/libTKIVtk.dylib")
         set(_spark3d_has_tkivtk ON)
     endif()
