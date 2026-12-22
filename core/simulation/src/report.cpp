@@ -147,7 +147,7 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
     Page page;
     page.html = "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>" + Escaped(study.name) +
                 "</title>\n<style>body{font-family:sans-serif;max-width:50em;margin:2em auto;padding:0 1em;color:#222}"
-                "table{border-collapse:collapse}th{background:#eee}img{max-width:100%}</style></head><body>\n";
+                "table{border-collapse:collapse}th{background:#eee}img{width:100%;max-width:640px}</style></head><body>\n";
     page.html += "<h1>" + Escaped(study.name) + "</h1>\n";
     page.Text(std::string(TitleOf(study.kind)) + " study of a body with " + WithUnit(result.massKg, "kg") + ", solved with " +
               std::to_string(result.mesh.elements.size()) + " elements and " + std::to_string(result.mesh.nodes.size()) +
@@ -157,7 +157,7 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
     }
     AddResults(page, result);
     for (const auto& picture : pictures) {
-        page.html += "<p><b>" + Escaped(picture.title) + "</b></p>\n<p><img width=\"640\" alt=\"" + Escaped(picture.title) +
+        page.html += "<p><b>" + Escaped(picture.title) + "</b></p>\n<p><img width=\"520\" alt=\"" + Escaped(picture.title) +
                      "\" src=\"data:image/png;base64," + picture.pngBase64 + "\"></p>\n";
     }
     AddReactions(page, result);
