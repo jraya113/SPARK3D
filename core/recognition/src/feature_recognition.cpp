@@ -426,7 +426,7 @@ kernel::Result<Recognition> RecognizeFeatures(const Shape& solid, const Recognit
         return Out::Failure("This part has more than " + std::to_string(kMostFaces) + " faces, which is too many");
     }
     return Try(Out::Failure("The shape of this part could not be read"), [&]() -> Out {
-        const Deadline deadline(options.secondsAtMost);
+        const Deadline deadline(options.secondsAtMost, options.cancelled);
         const TopoDS_Shape part = Tidy(original);
         if (part.IsNull()) {
             return Out::Failure("The solid has errors, so its features can't be found");
@@ -434,7 +434,7 @@ kernel::Result<Recognition> RecognizeFeatures(const Shape& solid, const Recognit
         // Takes off what was added last, until only the base shape is left.
         std::vector<Peeled> peeled;
         TopoDS_Shape core = part;
-        const Deadline peeling(0.6 * options.secondsAtMost); // The base shape needs time as well.
+        const Deadline peeling(0.6 * options.secondsAtMost, options.cancelled); // The base shape needs time as well.
         using Peel = std::vector<Peeled> (*)(const TopoDS_Shape&, const Deadline&);
         constexpr Peel kPeels[] = {PeelBlends, PeelHoles, PeelPockets};
         // Each one gets another chance after one of the others found something.
@@ -456,12 +456,18 @@ kernel::Result<Recognition> RecognizeFeatures(const Shape& solid, const Recognit
             return Out::Failure("The base shape could not be kept");
         }
         for (const auto& item : peeled) {
+            if (deadline.Cancelled()) {
+                break;
+            }
             if (!builder.Apply(item.step)) {
                 complete = false;
                 if (!builder.StartWithShape(item.step.result)) {
                     return Out::Failure("The base shape could not be kept");
                 }
             }
+        }
+        if (deadline.Cancelled()) {
+            return Out::Failure("Cancelled");
         }
         if (builder.Counts().Total() == 0) {
             return Out::Failure("No holes, extrusions, pockets, fillets or chamfers were found in this part");
@@ -488,7 +494,8 @@ std::string ImportOf(const document::ICommandSession& session, std::string_view 
     return {};
 }
 
-kernel::Result<Recognition> RecognizeImport(const document::ICommandSession& session, std::string_view importFeatureId) {
+kernel::Result<Recognition> RecognizeImport(const document::ICommandSession& session, std::string_view importFeatureId,
+                                            const std::atomic<bool>* cancelled) {
     using Out = kernel::Result<Recognition>;
     const auto feature = session.GetFeature(importFeatureId);
     if (!feature || feature->type != FeatureType::ImportedBody || !feature->importedBrep) {
@@ -501,6 +508,7 @@ kernel::Result<Recognition> RecognizeImport(const document::ICommandSession& ses
     RecognitionOptions options;
     options.bodyId = feature->outputBodyId;
     options.firstFeatureNumber = session.NextFeatureNumber();
+    options.cancelled = cancelled;
     return RecognizeFeatures(shape.value, options);
 }
 

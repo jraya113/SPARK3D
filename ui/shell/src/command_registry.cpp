@@ -94,6 +94,7 @@ void CommandRegistry::RegisterDefaults() {
         {"model.emboss", "Emboss", "emboss", "", false, false, InRibbonOnly},
         {"model.combine", "Combine", "union", "", false, false, InRibbonOnly},
         {"model.split_body", "Split Body", "split-body", "", false, false, InRibbonOnly},
+        {"model.find_features", "Find Features", "find-features", "", false, false, InRibbonOnly},
         {"model.scale_body", "Scale Body", "scale", "", false, false, InRibbonOnly},
         {"model.pattern_path", "Pattern Along Path", "pattern-path", "", false, false, InRibbonOnly},
         {"model.pattern_sketch", "Pattern at Sketch Points", "pattern-sketch", "", false, false, InRibbonOnly},

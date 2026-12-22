@@ -24,6 +24,7 @@ add_library(spark3d_kernel STATIC
     src/measure.cpp
     src/outline_solids.cpp
     src/mesh_shape.cpp
+    src/mass_properties.cpp
 )
 add_library(spark3d::kernel ALIAS spark3d_kernel)
 

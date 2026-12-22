@@ -26,6 +26,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_routes.cpp
     src/feature_form_types.cpp
     src/file_path.hpp
+    src/find_features_command.cpp
     src/home_page.cpp
     src/marking_menu_widget.cpp
     src/material_catalog.cpp
@@ -110,6 +111,11 @@ if(TARGET spark3d::sketch)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)
 else()
     target_sources(spark3d_ui_desktop PRIVATE src/sketch_commands_unavailable.cpp)
+endif()
+
+if(TARGET spark3d::recognition)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_RECOGNITION=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::recognition)
 endif()
 
 if(TARGET spark3d::assembly)
