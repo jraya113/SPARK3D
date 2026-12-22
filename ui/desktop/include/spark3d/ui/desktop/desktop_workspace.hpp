@@ -375,6 +375,7 @@ private:
     struct ImportedParts {
         std::vector<document::FeatureNode> features; // None when the user canceled
         QString note; // Something the user should know, or nothing
+        QString repairs; // What was changed to make solids of meshes, or nothing
         std::optional<electronics::Device> device; // Of a circuit board
     };
     /// Reads such a file. Asks what to do with a mesh.

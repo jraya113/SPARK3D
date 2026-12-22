@@ -975,7 +975,7 @@ Turns an imported mesh into a solid that you can model with.
 
 1. Select the mesh and click the button.
 
-Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. The mesh must be closed: a scan or model with gaps stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
+Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
 
 #### Export {#exportButton exportAction file.export icon=export}
 
@@ -2461,7 +2461,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
 - Show work planes, axes and points in the 3D view.
-- Turn the facets of a mesh back into round faces, or close gaps in a mesh.
+- Turn the facets of a mesh back into round faces, or make a solid of a mesh that needs more than 20,000 faces, such as a detailed scan.
 - Import colors and textures, or read compressed glTF files.
 - Add center lines by hand, or put a shaded view on a drawing.
 - Model the threads of bolts, or make bolts in inch sizes in a bolted joint.

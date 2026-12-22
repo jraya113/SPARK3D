@@ -35,9 +35,17 @@ struct Triangles {
 /// Above this many faces, every later command on the solid takes many seconds.
 inline constexpr std::size_t kMaxFacesOfMeshSolid = 20000;
 
+/// What SolidFromMesh added to close a mesh.
+struct ClosedGaps {
+    int count = 0;
+    double largest = 0.0; // The size of the largest gap, from corner to corner of the box around it
+};
+
 /// Turns closed triangles into a solid that can be modeled. Triangles that lie in one plane become
 /// one face, so flat parts get their real faces back. Curved parts stay faceted.
-/// Fails when the mesh has gaps, or when the solid would have more than `maxFaces` faces.
-[[nodiscard]] Result<Shape> SolidFromMesh(const Triangles& mesh, std::size_t maxFaces = kMaxFacesOfMeshSolid);
+/// Fails when the solid would have more than `maxFaces` faces, or when the mesh has gaps. With
+/// `closed`, it covers gaps up to a quarter of the size of the mesh and says how many there were.
+[[nodiscard]] Result<Shape> SolidFromMesh(const Triangles& mesh, std::size_t maxFaces = kMaxFacesOfMeshSolid,
+                                          ClosedGaps* closed = nullptr);
 
 } // namespace spark3d::kernel
