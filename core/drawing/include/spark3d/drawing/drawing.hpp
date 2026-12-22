@@ -240,7 +240,8 @@ struct Symbol {
 
 enum class TableKind { Parts,
                        Holes,
-                       Revisions };
+                       Revisions,
+                       Welds };
 
 struct Revision {
     std::string name;
@@ -252,7 +253,7 @@ struct Table {
     int id = 0;
     TableKind kind = TableKind::Parts;
     /// The corner that stays in place when the table grows: the lower right one of a parts list,
-    /// the upper right one of a revision table, and the upper left one of a hole table.
+    /// the upper right one of a revision table, and the upper left one of a hole or weld table.
     Vec2 at{};
     int view = 0;  // Whose holes are listed
     Vec2 origin{}; // The holes are measured from here, in the coordinates of the view

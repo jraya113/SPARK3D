@@ -1265,6 +1265,7 @@ void ModelScene::SetSection(const std::optional<kernel::Plane3>& plane) {
     }
     impl_->ClipMapper(impl_->highlightMapper);
     impl_->ClipMapper(impl_->hoverMapper);
+    impl_->annotations->SetCut(plane ? impl_->cutPlane.Get() : nullptr);
 }
 
 const std::optional<kernel::Plane3>& ModelScene::Section() const noexcept {

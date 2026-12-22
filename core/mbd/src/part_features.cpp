@@ -209,6 +209,11 @@ const Feature* PartFeatures::Find(const Reference& reference) const {
     return known_.emplace(reference, std::move(feature)).first->second.get();
 }
 
+kernel::Shape PartFeatures::ShapeOf(const Reference& reference) const {
+    const auto body = bodies_.find(reference.body);
+    return body == bodies_.end() ? kernel::Shape{} : kernel::FromOcctShape(body->second->Item(reference));
+}
+
 Vec3 PartFeatures::Nearest(const Reference& reference, const Vec3& at) const {
     const auto body = bodies_.find(reference.body);
     const TopoDS_Shape item = body == bodies_.end() ? TopoDS_Shape() : body->second->Item(reference);

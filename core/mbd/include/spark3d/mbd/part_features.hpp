@@ -60,6 +60,8 @@ public:
     [[nodiscard]] const Feature* Find(const Reference& reference) const;
     /// The point of the face or edge that is nearest to `at`, or `at` itself when it is gone.
     [[nodiscard]] Vec3 Nearest(const Reference& reference, const Vec3& at) const;
+    /// The face or edge itself. Null when the document no longer has it.
+    [[nodiscard]] kernel::Shape ShapeOf(const Reference& reference) const;
     [[nodiscard]] const std::vector<Reference>& Faces() const { return faces_; }
     /// Around all bodies.
     [[nodiscard]] const kernel::BoundingBox& Box() const { return box_; }

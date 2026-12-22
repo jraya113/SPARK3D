@@ -2,6 +2,7 @@
 
 #include "math.hpp"
 #include "spark3d/drawing/dimensions.hpp"
+#include "spark3d/mbd/welds.hpp"
 
 #include <algorithm>
 #include <locale>
@@ -63,7 +64,7 @@ public:
                 } else if (const auto* datum = std::get_if<drawing::Datum>(sign)) {
                     CheckDatum(*datum);
                 } else if (const auto* weld = std::get_if<drawing::Weld>(sign)) {
-                    CheckWeld(*weld);
+                    CheckWeld(*weld, item.on);
                 } else if (const auto* texture = std::get_if<drawing::SurfaceTexture>(sign); texture && item.on.size() == 1 && item.on[0].edge) {
                     Add(Level::Warning, "A surface texture belongs to a face, not to an edge.");
                 }
@@ -184,7 +185,12 @@ private:
         }
     }
 
-    void CheckWeld(const drawing::Weld& weld) {
+    void CheckWeld(const drawing::Weld& weld, const std::vector<Reference>& on) {
+        if (on.size() == 2) {
+            if (const auto made = WeldOf(weld, on, part_); made.length <= 0.0) {
+                Add(Level::Warning, "This weld cannot be shown on the model: " + made.problem + ".");
+            }
+        }
         for (const auto* side : {&weld.arrow, &weld.other}) {
             if (*side && (*side)->size.empty() && ((*side)->kind == drawing::WeldKind::Fillet || (*side)->kind == drawing::WeldKind::Plug || (*side)->kind == drawing::WeldKind::Spot || (*side)->kind == drawing::WeldKind::Seam)) {
                 Add(Level::Error, "This weld has no size.");
