@@ -58,6 +58,10 @@
       "platform": "!android"
     },
     "lib3mf",
+    {
+      "name": "openxlsx",
+      "platform": "!android"
+    },
     "libharu",
     {
       "name": "libdxfrw",

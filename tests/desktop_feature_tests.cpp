@@ -1,6 +1,7 @@
 // The panels of the modeling commands, and the feature history in the model browser.
 #include "desktop_test_fixture.hpp"
 #include "sketch_model_fixture.hpp"
+#include "spark3d/document/document_file.hpp"
 
 #include <QDropEvent>
 #include <QLineEdit>
@@ -487,6 +488,159 @@ TEST_F(DesktopFeatureTest, TheParameterTableChangesTheModel) {
     });
     EXPECT_NEAR(Volume(LastBody()), 4000.0, 1.0e-6);
     EXPECT_EQ(session.ListFeatures().back().formulas.at("dx"), "wide");
+}
+
+class DesktopSheetTest : public DesktopFeatureTest {
+protected:
+    DesktopSheetTest() {
+        Write("width,30\n");
+        FeatureNode box;
+        box.type = FeatureType::Box;
+        box.parameters = {{"dx", 10.0}, {"dy", 10.0}, {"dz", 10.0}};
+        box.formulas = {{"dx", "width"}};
+        EXPECT_TRUE(session.SetGlobalParameter("width", "10").ok);
+        EXPECT_TRUE(session.SetGlobalParameter("own", "5").ok);
+        Add(box);
+        QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    }
+
+    void Write(const char* text) {
+        QFile file(sheet);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(text);
+    }
+
+    void ChooseFile(const QString& button, const QString& file) {
+        ClickAndUse(button, [&](QDialog& dialog) { Choose(dialog, file); });
+    }
+
+    static void Choose(QDialog& dialog, const QString& file) {
+        auto* files = qobject_cast<QFileDialog*>(&dialog);
+        ASSERT_NE(files, nullptr);
+        files->findChild<QLineEdit*>()->setText(file);
+        dialog.accept();
+    }
+
+    bool WidthBecomes(double width) {
+        return QTest::qWaitFor([&]() { return std::abs(Volume(LastBody()) - width * 100.0) < 1.0e-6; }, 5000);
+    }
+
+    QTemporaryDir folder;
+    QString sheet = folder.filePath(QStringLiteral("sizes.csv"));
+    QString part = folder.filePath(QStringLiteral("part.spark3d"));
+};
+
+TEST_F(DesktopSheetTest, TheModelFollowsTheSpreadsheet) {
+    ChooseFile(QStringLiteral("linkSheetButton"), sheet);
+    EXPECT_NEAR(Volume(LastBody()), 3000.0, 1.0e-6) << status;
+    EXPECT_EQ(status, "Updated from sizes.csv: width = 30");
+
+    Write("width,2,in\nextra,4\n");
+    EXPECT_TRUE(WidthBecomes(50.8)) << status;
+    EXPECT_EQ(session.ListGlobalParameters().size(), 3u);
+
+    // The way spreadsheet programs save: a new file takes the place of the old one.
+    for (const char* text : {"width,60\n", "width,70\n"}) {
+        const QString next = folder.filePath(QStringLiteral("next.tmp"));
+        QFile file(next);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write(text);
+        file.close();
+        ASSERT_TRUE(QFile::remove(sheet));
+        ASSERT_TRUE(QFile::rename(next, sheet));
+        EXPECT_TRUE(WidthBecomes(QByteArray(text).mid(6, 2).toDouble())) << status;
+    }
+    Click(QStringLiteral("undoButton"));
+    EXPECT_NEAR(Volume(LastBody()), 6000.0, 1.0e-6);
+
+    // A wrong value changes nothing and says where it is.
+    Write("width,wide\n");
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return Error().find("sizes.csv was not used") != std::string::npos; }, 5000)) << Error();
+    EXPECT_NEAR(Volume(LastBody()), 6000.0, 1.0e-6);
+}
+
+TEST_F(DesktopSheetTest, ASheetThatCannotBeUsedIsNotLinked) {
+    Write("just text\n");
+    ChooseFile(QStringLiteral("linkSheetButton"), sheet);
+    EXPECT_NE(Error().find("sizes.csv was not used"), std::string::npos) << Error();
+    Write("width,30\n");
+    QTest::qWait(700);
+    EXPECT_NEAR(Volume(LastBody()), 1000.0, 1.0e-6);
+}
+
+TEST_F(DesktopSheetTest, WaitsForAnOpenCommand) {
+    ChooseFile(QStringLiteral("linkSheetButton"), sheet);
+    Edit(session.ListFeatures().back().name, [&](QDialog& panel) {
+        Write("width,44\n");
+        QTest::qWait(700);
+        EXPECT_EQ(session.GetGlobalParameterValue("width"), 30.0);
+        panel.reject();
+    });
+    EXPECT_TRUE(WidthBecomes(44.0)) << status;
+}
+
+TEST_F(DesktopSheetTest, TheDocumentRemembersASheetBesideIt) {
+    ChooseFile(QStringLiteral("linkSheetButton"), sheet);
+    ChooseFile(QStringLiteral("saveButton"), part);
+    ASSERT_TRUE(QFile::exists(part)) << status;
+    EXPECT_FALSE(workspace.IsModified());
+
+    // The file has the name of the sheet, but not the folder.
+    QFile saved(part);
+    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
+    const auto text = saved.readAll();
+    EXPECT_TRUE(text.contains("sizes.csv"));
+    EXPECT_FALSE(text.contains(folder.path().toUtf8()));
+    saved.close();
+
+    Click(QStringLiteral("newButton"));
+    Write("width,80\n");
+    ASSERT_TRUE(workspace.OpenFile(part)) << status;
+    EXPECT_NEAR(Volume(LastBody()), 8000.0, 1.0e-6) << status;
+    EXPECT_TRUE(workspace.IsModified());
+}
+
+TEST_F(DesktopSheetTest, TheDocumentNamesNoOtherFolder) {
+    QTemporaryDir other;
+    ChooseFile(QStringLiteral("linkSheetButton"), sheet);
+    const QString elsewhere = other.filePath(QStringLiteral("part.spark3d"));
+    ChooseFile(QStringLiteral("saveButton"), elsewhere);
+    EXPECT_NE(status.find("does not remember its spreadsheet"), std::string::npos) << status;
+    QFile saved(elsewhere);
+    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
+    EXPECT_FALSE(saved.readAll().contains("sizes.csv"));
+    saved.close();
+
+    // A file from someone else cannot make SPARK3D read outside its folder.
+    auto state = session.ExportState();
+    for (const QString& place : {QStringLiteral("../") + QFileInfo(folder.path()).fileName() + QStringLiteral("/sizes.csv"), sheet}) {
+        state.properties["parameterSheet"] = place.toStdString();
+        ASSERT_TRUE(spark3d::document::SaveDocument(state, elsewhere.toStdString()));
+        Write("width,90\n");
+        ASSERT_TRUE(workspace.OpenFile(elsewhere));
+        EXPECT_NEAR(Volume(LastBody()), 3000.0, 1.0e-6) << status;
+    }
+}
+
+TEST_F(DesktopSheetTest, TheParameterWindowSavesLinksAndUnlinks) {
+    const auto button = [](QDialog& dialog, const char* name) { return dialog.findChild<QPushButton*>(QString::fromLatin1(name)); };
+    const QString made = folder.filePath(QStringLiteral("made.csv"));
+    ClickAndUse(QStringLiteral("parametersButton"), [&](QDialog& dialog) {
+        const auto press = [&](const char* name) {
+            QTimer::singleShot(0, [&]() { Choose(*qobject_cast<QDialog*>(QApplication::activeModalWidget()), made); });
+            button(dialog, name)->click();
+        };
+        press("saveSheet");
+        EXPECT_TRUE(QFile::exists(made)) << status;
+        EXPECT_FALSE(button(dialog, "updateSheet")->isVisible());
+        press("linkSheet");
+        EXPECT_TRUE(button(dialog, "updateSheet")->isVisible()) << status;
+        const auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("parameterTable"));
+        EXPECT_FALSE(table->item(0, 1)->flags() & Qt::ItemIsEditable);
+        button(dialog, "unlinkSheet")->click();
+        EXPECT_TRUE(table->item(0, 1)->flags() & Qt::ItemIsEditable);
+        dialog.accept();
+    });
 }
 
 } // namespace
