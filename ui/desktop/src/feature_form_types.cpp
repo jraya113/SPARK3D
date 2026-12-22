@@ -1,5 +1,6 @@
 // The inputs of each type of feature. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "spark3d/generators/library.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -37,7 +38,9 @@ bool FeatureForm::Build() {
     case Type::SplitBody: Split(); return true;
     case Type::WorkPlane: WorkPlane(); return true;
     case Type::WorkAxis: WorkAxis(); return true;
-    case Type::Component: Placement(); return true;
+    case Type::Component:
+        generators::IsLibraryKey(start_.componentFile) ? StandardPart() : static_cast<void>(Placement());
+        return true;
     case Type::GearPair: GearPair(); return true;
     case Type::Shaft: Shaft(); return true;
     case Type::Spring: Spring(); return true;

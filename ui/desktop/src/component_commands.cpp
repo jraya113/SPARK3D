@@ -100,7 +100,7 @@ QStringList DesktopWorkspace::MissingComponents() const {
     return missing;
 }
 
-void FeatureForm::Placement() {
+std::array<QDoubleSpinBox*, 6> FeatureForm::Placement() {
     const auto& at = start_.plane.origin;
     const auto turned = document::AnglesOf(start_.plane);
     const std::array<QDoubleSpinBox*, 6> boxes{
@@ -128,6 +128,7 @@ void FeatureForm::Placement() {
     });
     Check(document::param::kGrounded, "grounded", Tr("Grounded"))
         ->setToolTip(Tr("Keeps the part at this place. Other parts are moved to fit it"));
+    return boxes;
 }
 
 } // namespace spark3d::ui::desktop

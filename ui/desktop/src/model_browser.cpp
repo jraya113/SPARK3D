@@ -3,6 +3,7 @@
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/generators/library.hpp"
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "theme.hpp"
 
@@ -128,6 +129,13 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::EndCap: return QStringLiteral("end-cap");
     case FeatureType::Gusset: return QStringLiteral("gusset");
     case FeatureType::Component:
+        if (const auto item = generators::ReadLibraryKey(feature.componentFile)) {
+            const auto* family = generators::FindLibraryFamily(item->family);
+            const auto group = family ? family->group : generators::LibraryGroup::Bolts;
+            return group == generators::LibraryGroup::Steel      ? QStringLiteral("frame")
+                   : group == generators::LibraryGroup::Bearings ? QStringLiteral("bearing")
+                                                                 : QStringLiteral("fastener");
+        }
         return feature.component && !feature.component->children.empty() ? QStringLiteral("assembly") : QStringLiteral("part");
     }
     return QStringLiteral("part");
@@ -290,7 +298,9 @@ void DesktopWorkspace::RefreshFromDocument() {
         item->setData(0, kRoleFeatureId, QString::fromStdString(f.id));
         dragging(item, true)->setFlags(item->flags() | Qt::ItemIsEditable);
         item->setToolTip(0, f.type == FeatureType::Component
-                                ? tr("%1\nDouble-click to change its place").arg(QString::fromStdString(f.componentFile))
+                                ? (f.component && generators::IsLibraryKey(f.componentFile)
+                                       ? tr("%1\nDouble-click to change its size or place").arg(QString::fromStdString(f.component->name))
+                                       : tr("%1\nDouble-click to change its place").arg(QString::fromStdString(f.componentFile)))
                                 : tr("Double-click to edit, drag to move in the history"));
         if (!f.error.empty()) {
             item->setIcon(0, WithWarning(item->icon(0)));

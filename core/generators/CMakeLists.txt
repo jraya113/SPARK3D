@@ -7,6 +7,9 @@ add_library(spark3d_generators STATIC
     src/frames.cpp
     src/gears.cpp
     src/keyways.cpp
+    src/library.cpp
+    src/library_tables.cpp
+    src/part_shapes.cpp
     src/profile_tables.cpp
     src/profiles.cpp
     src/shafts.cpp

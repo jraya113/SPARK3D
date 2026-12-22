@@ -1,0 +1,228 @@
+#include "spark3d/generators/library.hpp"
+
+#include "library_tables.hpp"
+#include "spark3d/generators/bearings.hpp"
+#include "spark3d/generators/frames.hpp"
+#include "spark3d/generators/profiles.hpp"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <iterator>
+#include <utility>
+
+namespace spark3d::generators {
+
+namespace {
+
+using kernel::Result;
+using kernel::Shape;
+using tables::Families;
+
+constexpr std::string_view kScheme = "library:";
+constexpr std::string_view kSize = "?size=";
+constexpr std::string_view kLength = "&length=";
+constexpr double kInch = 25.4;
+
+/// The shortest text that reads back as the same number.
+std::string Text(double value) {
+    std::array<char, 40> buffer{};
+    const auto end = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed);
+    return {buffer.data(), end.ptr};
+}
+
+std::string InchText(double value) {
+    const auto parts = std::lround(value * 64.0);
+    if (std::abs(static_cast<double>(parts) - value * 64.0) > 1.0e-6) {
+        return Text(value);
+    }
+    const auto whole = parts / 64;
+    auto over = parts % 64;
+    auto under = 64L;
+    while (over != 0 && over % 2 == 0) {
+        over /= 2;
+        under /= 2;
+    }
+    const std::string fraction = over == 0 ? "" : std::to_string(over) + "/" + std::to_string(under);
+    return whole == 0 && over != 0 ? fraction : std::to_string(whole) + (over == 0 ? "" : "-" + fraction);
+}
+
+struct Steel {
+    ProfileFamily family;
+    const char* id;
+    const char* standard;
+    bool inch;
+};
+constexpr std::array kSteel{
+    Steel{ProfileFamily::Ipe, "steel-ipe", "EN 10365", false},
+    Steel{ProfileFamily::Hea, "steel-hea", "EN 10365", false},
+    Steel{ProfileFamily::Heb, "steel-heb", "EN 10365", false},
+    Steel{ProfileFamily::Hem, "steel-hem", "EN 10365", false},
+    Steel{ProfileFamily::Ipn, "steel-ipn", "EN 10365", false},
+    Steel{ProfileFamily::Upe, "steel-upe", "EN 10365", false},
+    Steel{ProfileFamily::Upn, "steel-upn", "EN 10365", false},
+    Steel{ProfileFamily::Tee, "steel-tee", "EN 10055", false},
+    Steel{ProfileFamily::EqualAngle, "steel-angle", "EN 10056", false},
+    Steel{ProfileFamily::UnequalAngle, "steel-unequal-angle", "EN 10056", false},
+    Steel{ProfileFamily::SquareTube, "steel-square-tube", "EN 10219", false},
+    Steel{ProfileFamily::RectangularTube, "steel-rectangular-tube", "EN 10219", false},
+    Steel{ProfileFamily::RoundTube, "steel-round-tube", "EN 10219", false},
+    Steel{ProfileFamily::FlatBar, "steel-flat-bar", "EN 10058", false},
+    Steel{ProfileFamily::RoundBar, "steel-round-bar", "EN 10060", false},
+    Steel{ProfileFamily::SquareBar, "steel-square-bar", "EN 10059", false},
+    Steel{ProfileFamily::WideFlangeUs, "steel-us-w", "ASTM A6", true},
+    Steel{ProfileFamily::StandardBeamUs, "steel-us-s", "ASTM A6", true},
+    Steel{ProfileFamily::BearingPileUs, "steel-us-hp", "ASTM A6", true},
+    Steel{ProfileFamily::ChannelUs, "steel-us-c", "ASTM A6", true},
+    Steel{ProfileFamily::MiscChannelUs, "steel-us-mc", "ASTM A6", true},
+    Steel{ProfileFamily::TeeUs, "steel-us-wt", "ASTM A6", true},
+    Steel{ProfileFamily::AngleUs, "steel-us-angle", "ASTM A6", true},
+    Steel{ProfileFamily::UnequalAngleUs, "steel-us-unequal-angle", "ASTM A6", true},
+    Steel{ProfileFamily::SquareTubeUs, "steel-us-square-tube", "ASTM A500", true},
+    Steel{ProfileFamily::RectangularTubeUs, "steel-us-rectangular-tube", "ASTM A500", true},
+    Steel{ProfileFamily::PipeUs, "steel-us-pipe", "ASME B36.10", true},
+    Steel{ProfileFamily::FlatBarUs, "steel-us-flat-bar", "ASTM A6", true},
+    Steel{ProfileFamily::RoundBarUs, "steel-us-round-bar", "ASTM A6", true},
+    Steel{ProfileFamily::SquareBarUs, "steel-us-square-bar", "ASTM A6", true},
+};
+static_assert(kSteel.size() == kProfileFamilies);
+
+LibraryFamily SteelFamily(const Steel& steel) {
+    LibraryFamily out{steel.id, ProfileFamilyName(steel.family), steel.standard, LibraryGroup::Steel, steel.inch,
+                      true,     {},                              {}};
+    const std::vector<double> lengths = steel.inch ? std::vector<double>{12, 24, 36, 48, 72, 96, 120, 240}
+                                                   : std::vector<double>{250, 500, 1000, 1500, 2000, 3000, 6000, 12000};
+    double index = 0.0;
+    for (const auto& size : ProfileSizes(steel.family)) {
+        out.sizes.push_back({size.name, {index}, lengths});
+        index += 1.0;
+    }
+    out.make = [family = steel.family](const std::vector<double>& values, double length) {
+        FrameSpec spec;
+        spec.family = family;
+        spec.size = ProfileSizes(family)[static_cast<std::size_t>(values.front())];
+        const auto made = MakeFrame({{{}, {0.0, 0.0, length}, {0.0, 1.0, 0.0}, false, {}, {}}}, spec);
+        return made ? Result<Shape>::Success(made.value.front().shape) : Result<Shape>::Failure(made.error);
+    };
+    return out;
+}
+
+LibraryFamily BearingFamily(BearingSeries series, std::string id, std::string name, std::string standard) {
+    LibraryFamily out{std::move(id), std::move(name), std::move(standard), LibraryGroup::Bearings, false, false, {}, {}};
+    for (const auto& size : BearingSizes(series)) {
+        out.sizes.push_back({BearingName(series, size.bore), {size.bore}, {}});
+    }
+    out.make = [series](const std::vector<double>& values, double) { return MakeBearing(series, values.front()); };
+    return out;
+}
+
+Families AllFamilies() {
+    Families all = tables::MetricFasteners();
+    auto inch = tables::InchFasteners();
+    std::move(inch.begin(), inch.end(), std::back_inserter(all));
+    std::transform(kSteel.begin(), kSteel.end(), std::back_inserter(all), SteelFamily);
+    all.push_back(BearingFamily(BearingSeries::Ball60, "bearing-60", "Ball bearing, light", "ISO 15"));
+    all.push_back(BearingFamily(BearingSeries::Ball62, "bearing-62", "Ball bearing, medium", "ISO 15"));
+    all.push_back(BearingFamily(BearingSeries::Ball63, "bearing-63", "Ball bearing, heavy", "ISO 15"));
+    all.push_back(BearingFamily(BearingSeries::Roller2, "bearing-roller-2", "Roller bearing, medium", "ISO 15"));
+    all.push_back(BearingFamily(BearingSeries::Roller3, "bearing-roller-3", "Roller bearing, heavy", "ISO 15"));
+    all.push_back(BearingFamily(BearingSeries::Thrust511, "bearing-511", "Thrust ball bearing", "ISO 104"));
+    return all;
+}
+
+const LibrarySize* FindSize(const LibraryFamily& family, std::string_view name) {
+    const auto found = std::find_if(family.sizes.begin(), family.sizes.end(), [&](const auto& s) { return s.name == name; });
+    return found == family.sizes.end() ? nullptr : &*found;
+}
+
+} // namespace
+
+std::string LibraryGroupName(LibraryGroup group) {
+    switch (group) {
+    case LibraryGroup::Bolts: return "Bolts and screws";
+    case LibraryGroup::SetScrews: return "Set screws and rods";
+    case LibraryGroup::Nuts: return "Nuts";
+    case LibraryGroup::Washers: return "Washers";
+    case LibraryGroup::Pins: return "Pins";
+    case LibraryGroup::Rivets: return "Rivets";
+    case LibraryGroup::Rings: return "Retaining rings";
+    case LibraryGroup::Steel: return "Structural steel";
+    case LibraryGroup::Bearings: return "Bearings";
+    }
+    return {};
+}
+
+const std::vector<LibraryFamily>& LibraryFamilies() {
+    static const Families kAll = AllFamilies();
+    return kAll;
+}
+
+const LibraryFamily* FindLibraryFamily(std::string_view id) {
+    const auto& all = LibraryFamilies();
+    const auto found = std::find_if(all.begin(), all.end(), [&](const auto& family) { return family.id == id; });
+    return found == all.end() ? nullptr : &*found;
+}
+
+std::string LibraryKey(const LibraryItem& item) {
+    std::string key = std::string(kScheme) + item.family + std::string(kSize) + item.size;
+    return item.length > 0.0 ? key + std::string(kLength) + Text(item.length) : key;
+}
+
+bool IsLibraryKey(std::string_view text) {
+    return text.starts_with(kScheme);
+}
+
+std::optional<LibraryItem> ReadLibraryKey(std::string_view key) {
+    const auto size = key.find(kSize);
+    if (!IsLibraryKey(key) || size == std::string_view::npos) {
+        return std::nullopt;
+    }
+    LibraryItem item;
+    item.family = key.substr(kScheme.size(), size - kScheme.size());
+    const auto rest = key.substr(size + kSize.size());
+    const auto length = rest.find(kLength);
+    item.size = rest.substr(0, length);
+    if (length != std::string_view::npos) {
+        const auto text = rest.substr(length + kLength.size());
+        const auto read = std::from_chars(text.data(), text.data() + text.size(), item.length);
+        if (read.ec != std::errc() || read.ptr != text.data() + text.size() || !std::isfinite(item.length)) {
+            return std::nullopt;
+        }
+    }
+    return item;
+}
+
+std::string LibraryLengthText(const LibraryFamily& family, double length) {
+    return family.inch ? InchText(length) + " in" : Text(length) + " mm";
+}
+
+std::string LibraryPartName(const LibraryItem& item) {
+    const auto* family = FindLibraryFamily(item.family);
+    std::string name = family ? family->name + " " + family->standard : item.family;
+    // Sizes of steel already name the family: "IPE 100".
+    name = family && family->group == LibraryGroup::Steel ? item.size : name + " " + item.size;
+    if (item.length > 0.0) {
+        name += " x " + (family && family->inch ? InchText(item.length) + " in" : Text(item.length));
+    }
+    return name;
+}
+
+Result<Shape> MakeLibraryPart(const LibraryItem& item) {
+    const auto* family = FindLibraryFamily(item.family);
+    if (!family) {
+        return Result<Shape>::Failure("The library has no \"" + item.family + "\"");
+    }
+    const auto* size = FindSize(*family, item.size);
+    if (!size) {
+        return Result<Shape>::Failure(family->name + " " + family->standard + " has no size " + item.size);
+    }
+    const double length = item.length * (family->inch ? kInch : 1.0);
+    if (!size->lengths.empty() && (length <= 0.0 || length > 50'000.0)) {
+        return Result<Shape>::Failure(LibraryPartName(item) + " needs a length up to 50 m");
+    }
+    auto made = family->make(size->values, length);
+    return made ? made : Result<Shape>::Failure(LibraryPartName(item) + ": " + made.error);
+}
+
+} // namespace spark3d::generators

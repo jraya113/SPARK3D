@@ -92,8 +92,10 @@ private:
     void Split();
     void WorkPlane();
     void WorkAxis();
-    /// Where a component lies.
-    void Placement();
+    /// Which part of the library a component is, and what it sits on.
+    void StandardPart();
+    /// Where a component lies. Returns the fields of the place and the turns.
+    std::array<QDoubleSpinBox*, 6> Placement();
     /// Where a generated part stands. `reach` is about half its size. Returns the field of the face.
     PickField* Stand(double reach);
     /// Of a round face in the field. 0 when it holds none.

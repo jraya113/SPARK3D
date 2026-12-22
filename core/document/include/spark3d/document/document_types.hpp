@@ -141,7 +141,8 @@ struct FeatureNode {
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
     /// The file of a Component, absolute and with "/". A saved document holds it relative to its own
-    /// folder. `component` is what was read from it, and `plane` is where its origin lies.
+    /// folder. A standard part has a key of generators::LibraryKey here instead. `component` is what
+    /// was read or built from it, and `plane` is where its origin lies.
     std::string componentFile;
     std::shared_ptr<const ComponentPart> component;
 };

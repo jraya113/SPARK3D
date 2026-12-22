@@ -791,9 +791,32 @@ Opening an assembly always reads the newest parts. When a file is missing, the p
 
 #### Content Center {#fastenerButton icon=fastener}
 
-Adds an ISO or ANSI hex bolt, socket head cap screw, hex nut or flat washer.
+Adds a standard part from the library: fasteners, pins, retaining rings, structural steel and bearings, metric or in inches.
 
-Select a flat face first to place the fastener on it.
+The library has over 100 kinds of parts in about 3,000 sizes. SPARK3D builds each part from its dimensions when you place it, so there are no part files to install or to keep with the assembly.
+
+1. Choose **Units**, **Category** and **Type**. Each type shows its standard, such as ISO 4017 or ASME B18.2.1.
+2. Under **Sits on**, click the edge of a hole, a round face or a flat face. On a hole or shaft, SPARK3D also picks the largest size that fits. Without a pick, type the place under X, Y and Z.
+3. Change **Size** and **Length** where needed. **Turn over** puts the part in from the other side.
+4. Choose **OK**, or **+** to place another one.
+
+The categories are:
+
+- **Bolts and screws**: hex, flange, structural, socket, low head, button, countersunk, shoulder, slotted, cross recessed, carriage and lag screws, and eye bolts.
+- **Set screws and rods**: flat, cone, dog and cup points, and threaded rod in any length.
+- **Nuts**: hex, thin, heavy, lock, flange, castle, cap, wing, square and coupling nuts.
+- **Washers**: plain, small, large, hardened and spring lock washers, and taper washers for beams and channels.
+- **Pins**: clevis pins, cotter pins, and dowel, taper, slotted and coiled spring pins.
+- **Rivets**: round head, countersunk and blind rivets.
+- **Retaining rings**: rings for shafts and bores, and E-clips.
+- **Structural steel**: beams, channels, angles, tees, tubes, pipe and bars in any length.
+- **Bearings**: ball, roller and thrust bearings.
+
+Inch screws come with coarse (UNC) and fine (UNF) threads. Threads are not modeled: a thread is a plain cylinder as wide as its outer diameter. Check the dimensions against the standard or the maker's data before you order or build something critical.
+
+To put a washer under a bolt, place the washer on the hole first, then place the bolt on the edge of the hole in the washer. A part stays where it was placed when the body under it changes later.
+
+To change the size, length or place, double-click the part in the browser.
 
 #### Constrain {#constrainButton asm.align icon=constrain}
 

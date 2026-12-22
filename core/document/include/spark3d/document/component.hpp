@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -58,6 +59,16 @@ private:
 
 /// True when `part` is `file` or contains it, so that placing it there would never end.
 [[nodiscard]] bool UsesFile(const ComponentPart& part, const std::filesystem::path& file);
+
+/// Where a standard part sits on a body that is there already.
+struct Seat {
+    kernel::Plane3 place{}; // The normal points away from the body
+    double diameter = 0.0;  // Of the hole or shaft. 0 on a flat face
+};
+/// On the middle of a flat face, on the rim of a hole or shaft, or at the end of a round face. A rim
+/// faces the same way as the flat face around it. Empty for anything else.
+[[nodiscard]] std::optional<Seat> SeatOnFace(const kernel::Shape& body, int faceIndex);
+[[nodiscard]] std::optional<Seat> SeatOnEdge(const kernel::Shape& body, int edgeIndex);
 
 /// Turns around the fixed X, Y and Z axes, in this order, and then a move to `origin`.
 [[nodiscard]] kernel::Plane3 PlaceFromAngles(const kernel::Vec3& origin, const kernel::Vec3& anglesDeg);

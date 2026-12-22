@@ -382,6 +382,7 @@ private:
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
+    std::string lastStandardPart_; // The key of the one that was placed last
     std::string placeAgain_; // The part file that "+" in the panel places next
     viewport::ViewportWidget* viewport_ = nullptr;
     viewport::SelectionInfo selection_;                 // Picked last
