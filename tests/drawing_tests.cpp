@@ -705,7 +705,7 @@ TEST(DrawingFile, ReadsVersionOne) {
     };
     drop("\"symbols\":[],");
     drop("\"tables\":[],");
-    text.replace(text.find("\"version\":2"), 11, "\"version\":1");
+    text.replace(text.find("\"version\":3"), 11, "\"version\":1");
     const auto read = Parse(text);
     ASSERT_TRUE(read.ok) << read.error;
     EXPECT_EQ(read.value.sheets.size(), 1U);

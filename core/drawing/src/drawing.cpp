@@ -232,6 +232,7 @@ Sheet& AddSheet(Drawing& drawing) {
     if (!drawing.sheets.empty()) {
         sheet.width = drawing.sheets.back().width;
         sheet.height = drawing.sheets.back().height;
+        sheet.block = drawing.sheets.back().block;
     }
     int number = static_cast<int>(drawing.sheets.size()) + 1;
     const auto taken = [&](const std::string& name) {

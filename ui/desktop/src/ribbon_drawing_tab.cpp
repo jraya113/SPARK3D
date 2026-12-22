@@ -77,6 +77,13 @@ void DesktopWorkspace::BuildDrawingTab() {
                        [this]() { OnNewSheet(); }),
                command("sheetSetupButton", tr("Sheet Setup"), "sheet-setup",
                        tr("Sets the paper size, the projection and the title block"), [this]() { OnSheetSetup(); })});
+    auto* templates = MakeSmallButtons(
+        this, {command("openTemplateButton", tr("Open Template"), "open-template", tr("Gives the sheet the paper, the title block and the notes of a template"),
+                       [this]() { OnOpenTemplate(); }),
+               command("saveTemplateButton", tr("Save Template"), "save-template", tr("Keeps this sheet without its views, for other drawings"),
+                       [this]() { OnSaveTemplate(); }),
+               command("titleBlockButton", tr("Title Block"), "title-block", tr("Puts your own title block on the sheets, from a DXF file"),
+                       [this]() { OnTitleBlock(); })});
     auto* pdf = MakeLargeButton(this, command("exportDrawingButton", tr("Export\nPDF"), "export-pdf",
                                               tr("Writes all sheets to a PDF file"), [this]() { OnExportDrawing(false); }));
     auto* dxf = MakeLargeButton(this, command("exportDrawingDxfButton", tr("Export\nDXF"), "export-drawing-dxf",
@@ -86,7 +93,7 @@ void DesktopWorkspace::BuildDrawingTab() {
                                                                {tr("Annotate"), {dimension, texts}, true},
                                                                {tr("Symbols"), {symbols, moreSymbols}},
                                                                {tr("Tables"), {tables}},
-                                                               {tr("Sheets"), {sheets}},
+                                                               {tr("Sheets"), {sheets, templates}},
                                                                {tr("Export"), {pdf, dxf}}}),
                                        tr("Drawing"));
     for (auto* button : ribbon_->widget(drawingTabIndex_)->findChildren<QToolButton*>()) {
