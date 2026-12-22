@@ -1,0 +1,218 @@
+#include "spark3d/kernel/measure.hpp"
+
+#include "shape_impl.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepGProp.hxx>
+#include <GProp_GProps.hxx>
+#include <GeomAbs_CurveType.hxx>
+#include <GeomAbs_SurfaceType.hxx>
+#include <Standard_Failure.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Circ.hxx>
+#include <gp_Cone.hxx>
+#include <gp_Cylinder.hxx>
+#include <gp_Lin.hxx>
+#include <gp_Pln.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Sphere.hxx>
+#include <gp_Torus.hxx>
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <string>
+
+namespace spark3d::kernel {
+
+namespace {
+
+constexpr double kDegrees = 180.0 / std::numbers::pi;
+constexpr double kParallel = 1.0e-7; // Radians
+
+/// The part of an item that angles and center distances are measured from.
+struct Frame {
+    std::optional<gp_Dir> direction; // A line, or the normal of a plane or circle
+    bool isPlane = false;
+    std::optional<gp_Ax1> axis;   // Of a cylinder, cone or torus
+    std::optional<gp_Pnt> center; // Of a circle or sphere
+};
+
+Result<Shape> ShapeOf(const MeasuredItem& item) {
+    switch (item.kind) {
+    case MeasuredItem::Kind::Face: return KernelAdapter::GetFaceSubShape(item.body, item.index);
+    case MeasuredItem::Kind::Edge: return KernelAdapter::GetEdgeSubShape(item.body, item.index);
+    case MeasuredItem::Kind::Body: break;
+    }
+    return item.body ? Result<Shape>::Success(item.body) : Result<Shape>::Failure("There is nothing to measure");
+}
+
+Frame FrameOf(const MeasuredItem& item, const TopoDS_Shape& shape) {
+    Frame out;
+    if (item.kind == MeasuredItem::Kind::Edge) {
+        const BRepAdaptor_Curve curve(TopoDS::Edge(shape));
+        if (curve.GetType() == GeomAbs_Line) {
+            out.direction = curve.Line().Direction();
+        } else if (curve.GetType() == GeomAbs_Circle) {
+            out.center = curve.Circle().Location();
+            out.direction = curve.Circle().Axis().Direction();
+            out.isPlane = true;
+        }
+    } else if (item.kind == MeasuredItem::Kind::Face) {
+        const BRepAdaptor_Surface surface(TopoDS::Face(shape));
+        switch (surface.GetType()) {
+        case GeomAbs_Plane:
+            out.direction = surface.Plane().Axis().Direction();
+            out.isPlane = true;
+            break;
+        case GeomAbs_Cylinder: out.axis = surface.Cylinder().Axis(); break;
+        case GeomAbs_Cone: out.axis = surface.Cone().Axis(); break;
+        case GeomAbs_Torus: out.axis = surface.Torus().Axis(); break;
+        case GeomAbs_Sphere: out.center = surface.Sphere().Location(); break;
+        default: break;
+        }
+        if (out.axis) {
+            out.direction = out.axis->Direction();
+        }
+    }
+    return out;
+}
+
+std::optional<double> AngleBetween(const Frame& a, const Frame& b) {
+    if (!a.direction || !b.direction) {
+        return std::nullopt;
+    }
+    double angle = a.direction->Angle(*b.direction);
+    angle = std::min(angle, std::numbers::pi - angle);
+    // A plane is described by its normal, so a line lies in it at a right angle to that.
+    return (a.isPlane == b.isPlane ? angle : std::numbers::pi / 2.0 - angle) * kDegrees;
+}
+
+double DistanceToLine(const gp_Ax1& axis, const gp_Pnt& point) {
+    return gp_Lin(axis).Distance(point);
+}
+
+std::optional<double> CenterDistance(const Frame& a, const Frame& b) {
+    if (a.center && b.center) {
+        return a.center->Distance(*b.center);
+    }
+    if (a.axis && b.axis) {
+        // Axes that are not parallel have no single distance that means anything for a drawing.
+        return a.axis->IsParallel(*b.axis, kParallel)
+                   ? std::optional(DistanceToLine(*a.axis, b.axis->Location()))
+                   : std::nullopt;
+    }
+    if (a.axis && b.center) {
+        return DistanceToLine(*a.axis, *b.center);
+    }
+    if (a.center && b.axis) {
+        return DistanceToLine(*b.axis, *a.center);
+    }
+    return std::nullopt;
+}
+
+double LengthOf(const TopoDS_Shape& shape) {
+    GProp_GProps lines;
+    BRepGProp::LinearProperties(shape, lines);
+    return lines.Mass();
+}
+
+double AreaOf(const TopoDS_Shape& shape) {
+    GProp_GProps surface;
+    BRepGProp::SurfaceProperties(shape, surface);
+    return std::abs(surface.Mass());
+}
+
+template <typename T, typename Action>
+Result<T> Guarded(const Action& action) {
+    try {
+        return action();
+    } catch (const Standard_Failure& ex) {
+        return Result<T>::Failure(std::string("Measure: ") + (ex.what() ? ex.what() : "geometry kernel error"));
+    }
+}
+
+} // namespace
+
+Result<ItemSize> MeasureSize(const MeasuredItem& item) {
+    return Guarded<ItemSize>([&] {
+        const auto found = ShapeOf(item);
+        if (!found) {
+            return Result<ItemSize>::Failure(found.error);
+        }
+        const TopoDS_Shape shape = UnwrapShape(found.value);
+        ItemSize out;
+        switch (item.kind) {
+        case MeasuredItem::Kind::Body: {
+            GProp_GProps solid;
+            BRepGProp::VolumeProperties(shape, solid);
+            out.volume = std::abs(solid.Mass());
+            out.area = AreaOf(shape);
+            if (const auto box = KernelAdapter::ComputeBoundingBox(item.body)) {
+                out.box = box.value;
+            }
+            break;
+        }
+        case MeasuredItem::Kind::Face: {
+            out.area = AreaOf(shape);
+            const BRepAdaptor_Surface surface(TopoDS::Face(shape));
+            if (surface.GetType() == GeomAbs_Plane) {
+                out.perimeter = LengthOf(shape);
+            } else if (surface.GetType() == GeomAbs_Cylinder) {
+                out.radius = surface.Cylinder().Radius();
+            } else if (surface.GetType() == GeomAbs_Sphere) {
+                out.radius = surface.Sphere().Radius();
+            }
+            break;
+        }
+        case MeasuredItem::Kind::Edge: {
+            out.length = LengthOf(shape);
+            const BRepAdaptor_Curve curve(TopoDS::Edge(shape));
+            if (curve.GetType() == GeomAbs_Circle) {
+                out.radius = curve.Circle().Radius();
+                const double turned = std::abs(curve.LastParameter() - curve.FirstParameter()) * kDegrees;
+                if (turned < 360.0 - 1.0e-6) {
+                    out.arcDegrees = turned;
+                }
+            }
+            break;
+        }
+        }
+        return Result<ItemSize>::Success(out);
+    });
+}
+
+Result<Separation> MeasureSeparation(const MeasuredItem& a, const MeasuredItem& b) {
+    return Guarded<Separation>([&] {
+        const auto first = ShapeOf(a);
+        const auto second = ShapeOf(b);
+        if (!first || !second) {
+            return Result<Separation>::Failure(first ? second.error : first.error);
+        }
+        const TopoDS_Shape shapeA = UnwrapShape(first.value);
+        const TopoDS_Shape shapeB = UnwrapShape(second.value);
+        BRepExtrema_DistShapeShape nearest(shapeA, shapeB);
+        if (!nearest.IsDone() || nearest.NbSolution() < 1) {
+            return Result<Separation>::Failure("The distance could not be measured");
+        }
+        const gp_Pnt from = nearest.PointOnShape1(1);
+        const gp_Pnt to = nearest.PointOnShape2(1);
+        const Frame frameA = FrameOf(a, shapeA);
+        const Frame frameB = FrameOf(b, shapeB);
+        Separation out;
+        out.distance = nearest.Value();
+        out.from = {from.X(), from.Y(), from.Z()};
+        out.to = {to.X(), to.Y(), to.Z()};
+        out.angleDegrees = AngleBetween(frameA, frameB);
+        out.centerDistance = CenterDistance(frameA, frameB);
+        return Result<Separation>::Success(out);
+    });
+}
+
+} // namespace spark3d::kernel
