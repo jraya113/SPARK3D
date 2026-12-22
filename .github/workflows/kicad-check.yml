@@ -1,0 +1,37 @@
+# Temporary: tries KiCad's program on Windows. This branch is deleted afterwards.
+name: KiCad on Windows
+on:
+  push:
+    branches: [claude/kicad-windows-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+      - name: Get the JSON header
+        shell: bash
+        run: |
+          mkdir -p json/nlohmann
+          curl -fsSL -o json/nlohmann/json.hpp https://github.com/nlohmann/json/releases/download/v3.12.0/json.hpp
+      - name: Build
+        shell: cmd
+        run: cl /nologo /std:c++20 /EHsc /utf-8 /W4 /WX /D_WIN32_WINNT=0x0A00 /Icore\electronics\include /Icore\kernel\include /Icore\process\include /Icore\io\src /Itests kicad-check\check.cpp core\electronics\src\kicad_board.cpp core\electronics\src\kicad_cli.cpp core\electronics\src\device.cpp core\process\src\process_runner.cpp /external:W0 /external:I json /Fe:check.exe
+      - name: Install KiCad
+        shell: pwsh
+        run: |
+          choco install kicad -y --no-progress | Select-Object -Last 15
+          Get-ChildItem "C:\Program Files\KiCad" | Select-Object Name
+      - name: Check
+        shell: pwsh
+        run: |
+          if (-not (Test-Path check.exe)) { throw "not built" }
+          $demo = Get-ChildItem "C:\Program Files\KiCad" -Recurse -Filter pic_programmer.kicad_pcb | Select-Object -First 1
+          "demo: $($demo.FullName)"
+          ./check.exe "$($demo.FullName)"
+          exit $LASTEXITCODE
