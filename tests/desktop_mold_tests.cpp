@@ -52,4 +52,18 @@ TEST_F(DesktopMoldTest, MoldMakesACavityAndACore) {
     EXPECT_EQ(session.ListBodies()[2].name, "Core");
 }
 
+TEST_F(DesktopMoldTest, CurvatureGivesTheSmallestRadii) {
+    Click("cylinderButton"); // Radius 18
+    ClickAndUse("curvatureButton", [&](QDialog& panel) {
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>("radius")->value(), 18.0, 1.0e-3);
+        EXPECT_TRUE(Facts(panel).contains("outwards: 18.00 mm")) << Facts(panel).toStdString();
+        EXPECT_TRUE(Facts(panel).contains("inwards: none")) << Facts(panel).toStdString();
+        panel.findChild<QComboBox*>("show")->setCurrentIndex(2);
+        EXPECT_TRUE(Facts(panel).contains("Saddle")) << Facts(panel).toStdString();
+        panel.accept();
+    });
+    ClickAndAccept("zebraButton", {{"count", 30}, {"direction", 1}});
+    EXPECT_EQ(session.ListFeatures().size(), 1U); // They change nothing.
+}
+
 } // namespace

@@ -412,6 +412,8 @@ private:
     void OnValidate();
     void OnCheckDraft();
     void OnCheckThickness();
+    void OnShowStripes();
+    void OnShowCurvature();
     /// The body that a check colors, with the selected one filled in.
     PickField* AddCheckedBody(ParameterDialog& panel);
     void RunCheck(ParameterDialog& panel, const std::function<void()>& show);

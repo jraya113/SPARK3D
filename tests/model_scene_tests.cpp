@@ -381,6 +381,16 @@ TEST_F(ModelSceneTest, PaintingIsReplacedAndRemoved) {
     painting.colors.clear(); // Not a color for every triangle
     scene_.SetPainting(painting);
     EXPECT_FALSE(scene_.HasPainting());
+    painting.stripes = 10; // Stripes need normals.
+    scene_.SetPainting(painting);
+    EXPECT_FALSE(scene_.HasPainting());
+    painting.normals.assign(3, {0, 0, 1});
+    scene_.SetPainting(painting);
+    EXPECT_TRUE(scene_.HasPainting());
+    painting.stripes = 0;
+    painting.pointColors = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}};
+    scene_.SetPainting(painting);
+    EXPECT_TRUE(scene_.HasPainting());
 }
 
 TEST_F(ModelSceneTest, FollowsEverySelectedItemThroughAnEdit) {

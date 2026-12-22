@@ -37,11 +37,17 @@ enum class SelectionKind {
     Edge,
 };
 
-/// A surface with a color for every triangle, to draw over a body.
+/// A surface to draw over a body. It has a color for every triangle or for every point, or stripes.
 struct Painting {
     std::vector<std::array<float, 3>> points;
     std::vector<std::array<std::uint32_t, 3>> triangles;
     std::vector<std::array<std::uint8_t, 3>> colors; // By triangle: red, green, blue
+    std::vector<std::array<std::uint8_t, 3>> pointColors{}; // Blend into each other between the points
+    std::vector<std::array<float, 3>> normals{}; // By point, for smooth shading. Stripes need them
+    /// Black and white stripes, like the reflection of a wall of lamps. They move with the view.
+    /// This many from one side of the view to the other, or 0 for none.
+    double stripes = 0.0;
+    bool uprightStripes = false;
 };
 
 struct SelectionInfo {

@@ -117,6 +117,8 @@ constexpr Place kPlaces[] = {
     // These color the 3D view of the desktop. The tablet has a view of its own.
     {"draftAnalysisButton", "", nullptr},
     {"wallThicknessButton", "", nullptr},
+    {"zebraButton", "", nullptr},
+    {"curvatureButton", "", nullptr},
     // These stand around an open drawing.
     {"baseViewsButton", "", nullptr},
     {"projectedViewButton", "", nullptr},

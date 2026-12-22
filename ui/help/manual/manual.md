@@ -1034,6 +1034,29 @@ Colors a body by the thickness of its walls, and shows where they are too thin o
 
 Set both limits. The thickness is measured from each spot of the surface straight through the wall. The panel also gives the thinnest and the thickest place. Beside a corner it looks along the next wall, so an edge shows up as thick. It is in the **Inspect** tab, on the desktop only.
 
+#### Zebra Stripes {#zebraButton icon=zebra-stripes}
+
+Draws black and white stripes on a body, like the reflection of a wall of lamps.
+
+Turn the view and watch the stripes where two faces meet:
+
+| The stripes | The faces |
+| --- | --- |
+| Break off and go on elsewhere | Meet at an edge |
+| Meet, but have a kink | Are smooth, but bend differently on each side |
+| Run on without a kink | Go over into each other evenly |
+
+More stripes show smaller faults. The body changes back when you close the panel. It is in the **Inspect** tab, on the desktop only.
+
+#### Curvature {#curvatureButton icon=curvature}
+
+Colors a body by how strongly its surface bends at each spot. Red bends outwards, blue bends inwards and grey is flat.
+
+- **Show:** the strongest bend, the average of the strongest and the weakest, or both multiplied (Gaussian). In the last one, domes and bowls are red, saddles are blue, and everything that can be unrolled into a flat sheet is grey.
+- **Full color at a radius of:** spots with this radius or a smaller one get the full color. A larger radius makes faint bends visible.
+
+The panel also gives the smallest radius outwards and inwards. An end mill has to be smaller than the inward one. It is in the **Inspect** tab, on the desktop only.
+
 ## Assemble tab {#assemblies}
 
 An assembly is a document that holds parts from other files. A part can be used many times, and every copy follows its file. You can also draw bodies in the assembly itself.

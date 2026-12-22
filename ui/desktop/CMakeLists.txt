@@ -38,6 +38,7 @@ add_library(spark3d_ui_desktop STATIC
     src/library_commands.cpp
     src/marking_menu_widget.cpp
     src/mold_checks.cpp
+    src/surface_analysis.cpp
     src/feature_form_mold.cpp
     src/material_catalog.cpp
     src/material_catalog.hpp
