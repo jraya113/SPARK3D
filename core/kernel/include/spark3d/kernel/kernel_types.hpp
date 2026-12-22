@@ -102,9 +102,23 @@ struct FaceInfo {
     BoundingBox bounds{};
 };
 
+enum class EdgeCurveType {
+    Line,
+    Circle, // full circle or arc
+    Other,
+};
+
 struct EdgeInfo {
     int index = -1;
+    EdgeCurveType curveType = EdgeCurveType::Other;
     Vec3 midpoint{};
+    Vec3 start{};
+    Vec3 end{};
+    bool closed = false; // start and end are the same point
+    /// Circles and arcs only. The arc runs counter-clockwise around `axis` from start to end.
+    Vec3 center{};
+    Vec3 axis{};
+    double radius = 0.0;
     double length = 0.0;
     BoundingBox bounds{};
 };
