@@ -94,11 +94,17 @@ jobs:
           path: ${{ steps.vcpkg.outputs.cache-dir }}
           key: ${{ steps.vcpkg.outputs.cache-key }}
 
+      # vcpkg stops at the first error. Building the rest shows all of them in one run.
       - name: Show why a package failed
         if: failure()
         run: |
-          find "$VCPKG_ROOT/buildtrees" -maxdepth 2 -name '*-err.log' -size +0 -print -exec tail -n 60 {} \;
-          find "$VCPKG_ROOT/buildtrees" -maxdepth 2 -name 'install-*-out.log' -exec grep -hE -A12 'error:|FAILED:' {} \; | head -n 200
+          ninja="$(command -v ninja || find "$VCPKG_ROOT/downloads" -name ninja -type f | head -n 1)"
+          find "$VCPKG_ROOT/buildtrees" -maxdepth 3 -path '*${{ matrix.triplet }}*' -name build.ninja |
+          while read -r file; do
+            "$ninja" -C "$(dirname "$file")" -k 0 > remaining.log 2>&1 && continue
+            echo "== $file"
+            grep -E -A12 'error:|FAILED:|Undefined symbols' remaining.log | cut -c1-400 | head -n 400
+          done
           find "$VCPKG_ROOT/buildtrees" -maxdepth 2 -name 'config-*-out.log' -exec grep -hE -A12 'CMake Error' {} \; | head -n 100
 
       - name: Build the app
