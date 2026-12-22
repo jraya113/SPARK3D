@@ -1,0 +1,129 @@
+#pragma once
+
+#include "spark3d/services/pdm/vault_client.hpp"
+
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace spark3d::services::pdm {
+
+/// How the copy on this computer compares with the vault.
+enum class LocalState {
+    Missing,   // Not on this computer
+    Current,   // The latest version
+    Outdated,  // The vault has a newer version
+    Changed,   // Checked out here and changed
+    Unlocked   // Changed although it is not checked out
+};
+
+/// What a model says about itself and the files it needs.
+struct ModelFacts {
+    std::vector<std::string> uses; // Relative to the folder of the model, with "/"
+    Properties properties;
+};
+/// Reads a SPARK3D document. Any other file has no facts.
+[[nodiscard]] ModelFacts ReadFacts(const std::filesystem::path& file);
+
+/// The folder on this computer with the copies of a vault. It has the same folders as the vault, so
+/// assemblies find their parts. Files that are not checked out are read-only.
+class Workspace {
+public:
+    using Progress = std::function<void(const std::string& file, int number, int count)>;
+
+    /// Throws VaultError when the folder belongs to another vault.
+    Workspace(VaultClient& client, const VaultClient::About& vault, const std::filesystem::path& root, std::string computer);
+
+    [[nodiscard]] const std::filesystem::path& Root() const noexcept { return root_; }
+    /// Refuses to replace this file, because it is open with changes that are not saved yet. Empty
+    /// for none.
+    void Protect(const std::filesystem::path& file) { protected_ = file; }
+    [[nodiscard]] std::filesystem::path PathOf(const std::string& vaultPath) const;
+    [[nodiscard]] LocalState StateOf(const FileInfo& file);
+    void SetProgress(Progress progress) { progress_ = std::move(progress); }
+
+    struct Fetched {
+        std::vector<std::filesystem::path> changed; // Files that were written
+        std::vector<std::string> kept; // Changed here, so they were left alone
+        std::vector<std::pair<std::filesystem::path, std::filesystem::path>> moved; // From, to
+    };
+    /// Gets these files and all parts that they use. With `version`, that version of the only file
+    /// and its parts as they were then. `replace` also overwrites files that were changed here
+    /// without a check-out, never one that is checked out here.
+    Fetched Get(const std::vector<Id>& files, int version = 0, bool replace = false);
+
+    /// Makes a new version that is the same as an older one, and gets it.
+    Fetched RollBack(Id file, int version, const std::string& comment);
+
+    /// Reserves the files for this user and gets their latest version.
+    Fetched CheckOut(const std::vector<Id>& files);
+    /// Gives them back and puts the version of the vault in place of the changes.
+    Fetched UndoCheckOut(const std::vector<Id>& files);
+
+    /// Other files that these use, that are checked out here too.
+    [[nodiscard]] std::vector<FileInfo> CheckedOutParts(const std::vector<Id>& files);
+    /// Stores new versions. Parts that are not in the vault yet are added too, and named in the
+    /// result, by their paths in the vault.
+    std::vector<std::string> CheckIn(const std::vector<Id>& files, const std::string& comment, bool keepCheckedOut);
+
+    struct NewFile {
+        std::filesystem::path source;
+        std::string path; // In the vault
+        bool known = false; // The same contents are in the vault there already
+    };
+    /// What adding these files means: they and the parts they use, with the folders they need so
+    /// that they still find each other. Refuses files that are in the vault already.
+    [[nodiscard]] std::vector<NewFile> PlanAdd(const std::vector<std::filesystem::path>& files, const std::string& folder);
+    void Add(const std::vector<NewFile>& plan, const std::string& comment, bool keepCheckedOut);
+
+    /// What is known about a file on this computer without the server. Nothing when it is not a copy
+    /// from a vault.
+    struct Tracked {
+        std::filesystem::path root;
+        std::string vault; // Its name
+        std::string path;
+        Id file = 0;
+        bool checkedOut = false;
+    };
+    [[nodiscard]] static std::optional<Tracked> Find(const std::filesystem::path& file);
+
+private:
+    struct Entry {
+        std::string path;
+        int version = 0;
+        std::string content;
+        bool checkedOut = false;
+        // Of the file when its contents were last looked at, to save reading it again
+        std::int64_t seenTime = 0;
+        std::int64_t seenSize = -1;
+        std::string seenContent;
+    };
+
+    void Load();
+    void Save() const;
+    /// Empty when the file is not there.
+    [[nodiscard]] std::string ContentOf(const std::filesystem::path& file, Entry* entry);
+    [[nodiscard]] bool IsMine(const FileInfo& file) const;
+    /// Get, right after the server gave the `reserved` files to this user.
+    Fetched Take(const std::vector<Id>& files, int version, bool replace, const std::set<Id>& reserved);
+    void Fetch(const FetchItem& item, bool replace, Fetched& result);
+    void Track(Id file, const std::string& path, int version, const std::string& content, bool checkedOut);
+    [[nodiscard]] CommitItem ItemFor(const std::filesystem::path& file, const std::string& path);
+    void Send(const std::vector<std::pair<std::filesystem::path, std::string>>& contents);
+    void Report(const std::string& file, int number, int count) const;
+
+    VaultClient& client_;
+    VaultClient::About vault_;
+    std::filesystem::path root_;
+    std::string computer_;
+    std::map<Id, Entry> entries_;
+    Progress progress_;
+    std::filesystem::path protected_;
+};
+
+} // namespace spark3d::services::pdm

@@ -85,6 +85,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists |
 | [Render](#render) | Make photorealistic pictures |
 | [Presentation](#presentation) | Make assembly instructions and videos |
+| [PDM](#pdm) | Keep every version of your models in a vault, alone or with a team |
 
 The **File** button opens, saves, imports and exports. See [Files](#files).
 
@@ -2539,6 +2540,188 @@ Saves the assembly instructions as a web page.
 
 Saves the assembly instructions as a PDF file.
 
+## PDM tab {#pdm}
+
+PDM stands for product data management. A **vault** keeps every version of every model, with who changed it, when and why. It also makes sure that two people never change the same file at the same time.
+
+![The PDM tab. The folders of the vault are at the left, the files in the middle, and the versions of the selected file below them.](images/pdm-tab.png)
+
+The vault is on a **server**: this computer, or another one in your network. You never work in the vault itself. SPARK3D puts copies of the files into a folder on your computer, and stores them as new versions when you check them in.
+
+**How it works from day to day:**
+
+1. Select a file and click [Check Out](#pdmCheckOutButton). It is now reserved for you, and others see your name beside it.
+2. Click [Open](#pdmOpenButton), change the model and save it as usual, as often as you like.
+3. Click [Check In](#pdmCheckInButton) and write what is new. The vault now has one more version, and others can change the file again.
+
+If you save a copy that is not checked out, SPARK3D offers to check it out first.
+
+**Below the list of files** you find the properties of the selected file, all its versions, the parts it uses, the assemblies it is used in, and its history. **Checked Out** at the left lists what everyone is working on. The search field looks in names, comments and properties.
+
+### Set up a vault {#pdm-set-up}
+
+1. Click [Connect](#pdmConnectButton), then **Set Up a Server on This Computer**.
+2. Give the vault a name, and choose your user name and a password.
+3. Turn on **Let other computers in the network connect** if others will use it too.
+4. Click **Set Up**. You are now connected, as the administrator.
+
+**For others to join:** add them with [Users](#pdmUsersButton). They click **Connect** on their computer and enter the address that you see under [Server Info](#pdmServerInfoButton). At the first visit, SPARK3D shows them the fingerprint of the server. They should compare it with yours, to be sure that they reach the right computer. The connection is always encrypted.
+
+A server for you alone starts by itself and stops when it has not been used for 10 minutes. A server for others runs until the computer is turned off, and starts again when you connect. To have it always running, let the computer start this program when it starts. It is in the folder of SPARK3D:
+
+`spark3d-pdm-server --vault "folder of the vault" --network`
+
+It uses port 47820. The firewall has to let it through. Use it inside your own network or a VPN, not open on the internet.
+
+**Back it up:** choose **Back Up** under [Server Info](#pdmServerInfoButton), and keep the backup on another disk. It is a complete vault, which the program above can serve too. Backing up works while others use the vault.
+
+**A lost password:** an administrator sets a new one under [Users](#pdmUsersButton). If the administrator lost theirs, run `spark3d-pdm-server --vault "folder of the vault" --reset-password name` on the computer with the vault.
+
+### Versions and revisions {#pdm-states}
+
+A **version** is a number that goes up with each check-in. A **revision** is a letter that goes up with each release: A, B, C and so on. The letters I, O, Q, S, X and Z are left out, as on drawings.
+
+| State | What it means |
+| --- | --- |
+| In Work | The file can be checked out and changed |
+| In Review | It is locked while someone looks at it |
+| Released | It is approved and locked. [New Revision](#pdmNewRevisionButton) opens it again under the next letter |
+| Obsolete | It should no longer be used |
+
+An assembly can only be released when its parts are released, or together with them.
+
+Each user has one of four roles: view and get files, change files, change and release files, or do everything.
+
+#### Connect {#pdmConnectButton icon=pdm-connect}
+
+Opens a vault on this computer or on a server, or sets up a new one.
+
+See [Set up a vault](#pdm-set-up). SPARK3D remembers the server and your user name, and asks for the password each time.
+
+#### Users {#pdmUsersButton icon=pdm-users}
+
+Adds people to the vault, and sets what each of them may do.
+
+Only administrators can use it. Turn off **Can sign in** for someone who has left: their name stays in the history.
+
+#### Server Info {#pdmServerInfoButton icon=pdm-server-info}
+
+Shows the address and fingerprint of the server, and where your copies are.
+
+You can also change your password and disconnect here. For a vault on this computer, you can back it up and stop its server.
+
+#### Add This Document {#pdmAddDocumentButton icon=pdm-add-document}
+
+Puts the open document into the vault, with all parts that it uses.
+
+Choose the folder of the vault at the left first. A list shows every file that will be added. From then on you work on the copy, and the file that you started from stays where it was, unchanged.
+
+#### Add Files {#pdmAddFilesButton icon=pdm-add-files}
+
+Puts files from this computer into the vault, with all parts that they use.
+
+Any kind of file can be added, such as a PDF or a STEP file. SPARK3D only knows the parts of its own documents.
+
+#### New Folder {#pdmNewFolderButton icon=pdm-new-folder}
+
+Makes a folder inside the folder that is selected at the left.
+
+#### Check Out {#pdmCheckOutButton icon=pdm-check-out}
+
+Reserves files for you and gets their newest version, so that you can change them.
+
+Others can still open the last version, but not change it. Files that are not checked out are read-only on your computer.
+
+#### Check In {#pdmCheckInButton icon=pdm-check-in}
+
+Stores your changes as a new version, and lets others change the files again.
+
+The open document is saved first. Other parts of an assembly that you have checked out are listed too, and you can leave them out. Turn on **Keep the files checked out** to store a version and go on working.
+
+#### Undo Check-Out {#pdmUndoCheckOutButton icon=pdm-undo-check-out}
+
+Gives files back without a new version. Your changes since the check-out are lost.
+
+An administrator can also do this for files that someone else has checked out.
+
+#### Get Latest {#pdmGetLatestButton icon=pdm-get-latest}
+
+Brings the newest version of files to this computer, with all the parts they use.
+
+Files that you changed on this computer stay as they are.
+
+#### Get Version {#pdmGetVersionButton icon=pdm-get-version}
+
+Brings an older version of a file to this computer, with its parts as they were then.
+
+The vault does not change. **Get Latest** brings the newest version back.
+
+#### Open {#pdmOpenButton icon=pdm-open}
+
+Gets the newest version of the file and opens it. You can also double-click the file.
+
+For a file that SPARK3D cannot read, its folder opens instead.
+
+#### Place in Assembly {#pdmPlaceButton icon=pdm-place}
+
+Places the selected part into the open document, like Place Component.
+
+#### Release {#pdmReleaseButton icon=pdm-release}
+
+Approves files for production and locks them.
+
+This needs the right to release files. See [Versions and revisions](#pdm-states).
+
+#### New Revision {#pdmNewRevisionButton icon=pdm-new-revision}
+
+Opens released files for changes again, under the next revision letter.
+
+The released version stays in the vault.
+
+#### Send to Review {#pdmToReviewButton icon=pdm-to-review}
+
+Locks files while someone checks them before the release.
+
+#### Back to Work {#pdmToWorkButton icon=pdm-to-work}
+
+Ends the review without a release, so that the files can be changed.
+
+#### Make Obsolete {#pdmObsoleteButton icon=pdm-obsolete}
+
+Marks files that should no longer be used. They stay in the vault.
+
+#### Rename {#pdmRenameButton icon=pdm-rename}
+
+Renames the selected file, or the folder at the left when no file is selected.
+
+A file that an assembly uses keeps its name, because the assembly finds it by its name.
+
+#### Move {#pdmMoveButton icon=pdm-move}
+
+Moves a file to another folder of the vault.
+
+Assemblies, and files that an assembly uses, stay where they are, because they find each other by their folders.
+
+#### Refresh {#pdmRefreshButton icon=pdm-refresh}
+
+Reads the vault again. SPARK3D also does this by itself when someone changes something.
+
+#### Delete {#pdmDeleteButton icon=pdm-delete}
+
+Deletes the selected files, or the empty folder at the left when no file is selected.
+
+Nothing is lost: all versions stay under **Deleted Files**, and [Restore](#pdmRestoreButton) brings them back.
+
+#### Restore {#pdmRestoreButton icon=pdm-restore}
+
+Brings a deleted file back. Select it under Deleted Files first.
+
+#### Roll Back {#pdmRollBackButton icon=pdm-roll-back}
+
+Makes a new version that is the same as an older one.
+
+The versions in between stay in the vault.
+
 ## Files {#files}
 
 SPARK3D documents end in `.spark3d`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. SPARK3D holds one document at a time.
@@ -2670,6 +2853,7 @@ The tools work as in Desktop mode.
 
 - The [Simulate tab](#simulate).
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
+- The [PDM tab](#pdm).
 - [Rocket Flight](#rocketFlightButton), and **Fly** in the [Aircraft tab](#aircraft). Making rockets, and making and analyzing aircraft, works in Tablet mode.
 
 On a Windows tablet or a laptop, tap **Desktop** to use them.
@@ -2941,3 +3125,4 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Simulate in Tablet mode, on Android or on an iPad.
 - Change a model on a phone.
 - Undo a change after you open or start another document.
+- Use a PDM vault on a tablet or phone, rename or move a part that an assembly in the vault uses, or give out part numbers by itself. The vault does not keep folders of your own materials for the Render tab.

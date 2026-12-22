@@ -5,6 +5,7 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **PDM**: The PDM tab keeps models in a vault with every version, who made it and why. Files are checked out and in, so that two people never change the same one. They are reviewed, released and revised under letters, and an assembly always finds the parts it was made with. The vault is on this computer or on a server for the whole team, `spark3d-pdm-server`, which comes with SPARK3D.
 - **iPad app**: The tablet interface runs on iPads with iPadOS 17 or later, and opens, saves and exports through the Files app. GitHub builds an unsigned app, and `ios/README.md` explains how to install it. Meshing is not available on iPad.
 - **Saving and opening**: Save, Save As and Open work with SPARK3D documents (`.spark3d`), which keep the feature history, equations, boundary groups and material. Open also imports STEP, IGES and BREP files. New clears the document, and New, Open and closing the window ask about unsaved changes first. Export STEP is in the File menu.
 - **Smaller documents that open faster**: A saved document now holds its finished bodies, so opening it no longer calculates every step again, and it is packed as a ZIP file. The feature history stays in charge: SPARK3D builds the bodies again when they do not fit to it or are damaged. Older documents still open, but older versions cannot open the new files. `core/package/FILE_FORMAT.md` describes the format.

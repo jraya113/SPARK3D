@@ -1,0 +1,158 @@
+#pragma once
+
+#include "pdm_session.hpp"
+
+#include <QWidget>
+
+#include <optional>
+#include <vector>
+
+class QLabel;
+class QLineEdit;
+class QTableWidget;
+class QTabWidget;
+class QTimer;
+class QTreeWidget;
+
+namespace spark3d::ui::desktop {
+
+enum class PdmCommand {
+    Connect, Users, ServerInfo,
+    AddFiles, AddDocument, NewFolder,
+    GetLatest, GetVersion, CheckOut, CheckIn, UndoCheckOut, Open, Place,
+    ToInWork, ToReview, Release, Obsolete, NewRevision,
+    Refresh, Rename, Move, Delete, Restore, RollBack
+};
+
+/// What the page needs from the window around it.
+struct PdmHost {
+    std::function<QString()> documentFile; // Empty when it was never saved
+    std::function<bool()> isModified;
+    std::function<bool()> save;
+    std::function<void(const QString& file)> open;   // Asks before it drops changes
+    std::function<void(const QString& file)> place;  // Into the open assembly
+    std::function<void(const QString& file)> reload; // The open document, dropping its changes
+    std::function<void()> updateParts;               // Of the open assembly
+    std::function<void(const QString& from, const QString& to)> moved;
+};
+
+/// The page of the PDM tab: the folders and files of the vault, and what is known about one file.
+class PdmPage final : public QWidget {
+    Q_OBJECT
+
+public:
+    PdmPage(PdmHost host, QWidget* parent);
+
+    void Do(PdmCommand command);
+    [[nodiscard]] bool Can(PdmCommand command) const;
+    [[nodiscard]] bool IsConnected() const { return connected_; }
+    [[nodiscard]] bool IsIdle() const { return session_.IsIdle() && !reloadSoon_; }
+    /// The folder with the copies. Empty while not connected.
+    [[nodiscard]] QString Root() const { return root_; }
+    /// Reserves a file that has changes in the open document, and waits. Refuses when the vault has
+    /// a newer version than the document started from. Returns whether it worked.
+    [[nodiscard]] bool CheckOutForSave(services::pdm::Id file);
+    /// Reads the vault again soon, for example because a file here was saved.
+    void ReloadSoon();
+
+signals:
+    void StateChanged(); // Other commands can be used now
+    void Message(const QString& text);
+    void Refused(const QString& reason);
+
+private:
+    using Id = services::pdm::Id;
+    using Problem = services::pdm::VaultError;
+    enum class View { Folder, Search, CheckedOut, Deleted };
+    struct Row {
+        services::pdm::FileInfo file;
+        services::pdm::LocalState here = services::pdm::LocalState::Missing;
+    };
+    struct Listing {
+        std::vector<services::pdm::FolderInfo> folders;
+        std::vector<Row> rows;
+        Id change = 0;
+    };
+
+    void Build();
+    QTableWidget* MakeTable(const char* name, const QStringList& headers, int wide, QWidget* parent);
+    void Tell(const QString& text);
+    void Fail(const Problem& problem);
+
+    // Connection
+    void Connect();
+    void SetUpServer();
+    void CheckServer(PdmSession::Login login);
+    void SignIn(const PdmSession::Login& login, const QString& makeVault);
+    void Connected(const PdmSession::Login& login, const services::pdm::VaultClient::About& vault, const services::pdm::VaultClient::User& me,
+                   const QString& root);
+    void Disconnect(const QString& reason);
+    void ShowServerInfo();
+
+    // Lists
+    void Reload();
+    void Show(const Listing& listing);
+    void ShowDetails();
+    void Show(const services::pdm::FileDetails& details);
+    void ClearDetails();
+    void Changed(); // The selection
+    void Look();    // Whether someone else changed the vault
+
+    // Commands
+    [[nodiscard]] std::vector<const Row*> Selected() const;
+    [[nodiscard]] std::vector<Id> SelectedIds() const;
+    [[nodiscard]] QString FolderPath(Id folder) const;
+    [[nodiscard]] bool MayEdit() const { return connected_ && me_.role >= services::pdm::Role::Editor; }
+    [[nodiscard]] QString OpenChanges() const; // The open file, when it has unsaved changes
+    [[nodiscard]] bool IsOpenHere(const QString& vaultPath) const;
+    void Send(const QString& title, std::function<void(PdmSession::Access&)> work, const QString& done);
+    void Fetch(const QString& title, std::function<services::pdm::Workspace::Fetched(services::pdm::Workspace&)> work, const QString& done,
+               std::function<void()> after = {}, bool dropChanges = false);
+    void Took(const services::pdm::Workspace::Fetched& fetched, const QString& done, bool dropChanges);
+    void AddFiles(const std::vector<std::filesystem::path>& files, const QString& document);
+    void CheckIn();
+    void ChangeState(services::pdm::State state);
+    void PickVersion(bool rollBack);
+    void Rename();
+    void Move();
+    void Delete();
+    /// Asks for a comment. Nothing when the user changed their mind.
+    [[nodiscard]] std::optional<QString> AskComment(const QString& title, const QString& text);
+
+    PdmHost host_;
+    PdmSession session_;
+    bool connected_ = false;
+    PdmSession::Login login_;
+    services::pdm::VaultClient::About vault_;
+    services::pdm::VaultClient::User me_;
+    QString root_;
+
+    View view_ = View::Folder;
+    Id folder_ = 0;
+    std::vector<services::pdm::FolderInfo> folders_;
+    std::vector<Row> rows_;
+    std::optional<services::pdm::FileDetails> details_;
+    Id change_ = 0;
+    bool looking_ = false;
+    bool reloadSoon_ = false;
+    int listing_ = 0; // Number of the newest question, so that late answers are dropped
+    int asked_ = 0;
+
+    QTimer* timer_ = nullptr;
+    QLabel* title_ = nullptr;
+    QLineEdit* search_ = nullptr;
+    QLabel* welcome_ = nullptr;
+    QWidget* content_ = nullptr;
+    QTreeWidget* tree_ = nullptr;
+    QTableWidget* table_ = nullptr;
+    QTabWidget* tabs_ = nullptr;
+    QTableWidget* properties_ = nullptr;
+    QTableWidget* versions_ = nullptr;
+    QTableWidget* uses_ = nullptr;
+    QTableWidget* usedIn_ = nullptr;
+    QTableWidget* history_ = nullptr;
+    QWidget* busy_ = nullptr;
+    QLabel* busyText_ = nullptr;
+};
+
+} // namespace spark3d::ui::desktop

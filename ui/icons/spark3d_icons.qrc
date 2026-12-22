@@ -193,6 +193,30 @@
         <file>svg/parameters.svg</file>
         <file>svg/part.svg</file>
         <file>svg/parts-list.svg</file>
+        <file>svg/pdm-add-document.svg</file>
+        <file>svg/pdm-add-files.svg</file>
+        <file>svg/pdm-check-in.svg</file>
+        <file>svg/pdm-check-out.svg</file>
+        <file>svg/pdm-connect.svg</file>
+        <file>svg/pdm-delete.svg</file>
+        <file>svg/pdm-get-latest.svg</file>
+        <file>svg/pdm-get-version.svg</file>
+        <file>svg/pdm-move.svg</file>
+        <file>svg/pdm-new-folder.svg</file>
+        <file>svg/pdm-new-revision.svg</file>
+        <file>svg/pdm-obsolete.svg</file>
+        <file>svg/pdm-open.svg</file>
+        <file>svg/pdm-place.svg</file>
+        <file>svg/pdm-refresh.svg</file>
+        <file>svg/pdm-release.svg</file>
+        <file>svg/pdm-rename.svg</file>
+        <file>svg/pdm-restore.svg</file>
+        <file>svg/pdm-roll-back.svg</file>
+        <file>svg/pdm-server-info.svg</file>
+        <file>svg/pdm-to-review.svg</file>
+        <file>svg/pdm-to-work.svg</file>
+        <file>svg/pdm-undo-check-out.svg</file>
+        <file>svg/pdm-users.svg</file>
         <file>svg/pattern-circ.svg</file>
         <file>svg/pattern-path.svg</file>
         <file>svg/pattern-rect.svg</file>

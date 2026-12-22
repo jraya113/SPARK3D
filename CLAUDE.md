@@ -77,6 +77,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/services/ai` | Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) | Clean interface boundary |
 | `/services/voice` | `ISpeechToTextProvider` (Wispr Flow API + whisper.cpp) | Clean interface boundary |
 | `/services/cloud` | S3/MinIO storage, QtKeychain | Clean interface boundary |
+| `/services/pdm` | PDM vault, its server (`spark3d-pdm-server`) and the client for it | Clean interface boundary |
 | `/designs` | Aircraft to start from, with their authors and licenses | Unchanged design files and `design.json` only |
 | `/external` | Git submodules ONLY for small unaltered libs not in vcpkg | No raw vendored dumps |
 | `/tests` | GoogleTest headless geometry, mesh, and solver regression tests | Automated regression suite |

@@ -24,6 +24,8 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | Open Image Denoise (`oidn`), as published by Intel | Apache-2.0 | https://github.com/RenderKit/oidn |
 | oneTBB (part of Open Image Denoise) | Apache-2.0 | https://github.com/uxlfoundation/oneTBB |
 | libharu | Zlib | https://github.com/libharu/libharu |
+| OpenSSL | Apache-2.0 | https://www.openssl.org |
+| SQLite (`sqlite3`) | Public domain | https://sqlite.org |
 | ExprTk | MIT | https://github.com/ArashPartow/exprtk |
 | JSON for Modern C++ | MIT | https://github.com/nlohmann/json |
 | zlib | Zlib | https://www.zlib.net |
