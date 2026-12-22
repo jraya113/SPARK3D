@@ -38,13 +38,6 @@ double ParamOr(const FeatureNode& f, const char* key, double fallback) {
     return it == f.parameters.end() ? fallback : it->second;
 }
 
-double VecDistSq(const kernel::Vec3& a, const kernel::Vec3& b) {
-    const double dx = a.x - b.x;
-    const double dy = a.y - b.y;
-    const double dz = a.z - b.z;
-    return dx * dx + dy * dy + dz * dz;
-}
-
 double VecDot(const kernel::Vec3& a, const kernel::Vec3& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }

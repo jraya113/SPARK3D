@@ -37,6 +37,7 @@ target_link_libraries(spark3d_sheetmetal
         spark3d_compile_options
         spark3d::kernel
     PRIVATE
+        spark3d::process
         ${SPARK3D_SM_OCCT_LIBS}
 )
 

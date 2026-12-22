@@ -11,6 +11,8 @@ target_include_directories(spark3d_solvers
 target_link_libraries(spark3d_solvers
     PUBLIC
         spark3d_compile_options
+    PRIVATE
+        spark3d::process
 )
 
 target_compile_features(spark3d_solvers PUBLIC cxx_std_20)

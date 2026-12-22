@@ -1,6 +1,7 @@
 #include "spark3d/io/io_pipeline.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/process/process_runner.hpp"
 
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -17,6 +18,7 @@
 #include <RWPly_CafWriter.hxx>
 #include <StlAPI_Reader.hxx>
 #include <StlAPI_Writer.hxx>
+#include <Standard_Failure.hxx>
 #include <TDataStd_Name.hxx>
 #include <TDocStd_Document.hxx>
 #include <TopAbs_Orientation.hxx>
@@ -34,14 +36,24 @@
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 
+#include "text_parsing.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <limits>
+#include <optional>
 #include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace spark3d::io {
 
@@ -156,6 +168,142 @@ void PadBuffer4(std::vector<std::uint8_t>& buf, std::uint8_t padByte) {
     while ((buf.size() % 4U) != 0U) {
         buf.push_back(padByte);
     }
+}
+
+/// A numbered line of an ASCII mesh file, for error messages.
+std::string AtLine(std::size_t lineNo) {
+    return " at line " + std::to_string(lineNo);
+}
+
+/// Reads "x y z" from the front of `fields`. Every value must be a finite number.
+std::optional<std::array<float, 3>> ParseVertex(const std::vector<std::string_view>& fields) {
+    if (fields.size() < 3) {
+        return std::nullopt;
+    }
+    std::array<float, 3> p{};
+    for (std::size_t k = 0; k < 3; ++k) {
+        const auto v = detail::ParseFloat(fields[k]);
+        if (!v) {
+            return std::nullopt;
+        }
+        p[k] = *v;
+    }
+    return p;
+}
+
+bool AllIndicesInRange(const TriangleMesh& mesh) {
+    const std::size_t count = mesh.positions.size();
+    return std::all_of(mesh.triangles.begin(), mesh.triangles.end(), [count](const auto& t) {
+        return t[0] < count && t[1] < count && t[2] < count;
+    });
+}
+
+/// A glTF accessor whose whole extent was checked to lie inside the binary chunk.
+struct GltfSpan {
+    std::size_t offset = 0;
+    std::size_t stride = 0;
+    std::size_t count = 0;
+};
+
+/// Reads a non-negative integer member. Throws when it is present with another type.
+std::size_t GltfUnsigned(const nlohmann::json& obj, const char* key, std::optional<std::size_t> fallback = {}) {
+    const auto it = obj.find(key);
+    if (it == obj.end()) {
+        if (fallback) {
+            return *fallback;
+        }
+        throw std::runtime_error(std::string("missing \"") + key + '"');
+    }
+    if (!it->is_number_unsigned()) {
+        throw std::runtime_error(std::string("\"") + key + "\" is not a non-negative integer");
+    }
+    return it->get<std::size_t>();
+}
+
+/// Resolves an accessor to a byte range, with every comparison written so that it cannot overflow.
+GltfSpan ResolveGltfAccessor(
+    const nlohmann::json& gltf,
+    const nlohmann::json& accessor,
+    std::size_t elementSize,
+    std::size_t binSize) {
+    const auto& view = gltf.at("bufferViews").at(GltfUnsigned(accessor, "bufferView"));
+    const std::size_t viewOffset = GltfUnsigned(view, "byteOffset", 0);
+    const std::size_t viewLength = GltfUnsigned(view, "byteLength");
+    if (GltfUnsigned(view, "buffer", 0) != 0 || viewOffset > binSize || viewLength > binSize - viewOffset) {
+        throw std::runtime_error("buffer view is outside the binary chunk");
+    }
+
+    const std::size_t accOffset = GltfUnsigned(accessor, "byteOffset", 0);
+    GltfSpan span;
+    span.count = GltfUnsigned(accessor, "count");
+    span.stride = GltfUnsigned(view, "byteStride", elementSize);
+    if (span.count == 0 || span.stride < elementSize) {
+        throw std::runtime_error("accessor has no elements or an invalid stride");
+    }
+    if (accOffset > viewLength || elementSize > viewLength - accOffset ||
+        span.count - 1 > (viewLength - accOffset - elementSize) / span.stride) {
+        throw std::runtime_error("accessor is outside its buffer view");
+    }
+    span.offset = viewOffset + accOffset;
+    return span;
+}
+
+TriangleMesh ReadGltfMesh(const nlohmann::json& gltf, const std::uint8_t* bin, std::size_t binSize) {
+    const auto& prim = gltf.at("meshes").at(0).at("primitives").at(0);
+    if (GltfUnsigned(prim, "mode", 4) != 4) {
+        throw std::runtime_error("only triangle lists are supported");
+    }
+    const auto& accessors = gltf.at("accessors");
+    const auto& posAcc = accessors.at(GltfUnsigned(prim.at("attributes"), "POSITION"));
+    const auto& idxAcc = accessors.at(GltfUnsigned(prim, "indices"));
+
+    if (GltfUnsigned(posAcc, "componentType") != 5126 || posAcc.at("type") != "VEC3") {
+        throw std::runtime_error("positions must be VEC3 floats");
+    }
+    std::size_t indexSize = 0;
+    switch (GltfUnsigned(idxAcc, "componentType")) {
+    case 5121:
+        indexSize = 1;
+        break;
+    case 5123:
+        indexSize = 2;
+        break;
+    case 5125:
+        indexSize = 4;
+        break;
+    default:
+        throw std::runtime_error("unsupported index componentType");
+    }
+
+    const GltfSpan pos = ResolveGltfAccessor(gltf, posAcc, 3 * sizeof(float), binSize);
+    const GltfSpan idx = ResolveGltfAccessor(gltf, idxAcc, indexSize, binSize);
+    if (idx.count % 3 != 0) {
+        throw std::runtime_error("index count is not a multiple of 3");
+    }
+
+    TriangleMesh mesh;
+    mesh.positions.resize(pos.count);
+    for (std::size_t i = 0; i < pos.count; ++i) {
+        std::memcpy(mesh.positions[i].data(), bin + pos.offset + i * pos.stride, 3 * sizeof(float));
+        for (const float v : mesh.positions[i]) {
+            if (!std::isfinite(v)) {
+                throw std::runtime_error("position is not a finite number");
+            }
+        }
+    }
+    mesh.triangles.resize(idx.count / 3);
+    for (std::size_t i = 0; i < idx.count; ++i) {
+        // Indices are little-endian, so the bytes can be combined for any index size.
+        std::uint32_t v = 0;
+        for (std::size_t k = 0; k < indexSize; ++k) {
+            v |= static_cast<std::uint32_t>(bin[idx.offset + i * idx.stride + k]) << (8U * k);
+        }
+        mesh.triangles[i / 3][i % 3] = v;
+    }
+    if (!AllIndicesInRange(mesh)) {
+        throw std::runtime_error("index refers to a vertex that does not exist");
+    }
+    return mesh;
 }
 
 } // namespace
@@ -315,21 +463,26 @@ kernel::Result<bool> IoPipeline::ExportStl(
     mesher.Perform();
     StlAPI_Writer writer;
     writer.ASCIIMode() = !binary;
-    const bool ok = writer.Write(occt, path.string().c_str());
+    const bool ok = writer.Write(occt, process::PathToUtf8(path).c_str());
     return ok ? kernel::Result<bool>::Success(true)
               : kernel::Result<bool>::Failure("ExportStl: StlAPI_Writer failed");
 }
 
-kernel::Result<kernel::Shape> IoPipeline::ImportStl(const std::filesystem::path& path) {
+kernel::Result<kernel::Shape> IoPipeline::ImportStl(const std::filesystem::path& path) try {
     if (!std::filesystem::exists(path)) {
         return kernel::Result<kernel::Shape>::Failure("ImportStl: file not found");
     }
     TopoDS_Shape shape;
     StlAPI_Reader reader;
-    if (!reader.Read(shape, path.string().c_str()) || shape.IsNull()) {
+    if (!reader.Read(shape, process::PathToUtf8(path).c_str()) || shape.IsNull()) {
         return kernel::Result<kernel::Shape>::Failure("ImportStl: StlAPI_Reader failed");
     }
     return kernel::Result<kernel::Shape>::Success(FromOcct(shape));
+} catch (const Standard_Failure& ex) {
+    return kernel::Result<kernel::Shape>::Failure(
+        std::string("ImportStl failed: ") + (ex.what() ? ex.what() : "unknown"));
+} catch (const std::exception& ex) {
+    return kernel::Result<kernel::Shape>::Failure(std::string("ImportStl failed: ") + ex.what());
 }
 
 kernel::Result<bool> IoPipeline::ExportObj(
@@ -363,30 +516,42 @@ kernel::Result<bool> IoPipeline::ExportObj(
 }
 
 kernel::Result<TriangleMesh> IoPipeline::ImportObj(const std::filesystem::path& path) {
+    using Res = kernel::Result<TriangleMesh>;
     std::ifstream ifs(path);
-    if (!ifs) {
-        return kernel::Result<TriangleMesh>::Failure("ImportObj: unable to open file");
+    if (!ifs || !std::filesystem::is_regular_file(path)) {
+        return Res::Failure("ImportObj: unable to open file");
     }
     TriangleMesh mesh;
     std::string line;
-    while (std::getline(ifs, line)) {
-        std::istringstream iss(line);
-        std::string tag;
-        iss >> tag;
+    for (std::size_t lineNo = 1; std::getline(ifs, line); ++lineNo) {
+        auto fields = detail::SplitFields(std::string_view(line).substr(0, line.find('#')));
+        if (fields.empty()) {
+            continue;
+        }
+        const std::string_view tag = fields.front();
+        fields.erase(fields.begin());
         if (tag == "v") {
-            float x = 0.0f, y = 0.0f, z = 0.0f;
-            if (iss >> x >> y >> z) {
-                mesh.positions.push_back({x, y, z});
+            const auto p = ParseVertex(fields);
+            if (!p) {
+                return Res::Failure("ImportObj: invalid vertex" + AtLine(lineNo));
             }
+            mesh.positions.push_back(*p);
         } else if (tag == "f") {
             std::vector<std::uint32_t> faceIdx;
-            std::string tok;
-            while (iss >> tok) {
-                const auto slash = tok.find('/');
-                const int idx = std::stoi(tok.substr(0, slash));
-                if (idx > 0) {
-                    faceIdx.push_back(static_cast<std::uint32_t>(idx - 1));
+            faceIdx.reserve(fields.size());
+            for (const auto field : fields) {
+                const auto idx = detail::ParseInt<std::int64_t>(field.substr(0, field.find('/')));
+                // Positive indices count from 1; negative ones count back from the latest vertex.
+                const std::int64_t zeroBased =
+                    !idx ? -1 : (*idx > 0 ? *idx - 1 : static_cast<std::int64_t>(mesh.positions.size()) + *idx);
+                if (!idx || *idx == 0 || zeroBased < 0 ||
+                    zeroBased > std::numeric_limits<std::uint32_t>::max()) {
+                    return Res::Failure("ImportObj: invalid face index" + AtLine(lineNo));
                 }
+                faceIdx.push_back(static_cast<std::uint32_t>(zeroBased));
+            }
+            if (faceIdx.size() < 3) {
+                return Res::Failure("ImportObj: face has fewer than 3 vertices" + AtLine(lineNo));
             }
             for (std::size_t i = 1; i + 1 < faceIdx.size(); ++i) {
                 mesh.triangles.push_back({faceIdx[0], faceIdx[i], faceIdx[i + 1]});
@@ -394,10 +559,13 @@ kernel::Result<TriangleMesh> IoPipeline::ImportObj(const std::filesystem::path& 
         }
     }
     if (mesh.Empty()) {
-        return kernel::Result<TriangleMesh>::Failure("ImportObj: no triangles loaded");
+        return Res::Failure("ImportObj: no triangles loaded");
+    }
+    if (!AllIndicesInRange(mesh)) {
+        return Res::Failure("ImportObj: a face refers to a vertex that does not exist");
     }
     ComputeFallbackNormals(mesh);
-    return kernel::Result<TriangleMesh>::Success(std::move(mesh));
+    return Res::Success(std::move(mesh));
 }
 
 kernel::Result<bool> IoPipeline::ExportPly(
@@ -430,59 +598,83 @@ kernel::Result<bool> IoPipeline::ExportPly(
 }
 
 kernel::Result<TriangleMesh> IoPipeline::ImportPly(const std::filesystem::path& path) {
+    using Res = kernel::Result<TriangleMesh>;
     std::ifstream ifs(path);
-    if (!ifs) {
-        return kernel::Result<TriangleMesh>::Failure("ImportPly: unable to open file");
+    if (!ifs || !std::filesystem::is_regular_file(path)) {
+        return Res::Failure("ImportPly: unable to open file");
     }
     std::string line;
+    std::size_t lineNo = 0;
     std::size_t vertCount = 0;
     std::size_t faceCount = 0;
     bool inHeader = true;
     while (inHeader && std::getline(ifs, line)) {
-        std::istringstream iss(line);
-        std::string word;
-        iss >> word;
-        if (word == "element") {
-            std::string type;
-            std::size_t count = 0;
-            iss >> type >> count;
-            if (type == "vertex") {
-                vertCount = count;
-            } else if (type == "face") {
-                faceCount = count;
+        ++lineNo;
+        const auto fields = detail::SplitFields(line);
+        if (fields.empty()) {
+            continue;
+        }
+        if (fields[0] == "format" && (fields.size() < 2 || fields[1] != "ascii")) {
+            return Res::Failure("ImportPly: only ASCII PLY files are supported");
+        }
+        if (fields[0] == "element") {
+            const auto count = fields.size() >= 3 ? detail::ParseInt<std::size_t>(fields[2]) : std::nullopt;
+            if (!count) {
+                return Res::Failure("ImportPly: invalid element count" + AtLine(lineNo));
             }
-        } else if (word == "end_header") {
+            if (fields[1] == "vertex") {
+                vertCount = *count;
+            } else if (fields[1] == "face") {
+                faceCount = *count;
+            }
+        } else if (fields[0] == "end_header") {
             inHeader = false;
         }
     }
+    // The counts come from the file, so they never size an allocation up front.
     TriangleMesh mesh;
-    mesh.positions.reserve(vertCount);
-    for (std::size_t i = 0; i < vertCount && std::getline(ifs, line); ++i) {
-        std::istringstream iss(line);
-        float x = 0.0f, y = 0.0f, z = 0.0f;
-        if (iss >> x >> y >> z) {
-            mesh.positions.push_back({x, y, z});
+    for (std::size_t i = 0; i < vertCount; ++i) {
+        ++lineNo;
+        if (!std::getline(ifs, line)) {
+            return Res::Failure("ImportPly: file ends before all vertices were read");
         }
+        const auto p = ParseVertex(detail::SplitFields(line));
+        if (!p) {
+            return Res::Failure("ImportPly: invalid vertex" + AtLine(lineNo));
+        }
+        mesh.positions.push_back(*p);
     }
-    mesh.triangles.reserve(faceCount);
-    for (std::size_t i = 0; i < faceCount && std::getline(ifs, line); ++i) {
-        std::istringstream iss(line);
-        std::size_t n = 0;
-        if ((iss >> n) && n >= 3) {
-            std::vector<std::uint32_t> idx(n);
-            for (std::size_t k = 0; k < n; ++k) {
-                iss >> idx[k];
+    for (std::size_t i = 0; i < faceCount; ++i) {
+        ++lineNo;
+        if (!std::getline(ifs, line)) {
+            return Res::Failure("ImportPly: file ends before all faces were read");
+        }
+        const auto fields = detail::SplitFields(line);
+        const auto n = fields.empty() ? std::nullopt : detail::ParseInt<std::size_t>(fields[0]);
+        if (!n || *n < 3 || *n > fields.size() - 1) {
+            return Res::Failure("ImportPly: invalid face" + AtLine(lineNo));
+        }
+        std::vector<std::uint32_t> idx;
+        idx.reserve(*n);
+        for (std::size_t k = 1; k <= *n; ++k) {
+            const auto v = detail::ParseInt<std::uint32_t>(fields[k]);
+            if (!v) {
+                return Res::Failure("ImportPly: invalid face index" + AtLine(lineNo));
             }
-            for (std::size_t k = 1; k + 1 < n; ++k) {
-                mesh.triangles.push_back({idx[0], idx[k], idx[k + 1]});
-            }
+            idx.push_back(*v);
+        }
+        for (std::size_t k = 1; k + 1 < idx.size(); ++k) {
+            mesh.triangles.push_back({idx[0], idx[k], idx[k + 1]});
         }
     }
     if (mesh.Empty()) {
-        return kernel::Result<TriangleMesh>::Failure("ImportPly: no triangles loaded");
+        return Res::Failure("ImportPly: no triangles loaded");
+    }
+    if (!AllIndicesInRange(mesh)) {
+        return Res::Failure("ImportPly: a face refers to a vertex that does not exist");
     }
     ComputeFallbackNormals(mesh);
-    return kernel::Result<TriangleMesh>::Success(std::move(mesh));
+    return Res::Success(std::move(mesh));
 }
 
 kernel::Result<bool> IoPipeline::ExportGltf(
@@ -593,7 +785,7 @@ kernel::Result<bool> IoPipeline::ExportGltf(
 
 kernel::Result<TriangleMesh> IoPipeline::ImportGltf(const std::filesystem::path& path) {
     std::ifstream ifs(path, std::ios::binary | std::ios::ate);
-    if (!ifs) {
+    if (!ifs || !std::filesystem::is_regular_file(path)) {
         return kernel::Result<TriangleMesh>::Failure("ImportGltf: unable to open file");
     }
     const auto fileSize = static_cast<std::size_t>(ifs.tellg());
@@ -603,6 +795,9 @@ kernel::Result<TriangleMesh> IoPipeline::ImportGltf(const std::filesystem::path&
     ifs.seekg(0, std::ios::beg);
     std::vector<std::uint8_t> data(fileSize);
     ifs.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(fileSize));
+    if (!ifs) {
+        return kernel::Result<TriangleMesh>::Failure("ImportGltf: unable to read file");
+    }
 
     const std::uint32_t magic = ReadLe32(data, 0);
     const std::uint32_t version = ReadLe32(data, 4);
@@ -619,7 +814,7 @@ kernel::Result<TriangleMesh> IoPipeline::ImportGltf(const std::filesystem::path&
         const std::uint32_t chunkLen = ReadLe32(data, offset);
         const std::uint32_t chunkType = ReadLe32(data, offset + 4);
         offset += 8;
-        if (offset + chunkLen > data.size()) {
+        if (chunkLen > data.size() - offset) {
             return kernel::Result<TriangleMesh>::Failure("ImportGltf: truncated GLB chunk");
         }
         if (chunkType == 0x4E4F534AU) {
@@ -639,46 +834,13 @@ kernel::Result<TriangleMesh> IoPipeline::ImportGltf(const std::filesystem::path&
         return kernel::Result<TriangleMesh>::Failure("ImportGltf: missing JSON or BIN chunk");
     }
 
-    const auto& prim = gltf["meshes"][0]["primitives"][0];
-    const int idxAccIdx = prim["indices"].get<int>();
-    const int posAccIdx = prim["attributes"]["POSITION"].get<int>();
-    const auto& idxAcc = gltf["accessors"][idxAccIdx];
-    const auto& posAcc = gltf["accessors"][posAccIdx];
-    const auto& idxView = gltf["bufferViews"][idxAcc["bufferView"].get<int>()];
-    const auto& posView = gltf["bufferViews"][posAcc["bufferView"].get<int>()];
-
-    const std::size_t posOffset = posView.value("byteOffset", 0UL) + posAcc.value("byteOffset", 0UL);
-    const std::size_t posCount = posAcc["count"].get<std::size_t>();
-    const std::size_t idxOffset = idxView.value("byteOffset", 0UL) + idxAcc.value("byteOffset", 0UL);
-    const std::size_t idxCount = idxAcc["count"].get<std::size_t>();
-    const int idxCompType = idxAcc["componentType"].get<int>();
-
-    if (posOffset + posCount * 3 * sizeof(float) > binSize) {
-        return kernel::Result<TriangleMesh>::Failure("ImportGltf: position accessor out of bounds");
+    try {
+        TriangleMesh mesh = ReadGltfMesh(gltf, binPtr, binSize);
+        ComputeFallbackNormals(mesh);
+        return kernel::Result<TriangleMesh>::Success(std::move(mesh));
+    } catch (const std::exception& ex) {
+        return kernel::Result<TriangleMesh>::Failure(std::string("ImportGltf failed: ") + ex.what());
     }
-
-    TriangleMesh mesh;
-    mesh.positions.resize(posCount);
-    std::memcpy(mesh.positions.data(), binPtr + posOffset, posCount * 3 * sizeof(float));
-
-    std::vector<std::uint32_t> indices(idxCount);
-    if (idxCompType == 5125) {
-        std::memcpy(indices.data(), binPtr + idxOffset, idxCount * sizeof(std::uint32_t));
-    } else if (idxCompType == 5123) {
-        for (std::size_t i = 0; i < idxCount; ++i) {
-            std::uint16_t v = 0;
-            std::memcpy(&v, binPtr + idxOffset + i * sizeof(std::uint16_t), sizeof(v));
-            indices[i] = v;
-        }
-    } else {
-        return kernel::Result<TriangleMesh>::Failure("ImportGltf: unsupported index componentType");
-    }
-
-    for (std::size_t i = 0; i + 2 < indices.size(); i += 3) {
-        mesh.triangles.push_back({indices[i], indices[i + 1], indices[i + 2]});
-    }
-    ComputeFallbackNormals(mesh);
-    return kernel::Result<TriangleMesh>::Success(std::move(mesh));
 }
 
 kernel::Result<bool> IoPipeline::Export3mf(
@@ -714,7 +876,7 @@ kernel::Result<bool> IoPipeline::Export3mf(
         model->AddBuildItem(meshObj.get(), wrapper->GetIdentityTransform());
 
         Lib3MF::PWriter writer = model->QueryWriter("3mf");
-        writer->WriteToFile(path.string());
+        writer->WriteToFile(process::PathToUtf8(path));
         return kernel::Result<bool>::Success(true);
     } catch (const std::exception& ex) {
         return kernel::Result<bool>::Failure(std::string("Export3mf failed: ") + ex.what());
@@ -729,7 +891,7 @@ kernel::Result<TriangleMesh> IoPipeline::Import3mf(const std::filesystem::path& 
         Lib3MF::PWrapper wrapper = Lib3MF::CWrapper::loadLibrary();
         Lib3MF::PModel model = wrapper->CreateModel();
         Lib3MF::PReader reader = model->QueryReader("3mf");
-        reader->ReadFromFile(path.string());
+        reader->ReadFromFile(process::PathToUtf8(path));
 
         TriangleMesh mesh;
         Lib3MF::PMeshObjectIterator it = model->GetMeshObjects();

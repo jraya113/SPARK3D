@@ -1,6 +1,7 @@
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/process/process_runner.hpp"
 
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -26,16 +27,6 @@
 #include <fstream>
 #include <numbers>
 #include <sstream>
-
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#else
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
 
 namespace spark3d::sheetmetal {
 
@@ -135,58 +126,6 @@ kernel::Shape FromOcct(const TopoDS_Shape& shape) {
     BRepTools::Write(shape, oss);
     auto res = kernel::KernelAdapter::DeserializeBrep(oss.str());
     return res ? res.value : kernel::Shape{};
-}
-
-int RunHelperProcess(const std::vector<std::string>& argv) {
-    if (argv.empty()) {
-        return -1;
-    }
-#ifdef _WIN32
-    std::wstring cmd;
-    for (std::size_t i = 0; i < argv.size(); ++i) {
-        if (i > 0) cmd.push_back(L' ');
-        const std::wstring w(argv[i].begin(), argv[i].end());
-        if (!w.empty() && w.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
-            cmd += w;
-        } else {
-            cmd.push_back(L'"');
-            for (wchar_t ch : w) {
-                if (ch == L'"') cmd.push_back(L'\\');
-                cmd.push_back(ch);
-            }
-            cmd.push_back(L'"');
-        }
-    }
-    std::vector<wchar_t> buf(cmd.begin(), cmd.end());
-    buf.push_back(L'\0');
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        return -1;
-    }
-    WaitForSingleObject(pi.hProcess, INFINITE);
-    DWORD exitCode = 1;
-    GetExitCodeProcess(pi.hProcess, &exitCode);
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    return static_cast<int>(exitCode);
-#else
-    const pid_t pid = fork();
-    if (pid < 0) return -1;
-    if (pid == 0) {
-        std::vector<char*> cArgs;
-        cArgs.reserve(argv.size() + 1);
-        for (const auto& a : argv) cArgs.push_back(const_cast<char*>(a.c_str()));
-        cArgs.push_back(nullptr);
-        execvp(cArgs[0], cArgs.data());
-        _exit(127);
-    }
-    int status = 0;
-    if (waitpid(pid, &status, 0) < 0) return -1;
-    return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
-#endif
 }
 
 } // namespace
@@ -481,7 +420,9 @@ kernel::Result<bool> SheetMetalEngine::ExportFlatPatternDxfViaHelper(
     const FlatPattern2D& pattern,
     const std::filesystem::path& outputPath,
     const std::filesystem::path& libdxfrwHelperExe) {
-    const std::filesystem::path tempDxf = outputPath.parent_path() / (outputPath.stem().string() + "_raw.dxf");
+    std::filesystem::path tempDxf = outputPath;
+    tempDxf.replace_extension();
+    tempDxf += "_raw.dxf";
     const auto raw = ExportFlatPatternDxf(pattern, tempDxf);
     if (!raw) {
         return raw;
@@ -491,7 +432,8 @@ kernel::Result<bool> SheetMetalEngine::ExportFlatPatternDxfViaHelper(
         std::filesystem::rename(tempDxf, outputPath, ec);
         return kernel::Result<bool>::Success(!ec);
     }
-    const int rc = RunHelperProcess({libdxfrwHelperExe.string(), tempDxf.string(), "-o", outputPath.string()});
+    const int rc = process::RunProcess(
+        {process::PathToUtf8(libdxfrwHelperExe), process::PathToUtf8(tempDxf), "-o", process::PathToUtf8(outputPath)});
     std::error_code ec;
     std::filesystem::remove(tempDxf, ec);
     if (rc != 0 || !std::filesystem::exists(outputPath)) {

@@ -1,5 +1,7 @@
 #include "spark3d/solvers/solver_runner.hpp"
 
+#include "spark3d/process/process_runner.hpp"
+
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -22,47 +24,6 @@
 namespace spark3d::solvers {
 
 namespace {
-
-#ifdef _WIN32
-std::wstring QuoteWindowsArg(const std::wstring& arg) {
-    if (!arg.empty() && arg.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
-        return arg;
-    }
-    std::wstring out = L"\"";
-    for (auto it = arg.begin();; ++it) {
-        std::size_t backslashes = 0;
-        while (it != arg.end() && *it == L'\\') {
-            ++it;
-            ++backslashes;
-        }
-        if (it == arg.end()) {
-            out.append(backslashes * 2, L'\\');
-            break;
-        }
-        if (*it == L'"') {
-            out.append(backslashes * 2 + 1, L'\\');
-            out.push_back(L'"');
-        } else {
-            out.append(backslashes, L'\\');
-            out.push_back(*it);
-        }
-    }
-    out.push_back(L'"');
-    return out;
-}
-
-std::wstring BuildWindowsCommandLine(const std::vector<std::string>& argv) {
-    std::wstring cmd;
-    for (std::size_t i = 0; i < argv.size(); ++i) {
-        if (i > 0) {
-            cmd.push_back(L' ');
-        }
-        const std::wstring wide(argv[i].begin(), argv[i].end());
-        cmd += QuoteWindowsArg(wide);
-    }
-    return cmd;
-}
-#endif
 
 void FlushPendingLines(std::string& pending, const LogCallback& onLogLine) {
     std::size_t nl = 0;
@@ -110,14 +71,13 @@ SolverRunResult RunProcessStreaming(
     si.hStdInput = nullptr;
 
     PROCESS_INFORMATION pi{};
-    const std::wstring wCmd = BuildWindowsCommandLine(argv);
-    std::vector<wchar_t> cmdBuf(wCmd.begin(), wCmd.end());
-    cmdBuf.push_back(L'\0');
+    // CreateProcessW may write to the command line, so it needs its own buffer.
+    std::wstring cmd = process::Utf8ToWide(process::BuildWindowsCommandLine(argv));
 
     const std::wstring wDir = workDir.wstring();
     const BOOL ok = CreateProcessW(
         nullptr,
-        cmdBuf.data(),
+        cmd.data(),
         nullptr,
         nullptr,
         TRUE,
@@ -492,11 +452,11 @@ SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
             return SolverNotFound("CalculiX (ccx)");
         }
     }
-    const std::vector<std::string> argv{exe.string(), "-i", job.jobName};
+    const std::vector<std::string> argv{process::PathToUtf8(exe), "-i", job.jobName};
     SolverRunResult res = RunProcessStreaming(argv, job.workDir, job.onLogLine, job.cancelToken);
     const std::filesystem::path frd = job.workDir / (job.jobName + ".frd");
     if (std::filesystem::exists(frd)) {
-        res.outputPath = frd.string();
+        res.outputPath = frd;
     }
     if (!res.ok && res.error.empty()) {
         res.error = "CalculiX exited with code " + std::to_string(res.exitCode);
@@ -507,9 +467,9 @@ SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
 SolverRunResult SolverRunner::RunOpenFoam(const OpenFoamJob& job) {
     auto binExe = [&](const std::string& name) -> std::string {
         if (!job.openFoamBinDir.empty()) {
-            return (job.openFoamBinDir / name).string();
+            return process::PathToUtf8(job.openFoamBinDir / name);
         }
-        return FindSolver(name).string();
+        return process::PathToUtf8(FindSolver(name));
     };
 
     if (!job.mshFile.empty()) {
@@ -517,7 +477,7 @@ SolverRunResult SolverRunner::RunOpenFoam(const OpenFoamJob& job) {
         if (converter.empty()) {
             return SolverNotFound("gmshToFoam");
         }
-        const std::vector<std::string> convArgv{converter, job.mshFile.string()};
+        const std::vector<std::string> convArgv{converter, process::PathToUtf8(job.mshFile)};
         const auto convRes = RunProcessStreaming(convArgv, job.caseDir, job.onLogLine, job.cancelToken);
         if (!convRes.ok) {
             return convRes;
@@ -530,7 +490,7 @@ SolverRunResult SolverRunner::RunOpenFoam(const OpenFoamJob& job) {
     }
     const std::vector<std::string> solveArgv{solver};
     SolverRunResult res = RunProcessStreaming(solveArgv, job.caseDir, job.onLogLine, job.cancelToken);
-    res.outputPath = job.caseDir.string();
+    res.outputPath = job.caseDir;
     return res;
 }
 
