@@ -19,6 +19,11 @@ struct Triangles {
 /// leaves out triangles that have no area because of that.
 [[nodiscard]] Triangles JoinCorners(const Triangles& mesh);
 
+/// Replaces the triangles with fewer and larger ones that follow the same surface as closely as
+/// possible. Flat areas and sharp edges stay where they are, and the rims of openings are kept.
+/// A closed mesh stays closed. It can keep more than `triangles` when fewer would spoil its shape.
+[[nodiscard]] Triangles SimplifyMesh(const Triangles& mesh, std::size_t triangles);
+
 /// Keeps the triangles as they are, in a shape with a single face and no edges. It can be shown,
 /// measured, moved, scaled and exported. Everything that needs exact faces has to refuse it.
 [[nodiscard]] Result<Shape> MakeMeshShape(const Triangles& mesh);
@@ -34,6 +39,9 @@ struct Triangles {
 
 /// Above this many faces, every later command on the solid takes many seconds.
 inline constexpr std::size_t kMaxFacesOfMeshSolid = 20000;
+
+/// About how many faces SolidFromMesh would make, found without making them.
+[[nodiscard]] std::size_t EstimateFaces(const Triangles& mesh);
 
 /// What SolidFromMesh added to close a mesh.
 struct ClosedGaps {
