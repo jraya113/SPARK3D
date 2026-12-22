@@ -56,7 +56,6 @@ QString Fixed(double value, int decimals) {
 constexpr double kFastEjection = 20.0;
 
 /// The name of a direction, such as "north-east".
-#ifdef SPARK3D_HAS_ROCKET_FLIGHT
 QString CompassName(double degrees) {
     static const std::array<const char*, 8> kNames{
         QT_TRANSLATE_NOOP("spark3d::ui::desktop::RocketPanel", "north"),
