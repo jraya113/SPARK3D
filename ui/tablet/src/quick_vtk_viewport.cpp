@@ -46,6 +46,7 @@ QuickVtkViewport::QuickVtkViewport(QQuickItem* parent)
 QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* renderWindow) {
     auto state = vtkSmartPointer<QuickVtkState>::New();
     state->renderer = vtkSmartPointer<vtkRenderer>::New();
+    viewport::UseDirectBlending(state->renderer);
     renderWindow->AddRenderer(state->renderer);
 
     state->scene = std::make_unique<viewport::ModelScene>(state->renderer);
@@ -58,6 +59,7 @@ QQuickVTKItem::vtkUserData QuickVtkViewport::initializeVTK(vtkRenderWindow* rend
     state->scene->SetHiddenBodies(hidden_);
     state->scene->Sync(bodies_);
     state->scene->SetSketches(sketches_);
+    state->scene->SetOpenSketch(openSketch_);
     state->scene->SetSelectedItems(items_);
     state->scene->SetSection(section_);
     if (preview_) {
@@ -132,6 +134,13 @@ void QuickVtkViewport::SetLighting(viewport::LightingPreset preset) {
 void QuickVtkViewport::SetSelectedItems(const std::vector<viewport::SelectionInfo>& items) {
     items_ = items;
     OnScene([items](viewport::ModelScene& scene) { scene.SetSelectedItems(items); });
+}
+
+void QuickVtkViewport::SetOpenSketch(const std::string& id) {
+    if (openSketch_ != id) {
+        openSketch_ = id;
+        OnScene([id](viewport::ModelScene& scene) { scene.SetOpenSketch(id); });
+    }
 }
 
 void QuickVtkViewport::SetSection(const std::optional<kernel::Plane3>& plane) {

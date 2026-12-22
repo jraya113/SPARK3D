@@ -5,6 +5,8 @@
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/tablet/live_edit.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
+#include "spark3d/viewport/camera_math.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
 
 #include <gtest/gtest.h>
 
@@ -785,6 +787,62 @@ TEST_F(TabletControlsTest, SketchOnAFaceCutsIntoTheBody) {
     Bridge()->setEditValue(-10.0);
     EXPECT_LT(Volume(), kBlock - 10.0) << Toast();
     EXPECT_EQ(session_.ListBodies().size(), 1u);
+}
+
+TEST_F(TabletControlsTest, SketchTurnsTheViewAndCanBeTurned) {
+    const auto side = [this]() { return viewport::DirectionToCamera(viewport_->CaptureCameraState()); };
+    const auto before = side();
+    SelectTopFace();
+    Click("Sketch");
+    Click("Face or work plane");
+    ASSERT_TRUE(Bridge()->Sketch().value("open").toBool()) << Toast();
+    viewport_->FinishTurn();
+    EXPECT_NEAR(side().z, 1.0, 1.0e-6);
+    Bridge()->orbit(60.0, -40.0);
+    EXPECT_LT(side().z, 0.99);
+    Click("Look at");
+    viewport_->FinishTurn();
+    EXPECT_NEAR(side().z, 1.0, 1.0e-6);
+    Click("Done");
+    viewport_->FinishTurn();
+    EXPECT_NEAR(side().z, before.z, 1.0e-6);
+}
+
+
+TEST_F(TabletControlsTest, SketchLeavesRoomForThePanelOfACommand) {
+    Click("Sketch");
+    Click("Top plane (XY)");
+    Click("Rect");
+    Drag({300.0, 150.0}, {950.0, 700.0});
+    Bridge()->run("sketch.select");
+    QTest::qWait(50);
+    EXPECT_TRUE(Shows("Horizontal"));
+    EXPECT_FALSE(Bridge()->PageCovered());
+    Bridge()->tap(625.0, 700.0);
+    ASSERT_TRUE(Bridge()->Sketch().value("hasSelection").toBool());
+    bool seen = false;
+    QTimer::singleShot(300, [&]() {
+        auto* panel = workspace_->findChild<QDialog*>("commandPanel");
+        ASSERT_NE(panel, nullptr) << Toast();
+        seen = true;
+        EXPECT_TRUE(Bridge()->PageCovered());
+        EXPECT_FALSE(Shows("Horizontal")) << "it lies over the panel";
+        const QImage page = overlay_->grabFramebuffer();
+        const QRect place = panel->geometry();
+        int drawn = 0;
+        for (int y = place.top() + 2; y < place.bottom() - 2; ++y) {
+            for (int x = place.left() + 2; x < place.right() - 2; ++x) {
+                drawn += qAlpha(page.pixel(x, y)) > 0 ? 1 : 0;
+            }
+        }
+        EXPECT_EQ(drawn, 0);
+        panel->reject();
+    });
+    Bridge()->run("sketch.dimension");
+    QTest::qWait(600);
+    EXPECT_TRUE(seen);
+    EXPECT_FALSE(Bridge()->PageCovered());
+    EXPECT_TRUE(Shows("Horizontal"));
 }
 
 TEST_F(TabletControlsTest, SecondFingerStopsDrawing) {

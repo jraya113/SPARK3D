@@ -1,11 +1,14 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
+    component_tests.cpp
     document_file_tests.cpp
     feature_history_tests.cpp
     modeling_features_tests.cpp
     sketch_solids_tests.cpp
     body_features_tests.cpp
     measure_tests.cpp
+    configuration_tests.cpp
+    design_rules_tests.cpp
     parameter_sheet_tests.cpp
 )
 
@@ -27,6 +30,12 @@ if(TARGET spark3d::sketch)
     target_compile_definitions(spark3d_core_tests PRIVATE SPARK3D_HAS_SKETCH=1)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::sketch)
     target_sources(spark3d_core_tests PRIVATE sketch_tests.cpp)
+endif()
+if(TARGET spark3d::recognition)
+    target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
+    target_include_directories(spark3d_core_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+    target_link_directories(spark3d_core_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
+    target_sources(spark3d_core_tests PRIVATE recognition_tests.cpp)
 endif()
 
 # Copy runtime DLLs on Windows so ctest runs cleanly out of the box.
@@ -147,6 +156,7 @@ if(TARGET spark3d::io)
     add_executable(spark3d_io_tests
         io_tests.cpp
     )
+    target_include_directories(spark3d_io_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/io/src)
     target_link_libraries(spark3d_io_tests
         PRIVATE
             spark3d_compile_options
@@ -259,6 +269,7 @@ endif()
 
 if(TARGET spark3d::scene)
     add_executable(spark3d_model_scene_tests
+        camera_tests.cpp
         model_scene_tests.cpp
     )
     target_link_libraries(spark3d_model_scene_tests
@@ -267,9 +278,13 @@ if(TARGET spark3d::scene)
             spark3d::kernel
             spark3d::document
             spark3d::scene
+            TKernel
+            TKMesh
             GTest::gtest
             GTest::gtest_main
     )
+    target_include_directories(spark3d_model_scene_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+    target_link_directories(spark3d_model_scene_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
     gtest_discover_tests(spark3d_model_scene_tests DISCOVERY_TIMEOUT 60)
 endif()
 
@@ -388,8 +403,12 @@ if(TARGET spark3d::ui_desktop)
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
         desktop_drawing_tests.cpp
+        desktop_configuration_tests.cpp
+        desktop_rules_tests.cpp
+        desktop_component_tests.cpp
         desktop_feature_tests.cpp
         desktop_interface_tests.cpp
+        desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp
         desktop_workspace_tests.cpp
@@ -437,6 +456,21 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME PersonalInfoCheckTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/personal_info_tests.py"
     )
+endif()
+
+if(TARGET spark3d::meshing)
+    add_executable(spark3d_meshing_tests
+        meshing_tests.cpp
+    )
+    target_link_libraries(spark3d_meshing_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::meshing
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_meshing_tests)
 endif()
 
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)

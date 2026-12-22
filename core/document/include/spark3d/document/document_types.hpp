@@ -69,11 +69,17 @@ enum class FeatureType {
     PatternPath,
     Coil,
     Emboss,
+    Component, // Another document, placed in this one
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
 /// new entries and never reorder them.
-enum class StandardPlane { YZ, XZ, XY };
+enum class StandardPlane {
+    YZ,
+    XZ,
+    XY,
+    Free, // Sketches only: FeatureNode::plane says where it lies
+};
 enum class StandardAxis { X, Y, Z };
 enum class MateKind { Mate, Flush, Angle };
 enum class JointKind { Rigid, Rotational, Slider, Cylindrical };
@@ -89,6 +95,8 @@ enum class RibDirection { WithinSketch, NormalToSketch };
 /// value is the ID of a line in the sketch.
 inline constexpr int kSketchAxisU = 0;
 inline constexpr int kSketchAxisV = -1;
+
+struct ComponentPart; // In component.hpp
 
 struct FeatureNode {
     std::string id;
@@ -124,6 +132,10 @@ struct FeatureNode {
     std::shared_ptr<const std::string> importedBrep;
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
+    /// The file of a Component, absolute and with "/". A saved document holds it relative to its own
+    /// folder. `component` is what was read from it, and `plane` is where its origin lies.
+    std::string componentFile;
+    std::shared_ptr<const ComponentPart> component;
 };
 
 /// True when the feature takes part in the model as it is now.
@@ -200,6 +212,8 @@ struct CommandResult {
     /// Features that worked before this command and cannot be rebuilt after it. When the command
     /// succeeded they stay in the history, marked with their error.
     std::vector<std::string> failedFeatureIds;
+    /// What the rules of the document say about this command.
+    std::vector<std::string> notes;
 
     [[nodiscard]] explicit operator bool() const noexcept { return ok; }
 

@@ -107,12 +107,12 @@ TEST(FirmwareTest, HexFileIsReadAndDamageIsNoticed) {
     EXPECT_EQ(program.value.size(), 462u);
 
     // Two records, the second one 64 KB further on, with the line ends of Windows.
-    const auto far = ReadIntelHex(":020000000102FB\r\n:020000040001F9\r\n:0100000003FC\r\n:00000001FF\r\n");
-    ASSERT_TRUE(far) << far.error;
-    ASSERT_EQ(far.value.size(), 65537u);
-    EXPECT_EQ(far.value[1], 2);
-    EXPECT_EQ(far.value[2], 0xFF);
-    EXPECT_EQ(far.value[65536], 3);
+    const auto distant = ReadIntelHex(":020000000102FB\r\n:020000040001F9\r\n:0100000003FC\r\n:00000001FF\r\n");
+    ASSERT_TRUE(distant) << distant.error;
+    ASSERT_EQ(distant.value.size(), 65537u);
+    EXPECT_EQ(distant.value[1], 2);
+    EXPECT_EQ(distant.value[2], 0xFF);
+    EXPECT_EQ(distant.value[65536], 3);
 
     std::string changed = kDeviceProgram;
     changed[12] = changed[12] == '0' ? '1' : '0';

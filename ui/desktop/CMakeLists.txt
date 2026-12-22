@@ -9,6 +9,7 @@ add_library(spark3d_ui_desktop STATIC
     src/circuit_dialog.hpp
     src/circuit_graph.cpp
     src/circuit_graph.hpp
+    src/component_commands.cpp
     src/document_commands.cpp
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
@@ -36,6 +37,7 @@ add_library(spark3d_ui_desktop STATIC
     src/parameter_table.cpp
     src/parameter_dialog.hpp
     src/ribbon_assemble_tab.cpp
+    src/rules_window.cpp
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp
     src/ribbon_drawing_tab.cpp
@@ -54,8 +56,14 @@ add_library(spark3d_ui_desktop STATIC
     src/theme.hpp
     src/value_box.cpp
     src/value_box.hpp
+    include/spark3d/ui/desktop/view_settings.hpp
+    src/view_cube_commands.cpp
+    src/view_settings.cpp
     src/view_cube_widget.cpp
     src/workspace_host.cpp
+    src/code_editor.cpp
+    src/code_editor.hpp
+    src/configuration_window.cpp
     src/desktop_workspace.cpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)

@@ -6,6 +6,8 @@
 
 #include <gtest/gtest.h>
 
+#include <BRepMesh_DiscretAlgoFactory.hxx>
+
 #include <vtkActor.h>
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkMapper.h>
@@ -77,6 +79,18 @@ TEST_F(ModelSceneTest, ShowsDocumentBodiesAndFramesThem) {
     EXPECT_NEAR(bounds[3] - bounds[2], 60.0, 1.0e-6);
     EXPECT_NEAR(bounds[5] - bounds[4], 40.0, 1.0e-6);
     EXPECT_NEAR(scene_.Camera().focalPoint[0], 50.0, 1.0e-6);
+}
+
+TEST_F(ModelSceneTest, ShowsBodiesWhenNoMesherRegisteredItself) {
+    // A static build, such as the iPad app, starts like this.
+    BRepMesh_DiscretAlgoFactory::UnregisterFactory("FastDiscret");
+    ASSERT_TRUE(BRepMesh_DiscretAlgoFactory::DefaultFactory().IsNull());
+
+    ModelScene scene(renderer_);
+    scene.Sync(CaptureBodies(session_));
+    vtkActor* actor = scene.BodyActor("body_1");
+    ASSERT_NE(actor, nullptr);
+    EXPECT_NEAR(actor->GetBounds()[1] - actor->GetBounds()[0], 100.0, 1.0e-6);
 }
 
 TEST_F(ModelSceneTest, EditRebuildsOnlyTheChangedBody) {
@@ -464,3 +478,23 @@ TEST(CameraMathTest, LooksStraightAtAPlane) {
 }
 
 } // namespace
+
+TEST_F(ModelSceneTest, LeavesOutTheSketchThatIsOpen) {
+    const auto lines = [this]() {
+        vtkIdType count = 0;
+        auto* actors = renderer_->GetActors();
+        actors->InitTraversal();
+        while (auto* actor = actors->GetNextActor()) {
+            auto* data = actor->GetMapper() ? vtkPolyData::SafeDownCast(actor->GetMapper()->GetInput()) : nullptr;
+            count += actor->GetVisibility() && data ? data->GetNumberOfLines() : 0;
+        }
+        return count;
+    };
+    const auto none = lines();
+    scene_.SetSketches({{"one", {{{0, 0, 0}, {5, 0, 0}}}}, {"two", {{{0, 5, 0}, {5, 5, 0}}}}});
+    ASSERT_EQ(lines(), none + 2);
+    scene_.SetOpenSketch("one");
+    EXPECT_EQ(lines(), none + 1);
+    scene_.SetOpenSketch({});
+    EXPECT_EQ(lines(), none + 2);
+}

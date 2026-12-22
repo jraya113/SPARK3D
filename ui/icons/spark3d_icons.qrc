@@ -128,6 +128,7 @@
         <file>svg/pan.svg</file>
         <file>svg/parallel.svg</file>
         <file>svg/parameter-sheet.svg</file>
+        <file>svg/configurations.svg</file>
         <file>svg/parameters.svg</file>
         <file>svg/part.svg</file>
         <file>svg/parts-list.svg</file>
@@ -137,6 +138,7 @@
         <file>svg/pattern-sketch.svg</file>
         <file>svg/pattern.svg</file>
         <file>svg/perpendicular.svg</file>
+        <file>svg/perspective-ortho-faces.svg</file>
         <file>svg/perspective.svg</file>
         <file>svg/plane-xy.svg</file>
         <file>svg/plane-xz.svg</file>
@@ -247,6 +249,7 @@
         <file>svg/undo.svg</file>
         <file>svg/union.svg</file>
         <file>svg/validate.svg</file>
+        <file>svg/update-parts.svg</file>
         <file>svg/vertical.svg</file>
         <file>svg/view-representation.svg</file>
         <file>svg/weld-symbol.svg</file>

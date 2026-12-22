@@ -6,6 +6,7 @@
 
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepMesh_IncrementalMeshFactory.hxx>
 #include <BRep_Tool.hxx>
 #include <IVtkOCC_Shape.hxx>
 #include <IVtkTools_DisplayModeFilter.hxx>
@@ -49,8 +50,10 @@
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkProperty.h>
+#include <vtkRenderStepsPass.h>
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
+#include <vtkTranslucentPass.h>
 #include <vtkTriangle.h>
 
 #include <algorithm>
@@ -81,12 +84,30 @@ TopoDS_Shape CopyForDisplay(const kernel::Shape& shape) {
     }
 }
 
+void ApplyCamera(vtkCamera& camera, const CameraState& state) {
+    camera.SetPosition(state.position.data());
+    camera.SetFocalPoint(state.focalPoint.data());
+    camera.SetViewUp(state.viewUp.data());
+    camera.SetParallelScale(state.parallelScale);
+    camera.SetViewAngle(state.viewAngle);
+    camera.SetParallelProjection(state.parallelProjection ? 1 : 0);
+}
+
 void ConfigurePolygonOffset() {
     // Prevent Z-fighting globally between shaded B-Rep faces, wireframe edges,
     // pick highlights, and co-located simulation overlays in the same vtkRenderer.
     vtkMapper::SetResolveCoincidentTopologyToPolygonOffset();
     vtkMapper::SetResolveCoincidentTopologyPolygonOffsetParameters(1.0, 1.0);
     vtkMapper::SetResolveCoincidentTopologyLineOffsetParameters(-1.5, -1.5);
+}
+
+/// OCCT's display code meshes shapes with whichever mesher is registered. The standard one registers
+/// itself, but a static build such as the iPad app drops that code because nothing else calls it.
+void EnsureMesher() {
+    if (BRepMesh_DiscretAlgoFactory::DefaultFactory().IsNull()) {
+        // The constructor registers the object, and the registry keeps it.
+        const opencascade::handle<BRepMesh_DiscretAlgoFactory> mesher = new BRepMesh_IncrementalMeshFactory();
+    }
 }
 
 struct BodyRenderEntry {
@@ -203,6 +224,7 @@ struct ModelScene::Impl {
     std::vector<std::string> ghosts;
 
     std::vector<SketchGeometry> sketches;
+    std::string openSketch;
     LineActor sketchLines;
     LineActor gridLines;
     LineActor gridAxes;
@@ -249,6 +271,17 @@ struct ModelScene::Impl {
         // The grid must neither shrink the model when fitting the view nor hide its base.
         gridLines.actor->UseBoundsOff();
         gridAxes.actor->UseBoundsOff();
+    }
+
+    void DrawSketches() {
+        std::vector<std::vector<kernel::Vec3>> lines;
+        for (const auto& sketch : sketches) {
+            if (sketch.id != openSketch) {
+                lines.insert(lines.end(), sketch.lines.begin(), sketch.lines.end());
+            }
+        }
+        sketchLines.SetLines(lines);
+        sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
     }
 
     /// Makes the grid reach well beyond the model.
@@ -357,16 +390,18 @@ struct ModelScene::Impl {
         prop->SetInterpolationToGouraud();
         prop->SetColor(0.76, 0.80, 0.85);
         prop->SetOpacity(1.0);
-        prop->SetSpecular(0.35);
+        // The light comes from the camera. Together these stay below white, so that a face seen
+        // head-on keeps its color and the lines drawn on it stand out.
+        prop->SetSpecular(0.05);
         prop->SetSpecularPower(28.0);
         prop->SetDiffuse(0.78);
         prop->SetAmbient(0.20);
         if (style == SceneStyle::Paper) {
             // Light bodies on the light background
             prop->SetColor(0.90, 0.92, 0.95);
-            prop->SetAmbient(0.62);
-            prop->SetDiffuse(0.42);
-            prop->SetSpecular(0.05);
+            prop->SetAmbient(0.60);
+            prop->SetDiffuse(0.36);
+            prop->SetSpecular(0.02);
         }
     }
 
@@ -876,9 +911,17 @@ std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& ses
     return out;
 }
 
+void UseDirectBlending(vtkRenderer* renderer) {
+    vtkNew<vtkTranslucentPass> blending;
+    vtkNew<vtkRenderStepsPass> steps;
+    steps->SetTranslucentPass(blending);
+    renderer->SetPass(steps);
+}
+
 ModelScene::ModelScene(vtkRenderer* renderer)
     : impl_(std::make_unique<Impl>()) {
     ConfigurePolygonOffset();
+    EnsureMesher();
     impl_->renderer = renderer;
     impl_->shapePicker = vtkSmartPointer<IVtkTools_ShapePicker>::New();
     impl_->shapePicker->SetRenderer(renderer);
@@ -958,12 +1001,14 @@ void ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
         return;
     }
     impl_->sketches = sketches;
-    std::vector<std::vector<kernel::Vec3>> lines;
-    for (const auto& sketch : sketches) {
-        lines.insert(lines.end(), sketch.lines.begin(), sketch.lines.end());
+    impl_->DrawSketches();
+}
+
+void ModelScene::SetOpenSketch(const std::string& id) {
+    if (impl_->openSketch != id) {
+        impl_->openSketch = id;
+        impl_->DrawSketches();
     }
-    impl_->sketchLines.SetLines(lines);
-    impl_->sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
 }
 
 void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
@@ -1234,12 +1279,7 @@ void ModelScene::SetCamera(const CameraState& state) {
     if (!cam) {
         return;
     }
-    cam->SetPosition(state.position.data());
-    cam->SetFocalPoint(state.focalPoint.data());
-    cam->SetViewUp(state.viewUp.data());
-    cam->SetParallelScale(state.parallelScale);
-    cam->SetViewAngle(state.viewAngle);
-    cam->SetParallelProjection(state.parallelProjection ? 1 : 0);
+    ApplyCamera(*cam, state);
     impl_->renderer->ResetCameraClippingRange();
     // A camera set over an empty scene shows nothing yet, so the first bodies still get framed.
     impl_->hasCamera = impl_->hasCamera || !impl_->bodies.empty();
@@ -1357,19 +1397,18 @@ void ModelScene::ZoomToWindow(double x0, double y0, double x1, double y1) {
     ZoomAt(0.5 * size[0], 0.5 * size[1], std::min(size[0] / width, size[1] / height));
 }
 
-void ModelScene::LookAt(const kernel::Vec3& center, const kernel::Vec3& normal) {
-    vtkCamera* cam = impl_->renderer->GetActiveCamera();
-    if (!cam) {
-        return;
+CameraState ModelScene::FittedCamera(const CameraState& state) const {
+    vtkCamera* own = impl_->renderer->GetActiveCamera();
+    if (!own) {
+        return state;
     }
-    const double distance = cam->GetDistance();
-    // Keep Z up, except when looking along it.
-    const bool alongZ = std::abs(normal.z) > 0.999;
-    cam->SetFocalPoint(center.x, center.y, center.z);
-    cam->SetPosition(center.x + normal.x * distance, center.y + normal.y * distance, center.z + normal.z * distance);
-    cam->SetViewUp(0.0, alongZ ? 1.0 : 0.0, alongZ ? 0.0 : 1.0);
-    cam->OrthogonalizeViewUp();
+    const CameraState before = Camera();
+    ApplyCamera(*own, state);
+    impl_->renderer->ResetCamera();
+    const CameraState fitted = Camera();
+    ApplyCamera(*own, before);
     impl_->renderer->ResetCameraClippingRange();
+    return fitted;
 }
 
 bool ModelScene::HasCamera() const noexcept {

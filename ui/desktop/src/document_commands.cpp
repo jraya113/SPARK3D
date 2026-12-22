@@ -244,7 +244,7 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
         drawingCanvas_->FitAll();
         return;
     }
-    if (id.starts_with("view.") && !inSketch_) {
+    if (id.starts_with("view.")) {
         RunViewCommand(id); // Works while a command panel is open.
         return;
     }
@@ -271,6 +271,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.delete_heal", &DesktopWorkspace::OnDeleteFaceHeal},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
+        {"asm.update", &DesktopWorkspace::OnUpdateComponents},
         {"asm.joint", &DesktopWorkspace::OnJoint},
         {"asm.align", &DesktopWorkspace::OnConstrain},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
@@ -297,7 +298,6 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     ClearError();
     if (inSketch_) {
         if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
-        if (id == "view.fit_all") { FitSketch(); return; }
         if (id == "sketch.finish") { OnFinishSketch(); return; }
         if (id == "sketch.cancel") { OnCancelSketch(); return; }
         lastCommand_ = QString::fromStdString(id);

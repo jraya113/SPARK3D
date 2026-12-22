@@ -29,6 +29,7 @@ constexpr const char* kAppearance = "appearance";
 constexpr const char* kDrawing = "drawing";
 constexpr const char* kDevice = "device";
 constexpr const char* kCircuit = "circuit";
+constexpr const char* kView = "view";
 constexpr const char* kSheet = "parameterSheet";
 
 QString DocumentFilter() {
@@ -49,7 +50,7 @@ void Choose(QComboBox* choice, const QString& value) {
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterialName_ != savedMaterialName_ ||
            activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ || sheetPath_ != savedSheetPath_ ||
-           SketchHasChanges();
+           documentView_ != savedDocumentView_ || SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
@@ -58,6 +59,7 @@ void DesktopWorkspace::MarkSaved() {
     savedMaterialName_ = activeMaterialName_;
     savedAppearanceId_ = activeAppearanceId_;
     savedCircuitSetup_ = circuitSetup_;
+    savedDocumentView_ = documentView_;
     savedSheetPath_ = sheetPath_;
     UpdateDocumentTitle();
 }
@@ -101,6 +103,8 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     drawing_.Reset(FreshDrawing());
     device_.reset();
     circuitSetup_.clear();
+    viewLock_.reset();
+    ChangeDocumentView(NewDocumentView(viewOptions_));
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
     documentName_ = name.arg(++docCounter_);
@@ -108,6 +112,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     ClearError();
     MarkSaved();
     emit DocumentMutated();
+    GoHome(false);
     emit StatusMessage(tr("Started %1.").arg(documentName_));
     return true;
 }
@@ -148,6 +153,9 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     }
     if (!circuitSetup_.empty()) {
         state.properties[kCircuit] = circuitSetup_;
+    }
+    if (documentView_ != DocumentView{}) {
+        state.properties[kView] = Serialize(documentView_);
     }
     const QString sheet = SheetBeside(file);
     if (!sheet.isEmpty()) {
@@ -192,7 +200,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     std::optional<electronics::Device> device;
     if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-        state = document::LoadDocument(ToPath(file));
+        state = document::LoadDocument(ToPath(file), &components_);
     } else {
         auto parts = ImportFile(file);
         if (parts && parts.value.features.empty()) {
@@ -234,6 +242,9 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     }
     device_ = std::move(device);
     circuitSetup_ = property(kCircuit).toStdString();
+    viewLock_.reset();
+    const QString view = property(kView);
+    ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
     materialCombo_->setCurrentIndex(0);
     Choose(materialCombo_, property(kMaterial));
     Choose(appearanceCombo_, property(kAppearance));
@@ -252,10 +263,13 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     ClearError();
     MarkSaved();
     emit DocumentMutated();
+    GoHome(false);
     if (const QString changed = BodiesWithAnotherSize(state.value); !changed.isEmpty()) {
         Refuse(tr("Opened %1, but these bodies have another size than when they were saved: %2. "
                   "Check them before you save.")
                    .arg(info.fileName(), changed));
+    } else if (const auto missing = MissingComponents(); !missing.isEmpty()) {
+        Refuse(tr("Opened %1 without some of its parts: %2.").arg(info.fileName(), missing.join(QStringLiteral(", "))));
     } else if (!drawing) {
         Refuse(tr("Opened %1 without its drawing. %2. Saving the document would remove the drawing from the file.")
                    .arg(info.fileName(), QString::fromStdString(drawing.error)));

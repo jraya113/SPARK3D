@@ -23,8 +23,6 @@ shell::HostSketchState DesktopWorkspace::SketchState() const {
     return {};
 }
 
-void DesktopWorkspace::PlaceSketchCanvas() {}
-
 bool DesktopWorkspace::RunSketchCommand(const std::string&) {
     return false;
 }
@@ -40,6 +38,8 @@ bool DesktopWorkspace::OnFinishSketch() {
 void DesktopWorkspace::OnCancelSketch() {}
 void DesktopWorkspace::OnSketchEscape() {}
 void DesktopWorkspace::ShowSketchCanvas(bool) {}
+void DesktopWorkspace::PlaceSketchCanvas() {}
+void DesktopWorkspace::FaceSketch() {}
 void DesktopWorkspace::SketchUndo(bool) {}
 void DesktopWorkspace::FitSketch() {}
 void DesktopWorkspace::UpdateSketchButtons() {}

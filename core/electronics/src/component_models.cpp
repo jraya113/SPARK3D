@@ -269,7 +269,7 @@ ModelOutput Transistor(const Component& c, const std::string& id, const std::fun
     const Pin* drain = FindPin(c, {"D"});
     const Pin* source = FindPin(c, {"S"});
     if (gate && drain && source) {
-        const auto* type = std::ranges::find_if(kFieldEffects, [&name](const FieldEffect& f) { return Contains(name, f.name); });
+        const auto type = std::ranges::find_if(kFieldEffects, [&name](const FieldEffect& f) { return Contains(name, f.name); });
         if (type == kFieldEffects.end()) {
             return NoModel("There is no model of this transistor");
         }
