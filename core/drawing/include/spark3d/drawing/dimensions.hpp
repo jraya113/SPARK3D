@@ -26,6 +26,9 @@ struct AnchorPlace {
 /// coordinates of the view. `hidden` also allows edges that are only drawn as hidden lines.
 [[nodiscard]] std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden);
 
+/// The place on an edge that is closest to `at`.
+[[nodiscard]] Vec2 NearestOn(const SourceEdge& edge, const Vec2& at);
+
 /// Decides which dimension fits what was picked and where its text is. With one anchor: the length
 /// of a line, or the size of a circle. With two: the distance or the angle between them.
 [[nodiscard]] kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& geometry,

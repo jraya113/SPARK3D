@@ -1,6 +1,7 @@
 #include "spark3d/drawing/sheet_graphics.hpp"
 
 #include "spark3d/drawing/dimensions.hpp"
+#include "painter.hpp"
 #include "vec.hpp"
 
 #include <algorithm>
@@ -13,7 +14,6 @@ using namespace detail;
 
 namespace {
 
-constexpr double kArrow = 3.0;     // Length of an arrow head
 constexpr double kGap = 1.0;       // Between the part and an extension line
 constexpr double kOvershoot = 1.5; // Of an extension line past the arrow
 constexpr double kTextLift = 1.0;  // Between a dimension line and its text
@@ -27,43 +27,6 @@ constexpr std::array<int, 95> kWidths{
     667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500,
     222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584};
 
-/// Puts lines on a sheet for one owner.
-class Painter {
-public:
-    Painter(SheetGraphics& out, int owner)
-        : out_(out),
-          owner_(owner) {}
-
-    void Draw(Pen pen, Curve curve) { out_.strokes.push_back({owner_, pen, std::move(curve)}); }
-    void Line(Pen pen, const Vec2& from, const Vec2& to) {
-        if (Distance(from, to) > 1.0e-6) {
-            Draw(pen, drawing::Line(from, to));
-        }
-    }
-    void Box(Pen pen, const Vec2& low, const Vec2& high) {
-        Line(pen, low, {high.u, low.v});
-        Line(pen, {high.u, low.v}, high);
-        Line(pen, high, {low.u, high.v});
-        Line(pen, {low.u, high.v}, low);
-    }
-    /// An arrow whose tip is at `tip` and that points along `way`.
-    void Arrow(const Vec2& tip, const Vec2& way, double length = kArrow) {
-        const Vec2 back = Sub(tip, Mul(way, length));
-        const Vec2 side = Mul(drawing::detail::Left(way), length / 6.0);
-        out_.fills.push_back({owner_, {tip, Add(back, side), Sub(back, side)}});
-    }
-    void Text(const std::string& text, const Vec2& at, double height, Align align = Align::Left, double angle = 0.0,
-              bool bold = false) {
-        if (!text.empty()) {
-            out_.labels.push_back({owner_, text, at, height, angle, align, bold});
-        }
-    }
-
-private:
-    SheetGraphics& out_;
-    int owner_;
-};
-
 Curve OnSheet(const View& view, const Curve& curve) {
     Curve out = curve;
     for (auto& p : out.points) {
@@ -72,6 +35,30 @@ Curve OnSheet(const View& view, const Curve& curve) {
     out.center = ToSheet(view, curve.center);
     out.radius *= view.scale;
     return out;
+}
+
+/// A thin line with a zigzag at each end of what a view leaves out.
+void DrawBreakLines(Painter& paint, const View& view, const ViewGeometry& geometry) {
+    constexpr double kPast = 3.0;
+    const Vec2 low = ToSheet(view, geometry.low);
+    const Vec2 high = ToSheet(view, geometry.high);
+    for (const bool upright : {true, false}) {
+        const double start = (upright ? low.v : low.u) - kPast;
+        const double end = (upright ? high.v : high.u) + kPast;
+        const double middle = 0.5 * (start + end);
+        for (const auto& part : BreaksOf(view, upright)) {
+            for (const double edge : {part.from, part.to}) {
+                const Vec2 place = ToSheet(view, {edge, edge});
+                Curve zigzag;
+                zigzag.kind = Curve::Kind::Polyline;
+                for (const auto& [along, aside] : {std::pair{start, 0.0}, std::pair{middle - 1.8, 0.0}, std::pair{middle - 0.9, -1.3},
+                                                   std::pair{middle + 0.9, 1.3}, std::pair{middle + 1.8, 0.0}, std::pair{end, 0.0}}) {
+                    zigzag.points.push_back(upright ? Vec2{place.u + aside, along} : Vec2{along, place.v + aside});
+                }
+                paint.Draw(Pen::Thin, std::move(zigzag));
+            }
+        }
+    }
 }
 
 void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry, SheetGraphics& out) {
@@ -83,7 +70,9 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
     }
     for (const auto& face : geometry.cuts) {
         for (const auto& [from, to] : Hatch(geometry, face, kHatchSpacing / view.scale)) {
-            paint.Line(Pen::Thin, ToSheet(view, from), ToSheet(view, to));
+            for (const auto& piece : WithoutBreaks(view, Line(from, to))) {
+                paint.Draw(Pen::Thin, OnSheet(view, piece));
+            }
         }
     }
     // The strongest lines come last, so that they cover the others.
@@ -93,17 +82,19 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
         }
         for (const auto& drawn : geometry.curves) {
             if (drawn.line == line) {
-                paint.Draw(line == LineClass::Hidden    ? Pen::Hidden
-                           : line == LineClass::Tangent ? Pen::Tangent
-                                                        : Pen::Outline,
-                           OnSheet(view, drawn.curve));
+                const Pen pen = line == LineClass::Hidden    ? Pen::Hidden
+                                : line == LineClass::Tangent ? Pen::Tangent
+                                                             : Pen::Outline;
+                for (const auto& piece : WithoutBreaks(view, drawn.curve)) {
+                    paint.Draw(pen, OnSheet(view, piece));
+                }
             }
         }
     }
     if (view.centerMarks && !view.pictorial) {
         constexpr double kPast = 2.5;
         for (const auto& mark : geometry.marks) {
-            if (mark.hidden && !view.hiddenLines) {
+            if ((mark.hidden && !view.hiddenLines) || IsLeftOut(view, mark.at)) {
                 continue;
             }
             const Vec2 at = ToSheet(view, mark.at);
@@ -112,7 +103,7 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
             paint.Line(Pen::Center, {at.u, at.v - reach}, {at.u, at.v + reach});
         }
         for (const auto& line : geometry.centerLines) {
-            if (line.hidden && !view.hiddenLines) {
+            if ((line.hidden && !view.hiddenLines) || WithoutBreaks(view, Line(line.from, line.to)).empty()) {
                 continue;
             }
             const Vec2 from = ToSheet(view, line.from);
@@ -121,6 +112,7 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
             paint.Line(Pen::Center, Sub(from, past), Add(to, past));
         }
     }
+    DrawBreakLines(paint, view, geometry);
     if (view.kind == ViewKind::Detail) {
         paint.Draw(Pen::Thin, Arc(ToSheet(view, view.detailCenter), view.detailRadius * view.scale, 0.0, 2.0 * kPi));
     }
@@ -395,14 +387,8 @@ void DrawNote(const Sheet& sheet, const Note& note, SheetGraphics& out) {
     if (!note.tip || !view) {
         return;
     }
-    const Vec2 tip = ToSheet(*view, *note.tip);
     const double middle = note.at.v + 0.5 * note.height;
-    const bool fromLeft = tip.u < note.at.u + 0.5 * width;
-    const Vec2 text{fromLeft ? note.at.u - 1.5 : note.at.u + width + 1.5, middle};
-    const Vec2 shoulder{text.u + (fromLeft ? -4.0 : 4.0), middle};
-    paint.Line(Pen::Thin, text, shoulder);
-    paint.Line(Pen::Thin, shoulder, tip);
-    paint.Arrow(tip, Unit(Sub(tip, shoulder)));
+    paint.Leader(ToSheet(*view, *note.tip), {note.at.u - 1.5, middle}, {note.at.u + width + 1.5, middle});
 }
 
 /// The sign for the projection: a cone from the side and from its small end.
@@ -472,7 +458,7 @@ void DrawTitleBlock(const Drawing& drawing, std::size_t index, const DocumentInf
     field("MATERIAL", info.material, x1, y2, x3, 3.0);
     field("DATE", block.date.empty() ? info.date : block.date, low.u, y1, x1, 3.0);
     field("SCALE", sheet.views.empty() ? std::string("-") : ScaleText(MainScale(sheet)), x1, y1, x2, 3.0);
-    field("REVISION", block.revision, x2, y1, x3, 3.0);
+    field("REVISION", block.revision.empty() ? LastRevision(drawing) : block.revision, x2, y1, x3, 3.0);
     field("SHEET", std::to_string(index + 1) + " / " + std::to_string(drawing.sheets.size()), x3, y1, high.u, 3.0);
     DrawProjectionSign(paint, {x3 + 14.0, 0.5 * (y1 + y2)}, drawing.projection);
     paint.Text("mm", {high.u - 4.0, 0.5 * (y1 + y2) - 0.5 * 3.0}, 3.0, Align::Right);
@@ -500,7 +486,7 @@ double TextWidth(std::string_view text, double height, bool bold) {
         if ((byte & 0xC0U) == 0x80U) {
             continue; // Continues the character before it
         }
-        units += byte >= 32 && byte < 127 ? kWidths[byte - 32U] : 667;
+        units += byte >= 32 && byte < 127 ? kWidths[byte - 32U] : 778; // The widest of these is the diameter sign
     }
     return units / 1000.0 * FontSize(height) * (bold ? 1.08 : 1.0);
 }
@@ -536,6 +522,16 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
     }
     for (const auto& note : sheet.notes) {
         DrawNote(sheet, note, out);
+    }
+    for (const auto& symbol : sheet.symbols) {
+        if (const View* view = FindView(sheet, symbol.view)) {
+            DrawSymbol(*view, symbol, info, out);
+        }
+    }
+    for (const auto& table : sheet.tables) {
+        const View* view = FindView(sheet, table.view);
+        const auto geometry = view ? model.Geometry(sheet, *view) : nullptr;
+        DrawTable(sheet, table, geometry.get(), info, out);
     }
     return out;
 }
@@ -607,7 +603,7 @@ double DetailScale(double parentScale) {
 int PlaceView(Drawing& drawing, Sheet& sheet, const Model& model, View view, const Vec2& center) {
     const int id = AddView(drawing, sheet, std::move(view));
     View& placed = *FindView(sheet, id);
-    placed.at = Sub(center, Mul(model.Geometry(sheet, placed)->Center(), placed.scale));
+    placed.at = Add(placed.at, Sub(center, ToSheet(placed, model.Geometry(sheet, placed)->Center())));
     UpdateDependents(drawing, sheet); // Puts it in line with its parent.
     return id;
 }

@@ -24,6 +24,10 @@ struct Curve {
 };
 
 [[nodiscard]] Curve Line(const Vec2& from, const Vec2& to);
+/// The pieces of a curve that a view with breaks still shows.
+[[nodiscard]] std::vector<Curve> WithoutBreaks(const View& view, const Curve& curve);
+/// Whether a break of the view leaves out this place.
+[[nodiscard]] bool IsLeftOut(const View& view, const Vec2& at);
 [[nodiscard]] Curve Arc(const Vec2& center, double radius, double start, double sweep);
 
 enum class LineClass { Visible,
@@ -75,6 +79,16 @@ struct CutFace {
     std::vector<std::pair<Vec2, Vec2>> outline;
 };
 
+/// A round hole that is open towards the viewer.
+struct Hole {
+    Vec2 at{};
+    double diameter = 0.0;
+    double depth = 0.0;        // 0 when it goes through
+    double boreDiameter = 0.0; // Of a counterbore, or 0
+    double boreDepth = 0.0;
+    double sinkDiameter = 0.0; // Of a countersink, or 0
+};
+
 /// What a view shows, in millimetres of the model.
 struct ViewGeometry {
     std::vector<DrawnCurve> curves;
@@ -82,6 +96,7 @@ struct ViewGeometry {
     std::vector<CenterMark> marks;
     std::vector<CenterLine> centerLines;
     std::vector<CutFace> cuts;
+    std::vector<Hole> holes;
     Vec2 low{};
     Vec2 high{};
     double clipRadius = 0.0; // Of a detail view, around clipCenter

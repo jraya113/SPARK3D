@@ -483,4 +483,232 @@ TEST(DrawingFile, WritesDxf) {
     EXPECT_FALSE(ExportDxf(sheet, TempFile("missing") / "folder" / "plate.dxf").ok);
 }
 
+// --- Broken views, symbols and tables ---
+
+/// A long bar with a hole near each end.
+Shape Bar() {
+    auto bar = KernelAdapter::MakeBox(500.0, 40.0, 20.0).value;
+    for (const double x : {20.0, 480.0}) {
+        const auto drill = KernelAdapter::MakeCylinder(8.0, 40.0, {{x, 20.0, -10.0}, {0.0, 0.0, 1.0}});
+        bar = KernelAdapter::Boolean(bar, drill.value, BooleanOp::Cut).value;
+    }
+    return bar;
+}
+
+TEST(DrawingBreaks, PlacesMapToTheSheetAndBack) {
+    View view = BaseView(StandardView::Front, 0.5);
+    ASSERT_TRUE(AddBreak(view, {100.0, 3.0}, {400.0, 8.0}));
+    EXPECT_NEAR(ToSheet(view, {50.0, 0.0}).u, 125.0, 1.0e-9);
+    EXPECT_NEAR(ToSheet(view, {100.0, 0.0}).u, 150.0, 1.0e-9);
+    EXPECT_NEAR(ToSheet(view, {400.0, 0.0}).u, 150.0 + kBreakGap, 1.0e-9);
+    EXPECT_NEAR(ToSheet(view, {500.0, 7.0}).u, 200.0 + kBreakGap, 1.0e-9);
+    EXPECT_NEAR(ToSheet(view, {500.0, 7.0}).v, 153.5, 1.0e-9);
+    ASSERT_TRUE(AddBreak(view, {50.0, 0.0}, {120.0, 0.0})) << "Breaks that overlap become one";
+    EXPECT_EQ(BreaksOf(view, true).size(), 1U);
+    ASSERT_TRUE(AddBreak(view, {420.0, 0.0}, {450.0, 0.0}));
+    ASSERT_TRUE(AddBreak(view, {0.0, 2.0}, {1.0, 18.0}));
+    for (const double u : {0.0, 49.0, 77.0, 401.0, 430.0, 500.0}) {
+        for (const double v : {0.0, 5.0, 19.0}) {
+            const auto back = FromSheet(view, ToSheet(view, {u, v}));
+            EXPECT_NEAR(back.u, u, 1.0e-6);
+            EXPECT_NEAR(back.v, v, 1.0e-6);
+        }
+    }
+    EXPECT_FALSE(AddBreak(view, {460.0, 0.0}, {465.0, 0.0})) << "Too short to leave anything out";
+}
+
+TEST(DrawingBreaks, LeaveOutTheMiddleAndKeepTheRealSize) {
+    const Model model({Body("body", Bar())});
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    const int front = AddView(drawing, sheet, BaseView(StandardView::Front));
+    const int above = AddView(drawing, sheet, Child(front, ViewKind::Projected, {0.0, 1.0}));
+    const int beside = AddView(drawing, sheet, Child(front, ViewKind::Projected, {1.0, 0.0}));
+    for (auto& dimension : OverallDimensions(*FindView(sheet, front), *model.Geometry(sheet, *FindView(sheet, front)))) {
+        AddDimension(drawing, sheet, dimension);
+    }
+    ASSERT_TRUE(AddBreak(*FindView(sheet, front), {60.0, 0.0}, {440.0, 0.0}));
+    UpdateDependents(drawing, sheet);
+    EXPECT_EQ(FindView(sheet, above)->breaks.size(), 1U) << "The view above has the same width";
+    EXPECT_TRUE(FindView(sheet, beside)->breaks.empty());
+
+    const auto graphics = Compose(drawing, 0, model, {});
+    const double left = 100.0 + 60.0;
+    for (const auto& stroke : graphics.strokes) {
+        if (stroke.owner != front && stroke.owner != above) {
+            continue;
+        }
+        for (const auto& p : stroke.curve.points) {
+            EXPECT_LT(p.u, 100.0 + 120.0 + kBreakGap + 6.0);
+        }
+        const bool isOutline = stroke.pen == Pen::Outline;
+        const auto [low, high] = std::minmax_element(stroke.curve.points.begin(), stroke.curve.points.end(),
+                                                     [](const auto& a, const auto& b) { return a.u < b.u; });
+        EXPECT_FALSE(isOutline && low->u < left + 0.1 && high->u > left + kBreakGap - 0.1) << "Nothing is drawn across the gap";
+    }
+    EXPECT_TRUE(std::any_of(graphics.labels.begin(), graphics.labels.end(), [](const Label& l) { return l.text == "500"; }));
+
+    FindView(sheet, front)->breaks.clear();
+    UpdateDependents(drawing, sheet);
+    EXPECT_TRUE(FindView(sheet, above)->breaks.empty());
+}
+
+TEST(DrawingTables, FindTheHolesThatTheViewerSees) {
+    auto shape = Plate(100.0);
+    const auto blind = KernelAdapter::MakeCylinder(3.0, 20.0, {{80.0, 10.0, 12.0}, {0.0, 0.0, 1.0}});
+    const auto bore = KernelAdapter::MakeCylinder(6.0, 20.0, {{60.0, 30.0, 15.0}, {0.0, 0.0, 1.0}});
+    const auto through = KernelAdapter::MakeCylinder(3.0, 60.0, {{60.0, 30.0, -10.0}, {0.0, 0.0, 1.0}});
+    for (const auto& tool : {blind.value, bore.value, through.value}) {
+        shape = KernelAdapter::Boolean(shape, tool, BooleanOp::Cut).value;
+    }
+    const auto boss = KernelAdapter::MakeCylinder(5.0, 30.0, {{45.0, 10.0, 0.0}, {0.0, 0.0, 1.0}});
+    shape = KernelAdapter::Boolean(shape, boss.value, BooleanOp::Fuse).value;
+    const Model model({Body("body", shape)});
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    const int top = AddView(drawing, sheet, BaseView(StandardView::Top));
+    const int bottom = AddView(drawing, sheet, BaseView(StandardView::Bottom));
+    const auto rows = HoleRows(model.Geometry(sheet, *FindView(sheet, top))->holes, {0.0, 0.0});
+    ASSERT_EQ(rows.size(), 3U) << "A boss is no hole";
+    EXPECT_EQ(rows[0].tag, "A1");
+    EXPECT_EQ(rows[0].size, "Ø6 THRU, C'BORE Ø12 x 5");
+    EXPECT_NEAR(rows[0].distance.u, 60.0, 1.0e-3);
+    EXPECT_NEAR(rows[0].distance.v, 30.0, 1.0e-3);
+    EXPECT_EQ(rows[1].size, "Ø6 x 8 DEEP");
+    EXPECT_EQ(rows[2].tag, "C1");
+    EXPECT_EQ(rows[2].size, "Ø16 THRU");
+    // From below, the blind hole and the counterbore are out of sight.
+    const auto below = HoleRows(model.Geometry(sheet, *FindView(sheet, bottom))->holes, {0.0, 0.0});
+    ASSERT_EQ(below.size(), 2U);
+    EXPECT_EQ(below[0].size, "Ø6 THRU");
+}
+
+bool Shows(const SheetGraphics& graphics, int owner, const std::string& text) {
+    return std::any_of(graphics.labels.begin(), graphics.labels.end(), [&](const Label& l) { return l.owner == owner && l.text == text; });
+}
+
+TEST(DrawingTables, AHoleInABreakIsListedButNotMarked) {
+    const auto drill = KernelAdapter::MakeCylinder(3.0, 60.0, {{250.0, 10.0, -10.0}, {0.0, 0.0, 1.0}});
+    const Model model({Body("body", KernelAdapter::Boolean(Bar(), drill.value, BooleanOp::Cut).value)});
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    const int top = AddView(drawing, sheet, BaseView(StandardView::Top));
+    const int front = AddView(drawing, sheet, BaseView(StandardView::Front));
+    const int table = AddTable(drawing, sheet, {0, TableKind::Holes, {200.0, 280.0}, top, {0.0, 0.0}, {}});
+    FindView(sheet, front)->hiddenLines = true;
+    const auto count = [&] {
+        const auto graphics = Compose(drawing, 0, model, {});
+        return std::pair(std::count_if(graphics.labels.begin(), graphics.labels.end(),
+                                       [&](const Label& l) { return l.owner == table && l.text == "A1"; }),
+                         std::count_if(graphics.strokes.begin(), graphics.strokes.end(), [](const auto& s) { return s.owner != 0 && s.pen == Pen::Center; }));
+    };
+    const auto whole = count();
+    EXPECT_EQ(whole.first, 2) << "In the table and beside the hole";
+    EXPECT_EQ(whole.second, 9) << "Three crosses from above and three lines from the front";
+    for (const int id : {top, front}) {
+        ASSERT_TRUE(AddBreak(*FindView(sheet, id), {100.0, 0.0}, {400.0, 0.0}));
+    }
+    const auto broken = count();
+    EXPECT_EQ(broken.first, 1);
+    EXPECT_EQ(broken.second, 6) << "Only the holes near the ends keep theirs";
+}
+
+TEST(DrawingTables, BalloonsHaveTheNumberOfTheirPart) {
+    const Model model({Body("one", Plate()), Body("two", Bar())});
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    const int view = AddView(drawing, sheet, BaseView(StandardView::Front));
+    DocumentInfo info;
+    info.parts = {{{"one"}, "P-1", "Plate", "Steel"}, {{"two", "three"}, "P-2", "Bar", "Steel"}};
+    const int balloon = AddSymbol(drawing, sheet, {0, view, {5.0, 5.0}, {40.0, 200.0}, Balloon{"three"}});
+    const int gone = AddSymbol(drawing, sheet, {0, view, {5.0, 5.0}, {60.0, 200.0}, Balloon{"four"}});
+    const int list = AddTable(drawing, sheet, {0, TableKind::Parts, TablePlace(sheet, TableKind::Parts), 0, {}, {}});
+    const auto graphics = Compose(drawing, 0, model, info);
+    EXPECT_TRUE(Shows(graphics, balloon, "2"));
+    EXPECT_TRUE(Shows(graphics, gone, "?"));
+    EXPECT_EQ(graphics.lost, std::vector<int>{gone});
+    EXPECT_TRUE(Shows(graphics, list, "Bar"));
+    EXPECT_TRUE(Shows(graphics, list, "2")) << "Two equal bodies share a line";
+    ASSERT_EQ(graphics.areas.size(), 1U);
+    EXPECT_NEAR(graphics.areas[0].low.v, TitleBlockArea(sheet)[1].v, 1.0e-9) << "It stands on the title block";
+
+    ResizeSheet(sheet, 594.0, 420.0);
+    EXPECT_NEAR(FindTable(sheet, list)->at.u, 584.0, 1.0e-9);
+    EXPECT_NEAR(FindTable(sheet, list)->at.v, 50.0, 1.0e-9);
+    Remove(sheet, view);
+    EXPECT_TRUE(sheet.symbols.empty());
+    EXPECT_EQ(sheet.tables.size(), 1U);
+}
+
+TEST(DrawingTables, LastRevisionGoesIntoTheTitleBlock) {
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    AddTable(drawing, sheet, {0, TableKind::Revisions, TablePlace(sheet, TableKind::Revisions), 0, {}, {{"A", "First issue", "2026-01-05"}, {"B", "Larger hole", "2026-02-01"}}});
+    const Model model({});
+    EXPECT_TRUE(Shows(Compose(drawing, 0, model, {}), 0, "B"));
+    drawing.titleBlock.revision = "7";
+    EXPECT_TRUE(Shows(Compose(drawing, 0, model, {}), 0, "7"));
+}
+
+/// A drawing with one of every sign and table.
+Drawing EverySign() {
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    const int view = AddView(drawing, sheet, BaseView(StandardView::Top));
+    AddBreak(*FindView(sheet, view), {30.0, 0.0}, {50.0, 0.0});
+    double v = 20.0;
+    const auto add = [&](auto sign) {
+        AddSymbol(drawing, sheet, {0, view, {0.0, 10.0}, {30.0 + v, v}, sign});
+        v += 10.0;
+    };
+    add(Balloon{"body"});
+    add(Datum{});
+    for (const auto process : {SurfaceProcess::Any, SurfaceProcess::Machined, SurfaceProcess::NotMachined}) {
+        add(SurfaceTexture{process, "Ra 3.2"});
+    }
+    for (int i = 0; i <= static_cast<int>(Characteristic::TotalRunout); ++i) {
+        add(GeometricTolerance{static_cast<Characteristic>(i), true, "0.1(M)", {"A", "B(L)"}});
+    }
+    for (int i = 0; i <= static_cast<int>(WeldKind::J); ++i) {
+        add(Weld{static_cast<WeldKind>(i), static_cast<WeldSide>(i % 3), "5", "30-60", "141", i % 2 == 0, i % 2 == 1});
+    }
+    AddTable(drawing, sheet, {0, TableKind::Parts, {400.0, 60.0}, 0, {}, {}});
+    AddTable(drawing, sheet, {0, TableKind::Holes, {200.0, 280.0}, view, {1.0, 2.0}, {}});
+    AddTable(drawing, sheet, {0, TableKind::Revisions, {410.0, 287.0}, 0, {}, {{"A", "First issue", "2026-01-05"}}});
+    return drawing;
+}
+
+TEST(DrawingSymbols, AreDrawnAndSaved) {
+    const Drawing drawing = EverySign();
+    const Model model({Body("body", Plate())});
+    const auto graphics = Compose(drawing, 0, model, {});
+    for (const auto& symbol : drawing.sheets[0].symbols) {
+        EXPECT_TRUE(std::any_of(graphics.strokes.begin(), graphics.strokes.end(), [&](const Stroke& s) { return s.owner == symbol.id; }));
+        EXPECT_TRUE(std::any_of(graphics.fills.begin(), graphics.fills.end(), [&](const Fill& f) { return f.owner == symbol.id; }));
+    }
+    EXPECT_EQ(std::get<Datum>(drawing.sheets[0].symbols[1].sign).letter, "A") << "The first free letter";
+    EXPECT_TRUE(std::none_of(graphics.labels.begin(), graphics.labels.end(), [](const Label& l) { return l.text.find("(M)") != std::string::npos; }));
+
+    const std::string text = Serialize(drawing);
+    const auto read = Parse(text);
+    ASSERT_TRUE(read.ok) << read.error;
+    EXPECT_EQ(Serialize(read.value), text);
+    ASSERT_TRUE(ExportDxf(graphics, TempFile("signs.dxf")).ok);
+}
+
+TEST(DrawingFile, ReadsVersionOne) {
+    std::string text = Serialize(NewDrawing());
+    const auto drop = [&text](const std::string& part) {
+        const auto at = text.find(part);
+        ASSERT_NE(at, std::string::npos) << part;
+        text.erase(at, part.size());
+    };
+    drop("\"symbols\":[],");
+    drop("\"tables\":[],");
+    text.replace(text.find("\"version\":2"), 11, "\"version\":1");
+    const auto read = Parse(text);
+    ASSERT_TRUE(read.ok) << read.error;
+    EXPECT_EQ(read.value.sheets.size(), 1U);
+}
+
 } // namespace

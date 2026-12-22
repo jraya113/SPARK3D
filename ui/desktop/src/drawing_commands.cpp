@@ -3,6 +3,7 @@
 #include "drawing_canvas.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
+#include "part_number.hpp"
 #include "sheet_painter.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
@@ -13,6 +14,7 @@
 #include <QDate>
 #include <QFileDialog>
 #include <QGuiApplication>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPlainTextEdit>
@@ -132,6 +134,9 @@ void DesktopWorkspace::ShowDrawing(bool show) {
         connect(drawingCanvas_, &DrawingCanvas::NotePlaced, this, [this](const drawing::Note& note) {
             ParameterDialog::RunCommand(this, [this, note]() { EditDrawingNote(note); });
         });
+        connect(drawingCanvas_, &DrawingCanvas::SymbolPlaced, this, [this](const drawing::Symbol& symbol) {
+            ParameterDialog::RunCommand(this, [this, symbol]() { EditDrawingSymbol(symbol); });
+        });
         connect(drawingCanvas_, &DrawingCanvas::MenuRequested, this, &DesktopWorkspace::ShowDrawingMenu);
     }
     drawingShown_ = show;
@@ -194,8 +199,22 @@ std::shared_ptr<const drawing::Model> DesktopWorkspace::DrawingModel() {
 
 drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     // The document does not know who drew it, and the program must not guess.
-    return {documentName_.toStdString(), activeMaterialName_.toStdString(),
-            QDate::currentDate().toString(Qt::ISODate).toStdString()};
+    drawing::DocumentInfo info{documentName_.toStdString(), activeMaterialName_.toStdString(),
+                               QDate::currentDate().toString(Qt::ISODate).toStdString()};
+    std::vector<double> volumes;
+    for (const auto& body : session_.ListBodies()) {
+        const std::string name = body.name.empty() ? body.id : body.name;
+        std::size_t line = 0;
+        while (line < info.parts.size() && !(info.parts[line].name == name && std::abs(volumes[line] - body.volume) <= 1.0e-6 * body.volume)) {
+            ++line;
+        }
+        if (line == info.parts.size()) {
+            info.parts.push_back({{}, PartNumber(body.id), name, info.material});
+            volumes.push_back(body.volume);
+        }
+        info.parts[line].bodies.push_back(body.id);
+    }
+    return info;
 }
 
 void DesktopWorkspace::RefreshDrawing() {
@@ -236,6 +255,7 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
             menu.addSeparator();
             menu.addAction(tr("Projected View"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Projected); });
             menu.addAction(tr("Section"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Section); });
+            menu.addAction(tr("Break"), this, [this]() { drawingCanvas_->SetTool(DrawingCanvas::Tool::Break); });
         }
     } else {
         menu.addAction(tr("Fit Sheet"), this, [this]() { drawingCanvas_->FitAll(); });
@@ -317,6 +337,14 @@ void DesktopWorkspace::OnEditDrawingItem(int id) {
             EditDrawingDimension(id);
         } else if (const auto* note = drawing::FindNote(sheet, id)) {
             EditDrawingNote(*note);
+        } else if (const auto* symbol = drawing::FindSymbol(sheet, id)) {
+            EditDrawingSymbol(*symbol);
+        } else if (const auto* table = drawing::FindTable(sheet, id)) {
+            if (table->kind == drawing::TableKind::Revisions) {
+                OnRevisionTable();
+            } else {
+                emit StatusMessage(tr("This table follows the model. Drag it to move it."));
+            }
         }
     });
 }
@@ -351,6 +379,8 @@ void DesktopWorkspace::EditDrawingView(int id) {
     auto* hidden = panel.AddCheck(QStringLiteral("hiddenLines"), tr("Hidden lines"), old.hiddenLines);
     auto* tangent = panel.AddCheck(QStringLiteral("tangentEdges"), tr("Edges between smooth faces"), old.tangentEdges);
     auto* marks = panel.AddCheck(QStringLiteral("centerMarks"), tr("Center marks and center lines"), old.centerMarks);
+    const bool hasBreaks = std::any_of(old.breaks.begin(), old.breaks.end(), [](const drawing::ViewBreak& part) { return !part.ofParent; });
+    auto* breaks = hasBreaks ? panel.AddCheck(QStringLiteral("breaks"), tr("Leave out what is between the break lines"), true) : nullptr;
     const auto change = [&](Drawing& drawing, Sheet& sheet) {
         drawing::ChangeInPlace(drawing, sheet, Centers(model), [&]() {
             View& view = *drawing::FindView(sheet, id);
@@ -363,6 +393,9 @@ void DesktopWorkspace::EditDrawingView(int id) {
             view.hiddenLines = hidden->isChecked();
             view.tangentEdges = tangent->isChecked();
             view.centerMarks = marks->isChecked();
+            if (breaks && !breaks->isChecked()) {
+                view.breaks.clear();
+            }
             if (name && !name->text().trimmed().isEmpty()) {
                 view.name = name->text().trimmed().toStdString();
             }
@@ -463,6 +496,195 @@ void DesktopWorkspace::EditDrawingNote(drawing::Note note) {
     }
 }
 
+void DesktopWorkspace::EditDrawingSymbol(drawing::Symbol symbol) {
+    if (std::holds_alternative<drawing::Balloon>(symbol.sign)) {
+        emit StatusMessage(tr("The number comes from the parts list. Drag the balloon or its arrow to move it."));
+        return;
+    }
+    const auto write = [](const QLineEdit* line) { return line->text().trimmed().toStdString(); };
+    std::function<void()> read; // Takes the inputs over into `symbol`
+    std::function<QString()> check = []() { return QString(); };
+    QString title;
+    std::optional<ParameterDialog> panel;
+    const auto open = [&](const QString& name) {
+        title = name;
+        panel.emplace(name, this);
+    };
+    const auto text = [&](const char* name, const QString& label, const std::string& value) {
+        return panel->AddText(QString::fromLatin1(name), label, QString::fromStdString(value));
+    };
+    if (auto* datum = std::get_if<drawing::Datum>(&symbol.sign)) {
+        open(tr("Datum"));
+        auto* letter = text("letter", tr("Letter:"), datum->letter);
+        read = [=]() { datum->letter = write(letter); };
+        check = [=]() { return letter->text().trimmed().isEmpty() ? tr("Write a letter.") : QString(); };
+    } else if (auto* surface = std::get_if<drawing::SurfaceTexture>(&symbol.sign)) {
+        open(tr("Surface Texture"));
+        auto* process = panel->AddChoice(QStringLiteral("process"), tr("Material removal:"), {tr("Any"), tr("Required"), tr("Not allowed")});
+        process->setCurrentIndex(static_cast<int>(surface->process));
+        auto* value = text("value", tr("Roughness:"), surface->value);
+        read = [=]() { *surface = {static_cast<drawing::SurfaceProcess>(process->currentIndex()), write(value)}; };
+    } else if (auto* tolerance = std::get_if<drawing::GeometricTolerance>(&symbol.sign)) {
+        open(tr("Geometric Tolerance"));
+        auto* what = panel->AddChoice(QStringLiteral("characteristic"), tr("Limits:"),
+                                      {tr("Straightness"), tr("Flatness"), tr("Roundness"), tr("Cylindricity"), tr("Profile of a line"),
+                                       tr("Profile of a surface"), tr("Angularity"), tr("Perpendicularity"), tr("Parallelism"), tr("Position"),
+                                       tr("Concentricity"), tr("Symmetry"), tr("Runout"), tr("Total runout")});
+        what->setCurrentIndex(static_cast<int>(tolerance->characteristic));
+        auto* round = panel->AddCheck(QStringLiteral("diameter"), tr("Round zone (Ø)"), tolerance->diameter);
+        auto* value = text("value", tr("Tolerance:"), tolerance->value);
+        std::array<QLineEdit*, 3> datums{};
+        const std::array labels{tr("First datum:"), tr("Second datum:"), tr("Third datum:")};
+        for (std::size_t i = 0; i < datums.size(); ++i) {
+            datums[i] = panel->AddText(QStringLiteral("datum%1").arg(i + 1), labels[i],
+                                       i < tolerance->datums.size() ? QString::fromStdString(tolerance->datums[i]) : QString());
+        }
+        panel->AddNote(QStringLiteral("modifierHelp"))->setText(tr("Write (M) or (L) after a value for a letter in a circle."));
+        read = [=]() {
+            *tolerance = {static_cast<drawing::Characteristic>(what->currentIndex()), round->isChecked(), write(value), {}};
+            for (const auto* field : datums) {
+                if (!field->text().trimmed().isEmpty()) {
+                    tolerance->datums.push_back(write(field));
+                }
+            }
+        };
+        check = [=]() { return value->text().trimmed().isEmpty() ? tr("Write the tolerance first.") : QString(); };
+    } else if (auto* weld = std::get_if<drawing::Weld>(&symbol.sign)) {
+        open(tr("Weld Symbol"));
+        auto* kind = panel->AddChoice(QStringLiteral("weld"), tr("Weld:"),
+                                      {tr("Fillet"), tr("Square groove"), tr("V groove"), tr("Bevel groove"), tr("U groove"), tr("J groove")});
+        kind->setCurrentIndex(static_cast<int>(weld->kind));
+        auto* side = panel->AddChoice(QStringLiteral("side"), tr("Side:"), {tr("Arrow side"), tr("Other side"), tr("Both sides")});
+        side->setCurrentIndex(static_cast<int>(weld->side));
+        auto* size = text("size", tr("Size:"), weld->size);
+        auto* length = text("length", tr("Length:"), weld->length);
+        auto* tail = text("tail", tr("Process or note:"), weld->tail);
+        auto* around = panel->AddCheck(QStringLiteral("allAround"), tr("All around"), weld->allAround);
+        auto* onSite = panel->AddCheck(QStringLiteral("onSite"), tr("Welded on site"), weld->onSite);
+        read = [=]() {
+            *weld = {static_cast<drawing::WeldKind>(kind->currentIndex()), static_cast<drawing::WeldSide>(side->currentIndex()),
+                     write(size), write(length), write(tail), around->isChecked(), onSite->isChecked()};
+        };
+    }
+    const auto change = [&](Drawing& drawing, Sheet& sheet) {
+        read();
+        if (symbol.id == 0) {
+            drawing::AddSymbol(drawing, sheet, symbol);
+        } else {
+            *drawing::FindSymbol(sheet, symbol.id) = symbol;
+        }
+    };
+    const auto preview = [&]() {
+        Drawing next = drawing_.Get();
+        change(next, next.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())]);
+        drawingCanvas_->SetPreview(std::move(next)); // Nothing else changes the sheet while the panel is open.
+    };
+    connect(&*panel, &ParameterDialog::ValueChanged, &*panel, preview);
+    panel->SetCheck(check);
+    preview();
+    const bool accepted = panel->Run();
+    drawingCanvas_->SetPreview(std::nullopt);
+    if (accepted) {
+        drawingCanvas_->Edit(title, change);
+    }
+}
+
+// --- Tables ---
+
+void DesktopWorkspace::OnPartsList() {
+    if (!RequireBodies()) {
+        return;
+    }
+    ribbon_->setCurrentIndex(drawingTabIndex_);
+    ShowDrawing(true);
+    const auto& tables = drawingCanvas_->CurrentSheet().tables;
+    const auto old = std::find_if(tables.begin(), tables.end(), [](const drawing::Table& table) { return table.kind == drawing::TableKind::Parts; });
+    if (old != tables.end()) {
+        drawingCanvas_->SelectItem(old->id);
+        emit StatusMessage(tr("This sheet already has a parts list."));
+        return;
+    }
+    int added = 0;
+    drawingCanvas_->Edit(tr("Parts List"), [&](Drawing& drawing, Sheet& sheet) {
+        const auto kind = drawing::TableKind::Parts;
+        added = drawing::AddTable(drawing, sheet, {0, kind, drawing::TablePlace(sheet, kind), 0, {}, {}});
+    });
+    drawingCanvas_->SelectItem(added);
+    emit StatusMessage(tr("The list follows the model. Drag it to move it."));
+}
+
+void DesktopWorkspace::OnRevisionTable() {
+    ribbon_->setCurrentIndex(drawingTabIndex_);
+    ShowDrawing(true);
+    const auto kind = drawing::TableKind::Revisions;
+    const auto& tables = drawingCanvas_->CurrentSheet().tables;
+    const auto old = std::find_if(tables.begin(), tables.end(), [&](const drawing::Table& table) { return table.kind == kind; });
+    const int id = old == tables.end() ? 0 : old->id;
+    const auto lines = old == tables.end() ? std::vector<drawing::Revision>{} : old->revisions;
+    // A comes first, and after B comes C. After 4 comes 5.
+    const std::string last = lines.empty() ? drawing::LastRevision(drawing_.Get()) : lines.back().name;
+    bool isNumber = false;
+    const int number = QString::fromStdString(last).toInt(&isNumber);
+    const std::string next = isNumber                                              ? std::to_string(number + 1)
+                             : last.size() == 1 && last[0] >= 'A' && last[0] < 'Z' ? std::string(1, static_cast<char>(last[0] + 1))
+                             : last.empty()                                        ? std::string("A")
+                                                                                   : std::string();
+    const drawing::Revision fresh{next, {}, DrawingInfo().date};
+
+    ParameterDialog panel(tr("Revision Table"), this);
+    QStringList names{tr("New revision")};
+    for (const auto& line : lines) {
+        names << QString::fromStdString(line.name + "  " + line.description);
+    }
+    auto* which = panel.AddChoice(QStringLiteral("entry"), tr("Line:"), names);
+    auto* name = panel.AddText(QStringLiteral("name"), tr("Revision:"), QString::fromStdString(fresh.name));
+    auto* description = panel.AddText(QStringLiteral("description"), tr("Description:"), QString());
+    auto* date = panel.AddText(QStringLiteral("date"), tr("Date:"), QString::fromStdString(fresh.date));
+    auto* remove = panel.AddCheck(QStringLiteral("remove"), tr("Remove this line"), false);
+    panel.SetShown(remove, false);
+    const auto change = [&](Drawing& drawing, Sheet& sheet) {
+        const int table = id != 0 ? id : drawing::AddTable(drawing, sheet, {0, kind, drawing::TablePlace(sheet, kind), 0, {}, {}});
+        auto& revisions = drawing::FindTable(sheet, table)->revisions;
+        const drawing::Revision line{name->text().trimmed().toStdString(), description->text().trimmed().toStdString(), date->text().trimmed().toStdString()};
+        const int index = which->currentIndex() - 1;
+        if (index < 0) {
+            revisions.push_back(line);
+        } else if (remove->isChecked()) {
+            revisions.erase(revisions.begin() + index);
+        } else {
+            revisions[static_cast<std::size_t>(index)] = line;
+        }
+    };
+    const auto preview = [&]() {
+        Drawing shown = drawing_.Get();
+        change(shown, shown.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())]);
+        drawingCanvas_->SetPreview(std::move(shown));
+    };
+    connect(which, &QComboBox::currentIndexChanged, &panel, [&](int index) {
+        const auto& line = index > 0 ? lines[static_cast<std::size_t>(index - 1)] : fresh;
+        {
+            const QSignalBlocker quietName(name);
+            const QSignalBlocker quietDescription(description);
+            const QSignalBlocker quietDate(date);
+            const QSignalBlocker quietRemove(remove);
+            name->setText(QString::fromStdString(line.name));
+            description->setText(QString::fromStdString(line.description));
+            date->setText(QString::fromStdString(line.date));
+            remove->setChecked(false);
+        }
+        panel.SetShown(remove, index > 0);
+        preview();
+    });
+    connect(&panel, &ParameterDialog::ValueChanged, &panel, preview);
+    panel.SetCheck([&]() { return name->text().trimmed().isEmpty() ? tr("Write the revision first.") : QString(); });
+    preview(); // Nothing else changes the sheet while the panel is open.
+    const bool accepted = panel.Run();
+    drawingCanvas_->SetPreview(std::nullopt);
+    if (accepted) {
+        drawingCanvas_->Edit(tr("Revision Table"), change);
+    }
+}
+
 // --- Sheets ---
 
 void DesktopWorkspace::OnNewSheet() {
@@ -525,17 +747,7 @@ void DesktopWorkspace::OnSheetSetup() {
         }
         if (size->currentIndex() >= 0) {
             const auto& paper = drawing::kSheetSizes[static_cast<std::size_t>(size->currentIndex())];
-            // What is on the sheet stays in the middle.
-            const double du = 0.5 * (paper.width - shown.width);
-            const double dv = 0.5 * (paper.height - shown.height);
-            for (auto& view : shown.views) {
-                view.at = {view.at.u + du, view.at.v + dv};
-            }
-            for (auto& note : shown.notes) {
-                note.at = {note.at.u + du, note.at.v + dv};
-            }
-            shown.width = paper.width;
-            shown.height = paper.height;
+            drawing::ResizeSheet(shown, paper.width, paper.height);
         }
         drawing.titleBlock = {title->text().trimmed().toStdString(), number->text().trimmed().toStdString(),
                               author->text().trimmed().toStdString(), revision->text().trimmed().toStdString(),

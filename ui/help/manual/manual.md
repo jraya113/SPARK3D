@@ -907,6 +907,14 @@ Enlarges a round part of a view.
 
 Click the middle of the part and then how large the circle is. Then click where the detail goes. Double-click the detail to change its scale.
 
+#### Break {#breakViewButton icon=break-view}
+
+Leaves out the middle of a long part, so that the rest is large enough to read.
+
+Click the view, then where the part to leave out starts and where it ends. Dimensions across the break still show the real size. Views above, below or beside it that share the length are shortened too.
+
+To show everything again, double-click the view and clear **Leave out what is between the break lines**.
+
 #### Drawing Dimension {#drawingDimensionButton icon=drawing-dimension}
 
 Writes a size on the sheet. It follows the model when the model changes.
@@ -926,6 +934,58 @@ Writes a note on the sheet. Click where it goes and type the text.
 Writes a note with an arrow. Click what the arrow points at, then where the text goes.
 
 Drag the tip of the arrow or the text to move it. Both move along with the view.
+
+#### Surface Texture {#surfaceTextureButton icon=surface-texture}
+
+Says how smooth a face has to be, such as `Ra 3.2`.
+
+Click the edge of the face and then where the symbol goes. Close to the edge, it stands on the edge. Further away, it gets an arrow. **Material removal** adds the bar for a machined face, or the circle for one that must stay as it is.
+
+#### Geometric Tolerance {#geometricToleranceButton icon=geometric-tolerance}
+
+Limits the form, direction or place of a face or a hole, with a frame after ISO 1101 or ASME Y14.5.
+
+Click the edge and then where the frame goes. Choose what it limits, and type the tolerance and up to three datums. Write `(M)` or `(L)` after a value for the letter in a circle.
+
+#### Datum {#datumButton icon=datum}
+
+Names a face or an axis with a letter that geometric tolerances refer to.
+
+Click the edge and then where the letter goes. Each one gets the next free letter. Double-click it to change the letter. Press **Esc** when you are done.
+
+#### Weld Symbol {#weldSymbolButton icon=weld-symbol}
+
+Says how two parts are welded together.
+
+Click the joint and then where the symbol goes. Choose the weld and its side, and type the size, the length and the process if you need them. A sign below the line stands for the side that the arrow points at, as in AWS A2.4.
+
+#### Balloon {#balloonButton icon=balloon}
+
+Shows the number that a part has in the parts list.
+
+Click an edge of the part and then where the balloon goes. Press **Esc** when you are done. The numbers follow the list.
+
+#### Parts List {#partsListButton icon=parts-list}
+
+Lists the bodies of the model above the title block, with their number, name and material.
+
+Bodies with the same name and volume share a line, and the list counts them. It follows the model. Drag it to move it.
+
+#### Hole Table {#holeTableButton icon=hole-table}
+
+Lists the place, diameter and depth of the round holes in a view.
+
+1. Click a view that shows the holes from the front.
+2. Click the corner to measure from.
+3. Click where the table goes.
+
+Holes of the same size have the same letter in the table and in the view. The table follows the model. A thread is listed with the diameter of its hole.
+
+#### Revision Table {#revisionTableButton icon=revision-table}
+
+Lists what changed in the drawing, and when.
+
+Each click on the button adds a line. To change or remove one, choose it under **Line**. The title block shows the last revision, unless you type another one in **Sheet Setup**.
 
 #### New Sheet {#newSheetButton icon=new-sheet}
 
@@ -1235,6 +1295,6 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Place your own files as parts in an assembly.
 - Add more than one flange or hem to a sheet metal part.
 - Show a drawing sheet on the tablet. It can only export the drawing.
-- Add broken views, parts lists, balloons, hole tables, or welding and surface symbols to a drawing.
+- Use your own title block or template for drawings.
 - Run a simulation or show stress results. It can only export a mesh.
 - Undo a change after you open or start another document.

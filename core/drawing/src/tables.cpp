@@ -1,0 +1,179 @@
+#include "painter.hpp"
+
+#include "spark3d/drawing/dimensions.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <tuple>
+
+namespace spark3d::drawing {
+
+using namespace detail;
+
+namespace {
+
+constexpr double kRowHeight = 7.0;
+constexpr double kHeaderText = 2.5;
+constexpr double kCellText = 3.0;
+
+/// Width of a column for this text. Fonts that stand in for Arial can be a little wider.
+double ColumnWidth(const std::string& text, double height) {
+    return 1.06 * TextWidth(text, height) + 3.0;
+}
+
+struct Cells {
+    std::vector<std::string> header;
+    std::vector<std::vector<std::string>> rows;
+};
+
+std::string SizeText(const Hole& hole) {
+    const auto number = [](double value) { return NumberText(value, 2); };
+    std::string text = "Ø" + number(hole.diameter) + (hole.depth > 0.0 ? " x " + number(hole.depth) + " DEEP" : " THRU");
+    if (hole.boreDiameter > 0.0) {
+        text += ", C'BORE Ø" + number(hole.boreDiameter) + " x " + number(hole.boreDepth);
+    }
+    if (hole.sinkDiameter > 0.0) {
+        text += ", C'SINK Ø" + number(hole.sinkDiameter);
+    }
+    return text;
+}
+
+/// Which way a table grows from its fixed corner.
+Vec2 LowCorner(const Table& table, double width, double height) {
+    switch (table.kind) {
+    case TableKind::Parts:
+        return {table.at.u - width, table.at.v};
+    case TableKind::Revisions:
+        return {table.at.u - width, table.at.v - height};
+    case TableKind::Holes:
+        break;
+    }
+    return {table.at.u, table.at.v - height};
+}
+
+void DrawCells(Painter& paint, const Table& table, const Cells& cells, SheetGraphics& out) {
+    std::vector<double> widths;
+    for (std::size_t column = 0; column < cells.header.size(); ++column) {
+        double width = std::max(10.0, ColumnWidth(cells.header[column], kHeaderText));
+        for (const auto& row : cells.rows) {
+            width = std::max(width, ColumnWidth(row[column], kCellText));
+        }
+        widths.push_back(width);
+    }
+    double width = 0.0;
+    for (const double each : widths) {
+        width += each;
+    }
+    const double height = kRowHeight * static_cast<double>(cells.rows.size() + 1);
+    const Vec2 low = LowCorner(table, width, height);
+    const Vec2 high{low.u + width, low.v + height};
+    out.areas.push_back({table.id, low, high});
+    paint.Box(Pen::Frame, low, high);
+    for (std::size_t row = 0; row <= cells.rows.size(); ++row) {
+        const double top = high.v - kRowHeight * static_cast<double>(row);
+        const double text = row == 0 ? kHeaderText : kCellText;
+        if (row > 0) {
+            paint.Line(row == 1 ? Pen::Frame : Pen::Thin, {low.u, top}, {high.u, top});
+        }
+        double u = low.u;
+        for (std::size_t column = 0; column < widths.size(); ++column) {
+            paint.Text(row == 0 ? cells.header[column] : cells.rows[row - 1][column], {u + 1.5, top - 0.5 * (kRowHeight + text)}, text);
+            u += widths[column];
+        }
+    }
+    double u = low.u;
+    for (std::size_t column = 0; column + 1 < widths.size(); ++column) {
+        u += widths[column];
+        paint.Line(Pen::Thin, {u, low.v}, {u, high.v});
+    }
+}
+
+/// Shows in the view where the holes are measured from.
+void DrawTableOrigin(Painter& paint, const Vec2& at) {
+    constexpr double kLength = 9.0;
+    paint.Line(Pen::Thin, at, {at.u + kLength, at.v});
+    paint.Line(Pen::Thin, at, {at.u, at.v + kLength});
+    paint.Arrow({at.u + kLength, at.v}, {1.0, 0.0}, 2.5);
+    paint.Arrow({at.u, at.v + kLength}, {0.0, 1.0}, 2.5);
+    paint.Text("X", {at.u + kLength + 0.8, at.v - 1.25}, 2.5);
+    paint.Text("Y", {at.u, at.v + kLength + 0.8}, 2.5, Align::Center);
+}
+
+} // namespace
+
+Vec2 TablePlace(const Sheet& sheet, TableKind kind) {
+    const auto [low, high] = TitleBlockArea(sheet);
+    return kind == TableKind::Parts ? high : Vec2{high.u, sheet.height - kFrameMargin};
+}
+
+std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin) {
+    // Small holes come first. Within a size, from left to right.
+    std::vector<Hole> sorted = holes;
+    const auto rounded = [](double value) { return std::llround(value * 1.0e3); };
+    std::sort(sorted.begin(), sorted.end(), [&](const Hole& a, const Hole& b) {
+        const auto key = [&](const Hole& h) {
+            return std::tuple(rounded(h.diameter), rounded(h.depth), SizeText(h), rounded(h.at.u), rounded(h.at.v));
+        };
+        return key(a) < key(b);
+    });
+    std::vector<HoleRow> rows;
+    std::string size;
+    int letter = -1;
+    int number = 0;
+    for (const auto& hole : sorted) {
+        const std::string text = SizeText(hole);
+        if (rows.empty() || text != size) {
+            size = text;
+            ++letter;
+            number = 0;
+        }
+        const std::string round = letter >= 26 ? std::string(1, static_cast<char>('A' + letter / 26 - 1)) : std::string();
+        rows.push_back({round + static_cast<char>('A' + letter % 26) + std::to_string(++number), hole.at, Sub(hole.at, origin), text});
+    }
+    return rows;
+}
+
+void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info, SheetGraphics& out) {
+    Painter paint(out, table.id);
+    Cells cells;
+    switch (table.kind) {
+    case TableKind::Parts:
+        cells.header = {"ITEM", "QTY", "PART NO.", "NAME", "MATERIAL"};
+        for (std::size_t i = 0; i < info.parts.size(); ++i) {
+            const auto& part = info.parts[i];
+            cells.rows.push_back({std::to_string(i + 1), std::to_string(part.bodies.size()), part.number, part.name, part.material});
+        }
+        break;
+    case TableKind::Revisions:
+        cells.header = {"REV", "DESCRIPTION", "DATE"};
+        for (const auto& revision : table.revisions) {
+            cells.rows.push_back({revision.name, revision.description, revision.date});
+        }
+        break;
+    case TableKind::Holes: {
+        cells.header = {"HOLE", "X", "Y", "SIZE"};
+        const View* view = FindView(sheet, table.view);
+        if (!view || !geometry) {
+            break;
+        }
+        DrawTableOrigin(paint, ToSheet(*view, table.origin));
+        std::map<std::pair<long long, long long>, double> widest; // A counterbore needs more room for the letter.
+        for (const auto& hole : geometry->holes) {
+            widest[{std::llround(hole.at.u * 1.0e3), std::llround(hole.at.v * 1.0e3)}] = std::max({hole.diameter, hole.boreDiameter, hole.sinkDiameter});
+        }
+        for (const auto& row : HoleRows(geometry->holes, table.origin)) {
+            cells.rows.push_back({row.tag, NumberText(row.distance.u, 2), NumberText(row.distance.v, 2), row.size});
+            if (IsLeftOut(*view, row.at)) {
+                continue; // The table still lists it.
+            }
+            const double radius = 0.5 * widest[{std::llround(row.at.u * 1.0e3), std::llround(row.at.v * 1.0e3)}] * view->scale;
+            paint.Text(row.tag, Polar(ToSheet(*view, row.at), radius + 1.0, kPi / 4.0), kCellText);
+        }
+        break;
+    }
+    }
+    DrawCells(paint, table, cells, out);
+}
+
+} // namespace spark3d::drawing

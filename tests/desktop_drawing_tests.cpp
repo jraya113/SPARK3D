@@ -301,4 +301,147 @@ TEST_F(DesktopDrawingTest, ExportsTheSheets) {
     EXPECT_TRUE(dxf.contains("VISIBLE"));
 }
 
+TEST_F(DesktopDrawingTest, BreakShortensTheViewAndComesOffAgain) {
+    const int top = AddTopView();
+    Click(QStringLiteral("breakViewButton"));
+    ClickAt(At(top, 30, 20));
+    ClickAt(At(top, 20, 20));
+    ClickAt(At(top, 22, 20));
+    EXPECT_NE(status.find("short"), std::string::npos) << status;
+    ClickAt(At(top, 45, 21));
+    ASSERT_EQ(TheSheet().views[0].breaks.size(), 1U) << status;
+    EXPECT_TRUE(TheSheet().views[0].breaks[0].upright);
+    EXPECT_NEAR(At(top, 60, 0).u - At(top, 0, 0).u, 60.0 - 25.0 + spark3d::drawing::kBreakGap, 0.6);
+    Edit(top, {{"breaks", 0}});
+    EXPECT_TRUE(TheSheet().views[0].breaks.empty());
+    Run("edit.undo");
+    EXPECT_EQ(TheSheet().views[0].breaks.size(), 1U);
+}
+
+TEST_F(DesktopDrawingTest, SymbolsAreClickedIntoPlaceAndEdited) {
+    const int top = AddTopView();
+    const auto place = [&](const char* button, double u, const std::map<QString, double>& values, const std::map<QString, QString>& texts) {
+        Click(QString::fromLatin1(button));
+        ClickAt(At(top, u, 40));
+        WithPanel([&]() { ClickAt(At(top, u + 5, 60)); }, [&](QDialog& panel) {
+            for (const auto& [name, text] : texts) {
+                panel.findChild<QLineEdit*>(name)->setText(text);
+            }
+            Accept(panel, values); });
+    };
+    place("surfaceTextureButton", 10, {{"process", 2}}, {{"value", "Rz 6.3"}});
+    place("geometricToleranceButton", 20, {{"characteristic", 7}, {"diameter", 0}}, {{"value", "0.05"}, {"datum1", "B"}});
+    place("weldSymbolButton", 40, {{"weld", 2}, {"side", 2}, {"allAround", 1}}, {{"size", "6"}});
+    ASSERT_EQ(TheSheet().symbols.size(), 3U) << refusal;
+    EXPECT_NEAR(TheSheet().symbols[0].tip.u, 10.0, 0.5) << "The arrow points at the clicked place of the edge";
+    EXPECT_NEAR(TheSheet().symbols[0].tip.v, 40.0, 1.0e-6);
+    const auto& tolerance = std::get<spark3d::drawing::GeometricTolerance>(TheSheet().symbols[1].sign);
+    EXPECT_EQ(tolerance.characteristic, spark3d::drawing::Characteristic::Perpendicularity);
+    EXPECT_FALSE(tolerance.diameter);
+    EXPECT_EQ(tolerance.datums, std::vector<std::string>{"B"});
+    EXPECT_TRUE(std::get<spark3d::drawing::Weld>(TheSheet().symbols[2].sign).allAround);
+
+    WithPanel([&]() { emit Canvas().EditRequested(TheSheet().symbols[1].id); }, [&](QDialog& panel) {
+        panel.findChild<QLineEdit*>(QStringLiteral("value"))->clear();
+        Accept(panel); });
+    EXPECT_FALSE(refusal.empty()) << "A frame without a value is refused";
+    EXPECT_EQ(std::get<spark3d::drawing::GeometricTolerance>(TheSheet().symbols[1].sign).value, "0.05");
+
+    // Dragging the sign leaves the tip where it is.
+    const auto old = TheSheet().symbols[1];
+    Drag({old.at.u + 3.5, old.at.v + 3.5}, {old.at.u + 23.5, old.at.v + 3.5});
+    EXPECT_NEAR(TheSheet().symbols[1].at.u, old.at.u + 20.0, 0.5);
+    EXPECT_DOUBLE_EQ(TheSheet().symbols[1].tip.u, old.tip.u);
+}
+
+TEST_F(DesktopDrawingTest, BalloonsAndDatumsGoOnUntilEscape) {
+    const int top = AddTopView();
+    Click(QStringLiteral("balloonButton"));
+    ClickAt(At(top, 10, 40));
+    ClickAt(At(top, 10, 60));
+    ClickAt(At(top, 60, 10));
+    ClickAt(At(top, 80, 10));
+    QTest::keyClick(&Canvas(), Qt::Key_Escape);
+    ASSERT_EQ(TheSheet().symbols.size(), 2U) << status;
+    const auto& labels = Canvas().Graphics().labels;
+    EXPECT_TRUE(std::any_of(labels.begin(), labels.end(), [&](const auto& l) { return l.owner == TheSheet().symbols[0].id && l.text == "1"; }));
+    Click(QStringLiteral("datumButton"));
+    ClickAt(At(top, 0, 10));
+    ClickAt(At(top, -20, 10));
+    ClickAt(At(top, 30, 0));
+    ClickAt(At(top, 30, -20));
+    QTest::keyClick(&Canvas(), Qt::Key_Escape);
+    ASSERT_EQ(TheSheet().symbols.size(), 4U) << status;
+    EXPECT_EQ(std::get<spark3d::drawing::Datum>(TheSheet().symbols[3].sign).letter, "B");
+}
+
+TEST_F(DesktopDrawingTest, TablesFollowTheModel) {
+    const int top = AddTopView();
+    Click(QStringLiteral("holeTableButton"));
+    ClickAt(At(top, 30, 20));
+    EXPECT_NE(status.find("no round holes"), std::string::npos) << status;
+    QTest::keyClick(&Canvas(), Qt::Key_Escape);
+
+    FeatureNode hole;
+    hole.type = FeatureType::Hole;
+    hole.targetBodyId = session.ListBodies()[0].id;
+    hole.targetFaceId = Face(hole.targetBodyId, up);
+    hole.parameters = {{"diameter", 8}, {"throughAll", 1}};
+    ASSERT_TRUE(session.AddFeature(hole).ok);
+    workspace.RefreshFromDocument();
+    Click(QStringLiteral("holeTableButton"));
+    ClickAt(At(top, 10, 10));
+    ClickAt(At(top, 0.5, 0.5)); // Snaps to the corner
+    ClickAt({30, 280});
+    ASSERT_EQ(TheSheet().tables.size(), 1U) << status;
+    const auto shows = [&](const std::string& text) {
+        const auto& labels = Canvas().Graphics().labels;
+        return std::any_of(labels.begin(), labels.end(), [&](const auto& l) { return l.text == text; });
+    };
+    EXPECT_TRUE(shows("Ø8 THRU"));
+    EXPECT_TRUE(shows("30"));
+
+    Click(QStringLiteral("partsListButton"));
+    ASSERT_EQ(TheSheet().tables.size(), 2U);
+    EXPECT_TRUE(shows("SPK-" + session.ListBodies()[0].id));
+    Click(QStringLiteral("partsListButton"));
+    EXPECT_EQ(TheSheet().tables.size(), 2U) << "One is enough";
+    AddBox(5, 5, 5, {100, 0, 0});
+    EXPECT_TRUE(shows("SPK-" + session.ListBodies()[1].id));
+
+    // The whole table is a handle, not only its lines.
+    const auto list = TheSheet().tables[1];
+    Drag({list.at.u - 3, list.at.v + 2}, {list.at.u - 43, list.at.v + 12});
+    EXPECT_NEAR(TheSheet().tables[1].at.u, list.at.u - 40, 0.5);
+}
+
+TEST_F(DesktopDrawingTest, RevisionsAreAddedChangedAndRemoved) {
+    const auto revise = [&](const QString& description, const std::map<QString, double>& values) {
+        ClickAndUse(QStringLiteral("revisionTableButton"), [&](QDialog& panel) {
+            for (const auto& [name, value] : values) {
+                if (name == QLatin1String("entry")) {
+                    panel.findChild<QComboBox*>(name)->setCurrentIndex(static_cast<int>(value));
+                }
+            }
+            if (!description.isEmpty()) {
+                panel.findChild<QLineEdit*>(QStringLiteral("description"))->setText(description);
+            }
+            Accept(panel, values);
+        });
+    };
+    revise(QStringLiteral("First issue"), {});
+    revise(QStringLiteral("Larger hole"), {});
+    ASSERT_EQ(TheSheet().tables.size(), 1U);
+    const auto& revisions = TheSheet().tables[0].revisions;
+    ASSERT_EQ(revisions.size(), 2U);
+    EXPECT_EQ(revisions[0].name, "A");
+    EXPECT_EQ(revisions[1].name, "B");
+    EXPECT_FALSE(revisions[1].date.empty());
+    revise(QStringLiteral("Much larger hole"), {{"entry", 2}});
+    EXPECT_EQ(TheSheet().tables[0].revisions[1].description, "Much larger hole");
+    revise({}, {{"entry", 1}, {"remove", 1}});
+    ASSERT_EQ(TheSheet().tables[0].revisions.size(), 1U);
+    EXPECT_EQ(TheSheet().tables[0].revisions[0].name, "B");
+}
+
 } // namespace

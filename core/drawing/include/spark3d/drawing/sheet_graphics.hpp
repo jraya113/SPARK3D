@@ -25,7 +25,7 @@ struct PenStyle {
 };
 [[nodiscard]] const PenStyle& StyleOf(Pen pen);
 
-/// Everything on a sheet belongs to a view, dimension or note, or to nothing (0).
+/// Everything on a sheet belongs to a view, dimension or other item, or to nothing (0).
 struct Stroke {
     int owner = 0;
     Pen pen = Pen::Thin;
@@ -52,6 +52,13 @@ struct Fill {
     std::vector<Vec2> points;
 };
 
+/// The space that a table takes up.
+struct Area {
+    int owner = 0;
+    Vec2 low{};
+    Vec2 high{};
+};
+
 /// Everything that is on a sheet, in mm from its lower left corner. The screen, the PDF and the
 /// DXF file all show exactly this.
 struct SheetGraphics {
@@ -60,15 +67,25 @@ struct SheetGraphics {
     std::vector<Stroke> strokes;
     std::vector<Label> labels;
     std::vector<Fill> fills;
-    std::vector<int> lost;           // Dimensions whose edges are gone
+    std::vector<Area> areas;
+    std::vector<int> lost;           // Dimensions whose edges are gone, and balloons without a part
     std::vector<std::string> errors; // Views that could not be drawn
 };
 
-/// What the document knows, for the title block.
+/// A line of the parts list. Equal bodies share one.
+struct Part {
+    std::vector<std::string> bodies;
+    std::string number;
+    std::string name;
+    std::string material;
+};
+
+/// What the document knows, for the title block and the parts list.
 struct DocumentInfo {
     std::string title;
     std::string material;
     std::string date;
+    std::vector<Part> parts{};
 };
 
 inline constexpr double kTextHeight = 3.5;
@@ -82,6 +99,19 @@ inline constexpr double kFrameMargin = 10.0;
 [[nodiscard]] std::array<Vec2, 2> TitleBlockArea(const Sheet& sheet);
 /// The scale that the title block names: that of the first base view.
 [[nodiscard]] double MainScale(const Sheet& sheet);
+
+/// Where a new table of this kind goes: a parts list above the title block, a revision table in
+/// the upper right corner of the frame.
+[[nodiscard]] Vec2 TablePlace(const Sheet& sheet, TableKind kind);
+
+/// A line of a hole table. Holes of the same size have the same letter.
+struct HoleRow {
+    std::string tag;
+    Vec2 at{};       // In the view
+    Vec2 distance{}; // From the origin of the table
+    std::string size;
+};
+[[nodiscard]] std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin);
 
 /// The width of a line of text, for a font with the proportions of Helvetica or Arial.
 [[nodiscard]] double TextWidth(std::string_view text, double height, bool bold = false);

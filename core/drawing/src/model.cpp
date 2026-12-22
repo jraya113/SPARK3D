@@ -8,6 +8,7 @@
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepIntCurveSurface_Inter.hxx>
 #include <BRepLib.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRep_Builder.hxx>
@@ -29,6 +30,7 @@
 #include <TopoDS_Shape.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pnt.hxx>
 
 #include <algorithm>
@@ -494,6 +496,110 @@ void AddCenterLines(const TopoDS_Shape& shape, const Frame& frame, const DrawnLi
     }
 }
 
+/// The distance from `from` to the first face of the shape in a direction, or nothing.
+std::optional<double> FirstHit(const TopoDS_Shape& shape, const Vec3& from, const Vec3& way) {
+    std::optional<double> first;
+    BRepIntCurveSurface_Inter hits;
+    for (hits.Init(shape, gp_Lin(Point(from), Direction(way)), 1.0e-6); hits.More(); hits.Next()) {
+        if (hits.W() > kSame && (!first || hits.W() < *first)) {
+            first = hits.W();
+        }
+    }
+    return first;
+}
+
+/// Round holes that are open towards the viewer, with their counterbores and countersinks.
+void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) {
+    const Vec3 toward = TowardViewer(frame);
+    struct Wall {
+        double low; // Along the direction to the viewer
+        double high;
+        double radius; // The largest one of a cone
+        double turn;
+        bool cone;
+    };
+    std::map<std::pair<long long, long long>, std::vector<Wall>> axes;
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+    TopExp::MapShapes(shape, TopAbs_FACE, faces);
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        const TopoDS_Face& face = TopoDS::Face(faces.FindKey(i));
+        const BRepAdaptor_Surface surface(face);
+        const bool isCone = surface.GetType() == GeomAbs_Cone;
+        if (surface.GetType() != GeomAbs_Cylinder && !isCone) {
+            continue;
+        }
+        const gp_Ax1 axis = isCone ? surface.Cone().Axis() : surface.Cylinder().Axis();
+        const bool isDirect = isCone ? surface.Cone().Position().Direct() : surface.Cylinder().Position().Direct();
+        const double facing = Dot(From(axis.Direction()), toward);
+        // The wall of a hole faces its axis.
+        if (std::abs(facing) < 1.0 - 1.0e-9 || (face.Orientation() == TopAbs_REVERSED) != isDirect) {
+            continue;
+        }
+        const double slope = isCone ? std::cos(surface.Cone().SemiAngle()) : 1.0;
+        const double grow = isCone ? std::sin(surface.Cone().SemiAngle()) : 0.0;
+        const double base = Dot(From(axis.Location()), toward);
+        const double from = surface.FirstVParameter();
+        const double to = surface.LastVParameter();
+        const double a = base + facing * from * slope;
+        const double b = base + facing * to * slope;
+        const auto radiusAt = [&](double v) { return isCone ? std::abs(surface.Cone().RefRadius() + v * grow) : surface.Cylinder().Radius(); };
+        if (isCone && (radiusAt(from) > radiusAt(to)) != (a > b)) {
+            continue; // The tip of a drill gets narrower towards its bottom, and this one does not.
+        }
+        const Vec2 at = Project(frame, From(axis.Location()));
+        auto& walls = axes[{std::llround(at.u * 1.0e3), std::llround(at.v * 1.0e3)}];
+        const Wall wall{std::min(a, b), std::max(a, b), std::max(radiusAt(from), radiusAt(to)), surface.LastUParameter() - surface.FirstUParameter(), isCone};
+        // Some shapes have a round wall in two halves.
+        const auto half = std::find_if(walls.begin(), walls.end(), [&](const Wall& other) {
+            return other.cone == wall.cone && std::abs(other.low - wall.low) < kSame && std::abs(other.high - wall.high) < kSame && std::abs(other.radius - wall.radius) < kSame;
+        });
+        if (half != walls.end()) {
+            half->turn += wall.turn;
+        } else {
+            walls.push_back(wall);
+        }
+    }
+    for (auto& [key, walls] : axes) {
+        std::erase_if(walls, [](const Wall& wall) { return wall.turn < 2.0 * kPi - 1.0e-6; });
+        const Wall* main = nullptr;
+        for (const auto& wall : walls) {
+            if (!wall.cone && (!main || wall.radius < main->radius)) {
+                main = &wall;
+            }
+        }
+        if (!main) {
+            continue;
+        }
+        Hole hole;
+        hole.at = {static_cast<double>(key.first) * 1.0e-3, static_cast<double>(key.second) * 1.0e-3};
+        hole.diameter = 2.0 * main->radius;
+        const double middle = 0.5 * (main->low + main->high);
+        // Beside the axis, because a line through the tip of a cone may miss it.
+        const Vec3 inside = Add(Add(Mul(frame.right, hole.at.u + 0.3 * main->radius), Mul(frame.up, hole.at.v + 0.2 * main->radius)), Mul(toward, middle));
+        if (FirstHit(shape, inside, toward)) {
+            continue; // Something lies in front of it.
+        }
+        double top = main->high;
+        for (const auto& wall : walls) {
+            if (wall.low < main->high - kSame) {
+                continue;
+            }
+            top = std::max(top, wall.high);
+            if (wall.cone) {
+                hole.sinkDiameter = std::max(hole.sinkDiameter, 2.0 * wall.radius);
+            } else if (2.0 * wall.radius > hole.boreDiameter) {
+                hole.boreDiameter = 2.0 * wall.radius;
+                hole.boreDepth = wall.high - wall.low;
+            }
+        }
+        const auto bottom = FirstHit(shape, inside, Mul(toward, -1.0));
+        if (bottom && *bottom < middle - main->low + main->radius) {
+            hole.depth = top - main->low;
+        }
+        out.holes.push_back(hole);
+    }
+}
+
 void FindBounds(ViewGeometry& out) {
     out.low = {std::numeric_limits<double>::max(), std::numeric_limits<double>::max()};
     out.high = {std::numeric_limits<double>::lowest(), std::numeric_limits<double>::lowest()};
@@ -558,6 +664,7 @@ ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const 
         AddCenterMarks(out);
         for (const auto& shape : shown) {
             AddCenterLines(shape, frame, drawn, out);
+            AddHoles(shape, frame, out);
         }
     } catch (const Standard_Failure& failure) {
         out = {};
@@ -625,6 +732,11 @@ ViewGeometry Clip(const ViewGeometry& parent, const Vec2& center, double radius)
     for (const auto& line : parent.centerLines) {
         if (inside(line.from) && inside(line.to)) {
             out.centerLines.push_back(line);
+        }
+    }
+    for (const auto& hole : parent.holes) {
+        if (inside(hole.at)) {
+            out.holes.push_back(hole);
         }
     }
     out.low = Sub(center, {radius, radius});
