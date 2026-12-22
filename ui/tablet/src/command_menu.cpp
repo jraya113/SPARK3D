@@ -45,6 +45,7 @@ constexpr Place kPlaces[] = {
     {"sketchPatternButton", "pattern-sketch", "Transform", QT_TRANSLATE_NOOP("TabletMenu", "Pattern at Points")},
     {"sectionButton", "section-view", "More", QT_TRANSLATE_NOOP("TabletMenu", "Section View")},
     {"placeButton", "insert-component", "Insert", QT_TRANSLATE_NOOP("TabletMenu", "Component")},
+    {"updateComponentsButton", "update-parts", "More"},
     {"fastenerButton", "fastener", "Insert", QT_TRANSLATE_NOOP("TabletMenu", "Fastener")},
     {"constrainButton", "constrain", "More"},
     {"jointButton", "joint", "More"},

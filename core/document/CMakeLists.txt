@@ -11,6 +11,7 @@ set(SPARK3D_OCAF_LIBS
 )
 
 add_library(spark3d_document STATIC
+    src/component.cpp
     src/document_file.cpp
     src/document_session.cpp
     src/feature_operations.cpp

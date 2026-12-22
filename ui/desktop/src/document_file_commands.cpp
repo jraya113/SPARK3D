@@ -198,7 +198,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     const QFileInfo info(file);
     const bool isOwn = info.suffix().compare(QStringLiteral("spark3d"), Qt::CaseInsensitive) == 0;
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto state = isOwn ? document::LoadDocument(ToPath(file)) : ImportFile(file);
+    const auto state = isOwn ? document::LoadDocument(ToPath(file), &components_) : ImportFile(file);
     const auto loaded = state ? session_.LoadState(state.value) : document::CommandResult::Failure("Open", state.error);
     QGuiApplication::restoreOverrideCursor();
     if (!loaded.ok) {
@@ -233,6 +233,8 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         Refuse(tr("Opened %1, but these bodies have another size than when they were saved: %2. "
                   "Check them before you save.")
                    .arg(info.fileName(), changed));
+    } else if (const auto missing = MissingComponents(); !missing.isEmpty()) {
+        Refuse(tr("Opened %1 without some of its parts: %2.").arg(info.fileName(), missing.join(QStringLiteral(", "))));
     } else if (!drawing) {
         Refuse(tr("Opened %1 without its drawing. %2. Saving the document would remove the drawing from the file.")
                    .arg(info.fileName(), QString::fromStdString(drawing.error)));

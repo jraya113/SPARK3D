@@ -1,6 +1,6 @@
 # SPARK3D user manual {#start}
 
-SPARK3D is a 3D modeling program for parts, small assemblies and sheet metal. You draw a sketch, turn it into a solid, refine it, and save or export the result.
+SPARK3D is a 3D modeling program for parts, assemblies and sheet metal. You draw a sketch, turn it into a solid, refine it, and save or export the result.
 
 All lengths are in millimetres and all angles in degrees.
 
@@ -769,13 +769,25 @@ It is in the **Inspect** tab. The result appears in the status bar.
 
 ## Assemble tab {#assemblies}
 
-An assembly is a document with more than one body.
+An assembly is a document that holds parts from other files. A part can be used many times, and every copy follows its file. You can also draw bodies in the assembly itself.
+
+Save each part as its own document first. Keep the parts in the folder of the assembly, or in folders next to it: then you can move or copy them all together.
 
 #### Place {#placeButton asm.place icon=insert-component}
 
-Adds a standard block or pin at the position you type.
+Adds a part, or another assembly, that is saved in its own file.
 
-You cannot place your own files yet.
+1. Choose the file.
+2. Type where the part goes and how it is turned. The 3D view shows it.
+3. Choose **OK**, or **+** to place the same part again.
+
+The first part is **Grounded**: it stays where it is, and other parts are moved to fit it. To change a place later, double-click the part in the browser.
+
+#### Update Parts {#updateComponentsButton asm.update icon=update-parts}
+
+Reads the part files again and takes over what has changed since the assembly was opened.
+
+Opening an assembly always reads the newest parts. When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
 
 #### Content Center {#fastenerButton icon=fastener}
 
@@ -1292,7 +1304,6 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
 - Show work planes, axes and points in the 3D view.
-- Place your own files as parts in an assembly.
 - Add more than one flange or hem to a sheet metal part.
 - Show a drawing sheet on the tablet. It can only export the drawing.
 - Use your own title block or template for drawings.
