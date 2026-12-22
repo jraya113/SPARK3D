@@ -19,10 +19,13 @@ add_library(spark3d_sheetmetal STATIC
     src/convert_solid.cpp
     src/edge_folds.cpp
     src/line_fold.cpp
+    src/lofted_flange.cpp
     src/openings.cpp
+    src/punches.cpp
     src/sheet_development.cpp
     src/sheet_geometry.cpp
     src/sheetmetal_engine.cpp
+    src/unfold_refold.cpp
 )
 add_library(spark3d::sheetmetal ALIAS spark3d_sheetmetal)
 

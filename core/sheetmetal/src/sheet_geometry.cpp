@@ -173,6 +173,26 @@ kernel::TopologyHistory TraceMoved(
     return history;
 }
 
+void AddTraces(kernel::TopologyHistory& history, const TopoDS_Shape& after, const std::vector<FaceTrace>& traces) {
+    const ShapeMap faces = SubShapes(after, TopAbs_FACE);
+    for (const auto& trace : traces) {
+        const TopoDS_Vertex at = BRepBuilderAPI_MakeVertex(trace.after.point).Vertex();
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            const BRepExtrema_DistShapeShape distance(at, faces(i));
+            const auto normal = NormalAt(TopoDS::Face(faces(i)), trace.after.point);
+            if (!distance.IsDone() || distance.Value() > kLengthTolerance || !normal ||
+                normal->Angle(trace.after.normal) > 0.01) {
+                continue;
+            }
+            auto& went = history.faces[static_cast<std::size_t>(trace.before)];
+            if (std::find(went.begin(), went.end(), i - 1) == went.end()) {
+                went.push_back(i - 1);
+            }
+            break;
+        }
+    }
+}
+
 TopoDS_Shape JoinAll(const std::vector<TopoDS_Shape>& shapes) {
     TopoDS_Shape joined;
     for (const auto& shape : shapes) {

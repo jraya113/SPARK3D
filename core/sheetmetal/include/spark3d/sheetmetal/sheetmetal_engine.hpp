@@ -46,12 +46,25 @@ public:
     [[nodiscard]] static kernel::Result<kernel::Shape> MakeContourFlange(
         const std::vector<kernel::ProfileCurve>& section, const kernel::Plane3& plane, const ContourSpec& spec);
 
+    /// A sheet with the shape of an open section that is turned around an axis.
+    [[nodiscard]] static kernel::Result<kernel::Shape> MakeContourRoll(
+        const std::vector<kernel::ProfileCurve>& section, const kernel::Plane3& plane, const RollFlangeSpec& spec);
+
+    /// A transition between two closed sections, made of flat pieces with bends between them.
+    [[nodiscard]] static kernel::Result<kernel::Shape> MakeLoftedFlange(
+        const std::vector<kernel::ProfileCurve>& first, const kernel::Plane3& firstPlane,
+        const std::vector<kernel::ProfileCurve>& second, const kernel::Plane3& secondPlane,
+        const LoftFlangeSpec& spec);
+
     /// Bends a flat piece along a line. The size of the flat pattern stays the same.
     [[nodiscard]] static kernel::Result<SheetEdit> FoldAtLine(const kernel::Shape& sheet, const LineFoldSpec& spec);
 
     // --- Openings and corners ---
     /// What a rip cuts away: a slot through the wall behind the face.
     [[nodiscard]] static kernel::Result<kernel::Shape> RipTool(const kernel::Shape& sheet, const RipSpec& spec);
+
+    /// The holes or dimples of a punch. `removed` is cut away before `added` is joined.
+    [[nodiscard]] static kernel::Result<EdgeFold> Punch(const kernel::Shape& sheet, const PunchSpec& spec);
 
     /// Lengthens two walls until they meet.
     [[nodiscard]] static kernel::Result<EdgeFold> CloseCorner(const kernel::Shape& sheet, const CornerSpec& spec);
@@ -63,6 +76,13 @@ public:
     [[nodiscard]] static kernel::Result<double> SheetThickness(const kernel::Shape& sheet);
 
     // --- Unfolding ---
+    /// Lays bends flat inside the part, so that shapes can be cut across them. `bendFaces` are round
+    /// faces of the bends, and none stands for all bends. `open` has the bends that lie flat already.
+    [[nodiscard]] static kernel::Result<UnfoldEdit> Unfold(const kernel::Shape& sheet, const UnfoldOptions& options,
+                                                           const std::vector<int>& bendFaces,
+                                                           const OpenBendsPtr& open = {});
+    [[nodiscard]] static kernel::Result<SheetEdit> Refold(const kernel::Shape& sheet, const OpenBendsPtr& bends);
+
     [[nodiscard]] static kernel::Result<DevelopmentPtr> Develop(
         const kernel::Shape& sheet, const UnfoldOptions& options);
 
