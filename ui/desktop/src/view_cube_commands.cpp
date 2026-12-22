@@ -357,7 +357,7 @@ void DesktopWorkspace::ShowViewCubeMenu(const QPoint& at) {
     menu->addSeparator();
     add(menu, "cube.options", tr("Options..."),
         [this]() { ParameterDialog::RunCommand(this, [this]() { OnViewCubeOptions(); }); });
-    add(menu, "cube.help", tr("Help"), [this]() { help::OpenManual(QStringLiteral("viewCube")); });
+    add(menu, "cube.help", tr("Help"), []() { help::OpenManual(QStringLiteral("viewCube")); });
     menu->popup(at);
 }
 
