@@ -3,11 +3,14 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -165,6 +168,42 @@ TEST(PresentationTest, TouchingPartsCanBeSequenced) {
     EXPECT_EQ(seq[0], "b_cap");
 }
 
+TEST(PresentationTest, SlidingContactDoesNotBlockSequencing) {
+    // A pin that fits its blind hole exactly, under a lid that rests on the block.
+    const auto block = KernelAdapter::MakeBox(20.0, 20.0, 20.0);
+    const auto pin = KernelAdapter::MakeCylinder(4.0, 10.0, {{10.0, 10.0, 10.0}, {0.0, 0.0, 1.0}});
+    const auto lid = KernelAdapter::MakeBox(20.0, 20.0, 5.0, {0.0, 0.0, 20.0});
+    const auto housing = KernelAdapter::Boolean(block.value, pin.value, spark3d::kernel::BooleanOp::Cut);
+    ASSERT_TRUE(housing.ok) << housing.error;
+    const std::map<std::string, spark3d::kernel::Shape> parts{
+        {"a_housing", housing.value}, {"b_pin", pin.value}, {"c_lid", lid.value}};
+
+    const auto seq = PresentationEngine::AutoSequenceParts(parts, {0.0, 0.0, 1.0}, 40.0, 10);
+    EXPECT_EQ(seq, (std::vector<std::string>{"c_lid", "b_pin", "a_housing"}));
+}
+
+TEST(PresentationTest, SequencingManyPartsIsFastAndCanBeCancelled) {
+    std::map<std::string, spark3d::kernel::Shape> parts;
+    std::vector<std::string> expected;
+    constexpr int kLevels = 40;
+    for (int i = 0; i < kLevels; ++i) {
+        // Named so that the lowest plate comes first in the map, which is the slowest order.
+        const std::string id = "p" + std::to_string(100 + i);
+        parts[id] = KernelAdapter::MakeBox(30.0, 30.0, 2.0, {0.0, 0.0, 5.0 * i}).value;
+        expected.insert(expected.begin(), id);
+    }
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_EQ(PresentationEngine::AutoSequenceParts(parts, {0.0, 0.0, 2.0}, 200.0, 40), expected);
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    RecordProperty("seconds", std::to_string(elapsed.count()));
+
+    const std::atomic<bool> cancelled{true};
+    EXPECT_TRUE(PresentationEngine::AutoSequenceParts(parts, {0.0, 0.0, 1.0}, 200.0, 40, &cancelled).empty());
+
+    // Without a usable direction nothing can collide, so the parts keep their order.
+    EXPECT_EQ(PresentationEngine::AutoSequenceParts(parts, {0.0, 0.0, 0.0}, 200.0, 40).front(), "p100");
+}
+
 TEST(PresentationTest, PublishesInteractiveHtmlAndPrintablePdf) {
     TempDir tmp("spark3d_pres_publish");
     const auto block = KernelAdapter::MakeBox(30.0, 20.0, 15.0);
@@ -197,6 +236,62 @@ TEST(PresentationTest, PublishesInteractiveHtmlAndPrintablePdf) {
     const auto pdfRes = PresentationEngine::ExportWorkInstructionPdf(doc, pdfPath);
     ASSERT_TRUE(pdfRes.ok) << pdfRes.error;
     EXPECT_TRUE(ReadAll(pdfPath).starts_with("%PDF-"));
+}
+
+TEST(PresentationTest, HtmlExportTreatsDocumentTextAsPlainText) {
+    TempDir tmp("spark3d_pres_html_injection");
+    const auto block = KernelAdapter::MakeBox(10.0, 10.0, 10.0);
+    ASSERT_TRUE(block.ok);
+    AssemblyDocument asmDoc;
+    asmDoc.roots.push_back({"Block", block.value, {}, false, {}, {}});
+
+    const std::string scriptBreakout = "</script><script>document.pwned=1</script>";
+    const std::string imageHandler = "<img src=x onerror=document.pwned=2>";
+    PresentationDocument doc;
+    doc.title = scriptBreakout;
+    doc.revision = imageHandler;
+    doc.partCatalog.push_back({"body_1", imageHandler, scriptBreakout, imageHandler, 1});
+    BuildStep step;
+    step.id = "step_1";
+    step.title = imageHandler;
+    step.instructionText = scriptBreakout + "\xFF"; // also not valid UTF-8
+    step.tools.push_back({"t1", imageHandler, scriptBreakout, false});
+    step.consumables.push_back({"c1", scriptBreakout, imageHandler});
+    doc.steps.push_back(step);
+
+    const auto path = tmp.File("manual.html");
+    const auto res = PresentationEngine::ExportInteractiveHtml(doc, asmDoc, path);
+    ASSERT_TRUE(res.ok) << res.error;
+    const std::string html = ReadAll(path);
+
+    // Exactly one script element exists, and no document text became markup.
+    const auto count = [&html](const std::string& needle) {
+        std::size_t n = 0;
+        for (auto pos = html.find(needle); pos != std::string::npos; pos = html.find(needle, pos + 1)) {
+            ++n;
+        }
+        return n;
+    };
+    EXPECT_EQ(count("<script"), 1U);
+    EXPECT_EQ(count("</script"), 1U);
+    EXPECT_EQ(count("<img"), 0U);
+    EXPECT_EQ(count("innerHTML"), 0U);
+    EXPECT_NE(html.find("\\u003c/script>"), std::string::npos);
+
+    // The policy allows only the script that carries this file's nonce.
+    const std::string marker = "script-src 'nonce-";
+    const auto at = html.find(marker);
+    ASSERT_NE(at, std::string::npos);
+    const std::string nonce = html.substr(at + marker.size(), 32);
+    EXPECT_EQ(nonce.find_first_not_of("0123456789abcdef"), std::string::npos);
+    EXPECT_NE(html.find("<script nonce=\"" + nonce + "\">"), std::string::npos);
+    EXPECT_LT(at, html.find("<title>"));
+
+    // No false claim of a 3D view, and a second export gets its own nonce.
+    EXPECT_EQ(html.find("nteractive 3D"), std::string::npos);
+    const auto second = tmp.File("manual2.html");
+    ASSERT_TRUE(PresentationEngine::ExportInteractiveHtml(doc, asmDoc, second).ok);
+    EXPECT_EQ(ReadAll(second).find(nonce), std::string::npos);
 }
 
 } // namespace

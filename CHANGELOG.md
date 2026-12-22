@@ -5,10 +5,19 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Security
-- **Solver worker (`/services/cloud`)**: Every route and the log WebSocket now require a bearer token, and the worker refuses to start without `SPARK3D_WORKER_TOKEN`. Client-supplied names are no longer used in file paths, decks that reference other files are rejected, and the container runs as a non-root user. OpenFOAM jobs, which could not complete, now return 501. **Existing deployments must set the token, and result files are now named `job.*`.**
+- **Solver worker (`/services/cloud`)**: The worker is now for the same computer only: `compose.yaml` publishes it on `127.0.0.1`, and it refuses requests from web pages. Client-supplied names are no longer used in file paths, decks that reference other files are rejected, and the container runs as a non-root user. OpenFOAM jobs, which could not complete, now return 501. **Result files are now named `job.*`.**
 
 ### Fixed
+- **Revolve and Loft**: Both ignored the angle and radii typed into their dialogs and used default sizes. Revolve now also builds an upright profile next to its axis, and a loft is placed beside existing bodies.
 - **Stress Field**: The button showed generated sample values as simulation results. It is now disabled until real solver results can be loaded, and the viewport no longer repeats values to fill a mesh.
+- **MCP server**: Badly typed requests get an error instead of ending the process, and requests from web pages are refused. Every tool now publishes an input schema.
+- **Storage and credentials**: Storage keys can no longer leave their folder. API keys, tokens and passwords are kept out of URLs and are only sent over https or to this computer, and network requests time out.
+- **Solver lookup**: Solver programs are no longer searched for in the current folder. Use `toolchains/` next to the application, `SPARK3D_TOOLCHAINS_DIR` or `PATH`.
+- **Solver worker jobs**: Uploads, running jobs and run time are limited, old jobs are deleted, and cancelled jobs stay cancelled.
+- **Voice and AI**: The Whisper model is loaded once instead of for every phrase. AI requests need a model name, because the built-in names were outdated.
+
+### Changed
+- **Experimental parts**: The README now says that meshing, solvers, MCP, AI, voice, automation and cloud are not used by the app yet, and that the Wispr Flow provider is a placeholder. Earlier entries below describe them as finished features.
 
 ## [v0.7.5] - 2026-12-21
 

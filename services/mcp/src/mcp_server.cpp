@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
+#include <string_view>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -100,100 +102,150 @@ private:
     int savedStdoutFd_ = -1;
 };
 
+constexpr std::size_t kMaxRequestBytes = 4U * 1024U * 1024U;
+constexpr std::string_view kHeaderEnd = "\r\n\r\n";
+
+std::string ToLower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return text;
+}
+
+std::string Trim(const std::string& text) {
+    const auto first = text.find_first_not_of(" \t");
+    if (first == std::string::npos) {
+        return {};
+    }
+    return text.substr(first, text.find_last_not_of(" \t") - first + 1);
+}
+
 struct ParsedHttpRequest {
     bool valid = false;
     std::string method;
     std::string target;
+    std::map<std::string, std::string> headers; // names in lower case
     std::string body;
+
+    [[nodiscard]] std::string Header(const std::string& name) const {
+        const auto it = headers.find(name);
+        return it == headers.end() ? std::string{} : it->second;
+    }
 };
 
-std::size_t ParseContentLength(const std::string& headers) {
-    std::istringstream iss(headers);
+/// Parses the request line and headers. Repeated headers make the request invalid,
+/// because two values for Host or Content-Length could be read in different ways.
+ParsedHttpRequest ParseHttpHead(const std::string& head) {
+    ParsedHttpRequest req;
+    std::istringstream lines(head);
     std::string line;
-    while (std::getline(iss, line)) {
+    if (!std::getline(lines, line)) {
+        return {};
+    }
+    std::istringstream requestLine(line);
+    if (!(requestLine >> req.method >> req.target)) {
+        return {};
+    }
+    while (std::getline(lines, line)) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
         const auto colon = line.find(':');
-        if (colon == std::string::npos) {
-            continue;
+        if (colon == std::string::npos || colon == 0) {
+            return {};
         }
-        std::string key = line.substr(0, colon);
-        std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) {
-            return static_cast<char>(std::tolower(c));
-        });
-        if (key == "content-length") {
-            try {
-                return static_cast<std::size_t>(std::stoull(line.substr(colon + 1)));
-            } catch (...) {
-                return 0;
-            }
+        if (!req.headers.emplace(ToLower(line.substr(0, colon)), Trim(line.substr(colon + 1))).second) {
+            return {};
         }
-    }
-    return 0;
-}
-
-template <typename SocketT>
-ParsedHttpRequest ReadHttpRequest(SocketT client) {
-    constexpr std::size_t kMaxRequestBytes = 4U * 1024U * 1024U;
-    std::string raw;
-    char buf[4096];
-    std::size_t headerEnd = std::string::npos;
-    std::size_t contentLength = 0;
-
-    while (raw.size() < kMaxRequestBytes) {
-        const auto n = recv(client, buf, sizeof(buf), 0);
-        if (n <= 0) {
-            break;
-        }
-        raw.append(buf, static_cast<std::size_t>(n));
-        if (headerEnd == std::string::npos) {
-            headerEnd = raw.find("\r\n\r\n");
-            if (headerEnd != std::string::npos) {
-                contentLength = ParseContentLength(raw.substr(0, headerEnd));
-                if (headerEnd + 4 + contentLength > kMaxRequestBytes) {
-                    return {};
-                }
-            }
-        }
-        if (headerEnd != std::string::npos && raw.size() >= headerEnd + 4 + contentLength) {
-            break;
-        }
-    }
-
-    if (headerEnd == std::string::npos) {
-        return {};
-    }
-
-    const std::string headerBlock = raw.substr(0, headerEnd);
-    const auto firstEol = headerBlock.find("\r\n");
-    const std::string reqLine = (firstEol == std::string::npos) ? headerBlock : headerBlock.substr(0, firstEol);
-    std::istringstream rl(reqLine);
-    ParsedHttpRequest req;
-    if (!(rl >> req.method >> req.target)) {
-        return {};
-    }
-    const std::size_t bodyStart = headerEnd + 4;
-    if (bodyStart <= raw.size()) {
-        req.body = raw.substr(bodyStart, contentLength > 0 ? contentLength : raw.size() - bodyStart);
     }
     req.valid = true;
     return req;
 }
 
+/// Returns false when the value is not a plain decimal number within the request limit.
+bool ParseContentLength(const std::string& text, std::size_t& length) {
+    if (text.empty() || text.size() > 9 ||
+        !std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isdigit(c) != 0; })) {
+        return false;
+    }
+    length = static_cast<std::size_t>(std::stoul(text));
+    return length <= kMaxRequestBytes;
+}
+
+/// True for localhost, 127.0.0.1 and [::1], with or without a port.
+bool IsLoopbackHost(const std::string& hostHeader) {
+    std::string host = ToLower(hostHeader);
+    const auto bracket = host.rfind(']');
+    const auto colon = host.rfind(':');
+    if (colon != std::string::npos && (bracket == std::string::npos || colon > bracket)) {
+        host.resize(colon);
+    }
+    return host == "localhost" || host == "127.0.0.1" || host == "[::1]";
+}
+
 template <typename SocketT>
-void SendHttpResponse(SocketT client, int statusCode, const char* statusText, const std::string& body) {
+std::string ReadHttpRequest(SocketT client) {
+    std::string raw;
+    char buf[4096];
+    std::size_t total = 0;
+
+    while (raw.size() <= kMaxRequestBytes) {
+        const auto n = recv(client, buf, sizeof(buf), 0);
+        if (n <= 0) {
+            break;
+        }
+        raw.append(buf, static_cast<std::size_t>(n));
+        if (total == 0) {
+            const auto headerEnd = raw.find(kHeaderEnd);
+            if (headerEnd == std::string::npos) {
+                continue;
+            }
+            std::size_t length = 0;
+            const auto head = ParseHttpHead(raw.substr(0, headerEnd));
+            if (!ParseContentLength(head.Header("content-length"), length)) {
+                break; // HandleHttpRequest answers with the reason.
+            }
+            total = headerEnd + kHeaderEnd.size() + length;
+        }
+        if (raw.size() >= total) {
+            break;
+        }
+    }
+    return raw;
+}
+
+const char* StatusText(int statusCode) {
+    switch (statusCode) {
+    case 200: return "OK";
+    case 202: return "Accepted";
+    case 400: return "Bad Request";
+    case 403: return "Forbidden";
+    case 404: return "Not Found";
+    case 405: return "Method Not Allowed";
+    case 411: return "Length Required";
+    case 415: return "Unsupported Media Type";
+    default: return "Internal Server Error";
+    }
+}
+
+template <typename SocketT>
+void SendHttpResponse(SocketT client, const McpServer::HttpReply& reply) {
     std::ostringstream http;
-    http << "HTTP/1.1 " << statusCode << ' ' << statusText << "\r\n"
+    http << "HTTP/1.1 " << reply.status << ' ' << StatusText(reply.status) << "\r\n"
          << "Content-Type: application/json\r\n"
-         << "Content-Length: " << body.size() << "\r\n"
+         << "Content-Length: " << reply.body.size() << "\r\n"
          << "Connection: close\r\n\r\n"
-         << body;
+         << reply.body;
     const std::string raw = http.str();
+#ifdef MSG_NOSIGNAL
+    constexpr int kSendFlags = MSG_NOSIGNAL; // A client that hangs up must not end the process.
+#else
+    constexpr int kSendFlags = 0;
+#endif
     const char* ptr = raw.data();
     std::size_t remaining = raw.size();
     while (remaining > 0) {
-        const auto sent = send(client, ptr, static_cast<int>(remaining), 0);
+        const auto sent = send(client, ptr, static_cast<int>(remaining), kSendFlags);
         if (sent <= 0) {
             break;
         }
@@ -204,20 +256,25 @@ void SendHttpResponse(SocketT client, int statusCode, const char* statusText, co
 
 using json = nlohmann::json;
 
+/// Serializes without throwing when a kernel or system message is not valid UTF-8.
+std::string Dump(const json& value) {
+    return value.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
 std::string MakeError(const json& id, int code, const std::string& message) {
-    return json{
+    return Dump(json{
         {"jsonrpc", "2.0"},
         {"id", id},
         {"error", {{"code", code}, {"message", message}}},
-    }.dump();
+    });
 }
 
 std::string MakeResult(const json& id, const json& result) {
-    return json{
+    return Dump(json{
         {"jsonrpc", "2.0"},
         {"id", id},
         {"result", result},
-    }.dump();
+    });
 }
 
 std::string MakeToolContent(const json& id, const json& payload, bool isError = false) {
@@ -225,9 +282,186 @@ std::string MakeToolContent(const json& id, const json& payload, bool isError = 
         {"isError", isError},
         {"content", json::array({{
             {"type", "text"},
-            {"text", payload.dump()},
+            {"text", Dump(payload)},
         }})},
     });
+}
+
+/// Parses JSON and throws on malformed or very deeply nested text, which would
+/// otherwise exhaust the stack in later recursive passes.
+json ParseBounded(const std::string& text) {
+    constexpr int kMaxDepth = 64;
+    return json::parse(text, [](int depth, json::parse_event_t, json&) {
+        if (depth > kMaxDepth) {
+            throw std::runtime_error("JSON is nested too deeply");
+        }
+        return true;
+    });
+}
+
+json Property(const char* type, const char* description) {
+    return {{"type", type}, {"description", description}};
+}
+
+json ArrayOf(json items, const char* description) {
+    return {{"type", "array"}, {"items", std::move(items)}, {"description", description}};
+}
+
+json ObjectSchema(json properties, json required = json::array()) {
+    return {
+        {"type", "object"},
+        {"properties", std::move(properties)},
+        {"required", std::move(required)},
+    };
+}
+
+/// Every tool with its input schema. tools/list publishes it and tools/call checks
+/// arguments against it, so the two cannot drift apart.
+const json& ToolDefinitions() {
+    static const json tools = [] {
+        const json none = ObjectSchema(json::object());
+        const json text = {{"type", "string"}};
+        const json number = {{"type", "number"}};
+        const json body = Property("string", "Body ID from cad_list_bodies (default body_1)");
+        const json edges = ArrayOf(text, "Edge IDs from cad_query_edges");
+        json origin = ArrayOf(number, "Corner position [x, y, z] in mm (default 0, 0, 0)");
+        origin["minItems"] = 3;
+        origin["maxItems"] = 3;
+        const json rule = ObjectSchema(
+            {
+                {"name", Property("string", "Rule name (default: the target)")},
+                {"target", Property("string", "Parameter that the rule sets")},
+                {"expression", Property("string", "Formula, for example dx * 0.1")},
+            },
+            {"target", "expression"});
+
+        json list = json::array();
+        const auto add = [&list](const char* name, const char* description, const json& schema) {
+            list.push_back({{"name", name}, {"description", description}, {"inputSchema", schema}});
+        };
+        add("cad_list_bodies", "List all bodies in the active CAD session", none);
+        add("cad_query_faces",
+            "Query stable face IDs, surface types, areas, normals, and centroids for a body",
+            ObjectSchema({{"body_id", body}}));
+        add("cad_query_edges", "Query stable edge IDs, lengths, and midpoints for a body",
+            ObjectSchema({{"body_id", body}}));
+        add("cad_add_box", "Create a parametric B-Rep box inside the safety gate",
+            ObjectSchema({
+                {"name", Property("string", "Feature name (default Box)")},
+                {"dx", Property("number", "Size along X in mm (default 10)")},
+                {"dy", Property("number", "Size along Y in mm (default 10)")},
+                {"dz", Property("number", "Size along Z in mm (default 10)")},
+                {"origin", origin},
+            }));
+        add("cad_add_cylinder", "Create a parametric B-Rep cylinder inside the safety gate",
+            ObjectSchema({
+                {"name", Property("string", "Feature name (default Cylinder)")},
+                {"radius", Property("number", "Radius in mm (default 5)")},
+                {"height", Property("number", "Height in mm (default 10)")},
+            }));
+        add("cad_push_pull_face", "Offset a planar face along its outward normal",
+            ObjectSchema(
+                {
+                    {"body_id", body},
+                    {"face_id", Property("string", "Face ID from cad_query_faces")},
+                    {"offset", Property("number", "Distance in mm; negative values move inward")},
+                },
+                {"face_id", "offset"}));
+        add("cad_fillet_edges",
+            "Apply a fillet radius to one or more stable edge IDs (auto-rolls back if invalid)",
+            ObjectSchema(
+                {
+                    {"body_id", body},
+                    {"edge_ids", edges},
+                    {"radius", Property("number", "Fillet radius in mm (default 1)")},
+                },
+                json::array({"edge_ids"})));
+        add("cad_chamfer_edges", "Apply a chamfer distance to one or more stable edge IDs",
+            ObjectSchema(
+                {
+                    {"body_id", body},
+                    {"edge_ids", edges},
+                    {"distance", Property("number", "Chamfer distance in mm (default 1)")},
+                },
+                json::array({"edge_ids"})));
+        add("cad_set_parameter", "Update a feature parameter and rebuild the parametric tree",
+            ObjectSchema(
+                {
+                    {"feature_id", Property("string", "Feature ID")},
+                    {"param_name", Property("string", "Parameter name, for example dx")},
+                    {"value", Property("number", "New value")},
+                },
+                {"feature_id", "param_name", "value"}));
+        add("cad_undo", "Undo last OCAF transaction", none);
+        add("cad_redo", "Redo previously undone OCAF transaction", none);
+        add("mesh_assign_boundary",
+            "Assign named CAD faces to a Gmsh 2D Physical Group boundary condition",
+            ObjectSchema(
+                {
+                    {"group_name", Property("string", "Physical group name, for example FIXED")},
+                    {"body_id", body},
+                    {"face_ids", ArrayOf(text, "Face IDs from cad_query_faces")},
+                },
+                {"group_name", "face_ids"}));
+        add("sim_get_summary", "Read the latest FEA/CFD simulation summary", none);
+        add("automation_trade_study",
+            "Run a parametric design-table sweep and log mass + estimated peak von Mises stress "
+            "through ICommandSession",
+            ObjectSchema(
+                {
+                    {"feature_id", Property("string", "Feature to vary")},
+                    {"body_id", body},
+                    {"param_name", Property("string", "Parameter to vary (default dz)")},
+                    {"values", ArrayOf(number, "Values to try, in order")},
+                    {"rules", ArrayOf(rule, "Formulas that set dependent parameters")},
+                    {"density_kg_m3", Property("number", "Material density (default 2700)")},
+                    {"load_n", Property("number", "Tip load in N (default 1000)")},
+                },
+                {"feature_id", "values"}));
+        return list;
+    }();
+    return tools;
+}
+
+/// Checks a value against the schema keywords used in ToolDefinitions().
+/// Returns an empty string when it fits, otherwise the reason.
+std::string CheckAgainstSchema(const json& value, const json& schema, const std::string& where) {
+    const std::string type = schema.at("type").get<std::string>();
+    const bool fits = (type == "string" && value.is_string()) ||
+                      (type == "number" && value.is_number()) ||
+                      (type == "array" && value.is_array()) ||
+                      (type == "object" && value.is_object());
+    if (!fits) {
+        return where + " must be " + (type == "array" || type == "object" ? "an " : "a ") + type;
+    }
+    if (type == "array") {
+        if (value.size() < schema.value("minItems", std::size_t{0}) ||
+            value.size() > schema.value("maxItems", value.size())) {
+            return where + " has the wrong number of items";
+        }
+        for (std::size_t i = 0; i < value.size(); ++i) {
+            const auto error = CheckAgainstSchema(
+                value[i], schema.at("items"), where + "[" + std::to_string(i) + "]");
+            if (!error.empty()) {
+                return error;
+            }
+        }
+    } else if (type == "object") {
+        for (const auto& name : schema.at("required")) {
+            if (!value.contains(name.get<std::string>())) {
+                return where + "." + name.get<std::string>() + " is required";
+            }
+        }
+        for (const auto& [name, propertySchema] : schema.at("properties").items()) {
+            if (value.contains(name)) {
+                const auto error = CheckAgainstSchema(value[name], propertySchema, where + "." + name);
+                if (!error.empty()) {
+                    return error;
+                }
+            }
+        }
+    }
+    return {};
 }
 
 const char* SurfaceTypeName(kernel::FaceSurfaceType t) {
@@ -254,23 +488,7 @@ McpServer::McpServer(
 
 std::string McpServer::BuildToolsListResponse(const std::string& idJson) const {
     const json id = json::parse(idJson);
-    const json tools = json::array({
-        {{"name", "cad_list_bodies"}, {"description", "List all bodies in the active CAD session"}},
-        {{"name", "cad_query_faces"}, {"description", "Query stable face IDs, surface types, areas, normals, and centroids for a body"}},
-        {{"name", "cad_query_edges"}, {"description", "Query stable edge IDs, lengths, and midpoints for a body"}},
-        {{"name", "cad_add_box"}, {"description", "Create a parametric B-Rep box inside the safety gate"}},
-        {{"name", "cad_add_cylinder"}, {"description", "Create a parametric B-Rep cylinder inside the safety gate"}},
-        {{"name", "cad_push_pull_face"}, {"description", "Offset a planar face along its outward normal"}},
-        {{"name", "cad_fillet_edges"}, {"description", "Apply a fillet radius to one or more stable edge IDs (auto-rolls back if invalid)"}},
-        {{"name", "cad_chamfer_edges"}, {"description", "Apply a chamfer distance to one or more stable edge IDs"}},
-        {{"name", "cad_set_parameter"}, {"description", "Update a feature parameter and rebuild the parametric tree"}},
-        {{"name", "cad_undo"}, {"description", "Undo last OCAF transaction"}},
-        {{"name", "cad_redo"}, {"description", "Redo previously undone OCAF transaction"}},
-        {{"name", "mesh_assign_boundary"}, {"description", "Assign named CAD faces to a Gmsh 2D Physical Group boundary condition"}},
-        {{"name", "sim_get_summary"}, {"description", "Read the latest FEA/CFD simulation summary"}},
-        {{"name", "automation_trade_study"}, {"description", "Run a parametric design-table sweep and log mass + estimated peak von Mises stress through ICommandSession"}},
-    });
-    return MakeResult(id, {{"tools", tools}});
+    return MakeResult(id, {{"tools", ToolDefinitions()}});
 }
 
 std::string McpServer::HandleToolCall(
@@ -278,9 +496,17 @@ std::string McpServer::HandleToolCall(
     const std::string& name,
     const std::string& argsJson) {
     const json id = json::parse(idJson);
-    const json args = argsJson.empty() ? json::object() : json::parse(argsJson, nullptr, false);
-    if (args.is_discarded()) {
-        return MakeError(id, -32602, "Invalid tool arguments JSON");
+    const json args = argsJson.empty() ? json::object() : json::parse(argsJson);
+
+    const auto& tools = ToolDefinitions();
+    const auto tool = std::find_if(tools.begin(), tools.end(), [&name](const json& t) {
+        return t.at("name").get<std::string>() == name;
+    });
+    if (tool == tools.end()) {
+        return MakeError(id, -32602, "Unknown tool: " + name);
+    }
+    if (const auto error = CheckAgainstSchema(args, tool->at("inputSchema"), "arguments"); !error.empty()) {
+        return MakeError(id, -32602, "Invalid tool arguments: " + error);
     }
 
     bool mutated = false;
@@ -482,15 +708,14 @@ std::string McpServer::HandleToolCall(
                     {"error", pt.error},
                 });
             }
-            mutated = allOk;
+            // A failed row can come after rows, or parameters of the same row, that were applied.
+            mutated = !sweep.empty();
             response = MakeToolContent(id, {
                 {"ok", allOk},
                 {"feature_id", featureId},
                 {"body_id", bodyId},
                 {"points", arr},
             }, !allOk);
-        } else {
-            response = MakeError(id, -32601, "Unknown tool: " + name);
         }
     }
 
@@ -501,23 +726,47 @@ std::string McpServer::HandleToolCall(
 }
 
 std::string McpServer::HandleJsonRpc(const std::string& requestJson) {
-    const json req = json::parse(requestJson, nullptr, false);
-    if (req.is_discarded() || !req.is_object()) {
-        return MakeError(nullptr, -32700, "Parse error");
+    json id = nullptr;
+    try {
+        json req;
+        try {
+            req = ParseBounded(requestJson);
+        } catch (const std::exception& ex) {
+            return MakeError(nullptr, -32700, std::string("Parse error: ") + ex.what());
+        }
+        if (!req.is_object()) {
+            return MakeError(nullptr, -32600, "Request must be a single JSON object");
+        }
+        const bool hasId = req.contains("id");
+        if (hasId) {
+            if (!req["id"].is_string() && !req["id"].is_number() && !req["id"].is_null()) {
+                return MakeError(nullptr, -32600, "id must be a string or a number");
+            }
+            id = req["id"];
+        }
+        if (!req.contains("jsonrpc") || req["jsonrpc"] != "2.0" ||
+            !req.contains("method") || !req["method"].is_string()) {
+            return MakeError(id, -32600, "Invalid JSON-RPC 2.0 request");
+        }
+        if (!hasId) {
+            // Notification: no response per JSON-RPC 2.0 spec.
+            return {};
+        }
+        return DispatchRequest(Dump(id), req["method"].get<std::string>(),
+                               req.contains("params") ? Dump(req["params"]) : std::string{});
+    } catch (const std::exception& ex) {
+        return MakeError(id, -32603, std::string("Internal error: ") + ex.what());
+    } catch (...) {
+        // OCCT can throw types that do not derive from std::exception.
+        return MakeError(id, -32603, "Internal error");
     }
-    const bool hasId = req.contains("id");
-    const json id = hasId ? req["id"] : json(nullptr);
+}
 
-    if (req.value("jsonrpc", "") != "2.0" || !req.contains("method") || !req["method"].is_string()) {
-        return MakeError(id, -32600, "Invalid JSON-RPC 2.0 request");
-    }
-
-    const std::string method = req["method"].get<std::string>();
-    if (!hasId) {
-        // Notification — no response per JSON-RPC 2.0 spec.
-        return {};
-    }
-
+std::string McpServer::DispatchRequest(
+    const std::string& idJson,
+    const std::string& method,
+    const std::string& paramsJson) {
+    const json id = json::parse(idJson);
     if (method == "initialize") {
         return MakeResult(id, {
             {"protocolVersion", "2025-03-26"},
@@ -529,16 +778,18 @@ std::string McpServer::HandleJsonRpc(const std::string& requestJson) {
         return MakeResult(id, json::object());
     }
     if (method == "tools/list") {
-        return BuildToolsListResponse(id.dump());
+        return BuildToolsListResponse(idJson);
     }
     if (method == "tools/call") {
-        if (!req.contains("params") || !req["params"].is_object()) {
+        const json params = paramsJson.empty() ? json() : json::parse(paramsJson);
+        if (!params.is_object()) {
             return MakeError(id, -32602, "Missing params object for tools/call");
         }
-        const auto& params = req["params"];
-        const std::string name = params.value("name", "");
-        const std::string argsJson = params.contains("arguments") ? params["arguments"].dump() : "{}";
-        return HandleToolCall(id.dump(), name, argsJson);
+        if (!params.contains("name") || !params["name"].is_string()) {
+            return MakeError(id, -32602, "params.name must be a string");
+        }
+        const std::string argsJson = params.contains("arguments") ? Dump(params["arguments"]) : "{}";
+        return HandleToolCall(idJson, params["name"].get<std::string>(), argsJson);
     }
     return MakeError(id, -32601, "Method not found: " + method);
 }
@@ -580,6 +831,49 @@ void McpServer::RunStreamLoop(
     }
 }
 
+McpServer::HttpReply McpServer::HandleHttpRequest(const std::string& rawRequest) {
+    const auto headerEnd = rawRequest.find(kHeaderEnd);
+    if (headerEnd == std::string::npos) {
+        return {400, R"({"error":"Malformed HTTP request"})"};
+    }
+    const ParsedHttpRequest req = ParseHttpHead(rawRequest.substr(0, headerEnd));
+    if (!req.valid) {
+        return {400, R"({"error":"Malformed HTTP request"})"};
+    }
+    // Listening on loopback does not stop a web page in the user's own browser. Browsers
+    // add Origin to cross-site POSTs, and a rebound DNS name shows up in Host.
+    if (!IsLoopbackHost(req.Header("host"))) {
+        return {403, R"({"error":"Host must be localhost"})"};
+    }
+    if (req.headers.count("origin") != 0) {
+        return {403, R"({"error":"Requests from web pages are not accepted"})"};
+    }
+    if (req.target != "/mcp") {
+        return {404, R"({"error":"Endpoint not found; use POST /mcp"})"};
+    }
+    if (req.method != "POST") {
+        return {405, R"({"error":"Method not allowed; use POST /mcp"})"};
+    }
+    const std::string contentType = req.Header("content-type");
+    if (ToLower(Trim(contentType.substr(0, contentType.find(';')))) != "application/json") {
+        return {415, R"({"error":"Content-Type must be application/json"})"};
+    }
+    if (req.headers.count("content-length") == 0) {
+        return {411, R"({"error":"Content-Length is required"})"};
+    }
+    std::size_t length = 0;
+    const std::size_t bodyStart = headerEnd + kHeaderEnd.size();
+    if (!ParseContentLength(req.Header("content-length"), length) ||
+        rawRequest.size() - bodyStart < length) {
+        return {400, R"({"error":"Request body is too large or incomplete"})"};
+    }
+    const std::string response = HandleJsonRpc(rawRequest.substr(bodyStart, length));
+    if (response.empty()) {
+        return {202, "{}"};
+    }
+    return {200, response};
+}
+
 bool McpServer::RunHttpServer(int port, std::atomic<bool>& stopFlag) {
 #ifdef _WIN32
     WSADATA wsa{};
@@ -604,7 +898,13 @@ bool McpServer::RunHttpServer(int port, std::atomic<bool>& stopFlag) {
     }
 
     int reuse = 1;
-    setsockopt(listenSock, SOL_SOCKET, SO_REUSEADDR,
+#ifdef _WIN32
+    // On Windows SO_REUSEADDR would let another program take over the port.
+    constexpr int kAddressOption = SO_EXCLUSIVEADDRUSE;
+#else
+    constexpr int kAddressOption = SO_REUSEADDR;
+#endif
+    setsockopt(listenSock, SOL_SOCKET, kAddressOption,
                reinterpret_cast<const char*>(&reuse), sizeof(reuse));
 
     sockaddr_in addr{};
@@ -637,24 +937,7 @@ bool McpServer::RunHttpServer(int port, std::atomic<bool>& stopFlag) {
         if (client == kInvalidSock) {
             continue;
         }
-        const ParsedHttpRequest req = ReadHttpRequest(client);
-        if (!req.valid) {
-            SendHttpResponse(client, 400, "Bad Request",
-                             R"({"error":"Malformed HTTP request"})");
-        } else if (req.target != "/mcp") {
-            SendHttpResponse(client, 404, "Not Found",
-                             R"({"error":"Endpoint not found; use POST /mcp"})");
-        } else if (req.method != "POST") {
-            SendHttpResponse(client, 405, "Method Not Allowed",
-                             R"({"error":"Method not allowed; use POST /mcp"})");
-        } else {
-            const std::string respJson = HandleJsonRpc(req.body);
-            if (respJson.empty()) {
-                SendHttpResponse(client, 202, "Accepted", "{}");
-            } else {
-                SendHttpResponse(client, 200, "OK", respJson);
-            }
-        }
+        SendHttpResponse(client, HandleHttpRequest(ReadHttpRequest(client)));
         closeSock(client);
     }
 

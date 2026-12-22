@@ -1,6 +1,8 @@
 #include "spark3d/services/ai/llm_client.hpp"
 
+#include <QByteArray>
 #include <QEventLoop>
+#include <QHostAddress>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -13,7 +15,15 @@ namespace spark3d::services::ai {
 
 namespace {
 using json = nlohmann::json;
+
+/// API keys may travel over TLS, or in clear text to this computer only.
+bool MaySendKeyTo(const QUrl& url) {
+    const QString host = url.host().toLower();
+    return url.scheme().toLower() == QLatin1String("https") || host == QLatin1String("localhost") ||
+           QHostAddress(host).isLoopback();
 }
+
+} // namespace
 
 HttpLlmClient::HttpLlmClient(LlmConfig config)
     : config_(std::move(config)) {}
@@ -22,11 +32,11 @@ std::string HttpLlmClient::ResolveEndpoint(const LlmConfig& config) {
     if (!config.endpointUrl.empty()) {
         return config.endpointUrl;
     }
-    const std::string model = config.model.empty() ? "gemini-2.5-flash" : config.model;
     switch (config.provider) {
     case LlmProvider::Gemini:
-        return "https://generativelanguage.googleapis.com/v1beta/models/" + model +
-               ":generateContent?key=" + config.apiKey;
+        return "https://generativelanguage.googleapis.com/v1beta/models/" +
+               QByteArray::fromStdString(config.model).toPercentEncoding().toStdString() +
+               ":generateContent";
     case LlmProvider::Claude:
         return "https://api.anthropic.com/v1/messages";
     case LlmProvider::OpenAI:
@@ -62,8 +72,8 @@ std::string HttpLlmClient::BuildRequestPayload(
         break;
     }
     case LlmProvider::Claude: {
-        payload["model"] = config.model.empty() ? "claude-sonnet-4-20250514" : config.model;
-        payload["max_tokens"] = 1024;
+        payload["model"] = config.model;
+        payload["max_tokens"] = config.maxTokens;
         if (!systemPrompt.empty()) {
             payload["system"] = systemPrompt;
         }
@@ -76,7 +86,7 @@ std::string HttpLlmClient::BuildRequestPayload(
     }
     case LlmProvider::OpenAI:
     case LlmProvider::LlamaCpp: {
-        payload["model"] = config.model.empty() ? "gpt-4.1-mini" : config.model;
+        payload["model"] = config.model;
         json msgs = json::array();
         if (!systemPrompt.empty()) {
             msgs.push_back({{"role", "system"}, {"content", systemPrompt}});
@@ -88,7 +98,7 @@ std::string HttpLlmClient::BuildRequestPayload(
         break;
     }
     case LlmProvider::Ollama: {
-        payload["model"] = config.model.empty() ? "qwen2.5:14b" : config.model;
+        payload["model"] = config.model;
         payload["stream"] = false;
         json msgs = json::array();
         if (!systemPrompt.empty()) {
@@ -135,21 +145,54 @@ LlmResponse HttpLlmClient::ParseResponsePayload(LlmProvider provider, const std:
     return out;
 }
 
+std::vector<std::pair<std::string, std::string>> HttpLlmClient::BuildAuthHeaders(const LlmConfig& config) {
+    std::vector<std::pair<std::string, std::string>> headers;
+    if (config.provider == LlmProvider::Claude) {
+        headers.emplace_back("anthropic-version", "2023-06-01");
+    }
+    if (config.apiKey.empty()) {
+        return headers;
+    }
+    switch (config.provider) {
+    case LlmProvider::Gemini:
+        headers.emplace_back("x-goog-api-key", config.apiKey);
+        break;
+    case LlmProvider::Claude:
+        headers.emplace_back("x-api-key", config.apiKey);
+        break;
+    case LlmProvider::OpenAI:
+        headers.emplace_back("Authorization", "Bearer " + config.apiKey);
+        break;
+    case LlmProvider::Ollama:
+    case LlmProvider::LlamaCpp:
+        break;
+    }
+    return headers;
+}
+
 LlmResponse HttpLlmClient::Complete(
     const std::vector<ChatMessage>& messages,
     const std::string& systemPrompt) {
-    const std::string url = ResolveEndpoint(config_);
+    LlmResponse res;
+    // llama.cpp serves the one model it was started with, so only the others need a name.
+    if (config_.model.empty() && config_.provider != LlmProvider::LlamaCpp) {
+        res.error = "No model is set for this LLM provider";
+        return res;
+    }
+    const QUrl url(QString::fromStdString(ResolveEndpoint(config_)));
+    if (!config_.apiKey.empty() && !MaySendKeyTo(url)) {
+        res.error = "Refusing to send the API key to " + url.host().toStdString() + " without https";
+        return res;
+    }
     const std::string body = BuildRequestPayload(config_, messages, systemPrompt);
 
     QNetworkAccessManager mgr;
-    QNetworkRequest req{QUrl(QString::fromStdString(url))};
+    QNetworkRequest req{url};
     req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-
-    if (config_.provider == LlmProvider::Claude) {
-        req.setRawHeader("x-api-key", QByteArray::fromStdString(config_.apiKey));
-        req.setRawHeader("anthropic-version", "2023-06-01");
-    } else if (config_.provider == LlmProvider::OpenAI && !config_.apiKey.empty()) {
-        req.setRawHeader("Authorization", QByteArray::fromStdString("Bearer " + config_.apiKey));
+    // Never forward the key to another server.
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
+    for (const auto& [name, value] : BuildAuthHeaders(config_)) {
+        req.setRawHeader(QByteArray::fromStdString(name), QByteArray::fromStdString(value));
     }
 
     QEventLoop loop;
@@ -162,7 +205,6 @@ LlmResponse HttpLlmClient::Complete(
     timer.start(config_.timeoutMs);
     loop.exec();
 
-    LlmResponse res;
     if (!reply->isFinished()) {
         reply->abort();
         res.error = "LLM request timed out";

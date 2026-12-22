@@ -43,7 +43,37 @@ endif()
 include(GoogleTest)
 gtest_discover_tests(spark3d_core_tests)
 
+add_executable(spark3d_process_tests
+    process_tests.cpp
+)
+target_link_libraries(spark3d_process_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::process
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_process_tests)
+
 if(TARGET spark3d::io)
+    add_executable(spark3d_xcaf_tests
+        xcaf_tests.cpp
+    )
+    target_include_directories(spark3d_xcaf_tests SYSTEM
+        PRIVATE
+            ${OpenCASCADE_INCLUDE_DIR}
+    )
+    target_link_libraries(spark3d_xcaf_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::io
+            spark3d::assembly
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_xcaf_tests)
+
     add_executable(spark3d_io_tests
         io_tests.cpp
     )
@@ -176,9 +206,23 @@ if(TARGET spark3d::ui_desktop)
             spark3d::ui_desktop
             spark3d::document
             GTest::gtest
-            GTest::gtest_main
     )
     gtest_discover_tests(spark3d_desktop_workspace_tests)
+endif()
+
+if(TARGET spark3d::ui_tablet)
+    add_executable(spark3d_tablet_workspace_tests
+        tablet_workspace_tests.cpp
+    )
+    target_link_libraries(spark3d_tablet_workspace_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_tablet
+            spark3d::document
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_tablet_workspace_tests)
 endif()
 
 # The solver worker is Python, so its tests use the standard library's unittest.
@@ -213,7 +257,10 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postp
             GTest::gtest
             GTest::gtest_main
     )
-    gtest_discover_tests(spark3d_cae_tests)
+    # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
+    gtest_discover_tests(spark3d_cae_tests
+        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+    )
 endif()
 
 if(TARGET spark3d::mcp AND TARGET spark3d::voice)

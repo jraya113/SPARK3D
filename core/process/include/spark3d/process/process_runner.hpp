@@ -1,0 +1,30 @@
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace spark3d::process {
+
+/// Converts a path to UTF-8. On Windows, path.string() uses the ANSI code page instead,
+/// which loses or rejects characters outside it.
+[[nodiscard]] std::string PathToUtf8(const std::filesystem::path& path);
+
+/// Quotes one argument so that a Windows program reads it back unchanged.
+[[nodiscard]] std::string QuoteWindowsArgument(std::string_view arg);
+
+/// Joins UTF-8 arguments into one UTF-8 Windows command line.
+[[nodiscard]] std::string BuildWindowsCommandLine(const std::vector<std::string>& argv);
+
+#ifdef _WIN32
+/// Converts UTF-8 to the UTF-16 that Windows wide-character functions expect.
+[[nodiscard]] std::wstring Utf8ToWide(std::string_view text);
+#endif
+
+/// Runs a program without a shell and waits for it. Arguments are UTF-8; argv[0] is the
+/// program, which is looked up on PATH when it has no folder. Returns its exit code, or
+/// -1 when it could not be started (on POSIX systems, 127 when it was not found).
+[[nodiscard]] int RunProcess(const std::vector<std::string>& argv);
+
+} // namespace spark3d::process

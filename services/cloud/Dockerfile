@@ -31,6 +31,6 @@ RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin 
     && chown spark3d:spark3d "${SPARK3D_JOBS_DIR}"
 USER spark3d
 
-# SPARK3D_WORKER_TOKEN must be passed at run time; the worker refuses to start without it.
+# There is no login: always publish this port on 127.0.0.1 only, as compose.yaml does.
 EXPOSE 8080
 CMD ["uvicorn", "worker_server:app", "--host", "0.0.0.0", "--port", "8080"]

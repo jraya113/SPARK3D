@@ -4,6 +4,7 @@
 #include "spark3d/io/io_types.hpp"
 #include "spark3d/presentation/presentation_types.hpp"
 
+#include <atomic>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -64,20 +65,26 @@ public:
         double clearanceThreshold = 0.0);
 
     /// Orders parts into a collision-free disassembly/build sequence along the provided
-    /// extraction vector (checks each candidate against all remaining parts).
+    /// extraction vector (checks each candidate against all remaining parts). Parts that
+    /// slide along each other without overlapping do not block each other. Uses no shared
+    /// state, so it can run on a worker thread; setting `cancelToken` from another thread
+    /// stops it soon after and returns an empty sequence.
     [[nodiscard]] static std::vector<std::string> AutoSequenceParts(
         const std::map<std::string, kernel::Shape>& parts,
         const kernel::Vec3& extractionDirection,
         double sweepDistance,
-        int samples = 10);
+        int samples = 10,
+        const std::atomic<bool>* cancelToken = nullptr);
 
     // --- Manufacturing metadata (MBOM & BOP) ---
     [[nodiscard]] static std::vector<MbomRow> GenerateMbom(const PresentationDocument& doc);
     [[nodiscard]] static std::vector<BopRow> GenerateBop(const PresentationDocument& doc);
 
     // --- Multi-format publishing ---
-    /// Generates a standalone, touch-friendly interactive 3D HTML viewer embedding the
-    /// assembly GLB (base64 data URI) plus step scrubber, callouts, MBOM, and BOP tables.
+    /// Generates a standalone, touch-friendly HTML manual with a step-by-step view, MBOM,
+    /// and BOP tables. The assembly GLB is embedded as base64 data, but the page has no 3D
+    /// view yet. Document text is treated as untrusted: it is shown as plain text and a
+    /// Content-Security-Policy blocks every script except the page's own.
     [[nodiscard]] static kernel::Result<bool> ExportInteractiveHtml(
         const PresentationDocument& doc,
         const io::AssemblyDocument& assembly,
