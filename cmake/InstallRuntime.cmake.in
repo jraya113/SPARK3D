@@ -1,6 +1,11 @@
 # Install-time part of InstallApp.cmake: copies the Qt plugins, the QML modules, and every
 # shared library that the app and those plugins need, except the ones the system provides.
 
+# Windows mixes both kinds of slashes in paths. Compare them in one form.
+if(POLICY CMP0207)
+    cmake_policy(SET CMP0207 NEW)
+endif()
+
 set(_prefix "${CMAKE_INSTALL_PREFIX}")
 set(_qt "@SPARK3D_QT_PREFIX@")
 
@@ -26,7 +31,7 @@ file(GET_RUNTIME_DEPENDENCIES
         "$<TARGET_FILE_DIR:spark3d_app>"
         "${_qt}/bin"
         "${_qt}/lib"
-        "@SPARK3D_LIBSLVS_INSTALL_DIR@/bin"
+        "@SPARK3D_LIBSLVS_DLL_DIR@"
         "@SPARK3D_LIBSLVS_INSTALL_DIR@/lib"
     PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-" "^[Hh]vsi[Ff]ile[Tt]rust"
     POST_EXCLUDE_REGEXES "^/lib" "^/usr/lib" "[/\\\\][Ss]ystem32[/\\\\]"
