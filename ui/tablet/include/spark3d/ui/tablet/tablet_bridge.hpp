@@ -121,6 +121,9 @@ public:
     Q_INVOKABLE void finishEdit();
     Q_INVOKABLE void cancelEdit();
 
+    /// Name of the drawing that stands for a step of the history.
+    [[nodiscard]] static QString IconFor(const document::FeatureNode& feature);
+
     // --- Commands ---
     /// Runs an entry of `actions` or `menu`, or a desktop command by its name.
     Q_INVOKABLE void run(const QString& command);

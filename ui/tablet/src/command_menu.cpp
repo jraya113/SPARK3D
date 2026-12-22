@@ -109,9 +109,9 @@ QVariantList MenuGroups(const QString& menu, const std::vector<shell::HostComman
     QVariantList groups;
     if (menu == QLatin1String("Sketch") && !desktop.empty()) {
         groups << Group(Tr("New sketch on"),
-                        {MenuEntry(QStringLiteral("sketch:2"), Tr("Top plane (XY)"), QStringLiteral("sketch")),
-                         MenuEntry(QStringLiteral("sketch:1"), Tr("Front plane (XZ)"), QStringLiteral("sketch")),
-                         MenuEntry(QStringLiteral("sketch:0"), Tr("Side plane (YZ)"), QStringLiteral("sketch")),
+                        {MenuEntry(QStringLiteral("sketch:2"), Tr("Top plane (XY)"), QStringLiteral("plane-xy")),
+                         MenuEntry(QStringLiteral("sketch:1"), Tr("Front plane (XZ)"), QStringLiteral("plane-xz")),
+                         MenuEntry(QStringLiteral("sketch:0"), Tr("Side plane (YZ)"), QStringLiteral("plane-yz")),
                          MenuEntry(QStringLiteral("sketch.on_face"), Tr("Face or work plane"), QStringLiteral("face"))});
     } else if (menu == QLatin1String("Insert")) {
         groups << Group(Tr("Bodies"),

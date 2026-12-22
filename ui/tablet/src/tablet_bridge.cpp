@@ -87,8 +87,8 @@ QString ReadableName(const std::string& parameter) {
     return out;
 }
 
-const char* IconOf(FeatureType type) {
-    switch (type) {
+const char* IconOf(const document::FeatureNode& feature) {
+    switch (feature.type) {
     case FeatureType::Box: return "box";
     case FeatureType::Cylinder: return "cylinder";
     case FeatureType::Sphere: return "sphere";
@@ -97,12 +97,18 @@ const char* IconOf(FeatureType type) {
     case FeatureType::ExtrudeRect:
     case FeatureType::ExtrudeCircle:
     case FeatureType::ExtrudePolygon:
-    case FeatureType::ExtrudeSketch:
-    case FeatureType::PushPullFace: return "extrude";
+    case FeatureType::ExtrudeSketch: return "extrude";
+    case FeatureType::PushPullFace: return "push-pull";
     case FeatureType::RevolveRect:
     case FeatureType::RevolveSketch: return "revolve";
     case FeatureType::LoftCircles: return "loft";
-    case FeatureType::Boolean: return "union";
+    case FeatureType::Boolean:
+        switch (feature.booleanOp) {
+        case kernel::BooleanOp::Fuse: return "union";
+        case kernel::BooleanOp::Cut: return "subtract";
+        case kernel::BooleanOp::Common: return "intersect";
+        }
+        return "union";
     case FeatureType::Fillet: return "fillet";
     case FeatureType::Chamfer: return "chamfer";
     case FeatureType::Shell: return "shell";
@@ -121,6 +127,20 @@ const char* IconOf(FeatureType type) {
     case FeatureType::WorkPoint: return "work-point";
     case FeatureType::Sketch: return "sketch";
     case FeatureType::ImportedBody: return "import";
+    case FeatureType::Fastener: return "fastener";
+    case FeatureType::Mate: return "constrain";
+    case FeatureType::Joint: return "joint";
+    case FeatureType::SheetMetalFace: return "sheet-face";
+    case FeatureType::SheetMetalFlange: return "sheet-flange";
+    case FeatureType::SheetMetalHem: return "sheet-hem";
+    case FeatureType::BoundaryPatch: return "boundary-patch";
+    case FeatureType::LoftSurface: return "loft-surface";
+    case FeatureType::ExtendSurface: return "extend-surface";
+    case FeatureType::TrimSurface: return "trim-surface";
+    case FeatureType::StitchSurfaces: return "stitch";
+    case FeatureType::ThickenFace: return "thicken";
+    case FeatureType::MoveFace: return "move-body";
+    case FeatureType::RotateFace: return "rotate";
     default: return "feature";
     }
 }
@@ -423,7 +443,7 @@ QVariantList TabletBridge::History() const {
         const bool named = !feature.name.empty() && feature.name != feature.id;
         out << QVariantMap{{QStringLiteral("id"), QString::fromStdString(feature.id)},
                            {QStringLiteral("name"), named ? QString::fromStdString(feature.name) : NameOf(feature.type)},
-                           {QStringLiteral("icon"), QLatin1String(IconOf(feature.type))},
+                           {QStringLiteral("icon"), IconFor(feature)},
                            {QStringLiteral("isSketch"), feature.type == FeatureType::Sketch},
                            {QStringLiteral("parameters"), parameters}};
     }
@@ -862,6 +882,10 @@ void TabletBridge::run(const QString& command) {
     } else {
         RunOnHost(command.toStdString());
     }
+}
+
+QString TabletBridge::IconFor(const document::FeatureNode& feature) {
+    return QLatin1String(IconOf(feature));
 }
 
 QVariantList TabletBridge::menu(const QString& name) const {
