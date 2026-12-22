@@ -1,5 +1,23 @@
 find_package(nlohmann_json CONFIG REQUIRED)
 
+# Runs programs of programmable logic controllers. The app checks programs with it, and the program
+# that simulates circuits runs them.
+add_library(spark3d_plc STATIC
+    plc/plc_blocks.cpp
+    plc/plc_compiler.cpp
+    plc/plc_functions.cpp
+    plc/plc_runner.cpp
+)
+add_library(spark3d::plc ALIAS spark3d_plc)
+target_include_directories(spark3d_plc
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/plc
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/../io/src # Only for text_parsing.hpp, which needs no library
+)
+target_link_libraries(spark3d_plc PUBLIC spark3d_compile_options)
+target_compile_features(spark3d_plc PUBLIC cxx_std_20)
+
 add_library(spark3d_electronics STATIC
     src/circuit.cpp
     src/circuit_run.cpp
@@ -13,6 +31,8 @@ add_library(spark3d_electronics STATIC
     src/kicad_cli.cpp
     src/loads.cpp
     src/pico_chip.cpp
+    src/plc.cpp
+    src/plc_device.cpp
     src/renode_chips.cpp
     src/simulator_programs.cpp
     src/wiring.cpp
@@ -31,6 +51,7 @@ target_link_libraries(spark3d_electronics
         spark3d_compile_options
         spark3d::kernel
     PRIVATE
+        spark3d::plc
         spark3d::process
         nlohmann_json::nlohmann_json
 )
@@ -57,6 +78,7 @@ if(SPARK3D_NGSPICE_INCLUDE_DIR AND SPARK3D_NGSPICE_LIBRARY)
     target_link_libraries(spark3d_circuit_program
         PRIVATE
             spark3d_compile_options
+            spark3d::plc
             nlohmann_json::nlohmann_json
             "${SPARK3D_NGSPICE_LIBRARY}"
     )

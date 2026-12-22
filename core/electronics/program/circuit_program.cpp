@@ -8,6 +8,7 @@
 #include "display_memory.hpp"
 #include "esp32_controller.hpp"
 #include "pico_controller.hpp"
+#include "plc_controller.hpp"
 #include "renode_controller.hpp"
 
 #include <nlohmann/json.hpp>
@@ -369,6 +370,10 @@ int Simulate(const std::filesystem::path& job) {
         }
         if (controller.contains("pico")) {
             controllers.push_back(std::make_unique<PicoController>(controller));
+            continue;
+        }
+        if (controller.contains("plc")) {
+            controllers.push_back(std::make_unique<PlcController>(controller));
             continue;
         }
         if (controller.contains("esp32")) {

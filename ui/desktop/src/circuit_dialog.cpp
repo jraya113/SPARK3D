@@ -233,8 +233,9 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
         choose->setObjectName(QStringLiteral("chooseProgram"));
         choose->setAutoDefault(false);
         programs_->setCellWidget(row, 1, choose);
-        connect(choose, &QPushButton::clicked, this, [this, reference = Text(chip.reference)]() {
-            const auto file = QFileDialog::getOpenFileName(this, tr("Choose the Program of %1").arg(reference), QString(), tr("Programs (*.hex *.ihx *.elf *.axf *.out *.uf2 *.bin)"));
+        connect(choose, &QPushButton::clicked, this, [this, reference = Text(chip.reference), isPlc = electronics::IsLogicController(chip.chip)]() {
+            const auto file = QFileDialog::getOpenFileName(this, tr("Choose the Program of %1").arg(reference), QString(),
+                                                           isPlc ? tr("PLC Programs (*.st *.iecst *.txt)") : tr("Programs (*.hex *.ihx *.elf *.axf *.out *.uf2 *.bin)"));
             if (!file.isEmpty()) {
                 LoadProgram(reference, file);
             }
@@ -249,9 +250,14 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
             clock->setEnabled(false);
             clock->setToolTip(tr("The program of this chip sets its clock itself."));
         }
+        if (electronics::IsLogicController(chip.chip)) { // It has tasks instead of a clock.
+            clock->setSpecialValueText(tr("Tasks"));
+            clock->setMinimum(clock->value());
+            clock->setToolTip(tr("The program says how often each of its tasks runs."));
+        }
         programs_->setCellWidget(row, 2, clock);
     }
-    form->addRow(tr("Programs of microcontrollers:"), programs_);
+    form->addRow(tr("Programs of microcontrollers and PLCs:"), programs_);
     ShowPrograms();
     using Simulator = electronics::ChipSimulator;
     AddSimulator(form, Simulator::Renode,
@@ -327,6 +333,11 @@ void CircuitDialog::ShowPrograms() {
         const auto& firmware = firmware_[static_cast<std::size_t>(row)];
         auto* choose = qobject_cast<QPushButton*>(programs_->cellWidget(row, 1));
         choose->setText(firmware.hex.empty() ? tr("Choose…") : Text(firmware.name));
+        if (electronics::IsLogicController(chips_[static_cast<std::size_t>(row)].chip)) {
+            choose->setToolTip((firmware.hex.empty() ? QString() : Text(firmware.name) + QLatin1Char('\n')) +
+                               tr("Choose a program in Structured Text, an .st file. The OpenPLC Editor writes one for every project that it builds, also from ladder diagrams."));
+            continue;
+        }
         choose->setToolTip((firmware.hex.empty() ? QString() : Text(firmware.name) + QLatin1Char('\n')) +
                            tr("Choose the compiled program, a .hex, .elf or .uf2 file, or for an ESP32 a .bin file. The Arduino IDE makes one with Sketch > Export Compiled Binary. "
                               "STM32CubeIDE and PlatformIO put one into the folder of the build."));

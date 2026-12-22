@@ -2,6 +2,7 @@
 
 #include "esp32_chips.hpp"
 #include "pico_chip.hpp"
+#include "plc.hpp"
 #include "renode_chips.hpp"
 
 #include <algorithm>
@@ -119,6 +120,9 @@ int Esp32Pin(const Esp32Chip& chip, std::string_view label) {
 } // namespace
 
 std::optional<std::string> ChipOf(const Component& component) {
+    if (IsPlc(component)) {
+        return std::string(kPlcChip);
+    }
     const std::string value = Lower(component.value);
     // A connector or a memory can have a similar name, but not so many pins.
     if (const auto* chip = component.pins.size() > 15 ? FindEsp32Chip(value + " " + component.package) : nullptr) {
@@ -252,7 +256,11 @@ ChipSimulator SimulatorOf(std::string_view chip) {
 }
 
 bool SetsOwnClock(std::string_view chip) {
-    return chip == kPicoChip || Esp32ChipNamed(chip);
+    return chip == kPicoChip || chip == kPlcChip || Esp32ChipNamed(chip);
+}
+
+bool IsLogicController(std::string_view chip) {
+    return chip == kPlcChip;
 }
 
 kernel::Result<std::string> OpenProgramFile(const std::filesystem::path& file, std::string_view chip) {
@@ -275,6 +283,10 @@ kernel::Result<std::string> OpenProgramFile(const std::filesystem::path& file, s
 
 kernel::Result<std::string> ReadProgramFile(std::string_view content, std::string_view chip) {
     using Res = kernel::Result<std::string>;
+    if (chip == kPlcChip) {
+        auto error = CheckPlcProgram(content);
+        return error.empty() ? Res::Success(std::string(content)) : Res::Failure(std::move(error));
+    }
     if (const auto* esp32 = Esp32ChipNamed(chip)) {
         if (!content.starts_with(':')) {
             return HexFromEsp32File(*esp32, content, {});
@@ -324,6 +336,10 @@ void AddController(
     int number,
     const std::map<std::string, int>& pinCount,
     const std::function<std::string(const Pin&)>& node) {
+    if (IsPlc(component)) {
+        AddPlc(circuit, component, firmware, number, pinCount, node);
+        return;
+    }
     const auto leaveOut = [&](std::string reason) { circuit.leftOut.push_back({component.reference, std::move(reason)}); };
     const Pin* ground = FirstPin(component, {"GND", "VSS", "AGND"});
     const auto* renode = RenodeChipNamed(ChipOf(component).value_or(""));

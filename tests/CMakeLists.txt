@@ -250,12 +250,14 @@ if(TARGET spark3d::electronics)
         circuit_tests.cpp
         electronics_tests.cpp
         esp32_firmware_tests.cpp
+        plc_tests.cpp
         wiring_tests.cpp
     )
     target_link_libraries(spark3d_electronics_tests
         PRIVATE
             spark3d_compile_options
             spark3d::electronics
+            spark3d::plc
             GTest::gtest
             GTest::gtest_main
     )

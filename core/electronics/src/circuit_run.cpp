@@ -38,7 +38,7 @@ constexpr std::size_t kMostPoints = 20000;
 nlohmann::json ToJson(const Controller& c) {
     nlohmann::json pins = nlohmann::json::array();
     for (const auto& p : c.pins) {
-        pins.push_back({{"port", std::string(1, p.port)}, {"bit", p.bit}, {"channel", p.channel}, {"node", p.node}, {"high", p.high}, {"low", p.low}});
+        pins.push_back({{"port", std::string(1, p.port)}, {"bit", p.bit}, {"channel", p.channel}, {"node", p.node}, {"high", p.high}, {"low", p.low}, {"address", p.address}});
     }
     return {{"reference", c.reference}, {"chip", c.chip}, {"hertz", c.hertz}, {"program", c.program}, {"supply", c.supply},
             {"ground", c.ground}, {"analogReference", c.analogReference}, {"enable", c.enable}, {"pins", pins}};
@@ -296,6 +296,7 @@ std::string StateOf(const CircuitPart& part, const std::vector<double>& time, co
         }
         case Shows::Led: return OnOff(Share(time, [&](std::size_t i) { return amps[i] > 2e-4; }), "Lit", "Off");
         case Shows::Buzz: return OnOff(Share(time, [&](std::size_t i) { return volts[i] > 2.0; }), "Sounds", "Silent");
+        case Shows::Terminal: return OnOff(Share(time, [&](std::size_t i) { return volts[i] > 10.0; }), "On", "Off");
         case Shows::Contact:
             return OnOff(shown ? Share(time, [&](std::size_t i) { return (*shown)[i] > 0.5; }) : 0.0, "Pulled in", "Released");
         case Shows::Speed: {
@@ -448,6 +449,10 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
         for (const auto& controller : circuit.controllers) {
             auto& j = content["controllers"].emplace_back(ToJson(controller));
             if (controller.hex.empty()) {
+                continue;
+            }
+            if (IsLogicController(controller.chip)) {
+                j["plc"] = controller.hex;
                 continue;
             }
             const auto own = folder.Path() / ("chip" + std::to_string(content["controllers"].size()));

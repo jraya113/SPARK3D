@@ -20,6 +20,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QSlider>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -699,6 +700,52 @@ TEST_F(DesktopElectronicsTest, PicoAsksForNodeAndRunsItsProgram) {
     });
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, folder.path());
 }
+
+#ifdef SPARK3D_CIRCUIT_PROGRAM
+TEST_F(DesktopElectronicsTest, PlcIsMadeAndRunsItsProgram) {
+    workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    ClickAndUse(QStringLiteral("newPlcButton"), [](QDialog& panel) {
+        panel.findChild<QSpinBox*>(QStringLiteral("plcInputs"))->setValue(4);
+        panel.findChild<QSpinBox*>(QStringLiteral("plcOutputs"))->setValue(3);
+        panel.accept();
+    });
+    EXPECT_EQ(session.ListBodies().size(), 3u) << Error();
+
+    const auto write = [&](const char* name, const char* content) {
+        const QString path = folder.filePath(QLatin1String(name));
+        QFile out(path);
+        EXPECT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(content);
+        return path;
+    };
+    const QString bad = write("bad.st", "PROGRAM Main\nx := 1;\nEND_PROGRAM");
+    const QString good = write("good.st", "PROGRAM Main VAR q AT %QX0.1 : BOOL; END_VAR q := TRUE; END_PROGRAM\n"
+                                          "CONFIGURATION C RESOURCE R ON PLC TASK T(INTERVAL := T#20ms, PRIORITY := 1); PROGRAM P WITH T : Main; END_RESOURCE END_CONFIGURATION");
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [&](QDialog& dialog) {
+        const auto load = [&dialog](const QString& file) {
+            bool loaded = false;
+            QMetaObject::invokeMethod(&dialog, "LoadProgram", Q_RETURN_ARG(bool, loaded), Q_ARG(QString, QStringLiteral("PLC1")), Q_ARG(QString, file));
+            return loaded;
+        };
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("circuitMessage"));
+        EXPECT_FALSE(load(bad));
+        EXPECT_TRUE(message->text().contains(QStringLiteral("Line 2"))) << message->text().toStdString();
+        EXPECT_TRUE(load(good));
+        EXPECT_EQ(dialog.findChild<QWidget*>(QStringLiteral("boardHeat")), nullptr);
+        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+        start->click();
+        QElapsedTimer waited;
+        for (waited.start(); !start->isEnabled() && waited.elapsed() < 60000;) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        EXPECT_TRUE(message->text().startsWith(QStringLiteral("Done"))) << message->text().toStdString();
+        if (const QString file = qEnvironmentVariable("SPARK3D_PLC_PICTURE"); !file.isEmpty()) {
+            dialog.grab().save(file);
+        }
+        dialog.reject();
+    });
+}
+#endif
 
 #ifdef SPARK3D_ESP32_SIMULATION
 TEST_F(DesktopElectronicsTest, Esp32RunsItsProgram) {

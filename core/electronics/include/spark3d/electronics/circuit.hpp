@@ -23,7 +23,7 @@ struct Supply {
 struct Firmware {
     std::string reference; // The component that runs it, such as "U1"
     std::string name;      // Of the file it came from, without the folder
-    std::string hex;       // In the Intel HEX format, which Arduino and other compilers write
+    std::string hex;       // In the Intel HEX format, which Arduino and other compilers write. Of a logic controller its text
     double hertz = 0.0;    // Clock of the chip
 };
 
@@ -70,18 +70,21 @@ struct Programmable {
 [[nodiscard]] kernel::Result<std::vector<unsigned char>> ReadIntelHex(std::string_view text);
 
 /// Checks the content of a program file for a chip and gives it in the Intel HEX format. The file
-/// can be in that format already, or in the ELF or UF2 format that compilers make.
+/// can be in that format already, or in the ELF or UF2 format that compilers make. The program of a
+/// logic controller is Structured Text and stays as it is.
 [[nodiscard]] kernel::Result<std::string> ReadProgramFile(std::string_view content, std::string_view chip);
 /// The same for a file. An ESP32 needs more than its program, and compilers put the rest into files beside it.
 [[nodiscard]] kernel::Result<std::string> OpenProgramFile(const std::filesystem::path& file, std::string_view chip);
 
 /// What runs the program of a chip.
 enum class ChipSimulator {
-    BuiltIn, // Comes with SPARK3D: for AVR chips and the ESP32
+    BuiltIn, // Comes with SPARK3D: for AVR chips, the ESP32 and logic controllers
     Renode,  // A separate program: for most ARM and RISC-V chips
     Node,    // Node.js, another one: for the chip of the Raspberry Pi Pico
 };
 [[nodiscard]] ChipSimulator SimulatorOf(std::string_view chip);
+/// Whether this is a programmable logic controller and not a chip.
+[[nodiscard]] bool IsLogicController(std::string_view chip);
 /// Whether the program of a chip sets the clock itself.
 [[nodiscard]] bool SetsOwnClock(std::string_view chip);
 /// The highest clock of a chip.
@@ -120,7 +123,7 @@ struct CircuitPart {
         Delivered, // Made by a supply
     };
     /// What can be seen or heard of the part.
-    enum class Shows { Nothing, Lamp, Led, Speed, Angle, Tone, Buzz, Contact };
+    enum class Shows { Nothing, Lamp, Led, Speed, Angle, Tone, Buzz, Contact, Terminal };
 
     std::string reference;
     std::string description; // Such as "Resistor 10k"
@@ -147,6 +150,7 @@ struct Controller {
         std::string node;
         std::string high; // Sources that hold how well the pin conducts to the supply and to ground
         std::string low;
+        std::string address{}; // Of a logic controller: the place in its memory, such as "QX0.0"
     };
 
     std::string reference;

@@ -2039,7 +2039,7 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 ## Electronics tab {#electronics}
 
-An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer.
+An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer. A PLC can be made without KiCad, with [New PLC](#newPlcButton).
 
 #### Open Board {#openKicadBoardButton icon=circuit-board}
 
@@ -2052,6 +2052,16 @@ Makes a 3D device from a KiCad board, with the board and every component as a bo
 The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import** adds only the shape of a board to the document that is open.
 
 SPARK3D does not follow later changes in KiCad. Open the board again to get them.
+
+#### New PLC {#newPlcButton icon=plc}
+
+Makes a programmable logic controller (PLC) as a new document: a housing for a mounting rail with two rows of terminals. It is of no maker.
+
+1. Enter how many inputs and outputs it has. The digital ones are for 24 V, the analog ones for 0 to 10 V.
+2. Click **OK**, and save the document.
+3. Choose its program in [Simulate Circuit](#simulateCircuitButton), or place it in an assembly first and connect it with [Wiring](#wiringButton).
+
+X1 has the supply (24V and GND) and the inputs, X2 has the outputs.
 
 #### Device Contents {#deviceContentsButton icon=device-contents}
 
@@ -2133,6 +2143,42 @@ These simulations are much faster than those with Renode, and the pins are excha
 - The S3, C3 and C6 always run at their highest clock. If the program sets a lower one, short waits that count clock cycles end too early.
 - Boards whose pins have other names than `GPIO4`, `IO4` or `D4` of the chip, such as the XIAO and Nano ESP32, are not recognized.
 - If BOOT (GPIO0, or GPIO9 on the C3 and C6) is low at the start, the chip waits for a new program, as a real one does. SPARK3D says so.
+
+**Programs of PLCs:** a PLC from [New PLC](#newPlcButton), or a component of a board with "PLC" in its value and terminals such as `24V`, `GND`, `I0.0` and `Q0.0`, runs a program in Structured Text, one of the languages of the standard IEC 61131-3. Nothing else has to be installed to run it. The free [OpenPLC Editor](https://github.com/Autonomy-Logic/openplc-editor) also draws ladder diagrams and function blocks, and turns them into Structured Text:
+
+1. Give the inputs and outputs of the program their places, as in the table. Build the project in the OpenPLC Editor. It writes the file `program.st` into a folder inside `build` in the folder of the project. You can also write an `.st` file in any text editor.
+2. Click **Choose…** beside the PLC and choose the file. A mistake in the program is shown with its line.
+3. Enter a time of some seconds, set the switches, and click **Simulate**.
+
+| Terminal | Place in the program | Meaning |
+|---|---|---|
+| `I0.0` or `DI0` | `%IX0.0` | Input: on above 15 V, off below 5 V, and as before in between |
+| `Q0.0` or `DO0` | `%QX0.0` | Output: connects the 24 V supply, up to 0.5 A |
+| `AI0` | `%IW0` | Analog input: 0 to 10 V is 0 to 65535 |
+| `AQ0` or `AO0` | `%QW0` | Analog output: 0 to 65535 is 0 to 10 V |
+
+This program switches a lamp on half a second after a button is pressed:
+
+```
+PROGRAM Main
+VAR
+  Button AT %IX0.0 : BOOL;
+  Lamp AT %QX0.0 : BOOL;
+  Wait : TON;
+END_VAR
+  Wait(IN := Button, PT := T#500ms);
+  Lamp := Wait.Q;
+END_PROGRAM
+
+CONFIGURATION Config
+  RESOURCE Controller ON PLC
+    TASK Main_Task(INTERVAL := T#20ms, PRIORITY := 1);
+    PROGRAM Main_Run WITH Main_Task : Main;
+  END_RESOURCE
+END_CONFIGURATION
+```
+
+SPARK3D runs each task at its interval, with the standard timers, counters and functions. The time that a real PLC needs for its calculations is not simulated. Classes, methods, references, tasks that start with an event, and communication such as Modbus are not supported. Project files of Siemens, Allen-Bradley and other makers can't be opened: write the program again in the OpenPLC Editor, or export its Structured Text and adapt it. Test a program on the real machine with all its safety devices before you rely on it.
 
 **How warm the board gets:** after a simulation, click **Board Heat…** to make a heat study of the board. It has a [Heat Spot](#heatSpotLoadButton) below each component, with the average power that the component turned into heat.
 
