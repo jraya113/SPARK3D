@@ -1,5 +1,7 @@
 #include "spark3d/document/document_session.hpp"
 
+#include "spark3d/document/feature_params.hpp"
+
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <BRepTools.hxx>
@@ -129,6 +131,23 @@ double WeightedEdgeMatchScore(const kernel::EdgeInfo& oldE, const kernel::EdgeIn
     const double perpSq = std::max(0.0, distSq - alongDir * alongDir);
     const double lenDiff = std::abs(oldE.length - newE.length);
     return perpSq + 0.02 * alongDir * alongDir + 0.005 * lenDiff * lenDiff;
+}
+
+/// Empty if features of this type read `name`, otherwise a message that lists the valid names.
+std::string UnknownParameterError(FeatureType type, std::string_view name) {
+    if (IsKnownParameter(type, name)) {
+        return {};
+    }
+    std::string message = "Unknown parameter '" + std::string(name) + "'. ";
+    const auto& allowed = AllowedParameters(type);
+    if (allowed.empty()) {
+        return message + "This feature has no parameters.";
+    }
+    message += "This feature has: ";
+    for (std::size_t i = 0; i < allowed.size(); ++i) {
+        message += (i == 0 ? "" : ", ") + std::string(allowed[i]);
+    }
+    return message;
 }
 
 /// Rebuilds persistent deterministic TNaming string IDs on `body`.
@@ -924,6 +943,11 @@ CommandResult DocumentSession::AddFeature(const FeatureNode& featureInput) {
             return CommandResult::Failure(
                 "AddFeature", "Duplicate feature ID: '" + feature.id + "'");
         }
+        for (const auto& [paramName, value] : feature.parameters) {
+            if (auto error = UnknownParameterError(feature.type, paramName); !error.empty()) {
+                return CommandResult::Failure("AddFeature", std::move(error));
+            }
+        }
         ++impl_->nextFeatureNum;
         if (createsNewBody && !feature.outputBodyId.empty() &&
             !impl_->FindBody(feature.outputBodyId)) {
@@ -949,6 +973,9 @@ CommandResult DocumentSession::SetParameter(
             if (!f) {
                 return CommandResult::Failure(
                     "SetParameter", "Feature not found: '" + std::string(featureId) + "'");
+            }
+            if (auto error = UnknownParameterError(f->type, paramName); !error.empty()) {
+                return CommandResult::Failure("SetParameter", std::move(error));
             }
             f->parameters[std::string(paramName)] = value;
             return impl_->RebuildAllBodies();
@@ -1095,6 +1122,9 @@ CommandResult DocumentSession::BindFeatureParameter(
             if (!feat) {
                 return CommandResult::Failure(
                     "BindFeatureParameter", "Feature not found: '" + std::string(featureId) + "'");
+            }
+            if (auto error = UnknownParameterError(feat->type, paramName); !error.empty()) {
+                return CommandResult::Failure("BindFeatureParameter", std::move(error));
             }
             const auto val = impl_->globalParams.GetValue(globalParamName);
             if (!val) {

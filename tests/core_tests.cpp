@@ -791,6 +791,26 @@ TEST(FeatureParamsTest, KnowsWhichNamesEachFeatureReads) {
     EXPECT_TRUE(AllowedParameters(FeatureType::Boolean).empty());
 }
 
+TEST(DocumentTest, RejectsParameterNamesThatTheFeatureDoesNotRead) {
+    DocumentSession doc;
+    FeatureNode typo = MakeBoxFeature(10.0, 10.0, 10.0);
+    typo.parameters["heigth"] = 5.0;
+    const auto added = doc.AddFeature(typo);
+    EXPECT_FALSE(added.ok);
+    EXPECT_NE(added.error.find("'heigth'"), std::string::npos) << added.error;
+    EXPECT_NE(added.error.find("dx, dy, dz"), std::string::npos) << added.error;
+    EXPECT_TRUE(doc.ListFeatures().empty());
+
+    ASSERT_TRUE(doc.AddFeature(MakeBoxFeature(10.0, 10.0, 10.0)).ok);
+    ASSERT_TRUE(doc.SetGlobalParameter("len", "25").ok);
+    EXPECT_FALSE(doc.SetParameter("box1", "width", 30.0).ok);
+    EXPECT_FALSE(doc.BindFeatureParameter("box1", "length", "len").ok);
+    EXPECT_FALSE(doc.GetParameter("box1", "width").has_value());
+
+    ASSERT_TRUE(doc.BindFeatureParameter("box1", "dx", "len").ok);
+    EXPECT_NEAR(doc.GetBodyVolume(doc.ListBodies().front().id).value, 2500.0, 1.0e-6);
+}
+
 TEST(FeatureParamsTest, EveryAllowedSizeChangesTheSolid) {
     using spark3d::document::AllowedParameters;
 
