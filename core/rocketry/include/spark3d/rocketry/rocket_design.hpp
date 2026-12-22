@@ -77,6 +77,7 @@ struct MassItem {
     double position = 0.0; ///< Front end.
     double length = 0.0;
     double radius = 0.0;
+    double innerRadius = 0.0; ///< Of a ring or a tube.
 };
 
 struct RocketDesign {

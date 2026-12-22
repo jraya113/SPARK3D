@@ -1,6 +1,7 @@
 #include "feature_operations.hpp"
 #include "feature_support.hpp"
 #include "generated_features.hpp"
+#include "rocket_features.hpp"
 
 #include "spark3d/assembly/assembly_engine.hpp"
 #include "spark3d/document/component.hpp"
@@ -1373,6 +1374,13 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Spring:
     case FeatureType::Bearing:
     case FeatureType::BoltedJoint: return EvaluateGenerated(f, context);
+    case FeatureType::RocketNose:
+    case FeatureType::RocketTube:
+    case FeatureType::RocketTransition:
+    case FeatureType::RocketFins:
+    case FeatureType::RocketMotorMount:
+    case FeatureType::RocketLug:
+    case FeatureType::RocketLoad: return EvaluateRocketPart(f, context);
     default: return Fail("Not a shape operation");
     }
 }

@@ -161,7 +161,7 @@ std::vector<std::string> RocketDesign::Problems() const {
     }
     for (const MassItem& m : masses) {
         if (!IsNotNegative(m.mass) || !IsNotNegative(m.length) || !IsNotNegative(m.radius)
-            || !std::isfinite(m.position)) {
+            || !IsNotNegative(m.innerRadius) || !std::isfinite(m.position)) {
             problems.push_back("The item \"" + m.name + "\" has a value that can't be used.");
         }
     }

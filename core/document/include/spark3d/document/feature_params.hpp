@@ -119,6 +119,24 @@ inline constexpr char kHeadWasher[] = "headWasher";
 inline constexpr char kNutWasher[] = "nutWasher";
 inline constexpr char kGrade[] = "grade"; // A generators::BoltClass
 inline constexpr char kEngagement[] = "engagement"; // Of the thread in the last body. 0 follows the size
+
+// Rocket parts
+inline constexpr char kShapeParameter[] = "shapeParameter"; // As in rocketry::BodySection
+inline constexpr char kShoulderLength[] = "shoulderLength"; // Of a nose, or in front of a transition
+inline constexpr char kShoulderLength2[] = "shoulderLength2"; // Behind a transition
+inline constexpr char kFitWall[] = "fitWall"; // Wall of the tubes that the shoulders slide into
+inline constexpr char kDiameterEnd[] = "diameterEnd";
+inline constexpr char kMass[] = "mass"; // In grams. 0 takes the weight of the material
+inline constexpr char kRootChord[] = "rootChord";
+inline constexpr char kTipChord[] = "tipChord";
+inline constexpr char kSweep[] = "sweep"; // From the front of the root back to the front of the tip
+inline constexpr char kSpan[] = "span";
+inline constexpr char kEdge[] = "edge"; // A rocketry::FinCrossSection
+inline constexpr char kRingThickness[] = "ringThickness";
+inline constexpr char kRingMaterial[] = "ringMaterial";
+inline constexpr char kOverhang[] = "overhang"; // How far the motor sticks out of its mount
+inline constexpr char kCanopy[] = "canopy"; // Diameter of an open parachute
+inline constexpr char kDragCoefficient[] = "dragCoefficient";
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.

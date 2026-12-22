@@ -91,6 +91,21 @@ target_link_libraries(spark3d_generator_tests
 )
 gtest_discover_tests(spark3d_generator_tests)
 
+add_executable(spark3d_rocket_part_tests
+    rocket_part_tests.cpp
+)
+target_link_libraries(spark3d_rocket_part_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::kernel
+        spark3d::document
+        spark3d::generators
+        spark3d::rocketry
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_rocket_part_tests)
+
 add_executable(spark3d_process_tests
     process_tests.cpp
 )

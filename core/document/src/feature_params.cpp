@@ -262,6 +262,47 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kOffsetV, param::kFlipped};
         return kNames;
     }
+    case FeatureType::RocketNose: {
+        static const Names kNames{param::kKind, param::kShapeParameter, param::kDiameter, param::kLength,
+                                  param::kThickness, param::kShoulderLength,
+                                  param::kFitWall, param::kMaterial, param::kMass};
+        return kNames;
+    }
+    case FeatureType::RocketTube: {
+        static const Names kNames{param::kDiameter, param::kLength, param::kThickness, param::kMaterial, param::kMass};
+        return kNames;
+    }
+    case FeatureType::RocketTransition: {
+        static const Names kNames{param::kKind, param::kShapeParameter, param::kDiameter, param::kDiameterEnd,
+                                  param::kLength, param::kThickness,
+                                  param::kShoulderLength, param::kShoulderLength2,
+                                  param::kFitWall, param::kMaterial, param::kMass};
+        return kNames;
+    }
+    case FeatureType::RocketFins: {
+        static const Names kNames{param::kKind, param::kCount, param::kRootChord, param::kTipChord, param::kSweep,
+                                  param::kSpan, param::kThickness, param::kEdge,
+                                  param::kOffset, param::kTurnDeg, param::kMaterial,
+                                  param::kMass};
+        return kNames;
+    }
+    case FeatureType::RocketMotorMount: {
+        static const Names kNames{param::kLength, param::kInnerDiameter, param::kThickness, param::kOffset,
+                                  param::kOverhang, param::kCount,
+                                  param::kRingThickness, param::kMaterial,
+                                  param::kRingMaterial, param::kMass};
+        return kNames;
+    }
+    case FeatureType::RocketLug: {
+        static const Names kNames{param::kLength, param::kInnerDiameter, param::kThickness, param::kOffset,
+                                  param::kTurnDeg, param::kMaterial, param::kMass};
+        return kNames;
+    }
+    case FeatureType::RocketLoad: {
+        static const Names kNames{param::kKind, param::kMass, param::kLength, param::kOffset, param::kCanopy,
+                                  param::kDragCoefficient};
+        return kNames;
+    }
     case FeatureType::PatternSketch:
     case FeatureType::BoundaryPatch:
     case FeatureType::TrimSurface:
@@ -313,6 +354,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::WorkAxis:
     case FeatureType::WorkPoint:
     case FeatureType::Sketch:
+    case FeatureType::RocketLoad:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BoundaryPatch:
@@ -325,6 +367,12 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Spring:
     case FeatureType::Bearing:
     case FeatureType::BoltedJoint:
+    case FeatureType::RocketNose:
+    case FeatureType::RocketTube:
+    case FeatureType::RocketTransition:
+    case FeatureType::RocketFins:
+    case FeatureType::RocketMotorMount:
+    case FeatureType::RocketLug:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:

@@ -75,6 +75,14 @@ enum class FeatureType {
     Spring,
     Bearing,
     BoltedJoint, // Bolts with their holes, nuts and washers
+    // Parts of a model rocket. All but the nose name the body that they join as toolBodyId.
+    RocketNose,
+    RocketTube,
+    RocketTransition,
+    RocketFins,
+    RocketMotorMount,
+    RocketLug,
+    RocketLoad, // A parachute or another weight inside. It makes no body
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -90,6 +98,8 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
 enum class GearsMade { Both, First, Second };
+enum class FinOutline { Trapezoid, Elliptical };
+enum class RocketLoadKind { Parachute, Electronics, Ballast, Other };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
 enum class RibDirection { WithinSketch, NormalToSketch };
 

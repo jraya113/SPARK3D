@@ -101,7 +101,7 @@ MassProperties EmptyMass(const RocketDesign& design) {
         total.Add(lug);
     }
     for (const MassItem& m : design.masses) {
-        total.Add(CylinderMass(m.mass, m.position, m.length, m.radius));
+        total.Add(CylinderMass(m.mass, m.position, m.length, m.radius, m.innerRadius));
     }
     return total;
 }

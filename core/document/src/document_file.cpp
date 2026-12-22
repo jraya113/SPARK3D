@@ -93,6 +93,13 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Spring, "Spring"},
     NamedValue{FeatureType::Bearing, "Bearing"},
     NamedValue{FeatureType::BoltedJoint, "BoltedJoint"},
+    NamedValue{FeatureType::RocketNose, "RocketNose"},
+    NamedValue{FeatureType::RocketTube, "RocketTube"},
+    NamedValue{FeatureType::RocketTransition, "RocketTransition"},
+    NamedValue{FeatureType::RocketFins, "RocketFins"},
+    NamedValue{FeatureType::RocketMotorMount, "RocketMotorMount"},
+    NamedValue{FeatureType::RocketLug, "RocketLug"},
+    NamedValue{FeatureType::RocketLoad, "RocketLoad"},
 };
 
 constexpr std::array kBooleanOps{
