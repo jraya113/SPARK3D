@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/viewport/pbr_materials.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <QVTKOpenGLNativeWidget.h>
@@ -30,7 +31,8 @@ public:
     ViewportWidget& operator=(const ViewportWidget&) = delete;
 
     /// Synchronizes all visible CAD bodies from the active document session
-    /// into the unified vtkRenderer without losing camera state.
+    /// into the unified vtkRenderer without losing camera state. Bodies that did not change keep
+    /// their actors and material. Emits SelectionChanged when the selected face or edge is gone.
     void SyncDocument(const document::ICommandSession& session);
 
     /// Programmatically picks a B-Rep sub-shape at widget pixel coordinates (x, y).
@@ -44,6 +46,8 @@ public:
 
     // --- Camera state preservation across Desktop <-> Tablet switches ---
     [[nodiscard]] CameraState CaptureCameraState() const;
+    /// True once the camera was aimed at bodies, so its state is worth keeping.
+    [[nodiscard]] bool HasFramedCamera() const noexcept;
     void RestoreCameraState(const CameraState& state);
     void SetStandardView(StandardView view);
     void FitAll();
@@ -62,11 +66,15 @@ public:
     void ShowSimulationOverlay(const std::string& bodyId, const std::vector<double>& pointScalars);
     void ClearSimulationOverlay();
 
-    /// Applies a named PBR material preset from GetMaterialPresets() to all bodies.
+    /// Applies a named PBR material preset from GetMaterialPresets() to all bodies,
+    /// including bodies added later.
     void ApplyAppearancePreset(const std::string& presetId);
 
     /// Renders a single frame (safe in headless/smoke test mode).
     void RefreshView();
+
+    /// Sets the background and the surroundings that PBR materials reflect.
+    void SetLighting(LightingPreset preset);
 
 signals:
     void SelectionChanged(const spark3d::viewport::SelectionInfo& selection);

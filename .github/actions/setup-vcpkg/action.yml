@@ -1,0 +1,83 @@
+name: Set up vcpkg
+description: >
+  Checks out vcpkg at the builtin-baseline pinned in vcpkg.json, sets VCPKG_ROOT, and restores
+  previously built packages. Run it after any step that sets VCPKG_ROOT itself, such as
+  msvc-dev-cmd, whose bundled vcpkg has no ports folder and breaks the Gmsh overlay port.
+
+inputs:
+  cache-name:
+    description: Name of the package cache, one per triplet. Leave empty for no cache.
+    default: ""
+
+outputs:
+  cache-key:
+    description: Key under which newly built packages should be saved
+    value: ${{ steps.paths.outputs.cache-key }}
+  cache-dir:
+    description: Folder that holds the built packages
+    value: ${{ steps.paths.outputs.cache-dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Read the pinned baseline
+      id: baseline
+      shell: bash
+      run: |
+        sha="$(jq -r '."builtin-baseline"' vcpkg.json | tr -d '\r')"
+        [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::vcpkg.json has no valid builtin-baseline"; exit 1; }
+        echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+    - name: Check out vcpkg at the baseline
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: microsoft/vcpkg
+        ref: ${{ steps.baseline.outputs.sha }}
+        path: .vcpkg
+        # The baseline refers to older port versions, which vcpkg reads from the history.
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Bootstrap vcpkg
+      id: paths
+      shell: bash
+      env:
+        CACHE_NAME: ${{ inputs.cache-name }}
+        BASELINE: ${{ steps.baseline.outputs.sha }}
+      run: |
+        root="$GITHUB_WORKSPACE/.vcpkg"
+        cache="$RUNNER_TEMP/vcpkg-cache"
+        if [ "$RUNNER_OS" = Windows ]; then
+          root="$(cygpath -m "$root")"
+          cache="$(cygpath -m "$cache")"
+          "$root/bootstrap-vcpkg.bat" -disableMetrics
+        else
+          "$root/bootstrap-vcpkg.sh" -disableMetrics
+        fi
+        mkdir -p "$cache"
+        {
+          echo "VCPKG_ROOT=$root"
+          echo "VCPKG_BINARY_SOURCES=clear;files,$cache,readwrite"
+        } >> "$GITHUB_ENV"
+        {
+          echo "cache-dir=$cache"
+          echo "cache-prefix=vcpkg-$CACHE_NAME-${BASELINE:0:12}-"
+          echo "cache-key=vcpkg-$CACHE_NAME-${BASELINE:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore built packages
+      if: inputs.cache-name != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.paths.outputs.cache-dir }}
+        key: ${{ steps.paths.outputs.cache-key }}
+        restore-keys: ${{ steps.paths.outputs.cache-prefix }}
+
+    - name: Count restored packages
+      shell: bash
+      env:
+        CACHE_DIR: ${{ steps.paths.outputs.cache-dir }}
+      run: |
+        count="$(find "$CACHE_DIR" -name '*.zip' | wc -l | tr -d ' ')"
+        echo "Restored $count packages"
+        echo "SPARK3D_RESTORED_PACKAGES=$count" >> "$GITHUB_ENV"
