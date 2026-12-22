@@ -213,7 +213,10 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postp
             GTest::gtest
             GTest::gtest_main
     )
-    gtest_discover_tests(spark3d_cae_tests)
+    # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
+    gtest_discover_tests(spark3d_cae_tests
+        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+    )
 endif()
 
 if(TARGET spark3d::mcp AND TARGET spark3d::voice)
