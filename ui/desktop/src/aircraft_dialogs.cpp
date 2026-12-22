@@ -123,7 +123,8 @@ AircraftDataDialog::AircraftDataDialog(const ReadyDesign& design, QWidget* paren
     setObjectName(QStringLiteral("aircraftDataDialog"));
     setWindowTitle(tr("Aircraft Data"));
     resize(860, 560);
-    auto* about = new QLabel(tr("%1 by %2, license %3").arg(Text(design.name), Text(design.author), Text(design.license)), this);
+    auto* about = new QLabel(this);
+    about->setText(design.author.empty() ? Text(design.name) : tr("%1 by %2, license %3").arg(Text(design.name), Text(design.author), Text(design.license)));
     about->setObjectName(QStringLiteral("aircraftCredit"));
 
     auto* weights = new QGroupBox(tr("Weights"), this);

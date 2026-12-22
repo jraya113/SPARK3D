@@ -4,11 +4,15 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "render_settings.hpp"
+#include "rocket_lists.hpp"
 #include "rocket_panel.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/document_session.hpp"
+#include "spark3d/document/openrocket_import.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 
 #include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -20,6 +24,8 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -240,14 +246,27 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     const PickedFile picked(file);
     const QString& path = picked.ReadablePath();
     // Android's file addresses have no extension, but the copy is named like the file.
+    const bool isRocket = path.endsWith(QStringLiteral(".ork"), Qt::CaseInsensitive);
     const bool isOwn = path.endsWith(QStringLiteral(".spark3d"), Qt::CaseInsensitive);
     kernel::Result<document::DocumentState> state;
     QString note;
+    QStringList differences; // Of a rocket from its design
     QString repairs;
     std::optional<electronics::Device> device;
     if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         state = document::LoadDocument(ToPath(path), &components_);
+    } else if (isRocket) {
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        QFile design(path);
+        auto rocket = design.open(QIODevice::ReadOnly)
+                          ? document::ImportOpenRocket(design.readAll().toStdString(), ReadyMotors())
+                          : kernel::Result<document::ImportedRocket>::Failure("The file could not be read");
+        for (const auto& text : rocket.value.notes) {
+            differences << QString::fromStdString(text);
+        }
+        state = rocket ? kernel::Result<document::DocumentState>::Success(std::move(rocket.value.state))
+                       : kernel::Result<document::DocumentState>::Failure(rocket.error);
     } else {
         auto parts = ImportFile(path);
         if (parts && parts.value.features.empty()) {
@@ -259,6 +278,18 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         state = parts ? kernel::Result<document::DocumentState>::Success(DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        if (parts && parts.value.annotated) {
+            document::DocumentSession trial; // The annotations need the names of the faces.
+            if (trial.LoadState(state.value).ok) {
+                std::vector<std::string> bodies;
+                for (const auto& feature : state.value.features) {
+                    bodies.push_back(feature.outputBodyId);
+                }
+                const int leftOut = AddFileAnnotations(parts.value, bodies, trial);
+                note = leftOut > 0 && note.isEmpty() ? LeftOutAnnotations(leftOut) : note;
+                state.value.records = trial.ExportState().records;
+            }
+        }
     }
     const auto loaded = state ? session_.LoadState(state.value) : document::CommandResult::Failure("Open", state.error);
     QGuiApplication::restoreOverrideCursor();
@@ -339,6 +370,14 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
                    .arg(info.fileName(), QString::fromStdString(deviceError)));
     } else if (!note.isEmpty()) {
         Refuse(note);
+    } else if (!differences.isEmpty()) {
+        const QString text = tr("Opened %1. Some things differ from the design.").arg(info.fileName());
+        auto* box = new QMessageBox(QMessageBox::Information, tr("Open"), text, QMessageBox::Ok, this);
+        box->setObjectName(QStringLiteral("rocketDifferences"));
+        box->setAttribute(Qt::WA_DeleteOnClose);
+        box->setInformativeText(QStringLiteral("• ") + differences.join(QStringLiteral("\n• ")));
+        box->open();
+        emit StatusMessage(text);
     } else {
         emit StatusMessage(repairs.isEmpty() ? tr("Opened %1").arg(file) : tr("Opened %1.").arg(file) + repairs);
         if (!sheetPath_.isEmpty()) {

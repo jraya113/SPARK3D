@@ -154,6 +154,24 @@ TEST(CaeTest, CantileverBeamCalculixSmokeTestAndVonMisesPostProcessing) {
     EXPECT_EQ(rw->GetSize()[0], 320);
 }
 
+#ifndef _WIN32
+// Solved on several cores, about one run in a hundred of CalculiX 2.21 gave a wrong result without an error.
+TEST(CaeTest, CalculixSolvesTheEquationsOnOneCore) {
+    TempDir tmp("spark3d_ccx_cores");
+    const auto program = tmp.File("ccx");
+    std::ofstream(program) << "#!/bin/sh\necho \"all=$OMP_NUM_THREADS equations=$CCX_NPROC_EQUATION_SOLVER\"\n";
+    std::filesystem::permissions(program, std::filesystem::perms::owner_all);
+
+    CalculixJob job;
+    job.workDir = tmp.Path();
+    job.ccxExecutable = program;
+    job.threads = 4;
+    const auto run = SolverRunner::RunCalculix(job);
+    ASSERT_TRUE(run.ok) << run.error;
+    EXPECT_NE(run.logText.find("all=4 equations=1"), std::string::npos) << run.logText;
+}
+#endif
+
 TEST(CaeTest, SolverLookupIgnoresTheCurrentFolder) {
     TempDir tmp("spark3d_solver_lookup_test");
     const std::string name = "spark3d_planted_solver";

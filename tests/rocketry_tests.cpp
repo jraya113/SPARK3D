@@ -280,6 +280,20 @@ TEST(RocketryTest, RocketWithoutFinsIsUnstable) {
     EXPECT_GT(StabilityMargin(RocketAerodynamics(design), center), 1.0);
 }
 
+TEST(RocketryTest, TwoFinsInFrontCountForTheirWorstDirection) {
+    const RocketDesign plain = SmallRocket();
+    RocketDesign front = plain;
+    front.fins.push_back(plain.fins.front());
+    front.fins.back().count = 2;
+    front.fins.back().position = 0.1;
+    RocketDesign four = front;
+    four.fins.back().count = 4;
+    const double two = RocketAerodynamics(front).Normal(0.3).centerOfPressure;
+    EXPECT_LT(two, RocketAerodynamics(plain).Normal(0.3).centerOfPressure - 0.01);
+    // Of four fins, two stand across the wind.
+    EXPECT_NEAR(two, RocketAerodynamics(four).Normal(0.3).centerOfPressure, 1e-6);
+}
+
 TEST(RocketryTest, NoseShapesReachBothEnds) {
     for (const NoseShape shape : {NoseShape::Conical, NoseShape::Ogive, NoseShape::Ellipsoid, NoseShape::PowerSeries,
                                   NoseShape::ParabolicSeries, NoseShape::HaackSeries}) {

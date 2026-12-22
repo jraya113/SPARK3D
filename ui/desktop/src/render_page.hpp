@@ -2,6 +2,7 @@
 
 #include "render_settings.hpp"
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/ui/shell/workspace_host.hpp"
 
 #include <QWidget>
 
@@ -26,6 +27,7 @@ class QSlider;
 class QSpinBox;
 class QStackedWidget;
 class QTimer;
+class QVBoxLayout;
 
 namespace spark3d::ui::desktop {
 
@@ -37,7 +39,7 @@ class RenderPage final : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Panel { Materials, Lighting, Background, Camera, Picture };
+    using Panel = shell::RenderPanel;
 
     RenderPage(const document::ICommandSession& session, QWidget* parent);
     ~RenderPage() override;
@@ -78,6 +80,16 @@ public:
     void Select(const std::string& bodyId, const std::string& faceId);
     void ApplyMaterial(const std::string& materialId);
 
+    // --- For the tablet, which shows the picture and the panels in its own way ---
+    void UseByTouch(bool on);
+    [[nodiscard]] shell::HostRenderState State() const;
+    /// The inputs of a panel. Whatever is added to a panel is on the tablet, too.
+    [[nodiscard]] std::vector<shell::HostControl> Controls(Panel panel) const;
+    void SetControl(const QString& name, double value);
+    [[nodiscard]] std::vector<shell::HostMaterial> ListedMaterials() const;
+    void Search(const QString& text);
+    [[nodiscard]] static QImage MaterialPicture(const QString& id);
+
     /// How many passes the shown picture has.
     [[nodiscard]] int PassesShown() const noexcept { return passesShown_; }
 
@@ -86,6 +98,7 @@ signals:
     void Refused(const QString& reason);
     void SettingsChanged();
     void Saved(const QString& file);
+    void Changed(shell::RenderChange what);
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -112,6 +125,7 @@ private:
     [[nodiscard]] QWidget* BuildPicture();
     void FillMaterialList();
     void ShowSettings();
+    void ShowProgress(const QString& text);
     /// Changes one setting from an input.
     template <typename Edit>
     void Set(const QString& kind, const Edit& edit);
@@ -138,6 +152,7 @@ private:
     bool framed_ = false; // The camera was aimed at bodies
     bool active_ = false;
     bool paused_ = false; // Goes on when the page is shown again
+    bool byTouch_ = false;
 
     RenderSettings settings_;
     std::vector<RenderSettings> undo_;
@@ -172,6 +187,7 @@ private:
 
     bool filling_ = false; // The inputs take over the settings, not the other way round
     RenderCanvas* canvas_ = nullptr;
+    QVBoxLayout* canvasColumn_ = nullptr;
     QLabel* progressLabel_ = nullptr;
     QStackedWidget* panels_ = nullptr;
     QLabel* panelTitle_ = nullptr;

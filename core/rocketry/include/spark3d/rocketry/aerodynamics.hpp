@@ -44,7 +44,8 @@ public:
     /// `tilt` is the angle between the rocket and the airflow, in radians.
     ///
     /// With three or more fins in a set, the force is the same in every direction. One or two fins
-    /// are left out, because they do nothing when the wind comes from the side they are flat to.
+    /// count for the wind direction that is worst: in front they make the rocket less stable, and
+    /// at the back they do nothing.
     [[nodiscard]] NormalForce Normal(double mach, double tilt = 0.0) const;
 
     /// How strongly the air resists turning about a point `around` from the nose tip, in square

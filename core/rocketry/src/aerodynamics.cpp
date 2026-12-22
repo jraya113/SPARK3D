@@ -386,17 +386,28 @@ NormalForce RocketAerodynamics::Normal(double mach, double tilt) const {
         slope += lift;
         moment += lift * s.planformCenter;
     }
-    for (const Fins& f : fins_) {
-        if (f.count < 3) {
-            continue;
-        }
+    // `share` is the part of the fins that stands across the wind.
+    const auto add = [&](const Fins& f, double share) {
         const double body = 1.0 + f.bodyRadius / (f.span + f.bodyRadius);
         const double one = FinSlope(f, mach, std::min(angle, kStallAngle)) / referenceArea_;
         // Fins stop lifting more once they stall.
         const double stall = angle > kStallAngle ? kStallAngle / angle : 1.0;
-        const double all = one * f.count / 2.0 * f.interference * body * stall;
+        const double all = one * f.count * share * f.interference * body * stall;
         slope += all;
         moment += all * FinCenter(f, mach);
+    };
+    for (const Fins& f : fins_) {
+        if (f.count >= 3) {
+            add(f, 0.5);
+        }
+    }
+    // One or two fins help in one direction only. Take the worst one: in front they stand across
+    // the wind and make the rocket less stable, at the back they do nothing.
+    const double center = slope > 1e-9 ? moment / slope : 0.0;
+    for (const Fins& f : fins_) {
+        if (f.count < 3 && FinCenter(f, mach) < center) {
+            add(f, 1.0);
+        }
     }
     NormalForce result;
     result.slope = slope;

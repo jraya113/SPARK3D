@@ -38,6 +38,7 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
     qmlOverlay_ = new QQuickWidget(this);
     AddIconProvider(*qmlOverlay_->engine());
     bridge_ = new TabletBridge(session, qmlOverlay_);
+    AddMaterialPictures(*qmlOverlay_->engine(), *bridge_);
     qmlOverlay_->setResizeMode(QQuickWidget::SizeRootObjectToView);
     qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);
     if (view == TabletView::QuickItem) {
@@ -53,8 +54,8 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
     connect(bridge_, &TabletBridge::SketchUpdated, this, [this]() {
         if (!quickViewport_) {
             // On top, it would cover the panels of commands too. Only the 3D view below it needs that:
-            // a sheet leaves nothing of the overlay transparent.
-            qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop, !bridge_->SheetOpen());
+            // a sheet or a picture leaves nothing of the overlay transparent.
+            qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop, !bridge_->SheetOpen() && !bridge_->RenderOpen());
             update();
         }
     });

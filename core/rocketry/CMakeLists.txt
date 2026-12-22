@@ -5,10 +5,15 @@ add_library(spark3d_rocketry STATIC
     src/parts_catalog.cpp
     src/mass_properties.cpp
     src/materials.cpp
+    src/inflate.cpp
+    src/inflate.hpp
     src/motor.cpp
+    src/openrocket_file.cpp
     src/recovery.cpp
     src/rocket_design.cpp
     src/vertical_flight.cpp
+    src/xml_reader.cpp
+    src/xml_reader.hpp
 )
 add_library(spark3d::rocketry ALIAS spark3d_rocketry)
 
