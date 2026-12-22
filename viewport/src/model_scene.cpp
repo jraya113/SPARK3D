@@ -311,7 +311,8 @@ struct ModelScene::Impl {
         prop->SetInterpolationToGouraud();
         prop->SetColor(0.76, 0.80, 0.85);
         prop->SetOpacity(1.0);
-        prop->SetSpecular(0.35);
+        // A stronger shine turns a flat side white when the camera looks squarely at it.
+        prop->SetSpecular(0.05);
         prop->SetSpecularPower(28.0);
         prop->SetDiffuse(0.78);
         prop->SetAmbient(0.20);
@@ -320,7 +321,6 @@ struct ModelScene::Impl {
             prop->SetColor(0.90, 0.92, 0.95);
             prop->SetAmbient(0.62);
             prop->SetDiffuse(0.42);
-            prop->SetSpecular(0.05);
         }
     }
 
