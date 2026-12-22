@@ -261,7 +261,15 @@ void DesktopWorkspace::RefreshFromDocument() {
     auto* bodiesRoot = add(root, tr("Solid Bodies (%1)").arg(bodies.size()), QStringLiteral("solid-bodies"));
     bodiesRoot->setData(0, kRoleGroup, QStringLiteral("bodies"));
     for (const auto& body : bodies) {
-        auto* item = add(bodiesRoot, QString::fromStdString(body.id), QStringLiteral("part"));
+        QString label = QString::fromStdString(body.id);
+        const auto owner = std::find_if(features.begin(), features.end(), [&](const auto& f) {
+            return f.type >= FeatureType::GearPair && !f.outputBodyId.empty() &&
+                   (body.id == f.outputBodyId || body.id.rfind(f.outputBodyId + ".", 0) == 0);
+        });
+        if (owner != features.end() && body.name != owner->name) { // A standard part has a name of its own.
+            label = tr("%1 (%2)").arg(label, QString::fromStdString(body.name));
+        }
+        auto* item = add(bodiesRoot, label, QStringLiteral("part"));
         item->setData(0, kRoleBodyId, QString::fromStdString(body.id));
         item->setToolTip(0, tr("%1 faces, %2 edges").arg(body.faceCount).arg(body.edgeCount));
     }
