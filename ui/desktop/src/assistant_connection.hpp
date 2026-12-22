@@ -44,6 +44,10 @@ private:
     void AddTools(services::mcp::McpServer& server);
     [[nodiscard]] services::mcp::ToolAnswer DrawPicture(const std::string& arguments);
     [[nodiscard]] services::mcp::ToolAnswer RunScript(const std::string& arguments);
+    [[nodiscard]] services::mcp::ToolAnswer FindFeatures(const std::string& arguments);
+    /// Takes over a copy that was changed since the document had the content `before`, as one step.
+    /// Returns why not, or an empty text.
+    [[nodiscard]] QString TakeOver(const document::ICommandSession& changed, std::uint64_t before, const std::string& name);
 
     document::ICommandSession& session_;
     std::function<QString()> busy_;
