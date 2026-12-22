@@ -1222,7 +1222,7 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
 
-The bolt length follows the thickness of the bodies and takes the next standard length. Sizes are metric, from M3 to M30. Threads are not modeled: a threaded hole has the diameter of its drill.
+The bolt length follows the thickness of the bodies and takes the next standard length. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. Threads are not modeled: a threaded hole has the diameter of its drill.
 
 #### Frame {#frameButton design.frame icon=frame}
 
