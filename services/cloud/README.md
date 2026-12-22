@@ -1,5 +1,7 @@
 # services/cloud
 
+**Status: experimental.** The app does not use this yet; only the tests do.
+
 Cloud and remote execution services covering:
 
 - **Dockerized Linux Solver Worker** ([Dockerfile](Dockerfile), [worker_server.py](worker_server.py), [requirements.txt](requirements.txt)): Runs stock `calculix-ccx` and `openfoam2512-default` with REST job submission/artifact download (`POST /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel`, `GET /jobs/{id}/artifacts/{filename}`) and WebSocket live log streaming (`WS /ws/jobs/{id}/logs`).
