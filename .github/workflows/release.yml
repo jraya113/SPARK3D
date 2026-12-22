@@ -81,6 +81,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write # to delete the artifacts
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -100,3 +101,11 @@ jobs:
           [[ "$TAG" != *-* ]] || options+=(--prerelease)
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" "${options[@]}"
           gh release upload "$TAG" archives/* --clobber
+
+      # Unlike a draft release, artifacts can be downloaded by anyone signed in to GitHub.
+      - name: Delete the artifacts
+        if: always()
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.name | startswith("package-")) | .id' |
+            while read -r id; do gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$id"; done
