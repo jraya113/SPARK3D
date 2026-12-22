@@ -75,6 +75,10 @@ if(NOT SPARK3D_MOBILE)
     endif()
     find_package(OpenXLSX CONFIG ${_spark3d_find_mode})
 endif()
+# Makes photorealistic pictures faster. Without it, the renderer uses its own code.
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(embree 4 CONFIG ${_spark3d_find_mode})
+endif()
 find_package(lib3mf CONFIG ${_spark3d_find_mode})
 find_package(unofficial-libharu CONFIG QUIET)
 if(NOT unofficial-libharu_FOUND)
@@ -127,6 +131,30 @@ endif()
 # Out-of-process external tools (pinned in tools-manifest.json)
 # ------------------------------------------------------------------------------
 set(_spark3d_tools_root "${CMAKE_SOURCE_DIR}/toolchains")
+# Takes the grain out of photorealistic pictures. The only one here that is linked: vcpkg does not
+# have it. Without it, the renderer uses its own code.
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(OpenImageDenoise 2.5 CONFIG ${_spark3d_find_mode}
+        PATHS
+            "${_spark3d_tools_root}/oidn/2.5.1/oidn-2.5.1.x64.windows"
+            "${_spark3d_tools_root}/oidn/2.5.1/oidn-2.5.1.x86_64.linux"
+    )
+endif()
+if(TARGET OpenImageDenoise)
+    get_target_property(_spark3d_denoiser OpenImageDenoise IMPORTED_LOCATION_RELEASE)
+    get_filename_component(SPARK3D_DENOISER_DIR "${_spark3d_denoiser}" DIRECTORY)
+    if(WIN32)
+        # Windows looks for DLLs beside the program. The parts for graphics cards are left out.
+        foreach(_folder IN ITEMS ui/shell tests)
+            file(COPY
+                "${SPARK3D_DENOISER_DIR}/OpenImageDenoise.dll"
+                "${SPARK3D_DENOISER_DIR}/OpenImageDenoise_core.dll"
+                "${SPARK3D_DENOISER_DIR}/OpenImageDenoise_device_cpu.dll"
+                "${SPARK3D_DENOISER_DIR}/tbb12.dll"
+                DESTINATION "${CMAKE_BINARY_DIR}/${_folder}")
+        endforeach()
+    endif()
+endif()
 find_program(SPARK3D_CCX_EXECUTABLE
     NAMES ccx ccx.exe
     HINTS "${_spark3d_tools_root}/calculix/2.24.0"
@@ -358,6 +386,8 @@ if(NOT ANDROID)
     message(STATUS "  OpenXLSX              : ${OpenXLSX_FOUND}")
     message(STATUS "  JSBSim                : ${JSBSim_FOUND}")
     message(STATUS "  flow5                 : ${flow5_FOUND}")
+    message(STATUS "  Embree                : ${embree_FOUND}")
+    message(STATUS "  Open Image Denoise    : ${OpenImageDenoise_FOUND}")
 endif()
 message(STATUS "  libharu (hpdf)        : ${unofficial-libharu_FOUND} / ${hpdf_FOUND} / ${libharu_FOUND}")
 message(STATUS "  nlohmann_json         : ${nlohmann_json_FOUND}")

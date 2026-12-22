@@ -309,6 +309,15 @@ if(TARGET spark3d::render)
             GTest::gtest
             GTest::gtest_main
     )
+    # The tests check that the libraries in this build are really used.
+    foreach(_library IN ITEMS embree:SPARK3D_HAS_EMBREE OpenImageDenoise:SPARK3D_HAS_DENOISER)
+        string(REPLACE ":" ";" _library "${_library}")
+        list(GET _library 0 _target)
+        list(GET _library 1 _name)
+        if(TARGET ${_target})
+            target_compile_definitions(spark3d_render_tests PRIVATE ${_name})
+        endif()
+    endforeach()
     gtest_discover_tests(spark3d_render_tests DISCOVERY_TIMEOUT 60)
 endif()
 

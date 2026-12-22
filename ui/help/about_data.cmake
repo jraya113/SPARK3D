@@ -22,6 +22,7 @@ set(SPARK3D_PACKAGE_FACTS
     "libxcrypt|LGPL-2.1-or-later|"
     "netcdf-c|BSD-3-Clause AND BSL-1.0|"
     "opengl|Part of Windows, under Microsoft's terms|https://developer.microsoft.com/windows/downloads/windows-sdk/"
+    "embree|Apache-2.0|"
     "opengl-registry|Apache-2.0 AND MIT|"
     "pkgconf|ISC|"
     "pulseaudio|LGPL-2.1-or-later (client library), GPL-2.0-or-later (server)|"

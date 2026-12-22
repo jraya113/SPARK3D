@@ -68,6 +68,14 @@
       "name": "flow5",
       "platform": "!(android | ios)"
     },
+    {
+      "name": "embree",
+      "platform": "!android & !ios",
+      "default-features": false,
+      "features": [
+        "geometry-triangle"
+      ]
+    },
     "lib3mf",
     {
       "name": "ngspice",

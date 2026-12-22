@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ray_tree.hpp"
 #include "spark3d/render/scene.hpp"
 
 #include <cstdint>
@@ -25,7 +26,10 @@ struct Hit {
 /// All triangles of a scene, in a tree of boxes that finds the first one on a ray.
 class Geometry {
 public:
-    explicit Geometry(std::vector<std::shared_ptr<const Mesh>> meshes);
+    /// `ownTree` leaves Embree out, so that a test can compare both.
+    explicit Geometry(std::vector<std::shared_ptr<const Mesh>> meshes, bool ownTree = false);
+
+    [[nodiscard]] bool UsesEmbree() const { return fast_ != nullptr; }
 
     [[nodiscard]] bool Shows(const std::vector<Object>& objects) const;
 
@@ -41,6 +45,8 @@ public:
     };
     [[nodiscard]] Place PlaceOf(const Ray& ray, const Hit& hit) const;
     [[nodiscard]] const Mesh& MeshAt(std::uint32_t index) const { return *meshes_[index]; }
+
+    struct Box; // With sides along the axes
 
     [[nodiscard]] Vec3f Center() const { return (low_ + high_) * 0.5F; }
     [[nodiscard]] float Radius() const { return std::max(1.0e-3F, 0.5F * Length(high_ - low_)); }
@@ -61,11 +67,13 @@ private:
         std::uint32_t mesh = 0;
         std::uint32_t triangle = 0;
     };
-    void Build();
+    void Build(bool ownTree);
+    void SortIntoNodes(const std::vector<Box>& boxes, const std::vector<Vec3f>& middles, std::vector<std::uint32_t>& order);
     template <bool Any>
     [[nodiscard]] Hit Trace(const Ray& ray, float limit) const;
 
     std::vector<std::shared_ptr<const Mesh>> meshes_;
+    std::unique_ptr<RayTree> fast_; // Instead of the nodes
     std::vector<Node> nodes_;
     std::vector<Triangle> triangles_;
     std::vector<Source> sources_;
