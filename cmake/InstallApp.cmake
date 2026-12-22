@@ -40,6 +40,13 @@ if(TARGET spark3d_circuit_program)
     endif()
     install(TARGETS spark3d_circuit_program RUNTIME DESTINATION "${SPARK3D_APP_DIR}")
     set(SPARK3D_CIRCUIT_PROGRAM "$<TARGET_FILE:spark3d_circuit_program>")
+    # The library with simavr, which that program loads from its own folder.
+    get_property(_avr_library GLOBAL PROPERTY SPARK3D_AVR_LIBRARY)
+    if(_avr_library)
+        install(PROGRAMS "${_avr_library}" DESTINATION "${SPARK3D_APP_DIR}")
+        install(FILES "${CMAKE_SOURCE_DIR}/external/simavr/COPYING"
+            DESTINATION "licenses" RENAME "simavr.txt")
+    endif()
 endif()
 
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" CONTENT

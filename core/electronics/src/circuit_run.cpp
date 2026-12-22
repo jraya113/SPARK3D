@@ -19,12 +19,30 @@ namespace {
 
 namespace fs = std::filesystem;
 
-using Signals = std::map<std::string, std::vector<double>>;
+/// What the simulation program writes.
+struct Output {
+    std::map<std::string, std::vector<double>> signals;
+    std::map<std::string, std::string> serial;
+    std::vector<std::string> notes;
+};
+using Signals = decltype(Output::signals);
+
+/// More points than a screen can show only take memory.
+constexpr std::size_t kMostPoints = 20000;
+
+nlohmann::json ToJson(const Controller& c) {
+    nlohmann::json pins = nlohmann::json::array();
+    for (const auto& p : c.pins) {
+        pins.push_back({{"port", std::string(1, p.port)}, {"bit", p.bit}, {"channel", p.channel}, {"node", p.node}, {"high", p.high}, {"low", p.low}});
+    }
+    return {{"reference", c.reference}, {"chip", c.chip}, {"hertz", c.hertz}, {"program", c.program}, {"supply", c.supply},
+            {"ground", c.ground}, {"analogReference", c.analogReference}, {"pins", pins}};
+}
 
 /// Reads the file of the simulation program: a line of JSON with the names and the number of
 /// points, then the values of each signal as 8-byte numbers.
-kernel::Result<Signals> ReadSignals(const fs::path& file) {
-    using Res = kernel::Result<Signals>;
+kernel::Result<Output> ReadOutput(const fs::path& file) {
+    using Res = kernel::Result<Output>;
     const auto damaged = [] { return Res::Failure("The result of the simulation is not complete"); };
     std::ifstream in(file, std::ios::binary);
     std::string header;
@@ -43,13 +61,15 @@ kernel::Result<Signals> ReadSignals(const fs::path& file) {
         if (ec || points < 2 || names.empty() || (size - header.size() - 1) / sizeof(double) / names.size() != points) {
             return damaged();
         }
-        Signals out;
+        Output out;
+        out.serial = j.value("serial", out.serial);
+        out.notes = j.value("notes", out.notes);
         for (const auto& name : names) {
-            auto& values = out[name];
+            auto& values = out.signals[name];
             values.resize(points);
             in.read(reinterpret_cast<char*>(values.data()), static_cast<std::streamsize>(points * sizeof(double)));
         }
-        return in && out.contains("time") ? Res::Success(std::move(out)) : damaged();
+        return in && out.signals.contains("time") ? Res::Success(std::move(out)) : damaged();
     } catch (const nlohmann::json::exception&) {
         return damaged();
     }
@@ -128,7 +148,11 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
     const fs::path result = folder.Path() / "result.bin";
     {
         std::ofstream out(job, std::ios::binary);
-        out << nlohmann::json{{"netlist", circuit.netlist}}.dump();
+        nlohmann::json content{{"netlist", circuit.netlist}, {"controllers", nlohmann::json::array()}};
+        for (const auto& controller : circuit.controllers) {
+            content["controllers"].push_back(ToJson(controller));
+        }
+        out << content.dump();
         if (!out) {
             return Res::Failure("The circuit could not be written to the temporary folder");
         }
@@ -141,25 +165,42 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
     if (!fs::exists(result, ec)) {
         return Res::Failure("The simulation stopped without a result (exit code " + std::to_string(code) + ")");
     }
-    auto signals = ReadSignals(result);
-    if (!signals) {
-        return Res::Failure(signals.error);
+    auto output = ReadOutput(result);
+    if (!output) {
+        return Res::Failure(output.error);
     }
+    const Signals& signals = output.value.signals;
 
     CircuitResult out;
-    out.seconds = signals.value.at("time");
+    out.serial = std::move(output.value.serial);
+    out.notes = std::move(output.value.notes);
+    out.seconds = signals.at("time");
     for (const auto& part : circuit.parts) {
         // A current that is not there must not pass for a current of zero.
-        if (!part.current.empty() && !signals.value.contains(part.current)) {
+        if (!part.current.empty() && !signals.contains(part.current)) {
             return Res::Failure("The simulator gave no current for " + part.reference);
         }
-        out.parts.push_back(Summarize(part, signals.value, out.seconds));
+        out.parts.push_back(Summarize(part, signals, out.seconds));
     }
     for (const auto& [net, node] : circuit.nodeOfNet) {
         if (node == "0") {
             out.volts[net] = std::vector<double>(out.seconds.size(), 0.0);
-        } else if (const auto it = signals.value.find(node); it != signals.value.end()) {
+        } else if (const auto it = signals.find(node); it != signals.end()) {
             out.volts[net] = it->second;
+        }
+    }
+    if (const std::size_t every = out.seconds.size() / kMostPoints + 1; every > 1) {
+        const auto thin = [every](std::vector<double>& values) {
+            const double last = values.back();
+            for (std::size_t i = 0; i * every < values.size(); ++i) {
+                values[i] = values[i * every];
+            }
+            values.resize((values.size() - 1) / every + 1);
+            values.back() = last;
+        };
+        thin(out.seconds);
+        for (auto& [net, volts] : out.volts) {
+            thin(volts);
         }
     }
     return Res::Success(std::move(out));

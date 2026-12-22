@@ -3,13 +3,18 @@
 // This is a program of its own because ngspice keeps its state in global variables and ends the
 // process when it runs into certain errors. Here that cannot harm the open document.
 
+#include "avr_library.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <ngspice/sharedspice.h>
 
+#include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -37,20 +42,215 @@ int OnText(char* text, int, void*) {
     return 0;
 }
 
+/// A microcontroller whose program runs in step with the circuit. The circuit simulator can take a
+/// step back, a program cannot. So a program only advances to times that the circuit has accepted,
+/// and its pins act on the circuit from there on.
+class Controller {
+public:
+    Controller(const AvrLibrary& library, const nlohmann::json& j)
+        : library_(library), reference_(j.at("reference").get<std::string>()), supply_(j.at("supply").get<std::string>()),
+          ground_(j.at("ground").get<std::string>()), analogReference_(j.at("analogReference").get<std::string>()) {
+        const auto program = j.at("program").get<std::vector<unsigned char>>();
+        const auto chip = j.at("chip").get<std::string>();
+        avr_ = library_.create(chip.c_str(), j.at("hertz").get<double>(), program.data(), program.size());
+        if (!avr_) {
+            throw std::runtime_error("The program of " + reference_ + " is too large for its chip, or the chip is unknown");
+        }
+        for (const auto& p : j.at("pins")) {
+            pins_.push_back({p.at("port").get<std::string>().at(0), p.at("bit").get<int>(), p.at("channel").get<int>(),
+                             p.at("node").get<std::string>(), p.at("high").get<std::string>(), p.at("low").get<std::string>()});
+        }
+    }
+    ~Controller() { library_.destroy(avr_); }
+    Controller(const Controller&) = delete;
+    Controller& operator=(const Controller&) = delete;
+
+    /// Sets the value of one of the sources of the pins. Returns false when it is not one of them.
+    bool Source(const char* name, double& value) const {
+        for (const auto& pin : pins_) {
+            if (pin.high == name) {
+                value = pin.highConducts;
+                return true;
+            }
+            if (pin.low == name) {
+                value = pin.lowConducts;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// Finds the places of the nodes in the values of a step.
+    void FindNodes(const std::vector<std::string>& names) {
+        const auto place = [&names](const std::string& node) {
+            return static_cast<int>(std::ranges::find(names, node) - names.begin());
+        };
+        count_ = static_cast<int>(names.size());
+        supplyPlace_ = place(supply_);
+        groundPlace_ = place(ground_);
+        referencePlace_ = place(analogReference_);
+        for (auto& pin : pins_) {
+            pin.place = place(pin.node);
+        }
+    }
+
+    void Advance(double from, double to, const std::vector<double>& values) {
+        // Node 0 is not in the list. It is the ground of the whole circuit.
+        const auto at = [&](int place) { return place < count_ ? values[static_cast<std::size_t>(place)] : 0.0; };
+        const double ground = at(groundPlace_);
+        const double supply = at(supplyPlace_) - ground;
+        if (supply < (isOn_ ? 2.5 : 2.7)) {
+            isOn_ = false;
+            for (auto& pin : pins_) {
+                pin.highConducts = pin.lowConducts = 0.0;
+            }
+            return;
+        }
+        const double reference = at(referencePlace_) - ground;
+        library_.setSupply(avr_, supply, reference > 0.5 ? reference : supply);
+        if (!isOn_) {
+            isOn_ = true;
+            isEnded_ = false;
+            library_.reset(avr_);
+        }
+        for (const auto& pin : pins_) {
+            const double volts = at(pin.place) - ground;
+            if (pin.bit >= 0) {
+                library_.setPin(avr_, pin.port, pin.bit, volts);
+            }
+            if (pin.channel >= 0) {
+                library_.setAnalog(avr_, pin.channel, volts);
+            }
+        }
+        if (!isEnded_ && !library_.run(avr_, to - from)) {
+            isEnded_ = true;
+            notes_.push_back("The program of " + reference_ + " ended after " + std::to_string(to * 1000.0) + " ms.");
+        }
+        constexpr double kStrong = 1.0 / 25.0; // A pin that is switched on has about 25 Ohm.
+        constexpr double kWeak = 1.0 / 35000.0;
+        for (auto& pin : pins_) {
+            if (pin.bit >= 0) {
+                const int state = library_.pin(avr_, pin.port, pin.bit);
+                pin.highConducts = state == SPARK3D_AVR_HIGH ? kStrong : state == SPARK3D_AVR_PULLED_UP ? kWeak : 0.0;
+                pin.lowConducts = state == SPARK3D_AVR_LOW ? kStrong : 0.0;
+            }
+        }
+        char text[256];
+        while (const std::size_t length = library_.serial(avr_, text, sizeof(text))) {
+            constexpr std::size_t kMostText = 1 << 20;
+            if (serial_.size() < kMostText) {
+                serial_.append(text, length);
+            }
+        }
+    }
+
+    [[nodiscard]] const std::string& Reference() const { return reference_; }
+    [[nodiscard]] const std::string& Serial() const { return serial_; }
+    [[nodiscard]] const std::vector<std::string>& Notes() const { return notes_; }
+
+private:
+    struct Pin {
+        char port;
+        int bit;
+        int channel;
+        std::string node;
+        std::string high;
+        std::string low;
+        int place = 0;
+        double highConducts = 0.0; // In siemens
+        double lowConducts = 0.0;
+    };
+
+    const AvrLibrary& library_;
+    std::string reference_;
+    std::string supply_;
+    std::string ground_;
+    std::string analogReference_;
+    std::vector<Pin> pins_;
+    spark3d_avr* avr_ = nullptr;
+    int count_ = 0;
+    int supplyPlace_ = 0;
+    int groundPlace_ = 0;
+    int referencePlace_ = 0;
+    bool isOn_ = false;
+    bool isEnded_ = false;
+    std::string serial_;
+    std::vector<std::string> notes_;
+};
+
+std::vector<std::unique_ptr<Controller>> controllers;
+double acceptedTime = 0.0;
+
+int OnSource(double* value, double, char* name, int, void*) {
+    *value = 0.0;
+    for (const auto& controller : controllers) {
+        if (controller->Source(name, *value)) {
+            break;
+        }
+    }
+    return 0;
+}
+
+int timePlace = 0;
+
+int OnStart(pvecinfoall all, int, void*) {
+    std::vector<std::string> names;
+    for (int i = 0; i < all->veccount; ++i) {
+        names.emplace_back(all->vecs[i]->vecname);
+    }
+    timePlace = static_cast<int>(std::ranges::find(names, "time") - names.begin());
+    for (const auto& controller : controllers) {
+        controller->FindNodes(names);
+    }
+    return 0;
+}
+
+int OnStep(pvecvaluesall all, int, int, void*) {
+    if (controllers.empty() || timePlace >= all->veccount) {
+        return 0;
+    }
+    static std::vector<double> values;
+    values.resize(static_cast<std::size_t>(all->veccount));
+    for (int i = 0; i < all->veccount; ++i) {
+        values[static_cast<std::size_t>(i)] = all->vecsa[i]->creal;
+    }
+    const double time = values[static_cast<std::size_t>(timePlace)];
+    if (time > acceptedTime) {
+        for (const auto& controller : controllers) {
+            controller->Advance(acceptedTime, time, values);
+        }
+        acceptedTime = time;
+    }
+    return 0;
+}
+
 int OnExit(int, NG_BOOL, NG_BOOL, int, void*) {
     std::exit(WriteError(firstError.empty() ? "The simulator stopped" : firstError));
 }
 
 int Simulate(const std::filesystem::path& job) {
     std::ifstream in(job, std::ios::binary);
-    auto lines = nlohmann::json::parse(in).at("netlist").get<std::vector<std::string>>();
+    const auto content = nlohmann::json::parse(in);
+    auto lines = content.at("netlist").get<std::vector<std::string>>();
+    AvrLibrary library;
+    if (!content.at("controllers").empty() && !library.Load()) {
+        return WriteError("The part that runs programs of microcontrollers is missing");
+    }
+    for (const auto& controller : content.at("controllers")) {
+        controllers.push_back(std::make_unique<Controller>(library, controller));
+    }
+    // They use the library, so they go first.
+    struct Clear {
+        ~Clear() { controllers.clear(); }
+    } clear;
     std::vector<char*> circuit;
     for (auto& line : lines) {
         circuit.push_back(line.data());
     }
     circuit.push_back(nullptr);
 
-    ngSpice_Init(OnText, nullptr, OnExit, nullptr, nullptr, nullptr, nullptr);
+    ngSpice_Init(OnText, nullptr, OnExit, OnStep, OnStart, nullptr, nullptr);
+    ngSpice_Init_Sync(OnSource, nullptr, nullptr, nullptr, nullptr);
     std::string run = "run";
     if (ngSpice_Circ(circuit.data()) != 0 || ngSpice_Command(run.data()) != 0) {
         return WriteError(firstError.empty() ? "The simulator did not accept the circuit" : firstError);
@@ -79,7 +279,17 @@ int Simulate(const std::filesystem::path& job) {
         return WriteError(firstError.empty() ? "There is no result" : firstError);
     }
     std::ofstream out(resultFile, std::ios::binary);
-    out << nlohmann::json{{"points", points}, {"names", names}}.dump() << '\n';
+    nlohmann::json header{{"points", points}, {"names", names}, {"serial", nlohmann::json::object()}, {"notes", nlohmann::json::array()}};
+    for (const auto& controller : controllers) {
+        if (!controller->Serial().empty()) {
+            header["serial"][controller->Reference()] = controller->Serial();
+        }
+        for (const auto& note : controller->Notes()) {
+            header["notes"].push_back(note);
+        }
+    }
+    // A program can send any byte, also ones that are no text.
+    out << header.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << '\n';
     for (const double* signal : values) {
         out.write(reinterpret_cast<const char*>(signal), static_cast<std::streamsize>(points) * static_cast<std::streamsize>(sizeof(double)));
     }

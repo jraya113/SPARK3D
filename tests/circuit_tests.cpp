@@ -1,3 +1,5 @@
+#include "device_program.hpp"
+
 #include "spark3d/electronics/circuit.hpp"
 
 #include <gtest/gtest.h>
@@ -97,6 +99,66 @@ TEST(CircuitTest, ComponentsWithoutAModelAreNamed) {
     }
     EXPECT_EQ(names, (std::vector<std::string>{"R1", "C1", "U1", "SW1", "R2", "Q1"}));
     ASSERT_EQ(circuit.value.assumptions.size(), 1u); // The color of the LED
+}
+
+TEST(FirmwareTest, HexFileIsReadAndDamageIsNoticed) {
+    const auto program = ReadIntelHex(kDeviceProgram);
+    ASSERT_TRUE(program) << program.error;
+    EXPECT_EQ(program.value.size(), 462u);
+
+    // Two records, the second one 64 KB further on, with the line ends of Windows.
+    const auto far = ReadIntelHex(":020000000102FB\r\n:020000040001F9\r\n:0100000003FC\r\n:00000001FF\r\n");
+    ASSERT_TRUE(far) << far.error;
+    ASSERT_EQ(far.value.size(), 65537u);
+    EXPECT_EQ(far.value[1], 2);
+    EXPECT_EQ(far.value[2], 0xFF);
+    EXPECT_EQ(far.value[65536], 3);
+
+    std::string changed = kDeviceProgram;
+    changed[12] = changed[12] == '0' ? '1' : '0';
+    EXPECT_FALSE(ReadIntelHex(changed));
+    EXPECT_FALSE(ReadIntelHex(std::string(kDeviceProgram).substr(0, 200)));
+    for (const char* text : {"", "hello", ":", ":00000001FF", ":020000000102FB\n", ":02000000010G5B\n:00000001FF"}) {
+        EXPECT_FALSE(ReadIntelHex(text)) << text;
+    }
+}
+
+Component Chip(std::vector<std::vector<std::string>> pins) {
+    pins.push_back({"7", "VCC", "VCC"});
+    pins.push_back({"8", "GND", "GND"});
+    return Part("U1", "ATmega328P-PU", std::move(pins));
+}
+
+TEST(FirmwareTest, ChipsAndTheirClockAreFound) {
+    const auto device = Board({Chip({{"9", "XTAL1/PB6", "X1"}, {"10", "XTAL2/PB7", "X2"}}), Two("Y1", "12 MHz", "X1", "X2"),
+                               Part("U2", "ATtiny85-20PU", {{"4", "GND", "GND"}}), Part("U3", "ESP32", {}), Two("Y2", "20MHz", "A", "B")});
+    const auto chips = FindProgrammable(device);
+    ASSERT_EQ(chips.size(), 2u);
+    EXPECT_EQ(chips[0].reference, "U1");
+    EXPECT_EQ(chips[0].chip, "atmega328p");
+    EXPECT_DOUBLE_EQ(chips[0].hertz, 12e6);
+    EXPECT_EQ(chips[1].chip, "attiny85");
+    EXPECT_DOUBLE_EQ(chips[1].hertz, 8e6);
+}
+
+TEST(FirmwareTest, ProgramIsKeptInTheSetup) {
+    const CircuitSetup setup{"GND", {{"VCC", 5.0}}, 0.01, {{"U1", "blink.hex", kDeviceProgram, 16e6}}};
+    const auto back = ParseCircuitSetup(Serialize(setup));
+    ASSERT_TRUE(back) << back.error;
+    ASSERT_EQ(back.value.firmware.size(), 1u);
+    EXPECT_EQ(back.value.firmware[0].name, "blink.hex");
+    EXPECT_EQ(back.value.firmware[0].hex, kDeviceProgram);
+    EXPECT_DOUBLE_EQ(back.value.firmware[0].hertz, 16e6);
+}
+
+TEST(FirmwareTest, ChipWithoutProgramIsLeftOutAndBadOnesAreRefused) {
+    const auto device = Board({Chip({}), Two("R1", "1k", "VCC", "GND")});
+    const auto without = BuildCircuit(device, {"GND", {{"VCC", 5.0}}, 0.01});
+    ASSERT_TRUE(without) << without.error;
+    ASSERT_EQ(without.value.leftOut.size(), 1u);
+    EXPECT_NE(without.value.leftOut[0].reason.find("no program"), std::string::npos);
+    EXPECT_FALSE(BuildCircuit(device, {"GND", {{"VCC", 5.0}}, 0.01, {{"U1", "a.hex", "nothing", 16e6}}}));
+    EXPECT_FALSE(BuildCircuit(device, {"GND", {{"VCC", 5.0}}, 0.01, {{"U1", "a.hex", kDeviceProgram, 0.0}}}));
 }
 
 TEST(CircuitTest, MissingProgramIsReported) {
@@ -211,6 +273,78 @@ TEST(CircuitSimulationTest, PartWithoutConnectionDoesNotStopTheSimulation) {
                                  {{"VCC", 5.0}});
     EXPECT_NEAR(Last(result, "GND2"), 5.0, 0.01);
     EXPECT_NEAR(Find(result, "R1").peakCurrent, 0.0, 1e-6);
+}
+
+/// How often a connection changes between low and high.
+int Changes(const CircuitResult& result, const std::string& net) {
+    int count = 0;
+    bool wasHigh = false;
+    for (const double v : result.volts.at(net)) {
+        if (wasHigh ? v < 1.0 : v > 4.0) {
+            wasHigh = !wasHigh;
+            ++count;
+        }
+    }
+    return count;
+}
+
+CircuitResult RunFirmware(std::vector<Component> components, std::vector<Supply> supplies, double seconds) {
+    const auto circuit = BuildCircuit(Board(std::move(components)), {"GND", std::move(supplies), seconds, {{"U1", "test.hex", kDeviceProgram, 16e6}}});
+    EXPECT_TRUE(circuit) << circuit.error;
+    EXPECT_TRUE(circuit.value.leftOut.empty()) << circuit.value.leftOut.front().reason;
+    auto result = RunCircuit(SPARK3D_CIRCUIT_PROGRAM, circuit.value);
+    EXPECT_TRUE(result) << result.error;
+    return std::move(result.value);
+}
+
+TEST(FirmwareSimulationTest, ProgramAndCircuitActOnEachOther) {
+    const auto run = [](const char* button) {
+        return RunFirmware({Chip({{"19", "PB5", "LED"}, {"12", "PD6", "PWM"}, {"23", "PC0", "SENSE"}, {"11", "PD5", "FULL"}, {"4", "PD2", "BUTTON"},
+                                  {"14", "PB0", "OUT"}, {"3", "PD1/TXD", "TX"}}),
+                            Two("R1", "330", "LED", "A"), Part("D1", "RED LED", {{"1", "K", "GND"}, {"2", "A", "A"}}), Two("R2", "1k", "PWM", "SENSE"),
+                            Two("C1", "1uF", "SENSE", "GND"), Two("R3", "10k", "FULL", "GND"), Two("R4", button, "BUTTON", "GND"),
+                            Two("R5", "10k", "OUT", "GND"), Two("R6", "10k", "TX", "GND")},
+                           {{"VCC", 5.0}}, 0.03);
+    };
+    const auto up = run("10M");
+    EXPECT_NEAR(Last(up, "SENSE"), 2.5, 0.1); // The program holds it, through the circuit and back.
+    EXPECT_NEAR(Changes(up, "LED"), 29, 1);   // Every millisecond
+    EXPECT_NEAR(Find(up, "D1").peakCurrent, 3.1 / 355.0, 5e-4);
+    EXPECT_GT(Last(up, "FULL"), 4.9);
+    EXPECT_GT(Last(up, "BUTTON"), 4.5); // Through the resistor in the chip
+    EXPECT_LT(Last(up, "OUT"), 0.1);
+    ASSERT_TRUE(up.serial.contains("U1"));
+    EXPECT_EQ(up.serial.at("U1"), "ready\n");
+    EXPECT_TRUE(up.notes.empty());
+    EXPECT_LE(up.seconds.size(), 20001u);
+
+    const auto pressed = run("10");
+    EXPECT_LT(Last(pressed, "BUTTON"), 0.1);
+    EXPECT_GT(Last(pressed, "OUT"), 4.5);
+}
+
+TEST(FirmwareSimulationTest, OverloadedPinIsFound) {
+    const auto result = RunFirmware({Chip({{"11", "PD5", "FULL"}}), Two("R1", "10", "FULL", "GND")}, {{"VCC", 5.0}}, 0.002);
+    EXPECT_TRUE(std::ranges::any_of(result.parts, [](const PartResult& p) { return p.reference == "U1" && p.overLimit; }));
+}
+
+TEST(FirmwareSimulationTest, ChipWithoutPowerDoesNothing) {
+    const auto result = RunFirmware({Chip({{"11", "PD5", "FULL"}}), Two("R1", "10k", "FULL", "GND")}, {{"VCC", 1.5}}, 0.002);
+    EXPECT_NEAR(Last(result, "FULL"), 0.0, 0.01);
+    EXPECT_TRUE(result.serial.empty());
+}
+
+TEST(FirmwareSimulationTest, ArduinoBoardIsSuppliedThroughItsRegulator) {
+    auto board = Part("U1", "Arduino_UNO_R3", {{"1", "NC", ""}, {"2", "IOREF", ""}, {"3", "~{RESET}", ""}, {"4", "3V3", "LOW"}, {"5", "+5V", "+5V"},
+                                              {"6", "GND", "GND"}, {"8", "VIN", "VIN"}, {"9", "A0", "SENSE"}, {"21", "D6", "PWM"}, {"20", "D5", ""},
+                                              {"28", "D13", "LED"}, {"17", "D2", ""}});
+    const auto result = RunFirmware({board, Two("R1", "1k", "LED", "GND"), Two("R2", "1k", "PWM", "SENSE"), Two("C1", "1uF", "SENSE", "GND"),
+                                     Two("R3", "1k", "+5V", "GND"), Two("R4", "1k", "LOW", "GND")},
+                                    {{"VIN", 9.0}}, 0.03);
+    EXPECT_NEAR(Last(result, "+5V"), 5.0, 0.05);
+    EXPECT_NEAR(Last(result, "LOW"), 3.3, 0.05);
+    EXPECT_NEAR(Last(result, "SENSE"), 2.5, 0.1);
+    EXPECT_NEAR(Changes(result, "LED"), 29, 1);
 }
 
 TEST(CircuitSimulationTest, ErrorOfTheSimulatorIsReported) {

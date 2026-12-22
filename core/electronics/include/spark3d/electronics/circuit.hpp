@@ -18,12 +18,33 @@ struct Supply {
     double volts = 0.0;
 };
 
+/// The program of a microcontroller on the board. Its whole text is kept, so a document does not
+/// depend on a file on one computer.
+struct Firmware {
+    std::string reference; // The component that runs it, such as "U1"
+    std::string name;      // Of the file it came from, without the folder
+    std::string hex;       // In the Intel HEX format, which Arduino and other compilers write
+    double hertz = 0.0;    // Clock of the chip
+};
+
 /// How a device is connected and for how long it is simulated.
 struct CircuitSetup {
     std::string ground; // The connection that all voltages are measured from
     std::vector<Supply> supplies;
     double seconds = 0.01;
+    std::vector<Firmware> firmware{};
 };
+
+/// A component that can run a program in the simulation.
+struct Programmable {
+    std::string reference;
+    std::string chip;   // Such as "atmega328p"
+    double hertz = 0.0; // From the crystal on the board, or the usual clock
+};
+[[nodiscard]] std::vector<Programmable> FindProgrammable(const Device& device);
+
+/// The bytes of a program in the Intel HEX format, from address 0. Gaps are filled with 0xFF.
+[[nodiscard]] kernel::Result<std::vector<unsigned char>> ReadIntelHex(std::string_view text);
 
 /// Proposes the ground and the supplies from the names of the connections, such as GND and +5V.
 /// Connections that a voltage regulator on the board feeds are left alone.
@@ -52,6 +73,27 @@ struct CircuitPart {
     double limit = 0.0; // What the part can stand, in W, A or V
 };
 
+/// A microcontroller in the circuit, whose program runs beside the circuit simulator.
+struct Controller {
+    struct Pin {
+        char port = 'A';
+        int bit = -1;     // -1: an input for analog values only
+        int channel = -1; // Of the analog converter, or -1
+        std::string node;
+        std::string high; // Sources that hold how well the pin conducts to the supply and to ground
+        std::string low;
+    };
+
+    std::string reference;
+    std::string chip;
+    double hertz = 0.0;
+    std::vector<unsigned char> program;
+    std::string supply; // Nodes
+    std::string ground;
+    std::string analogReference; // Or nothing
+    std::vector<Pin> pins;
+};
+
 struct LeftOut {
     std::string reference;
     std::string reason;
@@ -62,6 +104,7 @@ struct Circuit {
     std::vector<std::string> netlist;
     std::map<std::string, std::string> nodeOfNet;
     std::vector<CircuitPart> parts;
+    std::vector<Controller> controllers;
     std::vector<LeftOut> leftOut;         // Components that take no part in the simulation
     std::vector<std::string> assumptions; // What the board does not say
 };
@@ -85,6 +128,8 @@ struct CircuitResult {
     std::vector<double> seconds;
     std::map<std::string, std::vector<double>> volts; // By connection
     std::vector<PartResult> parts;
+    std::map<std::string, std::string> serial; // What each program sent through its serial port
+    std::vector<std::string> notes;            // Such as a program that has ended
 };
 
 /// Runs a circuit in SPARK3D's own simulation program, a separate process that contains ngspice.

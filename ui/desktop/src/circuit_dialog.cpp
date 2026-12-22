@@ -5,12 +5,17 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFontDatabase>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QListWidget>
 #include <QLocale>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -91,6 +96,8 @@ CircuitDialog::CircuitDialog(
     connect(add, &QPushButton::clicked, this, [this]() { AddSupply(QString(), 5.0); });
     connect(remove, &QPushButton::clicked, this, [this]() { supplies_->removeRow(supplies_->currentRow() < 0 ? supplies_->rowCount() - 1 : supplies_->currentRow()); });
 
+    AddPrograms(form, setup);
+
     milliseconds_ = new QDoubleSpinBox(left);
     milliseconds_->setObjectName(QStringLiteral("circuitTime"));
     milliseconds_->setRange(0.001, 1e6);
@@ -128,9 +135,17 @@ CircuitDialog::CircuitDialog(
     notes_ = new QTextBrowser(pages_);
     notes_->setObjectName(QStringLiteral("circuitNotes"));
     pages_->addTab(notes_, tr("What is simulated"));
+    if (programs_) {
+        serial_ = new QPlainTextEdit(pages_);
+        serial_->setObjectName(QStringLiteral("circuitSerial"));
+        serial_->setReadOnly(true);
+        serial_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        serial_->setPlaceholderText(tr("Text that a program sends over its serial port appears here."));
+        pages_->addTab(serial_, tr("Serial output"));
+    }
 
     auto* halves = new QHBoxLayout;
-    left->setFixedWidth(270);
+    left->setFixedWidth(programs_ ? 360 : 270); // Room for the names of the files
     halves->addWidget(left);
     halves->addWidget(pages_, 1);
     auto* layout = new QVBoxLayout(this);
@@ -161,6 +176,80 @@ QComboBox* CircuitDialog::MakeNetList(const QString& chosen) {
     return list;
 }
 
+void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSetup& setup) {
+    const auto chips = electronics::FindProgrammable(device_);
+    if (chips.empty()) {
+        return;
+    }
+    programs_ = new QTableWidget(static_cast<int>(chips.size()), 3, form->parentWidget());
+    programs_->setObjectName(QStringLiteral("circuitPrograms"));
+    programs_->setHorizontalHeaderLabels({tr("Chip"), tr("Program"), tr("Clock")});
+    programs_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    programs_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    programs_->verticalHeader()->hide();
+    programs_->setSelectionMode(QAbstractItemView::NoSelection);
+    programs_->setMaximumHeight(130);
+    for (int row = 0; row < programs_->rowCount(); ++row) {
+        const auto& chip = chips[static_cast<std::size_t>(row)];
+        const auto saved = std::ranges::find(setup.firmware, chip.reference, &electronics::Firmware::reference);
+        firmware_.push_back(saved != setup.firmware.end() ? *saved : electronics::Firmware{chip.reference, {}, {}, chip.hertz});
+        auto* name = new QTableWidgetItem(Text(chip.reference));
+        name->setFlags(Qt::ItemIsEnabled);
+        name->setToolTip(Text(chip.chip));
+        programs_->setItem(row, 0, name);
+        auto* choose = new QPushButton(programs_);
+        choose->setObjectName(QStringLiteral("chooseProgram"));
+        choose->setAutoDefault(false);
+        programs_->setCellWidget(row, 1, choose);
+        connect(choose, &QPushButton::clicked, this, [this, reference = Text(chip.reference)]() {
+            const auto file = QFileDialog::getOpenFileName(this, tr("Choose the Program of %1").arg(reference), QString(), tr("Programs (*.hex *.ihx)"));
+            if (!file.isEmpty()) {
+                LoadProgram(reference, file);
+            }
+        });
+        auto* clock = new QDoubleSpinBox(programs_);
+        clock->setRange(0.01, 40.0);
+        clock->setDecimals(3);
+        clock->setStepType(QAbstractSpinBox::AdaptiveDecimalStepType);
+        clock->setSuffix(tr(" MHz"));
+        clock->setValue(firmware_.back().hertz / 1e6);
+        programs_->setCellWidget(row, 2, clock);
+    }
+    form->addRow(tr("Programs of microcontrollers:"), programs_);
+    ShowPrograms();
+}
+
+void CircuitDialog::ShowPrograms() {
+    for (int row = 0; row < programs_->rowCount(); ++row) {
+        const auto& firmware = firmware_[static_cast<std::size_t>(row)];
+        auto* choose = qobject_cast<QPushButton*>(programs_->cellWidget(row, 1));
+        choose->setText(firmware.hex.empty() ? tr("Choose…") : Text(firmware.name));
+        choose->setToolTip((firmware.hex.empty() ? QString() : Text(firmware.name) + QLatin1Char('\n')) +
+                           tr("Choose the compiled program, a .hex file. The Arduino IDE makes one with Sketch > Export Compiled Binary."));
+    }
+}
+
+bool CircuitDialog::LoadProgram(const QString& component, const QString& file) {
+    const auto firmware = std::ranges::find(firmware_, component.toStdString(), &electronics::Firmware::reference);
+    QFile in(file);
+    if (firmware == firmware_.end() || !in.open(QIODevice::ReadOnly)) {
+        message_->setText(tr("The file could not be opened."));
+        return false;
+    }
+    constexpr qint64 kMostText = 2 * 1024 * 1024; // The largest chip needs about 0.7 MB.
+    const auto text = in.read(kMostText).toStdString();
+    if (const auto program = electronics::ReadIntelHex(text); !program) {
+        message_->setText(Text(program.error) + QLatin1Char('.'));
+        return false;
+    }
+    firmware->hex = text;
+    // Only the name. The folder could hold the name of a person.
+    firmware->name = QFileInfo(file).fileName().toStdString();
+    ShowPrograms();
+    message_->clear();
+    return true;
+}
+
 void CircuitDialog::AddSupply(const QString& net, double volts) {
     const int row = supplies_->rowCount();
     supplies_->insertRow(row);
@@ -181,6 +270,12 @@ electronics::CircuitSetup CircuitDialog::Setup() const {
         const auto net = qobject_cast<QComboBox*>(supplies_->cellWidget(row, 0))->currentText();
         if (!net.isEmpty()) {
             out.supplies.push_back({net.toStdString(), qobject_cast<QDoubleSpinBox*>(supplies_->cellWidget(row, 1))->value()});
+        }
+    }
+    for (std::size_t i = 0; i < firmware_.size(); ++i) {
+        if (!firmware_[i].hex.empty()) {
+            out.firmware.push_back(firmware_[i]);
+            out.firmware.back().hertz = qobject_cast<QDoubleSpinBox*>(programs_->cellWidget(static_cast<int>(i), 2))->value() * 1e6;
         }
     }
     return out;
@@ -285,6 +380,19 @@ void CircuitDialog::ShowResult() {
     }
     pages_->setTabText(1, over > 0 ? tr("Components (%1 over limit)").arg(over) : tr("Components"));
     message_->setText(over > 0 ? tr("Done. %n component(s) get more than their limit.", nullptr, over) : tr("Done. No simulated component is over its limit."));
+    for (const auto& note : result_.notes) {
+        message_->setText(message_->text() + QLatin1Char(' ') + Text(note));
+    }
+    if (serial_) {
+        QString text;
+        for (const auto& [reference, sent] : result_.serial) {
+            if (firmware_.size() > 1) {
+                text += Text(reference) + QStringLiteral(":\n");
+            }
+            text += Text(sent) + QLatin1Char('\n');
+        }
+        serial_->setPlainText(text);
+    }
 }
 
 void CircuitDialog::ShowGraph() {

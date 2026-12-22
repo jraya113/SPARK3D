@@ -1,12 +1,15 @@
 #include "desktop_test_fixture.hpp"
+#include "device_program.hpp"
 #include "kicad_test_board.hpp"
 
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/electronics/kicad.hpp"
 
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QListWidget>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -124,6 +127,70 @@ TEST_F(DesktopElectronicsTest, CircuitIsSimulatedAndItsSetupIsSaved) {
     ASSERT_TRUE(workspace.OpenFile(path)) << Error();
     ClickAndUse(QStringLiteral("simulateCircuitButton"), [](QDialog& dialog) {
         EXPECT_EQ(dialog.findChild<QTableWidget*>(QStringLiteral("circuitSupplies"))->rowCount(), 1);
+        dialog.reject();
+    });
+    EXPECT_FALSE(workspace.IsModified());
+}
+
+TEST_F(DesktopElectronicsTest, ProgramOfAMicrocontrollerRunsAndIsSaved) {
+    workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    spark3d::electronics::Device device;
+    device.name = "Controller";
+    const auto part = [&device](std::string reference, std::string value, std::vector<spark3d::electronics::Pin> pins) {
+        auto& component = device.components.emplace_back();
+        component.reference = std::move(reference);
+        component.value = std::move(value);
+        component.pins = std::move(pins);
+    };
+    part("U1", "ATmega328P-PU", {{"7", "VCC", "VCC", {}}, {"8", "GND", "GND", {}}, {"19", "PB5", "LED", {}}});
+    part("R1", "1k", {{"1", "", "LED", {}}, {"2", "", "GND", {}}});
+    const QString path = DeviceFile(Serialize(device));
+
+    const auto write = [this](const char* name, const QByteArray& text) {
+        const QString file = folder.filePath(QString::fromLatin1(name));
+        QFile out(file);
+        EXPECT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(text);
+        return file;
+    };
+    const QString wrong = write("notes.hex", "This is no program");
+    // Sends "ready" and switches PB5 every millisecond. See data/device_program.c.
+    const QString program = write("device_program.hex", kDeviceProgram);
+
+    ASSERT_TRUE(workspace.OpenFile(path)) << Error();
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [&](QDialog& dialog) {
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("circuitMessage"));
+        auto* programs = dialog.findChild<QTableWidget*>(QStringLiteral("circuitPrograms"));
+        ASSERT_NE(programs, nullptr);
+        ASSERT_EQ(programs->rowCount(), 1);
+        const auto load = [&dialog](const QString& file) {
+            bool done = false;
+            QMetaObject::invokeMethod(&dialog, "LoadProgram", Q_RETURN_ARG(bool, done), Q_ARG(QString, QStringLiteral("U1")), Q_ARG(QString, file));
+            return done;
+        };
+        EXPECT_FALSE(load(wrong));
+        EXPECT_TRUE(message->text().contains(QStringLiteral(".hex"))) << message->text().toStdString();
+        EXPECT_TRUE(load(program));
+        EXPECT_EQ(qobject_cast<QPushButton*>(programs->cellWidget(0, 1))->text(), QStringLiteral("device_program.hex"));
+        qobject_cast<QDoubleSpinBox*>(programs->cellWidget(0, 2))->setValue(16.0);
+
+        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+        start->click();
+        QElapsedTimer waited;
+        for (waited.start(); !start->isEnabled() && waited.elapsed() < 30000;) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        EXPECT_TRUE(message->text().startsWith(QStringLiteral("Done"))) << message->text().toStdString();
+        EXPECT_TRUE(dialog.findChild<QPlainTextEdit*>(QStringLiteral("circuitSerial"))->toPlainText().startsWith(QStringLiteral("ready")));
+        dialog.reject();
+    });
+    Run("file.save");
+    Run("file.new");
+    ASSERT_TRUE(workspace.OpenFile(path)) << Error();
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [](QDialog& dialog) {
+        auto* programs = dialog.findChild<QTableWidget*>(QStringLiteral("circuitPrograms"));
+        EXPECT_EQ(qobject_cast<QPushButton*>(programs->cellWidget(0, 1))->text(), QStringLiteral("device_program.hex"));
+        EXPECT_DOUBLE_EQ(qobject_cast<QDoubleSpinBox*>(programs->cellWidget(0, 2))->value(), 16.0);
         dialog.reject();
     });
     EXPECT_FALSE(workspace.IsModified());

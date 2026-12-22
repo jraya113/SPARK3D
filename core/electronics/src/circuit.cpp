@@ -1,6 +1,7 @@
 #include "spark3d/electronics/circuit.hpp"
 
 #include "component_models.hpp"
+#include "controllers.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -128,7 +129,12 @@ std::string Serialize(const CircuitSetup& setup) {
     for (const auto& supply : setup.supplies) {
         supplies.push_back({{"net", supply.net}, {"volts", supply.volts}});
     }
-    return nlohmann::json{{"version", 1}, {"ground", setup.ground}, {"seconds", setup.seconds}, {"supplies", supplies}}.dump();
+    nlohmann::json programs = nlohmann::json::array();
+    for (const auto& f : setup.firmware) {
+        programs.push_back({{"component", f.reference}, {"name", f.name}, {"hertz", f.hertz}, {"hex", f.hex}});
+    }
+    return nlohmann::json{{"version", 1}, {"ground", setup.ground}, {"seconds", setup.seconds}, {"supplies", supplies}, {"programs", programs}}
+        .dump();
 }
 
 kernel::Result<CircuitSetup> ParseCircuitSetup(std::string_view text) {
@@ -143,6 +149,10 @@ kernel::Result<CircuitSetup> ParseCircuitSetup(std::string_view text) {
         out.seconds = j.at("seconds").get<double>();
         for (const auto& item : j.at("supplies")) {
             out.supplies.push_back({item.at("net").get<std::string>(), item.at("volts").get<double>()});
+        }
+        for (const auto& item : j.value("programs", nlohmann::json::array())) {
+            out.firmware.push_back({item.at("component").get<std::string>(), item.at("name").get<std::string>(),
+                                    item.at("hex").get<std::string>(), item.at("hertz").get<double>()});
         }
         return Res::Success(std::move(out));
     } catch (const nlohmann::json::exception&) {
@@ -188,9 +198,34 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
         // A pin that is connected to nothing still needs a node of its own.
         return it != out.nodeOfNet.end() ? it->second : "free" + std::to_string(++free);
     };
+    std::map<std::string, int> pinCount;
+    for (const auto& component : device.components) {
+        for (const auto& pin : component.pins) {
+            ++pinCount[pin.net];
+        }
+    }
     int id = 0;
     for (const auto& component : device.components) {
-        if (component.isConnector || HasNoFunction(component)) {
+        if (HasNoFunction(component)) {
+            continue;
+        }
+        if (ChipOf(component)) { // Before connectors: an Arduino on a board can be drawn as one.
+            const auto firmware = std::ranges::find(setup.firmware, component.reference, &Firmware::reference);
+            if (firmware == setup.firmware.end() || firmware->hex.empty()) {
+                out.leftOut.push_back({component.reference, "It has no program yet. Choose one to simulate it"});
+                continue;
+            }
+            auto program = ReadIntelHex(firmware->hex);
+            if (!program) {
+                return Res::Failure(component.reference + ": " + program.error);
+            }
+            if (!(firmware->hertz >= 1e4) || firmware->hertz > 4e7) {
+                return Res::Failure("The clock of " + component.reference + " must be between 0.01 and 40 MHz");
+            }
+            AddController(out, component, *firmware, std::move(program.value), ++id, pinCount, node);
+            continue;
+        }
+        if (component.isConnector) {
             continue;
         }
         auto model = ModelComponent(component, std::to_string(++id), node);
@@ -231,7 +266,10 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
         }
     }
     out.netlist.push_back(".save " + Join(saved, " "));
-    out.netlist.push_back(".tran " + rise + " " + SpiceNumber(setup.seconds) + " 0 " + rise);
+    // Beside a program, short steps follow its pins closely. Long times get longer steps, so the
+    // number of steps and the memory for them stay limited.
+    const double step = out.controllers.empty() ? setup.seconds / 1000.0 : std::max(1e-6, setup.seconds / 200000.0);
+    out.netlist.push_back(".tran " + rise + " " + SpiceNumber(setup.seconds) + " 0 " + SpiceNumber(std::min(step, setup.seconds / 1000.0)));
     out.netlist.emplace_back(".end");
     return Res::Success(std::move(out));
 }

@@ -4,6 +4,7 @@ add_library(spark3d_electronics STATIC
     src/circuit.cpp
     src/circuit_run.cpp
     src/component_models.cpp
+    src/controllers.cpp
     src/device.cpp
     src/kicad_board.cpp
     src/kicad_cli.cpp
@@ -50,6 +51,9 @@ if(SPARK3D_NGSPICE_INCLUDE_DIR AND SPARK3D_NGSPICE_LIBRARY)
             "${SPARK3D_NGSPICE_LIBRARY}"
     )
     target_compile_features(spark3d_circuit_program PRIVATE cxx_std_20)
+    target_include_directories(spark3d_circuit_program PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/avr")
+    target_link_libraries(spark3d_circuit_program PRIVATE ${CMAKE_DL_LIBS})
+    include(AvrLibrary.cmake)
 elseif(SPARK3D_REQUIRE_DEPS AND NOT ANDROID)
     message(FATAL_ERROR "ngspice was not found (SPARK3D_REQUIRE_DEPS)")
 else()

@@ -6,11 +6,14 @@
 
 #include <filesystem>
 #include <future>
+#include <vector>
 
 class QComboBox;
 class QDoubleSpinBox;
+class QFormLayout;
 class QLabel;
 class QListWidget;
+class QPlainTextEdit;
 class QPushButton;
 class QTableWidget;
 class QTabWidget;
@@ -33,6 +36,9 @@ public:
     /// The setup as it is in the window now.
     [[nodiscard]] electronics::CircuitSetup Setup() const;
 
+    /// Gives a microcontroller the program in a .hex file. Says why when it can't.
+    Q_INVOKABLE bool LoadProgram(const QString& component, const QString& file);
+
 public slots:
     /// Closing waits until a running simulation has ended.
     void reject() override;
@@ -43,6 +49,8 @@ private:
         kernel::Result<electronics::CircuitResult> result;
     };
 
+    void AddPrograms(QFormLayout* form, const electronics::CircuitSetup& setup);
+    void ShowPrograms();
     void AddSupply(const QString& net, double volts);
     [[nodiscard]] QComboBox* MakeNetList(const QString& chosen);
     void Start();
@@ -56,6 +64,8 @@ private:
     QStringList nets_; // Without the pins that are connected to nothing
     QComboBox* ground_;
     QTableWidget* supplies_;
+    QTableWidget* programs_ = nullptr; // Only when the device has a microcontroller
+    std::vector<electronics::Firmware> firmware_; // One for each row, with an empty program until one is chosen
     QDoubleSpinBox* milliseconds_;
     QPushButton* start_;
     QLabel* message_;
@@ -64,6 +74,7 @@ private:
     CircuitGraph* graph_;
     QTreeWidget* parts_;
     QTextBrowser* notes_;
+    QPlainTextEdit* serial_ = nullptr;
     QTimer* poll_;
     std::future<Run> running_;
     electronics::CircuitResult result_;

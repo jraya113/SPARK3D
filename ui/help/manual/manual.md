@@ -930,7 +930,16 @@ Applies voltages to the board and calculates the voltage of every connection ove
 
 These components are simulated: resistors, capacitors, inductors, diodes, LEDs, Zener diodes, common transistors, linear voltage regulators, common operational amplifiers, potentiometers, batteries and fuses. **What is simulated** names the components that are left out, such as chips without a model, and what SPARK3D had to assume. The models are typical for their kind and not the data of a manufacturer, so check important values against the data sheet.
 
-The ground, the voltages and the time are saved in the document.
+**Programs of microcontrollers:** a board with an AVR microcontroller, such as an ATmega328P or ATtiny85, or with an Arduino Uno, Nano, Mini or Mega can run its real program in the simulation:
+
+1. Make the compiled program, a `.hex` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name.
+2. Click **Choose…** beside the chip and choose the file.
+3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
+4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
+
+The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as displays, sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
+
+The ground, the voltages, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
 
 ## Drawing tab {#drawings}
 
