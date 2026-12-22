@@ -14,11 +14,13 @@ using namespace spark3d::drawing;
 
 namespace {
 
-/// A file in the folder for temporary files, which goes away with the test.
+/// A file in the folder for temporary files, which goes away with the test. Its name holds the name of
+/// the test, because tests can run at the same time.
 class TemporaryFile {
 public:
     explicit TemporaryFile(const std::string& name)
-        : path(std::filesystem::temp_directory_path() / ("spark3d_" + name)) {}
+        : path(std::filesystem::temp_directory_path() /
+               (std::string("spark3d_") + ::testing::UnitTest::GetInstance()->current_test_info()->name() + "_" + name)) {}
     ~TemporaryFile() {
         std::error_code ignored;
         std::filesystem::remove(path, ignored);

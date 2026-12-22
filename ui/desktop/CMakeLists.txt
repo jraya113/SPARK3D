@@ -31,6 +31,7 @@ add_library(spark3d_ui_desktop STATIC
     src/picked_file.cpp
     src/picked_file.hpp
     src/ribbon_assemble_tab.cpp
+    src/rules_window.cpp
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp
     src/ribbon_drawing_tab.cpp
@@ -51,6 +52,9 @@ add_library(spark3d_ui_desktop STATIC
     src/value_box.hpp
     src/view_cube_widget.cpp
     src/workspace_host.cpp
+    src/code_editor.cpp
+    src/code_editor.hpp
+    src/configuration_window.cpp
     src/desktop_workspace.cpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)

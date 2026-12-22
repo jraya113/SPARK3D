@@ -19,7 +19,7 @@ namespace {
 
 // A list of parameters is far smaller. The limits keep a wrong file from taking minutes.
 constexpr std::uint32_t kMostRows = 5000;
-constexpr std::uint16_t kMostColumns = 50;
+constexpr std::uint16_t kMostColumns = 200;
 
 /// OpenXLSX takes UTF-8 names on every system.
 std::string Utf8Name(const std::filesystem::path& file) {
@@ -53,7 +53,7 @@ bool HasNoResult(const OpenXLSX::XLCell& cell) {
 
 } // namespace
 
-kernel::Result<SheetCells> ReadExcel(const std::filesystem::path& file) {
+kernel::Result<SheetCells> ReadExcel(const std::filesystem::path& file, std::string_view preferredSheet) {
     using Out = kernel::Result<SheetCells>;
     try {
         OpenXLSX::XLDocument book;
@@ -63,7 +63,7 @@ kernel::Result<SheetCells> ReadExcel(const std::filesystem::path& file) {
             return Out::Failure("The file has no sheet with cells");
         }
         const auto named = std::find_if(names.begin(), names.end(),
-                                        [](const std::string& name) { return ToLower(name) == "parameters"; });
+                                        [&](const std::string& name) { return ToLower(name) == ToLower(std::string(preferredSheet)); });
         const auto sheet = book.workbook().worksheet(named == names.end() ? names.front() : *named);
         SheetCells cells;
         const auto rows = std::min(sheet.rowCount(), kMostRows);
@@ -92,7 +92,8 @@ kernel::Result<SheetCells> ReadExcel(const std::filesystem::path& file) {
                 case OpenXLSX::XLValueType::Error:
                     return Out::Failure(where + "a formula of the spreadsheet has an error");
                 case OpenXLSX::XLValueType::Boolean:
-                    return Out::Failure(where + "TRUE and FALSE cannot be used as a value");
+                    texts.emplace_back(value.get<bool>() ? "TRUE" : "FALSE");
+                    break;
                 case OpenXLSX::XLValueType::Empty:
                     texts.emplace_back();
                     break;
@@ -105,7 +106,8 @@ kernel::Result<SheetCells> ReadExcel(const std::filesystem::path& file) {
     }
 }
 
-kernel::Result<bool> WriteExcel(const std::vector<std::vector<ExcelCell>>& rows, const std::filesystem::path& file) {
+kernel::Result<bool> WriteExcel(const std::vector<std::vector<ExcelCell>>& rows, const std::filesystem::path& file,
+                                const std::string& sheetName) {
     try {
         OpenXLSX::XLDocument book;
         book.create(Utf8Name(file), OpenXLSX::XLForceOverwrite);
@@ -117,7 +119,7 @@ kernel::Result<bool> WriteExcel(const std::vector<std::vector<ExcelCell>>& rows,
         book.setProperty(OpenXLSX::XLProperty::CreationDate, now);
         book.setProperty(OpenXLSX::XLProperty::ModificationDate, now);
         auto sheet = book.workbook().worksheet(1);
-        sheet.setName("Parameters");
+        sheet.setName(sheetName);
         for (std::size_t row = 0; row < rows.size(); ++row) {
             for (std::size_t column = 0; column < rows[row].size(); ++column) {
                 const ExcelCell& from = rows[row][column];
@@ -129,7 +131,7 @@ kernel::Result<bool> WriteExcel(const std::vector<std::vector<ExcelCell>>& rows,
                 }
             }
         }
-        for (std::uint16_t column = 1; column <= 3; ++column) {
+        for (std::uint16_t column = 1; column <= rows.front().size(); ++column) {
             sheet.column(column).setWidth(24.0F);
         }
         book.save();

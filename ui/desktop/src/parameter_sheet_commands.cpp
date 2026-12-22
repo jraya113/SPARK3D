@@ -1,7 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "picked_file.hpp"
 #include "parameter_dialog.hpp"
+#include "picked_file.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
 
 #include <QDir>
