@@ -141,7 +141,7 @@ struct Datum {
 };
 
 enum class SurfaceProcess { Any,
-                            Machined,    // Material has to be removed
+                            Machined,      // Material has to be removed
                             NotMachined }; // Material must not be removed
 
 struct SurfaceTexture {
@@ -219,7 +219,7 @@ struct Table {
     /// The corner that stays in place when the table grows: the lower right one of a parts list,
     /// the upper right one of a revision table, and the upper left one of a hole table.
     Vec2 at{};
-    int view = 0; // Whose holes are listed
+    int view = 0;  // Whose holes are listed
     Vec2 origin{}; // The holes are measured from here, in the coordinates of the view
     std::vector<Revision> revisions;
 };

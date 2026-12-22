@@ -32,6 +32,13 @@ Curve Arc(const Vec2& center, double radius, double start, double sweep) {
     return curve;
 }
 
+bool IsLeftOut(const View& view, const Vec2& at) {
+    return std::any_of(view.breaks.begin(), view.breaks.end(), [&](const ViewBreak& part) {
+        const double place = part.upright ? at.u : at.v;
+        return place > part.from && place < part.to;
+    });
+}
+
 std::vector<Curve> WithoutBreaks(const View& view, const Curve& curve) {
     std::vector<Curve> kept{curve};
     for (const bool upright : {true, false}) {

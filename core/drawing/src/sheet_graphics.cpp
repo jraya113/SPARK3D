@@ -37,13 +37,6 @@ Curve OnSheet(const View& view, const Curve& curve) {
     return out;
 }
 
-bool IsLeftOut(const View& view, const Vec2& at) {
-    return std::any_of(view.breaks.begin(), view.breaks.end(), [&](const ViewBreak& part) {
-        const double place = part.upright ? at.u : at.v;
-        return place > part.from && place < part.to;
-    });
-}
-
 /// A thin line with a zigzag at each end of what a view leaves out.
 void DrawBreakLines(Painter& paint, const View& view, const ViewGeometry& geometry) {
     constexpr double kPast = 3.0;
@@ -110,7 +103,7 @@ void DrawView(const Sheet& sheet, const View& view, const ViewGeometry& geometry
             paint.Line(Pen::Center, {at.u, at.v - reach}, {at.u, at.v + reach});
         }
         for (const auto& line : geometry.centerLines) {
-            if (line.hidden && !view.hiddenLines) {
+            if ((line.hidden && !view.hiddenLines) || WithoutBreaks(view, Line(line.from, line.to)).empty()) {
                 continue;
             }
             const Vec2 from = ToSheet(view, line.from);
@@ -493,7 +486,7 @@ double TextWidth(std::string_view text, double height, bool bold) {
         if ((byte & 0xC0U) == 0x80U) {
             continue; // Continues the character before it
         }
-        units += byte >= 32 && byte < 127 ? kWidths[byte - 32U] : 667;
+        units += byte >= 32 && byte < 127 ? kWidths[byte - 32U] : 778; // The widest of these is the diameter sign
     }
     return units / 1000.0 * FontSize(height) * (bold ? 1.08 : 1.0);
 }

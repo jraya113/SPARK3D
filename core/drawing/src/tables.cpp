@@ -17,6 +17,11 @@ constexpr double kRowHeight = 7.0;
 constexpr double kHeaderText = 2.5;
 constexpr double kCellText = 3.0;
 
+/// Width of a column for this text. Fonts that stand in for Arial can be a little wider.
+double ColumnWidth(const std::string& text, double height) {
+    return 1.06 * TextWidth(text, height) + 3.0;
+}
+
 struct Cells {
     std::vector<std::string> header;
     std::vector<std::vector<std::string>> rows;
@@ -50,9 +55,9 @@ Vec2 LowCorner(const Table& table, double width, double height) {
 void DrawCells(Painter& paint, const Table& table, const Cells& cells, SheetGraphics& out) {
     std::vector<double> widths;
     for (std::size_t column = 0; column < cells.header.size(); ++column) {
-        double width = std::max(10.0, TextWidth(cells.header[column], kHeaderText) + 3.0);
+        double width = std::max(10.0, ColumnWidth(cells.header[column], kHeaderText));
         for (const auto& row : cells.rows) {
-            width = std::max(width, TextWidth(row[column], kCellText) + 3.0);
+            width = std::max(width, ColumnWidth(row[column], kCellText));
         }
         widths.push_back(width);
     }
@@ -159,6 +164,9 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
         }
         for (const auto& row : HoleRows(geometry->holes, table.origin)) {
             cells.rows.push_back({row.tag, NumberText(row.distance.u, 2), NumberText(row.distance.v, 2), row.size});
+            if (IsLeftOut(*view, row.at)) {
+                continue; // The table still lists it.
+            }
             const double radius = 0.5 * widest[{std::llround(row.at.u * 1.0e3), std::llround(row.at.v * 1.0e3)}] * view->scale;
             paint.Text(row.tag, Polar(ToSheet(*view, row.at), radius + 1.0, kPi / 4.0), kCellText);
         }

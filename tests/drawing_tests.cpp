@@ -587,6 +587,32 @@ bool Shows(const SheetGraphics& graphics, int owner, const std::string& text) {
     return std::any_of(graphics.labels.begin(), graphics.labels.end(), [&](const Label& l) { return l.owner == owner && l.text == text; });
 }
 
+TEST(DrawingTables, AHoleInABreakIsListedButNotMarked) {
+    const auto drill = KernelAdapter::MakeCylinder(3.0, 60.0, {{250.0, 10.0, -10.0}, {0.0, 0.0, 1.0}});
+    const Model model({Body("body", KernelAdapter::Boolean(Bar(), drill.value, BooleanOp::Cut).value)});
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    const int top = AddView(drawing, sheet, BaseView(StandardView::Top));
+    const int front = AddView(drawing, sheet, BaseView(StandardView::Front));
+    const int table = AddTable(drawing, sheet, {0, TableKind::Holes, {200.0, 280.0}, top, {0.0, 0.0}, {}});
+    FindView(sheet, front)->hiddenLines = true;
+    const auto count = [&] {
+        const auto graphics = Compose(drawing, 0, model, {});
+        return std::pair(std::count_if(graphics.labels.begin(), graphics.labels.end(),
+                                       [&](const Label& l) { return l.owner == table && l.text == "A1"; }),
+                         std::count_if(graphics.strokes.begin(), graphics.strokes.end(), [](const auto& s) { return s.owner != 0 && s.pen == Pen::Center; }));
+    };
+    const auto whole = count();
+    EXPECT_EQ(whole.first, 2) << "In the table and beside the hole";
+    EXPECT_EQ(whole.second, 9) << "Three crosses from above and three lines from the front";
+    for (const int id : {top, front}) {
+        ASSERT_TRUE(AddBreak(*FindView(sheet, id), {100.0, 0.0}, {400.0, 0.0}));
+    }
+    const auto broken = count();
+    EXPECT_EQ(broken.first, 1);
+    EXPECT_EQ(broken.second, 6) << "Only the holes near the ends keep theirs";
+}
+
 TEST(DrawingTables, BalloonsHaveTheNumberOfTheirPart) {
     const Model model({Body("one", Plate()), Body("two", Bar())});
     Drawing drawing = NewDrawing();

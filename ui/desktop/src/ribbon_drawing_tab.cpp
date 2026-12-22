@@ -17,7 +17,20 @@ using Tool = DrawingCanvas::Tool;
 
 const std::map<QString, Tool>& ToolButtons() {
     static const std::map<QString, Tool> tools{
-        {QStringLiteral("projectedViewButton"), Tool::Projected}, {QStringLiteral("auxiliaryViewButton"), Tool::Auxiliary}, {QStringLiteral("drawingSectionButton"), Tool::Section}, {QStringLiteral("detailViewButton"), Tool::Detail}, {QStringLiteral("drawingDimensionButton"), Tool::Dimension}, {QStringLiteral("drawingTextButton"), Tool::Text}, {QStringLiteral("leaderTextButton"), Tool::Leader}};
+        {QStringLiteral("projectedViewButton"), Tool::Projected},
+        {QStringLiteral("auxiliaryViewButton"), Tool::Auxiliary},
+        {QStringLiteral("drawingSectionButton"), Tool::Section},
+        {QStringLiteral("detailViewButton"), Tool::Detail},
+        {QStringLiteral("breakViewButton"), Tool::Break},
+        {QStringLiteral("drawingDimensionButton"), Tool::Dimension},
+        {QStringLiteral("drawingTextButton"), Tool::Text},
+        {QStringLiteral("leaderTextButton"), Tool::Leader},
+        {QStringLiteral("balloonButton"), Tool::Balloon},
+        {QStringLiteral("datumButton"), Tool::Datum},
+        {QStringLiteral("surfaceTextureButton"), Tool::SurfaceTexture},
+        {QStringLiteral("geometricToleranceButton"), Tool::GeometricTolerance},
+        {QStringLiteral("weldSymbolButton"), Tool::Weld},
+        {QStringLiteral("holeTableButton"), Tool::HoleTable}};
     return tools;
 }
 
@@ -40,11 +53,25 @@ void DesktopWorkspace::BuildDrawingTab() {
         this, {tool("auxiliaryViewButton", tr("Auxiliary"), "auxiliary-view", tr("Looks squarely at a slanted edge")),
                tool("drawingSectionButton", tr("Section"), "drawing-section", tr("Cuts a view along a line and shows the inside")),
                tool("detailViewButton", tr("Detail"), "detail-view", tr("Enlarges a round part of a view"))});
+    auto* changes = MakeSmallButtons(
+        this, {tool("breakViewButton", tr("Break"), "break-view", tr("Leaves out the middle of a long part"))});
     auto* dimension = MakeLargeButton(this, tool("drawingDimensionButton", tr("Dimension"), "drawing-dimension",
                                                  tr("Writes the size of an edge, a circle, a distance or an angle on the sheet")));
     auto* texts = MakeSmallButtons(
         this, {tool("drawingTextButton", tr("Text"), "drawing-text", tr("Writes a note on the sheet")),
                tool("leaderTextButton", tr("Leader Text"), "leader-text", tr("Writes a note with an arrow to the model"))});
+    auto* symbols = MakeSmallButtons(
+        this, {tool("surfaceTextureButton", tr("Surface"), "surface-texture", tr("Says how smooth a face has to be")),
+               tool("geometricToleranceButton", tr("Tolerance"), "geometric-tolerance", tr("Limits the form or the place of a face or a hole")),
+               tool("datumButton", tr("Datum"), "datum", tr("Names a face that tolerances refer to"))});
+    auto* moreSymbols = MakeSmallButtons(
+        this, {tool("weldSymbolButton", tr("Weld"), "weld-symbol", tr("Says how two parts are welded together")),
+               tool("balloonButton", tr("Balloon"), "balloon", tr("Shows the number of a part in the parts list"))});
+    auto* tables = MakeSmallButtons(
+        this, {command("partsListButton", tr("Parts List"), "parts-list", tr("Lists the parts of the model on the sheet"), [this]() { OnPartsList(); }),
+               tool("holeTableButton", tr("Hole Table"), "hole-table", tr("Lists the places and sizes of the holes in a view")),
+               command("revisionTableButton", tr("Revisions"), "revision-table", tr("Lists what changed in the drawing, and when"),
+                       [this]() { OnRevisionTable(); })});
     auto* sheets = MakeSmallButtons(
         this, {command("newSheetButton", tr("New Sheet"), "new-sheet", tr("Adds an empty sheet to the drawing"),
                        [this]() { OnNewSheet(); }),
@@ -55,8 +82,10 @@ void DesktopWorkspace::BuildDrawingTab() {
     auto* dxf = MakeLargeButton(this, command("exportDrawingDxfButton", tr("Export\nDXF"), "export-drawing-dxf",
                                               tr("Writes this sheet to a DXF file for other CAD programs"),
                                               [this]() { OnExportDrawing(true); }));
-    drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews}, true},
-                                                               {tr("Annotate"), {dimension, texts}},
+    drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews, changes}, true},
+                                                               {tr("Annotate"), {dimension, texts}, true},
+                                                               {tr("Symbols"), {symbols, moreSymbols}},
+                                                               {tr("Tables"), {tables}},
                                                                {tr("Sheets"), {sheets}},
                                                                {tr("Export"), {pdf, dxf}}}),
                                        tr("Drawing"));

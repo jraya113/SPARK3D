@@ -29,7 +29,14 @@ public:
         Detail,
         Dimension,
         Text,
-        Leader
+        Leader,
+        Break,
+        Balloon,
+        Datum,
+        SurfaceTexture,
+        GeometricTolerance,
+        Weld,
+        HoleTable
     };
 
     explicit DrawingCanvas(drawing::DrawingEditor& editor, QWidget* parent = nullptr);
@@ -57,7 +64,7 @@ public:
     /// Goes one step back in the running tool, or ends it, or clears the selection.
     void Cancel();
 
-    /// A view, dimension or note, or 0.
+    /// The ID of a view or another item, or 0.
     [[nodiscard]] int Selected() const { return selected_; }
     void SelectItem(int id);
     void DeleteSelected();
@@ -75,6 +82,8 @@ signals:
     void EditRequested(int id);
     /// The user clicked where a new note goes. Its text is still empty.
     void NotePlaced(const drawing::Note& note);
+    /// The user clicked where a new sign goes. Its texts are still the usual ones.
+    void SymbolPlaced(const drawing::Symbol& symbol);
     void MenuRequested(const QPoint& globalPosition);
 
 protected:
@@ -106,6 +115,11 @@ private:
     /// needs more clicks first.
     bool Build(drawing::Drawing& drawing, const kernel::Vec2& at) const;
     [[nodiscard]] kernel::Result<drawing::Dimension> BuildDimension(const kernel::Vec2& at) const;
+    /// The sign that the running tool places with a click at `at`, or nothing.
+    [[nodiscard]] std::optional<drawing::Symbol> BuildSymbol(const kernel::Vec2& at) const;
+    void ClickSymbol(const kernel::Vec2& at);
+    /// Where the arrow of an item points, on the sheet.
+    [[nodiscard]] std::optional<kernel::Vec2> TipOf(int id) const;
     void PlaceBuilt(const kernel::Vec2& at);
     void DragTo(drawing::Sheet& sheet, const kernel::Vec2& at) const;
     void Prompt();
@@ -124,6 +138,7 @@ private:
     int toolView_ = 0;
     std::vector<kernel::Vec2> clicks_; // In the coordinates of the tool's view
     std::vector<drawing::Anchor> picked_;
+    std::string pickedBody_; // For a balloon
     int selected_ = 0;
     int hovered_ = 0;
     std::optional<drawing::Anchor> hoveredAnchor_;
@@ -135,7 +150,7 @@ private:
     std::optional<QPointF> panFrom_;
     std::optional<QPointF> pressed_;
     kernel::Vec2 dragFrom_{};
-    bool dragTip_ = false; // Of a leader, instead of its text
+    bool dragTip_ = false; // Of an arrow, instead of its text or sign
     bool dragging_ = false;
 };
 
