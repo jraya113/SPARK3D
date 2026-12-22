@@ -34,6 +34,14 @@
       "fin": true
     }
   ],
+  "fuselage": [
+    {"xMm": -255, "widthMm": 34, "heightMm": 34, "zMm": 0},
+    {"xMm": -225, "widthMm": 58, "heightMm": 62, "zMm": 0},
+    {"xMm": -60, "widthMm": 70, "heightMm": 90, "zMm": 8},
+    {"xMm": 180, "widthMm": 66, "heightMm": 84, "zMm": 8},
+    {"xMm": 450, "widthMm": 34, "heightMm": 40, "zMm": 8},
+    {"xMm": 770, "widthMm": 12, "heightMm": 18, "zMm": 10}
+  ],
   "controls": [
     {"name": "Elevator", "wing": 1, "fromMm": 0, "toMm": 220, "hinge": 0.65},
     {"name": "Ailerons", "wing": 0, "fromMm": 320, "toMm": 580, "hinge": 0.75, "opposite": true},

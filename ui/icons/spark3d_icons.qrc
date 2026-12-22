@@ -2,6 +2,10 @@
     <qresource prefix="/spark3d/ui/icons">
         <file>svg/about.svg</file>
         <file>svg/add.svg</file>
+        <file>svg/aircraft-analyze.svg</file>
+        <file>svg/aircraft-data.svg</file>
+        <file>svg/aircraft-fly.svg</file>
+        <file>svg/aircraft-open.svg</file>
         <file>svg/align.svg</file>
         <file>svg/annotation-check.svg</file>
         <file>svg/annotation-settings.svg</file>

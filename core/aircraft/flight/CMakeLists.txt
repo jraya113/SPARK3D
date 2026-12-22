@@ -2,9 +2,13 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 # Separate from spark3d_aircraft, because it needs JSBSim.
 add_library(spark3d_aircraft_flight STATIC
+    src/aero_table.hpp
+    src/airplane_autopilot.cpp
     src/airplane_flight.cpp
+    src/flight_plan.cpp
     src/mass_items.cpp
     src/multirotor_flight.cpp
+    src/performance.cpp
     src/ready_designs.cpp
 )
 add_library(spark3d::aircraft_flight ALIAS spark3d_aircraft_flight)

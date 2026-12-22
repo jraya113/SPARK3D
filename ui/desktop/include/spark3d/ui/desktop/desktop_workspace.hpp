@@ -73,6 +73,7 @@ class SketchCanvas;
 struct PickField;
 struct RibbonItem;
 class FeatureForm;
+class Aircraft;
 class Simulation;
 class RocketPanel;
 
@@ -103,6 +104,12 @@ public:
     [[nodiscard]] bool IsModified() const;
     /// The program that simulates circuits, when it is not beside the app.
     void SetCircuitProgram(std::filesystem::path program) { circuitProgram_ = std::move(program); }
+    /// The folder with the aircraft to start from, and the program that calculates the airflow. Without
+    /// a call, both are looked for beside the app.
+    void SetAircraftFiles(std::filesystem::path designs, std::filesystem::path program) {
+        designsFolder_ = std::move(designs);
+        airflowProgram_ = std::move(program);
+    }
     /// Treats the current content as saved, for example after creating the start document.
     void MarkSaved();
 
@@ -172,6 +179,9 @@ private:
     void BuildViewTab();
     void BuildSimulateTab();
     void BuildElectronicsTab();
+    void BuildAircraftTab();
+    /// A flight is only played while its tab is open.
+    void ShowAircraft(bool show);
     void BuildPresentationTab();
     void BuildStatusBarAndDocumentTabs();
     /// Shows the sketch over the 3D view and switches the modeling commands off.
@@ -374,6 +384,7 @@ private:
     bool SaveTo(const QString& file);
     /// Clears the document after ConfirmDiscard. `name` holds %1 for the running number.
     bool StartNewDocument(const QString& name);
+    void ClearDocument(const QString& name);
     void UpdateDocumentTitle();
     /// The parts of a file from another program, ready to be added to a document.
     struct ImportedParts {
@@ -608,6 +619,7 @@ protected:
 private:
     friend class FeatureForm; // The panels of the feature commands
     friend class Simulation;  // The Simulate tab
+    friend class Aircraft;    // The Aircraft tab
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
@@ -683,6 +695,12 @@ private:
     std::string wiring_; // Wires between the devices of an assembly, or nothing
     std::string savedWiring_;
     std::filesystem::path circuitProgram_; // Empty: beside the app
+    Aircraft* aircraft_ = nullptr;         // Null in builds without JSBSim
+    std::string aircraftData_;             // The text of a design.json when the document is an aircraft
+    std::string savedAircraftData_;
+    std::filesystem::path designsFolder_;  // Empty: beside the app
+    std::filesystem::path airflowProgram_; // Empty: beside the app
+    int aircraftTabIndex_ = -1;
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
     std::uint64_t savedDrawingId_ = 0;

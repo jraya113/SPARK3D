@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 
@@ -49,16 +50,23 @@ struct Axes {
         }
     }
     [[nodiscard]] Vec3 Turn(const Vec3& v) const { return {Dot(v, forward), Dot(v, left), Dot(v, up)}; }
+    [[nodiscard]] Vec3 TurnBack(const Vec3& v) const {
+        return {v.x * forward.x + v.y * left.x + v.z * up.x, v.x * forward.y + v.y * left.y + v.z * up.y,
+                v.x * forward.z + v.y * left.z + v.z * up.z};
+    }
 };
 
-MassSum Weigh(const std::vector<MassItem>& masses, const Axes& axes) {
-    std::vector<MassItem> turned = masses;
-    for (MassItem& item : turned) {
-        const Vec3 size = axes.Turn(item.size);
-        item.at = axes.Turn(item.at);
+std::vector<MassItem> InAxes(std::vector<MassItem> masses, const Axes& axes, bool flight) {
+    for (MassItem& item : masses) {
+        const Vec3 size = flight ? axes.Turn(item.size) : axes.TurnBack(item.size);
+        item.at = flight ? axes.Turn(item.at) : axes.TurnBack(item.at);
         item.size = {std::abs(size.x), std::abs(size.y), std::abs(size.z)};
     }
-    auto sum = AddMasses(turned);
+    return masses;
+}
+
+MassSum Weigh(const std::vector<MassItem>& masses, const Axes& axes) {
+    auto sum = AddMasses(InAxes(masses, axes, true));
     if (!sum) {
         throw std::runtime_error(sum.error);
     }
@@ -118,6 +126,11 @@ AirplaneDesign ReadAirplane(const json& in, const std::vector<MassItem>& masses)
         spec.fin = wing.value("fin", false);
         spec.mirrored = !spec.fin;
         out.shape.wings.push_back(std::move(spec));
+        out.wingNames.push_back(wing.value("name", "Wing"));
+    }
+    for (const json& section : in.value("fuselage", json::array())) {
+        out.fuselage.push_back({section.at("xMm").get<double>(), section.at("widthMm").get<double>(),
+                                section.at("heightMm").get<double>(), section.value("zMm", 0.0)});
     }
     for (const json& c : in.at("controls")) {
         out.shape.controls.push_back(
@@ -148,30 +161,18 @@ std::filesystem::path ExistingFile(const std::filesystem::path& folder, const st
     return file;
 }
 
-ReadyDesign ReadDesign(const std::filesystem::path& folder) {
-    std::ifstream file(folder / "design.json");
-    const json in = json::parse(file);
+ReadyDesign Parse(const std::string& data) {
+    const json in = json::parse(data);
     ReadyDesign out;
-    out.id = folder.filename().string();
+    out.data = data;
     out.name = in.at("name").get<std::string>();
     out.summary = in.at("summary").get<std::string>();
     out.notes = in.value("notes", "");
     out.author = in.at("author").get<std::string>();
     out.license = in.at("license").get<std::string>();
     out.licenseLink = in.value("licenseUrl", "");
-    if (in.contains("licenseFile")) {
-        out.licenseFile = ExistingFile(folder, in.at("licenseFile").get<std::string>());
-    }
     out.source = in.value("source", "");
     out.changes = in.value("changes", "");
-    for (const json& part : in.value("parts", json::array())) {
-        DesignPart read{
-            part.at("name").get<std::string>(), ExistingFile(folder, part.at("file").get<std::string>()), {}};
-        for (const json& place : part.value("places", json::array({json::object()}))) {
-            read.places.push_back({ReadVector(place, "turnDeg"), ReadVector(place, "moveMm")});
-        }
-        out.parts.push_back(std::move(read));
-    }
     for (const json& mass : in.at("masses")) {
         out.masses.push_back({mass.at("name").get<std::string>(), mass.at("g").get<double>() * 1.0e-3,
                               ReadVector(mass, "at"), ReadVector(mass, "sizeMm")});
@@ -186,6 +187,25 @@ ReadyDesign ReadDesign(const std::filesystem::path& folder) {
         out.airplane = ReadAirplane(in, out.masses);
     } else {
         throw std::runtime_error("\"" + kind + "\" is no kind of aircraft");
+    }
+    return out;
+}
+
+ReadyDesign ReadDesign(const std::filesystem::path& folder) {
+    std::ifstream file(folder / "design.json", std::ios::binary);
+    ReadyDesign out = Parse(std::string(std::istreambuf_iterator<char>(file), {}));
+    out.id = folder.filename().string();
+    const json in = json::parse(out.data);
+    if (in.contains("licenseFile")) {
+        out.licenseFile = ExistingFile(folder, in.at("licenseFile").get<std::string>());
+    }
+    for (const json& part : in.value("parts", json::array())) {
+        DesignPart read{
+            part.at("name").get<std::string>(), ExistingFile(folder, part.at("file").get<std::string>()), {}};
+        for (const json& place : part.value("places", json::array({json::object()}))) {
+            read.places.push_back({ReadVector(place, "turnDeg"), ReadVector(place, "moveMm")});
+        }
+        out.parts.push_back(std::move(read));
     }
     return out;
 }
@@ -231,6 +251,118 @@ kernel::Result<std::vector<ReadyDesign>> ReadDesigns(const std::filesystem::path
     std::sort(designs.begin(), designs.end(),
               [](const ReadyDesign& a, const ReadyDesign& b) { return a.name < b.name; });
     return Out::Success(std::move(designs));
+}
+
+kernel::Result<ReadyDesign> ParseDesign(const std::string& data) {
+    using Out = kernel::Result<ReadyDesign>;
+    try {
+        return Out::Success(Parse(data));
+    } catch (const std::exception& problem) {
+        return Out::Failure(std::string("The data of the aircraft can't be read: ") + problem.what());
+    }
+}
+
+DesignChange ValuesOf(const ReadyDesign& design) {
+    DesignChange out;
+    out.masses = InAxes(design.masses, Axes(design.forward, design.up), true);
+    if (design.multirotor) {
+        out.drive = design.multirotor->drive;
+    } else if (design.airplane) {
+        out.drive = design.airplane->airplane.drive;
+        out.cruiseMs = design.airplane->cruiseMs;
+    }
+    return out;
+}
+
+kernel::Result<std::string> ChangeDesign(const std::string& data, const DesignChange& change) {
+    using Out = kernel::Result<std::string>;
+    const auto before = ParseDesign(data);
+    if (!before) {
+        return Out::Failure(before.error);
+    }
+    const Motor& m = change.drive.motor;
+    const Battery& b = change.drive.battery;
+    if (!(m.turnsPerVolt > 0.0) || !(m.resistanceOhm > 0.0) || !(m.maxCurrentA > 0.0) || !(b.cells > 0) ||
+        !(b.capacityMah > 0.0) || !(change.drive.propeller.diameterMm > 0.0) ||
+        (before.value.airplane && !(change.cruiseMs > 0.0))) {
+        return Out::Failure("The motor, the propeller, the battery and the speed need values above 0");
+    }
+    // In mg, so that a mass that was typed in grams stays a short number.
+    const auto grams = [](double kg) { return std::round(kg * 1.0e6) * 1.0e-3; };
+    json out = json::parse(data);
+    json masses = json::array();
+    for (const MassItem& item : InAxes(change.masses, Axes(before.value.forward, before.value.up), false)) {
+        if (!(item.massKg >= 0.0)) {
+            return Out::Failure("A mass can't be negative");
+        }
+        masses.push_back({{"name", item.name},
+                          {"g", grams(item.massKg)},
+                          {"at", {item.at.x, item.at.y, item.at.z}},
+                          {"sizeMm", {item.size.x, item.size.y, item.size.z}}});
+    }
+    out["masses"] = std::move(masses);
+    json& drive = out["drive"];
+    drive["motor"] = {{"turnsPerVolt", m.turnsPerVolt},
+                      {"resistanceOhm", m.resistanceOhm},
+                      {"noLoadCurrentA", m.noLoadCurrentA},
+                      {"maxCurrentA", m.maxCurrentA}};
+    drive["propeller"]["diameterMm"] = change.drive.propeller.diameterMm;
+    drive["battery"] = {{"cells", b.cells},
+                        {"cellVoltage", b.cellVoltage},
+                        {"capacityMah", b.capacityMah},
+                        {"resistanceOhm", b.resistanceOhm},
+                        {"usablePart", b.usablePart}};
+    if (before.value.airplane) {
+        out["cruiseMs"] = change.cruiseMs;
+    }
+    std::string text = out.dump(2);
+    if (const auto after = ParseDesign(text); !after) {
+        return Out::Failure(after.error);
+    }
+    return Out::Success(std::move(text));
+}
+
+kernel::Result<kernel::Shape> TurnToFlight(const ReadyDesign& design, const kernel::Shape& part) {
+    const Vec3& f = design.forward;
+    const Vec3& u = design.up;
+    if (std::abs(Dot(f, u)) > 0.5) {
+        return kernel::Result<kernel::Shape>::Failure("Forward and up can't be the same axis");
+    }
+    const Axes axes(f, u);
+    return kernel::PlaceOnFrame(part, {{}, axes.Turn({0.0, 0.0, 1.0}), axes.Turn({1.0, 0.0, 0.0})});
+}
+
+Vec3 CenterInFlight(const ReadyDesign& design) {
+    if (design.multirotor) {
+        return design.multirotor->centerOfGravity;
+    }
+    const Vec3 at = design.airplane ? design.airplane->airplane.centerOfGravity : Vec3{};
+    return {-at.x, -at.y, at.z};
+}
+
+kernel::Result<std::vector<NamedShape>> MakeAirplaneBodies(const ReadyDesign& design) {
+    using Out = kernel::Result<std::vector<NamedShape>>;
+    if (!design.airplane) {
+        return Out::Failure("This design is not an airplane");
+    }
+    const AirplaneDesign& airplane = *design.airplane;
+    std::vector<NamedShape> out;
+    std::string problem;
+    const auto add = [&](const std::string& name, const kernel::Result<kernel::Shape>& made) {
+        const auto turned = made ? TurnToFlight(design, made.value) : made;
+        if (turned) {
+            out.push_back({name, turned.value});
+        } else if (problem.empty()) {
+            problem = name + ": " + turned.error;
+        }
+    };
+    if (!airplane.fuselage.empty()) {
+        add("Fuselage", MakeFuselage(airplane.fuselage));
+    }
+    for (std::size_t i = 0; i < airplane.shape.wings.size(); ++i) {
+        add(airplane.wingNames[i], MakeWing(airplane.shape.wings[i]));
+    }
+    return problem.empty() ? Out::Success(std::move(out)) : Out::Failure(problem);
 }
 
 } // namespace spark3d::aircraft

@@ -13,6 +13,8 @@
         <file alias="images/materials.png">manual/images/materials.png</file>
         <file alias="images/sketch.png">manual/images/sketch.png</file>
         <file alias="images/stress-result.png">manual/images/stress-result.png</file>
+        <file alias="images/airplane-flight.png">manual/images/airplane-flight.png</file>
+        <file alias="images/drone-analysis.png">manual/images/drone-analysis.png</file>
         <file alias="images/flow-lines.png">manual/images/flow-lines.png</file>
         <file alias="images/tablet-mode.png">manual/images/tablet-mode.png</file>
     </qresource>

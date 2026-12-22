@@ -1,5 +1,8 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#ifdef SPARK3D_HAS_AIRCRAFT
+#include "aircraft.hpp"
+#endif
 #include "parameter_dialog.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"
@@ -467,6 +470,9 @@ void DesktopWorkspace::RefreshFromDocument() {
 #ifdef SPARK3D_HAS_SIMULATION
     simulation_->AddToBrowser(root, add);
     simulation_->ModelChanged();
+#endif
+#ifdef SPARK3D_HAS_AIRCRAFT
+    aircraft_->ModelChanged();
 #endif
 
     for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
