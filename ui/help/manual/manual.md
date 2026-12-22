@@ -799,6 +799,43 @@ note('The plate has ', holes, ' holes');
 - Functions such as `min`, `max`, `round`, `sqrt` and `sin` work as in formulas. Lengths are in millimeters.
 - Rules also run for each row of the [Table of Sizes](#configurationsButton).
 
+#### Scripts {#scriptsButton icon=script}
+
+Builds and changes the part with a script in JavaScript, for work that repeats or follows a calculation.
+
+1. Click **Scripts**. **New** has an empty script and examples, such as a gear.
+2. Write or change the script and click **Run**. **Stop** ends it early.
+3. If something is wrong, the message names the line, and the part stays as it was. Otherwise **Undo** takes the whole script back.
+
+**New > From This Part** writes the present part as a script. It is a good start for a part of your own, and it shows how each feature is written.
+
+```
+model.setParameters({ width: 60, thick: 5 });
+const outline = model.sketch("XY", {
+    kind: "rectangle", center: [0, 0], width: "width", height: 40
+});
+const plate = model.extrude(outline, "thick").body;
+model.hole(plate.face("top"), 6, { at: [10, 0, 5] });
+model.fillet(plate.edges(e => e.kind === "circle"), 0.5);
+print(plate.volume);
+```
+
+| Write | To |
+| --- | --- |
+| `model.box(dx, dy, dz)`, `model.cylinder(radius, height)`, `model.sphere(radius)` | Make a simple body |
+| `model.sketch(place, shapes)` | Draw on `"XY"`, `"XZ"`, `"YZ"`, a flat face or a work plane. Shapes are `rectangle`, `circle`, `line`, `polyline`, `arc`, `slot`, `polygon`, `ellipse`, `spline` and `point` |
+| `model.extrude(sketch, distance)`, `model.revolve(sketch)`, `model.sweep(sketch, path)`, `model.loft(sketches)` | Make a body from sketches. With `{ body: plate, operation: "Cut" }` at the end, it changes that body instead |
+| `model.hole(face, diameter)`, `model.fillet(edges, radius)`, `model.chamfer(edges, distance)`, `model.shell(openFaces, thickness)` | Change a body |
+| `model.add({ type: "Rib", ... })` | Add any other kind of feature. `print(model.featureTypes())` lists all of them |
+| `model.feature("Hole1").set({ diameter: 8 })` | Change a feature. `suppress()` and `remove()` work too |
+| `body.faces()`, `body.edges()`, `body.face("top")`, `body.volume`, `body.size` | Look at a body. Faces and edges have `kind`, `center`, `normal`, `radius`, `area` or `length` |
+| `model.parameter("width")`, `model.setParameter("width", 80)` | Read and set parameters. A text is a formula |
+| `model.configurations()`, `model.activate("Large")` | Use the [Table of Sizes](#configurationsButton) |
+
+- Lengths are in millimeters and angles in degrees. A point is `[x, y]` in a sketch and `[x, y, z]` in space.
+- A script can only change the part. It cannot reach files, the network or other programs, so scripts from other people are safe to try.
+- The window keeps the last script. Use **Save As** to keep more than one.
+
 #### Export STL {#exportStlButton exportStlAction file.export_stl icon=export-stl}
 
 Saves all bodies as an STL file for 3D printing.

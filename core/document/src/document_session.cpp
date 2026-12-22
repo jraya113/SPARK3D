@@ -2196,6 +2196,21 @@ std::unique_ptr<ICommandSession> DocumentSession::Copy() const {
     return copy;
 }
 
+CommandResult DocumentSession::Adopt(std::string_view commandName, const ICommandSession& changed) {
+    const auto* other = dynamic_cast<const DocumentSession*>(&changed);
+    if (!other || other == this || other->impl_->unedited) {
+        return CommandResult::Failure(std::string(commandName), "These changes cannot be taken over", false);
+    }
+    return ExecuteTransaction(commandName, [&]() {
+        impl_->Restore(other->impl_->Capture());
+        std::vector<std::string> ids;
+        for (const auto& body : impl_->bodies) {
+            ids.push_back(body.id);
+        }
+        return CommandResult::Success(std::string(commandName), std::move(ids));
+    });
+}
+
 void DocumentSession::Reset() {
     const auto next = impl_->lastContentId + 1;
     auto solver = std::move(impl_->solveSketch);

@@ -302,6 +302,10 @@ private:
     void ActivateConfiguration(const QString& name);
     /// The rules that keep parameters and features in line with each other.
     void OnShowRules();
+#ifdef SPARK3D_HAS_SCRIPTING
+    /// Writes and runs scripts that build and change the part.
+    void OnShowScripts();
+#endif
     /// Asks for a spreadsheet that sets the parameters from now on.
     void OnLinkSheet();
     void OnUnlinkSheet();

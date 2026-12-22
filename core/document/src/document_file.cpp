@@ -433,6 +433,31 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
     }
 }
 
+std::string FeatureTypeName(FeatureType type) {
+    return NameOf(kFeatureTypes, type);
+}
+
+std::vector<FeatureType> FeatureTypes() {
+    std::vector<FeatureType> types;
+    for (const auto& entry : kFeatureTypes) {
+        types.push_back(entry.value);
+    }
+    return types;
+}
+
+std::string SerializeSketch(const SketchData& sketch) {
+    return ToJson(sketch).dump();
+}
+
+kernel::Result<SketchData> ParseSketch(std::string_view text) {
+    using Out = kernel::Result<SketchData>;
+    try {
+        return Out::Success(SketchFrom(json::parse(text)));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("The sketch is damaged: ") + ex.what());
+    }
+}
+
 kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesystem::path& path) {
     using Out = kernel::Result<bool>;
     const auto text = SerializeDocument(state);

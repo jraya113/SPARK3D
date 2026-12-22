@@ -78,6 +78,12 @@ target_link_libraries(spark3d_ui_desktop
         Qt6::Widgets
 )
 
+if(TARGET spark3d::scripting)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SCRIPTING=1)
+    target_sources(spark3d_ui_desktop PRIVATE src/script_window.cpp)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::automation spark3d::scripting)
+endif()
+
 if(TARGET spark3d::presentation)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRESENTATION=1)
     target_sources(spark3d_ui_desktop PRIVATE src/document_exports.cpp)

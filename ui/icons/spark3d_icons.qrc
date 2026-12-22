@@ -158,6 +158,7 @@
         <file>svg/save-as.svg</file>
         <file>svg/save.svg</file>
         <file>svg/scale.svg</file>
+        <file>svg/script.svg</file>
         <file>svg/search.svg</file>
         <file>svg/section-view.svg</file>
         <file>svg/select-body.svg</file>
@@ -209,6 +210,7 @@
         <file>svg/small/part.svg</file>
         <file>svg/small/pattern-rect.svg</file>
         <file>svg/small/project-edge.svg</file>
+        <file>svg/small/script.svg</file>
         <file>svg/small/section-view.svg</file>
         <file>svg/small/sheet-flange.svg</file>
         <file>svg/small/shell.svg</file>

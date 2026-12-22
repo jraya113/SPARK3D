@@ -24,6 +24,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Parameters**: Manage > Parameters adds, changes, renames and deletes parameters. Each change is one undo step.
 - **Parameters from a spreadsheet**: Manage > Link Spreadsheet takes the parameters from an Excel or CSV file with names, values and units. The model follows when the file is saved, as one undo step. The parameters can also be saved as a spreadsheet to start from. The Android app reads CSV only.
 - **Table of sizes**: Manage > Table of Sizes keeps several versions of a part in one document, one row each, with the parameters and features that differ. The model browser switches between them. All versions can be checked and exported at once, and the table can be saved to and read from an Excel or CSV file.
+- **Scripts**: Manage > Scripts builds and changes a part with JavaScript, in one undo step. It has examples, writes the present part as a script, and cannot reach anything but the part.
 - **Rules**: Manage > Rules holds short rules that run after every change. They set parameters, switch features on and off, and refuse values with a message.
 - **Manual in the app**: The help button and F1 open the user manual in its own window, with contents, search and pictures. It works without internet.
 - **Help on every icon**: Resting the mouse on an icon shows what it does, its shortcut and a link to its section of the manual. On a tablet, press and hold the icon.

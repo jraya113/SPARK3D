@@ -32,7 +32,12 @@ void DesktopWorkspace::BuildManageTab() {
                                       [this]() { OnShowConfigurations(); }, tr("Several versions of the part in one document")})}},
              {tr("Automation"),
               {MakeLargeButton(this, {QStringLiteral("rulesButton"), tr("Rules"), QStringLiteral("rules"),
-                                      [this]() { OnShowRules(); }, tr("Set parameters and switch features by your own rules")})}},
+                                      [this]() { OnShowRules(); }, tr("Set parameters and switch features by your own rules")}),
+#ifdef SPARK3D_HAS_SCRIPTING
+               MakeLargeButton(this, {QStringLiteral("scriptsButton"), tr("Scripts"), QStringLiteral("script"),
+                                      [this]() { OnShowScripts(); }, tr("Build and change the part with your own scripts")}),
+#endif
+              }},
              {tr("Export"),
               {MakeLargeButton(this, {QStringLiteral("exportStlButton"), tr("Export\nSTL"), QStringLiteral("export-stl"),
                                       [this]() { OnExportStl(); }, tr("For 3D printing")}),
