@@ -53,6 +53,9 @@ struct DriveState {
     bool motorOverloaded = false;
 };
 
+/// Between the test values of the propeller. Outside of them the nearest one is kept.
+[[nodiscard]] PropellerPoint PropellerAt(const Propeller& propeller, double advanceRatio);
+
 /// What the drive does at a throttle and a speed through the air along the propeller shaft.
 [[nodiscard]] kernel::Result<DriveState> RunDrive(const ElectricDrive& drive, double throttle, double speedMps = 0.0,
                                                   double airDensity = 1.225);

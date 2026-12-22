@@ -148,6 +148,7 @@ endif()
 if(TARGET spark3d::aircraft_flight)
     add_executable(spark3d_airplane_flight_tests
         airplane_flight_tests.cpp
+        multirotor_flight_tests.cpp
     )
     target_link_libraries(spark3d_airplane_flight_tests
         PRIVATE

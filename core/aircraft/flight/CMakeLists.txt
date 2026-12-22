@@ -1,6 +1,7 @@
 # Separate from spark3d_aircraft, because it needs JSBSim.
 add_library(spark3d_aircraft_flight STATIC
     src/airplane_flight.cpp
+    src/multirotor_flight.cpp
 )
 add_library(spark3d::aircraft_flight ALIAS spark3d_aircraft_flight)
 
