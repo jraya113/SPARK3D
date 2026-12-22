@@ -38,6 +38,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Storage and credentials**: Storage keys can no longer leave their folder. API keys, tokens and passwords are kept out of URLs and are only sent over https or to this computer, and network requests time out.
 - **Solver lookup**: Solver programs are no longer searched for in the current folder. Use `toolchains/` next to the application, `SPARK3D_TOOLCHAINS_DIR` or `PATH`.
 - **Solver worker jobs**: Uploads, running jobs and run time are limited, old jobs are deleted, and cancelled jobs stay cancelled.
+- **Solver worker image**: OpenFOAM is no longer in the Docker image, because the worker cannot run OpenFOAM jobs. The image is much smaller and builds faster.
 - **Voice and AI**: The Whisper model is loaded once instead of for every phrase. AI requests need a model name, because the built-in names were outdated.
 - **Holes and faces**: Offsetting a hole or boss changes its radius instead of filling it in or drilling through it. Through holes pass through parts of any size, and Thicken returns a solid.
 - **Sheet metal**: Folded parts match their flat patterns at every bend angle, and flat patterns show the relief notches.
