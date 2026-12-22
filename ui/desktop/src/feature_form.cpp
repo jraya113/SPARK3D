@@ -34,6 +34,8 @@ bool CanRepeat(const FeatureNode& f) {
     case FeatureType::Emboss:
     case FeatureType::SheetMetalFlange:
     case FeatureType::SheetMetalHem:
+    case FeatureType::SheetMetalFace:
+    case FeatureType::SheetMetalRip:
     case FeatureType::Hole: return !f.targetBodyId.empty();
     case FeatureType::Thread: return f.parameters.contains(param::kModeled) && f.parameters.at(param::kModeled) != 0.0;
     case FeatureType::PatternRectangular:

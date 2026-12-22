@@ -805,7 +805,7 @@ Lists every body with its volume and mass. The mass depends on the [material](#m
 
 ## Sheet Metal tab {#sheet-metal}
 
-Start with a face, fold its edges with flanges and hems, then unfold it. Holes and cutouts can come before or after a fold, and they stay in the flat pattern.
+Start with a face, a contour flange or a solid that you convert. Fold its edges with flanges and hems, then unfold it. Holes and cutouts can come before or after a fold, and they stay in the flat pattern.
 
 ![A sheet with one flange bent up at its end, and the Sheet Metal tab above it.](images/sheet-metal.png)
 
@@ -813,7 +813,15 @@ Start with a face, fold its edges with flanges and hems, then unfold it. Holes a
 
 Makes a flat sheet, the start of a sheet metal part.
 
-Type the width, length, thickness, bend radius and K-factor. Every fold of the part uses this bend radius, unless you type another one for it. The K-factor says where the length of the sheet stays the same in a bend: 0 is the inside, 1 the outside.
+**Outline** is a rectangle or a closed sketch. A sketch on a sheet can also add a tab to it, which is as thick as the sheet.
+
+Type the thickness, bend radius and K-factor, and the size of a rectangle. Every fold of the part uses this bend radius, unless you type another one for it. The K-factor says where the length of the sheet stays the same in a bend: 0 is the inside, 1 the outside.
+
+#### Contour Flange {#sheetContourButton sheet.contour icon=sheet-contour}
+
+Makes a bent sheet from an open sketch that shows it from the side.
+
+Draw one row of lines and arcs. Sharp corners become bends with the bend radius you type. Arcs must touch their lines smoothly. **Sheet lies** says on which side of the sketch the material goes, seen along the first line you drew.
 
 #### Flange {#sheetFlangeButton sheet.flange icon=sheet-flange}
 
@@ -839,6 +847,32 @@ Choose the kind:
 - **Double** folds it over twice.
 
 The length is measured from the outside of the fold.
+
+#### Convert to Sheet Metal {#sheetConvertButton sheet.convert icon=sheet-convert}
+
+Turns a solid with flat faces into a folded sheet that covers it.
+
+Select the face that stays in place, then the edges to bend. Without edges, SPARK3D chooses bends that reach every face. Edges between two covered faces that are not bent are cut open, with the gap you type. Faces that no bend leads to stay open.
+
+The sheet lies inside the solid, or around it with **Put the sheet around the solid**. Round faces are not covered.
+
+#### Fold {#sheetFoldButton sheet.fold icon=sheet-bend}
+
+Folds a flat piece of a sheet along the line of a sketch. The size of the flat pattern stays the same.
+
+Draw one line across the face. **Line is** says where the line lies in the bend. The part on the left of the line moves, or the other one with **Move the other side**. The line must divide the sheet into two parts, so cut a rip or a slot first where it does not.
+
+#### Rip {#sheetRipButton sheet.rip icon=sheet-rip}
+
+Cuts a sheet open along the lines and arcs of a sketch, so that it can be unfolded.
+
+Only the wall behind the selected face is cut. A round wall can be cut with straight lines.
+
+#### Corner {#sheetCornerButton sheet.corner icon=sheet-corner}
+
+Closes the open corner between two walls by lengthening them until they meet.
+
+Select the narrow end face of each wall. The walls can meet at an angle, or one can go over the end of the other. Only the flat part of a wall grows, not its bend.
 
 #### Flat Pattern {#flatPatternButton icon=flat-pattern}
 

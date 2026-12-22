@@ -363,4 +363,248 @@ TEST(SheetMetalTest, DxfHasTheOutlineAndTheBends) {
     EXPECT_FALSE(SheetMetalEngine::ExportFlatPatternDxf(flat.value, dir).ok);
 }
 
+int FaceAt(const Shape& shape, const Vec3& center, const Vec3& normal) {
+    int best = -1;
+    double nearest = 1.0e9;
+    for (const auto& face : KernelAdapter::EnumerateFaces(shape)) {
+        const double d = std::hypot(face.centroid.x - center.x, face.centroid.y - center.y, face.centroid.z - center.z);
+        const double match = face.normal.x * normal.x + face.normal.y * normal.y + face.normal.z * normal.z;
+        if (match > 0.99 && d < nearest) {
+            nearest = d;
+            best = face.index;
+        }
+    }
+    return best;
+}
+
+ProfileCurve LineOf(double u1, double v1, double u2, double v2) {
+    return {SketchCurveKind::Line, {{u1, v1}, {u2, v2}}, 0.0};
+}
+
+ContourSpec Contour(SheetSide side) {
+    ContourSpec spec;
+    spec.side = side;
+    return spec;
+}
+
+TEST(SheetMetalTest, ContourFlangeRoundsTheCornersOfItsSection) {
+    // A U with an outer size of 60 by 30, drawn along its outside. Left is the inside.
+    const std::vector<ProfileCurve> section{LineOf(0, 30, 0, 0), LineOf(0, 0, 60, 0), LineOf(60, 0, 60, 30)};
+    const auto made = SheetMetalEngine::MakeContourFlange(section, {}, Contour(SheetSide::Left));
+    ASSERT_TRUE(made.ok) << made.error;
+    const auto box = KernelAdapter::ComputeBoundingBox(made.value).value;
+    EXPECT_NEAR(box.SizeX(), 60.0, 1.0e-3);
+    EXPECT_NEAR(box.SizeY(), 30.0, 1.0e-3);
+    EXPECT_NEAR(box.SizeZ(), 50.0, 1.0e-3);
+
+    const auto flat = Unfold(made.value, 0.44);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    ASSERT_EQ(flat.value.bends.size(), 2U);
+    EXPECT_NEAR(flat.value.bends[0].radiusMm, 2.0, 1.0e-6);
+    const double allowance = std::numbers::pi / 2.0 * (2.0 + 0.44 * 2.0);
+    EXPECT_NEAR(std::max(flat.value.lengthMm, flat.value.widthMm), 26.0 + 52.0 + 26.0 + 2.0 * allowance, 1.0e-3);
+}
+
+TEST(SheetMetalTest, ContourFlangeTakesEverySideAndArcs) {
+    const std::vector<ProfileCurve> section{LineOf(0, 30, 0, 0), LineOf(0, 0, 60, 0)};
+    const auto outside = SheetMetalEngine::MakeContourFlange(section, {}, Contour(SheetSide::Right));
+    ASSERT_TRUE(outside.ok) << outside.error;
+    EXPECT_NEAR(KernelAdapter::ComputeBoundingBox(outside.value).value.SizeX(), 62.0, 1.0e-3);
+    const auto middle = SheetMetalEngine::MakeContourFlange(section, {}, Contour(SheetSide::Middle));
+    ASSERT_TRUE(middle.ok) << middle.error;
+    EXPECT_NEAR(KernelAdapter::ComputeBoundingBox(middle.value).value.SizeX(), 61.0, 1.0e-3);
+
+    // A quarter circle that joins two lines smoothly
+    const std::vector<ProfileCurve> smooth{
+        LineOf(10, 0, 40, 0), {SketchCurveKind::Arc, {{10, 10}, {0, 10}, {10, 0}}, 0.0}, LineOf(0, 10, 0, 40)};
+    ContourSpec spec = Contour(SheetSide::Middle);
+    spec.symmetric = true;
+    const auto curved = SheetMetalEngine::MakeContourFlange(smooth, {}, spec);
+    ASSERT_TRUE(curved.ok) << curved.error;
+    const auto flat = Unfold(curved.value, 0.5);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_NEAR(std::max(flat.value.lengthMm, flat.value.widthMm), 60.0 + 5.0 * std::numbers::pi, 1.0e-3);
+}
+
+TEST(SheetMetalTest, ContourFlangeExplainsWhatIsWrong) {
+    const auto closed = SheetMetalEngine::MakeContourFlange(
+        {LineOf(0, 0, 30, 0), LineOf(30, 0, 30, 30), LineOf(30, 30, 0, 0)}, {}, {});
+    EXPECT_FALSE(closed.ok);
+    const auto apart = SheetMetalEngine::MakeContourFlange({LineOf(0, 0, 30, 0), LineOf(40, 0, 50, 30)}, {}, {});
+    EXPECT_FALSE(apart.ok);
+    const auto tight = SheetMetalEngine::MakeContourFlange({LineOf(0, 0, 3, 0), LineOf(3, 0, 3, 30)}, {}, {});
+    EXPECT_FALSE(tight.ok);
+}
+
+LineFoldSpec FoldAcross(const Shape& plate, double x) {
+    LineFoldSpec spec;
+    spec.face = FaceAt(plate, {50.0, 25.0, kT}, {0.0, 0.0, 1.0});
+    spec.start = {x, 0.0, kT};
+    spec.end = {x, 50.0, kT};
+    return spec;
+}
+
+TEST(SheetMetalTest, FoldAtLineKeepsTheFlatSize) {
+    const Shape plate = Plate();
+    for (const bool down : {false, true}) {
+        for (const bool otherSide : {false, true}) {
+            LineFoldSpec spec = FoldAcross(plate, 60.0);
+            spec.down = down;
+            spec.otherSide = otherSide;
+            const auto folded = SheetMetalEngine::FoldAtLine(plate, spec);
+            ASSERT_TRUE(folded.ok) << folded.error;
+            const auto flat = Unfold(folded.value.shape, spec.kFactor);
+            ASSERT_TRUE(flat.ok) << flat.error;
+            EXPECT_NEAR(std::max(flat.value.lengthMm, flat.value.widthMm), 100.0, 1.0e-3);
+            EXPECT_NEAR(std::min(flat.value.lengthMm, flat.value.widthMm), 50.0, 1.0e-3);
+            const auto box = KernelAdapter::ComputeBoundingBox(folded.value.shape).value;
+            EXPECT_EQ(box.min.z < -1.0, down);
+            EXPECT_EQ(box.min.x < 1.0, otherSide); // Left of the line, which runs along +Y, is -X
+        }
+    }
+}
+
+TEST(SheetMetalTest, FoldAtLineBendsAHoleWithIt) {
+    const Shape plate = WithHole(Plate(), {60.0, 25.0, 0.0}, {0.0, 0.0, 1.0}, 12.0);
+    const LineFoldSpec spec = FoldAcross(plate, 60.0);
+    const auto folded = SheetMetalEngine::FoldAtLine(plate, spec);
+    ASSERT_TRUE(folded.ok) << folded.error;
+    EXPECT_TRUE(KernelAdapter::Validate(folded.value.shape).isValid);
+    const auto flat = Unfold(folded.value.shape, spec.kFactor);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_NEAR(flat.value.areaMm2, 5000.0 - std::numbers::pi * 36.0, 1.0);
+}
+
+TEST(SheetMetalTest, FoldAtLineRemembersTheFaces) {
+    const Shape plate = Plate();
+    const LineFoldSpec spec = FoldAcross(plate, 60.0);
+    const auto folded = SheetMetalEngine::FoldAtLine(plate, spec);
+    ASSERT_TRUE(folded.ok) << folded.error;
+    const auto& top = folded.value.history.faces[static_cast<std::size_t>(spec.face)];
+    EXPECT_EQ(top.size(), 2U); // On both sides of the bend
+}
+
+TEST(SheetMetalTest, FoldAtLineExplainsWhatIsWrong) {
+    const Shape plate = Plate();
+    EXPECT_FALSE(SheetMetalEngine::FoldAtLine(plate, FoldAcross(plate, 150.0)).ok);
+    EXPECT_FALSE(SheetMetalEngine::FoldAtLine(plate, FoldAcross(plate, 99.0)).ok);
+    const Shape flanged = WithFlange(Plate(), {{50.0, 0.0, kT}});
+    EXPECT_FALSE(SheetMetalEngine::FoldAtLine(flanged, FoldAcross(flanged, 60.0)).ok);
+}
+
+TEST(SheetMetalTest, RipOpensATube) {
+    const Shape tube = KernelAdapter::Boolean(KernelAdapter::MakeCylinder(20.0, 60.0).value,
+                                              KernelAdapter::MakeCylinder(18.0, 60.0).value, BooleanOp::Cut)
+                           .value;
+    EXPECT_FALSE(Unfold(tube).ok);
+    RipSpec spec;
+    spec.plane = {{30.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+    spec.lines = {LineOf(0.0, 0.0, 0.0, 60.0)};
+    spec.gapMm = 1.0;
+    for (const auto& face : KernelAdapter::EnumerateFaces(tube)) {
+        if (face.surfaceType == spark3d::kernel::FaceSurfaceType::Cylinder) {
+            spec.face = face.index;
+        }
+    }
+    const auto tool = SheetMetalEngine::RipTool(tube, spec);
+    ASSERT_TRUE(tool.ok) << tool.error;
+    const auto open = KernelAdapter::Boolean(tube, tool.value, BooleanOp::Cut);
+    ASSERT_TRUE(open.ok) << open.error;
+    const auto flat = Unfold(open.value, 0.5);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_NEAR(std::max(flat.value.lengthMm, flat.value.widthMm), 38.0 * std::numbers::pi - 1.0, 0.05);
+}
+
+TEST(SheetMetalTest, RipCutsOnlyTheWallBehindTheFace) {
+    const Shape part = WithFlange(Plate(), {{100.0, 25.0, kT}});
+    RipSpec spec;
+    spec.face = FaceAt(part, {50.0, 25.0, kT}, {0.0, 0.0, 1.0});
+    spec.lines = {LineOf(50.0, 0.0, 50.0, 20.0)};
+    spec.gapMm = 1.0;
+    const auto tool = SheetMetalEngine::RipTool(part, spec);
+    ASSERT_TRUE(tool.ok) << tool.error;
+    const auto cut = KernelAdapter::Boolean(part, tool.value, BooleanOp::Cut);
+    ASSERT_TRUE(cut.ok) << cut.error;
+    EXPECT_NEAR(Volume(part) - Volume(cut.value), 1.0 * 20.5 * kT, 1.0e-3);
+}
+
+TEST(SheetMetalTest, CornersCloseInEveryWay) {
+    // Two flanges that stop at the corner of the plate, at x = 100 and y = 0
+    const Shape plate = Plate();
+    const Shape one = WithFlange(plate, {{100.0, 25.0, kT}});
+    const Shape part = WithFlange(one, {{50.0, 0.0, kT}});
+    for (const CornerKind kind : {CornerKind::Miter, CornerKind::FirstOverSecond, CornerKind::SecondOverFirst}) {
+        CornerSpec spec;
+        spec.kind = kind;
+        spec.firstFace = FaceAt(part, {103.0, 0.0, 14.0}, {0.0, -1.0, 0.0});
+        spec.secondFace = FaceAt(part, {100.0, -3.0, 14.0}, {1.0, 0.0, 0.0});
+        const auto fold = SheetMetalEngine::CloseCorner(part, spec);
+        ASSERT_TRUE(fold.ok) << fold.error;
+        const Shape closed = Apply(part, fold.value);
+        const auto flat = Unfold(closed, 0.44);
+        ASSERT_TRUE(flat.ok) << flat.error;
+        EXPECT_EQ(flat.value.bends.size(), 2U);
+        EXPECT_GT(Volume(closed), Volume(part) + 100.0);
+        const auto box = KernelAdapter::ComputeBoundingBox(closed).value;
+        EXPECT_NEAR(box.SizeX(), 104.0, 1.0e-3);
+        EXPECT_NEAR(box.SizeY(), 54.0, 1.0e-3);
+    }
+}
+
+TEST(SheetMetalTest, ConvertedBoxUnfoldsToACross) {
+    const Shape box = KernelAdapter::MakeBox(80.0, 60.0, 30.0).value;
+    for (const bool outwards : {false, true}) {
+        ConvertSpec spec;
+        spec.baseFace = FaceAt(box, {40.0, 30.0, 0.0}, {0.0, 0.0, -1.0});
+        spec.outwards = outwards;
+        spec.bendEdges = {EdgeAt(box, {40.0, 0.0, 0.0}), EdgeAt(box, {40.0, 60.0, 0.0}), EdgeAt(box, {0.0, 30.0, 0.0}),
+                          EdgeAt(box, {80.0, 30.0, 0.0})};
+        const auto sheet = SheetMetalEngine::ConvertSolid(box, spec);
+        ASSERT_TRUE(sheet.ok) << sheet.error;
+        const double grown = outwards ? 2.0 * kT : 0.0;
+        EXPECT_NEAR(KernelAdapter::ComputeBoundingBox(sheet.value.shape).value.SizeX(), 80.0 + grown, 1.0e-3);
+        const auto flat = Unfold(sheet.value.shape, 0.44);
+        ASSERT_TRUE(flat.ok) << flat.error;
+        EXPECT_EQ(flat.value.bends.size(), 4U);
+        const double allowance = std::numbers::pi / 2.0 * (2.0 + 0.44 * 2.0);
+        const double setback = outwards ? 2.0 : 4.0;
+        EXPECT_NEAR(std::max(flat.value.lengthMm, flat.value.widthMm),
+                    80.0 - 2.0 * setback + 2.0 * (allowance + 30.0 - setback), 1.0e-2);
+    }
+}
+
+TEST(SheetMetalTest, ConvertChoosesTheBendsOfAClosedSolid) {
+    const Shape box = KernelAdapter::MakeBox(80.0, 60.0, 30.0).value;
+    ConvertSpec spec;
+    spec.baseFace = FaceAt(box, {40.0, 30.0, 0.0}, {0.0, 0.0, -1.0});
+    const auto sheet = SheetMetalEngine::ConvertSolid(box, spec);
+    ASSERT_TRUE(sheet.ok) << sheet.error;
+    const auto flat = Unfold(sheet.value.shape, 0.44);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_EQ(flat.value.bends.size(), 5U);
+}
+
+TEST(SheetMetalTest, ConvertBendsBothWaysAndKeepsHoles) {
+    // A step: the edge at the foot of the upper block is an inner corner.
+    const Shape step = KernelAdapter::Boolean(
+                           KernelAdapter::MakeBox(80.0, 40.0, 40.0).value,
+                           spark3d::kernel::TranslateShape(KernelAdapter::MakeBox(40.0, 40.0, 20.0).value, {40.0, 0.0, 20.0})
+                               .value,
+                           BooleanOp::Cut)
+                           .value;
+    const Shape solid = WithHole(step, {60.0, 20.0, 20.0}, {0.0, 0.0, 1.0}, 10.0);
+    ConvertSpec spec;
+    spec.baseFace = FaceAt(solid, {60.0, 20.0, 20.0}, {0.0, 0.0, 1.0});
+    spec.bendEdges = {EdgeAt(solid, {40.0, 20.0, 20.0}), EdgeAt(solid, {40.0, 20.0, 40.0}),
+                      EdgeAt(solid, {80.0, 20.0, 20.0})};
+    const auto sheet = SheetMetalEngine::ConvertSolid(solid, spec);
+    ASSERT_TRUE(sheet.ok) << sheet.error;
+    const auto flat = Unfold(sheet.value.shape, 0.44);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    ASSERT_EQ(flat.value.bends.size(), 3U);
+    const auto up = std::count_if(flat.value.bends.begin(), flat.value.bends.end(), [](const FlatBend& b) { return b.up; });
+    EXPECT_TRUE(up == 1 || up == 2); // Not all to the same side
+    EXPECT_EQ(CountCurves(flat.value, SketchCurveKind::Circle), 1);
+}
+
 } // namespace

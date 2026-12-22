@@ -166,9 +166,13 @@
         <file>svg/shaded-edges.svg</file>
         <file>svg/shaded.svg</file>
         <file>svg/sheet-bend.svg</file>
+        <file>svg/sheet-contour.svg</file>
+        <file>svg/sheet-convert.svg</file>
+        <file>svg/sheet-corner.svg</file>
         <file>svg/sheet-face.svg</file>
         <file>svg/sheet-flange.svg</file>
         <file>svg/sheet-hem.svg</file>
+        <file>svg/sheet-rip.svg</file>
         <file>svg/sheet-setup.svg</file>
         <file>svg/shell.svg</file>
         <file>svg/shortcuts.svg</file>

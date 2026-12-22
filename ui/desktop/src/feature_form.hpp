@@ -2,6 +2,7 @@
 
 #include "parameter_dialog.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/sheetmetal/sheetmetal_types.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QTimer>
@@ -93,6 +94,15 @@ private:
     void WorkAxis();
     void SheetFace();
     void EdgeFold(bool hem);
+    /// The face that the sketch was drawn on, until the user picks another one.
+    PickField* FaceUnderSketch(QComboBox* sketch, const QString& request);
+    void SheetContour();
+    void SheetFold();
+    void SheetRip();
+    void SheetCorner();
+    void SheetConvert();
+    /// The values of the sheet with this body, or of the newest sheet.
+    [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

@@ -49,10 +49,14 @@ std::optional<sheetmetal::SheetMetalRule> FindSheetMetalRule(
     // Backwards, because a later feature can make a new body from an earlier one.
     std::string body(bodyId);
     for (auto f = features.rbegin(); f != features.rend(); ++f) {
-        if (!IsActive(*f) || f->outputBodyId != body) {
+        // A conversion changes its body and makes no new one.
+        const bool isConversion = f->type == FeatureType::SheetMetalConvert && f->targetBodyId == body;
+        if (!IsActive(*f) || (f->outputBodyId != body && !isConversion)) {
             continue;
         }
-        if (f->type == FeatureType::SheetMetalFace) {
+        // A face with a target is a tab of a sheet that is there already.
+        if ((f->type == FeatureType::SheetMetalFace && f->targetBodyId.empty()) ||
+            f->type == FeatureType::SheetMetalContour || isConversion) {
             return RuleOf(*f);
         }
         if (!f->targetBodyId.empty()) {

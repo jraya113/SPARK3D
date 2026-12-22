@@ -2,8 +2,10 @@
 
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
+#include "spark3d/document/sketch_data.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/kernel/sketch_profile.hpp"
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
 
 #include <algorithm>
@@ -57,9 +59,102 @@ Outcome ApplySteps(const Shape& body, std::vector<ToolStep> steps) {
     return Outcome::Success(std::move(outcome));
 }
 
+/// The sketch that the feature uses, or null.
+const FeatureNode* SketchOf(const FeatureNode& f, const FeatureContext& context) {
+    const auto it = std::find_if(context.earlierFeatures.begin(), context.earlierFeatures.end(), [&](const auto& e) {
+        return IsActive(e) && e.id == f.referenceFeatureId && e.type == FeatureType::Sketch && e.sketch;
+    });
+    return it == context.earlierFeatures.end() ? nullptr : &*it;
+}
+
+constexpr char kNoSketch[] = "Select a sketch";
+
+std::string BodyMissing(const FeatureNode& f) {
+    return f.targetBodyId.empty() ? "Select a sheet metal part first" : "Body not found: '" + f.targetBodyId + "'";
+}
+
+/// The current index of a face or an edge of the body, -1 when it is gone.
+template <typename Ref>
+int IndexOf(const std::vector<Ref>& refs, const std::string& id) {
+    const auto it = std::find_if(refs.begin(), refs.end(), [&](const Ref& ref) { return ref.id == id; });
+    return it == refs.end() ? -1 : it->currentIndex;
+}
+
+std::string FaceMissing(const std::string& id) {
+    return id.empty() ? "Select a face" : "Face not found: '" + id + "'";
+}
+
+/// The values of the sheet, measured when the body was not made as one.
+kernel::Result<SheetMetalRule> RuleFor(const FeatureNode& f, const FeatureContext& context, const Shape& body) {
+    using Out = kernel::Result<SheetMetalRule>;
+    if (const auto known = FindSheetMetalRule(context.earlierFeatures, f.targetBodyId)) {
+        return Out::Success(*known);
+    }
+    const auto thickness = SheetMetalEngine::SheetThickness(body);
+    if (!thickness) {
+        return Out::Failure(thickness.error);
+    }
+    const double t = thickness.value;
+    return Out::Success({t, t, 0.44, t, 1.5 * t});
+}
+
 // --- Face ---
 
-Outcome BaseFace(const FeatureNode& f) {
+/// A sheet with the outline of a sketch, or a tab that is joined to a sheet.
+Outcome FaceFromSketch(const FeatureNode& f, const FeatureContext& context) {
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(kNoSketch);
+    }
+    BodyView body;
+    double thickness = Get(f, param::kThickness, 2.0);
+    bool against = GetInt(f, param::kFlipped, 0) != 0;
+    if (!f.targetBodyId.empty()) {
+        body = context.findBody(f.targetBodyId);
+        if (!body.shape) {
+            return Fail(BodyMissing(f));
+        }
+        const auto rule = RuleFor(f, context, *body.shape);
+        if (!rule) {
+            return Fail(rule.error);
+        }
+        thickness = rule.value.thicknessMm;
+        against = !against; // The sketch lies on the sheet, so the tab goes into it.
+    }
+    if (thickness <= 0.0) {
+        return Fail("The thickness must be positive");
+    }
+    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
+    if (!profile) {
+        return Fail(profile.error);
+    }
+    const double way = against ? -thickness : thickness;
+    const auto& normal = sketch->plane.normal;
+    const auto plate = kernel::ExtrudeFaces(profile.value, {normal.x * way, normal.y * way, normal.z * way});
+    if (!plate) {
+        return Fail(plate.error);
+    }
+    if (body.shape) {
+        auto joined = ApplySteps(*body.shape, {{BooleanOp::Fuse, plate.value}});
+        const auto before = KernelAdapter::ComputeVolume(*body.shape);
+        const auto after = joined ? KernelAdapter::ComputeVolume(joined.value.shape) : before;
+        if (joined && before && after && after.value <= before.value + 1.0e-6) {
+            return Fail("The sketch lies inside the sheet, so nothing would change");
+        }
+        return joined;
+    }
+    if (KernelAdapter::Validate(plate.value).solidCount != 1) {
+        return Fail("The sketch must enclose one connected area");
+    }
+    FeatureOutcome outcome;
+    outcome.shape = plate.value;
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome BaseFace(const FeatureNode& f, const FeatureContext& context) {
+    if (!f.referenceFeatureId.empty()) {
+        return FaceFromSketch(f, context);
+    }
     const double thickness = Get(f, param::kThickness, 2.0);
     const double width = Get(f, param::kWidth, 80.0);
     const double length = Get(f, param::kLength, 120.0);
@@ -205,13 +300,162 @@ Outcome EdgeFold(const FeatureNode& f, const FeatureContext& context) {
     return ApplySteps(*body.shape, std::move(steps));
 }
 
+// --- Contour flange, fold, rip, corner and conversion ---
+
+Outcome Contour(const FeatureNode& f, const FeatureContext& context) {
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(kNoSketch);
+    }
+    const int side = GetInt(f, param::kSide, 0);
+    if (side < 0 || side > static_cast<int>(sheetmetal::SheetSide::Middle)) {
+        return Fail("Unknown side for the sheet");
+    }
+    sheetmetal::ContourSpec spec;
+    spec.thicknessMm = Get(f, param::kThickness, 2.0);
+    spec.radiusMm = Get(f, param::kBendRadius, spec.thicknessMm);
+    spec.side = static_cast<sheetmetal::SheetSide>(side);
+    spec.widthMm = Get(f, param::kWidth, 50.0);
+    spec.symmetric = GetInt(f, param::kSymmetric, 0) != 0;
+    spec.flipped = GetInt(f, param::kFlipped, 0) != 0;
+    const auto made = SheetMetalEngine::MakeContourFlange(ProfileOf(*sketch->sketch), sketch->plane, spec);
+    if (!made) {
+        return Fail(made.error);
+    }
+    FeatureOutcome outcome;
+    outcome.shape = made.value;
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome Edited(const kernel::Result<sheetmetal::SheetEdit>& edit) {
+    if (!edit) {
+        return Fail(edit.error);
+    }
+    FeatureOutcome outcome;
+    outcome.shape = edit.value.shape;
+    outcome.history = edit.value.history;
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome Fold(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f));
+    }
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(kNoSketch);
+    }
+    const auto lines = ProfileOf(*sketch->sketch);
+    if (lines.size() != 1 || lines.front().kind != kernel::SketchCurveKind::Line) {
+        return Fail("The sketch must have exactly one line, where the sheet is folded");
+    }
+    const auto rule = RuleFor(f, context, *body.shape);
+    if (!rule) {
+        return Fail(rule.error);
+    }
+    sheetmetal::LineFoldSpec spec;
+    spec.face = IndexOf(*body.faces, f.targetFaceId);
+    if (spec.face < 0) {
+        return Fail(FaceMissing(f.targetFaceId));
+    }
+    const auto place = [&](const kernel::Vec2& p) {
+        const auto& [o, n, x] = sketch->plane;
+        const kernel::Vec3 y{n.y * x.z - n.z * x.y, n.z * x.x - n.x * x.z, n.x * x.y - n.y * x.x};
+        return kernel::Vec3{o.x + x.x * p.u + y.x * p.v, o.y + x.y * p.u + y.y * p.v, o.z + x.z * p.u + y.z * p.v};
+    };
+    const int position = GetInt(f, param::kPosition, 0);
+    if (position < 0 || position > static_cast<int>(sheetmetal::FoldLine::End)) {
+        return Fail("Unknown place for the bend");
+    }
+    spec.start = place(lines.front().points[0]);
+    spec.end = place(lines.front().points[1]);
+    spec.angleDeg = Get(f, param::kAngleDeg, 90.0);
+    spec.radiusMm = Get(f, param::kBendRadius, rule.value.bendRadiusMm);
+    spec.kFactor = rule.value.kFactor;
+    spec.line = static_cast<sheetmetal::FoldLine>(position);
+    spec.down = GetInt(f, param::kFlipped, 0) != 0;
+    spec.otherSide = GetInt(f, param::kOtherSide, 0) != 0;
+    return Edited(SheetMetalEngine::FoldAtLine(*body.shape, spec));
+}
+
+Outcome Rip(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f));
+    }
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(kNoSketch);
+    }
+    sheetmetal::RipSpec spec;
+    spec.face = IndexOf(*body.faces, f.targetFaceId);
+    if (spec.face < 0) {
+        return Fail(FaceMissing(f.targetFaceId));
+    }
+    spec.plane = sketch->plane;
+    spec.lines = ProfileOf(*sketch->sketch);
+    spec.gapMm = Get(f, param::kGap, 0.5);
+    const auto tool = SheetMetalEngine::RipTool(*body.shape, spec);
+    return tool ? ApplySteps(*body.shape, {{BooleanOp::Cut, tool.value}}) : Fail(tool.error);
+}
+
+Outcome Corner(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f));
+    }
+    const int kind = GetInt(f, param::kKind, 0);
+    if (f.targetFaceIds.size() != 2 || kind < 0 || kind > static_cast<int>(sheetmetal::CornerKind::SecondOverFirst)) {
+        return Fail("Select the narrow end faces of the two walls that meet at the corner");
+    }
+    sheetmetal::CornerSpec spec;
+    spec.firstFace = IndexOf(*body.faces, f.targetFaceIds[0]);
+    spec.secondFace = IndexOf(*body.faces, f.targetFaceIds[1]);
+    if (spec.firstFace < 0 || spec.secondFace < 0) {
+        return Fail(FaceMissing(f.targetFaceIds[spec.firstFace < 0 ? 0 : 1]));
+    }
+    spec.kind = static_cast<sheetmetal::CornerKind>(kind);
+    spec.gapMm = Get(f, param::kGap, 0.5);
+    const auto fold = SheetMetalEngine::CloseCorner(*body.shape, spec);
+    return fold ? ApplySteps(*body.shape, {{BooleanOp::Fuse, fold.value.added}}) : Fail(fold.error);
+}
+
+Outcome Convert(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(f.targetBodyId.empty() ? "Select a face of a solid" : BodyMissing(f));
+    }
+    sheetmetal::ConvertSpec spec;
+    spec.baseFace = IndexOf(*body.faces, f.targetFaceId);
+    if (spec.baseFace < 0) {
+        return Fail(FaceMissing(f.targetFaceId));
+    }
+    for (const auto& id : f.targetEdgeIds) {
+        spec.bendEdges.push_back(IndexOf(*body.edges, id));
+        if (spec.bendEdges.back() < 0) {
+            return Fail("Edge not found: '" + id + "'");
+        }
+    }
+    spec.thicknessMm = Get(f, param::kThickness, 2.0);
+    spec.radiusMm = Get(f, param::kBendRadius, spec.thicknessMm);
+    spec.gapMm = Get(f, param::kGap, 0.5);
+    spec.outwards = GetInt(f, param::kFlipped, 0) != 0;
+    return Edited(SheetMetalEngine::ConvertSolid(*body.shape, spec));
+}
+
 } // namespace
 
 Outcome EvaluateSheetMetal(const FeatureNode& f, const FeatureContext& context) {
     switch (f.type) {
-    case FeatureType::SheetMetalFace: return BaseFace(f);
+    case FeatureType::SheetMetalFace: return BaseFace(f, context);
     case FeatureType::SheetMetalFlange:
     case FeatureType::SheetMetalHem: return EdgeFold(f, context);
+    case FeatureType::SheetMetalContour: return Contour(f, context);
+    case FeatureType::SheetMetalFold: return Fold(f, context);
+    case FeatureType::SheetMetalRip: return Rip(f, context);
+    case FeatureType::SheetMetalCorner: return Corner(f, context);
+    case FeatureType::SheetMetalConvert: return Convert(f, context);
     default: return Fail("Not a sheet metal feature");
     }
 }

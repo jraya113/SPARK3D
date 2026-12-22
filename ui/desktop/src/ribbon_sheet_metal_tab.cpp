@@ -14,13 +14,23 @@ namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildSheetMetalTab() {
     const auto large = [this](const RibbonItem& item) -> QWidget* { return MakeLargeButton(this, item); };
+    const auto small = [this](const std::vector<RibbonItem>& items) { return MakeSmallButtons(this, items); };
     ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
             {{tr("Create"),
               {large(CommandItem("sheetFaceButton", tr("Face"), "sheet.face", tr("Makes a flat sheet"))),
+               large(CommandItem("sheetContourButton", tr("Contour\nFlange"), "sheet.contour",
+                                 tr("Makes a bent sheet from the lines of a sketch"))),
                large(CommandItem("sheetFlangeButton", tr("Flange"), "sheet.flange", tr("Bends walls up at edges of a sheet"))),
-               large(CommandItem("sheetHemButton", tr("Hem"), "sheet.hem", tr("Folds edges of a sheet back on themselves")))}},
+               large(CommandItem("sheetHemButton", tr("Hem"), "sheet.hem", tr("Folds edges of a sheet back on themselves"))),
+               large(CommandItem("sheetConvertButton", tr("Convert"), "sheet.convert",
+                                 tr("Turns a solid into a folded sheet")))}},
+             {tr("Modify"),
+              {small({CommandItem("sheetFoldButton", tr("Fold"), "sheet.fold", tr("Folds a sheet along the line of a sketch")),
+                      CommandItem("sheetRipButton", tr("Rip"), "sheet.rip", tr("Cuts a sheet open along a sketch")),
+                      CommandItem("sheetCornerButton", tr("Corner"), "sheet.corner",
+                                  tr("Lengthens two walls until they meet"))})}},
              {tr("Flat Pattern"),
               {large({QStringLiteral("flatPatternButton"), tr("Flat\nPattern"), QStringLiteral("flat-pattern"),
                       [this]() { OnShowFlatPattern(); }, tr("Unfolds a part and lists its bends")}),

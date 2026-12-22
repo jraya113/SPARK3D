@@ -69,6 +69,11 @@ enum class FeatureType {
     PatternPath,
     Coil,
     Emboss,
+    SheetMetalContour,
+    SheetMetalFold,
+    SheetMetalRip,
+    SheetMetalCorner,
+    SheetMetalConvert,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

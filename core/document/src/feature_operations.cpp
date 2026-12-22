@@ -1456,7 +1456,12 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Joint: return Constrain(f, context);
     case FeatureType::SheetMetalFace:
     case FeatureType::SheetMetalFlange:
-    case FeatureType::SheetMetalHem: return EvaluateSheetMetal(f, context);
+    case FeatureType::SheetMetalHem:
+    case FeatureType::SheetMetalContour:
+    case FeatureType::SheetMetalFold:
+    case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalCorner:
+    case FeatureType::SheetMetalConvert: return EvaluateSheetMetal(f, context);
     case FeatureType::BoundaryPatch: return Patch(f, context);
     case FeatureType::LoftSurface: return LoftSurface(f);
     case FeatureType::ExtendSurface: return Extend(f, context);

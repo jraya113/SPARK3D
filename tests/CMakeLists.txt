@@ -3,6 +3,7 @@ add_executable(spark3d_core_tests
     document_file_tests.cpp
     feature_history_tests.cpp
     modeling_features_tests.cpp
+    sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
     body_features_tests.cpp
     measure_tests.cpp
@@ -357,6 +358,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_drawing_tests.cpp
         desktop_feature_tests.cpp
         desktop_interface_tests.cpp
+        desktop_sheet_metal_tests.cpp
         desktop_workspace_tests.cpp
     )
     target_link_libraries(spark3d_desktop_workspace_tests

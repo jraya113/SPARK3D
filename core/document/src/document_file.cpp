@@ -85,6 +85,11 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::PatternPath, "PatternPath"},
     NamedValue{FeatureType::Coil, "Coil"},
     NamedValue{FeatureType::Emboss, "Emboss"},
+    NamedValue{FeatureType::SheetMetalContour, "SheetMetalContour"},
+    NamedValue{FeatureType::SheetMetalFold, "SheetMetalFold"},
+    NamedValue{FeatureType::SheetMetalRip, "SheetMetalRip"},
+    NamedValue{FeatureType::SheetMetalCorner, "SheetMetalCorner"},
+    NamedValue{FeatureType::SheetMetalConvert, "SheetMetalConvert"},
 };
 
 constexpr std::array kBooleanOps{

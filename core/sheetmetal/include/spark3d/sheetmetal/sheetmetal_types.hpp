@@ -110,4 +110,75 @@ enum class HemKind {
     Double,   // Folded back twice
 };
 
+/// Where the material lies, seen along the section. Stored in documents.
+enum class SheetSide {
+    Left,
+    Right,
+    Middle, // Half on each side
+};
+
+struct ContourSpec {
+    double thicknessMm = 2.0;
+    double radiusMm = 2.0; // Inside, of the bends that take the place of sharp corners
+    SheetSide side = SheetSide::Left;
+    double widthMm = 50.0;  // At a right angle to the section
+    bool symmetric = false; // Half of the width on each side of the section
+    bool flipped = false;   // Against the normal of the plane
+};
+
+/// Where a fold line lies in the flat width of its bend. Stored in documents.
+enum class FoldLine {
+    Middle,
+    Start,
+    End,
+};
+
+struct LineFoldSpec {
+    int face = -1;           // The flat face with the line
+    kernel::Vec3 start{};    // Of the line
+    kernel::Vec3 end{};
+    double angleDeg = 90.0;
+    double radiusMm = 2.0;   // Inside
+    double kFactor = 0.44;
+    FoldLine line = FoldLine::Middle;
+    bool down = false;       // Folds away from the face
+    bool otherSide = false;  // Moves the part on the right of the line instead of the left one
+};
+
+struct RipSpec {
+    int face = -1; // Flat or round
+    kernel::Plane3 plane{};
+    std::vector<kernel::ProfileCurve> lines; // Where the cuts go, on `plane`
+    double gapMm = 0.5;
+};
+
+/// How two walls meet at a corner. Stored in documents.
+enum class CornerKind {
+    Miter,
+    FirstOverSecond,
+    SecondOverFirst,
+};
+
+struct CornerSpec {
+    int firstFace = -1; // The narrow side of each wall that looks at the corner
+    int secondFace = -1;
+    CornerKind kind = CornerKind::Miter;
+    double gapMm = 0.5;
+};
+
+struct ConvertSpec {
+    int baseFace = -1;
+    double thicknessMm = 2.0;
+    double radiusMm = 2.0;
+    bool outwards = false;      // The sheet lies around the solid instead of inside it
+    std::vector<int> bendEdges; // Empty chooses them, so that every face is joined to the base
+    double gapMm = 0.5;         // At the edges that are cut open
+};
+
+/// A changed sheet and where its faces and edges went.
+struct SheetEdit {
+    kernel::Shape shape;
+    kernel::TopologyHistory history;
+};
+
 } // namespace spark3d::sheetmetal

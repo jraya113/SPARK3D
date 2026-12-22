@@ -132,7 +132,30 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::SheetMetalFace: {
         static const Names kNames{param::kWidth, param::kLength, param::kThickness,
-                                  param::kBendRadius, param::kKFactor};
+                                  param::kBendRadius, param::kKFactor, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::SheetMetalContour: {
+        static const Names kNames{param::kThickness, param::kWidth, param::kBendRadius, param::kKFactor,
+                                  param::kSide, param::kSymmetric, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::SheetMetalFold: {
+        static const Names kNames{param::kAngleDeg, param::kBendRadius, param::kPosition, param::kFlipped,
+                                  param::kOtherSide};
+        return kNames;
+    }
+    case FeatureType::SheetMetalRip: {
+        static const Names kNames{param::kGap};
+        return kNames;
+    }
+    case FeatureType::SheetMetalCorner: {
+        static const Names kNames{param::kKind, param::kGap};
+        return kNames;
+    }
+    case FeatureType::SheetMetalConvert: {
+        static const Names kNames{param::kThickness, param::kBendRadius, param::kKFactor, param::kGap,
+                                  param::kFlipped};
         return kNames;
     }
     case FeatureType::SheetMetalFlange: {
@@ -261,6 +284,10 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::PatternSketch:
     case FeatureType::PatternPath:
     case FeatureType::Emboss:
+    case FeatureType::SheetMetalFold:
+    case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalCorner:
+    case FeatureType::SheetMetalConvert:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -294,6 +321,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SweepSketch:
     case FeatureType::LoftSketch:
     case FeatureType::Coil:
+    case FeatureType::SheetMetalContour:
         return BodyEffect::Creates;
     }
     return BodyEffect::Creates;

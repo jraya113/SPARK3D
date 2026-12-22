@@ -43,7 +43,7 @@ double SheetRegion::TurnOf(const gp_Pnt& point) const {
     };
     const double turn = arm(start).AngleWithRef(arm(point), along);
     // A bend never begins behind its first line, so anything far below zero went around.
-    return turn < -std::numbers::pi / 18.0 ? turn + 2.0 * std::numbers::pi : turn;
+    return turn < -std::numbers::pi / 720.0 ? turn + 2.0 * std::numbers::pi : turn;
 }
 
 gp_Pnt SheetRegion::Flatten(const gp_Pnt& point) const {
@@ -114,8 +114,8 @@ private:
 
     std::string PlaceFirst() {
         int first = options_.stationaryFace + 1;
+        double best = 0.0;
         if (options_.stationaryFace < 0) {
-            double best = 0.0;
             double bestUp = 0.0;
             for (int i = 1; i <= faces_.Extent(); ++i) {
                 const BRepAdaptor_Surface surface(Face(i), false);
@@ -133,6 +133,18 @@ private:
                     first = i;
                 }
             }
+        }
+        if (options_.stationaryFace < 0) {
+            // A rolled sheet has no large flat face, only its narrow ends are flat.
+            for (int i = 1; i <= faces_.Extent(); ++i) {
+                if (BRepAdaptor_Surface(Face(i), false).GetType() == GeomAbs_Cylinder && AreaOf(faces_(i)) > best &&
+                    DepthAt(i) < DepthAt(first)) {
+                    return PlaceRolled(i);
+                }
+            }
+        } else if (first >= 1 && first <= faces_.Extent() &&
+                   BRepAdaptor_Surface(Face(first), false).GetType() == GeomAbs_Cylinder) {
+            return PlaceRolled(first);
         }
         if (first < 1 || first > faces_.Extent() ||
             BRepAdaptor_Surface(Face(first), false).GetType() != GeomAbs_Plane) {
@@ -159,6 +171,56 @@ private:
         region.toFlat.SetTransformation(gp_Ax3(inside->point, inside->normal, gp_Dir(x)));
         AddRegion(first, std::move(region));
         return {};
+    }
+
+    /// How thick the body is behind a face. Very large for a face that does not exist.
+    [[nodiscard]] double DepthAt(int face) const {
+        const auto inside = face >= 1 ? PointInside(Face(face)) : std::nullopt;
+        return inside ? MaterialDepth(result_.solid, inside->point, inside->normal.Reversed())
+                      : std::numeric_limits<double>::max();
+    }
+
+    /// Begins with a round face, at the free end of the row of bends that it belongs to.
+    std::string PlaceRolled(int face) {
+        result_.thickness = DepthAt(face);
+        std::set<int> seen;
+        while (seen.insert(face).second) {
+            int onward = 0;
+            for (TopExp_Explorer edges(Face(face), TopAbs_EDGE); edges.More(); edges.Next()) {
+                const TopoDS_Edge& edge = TopoDS::Edge(edges.Current());
+                if (BRep_Tool::Degenerated(edge)) {
+                    continue;
+                }
+                const BRepAdaptor_Curve curve(edge);
+                if (curve.GetType() != GeomAbs_Line) {
+                    continue;
+                }
+                const int next = Across(edge, face);
+                if (next == 0) {
+                    return "The sheet closes on itself. Cut a rip into it first";
+                }
+                const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+                if (RunsOn(face, next, middle)) {
+                    onward = seen.contains(next) ? onward : next;
+                    continue;
+                }
+                const auto normal = NormalAt(Face(face), middle);
+                if (!normal || !normal->IsNormal(curve.Line().Direction(), kAngleTolerance)) {
+                    continue;
+                }
+                gp_Trsf entry;
+                entry.SetTransformation(gp_Ax3(middle, *normal, curve.Line().Direction()));
+                if (auto bend = MakeBend(face, edge, curve, middle, entry)) {
+                    AddRegion(face, std::move(*bend));
+                    return {};
+                }
+            }
+            if (onward == 0) {
+                break;
+            }
+            face = onward;
+        }
+        return kNotASheet;
     }
 
     void AddRegion(int face, SheetRegion region) {

@@ -10,10 +10,16 @@ set(SPARK3D_SM_OCCT_LIBS
     TKPrim
     TKBO
     TKBool
+    TKShHealing
 )
 
 add_library(spark3d_sheetmetal STATIC
+    src/bend_roll.cpp
+    src/contour_flange.cpp
+    src/convert_solid.cpp
     src/edge_folds.cpp
+    src/line_fold.cpp
+    src/openings.cpp
     src/sheet_development.cpp
     src/sheet_geometry.cpp
     src/sheetmetal_engine.cpp

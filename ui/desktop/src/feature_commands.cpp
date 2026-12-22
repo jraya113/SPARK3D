@@ -47,6 +47,11 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"sheet.face", {FeatureType::SheetMetalFace, "Sheet Metal Face"}},
         {"sheet.flange", {FeatureType::SheetMetalFlange, "Flange"}},
         {"sheet.hem", {FeatureType::SheetMetalHem, "Hem"}},
+        {"sheet.contour", {FeatureType::SheetMetalContour, "Contour Flange"}},
+        {"sheet.fold", {FeatureType::SheetMetalFold, "Fold"}},
+        {"sheet.rip", {FeatureType::SheetMetalRip, "Rip"}},
+        {"sheet.corner", {FeatureType::SheetMetalCorner, "Corner"}},
+        {"sheet.convert", {FeatureType::SheetMetalConvert, "Convert to Sheet Metal"}},
     };
     return kCommands;
 }
@@ -55,6 +60,9 @@ bool NeedsSketch(FeatureType type) {
     switch (type) {
     case FeatureType::Coil:
     case FeatureType::Emboss:
+    case FeatureType::SheetMetalContour:
+    case FeatureType::SheetMetalFold:
+    case FeatureType::SheetMetalRip:
     case FeatureType::PatternPath:
     case FeatureType::PatternSketch: return true;
     default: return false;

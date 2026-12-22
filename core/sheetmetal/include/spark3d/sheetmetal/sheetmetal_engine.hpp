@@ -42,6 +42,26 @@ public:
     [[nodiscard]] static kernel::Result<EdgeFold> FoldAtEdges(
         const kernel::Shape& sheet, const EdgeFoldSpec& spec, const SheetMetalRule& rule);
 
+    /// A sheet with the shape of an open section of lines and arcs.
+    [[nodiscard]] static kernel::Result<kernel::Shape> MakeContourFlange(
+        const std::vector<kernel::ProfileCurve>& section, const kernel::Plane3& plane, const ContourSpec& spec);
+
+    /// Bends a flat piece along a line. The size of the flat pattern stays the same.
+    [[nodiscard]] static kernel::Result<SheetEdit> FoldAtLine(const kernel::Shape& sheet, const LineFoldSpec& spec);
+
+    // --- Openings and corners ---
+    /// What a rip cuts away: a slot through the wall behind the face.
+    [[nodiscard]] static kernel::Result<kernel::Shape> RipTool(const kernel::Shape& sheet, const RipSpec& spec);
+
+    /// Lengthens two walls until they meet.
+    [[nodiscard]] static kernel::Result<EdgeFold> CloseCorner(const kernel::Shape& sheet, const CornerSpec& spec);
+
+    /// Turns a solid with flat faces into a folded sheet that covers it.
+    [[nodiscard]] static kernel::Result<SheetEdit> ConvertSolid(const kernel::Shape& solid, const ConvertSpec& spec);
+
+    /// The thickness of a body that is one sheet already.
+    [[nodiscard]] static kernel::Result<double> SheetThickness(const kernel::Shape& sheet);
+
     // --- Unfolding ---
     [[nodiscard]] static kernel::Result<DevelopmentPtr> Develop(
         const kernel::Shape& sheet, const UnfoldOptions& options);

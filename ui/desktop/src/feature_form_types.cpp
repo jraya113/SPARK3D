@@ -40,6 +40,11 @@ bool FeatureForm::Build() {
     case Type::SheetMetalFace: SheetFace(); return true;
     case Type::SheetMetalFlange: EdgeFold(false); return true;
     case Type::SheetMetalHem: EdgeFold(true); return true;
+    case Type::SheetMetalContour: SheetContour(); return true;
+    case Type::SheetMetalFold: SheetFold(); return true;
+    case Type::SheetMetalRip: SheetRip(); return true;
+    case Type::SheetMetalCorner: SheetCorner(); return true;
+    case Type::SheetMetalConvert: SheetConvert(); return true;
     case Type::DeleteFaces:
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;

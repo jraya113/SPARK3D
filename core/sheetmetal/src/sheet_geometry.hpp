@@ -11,10 +11,12 @@
 #include <TopoDS_Solid.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include <optional>
 #include <string>
+#include <vector>
 
 /// Private to core/sheetmetal.
 namespace spark3d::sheetmetal {
@@ -42,6 +44,22 @@ struct SurfacePoint {
 
 /// How far the material goes on from `point` on the surface along `direction`. 0 when it does not.
 [[nodiscard]] double MaterialDepth(const TopoDS_Shape& solid, const gp_Pnt& point, const gp_Dir& direction);
+
+/// The history of a shape whose parts were moved. Every face and edge of `after` is looked for in
+/// `before`, where each of `moves` could have taken it.
+[[nodiscard]] kernel::TopologyHistory TraceMoved(
+    const TopoDS_Shape& before, const TopoDS_Shape& after, const std::vector<gp_Trsf>& moves);
+
+/// Joins shapes that touch. Null when that fails.
+[[nodiscard]] TopoDS_Shape JoinAll(const std::vector<TopoDS_Shape>& shapes);
+[[nodiscard]] TopoDS_Shape CutAway(const TopoDS_Shape& shape, const TopoDS_Shape& tool);
+[[nodiscard]] TopoDS_Shape Overlap(const TopoDS_Shape& a, const TopoDS_Shape& b);
+
+/// Everything on the side of the plane where its normal points, up to `size` mm away.
+[[nodiscard]] TopoDS_Shape HalfSpace(const gp_Pnt& point, const gp_Dir& normal, double size);
+
+/// A length that is larger than the shape.
+[[nodiscard]] double ReachOf(const TopoDS_Shape& shape);
 
 [[nodiscard]] double AreaOf(const TopoDS_Shape& shape);
 [[nodiscard]] double VolumeOf(const TopoDS_Shape& shape);

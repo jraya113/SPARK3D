@@ -1,10 +1,20 @@
 #include "sheet_geometry.hpp"
 
 #include <BOPTools_AlgoTools3D.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAlgoAPI_Common.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepIntCurveSurface_Inter.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
 #include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
 #include <GProp_GProps.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomLProp_SLProps.hxx>
@@ -14,6 +24,7 @@
 #include <TopExp.hxx>
 #include <TopoDS.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Pln.hxx>
 
 #include <algorithm>
 #include <cmath>
@@ -86,6 +97,123 @@ double MaterialDepth(const TopoDS_Shape& solid, const gp_Pnt& point, const gp_Di
         }
     }
     return nearest == std::numeric_limits<double>::max() ? 0.0 : nearest;
+}
+
+kernel::TopologyHistory TraceMoved(
+    const TopoDS_Shape& before, const TopoDS_Shape& after, const std::vector<gp_Trsf>& moves) {
+    struct Part {
+        TopoDS_Shape shape;
+        Bnd_Box box;
+    };
+    const auto parts = [](const ShapeMap& map) {
+        std::vector<Part> list;
+        for (int i = 1; i <= map.Extent(); ++i) {
+            Part part{map(i), {}};
+            BRepBndLib::Add(part.shape, part.box);
+            part.box.Enlarge(kLengthTolerance);
+            list.push_back(std::move(part));
+        }
+        return list;
+    };
+    const auto lies = [](const gp_Pnt& point, const Part& part) {
+        if (part.box.IsOut(point)) {
+            return false;
+        }
+        const BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), part.shape);
+        return distance.IsDone() && distance.Value() < kLengthTolerance;
+    };
+
+    kernel::TopologyHistory history;
+    const auto oldFaces = parts(SubShapes(before, TopAbs_FACE));
+    const ShapeMap newFaces = SubShapes(after, TopAbs_FACE);
+    history.faces.resize(oldFaces.size());
+    for (int i = 1; i <= newFaces.Extent(); ++i) {
+        const auto inside = PointInside(TopoDS::Face(newFaces(i)));
+        bool found = !inside;
+        for (std::size_t m = 0; m < moves.size() && !found; ++m) {
+            const gp_Trsf back = moves[m].Inverted();
+            const gp_Pnt point = inside->point.Transformed(back);
+            const gp_Dir normal = inside->normal.Transformed(back);
+            for (std::size_t f = 0; f < oldFaces.size() && !found; ++f) {
+                if (!lies(point, oldFaces[f])) {
+                    continue;
+                }
+                const auto was = NormalAt(TopoDS::Face(oldFaces[f].shape), point);
+                if (was && was->Angle(normal) < 0.01) {
+                    history.faces[f].push_back(i - 1);
+                    found = true;
+                }
+            }
+        }
+    }
+
+    const auto oldEdges = parts(SubShapes(before, TopAbs_EDGE));
+    const ShapeMap newEdges = SubShapes(after, TopAbs_EDGE);
+    history.edges.resize(oldEdges.size());
+    for (int i = 1; i <= newEdges.Extent(); ++i) {
+        const TopoDS_Edge& edge = TopoDS::Edge(newEdges(i));
+        if (BRep_Tool::Degenerated(edge)) {
+            continue;
+        }
+        const BRepAdaptor_Curve curve(edge);
+        const auto at = [&](double part) {
+            return curve.Value(curve.FirstParameter() + part * (curve.LastParameter() - curve.FirstParameter()));
+        };
+        bool found = false;
+        for (std::size_t m = 0; m < moves.size() && !found; ++m) {
+            const gp_Trsf back = moves[m].Inverted();
+            for (std::size_t e = 0; e < oldEdges.size() && !found; ++e) {
+                if (lies(at(0.5).Transformed(back), oldEdges[e]) && lies(at(0.2).Transformed(back), oldEdges[e])) {
+                    history.edges[e].push_back(i - 1);
+                    found = true;
+                }
+            }
+        }
+    }
+    return history;
+}
+
+TopoDS_Shape JoinAll(const std::vector<TopoDS_Shape>& shapes) {
+    TopoDS_Shape joined;
+    for (const auto& shape : shapes) {
+        if (shape.IsNull()) {
+            continue;
+        }
+        if (joined.IsNull()) {
+            joined = shape;
+            continue;
+        }
+        BRepAlgoAPI_Fuse fuse(joined, shape);
+        if (!fuse.IsDone()) {
+            return {};
+        }
+        joined = fuse.Shape();
+    }
+    return joined;
+}
+
+TopoDS_Shape CutAway(const TopoDS_Shape& shape, const TopoDS_Shape& tool) {
+    if (shape.IsNull() || tool.IsNull()) {
+        return shape;
+    }
+    BRepAlgoAPI_Cut cut(shape, tool);
+    return cut.IsDone() ? cut.Shape() : TopoDS_Shape();
+}
+
+TopoDS_Shape Overlap(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    BRepAlgoAPI_Common common(a, b);
+    return common.IsDone() ? common.Shape() : TopoDS_Shape();
+}
+
+TopoDS_Shape HalfSpace(const gp_Pnt& point, const gp_Dir& normal, double size) {
+    const TopoDS_Face face = BRepBuilderAPI_MakeFace(gp_Pln(point, normal), -size, size, -size, size).Face();
+    return BRepPrimAPI_MakePrism(face, gp_Vec(normal) * size).Shape();
+}
+
+double ReachOf(const TopoDS_Shape& shape) {
+    Bnd_Box box;
+    BRepBndLib::Add(shape, box);
+    return box.IsVoid() ? 1.0 : 2.0 * std::sqrt(box.SquareExtent()) + 1.0;
 }
 
 double AreaOf(const TopoDS_Shape& shape) {
