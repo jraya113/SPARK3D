@@ -14,7 +14,7 @@
     },
     {
       "name": "vtk",
-      "platform": "!android",
+      "platform": "!(android | ios)",
       "features": [
         "opengl",
         "qt"
@@ -22,7 +22,7 @@
     },
     {
       "name": "vtk",
-      "platform": "android",
+      "platform": "android | ios",
       "default-features": false,
       "features": [
         "opengl",
@@ -31,7 +31,7 @@
     },
     {
       "name": "gmsh",
-      "platform": "!android"
+      "platform": "!(android | ios)"
     },
     {
       "name": "lib3mf",
@@ -40,7 +40,13 @@
     "libharu",
     "exprtk",
     "nlohmann-json",
-    "gtest",
-    "whisper-cpp"
+    {
+      "name": "gtest",
+      "platform": "!ios"
+    },
+    {
+      "name": "whisper-cpp",
+      "platform": "!ios"
+    }
   ]
 }
