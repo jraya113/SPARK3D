@@ -2,13 +2,16 @@
 
 #include "spark3d/kernel/kernel_adapter.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace spark3d::sketch {
 
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
+constexpr double kPointTol = 1.0e-7;
 
 double Dot(const kernel::Vec3& a, const kernel::Vec3& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
@@ -96,19 +99,60 @@ bool FaceSketch::AnchorToFace(
     return true;
 }
 
+bool FaceSketch::ProjectCurve(
+    const document::ICommandSession& session,
+    const document::EdgeRef& source,
+    ProjectedEdge2D& edge) const {
+    const kernel::EdgeInfo& info = source.info;
+    edge.start = ProjectPointToPlane(info.start);
+    edge.end = ProjectPointToPlane(info.end);
+    edge.center = {};
+    edge.radius = 0.0;
+    edge.points.clear();
+
+    if (info.curveType == kernel::EdgeCurveType::Line) {
+        edge.kind = Dist2D(edge.start, edge.end) <= kPointTol ? ProjectedCurveKind::Point
+                                                              : ProjectedCurveKind::Line;
+        return true;
+    }
+
+    const kernel::Vec3 normal = Normalize(plane_.normal, {0.0, 0.0, 1.0});
+    const double facing = Dot(info.axis, normal);
+    if (info.curveType == kernel::EdgeCurveType::Circle && std::abs(facing) > 1.0 - 1.0e-9) {
+        edge.kind = info.closed ? ProjectedCurveKind::Circle : ProjectedCurveKind::Arc;
+        edge.center = ProjectPointToPlane(info.center);
+        edge.radius = info.radius;
+        if (facing < 0.0) {
+            std::swap(edge.start, edge.end); // seen from behind, the arc runs the other way
+        }
+        return true;
+    }
+
+    const auto body = session.GetBodyShape(edge.bodyId);
+    if (!body) {
+        return false;
+    }
+    const auto samples = kernel::KernelAdapter::SampleEdge(body.value, source.currentIndex);
+    if (!samples) {
+        return false;
+    }
+    edge.kind = ProjectedCurveKind::Polyline;
+    edge.points.reserve(samples.value.size());
+    for (const auto& p : samples.value) {
+        edge.points.push_back(ProjectPointToPlane(p));
+    }
+    return true;
+}
+
 bool FaceSketch::RecomputeProjectedEdge(
     const document::ICommandSession& session,
     ProjectedEdge2D& edge) const {
     const auto edges = session.ListEdges(edge.bodyId);
     for (const auto& er : edges) {
         if (er.id == edge.edgeId) {
-            const kernel::Vec3 pMin = er.info.bounds.min;
-            const kernel::Vec3 pMax = er.info.bounds.max;
-            edge.start = ProjectPointToPlane(pMin);
-            edge.end = ProjectPointToPlane(pMax);
+            edge.valid = ProjectCurve(session, er, edge);
             edge.isConstruction = true;
-            edge.valid = true;
-            return true;
+            return edge.valid;
         }
     }
     edge.valid = false;
@@ -251,12 +295,41 @@ SolveResult FaceSketch::Solve() const {
     SketchSolver solver;
     const EntityId wp = solver.AddWorkplane(plane_.origin, plane_.xDir, YDir());
 
+    // Projected geometry follows the part, so every point of it is fixed.
+    const auto addFixedPoint = [&](const kernel::Vec2& p) {
+        const EntityId id = solver.AddPoint2D(wp, p.u, p.v);
+        solver.AddFixedPoint(id, wp);
+        return id;
+    };
     for (const auto& pe : projectedEdges_) {
-        const EntityId a = solver.AddPoint2D(wp, pe.start.u, pe.start.v);
-        const EntityId b = solver.AddPoint2D(wp, pe.end.u, pe.end.v);
-        solver.AddLine2D(wp, a, b, true);
-        solver.AddFixedPoint(a, wp);
-        solver.AddFixedPoint(b, wp);
+        if (!pe.valid) {
+            continue;
+        }
+        switch (pe.kind) {
+        case ProjectedCurveKind::Line: {
+            const EntityId a = addFixedPoint(pe.start);
+            solver.AddLine2D(wp, a, addFixedPoint(pe.end), true);
+            break;
+        }
+        case ProjectedCurveKind::Circle: {
+            const EntityId circle = solver.AddCircle2D(wp, addFixedPoint(pe.center), pe.radius, true);
+            solver.AddDiameter(circle, 2.0 * pe.radius, wp);
+            break;
+        }
+        case ProjectedCurveKind::Arc:
+        case ProjectedCurveKind::Polyline:
+            // The solver may count an arc with three fixed points as over-constrained, so
+            // only the points that other geometry can attach to go in.
+            if (pe.kind == ProjectedCurveKind::Arc) {
+                addFixedPoint(pe.center);
+            }
+            addFixedPoint(pe.start);
+            addFixedPoint(pe.end);
+            break;
+        case ProjectedCurveKind::Point:
+            addFixedPoint(pe.start);
+            break;
+        }
     }
 
     for (const auto& seg : segments_) {
