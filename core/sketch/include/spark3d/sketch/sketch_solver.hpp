@@ -64,6 +64,12 @@ public:
 
     void Clear();
 
+    /// Points and curves added while this is on keep their place. They add no degrees of freedom.
+    void AddFixedGeometry(bool on);
+
+    /// Points that should stay where they are if the constraints allow it.
+    void SetDragged(const std::vector<EntityId>& points);
+
     // --- Coordinate systems / workplanes ---
     /// Adds a 2D workplane positioned at `origin` with orthonormal axes (uDir, vDir).
     EntityId AddWorkplane(
@@ -148,6 +154,11 @@ public:
         bool supplementary = false);
     ConstraintId AddHorizontal(EntityId line, EntityId workplane);
     ConstraintId AddVertical(EntityId line, EntityId workplane);
+    ConstraintId AddHorizontal(EntityId ptA, EntityId ptB, EntityId workplane);
+    ConstraintId AddVertical(EntityId ptA, EntityId ptB, EntityId workplane);
+    ConstraintId AddEqualLength(EntityId lineA, EntityId lineB, EntityId workplane);
+    ConstraintId AddEqualRadius(EntityId circleA, EntityId circleB, EntityId workplane);
+    ConstraintId AddSymmetric(EntityId ptA, EntityId ptB, EntityId line, EntityId workplane);
     ConstraintId AddFixedPoint(EntityId pt, EntityId workplane = 0);
     ConstraintId AddDiameter(EntityId circleOrArc, double diameter, EntityId workplane = 0);
 

@@ -1,8 +1,9 @@
 #include "spark3d/document/document_session.hpp"
 
+#include "feature_operations.hpp"
 #include "spark3d/document/feature_params.hpp"
-
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
@@ -27,6 +28,7 @@
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace spark3d::document {
 
@@ -72,14 +74,9 @@ struct DocumentSnapshot {
     std::vector<BodyRecord> bodies;
     std::vector<BoundaryGroupBinding> boundaryGroups;
     ParameterTable globalParams;
-    struct ParamBinding {
-        std::string featureId;
-        std::string paramName;
-        std::string globalParamName;
-    };
-    std::vector<ParamBinding> paramBindings;
     int nextFeatureNum = 1;
     int nextBodyNum = 1;
+    std::uint64_t contentId = 0;
 };
 
 kernel::Vec3 NormalizeOrDefault(const kernel::Vec3& v, const kernel::Vec3& fallback) {
@@ -105,6 +102,24 @@ std::string UnknownParameterError(FeatureType type, std::string_view name) {
         message += (i == 0 ? "" : ", ") + std::string(allowed[i]);
     }
     return message;
+}
+
+std::string UnknownParameterError(const FeatureNode& f) {
+    for (const auto& [name, value] : f.parameters) {
+        if (auto error = UnknownParameterError(f.type, name); !error.empty()) {
+            return error;
+        }
+    }
+    for (const auto& [name, formula] : f.formulas) {
+        if (auto error = UnknownParameterError(f.type, name); !error.empty()) {
+            return error;
+        }
+    }
+    return {};
+}
+
+std::string NameOf(const FeatureNode& f) {
+    return f.name.empty() || f.name == f.id ? "'" + f.id + "'" : "'" + f.name + "' (" + f.id + ")";
 }
 
 double Distance(const kernel::Vec3& a, const kernel::Vec3& b) {
@@ -260,6 +275,20 @@ void UpdateTopologyIds(
     body.shape = newShape;
 }
 
+/// Puts a body at another place. Every face and edge keeps its ID, also when it now points in
+/// another direction.
+void MoveBody(BodyRecord& body, const kernel::Shape& movedShape) {
+    const auto faces = kernel::KernelAdapter::EnumerateFaces(movedShape);
+    const auto edges = kernel::KernelAdapter::EnumerateEdges(movedShape);
+    for (auto& f : body.faces) {
+        f.info = faces.at(static_cast<std::size_t>(f.currentIndex));
+    }
+    for (auto& e : body.edges) {
+        e.info = edges.at(static_cast<std::size_t>(e.currentIndex));
+    }
+    body.shape = movedShape;
+}
+
 } // namespace
 
 struct DocumentSession::Impl : DocumentSnapshot {
@@ -271,6 +300,10 @@ struct DocumentSession::Impl : DocumentSnapshot {
     std::vector<DocumentSnapshot> redoStack;
 
     bool inTransaction = false;
+    std::string editedFeatureId;              // Empty unless a feature is being edited
+    std::optional<DocumentSnapshot> unedited; // The whole document while a feature is being edited
+    SketchSolveFunction solveSketch;
+    std::uint64_t lastContentId = 0;
     int ocafRevision = 0;
 
     /// OCCT form of each body's current shape, reused while the shape is unchanged so that
@@ -280,6 +313,10 @@ struct DocumentSession::Impl : DocumentSnapshot {
         TopoDS_Shape shape;
     };
     std::unordered_map<std::string, OcafShape> ocafShapes;
+
+    /// What features did to their bodies, for the patterns that repeat them. Filled when asked for
+    /// and emptied whenever the model is built again.
+    mutable std::map<std::string, std::vector<ToolStep>> steps;
 
     Impl() {
         app = new TDocStd_Application();
@@ -327,6 +364,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
 
     void Restore(const DocumentSnapshot& snapshot) {
         static_cast<DocumentSnapshot&>(*this) = snapshot;
+        steps.clear();
     }
 
     const TopoDS_Shape& OcafShapeOf(const BodyRecord& body) {
@@ -472,7 +510,89 @@ struct DocumentSession::Impl : DocumentSnapshot {
         return true;
     }
 
-    CommandResult EvaluateFeature(const FeatureNode& f, std::vector<BodyRecord>& targetBodies) {
+    /// Evaluates a feature like EvaluateFeature and also finds out what it joined and cut.
+    CommandResult EvaluateSteps(FeatureNode& f, std::vector<BodyRecord>& targetBodies) const {
+        const std::vector<BodyRecord> before = targetBodies;
+        std::vector<ToolStep> found;
+        const auto result = EvaluateFeature(f, targetBodies, &found);
+        const bool moves = f.type == FeatureType::Mate || f.type == FeatureType::Joint ||
+                           f.type == FeatureType::MoveBody || f.type == FeatureType::ScaleBody;
+        if (result.ok && found.empty() && !moves) {
+            const auto add = [&](kernel::BooleanOp op, const kernel::Shape& from, const kernel::Shape& minus) {
+                const auto rest = kernel::KernelAdapter::Boolean(from, minus, kernel::BooleanOp::Cut);
+                const auto volume = rest ? kernel::KernelAdapter::ComputeVolume(rest.value)
+                                         : kernel::Result<double>::Failure({});
+                if (volume && volume.value > 1.0e-6) {
+                    found.push_back({op, rest.value});
+                }
+            };
+            for (const auto& body : targetBodies) {
+                const auto old = std::find_if(before.begin(), before.end(),
+                                              [&](const BodyRecord& b) { return b.id == body.id; });
+                if (old == before.end()) {
+                    found.push_back({kernel::BooleanOp::Fuse, body.shape});
+                } else if (old->shape.Impl() != body.shape.Impl()) {
+                    add(kernel::BooleanOp::Cut, old->shape, body.shape);
+                    add(kernel::BooleanOp::Fuse, body.shape, old->shape);
+                }
+            }
+        }
+        if (result.ok) {
+            steps[f.id] = std::move(found);
+        }
+        return result;
+    }
+
+    kernel::Result<std::vector<ToolStep>> StepsOf(const std::string& featureId) const {
+        using Out = kernel::Result<std::vector<ToolStep>>;
+        if (!steps.contains(featureId)) {
+            std::vector<BodyRecord> scratch;
+            for (FeatureNode f : features) {
+                if (!IsActive(f)) {
+                    continue;
+                }
+                if (f.id == featureId) {
+                    EvaluateSteps(f, scratch);
+                    break;
+                }
+                EvaluateFeature(f, scratch);
+            }
+        }
+        const auto it = steps.find(featureId);
+        if (it == steps.end() || it->second.empty()) {
+            const FeatureNode* f = FindFeature(featureId);
+            return Out::Failure((f ? NameOf(*f) : "'" + featureId + "'") + " cannot be repeated");
+        }
+        return Out::Success(it->second);
+    }
+
+    /// The edges in f.targetEdgeIds and those around f.targetFaceIds. Empty with an error.
+    kernel::Result<std::vector<int>> EdgesToChange(const FeatureNode& f, const BodyRecord& body) const {
+        using Out = kernel::Result<std::vector<int>>;
+        std::vector<int> found;
+        for (const auto& id : f.targetEdgeIds) {
+            const auto index = ResolveEdge(body, id);
+            if (!index) {
+                return Out::Failure("Edge ID not found: '" + id + "'");
+            }
+            found.push_back(*index);
+        }
+        for (const auto& id : f.targetFaceIds) {
+            const auto index = ResolveFace(body, id);
+            if (!index) {
+                return Out::Failure("Face ID not found: '" + id + "'");
+            }
+            for (const int edge : kernel::EdgesOfFace(body.shape, *index)) {
+                if (std::find(found.begin(), found.end(), edge) == found.end()) {
+                    found.push_back(edge);
+                }
+            }
+        }
+        return Out::Success(std::move(found));
+    }
+
+    CommandResult EvaluateFeature(FeatureNode& f, std::vector<BodyRecord>& targetBodies,
+                                  std::vector<ToolStep>* stepsOut = nullptr) const {
         if (f.suppressed) {
             return CommandResult::Success("SkipSuppressed", {}, {f.id});
         }
@@ -503,7 +623,56 @@ struct DocumentSession::Impl : DocumentSnapshot {
         };
 
         const std::string outId = f.outputBodyId.empty() ? f.targetBodyId : f.outputBodyId;
-        kernel::TopologyHistory history;
+        kernel::TopologyHistory shapeHistory;
+
+        if (IsShapeOperation(f.type)) {
+            FeatureContext context;
+            context.findBody = [&](std::string_view id) {
+                const BodyRecord* b = findTargetBody(id);
+                return b ? BodyView{&b->shape, &b->faces, &b->edges} : BodyView{};
+            };
+            const auto self = std::find_if(
+                features.begin(), features.end(), [&](const auto& other) { return other.id == f.id; });
+            // A new feature is not in the list yet. It goes in after every active one.
+            context.earlierFeatures.assign(features.begin(), self);
+            context.stepsOf = [&](const std::string& id) {
+                const bool usable =
+                    std::any_of(context.earlierFeatures.begin(), context.earlierFeatures.end(),
+                                [&](const auto& e) { return e.id == id && IsActive(e); });
+                return usable ? StepsOf(id)
+                              : kernel::Result<std::vector<ToolStep>>::Failure("Feature not found: '" + id + "'");
+            };
+
+            const auto outcome = EvaluateShapeOperation(f, context);
+            if (!outcome) {
+                return CommandResult::Failure(f.name, outcome.error);
+            }
+            if (outcome.value.plane) {
+                f.plane = *outcome.value.plane; // Later features find the sketch here.
+            }
+            std::vector<std::string> affected = outcome.value.removedBodyIds;
+            std::erase_if(targetBodies, [&](const BodyRecord& b) {
+                return std::find(affected.begin(), affected.end(), b.id) != affected.end();
+            });
+            const auto* history = outcome.value.history ? &*outcome.value.history : nullptr;
+            if (stepsOut) {
+                *stepsOut = outcome.value.steps;
+            }
+            if (!outcome.value.changedTarget.IsNull()) {
+                upsertBody(f.targetBodyId, f.name, outcome.value.changedTarget, history);
+                affected.push_back(f.targetBodyId);
+                history = nullptr;
+            }
+            if (!outcome.value.shape.IsNull()) {
+                if (outcome.value.onlyMoved) {
+                    MoveBody(*findTargetBody(outId), outcome.value.shape);
+                } else {
+                    upsertBody(outId, f.name, outcome.value.shape, history);
+                }
+                affected.push_back(outId);
+            }
+            return CommandResult::Success(f.name, std::move(affected), {f.id});
+        }
 
         switch (f.type) {
         case FeatureType::Box: {
@@ -644,11 +813,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     "Target or tool body not found ('" + f.targetBodyId + "', '" +
                         f.toolBodyId + "')");
             }
-            auto res = kernel::KernelAdapter::Boolean(lhs->shape, rhs->shape, f.booleanOp, &history);
+            auto res = kernel::KernelAdapter::Boolean(lhs->shape, rhs->shape, f.booleanOp, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Boolean", res.error);
             }
-            upsertBody(outId, f.name, res.value, outId == lhs->id ? &history : nullptr);
+            upsertBody(outId, f.name, res.value, outId == lhs->id ? &shapeHistory : nullptr);
             return CommandResult::Success("Boolean", {outId}, {f.id});
         }
         case FeatureType::Fillet: {
@@ -657,22 +826,17 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure(
                     "Fillet", "Target body not found: '" + f.targetBodyId + "'");
             }
-            const double radius = ParamOr(f, "radius", 1.0);
-            std::vector<int> edgeIndices;
-            edgeIndices.reserve(f.targetEdgeIds.size());
-            for (const auto& eid : f.targetEdgeIds) {
-                const auto idx = ResolveEdge(*target, eid);
-                if (!idx) {
-                    return CommandResult::Failure(
-                        "Fillet", "Edge ID not found: '" + eid + "'");
-                }
-                edgeIndices.push_back(*idx);
+            const auto edges = EdgesToChange(f, *target);
+            if (!edges) {
+                return CommandResult::Failure("Fillet", edges.error);
             }
-            auto res = kernel::KernelAdapter::FilletEdges(target->shape, edgeIndices, radius, &history);
+            const kernel::FilletSpec spec{edges.value, ParamOr(f, param::kRadius, 1.0), ParamOr(f, param::kRadius2, 0.0),
+                                       ParamOr(f, param::kFlipped, 0.0) != 0.0};
+            auto res = kernel::KernelAdapter::FilletEdges(target->shape, spec, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Fillet", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("Fillet", {target->id}, {f.id});
         }
         case FeatureType::Chamfer: {
@@ -681,22 +845,17 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure(
                     "Chamfer", "Target body not found: '" + f.targetBodyId + "'");
             }
-            const double distance = ParamOr(f, "distance", 1.0);
-            std::vector<int> edgeIndices;
-            edgeIndices.reserve(f.targetEdgeIds.size());
-            for (const auto& eid : f.targetEdgeIds) {
-                const auto idx = ResolveEdge(*target, eid);
-                if (!idx) {
-                    return CommandResult::Failure(
-                        "Chamfer", "Edge ID not found: '" + eid + "'");
-                }
-                edgeIndices.push_back(*idx);
+            const auto edges = EdgesToChange(f, *target);
+            if (!edges) {
+                return CommandResult::Failure("Chamfer", edges.error);
             }
-            auto res = kernel::KernelAdapter::ChamferEdges(target->shape, edgeIndices, distance, &history);
+            const kernel::ChamferSpec spec{edges.value, ParamOr(f, param::kDistance, 1.0), ParamOr(f, param::kDistance2, 0.0),
+                                        ParamOr(f, param::kAngleDeg, 0.0), ParamOr(f, param::kFlipped, 0.0) != 0.0};
+            auto res = kernel::KernelAdapter::ChamferEdges(target->shape, spec, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Chamfer", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("Chamfer", {target->id}, {f.id});
         }
         case FeatureType::PushPullFace: {
@@ -711,11 +870,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     "PushPullFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
             const double offset = ParamOr(f, "offset", 0.0);
-            auto res = kernel::KernelAdapter::PushPullFace(target->shape, *faceIdx, offset, &history);
+            auto res = kernel::KernelAdapter::PushPullFace(target->shape, *faceIdx, offset, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("PushPullFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("PushPullFace", {target->id}, {f.id});
         }
         case FeatureType::Shell: {
@@ -732,11 +891,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 }
             }
             const double thickness = ParamOr(f, "thickness", -1.0);
-            auto res = kernel::KernelAdapter::MakeShell(target->shape, openIndices, thickness, &history);
+            auto res = kernel::KernelAdapter::MakeShell(target->shape, openIndices, thickness, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("Shell", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("Shell", {target->id}, {f.id});
         }
         case FeatureType::DeleteFaces: {
@@ -752,11 +911,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     return CommandResult::Failure("DeleteFaces", "Face ID not found: '" + fid + "'");
                 }
             }
-            auto res = kernel::KernelAdapter::DeleteFaceAndHeal(target->shape, faceIndices, &history);
+            auto res = kernel::KernelAdapter::DeleteFaceAndHeal(target->shape, faceIndices, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("DeleteFaces", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("DeleteFaces", {target->id}, {f.id});
         }
         case FeatureType::OffsetFace: {
@@ -768,11 +927,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (!faceIdx) {
                 return CommandResult::Failure("OffsetFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
-            auto res = kernel::KernelAdapter::OffsetFace(target->shape, *faceIdx, ParamOr(f, "offset", 0.0), &history);
+            auto res = kernel::KernelAdapter::OffsetFace(target->shape, *faceIdx, ParamOr(f, "offset", 0.0), &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("OffsetFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("OffsetFace", {target->id}, {f.id});
         }
         case FeatureType::MoveFace: {
@@ -785,11 +944,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure("MoveFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
             const kernel::Vec3 tr{ParamOr(f, "dx", 0.0), ParamOr(f, "dy", 0.0), ParamOr(f, "dz", 0.0)};
-            auto res = kernel::KernelAdapter::MoveFace(target->shape, *faceIdx, tr, &history);
+            auto res = kernel::KernelAdapter::MoveFace(target->shape, *faceIdx, tr, &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("MoveFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("MoveFace", {target->id}, {f.id});
         }
         case FeatureType::RotateFace: {
@@ -802,40 +961,196 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure("RotateFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
             auto res = kernel::KernelAdapter::RotateFace(
-                target->shape, *faceIdx, {f.origin, f.direction}, ParamOr(f, "angleDeg", 0.0), &history);
+                target->shape, *faceIdx, {f.origin, f.direction}, ParamOr(f, "angleDeg", 0.0), &shapeHistory);
             if (!res) {
                 return CommandResult::Failure("RotateFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id, &history);
+            UpdateTopologyIds(*target, res.value, f.id, &shapeHistory);
             return CommandResult::Success("RotateFace", {target->id}, {f.id});
         }
+        default:
+            break; // Shape operations are evaluated above.
         }
         return CommandResult::Failure("EvaluateFeature", "Unknown feature type");
     }
 
-    CommandResult RebuildAllBodies() {
+    /// Evaluates every active feature again. A feature that fails leaves the bodies as they are and
+    /// keeps its error. `failedFeatureIds` lists the ones that did not fail before.
+    CommandResult RebuildAllBodies(LaterFailures failures = LaterFailures::Refuse) {
         std::vector<BodyRecord> rebuiltBodies;
-        std::vector<std::string> affectedBodies;
-        std::vector<std::string> affectedFeatures;
-
+        CommandResult result = CommandResult::Success("Rebuild");
+        steps.clear();
+        std::set<std::string> repeated;
         for (const auto& f : features) {
-            const auto res = EvaluateFeature(f, rebuiltBodies);
-            if (!res.ok) {
-                return CommandResult::Failure(
-                    "Rebuild",
-                    "Feature '" + f.id + "' failed: " + res.error);
+            repeated.insert(f.referenceFeatureIds.begin(), f.referenceFeatureIds.end());
+        }
+
+        for (auto& f : features) {
+            const bool failedBefore = !f.error.empty();
+            f.error.clear();
+            if (f.suppressed || f.rolledBack) {
+                continue;
             }
-            affectedFeatures.push_back(f.id);
-            for (const auto& bid : res.affectedBodyIds) {
-                if (std::find(affectedBodies.begin(), affectedBodies.end(), bid) ==
-                    affectedBodies.end()) {
-                    affectedBodies.push_back(bid);
+            const auto evaluated = repeated.contains(f.id) ? EvaluateSteps(f, rebuiltBodies)
+                                                            : EvaluateFeature(f, rebuiltBodies);
+            if (!evaluated.ok) {
+                f.error = evaluated.error.empty() ? "This feature cannot be built" : evaluated.error;
+                if (!failedBefore) {
+                    result.failedFeatureIds.push_back(f.id);
+                }
+                continue;
+            }
+            result.affectedFeatureIds.push_back(f.id);
+            for (const auto& bid : evaluated.affectedBodyIds) {
+                if (std::find(result.affectedBodyIds.begin(), result.affectedBodyIds.end(), bid) ==
+                    result.affectedBodyIds.end()) {
+                    result.affectedBodyIds.push_back(bid);
                 }
             }
         }
-
+        if (failures == LaterFailures::Refuse && !result.failedFeatureIds.empty()) {
+            return Failed(result.failedFeatureIds);
+        }
         bodies = std::move(rebuiltBodies);
-        return CommandResult::Success("Rebuild", std::move(affectedBodies), std::move(affectedFeatures));
+        return result;
+    }
+
+    /// A failure that names the features which cannot be rebuilt, with the reason for the first.
+    CommandResult Failed(const std::vector<std::string>& ids) const {
+        const FeatureNode& first = *FindFeature(ids.front());
+        std::string message = "Feature " + NameOf(first) + " failed: " + first.error;
+        if (ids.size() > 1) {
+            message += ". Features that fail as well: ";
+            for (std::size_t i = 1; i < ids.size(); ++i) {
+                message += (i == 1 ? "" : ", ") + NameOf(*FindFeature(ids[i]));
+            }
+        }
+        auto result = CommandResult::Failure("Rebuild", std::move(message));
+        result.failedFeatureIds = ids;
+        return result;
+    }
+
+    std::vector<FeatureNode>::iterator Locate(std::string_view id) {
+        return std::find_if(features.begin(), features.end(), [&](const auto& f) { return f.id == id; });
+    }
+
+    /// Where the End of Part marker is: before this feature.
+    std::vector<FeatureNode>::iterator EndOfPart() {
+        return std::find_if(features.begin(), features.end(), [](const auto& f) { return f.rolledBack; });
+    }
+
+    /// Fills in the ID of a new feature and of the body that it makes.
+    [[nodiscard]] FeatureNode Prepared(FeatureNode f) const {
+        if (f.id.empty()) {
+            f.id = "feat_" + std::to_string(nextFeatureNum);
+        }
+        if (f.name.empty()) {
+            f.name = f.id;
+        }
+        const BodyEffect effect = BodyEffectOf(f.type);
+        if (f.outputBodyId.empty() &&
+            ((effect == BodyEffect::Creates && f.targetBodyId.empty()) || effect == BodyEffect::AddsNew)) {
+            f.outputBodyId = "body_" + std::to_string(nextBodyNum);
+        }
+        f.rolledBack = false;
+        f.error.clear();
+        return f;
+    }
+
+    /// `f` as the new state of a feature that is in the history already.
+    [[nodiscard]] FeatureNode Prepared(FeatureNode f, const FeatureNode& current) const {
+        f.outputBodyId = current.outputBodyId;
+        if (BodyEffectOf(f.type) == BodyEffect::Creates &&
+            f.targetBodyId.empty() != current.targetBodyId.empty()) {
+            f.outputBodyId.clear(); // It changes a body now instead of making one, or the reverse.
+        }
+        f = Prepared(std::move(f));
+        f.rolledBack = current.rolledBack;
+        f.error = current.error;
+        return f;
+    }
+
+    /// Counts a body ID as used, so that no later feature gets it.
+    void Claim(const std::string& bodyId) {
+        if (bodyId == "body_" + std::to_string(nextBodyNum)) {
+            ++nextBodyNum;
+        }
+    }
+
+    /// Computes the parameters that have a formula. Returns what is wrong, or nothing.
+    [[nodiscard]] std::string ApplyFormulas(FeatureNode& f, bool* changed = nullptr) const {
+        for (const auto& [name, formula] : f.formulas) {
+            const auto value = globalParams.Evaluate(formula);
+            if (!value) {
+                return value.error;
+            }
+            const auto [it, added] = f.parameters.try_emplace(name, value.value);
+            if (changed && (added || it->second != value.value)) {
+                *changed = true;
+            }
+            it->second = value.value;
+        }
+        if (!f.sketch) {
+            return {};
+        }
+        SketchData sketch = *f.sketch;
+        bool moved = false;
+        for (auto& c : sketch.constraints) {
+            if (c.formula.empty()) {
+                continue;
+            }
+            const auto value = globalParams.Evaluate(c.formula);
+            if (!value) {
+                return value.error;
+            }
+            moved = moved || c.value != value.value;
+            c.value = value.value;
+        }
+        if (moved) {
+            if (!solveSketch) {
+                return "This build cannot change the dimensions of a sketch";
+            }
+            if (auto error = solveSketch(sketch); !error.empty()) {
+                return "The dimensions of " + NameOf(f) + " do not fit together: " + error;
+            }
+            f.sketch = std::make_shared<const SketchData>(std::move(sketch));
+            if (changed) {
+                *changed = true;
+            }
+        }
+        return {};
+    }
+
+    /// Computes every formula again after the parameters changed, and rebuilds if that matters.
+    CommandResult ParametersChanged() {
+        bool changed = false;
+        for (auto& f : features) {
+            if (auto error = ApplyFormulas(f, &changed); !error.empty()) {
+                return CommandResult::Failure("Parameters", std::move(error));
+            }
+        }
+        return changed ? RebuildAllBodies() : CommandResult::Success("Parameters");
+    }
+
+    /// Calls `visit` with every formula of a feature or a sketch dimension.
+    template <typename Visit>
+    void ForEachFormula(const Visit& visit) {
+        for (auto& f : features) {
+            for (auto& entry : f.formulas) {
+                visit(f, entry.second);
+            }
+            if (!f.sketch || std::none_of(f.sketch->constraints.begin(), f.sketch->constraints.end(),
+                                          [](const auto& c) { return !c.formula.empty(); })) {
+                continue;
+            }
+            SketchData sketch = *f.sketch;
+            for (auto& c : sketch.constraints) {
+                if (!c.formula.empty()) {
+                    visit(f, c.formula);
+                }
+            }
+            f.sketch = std::make_shared<const SketchData>(std::move(sketch));
+        }
     }
 };
 
@@ -852,6 +1167,9 @@ CommandResult DocumentSession::ExecuteTransaction(
     const std::string name(commandName);
     if (impl_->inTransaction) {
         return CommandResult::Failure(name, "Nested transactions are not allowed", false);
+    }
+    if (impl_->unedited) {
+        return CommandResult::Failure(name, "Finish editing the feature first", false);
     }
 
     // Clears the flag however this function exits, so a failure can never lock the document.
@@ -879,7 +1197,9 @@ CommandResult DocumentSession::ExecuteTransaction(
         // 2. EXECUTE
         res = action();
         if (!res.ok) {
-            return rollback(res.error.empty() ? "Command returned failure" : res.error);
+            auto failure = rollback(res.error.empty() ? "Command returned failure" : res.error);
+            failure.failedFeatureIds = std::move(res.failedFeatureIds);
+            return failure;
         }
 
         // 3. VALIDATE via BRepCheck_Analyzer::IsValid() on all bodies
@@ -898,6 +1218,7 @@ CommandResult DocumentSession::ExecuteTransaction(
     }
 
     // 5. Record the undo mirror
+    impl_->contentId = ++impl_->lastContentId;
     impl_->undoStack.push_back(before);
     if (static_cast<int>(impl_->undoStack.size()) > kUndoLimit) {
         impl_->undoStack.erase(impl_->undoStack.begin());
@@ -911,42 +1232,29 @@ CommandResult DocumentSession::ExecuteTransaction(
 }
 
 CommandResult DocumentSession::AddFeature(const FeatureNode& featureInput) {
-    FeatureNode feature = featureInput;
-    if (feature.id.empty()) {
-        feature.id = "feat_" + std::to_string(impl_->nextFeatureNum);
-    }
-    if (feature.name.empty()) {
-        feature.name = feature.id;
-    }
-    const bool createsNewBody =
-        feature.type != FeatureType::Fillet && feature.type != FeatureType::Chamfer &&
-        feature.type != FeatureType::PushPullFace && feature.type != FeatureType::Shell &&
-        feature.type != FeatureType::DeleteFaces && feature.type != FeatureType::OffsetFace &&
-        feature.type != FeatureType::MoveFace && feature.type != FeatureType::RotateFace;
-    if (createsNewBody && feature.outputBodyId.empty() && feature.targetBodyId.empty()) {
-        feature.outputBodyId = "body_" + std::to_string(impl_->nextBodyNum);
-    }
-
+    FeatureNode feature = impl_->Prepared(featureInput);
     return ExecuteTransaction("AddFeature:" + feature.id, [&]() -> CommandResult {
         if (impl_->FindFeature(feature.id) != nullptr) {
             return CommandResult::Failure(
                 "AddFeature", "Duplicate feature ID: '" + feature.id + "'");
         }
-        for (const auto& [paramName, value] : feature.parameters) {
-            if (auto error = UnknownParameterError(feature.type, paramName); !error.empty()) {
-                return CommandResult::Failure("AddFeature", std::move(error));
-            }
+        if (auto error = UnknownParameterError(feature); !error.empty()) {
+            return CommandResult::Failure("AddFeature", std::move(error));
+        }
+        if (auto error = impl_->ApplyFormulas(feature); !error.empty()) {
+            return CommandResult::Failure("AddFeature", std::move(error));
         }
         ++impl_->nextFeatureNum;
-        if (createsNewBody && !feature.outputBodyId.empty() &&
-            !impl_->FindBody(feature.outputBodyId)) {
+        const BodyEffect effect = BodyEffectOf(feature.type);
+        if ((effect == BodyEffect::Creates || effect == BodyEffect::AddsNew) &&
+            !feature.outputBodyId.empty() && !impl_->FindBody(feature.outputBodyId)) {
             ++impl_->nextBodyNum;
         }
         auto evalRes = impl_->EvaluateFeature(feature, impl_->bodies);
         if (!evalRes.ok) {
             return evalRes;
         }
-        impl_->features.push_back(feature);
+        impl_->features.insert(impl_->EndOfPart(), feature);
         return evalRes;
     });
 }
@@ -967,6 +1275,7 @@ CommandResult DocumentSession::SetParameter(
                 return CommandResult::Failure("SetParameter", std::move(error));
             }
             f->parameters[std::string(paramName)] = value;
+            f->formulas.erase(std::string(paramName));
             return impl_->RebuildAllBodies();
         });
 }
@@ -975,6 +1284,255 @@ CommandResult DocumentSession::Rebuild() {
     return ExecuteTransaction("Rebuild", [&]() -> CommandResult {
         return impl_->RebuildAllBodies();
     });
+}
+
+CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFailures later) {
+    return ExecuteTransaction("UpdateFeature:" + feature.id, [&]() -> CommandResult {
+        FeatureNode* f = impl_->FindFeature(feature.id);
+        if (!f || f->type != feature.type) {
+            return CommandResult::Failure("UpdateFeature", "Feature not found: '" + feature.id + "'");
+        }
+        FeatureNode updated = impl_->Prepared(feature, *f);
+        if (auto error = UnknownParameterError(updated); !error.empty()) {
+            return CommandResult::Failure("UpdateFeature", std::move(error));
+        }
+        if (auto error = impl_->ApplyFormulas(updated); !error.empty()) {
+            return CommandResult::Failure("UpdateFeature", std::move(error));
+        }
+        impl_->Claim(updated.outputBodyId);
+        *f = std::move(updated);
+        auto result = impl_->RebuildAllBodies(later);
+        if (result.ok && !f->error.empty()) {
+            return impl_->Failed({f->id});
+        }
+        return result;
+    });
+}
+
+CommandResult DocumentSession::RemoveFeature(std::string_view featureId, bool withDependents) {
+    return ExecuteTransaction("RemoveFeature:" + std::string(featureId), [&]() -> CommandResult {
+        const auto found = impl_->Locate(featureId);
+        if (found == impl_->features.end()) {
+            return CommandResult::Failure(
+                "RemoveFeature", "Feature not found: '" + std::string(featureId) + "'");
+        }
+        const std::string name = NameOf(*found);
+        impl_->features.erase(found);
+        auto result = impl_->RebuildAllBodies(LaterFailures::Keep);
+        // Those that were suppressed together with this one need it as well.
+        std::vector<std::string> dependents = std::exchange(result.failedFeatureIds, {});
+        for (const auto& f : impl_->features) {
+            if (f.suppressedWith == featureId) {
+                dependents.push_back(f.id);
+            }
+        }
+        if (dependents.empty()) {
+            return result;
+        }
+        if (!withDependents) {
+            std::string message = "Other features need " + name + ": ";
+            for (std::size_t i = 0; i < dependents.size(); ++i) {
+                message += (i == 0 ? "" : ", ") + NameOf(*impl_->FindFeature(dependents[i]));
+            }
+            auto failure = CommandResult::Failure("RemoveFeature", std::move(message));
+            failure.failedFeatureIds = std::move(dependents);
+            return failure;
+        }
+        // They are not part of the rebuilt bodies, so nothing else changes without them.
+        std::erase_if(impl_->features, [&](const FeatureNode& f) {
+            return std::find(dependents.begin(), dependents.end(), f.id) != dependents.end();
+        });
+        return result;
+    });
+}
+
+CommandResult DocumentSession::SetSuppressed(std::string_view featureId, bool suppressed) {
+    return ExecuteTransaction("SetSuppressed:" + std::string(featureId), [&]() -> CommandResult {
+        FeatureNode* f = impl_->FindFeature(featureId);
+        if (!f) {
+            return CommandResult::Failure(
+                "SetSuppressed", "Feature not found: '" + std::string(featureId) + "'");
+        }
+        if (f->suppressed == suppressed) {
+            return CommandResult::Failure(
+                "SetSuppressed", NameOf(*f) + (suppressed ? " is already suppressed" : " is not suppressed"));
+        }
+        f->suppressed = suppressed;
+        f->suppressedWith.clear();
+        if (!suppressed) {
+            for (auto& other : impl_->features) {
+                if (other.suppressedWith == featureId) {
+                    other.suppressed = false;
+                    other.suppressedWith.clear();
+                }
+            }
+            return impl_->RebuildAllBodies();
+        }
+        auto result = impl_->RebuildAllBodies(LaterFailures::Keep);
+        for (const auto& id : result.failedFeatureIds) {
+            FeatureNode& dependent = *impl_->FindFeature(id);
+            dependent.error.clear();
+            dependent.suppressed = true;
+            dependent.suppressedWith = std::string(featureId);
+        }
+        result.affectedFeatureIds = std::exchange(result.failedFeatureIds, {});
+        result.affectedFeatureIds.insert(result.affectedFeatureIds.begin(), std::string(featureId));
+        return result;
+    });
+}
+
+CommandResult DocumentSession::MoveFeature(
+    std::string_view featureId, std::string_view beforeFeatureId) {
+    return ExecuteTransaction("MoveFeature:" + std::string(featureId), [&]() -> CommandResult {
+        auto& features = impl_->features;
+        const auto from = impl_->Locate(featureId);
+        if (from == features.end() || (!beforeFeatureId.empty() &&
+                                       impl_->Locate(beforeFeatureId) == features.end())) {
+            return CommandResult::Failure(
+                "MoveFeature", "Feature not found: '" +
+                                   std::string(from == features.end() ? featureId : beforeFeatureId) + "'");
+        }
+        if (featureId == beforeFeatureId) {
+            return CommandResult::Failure("MoveFeature", "The feature is already at this place");
+        }
+        FeatureNode moved = std::move(*from);
+        const auto oldPlace = from - features.begin();
+        features.erase(from);
+        const auto to = beforeFeatureId.empty() ? features.end() : impl_->Locate(beforeFeatureId);
+        if (to - features.begin() == oldPlace) {
+            return CommandResult::Failure("MoveFeature", "The feature is already at this place");
+        }
+        // Rolled back features stay together at the end.
+        moved.rolledBack = to != features.begin() && std::prev(to)->rolledBack;
+        features.insert(to, std::move(moved));
+        auto result = impl_->RebuildAllBodies();
+        if (!result.ok) {
+            result.error = "The feature cannot move there. " + result.error;
+        }
+        return result;
+    });
+}
+
+CommandResult DocumentSession::MoveEndOfPart(std::string_view beforeFeatureId) {
+    return ExecuteTransaction("MoveEndOfPart", [&]() -> CommandResult {
+        const auto end = impl_->Locate(beforeFeatureId);
+        if (end == impl_->features.end() && !beforeFeatureId.empty()) {
+            return CommandResult::Failure(
+                "MoveEndOfPart", "Feature not found: '" + std::string(beforeFeatureId) + "'");
+        }
+        if (end == impl_->EndOfPart()) {
+            return CommandResult::Failure("MoveEndOfPart", "The end of the part is already there");
+        }
+        for (auto it = impl_->features.begin(); it != impl_->features.end(); ++it) {
+            it->rolledBack = it >= end;
+        }
+        // Rolling forward must always work. What no longer fits is marked instead.
+        return impl_->RebuildAllBodies(LaterFailures::Keep);
+    });
+}
+
+CommandResult DocumentSession::BeginFeatureEdit(std::string_view featureId) {
+    const std::string name = "BeginFeatureEdit";
+    if (impl_->inTransaction || impl_->unedited) {
+        return CommandResult::Failure(name, "Finish the current command first", false);
+    }
+    const auto edited = impl_->Locate(featureId);
+    if (edited == impl_->features.end()) {
+        return CommandResult::Failure(name, "Feature not found: '" + std::string(featureId) + "'", false);
+    }
+    if (edited->suppressed || edited->rolledBack) {
+        return CommandResult::Failure(
+            name, NameOf(*edited) + (edited->suppressed ? " is suppressed. Unsuppress it first"
+                                                        : " lies after the end of the part. Move the end first"),
+            false);
+    }
+    DocumentSnapshot whole = impl_->Capture();
+    for (auto it = edited; it != impl_->features.end(); ++it) {
+        it->rolledBack = true;
+    }
+    try {
+        auto result = impl_->RebuildAllBodies(LaterFailures::Keep);
+        result.commandName = name;
+        impl_->unedited = std::move(whole);
+        impl_->editedFeatureId = std::string(featureId);
+        return result;
+    } catch (const std::exception& ex) {
+        impl_->Restore(whole);
+        return CommandResult::Failure(name, ex.what());
+    }
+}
+
+void DocumentSession::EndFeatureEdit() {
+    if (impl_->unedited) {
+        impl_->Restore(*impl_->unedited);
+        impl_->unedited.reset();
+        impl_->editedFeatureId.clear();
+    }
+}
+
+std::string DocumentSession::EditedFeatureId() const {
+    return impl_->editedFeatureId;
+}
+
+kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode& feature) const {
+    using Out = kernel::Result<FeaturePreview>;
+    const FeatureNode* current = feature.id.empty() ? nullptr : impl_->FindFeature(feature.id);
+    if (current && feature.id != impl_->editedFeatureId) {
+        return Out::Failure("Only a new feature or the one being edited has a preview");
+    }
+    try {
+        FeatureNode probe = current ? impl_->Prepared(feature, *current) : impl_->Prepared(feature);
+        probe.suppressed = false;
+        if (auto error = UnknownParameterError(probe); !error.empty()) {
+            return Out::Failure(std::move(error));
+        }
+        if (auto error = impl_->ApplyFormulas(probe); !error.empty()) {
+            return Out::Failure(std::move(error));
+        }
+        std::vector<BodyRecord> bodies = impl_->bodies;
+        const auto result = impl_->EvaluateFeature(probe, bodies);
+        if (!result.ok) {
+            return Out::Failure(result.error);
+        }
+        FeaturePreview preview;
+        for (const auto& body : bodies) {
+            const BodyRecord* before = impl_->FindBody(body.id);
+            if (!before || before->shape.Impl() != body.shape.Impl()) {
+                preview.bodies.push_back({body.id, body.shape});
+            }
+        }
+        for (const auto& body : impl_->bodies) {
+            if (std::none_of(bodies.begin(), bodies.end(), [&](const auto& b) { return b.id == body.id; })) {
+                preview.removedBodyIds.push_back(body.id);
+            }
+        }
+        return Out::Success(std::move(preview));
+    } catch (const std::exception& ex) {
+        return Out::Failure(ex.what());
+    }
+}
+
+CommandResult DocumentSession::SetSketch(std::string_view featureId, const SketchData& sketch) {
+    return ExecuteTransaction("SetSketch:" + std::string(featureId), [&]() -> CommandResult {
+        FeatureNode* f = impl_->FindFeature(featureId);
+        if (!f || f->type != FeatureType::Sketch) {
+            return CommandResult::Failure("SetSketch", "Sketch not found: '" + std::string(featureId) + "'");
+        }
+        f->sketch = std::make_shared<const SketchData>(sketch);
+        if (auto error = impl_->ApplyFormulas(*f); !error.empty()) {
+            return CommandResult::Failure("SetSketch", std::move(error));
+        }
+        return impl_->RebuildAllBodies();
+    });
+}
+
+kernel::Result<kernel::Plane3> DocumentSession::PlaneForSketch(const FeatureNode& sketch) const {
+    FeatureNode probe = sketch;
+    probe.type = FeatureType::Sketch;
+    probe.sketch = std::make_shared<const SketchData>();
+    const auto result = impl_->EvaluateFeature(probe, impl_->bodies); // A sketch changes no body.
+    return result.ok ? kernel::Result<kernel::Plane3>::Success(probe.plane)
+                     : kernel::Result<kernel::Plane3>::Failure(result.error);
 }
 
 CommandResult DocumentSession::PushPullFace(
@@ -1084,58 +1642,76 @@ CommandResult DocumentSession::SetGlobalParameter(
         if (!impl_->globalParams.SetExpression(name, expression, &err)) {
             return CommandResult::Failure("SetGlobalParameter", err);
         }
-        bool anyBound = false;
-        for (const auto& b : impl_->paramBindings) {
-            const auto val = impl_->globalParams.GetValue(b.globalParamName);
-            FeatureNode* feat = impl_->FindFeature(b.featureId);
-            if (val && feat) {
-                feat->parameters[b.paramName] = *val;
-                anyBound = true;
-            }
-        }
-        if (anyBound) {
-            return impl_->RebuildAllBodies();
-        }
-        return CommandResult::Success("SetGlobalParameter");
+        return impl_->ParametersChanged();
     });
+}
+
+CommandResult DocumentSession::RemoveGlobalParameter(std::string_view name) {
+    return ExecuteTransaction("RemoveGlobalParameter:" + std::string(name), [&]() -> CommandResult {
+        std::string error;
+        if (!impl_->globalParams.Remove(name)) {
+            error = "there is no such parameter";
+        } else if (impl_->globalParams.EvaluateAll(&error)) {
+            error.clear();
+            impl_->ForEachFormula([&](const FeatureNode& f, const std::string& formula) {
+                if (error.empty() && !impl_->globalParams.Evaluate(formula)) {
+                    error = NameOf(f) + " uses it";
+                }
+            });
+        }
+        return error.empty() ? CommandResult::Success("RemoveGlobalParameter")
+                             : CommandResult::Failure("RemoveGlobalParameter", "'" + std::string(name) +
+                                                                                   "' cannot be deleted: " + error);
+    });
+}
+
+CommandResult DocumentSession::RenameGlobalParameter(std::string_view name, std::string_view newName) {
+    return ExecuteTransaction("RenameGlobalParameter:" + std::string(name), [&]() -> CommandResult {
+        ParameterTable renamed;
+        auto waiting = impl_->globalParams.List();
+        if (!impl_->globalParams.GetExpression(name) || impl_->globalParams.GetExpression(newName)) {
+            return CommandResult::Failure(
+                "RenameGlobalParameter", impl_->globalParams.GetExpression(newName)
+                                             ? "There is already a parameter '" + std::string(newName) + "'"
+                                             : "Parameter not found: '" + std::string(name) + "'");
+        }
+        std::string error;
+        for (bool progress = true; progress && !waiting.empty();) {
+            progress = std::erase_if(waiting, [&](const GlobalParameter& p) {
+                return renamed.SetExpression(p.name == name ? newName : std::string_view(p.name),
+                                             RenameInFormula(p.expression, name, newName), &error);
+            }) > 0;
+        }
+        if (!waiting.empty()) {
+            return CommandResult::Failure("RenameGlobalParameter", error);
+        }
+        impl_->globalParams = std::move(renamed);
+        impl_->ForEachFormula([&](const FeatureNode&, std::string& formula) {
+            formula = RenameInFormula(formula, name, newName);
+        });
+        return impl_->ParametersChanged();
+    });
+}
+
+kernel::Result<double> DocumentSession::EvaluateFormula(std::string_view formula) const {
+    return impl_->globalParams.Evaluate(formula);
+}
+
+void DocumentSession::SetSketchSolver(SketchSolveFunction solver) {
+    impl_->solveSketch = std::move(solver);
 }
 
 CommandResult DocumentSession::BindFeatureParameter(
     std::string_view featureId,
     std::string_view paramName,
-    std::string_view globalParamName) {
-    return ExecuteTransaction(
-        "BindFeatureParameter:" + std::string(featureId) + "." + std::string(paramName),
-        [&]() -> CommandResult {
-            FeatureNode* feat = impl_->FindFeature(featureId);
-            if (!feat) {
-                return CommandResult::Failure(
-                    "BindFeatureParameter", "Feature not found: '" + std::string(featureId) + "'");
-            }
-            if (auto error = UnknownParameterError(feat->type, paramName); !error.empty()) {
-                return CommandResult::Failure("BindFeatureParameter", std::move(error));
-            }
-            const auto val = impl_->globalParams.GetValue(globalParamName);
-            if (!val) {
-                return CommandResult::Failure(
-                    "BindFeatureParameter",
-                    "Global parameter not found: '" + std::string(globalParamName) + "'");
-            }
-            bool updated = false;
-            for (auto& b : impl_->paramBindings) {
-                if (b.featureId == featureId && b.paramName == paramName) {
-                    b.globalParamName = std::string(globalParamName);
-                    updated = true;
-                    break;
-                }
-            }
-            if (!updated) {
-                impl_->paramBindings.push_back(
-                    {std::string(featureId), std::string(paramName), std::string(globalParamName)});
-            }
-            feat->parameters[std::string(paramName)] = *val;
-            return impl_->RebuildAllBodies();
-        });
+    std::string_view formula) {
+    auto feature = GetFeature(featureId);
+    if (!feature) {
+        return CommandResult::Failure(
+            "BindFeatureParameter", "Feature not found: '" + std::string(featureId) + "'", false);
+    }
+    feature->formulas[std::string(paramName)] = std::string(formula);
+    return UpdateFeature(*feature);
 }
 
 std::optional<double> DocumentSession::GetGlobalParameterValue(std::string_view name) const {
@@ -1147,11 +1723,11 @@ std::vector<GlobalParameter> DocumentSession::ListGlobalParameters() const {
 }
 
 bool DocumentSession::CanUndo() const {
-    return !impl_->undoStack.empty() && impl_->doc->GetAvailableUndos() > 0;
+    return !impl_->unedited && !impl_->undoStack.empty() && impl_->doc->GetAvailableUndos() > 0;
 }
 
 bool DocumentSession::CanRedo() const {
-    return !impl_->redoStack.empty() && impl_->doc->GetAvailableRedos() > 0;
+    return !impl_->unedited && !impl_->redoStack.empty() && impl_->doc->GetAvailableRedos() > 0;
 }
 
 CommandResult DocumentSession::Undo() {
@@ -1182,6 +1758,89 @@ CommandResult DocumentSession::Redo() {
     impl_->undoStack.push_back(current);
     impl_->Restore(next);
     return CommandResult::Success("Redo");
+}
+
+DocumentState DocumentSession::ExportState() const {
+    const DocumentSnapshot& whole = impl_->unedited ? *impl_->unedited : *impl_;
+    DocumentState state;
+    state.features = whole.features;
+    for (const auto& p : whole.globalParams.List()) {
+        state.parameterExpressions[p.name] = p.expression;
+    }
+    state.boundaryGroups = whole.boundaryGroups;
+    state.nextFeatureNum = whole.nextFeatureNum;
+    state.nextBodyNum = whole.nextBodyNum;
+    for (const auto& b : whole.bodies) {
+        if (const auto volume = kernel::KernelAdapter::ComputeVolume(b.shape)) {
+            state.bodyVolumes[b.id] = volume.value;
+        }
+    }
+    return state;
+}
+
+CommandResult DocumentSession::LoadState(const DocumentState& state) {
+    const std::string name = "Open";
+    if (impl_->inTransaction) {
+        return CommandResult::Failure(name, "Cannot open a document during a command", false);
+    }
+    auto loaded = std::make_unique<Impl>();
+    loaded->solveSketch = impl_->solveSketch;
+    CommandResult result;
+    try {
+        // Expressions may refer to each other, so add them until no more can be added.
+        auto waiting = state.parameterExpressions;
+        std::string error;
+        for (bool progress = true; progress && !waiting.empty();) {
+            progress = std::erase_if(waiting, [&](const auto& entry) {
+                return loaded->globalParams.SetExpression(entry.first, entry.second, &error);
+            }) > 0;
+        }
+        if (!waiting.empty()) {
+            return CommandResult::Failure(name, "Parameter '" + waiting.begin()->first + "': " + error, false);
+        }
+        loaded->features = state.features;
+        std::unordered_set<std::string> ids;
+        for (const auto& f : loaded->features) {
+            if (!ids.insert(f.id).second) {
+                return CommandResult::Failure(name, "Two features have the ID '" + f.id + "'", false);
+            }
+        }
+        loaded->boundaryGroups = state.boundaryGroups;
+        loaded->nextFeatureNum = state.nextFeatureNum;
+        loaded->nextBodyNum = state.nextBodyNum;
+        result = loaded->RebuildAllBodies();
+        std::string validationError;
+        if (result.ok && !loaded->ValidateAllBodies(validationError)) {
+            result = CommandResult::Failure(name, validationError, false);
+        }
+        if (!result.ok) {
+            return CommandResult::Failure(name, result.error, false);
+        }
+        loaded->doc->OpenCommand();
+        loaded->SyncToOcaf();
+        loaded->doc->CommitCommand();
+        loaded->doc->ClearUndos();
+    } catch (const std::exception& ex) {
+        return CommandResult::Failure(name, std::string("Cannot rebuild the document: ") + ex.what(), false);
+    }
+    loaded->lastContentId = impl_->lastContentId + 1;
+    loaded->contentId = loaded->lastContentId;
+    impl_ = std::move(loaded);
+    result.commandName = name;
+    return result;
+}
+
+void DocumentSession::Reset() {
+    const auto next = impl_->lastContentId + 1;
+    auto solver = std::move(impl_->solveSketch);
+    impl_ = std::make_unique<Impl>();
+    impl_->solveSketch = std::move(solver);
+    impl_->lastContentId = next;
+    impl_->contentId = next;
+}
+
+std::uint64_t DocumentSession::ContentId() const {
+    return impl_->contentId;
 }
 
 std::vector<FeatureNode> DocumentSession::ListFeatures() const {
@@ -1300,20 +1959,7 @@ kernel::Result<kernel::Plane3> DocumentSession::GetFacePlane(
                 return kernel::Result<kernel::Plane3>::Failure(
                     "GetFacePlane: face is not planar: '" + std::string(faceId) + "'");
             }
-            const kernel::Vec3 n = NormalizeOrDefault(f.info.normal, {0.0, 0.0, 1.0});
-            const kernel::Vec3 ref = (std::abs(n.z) < 0.9)
-                                         ? kernel::Vec3{0.0, 0.0, 1.0}
-                                         : kernel::Vec3{1.0, 0.0, 0.0};
-            const kernel::Vec3 rawX{
-                ref.y * n.z - ref.z * n.y,
-                ref.z * n.x - ref.x * n.z,
-                ref.x * n.y - ref.y * n.x,
-            };
-            kernel::Plane3 plane;
-            plane.origin = f.info.centroid;
-            plane.normal = n;
-            plane.xDir = NormalizeOrDefault(rawX, {1.0, 0.0, 0.0});
-            return kernel::Result<kernel::Plane3>::Success(plane);
+            return kernel::Result<kernel::Plane3>::Success(PlaneOfFace(f.info));
         }
     }
     return kernel::Result<kernel::Plane3>::Failure(
@@ -1324,7 +1970,7 @@ bool DocumentSession::AssignBoundaryGroup(
     std::string_view groupName,
     std::string_view bodyId,
     const std::vector<std::string>& faceIds) {
-    if (groupName.empty() || bodyId.empty()) {
+    if (groupName.empty() || bodyId.empty() || impl_->unedited) {
         return false;
     }
     for (auto& g : impl_->boundaryGroups) {

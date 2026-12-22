@@ -1,0 +1,61 @@
+#pragma once
+
+#include "spark3d/document/document_types.hpp"
+
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace spark3d::document {
+
+/// Read access to one body of the model while a feature is evaluated.
+struct BodyView {
+    const kernel::Shape* shape = nullptr;
+    const std::vector<FaceRef>* faces = nullptr;
+    const std::vector<EdgeRef>* edges = nullptr;
+};
+
+/// One change that a feature made to a body: what it joined or cut away.
+struct ToolStep {
+    kernel::BooleanOp op = kernel::BooleanOp::Fuse;
+    kernel::Shape tool;
+};
+
+struct FeatureContext {
+    std::function<BodyView(std::string_view bodyId)> findBody; // Null shape when there is none
+    std::vector<FeatureNode> earlierFeatures;                  // In history order
+    /// The changes that an earlier feature made, for the features that repeat them.
+    std::function<kernel::Result<std::vector<ToolStep>>(const std::string& featureId)> stepsOf;
+};
+
+struct FeatureOutcome {
+    kernel::Shape shape; // Null when the feature leaves every body as it is
+    std::vector<std::string> removedBodyIds;
+    bool onlyMoved = false; // The same faces and edges in the same order, at another place
+    /// Where the faces and edges of the target body went. Empty when that is not known.
+    std::optional<kernel::TopologyHistory> history;
+    std::optional<kernel::Plane3> plane; // Where a sketch lies
+    /// The new target body of a feature that also makes another body, which is then `shape`.
+    kernel::Shape changedTarget{};
+    /// What the feature did, when it knows that better than a comparison of the bodies would.
+    std::vector<ToolStep> steps{};
+};
+
+/// True for the features evaluated here rather than in DocumentSession itself.
+[[nodiscard]] bool IsShapeOperation(FeatureType type);
+
+/// Computes what a feature makes of the current bodies, without changing them. Fails when the
+/// feature would have no effect, so a command never reports success for nothing.
+[[nodiscard]] kernel::Result<FeatureOutcome> EvaluateShapeOperation(
+    const FeatureNode& feature, const FeatureContext& context);
+
+/// The same plane with its origin as close to the world origin as possible, so that a sketch stays
+/// where it was drawn when the face around it changes size. Up in the sketch is up in the model.
+[[nodiscard]] kernel::Plane3 SketchPlane(const kernel::Plane3& plane);
+
+/// Center, normal and a fixed in-plane X direction of a planar face.
+[[nodiscard]] kernel::Plane3 PlaneOfFace(const kernel::FaceInfo& face);
+
+} // namespace spark3d::document

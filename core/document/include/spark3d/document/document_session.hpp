@@ -25,6 +25,19 @@ public:
         std::string_view paramName,
         double value) override;
     CommandResult Rebuild() override;
+    CommandResult UpdateFeature(
+        const FeatureNode& feature,
+        LaterFailures later = LaterFailures::Refuse) override;
+    CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) override;
+    CommandResult SetSuppressed(std::string_view featureId, bool suppressed) override;
+    CommandResult MoveFeature(std::string_view featureId, std::string_view beforeFeatureId) override;
+    CommandResult MoveEndOfPart(std::string_view beforeFeatureId) override;
+    CommandResult BeginFeatureEdit(std::string_view featureId) override;
+    void EndFeatureEdit() override;
+    [[nodiscard]] std::string EditedFeatureId() const override;
+    [[nodiscard]] kernel::Result<FeaturePreview> PreviewFeature(const FeatureNode& feature) const override;
+    CommandResult SetSketch(std::string_view featureId, const SketchData& sketch) override;
+    [[nodiscard]] kernel::Result<kernel::Plane3> PlaneForSketch(const FeatureNode& sketch) const override;
 
     CommandResult ExecuteTransaction(
         std::string_view commandName,
@@ -64,13 +77,19 @@ public:
         double thickness) override;
 
     // --- ExprTk fx Global Parameter Table & feature equation binding ---
-    CommandResult SetGlobalParameter(std::string_view name, std::string_view expression);
+    CommandResult SetGlobalParameter(std::string_view name, std::string_view expression) override;
+    CommandResult RemoveGlobalParameter(std::string_view name) override;
+    CommandResult RenameGlobalParameter(std::string_view name, std::string_view newName) override;
+    [[nodiscard]] kernel::Result<double> EvaluateFormula(std::string_view formula) const override;
+    /// Sketch dimensions with a formula need a solver, which this library does not have.
+    void SetSketchSolver(SketchSolveFunction solver);
+    /// Gives a feature parameter a formula, such as the name of a global parameter.
     CommandResult BindFeatureParameter(
         std::string_view featureId,
         std::string_view paramName,
-        std::string_view globalParamName);
+        std::string_view formula);
     [[nodiscard]] std::optional<double> GetGlobalParameterValue(std::string_view name) const;
-    [[nodiscard]] std::vector<GlobalParameter> ListGlobalParameters() const;
+    [[nodiscard]] std::vector<GlobalParameter> ListGlobalParameters() const override;
 
     [[nodiscard]] bool CanUndo() const override;
     [[nodiscard]] bool CanRedo() const override;
@@ -120,6 +139,11 @@ public:
     [[nodiscard]] int OcafUndoCount() const;
     /// Returns the number of OCAF redo deltas currently available (for diagnostics/tests).
     [[nodiscard]] int OcafRedoCount() const;
+
+    [[nodiscard]] DocumentState ExportState() const override;
+    CommandResult LoadState(const DocumentState& state) override;
+    void Reset() override;
+    [[nodiscard]] std::uint64_t ContentId() const override;
 
 private:
     struct Impl;

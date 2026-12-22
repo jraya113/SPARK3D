@@ -1,0 +1,337 @@
+import QtQuick
+import QtQuick.Controls
+import Spark3D.Tablet 1.0
+
+// The whole touch interface. Whatever shows the 3D model lies underneath.
+Item {
+    id: root
+    property string menu: ""      // The open menu on the left
+    property string sidePanel: "" // "items", "history" or "appearance"
+    readonly property bool sketching: tabletBridge.sketch.open
+    readonly property bool selecting: tabletBridge.selectionKind !== "none"
+
+    function openMenu(name) {
+        menu = menu === name ? "" : name
+    }
+    onSketchingChanged: {
+        menu = ""
+        keypad.visible = false
+    }
+
+    SparkSketchView {
+        anchors.fill: parent
+        visible: root.sketching
+        bridge: tabletBridge
+    }
+
+    GestureSurface {
+        anchors.fill: parent
+        onTouched: {
+            root.menu = ""
+            keypad.visible = false
+        }
+    }
+
+    ValueHandle {
+        visible: place.visible && !root.sketching
+        onTypeValue: keypad.ask(qsTr("Exact value"), qsTr("mm"), tabletBridge.editValue,
+                                function(value) { tabletBridge.setEditValue(value) })
+    }
+
+    SketchControls {
+        anchors.fill: parent
+        visible: root.sketching
+    }
+
+    // --- Top left: the document ---
+    Panel {
+        id: documentBar
+        visible: !root.sketching
+        x: Theme.gap
+        y: Theme.gap
+        width: fileButton.width + 8
+        height: 54
+        IconButton {
+            id: fileButton
+            anchors.centerIn: parent
+            wide: true
+            enabled: tabletBridge.hasHost
+            width: Math.min(280, implicitWidth)
+            icon: "part"
+            text: tabletBridge.title.length > 0 ? tabletBridge.title : qsTr("Model")
+            active: root.menu === "File"
+            onClicked: root.openMenu("File")
+        }
+    }
+
+    // --- Top right: panels and the way back to the desktop interface ---
+    Panel {
+        id: panelBar
+        visible: !root.sketching
+        anchors.right: parent.right
+        anchors.margins: Theme.gap
+        y: Theme.gap
+        width: panelRow.implicitWidth + 8
+        height: 54
+        Row {
+            id: panelRow
+            anchors.centerIn: parent
+            Repeater {
+                model: [
+                    { id: "items", label: qsTr("Items"), icon: "items" },
+                    { id: "history", label: qsTr("History"), icon: "history" },
+                    { id: "appearance", label: qsTr("Visualize"), icon: "appearance" }
+                ]
+                delegate: IconButton {
+                    required property var modelData
+                    height: 46
+                    text: modelData.label
+                    icon: modelData.icon
+                    active: root.sidePanel === modelData.id
+                    onClicked: root.sidePanel = root.sidePanel === modelData.id ? "" : modelData.id
+                }
+            }
+            IconButton {
+                visible: tabletBridge.hasHost && Qt.platform.os !== "android"
+                height: 46
+                text: qsTr("Desktop")
+                icon: "desktop-tablet"
+                onClicked: tabletBridge.run("ui.toggle_mode")
+            }
+        }
+    }
+
+    ItemsPanel {
+        visible: root.sidePanel === "items" && !root.sketching
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.gap
+        anchors.top: panelBar.bottom
+        anchors.topMargin: 8
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.gap
+    }
+    HistoryPanel {
+        visible: root.sidePanel === "history" && !root.sketching
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.gap
+        anchors.top: panelBar.bottom
+        anchors.topMargin: 8
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.gap
+        onEditValue: function(feature, parameter) {
+            keypad.ask(parameter.label, parameter.unit, parameter.value, function(value) {
+                tabletBridge.setFeatureParameter(feature, parameter.name, value)
+            })
+        }
+    }
+    AppearancePanel {
+        visible: root.sidePanel === "appearance" && !root.sketching
+        anchors.right: parent.right
+        anchors.rightMargin: Theme.gap
+        anchors.top: panelBar.bottom
+        anchors.topMargin: 8
+    }
+
+    OrientationCube {
+        visible: !root.sketching
+        anchors.right: parent.right
+        anchors.rightMargin: root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
+        anchors.top: panelBar.bottom
+        anchors.topMargin: 6
+    }
+
+    // --- Left: the main menu ---
+    Panel {
+        id: mainMenu
+        visible: !root.sketching
+        x: Theme.gap
+        anchors.top: documentBar.bottom
+        anchors.topMargin: Math.max(8, (parent.height - documentBar.height - height) / 2 - Theme.gap)
+        width: 68
+        height: Math.min(parent.height - 160, menuColumn.implicitHeight + 8)
+        Flickable {
+            anchors.fill: parent
+            anchors.margins: 4
+            contentHeight: menuColumn.implicitHeight
+            clip: true
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            Column {
+                id: menuColumn
+                Repeater {
+                    model: [
+                        { id: "Search", label: qsTr("Search"), icon: "search" },
+                        { id: "Sketch", label: qsTr("Sketch"), icon: "sketch", host: true },
+                        { id: "Insert", label: qsTr("Add"), icon: "insert" },
+                        { id: "Construct", label: qsTr("Construct"), icon: "construct", host: true },
+                        { id: "Transform", label: qsTr("Transform"), icon: "transform", host: true },
+                        { id: "Tools", label: qsTr("Tools"), icon: "tools", host: true },
+                        { id: "More", label: qsTr("More"), icon: "more", host: true }
+                    ]
+                    delegate: IconButton {
+                        required property var modelData
+                        visible: modelData.host !== true || tabletBridge.hasHost
+                        text: modelData.label
+                        icon: modelData.icon
+                        active: root.menu === modelData.id
+                        onClicked: root.openMenu(modelData.id)
+                    }
+                }
+                Rectangle { width: 60; height: 1; color: Theme.line }
+                IconButton {
+                    text: qsTr("Undo")
+                    icon: "undo"
+                    enabled: tabletBridge.canUndo
+                    onClicked: tabletBridge.undo()
+                }
+                IconButton {
+                    text: qsTr("Redo")
+                    icon: "redo"
+                    enabled: tabletBridge.canRedo
+                    onClicked: tabletBridge.redo()
+                }
+            }
+        }
+    }
+
+    // --- Bottom left: the view ---
+    Panel {
+        visible: !root.sketching
+        x: Theme.gap
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.gap
+        width: viewRow.implicitWidth + 8
+        height: 54
+        Row {
+            id: viewRow
+            anchors.centerIn: parent
+            IconButton { height: 46; text: qsTr("Fit"); icon: "fit"; onClicked: tabletBridge.fitAll() }
+            IconButton { height: 46; text: qsTr("Home"); icon: "home-view"; onClicked: tabletBridge.setView("home") }
+            IconButton {
+                height: 46
+                visible: tabletBridge.hasHidden
+                text: qsTr("Show all")
+                icon: "show"
+                active: true
+                onClicked: tabletBridge.showAll()
+            }
+        }
+    }
+
+    // --- What fits the selection, beside the main menu ---
+    CommandList {
+        visible: root.selecting && root.menu === "" && !root.sketching
+        anchors.left: mainMenu.right
+        anchors.leftMargin: 8
+        anchors.verticalCenter: mainMenu.verticalCenter
+        maximumHeight: root.height - 160
+        width: 168
+        title: tabletBridge.selectionLabel
+        groups: [{ title: "", commands: tabletBridge.actions }]
+        onChosen: function(command) { tabletBridge.run(command) }
+        onClosed: tabletBridge.finishEdit()
+    }
+
+    // --- Open menus ---
+    CommandList {
+        id: menuList
+        visible: root.menu !== "" && root.menu !== "Search"
+        x: root.menu === "File" ? Theme.gap : mainMenu.x + mainMenu.width + 8
+        y: root.menu === "File" ? documentBar.y + documentBar.height + 8
+                                : Math.max(documentBar.y + documentBar.height + 8, (root.height - height) / 2)
+        maximumHeight: root.height - 90
+        groups: root.menu === "File" ? [
+            { title: "", commands: [
+                { id: "file.new", label: qsTr("New"), icon: "new" },
+                { id: "file.open", label: qsTr("Open or import"), icon: "open" },
+                { id: "file.save", label: qsTr("Save"), icon: "save" },
+                { id: "file.save_as", label: qsTr("Save as"), icon: "save-as" }
+            ] },
+            { title: qsTr("Export"), commands: [
+                { id: "file.export_step", label: qsTr("STEP"), icon: "export-step" },
+                { id: "file.export_stl", label: qsTr("STL"), icon: "export-stl" }
+            ] }
+        ] : root.menu === "" ? [] : tabletBridge.menu(root.menu)
+        onChosen: function(command) {
+            root.menu = ""
+            tabletBridge.run(command)
+        }
+    }
+    CommandList {
+        visible: root.menu === "Search"
+        x: mainMenu.x + mainMenu.width + 8
+        y: documentBar.y + documentBar.height + 8
+        maximumHeight: root.height - 90
+        width: 260
+        groups: visible ? [{ title: "", commands: tabletBridge.search(searchField.text) }] : []
+        onVisibleChanged: {
+            if (visible) {
+                searchField.text = ""
+                searchField.forceActiveFocus()
+            }
+        }
+        onChosen: function(command) {
+            root.menu = ""
+            tabletBridge.run(command)
+        }
+        TextField {
+            id: searchField
+            width: parent.width
+            height: Theme.touch
+            placeholderText: qsTr("Search commands")
+            // The desktop's dark theme must not reach the tablet
+            color: Theme.ink
+            placeholderTextColor: Theme.quiet
+            background: Rectangle {
+                radius: 8
+                color: Theme.panel
+                border.color: searchField.activeFocus ? Theme.accent : Theme.line
+            }
+        }
+    }
+
+    Keypad {
+        id: keypad
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Theme.gap
+        anchors.rightMargin: root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
+    }
+
+    // --- Messages ---
+    Rectangle {
+        id: toast
+        visible: opacity > 0.01
+        opacity: 0
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        width: Math.min(root.width - 48, message.implicitWidth + 36)
+        height: message.height + 22
+        radius: 14
+        color: "#e61c2430"
+        Behavior on opacity { NumberAnimation { duration: 160 } }
+        Text {
+            id: message
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, root.width - 84)
+            text: tabletBridge.toastMessage
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            color: "#ffffff"
+            font.pixelSize: 13
+        }
+        Timer {
+            id: toastTimer
+            interval: 2500 + 40 * tabletBridge.toastMessage.length
+            onTriggered: toast.opacity = 0
+        }
+        Connections {
+            target: tabletBridge
+            function onToastShown() {
+                toast.opacity = 1
+                toastTimer.restart()
+            }
+        }
+    }
+}

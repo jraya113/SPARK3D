@@ -1,5 +1,6 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 
 #include <gtest/gtest.h>
@@ -13,6 +14,7 @@
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -135,6 +137,50 @@ TEST_F(ModelSceneTest, PicksTheFaceTheDocumentKnows) {
     EXPECT_EQ(scene_.Pick(2.0, 2.0).kind, SelectionKind::None);
 }
 
+TEST_F(ModelSceneTest, EdgesBehindAFaceAreNotPicked) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Isometric);
+    // Three edges meet in the corner that is farthest from the eye.
+    renderer_->SetWorldPoint(0.0, 60.0, 0.0, 1.0);
+    renderer_->WorldToDisplay();
+    const double* corner = renderer_->GetDisplayPoint();
+    const double x = corner[0];
+    const double y = corner[1];
+
+    EXPECT_EQ(scene_.Pick(x, y).kind, SelectionKind::Face);
+    scene_.SetDisplayMode(viewport::DisplayMode::Wireframe);
+    EXPECT_EQ(scene_.Pick(x, y).kind, SelectionKind::Edge);
+}
+
+TEST_F(ModelSceneTest, FilterDecidesWhatAClickSelects) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top);
+    scene_.SetSelectionFilter(viewport::SelectionFilter::Bodies);
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).kind, SelectionKind::Body);
+    scene_.SetSelectionFilter(viewport::SelectionFilter::Edges);
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).kind, SelectionKind::None);
+    scene_.SetSelectionFilter(viewport::SelectionFilter::Faces);
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).kind, SelectionKind::Face);
+}
+
+TEST_F(ModelSceneTest, SecondToggleTakesAnItemOut) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top);
+    const SelectionInfo face = scene_.Pick(400.0, 300.0);
+    SelectionInfo other = face;
+    other.occtIndex = face.occtIndex == 0 ? 1 : 0;
+    other.subId = "another face";
+    EXPECT_TRUE(scene_.SetHover(face));
+    EXPECT_FALSE(scene_.SetHover(face));
+    scene_.ToggleSelection(face);
+    scene_.ToggleSelection(other);
+    ASSERT_EQ(scene_.SelectedItems().size(), 2u);
+    EXPECT_EQ(scene_.Selection(), other);
+    scene_.ToggleSelection(other);
+    ASSERT_EQ(scene_.SelectedItems().size(), 1u);
+    EXPECT_EQ(scene_.Selection(), face);
+}
+
 TEST_F(ModelSceneTest, PanKeepsTheModelUnderTheFinger) {
     scene_.Sync(CaptureBodies(session_));
     scene_.SetStandardView(StandardView::Top);
@@ -218,6 +264,77 @@ TEST_F(ModelSceneTest, DrawingLeavesNoTrianglesOnTheDocumentShape) {
     ASSERT_TRUE(before);
     ASSERT_TRUE(after);
     EXPECT_EQ(before.value, after.value);
+}
+
+TEST_F(ModelSceneTest, HiddenBodiesAreNotDrawnUntilShownAgain) {
+    AddBox("body_2", 200.0, 50.0);
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetHiddenBodies({"body_1"});
+    EXPECT_FALSE(scene_.BodyActor("body_1")->GetVisibility());
+    EXPECT_TRUE(scene_.BodyActor("body_2")->GetVisibility());
+    ASSERT_TRUE(session_.PushPullFace("body_1", TopFaceId("body_1"), 5.0).ok);
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_FALSE(scene_.BodyActor("body_1")->GetVisibility()) << "after a rebuild";
+    scene_.SetHiddenBodies({});
+    EXPECT_TRUE(scene_.BodyActor("body_1")->GetVisibility());
+}
+
+TEST_F(ModelSceneTest, CapturesOnlySketchesThatNoSolidUses) {
+    document::FeatureNode sketch;
+    sketch.type = document::FeatureType::Sketch;
+    sketch.parameters = {{"plane", static_cast<double>(document::StandardPlane::XY)}};
+    document::SketchData data;
+    data.nextId = 20;
+    data.points = {{1, {0.0, 0.0}}, {2, {10.0, 0.0}}, {3, {10.0, 10.0}}};
+    for (int i = 0; i < 3; ++i) {
+        document::SketchCurve line;
+        line.id = 10 + i;
+        line.kind = kernel::SketchCurveKind::Line;
+        line.points = {1 + i, 1 + (i + 1) % 3};
+        data.curves.push_back(line);
+    }
+    sketch.sketch = std::make_shared<const document::SketchData>(data);
+    const auto added = session_.AddFeature(sketch);
+    ASSERT_TRUE(added.ok) << added.error;
+    const auto drawn = viewport::CaptureSketches(session_);
+    ASSERT_EQ(drawn.size(), 1u);
+    EXPECT_EQ(drawn.front().lines.size(), 3u);
+    scene_.SetSketches(drawn);
+
+    document::FeatureNode solid;
+    solid.type = document::FeatureType::ExtrudeSketch;
+    solid.referenceFeatureId = drawn.front().id;
+    solid.parameters = {{"distance", 5.0}};
+    const auto extruded = session_.AddFeature(solid);
+    ASSERT_TRUE(extruded.ok) << extruded.error;
+    EXPECT_TRUE(viewport::CaptureSketches(session_).empty());
+}
+
+TEST(CameraMathTest, ProjectsPointsToTheScreen) {
+    viewport::CameraState camera;
+    camera.position = {0.0, -100.0, 0.0};
+    camera.focalPoint = {0.0, 0.0, 0.0};
+    camera.viewUp = {0.0, 0.0, 1.0};
+    const auto middle = viewport::ProjectToScreen(camera, 800.0, 600.0, {0.0, 0.0, 0.0});
+    ASSERT_TRUE(middle);
+    EXPECT_NEAR(middle->x, 400.0, 1.0e-9);
+    EXPECT_NEAR(middle->y, 300.0, 1.0e-9);
+    const double scale = viewport::ModelPerPixel(camera, 600.0, {});
+    const auto upRight = viewport::ProjectToScreen(camera, 800.0, 600.0, {50.0 * scale, 0.0, 20.0 * scale});
+    ASSERT_TRUE(upRight);
+    EXPECT_NEAR(upRight->x, 450.0, 1.0e-6);
+    EXPECT_NEAR(upRight->y, 280.0, 1.0e-6);
+    EXPECT_FALSE(viewport::ProjectToScreen(camera, 800.0, 600.0, {0.0, -200.0, 0.0})) << "behind the camera";
+}
+
+TEST(CameraMathTest, LooksStraightAtAPlane) {
+    const kernel::Plane3 plane{{5.0, 6.0, 7.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+    const auto camera = viewport::LookAt({}, plane, 80.0);
+    const auto axes = viewport::AxesOf(camera);
+    EXPECT_NEAR(axes.forward.x, -1.0, 1.0e-9);
+    EXPECT_NEAR(axes.right.y, 1.0, 1.0e-9);
+    EXPECT_NEAR(axes.up.z, 1.0, 1.0e-9);
+    EXPECT_NEAR(viewport::ModelPerPixel(camera, 400.0, plane.origin), 0.2, 1.0e-9);
 }
 
 } // namespace

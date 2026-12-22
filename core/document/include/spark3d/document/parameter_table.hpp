@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/kernel/kernel_types.hpp"
+
 #include <map>
 #include <optional>
 #include <string>
@@ -16,6 +18,9 @@ struct GlobalParameter {
     std::string error;
 };
 
+/// The formula with every use of parameter `from` replaced by `to`. Ignores upper and lower case.
+[[nodiscard]] std::string RenameInFormula(std::string_view formula, std::string_view from, std::string_view to);
+
 /// Central ExprTk-backed fx Parameter Table supporting user-defined algebraic
 /// equations and cross-feature parametric propagation (e.g., WallThickness = Width * 0.1).
 /// Zero Qt dependencies.
@@ -29,6 +34,9 @@ public:
 
     /// Removes a parameter by name.
     bool Remove(std::string_view name);
+
+    /// The value of a formula that may use every parameter in the table.
+    [[nodiscard]] kernel::Result<double> Evaluate(std::string_view formula) const;
 
     /// Re-evaluates every expression after the ones it depends on. Fails on unknown names
     /// and circular references. Names are case-insensitive inside expressions.
