@@ -3,6 +3,8 @@
 #include "spark3d/meshing/volume_mesh.hpp"
 #include "vec.hpp"
 
+#include <algorithm>
+#include <array>
 #include <vector>
 
 namespace spark3d::simulation {
