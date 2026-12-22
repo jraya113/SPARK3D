@@ -117,6 +117,8 @@ QString OpenFilter(bool withDocuments) {
         all << Patterns(format);
         single << Tr("%1 Files (%2)").arg(Text(format.name), Patterns(format));
     }
+    all << QStringLiteral("*.kicad_pcb");
+    single << Tr("KiCad Boards (*.kicad_pcb)");
 #endif
     single.prepend(Tr("All Supported Files (%1)").arg(all.join(QLatin1Char(' '))));
     return single.join(QStringLiteral(";;"));
@@ -135,6 +137,9 @@ document::DocumentState DocumentOf(std::vector<document::FeatureNode> features) 
 kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(const QString& file) {
     using Out = kernel::Result<ImportedParts>;
 #ifdef SPARK3D_HAS_PRESENTATION
+    if (QFileInfo(file).suffix().compare(QStringLiteral("kicad_pcb"), Qt::CaseInsensitive) == 0) {
+        return ImportKicadBoard(file);
+    }
     const auto path = ToPath(file);
     const auto* format = io::FormatOf(path);
     if (!format) {
@@ -253,6 +258,11 @@ void DesktopWorkspace::OnImport() {
     ShowHome(false);
     ClearError();
     emit DocumentMutated();
+    if (parts.value.device) {
+        Refuse(tr("Imported the shape of %1. Open the board as its own document to keep its connectors and components.")
+                   .arg(name));
+        return;
+    }
     if (!parts.value.note.isEmpty()) {
         Refuse(parts.value.note);
         return;

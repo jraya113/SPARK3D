@@ -1,0 +1,8 @@
+{
+  "name": "libngspice",
+  "version": "41",
+  "description": "Shared library of the ngspice circuit simulator on Linux, where vcpkg's own ngspice port does not build (unaltered upstream source, same version)",
+  "homepage": "https://ngspice.sourceforge.io",
+  "license": null,
+  "supports": "linux"
+}

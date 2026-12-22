@@ -54,6 +54,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/core/io` | STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF | Headless; zero Qt headers |
 | `/core/meshing` | Gmsh C++ bridge | Headless; zero Qt headers |
 | `/core/solvers` | Out-of-process CalculiX & OpenFOAM runners | Headless; zero Qt headers |
+| `/core/electronics` | Electronic devices: KiCad boards, their parts, pins and connections | Headless; zero Qt headers |
 | `/core/aircraft` | Airfoils, wings, drone frames, and electric motors with propellers | Headless; zero Qt headers |
 | `/core/rocketry` | Model rockets: weight, stability, drag, motor files, height estimate | Headless; zero Qt headers |
 | `/core/flight` | Moves any aircraft, drone or rocket through the air with JSBSim, and records the flight | Headless; zero Qt headers |
