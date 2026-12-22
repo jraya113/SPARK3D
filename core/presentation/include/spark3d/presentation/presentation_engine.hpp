@@ -76,8 +76,10 @@ public:
     [[nodiscard]] static std::vector<BopRow> GenerateBop(const PresentationDocument& doc);
 
     // --- Multi-format publishing ---
-    /// Generates a standalone, touch-friendly interactive 3D HTML viewer embedding the
-    /// assembly GLB (base64 data URI) plus step scrubber, callouts, MBOM, and BOP tables.
+    /// Generates a standalone, touch-friendly HTML manual with a step-by-step view, MBOM,
+    /// and BOP tables. The assembly GLB is embedded as base64 data, but the page has no 3D
+    /// view yet. Document text is treated as untrusted: it is shown as plain text and a
+    /// Content-Security-Policy blocks every script except the page's own.
     [[nodiscard]] static kernel::Result<bool> ExportInteractiveHtml(
         const PresentationDocument& doc,
         const io::AssemblyDocument& assembly,
