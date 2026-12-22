@@ -1,5 +1,6 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 
@@ -390,6 +391,34 @@ TEST_F(ModelSceneTest, SectionFillsTheCutAndPicksWhatIsLeft) {
     scene_.SetSection(std::nullopt);
     EXPECT_EQ(scene_.CutArea("body_1"), 0.0);
     EXPECT_EQ(scene_.Pick(400.0, 300.0).subId, front.subId);
+}
+
+TEST_F(ModelSceneTest, MeshBodyIsPickedAndCutOpen) {
+    kernel::Triangles mesh;
+    for (int i = 0; i < 8; ++i) {
+        mesh.points.push_back({(i & 1) != 0 ? 100.0 : 0.0, (i & 2) != 0 ? 60.0 : 0.0, (i & 4) != 0 ? 40.0 : 0.0});
+    }
+    mesh.corners = {{0, 2, 3}, {0, 3, 1}, {4, 5, 7}, {4, 7, 6}, {0, 1, 5}, {0, 5, 4},
+                    {2, 6, 7}, {2, 7, 3}, {0, 4, 6}, {0, 6, 2}, {1, 3, 7}, {1, 7, 5}};
+    const auto shape = kernel::MakeMeshShape(mesh);
+    ASSERT_TRUE(shape.ok) << shape.error;
+    document::FeatureNode scan;
+    scan.type = document::FeatureType::ImportedBody;
+    scan.outputBodyId = "scan";
+    scan.importedBrep = std::make_shared<const std::string>(kernel::KernelAdapter::SerializeBrep(shape.value).value);
+    document::DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(scan).ok);
+    scene_.Sync(CaptureBodies(session));
+    scene_.SetStandardView(StandardView::Front);
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).bodyId, "scan");
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).subId, session.ListFaces("scan").front().id);
+    EXPECT_EQ(scene_.Pick(2.0, 2.0).kind, SelectionKind::None);
+
+    scene_.SetSection(kernel::Plane3{{0.0, 30.0, 0.0}, {0.0, -1.0, 0.0}, {1.0, 0.0, 0.0}});
+    EXPECT_NEAR(scene_.CutArea("scan"), 4000.0, 1.0);
+    EXPECT_EQ(scene_.Pick(400.0, 300.0).kind, SelectionKind::None) << "a cut surface is no face";
+    scene_.SetStandardView(StandardView::Top);
+    EXPECT_EQ(scene_.Pick(410.0, 350.0).bodyId, "scan");
 }
 
 TEST_F(ModelSceneTest, WiderToleranceFindsAnEdgeBesideTheFinger) {

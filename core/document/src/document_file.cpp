@@ -1,5 +1,7 @@
 #include "spark3d/document/document_file.hpp"
 
+#include "spark3d/document/component.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <array>
@@ -85,6 +87,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::PatternPath, "PatternPath"},
     NamedValue{FeatureType::Coil, "Coil"},
     NamedValue{FeatureType::Emboss, "Emboss"},
+    NamedValue{FeatureType::Component, "Component"},
 };
 
 constexpr std::array kBooleanOps{
@@ -289,6 +292,9 @@ json ToJson(const FeatureNode& f) {
     if (f.importedBrep) {
         j["brep"] = *f.importedBrep;
     }
+    if (!f.componentFile.empty()) {
+        j["component"] = f.componentFile;
+    }
     if (f.sketch) {
         j["sketch"] = ToJson(*f.sketch);
     }
@@ -327,6 +333,7 @@ FeatureNode FeatureFrom(const json& j) {
     if (const auto brep = j.find("brep"); brep != j.end()) {
         f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
     }
+    f.componentFile = j.value("component", std::string());
     if (const auto sketch = j.find("sketch"); sketch != j.end()) {
         f.sketch = std::make_shared<const SketchData>(SketchFrom(*sketch));
     }
@@ -355,6 +362,19 @@ kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
         j["bodyVolumes"] = json::object();
         for (const auto& [body, volume] : state.bodyVolumes) {
             j["bodyVolumes"][body] = Finite(volume);
+        }
+        if (!state.configurations.rows.empty()) {
+            json rows = json::array();
+            for (const auto& row : state.configurations.rows) {
+                rows.push_back({{"name", row.name}, {"parameters", row.parameters}, {"suppressed", row.suppressed}});
+            }
+            j["configurations"] = {{"parameters", state.configurations.parameters},
+                                   {"features", state.configurations.features},
+                                   {"active", state.configurations.active},
+                                   {"rows", rows}};
+        }
+        for (const auto& rule : state.rules) {
+            j["rules"].push_back({{"name", rule.name}, {"text", rule.text}, {"enabled", rule.enabled}});
         }
         j["properties"] = state.properties;
         return Out::Success(j.dump(1));
@@ -389,6 +409,30 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
                                             g.at("faces").get<std::vector<std::string>>()});
         }
         state.bodyVolumes = j.at("bodyVolumes").get<std::map<std::string, double>>();
+        if (const auto table = j.find("configurations"); table != j.end()) {
+            auto& to = state.configurations;
+            to.parameters = table->at("parameters").get<std::vector<std::string>>();
+            to.features = table->at("features").get<std::vector<std::string>>();
+            to.active = table->at("active").get<std::string>();
+            for (const auto& row : table->at("rows")) {
+                auto& read = to.rows.emplace_back();
+                read.name = row.at("name").get<std::string>();
+                const auto formulas = row.at("parameters").get<std::map<std::string, std::string>>();
+                const auto suppressed = row.at("suppressed").get<std::map<std::string, bool>>();
+                for (const auto& name : to.parameters) {
+                    read.parameters[name] = formulas.at(name);
+                }
+                for (const auto& id : to.features) {
+                    read.suppressed[id] = suppressed.at(id);
+                }
+            }
+        }
+        if (const auto rules = j.find("rules"); rules != j.end()) {
+            for (const auto& rule : *rules) {
+                state.rules.push_back({rule.at("name").get<std::string>(), rule.at("text").get<std::string>(),
+                                       rule.at("enabled").get<bool>()});
+            }
+        }
         state.properties = j.at("properties").get<std::map<std::string, std::string>>();
         return Out::Success(std::move(state));
     } catch (const std::exception& ex) {
@@ -398,7 +442,20 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
 
 kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesystem::path& path) {
     using Out = kernel::Result<bool>;
-    const auto text = SerializeDocument(state);
+    DocumentState written = state;
+    const auto folder = std::filesystem::absolute(path).parent_path();
+    for (auto& f : written.features) {
+        if (!f.componentFile.empty()) {
+            // Parts next to the assembly can move to another folder or computer together with it.
+            std::error_code failed;
+            const auto relative = std::filesystem::proximate(ComponentPath(f.componentFile), folder, failed);
+            if (!failed) {
+                const auto name = relative.generic_u8string();
+                f.componentFile.assign(name.begin(), name.end());
+            }
+        }
+    }
+    const auto text = SerializeDocument(written);
     if (!text) {
         return Out::Failure(text.error);
     }
@@ -423,7 +480,7 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
     return Out::Success(true);
 }
 
-kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path) {
+kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, ComponentLibrary* library) {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
         return kernel::Result<DocumentState>::Failure("Cannot open the file");
@@ -432,7 +489,19 @@ kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path) {
     if (file.bad()) {
         return kernel::Result<DocumentState>::Failure("Cannot read the file");
     }
-    return ParseDocument(text);
+    auto state = ParseDocument(text);
+    if (!state) {
+        return state;
+    }
+    ComponentLibrary own;
+    const auto folder = std::filesystem::absolute(path).parent_path();
+    for (auto& f : state.value.features) {
+        if (f.type == FeatureType::Component) {
+            f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
+            f.component = (library ? *library : own).Load(f.componentFile);
+        }
+    }
+    return state;
 }
 
 } // namespace spark3d::document
