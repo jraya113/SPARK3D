@@ -2039,10 +2039,11 @@ Text and OLED displays need a microcontroller with a program. I2C works on the I
 | AVR, such as an ATmega328P or ATtiny85, and the Arduino Uno, Nano, Mini and Mega | Pins, PWM, analog inputs, serial port, displays | Nothing else |
 | STM32 F0, F1, F4, F7 and G0, and boards such as the Blue Pill and Black Pill | Pins, PWM, analog inputs, serial ports | Renode |
 | nRF52840 and FE310 | Pins and serial ports | Renode |
+| Raspberry Pi Pico and Pico W, and other boards with an RP2040 | Pins, PWM, PIO, analog inputs, serial ports and USB serial, the LED on the Pico | Node.js |
 
-Chips with Wi-Fi such as the ESP32, and the RP2040 of the Raspberry Pi Pico, can't run a program.
+Chips with Wi-Fi such as the ESP32, and the Raspberry Pi Pico 2, can't run a program.
 
-1. Make the compiled program, a `.hex` or `.elf` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name. STM32CubeIDE and PlatformIO put an `.elf` file into the folder of the build.
+1. Make the compiled program, a `.hex`, `.elf` or `.uf2` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name. STM32CubeIDE and PlatformIO put an `.elf` file into the folder of the build. For a Pico, take the `.uf2` file that you would copy to it.
 2. Click **Choose…** beside the chip and choose the file.
 3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
 4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
@@ -2055,6 +2056,15 @@ The digital pins, PWM, analog inputs and pull-up resistors of the chip act on th
 2. Click **Choose Folder…** and choose the unpacked folder. SPARK3D remembers it.
 
 These simulations are slow: a hundredth of a second of the circuit takes some seconds. The clock beside the chip must be the one that the program sets, for example 72 MHz for most programs of a Blue Pill. SPARK3D and the chip exchange the state of their pins up to 10,000 times in one simulation and never more often than every 5 microseconds, so shorter pulses are lost. Simulate a shorter time to see fast signals better. Conversions of analog values with DMA or interrupts don't work on the F1, F4 and F7.
+
+**Node.js** is a free program that SPARK3D uses for the RP2040, the chip of the Raspberry Pi Pico. When it is missing, click **Download Node.js** in the window and install it, version 18 or later. If you unpacked it instead, click **Choose Folder…**.
+
+These simulations are much faster than those with Renode, and the pins are exchanged up to 50,000 times and never more often than every 2 microseconds. The clock of the chip is the one that the program sets. Some things are different from a real Pico:
+
+- Only the first of the two cores is simulated. SPARK3D says so when the program starts the second one.
+- The LED, Wi-Fi and Bluetooth of a Pico W hang on another chip, which is not simulated.
+- Text that the program sends over USB in its first hundredths of a second is lost, as with a real one, because the computer has not opened the connection yet. A serial port on pins shows it.
+- MicroPython and CircuitPython programs can't be loaded, only compiled ones.
 
 **How warm the board gets:** after a simulation, click **Board Heat…** to make a heat study of the board. It has a [Heat Spot](#heatSpotLoadButton) below each component, with the average power that the component turned into heat.
 

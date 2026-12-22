@@ -47,6 +47,13 @@ if(TARGET spark3d_circuit_program)
         install(FILES "${CMAKE_SOURCE_DIR}/external/simavr/COPYING"
             DESTINATION "licenses" RENAME "simavr.txt")
     endif()
+    # What simulates the chip of a Raspberry Pi Pico
+    get_property(_pico_folder GLOBAL PROPERTY SPARK3D_PICO_FOLDER)
+    if(_pico_folder)
+        install(DIRECTORY "${_pico_folder}" DESTINATION "${SPARK3D_APP_DIR}")
+        install(FILES "${_pico_folder}/rp2040js/LICENSE"
+            DESTINATION "licenses" RENAME "rp2040js.txt")
+    endif()
 endif()
 
 # The extension that connects the Claude desktop app.

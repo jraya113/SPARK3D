@@ -1,5 +1,6 @@
 #include "spark3d/electronics/circuit.hpp"
 
+#include "pico_chip.hpp"
 #include "renode_chips.hpp"
 #include "temporary_folder.hpp"
 
@@ -89,6 +90,29 @@ kernel::Result<nlohmann::json> PrepareRenode(const Controller& c, const fs::path
     return Res::Success({{"program", process::PathToUtf8(real)}, {"folder", process::PathToUtf8(folder)}, {"ports", ports}, {"firstPort", chip->firstPort},
                          {"portDistance", chip->portDistance}, {"interval", c.interval}, {"converter", converter},
                          {"serialPorts", std::ranges::count(chip->serial, ' ') + 1}});
+}
+
+/// Writes the file with which rp2040js simulates the chip of a Pico, and says where everything is.
+kernel::Result<nlohmann::json> PreparePico(const Controller& c, const fs::path& node, const fs::path& parts, const fs::path& folder) {
+    using Res = kernel::Result<nlohmann::json>;
+    const auto image = ReadProgramImage(c.hex);
+    const auto flash = image ? PicoFlash(image.value) : kernel::Result<std::vector<unsigned char>>::Failure(image.error);
+    if (!flash) {
+        return Res::Failure(c.reference + ": " + flash.error);
+    }
+    std::error_code ec;
+    const fs::path script = parts / "pico_chip.mjs";
+    const fs::path library = parts / "rp2040js";
+    if (!fs::is_regular_file(script, ec) || !fs::is_directory(library, ec)) {
+        return Res::Failure("The part that simulates the chip of a Raspberry Pi Pico is missing. Install SPARK3D again");
+    }
+    fs::create_directory(folder, ec);
+    const fs::path file = folder / "program.bin";
+    if (ec || !WriteText(file, {reinterpret_cast<const char*>(flash.value.data()), flash.value.size()})) {
+        return Res::Failure("The program of " + c.reference + " could not be written to the temporary folder");
+    }
+    return Res::Success({{"program", process::PathToUtf8(node)}, {"script", process::PathToUtf8(script)}, {"library", process::PathToUtf8(library)},
+                         {"image", process::PathToUtf8(file)}, {"interval", c.interval}});
 }
 
 nlohmann::json ToJson(const ProgramDisplay& d) {
@@ -377,7 +401,7 @@ std::string DigitText(std::string_view content) {
     return out;
 }
 
-kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit& circuit, std::chrono::milliseconds timeLimit, const fs::path& renode) {
+kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit& circuit, std::chrono::milliseconds timeLimit, const SimulatorPlaces& places) {
     using Res = kernel::Result<CircuitResult>;
     std::error_code ec;
     const fs::path executable = fs::absolute(program, ec);
@@ -398,11 +422,25 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
             if (controller.hex.empty()) {
                 continue;
             }
-            const auto found = FindRenode(renode);
+            const auto own = folder.Path() / ("chip" + std::to_string(content["controllers"].size()));
+            if (SimulatorOf(controller.chip) == ChipSimulator::Node) {
+                const auto node = FindNode(places.node);
+                if (node.empty()) {
+                    return Res::Failure(controller.reference + " needs Node.js, a free program with which SPARK3D simulates the chip of a Raspberry Pi Pico. "
+                                                               "Install it from nodejs.org");
+                }
+                const auto files = PreparePico(controller, node, executable.parent_path() / "pico", own);
+                if (!files) {
+                    return Res::Failure(files.error);
+                }
+                j["pico"] = files.value;
+                continue;
+            }
+            const auto found = FindRenode(places.renode);
             if (found.empty()) {
                 return Res::Failure(controller.reference + " needs Renode, a free program that simulates ARM and RISC-V chips. Install it from renode.io");
             }
-            const auto files = PrepareRenode(controller, found, folder.Path() / ("renode" + std::to_string(content["controllers"].size())));
+            const auto files = PrepareRenode(controller, found, own);
             if (!files) {
                 return Res::Failure(files.error);
             }

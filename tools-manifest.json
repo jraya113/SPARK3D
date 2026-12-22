@@ -205,6 +205,25 @@
         }
       }
     },
+    "rp2040js": {
+      "version": "1.4.4",
+      "description": "rp2040js, which simulates the chip of the Raspberry Pi Pico in circuit simulations. Shipped with the app and run by Node.js, which the user installs",
+      "homepage": "https://github.com/wokwi/rp2040js",
+      "license": "MIT",
+      "platforms": {
+        "any": {
+          "url": "https://registry.npmjs.org/rp2040js/-/rp2040js-1.4.4.tgz",
+          "archiveName": "rp2040js-1.4.4.tgz",
+          "checksum": {
+            "algorithm": "sha256",
+            "value": "da6786cb2e84a9e8006d611d048f77dc0212b40807e62b5b2f2a861aa2f64b3f"
+          },
+          "sizeBytes": 115486,
+          "expectedSubdir": "rp2040js/1.4.4",
+          "verifyFile": "package/dist/esm/index.js"
+        }
+      }
+    },
     "openfoam": {
       "version": "v2512",
       "upstreamTag": "OpenFOAM-v2512",

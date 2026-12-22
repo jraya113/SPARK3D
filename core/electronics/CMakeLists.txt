@@ -11,8 +11,9 @@ add_library(spark3d_electronics STATIC
     src/kicad_board.cpp
     src/kicad_cli.cpp
     src/loads.cpp
+    src/pico_chip.cpp
     src/renode_chips.cpp
-    src/renode_program.cpp
+    src/simulator_programs.cpp
     src/wiring.cpp
 )
 add_library(spark3d::electronics ALIAS spark3d_electronics)
@@ -45,7 +46,7 @@ endif()
 find_path(SPARK3D_NGSPICE_INCLUDE_DIR ngspice/sharedspice.h)
 find_library(SPARK3D_NGSPICE_LIBRARY ngspice)
 if(SPARK3D_NGSPICE_INCLUDE_DIR AND SPARK3D_NGSPICE_LIBRARY)
-    add_executable(spark3d_circuit_program program/circuit_program.cpp program/renode_link.cpp)
+    add_executable(spark3d_circuit_program program/circuit_program.cpp program/outside_program.cpp program/renode_link.cpp)
     # The app looks for it in its own folder.
     set_target_properties(spark3d_circuit_program PROPERTIES
         OUTPUT_NAME "spark3d-circuit"
@@ -62,9 +63,10 @@ if(SPARK3D_NGSPICE_INCLUDE_DIR AND SPARK3D_NGSPICE_LIBRARY)
     target_include_directories(spark3d_circuit_program PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/avr")
     target_link_libraries(spark3d_circuit_program PRIVATE ${CMAKE_DL_LIBS})
     if(WIN32)
-        target_link_libraries(spark3d_circuit_program PRIVATE ws2_32) # Speaks with Renode over a connection
+        target_link_libraries(spark3d_circuit_program PRIVATE ws2_32) # Speaks with Renode and Node.js over a connection
     endif()
     include(AvrLibrary.cmake)
+    include(PicoFiles.cmake)
 elseif(SPARK3D_REQUIRE_DEPS AND NOT SPARK3D_MOBILE)
     message(FATAL_ERROR "ngspice was not found (SPARK3D_REQUIRE_DEPS)")
 else()

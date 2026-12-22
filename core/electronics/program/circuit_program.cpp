@@ -6,6 +6,7 @@
 #include "avr_library.hpp"
 #include "chip_controller.hpp"
 #include "display_memory.hpp"
+#include "pico_controller.hpp"
 #include "renode_controller.hpp"
 
 #include <nlohmann/json.hpp>
@@ -363,6 +364,10 @@ int Simulate(const std::filesystem::path& job) {
     for (const auto& controller : content.at("controllers")) {
         if (controller.contains("renode")) {
             controllers.push_back(std::make_unique<RenodeController>(controller));
+            continue;
+        }
+        if (controller.contains("pico")) {
+            controllers.push_back(std::make_unique<PicoController>(controller));
             continue;
         }
         if (avrControllers.empty() && !library.Load()) {

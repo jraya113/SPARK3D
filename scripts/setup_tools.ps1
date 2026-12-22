@@ -10,7 +10,7 @@
 .PARAMETER InstallDir
     Override installation directory (defaults to manifest installDir, i.e., toolchains/).
 .PARAMETER Tools
-    Subset of tools to process: all, qt6, calculix, oidn, openfoam, speech, mesa, renode. "all" leaves out mesa,
+    Subset of tools to process: all, qt6, calculix, oidn, openfoam, speech, rp2040js, mesa, renode. "all" leaves out mesa,
     a software OpenGL for running the tests on computers without a graphics card, and renode,
     which only the simulation of ARM and RISC-V chips needs.
 #>
@@ -18,7 +18,7 @@
 param(
     [switch]$VerifyOnly,
     [string]$InstallDir = "",
-    [ValidateSet("all", "qt6", "calculix", "oidn", "openfoam", "speech", "mesa", "renode")]
+    [ValidateSet("all", "qt6", "calculix", "oidn", "openfoam", "speech", "rp2040js", "mesa", "renode")]
     [string[]]$Tools = @("all")
 )
 
@@ -36,7 +36,7 @@ if ([string]::IsNullOrWhiteSpace($InstallDir)) {
 }
 $DownloadsDir = Join-Path $InstallDir "_downloads"
 
-$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "openfoam", "speech") } else { $Tools }
+$Selected = if ($Tools -contains "all") { @("qt6", "calculix", "oidn", "openfoam", "speech", "rp2040js") } else { $Tools }
 
 function Test-Checksum {
     param(
@@ -214,6 +214,35 @@ if ($Selected -contains "oidn") {
         Expand-Archive -Path $archivePath -DestinationPath $oidnDir -Force
         if (-not (Test-Path $oidnMarker)) { throw "The archive has no $($plat.verifyFile)" }
         Write-Host "  [OK] Open Image Denoise $($oidn.version) ready in $oidnDir" -ForegroundColor Green
+    }
+}
+
+# --- rp2040js (chip of the Raspberry Pi Pico) ---
+if ($Selected -contains "rp2040js") {
+    $rp2040js = $Manifest.tools.rp2040js
+    $plat = $rp2040js.platforms.any
+    $rpDir = Join-Path $InstallDir $plat.expectedSubdir
+    $rpMarker = Join-Path $rpDir $plat.verifyFile
+    Write-Host "==> rp2040js $($rp2040js.version)" -ForegroundColor Yellow
+
+    if (Test-Path $rpMarker) {
+        Write-Host "  [OK] Found $rpMarker" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] rp2040js $($rp2040js.version) not found in $rpDir" -ForegroundColor Red
+        $Failures++
+    } else {
+        Ensure-Dir $DownloadsDir
+        Ensure-Dir $rpDir
+        $archivePath = Join-Path $DownloadsDir $plat.archiveName
+        if (-not (Test-Path $archivePath)) {
+            Write-Host "  [DOWNLOAD] $($plat.url)"
+            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+        }
+        Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        # The tar of Windows. Another one takes the letter of the drive for a computer.
+        & "$env:SystemRoot\System32\tar.exe" -xzf $archivePath -C $rpDir
+        if (-not (Test-Path $rpMarker)) { throw "The archive has no $($plat.verifyFile)" }
+        Write-Host "  [OK] rp2040js $($rp2040js.version) ready in $rpDir" -ForegroundColor Green
     }
 }
 

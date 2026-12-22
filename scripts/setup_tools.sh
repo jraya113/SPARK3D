@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|openfoam|speech|renode]
+Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|openfoam|speech|rp2040js|renode]
 "all" leaves out renode, which only the simulation of ARM and RISC-V chips needs.
 EOF
       exit 0
@@ -211,6 +211,32 @@ if has_tool "speech"; then
     verify_checksum "${SPEECH_FILE}.part" "$(json_get 'tools.speech.platforms.any.checksum.algorithm')" \
       "$(json_get 'tools.speech.platforms.any.checksum.value')"
     mv "${SPEECH_FILE}.part" "${SPEECH_FILE}"
+  fi
+fi
+
+# --- rp2040js (chip of the Raspberry Pi Pico) ---
+if has_tool "rp2040js"; then
+  RP_DIR="${INSTALL_DIR}/$(json_get 'tools.rp2040js.platforms.any.expectedSubdir')"
+  RP_FILE="$(json_get 'tools.rp2040js.platforms.any.verifyFile')"
+  RP_ARCH="$(json_get 'tools.rp2040js.platforms.any.archiveName')"
+  RP_URL="$(json_get 'tools.rp2040js.platforms.any.url')"
+  echo "==> rp2040js $(json_get 'tools.rp2040js.version')"
+  if [[ -f "${RP_DIR}/${RP_FILE}" ]]; then
+    echo "  [OK] Found ${RP_DIR}/${RP_FILE}"
+  elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+    echo "  [MISSING] rp2040js not found in ${RP_DIR}"
+    FAILURES=$((FAILURES + 1))
+  else
+    mkdir -p "${DOWNLOADS_DIR}" "${RP_DIR}"
+    if [[ ! -f "${DOWNLOADS_DIR}/${RP_ARCH}" ]]; then
+      echo "  [DOWNLOAD] ${RP_URL}"
+      curl -fSL --retry 3 -o "${DOWNLOADS_DIR}/${RP_ARCH}" "${RP_URL}"
+    fi
+    verify_checksum "${DOWNLOADS_DIR}/${RP_ARCH}" "$(json_get 'tools.rp2040js.platforms.any.checksum.algorithm')" \
+      "$(json_get 'tools.rp2040js.platforms.any.checksum.value')"
+    tar -xzf "${DOWNLOADS_DIR}/${RP_ARCH}" -C "${RP_DIR}"
+    [[ -f "${RP_DIR}/${RP_FILE}" ]] || { echo "ERROR: rp2040js has no ${RP_FILE}" >&2; exit 1; }
+    echo "  [OK] rp2040js ready in ${RP_DIR}"
   fi
 fi
 

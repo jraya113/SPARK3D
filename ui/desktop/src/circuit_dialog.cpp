@@ -44,9 +44,11 @@ QString Text(const std::string& text) {
 }
 
 constexpr auto kRenodeFolder = "electronics/renodeFolder"; // In the settings
+constexpr auto kNodeFolder = "electronics/nodeFolder";
 
-std::filesystem::path RenodeFolder() {
-    return Settings().value(QLatin1String(kRenodeFolder)).toString().toStdU16String();
+electronics::SimulatorPlaces SimulatorFolders() {
+    const auto folder = [](const char* key) { return Settings().value(QLatin1String(key)).toString().toStdU16String(); };
+    return {folder(kRenodeFolder), folder(kNodeFolder)};
 }
 
 /// A number with a prefix that fits its size, such as "12.5 mA".
@@ -233,7 +235,7 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
         choose->setAutoDefault(false);
         programs_->setCellWidget(row, 1, choose);
         connect(choose, &QPushButton::clicked, this, [this, reference = Text(chip.reference)]() {
-            const auto file = QFileDialog::getOpenFileName(this, tr("Choose the Program of %1").arg(reference), QString(), tr("Programs (*.hex *.ihx *.elf *.axf *.out)"));
+            const auto file = QFileDialog::getOpenFileName(this, tr("Choose the Program of %1").arg(reference), QString(), tr("Programs (*.hex *.ihx *.elf *.axf *.out *.uf2)"));
             if (!file.isEmpty()) {
                 LoadProgram(reference, file);
             }
@@ -244,39 +246,59 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
         clock->setStepType(QAbstractSpinBox::AdaptiveDecimalStepType);
         clock->setSuffix(tr(" MHz"));
         clock->setValue(firmware_.back().hertz / 1e6);
+        if (electronics::SimulatorOf(chip.chip) == electronics::ChipSimulator::Node) {
+            clock->setEnabled(false);
+            clock->setToolTip(tr("The program of this chip sets its clock itself."));
+        }
         programs_->setCellWidget(row, 2, clock);
     }
     form->addRow(tr("Programs of microcontrollers:"), programs_);
     ShowPrograms();
-    if (std::ranges::none_of(chips_, [](const auto& chip) { return electronics::NeedsRenode(chip.chip); })) {
+    using Simulator = electronics::ChipSimulator;
+    AddSimulator(form, Simulator::Renode,
+                 tr("ARM and RISC-V chips need Renode, a free program. "
+                    "<a href=\"https://github.com/renode/renode/releases/tag/v1.17.1\">Download Renode</a>, unpack it and choose its folder."));
+    AddSimulator(form, Simulator::Node,
+                 tr("The chip of a Raspberry Pi Pico needs Node.js, a free program. "
+                    "<a href=\"https://nodejs.org/en/download\">Download Node.js</a> and install it, or unpack it and choose its folder."));
+    ShowSimulators();
+}
+
+void CircuitDialog::AddSimulator(QFormLayout* form, electronics::ChipSimulator simulator, const QString& explanation) {
+    if (std::ranges::none_of(chips_, [simulator](const auto& chip) { return electronics::SimulatorOf(chip.chip) == simulator; })) {
         return;
     }
-    renodeRow_ = new QWidget(form->parentWidget());
-    renodeRow_->setObjectName(QStringLiteral("renodeRow"));
-    auto* row = new QHBoxLayout(renodeRow_);
+    const bool isRenode = simulator == electronics::ChipSimulator::Renode;
+    auto*& shown = isRenode ? renodeRow_ : nodeRow_;
+    shown = new QWidget(form->parentWidget());
+    shown->setObjectName(isRenode ? QStringLiteral("renodeRow") : QStringLiteral("nodeRow"));
+    auto* row = new QHBoxLayout(shown);
     row->setContentsMargins(0, 0, 0, 0);
-    auto* text = new QLabel(tr("ARM and RISC-V chips need Renode, a free program. "
-                               "<a href=\"https://github.com/renode/renode/releases/tag/v1.17.1\">Download Renode</a>, unpack it and choose its folder."),
-                            renodeRow_);
+    auto* text = new QLabel(explanation, shown);
     text->setWordWrap(true);
     text->setOpenExternalLinks(true);
     row->addWidget(text, 1);
-    auto* choose = new QPushButton(tr("Choose Folder…"), renodeRow_);
-    choose->setObjectName(QStringLiteral("chooseRenode"));
+    auto* choose = new QPushButton(tr("Choose Folder…"), shown);
+    choose->setObjectName(isRenode ? QStringLiteral("chooseRenode") : QStringLiteral("chooseNode"));
     choose->setAutoDefault(false);
     row->addWidget(choose);
-    connect(choose, &QPushButton::clicked, this, [this]() {
-        const auto folder = QFileDialog::getExistingDirectory(this, tr("Choose the Folder of Renode"));
+    connect(choose, &QPushButton::clicked, this, [this, isRenode]() {
+        const auto folder = QFileDialog::getExistingDirectory(this, isRenode ? tr("Choose the Folder of Renode") : tr("Choose the Folder of Node.js"));
         if (!folder.isEmpty()) {
-            UseRenode(folder);
+            isRenode ? UseRenode(folder) : UseNode(folder);
         }
     });
-    form->addRow(renodeRow_);
-    ShowRenode();
+    form->addRow(shown);
 }
 
-void CircuitDialog::ShowRenode() {
-    renodeRow_->setVisible(electronics::FindRenode(RenodeFolder()).empty());
+void CircuitDialog::ShowSimulators() {
+    const auto places = SimulatorFolders();
+    if (renodeRow_) {
+        renodeRow_->setVisible(electronics::FindRenode(places.renode).empty());
+    }
+    if (nodeRow_) {
+        nodeRow_->setVisible(electronics::FindNode(places.node).empty());
+    }
 }
 
 bool CircuitDialog::UseRenode(const QString& folder) {
@@ -286,7 +308,18 @@ bool CircuitDialog::UseRenode(const QString& folder) {
     }
     Settings().setValue(QLatin1String(kRenodeFolder), folder);
     message_->clear();
-    ShowRenode();
+    ShowSimulators();
+    return true;
+}
+
+bool CircuitDialog::UseNode(const QString& folder) {
+    if (!nodeRow_ || !electronics::HasNode(folder.toStdU16String())) {
+        message_->setText(tr("Node.js is not in this folder."));
+        return false;
+    }
+    Settings().setValue(QLatin1String(kNodeFolder), folder);
+    message_->clear();
+    ShowSimulators();
     return true;
 }
 
@@ -296,7 +329,7 @@ void CircuitDialog::ShowPrograms() {
         auto* choose = qobject_cast<QPushButton*>(programs_->cellWidget(row, 1));
         choose->setText(firmware.hex.empty() ? tr("Choose…") : Text(firmware.name));
         choose->setToolTip((firmware.hex.empty() ? QString() : Text(firmware.name) + QLatin1Char('\n')) +
-                           tr("Choose the compiled program, a .hex or .elf file. The Arduino IDE makes one with Sketch > Export Compiled Binary. "
+                           tr("Choose the compiled program, a .hex, .elf or .uf2 file. The Arduino IDE makes one with Sketch > Export Compiled Binary. "
                               "STM32CubeIDE and PlatformIO put one into the folder of the build."));
     }
 }
@@ -487,11 +520,11 @@ void CircuitDialog::Start() {
         heat_->setEnabled(false);
     }
     message_->setText(tr("Simulating…"));
-    // Renode takes much longer than the circuit alone.
+    // Another program takes much longer than the circuit alone.
     const bool isSlow = std::ranges::any_of(circuit.value.controllers, [](const auto& c) { return !c.hex.empty(); });
     const auto limit = std::chrono::minutes(isSlow ? 10 : 2);
-    running_ = std::async(std::launch::async, [circuit = std::move(circuit.value), program = program_, limit, renode = RenodeFolder()]() mutable {
-        auto result = electronics::RunCircuit(program, circuit, limit, renode);
+    running_ = std::async(std::launch::async, [circuit = std::move(circuit.value), program = program_, limit, places = SimulatorFolders()]() mutable {
+        auto result = electronics::RunCircuit(program, circuit, limit, places);
         return Run{std::move(circuit), std::move(result)};
     });
     poll_->start();
