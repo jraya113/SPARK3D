@@ -5,6 +5,7 @@ A stub `ccx` records what the worker runs, so no solver is needed.
 """
 
 import asyncio
+import http.client
 import json
 import os
 import socket
@@ -118,6 +119,20 @@ class WorkerTestCase(unittest.TestCase):
             "POST", "/jobs", body,
             {**(headers or {}), "Content-Type": f"multipart/form-data; boundary={boundary}"},
         )
+
+    def status_for_headers(self, headers):
+        """Sends an upload's headers only. The worker refuses it at that point and closes the
+        connection, so a body that is still being sent would fail with a broken pipe."""
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            connection.putrequest("POST", "/jobs")
+            connection.putheader("Content-Type", "multipart/form-data; boundary=b")
+            for name, value in headers.items():
+                connection.putheader(name, value)
+            connection.endheaders()
+            return connection.getresponse().status
+        finally:
+            connection.close()
 
     def start(self, deck=VALID_DECK):
         status, body = self.submit(deck=deck)
@@ -262,9 +277,8 @@ class JobLimitsTest(WorkerTestCase):
 
     def test_large_uploads_are_refused(self):
         before = set(self.jobs.iterdir())
-        self.assertEqual(self.submit(deck=b"*" * (1024 * 1024 + 1))[0], 413)
-        chunked = {"Transfer-Encoding": "chunked", "Content-Type": "multipart/form-data; boundary=b"}
-        self.assertEqual(self.request("POST", "/jobs", iter([b"--b--"]), chunked)[0], 411)
+        self.assertEqual(self.status_for_headers({"Content-Length": str(1024 * 1024 + 1)}), 413)
+        self.assertEqual(self.status_for_headers({"Transfer-Encoding": "chunked"}), 411)
         self.assertEqual(set(self.jobs.iterdir()), before)
 
     def test_old_jobs_are_deleted(self):

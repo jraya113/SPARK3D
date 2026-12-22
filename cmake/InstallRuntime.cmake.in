@@ -1,0 +1,48 @@
+# Install-time part of InstallApp.cmake: copies the Qt plugins, the QML modules, and every
+# shared library that the app and those plugins need, except the ones the system provides.
+
+# Windows mixes both kinds of slashes in paths. Compare them in one form.
+if(POLICY CMP0207)
+    cmake_policy(SET CMP0207 NEW)
+endif()
+
+set(_prefix "${CMAKE_INSTALL_PREFIX}")
+set(_qt "@SPARK3D_QT_PREFIX@")
+
+# Only the plugin types the app can use. The others drag in databases and developer tools.
+set(_plugins "")
+foreach(_type IN ITEMS platforms platforminputcontexts platformthemes xcbglintegrations
+        egldeviceintegrations imageformats iconengines styles tls networkinformation multimedia)
+    file(GLOB _found "${_qt}/@SPARK3D_QT_PLUGINS@/${_type}/*@CMAKE_SHARED_LIBRARY_SUFFIX@")
+    if(_found)
+        file(INSTALL ${_found} DESTINATION "${_prefix}/@SPARK3D_QT_PLUGINS@/${_type}")
+        list(APPEND _plugins ${_found})
+    endif()
+endforeach()
+
+file(INSTALL "${_qt}/@SPARK3D_QT_QML@/" DESTINATION "${_prefix}/@SPARK3D_QT_QML@"
+    PATTERN "*.debug" EXCLUDE)
+file(GLOB_RECURSE _qml "${_qt}/@SPARK3D_QT_QML@/*@CMAKE_SHARED_LIBRARY_SUFFIX@")
+
+file(GET_RUNTIME_DEPENDENCIES
+    EXECUTABLES "$<TARGET_FILE:spark3d_app>"
+    MODULES ${_plugins} ${_qml}
+    DIRECTORIES
+        "$<TARGET_FILE_DIR:spark3d_app>"
+        "${_qt}/bin"
+        "${_qt}/lib"
+        "@SPARK3D_LIBSLVS_DLL_DIR@"
+        "@SPARK3D_LIBSLVS_INSTALL_DIR@/lib"
+    PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-" "^[Hh]vsi[Ff]ile[Tt]rust"
+    POST_EXCLUDE_REGEXES "^/lib" "^/usr/lib" "[/\\\\][Ss]ystem32[/\\\\]"
+    RESOLVED_DEPENDENCIES_VAR _libraries
+    CONFLICTING_DEPENDENCIES_PREFIX _conflict
+)
+
+# The same library reached through two folders is one library. Take the first.
+foreach(_name IN LISTS _conflict_FILENAMES)
+    list(GET _conflict_${_name} 0 _first)
+    list(APPEND _libraries "${_first}")
+endforeach()
+
+file(INSTALL ${_libraries} DESTINATION "${_prefix}/@SPARK3D_LIB_DIR@" FOLLOW_SYMLINK_CHAIN)
