@@ -148,6 +148,7 @@ endif()
 if(TARGET spark3d::aircraft_flight)
     add_executable(spark3d_airplane_flight_tests
         airplane_flight_tests.cpp
+        multirotor_flight_tests.cpp
     )
     target_link_libraries(spark3d_airplane_flight_tests
         PRIVATE
@@ -157,6 +158,29 @@ if(TARGET spark3d::aircraft_flight)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_airplane_flight_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_ready_designs_tests
+        ready_designs_tests.cpp
+    )
+    target_link_libraries(spark3d_ready_designs_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::aircraft_flight
+            GTest::gtest
+            GTest::gtest_main
+    )
+    target_compile_definitions(spark3d_ready_designs_tests
+        PRIVATE SPARK3D_DESIGNS_FOLDER="${CMAKE_SOURCE_DIR}/designs")
+    if(TARGET spark3d::io)
+        target_link_libraries(spark3d_ready_designs_tests PRIVATE spark3d::io)
+        target_compile_definitions(spark3d_ready_designs_tests PRIVATE SPARK3D_READS_STEP)
+    endif()
+    if(TARGET spark3d_aerodynamics_program)
+        add_dependencies(spark3d_ready_designs_tests spark3d_aerodynamics_program)
+        target_compile_definitions(spark3d_ready_designs_tests
+            PRIVATE SPARK3D_AERODYNAMICS_PROGRAM="$<TARGET_FILE:spark3d_aerodynamics_program>")
+    endif()
+    gtest_discover_tests(spark3d_ready_designs_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::rocket_flight)
@@ -623,6 +647,17 @@ if(TARGET spark3d::ui_desktop)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)
     endif()
     set(_desktop_environment)
+    if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_aircraft_tests.cpp)
+        target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::aircraft_flight)
+        target_compile_definitions(spark3d_desktop_workspace_tests
+            PRIVATE SPARK3D_DESIGNS_FOLDER="${CMAKE_SOURCE_DIR}/designs")
+        if(TARGET spark3d_aerodynamics_program)
+            add_dependencies(spark3d_desktop_workspace_tests spark3d_aerodynamics_program)
+            target_compile_definitions(spark3d_desktop_workspace_tests
+                PRIVATE SPARK3D_AERODYNAMICS_PROGRAM="$<TARGET_FILE:spark3d_aerodynamics_program>")
+        endif()
+    endif()
     if(TARGET spark3d::simulation_run)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_simulation_tests.cpp)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::simulation_run)

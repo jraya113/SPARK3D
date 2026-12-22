@@ -48,6 +48,21 @@ struct AirplaneControls {
 /// Decides what to do at a moment of the flight.
 using Pilot = std::function<AirplaneControls(const flight::FlightSample&)>;
 
+struct AirplaneTarget {
+    double heightM = 50.0;   // Above the ground
+    double headingDeg = 0.0; // Clockwise from north
+    double speedMs = 13.0;   // Through the air
+    double bankDeg = 0.0;    // For a steady turn, right side down. The heading corrects it
+};
+
+/// Decides where to go at a moment of the flight.
+using AirplaneRoute = std::function<AirplaneTarget(const flight::FlightSample&)>;
+
+/// An autopilot that holds the height, heading and speed that the route asks for. It works out its own
+/// settings from the airflow and the masses. Use a new one for each flight. Fails without ailerons.
+[[nodiscard]] kernel::Result<Pilot> MakeAirplaneAutopilot(const Airplane& airplane, const Trim& trim,
+                                                          double trimSpeedMs, AirplaneRoute route);
+
 /// Flies from the start for some seconds. The battery empties on the way, and the motor stops when its
 /// usable part is used up. Without a pilot the controls stay as `trim` says.
 [[nodiscard]] kernel::Result<flight::Flight> FlyAirplane(const Airplane& airplane, const flight::FlightStart& start,

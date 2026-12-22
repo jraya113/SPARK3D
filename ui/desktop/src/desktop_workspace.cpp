@@ -118,6 +118,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildViewTab();
     BuildSimulateTab();
     BuildElectronicsTab();
+    BuildAircraftTab();
     BuildDrawingTab();
     BuildRenderTab();
     BuildPresentationTab();
@@ -130,9 +131,13 @@ void DesktopWorkspace::BuildRibbon() {
         if (index != simulateTabIndex_) {
             ShowSimulation(false);
         }
+        if (index != aircraftTabIndex_) {
+            ShowAircraft(false);
+        }
         ShowRender(index == renderTabIndex_);
         ShowDrawing(index == drawingTabIndex_);
         ShowSimulation(index == simulateTabIndex_);
+        ShowAircraft(index == aircraftTabIndex_);
     });
 
     auto* ribbonBar = new QToolBar(tr("Ribbon"), this);
@@ -236,6 +241,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
 
     OnSelectionChanged(viewport_->CurrentSelection());
     ShowSimulation(ribbon_->currentIndex() == simulateTabIndex_);
+    ShowAircraft(ribbon_->currentIndex() == aircraftTabIndex_);
     OnCameraChanged(viewport_->CaptureCameraState());
 }
 
@@ -247,6 +253,7 @@ void DesktopWorkspace::ReleaseViewport() {
         panel->reject();
     }
     ShowSimulation(false);
+    ShowAircraft(false);
     viewportHost_->setFocusProxy(nullptr);
     viewport_->SetMouseStyle(viewport::MouseStyle::Orbit);
     viewport_->SetReverseZoom(false);

@@ -40,6 +40,16 @@ Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.
 | Rocket parts in `ui/desktop/data/rocket_parts.csv`, taken from the OpenRocket parts database and converted to one table. Copyright 2014-2022 Dave Cook, Stephen J. Heilman and others | Apache-2.0 | https://github.com/openrocket/openrocket-database |
 | Motor thrust data in `ui/desktop/data/motors.eng`, only files that ThrustCurve.org marks as public domain | Public domain | https://www.thrustcurve.org |
 
+## Designs that come with the application
+
+These are works of their own beside the program, in the folder `designs`. The files are unchanged copies, and `design.json` names their exact version.
+
+| Design | Made by | License | Source |
+| --- | --- | --- | --- |
+| Apex, a drone frame from frameworx | w0rxbend | CERN-OHL-S-2.0 | https://github.com/w0rxbend/frameworx |
+| OpenFrame-5F, a drone frame | OpenDrone | CERN-OHL-S-2.0 | https://github.com/OpenDrone-hw/OpenFrame-5F |
+| Peregrine, a drone with wings | Quality3Ds | CC-BY-SA-4.0 (https://creativecommons.org/licenses/by-sa/4.0/) | https://github.com/Bennyco86/peregrine-vtol |
+
 ## Run as separate programs
 
 | Software | License | Source |
