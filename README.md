@@ -8,9 +8,7 @@ See [CLAUDE.md](CLAUDE.md) for mandatory engineering, architecture, and dependen
 
 These parts are built and tested, but **nothing in the app uses them yet**. Treat them as previews that can change:
 
-- `/core/meshing` and `/core/solvers`: Gmsh meshing, and running CalculiX and OpenFOAM. The app cannot run a simulation yet.
 - `/core/meshing`, `/core/solvers` and `/core/simulation`: Gmsh meshing, running CalculiX and OpenFOAM, and stress, vibration, buckling and heat studies. The app cannot run a simulation yet.
-- `/services/mcp`: control of a document by AI tools, through the Model Context Protocol.
 - `/services/ai`: client for hosted and local language models.
 - `/services/voice`: speech to text with a local `whisper.cpp` model. The Wispr Flow provider is a placeholder that does not work yet.
 - `/services/automation`: design rules and trade studies.

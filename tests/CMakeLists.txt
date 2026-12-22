@@ -97,7 +97,7 @@ target_link_libraries(spark3d_aircraft_tests
         GTest::gtest
         GTest::gtest_main
 )
-gtest_discover_tests(spark3d_aircraft_tests)
+gtest_discover_tests(spark3d_aircraft_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::flight)
     add_executable(spark3d_flight_tests
@@ -110,7 +110,7 @@ if(TARGET spark3d::flight)
             GTest::gtest
             GTest::gtest_main
     )
-    gtest_discover_tests(spark3d_flight_tests)
+    gtest_discover_tests(spark3d_flight_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 add_executable(spark3d_process_tests
@@ -135,7 +135,7 @@ target_link_libraries(spark3d_rocketry_tests
         GTest::gtest
         GTest::gtest_main
 )
-gtest_discover_tests(spark3d_rocketry_tests)
+gtest_discover_tests(spark3d_rocketry_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
@@ -167,7 +167,7 @@ if(TARGET spark3d::render)
             GTest::gtest
             GTest::gtest_main
     )
-    gtest_discover_tests(spark3d_render_tests)
+    gtest_discover_tests(spark3d_render_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::io)
@@ -505,7 +505,7 @@ if(TARGET spark3d::meshing)
             GTest::gtest
             GTest::gtest_main
     )
-    gtest_discover_tests(spark3d_meshing_tests)
+    gtest_discover_tests(spark3d_meshing_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 add_executable(spark3d_study_tests
@@ -518,7 +518,7 @@ target_link_libraries(spark3d_study_tests
         GTest::gtest
         GTest::gtest_main
 )
-gtest_discover_tests(spark3d_study_tests)
+gtest_discover_tests(spark3d_study_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::simulation_run)
     add_executable(spark3d_simulation_tests
@@ -532,7 +532,7 @@ if(TARGET spark3d::simulation_run)
             GTest::gtest_main
     )
     # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
-    gtest_discover_tests(spark3d_simulation_tests
+    gtest_discover_tests(spark3d_simulation_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
     )
 endif()
@@ -573,7 +573,7 @@ if(TARGET spark3d::scripting)
             Qt6::Core
             GTest::gtest
     )
-    gtest_discover_tests(spark3d_scripting_tests)
+    gtest_discover_tests(spark3d_scripting_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::mcp AND TARGET spark3d::voice)
