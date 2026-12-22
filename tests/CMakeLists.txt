@@ -291,6 +291,7 @@ if(TARGET spark3d::ui_desktop)
 
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
+        desktop_feature_tests.cpp
         desktop_interface_tests.cpp
         desktop_workspace_tests.cpp
     )

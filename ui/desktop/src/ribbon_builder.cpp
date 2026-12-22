@@ -113,6 +113,7 @@ RibbonPage::RibbonPage(QWidget* parent, const std::vector<RibbonGroup>& groups)
     row->setSpacing(kSpacing);
     for (const auto& group : groups) {
         Panel panel;
+        panel.foldsLast = group.foldsLast;
         panel.slot = new QWidget(this);
         auto* slotRow = new QHBoxLayout(panel.slot);
         slotRow->setContentsMargins(0, 0, 0, 0);
@@ -185,10 +186,12 @@ void RibbonPage::Fit() {
     for (const auto& panel : panels_) {
         total += full(panel);
     }
-    for (std::size_t i = panels_.size(); i-- > 0 && total > width();) {
-        if (small(panels_[i]) < full(panels_[i])) {
-            total += small(panels_[i]) - full(panels_[i]);
-            fold[i] = true;
+    for (const bool last : {false, true}) {
+        for (std::size_t i = panels_.size(); i-- > 0 && total > width();) {
+            if (panels_[i].foldsLast == last && small(panels_[i]) < full(panels_[i])) {
+                total += small(panels_[i]) - full(panels_[i]);
+                fold[i] = true;
+            }
         }
     }
     for (std::size_t i = 0; i < panels_.size(); ++i) {

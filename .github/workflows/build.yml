@@ -94,22 +94,23 @@ jobs:
         shell: bash
         run: cmake --install "$BUILD_DIR" --prefix package/SPARK3D
 
+      # Kept for a few days on pull requests too, so a package can be tried before it is released.
       - name: Create the archive
-        if: inputs.tag != ''
         shell: pwsh
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || github.sha }}
         run: |
           tar.exe -a -c -f "SPARK3D-$env:TAG-windows-x64.zip" -C package SPARK3D
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload the archive
-        if: inputs.tag != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-x64
+          name: package-windows-x64
           path: SPARK3D-*-windows-x64.zip
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
 
   linux:
     name: Linux x64 (GCC and Clang)
@@ -199,15 +200,15 @@ jobs:
         run: xvfb-run -a ctest --test-dir build/linux-clang-release --output-on-failure --no-tests=error
 
       - name: Create the archive
-        if: inputs.tag != ''
         env:
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ inputs.tag || github.sha }}
         run: tar -czf "SPARK3D-$TAG-linux-x64.tar.gz" -C package SPARK3D
 
       - name: Upload the archive
-        if: inputs.tag != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-x64
+          name: package-linux-x64
           path: SPARK3D-*-linux-x64.tar.gz
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 5

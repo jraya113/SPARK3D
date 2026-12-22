@@ -62,9 +62,17 @@ void DesktopWorkspace::BuildSketchTab() {
                large({"sketch.arc", tr("Arc"), "arc", tr("Click the center, the start and the end (A)")}),
                large({"sketch.rect", tr("Rect"), "rectangle", tr("Click two opposite corners (Shift+R)")}),
                large({"sketch.spline", tr("Spline"), "spline", tr("Click points, and double-click the last one")}),
+               small({{"sketch.arc3", tr("3-Point Arc"), "arc-3-point", tr("Click the start, the end, and a point between them")},
+                      {"sketch.ellipse", tr("Ellipse"), "ellipse", tr("Click the center, the end of one axis, then the other width")},
+                      {"sketch.polygon", tr("Polygon"), "polygon", tr("Click the center, then a corner")}}),
+               small({{"sketch.slot", tr("Slot"), "slot", tr("Click the centers of both ends, then the side")},
+                      {"sketch.point", tr("Point"), "sketch-point", tr("Marks places, for example for holes")},
+                      {"sketch.text", tr("Text"), "sketch-text", tr("Click where the text starts")}}),
                large({"sketch.project", tr("Project\nGeom"), "project-edge", tr("Click edges of the model to use them (P)")})}},
              {tr("Modify"),
-              {small({{"sketch.trim", tr("Trim"), "trim", tr("Click the piece to remove (X)")},
+              {small({{"sketch.fillet", tr("Fillet"), "sketch-fillet", tr("Rounds corners where two lines meet")},
+                      {"sketch.chamfer", tr("Chamfer"), "sketch-chamfer", tr("Cuts corners where two lines meet")}}),
+               small({{"sketch.trim", tr("Trim"), "trim", tr("Click the piece to remove (X)")},
                       {"sketch.extend", tr("Extend"), "extend", tr("Click near the end to lengthen")},
                       {"sketch.split", tr("Split"), "split", tr("Click where to split")}}),
                small({{"sketch.move", tr("Move / Copy"), "move", onSelection},
@@ -91,7 +99,8 @@ void DesktopWorkspace::BuildSketchTab() {
                       tr("Turns the selection into construction lines, or draws new ones that way")})}},
              {tr("Exit"),
               {large({"sketch.finish", tr("Finish\nSketch"), "finish-sketch", tr("Keeps the sketch and returns to the model (Esc)")}),
-               large({"sketch.cancel", tr("Cancel\nSketch"), "cancel-sketch", tr("Closes the sketch without its changes")})}}}),
+               large({"sketch.cancel", tr("Cancel\nSketch"), "cancel-sketch", tr("Closes the sketch without its changes")})},
+              true}}),
         tr("Sketch"));
 }
 
