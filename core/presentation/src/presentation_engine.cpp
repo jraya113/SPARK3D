@@ -52,6 +52,23 @@ TopoDS_Shape ToOcct(const kernel::Shape& shape) {
     return out;
 }
 
+/// True when the solids share volume. Parts that only touch, such as a pin sliding in its
+/// hole, share none.
+bool Overlap(const TopoDS_Shape& a, const TopoDS_Shape& b) {
+    BRepAlgoAPI_Common common(a, b);
+    if (!common.IsDone()) {
+        return true; // Unknown, so assume that the part is blocked.
+    }
+    GProp_GProps volume;
+    GProp_GProps area;
+    BRepGProp::VolumeProperties(common.Shape(), volume);
+    BRepGProp::SurfaceProperties(common.Shape(), area);
+    // Faces in contact can share a sliver as thin as the modelling tolerance. Twice the
+    // volume over the area is the thickness of such a sliver.
+    constexpr double kMinDepthMm = 1.0e-4;
+    return area.Mass() > 0.0 && 2.0 * std::abs(volume.Mass()) / area.Mass() > kMinDepthMm;
+}
+
 kernel::Result<CollisionResult> MeasureClearance(
     const TopoDS_Shape& moving,
     const TopoDS_Shape& obstacle,
@@ -72,7 +89,12 @@ kernel::Result<CollisionResult> MeasureClearance(
         res.minClearance = distCalc.Value();
         res.movingPartId = movingPartId;
         res.obstaclePartId = obstaclePartId;
-        res.hasCollision = (res.minClearance <= clearanceThreshold);
+        constexpr double kContactTolMm = 1.0e-5;
+        const bool meets = res.minClearance <= kContactTolMm;
+        const bool overlaps = meets && Overlap(moving, obstacle);
+        res.isContact = meets && !overlaps;
+        res.hasCollision = overlaps || (clearanceThreshold > 0.0 &&
+                                        res.minClearance < clearanceThreshold - kContactTolMm);
 
         const gp_Pnt p1 = distCalc.PointOnShape1(1);
         const gp_Pnt p2 = distCalc.PointOnShape2(1);
@@ -83,6 +105,9 @@ kernel::Result<CollisionResult> MeasureClearance(
         if (res.hasCollision) {
             oss << "Interference between '" << movingPartId << "' and '" << obstaclePartId
                 << "' (clearance=" << res.minClearance << " mm)";
+        } else if (res.isContact) {
+            oss << "Contact without overlap between '" << movingPartId << "' and '"
+                << obstaclePartId << "'";
         } else {
             oss << "Clear between '" << movingPartId << "' and '" << obstaclePartId
                 << "' (clearance=" << res.minClearance << " mm)";
@@ -121,19 +146,6 @@ bool BoxesClear(const Bnd_Box& a, const Bnd_Box& b, double clearance) {
     return a.IsVoid() || b.IsVoid() || a.Distance(b) > clearance;
 }
 
-/// True when the solids share volume. Parts that only touch, such as a pin sliding in its
-/// hole, share none.
-bool Overlap(const TopoDS_Shape& a, const TopoDS_Shape& b) {
-    constexpr double kMinSharedVolumeMm3 = 1.0e-4;
-    BRepAlgoAPI_Common common(a, b);
-    if (!common.IsDone()) {
-        return true; // Unknown, so assume that the part is blocked.
-    }
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(common.Shape(), props);
-    return std::abs(props.Mass()) > kMinSharedVolumeMm3;
-}
-
 bool IsCancelled(const std::atomic<bool>* cancelToken) {
     return cancelToken != nullptr && cancelToken->load();
 }
@@ -162,9 +174,9 @@ bool SweepIsBlocked(
         }
         try {
             const TopoDS_Shape moved = moving.shape.Moved(TopLoc_Location(trsf));
-            const auto check = MeasureClearance(moved, obstacle.shape, {}, {}, kContactMm);
-            if (check && check.value.hasCollision && Overlap(moved, obstacle.shape)) {
-                return true;
+            const auto check = MeasureClearance(moved, obstacle.shape, {}, {}, 0.0);
+            if (!check || check.value.hasCollision) {
+                return true; // Also when unknown, so assume that the part is blocked.
             }
         } catch (const Standard_Failure&) {
             return true; // Unknown, so assume that the part is blocked.

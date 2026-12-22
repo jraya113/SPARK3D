@@ -78,21 +78,27 @@ public:
         const Shape& spineWire);
 
     // --- Boolean operations ---
+    // Operations with a `history` argument report where each face and edge of the first shape
+    // went, when they succeed.
+
     [[nodiscard]] static Result<Shape> Boolean(
         const Shape& lhs,
         const Shape& rhs,
-        BooleanOp op);
+        BooleanOp op,
+        TopologyHistory* history = nullptr);
 
     // --- Edge modifiers ---
     [[nodiscard]] static Result<Shape> FilletEdges(
         const Shape& solid,
         const std::vector<int>& edgeIndices,
-        double radius);
+        double radius,
+        TopologyHistory* history = nullptr);
 
     [[nodiscard]] static Result<Shape> ChamferEdges(
         const Shape& solid,
         const std::vector<int>& edgeIndices,
-        double distance);
+        double distance,
+        TopologyHistory* history = nullptr);
 
     // --- Direct modeling ---
     /// Offsets a single planar face along its outward normal by `offsetDistance`
@@ -101,7 +107,8 @@ public:
     [[nodiscard]] static Result<Shape> PushPullFace(
         const Shape& solid,
         int faceIndex,
-        double offsetDistance);
+        double offsetDistance,
+        TopologyHistory* history = nullptr);
 
     /// Replaces a specific face sub-shape inside a compound/solid using BRepTools_ReShape.
     [[nodiscard]] static Result<Shape> ReplaceFace(
@@ -113,25 +120,30 @@ public:
     [[nodiscard]] static Result<Shape> HollowSolid(
         const Shape& solid,
         const std::vector<int>& openFaceIndices,
-        double thickness);
+        double thickness,
+        TopologyHistory* history = nullptr);
 
     // --- v0.3.0 Advanced Part Features ---
     [[nodiscard]] static Result<Shape> MakeHole(
         const Shape& solid,
-        const HoleSpec& spec);
+        const HoleSpec& spec,
+        TopologyHistory* history = nullptr);
 
     [[nodiscard]] static Result<Shape> MakeShell(
         const Shape& solid,
         const std::vector<int>& openFaceIndices,
-        double thickness);
+        double thickness,
+        TopologyHistory* history = nullptr);
 
     [[nodiscard]] static Result<Shape> MakeRib(
         const Shape& solid,
-        const RibSpec& spec);
+        const RibSpec& spec,
+        TopologyHistory* history = nullptr);
 
     [[nodiscard]] static Result<Shape> ApplyDraft(
         const Shape& solid,
-        const DraftSpec& spec);
+        const DraftSpec& spec,
+        TopologyHistory* history = nullptr);
 
     [[nodiscard]] static Result<Shape> LoftWithGuides(
         const std::vector<Shape>& sections,
@@ -165,26 +177,30 @@ public:
     [[nodiscard]] static Result<Shape> MoveFace(
         const Shape& solid,
         int faceIndex,
-        const Vec3& translation);
+        const Vec3& translation,
+        TopologyHistory* history = nullptr);
 
     [[nodiscard]] static Result<Shape> RotateFace(
         const Shape& solid,
         int faceIndex,
         const Axis3& axis,
-        double angleDegrees);
+        double angleDegrees,
+        TopologyHistory* history = nullptr);
 
     /// Offsets a planar face along its normal, or changes the radius of a complete hole or
     /// boss by `offsetDistance` (positive = larger radius, for holes and bosses alike).
     [[nodiscard]] static Result<Shape> OffsetFace(
         const Shape& solid,
         int faceIndex,
-        double offsetDistance);
+        double offsetDistance,
+        TopologyHistory* history = nullptr);
 
     /// Removes unwanted fillets/holes/features and heals surrounding topology
     /// using OCCT BRepAlgoAPI_Defeaturing.
     [[nodiscard]] static Result<Shape> DeleteFaceAndHeal(
         const Shape& solid,
-        const std::vector<int>& faceIndices);
+        const std::vector<int>& faceIndices,
+        TopologyHistory* history = nullptr);
 
     // --- v0.5.0 Surfacing Operations ---
     /// Creates a surface patch filling a closed loop of boundary edges.
@@ -226,11 +242,19 @@ public:
     [[nodiscard]] static ValidationReport Validate(const Shape& shape);
     [[nodiscard]] static Result<double> ComputeVolume(const Shape& shape);
     [[nodiscard]] static Result<double> ComputeSurfaceArea(const Shape& shape);
+    /// True if the solids share volume. False if they are apart or only touch.
+    [[nodiscard]] static Result<bool> SolidsOverlap(const Shape& a, const Shape& b);
     [[nodiscard]] static Result<BoundingBox> ComputeBoundingBox(const Shape& shape);
     [[nodiscard]] static std::vector<FaceInfo> EnumerateFaces(const Shape& shape);
     [[nodiscard]] static std::vector<EdgeInfo> EnumerateEdges(const Shape& shape);
     [[nodiscard]] static Result<Shape> GetFaceSubShape(const Shape& shape, int faceIndex);
     [[nodiscard]] static Result<Shape> GetEdgeSubShape(const Shape& shape, int edgeIndex);
+
+    /// Points along an edge, from start to end, that stay within `deflection` mm of the curve.
+    [[nodiscard]] static Result<std::vector<Vec3>> SampleEdge(
+        const Shape& shape,
+        int edgeIndex,
+        double deflection = 0.01);
 
     /// Redirects Open CASCADE's default messenger printers away from stdout onto stderr
     /// so library diagnostics never corrupt structured stdout transports (e.g., MCP stdio).

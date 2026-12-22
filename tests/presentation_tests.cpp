@@ -147,6 +147,27 @@ TEST(PresentationTest, CollisionDetectionAndAutoSequencing) {
     EXPECT_EQ(seq[1], "bottom");
 }
 
+TEST(PresentationTest, TouchingPartsCanBeSequenced) {
+    // A cap resting on a plate, beside a wall that it touches all the way up.
+    const std::map<std::string, spark3d::kernel::Shape> parts{
+        {"a_plate", KernelAdapter::MakeBox(40.0, 40.0, 10.0).value},
+        {"b_cap", KernelAdapter::MakeBox(40.0, 40.0, 10.0, {0.0, 0.0, 10.0}).value},
+        {"c_wall", KernelAdapter::MakeBox(10.0, 40.0, 60.0, {40.0, 0.0, 0.0}).value},
+    };
+    const auto contact = PresentationEngine::CheckClearance(
+        parts.at("b_cap"), parts.at("a_plate"), "b_cap", "a_plate");
+    ASSERT_TRUE(contact.ok) << contact.error;
+    EXPECT_FALSE(contact.value.hasCollision);
+    EXPECT_TRUE(contact.value.isContact);
+    EXPECT_TRUE(PresentationEngine::CheckClearance(
+                    parts.at("b_cap"), parts.at("a_plate"), "b_cap", "a_plate", 0.5)
+                    .value.hasCollision);
+
+    const auto seq = PresentationEngine::AutoSequenceParts(parts, {0.0, 0.0, 1.0}, 30.0, 6);
+    ASSERT_EQ(seq.size(), 3U);
+    EXPECT_EQ(seq[0], "b_cap");
+}
+
 TEST(PresentationTest, SlidingContactDoesNotBlockSequencing) {
     // A pin that fits its blind hole exactly, under a lid that rests on the block.
     const auto block = KernelAdapter::MakeBox(20.0, 20.0, 20.0);

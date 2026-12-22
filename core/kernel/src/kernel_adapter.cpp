@@ -40,14 +40,17 @@
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRepTools.hxx>
+#include <BRepTools_History.hxx>
 #include <BRepTools_ReShape.hxx>
 #include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
+#include <GCPnts_QuasiUniformDeflection.hxx>
 #include <GProp_GProps.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
 #include <Message_PrinterOStream.hxx>
+#include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
@@ -206,28 +209,218 @@ int CountSolids(const TopoDS_Shape& shape) {
     return solids.Extent();
 }
 
+/// Follows the faces and edges of one shape through the steps of an operation, using the
+/// history that each OCCT algorithm records. Does nothing if no history was asked for.
+class TopologyTracker {
+public:
+    TopologyTracker(const TopoDS_Shape& original, TopologyHistory* out)
+        : original_(original), out_(out) {
+        if (out_ != nullptr) {
+            *out_ = {};
+            Start(TopAbs_FACE, faces_);
+            Start(TopAbs_EDGE, edges_);
+        }
+    }
+
+    void Apply(const BRepTools_History& step) {
+        for (auto* images : {&faces_, &edges_}) {
+            for (ShapeList& current : *images) {
+                ShapeList next;
+                for (const TopoDS_Shape& shape : current) {
+                    if (step.IsRemoved(shape)) {
+                        continue;
+                    }
+                    const ShapeList& modified = step.Modified(shape);
+                    if (modified.IsEmpty()) {
+                        next.Append(shape);
+                    }
+                    for (const TopoDS_Shape& image : modified) {
+                        next.Append(image);
+                    }
+                }
+                current = next;
+            }
+        }
+    }
+
+    template <typename Algo>
+    void Apply(const ShapeList& arguments, Algo& algo) {
+        if (out_ != nullptr) {
+            Apply(BRepTools_History(arguments, algo));
+        }
+    }
+
+    /// Says what a face becomes, for steps that rebuild it as part of another shape.
+    void SetFace(int index, const TopoDS_Shape& image) {
+        if (out_ != nullptr) {
+            ShapeList& images = faces_.at(static_cast<std::size_t>(index));
+            images.Clear();
+            images.Append(image);
+        }
+    }
+
+    /// Writes the history if the operation succeeded, and passes its result on.
+    Result<Shape> Finish(Result<Shape> result) const {
+        if (out_ != nullptr && result) {
+            const TopoDS_Shape& shape = UnwrapShape(result.value);
+            out_->faces = Indices(shape, TopAbs_FACE, faces_);
+            out_->edges = Indices(shape, TopAbs_EDGE, edges_);
+            MatchEdgesByNeighbours(shape);
+        }
+        return result;
+    }
+
+private:
+    using Images = std::vector<ShapeList>;
+    using Links = std::vector<std::vector<int>>;
+
+    void Start(TopAbs_ShapeEnum type, Images& images) const {
+        ShapeIndexedMap map;
+        TopExp::MapShapes(original_, type, map);
+        for (int i = 1; i <= map.Extent(); ++i) {
+            images.emplace_back().Append(map.FindKey(i));
+        }
+    }
+
+    static Links Indices(const TopoDS_Shape& result, TopAbs_ShapeEnum type, const Images& images) {
+        ShapeIndexedMap map;
+        TopExp::MapShapes(result, type, map);
+        Links links(images.size());
+        for (std::size_t i = 0; i < images.size(); ++i) {
+            for (const TopoDS_Shape& image : images[i]) {
+                if (const int index = map.FindIndex(image); index > 0) {
+                    links[i].push_back(index - 1);
+                }
+            }
+            std::sort(links[i].begin(), links[i].end());
+            links[i].erase(std::unique(links[i].begin(), links[i].end()), links[i].end());
+        }
+        return links;
+    }
+
+    /// Sorted indices of the faces next to each edge of `shape`.
+    static Links FacesOfEdges(const TopoDS_Shape& shape) {
+        ShapeIndexedMap faceMap;
+        ShapeIndexedMap edgeMap;
+        NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> neighbours;
+        TopExp::MapShapes(shape, TopAbs_FACE, faceMap);
+        TopExp::MapShapes(shape, TopAbs_EDGE, edgeMap);
+        TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, neighbours);
+        Links links(static_cast<std::size_t>(edgeMap.Extent()));
+        for (int i = 1; i <= edgeMap.Extent(); ++i) {
+            auto& faces = links[static_cast<std::size_t>(i - 1)];
+            if (const ShapeList* found = neighbours.Seek(edgeMap.FindKey(i))) {
+                for (const TopoDS_Shape& face : *found) {
+                    faces.push_back(faceMap.FindIndex(face) - 1);
+                }
+            }
+            std::sort(faces.begin(), faces.end());
+            faces.erase(std::unique(faces.begin(), faces.end()), faces.end());
+        }
+        return links;
+    }
+
+    /// Fillets, chamfers and rebuilt faces come with a history for faces but not for all edges.
+    /// An edge between two faces is still the same edge if it lies between what those became.
+    void MatchEdgesByNeighbours(const TopoDS_Shape& result) const {
+        const Links oldFaces = FacesOfEdges(original_);
+        const Links newFaces = FacesOfEdges(result);
+        const auto oldInfo = KernelAdapter::EnumerateEdges(WrapShape(original_));
+        const auto newInfo = KernelAdapter::EnumerateEdges(WrapShape(result));
+        std::vector<bool> taken(newFaces.size(), false);
+        for (const auto& images : out_->edges) {
+            for (const int index : images) {
+                taken[static_cast<std::size_t>(index)] = true;
+            }
+        }
+
+        const auto cameFrom = [&](const std::vector<int>& now, const std::vector<int>& before) {
+            return now.size() == before.size() &&
+                   std::all_of(now.begin(), now.end(), [&](int face) {
+                       return std::any_of(before.begin(), before.end(), [&](int old) {
+                           const auto& images = out_->faces[static_cast<std::size_t>(old)];
+                           return std::find(images.begin(), images.end(), face) != images.end();
+                       });
+                   });
+        };
+        struct Candidate {
+            double distance;
+            std::size_t oldEdge;
+            std::size_t newEdge;
+        };
+        std::vector<Candidate> candidates;
+        for (std::size_t o = 0; o < oldFaces.size(); ++o) {
+            if (!out_->edges[o].empty() || oldFaces[o].empty()) {
+                continue;
+            }
+            for (std::size_t n = 0; n < newFaces.size(); ++n) {
+                if (!taken[n] && cameFrom(newFaces[n], oldFaces[o])) {
+                    const double distance =
+                        ToPnt(oldInfo[o].midpoint).Distance(ToPnt(newInfo[n].midpoint));
+                    candidates.push_back({distance, o, n});
+                }
+            }
+        }
+        std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
+            return a.distance < b.distance;
+        });
+        for (const auto& c : candidates) {
+            if (!taken[c.newEdge] && out_->edges[c.oldEdge].empty()) {
+                taken[c.newEdge] = true;
+                out_->edges[c.oldEdge].push_back(static_cast<int>(c.newEdge));
+            }
+        }
+    }
+
+    TopoDS_Shape original_;
+    TopologyHistory* out_;
+    Images faces_;
+    Images edges_;
+};
+
+/// Copies topology but shares surfaces and curves. OCCT builders add curves and tolerances to
+/// the shapes they are given, and those shapes may be shared with the document's undo steps.
+TopoDS_Shape WorkingCopy(const TopoDS_Shape& shape, TopologyTracker* tracker = nullptr) {
+    BRepBuilderAPI_Copy copy(shape, false);
+    if (tracker != nullptr) {
+        ShapeList arguments;
+        arguments.Append(shape);
+        tracker->Apply(arguments, copy);
+    }
+    return copy.Shape();
+}
+
 /// Runs one boolean without modifying `object` or `tool`. Returns a null shape on failure.
 template <typename BooleanAlgo>
-TopoDS_Shape RunBoolean(const TopoDS_Shape& object, const TopoDS_Shape& tool) {
+TopoDS_Shape RunBoolean(
+    const TopoDS_Shape& object, const TopoDS_Shape& tool, TopologyTracker* tracker = nullptr) {
     ShapeList objects;
-    objects.Append(object);
+    objects.Append(WorkingCopy(object, tracker));
     ShapeList tools;
-    tools.Append(tool);
+    tools.Append(WorkingCopy(tool, tracker));
     BooleanAlgo algo;
     algo.SetArguments(objects);
     algo.SetTools(tools);
-    algo.SetNonDestructive(true);
     algo.Build();
-    return algo.IsDone() ? algo.Shape() : TopoDS_Shape();
+    if (!algo.IsDone()) {
+        return TopoDS_Shape();
+    }
+    if (tracker != nullptr) {
+        ShapeList arguments = objects;
+        arguments.Append(tools.First());
+        tracker->Apply(arguments, algo);
+    }
+    return algo.Shape();
 }
 
 /// Merges coplanar and co-cylindrical neighbours. Keeps `shape` if the merge fails.
-TopoDS_Shape UnifyFaces(const TopoDS_Shape& shape) {
+TopoDS_Shape UnifyFaces(const TopoDS_Shape& shape, TopologyTracker& tracker) {
     try {
         ShapeUpgrade_UnifySameDomain unify(shape, true, true, false);
         unify.Build();
         const TopoDS_Shape unified = unify.Shape();
         if (!unified.IsNull() && BRepCheck_Analyzer(unified, true).IsValid()) {
+            tracker.Apply(*unify.History());
             return unified;
         }
     } catch (const Standard_Failure&) {
@@ -244,6 +437,7 @@ struct CylinderWall {
     double vMax = 0.0;
     double area = 0.0;
     bool isHole = false;
+    std::vector<int> faceIndices;
 };
 
 bool IsHoleWall(const TopoDS_Face& face, const gp_Cylinder& cylinder) {
@@ -292,6 +486,7 @@ CylinderWall CollectCylinderWall(const ShapeIndexedMap& faceMap, const TopoDS_Fa
             continue;
         }
         wall.area += FaceArea(other);
+        wall.faceIndices.push_back(i - 1);
     }
     return wall;
 }
@@ -302,7 +497,8 @@ Result<Shape> ResizeCylinderWall(
     const TopoDS_Shape& solid,
     const ShapeIndexedMap& faceMap,
     const TopoDS_Face& face,
-    double radiusChange) {
+    double radiusChange,
+    TopologyHistory* history) {
     const CylinderWall wall = CollectCylinderWall(faceMap, face);
     const double newRadius = wall.radius + radiusChange;
     if (newRadius <= kEps) {
@@ -318,25 +514,34 @@ Result<Shape> ResizeCylinderWall(
 
     const gp_Pnt base = wall.axis.Location().Translated(gp_Vec(wall.axis.Direction()) * wall.vMin);
     const gp_Ax2 ax2(base, wall.axis.Direction());
-    const TopoDS_Shape outer =
-        BRepPrimAPI_MakeCylinder(ax2, std::max(wall.radius, newRadius), height).Shape();
-    const TopoDS_Shape inner =
-        BRepPrimAPI_MakeCylinder(ax2, std::min(wall.radius, newRadius), height).Shape();
-    const TopoDS_Shape ring = RunBoolean<BRepAlgoAPI_Cut>(outer, inner);
+    const TopoDS_Shape oldCylinder = BRepPrimAPI_MakeCylinder(ax2, wall.radius, height).Shape();
+    const TopoDS_Shape newCylinder = BRepPrimAPI_MakeCylinder(ax2, newRadius, height).Shape();
+    TopologyTracker tracker(solid, history);
+    for (TopExp_Explorer it(newCylinder, TopAbs_FACE); it.More(); it.Next()) {
+        if (BRepAdaptor_Surface(TopoDS::Face(it.Current())).GetType() == GeomAbs_Cylinder) {
+            for (const int index : wall.faceIndices) {
+                tracker.SetFace(index, it.Current());
+            }
+        }
+    }
+    const bool grows = radiusChange > 0.0;
+    const TopoDS_Shape ring = RunBoolean<BRepAlgoAPI_Cut>(
+        grows ? newCylinder : oldCylinder, grows ? oldCylinder : newCylinder, &tracker);
     if (ring.IsNull()) {
         return Result<Shape>::Failure("OffsetFace: failed to build the ring between the radii");
     }
 
-    const bool addsMaterial = wall.isHole != (radiusChange > 0.0);
-    const TopoDS_Shape resized = addsMaterial ? RunBoolean<BRepAlgoAPI_Fuse>(solid, ring)
-                                              : RunBoolean<BRepAlgoAPI_Cut>(solid, ring);
+    const bool addsMaterial = wall.isHole != grows;
+    const TopoDS_Shape resized = addsMaterial
+                                     ? RunBoolean<BRepAlgoAPI_Fuse>(solid, ring, &tracker)
+                                     : RunBoolean<BRepAlgoAPI_Cut>(solid, ring, &tracker);
     if (resized.IsNull()) {
         return Result<Shape>::Failure("OffsetFace: boolean failed");
     }
     if (CountSolids(resized) == 0) {
         return Result<Shape>::Failure("OffsetFace: the new radius leaves no solid");
     }
-    return CheckResult("OffsetFace", UnifyFaces(resized));
+    return tracker.Finish(CheckResult("OffsetFace", UnifyFaces(resized, tracker)));
 }
 
 /// Distance from `origin` that is certain to pass through all of `shape`.
@@ -682,46 +887,45 @@ Result<Shape> KernelAdapter::Sweep(const Shape& profileFace, const Shape& spineW
     }
 }
 
-Result<Shape> KernelAdapter::Boolean(const Shape& lhs, const Shape& rhs, BooleanOp op) {
+Result<Shape> KernelAdapter::Boolean(
+    const Shape& lhs,
+    const Shape& rhs,
+    BooleanOp op,
+    TopologyHistory* history) {
     if (lhs.IsNull() || rhs.IsNull()) {
         return Result<Shape>::Failure("Boolean: operands must not be null");
     }
     try {
+        TopologyTracker tracker(UnwrapShape(lhs), history);
         TopoDS_Shape result;
         const char* opName = "Boolean";
         switch (op) {
         case BooleanOp::Fuse: {
             opName = "Boolean(Fuse)";
-            BRepAlgoAPI_Fuse algo(UnwrapShape(lhs), UnwrapShape(rhs));
-            algo.Build();
-            if (!algo.IsDone()) {
+            result = RunBoolean<BRepAlgoAPI_Fuse>(UnwrapShape(lhs), UnwrapShape(rhs), &tracker);
+            if (result.IsNull()) {
                 return Result<Shape>::Failure("Boolean(Fuse): OCCT algorithm failed");
             }
-            result = algo.Shape();
             break;
         }
         case BooleanOp::Cut: {
             opName = "Boolean(Cut)";
-            BRepAlgoAPI_Cut algo(UnwrapShape(lhs), UnwrapShape(rhs));
-            algo.Build();
-            if (!algo.IsDone()) {
+            result = RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(lhs), UnwrapShape(rhs), &tracker);
+            if (result.IsNull()) {
                 return Result<Shape>::Failure("Boolean(Cut): OCCT algorithm failed");
             }
-            result = algo.Shape();
             break;
         }
         case BooleanOp::Common: {
             opName = "Boolean(Common)";
-            BRepAlgoAPI_Common algo(UnwrapShape(lhs), UnwrapShape(rhs));
-            algo.Build();
-            if (!algo.IsDone()) {
+            result = RunBoolean<BRepAlgoAPI_Common>(UnwrapShape(lhs), UnwrapShape(rhs), &tracker);
+            if (result.IsNull()) {
                 return Result<Shape>::Failure("Boolean(Common): OCCT algorithm failed");
             }
-            result = algo.Shape();
             break;
         }
         }
-        return CheckResult(opName, result);
+        return tracker.Finish(CheckResult(opName, result));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("Boolean", ex));
     }
@@ -730,7 +934,8 @@ Result<Shape> KernelAdapter::Boolean(const Shape& lhs, const Shape& rhs, Boolean
 Result<Shape> KernelAdapter::FilletEdges(
     const Shape& solid,
     const std::vector<int>& edgeIndices,
-    double radius) {
+    double radius,
+    TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("FilletEdges: input solid is null");
     }
@@ -757,7 +962,11 @@ Result<Shape> KernelAdapter::FilletEdges(
             return Result<Shape>::Failure(
                 "FilletEdges: failed to build fillet with radius " + std::to_string(radius));
         }
-        return CheckResult("FilletEdges", fillet.Shape());
+        TopologyTracker tracker(UnwrapShape(solid), history);
+        ShapeList arguments;
+        arguments.Append(UnwrapShape(solid));
+        tracker.Apply(arguments, fillet);
+        return tracker.Finish(CheckResult("FilletEdges", fillet.Shape()));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("FilletEdges", ex));
     }
@@ -766,7 +975,8 @@ Result<Shape> KernelAdapter::FilletEdges(
 Result<Shape> KernelAdapter::ChamferEdges(
     const Shape& solid,
     const std::vector<int>& edgeIndices,
-    double distance) {
+    double distance,
+    TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("ChamferEdges: input solid is null");
     }
@@ -793,18 +1003,28 @@ Result<Shape> KernelAdapter::ChamferEdges(
             return Result<Shape>::Failure(
                 "ChamferEdges: failed to build chamfer with distance " + std::to_string(distance));
         }
-        return CheckResult("ChamferEdges", chamfer.Shape());
+        TopologyTracker tracker(UnwrapShape(solid), history);
+        ShapeList arguments;
+        arguments.Append(UnwrapShape(solid));
+        tracker.Apply(arguments, chamfer);
+        return tracker.Finish(CheckResult("ChamferEdges", chamfer.Shape()));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("ChamferEdges", ex));
     }
 }
 
-Result<Shape> KernelAdapter::PushPullFace(const Shape& solid, int faceIndex, double offsetDistance) {
+Result<Shape> KernelAdapter::PushPullFace(
+    const Shape& solid,
+    int faceIndex,
+    double offsetDistance,
+    TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("PushPullFace: input solid is null");
     }
     if (std::abs(offsetDistance) <= kEps) {
-        return DeepCopy(solid);
+        TopologyTracker tracker(UnwrapShape(solid), history);
+        return tracker.Finish(CheckResult(
+            "PushPullFace", WorkingCopy(UnwrapShape(solid), &tracker)));
     }
     try {
         ShapeIndexedMap faceMap;
@@ -814,6 +1034,7 @@ Result<Shape> KernelAdapter::PushPullFace(const Shape& solid, int faceIndex, dou
                 "PushPullFace: face index out of range (" + std::to_string(faceIndex) + ")");
         }
         const TopoDS_Face face = TopoDS::Face(faceMap.FindKey(faceIndex + 1));
+        TopologyTracker tracker(UnwrapShape(solid), history);
         BRepAdaptor_Surface surf(face);
         if (surf.GetType() != GeomAbs_Plane) {
             // Non-planar fallback via BRepOffsetAPI_MakeOffsetShape on the face.
@@ -826,7 +1047,9 @@ Result<Shape> KernelAdapter::PushPullFace(const Shape& solid, int faceIndex, dou
             }
             BRepTools_ReShape reshape;
             reshape.Replace(face, offsetBuilder.Shape());
-            return CheckResult("PushPullFace(ReShape)", reshape.Apply(UnwrapShape(solid)));
+            const TopoDS_Shape reshaped = reshape.Apply(UnwrapShape(solid));
+            tracker.Apply(*reshape.History());
+            return tracker.Finish(CheckResult("PushPullFace(ReShape)", reshaped));
         }
 
         // Compute outward unit normal accounting for face orientation.
@@ -839,42 +1062,28 @@ Result<Shape> KernelAdapter::PushPullFace(const Shape& solid, int faceIndex, dou
                                nDir.Z() * offsetDistance);
 
         // Extrude the face along its outward normal (push = fuse, pull = cut).
-        BRepPrimAPI_MakePrism prism(face, offsetVec, true);
+        BRepPrimAPI_MakePrism prism(WorkingCopy(face), offsetVec, true);
         prism.Build();
         if (!prism.IsDone()) {
             return Result<Shape>::Failure("PushPullFace: failed to extrude face delta");
         }
 
+        tracker.SetFace(faceIndex, prism.LastShape()); // The far end of the prism
         TopoDS_Shape combined;
         if (offsetDistance > 0.0) {
-            BRepAlgoAPI_Fuse fuse(UnwrapShape(solid), prism.Shape());
-            fuse.Build();
-            if (!fuse.IsDone()) {
+            combined = RunBoolean<BRepAlgoAPI_Fuse>(UnwrapShape(solid), prism.Shape(), &tracker);
+            if (combined.IsNull()) {
                 return Result<Shape>::Failure("PushPullFace: fuse failed");
             }
-            combined = fuse.Shape();
         } else {
-            BRepAlgoAPI_Cut cut(UnwrapShape(solid), prism.Shape());
-            cut.Build();
-            if (!cut.IsDone()) {
+            combined = RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(solid), prism.Shape(), &tracker);
+            if (combined.IsNull()) {
                 return Result<Shape>::Failure("PushPullFace: cut failed");
             }
-            combined = cut.Shape();
         }
 
         // Unify coplanar adjacent faces created by the prism boolean so topology stays clean.
-        try {
-            ShapeUpgrade_UnifySameDomain unify(combined, true, true, false);
-            unify.Build();
-            const TopoDS_Shape unified = unify.Shape();
-            if (!unified.IsNull() && BRepCheck_Analyzer(unified, true).IsValid()) {
-                combined = unified;
-            }
-        } catch (const Standard_Failure&) {
-            // Keep pre-unify valid boolean result if unification throws.
-        }
-
-        return CheckResult("PushPullFace", combined);
+        return tracker.Finish(CheckResult("PushPullFace", UnifyFaces(combined, tracker)));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("PushPullFace", ex));
     }
@@ -906,7 +1115,8 @@ Result<Shape> KernelAdapter::ReplaceFace(
 Result<Shape> KernelAdapter::HollowSolid(
     const Shape& solid,
     const std::vector<int>& openFaceIndices,
-    double thickness) {
+    double thickness,
+    TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("HollowSolid: input solid is null");
     }
@@ -931,7 +1141,8 @@ Result<Shape> KernelAdapter::HollowSolid(
         if (!builder.IsDone()) {
             return Result<Shape>::Failure("HollowSolid: BRepOffsetAPI_MakeThickSolid failed");
         }
-        return CheckResult("HollowSolid", builder.Shape());
+        TopologyTracker tracker(UnwrapShape(solid), history);
+        return tracker.Finish(CheckResult("HollowSolid", builder.Shape()));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
     }
@@ -940,11 +1151,15 @@ Result<Shape> KernelAdapter::HollowSolid(
 Result<Shape> KernelAdapter::MakeShell(
     const Shape& solid,
     const std::vector<int>& openFaceIndices,
-    double thickness) {
-    return HollowSolid(solid, openFaceIndices, thickness);
+    double thickness,
+    TopologyHistory* history) {
+    return HollowSolid(solid, openFaceIndices, thickness, history);
 }
 
-Result<Shape> KernelAdapter::MakeHole(const Shape& solid, const HoleSpec& spec) {
+Result<Shape> KernelAdapter::MakeHole(
+    const Shape& solid,
+    const HoleSpec& spec,
+    TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("MakeHole: input solid is null");
     }
@@ -1009,18 +1224,22 @@ Result<Shape> KernelAdapter::MakeHole(const Shape& solid, const HoleSpec& spec) 
             }
         }
 
-        BRepAlgoAPI_Cut cut(UnwrapShape(solid), cutter);
-        cut.Build();
-        if (!cut.IsDone()) {
+        TopologyTracker tracker(UnwrapShape(solid), history);
+        const TopoDS_Shape drilled =
+            RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(solid), cutter, &tracker);
+        if (drilled.IsNull()) {
             return Result<Shape>::Failure("MakeHole: boolean cut failed");
         }
-        return CheckResult("MakeHole", cut.Shape());
+        return tracker.Finish(CheckResult("MakeHole", drilled));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("MakeHole", ex));
     }
 }
 
-Result<Shape> KernelAdapter::MakeRib(const Shape& solid, const RibSpec& spec) {
+Result<Shape> KernelAdapter::MakeRib(
+    const Shape& solid,
+    const RibSpec& spec,
+    TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("MakeRib: input solid is null");
     }
@@ -1068,18 +1287,22 @@ Result<Shape> KernelAdapter::MakeRib(const Shape& solid, const RibSpec& spec) {
         }
         const TopoDS_Shape ribSolid =
             BRepPrimAPI_MakePrism(face.Shape(), gp_Vec(dir.x * spec.depth, dir.y * spec.depth, dir.z * spec.depth)).Shape();
-        BRepAlgoAPI_Fuse fuse(UnwrapShape(solid), ribSolid);
-        fuse.Build();
-        if (!fuse.IsDone()) {
+        TopologyTracker tracker(UnwrapShape(solid), history);
+        const TopoDS_Shape ribbed =
+            RunBoolean<BRepAlgoAPI_Fuse>(UnwrapShape(solid), ribSolid, &tracker);
+        if (ribbed.IsNull()) {
             return Result<Shape>::Failure("MakeRib: failed to fuse rib into solid");
         }
-        return CheckResult("MakeRib", fuse.Shape());
+        return tracker.Finish(CheckResult("MakeRib", ribbed));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("MakeRib", ex));
     }
 }
 
-Result<Shape> KernelAdapter::ApplyDraft(const Shape& solid, const DraftSpec& spec) {
+Result<Shape> KernelAdapter::ApplyDraft(
+    const Shape& solid,
+    const DraftSpec& spec,
+    TopologyHistory* history) {
     if (solid.IsNull() || spec.faceIndices.empty()) {
         return Result<Shape>::Failure("ApplyDraft: solid or face indices empty");
     }
@@ -1089,14 +1312,16 @@ Result<Shape> KernelAdapter::ApplyDraft(const Shape& solid, const DraftSpec& spe
         return Result<Shape>::Failure("ApplyDraft: invalid pull direction or neutral plane");
     }
     try {
+        TopologyTracker tracker(UnwrapShape(solid), history);
+        const TopoDS_Shape working = WorkingCopy(UnwrapShape(solid), &tracker);
         ShapeIndexedMap faceMap;
-        TopExp::MapShapes(UnwrapShape(solid), TopAbs_FACE, faceMap);
+        TopExp::MapShapes(working, TopAbs_FACE, faceMap);
         constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
         const double angleRad = spec.angleDegrees * kDegToRad;
         const gp_Dir pullDir(pull.x, pull.y, pull.z);
         const gp_Pln neutralPln(ToPnt(spec.neutralPlane.origin), gp_Dir(neutralN.x, neutralN.y, neutralN.z));
 
-        BRepOffsetAPI_DraftAngle draft(UnwrapShape(solid));
+        BRepOffsetAPI_DraftAngle draft(working);
         for (int idx : spec.faceIndices) {
             if (idx < 0 || idx >= faceMap.Extent()) {
                 return Result<Shape>::Failure("ApplyDraft: face index out of range");
@@ -1107,7 +1332,20 @@ Result<Shape> KernelAdapter::ApplyDraft(const Shape& solid, const DraftSpec& spe
         if (!draft.IsDone()) {
             return Result<Shape>::Failure("ApplyDraft: BRepOffsetAPI_DraftAngle failed");
         }
-        return CheckResult("ApplyDraft", draft.Shape());
+        // A draft replaces shapes one for one, but Modified() leaves out the drafted faces.
+        BRepTools_History step;
+        for (const TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE}) {
+            ShapeIndexedMap before;
+            TopExp::MapShapes(working, type, before);
+            for (int i = 1; i <= before.Extent(); ++i) {
+                const TopoDS_Shape after = draft.ModifiedShape(before.FindKey(i));
+                if (!after.IsNull() && !after.IsSame(before.FindKey(i))) {
+                    step.AddModified(before.FindKey(i), after);
+                }
+            }
+        }
+        tracker.Apply(step);
+        return tracker.Finish(CheckResult("ApplyDraft", draft.Shape()));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("ApplyDraft", ex));
     }
@@ -1228,7 +1466,8 @@ Result<Shape> KernelAdapter::MirrorShape(const Shape& shape, const Plane3& mirro
 Result<Shape> KernelAdapter::MoveFace(
     const Shape& solid,
     int faceIndex,
-    const Vec3& translation) {
+    const Vec3& translation,
+    TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("MoveFace: input solid is null");
     }
@@ -1241,7 +1480,7 @@ Result<Shape> KernelAdapter::MoveFace(
                         translation.y * f.normal.y +
                         translation.z * f.normal.z;
     if (f.surfaceType == FaceSurfaceType::Plane) {
-        return PushPullFace(solid, faceIndex, proj);
+        return PushPullFace(solid, faceIndex, proj, history);
     }
     if (f.surfaceType == FaceSurfaceType::Cylinder) {
         // OffsetFace changes the radius. A hole's normal points at its axis, so moving
@@ -1249,16 +1488,18 @@ Result<Shape> KernelAdapter::MoveFace(
         const TopoDS_Shape face = UnwrapShape(GetFaceSubShape(solid, faceIndex).value);
         const BRepAdaptor_Surface surf(TopoDS::Face(face));
         return OffsetFace(
-            solid, faceIndex, IsHoleWall(TopoDS::Face(face), surf.Cylinder()) ? -proj : proj);
+            solid, faceIndex, IsHoleWall(TopoDS::Face(face), surf.Cylinder()) ? -proj : proj,
+            history);
     }
-    return OffsetFace(solid, faceIndex, proj);
+    return OffsetFace(solid, faceIndex, proj, history);
 }
 
 Result<Shape> KernelAdapter::RotateFace(
     const Shape& solid,
     int faceIndex,
     const Axis3& axis,
-    double angleDegrees) {
+    double angleDegrees,
+    TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("RotateFace: input solid is null");
     }
@@ -1280,7 +1521,10 @@ Result<Shape> KernelAdapter::RotateFace(
 
         BRepTools_ReShape reshape;
         reshape.Replace(oldFace, rotated);
-        return CheckResult("RotateFace", reshape.Apply(UnwrapShape(solid)));
+        const TopoDS_Shape reshaped = reshape.Apply(UnwrapShape(solid));
+        TopologyTracker tracker(UnwrapShape(solid), history);
+        tracker.Apply(*reshape.History());
+        return tracker.Finish(CheckResult("RotateFace", reshaped));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("RotateFace", ex));
     }
@@ -1289,7 +1533,8 @@ Result<Shape> KernelAdapter::RotateFace(
 Result<Shape> KernelAdapter::OffsetFace(
     const Shape& solid,
     int faceIndex,
-    double offsetDistance) {
+    double offsetDistance,
+    TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("OffsetFace: input solid is null");
     }
@@ -1302,10 +1547,10 @@ Result<Shape> KernelAdapter::OffsetFace(
         const TopoDS_Face face = TopoDS::Face(faceMap.FindKey(faceIndex + 1));
         BRepAdaptor_Surface surf(face);
         if (surf.GetType() == GeomAbs_Plane) {
-            return PushPullFace(solid, faceIndex, offsetDistance);
+            return PushPullFace(solid, faceIndex, offsetDistance, history);
         }
         if (surf.GetType() == GeomAbs_Cylinder) {
-            return ResizeCylinderWall(UnwrapShape(solid), faceMap, face, offsetDistance);
+            return ResizeCylinderWall(UnwrapShape(solid), faceMap, face, offsetDistance, history);
         }
         return Result<Shape>::Failure("OffsetFace: unsupported surface type (use planar or cylindrical face)");
     } catch (const Standard_Failure& ex) {
@@ -1315,7 +1560,8 @@ Result<Shape> KernelAdapter::OffsetFace(
 
 Result<Shape> KernelAdapter::DeleteFaceAndHeal(
     const Shape& solid,
-    const std::vector<int>& faceIndices) {
+    const std::vector<int>& faceIndices,
+    TopologyHistory* history) {
     if (solid.IsNull()) {
         return Result<Shape>::Failure("DeleteFaceAndHeal: input solid is null");
     }
@@ -1339,7 +1585,9 @@ Result<Shape> KernelAdapter::DeleteFaceAndHeal(
         if (!defeat.IsDone() || defeat.HasErrors()) {
             return Result<Shape>::Failure("DeleteFaceAndHeal: BRepAlgoAPI_Defeaturing failed to heal solid");
         }
-        return CheckResult("DeleteFaceAndHeal", defeat.Shape());
+        TopologyTracker tracker(UnwrapShape(solid), history);
+        tracker.Apply(*defeat.History());
+        return tracker.Finish(CheckResult("DeleteFaceAndHeal", defeat.Shape()));
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("DeleteFaceAndHeal", ex));
     }
@@ -1422,12 +1670,12 @@ Result<Shape> KernelAdapter::TrimSurface(const Shape& surface, const Shape& cutt
         return Result<Shape>::Failure("TrimSurface: null input shape");
     }
     try {
-        BRepAlgoAPI_Cut cut(UnwrapShape(surface), UnwrapShape(cuttingTool));
-        cut.Build();
-        if (!cut.IsDone()) {
+        const TopoDS_Shape trimmed =
+            RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(surface), UnwrapShape(cuttingTool));
+        if (trimmed.IsNull()) {
             return Result<Shape>::Failure("TrimSurface: surface cut failed");
         }
-        return CheckResult("TrimSurface", cut.Shape());
+        return CheckResult("TrimSurface", trimmed);
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("TrimSurface", ex));
     }
@@ -1637,6 +1885,23 @@ Result<double> KernelAdapter::ComputeSurfaceArea(const Shape& shape) {
     }
 }
 
+Result<bool> KernelAdapter::SolidsOverlap(const Shape& a, const Shape& b) {
+    const auto common = Boolean(a, b, BooleanOp::Common);
+    if (!common) {
+        return Result<bool>::Failure("SolidsOverlap: " + common.error);
+    }
+    const auto volume = ComputeVolume(common.value);
+    const auto area = ComputeSurfaceArea(common.value);
+    if (!volume || !area) {
+        return Result<bool>::Failure("SolidsOverlap: could not measure the shared volume");
+    }
+    // Faces in contact can share a sliver as thin as the modelling tolerance. Twice the
+    // volume over the area is the thickness of such a sliver.
+    constexpr double kMinDepthMm = 1.0e-4;
+    return Result<bool>::Success(
+        area.value > 0.0 && 2.0 * std::abs(volume.value) / area.value > kMinDepthMm);
+}
+
 Result<BoundingBox> KernelAdapter::ComputeBoundingBox(const Shape& shape) {
     if (shape.IsNull()) {
         return Result<BoundingBox>::Failure("ComputeBoundingBox: shape is null");
@@ -1705,6 +1970,24 @@ std::vector<EdgeInfo> KernelAdapter::EnumerateEdges(const Shape& shape) {
         info.length = props.Mass();
         info.midpoint = FromPnt(props.CentreOfMass());
         info.bounds = ComputeBoundsForShape(edge);
+
+        if (!BRep_Tool::Degenerated(edge)) {
+            const BRepAdaptor_Curve curve(edge);
+            info.start = FromPnt(curve.Value(curve.FirstParameter()));
+            info.end = FromPnt(curve.Value(curve.LastParameter()));
+            info.closed = curve.Value(curve.FirstParameter())
+                              .IsEqual(curve.Value(curve.LastParameter()), 1.0e-7);
+            if (curve.GetType() == GeomAbs_Line) {
+                info.curveType = EdgeCurveType::Line;
+            } else if (curve.GetType() == GeomAbs_Circle) {
+                const gp_Circ circle = curve.Circle();
+                const gp_Dir axis = circle.Axis().Direction();
+                info.curveType = EdgeCurveType::Circle;
+                info.center = FromPnt(circle.Location());
+                info.axis = Vec3{axis.X(), axis.Y(), axis.Z()};
+                info.radius = circle.Radius();
+            }
+        }
         result.push_back(info);
     }
     return result;
@@ -1732,6 +2015,39 @@ Result<Shape> KernelAdapter::GetEdgeSubShape(const Shape& shape, int edgeIndex) 
         return Result<Shape>::Failure("GetEdgeSubShape: edge index out of range");
     }
     return Result<Shape>::Success(WrapShape(edgeMap.FindKey(edgeIndex + 1)));
+}
+
+Result<std::vector<Vec3>> KernelAdapter::SampleEdge(
+    const Shape& shape,
+    int edgeIndex,
+    double deflection) {
+    using Points = Result<std::vector<Vec3>>;
+    if (deflection <= kEps) {
+        return Points::Failure("SampleEdge: deflection must be positive");
+    }
+    const auto sub = GetEdgeSubShape(shape, edgeIndex);
+    if (!sub) {
+        return Points::Failure(sub.error);
+    }
+    try {
+        const TopoDS_Edge edge = TopoDS::Edge(UnwrapShape(sub.value));
+        if (BRep_Tool::Degenerated(edge)) {
+            return Points::Failure("SampleEdge: the edge has no length");
+        }
+        const BRepAdaptor_Curve curve(edge);
+        const GCPnts_QuasiUniformDeflection sampler(curve, deflection);
+        if (!sampler.IsDone() || sampler.NbPoints() < 2) {
+            return Points::Failure("SampleEdge: could not sample the curve");
+        }
+        std::vector<Vec3> points;
+        points.reserve(static_cast<std::size_t>(sampler.NbPoints()));
+        for (int i = 1; i <= sampler.NbPoints(); ++i) {
+            points.push_back(FromPnt(sampler.Value(i)));
+        }
+        return Points::Success(std::move(points));
+    } catch (const Standard_Failure& ex) {
+        return Points::Failure(FormatFailure("SampleEdge", ex));
+    }
 }
 
 void KernelAdapter::SilenceStdoutDiagnostics() {
