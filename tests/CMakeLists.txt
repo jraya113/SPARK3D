@@ -150,6 +150,7 @@ endif()
 if(TARGET spark3d::aircraft_flight)
     add_executable(spark3d_airplane_flight_tests
         airplane_flight_tests.cpp
+        multirotor_flight_tests.cpp
     )
     target_link_libraries(spark3d_airplane_flight_tests
         PRIVATE
@@ -159,6 +160,29 @@ if(TARGET spark3d::aircraft_flight)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_airplane_flight_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_ready_designs_tests
+        ready_designs_tests.cpp
+    )
+    target_link_libraries(spark3d_ready_designs_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::aircraft_flight
+            GTest::gtest
+            GTest::gtest_main
+    )
+    target_compile_definitions(spark3d_ready_designs_tests
+        PRIVATE SPARK3D_DESIGNS_FOLDER="${CMAKE_SOURCE_DIR}/designs")
+    if(TARGET spark3d::io)
+        target_link_libraries(spark3d_ready_designs_tests PRIVATE spark3d::io)
+        target_compile_definitions(spark3d_ready_designs_tests PRIVATE SPARK3D_READS_STEP)
+    endif()
+    if(TARGET spark3d_aerodynamics_program)
+        add_dependencies(spark3d_ready_designs_tests spark3d_aerodynamics_program)
+        target_compile_definitions(spark3d_ready_designs_tests
+            PRIVATE SPARK3D_AERODYNAMICS_PROGRAM="$<TARGET_FILE:spark3d_aerodynamics_program>")
+    endif()
+    gtest_discover_tests(spark3d_ready_designs_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 add_executable(spark3d_process_tests

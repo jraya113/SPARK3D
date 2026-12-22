@@ -1,0 +1,66 @@
+{
+  "name": "Trainer",
+  "kind": "airplane",
+  "summary": "A calm airplane with a high wing of 1.2 m, a good first design to change and fly.",
+  "author": "SPARK3D",
+  "license": "GPL-3.0-or-later",
+  "notes": "The motor, propeller and masses are typical values.",
+  "wings": [
+    {
+      "name": "Wing",
+      "stations": [
+        {"spanMm": 0, "chordMm": 200, "leadingEdgeMm": 0, "twistDeg": 0, "dihedralDeg": 4, "naca": "2412"},
+        {"spanMm": 600, "chordMm": 170, "leadingEdgeMm": 15, "twistDeg": -1.5, "dihedralDeg": 0, "naca": "2412"}
+      ],
+      "at": [0, 0, 60],
+      "incidenceDeg": 1.5
+    },
+    {
+      "name": "Tail",
+      "stations": [
+        {"spanMm": 0, "chordMm": 140, "leadingEdgeMm": 0, "twistDeg": 0, "dihedralDeg": 0, "naca": "0009"},
+        {"spanMm": 220, "chordMm": 110, "leadingEdgeMm": 20, "twistDeg": 0, "dihedralDeg": 0, "naca": "0009"}
+      ],
+      "at": [620, 0, 10],
+      "incidenceDeg": 0
+    },
+    {
+      "name": "Fin",
+      "stations": [
+        {"spanMm": 0, "chordMm": 160, "leadingEdgeMm": 0, "twistDeg": 0, "dihedralDeg": 0, "naca": "0009"},
+        {"spanMm": 170, "chordMm": 90, "leadingEdgeMm": 60, "twistDeg": 0, "dihedralDeg": 0, "naca": "0009"}
+      ],
+      "at": [600, 0, 15],
+      "fin": true
+    }
+  ],
+  "controls": [
+    {"name": "Elevator", "wing": 1, "fromMm": 0, "toMm": 220, "hinge": 0.65},
+    {"name": "Ailerons", "wing": 0, "fromMm": 320, "toMm": 580, "hinge": 0.75, "opposite": true},
+    {"name": "Rudder", "wing": 2, "fromMm": 0, "toMm": 170, "hinge": 0.6}
+  ],
+  "elevator": 0,
+  "cruiseMs": 13,
+  "masses": [
+    {"name": "Wing", "g": 240, "at": [95, 0, 75], "sizeMm": [180, 1200, 40]},
+    {"name": "Fuselage", "g": 230, "at": [170, 0, 10], "sizeMm": [900, 70, 80]},
+    {"name": "Tail", "g": 35, "at": [690, 0, 15], "sizeMm": [130, 440, 10]},
+    {"name": "Fin", "g": 18, "at": [690, 0, 90], "sizeMm": [130, 10, 170]},
+    {"name": "Motor and propeller", "g": 75, "at": [-235, 0, 0], "sizeMm": [40, 40, 40]},
+    {"name": "Speed controller", "g": 30, "at": [-120, 0, 0], "sizeMm": [50, 25, 10]},
+    {"name": "Battery", "g": 190, "at": [-85, 0, 0], "sizeMm": [105, 35, 25]},
+    {"name": "Servos and receiver", "g": 60, "at": [120, 0, 10], "sizeMm": [80, 50, 20]},
+    {"name": "Landing gear", "g": 70, "at": [20, 0, -90], "sizeMm": [60, 250, 60]},
+    {"name": "Wires, screws and glue", "g": 50, "at": [100, 0, 10], "sizeMm": [400, 60, 40]}
+  ],
+  "propellerAt": [-260, 0, 0],
+  "drive": {
+    "motor": {"turnsPerVolt": 1000, "resistanceOhm": 0.09, "noLoadCurrentA": 0.6, "maxCurrentA": 22},
+    "propeller": {
+      "diameterMm": 254,
+      "points": [[0, 0.11, 0.045], [0.3, 0.08, 0.042], [0.5, 0.045, 0.032], [0.7, 0, 0.012]]
+    },
+    "battery": {"cells": 3, "cellVoltage": 3.7, "capacityMah": 2200, "resistanceOhm": 0.02, "usablePart": 0.8}
+  },
+  "bodyDragMm2": 5000
+}
