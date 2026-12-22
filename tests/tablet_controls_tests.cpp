@@ -409,8 +409,20 @@ TEST_F(TabletControlsTest, PanelsDoNotCoverTheValueOfAnArrow) {
     viewport_->SetStandardView(viewport::StandardView::Front);
     Pick(SelectionKind::Face, "body_1", FaceTo(-1, 0, 0)); // Its arrow points to the left
     Bridge()->setEditValue(15.0);
-    Bridge()->pan(310.0 - Handle().value("x").toDouble(), 0.0);
-    QTest::qWait(50);
+    // The hidden 3D view may have no size, and then it can't pan. So move the camera itself.
+    const auto start = viewport_->CaptureCameraState();
+    const auto moveCamera = [&](double x) {
+        auto camera = start;
+        camera.position[0] += x;
+        camera.focalPoint[0] += x;
+        viewport_->RestoreCameraState(camera);
+        QTest::qWait(20);
+        return Handle().value("x").toDouble();
+    };
+    const double before = moveCamera(0.0);
+    const double perMm = (moveCamera(10.0) - before) / 10.0;
+    ASSERT_LT(perMm, 0.0);
+    moveCamera((310.0 - before) / perMm);
     ASSERT_NEAR(Handle().value("x").toDouble(), 310.0, 5.0);
     const auto left = [this](const char* text) {
         const auto* item = FindText(overlay_->quickWindow()->contentItem(), text);
