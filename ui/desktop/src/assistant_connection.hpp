@@ -41,6 +41,9 @@ signals:
 private:
     /// Runs `action` in the thread of this object and waits for it. False when Stop came first.
     bool OnDocumentThread(const std::function<void()>& action);
+#ifdef SPARK3D_HAS_MCP_BRIDGE
+    void TellBridge();
+#endif
     void AddTools(services::mcp::McpServer& server);
     [[nodiscard]] services::mcp::ToolAnswer DrawPicture(const std::string& arguments);
     [[nodiscard]] services::mcp::ToolAnswer RunScript(const std::string& arguments);

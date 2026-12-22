@@ -649,6 +649,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
+        $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_component_tests.cpp
         desktop_feature_tests.cpp
         desktop_frame_tests.cpp
@@ -678,6 +679,8 @@ if(TARGET spark3d::ui_desktop)
             spark3d::ui_desktop
             spark3d::document
             $<TARGET_NAME_IF_EXISTS:spark3d::mcp>
+            $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>
+            $<TARGET_NAME_IF_EXISTS:spark3d::voice>
             GTest::gtest
             Qt6::Network
             Qt6::Test
@@ -823,6 +826,21 @@ if(TARGET spark3d::scripting)
     gtest_discover_tests(spark3d_scripting_tests DISCOVERY_TIMEOUT 60)
 endif()
 
+if(TARGET spark3d::voice)
+    add_executable(spark3d_voice_tests
+        voice_tests.cpp
+    )
+    target_link_libraries(spark3d_voice_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::voice
+            nlohmann_json::nlohmann_json
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_voice_tests DISCOVERY_TIMEOUT 60)
+endif()
+
 if(TARGET spark3d::mcp AND TARGET spark3d::voice)
     add_executable(spark3d_services_tests
         services_tests.cpp
@@ -832,6 +850,7 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
             spark3d_compile_options
             spark3d::document
             spark3d::mcp
+            spark3d::mcp_bridge
             spark3d::voice
             nlohmann_json::nlohmann_json
             GTest::gtest

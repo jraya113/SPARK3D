@@ -67,6 +67,7 @@ class HelpPopup;
 namespace spark3d::ui::desktop {
 
 class AssistantConnection;
+class VoiceControl;
 class DrawingCanvas;
 class RenderPage;
 struct RenderSettings;
@@ -486,8 +487,13 @@ private:
 #ifdef SPARK3D_HAS_ASSISTANT
     /// Lets AI assistants on this computer work on the document.
     void OnShowAssistant();
+    AssistantConnection& Assistant();
+    void StartAssistantWithProgram();
     /// Why nobody else may change the document right now, or an empty text.
     [[nodiscard]] QString BusyReason() const;
+#endif
+#ifdef SPARK3D_HAS_VOICE
+    void OnShowVoice();
 #endif
     /// Asks for a spreadsheet that sets the parameters from now on.
     void OnLinkSheet();
@@ -645,6 +651,7 @@ private:
     friend class FeatureForm; // The panels of the feature commands
     friend class Simulation;  // The Simulate tab
     friend class Aircraft;    // The Aircraft tab
+    friend class VoiceControl; // Spoken commands
 
     document::ICommandSession& session_;
     document::ComponentLibrary components_;
@@ -782,8 +789,11 @@ private:
     QLabel* bodyCountLabel_ = nullptr;
     QLabel* dofStatusLabel_ = nullptr;
 #ifdef SPARK3D_HAS_ASSISTANT
-    AssistantConnection* assistant_ = nullptr; // Created with its window
+    AssistantConnection* assistant_ = nullptr; // Created when it is first needed
     QDialog* assistantWindow_ = nullptr;
+#endif
+#ifdef SPARK3D_HAS_VOICE
+    VoiceControl* voice_ = nullptr; // Created with its window
 #endif
     bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;

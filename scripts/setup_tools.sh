@@ -26,7 +26,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|openfoam]
+Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|openfoam|speech]
 EOF
       exit 0
       ;;
@@ -160,6 +160,27 @@ if has_tool "openfoam"; then
     fi
     verify_checksum "${DOWNLOADS_DIR}/${OF_ARCH}" "${OF_ALGO}" "${OF_SUM}"
     echo "  [INFO] Extract or install stock OpenFOAM ${OF_VER} package from https://dl.openfoam.com/"
+  fi
+fi
+
+# --- Speech model (voice control) ---
+if has_tool "speech"; then
+  SPEECH_DIR="${INSTALL_DIR}/$(json_get 'tools.speech.platforms.any.expectedSubdir')"
+  SPEECH_FILE="${SPEECH_DIR}/$(json_get 'tools.speech.platforms.any.verifyFile')"
+  echo "==> Speech model $(json_get 'tools.speech.version')"
+  if [[ -f "${SPEECH_FILE}" ]]; then
+    echo "  [OK] Found ${SPEECH_FILE}"
+  elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
+    echo "  [MISSING] Speech model not found at ${SPEECH_FILE}"
+    FAILURES=$((FAILURES + 1))
+  else
+    mkdir -p "${SPEECH_DIR}"
+    SPEECH_URL="$(json_get 'tools.speech.platforms.any.url')"
+    echo "  [DOWNLOAD] ${SPEECH_URL}"
+    curl -fSL --retry 3 -o "${SPEECH_FILE}.part" "${SPEECH_URL}"
+    verify_checksum "${SPEECH_FILE}.part" "$(json_get 'tools.speech.platforms.any.checksum.algorithm')" \
+      "$(json_get 'tools.speech.platforms.any.checksum.value')"
+    mv "${SPEECH_FILE}.part" "${SPEECH_FILE}"
   fi
 fi
 

@@ -1,6 +1,6 @@
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/services/mcp/bridge.hpp"
 #include "spark3d/services/mcp/mcp_server.hpp"
-#include "spark3d/services/voice/command_router.hpp"
 #include "spark3d/services/voice/speech_to_text.hpp"
 
 #ifdef SPARK3D_HAS_AI
@@ -35,9 +35,6 @@ namespace {
 using json = nlohmann::json;
 using spark3d::document::DocumentSession;
 using spark3d::services::mcp::McpServer;
-using spark3d::services::voice::CommandRouter;
-using spark3d::services::voice::LocalAction;
-using spark3d::services::voice::RouteTier;
 using spark3d::services::voice::WisprFlowProvider;
 
 TEST(ServicesTest, McpJsonRpcLifecycleCadEditsBoundariesAndSummary) {
@@ -369,38 +366,27 @@ TEST(ServicesTest, McpStdioStreamIsolatesLibraryStdoutNoise) {
     EXPECT_FALSE(parsed["result"]["isError"].get<bool>());
 }
 
-TEST(ServicesTest, VoiceCommandRouterTwoTierAndCadVocabulary) {
-    // Tier 1 deterministic local commands
-    const auto undo = CommandRouter::Route("Undo!");
-    EXPECT_EQ(undo.tier, RouteTier::FastPathLocal);
-    EXPECT_EQ(undo.action, LocalAction::Undo);
-
-    const auto top = CommandRouter::Route("Show top view");
-    EXPECT_EQ(top.tier, RouteTier::FastPathLocal);
-    EXPECT_EQ(top.action, LocalAction::ViewTop);
-
-    const auto tablet = CommandRouter::Route("Switch to tablet mode");
-    EXPECT_EQ(tablet.tier, RouteTier::FastPathLocal);
-    EXPECT_EQ(tablet.action, LocalAction::SwitchTabletMode);
-
-    const auto fillet = CommandRouter::Route("Fillet 2.5 mm");
-    EXPECT_EQ(fillet.tier, RouteTier::FastPathLocal);
-    EXPECT_EQ(fillet.action, LocalAction::FilletEdge);
-    EXPECT_NEAR(fillet.numericValue, 2.5, 1.0e-6);
-
-    const auto pull = CommandRouter::Route("Pull face 3 mm");
-    EXPECT_EQ(pull.tier, RouteTier::FastPathLocal);
-    EXPECT_EQ(pull.action, LocalAction::PushPullFace);
-    EXPECT_NEAR(pull.numericValue, -3.0, 1.0e-6);
-
-    // Tier 2 complex multi-step natural-language requests -> AI/MCP
-    const auto complex = CommandRouter::Route(
-        "Create a mounting bracket and then mesh it with Gmsh and run CalculiX");
-    EXPECT_EQ(complex.tier, RouteTier::AiMcpAgent);
-
-    // Wispr Flow CAD engineering vocabulary dictionary populated
-    WisprFlowProvider wf;
-    EXPECT_GE(wf.Vocabulary().size(), 15U);
+TEST(ServicesTest, TheBridgeAnswersWithoutTheProgram) {
+    namespace mcp = spark3d::services::mcp;
+    const auto file = std::filesystem::temp_directory_path() / "spark3d_bridge_test" / "assistant.json";
+    std::filesystem::remove(file);
+    mcp::Bridge bridge(file);
+    // Port 1 has nobody listening.
+    ASSERT_TRUE(mcp::WriteConnectionInfo(file, {1, R"({"tools/list": {"tools": [{"name": "undo"}]}})"}));
+    EXPECT_EQ(mcp::ReadConnectionInfo(file).port, 1);
+    EXPECT_EQ(json::parse(bridge.Answer(R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"))["result"]["tools"][0]["name"], "undo");
+    const auto start = json::parse(bridge.Answer(R"({"jsonrpc":"2.0","id":"a","method":"initialize","params":{"protocolVersion":"2024-11-05"}})"));
+    EXPECT_EQ(start["id"], "a");
+    EXPECT_EQ(start["result"]["protocolVersion"], "2024-11-05");
+    EXPECT_TRUE(json::parse(bridge.Answer(R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"undo"}})"))["result"]["isError"].get<bool>());
+    EXPECT_TRUE(json::parse(bridge.Answer(R"({"jsonrpc":"2.0","id":3,"method":"ping"})"))["result"].is_object());
+    EXPECT_TRUE(json::parse(bridge.Answer(R"({"jsonrpc":"2.0","id":4,"method":"prompts/list"})")).contains("error"));
+    EXPECT_TRUE(bridge.Answer(R"({"jsonrpc":"2.0","method":"notifications/initialized"})").empty());
+    EXPECT_TRUE(bridge.Answer("not json").empty());
+    // A file that is damaged counts as missing.
+    std::ofstream(file) << "{";
+    EXPECT_EQ(mcp::ReadConnectionInfo(file).port, 8765);
+    std::filesystem::remove_all(file.parent_path());
 }
 
 TEST(ServicesTest, SpeechProvidersSayWhenTheyCannotWork) {
