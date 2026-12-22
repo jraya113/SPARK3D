@@ -13,6 +13,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 class QComboBox;
 class QDoubleSpinBox;
@@ -22,6 +23,10 @@ class QToolButton;
 class QTreeWidget;
 class QTreeWidgetItem;
 class QVBoxLayout;
+
+namespace spark3d::sheetmetal {
+struct FlatPattern2D;
+}
 
 namespace spark3d::ui::desktop {
 
@@ -83,6 +88,12 @@ private:
     bool RequireSelection(viewport::SelectionKind kind, const QString& request);
     /// The selected body, or the only one there is. Shows `request` when neither exists.
     std::optional<std::string> TargetBody(const QString& request);
+    /// False, with a message, while the document has no body.
+    bool RequireBodies();
+    /// Shows whether a file was written. Unlike Report, it does not count as a document change.
+    void ReportFile(const kernel::Result<bool>& result, const QString& success);
+    /// Runs the assembly sequencer on a worker thread. Empty when the user cancels.
+    std::optional<std::vector<std::string>> SequenceBodies();
     [[nodiscard]] document::FeatureNode NewFeature(document::FeatureType type, const char* name) const;
     [[nodiscard]] document::FeatureNode OnSelectedFace(document::FeatureType type, const char* name) const;
     /// A place beside all bodies for a new one that reaches back from there by `reach`.
@@ -121,6 +132,8 @@ private:
     void OnSheetMetalFlange();
     void OnSheetMetalHem();
     void OnShowFlatPattern();
+    /// Unfolds the selected sheet metal part. Shows the reason when that is not possible.
+    std::optional<sheetmetal::FlatPattern2D> FlatPatternOfSelection();
     void OnExportFlatPattern();
     void OnBoundaryPatch();
     void OnLoftSurface();
@@ -130,6 +143,7 @@ private:
     void OnThicken();
     void OnMesh();
     void OnExportStl();
+    void OnExportStep();
     void OnAddBox();
     void OnAddCylinder();
     void OnNewPart();

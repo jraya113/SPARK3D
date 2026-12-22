@@ -9,14 +9,18 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
+#include <QProgressDialog>
+#include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QToolButton>
 #include <QTreeWidget>
+#include <QtEndian>
 
 #include <cmath>
 #include <map>
@@ -119,6 +123,21 @@ protected:
         emit browser->itemClicked(items.front(), 0);
     }
 
+    /// Clicks an export button, picks `name` in a temporary folder and returns the file's content.
+    QByteArray Export(const QString& buttonName, const QString& name) {
+        const QString path = folder.filePath(name);
+        QTimer::singleShot(0, [&]() {
+            auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(save, nullptr) << status;
+            save->selectFile(path);
+            static_cast<QDialog*>(save)->accept();
+        });
+        Click(buttonName);
+        QFile file(path);
+        EXPECT_TRUE(file.open(QIODevice::ReadOnly)) << status;
+        return file.readAll();
+    }
+
     double Volume(const std::string& body) const { return session.GetBodyVolume(body).value; }
     std::string LastBody() const { return session.ListBodies().back().id; }
     std::string Error() const {
@@ -140,6 +159,7 @@ protected:
     DocumentSession session;
     DesktopWorkspace workspace{session};
     std::string status;
+    QTemporaryDir folder;
     const Vec3 up{0, 0, 1};
 };
 
@@ -335,6 +355,83 @@ TEST_F(DesktopWorkspaceTest, ARefusedCommandShowsTheReason) {
     EXPECT_TRUE(session.ListFeatures().empty());
 }
 
+TEST_F(DesktopWorkspaceTest, StlHoldsEveryBody) {
+    AddBox(10, 10, 10);
+    AddBox(10, 10, 10, {50, 0, 0});
+    const QByteArray stl = Export(QStringLiteral("exportStlButton"), QStringLiteral("part.stl"));
+    // Binary STL: 80 bytes of header, then the number of triangles. A box has 12.
+    ASSERT_EQ(stl.size(), 84 + 24 * 50);
+    EXPECT_EQ(qFromLittleEndian<quint32>(stl.constData() + 80), 24u);
+}
+
+TEST_F(DesktopWorkspaceTest, FlatPatternFollowsTheSelectedSheet) {
+    AddBox(10, 10, 10);
+    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 70}, {"length", 90}});
+    Select(LastBody());
+    const QByteArray plain = Export(QStringLiteral("flatPatternDxfButton"), QStringLiteral("a.dxf"));
+    EXPECT_NE(status.find("70.00 × 90.00"), std::string::npos) << status;
+
+    ClickAndAccept(QStringLiteral("sheetFlangeButton"), {{"length", 30}});
+    Select(LastBody());
+    const QByteArray bent = Export(QStringLiteral("flatPatternDxfButton"), QStringLiteral("b.dxf"));
+    // The flat 90 mm, the bend allowance pi / 2 * (R + K * T) = 4.52, and the rest of the flange,
+    // 30 - (R + T) = 26, with R = T = 2.
+    EXPECT_NE(status.find("70.00 × 120.52"), std::string::npos) << status;
+    EXPECT_GT(bent.size(), plain.size());
+}
+
+TEST_F(DesktopWorkspaceTest, FlatPatternIsRefusedWhenItWouldBeWrong) {
+    const auto box = AddBox(10, 10, 10);
+    Select(box);
+    Click(QStringLiteral("flatPatternDxfButton"));
+    EXPECT_NE(Error().find("not a sheet metal part"), std::string::npos) << Error();
+
+    ClickAndAccept(QStringLiteral("sheetFaceButton"));
+    Select(Face(LastBody(), up));
+    ClickAndAccept(QStringLiteral("holeButton"), {{"extent", 1}});
+    Click(QStringLiteral("flatPatternDxfButton"));
+    EXPECT_NE(Error().find("leave out"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopWorkspaceTest, WorkInstructionsStateTheChosenMaterial) {
+    AddBox(10, 10, 10);
+    auto* material = workspace.findChild<QComboBox*>(QStringLiteral("materialChoice"));
+    ASSERT_NE(material, nullptr);
+    material->setCurrentText(QStringLiteral("Polycarbonate"));
+    const QByteArray html = Export(QStringLiteral("exportHtmlButton"), QStringLiteral("bracket.html"));
+    EXPECT_TRUE(html.contains("Polycarbonate"));
+    EXPECT_FALSE(html.contains("Aluminum"));
+    EXPECT_TRUE(html.contains("bracket"));
+}
+
+TEST_F(DesktopWorkspaceTest, DrawingAndPdfAreWritten) {
+    AddBox(2000, 10, 10); // Larger than the sheet
+    EXPECT_TRUE(Export(QStringLiteral("exportDrawingButton"), QStringLiteral("d.pdf")).startsWith("%PDF"));
+    EXPECT_TRUE(Export(QStringLiteral("exportPdfButton"), QStringLiteral("w.pdf")).startsWith("%PDF"));
+}
+
+TEST_F(DesktopWorkspaceTest, ExportsNeedABody) {
+    for (const char* name : {"exportStlButton", "exportDrawingButton", "exportHtmlButton", "exportPdfButton",
+                             "mbomButton", "storyboardButton"}) {
+        status.clear();
+        Click(QString::fromLatin1(name));
+        EXPECT_NE(status.find("Add a body first"), std::string::npos) << name << ": " << status;
+    }
+}
+
+TEST_F(DesktopWorkspaceTest, CancellingTheStoryboardMakesNone) {
+    for (int i = 0; i < 6; ++i) {
+        AddBox(10, 10, 10, {i * 20.0, 0, 0});
+    }
+    QTimer::singleShot(0, [&]() {
+        auto* progress = workspace.findChild<QProgressDialog*>(QStringLiteral("sequenceProgress"));
+        ASSERT_NE(progress, nullptr);
+        progress->findChild<QPushButton*>()->click();
+    });
+    Click(QStringLiteral("storyboardButton"));
+    EXPECT_NE(status.find("Cancelled"), std::string::npos) << status;
+}
+
 TEST_F(DesktopWorkspaceTest, MeshWritesAFileAndReportsItsSize) {
     auto* button = workspace.findChild<QToolButton*>(QStringLiteral("meshButton"));
     ASSERT_NE(button, nullptr);
@@ -342,7 +439,6 @@ TEST_F(DesktopWorkspaceTest, MeshWritesAFileAndReportsItsSize) {
         GTEST_SKIP() << "built without Gmsh";
     }
     AddBox(20, 20, 20);
-    QTemporaryDir folder;
     const QString file = folder.filePath(QStringLiteral("part.inp"));
     QTimer::singleShot(0, [&]() {
         auto* settings = qobject_cast<QDialog*>(QApplication::activeModalWidget());
