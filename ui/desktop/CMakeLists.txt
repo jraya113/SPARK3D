@@ -13,6 +13,8 @@ add_library(spark3d_ui_desktop STATIC
     src/circuit_dialog.hpp
     src/circuit_graph.cpp
     src/circuit_graph.hpp
+    src/circuit_screen.cpp
+    src/circuit_screen.hpp
     src/component_commands.cpp
     src/bom_commands.cpp
     src/constraint_commands.cpp

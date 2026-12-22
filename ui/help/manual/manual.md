@@ -1930,9 +1930,31 @@ Applies voltages to the board and calculates the voltage of every connection ove
 2. Enter the time to simulate. The voltages are switched on at its start.
 3. Click **Simulate**, and check the connections to see in the graph. Point at the graph to read the values.
 
-**Components** shows the voltage, current and power of each component. One that gets more than its limit is red and at the top. The limits come from the size of a resistor, the kind of a diode or transistor, and a voltage in the value of a capacitor, such as `10uF/25V`.
+**Components** shows the voltage, current and power of each component, and what it does, such as "Lit 40 % of the time" for a lamp or "Turns at 2950 rpm" for a motor. One that gets more than its limit is red and at the top. The limits come from the size of a resistor, the kind of a diode or transistor, and a voltage in the value of a capacitor, such as `10uF/25V`.
 
-These components are simulated: resistors, capacitors, inductors, diodes, LEDs, Zener diodes, common transistors, linear voltage regulators, common operational amplifiers, potentiometers, batteries and fuses. **What is simulated** names the components that are left out, such as chips without a model, and what SPARK3D had to assume. The models are typical for their kind and not the data of a manufacturer, so check important values against the data sheet.
+These components are simulated: resistors, capacitors, inductors, diodes, LEDs, Zener diodes, common transistors, linear voltage regulators, common operational amplifiers, potentiometers, batteries, fuses, switches, jumpers, relays, lamps, DC motors, servos, buzzers, speakers and displays. **What is simulated** names the components that are left out, such as chips without a model, and what SPARK3D had to assume. The models are typical for their kind and not the data of a manufacturer, so check important values against the data sheet.
+
+**Switches and potentiometers** can be moved before the simulation starts. A switch is not pressed, pressed, or pressed **For a time**, between two moments that you enter. A potentiometer is turned to a percentage of its way. Contacts close cleanly and don't bounce. Rotary switches and encoders are left out.
+
+Some parts need their ratings in the value in KiCad:
+
+| Part | Value, for example | What is assumed |
+|---|---|---|
+| Lamp | `12V 5W` | The resistance of the hot lamp, also while it is cold |
+| DC motor or fan | `12V 0.5A 3000rpm` | Six times the current at standstill, and a load that takes the rated current at the rated speed |
+| Relay | `12V` | A coil of 0.36 W that pulls in at 70 % and releases at 25 % of its voltage. Without a value, 5 V |
+| Buzzer | `active` if it makes its own tone | Otherwise it needs a tone from the circuit |
+| Speaker | `8` | Its resistance in ohms |
+
+A servo turns to the angle that the length of its pulses asks for. The current it needs to move is not simulated.
+
+**Displays** appears when the board has a display. Choose one, and move the slider to see what it showed at each moment:
+
+- Displays of digits with seven segments, with one or more digits. SPARK3D reads them from the current in each segment.
+- Text displays with an HD44780 or a compatible chip, on wires or behind an I2C adapter with "I2C" and "LCD" in its value. The size comes from the value, such as `LCD2004`.
+- OLED displays with an SSD1306 or SH1106 on I2C, with 128 × 64 or 128 × 32 dots.
+
+Text and OLED displays need a microcontroller with a program. I2C works on the I2C pins of the chip. The usual addresses are 0x27 for text and 0x3C for OLED, and another one can be in the value, such as `LCD1602 I2C 0x3F`. Characters that a program draws itself appear as ▒.
 
 **Programs of microcontrollers:** a board with an AVR microcontroller, such as an ATmega328P or ATtiny85, or with an Arduino Uno, Nano, Mini or Mega can run its real program in the simulation:
 
@@ -1941,9 +1963,9 @@ These components are simulated: resistors, capacitors, inductors, diodes, LEDs, 
 3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
 4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
 
-The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as displays, sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
+The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
 
-The ground, the voltages, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
+The ground, the voltages, the switches, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
 
 #### Wiring {#wiringButton icon=wiring}
 
@@ -1953,6 +1975,8 @@ Connects the electronic devices of an assembly with wires, so that they can be s
 2. Click **Wiring**, then **Add Wire**, and choose the two pins. **Connect Pin by Pin** joins two plugs with one wire for each pin number.
 3. Choose the cross-section of the copper and enter the length. SPARK3D suggests a length from the distance between the plugs. If the wire runs in a [Harness](#harnessButton), choose it under **Runs in**, and the length and the cross-section come from there.
 4. Click **OK**, then **Simulate Circuit**.
+
+**Save Wire List…** writes a table (`.csv`) for making the wires: the two ends of each one, its copper and its length, and how much wire of each size is needed.
 
 The text below the wires names likely mistakes, such as a device without a ground wire. **Remove** takes out the selected wire.
 

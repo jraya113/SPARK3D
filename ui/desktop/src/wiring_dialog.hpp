@@ -31,6 +31,9 @@ public:
 
     [[nodiscard]] const std::vector<electronics::Wire>& Wires() const { return wires_; }
 
+    /// Writes the wires as they are in the window now into a table. Says why when it can't.
+    Q_INVOKABLE bool SaveList(const QString& file);
+
 private:
     struct End {
         electronics::WireEnd end;

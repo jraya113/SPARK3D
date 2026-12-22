@@ -1,6 +1,7 @@
 #include "circuit_dialog.hpp"
 
 #include "circuit_graph.hpp"
+#include "circuit_screen.hpp"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -18,6 +19,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTabWidget>
@@ -98,6 +100,7 @@ CircuitDialog::CircuitDialog(
     connect(remove, &QPushButton::clicked, this, [this]() { supplies_->removeRow(supplies_->currentRow() < 0 ? supplies_->rowCount() - 1 : supplies_->currentRow()); });
 
     AddPrograms(form, setup);
+    AddOperations(form, setup);
 
     milliseconds_ = new QDoubleSpinBox(left);
     milliseconds_->setObjectName(QStringLiteral("circuitTime"));
@@ -137,7 +140,7 @@ CircuitDialog::CircuitDialog(
     parts_->setObjectName(QStringLiteral("circuitParts"));
     parts_->setRootIsDecorated(false);
     parts_->setAlternatingRowColors(true);
-    parts_->setHeaderLabels({tr("Component"), tr("Model"), tr("Highest voltage"), tr("Highest current"), tr("Average current"), tr("Average power"), tr("Limit")});
+    parts_->setHeaderLabels({tr("Component"), tr("Model"), tr("What it does"), tr("Highest voltage"), tr("Highest current"), tr("Average current"), tr("Average power"), tr("Limit")});
     parts_->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
     pages_->addTab(parts_, tr("Components"));
     notes_ = new QTextBrowser(pages_);
@@ -151,9 +154,10 @@ CircuitDialog::CircuitDialog(
         serial_->setPlaceholderText(tr("Text that a program sends over its serial port appears here."));
         pages_->addTab(serial_, tr("Serial output"));
     }
+    screenPage_ = MakeScreens();
 
     auto* halves = new QHBoxLayout;
-    left->setFixedWidth(programs_ ? 360 : 270); // Room for the names of the files
+    left->setFixedWidth(programs_ || operations_ ? 380 : 270); // Room for the names of the files and the times
     halves->addWidget(left);
     halves->addWidget(pages_, 1);
     auto* layout = new QVBoxLayout(this);
@@ -258,6 +262,114 @@ bool CircuitDialog::LoadProgram(const QString& component, const QString& file) {
     return true;
 }
 
+void CircuitDialog::AddOperations(QFormLayout* form, const electronics::CircuitSetup& setup) {
+    operable_ = electronics::FindOperable(device_);
+    if (operable_.empty()) {
+        return;
+    }
+    operations_ = new QTableWidget(static_cast<int>(operable_.size()), 4, form->parentWidget());
+    operations_->setObjectName(QStringLiteral("circuitOperations"));
+    operations_->setHorizontalHeaderLabels({tr("Part"), tr("Position"), tr("From"), tr("Until")});
+    operations_->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
+    operations_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    for (const int column : {2, 3}) {
+        operations_->horizontalHeader()->setSectionResizeMode(column, QHeaderView::Fixed);
+        operations_->setColumnWidth(column, 95);
+    }
+    operations_->verticalHeader()->hide();
+    operations_->setSelectionMode(QAbstractItemView::NoSelection);
+    operations_->setMaximumHeight(150);
+    for (int row = 0; row < operations_->rowCount(); ++row) {
+        const auto& part = operable_[static_cast<std::size_t>(row)];
+        const auto saved = std::ranges::find(setup.operations, part.reference, &electronics::Operation::reference);
+        isSaved_.push_back(saved != setup.operations.end());
+        const auto now = isSaved_.back() ? *saved : electronics::Operation{part.reference, part.position};
+        auto* name = new QTableWidgetItem(Text(part.reference));
+        name->setFlags(Qt::ItemIsEnabled);
+        name->setToolTip(Text(part.description));
+        operations_->setItem(row, 0, name);
+        if (part.kind == electronics::Operable::Kind::Potentiometer) {
+            auto* percent = new QDoubleSpinBox(operations_);
+            percent->setRange(0.0, 100.0);
+            percent->setDecimals(1);
+            percent->setSuffix(QStringLiteral(" %"));
+            percent->setToolTip(tr("How far it is turned, from pin 1 to pin 3."));
+            percent->setValue(now.position * 100.0);
+            operations_->setCellWidget(row, 1, percent);
+            continue;
+        }
+        auto* position = new QComboBox(operations_);
+        position->addItems({tr("Not pressed"), tr("Pressed"), tr("For a time")});
+        position->setToolTip(tr("A switch that opens when it is pressed is closed while it is not. A switch with two positions is taken as pressed in the second one."));
+        position->setCurrentIndex(now.IsTimed() ? 2 : now.position > 0.5 ? 1 : 0);
+        operations_->setCellWidget(row, 1, position);
+        for (const int column : {2, 3}) {
+            auto* time = new QDoubleSpinBox(operations_);
+            time->setRange(0.0, 1e6);
+            time->setDecimals(3);
+            time->setStepType(QAbstractSpinBox::AdaptiveDecimalStepType);
+            time->setButtonSymbols(QAbstractSpinBox::NoButtons);
+            time->setSuffix(tr(" ms"));
+            const double end = now.IsTimed() ? now.until : setup.seconds * 0.6;
+            time->setValue((column == 3 ? end : now.IsTimed() ? now.from : setup.seconds * 0.3) * 1000.0);
+            time->setEnabled(now.IsTimed());
+            operations_->setCellWidget(row, column, time);
+            connect(position, &QComboBox::currentIndexChanged, time, [time](int index) { time->setEnabled(index == 2); });
+        }
+    }
+    form->addRow(tr("Switches and potentiometers:"), operations_);
+}
+
+electronics::Operation CircuitDialog::OperationIn(int row) const {
+    electronics::Operation out;
+    out.reference = operable_[static_cast<std::size_t>(row)].reference;
+    if (const auto* percent = qobject_cast<QDoubleSpinBox*>(operations_->cellWidget(row, 1))) {
+        out.position = percent->value() / 100.0;
+        return out;
+    }
+    const int position = qobject_cast<QComboBox*>(operations_->cellWidget(row, 1))->currentIndex();
+    out.position = position == 0 ? 0.0 : 1.0;
+    if (position == 2) {
+        out.from = qobject_cast<QDoubleSpinBox*>(operations_->cellWidget(row, 2))->value() / 1000.0;
+        out.until = qobject_cast<QDoubleSpinBox*>(operations_->cellWidget(row, 3))->value() / 1000.0;
+    }
+    return out;
+}
+
+QWidget* CircuitDialog::MakeScreens() {
+    auto* page = new QWidget(pages_);
+    auto* layout = new QVBoxLayout(page);
+    screenList_ = new QComboBox(page);
+    screenList_->setObjectName(QStringLiteral("circuitScreenList"));
+    layout->addWidget(screenList_);
+    screen_ = new CircuitScreen(page);
+    screen_->setObjectName(QStringLiteral("circuitScreen"));
+    layout->addWidget(screen_, 1);
+    auto* row = new QHBoxLayout;
+    screenTime_ = new QSlider(Qt::Horizontal, page);
+    screenTime_->setObjectName(QStringLiteral("circuitScreenTime"));
+    screenTime_->setRange(0, 1000);
+    screenTime_->setValue(1000);
+    screenTime_->setAccessibleName(tr("Time"));
+    screenTimeText_ = new QLabel(page);
+    screenTimeText_->setMinimumWidth(90);
+    row->addWidget(screenTime_, 1);
+    row->addWidget(screenTimeText_);
+    layout->addLayout(row);
+    connect(screenList_, &QComboBox::currentIndexChanged, this, [this](int index) {
+        screen_->Show(index >= 0 && static_cast<std::size_t>(index) < result_.screens.size() ? &result_.screens[static_cast<std::size_t>(index)] : nullptr);
+    });
+    connect(screenTime_, &QSlider::valueChanged, this, &CircuitDialog::ShowScreens);
+    page->hide(); // It gets its place among the pages when a circuit has a display.
+    return page;
+}
+
+void CircuitDialog::ShowScreens() {
+    const double seconds = result_.seconds.empty() ? 0.0 : result_.seconds.back() * screenTime_->value() / screenTime_->maximum();
+    screenTimeText_->setText(WithUnit(seconds, QStringLiteral("s")));
+    screen_->SetTime(seconds);
+}
+
 void CircuitDialog::AddSupply(const QString& net, double volts) {
     const int row = supplies_->rowCount();
     supplies_->insertRow(row);
@@ -286,10 +398,24 @@ electronics::CircuitSetup CircuitDialog::Setup() const {
             out.firmware.back().hertz = qobject_cast<QDoubleSpinBox*>(programs_->cellWidget(static_cast<int>(i), 2))->value() * 1e6;
         }
     }
+    for (int row = 0; row < static_cast<int>(operable_.size()); ++row) {
+        const auto operation = OperationIn(row);
+        const auto index = static_cast<std::size_t>(row);
+        if (isSaved_[index] || operation.IsTimed() || std::abs(operation.position - operable_[index].position) > 1e-6) {
+            out.operations.push_back(operation);
+        }
+    }
     return out;
 }
 
 void CircuitDialog::Start() {
+    for (int row = 0; row < static_cast<int>(operable_.size()); ++row) {
+        const auto* position = qobject_cast<QComboBox*>(operations_->cellWidget(row, 1));
+        if (position && position->currentIndex() == 2 && !OperationIn(row).IsTimed()) {
+            message_->setText(tr("%1 must be pressed until a later time than from when.").arg(Text(operable_[static_cast<std::size_t>(row)].reference)));
+            return;
+        }
+    }
     auto circuit = electronics::BuildCircuit(device_, Setup());
     if (!circuit) {
         message_->setText(Text(circuit.error) + QLatin1Char('.'));
@@ -322,6 +448,7 @@ void CircuitDialog::Finish() {
     }
     // The graph points into the old result until ShowResult gives it the new one.
     graph_->Show(nullptr, {});
+    screen_->Show(nullptr);
     result_ = std::move(run.result.value);
     ShowResult();
 }
@@ -375,7 +502,7 @@ void CircuitDialog::ShowResult() {
             case electronics::CircuitPart::Limit::None: break;
         }
         auto* row = new QTreeWidgetItem(
-            parts_, {Text(part.reference), Text(part.description), WithUnit(part.peakVoltage, QStringLiteral("V")),
+            parts_, {Text(part.reference), Text(part.description), Text(part.state), WithUnit(part.peakVoltage, QStringLiteral("V")),
                      WithUnit(part.peakCurrent, QStringLiteral("A")), WithUnit(part.averageCurrent, QStringLiteral("A")),
                      part.averagePower ? WithUnit(*part.averagePower, QStringLiteral("W")) : QString(),
                      part.overLimit ? tr("Over %1").arg(limit) : limit});
@@ -390,6 +517,25 @@ void CircuitDialog::ShowResult() {
     message_->setText(over > 0 ? tr("Done. %n component(s) get more than their limit.", nullptr, over) : tr("Done. No simulated component is over its limit."));
     for (const auto& note : result_.notes) {
         message_->setText(message_->text() + QLatin1Char(' ') + Text(note));
+    }
+    {
+        const QSignalBlocker quiet(screenList_);
+        const QString chosen = screenList_->currentText();
+        screenList_->clear();
+        for (const auto& screen : result_.screens) {
+            screenList_->addItem(Text(screen.reference));
+        }
+        screenList_->setCurrentIndex(std::max(0, screenList_->findText(chosen)));
+    }
+    const int page = pages_->indexOf(screenPage_);
+    if (result_.screens.empty()) {
+        pages_->removeTab(page); // Does nothing for -1
+    } else {
+        if (page < 0) {
+            pages_->addTab(screenPage_, tr("Displays"));
+        }
+        screen_->Show(&result_.screens[static_cast<std::size_t>(screenList_->currentIndex())]);
+        ShowScreens();
     }
     if (serial_) {
         QString text;

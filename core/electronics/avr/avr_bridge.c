@@ -3,6 +3,7 @@
 #include "avr_adc.h"
 #include "avr_ioport.h"
 #include "avr_timer.h"
+#include "avr_twi.h"
 #include "avr_uart.h"
 #include "sim_avr.h"
 #include "sim_core_decl.h"
@@ -14,6 +15,7 @@
 #define ANALOG 16
 #define TIMER_PINS 32
 #define SERIAL_SIZE 65536
+#define WATCHED_PINS 32
 
 // A pin that a timer can drive in place of the port.
 struct timer_pin {
@@ -22,6 +24,13 @@ struct timer_pin {
     int port;
     int bit;
     int level;
+};
+
+struct watched_pin {
+    spark3d_avr* self;
+    char port;
+    int bit;
+    int number;
 };
 
 struct spark3d_avr {
@@ -36,6 +45,13 @@ struct spark3d_avr {
     int analog[ANALOG];
     char serial[SERIAL_SIZE];
     size_t serial_length;
+    spark3d_avr_listener listener;
+    void* listener_user;
+    struct watched_pin watched_pins[WATCHED_PINS];
+    int watched_pin_count;
+    uint8_t on_i2c[128]; // Addresses that answer
+    int is_i2c_watched;
+    int selected; // The address that the transfer is for, or -1
 };
 
 static void quiet(avr_t* avr, const int level, const char* format, va_list list) {
@@ -169,6 +185,7 @@ spark3d_avr* spark3d_avr_create(const char* chip, double hertz, const unsigned c
         avr_irq_register_notify(avr_io_getirq(avr, AVR_IOCTL_UART_GETIRQ('0'), UART_IRQ_OUTPUT), on_serial, self);
     }
     forget_inputs(self);
+    self->selected = -1;
     return self;
 }
 
@@ -263,4 +280,75 @@ size_t spark3d_avr_serial(spark3d_avr* self, char* text, size_t size) {
     memmove(self->serial, self->serial + length, self->serial_length - length);
     self->serial_length -= length;
     return length;
+}
+
+void spark3d_avr_listen(spark3d_avr* self, spark3d_avr_listener listener, void* user) {
+    self->listener = listener;
+    self->listener_user = user;
+}
+
+static void on_watched_pin(struct avr_irq_t* irq, uint32_t value, void* param) {
+    const struct watched_pin* pin = param;
+    spark3d_avr* self = pin->self;
+    avr_ioport_state_t state;
+    (void)irq;
+    if (self->listener && avr_ioctl(self->avr, AVR_IOCTL_IOPORT_GETSTATE(pin->port), &state) == 0 && (state.ddr & (1 << pin->bit))) {
+        self->listener(self->listener_user, SPARK3D_AVR_PIN_CHANGED, pin->number, (value & 0xff) != 0);
+    }
+}
+
+void spark3d_avr_watch_pin(spark3d_avr* self, char port, int bit, int number) {
+    const int p = port - 'A';
+    if (p < 0 || p >= PORTS || bit < 0 || bit > 7 || !self->has_port[p] || self->watched_pin_count == WATCHED_PINS) {
+        return;
+    }
+    struct watched_pin* pin = &self->watched_pins[self->watched_pin_count++];
+    pin->self = self;
+    pin->port = port;
+    pin->bit = bit;
+    pin->number = number;
+    avr_irq_register_notify(avr_io_getirq(self->avr, AVR_IOCTL_IOPORT_GETIRQ(port), bit), on_watched_pin, pin);
+}
+
+static void on_i2c(struct avr_irq_t* irq, uint32_t value, void* param) {
+    spark3d_avr* self = param;
+    avr_twi_msg_irq_t message;
+    avr_irq_t* answer = avr_io_getirq(self->avr, AVR_IOCTL_TWI_GETIRQ(0), TWI_IRQ_INPUT);
+    (void)irq;
+    message.u.v = value;
+    const int msg = message.u.twi.msg;
+    if (msg & TWI_COND_STOP) {
+        self->selected = -1;
+    }
+    if (msg & TWI_COND_START) {
+        const int address = message.u.twi.addr >> 1;
+        self->selected = self->on_i2c[address] ? address : -1;
+        if (self->selected >= 0) {
+            avr_raise_irq(answer, avr_twi_irq_msg(TWI_COND_ACK, message.u.twi.addr, 1));
+            if (self->listener) {
+                self->listener(self->listener_user, SPARK3D_AVR_I2C_START, address, 0);
+            }
+        }
+    }
+    if (self->selected >= 0 && (msg & TWI_COND_WRITE)) {
+        avr_raise_irq(answer, avr_twi_irq_msg(TWI_COND_ACK, message.u.twi.addr, 1));
+        if (self->listener) {
+            self->listener(self->listener_user, SPARK3D_AVR_I2C_BYTE, self->selected, message.u.twi.data);
+        }
+    }
+    if (self->selected >= 0 && (msg & TWI_COND_READ)) {
+        avr_raise_irq(answer, avr_twi_irq_msg(TWI_COND_READ, message.u.twi.addr, 0));
+    }
+}
+
+void spark3d_avr_watch_i2c(spark3d_avr* self, int address) {
+    avr_irq_t* output = avr_io_getirq(self->avr, AVR_IOCTL_TWI_GETIRQ(0), TWI_IRQ_OUTPUT);
+    if (address < 0 || address > 127 || !output) {
+        return;
+    }
+    self->on_i2c[address] = 1;
+    if (!self->is_i2c_watched) {
+        self->is_i2c_watched = 1;
+        avr_irq_register_notify(output, on_i2c, self);
+    }
 }

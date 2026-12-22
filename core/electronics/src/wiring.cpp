@@ -7,9 +7,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iomanip>
 #include <iterator>
+#include <locale>
 #include <map>
 #include <set>
+#include <sstream>
 #include <utility>
 
 namespace spark3d::electronics {
@@ -146,6 +149,10 @@ kernel::Result<WiredSystem> ConnectDevices(const std::vector<PlacedDevice>& devi
             firmware.reference = PartName(placed, firmware.reference);
             out.setup.firmware.push_back(std::move(firmware));
         }
+        for (auto operation : setup.operations) {
+            operation.reference = PartName(placed, operation.reference);
+            out.setup.operations.push_back(std::move(operation));
+        }
         seconds = std::max(seconds, setup.seconds);
     }
     out.setup.seconds = seconds;
@@ -221,6 +228,56 @@ kernel::Result<WiredSystem> ConnectDevices(const std::vector<PlacedDevice>& devi
     return Res::Success(std::move(out));
 }
 
+std::string WireListCsv(
+    const std::vector<PlacedDevice>& devices, const std::vector<Wire>& wires, const std::map<std::string, std::string>& harnesses) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    const auto text = [&out](const std::string& value) {
+        out << '"';
+        for (const char c : value) {
+            out << (c == '"' ? "\"\"" : std::string(1, c));
+        }
+        out << "\",";
+    };
+    const auto end = [&](const WireEnd& e) {
+        const auto device = std::ranges::find(devices, e.device, &PlacedDevice::id);
+        std::string net;
+        if (device != devices.end()) {
+            const auto& components = device->device.components;
+            if (const auto connector = std::ranges::find(components, e.connector, &Component::reference); connector != components.end()) {
+                if (const auto pin = std::ranges::find(connector->pins, e.pin, &Pin::number); pin != connector->pins.end()) {
+                    net = pin->net.starts_with("unconnected-") ? "" : pin->net;
+                }
+            }
+        }
+        text(device == devices.end() ? "?" : device->name);
+        text(e.connector);
+        text(e.pin);
+        text(net);
+    };
+    out << "Wire,From device,Connector,Pin,Connection,To device,Connector,Pin,Connection,Runs in,Copper (mm2),Length (mm)\n";
+    std::map<double, std::pair<int, double>> totals; // Number and length by copper
+    int number = 0;
+    for (const auto& wire : wires) {
+        out << ++number << ',';
+        end(wire.from);
+        end(wire.to);
+        const auto harness = harnesses.find(wire.harness);
+        text(wire.harness.empty()         ? ""
+             : harness == harnesses.end() ? "?"
+                                          : harness->second + ", wire " + std::to_string(wire.harnessWire + 1));
+        out << wire.area << ',' << std::fixed << std::setprecision(1) << wire.meters * 1000.0 << std::defaultfloat << std::setprecision(6) << '\n';
+        auto& [count, meters] = totals[wire.area];
+        ++count;
+        meters += wire.meters;
+    }
+    out << "\nCopper (mm2),Wires,Total length (m)\n";
+    for (const auto& [area, total] : totals) {
+        out << area << ',' << total.first << ',' << std::fixed << std::setprecision(3) << total.second << std::defaultfloat << std::setprecision(6) << '\n';
+    }
+    return out.str();
+}
+
 CircuitSetup UseSavedSetup(const WiredSystem& system, const CircuitSetup& saved) {
     const auto nets = system.device.Nets();
     const auto isNet = [&nets](const std::string& net) { return std::ranges::binary_search(nets, net); };
@@ -241,6 +298,14 @@ CircuitSetup UseSavedSetup(const WiredSystem& system, const CircuitSetup& saved)
     for (const auto& firmware : system.setup.firmware) {
         if (std::ranges::find(out.firmware, firmware.reference, &Firmware::reference) == out.firmware.end()) {
             out.firmware.push_back(firmware);
+        }
+    }
+    std::erase_if(out.operations, [&system](const Operation& o) {
+        return std::ranges::find(system.device.components, o.reference, &Component::reference) == system.device.components.end();
+    });
+    for (const auto& operation : system.setup.operations) {
+        if (std::ranges::find(out.operations, operation.reference, &Operation::reference) == out.operations.end()) {
+            out.operations.push_back(operation);
         }
     }
     return out;

@@ -62,6 +62,26 @@ SPARK3D_AVR_API int spark3d_avr_pin(const spark3d_avr* avr, char port, int bit);
 typedef size_t (*spark3d_avr_serial_fn)(spark3d_avr* avr, char* text, size_t size);
 SPARK3D_AVR_API size_t spark3d_avr_serial(spark3d_avr* avr, char* text, size_t size);
 
+/// What a program does with the displays that are connected to its chip.
+enum spark3d_avr_event {
+    SPARK3D_AVR_PIN_CHANGED = 0, // `a` is the number that was given with the pin, `b` its level
+    SPARK3D_AVR_I2C_START = 1,   // `a` is the address. The bytes after it are for that address
+    SPARK3D_AVR_I2C_BYTE = 2     // `a` is the address and `b` the byte
+};
+typedef void (*spark3d_avr_listener)(void* user, int event, int a, int b);
+
+/// Tells `listener` about the pins and addresses that are watched, while the program runs.
+typedef void (*spark3d_avr_listen_fn)(spark3d_avr* avr, spark3d_avr_listener listener, void* user);
+SPARK3D_AVR_API void spark3d_avr_listen(spark3d_avr* avr, spark3d_avr_listener listener, void* user);
+
+/// Watches a pin while the program drives it.
+typedef void (*spark3d_avr_watch_pin_fn)(spark3d_avr* avr, char port, int bit, int number);
+SPARK3D_AVR_API void spark3d_avr_watch_pin(spark3d_avr* avr, char port, int bit, int number);
+
+/// Puts something on the I2C bus that takes every byte for this address.
+typedef void (*spark3d_avr_watch_i2c_fn)(spark3d_avr* avr, int address);
+SPARK3D_AVR_API void spark3d_avr_watch_i2c(spark3d_avr* avr, int address);
+
 #ifdef __cplusplus
 }
 #endif

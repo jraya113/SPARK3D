@@ -2,6 +2,7 @@
 
 #include "component_models.hpp"
 #include "controllers.hpp"
+#include "displays.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -133,8 +134,14 @@ std::string Serialize(const CircuitSetup& setup) {
     for (const auto& f : setup.firmware) {
         programs.push_back({{"component", f.reference}, {"name", f.name}, {"hertz", f.hertz}, {"hex", f.hex}});
     }
-    return nlohmann::json{{"version", 1}, {"ground", setup.ground}, {"seconds", setup.seconds}, {"supplies", supplies}, {"programs", programs}}
-        .dump();
+    nlohmann::json out{{"version", 1}, {"ground", setup.ground}, {"seconds", setup.seconds}, {"supplies", supplies}, {"programs", programs}};
+    if (!setup.operations.empty()) {
+        auto& operations = out["operations"] = nlohmann::json::array();
+        for (const auto& o : setup.operations) {
+            operations.push_back({{"component", o.reference}, {"position", o.position}, {"from", o.from}, {"until", o.until}});
+        }
+    }
+    return out.dump();
 }
 
 kernel::Result<CircuitSetup> ParseCircuitSetup(std::string_view text) {
@@ -153,6 +160,10 @@ kernel::Result<CircuitSetup> ParseCircuitSetup(std::string_view text) {
         for (const auto& item : j.value("programs", nlohmann::json::array())) {
             out.firmware.push_back({item.at("component").get<std::string>(), item.at("name").get<std::string>(),
                                     item.at("hex").get<std::string>(), item.at("hertz").get<double>()});
+        }
+        for (const auto& item : j.value("operations", nlohmann::json::array())) {
+            out.operations.push_back({item.at("component").get<std::string>(), item.at("position").get<double>(), item.at("from").get<double>(),
+                                      item.at("until").get<double>()});
         }
         return Res::Success(std::move(out));
     } catch (const nlohmann::json::exception&) {
@@ -210,6 +221,7 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
             ++pinCount[pin.net];
         }
     }
+    std::vector<const Component*> displays;
     int id = 0;
     for (const auto& component : device.components) {
         if (HasNoFunction(component)) {
@@ -231,10 +243,15 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
             AddController(out, component, *firmware, std::move(program.value), ++id, pinCount, node);
             continue;
         }
+        if (IsProgramDisplay(component)) {
+            displays.push_back(&component);
+            continue;
+        }
         if (component.isConnector) {
             continue;
         }
-        auto model = ModelComponent(component, std::to_string(++id), node);
+        const auto operation = std::ranges::find(setup.operations, component.reference, &Operation::reference);
+        auto model = ModelComponent(component, std::to_string(++id), node, operation == setup.operations.end() ? nullptr : &*operation);
         if (!model.leftOut.empty()) {
             out.leftOut.push_back({component.reference, model.leftOut});
             continue;
@@ -242,6 +259,10 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
         std::ranges::move(model.lines, std::back_inserter(out.netlist));
         std::ranges::move(model.parts, std::back_inserter(out.parts));
         std::ranges::move(model.assumptions, std::back_inserter(out.assumptions));
+        std::ranges::move(model.digits, std::back_inserter(out.digits));
+    }
+    for (const Component* display : displays) {
+        AddProgramDisplay(out, device, *display);
     }
     for (int i = 1; i <= free; ++i) {
         out.netlist.push_back("rfree" + std::to_string(i) + " free" + std::to_string(i) + " 0 1e9");
