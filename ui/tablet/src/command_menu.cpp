@@ -52,6 +52,7 @@ constexpr Place kPlaces[] = {
     {"interferenceButton", "interference", "More"},
     {"bomButton", "bill-of-materials", "More"},
     {"parametersButton", "parameters", "More"},
+    {"linkSheetButton", "parameter-sheet", "More", QT_TRANSLATE_NOOP("TabletMenu", "Link Spreadsheet")},
     {"sheetFaceButton", "sheet-face", "More", QT_TRANSLATE_NOOP("TabletMenu", "Sheet Metal Face")},
     {"sheetFlangeButton", "sheet-flange", "More"},
     {"sheetHemButton", "sheet-hem", "More"},
