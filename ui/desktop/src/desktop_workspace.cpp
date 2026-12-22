@@ -134,6 +134,9 @@ void DesktopWorkspace::BuildRibbon() {
         if (index != aircraftTabIndex_) {
             ShowAircraft(false);
         }
+        if (index != rocketTabIndex_) {
+            StopRocketFlight();
+        }
         ShowRender(index == renderTabIndex_);
         ShowDrawing(index == drawingTabIndex_);
         ShowSimulation(index == simulateTabIndex_);

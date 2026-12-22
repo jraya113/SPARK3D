@@ -5,9 +5,6 @@
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/recovery.hpp"
-#ifdef SPARK3D_HAS_ROCKET_FLIGHT
-#include "spark3d/rocketry/rocket_flight.hpp"
-#endif
 #include "spark3d/rocketry/vertical_flight.hpp"
 
 #include <QApplication>
@@ -216,6 +213,12 @@ void RocketPanel::BuildWind(QWidget* content, QVBoxLayout* column) {
     flown_->setWordWrap(true);
     flown_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     form->addRow(flown_);
+    play_ = new QPushButton(tr("Show in 3D"), box);
+    play_->setObjectName(QStringLiteral("playRocketButton"));
+    play_->setToolTip(tr("Plays the flight in the 3D view, with graphs"));
+    play_->hide();
+    connect(play_, &QPushButton::clicked, this, &RocketPanel::PlayRequested);
+    form->addRow(play_);
     column->addWidget(box);
 #ifndef SPARK3D_HAS_ROCKET_FLIGHT
     box->hide(); // This build has no flight engine.
@@ -267,7 +270,44 @@ void RocketPanel::FlyInWind() {
         lines << QString::fromStdString(flight.problem);
     }
     flown_->setText(lines.join(QLatin1Char('\n')));
+#ifdef SPARK3D_HAS_AIRCRAFT // Which brings the player
+    play_->setVisible(flight.liftsOff && flight.record.size() > 1);
 #endif
+    emit FlightOutdated(); // The one before
+    flight_ = flight;
+#endif
+}
+
+std::vector<std::string> RocketPanel::Bodies() const {
+    std::vector<std::string> bodies;
+    if (rockets_.empty()) {
+        return bodies;
+    }
+    const auto& parts = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].featureIds;
+    for (const auto& feature : session_.ListFeatures()) {
+        if (feature.outputBodyId.empty() || std::ranges::find(parts, feature.id) == parts.end()) {
+            continue;
+        }
+        // A set of fins has more bodies, such as body_3.fin2.
+        for (const auto& body : session_.ListBodies()) {
+            if (body.id == feature.outputBodyId || body.id.starts_with(feature.outputBodyId + ".")) {
+                bodies.push_back(body.id);
+            }
+        }
+    }
+    return bodies;
+}
+
+kernel::Vec3 RocketPanel::Center() const {
+    if (rockets_.empty() || !setup_.motor) {
+        return {};
+    }
+    const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
+    const Motor& motor = *setup_.motor;
+    auto mass = rocketry::EmptyMass(rocket.design);
+    mass.Add(rocketry::CylinderMass(motor.totalMass, rocket.design.motorAftPosition - motor.length, motor.length,
+                                    0.5 * motor.diameter));
+    return {rocket.tip.x, rocket.tip.y, rocket.tip.z - 1000.0 * mass.centerOfGravity};
 }
 
 void RocketPanel::AddValue(QFormLayout* form, const char* name, const QString& label, const QString& tip) {
@@ -396,6 +436,11 @@ void RocketPanel::Refresh() {
     rocketChoice_->setVisible(rockets_.size() > 1);
     fly_->setEnabled(false);
     flown_->clear(); // It was about the rocket before the change.
+    play_->hide();
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    flight_.reset();
+#endif
+    emit FlightOutdated();
     results_->setVisible(!rockets_.empty());
     if (rockets_.empty()) {
         notes_->setText(tr("There is no rocket yet. Start one with Nose Cone in the Rocket tab."));
