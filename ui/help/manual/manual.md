@@ -1904,7 +1904,7 @@ For a flow, the lists choose the speed or the pressure, and where it is shown: a
 
 Flows are steady and at most about 100 m/s fast in a gas. Behind a blunt body, a real flow often swings back and forth, and SPARK3D then shows a message. Drag and pressure loss are usually off by some percent, and more in narrow or short passages, so use them to compare shapes.
 
-Around a body in the wind, SPARK3D makes the elements smaller by itself at thin edges, such as those of fins, and behind the body. Blunt edges and a flat tail still get more drag than they have in reality: a model rocket with fins comes out a tenth to a third above the estimate of the Rocket tab, and more with thick fins. A smaller element size in the study brings the drag closer, and takes longer.
+Around a body in the wind, SPARK3D makes the elements smaller by itself at thin edges, such as those of fins, and behind the body. Behind blunt edges and a flat tail the drag still comes out too high, and falls with smaller elements, which take longer. In trials, model rockets with fins came out a tenth to a third above the quick estimate of the Rocket tab, most with thick fins.
 
 #### Animate {#animateButton icon=results-animate}
 
