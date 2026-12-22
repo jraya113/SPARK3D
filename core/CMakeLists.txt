@@ -13,6 +13,7 @@ add_subdirectory(document)
 add_subdirectory(drawing)
 add_subdirectory(assembly)
 add_subdirectory(sheetmetal)
+add_subdirectory(aircraft)
 
 if(SPARK3D_ENABLE_LOCAL_SOLVERS)
     add_subdirectory(solvers)
