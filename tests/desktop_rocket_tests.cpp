@@ -1,4 +1,5 @@
 #include "desktop_test_fixture.hpp"
+#include "openrocket_test_design.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/rocketry/motor.hpp"
 #include "spark3d/rocketry/parts_catalog.hpp"
@@ -6,6 +7,7 @@
 #include <QDockWidget>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QSlider>
 #include <QTabWidget>
 
@@ -58,6 +60,18 @@ TEST_F(DesktopRocketTest, PartsJoinTheRocketWithoutPicking) {
     for (const auto& f : session.ListFeatures()) {
         EXPECT_NE(Row(f.name), nullptr) << f.name;
     }
+}
+
+TEST_F(DesktopRocketTest, OpensAnOpenRocketDesignAndListsWhatDiffers) {
+    const auto text = std::string(spark3d::test::kOpenRocketDesign);
+    const QString path = WriteMotors(QStringLiteral("design.ork"), QByteArray::fromStdString(text));
+    ASSERT_TRUE(workspace.OpenFile(path)) << Error();
+    EXPECT_EQ(spark3d::document::RocketsOf(session.ListFeatures()).size(), 1U);
+    EXPECT_FALSE(workspace.IsModified());
+    const auto* box = workspace.findChild<QMessageBox*>("rocketDifferences");
+    ASSERT_NE(box, nullptr); // Its motor is made up, so SPARK3D has none.
+    EXPECT_TRUE(box->informativeText().contains(QStringLiteral("Test Works T10"))) << box->informativeText().toStdString();
+    delete box;
 }
 
 TEST_F(DesktopRocketTest, PartsNeedANoseConeFirst) {
@@ -282,7 +296,7 @@ TEST_F(DesktopRocketTest, MotorAndSiteAreSavedWithTheDocument) {
 class DesktopRocketListTest : public DesktopRocketTest {
 protected:
     void PickRow(const QString& search, int expectedRows = 0) {
-        QTimer::singleShot(0, [this, search, expectedRows]() {
+        QTimer::singleShot(0, [search, expectedRows]() {
             auto* list = qobject_cast<QDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(list, nullptr);
             auto* rows = list->findChild<QTreeWidget*>("readyRows");

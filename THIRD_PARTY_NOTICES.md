@@ -41,7 +41,7 @@ These are works of their own beside the program, in the folder `designs`. The fi
 
 | Software | License | Source |
 | --- | --- | --- |
-| OpenRocket (rocket stability and drag in `core/rocketry`), Copyright (C) 2007-2025 Sampo Niskanen and others | GPL-3.0-or-later | https://github.com/openrocket/openrocket |
+| OpenRocket (rocket stability and drag in `core/rocketry`, reading of its designs in `core/document`), Copyright (C) 2007-2025 Sampo Niskanen and others | GPL-3.0-or-later | https://github.com/openrocket/openrocket |
 
 ## Data that comes with the application
 

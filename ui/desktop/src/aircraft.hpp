@@ -31,12 +31,16 @@ public:
     void ModelChanged();
 
 private:
+    void OnNewDrone();
+    void OnNewAirplane();
     void OnOpenDesign();
     void OnData();
     void OnAnalyze();
     void OnFly();
 
     [[nodiscard]] std::filesystem::path DesignsFolder() const;
+    /// Opens an aircraft that was made from the user's own numbers.
+    void OpenOwn(const std::string& data);
     /// Makes the bodies of the design in a document of its own.
     bool Open(const aircraft::ReadyDesign& design);
     /// The aircraft of the document. Empty after a message when there is none.

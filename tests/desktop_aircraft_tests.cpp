@@ -4,6 +4,7 @@
 
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QLineEdit>
 #include <QListWidget>
 #include <QSlider>
 #include <QTabWidget>
@@ -169,6 +170,63 @@ TEST_F(DesktopAircraftTest, FlightMovesTheModelAndPutsItBack) {
     EXPECT_FALSE(player->IsShown());
     EXPECT_FALSE(view->HasResult());
     workspace.ReleaseViewport();
+}
+
+TEST_F(DesktopAircraftTest, OwnDroneIsMadeAndMadeAgainWithOtherNumbers) {
+    ClickAndUse(QStringLiteral("newDroneButton"), [](QDialog& dialog) {
+        auto* propeller = dialog.findChild<QDoubleSpinBox*>(QStringLiteral("propellerDiameter"));
+        const auto* note = dialog.findChild<QLabel*>(QStringLiteral("aircraftNote"));
+        const QString before = note->text();
+        EXPECT_TRUE(before.contains(QStringLiteral("hovers for"))) << before.toStdString();
+        propeller->setValue(500.0);
+        EXPECT_TRUE(note->text().contains(QStringLiteral("touch each other"))) << note->text().toStdString();
+        dialog.accept(); // Refused
+        EXPECT_FALSE(dialog.findChild<QLabel*>(QStringLiteral("panelMessage"))->text().isEmpty());
+        propeller->setValue(200.0);
+        EXPECT_NE(note->text(), before);
+        dialog.findChild<QLineEdit*>(QStringLiteral("aircraftName"))->setText(QStringLiteral("Camera drone"));
+        dialog.accept();
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_EQ(session.ListBodies().size(), 10U); // Frame, battery, motors and propellers
+    EXPECT_TRUE(workspace.IsModified());
+    ClickAndUse(QStringLiteral("aircraftDataButton"), [](QDialog& dialog) {
+        EXPECT_EQ(dialog.findChild<QLabel*>(QStringLiteral("aircraftCredit"))->text(), QStringLiteral("Camera drone"));
+        dialog.reject();
+    });
+    const QString path = folder.filePath(QStringLiteral("own.spark3d"));
+    QTimer::singleShot(0, [&]() {
+        auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(save, nullptr);
+        save->selectFile(path);
+        static_cast<QDialog*>(save)->accept();
+    });
+    Run("file.save");
+    ClickAndUse(QStringLiteral("newDroneButton"), [](QDialog& dialog) {
+        EXPECT_EQ(dialog.findChild<QLineEdit*>(QStringLiteral("aircraftName"))->text(), QStringLiteral("Camera drone"));
+        EXPECT_EQ(dialog.findChild<QDoubleSpinBox*>(QStringLiteral("propellerDiameter"))->value(), 200.0);
+        dialog.findChild<QComboBox*>(QStringLiteral("motorCount"))->setCurrentIndex(1);
+        dialog.accept();
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_EQ(session.ListBodies().size(), 14U);
+}
+
+TEST_F(DesktopAircraftTest, OwnAirplaneIsMade) {
+    ClickAndUse(QStringLiteral("newAirplaneButton"), [](QDialog& dialog) {
+        const auto* note = dialog.findChild<QLabel*>(QStringLiteral("aircraftNote"));
+        EXPECT_TRUE(note->text().contains(QStringLiteral("flies at"))) << note->text().toStdString();
+        auto* airfoil = dialog.findChild<QLineEdit*>(QStringLiteral("wingAirfoil"));
+        airfoil->setText(QStringLiteral("24"));
+        dialog.accept(); // Refused
+        EXPECT_FALSE(dialog.findChild<QLabel*>(QStringLiteral("panelMessage"))->text().isEmpty());
+        airfoil->setText(QStringLiteral("4412"));
+        dialog.findChild<QDoubleSpinBox*>(QStringLiteral("batteryCapacity"))->setValue(300.0);
+        EXPECT_TRUE(note->text().contains(QStringLiteral("in the nose"))) << note->text().toStdString();
+        dialog.accept();
+    });
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_EQ(session.ListBodies().size(), 4U);
 }
 
 #ifdef SPARK3D_HAS_AIRFLOW_TESTS

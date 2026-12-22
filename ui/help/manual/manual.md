@@ -993,6 +993,8 @@ Saves all bodies as an STL file for 3D printing.
 
 Saves all bodies as a STEP file, which other CAD programs can open.
 
+The sizes, tolerances and other [annotations on the model](#annotations-step) are in the file, too.
+
 ## Material and checks {#checks}
 
 #### Material {#materialChoice icon=material}
@@ -1106,6 +1108,22 @@ On the model:
 - The model browser lists all of them under **Annotations**. Right-click one there to hide it. A warning sign means that its face or edge is gone.
 
 To show the annotations on a drawing, double-click a view there and check **Annotations of the model**. The view shows those that face the viewer.
+
+### Annotations in STEP files {#annotations-step}
+
+[Export STEP](#exportStepButton) writes the annotations into the file (AP242), so that programs for measuring and machining can read them. [Open](#openButton) and [Import](#importButton) read them from the STEP files of other programs, too.
+
+| Annotation | In the STEP file |
+| --- | --- |
+| Size, datum, geometric tolerance | As data that other programs can work with, and as a picture |
+| Note, surface texture, weld symbol | As a picture with a line of text. SPARK3D reads its own ones back as notes |
+| General tolerance | As a property of each part |
+
+- Hidden annotations are in the file as well.
+- A tolerance that needs more than a number, such as `0.1/100`, or a datum that is not on the model, is written as a picture only.
+- Weld beads are not in the file.
+- SPARK3D leaves out what it cannot tell the face of, and says how many annotations that were.
+- When a part of a file stands in several places, only the first one gets the annotations.
 
 #### Size {#modelSizeButton icon=model-size}
 
@@ -1478,6 +1496,15 @@ Designs model rockets and high-power hobby rockets that fly on commercial motors
 Every part has a material, which gives its weight. If you have weighed the real part, enter that in **Measured weight**, and it counts instead.
 
 **Choose Ready Part** fills in the sizes and the weight of a part that is sold, from the OpenRocket parts database. It is in the panels of nose cones, tubes, transitions, launch lugs and parachutes. Search for a maker, a number or a tube size such as `BT-50`.
+
+**File > Open** also reads designs made in OpenRocket (`.ork`), with their parts, weights, launch site and motor. A message lists what SPARK3D can't take over:
+
+- Stages stay together in flight, and only one motor counts.
+- Pods and side boosters are left out. Fins made of tubes, streamers and rail buttons count with their weight only.
+- Fins with a free outline become trapezoids of the same area, and tilted fins become straight.
+- A motor that is not in the list of SPARK3D has to be chosen again.
+
+Simulation results are not read. Saving makes a SPARK3D document and leaves the design as it is.
 
 ### Body
 
@@ -1959,9 +1986,35 @@ Wires are saved in the assembly. They connect the devices that are placed in it 
 
 ## Aircraft tab {#aircraft}
 
-This tab is for drones and airplanes. You start from a ready design, change its weights, motor, propeller and battery, see how well it flies, and watch it fly in the 3D view.
+This tab is for drones and airplanes. You make one from your own dimensions or start from a ready design, change its weights, motor, propeller and battery, see how well it flies, and watch it fly in the 3D view.
 
 The results come from calculations, not from measurements. Check a real aircraft yourself before you build or fly it.
+
+#### New Drone {#newDroneButton icon=aircraft-new-drone}
+
+Makes a drone from your own dimensions, with motors that can lift it.
+
+1. Enter the number of motors, the distance from a motor to the one across, the propeller and the battery.
+2. **Load** is what the drone carries, such as a camera. **Thrust / weight** is how strong it is at full throttle: 2 to 3 for calm flight and filming, 5 or more for racing.
+3. Read the line below, which shows the weight, the time it hovers and the motor that fits. It changes with every number. **Kv** is how many turns per minute a motor makes for each volt.
+4. Click **OK**.
+
+SPARK3D works out the frame, the motors and all weights. These are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
+
+**Change the dimensions later:** click **New Drone** again while the drone is open. The panel then starts with its numbers. OK makes a new document, so changes to the 3D model and to the aircraft data are not in it.
+
+#### New Airplane {#newAirplaneButton icon=aircraft-new-airplane}
+
+Makes an airplane from your own dimensions, with a tail, motor and balance that fit.
+
+1. Enter the wing, the length and width of the body, the propeller and the battery. The wing depth is measured from its front edge to its rear edge.
+2. **NACA airfoil** is the cross section of the wing, as four digits: `2412` is good for most airplanes, `4412` for slow ones and gliders, and `0012` flies equally well upside down.
+3. Read the line below, which shows the weight, the usual speed and the motor that fits.
+4. Click **OK**.
+
+SPARK3D works out the size of the tail and fin, and puts the battery where the airplane is in balance. When the tail is too heavy for that, it adds a weight in the nose. The weights are estimates, as for a drone, and the dimensions are changed later in the same way.
+
+![A drone and the New Drone panel, with fields for the motors, size, propeller and battery. The line below them shows its weight and how long it hovers.](images/new-drone.png)
 
 #### Open Design {#openAircraftButton icon=aircraft-open}
 
@@ -2222,13 +2275,15 @@ This tab makes photorealistic pictures of the model. While it is open, the pictu
 | Select a body for its material | Click it. Click beside the model to select all bodies |
 | Take back a change | Press **Ctrl+Z** |
 
+On the tablet, tap **Render** at the top right. See [Make a photorealistic picture](#tablet-render).
+
 A quick start: choose a material for each body, choose a light under **Lighting**, then click **Save Picture**. The document keeps these settings.
 
 #### Materials {#renderMaterialsButton icon=render-materials}
 
 Gives bodies and faces the look of metal, plastic, paint, wood, stone, glass and more.
 
-1. Click a body in the picture, or none to change all bodies. For one face, switch on **Click selects single faces** first.
+1. Click a body in the picture, or none to change all bodies. For one face, switch on **Select single faces** first.
 2. Click a material in the list. **As in the model** goes back to the appearance that the body has in the other tabs.
 
 **Add Material Folder** makes a material from pictures of a real surface. Sites such as [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com/textures) offer them for free. Download one as JPG or PNG, unpack it into its own folder and choose that folder. **Picture width** sets how large the pattern is on the model.
@@ -2380,6 +2435,7 @@ Saves the document under a new name or in another folder.
 | OBJ | .obj | Meshes without units | Yes | Yes |
 | PLY | .ply | A mesh without units, often from a scanner | Yes | Yes |
 | glTF | .glb, .gltf | Meshes for the web and for presentations | Yes, unless compressed | .glb |
+| OpenRocket design | .ork | A model rocket, see [Rocket tab](#rockets) | Open only | No |
 | KiCad board | .kicad_pcb | A circuit board, see [Electronics](#electronics) | Yes, with KiCad installed | No |
 
 Colors, textures and materials are not imported from mesh files.
@@ -2454,7 +2510,27 @@ To place something exactly, keep the finger down and move it. The sheet shows th
 
 The tools are described in [Drawing tab](#drawings).
 
+### Make a photorealistic picture {#tablet-render}
+
+1. Tap **Render** at the top right. The picture is grainy at first and gets clearer by itself.
+2. Tap a body in the picture, then a material. Tap beside the model to change all bodies.
+3. Choose the light under **Lighting**, and what is around the model under **Background**.
+4. Tap **Picture**, choose the size and the quality, then tap **Save Picture**.
+5. Tap **Done** to go back to the model.
+
+Drag with one finger to turn the camera. Move and pinch with two fingers to pan and zoom. Tap the open panel's icon again to close the panel and see a larger picture.
+
+The settings are the same as in Desktop mode, and are described in [Render tab](#render). Android and iPad do not offer **Add Material Folder**.
+
 ### Menus and panels {#tablet-menus}
+
+#### Render {#tablet.render icon=render-picture}
+
+Shows a photorealistic picture of the model, with its materials, light, background and camera beside it.
+
+#### Close the picture {#tablet.render_done icon=finish-sketch}
+
+Goes back to the model. The document keeps the materials and settings of the picture.
 
 #### Drawing {#tablet.drawing icon=new-drawing}
 
