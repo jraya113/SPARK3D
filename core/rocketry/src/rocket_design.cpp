@@ -91,6 +91,73 @@ std::vector<FinPoint> EllipticalFin(double rootChord, double span) {
     return points;
 }
 
+std::string OutlineProblem(const std::vector<FinPoint>& outline) {
+    constexpr double kClose = 1.0e-6;
+    const std::size_t count = outline.size();
+    if (count < 3) {
+        return "The outline of the fins needs at least three corners";
+    }
+    if (count > kMostFinCorners) {
+        return "The outline of the fins can have up to " + std::to_string(kMostFinCorners) + " corners";
+    }
+    if (!std::ranges::all_of(outline, [](const FinPoint& p) { return std::isfinite(p.x) && std::isfinite(p.y); })) {
+        return "A corner of the fins has a value that can't be used";
+    }
+    if (std::abs(outline.front().y) > kClose || std::abs(outline.back().y) > kClose) {
+        return "The first and the last corner of the fins must lie on the tube";
+    }
+    if (outline.back().x - outline.front().x <= kClose) {
+        return "The last corner of the fins must lie behind the first one";
+    }
+    for (std::size_t i = 1; i + 1 < count; ++i) {
+        if (outline[i].y <= kClose) {
+            return "Corner " + std::to_string(i + 1) + " of the fins must lie outside the tube";
+        }
+    }
+    // Positive when c lies to the left of the line from a to b.
+    const auto side = [](const FinPoint& a, const FinPoint& b, const FinPoint& c) {
+        return (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    };
+    const auto isBetween = [](const FinPoint& a, const FinPoint& b, const FinPoint& p) {
+        return p.x >= std::min(a.x, b.x) && p.x <= std::max(a.x, b.x) && p.y >= std::min(a.y, b.y) && p.y <= std::max(a.y, b.y);
+    };
+    // The edges, with the root as the last one
+    for (std::size_t i = 0; i < count; ++i) {
+        const FinPoint& a = outline[i];
+        const FinPoint& b = outline[(i + 1) % count];
+        const FinPoint& next = outline[(i + 2) % count];
+        if (std::hypot(b.x - a.x, b.y - a.y) <= kClose) {
+            return "Two corners of the fins lie in the same place";
+        }
+        const double back = (b.x - a.x) * (next.x - b.x) + (b.y - a.y) * (next.y - b.y);
+        if (back < 0.0 && std::abs(side(a, b, next)) <= 1.0e-9 * -back) {
+            return "An edge of the fins runs back over the one before";
+        }
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const FinPoint& a = outline[i];
+        const FinPoint& b = outline[(i + 1) % count];
+        for (std::size_t k = i + 2; k < count; ++k) {
+            if (i == 0 && k + 1 == count) {
+                continue; // They share the first corner.
+            }
+            const FinPoint& c = outline[k];
+            const FinPoint& d = outline[(k + 1) % count];
+            const double c1 = side(a, b, c);
+            const double d1 = side(a, b, d);
+            const double a1 = side(c, d, a);
+            const double b1 = side(c, d, b);
+            const bool cross = (c1 > 0.0) != (d1 > 0.0) && (a1 > 0.0) != (b1 > 0.0) && c1 != d1 && a1 != b1;
+            const bool touch = (c1 == 0.0 && isBetween(a, b, c)) || (d1 == 0.0 && isBetween(a, b, d))
+                               || (a1 == 0.0 && isBetween(c, d, a)) || (b1 == 0.0 && isBetween(c, d, b));
+            if (cross || touch) {
+                return "The edges of the fins cross each other";
+            }
+        }
+    }
+    return {};
+}
+
 int RocketDesign::StageCount() const {
     int last = 0;
     for (const BodySection& s : body) {

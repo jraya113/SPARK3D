@@ -240,7 +240,7 @@ Made MakeRocketFin(const rocketry::FinSet& fins, double bodyRadius, double angle
     const auto at = [&](const rocketry::FinPoint& p) { return Vec2{kMm * p.y, -kMm * p.x}; };
     Outline outline(at(fins.outline.back()));
     outline.LineTo(at(fins.outline.front()));
-    if (fins.outline.size() > 12) { // A curved edge
+    if (fins.isSmooth) {
         std::vector<Vec2> points;
         const std::size_t step = std::max<std::size_t>(1, fins.outline.size() / 36);
         for (std::size_t i = 0; i + 1 < fins.outline.size(); i += step) {

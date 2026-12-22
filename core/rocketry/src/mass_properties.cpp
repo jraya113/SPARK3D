@@ -46,11 +46,11 @@ MassProperties FinSetMass(const RocketDesign& design, const FinSet& fins) {
     const double sheet = fins.count * fins.density * fins.thickness * ShapedShare(fins.crossSection);
     for (const FinStrip& strip : FinStrips(fins.outline, kSlices)) {
         MassProperties one;
-        one.mass = sheet * strip.chord * strip.height;
-        one.centerOfGravity = fins.position + strip.lead + strip.chord / 2.0;
+        one.mass = sheet * strip.solid * strip.height;
+        one.centerOfGravity = fins.position + strip.center;
         const double r = bodyRadius + strip.y;
         one.rollInertia = one.mass * r * r;
-        one.pitchInertia = one.mass * (strip.chord * strip.chord / 12.0 + r * r / 2.0);
+        one.pitchInertia = one.mass * (strip.spread + r * r / 2.0);
         total.Add(one);
     }
     return total;

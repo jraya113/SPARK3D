@@ -1503,7 +1503,7 @@ Every part has a material, which gives its weight. If you have weighed the real 
 
 - A stage without a motor stays with the stage next to it. Each stage has one motor, or one group of up to seven equal motors.
 - Pods and side boosters are left out. Fins made of tubes, streamers and rail buttons count with their weight only.
-- Fins with a free outline become trapezoids of the same area, and tilted fins become straight.
+- Tilted fins become straight.
 - A motor that is not in the list of SPARK3D has to be chosen again.
 
 Simulation results are not read. Saving makes a SPARK3D document and leaves the design as it is.
@@ -1532,7 +1532,9 @@ Changes the diameter between two tubes, or narrows the tail as a boattail.
 
 #### Fins {#rocketFinsButton rocket.fins icon=rocket-fins}
 
-Adds equal flat fins around a tube, with the outline of a trapezoid or an ellipse.
+Adds equal flat fins around a tube, with the outline of a trapezoid, an ellipse or a free shape.
+
+For your own shape, set **Outline** to **Free**. The table lists the corners from the front of the root around to its back: **Back** is the distance toward the tail, **Out** the distance from the tube. It starts with the trapezoid. **Add Corner** puts a new corner in the middle of the edge behind the selected one. The edges between the corners are straight, and they must not cross.
 
 The distance counts from the back of the tube. **Edges** counts for the drag and the weight, while the solid keeps square edges.
 

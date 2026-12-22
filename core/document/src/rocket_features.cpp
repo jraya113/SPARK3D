@@ -303,11 +303,12 @@ private:
     Added Fins(const FeatureNode& f, const Part& host) {
         const int kind = GetInt(f, param::kKind, 0);
         const int edge = GetInt(f, param::kEdge, 0);
-        if (kind < 0 || kind > static_cast<int>(FinOutline::Elliptical) || edge < 0 ||
+        if (kind < 0 || kind > static_cast<int>(FinOutline::Free) || edge < 0 ||
             edge > static_cast<int>(rocketry::FinCrossSection::Airfoil)) {
             return Added::Failure("Unknown kind of fin");
         }
-        const double root = Mm(f, param::kRootChord, 50.0);
+        const bool isFree = kind == static_cast<int>(FinOutline::Free);
+        double root = Mm(f, param::kRootChord, 50.0);
         const double tip = Mm(f, param::kTipChord, 30.0);
         const double sweep = Mm(f, param::kSweep, 25.0);
         const double span = Mm(f, param::kSpan, 35.0);
@@ -324,7 +325,22 @@ private:
         if (fins.count < 1 || fins.count > kMostFins) {
             return Added::Failure("A set can have 1 to " + std::to_string(kMostFins) + " fins");
         }
-        if (root <= 0.0 || span <= 0.0 || fins.thickness <= 0.0 || tip < 0.0) {
+        if (isFree) {
+            // u runs from the front of the root to the tail and v out from the tube.
+            for (const auto& corner : f.polygon) {
+                fins.outline.push_back({kMm * (corner.u - f.polygon.front().u), kMm * corner.v});
+            }
+            if (auto problem = rocketry::OutlineProblem(fins.outline); !problem.empty()) {
+                return Added::Failure(std::move(problem));
+            }
+            fins.outline.front().y = 0.0;
+            fins.outline.back().y = 0.0;
+            root = fins.RootChord();
+        } else {
+            fins.isSmooth = kind == static_cast<int>(FinOutline::Elliptical);
+            fins.outline = fins.isSmooth ? rocketry::EllipticalFin(root, span) : rocketry::TrapezoidalFin(root, tip, sweep, span);
+        }
+        if (root <= 0.0 || fins.Span() <= 0.0 || fins.thickness <= 0.0 || tip < 0.0) {
             return Added::Failure("The fins need a root, a height and a thickness");
         }
         if (offset < -1.0e-9 || offset + root > host.length + 1.0e-9) {
@@ -333,9 +349,6 @@ private:
         if (fins.thickness >= host.section.aftRadius) {
             return Added::Failure("The fins are too thick for this tube");
         }
-        fins.outline = kind == static_cast<int>(FinOutline::Elliptical)
-                           ? rocketry::EllipticalFin(root, span)
-                           : rocketry::TrapezoidalFin(root, tip, sweep, span);
         fins.position = host.start + host.length - offset - root;
         const auto density = DensityOf(f, param::kMaterial, rocketry::kBalsa);
         if (!density) {

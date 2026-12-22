@@ -778,15 +778,26 @@ private:
         Trapezoid t{n.Number("rootchord", 0.0), n.Number("tipchord", 0.0), n.Number("sweeplength", 0.0), n.Number("height", 0.0)};
         const bool elliptical = Is(n, "ellipticalfinset");
         const bool freeForm = Is(n, "freeformfinset");
-        if (freeForm) {
+        const bool keepsOutline = freeForm && rocketry::OutlineProblem(fins.outline).empty();
+        if (keepsOutline) {
+            for (const auto& p : fins.outline) {
+                f.polygon.push_back({kMm * p.x, kMm * p.y});
+            }
+            t.root = fins.RootChord();
+            t.span = fins.Span();
+        } else if (freeForm) {
             t = LikeOutline(fins.outline);
             fins.outline = rocketry::TrapezoidalFin(t.root, t.tip, t.sweep, t.span);
         }
-        v[param::kKind] = static_cast<double>(elliptical ? FinOutline::Elliptical : FinOutline::Trapezoid);
+        v[param::kKind] = static_cast<double>(elliptical     ? FinOutline::Elliptical
+                                                 : keepsOutline ? FinOutline::Free
+                                                                : FinOutline::Trapezoid);
         v[param::kCount] = fins.count;
-        v[param::kRootChord] = kMm * t.root;
-        v[param::kSpan] = kMm * t.span;
-        if (!elliptical) {
+        if (!keepsOutline) {
+            v[param::kRootChord] = kMm * t.root;
+            v[param::kSpan] = kMm * t.span;
+        }
+        if (!elliptical && !keepsOutline) {
             v[param::kTipChord] = kMm * t.tip;
             v[param::kSweep] = kMm * t.sweep;
         }
@@ -802,8 +813,8 @@ private:
             AddLoad(item);
             return;
         }
-        if (freeForm) {
-            Note(NameOf(n) + " has a free outline in the design. Here it is a trapezoid with the same root, height, area and center.");
+        if (freeForm && !keepsOutline) {
+            Note(NameOf(n) + " has an outline that can't be used here. It became a trapezoid with the same root, height, area and center.");
         }
         if (std::abs(offset - fitting) > 1.0e-4) {
             Note(NameOf(n) + " reaches past its tube in the design. Here it ends with the tube.");

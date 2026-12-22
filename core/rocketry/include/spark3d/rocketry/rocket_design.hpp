@@ -41,6 +41,8 @@ struct FinPoint {
     double y = 0.0;
 };
 
+inline constexpr std::size_t kMostFinCorners = 200;
+
 /// Equal flat fins spaced evenly around the body.
 struct FinSet {
     std::string name;
@@ -53,6 +55,7 @@ struct FinSet {
     /// The outline from the front of the root to its back. Both ends have y = 0.
     std::vector<FinPoint> outline;
     int stage = 0;
+    bool isSmooth = false; ///< The points lie on a curve. Otherwise they are corners with straight edges.
 
     [[nodiscard]] double RootChord() const;
     [[nodiscard]] double Span() const;
@@ -63,6 +66,9 @@ struct FinSet {
                                                    double sweepLength,
                                                    double span);
 [[nodiscard]] std::vector<FinPoint> EllipticalFin(double rootChord, double span);
+/// What keeps these corners from being the outline of a fin, or nothing. The outline starts and
+/// ends on the body and is above it everywhere else.
+[[nodiscard]] std::string OutlineProblem(const std::vector<FinPoint>& outline);
 
 /// A tube on the outside that guides the rocket along a launch rod.
 struct LaunchLug {

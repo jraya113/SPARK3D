@@ -10,6 +10,7 @@
 #include <QMessageBox>
 #include <QSlider>
 #include <QTabWidget>
+#include <QTableWidget>
 
 #ifdef SPARK3D_HAS_AIRCRAFT
 #include "flight_player.hpp"
@@ -118,6 +119,44 @@ TEST_F(DesktopRocketTest, NoseAndFinPanelsShowOnlyWhatCounts) {
         EXPECT_FALSE(sweep->isVisibleTo(&panel));
     });
     ExpectAdded(FeatureType::RocketFins, 3);
+}
+
+TEST_F(DesktopRocketTest, FreeFinsStartFromTheTrapezoidAndTakeCorners) {
+    ClickAndAccept("noseConeButton");
+    ClickAndAccept("bodyTubeButton");
+    ClickAndUse("rocketFinsButton", [&](QDialog& panel) {
+        auto* table = panel.findChild<QTableWidget*>("finCorners");
+        auto* add = panel.findChild<QPushButton*>("addCorner");
+        auto* remove = panel.findChild<QPushButton*>("removeCorner");
+        ASSERT_TRUE(table && add && remove);
+        EXPECT_FALSE(table->isVisibleTo(&panel));
+        for (const auto& [name, value] : {std::pair{"rootChord", 50.0}, {"tipChord", 30.0}, {"sweep", 20.0}, {"span", 40.0}}) {
+            panel.findChild<QDoubleSpinBox*>(QLatin1String(name))->setValue(value);
+        }
+        panel.findChild<QComboBox*>("type")->setCurrentIndex(2);
+        EXPECT_TRUE(table->isVisibleTo(&panel));
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>("span")->isVisibleTo(&panel));
+        ASSERT_EQ(table->rowCount(), 4);
+        EXPECT_FALSE(table->item(3, 1)->flags() & Qt::ItemIsEditable); // It stays on the tube.
+        table->setCurrentCell(1, 0);
+        add->click();
+        ASSERT_EQ(table->rowCount(), 5);
+        EXPECT_DOUBLE_EQ(table->item(2, 0)->data(Qt::EditRole).toDouble(), 35.0);
+        table->item(2, 1)->setData(Qt::EditRole, 45.0);
+        table->setCurrentCell(3, 0);
+        EXPECT_TRUE(remove->isEnabled());
+        remove->click();
+        EXPECT_EQ(table->rowCount(), 4);
+        table->setCurrentCell(0, 0);
+        EXPECT_FALSE(remove->isEnabled());
+        Accept(panel, {});
+    });
+    ExpectAdded(FeatureType::RocketFins, 3);
+    const auto corners = session.ListFeatures().back().polygon;
+    ASSERT_EQ(corners.size(), 4U);
+    EXPECT_DOUBLE_EQ(corners[2].u, 35.0);
+    EXPECT_DOUBLE_EQ(corners[2].v, 45.0);
+    EXPECT_DOUBLE_EQ(corners[3].u, 50.0);
 }
 
 TEST_F(DesktopRocketTest, MotorSizeAndDiameterFollowEachOther) {

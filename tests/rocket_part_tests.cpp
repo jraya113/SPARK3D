@@ -199,6 +199,40 @@ TEST_F(RocketPartTest, FinsStandAroundTheTubeAndDoNotCutIntoIt) {
     EXPECT_LT(common ? KernelAdapter::ComputeVolume(common.value).value : 0.0, 4.0); // 0.04 mm at the root
 }
 
+TEST_F(RocketPartTest, FreeFinsKeepTheirCorners) {
+    AddRocket();
+    auto f = *session.GetFeature(FeatureNamed("Fins"));
+    f.parameters[param::kKind] = static_cast<double>(document::FinOutline::Free);
+    // More corners than a plain fin has, with teeth in the back edge. The first one is not at 0.
+    f.polygon = {{5.0, 0.0}, {25.0, 40.0}, {45.0, 40.0}};
+    for (int tooth = 0; tooth < 6; ++tooth) {
+        f.polygon.push_back({50.0, 36.0 - 6.0 * tooth});
+        f.polygon.push_back({45.0, 33.0 - 6.0 * tooth});
+    }
+    f.polygon.push_back({55.0, 0.0});
+    const auto changed = session.UpdateFeature(f);
+    ASSERT_TRUE(changed.ok) << changed.error;
+    double area = 0.0;
+    for (std::size_t i = 0; i < f.polygon.size(); ++i) {
+        const auto& a = f.polygon[i];
+        const auto& b = f.polygon[(i + 1) % f.polygon.size()];
+        area += 0.5 * (b.u * a.v - a.u * b.v);
+    }
+    const auto fins = session.GetFeature(FeatureNamed("Fins"));
+    EXPECT_NEAR(session.GetBodyVolume(fins->outputBodyId).value, 2.0 * area, 1e-3);
+    EXPECT_NEAR(Bounds(fins->outputBodyId).max.z, -280.0, 1e-3); // The root is 50 mm long.
+    const auto design = document::RocketsOf(session.ListFeatures()).front().design;
+    rocketry::RocketDesign alone;
+    alone.fins = design.fins;
+    EXPECT_NEAR(1000.0 * rocketry::EmptyMass(alone).mass, 3.0 * 170e-6 * 2.0 * area, 0.002);
+    EXPECT_TRUE(design.Problems().empty());
+
+    f.polygon[1].v = -1.0;
+    const auto refused = session.UpdateFeature(f);
+    EXPECT_FALSE(refused.ok);
+    EXPECT_NE(refused.error.find("Corner 2"), std::string::npos) << refused.error;
+}
+
 TEST_F(RocketPartTest, EverythingBehindFollowsAChange) {
     AddRocket();
     auto f = *session.GetFeature(FeatureNamed("Nose"));
