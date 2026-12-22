@@ -69,6 +69,15 @@ jobs:
           path: ${{ steps.vcpkg.outputs.cache-dir }}
           key: ${{ steps.vcpkg.outputs.cache-key }}
 
+      # Without its plugins, Qt opens an error window and waits. The build needs them too, because
+      # it starts each test program to list its tests.
+      - name: Tell Qt where its plugins are
+        shell: bash
+        run: |
+          qt="$(cygpath -m "$PWD/$BUILD_DIR/vcpkg_installed/$TRIPLET/Qt6")"
+          echo "QT_PLUGIN_PATH=$qt/plugins" >> "$GITHUB_ENV"
+          echo "QML_IMPORT_PATH=$qt/qml" >> "$GITHUB_ENV"
+
       # Not with --preset, which would set the triplet back to the preset's own and build every
       # package again.
       - name: Build
@@ -80,8 +89,6 @@ jobs:
       - name: Test
         shell: bash
         run: |
-          export QT_PLUGIN_PATH="$(cygpath -m "$PWD/$BUILD_DIR/vcpkg_installed/$TRIPLET/Qt6/plugins")"
-          export QML_IMPORT_PATH="$(cygpath -m "$PWD/$BUILD_DIR/vcpkg_installed/$TRIPLET/Qt6/qml")"
           ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error
 
   linux:
