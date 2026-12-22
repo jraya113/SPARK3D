@@ -451,7 +451,9 @@ kernel::Result<bool> SheetMetalEngine::ExportFlatPatternDxf(
         return kernel::Result<bool>::Failure("ExportFlatPatternDxf: unable to open output file");
     }
 
-    ofs << "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n"
+    // $INSUNITS = 4 states that one drawing unit is one millimetre.
+    ofs << "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n"
+        << "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n"
         << "0\nLAYER\n2\nOUTLINE\n70\n0\n62\n7\n6\nCONTINUOUS\n"
         << "0\nLAYER\n2\nBEND_UP\n70\n0\n62\n1\n6\nDASHED\n"
         << "0\nLAYER\n2\nBEND_DOWN\n70\n0\n62\n5\n6\nDASHED\n"
