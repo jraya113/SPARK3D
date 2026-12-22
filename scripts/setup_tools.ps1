@@ -10,14 +10,15 @@
 .PARAMETER InstallDir
     Override installation directory (defaults to manifest installDir, i.e., toolchains/).
 .PARAMETER Tools
-    Subset of tools to process: all, qt6, calculix, oidn, openfoam, speech, mesa. "all" leaves out mesa,
-    a software OpenGL for running the tests on computers without a graphics card.
+    Subset of tools to process: all, qt6, calculix, oidn, openfoam, speech, mesa, nsis. "all" leaves out
+    mesa, a software OpenGL for running the tests on computers without a graphics card, and nsis,
+    which makes the Windows installer.
 #>
 [CmdletBinding()]
 param(
     [switch]$VerifyOnly,
     [string]$InstallDir = "",
-    [ValidateSet("all", "qt6", "calculix", "oidn", "openfoam", "speech", "mesa")]
+    [ValidateSet("all", "qt6", "calculix", "oidn", "openfoam", "speech", "mesa", "nsis")]
     [string[]]$Tools = @("all")
 )
 
@@ -185,6 +186,35 @@ if ($Selected -contains "mesa") {
         if ($LASTEXITCODE -ne 0) { throw "7z failed with exit code $LASTEXITCODE" }
         if (-not (Test-Path $mesaMarker)) { throw "Mesa has no $($plat.verifyFile)" }
         Write-Host "  [OK] Mesa $($mesa.version) ready in $mesaDir" -ForegroundColor Green
+    }
+}
+
+# --- NSIS (makes the Windows installer) ---
+if ($Selected -contains "nsis") {
+    $nsis = $Manifest.tools.nsis
+    $plat = $nsis.platforms."windows-x64"
+    $nsisDir = Join-Path $InstallDir $plat.expectedSubdir
+    $nsisMarker = Join-Path $nsisDir $plat.verifyFile
+    Write-Host "==> NSIS $($nsis.version)" -ForegroundColor Yellow
+
+    if (Test-Path $nsisMarker) {
+        Write-Host "  [OK] Found $nsisMarker" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] NSIS $($nsis.version) not found in $nsisDir" -ForegroundColor Red
+        $Failures++
+    } else {
+        Ensure-Dir $DownloadsDir
+        Ensure-Dir $nsisDir
+        $archivePath = Join-Path $DownloadsDir $plat.archiveName
+        if (-not (Test-Path $archivePath)) {
+            Write-Host "  [DOWNLOAD] $($plat.url)"
+            # SourceForge shows browsers a page instead of the file.
+            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing -UserAgent "curl/8"
+        }
+        Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        Expand-Archive -Path $archivePath -DestinationPath $nsisDir -Force
+        if (-not (Test-Path $nsisMarker)) { throw "The archive has no $($plat.verifyFile)" }
+        Write-Host "  [OK] NSIS $($nsis.version) ready in $nsisDir" -ForegroundColor Green
     }
 }
 

@@ -8,11 +8,19 @@ All lengths are in millimetres and all angles in degrees.
 
 ## Getting started
 
-### Start the program on Windows
+### Install and start the program
 
-1. Unpack the whole SPARK3D zip file into a folder. The program needs the files next to it.
-2. Open `SPARK3D.exe` in that folder.
-3. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the free [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for X64, then open SPARK3D again.
+**On Windows 10 or 11:**
+
+1. Open the file that ends in `-setup.exe`. If Windows shows "Windows protected your PC", choose **More info** and then **Run anyway**. This appears because the program is not signed.
+2. Follow the steps. If the free Visual C++ runtime from Microsoft is missing, choose **Yes** to download and install it.
+3. Start SPARK3D from the Start menu. A double-click on a `.spark3d` file opens it too.
+
+A newer version replaces the installed one, and your files and settings stay. To remove SPARK3D, open **Settings > Apps > Installed apps** in Windows.
+
+You can also use SPARK3D without installing it: unpack the whole zip file into a folder and open `SPARK3D.exe` there. If Windows says that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for X64.
+
+**On Ubuntu 24.04 or newer:** open the `.deb` file with the software center, then start SPARK3D from the menu. On other Linux systems, unpack the `.tar.gz` file and start `bin/SPARK3D`.
 
 SPARK3D opens with a sample block of 100 × 60 × 40 mm that you can practice on. It is not counted as unsaved work.
 

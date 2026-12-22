@@ -87,6 +87,12 @@ The physical properties in `core/materials/data/materials.csv` come from the ope
 
 Creative Commons allows using CC-BY-SA-4.0 material under GPL-3.0.
 
+## In the installer for Windows
+
+| Software | License | Source |
+| --- | --- | --- |
+| NSIS, which makes the installer and is part of it, but not of the application | Zlib, its LZMA compression CPL-1.0 with an exception for installers | https://nsis.sourceforge.io |
+
 ## Used only by the tests
 
 | Software | License | Source |
