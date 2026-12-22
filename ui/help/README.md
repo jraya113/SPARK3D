@@ -39,4 +39,4 @@ Nothing in it is typed in by hand:
 - **Version:** `project(SPARK3D VERSION ...)` in the top `CMakeLists.txt`.
 - **Date:** the newest commit, read by `about_data.cmake` when the build is configured. Without a Git history it is the day of the build.
 - **Open source software:** `THIRD_PARTY_NOTICES.md`. A test fails when a dependency in `vcpkg.json`, `tools-manifest.json` or `services/cloud/requirements.txt` is missing there.
-- **All packages:** what vcpkg built, from the `vcpkg.spdx.json` and `copyright` files that it installs. A build without vcpkg lists only libslvs here.
+- **All packages:** what vcpkg built, from the `vcpkg.spdx.json` and `copyright` files that it installs. Some recipes name no license, so `about_data.cmake` holds those, and a test fails when one is missing. A build without vcpkg lists only libslvs here.

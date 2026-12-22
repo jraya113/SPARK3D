@@ -352,6 +352,7 @@ TEST(AboutTest, EverySoftwareHasALicenseAndAWebsite) {
     EXPECT_GT(rows, 15);
     for (const auto& package : AboutData::Instance().packages) {
         EXPECT_FALSE(LicenseText(package.name).isEmpty()) << package.name.toStdString();
+        EXPECT_FALSE(package.license.isEmpty()) << "name the license of " << package.name.toStdString() << " in about_data.cmake";
     }
 #ifdef SPARK3D_USES_VCPKG
     EXPECT_GT(AboutData::Instance().packages.size(), 50) << "the packages of vcpkg were not found";

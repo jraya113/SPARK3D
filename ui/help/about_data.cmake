@@ -5,6 +5,43 @@
 #
 # writes <output folder>/about.qrc, which holds about.json, THIRD_PARTY_NOTICES.md, LICENSE and licenses/*.txt.
 
+# Licenses and websites that the vcpkg recipes leave out, from the license files and source headers
+# of the projects at the pinned versions. The help tests fail when a package without a license is not here.
+set(_qt "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only")
+set(SPARK3D_PACKAGE_FACTS
+    "cpp-base64|Zlib|"
+    "double-conversion|BSD-3-Clause|"
+    "gl2ps|LGPL-2.0-or-later OR GL2PS|"
+    "glew|BSD-3-Clause AND MIT|"
+    "libb2|CC0-1.0|"
+    "libgcrypt|LGPL-2.1-or-later|"
+    "libiconv|LGPL-2.1-or-later (library), GPL-3.0-or-later (iconv program)|"
+    "libmount|LGPL-2.1-or-later|"
+    "libsystemd|LGPL-2.1-or-later|"
+    "libtheora|BSD-3-Clause|"
+    "libxcrypt|LGPL-2.1-or-later|"
+    "netcdf-c|BSD-3-Clause AND BSL-1.0|"
+    "opengl|Part of Windows, under Microsoft's terms|https://developer.microsoft.com/windows/downloads/windows-sdk/"
+    "opengl-registry|Apache-2.0 AND MIT|"
+    "pulseaudio|LGPL-2.1-or-later (client library), GPL-2.0-or-later (server)|"
+    "qtbase|${_qt}|"
+    "qtdeclarative|${_qt}|"
+    "qtlanguageserver|${_qt}|"
+    "qtmultimedia|${_qt}|"
+    "qtshadertools|${_qt}|"
+    "qtsvg|${_qt}|"
+    "qttools|${_qt}, programs GPL-3.0-only WITH Qt-GPL-exception-1.0|"
+    "qtwebsockets|${_qt}|"
+    "seacas|BSD-3-Clause|"
+    "soxr|LGPL-2.1-or-later|"
+    "verdict|BSD-3-Clause|"
+    "vtk|BSD-3-Clause|"
+    "vtk-compile-tools|BSD-3-Clause|"
+    "libdxfrw||https://github.com/LibreCAD/libdxfrw"
+)
+# The recipe says GPL-2.0-only, but the README and the source files say "or any later version".
+set(SPARK3D_LICENSE_OF_libdxfrw "GPL-2.0-or-later")
+
 function(spark3d_about_data source share output)
     # The date of the newest commit, so that the same code always gives the same program.
     set(_date "")
@@ -51,6 +88,20 @@ function(spark3d_about_data source share output)
         endif()
         if(NOT _website MATCHES "^https?://")
             set(_website "")
+        endif()
+        foreach(_fact IN LISTS SPARK3D_PACKAGE_FACTS)
+            if(_fact MATCHES "^${_name}\\|([^|]*)\\|(.*)$")
+                if(NOT _license)
+                    set(_license "${CMAKE_MATCH_1}")
+                endif()
+                if(NOT _website)
+                    set(_website "${CMAKE_MATCH_2}")
+                endif()
+                break()
+            endif()
+        endforeach()
+        if(DEFINED SPARK3D_LICENSE_OF_${_name})
+            set(_license "${SPARK3D_LICENSE_OF_${_name}}")
         endif()
         if(_packages)
             string(APPEND _packages ",\n")
