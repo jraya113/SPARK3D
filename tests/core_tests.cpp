@@ -13,7 +13,9 @@
 #include <cmath>
 #include <functional>
 #include <numbers>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -324,6 +326,189 @@ TEST(DocumentTest, InvalidFilletRadiusAutoRollsBackWithClearError) {
     EXPECT_FALSE(goodFillet.rolledBack);
     EXPECT_TRUE(session.ValidateBody("body_1").isValid);
     EXPECT_LT(session.GetBodyVolume("body_1").value, volumeBefore);
+}
+
+TEST(KernelTest, OperationsLeaveTheirInputsUnchanged) {
+    // The document shares shapes between its undo steps, so no operation may alter its input.
+    const auto plate = KernelAdapter::MakeBox(40.0, 40.0, 10.0);
+    const auto tool = KernelAdapter::MakeCylinder(5.0, 30.0, {{20.0, 20.0, -10.0}, {0.0, 0.0, 1.0}});
+    const auto part = KernelAdapter::Boolean(plate.value, tool.value, BooleanOp::Cut);
+    ASSERT_TRUE(part.ok) << part.error;
+    const auto& shape = part.value;
+    int top = -1;
+    int hole = -1;
+    for (const auto& f : KernelAdapter::EnumerateFaces(shape)) {
+        if (f.surfaceType == FaceSurfaceType::Cylinder) {
+            hole = f.index;
+        } else if (f.normal.z > 0.9) {
+            top = f.index;
+        }
+    }
+    spark3d::kernel::HoleSpec spec;
+    spec.axis = {{8.0, 8.0, 10.0}, {0.0, 0.0, -1.0}};
+    spark3d::kernel::RibSpec rib;
+    rib.start = {2.0, 5.0, 10.0};
+    rib.end = {38.0, 5.0, 10.0};
+    spark3d::kernel::DraftSpec draft;
+    for (const auto& f : KernelAdapter::EnumerateFaces(shape)) {
+        if (f.normal.x > 0.9 && f.surfaceType == FaceSurfaceType::Plane) {
+            draft.faceIndices = {f.index};
+        }
+    }
+    const std::vector<std::pair<const char*, std::function<bool()>>> operations = {
+        {"cut", [&] { return KernelAdapter::Boolean(shape, tool.value, BooleanOp::Cut).ok; }},
+        {"fuse", [&] { return KernelAdapter::Boolean(shape, tool.value, BooleanOp::Fuse).ok; }},
+        {"fillet", [&] { return KernelAdapter::FilletEdges(shape, {0}, 1.0).ok; }},
+        {"chamfer", [&] { return KernelAdapter::ChamferEdges(shape, {0}, 1.0).ok; }},
+        {"push", [&] { return KernelAdapter::PushPullFace(shape, top, 2.0).ok; }},
+        {"pull", [&] { return KernelAdapter::PushPullFace(shape, top, -2.0).ok; }},
+        {"offset", [&] { return KernelAdapter::OffsetFace(shape, hole, 1.0).ok; }},
+        {"shell", [&] { return KernelAdapter::MakeShell(shape, {top}, -1.0).ok; }},
+        {"rib", [&] { return KernelAdapter::MakeRib(shape, rib).ok; }},
+        {"draft", [&] { return KernelAdapter::ApplyDraft(shape, draft).ok; }},
+        {"hole", [&] { return KernelAdapter::MakeHole(shape, spec).ok; }},
+        {"defeature", [&] { return KernelAdapter::DeleteFaceAndHeal(shape, {hole}).ok; }},
+    };
+    for (const auto& [name, run] : operations) {
+        const std::string before = KernelAdapter::SerializeBrep(shape).value;
+        const std::string toolBefore = KernelAdapter::SerializeBrep(tool.value).value;
+        EXPECT_TRUE(run()) << name;
+        // Compared as booleans, because printing two whole B-Rep files helps nobody.
+        EXPECT_TRUE(KernelAdapter::SerializeBrep(shape).value == before) << name;
+        EXPECT_TRUE(KernelAdapter::SerializeBrep(tool.value).value == toolBefore) << name;
+    }
+}
+
+FeatureNode MakeBoxFeature(double dx, double dy, double dz) {
+    FeatureNode box;
+    box.id = "box1";
+    box.type = FeatureType::Box;
+    box.outputBodyId = "body_1";
+    box.parameters = {{"dx", dx}, {"dy", dy}, {"dz", dz}};
+    return box;
+}
+
+TEST(DocumentTest, UndoAndRedoRestoreGlobalParametersAndBindings) {
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(MakeBoxFeature(10.0, 10.0, 10.0)).ok);
+    ASSERT_TRUE(session.SetGlobalParameter("W", "10").ok);
+    ASSERT_TRUE(session.BindFeatureParameter("box1", "dx", "W").ok);
+    ASSERT_TRUE(session.SetGlobalParameter("W", "50").ok);
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, 5000.0, kVolTol);
+
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(session.GetGlobalParameterValue("W").value(), 10.0, kLenTol);
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, 1000.0, kVolTol);
+
+    // An unrelated edit must rebuild from the restored value.
+    ASSERT_TRUE(session.SetGlobalParameter("Other", "1").ok);
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, 1000.0, kVolTol);
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_TRUE(session.Redo().ok);
+    EXPECT_TRUE(session.GetGlobalParameterValue("Other").has_value());
+
+    // Undo back past the binding: W no longer drives the box.
+    ASSERT_TRUE(session.Undo().ok); // Other
+    ASSERT_TRUE(session.Undo().ok); // binding
+    ASSERT_TRUE(session.SetGlobalParameter("W", "70").ok);
+    EXPECT_NEAR(session.GetBodyVolume("body_1").value, 1000.0, kVolTol);
+}
+
+TEST(DocumentTest, GlobalParameterEditCanBeUndoneOnItsOwn) {
+    DocumentSession session;
+    ASSERT_TRUE(session.SetGlobalParameter("W", "10").ok);
+    ASSERT_TRUE(session.SetGlobalParameter("W", "20").ok);
+    ASSERT_TRUE(session.CanUndo());
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(session.GetGlobalParameterValue("W").value(), 10.0, kLenTol);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_FALSE(session.GetGlobalParameterValue("W").has_value());
+    EXPECT_FALSE(session.CanUndo());
+    ASSERT_TRUE(session.Redo().ok);
+    ASSERT_TRUE(session.Redo().ok);
+    EXPECT_NEAR(session.GetGlobalParameterValue("W").value(), 20.0, kLenTol);
+}
+
+TEST(DocumentTest, RejectedExpressionLeavesParametersUsable) {
+    DocumentSession session;
+    ASSERT_TRUE(session.SetGlobalParameter("A", "5").ok);
+    ASSERT_TRUE(session.SetGlobalParameter("B", "A + 1").ok);
+
+    for (const char* bad : {"3 +* 2", "Missing * 2", "1 / 0", "A := 9", "while (true) { 1; }"}) {
+        const auto res = session.SetGlobalParameter("B", bad);
+        EXPECT_FALSE(res.ok) << bad;
+        EXPECT_FALSE(res.error.empty()) << bad;
+        EXPECT_NEAR(session.GetGlobalParameterValue("A").value(), 5.0, kLenTol) << bad;
+        EXPECT_NEAR(session.GetGlobalParameterValue("B").value(), 6.0, kLenTol) << bad;
+    }
+    EXPECT_FALSE(session.SetGlobalParameter("C", "3 +* 2").ok);
+    EXPECT_EQ(session.ListGlobalParameters().size(), 2U);
+
+    ASSERT_TRUE(session.SetGlobalParameter("A", "6").ok);
+    EXPECT_NEAR(session.GetGlobalParameterValue("B").value(), 7.0, kLenTol);
+}
+
+TEST(DocumentTest, CircularParametersAreRejected) {
+    DocumentSession session;
+    ASSERT_TRUE(session.SetGlobalParameter("A", "1").ok);
+    EXPECT_FALSE(session.SetGlobalParameter("A", "A + 1").ok);
+    ASSERT_TRUE(session.SetGlobalParameter("B", "A + 1").ok);
+    ASSERT_TRUE(session.SetGlobalParameter("C", "B + 1").ok);
+    const auto res = session.SetGlobalParameter("A", "C + 1");
+    EXPECT_FALSE(res.ok);
+    EXPECT_NE(res.error.find("Circular reference"), std::string::npos) << res.error;
+    EXPECT_NEAR(session.GetGlobalParameterValue("C").value(), 3.0, kLenTol);
+}
+
+TEST(DocumentTest, ParametersEvaluateInDependencyOrder) {
+    DocumentSession session;
+    // Alphabetical order is the reverse of dependency order here.
+    ASSERT_TRUE(session.SetGlobalParameter("Z", "2").ok);
+    ASSERT_TRUE(session.SetGlobalParameter("M", "z * pi").ok);
+    ASSERT_TRUE(session.SetGlobalParameter("A", "if (M > 5, M, 0)").ok);
+    ASSERT_TRUE(session.SetGlobalParameter("Z", "3").ok);
+    EXPECT_NEAR(session.GetGlobalParameterValue("A").value(), 3.0 * std::numbers::pi, 1.0e-9);
+
+    EXPECT_FALSE(session.SetGlobalParameter("a", "1").ok); // clashes with A
+    EXPECT_FALSE(session.SetGlobalParameter("pi", "3").ok);
+    EXPECT_FALSE(session.SetGlobalParameter("two words", "3").ok);
+}
+
+TEST(DocumentTest, DocumentStaysUsableAfterCommandThrows) {
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(MakeBoxFeature(10.0, 10.0, 10.0)).ok);
+    const int undoBefore = session.OcafUndoCount();
+    const auto thrown = session.ExecuteTransaction("Boom", []() -> CommandResult {
+        throw std::runtime_error("boom");
+    });
+    EXPECT_FALSE(thrown.ok);
+    EXPECT_TRUE(thrown.rolledBack);
+    EXPECT_EQ(session.OcafUndoCount(), undoBefore);
+
+    // A nested command is refused, and must not end the outer transaction's lock early.
+    const auto nested = session.ExecuteTransaction("Outer", [&]() -> CommandResult {
+        EXPECT_FALSE(session.Rebuild().ok);
+        EXPECT_FALSE(session.Rebuild().ok);
+        return CommandResult::Success("Outer");
+    });
+    EXPECT_TRUE(nested.ok) << nested.error;
+    EXPECT_TRUE(session.SetParameter("box1", "dx", 20.0).ok);
+}
+
+TEST(DocumentTest, UndoStepsShareUnchangedShapes) {
+    DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(MakeBoxFeature(10.0, 10.0, 10.0)).ok);
+    const auto original = session.GetBodyShape("body_1").value.Impl();
+
+    FeatureNode other = MakeBoxFeature(5.0, 5.0, 5.0);
+    other.id = "box2";
+    other.outputBodyId = "body_2";
+    ASSERT_TRUE(session.AddFeature(other).ok);
+    EXPECT_EQ(session.GetBodyShape("body_1").value.Impl(), original);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.GetBodyShape("body_1").value.Impl(), original);
+    ASSERT_TRUE(session.Redo().ok);
+    EXPECT_EQ(session.GetBodyShape("body_1").value.Impl(), original);
 }
 
 // =============================================================================

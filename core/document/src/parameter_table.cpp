@@ -2,9 +2,123 @@
 
 #include <exprtk.hpp>
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <utility>
 
 namespace spark3d::document {
+
+namespace {
+
+using SymbolTable = exprtk::symbol_table<double>;
+using Expression = exprtk::expression<double>;
+using Parser = exprtk::parser<double>;
+
+std::string ToLower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return text;
+}
+
+/// Parameters are plain formulas: no assignments and no loops that could hang the app.
+Parser MakeParser() {
+    Parser::settings_store settings;
+    settings.disable_all_assignment_ops();
+    settings.disable_control_structure(Parser::settings_store::e_ctrl_for_loop);
+    settings.disable_control_structure(Parser::settings_store::e_ctrl_while_loop);
+    settings.disable_control_structure(Parser::settings_store::e_ctrl_repeat_loop);
+    return Parser(settings);
+}
+
+/// Evaluates parameters depth first, so each one runs after everything it refers to.
+class Evaluator {
+public:
+    explicit Evaluator(std::map<std::string, GlobalParameter>& params) : params_(params) {
+        symbols_.add_constants();
+        for (auto& [name, param] : params_) {
+            param.valid = false;
+            param.error.clear();
+            const std::string key = ToLower(name);
+            if (!keyToName_.emplace(key, name).second) {
+                param.error = "Name differs from '" + keyToName_[key] + "' only in upper and lower case";
+            } else if (!symbols_.add_variable(name, values_[key])) {
+                param.error = "Not a valid parameter name, or a reserved word";
+                keyToName_.erase(key);
+            }
+        }
+    }
+
+    bool Evaluate(const std::string& name) {
+        GlobalParameter& param = params_.at(name);
+        if (param.valid) {
+            return true;
+        }
+        if (!param.error.empty()) {
+            return false;
+        }
+        const auto onPath = std::find(path_.begin(), path_.end(), name);
+        if (onPath != path_.end()) {
+            std::string cycle;
+            for (auto it = onPath; it != path_.end(); ++it) {
+                cycle += *it + " -> ";
+            }
+            param.error = "Circular reference: " + cycle + name;
+            return false;
+        }
+
+        path_.push_back(name);
+        param.valid = EvaluateExpression(param);
+        path_.pop_back();
+        return param.valid;
+    }
+
+private:
+    bool EvaluateExpression(GlobalParameter& param) {
+        Expression expression;
+        expression.register_symbol_table(symbols_);
+        Parser parser = MakeParser();
+        parser.dec().collect_variables() = true;
+        if (!parser.compile(param.expression, expression)) {
+            param.error = parser.error();
+            return false;
+        }
+
+        std::vector<Parser::dependent_entity_collector::symbol_t> used;
+        parser.dec().symbols(used);
+        for (const auto& symbol : used) {
+            const auto it = keyToName_.find(ToLower(symbol.first));
+            if (it == keyToName_.end()) {
+                continue; // a built-in constant such as pi
+            }
+            if (!Evaluate(it->second)) {
+                if (param.error.empty()) {
+                    param.error = "Depends on '" + it->second + "', which is not valid: " +
+                                  params_.at(it->second).error;
+                }
+                return false;
+            }
+        }
+
+        const double value = expression.value();
+        if (!std::isfinite(value)) {
+            param.error = "Expression evaluated to non-finite value";
+            return false;
+        }
+        param.value = value;
+        values_[ToLower(param.name)] = value;
+        return true;
+    }
+
+    std::map<std::string, GlobalParameter>& params_;
+    std::map<std::string, std::string> keyToName_;
+    std::map<std::string, double> values_; // node-based: the symbol table refers to its values
+    SymbolTable symbols_;
+    std::vector<std::string> path_;
+};
+
+} // namespace
 
 bool ParameterTable::SetExpression(
     std::string_view name,
@@ -18,10 +132,15 @@ bool ParameterTable::SetExpression(
         if (errorOut) *errorOut = "Parameter expression must not be empty";
         return false;
     }
-    auto& entry = params_[std::string(name)];
+    ParameterTable updated = *this;
+    auto& entry = updated.params_[std::string(name)];
     entry.name = std::string(name);
     entry.expression = std::string(expression);
-    return EvaluateAll(errorOut);
+    if (!updated.EvaluateAll(errorOut)) {
+        return false;
+    }
+    *this = std::move(updated);
+    return true;
 }
 
 bool ParameterTable::Remove(std::string_view name) {
@@ -29,76 +148,17 @@ bool ParameterTable::Remove(std::string_view name) {
 }
 
 bool ParameterTable::EvaluateAll(std::string* errorOut) {
-    if (params_.empty()) {
-        return true;
-    }
-
-    using symbol_table_t = exprtk::symbol_table<double>;
-    using expression_t = exprtk::expression<double>;
-    using parser_t = exprtk::parser<double>;
-
-    // Working copy of scalar values for iterative dependency convergence
-    std::map<std::string, double> values;
-    for (const auto& [k, p] : params_) {
-        values[k] = p.value;
-    }
-
-    const int maxPasses = static_cast<int>(params_.size()) + 2;
-    bool allOk = true;
+    Evaluator evaluator(params_);
     std::string firstError;
-
-    for (int pass = 0; pass < maxPasses; ++pass) {
-        bool changed = false;
-        allOk = true;
-        firstError.clear();
-
-        symbol_table_t sym;
-        sym.add_constants();
-        for (auto& [k, v] : values) {
-            sym.add_variable(k, v);
-        }
-
-        for (auto& [k, p] : params_) {
-            expression_t expr;
-            expr.register_symbol_table(sym);
-            parser_t parser;
-            if (!parser.compile(p.expression, expr)) {
-                p.valid = false;
-                p.error = parser.error();
-                allOk = false;
-                if (firstError.empty()) {
-                    firstError = p.name + ": " + p.error;
-                }
-                continue;
-            }
-            const double val = expr.value();
-            if (!std::isfinite(val)) {
-                p.valid = false;
-                p.error = "Expression evaluated to non-finite value";
-                allOk = false;
-                if (firstError.empty()) {
-                    firstError = p.name + ": " + p.error;
-                }
-                continue;
-            }
-            if (std::abs(val - values[k]) > 1.0e-12) {
-                values[k] = val;
-                changed = true;
-            }
-            p.value = val;
-            p.valid = true;
-            p.error.clear();
-        }
-
-        if (!changed && allOk) {
-            break;
+    for (const auto& [name, param] : params_) {
+        if (!evaluator.Evaluate(name) && firstError.empty()) {
+            firstError = name + ": " + param.error;
         }
     }
-
-    if (!allOk && errorOut) {
+    if (!firstError.empty() && errorOut) {
         *errorOut = firstError;
     }
-    return allOk;
+    return firstError.empty();
 }
 
 std::optional<double> ParameterTable::GetValue(std::string_view name) const {
