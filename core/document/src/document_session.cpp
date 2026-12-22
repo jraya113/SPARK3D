@@ -74,6 +74,7 @@ struct DocumentSnapshot {
     std::vector<BodyRecord> bodies;
     std::vector<BoundaryGroupBinding> boundaryGroups;
     ParameterTable globalParams;
+    ConfigurationTable configurations;
     int nextFeatureNum = 1;
     int nextBodyNum = 1;
     std::uint64_t contentId = 0;
@@ -1146,6 +1147,187 @@ struct DocumentSession::Impl : DocumentSnapshot {
     }
 
     /// Computes every formula again after the parameters changed, and rebuilds if that matters.
+    /// Writes what the model is now into the row of the active configuration, and drops the columns
+    /// whose parameter or feature is gone.
+    void KeepConfiguration() {
+        std::erase_if(configurations.parameters, [&](const std::string& name) {
+            const bool gone = !globalParams.GetExpression(name);
+            for (auto& row : configurations.rows) {
+                if (gone) {
+                    row.parameters.erase(name);
+                }
+            }
+            return gone;
+        });
+        std::erase_if(configurations.features, [&](const std::string& id) {
+            const bool gone = !FindFeature(id);
+            for (auto& row : configurations.rows) {
+                if (gone) {
+                    row.suppressed.erase(id);
+                }
+            }
+            return gone;
+        });
+        if (auto* row = configurations.Find(configurations.active)) {
+            for (const auto& name : configurations.parameters) {
+                row->parameters[name] = *globalParams.GetExpression(name);
+            }
+            for (const auto& id : configurations.features) {
+                row->suppressed[id] = FindFeature(id)->suppressed;
+            }
+        }
+    }
+
+    void RenameInConfigurations(std::string_view name, std::string_view newName) {
+        std::replace(configurations.parameters.begin(), configurations.parameters.end(), std::string(name),
+                     std::string(newName));
+        for (auto& row : configurations.rows) {
+            if (auto cell = row.parameters.extract(std::string(name))) {
+                cell.key() = std::string(newName);
+                row.parameters.insert(std::move(cell));
+            }
+            for (auto& [parameter, formula] : row.parameters) {
+                formula = RenameInFormula(formula, name, newName);
+            }
+        }
+    }
+
+    /// Fills in the cells that are missing. Returns why the table cannot be used, or nothing.
+    [[nodiscard]] std::string Complete(ConfigurationTable& table) const {
+        if (table.rows.empty()) {
+            table = {};
+            return {};
+        }
+        if (auto error = CheckConfigurationNames(table); !error.empty()) {
+            return error;
+        }
+        std::set<std::string> columns;
+        for (const auto& name : table.parameters) {
+            if (!globalParams.GetExpression(name)) {
+                return "There is no parameter '" + name + "'";
+            }
+            if (!columns.insert(name).second) {
+                return "The table has two columns for " + name;
+            }
+        }
+        for (const auto& id : table.features) {
+            const auto* feature = FindFeature(id);
+            if (!feature) {
+                return "Feature not found: '" + id + "'";
+            }
+            if (!columns.insert("/" + id).second) {
+                return "The table has two columns for " + NameOf(*feature);
+            }
+        }
+        if (!table.Find(table.active)) {
+            table.active = table.rows.front().name;
+        }
+        for (auto& row : table.rows) {
+            Configuration full;
+            full.name = row.name;
+            std::vector<ParameterInput> values;
+            for (const auto& name : table.parameters) {
+                const auto cell = row.parameters.find(name);
+                const bool given = cell != row.parameters.end() && !cell->second.empty();
+                full.parameters[name] = given ? cell->second : *globalParams.GetExpression(name);
+                values.push_back({name, full.parameters[name]});
+            }
+            for (const auto& id : table.features) {
+                const auto cell = row.suppressed.find(id);
+                full.suppressed[id] = cell == row.suppressed.end() ? FindFeature(id)->suppressed : cell->second;
+            }
+            // Finds a formula that cannot work now, and not only when the configuration is used.
+            ParameterTable trial = globalParams;
+            std::string error;
+            if (!values.empty() && !trial.SetExpressions(values, &error)) {
+                return row.name + ": " + error;
+            }
+            row = std::move(full);
+        }
+        return {};
+    }
+
+    /// True when `f` is made with, or attached to, something that `maker` made.
+    static bool Uses(const FeatureNode& f, const FeatureNode& maker) {
+        const std::string part = "/" + maker.id + "/";
+        const auto isHis = [&](const std::string& id) { return id == maker.id || id.find(part) != std::string::npos; };
+        const auto anyIsHis = [&](const auto& ids) { return std::any_of(ids.begin(), ids.end(), isHis); };
+        // The body is gone only without the feature that made it.
+        const auto isHisBody = [&](const std::string& id) {
+            return !id.empty() && id == maker.outputBodyId && id != maker.targetBodyId;
+        };
+        return isHis(f.referenceFeatureId) || isHis(f.toolFaceId) || isHis(f.targetFaceId) ||
+               anyIsHis(f.referenceFeatureIds) || anyIsHis(f.targetEdgeIds) || anyIsHis(f.targetFaceIds) ||
+               isHisBody(f.targetBodyId) || isHisBody(f.toolBodyId) ||
+               std::any_of(f.toolBodyIds.begin(), f.toolBodyIds.end(), isHisBody);
+    }
+
+    /// Changes the model to the active configuration.
+    CommandResult ApplyConfiguration() {
+        const auto* row = configurations.Find(configurations.active);
+        if (!row) {
+            return CommandResult::Success("Configuration");
+        }
+        const auto failed = [&](const std::string& error) {
+            return CommandResult::Failure("Configuration", "The configuration " + row->name + " does not work: " + error);
+        };
+        std::vector<ParameterInput> values;
+        for (const auto& name : configurations.parameters) {
+            values.push_back({name, row->parameters.at(name)});
+        }
+        std::string error;
+        if (!values.empty() && !globalParams.SetExpressions(values, &error)) {
+            return failed(error);
+        }
+        bool changed = false;
+        for (auto& f : features) {
+            if (error = ApplyFormulas(f, &changed); !error.empty()) {
+                return failed(error);
+            }
+        }
+        for (const auto& id : configurations.features) {
+            const bool suppress = row->suppressed.at(id);
+            FeatureNode& f = *FindFeature(id);
+            if (f.suppressed == suppress) {
+                continue;
+            }
+            changed = true;
+            f.suppressed = suppress;
+            f.suppressedWith.clear();
+            for (auto& other : features) {
+                if (!suppress && other.suppressedWith == id && !row->suppressed.contains(other.id)) {
+                    other.suppressed = false;
+                    other.suppressedWith.clear();
+                }
+            }
+        }
+        if (!changed) {
+            return CommandResult::Success("Configuration");
+        }
+        auto result = RebuildAllBodies(LaterFailures::Keep);
+        // Whatever needs a suppressed feature goes along with it. Other failures are real.
+        std::vector<std::string> real;
+        for (const auto& id : result.failedFeatureIds) {
+            FeatureNode& f = *FindFeature(id);
+            const auto maker = std::find_if(features.begin(), features.end(),
+                                            [&](const FeatureNode& other) { return other.suppressed && Uses(f, other); });
+            if (maker == features.end()) {
+                real.push_back(id);
+                continue;
+            }
+            f.error.clear();
+            f.suppressed = true;
+            f.suppressedWith = maker->suppressedWith.empty() ? maker->id : maker->suppressedWith;
+        }
+        if (!real.empty()) {
+            auto failure = Failed(real);
+            failure.error = failed(failure.error).error;
+            return failure;
+        }
+        result.failedFeatureIds.clear();
+        return result;
+    }
+
     CommandResult ParametersChanged() {
         bool changed = false;
         for (auto& f : features) {
@@ -1225,6 +1407,8 @@ CommandResult DocumentSession::ExecuteTransaction(
             failure.failedFeatureIds = std::move(res.failedFeatureIds);
             return failure;
         }
+
+        impl_->KeepConfiguration();
 
         // 3. VALIDATE via BRepCheck_Analyzer::IsValid() on all bodies
         std::string validationError;
@@ -1714,10 +1898,36 @@ CommandResult DocumentSession::RenameGlobalParameter(std::string_view name, std:
             return CommandResult::Failure("RenameGlobalParameter", error);
         }
         impl_->globalParams = std::move(renamed);
+        impl_->RenameInConfigurations(name, newName);
         impl_->ForEachFormula([&](const FeatureNode&, std::string& formula) {
             formula = RenameInFormula(formula, name, newName);
         });
         return impl_->ParametersChanged();
+    });
+}
+
+ConfigurationTable DocumentSession::Configurations() const {
+    return impl_->configurations;
+}
+
+CommandResult DocumentSession::SetConfigurations(ConfigurationTable table) {
+    return ExecuteTransaction("SetConfigurations", [&]() -> CommandResult {
+        if (auto error = impl_->Complete(table); !error.empty()) {
+            return CommandResult::Failure("SetConfigurations", std::move(error));
+        }
+        impl_->configurations = std::move(table);
+        return impl_->ApplyConfiguration();
+    });
+}
+
+CommandResult DocumentSession::ActivateConfiguration(std::string_view name) {
+    return ExecuteTransaction("ActivateConfiguration:" + std::string(name), [&]() -> CommandResult {
+        const auto* row = impl_->configurations.Find(name);
+        if (!row) {
+            return CommandResult::Failure("ActivateConfiguration", "There is no configuration '" + std::string(name) + "'");
+        }
+        impl_->configurations.active = row->name;
+        return impl_->ApplyConfiguration();
     });
 }
 
@@ -1796,6 +2006,7 @@ DocumentState DocumentSession::ExportState() const {
         state.parameterExpressions[p.name] = p.expression;
     }
     state.boundaryGroups = whole.boundaryGroups;
+    state.configurations = whole.configurations;
     state.nextFeatureNum = whole.nextFeatureNum;
     state.nextBodyNum = whole.nextBodyNum;
     for (const auto& b : whole.bodies) {
@@ -1834,6 +2045,10 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
             }
         }
         loaded->boundaryGroups = state.boundaryGroups;
+        loaded->configurations = state.configurations;
+        if (auto problem = CheckConfigurationNames(loaded->configurations); !problem.empty()) {
+            return CommandResult::Failure(name, std::move(problem), false);
+        }
         loaded->nextFeatureNum = state.nextFeatureNum;
         loaded->nextBodyNum = state.nextBodyNum;
         result = loaded->RebuildAllBodies();
@@ -1844,6 +2059,7 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
         if (!result.ok) {
             return CommandResult::Failure(name, result.error, false);
         }
+        loaded->KeepConfiguration();
         loaded->doc->OpenCommand();
         loaded->SyncToOcaf();
         loaded->doc->CommitCommand();
@@ -1856,6 +2072,14 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
     impl_ = std::move(loaded);
     result.commandName = name;
     return result;
+}
+
+std::unique_ptr<ICommandSession> DocumentSession::Copy() const {
+    auto copy = std::make_unique<DocumentSession>();
+    copy->impl_->Restore(impl_->unedited ? *impl_->unedited : impl_->Capture());
+    copy->impl_->solveSketch = impl_->solveSketch;
+    copy->impl_->lastContentId = impl_->lastContentId;
+    return copy;
 }
 
 void DocumentSession::Reset() {

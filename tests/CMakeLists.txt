@@ -6,6 +6,7 @@ add_executable(spark3d_core_tests
     sketch_solids_tests.cpp
     body_features_tests.cpp
     measure_tests.cpp
+    configuration_tests.cpp
     parameter_sheet_tests.cpp
 )
 
@@ -349,6 +350,7 @@ if(TARGET spark3d::ui_desktop)
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
         desktop_drawing_tests.cpp
+        desktop_configuration_tests.cpp
         desktop_feature_tests.cpp
         desktop_interface_tests.cpp
         desktop_workspace_tests.cpp

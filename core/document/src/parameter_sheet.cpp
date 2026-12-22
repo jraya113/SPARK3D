@@ -22,6 +22,7 @@ namespace {
 
 constexpr std::size_t kMostParameters = 2000;
 constexpr std::uintmax_t kLargestFile = 20'000'000;
+constexpr const char* kSheetName = "Parameters";
 
 bool IsDigit(char c) {
     return std::isdigit(static_cast<unsigned char>(c)) != 0;
@@ -29,17 +30,6 @@ bool IsDigit(char c) {
 
 bool IsLetter(char c) {
     return std::isalpha(static_cast<unsigned char>(c)) != 0;
-}
-
-std::string_view Trimmed(std::string_view text) {
-    constexpr std::string_view kSpaces = " \t\r\n";
-    const auto first = text.find_first_not_of(kSpaces);
-    return first == std::string_view::npos ? std::string_view()
-                                           : text.substr(first, text.find_last_not_of(kSpaces) - first + 1);
-}
-
-std::string_view CellAt(const std::vector<std::string>& row, std::size_t column) {
-    return column < row.size() ? Trimmed(row[column]) : std::string_view();
 }
 
 struct Unit {
@@ -116,44 +106,6 @@ std::optional<Columns> ReadHeading(const std::vector<std::string>& row) {
     return Columns{*name, *value, find({"unit", "units", "unit/type"}).value_or(row.size())};
 }
 
-/// The formula of one row, in millimeters or degrees. Fails with the reason.
-kernel::Result<std::string> FormulaOf(std::string_view value, std::string_view unit, bool decimalComma) {
-    using Out = kernel::Result<std::string>;
-    if (value.starts_with('=')) {
-        value = Trimmed(value.substr(1));
-    }
-    if (value.empty()) {
-        return Out::Failure("the value is missing");
-    }
-    const auto factor = UnitFactor(unit);
-    if (!factor) {
-        return Out::Failure("the unit '" + std::string(unit) + "' is not known. Use mm, cm, m, in, ft, deg or rad");
-    }
-    std::string text = decimalComma ? WithPoint(value) : std::string(value);
-    if (const auto number = ParseNumber(text)) {
-        return Out::Success(NumberText(*number * *factor));
-    }
-    if (ParseNumber(WithPoint(text))) {
-        return Out::Failure("write " + WithPoint(text) + " with a point");
-    }
-    // A number with its unit in the same cell, such as "3 in"
-    const auto end = text.find_last_of("0123456789.");
-    if (end != std::string::npos && end + 1 < text.size()) {
-        const auto own = Trimmed(std::string_view(text).substr(end + 1));
-        const auto number = ParseNumber(Trimmed(std::string_view(text).substr(0, end + 1)));
-        if (const auto ownFactor = UnitFactor(own); number && ownFactor) {
-            if (!unit.empty() && ToLower(std::string(unit)) != ToLower(std::string(own))) {
-                return Out::Failure("the value and the unit column have different units");
-            }
-            return Out::Success(NumberText(*number * *ownFactor));
-        }
-    }
-    if (*factor != 1.0) {
-        return Out::Failure("a formula gives millimeters or degrees, so leave the unit '" + std::string(unit) + "' out");
-    }
-    return Out::Success(std::move(text));
-}
-
 std::string QuotedForCsv(const std::string& text) {
     if (text.find_first_of(",\"\r\n") == std::string::npos) {
         return text;
@@ -197,6 +149,60 @@ bool IsExcel(const std::filesystem::path& file) {
 }
 
 } // namespace
+
+std::string_view Trimmed(std::string_view text) {
+    constexpr std::string_view kSpaces = " \t\r\n";
+    const auto first = text.find_first_not_of(kSpaces);
+    return first == std::string_view::npos ? std::string_view()
+                                           : text.substr(first, text.find_last_not_of(kSpaces) - first + 1);
+}
+
+
+std::string_view CellAt(const std::vector<std::string>& row, std::size_t column) {
+    return column < row.size() ? Trimmed(row[column]) : std::string_view();
+}
+
+
+kernel::Result<std::string> FormulaOf(std::string_view value, std::string_view unit, bool decimalComma) {
+    using Out = kernel::Result<std::string>;
+    if (value.starts_with('=')) {
+        value = Trimmed(value.substr(1));
+    }
+    if (value == "TRUE" || value == "FALSE") {
+        return Out::Failure("TRUE and FALSE cannot be used as a value");
+    }
+    if (value.empty()) {
+        return Out::Failure("the value is missing");
+    }
+    const auto factor = UnitFactor(unit);
+    if (!factor) {
+        return Out::Failure("the unit '" + std::string(unit) + "' is not known. Use mm, cm, m, in, ft, deg or rad");
+    }
+    std::string text = decimalComma ? WithPoint(value) : std::string(value);
+    if (const auto number = ParseNumber(text)) {
+        return Out::Success(NumberText(*number * *factor));
+    }
+    if (ParseNumber(WithPoint(text))) {
+        return Out::Failure("write " + WithPoint(text) + " with a point");
+    }
+    // A number with its unit in the same cell, such as "3 in"
+    const auto end = text.find_last_of("0123456789.");
+    if (end != std::string::npos && end + 1 < text.size()) {
+        const auto own = Trimmed(std::string_view(text).substr(end + 1));
+        const auto number = ParseNumber(Trimmed(std::string_view(text).substr(0, end + 1)));
+        if (const auto ownFactor = UnitFactor(own); number && ownFactor) {
+            if (!unit.empty() && ToLower(std::string(unit)) != ToLower(std::string(own))) {
+                return Out::Failure("the value and the unit column have different units");
+            }
+            return Out::Success(NumberText(*number * *ownFactor));
+        }
+    }
+    if (*factor != 1.0) {
+        return Out::Failure("a formula gives millimeters or degrees, so leave the unit '" + std::string(unit) + "' out");
+    }
+    return Out::Success(std::move(text));
+}
+
 
 std::string ToLower(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(),
@@ -352,18 +358,17 @@ bool CanUseExcelFiles() noexcept {
 #endif
 }
 
-kernel::Result<std::vector<ParameterInput>> ReadParameterSheet(const std::filesystem::path& file) {
-    using Out = kernel::Result<std::vector<ParameterInput>>;
+kernel::Result<SheetCells> ReadCells(const std::filesystem::path& file, [[maybe_unused]] std::string_view preferredSheet) {
+    using Out = kernel::Result<SheetCells>;
     std::error_code problem;
     if (const auto size = std::filesystem::file_size(file, problem); problem) {
         return Out::Failure("The file cannot be read");
     } else if (size > kLargestFile) {
-        return Out::Failure("The file is too large for a list of parameters");
+        return Out::Failure("The file is too large for a table of parameters");
     }
     if (IsExcel(file)) {
 #ifdef SPARK3D_HAS_EXCEL
-        const auto cells = ReadExcel(file);
-        return cells ? ParametersFromSheet(cells.value) : Out::Failure(cells.error);
+        return ReadExcel(file, preferredSheet);
 #else
         return Out::Failure("This device can only read CSV files");
 #endif
@@ -373,32 +378,50 @@ kernel::Result<std::vector<ParameterInput>> ReadParameterSheet(const std::filesy
     if (!in.is_open() || in.bad()) {
         return Out::Failure("The file cannot be read");
     }
-    const auto cells = ReadCsv(text);
-    return cells ? ParametersFromSheet(cells.value) : Out::Failure(cells.error);
+    return ReadCsv(text);
 }
 
-kernel::Result<bool> WriteParameterSheet(const std::vector<GlobalParameter>& parameters,
-                                         const std::filesystem::path& file) {
+kernel::Result<bool> WriteCells(const std::vector<std::vector<std::string>>& rows, const std::filesystem::path& file,
+                                [[maybe_unused]] const std::string& sheet) {
     using Out = kernel::Result<bool>;
     if (IsExcel(file)) {
 #ifdef SPARK3D_HAS_EXCEL
-        std::vector<std::vector<ExcelCell>> rows{{{"Name"}, {"Value"}, {"Unit"}}};
-        for (const auto& parameter : parameters) {
-            const auto number = ParseNumber(parameter.expression);
-            rows.push_back({{parameter.name}, {parameter.expression, number.has_value(), number.value_or(0.0)}});
+        std::vector<std::vector<ExcelCell>> cells;
+        for (const auto& row : rows) {
+            auto& to = cells.emplace_back();
+            for (const auto& text : row) {
+                const auto number = ParseNumber(text);
+                to.push_back({text, number.has_value(), number.value_or(0.0)});
+            }
         }
-        return WriteExcel(rows, file);
+        return WriteExcel(cells, file, sheet);
 #else
         return Out::Failure("This device can only write CSV files");
 #endif
     }
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out << "Name,Value,Unit\r\n";
-    for (const auto& parameter : parameters) {
-        out << QuotedForCsv(parameter.name) << ',' << QuotedForCsv(parameter.expression) << ",\r\n";
+    for (const auto& row : rows) {
+        for (std::size_t column = 0; column < row.size(); ++column) {
+            out << (column == 0 ? "" : ",") << QuotedForCsv(row[column]);
+        }
+        out << "\r\n";
     }
     out.close();
     return out ? Out::Success(true) : Out::Failure("The file cannot be written. Close it in other programs, or choose another folder");
+}
+
+kernel::Result<std::vector<ParameterInput>> ReadParameterSheet(const std::filesystem::path& file) {
+    const auto cells = ReadCells(file, kSheetName);
+    return cells ? ParametersFromSheet(cells.value) : kernel::Result<std::vector<ParameterInput>>::Failure(cells.error);
+}
+
+kernel::Result<bool> WriteParameterSheet(const std::vector<GlobalParameter>& parameters,
+                                         const std::filesystem::path& file) {
+    std::vector<std::vector<std::string>> rows{{"Name", "Value", "Unit"}};
+    for (const auto& parameter : parameters) {
+        rows.push_back({parameter.name, parameter.expression, ""});
+    }
+    return WriteCells(rows, file, kSheetName);
 }
 
 } // namespace spark3d::document
