@@ -5,8 +5,12 @@
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/recovery.hpp"
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+#include "spark3d/rocketry/rocket_flight.hpp"
+#endif
 #include "spark3d/rocketry/vertical_flight.hpp"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFile>
@@ -24,7 +28,9 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <numbers>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -39,10 +45,27 @@ constexpr double kSafeMargin = 1.0;
 /// Above this, the rocket turns strongly into the wind.
 constexpr double kLargeMargin = 3.0;
 constexpr double kFastLanding = 8.0;
+/// Faster than this through the air, an opening parachute can tear off.
+constexpr double kFastEjection = 20.0;
 constexpr double kMotorPlay = 0.0005;
 
 QString Fixed(double value, int decimals) {
     return QString::number(value, 'f', decimals);
+}
+
+/// The name of a direction, such as "north-east".
+QString CompassName(double degrees) {
+    static const std::array<const char*, 8> kNames{
+        QT_TRANSLATE_NOOP("spark3d::ui::desktop::RocketPanel", "north"),
+        QT_TRANSLATE_NOOP("spark3d::ui::desktop::RocketPanel", "north-east"),
+        QT_TRANSLATE_NOOP("spark3d::ui::desktop::RocketPanel", "east"),
+        QT_TRANSLATE_NOOP("spark3d::ui::desktop::RocketPanel", "south-east"),
+        QT_TRANSLATE_NOOP("spark3d::ui::desktop::RocketPanel", "south"),
+        QT_TRANSLATE_NOOP("spark3d::ui::desktop::RocketPanel", "south-west"),
+        QT_TRANSLATE_NOOP("spark3d::ui::desktop::RocketPanel", "west"),
+        QT_TRANSLATE_NOOP("spark3d::ui::desktop::RocketPanel", "north-west")};
+    const auto index = static_cast<std::size_t>(std::lround(degrees / 45.0) + 8) % kNames.size();
+    return RocketPanel::tr(kNames[index]);
 }
 
 /// Motors come from any program, so a file can hold far more than a motor. Nobody needs that much.
@@ -137,10 +160,111 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     notes_->setObjectName(QStringLiteral("rocketNotes"));
     notes_->setWordWrap(true);
     column->addWidget(notes_);
+    BuildWind(content, column);
     column->addStretch();
     setMinimumWidth(270);
     ShowSetup();
     Refresh();
+}
+
+void RocketPanel::BuildWind(QWidget* content, QVBoxLayout* column) {
+    auto* box = new QWidget(content);
+    auto* form = new QFormLayout(box);
+    form->setContentsMargins(0, 12, 0, 0);
+    using Setup = rocketry::FlightSetup;
+    const auto field = [&](const char* name, const QString& label, double most, const QString& unit, const QString& tip,
+                           double Setup::*value) {
+        auto* number = new QDoubleSpinBox(box);
+        number->setObjectName(QLatin1String(name));
+        number->setRange(0.0, most);
+        number->setDecimals(1);
+        number->setSuffix(unit);
+        number->setToolTip(tip);
+        number->setKeyboardTracking(false);
+        form->addRow(label, number);
+        connect(number, &QDoubleSpinBox::valueChanged, this,
+                [this, value](double v) { ChangeSetup([value, v](Setup& s) { s.*value = v; }); });
+        return number;
+    };
+    wind_ = field("windSpeed", tr("Wind:"), 40.0, tr(" m/s"), tr("The same at every height"), &Setup::windSpeed);
+    windFrom_ = field("windFrom", tr("Wind from:"), 360.0, tr("°"), tr("0 is north, 90 is east"), &Setup::windFrom);
+    tilt_ = field("railTilt", tr("Rail tilt:"), 45.0, tr("°"), tr("From straight up"), &Setup::railTilt);
+    tiltTo_ = field("railDirection", tr("Rail leans to:"), 360.0, tr("°"), tr("0 is north, 90 is east"),
+                    &Setup::railDirection);
+    delay_ = new QDoubleSpinBox(box);
+    delay_->setObjectName(QStringLiteral("ejectionDelay"));
+    delay_->setRange(-0.1, 60.0);
+    delay_->setDecimals(1);
+    delay_->setSuffix(tr(" s"));
+    delay_->setSpecialValueText(tr("At the top"));
+    delay_->setToolTip(tr("Seconds from burnout until the parachute opens"));
+    delay_->setKeyboardTracking(false);
+    form->addRow(tr("Parachute opens:"), delay_);
+    connect(delay_, &QDoubleSpinBox::valueChanged, this, [this](double v) {
+        ChangeSetup([v](Setup& s) { s.ejectionDelay = v < 0.0 ? std::nullopt : std::optional(v); });
+    });
+    fly_ = new QPushButton(tr("Fly in the Wind"), box);
+    fly_->setObjectName(QStringLiteral("flyRocketButton"));
+    fly_->setToolTip(tr("Calculates the whole flight from the rail to the ground"));
+    connect(fly_, &QPushButton::clicked, this, &RocketPanel::FlyInWind);
+    form->addRow(fly_);
+    flown_ = new QLabel(box);
+    flown_->setObjectName(QStringLiteral("rocketFlown"));
+    flown_->setWordWrap(true);
+    flown_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    form->addRow(flown_);
+    column->addWidget(box);
+#ifndef SPARK3D_HAS_ROCKET_FLIGHT
+    box->hide(); // This build has no flight engine.
+#endif
+}
+
+void RocketPanel::FlyInWind() {
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    if (!fly_->isEnabled()) {
+        return;
+    }
+    rocketry::RocketLaunch launch;
+    launch.site = setup_.Conditions();
+    launch.windSpeed = setup_.windSpeed;
+    launch.windFrom = setup_.windFrom;
+    launch.railTilt = setup_.railTilt;
+    launch.railDirection = setup_.railDirection;
+    launch.ejectionDelay = setup_.ejectionDelay;
+    launch.parachuteDragArea = parachuteArea_;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
+    const auto result = rocketry::FlyRocket(rocket.design, *setup_.motor, launch);
+    QApplication::restoreOverrideCursor();
+    if (!result) {
+        flown_->setText(QString::fromStdString(result.error));
+        return;
+    }
+    const auto& flight = result.value;
+    QStringList lines;
+    lines << tr("Highest point: %1 m after %2 s").arg(Fixed(flight.apogee, 0), Fixed(flight.apogeeTime, 1));
+    if (flight.landingTime) {
+        const double degrees = std::atan2(flight.landingEast, flight.landingNorth) * 180.0 / std::numbers::pi;
+        lines << (flight.LandingDistance() < 1.0
+                      ? tr("Lands at the pad after %1 s").arg(Fixed(*flight.landingTime, 0))
+                      : tr("Lands %1 m to the %2 after %3 s")
+                            .arg(Fixed(flight.LandingDistance(), 0), CompassName(degrees), Fixed(*flight.landingTime, 0)));
+    }
+    if (launch.parachuteDragArea <= 0.0) {
+        lines << tr("It has no parachute and falls to the ground.");
+    } else if (flight.ejectionTime) {
+        if (flight.ejectionSpeed > kFastEjection) {
+            lines << tr("The parachute opens at %1 m/s and may tear off. Choose another delay.")
+                         .arg(Fixed(flight.ejectionSpeed, 0));
+        }
+    } else {
+        lines << tr("The parachute does not open before the ground. Choose a shorter delay.");
+    }
+    if (!flight.problem.empty()) {
+        lines << QString::fromStdString(flight.problem);
+    }
+    flown_->setText(lines.join(QLatin1Char('\n')));
+#endif
 }
 
 void RocketPanel::AddValue(QFormLayout* form, const char* name, const QString& label, const QString& tip) {
@@ -159,9 +283,8 @@ void RocketPanel::SetValue(const char* name, const QString& value) {
 }
 
 std::string RocketPanel::SetupText() const {
-    const rocketry::FlightSetup usual;
-    const bool isUsual = !setup_.motor && setup_.railLength == usual.railLength && setup_.siteHeight == usual.siteHeight;
-    return isUsual ? std::string() : WriteFlightSetup(setup_);
+    auto text = WriteFlightSetup(setup_);
+    return text == WriteFlightSetup({}) ? std::string() : text;
 }
 
 void RocketPanel::SetSetupText(const std::string& text) {
@@ -182,6 +305,15 @@ void RocketPanel::ShowSetup() {
     const QSignalBlocker quietSite(site_);
     rail_->setValue(setup_.railLength);
     site_->setValue(setup_.siteHeight);
+    const auto show = [](QDoubleSpinBox* field, double value) {
+        const QSignalBlocker quiet(field);
+        field->setValue(value);
+    };
+    show(wind_, setup_.windSpeed);
+    show(windFrom_, setup_.windFrom);
+    show(tilt_, setup_.railTilt);
+    show(tiltTo_, setup_.railDirection);
+    show(delay_, setup_.ejectionDelay.value_or(delay_->minimum()));
     removeMotor_->setVisible(setup_.motor.has_value());
     if (!setup_.motor) {
         motorName_->setText(tr("No motor chosen"));
@@ -259,6 +391,8 @@ void RocketPanel::Refresh() {
         rocketChoice_->setCurrentIndex(std::max(0, rocketChoice_->findData(before)));
     }
     rocketChoice_->setVisible(rockets_.size() > 1);
+    fly_->setEnabled(false);
+    flown_->clear(); // It was about the rocket before the change.
     results_->setVisible(!rockets_.empty());
     if (rockets_.empty()) {
         notes_->setText(tr("There is no rocket yet. Start one with Nose Cone in the Rocket tab."));
@@ -323,6 +457,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
         if (!flight.liftsOff) {
             notes << tr("The motor is too weak to lift the rocket.");
         } else {
+            fly_->setEnabled(true);
             SetValue("rocketHeight", tr("%1 m").arg(Fixed(flight.apogee, 0)));
             SetValue("rocketSpeed", tr("%1 m/s (Mach %2)").arg(Fixed(flight.maxSpeed, 0), Fixed(flight.maxMach, 2)));
             SetValue("rocketRailExit", tr("%1 m/s").arg(Fixed(flight.railExitSpeed, 1)));
@@ -346,6 +481,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
     for (const auto& chute : rocket.parachutes) {
         area += chute.dragCoefficient * chute.diameter * chute.diameter;
     }
+    parachuteArea_ = 0.25 * std::numbers::pi * area;
     if (area > 0.0) {
         const double landing = emptyMass + (canFly ? setup_.motor->Mass(setup_.motor->BurnTime()) : 0.0);
         const double density = rocketry::StandardAir(setup_.siteHeight).density;

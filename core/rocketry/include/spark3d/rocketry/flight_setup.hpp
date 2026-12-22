@@ -14,6 +14,12 @@ namespace spark3d::rocketry {
 struct FlightSetup {
     double railLength = 1.0; ///< In meters.
     double siteHeight = 0.0; ///< Above sea level.
+    double windSpeed = 0.0;
+    double windFrom = 0.0; ///< Where the wind comes from. Directions are degrees clockwise from north.
+    double railTilt = 0.0; ///< From straight up, in degrees.
+    double railDirection = 0.0;
+    /// Seconds from burnout to the ejection. Without it, the parachute opens at the highest point.
+    std::optional<double> ejectionDelay;
     std::optional<Motor> motor;
 
     [[nodiscard]] LaunchConditions Conditions() const;

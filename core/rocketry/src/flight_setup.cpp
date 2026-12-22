@@ -12,6 +12,11 @@ namespace {
 
 constexpr const char* kRail = "rail";
 constexpr const char* kSite = "site";
+constexpr const char* kWind = "wind";
+constexpr const char* kWindFrom = "wind_from";
+constexpr const char* kTilt = "tilt";
+constexpr const char* kTiltTo = "tilt_to";
+constexpr const char* kDelay = "delay";
 
 std::ostringstream Writer() {
     std::ostringstream out;
@@ -54,6 +59,18 @@ std::string WriteRaspMotor(const Motor& motor) {
 std::string WriteFlightSetup(const FlightSetup& setup) {
     auto out = Writer();
     out << "; " << kRail << ' ' << setup.railLength << "\n; " << kSite << ' ' << setup.siteHeight << '\n';
+    const auto write = [&](const char* name, double value) {
+        if (value != 0.0) {
+            out << "; " << name << ' ' << value << '\n';
+        }
+    };
+    write(kWind, setup.windSpeed);
+    write(kWindFrom, setup.windFrom);
+    write(kTilt, setup.railTilt);
+    write(kTiltTo, setup.railDirection);
+    if (setup.ejectionDelay) {
+        out << "; " << kDelay << ' ' << *setup.ejectionDelay << '\n';
+    }
     if (setup.motor) {
         out << WriteRaspMotor(*setup.motor);
     }
@@ -75,6 +92,16 @@ FlightSetup ReadFlightSetup(std::string_view text) {
             setup.railLength = value;
         } else if (name == kSite) {
             setup.siteHeight = value;
+        } else if (name == kWind && value >= 0.0) {
+            setup.windSpeed = value;
+        } else if (name == kWindFrom) {
+            setup.windFrom = value;
+        } else if (name == kTilt && value >= 0.0) {
+            setup.railTilt = value;
+        } else if (name == kTiltTo) {
+            setup.railDirection = value;
+        } else if (name == kDelay && value >= 0.0) {
+            setup.ejectionDelay = value;
         }
     }
     auto motors = ReadRaspMotors(text).motors;

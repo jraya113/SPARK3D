@@ -335,6 +335,11 @@ TEST(FlightSetup, KeepsTheMotorExactly) {
     rocketry::FlightSetup setup;
     setup.railLength = 1.8;
     setup.siteHeight = 1234.5;
+    setup.windSpeed = 4.5;
+    setup.windFrom = 270.0;
+    setup.railTilt = 5.0;
+    setup.railDirection = 90.0;
+    setup.ejectionDelay = 0.0;
     rocketry::Motor motor;
     motor.name = "C6 test";
     motor.manufacturer = "Some Maker";
@@ -348,6 +353,11 @@ TEST(FlightSetup, KeepsTheMotorExactly) {
     const auto read = rocketry::ReadFlightSetup(rocketry::WriteFlightSetup(setup));
     EXPECT_DOUBLE_EQ(read.railLength, 1.8);
     EXPECT_DOUBLE_EQ(read.siteHeight, 1234.5);
+    EXPECT_DOUBLE_EQ(read.windSpeed, 4.5);
+    EXPECT_DOUBLE_EQ(read.windFrom, 270.0);
+    EXPECT_DOUBLE_EQ(read.railTilt, 5.0);
+    EXPECT_DOUBLE_EQ(read.railDirection, 90.0);
+    EXPECT_EQ(read.ejectionDelay, 0.0);
     ASSERT_TRUE(read.motor);
     EXPECT_EQ(read.motor->name, "C6_test");
     EXPECT_EQ(read.motor->manufacturer, "Some Maker");
@@ -361,6 +371,7 @@ TEST(FlightSetup, DamagedTextGivesTheUsualValues) {
         const auto read = rocketry::ReadFlightSetup(text);
         EXPECT_DOUBLE_EQ(read.railLength, 1.0) << text;
         EXPECT_FALSE(read.motor) << text;
+        EXPECT_FALSE(read.ejectionDelay) << text;
     }
 }
 

@@ -15,6 +15,7 @@ class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
 class QPushButton;
+class QVBoxLayout;
 
 namespace spark3d::document {
 class ICommandSession;
@@ -39,6 +40,9 @@ public:
     /// Takes a motor from a RASP or RockSim file, and asks which one when it holds several.
     void ReadMotorFile(const QString& file);
 
+    /// Flies the rocket with the wind, the tilt of the rail and the parachute.
+    void FlyInWind();
+
 signals:
     void SetupChanged();
 
@@ -48,6 +52,7 @@ private:
     void ChangeSetup(const std::function<void(rocketry::FlightSetup&)>& change);
     void ShowSetup();
     void ShowRocket(const document::Rocket& rocket);
+    void BuildWind(QWidget* content, QVBoxLayout* column);
     void AddValue(QFormLayout* form, const char* name, const QString& label, const QString& tip);
     void SetValue(const char* name, const QString& value);
 
@@ -59,6 +64,14 @@ private:
     QPushButton* removeMotor_ = nullptr;
     QDoubleSpinBox* rail_ = nullptr;
     QDoubleSpinBox* site_ = nullptr;
+    QDoubleSpinBox* wind_ = nullptr;
+    QDoubleSpinBox* windFrom_ = nullptr;
+    QDoubleSpinBox* tilt_ = nullptr;
+    QDoubleSpinBox* tiltTo_ = nullptr;
+    QDoubleSpinBox* delay_ = nullptr;
+    QPushButton* fly_ = nullptr;
+    QLabel* flown_ = nullptr;
+    double parachuteArea_ = 0.0; ///< Drag coefficient times area, all together.
     QWidget* results_ = nullptr;
     QLabel* notes_ = nullptr;
     std::map<std::string, QLabel*> values_;

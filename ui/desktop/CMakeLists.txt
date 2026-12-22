@@ -163,4 +163,9 @@ if(TARGET spark3d::meshing)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::meshing)
 endif()
 
+if(TARGET spark3d::rocket_flight)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_ROCKET_FLIGHT=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::rocket_flight)
+endif()
+
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)

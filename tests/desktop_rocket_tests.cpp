@@ -182,6 +182,26 @@ TEST_F(DesktopRocketTest, FileWithoutMotorsIsRefused) {
     EXPECT_TRUE(Shown("rocketMotor").contains("No motor"));
 }
 
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+TEST_F(DesktopRocketTest, WindCarriesTheRocketAway) {
+    BuildRocket();
+    auto* fly = workspace.findChild<QPushButton*>("flyRocketButton");
+    EXPECT_FALSE(fly->isEnabled()); // No motor yet
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    ASSERT_TRUE(fly->isEnabled());
+    workspace.findChild<QDoubleSpinBox*>("windSpeed")->setValue(5.0);
+    workspace.findChild<QDoubleSpinBox*>("windFrom")->setValue(270.0);
+    fly->click();
+    EXPECT_TRUE(Shown("rocketFlown").contains("Highest point")) << Shown("rocketFlown").toStdString();
+    EXPECT_TRUE(Shown("rocketFlown").contains("to the east")) << Shown("rocketFlown").toStdString();
+    // Any change makes the result old.
+    workspace.findChild<QDoubleSpinBox*>("ejectionDelay")->setValue(0.0);
+    EXPECT_TRUE(Shown("rocketFlown").isEmpty());
+    fly->click();
+    EXPECT_TRUE(Shown("rocketFlown").contains("may tear off")) << Shown("rocketFlown").toStdString();
+}
+#endif
+
 TEST_F(DesktopRocketTest, MotorAndSiteAreSavedWithTheDocument) {
     BuildRocket();
     ReadMotor(WriteMotors("one.eng", kTestMotor));
