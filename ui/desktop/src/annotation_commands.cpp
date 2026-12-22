@@ -1,0 +1,599 @@
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+
+#include "parameter_dialog.hpp"
+#include "ribbon_builder.hpp"
+#include "sign_form.hpp"
+#include "spark3d/mbd/annotations.hpp"
+#include "spark3d/mbd/checks.hpp"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPlainTextEdit>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QToolButton>
+
+#include <algorithm>
+#include <cmath>
+#include <iterator>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+using mbd::Annotation;
+using mbd::AnnotationSet;
+using mbd::SizeKind;
+using mbd::SizeTolerance;
+using viewport::SelectionInfo;
+using viewport::SelectionKind;
+
+/// The annotations of the document as it is now, and what they are about.
+struct DesktopWorkspace::AnnotationModel {
+    AnnotationModel(const document::ICommandSession& session)
+        : contentId(session.ContentId())
+        , part(session) {
+        auto parsed = mbd::Parse(session.Record(mbd::kAnnotationsRecord));
+        if (parsed) {
+            set = std::move(parsed.value);
+        } else {
+            error = parsed.error;
+        }
+    }
+
+    std::uint64_t contentId;
+    AnnotationSet set;
+    std::string error; // Why the document's annotations could not be read
+    mbd::PartFeatures part;
+};
+
+namespace {
+
+QString NameOf(SizeKind kind) {
+    switch (kind) {
+    case SizeKind::Distance: return DesktopWorkspace::tr("Length or distance");
+    case SizeKind::Diameter: return DesktopWorkspace::tr("Diameter");
+    case SizeKind::Radius: return DesktopWorkspace::tr("Radius");
+    case SizeKind::Angle: return DesktopWorkspace::tr("Angle");
+    }
+    return {};
+}
+
+mbd::Sight SightOf(const viewport::CameraState& camera) {
+    const auto minus = [](const std::array<double, 3>& a, const std::array<double, 3>& b) {
+        return kernel::Vec3{a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+    };
+    const auto unit = [](const kernel::Vec3& v) {
+        const double length = std::hypot(v.x, v.y, v.z);
+        return length > 0.0 ? kernel::Vec3{v.x / length, v.y / length, v.z / length} : kernel::Vec3{0.0, 0.0, 1.0};
+    };
+    return {unit(minus(camera.position, camera.focalPoint)), unit({camera.viewUp[0], camera.viewUp[1], camera.viewUp[2]})};
+}
+
+std::vector<mbd::Reference> ReferencesOf(const std::vector<SelectionInfo>& items) {
+    std::vector<mbd::Reference> out;
+    for (const auto& item : items) {
+        out.push_back({item.bodyId, item.subId, item.kind == SelectionKind::Edge});
+    }
+    return out;
+}
+
+/// The inputs of a size.
+struct SizeForm {
+    QComboBox* kind = nullptr;
+    QComboBox* tolerance = nullptr;
+    ValueBox* upper = nullptr;
+    ValueBox* lower = nullptr;
+    QLineEdit* fit = nullptr;
+    QLabel* limits = nullptr;
+    QSpinBox* decimals = nullptr;
+    QLineEdit* prefix = nullptr;
+    QLineEdit* suffix = nullptr;
+
+    void AddTo(ParameterDialog& panel, const mbd::Size& size) {
+        const auto tr = [](const char* text) { return DesktopWorkspace::tr(text); };
+        kind = panel.AddChoice(QStringLiteral("kind"), tr("Size:"), {});
+        tolerance = panel.AddChoice(QStringLiteral("tolerance"), tr("Tolerance:"),
+                                    {tr("General"), tr("Symmetric (±)"), tr("Upper and lower"), tr("Limits"), tr("Fit, such as H7"),
+                                     tr("Exact, in a box"), tr("Reference, in brackets")});
+        tolerance->setCurrentIndex(static_cast<int>(size.tolerance));
+        upper = panel.AddLength(QStringLiteral("upper"), tr("Upper:"), size.upper, -1000.0, 1000.0);
+        lower = panel.AddLength(QStringLiteral("lower"), tr("Lower:"), size.lower, -1000.0, 1000.0);
+        fit = panel.AddText(QStringLiteral("fit"), tr("Fit:"), QString::fromStdString(size.fit));
+        limits = panel.AddNote(QStringLiteral("limits"));
+        decimals = panel.AddCount(QStringLiteral("decimals"), tr("Decimals:"), size.decimals, 0, 6);
+        prefix = panel.AddText(QStringLiteral("prefix"), tr("Text before:"), QString::fromStdString(size.prefix));
+        suffix = panel.AddText(QStringLiteral("suffix"), tr("Text after:"), QString::fromStdString(size.suffix));
+    }
+    /// Offers the sizes that the picked items have. Keeps the chosen one if it is among them.
+    void Offer(const std::vector<SizeKind>& kinds, SizeKind wanted) const {
+        const QSignalBlocker quiet(kind);
+        kind->clear();
+        for (const auto each : kinds) {
+            kind->addItem(NameOf(each), static_cast<int>(each));
+        }
+        kind->setCurrentIndex(std::max(0, kind->findData(static_cast<int>(wanted))));
+    }
+    [[nodiscard]] SizeTolerance Tolerance() const { return static_cast<SizeTolerance>(tolerance->currentIndex()); }
+    [[nodiscard]] mbd::Size Read(SizeKind before) const {
+        mbd::Size size;
+        size.kind = kind->currentIndex() < 0 ? before : static_cast<SizeKind>(kind->currentData().toInt());
+        size.tolerance = Tolerance();
+        size.upper = upper->value();
+        size.lower = lower->value();
+        size.fit = fit->text().trimmed().toStdString();
+        size.decimals = decimals->value();
+        size.prefix = prefix->text().toStdString();
+        size.suffix = suffix->text().toStdString();
+        return size;
+    }
+    void Show(ParameterDialog& panel, std::optional<double> nominal, mbd::GeneralTolerance general) const {
+        const auto now = Tolerance();
+        const bool isAngle = kind->currentIndex() >= 0 && kind->currentData().toInt() == static_cast<int>(SizeKind::Angle);
+        const bool hasBoth = now == SizeTolerance::Deviation || now == SizeTolerance::Limits;
+        for (auto* box : {upper, lower}) {
+            if (const QString unit = isAngle ? QStringLiteral("°") : QStringLiteral(" mm"); box->suffix() != unit) {
+                const QSignalBlocker quiet(box);
+                box->setSuffix(unit);
+            }
+        }
+        panel.SetShown(upper, hasBoth || now == SizeTolerance::Symmetric);
+        panel.SetShown(lower, hasBoth);
+        panel.SetShown(fit, now == SizeTolerance::Fit);
+        QString text;
+        if (nominal && (now == SizeTolerance::General || now == SizeTolerance::Fit)) {
+            const auto size = Read(SizeKind::Distance);
+            const auto found = mbd::LimitsOf(size, *nominal, general);
+            const auto number = [](double value) { return QString::number(value, 'f', 3); };
+            if (found) {
+                text = DesktopWorkspace::tr("From %1 to %2").arg(number(*nominal + found->lower), number(*nominal + found->upper));
+            } else if (now == SizeTolerance::General) {
+                text = general == mbd::GeneralTolerance::None
+                           ? DesktopWorkspace::tr("The part has no general tolerance yet. Choose one under Annotate > Settings.")
+                           : DesktopWorkspace::tr("The general tolerance does not cover this size.");
+            }
+        }
+        limits->setText(text);
+        panel.SetShown(limits, !text.isEmpty());
+    }
+    [[nodiscard]] QString Problem(double nominal) const {
+        const auto now = Tolerance();
+        if ((now == SizeTolerance::Deviation || now == SizeTolerance::Limits) && lower->value() > upper->value()) {
+            return DesktopWorkspace::tr("The upper value must not be below the lower one.");
+        }
+        if (now == SizeTolerance::Symmetric && upper->value() < 0.0) {
+            return DesktopWorkspace::tr("The tolerance must not be negative.");
+        }
+        if (now == SizeTolerance::Fit) {
+            return QString::fromStdString(mbd::FitLimits(fit->text().trimmed().toStdString(), nominal).error);
+        }
+        return {};
+    }
+};
+
+} // namespace
+
+DesktopWorkspace::AnnotationModel& DesktopWorkspace::Annotations() {
+    if (!annotations_ || annotations_->contentId != session_.ContentId()) {
+        annotations_ = std::make_shared<AnnotationModel>(session_);
+    }
+    return *annotations_;
+}
+
+std::vector<drawing::ModelAnnotation> DesktopWorkspace::ShownAnnotations() {
+    const auto& model = Annotations();
+    return mbd::Shown(model.set, model.part);
+}
+
+std::vector<DesktopWorkspace::AnnotationRow> DesktopWorkspace::AnnotationRows() {
+    std::vector<AnnotationRow> rows;
+    const auto& model = Annotations();
+    for (const auto& item : model.set.items) {
+        AnnotationRow row;
+        row.id = item.id;
+        row.text = QString::fromStdString(mbd::Describe(item, model.part)).simplified();
+        row.hidden = item.hidden;
+        row.lost = std::any_of(item.on.begin(), item.on.end(), [&](const auto& on) { return !model.part.Find(on); });
+        if (const auto* sign = std::get_if<drawing::Sign>(&item.content)) {
+            row.kind = SignTitle(*sign);
+            row.icon = std::holds_alternative<drawing::Datum>(*sign)                ? QStringLiteral("model-datum")
+                       : std::holds_alternative<drawing::SurfaceTexture>(*sign)     ? QStringLiteral("model-surface")
+                       : std::holds_alternative<drawing::GeometricTolerance>(*sign) ? QStringLiteral("model-tolerance")
+                                                                                    : QStringLiteral("model-weld");
+        } else {
+            const bool isNote = std::holds_alternative<mbd::Note>(item.content);
+            row.kind = isNote ? tr("Note") : tr("Size");
+            row.icon = isNote ? QStringLiteral("model-note") : QStringLiteral("model-size");
+        }
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+bool DesktopWorkspace::StoreAnnotations(const AnnotationSet& set, const QString& success) {
+    return Report(session_.SetRecord(mbd::kAnnotationsRecord, mbd::Serialize(set)), success);
+}
+
+/// Shows what the document holds again, after a preview.
+void DesktopWorkspace::RefreshAnnotations() {
+    if (viewport_) {
+        const auto& model = Annotations();
+        viewport_->ShowAnnotations(model.set.shown ? ShownAnnotations() : std::vector<drawing::ModelAnnotation>{}, selectedAnnotation_);
+    }
+}
+
+SelectionInfo DesktopWorkspace::ItemOf(const mbd::Reference& reference) const {
+    SelectionInfo item;
+    const auto find = [&](SelectionKind kind, const auto& all) {
+        for (const auto& each : all) {
+            if (each.id == reference.item) {
+                item = {kind, reference.body, reference.item, each.currentIndex, reference.item};
+            }
+        }
+    };
+    if (reference.edge) {
+        find(SelectionKind::Edge, session_.ListEdges(reference.body));
+    } else {
+        find(SelectionKind::Face, session_.ListFaces(reference.body));
+    }
+    return item;
+}
+
+void DesktopWorkspace::SelectAnnotation(int id) {
+    const auto* item = Annotations().set.Find(id);
+    std::vector<SelectionInfo> items;
+    if (item) {
+        for (const auto& reference : item->on) {
+            if (auto each = ItemOf(reference); each.kind != SelectionKind::None) {
+                items.push_back(std::move(each));
+            }
+        }
+    }
+    if (viewport_) {
+        pickedByMouse_ = false;
+        viewport_->SetSelectedItems(items); // Clears the selected annotation
+    }
+    selectedAnnotation_ = item ? id : 0;
+    RefreshAnnotations();
+    if (item) {
+        emit StatusMessage(QString::fromStdString(mbd::Describe(*item, Annotations().part)).simplified());
+    }
+}
+
+void DesktopWorkspace::DragAnnotation(int id, const kernel::Vec3& by, bool done) {
+    if (ParameterDialog::Current()) {
+        return;
+    }
+    auto set = Annotations().set;
+    auto* item = set.Find(id);
+    if (!item) {
+        return;
+    }
+    item->offset = {item->offset.x + by.x, item->offset.y + by.y, item->offset.z + by.z};
+    selectedAnnotation_ = id;
+    if (done) {
+        StoreAnnotations(set, tr("Moved the annotation."));
+    } else if (viewport_) {
+        viewport_->ShowAnnotations(mbd::Shown(set, Annotations().part), id);
+    }
+}
+
+bool DesktopWorkspace::MayAnnotate() {
+    if (const auto& error = Annotations().error; !error.empty()) {
+        Refuse(tr("The annotations of this document cannot be read: %1").arg(QString::fromStdString(error)));
+        return false;
+    }
+    return RequireBodies();
+}
+
+void DesktopWorkspace::EditAnnotation(int id) {
+    if (const auto* item = Annotations().set.Find(id)) {
+        EditAnnotation(Annotation(*item));
+    }
+}
+
+void DesktopWorkspace::OnAnnotationActivated(int id) {
+    // The view must be done with the mouse before the panel opens.
+    QMetaObject::invokeMethod(this, [this, id]() {
+        ParameterDialog::RunCommand(this, [this, id]() { EditAnnotation(id); });
+    }, Qt::QueuedConnection);
+}
+
+void DesktopWorkspace::DeleteAnnotation(int id) {
+    auto set = Annotations().set;
+    if (std::erase_if(set.items, [id](const auto& item) { return item.id == id; }) > 0) {
+        selectedAnnotation_ = 0;
+        StoreAnnotations(set, tr("Deleted the annotation."));
+    }
+}
+
+void DesktopWorkspace::HideAnnotation(int id, bool hide) {
+    auto set = Annotations().set;
+    if (auto* item = set.Find(id)) {
+        item->hidden = hide;
+        StoreAnnotations(set, hide ? tr("The annotation is hidden, also on drawings.") : tr("The annotation is shown again."));
+    }
+}
+
+void DesktopWorkspace::EditAnnotation(Annotation item) {
+    if (!MayAnnotate()) {
+        return;
+    }
+    const auto model = annotations_; // Stays while the panel is open.
+    const auto& part = model->part;
+    const bool isNew = item.id == 0;
+    auto set = model->set;
+    if (set.items.empty()) {
+        set.textHeight = mbd::SuggestTextHeight(part.Box());
+    }
+    if (isNew) {
+        item.id = set.nextId++;
+        set.items.push_back(item);
+    }
+    set.shown = true;
+    set.Find(item.id)->hidden = false;
+    item.hidden = false;
+
+    const auto* sign = std::get_if<drawing::Sign>(&item.content);
+    const auto* size = std::get_if<mbd::Size>(&item.content);
+    const QString title = sign ? SignTitle(*sign) : size ? tr("Size") : tr("Note");
+    const bool takesTwo = size || (sign && (std::holds_alternative<drawing::Datum>(*sign) || std::holds_alternative<drawing::GeometricTolerance>(*sign)));
+
+    ParameterDialog panel(title, this);
+    PickField wanted;
+    wanted.request = takesTwo ? tr("Select one or two faces or edges") : tr("Select a face or an edge");
+    wanted.kinds = {SelectionKind::Face, SelectionKind::Edge};
+    wanted.many = wanted.manyBodies = wanted.mixed = true;
+    auto* field = panel.AddPickField(QStringLiteral("items"), tr("On:"), wanted);
+    SizeForm sizes;
+    SignForm signs;
+    QPlainTextEdit* text = nullptr;
+    if (size) {
+        sizes.AddTo(panel, *size);
+    } else if (sign) {
+        signs = AddSignFields(panel, *sign);
+    } else {
+        text = panel.AddLines(QStringLiteral("text"), tr("Text:"), QString::fromStdString(std::get<mbd::Note>(item.content).text));
+    }
+    auto* turn = isNew ? nullptr : panel.AddCheck(QStringLiteral("turn"), tr("Place it again for this view"), false);
+
+    const Annotation before = item;
+    bool isPlaced = !isNew;
+    bool isOffered = false;
+    const auto place = [&]() {
+        const auto camera = viewport_ ? SightOf(viewport_->CaptureCameraState()) : mbd::Sight{};
+        mbd::Place(item, part, camera, set.textHeight, mbd::Shown(model->set, part));
+        isPlaced = true;
+    };
+    const auto update = [&]() {
+        const std::size_t most = takesTwo ? 2 : 1;
+        if (field->items.size() > most) {
+            // The oldest makes room for the newest.
+            const std::vector<SelectionInfo> newest(field->items.end() - static_cast<std::ptrdiff_t>(most), field->items.end());
+            if (viewport_) {
+                viewport_->SetSelectedItems(newest);
+                return; // Comes back here
+            }
+            panel.SetItems(field, newest);
+        }
+        const auto on = ReferencesOf(field->items);
+        const bool isMoved = on != item.on;
+        item.on = on;
+        if (size) {
+            const auto old = std::get<mbd::Size>(item.content).kind;
+            if (isMoved || !isOffered) {
+                sizes.Offer(mbd::PossibleSizes(item.on, part), old);
+                isOffered = true;
+            }
+            const auto now = sizes.Read(old);
+            isPlaced = isPlaced && now.kind == old;
+            item.content = now;
+        } else if (sign) {
+            item.content = signs.read();
+            signs.show();
+        } else {
+            item.content = mbd::Note{text->toPlainText().trimmed().toStdString()};
+        }
+        if (!item.on.empty() && (isMoved || !isPlaced)) {
+            place();
+        } else if (turn && turn->isChecked()) {
+            place();
+        } else if (turn && item.on == before.on) {
+            item.frame = before.frame;
+            item.tip = before.tip;
+            item.offset = before.offset;
+        }
+        if (size) {
+            sizes.Show(panel, mbd::Nominal(item, part), set.general);
+        }
+        auto shown = set;
+        *shown.Find(item.id) = item;
+        if (item.on.empty()) {
+            std::erase_if(shown.items, [&](const auto& each) { return each.id == item.id; });
+        }
+        if (viewport_) {
+            viewport_->ShowAnnotations(mbd::Shown(shown, part), item.id);
+        }
+    };
+    connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
+    connect(&panel, &ParameterDialog::FieldActivated, this, [this, &panel]() { ShowPickField(*panel.ActiveField()); });
+    panel.SetCheck([&]() {
+        update();
+        if (size) {
+            const auto nominal = mbd::Nominal(item, part);
+            return !nominal ? tr("These have no size in common. Pick a round face or edge, a straight edge, or two flat or round ones.")
+                            : sizes.Problem(*nominal);
+        }
+        return sign ? signs.check() : std::get<mbd::Note>(item.content).text.empty() ? tr("Write the text first.") : QString();
+    });
+    std::vector<SelectionInfo> items;
+    if (isNew) {
+        for (const auto& each : selectedItems_) {
+            if (each.kind == SelectionKind::Face || each.kind == SelectionKind::Edge) {
+                items.push_back(each);
+            }
+        }
+    } else {
+        for (const auto& reference : item.on) {
+            if (auto each = ItemOf(reference); each.kind != SelectionKind::None) {
+                items.push_back(std::move(each));
+            }
+        }
+    }
+    if (items.size() > (takesTwo ? 2U : 1U)) {
+        items.erase(items.begin(), items.end() - (takesTwo ? 2 : 1));
+    }
+    panel.SetItems(field, items);
+    panel.Activate(field);
+    if (text) {
+        text->setFocus();
+    }
+    update();
+    const bool accepted = panel.Run();
+    ResetPicking();
+    if (accepted) {
+        *set.Find(item.id) = item;
+        selectedAnnotation_ = item.id;
+        StoreAnnotations(set, tr("%1: %2").arg(title, QString::fromStdString(mbd::Describe(item, part)).simplified()));
+    }
+    RefreshAnnotations();
+}
+
+void DesktopWorkspace::OnAnnotationSettings() {
+    if (!MayAnnotate()) {
+        return;
+    }
+    auto set = Annotations().set;
+    if (set.items.empty()) {
+        set.textHeight = mbd::SuggestTextHeight(Annotations().part.Box());
+    }
+    ParameterDialog panel(tr("Annotation Settings"), this);
+    QStringList names;
+    for (const auto value : mbd::kGeneralTolerances) {
+        names << (value == mbd::GeneralTolerance::None ? tr("None") : QString::fromUtf8(mbd::GeneralToleranceText(value)));
+    }
+    auto* general = panel.AddChoice(QStringLiteral("general"), tr("General tolerance:"), names);
+    general->setCurrentIndex(static_cast<int>(std::find(mbd::kGeneralTolerances.begin(), mbd::kGeneralTolerances.end(), set.general) -
+                                              mbd::kGeneralTolerances.begin()));
+    panel.AddNote(QStringLiteral("generalHelp"))->setText(tr("It applies to every size without a tolerance of its own. ISO 13920 is for welded parts."));
+    auto* height = panel.AddLength(QStringLiteral("textHeight"), tr("Letter height:"), set.textHeight, 0.01, 10000.0);
+    const auto read = [&]() {
+        set.general = mbd::kGeneralTolerances[static_cast<std::size_t>(general->currentIndex())];
+        set.textHeight = height->value();
+    };
+    connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
+        read();
+        if (viewport_ && set.shown) {
+            viewport_->ShowAnnotations(mbd::Shown(set, Annotations().part), selectedAnnotation_);
+        }
+    });
+    if (panel.Run()) {
+        read();
+        StoreAnnotations(set, tr("Changed the settings of the annotations."));
+    }
+    RefreshAnnotations();
+}
+
+void DesktopWorkspace::OnCheckAnnotations() {
+    if (!MayAnnotate()) {
+        return;
+    }
+    const auto model = annotations_; // Stays while the panel is open.
+    const auto findings = mbd::Check(model->set, model->part);
+    if (findings.empty()) {
+        emit StatusMessage(tr("The annotations are complete and agree with each other."));
+        return;
+    }
+    using Level = mbd::Finding::Level;
+    const auto count = [&](Level level) {
+        return static_cast<int>(std::count_if(findings.begin(), findings.end(), [level](const auto& each) { return each.level == level; }));
+    };
+    ParameterDialog panel(tr("Check Annotations"), this);
+    panel.SetSection(ParameterDialog::Section::Output);
+    panel.AddNote(QStringLiteral("summary"))
+        ->setText(tr("Errors: %1. Warnings: %2. Hints: %3.").arg(count(Level::Error)).arg(count(Level::Warning)).arg(count(Level::Hint)));
+    auto* list = panel.AddList(QStringLiteral("findings"), tr("Click one to see where it is:"), false);
+    list->setWordWrap(true);
+    list->setFixedHeight(260);
+    {
+        const QSignalBlocker quiet(list);
+        for (const auto& finding : findings) {
+            const QString level = finding.level == Level::Error ? tr("Error") : finding.level == Level::Warning ? tr("Warning") : tr("Hint");
+            list->addItem(tr("%1: %2").arg(level, QString::fromStdString(finding.text)));
+        }
+    }
+    connect(list, &QListWidget::currentRowChanged, &panel, [&](int row) {
+        if (row < 0 || row >= static_cast<int>(findings.size())) {
+            return;
+        }
+        const auto& finding = findings[static_cast<std::size_t>(row)];
+        if (finding.annotation != 0) {
+            SelectAnnotation(finding.annotation);
+        } else if (viewport_) {
+            std::vector<SelectionInfo> items;
+            for (const auto& face : finding.faces) {
+                items.push_back(ItemOf(face));
+            }
+            viewport_->SetSelectedItems(items);
+        }
+    });
+    static_cast<void>(panel.Run());
+}
+
+void DesktopWorkspace::OnShowAnnotations() {
+    if (!MayAnnotate()) {
+        return;
+    }
+    auto set = Annotations().set;
+    if (set.items.empty()) {
+        emit StatusMessage(tr("The model has no annotations yet."));
+        return;
+    }
+    set.shown = !set.shown;
+    StoreAnnotations(set, set.shown ? tr("The annotations are shown.") : tr("The annotations are hidden in the 3D view. Drawings still show them."));
+}
+
+void DesktopWorkspace::BuildAnnotateTab() {
+    const auto command = [this](const char* name, const QString& text, const char* icon, const QString& tip, auto run) {
+        return RibbonItem{QString::fromLatin1(name), text, QString::fromLatin1(icon),
+                          [this, run]() { ParameterDialog::RunCommand(this, run); }, tip};
+    };
+    const auto add = [this, command](const char* name, const QString& text, const char* icon, const QString& tip, auto content) {
+        return command(name, text, icon, tip, [this, content]() {
+            Annotation item;
+            item.content = content();
+            EditAnnotation(std::move(item));
+        });
+    };
+    using drawing::Sign;
+    auto* size = MakeLargeButton(this, add("modelSizeButton", tr("Size"), "model-size", tr("Writes a size with its tolerance on the model"),
+                                           []() { return mbd::Size{}; }));
+    auto* note = MakeLargeButton(this, add("modelNoteButton", tr("Note"), "model-note", tr("Writes a text with an arrow on the model"),
+                                           []() { return mbd::Note{}; }));
+    auto* datum = MakeLargeButton(this, add("modelDatumButton", tr("Datum"), "model-datum", tr("Names a face or a hole that tolerances refer to"),
+                                            [this]() { return Sign(drawing::Datum{mbd::NextDatumLetter(Annotations().set)}); }));
+    auto* tolerance = MakeLargeButton(this, add("modelToleranceButton", tr("Geometric\nTolerance"), "model-tolerance",
+                                                tr("Limits the form, the direction or the place of a face or a hole"),
+                                                []() { return Sign(drawing::GeometricTolerance{}); }));
+    auto* surface = MakeLargeButton(this, add("modelSurfaceButton", tr("Surface\nTexture"), "model-surface", tr("Says how smooth a face has to be"),
+                                              []() { return Sign(drawing::SurfaceTexture{}); }));
+    auto* weld = MakeLargeButton(this, add("modelWeldButton", tr("Weld\nSymbol"), "model-weld", tr("Says how the parts are welded at an edge or a face"),
+                                           []() { return Sign(drawing::Weld{}); }));
+    auto* check = MakeLargeButton(this, command("checkAnnotationsButton", tr("Check"), "annotation-check",
+                                                tr("Looks for annotations that are missing, wrong or in conflict"), [this]() { OnCheckAnnotations(); }));
+    auto* others = MakeSmallButtons(
+        this, {command("annotationSettingsButton", tr("Settings"), "annotation-settings", tr("Sets the general tolerance and the size of the letters"),
+                       [this]() { OnAnnotationSettings(); }),
+               command("showAnnotationsButton", tr("Show or Hide"), "annotations-show", tr("Shows or hides all annotations in the 3D view"),
+                       [this]() { OnShowAnnotations(); })});
+    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Sizes"), {size, note}, true},
+                                            {tr("Tolerances"), {datum, tolerance, surface}, true},
+                                            {tr("Welding"), {weld}},
+                                            {tr("Manage"), {check, others}}}),
+                    tr("Annotate"));
+}
+
+} // namespace spark3d::ui::desktop

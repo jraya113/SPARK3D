@@ -5,6 +5,7 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/spacemouse_controller.hpp
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
+    src/annotation_commands.cpp
     src/circuit_dialog.cpp
     src/circuit_dialog.hpp
     src/circuit_graph.cpp
@@ -78,6 +79,8 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_simulate_tab.cpp
     src/ribbon_sketch_tab.cpp
     src/settings.hpp
+    src/sign_form.cpp
+    src/sign_form.hpp
     src/surface_commands.cpp
     src/surface_forms.cpp
     src/ribbon_view_tab.cpp
@@ -117,6 +120,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::document
         spark3d::generators
         spark3d::drawing
+        spark3d::mbd
         spark3d::materials
         spark3d::inspection
         spark3d::electronics

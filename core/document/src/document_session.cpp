@@ -89,6 +89,7 @@ struct DocumentSnapshot {
     ParameterTable globalParams;
     ConfigurationTable configurations;
     std::vector<DesignRule> rules;
+    std::map<std::string, std::shared_ptr<const std::string>, std::less<>> records;
     Animation animation;
     int nextFeatureNum = 1;
     int nextBodyNum = 1;
@@ -2477,6 +2478,22 @@ CommandResult DocumentSession::SetRules(std::vector<DesignRule> rules) {
     });
 }
 
+std::string DocumentSession::Record(std::string_view name) const {
+    const auto it = impl_->records.find(name);
+    return it == impl_->records.end() ? std::string() : *it->second;
+}
+
+CommandResult DocumentSession::SetRecord(std::string_view name, std::string text) {
+    return ExecuteTransaction("SetRecord:" + std::string(name), [&]() -> CommandResult {
+        if (text.empty()) {
+            impl_->records.erase(std::string(name));
+        } else {
+            impl_->records.insert_or_assign(std::string(name), std::make_shared<const std::string>(std::move(text)));
+        }
+        return CommandResult::Success("SetRecord");
+    });
+}
+
 Animation DocumentSession::GetAnimation() const {
     return impl_->animation;
 }
@@ -2570,6 +2587,9 @@ DocumentState DocumentSession::ExportState() const {
     state.boundaryGroups = whole.boundaryGroups;
     state.configurations = whole.configurations;
     state.rules = whole.rules;
+    for (const auto& [name, text] : whole.records) {
+        state.records.emplace(name, *text);
+    }
     state.animation = whole.animation;
     state.nextFeatureNum = whole.nextFeatureNum;
     state.nextBodyNum = whole.nextBodyNum;
@@ -2614,6 +2634,9 @@ CommandResult DocumentSession::LoadState(const DocumentState& state) {
         }
         loaded->boundaryGroups = state.boundaryGroups;
         loaded->rules = state.rules;
+        for (const auto& [key, content] : state.records) {
+            loaded->records.emplace(key, std::make_shared<const std::string>(content));
+        }
         for (const auto& action : state.animation.actions) {
             if (CheckAction(action).empty()) { // The model is worth more than a wrong animation.
                 loaded->animation.actions.push_back(action);

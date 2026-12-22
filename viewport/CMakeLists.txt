@@ -69,6 +69,8 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         include/spark3d/viewport/model_scene.hpp
         include/spark3d/viewport/render_image.hpp
         include/spark3d/viewport/section_cut.hpp
+        src/annotation_layer.cpp
+        src/annotation_layer.hpp
         include/spark3d/viewport/study_scene.hpp
         src/camera_math.cpp
         src/model_scene.cpp
@@ -98,7 +100,9 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
             spark3d_compile_options
             spark3d::postproc
             spark3d::document
+            spark3d::drawing
         PRIVATE
+            spark3d::mbd
             TKernel
             TKMath
             TKBRep

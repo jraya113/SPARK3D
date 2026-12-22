@@ -1086,6 +1086,81 @@ Colors a body by how strongly its surface bends at each spot. Red bends outwards
 
 The panel also gives the smallest radius outwards and inwards. An end mill has to be smaller than the inward one. It is in the **Inspect** tab, on the desktop only.
 
+## Annotate tab {#annotate}
+
+Puts sizes, tolerances, weld symbols and notes on the model itself, so that the model says everything needed to make and check the part. They belong to the faces and edges that they are on, and follow the model when it changes.
+
+![A bracket with its sizes, datums, a position tolerance and a weld symbol written on the model.](images/annotations.png)
+
+To add one:
+
+1. Turn the model so that you see the face well. The annotation is written in a plane that faces you.
+2. Click the button, then the face or edge.
+3. Fill in the panel and click **OK**.
+
+On the model:
+
+- Drag an annotation to move it.
+- Double-click it to change it. To turn it to the way you look now, check **Place it again for this view**.
+- Click it to see which faces it is about. **Delete** removes it.
+- The model browser lists all of them under **Annotations**. Right-click one there to hide it. A warning sign means that its face or edge is gone.
+
+To show the annotations on a drawing, double-click a view there and check **Annotations of the model**. The view shows those that face the viewer.
+
+#### Size {#modelSizeButton icon=model-size}
+
+Writes a diameter, radius, length, distance or angle on the model, with its tolerance.
+
+Pick a round face or edge, a straight edge, or two faces or edges for the distance or angle between them. The value always comes from the model. **Tolerance** says what it may be off:
+
+- **General**: the general tolerance from **Settings**.
+- **Symmetric**, **Upper and lower**, **Limits**: the values that you type.
+- **Fit**: a class of ISO 286, such as `H7` or `g6`. The panel shows the limits. It knows sizes up to 500 mm.
+- **Exact**: in a box. A geometric tolerance says how far the place may be off.
+- **Reference**: in brackets, for information only.
+
+#### Note on the model {#modelNoteButton icon=model-note}
+
+Writes a text with an arrow to a face or an edge.
+
+#### Datum on the model {#modelDatumButton icon=model-datum}
+
+Names a face, or the axis of a hole or shaft, that geometric tolerances refer to.
+
+It gets the next free letter. I, O and Q are left out. Pick two faces for a datum in the middle between them.
+
+#### Geometric Tolerance on the model {#modelToleranceButton icon=model-tolerance}
+
+Limits the form, the direction or the place of a face, a hole or a shaft.
+
+Choose what it limits, and type the tolerance and up to three datums. **Round zone** is for the axis of a hole or shaft. Write `(M)` or `(L)` after a value for the letter in a circle.
+
+#### Surface Texture on the model {#modelSurfaceButton icon=model-surface}
+
+Says how smooth a face has to be, such as `Ra 3.2`.
+
+#### Weld Symbol on the model {#modelWeldButton icon=model-weld}
+
+Says how the parts are welded at an edge or a face.
+
+The inputs are those of [Weld Symbol](#weldSymbolButton) on a drawing.
+
+#### Check Annotations {#checkAnnotationsButton icon=annotation-check}
+
+Looks for annotations that are missing, wrong or in conflict with each other.
+
+It finds, for example, a tolerance that names a datum that does not exist, an exact size without a geometric tolerance, a flatness that allows more than the size does, a tolerance on the wrong kind of face, and faces that nothing says anything about. Click a line to see where it is. It does not replace a review by someone who knows the part.
+
+#### Annotation Settings {#annotationSettingsButton icon=annotation-settings}
+
+Sets the general tolerance of the part and the height of the letters.
+
+The general tolerance applies to every size without one of its own. The classes f, m, c and v are from ISO 2768-1, and A to D from ISO 13920 for welded parts.
+
+#### Show or Hide Annotations {#showAnnotationsButton icon=annotations-show}
+
+Shows or hides all annotations in the 3D view. Drawings show them anyway.
+
 ## Assemble tab {#assemblies}
 
 An assembly is a document that holds parts from other files. A part can be used many times, and every copy follows its file. You can also draw bodies in the assembly itself.
@@ -1843,7 +1918,7 @@ Writes a size on the sheet. It follows the model when the model changes.
 - For a distance, click two points, two parallel edges, or a point and an edge.
 - For an angle, click two edges that are not parallel.
 
-Double-click a dimension to add text, a tolerance or more decimals. Sizes in an isometric view are not true, so it takes no dimensions.
+Double-click a dimension to add text, a tolerance or more decimals, or to mark it as exact or for reference. Sizes in an isometric view are not true, so it takes no dimensions.
 
 #### Text {#drawingTextButton icon=drawing-text}
 
@@ -1877,7 +1952,9 @@ Click the edge and then where the letter goes. Each one gets the next free lette
 
 Says how two parts are welded together.
 
-Click the joint and then where the symbol goes. Choose the weld and its side, and type the size, the length and the process if you need them. A sign below the line stands for the side that the arrow points at, as in AWS A2.4.
+Click the joint and then where the symbol goes. Choose the weld and its side, and type what you need: the size, the length, the angle and root gap of a groove, the shape of the surface, and the process. **Both sides, different** gives each side values of its own.
+
+With **AWS A2.4**, a sign below the line stands for the side that the arrow points at. With **ISO 2553**, that side is on the solid line, and the other one on the dashed line.
 
 #### Balloon {#balloonButton icon=balloon}
 

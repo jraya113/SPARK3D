@@ -4,6 +4,7 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "sheet_painter.hpp"
+#include "sign_form.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
@@ -213,7 +214,7 @@ std::shared_ptr<const drawing::Model> DesktopWorkspace::DrawingModel() {
         }
         bodies.push_back(std::move(part));
     }
-    drawingModel_ = std::make_shared<drawing::Model>(std::move(bodies));
+    drawingModel_ = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations());
     drawingModelId_ = session_.ContentId();
     return drawingModel_;
 }
@@ -401,6 +402,7 @@ void DesktopWorkspace::EditDrawingView(int id) {
     auto* hidden = panel.AddCheck(QStringLiteral("hiddenLines"), tr("Hidden lines"), old.hiddenLines);
     auto* tangent = panel.AddCheck(QStringLiteral("tangentEdges"), tr("Edges between smooth faces"), old.tangentEdges);
     auto* marks = panel.AddCheck(QStringLiteral("centerMarks"), tr("Center marks and center lines"), old.centerMarks);
+    auto* annotations = panel.AddCheck(QStringLiteral("annotations"), tr("Annotations of the model"), old.annotations);
     const bool hasBreaks = std::any_of(old.breaks.begin(), old.breaks.end(), [](const drawing::ViewBreak& part) { return !part.ofParent; });
     auto* breaks = hasBreaks ? panel.AddCheck(QStringLiteral("breaks"), tr("Leave out what is between the break lines"), true) : nullptr;
     const auto change = [&](Drawing& drawing, Sheet& sheet) {
@@ -415,6 +417,7 @@ void DesktopWorkspace::EditDrawingView(int id) {
             view.hiddenLines = hidden->isChecked();
             view.tangentEdges = tangent->isChecked();
             view.centerMarks = marks->isChecked();
+            view.annotations = annotations->isChecked();
             if (breaks && !breaks->isChecked()) {
                 view.breaks.clear();
             }
@@ -454,6 +457,9 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
     };
     auto* upper = add(QStringLiteral("upper"), tr("Upper:"), old.upper);
     auto* lower = add(QStringLiteral("lower"), tr("Lower:"), old.lower);
+    auto* meaning = panel.AddChoice(QStringLiteral("meaning"), tr("Meaning:"),
+                                    {tr("Size to keep"), tr("Exact, in a box"), tr("Reference, in brackets")});
+    meaning->setCurrentIndex(old.basic ? 1 : old.reference ? 2 : 0);
     const auto change = [&](Drawing&, Sheet& sheet) {
         auto& d = *drawing::FindDimension(sheet, id);
         d.prefix = prefix->text().toStdString();
@@ -462,9 +468,15 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
         d.tolerance = static_cast<ToleranceKind>(tolerance->currentIndex());
         d.upper = upper->value();
         d.lower = lower->value();
+        d.basic = meaning->currentIndex() == 1;
+        d.reference = meaning->currentIndex() == 2;
+        if (d.basic || d.reference) {
+            d.tolerance = ToleranceKind::None;
+        }
     };
     const auto show = [&]() {
-        const auto kind = static_cast<ToleranceKind>(tolerance->currentIndex());
+        const auto kind = meaning->currentIndex() == 0 ? static_cast<ToleranceKind>(tolerance->currentIndex()) : ToleranceKind::None;
+        panel.SetShown(tolerance, meaning->currentIndex() == 0);
         panel.SetShown(upper, kind != ToleranceKind::None);
         panel.SetShown(lower, kind == ToleranceKind::Deviation || kind == ToleranceKind::Limits);
     };
@@ -476,7 +488,7 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
         drawingCanvas_->SetPreview(std::move(next));
     });
     panel.SetCheck([&]() {
-        const auto kind = static_cast<ToleranceKind>(tolerance->currentIndex());
+        const auto kind = meaning->currentIndex() == 0 ? static_cast<ToleranceKind>(tolerance->currentIndex()) : ToleranceKind::None;
         const bool hasBoth = kind == ToleranceKind::Deviation || kind == ToleranceKind::Limits;
         return hasBoth && lower->value() > upper->value()                 ? tr("The upper value must not be below the lower one.")
                : kind == ToleranceKind::Symmetric && upper->value() < 0.0 ? tr("The tolerance must not be negative.")
@@ -523,73 +535,11 @@ void DesktopWorkspace::EditDrawingSymbol(drawing::Symbol symbol) {
         emit StatusMessage(tr("The number comes from the parts list. Drag the balloon or its arrow to move it."));
         return;
     }
-    const auto write = [](const QLineEdit* line) { return line->text().trimmed().toStdString(); };
-    std::function<void()> read; // Takes the inputs over into `symbol`
-    std::function<QString()> check = []() { return QString(); };
-    QString title;
-    std::optional<ParameterDialog> panel;
-    const auto open = [&](const QString& name) {
-        title = name;
-        panel.emplace(name, this);
-    };
-    const auto text = [&](const char* name, const QString& label, const std::string& value) {
-        return panel->AddText(QString::fromLatin1(name), label, QString::fromStdString(value));
-    };
-    if (auto* datum = std::get_if<drawing::Datum>(&symbol.sign)) {
-        open(tr("Datum"));
-        auto* letter = text("letter", tr("Letter:"), datum->letter);
-        read = [=]() { datum->letter = write(letter); };
-        check = [=]() { return letter->text().trimmed().isEmpty() ? tr("Write a letter.") : QString(); };
-    } else if (auto* surface = std::get_if<drawing::SurfaceTexture>(&symbol.sign)) {
-        open(tr("Surface Texture"));
-        auto* process = panel->AddChoice(QStringLiteral("process"), tr("Material removal:"), {tr("Any"), tr("Required"), tr("Not allowed")});
-        process->setCurrentIndex(static_cast<int>(surface->process));
-        auto* value = text("value", tr("Roughness:"), surface->value);
-        read = [=]() { *surface = {static_cast<drawing::SurfaceProcess>(process->currentIndex()), write(value)}; };
-    } else if (auto* tolerance = std::get_if<drawing::GeometricTolerance>(&symbol.sign)) {
-        open(tr("Geometric Tolerance"));
-        auto* what = panel->AddChoice(QStringLiteral("characteristic"), tr("Limits:"),
-                                      {tr("Straightness"), tr("Flatness"), tr("Roundness"), tr("Cylindricity"), tr("Profile of a line"),
-                                       tr("Profile of a surface"), tr("Angularity"), tr("Perpendicularity"), tr("Parallelism"), tr("Position"),
-                                       tr("Concentricity"), tr("Symmetry"), tr("Runout"), tr("Total runout")});
-        what->setCurrentIndex(static_cast<int>(tolerance->characteristic));
-        auto* round = panel->AddCheck(QStringLiteral("diameter"), tr("Round zone (Ø)"), tolerance->diameter);
-        auto* value = text("value", tr("Tolerance:"), tolerance->value);
-        std::array<QLineEdit*, 3> datums{};
-        const std::array labels{tr("First datum:"), tr("Second datum:"), tr("Third datum:")};
-        for (std::size_t i = 0; i < datums.size(); ++i) {
-            datums[i] = panel->AddText(QStringLiteral("datum%1").arg(i + 1), labels[i],
-                                       i < tolerance->datums.size() ? QString::fromStdString(tolerance->datums[i]) : QString());
-        }
-        panel->AddNote(QStringLiteral("modifierHelp"))->setText(tr("Write (M) or (L) after a value for a letter in a circle."));
-        read = [=]() {
-            *tolerance = {static_cast<drawing::Characteristic>(what->currentIndex()), round->isChecked(), write(value), {}};
-            for (const auto* field : datums) {
-                if (!field->text().trimmed().isEmpty()) {
-                    tolerance->datums.push_back(write(field));
-                }
-            }
-        };
-        check = [=]() { return value->text().trimmed().isEmpty() ? tr("Write the tolerance first.") : QString(); };
-    } else if (auto* weld = std::get_if<drawing::Weld>(&symbol.sign)) {
-        open(tr("Weld Symbol"));
-        auto* kind = panel->AddChoice(QStringLiteral("weld"), tr("Weld:"),
-                                      {tr("Fillet"), tr("Square groove"), tr("V groove"), tr("Bevel groove"), tr("U groove"), tr("J groove")});
-        kind->setCurrentIndex(static_cast<int>(weld->kind));
-        auto* side = panel->AddChoice(QStringLiteral("side"), tr("Side:"), {tr("Arrow side"), tr("Other side"), tr("Both sides")});
-        side->setCurrentIndex(static_cast<int>(weld->side));
-        auto* size = text("size", tr("Size:"), weld->size);
-        auto* length = text("length", tr("Length:"), weld->length);
-        auto* tail = text("tail", tr("Process or note:"), weld->tail);
-        auto* around = panel->AddCheck(QStringLiteral("allAround"), tr("All around"), weld->allAround);
-        auto* onSite = panel->AddCheck(QStringLiteral("onSite"), tr("Welded on site"), weld->onSite);
-        read = [=]() {
-            *weld = {static_cast<drawing::WeldKind>(kind->currentIndex()), static_cast<drawing::WeldSide>(side->currentIndex()),
-                     write(size), write(length), write(tail), around->isChecked(), onSite->isChecked()};
-        };
-    }
+    const QString title = SignTitle(symbol.sign);
+    ParameterDialog panel(title, this);
+    const auto form = AddSignFields(panel, symbol.sign);
     const auto change = [&](Drawing& drawing, Sheet& sheet) {
-        read();
+        symbol.sign = form.read();
         if (symbol.id == 0) {
             drawing::AddSymbol(drawing, sheet, symbol);
         } else {
@@ -597,14 +547,15 @@ void DesktopWorkspace::EditDrawingSymbol(drawing::Symbol symbol) {
         }
     };
     const auto preview = [&]() {
+        form.show();
         Drawing next = drawing_.Get();
         change(next, next.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())]);
         drawingCanvas_->SetPreview(std::move(next)); // Nothing else changes the sheet while the panel is open.
     };
-    connect(&*panel, &ParameterDialog::ValueChanged, &*panel, preview);
-    panel->SetCheck(check);
+    connect(&panel, &ParameterDialog::ValueChanged, &panel, preview);
+    panel.SetCheck(form.check);
     preview();
-    const bool accepted = panel->Run();
+    const bool accepted = panel.Run();
     drawingCanvas_->SetPreview(std::nullopt);
     if (accepted) {
         drawingCanvas_->Edit(title, change);

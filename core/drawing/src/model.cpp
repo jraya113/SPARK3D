@@ -761,12 +761,14 @@ std::string Key(const Frame& frame, const Cut* cut) {
 } // namespace
 
 struct Model::Impl {
+    std::vector<ModelAnnotation> annotations;
     std::vector<Body> bodies;
     std::map<std::string, std::shared_ptr<const ViewGeometry>> known;
 };
 
-Model::Model(std::vector<ModelBody> bodies)
+Model::Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations)
     : impl_(std::make_unique<Impl>()) {
+    impl_->annotations = std::move(annotations);
     for (auto& body : bodies) {
         // A mesh has no edges to draw, and cutting it for a section would fail.
         const kernel::Shape drawn = kernel::WithoutMeshes(body.shape);
@@ -779,6 +781,10 @@ Model::Model(std::vector<ModelBody> bodies)
 }
 
 Model::~Model() = default;
+
+const std::vector<ModelAnnotation>& Model::Annotations() const {
+    return impl_->annotations;
+}
 
 bool Model::Empty() const {
     return impl_->bodies.empty();

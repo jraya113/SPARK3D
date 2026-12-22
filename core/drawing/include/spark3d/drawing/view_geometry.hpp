@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/drawing/drawing.hpp"
+#include "spark3d/drawing/model_annotations.hpp"
 
 #include <memory>
 #include <string>
@@ -106,12 +107,13 @@ struct ModelBody {
 class Model {
 public:
     /// Bodies that are meshes are left out.
-    explicit Model(std::vector<ModelBody> bodies);
+    explicit Model(std::vector<ModelBody> bodies, std::vector<ModelAnnotation> annotations = {});
     ~Model();
     Model(const Model&) = delete;
     Model& operator=(const Model&) = delete;
 
     [[nodiscard]] bool Empty() const;
+    [[nodiscard]] const std::vector<ModelAnnotation>& Annotations() const;
     /// Never null. `view` must belong to `sheet`, together with the views that it depends on.
     [[nodiscard]] std::shared_ptr<const ViewGeometry> Geometry(const Sheet& sheet, const View& view) const;
 

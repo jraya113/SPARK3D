@@ -432,6 +432,9 @@ kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
         for (const auto& rule : state.rules) {
             j["rules"].push_back({{"name", rule.name}, {"text", rule.text}, {"enabled", rule.enabled}});
         }
+        if (!state.records.empty()) {
+            j["records"] = state.records;
+        }
         for (const auto& action : state.animation.actions) {
             j["animation"].push_back({{"kind", static_cast<int>(action.kind)}, {"target", action.target}, {"from", action.from}, {"to", action.to}, {"start", action.start}, {"end", action.end}, {"smooth", action.smooth}});
         }
@@ -491,6 +494,9 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
                 state.rules.push_back({rule.at("name").get<std::string>(), rule.at("text").get<std::string>(),
                                        rule.at("enabled").get<bool>()});
             }
+        }
+        if (const auto records = j.find("records"); records != j.end()) {
+            state.records = records->get<std::map<std::string, std::string>>();
         }
         if (const auto actions = j.find("animation"); actions != j.end()) {
             for (const auto& action : *actions) {

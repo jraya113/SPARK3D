@@ -38,6 +38,7 @@ constexpr int kRoleOriginPlane = Qt::UserRole + 2; // Entry in the list of stand
 constexpr int kRoleGroup = Qt::UserRole + 3;       // Name of a group that remembers being open
 constexpr int kRoleEndOfPart = Qt::UserRole + 4;
 constexpr int kRoleConfiguration = Qt::UserRole + 5; // Its name
+constexpr int kRoleAnnotation = Qt::UserRole + 6;    // Its ID
 
 using document::FeatureType;
 
@@ -225,6 +226,8 @@ void DesktopWorkspace::BuildModelBrowser() {
 #endif
         if (const QString feature = item->data(0, kRoleFeatureId).toString(); !feature.isEmpty()) {
             EditFeature(feature);
+        } else if (const int annotation = item->data(0, kRoleAnnotation).toInt(); annotation != 0) {
+            OnAnnotationActivated(annotation);
         } else if (const QString row = item->data(0, kRoleConfiguration).toString(); !row.isEmpty()) {
             // The tree must not be rebuilt while it handles the click.
             QMetaObject::invokeMethod(this, [this, row]() {
@@ -352,6 +355,24 @@ void DesktopWorkspace::RefreshFromDocument() {
         }
     }
 
+    if (const auto rows = AnnotationRows(); !rows.empty()) {
+        auto* group = add(root, tr("Annotations (%1)").arg(rows.size()), QStringLiteral("annotations"));
+        group->setData(0, kRoleGroup, QStringLiteral("annotations"));
+        for (const auto& row : rows) {
+            auto* item = add(group, row.text.isEmpty() ? row.kind : tr("%1: %2").arg(row.kind, row.text), row.icon);
+            item->setData(0, kRoleAnnotation, row.id);
+            item->setToolTip(0, tr("Double-click to edit"));
+            if (row.lost) {
+                item->setIcon(0, WithWarning(item->icon(0)));
+                item->setForeground(0, CurrentTheme().error);
+                item->setToolTip(0, tr("The face or edge that this is about is gone. Double-click to pick another one."));
+            } else if (row.hidden) {
+                item->setForeground(0, CurrentTheme().faintText);
+                item->setToolTip(0, tr("Hidden. Right-click to show it again."));
+            }
+        }
+    }
+
     auto* origin = add(root, tr("Origin"), QStringLiteral("origin"));
     origin->setData(0, kRoleGroup, QStringLiteral("origin"));
     int plane = 0;
@@ -451,6 +472,12 @@ void DesktopWorkspace::RefreshFromDocument() {
 }
 
 void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
+    if (const int annotation = item ? item->data(0, kRoleAnnotation).toInt() : 0; annotation != 0) {
+        if (!ParameterDialog::Current()) {
+            SelectAnnotation(annotation);
+        }
+        return;
+    }
     const QString body = item ? item->data(0, kRoleBodyId).toString() : QString();
     if (!body.isEmpty()) {
         viewport::SelectionInfo sel;
@@ -503,6 +530,13 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         menu.addAction(tr("Show in the Model"), this, run([this, row]() { ActivateConfiguration(row); }));
         menu.addAction(tr("Edit Table..."), this, run([this]() { OnShowConfigurations(); }));
         menu.addSeparator();
+    } else if (const int annotation = item ? item->data(0, kRoleAnnotation).toInt() : 0; annotation != 0) {
+        const auto rows = AnnotationRows();
+        const bool isHidden = std::any_of(rows.begin(), rows.end(), [&](const auto& row) { return row.id == annotation && row.hidden; });
+        menu.addAction(tr("Edit Annotation"), this, [this, annotation]() { OnAnnotationActivated(annotation); });
+        menu.addAction(isHidden ? tr("Show") : tr("Hide"), this, run([this, annotation, isHidden]() { HideAnnotation(annotation, !isHidden); }));
+        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, run([this, annotation]() { DeleteAnnotation(annotation); }));
+        menu.addSeparator();
     } else if (plane > 0) {
         menu.addAction(tr("New Sketch"), this, run([this, plane]() { StartSketch(plane - 1); }));
         menu.addSeparator();
@@ -549,6 +583,11 @@ void DesktopWorkspace::DropInBrowser(const QPoint& at) {
 QString DesktopWorkspace::FocusedFeature() const {
     const auto* item = modelBrowser_->hasFocus() ? modelBrowser_->currentItem() : nullptr;
     return item ? item->data(0, kRoleFeatureId).toString() : QString();
+}
+
+int DesktopWorkspace::FocusedAnnotation() const {
+    const auto* item = modelBrowser_->hasFocus() ? modelBrowser_->currentItem() : nullptr;
+    return item ? item->data(0, kRoleAnnotation).toInt() : selectedAnnotation_;
 }
 
 } // namespace spark3d::ui::desktop
