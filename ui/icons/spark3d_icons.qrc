@@ -11,7 +11,19 @@
         <file>svg/auxiliary-view.svg</file>
         <file>svg/balloon.svg</file>
         <file>svg/base-views.svg</file>
+        <file>svg/bearing.svg</file>
         <file>svg/bill-of-materials.svg</file>
+        <file>svg/bolted-joint.svg</file>
+        <file>svg/frame.svg</file>
+        <file>svg/trim-member.svg</file>
+        <file>svg/end-cap.svg</file>
+        <file>svg/gusset.svg</file>
+        <file>svg/cut-list.svg</file>
+        <file>svg/pipe.svg</file>
+        <file>svg/harness.svg</file>
+        <file>svg/mold.svg</file>
+        <file>svg/draft-analysis.svg</file>
+        <file>svg/wall-thickness.svg</file>
         <file>svg/boundary-patch.svg</file>
         <file>svg/box.svg</file>
         <file>svg/break-view.svg</file>
@@ -83,6 +95,7 @@
         <file>svg/flat-pattern.svg</file>
         <file>svg/flip-direction.svg</file>
         <file>svg/folder.svg</file>
+        <file>svg/gear-pair.svg</file>
         <file>svg/geometric-tolerance.svg</file>
         <file>svg/heat-convection.svg</file>
         <file>svg/heat-flow.svg</file>
@@ -182,6 +195,12 @@
         <file>svg/results-mesh.svg</file>
         <file>svg/results-show.svg</file>
         <file>svg/reverse-zoom.svg</file>
+        <file>svg/render-background.svg</file>
+        <file>svg/render-camera.svg</file>
+        <file>svg/render-lighting.svg</file>
+        <file>svg/render-materials.svg</file>
+        <file>svg/render-picture.svg</file>
+        <file>svg/render-surroundings.svg</file>
         <file>svg/revision-table.svg</file>
         <file>svg/revolve.svg</file>
         <file>svg/rib.svg</file>
@@ -190,6 +209,8 @@
         <file>svg/save-as.svg</file>
         <file>svg/save.svg</file>
         <file>svg/scale.svg</file>
+        <file>svg/animation.svg</file>
+        <file>svg/motion.svg</file>
         <file>svg/assistant.svg</file>
         <file>svg/script.svg</file>
         <file>svg/search.svg</file>
@@ -201,11 +222,21 @@
         <file>svg/settings.svg</file>
         <file>svg/shaded-edges.svg</file>
         <file>svg/shaded.svg</file>
+        <file>svg/shaft.svg</file>
         <file>svg/sheet-bend.svg</file>
+        <file>svg/sheet-contour.svg</file>
+        <file>svg/sheet-convert.svg</file>
+        <file>svg/sheet-corner.svg</file>
         <file>svg/sheet-face.svg</file>
         <file>svg/sheet-flange.svg</file>
         <file>svg/sheet-hem.svg</file>
+        <file>svg/sheet-loft.svg</file>
+        <file>svg/sheet-punch.svg</file>
+        <file>svg/sheet-refold.svg</file>
+        <file>svg/sheet-rip.svg</file>
+        <file>svg/sheet-roll.svg</file>
         <file>svg/sheet-setup.svg</file>
+        <file>svg/sheet-unfold.svg</file>
         <file>svg/open-template.svg</file>
         <file>svg/save-template.svg</file>
         <file>svg/simulate.svg</file>
@@ -233,12 +264,14 @@
         <file>svg/small/about.svg</file>
         <file>svg/small/assembly.svg</file>
         <file>svg/small/base-views.svg</file>
+        <file>svg/small/bearing.svg</file>
         <file>svg/small/detail-view.svg</file>
         <file>svg/small/emboss.svg</file>
         <file>svg/small/explode.svg</file>
         <file>svg/small/extrude.svg</file>
         <file>svg/small/feature.svg</file>
         <file>svg/small/flip-direction.svg</file>
+        <file>svg/small/gear-pair.svg</file>
         <file>svg/small/help.svg</file>
         <file>svg/small/hole.svg</file>
         <file>svg/small/move-body.svg</file>
@@ -252,6 +285,8 @@
         <file>svg/small/part.svg</file>
         <file>svg/small/pattern-rect.svg</file>
         <file>svg/small/project-edge.svg</file>
+        <file>svg/small/animation.svg</file>
+        <file>svg/small/motion.svg</file>
         <file>svg/small/assistant.svg</file>
         <file>svg/small/script.svg</file>
         <file>svg/small/section-view.svg</file>
@@ -266,6 +301,7 @@
         <file>svg/spacemouse.svg</file>
         <file>svg/sphere.svg</file>
         <file>svg/spline.svg</file>
+        <file>svg/spring.svg</file>
         <file>svg/split-body.svg</file>
         <file>svg/split.svg</file>
         <file>svg/stitch.svg</file>

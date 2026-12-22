@@ -1,14 +1,17 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
+    animation_tests.cpp
     component_tests.cpp
     constraint_solver_tests.cpp
     document_file_tests.cpp
     feature_history_tests.cpp
     modeling_features_tests.cpp
+    sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
     body_features_tests.cpp
     compare_tests.cpp
     measure_tests.cpp
+    motion_solver_tests.cpp
     configuration_tests.cpp
     design_rules_tests.cpp
     parameter_sheet_tests.cpp
@@ -86,7 +89,26 @@ endif()
 # than CMake's limit of 5 seconds.
 gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 
+add_executable(spark3d_generator_tests
+    frame_tests.cpp
+    generator_tests.cpp
+    library_tests.cpp
+    mold_split_tests.cpp
+    route_tests.cpp
+)
+target_link_libraries(spark3d_generator_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::kernel
+        spark3d::document
+        spark3d::generators
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_generator_tests DISCOVERY_TIMEOUT 60)
+
 add_executable(spark3d_aircraft_tests
+    aerodynamics_tests.cpp
     aircraft_tests.cpp
 )
 target_link_libraries(spark3d_aircraft_tests
@@ -97,6 +119,11 @@ target_link_libraries(spark3d_aircraft_tests
         GTest::gtest
         GTest::gtest_main
 )
+if(TARGET spark3d_aerodynamics_program)
+    add_dependencies(spark3d_aircraft_tests spark3d_aerodynamics_program)
+    target_compile_definitions(spark3d_aircraft_tests
+        PRIVATE SPARK3D_AERODYNAMICS_PROGRAM="$<TARGET_FILE:spark3d_aerodynamics_program>")
+endif()
 gtest_discover_tests(spark3d_aircraft_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::flight)
@@ -111,6 +138,20 @@ if(TARGET spark3d::flight)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_flight_tests DISCOVERY_TIMEOUT 60)
+endif()
+
+if(TARGET spark3d::aircraft_flight)
+    add_executable(spark3d_airplane_flight_tests
+        airplane_flight_tests.cpp
+    )
+    target_link_libraries(spark3d_airplane_flight_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::aircraft_flight
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_airplane_flight_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 add_executable(spark3d_process_tests
@@ -147,6 +188,18 @@ if(TARGET spark3d::electronics)
     endif()
     gtest_discover_tests(spark3d_electronics_tests DISCOVERY_TIMEOUT 60)
 endif()
+
+add_executable(spark3d_material_tests
+    material_tests.cpp
+)
+target_link_libraries(spark3d_material_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::materials
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_material_tests DISCOVERY_TIMEOUT 60)
 
 if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
@@ -201,6 +254,7 @@ if(TARGET spark3d::io)
     gtest_discover_tests(spark3d_xcaf_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_io_tests
+        avi_writer_tests.cpp
         io_tests.cpp
     )
     target_include_directories(spark3d_io_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/io/src)
@@ -227,6 +281,19 @@ if(TARGET spark3d::io)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_file_formats_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_inspection_tests
+        inspection_tests.cpp
+    )
+    target_link_libraries(spark3d_inspection_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::inspection
+            spark3d::io
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_inspection_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_v030_tests
         v030_tests.cpp
@@ -292,6 +359,21 @@ if(TARGET spark3d::sheetmetal AND TARGET spark3d::io)
             SPARK3D_DWG2DXF_EXECUTABLE="${SPARK3D_DWG2DXF_EXECUTABLE}")
     endif()
     gtest_discover_tests(spark3d_v050_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_sheet_metal_tests
+        sheet_metal_shape_tests.cpp
+        sheet_metal_tests.cpp
+    )
+    target_link_libraries(spark3d_sheet_metal_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::sheetmetal
+            spark3d::io
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_sheet_metal_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::assembly AND TARGET spark3d::automation AND TARGET spark3d::mcp AND TARGET spark3d::postproc)
@@ -453,11 +535,19 @@ if(TARGET spark3d::ui_desktop)
         desktop_drawing_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
+        $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
         desktop_component_tests.cpp
         desktop_feature_tests.cpp
+        desktop_frame_tests.cpp
+        desktop_generator_tests.cpp
+        desktop_render_tests.cpp
         desktop_interface_tests.cpp
+        desktop_material_tests.cpp
+        desktop_sheet_metal_tests.cpp
+        desktop_library_tests.cpp
+        desktop_mold_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp

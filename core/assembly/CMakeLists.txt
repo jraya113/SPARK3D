@@ -15,6 +15,8 @@ add_library(spark3d_assembly STATIC
     src/assembly_engine.cpp
     src/constraint_solver.cpp
     src/datum.cpp
+    src/link_motion.hpp
+    src/outline.cpp
     src/explode.cpp
 )
 add_library(spark3d::assembly ALIAS spark3d_assembly)

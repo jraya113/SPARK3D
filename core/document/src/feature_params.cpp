@@ -1,8 +1,20 @@
 #include "spark3d/document/feature_params.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace spark3d::document {
+
+namespace {
+
+/// Adds the names that say where a generated part stands.
+std::vector<std::string_view> Placed(std::vector<std::string_view> names) {
+    names.insert(names.end(), {param::kAxis, param::kOffset, param::kOffsetU, param::kOffsetV, param::kTurnDeg,
+                               param::kFlipped});
+    return names;
+}
+
+} // namespace
 
 const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     using Names = std::vector<std::string_view>;
@@ -132,15 +144,58 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::SheetMetalFace: {
         static const Names kNames{param::kWidth, param::kLength, param::kThickness,
-                                  param::kBendRadius, param::kKFactor};
+                                  param::kBendRadius, param::kKFactor, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::SheetMetalContour: {
+        static const Names kNames{param::kThickness, param::kWidth, param::kBendRadius, param::kKFactor,
+                                  param::kSide, param::kSymmetric, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::SheetMetalFold: {
+        static const Names kNames{param::kAngleDeg, param::kBendRadius, param::kPosition, param::kFlipped,
+                                  param::kOtherSide};
+        return kNames;
+    }
+    case FeatureType::SheetMetalRip: {
+        static const Names kNames{param::kGap};
+        return kNames;
+    }
+    case FeatureType::SheetMetalCorner: {
+        static const Names kNames{param::kKind, param::kGap};
+        return kNames;
+    }
+    case FeatureType::SheetMetalConvert: {
+        static const Names kNames{param::kThickness, param::kBendRadius, param::kKFactor, param::kGap,
+                                  param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::SheetMetalPunch: {
+        static const Names kNames{param::kKind, param::kLength, param::kWidth, param::kHeight, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::SheetMetalRoll: {
+        static const Names kNames{param::kAngleDeg, param::kAxisLine, param::kThickness, param::kBendRadius,
+                                  param::kKFactor, param::kSide};
+        return kNames;
+    }
+    case FeatureType::SheetMetalLoft: {
+        static const Names kNames{param::kThickness, param::kBendRadius, param::kKFactor, param::kCount,
+                                  param::kGap, param::kFlipped};
         return kNames;
     }
     case FeatureType::SheetMetalFlange: {
-        static const Names kNames{param::kLength, param::kAngleDeg};
+        static const Names kNames{param::kLength, param::kAngleDeg, param::kBendRadius, param::kFlipped,
+                                  param::kPosition, param::kExtent, param::kWidth, param::kStartOffset,
+                                  param::kEndOffset, param::kRelief, param::kReliefWidth,
+                                  param::kReliefDepth, param::kMiterGap};
         return kNames;
     }
     case FeatureType::SheetMetalHem: {
-        static const Names kNames{param::kLength, param::kGap};
+        static const Names kNames{param::kKind, param::kLength, param::kGap, param::kRadius,
+                                  param::kAngleDeg, param::kFlipped, param::kPosition, param::kExtent,
+                                  param::kWidth, param::kStartOffset, param::kEndOffset, param::kRelief,
+                                  param::kReliefWidth, param::kReliefDepth, param::kMiterGap};
         return kNames;
     }
     case FeatureType::LoftSurface: {
@@ -213,12 +268,91 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kGrounded};
         return kNames;
     }
+    case FeatureType::GearPair: {
+        static const Names kNames = Placed({
+            param::kKind, param::kMake, param::kModule, param::kTeeth, param::kTeeth2, param::kPressureAngleDeg,
+            param::kHelixAngleDeg, param::kWidth, param::kShift, param::kShift2, param::kBacklash,
+            param::kShaftAngleDeg, param::kWormDiameter, param::kLength, param::kRim, param::kBore,
+            param::kHubDiameter, param::kHubLength, param::kKeyway, param::kBore2, param::kHubDiameter2,
+            param::kHubLength2, param::kKeyway2});
+        return kNames;
+    }
+    case FeatureType::Shaft: {
+        static const Names kNames = [] {
+            Names names{param::kCount, param::kChamfer, param::kFillet, param::kBore, param::kKeys};
+            for (const auto& section : {param::kSectionDiameter, param::kSectionEndDiameter, param::kSectionLength,
+                                        param::kSectionKey}) {
+                names.insert(names.end(), section, section + param::kMostSections);
+            }
+            return Placed(std::move(names));
+        }();
+        return kNames;
+    }
+    case FeatureType::Spring: {
+        static const Names kNames = Placed({
+            param::kKind, param::kEnds, param::kMaterial, param::kWire, param::kOuterDiameter, param::kTurns,
+            param::kLength, param::kLegLength, param::kLeftHanded, param::kInnerDiameter, param::kThickness,
+            param::kHeight});
+        return kNames;
+    }
+    case FeatureType::Bearing: {
+        static const Names kNames = Placed({param::kKind, param::kBore});
+        return kNames;
+    }
+    case FeatureType::BoltedJoint: {
+        static const Names kNames{param::kKind, param::kDiameter, param::kEnd, param::kLength, param::kEngagement,
+                                  param::kHeadWasher, param::kNutWasher, param::kGrade, param::kOffsetU,
+                                  param::kOffsetV, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::Frame: {
+        static const Names kNames{param::kKind, param::kSize, param::kCorner, param::kTurnDeg, param::kAlignU,
+                                  param::kAlignV, param::kGap};
+        return kNames;
+    }
+    case FeatureType::TrimMember: {
+        static const Names kNames{param::kKind, param::kGap};
+        return kNames;
+    }
+    case FeatureType::EndCap: {
+        static const Names kNames{param::kKind, param::kThickness, param::kMargin, param::kShorten, param::kWidth,
+                                  param::kHeight};
+        return kNames;
+    }
+    case FeatureType::Gusset: {
+        static const Names kNames{param::kLeg, param::kLeg2, param::kThickness, param::kNotch, param::kChamfer,
+                                  param::kOffset, param::kCount};
+        return kNames;
+    }
+    case FeatureType::Pipe: {
+        static const Names kNames{param::kKind, param::kSize, param::kOuterDiameter, param::kThickness,
+                                  param::kRadius, param::kFlanges};
+        return kNames;
+    }
+    case FeatureType::Harness: {
+        static const Names kNames = [] {
+            Names names{param::kCount, param::kThickness, param::kFactor, param::kSlack};
+            for (const auto& wire : {param::kWireFrom, param::kWireTo, param::kWireArea}) {
+                names.insert(names.end(), wire, wire + param::kMostWires);
+            }
+            return names;
+        }();
+        return kNames;
+    }
+    case FeatureType::MoldSplit: {
+        static const Names kNames{param::kAxis, param::kFlipped, param::kSideMargin, param::kCavityMargin,
+                                  param::kCoreMargin, param::kShrinkage, param::kWallsToCore, param::kOpening};
+        return kNames;
+    }
     case FeatureType::Constraint: {
         static const Names kNames{param::kKind, param::kOffset, param::kAngleDeg, param::kFlipped, param::kDriven,
                                   param::kSlideLimited, param::kSlideMin, param::kSlideMax,
-                                  param::kTurnLimited, param::kTurnMin, param::kTurnMax};
+                                  param::kTurnLimited, param::kTurnMin, param::kTurnMax,
+                                  param::kFirstCount, param::kSecondCount, param::kPitch};
         return kNames;
     }
+    case FeatureType::SheetMetalUnfold:
+    case FeatureType::SheetMetalRefold:
     case FeatureType::PatternSketch:
     case FeatureType::BoundaryPatch:
     case FeatureType::TrimSurface:
@@ -229,6 +363,12 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNone;
     }
     return kNone;
+}
+
+bool IsLinkOfJoints(const FeatureNode& feature) {
+    const auto kind = feature.parameters.find(param::kKind);
+    return feature.type == FeatureType::Constraint && kind != feature.parameters.end() &&
+           assembly::IsLink(static_cast<ConstraintKind>(static_cast<int>(kind->second)));
 }
 
 bool IsKnownParameter(FeatureType type, std::string_view name) {
@@ -265,6 +405,14 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::PatternSketch:
     case FeatureType::PatternPath:
     case FeatureType::Emboss:
+    case FeatureType::TrimMember:
+    case FeatureType::SheetMetalFold:
+    case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalCorner:
+    case FeatureType::SheetMetalConvert:
+    case FeatureType::SheetMetalUnfold:
+    case FeatureType::SheetMetalRefold:
+    case FeatureType::SheetMetalPunch:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -278,6 +426,14 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::StitchSurfaces:
     case FeatureType::ThickenFace:
     case FeatureType::SplitBody:
+    case FeatureType::GearPair:
+    case FeatureType::Shaft:
+    case FeatureType::Spring:
+    case FeatureType::Bearing:
+    case FeatureType::BoltedJoint:
+    case FeatureType::EndCap:
+    case FeatureType::Gusset:
+    case FeatureType::MoldSplit:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:
@@ -300,6 +456,12 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::LoftSketch:
     case FeatureType::Coil:
     case FeatureType::Component:
+    case FeatureType::Frame:
+    case FeatureType::Pipe:
+    case FeatureType::Harness:
+    case FeatureType::SheetMetalContour:
+    case FeatureType::SheetMetalRoll:
+    case FeatureType::SheetMetalLoft:
         return BodyEffect::Creates;
     }
     return BodyEffect::Creates;

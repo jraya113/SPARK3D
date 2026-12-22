@@ -78,7 +78,7 @@ void DesktopWorkspace::BuildViewCube() {
 }
 
 void DesktopWorkspace::ShowViewCube() {
-    viewCube_->setVisible(viewOptions_.showCube && !drawingShown_);
+    viewCube_->setVisible(viewOptions_.showCube && !drawingShown_ && !renderShown_);
     PositionOverlays();
 }
 

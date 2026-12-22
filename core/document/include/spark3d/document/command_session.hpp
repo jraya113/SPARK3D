@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/animation.hpp"
 #include "spark3d/document/assembly_state.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_state.hpp"
@@ -109,6 +110,11 @@ public:
     /// Replaces the rules and runs them, in one undo step. From then on they run after every
     /// command, and a command that a rule refuses fails.
     virtual CommandResult SetRules(std::vector<DesignRule> rules) = 0;
+
+    // --- Animation ---
+    [[nodiscard]] virtual Animation GetAnimation() const = 0;
+    /// Replaces the animation that is saved with the document. The model does not change.
+    virtual CommandResult SetAnimation(Animation animation) = 0;
 
     /// Replaces the contents of a sketch and rebuilds everything made from it.
     virtual CommandResult SetSketch(std::string_view featureId, const SketchData& sketch) = 0;

@@ -47,6 +47,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | Path | Purpose | Boundary Rule |
 | --- | --- | --- |
 | `/core/kernel` | Open CASCADE (OCCT) adapter | Headless; zero Qt headers |
+| `/core/materials` | Materials with physical properties and their sources | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D constraint solver adapter | Headless; zero Qt headers |
 | `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title block, DXF | Headless; zero Qt headers |
 | `/core/recognition` | Finds the features of an imported solid and compares solids | Headless; zero Qt headers |
@@ -55,7 +56,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/core/meshing` | Gmsh C++ bridge | Headless; zero Qt headers |
 | `/core/solvers` | Out-of-process CalculiX & OpenFOAM runners | Headless; zero Qt headers |
 | `/core/electronics` | Electronic devices: KiCad boards, their parts, pins and connections | Headless; zero Qt headers |
-| `/core/aircraft` | Airfoils, wings, drone frames, and electric motors with propellers | Headless; zero Qt headers |
+| `/core/aircraft` | Airfoils, wings and their airflow (flow5), drone frames, electric motors with propellers, and airplanes in flight | Headless; zero Qt headers |
 | `/core/flight` | Moves any aircraft, drone or rocket through the air with JSBSim, and records the flight | Headless; zero Qt headers |
 | `/core/simulation` | Studies: loads, supports, CalculiX and OpenFOAM input, results and report | Headless; zero Qt headers |
 | `/core/presentation` | Assembly work instructions, sequencer, MBOM/BOP | Headless; zero Qt headers |

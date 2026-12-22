@@ -28,7 +28,7 @@ void DesktopWorkspace::BuildAssembleTab() {
             {{tr("Component"),
               {large(CommandItem("placeButton", tr("Place"), "asm.place", tr("Adds a part that is saved in its own file"))),
                large({QStringLiteral("fastenerButton"), tr("Content\nCenter"), QStringLiteral("fastener"),
-                      [this]() { OnPlaceFastener(); }, tr("Adds a standard bolt, screw, nut or washer")}),
+                      [this]() { OnPlaceFastener(); }, tr("Adds a standard bolt, nut, washer, pin, rivet, steel section or bearing")}),
                small({CommandItem("openPartButton", tr("Open Part"), "asm.open_part",
                                   tr("Opens the file of the selected part, to change it")),
                       CommandItem("returnToAssemblyButton", tr("Return"), "asm.return",
@@ -46,7 +46,9 @@ void DesktopWorkspace::BuildAssembleTab() {
               {large({QStringLiteral("constrainButton"), tr("Constrain"), QStringLiteral("constrain"),
                       [this]() { ExecuteRegistryCommand(QStringLiteral("asm.align")); },
                       tr("Holds two parts together at their faces, axes or edges<br>Shortcut: C")}),
-               large(CommandItem("jointButton", tr("Joint"), "asm.joint", tr("Connects two parts so that they can still move")))}},
+               large(CommandItem("jointButton", tr("Joint"), "asm.joint", tr("Connects two parts so that they can still move"))),
+               large({QStringLiteral("motionButton"), tr("Motion"), QStringLiteral("motion"),
+                      [this]() { OnMotion(); }, tr("Links the motion of parts: gears, racks, screws, cams and slots")})}},
              {tr("Inspect"),
               {large(CommandItem("explodeButton", tr("Exploded\nView"), "asm.explode",
                                  tr("Draws the parts apart, to show how they go together"))),
@@ -57,38 +59,6 @@ void DesktopWorkspace::BuildAssembleTab() {
                large({QStringLiteral("bomButton"), tr("Bill of\nMaterials"), QStringLiteral("bill-of-materials"),
                       [this]() { OnShowBom(); }, tr("Lists the parts with their number and mass")})}}}),
         tr("Assemble"));
-}
-
-void DesktopWorkspace::OnPlaceFastener() {
-    ParameterDialog dlg(tr("Content Center — Standard Fasteners"), this);
-    const auto* standard = dlg.AddChoice(QStringLiteral("standard"), tr("Standard:"), {tr("ISO"), tr("ANSI")});
-    const auto* type = dlg.AddChoice(QStringLiteral("type"), tr("Fastener:"),
-                                     {tr("Hex Bolt"), tr("Socket Head Cap Screw"), tr("Hex Nut"), tr("Flat Washer")});
-    const auto* diameter = dlg.AddLength(QStringLiteral("diameter"), tr("Nominal Dia:"), 8.0, 2.0, 48.0);
-    const auto* length = dlg.AddLength(QStringLiteral("length"), tr("Length:"), 25.0, 4.0, 200.0);
-    const bool onFace = selection_.kind == viewport::SelectionKind::Face;
-    const QDoubleSpinBox* u = nullptr;
-    const QDoubleSpinBox* v = nullptr;
-    if (onFace) {
-        u = dlg.AddLength(QStringLiteral("offsetU"), tr("Offset from face center, 1st direction:"), 0.0, -1000.0, 1000.0);
-        v = dlg.AddLength(QStringLiteral("offsetV"), tr("Offset from face center, 2nd direction:"), 0.0, -1000.0, 1000.0);
-    }
-    if (!dlg.Run()) {
-        return;
-    }
-    auto f = onFace ? OnSelectedFace(document::FeatureType::Fastener, "Fastener")
-                    : NewFeature(document::FeatureType::Fastener, "Fastener");
-    f.name = type->currentText().toStdString();
-    f.origin = FreeSpot(2.0 * diameter->value());
-    f.parameters = {{document::param::kStandard, standard->currentIndex()},
-                    {document::param::kKind, type->currentIndex()},
-                    {document::param::kDiameter, diameter->value()},
-                    {document::param::kLength, length->value()}};
-    if (onFace) {
-        f.parameters[document::param::kOffsetU] = u->value();
-        f.parameters[document::param::kOffsetV] = v->value();
-    }
-    Commit(f, tr("Placed %1, %2 mm.").arg(type->currentText()).arg(diameter->value(), 0, 'f', 1));
 }
 
 void DesktopWorkspace::OnConstrain() {
@@ -114,6 +84,14 @@ void DesktopWorkspace::OnConstrain() {
                     {document::param::kOffset, offset->value()},
                     {document::param::kAngleDeg, angle->value()}};
     Commit(f, tr("Moved %1 to meet the constraint.").arg(QString::fromStdString(f.targetBodyId)));
+}
+
+void DesktopWorkspace::OnMotion() {
+    if (!HasComponents()) {
+        Refuse(tr("Place parts and connect them with joints first."));
+        return;
+    }
+    HoldParts(document::ConstraintKind::Gear);
 }
 
 void DesktopWorkspace::OnJoint() {

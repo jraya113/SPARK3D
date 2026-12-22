@@ -21,6 +21,7 @@
 #include <QProgressDialog>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
@@ -146,6 +147,18 @@ protected:
         for (const auto& f : session.ListFaces(body)) {
             if (f.info.surfaceType == FaceSurfaceType::Cylinder) {
                 return f.id;
+            }
+        }
+        return {};
+    }
+
+    /// The edge of a body whose middle lies at this place, counted from the corner of the body.
+    std::string EdgeAt(const std::string& body, Vec3 middle) const {
+        const Vec3 corner = session.GetBodyBoundingBox(body).value.min;
+        for (const auto& e : session.ListEdges(body)) {
+            const Vec3& m = e.info.midpoint;
+            if (std::hypot(m.x - corner.x - middle.x, m.y - corner.y - middle.y, m.z - corner.z - middle.z) < 1.0e-3) {
+                return e.id;
             }
         }
         return {};

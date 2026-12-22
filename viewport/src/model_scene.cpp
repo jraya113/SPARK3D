@@ -37,6 +37,7 @@
 #include <vtkAppendPolyData.h>
 #include <vtkCamera.h>
 #include <vtkCellArray.h>
+#include <vtkCellData.h>
 #include <vtkCleanPolyData.h>
 #include <vtkContourTriangulator.h>
 #include <vtkCutter.h>
@@ -51,6 +52,7 @@
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
+#include <vtkUnsignedCharArray.h>
 #include <vtkProperty.h>
 #include <vtkRenderStepsPass.h>
 #include <vtkRenderer.h>
@@ -232,6 +234,7 @@ struct ModelScene::Impl {
     std::vector<SketchGeometry> sketches;
     std::string openSketch;
     LineActor sketchLines;
+    vtkSmartPointer<vtkActor> painting; // Null without one
     LineActor gridLines;
     LineActor gridAxes;
     double gridSize = 0.0;
@@ -917,7 +920,9 @@ std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& ses
     std::vector<SketchGeometry> out;
     for (const auto& feature : features) {
         const bool isUsed = std::any_of(features.begin(), features.end(), [&](const auto& other) {
-            return other.referenceFeatureId == feature.id && !other.suppressed;
+            const auto& more = other.referenceFeatureIds; // The sketches of a loft, frame or pipe
+            return !other.suppressed && (other.referenceFeatureId == feature.id ||
+                                         std::find(more.begin(), more.end(), feature.id) != more.end());
         });
         if (feature.type != document::FeatureType::Sketch || !feature.sketch || feature.suppressed || isUsed) {
             continue;
@@ -1377,6 +1382,52 @@ bool ModelScene::HasOverlay() const noexcept {
     return std::any_of(impl_->bodies.begin(), impl_->bodies.end(), [](const auto& body) {
         return body.second.hasOverlay;
     });
+}
+
+void ModelScene::SetPainting(const std::optional<Painting>& painting) {
+    if (impl_->painting) {
+        impl_->renderer->RemoveActor(impl_->painting);
+        impl_->painting = nullptr;
+    }
+    if (!painting || painting->triangles.empty() || painting->colors.size() != painting->triangles.size()) {
+        return;
+    }
+    vtkNew<vtkPoints> points;
+    points->SetNumberOfPoints(static_cast<vtkIdType>(painting->points.size()));
+    for (std::size_t i = 0; i < painting->points.size(); ++i) {
+        points->SetPoint(static_cast<vtkIdType>(i), painting->points[i].data());
+    }
+    vtkNew<vtkCellArray> cells;
+    vtkNew<vtkUnsignedCharArray> colors;
+    colors->SetNumberOfComponents(3);
+    for (std::size_t i = 0; i < painting->triangles.size(); ++i) {
+        cells->InsertNextCell(3);
+        for (const auto corner : painting->triangles[i]) {
+            cells->InsertCellPoint(static_cast<vtkIdType>(corner));
+        }
+        colors->InsertNextTypedTuple(painting->colors[i].data());
+    }
+    vtkNew<vtkPolyData> data;
+    data->SetPoints(points);
+    data->SetPolys(cells);
+    data->GetCellData()->SetScalars(colors);
+    vtkNew<vtkPolyDataMapper> mapper;
+    mapper->SetInputData(data);
+    mapper->SetScalarModeToUseCellData();
+    // Above the surface of the body, and below its edges and the selection
+    mapper->SetResolveCoincidentTopologyToPolygonOffset();
+    mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-0.5, -0.5);
+    impl_->painting = vtkSmartPointer<vtkActor>::New();
+    impl_->painting->SetMapper(mapper);
+    impl_->painting->PickableOff();
+    impl_->painting->GetProperty()->SetInterpolationToFlat();
+    impl_->painting->GetProperty()->SetAmbient(0.6);
+    impl_->painting->GetProperty()->SetDiffuse(0.45);
+    impl_->renderer->AddActor(impl_->painting);
+}
+
+bool ModelScene::HasPainting() const noexcept {
+    return impl_->painting != nullptr;
 }
 
 CameraState ModelScene::Camera() const {

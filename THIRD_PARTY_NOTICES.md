@@ -37,6 +37,28 @@ Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.
 | OpenFOAM | GPL-3.0-or-later | https://www.openfoam.com |
 | libdxfrw (`dwg2dxf`) | GPL-2.0-or-later | https://github.com/LibreCAD/libdxfrw |
 | KiCad (`kicad-cli`), installed by the user | GPL-3.0-or-later | https://www.kicad.org |
+| flow5, in the program `spark3d-aerodynamics` that comes with SPARK3D | GPL-3.0-or-later | https://github.com/techwinder/flow5 |
+| XFoil (its C++ version is part of flow5) | GPL-2.0-or-later | https://github.com/techwinder/flow5 |
+| OpenBLAS (used by flow5) | BSD-3-Clause | https://github.com/OpenMathLib/OpenBLAS |
+
+## Values of the materials
+
+The physical properties in `core/materials/data/materials.csv` come from the open data below. The `source` column of each material names its sources. The values were converted to common units, rounded, and corrected or left out where they contradicted each other.
+
+| Data | License | Source |
+| --- | --- | --- |
+| FreeCAD material cards. The authors are named in each card. | LGPL-2.0-or-later, LGPL-2.1-or-later, CC-BY-3.0, CC-BY-4.0 or CC-BY-SA-4.0, as each card says | https://github.com/FreeCAD/FreeCAD |
+| Wikipedia, articles on alloys, plastics and ceramics, by their contributors | CC-BY-SA-4.0 | https://en.wikipedia.org |
+| Wood Handbook (FPL-GTR-282), as collected by xylarium | Public domain, Apache-2.0 | https://github.com/mark-brannan/xylarium |
+| Blueprints (values of the Eurocodes) | MIT | https://github.com/Blueprints-org/blueprints |
+| pymatgen, table of the elements | MIT | https://github.com/materialsproject/pymatgen |
+| ht, building and insulation materials | MIT | https://github.com/CalebBell/ht |
+| Elmer FEM material library | GPL-2.0-or-later | https://github.com/ElmerCSC/elmerfem |
+| OpenRocket, material database | GPL-3.0-or-later | https://github.com/openrocket/openrocket |
+| PyNE, Compendium of Material Composition Data of PNNL | BSD-2-Clause | https://github.com/pyne/pyne |
+| Ultimaker generic materials | CC0-1.0 | https://github.com/Ultimaker/fdm_materials |
+
+Creative Commons allows using CC-BY-SA-4.0 material under GPL-3.0.
 
 ## Used only by the tests
 

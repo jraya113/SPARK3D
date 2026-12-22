@@ -1,6 +1,7 @@
 #include "spark3d/viewport/render_image.hpp"
 
 #include "spark3d/viewport/model_scene.hpp"
+#include "spark3d/viewport/pbr_materials.hpp"
 
 #include <vtkCamera.h>
 #include <vtkNew.h>
@@ -9,7 +10,9 @@
 #include <vtkUnsignedCharArray.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <numbers>
 
 namespace spark3d::viewport {
 
@@ -23,7 +26,6 @@ struct PicturePainter::Impl {
         window->SetUseOffScreenBuffers(true);
         window->SetMultiSamples(8);
         window->AddRenderer(renderer);
-        renderer->SetBackground(0.74, 0.79, 0.86); // A face that the light hits head-on is white.
     }
 };
 
@@ -38,8 +40,18 @@ kernel::Result<Picture> PicturePainter::Draw(const document::ICommandSession& se
     }
     auto& scene = impl_->scene;
     impl_->window->SetSize(options.width, options.height);
+    if (!scene.ApplyAppearance(options.appearance)) {
+        return Out::Failure("There is no appearance '" + options.appearance + "'");
+    }
+    if (!options.appearance.empty() && options.appearance != "default" && !impl_->renderer->GetEnvironmentTexture()) {
+        ConfigureHdriEnvironment(impl_->renderer, LightingPreset::StudioNeutral); // Metal is black without surroundings.
+    }
+    impl_->renderer->SetGradientBackground(options.top != options.bottom);
+    impl_->renderer->SetBackground(options.bottom.data());
+    impl_->renderer->SetBackground2(options.top.data());
     scene.SetSection(options.section);
     scene.Sync(CaptureBodies(session));
+    scene.SetExplodedView(options.exploded);
     scene.SetHiddenBodies(options.hiddenBodies);
     scene.SetSketches(CaptureSketches(session));
     scene.SetDisplayMode(options.displayMode);
@@ -67,6 +79,25 @@ kernel::Result<Picture> PicturePainter::Draw(const document::ICommandSession& se
         std::copy_n(from + (rows - 1 - y) * row, row, picture.rgb.data() + y * row);
     }
     return Out::Success(std::move(picture));
+}
+
+CameraState TurnedAndZoomed(const CameraState& camera, double degrees, double zoom) {
+    const double angle = -degrees * std::numbers::pi / 180.0; // The camera goes the other way.
+    const auto turn = [&](const std::array<double, 3>& v) {
+        return std::array<double, 3>{v[0] * std::cos(angle) - v[1] * std::sin(angle), v[0] * std::sin(angle) + v[1] * std::cos(angle), v[2]};
+    };
+    CameraState result = camera;
+    std::array<double, 3> away{};
+    for (std::size_t i = 0; i < 3; ++i) {
+        away[i] = (camera.position[i] - camera.focalPoint[i]) / zoom;
+    }
+    away = turn(away);
+    for (std::size_t i = 0; i < 3; ++i) {
+        result.position[i] = camera.focalPoint[i] + away[i];
+    }
+    result.viewUp = turn(camera.viewUp);
+    result.parallelScale = camera.parallelScale / zoom;
+    return result;
 }
 
 } // namespace spark3d::viewport

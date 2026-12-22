@@ -350,6 +350,37 @@ TEST_F(ModelSceneTest, CapturesOnlySketchesThatNoSolidUses) {
     const auto extruded = session_.AddFeature(solid);
     ASSERT_TRUE(extruded.ok) << extruded.error;
     EXPECT_TRUE(viewport::CaptureSketches(session_).empty());
+
+    // A frame names its sketches in a list.
+    sketch.parameters["offset"] = 50.0;
+    const auto second = session_.AddFeature(sketch);
+    ASSERT_TRUE(second.ok) << second.error;
+    ASSERT_EQ(viewport::CaptureSketches(session_).size(), 1u);
+    document::FeatureNode tube;
+    tube.type = document::FeatureType::Pipe;
+    tube.referenceFeatureIds = {viewport::CaptureSketches(session_).front().id};
+    tube.parameters = {{"outerDiameter", 1.0}, {"thickness", 0.2}, {"radius", 1.5}};
+    const auto bent = session_.AddFeature(tube);
+    ASSERT_TRUE(bent.ok) << bent.error;
+    EXPECT_TRUE(viewport::CaptureSketches(session_).empty());
+}
+
+TEST_F(ModelSceneTest, PaintingIsReplacedAndRemoved) {
+    viewport::Painting painting;
+    painting.points = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}};
+    painting.triangles = {{0, 1, 2}};
+    painting.colors = {{255, 0, 0}};
+    const int before = renderer_->GetActors()->GetNumberOfItems();
+    scene_.SetPainting(painting);
+    scene_.SetPainting(painting);
+    EXPECT_TRUE(scene_.HasPainting());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before + 1);
+    scene_.SetPainting(std::nullopt);
+    EXPECT_FALSE(scene_.HasPainting());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
+    painting.colors.clear(); // Not a color for every triangle
+    scene_.SetPainting(painting);
+    EXPECT_FALSE(scene_.HasPainting());
 }
 
 TEST_F(ModelSceneTest, FollowsEverySelectedItemThroughAnEdit) {

@@ -1,0 +1,26 @@
+// Made by CMake from the files in core/materials/data. Change those instead.
+#include "material_data.hpp"
+
+namespace spark3d::materials::data {
+
+namespace {
+
+constexpr std::string_view kMaterials[] = {
+@SPARK3D_MATERIAL_LINES@
+};
+
+constexpr std::string_view kSources[] = {
+@SPARK3D_SOURCE_LINES@
+};
+
+} // namespace
+
+std::span<const std::string_view> MaterialLines() {
+    return kMaterials;
+}
+
+std::span<const std::string_view> SourceLines() {
+    return kSources;
+}
+
+} // namespace spark3d::materials::data

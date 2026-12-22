@@ -88,6 +88,34 @@ TEST_F(DesktopAssistantTest, AScriptIsOneStepAndTheUserCanWorkMeanwhile) {
     EXPECT_EQ(session.ListGlobalParameters().size(), 1u);
 }
 
+TEST_F(DesktopAssistantTest, AnImportGetsItsFeatures) {
+    const auto find = QStringLiteral("find_features");
+    ASSERT_TRUE(connection.Start(0));
+    ASSERT_TRUE(Worked(Use(QStringLiteral("run_script"), {{"script", "const b = model.box(60, 40, 10).body; model.hole(b.face('top'), 8);"}})));
+    EXPECT_FALSE(Worked(Use(find, {}))) << "it was made here";
+    const auto shape = session.GetBodyShape(session.ListBodies().front().id);
+    ASSERT_TRUE(shape) << shape.error;
+    const auto text = spark3d::kernel::KernelAdapter::SerializeBrep(shape.value);
+    ASSERT_TRUE(text) << text.error;
+    FeatureNode import;
+    import.type = FeatureType::ImportedBody;
+    import.outputBodyId = "imported";
+    import.importedBrep = std::make_shared<const std::string>(text.value);
+    ASSERT_TRUE(session.AddFeature(import).ok);
+    const double volume = Volume("imported");
+    EXPECT_FALSE(Worked(Use(find, {}))) << "there are two bodies";
+
+    const auto found = Use(find, {{"body", "imported"}});
+    ASSERT_TRUE(Worked(found)) << Text(found);
+    const auto answer = QJsonDocument::fromJson(QByteArray::fromStdString(Text(found))).object();
+    EXPECT_TRUE(answer["matches"].toBool()) << Text(found);
+    EXPECT_EQ(answer["found"].toObject()["holes"].toInt(), 1);
+    EXPECT_NEAR(Volume("imported"), volume, 1e-3);
+    EXPECT_GT(session.ListFeatures().size(), 3u);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListFeatures().size(), 3u);
+}
+
 TEST_F(DesktopAssistantTest, TheUserDecidesAboutChanges) {
     ASSERT_TRUE(connection.Start(0));
     busy = QStringLiteral("A sketch is open");

@@ -1,0 +1,33 @@
+{
+  "name": "flow5",
+  "version-date": "2026-12-19",
+  "description": "flow5 aerodynamic analysis of wings and airplanes, without its Qt parts (not in vcpkg, unaltered upstream source)",
+  "homepage": "https://github.com/techwinder/flow5",
+  "license": "GPL-3.0-or-later",
+  "supports": "!uwp & !android",
+  "dependencies": [
+    {
+      "name": "gmsh",
+      "features": [
+        "occ"
+      ]
+    },
+    "openblas",
+    {
+      "name": "openblas",
+      "features": [
+        "dynamic-arch"
+      ],
+      "platform": "linux"
+    },
+    "opencascade",
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ]
+}

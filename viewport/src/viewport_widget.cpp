@@ -217,6 +217,15 @@ const std::optional<kernel::Plane3>& ViewportWidget::Section() const noexcept {
     return impl_->scene->Section();
 }
 
+void ViewportWidget::SetPainting(const std::optional<Painting>& painting) {
+    impl_->scene->SetPainting(painting);
+    RefreshView();
+}
+
+bool ViewportWidget::HasPainting() const noexcept {
+    return impl_->scene->HasPainting();
+}
+
 SelectionInfo ViewportWidget::PickAtPixel(int x, int y) {
     const SelectionInfo result = ItemAt(x, y, impl_->scene->CurrentSelectionFilter());
     SetSelection(result);

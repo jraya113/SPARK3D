@@ -1,6 +1,7 @@
 #include "spark3d/document/document_file.hpp"
 
 #include "spark3d/document/component.hpp"
+#include "spark3d/generators/library.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -88,7 +89,29 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Coil, "Coil"},
     NamedValue{FeatureType::Emboss, "Emboss"},
     NamedValue{FeatureType::Component, "Component"},
+    NamedValue{FeatureType::GearPair, "GearPair"},
+    NamedValue{FeatureType::Shaft, "Shaft"},
+    NamedValue{FeatureType::Spring, "Spring"},
+    NamedValue{FeatureType::Bearing, "Bearing"},
+    NamedValue{FeatureType::BoltedJoint, "BoltedJoint"},
+    NamedValue{FeatureType::Frame, "Frame"},
+    NamedValue{FeatureType::TrimMember, "TrimMember"},
+    NamedValue{FeatureType::EndCap, "EndCap"},
+    NamedValue{FeatureType::Gusset, "Gusset"},
+    NamedValue{FeatureType::Pipe, "Pipe"},
+    NamedValue{FeatureType::Harness, "Harness"},
+    NamedValue{FeatureType::MoldSplit, "MoldSplit"},
     NamedValue{FeatureType::Constraint, "Constraint"},
+    NamedValue{FeatureType::SheetMetalContour, "SheetMetalContour"},
+    NamedValue{FeatureType::SheetMetalFold, "SheetMetalFold"},
+    NamedValue{FeatureType::SheetMetalRip, "SheetMetalRip"},
+    NamedValue{FeatureType::SheetMetalCorner, "SheetMetalCorner"},
+    NamedValue{FeatureType::SheetMetalConvert, "SheetMetalConvert"},
+    NamedValue{FeatureType::SheetMetalUnfold, "SheetMetalUnfold"},
+    NamedValue{FeatureType::SheetMetalRefold, "SheetMetalRefold"},
+    NamedValue{FeatureType::SheetMetalPunch, "SheetMetalPunch"},
+    NamedValue{FeatureType::SheetMetalRoll, "SheetMetalRoll"},
+    NamedValue{FeatureType::SheetMetalLoft, "SheetMetalLoft"},
 };
 
 constexpr std::array kBooleanOps{
@@ -377,6 +400,9 @@ kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
         for (const auto& rule : state.rules) {
             j["rules"].push_back({{"name", rule.name}, {"text", rule.text}, {"enabled", rule.enabled}});
         }
+        for (const auto& action : state.animation.actions) {
+            j["animation"].push_back({{"kind", static_cast<int>(action.kind)}, {"target", action.target}, {"from", action.from}, {"to", action.to}, {"start", action.start}, {"end", action.end}, {"smooth", action.smooth}});
+        }
         j["properties"] = state.properties;
         return Out::Success(j.dump(1));
     } catch (const std::exception& ex) {
@@ -434,6 +460,17 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
                                        rule.at("enabled").get<bool>()});
             }
         }
+        if (const auto actions = j.find("animation"); actions != j.end()) {
+            for (const auto& action : *actions) {
+                const int kind = action.at("kind").get<int>();
+                if (kind < 0 || kind > static_cast<int>(AnimationAction::Kind::ExplodeView)) {
+                    continue; // From a newer version
+                }
+                state.animation.actions.push_back({static_cast<AnimationAction::Kind>(kind), action.at("target").get<std::string>(),
+                                                   action.at("from").get<double>(), action.at("to").get<double>(), action.at("start").get<double>(),
+                                                   action.at("end").get<double>(), action.at("smooth").get<bool>()});
+            }
+        }
         state.properties = j.at("properties").get<std::map<std::string, std::string>>();
         return Out::Success(std::move(state));
     } catch (const std::exception& ex) {
@@ -471,7 +508,7 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
     DocumentState written = state;
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : written.features) {
-        if (!f.componentFile.empty()) {
+        if (!f.componentFile.empty() && !generators::IsLibraryKey(f.componentFile)) {
             // Parts next to the assembly can move to another folder or computer together with it.
             std::error_code failed;
             const auto relative = std::filesystem::proximate(ComponentPath(f.componentFile), folder, failed);
@@ -523,7 +560,9 @@ kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, Co
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : state.value.features) {
         if (f.type == FeatureType::Component) {
-            f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
+            if (!generators::IsLibraryKey(f.componentFile)) {
+                f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
+            }
             f.component = (library ? *library : own).Load(f.componentFile);
         }
     }
