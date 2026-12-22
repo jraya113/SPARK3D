@@ -1,6 +1,5 @@
 find_package(Qt6 COMPONENTS Core Network OPTIONAL_COMPONENTS WebSockets REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
-find_package(Qt6Keychain CONFIG QUIET)
 
 add_library(spark3d_cloud STATIC
     src/storage_provider.cpp

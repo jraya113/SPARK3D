@@ -31,9 +31,15 @@ target_link_libraries(spark3d_app
 )
 
 target_compile_features(spark3d_app PRIVATE cxx_std_20)
+target_compile_definitions(spark3d_app PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
 
 if(ANDROID)
+    # The version code must grow with every release: 0.7.5 becomes 705.
+    math(EXPR _spark3d_version_code
+        "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}")
     set_target_properties(spark3d_app PROPERTIES
+        QT_ANDROID_VERSION_NAME "${PROJECT_VERSION}"
+        QT_ANDROID_VERSION_CODE "${_spark3d_version_code}"
         QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_SOURCE_DIR}/android"
         QT_ANDROID_ABIS "arm64-v8a"
         QT_ANDROID_MIN_SDK_VERSION 24
