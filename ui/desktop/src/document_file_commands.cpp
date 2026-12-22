@@ -120,7 +120,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
         ExitSketchMode();
     }
     session_.Reset();
-    drawing_.Reset(drawing::NewDrawing());
+    drawing_.Reset(FreshDrawing());
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
     documentName_ = name.arg(++docCounter_);
@@ -160,7 +160,7 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     state.properties[kMaterial] = activeMaterialName_.toStdString();
     state.properties[kAppearance] = activeAppearanceId_.toStdString();
     // A document whose drawing was never used stays free of it.
-    if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(drawing::NewDrawing())) {
+    if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(FreshDrawing())) {
         state.properties[kDrawing] = text;
     }
     const auto saved = WritePickedFile(
@@ -220,9 +220,9 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         return it == state.value.properties.end() ? QString() : QString::fromStdString(it->second);
     };
     const QString sheets = property(kDrawing);
-    auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(drawing::NewDrawing())
+    auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(FreshDrawing())
                                     : drawing::Parse(sheets.toStdString());
-    drawing_.Reset(drawing ? std::move(drawing.value) : drawing::NewDrawing());
+    drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
     materialCombo_->setCurrentIndex(0);
     Choose(materialCombo_, property(kMaterial));
     Choose(appearanceCombo_, property(kAppearance));

@@ -1,13 +1,13 @@
-#include "spark3d/ui/tablet/sketch_view.hpp"
+#include "spark3d/ui/tablet/page_view.hpp"
 
 namespace spark3d::ui::tablet {
 
-SketchView::SketchView(QQuickItem* parent)
+PageView::PageView(QQuickItem* parent)
     : QQuickPaintedItem(parent) {
     setOpaquePainting(true);
 }
 
-void SketchView::SetBridge(TabletBridge* bridge) {
+void PageView::SetBridge(TabletBridge* bridge) {
     if (bridge_ == bridge) {
         return;
     }
@@ -16,15 +16,15 @@ void SketchView::SetBridge(TabletBridge* bridge) {
     }
     bridge_ = bridge;
     if (bridge_) {
-        connect(bridge_, &TabletBridge::SketchUpdated, this, [this]() { update(); });
+        connect(bridge_, &TabletBridge::PageRedrawn, this, [this]() { update(); });
     }
     emit BridgeChanged();
     update();
 }
 
-void SketchView::paint(QPainter* painter) {
+void PageView::paint(QPainter* painter) {
     if (bridge_) {
-        bridge_->PaintSketch(*painter, static_cast<int>(width()), static_cast<int>(height()));
+        bridge_->PaintPage(*painter, static_cast<int>(width()), static_cast<int>(height()));
     }
 }
 

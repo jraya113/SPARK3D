@@ -136,7 +136,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
     if (!sketchCanvas_) {
         sketchCanvas_ = new SketchCanvas(viewportHost_);
         viewportLayout_->addWidget(sketchCanvas_);
-        UseSketchByTouch(sketchByTouch_);
+        PlaceSketchCanvas();
         connect(sketchCanvas_, &SketchCanvas::Changed, this, [this]() {
             ClearError();
             UpdateSketchDofStatus();
@@ -312,52 +312,16 @@ shell::HostSketchState DesktopWorkspace::SketchState() const {
     return state;
 }
 
-void DesktopWorkspace::UseSketchByTouch(bool on) {
-    sketchByTouch_ = on;
+void DesktopWorkspace::PlaceSketchCanvas() {
     if (!sketchCanvas_) {
         return;
     }
     constexpr double kFingerReach = 2.5;
-    sketchCanvas_->SetReach(on ? kFingerReach : 1.0);
-    // PaintSketch gives the canvas the size of the tablet's view, so no layout may change it.
+    sketchCanvas_->SetReach(byTouch_ ? kFingerReach : 1.0);
+    // PaintPage gives the canvas the size of the tablet's view, so no layout may change it.
     viewportLayout_->removeWidget(sketchCanvas_);
-    if (!on) {
+    if (!byTouch_) {
         viewportLayout_->addWidget(sketchCanvas_);
-    }
-}
-
-void DesktopWorkspace::PaintSketch(QPainter& painter, int width, int height) {
-    if (inSketch_ && width > 0 && height > 0) {
-        sketchCanvas_->resize(width, height);
-        sketchCanvas_->render(&painter);
-    }
-}
-
-void DesktopWorkspace::TouchSketch(shell::SketchTouch touch, double x, double y) {
-    if (!inSketch_) {
-        return;
-    }
-    const QPointF at(x, y);
-    switch (touch) {
-    case shell::SketchTouch::Tap: sketchCanvas_->Tap(at); break;
-    case shell::SketchTouch::DoubleTap: sketchCanvas_->DoubleTap(at); break;
-    case shell::SketchTouch::DragStart: sketchCanvas_->DragStart(at); break;
-    case shell::SketchTouch::DragMove: sketchCanvas_->DragMove(at); return;
-    case shell::SketchTouch::DragEnd: sketchCanvas_->DragEnd(at); break;
-    case shell::SketchTouch::DragCancel: sketchCanvas_->DragCancel(at); break;
-    }
-    emit SketchStateChanged(); // The selection may be another one now.
-}
-
-void DesktopWorkspace::PanSketch(double dx, double dy) {
-    if (inSketch_) {
-        sketchCanvas_->PanBy({dx, dy});
-    }
-}
-
-void DesktopWorkspace::ZoomSketch(double x, double y, double factor) {
-    if (inSketch_) {
-        sketchCanvas_->ZoomAt({x, y}, factor);
     }
 }
 

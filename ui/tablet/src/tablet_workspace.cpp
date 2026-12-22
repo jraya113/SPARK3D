@@ -1,7 +1,7 @@
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 
 #include "spark3d/ui/tablet/icon_provider.hpp"
-#include "spark3d/ui/tablet/sketch_view.hpp"
+#include "spark3d/ui/tablet/page_view.hpp"
 
 #if defined(SPARK3D_HAS_QUICK_VTK)
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
@@ -25,7 +25,7 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
     : QWidget(parent),
       session_(session) {
     InitTabletResources();
-    qmlRegisterType<SketchView>("Spark3D.Tablet", 1, 0, "SparkSketchView");
+    qmlRegisterType<PageView>("Spark3D.Tablet", 1, 0, "SparkPageView");
 #if defined(SPARK3D_HAS_QUICK_VTK)
     qmlRegisterType<QuickVtkViewport>("Spark3D.Viewport", 1, 0, "SparkQuickVtkViewport");
 #else
@@ -48,10 +48,16 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
         qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletOverlay.qml")));
     }
 
-    // Opening and closing a sketch shows and hides the shared viewport for the desktop.
+    // Opening and closing a sketch or a drawing shows and hides the shared viewport for the desktop.
     connect(bridge_, &TabletBridge::SketchUpdated, this, [this]() {
         if (viewport_ && quickViewport_) {
             viewport_->hide();
+        }
+        if (!quickViewport_) {
+            // On top, it would cover the panels of commands too. Only the 3D view below it needs that:
+            // a sketch or a sheet leaves nothing of the overlay transparent.
+            qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop, !bridge_->PageOpen());
+            update();
         }
     });
     connect(bridge_, &TabletBridge::DocumentMutated, this, &TabletWorkspace::DocumentMutated);

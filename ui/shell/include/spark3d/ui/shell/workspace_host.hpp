@@ -23,7 +23,26 @@ struct HostSketchState {
     std::string constraintStatus;
 };
 
-enum class SketchTouch { Tap, DoubleTap, DragStart, DragMove, DragEnd, DragCancel };
+/// The drawing sheet that is open.
+struct HostSheetState {
+    bool open = false;
+    std::string tool; // The name of the ribbon button that chose the active tool
+    bool hasSelection = false;
+    bool canUndo = false;
+    bool canRedo = false;
+    std::vector<std::string> sheets; // Their names
+    int current = 0;
+};
+
+enum class SheetAction {
+    Open,
+    Close,
+    Select, // Puts the active tool away
+    Edit,   // Opens the panel of what is selected
+    Delete  // Deletes what is selected
+};
+
+enum class PageTouch { Tap, DoubleTap, DragStart, DragMove, DragEnd, DragCancel };
 
 /// Gives the tablet interface the commands, files and sketches of the desktop workspace, so that
 /// both work on the same document in the same way and every command is written only once.
@@ -57,13 +76,19 @@ public:
     /// The sketch that was finished last. Empty before the first one.
     [[nodiscard]] virtual std::string LastSketchId() const = 0;
 
-    /// With `on`, the open sketch is shown by PaintSketch and fingers hit things from further away.
-    virtual void UseSketchByTouch(bool on) = 0;
-    /// Draws the open sketch at this size. Touch input uses the same coordinates.
-    virtual void PaintSketch(QPainter& painter, int width, int height) = 0;
-    virtual void TouchSketch(SketchTouch touch, double x, double y) = 0;
-    virtual void PanSketch(double dx, double dy) = 0;
-    virtual void ZoomSketch(double x, double y, double factor) = 0;
+    [[nodiscard]] virtual HostSheetState SheetState() const = 0;
+    virtual void OnSheet(SheetAction action) = 0;
+    /// Shows another sheet of the drawing, counted from 0.
+    virtual void ShowSheet(int index) = 0;
+
+    // --- The page that takes the place of the 3D view: the drawing sheet or else the sketch ---
+    /// With `on`, the page is shown by PaintPage and fingers hit things from further away.
+    virtual void UseByTouch(bool on) = 0;
+    /// Draws the page at this size. Touch input uses the same coordinates.
+    virtual void PaintPage(QPainter& painter, int width, int height) = 0;
+    virtual void TouchPage(PageTouch touch, double x, double y) = 0;
+    virtual void PanPage(double dx, double dy) = 0;
+    virtual void ZoomPage(double x, double y, double factor) = 0;
 
     /// The appearance of all bodies, which is saved with the document.
     [[nodiscard]] virtual std::string Appearance() const = 0;

@@ -13,7 +13,7 @@ These parts are built and tested, but **nothing in the app uses them yet**. Trea
 - `/services/ai`: client for hosted and local language models.
 - `/services/voice`: speech to text with a local `whisper.cpp` model. The Wispr Flow provider is a placeholder that does not work yet.
 - `/services/automation`: design rules and trade studies.
-- `/services/cloud`: file storage, key storage, and the Docker solver worker. The worker runs CalculiX only.
+- `/services/cloud`: file storage and key storage.
 
 ## Install
 
@@ -43,7 +43,7 @@ Download the file for your computer from the [Releases](https://github.com/jraya
   /ai               Provider-agnostic LLM client (Cloud + Ollama/llama.cpp) (experimental)
   /voice            ISpeechToTextProvider (whisper.cpp; Wispr Flow is a placeholder) (experimental)
   /automation       Design rules and trade studies (experimental)
-  /cloud            S3/MinIO storage, QtKeychain, Docker remote solver client (experimental)
+  /cloud            S3/MinIO storage and QtKeychain (experimental)
 /external           Git submodules ONLY for small unaltered upstream libs not in vcpkg
 /tests              GoogleTest headless geometry, mesh, and solver regression tests
 ```

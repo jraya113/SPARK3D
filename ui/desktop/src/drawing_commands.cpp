@@ -7,6 +7,7 @@
 #include "sheet_painter.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
+#include "spark3d/drawing/template.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
 #include <QCheckBox>
@@ -138,6 +139,12 @@ void DesktopWorkspace::ShowDrawing(bool show) {
             ParameterDialog::RunCommand(this, [this, symbol]() { EditDrawingSymbol(symbol); });
         });
         connect(drawingCanvas_, &DrawingCanvas::MenuRequested, this, &DesktopWorkspace::ShowDrawingMenu);
+        connect(drawingCanvas_, &DrawingCanvas::Changed, this, &DesktopWorkspace::SheetStateChanged);
+        connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::SheetStateChanged);
+        connect(drawingCanvas_, &DrawingCanvas::Redrawn, this, &DesktopWorkspace::SheetRedrawn);
+        if (byTouch_) {
+            PlaceDrawingCanvas();
+        }
     }
     drawingShown_ = show;
     if (drawingPage_) {
@@ -164,6 +171,20 @@ void DesktopWorkspace::ShowDrawing(bool show) {
     }
     UpdateDrawingButtons();
     PositionOverlays();
+    emit SheetStateChanged();
+}
+
+void DesktopWorkspace::PlaceDrawingCanvas() {
+    if (!drawingCanvas_) {
+        return;
+    }
+    // PaintPage gives the canvas the size of the tablet's view, so no layout may change it.
+    auto* column = qobject_cast<QVBoxLayout*>(drawingPage_->layout());
+    column->removeWidget(drawingCanvas_);
+    if (!byTouch_) {
+        column->insertWidget(0, drawingCanvas_, 1);
+    }
+    drawingCanvas_->SetByTouch(byTouch_);
 }
 
 void DesktopWorkspace::LeaveDrawing() {
@@ -735,23 +756,31 @@ void DesktopWorkspace::OnSheetSetup() {
     auto* author = field("author", tr("Drawn by:"), old.titleBlock.author);
     auto* revision = field("revision", tr("Revision:"), old.titleBlock.revision);
     auto* date = field("date", tr("Date:"), old.titleBlock.date, info.date);
+    std::vector<std::pair<std::string, QLineEdit*>> others;
+    if (sheet.block) {
+        for (const auto& own : drawing::ExtraFields(*sheet.block)) {
+            const auto typed = old.titleBlock.more.find(own);
+            const QString label = QString::fromStdString(own);
+            others.emplace_back(own, panel.AddText(QStringLiteral("own") + label, tr("%1:").arg(label.left(1) + label.mid(1).toLower()),
+                                                   typed == old.titleBlock.more.end() ? QString() : QString::fromStdString(typed->second)));
+        }
+    }
 
     const auto change = [&](Drawing& drawing, Sheet& shown) {
         if (!name->text().trimmed().isEmpty()) {
             shown.name = name->text().trimmed().toStdString();
         }
-        const auto wanted = static_cast<drawing::Projection>(projection->currentIndex());
-        for (auto& each : drawing.sheets) { // All sheets have the same projection.
-            drawing.projection = old.projection;
-            drawing::ChangeInPlace(drawing, each, Centers(model), [&]() { drawing.projection = wanted; });
-        }
+        drawing::SetProjection(drawing, static_cast<drawing::Projection>(projection->currentIndex()), Centers(model));
         if (size->currentIndex() >= 0) {
             const auto& paper = drawing::kSheetSizes[static_cast<std::size_t>(size->currentIndex())];
             drawing::ResizeSheet(shown, paper.width, paper.height);
         }
         drawing.titleBlock = {title->text().trimmed().toStdString(), number->text().trimmed().toStdString(),
                               author->text().trimmed().toStdString(), revision->text().trimmed().toStdString(),
-                              date->text().trimmed().toStdString()};
+                              date->text().trimmed().toStdString(), drawing.titleBlock.more};
+        for (const auto& [own, line] : others) {
+            drawing.titleBlock.more[own] = line->text().trimmed().toStdString();
+        }
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
         Drawing next = drawing_.Get();
@@ -805,10 +834,10 @@ void DesktopWorkspace::OnExportDrawing(bool dxf) {
             error = sheets.back().errors.front();
         }
     }
-    // Qt writes the PDF, and Qt may open every file that the user picked.
-    const auto written = dxf ? WritePickedFile(file, [&sheets](const std::filesystem::path& path) {
-        return drawing::ExportDxf(sheets.front(), path);
-    }) : WriteSheetsPdf(sheets, file, documentName_);
+    const auto written = WritePickedFile(file, [&](const std::filesystem::path& path) {
+        return dxf ? drawing::ExportDxf(sheets.front(), path)
+                   : WriteSheetsPdf(sheets, QString::fromStdU16String(path.u16string()), documentName_);
+    });
     ReportFile(written, isEmpty ? tr("Exported a drawing with the standard views: %1").arg(file) : tr("Exported drawing: %1").arg(file));
     if (written && lost > 0) {
         Refuse(tr("The file is written, but %1 dimensions have lost their edges and show a question mark.").arg(lost));

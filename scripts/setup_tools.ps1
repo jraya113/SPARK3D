@@ -190,7 +190,7 @@ if ($Selected -contains "openfoam") {
         }
         Test-Checksum -FilePath $installerPath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
         Write-Host "  [OK] Downloaded and verified $installerPath" -ForegroundColor Green
-        Write-Host "  [INFO] Run the stock installer interactively (or use WSL2/Docker): $installerPath" -ForegroundColor DarkYellow
+        Write-Host "  [INFO] Run the stock installer interactively (or use WSL2): $installerPath" -ForegroundColor DarkYellow
     }
 }
 
