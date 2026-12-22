@@ -37,7 +37,7 @@ struct EditAction {
 constexpr EditAction kEditActions[] = {
     {"edit.offset", QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Offset Face"), "offset-face", EditKind::OffsetFace},
     {"edit.extrude", QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Extrude"), "extrude", EditKind::Extrude},
-    {"edit.tilt_face", QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Tilt Face"), "draft", EditKind::TiltFace},
+    {"edit.tilt_face", QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Tilt Face"), "tilt-face", EditKind::TiltFace},
     {"edit.shell", QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Shell"), "shell", EditKind::Shell},
     {"edit.fillet", QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Fillet"), "fillet", EditKind::Fillet},
     {"edit.chamfer", QT_TRANSLATE_NOOP("spark3d::ui::tablet::TabletBridge", "Chamfer"), "chamfer", EditKind::Chamfer},
@@ -181,7 +181,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::ThickenFace: return "thicken";
     case FeatureType::MoveFace:
         return "move";
-    case FeatureType::RotateFace: return "rotate";
+    case FeatureType::RotateFace: return "tilt-face";
     default: return "feature";
     }
 }

@@ -572,7 +572,7 @@ The walls go inside or outside the shape. Walls around two holes must not overla
 
 Tilts a flat side face by an angle, so that a molded part comes out of its mold.
 
-#### Tilt Face {#edit.tilt_face icon=draft}
+#### Tilt Face {#edit.tilt_face icon=tilt-face}
 
 Turns a flat face about its middle by an angle. It is in the list of a selected face in Tablet mode.
 
