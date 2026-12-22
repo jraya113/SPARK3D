@@ -1,6 +1,7 @@
 #include "desktop_test_fixture.hpp"
 #include "sketch_canvas.hpp"
 
+#include <QLineEdit>
 #include <QTabWidget>
 
 namespace {
@@ -263,6 +264,181 @@ TEST_F(DesktopSketchTest, AnOpenSketchIsSavedOrAskedAbout) {
     Click(QStringLiteral("sketch.cancel"));
     EXPECT_FALSE(workspace.IsModified());
     EXPECT_EQ(session.ListFeatures()[0].sketch->curves.size(), 4u);
+}
+
+TEST_F(DesktopSketchTest, ShapeToolsDrawClosedShapes) {
+    ClickAndAccept(QStringLiteral("startSketchButton"));
+    // Exact places, whatever the size of a pixel is.
+    int corners[4] = {};
+    auto& editor = Canvas()->Editor();
+    ASSERT_EQ(editor.Edit([&]() -> std::string {
+        const Vec2 at[4] = {{-40, 0}, {-20, 0}, {20, 0}, {40, 0}};
+        for (int i = 0; i < 4; ++i) {
+            corners[i] = editor.AddPoint(at[i]);
+        }
+        return {};
+    }), "");
+    Canvas()->FitAll();
+    const auto curves = [&]() { return Drawn().curves.size(); };
+
+    ClickAndAccept(QStringLiteral("sketch.polygon"), {{"sides", 5}});
+    EXPECT_EQ(Canvas()->CurrentTool(), SketchCanvas::Tool::Polygon);
+    ClickAt(-40, 0);
+    ClickAt(-40, 12);
+    EXPECT_EQ(curves(), 6u); // With the circle around it
+    // The center is tied to the point that was clicked.
+    ASSERT_EQ(editor.MovePoint(corners[0], {-42, 0}), "") << status;
+    editor.EndMove();
+    const auto& circle = Drawn().curves.front();
+    EXPECT_NEAR(spark3d::document::GeometryOf(Drawn(), circle).points[0].u,
+                spark3d::document::FindPoint(Drawn(), corners[0])->at.u, 1.0e-6);
+    EXPECT_NEAR(spark3d::document::GeometryOf(Drawn(), circle).points[0].u, -42, 0.1);
+    EXPECT_TRUE(spark3d::document::IsClosedProfile(Drawn()));
+
+    Click(QStringLiteral("sketch.slot"));
+    ClickAt(20, 0);
+    ClickAt(40, 0);
+    ClickAt(30, 5);
+    EXPECT_EQ(curves(), 11u);
+    EXPECT_TRUE(spark3d::document::IsClosedProfile(Drawn()));
+
+    Click(QStringLiteral("sketch.ellipse"));
+    ClickAt(-20, 0);
+    ClickAt(-10, 0);
+    ClickAt(-20, 6);
+    ASSERT_EQ(curves(), 12u);
+    EXPECT_NEAR(Drawn().curves.back().radius, 6.0, 0.3);
+
+    Click(QStringLiteral("sketch.arc3"));
+    ClickAt(-10, 15);
+    ClickAt(10, 15);
+    ClickAt(0, 20);
+    ASSERT_EQ(curves(), 13u);
+    EXPECT_EQ(Drawn().curves.back().kind, spark3d::kernel::SketchCurveKind::Arc);
+    EXPECT_FALSE(spark3d::document::IsClosedProfile(Drawn()));
+
+    Click(QStringLiteral("sketch.construction"));
+    ClickAt(-10, 16);
+    ClickAt(10, 16);
+    ClickAt(0, 24);
+    ASSERT_EQ(curves(), 14u);
+    EXPECT_TRUE(Drawn().curves.back().construction);
+}
+
+TEST_F(DesktopSketchTest, CornersAreRoundedAndCut) {
+    ClickAndAccept(QStringLiteral("startSketchButton"));
+    DrawRect(-20, -10, 20, 10);
+    const auto corner = [&](std::size_t line) {
+        return spark3d::document::FindPoint(Drawn(), Drawn().curves.at(line).points[0])->at;
+    };
+    // First the corner that is selected, then the ones that are clicked.
+    const Vec2 first = corner(0);
+    const Vec2 second = corner(2);
+    ClickAt(first.u, first.v);
+    ClickAndAccept(QStringLiteral("sketch.fillet"), {{"size", 3}});
+    EXPECT_EQ(Drawn().curves.size(), 5u) << status;
+    ClickAndAccept(QStringLiteral("sketch.chamfer"), {{"size", 2}});
+    EXPECT_EQ(Canvas()->CurrentTool(), SketchCanvas::Tool::Chamfer);
+    ClickAt(second.u, second.v);
+    EXPECT_EQ(Drawn().curves.size(), 6u) << status;
+    EXPECT_TRUE(spark3d::document::IsClosedProfile(Drawn()));
+    ClickAt(0, 0); // Nothing is there.
+    EXPECT_NE(status.find("corner"), std::string::npos) << status;
+    EXPECT_EQ(Drawn().curves.size(), 6u);
+}
+
+TEST_F(DesktopSketchTest, TextBecomesASolidAndCanBeChanged) {
+    ClickAndAccept(QStringLiteral("startSketchButton"));
+    Click(QStringLiteral("sketch.text"));
+    const auto enter = [&](const char* words, double height, const std::function<void()>& open) {
+        bool sawPanel = false;
+        QTimer::singleShot(0, [&]() {
+            auto* panel = OpenDialog();
+            ASSERT_NE(panel, nullptr);
+            sawPanel = true;
+            panel->findChild<QLineEdit*>(QStringLiteral("text"))->setText(QString::fromLatin1(words));
+            Accept(*panel, {{"height", height}});
+        });
+        open();
+        EXPECT_TRUE(sawPanel);
+    };
+    enter("HI", 10, [&]() { ClickAt(0, 0); });
+    ASSERT_EQ(Drawn().texts.size(), 1u) << status;
+    double top = 0.0;
+    for (const auto& curve : Drawn().texts[0].outlines) {
+        if (curve.kind == spark3d::kernel::SketchCurveKind::Line) {
+            top = std::max(top, curve.points[0].v);
+        }
+    }
+    EXPECT_NEAR(top, 10.0, 0.1); // The H is as tall as asked for.
+    EXPECT_TRUE(spark3d::document::IsClosedProfile(Drawn()));
+
+    Canvas()->SetTool(SketchCanvas::Tool::Select);
+    enter("HOB", 10, [&]() {
+        QTest::mouseDClick(Canvas(), Qt::LeftButton, {}, Canvas()->ToScreen({4, 5}).toPoint());
+    });
+    ASSERT_EQ(Drawn().texts.size(), 1u);
+    EXPECT_EQ(Drawn().texts[0].text, "HOB");
+    Click(QStringLiteral("sketch.finish"));
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 2}});
+    ExpectAdded(FeatureType::ExtrudeSketch, 2);
+    EXPECT_GT(Volume(LastBody()), 20.0);
+}
+
+TEST_F(DesktopSketchTest, PointsAloneMakeASketchForHoles) {
+    const auto box = AddBox(60, 60, 20);
+    Select(Face(box, {0, 0, 1}));
+    Click(QStringLiteral("startSketchButton"));
+    Click(QStringLiteral("sketch.point"));
+    ClickAt(-10, 0);
+    ClickAt(10, 0);
+    ASSERT_EQ(Drawn().points.size(), 2u);
+    Click(QStringLiteral("sketch.finish"));
+    ASSERT_EQ(session.ListFeatures().size(), 2u) << status;
+    EXPECT_NE(status.find("Hole"), std::string::npos) << status;
+}
+
+TEST_F(DesktopSketchTest, DimensionsTakeFormulasAndFollowParameters) {
+    session.SetSketchSolver(spark3d::sketch::SolveConstraints); // The shell window does this.
+    ASSERT_TRUE(session.SetGlobalParameter("width", "40").ok);
+    ClickAndAccept(QStringLiteral("startSketchButton"));
+    DrawRect(-20, -10, 20, 10);
+    const auto type = [&](const QString& formula) {
+        return [this, formula](QDialog& panel) {
+            auto* value = panel.findChild<QDoubleSpinBox*>(QStringLiteral("value"));
+            value->findChild<QLineEdit*>()->setText(formula);
+            Accept(panel);
+        };
+    };
+    ClickAt(0, -10);
+    ClickAndUse(QStringLiteral("sketch.dimension"), type(QStringLiteral("width / 2")));
+    EXPECT_TRUE(Error().empty()) << Error();
+    const auto side = spark3d::document::GeometryOf(Drawn(), Drawn().curves.at(1)).points;
+    Dimension(side[0].u, 0.5 * (side[0].v + side[1].v), 10);
+    Click(QStringLiteral("sketch.finish"));
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 5}});
+    EXPECT_NEAR(Volume(LastBody()), 20.0 * 10.0 * 5.0, 1.0e-3);
+    const auto widened = session.SetGlobalParameter("width", "60");
+    ASSERT_TRUE(widened.ok) << widened.error;
+    EXPECT_NEAR(Volume(LastBody()), 30.0 * 10.0 * 5.0, 1.0e-3);
+}
+
+TEST_F(DesktopSketchTest, AChangeThatBreaksTheSolidIsAskedAbout) {
+    FinishRect();
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 5}});
+    DoubleClickInBrowser("Sketch1");
+    Canvas()->SetTool(SketchCanvas::Tool::Select);
+    const auto side = spark3d::document::GeometryOf(Drawn(), Drawn().curves.at(1)).points;
+    ClickAt(side[0].u, 0.5 * (side[0].v + side[1].v) + 2.0);
+    Run("sketch.delete"); // The profile is open now.
+    ASSERT_EQ(Drawn().curves.size(), 3u) << status;
+    Answer(QMessageBox::Cancel);
+    Click(QStringLiteral("sketch.finish"));
+    EXPECT_TRUE(Canvas()->isVisible());
+    Answer(QMessageBox::Yes);
+    Click(QStringLiteral("sketch.finish"));
+    EXPECT_FALSE(Canvas()->isVisible());
+    EXPECT_FALSE(session.ListFeatures().back().error.empty());
 }
 
 } // namespace

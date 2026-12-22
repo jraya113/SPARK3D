@@ -132,6 +132,8 @@ struct ModelScene::Impl {
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
     std::unordered_set<std::string> hidden;
+    std::vector<BodyRenderEntry> preview;
+    std::vector<std::string> ghosts;
 
     std::vector<SketchGeometry> sketches;
     LineActor sketchLines;
@@ -294,9 +296,36 @@ struct ModelScene::Impl {
         ApplyDisplayMode(body.id, entry);
         renderer->AddActor(entry.shadedActor);
         renderer->AddActor(entry.edgeActor);
+        return entry;
+    }
+
+    void MakePickable(const BodyRenderEntry& entry) {
         shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, true);
         shapePicker->SetSelectionMode(entry.shadedActor, SM_Edge, true);
-        return entry;
+    }
+
+    void ClearPreview() {
+        for (auto& entry : preview) {
+            renderer->RemoveActor(entry.shadedActor);
+            renderer->RemoveActor(entry.edgeActor);
+        }
+        preview.clear();
+        for (const auto& id : ghosts) {
+            if (const auto it = bodies.find(id); it != bodies.end()) {
+                it->second.edgeActor->GetProperty()->SetOpacity(1.0);
+                ApplyCurrentAppearance(it->second);
+                ApplyDisplayMode(id, it->second);
+            }
+        }
+        ghosts.clear();
+    }
+
+    void MakeGhost(const std::string& id) {
+        if (const auto it = bodies.find(id); it != bodies.end()) {
+            it->second.shadedActor->GetProperty()->SetOpacity(0.18);
+            it->second.edgeActor->GetProperty()->SetOpacity(0.35);
+            ghosts.push_back(id);
+        }
     }
 
     /// Follows the selected face or edge to its new index, or drops it when it is gone.
@@ -595,6 +624,7 @@ ModelScene::ModelScene(vtkRenderer* renderer)
 ModelScene::~ModelScene() = default;
 
 SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
+    ClearPreview();
     SceneSyncResult result;
     const SelectionInfo selectionBefore = impl_->selection;
 
@@ -630,7 +660,9 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
         if (occt.IsNull()) {
             continue;
         }
-        impl_->bodies[body.id] = impl_->BuildEntry(body, occt);
+        auto entry = impl_->BuildEntry(body, occt);
+        impl_->MakePickable(entry);
+        impl_->bodies[body.id] = std::move(entry);
         ++result.rebuilt;
     }
 
@@ -664,6 +696,32 @@ void ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
     }
     impl_->sketchLines.SetLines(lines);
     impl_->sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
+}
+
+void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
+    impl_->ClearPreview();
+    for (const auto& body : preview.bodies) {
+        const TopoDS_Shape shape = CopyForDisplay(body.shape);
+        if (shape.IsNull()) {
+            continue;
+        }
+        impl_->MakeGhost(body.id);
+        auto entry = impl_->BuildEntry({body.id, body.shape, {}, {}}, shape);
+        entry.shadedActor->PickableOff();
+        entry.edgeActor->PickableOff();
+        entry.edgeActor->GetProperty()->SetColor(0.02, 0.45, 0.72);
+        impl_->preview.push_back(std::move(entry));
+    }
+    for (const auto& id : preview.removedBodyIds) {
+        impl_->MakeGhost(id);
+    }
+    if (!impl_->hasCamera && !impl_->preview.empty()) {
+        SetStandardView(StandardView::Isometric); // The first body of the document
+    }
+}
+
+void ModelScene::ClearPreview() {
+    impl_->ClearPreview();
 }
 
 void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
@@ -744,8 +802,10 @@ void ModelScene::ToggleSelection(const SelectionInfo& item) {
     if (const auto it = std::find(items.begin(), items.end(), item); it != items.end()) {
         items.erase(it);
     } else {
-        // Commands work on items of one kind on one body.
-        std::erase_if(items, [&](const auto& other) { return other.kind != item.kind || other.bodyId != item.bodyId; });
+        // Commands work on items of one kind, and on faces and edges of one body.
+        std::erase_if(items, [&](const auto& other) {
+            return other.kind != item.kind || (item.kind != SelectionKind::Body && other.bodyId != item.bodyId);
+        });
         items.push_back(item);
     }
     impl_->selection = items.empty() ? SelectionInfo{} : items.back();

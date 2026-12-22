@@ -124,14 +124,23 @@ EditError SketchEditor::CutCorner(int point, const Corner& corner, double back, 
         return "This is too large for the lines at this corner";
     }
     const Vec2 at = PointRef(point).at;
+    // A dimension that goes to the corner stays. The corner is then where both lines would meet.
+    const bool stays = std::any_of(data_.constraints.begin(), data_.constraints.end(), [&](const auto& c) {
+        return std::find(c.points.begin(), c.points.end(), point) != c.points.end();
+    });
     for (std::size_t i = 0; i < 2; ++i) {
         ends[i] = AddPoint({at.u + back * corner.away[i].u, at.v + back * corner.away[i].v});
-        // A length that was given up to the corner no longer describes the shorter line.
         for (int& p : CurveRef(corner.lines[i]).points) {
             p = p == point ? ends[i] : p;
         }
     }
-    DropDangling({point});
+    if (stays) {
+        for (const int line : corner.lines) {
+            TryConstrain({0, SketchConstraintKind::PointOnCurve, {point}, {line}, 0.0, false});
+        }
+    } else {
+        DropDangling({point});
+    }
     return {};
 }
 
