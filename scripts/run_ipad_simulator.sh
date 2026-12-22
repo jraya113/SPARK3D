@@ -34,19 +34,15 @@ export SIMCTL_CHILD_QT_LOGGING_RULES="qt.rhi.*=true;qt.scenegraph.general=true;q
 # launch prints "<bundle>: <process id>"
 pid="$(xcrun simctl launch --stdout="$PWD/$out/stdout.log" --stderr="$PWD/$out/stderr.log" \
   "$device" "$bundle" | awk '{print $NF}')"
-sleep 30
-sample "$pid" 5 -file "$out/sample-1.txt" > /dev/null 2>&1 || true # TEMPORARY
 sleep 60
 xcrun simctl io "$device" screenshot "$out/0-started.png"
-sample "$pid" 5 -file "$out/sample-2.txt" > /dev/null 2>&1 || true # TEMPORARY
-sleep 60
+sleep 30
 xcrun simctl io "$device" screenshot "$out/0-later.png"
 
 status=0
 ps -p "$pid" > /dev/null || { echo "SPARK3D stopped by itself"; status=1; }
 cat "$out/stdout.log" || true
 head -n 250 "$out/stderr.log" || true
-for f in "$out"/sample-*.txt; do echo "== $f"; grep -v "^$" "$f" | cut -c1-230 | head -n 170; done # TEMPORARY
 
 rm -rf /tmp/spark3d-smoke-test
 xcodegen --quiet --spec "$root/ios/smoke-test/project.yml" --project "$root/build" \
