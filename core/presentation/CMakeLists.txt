@@ -35,6 +35,7 @@ target_link_libraries(spark3d_presentation
         spark3d::io
         spark3d::assembly
     PRIVATE
+        spark3d::process
         ${SPARK3D_PRES_OCCT_LIBS}
         unofficial::libharu::hpdf
         nlohmann_json::nlohmann_json

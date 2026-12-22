@@ -1,7 +1,9 @@
 #include "spark3d/presentation/presentation_engine.hpp"
 
+#include "spark3d/io/detail/pdf_file.hpp"
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/process/process_runner.hpp"
 
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
@@ -25,16 +27,6 @@
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
-
-#ifdef _WIN32
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#else
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
 
 namespace spark3d::presentation {
 
@@ -736,7 +728,9 @@ kernel::Result<bool> PresentationEngine::ExportInteractiveHtml(
     }
 
     // Export assembly GLB into a temp file and embed as base64 so the HTML is 100% standalone.
-    const std::filesystem::path tempGlb = path.parent_path() / (path.stem().string() + "_tmp.glb");
+    std::filesystem::path tempGlb = path;
+    tempGlb.replace_extension();
+    tempGlb += "_tmp.glb";
     std::string glbB64;
     const auto glbRes = io::IoPipeline::ExportGltf(assembly, tempGlb, linearDeflection);
     if (glbRes && std::filesystem::exists(tempGlb)) {
@@ -878,11 +872,11 @@ kernel::Result<bool> PresentationEngine::ExportWorkInstructionPdf(
         HPDF_Page_EndText(page);
     }
 
-    const HPDF_STATUS st = HPDF_SaveToFile(pdf, path.string().c_str());
+    const bool saved = io::detail::SavePdf(pdf, path);
     HPDF_Free(pdf);
-    return (st == HPDF_OK)
+    return saved
                ? kernel::Result<bool>::Success(true)
-               : kernel::Result<bool>::Failure("ExportWorkInstructionPdf: HPDF_SaveToFile failed");
+               : kernel::Result<bool>::Failure("ExportWorkInstructionPdf: failed to write file");
 }
 
 kernel::Result<bool> PresentationEngine::ExportStepVideo(
@@ -893,9 +887,9 @@ kernel::Result<bool> PresentationEngine::ExportStepVideo(
     if (!std::filesystem::exists(framesDir)) {
         return kernel::Result<bool>::Failure("ExportStepVideo: frames directory not found");
     }
-    const std::string exe = options.ffmpegExe.empty() ? "ffmpeg" : options.ffmpegExe.string();
+    const std::string exe = options.ffmpegExe.empty() ? "ffmpeg" : process::PathToUtf8(options.ffmpegExe);
     const std::string codec = (options.format == "webm") ? "libvpx-vp9" : "libx264";
-    const std::string pattern = (framesDir / "frame_%04d.png").string();
+    const std::string pattern = process::PathToUtf8(framesDir / "frame_%04d.png");
     const std::vector<std::string> argv{
         exe,
         "-y",
@@ -904,55 +898,9 @@ kernel::Result<bool> PresentationEngine::ExportStepVideo(
         "-vf", "scale=" + std::to_string(options.width) + ":" + std::to_string(options.height),
         "-c:v", codec,
         "-pix_fmt", "yuv420p",
-        outputPath.string(),
+        process::PathToUtf8(outputPath),
     };
-    int rc = -1;
-#ifdef _WIN32
-    std::wstring cmd;
-    for (std::size_t i = 0; i < argv.size(); ++i) {
-        if (i > 0) cmd.push_back(L' ');
-        const std::wstring w(argv[i].begin(), argv[i].end());
-        if (!w.empty() && w.find_first_of(L" \t\n\v\"") == std::wstring::npos) {
-            cmd += w;
-        } else {
-            cmd.push_back(L'"');
-            for (wchar_t ch : w) {
-                if (ch == L'"') cmd.push_back(L'\\');
-                cmd.push_back(ch);
-            }
-            cmd.push_back(L'"');
-        }
-    }
-    std::vector<wchar_t> buf(cmd.begin(), cmd.end());
-    buf.push_back(L'\0');
-    STARTUPINFOW si{};
-    si.cb = sizeof(si);
-    PROCESS_INFORMATION pi{};
-    if (CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE,
-                       CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        WaitForSingleObject(pi.hProcess, INFINITE);
-        DWORD exitCode = 1;
-        GetExitCodeProcess(pi.hProcess, &exitCode);
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-        rc = static_cast<int>(exitCode);
-    }
-#else
-    const pid_t pid = fork();
-    if (pid == 0) {
-        std::vector<char*> cArgs;
-        cArgs.reserve(argv.size() + 1);
-        for (const auto& a : argv) cArgs.push_back(const_cast<char*>(a.c_str()));
-        cArgs.push_back(nullptr);
-        execvp(cArgs[0], cArgs.data());
-        _exit(127);
-    } else if (pid > 0) {
-        int status = 0;
-        if (waitpid(pid, &status, 0) >= 0) {
-            rc = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
-        }
-    }
-#endif
+    const int rc = process::RunProcess(argv);
     if (rc != 0) {
         return kernel::Result<bool>::Failure(
             "ExportStepVideo: ffmpeg exited with code " + std::to_string(rc) +
