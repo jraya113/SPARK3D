@@ -133,6 +133,10 @@ int main(int argc, char* argv[]) {
     window.show();
 #endif
 
+    if (!selfTest) {
+        QTimer::singleShot(0, &window, [&window]() { window.OfferRecovery(); });
+    }
+
     if (selfTest) {
         QTimer::singleShot(300, &app, [&]() {
             const auto camBefore = window.Viewport()->CaptureCameraState();

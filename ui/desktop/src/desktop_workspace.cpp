@@ -90,6 +90,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     BuildHomePage();
     BuildShortcuts();
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
+    BuildRecovery();
     UseUnitOfNewDocuments();
     MarkSaved();
     statusBar()->showMessage(tr("Ready"));

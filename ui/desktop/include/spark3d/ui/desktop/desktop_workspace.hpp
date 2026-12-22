@@ -71,6 +71,8 @@ namespace spark3d::ui::desktop {
 class AssistantConnection;
 class VoiceControl;
 class DrawingCanvas;
+class RecoveryStore;
+struct RecoveredDocument;
 class RenderPage;
 struct RenderSettings;
 class ViewCubeWidget;
@@ -107,6 +109,12 @@ public:
     /// Opens a SPARK3D document or imports a STEP, IGES or BREP file, without asking about
     /// unsaved changes. Shows the reason and keeps the current document when that fails.
     bool OpenFile(const QString& file);
+    /// Offers what a crash left. For the start of the program.
+    void OfferRecovery();
+    /// Copies unsaved changes into the recovery folder now, as the timer does every few minutes.
+    void SaveForRecovery();
+    /// For tests.
+    void SetRecoveryFolder(const QString& folder);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard();
     [[nodiscard]] bool IsModified() const;
@@ -408,6 +416,17 @@ private:
     bool OnSave();
     bool OnSaveAs();
     bool SaveTo(const QString& file);
+    /// Everything that belongs into the file of the document. `file` is where it will be, and `left`
+    /// gets the pictures that cannot be found from there.
+    [[nodiscard]] document::DocumentState WholeState(const QString& file, QStringList* left) const;
+    /// Opens `file`. `recovered` says which document it is a copy of.
+    bool ReadDocument(const QString& file, const RecoveredDocument* recovered);
+    bool OpenRecovered(const RecoveredDocument& left);
+    void BuildRecovery();
+    void PlanRecovery();
+    void ForgetRecovery();
+    [[nodiscard]] document::DocumentState StateForRecovery() const;
+    void OnAutomaticSaving();
     /// Clears the document after ConfirmDiscard. `name` holds %1 for the running number.
     bool StartNewDocument(const QString& name);
     void ClearDocument(const QString& name);
@@ -678,6 +697,10 @@ private:
     };
     ExplodedView exploded_;
     QString savedExploded_;
+    std::shared_ptr<RecoveryStore> recovery_;
+    QTimer* recoveryTimer_ = nullptr;
+    bool recoveryFailed_ = false;
+    bool isRecovered_ = false; // Has changes that were never saved
     struct ExplodedDrag {
         std::string bodyId;
         kernel::Vec3 grabbed{};

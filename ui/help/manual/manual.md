@@ -2598,6 +2598,20 @@ Saves the document. An open sketch is finished first.
 
 Saves the document under a new name or in another folder.
 
+#### Automatic Saving {#automaticSavingAction icon=automatic-saving}
+
+Keeps copies of unsaved changes, so that a crash or a power cut costs only a few minutes of work.
+
+SPARK3D makes a copy every five minutes while the document has unsaved changes, also of an open sketch. Under **File > Automatic Saving** you choose another time or turn it off. The copy is in a folder of its own on this computer. Your files only change when you save.
+
+When SPARK3D starts after a crash, it shows the documents with unsaved changes:
+
+- **Open** goes on from the copy. Save the document to keep the changes.
+- **Delete** throws the changes away.
+- **Later** asks again at the next start.
+
+A copy waits until an open command panel or window is closed. When you save the document or close SPARK3D, its copy is deleted.
+
 ### Files from other programs {#formats}
 
 | Format | Ending | Holds | Open and import | Export |

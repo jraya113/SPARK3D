@@ -103,6 +103,10 @@ void SparkShellWindow::closeEvent(QCloseEvent* event) {
     QMainWindow::closeEvent(event);
 }
 
+void SparkShellWindow::OfferRecovery() {
+    desktop_->OfferRecovery();
+}
+
 void SparkShellWindow::OpenUrl(const QUrl& url) {
     if (QThread::currentThread() != thread()) { // Android delivers it on its own thread.
         QMetaObject::invokeMethod(this, [this, url]() { OpenUrl(url); }, Qt::QueuedConnection);

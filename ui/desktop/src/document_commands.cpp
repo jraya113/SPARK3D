@@ -52,6 +52,7 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("openAction", tr("Open..."), "open", [this]() { OnOpen(); });
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
     add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
+    add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
     menu->addSeparator();
     add("importAction", tr("Import..."), "import-model", [this]() { OnImport(); });
     add("exportAction", tr("Export..."), "export", [this]() { OnExportModel(); });

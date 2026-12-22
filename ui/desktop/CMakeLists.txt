@@ -27,6 +27,9 @@ add_library(spark3d_ui_desktop STATIC
     src/sheet_painter.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
+    src/recovery_commands.cpp
+    src/recovery_store.cpp
+    src/recovery_store.hpp
     src/electronics_commands.cpp
     src/wiring_dialog.cpp
     src/feature_commands.cpp

@@ -38,6 +38,9 @@ public:
     [[nodiscard]] document::DocumentSession& Session() noexcept { return session_; }
     [[nodiscard]] viewport::ViewportWidget* Viewport() const noexcept { return viewport_; }
 
+    /// Offers what a crash left. Call it once the window is on screen.
+    void OfferRecovery();
+
 public slots:
     /// A file that another app opens with this one. Asks first when changes are not saved.
     void OpenUrl(const QUrl& url);

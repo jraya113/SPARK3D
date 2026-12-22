@@ -683,6 +683,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp
+        desktop_recovery_tests.cpp
         desktop_units_tests.cpp
         desktop_workspace_tests.cpp
         picked_file_tests.cpp
