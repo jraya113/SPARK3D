@@ -499,7 +499,15 @@ kernel::Result<CollisionResult> PresentationEngine::CheckClearance(
         res.minClearance = distCalc.Value();
         res.movingPartId = movingPartId;
         res.obstaclePartId = obstaclePartId;
-        res.hasCollision = (res.minClearance <= clearanceThreshold);
+        constexpr double kContactTolMm = 1.0e-5;
+        bool overlaps = false;
+        if (res.minClearance <= kContactTolMm) {
+            const auto shared = kernel::KernelAdapter::SolidsOverlap(movingShape, obstacleShape);
+            overlaps = !shared || shared.value; // if in doubt, warn
+            res.isContact = !overlaps;
+        }
+        res.hasCollision = overlaps || (clearanceThreshold > 0.0 &&
+                                        res.minClearance < clearanceThreshold - kContactTolMm);
 
         const gp_Pnt p1 = distCalc.PointOnShape1(1);
         const gp_Pnt p2 = distCalc.PointOnShape2(1);
@@ -510,6 +518,9 @@ kernel::Result<CollisionResult> PresentationEngine::CheckClearance(
         if (res.hasCollision) {
             oss << "Interference between '" << movingPartId << "' and '" << obstaclePartId
                 << "' (clearance=" << res.minClearance << " mm)";
+        } else if (res.isContact) {
+            oss << "Contact without overlap between '" << movingPartId << "' and '"
+                << obstaclePartId << "'";
         } else {
             oss << "Clear between '" << movingPartId << "' and '" << obstaclePartId
                 << "' (clearance=" << res.minClearance << " mm)";

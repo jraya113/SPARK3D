@@ -1504,6 +1504,23 @@ Result<double> KernelAdapter::ComputeSurfaceArea(const Shape& shape) {
     }
 }
 
+Result<bool> KernelAdapter::SolidsOverlap(const Shape& a, const Shape& b) {
+    const auto common = Boolean(a, b, BooleanOp::Common);
+    if (!common) {
+        return Result<bool>::Failure("SolidsOverlap: " + common.error);
+    }
+    const auto volume = ComputeVolume(common.value);
+    const auto area = ComputeSurfaceArea(common.value);
+    if (!volume || !area) {
+        return Result<bool>::Failure("SolidsOverlap: could not measure the shared volume");
+    }
+    // Faces in contact can share a sliver as thin as the modelling tolerance. Twice the
+    // volume over the area is the thickness of such a sliver.
+    constexpr double kMinDepthMm = 1.0e-4;
+    return Result<bool>::Success(
+        area.value > 0.0 && 2.0 * std::abs(volume.value) / area.value > kMinDepthMm);
+}
+
 Result<BoundingBox> KernelAdapter::ComputeBoundingBox(const Shape& shape) {
     if (shape.IsNull()) {
         return Result<BoundingBox>::Failure("ComputeBoundingBox: shape is null");

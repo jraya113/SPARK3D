@@ -97,6 +97,7 @@ struct CollisionResult {
     kernel::Vec3 nearestPointOnMoving{};
     kernel::Vec3 nearestPointOnObstacle{};
     std::string message;
+    bool isContact = false; // the parts touch without overlapping
 };
 
 struct MbomRow {
