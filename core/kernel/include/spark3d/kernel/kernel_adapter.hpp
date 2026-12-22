@@ -226,6 +226,8 @@ public:
     [[nodiscard]] static ValidationReport Validate(const Shape& shape);
     [[nodiscard]] static Result<double> ComputeVolume(const Shape& shape);
     [[nodiscard]] static Result<double> ComputeSurfaceArea(const Shape& shape);
+    /// True if the solids share volume. False if they are apart or only touch.
+    [[nodiscard]] static Result<bool> SolidsOverlap(const Shape& a, const Shape& b);
     [[nodiscard]] static Result<BoundingBox> ComputeBoundingBox(const Shape& shape);
     [[nodiscard]] static std::vector<FaceInfo> EnumerateFaces(const Shape& shape);
     [[nodiscard]] static std::vector<EdgeInfo> EnumerateEdges(const Shape& shape);
