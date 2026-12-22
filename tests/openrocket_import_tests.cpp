@@ -242,6 +242,16 @@ TEST(OpenRocketImport, SaysWhatItCannotTakeOver) {
                 1000.0 * 6 * 700.0 * 3.14159265358979 * 0.05 * (0.0125 * 0.0125 - 0.012 * 0.012), 1.0e-6);
 }
 
+TEST(OpenRocketImport, ParachuteFollowsTheUsualConfiguration) {
+    const auto with = [](const std::string& configuration) {
+        return Import(test::With(Design(), "<deployevent>ejection</deployevent>",
+                                 "<deployevent>ejection</deployevent><deploymentconfiguration configid=\"" + configuration +
+                                     "\"><deployevent>apogee</deployevent></deploymentconfiguration>"));
+    };
+    EXPECT_FALSE(with("second").flight.ejectionDelay);
+    EXPECT_TRUE(with("first").flight.ejectionDelay);
+}
+
 TEST(OpenRocketImport, TakesOverMotorsSideBySide) {
     auto text = test::With(Design(), "<clusterconfiguration>single", "<clusterconfiguration>double");
     text = test::With(text, "<outerradius>0.0095<", "<outerradius>0.0055<");

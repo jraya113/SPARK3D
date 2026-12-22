@@ -1070,7 +1070,7 @@ private:
             if (!Is(*item.node, "parachute") || pieces_[item.piece].stage > 0) {
                 continue;
             }
-            const auto event = item.node->Text("deployevent");
+            const auto event = Configured(*item.node, "deploymentconfiguration").Text("deployevent");
             if (event != "ejection") {
                 delay.reset();
             }
