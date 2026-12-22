@@ -7,6 +7,7 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec2d.hxx>
 
+#include <optional>
 #include <vector>
 
 namespace spark3d::sheetmetal {
@@ -18,6 +19,7 @@ struct SheetRegion {
     int faceIndex = -1;
     gp_Trsf toFlat; // Of a flat piece. Of a bend: of the plane that touches it where it begins
     bool isBend = false;
+    int parent = -1; // The region that led here
 
     // Bends only. A turn around `axis` leads from the beginning of the bend to its end.
     gp_Ax1 axis;
@@ -35,6 +37,9 @@ struct SheetRegion {
     /// The place of whatever follows the bend.
     [[nodiscard]] gp_Trsf AfterBend() const;
 };
+
+/// An edge of a region in the flat sheet. Nothing for an edge without length.
+[[nodiscard]] std::optional<kernel::ProfileCurve> FlattenEdge(const SheetRegion& region, const TopoDS_Edge& edge);
 
 struct SheetDevelopment {
     TopoDS_Solid solid;

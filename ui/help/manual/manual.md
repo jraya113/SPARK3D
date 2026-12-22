@@ -1348,6 +1348,20 @@ Select the face that stays in place, then the edges to bend. Without edges, SPAR
 
 The sheet lies inside the solid, or around it with **Put the sheet around the solid**. Round faces are not covered.
 
+#### Lofted Flange {#sheetLoftButton sheet.loft icon=sheet-loft}
+
+Makes a folded duct between two closed sketches, such as a rectangle and a circle.
+
+Draw the two ends on parallel planes, for example with a work plane. Both must bulge outwards everywhere. SPARK3D joins them with flat pieces and a bend between each two, so the duct can be unfolded and made on a press brake. More **Flat pieces** follow a round end more closely. Sharp corners get a small radius for the bends.
+
+The seam lies in the middle of the widest piece. The sheet lies inside the sketches, or around them with **Put the sheet around the sketches**.
+
+#### Contour Roll {#sheetRollButton sheet.roll icon=sheet-roll}
+
+Turns an open sketch of lines and arcs around an axis into a rolled sheet.
+
+Draw the section beside the axis, which can be an axis of the sketch or a line in it. The sheet stays open, so the angle goes up to 359 degrees. Only a straight section that is parallel to the axis can be unfolded.
+
 #### Fold {#sheetFoldButton sheet.fold icon=sheet-bend}
 
 Folds a flat piece of a sheet along the line of a sketch. The size of the flat pattern stays the same.
@@ -1365,6 +1379,24 @@ Only the wall behind the selected face is cut. A round wall can be cut with stra
 Closes the open corner between two walls by lengthening them until they meet.
 
 Select the narrow end face of each wall. The walls can meet at an angle, or one can go over the end of the other. Only the flat part of a wall grows, not its bend.
+
+#### Punch {#sheetPunchButton sheet.punch icon=sheet-punch}
+
+Punches holes or dimples into a flat face, one at each point of a sketch.
+
+Place points with the Point tool in a sketch on the face. The shapes are round, a rectangle, a slot, and a dimple, which raises the sheet and leaves it whole. The length of a rectangle or slot runs along the horizontal axis of the sketch.
+
+#### Unfold {#sheetUnfoldButton sheet.unfold icon=sheet-unfold}
+
+Lays bends of a sheet flat, so that you can cut holes and slots across them.
+
+Select the flat face that stays in place, then the round faces of the bends to unfold. Without bends, all of them are unfolded. Change the flat sheet, then click **Refold**.
+
+#### Refold {#sheetRefoldButton sheet.refold icon=sheet-refold}
+
+Folds the bends again that Unfold laid flat, with everything you changed in between.
+
+Do not add another flange across an unfolded bend, and do not move the body before you refold it.
 
 #### Flat Pattern {#flatPatternButton icon=flat-pattern}
 

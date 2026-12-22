@@ -288,10 +288,12 @@ private:
                 if (surface.GetType() == GeomAbs_Plane) {
                     SheetRegion plate;
                     plate.toFlat = after;
+                    plate.parent = static_cast<int>(current);
                     AddRegion(next, std::move(plate));
                 } else if (surface.GetType() == GeomAbs_Cylinder) {
                     auto bend = MakeBend(next, edge, curve, middle, after);
                     if (bend) {
+                        bend->parent = static_cast<int>(current);
                         AddRegion(next, std::move(*bend));
                     }
                 } else {
@@ -371,44 +373,6 @@ private:
         }
         const BRepAdaptor_Curve curve(TopoDS::Edge(edge));
         return RunsOn(face, next, curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter())));
-    }
-
-    static std::optional<ProfileCurve> FlatCurve(const SheetRegion& region, const TopoDS_Edge& edge) {
-        if (BRep_Tool::Degenerated(edge)) {
-            return std::nullopt;
-        }
-        const BRepAdaptor_Curve curve(edge);
-        const double t1 = curve.FirstParameter();
-        const double t2 = curve.LastParameter();
-        const auto at = [&](double part) { return Flat(region.Flatten(curve.Value(t1 + (t2 - t1) * part))); };
-
-        ProfileCurve flat;
-        const bool isCircle = curve.GetType() == GeomAbs_Circle;
-        const bool acrossBend = region.isBend && isCircle &&
-                                curve.Circle().Axis().IsParallel(region.axis, kAngleTolerance);
-        if (curve.GetType() == GeomAbs_Line || acrossBend) {
-            flat.points = {at(0.0), at(1.0)};
-            return Distance(flat.points[0], flat.points[1]) > 1.0e-7 ? std::optional(flat) : std::nullopt;
-        }
-        if (isCircle && !region.isBend) {
-            const Vec2 center = Flat(region.Flatten(curve.Circle().Location()));
-            if (t2 - t1 > 2.0 * std::numbers::pi - 1.0e-6) {
-                flat.kind = SketchCurveKind::Circle;
-                flat.points = {center};
-                flat.radius = curve.Circle().Radius();
-                return flat;
-            }
-            flat.kind = SketchCurveKind::Arc;
-            const bool ccw = curve.Circle().Axis().Direction().Transformed(region.toFlat).Z() > 0.0;
-            flat.points = {center, at(ccw ? 0.0 : 1.0), at(ccw ? 1.0 : 0.0)};
-            return flat;
-        }
-        flat.kind = SketchCurveKind::Spline;
-        constexpr int kSteps = 24;
-        for (int i = 0; i <= kSteps; ++i) {
-            flat.points.push_back(at(static_cast<double>(i) / kSteps));
-        }
-        return flat;
     }
 
     /// Whether a face lies on the far side of the sheet.
@@ -507,7 +471,7 @@ private:
                         isWhole = false;
                         continue;
                     }
-                    if (auto curve = FlatCurve(region, TopoDS::Edge(edges.Current()))) {
+                    if (auto curve = FlattenEdge(region, TopoDS::Edge(edges.Current()))) {
                         curves.push_back(std::move(*curve));
                     }
                 }
@@ -669,6 +633,44 @@ void ForEachPoint(FlatPattern& pattern, const Change& change) {
 }
 
 } // namespace
+
+std::optional<ProfileCurve> FlattenEdge(const SheetRegion& region, const TopoDS_Edge& edge) {
+    if (BRep_Tool::Degenerated(edge)) {
+        return std::nullopt;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    const double t1 = curve.FirstParameter();
+    const double t2 = curve.LastParameter();
+    const auto at = [&](double part) { return Flat(region.Flatten(curve.Value(t1 + (t2 - t1) * part))); };
+
+    ProfileCurve flat;
+    const bool isCircle = curve.GetType() == GeomAbs_Circle;
+    const bool acrossBend = region.isBend && isCircle &&
+                            curve.Circle().Axis().IsParallel(region.axis, kAngleTolerance);
+    if (curve.GetType() == GeomAbs_Line || acrossBend) {
+        flat.points = {at(0.0), at(1.0)};
+        return Distance(flat.points[0], flat.points[1]) > 1.0e-7 ? std::optional(flat) : std::nullopt;
+    }
+    if (isCircle && !region.isBend) {
+        const Vec2 center = Flat(region.Flatten(curve.Circle().Location()));
+        if (t2 - t1 > 2.0 * std::numbers::pi - 1.0e-6) {
+            flat.kind = SketchCurveKind::Circle;
+            flat.points = {center};
+            flat.radius = curve.Circle().Radius();
+            return flat;
+        }
+        flat.kind = SketchCurveKind::Arc;
+        const bool ccw = curve.Circle().Axis().Direction().Transformed(region.toFlat).Z() > 0.0;
+        flat.points = {center, at(ccw ? 0.0 : 1.0), at(ccw ? 1.0 : 0.0)};
+        return flat;
+    }
+    flat.kind = SketchCurveKind::Spline;
+    constexpr int kSteps = 24;
+    for (int i = 0; i <= kSteps; ++i) {
+        flat.points.push_back(at(static_cast<double>(i) / kSteps));
+    }
+    return flat;
+}
 
 kernel::Result<DevelopmentPtr> SheetMetalEngine::Develop(
     const kernel::Shape& sheet, const UnfoldOptions& options) {

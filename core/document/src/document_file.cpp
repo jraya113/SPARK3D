@@ -107,6 +107,11 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::SheetMetalRip, "SheetMetalRip"},
     NamedValue{FeatureType::SheetMetalCorner, "SheetMetalCorner"},
     NamedValue{FeatureType::SheetMetalConvert, "SheetMetalConvert"},
+    NamedValue{FeatureType::SheetMetalUnfold, "SheetMetalUnfold"},
+    NamedValue{FeatureType::SheetMetalRefold, "SheetMetalRefold"},
+    NamedValue{FeatureType::SheetMetalPunch, "SheetMetalPunch"},
+    NamedValue{FeatureType::SheetMetalRoll, "SheetMetalRoll"},
+    NamedValue{FeatureType::SheetMetalLoft, "SheetMetalLoft"},
 };
 
 constexpr std::array kBooleanOps{

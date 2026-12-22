@@ -62,6 +62,11 @@ bool FeatureForm::Build() {
     case Type::Harness: Harness(); return true;
     case Type::Constraint: assembly::IsMotion(static_cast<document::ConstraintKind>(Whole(param::kKind, 0))) ? Motion() : Hold(); return true;
     case Type::MoldSplit: MoldSplit(); return true;
+    case Type::SheetMetalUnfold: SheetUnfold(); return true;
+    case Type::SheetMetalRefold: SheetRefold(); return true;
+    case Type::SheetMetalPunch: SheetPunch(); return true;
+    case Type::SheetMetalRoll: SheetRoll(); return true;
+    case Type::SheetMetalLoft: SheetLoft(); return true;
     case Type::DeleteFaces:
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;

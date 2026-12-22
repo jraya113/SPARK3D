@@ -173,23 +173,43 @@ kernel::TopologyHistory TraceMoved(
     return history;
 }
 
-TopoDS_Shape JoinAll(const std::vector<TopoDS_Shape>& shapes) {
-    TopoDS_Shape joined;
-    for (const auto& shape : shapes) {
-        if (shape.IsNull()) {
-            continue;
+void AddTraces(kernel::TopologyHistory& history, const TopoDS_Shape& after, const std::vector<FaceTrace>& traces) {
+    const ShapeMap faces = SubShapes(after, TopAbs_FACE);
+    for (const auto& trace : traces) {
+        const TopoDS_Vertex at = BRepBuilderAPI_MakeVertex(trace.after.point).Vertex();
+        for (int i = 1; i <= faces.Extent(); ++i) {
+            const BRepExtrema_DistShapeShape distance(at, faces(i));
+            const auto normal = NormalAt(TopoDS::Face(faces(i)), trace.after.point);
+            if (!distance.IsDone() || distance.Value() > kLengthTolerance || !normal ||
+                normal->Angle(trace.after.normal) > 0.01) {
+                continue;
+            }
+            auto& went = history.faces[static_cast<std::size_t>(trace.before)];
+            if (std::find(went.begin(), went.end(), i - 1) == went.end()) {
+                went.push_back(i - 1);
+            }
+            break;
         }
-        if (joined.IsNull()) {
-            joined = shape;
-            continue;
-        }
-        BRepAlgoAPI_Fuse fuse(joined, shape);
-        if (!fuse.IsDone()) {
-            return {};
-        }
-        joined = fuse.Shape();
     }
-    return joined;
+}
+
+TopoDS_Shape JoinAll(const std::vector<TopoDS_Shape>& shapes) {
+    NCollection_List<TopoDS_Shape> first;
+    NCollection_List<TopoDS_Shape> others;
+    for (const auto& shape : shapes) {
+        if (!shape.IsNull()) {
+            (first.IsEmpty() ? first : others).Append(shape);
+        }
+    }
+    if (others.IsEmpty()) {
+        return first.IsEmpty() ? TopoDS_Shape() : first.First();
+    }
+    // All at once: one after the other takes several times longer.
+    BRepAlgoAPI_Fuse fuse;
+    fuse.SetArguments(first);
+    fuse.SetTools(others);
+    fuse.Build();
+    return fuse.IsDone() ? fuse.Shape() : TopoDS_Shape();
 }
 
 TopoDS_Shape CutAway(const TopoDS_Shape& shape, const TopoDS_Shape& tool) {

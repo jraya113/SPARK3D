@@ -102,6 +102,11 @@ private:
     void SheetRip();
     void SheetCorner();
     void SheetConvert();
+    void SheetUnfold();
+    void SheetRefold();
+    void SheetPunch();
+    void SheetRoll();
+    void SheetLoft();
     /// The values of the sheet with this body, or of the newest sheet.
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.

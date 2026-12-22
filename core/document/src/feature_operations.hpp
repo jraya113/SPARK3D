@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/document_types.hpp"
+#include "spark3d/sheetmetal/sheetmetal_types.hpp"
 
 #include <functional>
 #include <optional>
@@ -15,6 +16,7 @@ struct BodyView {
     const kernel::Shape* shape = nullptr;
     const std::vector<FaceRef>* faces = nullptr;
     const std::vector<EdgeRef>* edges = nullptr;
+    sheetmetal::OpenBendsPtr openBends{}; // The bends of a sheet that lie flat for now
 };
 
 /// One change that a feature made to a body: what it joined or cut away.
@@ -57,7 +59,12 @@ struct FeatureOutcome {
     const std::vector<std::string>* edgeIds = nullptr;
     std::vector<OtherBody> others{};
     std::string bodyName{}; // Of `shape`, when it is new. Empty takes the name of the feature
+    /// The bends of the target body that lie flat from now on, or null in it for none.
+    std::optional<sheetmetal::OpenBendsPtr> openBends{};
 };
+
+/// The axis that the "axisLine" parameter names: an axis or a line of the sketch.
+[[nodiscard]] kernel::Result<kernel::Axis3> SketchAxis(const FeatureNode& f, const FeatureNode& sketch);
 
 /// True for the features evaluated here rather than in DocumentSession itself.
 [[nodiscard]] bool IsShapeOperation(FeatureType type);

@@ -56,7 +56,8 @@ std::optional<sheetmetal::SheetMetalRule> FindSheetMetalRule(
         }
         // A face with a target is a tab of a sheet that is there already.
         if ((f->type == FeatureType::SheetMetalFace && f->targetBodyId.empty()) ||
-            f->type == FeatureType::SheetMetalContour || isConversion) {
+            f->type == FeatureType::SheetMetalContour || f->type == FeatureType::SheetMetalRoll ||
+            f->type == FeatureType::SheetMetalLoft || isConversion) {
             return RuleOf(*f);
         }
         if (!f->targetBodyId.empty()) {

@@ -221,4 +221,72 @@ void FeatureForm::SheetConvert() {
     Check(param::kFlipped, "flipped", Tr("Put the sheet around the solid"));
 }
 
+void FeatureForm::SheetUnfold() {
+    TargetFace(Tr("Select the flat face that stays in place"));
+    auto* bends = Pick("bends", Tr("Bends:"), Tr("Select round faces of bends, or none to unfold them all"), {Kind::Face},
+                       true, true);
+    Fill(bends, Kind::Face, start_.targetBodyId, start_.targetFaceIds);
+    OnRead([bends](FeatureNode& f) { f.targetFaceIds = bends->Ids(Kind::Face); });
+}
+
+void FeatureForm::SheetRefold() {
+    TargetBody(Tr("Select the sheet with the unfolded bends"));
+}
+
+void FeatureForm::SheetPunch() {
+    auto* sketch = Profile(Shape::Points);
+    sketch->setToolTip(Tr("A sketch with a point for every punch"));
+    FaceUnderSketch(sketch, Tr("Select the flat face to punch"));
+    auto* kind = Choice(param::kKind, "kind", Tr("Shape:"), {Tr("Round"), Tr("Rectangle"), Tr("Slot"), Tr("Dimple")}, 0);
+    auto* length = Positive(param::kLength, "length", Tr("Size:"), 10.0);
+    length->setToolTip(Tr("The diameter, or the length along the horizontal axis of the sketch"));
+    auto* width = Positive(param::kWidth, "width", Tr("Width:"), 5.0);
+    auto* height = Positive(param::kHeight, "height", Tr("Height:"), 2.0);
+    auto* flipped = Check(param::kFlipped, "flipped", Tr("Press down"));
+    OnChange([=, this]() {
+        const auto now = static_cast<sheetmetal::PunchKind>(kind->currentIndex());
+        const bool isDimple = now == sheetmetal::PunchKind::Dimple;
+        panel_.SetShown(width, now == sheetmetal::PunchKind::Rectangle || now == sheetmetal::PunchKind::Slot);
+        panel_.SetShown(height, isDimple);
+        panel_.SetShown(flipped, isDimple);
+    });
+}
+
+void FeatureForm::SheetRoll() {
+    auto* sketch = Profile(Shape::Open);
+    sketch->setToolTip(Tr("One row of lines and arcs beside the axis. Sharp corners become bends"));
+    AxisLine(sketch);
+    Angle(param::kAngleDeg, "angle", Tr("Angle:"), 180.0, -359.0, 359.0);
+    Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
+    Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
+    Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
+    Choice(param::kSide, "side", Tr("Sheet lies:"),
+           {Tr("On the left of the sketch"), Tr("On the right of the sketch"), Tr("On both sides, half each")}, 0);
+}
+
+void FeatureForm::SheetLoft() {
+    const auto given = [this](std::size_t i) {
+        return i < start_.referenceFeatureIds.size() ? start_.referenceFeatureIds[i] : std::string();
+    };
+    auto* first = SketchChoice("sketch", Tr("First end:"), Shape::Closed, given(0));
+    auto* second = SketchChoice("secondSketch", Tr("Second end:"), Shape::Closed, given(1));
+    // The last two closed sketches, in the order in which they were drawn
+    for (int i = second->currentIndex() - 1; IsNew() && i >= 0; --i) {
+        const auto f = workspace_.session_.GetFeature(second->itemData(i).toString().toStdString());
+        if (f && f->sketch && document::IsClosedProfile(*f->sketch)) {
+            first->setCurrentIndex(i);
+            break;
+        }
+    }
+    OnRead([first, second](FeatureNode& f) {
+        f.referenceFeatureIds = {first->currentData().toString().toStdString(), second->currentData().toString().toStdString()};
+    });
+    Positive(param::kThickness, "thickness", Tr("Thickness:"), 2.0);
+    Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), 2.0, 0.0);
+    Number(param::kKFactor, "kFactor", Tr("K-factor:"), Unit::Ratio, 0.44, 0.0, 1.0);
+    Number(param::kCount, "facets", Tr("Flat pieces:"), Unit::Count, 6, 1, 24)->setToolTip(Tr("In a quarter of a round end"));
+    Positive(param::kGap, "gap", Tr("Seam gap:"), 0.5);
+    Check(param::kFlipped, "flipped", Tr("Put the sheet around the sketches"));
+}
+
 } // namespace spark3d::ui::desktop

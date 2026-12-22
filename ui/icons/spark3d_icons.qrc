@@ -225,8 +225,13 @@
         <file>svg/sheet-face.svg</file>
         <file>svg/sheet-flange.svg</file>
         <file>svg/sheet-hem.svg</file>
+        <file>svg/sheet-loft.svg</file>
+        <file>svg/sheet-punch.svg</file>
+        <file>svg/sheet-refold.svg</file>
         <file>svg/sheet-rip.svg</file>
+        <file>svg/sheet-roll.svg</file>
         <file>svg/sheet-setup.svg</file>
+        <file>svg/sheet-unfold.svg</file>
         <file>svg/open-template.svg</file>
         <file>svg/save-template.svg</file>
         <file>svg/simulate.svg</file>

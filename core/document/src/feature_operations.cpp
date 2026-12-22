@@ -724,25 +724,6 @@ Outcome RibSketch(const FeatureNode& f, const FeatureContext& context) {
     return Combine(join, context, kernel::MakeRibFromCurves(*body.shape, rib));
 }
 
-/// The axis that the "axisLine" parameter names.
-kernel::Result<Axis3> SketchAxis(const FeatureNode& f, const FeatureNode& sketch) {
-    using Out = kernel::Result<Axis3>;
-    const Plane3& plane = sketch.plane;
-    const int lineId = GetInt(f, param::kAxisLine, kSketchAxisV);
-    if (lineId == kSketchAxisU) {
-        return Out::Success({plane.origin, plane.xDir});
-    }
-    if (lineId == kSketchAxisV) {
-        return Out::Success({plane.origin, Cross(plane.normal, plane.xDir)});
-    }
-    const auto* line = FindCurve(*sketch.sketch, lineId);
-    if (!line || line->kind != kernel::SketchCurveKind::Line) {
-        return Out::Failure("The sketch no longer has the line that was the axis");
-    }
-    const auto ends = GeometryOf(*sketch.sketch, *line).points;
-    return Out::Success({InSpace(plane, ends[0]), InSpace(plane, ends[1]) - InSpace(plane, ends[0])});
-}
-
 /// Turns or winds the profile of a sketch around an axis of the same sketch.
 Outcome TurnSketch(const FeatureNode& f, const FeatureContext& context) {
     const auto* sketch = SketchOf(f, context);
@@ -1287,6 +1268,24 @@ Plane3 SketchPlane(const Plane3& plane) {
     return out;
 }
 
+kernel::Result<Axis3> SketchAxis(const FeatureNode& f, const FeatureNode& sketch) {
+    using Out = kernel::Result<Axis3>;
+    const Plane3& plane = sketch.plane;
+    const int lineId = GetInt(f, param::kAxisLine, kSketchAxisV);
+    if (lineId == kSketchAxisU) {
+        return Out::Success({plane.origin, plane.xDir});
+    }
+    if (lineId == kSketchAxisV) {
+        return Out::Success({plane.origin, Cross(plane.normal, plane.xDir)});
+    }
+    const auto* line = FindCurve(*sketch.sketch, lineId);
+    if (!line || line->kind != kernel::SketchCurveKind::Line) {
+        return Out::Failure("The sketch no longer has the line that was the axis");
+    }
+    const auto ends = GeometryOf(*sketch.sketch, *line).points;
+    return Out::Success({InSpace(plane, ends[0]), InSpace(plane, ends[1]) - InSpace(plane, ends[0])});
+}
+
 bool IsShapeOperation(FeatureType type) {
     return type >= FeatureType::Hole && type != FeatureType::Constraint;
 }
@@ -1314,7 +1313,12 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::SheetMetalFold:
     case FeatureType::SheetMetalRip:
     case FeatureType::SheetMetalCorner:
-    case FeatureType::SheetMetalConvert: return EvaluateSheetMetal(f, context);
+    case FeatureType::SheetMetalConvert:
+    case FeatureType::SheetMetalUnfold:
+    case FeatureType::SheetMetalRefold:
+    case FeatureType::SheetMetalPunch:
+    case FeatureType::SheetMetalRoll:
+    case FeatureType::SheetMetalLoft: return EvaluateSheetMetal(f, context);
     case FeatureType::BoundaryPatch: return Patch(f, context);
     case FeatureType::LoftSurface: return LoftSurface(f);
     case FeatureType::ExtendSurface: return Extend(f, context);

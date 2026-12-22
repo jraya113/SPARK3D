@@ -195,4 +195,75 @@ TEST_F(SheetMetalFeatureTest, ConvertedSolidIsASheetInTheFile) {
     ExpectFlat(body, 60 - 5 + 2 * (allowance + 27.5), 100, 2);
 }
 
+TEST_F(SheetMetalFeatureTest, HolesCutWhileUnfoldedGoAcrossTheBend) {
+    const auto section = Sketch(Drawing().Chain({{0, 30}, {0, 0}, {60, 0}}, false));
+    const auto contour = Add(Sheet(FeatureType::SheetMetalContour, section, {{"thickness", 2}, {"width", 40}, {"bendRadius", 3}, {"kFactor", 0.5}}));
+    const auto body = BodyOf(contour);
+    const auto stays = FaceNear(body, {30, 2, 20}, {0, 1, 0});
+    EXPECT_NE(Fails(Sheet(FeatureType::SheetMetalRefold, {}, {}, body)).find("Unfold it first"), std::string::npos);
+    Add(Sheet(FeatureType::SheetMetalUnfold, {}, {}, body, stays));
+    const auto box = session.GetBodyBoundingBox(body).value;
+    EXPECT_NEAR(box.max.y - box.min.y, 2, 1.0e-4);
+    const double flat = Volume(body);
+
+    // Through the middle of the bend, which starts 5 mm from the corner
+    const double middle = 5 - kPi / 2 * 4 / 2;
+    const auto circle = Sketch(Drawing().Circle(On(StandardPlane::XZ, {middle, 0, 20}), 5), StandardPlane::XZ, 0);
+    FeatureNode cut = Extrude(circle, ExtrudeExtent::ThroughAll, body, kernel::BooleanOp::Cut);
+    cut.parameters["side"] = static_cast<double>(ExtrudeSide::AlongNormal);
+    Add(cut);
+    EXPECT_NEAR(Volume(body), flat - 25 * kPi * 2, 0.01);
+    const auto refold = Add(Sheet(FeatureType::SheetMetalRefold, {}, {}, body));
+    EXPECT_NEAR(session.GetBodyBoundingBox(body).value.max.y, 30, 1.0e-3);
+    ExpectFlat(body, 25 + 55 + kPi / 2 * 4, 40, 1);
+    EXPECT_NE(Fails(Sheet(FeatureType::SheetMetalRefold, {}, {}, body)).find("Unfold it first"), std::string::npos);
+
+    // It all follows a change of the sheet.
+    ASSERT_TRUE(session.SetParameter(contour, param::kWidth, 60).ok);
+    ExpectFlat(body, 25 + 55 + kPi / 2 * 4, 60, 1);
+    EXPECT_TRUE(session.GetFeature(refold).has_value());
+}
+
+TEST_F(SheetMetalFeatureTest, PunchHitsEveryPointOfItsSketch) {
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40})), {{"thickness", 2}})));
+    Drawing points;
+    points.Point({20, 20});
+    points.Point({60, 20});
+    const auto places = Sketch(points, StandardPlane::XY, 2);
+    const auto top = FaceNear(body, {50, 20, 2}, up);
+    const auto punch = Add(Sheet(FeatureType::SheetMetalPunch, places, {{"length", 10}}, body, top));
+    EXPECT_NEAR(Volume(body), 8000 - 2 * 25 * kPi * 2, 0.01);
+    ASSERT_TRUE(session.SetParameter(punch, param::kKind, 1).ok);
+    EXPECT_NEAR(Volume(body), 8000 - 2 * 50 * 2, 0.01);
+    ASSERT_TRUE(session.SetParameter(punch, param::kKind, 3).ok);
+    EXPECT_NEAR(session.GetBodyBoundingBox(body).value.max.z, 4, 1.0e-3);
+    EXPECT_NE(Fails(Sheet(FeatureType::SheetMetalPunch, Sketch(Drawing().Rect({0, 0}, {5, 5}), StandardPlane::XY, 2), {}, body, top)).find("no points"),
+              std::string::npos);
+}
+
+TEST_F(SheetMetalFeatureTest, RollAndLoftMakeSheets) {
+    const auto line = Sketch(Drawing().Chain({{20, 0}, {20, 30}}, false));
+    const auto rolled = BodyOf(Add(Sheet(FeatureType::SheetMetalRoll, line, {{"thickness", 1}, {"angleDeg", 180}, {"kFactor", 0.5}, {"side", 1}})));
+    ExpectFlat(rolled, kPi * 20.5, 30, 0 + 1);
+
+    FeatureNode loft;
+    loft.type = FeatureType::SheetMetalLoft;
+    loft.referenceFeatureIds = {Sketch(Drawing().Rect({-40, -30}, {40, 30}))};
+    loft.parameters = {{"thickness", 1}, {"bendRadius", 1}, {"count", 3}};
+    EXPECT_NE(Fails(loft).find("two different sketches"), std::string::npos);
+    loft.referenceFeatureIds.push_back(Sketch(Drawing().Circle({0, 0}, 20), StandardPlane::XY, 50));
+    const auto id = Add(loft);
+    const auto duct = BodyOf(id);
+    auto flat = FlatPatternOf(session, duct);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_EQ(flat.value.bends.size(), 12u);
+    ASSERT_TRUE(session.SetParameter(id, param::kCount, 5).ok);
+    flat = FlatPatternOf(session, duct);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    EXPECT_EQ(flat.value.bends.size(), 20u);
+    const auto rule = FindSheetMetalRule(session.ListFeatures(), duct);
+    ASSERT_TRUE(rule.has_value());
+    EXPECT_DOUBLE_EQ(rule->thicknessMm, 1.0);
+}
+
 } // namespace

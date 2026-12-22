@@ -67,6 +67,12 @@ const FeatureNode* SketchOf(const FeatureNode& f, const FeatureContext& context)
     return it == context.earlierFeatures.end() ? nullptr : &*it;
 }
 
+kernel::Vec3 InSpace(const kernel::Plane3& plane, const kernel::Vec2& p) {
+    const auto& [o, n, x] = plane;
+    const kernel::Vec3 y{n.y * x.z - n.z * x.y, n.z * x.x - n.x * x.z, n.x * x.y - n.y * x.x};
+    return {o.x + x.x * p.u + y.x * p.v, o.y + x.y * p.u + y.y * p.v, o.z + x.z * p.u + y.z * p.v};
+}
+
 constexpr char kNoSketch[] = "Select a sketch";
 
 std::string BodyMissing(const FeatureNode& f) {
@@ -359,17 +365,12 @@ Outcome Fold(const FeatureNode& f, const FeatureContext& context) {
     if (spec.face < 0) {
         return Fail(FaceMissing(f.targetFaceId));
     }
-    const auto place = [&](const kernel::Vec2& p) {
-        const auto& [o, n, x] = sketch->plane;
-        const kernel::Vec3 y{n.y * x.z - n.z * x.y, n.z * x.x - n.x * x.z, n.x * x.y - n.y * x.x};
-        return kernel::Vec3{o.x + x.x * p.u + y.x * p.v, o.y + x.y * p.u + y.y * p.v, o.z + x.z * p.u + y.z * p.v};
-    };
     const int position = GetInt(f, param::kPosition, 0);
     if (position < 0 || position > static_cast<int>(sheetmetal::FoldLine::End)) {
         return Fail("Unknown place for the bend");
     }
-    spec.start = place(lines.front().points[0]);
-    spec.end = place(lines.front().points[1]);
+    spec.start = InSpace(sketch->plane, lines.front().points[0]);
+    spec.end = InSpace(sketch->plane, lines.front().points[1]);
     spec.angleDeg = Get(f, param::kAngleDeg, 90.0);
     spec.radiusMm = Get(f, param::kBendRadius, rule.value.bendRadiusMm);
     spec.kFactor = rule.value.kFactor;
@@ -444,6 +445,143 @@ Outcome Convert(const FeatureNode& f, const FeatureContext& context) {
     return Edited(SheetMetalEngine::ConvertSolid(*body.shape, spec));
 }
 
+// --- Contour roll, lofted flange, punch, unfold and refold ---
+
+Outcome Made(const kernel::Result<Shape>& shape) {
+    if (!shape) {
+        return Fail(shape.error);
+    }
+    FeatureOutcome outcome;
+    outcome.shape = shape.value;
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome Roll(const FeatureNode& f, const FeatureContext& context) {
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(kNoSketch);
+    }
+    const auto axis = SketchAxis(f, *sketch);
+    if (!axis) {
+        return Fail(axis.error);
+    }
+    const int side = GetInt(f, param::kSide, 0);
+    if (side < 0 || side > static_cast<int>(sheetmetal::SheetSide::Middle)) {
+        return Fail("Unknown side for the sheet");
+    }
+    sheetmetal::RollFlangeSpec spec;
+    spec.thicknessMm = Get(f, param::kThickness, 2.0);
+    spec.radiusMm = Get(f, param::kBendRadius, spec.thicknessMm);
+    spec.side = static_cast<sheetmetal::SheetSide>(side);
+    spec.axis = axis.value;
+    spec.angleDeg = Get(f, param::kAngleDeg, 180.0);
+    return Made(SheetMetalEngine::MakeContourRoll(ProfileOf(*sketch->sketch), sketch->plane, spec));
+}
+
+Outcome Loft(const FeatureNode& f, const FeatureContext& context) {
+    if (f.referenceFeatureIds.size() != 2 || f.referenceFeatureIds[0] == f.referenceFeatureIds[1]) {
+        return Fail("Select two different sketches, one for each end");
+    }
+    const FeatureNode* ends[2]{};
+    for (std::size_t i = 0; i < 2; ++i) {
+        FeatureNode one = f;
+        one.referenceFeatureId = f.referenceFeatureIds[i];
+        ends[i] = SketchOf(one, context);
+        if (!ends[i]) {
+            return Fail(kNoSketch);
+        }
+    }
+    sheetmetal::LoftFlangeSpec spec;
+    spec.thicknessMm = Get(f, param::kThickness, 2.0);
+    spec.radiusMm = Get(f, param::kBendRadius, spec.thicknessMm);
+    spec.facets = GetInt(f, param::kCount, 6);
+    spec.gapMm = Get(f, param::kGap, 0.5);
+    spec.outwards = GetInt(f, param::kFlipped, 0) != 0;
+    return Made(SheetMetalEngine::MakeLoftedFlange(ProfileOf(*ends[0]->sketch), ends[0]->plane,
+                                                   ProfileOf(*ends[1]->sketch), ends[1]->plane, spec));
+}
+
+Outcome Punch(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f));
+    }
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(kNoSketch);
+    }
+    const int kind = GetInt(f, param::kKind, 0);
+    if (kind < 0 || kind > static_cast<int>(sheetmetal::PunchKind::Dimple)) {
+        return Fail("Unknown kind of punch");
+    }
+    sheetmetal::PunchSpec spec;
+    spec.face = IndexOf(*body.faces, f.targetFaceId);
+    if (spec.face < 0) {
+        return Fail(FaceMissing(f.targetFaceId));
+    }
+    for (const auto& point : LoosePointsOf(*sketch->sketch)) {
+        spec.places.push_back(InSpace(sketch->plane, point));
+    }
+    spec.xDir = sketch->plane.xDir;
+    spec.kind = static_cast<sheetmetal::PunchKind>(kind);
+    spec.lengthMm = Get(f, param::kLength, 10.0);
+    spec.widthMm = Get(f, param::kWidth, 5.0);
+    spec.heightMm = Get(f, param::kHeight, 2.0);
+    spec.down = GetInt(f, param::kFlipped, 0) != 0;
+    const auto punch = SheetMetalEngine::Punch(*body.shape, spec);
+    if (!punch) {
+        return Fail(punch.error);
+    }
+    std::vector<ToolStep> steps{{BooleanOp::Cut, punch.value.removed}};
+    if (!punch.value.added.IsNull()) {
+        steps.push_back({BooleanOp::Fuse, punch.value.added});
+    }
+    return ApplySteps(*body.shape, std::move(steps));
+}
+
+Outcome Unfold(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f));
+    }
+    const auto rule = RuleFor(f, context, *body.shape);
+    if (!rule) {
+        return Fail(rule.error);
+    }
+    sheetmetal::UnfoldOptions options;
+    options.kFactor = rule.value.kFactor;
+    options.stationaryFace = IndexOf(*body.faces, f.targetFaceId);
+    if (options.stationaryFace < 0) {
+        return Fail(FaceMissing(f.targetFaceId));
+    }
+    std::vector<int> bends;
+    for (const auto& id : f.targetFaceIds) {
+        bends.push_back(IndexOf(*body.faces, id));
+        if (bends.back() < 0) {
+            return Fail(FaceMissing(id));
+        }
+    }
+    const auto flat = SheetMetalEngine::Unfold(*body.shape, options, bends, body.openBends);
+    if (!flat) {
+        return Fail(flat.error);
+    }
+    auto outcome = Edited(kernel::Result<sheetmetal::SheetEdit>::Success(flat.value.sheet));
+    outcome.value.openBends = flat.value.bends;
+    return outcome;
+}
+
+Outcome Refold(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f));
+    }
+    auto outcome = Edited(SheetMetalEngine::Refold(*body.shape, body.openBends));
+    if (outcome) {
+        outcome.value.openBends = sheetmetal::OpenBendsPtr{};
+    }
+    return outcome;
+}
+
 } // namespace
 
 Outcome EvaluateSheetMetal(const FeatureNode& f, const FeatureContext& context) {
@@ -456,6 +594,11 @@ Outcome EvaluateSheetMetal(const FeatureNode& f, const FeatureContext& context) 
     case FeatureType::SheetMetalRip: return Rip(f, context);
     case FeatureType::SheetMetalCorner: return Corner(f, context);
     case FeatureType::SheetMetalConvert: return Convert(f, context);
+    case FeatureType::SheetMetalUnfold: return Unfold(f, context);
+    case FeatureType::SheetMetalRefold: return Refold(f, context);
+    case FeatureType::SheetMetalPunch: return Punch(f, context);
+    case FeatureType::SheetMetalRoll: return Roll(f, context);
+    case FeatureType::SheetMetalLoft: return Loft(f, context);
     default: return Fail("Not a sheet metal feature");
     }
 }

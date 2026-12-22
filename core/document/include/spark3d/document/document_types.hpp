@@ -93,6 +93,11 @@ enum class FeatureType {
     SheetMetalRip,
     SheetMetalCorner,
     SheetMetalConvert,
+    SheetMetalUnfold,
+    SheetMetalRefold,
+    SheetMetalPunch,
+    SheetMetalRoll,
+    SheetMetalLoft,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

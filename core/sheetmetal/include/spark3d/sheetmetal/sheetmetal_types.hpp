@@ -181,4 +181,48 @@ struct SheetEdit {
     kernel::TopologyHistory history;
 };
 
+/// The bends that lie flat in a sheet and can be folded again. Opaque outside of core/sheetmetal.
+struct OpenBends;
+using OpenBendsPtr = std::shared_ptr<const OpenBends>;
+
+struct UnfoldEdit {
+    SheetEdit sheet;
+    OpenBendsPtr bends;
+};
+
+/// The shape of a punch. Stored in documents.
+enum class PunchKind {
+    Round,
+    Rectangle,
+    Slot,   // With round ends
+    Dimple, // Raises the sheet and leaves it whole
+};
+
+struct PunchSpec {
+    int face = -1; // Flat
+    std::vector<kernel::Vec3> places;
+    kernel::Vec3 xDir{1.0, 0.0, 0.0}; // The length of the punch runs along it
+    PunchKind kind = PunchKind::Round;
+    double lengthMm = 10.0; // The diameter of a round punch
+    double widthMm = 5.0;
+    double heightMm = 2.0;  // Dimple only
+    bool down = false;      // Dimple only
+};
+
+struct RollFlangeSpec {
+    double thicknessMm = 2.0;
+    double radiusMm = 2.0;
+    SheetSide side = SheetSide::Left;
+    kernel::Axis3 axis{};
+    double angleDeg = 180.0;
+};
+
+struct LoftFlangeSpec {
+    double thicknessMm = 2.0;
+    double radiusMm = 2.0;
+    int facets = 6;        // Flat pieces in a quarter turn of a round section
+    double gapMm = 0.5;    // Of the open seam
+    bool outwards = false; // The sheet lies around the sections instead of inside them
+};
+
 } // namespace spark3d::sheetmetal
