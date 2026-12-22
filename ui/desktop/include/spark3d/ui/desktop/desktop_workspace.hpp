@@ -5,6 +5,7 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/electronics/device.hpp"
+#include "spark3d/electronics/wiring.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
@@ -377,6 +378,10 @@ private:
     /// Lists the connectors, components and connections of the board in this document.
     void OnShowDevice();
     void OnSimulateCircuit();
+    void OnWiring();
+    /// The electronic devices among the parts of this assembly, and `wires` with the length and area of their cables.
+    [[nodiscard]] std::vector<electronics::PlacedDevice> PlacedDevices() const;
+    [[nodiscard]] kernel::Result<std::vector<electronics::Wire>> CurrentWires() const;
     /// Adds the parts of a file to this document.
     void OnImport();
     void OnMeshToSolid();
@@ -622,6 +627,8 @@ private:
     std::optional<electronics::Device> device_; // The document is an electronic device
     std::string circuitSetup_; // How that device is simulated, or nothing
     std::string savedCircuitSetup_;
+    std::string wiring_; // Wires between the devices of an assembly, or nothing
+    std::string savedWiring_;
     std::filesystem::path circuitProgram_; // Empty: beside the app
     std::shared_ptr<const drawing::Model> drawingModel_;
     std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows

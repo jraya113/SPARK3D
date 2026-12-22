@@ -22,6 +22,7 @@ add_library(spark3d_ui_desktop STATIC
     src/sheet_painter.hpp
     src/document_file_commands.cpp
     src/electronics_commands.cpp
+    src/wiring_dialog.cpp
     src/feature_commands.cpp
     src/feature_form.cpp
     src/feature_form.hpp

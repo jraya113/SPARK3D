@@ -3,6 +3,10 @@
 #include "circuit_dialog.hpp"
 #include "file_path.hpp"
 #include "ribbon_builder.hpp"
+#include "wiring_dialog.hpp"
+
+#include "spark3d/document/component.hpp"
+#include "spark3d/document/cut_list.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "spark3d/electronics/kicad_device.hpp"
@@ -30,6 +34,7 @@
 #include <future>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -65,7 +70,9 @@ void DesktopWorkspace::BuildElectronicsTab() {
                                           [this]() { OnShowDevice(); }, tr("Lists the connectors, components and connections of the board")});
     auto* simulate = MakeLargeButton(this, {QStringLiteral("simulateCircuitButton"), tr("Simulate\nCircuit"), QStringLiteral("simulate-circuit"),
                                             [this]() { OnSimulateCircuit(); }, tr("Applies voltages to the board and shows what its circuit does")});
-    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Device"), {open, device}}, {tr("Circuit"), {simulate}}}), tr("Electronics"));
+    auto* wiring = MakeLargeButton(this, {QStringLiteral("wiringButton"), tr("Wiring"), QStringLiteral("wiring"),
+                                          [this]() { OnWiring(); }, tr("Connects the electronic devices of an assembly with wires")});
+    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Device"), {open, device}}, {tr("Circuit"), {wiring, simulate}}}), tr("Electronics"));
 }
 
 void DesktopWorkspace::OnOpenKicadBoard() {
@@ -153,10 +160,109 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportKicadBoa
 #endif
 }
 
-void DesktopWorkspace::OnSimulateCircuit() {
-    if (!device_) {
-        Refuse(tr("This document is not an electronic device. Open a KiCad board first."));
+std::vector<electronics::PlacedDevice> DesktopWorkspace::PlacedDevices() const {
+    std::vector<electronics::PlacedDevice> out;
+    for (const auto& f : session_.ListFeatures()) {
+        if (f.type != document::FeatureType::Component || !document::IsActive(f) || !f.component) {
+            continue;
+        }
+        const auto& properties = f.component->properties;
+        const auto text = properties.find("device");
+        if (text == properties.end()) {
+            continue;
+        }
+        auto device = electronics::ParseDevice(text->second);
+        if (!device) {
+            continue;
+        }
+        electronics::PlacedDevice placed{f.id, f.name, std::move(device.value), std::nullopt};
+        for (int copy = 2; std::ranges::find(out, placed.name, &electronics::PlacedDevice::name) != out.end(); ++copy) {
+            placed.name = f.name + " #" + std::to_string(copy);
+        }
+        if (const auto setup = properties.find("circuit"); setup != properties.end()) {
+            if (auto saved = electronics::ParseCircuitSetup(setup->second)) {
+                placed.setup = std::move(saved.value);
+            }
+        }
+        out.push_back(std::move(placed));
+    }
+    return out;
+}
+
+kernel::Result<std::vector<electronics::Wire>> DesktopWorkspace::CurrentWires() const {
+    using Res = kernel::Result<std::vector<electronics::Wire>>;
+    if (wiring_.empty()) {
+        return Res::Success({});
+    }
+    auto wires = electronics::ParseWires(wiring_);
+    if (!wires) {
+        return wires;
+    }
+    const auto cables = document::HarnessWires(session_);
+    int number = 0;
+    for (auto& wire : wires.value) {
+        ++number;
+        if (wire.harness.empty()) {
+            continue;
+        }
+        const auto cable = std::ranges::find_if(cables, [&wire](const auto& c) { return c.harness == wire.harness && c.wire == wire.harnessWire; });
+        if (cable == cables.end()) {
+            return Res::Failure("The harness of wire " + std::to_string(number) + " is not there any more. Click Wiring to change it");
+        }
+        wire.area = cable->area;
+        wire.meters = cable->length / 1000.0;
+    }
+    return wires;
+}
+
+void DesktopWorkspace::OnWiring() {
+    if (device_) {
+        Refuse(tr("This document is a device itself. Place it in an assembly to connect it with others."));
         return;
+    }
+    const auto devices = PlacedDevices();
+    if (devices.empty()) {
+        Refuse(tr("There is no electronic device in this assembly. Save a device that was made with Open Board, and place it with Place Component."));
+        return;
+    }
+    std::map<std::string, kernel::Plane3> places;
+    for (const auto& f : session_.ListFeatures()) {
+        places[f.id] = f.plane;
+    }
+    std::vector<electronics::Wire> wires;
+    if (!wiring_.empty()) {
+        if (auto saved = electronics::ParseWires(wiring_)) {
+            wires = std::move(saved.value);
+        } else {
+            Refuse(QString::fromStdString(saved.error));
+        }
+    }
+    WiringDialog dialog(devices, places, document::HarnessWires(session_), std::move(wires), this);
+    if (dialog.exec() != QDialog::Accepted) {
+        return;
+    }
+    const auto after = dialog.Wires();
+    if (const std::string text = after.empty() ? std::string() : electronics::Serialize(after); text != wiring_) {
+        wiring_ = text;
+        UpdateDocumentTitle();
+    }
+}
+
+void DesktopWorkspace::OnSimulateCircuit() {
+    std::optional<electronics::WiredSystem> system;
+    if (!device_) {
+        const auto devices = PlacedDevices();
+        if (devices.empty()) {
+            Refuse(tr("This document is not an electronic device and has none in it. Open a KiCad board first."));
+            return;
+        }
+        const auto wires = CurrentWires();
+        auto connected = wires ? electronics::ConnectDevices(devices, wires.value) : kernel::Result<electronics::WiredSystem>::Failure(wires.error);
+        if (!connected) {
+            Refuse(QString::fromStdString(connected.error) + QLatin1Char('.'));
+            return;
+        }
+        system = std::move(connected.value);
     }
     auto program = circuitProgram_;
     if (program.empty()) {
@@ -168,11 +274,20 @@ void DesktopWorkspace::OnSimulateCircuit() {
         program = ToPath(QCoreApplication::applicationDirPath() + QString::fromLatin1(kProgram));
     }
     const auto saved = electronics::ParseCircuitSetup(circuitSetup_);
-    const auto setup = saved ? saved.value : electronics::SuggestSetup(*device_);
-    CircuitDialog dialog(*device_, setup, std::move(program), this);
-    const auto before = electronics::Serialize(dialog.Setup());
+    const auto& device = system ? system->device : *device_;
+    electronics::CircuitSetup setup;
+    if (system) {
+        setup = saved ? electronics::UseSavedSetup(*system, saved.value) : system->setup;
+    } else {
+        setup = saved ? saved.value : electronics::SuggestSetup(device);
+    }
+    CircuitDialog dialog(device, setup, std::move(program), this, system ? system->notes : std::vector<std::string>());
+    const auto text = [&]() {
+        return electronics::Serialize(system ? electronics::SetupToSave(*system, dialog.Setup()) : dialog.Setup());
+    };
+    const auto before = text();
     dialog.exec();
-    if (const auto after = electronics::Serialize(dialog.Setup()); after != before) {
+    if (const auto after = text(); after != before) {
         circuitSetup_ = after;
         UpdateDocumentTitle();
     }

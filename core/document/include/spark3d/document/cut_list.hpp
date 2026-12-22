@@ -25,6 +25,17 @@ struct CutListRow {
 /// and the pipes, elbows, flanges and wires. Parts with a length come first, by section and then the longest first.
 [[nodiscard]] std::vector<CutListRow> CutListOf(const ICommandSession& session);
 
+/// One wire of a Harness feature.
+struct HarnessWireInfo {
+    std::string harness; // ID of the feature
+    std::string name;    // Of the feature
+    int wire = 0;        // Its place in the harness, from 0
+    double area = 0.0;   // Of the copper, mm^2
+    double length = 0.0; // Slack included
+};
+/// The wires of all cable harnesses in the model as it is now.
+[[nodiscard]] std::vector<HarnessWireInfo> HarnessWires(const ICommandSession& session);
+
 /// The list as a table for a spreadsheet. Texts are in quotes, and numbers use a point.
 [[nodiscard]] std::string CutListCsv(const std::vector<CutListRow>& rows, double densityKgM3);
 

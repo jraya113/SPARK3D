@@ -491,6 +491,11 @@ const Pin* RegulatorOutput(const Component& component) {
     return prefix == "U" || prefix == "IC" ? FindRegulator(component).out : nullptr;
 }
 
+bool IsBattery(const Component& component) {
+    const std::string prefix = Prefix(component.reference);
+    return prefix == "BT" || prefix == "BAT";
+}
+
 ModelOutput ModelComponent(const Component& c, const std::string& id, const std::function<std::string(const Pin&)>& node) {
     const std::string prefix = Prefix(c.reference);
     const std::string value = Upper(c.value);
@@ -515,7 +520,7 @@ ModelOutput ModelComponent(const Component& c, const std::string& id, const std:
     if (prefix == "RV" || prefix == "VR") {
         return Potentiometer(c, id, node);
     }
-    if (prefix == "BT" || prefix == "BAT") {
+    if (IsBattery(c)) {
         return Battery(c, id, node);
     }
     if (prefix == "FB" || prefix == "F") {
