@@ -2050,14 +2050,29 @@ A servo turns to the angle that the length of its pulses asks for. The current i
 
 Text and OLED displays need a microcontroller with a program. I2C works on the I2C pins of the chip. The usual addresses are 0x27 for text and 0x3C for OLED, and another one can be in the value, such as `LCD1602 I2C 0x3F`. Characters that a program draws itself appear as ▒.
 
-**Programs of microcontrollers:** a board with an AVR microcontroller, such as an ATmega328P or ATtiny85, or with an Arduino Uno, Nano, Mini or Mega can run its real program in the simulation:
+**Programs of microcontrollers:** a board with one of these microcontrollers can run its real program in the simulation:
 
-1. Make the compiled program, a `.hex` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name.
+| Chip or board | Works with the circuit | Needs |
+|---|---|---|
+| AVR, such as an ATmega328P or ATtiny85, and the Arduino Uno, Nano, Mini and Mega | Pins, PWM, analog inputs, serial port, displays | Nothing else |
+| STM32 F0, F1, F4, F7 and G0, and boards such as the Blue Pill and Black Pill | Pins, PWM, analog inputs, serial ports | Renode |
+| nRF52840 and FE310 | Pins and serial ports | Renode |
+
+Chips with Wi-Fi such as the ESP32, and the RP2040 of the Raspberry Pi Pico, can't run a program.
+
+1. Make the compiled program, a `.hex` or `.elf` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name. STM32CubeIDE and PlatformIO put an `.elf` file into the folder of the build.
 2. Click **Choose…** beside the chip and choose the file.
 3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
 4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
 
 The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
+
+**Renode** is a free program that runs the programs of ARM and RISC-V chips. When a board needs it and SPARK3D can't find it, the window says so:
+
+1. Click **Download Renode**. Take the file with `windows-portable` or `linux-portable` in its name, and unpack it.
+2. Click **Choose Folder…** and choose the unpacked folder. SPARK3D remembers it.
+
+These simulations are slow: a hundredth of a second of the circuit takes some seconds. The clock beside the chip must be the one that the program sets, for example 72 MHz for most programs of a Blue Pill. SPARK3D and the chip exchange the state of their pins up to 10,000 times in one simulation and never more often than every 5 microseconds, so shorter pulses are lost. Simulate a shorter time to see fast signals better. Conversions of analog values with DMA or interrupts don't work on the F1, F4 and F7.
 
 **How warm the board gets:** after a simulation, click **Board Heat…** to make a heat study of the board. It has a [Heat Spot](#heatSpotLoadButton) below each component, with the average power that the component turned into heat.
 
