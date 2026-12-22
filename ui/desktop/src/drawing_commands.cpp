@@ -3,10 +3,11 @@
 #include "drawing_canvas.hpp"
 #include "file_path.hpp"
 #include "parameter_dialog.hpp"
-#include "part_number.hpp"
+#include "spark3d/document/bill_of_materials.hpp"
 #include "sheet_painter.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
+#include "spark3d/drawing/template.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
 #include <QCheckBox>
@@ -138,16 +139,22 @@ void DesktopWorkspace::ShowDrawing(bool show) {
             ParameterDialog::RunCommand(this, [this, symbol]() { EditDrawingSymbol(symbol); });
         });
         connect(drawingCanvas_, &DrawingCanvas::MenuRequested, this, &DesktopWorkspace::ShowDrawingMenu);
+        connect(drawingCanvas_, &DrawingCanvas::Changed, this, &DesktopWorkspace::SheetStateChanged);
+        connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::SheetStateChanged);
+        connect(drawingCanvas_, &DrawingCanvas::Redrawn, this, &DesktopWorkspace::SheetRedrawn);
+        if (byTouch_) {
+            PlaceDrawingCanvas();
+        }
     }
     drawingShown_ = show;
     if (drawingPage_) {
         drawingPage_->setVisible(show);
     }
     if (viewport_ && viewport_->parentWidget() == viewportHost_) {
-        viewport_->setVisible(!show && !inSketch_);
+        viewport_->setVisible(!show);
     }
-    viewCube_->setVisible(!show && !inSketch_);
-    navBar_->setVisible(!show && !inSketch_);
+    ShowViewCube();
+    navBar_->setVisible(!show);
     miniToolbar_->hide();
     for (auto* action : modelShortcuts_) {
         action->setEnabled(!show && !inSketch_);
@@ -164,6 +171,20 @@ void DesktopWorkspace::ShowDrawing(bool show) {
     }
     UpdateDrawingButtons();
     PositionOverlays();
+    emit SheetStateChanged();
+}
+
+void DesktopWorkspace::PlaceDrawingCanvas() {
+    if (!drawingCanvas_) {
+        return;
+    }
+    // PaintPage gives the canvas the size of the tablet's view, so no layout may change it.
+    auto* column = qobject_cast<QVBoxLayout*>(drawingPage_->layout());
+    column->removeWidget(drawingCanvas_);
+    if (!byTouch_) {
+        column->insertWidget(0, drawingCanvas_, 1);
+    }
+    drawingCanvas_->SetByTouch(byTouch_);
 }
 
 void DesktopWorkspace::LeaveDrawing() {
@@ -201,18 +222,8 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     // The document does not know who drew it, and the program must not guess.
     drawing::DocumentInfo info{documentName_.toStdString(), activeMaterialName_.toStdString(),
                                QDate::currentDate().toString(Qt::ISODate).toStdString()};
-    std::vector<double> volumes;
-    for (const auto& body : session_.ListBodies()) {
-        const std::string name = body.name.empty() ? body.id : body.name;
-        std::size_t line = 0;
-        while (line < info.parts.size() && !(info.parts[line].name == name && std::abs(volumes[line] - body.volume) <= 1.0e-6 * body.volume)) {
-            ++line;
-        }
-        if (line == info.parts.size()) {
-            info.parts.push_back({{}, PartNumber(body.id), name, info.material});
-            volumes.push_back(body.volume);
-        }
-        info.parts[line].bodies.push_back(body.id);
+    for (const auto& line : PartLines()) {
+        info.parts.push_back({line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material});
     }
     return info;
 }
@@ -266,8 +277,19 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
 
 // --- Panels ---
 
-void DesktopWorkspace::OnBaseView() {
+bool DesktopWorkspace::RequireBodiesToDraw() {
     if (!RequireBodies()) {
+        return false;
+    }
+    if (DrawingModel()->Empty()) {
+        Refuse(tr("A drawing cannot show a mesh. Convert it to a solid first."));
+        return false;
+    }
+    return true;
+}
+
+void DesktopWorkspace::OnBaseView() {
+    if (!RequireBodiesToDraw()) {
         return;
     }
     ribbon_->setCurrentIndex(drawingTabIndex_);
@@ -735,23 +757,31 @@ void DesktopWorkspace::OnSheetSetup() {
     auto* author = field("author", tr("Drawn by:"), old.titleBlock.author);
     auto* revision = field("revision", tr("Revision:"), old.titleBlock.revision);
     auto* date = field("date", tr("Date:"), old.titleBlock.date, info.date);
+    std::vector<std::pair<std::string, QLineEdit*>> others;
+    if (sheet.block) {
+        for (const auto& own : drawing::ExtraFields(*sheet.block)) {
+            const auto typed = old.titleBlock.more.find(own);
+            const QString label = QString::fromStdString(own);
+            others.emplace_back(own, panel.AddText(QStringLiteral("own") + label, tr("%1:").arg(label.left(1) + label.mid(1).toLower()),
+                                                   typed == old.titleBlock.more.end() ? QString() : QString::fromStdString(typed->second)));
+        }
+    }
 
     const auto change = [&](Drawing& drawing, Sheet& shown) {
         if (!name->text().trimmed().isEmpty()) {
             shown.name = name->text().trimmed().toStdString();
         }
-        const auto wanted = static_cast<drawing::Projection>(projection->currentIndex());
-        for (auto& each : drawing.sheets) { // All sheets have the same projection.
-            drawing.projection = old.projection;
-            drawing::ChangeInPlace(drawing, each, Centers(model), [&]() { drawing.projection = wanted; });
-        }
+        drawing::SetProjection(drawing, static_cast<drawing::Projection>(projection->currentIndex()), Centers(model));
         if (size->currentIndex() >= 0) {
             const auto& paper = drawing::kSheetSizes[static_cast<std::size_t>(size->currentIndex())];
             drawing::ResizeSheet(shown, paper.width, paper.height);
         }
         drawing.titleBlock = {title->text().trimmed().toStdString(), number->text().trimmed().toStdString(),
                               author->text().trimmed().toStdString(), revision->text().trimmed().toStdString(),
-                              date->text().trimmed().toStdString()};
+                              date->text().trimmed().toStdString(), drawing.titleBlock.more};
+        for (const auto& [own, line] : others) {
+            drawing.titleBlock.more[own] = line->text().trimmed().toStdString();
+        }
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
         Drawing next = drawing_.Get();
@@ -769,7 +799,7 @@ void DesktopWorkspace::OnSheetSetup() {
 // --- Export ---
 
 void DesktopWorkspace::OnExportDrawing(bool dxf) {
-    if (!RequireBodies()) {
+    if (!RequireBodiesToDraw()) {
         return;
     }
     const QString kind = dxf ? QStringLiteral(".dxf") : QStringLiteral(".pdf");

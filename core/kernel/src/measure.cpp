@@ -1,7 +1,9 @@
 #include "spark3d/kernel/measure.hpp"
 
+#include "mass_properties.hpp"
 #include "shape_impl.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -136,9 +138,7 @@ double LengthOf(const TopoDS_Shape& shape) {
 }
 
 double AreaOf(const TopoDS_Shape& shape) {
-    GProp_GProps surface;
-    BRepGProp::SurfaceProperties(shape, surface);
-    return std::abs(surface.Mass());
+    return std::abs(SurfaceProperties(shape).Mass());
 }
 
 template <typename T, typename Action>
@@ -160,11 +160,13 @@ Result<ItemSize> MeasureSize(const MeasuredItem& item) {
         }
         const TopoDS_Shape shape = UnwrapShape(found.value);
         ItemSize out;
+        if (item.kind == MeasuredItem::Kind::Face && IsMesh(found.value)) {
+            out.area = AreaOf(shape);
+            return Result<ItemSize>::Success(out);
+        }
         switch (item.kind) {
         case MeasuredItem::Kind::Body: {
-            GProp_GProps solid;
-            BRepGProp::VolumeProperties(shape, solid);
-            out.volume = std::abs(solid.Mass());
+            out.volume = std::abs(VolumeProperties(shape).Mass());
             out.area = AreaOf(shape);
             if (const auto box = KernelAdapter::ComputeBoundingBox(item.body)) {
                 out.box = box.value;
@@ -206,6 +208,9 @@ Result<Separation> MeasureSeparation(const MeasuredItem& a, const MeasuredItem& 
         const auto second = ShapeOf(b);
         if (!first || !second) {
             return Result<Separation>::Failure(first ? second.error : first.error);
+        }
+        if (IsMesh(first.value) || IsMesh(second.value)) {
+            return Result<Separation>::Failure("Distances to a mesh cannot be measured. Convert it to a solid first");
         }
         const TopoDS_Shape shapeA = UnwrapShape(first.value);
         const TopoDS_Shape shapeB = UnwrapShape(second.value);

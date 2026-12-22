@@ -33,6 +33,7 @@ constexpr int kRoleFeatureId = Qt::UserRole + 1;
 constexpr int kRoleOriginPlane = Qt::UserRole + 2; // Entry in the list of standard planes, plus 1
 constexpr int kRoleGroup = Qt::UserRole + 3;       // Name of a group that remembers being open
 constexpr int kRoleEndOfPart = Qt::UserRole + 4;
+constexpr int kRoleConfiguration = Qt::UserRole + 5; // Its name
 
 using document::FeatureType;
 
@@ -130,10 +131,28 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Pipe: return QStringLiteral("pipe");
     case FeatureType::Harness: return QStringLiteral("harness");
     case FeatureType::MoldSplit: return QStringLiteral("mold");
+    case FeatureType::Constraint: {
+        const auto kind = feature.parameters.find(document::param::kKind);
+        const int value = kind == feature.parameters.end() ? 0 : static_cast<int>(kind->second);
+        return assembly::IsJoint(static_cast<document::ConstraintKind>(value)) ? QStringLiteral("joint")
+                                                                               : QStringLiteral("constrain");
+    }
     case FeatureType::Component:
         return feature.component && !feature.component->children.empty() ? QStringLiteral("assembly") : QStringLiteral("part");
     }
     return QStringLiteral("part");
+}
+
+/// How a component can still move.
+QString FreedomText(const document::FeatureNode& component, const document::AssemblyState& state) {
+    const auto grounded = component.parameters.find(document::param::kGrounded);
+    if (grounded != component.parameters.end() && grounded->second != 0.0) {
+        return DesktopWorkspace::tr("Grounded");
+    }
+    const auto freedom = state.freedom.find(component.id);
+    const int ways = freedom == state.freedom.end() ? 0 : freedom->second;
+    return ways == 0 ? DesktopWorkspace::tr("Held in place")
+                     : DesktopWorkspace::tr("Can still move in %1 of 6 ways").arg(ways);
 }
 
 } // namespace
@@ -172,6 +191,11 @@ void DesktopWorkspace::BuildModelBrowser() {
     connect(modelBrowser_, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
         if (const QString feature = item->data(0, kRoleFeatureId).toString(); !feature.isEmpty()) {
             EditFeature(feature);
+        } else if (const QString row = item->data(0, kRoleConfiguration).toString(); !row.isEmpty()) {
+            // The tree must not be rebuilt while it handles the click.
+            QMetaObject::invokeMethod(this, [this, row]() {
+                ParameterDialog::RunCommand(this, [this, row]() { ActivateConfiguration(row); });
+            }, Qt::QueuedConnection);
         }
     });
     connect(modelBrowser_, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* item) {
@@ -221,6 +245,9 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 void DesktopWorkspace::RefreshFromDocument() {
     UpdateDocumentTitle();
     RefreshDrawing();
+    if (exploded_.on) {
+        ShowExploded();
+    }
     if (selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
         OnSelectionChanged({}); // The selected body is gone.
     }
@@ -264,9 +291,30 @@ void DesktopWorkspace::RefreshFromDocument() {
         if (owner != features.end() && body.name != owner->name) { // A standard part has a name of its own.
             label = tr("%1 (%2)").arg(label, QString::fromStdString(body.name));
         }
+        if (const auto placed = document::ComponentOfBody(features, body.id); placed.pattern) {
+            label = tr("%1, copy %2 in %3")
+                       .arg(QString::fromStdString(placed.component->name),
+                            QString::fromStdString(body.id.substr(body.id.find_last_not_of("0123456789") + 1)),
+                            QString::fromStdString(placed.pattern->name));
+        }
         auto* item = add(bodiesRoot, label, QStringLiteral("part"));
         item->setData(0, kRoleBodyId, QString::fromStdString(body.id));
         item->setToolTip(0, tr("%1 faces, %2 edges").arg(body.faceCount).arg(body.edgeCount));
+    }
+
+    if (const auto table = session_.Configurations(); !table.rows.empty()) {
+        auto* group = add(root, tr("Configurations: %1").arg(QString::fromStdString(table.active)), QStringLiteral("configurations"));
+        group->setData(0, kRoleGroup, QStringLiteral("configurations"));
+        for (const auto& row : table.rows) {
+            auto* item = add(group, QString::fromStdString(row.name), QStringLiteral("part"));
+            item->setData(0, kRoleConfiguration, QString::fromStdString(row.name));
+            item->setToolTip(0, tr("Double-click to show this one"));
+            if (row.name == table.active) {
+                QFont bold = modelBrowser_->font();
+                bold.setBold(true);
+                item->setFont(0, bold);
+            }
+        }
     }
 
     auto* origin = add(root, tr("Origin"), QStringLiteral("origin"));
@@ -296,12 +344,14 @@ void DesktopWorkspace::RefreshFromDocument() {
             }
         }
     }
+    const auto motion = isAssembly ? session_.GetAssemblyState() : document::AssemblyState{};
     const auto addFeature = [&](QTreeWidgetItem* parent, const document::FeatureNode& f) {
         auto* item = add(parent, QString::fromStdString(f.name.empty() ? f.id : f.name), IconOf(f));
         item->setData(0, kRoleFeatureId, QString::fromStdString(f.id));
         dragging(item, true)->setFlags(item->flags() | Qt::ItemIsEditable);
         item->setToolTip(0, f.type == FeatureType::Component
-                                ? tr("%1\nDouble-click to change its place").arg(QString::fromStdString(f.componentFile))
+                                ? tr("%1\n%2\nDouble-click to change its place")
+                                      .arg(QString::fromStdString(f.componentFile), FreedomText(f, motion))
                                 : tr("Double-click to edit, drag to move in the history"));
         if (!f.error.empty()) {
             item->setIcon(0, WithWarning(item->icon(0)));
@@ -380,6 +430,10 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     if (const auto f = session_.GetFeature(feature.toStdString())) {
         const bool isSketch = f->type == FeatureType::Sketch;
         menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
+        if (f->type == FeatureType::Component) {
+            menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
+            menu.addAction(tr("Replace Part..."), this, run([this]() { OnReplaceComponent(); }));
+        }
         menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
         menu.addSeparator();
         auto* suppress = menu.addAction(tr("Suppress Feature"), this,
@@ -396,6 +450,11 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         menu.addSeparator();
     } else if (item && item->data(0, kRoleEndOfPart).toBool()) {
         menu.addAction(tr("Move to the End"), this, run([this]() { MoveInHistory({}, {}); }));
+        menu.addSeparator();
+    } else if (item && item->data(0, kRoleConfiguration).isValid()) {
+        const QString row = item->data(0, kRoleConfiguration).toString();
+        menu.addAction(tr("Show in the Model"), this, run([this, row]() { ActivateConfiguration(row); }));
+        menu.addAction(tr("Edit Table..."), this, run([this]() { OnShowConfigurations(); }));
         menu.addSeparator();
     } else if (plane > 0) {
         menu.addAction(tr("New Sketch"), this, run([this, plane]() { StartSketch(plane - 1); }));

@@ -31,6 +31,7 @@
         <file>svg/cancel.svg</file>
         <file>svg/chamfer.svg</file>
         <file>svg/circle.svg</file>
+        <file>svg/circuit-board.svg</file>
         <file>svg/clear-selection.svg</file>
         <file>svg/close.svg</file>
         <file>svg/coil.svg</file>
@@ -50,6 +51,8 @@
         <file>svg/delete.svg</file>
         <file>svg/desktop-tablet.svg</file>
         <file>svg/detail-view.svg</file>
+        <file>svg/device-contents.svg</file>
+        <file>svg/simulate-circuit.svg</file>
         <file>svg/dimension.svg</file>
         <file>svg/done.svg</file>
         <file>svg/draft.svg</file>
@@ -80,6 +83,7 @@
         <file>svg/feature.svg</file>
         <file>svg/fillet.svg</file>
         <file>svg/finish-sketch.svg</file>
+        <file>svg/find-features.svg</file>
         <file>svg/fit.svg</file>
         <file>svg/flat-pattern.svg</file>
         <file>svg/flip-direction.svg</file>
@@ -95,6 +99,7 @@
         <file>svg/home-view.svg</file>
         <file>svg/horizontal.svg</file>
         <file>svg/import.svg</file>
+        <file>svg/import-model.svg</file>
         <file>svg/insert-component.svg</file>
         <file>svg/insert.svg</file>
         <file>svg/interference.svg</file>
@@ -114,6 +119,7 @@
         <file>svg/material.svg</file>
         <file>svg/measure.svg</file>
         <file>svg/mesh.svg</file>
+        <file>svg/mesh-to-solid.svg</file>
         <file>svg/mirror.svg</file>
         <file>svg/more.svg</file>
         <file>svg/move-body.svg</file>
@@ -135,6 +141,8 @@
         <file>svg/orthographic.svg</file>
         <file>svg/pan.svg</file>
         <file>svg/parallel.svg</file>
+        <file>svg/parameter-sheet.svg</file>
+        <file>svg/configurations.svg</file>
         <file>svg/parameters.svg</file>
         <file>svg/part.svg</file>
         <file>svg/parts-list.svg</file>
@@ -144,6 +152,7 @@
         <file>svg/pattern-sketch.svg</file>
         <file>svg/pattern.svg</file>
         <file>svg/perpendicular.svg</file>
+        <file>svg/perspective-ortho-faces.svg</file>
         <file>svg/perspective.svg</file>
         <file>svg/plane-xy.svg</file>
         <file>svg/plane-xz.svg</file>
@@ -169,6 +178,8 @@
         <file>svg/save-as.svg</file>
         <file>svg/save.svg</file>
         <file>svg/scale.svg</file>
+        <file>svg/assistant.svg</file>
+        <file>svg/script.svg</file>
         <file>svg/search.svg</file>
         <file>svg/section-view.svg</file>
         <file>svg/select-body.svg</file>
@@ -184,6 +195,9 @@
         <file>svg/sheet-flange.svg</file>
         <file>svg/sheet-hem.svg</file>
         <file>svg/sheet-setup.svg</file>
+        <file>svg/open-template.svg</file>
+        <file>svg/save-template.svg</file>
+        <file>svg/title-block.svg</file>
         <file>svg/shell.svg</file>
         <file>svg/shortcuts.svg</file>
         <file>svg/show.svg</file>
@@ -196,6 +210,7 @@
         <file>svg/sketch-text.svg</file>
         <file>svg/sketch.svg</file>
         <file>svg/slot.svg</file>
+        <file>svg/small/find-features.svg</file>
         <file>svg/small/about.svg</file>
         <file>svg/small/assembly.svg</file>
         <file>svg/small/base-views.svg</file>
@@ -220,6 +235,8 @@
         <file>svg/small/part.svg</file>
         <file>svg/small/pattern-rect.svg</file>
         <file>svg/small/project-edge.svg</file>
+        <file>svg/small/assistant.svg</file>
+        <file>svg/small/script.svg</file>
         <file>svg/small/section-view.svg</file>
         <file>svg/small/sheet-flange.svg</file>
         <file>svg/small/shell.svg</file>
@@ -255,6 +272,9 @@
         <file>svg/undo.svg</file>
         <file>svg/union.svg</file>
         <file>svg/validate.svg</file>
+        <file>svg/replace-component.svg</file>
+        <file>svg/open-part.svg</file>
+        <file>svg/return-to-assembly.svg</file>
         <file>svg/update-parts.svg</file>
         <file>svg/vertical.svg</file>
         <file>svg/view-representation.svg</file>

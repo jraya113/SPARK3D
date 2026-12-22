@@ -23,6 +23,7 @@ set(SPARK3D_PACKAGE_FACTS
     "netcdf-c|BSD-3-Clause AND BSL-1.0|"
     "opengl|Part of Windows, under Microsoft's terms|https://developer.microsoft.com/windows/downloads/windows-sdk/"
     "opengl-registry|Apache-2.0 AND MIT|"
+    "pkgconf|ISC|"
     "pulseaudio|LGPL-2.1-or-later (client library), GPL-2.0-or-later (server)|"
     "qtbase|${_qt}|"
     "qtdeclarative|${_qt}|"
@@ -41,6 +42,9 @@ set(SPARK3D_PACKAGE_FACTS
 )
 # The recipe says GPL-2.0-only, but the README and the source files say "or any later version".
 set(SPARK3D_LICENSE_OF_libdxfrw "GPL-2.0-or-later")
+# The recipe names the license of the document that lists the licenses.
+set(SPARK3D_LICENSE_OF_ngspice "BSD-3-Clause AND LGPL-2.0-or-later AND MIT AND MPL-2.0")
+set(SPARK3D_LICENSE_OF_libngspice "${SPARK3D_LICENSE_OF_ngspice}")
 
 function(spark3d_about_data source share output)
     # The date of the newest commit, so that the same code always gives the same program.
@@ -66,16 +70,31 @@ function(spark3d_about_data source share output)
     set(_files "<file alias=\"THIRD_PARTY_NOTICES.md\">${source}/THIRD_PARTY_NOTICES.md</file>\n")
     string(APPEND _files "<file alias=\"LICENSE\">${source}/LICENSE</file>\n")
     set(_packages "")
-    if(EXISTS "${source}/external/libslvs/COPYING.txt") # The only one that does not come from vcpkg
-        set(_libslvs "")
-        if(_commit) # It has no version number, so this is the pinned commit.
-            execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${source}" rev-parse --short=8 HEAD:external/libslvs
-                OUTPUT_VARIABLE _libslvs OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    # The ones that do not come from vcpkg: name, license, website and file with the license text.
+    foreach(_submodule IN ITEMS
+            "libslvs|GPL-3.0-or-later|https://solvespace.com|COPYING.txt"
+            "simavr|GPL-3.0-or-later|https://github.com/buserror/simavr|COPYING")
+        string(REPLACE "|" ";" _submodule "${_submodule}")
+        list(GET _submodule 0 _name)
+        list(GET _submodule 1 _license)
+        list(GET _submodule 2 _website)
+        list(GET _submodule 3 _text)
+        set(_text "${source}/external/${_name}/${_text}")
+        if(NOT EXISTS "${_text}")
+            continue()
+        endif()
+        set(_version "")
+        if(_commit) # They have no version number here, so this is the pinned commit.
+            execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${source}" rev-parse --short=8 "HEAD:external/${_name}"
+                OUTPUT_VARIABLE _version OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        endif()
+        if(_packages)
+            string(APPEND _packages ",\n")
         endif()
         string(APPEND _packages
-            "{\"name\": \"libslvs\", \"version\": \"${_libslvs}\", \"license\": \"GPL-3.0-or-later\", \"website\": \"https://solvespace.com\"}")
-        string(APPEND _files "<file alias=\"licenses/libslvs.txt\">${source}/external/libslvs/COPYING.txt</file>\n")
-    endif()
+            "{\"name\": \"${_name}\", \"version\": \"${_version}\", \"license\": \"${_license}\", \"website\": \"${_website}\"}")
+        string(APPEND _files "<file alias=\"licenses/${_name}.txt\">${_text}</file>\n")
+    endforeach()
     file(GLOB _manifests "${share}/*/vcpkg.spdx.json")
     foreach(_manifest IN LISTS _manifests)
         get_filename_component(_folder "${_manifest}" DIRECTORY)

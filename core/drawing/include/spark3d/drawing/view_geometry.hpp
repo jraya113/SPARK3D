@@ -10,25 +10,10 @@
 
 namespace spark3d::drawing {
 
-/// A line, a circle, an arc or any other curve on the paper.
-struct Curve {
-    enum class Kind { Line,
-                      Arc,
-                      Polyline };
-    Kind kind = Kind::Line;
-    std::vector<Vec2> points; // For an arc, points along it
-    Vec2 center{};
-    double radius = 0.0;
-    double start = 0.0; // Angle in radians, counter-clockwise from the right
-    double sweep = 0.0; // Always positive. A full circle has 2 pi
-};
-
-[[nodiscard]] Curve Line(const Vec2& from, const Vec2& to);
 /// The pieces of a curve that a view with breaks still shows.
 [[nodiscard]] std::vector<Curve> WithoutBreaks(const View& view, const Curve& curve);
 /// Whether a break of the view leaves out this place.
 [[nodiscard]] bool IsLeftOut(const View& view, const Vec2& at);
-[[nodiscard]] Curve Arc(const Vec2& center, double radius, double start, double sweep);
 
 enum class LineClass { Visible,
                        Tangent, // Where faces meet smoothly
@@ -120,6 +105,7 @@ struct ModelBody {
 /// for and then kept. Not for use by several threads at once.
 class Model {
 public:
+    /// Bodies that are meshes are left out.
     explicit Model(std::vector<ModelBody> bodies);
     ~Model();
     Model(const Model&) = delete;

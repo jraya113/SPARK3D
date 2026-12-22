@@ -5,14 +5,23 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/spacemouse_controller.hpp
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
+    src/circuit_dialog.cpp
+    src/circuit_dialog.hpp
+    src/circuit_graph.cpp
+    src/circuit_graph.hpp
     src/component_commands.cpp
+    src/bom_commands.cpp
+    src/constraint_commands.cpp
+    src/explode_commands.cpp
     src/document_commands.cpp
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
     src/drawing_commands.cpp
+    src/drawing_template_commands.cpp
     src/sheet_painter.cpp
     src/sheet_painter.hpp
     src/document_file_commands.cpp
+    src/electronics_commands.cpp
     src/feature_commands.cpp
     src/feature_form.cpp
     src/feature_form.hpp
@@ -22,6 +31,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_routes.cpp
     src/feature_form_types.cpp
     src/file_path.hpp
+    src/find_features_command.cpp
     src/home_page.cpp
     src/marking_menu_widget.cpp
     src/mold_checks.cpp
@@ -29,11 +39,15 @@ add_library(spark3d_ui_desktop STATIC
     src/material_catalog.cpp
     src/material_catalog.hpp
     src/model_browser.cpp
+    src/model_files.cpp
+    src/model_files.hpp
     src/navigation.cpp
     src/parameter_dialog.cpp
+    src/parameter_sheet_commands.cpp
     src/parameter_table.cpp
     src/parameter_dialog.hpp
     src/ribbon_assemble_tab.cpp
+    src/rules_window.cpp
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp
     src/ribbon_design_tab.cpp
@@ -53,8 +67,14 @@ add_library(spark3d_ui_desktop STATIC
     src/theme.hpp
     src/value_box.cpp
     src/value_box.hpp
+    include/spark3d/ui/desktop/view_settings.hpp
+    src/view_cube_commands.cpp
+    src/view_settings.cpp
     src/view_cube_widget.cpp
     src/workspace_host.cpp
+    src/code_editor.cpp
+    src/code_editor.hpp
+    src/configuration_window.cpp
     src/desktop_workspace.cpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)
@@ -76,10 +96,27 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::document
         spark3d::drawing
         spark3d::inspection
+        spark3d::electronics
         Qt6::Core
         Qt6::Gui
         Qt6::Widgets
 )
+
+if(TARGET spark3d::scripting)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SCRIPTING=1)
+    target_sources(spark3d_ui_desktop PRIVATE src/script_window.cpp)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::automation spark3d::scripting)
+endif()
+
+if(TARGET spark3d::scripting AND TARGET spark3d::mcp)
+    target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_ASSISTANT=1)
+    target_sources(spark3d_ui_desktop PRIVATE
+        src/assistant_connection.cpp
+        src/assistant_connection.hpp
+        src/assistant_window.cpp
+    )
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::mcp)
+endif()
 
 if(TARGET spark3d::presentation)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRESENTATION=1)
@@ -99,6 +136,11 @@ if(TARGET spark3d::sketch)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)
 else()
     target_sources(spark3d_ui_desktop PRIVATE src/sketch_commands_unavailable.cpp)
+endif()
+
+if(TARGET spark3d::recognition)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_RECOGNITION=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::recognition)
 endif()
 
 if(TARGET spark3d::assembly)

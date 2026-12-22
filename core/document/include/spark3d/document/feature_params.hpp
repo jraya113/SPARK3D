@@ -159,6 +159,13 @@ inline constexpr char kCoreMargin[] = "coreMargin";
 inline constexpr char kShrinkage[] = "shrinkage"; // In percent
 inline constexpr char kWallsToCore[] = "wallsToCore";
 inline constexpr char kOpening[] = "opening"; // How far the halves are drawn apart
+inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
+inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
+inline constexpr char kSlideMin[] = "slideMin";
+inline constexpr char kSlideMax[] = "slideMax";
+inline constexpr char kTurnLimited[] = "turnLimited"; // The same for its angle, in degrees
+inline constexpr char kTurnMin[] = "turnMin";
+inline constexpr char kTurnMax[] = "turnMax";
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.

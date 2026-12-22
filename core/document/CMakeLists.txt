@@ -11,8 +11,12 @@ set(SPARK3D_OCAF_LIBS
 )
 
 add_library(spark3d_document STATIC
+    src/assembly_model.cpp
+    src/bill_of_materials.cpp
     src/component.cpp
     src/document_file.cpp
+    src/configuration_table.cpp
+    src/design_rules.cpp
     src/document_session.cpp
     src/feature_operations.cpp
     src/feature_params.cpp
@@ -23,6 +27,8 @@ add_library(spark3d_document STATIC
     src/route_features.cpp
     src/sheet_metal_body.cpp
     src/sketch_data.cpp
+    src/parameter_sheet.cpp
+    src/parameter_sheet_text.hpp
     src/parameter_table.cpp
 )
 add_library(spark3d::document ALIAS spark3d_document)
@@ -38,6 +44,12 @@ target_include_directories(spark3d_document SYSTEM
         ${EXPRTK_INCLUDE_DIR}
 )
 
+if(TARGET OpenXLSX::OpenXLSX)
+    target_sources(spark3d_document PRIVATE src/excel_file.cpp src/excel_file.hpp)
+    target_compile_definitions(spark3d_document PRIVATE SPARK3D_HAS_EXCEL=1)
+    target_link_libraries(spark3d_document PRIVATE OpenXLSX::OpenXLSX)
+endif()
+
 if(MSVC)
     target_compile_options(spark3d_document PRIVATE /bigobj)
 endif()
@@ -52,10 +64,10 @@ target_link_libraries(spark3d_document
         spark3d_compile_options
         spark3d::kernel
         spark3d::generators
+        spark3d::assembly
         spark3d::sheetmetal
     PRIVATE
         nlohmann_json::nlohmann_json
-        spark3d::assembly
         ${SPARK3D_OCAF_LIBS}
 )
 

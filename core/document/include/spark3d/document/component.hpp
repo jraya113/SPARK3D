@@ -17,14 +17,15 @@ struct ComponentPart {
     /// A part of this part, when the file is an assembly itself.
     struct Child {
         std::string name;
-        kernel::Plane3 place{};
         std::shared_ptr<const ComponentPart> part;
+        bool mirrored = false; // Its opposite hand
     };
 
     std::string file; // As in FeatureNode::componentFile
     std::string name; // The file name without its extension
     kernel::Shape shape; // All bodies, around the origin of the part. Null when the file cannot be used
     std::string error;   // Why `shape` is null
+    kernel::BoundingBox bounds{};
     /// IDs that the faces and edges have in the part, in the order of `shape`. A constraint on such
     /// a face still finds it after the part has changed. Empty when the order is not known.
     std::vector<std::string> faceIds;
@@ -59,8 +60,21 @@ private:
 /// True when `part` is `file` or contains it, so that placing it there would never end.
 [[nodiscard]] bool UsesFile(const ComponentPart& part, const std::filesystem::path& file);
 
+/// What a body of an assembly is, if it was not modeled there.
+struct PlacedPart {
+    const FeatureNode* component = nullptr; // Null for a modeled body
+    const FeatureNode* pattern = nullptr;   // The pattern or mirror that made this copy, if it is one
+    bool mirrored = false;
+};
+/// The pointers are into `features`.
+[[nodiscard]] PlacedPart ComponentOfBody(const std::vector<FeatureNode>& features, std::string_view bodyId);
+/// The body of a copy that a pattern or mirror makes of a component.
+[[nodiscard]] std::string CopyBodyId(const FeatureNode& pattern, std::size_t index);
+
 /// Turns around the fixed X, Y and Z axes, in this order, and then a move to `origin`.
 [[nodiscard]] kernel::Plane3 PlaceFromAngles(const kernel::Vec3& origin, const kernel::Vec3& anglesDeg);
+/// Where the origin and the axes of the model go when a part moves between these places.
+[[nodiscard]] kernel::Plane3 MotionBetween(const kernel::Plane3& from, const kernel::Plane3& to);
 /// The angles that PlaceFromAngles turns into this place.
 [[nodiscard]] kernel::Vec3 AnglesOf(const kernel::Plane3& place);
 

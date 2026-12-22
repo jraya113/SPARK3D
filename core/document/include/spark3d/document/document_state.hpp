@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/document/configuration_table.hpp"
+#include "spark3d/document/design_rules.hpp"
 #include "spark3d/document/document_types.hpp"
 
 #include <map>
@@ -18,6 +20,8 @@ struct DocumentState {
     int nextBodyNum = 1;
     /// Volume of each body when it was saved, to notice when a rebuild gives another shape.
     std::map<std::string, double> bodyVolumes;
+    ConfigurationTable configurations;
+    std::vector<DesignRule> rules;
     /// Settings that the document keeps for the user interface, such as the material.
     std::map<std::string, std::string> properties;
 };

@@ -1,12 +1,14 @@
 import QtQuick
 
-// Turns touches, pen strokes and mouse input on the 3D view or the sketch into bridge calls.
-//   Fingers: one orbits, two pan and zoom, three swipe to undo (left) or redo (right).
+// Turns touches, pen strokes and mouse input on the 3D view, the sketch or the drawing into bridge calls.
+//   Fingers: one orbits, or moves a selected part of an assembly, two pan and zoom, three swipe to undo (left) or redo (right).
 //   In a sketch the pen draws. Without a pen, one finger draws.
+//   In a drawing one finger or the pen moves the item under it, or else the sheet.
 Item {
     id: surface
     property bool penSeen: false
     readonly property bool sketching: tabletBridge.sketch.open
+    readonly property bool onPage: sketching || tabletBridge.sheet.open
     signal touched()
 
     onWidthChanged: tabletBridge.setViewSize(width, height)
@@ -38,6 +40,8 @@ Item {
                 } else {
                     tabletBridge.drawEnd(last.x, last.y)
                 }
+            } else if (current === "orbit") {
+                tabletBridge.drop()
             }
             current = ""
         }
@@ -48,6 +52,8 @@ Item {
                 last = centroid.position
                 if (current === "draw") {
                     tabletBridge.drawStart(centroid.pressPosition.x, centroid.pressPosition.y)
+                } else if (current === "orbit") {
+                    tabletBridge.grab(centroid.pressPosition.x, centroid.pressPosition.y)
                 }
             } else {
                 // Wait until every handler knows whether another finger came down.
@@ -60,7 +66,7 @@ Item {
             }
             const now = centroid.position
             if (current === "orbit") {
-                tabletBridge.orbit(now.x - last.x, now.y - last.y)
+                tabletBridge.dragTo(now.x, now.y, now.x - last.x, now.y - last.y)
             } else if (current === "pan") {
                 tabletBridge.pan(now.x - last.x, now.y - last.y)
             } else {
@@ -93,7 +99,7 @@ Item {
 
     Stroke {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        action: surface.sketching ? "draw" : "orbit"
+        action: surface.onPage ? "draw" : "orbit"
     }
     Stroke {
         acceptedDevices: PointerDevice.Mouse
@@ -102,12 +108,12 @@ Item {
     }
     Stroke {
         acceptedDevices: PointerDevice.Stylus | PointerDevice.Airbrush
-        action: surface.sketching ? "draw" : "orbit"
+        action: surface.onPage ? "draw" : "orbit"
         onActiveChanged: surface.penSeen = true
     }
     Stroke {
         acceptedDevices: PointerDevice.TouchScreen
-        action: !surface.sketching ? "orbit" : surface.penSeen ? "pan" : "draw"
+        action: surface.onPage && !(surface.sketching && surface.penSeen) ? "draw" : "orbit"
     }
 
     // Each of these follows one finger, so the second is active only while two are down.

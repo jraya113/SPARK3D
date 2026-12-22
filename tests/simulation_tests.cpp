@@ -1,0 +1,517 @@
+// Every study is compared with a case that has a known answer.
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/meshing/gmsh_mesher.hpp"
+#include "spark3d/simulation/deck.hpp"
+#include "spark3d/simulation/report.hpp"
+#include "spark3d/simulation/run_study.hpp"
+#include "spark3d/simulation/study.hpp"
+
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <map>
+#include <numbers>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace spark3d::simulation;
+using spark3d::kernel::Axis3;
+using spark3d::kernel::BooleanOp;
+using spark3d::kernel::FaceInfo;
+using spark3d::kernel::FaceSurfaceType;
+using spark3d::kernel::KernelAdapter;
+using spark3d::kernel::Result;
+using spark3d::kernel::Shape;
+using spark3d::kernel::Vec3;
+
+constexpr double kPi = std::numbers::pi;
+
+Material TestSteel() {
+    Material m;
+    m.name = "Test steel";
+    m.youngMPa = 200000.0;
+    m.poisson = 0.3;
+    m.densityKgM3 = 8000.0;
+    m.yieldMPa = 250.0;
+    m.conductivityWmK = 50.0;
+    m.expansionPerK = 1.2e-5;
+    return m;
+}
+
+/// The IDs of the faces that fit. In these tests an ID is the index as text.
+std::vector<std::string> Faces(const Shape& shape, const std::function<bool(const FaceInfo&)>& fits) {
+    std::vector<std::string> out;
+    for (const auto& face : KernelAdapter::EnumerateFaces(shape)) {
+        if (fits(face)) {
+            out.push_back(std::to_string(face.index));
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> FlatAt(const Shape& shape, double Vec3::*axis, double place) {
+    return Faces(shape, [&](const FaceInfo& f) {
+        return f.surfaceType == FaceSurfaceType::Plane && std::abs(f.centroid.*axis - place) < 1.0e-6 &&
+               std::abs(f.normal.*axis) > 0.99;
+    });
+}
+
+std::vector<std::string> Round(const Shape& shape) {
+    return Faces(shape, [](const FaceInfo& f) { return f.surfaceType == FaceSurfaceType::Cylinder; });
+}
+
+Study NewStudy(StudyKind kind, double elementSize) {
+    Study s;
+    s.id = 1;
+    s.name = "Study 1";
+    s.kind = kind;
+    s.bodyId = "body";
+    s.material = TestSteel();
+    s.elementSize = elementSize;
+    return s;
+}
+
+Support& AddSupport(Study& s, SupportKind kind, std::vector<std::string> faces) {
+    Support support;
+    support.id = static_cast<int>(s.supports.size()) + 10;
+    support.name = "Support " + std::to_string(support.id);
+    support.kind = kind;
+    support.faceIds = std::move(faces);
+    s.supports.push_back(support);
+    return s.supports.back();
+}
+
+Load& AddLoad(Study& s, LoadKind kind, double magnitude, std::vector<std::string> faces = {}) {
+    Load load;
+    load.id = static_cast<int>(s.loads.size()) + 50;
+    load.name = "Load " + std::to_string(load.id);
+    load.kind = kind;
+    load.magnitude = magnitude;
+    load.faceIds = std::move(faces);
+    s.loads.push_back(load);
+    return s.loads.back();
+}
+
+Load& Along(Load& load, Vec3 direction) {
+    load.along = LoadDirection::Vector;
+    load.direction = direction;
+    return load;
+}
+
+RunRequest Request(const Shape& shape, const Study& study) {
+    RunRequest r;
+    r.study = study;
+    r.shape = shape;
+    for (const auto& face : KernelAdapter::EnumerateFaces(shape)) {
+        r.faceIndices[std::to_string(face.index)] = face.index;
+    }
+    return r;
+}
+
+double Highest(const StudyResult& r, Quantity q, std::size_t step = 0) {
+    return RangeOf(ValuesOf(r, step, q)).high.value;
+}
+
+/// The mean of a quantity over the nodes near a place.
+double MeanNear(const StudyResult& r, Quantity q, const std::function<bool(const Vec3&)>& near) {
+    const auto values = ValuesOf(r, 0, q);
+    double sum = 0.0;
+    int count = 0;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (near(r.mesh.nodes[i])) {
+            sum += values[i];
+            ++count;
+        }
+    }
+    EXPECT_GT(count, 0);
+    return sum / count;
+}
+
+class SolveTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        if (!SolverIsInstalled()) {
+            GTEST_SKIP() << "CalculiX is not installed";
+        }
+    }
+};
+
+#define SOLVE(name, shape, study)                    \
+    const auto name = RunStudy(Request(shape, study)); \
+    ASSERT_TRUE(name) << name.error
+
+/// Two nodes in the way that CalculiX writes them.
+double SumOfResults(const std::string& first, const std::string& second) {
+    const auto file = std::filesystem::temp_directory_path() / "spark3d_exponents.frd";
+    std::ofstream(file, std::ios::binary) << "  100CL  101 1.000000000           2                     0    1           1\n"
+                                          << " -4  STRESS      6    1\n -1         1" << first << "\n -1         2" << second << "\n -3\n";
+    const auto steps = ReadFrd(file, 2);
+    std::filesystem::remove(file);
+    if (!steps) {
+        return -1.0;
+    }
+    double sum = 0.0;
+    for (const auto& stress : steps.value.at(0).stress) {
+        for (std::size_t i = 0; i < 6; ++i) {
+            sum += stress[i] * static_cast<double>(i + 1);
+        }
+    }
+    return sum;
+}
+
+TEST(ReadFrdTest, ExponentsHaveTwoOrThreeDigits) {
+    const double expected = 1.0 - 4.0 + 9.0 - 0.16 - 0.25 + 3600.0 + 1.0;
+    EXPECT_NEAR(SumOfResults(" 1.00000E+00-2.00000E+00 3.00000E+00-4.00000E-02-5.00000E-02 6.00000E+02",
+                             " 1.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00"), expected, 1.0e-9);
+    EXPECT_NEAR(SumOfResults("1.00000E+000-2.00000E+0003.00000E+000-4.00000E-002-5.00000E-0026.00000E+002\r",
+                             "1.00000E+0000.00000E+0000.00000E+0000.00000E+0000.00000E+0000.00000E+000\r"), expected, 1.0e-9);
+    EXPECT_EQ(SumOfResults(" 1.00000E+00         NaN 3.00000E+00 4.00000E+00 5.00000E+00 6.00000E+00",
+                           " 1.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00 0.00000E+00"), -1.0);
+}
+
+TEST_F(SolveTest, ABeamBendsAsTheTextbookSays) {
+    const Shape beam = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Stress, 4.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(beam, &Vec3::x, 0.0));
+    Along(AddLoad(s, LoadKind::Force, 100.0, FlatAt(beam, &Vec3::x, 100.0)), {0, 0, -2});
+    SOLVE(r, beam, s);
+    // Bending and shear of a beam: F L^3 / (3 E I) + F L / (k G A)
+    const double inertia = 1.0e4 / 12.0;
+    const double bend = 100.0 * 1.0e6 / (3.0 * 200000.0 * inertia) + 100.0 * 100.0 / (5.0 / 6.0 * 76923.0 * 100.0);
+    EXPECT_NEAR(-RangeOf(ValuesOf(r.value, 0, Quantity::DisplacementZ)).low.value, bend, 0.02 * bend);
+    // M c / I in the middle of the beam
+    const double stress = MeanNear(r.value, Quantity::MaxPrincipal, [](const Vec3& p) {
+        return std::abs(p.x - 50.0) < 4.0 && p.z > 9.99;
+    });
+    EXPECT_NEAR(stress, 100.0 * 50.0 * 5.0 / inertia, 1.0);
+    ASSERT_EQ(r.value.reactions.size(), 1U);
+    EXPECT_NEAR(r.value.reactions[0].force.z, 100.0, 0.1);
+    EXPECT_NEAR(r.value.appliedForce.z, -100.0, 1.0e-6);
+    EXPECT_NEAR(r.value.massKg, 0.08, 1.0e-6);
+    EXPECT_TRUE(r.value.warnings.empty());
+}
+
+TEST_F(SolveTest, PressureInATubeGivesTheStressOfLame) {
+    const Shape tube = KernelAdapter::Boolean(
+        KernelAdapter::MakeCylinder(20.0, 20.0).value, KernelAdapter::MakeCylinder(10.0, 20.0).value, BooleanOp::Cut).value;
+    Study s = NewStudy(StudyKind::Stress, 3.0);
+    const auto bore = Faces(tube, [](const FaceInfo& f) {
+        return f.surfaceType == FaceSurfaceType::Cylinder && f.area < 2 * kPi * 15.0 * 20.0;
+    });
+    const auto outside = Faces(tube, [](const FaceInfo& f) {
+        return f.surfaceType == FaceSurfaceType::Cylinder && f.area > 2 * kPi * 15.0 * 20.0;
+    });
+    ASSERT_FALSE(bore.empty());
+    AddLoad(s, LoadKind::Pressure, 30.0, bore);
+    AddSupport(s, SupportKind::Frictionless, FlatAt(tube, &Vec3::z, 0.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(tube, &Vec3::z, 20.0));
+    auto& pin = AddSupport(s, SupportKind::Pin, outside);
+    pin.holdsRadial = false;
+    pin.holdsAxial = false;
+    pin.holdsTurning = true; // Leaves the tube free to grow
+    SOLVE(r, tube, s);
+    const double ratio = (400.0 + 100.0) / (400.0 - 100.0);
+    const double hoop = MeanNear(r.value, Quantity::MaxPrincipal, [](const Vec3& p) {
+        return std::hypot(p.x, p.y) < 10.05 && p.z > 5.0 && p.z < 15.0;
+    });
+    EXPECT_NEAR(hoop, 30.0 * ratio, 0.05 * 30.0 * ratio);
+}
+
+TEST_F(SolveTest, AMomentTwistsAShaft) {
+    const Shape shaft = KernelAdapter::MakeCylinder(5.0, 60.0).value;
+    Study s = NewStudy(StudyKind::Stress, 2.5);
+    AddSupport(s, SupportKind::Fixed, FlatAt(shaft, &Vec3::z, 0.0));
+    AddLoad(s, LoadKind::Moment, 10.0, FlatAt(shaft, &Vec3::z, 60.0));
+    SOLVE(r, shaft, s);
+    const double polar = kPi * 625.0 / 2.0;
+    const double shear = 10000.0 * 5.0 / polar;
+    const double vonMises = MeanNear(r.value, Quantity::VonMises, [](const Vec3& p) {
+        return std::abs(p.z - 30.0) < 5.0 && std::hypot(p.x, p.y) > 4.95;
+    });
+    EXPECT_NEAR(vonMises, std::sqrt(3.0) * shear, 0.05 * vonMises);
+    const double travel = 10000.0 * 60.0 / (76923.0 * polar) * 5.0;
+    EXPECT_NEAR(Highest(r.value, Quantity::Displacement), travel, 0.03 * travel);
+}
+
+TEST_F(SolveTest, ABearingLoadPushesOnOneSideOfTheHole) {
+    const Shape plate = KernelAdapter::Boolean(
+        KernelAdapter::MakeBox(60.0, 40.0, 8.0).value,
+        KernelAdapter::MakeCylinder(6.0, 20.0, Axis3{{30.0, 20.0, -5.0}, {0, 0, 1}}).value, BooleanOp::Cut).value;
+    Study s = NewStudy(StudyKind::Stress, 6.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(plate, &Vec3::x, 0.0));
+    Along(AddLoad(s, LoadKind::Bearing, 500.0, Round(plate)), {1, 0, 0});
+    SOLVE(r, plate, s);
+    EXPECT_NEAR(r.value.appliedForce.x, 500.0, 2.0);
+    EXPECT_NEAR(r.value.appliedForce.y, 0.0, 2.0);
+    EXPECT_NEAR(r.value.reactions[0].force.x, -r.value.appliedForce.x, 0.5);
+}
+
+TEST_F(SolveTest, WeightHangsFromTheSupport) {
+    const Shape bar = KernelAdapter::MakeBox(10.0, 10.0, 100.0).value;
+    Study s = NewStudy(StudyKind::Stress, 5.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(bar, &Vec3::z, 100.0));
+    Along(AddLoad(s, LoadKind::Gravity, 10.0), {0, 0, -1});
+    SOLVE(r, bar, s);
+    EXPECT_NEAR(r.value.reactions[0].force.z, 0.8, 0.001);
+}
+
+TEST_F(SolveTest, WarmingGrowsAFreePartWithoutStress) {
+    const Shape box = KernelAdapter::MakeBox(20.0, 30.0, 40.0).value;
+    Study s = NewStudy(StudyKind::Stress, 10.0);
+    AddSupport(s, SupportKind::Frictionless, FlatAt(box, &Vec3::x, 0.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(box, &Vec3::y, 0.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(box, &Vec3::z, 0.0));
+    AddLoad(s, LoadKind::Warming, 100.0);
+    SOLVE(r, box, s);
+    EXPECT_NEAR(Highest(r.value, Quantity::DisplacementZ), 0.048, 1.0e-4);
+    EXPECT_LT(Highest(r.value, Quantity::VonMises), 0.1);
+}
+
+TEST_F(SolveTest, ASlantedSupportWithADistanceMovesThePart) {
+    // A box turned by 30 degrees slides on its faces, and one end is pulled by 0.1 mm.
+    const double c = std::cos(kPi / 6.0);
+    const double t = std::sin(kPi / 6.0);
+    const auto profile = KernelAdapter::MakePolygonFace(
+        {{0, 0}, {50 * c, 50 * t}, {50 * c - 10 * t, 50 * t + 10 * c}, {-10 * t, 10 * c}});
+    ASSERT_TRUE(profile) << profile.error;
+    const auto box = KernelAdapter::Extrude(profile.value, {0, 0, 1}, 10.0);
+    ASSERT_TRUE(box) << box.error;
+    const auto facing = [&](double x, double y) {
+        return Faces(box.value, [&](const FaceInfo& f) { return f.normal.x * x + f.normal.y * y > 0.99; });
+    };
+    Study s = NewStudy(StudyKind::Stress, 5.0);
+    AddSupport(s, SupportKind::Frictionless, facing(-c, -t));
+    AddSupport(s, SupportKind::Frictionless, facing(t, -c));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(box.value, &Vec3::z, 0.0));
+    auto& pull = AddSupport(s, SupportKind::Displacement, facing(c, t));
+    pull.displacement = {0.1 * c, 0.1 * t, std::nullopt};
+    SOLVE(r, box.value, s);
+    const double stress = MeanNear(r.value, Quantity::VonMises, [&](const Vec3& p) {
+        return std::abs(p.x * c + p.y * t - 25.0) < 5.0;
+    });
+    EXPECT_NEAR(stress, 200000.0 * 0.1 / 50.0, 8.0);
+    EXPECT_FALSE(r.value.warnings.empty()); // More than the strength of 250 MPa
+}
+
+TEST_F(SolveTest, ACantileverVibratesAtItsNaturalFrequency) {
+    const Shape beam = KernelAdapter::MakeBox(200.0, 12.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Vibration, 6.0);
+    s.modes = 3;
+    AddSupport(s, SupportKind::Fixed, FlatAt(beam, &Vec3::x, 0.0));
+    SOLVE(r, beam, s);
+    ASSERT_EQ(r.value.steps.size(), 3U);
+    const auto natural = [](double thickness) {
+        return 1.8751 * 1.8751 / (2.0 * kPi * 0.2 * 0.2) * std::sqrt(2.0e11 * thickness * thickness / 12.0 / 8000.0);
+    };
+    EXPECT_NEAR(r.value.steps[0].value, natural(0.010), 0.02 * natural(0.010));
+    EXPECT_NEAR(r.value.steps[1].value, natural(0.012), 0.02 * natural(0.012));
+}
+
+TEST_F(SolveTest, TheLastShapeIsAsExactAsTheFirst) {
+    const Shape beam = KernelAdapter::MakeBox(200.0, 12.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Vibration, 7.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(beam, &Vec3::x, 0.0));
+    s.modes = 12;
+    SOLVE(many, beam, s);
+    ASSERT_EQ(many.value.steps.size(), 12U);
+    for (const int modes : {1, 2, 3, 4}) {
+        s.modes = modes;
+        SOLVE(r, beam, s);
+        ASSERT_EQ(r.value.steps.size(), static_cast<std::size_t>(modes));
+        const double exact = many.value.steps[static_cast<std::size_t>(modes) - 1].value;
+        EXPECT_NEAR(r.value.steps.back().value, exact, 0.005 * exact) << modes;
+    }
+}
+
+TEST_F(SolveTest, AColumnBucklesAtTheLoadOfEuler) {
+    const Shape column = KernelAdapter::MakeBox(12.0, 10.0, 200.0).value;
+    Study s = NewStudy(StudyKind::Buckling, 6.0);
+    s.modes = 2;
+    AddSupport(s, SupportKind::Fixed, FlatAt(column, &Vec3::z, 0.0));
+    AddLoad(s, LoadKind::Force, 1000.0, FlatAt(column, &Vec3::z, 200.0));
+    SOLVE(r, column, s);
+    ASSERT_EQ(r.value.steps.size(), 2U);
+    const double euler = kPi * kPi * 200000.0 * (12.0 * 1000.0 / 12.0) / (4.0 * 200.0 * 200.0) / 1000.0;
+    EXPECT_NEAR(r.value.steps[0].value, euler, 0.02 * euler);
+}
+
+TEST_F(SolveTest, HeatFlowsThroughABarToTheAir) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Heat, 5.0);
+    AddLoad(s, LoadKind::HeatFlow, 2.0, FlatAt(bar, &Vec3::x, 0.0));
+    AddLoad(s, LoadKind::Convection, 500.0, FlatAt(bar, &Vec3::x, 100.0)).ambient = 25.0;
+    SOLVE(r, bar, s);
+    // 2 W through 1e-4 m2: 40 K over the film, and 40 K along the bar
+    const auto range = RangeOf(ValuesOf(r.value, 0, Quantity::Temperature));
+    EXPECT_NEAR(range.low.value, 65.0, 0.1);
+    EXPECT_NEAR(range.high.value, 105.0, 0.1);
+    EXPECT_NEAR(Highest(r.value, Quantity::HeatFlux), 20000.0, 50.0);
+}
+
+TEST_F(SolveTest, HeatMadeInsideLeavesThroughTheEnd) {
+    const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
+    Study s = NewStudy(StudyKind::Heat, 5.0);
+    AddLoad(s, LoadKind::HeatSource, 2.0);
+    AddLoad(s, LoadKind::Temperature, 20.0, FlatAt(bar, &Vec3::x, 100.0));
+    SOLVE(r, bar, s);
+    EXPECT_NEAR(Highest(r.value, Quantity::Temperature), 20.0 + 20.0, 0.1); // q L^2 / (2 k)
+}
+
+TEST_F(SolveTest, AHotPartBetweenWallsIsPressed) {
+    const Shape bar = KernelAdapter::MakeBox(50.0, 10.0, 10.0).value;
+    Study s = NewStudy(StudyKind::HeatStress, 5.0);
+    AddSupport(s, SupportKind::Frictionless, FlatAt(bar, &Vec3::x, 0.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(bar, &Vec3::x, 50.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(bar, &Vec3::y, 0.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(bar, &Vec3::z, 0.0));
+    AddLoad(s, LoadKind::Temperature, 70.0, FlatAt(bar, &Vec3::x, 0.0));
+    AddLoad(s, LoadKind::Temperature, 70.0, FlatAt(bar, &Vec3::x, 50.0));
+    SOLVE(r, bar, s);
+    EXPECT_NEAR(RangeOf(ValuesOf(r.value, 0, Quantity::MinPrincipal)).low.value, -200000.0 * 1.2e-5 * 50.0, 1.5);
+    ASSERT_EQ(r.value.reactions.size(), 4U);
+    EXPECT_NEAR(r.value.reactions[0].force.x, 12000.0, 100.0);
+}
+
+TEST_F(SolveTest, SpinningPullsTheRimOutward) {
+    const Shape disk = KernelAdapter::MakeCylinder(50.0, 5.0).value;
+    Study s = NewStudy(StudyKind::Stress, 5.0);
+    AddSupport(s, SupportKind::Frictionless, FlatAt(disk, &Vec3::z, 0.0));
+    auto& pin = AddSupport(s, SupportKind::Pin, Round(disk));
+    pin.holdsRadial = false;
+    pin.holdsAxial = false;
+    pin.holdsTurning = true;
+    AddLoad(s, LoadKind::Spin, 10000.0, Round(disk));
+    SOLVE(r, disk, s);
+    // In the middle of a thin disk: (3 + v) / 8 rho w^2 R^2
+    const double speed = 10000.0 * 2.0 * kPi / 60.0;
+    const double stress = 3.3 / 8.0 * 8.0e-9 * speed * speed * 2500.0;
+    const double middle = MeanNear(r.value, Quantity::MaxPrincipal, [](const Vec3& p) { return std::hypot(p.x, p.y) < 6.0; });
+    EXPECT_NEAR(middle, stress, 0.04 * stress);
+}
+
+TEST_F(SolveTest, ARunCanBeCancelled) {
+    const Shape box = KernelAdapter::MakeBox(20.0, 20.0, 20.0).value;
+    Study s = NewStudy(StudyKind::Stress, 5.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(box, &Vec3::z, 0.0));
+    AddLoad(s, LoadKind::Force, 10.0, FlatAt(box, &Vec3::z, 20.0));
+    auto request = Request(box, s);
+    std::atomic<bool> cancel{true};
+    request.cancel = &cancel;
+    const auto r = RunStudy(request);
+    EXPECT_FALSE(r);
+    EXPECT_TRUE(r.error.empty()) << r.error;
+}
+
+/// What the deck says about a study that cannot be solved.
+std::string ReasonFor(const Shape& shape, const Study& study) {
+    spark3d::meshing::VolumeMeshOptions options;
+    options.size = 8.0;
+    const auto mesh = spark3d::meshing::GmshMesher::MeshSolid(shape, options);
+    EXPECT_TRUE(mesh) << mesh.error;
+    const auto count = static_cast<int>(mesh.value.faces.size());
+    return BuildDeck(study, mesh.value, [count](std::string_view id) {
+        const int index = std::stoi(std::string(id));
+        return index < count ? index : -1;
+    }).error;
+}
+
+TEST(DeckTest, SaysHowAPartCanStillMove) {
+    const Shape box = KernelAdapter::MakeBox(20.0, 20.0, 20.0).value;
+    Study s = NewStudy(StudyKind::Stress, 8.0);
+    AddLoad(s, LoadKind::Force, 10.0, FlatAt(box, &Vec3::z, 20.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(box, &Vec3::z, 0.0));
+    AddSupport(s, SupportKind::Frictionless, FlatAt(box, &Vec3::y, 0.0));
+    EXPECT_NE(ReasonFor(box, s).find("slide in the X direction"), std::string::npos) << ReasonFor(box, s);
+    AddSupport(s, SupportKind::Frictionless, FlatAt(box, &Vec3::x, 0.0));
+    EXPECT_EQ(ReasonFor(box, s), "");
+}
+
+TEST(DeckTest, APinLetsAShaftTurn) {
+    const Shape shaft = KernelAdapter::MakeCylinder(10.0, 30.0).value;
+    Study s = NewStudy(StudyKind::Stress, 8.0);
+    AddLoad(s, LoadKind::Moment, 1.0, FlatAt(shaft, &Vec3::z, 30.0));
+    auto& pin = AddSupport(s, SupportKind::Pin, Round(shaft));
+    EXPECT_NE(ReasonFor(shaft, s).find("turn around the Z direction"), std::string::npos) << ReasonFor(shaft, s);
+    pin.holdsTurning = true;
+    EXPECT_EQ(ReasonFor(shaft, s), "");
+}
+
+TEST(DeckTest, NamesTheLoadWhoseFaceIsGone) {
+    const Shape box = KernelAdapter::MakeBox(20.0, 20.0, 20.0).value;
+    Study s = NewStudy(StudyKind::Stress, 8.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(box, &Vec3::z, 0.0));
+    AddLoad(s, LoadKind::Force, 10.0, {"99"}).name = "Push";
+    EXPECT_NE(ReasonFor(box, s).find("\"Push\" no longer exists"), std::string::npos) << ReasonFor(box, s);
+}
+
+TEST(DeckTest, AForceOnAWholeCylinderNeedsADirection) {
+    const Shape shaft = KernelAdapter::MakeCylinder(10.0, 30.0).value;
+    Study s = NewStudy(StudyKind::Stress, 8.0);
+    AddSupport(s, SupportKind::Fixed, FlatAt(shaft, &Vec3::z, 0.0));
+    AddLoad(s, LoadKind::Force, 10.0, Round(shaft));
+    EXPECT_NE(ReasonFor(shaft, s).find("needs a direction"), std::string::npos);
+    s.loads[0].kind = LoadKind::Bearing;
+    EXPECT_NE(ReasonFor(shaft, s).find("needs a direction"), std::string::npos);
+    Along(s.loads[0], {0, 0, 1});
+    EXPECT_NE(ReasonFor(shaft, s).find("points along its face"), std::string::npos);
+}
+
+StudyResult SmallResult() {
+    StudyResult r;
+    r.study = NewStudy(StudyKind::Stress, 5.0);
+    r.study.name = "Arm <b> & \"co\"";
+    AddSupport(r.study, SupportKind::Fixed, {"1"}).name = "Wall";
+    Along(AddLoad(r.study, LoadKind::Force, 100.0, {"2"}), {0, 0, -1}).name = "Push";
+    r.mesh.nodes = {{0, 0, 0}, {10, 0, 0}};
+    ResultStep step;
+    step.displacement = {{0, 0, 0}, {0, 0, -0.25}};
+    step.stress = {{125, 0, 0, 0, 0, 0}, {10, 0, 0, 0, 0, 0}};
+    r.steps.push_back(step);
+    r.reactions.push_back({10, {0, 0, 100}});
+    r.appliedForce = {0, 0, -100};
+    r.massKg = 0.5;
+    r.warnings.push_back("Mind the gap");
+    return r;
+}
+
+TEST(ReportTest, HoldsTheStudyAndItsResults) {
+    const auto html = WriteReport(SmallResult(), {{"Von Mises stress", "iVBORw0KGgo="}});
+    for (const char* part : {"Arm &lt;b&gt; &amp; &quot;co&quot;", "Test steel", "Wall", "Push", "100 N along (0, 0, -1)",
+                             "125 MPa", "0.25 mm", "Mind the gap", "data:image/png;base64,iVBORw0KGgo=", "Safety factor"}) {
+        EXPECT_NE(html.find(part), std::string::npos) << part;
+    }
+    EXPECT_EQ(html.find("Arm <b>"), std::string::npos);
+}
+
+TEST(ReportTest, ListsTheFrequencies) {
+    auto r = SmallResult();
+    r.study.kind = StudyKind::Vibration;
+    r.reactions.clear();
+    r.steps[0].stress.clear();
+    r.steps[0].value = 123.4;
+    r.steps.push_back(r.steps[0]);
+    r.steps[1].value = 567.8;
+    const auto html = WriteReport(r, {});
+    EXPECT_NE(html.find("123.4 Hz"), std::string::npos);
+    EXPECT_NE(html.find("567.8 Hz"), std::string::npos);
+    EXPECT_EQ(html.find("0.25 mm"), std::string::npos); // The size of a vibration means nothing.
+}
+
+TEST(StressTest, VonMisesAndPrincipalStresses) {
+    EXPECT_NEAR(VonMises({100, 0, 0, 0, 0, 0}), 100.0, 1e-9);
+    EXPECT_NEAR(VonMises({0, 0, 0, 10, 0, 0}), std::sqrt(300.0), 1e-9);
+    EXPECT_NEAR(VonMises({7, 7, 7, 0, 0, 0}), 0.0, 1e-9);
+    const auto p = PrincipalStresses({0, 0, 5, 10, 0, 0});
+    EXPECT_NEAR(p[0], 10.0, 1e-9);
+    EXPECT_NEAR(p[1], 5.0, 1e-9);
+    EXPECT_NEAR(p[2], -10.0, 1e-9);
+}
+
+} // namespace
