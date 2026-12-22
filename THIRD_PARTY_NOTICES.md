@@ -44,6 +44,7 @@ The worker in `services/cloud` is a separate Python program. The application doe
 | Software | License | Source |
 | --- | --- | --- |
 | GoogleTest | BSD-3-Clause | https://github.com/google/googletest |
+| Mesa (software OpenGL for test computers without a graphics card) | MIT | https://www.mesa3d.org |
 
 ## Credits that licenses ask for
 
