@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -10,6 +11,7 @@
 namespace {
 
 using spark3d::process::BuildWindowsCommandLine;
+using spark3d::process::kTimedOut;
 using spark3d::process::PathToUtf8;
 using spark3d::process::QuoteWindowsArgument;
 using spark3d::process::RunProcess;
@@ -55,6 +57,35 @@ TEST(ProcessTest, RunsProgramsWithNonEnglishArgumentsAndReportsExitCodes) {
     EXPECT_EQ(RunProcess(exitCommand), 3);
     EXPECT_NE(RunProcess({"spark3d-no-such-program"}), 0);
     EXPECT_EQ(RunProcess({}), -1);
+
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
+TEST(ProcessTest, StopsAProgramAtTheTimeLimit) {
+#ifdef _WIN32
+    const std::vector<std::string> slow{"ping.exe", "-n", "60", "127.0.0.1"};
+    const std::vector<std::string> quick{"cmd.exe", "/c", "exit", "3"};
+#else
+    const std::vector<std::string> slow{"sleep", "60"};
+    const std::vector<std::string> quick{"sh", "-c", "exit 3"};
+#endif
+    const auto start = std::chrono::steady_clock::now();
+    EXPECT_EQ(RunProcess(slow, {std::chrono::milliseconds(300), {}}), kTimedOut);
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(30));
+    EXPECT_EQ(RunProcess(quick, {std::chrono::seconds(30), {}}), 3);
+}
+
+TEST(ProcessTest, RunsInTheGivenFolder) {
+    const auto dir = std::filesystem::temp_directory_path() / kUnicodeName;
+    std::filesystem::create_directories(dir);
+#ifdef _WIN32
+    const std::vector<std::string> command{"cmd.exe", "/c", "mkdir", "made"};
+#else
+    const std::vector<std::string> command{"mkdir", "made"};
+#endif
+    EXPECT_EQ(RunProcess(command, {{}, dir}), 0);
+    EXPECT_TRUE(std::filesystem::is_directory(dir / "made"));
 
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);

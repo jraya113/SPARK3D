@@ -26,7 +26,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
-- **DWG files**: Converting DWG to DXF always failed, because the converter was called with an option it does not know.
+- **DWG files**: Converting DWG to DXF always failed, because the converter was called with an option it does not know. A damaged file no longer keeps SPARK3D waiting forever, and file names in any language work.
 - **Dark metals**: Aluminum and other metals were almost black on the desktop, because they had no surroundings to reflect.
 - **Picking**: A click on a face no longer selects an edge hidden behind it.
 - **Lines on faces**: The 3D view no longer draws helper lines across every face.

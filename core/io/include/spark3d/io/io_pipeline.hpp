@@ -2,6 +2,7 @@
 
 #include "spark3d/io/io_types.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -141,11 +142,13 @@ public:
         const std::filesystem::path& path);
 
     /// Invokes the standalone GPLv2 libdxfrw `dwg2dxf` CLI helper out-of-process
-    /// to convert a DWG file into DXF (isolating GPLv2 from /core).
+    /// to convert a DWG file into DXF (isolating GPLv2 from /core). The helper can run forever
+    /// on a damaged file, so it is stopped at the time limit.
     [[nodiscard]] static kernel::Result<bool> ConvertDwgToDxfOutOfProcess(
         const std::filesystem::path& dwgPath,
         const std::filesystem::path& dxfOutputPath,
-        const std::filesystem::path& dwg2dxfExe = {});
+        const std::filesystem::path& dwg2dxfExe = {},
+        std::chrono::milliseconds timeLimit = std::chrono::minutes(2));
 
     // --- 3D PDF (export-only via libHaru + ECMA-363 U3D) ---
     [[nodiscard]] static kernel::Result<bool> Export3dPdf(
