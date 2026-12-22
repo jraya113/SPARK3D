@@ -61,6 +61,8 @@ public:
     // --- Parameters and formulas ---
     /// Adds or changes a parameter, and everything whose formula uses it.
     virtual CommandResult SetGlobalParameter(std::string_view name, std::string_view expression) = 0;
+    /// The same for several parameters, as one undo step.
+    virtual CommandResult SetGlobalParameters(const std::vector<ParameterInput>& parameters) = 0;
     /// Fails while a formula uses the parameter.
     virtual CommandResult RemoveGlobalParameter(std::string_view name) = 0;
     /// Also changes the name in every formula.

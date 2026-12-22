@@ -726,6 +726,30 @@ Opens the table of named values. Number fields and sketch dimensions can use the
 
 When you change a parameter, everything that uses it follows. Parameters are saved with the document.
 
+The bottom of the window is for a spreadsheet: **Save as Spreadsheet** writes the parameters into an Excel or CSV file, **Update** reads the linked file again, and **Unlink** ends the link and keeps the values.
+
+#### Link Spreadsheet {#linkSheetButton icon=parameter-sheet}
+
+Takes the [parameters](#parametersButton) from an Excel or CSV file. When you save the file, the part follows.
+
+1. Make a sheet with a name in the first column, a value in the second and, if you like, a unit in the third. Or start with **Save as Spreadsheet** in the Parameters window.
+2. Click **Link Spreadsheet** and choose the file.
+3. Change a value in the spreadsheet program and save. The model follows at once, or as soon as you finish the open command.
+
+| Name | Value | Unit |
+| --- | --- | --- |
+| width | 40 | mm |
+| depth | 3 | in |
+| angle | 30 | deg |
+| hole | width / 4 | |
+
+- The units are mm, cm, m, in, ft, deg and rad. Without a unit, lengths are in millimeters and angles in degrees.
+- In an Excel file, SPARK3D takes the sheet named "Parameters", or the first sheet. Excel formulas work too: SPARK3D uses their results.
+- Each update is one undo step. If a value is wrong, nothing changes, and the message says which row or parameter to look at.
+- The values of the sheet can only be changed in the sheet. Your other parameters stay as they are.
+- Keep the spreadsheet in the folder of the document, or in a folder inside it. Then the document finds it again when you open it, also on another computer.
+- Excel itself is not needed. The Android app can only read CSV files.
+
 #### Export STL {#exportStlButton exportStlAction file.export_stl icon=export-stl}
 
 Saves all bodies as an STL file for 3D printing.
