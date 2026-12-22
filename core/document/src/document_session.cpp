@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <set>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -61,8 +62,7 @@ struct BodyRecord {
     kernel::Shape shape;
     std::vector<FaceRef> faces;
     std::vector<EdgeRef> edges;
-    int nextFaceId = 0;
-    int nextEdgeId = 0;
+    std::set<std::string> usedIds; // Every ID ever given out, so a lost one is never reused
 };
 
 /// Everything that undo and rollback restore. Copies are cheap: shapes are immutable and
@@ -90,49 +90,6 @@ kernel::Vec3 NormalizeOrDefault(const kernel::Vec3& v, const kernel::Vec3& fallb
     return {v.x / len, v.y / len, v.z / len};
 }
 
-double WeightedFaceMatchScore(const kernel::FaceInfo& oldF, const kernel::FaceInfo& newF) {
-    const kernel::Vec3 diff{
-        newF.centroid.x - oldF.centroid.x,
-        newF.centroid.y - oldF.centroid.y,
-        newF.centroid.z - oldF.centroid.z,
-    };
-    const double alongNormal = VecDot(diff, oldF.normal);
-    const double distSq = VecDot(diff, diff);
-    const double perpSq = std::max(0.0, distSq - alongNormal * alongNormal);
-    return perpSq + 0.01 * alongNormal * alongNormal;
-}
-
-double WeightedEdgeMatchScore(const kernel::EdgeInfo& oldE, const kernel::EdgeInfo& newE) {
-    const kernel::Vec3 oldMid = oldE.midpoint;
-    const kernel::Vec3 newMid = newE.midpoint;
-    const kernel::Vec3 oldSize{
-        oldE.bounds.SizeX(),
-        oldE.bounds.SizeY(),
-        oldE.bounds.SizeZ(),
-    };
-    const kernel::Vec3 newSize{
-        newE.bounds.SizeX(),
-        newE.bounds.SizeY(),
-        newE.bounds.SizeZ(),
-    };
-    const kernel::Vec3 oldDir = NormalizeOrDefault(oldSize, {1.0, 0.0, 0.0});
-    const kernel::Vec3 newDir = NormalizeOrDefault(newSize, {1.0, 0.0, 0.0});
-    const double dirDot = std::abs(VecDot(oldDir, newDir));
-    if (dirDot < 0.85) {
-        return std::numeric_limits<double>::max();
-    }
-    const kernel::Vec3 diff{
-        newMid.x - oldMid.x,
-        newMid.y - oldMid.y,
-        newMid.z - oldMid.z,
-    };
-    const double alongDir = VecDot(diff, oldDir);
-    const double distSq = VecDot(diff, diff);
-    const double perpSq = std::max(0.0, distSq - alongDir * alongDir);
-    const double lenDiff = std::abs(oldE.length - newE.length);
-    return perpSq + 0.02 * alongDir * alongDir + 0.005 * lenDiff * lenDiff;
-}
-
 /// Empty if features of this type read `name`, otherwise a message that lists the valid names.
 std::string UnknownParameterError(FeatureType type, std::string_view name) {
     if (IsKnownParameter(type, name)) {
@@ -150,150 +107,157 @@ std::string UnknownParameterError(FeatureType type, std::string_view name) {
     return message;
 }
 
-/// Rebuilds persistent deterministic TNaming string IDs on `body`.
-/// Tracks Generated, Modified, and Split lineage across parametric rebuilds.
+double Distance(const kernel::Vec3& a, const kernel::Vec3& b) {
+    const kernel::Vec3 d{a.x - b.x, a.y - b.y, a.z - b.z};
+    return std::sqrt(VecDot(d, d));
+}
+
+double Diagonal(const kernel::BoundingBox& box) {
+    return Distance(box.min, box.max);
+}
+
+double SizeOf(const kernel::FaceInfo& face) { return face.area; }
+double SizeOf(const kernel::EdgeInfo& edge) { return edge.length; }
+kernel::Vec3 CenterOf(const kernel::FaceInfo& face) { return face.centroid; }
+kernel::Vec3 CenterOf(const kernel::EdgeInfo& edge) { return edge.midpoint; }
+
+/// Whether two faces could be the same one, going by shape alone.
+bool LooksAlike(const kernel::FaceInfo& a, const kernel::FaceInfo& b) {
+    return a.surfaceType == b.surfaceType &&
+           (a.surfaceType != kernel::FaceSurfaceType::Plane || VecDot(a.normal, b.normal) >= 0.99);
+}
+
+bool LooksAlike(const kernel::EdgeInfo& a, const kernel::EdgeInfo& b) {
+    const auto direction = [](const kernel::EdgeInfo& e) {
+        return NormalizeOrDefault(
+            {e.bounds.SizeX(), e.bounds.SizeY(), e.bounds.SizeZ()}, {1.0, 0.0, 0.0});
+    };
+    return VecDot(direction(a), direction(b)) >= 0.85;
+}
+
+/// For bodies that were replaced without a history: pairs each old item with the nearest similar
+/// new one, but never further away than its own size.
+template <typename Ref, typename Info>
+std::vector<std::vector<int>> MatchByPosition(
+    const std::vector<Ref>& oldRefs, const std::vector<Info>& newInfos) {
+    struct Candidate {
+        double distance;
+        std::size_t oldItem;
+        std::size_t newItem;
+    };
+    std::vector<Candidate> candidates;
+    for (std::size_t o = 0; o < oldRefs.size(); ++o) {
+        for (std::size_t n = 0; n < newInfos.size(); ++n) {
+            const double distance = Distance(CenterOf(oldRefs[o].info), CenterOf(newInfos[n]));
+            if (distance <= Diagonal(oldRefs[o].info.bounds) &&
+                LooksAlike(oldRefs[o].info, newInfos[n])) {
+                candidates.push_back({distance, o, n});
+            }
+        }
+    }
+    std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
+        return a.distance < b.distance;
+    });
+    std::vector<std::vector<int>> links(oldRefs.size());
+    std::vector<bool> taken(newInfos.size(), false);
+    for (const auto& c : candidates) {
+        if (links[c.oldItem].empty() && !taken[c.newItem]) {
+            links[c.oldItem].push_back(static_cast<int>(c.newItem));
+            taken[c.newItem] = true;
+        }
+    }
+    return links;
+}
+
+/// Gives every new face or edge an ID. `links[i]` lists what old item `i` became.
+/// - An old item passes its ID to one new item. The nearest one gets it after a split, and the
+///   largest old item wins after a merge.
+/// - The other pieces of a split get the old ID with ".s0", ".s1" and so on.
+/// - All else is new, and is named after the feature that made it.
+template <typename Ref, typename Info>
+std::vector<Ref> AssignIds(
+    const std::vector<Ref>& oldRefs,
+    const std::vector<Info>& newInfos,
+    const std::vector<std::vector<int>>& links,
+    const std::string& newIdPrefix,
+    const std::string& sourceFeatureId,
+    std::set<std::string>& usedIds) {
+    std::vector<std::size_t> bySize(oldRefs.size());
+    for (std::size_t i = 0; i < bySize.size(); ++i) {
+        bySize[i] = i;
+    }
+    std::stable_sort(bySize.begin(), bySize.end(), [&](std::size_t a, std::size_t b) {
+        return SizeOf(oldRefs[a].info) > SizeOf(oldRefs[b].info) * (1.0 + 1.0e-9);
+    });
+
+    std::vector<Ref> refs(newInfos.size());
+    for (const std::size_t o : bySize) {
+        Ref* nearest = nullptr;
+        double nearestDistance = std::numeric_limits<double>::max();
+        for (const int n : links[o]) {
+            const auto index = static_cast<std::size_t>(n);
+            const double distance = Distance(CenterOf(oldRefs[o].info), CenterOf(newInfos[index]));
+            if (refs[index].id.empty() && distance < nearestDistance - 1.0e-9) {
+                nearest = &refs[index];
+                nearestDistance = distance;
+            }
+        }
+        if (nearest != nullptr) {
+            nearest->id = oldRefs[o].id;
+            nearest->parentId = oldRefs[o].parentId;
+            nearest->role = TopoRole::Modified;
+        }
+    }
+    const auto nextFreeId = [&usedIds](const std::string& prefix) {
+        int number = 0;
+        std::string id;
+        do {
+            id = prefix + std::to_string(number++);
+        } while (!usedIds.insert(id).second);
+        return id;
+    };
+    for (const std::size_t o : bySize) {
+        for (const int n : links[o]) {
+            Ref& ref = refs[static_cast<std::size_t>(n)];
+            if (ref.id.empty()) {
+                ref.id = nextFreeId(oldRefs[o].id + ".s");
+                ref.parentId = oldRefs[o].id;
+                ref.role = TopoRole::Split;
+            }
+        }
+    }
+    for (std::size_t n = 0; n < refs.size(); ++n) {
+        Ref& ref = refs[n];
+        if (ref.id.empty()) {
+            ref.id = nextFreeId(newIdPrefix);
+            ref.role = TopoRole::Generated;
+        }
+        ref.sourceFeatureId = sourceFeatureId;
+        ref.currentIndex = newInfos[n].index;
+        ref.info = newInfos[n];
+    }
+    return refs;
+}
+
+/// Puts `newShape` into `body` and carries the IDs of its faces and edges over. `history` comes
+/// from the kernel operation that made `newShape` out of the body's current shape.
 void UpdateTopologyIds(
     BodyRecord& body,
     const kernel::Shape& newShape,
-    const std::string& sourceFeatureId) {
+    const std::string& sourceFeatureId,
+    const kernel::TopologyHistory* history = nullptr) {
     const auto newFaces = kernel::KernelAdapter::EnumerateFaces(newShape);
     const auto newEdges = kernel::KernelAdapter::EnumerateEdges(newShape);
-
-    std::vector<FaceRef> updatedFaces;
-    updatedFaces.reserve(newFaces.size());
-    std::vector<bool> oldFaceUsed(body.faces.size(), false);
-    std::unordered_map<std::string, int> splitFaceCounts;
-
-    for (const auto& nf : newFaces) {
-        int bestOld = -1;
-        double bestScore = std::numeric_limits<double>::max();
-        for (std::size_t oi = 0; oi < body.faces.size(); ++oi) {
-            if (oldFaceUsed[oi]) {
-                continue;
-            }
-            const auto& of = body.faces[oi].info;
-            if (of.surfaceType != nf.surfaceType) {
-                continue;
-            }
-            const double normalDot = VecDot(of.normal, nf.normal);
-            if (nf.surfaceType == kernel::FaceSurfaceType::Plane && normalDot < 0.99) {
-                continue;
-            }
-            const double score = WeightedFaceMatchScore(of, nf);
-            if (score < bestScore) {
-                bestScore = score;
-                bestOld = static_cast<int>(oi);
-            }
-        }
-        FaceRef ref;
-        if (bestOld >= 0) {
-            const auto& oldRef = body.faces[static_cast<std::size_t>(bestOld)];
-            oldFaceUsed[static_cast<std::size_t>(bestOld)] = true;
-            ref.id = oldRef.id;
-            ref.parentId = oldRef.parentId;
-            ref.role = TopoRole::Modified;
-            ref.sourceFeatureId = sourceFeatureId;
-        } else {
-            int splitParent = -1;
-            double splitScore = std::numeric_limits<double>::max();
-            for (std::size_t oi = 0; oi < body.faces.size(); ++oi) {
-                const auto& of = body.faces[oi].info;
-                if (of.surfaceType != nf.surfaceType) {
-                    continue;
-                }
-                if (nf.surfaceType == kernel::FaceSurfaceType::Plane &&
-                    VecDot(of.normal, nf.normal) < 0.99) {
-                    continue;
-                }
-                const kernel::Vec3 d{
-                    nf.centroid.x - of.centroid.x,
-                    nf.centroid.y - of.centroid.y,
-                    nf.centroid.z - of.centroid.z,
-                };
-                if (nf.surfaceType == kernel::FaceSurfaceType::Plane &&
-                    std::abs(VecDot(d, of.normal)) < 0.05) {
-                    const double s = WeightedFaceMatchScore(of, nf);
-                    if (s < splitScore) {
-                        splitScore = s;
-                        splitParent = static_cast<int>(oi);
-                    }
-                }
-            }
-            if (splitParent >= 0) {
-                const std::string& pId = body.faces[static_cast<std::size_t>(splitParent)].id;
-                const int sIdx = splitFaceCounts[pId]++;
-                ref.id = pId + ".s" + std::to_string(sIdx);
-                ref.parentId = pId;
-                ref.role = TopoRole::Split;
-                ref.sourceFeatureId = sourceFeatureId;
-            } else {
-                ref.id = body.id + "/face/" + std::to_string(body.nextFaceId++);
-                ref.role = TopoRole::Generated;
-                ref.sourceFeatureId = sourceFeatureId;
-            }
-        }
-        ref.currentIndex = nf.index;
-        ref.info = nf;
-        updatedFaces.push_back(std::move(ref));
-    }
-
-    std::vector<EdgeRef> updatedEdges;
-    updatedEdges.reserve(newEdges.size());
-    std::vector<bool> oldEdgeUsed(body.edges.size(), false);
-    std::unordered_map<std::string, int> splitEdgeCounts;
-
-    for (const auto& ne : newEdges) {
-        int bestOld = -1;
-        double bestScore = std::numeric_limits<double>::max();
-        for (std::size_t oi = 0; oi < body.edges.size(); ++oi) {
-            if (oldEdgeUsed[oi]) {
-                continue;
-            }
-            const double score = WeightedEdgeMatchScore(body.edges[oi].info, ne);
-            if (score < bestScore) {
-                bestScore = score;
-                bestOld = static_cast<int>(oi);
-            }
-        }
-        EdgeRef ref;
-        if (bestOld >= 0 && bestScore < 1.0e4) {
-            const auto& oldRef = body.edges[static_cast<std::size_t>(bestOld)];
-            oldEdgeUsed[static_cast<std::size_t>(bestOld)] = true;
-            ref.id = oldRef.id;
-            ref.parentId = oldRef.parentId;
-            ref.role = TopoRole::Modified;
-            ref.sourceFeatureId = sourceFeatureId;
-        } else {
-            int splitParent = -1;
-            double splitScore = std::numeric_limits<double>::max();
-            for (std::size_t oi = 0; oi < body.edges.size(); ++oi) {
-                const double s = WeightedEdgeMatchScore(body.edges[oi].info, ne);
-                if (s < 1.0e-1 && s < splitScore) {
-                    splitScore = s;
-                    splitParent = static_cast<int>(oi);
-                }
-            }
-            if (splitParent >= 0) {
-                const std::string& pId = body.edges[static_cast<std::size_t>(splitParent)].id;
-                const int sIdx = splitEdgeCounts[pId]++;
-                ref.id = pId + ".s" + std::to_string(sIdx);
-                ref.parentId = pId;
-                ref.role = TopoRole::Split;
-                ref.sourceFeatureId = sourceFeatureId;
-            } else {
-                ref.id = body.id + "/edge/" + std::to_string(body.nextEdgeId++);
-                ref.role = TopoRole::Generated;
-                ref.sourceFeatureId = sourceFeatureId;
-            }
-        }
-        ref.currentIndex = ne.index;
-        ref.info = ne;
-        updatedEdges.push_back(std::move(ref));
-    }
-
+    // Naming later items after their feature keeps their IDs the same when an earlier feature
+    // gains or loses faces.
+    const std::string owner = body.faces.empty() ? "" : sourceFeatureId + "/";
+    body.faces = AssignIds(
+        body.faces, newFaces, history ? history->faces : MatchByPosition(body.faces, newFaces),
+        body.id + "/face/" + owner, sourceFeatureId, body.usedIds);
+    body.edges = AssignIds(
+        body.edges, newEdges, history ? history->edges : MatchByPosition(body.edges, newEdges),
+        body.id + "/edge/" + owner, sourceFeatureId, body.usedIds);
     body.shape = newShape;
-    body.faces = std::move(updatedFaces);
-    body.edges = std::move(updatedEdges);
 }
 
 } // namespace
@@ -477,6 +441,26 @@ struct DocumentSession::Impl : DocumentSnapshot {
         return std::nullopt;
     }
 
+    /// Faces of boundary groups that `before` still had and this document does not.
+    std::vector<std::string> LostReferences(const DocumentSnapshot& before) const {
+        std::vector<std::string> lost;
+        const auto has = [this](const std::vector<BodyRecord>& all,
+                                const BoundaryGroupBinding& group,
+                                const std::string& faceId) {
+            return std::any_of(all.begin(), all.end(), [&](const BodyRecord& b) {
+                return b.id == group.bodyId && ResolveFace(b, faceId).has_value();
+            });
+        };
+        for (const auto& group : boundaryGroups) {
+            for (const auto& faceId : group.faceIds) {
+                if (has(before.bodies, group, faceId) && !has(bodies, group, faceId)) {
+                    lost.push_back(group.groupName + ": " + faceId);
+                }
+            }
+        }
+        return lost;
+    }
+
     bool ValidateAllBodies(std::string& errorOut) const {
         for (const auto& b : bodies) {
             const auto report = kernel::KernelAdapter::Validate(b.shape);
@@ -504,9 +488,10 @@ struct DocumentSession::Impl : DocumentSnapshot {
 
         auto upsertBody = [&](const std::string& id,
                               const std::string& name,
-                              const kernel::Shape& shape) -> BodyRecord& {
+                              const kernel::Shape& shape,
+                              const kernel::TopologyHistory* shapeHistory = nullptr) -> BodyRecord& {
             if (BodyRecord* existing = findTargetBody(id)) {
-                UpdateTopologyIds(*existing, shape, f.id);
+                UpdateTopologyIds(*existing, shape, f.id, shapeHistory);
                 return *existing;
             }
             BodyRecord rec;
@@ -518,6 +503,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         };
 
         const std::string outId = f.outputBodyId.empty() ? f.targetBodyId : f.outputBodyId;
+        kernel::TopologyHistory history;
 
         switch (f.type) {
         case FeatureType::Box: {
@@ -658,11 +644,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     "Target or tool body not found ('" + f.targetBodyId + "', '" +
                         f.toolBodyId + "')");
             }
-            auto res = kernel::KernelAdapter::Boolean(lhs->shape, rhs->shape, f.booleanOp);
+            auto res = kernel::KernelAdapter::Boolean(lhs->shape, rhs->shape, f.booleanOp, &history);
             if (!res) {
                 return CommandResult::Failure("Boolean", res.error);
             }
-            upsertBody(outId, f.name, res.value);
+            upsertBody(outId, f.name, res.value, outId == lhs->id ? &history : nullptr);
             return CommandResult::Success("Boolean", {outId}, {f.id});
         }
         case FeatureType::Fillet: {
@@ -682,11 +668,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 }
                 edgeIndices.push_back(*idx);
             }
-            auto res = kernel::KernelAdapter::FilletEdges(target->shape, edgeIndices, radius);
+            auto res = kernel::KernelAdapter::FilletEdges(target->shape, edgeIndices, radius, &history);
             if (!res) {
                 return CommandResult::Failure("Fillet", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id);
+            UpdateTopologyIds(*target, res.value, f.id, &history);
             return CommandResult::Success("Fillet", {target->id}, {f.id});
         }
         case FeatureType::Chamfer: {
@@ -706,11 +692,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 }
                 edgeIndices.push_back(*idx);
             }
-            auto res = kernel::KernelAdapter::ChamferEdges(target->shape, edgeIndices, distance);
+            auto res = kernel::KernelAdapter::ChamferEdges(target->shape, edgeIndices, distance, &history);
             if (!res) {
                 return CommandResult::Failure("Chamfer", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id);
+            UpdateTopologyIds(*target, res.value, f.id, &history);
             return CommandResult::Success("Chamfer", {target->id}, {f.id});
         }
         case FeatureType::PushPullFace: {
@@ -725,11 +711,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     "PushPullFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
             const double offset = ParamOr(f, "offset", 0.0);
-            auto res = kernel::KernelAdapter::PushPullFace(target->shape, *faceIdx, offset);
+            auto res = kernel::KernelAdapter::PushPullFace(target->shape, *faceIdx, offset, &history);
             if (!res) {
                 return CommandResult::Failure("PushPullFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id);
+            UpdateTopologyIds(*target, res.value, f.id, &history);
             return CommandResult::Success("PushPullFace", {target->id}, {f.id});
         }
         case FeatureType::Shell: {
@@ -741,14 +727,16 @@ struct DocumentSession::Impl : DocumentSnapshot {
             for (const auto& fid : f.targetFaceIds) {
                 if (const auto idx = ResolveFace(*target, fid)) {
                     openIndices.push_back(*idx);
+                } else {
+                    return CommandResult::Failure("Shell", "Face ID not found: '" + fid + "'");
                 }
             }
             const double thickness = ParamOr(f, "thickness", -1.0);
-            auto res = kernel::KernelAdapter::MakeShell(target->shape, openIndices, thickness);
+            auto res = kernel::KernelAdapter::MakeShell(target->shape, openIndices, thickness, &history);
             if (!res) {
                 return CommandResult::Failure("Shell", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id);
+            UpdateTopologyIds(*target, res.value, f.id, &history);
             return CommandResult::Success("Shell", {target->id}, {f.id});
         }
         case FeatureType::DeleteFaces: {
@@ -764,11 +752,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                     return CommandResult::Failure("DeleteFaces", "Face ID not found: '" + fid + "'");
                 }
             }
-            auto res = kernel::KernelAdapter::DeleteFaceAndHeal(target->shape, faceIndices);
+            auto res = kernel::KernelAdapter::DeleteFaceAndHeal(target->shape, faceIndices, &history);
             if (!res) {
                 return CommandResult::Failure("DeleteFaces", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id);
+            UpdateTopologyIds(*target, res.value, f.id, &history);
             return CommandResult::Success("DeleteFaces", {target->id}, {f.id});
         }
         case FeatureType::OffsetFace: {
@@ -780,11 +768,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (!faceIdx) {
                 return CommandResult::Failure("OffsetFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
-            auto res = kernel::KernelAdapter::OffsetFace(target->shape, *faceIdx, ParamOr(f, "offset", 0.0));
+            auto res = kernel::KernelAdapter::OffsetFace(target->shape, *faceIdx, ParamOr(f, "offset", 0.0), &history);
             if (!res) {
                 return CommandResult::Failure("OffsetFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id);
+            UpdateTopologyIds(*target, res.value, f.id, &history);
             return CommandResult::Success("OffsetFace", {target->id}, {f.id});
         }
         case FeatureType::MoveFace: {
@@ -797,11 +785,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure("MoveFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
             const kernel::Vec3 tr{ParamOr(f, "dx", 0.0), ParamOr(f, "dy", 0.0), ParamOr(f, "dz", 0.0)};
-            auto res = kernel::KernelAdapter::MoveFace(target->shape, *faceIdx, tr);
+            auto res = kernel::KernelAdapter::MoveFace(target->shape, *faceIdx, tr, &history);
             if (!res) {
                 return CommandResult::Failure("MoveFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id);
+            UpdateTopologyIds(*target, res.value, f.id, &history);
             return CommandResult::Success("MoveFace", {target->id}, {f.id});
         }
         case FeatureType::RotateFace: {
@@ -814,11 +802,11 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 return CommandResult::Failure("RotateFace", "Face ID not found: '" + f.targetFaceId + "'");
             }
             auto res = kernel::KernelAdapter::RotateFace(
-                target->shape, *faceIdx, {f.origin, f.direction}, ParamOr(f, "angleDeg", 0.0));
+                target->shape, *faceIdx, {f.origin, f.direction}, ParamOr(f, "angleDeg", 0.0), &history);
             if (!res) {
                 return CommandResult::Failure("RotateFace", res.error);
             }
-            UpdateTopologyIds(*target, res.value, f.id);
+            UpdateTopologyIds(*target, res.value, f.id, &history);
             return CommandResult::Success("RotateFace", {target->id}, {f.id});
         }
         }
@@ -918,6 +906,7 @@ CommandResult DocumentSession::ExecuteTransaction(
 
     res.commandName = name;
     res.rolledBack = false;
+    res.lostReferences = impl_->LostReferences(before);
     return res;
 }
 

@@ -11,7 +11,10 @@
 
 #include <cmath>
 #include <functional>
+#include <map>
 #include <numbers>
+#include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -25,6 +28,8 @@ using spark3d::document::FeatureNode;
 using spark3d::document::FeatureType;
 using spark3d::document::ICommandSession;
 using spark3d::kernel::BooleanOp;
+using spark3d::kernel::EdgeInfo;
+using spark3d::kernel::FaceInfo;
 using spark3d::kernel::FaceSurfaceType;
 using spark3d::kernel::KernelAdapter;
 using spark3d::kernel::Plane3;
@@ -789,6 +794,263 @@ TEST(FeatureParamsTest, KnowsWhichNamesEachFeatureReads) {
     EXPECT_FALSE(IsKnownParameter(FeatureType::LoftCircles, "r1"));
     EXPECT_FALSE(IsKnownParameter(FeatureType::Box, "heigth"));
     EXPECT_TRUE(AllowedParameters(FeatureType::Boolean).empty());
+}
+
+// --- Face and edge IDs ---
+
+/// The only face for which `test` holds.
+template <typename Test>
+spark3d::document::FaceRef TheFace(const DocumentSession& doc, const Test& test) {
+    std::vector<spark3d::document::FaceRef> found;
+    for (const auto& face : doc.ListFaces("body_1")) {
+        if (test(face.info)) {
+            found.push_back(face);
+        }
+    }
+    EXPECT_EQ(found.size(), 1U);
+    return found.empty() ? spark3d::document::FaceRef{} : found.front();
+}
+
+/// The only horizontal face that points up at this height.
+spark3d::document::FaceRef TopFaceAt(const DocumentSession& doc, double z) {
+    return TheFace(doc, [z](const FaceInfo& f) {
+        return f.normal.z > 0.99 && std::abs(f.centroid.z - z) < 1.0e-6;
+    });
+}
+
+std::optional<FaceInfo> FaceById(const DocumentSession& doc, const std::string& id) {
+    for (const auto& face : doc.ListFaces("body_1")) {
+        if (face.id == id) {
+            return face.info;
+        }
+    }
+    return std::nullopt;
+}
+
+/// Combines "body_1" with a box or, if `radius` is set, with an upright cylinder.
+void Combine(DocumentSession& doc, const std::string& id, BooleanOp op, const Vec3& origin,
+             const Vec3& size, double radius = 0.0) {
+    FeatureNode tool;
+    tool.id = id + "_tool";
+    tool.type = radius > 0.0 ? FeatureType::Cylinder : FeatureType::Box;
+    tool.outputBodyId = id + "_body";
+    tool.origin = origin;
+    if (radius > 0.0) {
+        tool.parameters = {{"radius", radius}, {"height", size.z}};
+    } else {
+        tool.parameters = {{"dx", size.x}, {"dy", size.y}, {"dz", size.z}};
+    }
+    ASSERT_TRUE(doc.AddFeature(tool).ok);
+    FeatureNode combine;
+    combine.id = id;
+    combine.type = FeatureType::Boolean;
+    combine.booleanOp = op;
+    combine.targetBodyId = "body_1";
+    combine.toolBodyId = tool.outputBodyId;
+    const auto res = doc.AddFeature(combine);
+    ASSERT_TRUE(res.ok) << res.error;
+}
+
+void ExpectUniqueIds(const DocumentSession& doc) {
+    std::set<std::string> ids;
+    for (const auto& face : doc.ListFaces("body_1")) {
+        EXPECT_TRUE(ids.insert(face.id).second) << face.id;
+    }
+    for (const auto& edge : doc.ListEdges("body_1")) {
+        EXPECT_TRUE(ids.insert(edge.id).second) << edge.id;
+    }
+}
+
+TEST(TopologyIdTest, PushedFaceKeepsItsIdPastAnotherFace) {
+    // A step: one half is 10 high, the other 20. The lower face moves past the upper one.
+    DocumentSession doc;
+    ASSERT_TRUE(doc.AddFeature(MakeBoxFeature(40.0, 20.0, 10.0)).ok);
+    ASSERT_NO_FATAL_FAILURE(
+        Combine(doc, "step", BooleanOp::Fuse, {20.0, 0.0, 0.0}, {20.0, 20.0, 20.0}));
+    const auto low = TopFaceAt(doc, 10.0);
+    const auto high = TopFaceAt(doc, 20.0);
+    ASSERT_TRUE(doc.PushPullFace("body_1", low.id, 25.0).ok);
+    EXPECT_EQ(TopFaceAt(doc, 35.0).id, low.id);
+    EXPECT_EQ(TopFaceAt(doc, 20.0).id, high.id);
+    ExpectUniqueIds(doc);
+}
+
+TEST(TopologyIdTest, RemovedFaceIsReportedAndItsIdIsNotReused) {
+    DocumentSession doc;
+    ASSERT_TRUE(doc.AddFeature(MakeBoxFeature(40.0, 20.0, 10.0)).ok);
+    ASSERT_NO_FATAL_FAILURE(
+        Combine(doc, "boss", BooleanOp::Fuse, {5.0, 5.0, 0.0}, {10.0, 10.0, 30.0}));
+    const auto bossTop = TopFaceAt(doc, 30.0);
+    const auto plate = TopFaceAt(doc, 10.0);
+    ASSERT_TRUE(doc.AssignBoundaryGroup("load", "body_1", {bossTop.id, plate.id}));
+
+    // Cut the end off the boss. Its new top is another face, just below the old one.
+    FeatureNode tool;
+    tool.id = "cut_tool";
+    tool.type = FeatureType::Box;
+    tool.outputBodyId = "cut_body";
+    tool.origin = {0.0, 0.0, 25.0};
+    tool.parameters = {{"dx", 40.0}, {"dy", 40.0}, {"dz", 40.0}};
+    ASSERT_TRUE(doc.AddFeature(tool).ok);
+    FeatureNode cut;
+    cut.type = FeatureType::Boolean;
+    cut.booleanOp = BooleanOp::Cut;
+    cut.targetBodyId = "body_1";
+    cut.toolBodyId = "cut_body";
+    const auto res = doc.AddFeature(cut);
+    ASSERT_TRUE(res.ok) << res.error;
+    EXPECT_EQ(res.lostReferences, std::vector<std::string>{"load: " + bossTop.id});
+    EXPECT_NE(TopFaceAt(doc, 25.0).id, bossTop.id);
+    EXPECT_EQ(doc.ResolveBoundaryFaceIndices("load").size(), 1U);
+
+    ASSERT_TRUE(doc.Undo().ok);
+    EXPECT_EQ(doc.ResolveBoundaryFaceIndices("load").size(), 2U);
+}
+
+TEST(TopologyIdTest, FilletKeepsAllOtherFacesAndEdges) {
+    DocumentSession doc;
+    ASSERT_TRUE(doc.AddFeature(MakeBoxFeature(40.0, 20.0, 10.0)).ok);
+    const auto facesBefore = doc.ListFaces("body_1");
+    const auto edgesBefore = doc.ListEdges("body_1");
+    const std::string rounded = edgesBefore.front().id;
+    ASSERT_TRUE(doc.FilletEdges("body_1", {rounded}, 2.0).ok);
+
+    for (const auto& old : facesBefore) {
+        const auto now = FaceById(doc, old.id);
+        ASSERT_TRUE(now.has_value()) << old.id;
+        EXPECT_NEAR(now->normal.x, old.info.normal.x, 1.0e-6);
+        EXPECT_NEAR(now->normal.y, old.info.normal.y, 1.0e-6);
+        EXPECT_NEAR(now->normal.z, old.info.normal.z, 1.0e-6);
+    }
+    std::map<std::string, EdgeInfo> edgesAfter;
+    for (const auto& edge : doc.ListEdges("body_1")) {
+        edgesAfter[edge.id] = edge.info;
+    }
+    EXPECT_FALSE(edgesAfter.contains(rounded));
+    for (const auto& old : edgesBefore) {
+        if (old.id != rounded) {
+            ASSERT_TRUE(edgesAfter.contains(old.id)) << old.id;
+            const auto& now = edgesAfter[old.id].midpoint;
+            // An edge next to the fillet gets up to 2 mm shorter.
+            EXPECT_LE(std::hypot(now.x - old.info.midpoint.x, now.y - old.info.midpoint.y,
+                                 now.z - old.info.midpoint.z), 1.0 + 1.0e-6);
+        }
+    }
+    ExpectUniqueIds(doc);
+}
+
+TEST(TopologyIdTest, ResizedHoleKeepsItsWallAndRims) {
+    DocumentSession doc;
+    ASSERT_TRUE(doc.AddFeature(MakeBoxFeature(40.0, 40.0, 10.0)).ok);
+    ASSERT_NO_FATAL_FAILURE(
+        Combine(doc, "hole", BooleanOp::Cut, {20.0, 20.0, -5.0}, {0.0, 0.0, 30.0}, 5.0));
+    const auto isWall = [](const FaceInfo& f) { return f.surfaceType == FaceSurfaceType::Cylinder; };
+    const auto wall = TheFace(doc, isWall);
+    const auto edgesBefore = doc.ListEdges("body_1");
+    for (const double change : {3.0, -4.0}) {
+        ASSERT_TRUE(doc.OffsetFace("body_1", wall.id, change).ok);
+        EXPECT_EQ(TheFace(doc, isWall).id, wall.id);
+        EXPECT_EQ(doc.ListFaces("body_1").size(), 7U);
+        for (const auto& old : edgesBefore) {
+            const auto index = doc.ResolveEdgeIndex("body_1", old.id);
+            ASSERT_TRUE(index.has_value()) << old.id;
+            const auto now = doc.ListEdges("body_1")[static_cast<std::size_t>(*index)];
+            EXPECT_NEAR(now.info.midpoint.z, old.info.midpoint.z, 1.0e-6) << old.id;
+        }
+    }
+    // Later commands can still use the wall by its first ID, here to remove the hole.
+    ASSERT_TRUE(doc.DeleteFacesAndHeal("body_1", {wall.id}).ok);
+    EXPECT_FALSE(FaceById(doc, wall.id).has_value());
+    EXPECT_EQ(doc.ListFaces("body_1").size(), 6U);
+}
+
+TEST(TopologyIdTest, SplitFaceGivesEachPieceItsOwnId) {
+    DocumentSession doc;
+    ASSERT_TRUE(doc.AddFeature(MakeBoxFeature(60.0, 20.0, 10.0)).ok);
+    const std::string top = TopFaceAt(doc, 10.0).id;
+    ASSERT_NO_FATAL_FAILURE(
+        Combine(doc, "slot_a", BooleanOp::Cut, {10.0, -5.0, 5.0}, {5.0, 40.0, 40.0}));
+    ASSERT_NO_FATAL_FAILURE(
+        Combine(doc, "slot_b", BooleanOp::Cut, {45.0, -5.0, 5.0}, {5.0, 40.0, 40.0}));
+    // The middle piece is the nearest to the center of the old face.
+    EXPECT_NEAR(FaceById(doc, top).value().centroid.x, 30.0, 1.0e-6);
+    EXPECT_TRUE(FaceById(doc, top + ".s0").has_value());
+    EXPECT_TRUE(FaceById(doc, top + ".s1").has_value());
+    ExpectUniqueIds(doc);
+}
+
+TEST(TopologyIdTest, ShellKeepsOuterFacesAndRefusesUnknownFaces) {
+    DocumentSession doc;
+    ASSERT_TRUE(doc.AddFeature(MakeBoxFeature(40.0, 20.0, 10.0)).ok);
+    const auto before = doc.ListFaces("body_1");
+    const auto missing = doc.ShellBody("body_1", {"body_1/face/99"}, -1.0);
+    EXPECT_FALSE(missing.ok);
+    EXPECT_NE(missing.error.find("body_1/face/99"), std::string::npos) << missing.error;
+
+    const auto top = TopFaceAt(doc, 10.0);
+    ASSERT_TRUE(doc.ShellBody("body_1", {top.id}, -1.0).ok);
+    for (const auto& old : before) {
+        if (old.id != top.id) {
+            const auto now = FaceById(doc, old.id);
+            ASSERT_TRUE(now.has_value()) << old.id;
+            EXPECT_NEAR(now->centroid.x, old.info.centroid.x, 1.0e-6) << old.id;
+            EXPECT_NEAR(now->centroid.y, old.info.centroid.y, 1.0e-6) << old.id;
+            EXPECT_NEAR(now->area, old.info.area, 1.0e-6) << old.id;
+        }
+    }
+    ExpectUniqueIds(doc);
+}
+
+TEST(TopologyIdTest, IdsStayTheSameWhenAnEarlierFeatureChanges) {
+    DocumentSession doc;
+    ASSERT_TRUE(doc.AddFeature(MakeBoxFeature(60.0, 20.0, 10.0)).ok);
+    ASSERT_NO_FATAL_FAILURE(
+        Combine(doc, "slot", BooleanOp::Cut, {10.0, -5.0, 5.0}, {5.0, 40.0, 40.0}));
+    ASSERT_NO_FATAL_FAILURE(
+        Combine(doc, "boss", BooleanOp::Fuse, {30.0, 5.0, 0.0}, {10.0, 10.0, 30.0}));
+    const std::string bossTop = TopFaceAt(doc, 30.0).id;
+    ASSERT_TRUE(doc.PushPullFace("body_1", bossTop, 5.0).ok);
+
+    ASSERT_TRUE(doc.Rebuild().ok);
+    EXPECT_EQ(TopFaceAt(doc, 35.0).id, bossTop);
+    // Moving the slot off the part removes the faces it made, but not the boss.
+    ASSERT_TRUE(doc.SetParameter("slot_tool", "dx", 25.0).ok);
+    EXPECT_EQ(TopFaceAt(doc, 35.0).id, bossTop);
+    ASSERT_TRUE(doc.SetParameter("slot_tool", "dy", 1.0).ok);
+    EXPECT_EQ(TopFaceAt(doc, 35.0).id, bossTop);
+}
+
+TEST(TopologyIdTest, KernelReportsWhereFacesWent) {
+    const auto box = KernelAdapter::MakeBox(20.0, 20.0, 20.0).value;
+    const auto sum = [](const spark3d::kernel::TopologyHistory& h) {
+        std::size_t kept = 0;
+        for (const auto& images : h.faces) {
+            kept += images.empty() ? 0U : 1U;
+        }
+        return kept;
+    };
+    spark3d::kernel::TopologyHistory history;
+    spark3d::kernel::HoleSpec hole;
+    hole.axis = {{10.0, 10.0, 20.0}, {0.0, 0.0, -1.0}};
+    hole.diameter = 5.0;
+    hole.throughAll = true;
+    ASSERT_TRUE(KernelAdapter::MakeHole(box, hole, &history).ok);
+    EXPECT_EQ(sum(history), 6U);
+
+    spark3d::kernel::DraftSpec draft;
+    for (const auto& face : KernelAdapter::EnumerateFaces(box)) {
+        if (face.normal.x > 0.99) {
+            draft.faceIndices = {face.index};
+        }
+    }
+    draft.angleDegrees = 10.0;
+    draft.pullDirection = {0.0, 0.0, 1.0};
+    draft.neutralPlane = {{0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    ASSERT_TRUE(KernelAdapter::ApplyDraft(box, draft, &history).ok);
+    EXPECT_EQ(sum(history), 6U);
+
+    // A failed operation leaves no history that could be mistaken for a result.
+    EXPECT_FALSE(KernelAdapter::FilletEdges(box, {0}, 500.0, &history).ok);
 }
 
 TEST(DocumentTest, RejectsParameterNamesThatTheFeatureDoesNotRead) {
