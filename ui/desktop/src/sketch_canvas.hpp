@@ -1,9 +1,12 @@
 #pragma once
 
 #include "spark3d/sketch/sketch_editor.hpp"
+#include "spark3d/viewport/viewport_types.hpp"
 
 #include <QPointF>
+#include <QPointer>
 #include <QString>
+#include <QTransform>
 #include <QWidget>
 
 #include <functional>
@@ -14,10 +17,15 @@
 class QPainter;
 class QPainterPath;
 
+namespace spark3d::viewport {
+class ViewportWidget;
+}
+
 namespace spark3d::ui::desktop {
 
-/// The flat drawing area shown in place of the 3D view while a sketch is open. It turns clicks
-/// into edits of a SketchEditor, which keeps the geometry in line with its constraints.
+/// Draws the open sketch over the 3D view, where it lies in the model. The view can be turned while
+/// the sketch is open. The canvas turns clicks into edits of a SketchEditor, which keeps the
+/// geometry in line with its constraints.
 class SketchCanvas final : public QWidget {
     Q_OBJECT
 
@@ -45,8 +53,17 @@ public:
 
     explicit SketchCanvas(QWidget* parent = nullptr);
 
-    /// Opens a sketch. `model` holds the edges of the bodies, shown as a backdrop to project from.
-    void Open(document::SketchData sketch, std::vector<sketch::ProjectedEdge2D> model);
+    /// The 3D view below the canvas, of the same size, whose camera the sketch follows. Without one,
+    /// the canvas has a camera of its own and shows the edges of the model instead.
+    void SetView(viewport::ViewportWidget* view);
+    /// Gives a camera the projection that the user chose, with or without perspective.
+    using Projector = std::function<viewport::CameraState(const viewport::CameraState&)>;
+    void SetProjector(Projector projector) { projector_ = std::move(projector); }
+
+    /// Opens a sketch on `plane`. `model` holds the edges of the bodies to project from, and
+    /// `around` the points of the model that should be in view.
+    void Open(document::SketchData sketch, const kernel::Plane3& plane, std::vector<sketch::ProjectedEdge2D> model,
+              std::vector<kernel::Vec3> around);
 
     [[nodiscard]] sketch::SketchEditor& Editor() { return editor_; }
     [[nodiscard]] const sketch::SketchEditor& Editor() const { return editor_; }
@@ -75,7 +92,11 @@ public:
     [[nodiscard]] const sketch::SketchSelection& Selection() const { return selection_; }
     void ClearSelection();
 
+    /// Shows the sketch and the model as large as they fit, from the same side as now.
     void FitAll();
+    /// Turns the view so that the sketch is seen head-on, and shows all of it.
+    void FaceSketch(bool animate);
+    [[nodiscard]] bool FacesSketch() const;
 
     // --- Touch and pen input, in widget coordinates ---
     void Tap(const QPointF& at);
@@ -94,7 +115,9 @@ public:
     void SetReach(double factor) { reach_ = factor; }
 
     [[nodiscard]] QPointF ToScreen(const kernel::Vec2& at) const;
-    [[nodiscard]] kernel::Vec2 ToSketch(const QPointF& at) const;
+    /// The place of the sketch that shows at a point. Empty when the sketch is seen too much from
+    /// the side to tell.
+    [[nodiscard]] std::optional<kernel::Vec2> ToSketch(const QPointF& at) const;
 
 signals:
     void Changed();
@@ -132,6 +155,19 @@ private:
         bool isDimension = false;
     };
 
+    void SetCamera(const viewport::CameraState& camera);
+    void MoveCamera(const viewport::CameraState& camera, bool animate);
+    [[nodiscard]] viewport::CameraState Fitted(const viewport::CameraState& camera) const;
+    [[nodiscard]] kernel::Vec3 InModel(const kernel::Vec2& at) const;
+    /// From the sketch to the screen. The third coordinate is the depth, 1 without perspective.
+    [[nodiscard]] const QTransform& Lens() const;
+    /// The distance on the screen.
+    [[nodiscard]] double Pixels(const kernel::Vec2& a, const kernel::Vec2& b) const;
+    [[nodiscard]] double PixelsTo(const std::vector<kernel::Vec2>& samples, const QPointF& at) const;
+    [[nodiscard]] QPainterPath PathThrough(const std::vector<kernel::Vec2>& points) const;
+    /// Hands mouse input that moves the view to the 3D view.
+    void PassToView(QEvent* event);
+
     [[nodiscard]] Snap SnapAt(const QPointF& screen) const;
     [[nodiscard]] int CurveAt(const QPointF& screen) const;
     /// The end of a line from the first click, straightened when it is nearly level or upright.
@@ -159,6 +195,8 @@ private:
     bool Done(const sketch::EditError& error);
     void DropMissingSelection();
 
+    /// How far to draw the axes, so that they leave the view.
+    [[nodiscard]] double AxisReach() const;
     [[nodiscard]] std::vector<Label> Labels() const;
     void DrawCurve(QPainter& painter, const kernel::ProfileCurve& curve) const;
     void DrawPreview(QPainter& painter) const;
@@ -174,12 +212,19 @@ private:
     int sides_ = 6;
     double cornerSize_ = 2.0;
     double reach_ = 1.0;
-    double scale_ = 4.0; // Pixels per millimetre
-    kernel::Vec2 center_{};
-    bool fitted_ = false; // Set by the first click or zoom. Until then, the view follows the window.
+    QPointer<viewport::ViewportWidget> view_;
+    Projector projector_;
+    kernel::Plane3 plane_{};
+    std::vector<kernel::Vec3> around_;
+    viewport::CameraState camera_{};
+    mutable QTransform lens_;
+    mutable QSize lensSize_; // Of the widget when lens_ was computed. Empty when it is out of date.
+    /// Set by the first click or zoom. Until then, a canvas without a 3D view follows the window.
+    bool fitted_ = false;
     QPointF cursor_;
     QPointF pressed_;
     std::optional<QPointF> panFrom_;
+    bool viewDrag_ = false; // The 3D view takes this drag.
     std::optional<QPointF> boxFrom_;
     int draggedPoint_ = 0;
     bool dragging_ = false;

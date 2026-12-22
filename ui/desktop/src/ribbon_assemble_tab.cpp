@@ -3,6 +3,7 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "spark3d/presentation/presentation_engine.hpp"
@@ -209,9 +210,13 @@ void DesktopWorkspace::OnAnalyzeInterference() {
     for (std::size_t i = 0; i < bodies.size(); ++i) {
         const auto si = session_.GetBodyShape(bodies[i].id);
         if (!si) continue;
+        if (kernel::IsMesh(si.value)) {
+            report += tr("%1 is a mesh and was not checked.").arg(QString::fromStdString(bodies[i].id)) + QLatin1Char('\n');
+            continue;
+        }
         for (std::size_t j = i + 1; j < bodies.size(); ++j) {
             const auto sj = session_.GetBodyShape(bodies[j].id);
-            if (!sj) continue;
+            if (!sj || kernel::IsMesh(sj.value)) continue;
             const auto res = presentation::PresentationEngine::CheckClearance(
                 si.value, sj.value, bodies[i].id, bodies[j].id, 0.0);
             if (res.ok) {

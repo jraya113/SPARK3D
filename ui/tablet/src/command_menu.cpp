@@ -77,6 +77,8 @@ constexpr Place kPlaces[] = {
     {"measureButton", "measure", "More"},
     {"orthographicButton", "orthographic", "More"},
     {"perspectiveButton", "perspective", "More"},
+    {"perspectiveOrthoFacesButton", "", nullptr}, // Depends on the desktop's view cube
+    {"viewCubeButton", "", nullptr},
     {"previousViewButton", "previous-view", "More", QT_TRANSLATE_NOOP("TabletMenu", "Previous View")},
     {"validateButton", "validate", "More"},
     {"stressFieldButton", "stress", "More"},
@@ -104,6 +106,9 @@ constexpr Place kPlaces[] = {
     {"revisionTableButton", "", nullptr},
     {"newSheetButton", "", nullptr},
     {"sheetSetupButton", "", nullptr},
+    {"meshToSolidButton", "mesh-to-solid", "Tools", QT_TRANSLATE_NOOP("TabletMenu", "Convert to Solid")},
+    {"importButton", "", nullptr},
+    {"exportButton", "", nullptr},
     {"openTemplateButton", "", nullptr},
     {"saveTemplateButton", "", nullptr},
     {"titleBlockButton", "", nullptr},

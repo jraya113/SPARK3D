@@ -151,10 +151,10 @@ void DesktopWorkspace::ShowDrawing(bool show) {
         drawingPage_->setVisible(show);
     }
     if (viewport_ && viewport_->parentWidget() == viewportHost_) {
-        viewport_->setVisible(!show && !inSketch_);
+        viewport_->setVisible(!show);
     }
-    viewCube_->setVisible(!show && !inSketch_);
-    navBar_->setVisible(!show && !inSketch_);
+    ShowViewCube();
+    navBar_->setVisible(!show);
     miniToolbar_->hide();
     for (auto* action : modelShortcuts_) {
         action->setEnabled(!show && !inSketch_);
@@ -277,8 +277,19 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
 
 // --- Panels ---
 
-void DesktopWorkspace::OnBaseView() {
+bool DesktopWorkspace::RequireBodiesToDraw() {
     if (!RequireBodies()) {
+        return false;
+    }
+    if (DrawingModel()->Empty()) {
+        Refuse(tr("A drawing cannot show a mesh. Convert it to a solid first."));
+        return false;
+    }
+    return true;
+}
+
+void DesktopWorkspace::OnBaseView() {
+    if (!RequireBodiesToDraw()) {
         return;
     }
     ribbon_->setCurrentIndex(drawingTabIndex_);
@@ -788,7 +799,7 @@ void DesktopWorkspace::OnSheetSetup() {
 // --- Export ---
 
 void DesktopWorkspace::OnExportDrawing(bool dxf) {
-    if (!RequireBodies()) {
+    if (!RequireBodiesToDraw()) {
         return;
     }
     const QString kind = dxf ? QStringLiteral(".dxf") : QStringLiteral(".pdf");

@@ -42,7 +42,6 @@ public:
         const kernel::Shape& shape,
         double linearDeflection = 0.1,
         double angularDeflection = 0.35);
-    [[nodiscard]] static kernel::Result<kernel::Shape> MeshToShape(const TriangleMesh& mesh);
     [[nodiscard]] static kernel::BoundingBox ComputeMeshBounds(const TriangleMesh& mesh);
     [[nodiscard]] static double ComputeMeshVolume(const TriangleMesh& mesh);
 
@@ -52,34 +51,43 @@ public:
         const std::filesystem::path& path,
         bool binary = true,
         double linearDeflection = 0.1);
+    [[nodiscard]] static kernel::Result<bool> ExportStl(
+        const AssemblyDocument& doc,
+        const std::filesystem::path& path,
+        bool binary,
+        const MeshOptions& options);
     [[nodiscard]] static kernel::Result<kernel::Shape> ImportStl(
         const std::filesystem::path& path);
 
     [[nodiscard]] static kernel::Result<bool> ExportObj(
-        const kernel::Shape& shape,
+        const AssemblyDocument& doc,
         const std::filesystem::path& path,
-        double linearDeflection = 0.1);
+        const MeshOptions& options = {});
+    /// All objects of the file as one mesh. See ReadMeshFile for the objects themselves.
     [[nodiscard]] static kernel::Result<TriangleMesh> ImportObj(
         const std::filesystem::path& path);
 
     [[nodiscard]] static kernel::Result<bool> ExportPly(
-        const kernel::Shape& shape,
+        const AssemblyDocument& doc,
         const std::filesystem::path& path,
-        double linearDeflection = 0.1);
+        const MeshOptions& options = {});
+    /// All objects of the file as one mesh. See ReadMeshFile for the objects themselves.
     [[nodiscard]] static kernel::Result<TriangleMesh> ImportPly(
         const std::filesystem::path& path);
 
     [[nodiscard]] static kernel::Result<bool> ExportGltf(
         const AssemblyDocument& doc,
         const std::filesystem::path& path,
-        double linearDeflection = 0.1);
+        const MeshOptions& options = {});
+    /// All objects of the file as one mesh. See ReadMeshFile for the objects themselves.
     [[nodiscard]] static kernel::Result<TriangleMesh> ImportGltf(
         const std::filesystem::path& path);
 
     [[nodiscard]] static kernel::Result<bool> Export3mf(
         const AssemblyDocument& doc,
         const std::filesystem::path& path,
-        double linearDeflection = 0.1);
+        const MeshOptions& options = {});
+    /// All objects of the file as one mesh. See ReadMeshFile for the objects themselves.
     [[nodiscard]] static kernel::Result<TriangleMesh> Import3mf(
         const std::filesystem::path& path);
 

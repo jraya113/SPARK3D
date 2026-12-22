@@ -16,6 +16,8 @@
 #include <QColor>
 #include <QGuiApplication>
 #include <QLocale>
+#include <QPainter>
+#include <QRegion>
 #include <QStyleHints>
 #include <QTimer>
 
@@ -338,7 +340,8 @@ void TabletBridge::SetShown(bool shown) {
 template <typename Change>
 void TabletBridge::OnView(Change change) {
 #if defined(SPARK3D_HAS_QUICK_VTK)
-    if (quick_) {
+    // The sketch follows the camera of the shared viewport, which passes it on.
+    if (quick_ && !(viewport_ && SketchOpen())) {
         change(*quick_);
         return;
     }
@@ -406,6 +409,11 @@ void TabletBridge::UpdateSketch() {
     if (SketchOpen()) {
         ClearSelection();
     }
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (quick_ && host_) {
+        quick_->SetOpenSketch(host_->SketchState().id);
+    }
+#endif
     emit SketchUpdated();
     emit PageRedrawn();
     emit DocumentUpdated(); // Undo and Redo now belong to the sketch, or to the model again.
@@ -686,7 +694,15 @@ QVariantMap TabletBridge::Sketch() const {
 
 void TabletBridge::PaintPage(QPainter& painter, int width, int height) {
     if (host_ && shown_) {
+        painter.setClipRegion(QRegion(0, 0, width, height) - covered_);
         host_->PaintPage(painter, width, height);
+    }
+}
+
+void TabletBridge::SetCovered(const QRect& place) {
+    if (covered_ != place) {
+        covered_ = place;
+        emit PageRedrawn();
     }
 }
 
@@ -1296,7 +1312,7 @@ constexpr double kDegreesPerPixel = 0.35;
 }
 
 void TabletBridge::orbit(double dx, double dy) {
-    if (!PageOpen()) {
+    if (!SheetOpen()) {
         OnView([=](auto& view) { view.OrbitBy(-dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
     }
 }
@@ -1329,7 +1345,7 @@ void TabletBridge::grab(double x, double y) {
 }
 
 void TabletBridge::dragTo(double x, double y, double dx, double dy) {
-    if (!PageOpen()) {
+    if (!SheetOpen()) {
         OnView([=](auto& view) { view.DragOrOrbit(x, y, -dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
     }
 }

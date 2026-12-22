@@ -66,6 +66,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | Go to the home view | Press **F6**, or click the house next to the view cube |
 | Go back to the previous view | Press **F5** |
 | Look straight at a face | Select a flat face and press **Page Up**, or click a side of the view cube |
+| Look from an edge or a corner | Click it on the [view cube](#viewCube) |
 | Pan, zoom or turn with the left button | Hold **F2**, **F3** or **F4** while you drag |
 
 The buttons under the view cube do the same with the left mouse button. Press **Esc** to put them away.
@@ -165,6 +166,10 @@ Shows the model without perspective. Parallel edges stay parallel, which makes s
 
 Shows the model as the eye sees it. Parts that are farther away look smaller.
 
+#### Perspective with Ortho Faces {#perspectiveOrthoFacesButton icon=perspective-ortho-faces}
+
+Perspective, but without it while you look squarely at a side of the view cube, so that such a view shows true shapes.
+
 #### Appearance {#appearanceButton appearanceChoice icon=appearance}
 
 Chooses the finish of the bodies, such as polished or brushed. Only finishes that fit the material are listed.
@@ -197,19 +202,45 @@ Zooms so that the whole model fits in the view.
 
 While a sketch is open, it fits the sketch.
 
-#### View cube {#viewCube icon=iso-view}
+#### View cube {#viewCube viewCubeButton icon=iso-view}
 
-Turns the view. Click a side of the cube to look straight at the model from there, or the house to go to the home view.
+Turns the view. Click a side, an edge or a corner to look at the model from there, or drag the cube. Right-click it for its menu.
 
-The cube turns with the model, so it also shows which way you are looking.
+The cube turns with the model, so it also shows which way you are looking. The button in the **View** tab shows or hides it.
+
+| To do this | Do this |
+| --- | --- |
+| Look from a side, an edge or a corner | Click it. The part under the mouse is highlighted |
+| Turn the model freely | Drag the cube. Close to a side, edge or corner, it snaps there |
+| Go to the home view | Click the house |
+| Roll the view by a quarter | Look squarely at a side, then click a round arrow |
+| Go to the next side | Look squarely at a side, then click a triangle beside the cube |
+| Turn around a part of the model | Select the part first, then drag the cube |
+
+To open the menu, right-click the cube or click the small button at its lower right.
+
+| Menu entry | What it does |
+| --- | --- |
+| Go Home | Goes to the home view |
+| Orthographic, Perspective, Perspective with Ortho Faces | The same as in the **View** tab |
+| Lock to Current Selection | Keeps the view centered on what is selected now, until you choose it again |
+| Set Current View as Home | Makes this view the home view. **Fixed Distance** keeps the zoom, **Fit to View** always shows the whole model from this side |
+| Reset Home | Makes the corner between front, right and top the home view again |
+| Set Current View as > Front, Top | Turns the cube on the model, so that what you see now is its front or its top |
+| Reset Front | Puts the cube back as it was at first |
+| Options | Position, size and opacity of the cube, snapping, fitting, smooth turns, which axis is up in new documents, and a compass |
+
+The home view, the front and the compass are saved with the document. The options are the same for all documents.
 
 #### Home View {#homeButton homeViewButton view.iso icon=home-view}
 
-Goes back to the standard view from a corner, with the whole model in sight.
+Goes back to the home view: a corner with the whole model in sight, unless you have set another one.
+
+To set it, right-click the view cube and choose **Set Current View as Home**.
 
 #### Look At {#lookAtButton nav.view.look_at view.look_at tablet.look_at icon=look-at}
 
-Turns the view so that you look straight at the selected flat face.
+Turns the view so that you look straight at the selected flat face. While a sketch is open, it turns the view back to the sketch.
 
 Select a flat face first.
 
@@ -269,7 +300,9 @@ A sketch is a flat drawing that commands such as Extrude, Revolve, Sweep and Lof
 
 ![An open sketch of a rectangle of 60 by 40 mm with a circle of 12 mm. H and V mark level and upright lines, and the status bar shows four degrees of freedom.](images/sketch.png)
 
-While a sketch is open, only the Sketch tab is available. Turn the wheel to zoom, drag with the middle button to pan, and press **Home** to see everything. A green ring shows that your click will attach to an existing point or curve.
+The view turns so that you look straight at the sketch, and the model stays in sight behind it. You can turn the view at any time and draw on in the turned view: hold **Shift** and drag with the middle mouse button, or use the view cube. [Look At](#lookAtButton) turns it back. Turn the wheel to zoom, drag with the middle button to pan, and press **Home** to see everything.
+
+While a sketch is open, only the Sketch tab and the View tab are available. A green ring shows that your click will attach to an existing point or curve.
 
 When the window is not wide enough, the constraints and Construct are in the **Constrain** and **Format** buttons.
 
@@ -277,7 +310,7 @@ When the window is not wide enough, the constraints and Construct are in the **C
 
 #### Start 2D Sketch {#startSketchButton sketchTabStartButton mini.sketch.on_face sketch.on_face tablet.sketch sketch:0 sketch:1 sketch:2 icon=sketch}
 
-Opens a flat drawing on a face or on a plane. Other commands turn it into a solid.
+Opens a flat drawing on a face or on a plane, and turns the view to look straight at it. Other commands turn it into a solid.
 
 - **On a face:** select a flat face first.
 - **On a plane:** select nothing, start the command, and choose the YZ, XZ or XY plane or one of your work planes.
@@ -290,7 +323,7 @@ In Desktop mode, double-click the sketch in the model browser. A sketch that a s
 
 #### Finish Sketch {#sketch.finish icon=finish-sketch}
 
-Keeps the sketch and goes back to the model.
+Keeps the sketch and goes back to the model. The view turns back to where it was, unless you turned it while the sketch was open.
 
 **Esc** first stops the tool, then clears the selection, and then finishes the sketch.
 
@@ -354,7 +387,7 @@ Double-click the text to change it. Use [Emboss](#embossButton) to raise or engr
 
 #### Project Geometry {#sketch.project icon=project-edge}
 
-Uses an edge of the model in the sketch. Click a grey edge.
+Uses an edge of the model in the sketch. The edges that you can click turn grey.
 
 The sketch follows when that edge changes.
 
@@ -750,6 +783,82 @@ Takes the [parameters](#parametersButton) from an Excel or CSV file. When you sa
 - The values of the sheet can only be changed in the sheet. Your other parameters stay as they are.
 - Keep the spreadsheet in the folder of the document, or in a folder inside it. Then the document finds it again when you open it, also on another computer.
 - Excel itself is not needed. The Android app can only read CSV files.
+
+#### Table of Sizes {#configurationsButton icon=configurations}
+
+Keeps several versions of a part in one document, such as its sizes. Each row of the table is one version.
+
+1. Give the values that differ a name in [Parameters](#parametersButton), and use the names in the features.
+2. Click **Table of Sizes**, then **Add**. The parameters become columns. Under **Columns** you choose which parameters and features differ between the versions.
+3. Type the name and the values of each version. The check mark of a feature says whether this version has it.
+4. Click **Show in the Model** to change the model to the selected row, or double-click the version in the model browser.
+
+- When you change a parameter or suppress a feature that has a column, the change goes into the row that the model shows. Everything without a column is the same in all versions.
+- **Check All** builds every version and shows its size and volume, or why it does not work. **Export All** writes each one to its own STEP, STL, 3MF or SPARK3D file.
+- **Save as Spreadsheet** writes the table to an Excel or CSV file, and **Read Spreadsheet** replaces the table by the one in a file.
+
+| Configuration | width | hole | Include Fillet1 |
+| --- | --- | --- | --- |
+| Small | 40 | 6 | yes |
+| Large | 80 | width / 8 | no |
+
+In the file, a heading such as `width [in]` gives the unit. An empty cell takes the value that the model has now.
+
+#### Rules {#rulesButton icon=rules}
+
+Keeps the parameters and features of a part in line with each other, with short rules that you write.
+
+1. Click **Rules**, then **Add**. Double-click the rule in the list to give it a name.
+2. Type the rule. **Insert** puts in the names of parameters and features.
+3. Click **Apply**. If something is wrong, the message says in which line.
+
+```
+// More holes in a wide plate, and a rib only when it is needed
+if (width > 100) { holes := 4; } else { holes := 2; }
+include('Rib1', width > 100);
+if (depth < 5) refuse('The depth must be at least 5 mm, not ', depth);
+note('The plate has ', holes, ' holes');
+```
+
+| Write | To |
+| --- | --- |
+| `depth := width / 2;` | Set a parameter. The rule wins over a value that you type for it |
+| `include('Rib1', width > 100);` | Keep a feature only when the condition is true. `suppress` does the opposite |
+| `refuse('...', depth);` | Refuse the change and show the text |
+| `note('...', holes);` | Show a text in the status bar |
+| `if (a > b) { ... } else { ... }` | Choose. `and`, `or`, `not`, `==` and `!=` work too |
+| `var half := width / 2;` | Keep a value for this rule only |
+
+- The rules run after every change, from top to bottom, and are part of the same undo step. Clear the check mark of a rule to switch it off.
+- Functions such as `min`, `max`, `round`, `sqrt` and `sin` work as in formulas. Lengths are in millimeters.
+- Rules also run for each row of the [Table of Sizes](#configurationsButton).
+
+#### Import {#importButton importAction file.import icon=import-model}
+
+Adds the parts of a file from another program to this document. See [Files from other programs](#formats) for the formats.
+
+Every part becomes a body, and one undo takes them all out again. Use **Open** instead to start a new document with the file. A mesh file opens a panel:
+
+- **Import as**: **Solid** makes a body that you can cut, drill and change. **Mesh** keeps the triangles as they are.
+- **Units in the file**: STL, OBJ and PLY files do not say what they are measured in. Choose the unit that gives the size you expect. The size below it follows.
+
+A mesh that cannot become a solid is imported as a mesh, with the reason.
+
+#### Convert to Solid {#meshToSolidButton icon=mesh-to-solid}
+
+Turns an imported mesh into a solid that you can model with.
+
+1. Select the mesh and click the button.
+
+Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. The mesh must be closed: a scan or model with gaps stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
+
+#### Export {#exportButton exportAction file.export icon=export}
+
+Saves all bodies in a format that you choose in the file window. See [Which file to export](#export).
+
+1. Choose the format in the list of file types, or type the ending of the file name.
+
+STEP and IGES files cannot hold a mesh. SPARK3D leaves it out and names it. Round faces become triangles in STL, 3MF, OBJ, PLY and glTF files.
 
 #### Export STL {#exportStlButton exportStlAction file.export_stl icon=export-stl}
 
@@ -1210,9 +1319,9 @@ Opens the **Presentation** tab, which works with the current model.
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a `.spark3d` document, or a STEP, IGES or BREP file from another CAD program.
+Opens a `.spark3d` document, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
-An imported file opens as solid bodies without their history. Saving it creates a new `.spark3d` file and leaves the original alone.
+A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 
 #### Save {#saveButton saveAction file.save icon=save}
 
@@ -1222,12 +1331,32 @@ Saves the document. An open sketch is finished first.
 
 Saves the document under a new name or in another folder.
 
+### Files from other programs {#formats}
+
+| Format | Ending | Holds | Open and import | Export |
+| --- | --- | --- | --- | --- |
+| STEP | .step, .stp | Exact solids and surfaces | Yes | Yes |
+| IGES | .igs, .iges | Exact surfaces, joined into solids when they are closed | Yes | Yes |
+| BREP | .brep, .brp | Exact solids and surfaces of Open CASCADE | Yes | Yes |
+| STL | .stl | A mesh without units | Yes | Yes |
+| 3MF | .3mf | Meshes for 3D printing, with units | Yes | Yes |
+| OBJ | .obj | Meshes without units | Yes | Yes |
+| PLY | .ply | A mesh without units, often from a scanner | Yes | Yes |
+| glTF | .glb, .gltf | Meshes for the web and for presentations | Yes, unless compressed | .glb |
+
+Colors, textures and materials are not imported from mesh files.
+
+A mesh can be shown, measured as a whole, moved, scaled and exported. Drawings leave it out. Every other command needs a solid: use [Convert to Solid](#meshToSolidButton) first.
+
 ### Which file to export {#export}
 
 | You need | Where to click | File |
 | --- | --- | --- |
 | 3D printing | **File > Export STL** | STL |
+| 3D printing with units and separate bodies | **File > Export** | 3MF |
 | Another CAD program | **File > Export STEP** | STEP |
+| A CAD program that cannot read STEP | **File > Export** | IGES |
+| A web page or presentation | **File > Export** | glTF |
 | A printed drawing | **Drawing** tab, **Export PDF** | PDF |
 | A drawing for another CAD program | **Drawing** tab, **Export DXF** | DXF |
 | A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
@@ -1270,7 +1399,7 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 ### Draw a sketch {#tablet-draw}
 
 1. Tap **Sketch**, then a plane. To sketch on a face, tap the face first, then **Sketch** in its list.
-2. Choose a tool and draw with a finger or a pen. Once you use a pen, one finger moves the sketch instead of drawing.
+2. Choose a tool and draw with a finger or a pen. Once you use a pen, one finger turns the view instead of drawing. **Look at** turns it back to the sketch.
 3. Tap **Done** to finish, or **Cancel** to leave without keeping the changes.
 
 The tools work as in Desktop mode.
@@ -1466,6 +1595,8 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
 - Show work planes, axes and points in the 3D view.
+- Turn the facets of a mesh back into round faces, or close gaps in a mesh.
+- Import colors and textures, or read compressed glTF files.
 - Add more than one flange or hem to a sheet metal part.
 - Add center lines by hand, or put a shaded view on a drawing.
 - Run a simulation or show stress results. It can only export a mesh.

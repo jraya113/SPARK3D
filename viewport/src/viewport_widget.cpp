@@ -1,5 +1,6 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 
 #include <vtkAxesActor.h>
@@ -14,18 +15,20 @@
 #include <vtkScalarsToColors.h>
 #include <vtkSmartPointer.h>
 
+#include <QEasingCurve>
 #include <QMouseEvent>
 #include <QOpenGLContext>
 #include <QPoint>
 #include <QRubberBand>
 #include <QShowEvent>
 #include <QTimer>
+#include <QVariantAnimation>
 #include <QWheelEvent>
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <numbers>
+#include <utility>
 #include <vector>
 
 namespace spark3d::viewport {
@@ -56,6 +59,13 @@ struct ViewportWidget::Impl {
     double pickRadius = 2.0; // In widget pixels
     std::vector<CameraState> earlierViews;
 
+    QVariantAnimation* turn = nullptr; // Created with the first turn
+    bool turning = false;
+    CameraState turnFrom;
+    CameraState turnTo;     // In the projection that the turn is shown in
+    CameraState turnTarget; // In its own projection
+    std::function<void()> turnDone;
+
     void BuildScalarBar() {
         scalarBar = vtkSmartPointer<vtkScalarBarActor>::New();
         scalarBar->SetTitle("Simulation");
@@ -77,6 +87,9 @@ ViewportWidget::ViewportWidget(QWidget* parent)
     impl_->renderer->SetBackground(0.93, 0.95, 0.98);
     impl_->renderer->SetBackground2(0.68, 0.76, 0.86);
     impl_->renderer->AutomaticLightCreationOn();
+#if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
+    UseDirectBlending(impl_->renderer);
+#endif
     impl_->renderWindow->AddRenderer(impl_->renderer);
 
     if (impl_->renderWindow->GetInteractor()) {
@@ -188,6 +201,11 @@ void ViewportWidget::ClearPreview() {
     emit PreviewCleared();
 }
 
+void ViewportWidget::SetOpenSketch(const std::string& id) {
+    impl_->scene->SetOpenSketch(id);
+    RefreshView();
+}
+
 void ViewportWidget::SetSection(const std::optional<kernel::Plane3>& plane) {
     impl_->scene->SetSection(plane);
     RefreshView();
@@ -260,12 +278,18 @@ bool ViewportWidget::HasFramedCamera() const noexcept {
 }
 
 void ViewportWidget::RestoreCameraState(const CameraState& state) {
+    StopTurn();
+    ShowCamera(state);
+}
+
+void ViewportWidget::ShowCamera(const CameraState& state) {
     impl_->scene->SetCamera(state);
     RefreshView();
     emit CameraChanged(state);
 }
 
 void ViewportWidget::SetStandardView(StandardView view) {
+    FinishTurn();
     RememberView();
     impl_->scene->SetStandardView(view);
     RefreshView();
@@ -273,6 +297,7 @@ void ViewportWidget::SetStandardView(StandardView view) {
 }
 
 void ViewportWidget::FitAll() {
+    FinishTurn();
     RememberView();
     impl_->scene->FitAll();
     RefreshView();
@@ -280,12 +305,14 @@ void ViewportWidget::FitAll() {
 }
 
 void ViewportWidget::OrbitBy(double deltaAzimuthDeg, double deltaElevationDeg) {
+    StopTurn();
     impl_->scene->OrbitBy(deltaAzimuthDeg, deltaElevationDeg);
     RefreshView();
     emit CameraChanged(CaptureCameraState());
 }
 
 void ViewportWidget::RollBy(double deltaRollDeg) {
+    StopTurn();
     vtkCamera* cam = impl_->renderer->GetActiveCamera();
     if (!cam) {
         return;
@@ -298,6 +325,7 @@ void ViewportWidget::RollBy(double deltaRollDeg) {
 }
 
 void ViewportWidget::PanBy(double deltaX, double deltaY) {
+    StopTurn();
     vtkCamera* cam = impl_->renderer->GetActiveCamera();
     if (!cam) {
         return;
@@ -333,6 +361,7 @@ void ViewportWidget::PanBy(double deltaX, double deltaY) {
 }
 
 void ViewportWidget::ZoomBy(double factor) {
+    StopTurn();
     if (factor <= 0.01) {
         return;
     }
@@ -347,6 +376,7 @@ void ViewportWidget::ZoomBy(double factor) {
 }
 
 void ViewportWidget::ZoomAt(double x, double y, double factor) {
+    StopTurn();
     const double dpr = devicePixelRatioF();
     impl_->scene->ZoomAt(x * dpr, (height() - y) * dpr, factor);
     RefreshView();
@@ -354,6 +384,7 @@ void ViewportWidget::ZoomAt(double x, double y, double factor) {
 }
 
 void ViewportWidget::PanByPixels(double dx, double dy) {
+    StopTurn();
     const double dpr = devicePixelRatioF();
     impl_->scene->PanByPixels(dx * dpr, -dy * dpr);
     RefreshView();
@@ -527,11 +558,72 @@ void ViewportWidget::SetReverseZoom(bool on) {
     impl_->reverseZoom = on;
 }
 
-void ViewportWidget::LookAt(const kernel::Vec3& center, const kernel::Vec3& normal) {
+void ViewportWidget::TurnTo(const CameraState& target, bool animate, std::function<void()> done) {
+    FinishTurn();
     RememberView();
-    impl_->scene->LookAt(center, normal);
-    RefreshView();
-    emit CameraChanged(CaptureCameraState());
+    const CameraState now = CaptureCameraState();
+    if (!animate || now == target) {
+        RestoreCameraState(target);
+        if (done) {
+            done();
+        }
+        return;
+    }
+    // Two projections cannot be mixed, so such a turn is in perspective until it arrives.
+    const bool perspective = !now.parallelProjection || !target.parallelProjection;
+    impl_->turnFrom = WithPerspective(now, perspective);
+    impl_->turnTo = WithPerspective(target, perspective);
+    impl_->turnTarget = target;
+    impl_->turnDone = std::move(done);
+    if (!impl_->turn) {
+        impl_->turn = new QVariantAnimation(this);
+        impl_->turn->setStartValue(0.0);
+        impl_->turn->setEndValue(1.0);
+        impl_->turn->setDuration(350);
+        impl_->turn->setEasingCurve(QEasingCurve::InOutCubic);
+        connect(impl_->turn, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+            if (impl_->turning) {
+                ShowCamera(CameraBetween(impl_->turnFrom, impl_->turnTo, value.toDouble()));
+            }
+        });
+        connect(impl_->turn, &QVariantAnimation::finished, this, &ViewportWidget::FinishTurn);
+    }
+    impl_->turning = true;
+    impl_->turn->start();
+}
+
+bool ViewportWidget::IsTurning() const noexcept {
+    return impl_->turning;
+}
+
+void ViewportWidget::StopTurn() {
+    if (impl_->turning) {
+        EndTurn();
+    }
+}
+
+void ViewportWidget::FinishTurn() {
+    if (!impl_->turning) {
+        return;
+    }
+    const auto done = std::exchange(impl_->turnDone, {});
+    EndTurn();
+    ShowCamera(impl_->turnTarget);
+    if (done) {
+        done();
+    }
+}
+
+void ViewportWidget::EndTurn() {
+    impl_->turning = false;
+    impl_->turn->stop();
+    if (const auto done = std::exchange(impl_->turnDone, {})) {
+        done();
+    }
+}
+
+CameraState ViewportWidget::FittedCamera(const CameraState& state) const {
+    return impl_->scene->FittedCamera(state);
 }
 
 void ViewportWidget::RememberView() {
@@ -547,36 +639,12 @@ void ViewportWidget::RememberView() {
 }
 
 void ViewportWidget::PreviousView() {
+    FinishTurn();
     if (!impl_->earlierViews.empty()) {
         const CameraState state = impl_->earlierViews.back();
         impl_->earlierViews.pop_back();
         RestoreCameraState(state);
     }
-}
-
-void ViewportWidget::SetPerspective(bool on) {
-    CameraState state = CaptureCameraState();
-    if (state.parallelProjection != on) {
-        return;
-    }
-    // Keep the model at the same size on the screen.
-    const double half = std::tan(state.viewAngle * std::numbers::pi / 360.0);
-    std::array<double, 3> offset{};
-    double distance = 0.0;
-    for (std::size_t i = 0; i < 3; ++i) {
-        offset[i] = state.position[i] - state.focalPoint[i];
-        distance += offset[i] * offset[i];
-    }
-    distance = std::sqrt(distance);
-    if (on && distance > 0.0) {
-        for (std::size_t i = 0; i < 3; ++i) {
-            state.position[i] = state.focalPoint[i] + offset[i] * state.parallelScale / (half * distance);
-        }
-    } else {
-        state.parallelScale = distance * half;
-    }
-    state.parallelProjection = !on;
-    RestoreCameraState(state);
 }
 
 void ViewportWidget::SetBackground(const QColor& top, const QColor& bottom) {
@@ -613,6 +681,7 @@ void ViewportWidget::PickUnderPointer(const QPointF& at, bool add) {
 }
 
 void ViewportWidget::mousePressEvent(QMouseEvent* event) {
+    StopTurn();
     if (impl_->mouseStyle == MouseStyle::Orbit) {
         if (event->button() == Qt::LeftButton) {
             impl_->pressPos = event->pos();
@@ -729,6 +798,7 @@ void ViewportWidget::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 void ViewportWidget::wheelEvent(QWheelEvent* event) {
+    StopTurn();
     if (impl_->mouseStyle == MouseStyle::Orbit) {
         QVTKOpenGLNativeWidget::wheelEvent(event);
         return;

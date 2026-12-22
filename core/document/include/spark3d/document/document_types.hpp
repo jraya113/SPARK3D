@@ -79,7 +79,12 @@ enum class FeatureType {
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
 /// new entries and never reorder them.
-enum class StandardPlane { YZ, XZ, XY };
+enum class StandardPlane {
+    YZ,
+    XZ,
+    XY,
+    Free, // Sketches only: FeatureNode::plane says where it lies
+};
 enum class StandardAxis { X, Y, Z };
 using ConstraintKind = assembly::ConstraintKind; // Of a Constraint. The next two are for bodies of one document
 enum class MateKind { Mate, Flush, Angle };
@@ -213,6 +218,8 @@ struct CommandResult {
     /// Features that worked before this command and cannot be rebuilt after it. When the command
     /// succeeded they stay in the history, marked with their error.
     std::vector<std::string> failedFeatureIds;
+    /// What the rules of the document say about this command.
+    std::vector<std::string> notes;
 
     [[nodiscard]] explicit operator bool() const noexcept { return ok; }
 

@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/meshing/meshing_types.hpp"
+#include "spark3d/meshing/volume_mesh.hpp"
 
 #include <filesystem>
 
@@ -16,6 +17,13 @@ class GmshMesher {
 public:
     /// Checks whether the linked Gmsh build supports native OCC pointer import.
     [[nodiscard]] static bool IsAvailable();
+
+    /// Fills a solid with quadratic tetrahedra for a stress or heat analysis. Curved faces keep
+    /// their curve when Gmsh can read the shape itself, which needs a Gmsh with Open CASCADE.
+    /// Gmsh can only make one mesh at a time, so a second call waits for the first.
+    [[nodiscard]] static kernel::Result<VolumeMesh> MeshSolid(
+        const kernel::Shape& shape,
+        const VolumeMeshOptions& options = {});
 
     [[nodiscard]] static kernel::Result<MeshStats> MeshShapeToFile(
         const kernel::Shape& shape,

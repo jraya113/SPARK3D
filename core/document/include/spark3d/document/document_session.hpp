@@ -37,6 +37,9 @@ public:
         std::string_view bodyId, const kernel::Vec3& grabbed) const override;
     [[nodiscard]] AssemblyState GetAssemblyState() const override;
     CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) override;
+    CommandResult ReplaceFeature(
+        std::string_view featureId, const std::vector<FeatureNode>& replacement) override;
+    [[nodiscard]] int NextFeatureNumber() const override;
     CommandResult SetSuppressed(std::string_view featureId, bool suppressed) override;
     CommandResult MoveFeature(std::string_view featureId, std::string_view beforeFeatureId) override;
     CommandResult MoveEndOfPart(std::string_view beforeFeatureId) override;
@@ -86,6 +89,12 @@ public:
 
     // --- ExprTk fx Global Parameter Table & feature equation binding ---
     CommandResult SetGlobalParameter(std::string_view name, std::string_view expression) override;
+    [[nodiscard]] ConfigurationTable Configurations() const override;
+    CommandResult SetConfigurations(ConfigurationTable table) override;
+    CommandResult ActivateConfiguration(std::string_view name) override;
+    [[nodiscard]] std::vector<DesignRule> Rules() const override;
+    CommandResult SetRules(std::vector<DesignRule> rules) override;
+    [[nodiscard]] std::unique_ptr<ICommandSession> Copy() const override;
     CommandResult SetGlobalParameters(const std::vector<ParameterInput>& parameters) override;
     CommandResult RemoveGlobalParameter(std::string_view name) override;
     CommandResult RenameGlobalParameter(std::string_view name, std::string_view newName) override;

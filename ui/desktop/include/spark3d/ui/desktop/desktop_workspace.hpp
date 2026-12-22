@@ -6,6 +6,7 @@
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
+#include "spark3d/ui/desktop/view_settings.hpp"
 #include "spark3d/ui/shell/workspace_host.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
@@ -63,7 +64,7 @@ class FeatureForm;
 /// - Quick access row and tabbed Ribbon toolbar, whose panels fold when space is short
 /// - Left-side Model Browser tree with the feature history
 /// - Command panels, a navigation bar and a mini toolbar over the 3D view
-/// - Top-right ViewCube navigation widget
+/// - A view cube that turns the model
 class DesktopWorkspace : public QMainWindow, public shell::WorkspaceHost {
     Q_OBJECT
 
@@ -91,6 +92,8 @@ public:
     void Select(const viewport::SelectionInfo& item, bool add = false);
     /// Command panels open over `host`, at its right edge. Null puts them back over the 3D view.
     void SetPanelHost(QWidget* host);
+    /// Shows the home view of the document.
+    void GoHome(bool animate);
     /// Switches between the light and the dark interface.
     void ApplyTheme(bool dark);
 
@@ -146,7 +149,7 @@ private:
     void BuildSimulateTab();
     void BuildPresentationTab();
     void BuildStatusBarAndDocumentTabs();
-    /// Shows the sketch in place of the 3D view and switches the modeling commands off.
+    /// Shows the sketch over the 3D view and switches the modeling commands off.
     void EnterSketchMode();
     void ExitSketchMode();
     void OnSelectionChanged(const viewport::SelectionInfo& selection);
@@ -182,6 +185,39 @@ private:
     void ShowMiniToolbar();
     void ShowMarkingMenu(const QPoint& at);
     void UpdateNavigationButtons(viewport::NavigationTool tool);
+
+    // View cube, projection and turning the view
+    struct ViewCenter {
+        kernel::Vec3 at{};
+        double radius = 0.0;
+    };
+    void BuildViewCube();
+    /// Shows the cube when it is switched on and there is a model to turn.
+    void ShowViewCube();
+    void ChangeViewOptions(const ViewOptions& options);
+    void ChangeDocumentView(const DocumentView& view);
+    void UpdateViewButtons();
+    void SetProjection(Projection projection);
+    /// This camera, with or without perspective as the user has chosen.
+    [[nodiscard]] viewport::CameraState InProjection(const viewport::CameraState& camera) const;
+    void OnCameraChanged(const viewport::CameraState& camera);
+    [[nodiscard]] std::optional<ViewCenter> CenterOfSelection() const;
+    /// What the view turns around: the locked place, the selection or the middle of the view.
+    [[nodiscard]] kernel::Vec3 TurnCenter(const viewport::CameraState& camera) const;
+    /// Turns the view to the side of the model that `direction` points to.
+    void LookFrom(const kernel::Vec3& direction);
+    void LookFromZone(const viewport::CubeZone& zone) { LookFrom(viewport::DirectionOf(zone, documentView_.frame)); }
+    /// Looks squarely at a flat face from outside, without changing the zoom.
+    void LookStraightAt(const kernel::Vec3& center, const kernel::Vec3& normal);
+    /// Turns the picture by a quarter.
+    void RollView(bool clockwise);
+    /// Goes to the closest side, edge or corner of the cube, if it is close enough.
+    void SnapView();
+    /// Makes the current view the home view. `fits` always shows the whole model from this side.
+    void SetHome(bool fits);
+    void SetCubeFrame(const viewport::CubeFrame& frame, const QString& message);
+    void ShowViewCubeMenu(const QPoint& at);
+    void OnViewCubeOptions();
     /// True when the key was used, for example F2 to pan while it is held.
     bool HandleViewKey(const QKeyEvent* event, bool pressed);
     /// Runs a "view." command. False when there is no such command.
@@ -229,6 +265,7 @@ private:
     std::optional<std::string> TargetBody(const QString& request);
     /// False, with a message, while the document has no body.
     bool RequireBodies();
+    bool RequireBodiesToDraw();
     /// Shows whether a file was written. Unlike Report, it does not count as a document change.
     void ReportFile(const kernel::Result<bool>& result, const QString& success);
     /// Runs the assembly sequencer on a worker thread. Empty when the user cancels.
@@ -305,7 +342,19 @@ private:
     /// Clears the document after ConfirmDiscard. `name` holds %1 for the running number.
     bool StartNewDocument(const QString& name);
     void UpdateDocumentTitle();
-    [[nodiscard]] kernel::Result<document::DocumentState> ImportFile(const QString& file) const;
+    /// The parts of a file from another program, ready to be added to a document.
+    struct ImportedParts {
+        std::vector<document::FeatureNode> features; // None when the user canceled
+        QString note; // Something the user should know, or nothing
+    };
+    /// Reads such a file. Asks what to do with a mesh.
+    [[nodiscard]] kernel::Result<ImportedParts> ImportFile(const QString& file);
+    /// Adds the parts of a file to this document.
+    void OnImport();
+    void OnMeshToSolid();
+    void OnExportModel();
+    /// Asks for a file and writes all bodies to it. `ending` allows only that format.
+    void ExportBodies(const QString& title, const QString& ending = {});
     [[nodiscard]] QString BodiesWithAnotherSize(const document::DocumentState& saved) const;
     void OnExportStl();
     void OnExportStep();
@@ -326,6 +375,11 @@ private:
     void OnShowShortcuts();
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
+    /// The table with one row for each version of the part.
+    void OnShowConfigurations();
+    void ActivateConfiguration(const QString& name);
+    /// The rules that keep parameters and features in line with each other.
+    void OnShowRules();
     /// Asks for a spreadsheet that sets the parameters from now on.
     void OnLinkSheet();
     void OnUnlinkSheet();
@@ -360,6 +414,10 @@ private:
     void OnSketchEscape();
     void ShowSketchCanvas(bool show);
     void PlaceSketchCanvas();
+    /// Turns the view so that the open sketch is seen head-on.
+    void FaceSketch();
+    /// Turns back to the view from before the sketch, unless the person has turned it since.
+    void LeaveSketchView();
     void SketchUndo(bool redo);
     void FitSketch();
     [[nodiscard]] bool SketchHasChanges() const;
@@ -462,6 +520,11 @@ private:
     QWidget* viewportHost_ = nullptr;
     QVBoxLayout* viewportLayout_ = nullptr;
     ViewCubeWidget* viewCube_ = nullptr;
+    ViewOptions viewOptions_;
+    DocumentView documentView_;
+    DocumentView savedDocumentView_;
+    std::optional<ViewCenter> viewLock_;
+    kernel::Vec3 dragCenter_{}; // What a drag of the cube turns the view around
     QWidget* navBar_ = nullptr;
     std::vector<std::pair<viewport::NavigationTool, QToolButton*>> navButtons_;
     QFrame* miniToolbar_ = nullptr;
@@ -474,6 +537,7 @@ private:
     SketchCanvas* sketchCanvas_ = nullptr; // Created with the first sketch
     bool inSketch_ = false;
     bool byTouch_ = false; // The tablet shows the sketch and the drawing sheet
+    std::optional<viewport::CameraState> viewBeforeSketch_;
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;

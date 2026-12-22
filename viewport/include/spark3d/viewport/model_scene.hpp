@@ -53,6 +53,11 @@ struct BodyShift {
     kernel::Plane3 motion{}; // Where the origin and the axes of the model go
 };
 
+/// Blends see-through surfaces directly into the picture. VTK's default collects them in textures
+/// first, which needs more than OpenGL ES 3.0 offers: on an iPad, the first selected face turned
+/// the whole view black. Overlapping see-through surfaces are not sorted.
+void UseDirectBlending(vtkRenderer* renderer);
+
 /// What a call to ModelScene::Sync did.
 struct SceneSyncResult {
     int rebuilt = 0;   // New bodies and bodies whose shape changed
@@ -78,6 +83,8 @@ public:
 
     /// Draws these sketches in place of the earlier ones. They cannot be picked.
     void SetSketches(const std::vector<SketchGeometry>& sketches);
+    /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
+    void SetOpenSketch(const std::string& id);
 
     /// Draws the result of a command that is not carried out yet. The bodies that it changes or
     /// removes turn into ghosts, which can still be picked, while the new shapes cannot.
@@ -157,8 +164,8 @@ public:
     void ZoomAt(double x, double y, double factor);
     /// Fills the view with a rectangle given in framebuffer pixels from the bottom left.
     void ZoomToWindow(double x0, double y0, double x1, double y1);
-    /// Looks straight at a flat face from outside, without changing the zoom.
-    void LookAt(const kernel::Vec3& center, const kernel::Vec3& normal);
+    /// This camera, moved so that everything fits in the view. The scene keeps its own.
+    [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
     /// True once the camera was aimed at bodies.
     [[nodiscard]] bool HasCamera() const noexcept;
 

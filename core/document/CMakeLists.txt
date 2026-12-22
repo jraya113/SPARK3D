@@ -15,6 +15,8 @@ add_library(spark3d_document STATIC
     src/bill_of_materials.cpp
     src/component.cpp
     src/document_file.cpp
+    src/configuration_table.cpp
+    src/design_rules.cpp
     src/document_session.cpp
     src/feature_operations.cpp
     src/feature_params.cpp
