@@ -157,7 +157,7 @@ public:
     [[nodiscard]] const StudyBook& Get() const noexcept { return book_; }
     /// One undo step. Nothing happens when `next` is the same.
     void Set(StudyBook next);
-    /// Shows another study. This is no undo step.
+    /// Shows another study, if there is one with this ID. This is no undo step.
     void Activate(int studyId);
     void Reset(StudyBook book = {});
     [[nodiscard]] bool CanUndo() const noexcept { return !undo_.empty(); }

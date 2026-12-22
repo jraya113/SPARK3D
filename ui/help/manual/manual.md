@@ -861,15 +861,165 @@ Saves the flat pattern at full size as a DXF file for a cutting machine.
 
 ## Simulate tab {#simulate}
 
-#### Mesh {#meshButton icon=mesh}
+This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. The calculation runs on your own computer with CalculiX.
 
-Divides a body into small elements and saves them for a simulation program.
+To check a part:
 
-Set the element size, then choose an INP file for CalculiX or an MSH file for OpenFOAM. SPARK3D cannot run the simulation yet.
+1. Click **New Study**, choose the body and what you want to know.
+2. Check the material with **Study Material**.
+3. Click **Fixed** and pick the faces that hold the part.
+4. Click **Force** or another load and pick the faces it acts on.
+5. Click **Simulate**. The colors show the result, with red for the highest stress.
 
-#### Stress Field {#stressFieldButton icon=stress}
+While the tab is open, green marks show the supports, orange marks the loads, and red and blue marks the heat. The studies are also in the model browser: double-click a load to change it, right-click it for more, and press **Delete** to remove it. Undo and Redo work on the studies while the tab is open.
 
-Will show the stresses from a simulation in color. It is not available yet, because SPARK3D cannot load results.
+Studies are saved in the document. Results are not, so click **Simulate** again after you open it. When the model or the study changes, the old results are marked as out of date.
+
+A simulation is only as good as its loads and supports. Check important parts with a second method or a test. The calculation assumes that the part bends only a little and does not yield, so stresses above the yield strength are not exact.
+
+#### New Study {#newStudyButton icon=new-study}
+
+Starts a study of one body. Choose what to find out:
+
+- **Stress**: How the body bends under steady loads, and where the stress is highest.
+- **Vibration**: The frequencies at which the body shakes by itself. Loads are not needed.
+- **Buckling**: How much larger the loads can get before a slender body gives way. A factor below 1 means that it buckles under the loads you entered.
+- **Heat**: The temperatures after they have settled.
+- **Heat and stress**: The temperatures, and the stress that they cause together with the loads.
+
+The list beside the button switches between the studies of the document.
+
+#### Edit Study {#editStudyButton icon=study-settings}
+
+Changes the name, the kind or the body of the study. After you choose another body, pick the faces of the loads and supports again.
+
+#### Copy Study {#copyStudyButton icon=copy-study}
+
+Makes a second study with the same material, loads and supports, for example to compare two loads.
+
+#### Delete Study {#deleteStudyButton icon=delete-study}
+
+Removes the study from the document. Undo brings it back.
+
+#### Study Material {#studyMaterialButton icon=study-material}
+
+Sets how stiff, strong and heavy the body is, and how it carries heat.
+
+Choose a material from the list, or **My own values** to type the numbers from a data sheet.
+
+The list has typical values. The real strength depends on the exact alloy and its treatment.
+
+#### Fixed {#fixedSupportButton icon=support-fixed}
+
+Holds faces so that they cannot move at all, as a weld or a firm clamp does.
+
+#### Frictionless {#frictionlessSupportButton icon=support-frictionless}
+
+Lets faces slide, but not lift off or sink in, as on a smooth table. It also works for the cut face of a symmetric part.
+
+#### Pin {#pinSupportButton icon=support-pin}
+
+Holds a round face as a pin or a bearing does. Choose whether it holds the face across the axis, along the axis, and against turning.
+
+#### Displacement {#displacementSupportButton icon=support-displacement}
+
+Moves faces by a distance along X, Y or Z. Directions that are not ticked stay free. A distance of 0 holds the faces in that direction.
+
+#### Force {#forceLoadButton icon=load-force}
+
+Pushes or pulls on faces. The size is the total of all the faces, in newtons. The weight of 1 kg is about 9.81 N.
+
+Choose the direction: against the face, along an axis, or your own. A negative size turns the force around.
+
+#### Pressure {#pressureLoadButton icon=load-pressure}
+
+Presses against faces, as a gas or a liquid does. 1 MPa is 10 bar. A negative size pulls.
+
+#### Bearing Load {#bearingLoadButton icon=load-bearing}
+
+Pushes on the wall of a hole or on a shaft, as the other part does: strongest in the middle, and only on the side that is pressed.
+
+#### Moment {#momentLoadButton icon=load-moment}
+
+Twists faces around an axis, in newton meters. For round faces, the axis is the one of the face.
+
+#### Gravity {#gravityLoadButton icon=load-gravity}
+
+Adds the weight of the body itself. The size is the acceleration, so 9.81 m/s² is the earth, and larger numbers stand for shocks.
+
+#### Spin {#spinLoadButton icon=load-spin}
+
+Turns the whole body around the axis of a round face. The speed pulls the material outward.
+
+#### Warming {#warmingLoadButton icon=load-warming}
+
+Warms the whole body evenly, so that it grows. A negative number cools it. Where supports stop the growth, stress builds up.
+
+#### Temperature {#temperatureLoadButton icon=heat-temperature}
+
+Keeps faces at a temperature. For heat studies.
+
+#### Heat Flow {#heatFlowLoadButton icon=heat-flow}
+
+Sends heat into faces, in watts for all the faces together. A negative number takes heat out.
+
+#### Convection {#convectionLoadButton icon=heat-convection}
+
+Cools or warms faces with the air or liquid around them.
+
+Type its temperature and how well it carries heat away: about 5 to 25 W/(m²K) for still air, and up to 200 for a fan.
+
+#### Heat Source {#heatSourceLoadButton icon=heat-source}
+
+Makes heat evenly inside the whole body, as electric current does. The size is the total in watts.
+
+#### Mesh Settings {#meshSettingsButton icon=mesh-settings}
+
+Sets the size of the small elements that the body is divided into.
+
+SPARK3D chooses one that fits the body. Smaller elements give more exact results and take longer.
+
+To see whether the elements are small enough, halve their size and simulate again. When the result hardly changes, they are.
+
+#### Local Size {#localSizeButton icon=mesh-local}
+
+Uses smaller elements on some faces, for example on a fillet where the stress is highest.
+
+#### Simulate {#solveButton icon=simulate}
+
+Calculates the study. It takes from seconds to minutes, and **Cancel** stops it.
+
+If something is missing, such as a support that stops the body from sliding away, a message says what.
+
+#### Show Results {#showResultsButton icon=results-show}
+
+Switches between the results and the model with its loads.
+
+The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
+
+#### Animate {#animateButton icon=results-animate}
+
+Moves the body back and forth, to show how it bends or vibrates.
+
+#### Min and Max {#extremesButton icon=results-extremes}
+
+Marks the places with the lowest and the highest value.
+
+At a sharp inner corner or at the edge of a fixed face, the stress keeps rising as the elements get smaller. That is a limit of the method. Add the fillet that the real part has.
+
+#### Mesh Lines {#meshLinesButton icon=results-mesh}
+
+Draws the edges of the elements on the result.
+
+#### Report {#reportButton icon=study-report}
+
+Saves the study with its material, loads, supports, results and pictures, as a web page or a PDF file.
+
+#### Export Mesh {#meshButton icon=mesh}
+
+Divides a body into small elements and saves them for another simulation program.
+
+Set the element size, then choose an INP file for CalculiX or an MSH file for OpenFOAM.
 
 ## Drawing tab {#drawings}
 
@@ -1139,7 +1289,7 @@ Saves the document under a new name or in another folder.
 | A drawing for another CAD program | **Drawing** tab, **Export DXF** | DXF |
 | A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
 | Assembly instructions | **Presentation** tab, **Export HTML** or **Export PDF** | HTML or PDF |
-| A mesh for simulation | **Simulate** tab, **Mesh** | INP for CalculiX, MSH for OpenFOAM |
+| A mesh for simulation | **Simulate** tab, **Export Mesh** | INP for CalculiX, MSH for OpenFOAM |
 
 Exports contain every body in the document, except a flat pattern or a mesh, which is made from one body.
 
@@ -1375,5 +1525,5 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Place your own files as parts in an assembly.
 - Add more than one flange or hem to a sheet metal part.
 - Add center lines by hand, or put a shaded view on a drawing.
-- Run a simulation or show stress results. It can only export a mesh.
+- Simulate how air or water flows, several bodies that touch each other, or large bending. The tablet cannot simulate yet.
 - Undo a change after you open or start another document.

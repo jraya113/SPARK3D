@@ -87,6 +87,21 @@ TEST(StudyBookTest, UndoAndRedo) {
     EXPECT_FALSE(editor.CanRedo());
 }
 
+TEST(StudyBookTest, ShowingAnotherStudyIsNoUndoStep) {
+    StudyEditor editor;
+    auto book = ExampleBook();
+    Study second = book.studies[0];
+    second.id = 20;
+    book.studies.push_back(second);
+    editor.Set(book);
+    editor.Activate(20);
+    EXPECT_EQ(editor.Get().active, 20);
+    editor.Activate(99); // There is no such study.
+    EXPECT_EQ(editor.Get().active, 20);
+    ASSERT_TRUE(editor.Undo());
+    EXPECT_FALSE(editor.CanUndo());
+}
+
 TEST(StudyBookTest, SaysWhatIsMissing) {
     Study s;
     EXPECT_FALSE(MissingInput(s).empty());

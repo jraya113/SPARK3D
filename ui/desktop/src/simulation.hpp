@@ -48,7 +48,6 @@ public:
     // --- The view ---
     /// Loads, supports and results are only shown while the tab is open.
     void ShowTab(bool open);
-    [[nodiscard]] bool TabIsOpen() const { return open_; }
     void Undo(bool redo);
     /// Adds the studies to the model browser.
     void AddToBrowser(QTreeWidgetItem* root,

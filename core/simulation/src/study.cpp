@@ -468,7 +468,9 @@ void StudyEditor::Set(StudyBook next) {
 }
 
 void StudyEditor::Activate(int studyId) {
-    book_.active = studyId;
+    if (std::any_of(book_.studies.begin(), book_.studies.end(), [&](const Study& s) { return s.id == studyId; })) {
+        book_.active = studyId;
+    }
 }
 
 void StudyEditor::Reset(StudyBook book) {

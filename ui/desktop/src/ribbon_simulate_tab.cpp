@@ -64,7 +64,7 @@ void DesktopWorkspace::MarkSimulationSaved() {
 }
 
 bool DesktopWorkspace::UndoSimulation(bool redo) {
-    if (!simulation_->TabIsOpen()) {
+    if (ribbon_->currentIndex() != simulateTabIndex_) {
         return false;
     }
     simulation_->Undo(redo);

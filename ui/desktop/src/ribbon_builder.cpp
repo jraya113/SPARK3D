@@ -35,7 +35,9 @@ void Connect(QToolButton* button, QWidget* context, const RibbonItem& item) {
         if (QWidget* window = button->window(); window->windowType() == Qt::Popup) {
             window->close();
         }
-        ParameterDialog::RunCommand(context, run);
+        if (run) { // A button that only switches something has none.
+            ParameterDialog::RunCommand(context, run);
+        }
     });
 }
 
