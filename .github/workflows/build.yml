@@ -40,12 +40,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/setup_tools.ps1 -Tools calculix
 
+      # Qt Quick Controls has file names so long that vcpkg's default build folder takes them
+      # past the 260-character limit of Windows paths, so packages are built in D:/b.
       - name: Build dependencies
         shell: bash
         run: |
           cmake --preset windows-msvc-release \
             -DVCPKG_TARGET_TRIPLET="$TRIPLET" -DVCPKG_HOST_TRIPLET="$TRIPLET" \
-            -DVCPKG_INSTALL_OPTIONS=--clean-after-build
+            "-DVCPKG_INSTALL_OPTIONS=--clean-after-build;--x-buildtrees-root=D:/b"
           cmake --build "$BUILD_DIR" --target spark3d_ext_libslvs
 
       - name: Check for new packages
