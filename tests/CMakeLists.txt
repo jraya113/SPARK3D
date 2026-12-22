@@ -180,6 +180,21 @@ if(TARGET spark3d::ui_desktop)
     gtest_discover_tests(spark3d_desktop_workspace_tests)
 endif()
 
+if(TARGET spark3d::ui_tablet)
+    add_executable(spark3d_tablet_workspace_tests
+        tablet_workspace_tests.cpp
+    )
+    target_link_libraries(spark3d_tablet_workspace_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_tablet
+            spark3d::document
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_tablet_workspace_tests)
+endif()
+
 # The solver worker is Python, so its tests use the standard library's unittest.
 # They need the packages pinned in services/cloud/requirements.txt.
 find_package(Python3 COMPONENTS Interpreter QUIET)

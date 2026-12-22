@@ -10,7 +10,7 @@
 class vtkVonMisesStressFilter : public vtkPassInputTypeAlgorithm {
 public:
     static vtkVonMisesStressFilter* New();
-    vtkTypeMacro(vtkVonMisesStressFilter, vtkPassInputTypeAlgorithm);
+    vtkTypeMacro(vtkVonMisesStressFilter, vtkPassInputTypeAlgorithm)
 
     void SetStressArrayName(const std::string& name) { stressArrayName_ = name; Modified(); }
     [[nodiscard]] const std::string& GetStressArrayName() const noexcept { return stressArrayName_; }
