@@ -1682,6 +1682,16 @@ CommandResult DocumentSession::SetGlobalParameter(
     });
 }
 
+CommandResult DocumentSession::SetGlobalParameters(const std::vector<ParameterInput>& parameters) {
+    return ExecuteTransaction("SetGlobalParameters", [&]() -> CommandResult {
+        std::string error;
+        if (!impl_->globalParams.SetExpressions(parameters, &error)) {
+            return CommandResult::Failure("SetGlobalParameters", error);
+        }
+        return impl_->ParametersChanged();
+    });
+}
+
 CommandResult DocumentSession::RemoveGlobalParameter(std::string_view name) {
     return ExecuteTransaction("RemoveGlobalParameter:" + std::string(name), [&]() -> CommandResult {
         std::string error;

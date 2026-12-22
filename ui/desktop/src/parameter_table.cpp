@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -40,6 +41,23 @@ void DesktopWorkspace::OnShowParameterTable() {
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     layout->addWidget(table);
 
+    auto* sheet = new QHBoxLayout;
+    auto* sheetName = new QLabel(&dialog);
+    sheetName->setObjectName(QStringLiteral("sheetName"));
+    sheet->addWidget(sheetName, 1);
+    const auto addSheetButton = [&](const char* name, const QString& text) {
+        auto* button = new QPushButton(text, &dialog);
+        button->setObjectName(QString::fromLatin1(name));
+        button->setAutoDefault(false);
+        sheet->addWidget(button);
+        return button;
+    };
+    auto* link = addSheetButton("linkSheet", tr("Link Spreadsheet..."));
+    auto* update = addSheetButton("updateSheet", tr("Update"));
+    auto* unlink = addSheetButton("unlinkSheet", tr("Unlink"));
+    auto* save = addSheetButton("saveSheet", tr("Save as Spreadsheet..."));
+    layout->addLayout(sheet);
+
     auto* problem = new QLabel(&dialog);
     problem->setObjectName(QStringLiteral("parameterProblem"));
     problem->setProperty("missing", true);
@@ -64,7 +82,13 @@ void DesktopWorkspace::OnShowParameterTable() {
 
     const auto fill = [&]() {
         const QSignalBlocker quiet(table);
+        const bool isLinked = !sheetPath_.isEmpty();
+        sheetName->setText(isLinked ? tr("From %1").arg(QFileInfo(sheetPath_).fileName()) : tr("No spreadsheet is linked."));
+        update->setVisible(isLinked);
+        unlink->setVisible(isLinked);
+        link->setVisible(!isLinked);
         const auto parameters = session_.ListGlobalParameters();
+        save->setEnabled(!parameters.empty());
         table->setRowCount(static_cast<int>(parameters.size()));
         for (int row = 0; row < table->rowCount(); ++row) {
             const auto& p = parameters[static_cast<std::size_t>(row)];
@@ -72,8 +96,15 @@ void DesktopWorkspace::OnShowParameterTable() {
             name->setData(Qt::UserRole, name->text());
             auto* value = new QTableWidgetItem(QString::number(p.value, 'g', 8));
             value->setFlags(value->flags() & ~Qt::ItemIsEditable);
+            auto* formula = new QTableWidgetItem(QString::fromStdString(p.expression));
+            if (sheetNames_.contains(name->text().toLower().toStdString())) {
+                for (auto* item : {name, formula}) {
+                    item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+                    item->setToolTip(tr("Change it in the spreadsheet"));
+                }
+            }
             table->setItem(row, kName, name);
-            table->setItem(row, kFormula, new QTableWidgetItem(QString::fromStdString(p.expression)));
+            table->setItem(row, kFormula, formula);
             table->setItem(row, kValue, value);
         }
     };
@@ -84,6 +115,20 @@ void DesktopWorkspace::OnShowParameterTable() {
         }
         fill(); // Also takes back what was refused
     };
+
+    // These say what they did, or what is wrong, in the status bar behind this window as well.
+    const auto useSheet = [&](auto run) {
+        problem->clear();
+        const auto shown = connect(this, &DesktopWorkspace::StatusMessage, &dialog, [&](const QString& text) { problem->setText(text); });
+        run();
+        disconnect(shown);
+        fill();
+    };
+    connect(link, &QPushButton::clicked, &dialog, [&]() { useSheet([this]() { OnLinkSheet(); }); });
+    connect(update, &QPushButton::clicked, &dialog, [&]() { useSheet([this]() { UpdateFromSheet(); }); });
+    connect(unlink, &QPushButton::clicked, &dialog, [&]() { useSheet([this]() { OnUnlinkSheet(); }); });
+    connect(save, &QPushButton::clicked, &dialog, [&]() { useSheet([this]() { OnSaveSheet(); }); });
+    connect(this, &DesktopWorkspace::DocumentMutated, &dialog, fill); // The spreadsheet can change while this is open.
 
     connect(table, &QTableWidget::itemChanged, &dialog, [&](QTableWidgetItem* item) {
         const std::string name = table->item(item->row(), kName)->data(Qt::UserRole).toString().toStdString();
