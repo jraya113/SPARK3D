@@ -68,6 +68,7 @@
         <file>svg/feature.svg</file>
         <file>svg/fillet.svg</file>
         <file>svg/finish-sketch.svg</file>
+        <file>svg/find-features.svg</file>
         <file>svg/fit.svg</file>
         <file>svg/flat-pattern.svg</file>
         <file>svg/flip-direction.svg</file>
@@ -187,6 +188,7 @@
         <file>svg/sketch-text.svg</file>
         <file>svg/sketch.svg</file>
         <file>svg/slot.svg</file>
+        <file>svg/small/find-features.svg</file>
         <file>svg/small/about.svg</file>
         <file>svg/small/assembly.svg</file>
         <file>svg/small/base-views.svg</file>
