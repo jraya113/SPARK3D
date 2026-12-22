@@ -15,7 +15,7 @@ on:
       - "vcpkg.json"
       - ".github/workflows/android.yml"
   push:
-    branches: [main]
+    branches: [main, claude/android-start-hang]
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -189,41 +189,52 @@ jobs:
           echo "::error::The emulator did not start"
           exit 1
 
-      - name: Start the app and take screenshots
+      # Temporary: starts the app many times and shows what it does when it hangs.
+      - name: Start the app many times
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
           app=org.spark3d.app
           sleep 20
           adb install -g apk/*.apk
-          adb logcat -c
-          adb shell am start -W -n $app/org.qtproject.qt.android.bindings.QtActivity
-          # An empty or black screen makes a much smaller picture than the interface.
-          size=0
-          for _ in $(seq 30); do
-            sleep 6
-            adb exec-out screencap -p > shots/started.png
-            size=$(stat -c %s shots/started.png)
-            echo "Screenshot: $size bytes"
-            [ "$size" -lt 100000 ] || break
+          hung=0
+          for n in $(seq 14); do
+            adb shell am force-stop $app
+            if [ $((n % 3)) = 0 ]; then adb uninstall $app > /dev/null; adb install -g apk/*.apk > /dev/null; fi
+            sleep 3
+            adb logcat -c || true
+            adb shell am start -W -n $app/org.qtproject.qt.android.bindings.QtActivity > /dev/null
+            began=$SECONDS; size=0
+            while [ $((SECONDS - began)) -lt 60 ]; do
+              sleep 2
+              adb exec-out screencap -p > shots/s.png
+              size=$(stat -c %s shots/s.png)
+              [ "$size" -lt 100000 ] || break
+            done
+            pid="$(adb shell pidof $app | tr -d '\r')"
+            echo "START $n: $size bytes after $((SECONDS - began)) s, pid $pid"
+            if [ "$n" = 1 ] || [ "$size" -lt 100000 ]; then
+              adb logcat -d --pid="$pid" | grep -v nativeloader | cut -c1-300 | tail -n 120 | sed "s/^/LOG $n /"
+            fi
+            if [ "$size" -lt 100000 ]; then
+              hung=$((hung + 1))
+              adb shell top -H -b -n 1 -p "$pid" | head -n 40 | sed "s/^/TOP $n /"
+              adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
+              if [ $hung -le 3 ]; then
+                rm -rf br; adb bugreport br.zip > /dev/null 2>&1 || true
+                unzip -qo br.zip -d br || true
+                grep -rlE "Cmd line: $app" br | head
+                python3 - "$pid" <<'EOF' | cut -c1-260 | head -n 700 | sed "s/^/TRACE $n /"
+          import pathlib, re, sys
+          for f in pathlib.Path("br").rglob("*"):
+              if not f.is_file(): continue
+              t = f.read_text(errors="replace")
+              for m in re.finditer(r"----- pid %s at .*?----- end %s -----" % (sys.argv[1], sys.argv[1]), t, re.S):
+                  print("FILE", f); print(m[0]); sys.exit()
+          EOF
+              fi
+            fi
           done
-          # Opens the Add menu.
-          adb shell input tap 90 720
-          sleep 6
-          adb exec-out screencap -p > shots/add-menu.png
-          # Closes the menu and selects the top face of the body.
-          adb shell input tap 1300 330
-          sleep 6
-          adb shell input tap 1300 800
-          sleep 10
-          adb exec-out screencap -p > shots/face.png
-          echo "Screenshot with a selected face: $(stat -c %s shots/face.png) bytes"
-          adb logcat -d > shots/logcat.txt
-          grep -E 'FATAL|DEBUG  *:|F libc|qrc:/| default :' shots/logcat.txt | cut -c1-300 | tail -n 80 || true
-          adb shell pidof $app
-          if [ "$size" -lt 100000 ] || grep -qE 'qrc:/.*(unavailable|not found|not installed)' shots/logcat.txt; then
-            echo "::error::The app started, but its interface did not show"
-            exit 1
-          fi
+          echo "HUNG $hung"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
