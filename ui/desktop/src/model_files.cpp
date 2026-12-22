@@ -11,6 +11,7 @@
 #include "spark3d/io/file_formats.hpp"
 #endif
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -18,9 +19,12 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMessageBox>
+#include <QSpinBox>
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -31,6 +35,59 @@ namespace {
 
 QString Tr(const char* text) {
     return DesktopWorkspace::tr(text);
+}
+
+/// A sentence that goes after another one, or nothing.
+QString DescribeGaps(const kernel::ClosedGaps& gaps) {
+    return gaps.count == 0 ? QString()
+                           : QLatin1Char(' ') + Tr("Gaps closed: %1. The largest was %2 mm wide.")
+                                                    .arg(gaps.count)
+                                                    .arg(QLocale().toString(gaps.largest, 'f', 1));
+}
+
+/// The inputs that make a mesh simpler. Both are null when the mesh is too small for that.
+struct SimplifyInputs {
+    QCheckBox* on = nullptr;
+    QSpinBox* triangles = nullptr;
+
+    /// The number of triangles to simplify to, or 0 to keep them all.
+    [[nodiscard]] std::size_t Target() const {
+        return on && on->isChecked() ? static_cast<std::size_t>(triangles->value()) : 0;
+    }
+};
+
+/// Commands on a solid stay quick up to about this many faces.
+constexpr int kUsualTriangles = 5000;
+
+SimplifyInputs AddSimplify(ParameterDialog& dlg, std::size_t triangles, bool on) {
+    constexpr int kFewest = 100;
+    if (triangles <= static_cast<std::size_t>(kFewest)) {
+        return {};
+    }
+    const int all = static_cast<int>(std::min<std::size_t>(triangles, std::numeric_limits<int>::max()));
+    SimplifyInputs out;
+    out.on = dlg.AddCheck(QStringLiteral("simplify"), Tr("Simplify"), on);
+    out.triangles = dlg.AddCount(QStringLiteral("triangles"), Tr("Triangles to keep:"), std::min(kUsualTriangles, all),
+                                 kFewest, all);
+    out.triangles->setGroupSeparatorShown(true);
+    out.triangles->setSingleStep(500);
+    out.triangles->setEnabled(on);
+    QObject::connect(out.on, &QCheckBox::toggled, out.triangles, &QWidget::setEnabled);
+    return out;
+}
+
+/// Says that a solid with this many faces is not possible. Empty when it is.
+QString DescribeTooManyFaces(std::size_t faces) {
+    return faces <= kernel::kMaxFacesOfMeshSolid
+               ? QString()
+               : Tr("A solid would have about %1 faces, and the limit is %2.")
+                     .arg(QLocale().toString(static_cast<qulonglong>(faces)),
+                          QLocale().toString(static_cast<qulonglong>(kernel::kMaxFacesOfMeshSolid)));
+}
+
+QString DescribeSimplified(std::size_t before, std::size_t after) {
+    return Tr(" Simplified from %1 to %2 triangles.")
+        .arg(QLocale().toString(static_cast<qulonglong>(before)), QLocale().toString(static_cast<qulonglong>(after)));
 }
 
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -66,14 +123,6 @@ std::string AddBody(const std::string& name, const kernel::Shape& shape, std::ve
     f.importedBrep = std::make_shared<const std::string>(brep.value);
     out.push_back(std::move(f));
     return {};
-}
-
-/// A sentence that goes after another one, or nothing.
-QString DescribeGaps(const kernel::ClosedGaps& gaps) {
-    return gaps.count == 0 ? QString()
-                           : QLatin1Char(' ') + Tr("Gaps closed: %1. The largest was %2 mm wide.")
-                                                    .arg(gaps.count)
-                                                    .arg(QLocale().toString(gaps.largest, 'f', 1));
 }
 
 /// Length of 1 in the file, in millimeters.
@@ -177,6 +226,18 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
         return Out::Failure(read.error);
     }
     const auto summary = Summarize(read.value);
+    const std::size_t faces = [&read, &summary]() {
+        const WaitCursor wait;
+        if (summary.triangles <= kernel::kMaxFacesOfMeshSolid) {
+            return summary.triangles;
+        }
+        std::size_t sum = 0;
+        for (const auto& part : read.value) {
+            sum += kernel::EstimateFaces(part.mesh);
+        }
+        return sum;
+    }();
+    const bool tooManyFaces = faces > kernel::kMaxFacesOfMeshSolid;
 
     ParameterDialog dlg(tr("Import Mesh"), this);
     const auto* result = dlg.AddChoice(QStringLiteral("result"), tr("Import as:"), {tr("Solid"), tr("Mesh")});
@@ -191,12 +252,22 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
     const auto scale = [&unit]() {
         return unit ? kUnits[static_cast<std::size_t>(std::max(0, unit->currentIndex()))].length : 1.0;
     };
+    const SimplifyInputs simplify = AddSimplify(dlg, summary.triangles, tooManyFaces);
+    if (simplify.on && tooManyFaces) {
+        // Only a solid needs fewer triangles.
+        connect(result, &QComboBox::currentIndexChanged, simplify.on,
+                [on = simplify.on](int index) { on->setChecked(index == 0); });
+    }
     auto* note = dlg.AddNote(QStringLiteral("meshSize"));
     const auto describe = [&]() {
         const auto length = [&scale](double value) { return QLocale().toString(value * scale(), 'f', 1); };
-        note->setText(tr("%1 triangles\n%2 × %3 × %4 mm")
-                          .arg(QLocale().toString(static_cast<qulonglong>(summary.triangles)), length(summary.size.x),
-                               length(summary.size.y), length(summary.size.z)));
+        QString text = tr("%1 triangles\n%2 × %3 × %4 mm")
+                           .arg(QLocale().toString(static_cast<qulonglong>(summary.triangles)), length(summary.size.x),
+                                length(summary.size.y), length(summary.size.z));
+        if (tooManyFaces && result->currentIndex() == 0) {
+            text += QLatin1Char('\n') + DescribeTooManyFaces(faces);
+        }
+        note->setText(text);
     };
     describe();
     connect(&dlg, &ParameterDialog::ValueChanged, note, describe);
@@ -207,6 +278,8 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
     const WaitCursor wait;
     const bool wantsSolid = result->currentIndex() == 0;
     const double factor = scale();
+    const std::size_t target = simplify.Target();
+    std::size_t trianglesAfter = 0;
     std::size_t facesLeft = kernel::kMaxFacesOfMeshSolid;
     int kept = 0;
     kernel::ClosedGaps gaps;
@@ -214,6 +287,14 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
     for (auto& part : read.value) {
         for (auto& p : part.mesh.points) {
             p = {p.x * factor, p.y * factor, p.z * factor};
+        }
+        if (target > 0) {
+            // Each part keeps its share, and enough for a simple shape.
+            constexpr double kFewestOfPart = 12.0;
+            const double share = static_cast<double>(part.mesh.corners.size()) / static_cast<double>(summary.triangles);
+            part.mesh = kernel::SimplifyMesh(
+                part.mesh, static_cast<std::size_t>(std::max(kFewestOfPart, share * static_cast<double>(target))));
+            trianglesAfter += part.mesh.corners.size();
         }
         kernel::Result<kernel::Shape> shape;
         if (wantsSolid) {
@@ -236,7 +317,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
             return Out::Failure(std::move(error));
         }
     }
-    out.repairs = DescribeGaps(gaps);
+    out.repairs = (target > 0 ? DescribeSimplified(summary.triangles, trianglesAfter) : QString()) + DescribeGaps(gaps);
     if (kept > 0) {
         const QString why = QString::fromStdString(reason);
         out.note = read.value.size() == 1
@@ -301,9 +382,29 @@ void DesktopWorkspace::OnMeshToSolid() {
         return;
     }
 
+    auto mesh = kernel::TrianglesOf(shape.value);
+    const std::size_t before = mesh.corners.size();
+    std::size_t target = 0;
+    if (before > static_cast<std::size_t>(kUsualTriangles)) {
+        const std::size_t faces = kernel::EstimateFaces(mesh);
+        ParameterDialog dlg(tr("Convert to Solid"), this);
+        const auto simplify = AddSimplify(dlg, before, faces > kernel::kMaxFacesOfMeshSolid);
+        const QString limit = DescribeTooManyFaces(faces);
+        dlg.AddNote(QStringLiteral("meshSize"))
+            ->setText(tr("%1 triangles").arg(QLocale().toString(static_cast<qulonglong>(before))) +
+                      (limit.isEmpty() ? QString() : QLatin1Char('\n') + limit));
+        if (!dlg.Run()) {
+            return;
+        }
+        target = simplify.Target();
+    }
+
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    if (target > 0) {
+        mesh = kernel::SimplifyMesh(mesh, target);
+    }
     kernel::ClosedGaps gaps;
-    const auto solid = kernel::SolidFromMesh(kernel::TrianglesOf(shape.value), kernel::kMaxFacesOfMeshSolid, &gaps);
+    const auto solid = kernel::SolidFromMesh(mesh, kernel::kMaxFacesOfMeshSolid, &gaps);
     const auto brep = solid ? kernel::KernelAdapter::SerializeBrep(solid.value)
                             : kernel::Result<std::string>::Failure(solid.error);
     auto changed = document::CommandResult::Failure("Convert to Solid", brep.error);
@@ -322,7 +423,7 @@ void DesktopWorkspace::OnMeshToSolid() {
     emit StatusMessage(tr("Converted %1 to a solid with %2 faces.")
                            .arg(QString::fromStdString(*body))
                            .arg(session_.ListFaces(*body).size()) +
-                       DescribeGaps(gaps));
+                       (target > 0 ? DescribeSimplified(before, mesh.corners.size()) : QString()) + DescribeGaps(gaps));
 }
 
 void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending) {
