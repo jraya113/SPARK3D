@@ -281,6 +281,41 @@ TEST_F(DesktopRocketTest, EveryStageGetsItsMotor) {
 #endif
 }
 
+TEST_F(DesktopRocketTest, SideBoostersGetTheirMotorAndDropOff) {
+    BuildRocket();
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    const double alone = Value("rocketHeight");
+    ClickAndAccept("sideBoostersButton", {{"count", 2}, {"offset", 60}});
+    ClickAndAccept("bodyTubeButton", {{"length", 100}});
+    ClickAndAccept("rocketFinsButton");
+    ClickAndAccept("motorMountButton");
+    EXPECT_TRUE(refusal.empty()) << refusal;
+    const auto rockets = spark3d::document::RocketsOf(session.ListFeatures());
+    ASSERT_EQ(rockets.size(), 1U);
+    ASSERT_EQ(rockets[0].design.sides.size(), 1U);
+    EXPECT_EQ(rockets[0].design.sides[0].design.body.size(), 2U);
+    // An 18 mm motor does not fit in the thin tube, so the panel starts with the next smaller size.
+    EXPECT_NEAR(rockets[0].design.sides[0].design.MountOf(0).diameter, 0.0132, 1e-9);
+    ClickAndAccept("motorMountButton");
+    EXPECT_FALSE(refusal.empty()); // It has one already.
+    EXPECT_TRUE(Shown("rocketNotes").contains("have no motor, so they stay")) << Shown("rocketNotes").toStdString();
+    EXPECT_LT(Value("rocketHeight"), alone);
+
+    auto* stage = workspace.findChild<QComboBox*>("rocketStage");
+    ASSERT_EQ(stage->count(), 2);
+    EXPECT_EQ(stage->itemText(0), "Rocket");
+    stage->setCurrentIndex(1);
+    emit stage->activated(1);
+    EXPECT_TRUE(Shown("rocketMotor").contains("No motor"));
+    ReadMotor(WriteMotors("side.eng", QByteArray(kTestMotor).replace("T10 18 70", "T9 13 45")));
+    EXPECT_GT(Value("rocketHeight"), alone);
+    EXPECT_TRUE(Shown("rocketStages").contains("(2) drop off after 1.9 s")) << Shown("rocketStages").toStdString();
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    workspace.findChild<QPushButton*>("flyRocketButton")->click();
+    EXPECT_TRUE(Shown("rocketFlown").contains("(2) drop off after 1.9 s")) << Shown("rocketFlown").toStdString();
+#endif
+}
+
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
 TEST_F(DesktopRocketTest, WindCarriesTheRocketAway) {
     BuildRocket();

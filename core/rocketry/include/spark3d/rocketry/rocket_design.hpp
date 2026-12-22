@@ -56,6 +56,7 @@ struct FinSet {
     std::vector<FinPoint> outline;
     int stage = 0;
     bool isSmooth = false; ///< The points lie on a curve. Otherwise they are corners with straight edges.
+    double turn = 0.0; ///< Of the first fin around the body. On a side booster it counts from outward.
 
     [[nodiscard]] double RootChord() const;
     [[nodiscard]] double Span() const;
@@ -99,6 +100,8 @@ struct MotorMount {
     int stage = 0;
 };
 
+struct SideGroup;
+
 struct RocketDesign {
     std::string name;
     std::vector<BodySection> body;
@@ -109,6 +112,8 @@ struct RocketDesign {
     double surfaceRoughness = 60e-6;
     /// At most one for each stage.
     std::vector<MotorMount> mounts;
+    /// Smaller rockets beside this one: boosters that drop off, or pods that stay.
+    std::vector<SideGroup> sides;
 
     [[nodiscard]] int StageCount() const;
     /// The mount of a stage, or one without room when it has none.
@@ -116,7 +121,11 @@ struct RocketDesign {
     /// The rocket after everything behind this stage has dropped off.
     [[nodiscard]] RocketDesign UpTo(int stage) const;
 
+    /// The rocket itself, without those beside it.
     [[nodiscard]] double BodyLength() const;
+    /// Where the last body ends, also of those beside the rocket. It stands on this end.
+    [[nodiscard]] double Tail() const;
+    /// Of the thickest body, also of those beside the rocket.
     [[nodiscard]] double MaxRadius() const;
     /// Where a body piece starts, from the nose tip.
     [[nodiscard]] double SectionStart(std::size_t index) const;
@@ -125,6 +134,19 @@ struct RocketDesign {
     /// What is wrong with the design, in plain words. Empty when it can be calculated.
     /// The calculations below expect a design without problems.
     [[nodiscard]] std::vector<std::string> Problems() const;
+};
+
+/// Equal small rockets, spaced evenly around the body.
+struct SideGroup {
+    std::string name;
+    int count = 2;
+    double position = 0.0; ///< From the nose tip of the rocket to their own.
+    double distance = 0.0; ///< Between their axis and that of the rocket.
+    double turn = 0.0;     ///< Of the first one around the rocket.
+    int stage = 0;         ///< The stage of the rocket that carries them.
+    bool dropsOff = true;  ///< On their own, after their motors have burnt out.
+    /// One of them. Positions count from its own nose tip. It has one stage and nothing beside it.
+    RocketDesign design;
 };
 
 } // namespace spark3d::rocketry

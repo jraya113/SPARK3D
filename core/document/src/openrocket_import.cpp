@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <iterator>
 #include <numbers>
 #include <optional>
 #include <set>
@@ -34,7 +35,7 @@ bool IsBody(const Node& n) { return Is(n, "nosecone") || Is(n, "bodytube") || Is
 
 bool IsFins(const Node& n) { return Is(n, "trapezoidfinset") || Is(n, "ellipticalfinset") || Is(n, "freeformfinset"); }
 
-/// Rockets beside the rocket. SPARK3D has none.
+/// Rockets beside the rocket.
 bool IsBeside(const Node& n) { return Is(n, "podset") || Is(n, "parallelstage") || Is(n, "booster"); }
 
 std::string NameOf(const Node& n) {
@@ -127,6 +128,13 @@ struct Item {
     double mass = 0.0;
     int sets = 1; ///< How many equal sets of one fin this one stands for.
     bool used = false;
+};
+
+/// Side boosters or pods.
+struct Beside {
+    const Node* node = nullptr;
+    std::size_t piece = 0; ///< That carries them.
+    double factor = 1.0;   ///< For their weights
 };
 
 struct Stage {
@@ -289,6 +297,9 @@ public:
                 AddItem(item);
             }
         }
+        for (const auto& beside : besides_) {
+            AddBeside(beside);
+        }
         ReadFlight();
         out_.state.properties["rocketFlight"] = rocketry::WriteFlightSetup(out_.flight);
         return Out::Success(std::move(out_));
@@ -306,33 +317,37 @@ private:
     std::string ReadBody() {
         double at = 0.0;
         auto& stages = fileStages_;
-        for (const auto* s : PartsIn(rocket_)) {
-            if (!Is(*s, "stage")) {
-                continue;
-            }
-            stages.push_back(s);
+        if (carrier_) {
+            stages.push_back(beside_.node);
+        } else {
+            std::ranges::copy_if(PartsIn(rocket_), std::back_inserter(stages), [](const auto* s) { return Is(*s, "stage"); });
+        }
+        for (std::size_t i = 0; i < stages.size(); ++i) {
+            const auto* s = stages[i];
             for (const auto* n : PartsIn(*s)) {
                 if (!IsBody(*n) || n->Number("length", 0.0) <= 0.0) {
                     continue;
                 }
                 Piece p = ReadPiece(*n);
-                p.stage = stages.size() - 1;
+                p.stage = i;
                 p.start = at;
                 at = p.End();
                 pieces_.push_back(std::move(p));
             }
         }
         FindRadii();
-        if (pieces_.empty() || !Is(*pieces_.front().node, "nosecone") || pieces_.front().section.aftRadius <= 0.0) {
+        const bool hasNose =
+            !pieces_.empty() && Is(*pieces_.front().node, "nosecone") && pieces_.front().section.aftRadius > 0.0;
+        if (!hasNose && !carrier_) {
             return "The rocket does not start with a nose cone";
         }
         for (std::size_t i = 0; i < pieces_.size(); ++i) {
             const auto& p = pieces_[i];
-            const double factor = FactorOf(*p.node, FactorOf(*stages[p.stage], 1.0, 0.0), p.Inner());
+            const double factor = FactorOf(*p.node, FactorOf(*stages[p.stage], beside_.factor, 0.0), p.Inner());
             pieceMass_.push_back(OwnMass(*p.node, p.Inner()) * factor);
             Collect(*p.node, i, p.start, p.section.length, p.Inner(), factor);
         }
-        return {};
+        return hasNose ? std::string() : "It does not start with a nose cone";
     }
 
     /// "auto" takes the radius of the part before it, or else of the part behind it. The number that
@@ -404,7 +419,7 @@ private:
     void Collect(const Node& host, std::size_t piece, double start, double length, double inner, double factor) {
         for (const auto* n : PartsIn(host)) {
             if (IsBeside(*n)) {
-                Note("Left out: " + NameOf(*n) + ". SPARK3D has no pods or side boosters yet.");
+                besides_.push_back({n, piece, factor});
                 continue;
             }
             Item item;
@@ -605,7 +620,11 @@ private:
         v[param::kLength] = kMm * s.length;
         v[param::kThickness] = solid ? 0.0 : kMm * s.wallThickness;
         if (nose) {
-            f.origin = {0.0, 0.0, kMm * pieces_.back().End()}; // The rocket stands on the ground.
+            if (carrier_) {
+                SetPlace(f);
+            } else {
+                f.origin = {0.0, 0.0, kMm * Tail()}; // The rocket stands on the ground.
+            }
             v[param::kDiameter] = 2.0 * kMm * s.aftRadius;
         } else {
             if (s.foreRadius <= 0.0) {
@@ -657,6 +676,154 @@ private:
             }
         }
         return problem;
+    }
+
+    /// Where the last body ends, also of those beside the rocket.
+    [[nodiscard]] double Tail() const {
+        double tail = pieces_.back().End();
+        for (const auto& beside : besides_) {
+            const double length = LengthBeside(*beside.node);
+            const Piece& carrier = pieces_[beside.piece];
+            tail = std::max(tail, StartOf(*beside.node, length, carrier.start, carrier.section.length) + length);
+        }
+        return tail;
+    }
+
+    static double LengthBeside(const Node& n) {
+        double length = 0.0;
+        for (const auto* part : PartsIn(n)) {
+            length += IsBody(*part) ? part->Number("length", 0.0) : 0.0;
+        }
+        return length;
+    }
+
+    /// Puts the nose of side boosters or pods beside the tube that carries them.
+    void SetPlace(FeatureNode& f) {
+        const Node& n = *beside_.node;
+        const double length = pieces_.back().End();
+        const double start = StartOf(n, length, carrier_->start, carrier_->section.length);
+        const auto* across = n.Child("radiusoffset");
+        const std::string method = across ? across->Attribute("method") : std::string();
+        double widest = 0.0;
+        for (const auto& p : pieces_) {
+            widest = std::max({widest, p.section.foreRadius, p.section.aftRadius});
+        }
+        const double by = n.Number("radiusoffset", 0.0);
+        const double distance = method == "free"      ? by
+                                : method == "surface" ? carrier_->section.aftRadius + widest
+                                                      : carrier_->section.aftRadius + widest + by;
+        const double gap = distance - carrier_->section.aftRadius - pieces_.front().section.aftRadius;
+        if (gap < -1.0e-5) {
+            Note(NameOf(n) + " reaches into the tube that carries it in the design. Here it touches it.");
+        }
+        f.toolBodyId = carrier_->bodyId;
+        f.name = NameOf(n); // The nose stands for the whole group, as that of a rocket does.
+        auto& v = f.parameters;
+        v[param::kCount] = Instances(n);
+        v[param::kOffset] = kMm * (start - carrier_->start);
+        v[param::kGap] = kMm * std::max(0.0, gap);
+        v[param::kTurnDeg] = TurnOf(n, 0.0);
+        const bool never = Configured(n, "separationconfiguration").Text("separationevent") == "never";
+        v[param::kStaysOn] = Is(n, "podset") || never ? 1.0 : 0.0;
+    }
+
+    /// Reads side boosters or pods like a small rocket of their own.
+    void AddBeside(const Beside& beside) {
+        const Node& n = *beside.node;
+        const Piece& carrier = pieces_[beside.piece];
+        if (carrier_ || !Is(*carrier.node, "bodytube")) {
+            Note("Left out: " + NameOf(n) + ". Side boosters and pods only fit on a tube of the rocket itself.");
+            return;
+        }
+        Importer side(root_, motors_);
+        side.beside_ = beside;
+        side.carrier_ = &carrier;
+        side.configuration_ = configuration_;
+        side.noted_ = noted_;
+        side.out_ = out_;
+        if (const auto problem = side.RunBeside(); !problem.empty()) {
+            // Nothing of it was kept, so its weight goes into the tube.
+            Note(NameOf(n) + " counts with its weight only. " + problem + ".");
+            Item all;
+            all.node = &n;
+            all.length = LengthBeside(n);
+            all.start = StartOf(n, all.length, carrier.start, carrier.section.length);
+            for (const double mass : side.pieceMass_) {
+                all.mass += Instances(n) * mass;
+            }
+            for (const auto& item : side.items_) {
+                all.mass += Instances(n) * item.mass;
+            }
+            AddLoad(all);
+            return;
+        }
+        out_ = std::move(side.out_);
+        noted_ = std::move(side.noted_);
+    }
+
+    std::string RunBeside() {
+        if (auto error = ReadBody(); !error.empty()) {
+            return error;
+        }
+        const std::string usual = configuration_;
+        FindMotors();
+        configuration_ = usual;
+        stages_.front().motor = stages_.front().mount ? MotorIn(*stages_.front().mount, usual) : nullptr;
+        for (std::size_t i = 0; i < pieces_.size(); ++i) {
+            if (auto error = AddPiece(i); !error.empty()) {
+                return error;
+            }
+        }
+        if (stages_.front().tube) {
+            AddMount(stages_.front());
+        }
+        JoinSingleFins();
+        for (auto& item : items_) {
+            if (!item.used) {
+                AddItem(item);
+            }
+        }
+        for (const auto& beside : besides_) {
+            AddBeside(beside);
+        }
+        ReadSideFlight();
+        return {};
+    }
+
+    /// The motor of side boosters, and when they drop off.
+    void ReadSideFlight() {
+        const Node& n = *beside_.node;
+        out_.flight.sides.emplace_back();
+        auto& side = out_.flight.sides.back();
+        const Node* motor = stages_.front().motor;
+        if (!motor) {
+            return;
+        }
+        if (const auto* found = FindMotor(motors_, *motor)) {
+            side.motor = *found;
+        } else {
+            NoteMissing(*motor);
+        }
+        const Node& lights = Configured(*stages_.front().mount, "ignitionconfiguration");
+        const auto event = lights.Text("ignitionevent");
+        side.lightDelay = std::clamp(lights.Number("ignitiondelay", 0.0), 0.0, 60.0);
+        const Node& drops = Configured(n, "separationconfiguration");
+        const auto leaves = drops.Text("separationevent");
+        side.dropDelay = std::clamp(drops.Number("separationdelay", 0.0), 0.0, 60.0);
+        const bool drop = Is(n, "parallelstage") || Is(n, "booster");
+        if (leaves == "ejection") {
+            side.dropDelay += motor->Number("delay").value_or(0.0);
+        } else if (drop && leaves != "burnout" && leaves != "never") {
+            Note(NameOf(n) + " drops off after its burnout here, not when the design says. Check the delays in Rocket Flight.");
+        }
+        if (event != "automatic" && event != "launch" && !event.empty()) {
+            Note("The motors of " + NameOf(n) + " light together with the stage that carries them here. Check the delay in Rocket Flight.");
+        }
+    }
+
+    void NoteMissing(const Node& motor) {
+        Note("The motor " + motor.Text("manufacturer") + " " + motor.Text("designation") +
+             " is not in the list of ready motors. Choose another one or its file in Rocket Flight.");
     }
 
     /// Something that counts with its weight only.
@@ -1069,8 +1236,7 @@ private:
             if (const auto* found = FindMotor(motors_, *motor)) {
                 (i == 0 ? flight.motor : flight.BoosterOf(static_cast<int>(i)).motor) = *found;
             } else {
-                Note("The motor " + motor->Text("manufacturer") + " " + motor->Text("designation") +
-                     " is not in the list of ready motors. Choose another one or its file in Rocket Flight.");
+                NoteMissing(*motor);
             }
         }
         std::optional<double> delay = stages_.front().motor ? stages_.front().motor->Number("delay") : std::nullopt;
@@ -1130,6 +1296,9 @@ private:
     std::vector<const Node*> fileStages_;
     std::vector<Stage> stages_; // Those that drop off one after the other, from the nose
     std::string configuration_;
+    std::vector<Beside> besides_;
+    Beside beside_; // For an importer that reads side boosters
+    const Piece* carrier_ = nullptr;
     bool conditionsFit_ = false;
     bool otherMotors_ = false; // Some do not count.
 };

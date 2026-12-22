@@ -15,6 +15,7 @@ struct RocketParachute {
     double diameter = 0.0; ///< In meters.
     double dragCoefficient = 0.0;
     int stage = 0;
+    bool dropsOff = false; ///< With a side booster
 };
 
 /// A rocket as the features of a document describe it, ready for the calculations in `rocketry`.
@@ -27,13 +28,15 @@ struct Rocket {
     /// Every feature that belongs to it, in history order.
     std::vector<std::string> featureIds;
     std::vector<int> featureStages; ///< The stage of each of them, counted from the nose.
+    /// The place in `design.sides` of the group that each of them belongs to, or -1.
+    std::vector<int> featureSides;
 
     /// Drag coefficient times area of the parachutes in the top stage, all open.
     [[nodiscard]] double ParachuteDragArea() const;
 };
 
 /// The rockets that the features make. Each nose cone starts one, and the parts that follow it name
-/// the part that they join. Features that take no part in the model now are left out.
+/// the part that they join. A nose cone that names a body tube starts side boosters instead. Features that take no part in the model now are left out.
 [[nodiscard]] std::vector<Rocket> RocketsOf(const std::vector<FeatureNode>& features);
 
 [[nodiscard]] bool IsRocketPart(FeatureType type);
@@ -52,6 +55,7 @@ struct RocketJoint {
     double length = 0.0;
     bool isTube = false; ///< Straight, so fins, lugs and motor mounts can go on it.
     bool isLast = false; ///< Nothing follows it yet.
+    bool isBeside = false; ///< On a side booster
 };
 /// Nothing when the body is not a nose cone, a body tube or a transition.
 [[nodiscard]] std::optional<RocketJoint> RocketJointOf(const std::vector<FeatureNode>& features,

@@ -56,6 +56,8 @@ public:
 #endif
     /// The bodies of the rocket that flies, or only those of one stage, counted from the nose.
     [[nodiscard]] std::vector<std::string> Bodies(std::optional<int> stage = {}) const;
+    /// The bodies of one group of side boosters.
+    [[nodiscard]] std::vector<std::string> SideBodies(int side) const;
     /// Its center of gravity at the launch, in the model.
     [[nodiscard]] kernel::Vec3 Center() const;
 
@@ -68,10 +70,21 @@ signals:
 private:
     void ChooseMotor();
     void TakeMotor(std::optional<rocketry::Motor> motor);
-    /// The stage that the motor buttons work on, counted from the nose.
+    [[nodiscard]] std::vector<std::string> BodiesOf(const std::function<bool(std::size_t)>& wanted) const;
+    /// Nothing while the document has no rocket.
+    [[nodiscard]] const rocketry::RocketDesign* Design() const;
+    /// The stage that the motor buttons work on, counted from the nose. The groups of side boosters
+    /// follow the stages.
     [[nodiscard]] int Stage() const;
     [[nodiscard]] int StageCount() const;
+    [[nodiscard]] int SideCount() const;
+    /// The group of side boosters that the motor buttons work on, or -1.
+    [[nodiscard]] int Side() const { return Stage() < StageCount() ? -1 : Stage() - StageCount(); }
     [[nodiscard]] QString StageName(int stage) const;
+    [[nodiscard]] QString SideName(int side) const;
+    [[nodiscard]] rocketry::MotorMount MountHere() const;
+    /// The settings of the lower stage or the side boosters that are chosen.
+    [[nodiscard]] rocketry::FlightSetup::Stage& StageOf(rocketry::FlightSetup& setup) const;
     /// What keeps the motors from flying this rocket. Empty when all fit.
     [[nodiscard]] QString MotorProblem(const rocketry::RocketDesign& design) const;
     void AskForMotorFile();
@@ -94,6 +107,7 @@ private:
     QWidget* staging_ = nullptr; ///< The settings of a stage that drops off.
     QDoubleSpinBox* drop_ = nullptr;
     QDoubleSpinBox* light_ = nullptr;
+    QLabel* lightLabel_ = nullptr;
     QPushButton* removeMotor_ = nullptr;
     QDoubleSpinBox* rail_ = nullptr;
     QDoubleSpinBox* site_ = nullptr;

@@ -226,16 +226,27 @@ std::vector<RocketAerodynamics::Point> RocketAerodynamics::NoseDragTable(const B
 }
 
 RocketAerodynamics::RocketAerodynamics(const RocketDesign& design)
-    : lugs_(design.lugs),
-      referenceArea_(kPi * Square(design.MaxRadius())),
+    : referenceArea_(kPi * Square(design.MaxRadius())),
       referenceDiameter_(2.0 * design.MaxRadius()),
-      length_(design.BodyLength()),
-      bodyLength_(design.BodyLength()),
+      length_(design.Tail()),
+      bodyLength_(design.Tail()),
       roughness_(design.surfaceRoughness) {
+    AddBody(design, 0.0, 1, 0.0);
+    for (const SideGroup& side : design.sides) {
+        AddBody(side.design, side.position, side.count, side.turn);
+    }
+}
+
+void RocketAerodynamics::AddBody(const RocketDesign& design, double position, int copies, double turn) {
     constexpr int kSlices = 400;
-    double start = 0.0;
+    for (const LaunchLug& lug : design.lugs) {
+        lugs_.push_back({lug, copies});
+    }
+    double start = position;
     for (const BodySection& s : design.body) {
         Section section;
+        section.copies = copies;
+        section.isFirst = &s == &design.body.front();
         section.start = start;
         section.length = s.length;
         section.foreRadius = s.foreRadius;
@@ -268,7 +279,15 @@ RocketAerodynamics::RocketAerodynamics(const RocketDesign& design)
     for (const FinSet& f : design.fins) {
         Fins fins;
         fins.count = f.count;
-        fins.position = f.position;
+        fins.copies = copies;
+        for (int copy = 0; copy < copies; ++copy) {
+            for (int i = 0; i < f.count; ++i) {
+                const double angle = turn + 2.0 * kPi * copy / copies + f.turn + 2.0 * kPi * i / f.count;
+                fins.alongX += std::cos(2.0 * angle) / fins.Total();
+                fins.alongY += std::sin(2.0 * angle) / fins.Total();
+            }
+        }
+        fins.position = position + f.position;
         fins.bodyRadius = design.RadiusAt(f.position + f.RootChord());
         fins.thickness = f.thickness;
         fins.crossSection = f.crossSection;
@@ -284,7 +303,7 @@ RocketAerodynamics::RocketAerodynamics(const RocketDesign& design)
             fins.area += s.solid * s.height;
             fins.meanChord += area * s.chord;
             fins.meanChordLead += area * s.lead;
-            length_ = std::max(length_, f.position + s.lead + s.chord);
+            length_ = std::max(length_, fins.position + s.lead + s.chord);
             if (i > 0) {
                 const FinStrip& last = strips[i - 1];
                 const double dy = s.y - last.y;
@@ -382,34 +401,60 @@ NormalForce RocketAerodynamics::Normal(double mach, double tilt) const {
     double slope = 0.0;
     double moment = 0.0;
     for (const Section& s : sections_) {
-        slope += s.slope * sinc;
-        moment += s.slope * sinc * s.center;
-        const double lift = kBodyLift * s.planformArea / referenceArea_ * std::sin(angle) * sinc;
+        slope += s.copies * s.slope * sinc;
+        moment += s.copies * s.slope * sinc * s.center;
+        const double lift = s.copies * kBodyLift * s.planformArea / referenceArea_ * std::sin(angle) * sinc;
         slope += lift;
         moment += lift * s.planformCenter;
     }
     // `share` is the part of the fins that stands across the wind.
-    const auto add = [&](const Fins& f, double share) {
+    const auto forceOf = [&](const Fins& f, double share) {
         const double body = 1.0 + f.bodyRadius / (f.span + f.bodyRadius);
         const double one = FinSlope(f, mach, std::min(angle, kStallAngle)) / referenceArea_;
         // Fins stop lifting more once they stall.
         const double stall = angle > kStallAngle ? kStallAngle / angle : 1.0;
-        const double all = one * f.count * share * f.interference * body * stall;
-        slope += all;
-        moment += all * FinCenter(f, mach);
+        return one * f.Total() * share * f.interference * body * stall;
     };
+    struct Uneven {
+        const Fins* fins;
+        double slope; // When all of them stand across the wind
+        double center;
+    };
+    std::vector<Uneven> uneven;
     for (const Fins& f : fins_) {
-        if (f.count >= 3) {
-            add(f, 0.5);
+        if (f.IsEven()) {
+            const double all = forceOf(f, 0.5);
+            slope += all;
+            moment += all * FinCenter(f, mach);
+        } else {
+            uneven.push_back({&f, forceOf(f, 1.0), FinCenter(f, mach)});
         }
     }
-    // One or two fins help in one direction only. Take the worst one: in front they stand across
-    // the wind and make the rocket less stable, at the back they do nothing.
-    const double center = slope > 1e-9 ? moment / slope : 0.0;
-    for (const Fins& f : fins_) {
-        if (f.count < 3 && FinCenter(f, mach) < center) {
-            add(f, 1.0);
+    // Fins such as a single pair help in one direction only. Take the wind direction that moves the
+    // center of pressure the farthest to the front.
+    if (!uneven.empty()) {
+        constexpr int kDirections = 36;
+        double worst = 0.0;
+        double worstSlope = 0.0;
+        double worstMoment = 0.0;
+        for (int i = 0; i < kDirections; ++i) {
+            const double twice = 2.0 * kPi * i / kDirections; // Fins look the same from both ends.
+            double slopeHere = slope;
+            double momentHere = moment;
+            for (const Uneven& u : uneven) {
+                const double share = 0.5 - 0.5 * (u.fins->alongX * std::cos(twice) + u.fins->alongY * std::sin(twice));
+                slopeHere += share * u.slope;
+                momentHere += share * u.slope * u.center;
+            }
+            const double center = slopeHere > 1e-9 ? momentHere / slopeHere : 0.0;
+            if (i == 0 || center < worst) {
+                worst = center;
+                worstSlope = slopeHere;
+                worstMoment = momentHere;
+            }
         }
+        slope = worstSlope;
+        moment = worstMoment;
     }
     NormalForce result;
     result.slope = slope;
@@ -421,14 +466,11 @@ double RocketAerodynamics::TurnDamping(double mach, double around) const {
     double damping = 0.0;
     for (const Section& s : sections_) {
         const double arm = s.center - around;
-        damping += s.slope * arm * arm;
+        damping += s.copies * s.slope * arm * arm;
     }
     for (const Fins& f : fins_) {
-        if (f.count < 3) {
-            continue;
-        }
         const double body = 1.0 + f.bodyRadius / (f.span + f.bodyRadius);
-        const double all = FinSlope(f, mach, 0.0) / referenceArea_ * f.count / 2.0 * f.interference * body;
+        const double all = FinSlope(f, mach, 0.0) / referenceArea_ * f.Total() * f.LeastShare() * f.interference * body;
         const double arm = FinCenter(f, mach) - around;
         damping += all * arm * arm;
     }
@@ -448,21 +490,24 @@ DragCoefficients RocketAerodynamics::Drag(double speed, const Air& air) const {
     double lastRadius = 0.0;
     for (std::size_t i = 0; i < sections_.size(); ++i) {
         const Section& s = sections_[i];
-        bodyArea += s.wetArea;
+        bodyArea += s.copies * s.wetArea;
+        if (s.isFirst) {
+            lastRadius = 0.0;
+        }
         // A step out in the body meets the air head on.
         if (s.foreRadius > lastRadius) {
-            drag.pressure += stagnation * kPi * (Square(s.foreRadius) - Square(lastRadius));
+            drag.pressure += s.copies * stagnation * kPi * (Square(s.foreRadius) - Square(lastRadius));
         }
-        const double front = kPi * std::abs(Square(s.foreRadius) - Square(s.aftRadius));
+        const double front = s.copies * kPi * std::abs(Square(s.foreRadius) - Square(s.aftRadius));
         if (s.aftRadius > s.foreRadius) {
             drag.pressure += Interpolate(s.noseDrag, mach) * front;
         } else if (s.aftRadius < s.foreRadius) {
             const double fineness = s.length / (2.0 * (s.foreRadius - s.aftRadius));
             drag.pressure += base * front * std::clamp((3.0 - fineness) / 2.0, 0.0, 1.0);
         }
-        const double nextRadius = i + 1 < sections_.size() ? sections_[i + 1].foreRadius : 0.0;
+        const double nextRadius = i + 1 < sections_.size() && !sections_[i + 1].isFirst ? sections_[i + 1].foreRadius : 0.0;
         if (nextRadius < s.aftRadius) {
-            drag.base += base * kPi * (Square(s.aftRadius) - Square(nextRadius));
+            drag.base += s.copies * base * kPi * (Square(s.aftRadius) - Square(nextRadius));
         }
         lastRadius = s.aftRadius;
     }
@@ -470,7 +515,7 @@ DragCoefficients RocketAerodynamics::Drag(double speed, const Air& air) const {
     drag.friction = friction * bodyArea * (1.0 + 1.0 / (2.0 * slenderness));
 
     for (const Fins& f : fins_) {
-        drag.friction += f.count * friction * (1.0 + 2.0 * f.thickness / f.meanChord) * 2.0 * f.area;
+        drag.friction += f.Total() * friction * (1.0 + 2.0 * f.thickness / f.meanChord) * 2.0 * f.area;
         double edge = stagnation;
         if (f.crossSection != FinCrossSection::Square) {
             edge = mach < 0.9   ? std::pow(1.0 - mach * mach, -0.417) - 1.0
@@ -483,9 +528,9 @@ DragCoefficients RocketAerodynamics::Drag(double speed, const Air& air) const {
         } else if (f.crossSection == FinCrossSection::Rounded) {
             edge += base / 2.0;
         }
-        drag.pressure += f.count * edge * f.span * f.thickness;
+        drag.pressure += f.Total() * edge * f.span * f.thickness;
     }
-    for (const LaunchLug& l : lugs_) {
+    for (const auto& [l, copies] : lugs_) {
         const double inner = kPi * Square(l.innerRadius);
         const double front = kPi * Square(l.outerRadius) - inner;
         double inside = 0.0;
@@ -497,7 +542,7 @@ DragCoefficients RocketAerodynamics::Drag(double speed, const Air& air) const {
                              / Square(std::log10(roughness_ / (3.7 * d) + 5.74 / std::pow(reynolds, 0.9)));
             inside = f * l.length / d * inner;
         }
-        drag.pressure += inside + 0.7 * (stagnation + base) * front;
+        drag.pressure += copies * (inside + 0.7 * (stagnation + base) * front);
     }
     drag.friction /= referenceArea_;
     drag.pressure /= referenceArea_;

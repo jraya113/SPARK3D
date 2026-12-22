@@ -17,16 +17,21 @@ VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
 
     VerticalFlight flight;
     flight.burnTime = rocket.Times(0).burnout;
-    const double firstBurnout = rocket.Times(rocket.StageCount() - 1).burnout;
+    const double firstBurnout = rocket.FirstBurnout();
+    flight.highestPressures.resize(rocket.Phases().size());
     flight.marginAtLaunch = rocket.Margin(rocket.StageCount() - 1);
     for (int i = 0; i < rocket.StageCount(); ++i) {
-        flight.stages.push_back({rocket.Times(i), 0.0, rocket.Margin(i), 0.0});
+        flight.stages.push_back({rocket.Times(i), 0.0, rocket.Margin(i)});
+    }
+    for (int i = 0; i < rocket.SideCount(); ++i) {
+        const StageTimes& times = rocket.SideTimes(i);
+        flight.sides.push_back({times, 0.0, std::isfinite(times.drop) ? rocket.PhaseMargin(rocket.PhaseAt(times.drop)) : 0.0});
     }
 
     const auto acceleration = [&](double time, double height, double speed) {
         const double altitude = conditions.siteHeight + height;
         const Air air = StandardAir(altitude, conditions.temperature, conditions.pressure);
-        const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(rocket.LastStage(time));
+        const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(time);
         const double drag = 0.5 * air.density * speed * std::abs(speed) * aerodynamics.ReferenceArea()
                             * aerodynamics.Drag(speed, air).Total();
         const double gravity = 9.80665 * std::pow(6371000.0 / (6371000.0 + altitude), 2);
@@ -71,7 +76,7 @@ VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
                     flight.timeToApogee = time + share * kStep;
                 }
             }
-            if (time > flight.burnTime) {
+            if (time > rocket.LastBurnout()) {
                 return flight;
             }
             if (time > firstBurnout && rocket.Thrust(time) <= 0.0) {
@@ -85,14 +90,20 @@ VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
             continue;
         }
         const int last = rocket.LastStage(time);
+        const double before = time;
         time += kStep;
         height = newHeight;
         speed = newSpeed;
         const Air air = StandardAir(conditions.siteHeight + height, conditions.temperature, conditions.pressure);
-        auto& stage = flight.stages[static_cast<std::size_t>(last)];
-        stage.highestPressure = std::max(stage.highestPressure, 0.5 * air.density * speed * speed);
+        double& pressure = flight.highestPressures[rocket.PhaseAt(before)];
+        pressure = std::max(pressure, 0.5 * air.density * speed * speed);
         for (int i = last; i > rocket.LastStage(time); --i) {
             flight.stages[static_cast<std::size_t>(i)].dropHeight = height;
+        }
+        for (int i = 0; i < rocket.SideCount(); ++i) {
+            if (rocket.HasSide(i, before) && !rocket.HasSide(i, time)) {
+                flight.sides[static_cast<std::size_t>(i)].dropHeight = height;
+            }
         }
         if (speed > flight.maxSpeed) {
             flight.maxSpeed = speed;

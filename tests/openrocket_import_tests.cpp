@@ -329,6 +329,51 @@ TEST(OpenRocketImport, StagesDropOffAndLightAsTheDesignSays) {
     EXPECT_TRUE(Notes(rocket, "Booster has no motor"));
 }
 
+/// Two small rockets beside the main tube, as `kind` of group.
+std::string WithSides(const std::string& kind, const std::string& settings, bool hasNose = true) {
+    const std::string nose = "<nosecone><name>Side tip</name><material density=\"1000.0\">Plastic</material>"
+                             "<length>0.04</length><thickness>0.001</thickness><shape>ogive</shape>"
+                             "<shapeparameter>1.0</shapeparameter><aftradius>0.01</aftradius></nosecone>";
+    return test::With(Design(), "<masscomponent>",
+                      "<" + kind + "><name>Helpers</name><instancecount>2</instancecount>"
+                          "<radiusoffset method=\"relative\">0.002</radiusoffset>"
+                          "<angleoffset method=\"relative\">90.0</angleoffset>"
+                          "<axialoffset method=\"bottom\">0.0</axialoffset>" + settings + "<subcomponents>" +
+                          (hasNose ? nose : std::string()) +
+                          "<bodytube><name>Side tube</name><length>0.1</length><thickness>0.0005</thickness>"
+                          "<radius>0.01</radius><material density=\"700.0\">Cardboard</material>" +
+                          BoosterMotor("second") + "</bodytube></subcomponents></" + kind + "><masscomponent>");
+}
+
+TEST(OpenRocketImport, TakesOverSideBoosters) {
+    const auto rocket = Import(WithSides("parallelstage", "<separationevent>burnout</separationevent>"
+                                                          "<separationdelay>0.4</separationdelay>"));
+    const auto design = Built(rocket);
+    ASSERT_EQ(design.sides.size(), 1U);
+    const auto& side = design.sides[0];
+    EXPECT_EQ(side.name, "Helpers");
+    EXPECT_EQ(side.count, 2);
+    EXPECT_TRUE(side.dropsOff);
+    EXPECT_NEAR(side.position, 0.38 - 0.14, 1e-9);
+    EXPECT_NEAR(side.distance, 0.0125 + 0.002 + 0.01, 1e-9);
+    EXPECT_NEAR(side.turn, 0.5 * 3.14159265358979, 1e-9);
+    ASSERT_NE(rocket.flight.SideMotor(0), nullptr);
+    EXPECT_DOUBLE_EQ(rocket.flight.sides[0].dropDelay, 0.4);
+    ASSERT_TRUE(rocket.flight.Plan(design));
+}
+
+TEST(OpenRocketImport, PodsStayOnTheRocket) {
+    const auto design = Built(Import(WithSides("podset", {})));
+    ASSERT_EQ(design.sides.size(), 1U);
+    EXPECT_FALSE(design.sides[0].dropsOff);
+    // Without a nose cone they count with their weight.
+    const auto rocket = Import(WithSides("podset", {}, false));
+    EXPECT_TRUE(Built(rocket).sides.empty());
+    EXPECT_TRUE(Notes(rocket, "Helpers counts with its weight only"));
+    EXPECT_NEAR(Named(rocket, "Helpers").parameters.at(param::kMass),
+                1000.0 * 2 * 700.0 * 3.14159265358979 * 0.1 * (0.01 * 0.01 - 0.0095 * 0.0095), 1.0e-6);
+}
+
 TEST(OpenRocketImport, NeedsANoseCone) {
     auto text = test::With(Design(), "<nosecone>", "<something>");
     text = test::With(text, "</nosecone>", "</something>");

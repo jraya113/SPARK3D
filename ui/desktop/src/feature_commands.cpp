@@ -128,6 +128,10 @@ bool NeedsRocket(FeatureType type) {
 } // namespace
 
 bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
+    if (id == "rocket.sides") {
+        CreateFeature(FeatureType::RocketNose, "Side Booster", {{document::param::kCount, 2.0}});
+        return true;
+    }
     const auto command = FeatureCommands().find(id);
     if (command == FeatureCommands().end()) {
         return false;
@@ -136,11 +140,12 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
     return true;
 }
 
-void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
+void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const std::map<std::string, double>& values) {
     if (NeedsBody(type) && !RequireBodies()) {
         return;
     }
-    if (NeedsRocket(type) && document::RocketsOf(session_.ListFeatures()).empty()) {
+    const bool isBeside = type == FeatureType::RocketNose && !values.empty();
+    if ((NeedsRocket(type) || isBeside) && document::RocketsOf(session_.ListFeatures()).empty()) {
         Refuse(tr("Start the rocket with a nose cone."));
         return;
     }
@@ -153,7 +158,11 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
     FeatureNode made;
     {
         ParameterDialog panel(QString::fromLatin1(name), this);
-        FeatureForm form(*this, panel, NewFeature(type, name));
+        auto start = NewFeature(type, name);
+        for (const auto& [parameter, value] : values) {
+            start.parameters[parameter] = value;
+        }
+        FeatureForm form(*this, panel, start);
         if (!form.Build() || !form.Run()) {
             return;
         }
