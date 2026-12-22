@@ -28,6 +28,7 @@ struct FeatureOutcome {
     bool onlyMoved = false; // The same faces and edges in the same order, at another place
     /// Where the faces and edges of the target body went. Empty when that is not known.
     std::optional<kernel::TopologyHistory> history;
+    std::optional<kernel::Plane3> plane; // Where a sketch lies
 };
 
 /// True for the features evaluated here rather than in DocumentSession itself.
@@ -37,6 +38,10 @@ struct FeatureOutcome {
 /// feature would have no effect, so a command never reports success for nothing.
 [[nodiscard]] kernel::Result<FeatureOutcome> EvaluateShapeOperation(
     const FeatureNode& feature, const FeatureContext& context);
+
+/// The same plane with its origin as close to the world origin as possible, so that a sketch stays
+/// where it was drawn when the face around it changes size. Up in the sketch is up in the model.
+[[nodiscard]] kernel::Plane3 SketchPlane(const kernel::Plane3& plane);
 
 /// Center, normal and a fixed in-plane X direction of a planar face.
 [[nodiscard]] kernel::Plane3 PlaneOfFace(const kernel::FaceInfo& face);

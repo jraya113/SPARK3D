@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/sketch_data.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <map>
@@ -54,6 +55,9 @@ enum class FeatureType {
     StitchSurfaces,
     ThickenFace,
     ImportedBody, // Geometry from another program, kept as it was read
+    Sketch,
+    ExtrudeSketch,
+    RevolveSketch,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -63,6 +67,12 @@ enum class StandardAxis { X, Y, Z };
 enum class MateKind { Mate, Flush, Angle };
 enum class JointKind { Rigid, Rotational, Slider, Cylindrical };
 enum class ThreadStandard { IsoMetric, AnsiUnified };
+enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides };
+
+/// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other
+/// value is the ID of a line in the sketch.
+inline constexpr int kSketchAxisU = 0;
+inline constexpr int kSketchAxisV = -1;
 
 struct FeatureNode {
     std::string id;
@@ -73,7 +83,7 @@ struct FeatureNode {
     std::string toolBodyId;
     std::vector<std::string> toolBodyIds; // Further bodies used by a feature with many inputs
     std::string toolFaceId;               // Face on toolBodyId
-    std::string referenceFeatureId;       // Work plane or work axis used by this feature
+    std::string referenceFeatureId;       // Work plane, work axis or sketch used by this feature
     std::vector<std::string> targetEdgeIds;
     std::vector<std::string> targetFaceIds;
     std::string targetFaceId;
@@ -86,6 +96,8 @@ struct FeatureNode {
     bool suppressed = false;
     /// OCCT BREP text of an ImportedBody. Shared, so that undo steps do not copy it.
     std::shared_ptr<const std::string> importedBrep;
+    /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
+    std::shared_ptr<const SketchData> sketch;
 };
 
 struct BodySummary {

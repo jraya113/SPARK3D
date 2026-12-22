@@ -49,6 +49,8 @@ inline constexpr char kKind[] = "kind"; // Which variant of the feature: a HoleT
 inline constexpr char kStandard[] = "standard";
 inline constexpr char kPlane[] = "plane"; // A StandardPlane
 inline constexpr char kAxis[] = "axis";   // A StandardAxis
+inline constexpr char kSide[] = "side";   // An ExtrudeSide
+inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.

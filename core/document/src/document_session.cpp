@@ -483,7 +483,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         return true;
     }
 
-    CommandResult EvaluateFeature(const FeatureNode& f, std::vector<BodyRecord>& targetBodies) {
+    CommandResult EvaluateFeature(FeatureNode& f, std::vector<BodyRecord>& targetBodies) {
         if (f.suppressed) {
             return CommandResult::Success("SkipSuppressed", {}, {f.id});
         }
@@ -529,6 +529,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
             const auto outcome = EvaluateShapeOperation(f, context);
             if (!outcome) {
                 return CommandResult::Failure(f.name, outcome.error);
+            }
+            if (outcome.value.plane) {
+                f.plane = *outcome.value.plane; // Later features find the sketch here.
             }
             std::vector<std::string> affected = outcome.value.removedBodyIds;
             std::erase_if(targetBodies, [&](const BodyRecord& b) {
@@ -861,7 +864,7 @@ struct DocumentSession::Impl : DocumentSnapshot {
         std::vector<std::string> affectedBodies;
         std::vector<std::string> affectedFeatures;
 
-        for (const auto& f : features) {
+        for (auto& f : features) {
             const auto res = EvaluateFeature(f, rebuiltBodies);
             if (!res.ok) {
                 return CommandResult::Failure(
@@ -1017,6 +1020,26 @@ CommandResult DocumentSession::Rebuild() {
     return ExecuteTransaction("Rebuild", [&]() -> CommandResult {
         return impl_->RebuildAllBodies();
     });
+}
+
+CommandResult DocumentSession::SetSketch(std::string_view featureId, const SketchData& sketch) {
+    return ExecuteTransaction("SetSketch:" + std::string(featureId), [&]() -> CommandResult {
+        FeatureNode* f = impl_->FindFeature(featureId);
+        if (!f || f->type != FeatureType::Sketch) {
+            return CommandResult::Failure("SetSketch", "Sketch not found: '" + std::string(featureId) + "'");
+        }
+        f->sketch = std::make_shared<const SketchData>(sketch);
+        return impl_->RebuildAllBodies();
+    });
+}
+
+kernel::Result<kernel::Plane3> DocumentSession::PlaneForSketch(const FeatureNode& sketch) const {
+    FeatureNode probe = sketch;
+    probe.type = FeatureType::Sketch;
+    probe.sketch = std::make_shared<const SketchData>();
+    const auto result = impl_->EvaluateFeature(probe, impl_->bodies); // A sketch changes no body.
+    return result.ok ? kernel::Result<kernel::Plane3>::Success(probe.plane)
+                     : kernel::Result<kernel::Plane3>::Failure(result.error);
 }
 
 CommandResult DocumentSession::PushPullFace(

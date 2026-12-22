@@ -16,6 +16,7 @@ add_library(spark3d_document STATIC
     src/feature_operations.cpp
     src/feature_params.cpp
     src/sheet_metal_body.cpp
+    src/sketch_data.cpp
     src/parameter_table.cpp
 )
 add_library(spark3d::document ALIAS spark3d_document)

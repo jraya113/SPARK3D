@@ -18,6 +18,7 @@ set(SPARK3D_OCCT_LIBS
 add_library(spark3d_kernel STATIC
     src/kernel_adapter.cpp
     src/shape_placement.cpp
+    src/sketch_profile.cpp
 )
 add_library(spark3d::kernel ALIAS spark3d_kernel)
 

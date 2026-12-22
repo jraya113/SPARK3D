@@ -16,6 +16,7 @@ target_link_libraries(spark3d_core_tests
 if(TARGET spark3d::sketch)
     target_compile_definitions(spark3d_core_tests PRIVATE SPARK3D_HAS_SKETCH=1)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::sketch)
+    target_sources(spark3d_core_tests PRIVATE sketch_tests.cpp)
 endif()
 
 # Copy runtime DLLs on Windows so ctest runs cleanly out of the box.
