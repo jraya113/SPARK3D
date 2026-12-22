@@ -258,7 +258,7 @@ TEST_F(DesktopWorkspaceTest, DrawingAndPdfAreWritten) {
 }
 
 TEST_F(DesktopWorkspaceTest, ExportsNeedABody) {
-    for (const char* name : {"exportStlButton", "exportDrawingButton", "exportHtmlButton", "exportPdfButton",
+    for (const char* name : {"exportStlButton", "exportDrawingButton", "exportDrawingDxfButton", "baseViewsButton", "exportHtmlButton", "exportPdfButton",
                              "mbomButton", "storyboardButton"}) {
         status.clear();
         Click(QString::fromLatin1(name));

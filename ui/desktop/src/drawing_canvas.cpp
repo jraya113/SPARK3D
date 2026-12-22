@@ -1,0 +1,1022 @@
+#include "drawing_canvas.hpp"
+
+#include "sheet_painter.hpp"
+#include "theme.hpp"
+
+#include <QApplication>
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QWheelEvent>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <numbers>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+using drawing::Anchor;
+using drawing::AnchorKind;
+using drawing::Drawing;
+using drawing::Sheet;
+using drawing::View;
+using drawing::ViewKind;
+using kernel::Vec2;
+
+namespace {
+
+constexpr double kReachPixels = 9.0;
+constexpr double kMargin = 18.0; // Around the paper, in pixels
+
+Vec2 Minus(const Vec2& a, const Vec2& b) { return {a.u - b.u, a.v - b.v}; }
+double Length(const Vec2& a) { return std::hypot(a.u, a.v); }
+
+double DistanceToSegment(const Vec2& at, const Vec2& from, const Vec2& to) {
+    const Vec2 along = Minus(to, from);
+    const double square = along.u * along.u + along.v * along.v;
+    const Vec2 way = Minus(at, from);
+    const double t = square > 0.0 ? std::clamp((way.u * along.u + way.v * along.v) / square, 0.0, 1.0) : 0.0;
+    return Length({way.u - t * along.u, way.v - t * along.v});
+}
+
+/// The unit vector at a right angle to a line, on the side where `at` is.
+Vec2 Across(const Vec2& from, const Vec2& to, const Vec2& at) {
+    const Vec2 along = Minus(to, from);
+    const double length = std::max(Length(along), 1.0e-9);
+    const Vec2 normal{-along.v / length, along.u / length};
+    const Vec2 way = Minus(at, from);
+    const double side = way.u * normal.u + way.v * normal.v >= 0.0 ? 1.0 : -1.0;
+    return {side * normal.u, side * normal.v};
+}
+
+using Tool = DrawingCanvas::Tool;
+
+bool PlacesSymbol(Tool tool) {
+    return tool == Tool::Balloon || tool == Tool::Datum || tool == Tool::SurfaceTexture || tool == Tool::GeometricTolerance || tool == Tool::Weld;
+}
+
+} // namespace
+
+DrawingCanvas::DrawingCanvas(drawing::DrawingEditor& editor, QWidget* parent)
+    : QWidget(parent),
+      editor_(editor),
+      model_(std::make_shared<drawing::Model>(std::vector<drawing::ModelBody>{})) {
+    setObjectName(QStringLiteral("drawingCanvas"));
+    setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
+    setMinimumSize(200, 150);
+    Compose();
+}
+
+const Sheet& DrawingCanvas::CurrentSheet() const {
+    return editor_.Get().sheets[static_cast<std::size_t>(sheet_)];
+}
+
+void DrawingCanvas::SetModel(std::shared_ptr<const drawing::Model> model, drawing::DocumentInfo info) {
+    model_ = std::move(model);
+    info_ = std::move(info);
+    ResetTool();
+    // Finding the hidden lines of every view takes a moment.
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    AfterEdit();
+    QGuiApplication::restoreOverrideCursor();
+}
+
+void DrawingCanvas::ShowSheet(int index) {
+    sheet_ = std::clamp(index, 0, static_cast<int>(editor_.Get().sheets.size()) - 1);
+    selected_ = 0;
+    ResetTool();
+    AfterEdit();
+    if (fitted_) {
+        FitAll();
+    }
+}
+
+void DrawingCanvas::Edit(const QString& name, const std::function<void(Drawing&, Sheet&)>& change) {
+    preview_.reset();
+    editor_.Change(name.toStdString(), [&](Drawing& drawing) {
+        change(drawing, drawing.sheets[static_cast<std::size_t>(sheet_)]);
+        for (auto& sheet : drawing.sheets) {
+            for (auto& dimension : sheet.dimensions) {
+                if (const View* view = drawing::FindView(std::as_const(sheet), dimension.view)) {
+                    drawing::RememberPlaces(*model_->Geometry(sheet, *view), dimension);
+                }
+            }
+        }
+    });
+    AfterEdit();
+}
+
+void DrawingCanvas::AfterEdit() {
+    const double width = graphics_.width;
+    const double height = graphics_.height;
+    sheet_ = std::clamp(sheet_, 0, static_cast<int>(editor_.Get().sheets.size()) - 1);
+    const auto exists = [this](int id) { return drawing::HasItem(CurrentSheet(), id); };
+    selected_ = exists(selected_) ? selected_ : 0;
+    hovered_ = exists(hovered_) ? hovered_ : 0;
+    if (toolView_ != 0 && !exists(toolView_)) {
+        ResetTool();
+    }
+    Compose();
+    if (fitted_ && (width != graphics_.width || height != graphics_.height)) {
+        FitAll();
+    }
+    emit Changed();
+}
+
+void DrawingCanvas::SetPreview(std::optional<Drawing> preview) {
+    preview_ = std::move(preview);
+    Compose();
+}
+
+void DrawingCanvas::Compose() {
+    const Drawing& shown = preview_ ? *preview_ : editor_.Get();
+    graphics_ = drawing::Compose(shown, static_cast<std::size_t>(sheet_), *model_, info_);
+    update();
+}
+
+// --- Tools ---
+
+void DrawingCanvas::ResetTool() {
+    toolView_ = 0;
+    clicks_.clear();
+    picked_.clear();
+    hoveredAnchor_.reset();
+    preview_.reset();
+}
+
+void DrawingCanvas::SetTool(Tool tool) {
+    ResetTool();
+    tool_ = tool;
+    const View* chosen = drawing::FindView(CurrentSheet(), selected_);
+    if (chosen && (tool == Tool::Projected || tool == Tool::Section || tool == Tool::Break)) {
+        toolView_ = chosen->id;
+    }
+    if (tool != Tool::Select) {
+        selected_ = 0;
+    }
+    setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
+    setFocus();
+    Prompt();
+    Compose();
+    emit ToolChanged();
+}
+
+void DrawingCanvas::Cancel() {
+    if (tool_ == Tool::Select) {
+        dragging_ = false;
+        pressed_.reset();
+        preview_.reset();
+        selected_ = 0;
+        Compose();
+        return;
+    }
+    if (toolView_ == 0 && picked_.empty()) {
+        SetTool(Tool::Select);
+        return;
+    }
+    if (clicks_.size() > 1 || ((tool_ == Tool::Section || tool_ == Tool::Break || tool_ == Tool::HoleTable) && !clicks_.empty())) {
+        clicks_.pop_back();
+        preview_.reset();
+    } else if (picked_.size() > 1) {
+        picked_.pop_back();
+        preview_.reset();
+    } else {
+        ResetTool();
+    }
+    Prompt();
+    Compose();
+}
+
+void DrawingCanvas::Prompt() {
+    const auto started = clicks_.size();
+    QString text;
+    switch (tool_) {
+    case Tool::Select:
+        text = tr("Ready");
+        break;
+    case Tool::Projected:
+        text = toolView_ == 0 ? tr("Click the view to project from.")
+                              : tr("Move to a side for a straight view, or to a corner for an isometric one, and click.");
+        break;
+    case Tool::Auxiliary:
+        text = started == 0 ? tr("Click a straight edge. The new view looks at it squarely.") : tr("Click where the view goes.");
+        break;
+    case Tool::Section:
+        text = toolView_ == 0 ? tr("Click the view to cut.")
+               : started == 0 ? tr("Click where the cutting line starts.")
+               : started == 1 ? tr("Click where the cutting line ends.")
+                              : tr("Click where the section view goes.");
+        break;
+    case Tool::Detail:
+        text = started == 0   ? tr("Click the middle of what to enlarge.")
+               : started == 1 ? tr("Click how large the circle is.")
+                              : tr("Click where the detail view goes.");
+        break;
+    case Tool::Dimension:
+        text = picked_.empty()       ? tr("Click an edge, a corner or a center.")
+               : picked_.size() == 1 ? tr("Click a second edge or point, or click where the dimension goes.")
+                                     : tr("Click where the dimension goes.");
+        break;
+    case Tool::Text:
+        text = tr("Click where the text goes.");
+        break;
+    case Tool::Leader:
+        text = started == 0 ? tr("Click what the arrow points at.") : tr("Click where the text goes.");
+        break;
+    case Tool::Break:
+        text = toolView_ == 0 ? tr("Click the view to shorten.")
+               : started == 0 ? tr("Click where the part to leave out starts.")
+                              : tr("Click where the part to leave out ends.");
+        break;
+    case Tool::Balloon:
+        text = started == 0 ? tr("Click an edge of the part to number.") : tr("Click where the balloon goes.");
+        break;
+    case Tool::Datum:
+    case Tool::SurfaceTexture:
+    case Tool::GeometricTolerance:
+    case Tool::Weld:
+        text = started == 0 ? tr("Click the edge that the symbol belongs to.") : tr("Click where the symbol goes.");
+        break;
+    case Tool::HoleTable:
+        text = toolView_ == 0 ? tr("Click the view with the holes.")
+               : started == 0 ? tr("Click the corner to measure the holes from.")
+                              : tr("Click where the upper left corner of the table goes.");
+        break;
+    }
+    emit Message(text);
+}
+
+const View* DrawingCanvas::ToolView() const {
+    return drawing::FindView(CurrentSheet(), toolView_);
+}
+
+std::shared_ptr<const drawing::ViewGeometry> DrawingCanvas::GeometryOf(const View& view) const {
+    return model_->Geometry(CurrentSheet(), view);
+}
+
+double DrawingCanvas::Reach() const {
+    return kReachPixels / scale_;
+}
+
+const View* DrawingCanvas::ViewAt(const Vec2& at) const {
+    constexpr double kAround = 4.0; // mm
+    const auto& views = CurrentSheet().views;
+    for (auto it = views.rbegin(); it != views.rend(); ++it) {
+        const auto geometry = GeometryOf(*it);
+        const Vec2 low = drawing::ToSheet(*it, geometry->low);
+        const Vec2 high = drawing::ToSheet(*it, geometry->high);
+        if (at.u > low.u - kAround && at.v > low.v - kAround && at.u < high.u + kAround && at.v < high.v + kAround) {
+            return &*it;
+        }
+    }
+    return nullptr;
+}
+
+int DrawingCanvas::ItemAt(const Vec2& at) const {
+    const auto& sheet = CurrentSheet();
+    const auto isView = [&](int id) { return drawing::FindView(sheet, id) != nullptr; };
+    for (const auto& label : graphics_.labels) {
+        if (label.owner == 0 || isView(label.owner)) {
+            continue;
+        }
+        const Vec2 way = Minus(at, label.at);
+        const double along = way.u * std::cos(label.angle) + way.v * std::sin(label.angle);
+        const double above = way.v * std::cos(label.angle) - way.u * std::sin(label.angle);
+        const double width = drawing::TextWidth(label.text, label.height, label.bold);
+        const double start = label.align == drawing::Align::Left ? 0.0 : label.align == drawing::Align::Center ? -0.5 * width
+                                                                                                               : -width;
+        if (along > start - 1.0 && along < start + width + 1.0 && above > -1.5 && above < label.height + 1.0) {
+            return label.owner;
+        }
+    }
+    for (const auto& area : graphics_.areas) {
+        if (at.u > area.low.u && at.v > area.low.v && at.u < area.high.u && at.v < area.high.v) {
+            return area.owner;
+        }
+    }
+    int best = 0;
+    double closest = Reach();
+    for (const auto& stroke : graphics_.strokes) {
+        if (stroke.owner == 0 || isView(stroke.owner)) {
+            continue;
+        }
+        const auto& points = stroke.curve.points;
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            if (const double distance = DistanceToSegment(at, points[i], points[i + 1]); distance < closest) {
+                closest = distance;
+                best = stroke.owner;
+            }
+        }
+    }
+    if (best != 0) {
+        return best;
+    }
+    const View* view = ViewAt(at);
+    return view ? view->id : 0;
+}
+
+std::optional<Anchor> DrawingCanvas::AnchorAt(const View& view, const Vec2& at) const {
+    return drawing::PickAnchor(*GeometryOf(view), drawing::FromSheet(view, at), Reach() / view.scale, view.hiddenLines);
+}
+
+Vec2 DrawingCanvas::SnapCut(const View& view, const Vec2& at) const {
+    const auto geometry = GeometryOf(view);
+    const double reach = Reach() / view.scale;
+    Vec2 out = drawing::FromSheet(view, at);
+    if (!clicks_.empty()) {
+        // A line that is nearly level or upright becomes exactly so.
+        const Vec2 way = Minus(out, clicks_.front());
+        const double lean = std::tan(4.0 * std::numbers::pi / 180.0);
+        if (std::abs(way.v) < lean * std::abs(way.u)) {
+            return {out.u, clicks_.front().v};
+        }
+        if (std::abs(way.u) < lean * std::abs(way.v)) {
+            return {clicks_.front().u, out.v};
+        }
+    }
+    const auto anchor = drawing::PickAnchor(*geometry, out, reach, view.hiddenLines);
+    if (anchor && anchor->kind != AnchorKind::Whole) {
+        return anchor->last;
+    }
+    // In line with the middle of a hole or of the whole view, so that a cut goes through it.
+    double bestU = reach;
+    double bestV = reach;
+    const Vec2 raw = out;
+    const auto lineUp = [&](const Vec2& with) {
+        if (std::abs(raw.u - with.u) < bestU) {
+            bestU = std::abs(raw.u - with.u);
+            out.u = with.u;
+        }
+        if (std::abs(raw.v - with.v) < bestV) {
+            bestV = std::abs(raw.v - with.v);
+            out.v = with.v;
+        }
+    };
+    for (const auto& mark : geometry->marks) {
+        lineUp(mark.at);
+    }
+    lineUp(geometry->Center());
+    return out;
+}
+
+bool DrawingCanvas::Build(Drawing& drawing, const Vec2& at) const {
+    Sheet& sheet = drawing.sheets[static_cast<std::size_t>(sheet_)];
+    const View* parent = ToolView();
+    if (!parent) {
+        return false;
+    }
+    if (tool_ == Tool::Break) {
+        if (clicks_.empty()) {
+            return false;
+        }
+        const bool isDone = drawing::AddBreak(*drawing::FindView(sheet, toolView_), clicks_[0], drawing::FromSheet(*parent, at));
+        drawing::UpdateDependents(drawing, sheet);
+        return isDone;
+    }
+    if (tool_ == Tool::HoleTable) {
+        if (clicks_.empty()) {
+            return false;
+        }
+        drawing::AddTable(drawing, sheet, {0, drawing::TableKind::Holes, at, toolView_, clicks_[0], {}});
+        return true;
+    }
+    if (const auto symbol = BuildSymbol(at)) {
+        drawing::AddSymbol(drawing, sheet, *symbol);
+        return true;
+    }
+    View view;
+    view.parent = parent->id;
+    view.scaleOfParent = true;
+    view.scale = parent->scale;
+    view.tangentEdges = parent->tangentEdges;
+    switch (tool_) {
+    case Tool::Projected: {
+        const auto placement = drawing::PlacementTowards(drawing::ToSheet(*parent, GeometryOf(*parent)->Center()), at);
+        view.kind = ViewKind::Projected;
+        view.direction = placement.direction;
+        view.pictorial = placement.pictorial;
+        view.hiddenLines = parent->hiddenLines && !placement.pictorial;
+        break;
+    }
+    case Tool::Auxiliary:
+    case Tool::Section:
+        if (clicks_.size() < 2) {
+            return false;
+        }
+        view.kind = tool_ == Tool::Section ? ViewKind::Section : ViewKind::Auxiliary;
+        view.direction = Across(clicks_[0], clicks_[1], drawing::FromSheet(*parent, at));
+        if (tool_ == Tool::Section) {
+            view.cutFrom = clicks_[0];
+            view.cutTo = clicks_[1];
+        } else {
+            view.hiddenLines = parent->hiddenLines;
+        }
+        break;
+    case Tool::Detail:
+        if (clicks_.size() < 2) {
+            return false;
+        }
+        view.kind = ViewKind::Detail;
+        view.scaleOfParent = false;
+        view.scale = drawing::DetailScale(parent->scale);
+        view.detailCenter = clicks_[0];
+        view.detailRadius = Length(Minus(clicks_[1], clicks_[0]));
+        view.hiddenLines = parent->hiddenLines;
+        break;
+    default:
+        return false;
+    }
+    drawing::PlaceView(drawing, sheet, *model_, std::move(view), at);
+    return true;
+}
+
+kernel::Result<drawing::Dimension> DrawingCanvas::BuildDimension(const Vec2& at) const {
+    const View* view = ToolView();
+    if (!view || picked_.empty()) {
+        return kernel::Result<drawing::Dimension>::Failure({});
+    }
+    return drawing::MakeDimension(*view, *GeometryOf(*view), picked_, drawing::FromSheet(*view, at));
+}
+
+std::optional<drawing::Symbol> DrawingCanvas::BuildSymbol(const Vec2& at) const {
+    if (clicks_.empty() || !PlacesSymbol(tool_)) {
+        return std::nullopt;
+    }
+    drawing::Symbol symbol;
+    symbol.view = toolView_;
+    symbol.tip = clicks_.front();
+    symbol.at = at;
+    switch (tool_) {
+    case Tool::Balloon:
+        symbol.sign = drawing::Balloon{pickedBody_};
+        break;
+    case Tool::Datum:
+        symbol.sign = drawing::Datum{};
+        break;
+    case Tool::SurfaceTexture:
+        symbol.sign = drawing::SurfaceTexture{drawing::SurfaceProcess::Machined, "Ra 3.2"};
+        break;
+    case Tool::GeometricTolerance:
+        symbol.sign = drawing::GeometricTolerance{drawing::Characteristic::Position, true, "0.1", {"A"}};
+        break;
+    default:
+        symbol.sign = drawing::Weld{};
+        break;
+    }
+    return symbol;
+}
+
+void DrawingCanvas::ClickSymbol(const Vec2& at) {
+    if (const auto symbol = BuildSymbol(at)) {
+        if (tool_ == Tool::Balloon || tool_ == Tool::Datum) { // There is nothing to ask, and usually more than one is wanted.
+            Edit(tool_ == Tool::Balloon ? tr("Balloon") : tr("Datum"), [&](Drawing& drawing, Sheet& sheet) { drawing::AddSymbol(drawing, sheet, *symbol); });
+            ResetTool();
+            Prompt();
+            return;
+        }
+        SetTool(Tool::Select);
+        emit SymbolPlaced(*symbol);
+        return;
+    }
+    const View* view = ViewAt(at);
+    const auto geometry = view ? GeometryOf(*view) : nullptr;
+    const auto anchor = view ? AnchorAt(*view, at) : std::nullopt;
+    if (!anchor) {
+        emit Message(tr("There is no edge here."));
+        return;
+    }
+    toolView_ = view->id;
+    pickedBody_ = anchor->body;
+    // On an edge, the arrow points at the place of the click.
+    clicks_ = {anchor->kind == AnchorKind::Whole ? drawing::NearestOn(*geometry->Find(anchor->body, anchor->edge), drawing::FromSheet(*view, at))
+                                                 : anchor->last};
+    Prompt();
+    update();
+}
+
+std::optional<Vec2> DrawingCanvas::TipOf(int id) const {
+    const auto& sheet = CurrentSheet();
+    if (const auto* note = drawing::FindNote(sheet, id); note && note->tip) {
+        return drawing::ToSheet(*drawing::FindView(sheet, note->view), *note->tip);
+    }
+    if (const auto* symbol = drawing::FindSymbol(sheet, id)) {
+        return drawing::ToSheet(*drawing::FindView(sheet, symbol->view), symbol->tip);
+    }
+    return std::nullopt;
+}
+
+void DrawingCanvas::PlaceBuilt(const Vec2& at) {
+    static const std::map<Tool, QString> kNames{{Tool::Projected, tr("Projected View")},
+                                                {Tool::Auxiliary, tr("Auxiliary View")},
+                                                {Tool::Section, tr("Section View")},
+                                                {Tool::Detail, tr("Detail View")},
+                                                {Tool::Break, tr("Break View")},
+                                                {Tool::HoleTable, tr("Hole Table")}};
+    if (Drawing trial = editor_.Get(); tool_ == Tool::Break && !Build(trial, at)) {
+        emit Message(tr("The part to leave out is too short."));
+        return;
+    }
+    int added = 0;
+    Edit(kNames.at(tool_), [&](Drawing& drawing, Sheet& sheet) {
+        if (Build(drawing, at)) {
+            added = tool_ == Tool::Break ? toolView_ : tool_ == Tool::HoleTable ? sheet.tables.back().id
+                                                                                : sheet.views.back().id;
+        }
+    });
+    if (const auto* view = drawing::FindView(CurrentSheet(), added)) {
+        if (const auto geometry = GeometryOf(*view); !geometry->error.empty()) {
+            emit Message(QString::fromStdString(geometry->error));
+        }
+    }
+    if (tool_ == Tool::Projected) { // Usually more than one is wanted.
+        Prompt();
+        return;
+    }
+    SetTool(Tool::Select);
+    SelectItem(added);
+}
+
+void DrawingCanvas::ClickDimension(const Vec2& at) {
+    const View* view = ToolView();
+    if (picked_.empty()) {
+        view = ViewAt(at);
+        const auto anchor = view ? AnchorAt(*view, at) : std::nullopt;
+        if (!anchor) {
+            emit Message(tr("There is no edge or point here."));
+            return;
+        }
+        toolView_ = view->id;
+        picked_ = {*anchor};
+        Prompt();
+        return;
+    }
+    if (picked_.size() == 1) {
+        const auto anchor = AnchorAt(*view, at);
+        const bool isSame = anchor && anchor->edge == picked_[0].edge && anchor->body == picked_[0].body && anchor->kind == picked_[0].kind;
+        if (anchor && !isSame) {
+            picked_.push_back(*anchor);
+            if (const auto made = BuildDimension(at); !made) {
+                picked_.pop_back();
+                emit Message(QString::fromStdString(made.error));
+                return;
+            }
+            Prompt();
+            return;
+        }
+    }
+    const auto made = BuildDimension(at);
+    if (!made) {
+        emit Message(QString::fromStdString(made.error));
+        return;
+    }
+    Edit(tr("Dimension"), [&](Drawing& drawing, Sheet& sheet) { drawing::AddDimension(drawing, sheet, made.value); });
+    ResetTool();
+    Prompt();
+}
+
+void DrawingCanvas::Click(const Vec2& at) {
+    if (tool_ == Tool::Dimension) {
+        ClickDimension(at);
+        UpdatePreview(at);
+        return;
+    }
+    if (PlacesSymbol(tool_)) {
+        ClickSymbol(at);
+        UpdatePreview(at);
+        return;
+    }
+    if (tool_ == Tool::Text) {
+        drawing::Note note;
+        note.at = at;
+        SetTool(Tool::Select);
+        emit NotePlaced(note);
+        return;
+    }
+    if (tool_ == Tool::Leader && !clicks_.empty()) {
+        drawing::Note note;
+        note.view = toolView_;
+        note.tip = clicks_.front();
+        note.at = at;
+        SetTool(Tool::Select);
+        emit NotePlaced(note);
+        return;
+    }
+    const View* view = ToolView();
+    if (!view) {
+        view = ViewAt(at);
+        if (!view) {
+            emit Message(CurrentSheet().views.empty() ? tr("Add a base view first.") : tr("There is no view here."));
+            return;
+        }
+        if (view->pictorial && tool_ != Tool::Leader && tool_ != Tool::Detail) {
+            emit Message(tr("Use a straight view for this, not an isometric one."));
+            return;
+        }
+        if (tool_ == Tool::HoleTable && GeometryOf(*view)->holes.empty()) {
+            emit Message(tr("This view shows no round holes from the front."));
+            return;
+        }
+        if (tool_ == Tool::Projected || tool_ == Tool::Section || tool_ == Tool::Break || tool_ == Tool::HoleTable) {
+            toolView_ = view->id;
+            Prompt();
+            return;
+        }
+    }
+    switch (tool_) {
+    case Tool::Auxiliary:
+        if (clicks_.empty()) {
+            const auto geometry = GeometryOf(*view);
+            const auto anchor = drawing::PickAnchor(*geometry, drawing::FromSheet(*view, at), Reach() / view->scale, view->hiddenLines);
+            const auto* edge = anchor ? geometry->Find(anchor->body, anchor->edge) : nullptr;
+            if (!edge || edge->kind != drawing::SourceEdge::Kind::Line) {
+                emit Message(tr("Click a straight edge."));
+                return;
+            }
+            toolView_ = view->id;
+            clicks_ = {edge->start, edge->end};
+            Prompt();
+            return;
+        }
+        break;
+    case Tool::Section:
+        if (clicks_.size() < 2) {
+            const Vec2 next = SnapCut(*view, at);
+            if (!clicks_.empty() && Length(Minus(next, clicks_.front())) * view->scale < 1.0) {
+                return;
+            }
+            clicks_.push_back(next);
+            Prompt();
+            update();
+            return;
+        }
+        break;
+    case Tool::Break:
+    case Tool::HoleTable:
+        if (clicks_.empty()) {
+            const auto anchor = tool_ == Tool::HoleTable ? AnchorAt(*view, at) : std::nullopt;
+            clicks_.push_back(anchor && anchor->kind != AnchorKind::Whole ? anchor->last : drawing::FromSheet(*view, at));
+            Prompt();
+            update();
+            return;
+        }
+        break;
+    case Tool::Detail:
+    case Tool::Leader:
+        if (clicks_.size() < 2) {
+            Vec2 next = drawing::FromSheet(*view, at);
+            if (tool_ == Tool::Leader) {
+                if (const auto anchor = AnchorAt(*view, at)) {
+                    next = anchor->last;
+                }
+            } else if (!clicks_.empty() && Length(Minus(next, clicks_.front())) * view->scale < 1.0) {
+                return;
+            }
+            toolView_ = view->id;
+            clicks_.push_back(next);
+            Prompt();
+            update();
+            return;
+        }
+        break;
+    default:
+        break;
+    }
+    PlaceBuilt(at);
+}
+
+void DrawingCanvas::UpdatePreview(const Vec2& at) {
+    if (tool_ == Tool::Select || tool_ == Tool::Break || toolView_ == 0) {
+        return; // A view that gets shorter under the cursor would be hard to click on.
+    }
+    Drawing next = editor_.Get();
+    bool built = false;
+    if (tool_ == Tool::Dimension) {
+        if (const auto made = BuildDimension(at)) {
+            drawing::AddDimension(next, next.sheets[static_cast<std::size_t>(sheet_)], made.value);
+            built = true;
+        }
+    } else {
+        built = Build(next, at);
+    }
+    if (built || preview_) {
+        SetPreview(built ? std::optional(std::move(next)) : std::nullopt);
+    }
+}
+
+// --- Selecting and moving ---
+
+void DrawingCanvas::SelectItem(int id) {
+    selected_ = id;
+    update();
+    emit ToolChanged();
+}
+
+void DrawingCanvas::DeleteSelected() {
+    if (selected_ == 0 || preview_) {
+        return; // An open panel may be working on it.
+    }
+    const int id = std::exchange(selected_, 0);
+    Edit(tr("Delete"), [id](Drawing&, Sheet& sheet) { drawing::Remove(sheet, id); });
+}
+
+void DrawingCanvas::DragTo(Sheet& sheet, const Vec2& at) const {
+    const Vec2 by = Minus(at, dragFrom_);
+    if (drawing::FindView(sheet, selected_)) {
+        drawing::MoveView(sheet, selected_, by);
+    } else if (auto* dimension = drawing::FindDimension(sheet, selected_)) {
+        const View& view = *drawing::FindView(sheet, dimension->view);
+        const Vec2 text = drawing::ToSheet(view, dimension->textAt);
+        dimension->textAt = drawing::FromSheet(view, {text.u + by.u, text.v + by.v});
+    } else if (auto* note = drawing::FindNote(sheet, selected_)) {
+        if (dragTip_) {
+            note->tip = drawing::FromSheet(*drawing::FindView(sheet, note->view), at);
+        } else {
+            note->at = {note->at.u + by.u, note->at.v + by.v};
+        }
+    } else if (auto* symbol = drawing::FindSymbol(sheet, selected_)) {
+        if (dragTip_) {
+            symbol->tip = drawing::FromSheet(*drawing::FindView(sheet, symbol->view), at);
+        } else {
+            symbol->at = {symbol->at.u + by.u, symbol->at.v + by.v};
+        }
+    } else if (auto* table = drawing::FindTable(sheet, selected_)) {
+        table->at = {table->at.u + by.u, table->at.v + by.v};
+    }
+}
+
+// --- Mouse and keyboard ---
+
+QPointF DrawingCanvas::ToScreen(const Vec2& at) const {
+    return origin_ + scale_ * QPointF(at.u, graphics_.height - at.v);
+}
+
+Vec2 DrawingCanvas::FromScreen(const QPointF& at) const {
+    const QPointF paper = (at - origin_) / scale_;
+    return {paper.x(), graphics_.height - paper.y()};
+}
+
+void DrawingCanvas::FitAll() {
+    const double wide = std::max(50.0, width() - 2.0 * kMargin);
+    const double high = std::max(50.0, height() - 2.0 * kMargin);
+    scale_ = std::min(wide / graphics_.width, high / graphics_.height);
+    origin_ = {0.5 * (width() - scale_ * graphics_.width), 0.5 * (height() - scale_ * graphics_.height)};
+    fitted_ = true;
+    update();
+}
+
+void DrawingCanvas::mousePressEvent(QMouseEvent* event) {
+    setFocus();
+    const Vec2 at = FromScreen(event->position());
+    if (event->button() == Qt::MiddleButton) {
+        panFrom_ = event->position();
+        return;
+    }
+    if (event->button() == Qt::RightButton) {
+        if (tool_ != Tool::Select) {
+            SetTool(Tool::Select);
+            return;
+        }
+        SelectItem(ItemAt(at));
+        emit MenuRequested(event->globalPosition().toPoint());
+        return;
+    }
+    if (event->button() != Qt::LeftButton) {
+        return;
+    }
+    if (tool_ != Tool::Select) {
+        Click(at);
+        return;
+    }
+    if (preview_) {
+        return; // A panel shows what it would do. It has to be closed first.
+    }
+    SelectItem(ItemAt(at));
+    pressed_ = event->position();
+    dragFrom_ = at;
+    const auto tip = TipOf(selected_);
+    dragTip_ = tip && Length(Minus(at, *tip)) < 1.5 * Reach();
+}
+
+void DrawingCanvas::mouseMoveEvent(QMouseEvent* event) {
+    if (panFrom_) {
+        origin_ += event->position() - *panFrom_;
+        panFrom_ = event->position();
+        fitted_ = false;
+        update();
+        return;
+    }
+    cursor_ = FromScreen(event->position());
+    if (pressed_ && selected_ != 0) {
+        if (!dragging_ && (event->position() - *pressed_).manhattanLength() < QApplication::startDragDistance()) {
+            return;
+        }
+        dragging_ = true;
+        Drawing moved = editor_.Get();
+        DragTo(moved.sheets[static_cast<std::size_t>(sheet_)], cursor_);
+        SetPreview(std::move(moved));
+        return;
+    }
+    if (tool_ == Tool::Select) {
+        if (const int now = preview_ ? 0 : ItemAt(cursor_); now != hovered_) {
+            hovered_ = now;
+            update();
+        }
+        return;
+    }
+    hovered_ = 0;
+    hoveredAnchor_.reset();
+    const View* view = ToolView() ? ToolView() : ViewAt(cursor_);
+    if (toolView_ == 0 && view) {
+        hovered_ = view->id;
+    }
+    if (tool_ == Tool::Dimension || (tool_ == Tool::Auxiliary && clicks_.empty()) || ((tool_ == Tool::Leader || PlacesSymbol(tool_)) && clicks_.empty()) ||
+        (tool_ == Tool::HoleTable && toolView_ != 0 && clicks_.empty())) {
+        hoveredAnchor_ = view && picked_.size() < 2 ? AnchorAt(*view, cursor_) : std::nullopt;
+    }
+    UpdatePreview(cursor_);
+    update();
+}
+
+void DrawingCanvas::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::MiddleButton) {
+        panFrom_.reset();
+        return;
+    }
+    if (event->button() != Qt::LeftButton) {
+        return;
+    }
+    pressed_.reset();
+    if (std::exchange(dragging_, false)) {
+        const Vec2 at = FromScreen(event->position());
+        Edit(tr("Move"), [&](Drawing&, Sheet& sheet) { DragTo(sheet, at); });
+    }
+}
+
+void DrawingCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (event->button() == Qt::MiddleButton) {
+        FitAll();
+        return;
+    }
+    if (tool_ != Tool::Select) {
+        mousePressEvent(event); // Two quick clicks are two clicks.
+        return;
+    }
+    if (event->button() != Qt::LeftButton || preview_) {
+        return;
+    }
+    const Vec2 at = FromScreen(event->position());
+    if (const int id = ItemAt(at); id != 0) {
+        emit EditRequested(id);
+        return;
+    }
+    const auto [low, high] = drawing::TitleBlockArea(CurrentSheet());
+    if (at.u > low.u && at.v > low.v && at.u < high.u && at.v < high.v) {
+        emit EditRequested(0);
+    }
+}
+
+void DrawingCanvas::wheelEvent(QWheelEvent* event) {
+    const double factor = std::pow(1.0015, event->angleDelta().y());
+    const double next = std::clamp(scale_ * factor, 0.1, 200.0);
+    origin_ = event->position() - (event->position() - origin_) * (next / scale_);
+    scale_ = next;
+    fitted_ = false;
+    update();
+}
+
+void DrawingCanvas::keyPressEvent(QKeyEvent* event) {
+    switch (event->key()) {
+    case Qt::Key_Escape:
+        Cancel();
+        return;
+    case Qt::Key_Delete:
+    case Qt::Key_Backspace:
+        DeleteSelected();
+        return;
+    default:
+        QWidget::keyPressEvent(event);
+        return;
+    }
+}
+
+void DrawingCanvas::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (fitted_) {
+        FitAll();
+    }
+}
+
+// --- Painting ---
+
+void DrawingCanvas::paintEvent(QPaintEvent*) {
+    const Theme& theme = CurrentTheme();
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.fillRect(rect(), theme.dark ? QColor(0x2b, 0x2f, 0x36) : QColor(0xb4, 0xbb, 0xc4));
+    const QRectF paper(origin_, scale_ * QSizeF(graphics_.width, graphics_.height));
+    painter.fillRect(paper.translated(3, 3), QColor(0, 0, 0, 60));
+    painter.fillRect(paper, Qt::white); // Paper is white in the dark theme too.
+
+    // The colors have to be readable on white, whatever the theme is.
+    const QColor chosen(0x0a, 0x6e, 0xd1);
+    const QColor under(0x3d, 0x8f, 0xdd);
+    const QColor lost(0xc4, 0x12, 0x9c);
+    SheetLook look;
+    look.lines = QColor(0x15, 0x17, 0x1a);
+    look.annotation = QColor(0x24, 0x3f, 0x5f);
+    look.thinnest = 1.0 / scale_;
+    look.highlight = [&](int owner) {
+        if (owner == 0) {
+            return QColor();
+        }
+        if (owner == selected_) {
+            return chosen;
+        }
+        if (owner == hovered_) {
+            return under;
+        }
+        const bool isLost = std::find(graphics_.lost.begin(), graphics_.lost.end(), owner) != graphics_.lost.end();
+        return isLost ? lost : QColor();
+    };
+    painter.save();
+    painter.translate(origin_);
+    painter.scale(scale_, scale_);
+    PaintSheet(painter, graphics_, look);
+    painter.restore();
+
+    painter.setBrush(Qt::NoBrush);
+    if (const View* view = drawing::FindView(CurrentSheet(), selected_); view && !preview_) {
+        const auto geometry = GeometryOf(*view);
+        painter.setPen(QPen(chosen, 1.0, Qt::DashLine));
+        painter.drawRect(QRectF(ToScreen(drawing::ToSheet(*view, geometry->low)), ToScreen(drawing::ToSheet(*view, geometry->high)))
+                             .normalized()
+                             .adjusted(-8, -8, 8, 8));
+    }
+    if (CurrentSheet().views.empty() && !preview_) {
+        painter.setPen(QColor(0x5b, 0x64, 0x70));
+        painter.drawText(paper, Qt::AlignCenter, tr("Use Base View to put the model on this sheet."));
+    }
+
+    const View* view = ToolView();
+    if (view && (tool_ == Tool::Section || tool_ == Tool::Detail || tool_ == Tool::Leader) && clicks_.size() == 1) {
+        const QPointF first = ToScreen(drawing::ToSheet(*view, clicks_[0]));
+        painter.setPen(QPen(chosen, 1.5, Qt::DashLine));
+        if (tool_ == Tool::Detail) {
+            const QPointF way = ToScreen(cursor_) - first;
+            const double radius = std::hypot(way.x(), way.y());
+            painter.drawEllipse(first, radius, radius);
+        } else {
+            painter.drawLine(first, ToScreen(tool_ == Tool::Section ? drawing::ToSheet(*view, SnapCut(*view, cursor_)) : cursor_));
+        }
+    }
+    if (tool_ == Tool::Break && view && !clicks_.empty()) { // Marks what is left out.
+        const auto geometry = GeometryOf(*view);
+        const QPointF first = ToScreen(drawing::ToSheet(*view, clicks_[0]));
+        const QPointF now = ToScreen(cursor_);
+        const QRectF whole = QRectF(ToScreen(drawing::ToSheet(*view, geometry->low)), ToScreen(drawing::ToSheet(*view, geometry->high))).normalized().adjusted(-8, -8, 8, 8);
+        const bool upright = std::abs(now.x() - first.x()) >= std::abs(now.y() - first.y());
+        const QRectF part = upright ? QRectF(QPointF(first.x(), whole.top()), QPointF(now.x(), whole.bottom()))
+                                    : QRectF(QPointF(whole.left(), first.y()), QPointF(whole.right(), now.y()));
+        QColor tint = chosen;
+        tint.setAlpha(50);
+        painter.fillRect(part.normalized(), tint);
+    }
+    if (tool_ == Tool::Section && view && clicks_.size() < 2) {
+        painter.setPen(QPen(chosen, 1.5));
+        painter.drawRect(QRectF(ToScreen(drawing::ToSheet(*view, SnapCut(*view, cursor_))) - QPointF(4, 4), QSizeF(8, 8)));
+    }
+    const auto showAnchor = [&](const View& on, const Anchor& anchor) {
+        const auto geometry = GeometryOf(on);
+        const auto place = drawing::Locate(*geometry, anchor);
+        const auto* edge = geometry->Find(anchor.body, anchor.edge);
+        if (!place || !edge) {
+            return;
+        }
+        if (place->kind == drawing::AnchorPlace::Kind::Point) {
+            painter.setPen(QPen(chosen, 2.0));
+            painter.drawRect(QRectF(ToScreen(drawing::ToSheet(on, place->from)) - QPointF(5, 5), QSizeF(10, 10)));
+            return;
+        }
+        QPolygonF line;
+        for (const auto& p : edge->points) {
+            line << ToScreen(drawing::ToSheet(on, p));
+        }
+        painter.setPen(QPen(chosen, 3.0));
+        painter.drawPolyline(line);
+    };
+    if (view) {
+        for (const auto& anchor : picked_) {
+            showAnchor(*view, anchor);
+        }
+    }
+    const View* hoverView = view ? view : ViewAt(cursor_);
+    if (hoverView && hoveredAnchor_) {
+        showAnchor(*hoverView, *hoveredAnchor_);
+    }
+}
+
+} // namespace spark3d::ui::desktop

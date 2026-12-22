@@ -1,0 +1,52 @@
+#pragma once
+
+#include "spark3d/drawing/view_geometry.hpp"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace spark3d::drawing {
+
+/// Where an anchor is in a view: a point, a straight line, or a circle around `from`.
+struct AnchorPlace {
+    enum class Kind { Point,
+                      Line,
+                      Circle };
+    Kind kind = Kind::Point;
+    Vec2 from{};
+    Vec2 to{};
+    double radius = 0.0;
+};
+
+/// Nothing when the edge is gone or no longer has such a place.
+[[nodiscard]] std::optional<AnchorPlace> Locate(const ViewGeometry& geometry, const Anchor& anchor);
+
+/// What a click at `at` holds on to, within `reach`. Points come before lines. All in the
+/// coordinates of the view. `hidden` also allows edges that are only drawn as hidden lines.
+[[nodiscard]] std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden);
+
+/// The place on an edge that is closest to `at`.
+[[nodiscard]] Vec2 NearestOn(const SourceEdge& edge, const Vec2& at);
+
+/// Decides which dimension fits what was picked and where its text is. With one anchor: the length
+/// of a line, or the size of a circle. With two: the distance or the angle between them.
+[[nodiscard]] kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& geometry,
+                                                      const std::vector<Anchor>& picked, const Vec2& textAt);
+
+/// The overall width below a view and the height at its left. Leaves out what no corner reaches,
+/// such as the width of a ball.
+[[nodiscard]] std::vector<Dimension> OverallDimensions(const View& view, const ViewGeometry& geometry);
+
+/// The size in millimetres or degrees. Nothing when an edge is gone.
+[[nodiscard]] std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dimension);
+
+/// The number with its prefix, suffix and tolerance on one line, such as "Ø20 ±0.1".
+[[nodiscard]] std::string DimensionText(const Dimension& dimension, double value);
+/// Without needless zeros, and with a point.
+[[nodiscard]] std::string NumberText(double value, int decimals);
+
+/// Stores where the anchors are now, for when their edges disappear.
+void RememberPlaces(const ViewGeometry& geometry, Dimension& dimension);
+
+} // namespace spark3d::drawing

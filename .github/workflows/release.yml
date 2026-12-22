@@ -110,6 +110,18 @@ jobs:
           path: archives
           merge-multiple: true
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.tag.outputs.ref }}
+          path: source
+          persist-credentials: false
+
+      # Covers the archives of every platform. Nothing is uploaded if one holds personal details.
+      - name: Check the archives for personal details
+        env:
+          SPARK3D_PRIVATE_WORDS: ${{ secrets.SPARK3D_PRIVATE_WORDS }}
+        run: python3 source/scripts/check_personal_info.py package archives/*
+
       # Without a release for this tag, a draft is created. It stays private until published.
       # A tag such as v1.2.3-review.1 is marked as a pre-release.
       - name: Upload

@@ -1,184 +1,114 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "file_path.hpp"
+#include "drawing_canvas.hpp"
+#include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 
-#ifdef SPARK3D_HAS_PRESENTATION
-#include "document_exports.hpp"
-#include "spark3d/io/io_pipeline.hpp"
-#include "spark3d/kernel/kernel_adapter.hpp"
-#endif
-
-#include <QDate>
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QDoubleSpinBox>
-#include <QFileDialog>
-#include <QFileInfo>
-#include <QFormLayout>
-#include <QMessageBox>
 #include <QTabWidget>
 #include <QToolButton>
 
+#include <map>
+
 namespace spark3d::ui::desktop {
 
-void DesktopWorkspace::BuildDrawingTab() {
-    // Drawing tab — Inventor grouped panels (Create | Annotate | Export)
-    auto* btnDwgOrtho = MakeLargeButton(this, tr("Base\nViews"), QStringLiteral("base-views"));
-    auto* btnDwgSec = MakeLargeButton(this, tr("Section"), QStringLiteral("drawing-section"));
-    auto* btnDwgDet = MakeLargeButton(this, tr("Detail"), QStringLiteral("detail-view"));
-    auto* btnDwgDim = MakeLargeButton(this, tr("Dimension"), QStringLiteral("drawing-dimension"));
-    auto* btnDwgExp = MakeLargeButton(this, tr("Export\nPDF"), QStringLiteral("export-pdf"));
-    btnDwgOrtho->setObjectName(QStringLiteral("baseViewsButton"));
-    btnDwgOrtho->setToolTip(tr("Projects the model to the front and reports the edges that show"));
-    btnDwgSec->setObjectName(QStringLiteral("drawingSectionButton"));
-    btnDwgSec->setToolTip(tr("Cuts the model at a height and reports the edges that show"));
-    btnDwgDet->setObjectName(QStringLiteral("detailViewButton"));
-    btnDwgDet->setToolTip(tr("Enlarges the middle of the front view and reports the edges that show"));
-    btnDwgDim->setObjectName(QStringLiteral("drawingDimensionButton"));
-    btnDwgDim->setToolTip(tr("Shows the overall size of the model"));
-    btnDwgExp->setObjectName(QStringLiteral("exportDrawingButton"));
-    btnDwgExp->setToolTip(tr("Writes a drawing with the front view to a PDF file"));
-    connect(btnDwgOrtho, &QToolButton::clicked, this, [this]() {
-#ifdef SPARK3D_HAS_PRESENTATION
-        const auto bodies = session_.ListBodies();
-        if (bodies.empty()) {
-            emit StatusMessage(tr("No solid body to project."));
-            return;
-        }
-        const auto shape = AllBodies(session_);
-        if (!shape) return;
-        const auto proj = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
-        if (!proj.ok) {
-            emit StatusMessage(QString::fromStdString(proj.error));
-            return;
-        }
-        emit StatusMessage(tr("Projected Front View: %1 visible, %2 hidden, %3 outline edges.")
-                               .arg(proj.value.visibleSharp.size())
-                               .arg(proj.value.hiddenSharp.size())
-                               .arg(proj.value.visibleOutline.size()));
-#else
-        emit StatusMessage(tr("IO module unavailable."));
-#endif
-    });
-    connect(btnDwgSec, &QToolButton::clicked, this, [this]() {
-#ifdef SPARK3D_HAS_PRESENTATION
-        const auto bodies = session_.ListBodies();
-        if (bodies.empty()) {
-            emit StatusMessage(tr("No solid body to section."));
-            return;
-        }
-        QDialog dlg(this);
-        dlg.setWindowTitle(tr("Section View"));
-        auto* form = new QFormLayout(&dlg);
-        auto* zSpin = new QDoubleSpinBox(&dlg);
-        zSpin->setRange(-500.0, 500.0);
-        zSpin->setValue(15.0);
-        zSpin->setSuffix(QStringLiteral(" mm"));
-        form->addRow(tr("Section Plane Z:"), zSpin);
-        auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-        connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-        connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-        form->addRow(btns);
-        if (dlg.exec() != QDialog::Accepted) return;
+namespace {
 
-        const auto shape = AllBodies(session_);
-        if (!shape) return;
-        const auto sec = io::IoPipeline::ProjectSectionView(
-            shape.value, {{0.0, 0.0, zSpin->value()}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}});
-        if (!sec.ok) {
-            QMessageBox::warning(this, tr("Section View"), QString::fromStdString(sec.error));
-            return;
+using Tool = DrawingCanvas::Tool;
+
+const std::map<QString, Tool>& ToolButtons() {
+    static const std::map<QString, Tool> tools{
+        {QStringLiteral("projectedViewButton"), Tool::Projected},
+        {QStringLiteral("auxiliaryViewButton"), Tool::Auxiliary},
+        {QStringLiteral("drawingSectionButton"), Tool::Section},
+        {QStringLiteral("detailViewButton"), Tool::Detail},
+        {QStringLiteral("breakViewButton"), Tool::Break},
+        {QStringLiteral("drawingDimensionButton"), Tool::Dimension},
+        {QStringLiteral("drawingTextButton"), Tool::Text},
+        {QStringLiteral("leaderTextButton"), Tool::Leader},
+        {QStringLiteral("balloonButton"), Tool::Balloon},
+        {QStringLiteral("datumButton"), Tool::Datum},
+        {QStringLiteral("surfaceTextureButton"), Tool::SurfaceTexture},
+        {QStringLiteral("geometricToleranceButton"), Tool::GeometricTolerance},
+        {QStringLiteral("weldSymbolButton"), Tool::Weld},
+        {QStringLiteral("holeTableButton"), Tool::HoleTable}};
+    return tools;
+}
+
+} // namespace
+
+void DesktopWorkspace::BuildDrawingTab() {
+    const auto command = [this](const char* name, const QString& text, const char* icon, const QString& tip, auto run) {
+        return RibbonItem{QString::fromLatin1(name), text, QString::fromLatin1(icon),
+                          [this, run]() { ParameterDialog::RunCommand(this, run); }, tip};
+    };
+    const auto tool = [this, command](const char* name, const QString& text, const char* icon, const QString& tip) {
+        return command(name, text, icon, tip, [this, id = QString::fromLatin1(name)]() { StartDrawingTool(id); });
+    };
+    auto* base = MakeLargeButton(this, command("baseViewsButton", tr("Base\nView"), "base-views",
+                                               tr("Puts the model on the sheet, with other views beside it if you like"),
+                                               [this]() { OnBaseView(); }));
+    auto* projected = MakeLargeButton(this, tool("projectedViewButton", tr("Projected\nView"), "projected-view",
+                                                 tr("Makes a view from another side of an existing one")));
+    auto* moreViews = MakeSmallButtons(
+        this, {tool("auxiliaryViewButton", tr("Auxiliary"), "auxiliary-view", tr("Looks squarely at a slanted edge")),
+               tool("drawingSectionButton", tr("Section"), "drawing-section", tr("Cuts a view along a line and shows the inside")),
+               tool("detailViewButton", tr("Detail"), "detail-view", tr("Enlarges a round part of a view"))});
+    auto* changes = MakeSmallButtons(
+        this, {tool("breakViewButton", tr("Break"), "break-view", tr("Leaves out the middle of a long part"))});
+    auto* dimension = MakeLargeButton(this, tool("drawingDimensionButton", tr("Dimension"), "drawing-dimension",
+                                                 tr("Writes the size of an edge, a circle, a distance or an angle on the sheet")));
+    auto* texts = MakeSmallButtons(
+        this, {tool("drawingTextButton", tr("Text"), "drawing-text", tr("Writes a note on the sheet")),
+               tool("leaderTextButton", tr("Leader Text"), "leader-text", tr("Writes a note with an arrow to the model"))});
+    auto* symbols = MakeSmallButtons(
+        this, {tool("surfaceTextureButton", tr("Surface"), "surface-texture", tr("Says how smooth a face has to be")),
+               tool("geometricToleranceButton", tr("Tolerance"), "geometric-tolerance", tr("Limits the form or the place of a face or a hole")),
+               tool("datumButton", tr("Datum"), "datum", tr("Names a face that tolerances refer to"))});
+    auto* moreSymbols = MakeSmallButtons(
+        this, {tool("weldSymbolButton", tr("Weld"), "weld-symbol", tr("Says how two parts are welded together")),
+               tool("balloonButton", tr("Balloon"), "balloon", tr("Shows the number of a part in the parts list"))});
+    auto* tables = MakeSmallButtons(
+        this, {command("partsListButton", tr("Parts List"), "parts-list", tr("Lists the parts of the model on the sheet"), [this]() { OnPartsList(); }),
+               tool("holeTableButton", tr("Hole Table"), "hole-table", tr("Lists the places and sizes of the holes in a view")),
+               command("revisionTableButton", tr("Revisions"), "revision-table", tr("Lists what changed in the drawing, and when"),
+                       [this]() { OnRevisionTable(); })});
+    auto* sheets = MakeSmallButtons(
+        this, {command("newSheetButton", tr("New Sheet"), "new-sheet", tr("Adds an empty sheet to the drawing"),
+                       [this]() { OnNewSheet(); }),
+               command("sheetSetupButton", tr("Sheet Setup"), "sheet-setup",
+                       tr("Sets the paper size, the projection and the title block"), [this]() { OnSheetSetup(); })});
+    auto* pdf = MakeLargeButton(this, command("exportDrawingButton", tr("Export\nPDF"), "export-pdf",
+                                              tr("Writes all sheets to a PDF file"), [this]() { OnExportDrawing(false); }));
+    auto* dxf = MakeLargeButton(this, command("exportDrawingDxfButton", tr("Export\nDXF"), "export-drawing-dxf",
+                                              tr("Writes this sheet to a DXF file for other CAD programs"),
+                                              [this]() { OnExportDrawing(true); }));
+    drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews, changes}, true},
+                                                               {tr("Annotate"), {dimension, texts}, true},
+                                                               {tr("Symbols"), {symbols, moreSymbols}},
+                                                               {tr("Tables"), {tables}},
+                                                               {tr("Sheets"), {sheets}},
+                                                               {tr("Export"), {pdf, dxf}}}),
+                                       tr("Drawing"));
+    for (auto* button : ribbon_->widget(drawingTabIndex_)->findChildren<QToolButton*>()) {
+        if (ToolButtons().contains(button->objectName())) {
+            button->setCheckable(true);
+            drawingButtons_.push_back(button);
         }
-        emit StatusMessage(tr("Section View at Z=%1 mm: %2 visible edge(s).")
-                               .arg(zSpin->value(), 0, 'f', 1).arg(sec.value.visibleSharp.size()));
-#else
-        emit StatusMessage(tr("IO module unavailable."));
-#endif
-    });
-    connect(btnDwgDet, &QToolButton::clicked, this, [this]() {
-#ifdef SPARK3D_HAS_PRESENTATION
-        const auto bodies = session_.ListBodies();
-        if (bodies.empty()) {
-            emit StatusMessage(tr("No solid body for Detail View."));
-            return;
-        }
-        const auto shape = AllBodies(session_);
-        if (!shape) return;
-        const auto front = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
-        if (!front.ok) return;
-        const auto det = io::IoPipeline::ProjectDetailView(front.value, {0.0, 0.0}, 25.0, 2.0);
-        if (!det.ok) {
-            QMessageBox::warning(this, tr("Detail View"), QString::fromStdString(det.error));
-            return;
-        }
-        emit StatusMessage(tr("Detail View (2.0×): %1 magnified visible edge(s).")
-                               .arg(det.value.visibleSharp.size()));
-#else
-        emit StatusMessage(tr("IO module unavailable."));
-#endif
-    });
-    connect(btnDwgDim, &QToolButton::clicked, this, [this]() {
-#ifdef SPARK3D_HAS_PRESENTATION
-        const auto bodies = session_.ListBodies();
-        if (bodies.empty()) {
-            emit StatusMessage(tr("No solid body to dimension."));
-            return;
-        }
-        const auto shape = AllBodies(session_);
-        if (!shape) return;
-        const auto front = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
-        if (!front.ok) return;
-        const auto cls = io::IoPipeline::BuildCenterlines(front.value);
-        const auto bb = kernel::KernelAdapter::ComputeBoundingBox(shape.value);
-        QString msg = tr("Overall size of %1 bodies\n\n").arg(bodies.size());
-        if (bb) {
-            msg += tr("Width (X): %1 mm\nDepth (Y): %2 mm\nHeight (Z): %3 mm\n")
-                       .arg(bb.value.SizeX(), 0, 'f', 2)
-                       .arg(bb.value.SizeY(), 0, 'f', 2)
-                       .arg(bb.value.SizeZ(), 0, 'f', 2);
-        }
-        msg += tr("Centerlines generated: %1").arg(cls.size());
-        QMessageBox::information(this, tr("Associative Dimensions"), msg);
-#else
-        emit StatusMessage(tr("IO module unavailable."));
-#endif
-    });
-    connect(btnDwgExp, &QToolButton::clicked, this, [this]() {
-#ifdef SPARK3D_HAS_PRESENTATION
-        if (!RequireBodies()) {
-            return;
-        }
-        const QString file = QFileDialog::getSaveFileName(
-            this, tr("Export 2D Drawing PDF"), QStringLiteral("drawing.pdf"), tr("PDF Files (*.pdf)"));
-        if (file.isEmpty()) {
-            return;
-        }
-        const auto model = AllBodies(session_);
-        if (!model) {
-            Refuse(QString::fromStdString(model.error));
-            return;
-        }
-        const auto drawing = FrontViewDrawing(
-            model.value, QFileInfo(file).completeBaseName().toStdString(), activeMaterialName_.toStdString(),
-            QDate::currentDate().toString(Qt::ISODate).toStdString());
-        if (!drawing) {
-            Refuse(QString::fromStdString(drawing.error));
-            return;
-        }
-        ReportFile(io::IoPipeline::ExportMultiSheetPdf2D(drawing.value, ToPath(file)),
-                   tr("Exported drawing: %1").arg(file));
-#else
-        emit StatusMessage(tr("IO module unavailable."));
-#endif
-    });
-    ribbon_->addTab(
-        MakeRibbonTab(ribbon_, {
-            {tr("Create"), {btnDwgOrtho, btnDwgSec, btnDwgDet}},
-            {tr("Annotate"), {btnDwgDim}},
-            {tr("Export"), {btnDwgExp}},
-        }),
-        tr("Drawing"));
+    }
+}
+
+void DesktopWorkspace::StartDrawingTool(const QString& button) {
+    ribbon_->setCurrentIndex(drawingTabIndex_);
+    ShowDrawing(true);
+    const Tool tool = ToolButtons().at(button);
+    // A second click on the button ends the tool.
+    drawingCanvas_->SetTool(drawingCanvas_->CurrentTool() == tool ? Tool::Select : tool);
+}
+
+void DesktopWorkspace::UpdateDrawingButtons() {
+    for (auto* button : drawingButtons_) {
+        button->setChecked(drawingCanvas_ && drawingShown_ && drawingCanvas_->CurrentTool() == ToolButtons().at(button->objectName()));
+    }
 }
 
 } // namespace spark3d::ui::desktop

@@ -14,6 +14,7 @@
 #include <QListWidget>
 #include <QMainWindow>
 #include <QMouseEvent>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
 #include <QSpinBox>
@@ -278,6 +279,17 @@ QLineEdit* ParameterDialog::AddText(const QString& name, const QString& label, c
     connect(line, &QLineEdit::textChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(label, line);
     return line;
+}
+
+QPlainTextEdit* ParameterDialog::AddLines(const QString& name, const QString& label, const QString& value) {
+    auto* lines = new QPlainTextEdit(value, this);
+    lines->setObjectName(name);
+    lines->setTabChangesFocus(true);
+    lines->setFixedHeight(kListRows * (lines->fontMetrics().height() + 6));
+    connect(lines, &QPlainTextEdit::textChanged, this, &ParameterDialog::ValueChanged);
+    Form()->addRow(new QLabel(label, this));
+    Form()->addRow(lines);
+    return lines;
 }
 
 QComboBox* ParameterDialog::AddChoice(

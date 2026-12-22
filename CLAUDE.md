@@ -37,12 +37,18 @@ This document defines mandatory rules for all human and AI contributors working 
 - **Zero compiler warnings**: Treat warnings as errors in project code (`/W4 /WX` on MSVC; `-Wall -Wextra -Wpedantic -Werror` on GCC/Clang). Include third-party headers as `SYSTEM` so upstream warnings never mask project warnings.
 - **Unit tests**: Every feature, bug fix, geometry operation, mesh bridge, solver runner, and service adapter must include **GoogleTest** unit tests in `/tests`.
 
+## 6. No Personal Details
+
+- SPARK3D is public. **NEVER** put a person's name, e-mail address, home folder path or other personal details into the source, commits, pull requests, screenshots or packages.
+- `scripts/check_personal_info.py` checks the source on every pull request and every package before it is released. Package releases on GitHub, not on a personal computer.
+
 ## Repository Structure
 
 | Path | Purpose | Boundary Rule |
 | --- | --- | --- |
 | `/core/kernel` | Open CASCADE (OCCT) adapter | Headless; zero Qt headers |
 | `/core/sketch` | 2D/3D constraint solver adapter | Headless; zero Qt headers |
+| `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title block, DXF | Headless; zero Qt headers |
 | `/core/document` | OCAF / parametric feature tree & undo/redo | Headless; zero Qt headers |
 | `/core/io` | STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF | Headless; zero Qt headers |
 | `/core/meshing` | Gmsh C++ bridge | Headless; zero Qt headers |
@@ -68,3 +74,4 @@ This document defines mandatory rules for all human and AI contributors working 
 3. Confirm any dependency changes are recorded exclusively in pinned manifests (`vcpkg.json` with `builtin-baseline`, or `tools-manifest.json`), or as unaltered Git submodules in `/external` if unavailable in vcpkg.
 4. Confirm all modified C++ code targets C++20, is formatted with `clang-format`, and builds with zero warnings.
 5. Confirm relevant GoogleTest suites in `/tests` pass.
+6. Confirm `python scripts/check_personal_info.py source` finds nothing.

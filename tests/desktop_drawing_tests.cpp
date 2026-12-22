@@ -1,0 +1,447 @@
+#include "desktop_test_fixture.hpp"
+
+#include "drawing_canvas.hpp"
+#include "spark3d/drawing/drawing_file.hpp"
+
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QTabBar>
+#include <QTabWidget>
+
+namespace {
+
+using spark3d::drawing::DimensionKind;
+using spark3d::drawing::FindView;
+using spark3d::drawing::FromSheet;
+using spark3d::drawing::Projection;
+using spark3d::drawing::Sheet;
+using spark3d::drawing::ToSheet;
+using spark3d::drawing::View;
+using spark3d::drawing::ViewKind;
+using spark3d::kernel::Vec2;
+using spark3d::ui::desktop::DrawingCanvas;
+
+class DesktopDrawingTest : public DesktopWorkspaceTest {
+protected:
+    DesktopDrawingTest() {
+        workspace.resize(1400, 900);
+        AddBox(60, 40, 20);
+        OpenTab(QStringLiteral("Drawing"));
+    }
+
+    void OpenTab(const QString& name) {
+        auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+        for (int i = 0; i < ribbon->count(); ++i) {
+            if (ribbon->tabText(i) == name) {
+                ribbon->setCurrentIndex(i);
+                return;
+            }
+        }
+        FAIL() << name.toStdString();
+    }
+
+    DrawingCanvas& Canvas() { return *workspace.findChild<DrawingCanvas*>(QStringLiteral("drawingCanvas")); }
+    const Sheet& TheSheet() { return Canvas().CurrentSheet(); }
+
+    /// A place in the coordinates of a view, on the sheet.
+    Vec2 At(int view, double u, double v) { return ToSheet(*FindView(TheSheet(), view), {u, v}); }
+
+    void Move(const Vec2& at) {
+        QMouseEvent move(QEvent::MouseMove, Canvas().ToScreen(at), Canvas().mapToGlobal(Canvas().ToScreen(at)), Qt::NoButton,
+                         Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(&Canvas(), &move);
+    }
+    void Mouse(QEvent::Type type, const Vec2& at) {
+        const QPointF place = Canvas().ToScreen(at);
+        QMouseEvent event(type, place, Canvas().mapToGlobal(place), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                          type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&Canvas(), &event);
+    }
+    void ClickAt(const Vec2& at) {
+        Move(at);
+        Mouse(QEvent::MouseButtonPress, at);
+        Mouse(QEvent::MouseButtonRelease, at);
+    }
+    void Drag(const Vec2& from, const Vec2& to) {
+        Move(from);
+        Mouse(QEvent::MouseButtonPress, from);
+        Mouse(QEvent::MouseMove, {0.5 * (from.u + to.u), 0.5 * (from.v + to.v)});
+        Mouse(QEvent::MouseMove, to);
+        Mouse(QEvent::MouseButtonRelease, to);
+    }
+    /// Runs `open`, which shows a panel, and hands the panel to `use`.
+    void WithPanel(const std::function<void()>& open, const std::function<void(QDialog&)>& use) {
+        bool seen = false;
+        QTimer::singleShot(0, [&]() {
+            if (auto* panel = OpenDialog()) {
+                seen = true;
+                use(*panel);
+            }
+        });
+        open();
+        EXPECT_TRUE(seen) << status;
+    }
+    void Edit(int id, const std::map<QString, double>& values) {
+        WithPanel([&]() { emit Canvas().EditRequested(id); }, [&](QDialog& panel) { Accept(panel, values); });
+    }
+
+    /// One view from above at 1:1.
+    int AddTopView() {
+        ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 4}, {"otherViews", 0}, {"scale", 6}});
+        EXPECT_EQ(TheSheet().views.size(), 1U) << refusal;
+        EXPECT_DOUBLE_EQ(TheSheet().views.back().scale, 1.0);
+        return TheSheet().views.back().id;
+    }
+};
+
+TEST_F(DesktopDrawingTest, BaseViewAddsTheStandardViews) {
+    ClickAndAccept(QStringLiteral("baseViewsButton"));
+    ASSERT_EQ(TheSheet().views.size(), 4U) << refusal;
+    EXPECT_TRUE(TheSheet().views.back().pictorial);
+    EXPECT_TRUE(workspace.IsModified());
+    // The next one stands alone, at the same scale.
+    const double scale = TheSheet().views.front().scale;
+    ClickAndAccept(QStringLiteral("baseViewsButton"));
+    ASSERT_EQ(TheSheet().views.size(), 5U);
+    EXPECT_DOUBLE_EQ(TheSheet().views.back().scale, scale);
+}
+
+TEST_F(DesktopDrawingTest, CancellingBaseViewLeavesTheSheetEmpty) {
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+        EXPECT_FALSE(Canvas().Graphics().strokes.empty());
+        panel.reject();
+    });
+    EXPECT_TRUE(TheSheet().views.empty());
+}
+
+TEST_F(DesktopDrawingTest, WrongScaleIsRefused) {
+    ClickAndUse(QStringLiteral("baseViewsButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("scale"))->setCurrentText(QStringLiteral("half"));
+        Accept(panel);
+    });
+    EXPECT_NE(refusal.find("1:2"), std::string::npos) << refusal;
+    EXPECT_TRUE(TheSheet().views.empty());
+}
+
+TEST_F(DesktopDrawingTest, ProjectedViewsAreClickedIntoPlace) {
+    const int top = AddTopView();
+    Click(QStringLiteral("projectedViewButton"));
+    ClickAt(At(top, 30, 20));
+    ClickAt(At(top, 32, -60));
+    ClickAt(At(top, 130, 90));
+    QTest::keyClick(&Canvas(), Qt::Key_Escape);
+    ASSERT_EQ(TheSheet().views.size(), 3U) << status;
+    const View& front = TheSheet().views[1];
+    EXPECT_NEAR(front.at.u, FindView(TheSheet(), top)->at.u, 1.0e-9);
+    EXPECT_NEAR(front.frame.up.z, 1.0, 1.0e-9);
+    EXPECT_TRUE(TheSheet().views[2].pictorial);
+}
+
+TEST_F(DesktopDrawingTest, SectionAndDetailAreClickedIntoPlace) {
+    const int top = AddTopView();
+    Click(QStringLiteral("drawingSectionButton"));
+    ClickAt(At(top, 30, 20));
+    ClickAt(At(top, -10, 20));
+    ClickAt(At(top, 70, 20.5)); // Nearly level, so it becomes level
+    ClickAt(At(top, 30, -60));
+    ASSERT_EQ(TheSheet().views.size(), 2U) << status;
+    const View& section = TheSheet().views.back();
+    EXPECT_EQ(section.kind, ViewKind::Section);
+    EXPECT_DOUBLE_EQ(section.cutFrom.v, section.cutTo.v);
+    EXPECT_FALSE(Canvas().CurrentModel().Geometry(TheSheet(), section)->cuts.empty());
+
+    Click(QStringLiteral("detailViewButton"));
+    ClickAt(At(top, 60, 40));
+    ClickAt(At(top, 70, 40));
+    ClickAt(At(top, 120, 60));
+    ASSERT_EQ(TheSheet().views.size(), 3U) << status;
+    EXPECT_NEAR(TheSheet().views.back().detailRadius, 10.0, 0.5);
+    EXPECT_DOUBLE_EQ(TheSheet().views.back().scale, 2.0);
+    EXPECT_EQ(TheSheet().views.back().name, "B");
+}
+
+TEST_F(DesktopDrawingTest, AuxiliaryViewLooksAtTheEdge) {
+    const int top = AddTopView();
+    Click(QStringLiteral("auxiliaryViewButton"));
+    ClickAt(At(top, 60, 25));
+    ClickAt(At(top, 120, 20));
+    ASSERT_EQ(TheSheet().views.size(), 2U) << status;
+    EXPECT_NEAR(TheSheet().views.back().direction.u, 1.0, 1.0e-9);
+}
+
+TEST_F(DesktopDrawingTest, DimensionFollowsTheModel) {
+    const int top = AddTopView();
+    Click(QStringLiteral("drawingDimensionButton"));
+    ClickAt(At(top, 30, 0));
+    ClickAt(At(top, 30, -14));
+    ASSERT_EQ(TheSheet().dimensions.size(), 1U) << status;
+    const int id = TheSheet().dimensions[0].id;
+    EXPECT_EQ(TheSheet().dimensions[0].kind, DimensionKind::Horizontal);
+    const auto shows = [&](const std::string& text) {
+        const auto& labels = Canvas().Graphics().labels;
+        return std::any_of(labels.begin(), labels.end(), [&](const auto& l) { return l.owner == id && l.text == text; });
+    };
+    EXPECT_TRUE(shows("60"));
+
+    auto box = *session.GetFeature(session.ListFeatures()[0].id);
+    box.parameters["dx"] = 75;
+    ASSERT_TRUE(session.UpdateFeature(box).ok);
+    workspace.RefreshFromDocument();
+    EXPECT_TRUE(shows("75"));
+
+    Edit(id, {{"tolerance", 1}, {"upper", 0.2}});
+    EXPECT_TRUE(shows("75 ±0.2"));
+    Edit(id, {{"tolerance", 2}, {"upper", -1}, {"lower", 1}});
+    EXPECT_NE(refusal.find("upper"), std::string::npos) << refusal;
+}
+
+TEST_F(DesktopDrawingTest, DraggingMovesAndUndoBringsBack) {
+    const int top = AddTopView();
+    const Vec2 before = FindView(TheSheet(), top)->at;
+    Drag(At(top, 30, 20), At(top, 60, 45));
+    const Vec2 after = FindView(TheSheet(), top)->at;
+    EXPECT_NEAR(after.u - before.u, 30.0, 0.5);
+    EXPECT_NEAR(after.v - before.v, 25.0, 0.5);
+    Run("edit.undo");
+    EXPECT_DOUBLE_EQ(FindView(TheSheet(), top)->at.u, before.u);
+    EXPECT_EQ(session.ListFeatures().size(), 1U) << "Undo works on the drawing, not on the model";
+    Run("edit.redo");
+    EXPECT_DOUBLE_EQ(FindView(TheSheet(), top)->at.u, after.u);
+    ClickAt(At(top, 30, 20));
+    QTest::keyClick(&Canvas(), Qt::Key_Delete);
+    EXPECT_TRUE(TheSheet().views.empty());
+}
+
+TEST_F(DesktopDrawingTest, NotesAreWritten) {
+    const int top = AddTopView();
+    Click(QStringLiteral("leaderTextButton"));
+    ClickAt(At(top, 60, 40));
+    WithPanel([&]() { ClickAt(At(top, 80, 60)); }, [&](QDialog& panel) {
+        panel.findChild<QPlainTextEdit*>(QStringLiteral("text"))->setPlainText(QStringLiteral("Sharp\nedge"));
+        Accept(panel); });
+    ASSERT_EQ(TheSheet().notes.size(), 1U) << refusal;
+    EXPECT_EQ(TheSheet().notes[0].text, "Sharp\nedge");
+    ASSERT_TRUE(TheSheet().notes[0].tip.has_value());
+    EXPECT_NEAR(TheSheet().notes[0].tip->u, 60.0, 1.0e-6) << "The tip snaps to the corner";
+
+    Click(QStringLiteral("drawingTextButton"));
+    WithPanel([&]() { ClickAt({50, 80}); }, [&](QDialog& panel) { Accept(panel); });
+    EXPECT_FALSE(refusal.empty()) << "An empty text is refused";
+    EXPECT_EQ(TheSheet().notes.size(), 1U);
+}
+
+TEST_F(DesktopDrawingTest, SheetSetupChangesPaperProjectionAndTitleBlock) {
+    AddTopView();
+    ClickAndUse(QStringLiteral("sheetSetupButton"), [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QLineEdit*>(QStringLiteral("author"))->text().isEmpty());
+        EXPECT_TRUE(panel.findChild<QLineEdit*>(QStringLiteral("author"))->placeholderText().isEmpty());
+        panel.findChild<QLineEdit*>(QStringLiteral("title"))->setText(QStringLiteral("Cover plate"));
+        Accept(panel, {{"sheetSize", 0}, {"projection", 1}});
+    });
+    EXPECT_DOUBLE_EQ(TheSheet().width, 297.0);
+    const auto& labels = Canvas().Graphics().labels;
+    EXPECT_TRUE(std::any_of(labels.begin(), labels.end(), [](const auto& l) { return l.text == "Cover plate"; }));
+    Click(QStringLiteral("newSheetButton"));
+    auto* tabs = workspace.findChild<QTabBar*>(QStringLiteral("sheetTabs"));
+    EXPECT_EQ(tabs->count(), 2);
+    EXPECT_EQ(tabs->currentIndex(), 1);
+    EXPECT_TRUE(TheSheet().views.empty());
+    tabs->setCurrentIndex(0);
+    EXPECT_EQ(TheSheet().views.size(), 1U);
+}
+
+TEST_F(DesktopDrawingTest, ModelCommandsBringTheModelBack) {
+    EXPECT_TRUE(Canvas().isVisibleTo(&workspace));
+    QTimer::singleShot(0, [&]() {
+        if (auto* panel = OpenDialog()) {
+            panel->reject();
+        }
+    });
+    Run("model.hole");
+    EXPECT_FALSE(Canvas().isVisibleTo(&workspace));
+    OpenTab(QStringLiteral("Drawing"));
+    EXPECT_TRUE(Canvas().isVisibleTo(&workspace));
+    OpenTab(QStringLiteral("View"));
+    EXPECT_FALSE(Canvas().isVisibleTo(&workspace));
+}
+
+TEST_F(DesktopDrawingTest, DrawingIsSavedInTheDocument) {
+    const int top = AddTopView();
+    PickFile(folder.filePath(QStringLiteral("plate.spark3d")));
+    Run("file.save");
+    EXPECT_FALSE(workspace.IsModified()) << status;
+    Drag(At(top, 30, 20), At(top, 50, 20));
+    EXPECT_TRUE(workspace.IsModified());
+    EXPECT_EQ(title, "plate *");
+    Answer(QMessageBox::Discard);
+    Run("file.new");
+    OpenTab(QStringLiteral("Drawing"));
+    EXPECT_TRUE(TheSheet().views.empty());
+    EXPECT_FALSE(workspace.IsModified());
+    ASSERT_TRUE(workspace.OpenFile(folder.filePath(QStringLiteral("plate.spark3d")))) << status;
+    ASSERT_EQ(TheSheet().views.size(), 1U);
+    EXPECT_FALSE(workspace.IsModified());
+}
+
+TEST_F(DesktopDrawingTest, ExportsTheSheets) {
+    AddTopView();
+    Click(QStringLiteral("newSheetButton"));
+    const QByteArray pdf = Export(QStringLiteral("exportDrawingButton"), QStringLiteral("two.pdf"));
+    EXPECT_TRUE(pdf.startsWith("%PDF"));
+    EXPECT_TRUE(pdf.contains("/Count 2")) << "One page for each sheet";
+    // The page has the size of the paper: A3 is 420 x 297 mm, or 1190.6 x 841.9 points.
+    const auto box = pdf.mid(pdf.indexOf("/MediaBox"), 60).replace('[', ' ').replace(']', ' ').simplified().split(' ');
+    ASSERT_GE(box.size(), 5);
+    EXPECT_NEAR(box[3].toDouble(), 1190.6, 1.0);
+    EXPECT_NEAR(box[4].toDouble(), 841.9, 1.0);
+    EXPECT_TRUE(!pdf.contains("/Author") || pdf.contains("/Author ()")) << "No name goes into the file by itself";
+    workspace.findChild<QTabBar*>(QStringLiteral("sheetTabs"))->setCurrentIndex(0);
+    const QByteArray dxf = Export(QStringLiteral("exportDrawingDxfButton"), QStringLiteral("one.dxf"));
+    EXPECT_TRUE(dxf.contains("AC1009"));
+    EXPECT_TRUE(dxf.contains("VISIBLE"));
+}
+
+TEST_F(DesktopDrawingTest, BreakShortensTheViewAndComesOffAgain) {
+    const int top = AddTopView();
+    Click(QStringLiteral("breakViewButton"));
+    ClickAt(At(top, 30, 20));
+    ClickAt(At(top, 20, 20));
+    ClickAt(At(top, 22, 20));
+    EXPECT_NE(status.find("short"), std::string::npos) << status;
+    ClickAt(At(top, 45, 21));
+    ASSERT_EQ(TheSheet().views[0].breaks.size(), 1U) << status;
+    EXPECT_TRUE(TheSheet().views[0].breaks[0].upright);
+    EXPECT_NEAR(At(top, 60, 0).u - At(top, 0, 0).u, 60.0 - 25.0 + spark3d::drawing::kBreakGap, 0.6);
+    Edit(top, {{"breaks", 0}});
+    EXPECT_TRUE(TheSheet().views[0].breaks.empty());
+    Run("edit.undo");
+    EXPECT_EQ(TheSheet().views[0].breaks.size(), 1U);
+}
+
+TEST_F(DesktopDrawingTest, SymbolsAreClickedIntoPlaceAndEdited) {
+    const int top = AddTopView();
+    const auto place = [&](const char* button, double u, const std::map<QString, double>& values, const std::map<QString, QString>& texts) {
+        Click(QString::fromLatin1(button));
+        ClickAt(At(top, u, 40));
+        WithPanel([&]() { ClickAt(At(top, u + 5, 60)); }, [&](QDialog& panel) {
+            for (const auto& [name, text] : texts) {
+                panel.findChild<QLineEdit*>(name)->setText(text);
+            }
+            Accept(panel, values); });
+    };
+    place("surfaceTextureButton", 10, {{"process", 2}}, {{"value", "Rz 6.3"}});
+    place("geometricToleranceButton", 20, {{"characteristic", 7}, {"diameter", 0}}, {{"value", "0.05"}, {"datum1", "B"}});
+    place("weldSymbolButton", 40, {{"weld", 2}, {"side", 2}, {"allAround", 1}}, {{"size", "6"}});
+    ASSERT_EQ(TheSheet().symbols.size(), 3U) << refusal;
+    EXPECT_NEAR(TheSheet().symbols[0].tip.u, 10.0, 0.5) << "The arrow points at the clicked place of the edge";
+    EXPECT_NEAR(TheSheet().symbols[0].tip.v, 40.0, 1.0e-6);
+    const auto& tolerance = std::get<spark3d::drawing::GeometricTolerance>(TheSheet().symbols[1].sign);
+    EXPECT_EQ(tolerance.characteristic, spark3d::drawing::Characteristic::Perpendicularity);
+    EXPECT_FALSE(tolerance.diameter);
+    EXPECT_EQ(tolerance.datums, std::vector<std::string>{"B"});
+    EXPECT_TRUE(std::get<spark3d::drawing::Weld>(TheSheet().symbols[2].sign).allAround);
+
+    WithPanel([&]() { emit Canvas().EditRequested(TheSheet().symbols[1].id); }, [&](QDialog& panel) {
+        panel.findChild<QLineEdit*>(QStringLiteral("value"))->clear();
+        Accept(panel); });
+    EXPECT_FALSE(refusal.empty()) << "A frame without a value is refused";
+    EXPECT_EQ(std::get<spark3d::drawing::GeometricTolerance>(TheSheet().symbols[1].sign).value, "0.05");
+
+    // Dragging the sign leaves the tip where it is.
+    const auto old = TheSheet().symbols[1];
+    Drag({old.at.u + 3.5, old.at.v + 3.5}, {old.at.u + 23.5, old.at.v + 3.5});
+    EXPECT_NEAR(TheSheet().symbols[1].at.u, old.at.u + 20.0, 0.5);
+    EXPECT_DOUBLE_EQ(TheSheet().symbols[1].tip.u, old.tip.u);
+}
+
+TEST_F(DesktopDrawingTest, BalloonsAndDatumsGoOnUntilEscape) {
+    const int top = AddTopView();
+    Click(QStringLiteral("balloonButton"));
+    ClickAt(At(top, 10, 40));
+    ClickAt(At(top, 10, 60));
+    ClickAt(At(top, 60, 10));
+    ClickAt(At(top, 80, 10));
+    QTest::keyClick(&Canvas(), Qt::Key_Escape);
+    ASSERT_EQ(TheSheet().symbols.size(), 2U) << status;
+    const auto& labels = Canvas().Graphics().labels;
+    EXPECT_TRUE(std::any_of(labels.begin(), labels.end(), [&](const auto& l) { return l.owner == TheSheet().symbols[0].id && l.text == "1"; }));
+    Click(QStringLiteral("datumButton"));
+    ClickAt(At(top, 0, 10));
+    ClickAt(At(top, -20, 10));
+    ClickAt(At(top, 30, 0));
+    ClickAt(At(top, 30, -20));
+    QTest::keyClick(&Canvas(), Qt::Key_Escape);
+    ASSERT_EQ(TheSheet().symbols.size(), 4U) << status;
+    EXPECT_EQ(std::get<spark3d::drawing::Datum>(TheSheet().symbols[3].sign).letter, "B");
+}
+
+TEST_F(DesktopDrawingTest, TablesFollowTheModel) {
+    const int top = AddTopView();
+    Click(QStringLiteral("holeTableButton"));
+    ClickAt(At(top, 30, 20));
+    EXPECT_NE(status.find("no round holes"), std::string::npos) << status;
+    QTest::keyClick(&Canvas(), Qt::Key_Escape);
+
+    FeatureNode hole;
+    hole.type = FeatureType::Hole;
+    hole.targetBodyId = session.ListBodies()[0].id;
+    hole.targetFaceId = Face(hole.targetBodyId, up);
+    hole.parameters = {{"diameter", 8}, {"throughAll", 1}};
+    ASSERT_TRUE(session.AddFeature(hole).ok);
+    workspace.RefreshFromDocument();
+    Click(QStringLiteral("holeTableButton"));
+    ClickAt(At(top, 10, 10));
+    ClickAt(At(top, 0.5, 0.5)); // Snaps to the corner
+    ClickAt({30, 280});
+    ASSERT_EQ(TheSheet().tables.size(), 1U) << status;
+    const auto shows = [&](const std::string& text) {
+        const auto& labels = Canvas().Graphics().labels;
+        return std::any_of(labels.begin(), labels.end(), [&](const auto& l) { return l.text == text; });
+    };
+    EXPECT_TRUE(shows("Ø8 THRU"));
+    EXPECT_TRUE(shows("30"));
+
+    Click(QStringLiteral("partsListButton"));
+    ASSERT_EQ(TheSheet().tables.size(), 2U);
+    EXPECT_TRUE(shows("SPK-" + session.ListBodies()[0].id));
+    Click(QStringLiteral("partsListButton"));
+    EXPECT_EQ(TheSheet().tables.size(), 2U) << "One is enough";
+    AddBox(5, 5, 5, {100, 0, 0});
+    EXPECT_TRUE(shows("SPK-" + session.ListBodies()[1].id));
+
+    // The whole table is a handle, not only its lines.
+    const auto list = TheSheet().tables[1];
+    Drag({list.at.u - 3, list.at.v + 2}, {list.at.u - 43, list.at.v + 12});
+    EXPECT_NEAR(TheSheet().tables[1].at.u, list.at.u - 40, 0.5);
+}
+
+TEST_F(DesktopDrawingTest, RevisionsAreAddedChangedAndRemoved) {
+    const auto revise = [&](const QString& description, const std::map<QString, double>& values) {
+        ClickAndUse(QStringLiteral("revisionTableButton"), [&](QDialog& panel) {
+            for (const auto& [name, value] : values) {
+                if (name == QLatin1String("entry")) {
+                    panel.findChild<QComboBox*>(name)->setCurrentIndex(static_cast<int>(value));
+                }
+            }
+            if (!description.isEmpty()) {
+                panel.findChild<QLineEdit*>(QStringLiteral("description"))->setText(description);
+            }
+            Accept(panel, values);
+        });
+    };
+    revise(QStringLiteral("First issue"), {});
+    revise(QStringLiteral("Larger hole"), {});
+    ASSERT_EQ(TheSheet().tables.size(), 1U);
+    const auto& revisions = TheSheet().tables[0].revisions;
+    ASSERT_EQ(revisions.size(), 2U);
+    EXPECT_EQ(revisions[0].name, "A");
+    EXPECT_EQ(revisions[1].name, "B");
+    EXPECT_FALSE(revisions[1].date.empty());
+    revise(QStringLiteral("Much larger hole"), {{"entry", 2}});
+    EXPECT_EQ(TheSheet().tables[0].revisions[1].description, "Much larger hole");
+    revise({}, {{"entry", 1}, {"remove", 1}});
+    ASSERT_EQ(TheSheet().tables[0].revisions.size(), 1U);
+    EXPECT_EQ(TheSheet().tables[0].revisions[0].name, "B");
+}
+
+} // namespace

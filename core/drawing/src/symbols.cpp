@@ -1,0 +1,288 @@
+#include "painter.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace spark3d::drawing {
+
+using namespace detail;
+
+namespace {
+
+/// Writes a text in which "(M)" and "(L)" are letters in a circle, and returns its width. Without
+/// a painter it only measures.
+double RichText(Painter* paint, const std::string& text, Vec2 at, double height) {
+    const double start = at.u;
+    std::string plain;
+    const auto flush = [&] {
+        if (paint) {
+            paint->Text(plain, at, height);
+        }
+        at.u += TextWidth(plain, height);
+        plain.clear();
+    };
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const bool isRound = i + 2 < text.size() && text[i] == '(' && text[i + 2] == ')' && (text[i + 1] == 'M' || text[i + 1] == 'L');
+        if (!isRound) {
+            plain += text[i];
+            continue;
+        }
+        flush();
+        const double radius = 0.75 * height;
+        if (paint) {
+            const Vec2 center{at.u + radius + 0.4, at.v + 0.5 * height};
+            paint->Draw(Pen::Thin, Arc(center, radius, 0.0, 2.0 * kPi));
+            paint->Text(text.substr(i + 1, 1), {center.u, center.v - 0.4 * height}, 0.8 * height, Align::Center);
+        }
+        at.u += 2.0 * radius + 0.8;
+        i += 2;
+    }
+    flush();
+    return at.u - start;
+}
+
+/// The sign of what a geometric tolerance limits, about 5 mm large.
+void DrawCharacteristic(Painter& paint, Characteristic what, const Vec2& center) {
+    constexpr double kHalf = 2.4;
+    const auto at = [&](double u, double v) { return Vec2{center.u + kHalf * u, center.v + kHalf * v}; };
+    const auto line = [&](double u1, double v1, double u2, double v2) { paint.Line(Pen::Thin, at(u1, v1), at(u2, v2)); };
+    const auto circle = [&](double radius) { paint.Draw(Pen::Thin, Arc(center, kHalf * radius, 0.0, 2.0 * kPi)); };
+    const auto arrow = [&](double u1, double v1, double u2, double v2) {
+        line(u1, v1, u2, v2);
+        paint.Arrow(at(u2, v2), Unit(Vec2{u2 - u1, v2 - v1}), 1.8);
+    };
+    switch (what) {
+    case Characteristic::Straightness:
+        line(-1, 0, 1, 0);
+        break;
+    case Characteristic::Flatness:
+        line(-1, -0.5, 0.5, -0.5);
+        line(0.5, -0.5, 1, 0.5);
+        line(1, 0.5, -0.5, 0.5);
+        line(-0.5, 0.5, -1, -0.5);
+        break;
+    case Characteristic::Roundness:
+        circle(0.75);
+        break;
+    case Characteristic::Cylindricity:
+        circle(0.5);
+        line(-1, -0.8, -0.3, 0.8);
+        line(0.3, -0.8, 1, 0.8);
+        break;
+    case Characteristic::SurfaceProfile:
+        line(-0.9, -0.4, 0.9, -0.4);
+        [[fallthrough]];
+    case Characteristic::LineProfile:
+        paint.Draw(Pen::Thin, Arc(at(0, -0.4), 0.9 * kHalf, 0.0, kPi));
+        break;
+    case Characteristic::Angularity:
+        line(-1, -0.6, 1, -0.6);
+        line(-1, -0.6, 0.8, 0.7);
+        break;
+    case Characteristic::Perpendicularity:
+        line(0, 0.8, 0, -0.7);
+        line(-0.9, -0.7, 0.9, -0.7);
+        break;
+    case Characteristic::Parallelism:
+        line(-0.8, -0.8, 0, 0.8);
+        line(0, -0.8, 0.8, 0.8);
+        break;
+    case Characteristic::Position:
+        circle(0.6);
+        line(-1, 0, 1, 0);
+        line(0, -1, 0, 1);
+        break;
+    case Characteristic::Concentricity:
+        circle(0.45);
+        circle(0.9);
+        break;
+    case Characteristic::Symmetry:
+        line(-1, 0, 1, 0);
+        line(-0.6, 0.5, 0.6, 0.5);
+        line(-0.6, -0.5, 0.6, -0.5);
+        break;
+    case Characteristic::Runout:
+        arrow(-0.7, -0.8, 0.7, 0.8);
+        break;
+    case Characteristic::TotalRunout:
+        line(-1, -0.8, 0, -0.8);
+        arrow(-1, -0.8, 0.1, 0.8);
+        arrow(0, -0.8, 1.1, 0.8);
+        break;
+    }
+}
+
+void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const Datum& datum) {
+    const double half = std::max(3.5, 0.5 * TextWidth(datum.letter, kTextHeight) + 1.5);
+    const Vec2 way = Distance(at, tip) > 1.0e-6 ? Unit(Sub(at, tip)) : Vec2{0.0, 1.0};
+    const Vec2 top = Add(tip, Mul(way, 3.0));
+    paint.Shape({Add(tip, Mul(Left(way), 1.8)), Sub(tip, Mul(Left(way), 1.8)), top});
+    // Up to the side of the box that faces the tip.
+    const double toU = std::abs(way.u) > 1.0e-9 ? half / std::abs(way.u) : 1.0e9;
+    const double toV = std::abs(way.v) > 1.0e-9 ? 3.5 / std::abs(way.v) : 1.0e9;
+    const double inside = std::min(toU, toV);
+    if (Distance(at, tip) > inside + 3.0) {
+        paint.Line(Pen::Thin, top, Sub(at, Mul(way, inside)));
+    }
+    paint.Box(Pen::Thin, {at.u - half, at.v - 3.5}, {at.u + half, at.v + 3.5});
+    paint.Text(datum.letter, {at.u, at.v - 0.5 * kTextHeight}, kTextHeight, Align::Center);
+}
+
+void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const SurfaceTexture& texture) {
+    constexpr double kLow = 5.0; // Heights of the two legs
+    constexpr double kHigh = 10.5;
+    const double lean = 1.0 / std::sqrt(3.0);
+    const double textWidth = TextWidth(texture.value, kTextHeight);
+    const double right = kHigh * lean + (texture.value.empty() ? 0.0 : textWidth + 2.0);
+    // Close to the edge, the sign stands on it. Otherwise it stands on the end of an arrow.
+    Vec2 foot = at;
+    if (Distance(tip, at) < 4.0) {
+        foot = tip;
+    } else {
+        const Vec2 start{at.u - kLow * lean - 1.0, at.v};
+        const Vec2 end{at.u + right, at.v};
+        paint.Line(Pen::Thin, start, end);
+        paint.Leader(tip, start, end);
+    }
+    const auto place = [&](double u, double v) { return Vec2{foot.u + u, foot.v + v}; };
+    paint.Line(Pen::Thin, foot, place(-kLow * lean, kLow));
+    paint.Line(Pen::Thin, foot, place(kHigh * lean, kHigh));
+    if (texture.process == SurfaceProcess::Machined) {
+        paint.Line(Pen::Thin, place(-kLow * lean, kLow), place(kLow * lean, kLow));
+    } else if (texture.process == SurfaceProcess::NotMachined) {
+        paint.Draw(Pen::Thin, Arc(place(0.0, 2.0 * kLow / 3.0), kLow / 3.0, 0.0, 2.0 * kPi));
+    }
+    if (!texture.value.empty()) {
+        paint.Line(Pen::Thin, place(kHigh * lean, kHigh), place(right, kHigh));
+        paint.Text(texture.value, place(kHigh * lean + 1.0, kHigh - 1.2 - kTextHeight), kTextHeight);
+    }
+}
+
+void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const GeometricTolerance& tolerance) {
+    constexpr double kHeight = 7.0;
+    std::vector<std::string> cells{(tolerance.diameter ? "Ø" : "") + tolerance.value};
+    for (const auto& datum : tolerance.datums) {
+        if (!datum.empty()) {
+            cells.push_back(datum);
+        }
+    }
+    double u = at.u + kHeight;
+    paint.Box(Pen::Thin, {at.u, at.v - 0.5 * kHeight}, {u, at.v + 0.5 * kHeight});
+    DrawCharacteristic(paint, tolerance.characteristic, {at.u + 0.5 * kHeight, at.v});
+    for (const auto& cell : cells) {
+        const double text = RichText(nullptr, cell, {}, kTextHeight);
+        const double width = std::max(kHeight, text + 3.0);
+        paint.Box(Pen::Thin, {u, at.v - 0.5 * kHeight}, {u + width, at.v + 0.5 * kHeight});
+        RichText(&paint, cell, {u + 0.5 * (width - text), at.v - 0.5 * kTextHeight}, kTextHeight);
+        u += width;
+    }
+    paint.Leader(tip, at, {u, at.v});
+}
+
+/// The sign of a weld on its line, above it (`side` 1) or below it (-1).
+void DrawWeldSign(Painter& paint, WeldKind kind, const Vec2& foot, double side) {
+    const auto at = [&](double u, double v) { return Vec2{foot.u + u, foot.v + side * v}; };
+    const auto line = [&](double u1, double v1, double u2, double v2) { paint.Line(Pen::Thin, at(u1, v1), at(u2, v2)); };
+    // `start` is for the sign above the line. Below it, the arc is mirrored.
+    const auto arc = [&](double u, double v, double radius, double start, double sweep) {
+        paint.Draw(Pen::Thin, Arc(at(u, v), radius, side > 0.0 ? start : -(start + sweep), sweep));
+    };
+    switch (kind) {
+    case WeldKind::Fillet:
+        line(-2, 0, -2, 4);
+        line(-2, 4, 2, 0);
+        break;
+    case WeldKind::Square:
+        line(-0.9, 0, -0.9, 4);
+        line(0.9, 0, 0.9, 4);
+        break;
+    case WeldKind::V:
+        line(-2.3, 4, 0, 0);
+        line(0, 0, 2.3, 4);
+        break;
+    case WeldKind::Bevel:
+        line(-1, 0, -1, 4);
+        line(-1, 0, 2, 4);
+        break;
+    case WeldKind::U:
+        line(0, 0, 0, 1.7);
+        arc(0, 3.7, 2.0, kPi, kPi);
+        break;
+    case WeldKind::J:
+        line(-1, 0, -1, 4);
+        arc(-1, 3.7, 2.0, 1.5 * kPi, 0.5 * kPi);
+        break;
+    }
+}
+
+void Draw(Painter& paint, const Vec2& tip, const Vec2& at, const Weld& weld) {
+    const double sizeWidth = TextWidth(weld.size, kTextHeight);
+    const double lengthWidth = TextWidth(weld.length, kTextHeight);
+    const double before = 4.0 + sizeWidth + 3.0; // From the left end to the middle of the sign
+    const double width = before + 3.5 + lengthWidth + 4.0;
+    // The line runs away from the arrow. The texts read from left to right either way.
+    const double way = tip.u <= at.u ? 1.0 : -1.0;
+    const double left = way > 0.0 ? at.u : at.u - width;
+    const Vec2 end{at.u + way * width, at.v};
+    paint.Line(Pen::Thin, at, end);
+    paint.Line(Pen::Thin, tip, at);
+    if (Distance(tip, at) > 1.0e-6) {
+        paint.Arrow(tip, Unit(Sub(tip, at)));
+    }
+    for (const double side : {-1.0, 1.0}) {
+        if (weld.side == (side < 0.0 ? WeldSide::Other : WeldSide::Arrow)) {
+            continue;
+        }
+        DrawWeldSign(paint, weld.kind, {left + before, at.v}, side);
+        const double base = at.v + (side > 0.0 ? 0.8 : -0.8 - kTextHeight);
+        paint.Text(weld.size, {left + 4.0, base}, kTextHeight);
+        paint.Text(weld.length, {left + before + 3.5, base}, kTextHeight);
+    }
+    if (weld.allAround) {
+        paint.Draw(Pen::Thin, Arc(at, 1.5, 0.0, 2.0 * kPi));
+    }
+    if (weld.onSite) {
+        paint.Line(Pen::Thin, at, {at.u, at.v + 9.0});
+        paint.Shape({{at.u, at.v + 9.0}, {at.u, at.v + 5.5}, {at.u + way * 4.0, at.v + 7.25}});
+    }
+    if (!weld.tail.empty()) {
+        paint.Line(Pen::Thin, end, {end.u + way * 3.0, end.v + 3.0});
+        paint.Line(Pen::Thin, end, {end.u + way * 3.0, end.v - 3.0});
+        paint.Text(weld.tail, {end.u + way * 4.0, end.v - 0.5 * kTextHeight}, kTextHeight, way > 0.0 ? Align::Left : Align::Right);
+    }
+}
+
+} // namespace
+
+void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info, SheetGraphics& out) {
+    Painter paint(out, symbol.id);
+    const Vec2 tip = ToSheet(view, symbol.tip);
+    if (const auto* balloon = std::get_if<Balloon>(&symbol.sign)) {
+        const auto part = std::find_if(info.parts.begin(), info.parts.end(), [&](const Part& each) {
+            return std::find(each.bodies.begin(), each.bodies.end(), balloon->body) != each.bodies.end();
+        });
+        const bool isLost = part == info.parts.end();
+        if (isLost) {
+            out.lost.push_back(symbol.id);
+        }
+        const std::string number = isLost ? "?" : std::to_string(part - info.parts.begin() + 1);
+        const double radius = std::max(5.0, 0.5 * TextWidth(number, kTextHeight) + 2.0);
+        paint.Draw(Pen::Thin, Arc(symbol.at, radius, 0.0, 2.0 * kPi));
+        paint.Text(number, {symbol.at.u, symbol.at.v - 0.5 * kTextHeight}, kTextHeight, Align::Center);
+        if (Distance(tip, symbol.at) > radius) {
+            const Vec2 way = Unit(Sub(tip, symbol.at));
+            paint.Line(Pen::Thin, Add(symbol.at, Mul(way, radius)), tip);
+            paint.Arrow(tip, way);
+        }
+        return;
+    }
+    std::visit([&](const auto& sign) {
+        if constexpr (!std::is_same_v<std::decay_t<decltype(sign)>, Balloon>) {
+            Draw(paint, tip, symbol.at, sign);
+        }
+    },
+               symbol.sign);
+}
+
+} // namespace spark3d::drawing
