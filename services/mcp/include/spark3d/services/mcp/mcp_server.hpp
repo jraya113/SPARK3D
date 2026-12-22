@@ -52,6 +52,16 @@ public:
         std::ostream& out,
         std::atomic<bool>* stopFlag = nullptr);
 
+    struct HttpReply {
+        int status = 200;
+        std::string body;
+    };
+
+    /// Answers one complete HTTP request (request line, headers and body). Only POST /mcp with a
+    /// JSON body is accepted, and only from programs on this computer: a Host other than
+    /// localhost, or any Origin header (sent by web pages), is refused with 403.
+    [[nodiscard]] HttpReply HandleHttpRequest(const std::string& rawRequest);
+
     /// Starts a minimal single-threaded Streamable HTTP endpoint (POST /mcp) on localhost:port.
     /// Returns false if socket bind fails. Stops when `stopFlag` becomes true.
     bool RunHttpServer(int port, std::atomic<bool>& stopFlag);
@@ -63,6 +73,8 @@ public:
 
 private:
     std::string BuildToolsListResponse(const std::string& idJson) const;
+    std::string DispatchRequest(
+        const std::string& idJson, const std::string& method, const std::string& paramsJson);
     std::string HandleToolCall(const std::string& idJson, const std::string& name, const std::string& argsJson);
 
     document::ICommandSession& session_;
