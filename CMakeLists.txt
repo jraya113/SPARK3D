@@ -272,7 +272,7 @@ endif()
 # ------------------------------------------------------------------------------
 if(SPARK3D_REQUIRE_DEPS AND NOT ANDROID)
     set(_spark3d_expected
-        kernel document sketch io meshing solvers assembly sheetmetal presentation
+        kernel document sketch io meshing solvers assembly sheetmetal aircraft presentation
         postproc automation mcp voice
     )
     if(SPARK3D_BUILD_UI)
