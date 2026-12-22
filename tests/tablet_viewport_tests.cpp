@@ -209,7 +209,7 @@ TEST_F(TabletViewportTest, SelectedFaceIsTintedAndTheRestStays) {
     const QPoint background(before.width() / 2, 4);
 
     Click(QPointF(view->width() / 2.0, view->height() / 2.0));
-    ASSERT_TRUE(WaitFor([this]() { return workspace_->Bridge()->Selection().kind == SelectionKind::Face; }));
+    ASSERT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "face"; }));
     EXPECT_TRUE(WaitFor([&]() { return view->grabFramebuffer().pixel(center) != before.pixel(center); }));
     const QImage after = view->grabFramebuffer();
     EXPECT_EQ(after.pixel(background), before.pixel(background));
