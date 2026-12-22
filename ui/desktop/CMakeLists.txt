@@ -110,6 +110,8 @@ add_library(spark3d_ui_desktop STATIC
     src/code_editor.hpp
     src/configuration_window.cpp
     src/desktop_workspace.cpp
+    src/text_outlines.cpp
+    src/text_outlines.hpp
 )
 add_library(spark3d::ui_desktop ALIAS spark3d_ui_desktop)
 
@@ -178,8 +180,6 @@ if(TARGET spark3d::sketch)
         src/sketch_canvas.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp
-        src/text_outlines.cpp
-        src/text_outlines.hpp
     )
     target_link_libraries(spark3d_ui_desktop PUBLIC spark3d::sketch)
     target_compile_definitions(spark3d_ui_desktop PUBLIC SPARK3D_HAS_SKETCH=1)
