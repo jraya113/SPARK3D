@@ -178,4 +178,60 @@ TEST(PresentationTest, PublishesInteractiveHtmlAndPrintablePdf) {
     EXPECT_TRUE(ReadAll(pdfPath).starts_with("%PDF-"));
 }
 
+TEST(PresentationTest, HtmlExportTreatsDocumentTextAsPlainText) {
+    TempDir tmp("spark3d_pres_html_injection");
+    const auto block = KernelAdapter::MakeBox(10.0, 10.0, 10.0);
+    ASSERT_TRUE(block.ok);
+    AssemblyDocument asmDoc;
+    asmDoc.roots.push_back({"Block", block.value, {}, false, {}, {}});
+
+    const std::string scriptBreakout = "</script><script>document.pwned=1</script>";
+    const std::string imageHandler = "<img src=x onerror=document.pwned=2>";
+    PresentationDocument doc;
+    doc.title = scriptBreakout;
+    doc.revision = imageHandler;
+    doc.partCatalog.push_back({"body_1", imageHandler, scriptBreakout, imageHandler, 1});
+    BuildStep step;
+    step.id = "step_1";
+    step.title = imageHandler;
+    step.instructionText = scriptBreakout + "\xFF"; // also not valid UTF-8
+    step.tools.push_back({"t1", imageHandler, scriptBreakout, false});
+    step.consumables.push_back({"c1", scriptBreakout, imageHandler});
+    doc.steps.push_back(step);
+
+    const auto path = tmp.File("manual.html");
+    const auto res = PresentationEngine::ExportInteractiveHtml(doc, asmDoc, path);
+    ASSERT_TRUE(res.ok) << res.error;
+    const std::string html = ReadAll(path);
+
+    // Exactly one script element exists, and no document text became markup.
+    const auto count = [&html](const std::string& needle) {
+        std::size_t n = 0;
+        for (auto pos = html.find(needle); pos != std::string::npos; pos = html.find(needle, pos + 1)) {
+            ++n;
+        }
+        return n;
+    };
+    EXPECT_EQ(count("<script"), 1U);
+    EXPECT_EQ(count("</script"), 1U);
+    EXPECT_EQ(count("<img"), 0U);
+    EXPECT_EQ(count("innerHTML"), 0U);
+    EXPECT_NE(html.find("\\u003c/script>"), std::string::npos);
+
+    // The policy allows only the script that carries this file's nonce.
+    const std::string marker = "script-src 'nonce-";
+    const auto at = html.find(marker);
+    ASSERT_NE(at, std::string::npos);
+    const std::string nonce = html.substr(at + marker.size(), 32);
+    EXPECT_EQ(nonce.find_first_not_of("0123456789abcdef"), std::string::npos);
+    EXPECT_NE(html.find("<script nonce=\"" + nonce + "\">"), std::string::npos);
+    EXPECT_LT(at, html.find("<title>"));
+
+    // No false claim of a 3D view, and a second export gets its own nonce.
+    EXPECT_EQ(html.find("nteractive 3D"), std::string::npos);
+    const auto second = tmp.File("manual2.html");
+    ASSERT_TRUE(PresentationEngine::ExportInteractiveHtml(doc, asmDoc, second).ok);
+    EXPECT_EQ(ReadAll(second).find(nonce), std::string::npos);
+}
+
 } // namespace

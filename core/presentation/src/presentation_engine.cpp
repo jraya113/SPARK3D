@@ -20,6 +20,7 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <random>
 #include <set>
 #include <sstream>
 #include <unordered_map>
@@ -311,7 +312,40 @@ std::string EscapeHtml(const std::string& s) {
         case '<': out += "&lt;"; break;
         case '>': out += "&gt;"; break;
         case '"': out += "&quot;"; break;
+        case '\'': out += "&#39;"; break;
         default: out.push_back(c); break;
+        }
+    }
+    return out;
+}
+
+/// Serializes JSON so that it can sit inside an HTML <script> element. '<' only ever
+/// occurs inside JSON strings, so escaping it keeps the data identical while making
+/// "</script>" and "<!--" impossible. Invalid UTF-8 is replaced instead of throwing.
+std::string JsonForScript(const json& j) {
+    const std::string text = j.dump(-1, ' ', false, json::error_handler_t::replace);
+    std::string out;
+    out.reserve(text.size());
+    for (char c : text) {
+        if (c == '<') {
+            out += "\\u003c";
+        } else {
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
+/// Random value that ties the page's own script to its Content-Security-Policy.
+std::string MakeCspNonce() {
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::random_device rd;
+    std::string out;
+    out.reserve(32);
+    for (int word = 0; word < 4; ++word) {
+        const std::uint32_t bits = static_cast<std::uint32_t>(rd());
+        for (int nibble = 0; nibble < 8; ++nibble) {
+            out.push_back(kHex[(bits >> (nibble * 4)) & 0xFU]);
         }
     }
     return out;
@@ -719,6 +753,7 @@ kernel::Result<bool> PresentationEngine::ExportInteractiveHtml(
     const auto mbom = GenerateMbom(doc);
     const auto bop = GenerateBop(doc);
     const json docJson = DocToJson(doc);
+    const std::string nonce = MakeCspNonce();
 
     std::ofstream ofs(path);
     if (!ofs) {
@@ -727,6 +762,9 @@ kernel::Result<bool> PresentationEngine::ExportInteractiveHtml(
 
     ofs << "<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"UTF-8\">\n"
         << "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
+        << "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; "
+        << "style-src 'unsafe-inline'; script-src 'nonce-" << nonce
+        << "'; base-uri 'none'; form-action 'none'\">\n"
         << "<title>" << EscapeHtml(doc.title) << "</title>\n"
         << "<style>body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#f8fafc;}"
         << "header{padding:14px 20px;background:#1e293b;display:flex;justify-content:space-between;align-items:center;}"
@@ -736,12 +774,12 @@ kernel::Result<bool> PresentationEngine::ExportInteractiveHtml(
         << "table{width:100%;border-collapse:collapse;font-size:13px;}th,td{padding:8px;border-bottom:1px solid #334155;text-align:left;}</style>\n"
         << "</head><body>\n"
         << "<header><div><strong>" << EscapeHtml(doc.title) << "</strong> (Rev " << EscapeHtml(doc.revision) << ")</div>"
-        << "<div>Embedded GLB: " << (glbB64.empty() ? "none" : "yes") << "</div></header>\n"
+        << "<div>Model data (GLB): " << (glbB64.empty() ? "none" : "embedded, not displayed") << "</div></header>\n"
         << "<main>\n"
-        << "<div class=\"card\"><h3>Interactive Step Sequencer</h3>"
+        << "<div class=\"card\"><h3>Step-by-Step Instructions</h3>"
         << "<div id=\"stepView\"></div><div style=\"margin-top:12px;\">"
-        << "<button onclick=\"prevStep()\">Prev</button>"
-        << "<button onclick=\"nextStep()\">Next</button>"
+        << "<button id=\"prevBtn\">Prev</button>"
+        << "<button id=\"nextBtn\">Next</button>"
         << "<span id=\"stepCounter\"></span></div></div>\n";
 
     ofs << "<div class=\"card\"><h3>MBOM</h3><table><tr><th>#</th><th>Part ID</th><th>Name</th><th>Material</th><th>Qty</th><th>First Step</th></tr>";
@@ -759,16 +797,20 @@ kernel::Result<bool> PresentationEngine::ExportInteractiveHtml(
             << "</td><td>" << EscapeHtml(r.consumables) << "</td></tr>";
     }
     ofs << "</table></div>\n</main>\n"
-        << "<script>\n"
-        << "const SPARK3D_PRESENTATION = " << docJson.dump() << ";\n"
+        << "<script nonce=\"" << nonce << "\">\n"
+        << "const SPARK3D_PRESENTATION = " << JsonForScript(docJson) << ";\n"
         << "const SPARK3D_GLB_BASE64 = \"" << glbB64 << "\";\n"
         << "let idx = 0;\n"
         << "function renderStep(){const s=SPARK3D_PRESENTATION.steps;const el=document.getElementById('stepView');"
-        << "if(!s.length){el.innerText='No steps.';return;}const c=s[idx];"
-        << "el.innerHTML='<h4>'+c.title+'</h4><p>'+c.instructionText+'</p>';"
-        << "document.getElementById('stepCounter').innerText=(idx+1)+' / '+s.length;}\n"
+        << "if(!s.length){el.textContent='No steps.';return;}const c=s[idx];"
+        << "const h=document.createElement('h4');h.textContent=c.title;"
+        << "const p=document.createElement('p');p.textContent=c.instructionText;"
+        << "el.replaceChildren(h,p);"
+        << "document.getElementById('stepCounter').textContent=(idx+1)+' / '+s.length;}\n"
         << "function nextStep(){if(idx+1<SPARK3D_PRESENTATION.steps.length){idx++;renderStep();}}\n"
         << "function prevStep(){if(idx>0){idx--;renderStep();}}\n"
+        << "document.getElementById('prevBtn').addEventListener('click',prevStep);\n"
+        << "document.getElementById('nextBtn').addEventListener('click',nextStep);\n"
         << "renderStep();\n</script></body></html>\n";
     return kernel::Result<bool>::Success(static_cast<bool>(ofs));
 }
