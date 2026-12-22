@@ -42,6 +42,7 @@
 #include <BRep_Builder.hxx>
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
+#include <GCPnts_QuasiUniformDeflection.hxx>
 #include <GProp_GProps.hxx>
 #include <Message.hxx>
 #include <Message_Messenger.hxx>
@@ -1721,6 +1722,24 @@ std::vector<EdgeInfo> KernelAdapter::EnumerateEdges(const Shape& shape) {
         info.length = props.Mass();
         info.midpoint = FromPnt(props.CentreOfMass());
         info.bounds = ComputeBoundsForShape(edge);
+
+        if (!BRep_Tool::Degenerated(edge)) {
+            const BRepAdaptor_Curve curve(edge);
+            info.start = FromPnt(curve.Value(curve.FirstParameter()));
+            info.end = FromPnt(curve.Value(curve.LastParameter()));
+            info.closed = curve.Value(curve.FirstParameter())
+                              .IsEqual(curve.Value(curve.LastParameter()), 1.0e-7);
+            if (curve.GetType() == GeomAbs_Line) {
+                info.curveType = EdgeCurveType::Line;
+            } else if (curve.GetType() == GeomAbs_Circle) {
+                const gp_Circ circle = curve.Circle();
+                const gp_Dir axis = circle.Axis().Direction();
+                info.curveType = EdgeCurveType::Circle;
+                info.center = FromPnt(circle.Location());
+                info.axis = Vec3{axis.X(), axis.Y(), axis.Z()};
+                info.radius = circle.Radius();
+            }
+        }
         result.push_back(info);
     }
     return result;
@@ -1748,6 +1767,39 @@ Result<Shape> KernelAdapter::GetEdgeSubShape(const Shape& shape, int edgeIndex) 
         return Result<Shape>::Failure("GetEdgeSubShape: edge index out of range");
     }
     return Result<Shape>::Success(WrapShape(edgeMap.FindKey(edgeIndex + 1)));
+}
+
+Result<std::vector<Vec3>> KernelAdapter::SampleEdge(
+    const Shape& shape,
+    int edgeIndex,
+    double deflection) {
+    using Points = Result<std::vector<Vec3>>;
+    if (deflection <= kEps) {
+        return Points::Failure("SampleEdge: deflection must be positive");
+    }
+    const auto sub = GetEdgeSubShape(shape, edgeIndex);
+    if (!sub) {
+        return Points::Failure(sub.error);
+    }
+    try {
+        const TopoDS_Edge edge = TopoDS::Edge(UnwrapShape(sub.value));
+        if (BRep_Tool::Degenerated(edge)) {
+            return Points::Failure("SampleEdge: the edge has no length");
+        }
+        const BRepAdaptor_Curve curve(edge);
+        const GCPnts_QuasiUniformDeflection sampler(curve, deflection);
+        if (!sampler.IsDone() || sampler.NbPoints() < 2) {
+            return Points::Failure("SampleEdge: could not sample the curve");
+        }
+        std::vector<Vec3> points;
+        points.reserve(static_cast<std::size_t>(sampler.NbPoints()));
+        for (int i = 1; i <= sampler.NbPoints(); ++i) {
+            points.push_back(FromPnt(sampler.Value(i)));
+        }
+        return Points::Success(std::move(points));
+    } catch (const Standard_Failure& ex) {
+        return Points::Failure(FormatFailure("SampleEdge", ex));
+    }
 }
 
 void KernelAdapter::SilenceStdoutDiagnostics() {
