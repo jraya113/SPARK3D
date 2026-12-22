@@ -172,7 +172,7 @@ QComboBox* CircuitDialog::MakeNetList(const QString& chosen) {
     list->addItems(nets_);
     list->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     list->setMinimumContentsLength(8);
-    list->setCurrentIndex(nets_.indexOf(chosen)); // -1 leaves it empty
+    list->setCurrentIndex(static_cast<int>(nets_.indexOf(chosen))); // -1 leaves it empty
     return list;
 }
 
