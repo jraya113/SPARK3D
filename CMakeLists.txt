@@ -247,6 +247,11 @@ if(OpenCASCADE_FOUND AND DEFINED OpenCASCADE_LIBRARY_DIR)
     endif()
 endif()
 
+# Photorealistic pictures. Needs neither VTK nor Qt.
+if(OpenCASCADE_FOUND)
+    add_subdirectory(viewport/render)
+endif()
+
 if(VTK_FOUND)
     add_subdirectory(viewport)
 endif()

@@ -4,6 +4,7 @@
 #include "spark3d/document/document_types.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
+#include <atomic>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -51,6 +52,7 @@ struct RecognitionOptions {
     std::string bodyId = "body_1";   // The body that the features make
     int firstFeatureNumber = 1;      // For "feat_<number>"
     double secondsAtMost = 40.0;     // After this, whatever has not been explained stays as it is
+    const std::atomic<bool>* cancelled = nullptr; // Set it to true to stop. The search then fails
 };
 
 /// Finds holes, extrusions, pockets, fillets and chamfers in a single solid. Fails when there are
@@ -63,6 +65,7 @@ struct RecognitionOptions {
 
 /// Runs RecognizeFeatures on an imported body as it was read, without changing the document.
 [[nodiscard]] kernel::Result<Recognition> RecognizeImport(
-    const document::ICommandSession& session, std::string_view importFeatureId);
+    const document::ICommandSession& session, std::string_view importFeatureId,
+    const std::atomic<bool>* cancelled = nullptr);
 
 } // namespace spark3d::recognition

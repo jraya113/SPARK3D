@@ -1,0 +1,421 @@
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/render/renderer.hpp"
+#include "spark3d/render/shape_mesh.hpp"
+
+#include "environment.hpp"
+#include "geometry.hpp"
+#include "smoothing.hpp"
+#include "surface.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <random>
+#include <set>
+#include <sstream>
+
+using namespace spark3d;
+using namespace spark3d::render;
+
+namespace {
+
+std::shared_ptr<const Mesh> MeshOf(const std::string& id, const kernel::Result<kernel::Shape>& shape) {
+    EXPECT_TRUE(shape) << shape.error;
+    const auto mesh = MeshOfShape(id, shape.value);
+    EXPECT_TRUE(mesh) << mesh.error;
+    return mesh.value;
+}
+
+std::shared_ptr<const Mesh> Box(const std::string& id = "box", kernel::Vec3 corner = {-10.0, -10.0, 0.0}) {
+    return MeshOf(id, kernel::KernelAdapter::MakeBox(20.0, 20.0, 20.0, corner));
+}
+std::shared_ptr<const Mesh> Ball(double radius = 10.0, kernel::Vec3 center = {0.0, 0.0, 10.0}) {
+    return MeshOf("ball", kernel::KernelAdapter::MakeSphere(radius, center));
+}
+
+/// A photo of surroundings that shine the same from every side.
+std::shared_ptr<const Image> EvenLight(float light) {
+    auto image = std::make_shared<Image>();
+    image->width = 16;
+    image->height = 8;
+    image->pixels.assign(128, {light, light, light});
+    return image;
+}
+
+Scene SceneOf(std::shared_ptr<const Mesh> mesh, const Material& material) {
+    Scene scene;
+    scene.objects.push_back({std::move(mesh), material, {}});
+    scene.ground = Ground::None;
+    return scene;
+}
+
+Camera FromTheFront() {
+    Camera camera;
+    camera.position = {0.0F, -100.0F, 10.0F};
+    camera.target = {0.0F, 0.0F, 10.0F};
+    camera.viewAngle = 25.0F;
+    return camera;
+}
+
+std::array<int, 4> PixelOf(const Picture& picture, double x, double y) {
+    const auto column = static_cast<std::size_t>(x * picture.width);
+    const auto row = static_cast<std::size_t>(y * picture.height);
+    const std::size_t at = 4 * (row * static_cast<std::size_t>(picture.width) + column);
+    return {picture.rgba[at], picture.rgba[at + 1], picture.rgba[at + 2], picture.rgba[at + 3]};
+}
+
+Picture Render(const Scene& scene, const Camera& camera, int passes = 8, ToneSettings tone = {}, RenderSize size = {60, 40}) {
+    const auto picture = RenderPicture(std::make_shared<PreparedScene>(scene), camera, size, passes, tone);
+    EXPECT_TRUE(picture.has_value());
+    return picture.value_or(Picture{});
+}
+
+std::string HdrHeader(int width, int height) {
+    return "#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y " + std::to_string(height) + " +X " + std::to_string(width) + "\n";
+}
+
+} // namespace
+
+TEST(RenderHdr, ReadsPlainPixels) {
+    std::string file = HdrHeader(2, 1);
+    file += std::string("\x80\x40\x20\x81", 4); // 1, 0.5, 0.25
+    file += std::string("\x80\x80\x80\x83", 4); // 4, 4, 4
+    std::istringstream in(file);
+    const auto image = ReadHdr(in);
+    ASSERT_TRUE(image) << image.error;
+    ASSERT_EQ(image.value.width, 2);
+    ASSERT_EQ(image.value.height, 1);
+    EXPECT_NEAR(image.value.At(0, 0).x, 1.0F, 0.01F);
+    EXPECT_NEAR(image.value.At(0, 0).y, 0.5F, 0.01F);
+    EXPECT_NEAR(image.value.At(0, 0).z, 0.25F, 0.01F);
+    EXPECT_NEAR(image.value.At(1, 0).x, 4.0F, 0.04F);
+}
+
+TEST(RenderHdr, ReadsPackedLines) {
+    std::string file = HdrHeader(8, 1);
+    file += std::string("\x02\x02\x00\x08", 4);
+    file += std::string("\x88\x80", 2);                         // Eight times the same red
+    file += std::string("\x08\x00\x10\x20\x30\x40\x50\x60\x70", 9); // Eight different greens
+    file += std::string("\x88\x00", 2);
+    file += std::string("\x88\x81", 2);
+    std::istringstream in(file);
+    const auto image = ReadHdr(in);
+    ASSERT_TRUE(image) << image.error;
+    EXPECT_NEAR(image.value.At(7, 0).x, 1.0F, 0.01F);
+    EXPECT_LT(image.value.At(1, 0).y, image.value.At(6, 0).y);
+}
+
+TEST(RenderHdr, RefusesDamagedFiles) {
+    const std::vector<std::string> files{
+        "",
+        "not a picture",
+        HdrHeader(2, 2) + "abc",
+        HdrHeader(-4, 2),
+        HdrHeader(2000000000, 2000000000),
+        HdrHeader(8, 1) + std::string("\x02\x02\x00\x08\xff\x80", 6), // Runs past the end of the line
+    };
+    for (const auto& file : files) {
+        std::istringstream in(file);
+        EXPECT_FALSE(ReadHdr(in)) << file.substr(0, 60);
+    }
+    EXPECT_FALSE(ReadHdr(std::filesystem::path("no such file.hdr")));
+}
+
+TEST(RenderMaterials, HaveUniqueNamesAndSensibleValues) {
+    std::set<std::string> ids;
+    std::set<std::string> names;
+    for (const auto& m : MaterialLibrary()) {
+        EXPECT_TRUE(ids.insert(m.id).second) << m.id;
+        EXPECT_TRUE(names.insert(m.name).second) << m.name;
+        EXPECT_FALSE(m.group.empty()) << m.id;
+        EXPECT_LE(MaxOf(m.color), 1.0F) << m.id;
+        EXPECT_GE(m.roughness, 0.0F) << m.id;
+        EXPECT_LE(m.roughness, 1.0F) << m.id;
+        EXPECT_EQ(FindMaterial(m.id), &m);
+    }
+    EXPECT_GE(ids.size(), 60U);
+    EXPECT_EQ(FindMaterial("no such material"), nullptr);
+}
+
+TEST(RenderMesh, KeepsFacesAndSharpEdges) {
+    const auto box = Box();
+    EXPECT_EQ(box->bodyId, "box");
+    EXPECT_EQ(box->triangles.size(), 12U);
+    EXPECT_EQ(std::set<int>(box->faceOfTriangle.begin(), box->faceOfTriangle.end()).size(), 6U);
+    std::set<int> edges;
+    for (const auto& edge : box->sharpEdges) {
+        edges.insert(edge.edge);
+        EXPECT_NEAR(Dot(edge.normalA, edge.normalB), 0.0F, 1.0e-4F);
+    }
+    EXPECT_EQ(edges.size(), 12U);
+    EXPECT_TRUE(Ball()->sharpEdges.empty());
+}
+
+TEST(RenderMesh, RefusesEmptyShapes) {
+    EXPECT_FALSE(MeshOfShape("nothing", kernel::Shape{}));
+}
+
+TEST(RenderMesh, NormalsPointOutwards) {
+    const auto ball = Ball(10.0, {0.0, 0.0, 0.0});
+    for (std::size_t i = 0; i < ball->positions.size(); ++i) {
+        EXPECT_GT(Dot(Normalized(ball->positions[i]), ball->normals[i]), 0.99F);
+    }
+}
+
+TEST(RenderGeometry, FindsTheSameTriangleAsTryingAll) {
+    const std::vector<std::shared_ptr<const Mesh>> meshes{Ball(), Box("box", {5.0, 5.0, 0.0})};
+    const Geometry geometry(meshes);
+    std::mt19937 random(7);
+    std::uniform_real_distribution<float> place(-30.0F, 30.0F);
+    int found = 0;
+    for (int i = 0; i < 300; ++i) {
+        const Vec3f from{place(random), place(random), place(random)};
+        const Ray ray{from, Normalized(Vec3f{place(random), place(random), place(random)} * 0.4F - from)};
+        float nearest = std::numeric_limits<float>::max();
+        for (const auto& mesh : meshes) {
+            for (const auto& t : mesh->triangles) {
+                const Vec3f a = mesh->positions[t[0]];
+                const Vec3f ab = mesh->positions[t[1]] - a;
+                const Vec3f ac = mesh->positions[t[2]] - a;
+                const Vec3f n = Cross(ab, ac);
+                const float distance = Dot(a - ray.from, n) / Dot(ray.direction, n);
+                const Vec3f p = ray.from + ray.direction * distance - a;
+                const float u = Dot(Cross(p, ac), n) / Dot(n, n);
+                const float v = Dot(Cross(ab, p), n) / Dot(n, n);
+                if (distance > 0.0F && u >= 0.0F && v >= 0.0F && u + v <= 1.0F) {
+                    nearest = std::min(nearest, distance);
+                }
+            }
+        }
+        const Hit hit = geometry.FirstHit(ray, std::numeric_limits<float>::max());
+        EXPECT_EQ(geometry.IsBlocked(ray, std::numeric_limits<float>::max()), hit.found);
+        if (nearest < 1.0e30F) {
+            ++found;
+            EXPECT_NEAR(hit.distance, nearest, 1.0e-2F);
+        } else {
+            EXPECT_FALSE(hit.found);
+        }
+    }
+    EXPECT_GT(found, 50);
+}
+
+TEST(RenderGeometry, WorksWithoutTriangles) {
+    const Geometry geometry({});
+    EXPECT_FALSE(geometry.FirstHit({{0.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F}}, 1.0e30F).found);
+}
+
+TEST(RenderGeometry, RoundsSharpEdgesOnlyNearby) {
+    const auto box = Box();
+    const std::vector<Object> objects{{box, {}, {}}};
+    const Geometry geometry({box});
+    const EdgeRounding edges(geometry, objects, 1.0F);
+    const auto normalAt = [&](float x) {
+        const Ray ray{{x, 0.0F, 50.0F}, {0.0F, 0.0F, -1.0F}};
+        return edges.Bend(geometry.PlaceOf(ray, geometry.FirstHit(ray, 1.0e30F)));
+    };
+    EXPECT_NEAR(normalAt(0.0F).z, 1.0F, 1.0e-5F);
+    EXPECT_NEAR(normalAt(8.5F).z, 1.0F, 1.0e-5F);
+    EXPECT_GT(normalAt(9.9F).x, 0.5F);
+    EXPECT_LT(normalAt(-9.9F).x, -0.5F);
+}
+
+TEST(RenderLight, DensityMatchesHowOftenDirectionsArePicked) {
+    for (const auto lighting : {Lighting::SoftStudio, Lighting::DarkStudio, Lighting::SunAndSky, Lighting::Overcast}) {
+        Scene scene;
+        scene.lighting = lighting;
+        const Environment light(scene);
+        std::mt19937 random(3);
+        std::uniform_real_distribution<float> unit(0.0F, 0.99999F);
+        double level = 0.0;
+        double whole = 0.0;
+        constexpr int kCount = 60000;
+        for (int i = 0; i < kCount; ++i) {
+            const auto sample = light.Pick({unit(random), unit(random)});
+            ASSERT_GT(sample.density, 0.0F);
+            EXPECT_NEAR(light.Density(sample.direction) / sample.density, 1.0F, 0.05F);
+            level += std::max(0.0F, sample.direction.z) * Luminance(sample.light) / sample.density;
+            // The densities of all directions add up to one.
+            const float z = 2.0F * unit(random) - 1.0F;
+            const float phi = 2.0F * kPi * unit(random);
+            const float r = std::sqrt(1.0F - z * z);
+            whole += static_cast<double>(light.Density({r * std::cos(phi), r * std::sin(phi), z})) * 4.0 * kPi;
+        }
+        EXPECT_NEAR(level / kCount / Luminance(light.OnLevelGround()), 1.0, 0.03);
+        if (lighting != Lighting::SunAndSky) { // The sun is too small to be found by chance
+            EXPECT_NEAR(whole / kCount, 1.0, 0.1);
+        }
+    }
+}
+
+TEST(RenderLight, AllSetupsLightALevelSurfaceAlike) {
+    Scene scene;
+    const float usual = Luminance(Environment(scene).OnLevelGround());
+    for (const auto lighting : {Lighting::ProductTent, Lighting::DarkStudio, Lighting::WarmRoom, Lighting::SunAndSky, Lighting::Overcast}) {
+        scene.lighting = lighting;
+        EXPECT_NEAR(Luminance(Environment(scene).OnLevelGround()) / usual, 1.0F, 0.05F);
+    }
+}
+
+TEST(RenderSurface, NoMaterialAddsLight) {
+    std::mt19937 random(11);
+    std::uniform_real_distribution<float> unit(0.0F, 0.99999F);
+    const Vec3f up{0.0F, 0.0F, 1.0F};
+    for (const auto& material : MaterialLibrary()) {
+        if (material.transmission > 0.0F) {
+            continue;
+        }
+        for (const float tilt : {0.1F, 0.8F, 1.35F}) {
+            const Vec3f out{std::sin(tilt), 0.0F, std::cos(tilt)};
+            double sum = 0.0;
+            constexpr int kCount = 3000;
+            for (int i = 0; i < kCount; ++i) {
+                Surface surface = SurfaceAt(material, {50.0F * unit(random), 50.0F * unit(random), 0.0F}, up, unit(random));
+                surface.normal = up;
+                surface.coatNormal = up;
+                const Bounce bounce = SampleReflection(surface, out, unit(random), {unit(random), unit(random)});
+                sum += bounce.valid ? MaxOf(bounce.weight) : 0.0F;
+            }
+            EXPECT_LT(sum / kCount, 1.06) << material.id << " at " << tilt;
+            EXPECT_GT(sum / kCount, 0.0) << material.id << " at " << tilt;
+        }
+    }
+}
+
+TEST(RenderPicture, WhiteBallDisappearsInEvenWhiteLight) {
+    // Every white surface sends all light on, so in even light it looks like its surroundings.
+    Material white;
+    white.color = {1.0F, 1.0F, 1.0F};
+    white.metallic = 1.0F;
+    white.roughness = 0.3F;
+    Scene scene = SceneOf(Ball(), white);
+    scene.lighting = Lighting::Photo;
+    scene.photo = EvenLight(0.5F);
+    scene.backdrop = Backdrop::Surroundings;
+    const Picture picture = Render(scene, FromTheFront(), 64, {Tone::Straight, 0.0F, true});
+    const auto middle = PixelOf(picture, 0.5, 0.5);
+    const auto corner = PixelOf(picture, 0.02, 0.02);
+    for (std::size_t i = 0; i < 3; ++i) {
+        EXPECT_NEAR(middle[i], corner[i], 6);
+    }
+}
+
+TEST(RenderPicture, IsTheSameEachTime) {
+    const Scene scene = SceneOf(Box(), *FindMaterial("steel_machined"));
+    EXPECT_EQ(Render(scene, FromTheFront()).rgba, Render(scene, FromTheFront()).rgba);
+}
+
+TEST(RenderPicture, BackdropKeepsItsColorOrIsTransparent) {
+    Scene scene = SceneOf(Ball(), *FindMaterial("plastic_red"));
+    scene.backdropTop = {0.0F, 0.0F, 1.0F};
+    scene.backdropBottom = scene.backdropTop;
+    const Picture plain = Render(scene, FromTheFront());
+    EXPECT_EQ(PixelOf(plain, 0.02, 0.5), (std::array<int, 4>{0, 0, 255, 255}));
+    const auto middle = PixelOf(plain, 0.5, 0.5);
+    EXPECT_GT(middle[0], 2 * middle[2]);
+
+    scene.backdrop = Backdrop::Transparent;
+    const Picture clear = Render(scene, FromTheFront());
+    EXPECT_EQ(PixelOf(clear, 0.02, 0.5)[3], 0);
+    EXPECT_EQ(PixelOf(clear, 0.5, 0.5)[3], 255);
+}
+
+TEST(RenderPicture, InvisibleFloorShowsOnlyTheShadow) {
+    Scene scene = SceneOf(Box(), *FindMaterial("plastic_gray"));
+    scene.ground = Ground::Shadow;
+    scene.lighting = Lighting::SunAndSky;
+    scene.sunHeight = 50.0F;
+    scene.backdrop = Backdrop::Transparent;
+    Camera above;
+    above.position = {0.0F, -1.0F, 200.0F};
+    above.target = {0.0F, 0.0F, 0.0F};
+    above.viewAngle = 25.0F;
+    const Picture picture = Render(scene, above, 48);
+    int darkest = 0;
+    for (int y = 0; y < picture.height; ++y) {
+        for (int x = 0; x < picture.width; ++x) {
+            const auto pixel = PixelOf(picture, (x + 0.5) / picture.width, (y + 0.5) / picture.height);
+            if (pixel[0] + pixel[1] + pixel[2] == 0) {
+                darkest = std::max(darkest, pixel[3]);
+            }
+        }
+    }
+    EXPECT_GT(darkest, 100);                         // The shadow
+    EXPECT_LT(PixelOf(picture, 0.02, 0.02)[3], 60); // Open ground
+}
+
+TEST(RenderPicture, SingleFacesCanHaveTheirOwnMaterial) {
+    const auto box = Box();
+    Scene scene = SceneOf(box, *FindMaterial("plastic_blue"));
+    const auto prepared = std::make_shared<PreparedScene>(scene);
+    const auto front = PickInPicture(*prepared, FromTheFront(), 1.5, 0.5, 0.5);
+    ASSERT_TRUE(front.has_value());
+    EXPECT_EQ(front->bodyId, "box");
+    EXPECT_NEAR(front->point.y, -10.0F, 1.0e-3F);
+    EXPECT_NEAR(front->distance, 90.0F, 1.0e-2F);
+    EXPECT_FALSE(PickInPicture(*prepared, FromTheFront(), 1.5, 0.01, 0.5).has_value());
+
+    scene.objects[0].faceMaterials.emplace_back(front->face, *FindMaterial("plastic_red"));
+    const auto pixel = PixelOf(Render(scene, FromTheFront()), 0.5, 0.5);
+    EXPECT_GT(pixel[0], pixel[2]);
+}
+
+TEST(RenderPicture, GlassLetsTheBackgroundThrough) {
+    Scene scene = SceneOf(Box(), *FindMaterial("glass"));
+    scene.objects.push_back({Box("behind", {-10.0, 40.0, 0.0}), *FindMaterial("plastic_red"), {}});
+    const auto pixel = PixelOf(Render(scene, FromTheFront(), 32), 0.5, 0.5);
+    EXPECT_GT(pixel[0], pixel[1] + 30);
+}
+
+TEST(RenderPicture, StopsWhenAsked) {
+    const auto scene = std::make_shared<PreparedScene>(SceneOf(Ball(), {}));
+    std::atomic<bool> cancel{false};
+    const auto picture = RenderPicture(scene, FromTheFront(), {60, 40}, 1000000, {}, &cancel, [&](int) { cancel = true; });
+    EXPECT_FALSE(picture.has_value());
+}
+
+TEST(RenderPicture, WorksForAnEmptySceneAndTinyPictures) {
+    Scene scene;
+    EXPECT_EQ(Render(scene, FromTheFront(), 2, {}, {1, 1}).rgba.size(), 4U);
+    scene.lighting = Lighting::Photo; // Without a photo
+    EXPECT_EQ(Render(scene, FromTheFront(), 1, {}, {2, 3}).rgba.size(), 24U);
+}
+
+TEST(RenderPicture, ParallelViewShowsTheChosenHeight) {
+    Camera camera = FromTheFront();
+    camera.parallel = true;
+    camera.parallelHeight = 40.0F;
+    const PreparedScene scene(SceneOf(Box(), {}));
+    EXPECT_TRUE(PickInPicture(scene, camera, 1.0, 0.5, 0.26).has_value());
+    EXPECT_FALSE(PickInPicture(scene, camera, 1.0, 0.5, 0.24).has_value());
+}
+
+TEST(RenderSmoothing, RemovesGrainButKeepsBorders) {
+    constexpr int kWidth = 64;
+    constexpr int kHeight = 32;
+    std::vector<PixelFacts> pixels;
+    std::mt19937 random(5);
+    std::normal_distribution<float> grain(0.0F, 0.1F);
+    for (int y = 0; y < kHeight; ++y) {
+        for (int x = 0; x < kWidth; ++x) {
+            const float light = (x < kWidth / 2 ? 0.4F : 0.8F) + grain(random);
+            pixels.push_back({{light, light, light}, 0.01F, {1.0F, 1.0F, 1.0F}, {x < kWidth / 2 ? 1.0F : 0.0F, 0.0F, x < kWidth / 2 ? 0.0F : 1.0F}});
+        }
+    }
+    RemoveGrain(pixels, kWidth, kHeight);
+    double error = 0.0;
+    for (int y = 0; y < kHeight; ++y) {
+        for (int x = 0; x < kWidth; ++x) {
+            const double off = static_cast<double>(pixels[static_cast<std::size_t>(y * kWidth + x)].light.x) - (x < kWidth / 2 ? 0.4 : 0.8);
+            error += off * off;
+        }
+    }
+    EXPECT_LT(std::sqrt(error / (kWidth * kHeight)), 0.03);
+}
+
+TEST(RenderSmoothing, RemovesSingleBrightDots) {
+    std::vector<PixelFacts> pixels(25, PixelFacts{{0.2F, 0.2F, 0.2F}, 0.0F, {}, {}});
+    pixels[12].light = {50.0F, 50.0F, 50.0F};
+    RemoveDots(pixels, 5, 5, 8);
+    EXPECT_LT(pixels[12].light.x, 0.3F);
+    EXPECT_FLOAT_EQ(pixels[0].light.x, 0.2F);
+}

@@ -357,6 +357,7 @@ private:
     void SelectRibbonTabByName(const QString& tabTitle);
     void OnDeleteFaceHeal();
     void OnEditFeature();
+    void OnFindFeatures();
     void OnMeasure();
     void OnSectionView();
     void OnValidate();
