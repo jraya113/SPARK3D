@@ -203,6 +203,13 @@ jobs:
           adb shell input tap 90 720
           sleep 6
           adb exec-out screencap -p > shots/add-menu.png
+          # Closes the menu and selects the top face of the body.
+          adb shell input tap 1300 330
+          sleep 6
+          adb shell input tap 1300 800
+          sleep 10
+          adb exec-out screencap -p > shots/face.png
+          echo "Screenshot with a selected face: $(stat -c %s shots/face.png) bytes"
           adb logcat -d > shots/logcat.txt
           grep -E 'FATAL|DEBUG  *:|F libc|qrc:/| default :' shots/logcat.txt | cut -c1-300 | tail -n 80 || true
           adb shell pidof $app
@@ -210,6 +217,26 @@ jobs:
             echo "::error::The app started, but its interface did not show"
             exit 1
           fi
+
+      # Temporary: puts the screenshot in the log.
+      - name: Print the screenshot
+        if: always()
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install pillow
+          for f in shots/*.png; do
+            "$RUNNER_TEMP/v/bin/python" - "$f" <<'EOF'
+          import base64, io, sys
+          from PIL import Image
+          image = Image.open(sys.argv[1]).convert("RGB")
+          image.thumbnail((1600, 1600))
+          out = io.BytesIO()
+          image.save(out, "JPEG", quality=80)
+          print("IMG", sys.argv[1])
+          text = base64.b64encode(out.getvalue()).decode()
+          for i in range(0, len(text), 4000):
+              print("B64", text[i:i + 4000])
+          EOF
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
