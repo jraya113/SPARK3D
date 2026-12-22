@@ -8,3 +8,9 @@ services:
       - "127.0.0.1:8080:8080"
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    environment:
+      # Limits. Set the variable before "docker compose up" to change one.
+      SPARK3D_MAX_UPLOAD_MB: ${SPARK3D_MAX_UPLOAD_MB:-256}
+      SPARK3D_MAX_RUNNING_JOBS: ${SPARK3D_MAX_RUNNING_JOBS:-2}
+      SPARK3D_JOB_TIMEOUT_S: ${SPARK3D_JOB_TIMEOUT_S:-86400}
+      SPARK3D_KEEP_FINISHED_JOBS: ${SPARK3D_KEEP_FINISHED_JOBS:-20}
