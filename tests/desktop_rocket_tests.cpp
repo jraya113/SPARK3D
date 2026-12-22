@@ -203,6 +203,41 @@ TEST_F(DesktopRocketTest, FileWithoutMotorsIsRefused) {
     EXPECT_TRUE(Shown("rocketMotor").contains("No motor"));
 }
 
+TEST_F(DesktopRocketTest, EveryStageGetsItsMotor) {
+    BuildRocket();
+    auto* stage = workspace.findChild<QComboBox*>("rocketStage");
+    EXPECT_TRUE(stage->isHidden());
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    const double alone = Value("rocketHeight");
+    ClickAndAccept("bodyTubeButton", {{"length", 100}, {"newStage", 1}});
+    ClickAndAccept("rocketFinsButton", {{"span", 60}});
+    ClickAndAccept("motorMountButton");
+    ASSERT_FALSE(stage->isHidden());
+    ASSERT_EQ(stage->count(), 2);
+    EXPECT_TRUE(Shown("rocketNotes").contains("Bottom stage: ")) << Shown("rocketNotes").toStdString();
+    EXPECT_EQ(Shown("rocketHeight"), "-");
+
+    auto* drop = workspace.findChild<QDoubleSpinBox*>("dropDelay");
+    EXPECT_TRUE(drop->parentWidget()->isHidden()); // The top stage does not drop off.
+    stage->setCurrentIndex(1);
+    emit stage->activated(1);
+    EXPECT_FALSE(drop->parentWidget()->isHidden());
+    EXPECT_TRUE(Shown("rocketMotor").contains("No motor"));
+    ReadMotor(WriteMotors("two.eng", kTestMotor));
+    EXPECT_EQ(stage->currentIndex(), 1);
+    EXPECT_GT(Value("rocketHeight"), alone);
+    EXPECT_TRUE(Shown("rocketStages").contains("Bottom stage drops off after 1.9 s")) << Shown("rocketStages").toStdString();
+    drop->setValue(0.5);
+    EXPECT_TRUE(Shown("rocketStages").contains("after 2.4 s")) << Shown("rocketStages").toStdString();
+    workspace.findChild<QDoubleSpinBox*>("lightDelay")->setValue(60.0);
+    EXPECT_TRUE(Shown("rocketNotes").contains("before its last stage lights")) << Shown("rocketNotes").toStdString();
+    workspace.findChild<QDoubleSpinBox*>("lightDelay")->setValue(0.0);
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    workspace.findChild<QPushButton*>("flyRocketButton")->click();
+    EXPECT_TRUE(Shown("rocketFlown").contains("Bottom stage drops off after 2.4 s")) << Shown("rocketFlown").toStdString();
+#endif
+}
+
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
 TEST_F(DesktopRocketTest, WindCarriesTheRocketAway) {
     BuildRocket();

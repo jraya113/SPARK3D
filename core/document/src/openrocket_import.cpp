@@ -65,6 +65,8 @@ int Instances(const Node& n) {
     return std::clamp(static_cast<int>(n.Number("instancecount", 1.0)), 1, 100);
 }
 
+constexpr int kMostMotors = 7;
+
 /// How many tubes a cluster has: "double", "3-row", "7-star".
 int TubesOf(const Node& n) {
     const auto kind = n.Text("clusterconfiguration");
@@ -125,6 +127,13 @@ struct Item {
     double mass = 0.0;
     int sets = 1; ///< How many equal sets of one fin this one stands for.
     bool used = false;
+};
+
+struct Stage {
+    const Node* node = nullptr;
+    const Node* mount = nullptr;
+    const Node* motor = nullptr; ///< Of the usual configuration.
+    Item* tube = nullptr;        ///< Nothing when the motor sits in the body itself.
 };
 
 double LengthOf(const Node& n) {
@@ -263,12 +272,17 @@ public:
         if (auto error = ReadBody(); !error.empty()) {
             return Out::Failure(std::move(error));
         }
+        FindMotors();
         for (std::size_t i = 0; i < pieces_.size(); ++i) {
             if (auto error = AddPiece(i); !error.empty()) {
                 return Out::Failure(NameOf(*pieces_[i].node) + ": " + error);
             }
         }
-        AddMotorMount();
+        for (auto& stage : stages_) {
+            if (stage.tube) {
+                AddMount(stage);
+            }
+        }
         JoinSingleFins();
         for (auto& item : items_) {
             if (!item.used) {
@@ -291,7 +305,7 @@ private:
 
     std::string ReadBody() {
         double at = 0.0;
-        std::vector<const Node*> stages;
+        auto& stages = fileStages_;
         for (const auto* s : PartsIn(rocket_)) {
             if (!Is(*s, "stage")) {
                 continue;
@@ -311,9 +325,6 @@ private:
         FindRadii();
         if (pieces_.empty() || !Is(*pieces_.front().node, "nosecone") || pieces_.front().section.aftRadius <= 0.0) {
             return "The rocket does not start with a nose cone";
-        }
-        if (stages.size() > 1) {
-            Note("The stages stay together in flight. SPARK3D cannot drop a stage yet.");
         }
         for (std::size_t i = 0; i < pieces_.size(); ++i) {
             const auto& p = pieces_[i];
@@ -629,6 +640,9 @@ private:
             }
         }
         SetWeight(f, Density(n), volume, pieceMass_[index]);
+        if (index > 0 && p.stage > pieces_[index - 1].stage) {
+            v[param::kNewStage] = 1.0;
+        }
         auto problem = Add(f, &p.bodyId);
         if (!problem.empty() && !tube) { // The shoulders do not fit. Their weight stays.
             f.parameters[param::kShoulderLength] = 0.0;
@@ -848,54 +862,117 @@ private:
         return {};
     }
 
-    /// The motor of the lowest stage lights first. SPARK3D flies with that one.
-    void AddMotorMount() {
-        const auto usual = UsualConfiguration();
-        Item* chosen = nullptr;
-        const Node* tubeMount = nullptr;
-        std::size_t stage = 0;
-        int mounts = 0;
-        const auto better = [&](const Node& mount, std::size_t itsStage) {
-            const bool first = !mount_;
-            const bool hasMotor = MotorIn(mount, {}) != nullptr;
-            const bool hadMotor = mount_ && MotorIn(*mount_, {}) != nullptr;
-            return first || (hasMotor != hadMotor ? hasMotor : itsStage >= stage);
+    /// The settings for the usual configuration, or those for all of them.
+    [[nodiscard]] const Node& Configured(const Node& n, std::string_view name) const {
+        for (const auto& child : n.children) {
+            if (Is(child, name) && child.Attribute("configid") == configuration_) {
+                return child;
+            }
+        }
+        return n;
+    }
+
+    /// Finds the motor mount of each stage. A stage only drops off when it has a motor and leaves
+    /// one behind, so any other joins its neighbor.
+    void FindMotors() {
+        std::vector<Stage> found(fileStages_.size());
+        std::vector<int> motors(found.size());
+        const auto take = [&](const Node& n, std::size_t stage, Item* tube) {
+            const Node* mount = MountOf(n);
+            if (!mount) {
+                return;
+            }
+            auto& best = found[stage];
+            const bool hasMotor = MotorIn(*mount, {}) != nullptr;
+            motors[stage] += hasMotor ? 1 : 0;
+            if (!best.mount || (hasMotor && !MotorIn(*best.mount, {})) || (!best.tube && tube && hasMotor)) {
+                best.mount = mount;
+                best.tube = tube;
+            }
         };
         for (auto& p : pieces_) {
-            if (const auto* mount = MountOf(*p.node)) {
-                mounts += MotorIn(*mount, {}) ? 1 : 0;
-                if (better(*mount, p.stage)) {
-                    mount_ = tubeMount = mount;
-                    stage = p.stage;
-                }
-            }
+            take(*p.node, p.stage, nullptr);
         }
         for (auto& item : items_) {
-            if (const auto* mount = MountOf(*item.node)) {
-                mounts += MotorIn(*mount, {}) ? TubesOf(*item.node) : 0;
-                if (better(*mount, pieces_[item.piece].stage)) {
-                    mount_ = mount;
-                    stage = pieces_[item.piece].stage;
-                    chosen = &item;
+            take(*item.node, pieces_[item.piece].stage, &item);
+        }
+        configuration_ = UsualConfiguration();
+        const auto isUsed = [&](const Stage& s) { return s.mount && MotorIn(*s.mount, configuration_); };
+        if (configuration_.empty() || std::ranges::none_of(found, isUsed)) {
+            for (const auto& s : found) {
+                const Node* any = s.mount ? MotorIn(*s.mount, {}) : nullptr;
+                if (any) {
+                    configuration_ = any->Attribute("configid");
+                    break;
                 }
             }
         }
-        severalMotors_ = mounts > 1;
-        if (severalMotors_) {
-            Note("Only one motor counts here. SPARK3D cannot fly rockets with several motors yet.");
-        }
-        if (mount_) {
-            motor_ = MotorIn(*mount_, usual);
-            if (!motor_) {
-                motor_ = MotorIn(*mount_, {});
+
+        std::vector<std::size_t> place(found.size());
+        bool merged = false;
+        for (std::size_t i = 0; i < found.size(); ++i) {
+            found[i].node = fileStages_[i];
+            const bool hasMotor = found[i].mount && MotorIn(*found[i].mount, {});
+            if (stages_.empty() || (hasMotor && stages_.back().mount && MotorIn(*stages_.back().mount, {}))) {
+                stages_.push_back(found[i]);
+            } else {
+                merged = true;
+                if (found[i].mount && (hasMotor || !stages_.back().mount)) {
+                    stages_.back() = found[i];
+                }
+            }
+            place[i] = stages_.size() - 1;
+            if (motors[i] > 1) {
+                Note("Only one motor tube, or one group of equal ones, counts in each stage.");
+                otherMotors_ = true;
             }
         }
-        if (chosen && mount_ != tubeMount) {
-            AddMount(*chosen);
+        if (merged) {
+            Note("A stage without a motor stays with the stage next to it.");
+        }
+        for (auto& p : pieces_) {
+            p.stage = place[p.stage];
+        }
+        for (auto& stage : stages_) {
+            stage.motor = stage.mount ? MotorIn(*stage.mount, configuration_) : nullptr;
         }
     }
 
-    void AddMount(Item& tube) {
+    /// When a stage drops off and lights the next one, as far as it follows its burnout.
+    void ReadStaging(std::size_t index) {
+        const Stage& stage = stages_[index];
+        auto& booster = out_.flight.BoosterOf(static_cast<int>(index));
+        const double charge = stage.motor ? stage.motor->Number("delay").value_or(0.0) : 0.0;
+        bool isClear = true;
+
+        const Node& lights = Configured(*stages_[index - 1].mount, "ignitionconfiguration");
+        const auto event = lights.Text("ignitionevent");
+        double light = lights.Number("ignitiondelay", 0.0);
+        if (event == "automatic" || event == "ejectioncharge" || event.empty()) {
+            light += charge;
+        } else if (event != "burnout") {
+            isClear = false;
+        }
+        const Node& drops = Configured(*stage.node, "separationconfiguration");
+        const auto leaves = drops.Text("separationevent");
+        double drop = drops.Number("separationdelay", 0.0);
+        if (leaves == "upperignition" || leaves.empty()) {
+            drop += light;
+        } else if (leaves == "ejection") {
+            drop += charge;
+        } else if (leaves != "burnout") {
+            drop = light;
+            isClear = false;
+        }
+        booster.dropDelay = std::clamp(drop, 0.0, std::max(0.0, light));
+        booster.lightDelay = std::max(0.0, light - booster.dropDelay);
+        if (!isClear || drop > light + 1.0e-6) {
+            Note(NameOf(*stage.node) + " drops off after its burnout here, not when the design says. Check the delays in Rocket Flight.");
+        }
+    }
+
+    void AddMount(Stage& stage) {
+        Item& tube = *stage.tube;
         const Piece& host = pieces_[tube.piece];
         const Node& n = *tube.node;
         if (!Is(*host.node, "bodytube")) {
@@ -903,6 +980,7 @@ private:
         }
         const double outer = std::min(OuterRadius(n, tube.around), host.Inner());
         const double inner = outer - n.Number("thickness", 0.0);
+        const int tubes = TubesOf(n) <= kMostMotors ? TubesOf(n) : 1;
         const double from = std::max(tube.start, host.start);
         const double to = std::min(tube.start + tube.length, host.End());
 
@@ -931,13 +1009,23 @@ private:
         v[param::kInnerDiameter] = 2.0 * kMm * inner;
         v[param::kThickness] = kMm * (outer - inner);
         v[param::kOffset] = kMm * (host.End() - tube.start - tube.length);
-        v[param::kOverhang] = kMm * mount_->Number("overhang", 0.0);
+        v[param::kOverhang] = kMm * stage.mount->Number("overhang", 0.0);
         v[param::kCount] = count;
+        if (tubes > 1) {
+            v[param::kMotorTubes] = tubes;
+        }
         if (count > 0) {
             v[param::kRingThickness] = kMm * thickness / count;
         }
         v[param::kMass] = std::max(1.0e-6, kGrams * mass);
-        if (const auto problem = Add(std::move(f)); !problem.empty()) {
+        auto problem = Add(f);
+        bool isSingle = tubes < TubesOf(n);
+        if (!problem.empty() && tubes > 1) {
+            f.parameters.erase(param::kMotorTubes);
+            problem = Add(f);
+            isSingle = true;
+        }
+        if (!problem.empty()) {
             Note(NameOf(n) + " counts with its weight only. " + problem + ".");
             return;
         }
@@ -945,27 +1033,41 @@ private:
         for (auto* ring : rings) {
             ring->used = true;
         }
-        if (TubesOf(n) > 1) {
-            Note(NameOf(n) + " is a group of motor tubes in the design. Here it is one tube with the weight of all.");
+        if (isSingle) {
+            otherMotors_ = true;
+            Note(NameOf(n) + " is a group of motor tubes that does not fit here. It is one tube with one motor and the weight of all tubes.");
+        } else if (tubes > 1 && !n.Text("clusterconfiguration").ends_with("ring") && tubes != 2 && tubes != 7) {
+            Note(NameOf(n) + " has its motor tubes in a ring here.");
         }
     }
 
     void ReadFlight() {
         auto& flight = out_.flight;
-        if (motor_) {
-            const std::string name = motor_->Text("manufacturer") + " " + motor_->Text("designation");
-            if (const auto* found = FindMotor(motors_, *motor_)) {
-                flight.motor = *found;
+        const bool hasAny = std::ranges::any_of(stages_, [](const auto& s) { return s.motor != nullptr; });
+        for (std::size_t i = 0; i < stages_.size(); ++i) {
+            const Node* motor = stages_[i].motor;
+            if (i > 0) {
+                ReadStaging(i);
+            }
+            if (!motor) {
+                if (hasAny) {
+                    Note(NameOf(*stages_[i].node) + " has no motor in the usual configuration. Choose one in Rocket Flight.");
+                }
+                continue;
+            }
+            if (const auto* found = FindMotor(motors_, *motor)) {
+                (i == 0 ? flight.motor : flight.BoosterOf(static_cast<int>(i)).motor) = *found;
             } else {
-                Note("The motor " + name + " is not in the list of ready motors. Choose another one or its file in Rocket Flight.");
+                Note("The motor " + motor->Text("manufacturer") + " " + motor->Text("designation") +
+                     " is not in the list of ready motors. Choose another one or its file in Rocket Flight.");
             }
         }
-        std::optional<double> delay = motor_ ? motor_->Number("delay") : std::nullopt;
-        if (severalMotors_) { // Another motor may be the one that opens the parachute.
+        std::optional<double> delay = stages_.front().motor ? stages_.front().motor->Number("delay") : std::nullopt;
+        if (otherMotors_) { // Another motor may be the one that opens the parachute.
             delay.reset();
         }
         for (const auto& item : items_) {
-            if (!Is(*item.node, "parachute")) {
+            if (!Is(*item.node, "parachute") || pieces_[item.piece].stage > 0) {
                 continue;
             }
             const auto event = item.node->Text("deployevent");
@@ -983,7 +1085,7 @@ private:
         for (std::size_t i = 0; simulations && i < simulations->children.size(); ++i) {
             const auto& s = simulations->children[i];
             const auto* c = s.Child("conditions");
-            const bool fits = c && motor_ && c->Text("configid") == motor_->Attribute("configid");
+            const bool fits = c && !configuration_.empty() && c->Text("configid") == configuration_;
             if (c && (!conditions || (fits && !conditionsFit_))) {
                 conditions = c;
                 conditionsFit_ = fits;
@@ -1014,10 +1116,11 @@ private:
     std::vector<double> pieceMass_;
     std::vector<Item> items_;
     std::set<std::string> noted_;
-    const Node* mount_ = nullptr;
-    const Node* motor_ = nullptr;
+    std::vector<const Node*> fileStages_;
+    std::vector<Stage> stages_; // Those that drop off one after the other, from the nose
+    std::string configuration_;
     bool conditionsFit_ = false;
-    bool severalMotors_ = false;
+    bool otherMotors_ = false; // Some do not count.
 };
 
 } // namespace

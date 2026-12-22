@@ -149,8 +149,7 @@ RocketDesign SmallRocket() {
     d.fins = {{"Fins", 3, 0.32, 0.0016, 160.0, FinCrossSection::Rounded, TrapezoidalFin(0.05, 0.03, 0.025, 0.035)}};
     d.lugs = {{0.19, 0.04, 0.003, 0.002, 700.0}};
     d.masses = {{"Parachute", 0.008, 0.12, 0.05, 0.008}};
-    d.motorAftPosition = 0.37;
-    d.motorMountDiameter = 0.018;
+    d.mounts = {{0.37, 0.018}};
     return d;
 }
 
@@ -257,6 +256,92 @@ TEST(RocketryTest, HeightMatchesOpenRocket) {
     EXPECT_GT(flight.railExitSpeed, 15.0);
     EXPECT_LT(flight.railExitSpeed, 20.0);
     EXPECT_GT(flight.marginAtLaunch, 1.0);
+}
+
+/// The small rocket on a booster with its own fins and motor.
+RocketDesign TwoStages() {
+    RocketDesign d = SmallRocket();
+    d.masses.push_back({"Motor mount", 0.0008635924, 0.3, 0.07, 0.0095});
+    d.body.push_back({"Booster", 0.1, 0.012, 0.012, 0.0004, 700.0, NoseShape::Conical, 1.0, 1});
+    d.fins.push_back({"Booster fins", 3, 0.41, 0.0016, 160.0, FinCrossSection::Rounded,
+                      TrapezoidalFin(0.06, 0.04, 0.03, 0.05), 1});
+    d.masses.push_back({"Booster ballast", 0.002, 0.38, 0.05, 0.01, 0.0, 1});
+    d.mounts.push_back({0.47, 0.018, 1, 1});
+    return d;
+}
+
+TEST(RocketryTest, StagesLightAndDropInTurn) {
+    MotorPlan plan(TestMotor());
+    plan.boosters = {{TestMotor(), 0.5, 1.0}, {TestMotor(), 0.0, 0.25}};
+    const auto times = TimesOf(plan);
+    ASSERT_EQ(times.size(), 3U);
+    EXPECT_DOUBLE_EQ(times[2].ignition, 0.0);
+    EXPECT_DOUBLE_EQ(times[2].drop, 1.6);
+    EXPECT_DOUBLE_EQ(times[1].ignition, 1.85);
+    EXPECT_DOUBLE_EQ(times[1].burnout, 3.45);
+    EXPECT_DOUBLE_EQ(times[1].drop, 3.95);
+    EXPECT_DOUBLE_EQ(times[0].ignition, 4.95);
+}
+
+TEST(RocketryTest, DroppedStagesTakeTheirWeightAlong) {
+    const RocketDesign design = TwoStages();
+    ASSERT_TRUE(design.Problems().empty());
+    EXPECT_EQ(design.StageCount(), 2);
+    const RocketDesign top = design.UpTo(0);
+    EXPECT_NEAR(top.BodyLength(), 0.37, 1e-12);
+    EXPECT_EQ(top.fins.size(), 1U);
+
+    MotorPlan plan(TestMotor());
+    plan.boosters = {{TestMotor(), 0.2, 0.3}};
+    const StagedRocket rocket(design, plan);
+    EXPECT_EQ(rocket.LastStage(1.7), 1);
+    EXPECT_EQ(rocket.LastStage(1.9), 0);
+    EXPECT_NEAR(rocket.Mass(0.0), EmptyMass(design).mass + 2.0 * TestMotor().totalMass, 1e-9);
+    EXPECT_NEAR(rocket.Mass(1.9), EmptyMass(top).mass + TestMotor().totalMass, 1e-9);
+    EXPECT_EQ(rocket.Thrust(1.9), 0.0);
+    EXPECT_NEAR(rocket.Thrust(2.1 + 0.2), TestMotor().Thrust(0.2), 1e-9);
+    // By hand: the balance point of what is left, with its full motor in the back.
+    auto left = EmptyMass(top);
+    left.Add(CylinderMass(TestMotor().totalMass, 0.37 - TestMotor().length, TestMotor().length, 0.009));
+    EXPECT_NEAR(rocket.CenterOfGravity(1.9), left.centerOfGravity, 1e-9);
+    EXPECT_NEAR(rocket.Margin(0), StabilityMargin(RocketAerodynamics(top), left.centerOfGravity), 1e-9);
+
+    auto wrong = design;
+    wrong.body.back().stage = 2;
+    EXPECT_FALSE(wrong.Problems().empty());
+}
+
+TEST(RocketryTest, SecondStageFliesHigherThanOne) {
+    const RocketDesign design = TwoStages();
+    MotorPlan plan(TestMotor());
+    plan.boosters = {{TestMotor(), 0.0, 0.0}};
+    const auto two = EstimateVerticalFlight(design, plan);
+    const auto one = EstimateVerticalFlight(design.UpTo(0), TestMotor());
+    EXPECT_GT(two.apogee, 1.2 * one.apogee);
+    EXPECT_NEAR(two.burnTime, 3.2, 1e-9);
+    ASSERT_EQ(two.stages.size(), 2U);
+    EXPECT_GT(two.stages[1].dropHeight, 10.0);
+    EXPECT_LT(two.stages[1].dropHeight, two.apogee);
+    EXPECT_NEAR(two.stages[1].margin, two.marginAtLaunch, 1e-12);
+
+    // It has turned over long before a motor that waits this long.
+    plan.boosters.front().lightDelay = 30.0;
+    EXPECT_TRUE(EstimateVerticalFlight(design, plan).turnsTooEarly);
+}
+
+TEST(RocketryTest, EqualMotorsPushTogether) {
+    RocketDesign design = SmallRocket();
+    design.mounts.front().count = 3;
+    Motor triple = TestMotor();
+    triple.propellantMass *= 3.0;
+    triple.totalMass *= 3.0;
+    for (auto& p : triple.curve) {
+        p.thrust *= 3.0;
+    }
+    const auto three = EstimateVerticalFlight(design, TestMotor());
+    const auto one = EstimateVerticalFlight(SmallRocket(), triple);
+    EXPECT_NEAR(three.apogee, one.apogee, 1e-6);
+    EXPECT_NEAR(three.marginAtLaunch, one.marginAtLaunch, 1e-9);
 }
 
 TEST(RocketryTest, WeakMotorStaysOnThePad) {

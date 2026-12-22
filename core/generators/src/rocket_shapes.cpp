@@ -1,5 +1,6 @@
 #include "spark3d/generators/rocket_shapes.hpp"
 
+#include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/outline_solids.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
@@ -191,6 +192,41 @@ Made MakeRocketTube(double length, double outerRadius, double innerRadius) {
                                 {kMm * innerRadius, bottom},
                                 {kMm * outerRadius, bottom},
                                 {kMm * outerRadius, 0.0}});
+}
+
+std::vector<Vec2> TubePlaces(int count, double outerRadius) {
+    constexpr double kGap = 0.0002;
+    if (count <= 1) {
+        return {{0.0, 0.0}};
+    }
+    const int around = std::min(count, 6);
+    const double radius = (outerRadius + 0.5 * kGap) / std::sin(std::numbers::pi / around);
+    std::vector<Vec2> places;
+    for (int i = 0; i < around; ++i) {
+        const double angle = 2.0 * std::numbers::pi * i / around;
+        places.push_back({radius * std::cos(angle), radius * std::sin(angle)});
+    }
+    if (count > around) {
+        places.push_back({0.0, 0.0});
+    }
+    return places;
+}
+
+Made MakeCenteringRing(double thickness, double outerRadius, double holeRadius, const std::vector<Vec2>& holes) {
+    if (holes.size() == 1) {
+        return MakeRocketTube(thickness, outerRadius, holeRadius);
+    }
+    auto ring = MakeRocketTube(thickness, outerRadius, 0.0);
+    // A little longer than the ring, so that no faces lie in each other.
+    const auto drill = MakeRocketTube(3.0 * thickness, holeRadius, 0.0);
+    for (const Vec2& hole : holes) {
+        if (!ring || !drill) {
+            break;
+        }
+        const auto placed = kernel::TranslateShape(drill.value, {kMm * hole.u, kMm * hole.v, kMm * thickness});
+        ring = placed ? kernel::KernelAdapter::Boolean(ring.value, placed.value, kernel::BooleanOp::Cut) : placed;
+    }
+    return drill ? ring : drill;
 }
 
 Made MakeRocketFin(const rocketry::FinSet& fins, double bodyRadius, double angleDegrees) {

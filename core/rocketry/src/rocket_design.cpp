@@ -91,6 +91,30 @@ std::vector<FinPoint> EllipticalFin(double rootChord, double span) {
     return points;
 }
 
+int RocketDesign::StageCount() const {
+    int last = 0;
+    for (const BodySection& s : body) {
+        last = std::max(last, s.stage);
+    }
+    return last + 1;
+}
+
+MotorMount RocketDesign::MountOf(int stage) const {
+    const auto it = std::ranges::find(mounts, stage, &MotorMount::stage);
+    return it == mounts.end() ? MotorMount{0.0, 0.0, 1, stage} : *it;
+}
+
+RocketDesign RocketDesign::UpTo(int stage) const {
+    RocketDesign kept = *this;
+    const auto drop = [&](auto& parts) { std::erase_if(parts, [&](const auto& part) { return part.stage > stage; }); };
+    drop(kept.body);
+    drop(kept.fins);
+    drop(kept.lugs);
+    drop(kept.masses);
+    drop(kept.mounts);
+    return kept;
+}
+
 double RocketDesign::BodyLength() const { return SectionStart(body.size()); }
 
 double RocketDesign::MaxRadius() const {
@@ -134,6 +158,19 @@ std::vector<std::string> RocketDesign::Problems() const {
         } else if (!(s.shapeParameter >= 0.0 && s.shapeParameter <= MaxParameter(s.shape))
                    && s.foreRadius != s.aftRadius) {
             problems.push_back("The shape parameter of \"" + s.name + "\" is out of range.");
+        }
+    }
+    // The pieces of a stage lie together, and the stages follow each other.
+    for (std::size_t i = 0; i < body.size(); ++i) {
+        const int before = i == 0 ? 0 : body[i - 1].stage;
+        if (body[i].stage != before && (i == 0 || body[i].stage != before + 1)) {
+            problems.push_back("The body piece \"" + body[i].name + "\" is in the wrong stage.");
+        }
+    }
+    for (const MotorMount& m : mounts) {
+        if (m.count < 1 || !IsNotNegative(m.diameter) || !IsNotNegative(m.aftPosition)
+            || std::ranges::count(mounts, m.stage, &MotorMount::stage) > 1) {
+            problems.emplace_back("A motor mount has a value that can't be used.");
         }
     }
     if (!IsPositive(surfaceRoughness)) {

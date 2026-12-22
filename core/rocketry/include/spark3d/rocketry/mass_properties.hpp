@@ -24,6 +24,9 @@ struct MassProperties {
                                           double outerRadius,
                                           double innerRadius = 0.0);
 
+/// The parts of one stage without its motors.
+[[nodiscard]] MassProperties StageMass(const RocketDesign& design, int stage);
+
 /// The rocket without a motor.
 [[nodiscard]] MassProperties EmptyMass(const RocketDesign& design);
 

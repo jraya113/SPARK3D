@@ -182,6 +182,7 @@ void FeatureForm::RocketTube() {
     Positive(param::kThickness, "thickness", Tr("Wall:"), 0.5);
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kCardboard);
     RocketWeight(true);
+    Check(param::kNewStage, "newStage", Tr("Starts a stage that drops off"));
 }
 
 void FeatureForm::RocketTransition() {
@@ -198,6 +199,7 @@ void FeatureForm::RocketTransition() {
     auto* fit = Positive(param::kFitWall, "fitWall", Tr("Wall of the tubes it fits in:"), 0.5);
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kPolystyrene);
     RocketWeight(true);
+    Check(param::kNewStage, "newStage", Tr("Starts a stage that drops off"));
     OnChange([=, this]() { panel_.SetShown(fit, before->value() > 0.0 || after->value() > 0.0); });
 }
 
@@ -253,6 +255,7 @@ void FeatureForm::RocketMotorMount() {
         }
     });
     connect(inner, &QDoubleSpinBox::valueChanged, motor, show);
+    Number(param::kMotorTubes, "motorTubes", Tr("Motors side by side:"), Unit::Count, 1.0, 1.0, 7.0);
     Positive(param::kThickness, "thickness", Tr("Wall:"), 0.5);
     Positive(param::kLength, "length", Tr("Length:"), 70.0);
     Length(param::kOffset, "offset", Tr("Distance from the back of the tube:"), 0.0);
