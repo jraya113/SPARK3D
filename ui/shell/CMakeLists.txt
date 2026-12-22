@@ -78,6 +78,6 @@ if(SPARK3D_MOBILE OR SPARK3D_DEFAULT_TABLET_MODE)
     target_compile_definitions(spark3d_app PRIVATE SPARK3D_DEFAULT_TABLET_MODE=1)
 endif()
 
-if(NOT ANDROID)
+if(NOT SPARK3D_MOBILE)
     include(${CMAKE_SOURCE_DIR}/cmake/InstallApp.cmake)
 endif()
