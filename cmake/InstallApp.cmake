@@ -5,6 +5,9 @@
 #
 # Libraries are found from the app and the Qt plugins, so a dependency that cannot be resolved
 # stops the install instead of producing an archive that does not start.
+#
+# Microsoft's Visual C++ runtime is left out on purpose, because the GPL may not allow shipping it
+# with the program. The README says where to get it.
 
 set(SPARK3D_QT_PREFIX "${QT6_INSTALL_PREFIX}")
 set(SPARK3D_QT_PLUGINS "${QT6_INSTALL_PLUGINS}")
@@ -14,13 +17,17 @@ if(WIN32)
     set(SPARK3D_APP_DIR ".")
     set(SPARK3D_LIB_DIR ".")
     set(_spark3d_qt_conf_prefix ".")
-    set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ".")
-    include(InstallRequiredSystemLibraries)
 else()
     set(SPARK3D_APP_DIR "bin")
     set(SPARK3D_LIB_DIR "lib")
     set(_spark3d_qt_conf_prefix "..")
     set_target_properties(spark3d_app PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+endif()
+
+# On Windows, libslvs installs its import library but leaves the DLL in its build folder.
+set(SPARK3D_LIBSLVS_DLL_DIR "${SPARK3D_LIBSLVS_INSTALL_DIR}/bin")
+if(SPARK3D_LIBSLVS_DLL)
+    get_filename_component(SPARK3D_LIBSLVS_DLL_DIR "${SPARK3D_LIBSLVS_DLL}" DIRECTORY)
 endif()
 
 install(TARGETS spark3d_app RUNTIME DESTINATION "${SPARK3D_APP_DIR}")
