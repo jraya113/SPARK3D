@@ -1,6 +1,7 @@
 #include "drawing_canvas.hpp"
 #include "render_canvas.hpp"
 #include "render_page.hpp"
+#include "spark3d/document/length_unit.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -948,6 +949,28 @@ TEST_F(TabletControlsTest, HistoryChangesAnEarlierStep) {
     ASSERT_TRUE(Shows("Dz"));
     Bridge()->setFeatureParameter("seed", "dz", 50.0);
     EXPECT_NEAR(Volume(), 6000.0 * 50.0, 1.0) << Toast();
+}
+
+TEST_F(TabletControlsTest, InchesAreShownAndTyped) {
+    ASSERT_TRUE(document::SetUnit(session_, document::LengthUnit::Inch).ok);
+    const auto depth = [&]() {
+        for (const auto& each : Bridge()->History().front().toMap().value("parameters").toList()) {
+            if (each.toMap().value("name") == "dz") {
+                return each.toMap();
+            }
+        }
+        return QVariantMap{};
+    };
+    EXPECT_EQ(depth().value("unit"), "in");
+    Bridge()->typeFeatureParameter("seed", "dz", 2.0);
+    EXPECT_NEAR(Volume(), 6000.0 * 50.8, 1.0) << Toast();
+    EXPECT_NEAR(depth().value("value").toDouble(), 2.0, 1.0e-9);
+
+    Click("Section");
+    Click("Top");
+    Bridge()->typeHandleValue(0, 0.5);
+    EXPECT_NEAR(viewport_->Section()->origin.z, 12.7, 1.0e-6);
+    EXPECT_EQ(Bridge()->SectionState().value("text"), "0.5 in");
 }
 
 TEST_F(TabletControlsTest, MaterialAndLightAreButtons) {

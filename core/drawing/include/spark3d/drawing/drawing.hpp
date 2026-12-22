@@ -122,6 +122,7 @@ struct Dimension {
     /// A theoretically exact size, in a box. Geometric tolerances say how far it may be off.
     bool basic = false;
     bool reference = false; // For information only, in parentheses
+    double unit = 1.0;      // Millimeters in the unit of the text. Comes from the document, so files leave it out
 };
 
 struct Note {

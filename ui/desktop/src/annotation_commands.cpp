@@ -7,6 +7,7 @@
 #include "spark3d/mbd/annotations.hpp"
 #include "spark3d/mbd/checks.hpp"
 #include "spark3d/mbd/welds.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -65,13 +66,13 @@ std::vector<mbd::Reference> ReferencesOf(const std::vector<SelectionInfo>& items
 }
 
 /// What a weld comes to, or why there is none.
-QString WeldText(const drawing::ModelWeld& weld, double density) {
+QString WeldText(const drawing::ModelWeld& weld, double density, document::LengthUnit unit) {
     const QString problem = QString::fromStdString(weld.problem);
     if (weld.length <= 0.0) {
         return problem + QStringLiteral(".");
     }
     const double grams = weld.volume * density * 1.0e-6;
-    QString text = DesktopWorkspace::tr("Length: %1 mm").arg(QString::number(weld.length, 'f', 1));
+    QString text = DesktopWorkspace::tr("Length: %1").arg(viewport::LengthText(weld.length, unit, 1));
     if (grams > 0.0) {
         text += QStringLiteral("\n") + DesktopWorkspace::tr("Weight: %1 g").arg(QString::number(grams, 'f', 1));
     }
@@ -132,10 +133,8 @@ struct SizeForm {
         const bool isAngle = kind->currentIndex() >= 0 && kind->currentData().toInt() == static_cast<int>(SizeKind::Angle);
         const bool hasBoth = now == SizeTolerance::Deviation || now == SizeTolerance::Limits;
         for (auto* box : {upper, lower}) {
-            if (const QString unit = isAngle ? QStringLiteral("°") : QStringLiteral(" mm"); box->suffix() != unit) {
-                const QSignalBlocker quiet(box);
-                box->setSuffix(unit);
-            }
+            const QSignalBlocker quiet(box);
+            isAngle ? box->ShowAsNumber(QStringLiteral("°")) : box->ShowAsLength(panel.Unit());
         }
         panel.SetShown(upper, hasBoth || now == SizeTolerance::Symmetric);
         panel.SetShown(lower, hasBoth);
@@ -144,7 +143,10 @@ struct SizeForm {
         if (nominal && (now == SizeTolerance::General || now == SizeTolerance::Fit)) {
             const auto size = Read(SizeKind::Distance);
             const auto found = mbd::LimitsOf(size, *nominal, general);
-            const auto number = [](double value) { return QString::number(value, 'f', 3); };
+            const auto number = [&](double value) {
+                return QString::number(isAngle ? value : value / document::MillimetersIn(panel.Unit()), 'f',
+                                       isAngle || panel.Unit() == document::LengthUnit::Millimeter ? 3 : 4);
+            };
             if (found) {
                 text = DesktopWorkspace::tr("From %1 to %2").arg(number(*nominal + found->lower), number(*nominal + found->upper));
             } else if (now == SizeTolerance::General) {
@@ -409,7 +411,7 @@ void DesktopWorkspace::EditAnnotation(Annotation item) {
             sizes.Show(panel, mbd::Nominal(item, part), set.general);
         }
         if (made) {
-            made->setText(item.on.size() == 2 ? WeldText(mbd::WeldOf(std::get<drawing::Weld>(std::get<drawing::Sign>(item.content)), item.on, part), activeMaterialDensityKgM3_)
+            made->setText(item.on.size() == 2 ? WeldText(mbd::WeldOf(std::get<drawing::Weld>(std::get<drawing::Sign>(item.content)), item.on, part), activeMaterialDensityKgM3_, Unit())
                                               : tr("Pick both faces of the joint to see the weld with its length and weight."));
         }
         auto shown = set;

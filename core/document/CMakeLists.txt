@@ -25,6 +25,7 @@ add_library(spark3d_document STATIC
     src/frame_features.cpp
     src/generated_features.cpp
     src/imported_body.cpp
+    src/length_unit.cpp
     src/mold_features.cpp
     src/rocket_features.cpp
     src/route_features.cpp

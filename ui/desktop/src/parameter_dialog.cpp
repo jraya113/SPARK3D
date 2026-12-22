@@ -1,5 +1,6 @@
 #include "parameter_dialog.hpp"
 
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "theme.hpp"
 
 #include <QCheckBox>
@@ -46,6 +47,16 @@ struct PanelState {
 PanelState& State() {
     static PanelState state;
     return state;
+}
+
+/// The unit of the document that the panel belongs to.
+document::LengthUnit UnitOf(const QWidget* widget) {
+    for (; widget; widget = widget->parentWidget()) {
+        if (const auto* workspace = qobject_cast<const DesktopWorkspace*>(widget)) {
+            return workspace->Unit();
+        }
+    }
+    return document::LengthUnit::Millimeter;
 }
 
 /// What a field holds, such as "3 edges of body_1".
@@ -95,7 +106,8 @@ std::vector<std::string> PickField::Ids(viewport::SelectionKind kind) const {
 }
 
 ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
-    : QDialog(HostOr(parent)) {
+    : QDialog(HostOr(parent)),
+      unit_(UnitOf(parent)) {
     setObjectName(QStringLiteral("commandPanel"));
     setWindowTitle(title);
     setWindowFlags(Qt::Widget); // Part of the window, not a window of its own
@@ -221,21 +233,27 @@ ValueBox* ParameterDialog::AddNumber(
     double value,
     double min,
     double max,
-    int decimals) {
+    int decimals,
+    bool isLength) {
     auto* spin = new ValueBox(evaluator_, this);
     spin->setObjectName(name);
     spin->setDecimals(decimals);
+    if (isLength) {
+        spin->ShowAsLength(unit_);
+    }
     spin->setRange(min, max);
     spin->setValue(value);
-    spin->setSuffix(suffix);
+    if (!isLength) {
+        spin->setSuffix(suffix);
+    }
     connect(spin, &QDoubleSpinBox::valueChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(label, spin);
     return spin;
 }
 
 ValueBox* ParameterDialog::AddLength(
-    const QString& name, const QString& label, double value, double min, double max) {
-    return AddNumber(name, label, QStringLiteral(" mm"), value, min, max);
+    const QString& name, const QString& label, double value, double min, double max, int decimals) {
+    return AddNumber(name, label, {}, value, min, max, decimals, true);
 }
 
 ValueBox* ParameterDialog::AddAngle(

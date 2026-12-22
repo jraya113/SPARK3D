@@ -90,6 +90,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     BuildHomePage();
     BuildShortcuts();
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
+    UseUnitOfNewDocuments();
     MarkSaved();
     statusBar()->showMessage(tr("Ready"));
 }
@@ -160,7 +161,14 @@ void DesktopWorkspace::BuildStatusBarAndDocumentTabs() {
     bodyCountLabel_ = new QLabel(this);
     bodyCountLabel_->setObjectName(QStringLiteral("bodyCount"));
     statusBar()->addPermanentWidget(dofStatusLabel_);
-    statusBar()->addPermanentWidget(new QLabel(tr("mm | deg"), this));
+    unitButton_ = new QToolButton(this);
+    unitButton_->setObjectName(QStringLiteral("unitStatus"));
+    unitButton_->setAutoRaise(true);
+    unitButton_->setFocusPolicy(Qt::NoFocus);
+    connect(unitButton_, &QToolButton::clicked, this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnDocumentUnits(); }); });
+    connect(this, &DesktopWorkspace::DocumentMutated, this, &DesktopWorkspace::ShowUnit);
+    statusBar()->addPermanentWidget(unitButton_);
+    ShowUnit();
     statusBar()->addPermanentWidget(bodyCountLabel_);
 
     auto* tabs = new QToolBar(tr("Document Tabs"), this);

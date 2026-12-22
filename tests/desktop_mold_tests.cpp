@@ -31,7 +31,7 @@ TEST_F(DesktopMoldTest, DraftAnalysisColorsTheOnlyBody) {
 TEST_F(DesktopMoldTest, WallThicknessFollowsItsLimits) {
     AddBox(40, 30, 3);
     ClickAndUse("wallThicknessButton", [&](QDialog& panel) {
-        EXPECT_TRUE(Facts(panel).contains("Thinnest: 3.00 mm, thickest: 40.00 mm")) << Facts(panel).toStdString();
+        EXPECT_TRUE(Facts(panel).contains("Thinnest: 3 mm, thickest: 40 mm")) << Facts(panel).toStdString();
         EXPECT_TRUE(Facts(panel).contains("Too thin: 0.0 %")) << Facts(panel).toStdString();
         panel.findChild<QDoubleSpinBox*>("least")->setValue(3.5);
         EXPECT_FALSE(Facts(panel).contains("Too thin: 0.0 %")) << Facts(panel).toStdString();
@@ -80,7 +80,7 @@ TEST_F(DesktopMoldTest, CurvatureGivesTheSmallestRadii) {
     Click("cylinderButton"); // Radius 18
     ClickAndUse("curvatureButton", [&](QDialog& panel) {
         EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>("radius")->value(), 18.0, 1.0e-3);
-        EXPECT_TRUE(Facts(panel).contains("outwards: 18.00 mm")) << Facts(panel).toStdString();
+        EXPECT_TRUE(Facts(panel).contains("outwards: 18 mm")) << Facts(panel).toStdString();
         EXPECT_TRUE(Facts(panel).contains("inwards: none")) << Facts(panel).toStdString();
         panel.findChild<QComboBox*>("show")->setCurrentIndex(2);
         EXPECT_TRUE(Facts(panel).contains("Saddle")) << Facts(panel).toStdString();

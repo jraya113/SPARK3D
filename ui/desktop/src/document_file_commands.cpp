@@ -117,6 +117,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
         ExitSketchMode();
     }
     session_.Reset();
+    UseUnitOfNewDocuments();
     SetSheet({});
     drawing_.Reset(FreshDrawing());
     static_cast<void>(LoadSimulation({}));

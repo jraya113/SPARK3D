@@ -180,6 +180,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
         }
     }
     sketchCanvas_->SetView(viewport_);
+    sketchCanvas_->SetUnit(Unit());
     sketchCanvas_->Open(refreshed.Data(), place.plane, std::move(model), std::move(corners));
     if (viewport_) {
         viewport_->FinishTurn();

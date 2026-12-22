@@ -1,0 +1,140 @@
+#include "desktop_test_fixture.hpp"
+
+#include "spark3d/document/length_unit.hpp"
+#include "spark3d/drawing/dimensions.hpp"
+#include "spark3d/viewport/measurement.hpp"
+
+#include <QSettings>
+
+using spark3d::document::LengthUnit;
+
+namespace {
+
+class DesktopUnitsTest : public DesktopWorkspaceTest {
+protected:
+    ~DesktopUnitsTest() override { QSettings(QSettings::IniFormat, QSettings::UserScope, "SPARK3D", "Desktop").remove("newDocumentsInInches"); }
+
+    void UseInches() { ClickAndAccept(QStringLiteral("unitsButton"), {{"unit", 1}}); }
+
+    /// Types a text into a number field, as with the keyboard.
+    static void Type(QDialog& dialog, const char* field, const QString& text) {
+        auto* box = dialog.findChild<QDoubleSpinBox*>(QLatin1String(field));
+        ASSERT_NE(box, nullptr) << field;
+        box->setFocus();
+        box->selectAll();
+        QTest::keyClicks(box, text);
+        box->interpretText();
+    }
+};
+
+} // namespace
+
+TEST_F(DesktopUnitsTest, TheUnitIsChosenAndUndone) {
+    auto* shown = workspace.findChild<QToolButton*>(QStringLiteral("unitStatus"));
+    EXPECT_EQ(shown->text(), "mm | deg");
+    UseInches();
+    EXPECT_EQ(workspace.Unit(), LengthUnit::Inch) << status;
+    EXPECT_EQ(shown->text(), "in | deg");
+    EXPECT_TRUE(workspace.IsModified());
+    Run("edit.undo");
+    EXPECT_EQ(shown->text(), "mm | deg");
+    EXPECT_FALSE(workspace.IsModified());
+}
+
+TEST_F(DesktopUnitsTest, PanelsShowAndTakeInches) {
+    const auto body = AddBox(25.4, 50.8, 12.7);
+    UseInches();
+    Select(Face(body, up));
+    ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
+        auto* diameter = panel.findChild<QDoubleSpinBox*>(QStringLiteral("diameter"));
+        Type(panel, "diameter", "1/4");
+        EXPECT_NEAR(diameter->value(), 6.35, 1e-9);
+        EXPECT_TRUE(diameter->text().endsWith("in")) << diameter->text().toStdString();
+        EXPECT_TRUE(diameter->text().startsWith("0.25")) << diameter->text().toStdString();
+        Type(panel, "diameter", "5 mm");
+        EXPECT_NEAR(diameter->value(), 5.0, 1e-9);
+        EXPECT_EQ(diameter->text(), QStringLiteral("0.1969 in"));
+        Accept(panel, {{"extent", 1}});
+    });
+    EXPECT_NEAR(Volume(body), 25.4 * 50.8 * 12.7 - kPi * 2.5 * 2.5 * 12.7, 1e-3) << Error();
+}
+
+TEST_F(DesktopUnitsTest, FormulasInInchesUseTheParametersInMillimeters) {
+    const auto body = AddBox(25.4, 50.8, 12.7);
+    ASSERT_TRUE(session.SetGlobalParameter("width", "8").ok);
+    UseInches();
+    Select(Face(body, up));
+    ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
+        auto* diameter = panel.findChild<QDoubleSpinBox*>(QStringLiteral("diameter"));
+        Type(panel, "diameter", "width / 2");
+        EXPECT_NEAR(diameter->value(), 4.0, 1e-9);
+        Type(panel, "diameter", "width + 1/8 in");
+        EXPECT_NEAR(diameter->value(), 11.175, 1e-9);
+        Accept(panel, {{"extent", 1}});
+    });
+    ASSERT_TRUE(session.SetGlobalParameter("width", "2").ok);
+    EXPECT_NEAR(Volume(body), 25.4 * 50.8 * 12.7 - kPi * 0.25 * 5.175 * 5.175 * 12.7, 1e-3) << Error();
+}
+
+TEST_F(DesktopUnitsTest, MillimeterPanelsTakeInches) {
+    Select(Face(AddBox(100, 100, 10), up));
+    ClickAndUse(QStringLiteral("holeButton"), [&](QDialog& panel) {
+        Type(panel, "diameter", "1 1/2 in");
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>(QStringLiteral("diameter"))->value(), 38.1, 1e-9);
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopUnitsTest, OpeningAPanelInInchesChangesNothing) {
+    const auto body = AddBox(10.0, 33.3333, 7.0);
+    UseInches();
+    const double before = Volume(body);
+    const auto feature = session.ListFeatures().front();
+    bool sawPanel = false;
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        sawPanel = true;
+        for (auto* box : panel->findChildren<QDoubleSpinBox*>()) {
+            box->setFocus();
+            box->interpretText();
+        }
+        Accept(*panel);
+    });
+    auto* row = Row(feature.name.empty() ? feature.id : feature.name);
+    ASSERT_NE(row, nullptr);
+    emit workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))->itemDoubleClicked(row, 0);
+    QApplication::processEvents();
+    EXPECT_TRUE(sawPanel) << status;
+    EXPECT_DOUBLE_EQ(Volume(body), before);
+}
+
+TEST_F(DesktopUnitsTest, NewDocumentsCanStartInInches) {
+    ClickAndAccept(QStringLiteral("unitsButton"), {{"unit", 1}, {"newDocuments", 1}});
+    Answer(QMessageBox::Discard);
+    Run("file.new");
+    EXPECT_EQ(workspace.Unit(), LengthUnit::Inch) << status;
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_FALSE(session.CanUndo());
+}
+
+TEST_F(DesktopUnitsTest, MeasuringFollowsTheUnit) {
+    const auto body = AddBox(25.4, 50.8, 12.7);
+    UseInches();
+    SelectionInfo item;
+    item.kind = SelectionKind::Body;
+    item.bodyId = body;
+    const auto measured = spark3d::viewport::Measure(session, {item});
+    QStringList all;
+    for (const auto& row : measured.rows) {
+        all << row.value;
+    }
+    EXPECT_TRUE(all.contains(QStringLiteral("1 × 2 × 0.5 in"))) << all.join("; ").toStdString();
+    EXPECT_TRUE(all.contains(QStringLiteral("1 in³"))) << all.join("; ").toStdString();
+}
+
+TEST(DrawingUnitsTest, DimensionsAreWrittenInInches) {
+    spark3d::drawing::Dimension dimension;
+    dimension.unit = 25.4;
+    EXPECT_EQ(spark3d::drawing::DimensionNumber(dimension, 38.1), "1.5");
+}

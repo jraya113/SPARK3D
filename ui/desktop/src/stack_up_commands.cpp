@@ -23,6 +23,7 @@
 
 namespace spark3d::ui::desktop {
 
+using document::LengthUnit;
 using mbd::StackResult;
 using mbd::StackUp;
 using viewport::SelectionInfo;
@@ -38,32 +39,37 @@ QString Number(double value, int decimals = 3) {
     return text;
 }
 
+/// A length without its unit, which another part of the line names.
+QString Size(double mm, LengthUnit unit) {
+    return Number(mm / document::MillimetersIn(unit), unit == LengthUnit::Inch ? 4 : 3);
+}
+
 /// Nothing for an empty line. `isGood` turns false for a text that is no number.
-std::optional<double> Read(const QLineEdit* line, bool& isGood) {
+std::optional<double> Read(const QLineEdit* line, LengthUnit unit, bool& isGood) {
     const QString text = line->text().trimmed().replace(QLatin1Char(','), QLatin1Char('.'));
     if (text.isEmpty()) {
         return std::nullopt;
     }
     bool ok = false;
-    const double value = text.toDouble(&ok);
+    const double value = text.toDouble(&ok) * document::MillimetersIn(unit);
     isGood = isGood && ok && std::isfinite(value);
     return ok && std::isfinite(value) ? std::optional(value) : std::nullopt;
 }
 
-QString ResultText(const StackUp& stack, const StackResult& result) {
+QString ResultText(const StackUp& stack, const StackResult& result, LengthUnit unit) {
     const auto tr = [](const char* text) { return DesktopWorkspace::tr(text); };
     if (!result.problem.empty()) {
         return QString::fromStdString(result.problem) + QStringLiteral(".");
     }
     const bool isAsked = stack.lowest || stack.highest;
     const auto range = [&](const QString& name, double low, double high, std::optional<bool> fits) {
-        QString line = tr("%1: %2 to %3").arg(name, Number(low), Number(high));
+        QString line = tr("%1: %2 to %3").arg(name, Size(low, unit), Size(high, unit));
         if (isAsked && fits) {
             line += QStringLiteral(" ") + (*fits ? tr("(fits)") : tr("(does not fit)"));
         }
         return line;
     };
-    QStringList lines{tr("Nominal: %1 mm").arg(Number(result.nominal)),
+    QStringList lines{tr("Nominal: %1 %2").arg(Size(result.nominal, unit), QLatin1String(document::SymbolOf(unit))),
                       range(tr("Worst case"), result.lowest, result.highest, result.fitsWorst),
                       range(tr("Statistical, 99.73 %"), result.statisticalLowest, result.statisticalHighest, result.fitsStatistical),
                       range(tr("Simulated, 99.73 %"), result.simulatedLowest, result.simulatedHighest, std::nullopt)};
@@ -75,7 +81,8 @@ QString ResultText(const StackUp& stack, const StackResult& result) {
     }
     if (!result.fitsWorst) {
         if (std::abs(result.shift) > 5.0e-4) {
-            lines << tr("The middle is off: a nominal distance of %1 mm would be best.").arg(Number(result.nominal + result.shift));
+            lines << tr("The middle is off: a nominal distance of %1 %2 would be best.")
+                         .arg(Size(result.nominal + result.shift, unit), QLatin1String(document::SymbolOf(unit)));
         }
         if (result.scale && *result.scale < 1.0) {
             lines << tr("To fit in the worst case too, all tolerances have to be %1 % of now.").arg(static_cast<int>(100.0 * *result.scale));
@@ -87,7 +94,7 @@ QString ResultText(const StackUp& stack, const StackResult& result) {
     return lines.join(QLatin1Char('\n'));
 }
 
-QString StepText(const mbd::Contributor& step) {
+QString StepText(const mbd::Contributor& step, LengthUnit unit) {
     const QString name = QString::fromStdString(step.name).simplified();
     if (step.kind == mbd::Contributor::Kind::Contact) {
         return name;
@@ -99,7 +106,7 @@ QString StepText(const mbd::Contributor& step) {
         return name;
     }
     const double half = 0.5 * step.limits.Width();
-    return DesktopWorkspace::tr("%1: ±%2, %3 % of the spread").arg(name, Number(half)).arg(std::lround(100.0 * step.statisticalShare));
+    return DesktopWorkspace::tr("%1: ±%2, %3 % of the spread").arg(name, Size(half, unit)).arg(std::lround(100.0 * step.statisticalShare));
 }
 
 } // namespace
@@ -117,6 +124,8 @@ void DesktopWorkspace::OnStackUp() {
     const auto annotations = annotations_; // Stays while the panel is open.
     const mbd::StackModel model(session_, annotations->part, annotations->set);
 
+    const auto unit = Unit();
+    const double scale = document::MillimetersIn(unit);
     ParameterDialog panel(tr("Tolerance Stack-up"), this);
     PickField wanted;
     wanted.request = tr("Select the two faces, holes or edges that the distance is between");
@@ -130,8 +139,8 @@ void DesktopWorkspace::OnStackUp() {
     auto* which = panel.AddChoice(QStringLiteral("stack"), tr("Stack-up:"), names);
     panel.SetShown(which, !set.items.empty());
     auto* name = panel.AddText(QStringLiteral("name"), tr("Name:"), {});
-    auto* lowest = panel.AddText(QStringLiteral("lowest"), tr("At least (mm):"), {});
-    auto* highest = panel.AddText(QStringLiteral("highest"), tr("At most (mm):"), {});
+    auto* lowest = panel.AddText(QStringLiteral("lowest"), tr("At least (%1):").arg(QLatin1String(document::SymbolOf(unit))), {});
+    auto* highest = panel.AddText(QStringLiteral("highest"), tr("At most (%1):").arg(QLatin1String(document::SymbolOf(unit))), {});
     for (auto* line : {lowest, highest}) {
         line->setPlaceholderText(tr("Any"));
     }
@@ -173,7 +182,7 @@ void DesktopWorkspace::OnStackUp() {
         const bool can = step && step->kind != mbd::Contributor::Kind::Contact;
         const QSignalBlocker quiet(trial);
         const auto tried = can ? now.tried.find(step->key) : now.tried.end();
-        trial->setText(tried == now.tried.end() ? QString() : QString::number(tried->second));
+        trial->setText(tried == now.tried.end() ? QString() : QString::number(tried->second / scale));
         trial->setEnabled(can);
     };
     const auto update = [&]() {
@@ -201,12 +210,12 @@ void DesktopWorkspace::OnStackUp() {
         }
         isGood = true;
         now.name = name->text().trimmed().toStdString();
-        now.lowest = Read(lowest, isGood);
-        now.highest = Read(highest, isGood);
+        now.lowest = Read(lowest, unit, isGood);
+        now.highest = Read(highest, unit, isGood);
         now.spread = static_cast<mbd::Spread>(spread->currentIndex());
         now.capability = capability->value();
         if (const auto* step = chosen(); step && trial->isEnabled()) {
-            if (const auto value = Read(trial, isGood)) {
+            if (const auto value = Read(trial, unit, isGood)) {
                 now.tried[step->key] = std::abs(*value);
             } else {
                 now.tried.erase(step->key);
@@ -214,8 +223,8 @@ void DesktopWorkspace::OnStackUp() {
         }
         result = model.Solve(now);
         const bool has = result.problem.empty();
-        note->setText(field->items.size() < 2 ? tr("Pick two faces, holes or edges to see how far their distance can be off.") : ResultText(now, result));
-        chart->Show(result, now.lowest, now.highest);
+        note->setText(field->items.size() < 2 ? tr("Pick two faces, holes or edges to see how far their distance can be off.") : ResultText(now, result, unit));
+        chart->Show(result, now.lowest, now.highest, unit);
         {
             const QSignalBlocker quiet(steps);
             const int before = steps->currentRow();
@@ -224,7 +233,7 @@ void DesktopWorkspace::OnStackUp() {
                 steps->clear();
             }
             for (int i = 0; i < static_cast<int>(result.chain.size()); ++i) {
-                const QString text = StepText(result.chain[static_cast<std::size_t>(i)]);
+                const QString text = StepText(result.chain[static_cast<std::size_t>(i)], unit);
                 if (isSame) {
                     steps->item(i)->setText(text);
                 } else {
@@ -246,8 +255,8 @@ void DesktopWorkspace::OnStackUp() {
         now = at < 0 ? StackUp{} : set.items[static_cast<std::size_t>(at)];
         isLoading = true;
         name->setText(at < 0 ? tr("Stack-up %1").arg(set.nextId) : QString::fromStdString(now.name));
-        lowest->setText(now.lowest ? QString::number(*now.lowest, 'g', 10) : QString());
-        highest->setText(now.highest ? QString::number(*now.highest, 'g', 10) : QString());
+        lowest->setText(now.lowest ? QString::number(*now.lowest / scale, 'g', 10) : QString());
+        highest->setText(now.highest ? QString::number(*now.highest / scale, 'g', 10) : QString());
         spread->setCurrentIndex(static_cast<int>(now.spread));
         capability->setValue(now.capability);
         steps->clear();
@@ -304,7 +313,7 @@ void DesktopWorkspace::OnStackUp() {
         }
         QSaveFile file(path);
         file.setDirectWriteFallback(!kCoreCanOpenPickedFiles);
-        const QByteArray text = "\xEF\xBB\xBF" + QByteArray::fromStdString(mbd::ReportCsv(now, result)); // Excel needs the mark at the start for ± and Ø.
+        const QByteArray text = "\xEF\xBB\xBF" + QByteArray::fromStdString(mbd::ReportCsv(now, result, unit)); // Excel needs the mark at the start for ± and Ø.
         if (!file.open(QIODevice::WriteOnly) || file.write(text) != text.size() || !file.commit()) {
             panel.SetMessage(tr("The report could not be saved: %1").arg(file.errorString()));
         }
@@ -346,7 +355,9 @@ void DesktopWorkspace::OnStackUp() {
             set.items.push_back(now);
         }
         Report(session_.SetRecord(mbd::kStackUpsRecord, mbd::Serialize(set)),
-               tr("%1: %2 to %3 mm in the worst case").arg(QString::fromStdString(now.name), Number(result.lowest), Number(result.highest)));
+               tr("%1: %2 to %3 %4 in the worst case")
+                   .arg(QString::fromStdString(now.name), Size(result.lowest, unit), Size(result.highest, unit),
+                        QLatin1String(document::SymbolOf(unit))));
     }
 }
 

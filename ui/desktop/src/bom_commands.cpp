@@ -90,11 +90,12 @@ void DesktopWorkspace::OnShowBom() {
     auto* tree = new QTreeWidget(&dialog);
     tree->setObjectName(QStringLiteral("bomTable"));
     tree->setHeaderLabels({tr("Item"), tr("Quantity"), tr("Part Number"), tr("Name"), tr("Material"),
-                           tr("Volume (mm³)"), tr("Mass (kg)"), tr("Total Mass (kg)")});
+                           tr("Volume (%1³)").arg(QLatin1String(document::SymbolOf(Unit()))), tr("Mass (kg)"), tr("Total Mass (kg)")});
     tree->setAlternatingRowColors(true);
     column->addWidget(tree);
 
     const auto lines = PartLines();
+    const double volume = std::pow(document::MillimetersIn(Unit()), 3.0);
     const std::function<void(QTreeWidgetItem*, const std::vector<BomLine>&, const QString&)> fill =
         [&](QTreeWidgetItem* parent, const std::vector<BomLine>& level, const QString& prefix) {
             int number = 0;
@@ -105,7 +106,7 @@ void DesktopWorkspace::OnShowBom() {
                                         PartNumberOf(line),
                                         PartNameOf(line),
                                         QString::fromStdString(line.material),
-                                        QString::number(line.volume, 'f', 1),
+                                        QString::number(line.volume / volume, 'f', volume > 1.0 ? 3 : 1),
                                         QString::number(line.massKg, 'f', 4),
                                         QString::number(line.count * line.massKg, 'f', 4)};
                 auto* row = parent ? new QTreeWidgetItem(parent, cells) : new QTreeWidgetItem(tree, cells);

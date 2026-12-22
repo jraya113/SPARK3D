@@ -34,6 +34,7 @@
         <file>svg/harness.svg</file>
         <file>svg/mold.svg</file>
         <file>svg/draft-analysis.svg</file>
+        <file>svg/units.svg</file>
         <file>svg/wall-thickness.svg</file>
         <file>svg/boundary-patch.svg</file>
         <file>svg/box.svg</file>

@@ -2,6 +2,7 @@
 #include "parameter_dialog.hpp"
 #include "spark3d/kernel/surface_samples.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QColor>
 #include <QComboBox>
@@ -166,8 +167,8 @@ void DesktopWorkspace::OnShowCurvature() {
             outwards = std::max({outwards, bend.most, bend.least});
             inwards = std::min({inwards, bend.most, bend.least});
         }
-        const auto radius = [](double bend) {
-            return std::abs(bend) > kFlat ? tr("%1 mm").arg(1.0 / std::abs(bend), 0, 'f', 2) : tr("none");
+        const auto radius = [this](double bend) {
+            return std::abs(bend) > kFlat ? viewport::LengthText(1.0 / std::abs(bend), Unit(), 2) : tr("none");
         };
         const bool isGaussian = show == Show::Gaussian;
         note->setText(QStringList{Legend(kOutwards, isGaussian ? tr("Dome or bowl") : tr("Bends outwards")),
