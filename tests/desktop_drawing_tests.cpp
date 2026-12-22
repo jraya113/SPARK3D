@@ -444,4 +444,82 @@ TEST_F(DesktopDrawingTest, RevisionsAreAddedChangedAndRemoved) {
     EXPECT_EQ(TheSheet().tables[0].revisions[0].name, "B");
 }
 
+TEST_F(DesktopDrawingTest, TemplateStartsNewDrawings) {
+    ClickAndAccept(QStringLiteral("sheetSetupButton"), {{"sheetSize", 1}, {"projection", 1}});
+    const double width = TheSheet().width;
+    ASSERT_NE(width, 420.0);
+    const QString file = folder.filePath(QStringLiteral("shop.spark3dsheet"));
+    ClickAndUse(QStringLiteral("saveTemplateButton"), [&](QDialog& panel) {
+        PickFile(file);
+        Accept(panel, {{"start", 1}});
+    });
+    ASSERT_TRUE(QFile::exists(file)) << status << Error();
+
+    workspace.MarkSaved();
+    Run("file.new");
+    OpenTab(QStringLiteral("Drawing"));
+    EXPECT_DOUBLE_EQ(TheSheet().width, width);
+    EXPECT_FALSE(workspace.IsModified()) << "nobody has drawn anything yet";
+
+    // The standard sheet is for new drawings again.
+    ClickAndAccept(QStringLiteral("openTemplateButton"), {{"template", 1}, {"start", 1}});
+    EXPECT_DOUBLE_EQ(TheSheet().width, 420.0);
+    workspace.MarkSaved();
+    Run("file.new");
+    OpenTab(QStringLiteral("Drawing"));
+    EXPECT_DOUBLE_EQ(TheSheet().width, 420.0);
+
+    ClickAndUse(QStringLiteral("openTemplateButton"), [&](QDialog& panel) {
+        PickFile(file);
+        Accept(panel, {{"template", 0}});
+    });
+    EXPECT_DOUBLE_EQ(TheSheet().width, width) << Error();
+}
+
+TEST_F(DesktopDrawingTest, OwnTitleBlockAsksForItsFields) {
+    const QString file = folder.filePath(QStringLiteral("block.dxf"));
+    ClickAndUse(QStringLiteral("titleBlockButton"), [&](QDialog& panel) {
+        PickFile(file);
+        Accept(panel, {{"titleBlock", 2}});
+    });
+    QFile dxf(file);
+    ASSERT_TRUE(dxf.open(QIODevice::ReadWrite)) << Error();
+    QByteArray text = dxf.readAll();
+    ASSERT_TRUE(text.contains("<REVISION>"));
+    text.replace("<REVISION>", "<COMPANY>");
+    dxf.resize(0);
+    dxf.write(text);
+    dxf.close();
+
+    ClickAndUse(QStringLiteral("titleBlockButton"), [&](QDialog& panel) {
+        PickFile(file);
+        Accept(panel, {{"titleBlock", 0}});
+    });
+    ASSERT_NE(TheSheet().block, nullptr) << Error();
+    const auto shows = [&](const std::string& wanted) {
+        return std::any_of(Canvas().Graphics().labels.begin(), Canvas().Graphics().labels.end(), [&](const auto& each) { return each.text == wanted; });
+    };
+    ClickAndUse(QStringLiteral("sheetSetupButton"), [&](QDialog& panel) {
+        auto* field = panel.findChild<QLineEdit*>(QStringLiteral("ownCOMPANY"));
+        ASSERT_NE(field, nullptr);
+        field->setText(QStringLiteral("Example Works"));
+        Accept(panel);
+    });
+    EXPECT_TRUE(shows("Example Works"));
+    // Opening the panel again keeps what was typed.
+    ClickAndAccept(QStringLiteral("sheetSetupButton"));
+    EXPECT_TRUE(shows("Example Works"));
+
+    QFile broken(folder.filePath(QStringLiteral("broken.dxf")));
+    ASSERT_TRUE(broken.open(QIODevice::WriteOnly));
+    broken.write("nothing");
+    broken.close();
+    ClickAndUse(QStringLiteral("titleBlockButton"), [&](QDialog& panel) {
+        PickFile(broken.fileName());
+        Accept(panel, {{"titleBlock", 0}});
+    });
+    EXPECT_FALSE(Error().empty());
+    EXPECT_NE(TheSheet().block, nullptr) << "the old one stays";
+}
+
 } // namespace

@@ -391,79 +391,6 @@ void DrawNote(const Sheet& sheet, const Note& note, SheetGraphics& out) {
     paint.Leader(ToSheet(*view, *note.tip), {note.at.u - 1.5, middle}, {note.at.u + width + 1.5, middle});
 }
 
-/// The sign for the projection: a cone from the side and from its small end.
-void DrawProjectionSign(Painter& paint, const Vec2& center, Projection projection) {
-    constexpr double kLarge = 3.5;
-    constexpr double kSmall = 1.75;
-    constexpr double kHalfLength = 3.5;
-    constexpr double kApart = 5.5;
-    const double side = projection == Projection::ThirdAngle ? 1.0 : -1.0;
-    const Vec2 circles{center.u - side * kApart, center.v};
-    const Vec2 cone{center.u + side * kApart, center.v};
-    paint.Draw(Pen::Outline, Arc(circles, kLarge, 0.0, 2.0 * kPi));
-    paint.Draw(Pen::Outline, Arc(circles, kSmall, 0.0, 2.0 * kPi));
-    const double left = cone.u - kHalfLength;
-    const double right = cone.u + kHalfLength;
-    paint.Line(Pen::Outline, {left, cone.v - kSmall}, {left, cone.v + kSmall});
-    paint.Line(Pen::Outline, {right, cone.v - kLarge}, {right, cone.v + kLarge});
-    paint.Line(Pen::Outline, {left, cone.v + kSmall}, {right, cone.v + kLarge});
-    paint.Line(Pen::Outline, {left, cone.v - kSmall}, {right, cone.v - kLarge});
-    paint.Line(Pen::Center, {center.u - 11.0, center.v}, {center.u + 11.0, center.v});
-    paint.Line(Pen::Center, {circles.u, center.v - 5.0}, {circles.u, center.v + 5.0});
-}
-
-/// Shortens a text that does not fit, instead of letting it run over the next field.
-std::string Fitted(const std::string& text, double height, double width, bool bold = false) {
-    if (TextWidth(text, height, bold) <= width) {
-        return text;
-    }
-    std::string out = text;
-    while (!out.empty() && TextWidth(out + "...", height, bold) > width) {
-        do { // Whole UTF-8 characters only
-            const bool isTail = (static_cast<unsigned char>(out.back()) & 0xC0U) == 0x80U;
-            out.pop_back();
-            if (!isTail) {
-                break;
-            }
-        } while (!out.empty());
-    }
-    return out + "...";
-}
-
-void DrawTitleBlock(const Drawing& drawing, std::size_t index, const DocumentInfo& info, SheetGraphics& out) {
-    const Sheet& sheet = drawing.sheets[index];
-    Painter paint(out, 0);
-    paint.Box(Pen::Frame, {kFrameMargin, kFrameMargin}, {sheet.width - kFrameMargin, sheet.height - kFrameMargin});
-    const auto [low, high] = TitleBlockArea(sheet);
-    paint.Box(Pen::Frame, low, high);
-    const double x1 = low.u + 40.0;
-    const double x2 = low.u + 80.0;
-    const double x3 = low.u + 130.0;
-    const double y1 = low.v + 12.0;
-    const double y2 = low.v + 26.0;
-    paint.Line(Pen::Thin, {low.u, y1}, {high.u, y1});
-    paint.Line(Pen::Thin, {low.u, y2}, {high.u, y2});
-    paint.Line(Pen::Thin, {x1, low.v}, {x1, y2});
-    paint.Line(Pen::Thin, {x2, low.v}, {x2, y1});
-    paint.Line(Pen::Thin, {x3, low.v}, {x3, high.v});
-    const auto field = [&](const char* caption, const std::string& value, double x, double top, double right,
-                           double height, bool bold = false) {
-        paint.Text(caption, {x + 1.5, top - 3.2}, 1.8);
-        paint.Text(Fitted(value, height, right - x - 3.0, bold), {x + 1.5, top - 5.5 - height}, height, Align::Left, 0.0, bold);
-    };
-    const auto& block = drawing.titleBlock;
-    field("TITLE", block.title.empty() ? info.title : block.title, low.u, high.v, x3, 5.0, true);
-    field("DRAWING NO.", block.number.empty() ? info.title : block.number, x3, high.v, high.u, 3.5);
-    field("DRAWN BY", block.author, low.u, y2, x1, 3.0);
-    field("MATERIAL", info.material, x1, y2, x3, 3.0);
-    field("DATE", block.date.empty() ? info.date : block.date, low.u, y1, x1, 3.0);
-    field("SCALE", sheet.views.empty() ? std::string("-") : ScaleText(MainScale(sheet)), x1, y1, x2, 3.0);
-    field("REVISION", block.revision.empty() ? LastRevision(drawing) : block.revision, x2, y1, x3, 3.0);
-    field("SHEET", std::to_string(index + 1) + " / " + std::to_string(drawing.sheets.size()), x3, y1, high.u, 3.0);
-    DrawProjectionSign(paint, {x3 + 14.0, 0.5 * (y1 + y2)}, drawing.projection);
-    paint.Text("mm", {high.u - 4.0, 0.5 * (y1 + y2) - 0.5 * 3.0}, 3.0, Align::Right);
-}
-
 } // namespace
 
 const PenStyle& StyleOf(Pen pen) {
@@ -489,12 +416,6 @@ double TextWidth(std::string_view text, double height, bool bold) {
         units += byte >= 32 && byte < 127 ? kWidths[byte - 32U] : 778; // The widest of these is the diameter sign
     }
     return units / 1000.0 * FontSize(height) * (bold ? 1.08 : 1.0);
-}
-
-std::array<Vec2, 2> TitleBlockArea(const Sheet& sheet) {
-    constexpr double kWidth = 180.0;
-    const double right = sheet.width - kFrameMargin;
-    return {Vec2{right - kWidth, kFrameMargin}, Vec2{right, kFrameMargin + kTitleBlockHeight}};
 }
 
 double MainScale(const Sheet& sheet) {
@@ -549,7 +470,7 @@ struct Room {
 
 /// The part of the sheet above the title block.
 Room FreeRoom(const Sheet& sheet) {
-    return {sheet.width - 2.0 * kFrameMargin, sheet.height - 2.0 * kFrameMargin - kTitleBlockHeight};
+    return {sheet.width - 2.0 * kFrameMargin, sheet.height - kFrameMargin - TitleBlockArea(sheet)[1].v};
 }
 
 Vec2 SizeOf(const ViewGeometry& geometry) {
@@ -587,7 +508,7 @@ double SuggestScale(const Sheet& sheet, const Model& model, const Frame& frame, 
 
 Vec2 FreeCenter(const Sheet& sheet) {
     const Room room = FreeRoom(sheet);
-    return {0.5 * sheet.width, kFrameMargin + kTitleBlockHeight + 0.5 * room.height};
+    return {0.5 * sheet.width, TitleBlockArea(sheet)[1].v + 0.5 * room.height};
 }
 
 double DetailScale(double parentScale) {
@@ -643,7 +564,7 @@ kernel::Result<bool> AddStandardViews(Drawing& drawing, Sheet& sheet, const Mode
     const double gapU = (room.width - wide) / 3.0;
     const double gapV = (room.height - high) / 3.0;
     const bool third = drawing.projection == Projection::ThirdAngle;
-    const double bottom = kFrameMargin + kTitleBlockHeight + gapV;
+    const double bottom = TitleBlockArea(sheet)[1].v + gapV;
     const double faceLow = third ? bottom : bottom + depth * front.scale + gapV;
     front.at = {kFrameMargin + gapU - face.low.u * front.scale, faceLow - face.low.v * front.scale};
     const int parent = AddView(drawing, sheet, front);

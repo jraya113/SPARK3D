@@ -1,0 +1,270 @@
+#include "painter.hpp"
+
+#include "spark3d/drawing/template.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <optional>
+#include <string_view>
+
+namespace spark3d::drawing {
+
+using namespace detail;
+
+namespace {
+
+constexpr double kStandardWidth = 180.0;
+constexpr double kStandardHeight = 40.0;
+
+/// The sign for the projection: a cone from the side and from its small end.
+void DrawProjectionSign(Painter& paint, const Vec2& center, Projection projection) {
+    constexpr double kLarge = 3.5;
+    constexpr double kSmall = 1.75;
+    constexpr double kHalfLength = 3.5;
+    constexpr double kApart = 5.5;
+    const double side = projection == Projection::ThirdAngle ? 1.0 : -1.0;
+    const Vec2 circles{center.u - side * kApart, center.v};
+    const Vec2 cone{center.u + side * kApart, center.v};
+    paint.Draw(Pen::Outline, Arc(circles, kLarge, 0.0, 2.0 * kPi));
+    paint.Draw(Pen::Outline, Arc(circles, kSmall, 0.0, 2.0 * kPi));
+    const double left = cone.u - kHalfLength;
+    const double right = cone.u + kHalfLength;
+    paint.Line(Pen::Outline, {left, cone.v - kSmall}, {left, cone.v + kSmall});
+    paint.Line(Pen::Outline, {right, cone.v - kLarge}, {right, cone.v + kLarge});
+    paint.Line(Pen::Outline, {left, cone.v + kSmall}, {right, cone.v + kLarge});
+    paint.Line(Pen::Outline, {left, cone.v - kSmall}, {right, cone.v - kLarge});
+    paint.Line(Pen::Center, {center.u - 11.0, center.v}, {center.u + 11.0, center.v});
+    paint.Line(Pen::Center, {circles.u, center.v - 5.0}, {circles.u, center.v + 5.0});
+}
+
+/// Shortens a text that does not fit, instead of letting it run over the next field.
+std::string Fitted(const std::string& text, double height, double width, bool bold = false) {
+    if (TextWidth(text, height, bold) <= width) {
+        return text;
+    }
+    std::string out = text;
+    while (!out.empty() && TextWidth(out + "...", height, bold) > width) {
+        do { // Whole UTF-8 characters only
+            const bool isTail = (static_cast<unsigned char>(out.back()) & 0xC0U) == 0x80U;
+            out.pop_back();
+            if (!isTail) {
+                break;
+            }
+        } while (!out.empty());
+    }
+    return out + "...";
+}
+
+/// Gives the value of a name such as "TITLE", or nothing when there is no such name.
+using ValueOfName = std::function<std::optional<std::string>(const std::string&)>;
+
+constexpr const char* kProjectionSign = "PROJECTION";
+/// All names with a meaning of their own.
+constexpr std::array kNames{"TITLE", "NUMBER", "AUTHOR", "MATERIAL", "DATE", "SCALE", "REVISION", "SHEET", "SHEETS", kProjectionSign};
+
+ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentInfo& info) {
+    return [&drawing, &info, index](const std::string& name) -> std::optional<std::string> {
+        const auto& block = drawing.titleBlock;
+        const Sheet& sheet = drawing.sheets[index];
+        const auto either = [](const std::string& typed, const std::string& usual) { return typed.empty() ? usual : typed; };
+        if (name == "TITLE") {
+            return either(block.title, info.title);
+        }
+        if (name == "NUMBER") {
+            return either(block.number, info.title);
+        }
+        if (name == "AUTHOR") {
+            return block.author;
+        }
+        if (name == "MATERIAL") {
+            return info.material;
+        }
+        if (name == "DATE") {
+            return either(block.date, info.date);
+        }
+        if (name == "SCALE") {
+            return sheet.views.empty() ? std::string("-") : ScaleText(MainScale(sheet));
+        }
+        if (name == "REVISION") {
+            return either(block.revision, LastRevision(drawing));
+        }
+        if (name == "SHEET") {
+            return std::to_string(index + 1);
+        }
+        if (name == "SHEETS") {
+            return std::to_string(drawing.sheets.size());
+        }
+        const auto it = block.more.find(name);
+        return it == block.more.end() ? std::string() : it->second;
+    };
+}
+
+/// Calls `found` for each name in angle brackets, with its place in the text.
+void ForEachName(const std::string& text, const std::function<void(std::size_t from, std::size_t length, const std::string& name)>& found) {
+    for (std::size_t from = text.find('<'); from != std::string::npos; from = text.find('<', from + 1)) {
+        const std::size_t end = text.find('>', from);
+        if (end == std::string::npos) {
+            return;
+        }
+        const std::string name = text.substr(from + 1, end - from - 1);
+        const bool isName = !name.empty() && name.front() != ' ' && name.back() != ' ' &&
+                            std::all_of(name.begin(), name.end(), [](char c) {
+                                return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == ' ';
+                            });
+        if (isName) {
+            found(from, name.size() + 2, name);
+        }
+    }
+}
+
+std::string WithValues(const std::string& text, const ValueOfName& valueOf) {
+    std::string out;
+    std::size_t done = 0;
+    ForEachName(text, [&](std::size_t from, std::size_t length, const std::string& name) {
+        const auto value = valueOf(name);
+        out += text.substr(done, from - done) + (value ? *value : text.substr(from, length));
+        done = from + length;
+    });
+    return out + text.substr(done);
+}
+
+/// The standard title block with its lower left corner at `low`.
+void DrawStandard(Painter& paint, const Vec2& low, const ValueOfName& valueOf, const std::optional<Projection>& projection) {
+    const Vec2 high{low.u + kStandardWidth, low.v + kStandardHeight};
+    paint.Box(Pen::Frame, low, high);
+    const double x1 = low.u + 40.0;
+    const double x2 = low.u + 80.0;
+    const double x3 = low.u + 130.0;
+    const double y1 = low.v + 12.0;
+    const double y2 = low.v + 26.0;
+    paint.Line(Pen::Thin, {low.u, y1}, {high.u, y1});
+    paint.Line(Pen::Thin, {low.u, y2}, {high.u, y2});
+    paint.Line(Pen::Thin, {x1, low.v}, {x1, y2});
+    paint.Line(Pen::Thin, {x2, low.v}, {x2, y1});
+    paint.Line(Pen::Thin, {x3, low.v}, {x3, high.v});
+    const auto field = [&](const char* caption, const std::string& text, double x, double top, double right, double height, bool bold = false) {
+        paint.Text(caption, {x + 1.5, top - 3.2}, 1.8);
+        paint.Text(Fitted(WithValues(text, valueOf), height, right - x - 3.0, bold), {x + 1.5, top - 5.5 - height}, height, Align::Left, 0.0, bold);
+    };
+    field("TITLE", "<TITLE>", low.u, high.v, x3, 5.0, true);
+    field("DRAWING NO.", "<NUMBER>", x3, high.v, high.u, 3.5);
+    field("DRAWN BY", "<AUTHOR>", low.u, y2, x1, 3.0);
+    field("MATERIAL", "<MATERIAL>", x1, y2, x3, 3.0);
+    field("DATE", "<DATE>", low.u, y1, x1, 3.0);
+    field("SCALE", "<SCALE>", x1, y1, x2, 3.0);
+    field("REVISION", "<REVISION>", x2, y1, x3, 3.0);
+    field("SHEET", "<SHEET> / <SHEETS>", x3, y1, high.u, 3.0);
+    const double middle = 0.5 * (y1 + y2);
+    if (projection) {
+        DrawProjectionSign(paint, {x3 + 14.0, middle}, *projection);
+    } else {
+        paint.Text(std::string("<") + kProjectionSign + ">", {x3 + 3.0, middle - 1.5}, 3.0);
+    }
+    paint.Text("mm", {high.u - 4.0, middle - 1.5}, 3.0, Align::Right);
+}
+
+/// How far a level text can go before it meets an upright line of its title block.
+double RoomFor(const OwnTitleBlock& block, const OwnTitleBlock::Text& text) {
+    const double level = text.at.v + 0.5 * text.height;
+    double right = block.width;
+    double left = 0.0;
+    for (const auto& stroke : block.strokes) {
+        const auto& points = stroke.curve.points;
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            const Vec2& a = points[i];
+            const Vec2& b = points[i + 1];
+            if (std::abs(a.u - b.u) > 0.01 || std::min(a.v, b.v) > level || std::max(a.v, b.v) < level) {
+                continue;
+            }
+            if (a.u > text.at.u) {
+                right = std::min(right, a.u);
+            } else {
+                left = std::max(left, a.u);
+            }
+        }
+    }
+    constexpr double kGap = 1.0;
+    const double before = text.at.u - left - kGap;
+    const double after = right - text.at.u - kGap;
+    return text.align == Align::Left ? after : text.align == Align::Right ? before
+                                                                          : 2.0 * std::min(before, after);
+}
+
+void DrawOwn(Painter& paint, const OwnTitleBlock& block, const Vec2& low, const ValueOfName& valueOf, const std::optional<Projection>& projection) {
+    for (const auto& stroke : block.strokes) {
+        paint.Draw(stroke.thick ? Pen::Frame : Pen::Thin, Moved(stroke.curve, low));
+    }
+    const std::string sign = std::string("<") + kProjectionSign + ">";
+    for (const auto& text : block.texts) {
+        const Vec2 at = Add(low, text.at);
+        if (projection && text.text == sign) {
+            const double shift = text.align == Align::Left ? 11.0 : text.align == Align::Right ? -11.0
+                                                                                               : 0.0;
+            DrawProjectionSign(paint, {at.u + shift, at.v + 0.5 * text.height}, *projection);
+            continue;
+        }
+        const std::string filled = WithValues(text.text, valueOf);
+        const bool mayGrow = filled != text.text && std::abs(text.angle) < 1.0e-6;
+        paint.Text(mayGrow ? Fitted(filled, text.height, std::max(RoomFor(block, text), 5.0)) : filled, at, text.height, text.align, text.angle);
+    }
+}
+
+} // namespace
+
+bool Fits(const OwnTitleBlock& block, const Sheet& sheet) {
+    constexpr double kMostOfHeight = 0.6;
+    return block.width <= sheet.width - 2.0 * kFrameMargin + 0.01 && block.height <= kMostOfHeight * (sheet.height - 2.0 * kFrameMargin);
+}
+
+const OwnTitleBlock* BlockOf(const Sheet& sheet) {
+    return sheet.block && Fits(*sheet.block, sheet) ? sheet.block.get() : nullptr;
+}
+
+std::array<Vec2, 2> TitleBlockArea(const Sheet& sheet) {
+    const auto* own = BlockOf(sheet);
+    const double right = sheet.width - kFrameMargin;
+    return {Vec2{right - (own ? own->width : kStandardWidth), kFrameMargin}, Vec2{right, kFrameMargin + (own ? own->height : kStandardHeight)}};
+}
+
+std::vector<std::string> ExtraFields(const OwnTitleBlock& block) {
+    std::vector<std::string> out;
+    for (const auto& text : block.texts) {
+        ForEachName(text.text, [&](std::size_t, std::size_t, const std::string& name) {
+            const bool isKnown = std::any_of(kNames.begin(), kNames.end(), [&](const char* known) { return name == known; });
+            if (!isKnown && std::find(out.begin(), out.end(), name) == out.end()) {
+                out.push_back(name);
+            }
+        });
+    }
+    return out;
+}
+
+void DrawTitleBlock(const Drawing& drawing, std::size_t index, const DocumentInfo& info, SheetGraphics& out) {
+    const Sheet& sheet = drawing.sheets[index];
+    Painter paint(out, 0);
+    paint.Box(Pen::Frame, {kFrameMargin, kFrameMargin}, {sheet.width - kFrameMargin, sheet.height - kFrameMargin});
+    const Vec2 low = TitleBlockArea(sheet)[0];
+    const auto valueOf = ValuesOf(drawing, index, info);
+    if (const auto* own = BlockOf(sheet)) {
+        DrawOwn(paint, *own, low, valueOf, drawing.projection);
+    } else {
+        DrawStandard(paint, low, valueOf, drawing.projection);
+    }
+}
+
+SheetGraphics PlainTitleBlock(const OwnTitleBlock* block) {
+    SheetGraphics out;
+    out.width = block ? block->width : kStandardWidth;
+    out.height = block ? block->height : kStandardHeight;
+    Painter paint(out, 0);
+    const ValueOfName keepNames = [](const std::string&) { return std::nullopt; };
+    if (block) {
+        DrawOwn(paint, *block, {0.0, 0.0}, keepNames, std::nullopt);
+    } else {
+        DrawStandard(paint, {0.0, 0.0}, keepNames, std::nullopt);
+    }
+    return out;
+}
+
+} // namespace spark3d::drawing

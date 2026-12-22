@@ -1095,6 +1095,21 @@ void SketchCanvas::DrawPreview(QPainter& painter) const {
 
 void SketchCanvas::paintEvent(QPaintEvent*) {
     QPainter painter(this);
+    Paint(painter);
+}
+
+void SketchCanvas::PaintCopy(QPainter& painter, const QSize& wanted) {
+    if (size() != wanted) {
+        resize(wanted);
+        if (!fitted_) {
+            FitAll(); // A hidden widget hears of its new size only when it is shown.
+        }
+    }
+    painter.setFont(font());
+    Paint(painter);
+}
+
+void SketchCanvas::Paint(QPainter& painter) {
     painter.setRenderHint(QPainter::Antialiasing, true);
     const Theme& theme = CurrentTheme();
     painter.fillRect(rect(), theme.canvasBottom.lighter(theme.dark ? 60 : 102));
