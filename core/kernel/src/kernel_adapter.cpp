@@ -1,4 +1,5 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 
 #include "shape_impl.hpp"
@@ -1161,13 +1162,10 @@ Result<Shape> KernelAdapter::MakeShell(
     return HollowSolid(solid, openFaceIndices, thickness, history);
 }
 
-Result<Shape> KernelAdapter::MakeHole(
-    const Shape& solid,
-    const HoleSpec& spec,
-    TopologyHistory* history) {
-    if (solid.IsNull()) {
-        return Result<Shape>::Failure("MakeHole: input solid is null");
-    }
+namespace {
+
+/// The material that a hole takes away.
+Result<Shape> HoleCutter(const Shape& solid, const HoleSpec& spec) {
     if (spec.diameter <= kEps) {
         return Result<Shape>::Failure("MakeHole: diameter must be positive");
     }
@@ -1208,6 +1206,22 @@ Result<Shape> KernelAdapter::MakeHole(
             if (f.IsDone()) cutter = f.Shape();
         }
 
+        // Tip of the drill, below the full diameter
+        if (!spec.throughAll && spec.pointAngleDeg > 0.0) {
+            if (spec.pointAngleDeg < 10.0 || spec.pointAngleDeg >= 180.0) {
+                return Result<Shape>::Failure("The drill point angle must be from 10 to 180 degrees");
+            }
+            constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+            const double tip = radius / std::tan(0.5 * spec.pointAngleDeg * kDegToRad);
+            const gp_Ax2 bottom = ax2.Translated(gp_Vec(ax2.Direction()) * depth);
+            BRepAlgoAPI_Fuse f(cutter, BRepPrimAPI_MakeCone(bottom, radius, 0.0, tip).Shape());
+            f.Build();
+            if (!f.IsDone()) {
+                return Result<Shape>::Failure("MakeHole: the drill point failed");
+            }
+            cutter = f.Shape();
+        }
+
         // Optional modeled ISO/ANSI thread relief grooves along the bore
         if (spec.modelThread && !spec.threadSpec.empty()) {
             const double pitch = 1.0;
@@ -1229,9 +1243,50 @@ Result<Shape> KernelAdapter::MakeHole(
             }
         }
 
+        return Result<Shape>::Success(WrapShape(cutter));
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("MakeHole", ex));
+    }
+}
+
+} // namespace
+
+Result<Shape> KernelAdapter::MakeHole(
+    const Shape& solid,
+    const HoleSpec& spec,
+    TopologyHistory* history) {
+    return MakeHoles(solid, {spec}, history);
+}
+
+Result<Shape> KernelAdapter::MakeHoles(
+    const Shape& solid,
+    const std::vector<HoleSpec>& specs,
+    TopologyHistory* history) {
+    if (solid.IsNull() || specs.empty()) {
+        return Result<Shape>::Failure("MakeHole: nothing to drill");
+    }
+    try {
+        std::vector<Shape> cutters;
+        for (const auto& spec : specs) {
+            const auto cutter = HoleCutter(solid, spec);
+            if (!cutter) {
+                return cutter;
+            }
+            if (specs.size() > 1) {
+                const auto touches = SolidsOverlap(solid, cutter.value);
+                if (!touches || !touches.value) {
+                    return Result<Shape>::Failure("One of the holes does not touch the body");
+                }
+            }
+            cutters.push_back(cutter.value);
+        }
+        const auto cutter = cutters.size() == 1 ? Result<Shape>::Success(cutters.front()) : UniteSolids(cutters);
+        if (!cutter) {
+            return cutter;
+        }
         TopologyTracker tracker(UnwrapShape(solid), history);
         const TopoDS_Shape drilled =
-            RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(solid), cutter, &tracker);
+            RunBoolean<BRepAlgoAPI_Cut>(UnwrapShape(solid), UnwrapShape(cutter.value), &tracker);
         if (drilled.IsNull()) {
             return Result<Shape>::Failure("MakeHole: boolean cut failed");
         }

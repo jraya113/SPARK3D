@@ -65,6 +65,7 @@ struct HoleSpec {
     bool throughAll = false;
     std::string threadSpec; // e.g. "M6x1.0" or "1/4-20 UNC"
     bool modelThread = false;
+    double pointAngleDeg = 0.0; // Tip angle of the drill. 0 leaves a flat bottom
 };
 
 struct RibSpec {

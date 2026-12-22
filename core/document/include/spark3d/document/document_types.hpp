@@ -58,6 +58,9 @@ enum class FeatureType {
     Sketch,
     ExtrudeSketch,
     RevolveSketch,
+    SweepSketch,
+    LoftSketch,
+    RibSketch,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -67,7 +70,11 @@ enum class StandardAxis { X, Y, Z };
 enum class MateKind { Mate, Flush, Angle };
 enum class JointKind { Rigid, Rotational, Slider, Cylindrical };
 enum class ThreadStandard { IsoMetric, AnsiUnified };
-enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides };
+/// BothSides halves the distance, TwoDistances has one for each side.
+enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
+/// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
+enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
+enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other
 /// value is the ID of a line in the sketch.
@@ -84,7 +91,9 @@ struct FeatureNode {
     std::vector<std::string> toolBodyIds; // Further bodies used by a feature with many inputs
     std::string toolFaceId;               // Face on toolBodyId
     std::string referenceFeatureId;       // Work plane, work axis or sketch used by this feature
-    std::vector<std::string> targetEdgeIds;
+    /// The path sketch of a SweepSketch, or the section sketches of a LoftSketch in order.
+    std::vector<std::string> referenceFeatureIds;
+    std::vector<std::string> targetEdgeIds; // On targetBodyId, but on toolBodyId for a sweep path
     std::vector<std::string> targetFaceIds;
     std::string targetFaceId;
     kernel::BooleanOp booleanOp = kernel::BooleanOp::Fuse;

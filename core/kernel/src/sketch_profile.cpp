@@ -1,6 +1,6 @@
 #include "spark3d/kernel/sketch_profile.hpp"
 
-#include "shape_impl.hpp"
+#include "occt_helpers.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
@@ -55,20 +55,11 @@ namespace spark3d::kernel {
 
 namespace {
 
-using ShapeMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
-
 constexpr double kMinSize = 1.0e-6;
 
 gp_Pnt2d ToPoint(const Vec2& p) {
     return {p.u, p.v};
 }
-gp_Pnt ToPoint(const Vec3& p) {
-    return {p.x, p.y, p.z};
-}
-gp_Dir ToDirection(const Vec3& v) {
-    return {v.x, v.y, v.z};
-}
-
 double Distance(const Vec2& a, const Vec2& b) {
     return std::hypot(a.u - b.u, a.v - b.v);
 }
@@ -221,16 +212,6 @@ bool Encloses(const TopoDS_Face& outer, const TopoDS_Face& inner, const gp_Pln& 
     return false;
 }
 
-template <typename Action>
-Result<Shape> Guarded(const char* failure, const Action& action) {
-    try {
-        return action();
-    } catch (const Standard_Failure& ex) {
-        return Result<Shape>::Failure(std::string(failure) + ": " +
-                                      (ex.what() ? ex.what() : "geometry kernel error"));
-    }
-}
-
 } // namespace
 
 std::vector<Vec2> IntersectCurves(const ProfileCurve& a, const ProfileCurve& b) {
@@ -274,6 +255,15 @@ std::vector<Vec2> SampleCurve(const ProfileCurve& curve, int segments) {
     return out;
 }
 
+TopoDS_Edge MakeCurveEdge(const ProfileCurve& curve, const Plane3& plane) {
+    const auto geometry = ToGeometry(curve);
+    if (geometry.IsNull()) {
+        return {};
+    }
+    const gp_Pln surface(gp_Ax3(ToPoint(plane.origin), ToDirection(plane.normal), ToDirection(plane.xDir)));
+    return BRepBuilderAPI_MakeEdge(GeomAPI::To3d(geometry, surface)).Edge();
+}
+
 Result<Shape> MakeProfileFaces(const std::vector<ProfileCurve>& curves, const Plane3& plane) {
     return Guarded("The profile could not be built", [&]() -> Result<Shape> {
         const gp_Pln surface(gp_Ax3(ToPoint(plane.origin), ToDirection(plane.normal), ToDirection(plane.xDir)));
@@ -281,9 +271,8 @@ Result<Shape> MakeProfileFaces(const std::vector<ProfileCurve>& curves, const Pl
         TopoDS_Compound edges;
         builder.MakeCompound(edges);
         for (const auto& curve : curves) {
-            const auto geometry = ToGeometry(curve);
-            if (!geometry.IsNull()) {
-                builder.Add(edges, BRepBuilderAPI_MakeEdge(GeomAPI::To3d(geometry, surface)).Edge());
+            if (const TopoDS_Edge edge = MakeCurveEdge(curve, plane); !edge.IsNull()) {
+                builder.Add(edges, edge);
             }
         }
         const auto notClosed = [] {

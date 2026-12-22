@@ -74,6 +74,9 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Sketch, "Sketch"},
     NamedValue{FeatureType::ExtrudeSketch, "ExtrudeSketch"},
     NamedValue{FeatureType::RevolveSketch, "RevolveSketch"},
+    NamedValue{FeatureType::SweepSketch, "SweepSketch"},
+    NamedValue{FeatureType::LoftSketch, "LoftSketch"},
+    NamedValue{FeatureType::RibSketch, "RibSketch"},
 };
 
 constexpr std::array kBooleanOps{
@@ -213,6 +216,9 @@ json ToJson(const FeatureNode& f) {
     j["toolBodies"] = f.toolBodyIds;
     j["toolFace"] = f.toolFaceId;
     j["reference"] = f.referenceFeatureId;
+    if (!f.referenceFeatureIds.empty()) {
+        j["references"] = f.referenceFeatureIds;
+    }
     j["boolean"] = NameOf(kBooleanOps, f.booleanOp);
     j["origin"] = ToJson(f.origin);
     j["direction"] = ToJson(f.direction);
@@ -263,6 +269,7 @@ FeatureNode FeatureFrom(const json& j) {
     f.toolBodyIds = j.at("toolBodies").get<std::vector<std::string>>();
     f.toolFaceId = j.at("toolFace").get<std::string>();
     f.referenceFeatureId = j.at("reference").get<std::string>();
+    f.referenceFeatureIds = j.value("references", std::vector<std::string>());
     f.booleanOp = ValueOf(kBooleanOps, j.at("boolean").get<std::string>());
     f.origin = Vec3From(j.at("origin"));
     f.direction = Vec3From(j.at("direction"));

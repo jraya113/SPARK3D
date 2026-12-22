@@ -80,6 +80,20 @@ std::vector<kernel::ProfileCurve> ProfileOf(const SketchData& sketch) {
     return out;
 }
 
+std::vector<kernel::Vec2> LoosePointsOf(const SketchData& sketch) {
+    std::set<int> used;
+    for (const auto& curve : sketch.curves) {
+        used.insert(curve.points.begin(), curve.points.end());
+    }
+    std::vector<kernel::Vec2> out;
+    for (const auto& point : sketch.points) {
+        if (!point.fixed && used.count(point.id) == 0) {
+            out.push_back(point.at);
+        }
+    }
+    return out;
+}
+
 std::string CheckSketch(const SketchData& sketch) {
     std::set<int> ids;
     const auto isNew = [&](int id) { return id > 0 && id < sketch.nextId && ids.insert(id).second; };

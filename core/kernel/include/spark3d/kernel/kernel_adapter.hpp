@@ -129,6 +129,12 @@ public:
         const HoleSpec& spec,
         TopologyHistory* history = nullptr);
 
+    /// Drills all holes in one step. Each of them must take something away.
+    [[nodiscard]] static Result<Shape> MakeHoles(
+        const Shape& solid,
+        const std::vector<HoleSpec>& specs,
+        TopologyHistory* history = nullptr);
+
     [[nodiscard]] static Result<Shape> MakeShell(
         const Shape& solid,
         const std::vector<int>& openFaceIndices,

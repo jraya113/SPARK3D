@@ -50,6 +50,14 @@ inline constexpr char kStandard[] = "standard";
 inline constexpr char kPlane[] = "plane"; // A StandardPlane
 inline constexpr char kAxis[] = "axis";   // A StandardAxis
 inline constexpr char kSide[] = "side";   // An ExtrudeSide
+inline constexpr char kDistance2[] = "distance2"; // Against the normal, for ExtrudeSide::TwoDistances
+inline constexpr char kExtent[] = "extent";       // An ExtrudeExtent
+inline constexpr char kTaperDeg[] = "taperDeg";   // Positive makes the shape narrower
+inline constexpr char kPointAngleDeg[] = "pointAngleDeg"; // Drill tip. 0 is a flat bottom
+inline constexpr char kParallel[] = "parallel";   // 1 keeps the direction of a swept profile
+inline constexpr char kRuled[] = "ruled";         // 1 joins loft sections by straight pieces
+inline constexpr char kGrow[] = "grow";           // A RibDirection
+inline constexpr char kFlipped[] = "flipped";     // 1 turns to the other side
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
 } // namespace param
 

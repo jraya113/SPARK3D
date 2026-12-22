@@ -1,0 +1,61 @@
+#pragma once
+
+#include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/kernel/sketch_profile.hpp"
+
+#include <vector>
+
+namespace spark3d::kernel {
+
+// Solids made from sketches. `faces` stands for the flat profile faces of MakeProfileFaces, which
+// all lie in one plane.
+
+/// Like ExtrudeFaces, with side faces that lean by `taperDegrees`. A positive angle makes the solid
+/// smaller with the distance, and its holes larger.
+[[nodiscard]] Result<Shape> ExtrudeTapered(const Shape& faces, const Vec3& path, double taperDegrees);
+
+/// How far a body reaches from `origin` along `direction`. Negative when it lies behind.
+[[nodiscard]] double ReachAlong(const Shape& body, const Vec3& origin, const Vec3& direction);
+
+/// Extrudes up to a face of `body`. A flat face counts as endless, any other must cover the profile.
+[[nodiscard]] Result<Shape> ExtrudeToFace(
+    const Shape& faces, const Vec3& direction, const Shape& body, int faceIndex, double taperDegrees = 0.0);
+
+/// Extrudes up to where the space in front of the profile ends, or with `inside`, up to where the
+/// material of `body` ends.
+[[nodiscard]] Result<Shape> ExtrudeToNext(
+    const Shape& faces, const Vec3& direction, const Shape& body, bool inside, double taperDegrees = 0.0);
+
+/// One wire from the curves of a sketch. Fails unless they form a single chain without branches.
+[[nodiscard]] Result<Shape> MakePath(const std::vector<ProfileCurve>& curves, const Plane3& plane);
+
+/// One wire from edges of a body, under the same rule.
+[[nodiscard]] Result<Shape> MakePathFromEdges(const Shape& body, const std::vector<int>& edgeIndices);
+
+enum class SweepOrientation {
+    FollowPath, // The profile turns with the path
+    Parallel,   // The profile keeps its direction
+};
+[[nodiscard]] Result<Shape> SweepFaces(const Shape& faces, const Shape& path, SweepOrientation orientation);
+
+/// A single point, which a loft can start or end in.
+[[nodiscard]] Result<Shape> MakePointSection(const Vec3& at);
+
+/// Joins sections, each a profile with one loop or a point, in the given order. `ruled` makes
+/// straight pieces instead of one smooth body. The loft follows `centerline` unless that is null.
+[[nodiscard]] Result<Shape> LoftSections(
+    const std::vector<Shape>& sections, bool ruled, const Shape& centerline = {});
+
+struct SketchRib {
+    std::vector<ProfileCurve> curves; // An open chain
+    Plane3 plane{};
+    double thickness = 3.0;
+    /// Grow within the sketch plane, or at a right angle to it.
+    bool withinPlane = true;
+    bool flipped = false; // Grow to the other side
+};
+/// The material of a rib that fills the space between its curves and the body. The ends of the
+/// curves are lengthened until they meet the body.
+[[nodiscard]] Result<Shape> MakeRibFromCurves(const Shape& body, const SketchRib& rib);
+
+} // namespace spark3d::kernel

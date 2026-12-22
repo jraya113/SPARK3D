@@ -72,6 +72,9 @@ using SketchSolveFunction = std::function<std::string(SketchData&)>;
 /// Every curve that bounds a profile: all but the construction lines.
 [[nodiscard]] std::vector<kernel::ProfileCurve> ProfileOf(const SketchData& sketch);
 
+/// Points that no curve uses, which mark places such as those of holes. Leaves out projected ones.
+[[nodiscard]] std::vector<kernel::Vec2> LoosePointsOf(const SketchData& sketch);
+
 /// Empty when every ID in the sketch exists and is unique, otherwise what is wrong.
 [[nodiscard]] std::string CheckSketch(const SketchData& sketch);
 

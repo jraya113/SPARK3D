@@ -6,6 +6,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/sketch_profile.hpp"
+#include "spark3d/kernel/solid_features.hpp"
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
 
 #include <algorithm>
@@ -182,14 +183,24 @@ kernel::Result<Axis3> WorkAxisOf(const FeatureNode& f, const FeatureContext& con
          AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)))});
 }
 
-const FeatureNode* FindReference(
-    const FeatureNode& f, const FeatureContext& context, FeatureType type) {
+const FeatureNode* FindActive(const std::string& id, const FeatureContext& context, FeatureType type) {
     for (const auto& earlier : context.earlierFeatures) {
-        if (earlier.id == f.referenceFeatureId && earlier.type == type && IsActive(earlier)) {
+        if (earlier.id == id && earlier.type == type && IsActive(earlier)) {
             return &earlier;
         }
     }
     return nullptr;
+}
+const FeatureNode* FindReference(
+    const FeatureNode& f, const FeatureContext& context, FeatureType type) {
+    return FindActive(f.referenceFeatureId, context, type);
+}
+
+std::string SketchMissing(const std::string& id) {
+    return id.empty() ? "Select a sketch first" : "Sketch not found: '" + id + "'";
+}
+Vec3 InSpace(const Plane3& plane, const kernel::Vec2& p) {
+    return plane.origin + plane.xDir * p.u + Cross(plane.normal, plane.xDir) * p.v;
 }
 
 // --- Part features ---
@@ -208,19 +219,55 @@ std::optional<double> ClearanceDiameter(double screwDiameter) {
     return it->second;
 }
 
+/// Where the holes start and which way they go.
+kernel::Result<std::vector<Axis3>> HoleAxes(const FeatureNode& f, const FeatureContext& context) {
+    using Out = kernel::Result<std::vector<Axis3>>;
+    if (f.referenceFeatureId.empty()) {
+        const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
+        if (!target.face) {
+            return Out::Failure(target.error);
+        }
+        const Plane3 plane = PlaneOfFace(target.face->info);
+        return Out::Success({{PointOnFace(f, plane), plane.normal * -1.0}});
+    }
+    const auto* sketch = FindReference(f, context, FeatureType::Sketch);
+    if (!sketch) {
+        return Out::Failure(SketchMissing(f.referenceFeatureId));
+    }
+    std::vector<kernel::Vec2> places = LoosePointsOf(*sketch->sketch);
+    if (places.empty()) {
+        for (const auto& curve : ProfileOf(*sketch->sketch)) {
+            if (curve.kind == kernel::SketchCurveKind::Circle) {
+                places.push_back(curve.points.front());
+            }
+        }
+    }
+    if (places.empty()) {
+        return Out::Failure("The sketch has no points or circles that say where the holes go");
+    }
+    const double turn = GetInt(f, param::kFlipped, 0) != 0 ? 1.0 : -1.0;
+    std::vector<Axis3> axes;
+    for (const auto& place : places) {
+        axes.push_back({InSpace(sketch->plane, place), sketch->plane.normal * turn});
+    }
+    return Out::Success(std::move(axes));
+}
+
 Outcome Hole(const FeatureNode& f, const FeatureContext& context) {
-    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
-    if (!target.face) {
-        return Fail(target.error);
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    const auto axes = HoleAxes(f, context);
+    if (!axes) {
+        return Fail(axes.error);
     }
     const int kind = GetInt(f, param::kKind, 0);
     if (kind < 0 || kind > static_cast<int>(kernel::HoleType::Clearance)) {
         return Fail("Unknown hole type");
     }
-    const Plane3 plane = PlaneOfFace(target.face->info);
     kernel::HoleSpec spec;
     spec.type = static_cast<kernel::HoleType>(kind);
-    spec.axis = {PointOnFace(f, plane), plane.normal * -1.0};
     spec.diameter = Get(f, param::kDiameter, 6.0);
     spec.depth = Get(f, param::kDepth, 12.0);
     spec.throughAll = GetInt(f, param::kThroughAll, 0) != 0;
@@ -241,10 +288,16 @@ Outcome Hole(const FeatureNode& f, const FeatureContext& context) {
     spec.cboreDepth = Get(f, param::kHeadDepth, spec.diameter);
     spec.csinkDiameter = headDiameter;
     spec.csinkAngleDeg = Get(f, param::kHeadAngleDeg, 90.0);
+    spec.pointAngleDeg = Get(f, param::kPointAngleDeg, 0.0);
+    std::vector<kernel::HoleSpec> specs;
+    for (const auto& axis : axes.value) {
+        spec.axis = axis;
+        specs.push_back(spec);
+    }
 
     kernel::TopologyHistory history;
-    const auto drilled = KernelAdapter::MakeHole(*target.body.shape, spec, &history);
-    if (drilled && Volume(drilled.value) >= Volume(*target.body.shape) - kTolerance) {
+    const auto drilled = KernelAdapter::MakeHoles(*body.shape, specs, &history);
+    if (drilled && Volume(drilled.value) >= Volume(*body.shape) - kTolerance) {
         return Fail("The hole does not touch the body at this position");
     }
     return Done(drilled, std::move(history));
@@ -475,25 +528,171 @@ Outcome Combine(const FeatureNode& f, const FeatureContext& context, const kerne
     return Done(combined, std::move(history));
 }
 
+/// The solid of an extrusion to one side. `direction` is a unit vector.
+kernel::Result<Shape> ExtrudeOneSide(const FeatureNode& f, const FeatureContext& context,
+                                     const Shape& profile, const Vec3& origin, const Vec3& direction,
+                                     double distance) {
+    using Out = kernel::Result<Shape>;
+    const double taper = Get(f, param::kTaperDeg, 0.0);
+    const auto extent = static_cast<ExtrudeExtent>(GetInt(f, param::kExtent, 0));
+    if (extent == ExtrudeExtent::Distance) {
+        return distance > 0.0 ? kernel::ExtrudeTapered(profile, direction * distance, taper)
+                              : Out::Failure("The extrusion distance must be positive");
+    }
+    if (extent == ExtrudeExtent::ToFace) {
+        const auto target = FindTargetFace(context, f.toolBodyId, f.toolFaceId, false);
+        return target.face ? kernel::ExtrudeToFace(profile, direction, *target.body.shape,
+                                                   target.face->currentIndex, taper)
+                           : Out::Failure(target.error);
+    }
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Out::Failure(BodyMissing(f.targetBodyId));
+    }
+    if (extent == ExtrudeExtent::ToNext) {
+        return kernel::ExtrudeToNext(profile, direction, *body.shape, f.booleanOp != kernel::BooleanOp::Fuse,
+                                     taper);
+    }
+    if (extent != ExtrudeExtent::ThroughAll) {
+        return Out::Failure("Unknown extrusion extent");
+    }
+    const double reach = kernel::ReachAlong(*body.shape, origin, direction);
+    if (reach <= kTolerance) {
+        return Out::Failure("The body does not lie on this side of the sketch. Try the other direction");
+    }
+    // A cut goes past the body, so that no thin skin can be left at its end.
+    const double beyond = f.booleanOp == kernel::BooleanOp::Fuse ? 0.0 : 1.0;
+    return kernel::ExtrudeTapered(profile, direction * (reach + beyond), taper);
+}
+
 Outcome ExtrudeSketch(const FeatureNode& f, const FeatureContext& context) {
     const auto* sketch = SketchOf(f, context);
     if (!sketch) {
-        return Fail("Sketch not found: '" + f.referenceFeatureId + "'");
+        return Fail(SketchMissing(f.referenceFeatureId));
     }
+    const Plane3& plane = sketch->plane;
+    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), plane);
+    if (!profile) {
+        return Fail(profile.error);
+    }
+    const auto oneSide = [&](double turn, double distance) {
+        return ExtrudeOneSide(f, context, profile.value, plane.origin, plane.normal * turn, distance);
+    };
     const double distance = Get(f, param::kDistance, 10.0);
-    if (distance <= 0.0) {
-        return Fail("The extrusion distance must be positive");
-    }
-    Plane3 plane = sketch->plane;
-    Vec3 path = plane.normal * distance;
+    double first = 0.5 * distance;
+    double second = first;
     switch (static_cast<ExtrudeSide>(GetInt(f, param::kSide, 0))) {
-    case ExtrudeSide::AlongNormal: break;
-    case ExtrudeSide::AgainstNormal: path = path * -1.0; break;
-    case ExtrudeSide::BothSides: plane.origin = plane.origin - path * 0.5; break;
+    case ExtrudeSide::AlongNormal: return Combine(f, context, oneSide(1.0, distance));
+    case ExtrudeSide::AgainstNormal: return Combine(f, context, oneSide(-1.0, distance));
+    case ExtrudeSide::BothSides: break;
+    case ExtrudeSide::TwoDistances:
+        first = distance;
+        second = Get(f, param::kDistance2, 10.0);
+        break;
     default: return Fail("Unknown extrusion direction");
     }
-    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), plane);
-    return profile ? Combine(f, context, kernel::ExtrudeFaces(profile.value, path)) : Fail(profile.error);
+    if (GetInt(f, param::kExtent, 0) == static_cast<int>(ExtrudeExtent::ToFace)) {
+        return Fail("An extrusion to a face goes to one side only");
+    }
+    const auto up = oneSide(1.0, first);
+    const auto down = up ? oneSide(-1.0, second) : up;
+    return Combine(f, context, down ? kernel::UniteSolids({up.value, down.value}) : down);
+}
+
+Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(SketchMissing(f.referenceFeatureId));
+    }
+    kernel::Result<Shape> path;
+    if (!f.referenceFeatureIds.empty()) {
+        const auto* line = FindActive(f.referenceFeatureIds.front(), context, FeatureType::Sketch);
+        if (!line) {
+            return Fail(SketchMissing(f.referenceFeatureIds.front()));
+        }
+        path = kernel::MakePath(ProfileOf(*line->sketch), line->plane);
+    } else {
+        if (f.targetEdgeIds.empty()) {
+            return Fail("Select a sketch or edges for the path");
+        }
+        const BodyView body = context.findBody(f.toolBodyId);
+        if (!body.shape || !body.edges) {
+            return Fail(BodyMissing(f.toolBodyId));
+        }
+        std::vector<int> edges;
+        for (const auto& id : f.targetEdgeIds) {
+            const auto it = std::find_if(body.edges->begin(), body.edges->end(),
+                                         [&](const EdgeRef& e) { return e.id == id; });
+            if (it == body.edges->end()) {
+                return Fail("Edge not found: '" + id + "'");
+            }
+            edges.push_back(it->currentIndex);
+        }
+        path = kernel::MakePathFromEdges(*body.shape, edges);
+    }
+    if (!path) {
+        return Fail(path.error);
+    }
+    const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
+    if (!profile) {
+        return Fail(profile.error);
+    }
+    const auto orientation = GetInt(f, param::kParallel, 0) != 0 ? kernel::SweepOrientation::Parallel
+                                                                 : kernel::SweepOrientation::FollowPath;
+    return Combine(f, context, kernel::SweepFaces(profile.value, path.value, orientation));
+}
+
+Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
+    std::vector<Shape> sections;
+    for (const auto& id : f.referenceFeatureIds) {
+        const auto* sketch = FindActive(id, context, FeatureType::Sketch);
+        if (!sketch) {
+            return Fail(SketchMissing(id));
+        }
+        const auto curves = ProfileOf(*sketch->sketch);
+        const auto points = LoosePointsOf(*sketch->sketch);
+        const auto section = curves.empty() && points.size() == 1
+                                 ? kernel::MakePointSection(InSpace(sketch->plane, points.front()))
+                                 : kernel::MakeProfileFaces(curves, sketch->plane);
+        if (!section) {
+            return Fail(section.error);
+        }
+        sections.push_back(section.value);
+    }
+    Shape centerline;
+    if (!f.referenceFeatureId.empty()) {
+        const auto* line = SketchOf(f, context);
+        if (!line) {
+            return Fail(SketchMissing(f.referenceFeatureId));
+        }
+        const auto path = kernel::MakePath(ProfileOf(*line->sketch), line->plane);
+        if (!path) {
+            return Fail(path.error);
+        }
+        centerline = path.value;
+    }
+    return Combine(f, context,
+                   kernel::LoftSections(sections, GetInt(f, param::kRuled, 0) != 0, centerline));
+}
+
+Outcome RibSketch(const FeatureNode& f, const FeatureContext& context) {
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(SketchMissing(f.referenceFeatureId));
+    }
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    kernel::SketchRib rib;
+    rib.curves = ProfileOf(*sketch->sketch);
+    rib.plane = sketch->plane;
+    rib.thickness = Get(f, param::kThickness, 3.0);
+    rib.withinPlane = GetInt(f, param::kGrow, 0) == static_cast<int>(RibDirection::WithinSketch);
+    rib.flipped = GetInt(f, param::kFlipped, 0) != 0;
+    FeatureNode join = f;
+    join.booleanOp = kernel::BooleanOp::Fuse;
+    return Combine(join, context, kernel::MakeRibFromCurves(*body.shape, rib));
 }
 
 Outcome RevolveSketch(const FeatureNode& f, const FeatureContext& context) {
@@ -995,6 +1194,9 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Sketch: return PlaceSketch(f, context);
     case FeatureType::ExtrudeSketch: return ExtrudeSketch(f, context);
     case FeatureType::RevolveSketch: return RevolveSketch(f, context);
+    case FeatureType::SweepSketch: return SweepSketch(f, context);
+    case FeatureType::LoftSketch: return LoftSketch(f, context);
+    case FeatureType::RibSketch: return RibSketch(f, context);
     default: return Fail("Not a shape operation");
     }
 }

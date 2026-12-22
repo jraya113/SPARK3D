@@ -65,7 +65,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::Hole: {
         static const Names kNames{param::kKind, param::kDiameter, param::kDepth, param::kThroughAll,
                                   param::kHeadDiameter, param::kHeadDepth, param::kHeadAngleDeg,
-                                  param::kOffsetU, param::kOffsetV};
+                                  param::kOffsetU, param::kOffsetV, param::kPointAngleDeg,
+                                  param::kFlipped};
         return kNames;
     }
     case FeatureType::Thread: {
@@ -151,11 +152,24 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::ExtrudeSketch: {
-        static const Names kNames{param::kDistance, param::kSide};
+        static const Names kNames{param::kDistance, param::kSide, param::kDistance2,
+                                  param::kExtent, param::kTaperDeg};
         return kNames;
     }
     case FeatureType::RevolveSketch: {
         static const Names kNames{param::kAngleDeg, param::kAxisLine};
+        return kNames;
+    }
+    case FeatureType::SweepSketch: {
+        static const Names kNames{param::kParallel};
+        return kNames;
+    }
+    case FeatureType::LoftSketch: {
+        static const Names kNames{param::kRuled};
+        return kNames;
+    }
+    case FeatureType::RibSketch: {
+        static const Names kNames{param::kThickness, param::kGrow, param::kFlipped};
         return kNames;
     }
     case FeatureType::BoundaryPatch:
@@ -196,6 +210,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalFlange:
     case FeatureType::SheetMetalHem:
     case FeatureType::TrimSurface:
+    case FeatureType::RibSketch:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -225,6 +240,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::ImportedBody:
     case FeatureType::ExtrudeSketch:
     case FeatureType::RevolveSketch:
+    case FeatureType::SweepSketch:
+    case FeatureType::LoftSketch:
         return BodyEffect::Creates;
     }
     return BodyEffect::Creates;
