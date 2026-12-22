@@ -43,6 +43,7 @@ signals:
     void SetupChanged();
 
 private:
+    void ChooseMotor();
     void AskForMotorFile();
     void ChangeSetup(const std::function<void(rocketry::FlightSetup&)>& change);
     void ShowSetup();

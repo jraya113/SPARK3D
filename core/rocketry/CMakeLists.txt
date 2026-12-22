@@ -2,6 +2,7 @@ add_library(spark3d_rocketry STATIC
     src/aerodynamics.cpp
     src/atmosphere.cpp
     src/flight_setup.cpp
+    src/parts_catalog.cpp
     src/mass_properties.cpp
     src/materials.cpp
     src/motor.cpp

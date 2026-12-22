@@ -133,6 +133,7 @@ inline constexpr char kSweep[] = "sweep"; // From the front of the root back to 
 inline constexpr char kSpan[] = "span";
 inline constexpr char kEdge[] = "edge"; // A rocketry::FinCrossSection
 inline constexpr char kRingThickness[] = "ringThickness";
+inline constexpr char kDensity[] = "density"; // In kg/m³. 0 takes that of the material
 inline constexpr char kRingMaterial[] = "ringMaterial";
 inline constexpr char kOverhang[] = "overhang"; // How far the motor sticks out of its mount
 inline constexpr char kCanopy[] = "canopy"; // Diameter of an open parachute

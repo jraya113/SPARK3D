@@ -1000,6 +1000,8 @@ Designs model rockets and high-power hobby rockets that fly on commercial motors
 
 Every part has a material, which gives its weight. If you have weighed the real part, enter that in **Measured weight**, and it counts instead.
 
+**Choose Ready Part** fills in the sizes and the weight of a part that is sold, from the OpenRocket parts database. It is in the panels of nose cones, tubes, transitions, launch lugs and parachutes. Search for a maker, a number or a tube size such as `BT-50`.
+
 ### Body
 
 #### Nose Cone {#noseConeButton rocket.nose icon=nose-cone}
@@ -1042,7 +1044,7 @@ Adds the weight of a parachute, electronics, ballast or something else. It isn't
 
 Opens a panel with the weight, the stability and the expected flight. It follows every change of the rocket.
 
-**Read Motor File** takes the thrust of a motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
+**Choose** lists the motors that come with SPARK3D and fit the rocket. Their data is from ThrustCurve.org. **Read File** takes the thrust of another motor from a RASP (`.eng`) or RockSim (`.rse`) file. The motor and the launch site are saved with the document.
 
 - **Stability:** how far the pressure point lies behind the balance point, in body diameters. Aim for 1 to 2. Below 0 the rocket tumbles.
 - **Speed off the rail:** the panel warns below 15 m/s, because wind can then tip the rocket.

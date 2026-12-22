@@ -1,5 +1,6 @@
 #include "rocket_panel.hpp"
 
+#include "rocket_lists.hpp"
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
@@ -77,12 +78,17 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     motorName_->setWordWrap(true);
     column->addWidget(motorName_);
     auto* buttons = new QHBoxLayout;
-    auto* read = new QPushButton(tr("Read Motor File..."), content);
+    auto* choose = new QPushButton(tr("Choose..."), content);
+    choose->setObjectName(QStringLiteral("chooseMotorButton"));
+    choose->setToolTip(tr("Takes one of the motors that come with SPARK3D"));
+    connect(choose, &QPushButton::clicked, this, &RocketPanel::ChooseMotor);
+    auto* read = new QPushButton(tr("Read File..."), content);
     read->setObjectName(QStringLiteral("readMotorButton"));
     read->setToolTip(tr("Takes the thrust of a motor from a RASP (.eng) or RockSim (.rse) file, "
                         "such as those on thrustcurve.org"));
     removeMotor_ = new QPushButton(tr("Remove"), content);
     removeMotor_->setObjectName(QStringLiteral("removeMotorButton"));
+    buttons->addWidget(choose);
     buttons->addWidget(read);
     buttons->addWidget(removeMotor_);
     buttons->addStretch();
@@ -189,6 +195,17 @@ void RocketPanel::ShowSetup() {
                                  Fixed(1000.0 * motor.length, 0)));
 }
 
+void RocketPanel::ChooseMotor() {
+    double largest = 0.0;
+    if (!rockets_.empty()) {
+        const auto& design = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].design;
+        largest = design.motorMountDiameter > 0.0 ? design.motorMountDiameter + kMotorPlay : 0.0;
+    }
+    if (const Motor* motor = ChooseReadyMotor(this, largest)) {
+        ChangeSetup([motor](rocketry::FlightSetup& s) { s.motor = *motor; });
+    }
+}
+
 void RocketPanel::AskForMotorFile() {
     const QString file = QFileDialog::getOpenFileName(this, tr("Read Motor File"), QString(),
                                                       tr("Motor Files (*.eng *.rse)"));
@@ -273,7 +290,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
     const bool hasRoom = design.motorMountDiameter > 0.0;
     bool canFly = false;
     if (!setup_.motor) {
-        notes << tr("The weight and the balance point are without a motor. Read a motor file to see the flight.");
+        notes << tr("The weight and the balance point are without a motor. Choose a motor to see the flight.");
     } else if (!hasRoom) {
         notes << tr("Add a body tube for the motor to see the flight.");
     } else if (setup_.motor->diameter > design.motorMountDiameter + kMotorPlay) {

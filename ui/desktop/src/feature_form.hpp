@@ -3,6 +3,7 @@
 #include "parameter_dialog.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/rocket_parts.hpp"
+#include "spark3d/rocketry/parts_catalog.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QTimer>
@@ -109,7 +110,11 @@ private:
     PickField* Joins(const QString& label, const QString& request, bool onTube);
     [[nodiscard]] std::optional<document::RocketJoint> JointOf(const PickField* field) const;
     void RocketMaterial(const char* param, const char* name, const QString& label, int fallback);
-    void RocketWeight();
+    /// `ownDensity` for parts that can come from the list of ready parts.
+    void RocketWeight(bool ownDensity = false);
+    /// A button that fills in the values of a part that is sold.
+    void ReadyPart(rocketry::CatalogKind kind);
+    void FillFrom(const rocketry::CatalogPart& part);
     void RocketProfile(rocketry::NoseShape fallback);
     void RocketNose();
     void RocketTube();

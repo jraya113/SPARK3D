@@ -1,8 +1,11 @@
 #include "desktop_test_fixture.hpp"
 #include "spark3d/document/rocket_parts.hpp"
+#include "spark3d/rocketry/motor.hpp"
+#include "spark3d/rocketry/parts_catalog.hpp"
 
 #include <QDockWidget>
 #include <QInputDialog>
+#include <QLineEdit>
 
 namespace {
 
@@ -203,6 +206,105 @@ TEST_F(DesktopRocketTest, MotorAndSiteAreSavedWithTheDocument) {
     EXPECT_FALSE(workspace.IsModified());
     EXPECT_DOUBLE_EQ(workspace.findChild<QDoubleSpinBox*>("siteHeight")->value(), 1200.0);
     EXPECT_EQ(Shown("rocketHeight"), height);
+}
+
+/// Picks the first row that a search finds in the list that opens next.
+class DesktopRocketListTest : public DesktopRocketTest {
+protected:
+    void PickRow(const QString& search, int expectedRows = 0) {
+        QTimer::singleShot(0, [this, search, expectedRows]() {
+            auto* list = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            ASSERT_NE(list, nullptr);
+            auto* rows = list->findChild<QTreeWidget*>("readyRows");
+            ASSERT_NE(rows, nullptr);
+            list->findChild<QLineEdit*>("readySearch")->setText(search);
+            QTreeWidgetItem* first = nullptr;
+            int shown = 0;
+            for (int i = 0; i < rows->topLevelItemCount(); ++i) {
+                if (!rows->topLevelItem(i)->isHidden()) {
+                    first = first ? first : rows->topLevelItem(i);
+                    ++shown;
+                }
+            }
+            if (expectedRows > 0) {
+                EXPECT_EQ(shown, expectedRows);
+            }
+            if (!first) {
+                list->reject();
+                FAIL() << "nothing found for " << search.toStdString();
+            }
+            rows->setCurrentItem(first);
+            list->accept();
+        });
+    }
+};
+
+TEST_F(DesktopRocketListTest, EveryReadyMotorAndPartCanBeUsed) {
+    using namespace spark3d;
+    const auto read = [](const char* path) {
+        QFile file{QString::fromLatin1(path)};
+        EXPECT_TRUE(file.open(QIODevice::ReadOnly)) << path;
+        return file.readAll().toStdString();
+    };
+    const auto motors = rocketry::ReadRaspMotors(read(SPARK3D_ROCKET_DATA "/motors.eng"));
+    EXPECT_EQ(motors.motors.size(), 426U);
+    EXPECT_TRUE(motors.problems.empty()) << motors.problems.front();
+    for (const auto& m : motors.motors) {
+        EXPECT_GT(m.TotalImpulse(), 0.1) << m.name;
+        EXPECT_LT(m.propellantMass, m.totalMass) << m.name;
+        // Solid and hybrid propellants give 300 to 2700 newton seconds per kilogram.
+        EXPECT_GT(m.TotalImpulse() / m.propellantMass, 300.0) << m.manufacturer << m.name;
+        EXPECT_LT(m.TotalImpulse() / m.propellantMass, 2700.0) << m.manufacturer << m.name;
+    }
+    const auto parts = rocketry::ReadPartsCatalog(read(SPARK3D_ROCKET_DATA "/rocket_parts.csv"));
+    EXPECT_EQ(parts.parts.size(), 2512U);
+    EXPECT_TRUE(parts.problems.empty()) << parts.problems.front();
+}
+
+TEST_F(DesktopRocketListTest, ReadyPartsFillThePanels) {
+    ClickAndUse("noseConeButton", [&](QDialog& panel) {
+        PickRow("Estes PRP-1H");
+        panel.findChild<QPushButton*>("readyPart")->click();
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::RocketNose, 1);
+    auto nose = session.ListFeatures()[0].parameters;
+    EXPECT_NEAR(nose.at("diameter"), 24.74, 1e-6);
+    EXPECT_NEAR(nose.at("mass"), 6.464, 1e-6);
+    ClickAndUse("bodyTubeButton", [&](QDialog& panel) {
+        PickRow("SEMROC BT-50");
+        panel.findChild<QPushButton*>("readyPart")->click();
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::RocketTube, 2);
+    EXPECT_GT(session.ListFeatures()[1].parameters.at("density"), 100.0);
+    ClickAndUse("rocketTransitionButton", [&](QDialog& panel) {
+        PickRow("TA5560A");
+        panel.findChild<QPushButton*>("readyPart")->click();
+        Accept(panel);
+    });
+    ClickAndUse("launchLugButton", [&](QDialog& panel) {
+        PickRow("SEMROC LL-2");
+        panel.findChild<QPushButton*>("readyPart")->click();
+        Accept(panel, {{"offset", 0}});
+    });
+    ExpectAdded(FeatureType::RocketLug, 4);
+    ClickAndUse("rocketLoadButton", [&](QDialog& panel) {
+        PickRow("PK-24A");
+        panel.findChild<QPushButton*>("readyPart")->click();
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::RocketLoad, 5);
+    EXPECT_NEAR(session.ListFeatures().back().parameters.at("canopy"), 609.6, 1e-6);
+}
+
+TEST_F(DesktopRocketListTest, OnlyMotorsThatFitAreListed) {
+    BuildRocket();
+    PickRow("Estes C6");
+    workspace.findChild<QPushButton*>("chooseMotorButton")->click();
+    EXPECT_TRUE(Shown("rocketMotor").contains("C6")) << Shown("rocketMotor").toStdString();
+    EXPECT_GT(Value("rocketHeight"), 50.0);
+    EXPECT_TRUE(workspace.IsModified());
 }
 
 } // namespace

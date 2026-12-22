@@ -69,6 +69,9 @@ kernel::Result<double> DensityOf(const FeatureNode& f, const char* name, int fal
     using Out = kernel::Result<double>;
     const auto& all = rocketry::RocketMaterials();
     const int index = GetInt(f, name, fallback);
+    if (const double own = Get(f, param::kDensity, 0.0); own != 0.0) {
+        return own > 0.0 ? Out::Success(own) : Out::Failure("The density must be more than 0");
+    }
     return index >= 0 && index < static_cast<int>(all.size())
                ? Out::Success(all[static_cast<std::size_t>(index)].density)
                : Out::Failure("Unknown material");

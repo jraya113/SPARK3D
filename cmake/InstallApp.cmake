@@ -44,6 +44,8 @@ install(FILES
     DESTINATION ".")
 install(FILES "${CMAKE_SOURCE_DIR}/external/libslvs/COPYING.txt"
     DESTINATION "licenses" RENAME "libslvs.txt")
+install(FILES "${CMAKE_SOURCE_DIR}/ui/desktop/data/LICENSE-rocket-parts.txt"
+    DESTINATION "licenses" RENAME "rocket-parts.txt")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" DESTINATION "${SPARK3D_APP_DIR}")
 
 configure_file("${CMAKE_SOURCE_DIR}/cmake/InstallRuntime.cmake.in"

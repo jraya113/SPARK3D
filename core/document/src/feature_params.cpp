@@ -265,18 +265,18 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::RocketNose: {
         static const Names kNames{param::kKind, param::kShapeParameter, param::kDiameter, param::kLength,
                                   param::kThickness, param::kShoulderLength,
-                                  param::kFitWall, param::kMaterial, param::kMass};
+                                  param::kFitWall, param::kMaterial, param::kDensity, param::kMass};
         return kNames;
     }
     case FeatureType::RocketTube: {
-        static const Names kNames{param::kDiameter, param::kLength, param::kThickness, param::kMaterial, param::kMass};
+        static const Names kNames{param::kDiameter, param::kLength, param::kThickness, param::kMaterial, param::kDensity, param::kMass};
         return kNames;
     }
     case FeatureType::RocketTransition: {
         static const Names kNames{param::kKind, param::kShapeParameter, param::kDiameter, param::kDiameterEnd,
                                   param::kLength, param::kThickness,
                                   param::kShoulderLength, param::kShoulderLength2,
-                                  param::kFitWall, param::kMaterial, param::kMass};
+                                  param::kFitWall, param::kMaterial, param::kDensity, param::kMass};
         return kNames;
     }
     case FeatureType::RocketFins: {
@@ -295,7 +295,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::RocketLug: {
         static const Names kNames{param::kLength, param::kInnerDiameter, param::kThickness, param::kOffset,
-                                  param::kTurnDeg, param::kMaterial, param::kMass};
+                                  param::kTurnDeg, param::kMaterial, param::kDensity, param::kMass};
         return kNames;
     }
     case FeatureType::RocketLoad: {

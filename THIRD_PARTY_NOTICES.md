@@ -29,6 +29,13 @@ Gmsh and libslvs are the reason SPARK3D as a whole is distributed under the GPL.
 | --- | --- | --- |
 | OpenRocket (rocket stability and drag in `core/rocketry`), Copyright (C) 2007-2025 Sampo Niskanen and others | GPL-3.0-or-later | https://github.com/openrocket/openrocket |
 
+## Data that comes with the application
+
+| Data | License | Source |
+| --- | --- | --- |
+| Rocket parts in `ui/desktop/data/rocket_parts.csv`, taken from the OpenRocket parts database and converted to one table. Copyright 2014-2022 Dave Cook, Stephen J. Heilman and others | Apache-2.0 | https://github.com/openrocket/openrocket-database |
+| Motor thrust data in `ui/desktop/data/motors.eng`, only files that ThrustCurve.org marks as public domain | Public domain | https://www.thrustcurve.org |
+
 ## Run as separate programs
 
 | Software | License | Source |

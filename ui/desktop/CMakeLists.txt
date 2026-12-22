@@ -44,6 +44,9 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_presentation_tab.cpp
     src/ribbon_rocket_tab.cpp
     src/ribbon_sheet_metal_tab.cpp
+    rocket_data.qrc
+    src/rocket_lists.cpp
+    src/rocket_lists.hpp
     src/rocket_panel.cpp
     src/rocket_panel.hpp
     src/ribbon_simulate_tab.cpp

@@ -6,6 +6,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/flight_setup.hpp"
+#include "spark3d/rocketry/parts_catalog.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/recovery.hpp"
 
@@ -361,6 +362,27 @@ TEST(FlightSetup, DamagedTextGivesTheUsualValues) {
         EXPECT_DOUBLE_EQ(read.railLength, 1.0) << text;
         EXPECT_FALSE(read.motor) << text;
     }
+}
+
+TEST(PartsCatalog, ReadsQuotesAndReportsBadLines) {
+    const auto read = rocketry::ReadPartsCatalog(
+        "kind,maker,number,description,shape,length,fore,aft,wall,a,b,c,d,density,mass\r\n"
+        "nose,Maker,\"N-1, 22\",\"Nose, 2.5\"\" long\",1,63.5,0,25,1.5,0,12,0,23.9,1050,6\r\n"
+        "nose,Maker,short\n"
+        "nose,Maker,N,bad shape,6,1,0,1,0,0,0,0,0,1,0\n"
+        "tube,Maker,T,bad number,0,x,1,1,0,0,0,0,0,1,0\n"
+        "parachute,Maker,P,Chute,0,0,300,0.8,0,0,0,0,0,0,5\n");
+    ASSERT_EQ(read.parts.size(), 2U);
+    EXPECT_EQ(read.problems.size(), 3U);
+    const auto& nose = read.parts[0];
+    EXPECT_EQ(nose.number, "N-1, 22");
+    EXPECT_EQ(nose.description, "Nose, 2.5\" long");
+    EXPECT_EQ(nose.shape, rocketry::NoseShape::Ogive);
+    EXPECT_DOUBLE_EQ(nose.length, 0.0635);
+    EXPECT_DOUBLE_EQ(nose.aftShoulderDiameter, 0.0239);
+    EXPECT_DOUBLE_EQ(nose.mass, 0.006);
+    EXPECT_DOUBLE_EQ(read.parts[1].dragCoefficient, 0.8);
+    EXPECT_DOUBLE_EQ(read.parts[1].foreDiameter, 0.3);
 }
 
 } // namespace

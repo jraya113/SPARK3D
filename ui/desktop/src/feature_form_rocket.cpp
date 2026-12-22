@@ -1,10 +1,13 @@
 // The inputs of the rocket parts.
 #include "feature_form.hpp"
+#include "rocket_lists.hpp"
 #include "spark3d/document/rocket_parts.hpp"
 #include "spark3d/rocketry/materials.hpp"
 
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QLabel>
+#include <QPushButton>
 #include <QSignalBlocker>
 
 #include <algorithm>
@@ -56,8 +59,73 @@ void FeatureForm::RocketMaterial(const char* name, const char* object, const QSt
     Choice(name, object, label, names, fallback);
 }
 
-void FeatureForm::RocketWeight() {
+void FeatureForm::RocketWeight(bool ownDensity) {
+    if (ownDensity) {
+        Number(param::kDensity, "density", Tr("Own density in kg/m³ (0 is that of the material):"), Unit::Ratio, 0.0, 0.0,
+               3.0e4);
+    }
     Number(param::kMass, "mass", Tr("Measured weight in grams (0 is calculated):"), Unit::Ratio, 0.0, 0.0, 1.0e6);
+}
+
+void FeatureForm::ReadyPart(rocketry::CatalogKind kind) {
+    auto* button = panel_.AddButton(QStringLiteral("readyPart"), Tr("Choose Ready Part..."));
+    button->setToolTip(Tr("Takes the sizes and the weight of a part that is sold"));
+    connect(button, &QPushButton::clicked, this, [this, kind]() {
+        if (const auto* part = ChooseReadyPart(&panel_, kind)) {
+            FillFrom(*part);
+        }
+    });
+}
+
+void FeatureForm::FillFrom(const rocketry::CatalogPart& part) {
+    using rocketry::CatalogKind;
+    const auto set = [this](const char* name, double value) {
+        if (auto* field = panel_.findChild<QDoubleSpinBox*>(QLatin1String(name))) {
+            field->setValue(value);
+        }
+    };
+    const auto mm = [&set](const char* name, double meters) { set(name, 1000.0 * meters); };
+    auto* type = panel_.findChild<QComboBox*>(QStringLiteral("type"));
+    if (part.kind == CatalogKind::Parachute) {
+        type->setCurrentIndex(static_cast<int>(document::RocketLoadKind::Parachute));
+        set("mass", 1000.0 * part.mass);
+        mm("canopy", part.foreDiameter);
+        if (part.dragCoefficient > 0.0) {
+            set("dragCoefficient", part.dragCoefficient);
+        }
+        return;
+    }
+    if (type) {
+        type->setCurrentIndex(static_cast<int>(part.shape));
+    }
+    mm("length", part.length);
+    mm("thickness", part.wallThickness);
+    set("density", part.density);
+    set("mass", 1000.0 * part.mass);
+    // Half of the difference is the wall of the tube that the shoulder is made for.
+    const auto fit = [](double outer, double shoulder) { return 0.5 * (outer - shoulder); };
+    switch (part.kind) {
+    case CatalogKind::Nose:
+        mm("diameter", part.aftDiameter);
+        mm("shoulderLength", part.aftShoulderLength);
+        if (part.aftShoulderLength > 0.0) {
+            mm("fitWall", fit(part.aftDiameter, part.aftShoulderDiameter));
+        }
+        break;
+    case CatalogKind::Transition:
+        mm("diameter", part.foreDiameter);
+        mm("diameterEnd", part.aftDiameter);
+        mm("shoulderLength", part.foreShoulderLength);
+        mm("shoulderLength2", part.aftShoulderLength);
+        if (part.foreShoulderLength > 0.0) {
+            mm("fitWall", fit(part.foreDiameter, part.foreShoulderDiameter));
+        } else if (part.aftShoulderLength > 0.0) {
+            mm("fitWall", fit(part.aftDiameter, part.aftShoulderDiameter));
+        }
+        break;
+    case CatalogKind::Lug: mm("innerDiameter", part.aftDiameter - 2.0 * part.wallThickness); break;
+    default: mm("diameter", part.aftDiameter); break;
+    }
 }
 
 void FeatureForm::RocketProfile(NoseShape fallback) {
@@ -90,6 +158,7 @@ void FeatureForm::RocketNose() {
     if (IsNew() && !workspace_.session_.ListBodies().empty()) {
         start_.origin = workspace_.FreeSpot(20.0);
     }
+    ReadyPart(rocketry::CatalogKind::Nose);
     RocketProfile(NoseShape::Ogive);
     Positive(param::kDiameter, "diameter", Tr("Diameter:"), 25.0);
     Positive(param::kLength, "length", Tr("Length:"), 80.0);
@@ -97,7 +166,7 @@ void FeatureForm::RocketNose() {
     auto* shoulder = Length(param::kShoulderLength, "shoulderLength", Tr("Shoulder length (0 is none):"), 15.0, 0.0);
     auto* fit = Positive(param::kFitWall, "fitWall", Tr("Wall of the tube it fits in:"), 0.5);
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kPolystyrene);
-    RocketWeight();
+    RocketWeight(true);
     auto* x = panel_.AddLength(QStringLiteral("x"), Tr("Tip at X:"), start_.origin.x, -kReach, kReach);
     auto* y = panel_.AddLength(QStringLiteral("y"), Tr("Y:"), start_.origin.y, -kReach, kReach);
     auto* z = panel_.AddLength(QStringLiteral("z"), Tr("Z:"), start_.origin.z, -kReach, kReach);
@@ -107,16 +176,18 @@ void FeatureForm::RocketNose() {
 
 void FeatureForm::RocketTube() {
     Joins(Tr("Behind:"), Tr("Select the part in front of the tube"), false);
+    ReadyPart(rocketry::CatalogKind::Tube);
     Length(param::kDiameter, "diameter", Tr("Outside diameter (0 follows the part in front):"), 0.0, 0.0);
     Positive(param::kLength, "length", Tr("Length:"), 250.0);
     Positive(param::kThickness, "thickness", Tr("Wall:"), 0.5);
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kCardboard);
-    RocketWeight();
+    RocketWeight(true);
 }
 
 void FeatureForm::RocketTransition() {
     auto* front = Joins(Tr("Behind:"), Tr("Select the part in front of the transition"), false);
     const auto joint = JointOf(front);
+    ReadyPart(rocketry::CatalogKind::Transition);
     RocketProfile(NoseShape::Conical);
     Length(param::kDiameter, "diameter", Tr("Front diameter (0 follows the part in front):"), 0.0, 0.0);
     Positive(param::kDiameterEnd, "diameterEnd", Tr("Back diameter:"), joint ? Rounded(0.75 * joint->aftDiameter) : 20.0);
@@ -126,7 +197,7 @@ void FeatureForm::RocketTransition() {
     auto* after = Length(param::kShoulderLength2, "shoulderLength2", Tr("Back shoulder length (0 is none):"), 0.0, 0.0);
     auto* fit = Positive(param::kFitWall, "fitWall", Tr("Wall of the tubes it fits in:"), 0.5);
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kPolystyrene);
-    RocketWeight();
+    RocketWeight(true);
     OnChange([=, this]() { panel_.SetShown(fit, before->value() > 0.0 || after->value() > 0.0); });
 }
 
@@ -197,6 +268,7 @@ void FeatureForm::RocketMotorMount() {
 void FeatureForm::RocketLug() {
     auto* tube = Joins(Tr("On:"), Tr("Select the body tube that carries the launch lug"), true);
     const auto joint = JointOf(tube);
+    ReadyPart(rocketry::CatalogKind::Lug);
     Positive(param::kInnerDiameter, "innerDiameter", Tr("Inside diameter:"), 4.0);
     Positive(param::kThickness, "thickness", Tr("Wall:"), 0.4);
     Positive(param::kLength, "length", Tr("Length:"), 30.0);
@@ -204,12 +276,13 @@ void FeatureForm::RocketLug() {
            joint ? Rounded(std::max(0.0, 0.5 * (joint->length - 30.0))) : 60.0, 0.0);
     Angle(param::kTurnDeg, "turn", Tr("Turn by:"), 60.0)->setToolTip(Tr("60° lies between two of three fins"));
     RocketMaterial(param::kMaterial, "material", Tr("Material:"), rocketry::kCardboard);
-    RocketWeight();
+    RocketWeight(true);
 }
 
 void FeatureForm::RocketLoad() {
     using document::RocketLoadKind;
     Joins(Tr("In:"), Tr("Select the tube or the nose cone that holds it"), true);
+    ReadyPart(rocketry::CatalogKind::Parachute);
     auto* kind = Choice(param::kKind, "type", Tr("Type:"),
                         {Tr("Parachute"), Tr("Electronics"), Tr("Ballast"), Tr("Something else")}, 0);
     Number(param::kMass, "mass", Tr("Weight in grams:"), Unit::Ratio, 5.0, 0.001, 1.0e6);
