@@ -189,6 +189,20 @@ if(TARGET spark3d::sheetmetal AND TARGET spark3d::io)
             SPARK3D_DWG2DXF_EXECUTABLE="${SPARK3D_DWG2DXF_EXECUTABLE}")
     endif()
     gtest_discover_tests(spark3d_v050_tests)
+
+    add_executable(spark3d_sheet_metal_tests
+        sheet_metal_tests.cpp
+    )
+    target_link_libraries(spark3d_sheet_metal_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::sheetmetal
+            spark3d::io
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_sheet_metal_tests)
 endif()
 
 if(TARGET spark3d::assembly AND TARGET spark3d::automation AND TARGET spark3d::mcp AND TARGET spark3d::postproc)

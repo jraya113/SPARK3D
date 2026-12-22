@@ -12,4 +12,7 @@ namespace spark3d::kernel {
 /// document: copy it before running anything that writes to it, such as meshing.
 [[nodiscard]] const TopoDS_Shape& OcctShape(const Shape& shape) noexcept;
 
+/// The way back: a kernel::Shape that shares its topology with `shape`.
+[[nodiscard]] Shape ShapeFromOcct(const TopoDS_Shape& shape);
+
 } // namespace spark3d::kernel

@@ -568,6 +568,10 @@ const TopoDS_Shape& OcctShape(const Shape& shape) noexcept {
     return UnwrapShape(shape);
 }
 
+Shape ShapeFromOcct(const TopoDS_Shape& shape) {
+    return shape.IsNull() ? Shape() : WrapShape(shape);
+}
+
 Result<Shape> KernelAdapter::MakeRectangleFace(double width, double height, const Plane3& plane) {
     if (width <= kEps || height <= kEps) {
         return Result<Shape>::Failure("MakeRectangleFace: width and height must be positive");

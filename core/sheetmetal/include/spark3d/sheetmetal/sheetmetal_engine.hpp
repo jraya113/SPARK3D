@@ -3,90 +3,55 @@
 #include "spark3d/sheetmetal/sheetmetal_types.hpp"
 
 #include <filesystem>
-#include <string>
 #include <vector>
 
 namespace spark3d::sheetmetal {
 
-/// Headless Sheet Metal workbench engine (zero Qt dependencies):
-/// - Base Face, Edge Flange, Hem, and Bend Relief modeling via OCCT
-/// - Analytical K-factor bend allowance / outside setback / bend deduction
-/// - Flat Pattern unfolding with bend lines and structured bend tables
-/// - 1:1 DXF flat-pattern export (OUTLINE, BEND_UP, BEND_DOWN layers) and
-///   optional out-of-process libdxfrw CLI helper invocation for GPLv2 isolation.
+/// Headless sheet metal operations. They read a sheet from the faces of a solid, not from the way
+/// it was made, so they also work after holes, cutouts and other features, and on imported parts.
 class SheetMetalEngine {
 public:
-    // --- Analytical Bend Math ---
-    /// BA = (angleRad) * (R + K * T)
+    // --- Bend math ---
+    /// Length of the neutral line of a bend: angle * (R + K * T)
     [[nodiscard]] static double ComputeBendAllowance(
-        double bendRadiusMm,
-        double thicknessMm,
-        double bendAngleDeg,
-        double kFactor) noexcept;
+        double bendRadiusMm, double thicknessMm, double bendAngleDeg, double kFactor) noexcept;
 
-    /// OSSB = tan(angleRad / 2) * (R + T), or R + T for a 180 degree hem
+    /// From the start of the bend to where the outer faces would meet: tan(angle / 2) * (R + T).
+    /// For 180 degrees and more, to the outermost point of the fold: R + T.
     [[nodiscard]] static double ComputeOutsideSetback(
-        double bendRadiusMm,
-        double thicknessMm,
-        double bendAngleDeg) noexcept;
+        double bendRadiusMm, double thicknessMm, double bendAngleDeg) noexcept;
 
-    /// BD = 2 * OSSB - BA
+    /// 2 * setback - allowance
     [[nodiscard]] static double ComputeBendDeduction(
-        double bendRadiusMm,
-        double thicknessMm,
-        double bendAngleDeg,
-        double kFactor) noexcept;
+        double bendRadiusMm, double thicknessMm, double bendAngleDeg, double kFactor) noexcept;
 
-    // --- 3D Sheet Metal Features (OCCT B-Rep) ---
-    [[nodiscard]] static kernel::Result<kernel::Shape> MakeBaseFace(
-        double widthMm,
-        double lengthMm,
-        const SheetMetalRule& rule = {});
+    // --- Folding ---
+    /// The step for a flange that is `lengthMm` long on the outside, its bend included.
+    [[nodiscard]] static kernel::Result<FoldStep> FlangeStep(
+        double lengthMm, double angleDeg, double bendRadiusMm, double thicknessMm);
 
-    [[nodiscard]] static kernel::Result<kernel::Shape> AddEdgeFlange(
-        double baseWidthMm,
-        double baseLengthMm,
-        const FlangeSpec& flange,
-        const SheetMetalRule& rule = {});
+    /// The steps for a hem. `lengthMm` is measured from the outermost point of the fold, `gapMm` is
+    /// the space inside it. Teardrop and Rolled use `radiusMm`, and Rolled also `angleDeg`.
+    [[nodiscard]] static kernel::Result<std::vector<FoldStep>> HemSteps(
+        HemKind kind, double lengthMm, double gapMm, double radiusMm, double angleDeg, double thicknessMm);
 
-    [[nodiscard]] static kernel::Result<kernel::Shape> AddHem(
-        double baseWidthMm,
-        double baseLengthMm,
-        double hemLengthMm,
-        double hemGapMm,
-        const SheetMetalRule& rule = {});
+    /// How thick the sheet is at one of its straight edges.
+    [[nodiscard]] static kernel::Result<double> MeasureThickness(const kernel::Shape& sheet, int edge);
 
-    [[nodiscard]] static kernel::Result<kernel::Shape> ApplyBendRelief(
-        const kernel::Shape& sheetShape,
-        double xMm,
-        double yMm,
-        double widthMm,
-        double depthMm,
-        double thicknessMm,
-        bool roundRelief = false);
+    /// Adds the same flange or hem to one or more edges of a sheet.
+    [[nodiscard]] static kernel::Result<EdgeFold> FoldAtEdges(
+        const kernel::Shape& sheet, const EdgeFoldSpec& spec, const SheetMetalRule& rule);
 
-    // --- Flat Pattern Unfolding ---
-    /// Unfolds a base sheet plus sequential edge flanges/hems into a 1:1 2D flat pattern
-    /// with bend lines and a bend table. Developed length equals:
-    ///   sum(flat segments) + sum(BA)  (equivalently, sum(outside legs) - sum(BD)).
-    [[nodiscard]] static kernel::Result<FlatPattern2D> UnfoldFlatPattern(
-        double baseWidthMm,
-        double baseLengthMm,
-        const std::vector<FlangeSpec>& flanges,
-        const SheetMetalRule& rule = {});
+    // --- Unfolding ---
+    [[nodiscard]] static kernel::Result<DevelopmentPtr> Develop(
+        const kernel::Shape& sheet, const UnfoldOptions& options);
 
-    // --- 1:1 DXF Export ---
-    /// Exports a 1:1 flat pattern DXF with OUTLINE, BEND_UP, and BEND_DOWN layers.
+    [[nodiscard]] static kernel::Result<FlatPattern> MakeFlatPattern(const DevelopmentPtr& development);
+
+    // --- Export ---
+    /// A 1:1 DXF with the layers OUTLINE, BEND_UP, BEND_DOWN and FORM.
     [[nodiscard]] static kernel::Result<bool> ExportFlatPatternDxf(
-        const FlatPattern2D& pattern,
-        const std::filesystem::path& outputPath);
-
-    /// Runs an out-of-process GPLv2 libdxfrw CLI helper (e.g. `dwg2dxf` / `dxf_helper`)
-    /// to convert/normalize the generated flat-pattern DXF without linking GPLv2 into /core.
-    [[nodiscard]] static kernel::Result<bool> ExportFlatPatternDxfViaHelper(
-        const FlatPattern2D& pattern,
-        const std::filesystem::path& outputPath,
-        const std::filesystem::path& libdxfrwHelperExe);
+        const FlatPattern& pattern, const std::filesystem::path& outputPath);
 };
 
 } // namespace spark3d::sheetmetal

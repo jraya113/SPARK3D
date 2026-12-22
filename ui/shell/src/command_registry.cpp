@@ -106,6 +106,9 @@ void CommandRegistry::RegisterDefaults() {
         {"model.pattern_circ", "Circular Pattern", "pattern-circ", "Ctrl+Shift+O", false, false, InRibbonOnly},
         {"model.mirror", "Mirror", "mirror", "Ctrl+Shift+M", false, false, InRibbonOnly},
         {"model.edit_feature", "Edit Feature", "edit-feature", "", false, false, InRibbonOnly},
+        {"sheet.face", "Sheet Metal Face", "sheet-face", "", false, false, InRibbonOnly},
+        {"sheet.flange", "Flange", "sheet-flange", "", false, false, InRibbonOnly},
+        {"sheet.hem", "Hem", "sheet-hem", "", false, false, InRibbonOnly},
         {"tools.measure", "Measure", "measure", "M", false, false, InRibbonOnly},
 
         // Active Sketch tools

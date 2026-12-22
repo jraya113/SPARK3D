@@ -136,11 +136,17 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::SheetMetalFlange: {
-        static const Names kNames{param::kLength, param::kAngleDeg};
+        static const Names kNames{param::kLength, param::kAngleDeg, param::kBendRadius, param::kFlipped,
+                                  param::kPosition, param::kExtent, param::kWidth, param::kStartOffset,
+                                  param::kEndOffset, param::kRelief, param::kReliefWidth,
+                                  param::kReliefDepth, param::kMiterGap};
         return kNames;
     }
     case FeatureType::SheetMetalHem: {
-        static const Names kNames{param::kLength, param::kGap};
+        static const Names kNames{param::kKind, param::kLength, param::kGap, param::kRadius,
+                                  param::kAngleDeg, param::kFlipped, param::kPosition, param::kExtent,
+                                  param::kWidth, param::kStartOffset, param::kEndOffset, param::kRelief,
+                                  param::kReliefWidth, param::kReliefDepth, param::kMiterGap};
         return kNames;
     }
     case FeatureType::LoftSurface: {

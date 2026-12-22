@@ -91,6 +91,8 @@ private:
     void Split();
     void WorkPlane();
     void WorkAxis();
+    void SheetFace();
+    void EdgeFold(bool hem);
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

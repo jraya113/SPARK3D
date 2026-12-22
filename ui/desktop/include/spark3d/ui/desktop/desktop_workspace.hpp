@@ -35,7 +35,7 @@ class QTreeWidgetItem;
 class QVBoxLayout;
 
 namespace spark3d::sheetmetal {
-struct FlatPattern2D;
+struct FlatPattern;
 }
 
 namespace spark3d::ui::help {
@@ -245,13 +245,11 @@ private:
     void OnJoint();
     void OnAnalyzeInterference();
     void OnShowBom();
-    void OnSheetMetalFace();
-    void OnSheetMetalFlange();
-    void OnSheetMetalHem();
     void OnShowFlatPattern();
     /// Unfolds the selected sheet metal part. Shows the reason when that is not possible.
-    std::optional<sheetmetal::FlatPattern2D> FlatPatternOfSelection();
+    std::optional<sheetmetal::FlatPattern> FlatPatternOfSelection();
     void OnExportFlatPattern();
+    void SaveFlatPattern(const sheetmetal::FlatPattern& pattern);
     void OnBoundaryPatch();
     void OnLoftSurface();
     void OnExtendSurface();

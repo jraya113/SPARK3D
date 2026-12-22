@@ -44,6 +44,9 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.pattern_path", {FeatureType::PatternPath, "Path Pattern"}},
         {"model.pattern_sketch", {FeatureType::PatternSketch, "Sketch Pattern"}},
         {"model.mirror", {FeatureType::Mirror, "Mirror"}},
+        {"sheet.face", {FeatureType::SheetMetalFace, "Sheet Metal Face"}},
+        {"sheet.flange", {FeatureType::SheetMetalFlange, "Flange"}},
+        {"sheet.hem", {FeatureType::SheetMetalHem, "Hem"}},
     };
     return kCommands;
 }
