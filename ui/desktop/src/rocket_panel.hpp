@@ -47,6 +47,8 @@ public:
 
     /// Flies the rocket with the wind, the tilt of the rail and the parachute.
     void FlyInWind();
+    /// Opens the window that flies the rocket many times.
+    void ShowLandingMap();
 
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     /// The last flight, as long as nothing has changed since.
@@ -77,6 +79,9 @@ private:
     void ShowSetup();
     void ShowRocket(const document::Rocket& rocket);
     void BuildWind(QWidget* content, QVBoxLayout* column);
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    [[nodiscard]] rocketry::RocketLaunch Launch() const;
+#endif
     void AddValue(QFormLayout* form, const char* name, const QString& label, const QString& tip);
     void SetValue(const char* name, const QString& value);
 
@@ -99,6 +104,7 @@ private:
     QDoubleSpinBox* delay_ = nullptr;
     QPushButton* fly_ = nullptr;
     QPushButton* play_ = nullptr;
+    QPushButton* map_ = nullptr;
     QLabel* flown_ = nullptr;
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
     std::optional<rocketry::RocketFlight> flight_;

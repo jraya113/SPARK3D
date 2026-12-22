@@ -205,6 +205,7 @@ if(TARGET spark3d::meshing)
 endif()
 
 if(TARGET spark3d::rocket_flight)
+    target_sources(spark3d_ui_desktop PRIVATE src/landing_map.cpp src/landing_map.hpp)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_ROCKET_FLIGHT=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::rocket_flight)
 endif()

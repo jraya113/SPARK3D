@@ -1,6 +1,7 @@
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
 #include "spark3d/rocketry/recovery.hpp"
+#include "spark3d/rocketry/landing_spread.hpp"
 #include "spark3d/rocketry/rocket_flight.hpp"
 
 #include <gtest/gtest.h>
@@ -222,6 +223,86 @@ TEST(RocketFlight, RecordRunsFromIgnitionToTheGround) {
     // The nose points up at the start.
     const auto nose = flight::Rotate(flight.record.front().attitude, {1.0, 0.0, 0.0});
     EXPECT_NEAR(nose.z, 1.0, 1e-6);
+}
+
+TEST(LandingSpread, WithoutDifferencesEveryLaunchIsTheSame) {
+    const auto design = SmallRocket();
+    RocketLaunch launch;
+    launch.windSpeed = 4.0;
+    launch.windFrom = 270.0;
+    launch.parachuteDragArea = DragArea(0.3, 0.8);
+    LaunchSpread none{0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    const auto spread = SpreadLandings(design, TestMotor(), launch, none, 2);
+    ASSERT_TRUE(spread) << spread.error;
+    ASSERT_EQ(spread.value.points.size(), 2U);
+    const auto one = Launch(design, launch);
+    for (const auto& point : spread.value.points) {
+        EXPECT_NEAR(point.north, one.landingNorth, 0.1);
+        EXPECT_NEAR(point.east, one.landingEast, 0.1);
+        EXPECT_NEAR(point.apogee, one.apogee, 0.01);
+        EXPECT_TRUE(point.hasOpened);
+    }
+}
+
+TEST(LandingSpread, DifferencesSpreadTheLandings) {
+    const auto design = SmallRocket();
+    RocketLaunch launch;
+    launch.windSpeed = 4.0;
+    launch.windFrom = 270.0;
+    launch.parachuteDragArea = DragArea(0.3, 0.8);
+    int heard = 0;
+    const auto spread = SpreadLandings(design, TestMotor(), launch, {}, 12, 7, [&heard](int done) { heard = done; });
+    ASSERT_TRUE(spread) << spread.error;
+    EXPECT_EQ(heard, 12);
+    EXPECT_EQ(spread.value.failed, 0);
+    double east = 0.0;
+    for (const auto& point : spread.value.points) {
+        east += point.east / 12.0;
+    }
+    EXPECT_NEAR(east, Launch(design, launch).landingEast, 0.35 * Launch(design, launch).landingEast);
+    EXPECT_LT(spread.value.DistanceOf(0.1), 0.95 * spread.value.DistanceOf(1.0));
+    EXPECT_LT(spread.value.LowestApogee(), 0.99 * spread.value.HighestApogee());
+    // The same seed gives the same launches.
+    const auto again = SpreadLandings(design, TestMotor(), launch, {}, 1, 7);
+    EXPECT_NEAR(again.value.points.front().east, spread.value.points.front().east, 0.1);
+}
+
+TEST(LandingSpread, ShareOfTheLandingsIsCounted) {
+    LandingSpread spread;
+    EXPECT_EQ(spread.DistanceOf(0.9), 0.0);
+    for (int i = 1; i <= 10; ++i) {
+        spread.points.push_back({0.0, -10.0 * i, 100.0 + i, 5.0, true});
+    }
+    EXPECT_DOUBLE_EQ(spread.DistanceOf(0.9), 90.0);
+    EXPECT_DOUBLE_EQ(spread.DistanceOf(1.0), 100.0);
+    EXPECT_DOUBLE_EQ(spread.DistanceOf(0.0), 10.0);
+    EXPECT_DOUBLE_EQ(spread.HighestApogee(), 110.0);
+}
+
+TEST(LandingSpread, CancelStopsItAndBadSettingsAreRefused) {
+    const auto design = SmallRocket();
+    std::atomic<bool> cancel = false;
+    int heard = 0;
+    const auto stopped = SpreadLandings(design, TestMotor(), {}, {}, 50, 1,
+                                        [&](int done) {
+                                            heard = done;
+                                            cancel = true;
+                                        },
+                                        &cancel);
+    EXPECT_FALSE(stopped);
+    EXPECT_TRUE(stopped.error.empty());
+    EXPECT_EQ(heard, 1);
+    LaunchSpread wrong;
+    wrong.drag = -0.1;
+    EXPECT_FALSE(SpreadLandings(design, TestMotor(), {}, wrong, 5));
+    EXPECT_FALSE(SpreadLandings(design, TestMotor(), {}, {}, 0));
+    auto weak = TestMotor();
+    for (auto& point : weak.curve) {
+        point.thrust *= 0.01;
+    }
+    const auto stays = SpreadLandings(design, weak, {}, {}, 2);
+    EXPECT_FALSE(stays);
+    EXPECT_FALSE(stays.error.empty());
 }
 
 TEST(RocketFlight, WeakMotorStaysOnThePadAndBadSettingsAreRefused) {

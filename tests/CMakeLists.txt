@@ -674,6 +674,7 @@ if(TARGET spark3d::ui_desktop)
         PRIVATE
             spark3d_compile_options
             spark3d::rocketry
+            $<TARGET_NAME_IF_EXISTS:spark3d::rocket_flight>
             spark3d::ui_desktop
             spark3d::document
             $<TARGET_NAME_IF_EXISTS:spark3d::mcp>

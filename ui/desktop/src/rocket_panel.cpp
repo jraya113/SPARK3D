@@ -1,6 +1,9 @@
 #include "rocket_panel.hpp"
 
 #include "rocket_lists.hpp"
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+#include "landing_map.hpp"
+#endif
 #include "spark3d/document/command_session.hpp"
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
@@ -253,9 +256,39 @@ void RocketPanel::BuildWind(QWidget* content, QVBoxLayout* column) {
     play_->hide();
     connect(play_, &QPushButton::clicked, this, &RocketPanel::PlayRequested);
     form->addRow(play_);
+    map_ = new QPushButton(tr("Landing Map..."), box);
+    map_->setObjectName(QStringLiteral("landingMapButton"));
+    map_->setToolTip(tr("Flies the rocket many times with small differences, and shows where it may land"));
+    connect(map_, &QPushButton::clicked, this, &RocketPanel::ShowLandingMap);
+    form->addRow(map_);
     column->addWidget(box);
 #ifndef SPARK3D_HAS_ROCKET_FLIGHT
     box->hide(); // This build has no flight engine.
+#endif
+}
+
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+rocketry::RocketLaunch RocketPanel::Launch() const {
+    rocketry::RocketLaunch launch;
+    launch.site = setup_.Conditions();
+    launch.windSpeed = setup_.windSpeed;
+    launch.windFrom = setup_.windFrom;
+    launch.railTilt = setup_.railTilt;
+    launch.railDirection = setup_.railDirection;
+    launch.ejectionDelay = setup_.ejectionDelay;
+    launch.parachuteDragArea = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())].ParachuteDragArea();
+    return launch;
+}
+#endif
+
+void RocketPanel::ShowLandingMap() {
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+    if (!map_->isEnabled()) {
+        return;
+    }
+    const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
+    LandingMapDialog dialog(rocket.design, *setup_.Plan(rocket.design.StageCount()), Launch(), this);
+    dialog.exec();
 #endif
 }
 
@@ -264,16 +297,9 @@ void RocketPanel::FlyInWind() {
     if (!fly_->isEnabled()) {
         return;
     }
-    rocketry::RocketLaunch launch;
-    launch.site = setup_.Conditions();
-    launch.windSpeed = setup_.windSpeed;
-    launch.windFrom = setup_.windFrom;
-    launch.railTilt = setup_.railTilt;
-    launch.railDirection = setup_.railDirection;
-    launch.ejectionDelay = setup_.ejectionDelay;
+    const auto launch = Launch();
     QApplication::setOverrideCursor(Qt::WaitCursor);
     const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
-    launch.parachuteDragArea = rocket.ParachuteDragArea();
     const auto result = rocketry::FlyRocket(rocket.design, *setup_.Plan(rocket.design.StageCount()), launch);
     QApplication::restoreOverrideCursor();
     if (!result) {
@@ -552,6 +578,7 @@ void RocketPanel::Refresh() {
     rocketChoice_->setVisible(rockets_.size() > 1);
     ShowSetup(); // The stages may have changed.
     fly_->setEnabled(false);
+    map_->setEnabled(false);
     flown_->clear(); // It was about the rocket before the change.
     play_->hide();
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
@@ -622,6 +649,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
             notes << tr("The motor is too weak to lift the rocket.");
         } else {
             fly_->setEnabled(true);
+            map_->setEnabled(true);
             QStringList stages;
             for (int i = design.StageCount() - 1; i > 0; --i) {
                 const auto& stage = flight.stages[static_cast<std::size_t>(i)];

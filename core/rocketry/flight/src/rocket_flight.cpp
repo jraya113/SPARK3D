@@ -109,7 +109,7 @@ double RocketFlight::LandingDistance() const {
 kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPlan& motors, const RocketLaunch& launch) {
     using Out = kernel::Result<RocketFlight>;
     if (launch.railTilt < 0.0 || launch.railTilt >= 80.0 || launch.site.railLength <= 0.0 || launch.windSpeed < 0.0 ||
-        launch.parachuteDragArea < 0.0) {
+        launch.parachuteDragArea < 0.0 || !(launch.dragFactor >= 0.0)) {
         return Out::Failure("The launch settings can't be used");
     }
     const StagedRocket rocket(design, motors);
@@ -140,7 +140,7 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
         const double middle = time + 0.5 * stepTime;
         const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(rocket.LastStage(middle));
         const double drag = 0.5 * airAt(distance * lean).density * speed * speed * aerodynamics.ReferenceArea()
-                            * aerodynamics.Drag(speed, airAt(distance * lean)).Total();
+                            * launch.dragFactor * aerodynamics.Drag(speed, airAt(distance * lean)).Total();
         const double pull = (rocket.Thrust(middle) - drag) / rocket.Mass(middle)
                             - Gravity(launch.site.siteHeight) * lean;
         const double next = std::max(0.0, speed + pull * stepTime); // The pad holds it up.
@@ -259,7 +259,7 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const MotorPl
                       -inertias.pitch / kSwingTime * now.turnRate.z};
         } else if (airspeed > 0.01) {
             const double push = 0.5 * air.density * airspeed * airspeed * area;
-            force.x -= push * aerodynamics.Drag(airspeed, air).Total() * std::cos(tilt);
+            force.x -= push * launch.dragFactor * aerodynamics.Drag(airspeed, air).Total() * std::cos(tilt);
             const NormalForce normal = aerodynamics.Normal(mach, tilt);
             if (sideways > 1e-9) {
                 const double side = push * normal.slope * std::min(tilt, std::numbers::pi - tilt) / sideways;
