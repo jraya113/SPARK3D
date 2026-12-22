@@ -94,6 +94,8 @@ public:
     void ZoomBy(double factor);
     /// Goes back to where the camera was before the last change of view.
     void PreviousView();
+    /// Keeps the current view for PreviousView, before something moves it step by step.
+    void RememberView();
 
     // --- Smooth turns ---
     /// Moves the camera to `target`, in a short smooth turn or at once. CameraChanged is sent for
@@ -159,7 +161,6 @@ private:
     /// Moves the camera with a mouse drag from the last position to `to`.
     void Drag(NavigationTool tool, const QPointF& to);
     void PickUnderPointer(const QPointF& at, bool add);
-    void RememberView();
     void EndTurn();
     void ShowCamera(const CameraState& state);
     void UpdatePickRadius();

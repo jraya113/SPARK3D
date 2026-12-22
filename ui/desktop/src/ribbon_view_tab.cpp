@@ -4,7 +4,6 @@
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
-#include "spark3d/viewport/camera_math.hpp"
 
 #include <QComboBox>
 #include <QDialog>
@@ -43,13 +42,26 @@ void DesktopWorkspace::BuildViewTab() {
             }
         };
     };
-    const auto projection = [this](bool perspective) {
-        return [this, perspective]() {
-            if (viewport_) {
-                viewport_->TurnTo(viewport::WithPerspective(viewport_->CaptureCameraState(), perspective), false);
-            }
-        };
-    };
+    const auto projection = [this](Projection kind) { return [this, kind]() { SetProjection(kind); }; };
+    auto* projections = MakeSmallButtons(
+        this, {{QStringLiteral("orthographicButton"), tr("Orthographic"), QStringLiteral("orthographic"),
+                projection(Projection::Orthographic), tr("Parallel edges stay parallel")},
+               {QStringLiteral("perspectiveButton"), tr("Perspective"), QStringLiteral("perspective"),
+                projection(Projection::Perspective), tr("Far parts look smaller")},
+               {QStringLiteral("perspectiveOrthoFacesButton"), tr("Perspective with Ortho Faces"),
+                QStringLiteral("perspective-ortho-faces"), projection(Projection::PerspectiveOrthoFaces),
+                tr("Perspective, but flat when you look squarely at a side of the view cube")}});
+    for (auto* button : projections->findChildren<QToolButton*>()) {
+        button->setCheckable(true);
+    }
+    auto* cube = MakeLargeButton(this, {QStringLiteral("viewCubeButton"), tr("View\nCube"), QStringLiteral("iso-view"),
+                                        [this]() {
+                                            auto options = viewOptions_;
+                                            options.showCube = !options.showCube;
+                                            ChangeViewOptions(options);
+                                        },
+                                        tr("Shows or hides the cube that turns the view")});
+    cube->setCheckable(true);
     const auto theme = [this](bool dark) {
         return [this, dark]() {
             Settings().setValue(QStringLiteral("darkTheme"), dark);
@@ -82,11 +94,7 @@ void DesktopWorkspace::BuildViewTab() {
                    this, {{QStringLiteral("shadedEdgesButton"), tr("Shaded with Edges"), QStringLiteral("shaded-edges"), display(viewport::DisplayMode::ShadedWithEdges), {}},
                           {QStringLiteral("shadedButton"), tr("Shaded"), QStringLiteral("shaded"), display(viewport::DisplayMode::Shaded), {}},
                           {QStringLiteral("wireframeButton"), tr("Wireframe"), QStringLiteral("wireframe"), display(viewport::DisplayMode::Wireframe), {}}}),
-               MakeSmallButtons(
-                   this, {{QStringLiteral("orthographicButton"), tr("Orthographic"), QStringLiteral("orthographic"),
-                           projection(false), tr("Parallel edges stay parallel")},
-                          {QStringLiteral("perspectiveButton"), tr("Perspective"), QStringLiteral("perspective"),
-                           projection(true), tr("Far parts look smaller")}}),
+               projections,
                large(CommandItem("sectionButton", tr("Section\nView"), "tools.section",
                                  tr("Cuts the picture of the model open at a plane. Again shows it whole"))),
                large({QStringLiteral("appearanceButton"), tr("Appearance"), QStringLiteral("appearance"),
@@ -97,12 +105,14 @@ void DesktopWorkspace::BuildViewTab() {
                MakeSmallButtons(this, {CommandItem("lookAtButton", tr("Look At"), "view.look_at",
                                                    tr("Turns the selected flat face to the front")),
                                        CommandItem("previousViewButton", tr("Previous"), "view.previous"),
-                                       CommandItem("zoomWindowButton", tr("Zoom Window"), "view.zoom_window")})}},
+                                       CommandItem("zoomWindowButton", tr("Zoom Window"), "view.zoom_window")}),
+               cube}},
              {tr("Theme"),
               {MakeSmallButtons(this, {{QStringLiteral("lightThemeButton"), tr("Light"), QStringLiteral("light-theme"), theme(false), {}},
                                        {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(true), {}}})}},
              {tr("Options"), {reverse}}}),
         tr("View"));
+    UpdateViewButtons();
 }
 
 void DesktopWorkspace::OnShowAppearanceStudio() {

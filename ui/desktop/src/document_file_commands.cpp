@@ -30,6 +30,7 @@ namespace {
 constexpr const char* kMaterial = "material";
 constexpr const char* kAppearance = "appearance";
 constexpr const char* kDrawing = "drawing";
+constexpr const char* kView = "view";
 
 QString DocumentFilter() {
     return DesktopWorkspace::tr("SPARK3D Documents (*.spark3d)");
@@ -74,7 +75,7 @@ std::string AddImported(const io::AssemblyNode& node, document::DocumentState& s
 
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterialName_ != savedMaterialName_ ||
-           activeAppearanceId_ != savedAppearanceId_ || SketchHasChanges();
+           activeAppearanceId_ != savedAppearanceId_ || documentView_ != savedDocumentView_ || SketchHasChanges();
 }
 
 void DesktopWorkspace::MarkSaved() {
@@ -82,6 +83,7 @@ void DesktopWorkspace::MarkSaved() {
     savedDrawingId_ = drawing_.ContentId();
     savedMaterialName_ = activeMaterialName_;
     savedAppearanceId_ = activeAppearanceId_;
+    savedDocumentView_ = documentView_;
     UpdateDocumentTitle();
 }
 
@@ -121,6 +123,8 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     }
     session_.Reset();
     drawing_.Reset(drawing::NewDrawing());
+    viewLock_.reset();
+    ChangeDocumentView(NewDocumentView(viewOptions_));
     materialCombo_->setCurrentIndex(0);
     documentPath_.clear();
     documentName_ = name.arg(++docCounter_);
@@ -128,6 +132,7 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     ClearError();
     MarkSaved();
     emit DocumentMutated();
+    GoHome(false);
     emit StatusMessage(tr("Started %1.").arg(documentName_));
     return true;
 }
@@ -162,6 +167,9 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     // A document whose drawing was never used stays free of it.
     if (const auto text = drawing::Serialize(drawing_.Get()); text != drawing::Serialize(drawing::NewDrawing())) {
         state.properties[kDrawing] = text;
+    }
+    if (documentView_ != DocumentView{}) {
+        state.properties[kView] = Serialize(documentView_);
     }
     const auto saved = document::SaveDocument(state, ToPath(file));
     if (!saved) {
@@ -219,6 +227,9 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     auto drawing = sheets.isEmpty() ? kernel::Result<drawing::Drawing>::Success(drawing::NewDrawing())
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : drawing::NewDrawing());
+    viewLock_.reset();
+    const QString view = property(kView);
+    ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
     materialCombo_->setCurrentIndex(0);
     Choose(materialCombo_, property(kMaterial));
     Choose(appearanceCombo_, property(kAppearance));
@@ -229,6 +240,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     ClearError();
     MarkSaved();
     emit DocumentMutated();
+    GoHome(false);
     if (const QString changed = BodiesWithAnotherSize(state.value); !changed.isEmpty()) {
         Refuse(tr("Opened %1, but these bodies have another size than when they were saved: %2. "
                   "Check them before you save.")

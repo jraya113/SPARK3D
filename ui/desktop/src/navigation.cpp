@@ -4,7 +4,6 @@
 #include "ribbon_builder.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
-#include "spark3d/viewport/camera_math.hpp"
 
 #include <QComboBox>
 #include <QCursor>
@@ -154,7 +153,7 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
     } else if (id == "view.fit_all") {
         viewport_->FitAll();
     } else if (id == "view.iso") {
-        viewport_->SetStandardView(viewport::StandardView::Isometric);
+        GoHome(viewOptions_.animate);
     } else if (id == "view.previous") {
         viewport_->PreviousView();
     } else if (id == "view.look_at") {
@@ -165,9 +164,7 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
             Refuse(tr("Select a flat face to look at first."));
             return true;
         }
-        const auto camera = viewport_->CaptureCameraState();
-        const kernel::Vec3 up = viewport::UpAfterTurn(camera, plane.value.normal, {}, true);
-        viewport_->TurnTo(viewport::FacingCamera(camera, plane.value.origin, plane.value.normal, up), true);
+        LookStraightAt(plane.value.origin, plane.value.normal);
     } else {
         return false;
     }

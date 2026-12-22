@@ -146,7 +146,7 @@ void DesktopWorkspace::ShowDrawing(bool show) {
     if (viewport_ && viewport_->parentWidget() == viewportHost_) {
         viewport_->setVisible(!show && !inSketch_);
     }
-    viewCube_->setVisible(!show && !inSketch_);
+    ShowViewCube();
     navBar_->setVisible(!show && !inSketch_);
     miniToolbar_->hide();
     for (auto* action : modelShortcuts_) {
