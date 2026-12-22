@@ -8,7 +8,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <functional>
 #include <numbers>
 #include <string>
 #include <vector>
@@ -485,6 +487,138 @@ TEST(V020SketchAndTNamingTest, FaceSketchUpdatesWhenParentFaceMovesAndProjectedE
     ASSERT_TRUE(session.PushPullFace("body_1", topFaceId, 5.0).ok);
     ASSERT_TRUE(sketch.UpdateFromSession(session, &err)) << err;
     EXPECT_NEAR(sketch.Plane().origin.z, 30.0, kLenTol);
+}
+
+const spark3d::sketch::ProjectedEdge2D* ProjectOnTop(
+    DocumentSession& session,
+    spark3d::sketch::FaceSketch& sketch,
+    const std::function<bool(const spark3d::document::EdgeRef&)>& wanted) {
+    for (const auto& e : session.ListEdges("body_1")) {
+        if (wanted(e) && sketch.ProjectEdge(session, "body_1", e.id)) {
+            return &sketch.ProjectedEdges().back();
+        }
+    }
+    return nullptr;
+}
+
+TEST(V020SketchAndTNamingTest, ProjectedLinesKeepTheirRealEndPoints) {
+    // A triangular prism whose sloped edge runs from (10,0) to (0,10).
+    DocumentSession session;
+    FeatureNode prism;
+    prism.type = FeatureType::ExtrudePolygon;
+    prism.outputBodyId = "body_1";
+    prism.polygon = {{0.0, 0.0}, {10.0, 0.0}, {0.0, 10.0}};
+    prism.parameters = {{"distance", 5.0}};
+    ASSERT_TRUE(session.AddFeature(prism).ok);
+    spark3d::sketch::FaceSketch sketch;
+    ASSERT_TRUE(sketch.AnchorToFace(session, "body_1", FindTopFaceId(session, "body_1")));
+
+    const auto* sloped = ProjectOnTop(session, sketch, [](const auto& e) {
+        return e.info.length > 14.0 && e.info.midpoint.z > 4.0;
+    });
+    ASSERT_NE(sloped, nullptr);
+    EXPECT_EQ(sloped->kind, spark3d::sketch::ProjectedCurveKind::Line);
+    for (const auto& p : {sloped->start, sloped->end}) {
+        const Vec3 world = sketch.PlaneToWorld(p);
+        EXPECT_NEAR(world.x + world.y, 10.0, kLenTol);
+        EXPECT_NEAR(world.x * world.y, 0.0, kLenTol);
+    }
+
+    const auto* vertical = ProjectOnTop(session, sketch, [](const auto& e) {
+        return e.info.bounds.SizeZ() > 4.0;
+    });
+    ASSERT_NE(vertical, nullptr);
+    EXPECT_EQ(vertical->kind, spark3d::sketch::ProjectedCurveKind::Point);
+    EXPECT_TRUE(sketch.Solve().Ok());
+}
+
+TEST(V020SketchAndTNamingTest, ProjectedCirclesAndArcsKeepTheirShape) {
+    using spark3d::sketch::ProjectedCurveKind;
+    DocumentSession session;
+    FeatureNode cylinder;
+    cylinder.type = FeatureType::Cylinder;
+    cylinder.outputBodyId = "body_1";
+    cylinder.origin = {3.0, 4.0, 0.0};
+    cylinder.parameters = {{"radius", 5.0}, {"height", 10.0}};
+    ASSERT_TRUE(session.AddFeature(cylinder).ok);
+    spark3d::sketch::FaceSketch sketch;
+    ASSERT_TRUE(sketch.AnchorToFace(session, "body_1", FindTopFaceId(session, "body_1")));
+    const auto* circle = ProjectOnTop(session, sketch, [](const auto& e) { return e.info.closed; });
+    ASSERT_NE(circle, nullptr);
+    EXPECT_EQ(circle->kind, ProjectedCurveKind::Circle);
+    EXPECT_NEAR(circle->radius, 5.0, kLenTol);
+    const Vec3 center = sketch.PlaneToWorld(circle->center);
+    EXPECT_NEAR(center.x, 3.0, kLenTol);
+    EXPECT_NEAR(center.y, 4.0, kLenTol);
+    const auto solved = sketch.Solve();
+    EXPECT_TRUE(solved.Ok()) << solved.message;
+    EXPECT_EQ(solved.dof, 0);
+
+    // Rounding a vertical edge of a box leaves quarter arcs, one on top and one below.
+    DocumentSession rounded;
+    ASSERT_TRUE(rounded.AddFeature([] {
+        FeatureNode box;
+        box.type = FeatureType::Box;
+        box.outputBodyId = "body_1";
+        box.parameters = {{"dx", 20.0}, {"dy", 20.0}, {"dz", 10.0}};
+        return box;
+    }()).ok);
+    for (const auto& e : rounded.ListEdges("body_1")) {
+        if (e.info.midpoint.x > 19.0 && e.info.midpoint.y > 19.0) {
+            ASSERT_TRUE(rounded.FilletEdges("body_1", {e.id}, 4.0).ok);
+            break;
+        }
+    }
+    int arcs = 0;
+    for (const auto& e : rounded.ListEdges("body_1")) {
+        if (e.info.curveType != spark3d::kernel::EdgeCurveType::Circle) {
+            continue;
+        }
+        spark3d::sketch::FaceSketch top;
+        ASSERT_TRUE(top.AnchorToFace(rounded, "body_1", FindTopFaceId(rounded, "body_1")));
+        ASSERT_TRUE(top.ProjectEdge(rounded, "body_1", e.id));
+        const auto& arc = top.ProjectedEdges().front();
+        EXPECT_EQ(arc.kind, ProjectedCurveKind::Arc);
+        EXPECT_NEAR(arc.radius, 4.0, kLenTol);
+        // Counter-clockwise by a quarter turn, whichever way the edge itself runs.
+        const double ax = arc.start.u - arc.center.u;
+        const double ay = arc.start.v - arc.center.v;
+        const double bx = arc.end.u - arc.center.u;
+        const double by = arc.end.v - arc.center.v;
+        EXPECT_NEAR(ax * by - ay * bx, 16.0, 1.0e-3);
+        EXPECT_TRUE(top.Solve().Ok());
+        ++arcs;
+    }
+    EXPECT_EQ(arcs, 2);
+}
+
+TEST(V020SketchAndTNamingTest, CircleSeenAtAnAngleBecomesPolyline) {
+    DocumentSession session;
+    FeatureNode cylinder;
+    cylinder.type = FeatureType::Cylinder;
+    cylinder.outputBodyId = "body_1";
+    cylinder.direction = {0.0, 1.0, 1.0};
+    cylinder.parameters = {{"radius", 5.0}, {"height", 10.0}};
+    ASSERT_TRUE(session.AddFeature(cylinder).ok);
+    FeatureNode box;
+    box.type = FeatureType::Box;
+    box.outputBodyId = "plate";
+    ASSERT_TRUE(session.AddFeature(box).ok);
+    spark3d::sketch::FaceSketch sketch;
+    ASSERT_TRUE(sketch.AnchorToFace(session, "plate", FindTopFaceId(session, "plate")));
+    const auto* tilted = ProjectOnTop(session, sketch, [](const auto& e) { return e.info.closed; });
+    ASSERT_NE(tilted, nullptr);
+    EXPECT_EQ(tilted->kind, spark3d::sketch::ProjectedCurveKind::Polyline);
+    ASSERT_GT(tilted->points.size(), 8U);
+    double minY = 1.0e9;
+    double maxY = -1.0e9;
+    for (const auto& p : tilted->points) {
+        const double y = sketch.PlaneToWorld(p).y;
+        minY = std::min(minY, y);
+        maxY = std::max(maxY, y);
+    }
+    EXPECT_NEAR(maxY - minY, 10.0 / std::numbers::sqrt2, 0.05); // foreshortened
+    EXPECT_TRUE(sketch.Solve().Ok());
 }
 
 TEST(V020SketchAndTNamingTest, DownstreamFilletsAndBoundaryGroupsSurviveUpstreamDimensionChange) {
