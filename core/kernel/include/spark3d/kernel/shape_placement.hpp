@@ -25,6 +25,9 @@ struct CylinderFace {
 /// separate, so the volume of the result never counts shared space twice.
 [[nodiscard]] Result<Shape> UniteSolids(const std::vector<Shape>& shapes);
 
+/// Groups shapes without changing them, so overlapping solids stay separate.
+[[nodiscard]] Result<Shape> MakeCompound(const std::vector<Shape>& shapes);
+
 /// The closed outer edge loop of a face, without the loops of its holes.
 [[nodiscard]] Result<Shape> OuterBoundary(const Shape& face);
 

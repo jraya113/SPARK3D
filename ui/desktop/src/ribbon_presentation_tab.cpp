@@ -4,15 +4,22 @@
 #include "ribbon_builder.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
-#include "spark3d/io/io_pipeline.hpp"
+#include "document_exports.hpp"
 #include "spark3d/presentation/presentation_engine.hpp"
 #endif
 
+#include <QEventLoop>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QTabWidget>
+#include <QTimer>
 #include <QToolButton>
 
+#include <atomic>
+#include <chrono>
+#include <future>
 #include <map>
 
 namespace spark3d::ui::desktop {
@@ -23,6 +30,10 @@ void DesktopWorkspace::BuildPresentationTab() {
     auto* btnMbom = MakeLargeButton(this, tr("MBOM /\nBOP"), QStringLiteral("fx"));
     auto* btnPubHtml = MakeLargeButton(this, tr("Export\nHTML"), QStringLiteral("viz"));
     auto* btnPubPdf = MakeLargeButton(this, tr("Export\nPDF"), QStringLiteral("stl"));
+    btnSeq->setObjectName(QStringLiteral("storyboardButton"));
+    btnMbom->setObjectName(QStringLiteral("mbomButton"));
+    btnPubHtml->setObjectName(QStringLiteral("exportHtmlButton"));
+    btnPubPdf->setObjectName(QStringLiteral("exportPdfButton"));
     connect(btnSeq, &QToolButton::clicked, this, &DesktopWorkspace::OnShowStoryboard);
     connect(btnMbom, &QToolButton::clicked, this, &DesktopWorkspace::OnShowMbomBop);
     connect(btnPubHtml, &QToolButton::clicked, this, &DesktopWorkspace::OnPublishHtml);
@@ -35,125 +46,125 @@ void DesktopWorkspace::BuildPresentationTab() {
         tr("Presentation"));
 }
 
-void DesktopWorkspace::OnShowStoryboard() {
+std::optional<std::vector<std::string>> DesktopWorkspace::SequenceBodies() {
 #ifdef SPARK3D_HAS_PRESENTATION
-    presentation::PresentationDocument doc;
-    doc.title = "SPARK3D Assembly Sequence";
-    const auto bodies = session_.ListBodies();
-    std::map<std::string, kernel::Shape> partShapes;
-    for (const auto& b : bodies) {
-        auto s = session_.GetBodyShape(b.id);
-        if (s) {
-            partShapes[b.id] = s.value;
+    std::map<std::string, kernel::Shape> parts;
+    for (const auto& body : session_.ListBodies()) {
+        if (auto shape = session_.GetBodyShape(body.id)) {
+            parts[body.id] = shape.value;
         }
     }
-    const auto order = presentation::PresentationEngine::AutoSequenceParts(
-        partShapes, {0.0, 0.0, 1.0}, 100.0, 6);
-    QString summary = tr("Auto-sequenced %1 part(s):\n").arg(order.size());
-    for (std::size_t i = 0; i < order.size(); ++i) {
-        summary += QStringLiteral("%1. %2\n").arg(i + 1).arg(QString::fromStdString(order[i]));
+    std::atomic<bool> cancelled = false;
+    QProgressDialog progress(tr("Finding an assembly order for %1 parts…").arg(parts.size()), tr("Cancel"), 0, 0, this);
+    progress.setObjectName(QStringLiteral("sequenceProgress"));
+    progress.setWindowTitle(tr("Storyboard"));
+    progress.setWindowModality(Qt::WindowModal); // Keeps the document unchanged meanwhile.
+    connect(&progress, &QProgressDialog::canceled, this, [&cancelled]() { cancelled = true; });
+
+    auto work = std::async(std::launch::async, [&parts, &cancelled]() {
+        return presentation::PresentationEngine::AutoSequenceParts(
+            parts, {0.0, 0.0, 1.0}, 100.0, 6, &cancelled);
+    });
+    QEventLoop loop;
+    QTimer poll;
+    connect(&poll, &QTimer::timeout, &loop, [&work, &loop]() {
+        if (work.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            loop.quit();
+        }
+    });
+    poll.start(20);
+    progress.show();
+    loop.exec();
+    auto order = work.get();
+    if (cancelled) {
+        Refuse(tr("Cancelled. No assembly order was made."));
+        return std::nullopt;
+    }
+    return order;
+#else
+    Refuse(tr("Presentation module not enabled in this build."));
+    return std::nullopt;
+#endif
+}
+
+void DesktopWorkspace::OnShowStoryboard() {
+    if (!RequireBodies()) {
+        return;
+    }
+    const auto order = SequenceBodies();
+    if (!order) {
+        return;
+    }
+    QString summary = tr("Auto-sequenced %1 part(s):\n").arg(order->size());
+    for (std::size_t i = 0; i < order->size(); ++i) {
+        summary += QStringLiteral("%1. %2\n").arg(i + 1).arg(QString::fromStdString((*order)[i]));
     }
     QMessageBox::information(this, tr("Presentation Storyboard"), summary);
     emit StatusMessage(tr("Collision-aware auto-sequence computed."));
-#else
-    emit StatusMessage(tr("Presentation module not enabled in this build."));
-#endif
 }
 
 void DesktopWorkspace::OnShowMbomBop() {
 #ifdef SPARK3D_HAS_PRESENTATION
-    presentation::PresentationDocument doc;
-    int idx = 1;
-    for (const auto& b : session_.ListBodies()) {
-        doc.partCatalog.push_back({b.id, b.name, "PN-" + std::to_string(idx), "Aluminum 6061", 1});
-        presentation::BuildStep step;
-        step.id = "step_" + std::to_string(idx);
-        step.orderIndex = idx;
-        step.title = "Install " + b.name;
-        step.instructionText = "Position and fasten " + b.id;
-        step.partStates.push_back({b.id, true, {}, {0, 0, 1}, 0.0});
-        doc.steps.push_back(step);
-        ++idx;
+    if (!RequireBodies()) {
+        return;
     }
+    const auto doc = WorkInstructions(session_, "Work Instructions", activeMaterialName_.toStdString());
     const auto mbom = presentation::PresentationEngine::GenerateMbom(doc);
     const auto bop = presentation::PresentationEngine::GenerateBop(doc);
     QString text = tr("MBOM (%1 items):\n").arg(mbom.size());
     for (const auto& r : mbom) {
-        text += QStringLiteral("  %1. %2 [%3] Qty %4\n")
+        text += tr("  %1. %2 [%3], %4, Qty %5\n")
                     .arg(r.itemNo)
-                    .arg(QString::fromStdString(r.name), QString::fromStdString(r.partId))
+                    .arg(QString::fromStdString(r.name), QString::fromStdString(r.partId),
+                         QString::fromStdString(r.material))
                     .arg(r.quantity);
     }
     text += tr("\nBOP (%1 steps):\n").arg(bop.size());
     for (const auto& r : bop) {
-        text += QStringLiteral("  Step %1: %2\n")
-                    .arg(r.stepNumber)
-                    .arg(QString::fromStdString(r.title));
+        text += tr("  Step %1: %2\n").arg(r.stepNumber).arg(QString::fromStdString(r.title));
     }
     QMessageBox::information(this, tr("MBOM & Bill of Process"), text);
 #else
-    emit StatusMessage(tr("Presentation module not enabled in this build."));
+    Refuse(tr("Presentation module not enabled in this build."));
 #endif
 }
 
 void DesktopWorkspace::OnPublishHtml() {
 #ifdef SPARK3D_HAS_PRESENTATION
+    if (!RequireBodies()) {
+        return;
+    }
     const QString file = QFileDialog::getSaveFileName(
-        this, tr("Export HTML Manual"), QStringLiteral("work_instructions.html"),
-        tr("HTML Files (*.html)"));
+        this, tr("Export HTML Manual"), QStringLiteral("work_instructions.html"), tr("HTML Files (*.html)"));
     if (file.isEmpty()) {
         return;
     }
-    presentation::PresentationDocument doc;
-    io::AssemblyDocument asmDoc;
-    int idx = 1;
-    for (const auto& b : session_.ListBodies()) {
-        auto s = session_.GetBodyShape(b.id);
-        if (s) {
-            asmDoc.roots.push_back({b.name, s.value, {}, false, {}, {}});
-        }
-        doc.partCatalog.push_back({b.id, b.name, "PN-" + std::to_string(idx), "Aluminum", 1});
-        presentation::BuildStep st;
-        st.id = "step_" + std::to_string(idx);
-        st.orderIndex = idx;
-        st.title = "Install " + b.name;
-        st.instructionText = "Align and install " + b.id;
-        st.partStates.push_back({b.id, true, {}, {0, 0, 1}, 0.0});
-        doc.steps.push_back(st);
-        ++idx;
-    }
-    const auto res = presentation::PresentationEngine::ExportInteractiveHtml(
-        doc, asmDoc, ToPath(file));
-    emit StatusMessage(res.ok ? tr("Exported HTML manual.")
-                              : QString::fromStdString(res.error));
+    const auto title = QFileInfo(file).completeBaseName().toStdString();
+    ReportFile(presentation::PresentationEngine::ExportInteractiveHtml(
+                   WorkInstructions(session_, title, activeMaterialName_.toStdString()),
+                   AssemblyOf(session_, title), ToPath(file)),
+               tr("Exported HTML manual: %1").arg(file));
+#else
+    Refuse(tr("Presentation module not enabled in this build."));
 #endif
 }
 
 void DesktopWorkspace::OnPublishPdf() {
 #ifdef SPARK3D_HAS_PRESENTATION
+    if (!RequireBodies()) {
+        return;
+    }
     const QString file = QFileDialog::getSaveFileName(
-        this, tr("Export Work Instruction PDF"), QStringLiteral("work_instructions.pdf"),
-        tr("PDF Files (*.pdf)"));
+        this, tr("Export Work Instruction PDF"), QStringLiteral("work_instructions.pdf"), tr("PDF Files (*.pdf)"));
     if (file.isEmpty()) {
         return;
     }
-    presentation::PresentationDocument doc;
-    int idx = 1;
-    for (const auto& b : session_.ListBodies()) {
-        doc.partCatalog.push_back({b.id, b.name, "PN-" + std::to_string(idx), "Aluminum", 1});
-        presentation::BuildStep st;
-        st.id = "step_" + std::to_string(idx);
-        st.orderIndex = idx;
-        st.title = "Install " + b.name;
-        st.instructionText = "Align and fasten " + b.id;
-        st.partStates.push_back({b.id, true, {}, {0, 0, 1}, 0.0});
-        doc.steps.push_back(st);
-        ++idx;
-    }
-    const auto res = presentation::PresentationEngine::ExportWorkInstructionPdf(
-        doc, ToPath(file));
-    emit StatusMessage(res.ok ? tr("Exported printable PDF work instructions.")
-                              : QString::fromStdString(res.error));
+    const auto title = QFileInfo(file).completeBaseName().toStdString();
+    ReportFile(presentation::PresentationEngine::ExportWorkInstructionPdf(
+                   WorkInstructions(session_, title, activeMaterialName_.toStdString()), ToPath(file)),
+               tr("Exported PDF work instructions: %1").arg(file));
+#else
+    Refuse(tr("Presentation module not enabled in this build."));
 #endif
 }
 

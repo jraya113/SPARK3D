@@ -1,6 +1,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
+#include "part_number.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/feature_params.hpp"
 
@@ -242,7 +243,7 @@ void DesktopWorkspace::OnShowBom() {
         const auto& b = bodies[static_cast<std::size_t>(i)];
         const double massKg = b.volume * 1.0e-9 * activeMaterialDensityKgM3_;
         tbl->setItem(i, 0, new QTableWidgetItem(QString::number(i + 1)));
-        tbl->setItem(i, 1, new QTableWidgetItem(QString::fromStdString("SPK-" + b.id)));
+        tbl->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(PartNumber(b.id))));
         tbl->setItem(i, 2, new QTableWidgetItem(QString::fromStdString(b.name.empty() ? b.id : b.name)));
         tbl->setItem(i, 3, new QTableWidgetItem(QString::number(b.volume, 'f', 1)));
         tbl->setItem(i, 4, new QTableWidgetItem(QString::number(massKg, 'f', 4)));

@@ -51,6 +51,7 @@ target_link_libraries(spark3d_ui_desktop
 
 if(TARGET spark3d::presentation)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_PRESENTATION=1)
+    target_sources(spark3d_ui_desktop PRIVATE src/document_exports.cpp)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::presentation spark3d::io)
 endif()
 

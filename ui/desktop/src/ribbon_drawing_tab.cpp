@@ -4,13 +4,17 @@
 #include "ribbon_builder.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
+#include "document_exports.hpp"
 #include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 #endif
 
+#include <QDate>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QMessageBox>
 #include <QTabWidget>
@@ -24,7 +28,8 @@ void DesktopWorkspace::BuildDrawingTab() {
     auto* btnDwgSec = MakeLargeButton(this, tr("Section"), QStringLiteral("trim"));
     auto* btnDwgDet = MakeLargeButton(this, tr("Detail"), QStringLiteral("circle"));
     auto* btnDwgDim = MakeLargeButton(this, tr("Dimension"), QStringLiteral("dimension"));
-    auto* btnDwgExp = MakeLargeButton(this, tr("Export\nPDF/DXF"), QStringLiteral("stl"));
+    auto* btnDwgExp = MakeLargeButton(this, tr("Export\nPDF"), QStringLiteral("stl"));
+    btnDwgExp->setObjectName(QStringLiteral("exportDrawingButton"));
     connect(btnDwgOrtho, &QToolButton::clicked, this, [this]() {
 #ifdef SPARK3D_HAS_PRESENTATION
         const auto bodies = session_.ListBodies();
@@ -32,7 +37,7 @@ void DesktopWorkspace::BuildDrawingTab() {
             emit StatusMessage(tr("No solid body to project."));
             return;
         }
-        const auto shape = session_.GetBodyShape(bodies.front().id);
+        const auto shape = AllBodies(session_);
         if (!shape) return;
         const auto proj = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
         if (!proj.ok) {
@@ -68,7 +73,7 @@ void DesktopWorkspace::BuildDrawingTab() {
         form->addRow(btns);
         if (dlg.exec() != QDialog::Accepted) return;
 
-        const auto shape = session_.GetBodyShape(bodies.front().id);
+        const auto shape = AllBodies(session_);
         if (!shape) return;
         const auto sec = io::IoPipeline::ProjectSectionView(
             shape.value, {{0.0, 0.0, zSpin->value()}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}});
@@ -89,7 +94,7 @@ void DesktopWorkspace::BuildDrawingTab() {
             emit StatusMessage(tr("No solid body for Detail View."));
             return;
         }
-        const auto shape = session_.GetBodyShape(bodies.front().id);
+        const auto shape = AllBodies(session_);
         if (!shape) return;
         const auto front = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
         if (!front.ok) return;
@@ -111,13 +116,13 @@ void DesktopWorkspace::BuildDrawingTab() {
             emit StatusMessage(tr("No solid body to dimension."));
             return;
         }
-        const auto shape = session_.GetBodyShape(bodies.front().id);
+        const auto shape = AllBodies(session_);
         if (!shape) return;
         const auto front = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
         if (!front.ok) return;
         const auto cls = io::IoPipeline::BuildCenterlines(front.value);
-        const auto bb = session_.GetBodyBoundingBox(bodies.front().id);
-        QString msg = tr("Associative Dimensions for %1\n\n").arg(QString::fromStdString(bodies.front().id));
+        const auto bb = kernel::KernelAdapter::ComputeBoundingBox(shape.value);
+        QString msg = tr("Overall size of %1 bodies\n\n").arg(bodies.size());
         if (bb) {
             msg += tr("Width (X): %1 mm\nDepth (Y): %2 mm\nHeight (Z): %3 mm\n")
                        .arg(bb.value.SizeX(), 0, 'f', 2)
@@ -132,38 +137,28 @@ void DesktopWorkspace::BuildDrawingTab() {
     });
     connect(btnDwgExp, &QToolButton::clicked, this, [this]() {
 #ifdef SPARK3D_HAS_PRESENTATION
-        const auto bodies = session_.ListBodies();
-        if (bodies.empty()) {
-            emit StatusMessage(tr("No solid body to export to 2D drawing."));
+        if (!RequireBodies()) {
             return;
         }
-        const QString out = QFileDialog::getSaveFileName(
-            this, tr("Export Multi-Sheet 2D Drawing PDF"), QStringLiteral("drawing.pdf"), tr("PDF Files (*.pdf)"));
-        if (out.isEmpty()) return;
-        const auto shape = session_.GetBodyShape(bodies.front().id);
-        if (!shape) return;
-        io::DrawingDocument doc;
-        doc.title = "SPARK3D Engineering Drawing";
-        io::DrawingSheet s;
-        s.id = "sheet_1";
-        s.name = "Orthographic";
-        s.titleBlock.title = "Part1";
-        s.titleBlock.partNumber = "SPK-001";
-        io::DrawingView v;
-        v.id = "v_front";
-        v.label = "FRONT";
-        v.type = io::DrawingViewType::Orthographic;
-        v.orthoView = io::OrthoView::Front;
-        v.dimensions = {
-            {"d_w", io::DimensionType::LinearHorizontal, "bbox_width", {}, {}, {}, 0.0, "mm", ""},
-            {"d_h", io::DimensionType::LinearVertical, "bbox_height", {}, {}, {}, 0.0, "mm", ""},
-        };
-        s.views = {v};
-        doc.sheets = {s};
-        if (!io::IoPipeline::UpdateDrawingDocument(doc, shape.value).ok) return;
-        const auto res = io::IoPipeline::ExportMultiSheetPdf2D(doc, ToPath(out));
-        emit StatusMessage(res.ok ? tr("Exported associative 2D PDF: %1").arg(out)
-                                  : QString::fromStdString(res.error));
+        const QString file = QFileDialog::getSaveFileName(
+            this, tr("Export 2D Drawing PDF"), QStringLiteral("drawing.pdf"), tr("PDF Files (*.pdf)"));
+        if (file.isEmpty()) {
+            return;
+        }
+        const auto model = AllBodies(session_);
+        if (!model) {
+            Refuse(QString::fromStdString(model.error));
+            return;
+        }
+        const auto drawing = FrontViewDrawing(
+            model.value, QFileInfo(file).completeBaseName().toStdString(), activeMaterialName_.toStdString(),
+            QDate::currentDate().toString(Qt::ISODate).toStdString());
+        if (!drawing) {
+            Refuse(QString::fromStdString(drawing.error));
+            return;
+        }
+        ReportFile(io::IoPipeline::ExportMultiSheetPdf2D(drawing.value, ToPath(file)),
+                   tr("Exported drawing: %1").arg(file));
 #else
         emit StatusMessage(tr("IO module unavailable."));
 #endif

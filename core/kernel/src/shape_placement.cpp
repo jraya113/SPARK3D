@@ -7,6 +7,7 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomAbs_SurfaceType.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -17,6 +18,7 @@
 #include <TopExp.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Wire.hxx>
@@ -172,6 +174,22 @@ Result<CylinderFace> DescribeCylinderFace(const Shape& shape, int faceIndex) {
         out.length = end - start;
         return Result<CylinderFace>::Success(out);
     });
+}
+
+Result<Shape> MakeCompound(const std::vector<Shape>& shapes) {
+    if (shapes.empty()) {
+        return Result<Shape>::Failure("There are no shapes to group");
+    }
+    BRep_Builder builder;
+    TopoDS_Compound compound;
+    builder.MakeCompound(compound);
+    for (const auto& shape : shapes) {
+        if (shape.IsNull()) {
+            return Result<Shape>::Failure("A shape to group is empty");
+        }
+        builder.Add(compound, UnwrapShape(shape));
+    }
+    return Result<Shape>::Success(WrapShape(compound));
 }
 
 int CountConnectedParts(const Shape& shape) {

@@ -4,16 +4,15 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/sheet_metal_body.hpp"
 
 #ifdef SPARK3D_HAS_SHEETMETAL
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
 #endif
 
-#include <QDialog>
-#include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
-#include <QFormLayout>
+#include <QLabel>
 #include <QMessageBox>
 #include <QTabWidget>
 #include <QToolButton>
@@ -91,69 +90,76 @@ void DesktopWorkspace::OnSheetMetalHem() {
     Commit(f, tr("Added a hem at the end of the sheet."));
 }
 
+#ifdef SPARK3D_HAS_SHEETMETAL
+std::optional<sheetmetal::FlatPattern2D> DesktopWorkspace::FlatPatternOfSelection() {
+    const auto body = TargetBody(tr("Select a sheet metal part first."));
+    if (!body) {
+        return std::nullopt;
+    }
+    const auto sheet = document::DescribeSheetMetalBody(session_.ListFeatures(), *body);
+    if (!sheet) {
+        Refuse(QString::fromStdString(sheet.error));
+        return std::nullopt;
+    }
+    if (!sheet.value.otherFeature.empty()) {
+        Refuse(tr("The flat pattern would leave out \"%1\". Only a sheet with a flange or a hem can be unfolded.")
+                   .arg(QString::fromStdString(sheet.value.otherFeature)));
+        return std::nullopt;
+    }
+    auto pattern = sheetmetal::SheetMetalEngine::UnfoldFlatPattern(
+        sheet.value.widthMm, sheet.value.lengthMm, sheet.value.flanges, sheet.value.rule);
+    if (!pattern) {
+        Refuse(QString::fromStdString(pattern.error));
+        return std::nullopt;
+    }
+    return std::move(pattern.value);
+}
+#endif
+
 void DesktopWorkspace::OnShowFlatPattern() {
 #ifdef SPARK3D_HAS_SHEETMETAL
-    QDialog dlg(this);
-    dlg.setWindowTitle(tr("Sheet Metal Rule & Flat Pattern"));
-    auto* form = new QFormLayout(&dlg);
-    auto* thick = new QDoubleSpinBox(&dlg); thick->setRange(0.2, 20.0); thick->setValue(2.0); thick->setSuffix(QStringLiteral(" mm"));
-    auto* rad = new QDoubleSpinBox(&dlg); rad->setRange(0.2, 30.0); rad->setValue(2.0); rad->setSuffix(QStringLiteral(" mm"));
-    auto* kf = new QDoubleSpinBox(&dlg); kf->setRange(0.1, 0.9); kf->setSingleStep(0.02); kf->setValue(0.44);
-    auto* baseLen = new QDoubleSpinBox(&dlg); baseLen->setRange(5.0, 1000.0); baseLen->setValue(100.0); baseLen->setSuffix(QStringLiteral(" mm"));
-    auto* width = new QDoubleSpinBox(&dlg); width->setRange(5.0, 1000.0); width->setValue(50.0); width->setSuffix(QStringLiteral(" mm"));
-    auto* leg = new QDoubleSpinBox(&dlg); leg->setRange(5.0, 500.0); leg->setValue(30.0); leg->setSuffix(QStringLiteral(" mm"));
-    auto* ang = new QDoubleSpinBox(&dlg); ang->setRange(10.0, 180.0); ang->setValue(90.0); ang->setSuffix(QStringLiteral(" deg"));
-    form->addRow(tr("Thickness (T):"), thick);
-    form->addRow(tr("Bend Radius (R):"), rad);
-    form->addRow(tr("K-Factor:"), kf);
-    form->addRow(tr("Base Length:"), baseLen);
-    form->addRow(tr("Width:"), width);
-    form->addRow(tr("Flange Leg:"), leg);
-    form->addRow(tr("Bend Angle:"), ang);
-    auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    form->addRow(btns);
-    if (dlg.exec() != QDialog::Accepted) return;
-
-    sheetmetal::SheetMetalRule rule{thick->value(), rad->value(), kf->value(), 2.0, 3.0};
-    sheetmetal::FlangeSpec fl;
-    fl.id = "bend_1";
-    fl.flangeLengthMm = leg->value();
-    fl.bendAngleDeg = ang->value();
-    const auto fp = sheetmetal::SheetMetalEngine::UnfoldFlatPattern(width->value(), baseLen->value(), {fl}, rule);
-    if (!fp.ok) {
-        QMessageBox::warning(this, tr("Flat Pattern"), QString::fromStdString(fp.error));
+    const auto pattern = FlatPatternOfSelection();
+    if (!pattern) {
         return;
     }
-    const auto& row = fp.value.bendTable[0];
-    QMessageBox::information(this, tr("Flat Pattern Summary"),
-        tr("Developed Length: %1 mm\nWidth: %2 mm\nBend Allowance (BA): %3 mm\nBend Deduction (BD): %4 mm\nK-Factor: %5")
-            .arg(fp.value.developedLengthMm, 0, 'f', 3)
-            .arg(fp.value.widthMm, 0, 'f', 2)
-            .arg(row.bendAllowanceMm, 0, 'f', 3)
-            .arg(row.bendDeductionMm, 0, 'f', 3)
-            .arg(rule.kFactor, 0, 'f', 2));
+    QString text = tr("Flat size: %1 × %2 mm, %3 mm thick\nK-factor: %4\n")
+                       .arg(pattern->widthMm, 0, 'f', 2)
+                       .arg(pattern->developedLengthMm, 0, 'f', 3)
+                       .arg(pattern->thicknessMm, 0, 'f', 2)
+                       .arg(pattern->kFactor, 0, 'f', 2);
+    for (const auto& bend : pattern->bendTable) {
+        text += tr("%1: %2° at radius %3 mm, bend allowance %4 mm, bend deduction %5 mm\n")
+                    .arg(QString::fromStdString(bend.bendId))
+                    .arg(bend.angleDeg, 0, 'f', 1)
+                    .arg(bend.radiusMm, 0, 'f', 2)
+                    .arg(bend.bendAllowanceMm, 0, 'f', 3)
+                    .arg(bend.bendDeductionMm, 0, 'f', 3);
+    }
+    errorLabel_->clear();
+    QMessageBox::information(this, tr("Flat Pattern"), text);
 #else
-    emit StatusMessage(tr("Sheet Metal module unavailable."));
+    Refuse(tr("Sheet Metal module unavailable."));
 #endif
 }
 
 void DesktopWorkspace::OnExportFlatPattern() {
 #ifdef SPARK3D_HAS_SHEETMETAL
-    const QString out = QFileDialog::getSaveFileName(
+    const auto pattern = FlatPatternOfSelection();
+    if (!pattern) {
+        return;
+    }
+    const QString file = QFileDialog::getSaveFileName(
         this, tr("Export 1:1 Flat Pattern DXF"), QStringLiteral("flat_pattern.dxf"), tr("DXF Files (*.dxf)"));
-    if (out.isEmpty()) return;
-    sheetmetal::SheetMetalRule rule;
-    sheetmetal::FlangeSpec fl;
-    fl.id = "bend_1";
-    const auto fp = sheetmetal::SheetMetalEngine::UnfoldFlatPattern(50.0, 100.0, {fl}, rule);
-    if (!fp.ok) return;
-    const auto res = sheetmetal::SheetMetalEngine::ExportFlatPatternDxf(fp.value, ToPath(out));
-    emit StatusMessage(res.ok ? tr("Exported 1:1 DXF with bend layers: %1").arg(out)
-                              : QString::fromStdString(res.error));
+    if (file.isEmpty()) {
+        return;
+    }
+    ReportFile(sheetmetal::SheetMetalEngine::ExportFlatPatternDxf(*pattern, ToPath(file)),
+               tr("Exported the %1 × %2 mm flat pattern: %3")
+                   .arg(pattern->widthMm, 0, 'f', 2)
+                   .arg(pattern->developedLengthMm, 0, 'f', 2)
+                   .arg(file));
 #else
-    emit StatusMessage(tr("Sheet Metal module unavailable."));
+    Refuse(tr("Sheet Metal module unavailable."));
 #endif
 }
 

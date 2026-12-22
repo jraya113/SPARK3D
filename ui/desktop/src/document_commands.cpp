@@ -5,8 +5,8 @@
 #include "spark3d/document/document_session.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
+#include "document_exports.hpp"
 #include "spark3d/io/io_pipeline.hpp"
-#include "spark3d/presentation/presentation_engine.hpp"
 #endif
 
 #include <QAction>
@@ -22,8 +22,6 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
-
-#include <map>
 
 namespace spark3d::ui::desktop {
 
@@ -57,27 +55,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     fileMenu->addAction(tr("Save"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("file.save")); });
     fileMenu->addSeparator();
     fileMenu->addAction(tr("Export STL (3D Print)..."), this, &DesktopWorkspace::OnExportStl);
-    fileMenu->addAction(tr("Export STEP..."), this, [this]() {
-#ifdef SPARK3D_HAS_PRESENTATION
-        const auto bodies = session_.ListBodies();
-        if (bodies.empty()) {
-            emit StatusMessage(tr("No solid body to export."));
-            return;
-        }
-        const QString out = QFileDialog::getSaveFileName(this, tr("Export STEP"), QStringLiteral("part.step"), tr("STEP Files (*.step *.stp)"));
-        if (out.isEmpty()) return;
-        io::AssemblyDocument doc;
-        doc.name = "SPARK3D_Part";
-        for (const auto& b : bodies) {
-            auto s = session_.GetBodyShape(b.id);
-            if (s) doc.roots.push_back({b.id, s.value, {}, false, {}, {}});
-        }
-        const auto res = io::IoPipeline::ExportStep(doc, ToPath(out));
-        emit StatusMessage(res.ok ? tr("Exported STEP: %1").arg(out) : QString::fromStdString(res.error));
-#else
-        emit StatusMessage(tr("IO module unavailable."));
-#endif
-    });
+    fileMenu->addAction(tr("Export STEP..."), this, &DesktopWorkspace::OnExportStep);
     fileMenu->addSeparator();
     fileMenu->addAction(tr("iProperties..."), this, &DesktopWorkspace::OnShowParameterTable);
     fileBtn->setMenu(fileMenu);
@@ -105,6 +83,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     // Inventor 2021 QAT Material & Appearance dropdowns (coupled so Appearance only offers
     // physically compatible finishes for the selected Material).
     materialCombo_ = new QComboBox(qat);
+    materialCombo_->setObjectName(QStringLiteral("materialChoice"));
     for (const auto& m : MaterialCatalog()) {
         materialCombo_->addItem(QString::fromLatin1(m.name));
     }
@@ -131,20 +110,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
 void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     const std::string id = commandId.toStdString();
     if (id == "file.new") { OnNewPart(); }
-    else if (id == "file.save") {
-        const QString out = QFileDialog::getSaveFileName(this, tr("Save STEP"), QStringLiteral("part.step"), tr("STEP Files (*.step *.stp)"));
-        if (!out.isEmpty()) {
-#ifdef SPARK3D_HAS_PRESENTATION
-            io::AssemblyDocument doc;
-            for (const auto& b : session_.ListBodies()) {
-                auto s = session_.GetBodyShape(b.id);
-                if (s) doc.roots.push_back({b.id, s.value, {}, false, {}, {}});
-            }
-            const auto res = io::IoPipeline::ExportStep(doc, ToPath(out));
-            emit StatusMessage(res.ok ? tr("Saved STEP: %1").arg(out) : QString::fromStdString(res.error));
-#endif
-        }
-    }
+    else if (id == "file.save") { OnExportStep(); }
     else if (id == "edit.undo") { OnUndo(); }
     else if (id == "edit.redo") { OnRedo(); }
     else if (id == "ui.toggle_mode") { emit ModeSwitchRequested(); }
@@ -215,7 +181,7 @@ void DesktopWorkspace::OnNewDrawing() {
 #ifdef SPARK3D_HAS_PRESENTATION
     const auto bodies = session_.ListBodies();
     if (!bodies.empty()) {
-        const auto shape = session_.GetBodyShape(bodies.front().id);
+        const auto shape = AllBodies(session_);
         if (shape) {
             const auto proj = io::IoPipeline::ProjectOrthographic(shape.value, io::OrthoView::Front);
             if (proj.ok) {
@@ -246,18 +212,13 @@ void DesktopWorkspace::OnNewPresentation() {
 #ifdef SPARK3D_HAS_PRESENTATION
     const auto bodies = session_.ListBodies();
     if (!bodies.empty()) {
-        std::map<std::string, kernel::Shape> partShapes;
-        for (const auto& b : bodies) {
-            auto s = session_.GetBodyShape(b.id);
-            if (s) {
-                partShapes[b.id] = s.value;
-            }
+        const auto order = SequenceBodies();
+        if (!order) {
+            return;
         }
-        const auto order = presentation::PresentationEngine::AutoSequenceParts(
-            partShapes, {0.0, 0.0, 1.0}, 100.0, 6);
         emit StatusMessage(tr("Started new Presentation (%1) — %2 part(s) sequenced.")
                                .arg(docName)
-                               .arg(order.size()));
+                               .arg(order->size()));
         return;
     }
 #endif
@@ -327,21 +288,59 @@ void DesktopWorkspace::OnShowParameterTable() {
     }
 }
 
-void DesktopWorkspace::OnExportStl() {
-#ifdef SPARK3D_HAS_PRESENTATION
-    const auto bodies = session_.ListBodies();
-    if (bodies.empty()) {
-        emit StatusMessage(tr("No solid body to export."));
+bool DesktopWorkspace::RequireBodies() {
+    if (session_.ListBodies().empty()) {
+        Refuse(tr("Add a body first."));
+        return false;
+    }
+    return true;
+}
+
+void DesktopWorkspace::ReportFile(const kernel::Result<bool>& result, const QString& success) {
+    if (!result.ok) {
+        Refuse(QString::fromStdString(result.error));
         return;
     }
-    const QString out = QFileDialog::getSaveFileName(this, tr("Export STL"), QStringLiteral("part.stl"), tr("STL Files (*.stl)"));
-    if (out.isEmpty()) return;
-    const auto shape = session_.GetBodyShape(bodies.front().id);
-    if (!shape) return;
-    const auto res = io::IoPipeline::ExportStl(shape.value, ToPath(out), true);
-    emit StatusMessage(res.ok ? tr("Exported STL: %1").arg(out) : QString::fromStdString(res.error));
+    errorLabel_->clear();
+    emit StatusMessage(success);
+}
+
+void DesktopWorkspace::OnExportStl() {
+#ifdef SPARK3D_HAS_PRESENTATION
+    if (!RequireBodies()) {
+        return;
+    }
+    const QString file = QFileDialog::getSaveFileName(
+        this, tr("Export STL"), QStringLiteral("part.stl"), tr("STL Files (*.stl)"));
+    if (file.isEmpty()) {
+        return;
+    }
+    const auto shape = AllBodies(session_);
+    if (!shape) {
+        Refuse(QString::fromStdString(shape.error));
+        return;
+    }
+    ReportFile(io::IoPipeline::ExportStl(shape.value, ToPath(file), true),
+               tr("Exported %1 bodies to %2.").arg(session_.ListBodies().size()).arg(file));
 #else
-    emit StatusMessage(tr("IO module unavailable."));
+    Refuse(tr("This build cannot export files."));
+#endif
+}
+
+void DesktopWorkspace::OnExportStep() {
+#ifdef SPARK3D_HAS_PRESENTATION
+    if (!RequireBodies()) {
+        return;
+    }
+    const QString file = QFileDialog::getSaveFileName(
+        this, tr("Export STEP"), QStringLiteral("part.step"), tr("STEP Files (*.step *.stp)"));
+    if (file.isEmpty()) {
+        return;
+    }
+    ReportFile(io::IoPipeline::ExportStep(AssemblyOf(session_, "SPARK3D_Part"), ToPath(file)),
+               tr("Exported STEP: %1").arg(file));
+#else
+    Refuse(tr("This build cannot export files."));
 #endif
 }
 
