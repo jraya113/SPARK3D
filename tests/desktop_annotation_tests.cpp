@@ -2,10 +2,12 @@
 
 #include "drawing_canvas.hpp"
 #include "spark3d/mbd/annotations.hpp"
+#include "spark3d/mbd/stack_up.hpp"
 
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QPushButton>
 #include <QPlainTextEdit>
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkRenderWindowInteractor.h>
@@ -151,6 +153,62 @@ TEST_F(DesktopAnnotationTest, WeldBetweenTwoFacesHasALengthAndGoesIntoATable) {
     EXPECT_EQ(canvas.CurrentSheet().tables[0].kind, drawing::TableKind::Welds);
     Click(QStringLiteral("weldTableButton"));
     EXPECT_EQ(canvas.CurrentSheet().tables.size(), 1U) << "One table is enough";
+}
+
+TEST_F(DesktopAnnotationTest, StackUpIsSavedChangedAndDeleted) {
+    const auto stacks = [&]() { return mbd::ParseStackUps(session.Record(mbd::kStackUpsRecord)).value.items; };
+    const auto top = AddBox(60, 40, 30, {0, 0, 20});
+    Select(Face(body, {0, 0, -1}));
+    Select(Face(body, {0, 0, 1}), true);
+    ClickAndAccept(QStringLiteral("modelSizeButton"), {{"tolerance", 1}, {"upper", 0.1}});
+    ASSERT_EQ(Set().items.size(), 1U) << Error();
+    ClickAndAccept(QStringLiteral("annotationSettingsButton"), {{"general", 2}});
+
+    Select(Face(body, {0, 0, -1}));
+    ClickAndUse(QStringLiteral("stackUpButton"), [&](QDialog& panel) {
+        const auto* steps = panel.findChild<QListWidget*>(QStringLiteral("steps"));
+        EXPECT_EQ(steps->count(), 0);
+        Accept(panel);
+        EXPECT_TRUE(stacks().empty()) << "One face is not enough";
+    });
+    Select(Face(body, {0, 0, -1}));
+    ClickAndUse(QStringLiteral("stackUpButton"), [&](QDialog& panel) {
+        const auto* note = panel.findChild<QLabel*>(QStringLiteral("stackResult"));
+        auto* steps = panel.findChild<QListWidget*>(QStringLiteral("steps"));
+        Select(Face(top, {0, 0, 1}), true);
+        EXPECT_TRUE(note->text().contains(QStringLiteral("49.700 to 50.300"))) << note->text().toStdString(); // 20 ±0.1 and 30 ±0.2
+        ASSERT_EQ(steps->count(), 3);
+        panel.findChild<QLineEdit*>(QStringLiteral("highest"))->setText(QStringLiteral("50,2"));
+        EXPECT_TRUE(note->text().contains(QStringLiteral("does not fit"))) << note->text().toStdString();
+        steps->setCurrentRow(2);
+        panel.findChild<QLineEdit*>(QStringLiteral("try"))->setText(QStringLiteral("0.05"));
+        EXPECT_TRUE(note->text().contains(QStringLiteral("49.850 to 50.150 (fits)"))) << note->text().toStdString();
+        EXPECT_EQ(steps->currentRow(), 2);
+        panel.findChild<QLineEdit*>(QStringLiteral("lowest"))->setText(QStringLiteral("x"));
+        Accept(panel);
+    });
+    EXPECT_TRUE(stacks().empty()) << "A limit has to be a number";
+    Select(Face(body, {0, 0, -1}));
+    Select(Face(top, {0, 0, 1}), true);
+    ClickAndAccept(QStringLiteral("stackUpButton"));
+    ASSERT_EQ(stacks().size(), 1U) << Error();
+    EXPECT_EQ(stacks()[0].name, "Stack-up 1");
+
+    ClickAndUse(QStringLiteral("stackUpButton"), [&](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("stack"))->setCurrentIndex(1);
+        panel.findChild<QLineEdit*>(QStringLiteral("name"))->setText(QStringLiteral("Height"));
+        Accept(panel);
+    });
+    ASSERT_EQ(stacks().size(), 1U);
+    EXPECT_EQ(stacks()[0].name, "Height");
+    ClickAndUse(QStringLiteral("stackUpButton"), [&](QDialog& panel) {
+        EXPECT_FALSE(panel.findChild<QPushButton*>(QStringLiteral("deleteStackUp"))->isEnabled());
+        panel.findChild<QComboBox*>(QStringLiteral("stack"))->setCurrentIndex(1);
+        panel.findChild<QPushButton*>(QStringLiteral("deleteStackUp"))->click();
+    });
+    EXPECT_TRUE(stacks().empty());
+    EXPECT_TRUE(session.Undo().ok);
+    EXPECT_EQ(stacks().size(), 1U);
 }
 
 TEST_F(DesktopAnnotationTest, OnlyTheProgramMovesTheCameraOnTheDesktop) {

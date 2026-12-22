@@ -539,6 +539,7 @@ private:
     [[nodiscard]] int FocusedAnnotation() const;
     void OnAnnotationSettings();
     void OnCheckAnnotations();
+    void OnStackUp();
     void OnShowAnnotations();
 
     // Pictures. The render page takes the place of the 3D view while the Render tab is open.

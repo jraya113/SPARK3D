@@ -89,6 +89,8 @@ public:
     QComboBox* AddChoice(const QString& name, const QString& label, const QStringList& items);
     /// Adds a text that the command fills in, such as a result.
     QLabel* AddNote(const QString& name);
+    /// Adds something that has no name of its own beside it, such as a chart.
+    void AddWidget(QWidget* widget);
     /// Adds a line that shows what is selected in the model. `current` returns its name, or
     /// nothing while the selection does not fit. The user can only accept once it fits.
     void AddPick(const QString& label, const QString& request, std::function<QString()> current);

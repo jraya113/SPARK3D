@@ -32,6 +32,7 @@ struct ComponentPart {
     std::vector<std::string> faceIds;
     std::vector<std::string> edgeIds;
     std::map<std::string, std::string> properties; // As in DocumentState, for example the material
+    std::map<std::string, std::string> records;    // As in DocumentState, for example the annotations
     double ownVolume = 0.0; // Without the children
     std::vector<Child> children;
 };

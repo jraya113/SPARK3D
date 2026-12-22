@@ -332,6 +332,10 @@ QLabel* ParameterDialog::AddNote(const QString& name) {
     return note;
 }
 
+void ParameterDialog::AddWidget(QWidget* widget) {
+    Form()->addRow(widget);
+}
+
 void ParameterDialog::AddPick(
     const QString& label, const QString& request, std::function<QString()> current) {
     const Section before = std::exchange(section_, Section::Input);
