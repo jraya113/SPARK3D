@@ -76,10 +76,12 @@ jobs:
           path: ${{ steps.vcpkg.outputs.cache-dir }}
           key: ${{ steps.vcpkg.outputs.cache-key }}
 
+      # Not with --preset, which would set the triplet back to the preset's own and build every
+      # package again.
       - name: Build
         shell: bash
         run: |
-          cmake --preset windows-msvc-release -DSPARK3D_REQUIRE_DEPS=ON
+          cmake -DSPARK3D_REQUIRE_DEPS=ON "$BUILD_DIR"
           cmake --build --preset windows-msvc-release
 
       - name: Test
