@@ -82,10 +82,15 @@ public:
         const kernel::Axis3& axisB = {},
         double value = 0.0);
 
+    /// Moves and rotates parts until every joint and mate holds. Axes are in each part's own
+    /// coordinates, and motion that a constraint leaves free is kept as it is. If a constraint
+    /// is unsupported or cannot be met, `ok` is false and no part moves.
     [[nodiscard]] SolveAssemblyResult SolveConstraints();
     [[nodiscard]] int ComputeRemainingDof() const;
 
     // --- Shapr3D-style One-Step Align ---
+    /// Rotates and moves a part so that `movingPoint` lands on `targetPoint`. All points and
+    /// directions are in world coordinates. The normals end up opposed if `flip`, else equal.
     kernel::Result<bool> AlignFaceToFace(
         std::string_view movingInstanceId,
         const kernel::Vec3& movingPoint,
@@ -100,6 +105,7 @@ public:
         const kernel::Axis3& targetAxis);
 
     // --- Static & Dynamic Interference / Clearance (BRepExtrema_DistShapeShape) ---
+    // Parts that only touch are not a collision, unless a clearance is required.
     [[nodiscard]] kernel::Result<InterferenceReport> CheckClearance(
         std::string_view instanceA,
         std::string_view instanceB,

@@ -51,7 +51,7 @@ public:
         const kernel::Shape& obstacleShape,
         const std::string& movingPartId = "moving",
         const std::string& obstaclePartId = "obstacle",
-        double clearanceThreshold = 1.0e-3);
+        double clearanceThreshold = 0.0);
 
     /// Sweeps `movingShape` along `direction * distance` and flags the first interference
     /// against any shape in `obstacles`.
@@ -62,7 +62,7 @@ public:
         double distance,
         int samples,
         const std::map<std::string, kernel::Shape>& obstacles,
-        double clearanceThreshold = 1.0e-3);
+        double clearanceThreshold = 0.0);
 
     /// Orders parts into a collision-free disassembly/build sequence along the provided
     /// extraction vector (checks each candidate against all remaining parts). Parts that

@@ -102,11 +102,33 @@ struct FaceInfo {
     BoundingBox bounds{};
 };
 
+enum class EdgeCurveType {
+    Line,
+    Circle, // full circle or arc
+    Other,
+};
+
 struct EdgeInfo {
     int index = -1;
+    EdgeCurveType curveType = EdgeCurveType::Other;
     Vec3 midpoint{};
+    Vec3 start{};
+    Vec3 end{};
+    bool closed = false; // start and end are the same point
+    /// Circles and arcs only. The arc runs counter-clockwise around `axis` from start to end.
+    Vec3 center{};
+    Vec3 axis{};
+    double radius = 0.0;
     double length = 0.0;
     BoundingBox bounds{};
+};
+
+/// Where the faces and edges of a shape went during one operation. `faces[i]` holds the indices
+/// in the result that old face `i` became: empty if it is gone, several if it was split. Two old
+/// faces with the same index were merged. Result faces that appear nowhere are new.
+struct TopologyHistory {
+    std::vector<std::vector<int>> faces;
+    std::vector<std::vector<int>> edges;
 };
 
 struct ValidationReport {
