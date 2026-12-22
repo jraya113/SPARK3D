@@ -1,12 +1,13 @@
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
+#include "spark3d/ui/tablet/icon_provider.hpp"
 
 #if defined(SPARK3D_HAS_QUICK_VTK)
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
-#include <QQmlEngine>
 #endif
 
 #include <QQmlContext>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWidget>
 #include <QResizeEvent>
@@ -408,6 +409,7 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
     // The bridge belongs to the QML widget, which deletes its bindings before its children. As a
     // sibling it could go first, and every binding would then report an error on exit.
     qmlOverlay_ = new QQuickWidget(this);
+    AddIconProvider(*qmlOverlay_->engine());
     bridge_ = new TabletBridge(session, qmlOverlay_);
     qmlOverlay_->setResizeMode(QQuickWidget::SizeRootObjectToView);
     qmlOverlay_->rootContext()->setContextProperty(QStringLiteral("tabletBridge"), bridge_);

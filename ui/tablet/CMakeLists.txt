@@ -2,7 +2,9 @@ find_package(Qt6 COMPONENTS Core Gui Widgets Qml Quick QuickControls2 QuickWidge
 find_package(VTK COMPONENTS GUISupportQtQuick InteractionStyle RenderingCore QUIET)
 
 add_library(spark3d_ui_tablet STATIC
+    include/spark3d/ui/tablet/icon_provider.hpp
     include/spark3d/ui/tablet/tablet_workspace.hpp
+    src/icon_provider.cpp
     src/tablet_workspace.cpp
     tablet_resources.qrc
 )
@@ -21,6 +23,7 @@ target_include_directories(spark3d_ui_tablet
 target_link_libraries(spark3d_ui_tablet
     PUBLIC
         spark3d_compile_options
+        spark3d::ui_icons
         spark3d::ui_registry
         spark3d::viewport
         spark3d::document

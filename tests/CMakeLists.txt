@@ -237,6 +237,20 @@ if(TARGET spark3d::ui_tablet)
     gtest_discover_tests(spark3d_tablet_controls_tests)
 endif()
 
+if(TARGET spark3d::ui_icons)
+    add_executable(spark3d_icon_tests
+        icon_tests.cpp
+    )
+    target_link_libraries(spark3d_icon_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_icons
+            spark3d::ui_registry
+            GTest::gtest
+    )
+    gtest_discover_tests(spark3d_icon_tests)
+endif()
+
 if(TARGET spark3d::ui_desktop)
     add_executable(spark3d_spacemouse_tests
         spacemouse_tests.cpp
