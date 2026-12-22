@@ -740,29 +740,56 @@ Repeats a body or features at the points of a sketch. The first point stands for
 
 Surfaces have no thickness. The **Surface** group builds them and turns them into solids.
 
-#### Patch {#patchButton icon=boundary-patch}
+[Extrude](#extrudeButton), [Revolve](#revolveButton), [Sweep](#sweepButton) and [Loft](#loftButton) make a surface when **Result** is **New surface**. An open sketch always gives a surface, because it has no area to fill.
 
-Makes a surface inside the outline of a face or a round edge. Select the face or edge first.
+#### Patch {#patchButton surface.patch icon=boundary-patch}
 
-#### Stitch {#stitchButton icon=stitch}
+Fills a closed loop of edges, or the outline of a face, with a surface.
 
-Joins all surfaces in the document that meet. A closed set becomes a solid.
+Turn on **Go on smoothly** when the patch should leave the faces around it without a crease. This does not work where they stand at a right angle to the opening.
 
-#### Thicken {#thickenButton icon=thicken}
+#### Stitch {#stitchButton surface.stitch icon=stitch}
 
-Makes a solid of the thickness you type from a face. Select the face first.
+Joins surfaces that meet along their edges. A closed set becomes a solid.
+
+The panel starts with the surfaces you have selected, or with all of them.
+
+#### Thicken {#thickenButton surface.thicken icon=thicken}
+
+Makes a solid from one or more faces that touch. Select a surface to use all of its faces.
+
+The thickness goes to one side, to the other side, or half to each.
+
+#### Offset Surface {#offsetSurfaceButton surface.offset icon=offset-surface}
+
+Makes a surface at a distance from one or more faces that touch.
+
+A negative distance goes to the other side. A distance of 0 copies the faces.
+
+#### Extend Surface {#extendButton surface.extend icon=extend-surface}
+
+Makes a surface larger at the open edges you select. It goes on straight from there.
+
+#### Trim Surface {#trimButton surface.trim icon=trim-surface}
+
+Cuts a part of a surface away.
+
+- **Cut with:** an origin plane, a work plane, a flat face, a sketch, or another body that crosses the surface. A closed sketch cuts a hole.
+- **Keep the other part:** swaps what stays and what goes.
+
+#### Ruled Surface {#ruledSurfaceButton surface.ruled icon=ruled-surface}
+
+Makes a straight strip that starts at the edges you select.
+
+It leaves the edge at a right angle to the face beside it, straight on from that face, or along an axis. **Tilt** turns it away from the first two directions.
+
+#### Replace Face {#replaceFaceButton surface.replace_face icon=replace-face}
+
+Moves a flat face of a solid to a surface and gives it that shape. The surface has to reach past the solid on every side.
 
 #### Loft Surface {#loftSurfaceButton icon=loft-surface}
 
 Makes a surface between two circles, without a solid.
-
-#### Extend Surface {#extendButton icon=extend-surface}
-
-Makes a surface that is larger than a flat face on every side. Select the face first.
-
-#### Trim Surface {#trimButton icon=trim-surface}
-
-Cuts away the part of a surface that lies inside a solid body. Select the surface first, then choose the body.
 
 ## Changing the history {#history}
 

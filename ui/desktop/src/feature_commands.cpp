@@ -45,6 +45,14 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.pattern_path", {FeatureType::PatternPath, "Path Pattern"}},
         {"model.pattern_sketch", {FeatureType::PatternSketch, "Sketch Pattern"}},
         {"model.mirror", {FeatureType::Mirror, "Mirror"}},
+        {"surface.patch", {FeatureType::BoundaryPatch, "Patch"}},
+        {"surface.stitch", {FeatureType::StitchSurfaces, "Stitch"}},
+        {"surface.thicken", {FeatureType::ThickenFace, "Thicken"}},
+        {"surface.extend", {FeatureType::ExtendEdges, "Extend Surface"}},
+        {"surface.trim", {FeatureType::TrimSurface, "Trim Surface"}},
+        {"surface.offset", {FeatureType::OffsetSurface, "Offset Surface"}},
+        {"surface.ruled", {FeatureType::RuledSurface, "Ruled Surface"}},
+        {"surface.replace_face", {FeatureType::ReplaceFace, "Replace Face"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
         {"design.shaft", {FeatureType::Shaft, "Shaft"}},
         {"design.spring", {FeatureType::Spring, "Spring"}},
@@ -91,10 +99,19 @@ bool NeedsSketch(FeatureType type) {
 }
 
 bool NeedsBody(FeatureType type) {
-    const auto effect = document::BodyEffectOf(type);
-    return effect == document::BodyEffect::Changes || type == FeatureType::SplitBody ||
-           type == FeatureType::BoltedJoint || type == FeatureType::EndCap || type == FeatureType::Gusset ||
-           type == FeatureType::MoldSplit;
+    switch (type) {
+    case FeatureType::SplitBody:
+    case FeatureType::BoltedJoint:
+    case FeatureType::EndCap:
+    case FeatureType::Gusset:
+    case FeatureType::MoldSplit:
+    case FeatureType::BoundaryPatch:
+    case FeatureType::StitchSurfaces:
+    case FeatureType::ThickenFace:
+    case FeatureType::OffsetSurface:
+    case FeatureType::RuledSurface: return true;
+    default: return document::BodyEffectOf(type) == document::BodyEffect::Changes;
+    }
 }
 
 } // namespace
@@ -128,6 +145,14 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
         made = form.Read();
     }
     const bool onlyNoted = type == FeatureType::Thread && made.parameters[document::param::kModeled] == 0.0;
+    if (type == FeatureType::StitchSurfaces) {
+        if (Commit(made, {})) {
+            const bool closed = session_.ValidateBody(session_.ListFeatures().back().outputBodyId).solidCount > 0;
+            emit StatusMessage((closed ? tr("Stitched %1 surfaces into a solid.") : tr("Stitched %1 surfaces into one open surface."))
+                                   .arg(made.toolBodyIds.size()));
+        }
+        return;
+    }
     Commit(made, onlyNoted ? tr("Added the thread to the history. The solid keeps its smooth face.")
                            : tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
 }

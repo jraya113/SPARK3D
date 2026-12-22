@@ -361,7 +361,7 @@ TEST_F(ModelingFeaturesTest, PatchClosesAHoleRimOrCoversAFace) {
     patch.targetEdgeIds = {rim};
     EXPECT_NEAR(Area(Add(patch)), 9.0 * kPi, 1.0e-3);
     patch.targetEdgeIds = {straight};
-    ExpectRefused(patch, "not a closed loop");
+    ExpectRefused(patch, "closed loop");
 }
 
 TEST_F(ModelingFeaturesTest, SurfacesCanBeExtendedTrimmedAndThickened) {

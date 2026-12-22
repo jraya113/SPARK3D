@@ -343,12 +343,7 @@ private:
     std::optional<sheetmetal::FlatPattern> FlatPatternOfSelection();
     void OnExportFlatPattern();
     void SaveFlatPattern(const sheetmetal::FlatPattern& pattern);
-    void OnBoundaryPatch();
     void OnLoftSurface();
-    void OnExtendSurface();
-    void OnTrimSurface();
-    void OnStitch();
-    void OnThicken();
     void OnMesh();
     /// Shows loads, supports and results in the 3D view, or takes them away.
     void ShowSimulation(bool show);

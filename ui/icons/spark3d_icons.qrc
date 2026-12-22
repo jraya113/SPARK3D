@@ -214,6 +214,7 @@
         <file>svg/animation.svg</file>
         <file>svg/motion.svg</file>
         <file>svg/assistant.svg</file>
+        <file>svg/offset-surface.svg</file>
         <file>svg/script.svg</file>
         <file>svg/search.svg</file>
         <file>svg/section-view.svg</file>
@@ -329,7 +330,9 @@
         <file>svg/validate.svg</file>
         <file>svg/replace-component.svg</file>
         <file>svg/open-part.svg</file>
+        <file>svg/replace-face.svg</file>
         <file>svg/return-to-assembly.svg</file>
+        <file>svg/ruled-surface.svg</file>
         <file>svg/update-parts.svg</file>
         <file>svg/vertical.svg</file>
         <file>svg/view-representation.svg</file>

@@ -100,6 +100,10 @@ enum class FeatureType {
     SheetMetalRoll,
     SheetMetalLoft,
     Freeform, // A smooth body, or a sheet, that a cage of points pulls into shape
+    OffsetSurface,
+    RuledSurface,
+    ExtendEdges, // Of a surface body, while ExtendSurface makes a new one from a flat face
+    ReplaceFace, // toolBodyId is the surface that shapes the new face
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -120,6 +124,7 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
+enum class RuledKind { Normal, Tangent, AlongAxis }; // Which way a RuledSurface leaves its edges
 enum class GearsMade { Both, First, Second };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
 enum class TrimKind { ToFace, AroundBody };

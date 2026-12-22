@@ -113,6 +113,10 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::SheetMetalRoll, "SheetMetalRoll"},
     NamedValue{FeatureType::SheetMetalLoft, "SheetMetalLoft"},
     NamedValue{FeatureType::Freeform, "Freeform"},
+    NamedValue{FeatureType::OffsetSurface, "OffsetSurface"},
+    NamedValue{FeatureType::RuledSurface, "RuledSurface"},
+    NamedValue{FeatureType::ExtendEdges, "ExtendEdges"},
+    NamedValue{FeatureType::ReplaceFace, "ReplaceFace"},
 };
 
 constexpr std::array kBooleanOps{

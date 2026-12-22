@@ -206,8 +206,26 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kDistance};
         return kNames;
     }
+    case FeatureType::OffsetSurface:
+    case FeatureType::ExtendEdges: {
+        static const Names kNames{param::kDistance};
+        return kNames;
+    }
+    case FeatureType::RuledSurface: {
+        static const Names kNames{param::kKind, param::kLength, param::kAngleDeg, param::kAxis,
+                                  param::kFlipped, param::kOtherSide};
+        return kNames;
+    }
+    case FeatureType::BoundaryPatch: {
+        static const Names kNames{param::kTangent};
+        return kNames;
+    }
+    case FeatureType::TrimSurface: {
+        static const Names kNames{param::kPlane, param::kFlipped};
+        return kNames;
+    }
     case FeatureType::ThickenFace: {
-        static const Names kNames{param::kThickness};
+        static const Names kNames{param::kThickness, param::kFlipped, param::kSymmetric};
         return kNames;
     }
     case FeatureType::Sketch: {
@@ -216,19 +234,19 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::ExtrudeSketch: {
         static const Names kNames{param::kDistance, param::kSide, param::kDistance2,
-                                  param::kExtent, param::kTaperDeg};
+                                  param::kExtent, param::kTaperDeg, param::kSurface};
         return kNames;
     }
     case FeatureType::RevolveSketch: {
-        static const Names kNames{param::kAngleDeg, param::kAxisLine};
+        static const Names kNames{param::kAngleDeg, param::kAxisLine, param::kSurface};
         return kNames;
     }
     case FeatureType::SweepSketch: {
-        static const Names kNames{param::kParallel};
+        static const Names kNames{param::kParallel, param::kSurface};
         return kNames;
     }
     case FeatureType::LoftSketch: {
-        static const Names kNames{param::kRuled};
+        static const Names kNames{param::kRuled, param::kSurface};
         return kNames;
     }
     case FeatureType::RibSketch: {
@@ -354,9 +372,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::SheetMetalUnfold:
     case FeatureType::SheetMetalRefold:
     case FeatureType::PatternSketch:
-    case FeatureType::BoundaryPatch:
-    case FeatureType::TrimSurface:
     case FeatureType::StitchSurfaces:
+    case FeatureType::ReplaceFace:
     case FeatureType::Boolean:
     case FeatureType::DeleteFaces:
     case FeatureType::ImportedBody:
@@ -414,6 +431,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalUnfold:
     case FeatureType::SheetMetalRefold:
     case FeatureType::SheetMetalPunch:
+    case FeatureType::ExtendEdges:
+    case FeatureType::ReplaceFace:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -426,6 +445,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::ExtendSurface:
     case FeatureType::StitchSurfaces:
     case FeatureType::ThickenFace:
+    case FeatureType::OffsetSurface:
+    case FeatureType::RuledSurface:
     case FeatureType::SplitBody:
     case FeatureType::GearPair:
     case FeatureType::Shaft:
