@@ -7,6 +7,7 @@ add_executable(spark3d_core_tests
     body_features_tests.cpp
     measure_tests.cpp
     configuration_tests.cpp
+    design_rules_tests.cpp
     parameter_sheet_tests.cpp
 )
 
@@ -351,6 +352,7 @@ if(TARGET spark3d::ui_desktop)
     add_executable(spark3d_desktop_workspace_tests
         desktop_drawing_tests.cpp
         desktop_configuration_tests.cpp
+        desktop_rules_tests.cpp
         desktop_feature_tests.cpp
         desktop_interface_tests.cpp
         desktop_workspace_tests.cpp

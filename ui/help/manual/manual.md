@@ -770,6 +770,35 @@ Keeps several versions of a part in one document, such as its sizes. Each row of
 
 In the file, a heading such as `width [in]` gives the unit. An empty cell takes the value that the model has now.
 
+#### Rules {#rulesButton icon=rules}
+
+Keeps the parameters and features of a part in line with each other, with short rules that you write.
+
+1. Click **Rules**, then **Add**. Double-click the rule in the list to give it a name.
+2. Type the rule. **Insert** puts in the names of parameters and features.
+3. Click **Apply**. If something is wrong, the message says in which line.
+
+```
+// More holes in a wide plate, and a rib only when it is needed
+if (width > 100) { holes := 4; } else { holes := 2; }
+include('Rib1', width > 100);
+if (depth < 5) refuse('The depth must be at least 5 mm, not ', depth);
+note('The plate has ', holes, ' holes');
+```
+
+| Write | To |
+| --- | --- |
+| `depth := width / 2;` | Set a parameter. The rule wins over a value that you type for it |
+| `include('Rib1', width > 100);` | Keep a feature only when the condition is true. `suppress` does the opposite |
+| `refuse('...', depth);` | Refuse the change and show the text |
+| `note('...', holes);` | Show a text in the status bar |
+| `if (a > b) { ... } else { ... }` | Choose. `and`, `or`, `not`, `==` and `!=` work too |
+| `var half := width / 2;` | Keep a value for this rule only |
+
+- The rules run after every change, from top to bottom, and are part of the same undo step. Clear the check mark of a rule to switch it off.
+- Functions such as `min`, `max`, `round`, `sqrt` and `sin` work as in formulas. Lengths are in millimeters.
+- Rules also run for each row of the [Table of Sizes](#configurationsButton).
+
 #### Export STL {#exportStlButton exportStlAction file.export_stl icon=export-stl}
 
 Saves all bodies as an STL file for 3D printing.

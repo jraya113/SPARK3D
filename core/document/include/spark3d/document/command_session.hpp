@@ -80,6 +80,12 @@ public:
     /// Changes the model to another configuration.
     virtual CommandResult ActivateConfiguration(std::string_view name) = 0;
 
+    // --- Rules ---
+    [[nodiscard]] virtual std::vector<DesignRule> Rules() const = 0;
+    /// Replaces the rules and runs them, in one undo step. From then on they run after every
+    /// command, and a command that a rule refuses fails.
+    virtual CommandResult SetRules(std::vector<DesignRule> rules) = 0;
+
     /// Replaces the contents of a sketch and rebuilds everything made from it.
     virtual CommandResult SetSketch(std::string_view featureId, const SketchData& sketch) = 0;
 

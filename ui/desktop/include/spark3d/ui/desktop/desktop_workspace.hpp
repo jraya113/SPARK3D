@@ -300,6 +300,8 @@ private:
     /// The table with one row for each version of the part.
     void OnShowConfigurations();
     void ActivateConfiguration(const QString& name);
+    /// The rules that keep parameters and features in line with each other.
+    void OnShowRules();
     /// Asks for a spreadsheet that sets the parameters from now on.
     void OnLinkSheet();
     void OnUnlinkSheet();
