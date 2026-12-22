@@ -293,8 +293,8 @@ void FeatureForm::Harness() {
         QStringList ends;
         if (lines) {
             int number = 0;
-            for (const auto& end : generators::HarnessEnds(lines.value)) {
-                ends << Tr("End %1 (%2, %3, %4)").arg(++number).arg(Tenths(end.x), Tenths(end.y), Tenths(end.z));
+            for (const auto& at : generators::HarnessEnds(lines.value)) {
+                ends << Tr("End %1 (%2, %3, %4)").arg(++number).arg(Tenths(at.x), Tenths(at.y), Tenths(at.z));
             }
         }
         const int places = std::min(static_cast<int>(ends.size()), param::kMostConnectors);
