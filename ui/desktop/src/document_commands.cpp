@@ -5,6 +5,7 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
 
@@ -156,6 +157,7 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
     search->setFixedWidth(190);
     qat->addWidget(search);
     addCommand("helpButton", "help", "help.manual");
+    addCommand("aboutButton", "about", "help.about");
     addCommand("tabletModeButton", "desktop-tablet", "ui.toggle_mode");
 
     addToolBar(Qt::TopToolBarArea, qat);
@@ -222,6 +224,10 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
     const std::string id = commandId.toStdString();
     if (id == "help.manual") {
         help_->OpenManualHere(); // Leaves an open command panel alone.
+        return;
+    }
+    if (id == "help.about") {
+        help::OpenAbout();
         return;
     }
     if (id.starts_with("view.") && !inSketch_) {

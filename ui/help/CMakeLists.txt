@@ -1,9 +1,20 @@
 find_package(Qt6 COMPONENTS Core Gui Widgets REQUIRED)
 
+set(_vcpkg_share "")
+if(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
+    set(_vcpkg_share "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share")
+endif()
+include(about_data.cmake)
+spark3d_about_data("${CMAKE_SOURCE_DIR}" "${_vcpkg_share}" "${CMAKE_CURRENT_BINARY_DIR}/about")
+
 add_library(spark3d_ui_help STATIC
+    "${CMAKE_CURRENT_BINARY_DIR}/about/about.qrc"
+    include/spark3d/ui/help/about_window.hpp
     include/spark3d/ui/help/help_popup.hpp
     include/spark3d/ui/help/manual.hpp
     include/spark3d/ui/help/manual_window.hpp
+    src/about_window.cpp
+    src/help_colors.hpp
     src/help_popup.cpp
     src/manual.cpp
     src/manual_window.cpp

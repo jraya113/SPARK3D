@@ -2,7 +2,7 @@
 
 #include "spark3d/io/detail/pdf_file.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
-#include "spark3d/process/process_runner.hpp"
+#include "spark3d/process/dwg_converter.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAlgoAPI_Section.hxx>
@@ -663,19 +663,11 @@ kernel::Result<Sketch2DData> IoPipeline::ImportDxf(const std::filesystem::path& 
 kernel::Result<bool> IoPipeline::ConvertDwgToDxfOutOfProcess(
     const std::filesystem::path& dwgPath,
     const std::filesystem::path& dxfOutputPath,
-    const std::filesystem::path& dwg2dxfExe) {
-    if (!std::filesystem::exists(dwgPath)) {
-        return kernel::Result<bool>::Failure("ConvertDwgToDxfOutOfProcess: input DWG not found");
-    }
-    std::filesystem::path exe = dwg2dxfExe;
-    if (exe.empty()) {
-        exe = "dwg2dxf";
-    }
-    const int rc = process::RunProcess(
-        {process::PathToUtf8(exe), process::PathToUtf8(dwgPath), "-o", process::PathToUtf8(dxfOutputPath)});
-    if (rc != 0 || !std::filesystem::exists(dxfOutputPath)) {
-        return kernel::Result<bool>::Failure(
-            "ConvertDwgToDxfOutOfProcess: dwg2dxf helper exited with code " + std::to_string(rc));
+    const std::filesystem::path& dwg2dxfExe,
+    std::chrono::milliseconds timeLimit) {
+    const std::string error = process::RunDwg2Dxf(dwg2dxfExe, dwgPath, dxfOutputPath, timeLimit);
+    if (!error.empty()) {
+        return kernel::Result<bool>::Failure("ConvertDwgToDxfOutOfProcess: " + error);
     }
     return kernel::Result<bool>::Success(true);
 }

@@ -10,13 +10,14 @@
 .PARAMETER InstallDir
     Override installation directory (defaults to manifest installDir, i.e., toolchains/).
 .PARAMETER Tools
-    Subset of tools to process: all, qt6, calculix, openfoam.
+    Subset of tools to process: all, qt6, calculix, openfoam, mesa. "all" leaves out mesa,
+    a software OpenGL for running the tests on computers without a graphics card.
 #>
 [CmdletBinding()]
 param(
     [switch]$VerifyOnly,
     [string]$InstallDir = "",
-    [ValidateSet("all", "qt6", "calculix", "openfoam")]
+    [ValidateSet("all", "qt6", "calculix", "openfoam", "mesa")]
     [string[]]$Tools = @("all")
 )
 
@@ -132,6 +133,35 @@ if ($Selected -contains "calculix") {
         Write-Host "  [EXTRACT] $archivePath -> $ccxDir"
         Expand-Archive -Path $archivePath -DestinationPath $ccxDir -Force
         Write-Host "  [OK] CalculiX $($ccx.version) ready in $ccxDir" -ForegroundColor Green
+    }
+}
+
+# --- Mesa (software OpenGL for tests) ---
+if ($Selected -contains "mesa") {
+    $mesa = $Manifest.tools.mesa
+    $plat = $mesa.platforms."windows-x64"
+    $mesaDir = Join-Path $InstallDir $plat.expectedSubdir
+    $mesaMarker = Join-Path $mesaDir $plat.verifyFile
+    Write-Host "==> Mesa $($mesa.version)" -ForegroundColor Yellow
+
+    if (Test-Path $mesaMarker) {
+        Write-Host "  [OK] Found $mesaMarker" -ForegroundColor Green
+    } elseif ($VerifyOnly) {
+        Write-Host "  [MISSING] Mesa $($mesa.version) not found in $mesaDir" -ForegroundColor Red
+        $Failures++
+    } else {
+        Ensure-Dir $DownloadsDir
+        Ensure-Dir $mesaDir
+        $archivePath = Join-Path $DownloadsDir $plat.archiveName
+        if (-not (Test-Path $archivePath)) {
+            Write-Host "  [DOWNLOAD] $($plat.url)"
+            Invoke-WebRequest -Uri $plat.url -OutFile $archivePath -UseBasicParsing
+        }
+        Test-Checksum -FilePath $archivePath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
+        & 7z x -y "-o$mesaDir" $archivePath | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "7z failed with exit code $LASTEXITCODE" }
+        if (-not (Test-Path $mesaMarker)) { throw "Mesa has no $($plat.verifyFile)" }
+        Write-Host "  [OK] Mesa $($mesa.version) ready in $mesaDir" -ForegroundColor Green
     }
 }
 

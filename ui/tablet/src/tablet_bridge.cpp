@@ -2,6 +2,7 @@
 
 #include "command_menu.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/manual.hpp"
 #include "spark3d/ui/help/manual_window.hpp"
 #include "spark3d/ui/tablet/touch_sizes.hpp"
@@ -1353,6 +1354,10 @@ void TabletBridge::WithHost(const std::function<void(shell::WorkspaceHost&)>& ac
 void TabletBridge::run(const QString& command) {
     if (command == QLatin1String("help.manual")) {
         openManual();
+        return;
+    }
+    if (command == QLatin1String("help.about")) {
+        help::OpenAbout();
         return;
     }
     for (const auto& action : kEditActions) {

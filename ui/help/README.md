@@ -1,6 +1,6 @@
 # ui/help
 
-The user manual, and the help pop-ups that lead to it. The desktop and the tablet share both. Nothing here needs the internet.
+The user manual, the help pop-ups that lead to it, and the About window. The desktop and the tablet share both. Nothing here needs the internet.
 
 `manual/manual.md` is the only source. It is compiled into the program, and holds:
 
@@ -31,3 +31,12 @@ Rounds one or more edges.
 - **Desktop:** `HelpPopup::Install(window)` replaces the tooltips of the window. The pop-up stays open for a moment after the mouse leaves the icon, and for as long as the mouse is on it, so that its link can be clicked. F1 opens the section of the icon under the mouse.
 - **Tablet:** press and hold an icon, or rest a mouse or pen on it. A hold does not run the command.
 - A button that is turned off can say why with the `helpNote` property (`kHelpNote`).
+
+## The About window
+
+Nothing in it is typed in by hand:
+
+- **Version:** `project(SPARK3D VERSION ...)` in the top `CMakeLists.txt`.
+- **Date:** the newest commit, read by `about_data.cmake` when the build is configured. Without a Git history it is the day of the build.
+- **Open source software:** `THIRD_PARTY_NOTICES.md`. A test fails when a dependency in `vcpkg.json`, `tools-manifest.json` or `services/cloud/requirements.txt` is missing there.
+- **All packages:** what vcpkg built, from the `vcpkg.spdx.json` and `copyright` files that it installs. Some recipes name no license, so `about_data.cmake` holds those, and a test fails when one is missing. A build without vcpkg lists only libslvs here.
