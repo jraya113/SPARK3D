@@ -460,6 +460,13 @@ int main(int argc, char** argv) {
         return RUN_ALL_TESTS();
     }
     qputenv("QT_QPA_PLATFORM", "offscreen");
+#if defined(Q_OS_WIN)
+    // Without this folder the offscreen platform has no fonts there. It draws wide boxes instead, and
+    // the ribbon folds panels whose buttons the tests need.
+    if (!qEnvironmentVariableIsSet("QT_QPA_FONTDIR")) {
+        qputenv("QT_QPA_FONTDIR", qgetenv("WINDIR") + "/Fonts");
+    }
+#endif
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QApplication app(argc, argv);
