@@ -44,12 +44,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install the solver worker's packages and CalculiX
+      - name: Install CalculiX
         shell: pwsh
-        run: |
-          python -m pip install --disable-pip-version-check -r services/cloud/requirements.txt
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./scripts/setup_tools.ps1 -Tools calculix
+        run: ./scripts/setup_tools.ps1 -Tools calculix
 
       # Qt Quick Controls has file names so long that vcpkg's default build folder takes them
       # past the 260-character limit of Windows paths, so packages are built in D:/b.
@@ -169,9 +166,6 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-
-      - name: Install the solver worker's packages
-        run: python -m pip install --disable-pip-version-check -r services/cloud/requirements.txt
 
       - name: Build dependencies
         run: |
