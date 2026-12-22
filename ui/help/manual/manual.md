@@ -1142,6 +1142,49 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 Will show the stresses from a simulation in color. It is not available yet, because SPARK3D cannot load results.
 
+## Electronics tab {#electronics}
+
+An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from www.kicad.org, and open the board here. SPARK3D needs KiCad 7 or newer on this computer.
+
+#### Open Board {#openKicadBoardButton icon=circuit-board}
+
+Makes a 3D device from a KiCad board, with the board and every component as a body.
+
+1. Save the board in KiCad.
+2. Click **Open Board** and choose the `.kicad_pcb` file.
+3. Save the document. It then holds everything, and can be opened on a computer without KiCad.
+
+The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import** adds only the shape of a board to the document that is open.
+
+SPARK3D does not follow later changes in KiCad. Open the board again to get them.
+
+#### Device Contents {#deviceContentsButton icon=device-contents}
+
+Lists the connectors with their pins, the components and the connections of the board.
+
+#### Simulate Circuit {#simulateCircuitButton icon=simulate-circuit}
+
+Applies voltages to the board and calculates the voltage of every connection over time.
+
+1. Check the ground and the voltages that are applied from outside. SPARK3D suggests them from names such as `GND` and `+5V`.
+2. Enter the time to simulate. The voltages are switched on at its start.
+3. Click **Simulate**, and check the connections to see in the graph. Point at the graph to read the values.
+
+**Components** shows the voltage, current and power of each component. One that gets more than its limit is red and at the top. The limits come from the size of a resistor, the kind of a diode or transistor, and a voltage in the value of a capacitor, such as `10uF/25V`.
+
+These components are simulated: resistors, capacitors, inductors, diodes, LEDs, Zener diodes, common transistors, linear voltage regulators, common operational amplifiers, potentiometers, batteries and fuses. **What is simulated** names the components that are left out, such as chips without a model, and what SPARK3D had to assume. The models are typical for their kind and not the data of a manufacturer, so check important values against the data sheet.
+
+**Programs of microcontrollers:** a board with an AVR microcontroller, such as an ATmega328P or ATtiny85, or with an Arduino Uno, Nano, Mini or Mega can run its real program in the simulation:
+
+1. Make the compiled program, a `.hex` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name.
+2. Click **Choose…** beside the chip and choose the file.
+3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
+4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
+
+The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as displays, sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
+
+The ground, the voltages, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
+
 ## Drawing tab {#drawings}
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.
@@ -1488,6 +1531,7 @@ Saves the document under a new name or in another folder.
 | OBJ | .obj | Meshes without units | Yes | Yes |
 | PLY | .ply | A mesh without units, often from a scanner | Yes | Yes |
 | glTF | .glb, .gltf | Meshes for the web and for presentations | Yes, unless compressed | .glb |
+| KiCad board | .kicad_pcb | A circuit board, see [Electronics](#electronics) | Yes, with KiCad installed | No |
 
 Colors, textures and materials are not imported from mesh files.
 

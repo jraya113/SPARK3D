@@ -114,6 +114,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildManageTab();
     BuildViewTab();
     BuildSimulateTab();
+    BuildElectronicsTab();
     BuildDrawingTab();
     BuildRenderTab();
     BuildPresentationTab();

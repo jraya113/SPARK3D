@@ -29,6 +29,8 @@ constexpr const char* kMaterial = "material";
 constexpr const char* kAppearance = "appearance";
 constexpr const char* kDrawing = "drawing";
 constexpr const char* kRender = "render";
+constexpr const char* kDevice = "device";
+constexpr const char* kCircuit = "circuit";
 constexpr const char* kView = "view";
 constexpr const char* kSheet = "parameterSheet";
 constexpr const char* kExploded = "explodedView";
@@ -50,7 +52,7 @@ void Choose(QComboBox* choice, const QString& value) {
 
 bool DesktopWorkspace::IsModified() const {
     return session_.ContentId() != savedContentId_ || drawing_.ContentId() != savedDrawingId_ || activeMaterialName_ != savedMaterialName_ ||
-           activeAppearanceId_ != savedAppearanceId_ || sheetPath_ != savedSheetPath_ ||
+           activeAppearanceId_ != savedAppearanceId_ || circuitSetup_ != savedCircuitSetup_ || sheetPath_ != savedSheetPath_ ||
            *render_ != *savedRender_ || exploded_.ToText() != savedExploded_ || documentView_ != savedDocumentView_ || SketchHasChanges();
 }
 
@@ -59,6 +61,7 @@ void DesktopWorkspace::MarkSaved() {
     savedDrawingId_ = drawing_.ContentId();
     savedMaterialName_ = activeMaterialName_;
     savedAppearanceId_ = activeAppearanceId_;
+    savedCircuitSetup_ = circuitSetup_;
     savedDocumentView_ = documentView_;
     savedSheetPath_ = sheetPath_;
     savedRender_ = render_;
@@ -104,6 +107,8 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
     SetSheet({});
     drawing_.Reset(FreshDrawing());
     ResetRender({});
+    device_.reset();
+    circuitSetup_.clear();
     viewLock_.reset();
     ChangeDocumentView(NewDocumentView(viewOptions_));
     materialCombo_->setCurrentIndex(0);
@@ -159,6 +164,12 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     if (const QString exploded = exploded_.ToText(); !exploded.isEmpty()) {
         state.properties[kExploded] = exploded.toStdString();
     }
+    if (device_) {
+        state.properties[kDevice] = electronics::Serialize(*device_);
+    }
+    if (!circuitSetup_.empty()) {
+        state.properties[kCircuit] = circuitSetup_;
+    }
     if (documentView_ != DocumentView{}) {
         state.properties[kView] = Serialize(documentView_);
     }
@@ -208,6 +219,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     const bool isOwn = info.suffix().compare(QStringLiteral("spark3d"), Qt::CaseInsensitive) == 0;
     kernel::Result<document::DocumentState> state;
     QString note;
+    std::optional<electronics::Device> device;
     if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         state = document::LoadDocument(ToPath(file), &components_);
@@ -217,6 +229,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
             return false; // The user changed their mind.
         }
         note = parts.value.note;
+        device = std::move(parts.value.device);
         state = parts ? kernel::Result<document::DocumentState>::Success(DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
@@ -242,6 +255,16 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
                                     : drawing::Parse(sheets.toStdString());
     drawing_.Reset(drawing ? std::move(drawing.value) : FreshDrawing());
     ResetRender(FromText(property(kRender).toStdString(), file).value_or(RenderSettings{}));
+    std::string deviceError;
+    if (const QString text = property(kDevice); !text.isEmpty()) {
+        if (auto saved = electronics::ParseDevice(text.toStdString())) {
+            device = std::move(saved.value);
+        } else {
+            deviceError = saved.error;
+        }
+    }
+    device_ = std::move(device);
+    circuitSetup_ = property(kCircuit).toStdString();
     viewLock_.reset();
     const QString view = property(kView);
     ChangeDocumentView(view.isEmpty() ? DocumentView{} : ParseDocumentView(view.toStdString()));
@@ -276,6 +299,9 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     } else if (!drawing) {
         Refuse(tr("Opened %1 without its drawing. %2. Saving the document would remove the drawing from the file.")
                    .arg(info.fileName(), QString::fromStdString(drawing.error)));
+    } else if (!deviceError.empty()) {
+        Refuse(tr("Opened %1 without its connectors and components. %2. Saving the document would remove them from the file.")
+                   .arg(info.fileName(), QString::fromStdString(deviceError)));
     } else if (!note.isEmpty()) {
         Refuse(note);
     } else {
