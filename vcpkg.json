@@ -3,6 +3,7 @@
   "name": "spark3d",
   "description": "SPARK3D modular C++20 CAD/CAE platform",
   "homepage": "https://github.com/jraya113/SPARK3D",
+  "license": "GPL-3.0-only",
   "builtin-baseline": "2b79905aad2ce7189465c685f90636347f3ba767",
   "dependencies": [
     {
@@ -58,6 +59,13 @@
     },
     "lib3mf",
     "libharu",
+    {
+      "name": "libdxfrw",
+      "platform": "!android",
+      "features": [
+        "dwg2dxf"
+      ]
+    },
     "exprtk",
     "nlohmann-json",
     "gtest",

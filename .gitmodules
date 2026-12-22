@@ -1,6 +1,3 @@
 [submodule "external/libslvs"]
 	path = external/libslvs
 	url = https://github.com/solvespace/solvespace.git
-[submodule "external/libdxfrw"]
-	path = external/libdxfrw
-	url = https://github.com/LibreCAD/libdxfrw.git

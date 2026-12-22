@@ -169,6 +169,10 @@ if(TARGET spark3d::sheetmetal AND TARGET spark3d::io)
             GTest::gtest
             GTest::gtest_main
     )
+    if(SPARK3D_DWG2DXF_EXECUTABLE)
+        target_compile_definitions(spark3d_v050_tests PRIVATE
+            SPARK3D_DWG2DXF_EXECUTABLE="${SPARK3D_DWG2DXF_EXECUTABLE}")
+    endif()
     gtest_discover_tests(spark3d_v050_tests)
 endif()
 
