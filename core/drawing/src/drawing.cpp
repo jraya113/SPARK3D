@@ -1,0 +1,283 @@
+#include "spark3d/drawing/drawing.hpp"
+
+#include "vec.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <locale>
+#include <set>
+#include <sstream>
+#include <utility>
+
+namespace spark3d::drawing {
+
+using namespace detail;
+
+namespace {
+
+/// The frame of a view that lies in `direction` from its parent. The line where the two views
+/// would fold keeps its place in the model.
+Frame Folded(const Frame& parent, const Vec2& direction, Projection projection, bool pictorial) {
+    const double side = projection == Projection::ThirdAngle ? 1.0 : -1.0;
+    const Vec3 viewer = TowardViewer(parent);
+    const Vec3 outward = Add(Mul(parent.right, direction.u), Mul(parent.up, direction.v));
+    if (pictorial) {
+        // Corner view: both directions and the front are seen equally.
+        const Vec3 corner = Add(Mul(parent.right, direction.u > 0.0 ? 1.0 : -1.0),
+                                Mul(parent.up, direction.v > 0.0 ? 1.0 : -1.0));
+        const Vec3 toward = Unit(Add(Mul(corner, side), viewer));
+        const Vec3 right = Unit(Cross(parent.up, toward));
+        return {right, Cross(toward, right)};
+    }
+    // `along` runs along the fold. Across it, the child shows the depth of the parent.
+    const Vec2 along{-direction.v, direction.u};
+    const Vec3 fold = Add(Mul(parent.right, along.u), Mul(parent.up, along.v));
+    const Vec3 toward = Mul(outward, side);
+    // fold and across are the axes of the child on paper: fold lies along `along`, across lies along `direction`.
+    const Vec3 across = Cross(fold, toward);
+    return {Add(Mul(across, direction.u), Mul(fold, along.u)), Add(Mul(across, direction.v), Mul(fold, along.v))};
+}
+
+std::string NextLetter(const Drawing& drawing) {
+    std::set<std::string> used;
+    for (const auto& sheet : drawing.sheets) {
+        for (const auto& view : sheet.views) {
+            used.insert(view.name);
+        }
+    }
+    for (int round = 0;; ++round) {
+        // I, O, Q and X look like digits or marks, so drawings leave them out.
+        for (const char c : std::string("ABCDEFGHJKLMNPRSTUVWYZ")) {
+            const std::string name = std::string(1, c) + (round == 0 ? std::string() : std::to_string(round));
+            if (!used.contains(name)) {
+                return name;
+            }
+        }
+    }
+}
+
+template <typename Item>
+auto FindById(Item& items, int id) {
+    const auto it = std::find_if(items.begin(), items.end(), [id](const auto& item) { return item.id == id; });
+    return it == items.end() ? nullptr : &*it;
+}
+
+bool FollowsParent(const View& view) {
+    return view.kind == ViewKind::Projected || view.kind == ViewKind::Auxiliary || view.kind == ViewKind::Section;
+}
+
+} // namespace
+
+std::string ScaleText(double scale) {
+    const auto number = [](double value) {
+        std::ostringstream text;
+        text << std::round(value * 1000.0) / 1000.0;
+        return text.str();
+    };
+    return scale >= 1.0 ? number(scale) + ":1" : "1:" + number(1.0 / scale);
+}
+
+std::optional<double> ParseScale(const std::string& text) {
+    std::istringstream in(text);
+    in.imbue(std::locale::classic());
+    double paper = 0.0;
+    double model = 1.0;
+    char colon = ':';
+    if (!(in >> paper)) {
+        return std::nullopt;
+    }
+    if (in >> colon && (colon != ':' || !(in >> model))) {
+        return std::nullopt;
+    }
+    std::string rest;
+    if (in.clear(), in >> rest) {
+        return std::nullopt;
+    }
+    const double scale = paper / model;
+    return scale >= 1.0e-4 && scale <= 1.0e3 ? std::optional(scale) : std::nullopt;
+}
+
+Vec3 TowardViewer(const Frame& frame) {
+    return Cross(frame.right, frame.up);
+}
+
+Vec2 Project(const Frame& frame, const Vec3& point) {
+    return {Dot(point, frame.right), Dot(point, frame.up)};
+}
+
+Frame FrameOf(StandardView view) {
+    switch (view) {
+    case StandardView::Front:
+        return {{1, 0, 0}, {0, 0, 1}};
+    case StandardView::Back:
+        return {{-1, 0, 0}, {0, 0, 1}};
+    case StandardView::Right:
+        return {{0, 1, 0}, {0, 0, 1}};
+    case StandardView::Left:
+        return {{0, -1, 0}, {0, 0, 1}};
+    case StandardView::Top:
+        return {{1, 0, 0}, {0, 1, 0}};
+    case StandardView::Bottom:
+        return {{1, 0, 0}, {0, -1, 0}};
+    case StandardView::Isometric:
+        break;
+    }
+    const Vec3 toward = Unit(Vec3{1, -1, 1});
+    const Vec3 right = Unit(Cross(Vec3{0, 0, 1}, toward));
+    return {right, Cross(toward, right)};
+}
+
+Vec2 ToSheet(const View& view, const Vec2& at) {
+    return Add(view.at, Mul(at, view.scale));
+}
+
+Vec2 FromSheet(const View& view, const Vec2& at) {
+    return Mul(Sub(at, view.at), 1.0 / view.scale);
+}
+
+const View* FindView(const Sheet& sheet, int id) { return FindById(sheet.views, id); }
+View* FindView(Sheet& sheet, int id) { return FindById(sheet.views, id); }
+const Dimension* FindDimension(const Sheet& sheet, int id) { return FindById(sheet.dimensions, id); }
+Dimension* FindDimension(Sheet& sheet, int id) { return FindById(sheet.dimensions, id); }
+const Note* FindNote(const Sheet& sheet, int id) { return FindById(sheet.notes, id); }
+Note* FindNote(Sheet& sheet, int id) { return FindById(sheet.notes, id); }
+
+Drawing NewDrawing() {
+    Drawing drawing;
+    AddSheet(drawing);
+    return drawing;
+}
+
+Sheet& AddSheet(Drawing& drawing) {
+    Sheet sheet;
+    if (!drawing.sheets.empty()) {
+        sheet.width = drawing.sheets.back().width;
+        sheet.height = drawing.sheets.back().height;
+    }
+    int number = static_cast<int>(drawing.sheets.size()) + 1;
+    const auto taken = [&](const std::string& name) {
+        return std::any_of(drawing.sheets.begin(), drawing.sheets.end(),
+                           [&](const Sheet& other) { return other.name == name; });
+    };
+    while (taken("Sheet " + std::to_string(number))) {
+        ++number;
+    }
+    sheet.id = drawing.nextId++;
+    sheet.name = "Sheet " + std::to_string(number);
+    drawing.sheets.push_back(std::move(sheet));
+    return drawing.sheets.back();
+}
+
+int AddView(Drawing& drawing, Sheet& sheet, View view) {
+    view.id = drawing.nextId++;
+    if (view.kind == ViewKind::Section || view.kind == ViewKind::Detail) {
+        if (view.name.empty()) {
+            view.name = NextLetter(drawing);
+        }
+        view.showLabel = true;
+    }
+    sheet.views.push_back(std::move(view));
+    UpdateDependents(drawing, sheet);
+    return sheet.views.back().id;
+}
+
+int AddDimension(Drawing& drawing, Sheet& sheet, Dimension dimension) {
+    dimension.id = drawing.nextId++;
+    sheet.dimensions.push_back(std::move(dimension));
+    return sheet.dimensions.back().id;
+}
+
+int AddNote(Drawing& drawing, Sheet& sheet, Note note) {
+    note.id = drawing.nextId++;
+    sheet.notes.push_back(std::move(note));
+    return sheet.notes.back().id;
+}
+
+void Remove(Sheet& sheet, int id) {
+    std::set<int> gone{id};
+    // A view comes after the one it depends on, so one pass finds them all.
+    for (const auto& view : sheet.views) {
+        if (view.parent != 0 && gone.contains(view.parent)) {
+            gone.insert(view.id);
+        }
+    }
+    std::erase_if(sheet.views, [&](const View& view) { return gone.contains(view.id); });
+    std::erase_if(sheet.dimensions, [&](const Dimension& d) { return gone.contains(d.id) || gone.contains(d.view); });
+    std::erase_if(sheet.notes, [&](const Note& n) {
+        return gone.contains(n.id) || (n.view != 0 && gone.contains(n.view));
+    });
+}
+
+void UpdateDependents(const Drawing& drawing, Sheet& sheet) {
+    for (auto& view : sheet.views) {
+        const View* parent = FindView(std::as_const(sheet), view.parent);
+        if (!parent) {
+            continue;
+        }
+        if (view.scaleOfParent) {
+            view.scale = parent->scale;
+        }
+        if (view.kind == ViewKind::Detail) {
+            view.frame = parent->frame;
+            view.pictorial = parent->pictorial;
+        } else {
+            view.frame = Folded(parent->frame, view.direction, drawing.projection, view.pictorial);
+            if (!view.pictorial) {
+                const Vec2 offset = Sub(view.at, parent->at);
+                view.at = Add(parent->at, Mul(view.direction, Dot(offset, view.direction)));
+            }
+        }
+    }
+}
+
+void MoveView(Sheet& sheet, int id, const Vec2& by) {
+    View* moved = FindView(sheet, id);
+    if (!moved) {
+        return;
+    }
+    Vec2 step = by;
+    if (FollowsParent(*moved) && !moved->pictorial) {
+        step = Mul(moved->direction, Dot(by, moved->direction));
+    }
+    std::set<int> along{id};
+    moved->at = Add(moved->at, step);
+    for (auto& view : sheet.views) {
+        // A detail view stands for itself. The others keep their place next to the parent.
+        if (FollowsParent(view) && along.contains(view.parent)) {
+            along.insert(view.id);
+            view.at = Add(view.at, step);
+        }
+    }
+    for (auto& note : sheet.notes) {
+        if (note.view != 0 && along.contains(note.view)) {
+            note.at = Add(note.at, step);
+        }
+    }
+}
+
+void ChangeInPlace(const Drawing& drawing, Sheet& sheet, const CenterOf& centerOf, const std::function<void()>& change) {
+    std::vector<Vec2> places;
+    for (const auto& view : sheet.views) {
+        places.push_back(ToSheet(view, centerOf(sheet, view)));
+    }
+    change();
+    UpdateDependents(drawing, sheet);
+    for (std::size_t i = 0; i < sheet.views.size() && i < places.size(); ++i) {
+        auto& view = sheet.views[i];
+        view.at = Sub(places[i], Mul(centerOf(sheet, view), view.scale));
+    }
+    UpdateDependents(drawing, sheet); // Puts the views back in line with their parents.
+}
+
+Placement PlacementTowards(const Vec2& parentCenter, const Vec2& to) {
+    const Vec2 way = Sub(to, parentCenter);
+    const double angle = std::atan2(way.v, way.u);
+    const int eighth = static_cast<int>(std::lround(angle / (kPi / 4.0)) + 8) % 8;
+    static constexpr double kHalf = 0.70710678118654752440;
+    static constexpr std::array<Vec2, 8> kDirections{
+        Vec2{1, 0}, {kHalf, kHalf}, {0, 1}, {-kHalf, kHalf}, {-1, 0}, {-kHalf, -kHalf}, {0, -1}, {kHalf, -kHalf}};
+    return {kDirections[static_cast<std::size_t>(eighth)], eighth % 2 == 1};
+}
+
+} // namespace spark3d::drawing

@@ -19,6 +19,7 @@ class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QPlainTextEdit;
 class QPushButton;
 class QSpinBox;
 class QToolButton;
@@ -73,6 +74,8 @@ public:
     /// A list with check marks. When `ordered`, the user can drag the entries into another order.
     QListWidget* AddList(const QString& name, const QString& label, bool ordered);
     QLineEdit* AddText(const QString& name, const QString& label, const QString& value);
+    /// A text of several lines.
+    QPlainTextEdit* AddLines(const QString& name, const QString& label, const QString& value);
     QComboBox* AddChoice(const QString& name, const QString& label, const QStringList& items);
     /// Adds a text that the command fills in, such as a result.
     QLabel* AddNote(const QString& name);

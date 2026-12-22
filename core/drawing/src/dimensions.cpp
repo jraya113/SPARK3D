@@ -1,0 +1,351 @@
+#include "spark3d/drawing/dimensions.hpp"
+
+#include "vec.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
+#include <utility>
+
+namespace spark3d::drawing {
+
+using namespace detail;
+
+namespace {
+
+constexpr double kSame = 1.0e-6;
+
+using Result = kernel::Result<Dimension>;
+
+bool IsHalfCircleOrMore(const SourceEdge& edge) {
+    return edge.sweep >= kPi - 1.0e-6;
+}
+
+bool Parallel(const AnchorPlace& a, const AnchorPlace& b) {
+    return std::abs(Cross(Unit(Sub(a.to, a.from)), Unit(Sub(b.to, b.from)))) < 1.0e-6;
+}
+
+/// Between two points: level, upright or straight, depending on which side the text is.
+DimensionKind KindBetween(const Vec2& a, const Vec2& b, const Vec2& text) {
+    if (std::abs(a.v - b.v) < kSame) {
+        return DimensionKind::Horizontal;
+    }
+    if (std::abs(a.u - b.u) < kSame) {
+        return DimensionKind::Vertical;
+    }
+    const bool withinWidth = text.u > std::min(a.u, b.u) && text.u < std::max(a.u, b.u);
+    const bool withinHeight = text.v > std::min(a.v, b.v) && text.v < std::max(a.v, b.v);
+    if (withinWidth && !withinHeight) {
+        return DimensionKind::Horizontal;
+    }
+    if (withinHeight && !withinWidth) {
+        return DimensionKind::Vertical;
+    }
+    return DimensionKind::Aligned;
+}
+
+} // namespace
+
+std::optional<AnchorPlace> Locate(const ViewGeometry& geometry, const Anchor& anchor) {
+    const SourceEdge* edge = geometry.Find(anchor.body, anchor.edge);
+    if (!edge) {
+        return std::nullopt;
+    }
+    using Kind = SourceEdge::Kind;
+    const auto point = [](const Vec2& at) { return AnchorPlace{AnchorPlace::Kind::Point, at, at, 0.0}; };
+    switch (anchor.kind) {
+    case AnchorKind::Start:
+        return point(edge->start);
+    case AnchorKind::End:
+        return point(edge->end);
+    case AnchorKind::Middle:
+        return point(edge->middle);
+    case AnchorKind::Center:
+        if (edge->radius > 0.0) {
+            return point(edge->center);
+        }
+        break;
+    case AnchorKind::Low:
+    case AnchorKind::High:
+        if (edge->kind == Kind::SideCircle) {
+            return point(anchor.kind == AnchorKind::Low ? edge->low : edge->high);
+        }
+        break;
+    case AnchorKind::Whole:
+        if (edge->kind == Kind::Line) {
+            return AnchorPlace{AnchorPlace::Kind::Line, edge->start, edge->end, 0.0};
+        }
+        if (edge->kind == Kind::SideCircle) {
+            return AnchorPlace{AnchorPlace::Kind::Line, edge->low, edge->high, edge->radius};
+        }
+        if (edge->kind == Kind::Circle) {
+            return AnchorPlace{AnchorPlace::Kind::Circle, edge->center, edge->center, edge->radius};
+        }
+        break;
+    }
+    return std::nullopt;
+}
+
+std::optional<Anchor> PickAnchor(const ViewGeometry& geometry, const Vec2& at, double reach, bool hidden) {
+    std::optional<Anchor> best;
+    double closest = reach;
+    const auto tryPoint = [&](const SourceEdge& edge, AnchorKind kind, const Vec2& place) {
+        if (const double distance = Distance(at, place); distance < closest) {
+            closest = distance;
+            best = Anchor{edge.body, edge.edge, kind, place};
+        }
+    };
+    const auto usable = [hidden](const SourceEdge& edge) { return edge.visible || (hidden && edge.hidden); };
+    for (const auto& edge : geometry.edges) {
+        if (!usable(edge)) {
+            continue;
+        }
+        switch (edge.kind) {
+        case SourceEdge::Kind::SideCircle:
+            tryPoint(edge, AnchorKind::Low, edge.low);
+            tryPoint(edge, AnchorKind::High, edge.high);
+            break;
+        case SourceEdge::Kind::Circle:
+            tryPoint(edge, AnchorKind::Center, edge.center);
+            [[fallthrough]];
+        case SourceEdge::Kind::Line:
+        case SourceEdge::Kind::Other:
+            if (edge.sweep < 2.0 * kPi - 1.0e-6) { // The seam of a full circle is no corner.
+                tryPoint(edge, AnchorKind::Start, edge.start);
+                tryPoint(edge, AnchorKind::End, edge.end);
+            }
+            break;
+        }
+    }
+    if (best) {
+        return best;
+    }
+    for (const auto& edge : geometry.edges) {
+        if (!usable(edge) || edge.kind == SourceEdge::Kind::Other) {
+            continue;
+        }
+        for (std::size_t i = 0; i + 1 < edge.points.size(); ++i) {
+            const Vec2 place = Closest(at, edge.points[i], edge.points[i + 1]);
+            if (const double distance = Distance(at, place); distance < closest) {
+                closest = distance;
+                best = Anchor{edge.body, edge.edge, AnchorKind::Whole, place};
+            }
+        }
+    }
+    return best;
+}
+
+kernel::Result<Dimension> MakeDimension(const View& view, const ViewGeometry& geometry,
+                                        const std::vector<Anchor>& picked, const Vec2& textAt) {
+    if (view.pictorial) {
+        return Result::Failure("Lengths in an isometric view are not true. Use a straight view for dimensions");
+    }
+    Dimension out;
+    out.view = view.id;
+    out.textAt = textAt;
+    out.anchors = picked;
+    std::vector<AnchorPlace> places;
+    for (const auto& anchor : picked) {
+        const auto place = Locate(geometry, anchor);
+        if (!place) {
+            return Result::Failure("This edge is no longer in the model");
+        }
+        places.push_back(*place);
+    }
+
+    if (picked.size() == 1) {
+        const SourceEdge* edge = geometry.Find(picked[0].body, picked[0].edge);
+        if (places[0].kind == AnchorPlace::Kind::Circle) {
+            out.kind = IsHalfCircleOrMore(*edge) ? DimensionKind::Diameter : DimensionKind::Radius;
+            out.prefix = out.kind == DimensionKind::Diameter ? "\u00d8" : "R";
+            return Result::Success(std::move(out));
+        }
+        if (places[0].kind == AnchorPlace::Kind::Point) {
+            return Result::Failure("Pick a second point or line");
+        }
+        const bool isRound = edge->kind == SourceEdge::Kind::SideCircle;
+        out.anchors = {picked[0], picked[0]};
+        out.anchors[0].kind = isRound ? AnchorKind::Low : AnchorKind::Start;
+        out.anchors[1].kind = isRound ? AnchorKind::High : AnchorKind::End;
+        out.kind = KindBetween(places[0].from, places[0].to, textAt);
+        if (isRound) {
+            out.prefix = "\u00d8";
+        }
+        return Result::Success(std::move(out));
+    }
+    if (picked.size() != 2) {
+        return Result::Failure("Pick one or two edges or points");
+    }
+    for (std::size_t i = 0; i < 2; ++i) {
+        if (places[i].kind == AnchorPlace::Kind::Circle) { // Distances to a circle go to its center.
+            out.anchors[i].kind = AnchorKind::Center;
+            places[i].kind = AnchorPlace::Kind::Point;
+        }
+    }
+    const bool lineA = places[0].kind == AnchorPlace::Kind::Line;
+    const bool lineB = places[1].kind == AnchorPlace::Kind::Line;
+    if (lineA && lineB && !Parallel(places[0], places[1])) {
+        out.kind = DimensionKind::Angle;
+        out.suffix = "\u00b0";
+        return Result::Success(std::move(out));
+    }
+    if (lineA || lineB) {
+        out.kind = DimensionKind::Aligned;
+    } else {
+        // The ends of a circle seen from the side give its diameter.
+        const bool isRound = out.anchors[0].edge == out.anchors[1].edge && out.anchors[0].body == out.anchors[1].body &&
+                             (out.anchors[0].kind == AnchorKind::Low || out.anchors[0].kind == AnchorKind::High);
+        out.prefix = isRound ? "\u00d8" : "";
+        out.kind = KindBetween(places[0].from, places[1].from, textAt);
+    }
+    const auto size = Measure(geometry, out);
+    if (!size || *size < kSame) {
+        return Result::Failure("There is no distance between these two");
+    }
+    return Result::Success(std::move(out));
+}
+
+std::vector<Dimension> OverallDimensions(const View& view, const ViewGeometry& geometry) {
+    constexpr double kAway = 12.0; // mm on the sheet
+    std::vector<Dimension> out;
+    for (const bool level : {true, false}) {
+        const double low = level ? geometry.low.u : geometry.low.v;
+        const double high = level ? geometry.high.u : geometry.high.v;
+        std::optional<Anchor> first;
+        std::optional<Anchor> last;
+        for (const auto& edge : geometry.edges) {
+            const bool isRound = edge.kind == SourceEdge::Kind::SideCircle;
+            if (!edge.visible) {
+                continue;
+            }
+            for (const auto& [kind, at] : {std::pair{isRound ? AnchorKind::Low : AnchorKind::Start, isRound ? edge.low : edge.start},
+                                           std::pair{isRound ? AnchorKind::High : AnchorKind::End, isRound ? edge.high : edge.end}}) {
+                const double place = level ? at.u : at.v;
+                if (!first && std::abs(place - low) < 1.0e-4) {
+                    first = Anchor{edge.body, edge.edge, kind, at};
+                } else if (!last && std::abs(place - high) < 1.0e-4) {
+                    last = Anchor{edge.body, edge.edge, kind, at};
+                }
+            }
+        }
+        if (!first || !last) {
+            continue;
+        }
+        Dimension d;
+        d.view = view.id;
+        d.kind = level ? DimensionKind::Horizontal : DimensionKind::Vertical;
+        d.anchors = {*first, *last};
+        const double away = kAway / view.scale;
+        d.textAt = level ? Vec2{geometry.Center().u, geometry.low.v - away} : Vec2{geometry.low.u - away, geometry.Center().v};
+        out.push_back(std::move(d));
+    }
+    return out;
+}
+
+std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dimension) {
+    std::vector<AnchorPlace> places;
+    for (const auto& anchor : dimension.anchors) {
+        const auto place = Locate(geometry, anchor);
+        if (!place) {
+            return std::nullopt;
+        }
+        places.push_back(*place);
+    }
+    using Kind = AnchorPlace::Kind;
+    if (dimension.kind == DimensionKind::Radius || dimension.kind == DimensionKind::Diameter) {
+        if (places.size() != 1 || places[0].kind != Kind::Circle) {
+            return std::nullopt;
+        }
+        return places[0].radius * (dimension.kind == DimensionKind::Diameter ? 2.0 : 1.0);
+    }
+    if (places.size() != 2) {
+        return std::nullopt;
+    }
+    const auto& a = places[0];
+    const auto& b = places[1];
+    if (dimension.kind == DimensionKind::Angle) {
+        if (a.kind != Kind::Line || b.kind != Kind::Line || Parallel(a, b)) {
+            return std::nullopt;
+        }
+        const Vec2 meet = Add(a.from, Mul(Sub(a.to, a.from),
+                                          Cross(Sub(b.from, a.from), Sub(b.to, b.from)) /
+                                              Cross(Sub(a.to, a.from), Sub(b.to, b.from))));
+        // The two lines make four angles. The text says which one is meant.
+        Vec2 one = Unit(Sub(a.to, a.from));
+        Vec2 two = Unit(Sub(b.to, b.from));
+        const Vec2 text = Sub(dimension.textAt, meet);
+        const double turn = Cross(one, two);
+        if (Cross(text, two) * turn < 0.0) {
+            one = Mul(one, -1.0);
+        }
+        if (Cross(one, text) * Cross(one, two) < 0.0) {
+            two = Mul(two, -1.0);
+        }
+        return std::acos(std::clamp(Dot(one, two), -1.0, 1.0)) * 180.0 / kPi;
+    }
+    const Vec2 way = Sub(b.from, a.from);
+    switch (dimension.kind) {
+    case DimensionKind::Horizontal:
+        return std::abs(way.u);
+    case DimensionKind::Vertical:
+        return std::abs(way.v);
+    default:
+        break;
+    }
+    if (a.kind == Kind::Line && b.kind == Kind::Line && !Parallel(a, b)) {
+        return std::nullopt; // They were parallel when the dimension was made.
+    }
+    if (a.kind == Kind::Line || b.kind == Kind::Line) {
+        const auto& line = a.kind == Kind::Line ? a : b;
+        return std::abs(Cross(Unit(Sub(line.to, line.from)), way));
+    }
+    return Length(way);
+}
+
+std::string NumberText(double value, int decimals) {
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << std::fixed << std::setprecision(std::clamp(decimals, 0, 6)) << value;
+    std::string out = text.str();
+    if (out.find('.') != std::string::npos) {
+        out.erase(out.find_last_not_of('0') + 1);
+        if (out.back() == '.') {
+            out.pop_back();
+        }
+    }
+    return out == "-0" ? "0" : out;
+}
+
+std::string DimensionText(const Dimension& dimension, double value) {
+    const auto number = [&](double v) { return NumberText(v, dimension.decimals); };
+    const auto offset = [&](double v) { return (v > 0.0 ? "+" : "") + number(v); };
+    std::string text = dimension.prefix;
+    switch (dimension.tolerance) {
+    case ToleranceKind::None:
+        text += number(value) + dimension.suffix;
+        break;
+    case ToleranceKind::Symmetric:
+        text += number(value) + dimension.suffix + " \u00b1" + number(dimension.upper);
+        break;
+    case ToleranceKind::Deviation:
+        text += number(value) + dimension.suffix + " " + offset(dimension.upper) + "/" + offset(dimension.lower);
+        break;
+    case ToleranceKind::Limits:
+        text += number(value + dimension.upper) + "/" + number(value + dimension.lower) + dimension.suffix;
+        break;
+    }
+    return text;
+}
+
+void RememberPlaces(const ViewGeometry& geometry, Dimension& dimension) {
+    for (auto& anchor : dimension.anchors) {
+        if (const auto place = Locate(geometry, anchor)) {
+            anchor.last = place->kind == AnchorPlace::Kind::Line ? Middle(place->from, place->to) : place->from;
+        }
+    }
+}
+
+} // namespace spark3d::drawing

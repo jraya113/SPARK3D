@@ -1,0 +1,54 @@
+find_package(nlohmann_json CONFIG REQUIRED)
+
+set(SPARK3D_DRAWING_OCCT_LIBS
+    TKernel
+    TKMath
+    TKG2d
+    TKG3d
+    TKGeomBase
+    TKGeomAlgo
+    TKBRep
+    TKTopAlgo
+    TKPrim
+    TKBO
+    TKHLR
+)
+
+add_library(spark3d_drawing STATIC
+    src/dimensions.cpp
+    src/drawing.cpp
+    src/drawing_editor.cpp
+    src/drawing_file.cpp
+    src/dxf_export.cpp
+    src/model.cpp
+    src/sheet_graphics.cpp
+    src/vec.hpp
+    src/view_geometry.cpp
+)
+add_library(spark3d::drawing ALIAS spark3d_drawing)
+
+target_include_directories(spark3d_drawing
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+
+target_include_directories(spark3d_drawing SYSTEM
+    PRIVATE
+        ${OpenCASCADE_INCLUDE_DIR}
+)
+
+target_link_directories(spark3d_drawing
+    PRIVATE
+        ${OpenCASCADE_LIBRARY_DIR}
+)
+
+target_link_libraries(spark3d_drawing
+    PUBLIC
+        spark3d_compile_options
+        spark3d::kernel
+    PRIVATE
+        nlohmann_json::nlohmann_json
+        ${SPARK3D_DRAWING_OCCT_LIBS}
+)
+
+target_compile_features(spark3d_drawing PUBLIC cxx_std_20)

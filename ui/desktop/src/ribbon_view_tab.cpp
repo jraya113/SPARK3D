@@ -192,6 +192,7 @@ void DesktopWorkspace::OnMaterialChanged(int index) {
     }
     if (activeDocTab_) {
         UpdateDocumentTitle(); // Not while the window is being built
+        RefreshDrawing();
     }
     emit StatusMessage(tr("Material: %1 (%2 kg/m³) — Appearance: %3")
                            .arg(activeMaterialName_)
