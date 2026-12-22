@@ -8,10 +8,12 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QListWidget>
+#include <QSignalBlocker>
 #include <QToolButton>
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -47,7 +49,29 @@ QString Tenths(double value) {
 
 void FeatureForm::RouteInputs() {
     panel_.SetSection(ParameterDialog::Section::Input);
+    enum Source { Sketches, Edges, Places };
+    const bool connects = start_.type != FeatureType::Frame;
     auto* source = panel_.AddChoice(QStringLiteral("source"), Tr("Along:"), {Tr("Lines of sketches"), Tr("Edges of a body")});
+    PickField* places = nullptr;
+    if (connects) {
+        source->addItem(Tr("From one part to another"));
+        PickField field;
+        field.request = Tr("Select the round edges or flat faces that the route connects");
+        field.kinds = {Kind::Face, Kind::Edge};
+        field.many = field.manyBodies = field.mixed = true;
+        const bool twoBodies = std::any_of(offeredItems_.begin(), offeredItems_.end(), [&](const auto& item) {
+            return item.bodyId != offeredItems_.front().bodyId;
+        });
+        if (IsNew() && (offered_.kind == Kind::Face || twoBodies)) {
+            std::copy_if(offeredItems_.begin(), offeredItems_.end(), std::back_inserter(field.items),
+                         [&](const auto& item) { return field.Takes(item.kind); });
+            offered_ = {};
+        }
+        places = panel_.AddPickField(QStringLiteral("places"), Tr("Places:"), std::move(field));
+        for (const auto& id : start_.targetFaceIds) {
+            Fill(places, id.find("/edge/") == std::string::npos ? Kind::Face : Kind::Edge, document::BodyOfItem(id), {id});
+        }
+    }
     auto* sketches = panel_.AddList(QStringLiteral("sketches"), Tr("Sketches:"), false);
     auto* edges = Pick("frameEdges", Tr("Edges:"), Tr("Select straight edges or arcs of one body"), {Kind::Edge}, true);
     Fill(edges, Kind::Edge, start_.toolBodyId, start_.targetEdgeIds);
@@ -74,12 +98,45 @@ void FeatureForm::RouteInputs() {
         item->setCheckState(used || (IsNew() && f.id == newest) ? Qt::Checked : Qt::Unchecked);
         sketches->addItem(item);
     }
-    source->setCurrentIndex(!edges->items.empty() || sketches->count() == 0 ? 1 : 0);
-    OnRead([source, sketches, edges](FeatureNode& f) {
+    const bool several = connects && workspace_.session_.ListBodies().size() > 1;
+    source->setCurrentIndex(places && !places->items.empty()                 ? Places
+                            : !edges->items.empty()                          ? Edges
+                            : sketches->count() > 0                          ? Sketches
+                            : several                                        ? Places
+                                                                             : Edges);
+    // Between parts, a sketch is only for routes that have to go a certain way.
+    const auto unchecked = [this, sketches, newest](bool all) {
+        for (int i = 0; IsNew() && i < sketches->count(); ++i) {
+            const bool isNewest = sketches->item(i)->data(Qt::UserRole).toString().toStdString() == newest;
+            sketches->item(i)->setCheckState(!all && isNewest ? Qt::Checked : Qt::Unchecked);
+        }
+    };
+    if (source->currentIndex() == Places) {
+        unchecked(true);
+    }
+    connect(source, &QComboBox::currentIndexChanged, sketches, [unchecked](int index) { unchecked(index == Places); });
+    if (connects) {
+        auto* style = Choice(param::kRouteStyle, "routeStyle", Tr("Way:"), {Tr("Along the axes"), Tr("Straight across")}, 0);
+        auto* straight = Length(param::kStraightEnd, "straightEnd", Tr("Straight ends (0 is automatic):"), 0.0, 0.0);
+        auto* insertion = Length(param::kInsertion, "insertion", Tr("Reach into the parts:"), 0.0, 0.0);
+        OnChange([=, this]() {
+            const bool shown = source->currentIndex() == Places;
+            panel_.SetShown(style, shown);
+            panel_.SetShown(straight, shown);
+            panel_.SetShown(insertion, shown);
+        });
+    }
+    OnRead([source, sketches, edges, places](FeatureNode& f) {
         f.referenceFeatureIds.clear();
         f.targetEdgeIds.clear();
+        f.targetFaceIds.clear();
         f.toolBodyId.clear();
-        if (source->currentIndex() == 1) {
+        if (places && source->currentIndex() == Places) {
+            for (const auto& item : places->items) {
+                f.targetFaceIds.push_back(item.subId);
+            }
+        }
+        if (source->currentIndex() == Edges) {
             f.toolBodyId = edges->BodyId();
             f.targetEdgeIds = edges->Ids(Kind::Edge);
             return;
@@ -91,8 +148,11 @@ void FeatureForm::RouteInputs() {
         }
     });
     OnChange([=, this]() {
-        const bool alongEdges = source->currentIndex() == 1;
-        panel_.SetShown(sketches, !alongEdges);
+        const bool alongEdges = source->currentIndex() == Edges;
+        panel_.SetShown(sketches, !alongEdges && sketches->count() > 0);
+        if (places) {
+            panel_.SetShown(places->button, source->currentIndex() == Places);
+        }
         panel_.SetShown(edges->button, alongEdges);
     });
 }
@@ -196,6 +256,19 @@ void FeatureForm::Harness() {
     Length(param::kThickness, "sleeve", Tr("Thickness of the sleeve:"), 0.5, 0.0, 50.0);
     Number(param::kFactor, "bendFactor", Tr("Bend radius / diameter:"), Unit::Ratio, 4.0, 1.0, 50.0);
     Length(param::kSlack, "slack", Tr("Extra length of each wire:"), 0.0, 0.0);
+    auto* end = panel_.AddChoice(QStringLiteral("end"), Tr("Show end:"), {});
+    std::vector<QComboBox*> connectors;
+    for (const char* const name : param::kConnector) {
+        connectors.push_back(Choice(name, name, Tr("Connector:"), {Tr("None"), Tr("One row"), Tr("Two rows"), Tr("Round")}, 0));
+    }
+    auto* pitch = Length(param::kPitch, "pitch", Tr("Distance of the contacts:"), 2.54, 0.5, 50.0);
+    OnRead([connectors](FeatureNode& f) {
+        for (int i = 0; i < param::kMostConnectors; ++i) { // Only the ones that are there go into the file.
+            if (connectors[static_cast<std::size_t>(i)]->currentIndex() <= 0) {
+                f.parameters.erase(param::kConnector[i]);
+            }
+        }
+    });
     auto* note = panel_.AddNote(QStringLiteral("facts"));
     const auto used = [count]() { return std::clamp(static_cast<int>(std::lround(count->value())), 1, param::kMostWires); };
     OnRead([rows, used](FeatureNode& f) {
@@ -224,6 +297,26 @@ void FeatureForm::Harness() {
                 ends << Tr("End %1 (%2, %3, %4)").arg(++number).arg(Tenths(end.x), Tenths(end.y), Tenths(end.z));
             }
         }
+        const int places = std::min(static_cast<int>(ends.size()), param::kMostConnectors);
+        if (end->count() != places) {
+            const int before = std::max(0, end->currentIndex());
+            const QSignalBlocker quiet(end);
+            end->clear();
+            end->addItems(ends.mid(0, places));
+            end->setCurrentIndex(std::min(before, places - 1));
+        } else {
+            for (int i = 0; i < places; ++i) {
+                end->setItemText(i, ends[i]);
+            }
+        }
+        panel_.SetShown(end, places > 0);
+        bool any = false;
+        for (int i = 0; i < param::kMostConnectors; ++i) {
+            auto* box = connectors[static_cast<std::size_t>(i)];
+            panel_.SetShown(box, places > 0 && i == end->currentIndex());
+            any = any || box->currentIndex() > 0;
+        }
+        panel_.SetShown(pitch, any);
         if (shown->currentIndex() >= used()) {
             shown->setCurrentIndex(used() - 1);
         }

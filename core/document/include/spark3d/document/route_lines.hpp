@@ -15,9 +15,18 @@ namespace spark3d::document {
 struct RouteSource {
     std::function<const FeatureNode*(const std::string& id)> sketch; // Null when there is no such sketch
     std::function<std::optional<kernel::EdgeInfo>(const std::string& bodyId, const std::string& edgeId)> edge;
+    std::function<kernel::Result<generators::RoutePort>(const std::string& itemId)> port;
 };
 
-/// The lines and arcs that a Frame, Pipe or Harness follows: those of its sketches, then its edges.
+/// The body that a face or edge with this ID belongs to.
+[[nodiscard]] std::string BodyOfItem(const std::string& itemId);
+
+/// Where a route leaves a flat face, or the round edge of an opening.
+[[nodiscard]] kernel::Result<generators::RoutePort> PortOf(
+    const std::string& itemId, const std::vector<FaceRef>& faces, const std::vector<EdgeRef>& edges);
+
+/// The lines and arcs that a Frame, Pipe or Harness follows: those between the places that it
+/// connects, those of its sketches, then its edges.
 [[nodiscard]] kernel::Result<std::vector<generators::FrameLine>> RouteLines(
     const FeatureNode& feature, const RouteSource& source);
 [[nodiscard]] kernel::Result<std::vector<generators::FrameLine>> RouteLines(

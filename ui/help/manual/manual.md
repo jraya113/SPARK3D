@@ -1481,6 +1481,15 @@ Runs a bent tube, or welded pipes with elbows and flanges, along the lines of sk
 
 Corners are rounded by themselves, so draw them sharp. A line that ends on the side of another one makes a branch.
 
+To connect two parts, set **Along** to **From one part to another** and select where the pipe starts and ends under **Places**: the round edge of an opening, or a flat face. The pipe leaves each place straight and finds a way with few bends.
+
+- **Way** runs it along the axes of the model, or straight across.
+- **Straight ends** sets how far it goes before the first bend. With 0 it takes what the bends need.
+- **Reach into the parts** pushes both ends into the openings.
+- For a certain way, or for branches to more places, also draw it as a sketch between the parts and check that sketch. Each place joins the nearest open end.
+
+When a part moves in the assembly, the pipe follows as soon as you let go of the part. The pipe doesn't keep clear of parts that stand in its way.
+
 #### Harness {#harnessButton design.harness icon=harness}
 
 Runs a bundle of wires along the lines of sketches or the edges of a body, and gives the length of each wire.
@@ -1488,8 +1497,13 @@ Runs a bundle of wires along the lines of sketches or the edges of a body, and g
 1. Draw the route as lines and arcs, with a line for each branch.
 2. Set the number of **Wires**. Choose a wire in **Show wire**, then the ends it connects and its copper area. The ends are listed with their position.
 3. Set the **Thickness of the sleeve** and the **Extra length** that each wire needs for its connectors.
+4. Choose an end in **Show end** and its **Connector**: one row, two rows or round. **Distance of the contacts** is for all of them.
 
-The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire. Connectors are not added.
+A cable can also run from one part to another and follow them, in the same way as a [pipe](#pipeButton). The places you select are then the first ends in the list.
+
+The bundle is as thick as the wires that run through each branch. The Cut List shows the length of every wire, and the connectors.
+
+A connector gets a place for each wire that ends there. It is a plain body with about the size of a real plug, not the model of a certain product. Its front is at the end of the route, so the cable needs a straight part of about 14 mm there for contacts at 2.54 mm.
 
 #### Mold {#moldButton design.mold icon=mold}
 
@@ -1498,9 +1512,11 @@ Makes the two halves of a mold around a part: the cavity and the core.
 1. Check the part with **Draft Analysis** first. A part with an undercut cannot be molded in two halves.
 2. Select the part and the direction in which the mold opens.
 3. Give the size of the block as distances from the part, and the **Shrinkage** of the plastic. The mold is made larger by that much.
-4. Use **Show opened by** to see into the halves.
+4. Openings in the side of the part need slides, which leave sideways before the mold opens. Select the flat side faces with such openings under **Slides**. Each face gives one slide, which is wider than its openings by the amount you set.
+5. For the runner, draw straight lines where the two halves meet, before you use Mold, and choose that sketch in **Runner along**. A line that ends on the part gets a gate there. One end has to be away from the part: the sprue goes there, out through the cavity.
+6. Use **Show opened by** to see into the halves. The slides move out as well.
 
-The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. Runners, cooling and ejector pins are not made. Draw them with the usual commands.
+The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Cooling and ejector pins are not made. Draw them with the usual commands.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 
