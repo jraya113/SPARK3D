@@ -94,13 +94,13 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Gusset, "Stiffening plates in the corner between two flat faces", "body face toolBody toolFace"},
     TypeText{FeatureType::Pipe, "A bent tube or welded pipes along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the standard from 0", "references toolBody edges"},
     TypeText{FeatureType::Harness, "A bundle of wires along the lines of the sketches in references, or edges of toolBody. Its ends count from 0", "references toolBody edges"},
+    TypeText{FeatureType::MoldSplit, "The cavity and core halves of a mold around a body. axis is the way they open", "body"},
     TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references", "references body face toolBody toolFace"},
     TypeText{FeatureType::SheetMetalContour, "Bends an open sketch of lines and arcs into a sheet", "sketch"},
     TypeText{FeatureType::SheetMetalFold, "Bends a flat piece of a sheet along a line in a sketch", "body face sketch"},
     TypeText{FeatureType::SheetMetalRip, "Cuts a wall of a sheet open along a line in a sketch", "body face sketch"},
     TypeText{FeatureType::SheetMetalCorner, "Lengthens two walls of a sheet until they meet. Give the two ends in faces", "body faces"},
     TypeText{FeatureType::SheetMetalConvert, "Covers a solid that has flat faces with a folded sheet. The face stays flat, and the edges stay open", "body face edges"},
-    TypeText{FeatureType::MoldSplit, "The cavity and core halves of a mold around a body. axis is the way they open", "body"},
 };
 static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalConvert) + 1, "Describe every kind of feature");
 

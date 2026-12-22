@@ -462,7 +462,7 @@ TEST_F(ComponentTest, AMirroredStandardPartIsTheSamePart) {
     mirror.type = FeatureType::Mirror;
     mirror.targetBodyId = added.affectedBodyIds.at(0);
     ASSERT_TRUE(session.AddFeature(mirror).ok);
-    const auto lines = BillOfMaterials(session, "", "Plain", [](const std::string&) { return 7850.0; });
+    const auto lines = BillOfMaterials(session, "", "Plain", [](const std::string&, const auto*) { return 7850.0; });
     ASSERT_EQ(lines.size(), 1u);
     EXPECT_EQ(lines[0].count, 2);
     EXPECT_FALSE(lines[0].mirrored);
