@@ -288,6 +288,36 @@ TEST(IoTest, StlObjPlyRoundTrip) {
     EXPECT_NEAR(IoPipeline::ComputeMeshVolume(plyLoaded.value), 1000.0, kVolTol);
 }
 
+TEST(IoTest, StlExportWritesBothFormats) {
+    TempDir tmp("spark3d_io_stl");
+    const auto box = KernelAdapter::MakeBox(10.0, 20.0, 30.0);
+    ASSERT_TRUE(box.ok);
+    const auto origBb = KernelAdapter::ComputeBoundingBox(box.value).value;
+    for (const bool binary : {true, false}) {
+        SCOPED_TRACE(binary ? "binary" : "ASCII");
+        const auto path = tmp.File(binary ? "binary.stl" : "ascii.stl");
+        ASSERT_TRUE(IoPipeline::ExportStl(box.value, path, binary).ok);
+        const auto loaded = IoPipeline::ImportStl(path);
+        ASSERT_TRUE(loaded.ok) << loaded.error;
+        ExpectBoundsNear(origBb, KernelAdapter::ComputeBoundingBox(loaded.value).value, kBboxTol);
+        const auto mesh = IoPipeline::TessellateShape(loaded.value);
+        ASSERT_TRUE(mesh.ok) << mesh.error;
+        // A positive volume also shows that the facets face outwards.
+        EXPECT_NEAR(IoPipeline::ComputeMeshVolume(mesh.value), 6000.0, kVolTol);
+    }
+    // 80-byte header, triangle count, then 50 bytes for each of the 12 triangles.
+    EXPECT_EQ(std::filesystem::file_size(tmp.File("binary.stl")), 84U + 12U * 50U);
+}
+
+TEST(IoTest, StlExportReportsUnwritableFile) {
+    TempDir tmp("spark3d_io_stl_unwritable");
+    const auto box = KernelAdapter::MakeBox(1.0, 1.0, 1.0);
+    ASSERT_TRUE(box.ok);
+    const auto folder = tmp.File("folder.stl");
+    std::filesystem::create_directories(folder);
+    EXPECT_FALSE(IoPipeline::ExportStl(box.value, folder).ok);
+}
+
 std::filesystem::path WriteFile(const std::filesystem::path& path, const std::string& content) {
     std::ofstream(path, std::ios::binary) << content;
     return path;
