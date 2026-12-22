@@ -156,6 +156,8 @@ constexpr Place kPlaces[] = {
     {"deviceContentsButton", "device-contents", "More"},
     {"simulateCircuitButton", "simulate-circuit", "More"},
     {"wiringButton", "wiring", "More"},
+    {"newDroneButton", "aircraft-new-drone", "More", QT_TRANSLATE_NOOP("TabletMenu", "New Drone")},
+    {"newAirplaneButton", "aircraft-new-airplane", "More", QT_TRANSLATE_NOOP("TabletMenu", "New Airplane")},
     {"openAircraftButton", "aircraft-open", "More", QT_TRANSLATE_NOOP("TabletMenu", "Open Aircraft Design")},
     {"aircraftDataButton", "aircraft-data", "More", QT_TRANSLATE_NOOP("TabletMenu", "Aircraft Data")},
     {"analyzeAircraftButton", "aircraft-analyze", "More", QT_TRANSLATE_NOOP("TabletMenu", "Analyze Aircraft")},

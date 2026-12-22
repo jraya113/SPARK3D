@@ -1964,9 +1964,35 @@ Wires are saved in the assembly. They connect the devices that are placed in it 
 
 ## Aircraft tab {#aircraft}
 
-This tab is for drones and airplanes. You start from a ready design, change its weights, motor, propeller and battery, see how well it flies, and watch it fly in the 3D view.
+This tab is for drones and airplanes. You make one from your own dimensions or start from a ready design, change its weights, motor, propeller and battery, see how well it flies, and watch it fly in the 3D view.
 
 The results come from calculations, not from measurements. Check a real aircraft yourself before you build or fly it.
+
+#### New Drone {#newDroneButton icon=aircraft-new-drone}
+
+Makes a drone from your own dimensions, with motors that can lift it.
+
+1. Enter the number of motors, the distance from a motor to the one across, the propeller and the battery.
+2. **Load** is what the drone carries, such as a camera. **Thrust / weight** is how strong it is at full throttle: 2 to 3 for calm flight and filming, 5 or more for racing.
+3. Read the line below, which shows the weight, the time it hovers and the motor that fits. It changes with every number. **Kv** is how many turns per minute a motor makes for each volt.
+4. Click **OK**.
+
+SPARK3D works out the frame, the motors and all weights. These are estimates. Enter the values of the parts that you buy in **Aircraft Data**.
+
+**Change the dimensions later:** click **New Drone** again while the drone is open. The panel then starts with its numbers. OK makes a new document, so changes to the 3D model and to the aircraft data are not in it.
+
+#### New Airplane {#newAirplaneButton icon=aircraft-new-airplane}
+
+Makes an airplane from your own dimensions, with a tail, motor and balance that fit.
+
+1. Enter the wing, the length and width of the body, the propeller and the battery. The wing depth is measured from its front edge to its rear edge.
+2. **NACA airfoil** is the cross section of the wing, as four digits: `2412` is good for most airplanes, `4412` for slow ones and gliders, and `0012` flies equally well upside down.
+3. Read the line below, which shows the weight, the usual speed and the motor that fits.
+4. Click **OK**.
+
+SPARK3D works out the size of the tail and fin, and puts the battery where the airplane is in balance. When the tail is too heavy for that, it adds a weight in the nose. The weights are estimates, as for a drone, and the dimensions are changed later in the same way.
+
+![A drone and the New Drone panel, with fields for the motors, size, propeller and battery. The line below them shows its weight and how long it hovers.](images/new-drone.png)
 
 #### Open Design {#openAircraftButton icon=aircraft-open}
 
