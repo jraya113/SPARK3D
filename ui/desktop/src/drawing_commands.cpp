@@ -3,8 +3,8 @@
 #include "drawing_canvas.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
-#include "part_number.hpp"
 #include "sheet_painter.hpp"
+#include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/template.hpp"
@@ -151,10 +151,10 @@ void DesktopWorkspace::ShowDrawing(bool show) {
         drawingPage_->setVisible(show);
     }
     if (viewport_ && viewport_->parentWidget() == viewportHost_) {
-        viewport_->setVisible(!show && !inSketch_);
+        viewport_->setVisible(!show);
     }
-    viewCube_->setVisible(!show && !inSketch_);
-    navBar_->setVisible(!show && !inSketch_);
+    ShowViewCube();
+    navBar_->setVisible(!show);
     miniToolbar_->hide();
     for (auto* action : modelShortcuts_) {
         action->setEnabled(!show && !inSketch_);
@@ -222,18 +222,8 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     // The document does not know who drew it, and the program must not guess.
     drawing::DocumentInfo info{documentName_.toStdString(), activeMaterialName_.toStdString(),
                                QDate::currentDate().toString(Qt::ISODate).toStdString()};
-    std::vector<double> volumes;
-    for (const auto& body : session_.ListBodies()) {
-        const std::string name = body.name.empty() ? body.id : body.name;
-        std::size_t line = 0;
-        while (line < info.parts.size() && !(info.parts[line].name == name && std::abs(volumes[line] - body.volume) <= 1.0e-6 * body.volume)) {
-            ++line;
-        }
-        if (line == info.parts.size()) {
-            info.parts.push_back({{}, PartNumber(body.id), name, info.material});
-            volumes.push_back(body.volume);
-        }
-        info.parts[line].bodies.push_back(body.id);
+    for (const auto& line : PartLines()) {
+        info.parts.push_back({line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material});
     }
     return info;
 }
@@ -287,8 +277,19 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
 
 // --- Panels ---
 
-void DesktopWorkspace::OnBaseView() {
+bool DesktopWorkspace::RequireBodiesToDraw() {
     if (!RequireBodies()) {
+        return false;
+    }
+    if (DrawingModel()->Empty()) {
+        Refuse(tr("A drawing cannot show a mesh. Convert it to a solid first."));
+        return false;
+    }
+    return true;
+}
+
+void DesktopWorkspace::OnBaseView() {
+    if (!RequireBodiesToDraw()) {
         return;
     }
     ribbon_->setCurrentIndex(drawingTabIndex_);
@@ -798,7 +799,7 @@ void DesktopWorkspace::OnSheetSetup() {
 // --- Export ---
 
 void DesktopWorkspace::OnExportDrawing(bool dxf) {
-    if (!RequireBodies()) {
+    if (!RequireBodiesToDraw()) {
         return;
     }
     const QString kind = dxf ? QStringLiteral(".dxf") : QStringLiteral(".pdf");

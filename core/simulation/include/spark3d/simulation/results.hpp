@@ -1,0 +1,89 @@
+#pragma once
+
+#include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/meshing/volume_mesh.hpp"
+#include "spark3d/simulation/study.hpp"
+
+#include <array>
+#include <cstddef>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace spark3d::simulation {
+
+/// XX, YY, ZZ, XY, YZ and ZX, in MPa.
+using Stress = std::array<double, 6>;
+
+/// The values at every node, for one load case, one vibration or one way to buckle.
+/// A field that was not computed is empty.
+struct ResultStep {
+    double value = 0.0; // Frequency in Hz, or the factor by which the loads can grow
+    std::vector<kernel::Vec3> displacement; // mm. Vibration and buckling have no real size
+    std::vector<Stress> stress;
+    std::vector<kernel::Vec3> force;        // N, at the nodes
+    std::vector<double> temperature;        // Celsius
+    std::vector<kernel::Vec3> heatFlux;     // W/m2
+};
+
+/// Reads a CalculiX result file for a mesh with this many nodes.
+[[nodiscard]] kernel::Result<std::vector<ResultStep>> ReadFrd(
+    const std::filesystem::path& file, std::size_t nodeCount);
+
+[[nodiscard]] double VonMises(const Stress& s);
+/// From the largest to the smallest.
+[[nodiscard]] std::array<double, 3> PrincipalStresses(const Stress& s);
+
+enum class Quantity {
+    VonMises,
+    MaxPrincipal, // Highest tension
+    MinPrincipal, // Highest compression
+    Displacement,
+    DisplacementX,
+    DisplacementY,
+    DisplacementZ,
+    Safety, // Yield strength divided by the von Mises stress, at most kMaxSafety
+    Temperature,
+    HeatFlux,
+};
+inline constexpr double kMaxSafety = 15.0;
+
+[[nodiscard]] const char* TitleOf(Quantity quantity);
+/// In UTF-8. Empty for the safety factor. The displacements of vibration and buckling have no unit.
+[[nodiscard]] const char* UnitOf(Quantity quantity);
+
+struct Reaction {
+    int supportId = 0;
+    kernel::Vec3 force; // N, with which the support holds the part
+};
+
+struct StudyResult {
+    Study study; // As it was when it was solved
+    meshing::VolumeMesh mesh;
+    std::vector<ResultStep> steps;
+    std::vector<Reaction> reactions;
+    kernel::Vec3 appliedForce;
+    double massKg = 0.0;
+    double seconds = 0.0;
+    std::vector<std::string> warnings;
+};
+
+/// What the results of this step can show, the most useful one first.
+[[nodiscard]] std::vector<Quantity> QuantitiesOf(const StudyResult& result, std::size_t step);
+/// One value for each node, or nothing when the step does not have the quantity.
+[[nodiscard]] std::vector<double> ValuesOf(const StudyResult& result, std::size_t step, Quantity quantity);
+
+struct Extreme {
+    double value = 0.0;
+    int node = -1;
+};
+struct Range {
+    Extreme low;
+    Extreme high;
+};
+[[nodiscard]] Range RangeOf(const std::vector<double>& values);
+
+/// How much to enlarge the displacements so that they can be seen.
+[[nodiscard]] double SuggestedScale(const StudyResult& result, std::size_t step);
+
+} // namespace spark3d::simulation

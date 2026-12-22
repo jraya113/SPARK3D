@@ -7,6 +7,8 @@
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 #endif
 
+#include <QChildEvent>
+#include <QDialog>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -48,15 +50,11 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
         qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletOverlay.qml")));
     }
 
-    // Opening and closing a sketch or a drawing shows and hides the shared viewport for the desktop.
     connect(bridge_, &TabletBridge::SketchUpdated, this, [this]() {
-        if (viewport_ && quickViewport_) {
-            viewport_->hide();
-        }
         if (!quickViewport_) {
             // On top, it would cover the panels of commands too. Only the 3D view below it needs that:
-            // a sketch or a sheet leaves nothing of the overlay transparent.
-            qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop, !bridge_->PageOpen());
+            // a sheet leaves nothing of the overlay transparent.
+            qmlOverlay_->setAttribute(Qt::WA_AlwaysStackOnTop, !bridge_->SheetOpen());
             update();
         }
     });
@@ -76,7 +74,11 @@ void TabletWorkspace::ConnectQuickViewport() {
     connect(quickViewport_, &QuickVtkViewport::Picked, bridge_, &TabletBridge::Picked);
     connect(quickViewport_, &QuickVtkViewport::CameraMoved, this, [this](const viewport::CameraState& camera) {
         if (viewport_) {
-            viewport_->RestoreCameraState(camera); // Reaches the bridge through CameraChanged
+            // Reaches the bridge through CameraChanged. It must not come back here, where the view
+            // may have moved on already.
+            cameraFromQuick_ = true;
+            viewport_->RestoreCameraState(camera);
+            cameraFromQuick_ = false;
         } else {
             bridge_->UpdateCamera(camera);
         }
@@ -113,17 +115,43 @@ void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
             bridge_, &TabletBridge::UpdateSelection, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::CameraChanged,
             bridge_, &TabletBridge::UpdateCamera, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::ExplodedViewShown,
+            bridge_, &TabletBridge::PutArrowsAway, Qt::UniqueConnection);
 #if defined(SPARK3D_HAS_QUICK_VTK)
     if (quickViewport_) {
         // The panels of the desktop's commands show their previews in the shared viewport.
+        connect(viewport_, &viewport::ViewportWidget::CameraChanged,
+                this, &TabletWorkspace::FollowCamera, Qt::UniqueConnection);
         connect(viewport_, &viewport::ViewportWidget::PreviewShown,
                 quickViewport_, &QuickVtkViewport::ShowPreview, Qt::UniqueConnection);
         connect(viewport_, &viewport::ViewportWidget::PreviewCleared,
                 quickViewport_, &QuickVtkViewport::ClearPreview, Qt::UniqueConnection);
+        connect(viewport_, &viewport::ViewportWidget::BodiesShifted,
+                quickViewport_, &QuickVtkViewport::SetBodyShifts, Qt::UniqueConnection);
+        connect(viewport_, &viewport::ViewportWidget::ExplodedViewShown,
+                quickViewport_, &QuickVtkViewport::SetExplodedView, Qt::UniqueConnection);
+        // The desktop's commands move the part, wherever the finger is.
+        connect(quickViewport_, &QuickVtkViewport::BodyDragStarted,
+                viewport_, &viewport::ViewportWidget::BodyDragStarted, Qt::UniqueConnection);
+        connect(quickViewport_, &QuickVtkViewport::BodyDragged,
+                viewport_, &viewport::ViewportWidget::BodyDragged, Qt::UniqueConnection);
+        connect(quickViewport_, &QuickVtkViewport::BodyDragFinished,
+                viewport_, &viewport::ViewportWidget::BodyDragFinished, Qt::UniqueConnection);
     }
 #endif
     bridge_->SetViewport(viewport_);
     bridge_->SetShown(true);
+}
+
+void TabletWorkspace::FollowCamera(const viewport::CameraState& camera) {
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    // A sketch turns the shared viewport, also when this view is the one on show.
+    if (quickViewport_ && viewport_ && !cameraFromQuick_) {
+        quickViewport_->RestoreCameraState(camera);
+    }
+#else
+    Q_UNUSED(camera);
+#endif
 }
 
 void TabletWorkspace::ReleaseViewport() {
@@ -140,6 +168,29 @@ void TabletWorkspace::PlaceViewport() {
     }
     qmlOverlay_->setGeometry(rect());
     qmlOverlay_->raise();
+}
+
+void TabletWorkspace::childEvent(QChildEvent* event) {
+    QWidget::childEvent(event);
+    if (event->type() == QEvent::ChildPolished && qobject_cast<QDialog*>(event->child())) {
+        event->child()->installEventFilter(this);
+    }
+}
+
+bool TabletWorkspace::eventFilter(QObject* watched, QEvent* event) {
+    switch (event->type()) {
+    case QEvent::Show:
+    case QEvent::Hide:
+    case QEvent::Move:
+    case QEvent::Resize:
+        if (const auto* panel = qobject_cast<QDialog*>(watched); panel && panel->parentWidget() == this) {
+            const bool shows = event->type() != QEvent::Hide && (event->type() == QEvent::Show || panel->isVisible());
+            bridge_->SetCovered(shows ? panel->geometry() : QRect());
+        }
+        break;
+    default: break;
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void TabletWorkspace::resizeEvent(QResizeEvent* event) {
