@@ -47,7 +47,7 @@ endif()
 list(TRANSFORM modules REPLACE "(.+)" "-DVTK_MODULE_ENABLE_VTK_\\1=YES")
 
 string(APPEND VCPKG_C_FLAGS " ")
-string(APPEND VCPKG_CXX_FLAGS " -include ${CMAKE_CURRENT_LIST_DIR}/looper_compat.h")
+string(APPEND VCPKG_CXX_FLAGS " -include ${CMAKE_CURRENT_LIST_DIR}/android_compat.h")
 
 vcpkg_cmake_configure(
     SOURCE_PATH "${SOURCE_PATH}"
