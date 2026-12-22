@@ -6,6 +6,7 @@
 #include <BRep_Builder.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <TCollection_ExtendedString.hxx>
+#include <TDataStd_Integer.hxx>
 #include <TDataStd_Name.hxx>
 #include <TDataStd_Real.hxx>
 #include <TDF_Label.hxx>
@@ -63,13 +64,14 @@ struct BodyRecord {
     std::string id;
     std::string name;
     kernel::Shape shape;
-    kernel::Shape previousShape;
     std::vector<FaceRef> faces;
     std::vector<EdgeRef> edges;
     int nextFaceId = 0;
     int nextEdgeId = 0;
 };
 
+/// Everything that undo and rollback restore. Copies are cheap: shapes are immutable and
+/// shared, so a copy holds references to geometry instead of duplicating it.
 struct DocumentSnapshot {
     std::vector<FeatureNode> features;
     std::vector<BodyRecord> bodies;
@@ -84,43 +86,6 @@ struct DocumentSnapshot {
     int nextFeatureNum = 1;
     int nextBodyNum = 1;
 };
-
-BodyRecord CloneBodyRecord(const BodyRecord& src) {
-    BodyRecord copy;
-    copy.id = src.id;
-    copy.name = src.name;
-    if (!src.shape.IsNull()) {
-        auto dup = kernel::KernelAdapter::DeepCopy(src.shape);
-        copy.shape = dup ? dup.value : src.shape;
-    }
-    if (!src.previousShape.IsNull()) {
-        auto dupPrev = kernel::KernelAdapter::DeepCopy(src.previousShape);
-        copy.previousShape = dupPrev ? dupPrev.value : src.previousShape;
-    }
-    copy.faces = src.faces;
-    copy.edges = src.edges;
-    copy.nextFaceId = src.nextFaceId;
-    copy.nextEdgeId = src.nextEdgeId;
-    return copy;
-}
-
-DocumentSnapshot CaptureSnapshot(
-    const std::vector<FeatureNode>& features,
-    const std::vector<BodyRecord>& bodies,
-    const std::vector<BoundaryGroupBinding>& boundaryGroups,
-    int nextFeatureNum,
-    int nextBodyNum) {
-    DocumentSnapshot snap;
-    snap.features = features;
-    snap.bodies.reserve(bodies.size());
-    for (const auto& b : bodies) {
-        snap.bodies.push_back(CloneBodyRecord(b));
-    }
-    snap.boundaryGroups = boundaryGroups;
-    snap.nextFeatureNum = nextFeatureNum;
-    snap.nextBodyNum = nextBodyNum;
-    return snap;
-}
 
 kernel::Vec3 NormalizeOrDefault(const kernel::Vec3& v, const kernel::Vec3& fallback) {
     const double len = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
@@ -314,7 +279,6 @@ void UpdateTopologyIds(
         updatedEdges.push_back(std::move(ref));
     }
 
-    body.previousShape = body.shape;
     body.shape = newShape;
     body.faces = std::move(updatedFaces);
     body.edges = std::move(updatedEdges);
@@ -322,28 +286,24 @@ void UpdateTopologyIds(
 
 } // namespace
 
-struct DocumentSession::Impl {
+struct DocumentSession::Impl : DocumentSnapshot {
     Handle(TDocStd_Application) app;
     Handle(TDocStd_Document) doc;
-
-    std::vector<FeatureNode> features;
-    std::vector<BodyRecord> bodies;
-    std::vector<BoundaryGroupBinding> boundaryGroups;
-    ParameterTable globalParams;
-    struct ParamBinding {
-        std::string featureId;
-        std::string paramName;
-        std::string globalParamName;
-    };
-    std::vector<ParamBinding> paramBindings;
-    int nextFeatureNum = 1;
-    int nextBodyNum = 1;
 
     // 1-to-1 mirror stacks aligned with OCAF's Undo / Redo delta list.
     std::vector<DocumentSnapshot> undoStack;
     std::vector<DocumentSnapshot> redoStack;
 
     bool inTransaction = false;
+    int ocafRevision = 0;
+
+    /// OCCT form of each body's current shape, reused while the shape is unchanged so that
+    /// OCAF's undo history shares geometry too.
+    struct OcafShape {
+        std::shared_ptr<const kernel::ShapeImpl> source;
+        TopoDS_Shape shape;
+    };
+    std::unordered_map<std::string, OcafShape> ocafShapes;
 
     Impl() {
         app = new TDocStd_Application();
@@ -387,8 +347,28 @@ struct DocumentSession::Impl {
         return nullptr;
     }
 
+    [[nodiscard]] DocumentSnapshot Capture() const { return *this; }
+
+    void Restore(const DocumentSnapshot& snapshot) {
+        static_cast<DocumentSnapshot&>(*this) = snapshot;
+    }
+
+    const TopoDS_Shape& OcafShapeOf(const BodyRecord& body) {
+        OcafShape& cached = ocafShapes[body.id];
+        if (cached.source != body.shape.Impl()) {
+            cached = {body.shape.Impl(), ShapeToOcctViaBrep(body.shape)};
+        }
+        return cached.shape;
+    }
+
     void SyncToOcaf() {
+        std::erase_if(ocafShapes, [&](const auto& entry) { return !FindBody(entry.first); });
+
         const TDF_Label root = doc->Main();
+        // OCAF records no undo step for a command that leaves its labels alone, such as a
+        // global parameter edit. The revision keeps its undo list in step with ours.
+        TDataStd_Integer::Set(root, ++ocafRevision);
+
         const TDF_Label featuresLabel = root.FindChild(1, true);
         const TDF_Label bodiesLabel = root.FindChild(2, true);
 
@@ -419,7 +399,7 @@ struct DocumentSession::Impl {
                 bodiesLabel.FindChild(static_cast<int>(i + 1), true);
             TDataStd_Name::Set(bLabel, TCollection_ExtendedString(b.id.c_str()));
 
-            const TopoDS_Shape occtShape = ShapeToOcctViaBrep(b.shape);
+            const TopoDS_Shape& occtShape = OcafShapeOf(b);
             if (!occtShape.IsNull()) {
                 TNaming_Builder nb(bLabel);
                 nb.Generated(occtShape);
@@ -465,18 +445,6 @@ struct DocumentSession::Impl {
                 }
             }
         }
-    }
-
-    void RestoreSnapshot(const DocumentSnapshot& snap) {
-        features = snap.features;
-        bodies.clear();
-        bodies.reserve(snap.bodies.size());
-        for (const auto& b : snap.bodies) {
-            bodies.push_back(CloneBodyRecord(b));
-        }
-        boundaryGroups = snap.boundaryGroups;
-        nextFeatureNum = snap.nextFeatureNum;
-        nextBodyNum = snap.nextBodyNum;
     }
 
     std::optional<int> ResolveFace(const BodyRecord& b, std::string_view faceId) const {
@@ -886,49 +854,55 @@ CommandResult DocumentSession::ExecuteTransaction(
         return CommandResult::Failure(name, "Nested transactions are not allowed", false);
     }
 
-    // 1. SNAPSHOT (deep copy of state + OCAF OpenCommand)
-    const DocumentSnapshot before = CaptureSnapshot(
-        impl_->features, impl_->bodies, impl_->boundaryGroups,
-        impl_->nextFeatureNum, impl_->nextBodyNum);
+    // Clears the flag however this function exits, so a failure can never lock the document.
+    struct TransactionGuard {
+        bool& active;
+        explicit TransactionGuard(bool& flag) : active(flag) { active = true; }
+        ~TransactionGuard() { active = false; }
+        TransactionGuard(const TransactionGuard&) = delete;
+        TransactionGuard& operator=(const TransactionGuard&) = delete;
+    };
+    const TransactionGuard guard(impl_->inTransaction);
+
+    // 1. SNAPSHOT (document state + OCAF OpenCommand)
+    const DocumentSnapshot before = impl_->Capture();
     impl_->doc->OpenCommand();
-    impl_->inTransaction = true;
 
     auto rollback = [&](const std::string& reason) -> CommandResult {
+        impl_->Restore(before);
         impl_->doc->AbortCommand();
-        impl_->RestoreSnapshot(before);
-        impl_->inTransaction = false;
         return CommandResult::Failure(name, reason, true);
     };
 
-    // 2. EXECUTE
     CommandResult res;
     try {
+        // 2. EXECUTE
         res = action();
+        if (!res.ok) {
+            return rollback(res.error.empty() ? "Command returned failure" : res.error);
+        }
+
+        // 3. VALIDATE via BRepCheck_Analyzer::IsValid() on all bodies
+        std::string validationError;
+        if (!impl_->ValidateAllBodies(validationError)) {
+            return rollback(validationError);
+        }
+
+        // 4. COMMIT to OCAF
+        impl_->SyncToOcaf();
+        impl_->doc->CommitCommand();
     } catch (const std::exception& ex) {
         return rollback(std::string("Exception during command: ") + ex.what());
     } catch (...) {
         return rollback("Unknown exception during command");
     }
 
-    if (!res.ok) {
-        return rollback(res.error.empty() ? "Command returned failure" : res.error);
-    }
-
-    // 3. VALIDATE via BRepCheck_Analyzer::IsValid() on all bodies
-    std::string validationError;
-    if (!impl_->ValidateAllBodies(validationError)) {
-        return rollback(validationError);
-    }
-
-    // 4. COMMIT to OCAF and record undo mirror
-    impl_->SyncToOcaf();
-    impl_->doc->CommitCommand();
+    // 5. Record the undo mirror
     impl_->undoStack.push_back(before);
     if (static_cast<int>(impl_->undoStack.size()) > kUndoLimit) {
         impl_->undoStack.erase(impl_->undoStack.begin());
     }
     impl_->redoStack.clear();
-    impl_->inTransaction = false;
 
     res.commandName = name;
     res.rolledBack = false;
@@ -1172,16 +1146,14 @@ CommandResult DocumentSession::Undo() {
     if (!CanUndo()) {
         return CommandResult::Failure("Undo", "Nothing to undo", false);
     }
-    const DocumentSnapshot current = CaptureSnapshot(
-        impl_->features, impl_->bodies, impl_->boundaryGroups,
-        impl_->nextFeatureNum, impl_->nextBodyNum);
+    const DocumentSnapshot current = impl_->Capture();
     if (!impl_->doc->Undo()) {
         return CommandResult::Failure("Undo", "OCAF Undo failed", false);
     }
     const DocumentSnapshot prev = std::move(impl_->undoStack.back());
     impl_->undoStack.pop_back();
     impl_->redoStack.push_back(current);
-    impl_->RestoreSnapshot(prev);
+    impl_->Restore(prev);
     return CommandResult::Success("Undo");
 }
 
@@ -1189,16 +1161,14 @@ CommandResult DocumentSession::Redo() {
     if (!CanRedo()) {
         return CommandResult::Failure("Redo", "Nothing to redo", false);
     }
-    const DocumentSnapshot current = CaptureSnapshot(
-        impl_->features, impl_->bodies, impl_->boundaryGroups,
-        impl_->nextFeatureNum, impl_->nextBodyNum);
+    const DocumentSnapshot current = impl_->Capture();
     if (!impl_->doc->Redo()) {
         return CommandResult::Failure("Redo", "OCAF Redo failed", false);
     }
     const DocumentSnapshot next = std::move(impl_->redoStack.back());
     impl_->redoStack.pop_back();
     impl_->undoStack.push_back(current);
-    impl_->RestoreSnapshot(next);
+    impl_->Restore(next);
     return CommandResult::Success("Redo");
 }
 
