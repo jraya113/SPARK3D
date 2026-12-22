@@ -79,6 +79,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
+- **Android app and theme changes**: When Android changed its color theme, SPARK3D started again and lost unsaved work, or stayed empty if it was still starting, for example just after the tablet was switched on. It now keeps running.
 - **Shell**: Opening a face that runs smoothly into its neighbors, for example beside a fillet, left the body solid without a message. It now makes the hollow, or says why it cannot.
 - **Left mouse button on the desktop**: Dragging with it also turned the view. It now does so only with the Orbit tool.
 - **IGES files**: Exported files held the name of the computer's user as the author. That field is now empty. Imported files opened as loose faces and are now solids.
