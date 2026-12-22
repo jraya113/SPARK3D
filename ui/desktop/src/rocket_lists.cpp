@@ -8,6 +8,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -59,6 +60,13 @@ QString Text(const std::string& text) {
 }
 
 } // namespace
+
+QString MotorClass(const Motor& motor) {
+    static const QRegularExpression kNamed(QStringLiteral("^((?:1/[248])?[A-O])[0-9]"));
+    const auto named = kNamed.match(Text(motor.name));
+    // A tested motor may give slightly more than its class allows, and keeps the class it is sold as.
+    return named.hasMatch() ? named.captured(1) : Text(motor.ImpulseClass());
+}
 
 const std::vector<Motor>& ReadyMotors() {
     static const auto kMotors = rocketry::ReadRaspMotors(DataFile("motors.eng")).motors;
@@ -146,7 +154,7 @@ const Motor* ChooseReadyMotor(QWidget* parent, double largest) {
         if (largest > 0.0 && m.diameter > largest) {
             continue;
         }
-        rows.push_back({i, {Text(m.manufacturer), Text(m.name), Text(m.ImpulseClass()), Mm(m.diameter), Mm(m.length),
+        rows.push_back({i, {Text(m.manufacturer), Text(m.name), MotorClass(m), Mm(m.diameter), Mm(m.length),
                             QString::number(m.TotalImpulse(), 'f', 1), QString::number(m.AverageThrust(), 'f', 1),
                             QString::number(m.BurnTime(), 'f', 1)}});
     }
