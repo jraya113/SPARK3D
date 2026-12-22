@@ -9,9 +9,13 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QSlider>
+#include <QSpinBox>
 #include <QTabWidget>
 #include <QTableWidget>
 
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+#include "landing_map.hpp"
+#endif
 #ifdef SPARK3D_HAS_AIRCRAFT
 #include "flight_player.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -294,6 +298,35 @@ TEST_F(DesktopRocketTest, WindCarriesTheRocketAway) {
     EXPECT_TRUE(Shown("rocketFlown").isEmpty());
     fly->click();
     EXPECT_TRUE(Shown("rocketFlown").contains("may tear off")) << Shown("rocketFlown").toStdString();
+}
+#endif
+
+#ifdef SPARK3D_HAS_ROCKET_FLIGHT
+TEST_F(DesktopRocketTest, LandingMapShowsManyLaunches) {
+    BuildRocket();
+    auto* open = workspace.findChild<QPushButton*>("landingMapButton");
+    EXPECT_FALSE(open->isEnabled()); // No motor yet
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    workspace.findChild<QDoubleSpinBox*>("windSpeed")->setValue(4.0);
+    ASSERT_TRUE(open->isEnabled());
+    bool wasShown = false;
+    QTimer::singleShot(0, [&]() {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(dialog, nullptr);
+        EXPECT_EQ(dialog->findChild<QDoubleSpinBox*>("spreadDelay"), nullptr); // It opens at the top.
+        dialog->findChild<QDoubleSpinBox*>("spreadWind")->setValue(2.0);
+        dialog->findChild<QSpinBox*>("spreadLaunches")->setValue(10);
+        dialog->findChild<QPushButton*>("spreadCalculate")->click();
+        const auto* map = dialog->findChild<spark3d::ui::desktop::LandingMap*>("landingMap");
+        EXPECT_EQ(map->Spread().points.size(), 10U);
+        const QString result = dialog->findChild<QLabel*>("spreadResult")->text();
+        EXPECT_TRUE(result.contains("9 of 10 launches land within")) << result.toStdString();
+        EXPECT_FALSE(dialog->grab().isNull());
+        wasShown = true;
+        dialog->reject();
+    });
+    open->click();
+    EXPECT_TRUE(wasShown);
 }
 #endif
 

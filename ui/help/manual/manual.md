@@ -1577,6 +1577,8 @@ A rocket with several stages has a list above the motor. Choose a stage there to
 
 **Show in 3D** then plays the flight in the 3D view, with graphs of its height, speed and angles. The view follows the rocket or shows the whole path. The flight ends when you change the rocket or open another tab.
 
+**Landing Map** flies the rocket many times, each time with a little more or less wind, tilt, motor power, weight and drag. Enter how much each of them may differ. The map shows every landing around the pad with north up, and how far away 9 of 10 launches land. Use it to choose a field that is large enough. It takes the same wind at every height, and leaves out gusts and parachutes that fail.
+
 The methods follow OpenRocket. The results are estimates and haven't been compared with real launches. Check a rocket by the safety rules of your club before you fly it.
 
 ## Sheet Metal tab {#sheet-metal}

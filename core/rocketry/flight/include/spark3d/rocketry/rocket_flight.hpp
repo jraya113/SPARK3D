@@ -26,6 +26,7 @@ struct RocketLaunch {
     /// Drag coefficient times area of all parachutes together. 0 falls without one.
     double parachuteDragArea = 0.0;
     double longestTime = 1200.0; ///< Ends the calculation, in seconds.
+    double dragFactor = 1.0; ///< Changes the calculated drag of the rocket itself.
 };
 
 /// A flight of the top stage from the pad to the ground. What drops off is not followed. Times count from ignition, and heights and distances from
