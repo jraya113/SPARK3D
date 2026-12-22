@@ -719,6 +719,7 @@ if(TARGET spark3d::ui_desktop)
     if(TARGET spark3d::simulation_run)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_simulation_tests.cpp)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::simulation_run)
+        target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_SIMULATION=1)
         # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
         set(_desktop_environment PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains")
     endif()

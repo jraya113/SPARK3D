@@ -1627,6 +1627,8 @@ A rocket with several stages has a list above the motor. Choose a stage there to
 
 - **Stages:** when and how high each stage drops off, and the stability of what is left. The same goes for side boosters. What drops off is not followed to the ground.
 
+**Check Fin Strength** prepares a stress study of one fin in the Simulate tab. The fin is held at its root and pushed from the side by the air at the highest speed, which comes at an angle of 5°, as in a strong gust. Press **Simulate** to see how far it bends and how close the stress comes to the strength. Wood is taken as equally stiff in all directions, with the grain along the height of the fin. If the material has no known stiffness, choose one first.
+
 **Fly in the Wind** calculates the whole flight, from the rail to the ground. Enter the wind, the tilt of the rail and when the parachute opens. It shows how high the rocket gets and where it lands. Directions count from north: 90° is east.
 
 **Show in 3D** then plays the flight in the 3D view, with graphs of its height, speed and angles. The view follows the rocket or shows the whole path. The flight ends when you change the rocket or open another tab.
