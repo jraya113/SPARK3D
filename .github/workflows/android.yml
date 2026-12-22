@@ -161,6 +161,9 @@ jobs:
           ls -l apk
 
       # The app is not kept after a normal run: the repository is public, so anyone could download it.
+      - name: Check the app for personal details
+        run: python3 scripts/check_personal_info.py package apk/*.apk
+
       - name: Start a tablet emulator
         env:
           # The emulator needs an x86-64 image here, and this one also runs arm64 apps.
