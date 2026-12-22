@@ -52,6 +52,8 @@ if(ANDROID)
         QT_ANDROID_ABIS "arm64-v8a"
         QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_TARGET_SDK_VERSION 36
+        # The QML files belong to the tablet library, but Qt only looks in this folder for imports.
+        QT_QML_ROOT_PATH "${CMAKE_SOURCE_DIR}/ui/tablet/qml"
     )
     # The Android tools always add debug data, which would make the app a gigabyte.
     target_link_options(spark3d_app PRIVATE $<$<CONFIG:Release>:-Wl,--strip-debug,--gc-sections>)

@@ -160,7 +160,7 @@ jobs:
       - name: Start the app on tablet emulators
         env:
           # The emulator needs x86-64 images here, and these also run arm64 apps. Temporary: several.
-          IMAGES: android-30;google_apis android-36;google_apis_playstore android-35;google_apis_playstore android-34;google_apis_playstore
+          IMAGES: android-36;google_apis_playstore
         run: |
           sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
@@ -191,7 +191,8 @@ jobs:
               adb exec-out screencap -p > "shots/$name.png" || true
               adb logcat -d > "shots/$name.txt" || true
               grep -E 'org.spark3d.app|libspark3d|FATAL|DEBUG  *:|F libc|undefined|unimplemented|ndk_translation|berberis|vtk|QML|qml' "shots/$name.txt" | cut -c1-300 | tail -n 100 || true
-              if adb shell pidof $app; then echo "RUNS $image"; started=yes; else echo "DIED $image"; fi
+              # A missing QML module leaves a black screen, but the app keeps running.
+              if adb shell pidof $app && ! grep -E 'qrc:/.*(unavailable|not found|not installed)' "shots/$name.txt"; then echo "RUNS $image"; started=yes; else echo "DIED $image"; fi
             fi
             adb emu kill || true
             wait $pid || true
