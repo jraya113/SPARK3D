@@ -1,0 +1,102 @@
+// The panels of the sheet metal commands.
+#include "desktop_test_fixture.hpp"
+#include "sketch_model_fixture.hpp"
+
+#include <QTableWidget>
+
+namespace {
+
+using spark3d::document::StandardPlane;
+using spark3d::tests::Drawing;
+namespace param = spark3d::document::param;
+
+class DesktopSheetMetalTest : public DesktopWorkspaceTest {
+protected:
+    std::string AddSketch(const Drawing& drawing, double offset = 0.0) {
+        FeatureNode f;
+        f.type = FeatureType::Sketch;
+        f.sketch = std::make_shared<const spark3d::document::SketchData>(drawing.Data());
+        f.parameters = {{param::kPlane, static_cast<double>(StandardPlane::XY)}, {param::kOffset, offset}};
+        const auto result = session.AddFeature(f);
+        EXPECT_TRUE(result.ok) << result.error;
+        workspace.RefreshFromDocument();
+        return result.affectedFeatureIds.at(0);
+    }
+
+    std::string FaceNear(const std::string& body, Vec3 at, Vec3 normal) const {
+        std::string best;
+        double nearest = 1.0e9;
+        for (const auto& f : session.ListFaces(body)) {
+            const auto& n = f.info.normal;
+            const auto& c = f.info.centroid;
+            const double d = std::hypot(c.x - at.x, c.y - at.y, c.z - at.z);
+            if (n.x * normal.x + n.y * normal.y + n.z * normal.z > 0.99 && d < nearest) {
+                nearest = d;
+                best = f.id;
+            }
+        }
+        return best;
+    }
+};
+
+TEST_F(DesktopSheetMetalTest, FaceAndTabComeFromSketches) {
+    AddSketch(Drawing().Rect({0, 0}, {80, 40}));
+    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"outline", 1}, {"thickness", 2}});
+    ExpectAdded(FeatureType::SheetMetalFace, 2);
+    const auto sheet = LastBody();
+    EXPECT_NEAR(session.GetBodyVolume(sheet).value, 6400.0, 1.0e-3);
+    AddSketch(Drawing().Rect({80, 10}, {100, 30}), 2.0);
+    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"outline", 2}, {"operation", 1}});
+    ExpectAdded(FeatureType::SheetMetalFace, 4);
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+    EXPECT_NEAR(session.GetBodyVolume(sheet).value, 7200.0, 1.0e-3);
+}
+
+TEST_F(DesktopSheetMetalTest, ContourFlangeFoldAndRipUseSketches) {
+    Click(QStringLiteral("sheetContourButton"));
+    EXPECT_NE(Error().find("sketch"), std::string::npos) << Error();
+
+    AddSketch(Drawing().Chain({{0, 30}, {0, 0}, {100, 0}}, false));
+    ClickAndAccept(QStringLiteral("sheetContourButton"), {{"width", 40}});
+    ExpectAdded(FeatureType::SheetMetalContour, 2);
+    ASSERT_TRUE(session.Undo().ok);
+
+    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"outline", 0}, {"width", 50}, {"length", 100}});
+    const auto sheet = LastBody();
+    AddSketch(Drawing().Chain({{20, 0}, {20, 10}}, false), 2.0);
+    Select(Face(sheet, up));
+    ClickAndAccept(QStringLiteral("sheetRipButton"), {{"sketch", 1}, {"gap", 1}});
+    ExpectAdded(FeatureType::SheetMetalRip, 4);
+    AddSketch(Drawing().Chain({{60, 0}, {60, 50}}, false), 2.0);
+    Select(Face(sheet, up));
+    ClickAndAccept(QStringLiteral("sheetFoldButton"), {{"sketch", 2}, {"angle", 60}});
+    ExpectAdded(FeatureType::SheetMetalFold, 6);
+}
+
+TEST_F(DesktopSheetMetalTest, ConvertAndCornerWorkOnTheSelection) {
+    const auto box = AddBox(80, 60, 30);
+    Select(Face(box, Vec3{0, 0, -1}));
+    ClickAndAccept(QStringLiteral("sheetConvertButton"), {{"thickness", 1}, {"bendRadius", 1}});
+    ExpectAdded(FeatureType::SheetMetalConvert, 2);
+    Select(box);
+    ClickAndUse(QStringLiteral("flatPatternButton"), [](QDialog& window) {
+        const auto* table = window.findChild<QTableWidget*>(QStringLiteral("bendTable"));
+        ASSERT_NE(table, nullptr);
+        EXPECT_EQ(table->rowCount(), 5);
+        window.reject();
+    });
+
+    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 50}, {"length", 100}});
+    const auto sheet = LastBody();
+    const auto [x, y, z] = session.ListFeatures().back().origin;
+    for (const Vec3 at : {Vec3{100, 25, 2}, Vec3{50, 0, 2}}) {
+        Select(EdgeAt(sheet, at));
+        ClickAndAccept(QStringLiteral("sheetFlangeButton"), {{"length", 25}});
+    }
+    Select(FaceNear(sheet, {x + 103, y, z + 14}, {0, -1, 0}));
+    Select(FaceNear(sheet, {x + 100, y - 3, z + 14}, {1, 0, 0}), true);
+    ClickAndAccept(QStringLiteral("sheetCornerButton"), {{"kind", 1}});
+    ExpectAdded(FeatureType::SheetMetalCorner, 6);
+}
+
+} // namespace

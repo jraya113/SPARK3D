@@ -596,7 +596,7 @@ const TopoDS_Shape& OcctShape(const Shape& shape) noexcept {
 }
 
 Shape FromOcctShape(const TopoDS_Shape& shape) {
-    return WrapShape(shape);
+    return shape.IsNull() ? Shape() : WrapShape(shape);
 }
 
 Result<Shape> KernelAdapter::MakeRectangleFace(double width, double height, const Plane3& plane) {

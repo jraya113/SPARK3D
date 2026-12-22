@@ -107,6 +107,14 @@ void CommandRegistry::RegisterDefaults() {
         {"model.pattern_circ", "Circular Pattern", "pattern-circ", "Ctrl+Shift+O", false, false, InRibbonOnly},
         {"model.mirror", "Mirror", "mirror", "Ctrl+Shift+M", false, false, InRibbonOnly},
         {"model.edit_feature", "Edit Feature", "edit-feature", "", false, false, InRibbonOnly},
+        {"sheet.face", "Sheet Metal Face", "sheet-face", "", false, false, InRibbonOnly},
+        {"sheet.flange", "Flange", "sheet-flange", "", false, false, InRibbonOnly},
+        {"sheet.hem", "Hem", "sheet-hem", "", false, false, InRibbonOnly},
+        {"sheet.contour", "Contour Flange", "sheet-contour", "", false, false, InRibbonOnly},
+        {"sheet.fold", "Fold", "sheet-bend", "", false, false, InRibbonOnly},
+        {"sheet.rip", "Rip", "sheet-rip", "", false, false, InRibbonOnly},
+        {"sheet.corner", "Corner", "sheet-corner", "", false, false, InRibbonOnly},
+        {"sheet.convert", "Convert to Sheet Metal", "sheet-convert", "", false, false, InRibbonOnly},
         {"tools.measure", "Measure", "measure", "M", false, false, InRibbonOnly},
 
         // Generated parts

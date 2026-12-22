@@ -87,6 +87,11 @@ enum class FeatureType {
     /// components so that all constraints hold together. The kinds that link joints have the joints
     /// in referenceFeatureIds and no faces.
     Constraint,
+    SheetMetalContour,
+    SheetMetalFold,
+    SheetMetalRip,
+    SheetMetalCorner,
+    SheetMetalConvert,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

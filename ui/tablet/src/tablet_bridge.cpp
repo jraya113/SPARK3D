@@ -193,6 +193,11 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::SheetMetalFace: return "sheet-face";
     case FeatureType::SheetMetalFlange: return "sheet-flange";
     case FeatureType::SheetMetalHem: return "sheet-hem";
+    case FeatureType::SheetMetalContour: return "sheet-contour";
+    case FeatureType::SheetMetalFold: return "sheet-bend";
+    case FeatureType::SheetMetalRip: return "sheet-rip";
+    case FeatureType::SheetMetalCorner: return "sheet-corner";
+    case FeatureType::SheetMetalConvert: return "sheet-convert";
     case FeatureType::BoundaryPatch: return "boundary-patch";
     case FeatureType::LoftSurface: return "loft-surface";
     case FeatureType::ExtendSurface: return "extend-surface";

@@ -100,6 +100,11 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Pipe, "Pipe"},
     NamedValue{FeatureType::Harness, "Harness"},
     NamedValue{FeatureType::Constraint, "Constraint"},
+    NamedValue{FeatureType::SheetMetalContour, "SheetMetalContour"},
+    NamedValue{FeatureType::SheetMetalFold, "SheetMetalFold"},
+    NamedValue{FeatureType::SheetMetalRip, "SheetMetalRip"},
+    NamedValue{FeatureType::SheetMetalCorner, "SheetMetalCorner"},
+    NamedValue{FeatureType::SheetMetalConvert, "SheetMetalConvert"},
 };
 
 constexpr std::array kBooleanOps{

@@ -58,9 +58,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Fastener, "A standard screw, nut or washer, on a face or at the origin point", "body face at origin"},
     TypeText{FeatureType::Mate, "Puts a face of one body on a face of another", "body face toolBody toolFace"},
     TypeText{FeatureType::Joint, "Connects two bodies so that they can move", "body face toolBody toolFace"},
-    TypeText{FeatureType::SheetMetalFace, "A flat piece of sheet metal", "origin"},
-    TypeText{FeatureType::SheetMetalFlange, "Bends up a flange on a sheet metal body", "body"},
-    TypeText{FeatureType::SheetMetalHem, "Folds over an edge of a sheet metal body", "body"},
+    TypeText{FeatureType::SheetMetalFace, "A flat piece of sheet metal: a rectangle, or the outline of a sketch. With a body, the outline is joined to that sheet", "origin sketch body"},
+    TypeText{FeatureType::SheetMetalFlange, "Bends up a flange on straight edges of a sheet metal body", "body edges"},
+    TypeText{FeatureType::SheetMetalHem, "Folds over straight edges of a sheet metal body", "body edges"},
     TypeText{FeatureType::BoundaryPatch, "A surface inside a loop of edges", "body edges face"},
     TypeText{FeatureType::LoftSurface, "A surface between two circles", "origin"},
     TypeText{FeatureType::ExtendSurface, "Makes a surface larger", "body face"},
@@ -95,8 +95,13 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Pipe, "A bent tube or welded pipes along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the standard from 0", "references toolBody edges"},
     TypeText{FeatureType::Harness, "A bundle of wires along the lines of the sketches in references, or edges of toolBody. Its ends count from 0", "references toolBody edges"},
     TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references", "references body face toolBody toolFace"},
+    TypeText{FeatureType::SheetMetalContour, "Bends an open sketch of lines and arcs into a sheet", "sketch"},
+    TypeText{FeatureType::SheetMetalFold, "Bends a flat piece of a sheet along a line in a sketch", "body face sketch"},
+    TypeText{FeatureType::SheetMetalRip, "Cuts a wall of a sheet open along a line in a sketch", "body face sketch"},
+    TypeText{FeatureType::SheetMetalCorner, "Lengthens two walls of a sheet until they meet. Give the two ends in faces", "body faces"},
+    TypeText{FeatureType::SheetMetalConvert, "Covers a solid that has flat faces with a folded sheet. The face stays flat, and the edges stay open", "body face edges"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Constraint) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalConvert) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -107,6 +112,23 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     }
     if (parameter == param::kAxis || parameter == param::kAxis2) {
         return {"X", "Y", "Z"};
+    }
+    if (type == FeatureType::SheetMetalFlange || type == FeatureType::SheetMetalHem) {
+        if (parameter == param::kPosition) {
+            return {"FromEdge", "MaterialInside", "MaterialOutside"};
+        }
+        if (parameter == param::kExtent) {
+            return {"Full", "Centered", "Offsets"};
+        }
+        if (parameter == param::kRelief) {
+            return {"None", "Rectangular", "Round"};
+        }
+    }
+    if (type == FeatureType::SheetMetalFold && parameter == param::kPosition) {
+        return {"Middle", "Start", "End"};
+    }
+    if (type == FeatureType::SheetMetalContour && parameter == param::kSide) {
+        return {"Left", "Right", "Middle"};
     }
     if (parameter == param::kSide) {
         return {"AlongNormal", "AgainstNormal", "BothSides", "TwoDistances"};
@@ -164,6 +186,8 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Pipe: return {"Tube", "EN10220", "ASME"};
         case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
+        case FeatureType::SheetMetalHem: return {"Single", "Teardrop", "Rolled", "Double"};
+        case FeatureType::SheetMetalCorner: return {"Miter", "FirstOverSecond", "SecondOverFirst"};
         default: break;
         }
     }
@@ -171,10 +195,11 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 19> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 21> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
-                                                        param::kShorten, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave};
+                                                        param::kShorten, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
+                                                        param::kSymmetric, param::kOtherSide};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 

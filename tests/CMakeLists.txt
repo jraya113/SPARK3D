@@ -6,6 +6,7 @@ add_executable(spark3d_core_tests
     document_file_tests.cpp
     feature_history_tests.cpp
     modeling_features_tests.cpp
+    sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
     body_features_tests.cpp
     compare_tests.cpp
@@ -343,6 +344,20 @@ if(TARGET spark3d::sheetmetal AND TARGET spark3d::io)
             SPARK3D_DWG2DXF_EXECUTABLE="${SPARK3D_DWG2DXF_EXECUTABLE}")
     endif()
     gtest_discover_tests(spark3d_v050_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_sheet_metal_tests
+        sheet_metal_tests.cpp
+    )
+    target_link_libraries(spark3d_sheet_metal_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::sheetmetal
+            spark3d::io
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_sheet_metal_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::assembly AND TARGET spark3d::automation AND TARGET spark3d::mcp AND TARGET spark3d::postproc)
@@ -513,6 +528,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_generator_tests.cpp
         desktop_interface_tests.cpp
         desktop_material_tests.cpp
+        desktop_sheet_metal_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
         desktop_electronics_tests.cpp

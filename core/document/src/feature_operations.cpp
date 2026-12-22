@@ -4,16 +4,15 @@
 #include "generated_features.hpp"
 #include "route_features.hpp"
 
+#include "sheet_metal_features.hpp"
 #include "spark3d/assembly/assembly_engine.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
-#include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/kernel/helical_features.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/sketch_profile.hpp"
 #include "spark3d/kernel/solid_features.hpp"
-#include "spark3d/sheetmetal/sheetmetal_engine.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1099,58 +1098,6 @@ Outcome Constrain(const FeatureNode& f, const FeatureContext& context) {
     return Outcome::Success({moved.value, {}, true, {}, {}, {}, {}});
 }
 
-// --- Sheet metal ---
-
-Outcome SheetMetalFace(const FeatureNode& f) {
-    const auto body = DescribeSheetMetalBody({f}, f.outputBodyId);
-    if (!body) {
-        return Fail(body.error);
-    }
-    const auto face = sheetmetal::SheetMetalEngine::MakeBaseFace(
-        body.value.widthMm, body.value.lengthMm, body.value.rule);
-    return face ? Done(kernel::TranslateShape(face.value, f.origin)) : Fail(face.error);
-}
-
-Outcome SheetMetalBend(const FeatureNode& f, const FeatureContext& context) {
-    const BodyView view = context.findBody(f.targetBodyId);
-    if (!view.shape) {
-        return Fail(BodyMissing(f.targetBodyId));
-    }
-    std::vector<FeatureNode> history = context.earlierFeatures;
-    history.push_back(f);
-    const auto described = DescribeSheetMetalBody(history, f.targetBodyId);
-    if (!described) {
-        return Fail(described.error);
-    }
-    const SheetMetalBody& body = described.value;
-    if (body.flanges.size() > 1) {
-        return Fail("This part already has a flange or hem. Only one is supported so far");
-    }
-    if (!body.otherFeature.empty()) {
-        return Fail("Add the flange or hem before '" + body.otherFeature +
-                    "'. The bend rebuilds the sheet, so that feature would be lost");
-    }
-    if (body.wasMoved) {
-        return Fail("Add the flange or hem before constraining the part in the assembly");
-    }
-    const auto& bend = body.flanges.front();
-    if (bend.flangeLengthMm <= 0.0) {
-        return Fail("The length must be positive");
-    }
-    const auto bent =
-        bend.isHem ? sheetmetal::SheetMetalEngine::AddHem(body.widthMm, body.lengthMm,
-                                                          bend.flangeLengthMm, bend.hemGapMm, body.rule)
-                   : sheetmetal::SheetMetalEngine::AddEdgeFlange(body.widthMm, body.lengthMm, bend,
-                                                                 body.rule);
-    if (!bent) {
-        return Fail(bent.error);
-    }
-    if (SolidCount(bent.value) != 1 || Volume(bent.value) <= Volume(*view.shape) + kTolerance) {
-        return Fail("The bend could not be added to the sheet");
-    }
-    return Done(kernel::TranslateShape(bent.value, body.origin));
-}
-
 // --- Surfaces ---
 
 Outcome Patch(const FeatureNode& f, const FeatureContext& context) {
@@ -1359,9 +1306,14 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Fastener: return Fastener(f, context);
     case FeatureType::Mate:
     case FeatureType::Joint: return Constrain(f, context);
-    case FeatureType::SheetMetalFace: return SheetMetalFace(f);
+    case FeatureType::SheetMetalFace:
     case FeatureType::SheetMetalFlange:
-    case FeatureType::SheetMetalHem: return SheetMetalBend(f, context);
+    case FeatureType::SheetMetalHem:
+    case FeatureType::SheetMetalContour:
+    case FeatureType::SheetMetalFold:
+    case FeatureType::SheetMetalRip:
+    case FeatureType::SheetMetalCorner:
+    case FeatureType::SheetMetalConvert: return EvaluateSheetMetal(f, context);
     case FeatureType::BoundaryPatch: return Patch(f, context);
     case FeatureType::LoftSurface: return LoftSurface(f);
     case FeatureType::ExtendSurface: return Extend(f, context);

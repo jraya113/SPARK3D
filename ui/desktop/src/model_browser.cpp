@@ -104,6 +104,11 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SheetMetalFace: return QStringLiteral("sheet-face");
     case FeatureType::SheetMetalFlange: return QStringLiteral("sheet-flange");
     case FeatureType::SheetMetalHem: return QStringLiteral("sheet-hem");
+    case FeatureType::SheetMetalContour: return QStringLiteral("sheet-contour");
+    case FeatureType::SheetMetalFold: return QStringLiteral("sheet-bend");
+    case FeatureType::SheetMetalRip: return QStringLiteral("sheet-rip");
+    case FeatureType::SheetMetalCorner: return QStringLiteral("sheet-corner");
+    case FeatureType::SheetMetalConvert: return QStringLiteral("sheet-convert");
     case FeatureType::BoundaryPatch: return QStringLiteral("boundary-patch");
     case FeatureType::LoftSurface: return QStringLiteral("loft-surface");
     case FeatureType::ExtendSurface: return QStringLiteral("extend-surface");

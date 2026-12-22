@@ -131,11 +131,28 @@ TEST_F(DesktopWorkspaceTest, ConstraintsAndJointsMoveABody) {
 TEST_F(DesktopWorkspaceTest, SheetMetalBendsAreAddedToTheSheet) {
     ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 50}, {"length", 100}});
     const auto sheet = LastBody();
+    Select(EdgeAt(sheet, {100, 25, 2}));
+    Select(EdgeAt(sheet, {50, 0, 2}), true);
     ClickAndAccept(QStringLiteral("sheetFlangeButton"), {{"length", 30}});
     ExpectAdded(FeatureType::SheetMetalFlange, 2);
     EXPECT_NEAR(session.GetBodyBoundingBox(sheet).value.max.z, 30.0, 1.0e-3);
+    EXPECT_DOUBLE_EQ(session.ListFeatures().back().parameters.at("bendRadius"), 2.0);
+
+    Select(sheet);
+    ClickAndUse(QStringLiteral("flatPatternButton"), [&](QDialog& window) {
+        const auto* table = window.findChild<QTableWidget*>(QStringLiteral("bendTable"));
+        ASSERT_NE(table, nullptr);
+        ASSERT_EQ(table->rowCount(), 2);
+        EXPECT_EQ(table->item(0, 0)->text().toStdString(), "Flange1");
+        EXPECT_FALSE(window.grab().isNull());
+        window.reject();
+    });
+    EXPECT_TRUE(Export(QStringLiteral("flatPatternDxfButton"), QStringLiteral("flat.dxf")).contains("BEND_UP"));
+
     ASSERT_TRUE(session.Undo().ok);
-    ClickAndAccept(QStringLiteral("sheetHemButton"));
+    workspace.RefreshFromDocument();
+    Select(EdgeAt(sheet, {100, 25, 2}));
+    ClickAndAccept(QStringLiteral("sheetHemButton"), {{"kind", 3}, {"length", 20}});
     ExpectAdded(FeatureType::SheetMetalHem, 2);
     EXPECT_EQ(session.ListBodies().size(), 1u);
 }
@@ -214,28 +231,25 @@ TEST_F(DesktopWorkspaceTest, FlatPatternFollowsTheSelectedSheet) {
     ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 70}, {"length", 90}});
     Select(LastBody());
     const QByteArray plain = Export(QStringLiteral("flatPatternDxfButton"), QStringLiteral("a.dxf"));
-    EXPECT_NE(status.find("70.00 × 90.00"), std::string::npos) << status;
+    EXPECT_NE(status.find("90.00 × 70.00"), std::string::npos) << status;
 
+    Select(EdgeAt(LastBody(), {90, 35, 2}));
     ClickAndAccept(QStringLiteral("sheetFlangeButton"), {{"length", 30}});
     Select(LastBody());
     const QByteArray bent = Export(QStringLiteral("flatPatternDxfButton"), QStringLiteral("b.dxf"));
     // The flat 90 mm, the bend allowance pi / 2 * (R + K * T) = 4.52, and the rest of the flange,
     // 30 - (R + T) = 26, with R = T = 2.
-    EXPECT_NE(status.find("70.00 × 120.52"), std::string::npos) << status;
+    EXPECT_NE(status.find("120.52 × 70.00"), std::string::npos) << status;
     EXPECT_GT(bent.size(), plain.size());
 }
 
 TEST_F(DesktopWorkspaceTest, FlatPatternIsRefusedWhenItWouldBeWrong) {
-    const auto box = AddBox(10, 10, 10);
-    Select(box);
-    Click(QStringLiteral("flatPatternDxfButton"));
-    EXPECT_NE(Error().find("not a sheet metal part"), std::string::npos) << Error();
-
     ClickAndAccept(QStringLiteral("sheetFaceButton"));
     Select(Face(LastBody(), up));
-    ClickAndAccept(QStringLiteral("holeButton"), {{"extent", 1}});
+    ClickAndAccept(QStringLiteral("ribButton"));
+    Select(LastBody());
     Click(QStringLiteral("flatPatternDxfButton"));
-    EXPECT_NE(Error().find("leave out"), std::string::npos) << Error();
+    EXPECT_NE(Error().find("not a sheet of the same thickness"), std::string::npos) << Error();
 }
 
 TEST_F(DesktopWorkspaceTest, WorkInstructionsStateTheChosenMaterial) {

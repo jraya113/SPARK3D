@@ -1247,35 +1247,88 @@ The stiffness is computed from the usual formulas for spring steel or stainless 
 
 ## Sheet Metal tab {#sheet-metal}
 
-Start with a face, add a flange or a hem, then unfold it. Add the flange or hem before holes and other features. A sheet with a hole or another extra feature cannot be unfolded, because the flat pattern would leave it out.
+Start with a face, a contour flange or a solid that you convert. Fold its edges with flanges and hems, then unfold it. Holes and cutouts can come before or after a fold, and they stay in the flat pattern.
 
 ![A sheet with one flange bent up at its end, and the Sheet Metal tab above it.](images/sheet-metal.png)
 
-#### Sheet Metal Face {#sheetFaceButton icon=sheet-face}
+#### Sheet Metal Face {#sheetFaceButton sheet.face icon=sheet-face}
 
 Makes a flat sheet, the start of a sheet metal part.
 
-Type the width, length, thickness, bend radius and K-factor. The K-factor describes how the material stretches in a bend.
+**Outline** is a rectangle or a closed sketch. A sketch on a sheet can also add a tab to it, which is as thick as the sheet.
 
-#### Flange {#sheetFlangeButton icon=sheet-flange}
+Type the thickness, bend radius and K-factor, and the size of a rectangle. Every fold of the part uses this bend radius, unless you type another one for it. The K-factor says where the length of the sheet stays the same in a bend: 0 is the inside, 1 the outside.
 
-Bends a wall up at the end of a sheet. Set its height and the bend angle.
+#### Contour Flange {#sheetContourButton sheet.contour icon=sheet-contour}
 
-A part can have one flange or one hem.
+Makes a bent sheet from an open sketch that shows it from the side.
 
-#### Hem {#sheetHemButton icon=sheet-hem}
+Draw one row of lines and arcs. Sharp corners become bends with the bend radius you type. Arcs must touch their lines smoothly. **Sheet lies** says on which side of the sketch the material goes, seen along the first line you drew.
 
-Folds the end of a sheet back on itself. Set its length and the gap.
+#### Flange {#sheetFlangeButton sheet.flange icon=sheet-flange}
 
-A part can have one flange or one hem.
+Bends a wall up along one or more straight edges of a sheet.
+
+Select edges of the sheet, or of another flange. The wall goes to the side of the edge you pick: pick the upper edge to fold up and the lower one to fold down.
+
+- **Height** is measured on the outside, with the bend.
+- **Bend** says where the bend lies. *Starts at the edge* adds the bend to the sheet. *Keeps the outer size* puts the outside of the wall where the edge was. *Keeps the inner size* puts its inside there.
+- **Width** can be the whole edge, a part in the middle, or all but an offset at each end.
+- **Relief** is the slot beside a bend that ends before its edge does. It keeps the sheet from tearing.
+- **Corner gap** is left between two walls that meet at a corner. SPARK3D cuts both at an angle there.
+
+#### Hem {#sheetHemButton sheet.hem icon=sheet-hem}
+
+Folds edges of a sheet back on themselves, for a safe and stiff border.
+
+Choose the kind:
+
+- **Single** folds the edge over once and leaves the gap inside it.
+- **Teardrop** folds it over until its end comes down on the sheet.
+- **Rolled** rolls the edge up by the angle you type.
+- **Double** folds it over twice.
+
+The length is measured from the outside of the fold.
+
+#### Convert to Sheet Metal {#sheetConvertButton sheet.convert icon=sheet-convert}
+
+Turns a solid with flat faces into a folded sheet that covers it.
+
+Select the face that stays in place, then the edges to bend. Without edges, SPARK3D chooses bends that reach every face. Edges between two covered faces that are not bent are cut open, with the gap you type. Faces that no bend leads to stay open.
+
+The sheet lies inside the solid, or around it with **Put the sheet around the solid**. Round faces are not covered.
+
+#### Fold {#sheetFoldButton sheet.fold icon=sheet-bend}
+
+Folds a flat piece of a sheet along the line of a sketch. The size of the flat pattern stays the same.
+
+Draw one line across the face. **Line is** says where the line lies in the bend. The part on the left of the line moves, or the other one with **Move the other side**. The line must divide the sheet into two parts, so cut a rip or a slot first where it does not.
+
+#### Rip {#sheetRipButton sheet.rip icon=sheet-rip}
+
+Cuts a sheet open along the lines and arcs of a sketch, so that it can be unfolded.
+
+Only the wall behind the selected face is cut. A round wall can be cut with straight lines.
+
+#### Corner {#sheetCornerButton sheet.corner icon=sheet-corner}
+
+Closes the open corner between two walls by lengthening them until they meet.
+
+Select the narrow end face of each wall. The walls can meet at an angle, or one can go over the end of the other. Only the flat part of a wall grows, not its bend.
 
 #### Flat Pattern {#flatPatternButton icon=flat-pattern}
 
-Shows the unfolded size of a sheet metal part and the values of its bend.
+Unfolds a sheet metal part and shows its size, its outline and a table of its bends.
+
+Dashed lines are bends that go up, lines with dots are bends that go down. Select a row of the table to see that bend in the drawing. The thin line around a hole is the wide end of a countersink.
+
+It works on every body that is a sheet of one thickness with plain bends, also an imported one. For a part that was not made as sheet metal, SPARK3D uses a K-factor of 0.44.
 
 #### Export DXF {#flatPatternDxfButton icon=export-dxf}
 
 Saves the flat pattern at full size as a DXF file for a cutting machine.
+
+The file has the layers OUTLINE, BEND_UP, BEND_DOWN and FORM. FORM holds the wide ends of countersinks and the borders of raised shapes.
 
 ## Simulate tab {#simulate}
 
@@ -1863,7 +1916,8 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | Shell reports an invalid shape | Use a thinner wall, or move the holes apart. Walls must be thinner than half the gap between two holes |
 | A feature has a warning sign | Point at it to see the reason, then double-click it and pick its faces or edges again, or undo the last change |
 | New features appear in the middle of the history | Right-click **End of Part** and choose **Move to the End** |
-| “This part already has a flange or hem” | Delete the first one, or make a separate sheet |
+| “Pick a straight edge where the sheet ends” | A fold needs a straight edge between the large face of a sheet and its narrow side. An edge that already has a fold does not work |
+| “Part of the body is not a sheet of the same thickness” | Remove what is not sheet metal, such as a block or a rib, before you unfold the part |
 | “The document is damaged” or “saved by a newer version” | Open another copy of the file, or update SPARK3D |
 
 ## What SPARK3D cannot do yet {#limits}
@@ -1874,7 +1928,6 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Show work planes, axes and points in the 3D view.
 - Turn the facets of a mesh back into round faces, or close gaps in a mesh.
 - Import colors and textures, or read compressed glTF files.
-- Add more than one flange or hem to a sheet metal part.
 - Add center lines by hand, or put a shaded view on a drawing.
 - Run a simulation or show stress results. It can only export a mesh.
 - Model the threads of bolts, or make bolts in inch sizes in a bolted joint.

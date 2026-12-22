@@ -69,6 +69,15 @@ inline constexpr char kLeftHanded[] = "leftHanded";
 inline constexpr char kModeled[] = "modeled"; // 1 cuts a thread into the body, 0 only notes it
 inline constexpr char kEngrave[] = "engrave"; // 1 sinks a profile into the face, 0 raises it
 inline constexpr char kAxisLine[] = "axisLine"; // A line of the sketch, or kSketchAxisU or V
+inline constexpr char kPosition[] = "position"; // A sheetmetal::BendPosition
+inline constexpr char kStartOffset[] = "startOffset"; // From the ends of an edge
+inline constexpr char kEndOffset[] = "endOffset";
+inline constexpr char kRelief[] = "relief"; // A sheetmetal::BendReliefType
+inline constexpr char kReliefWidth[] = "reliefWidth";
+inline constexpr char kReliefDepth[] = "reliefDepth";
+inline constexpr char kMiterGap[] = "miterGap";
+inline constexpr char kSymmetric[] = "symmetric"; // 1 goes half to each side of the sketch
+inline constexpr char kOtherSide[] = "otherSide"; // 1 moves the part on the other side of a fold line
 inline constexpr char kGrounded[] = "grounded"; // 1 keeps a component where it is
 
 // Generated parts
