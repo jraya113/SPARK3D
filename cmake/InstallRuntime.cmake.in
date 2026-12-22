@@ -24,6 +24,9 @@ file(INSTALL "${_qt}/@SPARK3D_QT_QML@/" DESTINATION "${_prefix}/@SPARK3D_QT_QML@
     PATTERN "*.debug" EXCLUDE)
 file(GLOB_RECURSE _qml "${_qt}/@SPARK3D_QT_QML@/*@CMAKE_SHARED_LIBRARY_SUFFIX@")
 
+# Microsoft's Visual C++ runtime must not be in the package. See InstallApp.cmake.
+set(_msvc_runtime "^([Mm][Ss][Vv][Cc][Pp]|[Vv][Cc][Rr][Uu][Nn][Tt][Ii][Mm][Ee]|[Cc][Oo][Nn][Cc][Rr][Tt]|[Vv][Cc][Oo][Mm][Pp]|[Vv][Cc][Aa][Mm][Pp]|[Mm][Ff][Cc])[0-9]+.*\\.[Dd][Ll][Ll]$")
+
 file(GET_RUNTIME_DEPENDENCIES
     EXECUTABLES "$<TARGET_FILE:spark3d_app>"
     MODULES ${_plugins} ${_qml}
@@ -33,7 +36,7 @@ file(GET_RUNTIME_DEPENDENCIES
         "${_qt}/lib"
         "@SPARK3D_LIBSLVS_DLL_DIR@"
         "@SPARK3D_LIBSLVS_INSTALL_DIR@/lib"
-    PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-" "^[Hh]vsi[Ff]ile[Tt]rust"
+    PRE_EXCLUDE_REGEXES "^api-ms-" "^ext-ms-" "^[Hh]vsi[Ff]ile[Tt]rust" "${_msvc_runtime}"
     POST_EXCLUDE_REGEXES "^/lib" "^/usr/lib" "[/\\\\][Ss]ystem32[/\\\\]"
     RESOLVED_DEPENDENCIES_VAR _libraries
     CONFLICTING_DEPENDENCIES_PREFIX _conflict
@@ -53,4 +56,12 @@ foreach(_license IN LISTS _licenses)
     get_filename_component(_port "${_license}" DIRECTORY)
     get_filename_component(_port "${_port}" NAME)
     file(INSTALL "${_license}" DESTINATION "${_prefix}/licenses" RENAME "${_port}.txt")
+endforeach()
+
+file(GLOB_RECURSE _dlls "${_prefix}/*.[Dd][Ll][Ll]")
+foreach(_dll IN LISTS _dlls)
+    get_filename_component(_name "${_dll}" NAME)
+    if(_name MATCHES "${_msvc_runtime}")
+        message(FATAL_ERROR "The package must not contain Microsoft's runtime file ${_dll}")
+    endif()
 endforeach()

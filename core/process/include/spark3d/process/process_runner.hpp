@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -22,9 +23,18 @@ namespace spark3d::process {
 [[nodiscard]] std::wstring Utf8ToWide(std::string_view text);
 #endif
 
+/// Returned by RunProcess when the program was stopped at the time limit.
+inline constexpr int kTimedOut = -2;
+
+struct RunOptions {
+    std::chrono::milliseconds timeLimit{0}; ///< The program is stopped after this long. 0 means no limit.
+    std::filesystem::path workingDirectory; ///< Empty keeps the current folder.
+};
+
 /// Runs a program without a shell and waits for it. Arguments are UTF-8; argv[0] is the
 /// program, which is looked up on PATH when it has no folder. Returns its exit code, or
 /// -1 when it could not be started (on POSIX systems, 127 when it was not found).
-[[nodiscard]] int RunProcess(const std::vector<std::string>& argv);
+/// With a working directory, argv[0] must be a bare name or an absolute path.
+[[nodiscard]] int RunProcess(const std::vector<std::string>& argv, const RunOptions& options = {});
 
 } // namespace spark3d::process

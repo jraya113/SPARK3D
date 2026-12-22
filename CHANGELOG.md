@@ -27,7 +27,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Document features**: Hole, thread (a note on the face, not modeled), rib, draft, sweep, patterns, mirror, work plane/axis/point, fastener, mate, joint, sheet metal face/flange/hem, and surface patch, loft, extend, trim, stitch and thicken are now features in the history, with undo and rebuild. A feature that would change nothing is refused with a reason.
 
 ### Fixed
-- **DWG files**: Converting DWG to DXF always failed, because the converter was called with an option it does not know.
+- **DWG files**: Converting DWG to DXF always failed, because the converter was called with an option it does not know. A damaged file no longer keeps SPARK3D waiting forever, and file names in any language work.
 - **Dark metals**: Aluminum and other metals were almost black on the desktop, because they had no surroundings to reflect.
 - **Picking**: A click on a face no longer selects an edge hidden behind it.
 - **Lines on faces**: The 3D view no longer draws helper lines across every face.
@@ -51,7 +51,7 @@ All notable changes to **SPARK3D** are documented in this file.
 
 ### Changed
 - **Experimental parts**: The README now says that meshing, solvers, MCP, AI, voice, automation and cloud are not used by the app yet, and that the Wispr Flow provider is a placeholder. Earlier entries below describe them as finished features.
-- **Releases**: Release files are built and tested the same way as every change, contain the libraries they need, and are only made when all tests pass. The app, the MCP server and the Android app now share one version number.
+- **Releases**: Release files are built and tested the same way as every change, contain the libraries they need, and are only made when all tests pass. The Windows file does not contain Microsoft's Visual C++ runtime. The README says where to get it. The app, the MCP server and the Android app now share one version number.
 - **License**: SPARK3D is licensed under GPL-3.0. `THIRD_PARTY_NOTICES.md` lists the open source software it uses.
 
 ## [v0.7.5] - 2026-12-21
