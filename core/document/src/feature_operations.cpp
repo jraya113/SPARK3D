@@ -9,6 +9,8 @@
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/sketch_profile.hpp"
 #include "spark3d/kernel/solid_features.hpp"
+#include "spark3d/kernel/surface_features.hpp"
+#include "surface_operations.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -83,11 +85,6 @@ double Volume(const Shape& shape) {
     const auto volume = KernelAdapter::ComputeVolume(shape);
     return volume ? volume.value : 0.0;
 }
-double Area(const Shape& shape) {
-    const auto area = KernelAdapter::ComputeSurfaceArea(shape);
-    return area ? area.value : 0.0;
-}
-
 const FaceRef* FindFace(const BodyView& body, std::string_view faceId) {
     if (!body.faces) {
         return nullptr;
@@ -588,7 +585,8 @@ Outcome PatternCircular(const FeatureNode& f, const FeatureContext& context) {
     return Repeat(f, context, motions);
 }
 
-/// The plane that a feature uses: a flat face, a work plane or a standard plane.
+} // namespace
+
 kernel::Result<Plane3> ToolPlane(const FeatureNode& f, const FeatureContext& context, StandardPlane fallback) {
     using Out = kernel::Result<Plane3>;
     if (!f.toolFaceId.empty()) {
@@ -602,6 +600,8 @@ kernel::Result<Plane3> ToolPlane(const FeatureNode& f, const FeatureContext& con
     }
     return Out::Success(OriginPlane(GetInt(f, param::kPlane, static_cast<int>(fallback))));
 }
+
+namespace {
 
 Outcome Mirror(const FeatureNode& f, const FeatureContext& context) {
     const auto plane = ToolPlane(f, context, StandardPlane::YZ);
@@ -776,10 +776,38 @@ kernel::Result<Shape> ExtrudeOneSide(const FeatureNode& f, const FeatureContext&
     return kernel::ExtrudeTapered(profile, direction * (reach + beyond), taper);
 }
 
+bool MakesSurface(const FeatureNode& f) {
+    return GetInt(f, param::kSurface, 0) != 0;
+}
+
+/// The surface that the lines of a sketch leave behind on a straight way.
+Outcome ExtrudeAsSurface(const FeatureNode& f, const FeatureNode& sketch) {
+    if (GetInt(f, param::kExtent, 0) != static_cast<int>(ExtrudeExtent::Distance) ||
+        std::abs(Get(f, param::kTaperDeg, 0.0)) > kTolerance) {
+        return Fail("A surface is extruded straight to a distance");
+    }
+    const double distance = Get(f, param::kDistance, 10.0);
+    double up = distance;
+    double down = 0.0;
+    switch (static_cast<ExtrudeSide>(GetInt(f, param::kSide, 0))) {
+    case ExtrudeSide::AlongNormal: break;
+    case ExtrudeSide::AgainstNormal: std::swap(up, down); break;
+    case ExtrudeSide::BothSides: up = down = 0.5 * distance; break;
+    case ExtrudeSide::TwoDistances: down = Get(f, param::kDistance2, 10.0); break;
+    }
+    Plane3 start = sketch.plane;
+    start.origin = start.origin - start.normal * down;
+    const auto lines = kernel::MakeLines(ProfileOf(*sketch.sketch), start);
+    return Done(lines ? kernel::ExtrudeLines(lines.value, start.normal * (up + down)) : lines);
+}
+
 Outcome ExtrudeSketch(const FeatureNode& f, const FeatureContext& context) {
     const auto* sketch = SketchOf(f, context);
     if (!sketch) {
         return Fail(SketchMissing(f.referenceFeatureId));
+    }
+    if (MakesSurface(f)) {
+        return ExtrudeAsSurface(f, *sketch);
     }
     const Plane3& plane = sketch->plane;
     const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), plane);
@@ -844,12 +872,16 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
     if (!path) {
         return Fail(path.error);
     }
+    const auto orientation = GetInt(f, param::kParallel, 0) != 0 ? kernel::SweepOrientation::Parallel
+                                                                 : kernel::SweepOrientation::FollowPath;
+    if (MakesSurface(f)) {
+        const auto lines = kernel::MakeLines(ProfileOf(*sketch->sketch), sketch->plane);
+        return Done(lines ? kernel::SweepLines(lines.value, path.value, orientation) : lines);
+    }
     const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
     if (!profile) {
         return Fail(profile.error);
     }
-    const auto orientation = GetInt(f, param::kParallel, 0) != 0 ? kernel::SweepOrientation::Parallel
-                                                                 : kernel::SweepOrientation::FollowPath;
     return Combine(f, context, kernel::SweepFaces(profile.value, path.value, orientation));
 }
 
@@ -864,7 +896,8 @@ Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
         const auto points = LoosePointsOf(*sketch->sketch);
         const auto section = curves.empty() && points.size() == 1
                                  ? kernel::MakePointSection(InSpace(sketch->plane, points.front()))
-                                 : kernel::MakeProfileFaces(curves, sketch->plane);
+                             : MakesSurface(f) ? kernel::MakeLines(curves, sketch->plane)
+                                               : kernel::MakeProfileFaces(curves, sketch->plane);
         if (!section) {
             return Fail(section.error);
         }
@@ -881,6 +914,9 @@ Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
             return Fail(path.error);
         }
         centerline = path.value;
+    }
+    if (MakesSurface(f)) {
+        return Done(kernel::LoftLines(sections, GetInt(f, param::kRuled, 0) != 0, centerline));
     }
     return Combine(f, context,
                    kernel::LoftSections(sections, GetInt(f, param::kRuled, 0) != 0, centerline));
@@ -915,6 +951,10 @@ Outcome TurnSketch(const FeatureNode& f, const FeatureContext& context) {
     const auto axis = SketchAxis(f, *sketch);
     if (!axis) {
         return Fail(axis.error);
+    }
+    if (f.type == FeatureType::RevolveSketch && MakesSurface(f)) {
+        const auto lines = kernel::MakeLines(ProfileOf(*sketch->sketch), sketch->plane);
+        return Done(lines ? kernel::RevolveLines(lines.value, axis.value, Get(f, param::kAngleDeg, 360.0)) : lines);
     }
     const auto profile = kernel::MakeProfileFaces(ProfileOf(*sketch->sketch), sketch->plane);
     if (!profile) {
@@ -1264,47 +1304,18 @@ Outcome Constrain(const FeatureNode& f, const FeatureContext& context) {
 
 // --- Surfaces ---
 
+/// Covers a whole face. Without one, the feature names the edges.
 Outcome Patch(const FeatureNode& f, const FeatureContext& context) {
-    const BodyView body = context.findBody(f.targetBodyId);
-    if (!body.shape) {
-        return Fail(BodyMissing(f.targetBodyId));
+    if (f.targetFaceId.empty()) {
+        return EvaluateSurface(f, context);
     }
-    std::vector<Shape> boundary;
-    if (!f.targetFaceId.empty()) {
-        const auto* face = FindFace(body, f.targetFaceId);
-        if (!face) {
-            return Fail(FaceMissing(f.targetFaceId));
-        }
-        const auto shape = KernelAdapter::GetFaceSubShape(*body.shape, face->currentIndex);
-        const auto loop = shape ? kernel::OuterBoundary(shape.value) : shape;
-        if (!loop) {
-            return Fail(loop.error);
-        }
-        boundary.push_back(loop.value);
+    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, false);
+    if (!target.face) {
+        return Fail(target.error);
     }
-    for (const auto& id : f.targetEdgeIds) {
-        const auto it = std::find_if(body.edges->begin(), body.edges->end(),
-                                     [&](const EdgeRef& e) { return e.id == id; });
-        if (it == body.edges->end()) {
-            return Fail("Edge not found: '" + id + "'");
-        }
-        const auto edge = KernelAdapter::GetEdgeSubShape(*body.shape, it->currentIndex);
-        if (!edge) {
-            return Fail(edge.error);
-        }
-        if (f.targetEdgeIds.size() == 1 && !kernel::IsClosedEdge(edge.value)) {
-            return Fail("The edge is not a closed loop. Select a round edge or a face");
-        }
-        boundary.push_back(edge.value);
-    }
-    if (boundary.empty()) {
-        return Fail("Select a face or a closed edge for the patch");
-    }
-    const auto patch = KernelAdapter::BoundaryPatch(boundary);
-    if (patch && Area(patch.value) <= kTolerance) {
-        return Fail("The patch is empty");
-    }
-    return Done(patch);
+    const auto face = KernelAdapter::GetFaceSubShape(*target.body.shape, target.face->currentIndex);
+    const auto loop = face ? kernel::OuterBoundary(face.value) : face;
+    return loop ? Done(KernelAdapter::BoundaryPatch({loop.value})) : Fail(loop.error);
 }
 
 Outcome LoftSurface(const FeatureNode& f) {
@@ -1336,31 +1347,6 @@ Outcome Extend(const FeatureNode& f, const FeatureContext& context) {
     return Done(KernelAdapter::ExtendSurface(face.value, Get(f, param::kDistance, 5.0)));
 }
 
-Outcome Trim(const FeatureNode& f, const FeatureContext& context) {
-    const BodyView surface = context.findBody(f.targetBodyId);
-    const BodyView tool = context.findBody(f.toolBodyId);
-    if (!surface.shape || !tool.shape) {
-        return Fail(BodyMissing(!surface.shape ? f.targetBodyId : f.toolBodyId));
-    }
-    if (SolidCount(*surface.shape) > 0) {
-        return Fail("Trim works on surfaces. Select a surface body");
-    }
-    if (SolidCount(*tool.shape) == 0) {
-        return Fail("Trim needs a solid body as the cutting tool");
-    }
-    const auto trimmed = KernelAdapter::TrimSurface(*surface.shape, *tool.shape);
-    if (trimmed) {
-        const double area = Area(trimmed.value);
-        if (area <= kTolerance) {
-            return Fail("The cutting tool covers the whole surface, so nothing would be left");
-        }
-        if (area >= Area(*surface.shape) - kTolerance) {
-            return Fail("The cutting tool does not touch the surface");
-        }
-    }
-    return Done(trimmed);
-}
-
 Outcome Stitch(const FeatureNode& f, const FeatureContext& context) {
     if (f.toolBodyIds.size() < 2) {
         return Fail("Stitch needs at least two surface bodies");
@@ -1390,22 +1376,6 @@ Outcome Stitch(const FeatureNode& f, const FeatureContext& context) {
         return Fail("The surfaces do not meet along shared edges, so they cannot be stitched");
     }
     return Outcome::Success({stitched.value, f.toolBodyIds, false, {}, {}, {}, {}});
-}
-
-Outcome Thicken(const FeatureNode& f, const FeatureContext& context) {
-    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, false);
-    if (!target.face) {
-        return Fail(target.error);
-    }
-    const auto face = KernelAdapter::GetFaceSubShape(*target.body.shape, target.face->currentIndex);
-    if (!face) {
-        return Fail(face.error);
-    }
-    const auto solid = KernelAdapter::ThickenSurface(face.value, Get(f, param::kThickness, 2.5));
-    if (solid && SolidCount(solid.value) != 1) {
-        return Fail("This face could not be thickened into a solid");
-    }
-    return Done(solid);
 }
 
 Outcome Imported(const FeatureNode& f) {
@@ -1504,9 +1474,13 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::BoundaryPatch: return Patch(f, context);
     case FeatureType::LoftSurface: return LoftSurface(f);
     case FeatureType::ExtendSurface: return Extend(f, context);
-    case FeatureType::TrimSurface: return Trim(f, context);
     case FeatureType::StitchSurfaces: return Stitch(f, context);
-    case FeatureType::ThickenFace: return Thicken(f, context);
+    case FeatureType::TrimSurface:
+    case FeatureType::ThickenFace:
+    case FeatureType::OffsetSurface:
+    case FeatureType::RuledSurface:
+    case FeatureType::ExtendEdges:
+    case FeatureType::ReplaceFace: return EvaluateSurface(f, context);
     case FeatureType::ImportedBody: return Imported(f);
     case FeatureType::Sketch: return PlaceSketch(f, context);
     case FeatureType::ExtrudeSketch: return ExtrudeSketch(f, context);

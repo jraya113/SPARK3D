@@ -20,6 +20,7 @@ add_library(spark3d_kernel STATIC
     src/shape_placement.cpp
     src/sketch_profile.cpp
     src/solid_features.cpp
+    src/surface_features.cpp
     src/helical_features.cpp
     src/compare.cpp
     src/measure.cpp

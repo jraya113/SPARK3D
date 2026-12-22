@@ -85,6 +85,10 @@ enum class FeatureType {
     SheetMetalPunch,
     SheetMetalRoll,
     SheetMetalLoft,
+    OffsetSurface,
+    RuledSurface,
+    ExtendEdges, // Of a surface body, while ExtendSurface makes a new one from a flat face
+    ReplaceFace, // toolBodyId is the surface that shapes the new face
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -105,6 +109,7 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
+enum class RuledKind { Normal, Tangent, AlongAxis }; // Which way a RuledSurface leaves its edges
 enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other

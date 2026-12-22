@@ -120,6 +120,14 @@ void CommandRegistry::RegisterDefaults() {
         {"sheet.punch", "Punch", "sheet-punch", "", false, false, InRibbonOnly},
         {"sheet.roll", "Contour Roll", "sheet-roll", "", false, false, InRibbonOnly},
         {"sheet.loft", "Lofted Flange", "sheet-loft", "", false, false, InRibbonOnly},
+        {"surface.patch", "Patch", "boundary-patch", "", false, false, InRibbonOnly},
+        {"surface.stitch", "Stitch", "stitch", "", false, false, InRibbonOnly},
+        {"surface.thicken", "Thicken", "thicken", "", false, false, InRibbonOnly},
+        {"surface.offset", "Offset Surface", "offset-surface", "", false, false, InRibbonOnly},
+        {"surface.extend", "Extend Surface", "extend-surface", "", false, false, InRibbonOnly},
+        {"surface.trim", "Trim Surface", "trim-surface", "", false, false, InRibbonOnly},
+        {"surface.ruled", "Ruled Surface", "ruled-surface", "", false, false, InRibbonOnly},
+        {"surface.replace_face", "Replace Face", "replace-face", "", false, false, InRibbonOnly},
         {"tools.measure", "Measure", "measure", "M", false, false, InRibbonOnly},
 
         // Active Sketch tools

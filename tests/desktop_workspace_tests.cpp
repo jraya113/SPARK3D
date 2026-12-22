@@ -67,10 +67,8 @@ TEST_F(DesktopWorkspaceTest, FirstFaceOfABodyCanBeUsed) {
     EXPECT_GT(std::abs(Volume(box) - 32000.0), 1.0);
 
     Select(session.ListFaces(box).front().id);
-    ClickAndAccept(QStringLiteral("extendButton"));
-    ExpectAdded(FeatureType::ExtendSurface, 3);
     ClickAndAccept(QStringLiteral("thickenButton"));
-    ExpectAdded(FeatureType::ThickenFace, 4);
+    ExpectAdded(FeatureType::ThickenFace, 3);
 }
 
 TEST_F(DesktopWorkspaceTest, RibAndThreadUseTheSelectedFace) {
@@ -157,24 +155,17 @@ TEST_F(DesktopWorkspaceTest, SheetMetalBendsAreAddedToTheSheet) {
     EXPECT_EQ(session.ListBodies().size(), 1u);
 }
 
-TEST_F(DesktopWorkspaceTest, SurfaceCommandsWorkOnSurfaces) {
+TEST_F(DesktopWorkspaceTest, PatchesAreStitchedToASolid) {
     const auto box = AddBox(40, 30, 20);
     for (const auto& face : session.ListFaces(box)) {
         Select(face.id);
-        Click(QStringLiteral("patchButton"));
+        ClickAndAccept(QStringLiteral("patchButton"));
     }
     ExpectAdded(FeatureType::BoundaryPatch, 7);
-    Click(QStringLiteral("stitchButton"));
+    ClickAndAccept(QStringLiteral("stitchButton"));
     ExpectAdded(FeatureType::StitchSurfaces, 8);
     EXPECT_NE(status.find("into a solid"), std::string::npos) << status;
     EXPECT_EQ(session.ListBodies().size(), 2u);
-
-    Select(Face(box, up));
-    ClickAndAccept(QStringLiteral("extendButton"), {{"distance", 10}});
-    Select(LastBody());
-    ClickAndAccept(QStringLiteral("trimButton"), {{"tool", 0}});
-    // The box only touches the surface from below, so either result must be honest.
-    EXPECT_EQ(session.ListFeatures().size() == 10u, Error().empty());
 }
 
 TEST_F(DesktopWorkspaceTest, CommandsAskForWhatTheyNeedAndChangeNothing) {
@@ -182,7 +173,8 @@ TEST_F(DesktopWorkspaceTest, CommandsAskForWhatTheyNeedAndChangeNothing) {
         "extrudeButton", "holeButton", "filletButton", "chamferButton", "shellButton",
         "deleteFaceButton", "draftButton", "threadButton", "ribButton", "rectangularPatternButton",
         "circularPatternButton", "mirrorButton", "sheetFlangeButton", "sheetHemButton", "patchButton",
-        "extendButton", "trimButton", "stitchButton", "thickenButton"};
+        "extendButton", "trimButton", "stitchButton", "thickenButton",
+        "offsetSurfaceButton", "ruledSurfaceButton", "replaceFaceButton"};
     AddBox(10, 10, 10);
     AddBox(10, 10, 10, {50, 0, 0}); // With two bodies, a command must not pick one by itself.
     for (const char* name : names) {

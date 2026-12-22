@@ -55,6 +55,7 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_sketch_tab.cpp
     src/settings.hpp
     src/surface_commands.cpp
+    src/surface_forms.cpp
     src/ribbon_view_tab.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp

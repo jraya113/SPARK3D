@@ -22,6 +22,7 @@ add_library(spark3d_document STATIC
     src/feature_params.cpp
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp
+    src/surface_operations.cpp
     src/sketch_data.cpp
     src/parameter_sheet.cpp
     src/parameter_sheet_text.hpp

@@ -50,6 +50,14 @@ bool FeatureForm::Build() {
     case Type::SheetMetalPunch: SheetPunch(); return true;
     case Type::SheetMetalRoll: SheetRoll(); return true;
     case Type::SheetMetalLoft: SheetLoft(); return true;
+    case Type::BoundaryPatch: Patch(); return true;
+    case Type::StitchSurfaces: Stitch(); return true;
+    case Type::ThickenFace: Thicken(); return true;
+    case Type::OffsetSurface: OffsetSurfaces(); return true;
+    case Type::ExtendEdges: ExtendSurfaceEdges(); return true;
+    case Type::RuledSurface: Ruled(); return true;
+    case Type::TrimSurface: Trim(); return true;
+    case Type::ReplaceFace: ReplaceFaces(); return true;
     case Type::Component: Placement(); return true;
     case Type::Constraint: Hold(); return true;
     case Type::DeleteFaces:
@@ -131,7 +139,7 @@ bool FeatureForm::Build() {
 }
 
 void FeatureForm::Extrude() {
-    auto* sketch = Profile();
+    auto* sketch = Profile(Shape::Outline);
     auto* extent = Choice(param::kExtent, "extent", Tr("Extent:"),
                           {Tr("To a distance"), Tr("Through all"), Tr("To the next face"), Tr("To a face")}, 0);
     auto* endFace = ToolFace("endFace", Tr("End face:"), Tr("Select the face to end at"));
@@ -140,22 +148,36 @@ void FeatureForm::Extrude() {
                         {Tr("Out of the sketch plane"), Tr("Into the sketch plane"), Tr("Both ways, half each"),
                          Tr("Both ways, two distances")}, 0);
     auto* second = Positive(param::kDistance2, "distance2", Tr("2nd distance:"), 10.0);
-    Angle(param::kTaperDeg, "taper", Tr("Taper:"), 0.0, -80.0, 80.0)
-        ->setToolTip(Tr("Positive makes the shape narrower towards its end"));
+    auto* taper = Angle(param::kTaperDeg, "taper", Tr("Taper:"), 0.0, -80.0, 80.0);
+    taper->setToolTip(Tr("Positive makes the shape narrower towards its end"));
+    const auto* result = ResultInputs(sketch, side, true);
+    const auto isSurface = [result]() { return result->currentIndex() == result->count() - 1; };
+    OnRead([isSurface](FeatureNode& f) {
+        if (isSurface()) { // It goes straight to a distance.
+            f.toolBodyId.clear();
+            f.toolFaceId.clear();
+            for (const char* name : {param::kExtent, param::kTaperDeg}) {
+                f.parameters.erase(name);
+                f.formulas.erase(name);
+            }
+        }
+    });
     OnChange([=, this]() {
-        const bool toDistance = extent->currentIndex() == static_cast<int>(document::ExtrudeExtent::Distance);
-        panel_.SetShown(endFace->button, extent->currentIndex() == static_cast<int>(document::ExtrudeExtent::ToFace));
+        const bool surface = isSurface();
+        panel_.SetShown(extent, !surface);
+        panel_.SetShown(taper, !surface);
+        const bool toDistance = surface || extent->currentIndex() == static_cast<int>(document::ExtrudeExtent::Distance);
+        panel_.SetShown(endFace->button, !surface && extent->currentIndex() == static_cast<int>(document::ExtrudeExtent::ToFace));
         panel_.SetShown(distance, toDistance);
         panel_.SetShown(second, toDistance && side->currentIndex() == static_cast<int>(document::ExtrudeSide::TwoDistances));
     });
-    ResultInputs(sketch, side);
 }
 
 void FeatureForm::Revolve() {
-    auto* sketch = Profile();
+    auto* sketch = Profile(Shape::Outline);
     AxisLine(sketch);
     Angle(param::kAngleDeg, "angle", Tr("Angle:"), 360.0, 0.1, 360.0);
-    ResultInputs(sketch);
+    ResultInputs(sketch, nullptr, true);
 }
 
 void FeatureForm::Sweep() {
@@ -181,7 +203,7 @@ void FeatureForm::Sweep() {
         }
     });
     Choice(param::kParallel, "parallel", Tr("Profile:"), {Tr("Turns with the path"), Tr("Keeps its direction")}, 0);
-    ResultInputs(sketch);
+    ResultInputs(sketch, nullptr, true);
 }
 
 void FeatureForm::Loft() {
@@ -191,6 +213,7 @@ void FeatureForm::Loft() {
     const auto features = workspace_.session_.ListFeatures();
     std::vector<std::string> order = start_.referenceFeatureIds;
     std::vector<std::string> used = order;
+    std::vector<std::string> lines; // Open sketches that nothing uses
     for (const auto& f : features) {
         if (f.type != FeatureType::Sketch || !document::IsActive(f) || !f.sketch ||
             std::find(order.begin(), order.end(), f.id) != order.end()) {
@@ -204,7 +227,14 @@ void FeatureForm::Loft() {
         });
         if (IsNew() && !isTaken && (isPoint || document::IsClosedProfile(*f.sketch))) {
             used.push_back(f.id);
+        } else if (IsNew() && !isTaken && !document::ProfileOf(*f.sketch).empty()) {
+            lines.push_back(f.id);
         }
+    }
+    // Without closed sketches, the open ones can make a surface.
+    const bool onlyOpen = used.empty() && lines.size() > 1;
+    if (onlyOpen) {
+        used = lines;
     }
     for (const auto& id : order) {
         const auto f = workspace_.session_.GetFeature(id);
@@ -232,7 +262,10 @@ void FeatureForm::Loft() {
     }
     OnRead([center](FeatureNode& f) { f.referenceFeatureId = center->currentData().toString().toStdString(); });
     Choice(param::kRuled, "ruled", Tr("Sides:"), {Tr("Smooth"), Tr("Straight between sections")}, 0);
-    ResultInputs(center);
+    auto* result = ResultInputs(center, nullptr, true);
+    if (IsNew() && onlyOpen) {
+        result->setCurrentIndex(result->count() - 1);
+    }
 }
 
 void FeatureForm::Rib() {
