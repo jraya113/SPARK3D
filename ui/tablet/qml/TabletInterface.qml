@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic // The style of Windows would ignore how the text fields look here
 import Spark3D.Tablet 1.0
 
 // The whole touch interface. Whatever shows the 3D model lies underneath.

@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic // The style of Windows would ignore how the text fields look here
 
 // Everything around a photorealistic picture: the panels to choose from on the left, the open one on the right.
 Item {
