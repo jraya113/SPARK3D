@@ -19,6 +19,7 @@ struct AnimationAction {
         Parameter, // `target` is the name of a parameter
         TurnJoint, // `target` is the ID of a joint. In degrees
         SlideJoint, // The same in mm
+        ExplodeView, // In percent of the exploded view. 0 is together
     };
     Kind kind = Kind::TurnView;
     std::string target; // Empty for the view
@@ -32,7 +33,8 @@ struct AnimationAction {
 };
 
 [[nodiscard]] constexpr bool ChangesView(AnimationAction::Kind kind) {
-    return kind == AnimationAction::Kind::TurnView || kind == AnimationAction::Kind::ZoomView;
+    return kind == AnimationAction::Kind::TurnView || kind == AnimationAction::Kind::ZoomView ||
+           kind == AnimationAction::Kind::ExplodeView;
 }
 
 struct Animation {

@@ -98,6 +98,27 @@ TEST_F(DesktopAnimationTest, AnActionIsShownAndKeptInTheDocument) {
     EXPECT_TRUE(session.GetAnimation().actions.empty());
 }
 
+TEST_F(DesktopAnimationTest, TheExplodedViewIsAnimated) {
+    FeatureNode f;
+    f.type = FeatureType::Box;
+    f.parameters = {{"dx", 20.0}, {"dy", 10.0}, {"dz", 10.0}};
+    f.origin = {0.0, 0.0, 10.0};
+    f.outputBodyId = "lid";
+    Use([](QDialog& dialog) {
+        EXPECT_EQ(qobject_cast<QComboBox*>(Table(dialog).cellWidget(0, 0))->findText(QStringLiteral("Exploded view")), -1) << "one body";
+    }, QDialogButtonBox::Cancel);
+    ASSERT_TRUE(session.AddFeature(f).ok);
+    Use([](QDialog& dialog) {
+        Choose(dialog, 0, "Exploded view");
+        const auto together = Shown(dialog, 0.0);
+        const auto half = Shown(dialog, 2.5);
+        EXPECT_NE(half, together);
+        EXPECT_NE(Shown(dialog, 5.0), half);
+        EXPECT_EQ(Shown(dialog, 0.0), together);
+    }, QDialogButtonBox::Ok);
+    EXPECT_EQ(session.GetAnimation().actions.at(0).kind, Kind::ExplodeView);
+}
+
 TEST_F(DesktopAnimationTest, MistakesAreExplained) {
     Use([&](QDialog& dialog) {
         Set(dialog, 0, 4, 0.0);

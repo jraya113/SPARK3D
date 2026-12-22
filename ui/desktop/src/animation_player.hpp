@@ -15,8 +15,9 @@ namespace spark3d::ui::desktop {
 /// Draws the pictures of an animation, on a copy of the document.
 class AnimationPlayer {
 public:
-    /// `look` holds the camera at the beginning, the background and the appearance.
-    AnimationPlayer(const document::ICommandSession& session, viewport::PictureOptions look);
+    /// `look` holds the camera at the beginning, the background, the appearance and the full exploded
+    /// view, of which `explodedPercent` is shown while no action changes it.
+    AnimationPlayer(const document::ICommandSession& session, viewport::PictureOptions look, double explodedPercent = 0.0);
 
     void SetAnimation(document::Animation animation);
     [[nodiscard]] const document::Animation& Animation() const { return animation_; }
@@ -33,6 +34,7 @@ public:
 private:
     const document::ICommandSession& session_;
     viewport::PictureOptions look_;
+    double explodedPercent_;
     document::Animation animation_;
     std::unique_ptr<document::ICommandSession> copy_;
     double shown_ = -1.0; // The time that the copy shows

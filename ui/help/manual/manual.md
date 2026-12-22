@@ -894,7 +894,7 @@ SPARK3D has no AI of its own. It takes any program that supports the Model Conte
 2. Add the address to your AI program as an MCP server of the type HTTP. In Claude Code, the command is `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
 3. Ask for what you need, such as "Add a 6 mm hole in each corner of the plate".
 
-To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant measures the part, makes a second body beside it, and compares both until they match. The original stays, so check the result against it before you delete it.
+To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant first tries [Find Features](#findFeaturesButton), which replaces the import when it explains the whole shape. Otherwise it measures the part, makes a second body beside it, and compares both until they match. In that case the original stays, so check the result against it before you delete it.
 
 - Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it.
@@ -1545,6 +1545,7 @@ Moves the model over time, and saves that as a video.
 5. Click **OK** to keep the animation in the document. **Cancel** drops the changes.
 
 - **Turn the model** goes around the upright axis. 360° is one full turn, and a negative number turns the other way.
+- **Exploded view** moves the parts apart, from 0 % where they are together to 100 % where [Exploded View](#explodeButton) puts them. From 100 to 0 it shows how they go together.
 - **Zoom** 2 is twice as large as at the beginning.
 - With **Gentle**, a motion starts and stops slowly.
 - The part itself does not change. Parameters and joints get their own values back afterwards.

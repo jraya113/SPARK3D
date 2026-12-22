@@ -451,7 +451,7 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
         if (const auto actions = j.find("animation"); actions != j.end()) {
             for (const auto& action : *actions) {
                 const int kind = action.at("kind").get<int>();
-                if (kind < 0 || kind > static_cast<int>(AnimationAction::Kind::SlideJoint)) {
+                if (kind < 0 || kind > static_cast<int>(AnimationAction::Kind::ExplodeView)) {
                     continue; // From a newer version
                 }
                 state.animation.actions.push_back({static_cast<AnimationAction::Kind>(kind), action.at("target").get<std::string>(),

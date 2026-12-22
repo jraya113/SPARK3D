@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <array>
@@ -27,6 +28,7 @@ struct PictureOptions {
     std::optional<CameraState> camera;      // In place of `view`
     std::optional<kernel::Plane3> section;  // See ModelScene::SetSection
     std::vector<std::string> hiddenBodies;
+    std::vector<BodyShift> exploded;        // See ModelScene::SetExplodedView
     std::vector<SelectionInfo> highlighted; // Drawn as if they were selected
     DisplayMode displayMode = DisplayMode::ShadedWithEdges;
     std::string appearance;                 // See ModelScene::ApplyAppearance

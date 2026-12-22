@@ -58,6 +58,9 @@ std::string CheckAction(const AnimationAction& action) {
     if (action.kind == AnimationAction::Kind::ZoomView && std::min(action.from, action.to) < kSmallestZoom) {
         return "A zoom must be larger than 0";
     }
+    if (action.kind == AnimationAction::Kind::ExplodeView && std::min(action.from, action.to) < 0.0) {
+        return "The exploded view starts at 0 %, where the parts are together";
+    }
     if (!ChangesView(action.kind) && action.target.empty()) {
         return "An action needs a parameter or a joint";
     }
