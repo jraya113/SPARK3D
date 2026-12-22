@@ -11,6 +11,7 @@
 #include <QPdfWriter>
 #include <QSaveFile>
 #include <QTextDocument>
+#include <QSlider>
 #include <QToolButton>
 
 #include <algorithm>
@@ -37,6 +38,8 @@ constexpr Color kLoadColor{0xe0, 0x7a, 0x10};
 constexpr Color kHeatColor{0xd3, 0x2f, 0x2f};
 constexpr Color kColdColor{0x1d, 0x8f, 0xd8};
 constexpr Color kSupportColor{0x23, 0x9a, 0x46};
+constexpr Color kFlowColor{0x1d, 0x8f, 0xd8};
+constexpr int kWalls = 1; // In the list of places where a flow is shown. The cuts follow it.
 
 constexpr double kFramesPerTurn = 50.0;
 
@@ -109,6 +112,10 @@ QString Simulation::IconOf(LoadKind kind) {
     case LoadKind::HeatFlow: return QStringLiteral("heat-flow");
     case LoadKind::Convection: return QStringLiteral("heat-convection");
     case LoadKind::HeatSource: return QStringLiteral("heat-source");
+    case LoadKind::Wind: return QStringLiteral("flow-wind");
+    case LoadKind::FlowSpeed: return QStringLiteral("flow-speed");
+    case LoadKind::FlowVolume: return QStringLiteral("flow-volume");
+    case LoadKind::FlowPressure: return QStringLiteral("flow-pressure");
     }
     return {};
 }
@@ -239,6 +246,27 @@ void Simulation::ShowSymbols(const Study* study) {
                     arrow(p, p.normal, kColdColor);
                 }
                 break;
+            case LoadKind::Wind: {
+                // A row of arrows in front of the body
+                const Vec3 along = Unit(load.direction);
+                const Vec3 side = Unit(Cross(along, std::abs(along.z) < 0.9 ? Vec3{0, 0, 1} : Vec3{1, 0, 0}));
+                const double reach = 0.5 * (std::abs(along.x) * b.SizeX() + std::abs(along.y) * b.SizeY() + std::abs(along.z) * b.SizeZ()) + size;
+                for (const double place : {-1.2, 0.0, 1.2}) {
+                    add(Shape::Arrow, Plus(Plus(middle, along, -reach), side, place * size), along, kFlowColor, false, 1.6);
+                }
+                break;
+            }
+            case LoadKind::FlowSpeed:
+            case LoadKind::FlowVolume:
+                for (const auto& p : places) {
+                    arrow(p, Scaled(p.normal, -sign), kFlowColor);
+                }
+                break;
+            case LoadKind::FlowPressure:
+                for (const auto& p : places) {
+                    add(Shape::Dot, p.at, p.normal, kFlowColor);
+                }
+                break;
             }
         }
     }
@@ -265,6 +293,9 @@ double Simulation::Scale(const Solved& solved, std::size_t step) const {
 
 viewport::ResultSurface Simulation::Surface(const Solved& solved, std::size_t step, Quantity quantity, double scale) const {
     const auto& result = solved.result;
+    if (result.flow) {
+        return FlowSurface(solved, quantity, flowView_->currentIndex(), 0.01 * cut_->value());
+    }
     viewport::ResultSurface out;
     out.bodyId = result.study.bodyId;
     const auto all = simulation::ValuesOf(result, step, quantity);
@@ -312,6 +343,117 @@ viewport::ResultSurface Simulation::Surface(const Solved& solved, std::size_t st
             const QString text = QStringLiteral("%1: %2%3 %4").arg(name, capped ? QStringLiteral(">") : QString(),
                                                                   QString::fromStdString(simulation::NumberText(e.value)), symbol);
             out.markers.push_back({out.points[static_cast<std::size_t>(e.node)], text.trimmed().toStdString(), e.node});
+        };
+        mark(tr("Min"), range.low);
+        mark(tr("Max"), range.high);
+    }
+    return out;
+}
+
+kernel::BoundingBox Simulation::FlowRegion(const Solved& solved) const {
+    kernel::BoundingBox region;
+    region.min = {1.0e30, 1.0e30, 1.0e30};
+    region.max = {-1.0e30, -1.0e30, -1.0e30};
+    const auto& flow = *solved.result.flow;
+    const auto take = [&region](const Vec3& p) {
+        region.min = {std::min(region.min.x, p.x), std::min(region.min.y, p.y), std::min(region.min.z, p.z)};
+        region.max = {std::max(region.max.x, p.x), std::max(region.max.y, p.y), std::max(region.max.z, p.z)};
+    };
+    for (const auto& patch : flow.mesh.patches) {
+        if (patch.kind != simulation::FlowBoundary::Wall && patch.kind != simulation::FlowBoundary::Opening) {
+            continue;
+        }
+        for (const auto& t : patch.triangles) {
+            for (const int n : t) {
+                take(flow.mesh.nodes[static_cast<std::size_t>(n)]);
+            }
+        }
+    }
+    const auto& loads = solved.result.study.loads;
+    const auto wind = std::find_if(loads.begin(), loads.end(), [](const auto& l) { return l.kind == LoadKind::Wind; });
+    if (wind != loads.end()) {
+        // The space with the fluid is far larger than what is worth seeing.
+        const double size = std::hypot(region.SizeX(), region.SizeY(), region.SizeZ());
+        const Vec3 along = Unit(wind->direction);
+        const double beside = 0.5 * size;
+        const Vec3 low = region.min;
+        const Vec3 high = region.max;
+        take(Plus(low, {beside, beside, beside}, -1.0));
+        take(Plus(high, {beside, beside, beside}));
+        take(Plus(low, along, 1.5 * size));
+        take(Plus(high, along, 1.5 * size));
+    }
+    return region;
+}
+
+viewport::ResultSurface Simulation::FlowSurface(const Solved& solved, Quantity quantity, int view, double part) const {
+    const auto& result = solved.result;
+    const auto& flow = *result.flow;
+    const bool around = std::any_of(result.study.loads.begin(), result.study.loads.end(), [](const auto& l) { return l.kind == LoadKind::Wind; });
+    const auto region = FlowRegion(solved);
+    viewport::ResultSurface out;
+    out.bodyId = result.study.bodyId;
+    out.keepBody = around && view != kWalls;
+    out.isCut = view > kWalls;
+    out.showMesh = mesh_->isChecked() && view >= kWalls;
+    const auto values = simulation::ValuesOf(result, 0, quantity);
+    if (view == kWalls) {
+        std::vector<int> place(flow.mesh.nodes.size(), -1);
+        for (const auto& patch : flow.mesh.patches) {
+            if (patch.kind != simulation::FlowBoundary::Wall) {
+                continue;
+            }
+            for (const auto& t : patch.triangles) {
+                std::array<int, 3> corners{};
+                for (std::size_t i = 0; i < 3; ++i) {
+                    const auto n = static_cast<std::size_t>(t[i]);
+                    if (place[n] < 0) {
+                        place[n] = static_cast<int>(out.points.size());
+                        out.points.push_back(flow.mesh.nodes[n]);
+                        out.values.push_back(values[n]);
+                    }
+                    corners[i] = place[n];
+                }
+                // Seen from the body or from the fluid, whichever is outside.
+                out.triangles.push_back(around ? std::array{corners[0], corners[2], corners[1]} : corners);
+            }
+        }
+    } else if (view > kWalls) {
+        const Vec3 at{region.min.x + part * region.SizeX(), region.min.y + part * region.SizeY(), region.min.z + part * region.SizeZ()};
+        const int axis = view - kWalls - 1;
+        const Vec3 normal{axis == 0 ? 1.0 : 0.0, axis == 1 ? 1.0 : 0.0, axis == 2 ? 1.0 : 0.0};
+        auto cut = simulation::ClipTo(simulation::SliceFlow(flow.mesh, values, {at, normal}), region);
+        out.points = std::move(cut.points);
+        out.triangles = std::move(cut.triangles);
+        out.values = std::move(cut.values);
+    } else {
+        const auto lines = simulation::ClipTo(solved.lines, region);
+        for (const auto& line : lines) {
+            out.lines.push_back({line.points, quantity == Quantity::FlowSpeed ? line.speeds : line.pressures});
+        }
+    }
+    simulation::Range range;
+    if (view == 0) {
+        std::vector<double> all;
+        for (const auto& line : out.lines) {
+            all.insert(all.end(), line.values.begin(), line.values.end());
+        }
+        range = simulation::RangeOf(all);
+    } else if (!out.values.empty()) {
+        range = simulation::RangeOf(out.values);
+    }
+    out.low = range.low.value;
+    out.high = range.high.value;
+    const QString symbol = QString::fromUtf8(simulation::UnitOf(quantity));
+    QString title = QStringLiteral("%1\n(%2)").arg(tr(simulation::TitleOf(quantity)), symbol);
+    if (IsOutOfDate(result.study.id)) {
+        title += QLatin1Char('\n') + tr("OUT OF DATE");
+    }
+    out.title = title.toStdString();
+    if (extremes_->isChecked() && !out.values.empty()) {
+        const auto mark = [&](const QString& name, const simulation::Extreme& e) {
+            const QString text = QStringLiteral("%1: %2 %3").arg(name, QString::fromStdString(simulation::NumberText(e.value)), symbol);
+            out.markers.push_back({out.points[static_cast<std::size_t>(e.node)], text.toStdString(), e.node});
         };
         mark(tr("Min"), range.low);
         mark(tr("Max"), range.high);
@@ -374,25 +516,31 @@ std::string Simulation::ReportText() {
     const auto& solved = *CurrentResult();
     const auto& result = solved.result;
     std::vector<simulation::ReportPicture> pictures;
-    const auto take = [&](std::size_t step, Quantity quantity, const QString& title) {
-        const double scale = result.steps[step].displacement.empty() ? 0.0 : simulation::SuggestedScale(result, step);
-        workspace_.viewport_->ShowResult(Surface(solved, step, quantity, scale));
-        QImage picture = workspace_.viewport_->Picture();
-        if (picture.isNull()) {
+    const auto picture = [&](const viewport::ResultSurface& surface, const QString& title) {
+        workspace_.viewport_->ShowResult(surface);
+        QImage image = workspace_.viewport_->Picture();
+        if (image.isNull()) {
             return;
         }
-        if (picture.width() > 1400) {
-            picture = picture.scaledToWidth(1400, Qt::SmoothTransformation);
+        if (image.width() > 1400) {
+            image = image.scaledToWidth(1400, Qt::SmoothTransformation);
         }
         QByteArray bytes;
         QBuffer buffer(&bytes);
         buffer.open(QIODevice::WriteOnly);
-        picture.save(&buffer, "PNG");
+        image.save(&buffer, "PNG");
         pictures.push_back({title.toStdString(), bytes.toBase64().toStdString()});
+    };
+    const auto take = [&](std::size_t step, Quantity quantity, const QString& title) {
+        const double scale = result.steps[step].displacement.empty() ? 0.0 : simulation::SuggestedScale(result, step);
+        picture(Surface(solved, step, quantity, scale), title);
     };
     if (workspace_.viewport_ && !IsOutOfDate(result.study.id)) {
         ShowSymbols(nullptr);
-        if (result.study.kind == StudyKind::Vibration || result.study.kind == StudyKind::Buckling) {
+        if (result.flow) {
+            picture(FlowSurface(solved, Quantity::FlowSpeed, 0, 0.5), tr("Flow lines"));
+            picture(FlowSurface(solved, Quantity::FlowPressure, kWalls, 0.5), tr("Pressure on the walls"));
+        } else if (result.study.kind == StudyKind::Vibration || result.study.kind == StudyKind::Buckling) {
             for (std::size_t i = 0; i < result.steps.size() && i < 6; ++i) {
                 take(i, Quantity::Displacement, tr("Shape %1").arg(i + 1));
             }

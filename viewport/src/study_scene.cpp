@@ -1,9 +1,9 @@
 #include "spark3d/viewport/study_scene.hpp"
 
 #include <vtkActor.h>
-#include <vtkBillboardTextActor3D.h>
 #include <vtkCellArray.h>
 #include <vtkCellData.h>
+#include <vtkCoordinate.h>
 #include <vtkDoubleArray.h>
 #include <vtkLookupTable.h>
 #include <vtkNew.h>
@@ -17,6 +17,7 @@
 #include <vtkRenderer.h>
 #include <vtkScalarBarActor.h>
 #include <vtkSmartPointer.h>
+#include <vtkTextActor.h>
 #include <vtkTextProperty.h>
 #include <vtkUnsignedCharArray.h>
 
@@ -157,12 +158,16 @@ struct StudyScene::Impl {
     vtkNew<vtkPolyDataNormals> normals;
     vtkNew<vtkPolyDataMapper> mapper;
     vtkNew<vtkActor> actor;
+    vtkNew<vtkPolyData> paths;
+    vtkNew<vtkPolyDataMapper> pathMapper;
+    vtkNew<vtkActor> pathActor;
     vtkNew<vtkScalarBarActor> scale;
     vtkNew<vtkPolyDataMapper> symbolMapper;
     vtkNew<vtkActor> symbols;
-    std::vector<vtkSmartPointer<vtkBillboardTextActor3D>> labels;
+    std::vector<vtkSmartPointer<vtkTextActor>> labels;
     std::vector<ResultSurface::Marker> markers;
     std::array<double, 3> textColor{0.1, 0.1, 0.1};
+    bool shown = false;
 
     void SetPoints(const std::vector<Vec3>& points) {
         vtkNew<vtkPoints> data;
@@ -178,13 +183,13 @@ struct StudyScene::Impl {
         for (std::size_t i = 0; i < labels.size(); ++i) {
             const int point = markers[i].point;
             const Vec3& p = point >= 0 ? points[static_cast<std::size_t>(point)] : markers[i].at;
-            labels[i]->SetPosition(p.x, p.y, p.z);
+            labels[i]->GetPositionCoordinate()->SetValue(p.x, p.y, p.z);
         }
     }
 
     void RemoveLabels() {
         for (const auto& label : labels) {
-            renderer->RemoveActor(label);
+            renderer->RemoveViewProp(label);
         }
         labels.clear();
         markers.clear();
@@ -216,6 +221,15 @@ StudyScene::StudyScene(vtkRenderer* renderer)
     impl_->actor->GetProperty()->SetEdgeColor(0.2, 0.22, 0.25);
     impl_->actor->GetProperty()->SetLineWidth(0.6F);
 
+    impl_->pathMapper->SetInputData(impl_->paths);
+    impl_->pathMapper->InterpolateScalarsBeforeMappingOn();
+    impl_->pathMapper->ScalarVisibilityOn();
+    impl_->pathActor->SetMapper(impl_->pathMapper);
+    impl_->pathActor->PickableOff();
+    impl_->pathActor->VisibilityOff();
+    impl_->pathActor->GetProperty()->SetLineWidth(2.5F);
+    impl_->pathActor->GetProperty()->LightingOff();
+
     auto* scale = impl_->scale.Get();
     scale->SetNumberOfLabels(7);
     scale->SetLabelFormat("%-#.4g");
@@ -242,6 +256,7 @@ StudyScene::StudyScene(vtkRenderer* renderer)
     impl_->symbols->GetProperty()->SetDiffuse(0.7);
 
     renderer->AddActor(impl_->actor);
+    renderer->AddActor(impl_->pathActor);
     renderer->AddActor(impl_->symbols);
     renderer->AddViewProp(scale);
     impl_->ApplyTextColor();
@@ -250,6 +265,7 @@ StudyScene::StudyScene(vtkRenderer* renderer)
 StudyScene::~StudyScene() {
     ClearResult();
     impl_->renderer->RemoveActor(impl_->actor);
+    impl_->renderer->RemoveActor(impl_->pathActor);
     impl_->renderer->RemoveActor(impl_->symbols);
     impl_->renderer->RemoveViewProp(impl_->scale);
 }
@@ -258,10 +274,11 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
     ClearResult();
     const int count = static_cast<int>(surface.points.size());
     const auto known = [count](int i) { return i >= 0 && i < count; };
-    if (surface.triangles.empty() || surface.values.size() != surface.points.size() ||
+    if ((surface.triangles.empty() && surface.lines.empty()) || surface.values.size() != surface.points.size() ||
         !std::all_of(surface.triangles.begin(), surface.triangles.end(),
                      [&](const auto& t) { return known(t[0]) && known(t[1]) && known(t[2]); }) ||
-        !std::all_of(surface.markers.begin(), surface.markers.end(), [&](const auto& m) { return m.point < count; })) {
+        !std::all_of(surface.markers.begin(), surface.markers.end(), [&](const auto& m) { return m.point < count; }) ||
+        !std::all_of(surface.lines.begin(), surface.lines.end(), [](const auto& l) { return l.points.size() == l.values.size(); })) {
         return false;
     }
     impl_->SetPoints(surface.points);
@@ -278,6 +295,23 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
     }
     impl_->surface->GetPointData()->SetScalars(values);
 
+    if (!surface.lines.empty()) {
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> lines;
+        vtkNew<vtkDoubleArray> along;
+        for (const auto& line : surface.lines) {
+            lines->InsertNextCell(static_cast<vtkIdType>(line.points.size()));
+            for (std::size_t i = 0; i < line.points.size(); ++i) {
+                const Vec3& p = line.points[i];
+                lines->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
+                along->InsertNextValue(line.values[i]);
+            }
+        }
+        impl_->paths->SetPoints(points);
+        impl_->paths->SetLines(lines);
+        impl_->paths->GetPointData()->SetScalars(along);
+    }
+
     // A field with one value everywhere still needs a scale with two ends.
     const double high = surface.high > surface.low ? surface.high
                                                    : surface.low + std::max(1.0e-12, 1.0e-6 * std::abs(surface.low));
@@ -290,17 +324,20 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
     colors->Build();
     impl_->mapper->SetLookupTable(colors);
     impl_->mapper->SetScalarRange(surface.low, high);
+    impl_->pathMapper->SetLookupTable(colors);
+    impl_->pathMapper->SetScalarRange(surface.low, high);
     impl_->scale->SetLookupTable(colors);
     impl_->scale->SetTitle(surface.title.c_str());
     impl_->actor->GetProperty()->SetEdgeVisibility(surface.showMesh);
+    impl_->actor->GetProperty()->SetLighting(!surface.isCut);
 
     impl_->markers = surface.markers;
     for (const auto& marker : surface.markers) {
-        auto label = vtkSmartPointer<vtkBillboardTextActor3D>::New();
+        auto label = vtkSmartPointer<vtkTextActor>::New();
         label->SetInput(marker.text.c_str());
-        label->SetDisplayOffset(12, 12);
+        // Drawn over the model, which would hide a part of it.
+        label->GetPositionCoordinate()->SetCoordinateSystemToWorld();
         label->PickableOff();
-        label->UseBoundsOff();
         auto* text = label->GetTextProperty();
         text->SetFontFamilyToArial();
         text->SetFontSize(14);
@@ -309,11 +346,13 @@ bool StudyScene::ShowResult(const ResultSurface& surface) {
         text->SetBackgroundOpacity(0.85);
         text->FrameOn();
         text->SetFrameColor(0.2, 0.22, 0.25);
-        impl_->renderer->AddActor(label);
+        impl_->renderer->AddViewProp(label);
         impl_->labels.push_back(label);
     }
     impl_->PlaceLabels(surface.points);
-    impl_->actor->VisibilityOn();
+    impl_->shown = true;
+    impl_->actor->SetVisibility(!surface.triangles.empty());
+    impl_->pathActor->SetVisibility(!surface.lines.empty());
     impl_->scale->VisibilityOn();
     return true;
 }
@@ -327,13 +366,16 @@ void StudyScene::MoveResult(const std::vector<Vec3>& points) {
 
 void StudyScene::ClearResult() {
     impl_->RemoveLabels();
+    impl_->shown = false;
     impl_->actor->VisibilityOff();
+    impl_->pathActor->VisibilityOff();
     impl_->scale->VisibilityOff();
     impl_->surface->Initialize();
+    impl_->paths->Initialize();
 }
 
 bool StudyScene::HasResult() const noexcept {
-    return impl_->actor->GetVisibility() != 0;
+    return impl_->shown;
 }
 
 void StudyScene::ShowSymbols(const std::vector<StudySymbol>& symbols, double size) {

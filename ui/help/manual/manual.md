@@ -1414,7 +1414,7 @@ The file has the layers OUTLINE, BEND_UP, BEND_DOWN and FORM. FORM holds the wid
 
 ## Simulate tab {#simulate}
 
-This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. The calculation runs on your own computer with CalculiX.
+This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer, with CalculiX for bodies and OpenFOAM for flows.
 
 To check a part:
 
@@ -1424,9 +1424,9 @@ To check a part:
 4. Click **Force** or another load and pick the faces it acts on.
 5. Click **Simulate**. The colors show the result, with red for the highest stress.
 
-![A bracket held at its foot and pushed at the top. Colors show the stress, with red in the fillet, and a scale at the right gives the values.](images/stress-result.png)
+![A bracket held at its foot and pushed at the top. Colors show the stress, with red in the fillet, and a scale at the left gives the values.](images/stress-result.png)
 
-While the tab is open, green marks show the supports, orange marks the loads, and red and blue marks the heat. The studies are also in the model browser: double-click a load to change it, right-click it for more, and press **Delete** to remove it. Undo and Redo work on the studies while the tab is open.
+While the tab is open, green marks show the supports, orange marks the loads, red and blue marks the heat, and blue arrows a flow. The studies are also in the model browser: double-click a load to change it, right-click it for more, and press **Delete** to remove it. Undo and Redo work on the studies while the tab is open.
 
 Studies are saved in the document. Results are not, so click **Simulate** again after you open it. When the model or the study changes, the old results are marked as out of date.
 
@@ -1441,6 +1441,12 @@ Starts a study of one body. Choose what to find out:
 - **Buckling**: How much larger the loads can get before a slender body gives way. A factor below 1 means that it buckles under the loads you entered.
 - **Heat**: The temperatures after they have settled.
 - **Heat and stress**: The temperatures, and the stress that they cause together with the loads.
+- **Flow**: The speed and pressure of a gas or a liquid that flows steadily around the body or through it. This needs OpenFOAM, see below.
+
+SPARK3D comes with the program for all studies but the ones of flows. For those, install the free program OpenFOAM once:
+
+- **Windows**: Download the Windows package from [openfoam.com](https://www.openfoam.com/download/install-binary-windows-mingw.php). Start it as administrator and let it install Microsoft MPI too. Keep the folder that it suggests.
+- **Linux**: Install the package `openfoam` of your distribution.
 
 The list beside the button switches between the studies of the document.
 
@@ -1460,9 +1466,15 @@ Removes the study from the document. Undo brings it back.
 
 Sets how stiff, strong and heavy the body is, and how it carries heat.
 
-Choose a material from the list, or **My own values** to type the numbers from a data sheet.
+A new study takes the [material of the document](#materialChoice). If none was chosen yet, it takes mild steel.
 
-The list has typical values. The real strength depends on the exact alloy and its treatment.
+Choose another one from the list, or click in the field and type a part of its name. The list has your own materials and all of the [Materials](#materialsButton) window. **My own values** takes the numbers from a data sheet.
+
+Some values are not known for every material. Those fields stay open, so that you can type them. SPARK3D says so if a study needs a value that is missing: stiffness for stress, vibration and buckling, heat conduction for temperatures, and growth for thermal stress.
+
+The strength of materials that break before they yield, such as glass and gray cast iron, is their tensile strength.
+
+The values are typical ones. The real strength depends on the exact alloy and its treatment. Wood, timber and composites are calculated as equally stiff in all directions, with the stiffness along the grain, so check them with care.
 
 #### Fixed {#fixedSupportButton icon=support-fixed}
 
@@ -1530,6 +1542,40 @@ Type its temperature and how well it carries heat away: about 5 to 25 W/(m²K) f
 
 Makes heat evenly inside the whole body, as electric current does. The size is the total in watts.
 
+#### Wind {#windButton icon=flow-wind}
+
+Lets a gas or a liquid flow around the body. For flow studies.
+
+Type the speed far away from the body, and the direction that the fluid flows to. SPARK3D adds the space around the body by itself. The report gives the force on the body and its drag coefficient.
+
+![Lines show the air that flows around a bracket, colored by speed: green where it is slow behind the bracket, red where it is fast beside it. A scale at the left gives the speeds.](images/flow-lines.png)
+
+To find how air flows through a body instead, leave out the wind and give each hole a speed, a volume or a pressure.
+
+#### Flow Speed {#flowSpeedButton icon=flow-speed}
+
+Sets how fast the fluid comes in through a hole, in m/s. A negative size lets it out.
+
+Pick the flat face around the hole. SPARK3D closes the hole there and fills the space inside with the fluid. If the faces have no holes, the body itself is taken as the fluid.
+
+#### Flow Volume {#flowVolumeButton icon=flow-volume}
+
+Sets how much fluid comes in through a hole, in liters per minute. A negative size lets it out.
+
+Pick the flat face around the hole. When it has several holes, the volume is the total of all.
+
+#### Flow Pressure {#flowPressureButton icon=flow-pressure}
+
+Sets the pressure at a hole, compared with the surroundings, in kPa. 0 is an open end.
+
+A flow through a body needs at least one, so that the fluid can come in or leave there. 100 kPa is 1 bar.
+
+#### Fluid {#fluidButton icon=flow-fluid}
+
+Chooses the gas or liquid of a flow study, such as air, water or oil.
+
+Choose **My own values** to type the density and the viscosity from a data sheet.
+
 #### Mesh Settings {#meshSettingsButton icon=mesh-settings}
 
 Sets the size of the small elements that the body is divided into.
@@ -1540,7 +1586,7 @@ To see whether the elements are small enough, halve their size and simulate agai
 
 #### Local Size {#localSizeButton icon=mesh-local}
 
-Uses smaller elements on some faces, for example on a fillet where the stress is highest.
+Uses smaller elements on some faces, for example on a fillet where the stress is highest. Flow studies choose small elements at the walls by themselves.
 
 #### Simulate {#solveButton icon=simulate}
 
@@ -1553,6 +1599,10 @@ If something is missing, such as a support that stops the body from sliding away
 Switches between the results and the model with its loads.
 
 The lists beside it choose what the colors show, such as stress, movement or safety factor, which shape of a vibration is shown, and how much the movement is enlarged. The safety factor is the yield strength divided by the stress. Below 1, the part bends for good.
+
+For a flow, the lists choose the speed or the pressure, and where it is shown: as **Flow lines** that follow the fluid, on the **Walls**, or on a **Cut** through the fluid. The slider moves the cut.
+
+Flows are steady and at most about 100 m/s fast in a gas. Behind a blunt body, a real flow often swings back and forth, and SPARK3D then shows a message. Drag and pressure loss are usually off by some percent, and more in narrow or short passages, so use them to compare shapes.
 
 #### Animate {#animateButton icon=results-animate}
 

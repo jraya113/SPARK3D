@@ -15,6 +15,7 @@
 #include <vector>
 
 class QComboBox;
+class QSlider;
 class QToolButton;
 class QTreeWidgetItem;
 class QWidget;
@@ -62,6 +63,7 @@ private:
     struct Solved {
         simulation::StudyResult result;
         std::shared_ptr<const kernel::ShapeImpl> shape; // Of the body when it was solved
+        std::vector<simulation::FlowLine> lines;        // Of a flow study
     };
 
     void OnNewStudy();
@@ -69,6 +71,7 @@ private:
     void OnCopyStudy();
     void OnDeleteStudy(int id);
     void OnMaterial();
+    void OnFluid();
     void OnSupport(simulation::SupportKind kind);
     void OnLoad(simulation::LoadKind kind);
     void OnMeshSettings();
@@ -109,6 +112,11 @@ private:
     void ClearResult();
     [[nodiscard]] viewport::ResultSurface Surface(const Solved& solved, std::size_t step, simulation::Quantity quantity,
                                                  double scale) const;
+    /// `place` says how far a cut lies from one side of the region to the other, from 0 to 1.
+    [[nodiscard]] viewport::ResultSurface FlowSurface(const Solved& solved, simulation::Quantity quantity, int view,
+                                                     double place) const;
+    /// The space around the body that the view of a flow shows.
+    [[nodiscard]] kernel::BoundingBox FlowRegion(const Solved& solved) const;
     [[nodiscard]] std::vector<kernel::Vec3> MovedPoints(double scale) const;
     [[nodiscard]] double Scale(const Solved& solved, std::size_t step) const;
     void NextFrame();
@@ -125,6 +133,11 @@ private:
     QComboBox* quantity_ = nullptr;
     QComboBox* step_ = nullptr;
     QComboBox* scale_ = nullptr;
+    QComboBox* flowView_ = nullptr;
+    QSlider* cut_ = nullptr;
+    QToolButton* materialButton_ = nullptr;
+    QToolButton* fluidButton_ = nullptr;
+    QToolButton* localSize_ = nullptr;
     QToolButton* show_ = nullptr;
     QToolButton* animate_ = nullptr;
     QToolButton* extremes_ = nullptr;

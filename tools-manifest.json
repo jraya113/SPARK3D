@@ -132,7 +132,7 @@
           "md5": "84cb7222456a8ed45b7a1cfdcf5017cb",
           "expectedSubdir": "openfoam/v2512",
           "verifyExe": "simpleFoam.exe",
-          "note": "Official OpenCFD MinGW Windows installer; alternatively run OpenFOAM v2512 inside WSL2."
+          "note": "Official OpenCFD MinGW Windows installer. scripts/setup_tools.ps1 runs it silently, and it must not run as administrator."
         },
         "linux-x64": {
           "url": "https://sourceforge.net/projects/openfoam/files/v2512/OpenFOAM-v2512.tgz/download",

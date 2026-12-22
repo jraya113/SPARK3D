@@ -182,6 +182,10 @@ if ($Selected -contains "openfoam") {
         Write-Host "  [MISSING] OpenFOAM $($of.version) not found in $ofDir or PATH" -ForegroundColor Red
         $Failures++
     } else {
+        $user = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+        if ($user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw "Run this script without administrator rights. With them, the OpenFOAM installer also installs Microsoft MPI."
+        }
         Ensure-Dir $DownloadsDir
         $installerPath = Join-Path $DownloadsDir $plat.archiveName
         if (-not (Test-Path $installerPath)) {
@@ -189,8 +193,25 @@ if ($Selected -contains "openfoam") {
             Invoke-WebRequest -Uri $plat.url -OutFile $installerPath -UseBasicParsing
         }
         Test-Checksum -FilePath $installerPath -Algorithm $plat.checksum.algorithm -Expected $plat.checksum.value
-        Write-Host "  [OK] Downloaded and verified $installerPath" -ForegroundColor Green
-        Write-Host "  [INFO] Run the stock installer interactively (or use WSL2): $installerPath" -ForegroundColor DarkYellow
+        Write-Host "  [INSTALL] $installerPath -> $ofDir (about 1.1 GB, takes a few minutes)"
+        Ensure-Dir (Split-Path -Parent $ofDir)
+        # The installer takes everything after /D= as the folder. It must come last, without quotes.
+        $target = [IO.Path]::GetFullPath($ofDir)
+        $install = Start-Process -FilePath $installerPath -ArgumentList "/S /D=$target" -Wait -PassThru
+        if ($install.ExitCode -ne 0) { throw "The OpenFOAM installer failed with exit code $($install.ExitCode)" }
+        $ofExe = Get-ChildItem -Path $ofDir -Recurse -Filter $plat.verifyExe -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $ofExe) { throw "OpenFOAM has no $($plat.verifyExe) in $ofDir" }
+        Write-Host "  [OK] OpenFOAM $($of.version) ready in $ofDir" -ForegroundColor Green
+    }
+
+    # The programs do not start without Microsoft MPI, unless they use the library for one core that
+    # comes with them.
+    if ($ofExe -and -not $VerifyOnly -and -not (Test-Path (Join-Path $env:SystemRoot "System32/msmpi.dll"))) {
+        $platformDir = Split-Path -Parent (Split-Path -Parent $ofExe.FullName)
+        $single = Get-ChildItem -Path $platformDir -Recurse -Filter "libPstream.dll-dummy" | Select-Object -First 1
+        if (-not $single) { throw "OpenFOAM has no libPstream.dll-dummy in $platformDir" }
+        Copy-Item -Path $single.FullName -Destination (Join-Path $single.DirectoryName "libPstream.dll") -Force
+        Write-Host "  [OK] Microsoft MPI is not installed, so OpenFOAM is set to one core" -ForegroundColor Green
     }
 }
 

@@ -443,7 +443,8 @@ void ViewportWidget::ClearSimulationOverlay() {
 }
 
 void ViewportWidget::ShowResult(const ResultSurface& surface) {
-    impl_->scene->SetReplacedBody(impl_->study->ShowResult(surface) ? surface.bodyId : std::string());
+    const bool shown = impl_->study->ShowResult(surface);
+    impl_->scene->SetReplacedBody(shown && !surface.keepBody ? surface.bodyId : std::string());
     RefreshView();
 }
 

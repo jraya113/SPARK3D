@@ -54,6 +54,11 @@
         <file>svg/desktop-tablet.svg</file>
         <file>svg/detail-view.svg</file>
         <file>svg/device-contents.svg</file>
+        <file>svg/flow-fluid.svg</file>
+        <file>svg/flow-pressure.svg</file>
+        <file>svg/flow-speed.svg</file>
+        <file>svg/flow-volume.svg</file>
+        <file>svg/flow-wind.svg</file>
         <file>svg/simulate-circuit.svg</file>
         <file>svg/dimension.svg</file>
         <file>svg/done.svg</file>
