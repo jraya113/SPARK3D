@@ -6,6 +6,9 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
     src/annotation_commands.cpp
+    src/stack_up_chart.cpp
+    src/stack_up_chart.hpp
+    src/stack_up_commands.cpp
     src/circuit_dialog.cpp
     src/circuit_dialog.hpp
     src/circuit_graph.cpp

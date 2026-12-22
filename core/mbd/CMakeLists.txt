@@ -5,6 +5,7 @@ add_library(spark3d_mbd STATIC
     src/annotations.cpp
     src/checks.cpp
     src/part_features.cpp
+    src/stack_up.cpp
     src/tolerances.cpp
     src/welds.cpp
 )

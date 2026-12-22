@@ -1159,6 +1159,20 @@ Looks for annotations that are missing, wrong or in conflict with each other.
 
 It finds, for example, a tolerance that names a datum that does not exist, an exact size without a geometric tolerance, a flatness that allows more than the size does, a tolerance on the wrong kind of face, and faces that nothing says anything about. Click a line to see where it is. It does not replace a review by someone who knows the part.
 
+#### Tolerance Stack-up {#stackUpButton icon=stack-up}
+
+Works out how far a gap or a distance can be off, through all sizes and touching parts between two faces.
+
+Pick two faces, holes or edges. SPARK3D looks for the shortest chain from one to the other. It follows the sizes on the model, exact sizes with their tolerance of position or profile, faces of two parts that touch, and pins in holes. The parts of an assembly bring the sizes from their own files. Where no size is written, it takes the distance from the model with the general tolerance.
+
+The result has three answers. **Worst case** is when every size is off to the same side. **Statistical** is what 99.73 % of all assemblies keep to, by the root of the sum of squares. **Simulated** puts 100,000 assemblies together by chance and counts, and the chart shows them. Type what the distance must keep to, and the panel says whether it does, how many of a million do not, and what would help. Cp and Cpk above 1.33 usually count as good.
+
+The list shows each step with its share of the spread, so the size that matters most is easy to see. Click a step to see it on the model. Type another tolerance under *Try ±* to see what it changes. This does not change the annotation. *Spread of the sizes* says whether most parts are near the middle of the tolerance, and *Cp of the sizes* how well the maker holds it.
+
+![The panel of a tolerance stack-up](images/stack-up.png)
+
+The chain runs along one direction. Angles, bending, and flatness or squareness inside the limits of a size do not count. A pin can move by half of its largest play to each side.
+
 #### Annotation Settings {#annotationSettingsButton icon=annotation-settings}
 
 Sets the general tolerance of the part and the height of the letters.

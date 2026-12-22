@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "annotation_model.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "sign_form.hpp"
@@ -31,25 +32,6 @@ using mbd::SizeKind;
 using mbd::SizeTolerance;
 using viewport::SelectionInfo;
 using viewport::SelectionKind;
-
-/// The annotations of the document as it is now, and what they are about.
-struct DesktopWorkspace::AnnotationModel {
-    AnnotationModel(const document::ICommandSession& session)
-        : contentId(session.ContentId())
-        , part(session) {
-        auto parsed = mbd::Parse(session.Record(mbd::kAnnotationsRecord));
-        if (parsed) {
-            set = std::move(parsed.value);
-        } else {
-            error = parsed.error;
-        }
-    }
-
-    std::uint64_t contentId;
-    AnnotationSet set;
-    std::string error; // Why the document's annotations could not be read
-    mbd::PartFeatures part;
-};
 
 namespace {
 
@@ -605,6 +587,8 @@ void DesktopWorkspace::BuildAnnotateTab() {
                                            []() { return Sign(drawing::Weld{}); }));
     auto* check = MakeLargeButton(this, command("checkAnnotationsButton", tr("Check"), "annotation-check",
                                                 tr("Looks for annotations that are missing, wrong or in conflict"), [this]() { OnCheckAnnotations(); }));
+    auto* stackUp = MakeLargeButton(this, command("stackUpButton", tr("Tolerance\nStack-up"), "stack-up",
+                                                  tr("Works out how far a gap or distance can be off, through all sizes and parts between"), [this]() { OnStackUp(); }));
     auto* others = MakeSmallButtons(
         this, {command("annotationSettingsButton", tr("Settings"), "annotation-settings", tr("Sets the general tolerance and the size of the letters"),
                        [this]() { OnAnnotationSettings(); }),
@@ -613,7 +597,8 @@ void DesktopWorkspace::BuildAnnotateTab() {
     ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Sizes"), {size, note}, true},
                                             {tr("Tolerances"), {datum, tolerance, surface}, true},
                                             {tr("Welding"), {weld}},
-                                            {tr("Manage"), {check, others}}}),
+                                            {tr("Analyze"), {check, stackUp}, true},
+                                            {tr("Manage"), {others}}}),
                     tr("Annotate"));
 }
 
