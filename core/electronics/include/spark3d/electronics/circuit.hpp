@@ -27,12 +27,35 @@ struct Firmware {
     double hertz = 0.0;    // Clock of the chip
 };
 
+/// How a switch or a potentiometer is moved during the simulation.
+struct Operation {
+    std::string reference;
+    /// Of a switch: 1 when it is pressed or switched, 0 when not. Of a potentiometer: the part of
+    /// its way, from 0 to 1.
+    double position = 1.0;
+    double from = 0.0; // Seconds. With `until` above it, a switch is only pressed between the two
+    double until = 0.0;
+
+    [[nodiscard]] bool IsTimed() const { return until > from; }
+};
+
+/// A component that can be moved.
+struct Operable {
+    enum class Kind { Switch, Potentiometer };
+    std::string reference;
+    std::string description; // Such as "SW_Push"
+    Kind kind = Kind::Switch;
+    double position = 0.0; // As it is drawn in the circuit
+};
+[[nodiscard]] std::vector<Operable> FindOperable(const Device& device);
+
 /// How a device is connected and for how long it is simulated.
 struct CircuitSetup {
     std::string ground; // The connection that all voltages are measured from
     std::vector<Supply> supplies;
     double seconds = 0.01;
     std::vector<Firmware> firmware{};
+    std::vector<Operation> operations{}; // Parts that are not here stay as they are drawn
 };
 
 /// A component that can run a program in the simulation.
@@ -60,6 +83,16 @@ struct Programmable {
 /// A component that has a model in the simulation.
 struct CircuitPart {
     enum class Limit { None, Power, Current, Voltage };
+    /// What becomes of the voltage times the current of the part.
+    enum class Power {
+        Heat,
+        Stored,    // Given back later, as by a capacitor
+        Work,      // Mostly movement, as in a motor
+        Partial,   // Only one path through a component that has more, so its heat is not known from this alone
+        Delivered, // Made by a supply
+    };
+    /// What can be seen or heard of the part.
+    enum class Shows { Nothing, Lamp, Led, Speed, Angle, Tone, Buzz, Contact };
 
     std::string reference;
     std::string description; // Such as "Resistor 10k"
@@ -68,9 +101,13 @@ struct CircuitPart {
     double resistance = 0.0;  // Above zero: the current follows from the voltage
     std::string current;      // Otherwise the name of the simulated current, or nothing
     double currentSign = 1.0; // Makes a current from plus to minus positive
-    bool powerKnown = true;
+    Power power = Power::Heat;
     Limit limitOf = Limit::None;
     double limit = 0.0; // What the part can stand, in W, A or V
+    Shows shows = Shows::Nothing;
+    std::string shown{}; // The simulated value for it, or nothing when the voltage and current are enough
+    double rated = 0.0;  // Power of a lamp in W, or the speed of a motor in turns per minute if it is known
+    std::string group{}; // Of the parts with the same group, only the one with the most current is reported
 };
 
 /// A microcontroller in the circuit, whose program runs beside the circuit simulator.
@@ -94,6 +131,32 @@ struct Controller {
     std::vector<Pin> pins;
 };
 
+/// A display of digits that are made of segments.
+struct DigitDisplay {
+    std::string reference;
+    std::vector<std::vector<std::string>> currents; // For each digit those of the segments A to G and the point. Or nothing
+};
+
+/// A display that a program writes to. The signals between the two pass directly and not through
+/// the circuit simulator, which would need very short steps for them.
+struct ProgramDisplay {
+    enum class Kind { Text, Pixels };
+    struct Pin {
+        char port = 0; // 0: not connected to the microcontroller
+        int bit = 0;
+    };
+    std::string reference;
+    std::string controller; // The reference of the microcontroller
+    Kind kind = Kind::Text;
+    int columns = 16;
+    int rows = 2;
+    int address = -1; // On the I2C bus, or -1 with single wires
+    bool isSh1106 = false;
+    std::vector<Pin> pins; // RS, R/W, E and D0 to D7
+    std::string supply;    // Nodes
+    std::string ground;
+};
+
 struct LeftOut {
     std::string reference;
     std::string reason;
@@ -105,6 +168,8 @@ struct Circuit {
     std::map<std::string, std::string> nodeOfNet;
     std::vector<CircuitPart> parts;
     std::vector<Controller> controllers;
+    std::vector<DigitDisplay> digits;
+    std::vector<ProgramDisplay> displays;
     std::vector<LeftOut> leftOut;         // Components that take no part in the simulation
     std::vector<std::string> assumptions; // What the board does not say
 };
@@ -118,17 +183,39 @@ struct PartResult {
     double peakVoltage = 0.0; // Largest magnitudes
     double peakCurrent = 0.0;
     double averageCurrent = 0.0; // Of the magnitude
-    std::optional<double> averagePower; // Heat, or for a supply the power it delivers
+    CircuitPart::Power power = CircuitPart::Power::Heat;
+    double averageProduct = 0.0;        // Of the voltage and the current, in W. `power` says what it is
+    std::optional<double> averagePower; // Heat, or for a supply the power it delivers. Of a whole display
     CircuitPart::Limit limitOf = CircuitPart::Limit::None;
     double limit = 0.0;
     bool overLimit = false;
+    std::string state; // What can be seen or heard, such as "Lit 50 % of the time". Or nothing
 };
+
+/// What a display showed during the simulation.
+struct Screen {
+    enum class Kind { Text, Pixels, Digits };
+    struct Frame {
+        double seconds = 0.0; // Since when
+        /// Text: the lines, each with its end. Pixels: "1" for a lit one and "0", line by line.
+        /// Digits: two hexadecimal figures for each, bit 0 is segment A and bit 7 the point.
+        std::string content;
+    };
+    std::string reference;
+    Kind kind = Kind::Text;
+    int columns = 0;
+    int rows = 0;
+    std::vector<Frame> frames;
+};
+/// The digits of a frame as text, with "?" for a pattern that is no figure.
+[[nodiscard]] std::string DigitText(std::string_view content);
 
 struct CircuitResult {
     std::vector<double> seconds;
     std::map<std::string, std::vector<double>> volts; // By connection
     std::vector<PartResult> parts;
     std::map<std::string, std::string> serial; // What each program sent through its serial port
+    std::vector<Screen> screens;
     std::vector<std::string> notes;            // Such as a program that has ended
 };
 

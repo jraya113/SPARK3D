@@ -162,6 +162,17 @@ void AddResults(Page& page, const StudyResult& result) {
                         (capped ? "more than " : "") + WithUnit(range.high.value, UnitOf(q))});
     }
     page.Table(rows, true);
+    if (!result.spots.empty()) {
+        page.Heading("Temperature of the heat spots");
+        std::vector<std::vector<std::string>> spots{{"Heat spot", "Heat", "Highest temperature"}};
+        for (const auto& spot : result.spots) {
+            const auto it = std::find_if(study.loads.begin(), study.loads.end(), [&spot](const Load& l) { return l.id == spot.loadId; });
+            if (it != study.loads.end()) {
+                spots.push_back({it->name, WithUnit(it->magnitude, UnitOf(it->kind)), WithUnit(spot.celsius, UnitOf(LoadKind::Temperature))});
+            }
+        }
+        page.Table(spots, true);
+    }
 }
 
 void AddReactions(Page& page, const StudyResult& result) {
@@ -198,6 +209,9 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
                           : std::string(TitleOf(study.kind)) + " study of a body with " + WithUnit(result.massKg, "kg") + ", solved with " +
               std::to_string(result.mesh.elements.size()) + " elements and " + std::to_string(result.mesh.nodes.size()) +
               " nodes.");
+    if (!result.flow && study.leftOutHoles > 0.0) {
+        page.Text("Holes of up to " + WithUnit(study.leftOutHoles, "mm") + " were left out.");
+    }
     for (const auto& warning : result.warnings) {
         page.html += "<p><b>Warning:</b> " + Escaped(warning) + ".</p>\n";
     }

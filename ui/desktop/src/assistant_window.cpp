@@ -8,7 +8,10 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QDesktopServices>
 #include <QDialog>
+#include <QDir>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -17,6 +20,7 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTime>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace spark3d::ui::desktop {
@@ -27,6 +31,7 @@ constexpr int kUsualPort = 8765;
 constexpr int kMostLogLines = 1000;
 const QString kPortSetting = QStringLiteral("assistantPort");
 const QString kReadOnlySetting = QStringLiteral("assistantReadOnly");
+const QString kStartSetting = QStringLiteral("assistantStart");
 
 } // namespace
 
@@ -40,7 +45,27 @@ QString DesktopWorkspace::BusyReason() const {
     return {};
 }
 
-// The connection stays on when the window is closed, and is always off when the program starts.
+AssistantConnection& DesktopWorkspace::Assistant() {
+    if (!assistant_) {
+        assistant_ = new AssistantConnection(session_, [this]() { return BusyReason(); }, this);
+        assistant_->SetReadOnly(Settings().value(kReadOnlySetting, false).toBool());
+        connect(assistant_, &AssistantConnection::DocumentChanged, this, [this]() {
+            ClearError();
+            emit DocumentMutated();
+        });
+    }
+    return *assistant_;
+}
+
+void DesktopWorkspace::StartAssistantWithProgram() {
+    if (Settings().value(kStartSetting, false).toBool() && !Assistant().IsRunning()) {
+        const int port = Settings().value(kPortSetting, kUsualPort).toInt();
+        emit StatusMessage(Assistant().Start(port) ? tr("AI programs on this computer can work on the part. Manage > AI Assistant turns this off.")
+                                                   : tr("AI programs cannot connect, because another program uses port %1. See Manage > AI Assistant.").arg(port));
+    }
+}
+
+// The connection stays on when the window is closed.
 void DesktopWorkspace::OnShowAssistant() {
     if (assistantWindow_) {
         assistantWindow_->show();
@@ -48,11 +73,7 @@ void DesktopWorkspace::OnShowAssistant() {
         assistantWindow_->activateWindow();
         return;
     }
-    assistant_ = new AssistantConnection(session_, [this]() { return BusyReason(); }, this);
-    connect(assistant_, &AssistantConnection::DocumentChanged, this, [this]() {
-        ClearError();
-        emit DocumentMutated();
-    });
+    Assistant();
 
     auto* window = new QDialog(this);
     assistantWindow_ = window;
@@ -87,6 +108,11 @@ void DesktopWorkspace::OnShowAssistant() {
     readOnly->setObjectName(QStringLiteral("assistantReadOnly"));
     readOnly->setChecked(Settings().value(kReadOnlySetting, false).toBool());
     form->addRow(QString(), readOnly);
+    auto* start = new QCheckBox(tr("Turn on when SPARK3D starts"), window);
+    start->setObjectName(QStringLiteral("assistantStart"));
+    start->setToolTip(tr("Every program on this computer can then work on the open part."));
+    start->setChecked(Settings().value(kStartSetting, false).toBool());
+    form->addRow(QString(), start);
     layout->addLayout(form);
 
     auto* message = new QLabel(window);
@@ -107,6 +133,13 @@ void DesktopWorkspace::OnShowAssistant() {
     auto* close = new QPushButton(tr("Close"), window);
     close->setAutoDefault(false);
     buttons->addWidget(toggle);
+    auto* claude = new QPushButton(tr("Add to Claude..."), window);
+    claude->setObjectName(QStringLiteral("assistantClaude"));
+    claude->setAutoDefault(false);
+    claude->setToolTip(tr("Installs the connection in the Claude desktop app"));
+    const QString extension = QCoreApplication::applicationDirPath() + QStringLiteral("/SPARK3D.mcpb");
+    claude->setVisible(QFileInfo::exists(extension));
+    buttons->addWidget(claude);
     buttons->addStretch();
     buttons->addWidget(close);
     layout->addLayout(buttons);
@@ -117,7 +150,7 @@ void DesktopWorkspace::OnShowAssistant() {
         toggle->setText(on ? tr("Turn Off") : tr("Turn On"));
         address->setText(QStringLiteral("http://localhost:%1/mcp").arg(port->value()));
         message->setStyleSheet({});
-        message->setText(on ? tr("On. Add the address to your AI program as an MCP server of the type HTTP. The connection stays on when you close this window.")
+        message->setText(on ? tr("On. Click Add to Claude once for the Claude desktop app. For other AI programs, add the address as an MCP server of the type HTTP. The connection stays on when you close this window.")
                             : tr("Off. Only turn it on while you use it, because every program on this computer can then work on the open part."));
     };
     connect(port, &QSpinBox::valueChanged, window, [port, update]() {
@@ -127,6 +160,18 @@ void DesktopWorkspace::OnShowAssistant() {
     connect(readOnly, &QCheckBox::toggled, window, [this](bool on) {
         Settings().setValue(kReadOnlySetting, on);
         assistant_->SetReadOnly(on);
+    });
+    connect(start, &QCheckBox::toggled, window, [](bool on) { Settings().setValue(kStartSetting, on); });
+    connect(claude, &QPushButton::clicked, window, [this, extension, toggle, message]() {
+        if (!assistant_->IsRunning()) {
+            toggle->click(); // Claude looks at the tools at once.
+        }
+        if (!assistant_->IsRunning()) {
+            return;
+        }
+        message->setText(QDesktopServices::openUrl(QUrl::fromLocalFile(extension))
+                             ? tr("Claude opens and asks whether to install SPARK3D. After that, tell Claude in a new chat what to build.")
+                             : tr("The Claude desktop app was not found. Install it, or in its settings under Extensions choose this file: %1").arg(QDir::toNativeSeparators(extension)));
     });
     connect(copy, &QPushButton::clicked, window, [address]() { QApplication::clipboard()->setText(address->text()); });
     connect(toggle, &QPushButton::clicked, window, [this, port, message, update]() {
@@ -148,7 +193,6 @@ void DesktopWorkspace::OnShowAssistant() {
     });
     connect(close, &QPushButton::clicked, window, &QDialog::close);
 
-    assistant_->SetReadOnly(readOnly->isChecked());
     update();
     window->show();
 }

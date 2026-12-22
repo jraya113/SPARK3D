@@ -1,6 +1,8 @@
 #include "device_program.hpp"
+#include "display_program.hpp"
 
 #include "spark3d/electronics/circuit.hpp"
+#include "spark3d/electronics/heat.hpp"
 
 #include <gtest/gtest.h>
 
@@ -97,7 +99,7 @@ TEST(CircuitTest, ComponentsWithoutAModelAreNamed) {
         names.push_back(item.reference);
         EXPECT_FALSE(item.reason.empty());
     }
-    EXPECT_EQ(names, (std::vector<std::string>{"R1", "C1", "U1", "SW1", "R2", "Q1"}));
+    EXPECT_EQ(names, (std::vector<std::string>{"R1", "C1", "U1", "R2", "Q1"}));
     ASSERT_EQ(circuit.value.assumptions.size(), 1u); // The color of the LED
 }
 
@@ -165,6 +167,77 @@ TEST(CircuitTest, MissingProgramIsReported) {
     const auto result = RunCircuit("no-such-program", {});
     EXPECT_FALSE(result);
     EXPECT_NE(result.error.find("missing"), std::string::npos) << result.error;
+}
+
+TEST(CircuitTest, SwitchesAndPotentiometersCanBeMoved) {
+    const auto device = Board({Two("SW1", "SW_Push", "A", "B"), Part("RV1", "10k", {{"1", "", "A"}, {"2", "", "B"}, {"3", "", "C"}}),
+                               Two("JP1", "Jumper_2_Bridged", "A", "B"), Two("SW2", "SW_Push DNP", "A", "B"), Two("R1", "1k", "A", "B"),
+                               Part("SW3", "RotaryEncoder", {{"A", "A", "A"}, {"B", "B", "B"}, {"C", "C", "C"}})});
+    const auto operable = FindOperable(device);
+    ASSERT_EQ(operable.size(), 3u);
+    EXPECT_EQ(operable[0].reference, "SW1");
+    EXPECT_DOUBLE_EQ(operable[0].position, 0.0);
+    EXPECT_EQ(operable[1].kind, Operable::Kind::Potentiometer);
+    EXPECT_DOUBLE_EQ(operable[1].position, 0.5);
+    EXPECT_DOUBLE_EQ(operable[2].position, 1.0);
+
+    const CircuitSetup setup{"A", {}, 0.01, {}, {{"SW1", 1.0, 0.002, 0.004}, {"RV1", 0.25}}};
+    const auto back = ParseCircuitSetup(Serialize(setup));
+    ASSERT_TRUE(back) << back.error;
+    ASSERT_EQ(back.value.operations.size(), 2u);
+    EXPECT_TRUE(back.value.operations[0].IsTimed());
+    EXPECT_DOUBLE_EQ(back.value.operations[0].until, 0.004);
+    EXPECT_FALSE(back.value.operations[1].IsTimed());
+    EXPECT_DOUBLE_EQ(back.value.operations[1].position, 0.25);
+}
+
+TEST(CircuitTest, LoadsWithoutTheirRatingsAreLeftOut) {
+    const auto circuit = BuildCircuit(Board({Two("LA1", "Lamp", "VCC", "GND"), Two("M1", "Motor_DC", "VCC", "GND"), Two("M2", "Motor_AC 230V 1A", "VCC", "GND"),
+                                             Part("DS1", "LCD1602", {{"1", "VSS", "GND"}, {"2", "VDD", "VCC"}, {"3", "SDA", "A"}, {"4", "SCL", "B"}}),
+                                             Part("K1", "Relay_Latching", {{"A1", "", "VCC"}, {"A2", "", "GND"}, {"11", "", "A"}, {"14", "", "B"}})}),
+                                      {"GND", {{"VCC", 5.0}}, 0.01});
+    ASSERT_TRUE(circuit) << circuit.error;
+    EXPECT_EQ(circuit.value.leftOut.size(), 5u);
+}
+
+TEST(CircuitTest, SegmentsAreReadAsText) {
+    EXPECT_EQ(DigitText("065BCF66"), "123.4");
+    EXPECT_EQ(DigitText("00407F01"), " -8?");
+    EXPECT_EQ(DigitText(""), "");
+}
+
+TEST(HeatTest, RestOfThePowerIsTheHeatOfTheOnlyChip) {
+    using Power = CircuitPart::Power;
+    const auto part = [](const char* reference, Power power, double watts) {
+        PartResult p;
+        p.reference = reference;
+        p.power = power;
+        p.averageProduct = watts;
+        return p;
+    };
+    const Device board = Board({Two("R1", "1k", "A", "B"), Two("BT1", "3V", "A", "B"), Two("U1", "chip", "A", "B"), Two("U2", "chip", "A", "B")});
+    CircuitResult result;
+    result.parts = {part("VCC", Power::Delivered, 2.0), part("BT1", Power::Delivered, 0.5), part("R1", Power::Heat, 0.4), part("C1", Power::Stored, 0.1),
+                    part("M1", Power::Work, 1.2), part("U1", Power::Partial, 9.0), part("U1", Power::Partial, 9.0)};
+    auto heat = HeatOf(board, result);
+    ASSERT_EQ(heat.components.size(), 2u);
+    EXPECT_EQ(heat.components[0].reference, "U1");
+    EXPECT_NEAR(heat.components[0].watts, 0.8, 1e-12);
+    EXPECT_EQ(heat.components[1].reference, "R1");
+    EXPECT_TRUE(heat.unknown.empty());
+    EXPECT_EQ(heat.movers, std::vector<std::string>{"M1"});
+
+    result.parts.push_back(part("U2", Power::Partial, 1.0));
+    heat = HeatOf(board, result);
+    ASSERT_EQ(heat.components.size(), 1u);
+    EXPECT_EQ(heat.unknown, (std::vector<std::string>{"U1", "U2"}));
+    EXPECT_NEAR(heat.unknownWatts, 0.8, 1e-12);
+}
+
+TEST(HeatTest, CopperMakesABoardCarryHeat) {
+    EXPECT_NEAR(BoardConductivity(1.6, 2, 0.5), 8.7, 0.1);
+    EXPECT_NEAR(BoardConductivity(1.6, 0, 0.5), 0.3, 1e-9);
+    EXPECT_GT(BoardConductivity(1.6, 4, 0.5), BoardConductivity(1.6, 2, 0.5));
 }
 
 #ifdef SPARK3D_CIRCUIT_PROGRAM
@@ -316,6 +389,14 @@ TEST(FirmwareSimulationTest, ProgramAndCircuitActOnEachOther) {
     ASSERT_TRUE(up.serial.contains("U1"));
     EXPECT_EQ(up.serial.at("U1"), "ready\n");
     EXPECT_TRUE(up.notes.empty());
+    // The chip takes 10 mA for itself, and its pins lose a little.
+    EXPECT_NEAR(Find(up, "R1").averagePower.value_or(0) + Find(up, "D1").averagePower.value_or(0), 0.021, 0.004);
+    Device board = Board({});
+    board.components.push_back(Chip({}));
+    const auto heat = HeatOf(board, up);
+    ASSERT_EQ(heat.components.size(), 1u);
+    EXPECT_EQ(heat.components[0].reference, "U1");
+    EXPECT_NEAR(heat.components[0].watts, 0.051, 0.004);
     EXPECT_LE(up.seconds.size(), 20001u);
 
     const auto pressed = run("10");
@@ -345,6 +426,174 @@ TEST(FirmwareSimulationTest, ArduinoBoardIsSuppliedThroughItsRegulator) {
     EXPECT_NEAR(Last(result, "LOW"), 3.3, 0.05);
     EXPECT_NEAR(Last(result, "SENSE"), 2.5, 0.1);
     EXPECT_NEAR(Changes(result, "LED"), 29, 1);
+}
+
+CircuitResult Simulate(std::vector<Component> components, CircuitSetup setup) {
+    setup.ground = "GND";
+    const auto circuit = BuildCircuit(Board(std::move(components)), setup);
+    EXPECT_TRUE(circuit) << circuit.error;
+    EXPECT_TRUE(circuit.value.leftOut.empty()) << circuit.value.leftOut.front().reference << ": " << circuit.value.leftOut.front().reason;
+    auto result = RunCircuit(SPARK3D_CIRCUIT_PROGRAM, circuit.value);
+    EXPECT_TRUE(result) << result.error;
+    return std::move(result.value);
+}
+
+double At(const CircuitResult& result, const std::string& net, double seconds) {
+    const auto it = std::ranges::lower_bound(result.seconds, seconds);
+    return result.volts.at(net)[static_cast<std::size_t>(std::min(it, result.seconds.end() - 1) - result.seconds.begin())];
+}
+
+TEST(OperationTest, ButtonIsPressedForATime) {
+    const auto result = Simulate({Two("SW1", "SW_Push", "VCC", "OUT"), Two("R1", "10k", "OUT", "GND"), Two("SW2", "SW_Push_Open", "VCC", "NC"),
+                                  Two("R2", "10k", "NC", "GND"), Two("JP1", "Jumper_2_Bridged", "VCC", "JP"), Two("R3", "10k", "JP", "GND")},
+                                 {"", {{"VCC", 5.0}}, 0.01, {}, {{"SW1", 1.0, 0.003, 0.006}, {"SW2", 1.0, 0.003, 0.006}}});
+    EXPECT_NEAR(At(result, "OUT", 0.002), 0.0, 0.01);
+    EXPECT_NEAR(At(result, "OUT", 0.0045), 5.0, 0.01);
+    EXPECT_NEAR(At(result, "OUT", 0.008), 0.0, 0.01);
+    EXPECT_NEAR(At(result, "NC", 0.002), 5.0, 0.01);
+    EXPECT_NEAR(At(result, "NC", 0.0045), 0.0, 0.01);
+    EXPECT_NEAR(Last(result, "JP"), 5.0, 0.01);
+}
+
+TEST(OperationTest, SwitchesWithMorePinsJoinTheRightOnes) {
+    const auto run = [](double position) {
+        return Simulate({Part("SW1", "SW_SPDT", {{"1", "A", "ONE"}, {"2", "B", "VCC"}, {"3", "C", "THREE"}}), Two("R1", "1k", "ONE", "GND"),
+                         Two("R2", "1k", "THREE", "GND"),
+                         Part("SW2", "SW_MEC_5G", {{"1", "A", "VCC"}, {"3", "B", "KEY"}, {"2", "A", "SAME"}, {"4", "B", "KEY2"}}), Two("R3", "1k", "SAME", "GND"),
+                         Two("R4", "1k", "KEY", "GND"), Two("R5", "1k", "KEY2", "GND")},
+                        {"", {{"VCC", 5.0}}, 0.01, {}, {{"SW1", position}, {"SW2", position}}});
+    };
+    const auto rest = run(0.0);
+    EXPECT_GT(Last(rest, "ONE"), 4.9);
+    EXPECT_LT(Last(rest, "THREE"), 0.1);
+    EXPECT_GT(Last(rest, "SAME"), 4.9);
+    EXPECT_LT(Last(rest, "KEY"), 0.1);
+    const auto moved = run(1.0);
+    EXPECT_LT(Last(moved, "ONE"), 0.1);
+    EXPECT_GT(Last(moved, "THREE"), 4.9);
+    EXPECT_GT(Last(moved, "KEY"), 4.9);
+    EXPECT_GT(Last(moved, "KEY2"), 4.9);
+}
+
+TEST(OperationTest, PotentiometerIsTurned) {
+    const auto result = Simulate({Part("RV1", "10k", {{"1", "", "GND"}, {"2", "", "OUT"}, {"3", "", "VCC"}})},
+                                 {"", {{"VCC", 5.0}}, 0.01, {}, {{"RV1", 0.25}}});
+    EXPECT_NEAR(Last(result, "OUT"), 1.25, 0.01);
+}
+
+TEST(LoadTest, LampMotorAndBuzzerSayWhatTheyDo) {
+    const auto result = Simulate({Two("LA1", "12V 5W", "VCC", "GND"), Part("M1", "12V 0.5A 3000rpm", {{"1", "+", "VCC"}, {"2", "-", "GND"}}),
+                                  Part("M2", "12V 0.5A", {{"1", "+", "GND"}, {"2", "-", "VCC"}}), Two("BZ1", "Buzzer active", "VCC", "GND"),
+                                  Two("LS1", "8", "OUT", "GND"), Two("SW1", "SW_Push", "VCC", "LAMP"), Two("LA2", "24V 5W", "LAMP", "GND")},
+                                 {"", {{"VCC", 12.0}}, 1.5, {}, {{"SW1", 1.0, 0.5, 1.25}}});
+    EXPECT_EQ(Find(result, "LA1").state, "Lit");
+    EXPECT_NEAR(Find(result, "LA1").averagePower.value_or(0.0), 5.0, 0.1);
+    EXPECT_NEAR(std::stod(Find(result, "M1").state.substr(9)), 3000.0, 60.0) << Find(result, "M1").state;
+    EXPECT_NEAR(Find(result, "M1").peakCurrent, 3.0, 0.3); // While it starts
+    EXPECT_EQ(Find(result, "M2").state.substr(0, 18), "Turns backwards at");
+    EXPECT_EQ(Find(result, "BZ1").state, "Sounds");
+    EXPECT_EQ(Find(result, "LS1").state, "Silent");
+    EXPECT_EQ(Find(result, "LA2").state, "Lit 50 % of the time, with 25 % of its power");
+}
+
+TEST(LoadTest, RelayPullsInAndItsCoilKicksBack) {
+    const auto parts = [](bool hasDiode) {
+        std::vector<Component> out{Two("SW1", "SW_Push", "VCC", "COIL"), Two("LA1", "12V 5W", "NO", "GND"), Two("LA2", "12V 5W", "NC", "GND"),
+                                   Part("K1", "G5LE 12V", {{"A1", "", "COIL"}, {"A2", "", "GND"}, {"11", "", "VCC"}, {"12", "", "NC"}, {"14", "", "NO"}})};
+        if (hasDiode) {
+            out.push_back(Part("D1", "1N4007", {{"1", "K", "COIL"}, {"2", "A", "GND"}}));
+        }
+        return out;
+    };
+    const CircuitSetup setup{"", {{"VCC", 12.0}}, 0.1, {}, {{"SW1", 1.0, 0.02, 0.06}}};
+    const auto result = Simulate(parts(true), setup);
+    EXPECT_GT(At(result, "NC", 0.015), 11.0);
+    EXPECT_LT(At(result, "NO", 0.015), 0.5);
+    EXPECT_LT(At(result, "NC", 0.05), 0.5);
+    EXPECT_GT(At(result, "NO", 0.05), 11.0);
+    EXPECT_GT(At(result, "NC", 0.095), 11.0);
+    EXPECT_EQ(Find(result, "K1").state.substr(0, 9), "Pulled in");
+    EXPECT_LT(Find(result, "K1").peakVoltage, 13.5);
+    EXPECT_GT(Find(Simulate(parts(false), setup), "K1").peakVoltage, 100.0); // Why it needs a diode
+}
+
+/// A display of one digit with a common cathode and a resistor for each segment.
+std::vector<Component> OneDigit(const std::string& lit) {
+    std::vector<Component> out;
+    Component display = Part("U5", "SC56-11", {{"3", "C.C.", "GND"}, {"8", "C.C.", "GND"}}, "Display_7Segment:SC56-11");
+    for (char name = 'A'; name <= 'H'; ++name) {
+        const std::string own(1, name);
+        display.pins.push_back({"p" + own, name == 'H' ? "DP" : own, "S" + own, {}});
+        out.push_back(Two("R" + std::to_string(name - 'A' + 1), "330", lit.find(name) != std::string::npos ? "VCC" : "GND", "S" + own));
+    }
+    out.push_back(std::move(display));
+    return out;
+}
+
+TEST(LoadTest, SegmentsShowADigit) {
+    const auto result = Simulate(OneDigit("ABGEDH"), {"", {{"VCC", 5.0}}, 0.05});
+    ASSERT_EQ(result.screens.size(), 1u);
+    EXPECT_EQ(result.screens[0].kind, Screen::Kind::Digits);
+    EXPECT_EQ(DigitText(result.screens[0].frames.back().content), "2.");
+    EXPECT_EQ(Find(result, "U5").state, "Shows \"2.\" at the end");
+    EXPECT_NEAR(Find(result, "U5").peakCurrent, 3.0 / 335.0, 1e-3);
+    EXPECT_EQ(std::ranges::count(result.parts, "U5", &PartResult::reference), 1);
+    // Five segments and the point are lit, and the display makes the heat of all of them.
+    EXPECT_NEAR(Find(result, "U5").averagePower.value_or(0), 6 * 2.0 * 3.0 / 335.0, 0.02);
+}
+
+std::vector<Component> BoardWithDisplays() {
+    return {Part("U1", "ATmega328P-PU", {{"7", "VCC", "VCC"}, {"8", "GND", "GND"}, {"14", "PB0", "RS"}, {"15", "PB1", "EN"}, {"6", "PD4", "D4"},
+                                         {"11", "PD5", "D5"}, {"12", "PD6", "D6"}, {"13", "PD7", "D7"}, {"4", "PD2", "BUTTON"}, {"27", "PC4", "SDA"},
+                                         {"28", "PC5", "SCL"}, {"17", "PB3", "SERVO"}}),
+            Part("DS1", "LCD-016N002L", {{"1", "VSS", "GND"}, {"2", "VDD", "VCC"}, {"3", "VO", "GND"}, {"4", "RS", "RS"}, {"5", "R/W", "GND"}, {"6", "E", "EN"},
+                                         {"7", "DB0", "GND"}, {"8", "DB1", "GND"}, {"9", "DB2", "GND"}, {"10", "DB3", "GND"}, {"11", "DB4", "D4"},
+                                         {"12", "DB5", "D5"}, {"13", "DB6", "D6"}, {"14", "DB7", "D7"}}),
+            Part("DS2", "LCD2004_I2C", {{"1", "GND", "GND"}, {"2", "VCC", "VCC"}, {"3", "SDA", "SDA"}, {"4", "SCL", "SCL"}}),
+            Part("J3", "OLED SSD1306", {{"1", "GND", "GND"}, {"2", "VCC", "VCC"}, {"3", "SCL", "SCL"}, {"4", "SDA", "SDA"}}),
+            Part("M1", "Motor_Servo", {{"1", "PWM", "SERVO"}, {"2", "+", "VCC"}, {"3", "-", "GND"}}),
+            Two("SW1", "SW_Push", "BUTTON", "GND"), Two("R1", "4k7", "SDA", "VCC"), Two("R2", "4k7", "SCL", "VCC")};
+}
+
+TEST(DisplayTest, DisplaysShowWhatTheProgramWrites) {
+    const auto result = Simulate(BoardWithDisplays(), {"", {{"VCC", 5.0}}, 0.2, {{"U1", "test.hex", kDisplayProgram, 16e6}}, {{"SW1", 1.0, 0.13, 0.16}}});
+    ASSERT_EQ(result.screens.size(), 3u);
+    const auto screen = [&result](const char* reference) { return *std::ranges::find(result.screens, reference, &Screen::reference); };
+    const std::string blank(16, ' ');
+    const auto wires = screen("DS1");
+    ASSERT_GE(wires.frames.size(), 4u);
+    EXPECT_EQ(wires.frames.front().content, blank + "\n" + blank + "\n");
+    EXPECT_EQ(wires.frames[wires.frames.size() - 3].content, "Hello SPARK3D   \n  Line 2        \n");
+    EXPECT_EQ(wires.frames[wires.frames.size() - 2].content, "Hello SPARK3D   \n  Pressed       \n");
+    EXPECT_NEAR(wires.frames[wires.frames.size() - 2].seconds, 0.135, 0.01);
+    EXPECT_EQ(wires.frames.back().content, "Hello SPARK3D   \n  Free          \n");
+
+    const auto i2c = screen("DS2").frames.back().content;
+    EXPECT_TRUE(i2c.starts_with("25°C                \n                    \nthird line          \n")) << i2c;
+
+    const auto dots = screen("J3");
+    EXPECT_EQ(dots.columns, 128);
+    const auto& picture = dots.frames.back().content;
+    ASSERT_EQ(picture.size(), 128u * 64u);
+    EXPECT_EQ(std::ranges::count(picture, '1'), 128 + 63);
+    EXPECT_EQ(picture[127], '1');
+    EXPECT_EQ(picture[63 * 128], '1');
+    EXPECT_EQ(picture[64 * 128 - 1], '0');
+    EXPECT_EQ(Find(result, "M1").state, "Turned to 90° at the end");
+}
+
+TEST(DisplayTest, DisplayWithoutAProgramOrWithWrongPinsIsLeftOut) {
+    auto parts = BoardWithDisplays();
+    const auto without = BuildCircuit(Board(parts), {"GND", {{"VCC", 5.0}}, 0.01});
+    ASSERT_TRUE(without) << without.error;
+    EXPECT_EQ(without.value.leftOut.size(), 4u);
+    parts[2].pins[2].net = "SCL"; // Data and clock swapped
+    parts[2].pins[3].net = "SDA";
+    const auto swapped = BuildCircuit(Board(parts), {"GND", {{"VCC", 5.0}}, 0.01, {{"U1", "test.hex", kDisplayProgram, 16e6}}});
+    ASSERT_TRUE(swapped) << swapped.error;
+    ASSERT_EQ(swapped.value.leftOut.size(), 1u);
+    EXPECT_EQ(swapped.value.leftOut[0].reference, "DS2");
+    EXPECT_NE(swapped.value.leftOut[0].reason.find("I2C"), std::string::npos);
 }
 
 TEST(CircuitSimulationTest, ErrorOfTheSimulatorIsReported) {

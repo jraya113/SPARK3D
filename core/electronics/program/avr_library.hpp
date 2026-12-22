@@ -29,6 +29,9 @@ struct AvrLibrary {
     spark3d_avr_run_fn run = nullptr;
     spark3d_avr_pin_fn pin = nullptr;
     spark3d_avr_serial_fn serial = nullptr;
+    spark3d_avr_listen_fn listen = nullptr;
+    spark3d_avr_watch_pin_fn watchPin = nullptr;
+    spark3d_avr_watch_i2c_fn watchI2c = nullptr;
 
     /// Loads it from the folder of this program, and stays loaded until the program ends.
     bool Load() {
@@ -53,6 +56,7 @@ struct AvrLibrary {
         };
         return load(create, "spark3d_avr_create") && load(destroy, "spark3d_avr_destroy") && load(reset, "spark3d_avr_reset") &&
                load(setSupply, "spark3d_avr_set_supply") && load(setPin, "spark3d_avr_set_pin") && load(setAnalog, "spark3d_avr_set_analog") &&
-               load(run, "spark3d_avr_run") && load(pin, "spark3d_avr_pin") && load(serial, "spark3d_avr_serial");
+               load(run, "spark3d_avr_run") && load(pin, "spark3d_avr_pin") && load(serial, "spark3d_avr_serial") &&
+               load(listen, "spark3d_avr_listen") && load(watchPin, "spark3d_avr_watch_pin") && load(watchI2c, "spark3d_avr_watch_i2c");
     }
 };

@@ -112,6 +112,7 @@ QString Simulation::IconOf(LoadKind kind) {
     case LoadKind::HeatFlow: return QStringLiteral("heat-flow");
     case LoadKind::Convection: return QStringLiteral("heat-convection");
     case LoadKind::HeatSource: return QStringLiteral("heat-source");
+    case LoadKind::HeatSpot: return QStringLiteral("heat-spot");
     case LoadKind::Wind: return QStringLiteral("flow-wind");
     case LoadKind::FlowSpeed: return QStringLiteral("flow-speed");
     case LoadKind::FlowVolume: return QStringLiteral("flow-volume");
@@ -231,6 +232,14 @@ void Simulation::ShowSymbols(const Study* study) {
                 break;
             case LoadKind::Warming: add(Shape::Dot, middle, {0, 0, 1}, sign > 0.0 ? kHeatColor : kColdColor, false, 2.0); break;
             case LoadKind::HeatSource: add(Shape::Dot, middle, {0, 0, 1}, kHeatColor, false, 2.0); break;
+            case LoadKind::HeatSpot: {
+                // A ball of the size of the spot
+                const auto nearest = std::ranges::min_element(places, {}, [&load](const SurfacePlace& p) {
+                    return std::hypot(p.at.x - load.at.x, p.at.y - load.at.y, p.at.z - load.at.z);
+                });
+                add(Shape::Dot, load.at, nearest->normal, sign > 0.0 ? kHeatColor : kColdColor, false, std::clamp(5.0 * load.diameter / size, 0.3, 3.0));
+                break;
+            }
             case LoadKind::Temperature:
                 for (const auto& p : places) {
                     add(Shape::Dot, p.at, p.normal, load.magnitude > study->freeTemperature ? kHeatColor : kColdColor);
@@ -394,7 +403,6 @@ viewport::ResultSurface Simulation::FlowSurface(const Solved& solved, Quantity q
     viewport::ResultSurface out;
     out.bodyId = result.study.bodyId;
     out.keepBody = around && view != kWalls;
-    out.moreBodyIds = RocketBodies(result.study);
     out.isCut = view > kWalls;
     out.showMesh = mesh_->isChecked() && view >= kWalls;
     const auto values = simulation::ValuesOf(result, 0, quantity);

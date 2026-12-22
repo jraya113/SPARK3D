@@ -1,6 +1,7 @@
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
 #include "simulation.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
 #include <QAbstractItemView>
@@ -13,6 +14,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <optional>
 #include <set>
 #include <utility>
 
@@ -94,6 +97,7 @@ Preset PresetOf(LoadKind kind) {
     case LoadKind::Temperature: return {100.0, 5000.0, 2};
     case LoadKind::HeatFlow:
     case LoadKind::HeatSource: return {10.0, kLargest, 4};
+    case LoadKind::HeatSpot: return {0.5, kLargest, 5};
     case LoadKind::Convection: return {10.0, 1.0e6, 3};
     case LoadKind::Wind: return {10.0, 1.0e4, 4};
     case LoadKind::FlowSpeed: return {1.0, 1.0e4, 5};
@@ -591,6 +595,49 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
     if (load.kind == LoadKind::Convection) {
         ambient = panel.AddNumber(QStringLiteral("ambient"), tr("Air or liquid at:"), tr(" °C"), load.ambient, -273.15, 5000.0, 2);
     }
+    QDoubleSpinBox* diameter = nullptr;
+    std::array<QDoubleSpinBox*, 3> at{};
+    std::vector<std::string> facesBefore = load.faceIds;
+    if (load.kind == LoadKind::HeatSpot) {
+        diameter = panel.AddLength(QStringLiteral("spotDiameter"), tr("Diameter:"), load.diameter, 0.01, 1.0e5);
+        const std::array values{load.at.x, load.at.y, load.at.z};
+        for (std::size_t i = 0; i < 3; ++i) {
+            const QString axis = QStringLiteral("XYZ").mid(static_cast<qsizetype>(i), 1);
+            at[i] = panel.AddNumber(QStringLiteral("spot%1").arg(axis), tr("Middle %1:").arg(axis), tr(" mm"), values[i], -1.0e6, 1.0e6, 4);
+        }
+        // A new face takes the spot to its middle.
+        const auto follow = [this, &study, &facesBefore, faces, at]() {
+            const auto now = faces->Ids(SelectionKind::Face);
+            if (now == facesBefore) {
+                return;
+            }
+            facesBefore = now;
+            const auto index = now.empty() ? std::nullopt : workspace_.session_.ResolveFaceIndex(study.bodyId, now.back());
+            const auto shape = workspace_.session_.GetBodyShape(study.bodyId);
+            if (!index || !shape) {
+                return;
+            }
+            const auto places = kernel::KernelAdapter::SampleFace(shape.value, *index, 9);
+            if (places.empty()) {
+                return;
+            }
+            kernel::Vec3 middle;
+            for (const auto& p : places) {
+                middle.x += p.at.x / static_cast<double>(places.size());
+                middle.y += p.at.y / static_cast<double>(places.size());
+                middle.z += p.at.z / static_cast<double>(places.size());
+            }
+            // The average is beside a round face and in the hole of a ring.
+            const auto nearest = std::ranges::min_element(places, {}, [&middle](const auto& p) {
+                return std::hypot(p.at.x - middle.x, p.at.y - middle.y, p.at.z - middle.z);
+            });
+            at[0]->setValue(nearest->at.x);
+            at[1]->setValue(nearest->at.y);
+            at[2]->setValue(nearest->at.z);
+        };
+        connect(&panel, &ParameterDialog::ValueChanged, &panel, follow);
+        follow();
+    }
 
     const bool turning = load.kind == LoadKind::Moment || load.kind == LoadKind::Spin;
     const bool needsDirection = turning || load.kind == LoadKind::Force || load.kind == LoadKind::Bearing || load.kind == LoadKind::Gravity ||
@@ -643,6 +690,10 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
         now.magnitude = magnitude->value();
         if (ambient) {
             now.ambient = ambient->value();
+        }
+        if (diameter) {
+            now.diameter = diameter->value();
+            now.at = {at[0]->value(), at[1]->value(), at[2]->value()};
         }
         if (direction) {
             const int axis = direction->currentIndex() - (canFollowFace ? 1 : 0);
@@ -726,11 +777,19 @@ void Simulation::OnMeshSettings() {
     panel.SetShown(size, !automatic->isChecked());
     connect(automatic, &QCheckBox::toggled, &panel, [&](bool on) { panel.SetShown(size, !on); });
     panel.AddNote(QStringLiteral("meshNote"))->setText(tr("Smaller elements give more exact results and take longer."));
+    QDoubleSpinBox* holes = nullptr;
+    if (study->kind != StudyKind::Flow) {
+        holes = panel.AddLength(QStringLiteral("leftOutHoles"), tr("Leave out holes up to:"), study->leftOutHoles, 0.0, 1.0e5);
+        panel.AddNote(QStringLiteral("holesNote"))->setText(tr("Many small holes take long. Leave them out where they don't matter. 0 keeps all."));
+    }
     const bool accepted = panel.Run();
     const double chosen = automatic->isChecked() ? 0.0 : size->value();
     EndPanel();
     if (accepted) {
         study->elementSize = chosen;
+        if (holes) {
+            study->leftOutHoles = holes->value();
+        }
         Store(std::move(*study), 0, chosen > 0.0 ? tr("The elements will be about %1 mm large.").arg(Text(simulation::NumberText(chosen)))
                                                  : tr("SPARK3D chooses the element size."));
     }

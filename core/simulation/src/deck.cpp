@@ -366,6 +366,22 @@ private:
                 });
                 deck_.totalHeat += load.magnitude;
                 break;
+            case LoadKind::HeatSpot: {
+                double area = 0.0;
+                const double radius = 0.5 * load.diameter;
+                ForEachPointNear(mesh_, faces, load.at, radius, [&](const SurfacePoint& p) { area += p.area; });
+                if (!(area > 0.0)) {
+                    return "\"" + load.name + "\" is not on its face. Edit it and change its place";
+                }
+                ForEachPointNear(mesh_, faces, load.at, radius, [&](const SurfacePoint& p) {
+                    for (std::size_t i = 0; i < 6; ++i) {
+                        nodeHeat_[static_cast<std::size_t>((*p.triangle)[i])] +=
+                            p.shape[i] * p.area * load.magnitude * kMilliwatt / area;
+                    }
+                });
+                deck_.totalHeat += load.magnitude;
+                break;
+            }
             case LoadKind::Convection: AddConvection(load, faces); break;
             case LoadKind::Wind:
             case LoadKind::FlowSpeed:

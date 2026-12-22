@@ -12,6 +12,8 @@
 #include <QKeySequence>
 #include <QShortcut>
 #include <QStackedWidget>
+#include <QThread>
+#include <QUrl>
 
 namespace spark3d::ui::shell {
 
@@ -99,6 +101,16 @@ void SparkShellWindow::closeEvent(QCloseEvent* event) {
         return;
     }
     QMainWindow::closeEvent(event);
+}
+
+void SparkShellWindow::OpenUrl(const QUrl& url) {
+    if (QThread::currentThread() != thread()) { // Android delivers it on its own thread.
+        QMetaObject::invokeMethod(this, [this, url]() { OpenUrl(url); }, Qt::QueuedConnection);
+        return;
+    }
+    if (desktop_->ConfirmDiscard()) {
+        desktop_->OpenFile(url.isLocalFile() ? url.toLocalFile() : url.toString(QUrl::FullyEncoded));
+    }
 }
 
 void SparkShellWindow::SyncAllViews() {

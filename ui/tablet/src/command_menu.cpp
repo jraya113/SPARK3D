@@ -195,6 +195,7 @@ constexpr Place kPlaces[] = {
     {"heatFlowLoadButton", "", nullptr},
     {"convectionLoadButton", "", nullptr},
     {"heatSourceLoadButton", "", nullptr},
+    {"heatSpotLoadButton", "", nullptr},
     {"windButton", "", nullptr},
     {"flowSpeedButton", "", nullptr},
     {"flowVolumeButton", "", nullptr},

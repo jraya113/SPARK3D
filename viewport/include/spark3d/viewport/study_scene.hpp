@@ -39,7 +39,6 @@ struct ResultSurface {
     std::vector<Line> lines;    // With the same colors. There may be lines without triangles
     std::vector<std::vector<kernel::Vec3>> plainLines; // In gray, for example a grid on the ground
     std::vector<Marker> markers;
-    std::vector<std::string> moreBodyIds; // Others that it is drawn in place of
 };
 
 /// A load or support that is drawn on the model.

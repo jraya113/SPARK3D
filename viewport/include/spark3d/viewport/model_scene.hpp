@@ -23,9 +23,14 @@ struct BodyGeometry {
     kernel::Shape shape;
     std::vector<document::FaceRef> faces;
     std::vector<document::EdgeRef> edges;
+    kernel::Shape display; // See PrepareForDisplay. Null: the scene makes it
 };
 
 [[nodiscard]] std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session);
+
+/// Makes the triangles that the scene draws, which takes most of the time that a large model needs to
+/// appear. The scene is quick with these bodies, so this can be done before, on any thread.
+void PrepareForDisplay(std::vector<BodyGeometry>& bodies);
 
 /// The lines of a sketch, as points in the model.
 struct SketchGeometry {
@@ -108,9 +113,9 @@ public:
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
 
-    /// Draws only the edges of these bodies, because something else is drawn in their place. An empty
-    /// list brings them back.
-    void SetReplacedBodies(const std::vector<std::string>& bodyIds);
+    /// Draws only the edges of the bodies, because something else is drawn in place of this one. An empty ID
+    /// brings them back.
+    void SetReplacedBody(const std::string& bodyId);
     /// Draws exactly these bodies at another place, until the next call or Sync. Their faces can be
     /// picked there, but not their edges.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);

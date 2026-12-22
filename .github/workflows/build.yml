@@ -44,9 +44,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install CalculiX
+      - name: Install CalculiX, Open Image Denoise and the speech model
         shell: pwsh
-        run: ./scripts/setup_tools.ps1 -Tools calculix
+        run: ./scripts/setup_tools.ps1 -Tools calculix, oidn, speech
 
       # Qt Quick Controls has file names so long that vcpkg's default build folder takes them
       # past the 260-character limit of Windows paths, so packages are built in D:/b.
@@ -173,6 +173,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install Open Image Denoise
+        run: ./scripts/setup_tools.sh --tools oidn
+
       - name: Build dependencies
         run: |
           cmake --preset linux-gcc-release -DVCPKG_INSTALL_OPTIONS=--clean-after-build
@@ -198,6 +201,9 @@ jobs:
         with:
           path: ${{ steps.vcpkg.outputs.cache-dir }}
           key: ${{ steps.vcpkg.outputs.cache-key }}
+
+      - name: Get the speech model
+        run: ./scripts/setup_tools.sh --tools speech
 
       - name: Build with GCC
         run: |

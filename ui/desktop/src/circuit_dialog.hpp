@@ -1,21 +1,25 @@
 #pragma once
 
 #include "spark3d/electronics/circuit.hpp"
+#include "spark3d/electronics/heat.hpp"
 
 #include <QDialog>
 
 #include <filesystem>
 #include <future>
+#include <optional>
 #include <string>
 #include <vector>
 
 class QComboBox;
+class QDialogButtonBox;
 class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
 class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
+class QSlider;
 class QTableWidget;
 class QTabWidget;
 class QTextBrowser;
@@ -25,6 +29,7 @@ class QTreeWidget;
 namespace spark3d::ui::desktop {
 
 class CircuitGraph;
+class CircuitScreen;
 
 /// Applies voltages to the connections of a device and shows what its circuit does.
 class CircuitDialog : public QDialog {
@@ -37,6 +42,11 @@ public:
 
     /// The setup as it is in the window now.
     [[nodiscard]] electronics::CircuitSetup Setup() const;
+
+    /// Adds a button that closes the window to continue with the temperature of the board.
+    void OfferBoardHeat();
+    /// What the components turn into heat, if the user pressed that button.
+    [[nodiscard]] const std::optional<electronics::DeviceHeat>& WantedHeat() const { return wantedHeat_; }
 
     /// Gives a microcontroller the program in a .hex file. Says why when it can't.
     Q_INVOKABLE bool LoadProgram(const QString& component, const QString& file);
@@ -53,6 +63,10 @@ private:
 
     void AddPrograms(QFormLayout* form, const electronics::CircuitSetup& setup);
     void ShowPrograms();
+    void AddOperations(QFormLayout* form, const electronics::CircuitSetup& setup);
+    [[nodiscard]] electronics::Operation OperationIn(int row) const;
+    [[nodiscard]] QWidget* MakeScreens();
+    void ShowScreens();
     void AddSupply(const QString& net, double volts);
     [[nodiscard]] QComboBox* MakeNetList(const QString& chosen);
     void Start();
@@ -69,6 +83,9 @@ private:
     QTableWidget* supplies_;
     QTableWidget* programs_ = nullptr; // Only when the device has a microcontroller
     std::vector<electronics::Firmware> firmware_; // One for each row, with an empty program until one is chosen
+    QTableWidget* operations_ = nullptr; // Only when the device has something to move
+    std::vector<electronics::Operable> operable_; // One for each row
+    std::vector<bool> isSaved_;                   // Whether the setup already says how it is moved
     QDoubleSpinBox* milliseconds_;
     QPushButton* start_;
     QLabel* message_;
@@ -77,7 +94,15 @@ private:
     CircuitGraph* graph_;
     QTreeWidget* parts_;
     QTextBrowser* notes_;
+    QWidget* screenPage_;
+    QComboBox* screenList_;
+    CircuitScreen* screen_;
+    QSlider* screenTime_;
+    QLabel* screenTimeText_;
     QPlainTextEdit* serial_ = nullptr;
+    QDialogButtonBox* buttons_;
+    QPushButton* heat_ = nullptr;
+    std::optional<electronics::DeviceHeat> wantedHeat_;
     QTimer* poll_;
     std::future<Run> running_;
     electronics::CircuitResult result_;

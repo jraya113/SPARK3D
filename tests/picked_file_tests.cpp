@@ -53,6 +53,15 @@ TEST_F(PickedFileTest, ReadsACopyWithTheSameNameAndRemovesItAfterwards) {
     EXPECT_EQ(Get(original), text);
 }
 
+#ifdef Q_OS_LINUX
+TEST_F(PickedFileTest, ReadsAFileThatDoesNotTellItsSize) {
+    // Like a file from another app on Android
+    ASSERT_EQ(QFileInfo(QStringLiteral("/proc/version")).size(), 0);
+    const PickedFile picked(QStringLiteral("/proc/version"), kThroughACopy);
+    EXPECT_GT(QFileInfo(picked.ReadablePath()).size(), 0);
+}
+#endif
+
 TEST_F(PickedFileTest, LeavesNoFileToReadWhenThePickedOneIsGone) {
     const PickedFile picked(Path(QStringLiteral("gone.spark3d")), kThroughACopy);
     EXPECT_FALSE(QFileInfo::exists(picked.ReadablePath()));

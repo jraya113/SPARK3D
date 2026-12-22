@@ -10,6 +10,7 @@ add_executable(spark3d_core_tests
     sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
     surface_features_tests.cpp
+    small_holes_tests.cpp
     surface_samples_tests.cpp
     surface_history_tests.cpp
     body_features_tests.cpp
@@ -308,6 +309,15 @@ if(TARGET spark3d::render)
             GTest::gtest
             GTest::gtest_main
     )
+    # The tests check that the libraries in this build are really used.
+    foreach(_library IN ITEMS embree:SPARK3D_HAS_EMBREE OpenImageDenoise:SPARK3D_HAS_DENOISER)
+        string(REPLACE ":" ";" _library "${_library}")
+        list(GET _library 0 _target)
+        list(GET _library 1 _name)
+        if(TARGET ${_target})
+            target_compile_definitions(spark3d_render_tests PRIVATE ${_name})
+        endif()
+    endforeach()
     gtest_discover_tests(spark3d_render_tests DISCOVERY_TIMEOUT 60)
 endif()
 
@@ -489,6 +499,7 @@ endif()
 
 if(TARGET spark3d::scene)
     add_executable(spark3d_model_scene_tests
+        actor_cut_tests.cpp
         camera_tests.cpp
         model_scene_tests.cpp
         render_image_tests.cpp
@@ -504,6 +515,7 @@ if(TARGET spark3d::scene)
             GTest::gtest
             GTest::gtest_main
     )
+    target_include_directories(spark3d_model_scene_tests PRIVATE ${PROJECT_SOURCE_DIR}/viewport/src)
     target_include_directories(spark3d_model_scene_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
     target_link_directories(spark3d_model_scene_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
     gtest_discover_tests(spark3d_model_scene_tests DISCOVERY_TIMEOUT 60)
@@ -525,6 +537,25 @@ if(TARGET spark3d::ui_tablet AND TARGET VTK::GUISupportQtQuick)
     )
     # These tests send input to a window, so another test's window must not cover it.
     gtest_discover_tests(spark3d_tablet_viewport_tests DISCOVERY_TIMEOUT 60
+        PROPERTIES RESOURCE_LOCK display ${_spark3d_qml_test_properties}
+    )
+endif()
+
+if(TARGET spark3d::ui_phone)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    add_executable(spark3d_phone_tests
+        phone_tests.cpp
+    )
+    target_link_libraries(spark3d_phone_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_phone
+            spark3d::document
+            spark3d::io
+            Qt6::Test
+            GTest::gtest
+    )
+    gtest_discover_tests(spark3d_phone_tests DISCOVERY_TIMEOUT 60
         PROPERTIES RESOURCE_LOCK display ${_spark3d_qml_test_properties}
     )
 endif()
@@ -630,6 +661,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<TARGET_EXISTS:spark3d::io>:desktop_animation_tests.cpp>
         $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
         $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
+        $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_component_tests.cpp
         desktop_feature_tests.cpp
         desktop_frame_tests.cpp
@@ -659,6 +691,8 @@ if(TARGET spark3d::ui_desktop)
             spark3d::ui_desktop
             spark3d::document
             $<TARGET_NAME_IF_EXISTS:spark3d::mcp>
+            $<TARGET_NAME_IF_EXISTS:spark3d::mcp_bridge>
+            $<TARGET_NAME_IF_EXISTS:spark3d::voice>
             GTest::gtest
             Qt6::Network
             Qt6::Test
@@ -806,6 +840,21 @@ if(TARGET spark3d::scripting)
     gtest_discover_tests(spark3d_scripting_tests DISCOVERY_TIMEOUT 60)
 endif()
 
+if(TARGET spark3d::voice)
+    add_executable(spark3d_voice_tests
+        voice_tests.cpp
+    )
+    target_link_libraries(spark3d_voice_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::voice
+            nlohmann_json::nlohmann_json
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_voice_tests DISCOVERY_TIMEOUT 60)
+endif()
+
 if(TARGET spark3d::mcp AND TARGET spark3d::voice)
     add_executable(spark3d_services_tests
         services_tests.cpp
@@ -815,6 +864,7 @@ if(TARGET spark3d::mcp AND TARGET spark3d::voice)
             spark3d_compile_options
             spark3d::document
             spark3d::mcp
+            spark3d::mcp_bridge
             spark3d::voice
             nlohmann_json::nlohmann_json
             GTest::gtest

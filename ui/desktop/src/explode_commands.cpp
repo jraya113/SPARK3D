@@ -2,9 +2,7 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
-#include "spark3d/assembly/explode.hpp"
-#include "spark3d/document/component.hpp"
-#include "spark3d/document/feature_params.hpp"
+#include "spark3d/viewport/exploded_view.hpp"
 
 #include <QCheckBox>
 #include <QDoubleSpinBox>
@@ -54,40 +52,12 @@ void DesktopWorkspace::ShowExploded() {
 }
 
 std::vector<viewport::BodyShift> DesktopWorkspace::ExplodedShifts() const {
-    const auto bodies = session_.ListBodies();
-    if (bodies.size() < 2) {
-        return {};
-    }
-    const auto features = session_.ListFeatures();
-    const auto state = session_.GetAssemblyState();
-    std::vector<assembly::ExplodedPart> parts;
-    kernel::BoundingBox all = bodies.front().bounds;
-    bool hasBase = false;
-    for (const auto& body : bodies) {
-        const auto& b = body.bounds;
-        all.min = {std::min(all.min.x, b.min.x), std::min(all.min.y, b.min.y), std::min(all.min.z, b.min.z)};
-        all.max = {std::max(all.max.x, b.max.x), std::max(all.max.y, b.max.y), std::max(all.max.z, b.max.z)};
-        assembly::ExplodedPart part{b, false, std::nullopt};
-        if (const auto placed = document::ComponentOfBody(features, body.id); placed.component) {
-            const auto grounded = placed.component->parameters.find(document::param::kGrounded);
-            // Only one part stays, so that all others come apart.
-            part.base = !hasBase && !placed.pattern && grounded != placed.component->parameters.end() && grounded->second != 0.0;
-            hasBase = hasBase || part.base;
-            if (const auto axis = state.axes.find(placed.component->id); axis != state.axes.end()) {
-                part.axis = axis->second;
-            }
+    auto shifts = viewport::ExplodedShifts(session_, exploded_.spacing);
+    for (auto& shift : shifts) {
+        if (const auto hand = exploded_.moved.find(shift.bodyId); hand != exploded_.moved.end()) {
+            const Vec3& by = shift.motion.origin;
+            shift.motion.origin = {by.x + hand->second.x, by.y + hand->second.y, by.z + hand->second.z};
         }
-        parts.push_back(part);
-    }
-    const double size = std::max({all.SizeX(), all.SizeY(), all.SizeZ()});
-    const auto apart = assembly::Explode(parts, 0.15 * size * exploded_.spacing / 100.0);
-    std::vector<viewport::BodyShift> shifts;
-    for (std::size_t i = 0; i < bodies.size(); ++i) {
-        Vec3 by = apart[i];
-        if (const auto hand = exploded_.moved.find(bodies[i].id); hand != exploded_.moved.end()) {
-            by = {by.x + hand->second.x, by.y + hand->second.y, by.z + hand->second.z};
-        }
-        shifts.push_back({bodies[i].id, {by, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}});
     }
     return shifts;
 }

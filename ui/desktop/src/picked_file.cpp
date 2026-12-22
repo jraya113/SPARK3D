@@ -20,12 +20,16 @@ bool CopyContents(QFile& from, QFile& to) {
         return false;
     }
     qint64 written = 0;
-    while (!from.atEnd()) {
-        const QByteArray part = from.read(1 << 20);
-        if (part.isEmpty() || to.write(part) != part.size()) {
+    // Other apps on a tablet may hand over a file without its size, and Qt then calls it at its end
+    // from the start.
+    for (QByteArray part = from.read(1 << 20); !part.isEmpty(); part = from.read(1 << 20)) {
+        if (to.write(part) != part.size()) {
             return false;
         }
         written += part.size();
+    }
+    if (from.error() != QFileDevice::NoError) {
+        return false;
     }
     // Android can open a picked file without emptying it, which would leave the end of a longer
     // old version behind.

@@ -29,6 +29,11 @@ namespace spark3d::ui::desktop {
 void DesktopWorkspace::showEvent(QShowEvent* event) {
     QMainWindow::showEvent(event);
     RegisterSpaceMouseRawInput();
+#ifdef SPARK3D_HAS_ASSISTANT
+    if (!assistant_) {
+        StartAssistantWithProgram();
+    }
+#endif
 }
 
 void DesktopWorkspace::RegisterSpaceMouseRawInput() {

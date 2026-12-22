@@ -1,5 +1,6 @@
 #include "spark3d/viewport/model_scene.hpp"
 
+#include "actor_cut.hpp"
 #include "annotation_layer.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
@@ -69,7 +70,6 @@
 #include <array>
 #include <cmath>
 #include <locale>
-#include <set>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -233,7 +233,7 @@ struct ModelScene::Impl {
 
     std::unordered_map<std::string, BodyRenderEntry> bodies;
     std::unordered_set<std::string> hidden;
-    std::set<std::string> replaced;
+    std::string replaced;
     std::unordered_map<std::string, gp_Trsf> shifted; // Where bodies are drawn, from their own place
     std::vector<BodyShift> exploded;
     LineActor trails; // Of the exploded view
@@ -350,18 +350,11 @@ struct ModelScene::Impl {
         }
     }
 
-    void ClipMapper(vtkMapper* mapper) const {
-        mapper->RemoveAllClippingPlanes();
-        if (section) {
-            mapper->AddClippingPlane(cutPlane);
-        }
-    }
-
     /// Cuts one body open at the section plane, and fills the cut.
     void CutBody(BodyRenderEntry& entry) {
         RemoveCut(entry);
-        ClipMapper(entry.shadedMapper);
-        ClipMapper(entry.edgeMapper);
+        CutActor(entry.shadedActor, section ? cutPlane.Get() : nullptr);
+        CutActor(entry.edgeActor, section ? cutPlane.Get() : nullptr);
         if (!section) {
             return;
         }
@@ -564,7 +557,8 @@ struct ModelScene::Impl {
         if (entry.cutActor) {
             entry.cutActor->VisibilityOn();
         }
-        if (replaced.contains(bodyId)) {
+        // While a result is shown, the other bodies are outlines too, so that they don't cover it.
+        if (!replaced.empty()) {
             entry.shadedActor->VisibilityOff();
             entry.edgeActor->VisibilityOn();
             entry.edgeActor->GetProperty()->SetOpacity(0.35);
@@ -899,9 +893,24 @@ std::vector<BodyGeometry> CaptureBodies(const document::ICommandSession& session
         if (!shape || shape.value.IsNull()) {
             continue;
         }
-        out.push_back({summary.id, shape.value, session.ListFaces(summary.id), session.ListEdges(summary.id)});
+        out.push_back({summary.id, shape.value, session.ListFaces(summary.id), session.ListEdges(summary.id), {}});
     }
     return out;
+}
+
+void PrepareForDisplay(std::vector<BodyGeometry>& bodies) {
+    EnsureMesher();
+    for (auto& body : bodies) {
+        const TopoDS_Shape occt = CopyForDisplay(body.shape);
+        if (occt.IsNull()) {
+            continue;
+        }
+        // The same source as in the scene, so that the triangles are as fine.
+        vtkNew<IVtkTools_ShapeDataSource> source;
+        source->SetShape(new IVtkOCC_Shape(occt));
+        source->Update();
+        body.display = kernel::FromOcctShape(occt);
+    }
 }
 
 std::vector<drawing::ModelAnnotation> CaptureAnnotations(const document::ICommandSession& session) {
@@ -1020,7 +1029,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
             impl_->bodies.erase(it);
         }
         rebuilt.insert(body.id);
-        const TopoDS_Shape occt = CopyForDisplay(body.shape);
+        const TopoDS_Shape occt = body.display ? kernel::OcctShape(body.display) : CopyForDisplay(body.shape);
         if (occt.IsNull()) {
             continue;
         }
@@ -1104,7 +1113,7 @@ void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
             continue;
         }
         impl_->MakeGhost(body.id);
-        auto entry = impl_->BuildEntry({body.id, body.shape, {}, {}}, shape);
+        auto entry = impl_->BuildEntry({body.id, body.shape, {}, {}, {}}, shape);
         entry.shadedActor->PickableOff();
         entry.edgeActor->PickableOff();
         entry.edgeActor->GetProperty()->SetColor(0.02, 0.45, 0.72);
@@ -1130,18 +1139,13 @@ void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
     impl_->UpdateHighlightForSelection();
 }
 
-void ModelScene::SetReplacedBodies(const std::vector<std::string>& bodyIds) {
-    std::set<std::string> wanted(bodyIds.begin(), bodyIds.end());
-    if (impl_->replaced == wanted) {
+void ModelScene::SetReplacedBody(const std::string& bodyId) {
+    if (impl_->replaced == bodyId) {
         return;
     }
-    for (const auto& id : impl_->replaced) {
-        if (const auto it = impl_->bodies.find(id); it != impl_->bodies.end()) {
-            it->second.edgeActor->GetProperty()->SetOpacity(1.0);
-        }
-    }
-    impl_->replaced = std::move(wanted);
+    impl_->replaced = bodyId;
     for (auto& [id, entry] : impl_->bodies) {
+        entry.edgeActor->GetProperty()->SetOpacity(1.0);
         impl_->ApplyDisplayMode(id, entry);
     }
 }
@@ -1267,8 +1271,8 @@ void ModelScene::SetSection(const std::optional<kernel::Plane3>& plane) {
     for (auto& entry : impl_->preview) {
         impl_->CutBody(entry);
     }
-    impl_->ClipMapper(impl_->highlightMapper);
-    impl_->ClipMapper(impl_->hoverMapper);
+    CutActor(impl_->highlightActor, plane ? impl_->cutPlane.Get() : nullptr);
+    CutActor(impl_->hoverActor, plane ? impl_->cutPlane.Get() : nullptr);
     impl_->annotations->SetCut(plane ? impl_->cutPlane.Get() : nullptr);
 }
 

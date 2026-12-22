@@ -947,16 +947,58 @@ Lets an AI program on your computer look at the open part, build features, and r
 SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude. What that program does with your part, and what it costs, is up to its maker.
 
 1. Click **AI Assistant** and then **Turn On**.
-2. Add the address to your AI program as an MCP server of the type HTTP. In Claude Code, the command is `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
-3. Ask for what you need, such as "Add a 6 mm hole in each corner of the plate".
+2. Connect your AI program. This is needed only once:
+   - **Claude desktop app**: Click **Add to Claude...** and then **Install** in the window that Claude opens. If nothing opens, start Claude, go to its settings for extensions, and drag the file `SPARK3D.mcpb` from the SPARK3D folder into them.
+   - **Claude Code**: Run `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
+   - **Other programs**: Add the address as an MCP server of the type HTTP.
+3. Ask for what you need in your AI program, such as "Build a 60 mm wide L bracket with two 6 mm holes in each leg" or "Add a 6 mm hole in each corner of the plate". The part grows in SPARK3D while the assistant works.
 
 To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant first tries [Find Features](#findFeaturesButton), which replaces the import when it explains the whole shape. Otherwise it measures the part, makes a second body beside it, and compares both until they match. In that case the original stays, so check the result against it before you delete it.
 
 - Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
 - With **Only look, change nothing**, the assistant can measure and see the part but not change it.
 - The assistant has to wait while you have a sketch, a command or a window open.
-- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is always off when SPARK3D starts.
+- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is off when SPARK3D starts, unless **Turn on when SPARK3D starts** is set.
 - If another program uses the port, choose another number.
+
+#### Voice Control {#voiceButton icon=voice}
+
+Builds the part from what you say, one command after another.
+
+The words are recognized on your computer, so no sound leaves it, and it works without internet. It understands English.
+
+1. Click **Voice Control** and then **Listen**.
+2. Say a command and pause. The window shows what was heard and what was done, usually after two or three seconds.
+3. Go on with the next command. Click **Stop Listening** or say "stop listening" to end.
+
+A small part from start to finish:
+
+- "Start a sketch on the X-Z plane"
+- "Rectangle 60 by 40"
+- "Circle, diameter 12, at 15, 0"
+- "Extrude 10 millimeters"
+- "Chamfer the front edges 1 millimeter"
+- "Hole 6 at minus 10, 5"
+
+You can also say several commands at once, such as "Sketch on the top face, circle diameter 20, then extrude 5". When one of them does not work, the rest is left out.
+
+| To | Say |
+| --- | --- |
+| Draw | "Square 30", "Slot 40 by 8", "Hexagon, 20 across flats", "Line from 0, 0 to 40, 0", "Line 20 up", "Close the shape" |
+| Build | "Cut 5 deep", "Cut through all", "Revolve 360 degrees", "Box 40 by 30 by 10", "Cylinder, diameter 20, height 40" |
+| Change edges and walls | "Fillet all edges 2", "Fillet the vertical edges 3", "Shell 2, open at the top", "Pull the top face 5" |
+| Repeat the last feature | "Circular pattern, 6 copies around Z", "Rectangular pattern 3 by 2, spacing 20 by 15", "Mirror on the YZ plane" |
+| Correct | "Undo", "Delete that", "Delete fillet 1", "Change the diameter of hole 1 to 8", "Set width to 60" |
+| Start over | "New part" |
+| Look around | "Front view", "Home view", "Zoom all", "Select the top face" |
+
+- The list in the window has more examples. Double-click one to put it into the field at the bottom, where you can also type commands.
+- Any other button of the ribbon opens when you say its name, such as "Materials". Say "OK" or "Cancel" to close its panel.
+- Sizes are in millimeters unless you say another unit, such as "2 inches".
+- In a sketch, places count from its middle, first to the right and then up. A hole counts from the middle of the face. It goes into the selected face, the one you name ("in the top face"), or else the largest flat side.
+- "Fillet 2" without saying which edges takes the edges that are selected.
+- The microphone is only on while the button says **Stop Listening**. Closing the window turns it off.
+- For work that is easier to describe as a whole, use the [AI Assistant](#assistantButton).
 
 #### Import {#importButton importAction file.import icon=import-model}
 
@@ -966,6 +1008,7 @@ Every part becomes a body, and one undo takes them all out again. Use **Open** i
 
 - **Import as**: **Solid** makes a body that you can cut, drill and change. **Mesh** keeps the triangles as they are.
 - **Units in the file**: STL, OBJ and PLY files do not say what they are measured in. Choose the unit that gives the size you expect. The size below it follows.
+- **Simplify**: replaces the triangles with fewer and larger ones that follow the same surface. **Triangles to keep** sets how many. This is on when a solid would need more than 20,000 faces, as detailed scans do. Fine detail gets lost, and the file on your disk stays as it is.
 
 A mesh that cannot become a solid is imported as a mesh, with the reason.
 
@@ -974,8 +1017,9 @@ A mesh that cannot become a solid is imported as a mesh, with the reason.
 Turns an imported mesh into a solid that you can model with.
 
 1. Select the mesh and click the button.
+2. For a mesh with more than 5,000 triangles, choose whether to **Simplify** it and how many triangles to keep.
 
-Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
+Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
 
 #### Export {#exportButton exportAction file.export icon=export}
 
@@ -1842,6 +1886,14 @@ Type its temperature and how well it carries heat away: about 5 to 25 W/(m²K) f
 
 Makes heat evenly inside the whole body, as electric current does. The size is the total in watts.
 
+#### Heat Spot {#heatSpotLoadButton icon=heat-spot}
+
+Sends heat into a round spot of a face, as a part that is mounted there does. The size is in watts.
+
+Pick the face, and enter the diameter of the spot and where its middle is. After **Simulate**, the model browser shows the highest temperature in each spot, and the report lists them.
+
+For a circuit board, [Simulate Circuit](#simulateCircuitButton) can add a spot for every component.
+
 #### Wind {#windButton icon=flow-wind}
 
 Lets a gas or a liquid flow around the body. For flow studies.
@@ -1883,6 +1935,8 @@ Sets the size of the small elements that the body is divided into.
 SPARK3D chooses one that fits the body. Smaller elements give more exact results and take longer.
 
 To see whether the elements are small enough, halve their size and simulate again. When the result hardly changes, they are.
+
+**Leave out holes up to** fills round holes and slots up to this size for the calculation, because hundreds of small holes take very long. The model itself stays as it is. Keep the holes where the stress around them matters.
 
 #### Local Size {#localSizeButton icon=mesh-local}
 
@@ -1958,9 +2012,31 @@ Applies voltages to the board and calculates the voltage of every connection ove
 2. Enter the time to simulate. The voltages are switched on at its start.
 3. Click **Simulate**, and check the connections to see in the graph. Point at the graph to read the values.
 
-**Components** shows the voltage, current and power of each component. One that gets more than its limit is red and at the top. The limits come from the size of a resistor, the kind of a diode or transistor, and a voltage in the value of a capacitor, such as `10uF/25V`.
+**Components** shows the voltage, current and power of each component, and what it does, such as "Lit 40 % of the time" for a lamp or "Turns at 2950 rpm" for a motor. One that gets more than its limit is red and at the top. The limits come from the size of a resistor, the kind of a diode or transistor, and a voltage in the value of a capacitor, such as `10uF/25V`.
 
-These components are simulated: resistors, capacitors, inductors, diodes, LEDs, Zener diodes, common transistors, linear voltage regulators, common operational amplifiers, potentiometers, batteries and fuses. **What is simulated** names the components that are left out, such as chips without a model, and what SPARK3D had to assume. The models are typical for their kind and not the data of a manufacturer, so check important values against the data sheet.
+These components are simulated: resistors, capacitors, inductors, diodes, LEDs, Zener diodes, common transistors, linear voltage regulators, common operational amplifiers, potentiometers, batteries, fuses, switches, jumpers, relays, lamps, DC motors, servos, buzzers, speakers and displays. **What is simulated** names the components that are left out, such as chips without a model, and what SPARK3D had to assume. The models are typical for their kind and not the data of a manufacturer, so check important values against the data sheet.
+
+**Switches and potentiometers** can be moved before the simulation starts. A switch is not pressed, pressed, or pressed **For a time**, between two moments that you enter. A potentiometer is turned to a percentage of its way. Contacts close cleanly and don't bounce. Rotary switches and encoders are left out.
+
+Some parts need their ratings in the value in KiCad:
+
+| Part | Value, for example | What is assumed |
+|---|---|---|
+| Lamp | `12V 5W` | The resistance of the hot lamp, also while it is cold |
+| DC motor or fan | `12V 0.5A 3000rpm` | Six times the current at standstill, and a load that takes the rated current at the rated speed |
+| Relay | `12V` | A coil of 0.36 W that pulls in at 70 % and releases at 25 % of its voltage. Without a value, 5 V |
+| Buzzer | `active` if it makes its own tone | Otherwise it needs a tone from the circuit |
+| Speaker | `8` | Its resistance in ohms |
+
+A servo turns to the angle that the length of its pulses asks for. The current it needs to move is not simulated.
+
+**Displays** appears when the board has a display. Choose one, and move the slider to see what it showed at each moment:
+
+- Displays of digits with seven segments, with one or more digits. SPARK3D reads them from the current in each segment.
+- Text displays with an HD44780 or a compatible chip, on wires or behind an I2C adapter with "I2C" and "LCD" in its value. The size comes from the value, such as `LCD2004`.
+- OLED displays with an SSD1306 or SH1106 on I2C, with 128 × 64 or 128 × 32 dots.
+
+Text and OLED displays need a microcontroller with a program. I2C works on the I2C pins of the chip. The usual addresses are 0x27 for text and 0x3C for OLED, and another one can be in the value, such as `LCD1602 I2C 0x3F`. Characters that a program draws itself appear as ▒.
 
 **Programs of microcontrollers:** a board with an AVR microcontroller, such as an ATmega328P or ATtiny85, or with an Arduino Uno, Nano, Mini or Mega can run its real program in the simulation:
 
@@ -1969,9 +2045,17 @@ These components are simulated: resistors, capacitors, inductors, diodes, LEDs, 
 3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
 4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
 
-The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as displays, sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
+The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
 
-The ground, the voltages, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
+**How warm the board gets:** after a simulation, click **Board Heat…** to make a heat study of the board. It has a [Heat Spot](#heatSpotLoadButton) below each component, with the average power that the component turned into heat.
+
+1. Enter the temperature of the air, how well it cools, and how much copper the board has. About 10 W/(m²K) is right for still air, and 25 to 50 for a small fan.
+2. Click **OK**, then **Simulate** in the Simulate tab.
+3. The colors show the temperature of the board, and the model browser shows it for each component. Double-click a component there to change its power.
+
+The heat of a chip is what the other parts leave of the power from the supplies. If there are several such chips, SPARK3D shares that heat equally among them and says so. All heat goes into the board, and the components themselves are not cooled by the air, so the real board is usually a little cooler. The inside of a component is hotter than the board below it: its data sheet says by how much for each watt. The copper is spread evenly over the board, so wide copper areas below a hot part cool better than shown. Holes of up to 2 mm are left out, which [Mesh Settings](#meshSettingsButton) can change. The heat of motors is left out, and so are devices in an assembly. Simulate a time that is typical for the device, because the study uses the average power and shows the temperatures after they have settled.
+
+The ground, the voltages, the switches, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
 
 #### Wiring {#wiringButton icon=wiring}
 
@@ -1981,6 +2065,8 @@ Connects the electronic devices of an assembly with wires, so that they can be s
 2. Click **Wiring**, then **Add Wire**, and choose the two pins. **Connect Pin by Pin** joins two plugs with one wire for each pin number.
 3. Choose the cross-section of the copper and enter the length. SPARK3D suggests a length from the distance between the plugs. If the wire runs in a [Harness](#harnessButton), choose it under **Runs in**, and the length and the cross-section come from there.
 4. Click **OK**, then **Simulate Circuit**.
+
+**Save Wire List…** writes a table (`.csv`) for making the wires: the two ends of each one, its copper and its length, and how much wire of each size is needed.
 
 The text below the wires names likely mistakes, such as a device without a ground wire. **Remove** takes out the selected wire.
 
@@ -2644,6 +2730,44 @@ Tap **Show all** to bring them back.
 
 Shows every body that is hidden.
 
+## SPARK3D on a phone {#phone}
+
+On an Android phone or a foldable, SPARK3D is a viewer. It opens models and assemblies, but does not change them, and it has no simulation.
+
+### Open a model {#phone-open}
+
+1. Tap **Open a file** and choose a SPARK3D document or a STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF file. You can also open a file from an email or a file manager and choose SPARK3D.
+2. If an assembly needs parts from other files, a message names them. Tap **Choose the folder** and pick the folder that holds them. SPARK3D also looks in the folders inside it.
+
+You can also choose the assembly and its part files together in **Open a file**.
+
+The start screen lists the last 12 models. They are copies on the phone, so they also open without a connection. Android can clear them away when space runs out.
+
+Mesh files that do not say their unit, such as STL, are shown in millimeters. Colors saved in a STEP file are not shown.
+
+### Look around {#phone-navigate}
+
+| To do this | Do this |
+| --- | --- |
+| Turn the view | Drag with one finger |
+| Move or zoom | Drag or pinch with two fingers |
+| See everything | Tap **Fit** |
+| Look from one side | Tap that side of the cube, or tap **Views** |
+| See the name, size and weight of a part | Tap the part |
+| Go one step back | Use the back gesture or button of the phone |
+
+Weight is shown when the document has a material.
+
+### Tools on a phone {#phone-tools}
+
+| Tool | What it does |
+| --- | --- |
+| **Parts** | Lists the parts. Tap a name to find the part, or its eye to hide it. On an open foldable the list stays at the left. |
+| **Measure** | Measures a face or an edge, or the distance between two of them. Double-tap measures a whole part. |
+| **Section** | Cuts the model open. Move the slider or the arrow. |
+| **Explode** | Moves the parts away from each other. The slider sets how far. |
+| **Look** | Changes edges, light and finish on the screen only. |
+
 ## Keyboard shortcuts {#shortcuts}
 
 These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
@@ -2716,7 +2840,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
 - Show work planes, axes and points in the 3D view.
-- Turn the facets of a mesh back into round faces, or make a solid of a mesh that needs more than 20,000 faces, such as a detailed scan.
+- Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
 - Add center lines by hand, or put a shaded view on a drawing.
 - Model the threads of bolts, or make bolts in inch sizes in a bolted joint.

@@ -45,7 +45,7 @@ constexpr std::array kLoadKinds{
     NamedValue<LoadKind>{LoadKind::HeatFlow, "heatFlow"}, NamedValue<LoadKind>{LoadKind::Convection, "convection"},
     NamedValue<LoadKind>{LoadKind::HeatSource, "heatSource"}, NamedValue<LoadKind>{LoadKind::Wind, "wind"},
     NamedValue<LoadKind>{LoadKind::FlowSpeed, "flowSpeed"}, NamedValue<LoadKind>{LoadKind::FlowVolume, "flowVolume"},
-    NamedValue<LoadKind>{LoadKind::FlowPressure, "flowPressure"}};
+    NamedValue<LoadKind>{LoadKind::FlowPressure, "flowPressure"}, NamedValue<LoadKind>{LoadKind::HeatSpot, "heatSpot"}};
 constexpr std::array kDirections{NamedValue<LoadDirection>{LoadDirection::Face, "face"},
                                  NamedValue<LoadDirection>{LoadDirection::Vector, "vector"}};
 
@@ -124,6 +124,10 @@ json Write(const Study& s) {
                          {"along", NameOf(kDirections, load.along)},
                          {"direction", {load.direction.x, load.direction.y, load.direction.z}},
                          {"ambient", load.ambient}});
+        if (load.kind == LoadKind::HeatSpot) {
+            loads.back()["at"] = {load.at.x, load.at.y, load.at.z};
+            loads.back()["diameter"] = load.diameter;
+        }
     }
     json sizes = json::array();
     for (const auto& local : s.localSizes) {
@@ -140,6 +144,9 @@ json Write(const Study& s) {
             {"localSizes", std::move(sizes)},
             {"modes", s.modes},
             {"freeTemperature", s.freeTemperature}};
+    if (s.leftOutHoles > 0.0) {
+        out["leftOutHoles"] = s.leftOutHoles;
+    }
     if (s.kind == StudyKind::Flow) {
         out["fluid"] = {{"name", s.fluid.name}, {"density", s.fluid.densityKgM3}, {"viscosity", s.fluid.viscosityMPas}};
     }
@@ -188,6 +195,11 @@ Study ReadStudy(const json& j) {
         const auto& d = entry.at("direction");
         load.direction = {Number(d.at(0)), Number(d.at(1)), Number(d.at(2))};
         load.ambient = Number(entry.at("ambient"));
+        if (load.kind == LoadKind::HeatSpot) {
+            const auto& at = entry.at("at");
+            load.at = {Number(at.at(0)), Number(at.at(1)), Number(at.at(2))};
+            load.diameter = Number(entry.at("diameter"));
+        }
         s.loads.push_back(std::move(load));
     }
     s.elementSize = std::max(0.0, Number(j.at("elementSize")));
@@ -197,6 +209,9 @@ Study ReadStudy(const json& j) {
     }
     s.modes = std::clamp(j.at("modes").get<int>(), 1, 100);
     s.freeTemperature = Number(j.at("freeTemperature"));
+    if (j.contains("leftOutHoles")) {
+        s.leftOutHoles = std::max(0.0, Number(j.at("leftOutHoles")));
+    }
     if (j.contains("fluid")) {
         const auto& fluid = j.at("fluid");
         s.fluid = {fluid.at("name").get<std::string>(), Number(fluid.at("density")), Number(fluid.at("viscosity"))};
@@ -267,7 +282,8 @@ std::string NotKnown(const Material& material, const char* value) {
 bool operator==(const Load& a, const Load& b) {
     const auto same = [](const kernel::Vec3& u, const kernel::Vec3& v) { return u.x == v.x && u.y == v.y && u.z == v.z; };
     return a.id == b.id && a.name == b.name && a.kind == b.kind && a.faceIds == b.faceIds && a.magnitude == b.magnitude &&
-           a.along == b.along && same(a.direction, b.direction) && a.ambient == b.ambient;
+           a.along == b.along && same(a.direction, b.direction) && a.ambient == b.ambient &&
+           same(a.at, b.at) && a.diameter == b.diameter;
 }
 
 Material FromLibrary(const materials::Material& known) {
@@ -321,7 +337,8 @@ bool Accepts(StudyKind study, LoadKind load) {
     case LoadKind::Temperature:
     case LoadKind::HeatFlow:
     case LoadKind::Convection:
-    case LoadKind::HeatSource: return study == StudyKind::Heat || study == StudyKind::HeatStress;
+    case LoadKind::HeatSource:
+    case LoadKind::HeatSpot: return study == StudyKind::Heat || study == StudyKind::HeatStress;
     case LoadKind::Wind:
     case LoadKind::FlowSpeed:
     case LoadKind::FlowVolume:
@@ -371,6 +388,7 @@ const char* TitleOf(LoadKind kind) {
     case LoadKind::HeatFlow: return "Heat Flow";
     case LoadKind::Convection: return "Convection";
     case LoadKind::HeatSource: return "Heat Source";
+    case LoadKind::HeatSpot: return "Heat Spot";
     case LoadKind::Wind: return "Wind";
     case LoadKind::FlowSpeed: return "Flow Speed";
     case LoadKind::FlowVolume: return "Flow Volume";
@@ -390,7 +408,8 @@ const char* UnitOf(LoadKind kind) {
     case LoadKind::Warming: return "K";
     case LoadKind::Temperature: return "\u00B0C";
     case LoadKind::HeatFlow:
-    case LoadKind::HeatSource: return "W";
+    case LoadKind::HeatSource:
+    case LoadKind::HeatSpot: return "W";
     case LoadKind::Convection: return "W/(m\u00B2 K)";
     case LoadKind::Wind:
     case LoadKind::FlowSpeed: return "m/s";
@@ -444,6 +463,10 @@ std::string Describe(const Load& load) {
     }
     if (load.kind == LoadKind::Convection) {
         text += " to " + NumberText(load.ambient) + " \u00B0C";
+    }
+    if (load.kind == LoadKind::HeatSpot) {
+        return text + " in a spot of " + NumberText(load.diameter) + " mm at (" + NumberText(load.at.x) + ", " +
+               NumberText(load.at.y) + ", " + NumberText(load.at.z) + ")";
     }
     if (NeedsFaces(load.kind)) {
         text += " on " + std::to_string(load.faceIds.size()) + (load.faceIds.size() == 1 ? " face" : " faces");
