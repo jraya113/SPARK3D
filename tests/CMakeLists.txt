@@ -77,6 +77,20 @@ endif()
 # than CMake's limit of 5 seconds.
 gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 
+add_executable(spark3d_generator_tests
+    generator_tests.cpp
+)
+target_link_libraries(spark3d_generator_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::kernel
+        spark3d::document
+        spark3d::generators
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_generator_tests)
+
 add_executable(spark3d_process_tests
     process_tests.cpp
 )
@@ -385,6 +399,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_rules_tests.cpp
         desktop_component_tests.cpp
         desktop_feature_tests.cpp
+        desktop_generator_tests.cpp
         desktop_interface_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp

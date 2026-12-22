@@ -946,6 +946,54 @@ Lists which bodies overlap or touch.
 
 Lists every body with its volume and mass. The mass depends on the [material](#materialChoice).
 
+## Design tab {#design}
+
+Commands in the **Design** tab make standard machine parts from a few numbers. Each part is one step in the history: double-click it there to change it. The panel also shows what follows from your numbers, such as a center distance or a spring rate.
+
+A part can stand anywhere, or on a face. Select a face before you start: a part on a flat face stands upright on it, and a part on a round face uses its axis. A gear or bearing on a shaft takes its bore from the shaft.
+
+#### Bolted Joint {#boltedJointButton design.bolts icon=bolted-joint}
+
+Adds bolts with nuts and washers, and drills the holes for them through every body in one step.
+
+1. Select the flat face under the bolt heads.
+2. Add the **Other bodies** that the bolts go through.
+3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
+4. For several bolts, draw a sketch with points first and choose it under **Place**.
+
+The bolt length follows the thickness of the bodies and takes the next standard length. Sizes are metric, from M3 to M30. Threads are not modeled: a threaded hole has the diameter of its drill.
+
+#### Gears {#gearsButton design.gears icon=gear-pair}
+
+Makes two gears that run together, or one of them: spur, helical, ring gear, rack, bevel, or worm and wheel.
+
+Both gears need the same **Module**, which is the pitch diameter divided by the number of teeth. The teeth have the true involute shape with rounded roots. The second gear stands where it meshes with the first one.
+
+- **Helix angle:** 0 makes straight teeth.
+- **Profile shift:** a positive value strengthens a gear with few teeth.
+- **Backlash:** the play between the teeth.
+- **Bore**, **Hub** and **Keyway:** for the shaft. Keyways follow DIN 6885.
+
+The wheel of a worm has straight flanks across its width, so it touches the worm in a smaller area than a wheel that is cut to fit.
+
+#### Shaft {#shaftButton design.shaft icon=shaft}
+
+Makes a shaft from up to 10 sections, each a cylinder or a cone, with chamfers, fillets and keyways.
+
+Set the number of **Sections**, then choose one under **Show section** to type its diameter and length. A keyway follows DIN 6885 for the diameter of its section. **Make the keys too** adds the keys as bodies.
+
+#### Bearing {#bearingButton design.bearing icon=bearing}
+
+Adds a standard ball, roller or thrust bearing with a bore from 10 to 100 mm.
+
+The outside follows the standard. The inside is only a likeness, because every maker designs it differently. Take load ratings from the maker's catalog.
+
+#### Spring {#springButton design.spring icon=spring}
+
+Makes a compression, extension, torsion or disc spring, and shows its stiffness.
+
+The stiffness is computed from the usual formulas for spring steel or stainless steel. For a compression spring the panel also shows the force and the stress when it is pressed together. Compare the stress with what the maker of the wire allows.
+
 ## Sheet Metal tab {#sheet-metal}
 
 Start with a face, add a flange or a hem, then unfold it. Add the flange or hem before holes and other features. A sheet with a hole or another extra feature cannot be unfolded, because the flat pattern would leave it out.
@@ -1516,4 +1564,5 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Add more than one flange or hem to a sheet metal part.
 - Add center lines by hand, or put a shaded view on a drawing.
 - Run a simulation or show stress results. It can only export a mesh.
+- Model the threads of bolts, or make bolts in inch sizes in a bolted joint.
 - Undo a change after you open or start another document.

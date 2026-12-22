@@ -1,4 +1,6 @@
 #include "feature_operations.hpp"
+#include "feature_support.hpp"
+#include "generated_features.hpp"
 
 #include "spark3d/assembly/assembly_engine.hpp"
 #include "spark3d/document/component.hpp"
@@ -21,189 +23,7 @@ namespace spark3d::document {
 
 namespace {
 
-using kernel::Axis3;
-using kernel::KernelAdapter;
-using kernel::Plane3;
-using kernel::Shape;
-using kernel::Vec3;
-using Outcome = kernel::Result<FeatureOutcome>;
-
-constexpr double kTolerance = 1.0e-6;
-constexpr double kDegrees = 180.0 / std::numbers::pi;
-
-Vec3 operator+(const Vec3& a, const Vec3& b) {
-    return {a.x + b.x, a.y + b.y, a.z + b.z};
-}
-Vec3 operator-(const Vec3& a, const Vec3& b) {
-    return {a.x - b.x, a.y - b.y, a.z - b.z};
-}
-Vec3 operator*(const Vec3& v, double s) {
-    return {v.x * s, v.y * s, v.z * s};
-}
-double Dot(const Vec3& a, const Vec3& b) {
-    return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-Vec3 Cross(const Vec3& a, const Vec3& b) {
-    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
-}
-double Length(const Vec3& v) {
-    return std::sqrt(Dot(v, v));
-}
-Vec3 UnitOr(const Vec3& v, const Vec3& fallback) {
-    const double length = Length(v);
-    return length > 1.0e-12 ? v * (1.0 / length) : fallback;
-}
-/// Some unit vector at a right angle to `v`.
-Vec3 AnyPerpendicular(const Vec3& v) {
-    return UnitOr(Cross(std::abs(v.z) < 0.9 ? Vec3{0, 0, 1} : Vec3{1, 0, 0}, v), {1, 0, 0});
-}
-double AngleBetweenDeg(const Vec3& a, const Vec3& b) {
-    return std::atan2(Length(Cross(a, b)), Dot(a, b)) * kDegrees;
-}
-
-double Get(const FeatureNode& f, const char* name, double fallback) {
-    const auto it = f.parameters.find(name);
-    return it == f.parameters.end() ? fallback : it->second;
-}
-int GetInt(const FeatureNode& f, const char* name, int fallback) {
-    return static_cast<int>(std::lround(Get(f, name, fallback)));
-}
-
-Outcome Fail(std::string message) {
-    return Outcome::Failure(std::move(message));
-}
-Outcome Done(const kernel::Result<Shape>& shape,
-             std::optional<kernel::TopologyHistory> history = std::nullopt) {
-    return shape ? Outcome::Success({shape.value, {}, false, std::move(history), {}, {}, {}}) : Fail(shape.error);
-}
-
-int SolidCount(const Shape& shape) {
-    return KernelAdapter::Validate(shape).solidCount;
-}
-double Volume(const Shape& shape) {
-    const auto volume = KernelAdapter::ComputeVolume(shape);
-    return volume ? volume.value : 0.0;
-}
-double Area(const Shape& shape) {
-    const auto area = KernelAdapter::ComputeSurfaceArea(shape);
-    return area ? area.value : 0.0;
-}
-
-const FaceRef* FindFace(const BodyView& body, std::string_view faceId) {
-    if (!body.faces) {
-        return nullptr;
-    }
-    const auto it = std::find_if(
-        body.faces->begin(), body.faces->end(), [&](const FaceRef& f) { return f.id == faceId; });
-    return it == body.faces->end() ? nullptr : &*it;
-}
-
-std::string BodyMissing(const std::string& id) {
-    return id.empty() ? "Select a body first" : "Body not found: '" + id + "'";
-}
-std::string FaceMissing(const std::string& id) {
-    return id.empty() ? "Select a face first" : "Face not found: '" + id + "'";
-}
-
-struct TargetFace {
-    BodyView body;
-    const FaceRef* face = nullptr;
-    std::string error;
-};
-TargetFace FindTargetFace(const FeatureContext& context,
-                          const std::string& bodyId,
-                          const std::string& faceId,
-                          bool mustBePlanar) {
-    TargetFace out;
-    out.body = context.findBody(bodyId);
-    if (!out.body.shape) {
-        out.error = BodyMissing(bodyId);
-        return out;
-    }
-    out.face = FindFace(out.body, faceId);
-    if (!out.face) {
-        out.error = FaceMissing(faceId);
-    } else if (mustBePlanar && out.face->info.surfaceType != kernel::FaceSurfaceType::Plane) {
-        out.error = "Select a flat face";
-        out.face = nullptr;
-    }
-    return out;
-}
-
-Vec3 PointOnFace(const FeatureNode& f, const Plane3& plane) {
-    return plane.origin + plane.xDir * Get(f, param::kOffsetU, 0.0) +
-           Cross(plane.normal, plane.xDir) * Get(f, param::kOffsetV, 0.0);
-}
-
-// --- Work features ---
-
-Vec3 AxisDirection(int axis) {
-    switch (static_cast<StandardAxis>(axis)) {
-    case StandardAxis::X: return {1, 0, 0};
-    case StandardAxis::Y: return {0, 1, 0};
-    case StandardAxis::Z: break;
-    }
-    return {0, 0, 1};
-}
-
-Plane3 OriginPlane(int plane) {
-    switch (static_cast<StandardPlane>(plane)) {
-    case StandardPlane::YZ: return {{}, {1, 0, 0}, {0, 1, 0}};
-    case StandardPlane::XZ: return {{}, {0, 1, 0}, {1, 0, 0}};
-    case StandardPlane::XY: break;
-    }
-    return {{}, {0, 0, 1}, {1, 0, 0}};
-}
-
-kernel::Result<Plane3> WorkPlaneOf(const FeatureNode& f, const FeatureContext& context) {
-    Plane3 plane = OriginPlane(GetInt(f, param::kPlane, static_cast<int>(StandardPlane::XY)));
-    if (!f.targetFaceId.empty()) {
-        const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
-        if (!target.face) {
-            return kernel::Result<Plane3>::Failure(target.error);
-        }
-        plane = PlaneOfFace(target.face->info);
-    }
-    plane.origin = plane.origin + plane.normal * Get(f, param::kOffset, 0.0);
-    return kernel::Result<Plane3>::Success(plane);
-}
-
-kernel::Result<Axis3> WorkAxisOf(const FeatureNode& f, const FeatureContext& context) {
-    using Out = kernel::Result<Axis3>;
-    if (!f.targetFaceId.empty()) {
-        const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, false);
-        if (!target.face) {
-            return Out::Failure(target.error);
-        }
-        const auto cylinder =
-            kernel::DescribeCylinderFace(*target.body.shape, target.face->currentIndex);
-        return cylinder ? Out::Success(cylinder.value.axis)
-                        : Out::Failure("Select a cylindrical face for the work axis");
-    }
-    return Out::Success(
-        {{Get(f, param::kDx, 0.0), Get(f, param::kDy, 0.0), Get(f, param::kDz, 0.0)},
-         AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)))});
-}
-
-const FeatureNode* FindActive(const std::string& id, const FeatureContext& context, FeatureType type) {
-    for (const auto& earlier : context.earlierFeatures) {
-        if (earlier.id == id && earlier.type == type && IsActive(earlier)) {
-            return &earlier;
-        }
-    }
-    return nullptr;
-}
-const FeatureNode* FindReference(
-    const FeatureNode& f, const FeatureContext& context, FeatureType type) {
-    return FindActive(f.referenceFeatureId, context, type);
-}
-
-std::string SketchMissing(const std::string& id) {
-    return id.empty() ? "Select a sketch first" : "Sketch not found: '" + id + "'";
-}
-Vec3 InSpace(const Plane3& plane, const kernel::Vec2& p) {
-    return plane.origin + plane.xDir * p.u + Cross(plane.normal, plane.xDir) * p.v;
-}
+using namespace support;
 
 // --- Part features ---
 
@@ -1548,6 +1368,11 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Coil: return TurnSketch(f, context);
     case FeatureType::Emboss: return Emboss(f, context);
     case FeatureType::Component: return Place(f);
+    case FeatureType::GearPair:
+    case FeatureType::Shaft:
+    case FeatureType::Spring:
+    case FeatureType::Bearing:
+    case FeatureType::BoltedJoint: return EvaluateGenerated(f, context);
     default: return Fail("Not a shape operation");
     }
 }

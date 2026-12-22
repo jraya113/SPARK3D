@@ -108,6 +108,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildSketchTab();
     BuildSheetMetalTab();
     BuildAssembleTab();
+    BuildDesignTab();
     BuildInspectTab();
     BuildManageTab();
     BuildViewTab();

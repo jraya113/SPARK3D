@@ -119,6 +119,11 @@ QString IconOf(const document::FeatureNode& feature) {
         }
         break;
     case FeatureType::ImportedBody: return QStringLiteral("import");
+    case FeatureType::GearPair: return QStringLiteral("gear-pair");
+    case FeatureType::Shaft: return QStringLiteral("shaft");
+    case FeatureType::Spring: return QStringLiteral("spring");
+    case FeatureType::Bearing: return QStringLiteral("bearing");
+    case FeatureType::BoltedJoint: return QStringLiteral("bolted-joint");
     case FeatureType::Component:
         return feature.component && !feature.component->children.empty() ? QStringLiteral("assembly") : QStringLiteral("part");
     }

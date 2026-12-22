@@ -94,6 +94,15 @@ private:
     void WorkAxis();
     /// Where a component lies.
     void Placement();
+    /// Where a generated part stands. `reach` is about half its size. Returns the field of the face.
+    PickField* Stand(double reach);
+    /// Of a round face in the field. 0 when it holds none.
+    [[nodiscard]] double FaceDiameter(const PickField* face) const;
+    void GearPair();
+    void Shaft();
+    void Spring();
+    void Bearing();
+    void BoltedJoint();
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

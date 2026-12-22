@@ -1,8 +1,20 @@
 #include "spark3d/document/feature_params.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace spark3d::document {
+
+namespace {
+
+/// Adds the names that say where a generated part stands.
+std::vector<std::string_view> Placed(std::vector<std::string_view> names) {
+    names.insert(names.end(), {param::kAxis, param::kOffset, param::kOffsetU, param::kOffsetV, param::kTurnDeg,
+                               param::kFlipped});
+    return names;
+}
+
+} // namespace
 
 const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     using Names = std::vector<std::string_view>;
@@ -213,6 +225,43 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kGrounded};
         return kNames;
     }
+    case FeatureType::GearPair: {
+        static const Names kNames = Placed({
+            param::kKind, param::kMake, param::kModule, param::kTeeth, param::kTeeth2, param::kPressureAngleDeg,
+            param::kHelixAngleDeg, param::kWidth, param::kShift, param::kShift2, param::kBacklash,
+            param::kShaftAngleDeg, param::kWormDiameter, param::kLength, param::kRim, param::kBore,
+            param::kHubDiameter, param::kHubLength, param::kKeyway, param::kBore2, param::kHubDiameter2,
+            param::kHubLength2, param::kKeyway2});
+        return kNames;
+    }
+    case FeatureType::Shaft: {
+        static const Names kNames = [] {
+            Names names{param::kCount, param::kChamfer, param::kFillet, param::kBore, param::kKeys};
+            for (const auto& section : {param::kSectionDiameter, param::kSectionEndDiameter, param::kSectionLength,
+                                        param::kSectionKey}) {
+                names.insert(names.end(), section, section + param::kMostSections);
+            }
+            return Placed(std::move(names));
+        }();
+        return kNames;
+    }
+    case FeatureType::Spring: {
+        static const Names kNames = Placed({
+            param::kKind, param::kEnds, param::kMaterial, param::kWire, param::kOuterDiameter, param::kTurns,
+            param::kLength, param::kLegLength, param::kLeftHanded, param::kInnerDiameter, param::kThickness,
+            param::kHeight});
+        return kNames;
+    }
+    case FeatureType::Bearing: {
+        static const Names kNames = Placed({param::kKind, param::kBore});
+        return kNames;
+    }
+    case FeatureType::BoltedJoint: {
+        static const Names kNames{param::kKind, param::kDiameter, param::kEnd, param::kLength, param::kEngagement,
+                                  param::kHeadWasher, param::kNutWasher, param::kGrade, param::kOffsetU,
+                                  param::kOffsetV, param::kFlipped};
+        return kNames;
+    }
     case FeatureType::PatternSketch:
     case FeatureType::BoundaryPatch:
     case FeatureType::TrimSurface:
@@ -271,6 +320,11 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::StitchSurfaces:
     case FeatureType::ThickenFace:
     case FeatureType::SplitBody:
+    case FeatureType::GearPair:
+    case FeatureType::Shaft:
+    case FeatureType::Spring:
+    case FeatureType::Bearing:
+    case FeatureType::BoltedJoint:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:

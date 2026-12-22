@@ -38,6 +38,11 @@ bool FeatureForm::Build() {
     case Type::WorkPlane: WorkPlane(); return true;
     case Type::WorkAxis: WorkAxis(); return true;
     case Type::Component: Placement(); return true;
+    case Type::GearPair: GearPair(); return true;
+    case Type::Shaft: Shaft(); return true;
+    case Type::Spring: Spring(); return true;
+    case Type::Bearing: Bearing(); return true;
+    case Type::BoltedJoint: BoltedJoint(); return true;
     case Type::DeleteFaces:
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;

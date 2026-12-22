@@ -70,6 +70,11 @@ enum class FeatureType {
     Coil,
     Emboss,
     Component, // Another document, placed in this one
+    GearPair,  // Two gears in mesh, or one of them
+    Shaft,
+    Spring,
+    Bearing,
+    BoltedJoint, // Bolts with their holes, nuts and washers
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -84,6 +89,8 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
+enum class GearsMade { Both, First, Second };
+enum class BoltEnd { Nut, ThreadedHole }; // In the last body
 enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other

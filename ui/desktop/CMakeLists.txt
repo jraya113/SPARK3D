@@ -17,6 +17,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_commands.cpp
     src/feature_form.cpp
     src/feature_form.hpp
+    src/feature_form_generated.cpp
     src/feature_form_types.cpp
     src/file_path.hpp
     src/home_page.cpp
@@ -35,6 +36,7 @@ add_library(spark3d_ui_desktop STATIC
     src/rules_window.cpp
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp
+    src/ribbon_design_tab.cpp
     src/ribbon_drawing_tab.cpp
     src/ribbon_inspect_tab.cpp
     src/ribbon_part_tab.cpp
