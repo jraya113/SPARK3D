@@ -65,6 +65,9 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
         return whole.error;
     }
     part.shape = std::move(whole.value);
+    if (const auto bounds = kernel::KernelAdapter::ComputeBoundingBox(part.shape)) {
+        part.bounds = bounds.value;
+    }
     // Bodies that share a face count it once in the joined shape, which shifts all later ones.
     if (kernel::KernelAdapter::EnumerateFaces(part.shape).size() != part.faceIds.size()) {
         part.faceIds.clear();

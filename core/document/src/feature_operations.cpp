@@ -1504,7 +1504,7 @@ Plane3 SketchPlane(const Plane3& plane) {
 }
 
 bool IsShapeOperation(FeatureType type) {
-    return type >= FeatureType::Hole;
+    return type >= FeatureType::Hole && type != FeatureType::Constraint;
 }
 
 Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& context) {

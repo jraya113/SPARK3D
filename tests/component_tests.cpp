@@ -6,12 +6,15 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -278,6 +281,175 @@ TEST_F(ComponentTest, FeaturesOfTheAssemblyChangeOneCopyOnly) {
     ASSERT_TRUE(drilled.ok) << drilled.error;
     EXPECT_NEAR(session.GetBodyVolume(a).value, 6000, 1e-6);
     EXPECT_LT(session.GetBodyVolume(b).value, 5900);
+}
+
+// --- Constraints and joints ---
+
+using spark3d::document::ConstraintKind;
+
+class ConstraintTest : public ComponentTest {
+protected:
+    /// Two plates: the first one grounded at the origin, the second one somewhere above it.
+    void SetUp() override {
+        ComponentTest::SetUp();
+        plate = SavePlate();
+        auto first = Component(plate);
+        first.parameters[param::kGrounded] = 1.0;
+        ASSERT_TRUE(session.AddFeature(first).ok);
+        ASSERT_TRUE(session.AddFeature(Component(plate, {100, 40, 70}, {10, 20, 30})).ok);
+    }
+
+    /// The ID of the flat face of a body that looks this way.
+    std::string Face(const std::string& body, Vec3 normal) const {
+        const auto features = session.ListFeatures();
+        const auto component = std::find_if(features.begin(), features.end(),
+                                            [&](const auto& f) { return f.outputBodyId == body; });
+        for (const auto& face : session.ListFaces(body)) {
+            const auto& x = component->plane.xDir;
+            const auto& z = component->plane.normal;
+            const Vec3 y{z.y * x.z - z.z * x.y, z.z * x.x - z.x * x.z, z.x * x.y - z.y * x.x};
+            const auto& n = face.info.normal;
+            const auto dot = [&](const Vec3& axis) { return axis.x * n.x + axis.y * n.y + axis.z * n.z; };
+            if (dot(x) * normal.x + dot(y) * normal.y + dot(z) * normal.z > 0.99) {
+                return face.id;
+            }
+        }
+        ADD_FAILURE() << "no such face";
+        return {};
+    }
+
+    FeatureNode Constrain(ConstraintKind kind, Vec3 onFirst, Vec3 onSecond) const {
+        FeatureNode f;
+        f.type = FeatureType::Constraint;
+        f.toolBodyId = "body_1";
+        f.toolFaceId = Face("body_1", onFirst);
+        f.targetBodyId = "body_2";
+        f.targetFaceId = Face("body_2", onSecond);
+        f.parameters[param::kKind] = static_cast<double>(kind);
+        return f;
+    }
+
+    std::string Add(const FeatureNode& f) {
+        const auto result = session.AddFeature(f);
+        EXPECT_TRUE(result.ok) << result.error;
+        return session.ListFeatures().back().id;
+    }
+
+    [[nodiscard]] spark3d::kernel::BoundingBox Second() const { return session.ListBodies().at(1).bounds; }
+
+    DocumentSession session;
+    fs::path plate;
+};
+
+TEST_F(ConstraintTest, HoldTogetherAndFollowTheirValues) {
+    const auto stacked = Add(Constrain(ConstraintKind::Mate, {0, 0, 1}, {0, 0, -1}));
+    EXPECT_NEAR(Second().min.z, 10.0, 1e-5);
+    Add(Constrain(ConstraintKind::Flush, {1, 0, 0}, {1, 0, 0}));
+    Add(Constrain(ConstraintKind::Flush, {0, 1, 0}, {0, 1, 0}));
+    EXPECT_NEAR(Second().min.x, 0.0, 1e-5);
+    EXPECT_NEAR(Second().max.y, 20.0, 1e-5);
+    EXPECT_EQ(session.GetAssemblyState().freedom, (std::map<std::string, int>{{"feat_1", 0}, {"feat_2", 0}}));
+
+    ASSERT_TRUE(session.SetParameter(stacked, param::kOffset, 15.0).ok);
+    EXPECT_NEAR(Second().min.z, 25.0, 1e-5);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(Second().min.z, 10.0, 1e-5);
+
+    // What does not fit is refused, and nothing moves.
+    const auto refused = session.AddFeature(Constrain(ConstraintKind::Mate, {0, 0, -1}, {0, 0, 1}));
+    EXPECT_FALSE(refused.ok);
+    EXPECT_NE(refused.error.find("does not fit"), std::string::npos) << refused.error;
+    EXPECT_NEAR(Second().min.z, 10.0, 1e-5);
+}
+
+TEST_F(ConstraintTest, StayAfterSavingAndWhenThePartGrows) {
+    Add(Constrain(ConstraintKind::Mate, {1, 0, 0}, {-1, 0, 0}));
+    Add(Constrain(ConstraintKind::Flush, {0, 0, 1}, {0, 0, 1}));
+    EXPECT_NEAR(Second().min.x, 30.0, 1e-5);
+    Save(session, folder / "assembly.spark3d");
+    DocumentSession opened;
+    Open(opened, folder / "assembly.spark3d");
+    EXPECT_EQ(opened.ListFeatures().at(1).plane.origin.x, session.ListFeatures().at(1).plane.origin.x);
+    EXPECT_EQ(opened.ListFeatures().size(), 4u);
+
+    plate = SavePlate(50.0);
+    ASSERT_TRUE(session.ReloadComponents(library).ok);
+    EXPECT_NEAR(Second().min.x, 50.0, 1e-5); // The face went there, and so did the second plate.
+    DocumentSession openedLater;
+    Open(openedLater, folder / "assembly.spark3d");
+    EXPECT_NEAR(openedLater.ListBodies().at(1).bounds.min.x, 50.0, 1e-5);
+}
+
+TEST_F(ConstraintTest, HoldOnToBodiesOfTheAssembly) {
+    const auto table = AddBox(session, 200, 200, 5, {0, 0, -100});
+    auto stand = Constrain(ConstraintKind::Mate, {0, 0, 1}, {0, 0, -1});
+    stand.toolBodyId = table;
+    for (const auto& face : session.ListFaces(table)) {
+        if (face.info.normal.z > 0.99) {
+            stand.toolFaceId = face.id;
+        }
+    }
+    Add(stand);
+    EXPECT_NEAR(Second().min.z, -95.0, 1e-5);
+    // The table grows, and the plate goes up with it.
+    ASSERT_TRUE(session.SetParameter("feat_3", param::kDz, 25.0).ok);
+    EXPECT_NEAR(Second().min.z, -75.0, 1e-5);
+}
+
+TEST_F(ConstraintTest, JointsAreDraggedDrivenAndLimited) {
+    auto slider = Constrain(ConstraintKind::Slider, {1, 0, 0}, {-1, 0, 0});
+    const auto id = Add(slider);
+    EXPECT_EQ(session.GetAssemblyState().freedom.at("feat_2"), 1);
+    const double before = Second().min.x;
+    const auto undoSteps = session.ContentId();
+
+    const auto grounded = session.DragComponent("body_1", {0, 0, 0});
+    EXPECT_FALSE(grounded.ok);
+    const auto drag = session.DragComponent("body_2", {before, 10, 5});
+    ASSERT_TRUE(drag.ok) << drag.error;
+    const auto places = drag.value->To({before + 25.0, 300, 5});
+    ASSERT_EQ(places.size(), 1u);
+    EXPECT_EQ(session.ContentId(), undoSteps); // Only shown so far
+    ASSERT_TRUE(session.SetComponentPlaces(places).ok);
+    EXPECT_NEAR(Second().min.x, before + 25.0, 1e-2);
+    EXPECT_NEAR(Second().min.y, 0.0, 1e-5);
+    EXPECT_NEAR(session.GetAssemblyState().joints.at(id).slide, Second().min.x - 30.0, 1e-5);
+
+    ASSERT_TRUE(session.SetParameter(id, param::kDriven, 1.0).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kOffset, 12.0).ok);
+    EXPECT_NEAR(Second().min.x, 42.0, 1e-5);
+    slider = *session.GetFeature(id);
+    slider.parameters = {{param::kKind, static_cast<double>(ConstraintKind::Slider)},
+                         {param::kSlideLimited, 1.0}, {param::kSlideMin, 0.0}, {param::kSlideMax, 5.0}};
+    ASSERT_TRUE(session.UpdateFeature(slider).ok);
+    EXPECT_NEAR(Second().min.x, 35.0, 1e-5);
+}
+
+TEST_F(ConstraintTest, PreviewShowsWhereThePartsGo) {
+    const auto mate = Constrain(ConstraintKind::Mate, {0, 0, 1}, {0, 0, -1});
+    const auto preview = session.PreviewFeature(mate);
+    ASSERT_TRUE(preview.ok) << preview.error;
+    ASSERT_EQ(preview.value.bodies.size(), 1u);
+    const auto bounds = spark3d::kernel::KernelAdapter::ComputeBoundingBox(preview.value.bodies[0].shape);
+    EXPECT_NEAR(bounds.value.min.z, 10.0, 1e-5);
+    EXPECT_GT(Second().min.z, 20.0);
+}
+
+TEST_F(ConstraintTest, GoTogetherWithTheirPart) {
+    const auto id = Add(Constrain(ConstraintKind::Mate, {0, 0, 1}, {0, 0, -1}));
+    const auto kept = session.RemoveFeature("feat_2");
+    EXPECT_FALSE(kept.ok);
+    EXPECT_EQ(kept.failedFeatureIds, std::vector<std::string>{id});
+    ASSERT_TRUE(session.SetSuppressed("feat_2", true).ok);
+    EXPECT_TRUE(session.GetFeature(id)->suppressed);
+    ASSERT_TRUE(session.SetSuppressed("feat_2", false).ok);
+    EXPECT_FALSE(session.GetFeature(id)->suppressed);
+
+    FeatureNode move;
+    move.type = FeatureType::MoveBody;
+    move.targetBodyId = "body_2";
+    move.parameters[param::kDx] = 5.0;
+    EXPECT_NE(session.AddFeature(move).error.find("placed part"), std::string::npos);
 }
 
 } // namespace

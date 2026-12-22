@@ -1,6 +1,7 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
     component_tests.cpp
+    constraint_solver_tests.cpp
     document_file_tests.cpp
     feature_history_tests.cpp
     modeling_features_tests.cpp
@@ -13,6 +14,7 @@ target_link_libraries(spark3d_core_tests
     PRIVATE
         spark3d_compile_options
         spark3d::kernel
+        spark3d::assembly
         spark3d::document
         GTest::gtest
         GTest::gtest_main

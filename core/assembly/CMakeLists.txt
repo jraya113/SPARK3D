@@ -1,6 +1,8 @@
 set(SPARK3D_ASM_OCCT_LIBS
     TKernel
     TKMath
+    TKG3d
+    TKGeomBase
     TKBRep
     TKTopAlgo
     TKCAF
@@ -11,6 +13,8 @@ set(SPARK3D_ASM_OCCT_LIBS
 
 add_library(spark3d_assembly STATIC
     src/assembly_engine.cpp
+    src/constraint_solver.cpp
+    src/datum.cpp
 )
 add_library(spark3d::assembly ALIAS spark3d_assembly)
 

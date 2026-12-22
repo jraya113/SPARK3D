@@ -25,6 +25,7 @@ struct ComponentPart {
     std::string name; // The file name without its extension
     kernel::Shape shape; // All bodies, around the origin of the part. Null when the file cannot be used
     std::string error;   // Why `shape` is null
+    kernel::BoundingBox bounds{};
     /// IDs that the faces and edges have in the part, in the order of `shape`. A constraint on such
     /// a face still finds it after the part has changed. Empty when the order is not known.
     std::vector<std::string> faceIds;
