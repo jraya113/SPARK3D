@@ -90,6 +90,7 @@ private:
     QString title_;
     QString error_;
     QString material_;
+    std::string materialData_;
     QVariantList recents_;
     QStringList missing_;
     QStringList waiting_; // Came while busy, for example from another app

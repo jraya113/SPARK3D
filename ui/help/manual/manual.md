@@ -1111,7 +1111,9 @@ The materials are metals, plastics, materials for 3D printing, rubber, composite
 - **Copy** starts with the values of the selected material.
 - **Edit** and **Delete** work for your own materials. The ones that come with SPARK3D stay as they are.
 
-A document keeps the values of your own material, so it opens the same way on another computer.
+**The document keeps the values**
+
+A document keeps all values of its material, not only the name. It opens the same way on another computer, and it keeps the numbers it was designed with when a later version of SPARK3D corrects a value. The list then shows the material twice, and the one of the document says **values of this document**. Use the other one to take the new values.
 
 The values are typical ones for choosing a material and for first calculations. Real strengths depend on the supplier, the heat treatment and the thickness, so check the data sheet of your supplier before you build something that must hold. The source of the values is below the properties.
 
@@ -2540,6 +2542,10 @@ Saves the assembly instructions as a PDF file.
 ## Files {#files}
 
 SPARK3D documents end in `.spark3d`. They keep everything you make in SPARK3D: the feature history, sketches, parameters, material, drawing, annotations, studies, circuit settings and the settings of the picture. Results of simulations are not saved. SPARK3D holds one document at a time.
+
+A document also holds the finished bodies. A large part opens faster that way, because SPARK3D does not have to calculate every step of its history again. Assemblies take the bodies from the files of their parts.
+
+The file is packed to save space. It is an ordinary ZIP file: rename a copy to `.zip` to look inside. The document is readable text, and each body is a BREP file that programs such as FreeCAD open. Files from older versions of SPARK3D open as before, and the next save packs them. Older versions of SPARK3D cannot open a packed file.
 
 #### File menu {#fileButton tablet.file icon=folder}
 

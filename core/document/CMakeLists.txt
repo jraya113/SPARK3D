@@ -30,6 +30,7 @@ add_library(spark3d_document STATIC
     src/route_features.cpp
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp
+    src/stored_bodies.cpp
     src/surface_operations.cpp
     src/sketch_data.cpp
     src/openrocket_import.cpp
@@ -74,6 +75,7 @@ target_link_libraries(spark3d_document
         spark3d::freeform
         spark3d::rocketry
         spark3d::sheetmetal
+        spark3d::package
     PRIVATE
         nlohmann_json::nlohmann_json
         ${SPARK3D_OCAF_LIBS}

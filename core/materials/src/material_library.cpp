@@ -363,4 +363,13 @@ std::vector<Material> ReadCsv(std::string_view text) {
     return out;
 }
 
+std::optional<Material> ReadCsv(std::string_view text, std::string_view name) {
+    for (auto& material : ReadCsv(text)) {
+        if (material.name == name) {
+            return std::move(material);
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace spark3d::materials

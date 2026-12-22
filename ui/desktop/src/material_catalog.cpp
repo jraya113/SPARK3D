@@ -85,11 +85,7 @@ std::optional<materials::Material> MaterialInside(const std::map<std::string, st
     const auto name = properties.find(kMaterialKey);
     const auto values = properties.find(kMaterialDataKey);
     if (name != properties.end() && values != properties.end()) {
-        for (auto& material : materials::ReadCsv(values->second)) {
-            if (material.name == name->second) {
-                return std::move(material);
-            }
-        }
+        return materials::ReadCsv(values->second, name->second);
     }
     return std::nullopt;
 }
