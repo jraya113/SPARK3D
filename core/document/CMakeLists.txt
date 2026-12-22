@@ -67,6 +67,7 @@ target_link_libraries(spark3d_document
         spark3d::kernel
         spark3d::generators
         spark3d::assembly
+        spark3d::freeform
         spark3d::sheetmetal
     PRIVATE
         nlohmann_json::nlohmann_json

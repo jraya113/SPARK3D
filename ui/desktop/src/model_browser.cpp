@@ -97,6 +97,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SplitBody: return QStringLiteral("split-body");
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");
+    case FeatureType::Freeform: return QStringLiteral("form");
     case FeatureType::Coil: return QStringLiteral("coil");
     case FeatureType::Emboss: return QStringLiteral("emboss");
     case FeatureType::WorkPlane: return QStringLiteral("work-plane");

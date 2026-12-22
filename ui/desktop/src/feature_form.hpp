@@ -135,6 +135,10 @@ private:
     void Hold();
     /// How joints are linked, or how a part follows a cam or a slot.
     void Motion();
+    /// The form that a freeform body starts with.
+    void NewForm();
+    /// Pulls a freeform body into shape.
+    void EditForm();
     /// One of the two places that a constraint holds on to.
     PickField* Side(const char* name, const QString& label, const QString& request, const std::string& bodyId,
                     const std::string& itemId);
@@ -165,6 +169,8 @@ private:
     int previewMs_ = 0; // How long the last preview took
     bool fresh_ = false; // `problem_` belongs to the current inputs
     QString problem_;
+    std::function<QString()> problemOfInputs_; // Why Read() could not use the inputs, or nothing
+    bool dragging_ = false; // The mouse sets the inputs, so the preview keeps up with it
     bool changed_ = false;
     bool updating_ = false;
 };

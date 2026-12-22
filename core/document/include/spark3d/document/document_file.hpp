@@ -33,6 +33,10 @@ inline constexpr std::string_view kDocumentFileExtension = ".spark3d";
 [[nodiscard]] std::string SerializeSketch(const SketchData& sketch);
 [[nodiscard]] kernel::Result<SketchData> ParseSketch(std::string_view text);
 
+/// The points, faces and creases of a form, as they stand in the document file.
+[[nodiscard]] std::string SerializeCage(const freeform::Cage& cage);
+[[nodiscard]] kernel::Result<freeform::Cage> ParseCage(std::string_view text);
+
 /// Writes to a temporary file first, so that a failure never damages an existing document.
 [[nodiscard]] kernel::Result<bool> SaveDocument(
     const DocumentState& state, const std::filesystem::path& path);

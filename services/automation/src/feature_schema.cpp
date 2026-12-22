@@ -106,8 +106,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SheetMetalPunch, "Punches a hole or a dimple into a flat face of a sheet, at each loose point of a sketch", "body face sketch"},
     TypeText{FeatureType::SheetMetalRoll, "Turns an open sketch of lines and arcs around an axis into a sheet", "sketch"},
     TypeText{FeatureType::SheetMetalLoft, "A folded duct between two closed sketches on parallel planes, given in references", "references"},
+    TypeText{FeatureType::Freeform, "A smooth body that a cage of points pulls into shape", "cage"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalLoft) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Freeform) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -529,6 +530,9 @@ json FeatureToJson(const FeatureNode& f, bool withGeometry) {
     if (withGeometry && f.sketch) {
         j["geometry"] = json::parse(SerializeSketch(*f.sketch));
     }
+    if (withGeometry && f.cage) {
+        j["cage"] = json::parse(SerializeCage(*f.cage));
+    }
     if (f.suppressed) {
         j["suppressed"] = true;
     }
@@ -627,6 +631,12 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
                 throw ApiError(sketch.error);
             }
             f.sketch = std::make_shared<const SketchData>(std::move(sketch.value));
+        } else if (key == "cage" && f.type == FeatureType::Freeform) {
+            auto cage = ParseCage(value.dump());
+            if (!cage) {
+                throw ApiError(cage.error);
+            }
+            f.cage = std::make_shared<const freeform::Cage>(std::move(cage.value));
         } else if (IsKnownParameter(f.type, key)) {
             SetParameterIn(f, key, value, session);
         } else {

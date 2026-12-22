@@ -279,6 +279,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.rib", &DesktopWorkspace::OnRib},
         {"model.delete_heal", &DesktopWorkspace::OnDeleteFaceHeal},
         {"model.find_features", &DesktopWorkspace::OnFindFeatures},
+        {"model.edit_form", &DesktopWorkspace::OnEditForm},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
         {"asm.update", &DesktopWorkspace::OnUpdateComponents},

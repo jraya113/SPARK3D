@@ -30,6 +30,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_generated.cpp
     src/feature_form_routes.cpp
     src/feature_form_types.cpp
+    src/form_commands.cpp
     src/flat_pattern_window.cpp
     src/sheet_metal_forms.cpp
     src/file_path.hpp

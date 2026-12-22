@@ -112,6 +112,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::SheetMetalPunch, "SheetMetalPunch"},
     NamedValue{FeatureType::SheetMetalRoll, "SheetMetalRoll"},
     NamedValue{FeatureType::SheetMetalLoft, "SheetMetalLoft"},
+    NamedValue{FeatureType::Freeform, "Freeform"},
 };
 
 constexpr std::array kBooleanOps{
@@ -231,6 +232,27 @@ json ToJson(const SketchData& sketch) {
     return j;
 }
 
+json ToJson(const freeform::Cage& cage) {
+    json points = json::array();
+    for (const auto& p : cage.points) {
+        points.push_back(json::array({Finite(p.x), Finite(p.y), Finite(p.z)}));
+    }
+    return {{"points", points}, {"faces", cage.faces}, {"creases", cage.creases}};
+}
+
+freeform::Cage CageFrom(const json& j) {
+    freeform::Cage cage;
+    for (const auto& p : j.at("points")) {
+        cage.points.push_back({p.at(0).get<double>(), p.at(1).get<double>(), p.at(2).get<double>()});
+    }
+    cage.faces = j.at("faces").get<std::vector<std::vector<int>>>();
+    for (const auto& c : j.value("creases", json::array())) {
+        cage.creases.push_back(freeform::EdgeOf(c.at(0).get<int>(), c.at(1).get<int>()));
+    }
+    std::sort(cage.creases.begin(), cage.creases.end());
+    return cage;
+}
+
 SketchData SketchFrom(const json& j) {
     SketchData sketch;
     sketch.nextId = j.at("nextId").get<int>();
@@ -319,6 +341,9 @@ json ToJson(const FeatureNode& f) {
     if (!f.componentFile.empty()) {
         j["component"] = f.componentFile;
     }
+    if (f.cage) {
+        j["cage"] = ToJson(*f.cage);
+    }
     if (f.sketch) {
         j["sketch"] = ToJson(*f.sketch);
     }
@@ -358,6 +383,9 @@ FeatureNode FeatureFrom(const json& j) {
         f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
     }
     f.componentFile = j.value("component", std::string());
+    if (const auto cage = j.find("cage"); cage != j.end()) {
+        f.cage = std::make_shared<const freeform::Cage>(CageFrom(*cage));
+    }
     if (const auto sketch = j.find("sketch"); sketch != j.end()) {
         f.sketch = std::make_shared<const SketchData>(SketchFrom(*sketch));
     }
@@ -500,6 +528,19 @@ kernel::Result<SketchData> ParseSketch(std::string_view text) {
         return Out::Success(SketchFrom(json::parse(text)));
     } catch (const std::exception& ex) {
         return Out::Failure(std::string("The sketch is damaged: ") + ex.what());
+    }
+}
+
+std::string SerializeCage(const freeform::Cage& cage) {
+    return ToJson(cage).dump();
+}
+
+kernel::Result<freeform::Cage> ParseCage(std::string_view text) {
+    using Out = kernel::Result<freeform::Cage>;
+    try {
+        return Out::Success(CageFrom(json::parse(text)));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("The form is damaged: ") + ex.what());
     }
 }
 

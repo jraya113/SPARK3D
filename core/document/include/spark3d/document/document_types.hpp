@@ -2,6 +2,7 @@
 
 #include "spark3d/assembly/constraint_types.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/freeform/cage.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <map>
@@ -98,6 +99,7 @@ enum class FeatureType {
     SheetMetalPunch,
     SheetMetalRoll,
     SheetMetalLoft,
+    Freeform, // A smooth body, or a sheet, that a cage of points pulls into shape
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -164,6 +166,8 @@ struct FeatureNode {
     std::string error;       // Why the last rebuild had to leave this feature out
     /// OCCT BREP text of an ImportedBody. Shared, so that undo steps do not copy it.
     std::shared_ptr<const std::string> importedBrep;
+    /// The points of a Freeform body, where they are in the model.
+    std::shared_ptr<const freeform::Cage> cage;
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
     /// The file of a Component, absolute and with "/". A saved document holds it relative to its own

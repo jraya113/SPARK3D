@@ -61,6 +61,7 @@ bool FeatureForm::Build() {
     case Type::Pipe: Pipe(); return true;
     case Type::Harness: Harness(); return true;
     case Type::Constraint: assembly::IsMotion(static_cast<document::ConstraintKind>(Whole(param::kKind, 0))) ? Motion() : Hold(); return true;
+    case Type::Freeform: start_.cage ? EditForm() : NewForm(); return true;
     case Type::MoldSplit: MoldSplit(); return true;
     case Type::SheetMetalUnfold: SheetUnfold(); return true;
     case Type::SheetMetalRefold: SheetRefold(); return true;

@@ -175,6 +175,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Sketch: return "sketch";
     case FeatureType::ImportedBody: return "import";
     case FeatureType::Component: return "part";
+    case FeatureType::Freeform: return "form";
     case FeatureType::Fastener: return "fastener";
     case FeatureType::GearPair: return "gear-pair";
     case FeatureType::Shaft: return "shaft";
