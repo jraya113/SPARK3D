@@ -7,6 +7,7 @@ if(ANDROID)
     set(SPARK3D_ENABLE_LOCAL_SOLVERS OFF CACHE BOOL "" FORCE)
 endif()
 
+add_subdirectory(process)
 add_subdirectory(kernel)
 add_subdirectory(document)
 add_subdirectory(assembly)

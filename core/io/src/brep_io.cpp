@@ -1,6 +1,7 @@
 #include "spark3d/io/io_pipeline.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/process/process_runner.hpp"
 
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
@@ -57,6 +58,29 @@ kernel::Shape FromOcct(const TopoDS_Shape& shape) {
     auto res = kernel::KernelAdapter::DeserializeBrep(oss.str());
     return res ? res.value : kernel::Shape{};
 }
+
+/// Owns a temporary XCAF document. The application keeps every document it creates alive
+/// until it is closed, so each import and export must close its own.
+class ScopedXcafDocument {
+public:
+    ScopedXcafDocument() {
+        XCAFApp_Application::GetApplication()->NewDocument("MDTV-XCAF", doc_);
+    }
+    ~ScopedXcafDocument() {
+        try {
+            XCAFApp_Application::GetApplication()->Close(doc_);
+        } catch (const Standard_Failure&) {
+            // Nothing useful can be done here, and a destructor must not throw.
+        }
+    }
+    ScopedXcafDocument(const ScopedXcafDocument&) = delete;
+    ScopedXcafDocument& operator=(const ScopedXcafDocument&) = delete;
+
+    [[nodiscard]] const opencascade::handle<TDocStd_Document>& Get() const noexcept { return doc_; }
+
+private:
+    opencascade::handle<TDocStd_Document> doc_;
+};
 
 const char* SchemaString(StepSchema schema) {
     switch (schema) {
@@ -221,13 +245,14 @@ kernel::Result<bool> IoPipeline::ExportStep(
     const std::filesystem::path& path,
     StepSchema schema) {
     try {
-        std::filesystem::create_directories(path.parent_path());
+        if (!path.parent_path().empty()) {
+            std::filesystem::create_directories(path.parent_path());
+        }
         Interface_Static::SetCVal("write.step.schema", SchemaString(schema));
         Interface_Static::SetIVal("write.step.assembly", 1);
 
-        opencascade::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
-        opencascade::handle<TDocStd_Document> xcafDoc;
-        app->NewDocument("MDTV-XCAF", xcafDoc);
+        const ScopedXcafDocument scopedDoc;
+        const opencascade::handle<TDocStd_Document>& xcafDoc = scopedDoc.Get();
 
         const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
         const auto colorTool = XCAFDoc_DocumentTool::ColorTool(xcafDoc->Main());
@@ -248,7 +273,7 @@ kernel::Result<bool> IoPipeline::ExportStep(
         if (!writer.Transfer(xcafDoc, STEPControl_AsIs)) {
             return kernel::Result<bool>::Failure("ExportStep: XCAF transfer failed");
         }
-        const auto status = writer.Write(path.string().c_str());
+        const auto status = writer.Write(process::PathToUtf8(path).c_str());
         if (status != IFSelect_RetDone) {
             return kernel::Result<bool>::Failure("ExportStep: failed to write STEP file");
         }
@@ -264,9 +289,8 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         return kernel::Result<AssemblyDocument>::Failure("ImportStep: file not found");
     }
     try {
-        opencascade::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
-        opencascade::handle<TDocStd_Document> xcafDoc;
-        app->NewDocument("MDTV-XCAF", xcafDoc);
+        const ScopedXcafDocument scopedDoc;
+        const opencascade::handle<TDocStd_Document>& xcafDoc = scopedDoc.Get();
 
         STEPCAFControl_Reader reader;
         reader.SetColorMode(true);
@@ -276,7 +300,7 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         reader.SetProductMetaMode(true);
         reader.SetGDTMode(true);
 
-        if (reader.ReadFile(path.string().c_str()) != IFSelect_RetDone) {
+        if (reader.ReadFile(process::PathToUtf8(path).c_str()) != IFSelect_RetDone) {
             return kernel::Result<AssemblyDocument>::Failure("ImportStep: failed to read STEP file");
         }
         if (!reader.Transfer(xcafDoc)) {
@@ -290,7 +314,7 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportStep(const std::filesystem::p
         shapeTool->GetFreeShapes(freeShapes);
 
         AssemblyDocument doc;
-        doc.name = path.stem().string();
+        doc.name = process::PathToUtf8(path.stem());
         for (int i = 1; i <= freeShapes.Length(); ++i) {
             doc.roots.push_back(ReadXcafLabel(freeShapes.Value(i), TopLoc_Location(), shapeTool, colorTool));
         }
@@ -308,9 +332,8 @@ kernel::Result<bool> IoPipeline::ExportIges(
         if (!path.parent_path().empty()) {
             std::filesystem::create_directories(path.parent_path());
         }
-        opencascade::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
-        opencascade::handle<TDocStd_Document> xcafDoc;
-        app->NewDocument("MDTV-XCAF", xcafDoc);
+        const ScopedXcafDocument scopedDoc;
+        const opencascade::handle<TDocStd_Document>& xcafDoc = scopedDoc.Get();
 
         const auto shapeTool = XCAFDoc_DocumentTool::ShapeTool(xcafDoc->Main());
         const auto colorTool = XCAFDoc_DocumentTool::ColorTool(xcafDoc->Main());
@@ -325,7 +348,7 @@ kernel::Result<bool> IoPipeline::ExportIges(
         if (!writer.Transfer(xcafDoc)) {
             return kernel::Result<bool>::Failure("ExportIges: XCAF transfer failed");
         }
-        if (!writer.Write(path.string().c_str())) {
+        if (!writer.Write(process::PathToUtf8(path).c_str())) {
             return kernel::Result<bool>::Failure("ExportIges: failed to write IGES file");
         }
         return kernel::Result<bool>::Success(true);
@@ -340,14 +363,13 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportIges(const std::filesystem::p
         return kernel::Result<AssemblyDocument>::Failure("ImportIges: file not found");
     }
     try {
-        opencascade::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
-        opencascade::handle<TDocStd_Document> xcafDoc;
-        app->NewDocument("MDTV-XCAF", xcafDoc);
+        const ScopedXcafDocument scopedDoc;
+        const opencascade::handle<TDocStd_Document>& xcafDoc = scopedDoc.Get();
 
         IGESCAFControl_Reader reader;
         reader.SetColorMode(true);
         reader.SetNameMode(true);
-        if (reader.ReadFile(path.string().c_str()) != IFSelect_RetDone) {
+        if (reader.ReadFile(process::PathToUtf8(path).c_str()) != IFSelect_RetDone) {
             return kernel::Result<AssemblyDocument>::Failure("ImportIges: failed to read IGES file");
         }
         if (!reader.Transfer(xcafDoc)) {
@@ -360,7 +382,7 @@ kernel::Result<AssemblyDocument> IoPipeline::ImportIges(const std::filesystem::p
         shapeTool->GetFreeShapes(freeShapes);
 
         AssemblyDocument doc;
-        doc.name = path.stem().string();
+        doc.name = process::PathToUtf8(path.stem());
         for (int i = 1; i <= freeShapes.Length(); ++i) {
             doc.roots.push_back(ReadXcafLabel(freeShapes.Value(i), TopLoc_Location(), shapeTool, colorTool));
         }
