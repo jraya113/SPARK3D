@@ -27,7 +27,10 @@
 #include <vtkLookupTable.h>
 #include <vtkMapper.h>
 #include <vtkMath.h>
+#include <vtkCellData.h>
+#include <vtkDataArray.h>
 #include <vtkNew.h>
+#include <cstdio>
 #include <vtkPointData.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
@@ -293,6 +296,28 @@ struct ModelScene::Impl {
         entry.edgeActor->GetProperty()->SetLighting(false);
         IVtkTools_ShapeObject::SetShapeSource(entry.dataSource, entry.edgeActor);
 
+        { // TEMPORARY
+            const auto show = [](const char* what, vtkPolyData* d) {
+                std::fprintf(stderr, "SCENE %s points=%lld polys=%lld lines=%lld verts=%lld cellArrays=%d\n", what,
+                             static_cast<long long>(d->GetNumberOfPoints()), static_cast<long long>(d->GetNumberOfPolys()),
+                             static_cast<long long>(d->GetNumberOfLines()), static_cast<long long>(d->GetNumberOfVerts()),
+                             d->GetCellData()->GetNumberOfArrays());
+                for (int i = 0; i < d->GetCellData()->GetNumberOfArrays(); ++i) {
+                    vtkDataArray* array = d->GetCellData()->GetArray(i);
+                    std::fprintf(stderr, "SCENE   %s:", array && array->GetName() ? array->GetName() : "?");
+                    for (vtkIdType k = 0; array && k < std::min<vtkIdType>(array->GetNumberOfTuples(), 60); ++k) {
+                        std::fprintf(stderr, " %g", array->GetTuple1(k));
+                    }
+                    std::fprintf(stderr, "\n");
+                }
+            };
+            std::fprintf(stderr, "SCENE faces=%d edges=%d\n", entry.faceMap.Extent(), entry.edgeMap.Extent());
+            show("source", entry.dataSource->GetOutput());
+            shadedFilter->Update();
+            wireFilter->Update();
+            show("shaded", vtkPolyData::SafeDownCast(shadedFilter->GetOutput()));
+            show("wire", vtkPolyData::SafeDownCast(wireFilter->GetOutput()));
+        }
         ApplyDisplayMode(body.id, entry);
         renderer->AddActor(entry.shadedActor);
         renderer->AddActor(entry.edgeActor);
@@ -984,6 +1009,12 @@ void ModelScene::SetStandardView(StandardView view) {
     cam->SetViewUp(up);
     impl_->renderer->ResetCamera();
     impl_->hasCamera = true;
+    { // TEMPORARY
+        const double* v = impl_->renderer->ComputeVisiblePropBounds();
+        const double* p = cam->GetPosition();
+        std::fprintf(stderr, "SCENE camera bodies=%zu bounds=%g %g %g %g %g %g position=%g %g %g\n",
+                     impl_->bodies.size(), v[0], v[1], v[2], v[3], v[4], v[5], p[0], p[1], p[2]);
+    }
 }
 
 void ModelScene::FitAll() {

@@ -11,6 +11,7 @@
 #include <QCloseEvent>
 #include <QKeySequence>
 #include <QShortcut>
+#include <cstdio>
 #include <QStackedWidget>
 
 namespace spark3d::ui::shell {
@@ -78,7 +79,8 @@ void SparkShellWindow::SeedTestSolid() {
     baseBlock.type = document::FeatureType::Box;
     baseBlock.outputBodyId = "body_1";
     baseBlock.parameters = {{"dx", 100.0}, {"dy", 60.0}, {"dz", 40.0}};
-    session_.AddFeature(baseBlock);
+    const auto seeded = session_.AddFeature(baseBlock); // TEMPORARY, with the next line
+    std::fprintf(stderr, "SCENE seed ok=%d error=%s bodies=%zu\n", seeded.ok, seeded.error.c_str(), session_.ListBodies().size());
     desktop_->MarkSaved(); // Nothing is lost when the user leaves the sample block behind.
 }
 
