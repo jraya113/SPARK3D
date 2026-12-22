@@ -5,10 +5,27 @@ add_library(spark3d_ui_desktop STATIC
     include/spark3d/ui/desktop/spacemouse_controller.hpp
     include/spark3d/ui/desktop/view_cube_widget.hpp
     include/spark3d/ui/desktop/desktop_workspace.hpp
+    src/document_commands.cpp
+    src/file_path.hpp
     src/marking_menu_widget.cpp
+    src/material_catalog.cpp
+    src/material_catalog.hpp
     src/parameter_dialog.cpp
     src/parameter_dialog.hpp
+    src/ribbon_assemble_tab.cpp
+    src/ribbon_builder.cpp
+    src/ribbon_builder.hpp
+    src/ribbon_drawing_tab.cpp
+    src/ribbon_inspect_tab.cpp
+    src/ribbon_part_tab.cpp
+    src/ribbon_presentation_tab.cpp
+    src/ribbon_sheet_metal_tab.cpp
+    src/ribbon_simulate_tab.cpp
+    src/ribbon_sketch_tab.cpp
+    src/ribbon_surfaces_tab.cpp
+    src/ribbon_visualize_tab.cpp
     src/spacemouse_controller.cpp
+    src/spacemouse_input.cpp
     src/view_cube_widget.cpp
     src/desktop_workspace.cpp
 )
@@ -50,6 +67,11 @@ endif()
 if(TARGET spark3d::sheetmetal)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_SHEETMETAL=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::sheetmetal)
+endif()
+
+if(TARGET spark3d::meshing)
+    target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_MESHING=1)
+    target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::meshing)
 endif()
 
 target_compile_features(spark3d_ui_desktop PUBLIC cxx_std_20)

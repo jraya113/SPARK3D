@@ -9,6 +9,10 @@
 #endif
 
 #include <QMainWindow>
+#include <QString>
+
+#include <optional>
+#include <string>
 
 class QComboBox;
 class QDoubleSpinBox;
@@ -23,6 +27,7 @@ namespace spark3d::ui::desktop {
 
 class ViewCubeWidget;
 class MarkingMenuWidget;
+class ParameterDialog;
 
 /// Autodesk Inventor-style Qt 6 desktop workspace:
 /// - Tabbed Ribbon toolbar (3D Model, Sketch, Inspect, Simulate, Presentation)
@@ -47,15 +52,83 @@ signals:
 private:
     void BuildQuickAccessToolbar();
     void BuildRibbon();
+    void BuildPartTab();
+    void BuildSketchTab();
+    void BuildAssembleTab();
+    void BuildSheetMetalTab();
+    void BuildSurfacesTab();
+    void BuildDrawingTab();
+    void BuildVisualizeTab();
+    void BuildInspectTab();
+    void BuildSimulateTab();
+    void BuildPresentationTab();
+    void BuildStatusBarAndDocumentTabs();
     void EnterContextualSketchTab();
     void ExitContextualSketchTab();
     void ExecuteRegistryCommand(const QString& commandId);
     void BuildModelBrowser();
     void BuildPropertyPanel();
     void ApplyInventorStyle();
-    void PopulatePropertiesForSelection(const viewport::SelectionInfo& sel);
+    void OnSelectionChanged(const viewport::SelectionInfo& sel);
     void PositionViewCube();
 
+    // Every modeling command goes through these, so that success is only reported for a change
+    // that the document has committed.
+    /// Adds the feature. Shows `success`, or the reason why the document refused it.
+    bool Commit(const document::FeatureNode& feature, const QString& success);
+    bool Report(const document::CommandResult& result, const QString& success);
+    void Refuse(const QString& reason);
+    /// False, with `request` shown, unless something of this kind is selected.
+    bool RequireSelection(viewport::SelectionKind kind, const QString& request);
+    /// The selected body, or the only one there is. Shows `request` when neither exists.
+    std::optional<std::string> TargetBody(const QString& request);
+    [[nodiscard]] document::FeatureNode NewFeature(document::FeatureType type, const char* name) const;
+    [[nodiscard]] document::FeatureNode OnSelectedFace(document::FeatureType type, const char* name) const;
+    /// A place beside all bodies for a new one that reaches back from there by `reach`.
+    [[nodiscard]] kernel::Vec3 FreeSpot(double reach = 0.0) const;
+
+    struct FacePair {
+        QComboBox* fixed = nullptr;
+        QComboBox* moving = nullptr;
+        void ApplyTo(document::FeatureNode& f) const;
+    };
+    /// Lets the user pick a face on each of two bodies. Empty when there are not enough bodies.
+    std::optional<FacePair> AddFacePair(ParameterDialog& dialog, bool flatOnly);
+    QComboBox* AddAxisChoice(ParameterDialog& dialog, const QString& label) const;
+    /// Appends the work features of this type to a choice, with their feature ID as item data.
+    void AddReferences(QComboBox* choice, document::FeatureType type) const;
+
+    void OnRevolve();
+    void OnSweep();
+    void OnLoft();
+    void OnDraft();
+    void OnThread();
+    void OnRib();
+    void OnWorkPlane();
+    void OnWorkAxis();
+    void OnWorkPoint();
+    void OnRectangularPattern();
+    void OnCircularPattern();
+    void OnMirror();
+    void OnPlaceComponent();
+    void OnPlaceFastener();
+    void OnConstrain();
+    void OnJoint();
+    void OnAnalyzeInterference();
+    void OnShowBom();
+    void OnSheetMetalFace();
+    void OnSheetMetalFlange();
+    void OnSheetMetalHem();
+    void OnShowFlatPattern();
+    void OnExportFlatPattern();
+    void OnBoundaryPatch();
+    void OnLoftSurface();
+    void OnExtendSurface();
+    void OnTrimSurface();
+    void OnStitch();
+    void OnThicken();
+    void OnMesh();
+    void OnExportStl();
     void OnAddBox();
     void OnAddCylinder();
     void OnNewPart();
@@ -98,6 +171,7 @@ protected:
 private:
     document::ICommandSession& session_;
     viewport::ViewportWidget* viewport_ = nullptr;
+    viewport::SelectionInfo selection_;
     QWidget* viewportHost_ = nullptr;
     QVBoxLayout* viewportLayout_ = nullptr;
     ViewCubeWidget* viewCube_ = nullptr;

@@ -21,6 +21,8 @@ public:
         const QString& name, const QString& label, double value, double min, double max);
     QDoubleSpinBox* AddAngle(
         const QString& name, const QString& label, double value, double min, double max);
+    QDoubleSpinBox* AddRatio(
+        const QString& name, const QString& label, double value, double min, double max);
     QSpinBox* AddCount(const QString& name, const QString& label, int value, int min, int max);
     QComboBox* AddChoice(const QString& name, const QString& label, const QStringList& items);
 
