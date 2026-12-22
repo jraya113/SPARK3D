@@ -39,6 +39,10 @@ public:
     /// their actors and material. Emits SelectionChanged when the selected face or edge is gone.
     void SyncDocument(const document::ICommandSession& session);
 
+    /// Draws what a command would do. See ModelScene::ShowPreview.
+    void ShowPreview(const document::FeaturePreview& preview);
+    void ClearPreview();
+
     /// Programmatically picks a B-Rep sub-shape at widget pixel coordinates (x, y).
     /// Used by both mouse/touch click handlers and automated smoke tests.
     SelectionInfo PickAtPixel(int x, int y);

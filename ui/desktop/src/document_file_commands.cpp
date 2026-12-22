@@ -96,6 +96,7 @@ bool DesktopWorkspace::ConfirmDiscard() {
     if (auto* panel = ParameterDialog::Current()) {
         panel->reject();
     }
+    session_.EndFeatureEdit(); // The command that opened the panel only goes on after this.
     if (!IsModified()) {
         return true;
     }

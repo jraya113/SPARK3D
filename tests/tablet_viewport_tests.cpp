@@ -99,12 +99,22 @@ protected:
         return screen;
     }
 
+    /// Touches the test's own window, as a real touch screen driver does. Given the child widget
+    /// instead, Qt looks for the window at that place on the screen, so the touches are lost
+    /// while another program's window is in front.
+    QTest::QTouchEventSequence Touch() {
+        return QTest::touchEvent(workspace_->windowHandle(), TouchScreen(), false);
+    }
+
+    QPoint InWindow(QPointF pos) const {
+        return workspace_->findChild<QQuickWidget*>()->mapTo(workspace_.get(), pos).toPoint();
+    }
+
     // Press and release follow each other without a redraw in between: on a busy machine that
     // could take long enough to count as a long press instead of a tap.
     void Tap(const QPoint& pos) {
-        auto* target = workspace_->findChild<QQuickWidget*>();
-        QTest::touchEvent(target, TouchScreen()).press(0, pos, target).commit(false);
-        QTest::touchEvent(target, TouchScreen()).release(0, pos, target).commit(false);
+        Touch().press(0, InWindow(pos)).commit(false);
+        Touch().release(0, InWindow(pos)).commit(false);
     }
 
     void Click(QPointF pos) {
@@ -117,24 +127,27 @@ protected:
         auto* target = workspace_->findChild<QQuickWidget*>();
         constexpr int kSteps = 10;
         for (int step = 0; step <= kSteps + 1; ++step) {
-            auto touch = QTest::touchEvent(target, TouchScreen());
+            auto touch = Touch();
             for (std::size_t i = 0; i < fingers.size(); ++i) {
                 const auto& [from, to] = fingers[i];
-                const QPoint pos = (from + (to - from) * std::min(step, kSteps) / kSteps).toPoint();
+                const QPoint pos = InWindow(from + (to - from) * std::min(step, kSteps) / kSteps);
                 const int id = static_cast<int>(i);
                 if (step == 0) {
-                    touch.press(id, pos, target);
+                    touch.press(id, pos);
                 } else if (step > kSteps) {
-                    touch.release(id, pos, target);
+                    touch.release(id, pos);
                 } else {
-                    touch.move(id, pos, target);
+                    touch.move(id, pos);
                 }
             }
-            touch.commit();
-            // Qt merges the moves that arrive between two frames, which would shorten the swipe.
+            touch.commit(false);
+            // Qt merges the moves between two frames into one. A machine too slow to draw in
+            // between would turn the whole gesture into a single jump, so draw after each step.
             target->grabFramebuffer();
-            QApplication::processEvents();
         }
+        // Draw once more so the last step reaches the camera, then deliver its report.
+        target->grabFramebuffer();
+        QApplication::processEvents();
     }
 
     double CameraDistance() const {

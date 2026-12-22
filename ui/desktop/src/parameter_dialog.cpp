@@ -2,6 +2,7 @@
 
 #include "theme.hpp"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QEventLoop>
@@ -9,6 +10,8 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QMainWindow>
 #include <QMouseEvent>
 #include <QPointer>
@@ -28,6 +31,7 @@ namespace {
 
 constexpr int kMargin = 10; // Between the panel and the edge of the view
 constexpr int kWidth = 290;
+constexpr int kListRows = 5;
 
 struct PanelState {
     QPointer<ParameterDialog> open;
@@ -41,7 +45,47 @@ PanelState& State() {
     return state;
 }
 
+/// What a field holds, such as "3 edges of body_1".
+QString Describe(const PickField& field) {
+    using viewport::SelectionKind;
+    const auto count = [&](SelectionKind kind) {
+        return static_cast<int>(std::count_if(field.items.begin(), field.items.end(),
+                                              [kind](const auto& item) { return item.kind == kind; }));
+    };
+    const auto tr = [](const char* text, int n) { return ParameterDialog::tr(text, nullptr, n).arg(n); };
+    QStringList parts;
+    if (const int bodies = count(SelectionKind::Body); bodies > 0) {
+        QStringList names;
+        for (const auto& item : field.items) {
+            names << QString::fromStdString(item.bodyId);
+        }
+        return bodies <= 3 ? names.join(QStringLiteral(", ")) : tr("%1 bodies", bodies);
+    }
+    if (const int faces = count(SelectionKind::Face); faces > 0) {
+        parts << (faces == 1 ? ParameterDialog::tr("1 face") : tr("%1 faces", faces));
+    }
+    if (const int edges = count(SelectionKind::Edge); edges > 0) {
+        parts << (edges == 1 ? ParameterDialog::tr("1 edge") : tr("%1 edges", edges));
+    }
+    return ParameterDialog::tr("%1 of %2").arg(parts.join(ParameterDialog::tr(" and ")),
+                                               QString::fromStdString(field.BodyId()));
+}
+
 } // namespace
+
+bool PickField::Takes(viewport::SelectionKind kind) const {
+    return std::find(kinds.begin(), kinds.end(), kind) != kinds.end();
+}
+
+std::vector<std::string> PickField::Ids(viewport::SelectionKind kind) const {
+    std::vector<std::string> ids;
+    for (const auto& item : items) {
+        if (item.kind == kind) {
+            ids.push_back(kind == viewport::SelectionKind::Body ? item.bodyId : item.subId);
+        }
+    }
+    return ids;
+}
 
 ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     : QDialog(State().host ? State().host.data() : parent) {
@@ -81,6 +125,11 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     }
 
     column->addStretch(1);
+    message_ = new QLabel(this);
+    message_->setObjectName(QStringLiteral("panelMessage"));
+    message_->setWordWrap(true);
+    message_->hide();
+    column->addWidget(message_);
     auto* footer = new QHBoxLayout();
     footer->setContentsMargins(8, 8, 8, 8);
     footer->addStretch(1);
@@ -142,36 +191,36 @@ QFormLayout* ParameterDialog::Form() {
     return form;
 }
 
-QDoubleSpinBox* ParameterDialog::AddNumber(
+ValueBox* ParameterDialog::AddNumber(
     const QString& name,
     const QString& label,
     const QString& suffix,
     double value,
     double min,
-    double max) {
-    auto* spin = new QDoubleSpinBox(this);
+    double max,
+    int decimals) {
+    auto* spin = new ValueBox(evaluator_, this);
     spin->setObjectName(name);
-    spin->setDecimals(3);
+    spin->setDecimals(decimals);
     spin->setRange(min, max);
     spin->setValue(value);
     spin->setSuffix(suffix);
-    spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
     connect(spin, &QDoubleSpinBox::valueChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(label, spin);
     return spin;
 }
 
-QDoubleSpinBox* ParameterDialog::AddLength(
+ValueBox* ParameterDialog::AddLength(
     const QString& name, const QString& label, double value, double min, double max) {
     return AddNumber(name, label, QStringLiteral(" mm"), value, min, max);
 }
 
-QDoubleSpinBox* ParameterDialog::AddAngle(
+ValueBox* ParameterDialog::AddAngle(
     const QString& name, const QString& label, double value, double min, double max) {
     return AddNumber(name, label, QStringLiteral(" deg"), value, min, max);
 }
 
-QDoubleSpinBox* ParameterDialog::AddRatio(
+ValueBox* ParameterDialog::AddRatio(
     const QString& name, const QString& label, double value, double min, double max) {
     auto* spin = AddNumber(name, label, {}, value, min, max);
     spin->setSingleStep(0.02);
@@ -187,6 +236,44 @@ QSpinBox* ParameterDialog::AddCount(
     connect(spin, &QSpinBox::valueChanged, this, &ParameterDialog::ValueChanged);
     Form()->addRow(label, spin);
     return spin;
+}
+
+ValueBox* ParameterDialog::AddWholeNumber(
+    const QString& name, const QString& label, int value, int min, int max) {
+    return AddNumber(name, label, {}, value, min, max, 0);
+}
+
+QCheckBox* ParameterDialog::AddCheck(const QString& name, const QString& label, bool on) {
+    auto* check = new QCheckBox(label, this);
+    check->setObjectName(name);
+    check->setChecked(on);
+    connect(check, &QCheckBox::toggled, this, &ParameterDialog::ValueChanged);
+    Form()->addRow(check);
+    return check;
+}
+
+QListWidget* ParameterDialog::AddList(const QString& name, const QString& label, bool ordered) {
+    auto* list = new QListWidget(this);
+    list->setObjectName(name);
+    list->setFixedHeight(kListRows * (list->fontMetrics().height() + 6));
+    if (ordered) {
+        list->setDragDropMode(QAbstractItemView::InternalMove);
+        list->setToolTip(tr("Drag to change the order"));
+        connect(list->model(), &QAbstractItemModel::rowsMoved, this, &ParameterDialog::ValueChanged);
+        connect(list->model(), &QAbstractItemModel::rowsRemoved, this, &ParameterDialog::ValueChanged);
+    }
+    connect(list, &QListWidget::itemChanged, this, &ParameterDialog::ValueChanged);
+    Form()->addRow(new QLabel(label, this));
+    Form()->addRow(list);
+    return list;
+}
+
+QLineEdit* ParameterDialog::AddText(const QString& name, const QString& label, const QString& value) {
+    auto* line = new QLineEdit(value, this);
+    line->setObjectName(name);
+    connect(line, &QLineEdit::textChanged, this, &ParameterDialog::ValueChanged);
+    Form()->addRow(label, line);
+    return line;
 }
 
 QComboBox* ParameterDialog::AddChoice(
@@ -222,22 +309,157 @@ void ParameterDialog::RefreshPicks() {
         pick.value->style()->unpolish(pick.value);
         pick.value->style()->polish(pick.value);
     }
+    UpdateButtons();
+}
+
+void ParameterDialog::UpdateButtons() {
     ok_->setEnabled(IsComplete());
     repeat_->setEnabled(IsComplete());
 }
 
 bool ParameterDialog::IsComplete() const {
-    return std::all_of(picks_.begin(), picks_.end(), [](const auto& pick) { return !pick.current().isEmpty(); });
+    return std::all_of(picks_.begin(), picks_.end(), [](const auto& pick) { return !pick.current().isEmpty(); }) &&
+           std::all_of(fields_.begin(), fields_.end(), [](const auto& field) {
+               return field->optional || !field->shown || !field->items.empty();
+           });
+}
+
+PickField* ParameterDialog::AddPickField(const QString& name, const QString& label, PickField field) {
+    const Section before = std::exchange(section_, Section::Input);
+    fields_.push_back(std::make_unique<PickField>(std::move(field)));
+    auto* added = fields_.back().get();
+    added->button = new QToolButton(this);
+    added->button->setObjectName(name);
+    added->button->setProperty("pickField", true);
+    added->button->setCheckable(true);
+    added->button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    added->button->setFocusPolicy(Qt::NoFocus);
+    connect(added->button, &QToolButton::clicked, this, [this, added]() { Activate(added); });
+    Form()->addRow(label, added->button);
+    section_ = before;
+    ShowField(*added);
+    if (!active_ && added->items.empty()) {
+        Activate(added);
+    }
+    UpdateButtons();
+    return added;
+}
+
+void ParameterDialog::SetItems(PickField* field, std::vector<viewport::SelectionInfo> items) {
+    field->items = std::move(items);
+    ShowField(*field);
+    if (active_ == field && !field->items.empty()) {
+        Activate(nullptr); // The next empty field, or else the first one, takes over.
+    }
+    UpdateButtons();
+}
+
+void ParameterDialog::ShowField(PickField& field) {
+    const bool empty = field.items.empty();
+    field.button->setText(empty ? field.request : Describe(field));
+    field.button->setToolTip(field.request);
+    field.button->setProperty("missing", empty && !field.optional);
+    field.button->style()->unpolish(field.button);
+    field.button->style()->polish(field.button);
+}
+
+void ParameterDialog::Activate(PickField* field) {
+    active_ = field;
+    for (const auto& other : fields_) {
+        other->button->setChecked(other.get() == field);
+    }
+    if (field) {
+        emit FieldActivated();
+    }
+}
+
+void ParameterDialog::TakeSelection(const std::vector<viewport::SelectionInfo>& items) {
+    if (!active_) {
+        return;
+    }
+    std::vector<viewport::SelectionInfo> taken;
+    for (const auto& item : items) {
+        // One feature changes one body.
+        if (active_->Takes(item.kind) && (active_->manyBodies || item.bodyId == items.back().bodyId)) {
+            taken.push_back(item);
+        }
+    }
+    if (!active_->many && taken.size() > 1) {
+        taken = {taken.back()};
+    }
+    if (taken == active_->items) {
+        return;
+    }
+    active_->items = std::move(taken);
+    ShowField(*active_);
+    UpdateButtons();
+    if (!active_->many && !active_->items.empty()) {
+        const auto next = std::find_if(fields_.begin(), fields_.end(), [](const auto& field) {
+            return field->shown && !field->optional && field->items.empty();
+        });
+        if (next != fields_.end()) {
+            Activate(next->get());
+        }
+    }
+    emit ValueChanged();
+}
+
+void ParameterDialog::SetShown(QWidget* input, bool shown) {
+    for (auto* form : forms_) {
+        if (!form || form->indexOf(input) < 0) {
+            continue;
+        }
+        if (form->isRowVisible(input) == shown) {
+            return;
+        }
+        form->setRowVisible(input, shown);
+        if (qobject_cast<QListWidget*>(input)) {
+            int row = 0;
+            form->getWidgetPosition(input, &row, nullptr);
+            form->setRowVisible(row - 1, shown); // Its heading
+        }
+    }
+    for (const auto& field : fields_) {
+        if (field->button == input) {
+            field->shown = shown;
+            if (shown && field->items.empty()) {
+                Activate(field.get());
+            } else if (!shown && active_ == field.get()) {
+                const auto next = std::find_if(fields_.begin(), fields_.end(), [](const auto& f) { return f->shown; });
+                Activate(next == fields_.end() ? nullptr : next->get());
+            }
+        }
+    }
+    UpdateButtons();
+    QTimer::singleShot(0, this, &ParameterDialog::PlaceInHost);
+}
+
+void ParameterDialog::SetMessage(const QString& message) {
+    if (message_->text() == message) {
+        return;
+    }
+    message_->setText(message);
+    message_->setVisible(!message.isEmpty());
+    QTimer::singleShot(0, this, &ParameterDialog::PlaceInHost);
+}
+
+bool ParameterDialog::MayAccept() {
+    if (!IsComplete()) {
+        return false;
+    }
+    const QString problem = check_ ? check_() : QString();
+    SetMessage(problem);
+    return problem.isEmpty();
 }
 
 void ParameterDialog::accept() {
-    if (IsComplete()) {
+    if (MayAccept()) {
         QDialog::accept();
     }
 }
 
 void ParameterDialog::ApplyAndRepeat() {
-    if (IsComplete()) {
+    if (MayAccept()) {
         State().repeat = true;
         QDialog::accept();
     }
@@ -249,6 +471,10 @@ bool ParameterDialog::Run() {
     }
     State().open = this;
     State().repeat = false;
+    if (!active_) {
+        const auto next = std::find_if(fields_.begin(), fields_.end(), [](const auto& field) { return field->shown; });
+        Activate(next == fields_.end() ? nullptr : next->get());
+    }
     parentWidget()->installEventFilter(this);
     show();
     PlaceInHost();

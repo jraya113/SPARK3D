@@ -16,15 +16,12 @@
 #include <QComboBox>
 #include <QCompleter>
 #include <QDialog>
-#include <QDialogButtonBox>
 #include <QFileDialog>
-#include <QHeaderView>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QTabWidget>
-#include <QTableWidget>
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
@@ -241,20 +238,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.sweep", &DesktopWorkspace::OnSweep},
         {"model.loft", &DesktopWorkspace::OnLoft},
         {"model.rib", &DesktopWorkspace::OnRib},
-        {"model.hole", &DesktopWorkspace::OnHoleWizard},
-        {"model.fillet", &DesktopWorkspace::OnFilletSelected},
-        {"model.chamfer", &DesktopWorkspace::OnChamferSelected},
-        {"model.shell", &DesktopWorkspace::OnShellSelected},
-        {"model.draft", &DesktopWorkspace::OnDraft},
-        {"model.thread", &DesktopWorkspace::OnThread},
-        {"model.offset_face", &DesktopWorkspace::OnPushPullSelected},
         {"model.delete_heal", &DesktopWorkspace::OnDeleteFaceHeal},
-        {"model.work_plane", &DesktopWorkspace::OnWorkPlane},
-        {"model.work_axis", &DesktopWorkspace::OnWorkAxis},
-        {"model.work_point", &DesktopWorkspace::OnWorkPoint},
-        {"model.pattern_rect", &DesktopWorkspace::OnRectangularPattern},
-        {"model.pattern_circ", &DesktopWorkspace::OnCircularPattern},
-        {"model.mirror", &DesktopWorkspace::OnMirror},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
         {"asm.joint", &DesktopWorkspace::OnJoint},
@@ -292,14 +276,17 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
             return;
         }
     }
+    if (id.starts_with("model.") || id.starts_with("asm.") || id == "sketch.on_face") {
+        ShowHome(false);
+        lastCommand_ = QString::fromStdString(id);
+    }
+    if (RunFeatureCommand(id)) {
+        return;
+    }
     const auto command = kCommands.find(id);
     if (command == kCommands.end()) {
         Refuse(id.starts_with("sketch.") ? tr("Start a sketch first.") : tr("This command is not available yet."));
         return;
-    }
-    if (id.starts_with("model.") || id.starts_with("asm.") || id == "sketch.on_face") {
-        ShowHome(false);
-        lastCommand_ = QString::fromStdString(id);
     }
     (this->*command->second)();
 }
@@ -375,61 +362,6 @@ void DesktopWorkspace::OnUndo() {
 
 void DesktopWorkspace::OnRedo() {
     Report(session_.Redo(), tr("Redid operation."));
-}
-
-void DesktopWorkspace::OnShowParameterTable() {
-    auto* docSession = dynamic_cast<document::DocumentSession*>(&session_);
-    if (!docSession) {
-        emit StatusMessage(tr("fx Parameter Table unavailable for this session type."));
-        return;
-    }
-    QDialog dlg(this, Qt::Tool | Qt::WindowStaysOnTopHint);
-    dlg.setWindowTitle(tr("Parameters (Always on Top)"));
-    dlg.resize(520, 340);
-    auto* layout = new QVBoxLayout(&dlg);
-    auto* table = new QTableWidget(&dlg);
-    table->setColumnCount(3);
-    table->setHorizontalHeaderLabels({tr("Name"), tr("Expression"), tr("Value")});
-    table->horizontalHeader()->setStretchLastSection(true);
-    const auto params = docSession->ListGlobalParameters();
-    table->setRowCount(static_cast<int>(params.size()) + 1);
-    for (int i = 0; i < static_cast<int>(params.size()); ++i) {
-        table->setItem(i, 0, new QTableWidgetItem(QString::fromStdString(params[i].name)));
-        table->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(params[i].expression)));
-        table->setItem(i, 2, new QTableWidgetItem(QString::number(params[i].value)));
-    }
-    layout->addWidget(table);
-    auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(btns, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(btns, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    layout->addWidget(btns);
-    if (dlg.exec() == QDialog::Accepted) {
-        bool mutated = false;
-        QStringList errors;
-        for (int r = 0; r < table->rowCount(); ++r) {
-            const auto* nItem = table->item(r, 0);
-            const auto* eItem = table->item(r, 1);
-            if (nItem && eItem && !nItem->text().trimmed().isEmpty() && !eItem->text().trimmed().isEmpty()) {
-                const auto res = docSession->SetGlobalParameter(
-                    nItem->text().trimmed().toStdString(),
-                    eItem->text().trimmed().toStdString());
-                if (res.ok) {
-                    mutated = true;
-                } else {
-                    errors << nItem->text().trimmed() + QStringLiteral(": ") + QString::fromStdString(res.error);
-                }
-            }
-        }
-        if (!errors.isEmpty()) {
-            Refuse(tr("Some parameters were not changed. %1").arg(errors.join(QStringLiteral("; "))));
-        } else if (mutated) {
-            ClearError();
-            emit StatusMessage(tr("fx Parameter Table evaluated and propagated."));
-        }
-        if (mutated) {
-            emit DocumentMutated();
-        }
-    }
 }
 
 bool DesktopWorkspace::RequireBodies() {

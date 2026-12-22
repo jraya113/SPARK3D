@@ -5,22 +5,20 @@
 #include "spark3d/ui/desktop/cad_icons.hpp"
 #include "theme.hpp"
 
-#include <QComboBox>
 #include <QDockWidget>
-#include <QDoubleSpinBox>
 #include <QFont>
 #include <QHeaderView>
 #include <QLineEdit>
 #include <QMenu>
-#include <QSpinBox>
+#include <QPainter>
+#include <QPixmap>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <functional>
 #include <map>
-#include <memory>
-#include <numbers>
 #include <string>
 #include <utility>
 #include <vector>
@@ -33,8 +31,25 @@ constexpr int kRoleBodyId = Qt::UserRole;
 constexpr int kRoleFeatureId = Qt::UserRole + 1;
 constexpr int kRoleOriginPlane = Qt::UserRole + 2; // Entry in the list of standard planes, plus 1
 constexpr int kRoleGroup = Qt::UserRole + 3;       // Name of a group that remembers being open
+constexpr int kRoleEndOfPart = Qt::UserRole + 4;
 
 using document::FeatureType;
+
+/// The icon with a warning sign in its corner.
+QIcon WithWarning(const QIcon& icon) {
+    constexpr int kSize = 16;
+    constexpr int kScale = 2;
+    QPixmap picture = icon.pixmap(QSize(kSize, kSize), kScale);
+    QPainter painter(&picture);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(QColor(0x7a, 0x4a, 0x00), 0.8));
+    painter.setBrush(QColor(0xff, 0xc1, 0x07));
+    painter.drawPolygon(QPolygonF{{11.0, 6.5}, {15.5, 15.3}, {6.5, 15.3}});
+    painter.setPen(QPen(QColor(0x2b, 0x2f, 0x36), 1.3));
+    painter.drawLine(QPointF(11.0, 9.6), QPointF(11.0, 12.0));
+    painter.drawPoint(QPointF(11.0, 13.8));
+    return QIcon(picture);
+}
 
 QString IconOf(const document::FeatureNode& feature) {
     switch (feature.type) {
@@ -66,9 +81,9 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Draft: return QStringLiteral("draft");
     case FeatureType::Sweep:
     case FeatureType::SweepSketch: return QStringLiteral("sweep");
-    case FeatureType::PatternRectangular:
-    case FeatureType::PatternSketch:
-    case FeatureType::PatternPath: return QStringLiteral("pattern-rect");
+    case FeatureType::PatternSketch: return QStringLiteral("pattern-sketch");
+    case FeatureType::PatternPath: return QStringLiteral("pattern-path");
+    case FeatureType::PatternRectangular: return QStringLiteral("pattern-rect");
     case FeatureType::PatternCircular: return QStringLiteral("pattern-circ");
     case FeatureType::Mirror: return QStringLiteral("mirror");
     case FeatureType::CombineBodies: return QStringLiteral("union");
@@ -105,80 +120,6 @@ QString IconOf(const document::FeatureNode& feature) {
     return QStringLiteral("part");
 }
 
-/// How to show one numeric parameter of a feature for editing.
-struct ParameterView {
-    enum class Unit { Length, Angle, Radians, Ratio, Count, Choice, Hidden };
-    QString label;
-    Unit unit = Unit::Length;
-    QStringList choices;
-};
-
-ParameterView ViewOf(FeatureType type, const std::string& name) {
-    const auto tr = [](const char* text) { return DesktopWorkspace::tr(text); };
-    using Unit = ParameterView::Unit;
-    namespace param = document::param;
-    if (name == param::kKind) {
-        switch (type) {
-        case FeatureType::Hole:
-            return {tr("Type:"), Unit::Choice,
-                    {tr("Simple"), tr("Counterbore"), tr("Countersink"), tr("Clearance for a metric screw")}};
-        case FeatureType::Fastener:
-            return {tr("Fastener:"), Unit::Choice,
-                    {tr("Hex Bolt"), tr("Socket Head Cap Screw"), tr("Hex Nut"), tr("Flat Washer")}};
-        case FeatureType::Mate: return {tr("Type:"), Unit::Choice, {tr("Mate"), tr("Flush"), tr("Angle")}};
-        case FeatureType::Joint:
-            return {tr("Type:"), Unit::Choice, {tr("Rigid"), tr("Rotational"), tr("Slider"), tr("Cylindrical")}};
-        default: return {{}, Unit::Hidden, {}};
-        }
-    }
-    const std::map<std::string, ParameterView> known{
-        {param::kThroughAll, {tr("Extent:"), Unit::Choice, {tr("To a depth"), tr("Through all")}}},
-        {param::kSide,
-         {tr("Direction:"), Unit::Choice,
-          {tr("Out of the sketch plane"), tr("Into the sketch plane"), tr("Both ways")}}},
-        {param::kStandard, {tr("Standard:"), Unit::Choice, {tr("ISO"), tr("ANSI")}}},
-        {param::kPlane, {tr("Plane:"), Unit::Choice, {tr("YZ Plane"), tr("XZ Plane"), tr("XY Plane")}}},
-        {param::kAxis, {tr("Axis:"), Unit::Choice, {tr("X Axis"), tr("Y Axis"), tr("Z Axis")}}},
-        {param::kAxisLine, {{}, Unit::Hidden, {}}}, // Chosen from the lines of the sketch
-        {param::kAngleRadians, {tr("Angle:"), Unit::Radians, {}}},
-        {param::kAngleDeg, {tr("Angle:"), Unit::Angle, {}}},
-        {param::kHeadAngleDeg, {tr("Head angle:"), Unit::Angle, {}}},
-        {param::kKFactor, {tr("K-Factor:"), Unit::Ratio, {}}},
-        {param::kCount, {tr("Count:"), Unit::Count, {}}},
-        {param::kCountX, {tr("Count X:"), Unit::Count, {}}},
-        {param::kCountY, {tr("Count Y:"), Unit::Count, {}}},
-        {param::kDx, {tr("X:"), Unit::Length, {}}},
-        {param::kDy, {tr("Y:"), Unit::Length, {}}},
-        {param::kDz, {tr("Z:"), Unit::Length, {}}},
-        {param::kWidth, {tr("Width:"), Unit::Length, {}}},
-        {param::kHeight, {tr("Height:"), Unit::Length, {}}},
-        {param::kDistance, {tr("Distance:"), Unit::Length, {}}},
-        {param::kRadius, {tr("Radius:"), Unit::Length, {}}},
-        {param::kRadiusBottom, {tr("Bottom radius:"), Unit::Length, {}}},
-        {param::kRadiusTop, {tr("Top radius:"), Unit::Length, {}}},
-        {param::kMajorRadius, {tr("Major radius:"), Unit::Length, {}}},
-        {param::kMinorRadius, {tr("Minor radius:"), Unit::Length, {}}},
-        {param::kOffset, {tr("Offset:"), Unit::Length, {}}},
-        {param::kThickness, {tr("Thickness:"), Unit::Length, {}}},
-        {param::kDepth, {tr("Depth:"), Unit::Length, {}}},
-        {param::kLength, {tr("Length:"), Unit::Length, {}}},
-        {param::kRise, {tr("Rise:"), Unit::Length, {}}},
-        {param::kPitch, {tr("Pitch:"), Unit::Length, {}}},
-        {param::kDiameter, {tr("Diameter:"), Unit::Length, {}}},
-        {param::kHeadDiameter, {tr("Head diameter:"), Unit::Length, {}}},
-        {param::kHeadDepth, {tr("Head depth:"), Unit::Length, {}}},
-        {param::kOffsetU, {tr("Offset, 1st direction:"), Unit::Length, {}}},
-        {param::kOffsetV, {tr("Offset, 2nd direction:"), Unit::Length, {}}},
-        {param::kSpacingX, {tr("Spacing X:"), Unit::Length, {}}},
-        {param::kSpacingY, {tr("Spacing Y:"), Unit::Length, {}}},
-        {param::kBendRadius, {tr("Bend radius:"), Unit::Length, {}}},
-        {param::kGap, {tr("Gap:"), Unit::Length, {}}},
-    };
-    const auto it = known.find(name);
-    return it == known.end() ? ParameterView{QString::fromStdString(name) + QLatin1Char(':'), Unit::Ratio, {}}
-                             : it->second;
-}
-
 } // namespace
 
 void DesktopWorkspace::BuildModelBrowser() {
@@ -207,6 +148,8 @@ void DesktopWorkspace::BuildModelBrowser() {
     modelBrowser_->setIconSize(QSize(16, 16));
     // As in a file list: F2, or a second click on the selected name, renames.
     modelBrowser_->setEditTriggers(QAbstractItemView::EditKeyPressed | QAbstractItemView::SelectedClicked);
+    modelBrowser_->setDragDropMode(QAbstractItemView::InternalMove);
+    modelBrowser_->viewport()->installEventFilter(this); // Drops change the document, not the tree.
     modelBrowser_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(modelBrowser_, &QTreeWidget::customContextMenuRequested, this, &DesktopWorkspace::ShowBrowserMenu);
     connect(modelBrowser_, &QTreeWidget::itemClicked, this, &DesktopWorkspace::OnBrowserItemClicked);
@@ -276,10 +219,16 @@ void DesktopWorkspace::RefreshFromDocument() {
     const auto add = [](QTreeWidgetItem* parent, const QString& text, const QString& icon) {
         auto* item = new QTreeWidgetItem(parent, {text});
         item->setIcon(0, MakeCadIcon(icon, 16));
+        item->setFlags(item->flags() & ~Qt::ItemIsDragEnabled);
         return item;
     };
 
-    auto* root = new QTreeWidgetItem(modelBrowser_, {documentName_});
+    // Only features and the End of Part marker can be dragged.
+    const auto dragging = [](QTreeWidgetItem* item, bool on) {
+        item->setFlags(on ? item->flags() | Qt::ItemIsDragEnabled : item->flags() & ~Qt::ItemIsDragEnabled);
+        return item;
+    };
+    auto* root = dragging(new QTreeWidgetItem(modelBrowser_, {documentName_}), false);
     root->setIcon(0, MakeCadIcon(QStringLiteral("part"), 16));
     root->setData(0, kRoleGroup, QStringLiteral("root"));
 
@@ -308,16 +257,34 @@ void DesktopWorkspace::RefreshFromDocument() {
     // A sketch moves below the first feature made from it.
     std::map<std::string, std::string> consumedBy;
     for (const auto& f : features) {
-        if (f.type == FeatureType::ExtrudeSketch || f.type == FeatureType::RevolveSketch) {
-            consumedBy.emplace(f.referenceFeatureId, f.id);
+        if (f.type == FeatureType::Sketch) {
+            continue;
+        }
+        std::vector<std::string> used = f.referenceFeatureIds;
+        used.push_back(f.referenceFeatureId);
+        for (const auto& id : used) {
+            const auto sketch = std::find_if(features.begin(), features.end(), [&](const auto& s) { return s.id == id; });
+            if (sketch != features.end() && sketch->type == FeatureType::Sketch) {
+                consumedBy.emplace(id, f.id);
+            }
         }
     }
     const auto addFeature = [&](QTreeWidgetItem* parent, const document::FeatureNode& f) {
         auto* item = add(parent, QString::fromStdString(f.name.empty() ? f.id : f.name), IconOf(f));
         item->setData(0, kRoleFeatureId, QString::fromStdString(f.id));
-        item->setFlags(item->flags() | Qt::ItemIsEditable);
-        item->setToolTip(0, f.suppressed ? tr("Suppressed. Right-click to bring it back.") : tr("Double-click to edit"));
+        dragging(item, true)->setFlags(item->flags() | Qt::ItemIsEditable);
+        item->setToolTip(0, tr("Double-click to edit, drag to move in the history"));
+        if (!f.error.empty()) {
+            item->setIcon(0, WithWarning(item->icon(0)));
+            item->setForeground(0, CurrentTheme().error);
+            item->setToolTip(0, tr("This feature no longer works: %1").arg(QString::fromStdString(f.error)));
+        }
+        if (f.rolledBack) {
+            item->setForeground(0, CurrentTheme().faintText);
+            item->setToolTip(0, tr("Not active, because it lies after the end of the part"));
+        }
         if (f.suppressed) {
+            item->setToolTip(0, tr("Suppressed. Right-click to bring it back."));
             QFont font = modelBrowser_->font();
             font.setStrikeOut(true);
             item->setFont(0, font);
@@ -325,7 +292,18 @@ void DesktopWorkspace::RefreshFromDocument() {
         }
         return item;
     };
+    bool markerShown = false;
+    const auto addMarker = [&]() {
+        auto* marker = dragging(add(root, tr("End of Part"), QStringLiteral("end-of-part")), true);
+        marker->setData(0, kRoleEndOfPart, true);
+        marker->setForeground(0, CurrentTheme().error);
+        marker->setToolTip(0, tr("Drag it up to roll the model back"));
+        markerShown = true;
+    };
     for (const auto& f : features) {
+        if (f.rolledBack && !markerShown) {
+            addMarker();
+        }
         if (consumedBy.contains(f.id)) {
             continue;
         }
@@ -336,7 +314,9 @@ void DesktopWorkspace::RefreshFromDocument() {
             }
         }
     }
-    add(root, tr("End of Part"), QStringLiteral("end-of-part"))->setForeground(0, CurrentTheme().error);
+    if (!markerShown) {
+        addMarker();
+    }
 
     for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
         if (const QString group = (*it)->data(0, kRoleGroup).toString(); !group.isEmpty()) {
@@ -370,8 +350,7 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     QMenu menu(modelBrowser_);
     if (const auto f = session_.GetFeature(feature.toStdString())) {
         const bool isSketch = f->type == FeatureType::Sketch;
-        menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); })
-            ->setEnabled(isSketch || !f->parameters.empty());
+        menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
         menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
         menu.addSeparator();
         auto* suppress = menu.addAction(tr("Suppress Feature"), this,
@@ -380,6 +359,14 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
         suppress->setChecked(f->suppressed);
         menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this,
                        run([this, feature]() { DeleteFeature(feature); }));
+        menu.addSeparator();
+        const auto features = session_.ListFeatures();
+        const auto here = std::find_if(features.begin(), features.end(), [&](const auto& other) { return other.id == f->id; });
+        const QString next = here + 1 == features.end() ? QString() : QString::fromStdString((here + 1)->id);
+        menu.addAction(tr("Move End of Part Here"), this, run([this, next]() { MoveInHistory({}, next); }));
+        menu.addSeparator();
+    } else if (item && item->data(0, kRoleEndOfPart).toBool()) {
+        menu.addAction(tr("Move to the End"), this, run([this]() { MoveInHistory({}, {}); }));
         menu.addSeparator();
     } else if (plane > 0) {
         menu.addAction(tr("New Sketch"), this, run([this, plane]() { StartSketch(plane - 1); }));
@@ -390,85 +377,43 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     menu.exec(modelBrowser_->viewport()->mapToGlobal(at));
 }
 
-void DesktopWorkspace::ToggleSuppressed(const QString& featureId) {
-    if (auto f = session_.GetFeature(featureId.toStdString())) {
-        f->suppressed = !f->suppressed;
-        Report(session_.UpdateFeature(*f), f->suppressed ? tr("Suppressed %1.").arg(QString::fromStdString(f->name))
-                                                         : tr("Brought back %1.").arg(QString::fromStdString(f->name)));
+void DesktopWorkspace::DropInBrowser(const QPoint& at) {
+    const auto* dragged = modelBrowser_->currentItem();
+    auto* target = modelBrowser_->itemAt(at);
+    if (!dragged || dragged == target) {
+        return;
     }
-}
-
-void DesktopWorkspace::DeleteFeature(const QString& featureId) {
-    const auto f = session_.GetFeature(featureId.toStdString());
-    if (f && Report(session_.RemoveFeature(f->id), {})) {
-        emit StatusMessage(tr("Deleted %1. Undo brings it back.").arg(QString::fromStdString(f->name)));
+    const QString feature = dragged->data(0, kRoleFeatureId).toString();
+    if (feature.isEmpty() && !dragged->data(0, kRoleEndOfPart).toBool()) {
+        return;
     }
+    QString before; // The end of the history
+    if (target) {
+        if (!target->data(0, kRoleFeatureId).isValid() && !target->data(0, kRoleEndOfPart).toBool()) {
+            return; // Not a place in the history
+        }
+        // The lower half of a row means after it.
+        if (at.y() > modelBrowser_->visualItemRect(target).center().y()) {
+            target = target->parent() ? target->parent()->child(target->parent()->indexOfChild(target) + 1) : nullptr;
+        }
+        if (target && target->data(0, kRoleEndOfPart).toBool()) {
+            const auto* root = target->parent();
+            target = root->child(root->indexOfChild(target) + 1);
+        }
+        before = target ? target->data(0, kRoleFeatureId).toString() : QString();
+    }
+    if (before == feature && !feature.isEmpty()) {
+        return;
+    }
+    // The tree must not be rebuilt while it handles the drop.
+    QMetaObject::invokeMethod(this, [this, feature, before]() {
+        ParameterDialog::RunCommand(this, [this, feature, before]() { MoveInHistory(feature, before); });
+    }, Qt::QueuedConnection);
 }
 
 QString DesktopWorkspace::FocusedFeature() const {
     const auto* item = modelBrowser_->hasFocus() ? modelBrowser_->currentItem() : nullptr;
     return item ? item->data(0, kRoleFeatureId).toString() : QString();
-}
-
-void DesktopWorkspace::EditFeature(const QString& featureId) {
-    ParameterDialog::RunCommand(this, [this, featureId]() {
-        const auto feature = session_.GetFeature(featureId.toStdString());
-        if (!feature || inSketch_) {
-            return;
-        }
-        if (feature->type == FeatureType::Sketch) {
-            EditSketch(feature->id);
-            return;
-        }
-        ParameterDialog dlg(QString::fromStdString(feature->name), this);
-        constexpr double kReach = 100000.0;
-        using Unit = ParameterView::Unit;
-        std::vector<std::function<void(document::FeatureNode&)>> apply;
-        for (const auto nameView : document::AllowedParameters(feature->type)) {
-            const std::string name(nameView);
-            const auto it = feature->parameters.find(name);
-            const ParameterView view = ViewOf(feature->type, name);
-            if (it == feature->parameters.end() || view.unit == Unit::Hidden) {
-                continue;
-            }
-            const double old = it->second;
-            const QString object = QString::fromStdString(name);
-            if (view.unit == Unit::Choice) {
-                auto* choice = dlg.AddChoice(object, view.label, view.choices);
-                choice->setCurrentIndex(static_cast<int>(old));
-                apply.emplace_back([name, choice](auto& f) { f.parameters[name] = choice->currentIndex(); });
-            } else if (view.unit == Unit::Count) {
-                const auto* count = dlg.AddCount(object, view.label, static_cast<int>(old), 1, 1000);
-                apply.emplace_back([name, count](auto& f) { f.parameters[name] = count->value(); });
-            } else {
-                const double factor = view.unit == Unit::Radians ? 180.0 / std::numbers::pi : 1.0;
-                const auto* number = view.unit == Unit::Length  ? dlg.AddLength(object, view.label, old, -kReach, kReach)
-                                     : view.unit == Unit::Ratio ? dlg.AddRatio(object, view.label, old, -kReach, kReach)
-                                                                : dlg.AddAngle(object, view.label, old * factor, -360.0, 360.0);
-                // A field that was not touched must not round the exact value.
-                const double shown = number->value();
-                apply.emplace_back([name, number, shown, factor](auto& f) {
-                    if (number->value() != shown) {
-                        f.parameters[name] = number->value() / factor;
-                    }
-                });
-            }
-        }
-        if (apply.empty()) {
-            Refuse(tr("%1 has no values to edit.").arg(QString::fromStdString(feature->name)));
-            return;
-        }
-        if (!dlg.Run()) {
-            return;
-        }
-        auto edited = *feature;
-        for (const auto& set : apply) {
-            set(edited);
-        }
-        if (edited.parameters != feature->parameters) {
-            Report(session_.UpdateFeature(edited), tr("Changed %1.").arg(QString::fromStdString(feature->name)));
-        }
-    });
 }
 
 } // namespace spark3d::ui::desktop
