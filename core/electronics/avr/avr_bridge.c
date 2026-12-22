@@ -5,6 +5,7 @@
 #include "avr_timer.h"
 #include "avr_uart.h"
 #include "sim_avr.h"
+#include "sim_core_decl.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -117,9 +118,23 @@ static void forget_inputs(spark3d_avr* self) {
     }
 }
 
+// In place of avr_make_mcu_by_name(). That one reads past the names of a chip that has four of them,
+// into whatever the linker put next, and so can return the ATmega324 for "atmega328p".
+static avr_t* make_chip(const char* name) {
+    for (int i = 0; avr_kind[i]; ++i) {
+        const size_t count = sizeof(avr_kind[i]->names) / sizeof(avr_kind[i]->names[0]);
+        for (size_t j = 0; j < count && avr_kind[i]->names[j]; ++j) {
+            if (strcmp(avr_kind[i]->names[j], name) == 0) {
+                return avr_kind[i]->make();
+            }
+        }
+    }
+    return NULL;
+}
+
 spark3d_avr* spark3d_avr_create(const char* chip, double hertz, const unsigned char* program, size_t size) {
     avr_global_logger_set(quiet);
-    avr_t* avr = avr_make_mcu_by_name(chip);
+    avr_t* avr = make_chip(chip);
     if (!avr) {
         return NULL;
     }
