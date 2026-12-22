@@ -1,5 +1,6 @@
 #include "spark3d/electronics/circuit.hpp"
 
+#include "esp32_chips.hpp"
 #include "pico_chip.hpp"
 #include "renode_chips.hpp"
 #include "temporary_folder.hpp"
@@ -40,7 +41,7 @@ nlohmann::json ToJson(const Controller& c) {
         pins.push_back({{"port", std::string(1, p.port)}, {"bit", p.bit}, {"channel", p.channel}, {"node", p.node}, {"high", p.high}, {"low", p.low}});
     }
     return {{"reference", c.reference}, {"chip", c.chip}, {"hertz", c.hertz}, {"program", c.program}, {"supply", c.supply},
-            {"ground", c.ground}, {"analogReference", c.analogReference}, {"pins", pins}};
+            {"ground", c.ground}, {"analogReference", c.analogReference}, {"enable", c.enable}, {"pins", pins}};
 }
 
 bool WriteText(const fs::path& file, std::string_view text) {
@@ -112,6 +113,33 @@ kernel::Result<nlohmann::json> PreparePico(const Controller& c, const fs::path& 
         return Res::Failure("The program of " + c.reference + " could not be written to the temporary folder");
     }
     return Res::Success({{"program", process::PathToUtf8(node)}, {"script", process::PathToUtf8(script)}, {"library", process::PathToUtf8(library)},
+                         {"image", process::PathToUtf8(file)}, {"interval", c.interval}});
+}
+
+/// Writes the content of the flash memory of an ESP32 and says where the parts are that simulate it.
+kernel::Result<nlohmann::json> PrepareEsp32(const Controller& c, const Esp32Chip& chip, const fs::path& parts, const fs::path& folder) {
+    using Res = kernel::Result<nlohmann::json>;
+    const auto image = ReadProgramImage(c.hex);
+    const auto flash = image ? Esp32Flash(chip, image.value) : kernel::Result<std::vector<unsigned char>>::Failure(image.error);
+    if (!flash) {
+        return Res::Failure(c.reference + ": " + flash.error);
+    }
+    std::error_code ec;
+#ifdef _WIN32
+    const fs::path library = parts / "spark3d-esp32.dll";
+#else
+    const fs::path library = parts / "spark3d-esp32.so";
+#endif
+    const fs::path rom = parts / chip.rom;
+    if (!fs::is_regular_file(library, ec) || !fs::is_regular_file(rom, ec)) {
+        return Res::Failure("The part that runs programs of the ESP32 is missing. Install SPARK3D again");
+    }
+    fs::create_directory(folder, ec);
+    const fs::path file = folder / "flash.bin";
+    if (ec || !WriteText(file, {reinterpret_cast<const char*>(flash.value.data()), flash.value.size()})) {
+        return Res::Failure("The program of " + c.reference + " could not be written to the temporary folder");
+    }
+    return Res::Success({{"number", chip.number}, {"bootPin", chip.bootPin}, {"library", process::PathToUtf8(library)}, {"rom", process::PathToUtf8(rom)},
                          {"image", process::PathToUtf8(file)}, {"interval", c.interval}});
 }
 
@@ -423,6 +451,14 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
                 continue;
             }
             const auto own = folder.Path() / ("chip" + std::to_string(content["controllers"].size()));
+            if (const auto* chip = Esp32ChipNamed(controller.chip)) {
+                const auto files = PrepareEsp32(controller, *chip, executable.parent_path() / "esp32", own);
+                if (!files) {
+                    return Res::Failure(files.error);
+                }
+                j["esp32"] = files.value;
+                continue;
+            }
             if (SimulatorOf(controller.chip) == ChipSimulator::Node) {
                 const auto node = FindNode(places.node);
                 if (node.empty()) {

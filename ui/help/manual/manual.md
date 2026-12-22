@@ -2098,11 +2098,12 @@ Text and OLED displays need a microcontroller with a program. I2C works on the I
 | AVR, such as an ATmega328P or ATtiny85, and the Arduino Uno, Nano, Mini and Mega | Pins, PWM, analog inputs, serial port, displays | Nothing else |
 | STM32 F0, F1, F4, F7 and G0, and boards such as the Blue Pill and Black Pill | Pins, PWM, analog inputs, serial ports | Renode |
 | nRF52840 and FE310 | Pins and serial ports | Renode |
+| ESP32, ESP32-S3, ESP32-C3 and ESP32-C6, and boards with them such as the ESP32 DevKit | Pins, PWM, analog inputs, the two analog outputs of the first ESP32, serial port and USB serial | Nothing else |
 | Raspberry Pi Pico and Pico W, and other boards with an RP2040 | Pins, PWM, PIO, analog inputs, serial ports and USB serial, the LED on the Pico | Node.js |
 
-Chips with Wi-Fi such as the ESP32, and the Raspberry Pi Pico 2, can't run a program.
+The Raspberry Pi Pico 2 and the ESP32-S2, C2, H2 and P4 can't run a program.
 
-1. Make the compiled program, a `.hex`, `.elf` or `.uf2` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name. STM32CubeIDE and PlatformIO put an `.elf` file into the folder of the build. For a Pico, take the `.uf2` file that you would copy to it.
+1. Make the compiled program, a `.hex`, `.elf`, `.uf2` or `.bin` file. In the Arduino IDE, use **Sketch > Export Compiled Binary**, and take the file without `with_bootloader` in its name. STM32CubeIDE and PlatformIO put an `.elf` file into the folder of the build. For a Pico, take the `.uf2` file that you would copy to it. For an ESP32, see below.
 2. Click **Choose…** beside the chip and choose the file.
 3. Check the clock of the chip. SPARK3D takes it from the crystal on the board, and otherwise suggests 8 MHz.
 4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
@@ -2124,6 +2125,14 @@ These simulations are much faster than those with Renode, and the pins are excha
 - The LED, Wi-Fi and Bluetooth of a Pico W hang on another chip, which is not simulated.
 - Text that the program sends over USB in its first hundredths of a second is lost, as with a real one, because the computer has not opened the connection yet. A serial port on pins shows it.
 - MicroPython and CircuitPython programs can't be loaded, only compiled ones.
+
+**For an ESP32**, take the `.bin` file whose name ends in `.merged.bin`, which the Arduino IDE makes with **Sketch > Export Compiled Binary**. The `.bin` file of the program itself, such as `firmware.bin` of PlatformIO, works too while the files of the bootloader and the partitions stay where the build put them. These simulations are about as fast as those of a Pico. Some things are different from a real ESP32:
+
+- Wi-Fi and Bluetooth are not simulated. A program that waits for a connection keeps waiting.
+- The signals of I2C, SPI, addressable LEDs and additional serial ports don't reach the pins, so displays and sensors on them don't work.
+- The S3, C3 and C6 always run at their highest clock. If the program sets a lower one, short waits that count clock cycles end too early.
+- Boards whose pins have other names than `GPIO4`, `IO4` or `D4` of the chip, such as the XIAO and Nano ESP32, are not recognized.
+- If BOOT (GPIO0, or GPIO9 on the C3 and C6) is low at the start, the chip waits for a new program, as a real one does. SPARK3D says so.
 
 **How warm the board gets:** after a simulation, click **Board Heat…** to make a heat study of the board. It has a [Heat Spot](#heatSpotLoadButton) below each component, with the average power that the component turned into heat.
 

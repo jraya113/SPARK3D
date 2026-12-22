@@ -26,8 +26,9 @@ while [[ $# -gt 0 ]]; do
       ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|openfoam|speech|rp2040js|renode]
+Usage: $(basename "$0") [--verify-only] [--install-dir <path>] [--tools all|qt6|calculix|oidn|openfoam|speech|rp2040js|esp32sim|renode]
 "all" leaves out renode, which only the simulation of ARM and RISC-V chips needs.
+esp32sim includes the start programs of the ESP32 chips. Building with it needs Rust.
 EOF
       exit 0
       ;;
@@ -214,30 +215,38 @@ if has_tool "speech"; then
   fi
 fi
 
-# --- rp2040js (chip of the Raspberry Pi Pico) ---
-if has_tool "rp2040js"; then
-  RP_DIR="${INSTALL_DIR}/$(json_get 'tools.rp2040js.platforms.any.expectedSubdir')"
-  RP_FILE="$(json_get 'tools.rp2040js.platforms.any.verifyFile')"
-  RP_ARCH="$(json_get 'tools.rp2040js.platforms.any.archiveName')"
-  RP_URL="$(json_get 'tools.rp2040js.platforms.any.url')"
-  echo "==> rp2040js $(json_get 'tools.rp2040js.version')"
-  if [[ -f "${RP_DIR}/${RP_FILE}" ]]; then
-    echo "  [OK] Found ${RP_DIR}/${RP_FILE}"
+# --- What simulates the chips of a Raspberry Pi Pico and of ESP32 boards ---
+install_archive() {
+  local name="$1" dir file arch url
+  dir="${INSTALL_DIR}/$(json_get "tools.${name}.platforms.any.expectedSubdir")"
+  file="$(json_get "tools.${name}.platforms.any.verifyFile")"
+  arch="$(json_get "tools.${name}.platforms.any.archiveName")"
+  url="$(json_get "tools.${name}.platforms.any.url")"
+  echo "==> ${name} $(json_get "tools.${name}.version")"
+  if [[ -f "${dir}/${file}" ]]; then
+    echo "  [OK] Found ${dir}/${file}"
   elif [[ "${VERIFY_ONLY}" -eq 1 ]]; then
-    echo "  [MISSING] rp2040js not found in ${RP_DIR}"
+    echo "  [MISSING] ${name} not found in ${dir}"
     FAILURES=$((FAILURES + 1))
   else
-    mkdir -p "${DOWNLOADS_DIR}" "${RP_DIR}"
-    if [[ ! -f "${DOWNLOADS_DIR}/${RP_ARCH}" ]]; then
-      echo "  [DOWNLOAD] ${RP_URL}"
-      curl -fSL --retry 3 -o "${DOWNLOADS_DIR}/${RP_ARCH}" "${RP_URL}"
+    mkdir -p "${DOWNLOADS_DIR}" "${dir}"
+    if [[ ! -f "${DOWNLOADS_DIR}/${arch}" ]]; then
+      echo "  [DOWNLOAD] ${url}"
+      curl -fSL --retry 3 -o "${DOWNLOADS_DIR}/${arch}" "${url}"
     fi
-    verify_checksum "${DOWNLOADS_DIR}/${RP_ARCH}" "$(json_get 'tools.rp2040js.platforms.any.checksum.algorithm')" \
-      "$(json_get 'tools.rp2040js.platforms.any.checksum.value')"
-    tar -xzf "${DOWNLOADS_DIR}/${RP_ARCH}" -C "${RP_DIR}"
-    [[ -f "${RP_DIR}/${RP_FILE}" ]] || { echo "ERROR: rp2040js has no ${RP_FILE}" >&2; exit 1; }
-    echo "  [OK] rp2040js ready in ${RP_DIR}"
+    verify_checksum "${DOWNLOADS_DIR}/${arch}" "$(json_get "tools.${name}.platforms.any.checksum.algorithm")" \
+      "$(json_get "tools.${name}.platforms.any.checksum.value")"
+    tar -xzf "${DOWNLOADS_DIR}/${arch}" -C "${dir}"
+    [[ -f "${dir}/${file}" ]] || { echo "ERROR: ${name} has no ${file}" >&2; exit 1; }
+    echo "  [OK] ${name} ready in ${dir}"
   fi
+}
+if has_tool "rp2040js"; then
+  install_archive "rp2040js"
+fi
+if has_tool "esp32sim"; then
+  install_archive "esp32sim"
+  install_archive "esp-rom-elfs"
 fi
 
 # --- Renode ---

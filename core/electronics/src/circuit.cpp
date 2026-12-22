@@ -314,7 +314,7 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
     // number of steps and the memory for them stay limited.
     double step = out.controllers.empty() ? setup.seconds / 1000.0 : std::max(1e-6, setup.seconds / 200000.0);
     if (std::ranges::any_of(out.controllers, [](const Controller& c) { return !c.hex.empty(); })) {
-        // Each exchange with Renode takes about a millisecond, and one with a Pico much less.
+        // Each exchange with Renode takes about a millisecond, and one with a Pico or an ESP32 much less.
         const bool isRenode = std::ranges::any_of(out.controllers, [](const Controller& c) { return SimulatorOf(c.chip) == ChipSimulator::Renode; });
         step = isRenode ? std::max(5e-6, setup.seconds / 10000.0) : std::max(2e-6, setup.seconds / 50000.0);
         for (auto& controller : out.controllers) {

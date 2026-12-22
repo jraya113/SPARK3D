@@ -6,6 +6,7 @@
 #include "avr_library.hpp"
 #include "chip_controller.hpp"
 #include "display_memory.hpp"
+#include "esp32_controller.hpp"
 #include "pico_controller.hpp"
 #include "renode_controller.hpp"
 
@@ -368,6 +369,10 @@ int Simulate(const std::filesystem::path& job) {
         }
         if (controller.contains("pico")) {
             controllers.push_back(std::make_unique<PicoController>(controller));
+            continue;
+        }
+        if (controller.contains("esp32")) {
+            controllers.push_back(std::make_unique<Esp32Controller>(controller));
             continue;
         }
         if (avrControllers.empty() && !library.Load()) {

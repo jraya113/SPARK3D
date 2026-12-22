@@ -7,7 +7,6 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
-#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFontDatabase>
@@ -235,7 +234,7 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
         choose->setAutoDefault(false);
         programs_->setCellWidget(row, 1, choose);
         connect(choose, &QPushButton::clicked, this, [this, reference = Text(chip.reference)]() {
-            const auto file = QFileDialog::getOpenFileName(this, tr("Choose the Program of %1").arg(reference), QString(), tr("Programs (*.hex *.ihx *.elf *.axf *.out *.uf2)"));
+            const auto file = QFileDialog::getOpenFileName(this, tr("Choose the Program of %1").arg(reference), QString(), tr("Programs (*.hex *.ihx *.elf *.axf *.out *.uf2 *.bin)"));
             if (!file.isEmpty()) {
                 LoadProgram(reference, file);
             }
@@ -246,7 +245,7 @@ void CircuitDialog::AddPrograms(QFormLayout* form, const electronics::CircuitSet
         clock->setStepType(QAbstractSpinBox::AdaptiveDecimalStepType);
         clock->setSuffix(tr(" MHz"));
         clock->setValue(firmware_.back().hertz / 1e6);
-        if (electronics::SimulatorOf(chip.chip) == electronics::ChipSimulator::Node) {
+        if (electronics::SetsOwnClock(chip.chip)) {
             clock->setEnabled(false);
             clock->setToolTip(tr("The program of this chip sets its clock itself."));
         }
@@ -329,21 +328,18 @@ void CircuitDialog::ShowPrograms() {
         auto* choose = qobject_cast<QPushButton*>(programs_->cellWidget(row, 1));
         choose->setText(firmware.hex.empty() ? tr("Choose…") : Text(firmware.name));
         choose->setToolTip((firmware.hex.empty() ? QString() : Text(firmware.name) + QLatin1Char('\n')) +
-                           tr("Choose the compiled program, a .hex, .elf or .uf2 file. The Arduino IDE makes one with Sketch > Export Compiled Binary. "
+                           tr("Choose the compiled program, a .hex, .elf or .uf2 file, or for an ESP32 a .bin file. The Arduino IDE makes one with Sketch > Export Compiled Binary. "
                               "STM32CubeIDE and PlatformIO put one into the folder of the build."));
     }
 }
 
 bool CircuitDialog::LoadProgram(const QString& component, const QString& file) {
     const auto firmware = std::ranges::find(firmware_, component.toStdString(), &electronics::Firmware::reference);
-    QFile in(file);
-    if (firmware == firmware_.end() || !in.open(QIODevice::ReadOnly)) {
-        message_->setText(tr("The file could not be opened."));
+    if (firmware == firmware_.end()) {
         return false;
     }
-    constexpr qint64 kMostBytes = 64 * 1024 * 1024; // An .elf file also holds data for finding errors.
     const auto& chip = chips_[static_cast<std::size_t>(firmware - firmware_.begin())].chip;
-    auto program = electronics::ReadProgramFile(in.read(kMostBytes).toStdString(), chip);
+    auto program = electronics::OpenProgramFile(file.toStdU16String(), chip);
     if (!program) {
         message_->setText(Text(program.error) + QLatin1Char('.'));
         return false;

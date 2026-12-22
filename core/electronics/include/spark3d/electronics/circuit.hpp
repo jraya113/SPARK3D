@@ -72,14 +72,18 @@ struct Programmable {
 /// Checks the content of a program file for a chip and gives it in the Intel HEX format. The file
 /// can be in that format already, or in the ELF or UF2 format that compilers make.
 [[nodiscard]] kernel::Result<std::string> ReadProgramFile(std::string_view content, std::string_view chip);
+/// The same for a file. An ESP32 needs more than its program, and compilers put the rest into files beside it.
+[[nodiscard]] kernel::Result<std::string> OpenProgramFile(const std::filesystem::path& file, std::string_view chip);
 
 /// What runs the program of a chip.
 enum class ChipSimulator {
-    BuiltIn, // Comes with SPARK3D: for AVR chips
+    BuiltIn, // Comes with SPARK3D: for AVR chips and the ESP32
     Renode,  // A separate program: for most ARM and RISC-V chips
     Node,    // Node.js, another one: for the chip of the Raspberry Pi Pico
 };
 [[nodiscard]] ChipSimulator SimulatorOf(std::string_view chip);
+/// Whether the program of a chip sets the clock itself.
+[[nodiscard]] bool SetsOwnClock(std::string_view chip);
 /// The highest clock of a chip.
 [[nodiscard]] double MostHertz(std::string_view chip);
 
@@ -154,6 +158,7 @@ struct Controller {
     std::string supply;    // Nodes
     std::string ground;
     std::string analogReference; // Or nothing
+    std::string enable;          // Low holds the chip at its start. Or nothing
     std::vector<Pin> pins;
 };
 

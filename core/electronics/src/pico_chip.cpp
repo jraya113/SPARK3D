@@ -42,7 +42,7 @@ bool HasWireless(std::string_view value) {
 bool IsPico(std::string_view text) {
     const std::string lower = Lower(text);
     // Boards that count their pins in another way, and the Pico 2
-    static const std::regex other("arduino|xiao|feather|qt ?py|itsybitsy|pro ?micro|rp235|pico[ _-]?2");
+    static const std::regex other("esp32|arduino|xiao|feather|qt ?py|itsybitsy|pro ?micro|rp235|pico[ _-]?2");
     static const std::regex pico("rp2040|(^|[^a-z])pico(w|h|wh)?($|[^a-z0-9])");
     return std::regex_search(lower, pico) && !std::regex_search(lower, other);
 }
