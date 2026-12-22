@@ -52,10 +52,12 @@ TEST(AnimationTest, ShowsACopyAndLeavesTheDocumentAlone) {
 
 TEST(AnimationTest, IsSavedAndFollowsARenamedParameter) {
     auto session = Block();
-    const Animation animation{{{Kind::Parameter, "width", 10.5, 30, 0.25, 2, true}, {Kind::ZoomView, {}, 1, 2, 0, 1, false}}};
+    const Animation animation{{{Kind::Parameter, "width", 10.5, 30, 0.25, 2, true}, {Kind::ZoomView, {}, 1, 2, 0, 1, false},
+                               {Kind::ExplodeView, {}, 0, 100, 0, 1, false}}};
     ASSERT_TRUE(session.SetAnimation(animation).ok);
     EXPECT_FALSE(session.SetAnimation({{{Kind::TurnView, {}, 0, 1, 3, 3, false}}}).ok) << "it ends when it starts";
     EXPECT_FALSE(session.SetAnimation({{{Kind::Parameter, {}, 0, 1, 0, 3, false}}}).ok);
+    EXPECT_FALSE(session.SetAnimation({{{Kind::ExplodeView, {}, -10, 100, 0, 3, false}}}).ok);
     EXPECT_EQ(session.GetAnimation(), animation);
 
     const auto text = SerializeDocument(session.ExportState());

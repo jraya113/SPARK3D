@@ -1418,6 +1418,7 @@ Moves the model over time, and saves that as a video.
 5. Click **OK** to keep the animation in the document. **Cancel** drops the changes.
 
 - **Turn the model** goes around the upright axis. 360° is one full turn, and a negative number turns the other way.
+- **Exploded view** moves the parts apart, from 0 % where they are together to 100 % where [Exploded View](#explodeButton) puts them. From 100 to 0 it shows how they go together.
 - **Zoom** 2 is twice as large as at the beginning.
 - With **Gentle**, a motion starts and stops slowly.
 - The part itself does not change. Parameters and joints get their own values back afterwards.

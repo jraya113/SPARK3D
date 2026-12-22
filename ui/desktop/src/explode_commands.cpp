@@ -49,11 +49,14 @@ void DesktopWorkspace::ShowExploded() {
     if (!viewport_) {
         return;
     }
+    exploded_.on = exploded_.on && session_.ListBodies().size() > 1;
+    viewport_->SetExplodedView(exploded_.on ? ExplodedShifts() : std::vector<viewport::BodyShift>{});
+}
+
+std::vector<viewport::BodyShift> DesktopWorkspace::ExplodedShifts() const {
     const auto bodies = session_.ListBodies();
-    if (!exploded_.on || bodies.size() < 2) {
-        exploded_.on = false;
-        viewport_->SetExplodedView({});
-        return;
+    if (bodies.size() < 2) {
+        return {};
     }
     const auto features = session_.ListFeatures();
     const auto state = session_.GetAssemblyState();
@@ -86,7 +89,7 @@ void DesktopWorkspace::ShowExploded() {
         }
         shifts.push_back({bodies[i].id, {by, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}});
     }
-    viewport_->SetExplodedView(shifts);
+    return shifts;
 }
 
 void DesktopWorkspace::LeaveExplodedView() {

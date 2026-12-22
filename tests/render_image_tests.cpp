@@ -94,6 +94,10 @@ TEST(RenderImageTest, FollowsTheDocumentAndTheOptions) {
     ASSERT_TRUE(both) << both.error;
     const auto background = At(both.value, 0, 0);
     EXPECT_EQ(At(both.value, 100, 75), background);
+    options.exploded = {{"body_2", {{-30.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}}};
+    EXPECT_NE(painter.Draw(session, options).value.rgb, both.value.rgb);
+    options.exploded.clear();
+    EXPECT_EQ(painter.Draw(session, options).value.rgb, both.value.rgb) << "the parts are together again";
     options.hiddenBodies = {"body_2"};
     const auto one = painter.Draw(session, options);
     ASSERT_TRUE(one) << one.error;

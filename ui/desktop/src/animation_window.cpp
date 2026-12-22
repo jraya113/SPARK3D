@@ -71,6 +71,9 @@ void DesktopWorkspace::OnShowAnimation() {
     using Kind = AnimationAction::Kind;
     std::vector<Target> targets{{Kind::TurnView, {}, tr("Turn the model"), 0.0, 360.0, tr("°")},
                                 {Kind::ZoomView, {}, tr("Zoom"), 1.0, 2.0, tr("×")}};
+    if (session_.ListBodies().size() > 1) {
+        targets.push_back({Kind::ExplodeView, {}, tr("Exploded view"), 0.0, 100.0, tr(" %")});
+    }
     for (const auto& p : session_.ListGlobalParameters()) {
         targets.push_back({Kind::Parameter, p.name, tr("Parameter %1").arg(QString::fromStdString(p.name)), p.value,
                            p.value == 0.0 ? 10.0 : p.value * 1.5, {}});
@@ -113,7 +116,8 @@ void DesktopWorkspace::OnShowAnimation() {
     if (viewport_) {
         look.camera = viewport_->CaptureCameraState();
     }
-    AnimationPlayer player(session_, look);
+    look.exploded = ExplodedShifts();
+    AnimationPlayer player(session_, look, exploded_.on ? 100.0 : 0.0);
 
     QDialog dialog(this);
     dialog.setWindowTitle(tr("Animation"));

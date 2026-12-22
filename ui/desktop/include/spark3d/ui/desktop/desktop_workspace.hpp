@@ -305,6 +305,8 @@ private:
     void OnExplodedView();
     /// Draws the parts apart, or together when the exploded view is off.
     void ShowExploded();
+    /// Where the exploded view draws the bodies, also while it is off.
+    [[nodiscard]] std::vector<viewport::BodyShift> ExplodedShifts() const;
     void LeaveExplodedView();
     void DragExploded(const kernel::Vec3& target);
     void OnReturnToAssembly();

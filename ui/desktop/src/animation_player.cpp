@@ -19,8 +19,8 @@ namespace spark3d::ui::desktop {
 
 using document::AnimationAction;
 
-AnimationPlayer::AnimationPlayer(const document::ICommandSession& session, viewport::PictureOptions look)
-    : session_(session), look_(std::move(look)) {}
+AnimationPlayer::AnimationPlayer(const document::ICommandSession& session, viewport::PictureOptions look, double explodedPercent)
+    : session_(session), look_(std::move(look)), explodedPercent_(explodedPercent) {}
 
 void AnimationPlayer::SetAnimation(document::Animation animation) {
     animation_ = std::move(animation);
@@ -50,6 +50,16 @@ QImage AnimationPlayer::At(double seconds, int width, int height) {
     options.camera = viewport::TurnedAndZoomed(look_.camera.value_or(viewport::CameraState{}),
                                                document::ValueAt(animation_, AnimationAction::Kind::TurnView, {}, seconds).value_or(0.0),
                                                document::ValueAt(animation_, AnimationAction::Kind::ZoomView, {}, seconds).value_or(1.0));
+
+    const double apart = 0.01 * document::ValueAt(animation_, AnimationAction::Kind::ExplodeView, {}, seconds).value_or(explodedPercent_);
+    if (apart > 0.0) {
+        for (auto& shift : options.exploded) {
+            auto& by = shift.motion.origin;
+            by = {apart * by.x, apart * by.y, apart * by.z};
+        }
+    } else {
+        options.exploded.clear();
+    }
 
     // The painter has an OpenGL context of its own. Afterwards Qt expects its own one again.
     QOpenGLContext* const current = QOpenGLContext::currentContext();
