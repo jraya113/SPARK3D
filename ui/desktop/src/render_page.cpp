@@ -1,5 +1,6 @@
 #include "render_page.hpp"
 
+#include "picked_file.hpp"
 #include "render_canvas.hpp"
 #include "spark3d/render/shape_mesh.hpp"
 
@@ -7,6 +8,7 @@
 #include <QColorDialog>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
@@ -41,6 +43,7 @@ constexpr int kSettleMs = 250;
 constexpr int kPollMs = 30;
 constexpr int kQuickPollMs = 5;
 constexpr int kThumbnail = 44;
+constexpr int kTouchThumbnail = 64;
 constexpr int kThumbnailDelayMs = 700;
 constexpr int kPanelWidth = 290;
 constexpr std::size_t kMostUndo = 100;
@@ -137,7 +140,7 @@ RenderPage::RenderPage(const document::ICommandSession& session, QWidget* parent
     row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(0);
 
-    auto* left = new QVBoxLayout;
+    auto* left = canvasColumn_ = new QVBoxLayout;
     left->setSpacing(0);
     canvas_ = new RenderCanvas(this);
     left->addWidget(canvas_, 1);
@@ -180,12 +183,25 @@ RenderPage::RenderPage(const document::ICommandSession& session, QWidget* parent
         viewAngle_->setValue(canvas_->Camera().viewAngle);
         parallel_->setChecked(canvas_->Camera().parallelProjection);
         filling_ = wasFilling;
+        if (byTouch_) {
+            emit Changed(shell::RenderChange::State);
+        }
     });
     connect(canvas_, &RenderCanvas::Resized, this, [this]() {
         Restart(false, true);
         settle_->start();
     });
     connect(canvas_, &RenderCanvas::Clicked, this, &RenderPage::OnClicked);
+    connect(canvas_, &RenderCanvas::Redrawn, this, [this]() { emit Changed(shell::RenderChange::Look); });
+    connect(qGuiApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        // A tablet that shows another app must not use up its battery here.
+        if (byTouch_ && active_ && (state == Qt::ApplicationHidden || state == Qt::ApplicationSuspended)) {
+            SetActive(false);
+            paused_ = true;
+        } else if (byTouch_ && paused_ && state == Qt::ApplicationActive) {
+            SetActive(true);
+        }
+    });
 
     ShowPanel(Panel::Materials);
     ShowSettings();
@@ -212,7 +228,7 @@ QWidget* RenderPage::BuildMaterials() {
     selectionLabel_->setObjectName(QStringLiteral("renderSelection"));
     selectionLabel_->setWordWrap(true);
     column->addWidget(selectionLabel_);
-    singleFaces_ = new QCheckBox(tr("Click selects single faces"), page);
+    singleFaces_ = new QCheckBox(tr("Select single faces"), page);
     singleFaces_->setObjectName(QStringLiteral("renderSingleFaces"));
     column->addWidget(singleFaces_);
     search_ = new QLineEdit(page);
@@ -222,6 +238,7 @@ QWidget* RenderPage::BuildMaterials() {
     column->addWidget(search_);
     group_ = new QComboBox(page);
     group_->setObjectName(QStringLiteral("renderMaterialGroup"));
+    group_->setAccessibleName(tr("Group"));
     group_->addItem(tr("All groups"));
     for (const auto& material : render::MaterialLibrary()) {
         const QString name = QString::fromStdString(material.group);
@@ -238,6 +255,7 @@ QWidget* RenderPage::BuildMaterials() {
 
     auto* folder = new QPushButton(tr("Add Material Folder..."), page);
     folder->setObjectName(QStringLiteral("renderAddFolder"));
+    folder->setHidden(!kCoreCanOpenPickedFiles); // Tablets only let a program read single files.
     column->addWidget(folder);
     auto* form = new QFormLayout;
     pictureWidth_ = new QDoubleSpinBox(page);
@@ -290,6 +308,10 @@ QWidget* RenderPage::BuildLighting() {
     photoLabel_->setObjectName(QStringLiteral("renderPhotoName"));
     photoLabel_->setWordWrap(true);
     form->addRow(tr("Photo:"), photoLabel_);
+    auto* open = new QPushButton(tr("Open Surroundings..."), page);
+    open->setObjectName(QStringLiteral("renderOpenPhoto"));
+    connect(open, &QPushButton::clicked, this, &RenderPage::OpenPhoto);
+    form->addRow(open);
     turn_ = MakeSlider(page, "renderLightTurn", -180, 180);
     form->addRow(tr("Turn:"), turn_);
     brightness_ = MakeSlider(page, "renderBrightness", -30, 30);
@@ -575,13 +597,21 @@ void RenderPage::FillMaterialList() {
         }
     }
     filling_ = wasFilling;
+    emit Changed(shell::RenderChange::Materials);
+}
+
+void RenderPage::ShowProgress(const QString& text) {
+    if (progressLabel_->text() != text) {
+        progressLabel_->setText(text);
+        emit Changed(shell::RenderChange::Progress);
+    }
 }
 
 void RenderPage::ShowSettings() {
     filling_ = true;
     const auto& s = settings_;
     Choose(lighting_, static_cast<int>(s.lighting));
-    photoLabel_->setText(s.photo.isEmpty() ? tr("None. Click Open Surroundings.") : QFileInfo(s.photo).fileName());
+    photoLabel_->setText(s.photo.isEmpty() ? tr("None") : QFileInfo(s.photo).fileName());
     turn_->setValue(static_cast<int>(std::lround(s.lightTurn)));
     brightness_->setValue(static_cast<int>(std::lround(10.0 * s.brightness)));
     sunHeight_->setValue(static_cast<int>(std::lround(s.sunHeight)));
@@ -624,6 +654,7 @@ void RenderPage::ShowSettings() {
         }
     }
     filling_ = false;
+    emit Changed(shell::RenderChange::State);
 }
 
 template <typename Edit>
@@ -870,7 +901,7 @@ void RenderPage::showEvent(QShowEvent* event) {
 
 void RenderPage::hideEvent(QHideEvent* event) {
     QWidget::hideEvent(event);
-    if (active_) { // Another mode or a minimized window. The processor has better things to do.
+    if (active_ && !byTouch_) { // Another mode or a minimized window. The processor has better things to do.
         SetActive(false);
         paused_ = true;
     }
@@ -1039,7 +1070,7 @@ void RenderPage::Poll() {
         });
     }
     if (!quick_) {
-        progressLabel_->setText(bodies_.empty() ? tr("There is no body to show yet.")
+        ShowProgress(bodies_.empty() ? tr("There is no body to show yet.")
                                 : done >= renderer_.PassesWanted() ? tr("Ready")
                                                                    : tr("Getting clearer: pass %1 of %2").arg(done).arg(renderer_.PassesWanted()));
     }
@@ -1061,22 +1092,33 @@ void RenderPage::SavePicture(const QString& file) {
     saveProgress_->show();
     cancel_->show();
     save_->setEnabled(false);
-    progressLabel_->setText(tr("Making the picture..."));
+    emit Changed(shell::RenderChange::State);
+    ShowProgress(tr("Making the picture..."));
     poll_->start();
 }
 
 void RenderPage::FinishSaving() {
-    saveProgress_->setValue(saver_->PassesDone());
+    if (const int done = saver_->PassesDone(); done != saveProgress_->value()) {
+        saveProgress_->setValue(done);
+        emit Changed(shell::RenderChange::Progress);
+    }
     if (!writing_.valid()) {
         if (saver_->PassesDone() < saver_->PassesWanted() || saver_->IsRunning()) {
             return;
         }
-        progressLabel_->setText(tr("Saving the picture..."));
+        ShowProgress(tr("Saving the picture..."));
         writing_ = std::async(std::launch::async, [this, file = saveFile_, tone = settings_.tone,
                                                    transparent = settings_.backdrop == render::Backdrop::Transparent]() -> QString {
-            QImageWriter writer(file);
-            writer.setQuality(QFileInfo(file).suffix().compare(QLatin1String("png"), Qt::CaseInsensitive) == 0 ? -1 : 95);
-            return writer.write(ToImage(saver_->Snapshot(tone), transparent)) ? QString() : writer.errorString();
+            const QImage picture = ToImage(saver_->Snapshot(tone), transparent);
+            const auto written = WritePickedFile(file, [&picture](const std::filesystem::path& path) {
+                QFile out(path);
+                const QByteArray ending = QFileInfo(out).suffix().toLower().toLatin1();
+                QImageWriter writer(&out, ending.isEmpty() ? QByteArrayLiteral("png") : ending);
+                writer.setQuality(writer.format() == "png" ? -1 : 95);
+                return writer.write(picture) ? kernel::Result<bool>::Success(true)
+                                             : kernel::Result<bool>::Failure(writer.errorString().toStdString());
+            });
+            return written ? QString() : QString::fromStdString(written.error);
         });
         return;
     }
@@ -1087,7 +1129,7 @@ void RenderPage::FinishSaving() {
     const QString file = saveFile_;
     CancelSaving();
     if (error.isEmpty()) {
-        emit Message(tr("Saved %1").arg(file));
+        emit Message(tr("Saved %1").arg(kCoreCanOpenPickedFiles ? file : QFileInfo(file).fileName()));
         emit Saved(file);
     } else {
         emit Refused(tr("The picture was not saved. %1.").arg(error));
@@ -1106,6 +1148,8 @@ void RenderPage::CancelSaving() {
     saveProgress_->hide();
     cancel_->hide();
     save_->setEnabled(true);
+    emit Changed(shell::RenderChange::Progress);
+    emit Changed(shell::RenderChange::State);
     if (active_) {
         Restart(true, false);
     } else {
@@ -1146,7 +1190,7 @@ void RenderPage::Select(const std::string& bodyId, const std::string& faceId) {
 QString RenderPage::NameOfSelection() const {
     const auto body = std::find_if(bodies_.begin(), bodies_.end(), [this](const Body& b) { return b.id == selectedBody_; });
     if (body == bodies_.end()) {
-        return tr("all bodies. Click one in the picture to change only that one");
+        return tr("all bodies. Select one in the picture to change only that one");
     }
     return selectedFace_.empty() ? body->name : tr("one face of %1").arg(body->name);
 }
@@ -1249,7 +1293,7 @@ void RenderPage::StartThumbnails() {
     if (wanted.empty()) {
         return;
     }
-    const int size = static_cast<int>(kThumbnail * devicePixelRatioF());
+    const int size = static_cast<int>((byTouch_ ? kTouchThumbnail : kThumbnail) * devicePixelRatioF());
     thumbnails_ = std::thread([this, wanted = std::move(wanted), size]() {
         const auto ball = Ball();
         std::shared_ptr<render::PreparedScene> earlier;
@@ -1279,11 +1323,140 @@ void RenderPage::StartThumbnails() {
 
 void RenderPage::ShowThumbnail(const QString& id, const QImage& image) {
     Thumbnails()[id] = image;
+    emit Changed(shell::RenderChange::Pictures);
     for (int i = 0; i < materials_->count(); ++i) {
         if (materials_->item(i)->data(kIdRole).toString() == id) {
             materials_->item(i)->setIcon(QIcon(QPixmap::fromImage(image)));
         }
     }
+}
+
+// --- For the tablet ---
+
+void RenderPage::UseByTouch(bool on) {
+    if (byTouch_ == on) {
+        return;
+    }
+    byTouch_ = on;
+    // PaintPage gives the canvas the size of the tablet's view, so no layout may change it.
+    canvasColumn_->removeWidget(canvas_);
+    if (!on) {
+        canvasColumn_->insertWidget(0, canvas_, 1);
+    }
+    canvas_->SetByTouch(on);
+    if (on && paused_) {
+        SetActive(true);
+    }
+}
+
+shell::HostRenderState RenderPage::State() const {
+    shell::HostRenderState state;
+    state.open = true;
+    state.canUndo = !undo_.empty();
+    state.canRedo = !redo_.empty();
+    state.material = MaterialOfSelection();
+    state.progress = progressLabel_->text().toStdString();
+    if (saver_) {
+        state.saving = static_cast<double>(saveProgress_->value()) / std::max(1, saveProgress_->maximum());
+    }
+    return state;
+}
+
+std::vector<shell::HostControl> RenderPage::Controls(Panel panel) const {
+    using Kind = shell::HostControl::Kind;
+    std::vector<shell::HostControl> out;
+    const auto* page = panels_->widget(static_cast<int>(panel));
+    const auto forms = page->findChildren<QFormLayout*>();
+    for (auto* input : page->findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
+        const bool putAway = input->testAttribute(Qt::WA_WState_ExplicitShowHide) && input->testAttribute(Qt::WA_WState_Hidden);
+        if (input->objectName().isEmpty() || putAway) {
+            continue; // Notes have no name.
+        }
+        shell::HostControl control;
+        QString label = input->accessibleName();
+        for (const auto* form : forms) {
+            if (const auto* text = qobject_cast<QLabel*>(form->labelForField(input))) {
+                label = text->text();
+            }
+        }
+        if (const auto* box = qobject_cast<QComboBox*>(input)) {
+            control.kind = Kind::Choice;
+            control.value = box->currentIndex();
+            control.text = box->currentText().toStdString();
+            for (int i = 0; i < box->count(); ++i) {
+                control.choices.push_back(box->itemText(i).toStdString());
+            }
+        } else if (const auto* number = qobject_cast<QDoubleSpinBox*>(input)) {
+            control = {Kind::Number, {}, {}, number->text().toStdString(), number->value(), number->minimum(), number->maximum(),
+                       number->suffix().trimmed().toStdString(), {}, true};
+        } else if (const auto* count = qobject_cast<QSpinBox*>(input)) {
+            control = {Kind::Number, {}, {}, count->text().toStdString(), static_cast<double>(count->value()),
+                       static_cast<double>(count->minimum()), static_cast<double>(count->maximum()), count->suffix().trimmed().toStdString(), {}, true};
+        } else if (const auto* slider = qobject_cast<QSlider*>(input)) {
+            control = {Kind::Slider, {}, {}, {}, static_cast<double>(slider->value()), static_cast<double>(slider->minimum()),
+                       static_cast<double>(slider->maximum()), {}, {}, true};
+        } else if (const auto* check = qobject_cast<QCheckBox*>(input)) {
+            control.kind = Kind::Switch;
+            control.value = check->isChecked() ? 1.0 : 0.0;
+            label = check->text();
+        } else if (const auto* button = qobject_cast<QPushButton*>(input)) {
+            const bool isColor = input == topColor_ || input == bottomColor_;
+            control.kind = isColor ? Kind::Color : Kind::Button;
+            (isColor ? control.text : control.label) = button->text().remove(QStringLiteral("...")).toStdString();
+        } else if (const auto* text = qobject_cast<QLabel*>(input)) {
+            control.text = text->text().toStdString();
+        } else {
+            continue; // The tablet has its own list of materials, search and progress bar.
+        }
+        control.id = input->objectName().toStdString();
+        if (control.label.empty()) {
+            control.label = label.remove(QLatin1Char(':')).toStdString();
+        }
+        control.usable = input->isEnabled();
+        out.push_back(std::move(control));
+    }
+    return out;
+}
+
+void RenderPage::SetControl(const QString& name, double value) {
+    auto* input = panels_->findChild<QWidget*>(name);
+    if (!input || !input->isEnabled()) {
+        return;
+    }
+    if (value >= 0.0 && (input == topColor_ || input == bottomColor_)) {
+        const QColor color = QColor::fromRgb(static_cast<QRgb>(value));
+        Set(QString(), [&](RenderSettings& s) { (input == topColor_ ? s.backdropTop : s.backdropBottom) = color; });
+    } else if (auto* box = qobject_cast<QComboBox*>(input)) {
+        box->setCurrentIndex(static_cast<int>(value));
+    } else if (auto* number = qobject_cast<QDoubleSpinBox*>(input)) {
+        number->setValue(value);
+    } else if (auto* count = qobject_cast<QSpinBox*>(input)) {
+        count->setValue(static_cast<int>(std::lround(std::clamp(value, 0.0, 1.0e6))));
+    } else if (auto* slider = qobject_cast<QSlider*>(input)) {
+        slider->setValue(static_cast<int>(std::lround(value)));
+    } else if (auto* check = qobject_cast<QCheckBox*>(input)) {
+        check->setChecked(value != 0.0);
+    } else if (auto* button = qobject_cast<QPushButton*>(input)) {
+        button->click();
+    }
+}
+
+std::vector<shell::HostMaterial> RenderPage::ListedMaterials() const {
+    std::vector<shell::HostMaterial> out;
+    for (int i = 0; i < materials_->count(); ++i) {
+        const auto* item = materials_->item(i);
+        out.push_back({item->data(kIdRole).toString().toStdString(), item->text().toStdString()});
+    }
+    return out;
+}
+
+void RenderPage::Search(const QString& text) {
+    search_->setText(text);
+}
+
+QImage RenderPage::MaterialPicture(const QString& id) {
+    const auto found = Thumbnails().find(id);
+    return found == Thumbnails().end() ? QImage() : found->second;
 }
 
 } // namespace spark3d::ui::desktop

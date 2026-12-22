@@ -2,6 +2,8 @@
 
 #include "drawing_canvas.hpp"
 #include "parameter_dialog.hpp"
+#include "render_canvas.hpp"
+#include "render_page.hpp"
 #ifdef SPARK3D_HAS_SKETCH
 #include "sketch_canvas.hpp"
 #endif
@@ -149,16 +151,84 @@ void DesktopWorkspace::ShowSheet(int index) {
     }
 }
 
+// --- The photorealistic picture ---
+
+shell::HostRenderState DesktopWorkspace::RenderState() const {
+    return renderShown_ ? renderPage_->State() : shell::HostRenderState{};
+}
+
+void DesktopWorkspace::ShowRenderPage(bool show) {
+    if (show != renderShown_) {
+        ParameterDialog::RunCommand(this, [this, show]() {
+            if (show) {
+                ribbon_->setCurrentIndex(renderTabIndex_);
+            } else {
+                LeaveDrawing();
+            }
+        });
+    }
+}
+
+std::vector<shell::HostControl> DesktopWorkspace::RenderControls(shell::RenderPanel panel) const {
+    return renderShown_ ? renderPage_->Controls(panel) : std::vector<shell::HostControl>{};
+}
+
+void DesktopWorkspace::SetRenderControl(const std::string& id, double value) {
+    if (renderShown_) {
+        renderPage_->SetControl(QString::fromStdString(id), value);
+    }
+}
+
+std::vector<shell::HostMaterial> DesktopWorkspace::RenderMaterials() const {
+    return renderShown_ ? renderPage_->ListedMaterials() : std::vector<shell::HostMaterial>{};
+}
+
+void DesktopWorkspace::SearchRenderMaterials(const std::string& text) {
+    if (renderShown_) {
+        renderPage_->Search(QString::fromStdString(text));
+    }
+}
+
+void DesktopWorkspace::UseRenderMaterial(const std::string& id) {
+    if (renderShown_) {
+        renderPage_->ApplyMaterial(id);
+    }
+}
+
+QImage DesktopWorkspace::RenderMaterialPicture(const std::string& id) const {
+    return RenderPage::MaterialPicture(QString::fromStdString(id));
+}
+
+void DesktopWorkspace::SetRenderMargins(double left, double top, double right, double bottom) {
+    if (renderShown_) {
+        renderPage_->Canvas().SetMargins({left, top, right, bottom});
+    }
+}
+
+void DesktopWorkspace::TurnRender(double dx, double dy) {
+    if (renderShown_) {
+        renderPage_->Canvas().TurnBy({dx, dy});
+    }
+}
+
 // --- The page under the fingers ---
 
 void DesktopWorkspace::UseByTouch(bool on) {
     byTouch_ = on;
     PlaceSketchCanvas();
     PlaceDrawingCanvas();
+    if (renderPage_) {
+        renderPage_->UseByTouch(on);
+        emit RenderChanged(shell::RenderChange::State);
+    }
 }
 
 void DesktopWorkspace::PaintPage(QPainter& painter, int width, int height) {
     if (width <= 0 || height <= 0) {
+        return;
+    }
+    if (renderShown_) {
+        renderPage_->Canvas().PaintCopy(painter, {width, height});
         return;
     }
     if (drawingShown_) {
@@ -184,6 +254,12 @@ void DesktopWorkspace::TouchPage(shell::PageTouch touch, double x, double y) {
         case shell::PageTouch::DragCancel: canvas.DragCancel(at); break;
         }
     };
+    if (renderShown_) {
+        if (touch == shell::PageTouch::Tap) {
+            renderPage_->Canvas().Tap(at);
+        }
+        return;
+    }
     if (drawingShown_) {
         pass(*drawingCanvas_);
         return;
@@ -199,6 +275,10 @@ void DesktopWorkspace::TouchPage(shell::PageTouch touch, double x, double y) {
 }
 
 void DesktopWorkspace::PanPage(double dx, double dy) {
+    if (renderShown_) {
+        renderPage_->Canvas().PanBy(dx, dy);
+        return;
+    }
     if (drawingShown_) {
         drawingCanvas_->PanBy({dx, dy});
         return;
@@ -211,6 +291,12 @@ void DesktopWorkspace::PanPage(double dx, double dy) {
 }
 
 void DesktopWorkspace::ZoomPage(double x, double y, double factor) {
+    if (renderShown_) {
+        if (factor > 0.0) {
+            renderPage_->Canvas().ZoomAt({x, y}, 1.0 / factor);
+        }
+        return;
+    }
     if (drawingShown_) {
         drawingCanvas_->ZoomAt({x, y}, factor);
         return;

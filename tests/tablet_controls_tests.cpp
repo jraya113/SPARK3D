@@ -1,4 +1,6 @@
 #include "drawing_canvas.hpp"
+#include "render_canvas.hpp"
+#include "render_page.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -106,6 +108,8 @@ protected:
                          Bridge(), &TabletBridge::UpdateSheet);
         QObject::connect(desktop_.get(), &DesktopWorkspace::SheetRedrawn,
                          Bridge(), &TabletBridge::PageRedrawn);
+        QObject::connect(desktop_.get(), &DesktopWorkspace::RenderChanged,
+                         Bridge(), &TabletBridge::UpdateRender);
         QObject::connect(desktop_.get(), &DesktopWorkspace::StatusMessage, Bridge(), &TabletBridge::ShowToast);
         QObject::connect(desktop_.get(), &DesktopWorkspace::DocumentTitleChanged,
                          Bridge(), &TabletBridge::UpdateTitle);
@@ -955,6 +959,128 @@ TEST_F(TabletControlsTest, MaterialAndLightAreButtons) {
     EXPECT_TRUE(desktop_->IsModified());
 }
 
+TEST_F(TabletControlsTest, PhotorealisticPictureWorksByTouch) {
+    SelectTopFace();
+    Click("Render");
+    ASSERT_TRUE(Bridge()->Render().value("open").toBool()) << Toast();
+    EXPECT_EQ(Bridge()->SelectionKindString(), "none");
+    EXPECT_FALSE(Shows("Items"));
+    EXPECT_FALSE(overlay_->testAttribute(Qt::WA_AlwaysStackOnTop)) << "it would hide the dialogs";
+    EXPECT_FALSE(Bridge()->CanUndo()) << "the steps of the model are not those of the picture";
+    auto& page = *desktop_->findChild<ui::desktop::RenderPage*>("renderPage");
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return page.PassesShown() > 0 && page.Canvas().size() == overlay_->size(); }, 30000));
+
+    // The picture stays clear of the panels, and grows when they are closed.
+    const auto* panel = overlay_->rootObject()->findChild<QQuickItem*>("renderPanel");
+    ASSERT_NE(panel, nullptr);
+    const QRectF narrow = page.Canvas().PictureRect();
+    EXPECT_LE(narrow.right(), panel->mapToScene({0, 0}).x());
+    Click("Materials");
+    EXPECT_FALSE(panel->isVisible());
+    EXPECT_GT(page.Canvas().PictureRect().width(), narrow.width());
+    Click("Materials");
+
+    // A tap selects the body, and the next material is for it.
+    page.ShowCorner();
+    const QPointF middle = page.Canvas().PictureRect().center();
+    Bridge()->tap(middle.x(), middle.y());
+    Bridge()->searchMaterials("gold");
+    QTest::qWait(50);
+    Click("Gold");
+    ASSERT_EQ(page.Settings().bodyMaterials.size(), 1U) << Toast();
+    EXPECT_EQ(page.Settings().bodyMaterials.at("body_1"), "gold");
+    EXPECT_EQ(Bridge()->Render().value("material").toString(), "gold");
+    Click("Undo");
+    EXPECT_TRUE(page.Settings().bodyMaterials.empty());
+    EXPECT_FALSE(Bridge()->Render().value("canUndo").toBool());
+
+    // One finger turns the camera, two move it and come closer.
+    const auto before = page.Canvas().Camera();
+    Bridge()->grab(400.0, 400.0);
+    Bridge()->dragTo(440.0, 400.0, 40.0, 0.0);
+    EXPECT_NE(page.Canvas().Camera().position, before.position);
+    EXPECT_EQ(page.Canvas().Camera().focalPoint, before.focalPoint);
+    const auto distance = [&]() {
+        const auto& camera = page.Canvas().Camera();
+        return std::hypot(camera.position[0] - camera.focalPoint[0], camera.position[1] - camera.focalPoint[1],
+                          camera.position[2] - camera.focalPoint[2]);
+    };
+    const double far1 = distance();
+    Bridge()->zoom(400.0, 400.0, 2.0);
+    EXPECT_NEAR(distance(), 0.5 * far1, 1e-6 * far1);
+
+    const auto turned = page.Canvas().Camera();
+    Click("Done");
+    EXPECT_FALSE(Bridge()->Render().value("open").toBool());
+    EXPECT_TRUE(Shows("Items"));
+    EXPECT_NEAR(viewport_->CaptureCameraState().position[0], turned.position[0], 1e-6);
+}
+
+TEST_F(TabletControlsTest, PanelsOfThePictureSetEverythingTheDesktopCan) {
+    Click("Render");
+    auto& page = *desktop_->findChild<ui::desktop::RenderPage*>("renderPage");
+    const auto& settings = page.Settings();
+    const auto control = [&](const char* id) {
+        for (const auto& entry : Bridge()->RenderControls()) {
+            if (entry.toMap().value("id").toString() == QLatin1String(id)) {
+                return entry.toMap();
+            }
+        }
+        return QVariantMap{};
+    };
+    Click("Lighting");
+    EXPECT_EQ(control("renderLighting").value("text").toString(), "Soft studio");
+    EXPECT_FALSE(control("renderSunHeight").value("usable").toBool());
+    Bridge()->setRenderControl("renderLighting", 4);
+    QTest::qWait(50);
+    EXPECT_EQ(settings.lighting, render::Lighting::SunAndSky);
+    EXPECT_TRUE(control("renderSunHeight").value("usable").toBool());
+    Bridge()->setRenderControl("renderSunHeight", 15);
+    EXPECT_EQ(settings.sunHeight, 15.0);
+    Bridge()->setRenderControl("renderLightsFollow", 1);
+    EXPECT_TRUE(settings.lightsFollowCamera);
+
+    Click("Background");
+    Bridge()->setRenderControl("renderTopColor", 0x1f6fe5);
+    EXPECT_EQ(settings.backdropTop.name(), "#1f6fe5");
+    EXPECT_EQ(control("renderTopColor").value("text").toString(), "#1f6fe5");
+
+    Click("Camera");
+    Bridge()->setRenderControl("renderViewAngle", 50);
+    EXPECT_EQ(page.Canvas().Camera().viewAngle, 50.0);
+    EXPECT_EQ(control("renderViewAngle").value("value").toDouble(), 50.0);
+
+    Click("Picture");
+    Bridge()->setRenderControl("renderWidth", 90);
+    Bridge()->setRenderControl("renderHeight", 60);
+    EXPECT_EQ(settings.width, 90);
+    EXPECT_EQ(settings.height, 60);
+
+    // Every input has a name, or it would be an empty line.
+    for (const char* panel : {"materials", "lighting", "background", "camera", "picture"}) {
+        Bridge()->SetRenderPanel(panel);
+        EXPECT_GT(Bridge()->RenderControlCount(), 3) << panel;
+        for (const auto& entry : Bridge()->RenderControls()) {
+            const auto map = entry.toMap();
+            EXPECT_FALSE(map.value("label").toString().isEmpty() && map.value("text").toString().isEmpty())
+                << map.value("id").toString().toStdString();
+        }
+    }
+
+    QTemporaryDir folder;
+    const QString file = folder.filePath("tablet.png");
+    QTimer::singleShot(400, [&]() {
+        if (auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget())) {
+            dialog->findChild<QLineEdit*>()->setText(file);
+            static_cast<QDialog*>(dialog)->accept();
+        }
+    });
+    Click("Save Picture");
+    EXPECT_TRUE(QTest::qWaitFor([&]() { return QFile::exists(file) && !page.IsSaving(); }, 30000)) << Toast();
+    EXPECT_EQ(QImage(file).size(), QSize(90, 60));
+    EXPECT_LT(Bridge()->RenderProgress().value("saving").toDouble(), 0.0);
+}
+
 TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
     SelectTopFace();
     Click("Drawing");
@@ -1124,6 +1250,14 @@ TEST_F(TabletControlsTest, ShowsNoQmlErrors) {
     QTest::qWait(50);
     Click("Drawing");
     Click("New Sheet");
+    Click("Done");
+    Click("Render");
+    for (const char* panel : {"Lighting", "Background", "Camera", "Picture", "Materials"}) {
+        Click(panel);
+    }
+    Bridge()->SetRenderPanel("background");
+    QTest::qWait(50);
+    Click("Top color");
     workspace_.reset();
     qInstallMessageHandler(previous);
     EXPECT_TRUE(g_messages.filter("qrc:").isEmpty()) << g_messages.join('\n').toStdString();

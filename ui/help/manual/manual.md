@@ -1955,13 +1955,15 @@ This tab makes photorealistic pictures of the model. While it is open, the pictu
 | Select a body for its material | Click it. Click beside the model to select all bodies |
 | Take back a change | Press **Ctrl+Z** |
 
+On the tablet, tap **Render** at the top right. See [Make a photorealistic picture](#tablet-render).
+
 A quick start: choose a material for each body, choose a light under **Lighting**, then click **Save Picture**. The document keeps these settings.
 
 #### Materials {#renderMaterialsButton icon=render-materials}
 
 Gives bodies and faces the look of metal, plastic, paint, wood, stone, glass and more.
 
-1. Click a body in the picture, or none to change all bodies. For one face, switch on **Click selects single faces** first.
+1. Click a body in the picture, or none to change all bodies. For one face, switch on **Select single faces** first.
 2. Click a material in the list. **As in the model** goes back to the appearance that the body has in the other tabs.
 
 **Add Material Folder** makes a material from pictures of a real surface. Sites such as [ambientCG](https://ambientcg.com) and [Poly Haven](https://polyhaven.com/textures) offer them for free. Download one as JPG or PNG, unpack it into its own folder and choose that folder. **Picture width** sets how large the pattern is on the model.
@@ -2187,7 +2189,27 @@ To place something exactly, keep the finger down and move it. The sheet shows th
 
 The tools are described in [Drawing tab](#drawings).
 
+### Make a photorealistic picture {#tablet-render}
+
+1. Tap **Render** at the top right. The picture is grainy at first and gets clearer by itself.
+2. Tap a body in the picture, then a material. Tap beside the model to change all bodies.
+3. Choose the light under **Lighting**, and what is around the model under **Background**.
+4. Tap **Picture**, choose the size and the quality, then tap **Save Picture**.
+5. Tap **Done** to go back to the model.
+
+Drag with one finger to turn the camera. Move and pinch with two fingers to pan and zoom. Tap the open panel's icon again to close the panel and see a larger picture.
+
+The settings are the same as in Desktop mode, and are described in [Render tab](#render). Android and iPad do not offer **Add Material Folder**.
+
 ### Menus and panels {#tablet-menus}
+
+#### Render {#tablet.render icon=render-picture}
+
+Shows a photorealistic picture of the model, with its materials, light, background and camera beside it.
+
+#### Close the picture {#tablet.render_done icon=finish-sketch}
+
+Goes back to the model. The document keeps the materials and settings of the picture.
 
 #### Drawing {#tablet.drawing icon=new-drawing}
 

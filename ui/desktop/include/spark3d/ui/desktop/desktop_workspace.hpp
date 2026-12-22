@@ -122,6 +122,16 @@ public:
     [[nodiscard]] shell::HostSheetState SheetState() const override;
     void OnSheet(shell::SheetAction action) override;
     void ShowSheet(int index) override;
+    [[nodiscard]] shell::HostRenderState RenderState() const override;
+    void ShowRenderPage(bool show) override;
+    [[nodiscard]] std::vector<shell::HostControl> RenderControls(shell::RenderPanel panel) const override;
+    void SetRenderControl(const std::string& id, double value) override;
+    [[nodiscard]] std::vector<shell::HostMaterial> RenderMaterials() const override;
+    void SearchRenderMaterials(const std::string& text) override;
+    void UseRenderMaterial(const std::string& id) override;
+    [[nodiscard]] QImage RenderMaterialPicture(const std::string& id) const override;
+    void SetRenderMargins(double left, double top, double right, double bottom) override;
+    void TurnRender(double dx, double dy) override;
     void UseByTouch(bool on) override;
     void PaintPage(QPainter& painter, int width, int height) override;
     void TouchPage(shell::PageTouch touch, double x, double y) override;
@@ -142,6 +152,8 @@ signals:
     void SheetStateChanged();
     /// The drawing sheet looks different now.
     void SheetRedrawn();
+    /// Something on the page of the Render tab is another one now.
+    void RenderChanged(shell::RenderChange what);
 
 private:
     void BuildQuickAccessToolbar();

@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+class QImage;
 class QPainter;
 
 namespace spark3d::ui::shell {
@@ -41,6 +42,47 @@ enum class SheetAction {
     Select, // Puts the active tool away
     Edit,   // Opens the panel of what is selected
     Delete  // Deletes what is selected
+};
+
+/// The page with the photorealistic picture.
+struct HostRenderState {
+    bool open = false;
+    bool canUndo = false;
+    bool canRedo = false;
+    std::string material; // Of what is selected. Empty: as in the model
+    std::string progress;
+    double saving = -1.0; // How much of the finished picture is made, from 0 to 1. Negative: none is being made
+};
+
+enum class RenderPanel { Materials, Lighting, Background, Camera, Picture };
+
+/// Something to set in a panel of the render page.
+struct HostControl {
+    enum class Kind { Text, Choice, Number, Slider, Switch, Color, Button };
+    Kind kind = Kind::Text;
+    std::string id;
+    std::string label;
+    std::string text; // The value as it is shown. A color is #rrggbb
+    double value = 0.0; // The index of a choice, or 1 for a switch that is on
+    double least = 0.0;
+    double most = 0.0;
+    std::string unit;
+    std::vector<std::string> choices;
+    bool usable = true;
+};
+
+struct HostMaterial {
+    std::string id;
+    std::string name;
+};
+
+/// What is another one now on the render page.
+enum class RenderChange {
+    State,     // It was opened or closed, or its settings or selection changed
+    Progress,
+    Materials, // The list of them
+    Pictures,  // Of the materials
+    Look       // The picture itself
 };
 
 enum class PageTouch { Tap, DoubleTap, DragStart, DragMove, DragEnd, DragCancel };
@@ -82,7 +124,26 @@ public:
     /// Shows another sheet of the drawing, counted from 0.
     virtual void ShowSheet(int index) = 0;
 
-    // --- The page that takes the place of the 3D view: the drawing sheet or else the sketch ---
+    // --- The photorealistic picture ---
+    [[nodiscard]] virtual HostRenderState RenderState() const = 0;
+    virtual void ShowRenderPage(bool show) = 0;
+    [[nodiscard]] virtual std::vector<HostControl> RenderControls(RenderPanel panel) const = 0;
+    /// Takes the value as in HostControl. Any value presses a button. A color is 0xrrggbb, and a
+    /// negative one lets the person choose. Buttons, choices and colors may open a dialog.
+    virtual void SetRenderControl(const std::string& id, double value) = 0;
+    /// Those that fit the chosen group and the search.
+    [[nodiscard]] virtual std::vector<HostMaterial> RenderMaterials() const = 0;
+    virtual void SearchRenderMaterials(const std::string& text) = 0;
+    /// Gives a material to what is selected.
+    virtual void UseRenderMaterial(const std::string& id) = 0;
+    /// Empty until it is made.
+    [[nodiscard]] virtual QImage RenderMaterialPicture(const std::string& id) const = 0;
+    /// The space around the picture that other things cover.
+    virtual void SetRenderMargins(double left, double top, double right, double bottom) = 0;
+    /// Turns the camera of the picture for a drag of this many pixels.
+    virtual void TurnRender(double dx, double dy) = 0;
+
+    // --- The page that takes the place of the 3D view: the picture, the drawing sheet or else the sketch ---
     /// With `on`, the page is shown by PaintPage and fingers hit things from further away.
     virtual void UseByTouch(bool on) = 0;
     /// Draws the page at this size. Touch input uses the same coordinates.
