@@ -6,8 +6,10 @@
 #include <android/looper.h>
 #define ALooper_pollAll ALooper_pollOnce
 
-// VTK's Qt classes use OpenGL ES 3 names, but Qt for Android only brings in those of version 2.
-#include <GLES3/gl3.h>
+// VTK's Qt classes use this OpenGL ES 3 name, but Qt for Android only brings in those of version 2.
+// Including <GLES3/gl3.h> here instead breaks VTK's glTF reader, which has constants of its own
+// called GL_BYTE, GL_FLOAT and so on.
+#define GL_DRAW_FRAMEBUFFER 0x8CA9
 
 // Only QVTKOpenGLWindow uses these desktop names. The Android app draws with QQuickVTKItem.
 #define GL_BACK_LEFT 0x0402
