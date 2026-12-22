@@ -1,10 +1,14 @@
 #include "drawing_canvas.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/tablet/live_edit.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
+#include "spark3d/viewport/camera_math.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
 
 #include <gtest/gtest.h>
 
@@ -590,7 +594,7 @@ TEST_F(TabletControlsTest, HistoryEditsSuppressesMovesAndDeletesSteps) {
     QTimer::singleShot(150, [&]() {
         if (auto* panel = workspace_->findChild<QDialog*>("commandPanel")) {
             EXPECT_TRUE(Bridge()->PanelOpen());
-            EXPECT_EQ(Bridge()->HandleCount(), 0);
+            EXPECT_TRUE(Bridge()->Handles().isEmpty());
             panel->findChild<QDoubleSpinBox*>("dx")->setValue(25.0);
             panel->accept();
         }
@@ -616,7 +620,7 @@ TEST_F(TabletControlsTest, OpenPanelTakesTheTaps) {
         Pick(SelectionKind::Edge, "body_1", edges[0]);
         Pick(SelectionKind::Edge, "body_1", edges[1]);
         picked = static_cast<int>(viewport_->SelectedItems().size());
-        EXPECT_EQ(Bridge()->HandleCount(), 0);
+        EXPECT_TRUE(Bridge()->Handles().isEmpty());
         EXPECT_TRUE(Bridge()->Actions().isEmpty());
         panel->accept();
     });
@@ -787,6 +791,62 @@ TEST_F(TabletControlsTest, SketchOnAFaceCutsIntoTheBody) {
     EXPECT_EQ(session_.ListBodies().size(), 1u);
 }
 
+TEST_F(TabletControlsTest, SketchTurnsTheViewAndCanBeTurned) {
+    const auto side = [this]() { return viewport::DirectionToCamera(viewport_->CaptureCameraState()); };
+    const auto before = side();
+    SelectTopFace();
+    Click("Sketch");
+    Click("Face or work plane");
+    ASSERT_TRUE(Bridge()->Sketch().value("open").toBool()) << Toast();
+    viewport_->FinishTurn();
+    EXPECT_NEAR(side().z, 1.0, 1.0e-6);
+    Bridge()->orbit(60.0, -40.0);
+    EXPECT_LT(side().z, 0.99);
+    Click("Look at");
+    viewport_->FinishTurn();
+    EXPECT_NEAR(side().z, 1.0, 1.0e-6);
+    Click("Done");
+    viewport_->FinishTurn();
+    EXPECT_NEAR(side().z, before.z, 1.0e-6);
+}
+
+
+TEST_F(TabletControlsTest, SketchLeavesRoomForThePanelOfACommand) {
+    Click("Sketch");
+    Click("Top plane (XY)");
+    Click("Rect");
+    Drag({300.0, 150.0}, {950.0, 700.0});
+    Bridge()->run("sketch.select");
+    QTest::qWait(50);
+    EXPECT_TRUE(Shows("Horizontal"));
+    EXPECT_FALSE(Bridge()->PageCovered());
+    Bridge()->tap(625.0, 700.0);
+    ASSERT_TRUE(Bridge()->Sketch().value("hasSelection").toBool());
+    bool seen = false;
+    QTimer::singleShot(300, [&]() {
+        auto* panel = workspace_->findChild<QDialog*>("commandPanel");
+        ASSERT_NE(panel, nullptr) << Toast();
+        seen = true;
+        EXPECT_TRUE(Bridge()->PageCovered());
+        EXPECT_FALSE(Shows("Horizontal")) << "it lies over the panel";
+        const QImage page = overlay_->grabFramebuffer();
+        const QRect place = panel->geometry();
+        int drawn = 0;
+        for (int y = place.top() + 2; y < place.bottom() - 2; ++y) {
+            for (int x = place.left() + 2; x < place.right() - 2; ++x) {
+                drawn += qAlpha(page.pixel(x, y)) > 0 ? 1 : 0;
+            }
+        }
+        EXPECT_EQ(drawn, 0);
+        panel->reject();
+    });
+    Bridge()->run("sketch.dimension");
+    QTest::qWait(600);
+    EXPECT_TRUE(seen);
+    EXPECT_FALSE(Bridge()->PageCovered());
+    EXPECT_TRUE(Shows("Horizontal"));
+}
+
 TEST_F(TabletControlsTest, SecondFingerStopsDrawing) {
     Bridge()->run("sketch:2");
     Bridge()->run("sketch.line");
@@ -924,6 +984,84 @@ TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
     EXPECT_TRUE(overlay_->testAttribute(Qt::WA_AlwaysStackOnTop)) << "the 3D view lies below it";
     EXPECT_TRUE(Shows("Items"));
     EXPECT_EQ(session_.ListFeatures().size(), 1u);
+}
+
+TEST_F(TabletControlsTest, AFingerDragsASelectedPart) {
+    const QTemporaryDir folder;
+    const auto file = folder.filePath("block.spark3d").toStdString();
+    document::DocumentSession part;
+    AddBlock(part);
+    ASSERT_TRUE(document::SaveDocument(part.ExportState(), file).ok);
+    ASSERT_TRUE(session_.RemoveFeature("seed").ok);
+    document::ComponentLibrary library;
+    for (const double x : {0.0, 150.0}) {
+        document::FeatureNode placed;
+        placed.type = document::FeatureType::Component;
+        placed.componentFile = document::ComponentFileName(document::ComponentPath(file));
+        placed.component = library.Load(placed.componentFile);
+        placed.plane = document::PlaceFromAngles({x, 0.0, 0.0}, {});
+        placed.parameters[document::param::kGrounded] = x == 0.0 ? 1.0 : 0.0;
+        const auto result = session_.AddFeature(placed);
+        ASSERT_TRUE(result.ok) << result.error;
+    }
+    emit workspace_->DocumentMutated();
+    const auto bodies = session_.ListBodies();
+    ASSERT_EQ(bodies.size(), 2u);
+    viewport_->SetStandardView(viewport::StandardView::Top);
+    QTest::qWait(20);
+    const auto leftOf = [&](const std::string& id) { return session_.GetBodyBoundingBox(id).value.min; };
+    const auto find = [&](const std::string& body) {
+        // Near the edge, away from the arrows in the middle
+        for (int y = 5; y < viewport_->height(); y += 10) {
+            for (int x = 5; x < viewport_->width(); x += 10) {
+                if (viewport_->ItemAt(x, y, viewport::SelectionFilter::Bodies).bodyId == body) {
+                    return QPointF(x + 35, y + 35); // A tap may hit from beside the body.
+                }
+            }
+        }
+        return QPointF();
+    };
+    const QPointF loose = find(bodies[1].id);
+    ASSERT_FALSE(loose.isNull());
+
+    // Without a selection the view turns, and the part stays.
+    const auto camera = viewport_->CaptureCameraState();
+    const auto before = leftOf(bodies[1].id);
+    Drag(loose, loose + QPointF(0, 60));
+    EXPECT_NE(viewport_->CaptureCameraState().position, camera.position);
+    EXPECT_NEAR(leftOf(bodies[1].id).y, before.y, 1.0e-6);
+
+    viewport_->RestoreCameraState(camera);
+    Pick(SelectionKind::Body, bodies[1].id, {}, true);
+    Drag(loose, loose + QPointF(0, 60));
+    EXPECT_EQ(viewport_->CaptureCameraState().position, camera.position);
+    EXPECT_LT(leftOf(bodies[1].id).y, before.y - 1.0);
+    EXPECT_NEAR(leftOf(bodies[1].id).z, before.z, 1.0e-3);
+    Bridge()->undo();
+    EXPECT_NEAR(leftOf(bodies[1].id).y, before.y, 1.0e-6) << "one step";
+
+    // The arrows go away while the parts are apart, and a finger moves only the picture.
+    QTimer::singleShot(150, [&]() {
+        if (auto* panel = workspace_->findChild<QDialog*>("commandPanel")) {
+            panel->accept();
+        }
+    });
+    Bridge()->run("explodeButton");
+    QTest::qWait(300);
+    ASSERT_TRUE(viewport_->ShowsExplodedView()) << Toast();
+    Pick(SelectionKind::Body, bodies[1].id, {}, true);
+    EXPECT_TRUE(Bridge()->Handles().isEmpty());
+    viewport_->SetStandardView(viewport::StandardView::Top);
+    const QPointF apart = find(bodies[1].id);
+    ASSERT_FALSE(apart.isNull());
+    const auto content = session_.ContentId();
+    Drag(apart, apart + QPointF(0, 60));
+    EXPECT_GT(find(bodies[1].id).y(), apart.y() + 30.0);
+    EXPECT_EQ(session_.ContentId(), content);
+
+    Bridge()->run("explodeButton");
+    QTest::qWait(50);
+    EXPECT_FALSE(viewport_->ShowsExplodedView());
 }
 
 TEST_F(TabletControlsTest, ShowsNoQmlErrors) {

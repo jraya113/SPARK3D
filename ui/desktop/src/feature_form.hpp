@@ -6,6 +6,7 @@
 
 #include <QTimer>
 
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -91,6 +92,13 @@ private:
     void Split();
     void WorkPlane();
     void WorkAxis();
+    /// Where a component lies.
+    void Placement();
+    /// How two components are held together.
+    void Hold();
+    /// The lower and the upper end of a motion.
+    void Limits(const char* limited, const char* min, const char* max, const QString& label, Unit unit,
+                const std::function<bool()>& applies);
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

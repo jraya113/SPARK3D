@@ -127,6 +127,9 @@ public:
     /// Runs `command`, after closing a panel that is still open. `context` must outlive the call.
     static void RunCommand(QObject* context, const std::function<void()>& command);
 
+    /// The user asked for the same command again, with "+". Valid until the command returns.
+    [[nodiscard]] static bool WillRepeat();
+
     /// Where panels open from now on: over `host`, at its right edge or else at its left.
     /// Cancels an open panel. Null opens them over the parent given to the constructor.
     static void SetHost(QWidget* host, bool atRightEdge);

@@ -11,6 +11,9 @@ set(SPARK3D_OCAF_LIBS
 )
 
 add_library(spark3d_document STATIC
+    src/assembly_model.cpp
+    src/bill_of_materials.cpp
+    src/component.cpp
     src/document_file.cpp
     src/configuration_table.cpp
     src/design_rules.cpp
@@ -55,10 +58,10 @@ target_link_libraries(spark3d_document
     PUBLIC
         spark3d_compile_options
         spark3d::kernel
+        spark3d::assembly
         spark3d::sheetmetal
     PRIVATE
         nlohmann_json::nlohmann_json
-        spark3d::assembly
         ${SPARK3D_OCAF_LIBS}
 )
 

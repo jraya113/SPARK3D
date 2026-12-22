@@ -33,11 +33,9 @@ TEST_F(DesktopWorkspaceTest, CommandsThatMakeBodiesPlaceThemSideBySide) {
     ExpectAdded(FeatureType::SheetMetalFace, 6);
     ClickAndAccept(QStringLiteral("fastenerButton"), {{"type", 2}, {"diameter", 10}});
     ExpectAdded(FeatureType::Fastener, 7);
-    ClickAndAccept(QStringLiteral("placeButton"), {{"kind", 1}});
-    ExpectAdded(FeatureType::Cylinder, 8);
 
     const auto bodies = session.ListBodies();
-    ASSERT_EQ(bodies.size(), 8u);
+    ASSERT_EQ(bodies.size(), 7u);
     for (std::size_t i = 1; i < bodies.size(); ++i) {
         EXPECT_GT(bodies[i].bounds.min.x, bodies[i - 1].bounds.max.x) << bodies[i].name;
     }

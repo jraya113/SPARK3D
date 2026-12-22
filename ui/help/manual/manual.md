@@ -1,6 +1,6 @@
 # SPARK3D user manual {#start}
 
-SPARK3D is a 3D modeling program for parts, small assemblies and sheet metal. You draw a sketch, turn it into a solid, refine it, and save or export the result.
+SPARK3D is a 3D modeling program for parts, assemblies and sheet metal. You draw a sketch, turn it into a solid, refine it, and save or export the result.
 
 All lengths are in millimetres and all angles in degrees.
 
@@ -60,11 +60,13 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | --- | --- |
 | Turn the view | Hold **Shift** and drag with the middle mouse button |
 | Pan | Drag with the middle mouse button |
+| Move a part of an assembly | [Drag it](#drag-parts) with the left mouse button |
 | Zoom | Turn the mouse wheel. The view zooms at the pointer |
 | See everything | Press **Home**, or double-click the middle mouse button |
 | Go to the home view | Press **F6**, or click the house next to the view cube |
 | Go back to the previous view | Press **F5** |
 | Look straight at a face | Select a flat face and press **Page Up**, or click a side of the view cube |
+| Look from an edge or a corner | Click it on the [view cube](#viewCube) |
 | Pan, zoom or turn with the left button | Hold **F2**, **F3** or **F4** while you drag |
 
 The buttons under the view cube do the same with the left mouse button. Press **Esc** to put them away.
@@ -164,6 +166,10 @@ Shows the model without perspective. Parallel edges stay parallel, which makes s
 
 Shows the model as the eye sees it. Parts that are farther away look smaller.
 
+#### Perspective with Ortho Faces {#perspectiveOrthoFacesButton icon=perspective-ortho-faces}
+
+Perspective, but without it while you look squarely at a side of the view cube, so that such a view shows true shapes.
+
 #### Appearance {#appearanceButton appearanceChoice icon=appearance}
 
 Chooses the finish of the bodies, such as polished or brushed. Only finishes that fit the material are listed.
@@ -196,19 +202,45 @@ Zooms so that the whole model fits in the view.
 
 While a sketch is open, it fits the sketch.
 
-#### View cube {#viewCube icon=iso-view}
+#### View cube {#viewCube viewCubeButton icon=iso-view}
 
-Turns the view. Click a side of the cube to look straight at the model from there, or the house to go to the home view.
+Turns the view. Click a side, an edge or a corner to look at the model from there, or drag the cube. Right-click it for its menu.
 
-The cube turns with the model, so it also shows which way you are looking.
+The cube turns with the model, so it also shows which way you are looking. The button in the **View** tab shows or hides it.
+
+| To do this | Do this |
+| --- | --- |
+| Look from a side, an edge or a corner | Click it. The part under the mouse is highlighted |
+| Turn the model freely | Drag the cube. Close to a side, edge or corner, it snaps there |
+| Go to the home view | Click the house |
+| Roll the view by a quarter | Look squarely at a side, then click a round arrow |
+| Go to the next side | Look squarely at a side, then click a triangle beside the cube |
+| Turn around a part of the model | Select the part first, then drag the cube |
+
+To open the menu, right-click the cube or click the small button at its lower right.
+
+| Menu entry | What it does |
+| --- | --- |
+| Go Home | Goes to the home view |
+| Orthographic, Perspective, Perspective with Ortho Faces | The same as in the **View** tab |
+| Lock to Current Selection | Keeps the view centered on what is selected now, until you choose it again |
+| Set Current View as Home | Makes this view the home view. **Fixed Distance** keeps the zoom, **Fit to View** always shows the whole model from this side |
+| Reset Home | Makes the corner between front, right and top the home view again |
+| Set Current View as > Front, Top | Turns the cube on the model, so that what you see now is its front or its top |
+| Reset Front | Puts the cube back as it was at first |
+| Options | Position, size and opacity of the cube, snapping, fitting, smooth turns, which axis is up in new documents, and a compass |
+
+The home view, the front and the compass are saved with the document. The options are the same for all documents.
 
 #### Home View {#homeButton homeViewButton view.iso icon=home-view}
 
-Goes back to the standard view from a corner, with the whole model in sight.
+Goes back to the home view: a corner with the whole model in sight, unless you have set another one.
+
+To set it, right-click the view cube and choose **Set Current View as Home**.
 
 #### Look At {#lookAtButton nav.view.look_at view.look_at tablet.look_at icon=look-at}
 
-Turns the view so that you look straight at the selected flat face.
+Turns the view so that you look straight at the selected flat face. While a sketch is open, it turns the view back to the sketch.
 
 Select a flat face first.
 
@@ -268,7 +300,9 @@ A sketch is a flat drawing that commands such as Extrude, Revolve, Sweep and Lof
 
 ![An open sketch of a rectangle of 60 by 40 mm with a circle of 12 mm. H and V mark level and upright lines, and the status bar shows four degrees of freedom.](images/sketch.png)
 
-While a sketch is open, only the Sketch tab is available. Turn the wheel to zoom, drag with the middle button to pan, and press **Home** to see everything. A green ring shows that your click will attach to an existing point or curve.
+The view turns so that you look straight at the sketch, and the model stays in sight behind it. You can turn the view at any time and draw on in the turned view: hold **Shift** and drag with the middle mouse button, or use the view cube. [Look At](#lookAtButton) turns it back. Turn the wheel to zoom, drag with the middle button to pan, and press **Home** to see everything.
+
+While a sketch is open, only the Sketch tab and the View tab are available. A green ring shows that your click will attach to an existing point or curve.
 
 When the window is not wide enough, the constraints and Construct are in the **Constrain** and **Format** buttons.
 
@@ -276,7 +310,7 @@ When the window is not wide enough, the constraints and Construct are in the **C
 
 #### Start 2D Sketch {#startSketchButton sketchTabStartButton mini.sketch.on_face sketch.on_face tablet.sketch sketch:0 sketch:1 sketch:2 icon=sketch}
 
-Opens a flat drawing on a face or on a plane. Other commands turn it into a solid.
+Opens a flat drawing on a face or on a plane, and turns the view to look straight at it. Other commands turn it into a solid.
 
 - **On a face:** select a flat face first.
 - **On a plane:** select nothing, start the command, and choose the YZ, XZ or XY plane or one of your work planes.
@@ -289,7 +323,7 @@ In Desktop mode, double-click the sketch in the model browser. A sketch that a s
 
 #### Finish Sketch {#sketch.finish icon=finish-sketch}
 
-Keeps the sketch and goes back to the model.
+Keeps the sketch and goes back to the model. The view turns back to where it was, unless you turned it while the sketch was open.
 
 **Esc** first stops the tool, then clears the selection, and then finishes the sketch.
 
@@ -353,7 +387,7 @@ Double-click the text to change it. Use [Emboss](#embossButton) to raise or engr
 
 #### Project Geometry {#sketch.project icon=project-edge}
 
-Uses an edge of the model in the sketch. Click a grey edge.
+Uses an edge of the model in the sketch. The edges that you can click turn grey.
 
 The sketch follows when that edge changes.
 
@@ -811,6 +845,90 @@ note('The plate has ', holes, ' holes');
 - Functions such as `min`, `max`, `round`, `sqrt` and `sin` work as in formulas. Lengths are in millimeters.
 - Rules also run for each row of the [Table of Sizes](#configurationsButton).
 
+#### Scripts {#scriptsButton icon=script}
+
+Builds and changes the part with a script in JavaScript, for work that repeats or follows a calculation.
+
+1. Click **Scripts**. **New** has an empty script and examples, such as a gear.
+2. Write or change the script and click **Run**. **Stop** ends it early.
+3. If something is wrong, the message names the line, and the part stays as it was. Otherwise **Undo** takes the whole script back.
+
+**New > From This Part** writes the present part as a script. It is a good start for a part of your own, and it shows how each feature is written.
+
+```
+model.setParameters({ width: 60, thick: 5 });
+const outline = model.sketch("XY", {
+    kind: "rectangle", center: [0, 0], width: "width", height: 40
+});
+const plate = model.extrude(outline, "thick").body;
+model.hole(plate.face("top"), 6, { at: [10, 0, 5] });
+model.fillet(plate.edges(e => e.kind === "circle"), 0.5);
+print(plate.volume);
+```
+
+| Write | To |
+| --- | --- |
+| `model.box(dx, dy, dz)`, `model.cylinder(radius, height)`, `model.sphere(radius)` | Make a simple body |
+| `model.sketch(place, shapes)` | Draw on `"XY"`, `"XZ"`, `"YZ"`, a flat face or a work plane. Shapes are `rectangle`, `circle`, `line`, `polyline`, `arc`, `slot`, `polygon`, `ellipse`, `spline` and `point` |
+| `model.extrude(sketch, distance)`, `model.revolve(sketch)`, `model.sweep(sketch, path)`, `model.loft(sketches)` | Make a body from sketches. With `{ body: plate, operation: "Cut" }` at the end, it changes that body instead |
+| `model.hole(face, diameter)`, `model.fillet(edges, radius)`, `model.chamfer(edges, distance)`, `model.shell(openFaces, thickness)` | Change a body |
+| `model.add({ type: "Rib", ... })` | Add any other kind of feature. `print(model.featureTypes())` lists all of them |
+| `model.feature("Hole1").set({ diameter: 8 })` | Change a feature. `suppress()` and `remove()` work too |
+| `body.faces()`, `body.edges()`, `body.face("top")`, `body.volume`, `body.size` | Look at a body. Faces and edges have `kind`, `center`, `normal`, `radius`, `area` or `length` |
+| `model.compare(original, rebuilt)` | See where two bodies differ: `match` from 0 to 1, `missing` and `extra` |
+| `model.crossSection(body, { plane: "XY", offset: 5 })` | Get the `area` and the outlines, `edges`, of a cut |
+| `model.parameter("width")`, `model.setParameter("width", 80)` | Read and set parameters. A text is a formula |
+| `model.configurations()`, `model.activate("Large")` | Use the [Table of Sizes](#configurationsButton) |
+
+- Lengths are in millimeters and angles in degrees. A point is `[x, y]` in a sketch and `[x, y, z]` in space.
+- A script can only change the part. It cannot reach files, the network or other programs, so scripts from other people are safe to try.
+- The window keeps the last script. Use **Save As** to keep more than one.
+
+#### AI Assistant {#assistantButton icon=assistant}
+
+Lets an AI program on your computer look at the open part, build features, and rebuild an imported part.
+
+SPARK3D has no AI of its own. It takes any program that supports the Model Context Protocol (MCP), such as Claude. What that program does with your part, and what it costs, is up to its maker.
+
+1. Click **AI Assistant** and then **Turn On**.
+2. Add the address to your AI program as an MCP server of the type HTTP. In Claude Code, the command is `claude mcp add --transport http spark3d http://localhost:8765/mcp`.
+3. Ask for what you need, such as "Add a 6 mm hole in each corner of the plate".
+
+To turn an imported STEP part into features that you can edit, open it and ask the assistant to rebuild it. AI programs that show the prompts of a server have one called `remodel_part` for this. The assistant measures the part, makes a second body beside it, and compares both until they match. The original stays, so check the result against it before you delete it.
+
+- Each change is one step for **Undo**, and the list in the window shows everything that the assistant did.
+- With **Only look, change nothing**, the assistant can measure and see the part but not change it.
+- The assistant has to wait while you have a sketch, a command or a window open.
+- Only programs on this computer can connect, and not web pages. Any of them can work on the open part while the connection is on, so turn it off when you are done. It is always off when SPARK3D starts.
+- If another program uses the port, choose another number.
+
+#### Import {#importButton importAction file.import icon=import-model}
+
+Adds the parts of a file from another program to this document. See [Files from other programs](#formats) for the formats.
+
+Every part becomes a body, and one undo takes them all out again. Use **Open** instead to start a new document with the file. A mesh file opens a panel:
+
+- **Import as**: **Solid** makes a body that you can cut, drill and change. **Mesh** keeps the triangles as they are.
+- **Units in the file**: STL, OBJ and PLY files do not say what they are measured in. Choose the unit that gives the size you expect. The size below it follows.
+
+A mesh that cannot become a solid is imported as a mesh, with the reason.
+
+#### Convert to Solid {#meshToSolidButton icon=mesh-to-solid}
+
+Turns an imported mesh into a solid that you can model with.
+
+1. Select the mesh and click the button.
+
+Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. The mesh must be closed: a scan or model with gaps stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000.
+
+#### Export {#exportButton exportAction file.export icon=export}
+
+Saves all bodies in a format that you choose in the file window. See [Which file to export](#export).
+
+1. Choose the format in the list of file types, or type the ending of the file name.
+
+STEP and IGES files cannot hold a mesh. SPARK3D leaves it out and names it. Round faces become triangles in STL, 3MF, OBJ, PLY and glTF files.
+
 #### Export STL {#exportStlButton exportStlAction file.export_stl icon=export-stl}
 
 Saves all bodies as an STL file for 3D printing.
@@ -854,13 +972,57 @@ It is in the **Inspect** tab. The result appears in the status bar.
 
 ## Assemble tab {#assemblies}
 
-An assembly is a document with more than one body.
+An assembly is a document that holds parts from other files. A part can be used many times, and every copy follows its file. You can also draw bodies in the assembly itself.
+
+Save each part as its own document first. Keep the parts in the folder of the assembly, or in folders next to it: then you can move or copy them all together.
 
 #### Place {#placeButton asm.place icon=insert-component}
 
-Adds a standard block or pin at the position you type.
+Adds a part, or another assembly, that is saved in its own file.
 
-You cannot place your own files yet.
+1. Choose the file.
+2. Type where the part goes and how it is turned. The 3D view shows it.
+3. Choose **OK**, or **+** to place the same part again.
+
+The first part is **Grounded**: it stays where it is, and other parts are moved to fit it. To change a place later, double-click the part in the browser.
+
+#### Update Parts {#updateComponentsButton asm.update icon=update-parts}
+
+Reads the part files again and takes over what has changed since the assembly was opened.
+
+Opening an assembly always reads the newest parts. When a file is missing, the part is marked in the browser. Put the file back and choose **Update Parts**.
+
+#### Open Part {#openPartButton asm.open_part icon=open-part}
+
+Opens the file of the selected part, so that you can change it.
+
+SPARK3D holds one document at a time, so it asks about unsaved changes of the assembly first. Save the part when it is done, and choose **Return**.
+
+#### Return {#returnToAssemblyButton asm.return icon=return-to-assembly}
+
+Goes back to the assembly that the part was opened from. All its copies there show the saved changes.
+
+#### Replace {#replaceComponentButton asm.replace icon=replace-component}
+
+Puts another part in the place of the selected one.
+
+Choose the file of the new part. When the old one is placed several times, SPARK3D asks if all of them are meant. Constraints stay, but one that was on a face or an edge of the old part may not find it on the new one. Then it has a warning sign: double-click it and pick the face again.
+
+#### Rectangular {#assemblyPatternButton icon=pattern-rect}
+
+Repeats a placed part in rows and columns, with the panel of the [pattern for bodies](#rectangularPatternButton).
+
+Each copy is a body of its own and follows the original part. Constraints and joints hold the original, not a copy.
+
+#### Circular {#assemblyCircularButton icon=pattern-circ}
+
+Repeats a placed part around an axis, with the panel of the [pattern for bodies](#circularPatternButton).
+
+#### Mirror {#assemblyMirrorButton icon=mirror}
+
+Adds the opposite hand of a placed part on the other side of a plane.
+
+A left hand made from a right hand is another part to make. The model of the part stays in one file.
 
 #### Content Center {#fastenerButton icon=fastener}
 
@@ -870,15 +1032,52 @@ Select a flat face first to place the fastener on it.
 
 #### Constrain {#constrainButton asm.align icon=constrain}
 
-Moves one body so that two flat faces meet (Mate), point the same way (Flush) or stand at an angle (Angle).
+Holds two parts together at their faces, axes or edges, and keeps them so when the parts change.
 
-The dialog lists the faces by name. Choose the face that stays and the face that moves. If you select the face that stays before you open the dialog, it is filled in for you.
+1. Choose the type.
+2. Click a face or an edge of one part, then of the other. A round face or a round edge stands for its axis.
+3. Type a distance or an angle if you need one, and choose **OK**.
+
+| Type | What it does |
+| --- | --- |
+| Mate | Puts two flat faces against each other, or lines up two axes |
+| Flush | Makes two flat faces level, facing the same way |
+| Angle | Keeps an angle between two faces or axes |
+| Tangent | Makes a round face touch another face |
+| Insert | Puts a round edge onto another one, such as a bolt in its hole |
+
+The part that is not grounded moves. Each constraint is a step in the browser: double-click it to change it, or delete it to let go. Point at a part in the browser to see in how many ways it can still move. When a new constraint contradicts the others, SPARK3D says so and leaves it out.
+
+In a document without placed parts, Constrain moves one body once. Choose the face that stays and the face that moves from the lists.
 
 #### Joint {#jointButton asm.joint icon=joint}
 
-Connects two bodies at two flat faces or two round faces: Rigid, Rotational, Slider or Cylindrical.
+Connects two parts so that they can still move, such as a hinge or a slide.
 
-Choose the face that stays and the face that moves, then set how far the body slides or turns.
+Pick a face or an edge of each part, as for [Constrain](#constrainButton).
+
+| Type | How the parts can move |
+| --- | --- |
+| Rigid | Not at all |
+| Rotational | Turn about an axis |
+| Slider | Slide along an axis |
+| Cylindrical | Turn about an axis and slide along it |
+| Planar | Slide and turn on a face |
+| Ball | Turn in every direction about a point |
+
+**Limit the turn** and **Limit the slide** stop the motion at both ends. **Hold it at a position** moves the joint to the values you type and keeps it there.
+
+In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
+
+#### Exploded View {#explodeButton asm.explode icon=explode}
+
+Draws the parts apart, to show how they go together. The model itself does not change.
+
+A part that is held by a constraint moves along the axis or the direction of that constraint. The others move away from the grounded part. **Spacing** makes the gaps wider or narrower. A thin line leads back to the place of each part.
+
+After **OK**, drag a part to move it along the X, Y or Z axis. In Tablet mode, double-tap the part first. Choose **Exploded View** again to put the parts together. The document keeps the spacing and what you moved.
+
+While the parts are apart, you can select their faces, but not their edges.
 
 #### Interference {#interferenceButton icon=interference}
 
@@ -886,7 +1085,18 @@ Lists which bodies overlap or touch.
 
 #### Bill of Materials {#bomButton icon=bill-of-materials}
 
-Lists every body with its volume and mass. The mass depends on the [material](#materialChoice).
+Lists the parts of the document, how many of each there are, and their mass.
+
+- **Structured** shows each assembly with its parts below it. The quantity is the number in one assembly.
+- **Parts only** leaves the assemblies out and counts every single part.
+
+Placed parts from the same file share a line, and an opposite hand has its own. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
+
+The [parts list](#partsListButton) of a drawing shows the first level of this list, and its balloons have the same numbers.
+
+### Drag parts {#drag-parts}
+
+With no command open, drag a placed part with the left mouse button. It moves as far as its constraints, joints and limits allow, and takes connected parts along. A grounded part stays where it is. The whole drag is one step for **Undo**.
 
 ## Sheet Metal tab {#sheet-metal}
 
@@ -1328,9 +1538,9 @@ Opens the **Presentation** tab, which works with the current model.
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a `.spark3d` document, or a STEP, IGES or BREP file from another CAD program.
+Opens a `.spark3d` document, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
-An imported file opens as solid bodies without their history. Saving it creates a new `.spark3d` file and leaves the original alone.
+A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 
 #### Save {#saveButton saveAction file.save icon=save}
 
@@ -1340,12 +1550,32 @@ Saves the document. An open sketch is finished first.
 
 Saves the document under a new name or in another folder.
 
+### Files from other programs {#formats}
+
+| Format | Ending | Holds | Open and import | Export |
+| --- | --- | --- | --- | --- |
+| STEP | .step, .stp | Exact solids and surfaces | Yes | Yes |
+| IGES | .igs, .iges | Exact surfaces, joined into solids when they are closed | Yes | Yes |
+| BREP | .brep, .brp | Exact solids and surfaces of Open CASCADE | Yes | Yes |
+| STL | .stl | A mesh without units | Yes | Yes |
+| 3MF | .3mf | Meshes for 3D printing, with units | Yes | Yes |
+| OBJ | .obj | Meshes without units | Yes | Yes |
+| PLY | .ply | A mesh without units, often from a scanner | Yes | Yes |
+| glTF | .glb, .gltf | Meshes for the web and for presentations | Yes, unless compressed | .glb |
+
+Colors, textures and materials are not imported from mesh files.
+
+A mesh can be shown, measured as a whole, moved, scaled and exported. Drawings leave it out. Every other command needs a solid: use [Convert to Solid](#meshToSolidButton) first.
+
 ### Which file to export {#export}
 
 | You need | Where to click | File |
 | --- | --- | --- |
 | 3D printing | **File > Export STL** | STL |
+| 3D printing with units and separate bodies | **File > Export** | 3MF |
 | Another CAD program | **File > Export STEP** | STEP |
+| A CAD program that cannot read STEP | **File > Export** | IGES |
+| A web page or presentation | **File > Export** | glTF |
 | A printed drawing | **Drawing** tab, **Export PDF** | PDF |
 | A drawing for another CAD program | **Drawing** tab, **Export DXF** | DXF |
 | A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
@@ -1367,6 +1597,7 @@ Tablet mode is a layout for a touchscreen or pen. The model fills the screen, an
 | Select a face or edge | Tap it |
 | Select a whole body | Double-tap it, or tap it in **Items** |
 | Turn the view | Drag with one finger |
+| Move a part of an assembly | Double-tap it, then drag it with one finger |
 | Pan or zoom | Drag or pinch with two fingers |
 | See everything, or go to the home view | Tap **Fit** or **Home** |
 | Undo or redo | Swipe left or right with three fingers, or tap **Undo** or **Redo** |
@@ -1387,7 +1618,7 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 ### Draw a sketch {#tablet-draw}
 
 1. Tap **Sketch**, then a plane. To sketch on a face, tap the face first, then **Sketch** in its list.
-2. Choose a tool and draw with a finger or a pen. Once you use a pen, one finger moves the sketch instead of drawing.
+2. Choose a tool and draw with a finger or a pen. Once you use a pen, one finger turns the view instead of drawing. **Look at** turns it back to the sketch.
 3. Tap **Done** to finish, or **Cancel** to leave without keeping the changes.
 
 The tools work as in Desktop mode.
@@ -1583,7 +1814,8 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face, or draw a curve from an equation.
 - Show work planes, axes and points in the 3D view.
-- Place your own files as parts in an assembly.
+- Turn the facets of a mesh back into round faces, or close gaps in a mesh.
+- Import colors and textures, or read compressed glTF files.
 - Add more than one flange or hem to a sheet metal part.
 - Add center lines by hand, or put a shaded view on a drawing.
 - Simulate how air or water flows, several bodies that touch each other, or large bending. The tablet cannot simulate yet.

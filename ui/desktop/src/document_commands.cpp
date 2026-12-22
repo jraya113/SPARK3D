@@ -52,6 +52,8 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
     add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
     menu->addSeparator();
+    add("importAction", tr("Import..."), "import-model", [this]() { OnImport(); });
+    add("exportAction", tr("Export..."), "export", [this]() { OnExportModel(); });
     add("exportStlAction", tr("Export STL (3D Print)..."), "export-stl", [this]() { OnExportStl(); });
     add("exportStepAction", tr("Export STEP..."), "export-step", [this]() { OnExportStep(); });
     menu->addSeparator();
@@ -242,7 +244,7 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
         drawingCanvas_->FitAll();
         return;
     }
-    if (id.starts_with("view.") && !inSketch_) {
+    if (id.starts_with("view.")) {
         RunViewCommand(id); // Works while a command panel is open.
         return;
     }
@@ -254,6 +256,8 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
         {"file.new", &DesktopWorkspace::OnNewPart},
         {"file.open", &DesktopWorkspace::OnOpen},
+        {"file.import", &DesktopWorkspace::OnImport},
+        {"file.export", &DesktopWorkspace::OnExportModel},
         {"file.export_step", &DesktopWorkspace::OnExportStep},
         {"file.export_stl", &DesktopWorkspace::OnExportStl},
         {"edit.undo", &DesktopWorkspace::OnUndo},
@@ -268,6 +272,11 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.find_features", &DesktopWorkspace::OnFindFeatures},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
         {"asm.place", &DesktopWorkspace::OnPlaceComponent},
+        {"asm.update", &DesktopWorkspace::OnUpdateComponents},
+        {"asm.replace", &DesktopWorkspace::OnReplaceComponent},
+        {"asm.open_part", &DesktopWorkspace::OnOpenPart},
+        {"asm.explode", &DesktopWorkspace::OnExplodedView},
+        {"asm.return", &DesktopWorkspace::OnReturnToAssembly},
         {"asm.joint", &DesktopWorkspace::OnJoint},
         {"asm.align", &DesktopWorkspace::OnConstrain},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
@@ -294,7 +303,6 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     ClearError();
     if (inSketch_) {
         if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
-        if (id == "view.fit_all") { FitSketch(); return; }
         if (id == "sketch.finish") { OnFinishSketch(); return; }
         if (id == "sketch.cancel") { OnCancelSketch(); return; }
         lastCommand_ = QString::fromStdString(id);
@@ -426,45 +434,6 @@ void DesktopWorkspace::ReportFile(const kernel::Result<bool>& result, const QStr
     }
     ClearError();
     emit StatusMessage(success);
-}
-
-void DesktopWorkspace::OnExportStl() {
-#ifdef SPARK3D_HAS_PRESENTATION
-    if (!RequireBodies()) {
-        return;
-    }
-    const QString file = QFileDialog::getSaveFileName(
-        this, tr("Export STL"), QStringLiteral("part.stl"), tr("STL Files (*.stl)"));
-    if (file.isEmpty()) {
-        return;
-    }
-    const auto shape = AllBodies(session_);
-    if (!shape) {
-        Refuse(QString::fromStdString(shape.error));
-        return;
-    }
-    ReportFile(io::IoPipeline::ExportStl(shape.value, ToPath(file), true),
-               tr("Exported %1 bodies to %2.").arg(session_.ListBodies().size()).arg(file));
-#else
-    Refuse(tr("This build cannot export files."));
-#endif
-}
-
-void DesktopWorkspace::OnExportStep() {
-#ifdef SPARK3D_HAS_PRESENTATION
-    if (!RequireBodies()) {
-        return;
-    }
-    const QString file = QFileDialog::getSaveFileName(
-        this, tr("Export STEP"), QStringLiteral("part.step"), tr("STEP Files (*.step *.stp)"));
-    if (file.isEmpty()) {
-        return;
-    }
-    ReportFile(io::IoPipeline::ExportStep(AssemblyOf(session_, "SPARK3D_Part"), ToPath(file)),
-               tr("Exported STEP: %1").arg(file));
-#else
-    Refuse(tr("This build cannot export files."));
-#endif
 }
 
 } // namespace spark3d::ui::desktop

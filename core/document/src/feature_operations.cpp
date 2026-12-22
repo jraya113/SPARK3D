@@ -1,6 +1,7 @@
 #include "feature_operations.hpp"
 
 #include "spark3d/assembly/assembly_engine.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/kernel/helical_features.hpp"
@@ -429,6 +430,20 @@ Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::v
     }
     if (motions.size() > kMostCopies) {
         return Fail("A pattern can have at most " + std::to_string(kMostCopies) + " copies");
+    }
+    if (context.targetIsComponent) {
+        if (!f.referenceFeatureIds.empty()) {
+            return Fail("This is a placed part. Repeat the features in its own file, or the whole part here");
+        }
+        FeatureOutcome outcome;
+        for (const auto& motion : motions) {
+            const auto copy = motion(*body.shape);
+            if (!copy) {
+                return Fail(copy.error);
+            }
+            outcome.copies.push_back(copy.value);
+        }
+        return Outcome::Success(std::move(outcome));
     }
     const auto copiesOf = [&](const Shape& shape, std::vector<Shape> copies) {
         for (const auto& motion : motions) {
@@ -1472,6 +1487,21 @@ Outcome Imported(const FeatureNode& f) {
     return Done(KernelAdapter::DeserializeBrep(*f.importedBrep));
 }
 
+Outcome Place(const FeatureNode& f) {
+    if (!f.component) {
+        return Fail("The component has no part file");
+    }
+    if (f.component->shape.IsNull()) {
+        return Fail(f.component->error);
+    }
+    auto placed = Done(kernel::PlaceOnFrame(f.component->shape, f.plane));
+    if (placed) {
+        placed.value.faceIds = &f.component->faceIds;
+        placed.value.edgeIds = &f.component->edgeIds;
+    }
+    return placed;
+}
+
 template <typename T>
 Outcome WorkFeature(const kernel::Result<T>& resolved) {
     return resolved ? Outcome::Success({}) : Fail(resolved.error);
@@ -1493,7 +1523,7 @@ Plane3 SketchPlane(const Plane3& plane) {
 }
 
 bool IsShapeOperation(FeatureType type) {
-    return type >= FeatureType::Hole;
+    return type >= FeatureType::Hole && type != FeatureType::Constraint;
 }
 
 Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& context) {
@@ -1536,6 +1566,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::PatternPath: return PatternPath(f, context);
     case FeatureType::Coil: return TurnSketch(f, context);
     case FeatureType::Emboss: return Emboss(f, context);
+    case FeatureType::Component: return Place(f);
     default: return Fail("Not a shape operation");
     }
 }
