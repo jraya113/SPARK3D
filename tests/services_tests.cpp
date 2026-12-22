@@ -15,11 +15,13 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <filesystem>
 #include <iostream>
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -112,6 +114,130 @@ TEST(ServicesTest, McpJsonRpcLifecycleCadEditsBoundariesAndSummary) {
     // Malformed JSON returns JSON-RPC parse error -32700
     const auto errResp = json::parse(server.HandleJsonRpc("{not-valid-json"));
     EXPECT_EQ(errResp["error"]["code"].get<int>(), -32700);
+}
+
+json CallTool(McpServer& server, const std::string& name, const json& arguments) {
+    return json::parse(server.HandleJsonRpc(
+        json{
+            {"jsonrpc", "2.0"},
+            {"id", 1},
+            {"method", "tools/call"},
+            {"params", {{"name", name}, {"arguments", arguments}}},
+        }.dump()));
+}
+
+TEST(ServicesTest, McpReturnsErrorsForBadlyTypedInput) {
+    DocumentSession session;
+    McpServer server(session);
+
+    const std::string deepId = std::string(200000, '[') + std::string(200000, ']');
+    const std::vector<std::pair<std::string, int>> badRequests{
+        {R"([])", -32600},
+        {R"({"jsonrpc":2,"id":1,"method":"ping"})", -32600},
+        {R"({"jsonrpc":"2.0","id":{},"method":"ping"})", -32600},
+        {R"({"jsonrpc":"2.0","id":1,"method":5})", -32600},
+        {R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":[]})", -32602},
+        {R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":7}})", -32602},
+        {R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"no_such_tool"}})", -32602},
+        {R"({"jsonrpc":"2.0","method":"ping","id":)" + deepId + "}", -32700},
+    };
+    for (const auto& [request, code] : badRequests) {
+        const auto response = json::parse(server.HandleJsonRpc(request));
+        EXPECT_EQ(response["error"]["code"], code) << request.substr(0, 100);
+    }
+
+    const std::vector<std::pair<std::string, json>> badCalls{
+        {"cad_add_box", "not an object"},
+        {"cad_add_box", {{"dx", "ten"}}},
+        {"cad_add_box", {{"origin", {1, 2}}}},
+        {"cad_add_box", {{"origin", {1, 2, "three"}}}},
+        {"cad_fillet_edges", {{"edge_ids", {1, 2}}}},
+        {"cad_push_pull_face", {{"offset", 1}}},
+        {"mesh_assign_boundary", {{"face_ids", json::array()}}},
+        {"automation_trade_study", {{"feature_id", "f"}, {"values", {"a"}}}},
+        {"automation_trade_study", {{"feature_id", "f"}, {"values", {1}}, {"rules", {5}}}},
+    };
+    for (const auto& [tool, arguments] : badCalls) {
+        const auto response = CallTool(server, tool, arguments);
+        ASSERT_TRUE(response.contains("error")) << tool << ' ' << arguments;
+        EXPECT_EQ(response["error"]["code"], -32602) << tool << ' ' << arguments;
+    }
+    EXPECT_TRUE(session.ListBodies().empty());
+}
+
+TEST(ServicesTest, McpToolsPublishInputSchemas) {
+    DocumentSession session;
+    McpServer server(session);
+    const auto response = json::parse(server.HandleJsonRpc(
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/list"})"));
+    for (const auto& tool : response["result"]["tools"]) {
+        ASSERT_TRUE(tool.contains("inputSchema")) << tool;
+        const auto& schema = tool["inputSchema"];
+        EXPECT_EQ(schema["type"], "object") << tool;
+        ASSERT_TRUE(schema["properties"].is_object()) << tool;
+        ASSERT_TRUE(schema["required"].is_array()) << tool;
+        for (const auto& name : schema["required"]) {
+            EXPECT_TRUE(schema["properties"].contains(name.get<std::string>())) << tool;
+        }
+        for (const auto& property : schema["properties"]) {
+            EXPECT_TRUE(property.is_object() && property.contains("type")) << tool;
+        }
+    }
+}
+
+TEST(ServicesTest, McpRefreshesAfterPartlyFailedTradeStudy) {
+    DocumentSession session;
+    int refreshes = 0;
+    McpServer server(session, [&]() { ++refreshes; });
+    ASSERT_FALSE(CallTool(server, "cad_add_box", json::object())["result"]["isError"].get<bool>());
+    ASSERT_EQ(refreshes, 1);
+    const double before = session.ListBodies().front().volume;
+
+    // The first value is applied, the second one is impossible.
+    const auto response = CallTool(server, "automation_trade_study",
+                                   {{"feature_id", session.ListFeatures().front().id},
+                                    {"values", {25.0, -5.0}}});
+    EXPECT_TRUE(response["result"]["isError"].get<bool>());
+    EXPECT_NE(session.ListBodies().front().volume, before);
+    EXPECT_EQ(refreshes, 2);
+}
+
+TEST(ServicesTest, McpHttpAcceptsLocalProgramsAndRefusesWebPages) {
+    DocumentSession session;
+    McpServer server(session);
+    const std::string body =
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cad_add_box","arguments":{}}})";
+    const auto post = [&](const std::string& headers, const std::string& target = "/mcp") {
+        return server.HandleHttpRequest("POST " + target + " HTTP/1.1\r\n" + headers +
+                                        "Content-Length: " + std::to_string(body.size()) +
+                                        "\r\n\r\n" + body).status;
+    };
+    const std::string jsonType = "Content-Type: application/json\r\n";
+
+    // What a browser sends for a page on another site, and after DNS rebinding.
+    EXPECT_EQ(post("Host: 127.0.0.1:8765\r\nOrigin: https://evil.example\r\n" + jsonType), 403);
+    EXPECT_EQ(post("Host: 127.0.0.1:8765\r\nOrigin: null\r\nContent-Type: text/plain\r\n"), 403);
+    EXPECT_EQ(post("Host: evil.example:8765\r\n" + jsonType), 403);
+    EXPECT_EQ(post("Host: localhost.evil.example\r\n" + jsonType), 403);
+    EXPECT_EQ(post(jsonType), 403);
+    EXPECT_EQ(post("Host: localhost\r\nContent-Type: text/plain\r\n"), 415);
+    EXPECT_EQ(post("Host: localhost\r\n"), 415);
+    EXPECT_EQ(post("Host: localhost\r\nHost: evil.example\r\n" + jsonType), 400);
+    EXPECT_EQ(post("Host: localhost\r\n" + jsonType, "/other"), 404);
+    EXPECT_EQ(server.HandleHttpRequest("GET /mcp HTTP/1.1\r\nHost: localhost\r\n\r\n").status, 405);
+    EXPECT_EQ(server.HandleHttpRequest("POST /mcp HTTP/1.1\r\nHost: localhost\r\n" + jsonType +
+                                       "\r\n" + body).status, 411);
+    for (const char* length : {"-1", "abc", "999999999", "18446744073709551615", "5000"}) {
+        EXPECT_EQ(server.HandleHttpRequest("POST /mcp HTTP/1.1\r\nHost: localhost\r\n" + jsonType +
+                                           "Content-Length: " + length + "\r\n\r\n" + body).status, 400)
+            << length;
+    }
+    EXPECT_EQ(server.HandleHttpRequest("").status, 400);
+    EXPECT_TRUE(session.ListBodies().empty());
+
+    EXPECT_EQ(post("Host: 127.0.0.1:8765\r\ncontent-type: application/json; charset=utf-8\r\n"), 200);
+    EXPECT_EQ(post("Host: [::1]:8765\r\n" + jsonType), 200);
+    EXPECT_EQ(session.ListBodies().size(), 2U);
 }
 
 TEST(ServicesTest, McpServerIsThreadSafeUnderConcurrentQueries) {
