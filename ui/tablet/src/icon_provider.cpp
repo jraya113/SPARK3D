@@ -1,8 +1,10 @@
 #include "spark3d/ui/tablet/icon_provider.hpp"
 
 #include "spark3d/ui/icons/icon_library.hpp"
+#include "spark3d/ui/tablet/tablet_bridge.hpp"
 
 #include <QQmlEngine>
+#include <QPointer>
 #include <QQuickImageProvider>
 
 #include <algorithm>
@@ -33,7 +35,34 @@ public:
     }
 };
 
+/// The number of the material in the list comes first in the name, and something that changes with
+/// the picture after it.
+class MaterialPictures : public QQuickImageProvider {
+public:
+    explicit MaterialPictures(TabletBridge& bridge)
+        : QQuickImageProvider(QQuickImageProvider::Image), bridge_(&bridge) {}
+
+    QImage requestImage(const QString& id, QSize* size, const QSize&) override {
+        QImage image = bridge_ ? bridge_->MaterialPicture(id.section(QLatin1Char('/'), 0, 0).toInt()) : QImage();
+        if (image.isNull()) {
+            image = QImage(1, 1, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+        }
+        if (size) {
+            *size = image.size();
+        }
+        return image;
+    }
+
+private:
+    QPointer<TabletBridge> bridge_;
+};
+
 } // namespace
+
+void AddMaterialPictures(QQmlEngine& engine, TabletBridge& bridge) {
+    engine.addImageProvider(QStringLiteral("spark-materials"), new MaterialPictures(bridge));
+}
 
 void AddIconProvider(QQmlEngine& engine) {
     engine.addImageProvider(QStringLiteral("spark-icons"), new IconProvider);

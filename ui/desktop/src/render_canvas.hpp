@@ -4,6 +4,7 @@
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <QImage>
+#include <QMarginsF>
 #include <QWidget>
 
 namespace spark3d::ui::desktop {
@@ -28,6 +29,15 @@ public:
 
     /// Width divided by height of the picture. Zero fills the whole canvas.
     void SetAspect(double aspect);
+    /// The tablet shows the canvas through PaintCopy, and covers its margins.
+    void SetByTouch(bool on);
+    void SetMargins(const QMarginsF& margins);
+    /// Draws the canvas at this size, also while it is hidden.
+    void PaintCopy(QPainter& painter, const QSize& wanted);
+    /// Selects what is at this place.
+    void Tap(const QPointF& at);
+    /// Turns the camera for a drag of this many pixels.
+    void TurnBy(const QPointF& by);
     /// Where the picture is, in the canvas.
     [[nodiscard]] QRectF PictureRect() const;
 
@@ -41,6 +51,7 @@ signals:
     /// A click on the picture. `x` and `y` run from 0 to 1, from the top left.
     void Clicked(double x, double y);
     void Resized();
+    void Redrawn();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -51,8 +62,12 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
 
 private:
+    void Paint(QPainter& painter);
+
     viewport::CameraState camera_;
     double aspect_ = 0.0;
+    bool byTouch_ = false;
+    QMarginsF margins_;
     QImage picture_;
     QImage mark_;
     QPointF pressedAt_;

@@ -1,5 +1,7 @@
 #include "spark3d/rocketry/motor.hpp"
 
+#include "xml_reader.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <locale>
@@ -11,18 +13,6 @@
 namespace spark3d::rocketry {
 
 namespace {
-
-/// Reads a whole number or decimal with a point, whatever the language of the computer.
-std::optional<double> ToNumber(std::string_view text) {
-    std::istringstream in{std::string(text)};
-    in.imbue(std::locale::classic());
-    double value = 0.0;
-    if (!(in >> value) || !std::isfinite(value)) {
-        return std::nullopt;
-    }
-    in >> std::ws;
-    return in.eof() ? std::optional(value) : std::nullopt;
-}
 
 std::vector<std::string> Words(std::string_view line) {
     std::istringstream in{std::string(line)};
@@ -84,93 +74,6 @@ std::string Finish(Motor& motor) {
         curve.push_back({curve.back().time + 0.001, 0.0});
     }
     return motor.TotalImpulse() > 0.0 ? std::string{} : "it has no thrust";
-}
-
-struct Tag {
-    std::string name;
-    std::map<std::string, std::string, std::less<>> attributes;
-    bool closing = false;
-};
-
-std::string Unescape(std::string_view text) {
-    constexpr std::pair<std::string_view, char> kEntities[] = {
-        {"&lt;", '<'}, {"&gt;", '>'}, {"&quot;", '"'}, {"&apos;", '\''}, {"&amp;", '&'}};
-    std::string out;
-    while (!text.empty()) {
-        bool found = false;
-        for (const auto& [entity, letter] : kEntities) {
-            if (text.starts_with(entity)) {
-                out += letter;
-                text.remove_prefix(entity.size());
-                found = true;
-                break;
-            }
-        }
-        if (!found) {
-            out += text.front();
-            text.remove_prefix(1);
-        }
-    }
-    return out;
-}
-
-/// The next element of an XML text, or nothing at the end. Skips comments and the header.
-std::optional<Tag> NextTag(std::string_view text, std::size_t& at) {
-    constexpr std::string_view kSpace = " \t\r\n";
-    while (true) {
-        at = text.find('<', at);
-        if (at == std::string_view::npos) {
-            return std::nullopt;
-        }
-        if (text.substr(at).starts_with("<!--")) {
-            const std::size_t end = text.find("-->", at);
-            if (end == std::string_view::npos) {
-                return std::nullopt;
-            }
-            at = end + 3;
-            continue;
-        }
-        ++at;
-        if (at < text.size() && (text[at] == '?' || text[at] == '!')) {
-            continue;
-        }
-        break;
-    }
-    Tag tag;
-    if (at < text.size() && text[at] == '/') {
-        tag.closing = true;
-        ++at;
-    }
-    const std::size_t nameEnd = std::min(text.find_first_of(" \t\r\n/>", at), text.size());
-    tag.name = text.substr(at, nameEnd - at);
-    at = nameEnd;
-    while (true) {
-        at = text.find_first_not_of(kSpace, at);
-        if (at == std::string_view::npos) {
-            return std::nullopt;
-        }
-        if (text[at] == '>') {
-            ++at;
-            return tag;
-        }
-        if (text[at] == '/') {
-            ++at;
-            continue;
-        }
-        const std::size_t equals = text.find('=', at);
-        if (equals == std::string_view::npos) {
-            return std::nullopt;
-        }
-        const std::size_t open = text.find_first_of("\"'", equals);
-        const std::size_t close = open == std::string_view::npos ? open : text.find(text[open], open + 1);
-        if (close == std::string_view::npos) {
-            return std::nullopt;
-        }
-        std::string_view key = text.substr(at, equals - at);
-        key = key.substr(0, key.find_first_of(kSpace));
-        tag.attributes[std::string(key)] = Unescape(text.substr(open + 1, close - open - 1));
-        at = close + 1;
-    }
 }
 
 } // namespace

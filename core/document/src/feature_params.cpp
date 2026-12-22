@@ -390,7 +390,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kCount, param::kRootChord, param::kTipChord, param::kSweep,
                                   param::kSpan, param::kThickness, param::kEdge,
                                   param::kOffset, param::kTurnDeg, param::kMaterial,
-                                  param::kMass};
+                                  param::kDensity, param::kMass};
         return kNames;
     }
     case FeatureType::RocketMotorMount: {

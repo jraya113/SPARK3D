@@ -299,6 +299,10 @@ double RoundToStep(double value, double mmPerPixel) {
     return std::round(value / step) * step;
 }
 
+// In the order of shell::RenderPanel and shell::HostControl::Kind
+constexpr const char* kRenderPanels[] = {"materials", "lighting", "background", "camera", "picture"};
+constexpr const char* kControlKinds[] = {"text", "choice", "number", "slider", "switch", "color", "button"};
+
 const std::map<QString, shell::SheetAction>& SheetActions() {
     static const std::map<QString, shell::SheetAction> actions{{QStringLiteral("tablet.drawing"), shell::SheetAction::Open},
                                                                {QStringLiteral("tablet.drawing_done"), shell::SheetAction::Close},
@@ -315,10 +319,19 @@ TabletBridge::TabletBridge(document::ICommandSession& session, QObject* parent)
       session_(session),
       edit_(session),
       previewTimer_(new QTimer(this)),
-      helpTimer_(new QTimer(this)) {
+      helpTimer_(new QTimer(this)),
+      picturesTimer_(new QTimer(this)) {
     // A drag asks for more values than the model can be rebuilt for, so only the last one counts.
     previewTimer_->setSingleShot(true);
     connect(previewTimer_, &QTimer::timeout, this, &TabletBridge::ShowPendingValue);
+    // The pictures of the materials come one by one, and each time all of them are loaded again.
+    constexpr int kPicturesMs = 400;
+    picturesTimer_->setSingleShot(true);
+    picturesTimer_->setInterval(kPicturesMs);
+    connect(picturesTimer_, &QTimer::timeout, this, [this]() {
+        ++renderPictures_;
+        emit RenderPicturesUpdated();
+    });
     constexpr int kHelpGraceMs = 450;
     helpTimer_->setSingleShot(true);
     helpTimer_->setInterval(kHelpGraceMs);
@@ -330,6 +343,7 @@ void TabletBridge::SetHost(shell::WorkspaceHost* host) {
     emit HostUpdated();
     UpdateSketch();
     UpdateSheet();
+    UpdateRender(shell::RenderChange::State);
 }
 
 void TabletBridge::SetViewport(viewport::ViewportWidget* viewport) {
@@ -479,6 +493,134 @@ void TabletBridge::UpdateSheet() {
     emit SketchUpdated(); // It may be covered now, or show again.
     emit PageRedrawn();
     emit DocumentUpdated();
+}
+
+void TabletBridge::UpdateRender(shell::RenderChange what) {
+    const bool open = RenderOpen();
+    if (open != renderOpen_) {
+        renderOpen_ = open;
+        if (open && (!items_.empty() || !sketchId_.empty())) {
+            ClearSelection();
+        }
+        emit SketchUpdated(); // The picture covers everything else.
+        emit PageRedrawn();
+        emit DocumentUpdated();
+        UpdateRender(shell::RenderChange::Materials);
+        what = shell::RenderChange::State;
+    }
+    switch (what) {
+    case shell::RenderChange::State:
+        SetRenderPanel(renderPanel_);
+        emit RenderProgressed();
+        break;
+    case shell::RenderChange::Progress: emit RenderProgressed(); break;
+    case shell::RenderChange::Materials:
+        renderMaterials_ = host_ ? host_->RenderMaterials() : std::vector<shell::HostMaterial>{};
+        emit RenderMaterialsUpdated();
+        break;
+    case shell::RenderChange::Pictures:
+        if (!picturesTimer_->isActive()) {
+            picturesTimer_->start();
+        }
+        break;
+    case shell::RenderChange::Look: emit PageRedrawn(); break;
+    }
+}
+
+bool TabletBridge::RenderOpen() const {
+    return host_ && host_->RenderState().open;
+}
+
+QVariantMap TabletBridge::Render() const {
+    const auto state = host_ ? host_->RenderState() : shell::HostRenderState{};
+    return {{QStringLiteral("open"), state.open},
+            {QStringLiteral("canUndo"), state.canUndo},
+            {QStringLiteral("canRedo"), state.canRedo},
+            {QStringLiteral("material"), QString::fromStdString(state.material)}};
+}
+
+QVariantMap TabletBridge::RenderProgress() const {
+    const auto state = host_ ? host_->RenderState() : shell::HostRenderState{};
+    return {{QStringLiteral("text"), QString::fromStdString(state.progress)}, {QStringLiteral("saving"), state.saving}};
+}
+
+void TabletBridge::SetRenderPanel(const QString& name) {
+    renderPanel_ = name;
+    renderControls_.clear();
+    const auto found = std::find_if(std::begin(kRenderPanels), std::end(kRenderPanels),
+                                    [&name](const char* known) { return name == QLatin1String(known); });
+    if (host_ && found != std::end(kRenderPanels)) {
+        for (const auto& control : host_->RenderControls(static_cast<shell::RenderPanel>(found - std::begin(kRenderPanels)))) {
+            QStringList choices;
+            for (const auto& choice : control.choices) {
+                choices << QString::fromStdString(choice);
+            }
+            renderControls_ << QVariantMap{{QStringLiteral("kind"), QLatin1String(kControlKinds[static_cast<std::size_t>(control.kind)])},
+                                           {QStringLiteral("id"), QString::fromStdString(control.id)},
+                                           {QStringLiteral("label"), QString::fromStdString(control.label)},
+                                           {QStringLiteral("text"), QString::fromStdString(control.text)},
+                                           {QStringLiteral("value"), control.value},
+                                           {QStringLiteral("least"), control.least},
+                                           {QStringLiteral("most"), control.most},
+                                           {QStringLiteral("unit"), QString::fromStdString(control.unit)},
+                                           {QStringLiteral("choices"), choices},
+                                           {QStringLiteral("usable"), control.usable}};
+        }
+    }
+    emit RenderUpdated();
+}
+
+QVariantList TabletBridge::RenderMaterials() const {
+    QVariantList out;
+    for (const auto& material : renderMaterials_) {
+        out << QVariantMap{{QStringLiteral("id"), QString::fromStdString(material.id)},
+                           {QStringLiteral("name"), QString::fromStdString(material.name)}};
+    }
+    return out;
+}
+
+QImage TabletBridge::MaterialPicture(int index) const {
+    return host_ && index >= 0 && index < static_cast<int>(renderMaterials_.size())
+               ? host_->RenderMaterialPicture(renderMaterials_[static_cast<std::size_t>(index)].id)
+               : QImage();
+}
+
+void TabletBridge::setRenderControl(const QString& id, double value) {
+    for (const auto& entry : std::as_const(renderControls_)) {
+        const auto control = entry.toMap();
+        if (control.value(QStringLiteral("id")).toString() != id) {
+            continue;
+        }
+        const QString kind = control.value(QStringLiteral("kind")).toString();
+        if (kind == QLatin1String("choice") || kind == QLatin1String("button") || value < control.value(QStringLiteral("least")).toDouble()) {
+            // These may open a dialog.
+            WithHost([name = id.toStdString(), value](shell::WorkspaceHost& host) { host.SetRenderControl(name, value); });
+        } else if (host_) {
+            host_->SetRenderControl(id.toStdString(), value);
+        }
+        return;
+    }
+    if (host_) { // In another panel, such as Cancel
+        host_->SetRenderControl(id.toStdString(), value);
+    }
+}
+
+void TabletBridge::searchMaterials(const QString& text) {
+    if (host_) {
+        host_->SearchRenderMaterials(text.toStdString());
+    }
+}
+
+void TabletBridge::useMaterial(const QString& id) {
+    if (host_) {
+        host_->UseRenderMaterial(id.toStdString());
+    }
+}
+
+void TabletBridge::setRenderMargins(double left, double top, double right, double bottom) {
+    if (host_) {
+        host_->SetRenderMargins(left, top, right, bottom);
+    }
 }
 
 SelectionKind TabletBridge::Kind() const {
@@ -714,11 +856,11 @@ QVariantList TabletBridge::History() const {
 }
 
 bool TabletBridge::CanUndo() const {
-    return SheetOpen() ? host_->SheetState().canUndo : SketchOpen() || edit_.HasResult() || session_.CanUndo();
+    return RenderOpen() ? host_->RenderState().canUndo : SheetOpen() ? host_->SheetState().canUndo : SketchOpen() || edit_.HasResult() || session_.CanUndo();
 }
 
 bool TabletBridge::CanRedo() const {
-    return SheetOpen() ? host_->SheetState().canRedo : SketchOpen() || (!edit_.HasResult() && session_.CanRedo());
+    return RenderOpen() ? host_->RenderState().canRedo : SheetOpen() ? host_->SheetState().canRedo : SketchOpen() || (!edit_.HasResult() && session_.CanRedo());
 }
 
 QString TabletBridge::DisplayModeName() const {
@@ -731,7 +873,7 @@ QString TabletBridge::DisplayModeName() const {
 }
 
 bool TabletBridge::SketchOpen() const {
-    return host_ && host_->SketchState().open && !SheetOpen();
+    return host_ && host_->SketchState().open && !SheetOpen() && !RenderOpen();
 }
 
 bool TabletBridge::SheetOpen() const {
@@ -1387,7 +1529,9 @@ constexpr double kDegreesPerPixel = 0.35;
 }
 
 void TabletBridge::orbit(double dx, double dy) {
-    if (!SheetOpen()) {
+    if (RenderOpen()) {
+        host_->TurnRender(dx, dy);
+    } else if (!SheetOpen()) {
         OnView([=](auto& view) { view.OrbitBy(-dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
     }
 }
@@ -1442,7 +1586,9 @@ void TabletBridge::grab(double x, double y) {
 }
 
 void TabletBridge::dragTo(double x, double y, double dx, double dy) {
-    if (!SheetOpen()) {
+    if (RenderOpen()) {
+        host_->TurnRender(dx, dy);
+    } else if (!SheetOpen()) {
         OnView([=](auto& view) { view.DragOrOrbit(x, y, -dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
     }
 }
@@ -1621,6 +1767,8 @@ void TabletBridge::run(const QString& command) {
             }
             host.OnSheet(wanted);
         });
+    } else if (command == QLatin1String("tablet.render") || command == QLatin1String("tablet.render_done")) {
+        WithHost([show = command == QLatin1String("tablet.render")](shell::WorkspaceHost& host) { host.ShowRenderPage(show); });
     } else {
         RunOnHost(command.toStdString());
     }
@@ -2004,6 +2152,10 @@ void TabletBridge::fitAll() {
 }
 
 void TabletBridge::setView(const QString& name) {
+    if (RenderOpen()) {
+        host_->RunCommand("view.iso");
+        return;
+    }
     for (const auto& [known, standard] : kViews) {
         if (name == QLatin1String(known)) {
             OnView([standard](auto& view) { view.SetStandardView(standard); });

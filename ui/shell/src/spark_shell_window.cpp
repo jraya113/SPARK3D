@@ -54,6 +54,8 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
             tablet_->Bridge(), &tablet::TabletBridge::UpdateSheet);
     connect(desktop_, &desktop::DesktopWorkspace::SheetRedrawn,
             tablet_->Bridge(), &tablet::TabletBridge::PageRedrawn);
+    connect(desktop_, &desktop::DesktopWorkspace::RenderChanged,
+            tablet_->Bridge(), &tablet::TabletBridge::UpdateRender);
 
     const auto showTitle = [this](const QString& title) {
         setWindowTitle(tr("%1 — SPARK3D").arg(title));

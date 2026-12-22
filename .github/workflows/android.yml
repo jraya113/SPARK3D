@@ -221,13 +221,46 @@ jobs:
           sleep 10
           adb exec-out screencap -p > shots/face.png
           echo "Screenshot with a selected face: $(stat -c %s shots/face.png) bytes"
+          face=$(stat -c %s shots/face.png)
+          # Android changes its theme now and then. The app has to stay the same process.
+          before="$(adb shell pidof $app || true)"
+          adb shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
+          sleep 10
+          after="$(adb shell pidof $app || true)"
+          echo "Process before and after a theme change: $before, $after"
           adb logcat -d > shots/logcat.txt
           grep -E 'FATAL|DEBUG  *:|F libc|qrc:/| default :' shots/logcat.txt | cut -c1-300 | tail -n 80 || true
-          adb shell pidof $app
-          if [ "$size" -lt 100000 ] || grep -qE 'qrc:/.*(unavailable|not found|not installed)' shots/logcat.txt; then
-            echo "::error::The app started, but its interface did not show"
-            exit 1
+          problem=""
+          if [ -z "$before" ] || [ "$before" != "$after" ]; then
+            problem="The app stopped or started again by itself"
           fi
+          if [ "$size" -lt 100000 ] || [ "$face" -lt 100000 ] ||
+              grep -qE 'qrc:/.*(unavailable|not found|not installed)' shots/logcat.txt; then
+            problem="The app started, but its interface did not show"
+          fi
+          [ -n "$problem" ] || exit 0
+          # What the app was doing. A lone waiting qtMainLoopThread means that main() never ran.
+          echo "::group::Window in front, and times that Android made the activity again"
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+          adb logcat -b events -d | grep -E 'relaunch|wm_on_(create|destroy)_called|am_(crash|anr|kill|proc_died)' |
+            grep spark3d | cut -c1-300 || true
+          echo "::endgroup::"
+          if [ -n "$after" ]; then
+            echo "::group::Threads"
+            adb shell top -H -b -n 1 -p "$after" | head -n 80 || true
+            echo "::endgroup::"
+            echo "::group::Last log lines of the app"
+            adb logcat -d --pid="$after" | cut -c1-300 | tail -n 100 || true
+            echo "::endgroup::"
+            echo "::group::What each thread waits for"
+            adb bugreport shots/bugreport.zip > /dev/null 2>&1 || true
+            unzip -p shots/bugreport.zip 'bugreport-*.txt' 2> /dev/null |
+              sed -n "/^----- pid $after at /,/^Zygote loaded classes/p" | cut -c1-200 | head -n 500 || true
+            rm -f shots/bugreport.zip
+            echo "::endgroup::"
+          fi
+          echo "::error::$problem"
+          exit 1
 
       - name: Show the app on a phone and on a foldable
         run: |

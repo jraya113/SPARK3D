@@ -263,6 +263,7 @@ kernel::Result<AssemblyDocument> ReadExactFile(const std::filesystem::path& path
         return Res::Failure(solids.error);
     }
     doc.roots = std::move(solids.value);
+    doc.annotations = std::move(read.value.annotations);
     return doc.roots.empty() ? Res::Failure("The file has no parts") : Res::Success(std::move(doc));
 } catch (const Standard_Failure& ex) {
     return kernel::Result<AssemblyDocument>::Failure(
@@ -279,6 +280,7 @@ kernel::Result<std::vector<std::string>> WriteModelFile(
     std::vector<std::string> leftOut;
     AssemblyDocument written;
     written.name = doc.name;
+    written.annotations = doc.annotations;
     for (const auto& root : doc.roots) {
         std::vector<AssemblyNode> parts;
         ListParts(root, parts);

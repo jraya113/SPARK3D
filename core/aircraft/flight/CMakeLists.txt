@@ -8,6 +8,7 @@ add_library(spark3d_aircraft_flight STATIC
     src/flight_plan.cpp
     src/mass_items.cpp
     src/multirotor_flight.cpp
+    src/own_design.cpp
     src/performance.cpp
     src/ready_designs.cpp
 )
