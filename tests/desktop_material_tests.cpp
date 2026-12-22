@@ -189,6 +189,45 @@ TEST_F(DesktopMaterialTest, OwnMaterialStaysWithTheDocument) {
     });
 }
 
+TEST_F(DesktopMaterialTest, DocumentKeepsTheValuesOfALibraryMaterial) {
+    AddBox(100, 100, 100);
+    choice->setCurrentText(QStringLiteral("ABS"));
+    const auto abs = *materials::Find("ABS");
+    const QString path = folder.filePath(QStringLiteral("kept.spark3d"));
+    PickFile(path);
+    Run("file.save");
+    auto state = spark3d::document::LoadDocument(path.toStdString());
+    ASSERT_TRUE(state) << state.error;
+    EXPECT_EQ(materials::ReadCsv(state.value.properties["materialData"], "ABS"), abs);
+    Use([&](QDialog& window) { EXPECT_EQ(Table(window).rowCount(), static_cast<int>(materials::Library().size())); });
+
+    // As from a version of SPARK3D whose library had another density.
+    auto older = abs;
+    older.density = 2000.0;
+    state.value.properties["materialData"] = materials::WriteCsv({&older, 1});
+    ASSERT_TRUE(spark3d::document::SaveDocument(state.value, path.toStdString()));
+    ASSERT_TRUE(workspace.OpenFile(path)) << status;
+    EXPECT_EQ(choice->currentText(), QStringLiteral("ABS"));
+    EXPECT_FALSE(workspace.IsModified());
+    Use([&](QDialog& window) {
+        EXPECT_EQ(Table(window).rowCount(), static_cast<int>(materials::Library().size()) + 1);
+        const auto* values = window.findChild<QTableWidget*>(QStringLiteral("materialValues"));
+        EXPECT_EQ(values->item(0, 1)->text(), QStringLiteral("2000 kg/m³"));
+        EXPECT_FALSE(Button(window, "editMaterial").isEnabled());
+        // The other one with this name has the values of the library.
+        for (int row = 0; row < Table(window).rowCount(); ++row) {
+            if (Table(window).item(row, 0)->text() == QStringLiteral("ABS")) {
+                Table(window).selectRow(row);
+            }
+        }
+        Button(window, "assignMaterial").click();
+    });
+    EXPECT_TRUE(workspace.IsModified());
+    Run("file.save");
+    state = spark3d::document::LoadDocument(path.toStdString());
+    EXPECT_EQ(materials::ReadCsv(state.value.properties["materialData"], "ABS"), abs);
+}
+
 TEST_F(DesktopMaterialTest, CopyCanBeChangedAndTheDocumentFollows) {
     Use([&](QDialog& window) {
         Search(window, "6061-T6");

@@ -110,6 +110,7 @@ void PhoneModel::Take(Outcome& outcome) {
             entry_ = std::move(outcome.entry);
             title_ = outcome.title;
             material_ = Text(model.material);
+            materialData_ = std::move(model.materialData);
             missing_ = outcome.missing;
             opened_ = true;
             emit loaded(model.bodies, model.finish);
@@ -291,18 +292,28 @@ QVariantList PhoneModel::facts(const QString& bodyId) const {
                                                               : tr("%1 cm³").arg(QLocale().toString(body->volume / 1000.0, 'g', 4)));
     }
     std::string material = material_.toStdString();
+    std::string values = materialData_;
     const auto features = session_.ListFeatures();
     if (const auto placed = document::ComponentOfBody(features, id); placed.component) {
         material.clear();
+        values.clear();
         if (const auto& part = placed.component->component) {
-            const auto own = part->properties.find("material");
-            material = own == part->properties.end() ? std::string() : own->second;
+            const auto property = [&part](const char* name) {
+                const auto it = part->properties.find(name);
+                return it == part->properties.end() ? std::string() : it->second;
+            };
+            material = property("material");
+            values = property("materialData");
             add(tr("Part"), Text(part->name));
         }
     }
     if (!material.empty() && material != "Generic") {
         add(tr("Material"), Text(material));
-        const auto* known = materials::Find(material);
+        // The values that the document was designed with come first. Older ones only have the name.
+        auto known = materials::ReadCsv(values, material);
+        if (const auto* library = materials::Find(material); !known && library) {
+            known = *library;
+        }
         if (known && known->density > 0.0 && body->volume > 0.0) {
             add(tr("Weight"), WeightText(body->volume * known->density * 1.0e-6)); // mm3 times kg/m3
         }

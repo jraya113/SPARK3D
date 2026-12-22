@@ -673,12 +673,9 @@ TEST_F(DesktopSheetTest, TheDocumentRemembersASheetBesideIt) {
     EXPECT_FALSE(workspace.IsModified());
 
     // The file has the name of the sheet, but not the folder.
-    QFile saved(part);
-    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
-    const auto text = saved.readAll();
-    EXPECT_TRUE(text.contains("sizes.csv"));
-    EXPECT_FALSE(text.contains(folder.path().toUtf8()));
-    saved.close();
+    const auto text = spark3d::document::ReadDocumentText(part.toStdString()).value;
+    EXPECT_NE(text.find("sizes.csv"), std::string::npos);
+    EXPECT_EQ(text.find(folder.path().toStdString()), std::string::npos);
 
     Click(QStringLiteral("newButton"));
     Write("width,80\n");
@@ -693,10 +690,9 @@ TEST_F(DesktopSheetTest, TheDocumentNamesNoOtherFolder) {
     const QString elsewhere = other.filePath(QStringLiteral("part.spark3d"));
     ChooseFile(QStringLiteral("saveButton"), elsewhere);
     EXPECT_NE(status.find("does not remember its spreadsheet"), std::string::npos) << status;
-    QFile saved(elsewhere);
-    ASSERT_TRUE(saved.open(QIODevice::ReadOnly));
-    EXPECT_FALSE(saved.readAll().contains("sizes.csv"));
-    saved.close();
+    const auto text = spark3d::document::ReadDocumentText(elsewhere.toStdString());
+    ASSERT_TRUE(text) << text.error;
+    EXPECT_EQ(text.value.find("sizes.csv"), std::string::npos);
 
     // A file from someone else cannot make SPARK3D read outside its folder.
     auto state = session.ExportState();

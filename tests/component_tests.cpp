@@ -124,9 +124,7 @@ TEST_F(ComponentTest, AnAssemblyMovesToAnotherFolderWithItsParts) {
     ASSERT_TRUE(session.AddFeature(Component(plate, {5, 0, 0})).ok);
     Save(session, folder / "assembly.spark3d");
 
-    std::ifstream file(folder / "assembly.spark3d");
-    const std::string text{std::istreambuf_iterator<char>(file), {}};
-    file.close();
+    const std::string text = spark3d::document::ReadDocumentText(folder / "assembly.spark3d").value;
     EXPECT_NE(text.find("\"component\": \"parts/plate.spark3d\""), std::string::npos);
     EXPECT_EQ(text.find(ComponentFileName(folder)), std::string::npos) << "the path of the folder is in the file";
 

@@ -8,6 +8,7 @@ if(SPARK3D_MOBILE)
 endif()
 
 add_subdirectory(process)
+add_subdirectory(package)
 add_subdirectory(materials)
 add_subdirectory(rocketry)
 add_subdirectory(kernel)

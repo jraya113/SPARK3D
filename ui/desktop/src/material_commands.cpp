@@ -108,23 +108,16 @@ void DesktopWorkspace::OnShowMaterials() {
 void DesktopWorkspace::StoreMaterial(document::DocumentState& state) const {
     state.properties[kMaterialKey] = activeMaterial_.name;
     state.properties[kAppearance] = activeAppearanceId_.toStdString();
-    std::vector<materials::Material> special; // Not as in the library
-    const auto add = [&special](const materials::Material& material) {
-        const auto* known = materials::Find(material.name);
-        const auto same = [&material](const auto& other) { return other.name == material.name; };
-        if ((!known || *known != material) && std::none_of(special.begin(), special.end(), same)) {
-            special.push_back(material);
-        }
-    };
-    add(activeMaterial_);
+    // Also those of the library, so that the document keeps the numbers it was designed with when a
+    // later version of the library has others.
+    std::vector<materials::Material> used{activeMaterial_};
     for (const auto& [body, name] : document::BodyMaterials(state.records)) {
-        if (const auto material = MaterialNamed(name); material.name == name) {
-            add(material);
+        const auto same = [&name](const auto& other) { return other.name == name; };
+        if (const auto material = MaterialNamed(name); material.name == name && std::none_of(used.begin(), used.end(), same)) {
+            used.push_back(material);
         }
     }
-    if (!special.empty()) {
-        state.properties[kMaterialDataKey] = materials::WriteCsv(special);
-    }
+    state.properties[kMaterialDataKey] = materials::WriteCsv(used);
 }
 
 QString DesktopWorkspace::RestoreMaterial(const document::DocumentState& state) {

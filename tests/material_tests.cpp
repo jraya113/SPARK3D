@@ -149,4 +149,12 @@ TEST(MaterialLibraryTest, ImpossibleValuesAreRefusedWithAReason) {
     EXPECT_NE(Problem(m), "");
 }
 
+TEST(MaterialLibraryTest, EveryMaterialKeepsItsDigitsInADocument) {
+    for (const auto& m : spark3d::materials::Library()) {
+        EXPECT_EQ(spark3d::materials::ReadCsv(spark3d::materials::WriteCsv({&m, 1}), m.name), m) << m.name;
+    }
+    EXPECT_FALSE(spark3d::materials::ReadCsv("name,density\nA,5\n", "B"));
+    EXPECT_FALSE(spark3d::materials::ReadCsv("", ""));
+}
+
 } // namespace

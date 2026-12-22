@@ -1,12 +1,17 @@
 #include "spark3d/document/document_file.hpp"
 
+#include "body_record.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/generators/library.hpp"
+#include "spark3d/package/package.hpp"
+#include "stored_bodies.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <memory>
@@ -403,10 +408,34 @@ FeatureNode FeatureFrom(const json& j) {
     return f;
 }
 
-} // namespace
-
-kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
+kernel::Result<std::string> BytesOf(const std::filesystem::path& path) {
     using Out = kernel::Result<std::string>;
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        return Out::Failure("Cannot open the file");
+    }
+    std::string bytes;
+    std::string block(std::size_t{1} << 20, '\0');
+    while (file.read(block.data(), static_cast<std::streamsize>(block.size())) || file.gcount() > 0) {
+        bytes.append(block.data(), static_cast<std::size_t>(file.gcount()));
+    }
+    return file.bad() ? Out::Failure("Cannot read the file") : Out::Success(std::move(bytes));
+}
+
+/// Stands for the features as they are in a file. A plain FNV-1a hash: it notices an edit by another
+/// program, and is no protection against someone who changes both.
+std::string HistoryOf(const json& document) {
+    std::uint64_t hash = 0xcbf29ce484222325U;
+    for (const char c : document.at("features").dump()) {
+        hash = (hash ^ static_cast<unsigned char>(c)) * 0x100000001b3U;
+    }
+    std::array<char, 17> text{};
+    std::snprintf(text.data(), text.size(), "%016llx", static_cast<unsigned long long>(hash));
+    return text.data();
+}
+
+kernel::Result<json> DocumentToJson(const DocumentState& state) {
+    using Out = kernel::Result<json>;
     try {
         json j;
         j["format"] = kFormatName;
@@ -446,15 +475,22 @@ kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
             j["animation"].push_back({{"kind", static_cast<int>(action.kind)}, {"target", action.target}, {"from", action.from}, {"to", action.to}, {"start", action.start}, {"end", action.end}, {"smooth", action.smooth}});
         }
         j["properties"] = state.properties;
-        return Out::Success(j.dump(1));
+        return Out::Success(std::move(j));
     } catch (const std::exception& ex) {
         return Out::Failure(std::string("Cannot save: ") + ex.what());
     }
 }
 
-kernel::Result<DocumentState> ParseDocument(std::string_view text) {
+kernel::Result<std::string> TextOf(const json& document) {
+    try {
+        return kernel::Result<std::string>::Success(document.dump(1));
+    } catch (const std::exception& ex) { // Text that is not UTF-8
+        return kernel::Result<std::string>::Failure(std::string("Cannot save: ") + ex.what());
+    }
+}
+
+kernel::Result<DocumentState> DocumentFromJson(const json& j) {
     using Out = kernel::Result<DocumentState>;
-    const json j = json::parse(text, nullptr, false);
     if (!j.is_object() || j.value("format", json()) != kFormatName) {
         return Out::Failure("This file is not a SPARK3D document");
     }
@@ -523,6 +559,35 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
     }
 }
 
+} // namespace
+
+bool SameFeatures(const std::vector<FeatureNode>& a, const std::vector<FeatureNode>& b) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        FeatureNode left = a[i];
+        FeatureNode right = b[i];
+        if (left.importedBrep == right.importedBrep) { // Often long, and usually shared
+            left.importedBrep = nullptr;
+            right.importedBrep = nullptr;
+        }
+        if (left.component != right.component || ToJson(left) != ToJson(right)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+kernel::Result<std::string> SerializeDocument(const DocumentState& state) {
+    const auto j = DocumentToJson(state);
+    return j ? TextOf(j.value) : kernel::Result<std::string>::Failure(j.error);
+}
+
+kernel::Result<DocumentState> ParseDocument(std::string_view text) {
+    return DocumentFromJson(json::parse(text, nullptr, false));
+}
+
 std::string FeatureTypeName(FeatureType type) {
     return NameOf(kFeatureTypes, type);
 }
@@ -576,16 +641,29 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
             }
         }
     }
-    const auto text = SerializeDocument(written);
+    const auto j = DocumentToJson(written);
+    const auto text = j ? TextOf(j.value) : kernel::Result<std::string>::Failure(j.error);
     if (!text) {
         return Out::Failure(text.error);
+    }
+    std::vector<package::Entry> entries{{std::string(package::kDocumentEntry), text.value}};
+    if (state.finished && SameFeatures(state.finished->features, state.features)) {
+        auto shapes = StoreBodies(*state.finished, HistoryOf(j.value));
+        std::move(shapes.begin(), shapes.end(), std::back_inserter(entries));
+    }
+    auto bytes = package::Write(entries);
+    if (!bytes && entries.size() > 1) {
+        bytes = package::Write({entries.data(), 1}); // Too large with the shapes
+    }
+    if (!bytes) {
+        return Out::Failure("The document is too large to save");
     }
     std::filesystem::path temporary = path;
     temporary += ".tmp";
     std::error_code ignored;
     {
         std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-        file.write(text.value.data(), static_cast<std::streamsize>(text.value.size()));
+        file.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
         file.close();
         if (!file) {
             std::filesystem::remove(temporary, ignored);
@@ -601,18 +679,35 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
     return Out::Success(true);
 }
 
+kernel::Result<std::string> ReadDocumentText(const std::filesystem::path& path) {
+    using Out = kernel::Result<std::string>;
+    const auto bytes = BytesOf(path);
+    if (!bytes) {
+        return bytes;
+    }
+    std::string error;
+    auto text = package::DocumentText(bytes.value, error);
+    return text ? Out::Success(std::move(*text)) : Out::Failure(error);
+}
+
 kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, ComponentLibrary* library) {
-    std::ifstream file(path, std::ios::binary);
-    if (!file) {
-        return kernel::Result<DocumentState>::Failure("Cannot open the file");
+    using Out = kernel::Result<DocumentState>;
+    const auto bytes = BytesOf(path);
+    if (!bytes) {
+        return Out::Failure(bytes.error);
     }
-    const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-    if (file.bad()) {
-        return kernel::Result<DocumentState>::Failure("Cannot read the file");
+    std::string error;
+    const auto text = package::DocumentText(bytes.value, error);
+    if (!text) {
+        return Out::Failure(error);
     }
-    auto state = ParseDocument(text);
+    const json j = json::parse(*text, nullptr, false);
+    auto state = DocumentFromJson(j);
     if (!state) {
         return state;
+    }
+    if (const auto package = package::Reader::Open(bytes.value)) {
+        state.value.finished = ReadBodies(*package, HistoryOf(j), state.value);
     }
     ComponentLibrary own;
     const auto folder = std::filesystem::absolute(path).parent_path();
