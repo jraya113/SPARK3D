@@ -7,6 +7,6 @@ Touch and pen interface: the model fills the screen, floating panels hold the to
 - **Direct modeling**: `LiveEdit` keeps the features of one edit in step with its arrows, turning knobs or the keypad while they are dragged, as one undo step. To add an edit, give it an `EditKind`, its handles and an entry in `kEditActions` of `src/tablet_bridge.cpp`.
 - **Selection**: `TabletBridge::Picked` gets every tap from either view. It adds to the selection, passes the item to an open panel, or measures it.
 - **Measure and Section View**: Both only look at the model, so they never change the document. The numbers come from `/viewport` (`measurement.hpp`, `section_cut.hpp`), which the desktop uses as well.
-- **Sketches**: `SketchView` paints the desktop's sketch canvas and passes touches to it, so both interfaces draw and constrain the same way.
+- **Sketches and drawings**: `PageView` paints the desktop's sketch canvas over the 3D view, or its drawing sheet, and passes touches to it, so both interfaces draw, constrain and annotate the same way.
 - **Two views, one interface**: `TabletInterface.qml` lies over the desktop's viewport widget (`TabletOverlay.qml`), or over a Qt Quick view on Android (`TabletAndroidView.qml`).
 - **Language**: QML describes the layout only. Logic belongs in C++.

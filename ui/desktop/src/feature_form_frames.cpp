@@ -1,12 +1,10 @@
 // The inputs of frames: members along lines, trimmed ends, end caps and gussets.
 #include "feature_form.hpp"
-#include "spark3d/document/sketch_data.hpp"
 #include "spark3d/generators/frames.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
-#include <QListWidget>
 #include <QToolButton>
 
 #include <algorithm>
@@ -17,72 +15,9 @@ namespace param = document::param;
 using document::FeatureNode;
 using document::FeatureType;
 
-namespace {
-
-/// True when a frame can follow every curve of the sketch.
-bool IsSkeleton(const document::SketchData& sketch) {
-    bool any = false;
-    for (const auto& curve : sketch.curves) {
-        if (curve.construction) {
-            continue;
-        }
-        if (curve.kind != kernel::SketchCurveKind::Line && curve.kind != kernel::SketchCurveKind::Arc) {
-            return false;
-        }
-        any = true;
-    }
-    return any;
-}
-
-} // namespace
-
 void FeatureForm::Frame() {
     using generators::ProfileFamily;
-    panel_.SetSection(ParameterDialog::Section::Input);
-    auto* source = panel_.AddChoice(QStringLiteral("source"), Tr("Along:"), {Tr("Lines of sketches"), Tr("Edges of a body")});
-    auto* sketches = panel_.AddList(QStringLiteral("sketches"), Tr("Sketches:"), false);
-    auto* edges = Pick("frameEdges", Tr("Edges:"), Tr("Select straight edges or arcs of one body"), {Kind::Edge}, true);
-    Fill(edges, Kind::Edge, start_.toolBodyId, start_.targetEdgeIds);
-    panel_.SetSection(ParameterDialog::Section::Behavior);
-    std::string newest = workspace_.lastSketchId_;
-    const auto features = workspace_.session_.ListFeatures();
-    const auto usable = [](const FeatureNode& f) {
-        return f.type == FeatureType::Sketch && document::IsActive(f) && f.sketch && IsSkeleton(*f.sketch);
-    };
-    if (std::none_of(features.begin(), features.end(), [&](const auto& f) { return usable(f) && f.id == newest; })) {
-        for (const auto& f : features) {
-            newest = usable(f) ? f.id : newest;
-        }
-    }
-    for (const auto& f : features) {
-        const bool used = std::find(start_.referenceFeatureIds.begin(), start_.referenceFeatureIds.end(), f.id) !=
-                          start_.referenceFeatureIds.end();
-        if (!usable(f) && !used) {
-            continue;
-        }
-        auto* item = new QListWidgetItem(QString::fromStdString(f.name.empty() ? f.id : f.name));
-        item->setData(Qt::UserRole, QString::fromStdString(f.id));
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(used || (IsNew() && f.id == newest) ? Qt::Checked : Qt::Unchecked);
-        sketches->addItem(item);
-    }
-    source->setCurrentIndex(!edges->items.empty() || sketches->count() == 0 ? 1 : 0);
-    OnRead([source, sketches, edges](FeatureNode& f) {
-        f.referenceFeatureIds.clear();
-        f.targetEdgeIds.clear();
-        f.toolBodyId.clear();
-        if (source->currentIndex() == 1) {
-            f.toolBodyId = edges->BodyId();
-            f.targetEdgeIds = edges->Ids(Kind::Edge);
-            return;
-        }
-        for (int i = 0; i < sketches->count(); ++i) {
-            if (sketches->item(i)->checkState() == Qt::Checked) {
-                f.referenceFeatureIds.push_back(sketches->item(i)->data(Qt::UserRole).toString().toStdString());
-            }
-        }
-    });
-
+    RouteInputs();
     QStringList families;
     for (int i = 0; i < generators::kProfileFamilies; ++i) {
         families << Tr(generators::ProfileFamilyName(static_cast<ProfileFamily>(i)).c_str());
@@ -118,9 +53,6 @@ void FeatureForm::Frame() {
     Length(param::kGap, "gap", Tr("Gap for the weld:"), 0.0, 0.0, 50.0);
     auto* note = panel_.AddNote(QStringLiteral("facts"));
     OnChange([=, this]() {
-        const bool alongEdges = source->currentIndex() == 1;
-        panel_.SetShown(sketches, !alongEdges);
-        panel_.SetShown(edges->button, alongEdges);
         const auto kind = static_cast<ProfileFamily>(family->currentIndex());
         const auto& sizes = generators::ProfileSizes(kind);
         const auto index = static_cast<std::size_t>(std::max(0, size->currentIndex()));

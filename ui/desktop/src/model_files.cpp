@@ -1,0 +1,384 @@
+#include "model_files.hpp"
+
+#include "file_path.hpp"
+#include "parameter_dialog.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+
+#ifdef SPARK3D_HAS_PRESENTATION
+#include "document_exports.hpp"
+#include "spark3d/io/file_formats.hpp"
+#endif
+
+#include <QComboBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QGuiApplication>
+#include <QLabel>
+#include <QLocale>
+#include <QMessageBox>
+
+#include <algorithm>
+#include <array>
+#include <memory>
+#include <string>
+#include <utility>
+
+namespace spark3d::ui::desktop {
+
+namespace {
+
+QString Tr(const char* text) {
+    return DesktopWorkspace::tr(text);
+}
+
+#ifdef SPARK3D_HAS_PRESENTATION
+QString Text(std::string_view text) {
+    return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+QString Patterns(const io::FileFormat& format) {
+    QStringList patterns;
+    for (const auto ending : format.endings) {
+        patterns << QStringLiteral("*.") + Text(ending);
+    }
+    return patterns.join(QLatin1Char(' '));
+}
+
+/// Shows the wait cursor for as long as it lives.
+class WaitCursor {
+public:
+    WaitCursor() { QGuiApplication::setOverrideCursor(Qt::WaitCursor); }
+    ~WaitCursor() { QGuiApplication::restoreOverrideCursor(); }
+    WaitCursor(const WaitCursor&) = delete;
+    WaitCursor& operator=(const WaitCursor&) = delete;
+};
+
+std::string AddBody(const std::string& name, const kernel::Shape& shape, std::vector<document::FeatureNode>& out) {
+    const auto brep = kernel::KernelAdapter::SerializeBrep(shape);
+    if (!brep) {
+        return brep.error;
+    }
+    document::FeatureNode f;
+    f.type = document::FeatureType::ImportedBody;
+    f.name = name.empty() ? "Imported Part" : name;
+    f.importedBrep = std::make_shared<const std::string>(brep.value);
+    out.push_back(std::move(f));
+    return {};
+}
+
+/// Length of 1 in the file, in millimeters.
+struct Unit {
+    const char* name;
+    double length;
+};
+constexpr std::array kUnits{
+    Unit{QT_TRANSLATE_NOOP("spark3d::ui::desktop::DesktopWorkspace", "Millimeters"), 1.0},
+    Unit{QT_TRANSLATE_NOOP("spark3d::ui::desktop::DesktopWorkspace", "Centimeters"), 10.0},
+    Unit{QT_TRANSLATE_NOOP("spark3d::ui::desktop::DesktopWorkspace", "Meters"), 1000.0},
+    Unit{QT_TRANSLATE_NOOP("spark3d::ui::desktop::DesktopWorkspace", "Inches"), 25.4},
+};
+
+struct MeshSummary {
+    std::size_t triangles = 0;
+    kernel::Vec3 size{};
+};
+
+MeshSummary Summarize(const std::vector<io::MeshPart>& parts) {
+    MeshSummary out;
+    bool first = true;
+    kernel::Vec3 low;
+    kernel::Vec3 high;
+    for (const auto& part : parts) {
+        out.triangles += part.mesh.corners.size();
+        for (const auto& p : part.mesh.points) {
+            low = first ? p : kernel::Vec3{std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+            high = first ? p : kernel::Vec3{std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+            first = false;
+        }
+    }
+    out.size = {high.x - low.x, high.y - low.y, high.z - low.z};
+    return out;
+}
+#endif
+
+} // namespace
+
+QString OpenFilter(bool withDocuments) {
+    QStringList all;
+    QStringList single;
+    if (withDocuments) {
+        all << QStringLiteral("*.spark3d");
+        single << Tr("SPARK3D Documents (*.spark3d)");
+    }
+#ifdef SPARK3D_HAS_PRESENTATION
+    for (const auto& format : io::FileFormats()) {
+        all << Patterns(format);
+        single << Tr("%1 Files (%2)").arg(Text(format.name), Patterns(format));
+    }
+    all << QStringLiteral("*.kicad_pcb");
+    single << Tr("KiCad Boards (*.kicad_pcb)");
+#endif
+    single.prepend(Tr("All Supported Files (%1)").arg(all.join(QLatin1Char(' '))));
+    return single.join(QStringLiteral(";;"));
+}
+
+document::DocumentState DocumentOf(std::vector<document::FeatureNode> features) {
+    document::DocumentState state;
+    for (auto& f : features) {
+        f.id = "feat_" + std::to_string(state.nextFeatureNum++);
+        f.outputBodyId = "body_" + std::to_string(state.nextBodyNum++);
+        state.features.push_back(std::move(f));
+    }
+    return state;
+}
+
+kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(const QString& file) {
+    using Out = kernel::Result<ImportedParts>;
+#ifdef SPARK3D_HAS_PRESENTATION
+    if (QFileInfo(file).suffix().compare(QStringLiteral("kicad_pcb"), Qt::CaseInsensitive) == 0) {
+        return ImportKicadBoard(file);
+    }
+    const auto path = ToPath(file);
+    const auto* format = io::FormatOf(path);
+    if (!format) {
+        return Out::Failure("SPARK3D cannot open this kind of file");
+    }
+    const std::string fileName = QFileInfo(file).completeBaseName().toStdString();
+    ImportedParts out;
+    if (!format->isMesh) {
+        const WaitCursor wait;
+        const auto read = io::ReadExactFile(path);
+        if (!read) {
+            return Out::Failure(read.error);
+        }
+        for (const auto& part : read.value.roots) {
+            if (auto error = AddBody(part.name, part.shape, out.features); !error.empty()) {
+                return Out::Failure(std::move(error));
+            }
+        }
+        return out.features.empty() ? Out::Failure("The file has no parts") : Out::Success(std::move(out));
+    }
+
+    auto read = [&path]() {
+        const WaitCursor wait;
+        return io::ReadMeshFile(path);
+    }();
+    if (!read) {
+        return Out::Failure(read.error);
+    }
+    const auto summary = Summarize(read.value);
+
+    ParameterDialog dlg(tr("Import Mesh"), this);
+    const auto* result = dlg.AddChoice(QStringLiteral("result"), tr("Import as:"), {tr("Solid"), tr("Mesh")});
+    const QComboBox* unit = nullptr;
+    if (!format->knowsUnits) {
+        QStringList names;
+        for (const auto& u : kUnits) {
+            names << Tr(u.name);
+        }
+        unit = dlg.AddChoice(QStringLiteral("unit"), tr("Units in the file:"), names);
+    }
+    const auto scale = [&unit]() {
+        return unit ? kUnits[static_cast<std::size_t>(std::max(0, unit->currentIndex()))].length : 1.0;
+    };
+    auto* note = dlg.AddNote(QStringLiteral("meshSize"));
+    const auto describe = [&]() {
+        const auto length = [&scale](double value) { return QLocale().toString(value * scale(), 'f', 1); };
+        note->setText(tr("%1 triangles\n%2 × %3 × %4 mm")
+                          .arg(QLocale().toString(static_cast<qulonglong>(summary.triangles)), length(summary.size.x),
+                               length(summary.size.y), length(summary.size.z)));
+    };
+    describe();
+    connect(&dlg, &ParameterDialog::ValueChanged, note, describe);
+    if (!dlg.Run()) {
+        return Out::Success({});
+    }
+
+    const WaitCursor wait;
+    const bool wantsSolid = result->currentIndex() == 0;
+    const double factor = scale();
+    std::size_t facesLeft = kernel::kMaxFacesOfMeshSolid;
+    int kept = 0;
+    std::string reason;
+    for (auto& part : read.value) {
+        for (auto& p : part.mesh.points) {
+            p = {p.x * factor, p.y * factor, p.z * factor};
+        }
+        kernel::Result<kernel::Shape> shape;
+        if (wantsSolid) {
+            shape = kernel::SolidFromMesh(part.mesh, facesLeft);
+            if (shape) {
+                facesLeft -= std::min(facesLeft, kernel::KernelAdapter::EnumerateFaces(shape.value).size());
+            } else {
+                ++kept;
+                reason = reason.empty() ? shape.error : reason;
+            }
+        }
+        if (!shape) {
+            shape = kernel::MakeMeshShape(part.mesh);
+        }
+        auto error = shape ? AddBody(part.name.empty() ? fileName : part.name, shape.value, out.features) : shape.error;
+        if (!error.empty()) {
+            return Out::Failure(std::move(error));
+        }
+    }
+    if (kept > 0) {
+        const QString why = QString::fromStdString(reason);
+        out.note = read.value.size() == 1
+                       ? tr("Imported as a mesh, not as a solid. %1.").arg(why)
+                       : tr("%1 of %2 parts stay a mesh. %3.").arg(kept).arg(read.value.size()).arg(why);
+    }
+    return Out::Success(std::move(out));
+#else
+    static_cast<void>(file);
+    return Out::Failure("This build can only open SPARK3D documents");
+#endif
+}
+
+void DesktopWorkspace::OnImport() {
+    const QString file = QFileDialog::getOpenFileName(this, tr("Import"), QString(), OpenFilter(false));
+    if (file.isEmpty()) {
+        return;
+    }
+    const QString name = QFileInfo(file).fileName();
+    const auto parts = ImportFile(file);
+    if (parts && parts.value.features.empty()) {
+        return;
+    }
+    const auto added = parts ? session_.AddFeatures(parts.value.features)
+                             : document::CommandResult::Failure("Import", parts.error);
+    if (!added.ok) {
+        const QString reason = tr("%1 was not imported. %2").arg(name, QString::fromStdString(added.error));
+        Refuse(reason);
+        QMessageBox::critical(this, tr("Import"), reason);
+        return;
+    }
+    ShowHome(false);
+    ClearError();
+    emit DocumentMutated();
+    if (parts.value.device) {
+        Refuse(tr("Imported the shape of %1. Open the board as its own document to keep its connectors and components.")
+                   .arg(name));
+        return;
+    }
+    if (!parts.value.note.isEmpty()) {
+        Refuse(parts.value.note);
+        return;
+    }
+    emit StatusMessage(tr("Imported %n part(s) from %1.", nullptr, static_cast<int>(parts.value.features.size())).arg(name));
+}
+
+void DesktopWorkspace::OnMeshToSolid() {
+    const auto body = TargetBody(tr("Select a mesh"));
+    if (!body) {
+        return;
+    }
+    const auto features = session_.ListFeatures();
+    const auto source = std::find_if(features.begin(), features.end(), [&body](const auto& f) {
+        return f.type == document::FeatureType::ImportedBody && f.outputBodyId == *body && f.importedBrep;
+    });
+    const auto shape = source == features.end()
+                           ? kernel::Result<kernel::Shape>::Failure("not imported")
+                           : kernel::KernelAdapter::DeserializeBrep(*source->importedBrep);
+    if (!shape || !kernel::IsMesh(shape.value)) {
+        Refuse(tr("%1 is not a mesh.").arg(QString::fromStdString(*body)));
+        return;
+    }
+
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    const auto solid = kernel::SolidFromMesh(kernel::TrianglesOf(shape.value));
+    const auto brep = solid ? kernel::KernelAdapter::SerializeBrep(solid.value)
+                            : kernel::Result<std::string>::Failure(solid.error);
+    auto changed = document::CommandResult::Failure("Convert to Solid", brep.error);
+    if (brep) {
+        auto f = *source;
+        f.importedBrep = std::make_shared<const std::string>(brep.value);
+        changed = session_.UpdateFeature(f);
+    }
+    QGuiApplication::restoreOverrideCursor();
+    if (!changed.ok) {
+        Refuse(QString::fromStdString(changed.error));
+        return;
+    }
+    ClearError();
+    emit DocumentMutated();
+    emit StatusMessage(tr("Converted %1 to a solid with %2 faces.")
+                           .arg(QString::fromStdString(*body))
+                           .arg(session_.ListFaces(*body).size()));
+}
+
+void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending) {
+#ifdef SPARK3D_HAS_PRESENTATION
+    if (!RequireBodies()) {
+        return;
+    }
+    QStringList filters;
+    QStringList endings;
+    for (const auto& format : io::FileFormats()) {
+        const QString usual = Text(format.endings.front());
+        if (ending.isEmpty() || ending == usual) {
+            endings << usual;
+            // Only the binary form of glTF is written.
+            filters << tr("%1 Files (%2)").arg(Text(format.name), format.kind == io::FileKind::Gltf
+                                                                      ? QStringLiteral("*.glb")
+                                                                      : Patterns(format));
+        }
+    }
+    QFileDialog dialog(this, title, QString(), filters.join(QStringLiteral(";;")));
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    // The dialog adds the ending itself, so that it can ask before replacing that very file.
+    dialog.setDefaultSuffix(endings.front());
+    connect(&dialog, &QFileDialog::filterSelected, &dialog, [&](const QString& filter) {
+        const auto index = std::max<qsizetype>(0, filters.indexOf(filter));
+        dialog.setDefaultSuffix(endings[index]);
+        const QStringList chosen = dialog.selectedFiles();
+        if (!chosen.isEmpty() && !QFileInfo(chosen.front()).isDir()) {
+            dialog.selectFile(QFileInfo(chosen.front()).completeBaseName() + QLatin1Char('.') + endings[index]);
+        }
+    });
+    dialog.selectFile(documentName_ + QLatin1Char('.') + endings.front());
+    if (dialog.exec() != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
+        return;
+    }
+    const QString file = dialog.selectedFiles().front();
+    const auto written = [&]() {
+        const WaitCursor wait;
+        return io::WriteModelFile(AssemblyOf(session_, documentName_.toStdString()), ToPath(file));
+    }();
+    if (!written) {
+        Refuse(QString::fromStdString(written.error));
+        return;
+    }
+    if (!written.value.empty()) {
+        QStringList names;
+        for (const auto& name : written.value) {
+            names << QString::fromStdString(name);
+        }
+        Refuse(tr("Exported %1 without these meshes, which this format cannot hold: %2")
+                   .arg(QFileInfo(file).fileName(), names.join(QStringLiteral(", "))));
+        return;
+    }
+    ClearError();
+    emit StatusMessage(tr("Exported %1 bodies to %2.").arg(session_.ListBodies().size()).arg(file));
+#else
+    static_cast<void>(title);
+    static_cast<void>(ending);
+    Refuse(tr("This build cannot export files."));
+#endif
+}
+
+void DesktopWorkspace::OnExportModel() {
+    ExportBodies(tr("Export"));
+}
+
+void DesktopWorkspace::OnExportStl() {
+    ExportBodies(tr("Export STL"), QStringLiteral("stl"));
+}
+
+void DesktopWorkspace::OnExportStep() {
+    ExportBodies(tr("Export STEP"), QStringLiteral("step"));
+}
+
+} // namespace spark3d::ui::desktop

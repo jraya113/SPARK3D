@@ -50,6 +50,9 @@ bool FeatureForm::Build() {
     case Type::TrimMember: TrimMember(); return true;
     case Type::EndCap: EndCap(); return true;
     case Type::Gusset: Gusset(); return true;
+    case Type::Pipe: Pipe(); return true;
+    case Type::Harness: Harness(); return true;
+    case Type::Constraint: Hold(); return true;
     case Type::DeleteFaces:
         TargetFaces(Tr("Faces:"), Tr("Select faces, for example of a fillet or a hole"));
         return true;

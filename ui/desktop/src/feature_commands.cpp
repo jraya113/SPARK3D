@@ -53,6 +53,8 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"design.trim_member", {FeatureType::TrimMember, "Trim Member"}},
         {"design.end_cap", {FeatureType::EndCap, "End Cap"}},
         {"design.gusset", {FeatureType::Gusset, "Gusset"}},
+        {"design.pipe", {FeatureType::Pipe, "Pipe"}},
+        {"design.harness", {FeatureType::Harness, "Harness"}},
     };
     return kCommands;
 }
@@ -88,7 +90,8 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
     if (NeedsBody(type) && !RequireBodies()) {
         return;
     }
-    const bool noLines = type == FeatureType::Frame && session_.ListBodies().empty();
+    const bool followsLines = type == FeatureType::Frame || type == FeatureType::Pipe || type == FeatureType::Harness;
+    const bool noLines = followsLines && session_.ListBodies().empty();
     if ((NeedsSketch(type) || noLines) && !HasSketch()) {
         Refuse(tr("Draw a sketch first."));
         return;
@@ -109,11 +112,14 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
 
 void DesktopWorkspace::EditFeature(const QString& featureId) {
     ParameterDialog::RunCommand(this, [this, featureId]() {
-        const auto feature = session_.GetFeature(featureId.toStdString());
+        auto feature = session_.GetFeature(featureId.toStdString());
         if (!feature || inSketch_) {
             return;
         }
         LeaveDrawing();
+        if (feature->type == FeatureType::Constraint) {
+            ShowPosition(*feature);
+        }
         if (feature->type == FeatureType::Sketch) {
             EditSketch(feature->id);
             return;

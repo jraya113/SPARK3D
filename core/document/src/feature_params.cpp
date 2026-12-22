@@ -281,6 +281,27 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kOffset, param::kCount};
         return kNames;
     }
+    case FeatureType::Pipe: {
+        static const Names kNames{param::kKind, param::kSize, param::kOuterDiameter, param::kThickness,
+                                  param::kRadius, param::kFlanges};
+        return kNames;
+    }
+    case FeatureType::Harness: {
+        static const Names kNames = [] {
+            Names names{param::kCount, param::kThickness, param::kFactor, param::kSlack};
+            for (const auto& wire : {param::kWireFrom, param::kWireTo, param::kWireArea}) {
+                names.insert(names.end(), wire, wire + param::kMostWires);
+            }
+            return names;
+        }();
+        return kNames;
+    }
+    case FeatureType::Constraint: {
+        static const Names kNames{param::kKind, param::kOffset, param::kAngleDeg, param::kFlipped, param::kDriven,
+                                  param::kSlideLimited, param::kSlideMin, param::kSlideMax,
+                                  param::kTurnLimited, param::kTurnMin, param::kTurnMax};
+        return kNames;
+    }
     case FeatureType::PatternSketch:
     case FeatureType::BoundaryPatch:
     case FeatureType::TrimSurface:
@@ -333,6 +354,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::WorkAxis:
     case FeatureType::WorkPoint:
     case FeatureType::Sketch:
+    case FeatureType::Constraint:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BoundaryPatch:
@@ -370,6 +392,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Coil:
     case FeatureType::Component:
     case FeatureType::Frame:
+    case FeatureType::Pipe:
+    case FeatureType::Harness:
         return BodyEffect::Creates;
     }
     return BodyEffect::Creates;

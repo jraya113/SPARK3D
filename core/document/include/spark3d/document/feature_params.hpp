@@ -130,6 +130,34 @@ inline constexpr char kShorten[] = "shorten"; // 1 takes the thickness of an End
 inline constexpr char kLeg[] = "leg";         // Of a Gusset, along each of its faces
 inline constexpr char kLeg2[] = "leg2";
 inline constexpr char kNotch[] = "notch"; // Cut off the inner corner, for the weld
+
+// Pipes and cable harnesses. `kKind` is the PipeKind of a Pipe, and `kSize` the place in its list.
+inline constexpr char kFlanges[] = "flanges"; // 1 puts flanges on the open ends
+inline constexpr char kSlack[] = "slack";
+/// The wires of a harness. `kCount` says how many of them are used. Ends count from 0, in the
+/// order of generators::HarnessEnds.
+inline constexpr int kMostWires = 24;
+inline constexpr const char* kWireFrom[kMostWires] = {
+    "wireFrom1", "wireFrom2", "wireFrom3", "wireFrom4", "wireFrom5", "wireFrom6", "wireFrom7", "wireFrom8",
+    "wireFrom9", "wireFrom10", "wireFrom11", "wireFrom12", "wireFrom13", "wireFrom14", "wireFrom15",
+    "wireFrom16", "wireFrom17", "wireFrom18", "wireFrom19", "wireFrom20", "wireFrom21", "wireFrom22",
+    "wireFrom23", "wireFrom24"};
+inline constexpr const char* kWireTo[kMostWires] = {
+    "wireTo1", "wireTo2", "wireTo3", "wireTo4", "wireTo5", "wireTo6", "wireTo7", "wireTo8", "wireTo9",
+    "wireTo10", "wireTo11", "wireTo12", "wireTo13", "wireTo14", "wireTo15", "wireTo16", "wireTo17",
+    "wireTo18", "wireTo19", "wireTo20", "wireTo21", "wireTo22", "wireTo23", "wireTo24"};
+inline constexpr const char* kWireArea[kMostWires] = {
+    "wireArea1", "wireArea2", "wireArea3", "wireArea4", "wireArea5", "wireArea6", "wireArea7", "wireArea8",
+    "wireArea9", "wireArea10", "wireArea11", "wireArea12", "wireArea13", "wireArea14", "wireArea15",
+    "wireArea16", "wireArea17", "wireArea18", "wireArea19", "wireArea20", "wireArea21", "wireArea22",
+    "wireArea23", "wireArea24"};
+inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
+inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
+inline constexpr char kSlideMin[] = "slideMin";
+inline constexpr char kSlideMax[] = "slideMax";
+inline constexpr char kTurnLimited[] = "turnLimited"; // The same for its angle, in degrees
+inline constexpr char kTurnMin[] = "turnMin";
+inline constexpr char kTurnMax[] = "turnMax";
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.

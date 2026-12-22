@@ -60,6 +60,11 @@ private:
     int owner_;
 };
 
+/// Draws the frame of a sheet and its title block.
+void DrawTitleBlock(const Drawing& drawing, std::size_t index, const DocumentInfo& info, SheetGraphics& out);
+/// A title block alone, or the standard one for null, with the names in angle brackets in place of
+/// their values.
+[[nodiscard]] SheetGraphics PlainTitleBlock(const OwnTitleBlock* block);
 /// Draws a sign with its arrow. `info` numbers the parts for balloons.
 void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info, SheetGraphics& out);
 /// `geometry` is that of the view of a hole table, or null.

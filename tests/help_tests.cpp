@@ -220,7 +220,7 @@ TEST_F(HelpTest, EveryDesktopIconIsDescribed) {
             }
         }
     }
-    EXPECT_EQ(checked, 14);
+    EXPECT_EQ(checked, 16);
     for (const char* name : {"selectionFilter", "materialChoice", "appearanceChoice", "commandSearch", "viewCube"}) {
         EXPECT_NE(desktop.findChild<QWidget*>(QString::fromLatin1(name)), nullptr) << name;
         ExpectDescribed(QString::fromLatin1(name));
@@ -370,9 +370,6 @@ TEST(AboutTest, EveryPinnedDependencyIsListed) {
     for (const auto& value : QJsonDocument::fromJson(read("vcpkg.json")).object()[QLatin1String("dependencies")].toArray()) {
         names << (value.isString() ? value.toString() : value.toObject()[QLatin1String("name")].toString());
     }
-    for (const auto& line : QString::fromUtf8(read("services/cloud/requirements.txt")).split(QLatin1Char('\n'), Qt::SkipEmptyParts)) {
-        names << line.section(QRegularExpression(QStringLiteral("[\\[=<>~ ]")), 0, 0);
-    }
     const QHash<QString, QString> shownAs{
         {QStringLiteral("opencascade"), QStringLiteral("open cascade technology")},
         {QStringLiteral("qtkeychain-qt6"), QStringLiteral("qtkeychain")},
@@ -483,7 +480,7 @@ TEST_F(TabletHelpTest, EveryTabletIconIsDescribed) {
         }
     });
     EXPECT_GT(checked, 45);
-    for (const char* id : {"file.new", "file.open", "file.save", "file.save_as", "file.export_step", "file.export_stl",
+    for (const char* id : {"file.new", "file.open", "file.save", "file.save_as", "file.export_step", "file.export_stl", "file.import", "file.export",
                            "edit.offset", "edit.extrude", "edit.shell", "edit.fillet", "edit.chamfer",
                            "edit.extrude_sketch", "edit.tilt_face", "edit.move_body", "edit.scale_body", "tablet.edit_sketch", "tablet.delete_face", "tablet.look_at",
                            "tablet.isolate", "tablet.hide"}) {

@@ -2,16 +2,23 @@
 
 #include "spark3d/process/process_runner.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <sstream>
+#include <thread>
 #include <vector>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
+#include <cwchar>
 #else
 #include <cerrno>
 #include <fcntl.h>
@@ -39,11 +46,56 @@ void FlushPendingLines(std::string& pending, const LogCallback& onLogLine) {
     }
 }
 
+/// The environment of this program with some variables added or replaced, for a new process.
+#ifdef _WIN32
+std::wstring EnvironmentWith(const std::map<std::string, std::string>& extra) {
+    std::map<std::wstring, std::wstring> all; // The keys are in capitals, because Windows ignores case.
+    const auto key = [](std::wstring name) {
+        CharUpperW(name.data());
+        return name;
+    };
+    if (wchar_t* const block = GetEnvironmentStringsW()) {
+        for (const wchar_t* entry = block; *entry != L'\0'; entry += std::wcslen(entry) + 1) {
+            const std::wstring text(entry);
+            all[key(text.substr(0, text.find(L'=', 1)))] = text; // Some names start with "=".
+        }
+        FreeEnvironmentStringsW(block);
+    }
+    for (const auto& [name, value] : extra) {
+        const std::wstring wide = process::Utf8ToWide(name);
+        all[key(wide)] = wide + L"=" + process::Utf8ToWide(value);
+    }
+    std::wstring out;
+    for (const auto& [name, text] : all) {
+        out += text;
+        out.push_back(L'\0');
+    }
+    out.push_back(L'\0');
+    return out;
+}
+#else
+std::vector<std::string> EnvironmentWith(const std::map<std::string, std::string>& extra) {
+    std::vector<std::string> out;
+    for (char** entry = environ; entry != nullptr && *entry != nullptr; ++entry) {
+        const std::string text(*entry);
+        if (!extra.contains(text.substr(0, text.find('=')))) {
+            out.push_back(text);
+        }
+    }
+    for (const auto& [name, value] : extra) {
+        out.push_back(name + "=" + value);
+    }
+    return out;
+}
+#endif
+
+/// `argv[0]` must be a whole path when there are `variables`.
 SolverRunResult RunProcessStreaming(
     const std::vector<std::string>& argv,
     const std::filesystem::path& workDir,
     const LogCallback& onLogLine,
-    std::atomic<bool>* cancelToken) {
+    std::atomic<bool>* cancelToken,
+    const std::map<std::string, std::string>& variables = {}) {
     SolverRunResult res;
     if (argv.empty()) {
         res.error = "RunProcessStreaming: empty command";
@@ -75,14 +127,15 @@ SolverRunResult RunProcessStreaming(
     std::wstring cmd = process::Utf8ToWide(process::BuildWindowsCommandLine(argv));
 
     const std::wstring wDir = workDir.wstring();
+    std::wstring environment = EnvironmentWith(variables);
     const BOOL ok = CreateProcessW(
         nullptr,
         cmd.data(),
         nullptr,
         nullptr,
         TRUE,
-        CREATE_NO_WINDOW,
-        nullptr,
+        CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+        environment.data(),
         wDir.empty() ? nullptr : wDir.c_str(),
         &si,
         &pi);
@@ -146,6 +199,19 @@ SolverRunResult RunProcessStreaming(
         return res;
     }
 
+    // Built before fork(), because the child may only call async-signal-safe functions.
+    std::vector<char*> cArgs;
+    for (const auto& a : argv) {
+        cArgs.push_back(const_cast<char*>(a.c_str()));
+    }
+    cArgs.push_back(nullptr);
+    std::vector<std::string> environment = EnvironmentWith(variables);
+    std::vector<char*> cEnvironment;
+    for (auto& entry : environment) {
+        cEnvironment.push_back(entry.data());
+    }
+    cEnvironment.push_back(nullptr);
+
     const pid_t pid = fork();
     if (pid < 0) {
         close(pipeFds[0]);
@@ -166,13 +232,7 @@ SolverRunResult RunProcessStreaming(
             }
         }
 
-        std::vector<char*> cArgs;
-        cArgs.reserve(argv.size() + 1);
-        for (const auto& a : argv) {
-            cArgs.push_back(const_cast<char*>(a.c_str()));
-        }
-        cArgs.push_back(nullptr);
-        execvp(cArgs[0], cArgs.data());
+        execve(cArgs[0], cArgs.data(), cEnvironment.data());
         _exit(127);
     }
 
@@ -453,7 +513,9 @@ SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
         }
     }
     const std::vector<std::string> argv{process::PathToUtf8(exe), "-i", job.jobName};
-    SolverRunResult res = RunProcessStreaming(argv, job.workDir, job.onLogLine, job.cancelToken);
+    const std::string threads = std::to_string(job.threads > 0 ? job.threads : std::max(1U, std::thread::hardware_concurrency()));
+    SolverRunResult res =
+        RunProcessStreaming(argv, job.workDir, job.onLogLine, job.cancelToken, {{"OMP_NUM_THREADS", threads}});
     const std::filesystem::path frd = job.workDir / (job.jobName + ".frd");
     if (std::filesystem::exists(frd)) {
         res.outputPath = frd;

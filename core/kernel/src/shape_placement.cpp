@@ -2,6 +2,7 @@
 
 #include "shape_impl.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -67,6 +68,9 @@ gp_Dir ToDirection(const Vec3& v) {
 Result<Shape> Transformed(const Shape& shape, const gp_Trsf& transform) {
     if (shape.IsNull()) {
         return Result<Shape>::Failure("Cannot place an empty shape");
+    }
+    if (IsMesh(shape)) {
+        return TransformedMesh(shape, transform);
     }
     return Result<Shape>::Success(
         WrapShape(BRepBuilderAPI_Transform(UnwrapShape(shape), transform, true).Shape()));

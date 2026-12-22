@@ -6,12 +6,14 @@
 #include "parameter_dialog.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <QCheckBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QMessageBox>
 
 #include <algorithm>
 #include <optional>
@@ -21,6 +23,21 @@ namespace spark3d::ui::desktop {
 
 using document::FeatureNode;
 using document::FeatureType;
+
+std::shared_ptr<const document::ComponentPart> DesktopWorkspace::LoadPart(const std::string& file) {
+    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+    auto part = components_.Load(file);
+    QGuiApplication::restoreOverrideCursor();
+    if (part->shape.IsNull()) {
+        Refuse(QString::fromStdString(part->error));
+        return nullptr;
+    }
+    if (!documentPath_.isEmpty() && document::UsesFile(*part, ToPath(documentPath_))) {
+        Refuse(tr("%1 cannot be placed in itself.").arg(documentName_));
+        return nullptr;
+    }
+    return part;
+}
 
 void DesktopWorkspace::OnPlaceComponent() {
     // "+" in the panel places the same part again.
@@ -34,15 +51,8 @@ void DesktopWorkspace::OnPlaceComponent() {
         }
         file = document::ComponentFileName(ToPath(chosen));
     }
-    QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    auto part = components_.Load(file);
-    QGuiApplication::restoreOverrideCursor();
-    if (part->shape.IsNull()) {
-        Refuse(QString::fromStdString(part->error));
-        return;
-    }
-    if (!documentPath_.isEmpty() && document::UsesFile(*part, ToPath(documentPath_))) {
-        Refuse(tr("%1 cannot be placed in itself.").arg(documentName_));
+    const auto part = LoadPart(file);
+    if (!part) {
         return;
     }
 
@@ -84,6 +94,97 @@ void DesktopWorkspace::OnUpdateComponents() {
     if (Report(result, tr("Took over the changed parts.")) && !result.failedFeatureIds.empty()) {
         Refuse(tr("After the update, these no longer work: %1. Point at one in the browser to see why.")
                    .arg(NamesOf(result.failedFeatureIds)));
+    }
+}
+
+std::optional<FeatureNode> DesktopWorkspace::SelectedComponent() const {
+    if (const auto f = session_.GetFeature(FocusedFeature().toStdString()); f && f->type == FeatureType::Component) {
+        return f;
+    }
+    const auto features = session_.ListFeatures();
+    const auto* component = document::ComponentOfBody(features, selection_.bodyId).component;
+    return component ? std::optional(*component) : std::nullopt;
+}
+
+void DesktopWorkspace::OnReplaceComponent() {
+    const auto selected = SelectedComponent();
+    if (!selected) {
+        Refuse(tr("Select a placed part first."));
+        return;
+    }
+    // A standard part has no folder of its own.
+    const QString beside = generators::IsLibraryKey(selected->componentFile) ? documentPath_
+                                                                           : QString::fromStdString(selected->componentFile);
+    const QString chosen = QFileDialog::getOpenFileName(
+        this, tr("Replace %1").arg(QString::fromStdString(selected->name)),
+        beside.isEmpty() ? QString() : QFileInfo(beside).absolutePath(), tr("SPARK3D Documents (*.spark3d)"));
+    if (chosen.isEmpty()) {
+        return;
+    }
+    const auto part = LoadPart(document::ComponentFileName(ToPath(chosen)));
+    if (!part) {
+        return;
+    }
+    std::vector<std::string> all;
+    for (const auto& f : session_.ListFeatures()) {
+        if (f.type == FeatureType::Component && f.componentFile == selected->componentFile) {
+            all.push_back(f.id);
+        }
+    }
+    if (all.size() > 1) {
+        const auto answer = QMessageBox::question(
+            this, tr("Replace Part"), tr("This part is placed %1 times. Replace all of them?").arg(all.size()),
+            QMessageBox::Yes | QMessageBox::No | QMessageBox::Cancel, QMessageBox::No);
+        if (answer == QMessageBox::Cancel) {
+            return;
+        }
+        if (answer == QMessageBox::No) {
+            all = {selected->id};
+        }
+    }
+    const auto result = session_.ReplaceComponents(all, part);
+    if (Report(result, tr("Replaced the part with %1.").arg(QString::fromStdString(part->name))) &&
+        !result.failedFeatureIds.empty()) {
+        Refuse(tr("These do not fit to the new part: %1. Double-click one to pick its faces again.")
+                   .arg(NamesOf(result.failedFeatureIds)));
+    }
+}
+
+void DesktopWorkspace::OnOpenPart() {
+    const auto selected = SelectedComponent();
+    if (!selected) {
+        Refuse(tr("Select a placed part first."));
+        return;
+    }
+    if (generators::IsLibraryKey(selected->componentFile)) {
+        Refuse(tr("A standard part has no file to open. Double-click it in the browser to change its size."));
+        return;
+    }
+    if (!ConfirmDiscard()) {
+        return;
+    }
+    if (documentPath_.isEmpty()) {
+        Refuse(tr("Save the assembly first, so that you can return to it."));
+        return;
+    }
+    const QStringList back = returnTo_ + QStringList{documentPath_};
+    if (OpenFile(QString::fromStdString(selected->componentFile))) {
+        returnTo_ = back;
+        emit StatusMessage(tr("Opened %1. Choose Assemble > Return to go back.").arg(documentName_));
+    }
+}
+
+void DesktopWorkspace::OnReturnToAssembly() {
+    if (returnTo_.isEmpty()) {
+        Refuse(tr("This document was not opened from an assembly."));
+        return;
+    }
+    if (!ConfirmDiscard()) {
+        return;
+    }
+    QStringList back = returnTo_;
+    if (OpenFile(back.takeLast())) {
+        returnTo_ = back;
     }
 }
 

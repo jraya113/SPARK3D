@@ -1,6 +1,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
+#include "spark3d/viewport/camera_math.hpp"
 
 #include <gtest/gtest.h>
 
@@ -200,6 +201,23 @@ TEST_F(TabletViewportTest, TapSelectsAFaceAndPushPullUsesIt) {
     EXPECT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "none"; }));
 }
 
+TEST_F(TabletViewportTest, SelectedFaceIsTintedAndTheRestStays) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    auto* view = workspace_->findChild<QQuickWidget*>();
+    const QImage before = view->grabFramebuffer();
+    const QPoint center = before.rect().center();
+    const QPoint background(before.width() / 2, 4);
+
+    Click(QPointF(view->width() / 2.0, view->height() / 2.0));
+    ASSERT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "face"; }));
+    EXPECT_TRUE(WaitFor([&]() { return view->grabFramebuffer().pixel(center) != before.pixel(center); }));
+    const QImage after = view->grabFramebuffer();
+    EXPECT_EQ(after.pixel(background), before.pixel(background));
+    // The highlight is see-through, so the face stays bright under it.
+    EXPECT_GT(qBlue(after.pixel(center)), 100);
+}
+
 TEST_F(TabletViewportTest, TapsCollectFacesAndASectionOpensTheModel) {
     SyncAll();
     ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
@@ -291,6 +309,35 @@ TEST_F(TabletViewportTest, DragOrbitsWithoutSelectingAndSharesTheCamera) {
     EXPECT_EQ(workspace_->Bridge()->SelectionKindString(), "none");
 }
 
+TEST_F(TabletViewportTest, AFingerMovesASelectedPartOfAnExplodedView) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    // The desktop does this for the Exploded View command.
+    shared_->SetExplodedView({{"body_1", {{0.0, 0.0, 5.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}}});
+    viewport::SelectionInfo body;
+    body.kind = viewport::SelectionKind::Body;
+    body.bodyId = "body_1";
+    shared_->SetSelection(body);
+    ASSERT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "body"; }));
+    EXPECT_TRUE(workspace_->Bridge()->Handles().isEmpty());
+
+    std::vector<std::string> dragged;
+    int moves = 0;
+    int drops = 0;
+    QObject::connect(shared_, &viewport::ViewportWidget::BodyDragStarted, shared_,
+                     [&](const std::string& id, const kernel::Vec3&) { dragged.push_back(id); });
+    QObject::connect(shared_, &viewport::ViewportWidget::BodyDragged, shared_, [&]() { ++moves; });
+    QObject::connect(shared_, &viewport::ViewportWidget::BodyDragFinished, shared_, [&]() { ++drops; });
+    workspace_->findChild<QQuickWidget*>()->grabFramebuffer();
+    QApplication::processEvents();
+    const auto camera = shared_->CaptureCameraState();
+    Swipe({{{400.0, 300.0}, {460.0, 300.0}}});
+    EXPECT_TRUE(WaitFor([&]() { return drops == 1; }));
+    EXPECT_EQ(dragged, std::vector<std::string>{"body_1"});
+    EXPECT_GT(moves, 0);
+    EXPECT_EQ(shared_->CaptureCameraState().position, camera.position) << "the view stays";
+}
+
 TEST_F(TabletViewportTest, FingersTapOrbitZoomAndPan) {
     SyncAll();
     ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
@@ -317,6 +364,19 @@ TEST_F(TabletViewportTest, FingersTapOrbitZoomAndPan) {
     }));
     EXPECT_NEAR(CameraDistance(), zoomedDistance, zoomedDistance * 0.01);
 }
+
+TEST_F(TabletViewportTest, FollowsATurnOfTheSharedView) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    const auto top = viewport::FacingCamera(shared_->CaptureCameraState(), {50, 30, 20}, {0, 0, 1}, {0, 1, 0});
+    const auto picture = [this]() { return workspace_->findChild<QQuickWidget*>()->grabFramebuffer(); };
+    const QImage before = picture();
+    shared_->TurnTo(top, false);
+    EXPECT_TRUE(WaitFor([&]() { return picture() != before; }));
+    QApplication::processEvents();
+    EXPECT_GT(viewport::DirectionToCamera(shared_->CaptureCameraState()).z, 0.999);
+}
+
 
 } // namespace
 

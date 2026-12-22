@@ -8,7 +8,6 @@
 #endif
 
 #ifdef SPARK3D_HAS_CLOUD
-#include "spark3d/services/cloud/remote_solver_client.hpp"
 #include "spark3d/services/cloud/storage_provider.hpp"
 
 #include <QCoreApplication>
@@ -24,6 +23,8 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <chrono>
+#include <functional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -54,7 +55,7 @@ TEST(ServicesTest, McpJsonRpcLifecycleCadEditsBoundariesAndSummary) {
     EXPECT_TRUE(server.HandleJsonRpc(
         R"({"jsonrpc":"2.0","method":"notifications/initialized"})").empty());
 
-    // tools/list exposes cad_query_faces, cad_add_box, mesh_assign_boundary, sim_get_summary
+    // tools/list has the commands for the model and those for simulation
     const auto listResp = json::parse(server.HandleJsonRpc(
         R"({"jsonrpc":"2.0","id":2,"method":"tools/list"})"));
     ASSERT_TRUE(listResp["result"]["tools"].is_array());
@@ -62,22 +63,22 @@ TEST(ServicesTest, McpJsonRpcLifecycleCadEditsBoundariesAndSummary) {
 
     // Transactional CAD edit: add box
     const auto addResp = json::parse(server.HandleJsonRpc(
-        R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cad_add_box","arguments":{"dx":20,"dy":10,"dz":10}}})"));
+        R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"add_feature","arguments":{"type":"Box","dx":20,"dy":10,"dz":10}}})"));
     EXPECT_FALSE(addResp["result"]["isError"].get<bool>());
     EXPECT_EQ(viewportRefreshes, 1);
 
     // Query faces on body_1
     const auto facesResp = json::parse(server.HandleJsonRpc(
-        R"({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"cad_query_faces","arguments":{"body_id":"body_1"}}})"));
+        R"({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"list_faces","arguments":{"body":"body_1"}}})"));
     const auto facesPayload = json::parse(facesResp["result"]["content"][0]["text"].get<std::string>());
-    ASSERT_EQ(facesPayload["faces"].size(), 6U);
-    const std::string face0 = facesPayload["faces"][0]["id"].get<std::string>();
+    ASSERT_EQ(facesPayload.size(), 6U);
+    const std::string face0 = facesPayload[0]["id"].get<std::string>();
 
     // Query edges and verify invalid fillet radius auto-rolls back via safety gate
     const auto edgesResp = json::parse(server.HandleJsonRpc(
-        R"({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"cad_query_edges","arguments":{"body_id":"body_1"}}})"));
+        R"({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_edges","arguments":{"body":"body_1"}}})"));
     const auto edgesPayload = json::parse(edgesResp["result"]["content"][0]["text"].get<std::string>());
-    const std::string edge0 = edgesPayload["edges"][0]["id"].get<std::string>();
+    const std::string edge0 = edgesPayload[0]["id"].get<std::string>();
 
     const auto badFilletResp = json::parse(server.HandleJsonRpc(
         json{
@@ -85,13 +86,13 @@ TEST(ServicesTest, McpJsonRpcLifecycleCadEditsBoundariesAndSummary) {
             {"id", 6},
             {"method", "tools/call"},
             {"params", {
-                {"name", "cad_fillet_edges"},
-                {"arguments", {{"body_id", "body_1"}, {"edge_ids", {edge0}}, {"radius", 99.0}}},
+                {"name", "add_feature"},
+                {"arguments", {{"type", "Fillet"}, {"body", "body_1"}, {"edges", {edge0}}, {"radius", 99.0}}},
             }},
         }.dump()));
     EXPECT_TRUE(badFilletResp["result"]["isError"].get<bool>());
-    const auto badPayload = json::parse(badFilletResp["result"]["content"][0]["text"].get<std::string>());
-    EXPECT_TRUE(badPayload["rolledBack"].get<bool>());
+    EXPECT_FALSE(badFilletResp["result"]["content"][0]["text"].get<std::string>().empty());
+    EXPECT_EQ(session.ListFeatures().size(), 1U);
     EXPECT_EQ(viewportRefreshes, 1); // no refresh triggered on rolled-back command
 
     // Assign Gmsh boundary group
@@ -132,6 +133,82 @@ json CallTool(McpServer& server, const std::string& name, const json& arguments)
         }.dump()));
 }
 
+const json kBox{{"type", "Box"}, {"dx", 10}, {"dy", 10}, {"dz", 10}};
+
+json Ask(McpServer& server, const std::string& method, const json& params) {
+    return json::parse(server.HandleJsonRpc(json{{"jsonrpc", "2.0"}, {"id", 1}, {"method", method}, {"params", params}}.dump()));
+}
+
+TEST(ServicesTest, McpTellsAnAssistantHowToRebuildAPart) {
+    DocumentSession session;
+    McpServer server(session);
+    const auto start = Ask(server, "initialize", {{"protocolVersion", "2024-11-05"}})["result"];
+    EXPECT_EQ(start["protocolVersion"], "2024-11-05");
+    EXPECT_FALSE(start["instructions"].get<std::string>().empty());
+    EXPECT_EQ(Ask(server, "initialize", {{"protocolVersion", "1999-01-01"}})["result"]["protocolVersion"], "2025-06-18");
+
+    const auto prompts = Ask(server, "prompts/list", json::object())["result"]["prompts"];
+    ASSERT_EQ(prompts.size(), 1U);
+    const auto prompt = Ask(server, "prompts/get", {{"name", "remodel_part"}, {"arguments", {{"body", "Bracket"}}}});
+    const auto text = prompt["result"]["messages"][0]["content"]["text"].get<std::string>();
+    EXPECT_NE(text.find("the body \"Bracket\""), std::string::npos);
+    EXPECT_EQ(text.find("%BODY%"), std::string::npos);
+    // Every tool that the text names has to exist.
+    std::string all;
+    const auto list = Ask(server, "tools/list", json::object());
+    for (const auto& tool : list["result"]["tools"]) {
+        all += tool["name"].get<std::string>() + " ";
+    }
+    for (const char* name : {"list_bodies", "list_faces", "list_edges", "cross_section", "compare"}) {
+        EXPECT_NE(text.find(name), std::string::npos) << name;
+        EXPECT_NE(all.find(name), std::string::npos) << name;
+    }
+    EXPECT_TRUE(Ask(server, "prompts/get", {{"name", "other"}}).contains("error"));
+}
+
+TEST(ServicesTest, McpAsksTheProgramBeforeChangesAndUsesItsTools) {
+    DocumentSession session;
+    McpServer server(session);
+    std::string refusal = "A dialog is open";
+    std::vector<std::string> log;
+    server.SetChangeGate([&]() { return refusal; });
+    server.SetCallLog([&](const std::string& tool, bool ok, const std::string&) { log.push_back(tool + (ok ? " ok" : " failed")); });
+    server.AddTool({"look", "Shows the model", R"({"type":"object","properties":{},"required":[]})", false,
+                    [](const std::string&) { return spark3d::services::mcp::ToolAnswer{true, {}, "AAAA"}; }});
+
+    const auto blocked = CallTool(server, "add_feature", kBox)["result"];
+    EXPECT_TRUE(blocked["isError"].get<bool>());
+    EXPECT_EQ(blocked["content"][0]["text"], refusal);
+    EXPECT_FALSE(CallTool(server, "list_bodies", json::object())["result"]["isError"].get<bool>()) << "looking is always possible";
+    refusal.clear();
+    EXPECT_FALSE(CallTool(server, "add_feature", kBox)["result"]["isError"].get<bool>());
+    const auto picture = CallTool(server, "look", json::object())["result"]["content"][0];
+    EXPECT_EQ(picture["type"], "image");
+    EXPECT_EQ(picture["mimeType"], "image/png");
+    EXPECT_EQ(log, (std::vector<std::string>{"add_feature failed", "list_bodies ok", "add_feature ok", "look ok"}));
+
+    server.SetDocumentThread([](const std::function<void()>&) { return false; });
+    EXPECT_TRUE(CallTool(server, "list_bodies", json::object())["result"]["isError"].get<bool>());
+}
+
+TEST(ServicesTest, McpListensUntilItIsStopped) {
+    DocumentSession session;
+    McpServer server(session);
+    std::atomic<bool> stop{false};
+    std::atomic<int> port{0};
+    std::thread thread([&]() { EXPECT_TRUE(server.RunHttpServer(0, stop, [&](int p) { port = p; })); });
+    for (int i = 0; i < 200 && port == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    EXPECT_GT(port.load(), 0);
+    std::atomic<bool> other{false};
+    EXPECT_FALSE(server.RunHttpServer(port, other)) << "the port is taken";
+    const auto start = std::chrono::steady_clock::now();
+    stop = true;
+    thread.join();
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(2));
+}
+
 TEST(ServicesTest, McpReturnsErrorsForBadlyTypedInput) {
     DocumentSession session;
     McpServer server(session);
@@ -153,12 +230,14 @@ TEST(ServicesTest, McpReturnsErrorsForBadlyTypedInput) {
     }
 
     const std::vector<std::pair<std::string, json>> badCalls{
-        {"cad_add_box", "not an object"},
-        {"cad_add_box", {{"dx", "ten"}}},
-        {"cad_add_box", {{"origin", {1, 2}}}},
-        {"cad_add_box", {{"origin", {1, 2, "three"}}}},
-        {"cad_fillet_edges", {{"edge_ids", {1, 2}}}},
-        {"cad_push_pull_face", {{"offset", 1}}},
+        {"add_feature", "not an object"},
+        {"add_feature", json::object()},
+        {"add_feature", {{"type", 5}}},
+        {"add_feature", {{"type", "Hole"}, {"at", {1, 2, "three"}}}},
+        {"add_feature", {{"type", "Fillet"}, {"edges", {1, 2}}}},
+        {"remove_feature", {{"feature", "f"}, {"withDependents", "yes"}}},
+        {"cross_section", {{"plane", "AB"}}},
+        {"cross_section", {{"normal", {1, 2}}}},
         {"mesh_assign_boundary", {{"face_ids", json::array()}}},
         {"automation_trade_study", {{"feature_id", "f"}, {"values", {"a"}}}},
         {"automation_trade_study", {{"feature_id", "f"}, {"values", {1}}, {"rules", {5}}}},
@@ -195,7 +274,7 @@ TEST(ServicesTest, McpRefreshesAfterPartlyFailedTradeStudy) {
     DocumentSession session;
     int refreshes = 0;
     McpServer server(session, [&]() { ++refreshes; });
-    ASSERT_FALSE(CallTool(server, "cad_add_box", json::object())["result"]["isError"].get<bool>());
+    ASSERT_FALSE(CallTool(server, "add_feature", kBox)["result"]["isError"].get<bool>());
     ASSERT_EQ(refreshes, 1);
     const double before = session.ListBodies().front().volume;
 
@@ -212,7 +291,7 @@ TEST(ServicesTest, McpHttpAcceptsLocalProgramsAndRefusesWebPages) {
     DocumentSession session;
     McpServer server(session);
     const std::string body =
-        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cad_add_box","arguments":{}}})";
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_feature","arguments":{"type":"Box","dx":10,"dy":10,"dz":10}}})";
     const auto post = [&](const std::string& headers, const std::string& target = "/mcp") {
         return server.HandleHttpRequest("POST " + target + " HTTP/1.1\r\n" + headers +
                                         "Content-Length: " + std::to_string(body.size()) +
@@ -250,7 +329,7 @@ TEST(ServicesTest, McpServerIsThreadSafeUnderConcurrentQueries) {
     DocumentSession session;
     McpServer server(session);
     const auto seedResp = server.HandleJsonRpc(
-        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cad_add_box","arguments":{"dx":10,"dy":10,"dz":10}}})");
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_feature","arguments":{"type":"Box","dx":10,"dy":10,"dz":10}}})");
     ASSERT_FALSE(seedResp.empty());
 
     std::vector<std::thread> threads;
@@ -259,7 +338,7 @@ TEST(ServicesTest, McpServerIsThreadSafeUnderConcurrentQueries) {
         threads.emplace_back([&]() {
             for (int k = 0; k < 20; ++k) {
                 const auto r = json::parse(server.HandleJsonRpc(
-                    R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cad_query_faces","arguments":{"body_id":"body_1"}}})"));
+                    R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_faces","arguments":{"body":"body_1"}}})"));
                 if (!r["result"]["isError"].get<bool>()) {
                     ++okCount;
                 }
@@ -278,7 +357,7 @@ TEST(ServicesTest, McpStdioStreamIsolatesLibraryStdoutNoise) {
     });
 
     std::istringstream in(
-        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"cad_add_box","arguments":{"dx":5,"dy":5,"dz":5}}})"
+        R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"add_feature","arguments":{"type":"Box","dx":5,"dy":5,"dz":5}}})"
         "\n");
     std::ostringstream out;
     server.RunStreamLoop(in, out);
@@ -485,12 +564,6 @@ TEST(ServicesTest, CloudClientsKeepCredentialsOffUnencryptedConnections) {
     EnsureQtApplication();
 
     // Refused before any connection is made.
-    const RemoteSolverClient client("http://solver.example.com", "TOKEN");
-    EXPECT_NE(client.CheckHealth().error.find("without https"), std::string::npos);
-    EXPECT_NE(client.GetJobStatus("j").error.find("without https"), std::string::npos);
-    EXPECT_NE(client.CancelJob("j").error.find("without https"), std::string::npos);
-    EXPECT_NE(client.StreamLogs("j", {}).error.find("without https"), std::string::npos);
-
     StorageConfig config;
     config.endpoint = "http://files.example.com";
     config.bucket = "b";
@@ -518,24 +591,12 @@ TEST(ServicesTest, CloudClientsGiveUpOnServersThatDoNotAnswer) {
     EnsureQtApplication();
     StubHttpServer silent(/*answer=*/false);
 
-    const RemoteSolverClient client(silent.Url(), {}, 200);
-    EXPECT_FALSE(client.CheckHealth().ok);
-    EXPECT_FALSE(client.StreamLogs("j", {}).ok);
-
     StorageConfig config;
     config.endpoint = silent.Url();
     config.bucket = "b";
     config.timeoutMs = 200;
     std::vector<std::uint8_t> data;
     EXPECT_FALSE(S3StorageProvider(config).Download("k", data).ok);
-}
-
-TEST(ServicesTest, RemoteSolverClientToleratesUnexpectedAnswers) {
-    using spark3d::services::cloud::RemoteSolverClient;
-    EXPECT_FALSE(RemoteSolverClient::ParseHealthJson(R"({"status":1,"ccx":"yes"})").ok);
-    EXPECT_FALSE(RemoteSolverClient::ParseJobStatusJson(R"({"id":7,"status":null,"detail":[]})").ok);
-    EXPECT_EQ(RemoteSolverClient::BuildWebSocketLogUrl("http://127.0.0.1", "../x"),
-              "ws://127.0.0.1/ws/jobs/..%2Fx/logs");
 }
 
 TEST(ServicesTest, LocalDiskStorageRoundTrip) {
@@ -556,8 +617,7 @@ TEST(ServicesTest, LocalDiskStorageRoundTrip) {
     std::filesystem::remove_all(dir);
 }
 
-TEST(ServicesTest, S3SigV4AndRemoteSolverClientProtocol) {
-    using spark3d::services::cloud::RemoteSolverClient;
+TEST(ServicesTest, S3SigV4Headers) {
     using spark3d::services::cloud::S3StorageProvider;
     using spark3d::services::cloud::StorageConfig;
 
@@ -580,24 +640,6 @@ TEST(ServicesTest, S3SigV4AndRemoteSolverClientProtocol) {
     const auto sigPos = sig.authorization.find("Signature=");
     ASSERT_NE(sigPos, std::string::npos);
     EXPECT_EQ(sig.authorization.substr(sigPos + 10).size(), 64U);
-
-    EXPECT_EQ(RemoteSolverClient::BuildWebSocketLogUrl("https://solver.example.com/", "job-42"),
-              "wss://solver.example.com/ws/jobs/job-42/logs");
-    EXPECT_EQ(RemoteSolverClient::BuildWebSocketLogUrl("http://127.0.0.1:8080", "job-42"),
-              "ws://127.0.0.1:8080/ws/jobs/job-42/logs");
-
-    const auto health = RemoteSolverClient::ParseHealthJson(
-        R"({"status":"ok","ccx":true,"simpleFoam":true})");
-    EXPECT_TRUE(health.ok);
-    EXPECT_TRUE(health.hasCalculix);
-    EXPECT_TRUE(health.hasOpenFoam);
-
-    const auto status = RemoteSolverClient::ParseJobStatusJson(
-        R"({"id":"job-42","solver":"calculix","status":"completed","exit_code":0})");
-    EXPECT_TRUE(status.ok);
-    EXPECT_EQ(status.jobId, "job-42");
-    EXPECT_EQ(status.status, "completed");
-    EXPECT_EQ(status.exitCode, 0);
 }
 #endif
 

@@ -1,18 +1,17 @@
 #pragma once
 
-#include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/drawing/paper.hpp"
 
 #include <array>
 #include <functional>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <variant>
 #include <vector>
 
 namespace spark3d::drawing {
-
-using kernel::Vec2;
-using kernel::Vec3;
 
 /// How a view lies in the model: `right` and `up` on the paper, and `right` x `up` points to the
 /// viewer. A view shows model point p at (p * right, p * up), in millimetres of the model.
@@ -224,6 +223,27 @@ struct Table {
     std::vector<Revision> revisions;
 };
 
+/// A title block that the user drew in another program. It takes the place of the standard one in
+/// the lower right corner of the frame. All places are in mm from its own lower left corner.
+struct OwnTitleBlock {
+    struct Stroke {
+        Curve curve;
+        bool thick = false;
+    };
+    /// "<TITLE>" and other names in angle brackets stand for what the drawing knows.
+    struct Text {
+        std::string text; // UTF-8, one line
+        Vec2 at{};        // On the base line
+        double height = 3.5;
+        double angle = 0.0; // Radians
+        Align align = Align::Left;
+    };
+    double width = 0.0;
+    double height = 0.0;
+    std::vector<Stroke> strokes;
+    std::vector<Text> texts;
+};
+
 struct Sheet {
     int id = 0;
     std::string name;
@@ -234,6 +254,7 @@ struct Sheet {
     std::vector<Note> notes;
     std::vector<Symbol> symbols;
     std::vector<Table> tables;
+    std::shared_ptr<const OwnTitleBlock> block; // Null for the standard title block
 };
 
 /// What the user types into the title block. Empty fields take their value from the document.
@@ -243,6 +264,7 @@ struct TitleBlock {
     std::string author;
     std::string revision;
     std::string date;
+    std::map<std::string, std::string> more; // For other names in the user's own title block
 };
 
 struct Drawing {

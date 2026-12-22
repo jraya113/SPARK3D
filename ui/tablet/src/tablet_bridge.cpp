@@ -1,6 +1,7 @@
 #include "spark3d/ui/tablet/tablet_bridge.hpp"
 
 #include "command_menu.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/manual.hpp"
@@ -15,11 +16,14 @@
 #include <QColor>
 #include <QGuiApplication>
 #include <QLocale>
+#include <QPainter>
+#include <QRegion>
 #include <QStyleHints>
 #include <QTimer>
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <numbers>
 #include <utility>
 
@@ -181,8 +185,11 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::TrimMember: return "trim-member";
     case FeatureType::EndCap: return "end-cap";
     case FeatureType::Gusset: return "gusset";
+    case FeatureType::Pipe: return "pipe";
+    case FeatureType::Harness: return "harness";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
+    case FeatureType::Constraint: return "constrain";
     case FeatureType::SheetMetalFace: return "sheet-face";
     case FeatureType::SheetMetalFlange: return "sheet-flange";
     case FeatureType::SheetMetalHem: return "sheet-hem";
@@ -268,6 +275,15 @@ double RoundToStep(double value, double mmPerPixel) {
     return std::round(value / step) * step;
 }
 
+const std::map<QString, shell::SheetAction>& SheetActions() {
+    static const std::map<QString, shell::SheetAction> actions{{QStringLiteral("tablet.drawing"), shell::SheetAction::Open},
+                                                               {QStringLiteral("tablet.drawing_done"), shell::SheetAction::Close},
+                                                               {QStringLiteral("tablet.drawing_select"), shell::SheetAction::Select},
+                                                               {QStringLiteral("tablet.drawing_edit"), shell::SheetAction::Edit},
+                                                               {QStringLiteral("tablet.drawing_delete"), shell::SheetAction::Delete}};
+    return actions;
+}
+
 } // namespace
 
 TabletBridge::TabletBridge(document::ICommandSession& session, QObject* parent)
@@ -289,6 +305,7 @@ void TabletBridge::SetHost(shell::WorkspaceHost* host) {
     host_ = host;
     emit HostUpdated();
     UpdateSketch();
+    UpdateSheet();
 }
 
 void TabletBridge::SetViewport(viewport::ViewportWidget* viewport) {
@@ -319,7 +336,7 @@ void TabletBridge::SetShown(bool shown) {
     }
     shown_ = shown;
     if (host_) {
-        host_->UseSketchByTouch(shown);
+        host_->UseByTouch(shown);
     }
     if (viewport_) {
         viewport_->SetStyle(shown ? viewport::SceneStyle::Paper : viewport::SceneStyle::Backdrop);
@@ -334,7 +351,8 @@ void TabletBridge::SetShown(bool shown) {
 template <typename Change>
 void TabletBridge::OnView(Change change) {
 #if defined(SPARK3D_HAS_QUICK_VTK)
-    if (quick_) {
+    // The sketch follows the camera of the shared viewport, which passes it on.
+    if (quick_ && !(viewport_ && SketchOpen())) {
         change(*quick_);
         return;
     }
@@ -402,8 +420,24 @@ void TabletBridge::UpdateSketch() {
     if (SketchOpen()) {
         ClearSelection();
     }
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (quick_ && host_) {
+        quick_->SetOpenSketch(host_->SketchState().id);
+    }
+#endif
     emit SketchUpdated();
+    emit PageRedrawn();
     emit DocumentUpdated(); // Undo and Redo now belong to the sketch, or to the model again.
+}
+
+void TabletBridge::UpdateSheet() {
+    if (SheetOpen() && (!items_.empty() || !sketchId_.empty())) {
+        ClearSelection();
+    }
+    emit SheetUpdated();
+    emit SketchUpdated(); // It may be covered now, or show again.
+    emit PageRedrawn();
+    emit DocumentUpdated();
 }
 
 SelectionKind TabletBridge::Kind() const {
@@ -621,11 +655,11 @@ QVariantList TabletBridge::History() const {
 }
 
 bool TabletBridge::CanUndo() const {
-    return SketchOpen() || edit_.HasResult() || session_.CanUndo();
+    return SheetOpen() ? host_->SheetState().canUndo : SketchOpen() || edit_.HasResult() || session_.CanUndo();
 }
 
 bool TabletBridge::CanRedo() const {
-    return SketchOpen() || (!edit_.HasResult() && session_.CanRedo());
+    return SheetOpen() ? host_->SheetState().canRedo : SketchOpen() || (!edit_.HasResult() && session_.CanRedo());
 }
 
 QString TabletBridge::DisplayModeName() const {
@@ -638,21 +672,48 @@ QString TabletBridge::DisplayModeName() const {
 }
 
 bool TabletBridge::SketchOpen() const {
-    return host_ && host_->SketchState().open;
+    return host_ && host_->SketchState().open && !SheetOpen();
+}
+
+bool TabletBridge::SheetOpen() const {
+    return host_ && host_->SheetState().open;
+}
+
+QVariantMap TabletBridge::Sheet() const {
+    const auto state = host_ ? host_->SheetState() : shell::HostSheetState{};
+    QStringList sheets;
+    for (const auto& name : state.sheets) {
+        sheets << QString::fromStdString(name);
+    }
+    return {{QStringLiteral("open"), state.open},
+            {QStringLiteral("tool"), QString::fromStdString(state.tool)},
+            {QStringLiteral("hasSelection"), state.hasSelection},
+            {QStringLiteral("canUndo"), state.canUndo},
+            {QStringLiteral("canRedo"), state.canRedo},
+            {QStringLiteral("sheets"), sheets},
+            {QStringLiteral("current"), state.current}};
 }
 
 QVariantMap TabletBridge::Sketch() const {
     const auto state = host_ ? host_->SketchState() : shell::HostSketchState{};
-    return {{QStringLiteral("open"), state.open},
+    return {{QStringLiteral("open"), SketchOpen()},
             {QStringLiteral("tool"), QString::fromStdString(state.tool)},
             {QStringLiteral("construction"), state.construction},
             {QStringLiteral("hasSelection"), state.hasSelection},
             {QStringLiteral("status"), QString::fromStdString(state.constraintStatus)}};
 }
 
-void TabletBridge::PaintSketch(QPainter& painter, int width, int height) {
+void TabletBridge::PaintPage(QPainter& painter, int width, int height) {
     if (host_ && shown_) {
-        host_->PaintSketch(painter, width, height);
+        painter.setClipRegion(QRegion(0, 0, width, height) - covered_);
+        host_->PaintPage(painter, width, height);
+    }
+}
+
+void TabletBridge::SetCovered(const QRect& place) {
+    if (covered_ != place) {
+        covered_ = place;
+        emit PageRedrawn();
     }
 }
 
@@ -830,7 +891,7 @@ bool TabletBridge::CanOffset() const {
 
 void TabletBridge::StartDefaultEdit() {
     EditKind kind = EditKind::None;
-    if (measuring_ || PanelOpen()) {
+    if (measuring_ || PanelOpen() || Exploded()) {
         kind = EditKind::None;
     } else if (!sketchId_.empty()) {
         kind = EditKind::ExtrudeSketch;
@@ -846,6 +907,10 @@ void TabletBridge::StartDefaultEdit() {
 
 void TabletBridge::StartEdit(EditKind kind) {
     activeHandle_ = 0;
+    if (kind != EditKind::None && Exploded()) {
+        kind = EditKind::None;
+        ShowToast(tr("Choose Exploded View again to put the parts together first."));
+    }
     if (kind == EditKind::None) {
         edit_.Finish();
     } else {
@@ -981,7 +1046,7 @@ QVariantMap TabletBridge::ShowHandle(int handle) const {
                     {QStringLiteral("text"), UnitText(own.unit, value)},
                     // Six labels at once would hide the model.
                     {QStringLiteral("labeled"), !many || (handle == activeHandle_ && edit_.HasResult())}};
-    if (viewSize_.isEmpty() || SketchOpen()) {
+    if (viewSize_.isEmpty() || PageOpen()) {
         return out;
     }
     auto at = HandleBase(handle);
@@ -1199,8 +1264,8 @@ void TabletBridge::setViewSize(double width, double height) {
 }
 
 void TabletBridge::tap(double x, double y) {
-    if (SketchOpen()) {
-        host_->TouchSketch(shell::SketchTouch::Tap, x, y);
+    if (PageOpen()) {
+        host_->TouchPage(shell::PageTouch::Tap, x, y);
         return;
     }
     lastTap_ = QPointF(x, y);
@@ -1219,8 +1284,8 @@ bool TabletBridge::secondTap(double x, double y) {
 }
 
 void TabletBridge::doubleTap(double x, double y) {
-    if (SketchOpen()) {
-        host_->TouchSketch(shell::SketchTouch::DoubleTap, x, y);
+    if (PageOpen()) {
+        host_->TouchPage(shell::PageTouch::DoubleTap, x, y);
         return;
     }
     PickAt(x, y, true);
@@ -1253,17 +1318,57 @@ void TabletBridge::PickAt(double x, double y, bool twice) {
     }
 }
 
+namespace {
+constexpr double kDegreesPerPixel = 0.35;
+}
+
 void TabletBridge::orbit(double dx, double dy) {
-    constexpr double kDegreesPerPixel = 0.35;
-    if (!SketchOpen()) {
+    if (!SheetOpen()) {
         OnView([=](auto& view) { view.OrbitBy(-dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
     }
 }
 
+bool TabletBridge::Exploded() const {
+    return viewport_ && viewport_->ShowsExplodedView();
+}
+
+void TabletBridge::PutArrowsAway() {
+    // They stand where the bodies are in the model, not where the exploded view draws them.
+    if (Exploded() && edit_.Active() && !edit_.HasResult()) {
+        StartEdit(EditKind::None);
+    }
+}
+
+void TabletBridge::grab(double x, double y) {
+    if (PageOpen()) {
+        return;
+    }
+    std::vector<std::string> bodies;
+    if (Kind() == SelectionKind::Body && !measuring_ && !PanelOpen() && !edit_.HasResult()) {
+        const auto features = session_.ListFeatures();
+        for (const auto& id : SelectedIds()) {
+            if (Exploded() || document::ComponentOfBody(features, id).component) {
+                bodies.push_back(id);
+            }
+        }
+    }
+    OnView([&](auto& view) { view.GrabBody(x, y, bodies); });
+}
+
+void TabletBridge::dragTo(double x, double y, double dx, double dy) {
+    if (!SheetOpen()) {
+        OnView([=](auto& view) { view.DragOrOrbit(x, y, -dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
+    }
+}
+
+void TabletBridge::drop() {
+    OnView([](auto& view) { view.DropBody(); });
+}
+
 void TabletBridge::pan(double dx, double dy) {
-    if (SketchOpen()) {
-        host_->PanSketch(dx, dy);
-        emit SketchUpdated();
+    if (PageOpen()) {
+        host_->PanPage(dx, dy);
+        emit PageRedrawn();
     } else {
         OnView([=](auto& view) { view.PanByPixels(dx, dy); });
     }
@@ -1273,36 +1378,36 @@ void TabletBridge::zoom(double x, double y, double factor) {
     if (factor <= 0.0) {
         return;
     }
-    if (SketchOpen()) {
-        host_->ZoomSketch(x, y, factor);
-        emit SketchUpdated();
+    if (PageOpen()) {
+        host_->ZoomPage(x, y, factor);
+        emit PageRedrawn();
     } else {
         OnView([=](auto& view) { view.ZoomAt(x, y, factor); });
     }
 }
 
 void TabletBridge::drawStart(double x, double y) {
-    if (SketchOpen()) {
-        host_->TouchSketch(shell::SketchTouch::DragStart, x, y);
+    if (PageOpen()) {
+        host_->TouchPage(shell::PageTouch::DragStart, x, y);
     }
 }
 
 void TabletBridge::drawMove(double x, double y) {
-    if (SketchOpen()) {
-        host_->TouchSketch(shell::SketchTouch::DragMove, x, y);
-        emit SketchUpdated();
+    if (PageOpen()) {
+        host_->TouchPage(shell::PageTouch::DragMove, x, y);
+        emit PageRedrawn();
     }
 }
 
 void TabletBridge::drawEnd(double x, double y) {
-    if (SketchOpen()) {
-        host_->TouchSketch(shell::SketchTouch::DragEnd, x, y);
+    if (PageOpen()) {
+        host_->TouchPage(shell::PageTouch::DragEnd, x, y);
     }
 }
 
 void TabletBridge::drawCancel(double x, double y) {
-    if (SketchOpen()) {
-        host_->TouchSketch(shell::SketchTouch::DragCancel, x, y);
+    if (PageOpen()) {
+        host_->TouchPage(shell::PageTouch::DragCancel, x, y);
     }
 }
 
@@ -1423,6 +1528,13 @@ void TabletBridge::run(const QString& command) {
             ClearSelection();
             host_->EditSketch(sketch);
         }
+    } else if (const auto action = SheetActions().find(command); action != SheetActions().end()) {
+        WithHost([this, wanted = action->second](shell::WorkspaceHost& host) {
+            if (wanted == shell::SheetAction::Open) {
+                ClearSelection();
+            }
+            host.OnSheet(wanted);
+        });
     } else {
         RunOnHost(command.toStdString());
     }
@@ -1495,9 +1607,9 @@ QVariantList TabletBridge::search(const QString& text) const {
 }
 
 void TabletBridge::Travel(bool redo) {
-    if (SketchOpen()) {
+    if (PageOpen()) {
         host_->RunCommand(redo ? "edit.redo" : "edit.undo");
-        emit SketchUpdated();
+        emit PageRedrawn();
         return;
     }
     ShowPendingValue();
@@ -1529,6 +1641,12 @@ void TabletBridge::finishSketch() {
                                   [&](const auto& f) { return f.referenceFeatureId == id; });
     if (!used && session_.GetFeature(id)) {
         SelectSketch(id);
+    }
+}
+
+void TabletBridge::showSheet(int index) {
+    if (SheetOpen()) {
+        host_->ShowSheet(index);
     }
 }
 
@@ -1783,9 +1901,9 @@ void TabletBridge::setFeatureParameter(const QString& featureId, const QString& 
 // --- View ---
 
 void TabletBridge::fitAll() {
-    if (SketchOpen()) {
+    if (PageOpen()) {
         host_->RunCommand("view.fit_all");
-        emit SketchUpdated();
+        emit PageRedrawn();
     } else {
         OnView([](auto& view) { view.FitAll(); });
     }

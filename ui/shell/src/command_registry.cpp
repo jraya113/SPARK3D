@@ -94,6 +94,7 @@ void CommandRegistry::RegisterDefaults() {
         {"model.emboss", "Emboss", "emboss", "", false, false, InRibbonOnly},
         {"model.combine", "Combine", "union", "", false, false, InRibbonOnly},
         {"model.split_body", "Split Body", "split-body", "", false, false, InRibbonOnly},
+        {"model.find_features", "Find Features", "find-features", "", false, false, InRibbonOnly},
         {"model.scale_body", "Scale Body", "scale", "", false, false, InRibbonOnly},
         {"model.pattern_path", "Pattern Along Path", "pattern-path", "", false, false, InRibbonOnly},
         {"model.pattern_sketch", "Pattern at Sketch Points", "pattern-sketch", "", false, false, InRibbonOnly},
@@ -118,6 +119,8 @@ void CommandRegistry::RegisterDefaults() {
         {"design.trim_member", "Trim Member", "trim-member", "", false, false, InRibbonOnly},
         {"design.end_cap", "End Cap", "end-cap", "", false, false, InRibbonOnly},
         {"design.gusset", "Gusset", "gusset", "", false, false, InRibbonOnly},
+        {"design.pipe", "Pipe", "pipe", "", false, false, InRibbonOnly},
+        {"design.harness", "Harness", "harness", "", false, false, InRibbonOnly},
 
         // Active Sketch tools
         {"sketch.line", "Line", "line", "L", true, false, InSketchOnly},
@@ -134,6 +137,10 @@ void CommandRegistry::RegisterDefaults() {
         {"asm.place", "Place Component", "insert-component", "P", false, false,
          [](SelectionContext, WorkbenchContext w) { return w == WorkbenchContext::Assembly; }},
         {"asm.update", "Update Parts", "update-parts", "", false, false, InRibbonOnly},
+        {"asm.replace", "Replace Part", "replace-component", "", false, false, InRibbonOnly},
+        {"asm.open_part", "Open Part", "open-part", "", false, false, InRibbonOnly},
+        {"asm.explode", "Exploded View", "explode", "", false, false, InRibbonOnly},
+        {"asm.return", "Return to Assembly", "return-to-assembly", "", false, false, InRibbonOnly},
         {"asm.joint", "Joint", "joint", "J", false, false,
          [](SelectionContext, WorkbenchContext w) { return w == WorkbenchContext::Assembly; }},
         {"asm.align", "Align", "align", "C", false, false,

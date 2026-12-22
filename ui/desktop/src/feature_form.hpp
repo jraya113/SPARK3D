@@ -109,6 +109,15 @@ private:
     void TrimMember();
     void EndCap();
     void Gusset();
+    /// The sketches or edges that a frame, pipe or cable follows.
+    void RouteInputs();
+    void Pipe();
+    void Harness();
+    /// How two components are held together.
+    void Hold();
+    /// The lower and the upper end of a motion.
+    void Limits(const char* limited, const char* min, const char* max, const QString& label, Unit unit,
+                const std::function<bool()>& applies);
     /// All numbers of the feature, for types without inputs of their own.
     bool Values();
 

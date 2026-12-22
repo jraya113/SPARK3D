@@ -5,6 +5,7 @@
 #include "spark3d/drawing/sheet_graphics.hpp"
 #include "spark3d/drawing/view_geometry.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
 
 #include <gtest/gtest.h>
 
@@ -79,6 +80,19 @@ std::filesystem::path TempFile(const std::string& name) {
     const auto dir = std::filesystem::temp_directory_path() / "spark3d_drawing_tests";
     std::filesystem::create_directories(dir);
     return dir / name;
+}
+
+TEST(DrawingViews, MeshesAreLeftOut) {
+    const auto mesh = spark3d::kernel::MakeMeshShape({{{0, 0, 0}, {900, 0, 0}, {0, 900, 0}, {0, 0, 900}},
+                                                      {{{0, 2, 1}}, {{0, 1, 3}}, {{1, 2, 3}}, {{0, 3, 2}}}});
+    ASSERT_TRUE(mesh.ok) << mesh.error;
+    EXPECT_TRUE(Model({ModelBody{"mesh", mesh.value, {}}}).Empty());
+
+    const Model model({ModelBody{"mesh", mesh.value, {}}, Body("plate", Plate())});
+    Drawing drawing = NewDrawing();
+    Sheet& sheet = drawing.sheets[0];
+    const int front = AddView(drawing, sheet, BaseView(StandardView::Front));
+    ExpectSize(*model.Geometry(sheet, *FindView(sheet, front)), 60.0, 20.0);
 }
 
 TEST(DrawingViews, ProjectedViewsFollowTheProjection) {
@@ -705,7 +719,7 @@ TEST(DrawingFile, ReadsVersionOne) {
     };
     drop("\"symbols\":[],");
     drop("\"tables\":[],");
-    text.replace(text.find("\"version\":2"), 11, "\"version\":1");
+    text.replace(text.find("\"version\":3"), 11, "\"version\":1");
     const auto read = Parse(text);
     ASSERT_TRUE(read.ok) << read.error;
     EXPECT_EQ(read.value.sheets.size(), 1U);

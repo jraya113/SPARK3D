@@ -177,4 +177,12 @@ TEST_F(DesktopLibraryTest, ChangingTheUnitsKeepsLengthsRound) {
     });
 }
 
+TEST_F(DesktopLibraryTest, AStandardPartHasNoFileToOpen) {
+    PlaceStandard("iso-4017", [&](QDialog& panel) { Accept(panel); });
+    Select(LastBody());
+    Click(QStringLiteral("openPartButton"));
+    EXPECT_NE(Error().find("no file to open"), std::string::npos) << Error();
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+}
+
 } // namespace

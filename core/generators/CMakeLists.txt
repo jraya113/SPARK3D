@@ -12,6 +12,7 @@ add_library(spark3d_generators STATIC
     src/part_shapes.cpp
     src/profile_tables.cpp
     src/profiles.cpp
+    src/routes.cpp
     src/shafts.cpp
     src/springs.cpp
 )

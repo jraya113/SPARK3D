@@ -4,6 +4,7 @@
         <file>qml/AppearancePanel.qml</file>
         <file>qml/CommandIcon.qml</file>
         <file>qml/CommandList.qml</file>
+        <file>qml/DrawingControls.qml</file>
         <file>qml/GestureSurface.qml</file>
         <file>qml/HelpCard.qml</file>
         <file>qml/HistoryPanel.qml</file>
@@ -21,6 +22,7 @@
         <file>qml/TabletInterface.qml</file>
         <file>qml/TabletOverlay.qml</file>
         <file>qml/Theme.qml</file>
+        <file>qml/ToolGrid.qml</file>
         <file>qml/ValueHandle.qml</file>
     </qresource>
 </RCC>

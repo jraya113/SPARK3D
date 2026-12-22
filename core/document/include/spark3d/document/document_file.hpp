@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace spark3d::document {
 
@@ -22,6 +23,15 @@ inline constexpr std::string_view kDocumentFileExtension = ".spark3d";
 
 /// Fails on text that is not a SPARK3D document, on a newer version and on incomplete content.
 [[nodiscard]] kernel::Result<DocumentState> ParseDocument(std::string_view text);
+
+/// The name of a kind of feature in saved documents, such as "ExtrudeSketch".
+[[nodiscard]] std::string FeatureTypeName(FeatureType type);
+/// Every kind of feature.
+[[nodiscard]] std::vector<FeatureType> FeatureTypes();
+
+/// The contents of a sketch as JSON text.
+[[nodiscard]] std::string SerializeSketch(const SketchData& sketch);
+[[nodiscard]] kernel::Result<SketchData> ParseSketch(std::string_view text);
 
 /// Writes to a temporary file first, so that a failure never damages an existing document.
 [[nodiscard]] kernel::Result<bool> SaveDocument(

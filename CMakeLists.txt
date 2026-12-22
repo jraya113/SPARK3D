@@ -58,10 +58,18 @@ endif()
 # ------------------------------------------------------------------------------
 find_package(OpenCASCADE CONFIG ${_spark3d_find_mode})
 find_package(VTK CONFIG ${_spark3d_find_mode})
-find_package(gmsh CONFIG ${_spark3d_find_mode})
 if(NOT ANDROID)
-    find_package(lib3mf CONFIG ${_spark3d_find_mode})
+    find_package(gmsh CONFIG ${_spark3d_find_mode})
+    find_package(JSBSim CONFIG ${_spark3d_find_mode})
+    # Reads and writes Excel files. Its package names these libraries but does not look for them.
+    find_package(pugixml CONFIG ${_spark3d_find_mode})
+    find_package(miniz CONFIG ${_spark3d_find_mode})
+    if(WIN32)
+        find_package(boost_nowide CONFIG ${_spark3d_find_mode})
+    endif()
+    find_package(OpenXLSX CONFIG ${_spark3d_find_mode})
 endif()
+find_package(lib3mf CONFIG ${_spark3d_find_mode})
 find_package(unofficial-libharu CONFIG QUIET)
 if(NOT unofficial-libharu_FOUND)
     find_package(hpdf CONFIG QUIET)
@@ -84,10 +92,13 @@ endif()
 if(SPARK3D_BUILD_UI)
     find_package(
         Qt6
-        COMPONENTS Widgets Quick QuickControls2 QuickWidgets OpenGLWidgets Svg
+        COMPONENTS Widgets Qml Quick QuickControls2 QuickWidgets OpenGLWidgets Svg
         OPTIONAL_COMPONENTS Multimedia WebSockets
         ${_spark3d_find_mode}
     )
+    if(ANDROID AND Qt6_FOUND)
+        qt_policy(SET QTP0002 NEW) # Paths for the packaging tool may be generator expressions
+    endif()
     find_package(Qt6Keychain CONFIG QUIET)
 
     # Without these three, microphone input, live solver logs and secret storage are left out of
@@ -181,7 +192,16 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
     # SolveSpace libslvs (2D/3D constraint solver) — built strictly as library only
     if(_spark3d_libslvs_present)
         set(_libslvs_extra_args "")
-        if(CMAKE_TOOLCHAIN_FILE)
+        if(ANDROID)
+            list(APPEND _libslvs_extra_args
+                "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_ANDROID_NDK}/build/cmake/android.toolchain.cmake"
+                "-DANDROID_ABI=${ANDROID_ABI}"
+                "-DANDROID_PLATFORM=${ANDROID_PLATFORM}"
+                "-DANDROID_STL=c++_shared"
+                # mimalloc otherwise uses ARMv8.1 instructions, which crash many older tablets.
+                "-DMI_NO_OPT_ARCH=ON"
+            )
+        elseif(CMAKE_TOOLCHAIN_FILE)
             list(APPEND _libslvs_extra_args "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
         endif()
         ExternalProject_Add(
@@ -222,9 +242,15 @@ set(_spark3d_has_tkivtk OFF)
 if(OpenCASCADE_FOUND AND DEFINED OpenCASCADE_LIBRARY_DIR)
     if(EXISTS "${OpenCASCADE_LIBRARY_DIR}/TKIVtk.lib" OR
        EXISTS "${OpenCASCADE_LIBRARY_DIR}/libTKIVtk.so" OR
+       EXISTS "${OpenCASCADE_LIBRARY_DIR}/libTKIVtk.a" OR
        EXISTS "${OpenCASCADE_LIBRARY_DIR}/libTKIVtk.dylib")
         set(_spark3d_has_tkivtk ON)
     endif()
+endif()
+
+# Photorealistic pictures. Needs neither VTK nor Qt.
+if(OpenCASCADE_FOUND)
+    add_subdirectory(viewport/render)
 endif()
 
 if(VTK_FOUND)
@@ -265,11 +291,11 @@ endif()
 # ------------------------------------------------------------------------------
 if(SPARK3D_REQUIRE_DEPS AND NOT ANDROID)
     set(_spark3d_expected
-        kernel document sketch io meshing solvers assembly sheetmetal presentation
+        kernel rocketry document sketch io meshing solvers simulation assembly sheetmetal aircraft flight presentation
         postproc automation mcp voice
     )
     if(SPARK3D_BUILD_UI)
-        list(APPEND _spark3d_expected ai cloud viewport ui_registry ui_desktop ui_tablet)
+        list(APPEND _spark3d_expected scripting ai cloud viewport ui_registry ui_desktop ui_tablet)
     endif()
     set(_spark3d_missing "")
     foreach(_component IN LISTS _spark3d_expected)
@@ -298,6 +324,8 @@ message(STATUS "  VTK                   : ${VTK_FOUND}")
 message(STATUS "  Gmsh                  : ${gmsh_FOUND}")
 if(NOT ANDROID)
     message(STATUS "  lib3mf                : ${lib3mf_FOUND}")
+    message(STATUS "  OpenXLSX              : ${OpenXLSX_FOUND}")
+    message(STATUS "  JSBSim                : ${JSBSim_FOUND}")
 endif()
 message(STATUS "  libharu (hpdf)        : ${unofficial-libharu_FOUND} / ${hpdf_FOUND} / ${libharu_FOUND}")
 message(STATUS "  nlohmann_json         : ${nlohmann_json_FOUND}")

@@ -1,0 +1,172 @@
+#include "desktop_test_fixture.hpp"
+
+#include "spark3d/kernel/mesh_shape.hpp"
+
+#include <QListWidget>
+
+namespace {
+
+namespace kernel = spark3d::kernel;
+
+/// Files of other programs: opening, importing, converting and exporting them.
+class DesktopFilesTest : public DesktopWorkspaceTest {
+protected:
+    /// Writes a box of 10 x 20 x 30 as an STL file. `triangles` below 12 leaves a gap.
+    QString BoxStl(int triangles = 12) {
+        const int corners[12][3] = {{0, 2, 3}, {0, 3, 1}, {4, 5, 7}, {4, 7, 6}, {0, 1, 5}, {0, 5, 4},
+                                    {2, 6, 7}, {2, 7, 3}, {0, 4, 6}, {0, 6, 2}, {1, 3, 7}, {1, 7, 5}};
+        QByteArray text = "solid box\n";
+        for (int i = 0; i < triangles; ++i) {
+            text += "facet normal 0 0 0\nouter loop\n";
+            for (const int c : corners[i]) {
+                text += "vertex " + QByteArray::number(c & 1 ? 10 : 0) + ' ' + QByteArray::number(c & 2 ? 20 : 0) + ' ' +
+                        QByteArray::number(c & 4 ? 30 : 0) + '\n';
+            }
+            text += "endloop\nendfacet\n";
+        }
+        QFile file(folder.filePath(QStringLiteral("box.stl")));
+        EXPECT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write(text + "endsolid box\n");
+        return file.fileName();
+    }
+
+    /// Runs `use` on the panel or window that opens next.
+    void WithDialog(const std::function<void(QDialog&)>& use, int tries = 200) {
+        QTimer::singleShot(10, [this, use, tries]() {
+            auto* dialog = OpenDialog();
+            if ((!dialog || qobject_cast<QFileDialog*>(dialog)) && tries > 0) {
+                WithDialog(use, tries - 1);
+                return;
+            }
+            ASSERT_NE(dialog, nullptr);
+            use(*dialog);
+        });
+    }
+
+    void Import(const QString& file, const std::map<QString, double>& values) {
+        PickFile(file);
+        WithDialog([this, values](QDialog& dialog) { Accept(dialog, values); });
+        Click(QStringLiteral("importButton"));
+    }
+
+    bool IsMesh(const std::string& body) const { return kernel::IsMesh(session.GetBodyShape(body).value); }
+};
+
+TEST_F(DesktopFilesTest, MeshIsImportedAsASolidInOneStep) {
+    AddBox(5, 5, 5, {100, 0, 0});
+    Import(BoxStl(), {});
+    ASSERT_EQ(session.ListBodies().size(), 2u) << Error();
+    EXPECT_FALSE(IsMesh(LastBody()));
+    EXPECT_NEAR(Volume(LastBody()), 6000.0, 1.0e-6);
+    EXPECT_EQ(session.ListBodies().back().name, "box");
+
+    Select(Face(LastBody(), {0, 0, 1}));
+    ClickAndAccept(QStringLiteral("holeButton"), {{"extent", 1}});
+    EXPECT_LT(Volume(session.ListBodies()[1].id), 6000.0) << Error();
+    Run("edit.undo");
+    Run("edit.undo");
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+}
+
+TEST_F(DesktopFilesTest, UnitOfTheFileIsAsked) {
+    PickFile(BoxStl());
+    WithDialog([this](QDialog& dialog) {
+        const auto* size = dialog.findChild<QLabel*>(QStringLiteral("meshSize"));
+        ASSERT_NE(size, nullptr);
+        const QString before = size->text();
+        dialog.findChild<QComboBox*>(QStringLiteral("unit"))->setCurrentIndex(3);
+        EXPECT_NE(size->text(), before);
+        EXPECT_TRUE(size->text().contains(QStringLiteral("254"))) << size->text().toStdString();
+        Accept(dialog);
+    });
+    Click(QStringLiteral("importButton"));
+    ASSERT_EQ(session.ListBodies().size(), 1u) << Error();
+    EXPECT_NEAR(Volume(LastBody()), 6000.0 * 25.4 * 25.4 * 25.4, 1.0);
+}
+
+TEST_F(DesktopFilesTest, MeshIsConvertedLater) {
+    Import(BoxStl(), {{"result", 1}});
+    ASSERT_EQ(session.ListBodies().size(), 1u) << Error();
+    ASSERT_TRUE(IsMesh(LastBody()));
+    EXPECT_NEAR(Volume(LastBody()), 6000.0, 1.0e-6);
+
+    Select(session.ListFaces(LastBody()).front().id);
+    Click(QStringLiteral("meshToSolidButton"));
+    EXPECT_FALSE(IsMesh(LastBody())) << Error();
+    EXPECT_EQ(session.ListFaces(LastBody()).size(), 6u);
+    Run("edit.undo");
+    EXPECT_TRUE(IsMesh(LastBody()));
+
+    AddBox(5, 5, 5, {100, 0, 0});
+    Select(Face(LastBody(), {0, 0, 1}));
+    Click(QStringLiteral("meshToSolidButton"));
+    EXPECT_NE(Error().find("is not a mesh"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopFilesTest, MeshWithAGapStaysAMeshAndSaysWhy) {
+    Import(BoxStl(11), {});
+    ASSERT_EQ(session.ListBodies().size(), 1u);
+    EXPECT_TRUE(IsMesh(LastBody()));
+    EXPECT_NE(Error().find("gap"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopFilesTest, CanceledImportChangesNothing) {
+    AddBox(5, 5, 5);
+    const auto cancel = [](QDialog& dialog) { dialog.reject(); };
+    WithDialog(cancel);
+    PickFile(BoxStl());
+    Click(QStringLiteral("importButton"));
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+    WithDialog(cancel);
+    EXPECT_FALSE(workspace.OpenFile(BoxStl()));
+    EXPECT_EQ(session.ListFeatures().size(), 1u);
+    EXPECT_TRUE(Error().empty()) << Error();
+}
+
+TEST_F(DesktopFilesTest, MeshFileOpensAsItsOwnDocument) {
+    AddBox(5, 5, 5);
+    const QString stl = BoxStl();
+    WithDialog([this](QDialog& dialog) { Accept(dialog); });
+    ASSERT_TRUE(workspace.OpenFile(stl)) << Error();
+    ASSERT_EQ(session.ListBodies().size(), 1u);
+    EXPECT_NEAR(Volume(LastBody()), 6000.0, 1.0e-6);
+    EXPECT_FALSE(workspace.IsModified());
+}
+
+TEST_F(DesktopFilesTest, EveryFormatIsExportedAndReadAgain) {
+    AddBox(10, 20, 30);
+    for (const char* ending : {"step", "igs", "brep", "stl", "3mf", "obj", "ply", "glb"}) {
+        SCOPED_TRACE(ending);
+        const QString name = QStringLiteral("out.") + QLatin1String(ending);
+        EXPECT_FALSE(Export(QStringLiteral("exportButton"), name).isEmpty());
+        EXPECT_TRUE(Error().empty()) << Error();
+        const std::size_t before = session.ListBodies().size();
+        PickFile(folder.filePath(name));
+        const std::string kind = ending;
+        if (kind != "step" && kind != "igs" && kind != "brep") {
+            WithDialog([this](QDialog& dialog) { Accept(dialog); });
+        }
+        Click(QStringLiteral("importButton"));
+        ASSERT_EQ(session.ListBodies().size(), before + 1) << Error();
+        EXPECT_FALSE(IsMesh(LastBody())) << Error();
+        EXPECT_NEAR(Volume(LastBody()), 6000.0, 0.01);
+        Run("edit.undo");
+    }
+}
+
+TEST_F(DesktopFilesTest, ExportNamesTheMeshesItLeavesOut) {
+    Import(BoxStl(), {{"result", 1}});
+    AddBox(5, 5, 5, {100, 0, 0});
+    EXPECT_FALSE(Export(QStringLiteral("exportStepButton"), QStringLiteral("part.step")).isEmpty());
+    EXPECT_NE(Error().find("without these meshes"), std::string::npos) << Error();
+    EXPECT_NE(Error().find("box"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopFilesTest, DrawingRefusesAMesh) {
+    Import(BoxStl(11), {});
+    ASSERT_TRUE(IsMesh(LastBody())) << Error();
+    Click(QStringLiteral("baseViewsButton"));
+    EXPECT_NE(Error().find("Convert it to a solid"), std::string::npos) << Error();
+}
+
+} // namespace

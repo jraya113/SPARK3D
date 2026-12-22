@@ -1,7 +1,7 @@
 #include "frame_features.hpp"
 
 #include "feature_support.hpp"
-#include "spark3d/document/sketch_data.hpp"
+#include "route_features.hpp"
 #include "spark3d/generators/frames.hpp"
 
 #include <array>
@@ -14,7 +14,6 @@ namespace spark3d::document {
 namespace {
 
 using namespace support;
-using generators::FrameLine;
 using kernel::Vec2;
 
 /// A size as it is written on a drawing: 40 or 6.35.
@@ -82,53 +81,6 @@ std::optional<Vec3> LongestEdge(const Shape& shape) {
     return direction;
 }
 
-std::string AddSketchLines(const std::string& id, const FeatureContext& context, std::vector<FrameLine>& lines) {
-    const auto* f = FindActive(id, context, FeatureType::Sketch);
-    if (!f || !f->sketch) {
-        return SketchMissing(id);
-    }
-    for (const auto& curve : f->sketch->curves) {
-        if (curve.construction) {
-            continue;
-        }
-        const auto geometry = GeometryOf(*f->sketch, curve);
-        const auto at = [&](std::size_t i) { return InSpace(f->plane, geometry.points.at(i)); };
-        if (curve.kind == kernel::SketchCurveKind::Line) {
-            lines.push_back({at(0), at(1), f->plane.normal});
-        } else if (curve.kind == kernel::SketchCurveKind::Arc) {
-            lines.push_back({at(1), at(2), f->plane.normal, true, at(0), f->plane.normal});
-        } else {
-            return "A frame follows lines and arcs only";
-        }
-    }
-    return {};
-}
-
-std::string AddEdges(const FeatureNode& f, const FeatureContext& context, std::vector<FrameLine>& lines) {
-    if (f.targetEdgeIds.empty()) {
-        return {};
-    }
-    const BodyView body = context.findBody(f.toolBodyId);
-    if (!body.shape || !body.edges) {
-        return BodyMissing(f.toolBodyId);
-    }
-    for (const auto& id : f.targetEdgeIds) {
-        const auto it = std::find_if(body.edges->begin(), body.edges->end(), [&](const EdgeRef& e) { return e.id == id; });
-        if (it == body.edges->end()) {
-            return "Edge not found: '" + id + "'";
-        }
-        const auto& edge = it->info;
-        if (edge.curveType == kernel::EdgeCurveType::Line) {
-            lines.push_back({edge.start, edge.end});
-        } else if (edge.curveType == kernel::EdgeCurveType::Circle && !edge.closed) {
-            lines.push_back({edge.start, edge.end, edge.axis, true, edge.center, edge.axis});
-        } else {
-            return "A frame follows straight edges and arcs only";
-        }
-    }
-    return {};
-}
-
 Outcome Frame(const FeatureNode& f, const FeatureContext& context) {
     const int family = GetInt(f, param::kKind, static_cast<int>(generators::ProfileFamily::SquareTube));
     if (family < 0 || family >= generators::kProfileFamilies) {
@@ -155,16 +107,11 @@ Outcome Frame(const FeatureNode& f, const FeatureContext& context) {
         return Fail("The gap cannot be negative");
     }
 
-    std::vector<FrameLine> lines;
-    for (const auto& id : f.referenceFeatureIds) {
-        if (auto error = AddSketchLines(id, context, lines); !error.empty()) {
-            return Fail(std::move(error));
-        }
+    const auto lines = RouteLines(f, SourceOf(context));
+    if (!lines) {
+        return Fail(lines.error);
     }
-    if (auto error = AddEdges(f, context, lines); !error.empty()) {
-        return Fail(std::move(error));
-    }
-    auto made = generators::MakeFrame(lines, spec);
+    auto made = generators::MakeFrame(lines.value, spec);
     if (!made) {
         return Fail(made.error);
     }
