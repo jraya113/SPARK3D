@@ -1,4 +1,5 @@
 #include "desktop_test_fixture.hpp"
+#include "arm_programs.hpp"
 #include "device_program.hpp"
 #include "display_program.hpp"
 #include "kicad_test_board.hpp"
@@ -6,17 +7,21 @@
 
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/electronics/circuit.hpp"
 #include "spark3d/electronics/kicad.hpp"
 
 #include <QComboBox>
+#include <QDir>
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSettings>
 #include <QSlider>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTemporaryDir>
 #include <QTextBrowser>
 
 namespace {
@@ -537,6 +542,81 @@ TEST_F(DesktopElectronicsTest, ProgramOfAMicrocontrollerRunsAndIsSaved) {
         dialog.reject();
     });
     EXPECT_FALSE(workspace.IsModified());
+}
+#endif
+
+#if defined(SPARK3D_CIRCUIT_PROGRAM)
+TEST_F(DesktopElectronicsTest, ArmChipAsksForRenodeAndRunsAProgram) {
+    workspace.SetCircuitProgram(SPARK3D_CIRCUIT_PROGRAM);
+    spark3d::electronics::Device device;
+    device.name = "Blinker";
+    auto& chip = device.components.emplace_back();
+    chip.reference = "U1";
+    chip.value = "STM32F072RBTx";
+    chip.pins = {{"1", "VDD", "VDD", {}}, {"2", "VSS", "GND", {}}, {"3", "PA5", "LED", {}}};
+    auto& resistor = device.components.emplace_back();
+    resistor.reference = "R1";
+    resistor.value = "1k";
+    resistor.pins = {{"1", "", "LED", {}}, {"2", "", "GND", {}}};
+    ASSERT_TRUE(workspace.OpenFile(DeviceFile(Serialize(device)))) << Error();
+
+    const QString program = folder.filePath(QStringLiteral("arm.hex"));
+    {
+        QFile out(program);
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write(kSTM32F072Program);
+    }
+    // An empty folder, and one that looks like an unpacked Renode
+    QDir(folder.path()).mkpath(QStringLiteral("empty"));
+    QDir(folder.path()).mkpath(QStringLiteral("unpacked/renode_1.17.1-portable"));
+    for (const char* name : {"renode", "renode.exe"}) {
+        QFile out(folder.filePath(QStringLiteral("unpacked/renode_1.17.1-portable/") + QLatin1String(name)));
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+    }
+
+    const QByteArray tools = qgetenv("SPARK3D_TOOLCHAINS_DIR");
+    qunsetenv("SPARK3D_TOOLCHAINS_DIR");
+    const QTemporaryDir settings; // Not those of the person
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    if (spark3d::electronics::FindRenode().empty()) {
+        ClickAndUse(QStringLiteral("simulateCircuitButton"), [&](QDialog& dialog) {
+            const auto* row = dialog.findChild<QWidget*>(QStringLiteral("renodeRow"));
+            ASSERT_NE(row, nullptr);
+            EXPECT_FALSE(row->isHidden());
+            const auto use = [&](const char* name) {
+                bool done = false;
+                QMetaObject::invokeMethod(&dialog, "UseRenode", Q_RETURN_ARG(bool, done), Q_ARG(QString, folder.filePath(QLatin1String(name))));
+                return done;
+            };
+            EXPECT_FALSE(use("empty"));
+            EXPECT_FALSE(row->isHidden());
+            EXPECT_TRUE(use("unpacked"));
+            EXPECT_TRUE(row->isHidden());
+            dialog.reject();
+        });
+    }
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, folder.path()); // Without the choice made above
+    qputenv("SPARK3D_TOOLCHAINS_DIR", tools);
+    if (spark3d::electronics::FindRenode().empty()) {
+        GTEST_SKIP() << "Renode is not installed";
+    }
+    ClickAndUse(QStringLiteral("simulateCircuitButton"), [&](QDialog& dialog) {
+        EXPECT_TRUE(dialog.findChild<QWidget*>(QStringLiteral("renodeRow"))->isHidden());
+        bool loaded = false;
+        QMetaObject::invokeMethod(&dialog, "LoadProgram", Q_RETURN_ARG(bool, loaded), Q_ARG(QString, QStringLiteral("U1")), Q_ARG(QString, program));
+        EXPECT_TRUE(loaded);
+        dialog.findChild<QDoubleSpinBox*>(QStringLiteral("circuitTime"))->setValue(3.0);
+        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+        start->click();
+        QElapsedTimer waited;
+        for (waited.start(); !start->isEnabled() && waited.elapsed() < 120000;) {
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        const auto* message = dialog.findChild<QLabel*>(QStringLiteral("circuitMessage"));
+        EXPECT_TRUE(message->text().startsWith(QStringLiteral("Done"))) << message->text().toStdString();
+        EXPECT_FALSE(dialog.findChild<QPlainTextEdit*>(QStringLiteral("circuitSerial"))->toPlainText().trimmed().isEmpty());
+        dialog.reject();
+    });
 }
 #endif
 

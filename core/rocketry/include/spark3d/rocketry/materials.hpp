@@ -16,6 +16,10 @@ struct RocketMaterial {
 /// The densities are typical values. Weigh a part to know better.
 [[nodiscard]] const std::vector<RocketMaterial>& RocketMaterials();
 
+/// The name of the same material in the material library, whose stiffness and strength are known.
+/// Empty when it has none. `index` is the place in `RocketMaterials()`.
+[[nodiscard]] const char* LibraryName(int index);
+
 /// The places of materials that commands start with.
 inline constexpr int kCardboard = 0;
 inline constexpr int kBalsa = 1;

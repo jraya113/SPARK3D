@@ -8,11 +8,17 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QRegularExpression>
 #include <QSlider>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QTableWidget>
 
+#include <cmath>
+
+#ifdef SPARK3D_HAS_SIMULATION
+#include "spark3d/simulation/run_study.hpp"
+#endif
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
 #include "landing_map.hpp"
 #endif
@@ -219,6 +225,66 @@ TEST_F(DesktopRocketTest, ThinFinsAreReportedBeforeTheyBreak) {
     ReadMotor(WriteMotors("one.eng", kTestMotor));
     EXPECT_TRUE(Shown("rocketNotes").contains("would flutter and break")) << Shown("rocketNotes").toStdString();
 }
+
+#ifdef SPARK3D_HAS_SIMULATION
+TEST_F(DesktopRocketTest, FinStrengthBecomesAStudy) {
+    BuildRocket();
+    auto* check = workspace.findChild<QPushButton*>("finStrengthButton");
+    ASSERT_NE(check, nullptr);
+    EXPECT_FALSE(check->isEnabled()); // There is no speed yet.
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    ASSERT_TRUE(check->isEnabled());
+    check->click();
+    auto* studies = workspace.findChild<QComboBox*>("studyChoice");
+    ASSERT_EQ(studies->count(), 1);
+    EXPECT_TRUE(studies->currentText().startsWith("Strength of Fins")) << studies->currentText().toStdString();
+    EXPECT_NE(status.find("Press Simulate"), std::string::npos) << status;
+    EXPECT_EQ(workspace.findChild<QTabWidget*>("InventorRibbon")->tabText(
+                  workspace.findChild<QTabWidget*>("InventorRibbon")->currentIndex()), "Simulate");
+}
+
+// A plate held at one edge under an even load bends by p L^4 / (8 E t^3 / 12) at its free edge. A wide plate bends
+// up to 9 % less, because its material can't narrow (Poisson's ratio 0.3).
+TEST_F(DesktopRocketTest, FinStrengthMatchesAHandCalculation) {
+    if (!spark3d::simulation::SolverIsInstalled()) {
+        GTEST_SKIP() << "CalculiX is not installed";
+    }
+    const double chord = 50.0;
+    const double span = 40.0;
+    const double thickness = 2.0;
+    ClickAndAccept("noseConeButton");
+    ClickAndAccept("bodyTubeButton");
+    ClickAndAccept("rocketFinsButton", {{"rootChord", chord}, {"tipChord", chord}, {"sweep", 0.0}, {"span", span},
+                                        {"thickness", thickness}});
+    ClickAndAccept("motorMountButton");
+    ReadMotor(WriteMotors("one.eng", kTestMotor));
+    workspace.findChild<QPushButton*>("finStrengthButton")->click();
+    Click("solveButton");
+    ASSERT_NE(status.find("Solved"), std::string::npos) << status;
+    const QString path = folder.filePath("strength.html");
+    PickFile(path);
+    Click("reportButton");
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly)) << status;
+    QString page = QString::fromUtf8(file.readAll());
+    page.replace(QRegularExpression("<[^>]*>"), " ");
+    const auto number = [&page](const char* pattern) {
+        return QRegularExpression(QLatin1String(pattern)).match(page).captured(1).toDouble();
+    };
+    const double force = number("Force\\s+([0-9.]+) N on 1 face");
+    const double stiffness = number("Young's modulus\\)\\s+([0-9.]+) MPa");
+    const double bending = number("\\sDisplacement\\s+[0-9.]+ mm\\s+([0-9.]+) mm");
+    const double tension = number("Highest tension\\s+[-0-9.]+ MPa\\s+([0-9.]+) MPa");
+    ASSERT_GT(force, 0.0);
+    ASSERT_GT(stiffness, 0.0);
+    const double pressure = force / (chord * span);
+    const double beam = pressure * std::pow(span, 4) * 12.0 / (8.0 * stiffness * std::pow(thickness, 3));
+    EXPECT_GT(bending, 0.89 * beam);
+    EXPECT_LT(bending, 1.01 * beam);
+    // The corners of the root carry a little more than the beam's 3 p L^2 / t^2.
+    EXPECT_NEAR(tension / (3.0 * pressure * std::pow(span / thickness, 2)), 1.1, 0.15);
+}
+#endif
 
 TEST_F(DesktopRocketTest, FlightPanelExplainsWhatIsWrong) {
     ClickAndAccept("noseConeButton", {{"thickness", 0}});

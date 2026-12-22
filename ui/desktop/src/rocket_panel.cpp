@@ -5,9 +5,11 @@
 #include "landing_map.hpp"
 #endif
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/rocketry/aerodynamics.hpp"
 #include "spark3d/rocketry/flutter.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
+#include "spark3d/rocketry/materials.hpp"
 #include "spark3d/rocketry/recovery.hpp"
 #include "spark3d/rocketry/staging.hpp"
 #include "spark3d/rocketry/vertical_flight.hpp"
@@ -201,6 +203,15 @@ RocketPanel::RocketPanel(const document::ICommandSession& session, QWidget* pare
     notes_->setObjectName(QStringLiteral("rocketNotes"));
     notes_->setWordWrap(true);
     column->addWidget(notes_);
+    strength_ = new QPushButton(tr("Check Fin Strength..."), content);
+    strength_->setObjectName(QStringLiteral("finStrengthButton"));
+    strength_->setToolTip(tr("Prepares a stress study of one fin at the highest speed, with the air coming %1° from the side")
+                              .arg(kFinLoadAngle));
+    connect(strength_, &QPushButton::clicked, this, &RocketPanel::StrengthRequested);
+    column->addWidget(strength_);
+#ifndef SPARK3D_HAS_SIMULATION
+    strength_->hide();
+#endif
     BuildWind(content, column);
     column->addStretch();
     setMinimumWidth(270);
@@ -354,6 +365,66 @@ void RocketPanel::FlyInWind() {
     emit FlightOutdated(); // The one before
     flight_ = flight;
 #endif
+}
+
+std::optional<FinLoad> RocketPanel::ChooseFin() {
+    if (rockets_.empty()) {
+        return {};
+    }
+    const auto& rocket = rockets_[static_cast<std::size_t>(rocketChoice_->currentIndex())];
+    const auto& design = rocket.design;
+    const auto motors = setup_.Plan(design);
+    if (!motors || !design.Problems().empty() || !MotorProblem(design).isEmpty()) {
+        return {};
+    }
+    const auto flight = rocketry::EstimateVerticalFlight(design, *motors, setup_.Conditions());
+    const auto checks = rocketry::CheckFins(design, *motors, flight, setup_.Conditions());
+    const double air = rocketry::StandardAir(setup_.siteHeight).density;
+
+    // The checks list the fins of the rocket and then those of each side group, in history order.
+    std::vector<std::vector<const document::FeatureNode*>> features(design.sides.size() + 1);
+    const auto all = session_.ListFeatures();
+    for (const auto& feature : all) {
+        const auto part = std::ranges::find(rocket.featureIds, feature.id);
+        if (part != rocket.featureIds.end() && feature.type == document::FeatureType::RocketFins) {
+            features[static_cast<std::size_t>(rocket.featureSides[static_cast<std::size_t>(part - rocket.featureIds.begin())] + 1)]
+                .push_back(&feature);
+        }
+    }
+    std::vector<FinLoad> loads;
+    QStringList names;
+    std::size_t next = 0;
+    for (std::size_t group = 0; group < features.size(); ++group) {
+        const auto* side = group == 0 ? nullptr : &design.sides[group - 1];
+        const auto& own = side ? side->design : design;
+        for (std::size_t i = 0; i < own.fins.size() && i < features[group].size() && next < checks.size(); ++i, ++next) {
+            const auto& feature = *features[group][i];
+            FinLoad load;
+            load.name = checks[next].name;
+            load.bodyId = feature.outputBodyId;
+            load.axis = rocket.tip;
+            if (side) { // The first of them
+                load.axis.x += 1000.0 * side->distance * std::cos(side->turn);
+                load.axis.y += 1000.0 * side->distance * std::sin(side->turn);
+            }
+            const auto material = feature.parameters.find(document::param::kMaterial);
+            load.material = rocketry::LibraryName(material == feature.parameters.end() ? rocketry::kBalsa : static_cast<int>(material->second));
+            load.force = rocketry::FinSideForce(own.fins[i], own.MaxRadius(), checks[next].highestPressure, flight.maxMach,
+                                                kFinLoadAngle * std::numbers::pi / 180.0);
+            load.speed = std::sqrt(2.0 * checks[next].highestPressure / air);
+            loads.push_back(std::move(load));
+            names << QString::fromStdString(checks[next].name);
+        }
+    }
+    if (loads.size() < 2) {
+        return loads.empty() ? std::nullopt : std::optional(loads.front());
+    }
+    for (qsizetype i = 0; i < names.size(); ++i) { // So that equal names can be told apart
+        names[i] = tr("%1: %2").arg(i + 1).arg(names[i]);
+    }
+    bool chosen = false;
+    const QString name = QInputDialog::getItem(this, tr("Check Fin Strength"), tr("Fins:"), names, 0, false, &chosen);
+    return chosen ? std::optional(loads[static_cast<std::size_t>(std::max<qsizetype>(0, names.indexOf(name)))]) : std::nullopt;
 }
 
 std::vector<std::string> RocketPanel::Bodies(std::optional<int> stage) const {
@@ -637,6 +708,7 @@ void RocketPanel::Refresh() {
     ShowSetup(); // The stages may have changed.
     fly_->setEnabled(false);
     map_->setEnabled(false);
+    strength_->setEnabled(false);
     flown_->clear(); // It was about the rocket before the change.
     play_->hide();
 #ifdef SPARK3D_HAS_ROCKET_FLIGHT
@@ -716,6 +788,7 @@ void RocketPanel::ShowRocket(const document::Rocket& rocket) {
         } else {
             fly_->setEnabled(true);
             map_->setEnabled(true);
+            strength_->setEnabled(!fins.empty());
             QStringList stages;
             for (int i = 0; i < static_cast<int>(flight.sides.size()); ++i) {
                 const auto& side = flight.sides[static_cast<std::size_t>(i)];

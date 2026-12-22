@@ -81,7 +81,9 @@ enum class FeatureType {
     TrimMember,  // Ends a member of a frame at a face, or fits it around another body
     EndCap,
     Gusset,
-    Pipe,    // Pipes with elbows and flanges, or a bent tube, along lines or edges
+    /// Pipes with elbows and flanges, or a bent tube, along lines or edges. targetFaceIds are the flat
+    /// faces and round edges, of any bodies, that a Pipe or Harness connects.
+    Pipe,
     Harness, // A bundle of wires along lines or edges
     MoldSplit, // The two halves of a mold around a body
     /// Holds a face or edge of one component, `targetFaceId` on targetBodyId, to one of another

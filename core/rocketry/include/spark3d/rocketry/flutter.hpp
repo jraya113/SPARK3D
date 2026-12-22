@@ -21,11 +21,17 @@ inline constexpr double kSafeFlutterShare = 0.8;
 /// the balance point near half their chord, and leaves out how firmly they are glued on.
 [[nodiscard]] std::optional<double> FlutterPressure(const FinSet& fins);
 
+/// The force in newton that pushes one fin to the side while the air comes at `angle` in radians to
+/// it. By Diederich's formula, as in Barrowman's method, for a fin without sweep, which gets a
+/// little more force than one with sweep. `bodyRadius` is that of the body it stands on.
+[[nodiscard]] double FinSideForce(const FinSet& fins, double bodyRadius, double pressure, double mach, double angle);
+
 struct FinCheck {
     std::string name;
     std::optional<double> flutterSpeed; ///< At the launch site, in m/s.
     /// The highest speed in the flight as a part of the flutter speed there. 0 without a flight.
     double share = 0.0;
+    double highestPressure = 0.0; ///< The highest dynamic pressure in the flight, in pascal.
 };
 
 /// Every set of fins, also those of side boosters.
