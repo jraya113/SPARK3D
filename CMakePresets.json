@@ -113,7 +113,7 @@
       "inherits": "base",
       "cacheVariables": {
         "VCPKG_TARGET_TRIPLET": "arm64-android-spark3d",
-        "VCPKG_INSTALL_OPTIONS": "--allow-unsupported;--clean-after-build",
+        "VCPKG_INSTALL_OPTIONS": "--allow-unsupported;--clean-after-build;--keep-going",
         "VCPKG_OVERLAY_PORTS": "${sourceDir}/cmake/vcpkg-overlays/ports;${sourceDir}/cmake/vcpkg-overlays/android",
         "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "$env{QT_ANDROID_DIR}/lib/cmake/Qt6/qt.toolchain.cmake",
         "QT_HOST_PATH": "$env{QT_HOST_PATH}",

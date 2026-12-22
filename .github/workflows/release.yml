@@ -1,5 +1,5 @@
 # Builds, tests and packages a release tag, then attaches the archives to its GitHub release.
-# Nothing is uploaded unless both platforms build and pass every test.
+# Nothing is uploaded unless Windows and Linux build and pass every test.
 name: SPARK3D Release Packaging
 
 on:
@@ -70,10 +70,20 @@ jobs:
     with:
       tag: ${{ needs.tag.outputs.tag }}
 
-  # Waits for the iPad app, but a failed one doesn't hold back the desktop archives.
+  android:
+    name: Android
+    needs: tag
+    uses: ./.github/workflows/android.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+
+  # A failed tablet build only leaves its own file out of the release.
   publish:
     name: Attach the archives to the release
-    needs: [tag, build, ipad]
+    needs: [tag, build, android, ipad]
     if: ${{ !cancelled() && needs.tag.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:

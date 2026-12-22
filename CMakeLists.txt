@@ -204,6 +204,8 @@ if(SPARK3D_BUILD_EXTERNAL_SOLVERS)
                 "-DANDROID_ABI=${ANDROID_ABI}"
                 "-DANDROID_PLATFORM=${ANDROID_PLATFORM}"
                 "-DANDROID_STL=c++_shared"
+                # mimalloc otherwise uses ARMv8.1 instructions, which crash many older tablets.
+                "-DMI_NO_OPT_ARCH=ON"
             )
         elseif(IOS)
             list(APPEND _libslvs_extra_args

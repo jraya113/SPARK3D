@@ -14,7 +14,14 @@ set(VCPKG_CMAKE_CONFIGURE_OPTIONS -DANDROID_ABI=arm64-v8a)
 
 if(PORT STREQUAL "opencascade")
     list(APPEND VCPKG_CMAKE_CONFIGURE_OPTIONS -DUSE_GLES2=ON)
-elseif(PORT STREQUAL "vtk")
-    # The Android overlay port reads where the ready-made Qt libraries are.
+endif()
+if(PORT MATCHES "^(vtk|opencascade)$")
+    # VTK is built with the ready-made Qt libraries, and Open CASCADE looks for all that VTK uses.
     set(VCPKG_ENV_PASSTHROUGH QT_ANDROID_DIR QT_HOST_PATH)
+    list(APPEND VCPKG_CMAKE_CONFIGURE_OPTIONS
+        "-DCMAKE_PREFIX_PATH=$ENV{QT_ANDROID_DIR}"
+        "-DCMAKE_FIND_ROOT_PATH=$ENV{QT_ANDROID_DIR}"
+        "-DQt6_DIR=$ENV{QT_ANDROID_DIR}/lib/cmake/Qt6"
+        "-DQT_HOST_PATH=$ENV{QT_HOST_PATH}"
+    )
 endif()
