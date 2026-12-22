@@ -42,7 +42,7 @@ set(SPARK3D_PACKAGE_FACTS
 # The recipe says GPL-2.0-only, but the README and the source files say "or any later version".
 set(SPARK3D_LICENSE_OF_libdxfrw "GPL-2.0-or-later")
 # The recipe names the license of the document that lists the licenses.
-set(SPARK3D_LICENSE_OF_ngspice "BSD-3-Clause AND LGPL-2.0-or-later AND MIT")
+set(SPARK3D_LICENSE_OF_ngspice "BSD-3-Clause AND LGPL-2.0-or-later AND MIT AND MPL-2.0")
 set(SPARK3D_LICENSE_OF_libngspice "${SPARK3D_LICENSE_OF_ngspice}")
 
 function(spark3d_about_data source share output)
