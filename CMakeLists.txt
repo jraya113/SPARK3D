@@ -247,6 +247,11 @@ if(OpenCASCADE_FOUND AND DEFINED OpenCASCADE_LIBRARY_DIR)
     endif()
 endif()
 
+# Photorealistic pictures. Needs neither VTK nor Qt.
+if(OpenCASCADE_FOUND)
+    add_subdirectory(viewport/render)
+endif()
+
 if(VTK_FOUND)
     add_subdirectory(viewport)
 endif()
@@ -285,7 +290,7 @@ endif()
 # ------------------------------------------------------------------------------
 if(SPARK3D_REQUIRE_DEPS AND NOT ANDROID)
     set(_spark3d_expected
-        kernel document sketch io meshing solvers assembly sheetmetal presentation
+        kernel document sketch io meshing solvers assembly sheetmetal aircraft presentation
         postproc automation mcp voice
     )
     if(SPARK3D_BUILD_UI)

@@ -80,6 +80,19 @@ endif()
 
 gtest_discover_tests(spark3d_core_tests)
 
+add_executable(spark3d_aircraft_tests
+    aircraft_tests.cpp
+)
+target_link_libraries(spark3d_aircraft_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::kernel
+        spark3d::aircraft
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_aircraft_tests)
+
 add_executable(spark3d_process_tests
     process_tests.cpp
 )
@@ -118,6 +131,23 @@ if(TARGET spark3d::drawing)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_drawing_tests)
+endif()
+
+if(TARGET spark3d::render)
+    add_executable(spark3d_render_tests
+        render_tests.cpp
+    )
+    # Some tests look at single steps of the renderer.
+    target_include_directories(spark3d_render_tests PRIVATE ${CMAKE_SOURCE_DIR}/viewport/render/src)
+    target_link_libraries(spark3d_render_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::render
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_render_tests)
 endif()
 
 if(TARGET spark3d::io)
