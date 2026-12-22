@@ -11,13 +11,14 @@ enum class SketchCurveKind {
     Circle, // points: center
     Arc,    // points: center, start, end; counter-clockwise from start to end
     Spline, // points: at least two that the curve passes through
+    Ellipse, // points: center, end of one half axis; `radius` is the length of the other
 };
 
 /// A curve in sketch coordinates.
 struct ProfileCurve {
     SketchCurveKind kind = SketchCurveKind::Line;
     std::vector<Vec2> points;
-    double radius = 0.0; // Circle only
+    double radius = 0.0; // Circle and Ellipse only
 };
 
 /// Where two curves cross or touch, in no fixed order. Curves that lie on each other give nothing.

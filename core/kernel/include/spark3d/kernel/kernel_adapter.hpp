@@ -100,6 +100,16 @@ public:
         double distance,
         TopologyHistory* history = nullptr);
 
+    [[nodiscard]] static Result<Shape> FilletEdges(
+        const Shape& solid,
+        const FilletSpec& spec,
+        TopologyHistory* history = nullptr);
+
+    [[nodiscard]] static Result<Shape> ChamferEdges(
+        const Shape& solid,
+        const ChamferSpec& spec,
+        TopologyHistory* history = nullptr);
+
     // --- Direct modeling ---
     /// Offsets a single planar face along its outward normal by `offsetDistance`
     /// (positive = push outward / grow, negative = pull inward / shrink) using
@@ -128,6 +138,13 @@ public:
         const Shape& solid,
         const HoleSpec& spec,
         TopologyHistory* history = nullptr);
+
+    /// Drills all holes in one step. Each of them must take something away.
+    [[nodiscard]] static Result<Shape> MakeHoles(
+        const Shape& solid,
+        const std::vector<HoleSpec>& specs,
+        TopologyHistory* history = nullptr,
+        Shape* removed = nullptr); // Set to the shape that was cut away
 
     [[nodiscard]] static Result<Shape> MakeShell(
         const Shape& solid,

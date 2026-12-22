@@ -17,9 +17,17 @@ struct BodyView {
     const std::vector<EdgeRef>* edges = nullptr;
 };
 
+/// One change that a feature made to a body: what it joined or cut away.
+struct ToolStep {
+    kernel::BooleanOp op = kernel::BooleanOp::Fuse;
+    kernel::Shape tool;
+};
+
 struct FeatureContext {
     std::function<BodyView(std::string_view bodyId)> findBody; // Null shape when there is none
     std::vector<FeatureNode> earlierFeatures;                  // In history order
+    /// The changes that an earlier feature made, for the features that repeat them.
+    std::function<kernel::Result<std::vector<ToolStep>>(const std::string& featureId)> stepsOf;
 };
 
 struct FeatureOutcome {
@@ -29,6 +37,10 @@ struct FeatureOutcome {
     /// Where the faces and edges of the target body went. Empty when that is not known.
     std::optional<kernel::TopologyHistory> history;
     std::optional<kernel::Plane3> plane; // Where a sketch lies
+    /// The new target body of a feature that also makes another body, which is then `shape`.
+    kernel::Shape changedTarget{};
+    /// What the feature did, when it knows that better than a comparison of the bodies would.
+    std::vector<ToolStep> steps{};
 };
 
 /// True for the features evaluated here rather than in DocumentSession itself.

@@ -3,6 +3,7 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/ui/shell/command_registry.hpp"
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -12,54 +13,82 @@
 
 #include <algorithm>
 #include <numbers>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
+namespace {
+
+constexpr double kReach = 100000.0; // Farther than any part is large
+
+} // namespace
+
+RibbonItem DesktopWorkspace::CommandItem(const char* name, const QString& text, const char* commandId,
+                                         const QString& tip) {
+    const auto* command = shell::CommandRegistry::Instance().FindById(commandId);
+    const QString id = QString::fromLatin1(commandId);
+    QString help = tip;
+    if (!command->shortcut.empty()) {
+        help += tr("<br>Shortcut: %1").arg(QString::fromStdString(command->shortcut));
+    }
+    return {QString::fromLatin1(name), text, QString::fromStdString(command->iconName),
+            [this, id]() { ExecuteRegistryCommand(id); }, help};
+}
+
 void DesktopWorkspace::BuildPartTab() {
-    const auto large = [this](const char* name, const QString& text, const char* icon, auto onClick) {
-        return MakeLargeButton(this, {QString::fromLatin1(name), text, QString::fromLatin1(icon), onClick});
-    };
+    const auto large = [this](const RibbonItem& item) -> QWidget* { return MakeLargeButton(this, item); };
+    const auto small = [this](const std::vector<RibbonItem>& items) { return MakeSmallButtons(this, items); };
     ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
             {{tr("Sketch"),
-              {large("startSketchButton", tr("Start 2D\nSketch"), "sketch", [this]() { OnStartFaceSketch(); })}},
+              {large(CommandItem("startSketchButton", tr("Start 2D\nSketch"), "sketch.on_face",
+                                 tr("Draws on a flat face or on a plane")))}},
+             {tr("Primitives"),
+              {small({{QStringLiteral("boxButton"), tr("Box"), QStringLiteral("box"), [this]() { OnAddBox(); },
+                       tr("Adds a block beside the model")},
+                      {QStringLiteral("cylinderButton"), tr("Cylinder"), QStringLiteral("cylinder"),
+                       [this]() { OnAddCylinder(); }, tr("Adds a cylinder beside the model")}})}},
              {tr("Create"),
-              {large("extrudeButton", tr("Extrude"), "extrude", [this]() { OnExtrude(); }),
-               large("revolveButton", tr("Revolve"), "revolve", [this]() { OnRevolve(); }),
-               large("sweepButton", tr("Sweep"), "sweep", [this]() { OnSweep(); }),
-               large("loftButton", tr("Loft"), "loft", [this]() { OnLoft(); }),
-               large("boxButton", tr("Box"), "box", [this]() { OnAddBox(); }),
-               large("cylinderButton", tr("Cylinder"), "cylinder", [this]() { OnAddCylinder(); })}},
+              {large(CommandItem("extrudeButton", tr("Extrude"), "model.extrude",
+                                 tr("Gives a sketch depth, or moves the selected face"))),
+               large(CommandItem("revolveButton", tr("Revolve"), "model.revolve", tr("Turns a sketch around an axis"))),
+               small({CommandItem("sweepButton", tr("Sweep"), "model.sweep", tr("Moves a round profile along a path")),
+                      CommandItem("loftButton", tr("Loft"), "model.loft", tr("Blends one circle into another")),
+                      CommandItem("ribButton", tr("Rib"), "model.rib", tr("Adds a thin wall on a flat face"))})}},
              {tr("Modify"),
-              {large("holeButton", tr("Hole"), "hole", [this]() { OnHoleWizard(); }),
-               large("filletButton", tr("Fillet"), "fillet", [this]() { OnFilletSelected(); }),
-               large("chamferButton", tr("Chamfer"), "chamfer", [this]() { OnChamferSelected(); }),
-               large("shellButton", tr("Shell"), "shell", [this]() { OnShellSelected(); }),
-               large("deleteFaceButton", tr("Delete\nFace"), "delete", [this]() { OnDeleteFaceHeal(); }),
-               MakeSmallButtons(
-                   this,
-                   {{QStringLiteral("draftButton"), tr("Draft"), QStringLiteral("plane"), [this]() { OnDraft(); }},
-                    {QStringLiteral("threadButton"), tr("Thread"), QStringLiteral("hole"), [this]() { OnThread(); }},
-                    {QStringLiteral("ribButton"), tr("Rib"), QStringLiteral("box"), [this]() { OnRib(); }}})}},
+              {large(CommandItem("holeButton", tr("Hole"), "model.hole", tr("Drills into a flat face"))),
+               large(CommandItem("filletButton", tr("Fillet"), "model.fillet", tr("Rounds edges"))),
+               small({CommandItem("chamferButton", tr("Chamfer"), "model.chamfer", tr("Bevels edges")),
+                      CommandItem("shellButton", tr("Shell"), "model.shell", tr("Hollows a body out, open at the picked faces")),
+                      CommandItem("draftButton", tr("Draft"), "model.draft", tr("Tilts a side face"))}),
+               small({CommandItem("threadButton", tr("Thread"), "model.thread", tr("Notes a thread on a round face")),
+                      CommandItem("directEditButton", tr("Direct"), "model.offset_face", tr("Moves a face in or out")),
+                      CommandItem("deleteFaceButton", tr("Delete Face"), "model.delete_heal",
+                                  tr("Removes faces and closes the gap"))})}},
              {tr("Work Features"),
-              {MakeSmallButtons(
-                  this,
-                  {{QStringLiteral("workPlaneButton"), tr("Plane"), QStringLiteral("plane"), [this]() { OnWorkPlane(); }},
-                   {QStringLiteral("workAxisButton"), tr("Axis"), QStringLiteral("axis"), [this]() { OnWorkAxis(); }},
-                   {QStringLiteral("workPointButton"), tr("Point"), QStringLiteral("circle"), [this]() { OnWorkPoint(); }}})}},
+              {small({CommandItem("workPlaneButton", tr("Plane"), "model.work_plane", tr("Adds a helper plane")),
+                      CommandItem("workAxisButton", tr("Axis"), "model.work_axis", tr("Adds a helper axis")),
+                      CommandItem("workPointButton", tr("Point"), "model.work_point", tr("Adds a helper point"))})}},
              {tr("Pattern"),
-              {MakeSmallButtons(
-                  this,
-                  {{QStringLiteral("rectangularPatternButton"), tr("Rectangular"), QStringLiteral("box"), [this]() { OnRectangularPattern(); }},
-                   {QStringLiteral("circularPatternButton"), tr("Circular"), QStringLiteral("cylinder"), [this]() { OnCircularPattern(); }},
-                   {QStringLiteral("mirrorButton"), tr("Mirror"), QStringLiteral("mirror"), [this]() { OnMirror(); }}})}},
-             {tr("Manage"),
-              {large("parametersButton", tr("fx\nParams"), "fx", [this]() { OnShowParameterTable(); }),
-               large("exportStlButton", tr("Export\nSTL"), "stl", [this]() { OnExportStl(); })}},
-             {tr("History"),
-              {large("undoButton", tr("Undo"), "undo", [this]() { OnUndo(); }),
-               large("redoButton", tr("Redo"), "redo", [this]() { OnRedo(); })}}}),
+              {small({CommandItem("rectangularPatternButton", tr("Rectangular"), "model.pattern_rect",
+                                  tr("Repeats a body in rows and columns")),
+                      CommandItem("circularPatternButton", tr("Circular"), "model.pattern_circ",
+                                  tr("Repeats a body around an axis")),
+                      CommandItem("mirrorButton", tr("Mirror"), "model.mirror", tr("Mirrors a body across a plane"))})}},
+             {tr("Surface"),
+              {small({{QStringLiteral("patchButton"), tr("Patch"), QStringLiteral("boundary-patch"),
+                       [this]() { OnBoundaryPatch(); }, tr("Fills a face or a round edge with a surface")},
+                      {QStringLiteral("stitchButton"), tr("Stitch"), QStringLiteral("stitch"), [this]() { OnStitch(); },
+                       tr("Joins all surfaces that meet")},
+                      {QStringLiteral("thickenButton"), tr("Thicken"), QStringLiteral("thicken"),
+                       [this]() { OnThicken(); }, tr("Makes a solid from a face")}}),
+               small({{QStringLiteral("loftSurfaceButton"), tr("Loft Surface"), QStringLiteral("loft-surface"),
+                       [this]() { OnLoftSurface(); }, tr("Blends one circle into another, without a solid")},
+                      {QStringLiteral("extendButton"), tr("Extend"), QStringLiteral("extend-surface"),
+                       [this]() { OnExtendSurface(); }, tr("Makes a larger surface from a flat face")},
+                      {QStringLiteral("trimButton"), tr("Trim"), QStringLiteral("trim-surface"),
+                       [this]() { OnTrimSurface(); }, tr("Cuts a surface with a body")}})}}}),
         tr("3D Model"));
 }
 
@@ -140,67 +169,96 @@ void DesktopWorkspace::OnAddCylinder() {
 }
 
 void DesktopWorkspace::OnPushPullSelected() {
-    if (!RequireSelection(viewport::SelectionKind::Face, tr("Select a planar face first."))) {
-        return;
-    }
-    Report(session_.PushPullFace(selection_.bodyId, selection_.subId, offsetSpin_->value()),
-           tr("Face push/pull committed."));
-}
-
-void DesktopWorkspace::OnFilletSelected() {
-    if (!RequireSelection(viewport::SelectionKind::Edge, tr("Select an edge first."))) {
-        return;
-    }
-    Report(session_.FilletEdges(selection_.bodyId, {selection_.subId}, filletSpin_->value()),
-           tr("Fillet committed."));
-}
-
-void DesktopWorkspace::OnChamferSelected() {
-    if (!RequireSelection(viewport::SelectionKind::Edge, tr("Select an edge first."))) {
-        return;
-    }
-    Report(session_.ChamferEdges(selection_.bodyId, {selection_.subId}, chamferSpin_->value()),
-           tr("Chamfer committed."));
-}
-
-void DesktopWorkspace::OnShellSelected() {
-    if (!RequireSelection(viewport::SelectionKind::Face, tr("Select an opening face first to Shell."))) {
-        return;
-    }
-    ParameterDialog dlg(tr("Shell"), this);
-    const auto* thickness = dlg.AddLength(QStringLiteral("thickness"), tr("Wall Thickness:"), 2.0, 0.2, 50.0);
+    ParameterDialog dlg(tr("Move Face"), this);
+    AddPick(dlg, viewport::SelectionKind::Face, tr("Face:"), tr("Select a flat face"), false);
+    const auto* offset = dlg.AddLength(QStringLiteral("offset"), tr("Distance (negative goes in):"), 5.0, -kReach, kReach);
     if (!dlg.Run()) {
         return;
     }
-    Report(session_.ShellBody(selection_.bodyId, {selection_.subId}, -thickness->value()),
-           tr("Shell applied (%1 mm wall thickness).").arg(thickness->value()));
+    auto f = OnSelectedFace(document::FeatureType::PushPullFace, "Move Face");
+    f.parameters = {{document::param::kOffset, offset->value()}};
+    Commit(f, tr("Moved the face by %1 mm.").arg(offset->value()));
+}
+
+void DesktopWorkspace::OnFilletSelected() {
+    ParameterDialog dlg(tr("Fillet"), this);
+    AddPick(dlg, viewport::SelectionKind::Edge, tr("Edges:"), tr("Select one or more edges"), true);
+    const auto* radius = dlg.AddLength(QStringLiteral("radius"), tr("Radius:"), 2.0, 0.01, kReach);
+    if (!dlg.Run()) {
+        return;
+    }
+    auto f = NewFeature(document::FeatureType::Fillet, "Fillet");
+    f.targetBodyId = selection_.bodyId;
+    f.targetEdgeIds = SelectedIds();
+    f.parameters = {{document::param::kRadius, radius->value()}};
+    Commit(f, tr("Rounded %1 edges.").arg(f.targetEdgeIds.size()));
+}
+
+void DesktopWorkspace::OnChamferSelected() {
+    ParameterDialog dlg(tr("Chamfer"), this);
+    AddPick(dlg, viewport::SelectionKind::Edge, tr("Edges:"), tr("Select one or more edges"), true);
+    const auto* distance = dlg.AddLength(QStringLiteral("distance"), tr("Distance:"), 2.0, 0.01, kReach);
+    if (!dlg.Run()) {
+        return;
+    }
+    auto f = NewFeature(document::FeatureType::Chamfer, "Chamfer");
+    f.targetBodyId = selection_.bodyId;
+    f.targetEdgeIds = SelectedIds();
+    f.parameters = {{document::param::kDistance, distance->value()}};
+    Commit(f, tr("Beveled %1 edges.").arg(f.targetEdgeIds.size()));
+}
+
+void DesktopWorkspace::OnShellSelected() {
+    ParameterDialog dlg(tr("Shell"), this);
+    AddPick(dlg, viewport::SelectionKind::Face, tr("Open faces:"), tr("Select one or more faces to leave open"), true);
+    const auto* thickness = dlg.AddLength(QStringLiteral("thickness"), tr("Wall thickness:"), 2.0, 0.01, 1000.0);
+    if (!dlg.Run()) {
+        return;
+    }
+    auto f = NewFeature(document::FeatureType::Shell, "Shell");
+    f.targetBodyId = selection_.bodyId;
+    f.targetFaceIds = SelectedIds();
+    f.parameters = {{document::param::kThickness, -thickness->value()}}; // Inwards
+    Commit(f, tr("Hollowed the body out, with walls of %1 mm.").arg(thickness->value()));
 }
 
 void DesktopWorkspace::OnDeleteFaceHeal() {
-    if (!RequireSelection(viewport::SelectionKind::Face,
-                          tr("Select a face first, for example of a fillet or a hole."))) {
-        return;
+    if (selection_.kind != viewport::SelectionKind::Face) {
+        ParameterDialog dlg(tr("Delete Face"), this);
+        AddPick(dlg, viewport::SelectionKind::Face, tr("Faces:"), tr("Select faces, for example of a fillet or a hole"), true);
+        if (!dlg.Run()) {
+            return;
+        }
     }
-    Report(session_.DeleteFacesAndHeal(selection_.bodyId, {selection_.subId}),
-           tr("Deleted the face and healed the solid."));
+    auto f = NewFeature(document::FeatureType::DeleteFaces, "Delete Face");
+    f.targetBodyId = selection_.bodyId;
+    f.targetFaceIds = SelectedIds();
+    Commit(f, tr("Deleted the faces and closed the gap."));
 }
 
 void DesktopWorkspace::OnHoleWizard() {
-    if (!RequireSelection(viewport::SelectionKind::Face, tr("Select a flat face for the hole first."))) {
-        return;
-    }
     ParameterDialog dlg(tr("Hole"), this);
+    AddPick(dlg, viewport::SelectionKind::Face, tr("Face:"), tr("Select a flat face"), false);
     const auto* type = dlg.AddChoice(
         QStringLiteral("type"), tr("Type:"),
         {tr("Simple"), tr("Counterbore"), tr("Countersink"), tr("Clearance for a metric screw")});
-    const auto* diameter = dlg.AddLength(QStringLiteral("diameter"), tr("Diameter or screw size:"), 6.0, 1.0, 100.0);
     const auto* extent = dlg.AddChoice(QStringLiteral("extent"), tr("Extent:"), {tr("To a depth"), tr("Through all")});
-    const auto* depth = dlg.AddLength(QStringLiteral("depth"), tr("Depth:"), 12.0, 0.1, 1000.0);
-    const auto* headDiameter = dlg.AddLength(QStringLiteral("headDiameter"), tr("Head diameter (bore or sink):"), 12.0, 1.0, 200.0);
-    const auto* headDepth = dlg.AddLength(QStringLiteral("headDepth"), tr("Head depth (counterbore):"), 6.0, 0.1, 200.0);
-    const auto* headAngle = dlg.AddAngle(QStringLiteral("headAngle"), tr("Head angle (countersink):"), 90.0, 20.0, 160.0);
-    const auto* u = dlg.AddLength(QStringLiteral("offsetU"), tr("Offset from face center, 1st direction:"), 0.0, -1000.0, 1000.0);
-    const auto* v = dlg.AddLength(QStringLiteral("offsetV"), tr("Offset from face center, 2nd direction:"), 0.0, -1000.0, 1000.0);
+    const auto* diameter = dlg.AddLength(QStringLiteral("diameter"), tr("Diameter:"), 6.0, 0.1, 1000.0);
+    auto* depth = dlg.AddLength(QStringLiteral("depth"), tr("Depth:"), 12.0, 0.1, kReach);
+    auto* headDiameter = dlg.AddLength(QStringLiteral("headDiameter"), tr("Head diameter:"), 12.0, 0.1, 1000.0);
+    auto* headDepth = dlg.AddLength(QStringLiteral("headDepth"), tr("Head depth:"), 6.0, 0.1, 1000.0);
+    auto* headAngle = dlg.AddAngle(QStringLiteral("headAngle"), tr("Head angle:"), 90.0, 20.0, 160.0);
+    const auto* u = dlg.AddLength(QStringLiteral("offsetU"), tr("Offset along 1:"), 0.0, -kReach, kReach);
+    const auto* v = dlg.AddLength(QStringLiteral("offsetV"), tr("Offset along 2:"), 0.0, -kReach, kReach);
+    // Only what the type of hole uses can be filled in.
+    const auto update = [type, extent, depth, headDiameter, headDepth, headAngle]() {
+        depth->setEnabled(extent->currentIndex() == 0);
+        headDiameter->setEnabled(type->currentIndex() == 1 || type->currentIndex() == 2);
+        headDepth->setEnabled(type->currentIndex() == 1);
+        headAngle->setEnabled(type->currentIndex() == 2);
+    };
+    connect(&dlg, &ParameterDialog::ValueChanged, this, update);
+    update();
     if (!dlg.Run()) {
         return;
     }
@@ -218,12 +276,10 @@ void DesktopWorkspace::OnHoleWizard() {
 }
 
 void DesktopWorkspace::OnDraft() {
-    if (!RequireSelection(viewport::SelectionKind::Face, tr("Select a flat side face to draft first."))) {
-        return;
-    }
     ParameterDialog dlg(tr("Face Draft"), this);
-    const auto* angle = dlg.AddAngle(QStringLiteral("angle"), tr("Draft Angle:"), 3.0, 0.5, 45.0);
-    const auto* axis = AddAxisChoice(dlg, tr("Pull Direction:"));
+    AddPick(dlg, viewport::SelectionKind::Face, tr("Face:"), tr("Select a flat side face"), false);
+    const auto* angle = dlg.AddAngle(QStringLiteral("angle"), tr("Draft angle:"), 3.0, 0.5, 45.0);
+    const auto* axis = AddAxisChoice(dlg, tr("Pull direction:"));
     if (!dlg.Run()) {
         return;
     }
@@ -234,11 +290,8 @@ void DesktopWorkspace::OnDraft() {
 }
 
 void DesktopWorkspace::OnThread() {
-    if (!RequireSelection(viewport::SelectionKind::Face,
-                          tr("Select a cylindrical face, such as a hole or a shaft, first."))) {
-        return;
-    }
     ParameterDialog dlg(tr("Thread"), this);
+    AddPick(dlg, viewport::SelectionKind::Face, tr("Face:"), tr("Select a round face, such as a hole or a shaft"), false);
     const auto* standard = dlg.AddChoice(QStringLiteral("standard"), tr("Standard:"),
                                          {tr("ISO Metric Profile"), tr("ANSI Unified Screw Threads")});
     const auto* pitch = dlg.AddLength(QStringLiteral("pitch"), tr("Pitch:"), 1.25, 0.2, 10.0);
@@ -254,13 +307,11 @@ void DesktopWorkspace::OnThread() {
 }
 
 void DesktopWorkspace::OnRib() {
-    if (!RequireSelection(viewport::SelectionKind::Face, tr("Select the flat face the rib stands on first."))) {
-        return;
-    }
     ParameterDialog dlg(tr("Rib"), this);
-    const auto* length = dlg.AddLength(QStringLiteral("length"), tr("Rib Length:"), 30.0, 1.0, 1000.0);
-    const auto* thickness = dlg.AddLength(QStringLiteral("thickness"), tr("Rib Thickness:"), 4.0, 0.5, 50.0);
-    const auto* height = dlg.AddLength(QStringLiteral("depth"), tr("Rib Height:"), 12.0, 1.0, 200.0);
+    AddPick(dlg, viewport::SelectionKind::Face, tr("Face:"), tr("Select the flat face the rib stands on"), false);
+    const auto* length = dlg.AddLength(QStringLiteral("length"), tr("Length:"), 30.0, 1.0, 1000.0);
+    const auto* thickness = dlg.AddLength(QStringLiteral("thickness"), tr("Thickness:"), 4.0, 0.5, 50.0);
+    const auto* height = dlg.AddLength(QStringLiteral("depth"), tr("Height:"), 12.0, 1.0, 200.0);
     const auto* angle = dlg.AddAngle(QStringLiteral("angle"), tr("Turn on the face:"), 0.0, -180.0, 180.0);
     if (!dlg.Run()) {
         return;
@@ -271,6 +322,16 @@ void DesktopWorkspace::OnRib() {
                     {document::param::kDepth, height->value()},
                     {document::param::kAngleDeg, angle->value()}};
     Commit(f, tr("Created rib."));
+}
+
+void DesktopWorkspace::OnEditFeature() {
+    const QString focused = FocusedFeature();
+    const QString feature = focused.isEmpty() ? FeatureOfSelection() : focused;
+    if (feature.isEmpty()) {
+        Refuse(tr("Select a face or a feature in the browser first. It needs values to edit."));
+        return;
+    }
+    EditFeature(feature);
 }
 
 void DesktopWorkspace::OnWorkPlane() {
@@ -337,7 +398,7 @@ void DesktopWorkspace::OnWorkPoint() {
 }
 
 void DesktopWorkspace::OnRectangularPattern() {
-    const auto body = TargetBody(tr("Select the body to pattern first."));
+    const auto body = TargetBody(tr("Select the body to pattern"));
     if (!body) {
         return;
     }
@@ -359,7 +420,7 @@ void DesktopWorkspace::OnRectangularPattern() {
 }
 
 void DesktopWorkspace::OnCircularPattern() {
-    const auto body = TargetBody(tr("Select the body to pattern first."));
+    const auto body = TargetBody(tr("Select the body to pattern"));
     if (!body) {
         return;
     }
@@ -383,7 +444,7 @@ void DesktopWorkspace::OnCircularPattern() {
 }
 
 void DesktopWorkspace::OnMirror() {
-    const auto body = TargetBody(tr("Select the body to mirror first."));
+    const auto body = TargetBody(tr("Select the body to mirror"));
     if (!body) {
         return;
     }

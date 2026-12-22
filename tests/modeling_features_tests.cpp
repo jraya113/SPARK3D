@@ -383,4 +383,48 @@ TEST_F(ModelingFeaturesTest, MissingTargetsAreReported) {
     EXPECT_TRUE(session.ListFeatures().empty());
 }
 
+TEST_F(ModelingFeaturesTest, AFeatureCanBeChangedAndSuppressed) {
+    const auto box = AddBox(10, 10, 10);
+    Add(On(Feature(FeatureType::Hole, {{"diameter", 4}, {"throughAll", 1}}), box, Face(box, up)));
+    const double drilled = Volume(box);
+
+    auto hole = session.ListFeatures().back();
+    hole.name = "Bore";
+    hole.suppressed = true;
+    ASSERT_TRUE(session.UpdateFeature(hole).ok);
+    EXPECT_NEAR(Volume(box), 1000.0, 1.0e-6);
+    EXPECT_EQ(session.ListFeatures().back().name, "Bore");
+    hole.suppressed = false;
+    hole.parameters["diameter"] = 2.0;
+    ASSERT_TRUE(session.UpdateFeature(hole).ok);
+    EXPECT_NEAR(Volume(box), 1000.0 - kPi * 10.0, 1.0e-6);
+
+    auto wrong = hole;
+    wrong.parameters["colour"] = 1.0;
+    EXPECT_FALSE(session.UpdateFeature(wrong).ok);
+    wrong = hole;
+    wrong.type = FeatureType::Rib;
+    EXPECT_FALSE(session.UpdateFeature(wrong).ok);
+    EXPECT_NEAR(Volume(box), 1000.0 - kPi * 10.0, 1.0e-6);
+
+    ASSERT_TRUE(session.Undo().ok); // One step for every change
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(Volume(box), drilled, 1.0e-6);
+}
+
+TEST_F(ModelingFeaturesTest, OnlyFeaturesThatNothingNeedsCanBeRemoved) {
+    const auto box = AddBox(10, 10, 10);
+    Add(On(Feature(FeatureType::Hole, {{"diameter", 4}, {"throughAll", 1}}), box, Face(box, up)));
+    const auto features = session.ListFeatures();
+    EXPECT_FALSE(session.RemoveFeature(features.front().id).ok); // The hole is in this box.
+    EXPECT_FALSE(session.RemoveFeature("feat_99").ok);
+    EXPECT_EQ(session.ListFeatures().size(), 2u);
+    ASSERT_TRUE(session.RemoveFeature(features.back().id).ok);
+    EXPECT_NEAR(Volume(box), 1000.0, 1.0e-6);
+    ASSERT_TRUE(session.RemoveFeature(features.front().id).ok);
+    EXPECT_TRUE(session.ListBodies().empty());
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListBodies().size(), 1u);
+}
+
 } // namespace

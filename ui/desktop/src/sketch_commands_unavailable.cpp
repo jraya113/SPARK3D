@@ -11,7 +11,7 @@ void DesktopWorkspace::EditSketch(const std::string&) {
     OnStartFaceSketch();
 }
 
-void DesktopWorkspace::StartSketchAt(document::FeatureNode) {
+void DesktopWorkspace::PlaceSketch(document::FeatureNode) {
     OnStartFaceSketch();
 }
 

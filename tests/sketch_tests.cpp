@@ -345,6 +345,86 @@ TEST(SketchProfileTest, HolesIslandsAndOverlaps) {
     EXPECT_FALSE(kernel::MakeProfileFaces(document::ProfileOf(open.Data()), kXY));
 }
 
+TEST(SketchEditorTest, ShapesKeepTheirFormWhenTheyChange) {
+    SketchEditor polygon;
+    ASSERT_EQ(polygon.AddPolygon({5, 5}, {15, 5}, 6), "");
+    EXPECT_NEAR(ProfileArea(polygon.Data()), 1.5 * std::sqrt(3.0) * 100, 1e-3);
+    const int circle = polygon.Data().curves.front().id;
+    ASSERT_EQ(Dimension(polygon, {{}, {circle}, {}}, 30.0), "");
+    EXPECT_NEAR(ProfileArea(polygon.Data()), 1.5 * std::sqrt(3.0) * 225, 1e-2);
+    EXPECT_NE(polygon.AddPolygon({0, 0}, {1, 0}, 2), "");
+
+    SketchEditor slot;
+    ASSERT_EQ(slot.AddSlot({0, 0}, {30, 10}, 4), "");
+    const double length = std::hypot(30.0, 10.0);
+    EXPECT_NEAR(ProfileArea(slot.Data()), 8 * length + 16 * kPi, 1e-3);
+    ASSERT_EQ(Dimension(slot, {{}, {slot.Data().curves[1].id}, {}}, 6.0), "");
+    EXPECT_NEAR(ProfileArea(slot.Data()), 6 * length + 9 * kPi, 1e-2);
+
+    SketchEditor arc;
+    ASSERT_EQ(arc.AddArcThrough({10, 0}, {0, 10}, {-10, 0}), "");
+    ASSERT_EQ(arc.AddArcThrough({-10, 0}, {0, 10}, {10, 0}), "");
+    for (const auto& c : arc.Data().curves) {
+        const auto p = PointsOf(arc, c.id);
+        EXPECT_NEAR(std::hypot(p[0].u, p[0].v), 0.0, 1e-9);
+        EXPECT_NEAR(p[1].u, 10.0, 1e-9) << "both run over the top";
+    }
+    EXPECT_NE(arc.AddArcThrough({0, 0}, {1, 1}, {2, 2}), "");
+}
+
+TEST(SketchEditorTest, CornersAreRoundedAndCut) {
+    SketchEditor editor;
+    const Rect r = DrawRect(editor, {0, 0}, {40, 20});
+    ASSERT_EQ(editor.FilletCorner(r.corners[0], 5), "");
+    EXPECT_NEAR(ProfileArea(editor.Data()), 800 - (1 - kPi / 4) * 25, 1e-3);
+    ASSERT_EQ(editor.FilletCorner(r.corners[2], 5), "");
+    ASSERT_EQ(editor.ChamferCorner(r.corners[1], 4), "");
+    EXPECT_NEAR(ProfileArea(editor.Data()), 800 - 2 * (1 - kPi / 4) * 25 - 8, 1e-3);
+    EXPECT_NE(editor.FilletCorner(r.corners[3], 30), "");
+    EXPECT_NE(editor.FilletCorner(r.corners[0], 1), "") << "that corner is gone";
+}
+
+TEST(SketchEditorTest, EllipsesAndTextsAreProfiles) {
+    SketchEditor editor;
+    int center = 0;
+    ASSERT_EQ(editor.Edit([&]() -> EditError {
+        center = editor.AddPoint({0, 0});
+        editor.AddEllipse(center, editor.AddPoint({3, 4}), 8);
+        return {};
+    }), "");
+    EXPECT_NEAR(ProfileArea(editor.Data()), kPi * 5 * 8, 1e-3);
+    ASSERT_EQ(editor.MovePoint(center, {20, 0}), "");
+    EXPECT_NEAR(ProfileArea(editor.Data()), kPi * 5 * 8, 1e-3);
+
+    // A square letter with a square hole, 10 high.
+    document::SketchText text;
+    text.text = "o";
+    text.font = "Test";
+    const auto square = [&](double a, double b) {
+        const std::vector<Vec2> p{{a, a}, {b, a}, {b, b}, {a, b}};
+        for (std::size_t i = 0; i < 4; ++i) {
+            text.outlines.push_back({kernel::SketchCurveKind::Line, {p[i], p[(i + 1) % 4]}, 0.0});
+        }
+    };
+    square(0, 10);
+    square(3, 7);
+    SketchEditor letters;
+    ASSERT_EQ(letters.Edit([&]() -> EditError {
+        text.anchor = letters.AddPoint({100, 0});
+        return letters.SetText(text);
+    }), "");
+    EXPECT_NEAR(ProfileArea(letters.Data()), 84, 1e-4);
+    EXPECT_TRUE(document::LoosePointsOf(letters.Data()).empty());
+    ASSERT_EQ(letters.Transform({{text.anchor}, {}, {}}, {{0, 5}, {100, 0}, 30, 2}, true), "");
+    ASSERT_EQ(letters.Data().texts.size(), 2U);
+    EXPECT_NEAR(letters.Data().texts[1].height, 20, 1e-9);
+    ASSERT_EQ(letters.Remove({{text.anchor}, {}, {}}), "");
+    EXPECT_NEAR(ProfileArea(letters.Data()), 4 * 84, 1e-3);
+    EXPECT_EQ(document::CheckSketch(letters.Data()), "");
+    ASSERT_EQ(letters.RemoveText(letters.Data().texts[0].id), "");
+    EXPECT_TRUE(letters.Data().points.empty());
+}
+
 class SketchFeatureTest : public ::testing::Test {
 protected:
     std::string AddSketch(const SketchData& data, const std::string& body = {}, const std::string& face = {}) {

@@ -22,7 +22,9 @@ bool DesktopWorkspace::HasSketch() const {
 }
 
 QComboBox* DesktopWorkspace::AddSketchChoice(ParameterDialog& dialog) const {
+    dialog.SetSection(ParameterDialog::Section::Input);
     auto* choice = dialog.AddChoice(QStringLiteral("sketch"), tr("Sketch:"), {});
+    dialog.SetSection(ParameterDialog::Section::Behavior);
     AddReferences(choice, document::FeatureType::Sketch);
     const int last = choice->findData(QString::fromStdString(lastSketchId_));
     choice->setCurrentIndex(last >= 0 ? last : choice->count() - 1);
@@ -32,6 +34,7 @@ QComboBox* DesktopWorkspace::AddSketchChoice(ParameterDialog& dialog) const {
 DesktopWorkspace::ResultChoice DesktopWorkspace::AddResultChoice(
     ParameterDialog& dialog, const QComboBox* sketches) const {
     ResultChoice out;
+    dialog.SetSection(ParameterDialog::Section::Output);
     out.operation = dialog.AddChoice(QStringLiteral("operation"), tr("Result:"), {tr("New body")});
     const auto bodies = session_.ListBodies();
     if (bodies.empty()) {
@@ -68,15 +71,15 @@ void DesktopWorkspace::OnExtrude() {
         return;
     }
     if (!HasSketch()) {
-        Refuse(tr("Draw a sketch first, or select a flat face to extrude."));
+        OnPushPullSelected(); // Asks for a face to move, because there is nothing to extrude.
         return;
     }
     ParameterDialog dlg(tr("Extrude"), this);
     const auto* sketches = AddSketchChoice(dlg);
     const auto* distance = dlg.AddLength(QStringLiteral("distance"), tr("Distance:"), 10.0, 0.01, kReach);
-    const auto result = AddResultChoice(dlg, sketches);
     auto* side = dlg.AddChoice(QStringLiteral("side"), tr("Direction:"),
                                {tr("Out of the sketch plane"), tr("Into the sketch plane"), tr("Both ways")});
+    const auto result = AddResultChoice(dlg, sketches);
     // Cuts go into the face that the sketch lies on.
     connect(result.operation, &QComboBox::currentIndexChanged, side,
             [side](int operation) { side->setCurrentIndex(operation >= 2 ? 1 : 0); });

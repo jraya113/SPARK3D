@@ -1,42 +1,19 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
-#include "ribbon_builder.hpp"
 #include "spark3d/document/feature_params.hpp"
 
 #include <QComboBox>
 #include <QDoubleSpinBox>
-#include <QTabWidget>
-#include <QToolButton>
 
 #include <algorithm>
 
 namespace spark3d::ui::desktop {
 
-void DesktopWorkspace::BuildSurfacesTab() {
-    const auto large = [this](const char* name, const QString& text, const char* icon, auto onClick) {
-        return MakeLargeButton(this, {QString::fromLatin1(name), text, QString::fromLatin1(icon), onClick});
-    };
-    ribbon_->addTab(
-        MakeRibbonTab(
-            ribbon_,
-            {{tr("Create"),
-              {large("patchButton", tr("Boundary\nPatch"), "plane", [this]() { OnBoundaryPatch(); }),
-               large("loftSurfaceButton", tr("Loft\nSurface"), "loft", [this]() { OnLoftSurface(); })}},
-             {tr("Modify"),
-              {MakeSmallButtons(
-                   this,
-                   {{QStringLiteral("extendButton"), tr("Extend"), QStringLiteral("extrude"), [this]() { OnExtendSurface(); }},
-                    {QStringLiteral("trimButton"), tr("Trim"), QStringLiteral("trim"), [this]() { OnTrimSurface(); }}}),
-               large("stitchButton", tr("Stitch"), "shell", [this]() { OnStitch(); }),
-               large("thickenButton", tr("Thicken"), "extrude", [this]() { OnThicken(); })}}}),
-        tr("Surfaces"));
-}
-
 void DesktopWorkspace::OnBoundaryPatch() {
     const bool onEdge = selection_.kind == viewport::SelectionKind::Edge;
     if (!onEdge && !RequireSelection(viewport::SelectionKind::Face,
-                                     tr("Select a face or a round edge to patch first."))) {
+                                     tr("Select a face, or cancel and select a round edge first"))) {
         return;
     }
     auto f = NewFeature(document::FeatureType::BoundaryPatch, "Boundary Patch");
@@ -66,10 +43,8 @@ void DesktopWorkspace::OnLoftSurface() {
 }
 
 void DesktopWorkspace::OnExtendSurface() {
-    if (!RequireSelection(viewport::SelectionKind::Face, tr("Select a flat face to extend first."))) {
-        return;
-    }
     ParameterDialog dlg(tr("Extend Surface"), this);
+    AddPick(dlg, viewport::SelectionKind::Face, tr("Face:"), tr("Select a flat face"), false);
     const auto* distance = dlg.AddLength(QStringLiteral("distance"), tr("Extension Distance:"), 5.0, 0.5, 200.0);
     if (!dlg.Run()) {
         return;
@@ -80,7 +55,7 @@ void DesktopWorkspace::OnExtendSurface() {
 }
 
 void DesktopWorkspace::OnTrimSurface() {
-    const auto surface = TargetBody(tr("Select the surface to trim first."));
+    const auto surface = TargetBody(tr("Select the surface to trim"));
     if (!surface) {
         return;
     }
@@ -124,10 +99,8 @@ void DesktopWorkspace::OnStitch() {
 }
 
 void DesktopWorkspace::OnThicken() {
-    if (!RequireSelection(viewport::SelectionKind::Face, tr("Select the face to thicken first."))) {
-        return;
-    }
     ParameterDialog dlg(tr("Thicken"), this);
+    AddPick(dlg, viewport::SelectionKind::Face, tr("Face:"), tr("Select the face to thicken"), false);
     const auto* thickness = dlg.AddLength(QStringLiteral("thickness"), tr("Thickness:"), 2.5, 0.2, 50.0);
     if (!dlg.Run()) {
         return;

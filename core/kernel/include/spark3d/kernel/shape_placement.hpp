@@ -17,6 +17,8 @@ struct CylinderFace {
 
 [[nodiscard]] Result<Shape> RotateShape(const Shape& shape, const Axis3& axis, double angleDegrees);
 
+[[nodiscard]] Result<Shape> ScaleShape(const Shape& shape, const Vec3& center, double factor);
+
 /// Moves a shape modeled around the world origin onto `frame`: world Z becomes the frame's normal
 /// and world X its xDir.
 [[nodiscard]] Result<Shape> PlaceOnFrame(const Shape& shape, const Plane3& frame);
@@ -30,6 +32,12 @@ struct CylinderFace {
 
 /// The closed outer edge loop of a face, without the loops of its holes.
 [[nodiscard]] Result<Shape> OuterBoundary(const Shape& face);
+
+/// Indices of the edges around a face, holes included.
+[[nodiscard]] std::vector<int> EdgesOfFace(const Shape& shape, int faceIndex);
+
+/// What two steps in a row did.
+[[nodiscard]] TopologyHistory JoinHistories(const TopologyHistory& first, const TopologyHistory& second);
 
 /// True when the edge starts and ends at the same point, like the rim of a hole.
 [[nodiscard]] bool IsClosedEdge(const Shape& edge);

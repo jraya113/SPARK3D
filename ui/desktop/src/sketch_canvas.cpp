@@ -1,5 +1,7 @@
 #include "sketch_canvas.hpp"
 
+#include "theme.hpp"
+
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -813,7 +815,7 @@ std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
 
 void SketchCanvas::DrawDimensionLines(QPainter& painter) const {
     const auto& drawn = editor_.Data();
-    painter.setPen(QPen(QColor(QStringLiteral("#64748b")), 1.0));
+    painter.setPen(QPen(CurrentTheme().faintText, 1.0));
     for (const auto& c : drawn.constraints) {
         if (c.kind == SketchConstraintKind::Distance) {
             const QPointF from = ToScreen(document::FindPoint(drawn, c.points[0])->at);
@@ -846,7 +848,7 @@ void SketchCanvas::DrawPreview(QPainter& painter) const {
     if (clicks_.empty()) {
         return;
     }
-    painter.setPen(QPen(QColor(QStringLiteral("#2563eb")), 1.2, Qt::DashLine));
+    painter.setPen(QPen(CurrentTheme().accent, 1.2, Qt::DashLine));
     const Vec2 start = clicks_[0].at;
     switch (tool_) {
     case Tool::Line:
@@ -889,15 +891,16 @@ void SketchCanvas::DrawPreview(QPainter& painter) const {
 void SketchCanvas::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.fillRect(rect(), QColor(QStringLiteral("#f8fafc")));
+    const Theme& theme = CurrentTheme();
+    painter.fillRect(rect(), theme.canvasBottom.lighter(theme.dark ? 60 : 102));
 
-    painter.setPen(QPen(QColor(QStringLiteral("#fca5a5")), 1.0));
+    painter.setPen(QPen(theme.dark ? QColor(0x9b, 0x4a, 0x4a) : QColor(0xfc, 0xa5, 0xa5), 1.0));
     const QPointF origin = ToScreen({});
     painter.drawLine(QPointF(0.0, origin.y()), QPointF(width(), origin.y()));
-    painter.setPen(QPen(QColor(QStringLiteral("#86efac")), 1.0));
+    painter.setPen(QPen(theme.dark ? QColor(0x3f, 0x8a, 0x55) : QColor(0x86, 0xef, 0xac), 1.0));
     painter.drawLine(QPointF(origin.x(), 0.0), QPointF(origin.x(), height()));
 
-    painter.setPen(QPen(QColor(tool_ == Tool::Project ? QStringLiteral("#64748b") : QStringLiteral("#cbd5e1")), 1.2));
+    painter.setPen(QPen(tool_ == Tool::Project ? theme.faintText : theme.border, 1.2));
     for (const auto& edge : model_) {
         DrawCurve(painter, ShapeOf(edge));
     }
@@ -905,8 +908,8 @@ void SketchCanvas::paintEvent(QPaintEvent*) {
     const auto& drawn = editor_.Data();
     const bool complete = editor_.Status().dofStatus == sketch::DofStatus::FullyConstrained;
     const QColor selected(QStringLiteral("#ea580c"));
-    const QColor projected(QStringLiteral("#a16207"));
-    const QColor ink(complete ? QStringLiteral("#0f172a") : QStringLiteral("#2563eb"));
+    const QColor projected = theme.dark ? QColor(0xe0, 0xb0, 0x50) : QColor(0xa1, 0x62, 0x07);
+    const QColor ink = complete ? theme.text : theme.accent;
     painter.setBrush(Qt::NoBrush);
     for (const auto& curve : drawn.curves) {
         const bool isSelected = Contains(selection_.curves, curve.id);
@@ -925,17 +928,17 @@ void SketchCanvas::paintEvent(QPaintEvent*) {
     DrawDimensionLines(painter);
     for (const auto& label : Labels()) {
         const bool isSelected = Contains(selection_.constraints, label.constraint);
-        painter.setPen(isSelected ? selected : QColor(QStringLiteral("#94a3b8")));
-        painter.setBrush(QColor(label.isDimension ? QStringLiteral("#ffffff") : QStringLiteral("#f1f5f9")));
+        painter.setPen(isSelected ? selected : theme.faintText);
+        painter.setBrush(label.isDimension ? theme.field : theme.surface);
         painter.drawRoundedRect(label.box, 3.0, 3.0);
-        painter.setPen(isSelected ? selected : QColor(QStringLiteral("#0f172a")));
+        painter.setPen(isSelected ? selected : theme.text);
         painter.drawText(label.box, Qt::AlignCenter, label.text);
     }
 
     painter.setBrush(Qt::NoBrush);
     DrawPreview(painter);
     if (boxFrom_ && dragging_) {
-        painter.setPen(QPen(QColor(QStringLiteral("#2563eb")), 1.0, Qt::DashLine));
+        painter.setPen(QPen(CurrentTheme().accent, 1.0, Qt::DashLine));
         painter.drawRect(QRectF(*boxFrom_, cursor_).normalized());
     }
 }

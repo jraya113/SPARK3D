@@ -1,12 +1,13 @@
 #pragma once
 
 #include <QString>
+#include <QWidget>
 
 #include <functional>
 #include <vector>
 
+class QAction;
 class QToolButton;
-class QWidget;
 
 namespace spark3d::ui::desktop {
 
@@ -15,6 +16,7 @@ struct RibbonItem {
     QString text;
     QString icon;
     std::function<void()> onClick;
+    QString tip; // What the command does. The name and the shortcut are added to it.
 };
 
 struct RibbonGroup {
@@ -22,11 +24,44 @@ struct RibbonGroup {
     std::vector<QWidget*> items;
 };
 
+/// Gives the button an icon that follows the theme.
+void SetThemedIcon(QToolButton* button, const QString& icon, int size);
+void SetThemedIcon(QAction* action, const QString& icon);
+/// Draws the icons of all buttons and menu entries below `root` again, for example after a change of theme.
+void RefreshThemedIcons(QWidget* root);
+
 [[nodiscard]] QToolButton* MakeLargeButton(QWidget* parent, const QString& text, const QString& icon);
 [[nodiscard]] QToolButton* MakeLargeButton(QWidget* parent, const RibbonItem& item);
 
 /// Up to three small buttons under each other.
 [[nodiscard]] QWidget* MakeSmallButtons(QWidget* parent, const std::vector<RibbonItem>& items);
+
+/// One tab of the ribbon. Panels that do not fit fold into a single button, from the right.
+class RibbonPage final : public QWidget {
+public:
+    RibbonPage(QWidget* parent, const std::vector<RibbonGroup>& groups);
+
+    [[nodiscard]] QSize minimumSizeHint() const override;
+    [[nodiscard]] int FoldedPanels() const;
+
+protected:
+    void resizeEvent(QResizeEvent* event) override;
+    bool event(QEvent* event) override;
+
+private:
+    struct Panel {
+        QWidget* slot = nullptr;    // Place in the row, always visible
+        QWidget* content = nullptr; // The panel itself, in the slot or in the popup
+        QToolButton* folded = nullptr;
+        QWidget* popup = nullptr;
+        bool isFolded = false;
+    };
+    void Fit();
+    void Fold(Panel& panel, bool fold);
+    void OpenPopup(Panel& panel);
+
+    std::vector<Panel> panels_;
+};
 
 [[nodiscard]] QWidget* MakeRibbonTab(QWidget* parent, const std::vector<RibbonGroup>& groups);
 

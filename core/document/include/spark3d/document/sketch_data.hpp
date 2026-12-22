@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/sketch_profile.hpp"
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -18,7 +19,7 @@ struct SketchCurve {
     int id = 0;
     kernel::SketchCurveKind kind = kernel::SketchCurveKind::Line;
     std::vector<int> points; // IDs, in the order given by SketchCurveKind
-    double radius = 0.0;     // Circle only
+    double radius = 0.0;     // Circle, or the second half axis of an ellipse
     bool construction = false;
     bool fixed = false;
     std::string sourceBodyId; // The edge that a projected curve follows
@@ -49,14 +50,31 @@ struct SketchConstraint {
     std::vector<int> curves;
     double value = 0.0;   // Distance, PointLineDistance, Angle and Diameter
     bool flipped = false; // Angle: measured against the reversed direction of the first line
+    std::string formula{}; // When not empty, the document computes `value` from it
+};
+
+/// Text as part of a profile. The outlines are saved with it, so that it looks the same on a
+/// computer without its font.
+struct SketchText {
+    int id = 0;
+    int anchor = 0; // The point at the start of the base line
+    std::string text;
+    std::string font;
+    double height = 10.0;
+    double angleDegrees = 0.0;
+    std::vector<kernel::ProfileCurve> outlines; // Seen from the anchor, before turning. Lines and splines
 };
 
 struct SketchData {
     std::vector<SketchPoint> points;
     std::vector<SketchCurve> curves;
     std::vector<SketchConstraint> constraints;
+    std::vector<SketchText> texts;
     int nextId = 1;
 };
+
+/// Moves the geometry to where its constraints want it. Returns the reason when that fails.
+using SketchSolveFunction = std::function<std::string(SketchData&)>;
 
 [[nodiscard]] const SketchPoint* FindPoint(const SketchData& sketch, int id);
 [[nodiscard]] const SketchCurve* FindCurve(const SketchData& sketch, int id);
@@ -64,8 +82,14 @@ struct SketchData {
 /// The curve with the positions of its points filled in.
 [[nodiscard]] kernel::ProfileCurve GeometryOf(const SketchData& sketch, const SketchCurve& curve);
 
-/// Every curve that bounds a profile: all but the construction lines.
+/// The outlines of a text at its place in the sketch.
+[[nodiscard]] std::vector<kernel::ProfileCurve> OutlinesOf(const SketchData& sketch, const SketchText& text);
+
+/// Every curve that bounds a profile: all but the construction lines, and the texts.
 [[nodiscard]] std::vector<kernel::ProfileCurve> ProfileOf(const SketchData& sketch);
+
+/// Points that no curve or text uses, which mark places such as those of holes. Leaves out projected ones.
+[[nodiscard]] std::vector<kernel::Vec2> LoosePointsOf(const SketchData& sketch);
 
 /// Empty when every ID in the sketch exists and is unique, otherwise what is wrong.
 [[nodiscard]] std::string CheckSketch(const SketchData& sketch);

@@ -45,6 +45,28 @@ struct SelectionInfo {
     friend bool operator==(const SelectionInfo&, const SelectionInfo&) = default;
 };
 
+/// What a click or the pointer can pick.
+enum class SelectionFilter {
+    FacesAndEdges,
+    Faces,
+    Edges,
+    Bodies,
+};
+
+/// What dragging with the left mouse button does in MouseStyle::Cad.
+enum class NavigationTool {
+    None, // Clicks select
+    Pan,
+    Zoom,
+    Orbit,
+    ZoomWindow,
+};
+
+enum class MouseStyle {
+    Orbit, // The left button orbits. For touch screens.
+    Cad,   // The left button selects, the middle button pans, and orbits with Shift.
+};
+
 enum class DisplayMode {
     ShadedWithEdges,
     Shaded,
