@@ -1,21 +1,48 @@
 #pragma once
 
+#include "spark3d/viewport/viewport_types.hpp"
+#include "value_box.hpp"
+
 #include <QDialog>
 #include <QString>
 #include <QStringList>
 
 #include <array>
 #include <functional>
+#include <memory>
 #include <vector>
 
+class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QFormLayout;
 class QLabel;
+class QLineEdit;
+class QListWidget;
 class QPushButton;
 class QSpinBox;
+class QToolButton;
 
 namespace spark3d::ui::desktop {
+
+/// A field of a panel that holds faces, edges or bodies of the model. One of them at a time takes
+/// what the user selects in the 3D view.
+struct PickField {
+    QToolButton* button = nullptr;
+    QString request;
+    std::vector<viewport::SelectionKind> kinds;
+    bool many = false;
+    bool manyBodies = false; // The items may lie on different bodies
+    bool optional = false;
+    bool shown = true;
+    std::vector<viewport::SelectionInfo> items;
+
+    [[nodiscard]] bool Takes(viewport::SelectionKind kind) const;
+    [[nodiscard]] std::string BodyId() const { return items.empty() ? std::string() : items.back().bodyId; }
+    [[nodiscard]] std::string FirstId() const { return items.empty() ? std::string() : items.back().subId; }
+    /// The IDs of the items of this kind.
+    [[nodiscard]] std::vector<std::string> Ids(viewport::SelectionKind kind) const;
+};
 
 /// Property panel with the inputs of one modeling command. It lies over the 3D view, which stays
 /// usable, so that faces and edges can be picked while the panel is open.
@@ -29,17 +56,45 @@ public:
     ParameterDialog(const QString& title, QWidget* parent);
     ~ParameterDialog() override;
 
-    QDoubleSpinBox* AddLength(
+    /// Evaluates the formulas that the user types into number fields. Set it before adding fields.
+    void SetEvaluator(ValueBox::Evaluator evaluator) { evaluator_ = std::move(evaluator); }
+
+    ValueBox* AddLength(
         const QString& name, const QString& label, double value, double min, double max);
-    QDoubleSpinBox* AddAngle(
+    ValueBox* AddAngle(
         const QString& name, const QString& label, double value, double min, double max);
-    QDoubleSpinBox* AddRatio(
+    ValueBox* AddRatio(
         const QString& name, const QString& label, double value, double min, double max);
     QSpinBox* AddCount(const QString& name, const QString& label, int value, int min, int max);
+    /// Like AddCount, but it takes formulas too.
+    ValueBox* AddWholeNumber(const QString& name, const QString& label, int value, int min, int max);
+    QCheckBox* AddCheck(const QString& name, const QString& label, bool on);
+    /// A list with check marks. When `ordered`, the user can drag the entries into another order.
+    QListWidget* AddList(const QString& name, const QString& label, bool ordered);
+    QLineEdit* AddText(const QString& name, const QString& label, const QString& value);
     QComboBox* AddChoice(const QString& name, const QString& label, const QStringList& items);
     /// Adds a line that shows what is selected in the model. `current` returns its name, or
     /// nothing while the selection does not fit. The user can only accept once it fits.
     void AddPick(const QString& label, const QString& request, std::function<QString()> current);
+
+    /// Adds a field for parts of the model. See PickField.
+    PickField* AddPickField(const QString& name, const QString& label, PickField field);
+    void SetItems(PickField* field, std::vector<viewport::SelectionInfo> items);
+    /// Every pick that is needed has been made.
+    [[nodiscard]] bool IsComplete() const;
+    /// The field that takes the selection now, or null.
+    [[nodiscard]] PickField* ActiveField() const { return active_; }
+    /// Lets another field take the selection.
+    void Activate(PickField* field);
+    /// Puts what is selected in the model into the active field.
+    void TakeSelection(const std::vector<viewport::SelectionInfo>& items);
+
+    /// Shows or hides the line of an input. A hidden pick field may stay empty.
+    void SetShown(QWidget* input, bool shown);
+    /// Shows a line of text above the buttons, or nothing.
+    void SetMessage(const QString& message);
+    /// Asked when the user accepts. The panel stays open and shows the text unless it is empty.
+    void SetCheck(std::function<QString()> check) { check_ = std::move(check); }
 
     /// Where the inputs added from now on go. Behavior is the default.
     void SetSection(Section section) { section_ = section; }
@@ -64,6 +119,8 @@ public:
 signals:
     /// The user changed a number or a choice.
     void ValueChanged();
+    /// Another pick field takes the selection now, and shows its items in the model.
+    void FieldActivated();
 
 public slots:
     void accept() override;
@@ -79,22 +136,30 @@ private:
         std::function<QString()> current;
     };
 
-    QDoubleSpinBox* AddNumber(
+    ValueBox* AddNumber(
         const QString& name,
         const QString& label,
         const QString& suffix,
         double value,
         double min,
-        double max);
+        double max,
+        int decimals = 3);
     /// The form of the current section, created on first use.
     QFormLayout* Form();
     void PlaceInHost();
-    [[nodiscard]] bool IsComplete() const;
+    [[nodiscard]] bool MayAccept();
+    void ShowField(PickField& field);
+    void UpdateButtons();
 
     std::array<QFormLayout*, 3> forms_{};
     std::array<QWidget*, 3> slots_{};
     Section section_ = Section::Behavior;
     std::vector<Pick> picks_;
+    std::vector<std::unique_ptr<PickField>> fields_;
+    PickField* active_ = nullptr;
+    ValueBox::Evaluator evaluator_;
+    std::function<QString()> check_;
+    QLabel* message_ = nullptr;
     QPushButton* ok_ = nullptr;
     QPushButton* repeat_ = nullptr;
     QWidget* header_ = nullptr;

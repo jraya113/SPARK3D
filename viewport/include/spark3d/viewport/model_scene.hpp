@@ -67,6 +67,11 @@ public:
     /// Draws these sketches in place of the earlier ones. They cannot be picked.
     void SetSketches(const std::vector<SketchGeometry>& sketches);
 
+    /// Draws the result of a command that is not carried out yet. The bodies that it changes or
+    /// removes turn into ghosts, which can still be picked, while the new shapes cannot.
+    void ShowPreview(const document::FeaturePreview& preview);
+    void ClearPreview();
+
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
 

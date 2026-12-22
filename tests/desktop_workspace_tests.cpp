@@ -186,7 +186,7 @@ TEST_F(DesktopWorkspaceTest, CommandsAskForWhatTheyNeedAndChangeNothing) {
 }
 
 TEST_F(DesktopWorkspaceTest, UnfinishedCommandsNeverReportSuccess) {
-    Run("model.move_body");
+    Run("model.not_there_yet");
     EXPECT_NE(status.find("not available"), std::string::npos) << status;
     EXPECT_TRUE(session.ListFeatures().empty());
 }

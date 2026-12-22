@@ -1,0 +1,122 @@
+#pragma once
+
+#include "parameter_dialog.hpp"
+#include "spark3d/document/feature_params.hpp"
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+
+#include <QTimer>
+
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace spark3d::ui::desktop {
+
+/// The inputs of one feature in a command panel. The same form makes a new feature and edits an
+/// existing one, and shows the result in the 3D view while the user changes it.
+class FeatureForm final : public QObject {
+public:
+    /// `start` is the feature to edit, or a new one without an ID.
+    FeatureForm(DesktopWorkspace& workspace, ParameterDialog& panel, document::FeatureNode start);
+    ~FeatureForm() override;
+
+    /// Adds the inputs that the type of the feature needs. False when it has none.
+    bool Build();
+    /// True when the user accepted. The feature worked in the last preview then.
+    [[nodiscard]] bool Run();
+    /// The feature as the user has filled it in.
+    [[nodiscard]] document::FeatureNode Read() const;
+    /// The user touched an input.
+    [[nodiscard]] bool WasChanged() const { return changed_; }
+
+private:
+    using Kind = viewport::SelectionKind;
+    using FeatureType = document::FeatureType;
+    enum class Shape { Any, Closed, Open, Points }; // Which sketches to offer first
+    enum class Unit { Length, Angle, Ratio, Count };
+
+    [[nodiscard]] bool IsNew() const { return start_.id.empty(); }
+    [[nodiscard]] double Value(const char* param, double fallback) const;
+    [[nodiscard]] int Whole(const char* param, int fallback) const;
+    [[nodiscard]] QString Tr(const char* text) const { return DesktopWorkspace::tr(text); }
+
+    /// A number that is stored as `param`, with its formula. `name` is the object name.
+    ValueBox* Number(const char* param, const char* name, const QString& label, Unit unit, double fallback,
+                     double min, double max);
+    ValueBox* Length(const char* param, const char* name, const QString& label, double fallback,
+                     double min = -kReach, double max = kReach);
+    ValueBox* Positive(const char* param, const char* name, const QString& label, double fallback);
+    ValueBox* Angle(const char* param, const char* name, const QString& label, double fallback,
+                    double min = -360.0, double max = 360.0);
+    ValueBox* Count(const char* param, const char* name, const QString& label, int fallback);
+    QComboBox* Choice(const char* param, const char* name, const QString& label, const QStringList& items,
+                      int fallback);
+    QCheckBox* Check(const char* param, const char* name, const QString& label, bool fallback = false);
+
+    /// A field for one item, or many. The current selection goes into the first field that takes it.
+    PickField* Pick(const char* name, const QString& label, const QString& request, std::vector<Kind> kinds,
+                    bool many = false, bool optional = false);
+    /// Puts items of the feature that is being edited into a field.
+    void Fill(PickField* field, Kind kind, const std::string& bodyId, const std::vector<std::string>& ids);
+    PickField* TargetFace(const QString& request);
+    PickField* TargetFaces(const QString& label, const QString& request);
+    PickField* TargetBody(const QString& request);
+    /// A face that is stored as toolBodyId and toolFaceId.
+    PickField* ToolFace(const char* name, const QString& label, const QString& request);
+
+    QComboBox* SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current);
+    /// The sketch that is stored as referenceFeatureId.
+    QComboBox* Profile(Shape shape = Shape::Closed);
+    void AxisLine(QComboBox* sketch);
+    void ResultInputs(QComboBox* sketch, QComboBox* side = nullptr);
+    /// What a pattern or mirror repeats: the whole body, or features of it.
+    PickField* RepeatInputs();
+    /// A plane or an axis: a standard one, a work feature, a face, or a sketch when `sketches` is set.
+    QComboBox* PlaneInputs(const QString& label, int fallback, bool sketches = false);
+    QComboBox* AxisInputs(const char* name, const QString& label, bool workAxes);
+    void DirectionInputs(int which, int fallbackCount);
+
+    void Extrude();
+    void Revolve();
+    void Sweep();
+    void Loft();
+    void Rib();
+    void Coil();
+    void Emboss();
+    void Hole();
+    void EdgeRound(bool chamfer);
+    void Shell();
+    void Thread();
+    void Combine();
+    void Split();
+    void WorkPlane();
+    void WorkAxis();
+    /// All numbers of the feature, for types without inputs of their own.
+    bool Values();
+
+    void OnRead(std::function<void(document::FeatureNode&)> write) { writers_.push_back(std::move(write)); }
+    /// Runs `update` now and after every change.
+    void OnChange(std::function<void()> update);
+    void Changed();
+    void ShowPreview();
+    [[nodiscard]] QString Problem();
+
+    static constexpr double kReach = 100000.0; // Farther than any part is large
+
+    DesktopWorkspace& workspace_;
+    ParameterDialog& panel_;
+    document::FeatureNode start_;
+    std::vector<std::function<void(document::FeatureNode&)>> writers_;
+    std::vector<std::function<void()>> updates_;
+    viewport::SelectionInfo offered_; // What was selected when the command started
+    std::vector<viewport::SelectionInfo> offeredItems_;
+    PickField before_; // The same, to select it again when the panel closes
+    QTimer timer_;
+    int previewMs_ = 0; // How long the last preview took
+    bool fresh_ = false; // `problem_` belongs to the current inputs
+    QString problem_;
+    bool changed_ = false;
+    bool updating_ = false;
+};
+
+} // namespace spark3d::ui::desktop

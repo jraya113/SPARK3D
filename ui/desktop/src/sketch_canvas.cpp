@@ -68,6 +68,19 @@ Vec2 NearestOn(const std::vector<Vec2>& samples, const Vec2& at) {
     return best;
 }
 
+double DistanceToLine(const Vec2& a, const Vec2& b, const Vec2& p) {
+    return Distance(FootOnLine(a, b, p), p);
+}
+
+/// The arc from `start` over `middle` to `end`, or a line while they lie on one.
+ProfileCurve ArcThrough(const Vec2& start, const Vec2& middle, const Vec2& end) {
+    sketch::SketchEditor arc;
+    if (!arc.AddArcThrough(start, middle, end).empty()) {
+        return {SketchCurveKind::Line, {start, end}, 0.0};
+    }
+    return document::GeometryOf(arc.Data(), arc.Data().curves.front());
+}
+
 ProfileCurve ShapeOf(const sketch::ProjectedEdge2D& edge) {
     switch (edge.kind) {
     case sketch::ProjectedCurveKind::Line: return {SketchCurveKind::Line, {edge.start, edge.end}, 0.0};
@@ -162,12 +175,20 @@ void SketchCanvas::SetTool(Tool tool) {
     case Tool::Line: emit Message(tr("Click the start of the line.")); break;
     case Tool::Circle: emit Message(tr("Click the center of the circle.")); break;
     case Tool::Arc: emit Message(tr("Click the center of the arc, then its start and its end.")); break;
+    case Tool::ArcThrough: emit Message(tr("Click the start of the arc, its end, and a point between them.")); break;
     case Tool::Rect: emit Message(tr("Click two opposite corners.")); break;
+    case Tool::Polygon: emit Message(tr("Click the center of the polygon, then a corner.")); break;
+    case Tool::Slot: emit Message(tr("Click the centers of both ends, then a point on the side.")); break;
+    case Tool::Ellipse: emit Message(tr("Click the center, the end of one axis, then a point at the other width.")); break;
+    case Tool::Point: emit Message(tr("Click where to put points, for example for holes.")); break;
+    case Tool::Text: emit Message(tr("Click where the text starts.")); break;
     case Tool::Spline: emit Message(tr("Click the points of the spline. Double-click the last one.")); break;
     case Tool::Project: emit Message(tr("Click a grey edge of the model to project it.")); break;
     case Tool::Trim: emit Message(tr("Click the piece to remove.")); break;
     case Tool::Extend: emit Message(tr("Click near the end to extend.")); break;
     case Tool::Split: emit Message(tr("Click where to split the line or arc.")); break;
+    case Tool::Fillet: emit Message(tr("Click the corners to round. Press Esc to stop.")); break;
+    case Tool::Chamfer: emit Message(tr("Click the corners to cut. Press Esc to stop.")); break;
     }
     setCursor(tool == Tool::Select ? Qt::ArrowCursor : Qt::CrossCursor);
     update();
@@ -219,6 +240,14 @@ void SketchCanvas::FitAll() {
     };
     for (const auto& curve : editor_.Data().curves) {
         include(document::GeometryOf(editor_.Data(), curve));
+    }
+    for (const auto& text : editor_.Data().texts) {
+        for (const auto& curve : document::OutlinesOf(editor_.Data(), text)) {
+            include(curve);
+        }
+    }
+    for (const auto& point : document::LoosePointsOf(editor_.Data())) {
+        include({SketchCurveKind::Line, {point, point}, 0.0});
     }
     for (const auto& edge : model_) {
         include(ShapeOf(edge));
@@ -336,6 +365,30 @@ SketchCanvas::Snap SketchCanvas::Straightened(const Snap& end) const {
     return out;
 }
 
+QPainterPath SketchCanvas::PathOf(const document::SketchText& text) const {
+    QPainterPath path;
+    for (const auto& curve : document::OutlinesOf(editor_.Data(), text)) {
+        const auto samples = kernel::SampleCurve(curve, 8);
+        const QPointF start = ToScreen(samples.front());
+        if (path.elementCount() == 0 || Distance(path.currentPosition(), start) > 1.0e-3) {
+            path.moveTo(start);
+        }
+        for (std::size_t i = 1; i < samples.size(); ++i) {
+            path.lineTo(ToScreen(samples[i]));
+        }
+    }
+    return path;
+}
+
+const document::SketchText* SketchCanvas::TextAt(const QPointF& screen) const {
+    for (const auto& text : editor_.Data().texts) {
+        if (PathOf(text).boundingRect().contains(screen)) {
+            return &text;
+        }
+    }
+    return nullptr;
+}
+
 // --- Drawing ---
 
 int SketchCanvas::Place(const Snap& snap) {
@@ -347,6 +400,50 @@ int SketchCanvas::Place(const Snap& snap) {
         editor_.TryConstrain({0, SketchConstraintKind::PointOnCurve, {point}, {snap.curve}, 0.0, false});
     }
     return point;
+}
+
+void SketchCanvas::DrawnShape(const std::function<EditError()>& draw) {
+    const auto clicks = std::exchange(clicks_, {});
+    Done(editor_.Edit([&]() -> EditError {
+        const int firstNew = editor_.Data().nextId;
+        if (auto error = draw(); !error.empty()) {
+            return error;
+        }
+        const auto drawn = editor_.Data(); // The edits below change it.
+        for (const auto& click : clicks) {
+            if (click.point == 0 && click.curve == 0) {
+                continue;
+            }
+            const auto point = std::find_if(drawn.points.begin(), drawn.points.end(), [&](const auto& p) {
+                return p.id >= firstNew && Distance(p.at, click.at) < 1.0e-6;
+            });
+            if (point == drawn.points.end()) {
+                continue;
+            }
+            click.point != 0
+                ? editor_.TryConstrain({0, SketchConstraintKind::Coincident, {click.point, point->id}, {}, 0.0, false})
+                : editor_.TryConstrain({0, SketchConstraintKind::PointOnCurve, {point->id}, {click.curve}, 0.0, false});
+        }
+        std::vector<int> solid;
+        for (const auto& curve : drawn.curves) {
+            if (curve.id >= firstNew && !curve.construction) {
+                solid.push_back(curve.id);
+            }
+        }
+        return construction_ ? editor_.ToggleConstruction(solid) : EditError{};
+    }));
+}
+
+bool SketchCanvas::CutCorners(const std::vector<int>& points, bool round) {
+    return Done(editor_.Edit([&]() -> EditError {
+        for (const int point : points) {
+            auto error = round ? editor_.FilletCorner(point, cornerSize_) : editor_.ChamferCorner(point, cornerSize_);
+            if (!error.empty()) {
+                return error;
+            }
+        }
+        return {};
+    }));
 }
 
 void SketchCanvas::DrawnLine(const Snap& end, bool chain) {
@@ -502,6 +599,64 @@ void SketchCanvas::Click(const QPointF& screen) {
             DrawnRect(snap);
         }
         break;
+    case Tool::Polygon:
+        if (clicks_.empty()) {
+            clicks_.push_back(snap);
+            emit Message(tr("Click a corner of the polygon."));
+        } else if (Distance(clicks_[0].at, snap.at) * scale_ >= 2.0) {
+            const Vec2 center = clicks_[0].at;
+            clicks_.push_back(snap);
+            DrawnShape([&]() { return editor_.AddPolygon(center, snap.at, sides_); });
+        }
+        break;
+    case Tool::ArcThrough:
+    case Tool::Slot:
+    case Tool::Ellipse: {
+        if (clicks_.size() < 2) {
+            if (clicks_.empty() || Distance(clicks_[0].at, snap.at) * scale_ >= 2.0) {
+                clicks_.push_back(snap);
+            }
+            break;
+        }
+        const Vec2 a = clicks_[0].at;
+        const Vec2 b = clicks_[1].at;
+        const double wide = DistanceToLine(a, b, snap.at);
+        if (wide * scale_ < 2.0) {
+            break; // Too flat to be meant
+        }
+        if (tool_ == Tool::ArcThrough) {
+            DrawnShape([&]() { return editor_.AddArcThrough(a, snap.at, b); });
+        } else if (tool_ == Tool::Slot) {
+            DrawnShape([&]() { return editor_.AddSlot(a, b, wide); });
+        } else {
+            const auto clicks = clicks_;
+            DrawnShape([&]() -> EditError {
+                const int center = Place(clicks[0]);
+                editor_.AddEllipse(center, Place(clicks[1]), wide);
+                return {};
+            });
+        }
+        break;
+    }
+    case Tool::Point:
+        if (snap.point == 0) {
+            Done(editor_.Edit([&]() -> EditError {
+                Place(snap);
+                return {};
+            }));
+        }
+        break;
+    case Tool::Text:
+        emit TextPlaced([this, snap]() { return Place(snap); });
+        break;
+    case Tool::Fillet:
+    case Tool::Chamfer:
+        if (snap.point == 0) {
+            emit Message(tr("Click a corner where two lines meet."));
+        } else {
+            CutCorners({snap.point}, tool_ == Tool::Fillet);
+        }
+        break;
     case Tool::Spline:
         if (clicks_.empty() || Distance(clicks_.back().at, snap.at) * scale_ >= 2.0) {
             clicks_.push_back(snap);
@@ -544,6 +699,8 @@ void SketchCanvas::ClickSelect(const QPointF& screen) {
         Toggle(selection_.points, snap.point);
     } else if (snap.curve != 0) {
         Toggle(selection_.curves, snap.curve);
+    } else if (const auto* text = TextAt(screen)) {
+        Toggle(selection_.points, text->anchor);
     } else {
         selection_ = {};
     }
@@ -679,6 +836,10 @@ void SketchCanvas::DoubleTap(const QPointF& at) {
             return;
         }
     }
+    if (const auto* text = TextAt(at)) {
+        selection_ = {};
+        emit TextActivated(text->id);
+    }
 }
 
 // --- Touch ---
@@ -692,7 +853,8 @@ void SketchCanvas::Tap(const QPointF& at) {
 void SketchCanvas::DragStart(const QPointF& at) {
     fitted_ = true;
     // A spline takes many points, and the other tools change what is under the finger.
-    drawingByDrag_ = tool_ == Tool::Line || tool_ == Tool::Circle || tool_ == Tool::Rect;
+    drawingByDrag_ = tool_ == Tool::Line || tool_ == Tool::Circle || tool_ == Tool::Rect ||
+                     tool_ == Tool::Polygon;
     if (drawingByDrag_) {
         clicks_.clear(); // A drag always draws a whole new shape.
         Click(at);
@@ -771,7 +933,8 @@ std::vector<SketchCanvas::Label> SketchCanvas::Labels() const {
         out.push_back({c.id, QRectF(at.x() - 0.5 * wide, at.y() - 8.0, wide, 16.0), text, isDimension});
     };
     for (const auto& c : drawn.constraints) {
-        const QString number = QString::number(c.value, 'f', 2);
+        // As in the parameters, "fx" marks a size that a formula computes.
+        const QString number = (c.formula.empty() ? QString() : QStringLiteral("fx: ")) + QString::number(c.value, 'f', 2);
         const auto beside = [&](const Vec2& a, const Vec2& b, double gap) {
             const QPointF from = ToScreen(a);
             const QPointF to = ToScreen(b);
@@ -839,6 +1002,13 @@ void SketchCanvas::DrawPreview(QPainter& painter) const {
         tool_ == Tool::Split) {
         return;
     }
+    if (tool_ == Tool::Fillet || tool_ == Tool::Chamfer) {
+        if (const Snap corner = SnapAt(cursor_); corner.point != 0) {
+            painter.setPen(QPen(CurrentTheme().accent, 1.5));
+            painter.drawEllipse(ToScreen(corner.at), 7.0, 7.0);
+        }
+        return;
+    }
     const Snap end = tool_ == Tool::Line ? Straightened(SnapAt(cursor_)) : SnapAt(cursor_);
     if (end.point != 0 || end.curve != 0) {
         painter.setPen(QPen(QColor(QStringLiteral("#16a34a")), 1.5));
@@ -860,6 +1030,41 @@ void SketchCanvas::DrawPreview(QPainter& painter) const {
     case Tool::Rect:
         painter.drawRect(QRectF(ToScreen(start), ToScreen(end.at)).normalized());
         break;
+    case Tool::Polygon: {
+        const double radius = Distance(start, end.at);
+        const double from = std::atan2(end.at.v - start.v, end.at.u - start.u);
+        QPolygonF corners;
+        for (int i = 0; i < sides_; ++i) {
+            const double angle = from + 2.0 * std::numbers::pi * i / sides_;
+            corners << ToScreen({start.u + radius * std::cos(angle), start.v + radius * std::sin(angle)});
+        }
+        painter.drawPolygon(corners);
+        break;
+    }
+    case Tool::ArcThrough:
+    case Tool::Slot:
+    case Tool::Ellipse: {
+        if (clicks_.size() == 1) {
+            DrawCurve(painter, {SketchCurveKind::Line, {start, end.at}, 0.0});
+            break;
+        }
+        const Vec2 other = clicks_[1].at;
+        const double wide = DistanceToLine(start, other, end.at);
+        if (tool_ == Tool::ArcThrough) {
+            DrawCurve(painter, ArcThrough(start, end.at, other));
+        } else if (tool_ == Tool::Ellipse) {
+            DrawCurve(painter, {SketchCurveKind::Ellipse, {start, other}, wide});
+        } else {
+            // A thick line with round ends has the shape of a slot.
+            QPainterPath middle(ToScreen(start));
+            middle.lineTo(ToScreen(other));
+            QPainterPathStroker outline;
+            outline.setWidth(2.0 * wide * scale_);
+            outline.setCapStyle(Qt::RoundCap);
+            painter.drawPath(outline.createStroke(middle));
+        }
+        break;
+    }
     case Tool::Arc:
         if (clicks_.size() == 1) {
             DrawCurve(painter, {SketchCurveKind::Line, {start, end.at}, 0.0});
@@ -916,6 +1121,18 @@ void SketchCanvas::paintEvent(QPaintEvent*) {
         painter.setPen(QPen(isSelected ? selected : curve.fixed ? projected : ink, isSelected ? 3.0 : 2.0,
                             curve.construction ? Qt::DashLine : Qt::SolidLine));
         DrawCurve(painter, document::GeometryOf(drawn, curve));
+    }
+    for (const auto& text : drawn.texts) {
+        const QColor color = Contains(selection_.points, text.anchor) ? selected : ink;
+        painter.setPen(QPen(color, 1.0));
+        painter.setBrush(QColor(color.red(), color.green(), color.blue(), 60));
+        painter.drawPath(PathOf(text));
+    }
+    painter.setPen(QPen(ink, 1.5));
+    for (const auto& at : document::LoosePointsOf(drawn)) {
+        const QPointF center = ToScreen(at); // A cross, so that it stands out from the ends of lines
+        painter.drawLine(center - QPointF(6.0, 0.0), center + QPointF(6.0, 0.0));
+        painter.drawLine(center - QPointF(0.0, 6.0), center + QPointF(0.0, 6.0));
     }
     painter.setPen(Qt::NoPen);
     for (const auto& point : drawn.points) {

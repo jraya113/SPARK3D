@@ -152,6 +152,28 @@ TEST_F(ModelSceneTest, EdgesBehindAFaceAreNotPicked) {
     EXPECT_EQ(scene_.Pick(x, y).kind, SelectionKind::Edge);
 }
 
+TEST_F(ModelSceneTest, APreviewGhostsTheBodyAndLeavesItPickable) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top);
+    const int before = renderer_->GetActors()->GetNumberOfItems();
+    const auto higher = kernel::KernelAdapter::MakeBox(100.0, 60.0, 80.0);
+    ASSERT_TRUE(higher) << higher.error;
+
+    document::FeaturePreview preview;
+    preview.bodies.push_back({"body_1", higher.value});
+    preview.bodies.push_back({"body_new", higher.value});
+    scene_.ShowPreview(preview);
+    EXPECT_LT(scene_.BodyActor("body_1")->GetProperty()->GetOpacity(), 0.5);
+    EXPECT_GT(renderer_->GetActors()->GetNumberOfItems(), before);
+    const SelectionInfo hit = scene_.Pick(400.0, 300.0);
+    EXPECT_EQ(hit.bodyId, "body_1");
+    EXPECT_EQ(hit.subId, TopFaceId("body_1"));
+
+    scene_.ClearPreview();
+    EXPECT_NEAR(scene_.BodyActor("body_1")->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
+}
+
 TEST_F(ModelSceneTest, FilterDecidesWhatAClickSelects) {
     scene_.Sync(CaptureBodies(session_));
     scene_.SetStandardView(StandardView::Top);
