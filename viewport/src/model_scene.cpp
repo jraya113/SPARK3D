@@ -157,6 +157,7 @@ struct ModelScene::Impl {
     std::vector<std::string> ghosts;
 
     std::vector<SketchGeometry> sketches;
+    std::string openSketch;
     LineActor sketchLines;
     LineActor gridLines;
     LineActor gridAxes;
@@ -203,6 +204,17 @@ struct ModelScene::Impl {
         // The grid must neither shrink the model when fitting the view nor hide its base.
         gridLines.actor->UseBoundsOff();
         gridAxes.actor->UseBoundsOff();
+    }
+
+    void DrawSketches() {
+        std::vector<std::vector<kernel::Vec3>> lines;
+        for (const auto& sketch : sketches) {
+            if (sketch.id != openSketch) {
+                lines.insert(lines.end(), sketch.lines.begin(), sketch.lines.end());
+            }
+        }
+        sketchLines.SetLines(lines);
+        sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
     }
 
     /// Makes the grid reach well beyond the model.
@@ -311,16 +323,18 @@ struct ModelScene::Impl {
         prop->SetInterpolationToGouraud();
         prop->SetColor(0.76, 0.80, 0.85);
         prop->SetOpacity(1.0);
-        prop->SetSpecular(0.35);
+        // The light comes from the camera. Together these stay below white, so that a face seen
+        // head-on keeps its color and the lines drawn on it stand out.
+        prop->SetSpecular(0.10);
         prop->SetSpecularPower(28.0);
         prop->SetDiffuse(0.78);
         prop->SetAmbient(0.20);
         if (style == SceneStyle::Paper) {
             // Light bodies on the light background
             prop->SetColor(0.90, 0.92, 0.95);
-            prop->SetAmbient(0.62);
-            prop->SetDiffuse(0.42);
-            prop->SetSpecular(0.05);
+            prop->SetAmbient(0.60);
+            prop->SetDiffuse(0.36);
+            prop->SetSpecular(0.02);
         }
     }
 
@@ -882,12 +896,14 @@ void ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
         return;
     }
     impl_->sketches = sketches;
-    std::vector<std::vector<kernel::Vec3>> lines;
-    for (const auto& sketch : sketches) {
-        lines.insert(lines.end(), sketch.lines.begin(), sketch.lines.end());
+    impl_->DrawSketches();
+}
+
+void ModelScene::SetOpenSketch(const std::string& id) {
+    if (impl_->openSketch != id) {
+        impl_->openSketch = id;
+        impl_->DrawSketches();
     }
-    impl_->sketchLines.SetLines(lines);
-    impl_->sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
 }
 
 void ModelScene::ShowPreview(const document::FeaturePreview& preview) {

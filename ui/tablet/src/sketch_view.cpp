@@ -4,7 +4,7 @@ namespace spark3d::ui::tablet {
 
 SketchView::SketchView(QQuickItem* parent)
     : QQuickPaintedItem(parent) {
-    setOpaquePainting(true);
+    setOpaquePainting(false); // The model shows through.
 }
 
 void SketchView::SetBridge(TabletBridge* bridge) {
@@ -17,6 +17,7 @@ void SketchView::SetBridge(TabletBridge* bridge) {
     bridge_ = bridge;
     if (bridge_) {
         connect(bridge_, &TabletBridge::SketchUpdated, this, [this]() { update(); });
+        connect(bridge_, &TabletBridge::CameraUpdated, this, [this]() { update(); });
     }
     emit BridgeChanged();
     update();

@@ -242,7 +242,7 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
         drawingCanvas_->FitAll();
         return;
     }
-    if (id.starts_with("view.") && !inSketch_) {
+    if (id.starts_with("view.")) {
         RunViewCommand(id); // Works while a command panel is open.
         return;
     }
@@ -293,7 +293,6 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     ClearError();
     if (inSketch_) {
         if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
-        if (id == "view.fit_all") { FitSketch(); return; }
         if (id == "sketch.finish") { OnFinishSketch(); return; }
         if (id == "sketch.cancel") { OnCancelSketch(); return; }
         lastCommand_ = QString::fromStdString(id);

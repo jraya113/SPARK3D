@@ -154,3 +154,42 @@ TEST(CameraTest, FrontAndTopOfTheCubeFollowTheView) {
     EXPECT_EQ(viewport::FaceInView(slanted, frame), (CubeZone{0, -1, 0}));
     ExpectNear(frame.up, UpOnScreen(slanted));
 }
+
+TEST(CameraTest, FittingCameraShowsEveryPointWithoutTurning) {
+    std::vector<Vec3> corners;
+    for (int i = 0; i < 8; ++i) {
+        corners.push_back({i & 1 ? 90.0 : 10.0, i & 2 ? 70.0 : -30.0, i & 4 ? 40.0 : 0.0});
+    }
+    for (const bool perspective : {true, false}) {
+        const CameraState before = viewport::WithPerspective(Looking({1, -1, 0.8}, {0, 0, 1}), perspective);
+        const CameraState after = viewport::FittingCamera(before, corners, 800.0 / 600.0, 0.8);
+        ExpectNear(viewport::DirectionToCamera(after), viewport::DirectionToCamera(before));
+        ExpectNear(UpOnScreen(after), UpOnScreen(before));
+        double widest = 0.0;
+        for (const Vec3& corner : corners) {
+            const auto at = viewport::ProjectToScreen(after, 800, 600, corner);
+            ASSERT_TRUE(at);
+            widest = std::max({widest, std::abs(at->x / 400.0 - 1.0), std::abs(at->y / 300.0 - 1.0)});
+        }
+        EXPECT_NEAR(widest, 0.8, 1.0e-6) << perspective;
+    }
+    const CameraState same = viewport::FittingCamera(CameraState{}, {}, 1.0, 0.8);
+    EXPECT_EQ(same.position, CameraState{}.position);
+}
+
+TEST(CameraTest, PointOnPlaneIsWhereThePointShows) {
+    kernel::Plane3 plane;
+    plane.origin = {10, 20, 30};
+    plane.normal = {0, -1, 0};
+    const Vec3 point{25, 20, 12};
+    for (const bool perspective : {true, false}) {
+        const CameraState camera = viewport::WithPerspective(Looking({1, -1, 0.8}, {0, 0, 1}), perspective);
+        const auto at = viewport::ProjectToScreen(camera, 800, 600, point);
+        ASSERT_TRUE(at);
+        const auto found = viewport::PointOnPlane(camera, 800, 600, *at, plane);
+        ASSERT_TRUE(found);
+        ExpectNear(*found, point, 1.0e-6);
+        const CameraState fromTheSide = viewport::WithPerspective(Looking({1, 0, 0}, {0, 0, 1}), perspective);
+        EXPECT_FALSE(viewport::PointOnPlane(fromTheSide, 800, 600, {400, 300}, plane));
+    }
+}

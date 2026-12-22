@@ -78,7 +78,7 @@ void DesktopWorkspace::BuildViewCube() {
 }
 
 void DesktopWorkspace::ShowViewCube() {
-    viewCube_->setVisible(viewOptions_.showCube && !drawingShown_ && !inSketch_);
+    viewCube_->setVisible(viewOptions_.showCube && !drawingShown_);
     PositionOverlays();
 }
 
@@ -112,6 +112,9 @@ void DesktopWorkspace::UpdateViewButtons() {
 // --- Projection ---
 
 CameraState DesktopWorkspace::InProjection(const CameraState& camera) const {
+    if (viewport_ && viewport_->parentWidget() != viewportHost_) {
+        return camera; // The tablet does not change the projection while the view turns.
+    }
     const bool flat = viewOptions_.projection == Projection::Orthographic ||
                       (viewOptions_.projection == Projection::PerspectiveOrthoFaces &&
                        !viewport::FaceInView(camera, documentView_.frame).IsNone());

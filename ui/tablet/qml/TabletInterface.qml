@@ -145,9 +145,8 @@ Item {
     }
 
     OrientationCube {
-        visible: !root.sketching
         anchors.right: parent.right
-        anchors.rightMargin: root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
+        anchors.rightMargin: root.sketching ? 136 + 2 * Theme.gap : root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
         anchors.top: panelBar.bottom
         anchors.topMargin: 6
     }

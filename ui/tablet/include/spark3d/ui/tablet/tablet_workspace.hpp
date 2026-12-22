@@ -57,12 +57,15 @@ protected:
 private:
     void ConnectQuickViewport();
     void PlaceViewport();
+    /// Moves the Qt Quick viewport along with the shared one.
+    void FollowCamera(const viewport::CameraState& camera);
 
     document::ICommandSession& session_;
     viewport::ViewportWidget* viewport_ = nullptr;
     QuickVtkViewport* quickViewport_ = nullptr;
     QQuickWidget* qmlOverlay_ = nullptr;
     TabletBridge* bridge_ = nullptr;
+    bool cameraFromQuick_ = false; // The Qt Quick viewport moves the shared one now.
 };
 
 } // namespace spark3d::ui::tablet

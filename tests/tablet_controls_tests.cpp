@@ -4,6 +4,8 @@
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/tablet/live_edit.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
+#include "spark3d/viewport/camera_math.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
 
 #include <gtest/gtest.h>
 
@@ -778,6 +780,26 @@ TEST_F(TabletControlsTest, SketchOnAFaceCutsIntoTheBody) {
     EXPECT_LT(Volume(), kBlock - 10.0) << Toast();
     EXPECT_EQ(session_.ListBodies().size(), 1u);
 }
+
+TEST_F(TabletControlsTest, SketchTurnsTheViewAndCanBeTurned) {
+    const auto side = [this]() { return viewport::DirectionToCamera(viewport_->CaptureCameraState()); };
+    const auto before = side();
+    SelectTopFace();
+    Click("Sketch");
+    Click("Face or work plane");
+    ASSERT_TRUE(Bridge()->Sketch().value("open").toBool()) << Toast();
+    viewport_->FinishTurn();
+    EXPECT_NEAR(side().z, 1.0, 1.0e-6);
+    Bridge()->orbit(60.0, -40.0);
+    EXPECT_LT(side().z, 0.99);
+    Click("Look at");
+    viewport_->FinishTurn();
+    EXPECT_NEAR(side().z, 1.0, 1.0e-6);
+    Click("Done");
+    viewport_->FinishTurn();
+    EXPECT_NEAR(side().z, before.z, 1.0e-6);
+}
+
 
 TEST_F(TabletControlsTest, SecondFingerStopsDrawing) {
     Bridge()->run("sketch:2");

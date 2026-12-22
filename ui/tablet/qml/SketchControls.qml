@@ -115,6 +115,7 @@ Item {
             IconButton { icon: "undo"; helpId: "edit.undo"; text: qsTr("Undo"); height: 46; width: 50; onClicked: tabletBridge.undo() }
             IconButton { icon: "redo"; helpId: "edit.redo"; text: qsTr("Redo"); height: 46; width: 50; onClicked: tabletBridge.redo() }
             IconButton { icon: "fit"; helpId: "view.fit_all"; text: qsTr("Fit"); height: 46; width: 50; onClicked: tabletBridge.fitAll() }
+            IconButton { icon: "look-at"; helpId: "view.look_at"; text: qsTr("Look at"); height: 46; width: 56; onClicked: tabletBridge.run("view.look_at") }
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(110, status.implicitWidth + 16)

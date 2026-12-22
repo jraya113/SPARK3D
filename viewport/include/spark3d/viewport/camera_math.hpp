@@ -3,6 +3,7 @@
 #include "spark3d/viewport/viewport_types.hpp"
 
 #include <optional>
+#include <vector>
 
 namespace spark3d::viewport {
 
@@ -60,6 +61,16 @@ struct CameraAxes {
 /// A step on the way from one camera to another, with `t` from 0 to 1. It turns around the model
 /// instead of cutting through it.
 [[nodiscard]] CameraState CameraBetween(const CameraState& from, const CameraState& to, double t);
+
+/// The camera moved without turning, so that these points fill `share` of a view with this ratio of
+/// width to height. It stays in front of all of them. Without points, it does not move.
+[[nodiscard]] CameraState FittingCamera(
+    const CameraState& camera, const std::vector<kernel::Vec3>& points, double aspect, double share);
+
+/// Where the line of sight through a place in the view meets a plane. Empty when that is behind the
+/// camera, or when the plane is seen so much from the side that the place is not certain.
+[[nodiscard]] std::optional<kernel::Vec3> PointOnPlane(
+    const CameraState& camera, double width, double height, const ScreenPoint& at, const kernel::Plane3& plane);
 
 // --- View cube ---
 

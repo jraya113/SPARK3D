@@ -44,6 +44,8 @@ public:
     /// Draws what a command would do. See ModelScene::ShowPreview.
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
+    /// See ModelScene::SetOpenSketch.
+    void SetOpenSketch(const std::string& id);
 
     /// See ModelScene::SetSection.
     void SetSection(const std::optional<kernel::Plane3>& plane);

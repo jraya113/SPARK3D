@@ -209,6 +209,71 @@ CameraState FramingCamera(const CameraState& camera, double radius) {
     return out;
 }
 
+CameraState FittingCamera(const CameraState& camera, const std::vector<Vec3>& points, double aspect, double share) {
+    if (points.empty() || aspect <= 0.0 || share <= 0.0) {
+        return camera;
+    }
+    const CameraAxes axes = AxesOf(camera);
+    const Vec3 focal = ToVec(camera.focalPoint);
+    // Right, up and towards the camera, as seen from the focal point
+    const auto seen = [&](const Vec3& point) {
+        const Vec3 offset = Minus(point, focal);
+        return Vec3{Dot(offset, axes.right), Dot(offset, axes.up), -Dot(offset, axes.forward)};
+    };
+    Vec3 low = seen(points.front());
+    Vec3 high = low;
+    for (const Vec3& point : points) {
+        const Vec3 p = seen(point);
+        low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
+        high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
+    }
+    const Vec3 middle = Times(Plus(low, high), 0.5);
+    constexpr double kSmallest = 0.5; // Half a millimetre, for a single point
+    const double tangent = HalfAngleTangent(camera);
+
+    CameraState out = camera;
+    out.parallelScale = std::max({high.y - middle.y, (high.x - middle.x) / aspect, kSmallest}) / share;
+    double distance = std::max(high.z, 0.0) + out.parallelScale / tangent;
+    if (!camera.parallelProjection) {
+        // What is closer looks larger.
+        distance = kSmallest / (share * tangent);
+        for (const Vec3& point : points) {
+            const Vec3 p = seen(point);
+            const double half = std::max({std::abs(p.y - middle.y), std::abs(p.x - middle.x) / aspect, kSmallest});
+            distance = std::max(distance, p.z + half / (share * tangent));
+        }
+    }
+    const Vec3 center = Plus(focal, Plus(Times(axes.right, middle.x), Times(axes.up, middle.y)));
+    out.focalPoint = ToArray(center);
+    out.position = ToArray(Minus(center, Times(axes.forward, distance)));
+    return out;
+}
+
+std::optional<Vec3> PointOnPlane(
+    const CameraState& camera, double width, double height, const ScreenPoint& at, const kernel::Plane3& plane) {
+    if (width <= 0.0 || height <= 0.0) {
+        return std::nullopt;
+    }
+    const CameraAxes axes = AxesOf(camera);
+    const double half = camera.parallelProjection ? camera.parallelScale : HalfAngleTangent(camera);
+    const Vec3 aside = Plus(Times(axes.right, (2.0 * at.x - width) / height * half),
+                            Times(axes.up, (1.0 - 2.0 * at.y / height) * half));
+    const Vec3 eye = ToVec(camera.position);
+    const Vec3 start = camera.parallelProjection ? Plus(eye, aside) : eye;
+    const Vec3 ray = camera.parallelProjection ? axes.forward : Unit(Plus(axes.forward, aside));
+    constexpr double kFlattest = 0.05; // About three degrees
+    const Vec3 normal = Unit(plane.normal);
+    const double slope = Dot(ray, normal);
+    if (std::abs(slope) < kFlattest) {
+        return std::nullopt;
+    }
+    const double along = Dot(Minus(plane.origin, start), normal) / slope;
+    if (along <= 0.0 && !camera.parallelProjection) {
+        return std::nullopt;
+    }
+    return Plus(start, Times(ray, along));
+}
+
 CameraState WithPerspective(const CameraState& camera, bool on) {
     if (camera.parallelProjection != on) {
         return camera;

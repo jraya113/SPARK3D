@@ -17,6 +17,7 @@ struct HostCommand {
 /// The sketch that is open for drawing.
 struct HostSketchState {
     bool open = false;
+    std::string id;   // Empty while the sketch is new
     std::string tool; // The command that chose the active tool, such as "sketch.line"
     bool construction = false;
     bool hasSelection = false;

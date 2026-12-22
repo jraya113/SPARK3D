@@ -1,6 +1,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
 #include "spark3d/ui/tablet/tablet_workspace.hpp"
+#include "spark3d/viewport/camera_math.hpp"
 
 #include <gtest/gtest.h>
 
@@ -317,6 +318,19 @@ TEST_F(TabletViewportTest, FingersTapOrbitZoomAndPan) {
     }));
     EXPECT_NEAR(CameraDistance(), zoomedDistance, zoomedDistance * 0.01);
 }
+
+TEST_F(TabletViewportTest, FollowsATurnOfTheSharedView) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    const auto top = viewport::FacingCamera(shared_->CaptureCameraState(), {50, 30, 20}, {0, 0, 1}, {0, 1, 0});
+    const auto picture = [this]() { return workspace_->findChild<QQuickWidget*>()->grabFramebuffer(); };
+    const QImage before = picture();
+    shared_->TurnTo(top, false);
+    EXPECT_TRUE(WaitFor([&]() { return picture() != before; }));
+    QApplication::processEvents();
+    EXPECT_GT(viewport::DirectionToCamera(shared_->CaptureCameraState()).z, 0.999);
+}
+
 
 } // namespace
 

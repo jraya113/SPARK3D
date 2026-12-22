@@ -43,7 +43,7 @@ void DesktopWorkspace::BuildNavigationBar() {
         {"view.zoom", "zoom", tr("Zoom: drag up or down with the left button (hold F3)"), NavigationTool::Zoom},
         {"view.zoom_window", "zoom-window", tr("Zoom Window: drag a box around what to see (Shift+F3)"), NavigationTool::ZoomWindow},
         {"view.orbit", "orbit", tr("Free Orbit: drag with the left button (hold F4)"), NavigationTool::Orbit},
-        {"view.look_at", "look-at", tr("Look At: turn the selected flat face to the front (Page Up)"), NavigationTool::None},
+        {"view.look_at", "look-at", tr("Look At: turn the selected flat face, or the open sketch, to the front (Page Up)"), NavigationTool::None},
         {"view.fit_all", "fit", tr("Zoom All (Home)"), NavigationTool::None},
     };
     for (const auto& entry : entries) {
@@ -143,6 +143,14 @@ bool DesktopWorkspace::RunViewCommand(const std::string& id) {
     if (!id.starts_with("view.")) {
         return false;
     }
+    if (inSketch_ && id == "view.fit_all") {
+        FitSketch();
+        return true;
+    }
+    if (inSketch_ && id == "view.look_at") {
+        FaceSketch();
+        return true;
+    }
     if (!viewport_) {
         return true;
     }
@@ -195,11 +203,12 @@ void DesktopWorkspace::ShowMarkingMenu(const QPoint& at) {
 }
 
 bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
-    if (event->isAutoRepeat() || !viewport_ || inSketch_) {
+    if (event->isAutoRepeat() || !viewport_) {
         return false;
     }
     auto* panel = ParameterDialog::Current();
-    if (pressed && event->key() == Qt::Key_Escape) {
+    // An open sketch has its own use for Esc and Enter.
+    if (pressed && !inSketch_ && event->key() == Qt::Key_Escape) {
         if (viewport_->CurrentNavigationTool() != NavigationTool::None) {
             viewport_->SetNavigationTool(NavigationTool::None);
         } else if (panel) {
@@ -209,7 +218,7 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
         }
         return true;
     }
-    if (pressed && panel && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
+    if (pressed && !inSketch_ && panel && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
         panel->accept();
         return true;
     }
@@ -237,6 +246,9 @@ bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
         drop->setDropAction(Qt::IgnoreAction); // Otherwise the tree removes the row by itself.
         drop->accept();
         return true;
+    }
+    if (inSketch_ && watched != viewport_ && (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)) {
+        return HandleViewKey(static_cast<const QKeyEvent*>(event), event->type() == QEvent::KeyPress);
     }
     if (watched != viewport_ || !viewport_ || viewport_->parentWidget() != viewportHost_) {
         return QMainWindow::eventFilter(watched, event); // Borrowed by the tablet workspace

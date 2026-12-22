@@ -324,7 +324,8 @@ void TabletBridge::SetShown(bool shown) {
 template <typename Change>
 void TabletBridge::OnView(Change change) {
 #if defined(SPARK3D_HAS_QUICK_VTK)
-    if (quick_) {
+    // The sketch follows the camera of the shared viewport, which passes it on.
+    if (quick_ && !(viewport_ && SketchOpen())) {
         change(*quick_);
         return;
     }
@@ -392,6 +393,11 @@ void TabletBridge::UpdateSketch() {
     if (SketchOpen()) {
         ClearSelection();
     }
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (quick_ && host_) {
+        quick_->SetOpenSketch(host_->SketchState().id);
+    }
+#endif
     emit SketchUpdated();
     emit DocumentUpdated(); // Undo and Redo now belong to the sketch, or to the model again.
 }
@@ -1245,9 +1251,7 @@ void TabletBridge::PickAt(double x, double y, bool twice) {
 
 void TabletBridge::orbit(double dx, double dy) {
     constexpr double kDegreesPerPixel = 0.35;
-    if (!SketchOpen()) {
-        OnView([=](auto& view) { view.OrbitBy(-dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
-    }
+    OnView([=](auto& view) { view.OrbitBy(-dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
 }
 
 void TabletBridge::pan(double dx, double dy) {

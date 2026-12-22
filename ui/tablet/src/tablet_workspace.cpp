@@ -48,12 +48,6 @@ TabletWorkspace::TabletWorkspace(document::ICommandSession& session, QWidget* pa
         qmlOverlay_->setSource(QUrl(QStringLiteral("qrc:/spark3d/ui/tablet/qml/TabletOverlay.qml")));
     }
 
-    // Opening and closing a sketch shows and hides the shared viewport for the desktop.
-    connect(bridge_, &TabletBridge::SketchUpdated, this, [this]() {
-        if (viewport_ && quickViewport_) {
-            viewport_->hide();
-        }
-    });
     connect(bridge_, &TabletBridge::DocumentMutated, this, &TabletWorkspace::DocumentMutated);
     connect(bridge_, &TabletBridge::StatusMessage, this, &TabletWorkspace::StatusMessage);
 }
@@ -70,7 +64,11 @@ void TabletWorkspace::ConnectQuickViewport() {
     connect(quickViewport_, &QuickVtkViewport::Picked, bridge_, &TabletBridge::Picked);
     connect(quickViewport_, &QuickVtkViewport::CameraMoved, this, [this](const viewport::CameraState& camera) {
         if (viewport_) {
-            viewport_->RestoreCameraState(camera); // Reaches the bridge through CameraChanged
+            // Reaches the bridge through CameraChanged. It must not come back here, where the view
+            // may have moved on already.
+            cameraFromQuick_ = true;
+            viewport_->RestoreCameraState(camera);
+            cameraFromQuick_ = false;
         } else {
             bridge_->UpdateCamera(camera);
         }
@@ -110,6 +108,8 @@ void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
 #if defined(SPARK3D_HAS_QUICK_VTK)
     if (quickViewport_) {
         // The panels of the desktop's commands show their previews in the shared viewport.
+        connect(viewport_, &viewport::ViewportWidget::CameraChanged,
+                this, &TabletWorkspace::FollowCamera, Qt::UniqueConnection);
         connect(viewport_, &viewport::ViewportWidget::PreviewShown,
                 quickViewport_, &QuickVtkViewport::ShowPreview, Qt::UniqueConnection);
         connect(viewport_, &viewport::ViewportWidget::PreviewCleared,
@@ -118,6 +118,17 @@ void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
 #endif
     bridge_->SetViewport(viewport_);
     bridge_->SetShown(true);
+}
+
+void TabletWorkspace::FollowCamera(const viewport::CameraState& camera) {
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    // A sketch turns the shared viewport, also when this view is the one on show.
+    if (quickViewport_ && viewport_ && !cameraFromQuick_) {
+        quickViewport_->RestoreCameraState(camera);
+    }
+#else
+    Q_UNUSED(camera);
+#endif
 }
 
 void TabletWorkspace::ReleaseViewport() {

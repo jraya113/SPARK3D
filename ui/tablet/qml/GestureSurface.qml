@@ -107,7 +107,7 @@ Item {
     }
     Stroke {
         acceptedDevices: PointerDevice.TouchScreen
-        action: !surface.sketching ? "orbit" : surface.penSeen ? "pan" : "draw"
+        action: surface.sketching && !surface.penSeen ? "draw" : "orbit"
     }
 
     // Each of these follows one finger, so the second is active only while two are down.
