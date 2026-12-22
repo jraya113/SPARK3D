@@ -6,6 +6,7 @@
 #include "render_settings.hpp"
 #include "rocket_panel.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/document_session.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 
 #include <QDir>
@@ -20,6 +21,8 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -259,6 +262,18 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
         state = parts ? kernel::Result<document::DocumentState>::Success(DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        if (parts && parts.value.annotated) {
+            document::DocumentSession trial; // The annotations need the names of the faces.
+            if (trial.LoadState(state.value).ok) {
+                std::vector<std::string> bodies;
+                for (const auto& feature : state.value.features) {
+                    bodies.push_back(feature.outputBodyId);
+                }
+                const int leftOut = AddFileAnnotations(parts.value, bodies, trial);
+                note = leftOut > 0 && note.isEmpty() ? LeftOutAnnotations(leftOut) : note;
+                state.value.records = trial.ExportState().records;
+            }
+        }
     }
     const auto loaded = state ? session_.LoadState(state.value) : document::CommandResult::Failure("Open", state.error);
     QGuiApplication::restoreOverrideCursor();

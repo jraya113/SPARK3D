@@ -993,6 +993,8 @@ Saves all bodies as an STL file for 3D printing.
 
 Saves all bodies as a STEP file, which other CAD programs can open.
 
+The sizes, tolerances and other [annotations on the model](#annotations-step) are in the file, too.
+
 ## Material and checks {#checks}
 
 #### Material {#materialChoice icon=material}
@@ -1106,6 +1108,22 @@ On the model:
 - The model browser lists all of them under **Annotations**. Right-click one there to hide it. A warning sign means that its face or edge is gone.
 
 To show the annotations on a drawing, double-click a view there and check **Annotations of the model**. The view shows those that face the viewer.
+
+### Annotations in STEP files {#annotations-step}
+
+[Export STEP](#exportStepButton) writes the annotations into the file (AP242), so that programs for measuring and machining can read them. [Open](#openButton) and [Import](#importButton) read them from the STEP files of other programs, too.
+
+| Annotation | In the STEP file |
+| --- | --- |
+| Size, datum, geometric tolerance | As data that other programs can work with, and as a picture |
+| Note, surface texture, weld symbol | As a picture with a line of text. SPARK3D reads its own ones back as notes |
+| General tolerance | As a property of each part |
+
+- Hidden annotations are in the file as well.
+- A tolerance that needs more than a number, such as `0.1/100`, or a datum that is not on the model, is written as a picture only.
+- Weld beads are not in the file.
+- SPARK3D leaves out what it cannot tell the face of, and says how many annotations that were.
+- When a part of a file stands in several places, only the first one gets the annotations.
 
 #### Size {#modelSizeButton icon=model-size}
 
