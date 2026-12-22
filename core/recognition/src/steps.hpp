@@ -1,0 +1,81 @@
+#pragma once
+
+#include "geometry.hpp"
+#include "spark3d/kernel/kernel_types.hpp"
+
+#include <gp_Ax1.hxx>
+
+#include <chrono>
+#include <optional>
+#include <variant>
+#include <vector>
+
+namespace spark3d::recognition {
+
+/// Rounded or bevelled edges.
+struct BlendStep {
+    bool chamfer = false;
+    double size = 0.0;       // Radius, or the length cut off the first face
+    double secondSize = 0.0; // On the other face of a chamfer. 0 means the same
+    bool flipped = false;
+    std::vector<TopoDS_Edge> edges; // The sharp ones, as they were before
+};
+
+/// Equal holes that start in one plane.
+struct HoleStep {
+    kernel::HoleSpec spec;       // Without the axis
+    std::vector<gp_Pnt> places;
+    gp_Dir into;
+};
+
+/// A profile that was given depth.
+struct PrismStep {
+    TopoDS_Shape profile; // Flat faces, at the place where the sketch goes
+    gp_Dir direction;
+    double length = 0.0;
+    kernel::BooleanOp op = kernel::BooleanOp::Fuse;
+    bool through = false; // A cut that leaves the body at both ends
+};
+
+/// A profile that was turned all the way around an axis.
+struct TurnStep {
+    TopoDS_Shape profile;
+    gp_Ax1 axis;
+    gp_Dir normal; // Of the plane of the profile
+    kernel::BooleanOp op = kernel::BooleanOp::Fuse;
+};
+
+struct Step {
+    std::variant<BlendStep, HoleStep, PrismStep, TurnStep> what;
+    double volume = 0.0;    // Of the part after this step
+    TopoDS_Shape result{};  // The part after this step. Null for the steps of the base shape
+};
+
+/// A step that was taken off a part, and what is left without it.
+struct Peeled {
+    Step step;
+    TopoDS_Shape rest;
+};
+
+class Deadline {
+public:
+    explicit Deadline(double seconds)
+        : end_(std::chrono::steady_clock::now() +
+               std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(seconds))) {}
+    [[nodiscard]] bool Passed() const { return std::chrono::steady_clock::now() > end_; }
+
+private:
+    std::chrono::steady_clock::time_point end_;
+};
+
+// Each of these looks for one kind of feature that was made last, takes it off and checks that
+// putting it back gives the same part. They return the steps in the order in which they came off,
+// or nothing.
+[[nodiscard]] std::vector<Peeled> PeelBlends(const TopoDS_Shape& part, const Deadline& deadline);
+[[nodiscard]] std::vector<Peeled> PeelHoles(const TopoDS_Shape& part, const Deadline& deadline);
+[[nodiscard]] std::vector<Peeled> PeelPockets(const TopoDS_Shape& part, const Deadline& deadline);
+
+/// Steps that build the whole part from nothing. Empty when there is no sensible way.
+[[nodiscard]] std::vector<Step> ExplainBase(const TopoDS_Shape& part, const Deadline& deadline);
+
+} // namespace spark3d::recognition

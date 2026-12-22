@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <set>
 #include <sstream>
 #include <unordered_map>
@@ -1361,6 +1362,108 @@ CommandResult DocumentSession::RemoveFeature(std::string_view featureId, bool wi
             return std::find(dependents.begin(), dependents.end(), f.id) != dependents.end();
         });
         return result;
+    });
+}
+
+int DocumentSession::NextFeatureNumber() const {
+    return impl_->nextFeatureNum;
+}
+
+CommandResult DocumentSession::ReplaceFeature(
+    std::string_view featureId, const std::vector<FeatureNode>& replacement) {
+    return ExecuteTransaction("ReplaceFeature:" + std::string(featureId), [&]() -> CommandResult {
+        const auto fail = [](std::string why) { return CommandResult::Failure("ReplaceFeature", std::move(why)); };
+        const auto found = impl_->Locate(featureId);
+        if (found == impl_->features.end()) {
+            return fail("Feature not found: '" + std::string(featureId) + "'");
+        }
+        if (!IsActive(*found)) {
+            return fail(NameOf(*found) + " is not part of the model right now");
+        }
+        const std::string bodyId = found->outputBodyId;
+        if (bodyId.empty() || replacement.empty()) {
+            return fail(NameOf(*found) + " cannot be replaced");
+        }
+        // The body right after the place where the features change, before and after the change.
+        const auto bodyAt = [&](std::size_t count) {
+            std::vector<BodyRecord> bodies;
+            for (std::size_t i = 0; i < count; ++i) {
+                FeatureNode f = impl_->features[i];
+                if (IsActive(f)) {
+                    impl_->EvaluateFeature(f, bodies);
+                }
+            }
+            const auto body = std::find_if(bodies.begin(), bodies.end(), [&](const auto& b) { return b.id == bodyId; });
+            return body == bodies.end() ? BodyRecord() : std::move(*body);
+        };
+        const auto place = static_cast<std::size_t>(found - impl_->features.begin());
+        const BodyRecord before = bodyAt(place + 1);
+
+        impl_->features.erase(found);
+        std::vector<FeatureNode> added;
+        for (const auto& feature : replacement) {
+            FeatureNode f = impl_->Prepared(feature);
+            const auto same = [&](const FeatureNode& other) { return other.id == f.id; };
+            if (impl_->FindFeature(f.id) != nullptr || std::any_of(added.begin(), added.end(), same)) {
+                return fail("Duplicate feature ID: '" + f.id + "'");
+            }
+            if (auto error = UnknownParameterError(f); !error.empty()) {
+                return fail(std::move(error));
+            }
+            if (auto error = impl_->ApplyFormulas(f); !error.empty()) {
+                return fail(std::move(error));
+            }
+            ++impl_->nextFeatureNum;
+            added.push_back(std::move(f));
+        }
+        impl_->features.insert(impl_->features.begin() + static_cast<std::ptrdiff_t>(place), added.begin(), added.end());
+        const BodyRecord after = bodyAt(place + added.size());
+        if (after.id.empty()) {
+            return fail("The new features do not make the body '" + bodyId + "'");
+        }
+
+        // The faces and edges have new IDs now. Later features go on with the ones at the same places.
+        std::map<std::string, std::string> newIds;
+        const auto match = [&](const auto& oldRefs, const auto& newRefs) {
+            using Ref = typename std::decay_t<decltype(newRefs)>::value_type;
+            std::vector<decltype(Ref::info)> infos;
+            for (const Ref& ref : newRefs) {
+                infos.push_back(ref.info);
+            }
+            const auto links = MatchByPosition(oldRefs, infos);
+            for (std::size_t i = 0; i < links.size(); ++i) {
+                if (!links[i].empty()) {
+                    newIds[oldRefs[i].id] = newRefs[static_cast<std::size_t>(links[i].front())].id;
+                }
+            }
+        };
+        match(before.faces, after.faces);
+        match(before.edges, after.edges);
+        const auto rename = [&](std::string& id) {
+            // A piece of a split face is called like the face, with ".s" and a number.
+            const auto base = id.substr(0, id.find(".s"));
+            if (const auto it = newIds.find(base); it != newIds.end()) {
+                id = it->second + id.substr(base.size());
+            }
+        };
+        for (std::size_t i = place + added.size(); i < impl_->features.size(); ++i) {
+            FeatureNode& f = impl_->features[i];
+            rename(f.targetFaceId);
+            rename(f.toolFaceId);
+            std::for_each(f.targetFaceIds.begin(), f.targetFaceIds.end(), rename);
+            std::for_each(f.targetEdgeIds.begin(), f.targetEdgeIds.end(), rename);
+            if (f.sketch) {
+                SketchData sketch = *f.sketch;
+                for (auto& curve : sketch.curves) {
+                    rename(curve.sourceEdgeId);
+                }
+                f.sketch = std::make_shared<const SketchData>(std::move(sketch));
+            }
+        }
+        for (auto& group : impl_->boundaryGroups) {
+            std::for_each(group.faceIds.begin(), group.faceIds.end(), rename);
+        }
+        return impl_->RebuildAllBodies();
     });
 }
 
