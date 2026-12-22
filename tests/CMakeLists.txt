@@ -210,6 +210,8 @@ if(Python3_Interpreter_FOUND AND _spark3d_worker_deps EQUAL 0)
     add_test(NAME CloudWorkerTest
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/cloud_worker_tests.py"
     )
+elseif(SPARK3D_REQUIRE_DEPS)
+    message(FATAL_ERROR "CloudWorkerTest needs Python with services/cloud/requirements.txt installed")
 else()
     message(STATUS "CloudWorkerTest skipped: install services/cloud/requirements.txt to run it")
 endif()
