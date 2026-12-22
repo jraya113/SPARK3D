@@ -3,11 +3,11 @@
 #include "aircraft_dialogs.hpp"
 #include "file_path.hpp"
 #include "flight_player.hpp"
-#include "model_files.hpp"
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/aircraft/own_design.hpp"
 #include "spark3d/aircraft/performance.hpp"
+#include "spark3d/document/imported_body.hpp"
 #include "spark3d/io/file_formats.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
