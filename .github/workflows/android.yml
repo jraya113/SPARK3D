@@ -166,10 +166,20 @@ jobs:
           sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           yes | sdkmanager --install emulator platform-tools "$IMAGE" > /dev/null || true
+          # avdmanager and the emulator look in different folders unless told.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --name tablet --package "$IMAGE" --device pixel_c
           nohup emulator -avd tablet -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
-          timeout 600 adb wait-for-device shell 'until [ "$(getprop sys.boot_completed)" = 1 ]; do sleep 2; done'
+          for _ in $(seq 200); do
+            kill -0 $! 2> /dev/null || break
+            [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" != 1 ] || exit 0
+            sleep 3
+          done
+          tail -n 50 emulator.log
+          echo "::error::The emulator did not start"
+          exit 1
 
       - name: Start the app and take a screenshot
         run: |
@@ -182,7 +192,28 @@ jobs:
           adb exec-out screencap -p > shots/started.png
           adb logcat -d > shots/logcat.txt
           grep -E 'org.spark3d.app|libspark3d|FATAL|DEBUG  *:|vtk|QML|qml' shots/logcat.txt | tail -n 80
+          tail -n 5 emulator.log
           adb shell pidof org.spark3d.app
+
+      # Temporary: puts the screenshot in the log.
+      - name: Print the screenshot
+        if: always()
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" -q install pillow
+          for f in shots/*.png; do
+            "$RUNNER_TEMP/v/bin/python" - "$f" <<'EOF'
+          import base64, io, sys
+          from PIL import Image
+          image = Image.open(sys.argv[1]).convert("RGB")
+          image.thumbnail((1600, 1600))
+          out = io.BytesIO()
+          image.save(out, "JPEG", quality=80)
+          print("IMG", sys.argv[1])
+          text = base64.b64encode(out.getvalue()).decode()
+          for i in range(0, len(text), 4000):
+              print("B64", text[i:i + 4000])
+          EOF
+          done
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

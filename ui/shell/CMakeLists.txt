@@ -53,6 +53,8 @@ if(ANDROID)
         QT_ANDROID_MIN_SDK_VERSION 28
         QT_ANDROID_TARGET_SDK_VERSION 36
     )
+    # The Android tools always add debug data, which would make the app a gigabyte.
+    target_link_options(spark3d_app PRIVATE $<$<CONFIG:Release>:-Wl,--strip-debug,--gc-sections>)
     if(TARGET spark3d::sketch)
         get_target_property(_spark3d_libslvs spark3d_libslvs_imported IMPORTED_LOCATION)
         set_target_properties(spark3d_app PROPERTIES QT_ANDROID_EXTRA_LIBS "${_spark3d_libslvs}")
