@@ -1069,6 +1069,26 @@ Pick a face or an edge of each part, as for [Constrain](#constrainButton).
 
 In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
 
+#### Motion {#motionButton icon=motion}
+
+Links the motion of parts that are connected by joints, so that a mechanism runs as a whole.
+
+First connect the parts with [Joint](#jointButton). Then click **Motion**, choose the type, and fill in what it needs:
+
+| Type | Needs |
+| --- | --- |
+| Gears or belt | Two joints that turn, and the numbers of teeth. For a belt, use the diameters of the wheels as whole numbers and tick **Both turn the same way**, as for a gear inside a ring gear |
+| Rack and pinion | A joint that turns, one that slides, and the slide for one full turn |
+| Screw | A cylindrical joint and the slide for one full turn, which is the pitch of the thread |
+| Cam and follower | A side face of the cam, and the round or flat face of the part that follows it. That part also needs a slider joint |
+| Pin in a slot | A wall of a slot with two round ends, straight or curved, and the round face of the pin |
+
+Drag one of the parts with the mouse, or hold its joint at a position, and the others follow. [Animation](#animationButton) makes a video of it.
+
+- The parts keep their present position when you add the motion. Turn the gears until their teeth fit before you link them.
+- Gears, racks and screws follow the numbers that you enter, not the shape of the teeth or the thread.
+- A cam must be flat, with the same outline all the way through. The follower stays on the cam even where a real one would lift off.
+
 #### Exploded View {#explodeButton asm.explode icon=explode}
 
 Draws the parts apart, to show how they go together. The model itself does not change.

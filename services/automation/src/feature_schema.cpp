@@ -82,7 +82,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Coil, "Turns a sketch around an axis as a spring", "sketch body operation"},
     TypeText{FeatureType::Emboss, "Raises a sketch from a face or sinks it in", "sketch body face"},
     TypeText{FeatureType::Component, "A part from its own file, placed in an assembly. It cannot be added here", ""},
-    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free", "body face toolBody toolFace"},
+    TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references", "references body face toolBody toolFace"},
 };
 static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Constraint) + 1, "Describe every kind of feature");
 
@@ -116,7 +116,8 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Hole: return {"Simple", "Counterbore", "Countersink", "Clearance"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::Constraint:
-            return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball"};
+            return {"Mate", "Flush", "Angle", "Tangent", "Insert", "Rigid", "Rotational", "Slider", "Cylindrical", "Planar", "Ball",
+                    "Gear", "Rack", "Screw", "Cam", "Slot"};
         case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
         default: break;

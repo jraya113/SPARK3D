@@ -73,7 +73,8 @@ enum class FeatureType {
     Component, // Another document, placed in this one
     /// Holds a face or edge of one component, `targetFaceId` on targetBodyId, to one of another
     /// component or body, `toolFaceId` on toolBodyId. Both may name an edge. The document moves the
-    /// components so that all constraints hold together.
+    /// components so that all constraints hold together. The kinds that link joints have the joints
+    /// in referenceFeatureIds and no faces.
     Constraint,
 };
 

@@ -122,6 +122,9 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Constraint: {
         const auto kind = feature.parameters.find(document::param::kKind);
         const int value = kind == feature.parameters.end() ? 0 : static_cast<int>(kind->second);
+        if (assembly::IsMotion(static_cast<document::ConstraintKind>(value))) {
+            return QStringLiteral("motion");
+        }
         return assembly::IsJoint(static_cast<document::ConstraintKind>(value)) ? QStringLiteral("joint")
                                                                                : QStringLiteral("constrain");
     }

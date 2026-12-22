@@ -74,6 +74,8 @@ inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset
 inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
 inline constexpr char kSlideMin[] = "slideMin";
 inline constexpr char kSlideMax[] = "slideMax";
+inline constexpr char kFirstCount[] = "firstCount"; // Teeth of the gear at the first joint
+inline constexpr char kSecondCount[] = "secondCount";
 inline constexpr char kTurnLimited[] = "turnLimited"; // The same for its angle, in degrees
 inline constexpr char kTurnMin[] = "turnMin";
 inline constexpr char kTurnMax[] = "turnMax";
@@ -90,6 +92,9 @@ enum class BodyEffect {
     AddsNew,  // Always creates a body, even when it starts from a target body
 };
 [[nodiscard]] BodyEffect BodyEffectOf(FeatureType type);
+
+/// A Constraint that links joints, such as gears, and has no bodies of its own.
+[[nodiscard]] bool IsLinkOfJoints(const FeatureNode& feature);
 
 [[nodiscard]] bool IsKnownParameter(FeatureType type, std::string_view name);
 

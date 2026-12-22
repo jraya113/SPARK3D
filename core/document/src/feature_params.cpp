@@ -216,7 +216,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::Constraint: {
         static const Names kNames{param::kKind, param::kOffset, param::kAngleDeg, param::kFlipped, param::kDriven,
                                   param::kSlideLimited, param::kSlideMin, param::kSlideMax,
-                                  param::kTurnLimited, param::kTurnMin, param::kTurnMax};
+                                  param::kTurnLimited, param::kTurnMin, param::kTurnMax,
+                                  param::kFirstCount, param::kSecondCount, param::kPitch};
         return kNames;
     }
     case FeatureType::PatternSketch:
@@ -229,6 +230,12 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNone;
     }
     return kNone;
+}
+
+bool IsLinkOfJoints(const FeatureNode& feature) {
+    const auto kind = feature.parameters.find(param::kKind);
+    return feature.type == FeatureType::Constraint && kind != feature.parameters.end() &&
+           assembly::IsLink(static_cast<ConstraintKind>(static_cast<int>(kind->second)));
 }
 
 bool IsKnownParameter(FeatureType type, std::string_view name) {

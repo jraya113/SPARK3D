@@ -710,9 +710,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
         kernel::TopologyHistory shapeHistory;
 
         if (f.type == FeatureType::Constraint) {
-            // The parts are where it wants them already.
+            // The parts are where it wants them already. A link has joints in place of bodies.
             for (const auto& id : {f.toolBodyId, f.targetBodyId}) {
-                if (!findTargetBody(id)) {
+                if (!IsLinkOfJoints(f) && !findTargetBody(id)) {
                     return CommandResult::Failure(f.name, "Body not found: '" + id + "'");
                 }
             }
@@ -1114,6 +1114,12 @@ struct DocumentSession::Impl : DocumentSnapshot {
         AssemblyModel model = ModelOf(features, modeled);
         model.Solve();
         constraintErrors = model.Errors();
+        for (auto& f : features) {
+            // A new link keeps the joints as they stand to each other now.
+            if (IsLinkOfJoints(f) && IsActive(f) && !f.parameters.contains(param::kAngleDeg) && !constraintErrors.contains(f.id)) {
+                f.parameters[param::kAngleDeg] = model.PhaseOf(f.id).value_or(0.0);
+            }
+        }
         const auto moved = model.Moved();
         for (const auto& part : moved) {
             FindFeature(part.featureId)->plane = part.place;
