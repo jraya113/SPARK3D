@@ -192,6 +192,25 @@ TEST(ServicesTest, VoiceCommandRouterTwoTierAndCadVocabulary) {
     EXPECT_GE(wf.Vocabulary().size(), 15U);
 }
 
+TEST(ServicesTest, SpeechProvidersSayWhenTheyCannotWork) {
+    using spark3d::services::voice::WhisperCppProvider;
+    const std::vector<std::int16_t> silence(160, 0);
+
+    WisprFlowProvider wispr("some-key");
+    EXPECT_FALSE(wispr.IsAvailable());
+    const auto wisprResult = wispr.Transcribe(silence);
+    EXPECT_FALSE(wisprResult.ok);
+    EXPECT_NE(wisprResult.error.find("not implemented"), std::string::npos);
+
+    WhisperCppProvider whisper("no_such_model.bin");
+    EXPECT_FALSE(whisper.IsAvailable());
+    for (int i = 0; i < 2; ++i) {
+        const auto result = whisper.Transcribe(silence);
+        EXPECT_FALSE(result.ok);
+        EXPECT_NE(result.error.find("not found"), std::string::npos);
+    }
+}
+
 #ifdef SPARK3D_HAS_AI
 TEST(ServicesTest, AiClientBuildsAndParsesAllProviders) {
     using spark3d::services::ai::HttpLlmClient;
