@@ -1,4 +1,5 @@
 #include "desktop_test_fixture.hpp"
+#include "sketch_model_fixture.hpp"
 
 #include <QCheckBox>
 #include <QToolButton>
@@ -50,6 +51,29 @@ TEST_F(DesktopMoldTest, MoldMakesACavityAndACore) {
     EXPECT_NEAR(tool, 60.0 * 50.0 * 40.0, 1.0); // The block, with the part in it
     EXPECT_EQ(session.ListBodies()[1].name, "Cavity");
     EXPECT_EQ(session.ListBodies()[2].name, "Core");
+}
+
+TEST_F(DesktopMoldTest, MoldPanelAddsARunner) {
+    const auto box = AddBox(40, 30, 20);
+    FeatureNode sketch;
+    sketch.type = FeatureType::Sketch;
+    sketch.sketch = std::make_shared<const spark3d::document::SketchData>(
+        spark3d::tests::Drawing().Chain({{60, 15}, {40, 15}}, false).Data());
+    ASSERT_TRUE(session.AddFeature(sketch).ok);
+    workspace.RefreshFromDocument();
+    Select(box);
+    ClickAndUse("moldButton", [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>("slideMargin")->isHidden());
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>("nozzle")->isHidden());
+        auto* runner = panel.findChild<QComboBox*>("runner");
+        ASSERT_EQ(runner->count(), 2);
+        runner->setCurrentIndex(1);
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>("nozzle")->isHidden());
+        Accept(panel, {{"runnerDiameter", 5}});
+    });
+    ExpectAdded(FeatureType::MoldSplit, 3);
+    EXPECT_EQ(session.ListBodies().size(), 3U);
+    EXPECT_EQ(session.ListFeatures().back().referenceFeatureIds.size(), 1U);
 }
 
 TEST_F(DesktopMoldTest, CurvatureGivesTheSmallestRadii) {

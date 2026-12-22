@@ -362,7 +362,9 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::MoldSplit: {
         static const Names kNames{param::kAxis, param::kFlipped, param::kSideMargin, param::kCavityMargin,
-                                  param::kCoreMargin, param::kShrinkage, param::kWallsToCore, param::kOpening};
+                                  param::kCoreMargin, param::kShrinkage, param::kWallsToCore, param::kOpening,
+                                  param::kSlideMargin, param::kRunnerDiameter, param::kGateDiameter,
+                                  param::kGateLength, param::kNozzle};
         return kNames;
     }
     case FeatureType::Constraint: {
