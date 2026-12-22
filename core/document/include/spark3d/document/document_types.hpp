@@ -205,6 +205,8 @@ struct CommandResult {
     /// Features that worked before this command and cannot be rebuilt after it. When the command
     /// succeeded they stay in the history, marked with their error.
     std::vector<std::string> failedFeatureIds;
+    /// What the rules of the document say about this command.
+    std::vector<std::string> notes;
 
     [[nodiscard]] explicit operator bool() const noexcept { return ok; }
 
