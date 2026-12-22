@@ -46,7 +46,7 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 | Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, the material and the appearance |
 | Document name (top center) | A `*` after the name means unsaved changes |
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
-| Top right corner | The manual, and the button that switches between Desktop and Tablet mode |
+| Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
 | File | New, Open, Save, Export and Parameters |
 | Ribbon | All commands, grouped in tabs. In a narrow window, some groups fold into one button |
 | Model browser (left) | The bodies, the origin planes and the history of features |
@@ -849,35 +849,169 @@ Will show the stresses from a simulation in color. It is not available yet, beca
 
 ## Drawing tab {#drawings}
 
-**Export PDF** makes a drawing sheet. The other buttons only report numbers and do not add views to the sheet.
+This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.
 
-#### Base Views {#baseViewsButton icon=base-views}
+To make a drawing:
 
-Projects the model to the front and reports how many edges are visible and hidden. It does not add a view to the drawing.
+1. Click **Base View**, choose the side of the model and click **OK**.
+2. Add more views with **Projected View**, **Section** or **Detail**.
+3. Add sizes with **Dimension**, and notes with **Text**.
+4. Double-click the title block to fill it in.
+5. Click **Export PDF**.
 
-The numbers appear in the status bar.
+On the sheet:
+
+- Drag a view, a dimension or a text to move it. Projected views stay in line with the view they come from.
+- Double-click something to change it. Right-click it for more.
+- **Delete** removes what is selected, together with the views made from it. **Esc** goes one step back.
+- The wheel zooms, the middle button moves the sheet, and a double click with the middle button fits it.
+- Undo and Redo work on the drawing while the sheet is shown.
+
+The drawing is saved in the document. A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
+
+The sheet is only on the desktop. The tablet can export the drawing.
+
+#### Base View {#baseViewsButton icon=base-views}
+
+Puts a view of the model on the sheet, seen from the side you choose.
+
+On an empty sheet, it also adds the top, side and isometric views. Clear that box for a single view. **Automatic** takes the largest usual scale that fits. You can also type a scale, such as `1:4`.
+
+#### Projected View {#projectedViewButton icon=projected-view}
+
+Makes a view of another side of the model, in line with an existing view.
+
+1. Click the view to start from.
+2. Move to the left, right, top or bottom for a straight view, or to a corner for an isometric one, and click.
+3. Click again for more views, or press **Esc**.
+
+The projection in **Sheet Setup** decides which side of the model a view shows.
+
+#### Auxiliary View {#auxiliaryViewButton icon=auxiliary-view}
+
+Looks squarely at a slanted face, so that its true size can be measured.
+
+Click the straight edge that the face makes in the view. Then click where the new view goes.
 
 #### Section {#drawingSectionButton icon=drawing-section}
 
-Cuts the model at a height and reports how many edges are visible. It does not add a view to the drawing.
+Cuts the model along a line and shows the inside, with hatching on the cut faces.
 
-The number appears in the status bar.
+1. Click the view to cut.
+2. Click where the cutting line starts and where it ends. It snaps to the centers of holes and to a level or upright line.
+3. Click where the section view goes. The side you choose sets the direction of the arrows.
 
 #### Detail {#detailViewButton icon=detail-view}
 
-Enlarges the middle of the front view and reports how many edges are visible. It does not add a view to the drawing.
+Enlarges a round part of a view.
 
-The number appears in the status bar.
+Click the middle of the part and then how large the circle is. Then click where the detail goes. Double-click the detail to change its scale.
+
+#### Break {#breakViewButton icon=break-view}
+
+Leaves out the middle of a long part, so that the rest is large enough to read.
+
+Click the view, then where the part to leave out starts and where it ends. Dimensions across the break still show the real size. Views above, below or beside it that share the length are shortened too.
+
+To show everything again, double-click the view and clear **Leave out what is between the break lines**.
 
 #### Drawing Dimension {#drawingDimensionButton icon=drawing-dimension}
 
-Shows the overall width, depth and height of the model.
+Writes a size on the sheet. It follows the model when the model changes.
 
-#### Export Drawing {#exportDrawingButton icon=export-pdf}
+- For a length or a hole, click the edge and then the place for the text.
+- For a distance, click two points, two parallel edges, or a point and an edge.
+- For an angle, click two edges that are not parallel.
 
-Saves a PDF sheet with the front view, the overall width and height, and a title block.
+Double-click a dimension to add text, a tolerance or more decimals. Sizes in an isometric view are not true, so it takes no dimensions.
 
-The title block has the material, date and scale. SPARK3D picks the largest standard scale that fits.
+#### Text {#drawingTextButton icon=drawing-text}
+
+Writes a note on the sheet. Click where it goes and type the text.
+
+#### Leader Text {#leaderTextButton icon=leader-text}
+
+Writes a note with an arrow. Click what the arrow points at, then where the text goes.
+
+Drag the tip of the arrow or the text to move it. Both move along with the view.
+
+#### Surface Texture {#surfaceTextureButton icon=surface-texture}
+
+Says how smooth a face has to be, such as `Ra 3.2`.
+
+Click the edge of the face and then where the symbol goes. Close to the edge, it stands on the edge. Further away, it gets an arrow. **Material removal** adds the bar for a machined face, or the circle for one that must stay as it is.
+
+#### Geometric Tolerance {#geometricToleranceButton icon=geometric-tolerance}
+
+Limits the form, direction or place of a face or a hole, with a frame after ISO 1101 or ASME Y14.5.
+
+Click the edge and then where the frame goes. Choose what it limits, and type the tolerance and up to three datums. Write `(M)` or `(L)` after a value for the letter in a circle.
+
+#### Datum {#datumButton icon=datum}
+
+Names a face or an axis with a letter that geometric tolerances refer to.
+
+Click the edge and then where the letter goes. Each one gets the next free letter. Double-click it to change the letter. Press **Esc** when you are done.
+
+#### Weld Symbol {#weldSymbolButton icon=weld-symbol}
+
+Says how two parts are welded together.
+
+Click the joint and then where the symbol goes. Choose the weld and its side, and type the size, the length and the process if you need them. A sign below the line stands for the side that the arrow points at, as in AWS A2.4.
+
+#### Balloon {#balloonButton icon=balloon}
+
+Shows the number that a part has in the parts list.
+
+Click an edge of the part and then where the balloon goes. Press **Esc** when you are done. The numbers follow the list.
+
+#### Parts List {#partsListButton icon=parts-list}
+
+Lists the bodies of the model above the title block, with their number, name and material.
+
+Bodies with the same name and volume share a line, and the list counts them. It follows the model. Drag it to move it.
+
+#### Hole Table {#holeTableButton icon=hole-table}
+
+Lists the place, diameter and depth of the round holes in a view.
+
+1. Click a view that shows the holes from the front.
+2. Click the corner to measure from.
+3. Click where the table goes.
+
+Holes of the same size have the same letter in the table and in the view. The table follows the model. A thread is listed with the diameter of its hole.
+
+#### Revision Table {#revisionTableButton icon=revision-table}
+
+Lists what changed in the drawing, and when.
+
+Each click on the button adds a line. To change or remove one, choose it under **Line**. The title block shows the last revision, unless you type another one in **Sheet Setup**.
+
+#### New Sheet {#newSheetButton icon=new-sheet}
+
+Adds an empty sheet to the drawing. The tabs below the sheet switch between sheets.
+
+Right-click a tab to delete its sheet.
+
+#### Sheet Setup {#sheetSetupButton icon=sheet-setup}
+
+Sets the paper size, the projection and the texts of the title block.
+
+Third angle projection is usual in North America, first angle in Europe and Asia. It applies to all sheets, and so does the title block.
+
+Gray texts come from the document and are used while the field is empty. SPARK3D never fills in **Drawn by**.
+
+#### Export Drawing as PDF {#exportDrawingButton icon=export-pdf}
+
+Saves all sheets as a PDF file with one page for each sheet.
+
+When the drawing is still empty, the file gets the standard views with the overall width and height.
+
+#### Export Drawing as DXF {#exportDrawingDxfButton icon=export-drawing-dxf}
+
+Saves the sheet as a DXF file for other CAD programs, in millimeters.
+
+Lines, circles and texts stay what they are. Dimensions become lines and texts. With several sheets, it saves the one that is shown.
 
 ## Presentation tab {#presentation}
 
@@ -901,7 +1035,7 @@ Saves the assembly instructions as a PDF file.
 
 ## Files {#files}
 
-SPARK3D documents end in `.spark3d`. They keep the feature history, sketches, parameters and material. SPARK3D holds one document at a time.
+SPARK3D documents end in `.spark3d`. They keep the feature history, sketches, parameters, material and drawing. SPARK3D holds one document at a time.
 
 #### File menu {#fileButton tablet.file icon=folder}
 
@@ -927,7 +1061,7 @@ SPARK3D asks about unsaved changes first.
 
 #### New Drawing {#newDrawingAction menu.newDrawing icon=new-drawing}
 
-Opens the **Drawing** tab, which works with the current model.
+Opens the **Drawing** tab with a sheet for the current model.
 
 #### New Presentation {#newPresentationAction menu.newPresentation icon=new-presentation}
 
@@ -954,6 +1088,7 @@ Saves the document under a new name or in another folder.
 | 3D printing | **File > Export STL** | STL |
 | Another CAD program | **File > Export STEP** | STEP |
 | A printed drawing | **Drawing** tab, **Export PDF** | PDF |
+| A drawing for another CAD program | **Drawing** tab, **Export DXF** | DXF |
 | A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
 | Assembly instructions | **Presentation** tab, **Export HTML** or **Export PDF** | HTML or PDF |
 | A mesh for simulation | **Simulate** tab, **Mesh** | INP for CalculiX, MSH for OpenFOAM |
@@ -997,6 +1132,7 @@ When you extrude a sketch that is on a face, outwards adds material and inwards 
 3. Tap **Done** to finish, or **Cancel** to leave without keeping the changes.
 
 The tools work as in Desktop mode.
+
 ### Menus and panels {#tablet-menus}
 
 #### Add {#tablet.add icon=insert}
@@ -1158,6 +1294,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 - Show work planes, axes and points in the 3D view.
 - Place your own files as parts in an assembly.
 - Add more than one flange or hem to a sheet metal part.
-- Make drawings with several views.
+- Show a drawing sheet on the tablet. It can only export the drawing.
+- Use your own title block or template for drawings.
 - Run a simulation or show stress results. It can only export a mesh.
 - Undo a change after you open or start another document.

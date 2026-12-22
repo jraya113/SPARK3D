@@ -102,6 +102,7 @@ void DesktopWorkspace::EditFeature(const QString& featureId) {
         if (!feature || inSketch_) {
             return;
         }
+        LeaveDrawing();
         if (feature->type == FeatureType::Sketch) {
             EditSketch(feature->id);
             return;

@@ -119,6 +119,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildDrawingTab();
     BuildPresentationTab();
     ribbon_->setCurrentIndex(0);
+    connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) { ShowDrawing(index == drawingTabIndex_); });
 
     auto* ribbonBar = new QToolBar(tr("Ribbon"), this);
     ribbonBar->setObjectName(QStringLiteral("ribbonBar"));
@@ -193,9 +194,11 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_->setParent(viewportHost_);
     viewportLayout_->addWidget(viewport_);
     viewport_->installEventFilter(this);
-    viewport_->setVisible(!inSketch_);
+    viewport_->setVisible(!inSketch_ && !drawingShown_);
     viewport_->setFocusPolicy(Qt::StrongFocus);
-    viewportHost_->setFocusProxy(viewport_);
+    if (!drawingShown_) {
+        viewportHost_->setFocusProxy(viewport_);
+    }
     viewport_->SetMouseStyle(viewport::MouseStyle::Cad);
     viewport_->SetReverseZoom(Settings().value(QStringLiteral("reverseZoom"), false).toBool());
     viewport_->SetBackground(CurrentTheme().canvasTop, CurrentTheme().canvasBottom);

@@ -1,0 +1,68 @@
+#pragma once
+
+#include "spark3d/drawing/sheet_graphics.hpp"
+
+#include "vec.hpp"
+
+#include <string>
+#include <utility>
+
+namespace spark3d::drawing {
+
+inline constexpr double kArrow = 3.0; // Length of an arrow head
+
+/// Puts lines on a sheet for one owner.
+class Painter {
+public:
+    Painter(SheetGraphics& out, int owner)
+        : out_(out),
+          owner_(owner) {}
+
+    void Draw(Pen pen, Curve curve) { out_.strokes.push_back({owner_, pen, std::move(curve)}); }
+    void Line(Pen pen, const Vec2& from, const Vec2& to) {
+        if (detail::Distance(from, to) > 1.0e-6) {
+            Draw(pen, drawing::Line(from, to));
+        }
+    }
+    void Box(Pen pen, const Vec2& low, const Vec2& high) {
+        Line(pen, low, {high.u, low.v});
+        Line(pen, {high.u, low.v}, high);
+        Line(pen, high, {low.u, high.v});
+        Line(pen, {low.u, high.v}, low);
+    }
+    /// An arrow whose tip is at `tip` and that points along `way`.
+    void Arrow(const Vec2& tip, const Vec2& way, double length = kArrow) {
+        const Vec2 back = detail::Sub(tip, detail::Mul(way, length));
+        const Vec2 side = detail::Mul(detail::Left(way), length / 6.0);
+        out_.fills.push_back({owner_, {tip, detail::Add(back, side), detail::Sub(back, side)}});
+    }
+    void Text(const std::string& text, const Vec2& at, double height, Align align = Align::Left, double angle = 0.0,
+              bool bold = false) {
+        if (!text.empty()) {
+            out_.labels.push_back({owner_, text, at, height, angle, align, bold});
+        }
+    }
+
+    void Shape(std::vector<Vec2> points) { out_.fills.push_back({owner_, std::move(points)}); }
+    /// An arrow from a text or sign to `tip`. It leaves from the side of the box that is nearer, with
+    /// a short level piece.
+    void Leader(const Vec2& tip, const Vec2& left, const Vec2& right) {
+        const bool fromLeft = tip.u < 0.5 * (left.u + right.u);
+        const Vec2 start = fromLeft ? left : right;
+        const Vec2 shoulder{start.u + (fromLeft ? -4.0 : 4.0), start.v};
+        Line(Pen::Thin, start, shoulder);
+        Line(Pen::Thin, shoulder, tip);
+        Arrow(tip, detail::Unit(detail::Sub(tip, shoulder)));
+    }
+
+private:
+    SheetGraphics& out_;
+    int owner_;
+};
+
+/// Draws a sign with its arrow. `info` numbers the parts for balloons.
+void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info, SheetGraphics& out);
+/// `geometry` is that of the view of a hole table, or null.
+void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geometry, const DocumentInfo& info, SheetGraphics& out);
+
+} // namespace spark3d::drawing

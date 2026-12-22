@@ -1,0 +1,815 @@
+#include "spark3d/drawing/view_geometry.hpp"
+
+#include "spark3d/kernel/occt_shape.hpp"
+#include "vec.hpp"
+
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
+#include <BRepBndLib.hxx>
+#include <BRepBuilderAPI_Copy.hxx>
+#include <BRepIntCurveSurface_Inter.hxx>
+#include <BRepLib.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRep_Builder.hxx>
+#include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
+#include <GCPnts_QuasiUniformDeflection.hxx>
+#include <HLRAlgo_Projector.hxx>
+#include <HLRBRep_Algo.hxx>
+#include <HLRBRep_HLRToShape.hxx>
+#include <NCollection_IndexedMap.hxx>
+#include <Standard_Failure.hxx>
+#include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Face.hxx>
+#include <TopoDS_Shape.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Lin.hxx>
+#include <gp_Pnt.hxx>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <tuple>
+
+namespace spark3d::drawing {
+
+using namespace detail;
+
+namespace {
+
+/// Two places on the paper that are closer than this are the same one, in mm of the model.
+constexpr double kSame = 1.0e-5;
+
+Vec3 From(const gp_Pnt& p) { return {p.X(), p.Y(), p.Z()}; }
+Vec3 From(const gp_Dir& d) { return {d.X(), d.Y(), d.Z()}; }
+gp_Pnt Point(const Vec3& p) { return {p.x, p.y, p.z}; }
+gp_Dir Direction(const Vec3& d) { return {d.x, d.y, d.z}; }
+
+/// Points along a curve, close enough to it that the paper shows no corners.
+std::vector<gp_Pnt> Sample(const BRepAdaptor_Curve& curve) {
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    std::vector<gp_Pnt> out;
+    if (curve.GetType() == GeomAbs_Line) {
+        return {curve.Value(first), curve.Value(last)};
+    }
+    if (curve.GetType() == GeomAbs_Circle || curve.GetType() == GeomAbs_Ellipse) {
+        const int steps = std::max(4, static_cast<int>(std::ceil((last - first) / (kPi / 36.0))));
+        for (int i = 0; i <= steps; ++i) {
+            out.push_back(curve.Value(first + (last - first) * i / steps));
+        }
+        return out;
+    }
+    const double chord = curve.Value(first).Distance(curve.Value(0.5 * (first + last)));
+    const GCPnts_QuasiUniformDeflection points(curve, std::max(1.0e-3, 2.0e-3 * chord));
+    if (points.IsDone() && points.NbPoints() >= 2) {
+        for (int i = 1; i <= points.NbPoints(); ++i) {
+            out.push_back(points.Value(i));
+        }
+        return out;
+    }
+    for (int i = 0; i <= 24; ++i) {
+        out.push_back(curve.Value(first + (last - first) * i / 24));
+    }
+    return out;
+}
+
+void AddCurves(const TopoDS_Shape& found, LineClass line, std::vector<DrawnCurve>& out) {
+    if (found.IsNull()) {
+        return;
+    }
+    BRepLib::BuildCurves3d(found);
+    for (TopExp_Explorer it(found, TopAbs_EDGE); it.More(); it.Next()) {
+        const BRepAdaptor_Curve curve(TopoDS::Edge(it.Current()));
+        const double first = curve.FirstParameter();
+        const double last = curve.LastParameter();
+        if (!std::isfinite(first) || !std::isfinite(last) || last - first < 1.0e-12) {
+            continue;
+        }
+        if (curve.GetType() == GeomAbs_Circle) {
+            const gp_Circ circle = curve.Circle();
+            const Vec2 center{circle.Location().X(), circle.Location().Y()};
+            const bool leftTurn = circle.Axis().Direction().Z() > 0.0;
+            const gp_Pnt begin = curve.Value(leftTurn ? first : last);
+            const double start = std::atan2(begin.Y() - center.v, begin.X() - center.u);
+            out.push_back({Arc(center, circle.Radius(), start, std::min(last - first, 2.0 * kPi)), line});
+            continue;
+        }
+        Curve drawn;
+        drawn.kind = curve.GetType() == GeomAbs_Line ? Curve::Kind::Line : Curve::Kind::Polyline;
+        double length = 0.0;
+        for (const auto& p : Sample(curve)) {
+            drawn.points.push_back({p.X(), p.Y()});
+            if (drawn.points.size() > 1) {
+                length += Distance(drawn.points[drawn.points.size() - 2], drawn.points.back());
+            }
+        }
+        if (length <= kSame) {
+            continue;
+        }
+        // A circle seen from the side comes as a curve, but is a straight line.
+        const Vec2 from = drawn.points.front();
+        const Vec2 to = drawn.points.back();
+        if (Distance(from, to) > length - kSame &&
+            std::all_of(drawn.points.begin(), drawn.points.end(),
+                        [&](const Vec2& p) { return Distance(p, Closest(p, from, to)) < kSame; })) {
+            drawn.kind = Curve::Kind::Line;
+            drawn.points = {from, to};
+        }
+        out.push_back({std::move(drawn), line});
+    }
+}
+
+/// Drops lines that would be drawn on top of the same line, such as the far edges of a box behind
+/// the near ones. The order of the classes decides which one stays.
+void DropRepeated(std::vector<DrawnCurve>& curves) {
+    using Key = std::tuple<int, long long, long long, long long, long long, long long, long long>;
+    const auto round = [](double value) { return std::llround(value * 1.0e4); };
+    std::set<Key> seen;
+    std::erase_if(curves, [&](const DrawnCurve& drawn) {
+        Vec2 a = drawn.curve.points.front();
+        Vec2 b = drawn.curve.points.back();
+        if (std::pair(round(a.u), round(a.v)) > std::pair(round(b.u), round(b.v))) {
+            std::swap(a, b);
+        }
+        const Vec2 middle = drawn.curve.kind == Curve::Kind::Line ? Middle(a, b)
+                                                                  : drawn.curve.points[drawn.curve.points.size() / 2];
+        return !seen.insert({static_cast<int>(drawn.curve.kind == Curve::Kind::Line), round(a.u), round(a.v), round(b.u),
+                             round(b.v), round(middle.u), round(middle.v)})
+                    .second;
+    });
+}
+
+/// Takes away what a stronger line covers: a visible line wins over a hidden one in the same place.
+void DropCovered(std::vector<DrawnCurve>& curves) {
+    std::vector<DrawnCurve> out;
+    for (const auto& drawn : curves) {
+        if (drawn.line == LineClass::Visible || drawn.curve.kind != Curve::Kind::Line) {
+            out.push_back(drawn);
+            continue;
+        }
+        const Vec2 from = drawn.curve.points.front();
+        const double length = Distance(from, drawn.curve.points.back());
+        const Vec2 along = Unit(Sub(drawn.curve.points.back(), from));
+        std::vector<std::pair<double, double>> covered;
+        for (const auto& other : curves) {
+            if (other.line >= drawn.line || other.curve.kind != Curve::Kind::Line) {
+                continue;
+            }
+            const Vec2 a = Sub(other.curve.points.front(), from);
+            const Vec2 b = Sub(other.curve.points.back(), from);
+            if (std::abs(Cross(along, a)) < kSame && std::abs(Cross(along, b)) < kSame) {
+                const double one = Dot(along, a);
+                const double two = Dot(along, b);
+                covered.emplace_back(std::min(one, two), std::max(one, two));
+            }
+        }
+        std::sort(covered.begin(), covered.end());
+        double done = 0.0;
+        const auto keep = [&](double to) {
+            if (to - done > 10.0 * kSame) {
+                out.push_back({Line(Add(from, Mul(along, done)), Add(from, Mul(along, to))), drawn.line});
+            }
+        };
+        for (const auto& [low, high] : covered) {
+            keep(std::min(low, length));
+            done = std::max(done, high);
+        }
+        keep(length);
+    }
+    curves = std::move(out);
+}
+
+/// Finds out whether a place lies on a line that the view draws.
+class DrawnLines {
+public:
+    explicit DrawnLines(const std::vector<DrawnCurve>& curves) {
+        for (const auto& drawn : curves) {
+            Box box{drawn.curve.points.front(), drawn.curve.points.front(), &drawn};
+            for (const auto& p : drawn.curve.points) {
+                box.low = {std::min(box.low.u, p.u), std::min(box.low.v, p.v)};
+                box.high = {std::max(box.high.u, p.u), std::max(box.high.v, p.v)};
+            }
+            boxes_.push_back(box);
+        }
+    }
+
+    [[nodiscard]] bool On(const Vec2& at, bool hidden, double reach) const {
+        return std::any_of(boxes_.begin(), boxes_.end(), [&](const Box& box) {
+            if ((box.drawn->line == LineClass::Hidden) != hidden || at.u < box.low.u - reach || at.v < box.low.v - reach ||
+                at.u > box.high.u + reach || at.v > box.high.v + reach) {
+                return false;
+            }
+            const auto& curve = box.drawn->curve;
+            if (curve.kind == Curve::Kind::Arc && std::abs(Distance(at, curve.center) - curve.radius) > reach) {
+                return false;
+            }
+            // The points of an arc lie on it, but the lines between them do not.
+            const double slack = curve.kind == Curve::Kind::Line ? reach : reach + 2.0e-3 * std::max(curve.radius, 1.0);
+            for (std::size_t i = 0; i + 1 < curve.points.size(); ++i) {
+                if (Distance(at, Closest(at, curve.points[i], curve.points[i + 1])) <= slack) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+private:
+    struct Box {
+        Vec2 low;
+        Vec2 high;
+        const DrawnCurve* drawn;
+    };
+    std::vector<Box> boxes_;
+};
+
+/// The plane that a section view cuts along, and which side of it goes.
+struct Cut {
+    Vec3 at{};
+    Vec3 toward{}; // To the viewer. Everything on this side is taken away.
+};
+
+struct Body {
+    std::string id;
+    TopoDS_Shape shape;
+    std::vector<std::string> edgeIds;
+};
+
+double Depth(const Cut& cut, const Vec3& point) {
+    return Dot(cut.toward, Add(point, Mul(cut.at, -1.0)));
+}
+
+/// Takes the part of a body in front of the cutting plane away. Null when nothing is left.
+TopoDS_Shape Halved(const TopoDS_Shape& body, const Cut& cut, const Frame& frame) {
+    Bnd_Box bounds;
+    BRepBndLib::Add(body, bounds);
+    if (bounds.IsVoid()) {
+        return body;
+    }
+    double x0 = 0.0, y0 = 0.0, z0 = 0.0, x1 = 0.0, y1 = 0.0, z1 = 0.0;
+    bounds.Get(x0, y0, z0, x1, y1, z1);
+    double nearest = std::numeric_limits<double>::max();
+    double farthest = std::numeric_limits<double>::lowest();
+    for (const double x : {x0, x1}) {
+        for (const double y : {y0, y1}) {
+            for (const double z : {z0, z1}) {
+                const double depth = Depth(cut, {x, y, z});
+                nearest = std::min(nearest, depth);
+                farthest = std::max(farthest, depth);
+            }
+        }
+    }
+    if (farthest <= 1.0e-6) {
+        return body;
+    }
+    if (nearest >= -1.0e-6) {
+        return {};
+    }
+    const Vec3 middle{0.5 * (x0 + x1), 0.5 * (y0 + y1), 0.5 * (z0 + z1)};
+    const double reach = 1.0 + std::hypot(x1 - x0, y1 - y0, z1 - z0);
+    const Vec3 foot = Add(middle, Mul(cut.toward, -Depth(cut, middle)));
+    const Vec3 corner = Add(foot, Add(Mul(frame.right, -reach), Mul(frame.up, -reach)));
+    const TopoDS_Shape tool =
+        BRepPrimAPI_MakeBox(gp_Ax2(Point(corner), Direction(cut.toward), Direction(frame.right)), 2.0 * reach,
+                            2.0 * reach, 2.0 * reach)
+            .Shape();
+    BRepAlgoAPI_Cut halved(body, tool);
+    if (!halved.IsDone() || halved.HasErrors()) {
+        throw Standard_Failure("the model could not be cut here");
+    }
+    return halved.Shape();
+}
+
+std::vector<CutFace> CutFaces(const TopoDS_Shape& halved, const Cut& cut, const Frame& frame, int body) {
+    std::vector<CutFace> out;
+    for (TopExp_Explorer it(halved, TopAbs_FACE); it.More(); it.Next()) {
+        const TopoDS_Face& face = TopoDS::Face(it.Current());
+        const BRepAdaptor_Surface surface(face);
+        if (surface.GetType() != GeomAbs_Plane) {
+            continue;
+        }
+        const gp_Pln plane = surface.Plane();
+        if (std::abs(Dot(From(plane.Axis().Direction()), cut.toward)) < 1.0 - 1.0e-9 ||
+            std::abs(Depth(cut, From(plane.Location()))) > 1.0e-6) {
+            continue;
+        }
+        CutFace found;
+        found.body = body;
+        for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+            const TopoDS_Edge& edge = TopoDS::Edge(edges.Current());
+            if (BRep_Tool::Degenerated(edge)) {
+                continue;
+            }
+            const auto points = Sample(BRepAdaptor_Curve(edge));
+            for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+                found.outline.emplace_back(Project(frame, From(points[i])), Project(frame, From(points[i + 1])));
+            }
+        }
+        out.push_back(std::move(found));
+    }
+    return out;
+}
+
+/// The edges of the model that a dimension can use in this view.
+void AddSourceEdges(const Body& body, const Frame& frame, const Cut* cut, const DrawnLines& lines,
+                    std::vector<SourceEdge>& out) {
+    const Vec3 toward = TowardViewer(frame);
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+    TopExp::MapShapes(body.shape, TopAbs_EDGE, edges);
+    for (int i = 1; i <= edges.Extent() && static_cast<std::size_t>(i) <= body.edgeIds.size(); ++i) {
+        const TopoDS_Edge& edge = TopoDS::Edge(edges.FindKey(i));
+        if (BRep_Tool::Degenerated(edge) || body.edgeIds[static_cast<std::size_t>(i - 1)].empty()) {
+            continue;
+        }
+        const BRepAdaptor_Curve curve(edge);
+        const double first = curve.FirstParameter();
+        const double last = curve.LastParameter();
+        SourceEdge source;
+        source.body = body.id;
+        source.edge = body.edgeIds[static_cast<std::size_t>(i - 1)];
+        const Vec3 start = From(curve.Value(first));
+        const Vec3 end = From(curve.Value(last));
+        source.start = Project(frame, start);
+        source.end = Project(frame, end);
+        source.middle = Project(frame, From(curve.Value(0.5 * (first + last))));
+        bool kept = !cut || (Depth(*cut, start) < kSame && Depth(*cut, end) < kSame);
+        if (curve.GetType() == GeomAbs_Line) {
+            if (Distance(source.start, source.end) < kSame) {
+                continue; // It points at the viewer. Its ends belong to other edges too.
+            }
+            source.kind = SourceEdge::Kind::Line;
+            source.points = {source.start, source.middle, source.end};
+        } else {
+            for (const auto& p : Sample(curve)) {
+                source.points.push_back(Project(frame, From(p)));
+            }
+        }
+        if (curve.GetType() == GeomAbs_Circle) {
+            const gp_Circ circle = curve.Circle();
+            const Vec3 center = From(circle.Location());
+            const Vec3 axis = From(circle.Axis().Direction());
+            const double facing = std::abs(Dot(axis, toward));
+            source.center = Project(frame, center);
+            source.radius = circle.Radius();
+            source.sweep = std::min(last - first, 2.0 * kPi);
+            if (facing > 1.0 - 1.0e-9) {
+                source.kind = SourceEdge::Kind::Circle;
+            } else if (facing < 1.0e-6 && source.sweep >= kPi - 1.0e-6) {
+                // An arc of half a circle only shows its full width from some directions.
+                const Vec2 along = Unit(Project(frame, Cross(axis, toward)));
+                double low = 0.0;
+                double high = 0.0;
+                for (const auto& p : source.points) {
+                    low = std::min(low, Dot(Sub(p, source.center), along));
+                    high = std::max(high, Dot(Sub(p, source.center), along));
+                }
+                const double full = source.radius * (1.0 - 1.0e-3);
+                if (low < -full && high > full) {
+                    source.kind = SourceEdge::Kind::SideCircle;
+                    source.low = Add(source.center, Mul(along, -source.radius));
+                    source.high = Add(source.center, Mul(along, source.radius));
+                    source.points = {source.low, source.center, source.high};
+                    kept = !cut || Depth(*cut, center) < kSame;
+                }
+            }
+        }
+        if (kept) {
+            constexpr double kReach = 2.0e-3;
+            for (std::size_t n = 0; n + 1 < source.points.size() && !(source.visible && source.hidden); ++n) {
+                // The points of a curve lie on it, but the middle between two of them does not.
+                const bool isStraight = source.points.size() <= 3;
+                const Vec2 at = isStraight ? Middle(source.points[n], source.points[n + 1]) : source.points[std::max<std::size_t>(n, 1)];
+                source.visible = source.visible || lines.On(at, false, kReach);
+                source.hidden = source.hidden || lines.On(at, true, kReach);
+            }
+        }
+        out.push_back(std::move(source));
+    }
+}
+
+void AddCenterMarks(ViewGeometry& out) {
+    std::map<std::pair<long long, long long>, CenterMark> marks;
+    for (const auto& edge : out.edges) {
+        if (edge.kind != SourceEdge::Kind::Circle || edge.sweep < kPi - 1.0e-6 || (!edge.visible && !edge.hidden)) {
+            continue;
+        }
+        auto& mark = marks.try_emplace({std::llround(edge.center.u * 1.0e3), std::llround(edge.center.v * 1.0e3)},
+                                       CenterMark{edge.center, 0.0, true})
+                         .first->second;
+        if (edge.visible && mark.hidden) {
+            mark = {edge.center, edge.radius, false};
+        } else if (edge.visible == !mark.hidden) {
+            mark.radius = std::max(mark.radius, edge.radius);
+        }
+    }
+    for (const auto& [at, mark] : marks) {
+        out.marks.push_back(mark);
+    }
+}
+
+/// Center lines of the round faces that are seen from the side.
+void AddCenterLines(const TopoDS_Shape& shape, const Frame& frame, const DrawnLines& lines, ViewGeometry& out) {
+    const Vec3 toward = TowardViewer(frame);
+    struct Span {
+        Vec2 origin;
+        Vec2 along;
+        double low;
+        double high;
+        bool hidden;
+    };
+    std::vector<Span> spans;
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+    TopExp::MapShapes(shape, TopAbs_FACE, faces);
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        const BRepAdaptor_Surface surface(TopoDS::Face(faces.FindKey(i)));
+        const bool isCone = surface.GetType() == GeomAbs_Cone;
+        if (surface.GetType() != GeomAbs_Cylinder && !isCone) {
+            continue;
+        }
+        // A fillet covers a quarter turn, a hole at least half of one.
+        if (surface.LastUParameter() - surface.FirstUParameter() < kPi - 1.0e-6) {
+            continue;
+        }
+        const gp_Ax1 axis = isCone ? surface.Cone().Axis() : surface.Cylinder().Axis();
+        const Vec3 direction = From(axis.Direction());
+        if (std::abs(Dot(direction, toward)) > 1.0e-6) {
+            continue;
+        }
+        const double slope = isCone ? std::cos(surface.Cone().SemiAngle()) : 1.0;
+        const Vec2 origin = Project(frame, From(axis.Location()));
+        const Vec2 along = Unit(Project(frame, direction));
+        const double from = surface.FirstVParameter() * slope;
+        const double to = surface.LastVParameter() * slope;
+        const double grow = isCone ? std::sin(surface.Cone().SemiAngle()) : 0.0;
+        bool visible = false;
+        bool hidden = false;
+        for (const double part : {0.1, 0.3, 0.5, 0.7, 0.9}) {
+            const double v = surface.FirstVParameter() + part * (surface.LastVParameter() - surface.FirstVParameter());
+            const double radius = isCone ? std::abs(surface.Cone().RefRadius() + v * grow) : surface.Cylinder().Radius();
+            for (const double side : {-1.0, 1.0}) {
+                const Vec2 at = Add(Add(origin, Mul(along, v * slope)), Mul(Left(along), side * radius));
+                visible = visible || lines.On(at, false, 2.0e-3);
+                hidden = hidden || lines.On(at, true, 2.0e-3);
+            }
+        }
+        if (!visible && !hidden) {
+            continue;
+        }
+        Span span{origin, along, std::min(from, to), std::max(from, to), !visible};
+        // Joins what lies on one axis, such as a hole and its counterbore.
+        const auto same = std::find_if(spans.begin(), spans.end(), [&](const Span& other) {
+            return other.hidden == span.hidden && std::abs(Cross(other.along, span.along)) < 1.0e-6 &&
+                   std::abs(Cross(Sub(span.origin, other.origin), other.along)) < kSame;
+        });
+        if (same == spans.end()) {
+            spans.push_back(span);
+            continue;
+        }
+        for (const double end : {span.low, span.high}) {
+            const double there = Dot(Sub(Add(span.origin, Mul(span.along, end)), same->origin), same->along);
+            same->low = std::min(same->low, there);
+            same->high = std::max(same->high, there);
+        }
+    }
+    for (const auto& span : spans) {
+        const CenterLine line{Add(span.origin, Mul(span.along, span.low)), Add(span.origin, Mul(span.along, span.high)),
+                              span.hidden};
+        const bool drawn = std::any_of(out.centerLines.begin(), out.centerLines.end(), [&](const CenterLine& other) {
+            return (Distance(other.from, line.from) < kSame && Distance(other.to, line.to) < kSame) ||
+                   (Distance(other.from, line.to) < kSame && Distance(other.to, line.from) < kSame);
+        });
+        if (!drawn) {
+            out.centerLines.push_back(line);
+        }
+    }
+}
+
+/// The distance from `from` to the first face of the shape in a direction, or nothing.
+std::optional<double> FirstHit(const TopoDS_Shape& shape, const Vec3& from, const Vec3& way) {
+    std::optional<double> first;
+    BRepIntCurveSurface_Inter hits;
+    for (hits.Init(shape, gp_Lin(Point(from), Direction(way)), 1.0e-6); hits.More(); hits.Next()) {
+        if (hits.W() > kSame && (!first || hits.W() < *first)) {
+            first = hits.W();
+        }
+    }
+    return first;
+}
+
+/// Round holes that are open towards the viewer, with their counterbores and countersinks.
+void AddHoles(const TopoDS_Shape& shape, const Frame& frame, ViewGeometry& out) {
+    const Vec3 toward = TowardViewer(frame);
+    struct Wall {
+        double low; // Along the direction to the viewer
+        double high;
+        double radius; // The largest one of a cone
+        double turn;
+        bool cone;
+    };
+    std::map<std::pair<long long, long long>, std::vector<Wall>> axes;
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+    TopExp::MapShapes(shape, TopAbs_FACE, faces);
+    for (int i = 1; i <= faces.Extent(); ++i) {
+        const TopoDS_Face& face = TopoDS::Face(faces.FindKey(i));
+        const BRepAdaptor_Surface surface(face);
+        const bool isCone = surface.GetType() == GeomAbs_Cone;
+        if (surface.GetType() != GeomAbs_Cylinder && !isCone) {
+            continue;
+        }
+        const gp_Ax1 axis = isCone ? surface.Cone().Axis() : surface.Cylinder().Axis();
+        const bool isDirect = isCone ? surface.Cone().Position().Direct() : surface.Cylinder().Position().Direct();
+        const double facing = Dot(From(axis.Direction()), toward);
+        // The wall of a hole faces its axis.
+        if (std::abs(facing) < 1.0 - 1.0e-9 || (face.Orientation() == TopAbs_REVERSED) != isDirect) {
+            continue;
+        }
+        const double slope = isCone ? std::cos(surface.Cone().SemiAngle()) : 1.0;
+        const double grow = isCone ? std::sin(surface.Cone().SemiAngle()) : 0.0;
+        const double base = Dot(From(axis.Location()), toward);
+        const double from = surface.FirstVParameter();
+        const double to = surface.LastVParameter();
+        const double a = base + facing * from * slope;
+        const double b = base + facing * to * slope;
+        const auto radiusAt = [&](double v) { return isCone ? std::abs(surface.Cone().RefRadius() + v * grow) : surface.Cylinder().Radius(); };
+        if (isCone && (radiusAt(from) > radiusAt(to)) != (a > b)) {
+            continue; // The tip of a drill gets narrower towards its bottom, and this one does not.
+        }
+        const Vec2 at = Project(frame, From(axis.Location()));
+        auto& walls = axes[{std::llround(at.u * 1.0e3), std::llround(at.v * 1.0e3)}];
+        const Wall wall{std::min(a, b), std::max(a, b), std::max(radiusAt(from), radiusAt(to)), surface.LastUParameter() - surface.FirstUParameter(), isCone};
+        // Some shapes have a round wall in two halves.
+        const auto half = std::find_if(walls.begin(), walls.end(), [&](const Wall& other) {
+            return other.cone == wall.cone && std::abs(other.low - wall.low) < kSame && std::abs(other.high - wall.high) < kSame && std::abs(other.radius - wall.radius) < kSame;
+        });
+        if (half != walls.end()) {
+            half->turn += wall.turn;
+        } else {
+            walls.push_back(wall);
+        }
+    }
+    for (auto& [key, walls] : axes) {
+        std::erase_if(walls, [](const Wall& wall) { return wall.turn < 2.0 * kPi - 1.0e-6; });
+        const Wall* main = nullptr;
+        for (const auto& wall : walls) {
+            if (!wall.cone && (!main || wall.radius < main->radius)) {
+                main = &wall;
+            }
+        }
+        if (!main) {
+            continue;
+        }
+        Hole hole;
+        hole.at = {static_cast<double>(key.first) * 1.0e-3, static_cast<double>(key.second) * 1.0e-3};
+        hole.diameter = 2.0 * main->radius;
+        const double middle = 0.5 * (main->low + main->high);
+        // Beside the axis, because a line through the tip of a cone may miss it.
+        const Vec3 inside = Add(Add(Mul(frame.right, hole.at.u + 0.3 * main->radius), Mul(frame.up, hole.at.v + 0.2 * main->radius)), Mul(toward, middle));
+        if (FirstHit(shape, inside, toward)) {
+            continue; // Something lies in front of it.
+        }
+        double top = main->high;
+        for (const auto& wall : walls) {
+            if (wall.low < main->high - kSame) {
+                continue;
+            }
+            top = std::max(top, wall.high);
+            if (wall.cone) {
+                hole.sinkDiameter = std::max(hole.sinkDiameter, 2.0 * wall.radius);
+            } else if (2.0 * wall.radius > hole.boreDiameter) {
+                hole.boreDiameter = 2.0 * wall.radius;
+                hole.boreDepth = wall.high - wall.low;
+            }
+        }
+        const auto bottom = FirstHit(shape, inside, Mul(toward, -1.0));
+        if (bottom && *bottom < middle - main->low + main->radius) {
+            hole.depth = top - main->low;
+        }
+        out.holes.push_back(hole);
+    }
+}
+
+void FindBounds(ViewGeometry& out) {
+    out.low = {std::numeric_limits<double>::max(), std::numeric_limits<double>::max()};
+    out.high = {std::numeric_limits<double>::lowest(), std::numeric_limits<double>::lowest()};
+    for (const auto& drawn : out.curves) {
+        for (const auto& p : drawn.curve.points) {
+            out.low = {std::min(out.low.u, p.u), std::min(out.low.v, p.v)};
+            out.high = {std::max(out.high.u, p.u), std::max(out.high.v, p.v)};
+        }
+    }
+    if (out.curves.empty()) {
+        out.low = {};
+        out.high = {};
+    }
+}
+
+ViewGeometry Compute(const std::vector<Body>& bodies, const Frame& frame, const Cut* cut) {
+    ViewGeometry out;
+    try {
+        TopoDS_Compound all;
+        BRep_Builder builder;
+        builder.MakeCompound(all);
+        std::vector<TopoDS_Shape> shown;
+        for (std::size_t i = 0; i < bodies.size(); ++i) {
+            TopoDS_Shape shape = bodies[i].shape;
+            if (cut) {
+                shape = Halved(shape, *cut, frame);
+                if (shape.IsNull()) {
+                    continue;
+                }
+                if (!shape.IsSame(bodies[i].shape)) {
+                    for (auto& face : CutFaces(shape, *cut, frame, static_cast<int>(i))) {
+                        out.cuts.push_back(std::move(face));
+                    }
+                }
+            }
+            builder.Add(all, shape);
+            shown.push_back(shape);
+        }
+        if (shown.empty()) {
+            out.error = cut ? "The cutting line does not leave anything to see" : "The model has no body";
+            return out;
+        }
+        const opencascade::handle<HLRBRep_Algo> algorithm = new HLRBRep_Algo();
+        algorithm->Add(all);
+        algorithm->Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(0, 0, 0), Direction(TowardViewer(frame)), Direction(frame.right))));
+        algorithm->Update();
+        algorithm->Hide();
+        HLRBRep_HLRToShape lines(algorithm);
+        AddCurves(lines.VCompound(), LineClass::Visible, out.curves);
+        AddCurves(lines.OutLineVCompound(), LineClass::Visible, out.curves);
+        AddCurves(lines.Rg1LineVCompound(), LineClass::Tangent, out.curves);
+        AddCurves(lines.HCompound(), LineClass::Hidden, out.curves);
+        AddCurves(lines.OutLineHCompound(), LineClass::Hidden, out.curves);
+        DropRepeated(out.curves);
+        DropCovered(out.curves);
+        FindBounds(out);
+
+        const DrawnLines drawn(out.curves);
+        for (const auto& body : bodies) {
+            AddSourceEdges(body, frame, cut, drawn, out.edges);
+        }
+        AddCenterMarks(out);
+        for (const auto& shape : shown) {
+            AddCenterLines(shape, frame, drawn, out);
+            AddHoles(shape, frame, out);
+        }
+    } catch (const Standard_Failure& failure) {
+        out = {};
+        out.error = std::string("This view could not be drawn: ") + failure.what();
+    }
+    return out;
+}
+
+/// Keeps what lies in a circle, for a detail view.
+ViewGeometry Clip(const ViewGeometry& parent, const Vec2& center, double radius) {
+    ViewGeometry out;
+    out.error = parent.error;
+    out.cuts = parent.cuts;
+    out.clipCenter = center;
+    out.clipRadius = radius;
+    const auto inside = [&](const Vec2& p) { return Distance(p, center) <= radius + kSame; };
+    for (const auto& drawn : parent.curves) {
+        const auto& points = drawn.curve.points;
+        if (drawn.curve.kind != Curve::Kind::Line && std::all_of(points.begin(), points.end(), inside)) {
+            out.curves.push_back(drawn);
+            continue;
+        }
+        Curve piece;
+        piece.kind = drawn.curve.kind == Curve::Kind::Line ? Curve::Kind::Line : Curve::Kind::Polyline;
+        const auto flush = [&] {
+            if (piece.points.size() >= 2) {
+                out.curves.push_back({piece, drawn.line});
+            }
+            piece.points.clear();
+        };
+        for (std::size_t i = 0; i + 1 < points.size(); ++i) {
+            const Vec2 way = Sub(points[i + 1], points[i]);
+            const Vec2 from = Sub(points[i], center);
+            const double a = Dot(way, way);
+            const double b = Dot(from, way);
+            const double root = b * b - a * (Dot(from, from) - radius * radius);
+            const double t0 = a > 0.0 && root > 0.0 ? std::max(0.0, (-b - std::sqrt(root)) / a) : 1.0;
+            const double t1 = a > 0.0 && root > 0.0 ? std::min(1.0, (-b + std::sqrt(root)) / a) : 0.0;
+            if (t1 <= t0) {
+                flush();
+                continue;
+            }
+            if (t0 > 0.0 || piece.points.empty()) {
+                flush();
+                piece.points.push_back(Add(points[i], Mul(way, t0)));
+            }
+            piece.points.push_back(Add(points[i], Mul(way, t1)));
+            if (t1 < 1.0) {
+                flush();
+            }
+        }
+        flush();
+    }
+    for (auto edge : parent.edges) {
+        const bool any = std::any_of(edge.points.begin(), edge.points.end(), inside);
+        edge.visible = edge.visible && any;
+        edge.hidden = edge.hidden && any;
+        out.edges.push_back(std::move(edge));
+    }
+    for (const auto& mark : parent.marks) {
+        if (inside(mark.at) && mark.radius < radius) {
+            out.marks.push_back(mark);
+        }
+    }
+    for (const auto& line : parent.centerLines) {
+        if (inside(line.from) && inside(line.to)) {
+            out.centerLines.push_back(line);
+        }
+    }
+    for (const auto& hole : parent.holes) {
+        if (inside(hole.at)) {
+            out.holes.push_back(hole);
+        }
+    }
+    out.low = Sub(center, {radius, radius});
+    out.high = Add(center, {radius, radius});
+    return out;
+}
+
+std::string Key(const Frame& frame, const Cut* cut) {
+    std::ostringstream key;
+    key.precision(12);
+    const auto add = [&key](const Vec3& v) { key << v.x << ' ' << v.y << ' ' << v.z << ' '; };
+    add(frame.right);
+    add(frame.up);
+    if (cut) {
+        add(cut->at);
+        add(cut->toward);
+    }
+    return key.str();
+}
+
+} // namespace
+
+struct Model::Impl {
+    std::vector<Body> bodies;
+    std::map<std::string, std::shared_ptr<const ViewGeometry>> known;
+};
+
+Model::Model(std::vector<ModelBody> bodies)
+    : impl_(std::make_unique<Impl>()) {
+    for (auto& body : bodies) {
+        const TopoDS_Shape& shape = kernel::OcctShape(body.shape);
+        if (!shape.IsNull()) {
+            // Working out hidden lines writes to the shape. A copy keeps the order of the edges.
+            impl_->bodies.push_back({std::move(body.id), BRepBuilderAPI_Copy(shape).Shape(), std::move(body.edgeIds)});
+        }
+    }
+}
+
+Model::~Model() = default;
+
+bool Model::Empty() const {
+    return impl_->bodies.empty();
+}
+
+std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const View& view) const {
+    std::string key;
+    std::optional<Cut> cut;
+    const View* parent = FindView(sheet, view.parent);
+    if ((view.kind == ViewKind::Detail || view.kind == ViewKind::Section) && !parent) {
+        ViewGeometry lost;
+        lost.error = "The view that this one was made from is gone";
+        return std::make_shared<const ViewGeometry>(std::move(lost));
+    }
+    std::shared_ptr<const ViewGeometry> whole;
+    if (view.kind == ViewKind::Detail) {
+        whole = Geometry(sheet, *parent);
+        std::ostringstream text;
+        text.precision(12);
+        text << "detail " << whole.get() << ' ' << view.detailCenter.u << ' ' << view.detailCenter.v << ' ' << view.detailRadius;
+        key = text.str();
+    } else {
+        if (view.kind == ViewKind::Section) {
+            cut = Cut{Add(Mul(parent->frame.right, view.cutFrom.u), Mul(parent->frame.up, view.cutFrom.v)),
+                      TowardViewer(view.frame)};
+        }
+        key = Key(view.frame, cut ? &*cut : nullptr);
+    }
+    auto& known = impl_->known[key];
+    if (!known) {
+        known = std::make_shared<const ViewGeometry>(
+            whole ? Clip(*whole, view.detailCenter, view.detailRadius) : Compute(impl_->bodies, view.frame, cut ? &*cut : nullptr));
+    }
+    return known;
+}
+
+} // namespace spark3d::drawing

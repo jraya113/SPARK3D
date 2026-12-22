@@ -78,6 +78,21 @@ target_link_libraries(spark3d_process_tests
 )
 gtest_discover_tests(spark3d_process_tests)
 
+if(TARGET spark3d::drawing)
+    add_executable(spark3d_drawing_tests
+        drawing_tests.cpp
+    )
+    target_link_libraries(spark3d_drawing_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::drawing
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_drawing_tests)
+endif()
+
 if(TARGET spark3d::io)
     add_executable(spark3d_xcaf_tests
         xcaf_tests.cpp
@@ -330,6 +345,7 @@ if(TARGET spark3d::ui_desktop)
 
     find_package(Qt6 COMPONENTS Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
+        desktop_drawing_tests.cpp
         desktop_feature_tests.cpp
         desktop_interface_tests.cpp
         desktop_workspace_tests.cpp
@@ -343,7 +359,8 @@ if(TARGET spark3d::ui_desktop)
             GTest::gtest
             Qt6::Test
     )
-    # For the sketch canvas and the file helpers, which the desktop library keeps to itself.
+    # For the canvases of sketches and drawings, and the file helpers, which the desktop library
+    # keeps to itself.
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)
@@ -376,6 +393,11 @@ if(Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" -c "import fastapi, multipart, uvicorn, websockets"
         RESULT_VARIABLE _spark3d_worker_deps
         OUTPUT_QUIET ERROR_QUIET
+    )
+endif()
+if(Python3_Interpreter_FOUND)
+    add_test(NAME PersonalInfoCheckTest
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/personal_info_tests.py"
     )
 endif()
 if(Python3_Interpreter_FOUND AND _spark3d_worker_deps EQUAL 0)

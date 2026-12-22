@@ -1,6 +1,8 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/drawing/drawing_editor.hpp"
+#include "spark3d/drawing/sheet_graphics.hpp"
 #include "spark3d/ui/desktop/spacemouse_controller.hpp"
 #include "spark3d/ui/shell/workspace_host.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
@@ -10,6 +12,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -24,6 +27,7 @@ class QLineEdit;
 class QListWidget;
 class QMenu;
 class QTimer;
+class QTabBar;
 class QTabWidget;
 class QToolButton;
 class QTreeWidget;
@@ -40,6 +44,7 @@ class HelpPopup;
 
 namespace spark3d::ui::desktop {
 
+class DrawingCanvas;
 class ViewCubeWidget;
 class MarkingMenuWidget;
 class ParameterDialog;
@@ -327,6 +332,35 @@ private:
     void OnSketchPatternRectangular();
     void OnSketchPatternCircular();
 
+    // Drawings. The sheet takes the place of the 3D view while the Drawing tab is open.
+    void ShowDrawing(bool show);
+    [[nodiscard]] bool DrawingShown() const { return drawingShown_; }
+    /// Goes back to the 3D view for a command that works on the model.
+    void LeaveDrawing();
+    /// Brings the sheet up to date with the model and the document.
+    void RefreshDrawing();
+    [[nodiscard]] std::shared_ptr<const drawing::Model> DrawingModel();
+    [[nodiscard]] drawing::DocumentInfo DrawingInfo() const;
+    void StartDrawingTool(const QString& button);
+    void UpdateDrawingButtons();
+    void UpdateSheetTabs();
+    void ShowDrawingMenu(const QPoint& at);
+    void OnBaseView();
+    void OnEditDrawingItem(int id);
+    void EditDrawingView(int id);
+    void EditDrawingDimension(int id);
+    /// Asks for the text of a note. One without an ID is new.
+    void EditDrawingNote(drawing::Note note);
+    /// Asks for the texts of a sign. One without an ID is new.
+    void EditDrawingSymbol(drawing::Symbol symbol);
+    void OnPartsList();
+    /// Adds a line to the revision table of the sheet, or changes one.
+    void OnRevisionTable();
+    void OnNewSheet();
+    void OnDeleteSheet();
+    void OnSheetSetup();
+    void OnExportDrawing(bool dxf);
+
     /// True when a finished sketch can be used.
     [[nodiscard]] bool HasSketch() const;
     void OnExtrude();
@@ -366,6 +400,17 @@ private:
     int sketchTabIndex_ = -1;
     std::vector<QToolButton*> sketchButtons_;
     std::vector<QWidget*> modelControls_; // Switched off while sketching
+
+    drawing::DrawingEditor drawing_;
+    std::shared_ptr<const drawing::Model> drawingModel_;
+    std::uint64_t drawingModelId_ = 0; // Content of the document that drawingModel_ shows
+    std::uint64_t savedDrawingId_ = 0;
+    QWidget* drawingPage_ = nullptr; // Created when the Drawing tab is first opened
+    DrawingCanvas* drawingCanvas_ = nullptr;
+    QTabBar* sheetTabs_ = nullptr;
+    std::vector<QToolButton*> drawingButtons_;
+    int drawingTabIndex_ = -1;
+    bool drawingShown_ = false;
 
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;

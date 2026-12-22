@@ -8,11 +8,13 @@
         <file>svg/arc-3-point.svg</file>
         <file>svg/arc.svg</file>
         <file>svg/assembly.svg</file>
+        <file>svg/auxiliary-view.svg</file>
         <file>svg/balloon.svg</file>
         <file>svg/base-views.svg</file>
         <file>svg/bill-of-materials.svg</file>
         <file>svg/boundary-patch.svg</file>
         <file>svg/box.svg</file>
+        <file>svg/break-view.svg</file>
         <file>svg/cancel-sketch.svg</file>
         <file>svg/cancel.svg</file>
         <file>svg/chamfer.svg</file>
@@ -30,6 +32,7 @@
         <file>svg/copy.svg</file>
         <file>svg/cylinder.svg</file>
         <file>svg/dark-theme.svg</file>
+        <file>svg/datum.svg</file>
         <file>svg/delete-body.svg</file>
         <file>svg/delete-face.svg</file>
         <file>svg/delete.svg</file>
@@ -41,6 +44,7 @@
         <file>svg/drawing-dimension.svg</file>
         <file>svg/drawing-section.svg</file>
         <file>svg/drawing.svg</file>
+        <file>svg/drawing-text.svg</file>
         <file>svg/edge.svg</file>
         <file>svg/edit-feature.svg</file>
         <file>svg/edit-sketch.svg</file>
@@ -49,6 +53,7 @@
         <file>svg/end-of-part.svg</file>
         <file>svg/equal.svg</file>
         <file>svg/explode.svg</file>
+        <file>svg/export-drawing-dxf.svg</file>
         <file>svg/export-dxf.svg</file>
         <file>svg/export-html.svg</file>
         <file>svg/export-pdf.svg</file>
@@ -67,10 +72,12 @@
         <file>svg/flat-pattern.svg</file>
         <file>svg/flip-direction.svg</file>
         <file>svg/folder.svg</file>
+        <file>svg/geometric-tolerance.svg</file>
         <file>svg/help.svg</file>
         <file>svg/hidden-edges.svg</file>
         <file>svg/hide.svg</file>
         <file>svg/history.svg</file>
+        <file>svg/hole-table.svg</file>
         <file>svg/hole.svg</file>
         <file>svg/home-view.svg</file>
         <file>svg/horizontal.svg</file>
@@ -84,6 +91,7 @@
         <file>svg/items.svg</file>
         <file>svg/joint.svg</file>
         <file>svg/keypad.svg</file>
+        <file>svg/leader-text.svg</file>
         <file>svg/light-theme.svg</file>
         <file>svg/line.svg</file>
         <file>svg/lock.svg</file>
@@ -104,6 +112,7 @@
         <file>svg/new-part.svg</file>
         <file>svg/new-presentation.svg</file>
         <file>svg/new.svg</file>
+        <file>svg/new-sheet.svg</file>
         <file>svg/offset-face.svg</file>
         <file>svg/offset.svg</file>
         <file>svg/ok.svg</file>
@@ -115,6 +124,7 @@
         <file>svg/parallel.svg</file>
         <file>svg/parameters.svg</file>
         <file>svg/part.svg</file>
+        <file>svg/parts-list.svg</file>
         <file>svg/pattern-circ.svg</file>
         <file>svg/pattern-path.svg</file>
         <file>svg/pattern-rect.svg</file>
@@ -131,12 +141,14 @@
         <file>svg/previous-view.svg</file>
         <file>svg/process-plan.svg</file>
         <file>svg/project-edge.svg</file>
+        <file>svg/projected-view.svg</file>
         <file>svg/properties.svg</file>
         <file>svg/push-pull.svg</file>
         <file>svg/rectangle.svg</file>
         <file>svg/redo.svg</file>
         <file>svg/remote-solve.svg</file>
         <file>svg/reverse-zoom.svg</file>
+        <file>svg/revision-table.svg</file>
         <file>svg/revolve.svg</file>
         <file>svg/rib.svg</file>
         <file>svg/rotate.svg</file>
@@ -157,6 +169,7 @@
         <file>svg/sheet-face.svg</file>
         <file>svg/sheet-flange.svg</file>
         <file>svg/sheet-hem.svg</file>
+        <file>svg/sheet-setup.svg</file>
         <file>svg/shell.svg</file>
         <file>svg/shortcuts.svg</file>
         <file>svg/show.svg</file>
@@ -210,6 +223,7 @@
         <file>svg/stress.svg</file>
         <file>svg/subtract.svg</file>
         <file>svg/suppress.svg</file>
+        <file>svg/surface-texture.svg</file>
         <file>svg/sweep.svg</file>
         <file>svg/symmetric.svg</file>
         <file>svg/tangent.svg</file>
@@ -226,6 +240,7 @@
         <file>svg/validate.svg</file>
         <file>svg/vertical.svg</file>
         <file>svg/view-representation.svg</file>
+        <file>svg/weld-symbol.svg</file>
         <file>svg/wireframe.svg</file>
         <file>svg/work-axis.svg</file>
         <file>svg/work-plane.svg</file>

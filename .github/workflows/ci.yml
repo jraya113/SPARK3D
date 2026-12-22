@@ -22,7 +22,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # for the check of the commits
           persist-credentials: false
+
+      - name: Check the source for personal details
+        env:
+          SPARK3D_PRIVATE_WORDS: ${{ secrets.SPARK3D_PRIVATE_WORDS }}
+        run: |
+          python3 tests/personal_info_tests.py
+          python3 scripts/check_personal_info.py source
 
       - name: Verify zero Qt in /core
         run: |
