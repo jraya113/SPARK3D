@@ -150,7 +150,7 @@ TEST(OpenRocketImport, MakesEveryPartWithItsSizes) {
     ASSERT_EQ(design.lugs.size(), 2U);
     EXPECT_NEAR(design.lugs[0].position, 0.13, 1e-9);
     EXPECT_NEAR(design.lugs[1].position, 0.23, 1e-9);
-    EXPECT_NEAR(design.motorAftPosition, 0.388, 1e-9);
+    EXPECT_NEAR(design.MountOf(0).aftPosition, 0.388, 1e-9);
 }
 
 TEST(OpenRocketImport, SolidsCanBeBuiltFromIt) {
@@ -229,13 +229,12 @@ TEST(OpenRocketImport, SaysWhatItCannotTakeOver) {
                            "<podset><name>Side pod</name></podset><tubefinset><name>Rings</name><fincount>6</fincount>"
                            "<length>0.05</length><radius>auto</radius><thickness>0.0005</thickness>"
                            "<material density=\"700.0\">Cardboard</material></tubefinset><masscomponent>");
-    text = test::With(text, "<clusterconfiguration>single", "<clusterconfiguration>3-ring");
+    text = test::With(text, "<clusterconfiguration>single", "<clusterconfiguration>9-grid");
     text = test::With(text, "<cant>0.0", "<cant>2.0");
     const auto rocket = Import(text);
     EXPECT_TRUE(Notes(rocket, "Side pod"));
     EXPECT_TRUE(Notes(rocket, "Rings counts with its weight only"));
     EXPECT_TRUE(Notes(rocket, "group of motor tubes"));
-    EXPECT_TRUE(Notes(rocket, "Only one motor"));
     EXPECT_FALSE(rocket.flight.ejectionDelay);
     EXPECT_TRUE(Notes(rocket, "does not spin"));
     // Six tubes that touch each other are as thick as the body.
@@ -243,14 +242,76 @@ TEST(OpenRocketImport, SaysWhatItCannotTakeOver) {
                 1000.0 * 6 * 700.0 * 3.14159265358979 * 0.05 * (0.0125 * 0.0125 - 0.012 * 0.012), 1.0e-6);
 }
 
-TEST(OpenRocketImport, StagesFollowEachOther) {
-    const auto text = test::With(Design(), "</stage>",
-                                 "</stage><stage><name>Booster</name><subcomponents><bodytube><name>Second</name>"
-                                 "<length>0.1</length><thickness>0.0005</thickness><radius>auto</radius>"
-                                 "<material density=\"700.0\">Cardboard</material></bodytube></subcomponents></stage>");
+TEST(OpenRocketImport, ParachuteFollowsTheUsualConfiguration) {
+    const auto with = [](const std::string& configuration) {
+        return Import(test::With(Design(), "<deployevent>ejection</deployevent>",
+                                 "<deployevent>ejection</deployevent><deploymentconfiguration configid=\"" + configuration +
+                                     "\"><deployevent>apogee</deployevent></deploymentconfiguration>"));
+    };
+    EXPECT_FALSE(with("second").flight.ejectionDelay);
+    EXPECT_TRUE(with("first").flight.ejectionDelay);
+}
+
+TEST(OpenRocketImport, TakesOverMotorsSideBySide) {
+    auto text = test::With(Design(), "<clusterconfiguration>single", "<clusterconfiguration>double");
+    text = test::With(text, "<outerradius>0.0095<", "<outerradius>0.0055<");
     const auto rocket = Import(text);
-    EXPECT_TRUE(Notes(rocket, "stages stay together"));
+    EXPECT_DOUBLE_EQ(Named(rocket, "Motor tube").parameters.at(param::kMotorTubes), 2.0);
+    EXPECT_EQ(Built(rocket).MountOf(0).count, 2);
+    EXPECT_FALSE(Notes(rocket, "group of motor tubes"));
+    EXPECT_TRUE(rocket.flight.ejectionDelay);
+}
+
+/// A tube as a second stage. `motor` goes inside.
+std::string WithBooster(const std::string& motor, const std::string& stage = {}) {
+    return test::With(Design(), "</stage>",
+                      "</stage><stage><name>Booster</name>" + stage +
+                          "<subcomponents><bodytube><name>Second</name>"
+                          "<length>0.1</length><thickness>0.0005</thickness><radius>auto</radius>"
+                          "<material density=\"700.0\">Cardboard</material>" + motor +
+                          "</bodytube></subcomponents></stage>");
+}
+
+std::string BoosterMotor(const std::string& configuration) {
+    return "<motormount><overhang>0.0</overhang><motor configid=\"" + configuration +
+           "\"><manufacturer>Test Works</manufacturer><designation>T10</designation><diameter>0.018</diameter>"
+           "<delay>0.5</delay></motor></motormount>";
+}
+
+TEST(OpenRocketImport, StageWithoutAMotorStays) {
+    const auto rocket = Import(WithBooster({}));
+    EXPECT_TRUE(Notes(rocket, "stage without a motor stays"));
     EXPECT_NEAR(Built(rocket).BodyLength(), 0.48, 1e-9);
+    EXPECT_EQ(Built(rocket).StageCount(), 1);
+}
+
+TEST(OpenRocketImport, StagesDropOffAndLightAsTheDesignSays) {
+    // The usual rule: the ejection charge of the booster lights the next stage and pushes it off.
+    auto rocket = Import(WithBooster(BoosterMotor("second")));
+    const auto design = Built(rocket);
+    ASSERT_EQ(design.StageCount(), 2);
+    EXPECT_EQ(design.body[1].stage, 0);
+    EXPECT_EQ(design.body[2].stage, 1);
+    ASSERT_TRUE(rocket.flight.Plan(2));
+    EXPECT_DOUBLE_EQ(rocket.flight.boosters[0].dropDelay, 0.5);
+    EXPECT_DOUBLE_EQ(rocket.flight.boosters[0].lightDelay, 0.0);
+    EXPECT_EQ(rocket.flight.ejectionDelay, 5.0);
+
+    rocket = Import(WithBooster(BoosterMotor("second"), "<separationevent>burnout</separationevent>"
+                                                        "<separationdelay>0.1</separationdelay>"));
+    EXPECT_DOUBLE_EQ(rocket.flight.boosters[0].dropDelay, 0.1);
+    EXPECT_DOUBLE_EQ(rocket.flight.boosters[0].lightDelay, 0.4);
+    EXPECT_FALSE(Notes(rocket, "Check the delays"));
+
+    rocket = Import(WithBooster(BoosterMotor("second"), "<separationevent>apogee</separationevent>"));
+    EXPECT_TRUE(Notes(rocket, "Check the delays"));
+
+    // The usual configuration has no motor for the booster.
+    rocket = Import(WithBooster(BoosterMotor("first")));
+    EXPECT_EQ(Built(rocket).StageCount(), 2);
+    EXPECT_TRUE(rocket.flight.MotorOf(0));
+    EXPECT_FALSE(rocket.flight.MotorOf(1));
+    EXPECT_TRUE(Notes(rocket, "Booster has no motor"));
 }
 
 TEST(OpenRocketImport, NeedsANoseCone) {

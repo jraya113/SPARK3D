@@ -9,27 +9,28 @@
 namespace spark3d::rocketry {
 
 VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
-                                      const Motor& motor,
+                                      const MotorPlan& motors,
                                       const LaunchConditions& conditions) {
     constexpr double kStep = 0.002;
     constexpr double kMaxTime = 600.0;
-    const RocketAerodynamics aerodynamics(design);
-    const MassProperties empty = EmptyMass(design);
+    const StagedRocket rocket(design, motors);
 
     VerticalFlight flight;
-    flight.burnTime = motor.BurnTime();
-    MassProperties loaded = empty;
-    loaded.Add(CylinderMass(motor.totalMass, design.motorAftPosition - motor.length, motor.length,
-                            motor.diameter / 2.0));
-    flight.marginAtLaunch = StabilityMargin(aerodynamics, loaded.centerOfGravity);
+    flight.burnTime = rocket.Times(0).burnout;
+    const double firstBurnout = rocket.Times(rocket.StageCount() - 1).burnout;
+    flight.marginAtLaunch = rocket.Margin(rocket.StageCount() - 1);
+    for (int i = 0; i < rocket.StageCount(); ++i) {
+        flight.stages.push_back({rocket.Times(i), 0.0, rocket.Margin(i), 0.0});
+    }
 
     const auto acceleration = [&](double time, double height, double speed) {
         const double altitude = conditions.siteHeight + height;
         const Air air = StandardAir(altitude, conditions.temperature, conditions.pressure);
+        const RocketAerodynamics& aerodynamics = rocket.Aerodynamics(rocket.LastStage(time));
         const double drag = 0.5 * air.density * speed * std::abs(speed) * aerodynamics.ReferenceArea()
                             * aerodynamics.Drag(speed, air).Total();
         const double gravity = 9.80665 * std::pow(6371000.0 / (6371000.0 + altitude), 2);
-        return (motor.Thrust(time) - drag) / (empty.mass + motor.Mass(time)) - gravity;
+        return (rocket.Thrust(time) - drag) / rocket.Mass(time) - gravity;
     };
 
     double time = 0.0;
@@ -40,7 +41,7 @@ VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
             // The pad holds the rocket up until the thrust is more than its weight.
             if (acceleration(time, 0.0, 0.0) <= 0.0) {
                 time += kStep;
-                if (time > flight.burnTime) {
+                if (time > firstBurnout) {
                     return flight;
                 }
                 continue;
@@ -62,26 +63,40 @@ VerticalFlight EstimateVerticalFlight(const RocketDesign& design,
             flight.railExitSpeed = speed + share * (newSpeed - speed);
         }
         if (newSpeed <= 0.0) {
-            const double share = speed / (speed - newSpeed);
-            flight.timeToApogee = time + share * kStep;
-            flight.apogee = std::max(height + 0.5 * speed * share * kStep, flight.apogee);
-            // A weak start can stall while the motor is still building up.
+            if (speed > 0.0) {
+                const double share = speed / (speed - newSpeed);
+                const double top = height + 0.5 * speed * share * kStep;
+                if (top > flight.apogee) {
+                    flight.apogee = top;
+                    flight.timeToApogee = time + share * kStep;
+                }
+            }
             if (time > flight.burnTime) {
                 return flight;
             }
+            if (time > firstBurnout && rocket.Thrust(time) <= 0.0) {
+                flight.turnsTooEarly = true;
+                return flight;
+            }
+            // A weak start can stall while the motor is still building up.
             height = std::max(newHeight, 0.0);
             speed = height > 0.0 ? newSpeed : 0.0;
             time += kStep;
             continue;
         }
+        const int last = rocket.LastStage(time);
         time += kStep;
         height = newHeight;
         speed = newSpeed;
+        const Air air = StandardAir(conditions.siteHeight + height, conditions.temperature, conditions.pressure);
+        auto& stage = flight.stages[static_cast<std::size_t>(last)];
+        stage.highestPressure = std::max(stage.highestPressure, 0.5 * air.density * speed * speed);
+        for (int i = last; i > rocket.LastStage(time); --i) {
+            flight.stages[static_cast<std::size_t>(i)].dropHeight = height;
+        }
         if (speed > flight.maxSpeed) {
             flight.maxSpeed = speed;
-            flight.maxMach = speed
-                             / StandardAir(conditions.siteHeight + height, conditions.temperature,
-                                           conditions.pressure).soundSpeed;
+            flight.maxMach = speed / air.soundSpeed;
         }
     }
     return flight;

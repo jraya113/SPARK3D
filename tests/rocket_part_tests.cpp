@@ -8,6 +8,7 @@
 #include "spark3d/rocketry/flight_setup.hpp"
 #include "spark3d/rocketry/parts_catalog.hpp"
 #include "spark3d/rocketry/mass_properties.hpp"
+#include "spark3d/rocketry/materials.hpp"
 #include "spark3d/rocketry/recovery.hpp"
 
 #include <gtest/gtest.h>
@@ -171,8 +172,8 @@ TEST_F(RocketPartTest, PartsStandBehindEachOther) {
     EXPECT_TRUE(r.design.Problems().empty());
     EXPECT_EQ(r.featureIds.size(), 6U);
     EXPECT_NEAR(r.design.BodyLength(), 0.33, 1e-9);
-    EXPECT_NEAR(r.design.motorMountDiameter, 0.0182, 1e-9);
-    EXPECT_NEAR(r.design.motorAftPosition, 0.335, 1e-9);
+    EXPECT_NEAR(r.design.MountOf(0).diameter, 0.0182, 1e-9);
+    EXPECT_NEAR(r.design.MountOf(0).aftPosition, 0.335, 1e-9);
     ASSERT_EQ(r.parachutes.size(), 1U);
     EXPECT_NEAR(r.parachutes.front().diameter, 0.3, 1e-9);
     EXPECT_GT(rocketry::StabilityMargin(rocketry::RocketAerodynamics(r.design),
@@ -274,6 +275,63 @@ TEST_F(RocketPartTest, PartsThatDoNotFitAreRefused) {
     EXPECT_EQ(session.ListFeatures().size(), count);
 }
 
+TEST_F(RocketPartTest, ANewStageTakesItsPartsAlong) {
+    AddRocket();
+    const auto booster = Add(FeatureType::RocketTube, tube, {{param::kLength, 100.0}, {param::kNewStage, 1.0}}, "Booster");
+    Add(FeatureType::RocketFins, booster, {}, "Booster fins");
+    Add(FeatureType::RocketMotorMount, booster, {{param::kLength, 70.0}}, "Booster mount");
+    Add(FeatureType::RocketLoad, booster, {{param::kMass, 3.0}, {param::kCanopy, 200.0}}, "Booster parachute");
+    EXPECT_FALSE(Try(FeatureType::RocketMotorMount, booster, {}).ok);
+    const auto rocket = document::RocketsOf(session.ListFeatures()).front();
+    const auto& design = rocket.design;
+    EXPECT_TRUE(design.Problems().empty());
+    ASSERT_EQ(design.StageCount(), 2);
+    EXPECT_NEAR(design.MountOf(0).aftPosition, 0.335, 1e-9);
+    EXPECT_NEAR(design.MountOf(1).aftPosition, 0.435, 1e-9);
+    ASSERT_EQ(design.fins.size(), 2U);
+    EXPECT_EQ(design.fins[1].stage, 1);
+    EXPECT_EQ(rocket.featureStages, (std::vector<int>{0, 0, 0, 0, 0, 0, 1, 1, 1, 1}));
+    // Only the parachute in the top stage brings the top stage down.
+    EXPECT_NEAR(rocket.ParachuteDragArea(), 0.8 * kPi / 4.0 * 0.3 * 0.3, 1e-9);
+    // The rocket that is left weighs what it did without the booster.
+    ASSERT_TRUE(session.SetSuppressed(FeatureNamed("Booster"), true).ok);
+    const auto alone = document::RocketsOf(session.ListFeatures()).front().design;
+    EXPECT_NEAR(rocketry::StageMass(design, 0).mass, rocketry::EmptyMass(alone).mass, 1e-12);
+}
+
+TEST_F(RocketPartTest, MotorTubesStandSideBySide) {
+    nose = Add(FeatureType::RocketNose, {}, {{param::kDiameter, 70.0}}, "Nose");
+    tube = Add(FeatureType::RocketTube, nose, {{param::kLength, 250.0}}, "Tube");
+    for (int count = 1; count <= 7; ++count) {
+        SCOPED_TRACE(count);
+        const auto mount = Add(FeatureType::RocketMotorMount, tube, {{param::kMotorTubes, count}, {param::kMaterial, 0.0},
+                                                                    {param::kRingMaterial, 0.0}}, "Mount");
+        const auto design = document::RocketsOf(session.ListFeatures()).front().design;
+        EXPECT_EQ(design.MountOf(0).count, count);
+        double volume = 0.0;
+        int bodies = 0;
+        for (const auto& body : session.ListBodies()) {
+            if (body.id == mount || body.id.starts_with(mount + ".")) {
+                ++bodies;
+                const auto shape = session.GetBodyShape(body.id);
+                ASSERT_TRUE(shape);
+                volume += KernelAdapter::ComputeVolume(shape.value).value;
+            }
+        }
+        EXPECT_EQ(bodies, count + 2);
+        // The weight is that of the shapes.
+        double mass = 0.0;
+        for (const auto& item : design.masses) {
+            mass += item.name.starts_with("Mount") ? item.mass : 0.0;
+        }
+        EXPECT_NEAR(mass, 1.0e-9 * volume * rocketry::RocketMaterials().front().density, 1e-4 * mass);
+        ASSERT_TRUE(session.RemoveFeature(FeatureNamed("Mount")).ok);
+    }
+    const auto wide = Try(FeatureType::RocketMotorMount, tube, {{param::kMotorTubes, 5.0}, {param::kInnerDiameter, 29.0}});
+    EXPECT_NE(wide.error.find("side by side"), std::string::npos) << wide.error;
+    EXPECT_FALSE(Try(FeatureType::RocketMotorMount, tube, {{param::kMotorTubes, 8.0}}).ok);
+}
+
 TEST_F(RocketPartTest, SuppressedPartsAreLeftOut) {
     AddRocket();
     ASSERT_TRUE(session.SetSuppressed(FeatureNamed("Fins"), true).ok);
@@ -308,8 +366,8 @@ TEST_F(RocketPartTest, TwoRocketsStayApart) {
     ASSERT_EQ(rockets.size(), 2U);
     EXPECT_EQ(rockets[1].name, "Second");
     // Without a motor mount, the motor sits in the tube.
-    EXPECT_NEAR(rockets[1].design.motorMountDiameter, 0.024, 1e-9);
-    EXPECT_NEAR(rockets[1].design.motorAftPosition, 0.33, 1e-9);
+    EXPECT_NEAR(rockets[1].design.MountOf(0).diameter, 0.024, 1e-9);
+    EXPECT_NEAR(rockets[1].design.MountOf(0).aftPosition, 0.33, 1e-9);
 }
 
 TEST_F(RocketPartTest, JointSaysWhatANewPartTakesOver) {
@@ -364,6 +422,44 @@ TEST(FlightSetup, KeepsTheMotorExactly) {
     EXPECT_EQ(read.motor->delays, motor.delays);
     EXPECT_DOUBLE_EQ(read.motor->TotalImpulse(), motor.TotalImpulse());
     EXPECT_DOUBLE_EQ(read.motor->diameter, 0.018);
+}
+
+TEST(FlightSetup, KeepsTheMotorsOfAllStages) {
+    rocketry::Motor motor;
+    motor.name = "First";
+    motor.diameter = 0.018;
+    motor.length = 0.07;
+    motor.propellantMass = 0.01;
+    motor.totalMass = 0.02;
+    motor.curve = {{0.0, 0.0}, {0.2, 14.0}, {1.0, 0.0}};
+    rocketry::FlightSetup setup;
+    setup.BoosterOf(3).motor = motor;
+    setup.BoosterOf(3).dropDelay = 0.5;
+    setup.BoosterOf(1).lightDelay = 1.5;
+    auto read = rocketry::ReadFlightSetup(rocketry::WriteFlightSetup(setup));
+    EXPECT_FALSE(read.motor);
+    EXPECT_EQ(read.MotorOf(1), nullptr);
+    EXPECT_EQ(read.MotorOf(2), nullptr);
+    ASSERT_NE(read.MotorOf(3), nullptr);
+    EXPECT_EQ(read.MotorOf(3)->name, "First");
+    EXPECT_EQ(read.MotorOf(4), nullptr);
+    EXPECT_DOUBLE_EQ(read.boosters[2].dropDelay, 0.5);
+    EXPECT_DOUBLE_EQ(read.boosters[0].lightDelay, 1.5);
+    EXPECT_FALSE(read.Plan(1));
+
+    motor.name = "Top";
+    setup.motor = motor;
+    motor.name = "Second";
+    setup.BoosterOf(1).motor = motor;
+    read = rocketry::ReadFlightSetup(rocketry::WriteFlightSetup(setup));
+    ASSERT_NE(read.MotorOf(0), nullptr);
+    EXPECT_EQ(read.MotorOf(0)->name, "Top");
+    ASSERT_NE(read.MotorOf(1), nullptr);
+    EXPECT_EQ(read.MotorOf(1)->name, "Second");
+    EXPECT_FALSE(read.Plan(3)); // The third one has none.
+    const auto plan = read.Plan(2);
+    ASSERT_TRUE(plan);
+    EXPECT_DOUBLE_EQ(plan->boosters.front().lightDelay, 1.5);
 }
 
 TEST(FlightSetup, DamagedTextGivesTheUsualValues) {

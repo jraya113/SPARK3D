@@ -231,11 +231,11 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 24> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 25> kSwitches{param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
-                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent};
+                                                        param::kSymmetric, param::kOtherSide, param::kSurface, param::kTangent, param::kNewStage};
     return std::find(kSwitches.begin(), kSwitches.end(), parameter) != kSwitches.end();
 }
 

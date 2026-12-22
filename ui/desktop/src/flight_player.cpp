@@ -117,8 +117,10 @@ FlightPlayer::FlightPlayer(QWidget* parent) : QWidget(parent) {
 }
 
 void FlightPlayer::Play(viewport::ViewportWidget* view, std::vector<std::string> bodies, const Vec3& center,
-                        aircraft::PlannedFlight flight, const flight::Quaternion& toFlight) {
+                        aircraft::PlannedFlight flight, const flight::Quaternion& toFlight,
+                        std::vector<Drop> drops) {
     Stop();
+    drops_ = std::move(drops);
     toFlight_ = toFlight;
     viewport_ = view;
     bodies_ = std::move(bodies);
@@ -163,6 +165,7 @@ void FlightPlayer::Stop() {
     graph_->Show(nullptr, {});
     if (viewport_) {
         viewport_->SetBodyShifts({});
+        viewport_->SetHiddenBodies({});
         viewport_->ClearResult();
         viewport_->ShowSymbols({}, 1.0);
         viewport_->RestoreCameraState(before_);
@@ -329,6 +332,13 @@ void FlightPlayer::GoTo(double seconds) {
     for (const auto& body : bodies_) {
         shifts.push_back({body, motion});
     }
+    std::vector<std::string> gone;
+    for (const auto& drop : drops_) {
+        if (seconds >= drop.time) {
+            gone.insert(gone.end(), drop.bodies.begin(), drop.bodies.end());
+        }
+    }
+    viewport_->SetHiddenBodies(gone);
     if (view_->currentIndex() == Follow) {
         auto camera = viewport_->CaptureCameraState();
         Shift(camera, {place.x - cameraAt_.x, place.y - cameraAt_.y, place.z - cameraAt_.z});

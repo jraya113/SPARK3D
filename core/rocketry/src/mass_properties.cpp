@@ -81,17 +81,24 @@ MassProperties CylinderMass(double mass, double position, double length, double 
     return m;
 }
 
-MassProperties EmptyMass(const RocketDesign& design) {
+MassProperties StageMass(const RocketDesign& design, int stage) {
     MassProperties total;
     double start = 0.0;
     for (const BodySection& s : design.body) {
-        total.Add(SectionMass(s, start));
+        if (s.stage == stage) {
+            total.Add(SectionMass(s, start));
+        }
         start += s.length;
     }
     for (const FinSet& f : design.fins) {
-        total.Add(FinSetMass(design, f));
+        if (f.stage == stage) {
+            total.Add(FinSetMass(design, f));
+        }
     }
     for (const LaunchLug& l : design.lugs) {
+        if (l.stage != stage) {
+            continue;
+        }
         const double area = std::numbers::pi * (l.outerRadius * l.outerRadius - l.innerRadius * l.innerRadius);
         MassProperties lug = CylinderMass(l.density * area * l.length, l.position, l.length, l.outerRadius,
                                           l.innerRadius);
@@ -101,7 +108,17 @@ MassProperties EmptyMass(const RocketDesign& design) {
         total.Add(lug);
     }
     for (const MassItem& m : design.masses) {
-        total.Add(CylinderMass(m.mass, m.position, m.length, m.radius, m.innerRadius));
+        if (m.stage == stage) {
+            total.Add(CylinderMass(m.mass, m.position, m.length, m.radius, m.innerRadius));
+        }
+    }
+    return total;
+}
+
+MassProperties EmptyMass(const RocketDesign& design) {
+    MassProperties total;
+    for (int i = 0; i < design.StageCount(); ++i) {
+        total.Add(StageMass(design, i));
     }
     return total;
 }

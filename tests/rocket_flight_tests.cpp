@@ -35,8 +35,7 @@ RocketDesign SmallRocket(double finSpan = 0.04) {
     fins.position = 0.33;
     design.fins = {fins};
     design.masses = {{"chute", 0.008, 0.1, 0.05, 0.01, 0.0}};
-    design.motorAftPosition = 0.385;
-    design.motorMountDiameter = 0.0182;
+    design.mounts = {{0.385, 0.0182}};
     return design;
 }
 
@@ -77,6 +76,54 @@ TEST(RocketFlight, StraightUpMatchesTheQuickEstimate) {
     const auto top = flight::SampleAt(flight.record, flight.apogeeTime);
     EXPECT_LT(std::hypot(top.position.x, top.position.y), 1.0);
     EXPECT_LT(flight.LandingDistance(), 0.05 * flight.apogee);
+}
+
+TEST(RocketFlight, StagesDropOffAndTheTopFliesOn) {
+    auto design = SmallRocket();
+    BodySection tube;
+    tube.length = 0.1;
+    tube.foreRadius = tube.aftRadius = 0.0125;
+    tube.wallThickness = 0.0005;
+    tube.density = 680.0;
+    tube.stage = 1;
+    design.body.push_back(tube);
+    auto fins = design.fins.front();
+    fins.position = 0.42;
+    fins.outline = TrapezoidalFin(0.06, 0.04, 0.03, 0.06);
+    fins.stage = 1;
+    design.fins.push_back(fins);
+    design.mounts.push_back({0.485, 0.0182, 1, 1});
+    ASSERT_TRUE(design.Problems().empty());
+    MotorPlan plan(TestMotor());
+    plan.boosters = {{TestMotor(), 0.2, 0.3}};
+
+    const auto quick = EstimateVerticalFlight(design, plan);
+    const auto calm = FlyRocket(design, plan, {});
+    ASSERT_TRUE(calm) << calm.error;
+    EXPECT_NEAR(calm.value.apogee, quick.apogee, 0.005 * quick.apogee);
+    EXPECT_NEAR(calm.value.maxSpeed, quick.maxSpeed, 0.005 * quick.maxSpeed);
+    ASSERT_EQ(calm.value.drops.size(), 2U);
+    EXPECT_FALSE(calm.value.drops[0]);
+    ASSERT_TRUE(calm.value.drops[1]);
+    EXPECT_NEAR(calm.value.drops[1]->first, 2.1, 0.01);
+    EXPECT_NEAR(calm.value.drops[1]->second, quick.stages[1].dropHeight, 1.0);
+    // The drop takes weight away. The speed goes on falling by the drag and the weight, which is
+    // 50 m/s² before the drop and 35 m/s² after it.
+    const auto before = flight::SampleAt(calm.value.record, 2.06);
+    const auto after = flight::SampleAt(calm.value.record, 2.14);
+    EXPECT_NEAR(before.massKg - after.massKg, StageMass(design, 1).mass + 0.012, 1e-6);
+    EXPECT_LT(before.velocity.z - after.velocity.z, 0.08 * 50.0);
+    EXPECT_GT(before.velocity.z - after.velocity.z, 0.08 * 35.0);
+
+    RocketLaunch launch;
+    launch.windSpeed = 4.0;
+    launch.parachuteDragArea = DragArea(0.3, 0.8);
+    const auto windy = FlyRocket(design, plan, launch);
+    ASSERT_TRUE(windy) << windy.error;
+    EXPECT_TRUE(windy.value.problem.empty()) << windy.value.problem;
+    EXPECT_LT(windy.value.maxAngleOfAttack, 25.0);
+    EXPECT_GT(windy.value.apogee, 0.8 * calm.value.apogee);
+    ASSERT_TRUE(windy.value.landingTime);
 }
 
 TEST(RocketFlight, ParachuteSetsTheLandingSpeedAndTheWindTheDrift) {
