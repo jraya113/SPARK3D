@@ -41,6 +41,8 @@ These parts are built and tested, but **nothing in the app uses them yet**. Trea
 /tests              GoogleTest headless geometry, mesh, and solver regression tests
 ```
 
+The iPad app is described in [ios/README.md](ios/README.md).
+
 ## Dependency Policy
 
 No raw upstream source code or binaries for Open CASCADE, VTK, Qt, Gmsh, CalculiX, or OpenFOAM are committed to this repository. Dependencies are managed strictly through pinned manifests:
