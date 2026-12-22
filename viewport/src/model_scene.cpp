@@ -563,7 +563,8 @@ struct ModelScene::Impl {
         if (entry.cutActor) {
             entry.cutActor->VisibilityOn();
         }
-        if (bodyId == replaced) {
+        // While a result is shown, the other bodies are outlines too, so that they don't cover it.
+        if (!replaced.empty()) {
             entry.shadedActor->VisibilityOff();
             entry.edgeActor->VisibilityOn();
             entry.edgeActor->GetProperty()->SetOpacity(0.35);
@@ -1133,11 +1134,9 @@ void ModelScene::SetReplacedBody(const std::string& bodyId) {
     if (impl_->replaced == bodyId) {
         return;
     }
-    if (const auto it = impl_->bodies.find(impl_->replaced); it != impl_->bodies.end()) {
-        it->second.edgeActor->GetProperty()->SetOpacity(1.0);
-    }
     impl_->replaced = bodyId;
     for (auto& [id, entry] : impl_->bodies) {
+        entry.edgeActor->GetProperty()->SetOpacity(1.0);
         impl_->ApplyDisplayMode(id, entry);
     }
 }

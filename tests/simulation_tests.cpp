@@ -355,6 +355,99 @@ TEST_F(SolveTest, HeatFlowsThroughABarToTheAir) {
     EXPECT_NEAR(Highest(r.value, Quantity::HeatFlux), 20000.0, 50.0);
 }
 
+TEST_F(SolveTest, AHeatSpotInTheMiddleOfAPlateIsTheHottestPlace) {
+    // Heat that enters a disk in a round spot and leaves at the rim. The disk is thin compared with
+    // the spot, so the heat only spreads outward.
+    const double k = 50.0;
+    const double thickness = 1.0;
+    const double spot = 5.0;
+    const double rim = 40.0;
+    const Shape disk = KernelAdapter::MakeCylinder(rim, thickness).value;
+    Study s = NewStudy(StudyKind::Heat, 4.0);
+    auto& heat = AddLoad(s, LoadKind::HeatSpot, 3.0, FlatAt(disk, &Vec3::z, thickness));
+    heat.at = {0.0, 0.0, thickness};
+    heat.diameter = 2.0 * spot;
+    AddLoad(s, LoadKind::Temperature, 20.0, Round(disk));
+    SOLVE(r, disk, s);
+    const double perMeter = 3.0 / (2.0 * kPi * k * thickness * 1.0e-3);
+    const double expected = perMeter * (std::log(rim / spot) + 0.5);
+    ASSERT_EQ(r.value.spots.size(), 1U);
+    EXPECT_EQ(r.value.spots[0].loadId, s.loads[0].id);
+    EXPECT_NEAR(r.value.spots[0].celsius - 20.0, expected, 0.01 * expected);
+    EXPECT_NEAR(Highest(r.value, Quantity::Temperature), r.value.spots[0].celsius, 0.01 * expected);
+    EXPECT_NE(WriteReport(r.value, {}).find("Temperature of the heat spots"), std::string::npos);
+}
+
+TEST_F(SolveTest, HeatSpotsWarmTheirOwnSideAndLeaveThroughTheAir) {
+    const Shape board = KernelAdapter::MakeBox(60.0, 40.0, 1.6).value;
+    Study s = NewStudy(StudyKind::Heat, 3.0);
+    s.material.conductivityWmK = 8.0;
+    const auto add = [&](double watts, Vec3 at, double diameter) {
+        auto& heat = AddLoad(s, LoadKind::HeatSpot, watts, FlatAt(board, &Vec3::z, at.z));
+        heat.at = at;
+        heat.diameter = diameter;
+    };
+    add(0.5, {15.0, 20.0, 1.6}, 6.0);
+    add(0.1, {45.0, 20.0, 0.0}, 2.0);
+    add(0.0, {59.0, 39.0, 1.6}, 4.0); // Partly over the edge
+    AddLoad(s, LoadKind::Convection, 10.0, Faces(board, [](const FaceInfo&) { return true; })).ambient = 25.0;
+    SOLVE(r, board, s);
+    ASSERT_EQ(r.value.spots.size(), 3U);
+    EXPECT_GT(r.value.spots[0].celsius, r.value.spots[1].celsius);
+    EXPECT_GT(r.value.spots[1].celsius, r.value.spots[2].celsius);
+    // All heat leaves through the air, so the average of the surface is known.
+    const double area = 2.0 * (60.0 * 40.0 + 60.0 * 1.6 + 40.0 * 1.6) * 1.0e-6;
+    const double average = 25.0 + 0.6 / (10.0 * area);
+    const auto range = RangeOf(ValuesOf(r.value, 0, Quantity::Temperature));
+    EXPECT_LT(range.low.value, average);
+    EXPECT_GT(range.high.value, average);
+}
+
+TEST_F(SolveTest, SmallHolesCanBeLeftOut) {
+    Shape plate = KernelAdapter::MakeBox(40.0, 20.0, 1.6).value;
+    for (int i = 0; i < 12; ++i) {
+        spark3d::kernel::Axis3 axis;
+        axis.origin = {5.0 + 2.54 * i, 10.0, -1.0};
+        plate = KernelAdapter::Boolean(plate, KernelAdapter::MakeCylinder(0.5, 5.0, axis).value, BooleanOp::Cut).value;
+    }
+    Study s = NewStudy(StudyKind::Heat, 4.0);
+    AddLoad(s, LoadKind::HeatFlow, 1.0, FlatAt(plate, &Vec3::x, 0.0));
+    AddLoad(s, LoadKind::Temperature, 20.0, FlatAt(plate, &Vec3::x, 40.0));
+    AddLoad(s, LoadKind::Convection, 1.0e-6, Faces(plate, [](const FaceInfo&) { return true; }));
+    SOLVE(all, plate, s);
+    s.leftOutHoles = 1.0;
+    SOLVE(few, plate, s);
+    EXPECT_LT(2 * few.value.mesh.nodes.size(), all.value.mesh.nodes.size());
+    EXPECT_NEAR(Highest(few.value, Quantity::Temperature), 20.0 + 1.0 * 0.04 / (50.0 * 20.0 * 1.6e-6), 0.1);
+    EXPECT_GT(Highest(all.value, Quantity::Temperature), Highest(few.value, Quantity::Temperature));
+
+    AddLoad(s, LoadKind::HeatFlow, 1.0, {Round(plate).front()});
+    const auto refused = RunStudy(Request(plate, s));
+    EXPECT_FALSE(refused);
+    EXPECT_NE(refused.error.find("left out"), std::string::npos) << refused.error;
+}
+
+TEST(DeckTest, RefusesAHeatSpotBesideItsFace) {
+    const Shape plate = KernelAdapter::MakeBox(20.0, 20.0, 2.0).value;
+    Study s = NewStudy(StudyKind::Heat, 5.0);
+    auto& heat = AddLoad(s, LoadKind::HeatSpot, 1.0, FlatAt(plate, &Vec3::z, 2.0));
+    heat.at = {30.0, 10.0, 2.0};
+    heat.diameter = 4.0;
+    AddLoad(s, LoadKind::Temperature, 20.0, FlatAt(plate, &Vec3::x, 0.0));
+    spark3d::meshing::VolumeMeshOptions options;
+    options.size = 5.0;
+    const auto mesh = spark3d::meshing::GmshMesher::MeshSolid(plate, options);
+    ASSERT_TRUE(mesh) << mesh.error;
+    const auto index = [](std::string_view id) { return std::stoi(std::string(id)); };
+    const auto refused = BuildDeck(s, mesh.value, index);
+    EXPECT_FALSE(refused);
+    EXPECT_NE(refused.error.find("not on its face"), std::string::npos);
+    s.loads[0].at = {10.0, 10.0, 2.0};
+    const auto deck = BuildDeck(s, mesh.value, index);
+    ASSERT_TRUE(deck) << deck.error;
+    EXPECT_DOUBLE_EQ(deck.value.totalHeat, 1.0);
+}
+
 TEST_F(SolveTest, HeatMadeInsideLeavesThroughTheEnd) {
     const Shape bar = KernelAdapter::MakeBox(100.0, 10.0, 10.0).value;
     Study s = NewStudy(StudyKind::Heat, 5.0);

@@ -10,6 +10,7 @@
 #include <QComboBox>
 #include <QEventLoop>
 #include <QLabel>
+#include <QLocale>
 #include <QMenu>
 #include <QProgressDialog>
 #include <QSignalBlocker>
@@ -131,7 +132,8 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
                  load(LoadKind::HeatFlow, "heatFlowLoadButton", "heat-flow", tr("Sends heat into faces")),
                  load(LoadKind::Convection, "convectionLoadButton", "heat-convection", tr("Cools or warms faces with air or a liquid"))});
     auto* heat2 = MakeSmallButtons(
-        parent, {load(LoadKind::HeatSource, "heatSourceLoadButton", "heat-source", tr("Makes heat inside the body, as a resistor does"))});
+        parent, {load(LoadKind::HeatSource, "heatSourceLoadButton", "heat-source", tr("Makes heat inside the body, as a resistor does")),
+                 load(LoadKind::HeatSpot, "heatSpotLoadButton", "heat-spot", tr("Sends heat into a round spot of a face, as a part on it does"))});
     auto* wind = MakeLargeButton(parent, load(LoadKind::Wind, "windButton", "flow-wind", tr("Lets a gas or a liquid flow around the body")));
     auto* flows = MakeSmallButtons(
         parent, {load(LoadKind::FlowSpeed, "flowSpeedButton", "flow-speed", tr("Sets how fast the fluid comes in or goes out through a hole")),
@@ -225,7 +227,8 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
           std::pair{LoadKind::Gravity, "gravityLoadButton"}, std::pair{LoadKind::Spin, "spinLoadButton"},
           std::pair{LoadKind::Warming, "warmingLoadButton"}, std::pair{LoadKind::Temperature, "temperatureLoadButton"},
           std::pair{LoadKind::HeatFlow, "heatFlowLoadButton"}, std::pair{LoadKind::Convection, "convectionLoadButton"},
-          std::pair{LoadKind::HeatSource, "heatSourceLoadButton"}, std::pair{LoadKind::Wind, "windButton"},
+          std::pair{LoadKind::HeatSource, "heatSourceLoadButton"}, std::pair{LoadKind::HeatSpot, "heatSpotLoadButton"},
+          std::pair{LoadKind::Wind, "windButton"},
           std::pair{LoadKind::FlowSpeed, "flowSpeedButton"}, std::pair{LoadKind::FlowVolume, "flowVolumeButton"},
           std::pair{LoadKind::FlowPressure, "flowPressureButton"}}) {
         loadButtons_.emplace_back(kind, find({force, loads1, loads2, heat1, heat2, wind, flows}, name));
@@ -453,8 +456,17 @@ void Simulation::AddToBrowser(QTreeWidgetItem* root,
                 warn(item, gone);
             }
         }
+        const auto solved = results_.find(study.id);
+        const bool isNew = solved != results_.end() && !IsOutOfDate(study.id);
         for (const auto& l : study.loads) {
-            auto* item = row(top, Text(l.name), IconOf(l.kind), study.id, l.id);
+            QString name = Text(l.name);
+            if (isNew) {
+                const auto& spots = solved->second.result.spots;
+                if (const auto spot = std::ranges::find(spots, l.id, &simulation::SpotTemperature::loadId); spot != spots.end()) {
+                    name = tr("%1: %2 °C").arg(name, QLocale().toString(spot->celsius, 'f', 1));
+                }
+            }
+            auto* item = row(top, name, IconOf(l.kind), study.id, l.id);
             item->setToolTip(0, Text(simulation::Describe(l)));
             if (lost(study, l.faceIds)) {
                 warn(item, gone);

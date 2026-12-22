@@ -114,6 +114,7 @@
         <file>svg/heat-convection.svg</file>
         <file>svg/heat-flow.svg</file>
         <file>svg/heat-source.svg</file>
+        <file>svg/heat-spot.svg</file>
         <file>svg/heat-temperature.svg</file>
         <file>svg/help.svg</file>
         <file>svg/hidden-edges.svg</file>

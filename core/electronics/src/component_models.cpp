@@ -128,7 +128,7 @@ ModelOutput TwoPins(const Component& c, const std::string& id, const std::functi
     } else if (kind == 'c') {
         part.description = "Capacitor " + c.value;
         part.current = "@c" + id + "[i]";
-        part.powerKnown = false; // It stores energy and gives it back.
+        part.power = CircuitPart::Power::Stored;
         static const std::regex rating(R"([/ ,_-](\d+(?:\.\d+)?) ?V)");
         std::smatch m;
         const std::string text = Upper(c.value);
@@ -142,7 +142,7 @@ ModelOutput TwoPins(const Component& c, const std::string& id, const std::functi
     } else {
         part.description = "Inductor " + c.value;
         part.current = "@l" + id + "[i]";
-        part.powerKnown = false;
+        part.power = CircuitPart::Power::Stored;
         out.lines.push_back("r" + id + "s " + a + " " + id + "x 0.05");
         out.lines.push_back("l" + id + " " + id + "x " + b + " " + SpiceNumber(*value));
     }
@@ -408,7 +408,7 @@ ModelOutput OperationalAmplifier(const Component& c, const std::string& id, cons
         part.plus = p;
         part.minus = node(*to);
         part.current = "v" + u + "#branch";
-        part.powerKnown = false; // The heat also depends on where the current comes from.
+        part.power = CircuitPart::Power::Partial; // The heat also depends on where the current comes from.
         out.parts.push_back(std::move(part));
     };
     int unit = 0;
@@ -445,6 +445,7 @@ ModelOutput Battery(const Component& c, const std::string& id, const std::functi
     part.minus = node(*minus);
     part.current = "v" + id + "#branch";
     part.currentSign = -1.0;
+    part.power = CircuitPart::Power::Delivered;
     out.parts.push_back(std::move(part));
     return out;
 }

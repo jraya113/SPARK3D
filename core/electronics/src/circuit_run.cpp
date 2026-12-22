@@ -290,8 +290,10 @@ PartResult Summarize(const CircuitPart& part, const Signals& signals, const std:
     }
     out.peakVoltage = Largest(volts);
     out.peakCurrent = Largest(amps);
-    if (part.powerKnown) {
-        out.averagePower = Average(time, watts);
+    out.power = part.power;
+    out.averageProduct = Average(time, watts);
+    if (part.power == CircuitPart::Power::Heat || part.power == CircuitPart::Power::Delivered) {
+        out.averagePower = out.averageProduct;
     }
     out.state = StateOf(part, time, volts, amps, part.shown.empty() ? nullptr : at(part.shown));
     std::ranges::transform(amps, amps.begin(), [](double a) { return std::abs(a); });
@@ -391,10 +393,15 @@ kernel::Result<CircuitResult> RunCircuit(const fs::path& program, const Circuit&
         auto summary = Summarize(part, signals, out.seconds);
         if (!part.group.empty()) {
             if (const auto [group, isNew] = groups.try_emplace(part.group, out.parts.size()); !isNew) {
-                if (auto& most = out.parts[group->second]; summary.averageCurrent > most.averageCurrent) {
+                auto& most = out.parts[group->second];
+                const double product = most.averageProduct + summary.averageProduct;
+                const auto power = most.averagePower && summary.averagePower ? std::optional(*most.averagePower + *summary.averagePower) : std::nullopt;
+                if (summary.averageCurrent > most.averageCurrent) {
                     summary.state = most.state;
                     most = std::move(summary);
                 }
+                most.averageProduct = product;
+                most.averagePower = power;
                 continue;
             }
             const auto screen = std::ranges::find(out.screens, part.reference, &Screen::reference);

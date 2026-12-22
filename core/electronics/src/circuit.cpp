@@ -298,6 +298,7 @@ kernel::Result<Circuit> BuildCircuit(const Device& device, const CircuitSetup& s
         part.minus = from;
         part.current = name + "#branch";
         part.currentSign = -1.0;
+        part.power = CircuitPart::Power::Delivered;
         out.parts.push_back(std::move(part));
     }
 

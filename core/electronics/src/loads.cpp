@@ -352,7 +352,7 @@ ModelOutput Motor(const Component& c, const std::string& id, const NodeOf& node)
     part.plus = p;
     part.minus = m;
     part.current = "v" + id + "#branch";
-    part.powerKnown = false; // Most of it is work and not heat.
+    part.power = CircuitPart::Power::Work;
     part.shows = CircuitPart::Shows::Speed;
     part.shown = w;
     part.rated = Rating(c.value, "rpm");

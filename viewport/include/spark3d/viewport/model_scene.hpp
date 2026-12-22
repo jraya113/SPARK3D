@@ -108,8 +108,8 @@ public:
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
 
-    /// Draws only the edges of this body, because something else is drawn in its place. An empty ID
-    /// brings the body back.
+    /// Draws only the edges of the bodies, because something else is drawn in place of this one. An empty ID
+    /// brings them back.
     void SetReplacedBody(const std::string& bodyId);
     /// Draws exactly these bodies at another place, until the next call or Sync. Their faces can be
     /// picked there, but not their edges.

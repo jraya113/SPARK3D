@@ -213,6 +213,7 @@ if(TARGET spark3d::simulation_run)
     target_sources(spark3d_ui_desktop PRIVATE
         src/simulation.cpp
         src/simulation.hpp
+        src/simulation_board.cpp
         src/simulation_panels.cpp
         src/simulation_view.cpp
     )

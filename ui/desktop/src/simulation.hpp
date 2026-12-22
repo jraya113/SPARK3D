@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/electronics/device.hpp"
+#include "spark3d/electronics/heat.hpp"
 #include "spark3d/simulation/results.hpp"
 #include "spark3d/simulation/study.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -45,6 +47,9 @@ public:
     void MarkSaved();
     /// The model may have changed. The browser calls this whenever it is filled again.
     void ModelChanged();
+
+    /// Asks how a circuit board is cooled and adds a study of its temperature.
+    void AddBoardHeat(const electronics::Device& device, const electronics::DeviceHeat& heat);
 
     // --- The view ---
     /// Loads, supports and results are only shown while the tab is open.

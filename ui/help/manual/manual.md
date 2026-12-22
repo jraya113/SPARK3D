@@ -1816,6 +1816,14 @@ Type its temperature and how well it carries heat away: about 5 to 25 W/(m²K) f
 
 Makes heat evenly inside the whole body, as electric current does. The size is the total in watts.
 
+#### Heat Spot {#heatSpotLoadButton icon=heat-spot}
+
+Sends heat into a round spot of a face, as a part that is mounted there does. The size is in watts.
+
+Pick the face, and enter the diameter of the spot and where its middle is. After **Simulate**, the model browser shows the highest temperature in each spot, and the report lists them.
+
+For a circuit board, [Simulate Circuit](#simulateCircuitButton) can add a spot for every component.
+
 #### Wind {#windButton icon=flow-wind}
 
 Lets a gas or a liquid flow around the body. For flow studies.
@@ -1857,6 +1865,8 @@ Sets the size of the small elements that the body is divided into.
 SPARK3D chooses one that fits the body. Smaller elements give more exact results and take longer.
 
 To see whether the elements are small enough, halve their size and simulate again. When the result hardly changes, they are.
+
+**Leave out holes up to** fills round holes and slots up to this size for the calculation, because hundreds of small holes take very long. The model itself stays as it is. Keep the holes where the stress around them matters.
 
 #### Local Size {#localSizeButton icon=mesh-local}
 
@@ -1964,6 +1974,14 @@ Text and OLED displays need a microcontroller with a program. I2C works on the I
 4. Click **Simulate**. **Serial output** shows the text that the program sends over its first serial port.
 
 The digital pins, PWM, analog inputs and pull-up resistors of the chip act on the circuit and the circuit acts on them. A program starts from an empty EEPROM each time. Text can't be sent to the program, and other chips on the board, such as sensors and wireless modules, are not simulated. Times over 0.2 s are calculated in longer steps, which makes fast PWM less exact.
+
+**How warm the board gets:** after a simulation, click **Board Heat…** to make a heat study of the board. It has a [Heat Spot](#heatSpotLoadButton) below each component, with the average power that the component turned into heat.
+
+1. Enter the temperature of the air, how well it cools, and how much copper the board has. About 10 W/(m²K) is right for still air, and 25 to 50 for a small fan.
+2. Click **OK**, then **Simulate** in the Simulate tab.
+3. The colors show the temperature of the board, and the model browser shows it for each component. Double-click a component there to change its power.
+
+The heat of a chip is what the other parts leave of the power from the supplies. If there are several such chips, SPARK3D shares that heat equally among them and says so. All heat goes into the board, and the components themselves are not cooled by the air, so the real board is usually a little cooler. The inside of a component is hotter than the board below it: its data sheet says by how much for each watt. The copper is spread evenly over the board, so wide copper areas below a hot part cool better than shown. Holes of up to 2 mm are left out, which [Mesh Settings](#meshSettingsButton) can change. The heat of motors is left out, and so are devices in an assembly. Simulate a time that is typical for the device, because the study uses the average power and shows the temperatures after they have settled.
 
 The ground, the voltages, the switches, the time and the programs are saved in the document. Anyone who gets the document also gets the compiled programs.
 

@@ -7,6 +7,7 @@ add_library(spark3d_electronics STATIC
     src/controllers.cpp
     src/device.cpp
     src/displays.cpp
+    src/heat.cpp
     src/kicad_board.cpp
     src/kicad_cli.cpp
     src/loads.cpp
