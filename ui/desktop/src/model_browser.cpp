@@ -48,7 +48,8 @@ QString IconOf(FeatureType type) {
     case FeatureType::ExtrudeSketch: return QStringLiteral("extrude");
     case FeatureType::RevolveRect:
     case FeatureType::RevolveSketch: return QStringLiteral("revolve");
-    case FeatureType::LoftCircles: return QStringLiteral("loft");
+    case FeatureType::LoftCircles:
+    case FeatureType::LoftSketch: return QStringLiteral("loft");
     case FeatureType::Fillet: return QStringLiteral("fillet");
     case FeatureType::Chamfer: return QStringLiteral("chamfer");
     case FeatureType::PushPullFace:
@@ -59,12 +60,22 @@ QString IconOf(FeatureType type) {
     case FeatureType::DeleteFaces: return QStringLiteral("delete-face");
     case FeatureType::Hole: return QStringLiteral("hole");
     case FeatureType::Thread: return QStringLiteral("thread");
-    case FeatureType::Rib: return QStringLiteral("rib");
+    case FeatureType::Rib:
+    case FeatureType::RibSketch: return QStringLiteral("rib");
     case FeatureType::Draft: return QStringLiteral("draft");
-    case FeatureType::Sweep: return QStringLiteral("sweep");
-    case FeatureType::PatternRectangular: return QStringLiteral("pattern-rect");
+    case FeatureType::Sweep:
+    case FeatureType::SweepSketch: return QStringLiteral("sweep");
+    case FeatureType::PatternRectangular:
+    case FeatureType::PatternSketch:
+    case FeatureType::PatternPath: return QStringLiteral("pattern-rect");
     case FeatureType::PatternCircular: return QStringLiteral("pattern-circ");
     case FeatureType::Mirror: return QStringLiteral("mirror");
+    case FeatureType::CombineBodies: return QStringLiteral("union");
+    case FeatureType::SplitBody: return QStringLiteral("split-body");
+    case FeatureType::MoveBody: return QStringLiteral("move-body");
+    case FeatureType::ScaleBody: return QStringLiteral("scale");
+    case FeatureType::Coil: return QStringLiteral("coil");
+    case FeatureType::Emboss: return QStringLiteral("emboss");
     case FeatureType::WorkPlane: return QStringLiteral("work-plane");
     case FeatureType::WorkAxis: return QStringLiteral("work-axis");
     case FeatureType::WorkPoint: return QStringLiteral("work-point");
