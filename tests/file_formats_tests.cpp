@@ -319,6 +319,83 @@ TEST(MeshShapeTest, TriangleWithoutWidthDoesNotFoldItsFace) {
     EXPECT_NEAR(KernelAdapter::ComputeVolume(solid.value).value, std::abs(VolumeOf(mesh)), 1.0e-3);
 }
 
+/// Cuts a smaller triangle out of the middle of a triangle.
+void CutHole(Triangles& mesh, std::size_t triangle) {
+    const auto [a, b, c] = mesh.corners[triangle];
+    const auto first = static_cast<std::uint32_t>(mesh.points.size());
+    const std::array<Vec3, 3> p{mesh.points[a], mesh.points[b], mesh.points[c]};
+    for (std::size_t i = 0; i < 3; ++i) {
+        const auto mix = [&](double Vec3::*axis) {
+            return 0.4 * p[i].*axis + 0.3 * p[(i + 1) % 3].*axis + 0.3 * p[(i + 2) % 3].*axis;
+        };
+        mesh.points.push_back({mix(&Vec3::x), mix(&Vec3::y), mix(&Vec3::z)});
+    }
+    const std::uint32_t x = first;
+    const std::uint32_t y = first + 1;
+    const std::uint32_t z = first + 2;
+    mesh.corners[triangle] = {a, b, y};
+    mesh.corners.insert(mesh.corners.end(), {{a, y, x}, {b, c, z}, {b, z, y}, {c, a, x}, {c, x, z}});
+}
+
+TEST(MeshShapeTest, SmallGapsAreClosed) {
+    auto mesh = BoxMesh({0, 0, 0}, {10, 20, 30});
+    CutHole(mesh, 0);
+    CutHole(mesh, 7);
+    EXPECT_FALSE(kernel::SolidFromMesh(mesh).ok) << "only closes gaps when it can say so";
+    kernel::ClosedGaps closed;
+    const auto solid = kernel::SolidFromMesh(mesh, kernel::kMaxFacesOfMeshSolid, &closed);
+    ASSERT_TRUE(solid.ok) << solid.error;
+    EXPECT_EQ(closed.count, 2);
+    EXPECT_GT(closed.largest, 1.0);
+    EXPECT_LT(closed.largest, 5.0);
+    EXPECT_EQ(KernelAdapter::EnumerateFaces(solid.value).size(), 6U) << "a flat gap becomes part of its face";
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(solid.value).value, 6000.0, 1.0e-6);
+
+    ASSERT_TRUE(kernel::SolidFromMesh(BoxMesh({0, 0, 0}, {1, 1, 1}), 100, &closed).ok);
+    EXPECT_EQ(closed.count, 0);
+}
+
+TEST(MeshShapeTest, GapsThatTouchAtACornerAreClosedOneByOne) {
+    auto mesh = BoxMesh({0, 0, 0}, {10, 20, 30});
+    CutHole(mesh, 0);
+    const auto meets = mesh.corners[15];
+    mesh.corners.erase(mesh.corners.begin() + 15);
+    ASSERT_EQ(meets[2], 8U) << "the first corner of the hole";
+    const auto both = Joined({mesh, BoxMesh({100, 0, 0}, {200, 100, 100})}); // Small compared to the whole mesh
+    kernel::ClosedGaps closed;
+    const auto solid = kernel::SolidFromMesh(both, kernel::kMaxFacesOfMeshSolid, &closed);
+    ASSERT_TRUE(solid.ok) << solid.error;
+    EXPECT_EQ(closed.count, 2);
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(solid.value).value, 1006000.0, 1.0e-3);
+}
+
+TEST(MeshShapeTest, SheetsAndLargeOpeningsAreNotClosed) {
+    kernel::ClosedGaps closed;
+    auto open = BoxMesh({0, 0, 0}, {10, 10, 10});
+    open.corners.resize(10); // Without one side
+    const auto box = kernel::SolidFromMesh(open, kernel::kMaxFacesOfMeshSolid, &closed);
+    EXPECT_FALSE(box.ok);
+    EXPECT_NE(box.error.find("gap"), std::string::npos) << box.error;
+
+    // A small loose sheet beside a solid is small compared to the mesh, but it encloses nothing.
+    Triangles sheet;
+    sheet.points = {{50, 0, 0}, {51, 0, 0}, {51, 1, 0}, {50, 1, 0}};
+    sheet.corners = {{0, 1, 2}, {0, 2, 3}};
+    EXPECT_FALSE(kernel::SolidFromMesh(Joined({BoxMesh({0, 0, 0}, {10, 10, 10}), sheet}), 100, &closed).ok);
+    EXPECT_EQ(closed.count, 0);
+}
+
+TEST(MeshShapeTest, RepeatedTrianglesAreLeftOut) {
+    auto mesh = BoxMesh({0, 0, 0}, {10, 10, 10});
+    mesh.corners.push_back({mesh.corners[3][1], mesh.corners[3][2], mesh.corners[3][0]});
+    mesh.points.push_back({15, 5, 5});
+    mesh.corners.push_back({1, 3, 8}); // A sheet without thickness, one triangle for each side
+    mesh.corners.push_back({3, 1, 8});
+    const auto solid = kernel::SolidFromMesh(mesh);
+    ASSERT_TRUE(solid.ok) << solid.error;
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(solid.value).value, 1000.0, 1.0e-6);
+}
+
 TEST(MeshShapeTest, SaysWhyThereIsNoSolid) {
     auto open = BoxMesh({0, 0, 0}, {10, 10, 10});
     open.corners.pop_back();

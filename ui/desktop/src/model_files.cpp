@@ -68,6 +68,14 @@ std::string AddBody(const std::string& name, const kernel::Shape& shape, std::ve
     return {};
 }
 
+/// A sentence that goes after another one, or nothing.
+QString DescribeGaps(const kernel::ClosedGaps& gaps) {
+    return gaps.count == 0 ? QString()
+                           : QLatin1Char(' ') + Tr("Gaps closed: %1. The largest was %2 mm wide.")
+                                                    .arg(gaps.count)
+                                                    .arg(QLocale().toString(gaps.largest, 'f', 1));
+}
+
 /// Length of 1 in the file, in millimeters.
 struct Unit {
     const char* name;
@@ -201,6 +209,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
     const double factor = scale();
     std::size_t facesLeft = kernel::kMaxFacesOfMeshSolid;
     int kept = 0;
+    kernel::ClosedGaps gaps;
     std::string reason;
     for (auto& part : read.value) {
         for (auto& p : part.mesh.points) {
@@ -208,8 +217,11 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
         }
         kernel::Result<kernel::Shape> shape;
         if (wantsSolid) {
-            shape = kernel::SolidFromMesh(part.mesh, facesLeft);
+            kernel::ClosedGaps closed;
+            shape = kernel::SolidFromMesh(part.mesh, facesLeft, &closed);
             if (shape) {
+                gaps.count += closed.count;
+                gaps.largest = std::max(gaps.largest, closed.largest);
                 facesLeft -= std::min(facesLeft, kernel::KernelAdapter::EnumerateFaces(shape.value).size());
             } else {
                 ++kept;
@@ -224,6 +236,7 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
             return Out::Failure(std::move(error));
         }
     }
+    out.repairs = DescribeGaps(gaps);
     if (kept > 0) {
         const QString why = QString::fromStdString(reason);
         out.note = read.value.size() == 1
@@ -267,7 +280,8 @@ void DesktopWorkspace::OnImport() {
         Refuse(parts.value.note);
         return;
     }
-    emit StatusMessage(tr("Imported %n part(s) from %1.", nullptr, static_cast<int>(parts.value.features.size())).arg(name));
+    emit StatusMessage(tr("Imported %n part(s) from %1.", nullptr, static_cast<int>(parts.value.features.size())).arg(name) +
+                       parts.value.repairs);
 }
 
 void DesktopWorkspace::OnMeshToSolid() {
@@ -288,7 +302,8 @@ void DesktopWorkspace::OnMeshToSolid() {
     }
 
     QGuiApplication::setOverrideCursor(Qt::WaitCursor);
-    const auto solid = kernel::SolidFromMesh(kernel::TrianglesOf(shape.value));
+    kernel::ClosedGaps gaps;
+    const auto solid = kernel::SolidFromMesh(kernel::TrianglesOf(shape.value), kernel::kMaxFacesOfMeshSolid, &gaps);
     const auto brep = solid ? kernel::KernelAdapter::SerializeBrep(solid.value)
                             : kernel::Result<std::string>::Failure(solid.error);
     auto changed = document::CommandResult::Failure("Convert to Solid", brep.error);
@@ -306,7 +321,8 @@ void DesktopWorkspace::OnMeshToSolid() {
     emit DocumentMutated();
     emit StatusMessage(tr("Converted %1 to a solid with %2 faces.")
                            .arg(QString::fromStdString(*body))
-                           .arg(session_.ListFaces(*body).size()));
+                           .arg(session_.ListFaces(*body).size()) +
+                       DescribeGaps(gaps));
 }
 
 void DesktopWorkspace::ExportBodies(const QString& title, const QString& ending) {

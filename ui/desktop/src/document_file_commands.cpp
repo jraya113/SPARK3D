@@ -218,6 +218,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     const bool isOwn = path.endsWith(QStringLiteral(".spark3d"), Qt::CaseInsensitive);
     kernel::Result<document::DocumentState> state;
     QString note;
+    QString repairs;
     std::optional<electronics::Device> device;
     if (isOwn) {
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
@@ -228,6 +229,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
             return false; // The user changed their mind.
         }
         note = parts.value.note;
+        repairs = parts.value.repairs;
         device = std::move(parts.value.device);
         state = parts ? kernel::Result<document::DocumentState>::Success(DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
@@ -310,7 +312,7 @@ bool DesktopWorkspace::OpenFile(const QString& file) {
     } else if (!note.isEmpty()) {
         Refuse(note);
     } else {
-        emit StatusMessage(tr("Opened %1").arg(file));
+        emit StatusMessage(repairs.isEmpty() ? tr("Opened %1").arg(file) : tr("Opened %1.").arg(file) + repairs);
         if (!sheetPath_.isEmpty()) {
             UpdateFromSheet();
         }
