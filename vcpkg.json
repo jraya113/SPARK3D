@@ -64,6 +64,10 @@
       "name": "libngspice",
       "platform": "linux"
     },
+    {
+      "name": "openxlsx",
+      "platform": "!android"
+    },
     "libharu",
     {
       "name": "libdxfrw",

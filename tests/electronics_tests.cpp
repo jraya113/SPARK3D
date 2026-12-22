@@ -114,6 +114,12 @@ TEST(KicadBoardTest, NewerFilesGiveTheSame) {
     EXPECT_EQ(Serialize(read.value.device), Serialize(old.value.device));
 }
 
+TEST(KicadBoardTest, SlashInANameIsReadable) {
+    const auto read = ParseKicadBoard(Replaced(TestBoard(), "(net 2 \"OUT\")", "(net 2 \"/VPP{slash}MCLR\")"));
+    ASSERT_TRUE(read) << read.error;
+    EXPECT_EQ(read.value.device.Nets(), (std::vector<std::string>{"/VPP/MCLR", "GND"}));
+}
+
 TEST(KicadBoardTest, DamagedFilesAreRefused) {
     const std::string whole = TestBoard();
     EXPECT_FALSE(ParseKicadBoard(""));

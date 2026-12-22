@@ -13,6 +13,9 @@ SPARK3D is licensed under GPL-3.0-only (see `LICENSE`). It uses the software bel
 | SolveSpace libslvs | GPL-3.0-or-later | https://github.com/solvespace/solvespace |
 | QtKeychain | BSD-3-Clause | https://github.com/frankosterfeld/qtkeychain |
 | lib3mf | BSD-2-Clause | https://github.com/3MFConsortium/lib3mf |
+| OpenXLSX | BSD-3-Clause | https://codeberg.org/lars_uffmann/OpenXLSX |
+| pugixml (used by OpenXLSX) | MIT | https://github.com/zeux/pugixml |
+| miniz (used by OpenXLSX) | MIT | https://github.com/richgel999/miniz |
 | libharu | Zlib | https://github.com/libharu/libharu |
 | ExprTk | MIT | https://github.com/ArashPartow/exprtk |
 | JSON for Modern C++ | MIT | https://github.com/nlohmann/json |
