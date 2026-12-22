@@ -4,12 +4,14 @@
 add_library(spark3d_generators STATIC
     src/bearings.cpp
     src/bolts.cpp
+    src/connectors.cpp
     src/frames.cpp
     src/gears.cpp
     src/keyways.cpp
     src/library.cpp
     src/library_tables.cpp
     src/part_shapes.cpp
+    src/port_routes.cpp
     src/profile_tables.cpp
     src/profiles.cpp
     src/routes.cpp

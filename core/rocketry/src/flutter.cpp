@@ -22,7 +22,7 @@ double AreaOf(const std::vector<FinPoint>& outline) {
 }
 
 FinCheck Check(const FinSet& fins, double airDensity, double highestPressure) {
-    FinCheck check{fins.name, {}, 0.0};
+    FinCheck check{fins.name, {}, 0.0, highestPressure};
     if (const auto pressure = FlutterPressure(fins)) {
         check.flutterSpeed = std::sqrt(2.0 * *pressure / airDensity);
         check.share = std::sqrt(highestPressure / *pressure);
@@ -67,6 +67,20 @@ std::optional<double> FlutterPressure(const FinSet& fins) {
     // with e = 0.25 and k = 1.4, which makes its 39.3 psi. The dynamic pressure is k p (V/a)^2 / 2,
     // so the pressure of the air cancels out.
     return std::numbers::pi * effective * thin * thin * thin * (aspect + 2.0) / (6.0 * aspect * aspect * aspect * (taper + 1.0));
+}
+
+double FinSideForce(const FinSet& fins, double bodyRadius, double pressure, double mach, double angle) {
+    const double span = fins.Span();
+    const double area = AreaOf(fins.outline);
+    if (span <= 0.0 || area <= 0.0) {
+        return 0.0;
+    }
+    // The formula has no value at the speed of sound, so it stops a little beside it.
+    const double beta = std::max(0.5, std::sqrt(std::abs(1.0 - mach * mach)));
+    const double wide = beta * span * span / area;
+    const double slope = 2.0 * std::numbers::pi * span * span / (1.0 + std::sqrt(1.0 + wide * wide));
+    const double body = 1.0 + bodyRadius / (span + bodyRadius); // The body presses more air against the fin.
+    return pressure * slope * body * angle;
 }
 
 std::vector<FinCheck> CheckFins(const RocketDesign& design, const LaunchConditions& conditions) {

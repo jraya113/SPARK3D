@@ -37,6 +37,9 @@ public:
     /// The panels of the ribbon tab.
     [[nodiscard]] std::vector<RibbonGroup> BuildRibbon(QWidget* parent);
 
+    /// Adds a finished study as one undo step and shows it. Gives the study and what it holds their IDs.
+    void Add(simulation::Study study, const QString& message);
+
     // --- The document ---
     void Reset();
     /// Empty when the document has no study.

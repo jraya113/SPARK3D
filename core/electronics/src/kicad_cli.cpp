@@ -1,11 +1,12 @@
 #include "spark3d/electronics/kicad.hpp"
 
+#include "program_search.hpp"
+
 #include "spark3d/process/process_runner.hpp"
 
 #include <algorithm>
 #include <array>
 #include <charconv>
-#include <cstdlib>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -18,22 +19,6 @@ namespace {
 
 #ifdef _WIN32
 constexpr const wchar_t* kProgram = L"kicad-cli.exe";
-constexpr wchar_t kPathSeparator = L';';
-
-std::wstring Environment(const wchar_t* name) {
-    wchar_t* value = nullptr;
-    std::size_t length = 0;
-    if (_wdupenv_s(&value, &length, name) != 0 || !value) {
-        return {};
-    }
-    std::wstring out(value);
-    std::free(value);
-    return out;
-}
-
-std::wstring SearchPath() {
-    return Environment(L"PATH");
-}
 
 /// "10.0" becomes {10, 0}, so that it comes after "9.0".
 std::vector<int> VersionOf(const fs::path& folder) {
@@ -77,12 +62,6 @@ fs::path InstalledProgram() {
 }
 #else
 constexpr const char* kProgram = "kicad-cli";
-constexpr char kPathSeparator = ':';
-
-std::string SearchPath() {
-    const char* value = std::getenv("PATH");
-    return value ? value : "";
-}
 
 fs::path InstalledProgram() {
     const fs::path mac = "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli";
@@ -106,18 +85,7 @@ fs::path FindKicadCli() {
     if (auto installed = InstalledProgram(); !installed.empty()) {
         return installed;
     }
-    const auto folders = SearchPath();
-    for (std::size_t start = 0; start <= folders.size();) {
-        const auto end = std::min(folders.find(kPathSeparator, start), folders.size());
-        const fs::path folder = folders.substr(start, end - start);
-        std::error_code ec;
-        // A relative entry would search the current folder, which can hold a planted program.
-        if (folder.is_absolute() && fs::is_regular_file(folder / kProgram, ec)) {
-            return folder / kProgram;
-        }
-        start = end + 1;
-    }
-    return {};
+    return FindOnPath(kProgram);
 }
 
 kernel::Result<bool> ExportKicadBoardToStep(

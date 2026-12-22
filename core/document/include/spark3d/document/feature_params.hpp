@@ -145,6 +145,10 @@ inline constexpr char kNotch[] = "notch"; // Cut off the inner corner, for the w
 // Pipes and cable harnesses. `kKind` is the PipeKind of a Pipe, and `kSize` the place in its list.
 inline constexpr char kFlanges[] = "flanges"; // 1 puts flanges on the open ends
 inline constexpr char kSlack[] = "slack";
+/// Of a route between the places in targetFaceIds, which can lie on different bodies.
+inline constexpr char kRouteStyle[] = "routeStyle";   // A generators::RouteStyle
+inline constexpr char kStraightEnd[] = "straightEnd"; // Straight length before the first bend. 0 finds one
+inline constexpr char kInsertion[] = "insertion";     // How far the ends reach into the places
 /// The wires of a harness. `kCount` says how many of them are used. Ends count from 0, in the
 /// order of generators::HarnessEnds.
 inline constexpr int kMostWires = 24;
@@ -163,6 +167,12 @@ inline constexpr const char* kWireArea[kMostWires] = {
     "wireArea16", "wireArea17", "wireArea18", "wireArea19", "wireArea20", "wireArea21", "wireArea22",
     "wireArea23", "wireArea24"};
 
+/// The generators::ConnectorKind at each end of the route. `kPitch` is that of their contacts.
+inline constexpr int kMostConnectors = 12;
+inline constexpr const char* kConnector[kMostConnectors] = {
+    "connector1", "connector2", "connector3", "connector4",  "connector5",  "connector6",
+    "connector7", "connector8", "connector9", "connector10", "connector11", "connector12"};
+
 // Mold halves. `kAxis` and `kFlipped` say which way the cavity half opens.
 inline constexpr char kSideMargin[] = "sideMargin";
 inline constexpr char kCavityMargin[] = "cavityMargin";
@@ -170,6 +180,11 @@ inline constexpr char kCoreMargin[] = "coreMargin";
 inline constexpr char kShrinkage[] = "shrinkage"; // In percent
 inline constexpr char kWallsToCore[] = "wallsToCore";
 inline constexpr char kOpening[] = "opening"; // How far the halves are drawn apart
+inline constexpr char kSlideMargin[] = "slideMargin"; // Around the openings in `targetFaceIds`
+inline constexpr char kRunnerDiameter[] = "runnerDiameter"; // Of the runner along the sketches in `referenceFeatureIds`
+inline constexpr char kGateDiameter[] = "gateDiameter";
+inline constexpr char kGateLength[] = "gateLength";
+inline constexpr char kNozzle[] = "nozzle";
 inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
 inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
 inline constexpr char kSlideMin[] = "slideMin";

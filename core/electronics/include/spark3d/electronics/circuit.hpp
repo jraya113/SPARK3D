@@ -69,6 +69,21 @@ struct Programmable {
 /// The bytes of a program in the Intel HEX format, from address 0. Gaps are filled with 0xFF.
 [[nodiscard]] kernel::Result<std::vector<unsigned char>> ReadIntelHex(std::string_view text);
 
+/// Checks the content of a program file for a chip and gives it in the Intel HEX format. The file
+/// can be in that format already, or in the ELF format that compilers make.
+[[nodiscard]] kernel::Result<std::string> ReadProgramFile(std::string_view content, std::string_view chip);
+
+/// True for the ARM and RISC-V chips, whose programs run in Renode.
+[[nodiscard]] bool NeedsRenode(std::string_view chip);
+/// The highest clock of a chip.
+[[nodiscard]] double MostHertz(std::string_view chip);
+
+/// Finds Renode, a separate program: in `chosen`, a folder or the program itself, then where it is
+/// usually installed, then in PATH. Empty when it is nowhere.
+[[nodiscard]] std::filesystem::path FindRenode(const std::filesystem::path& chosen = {});
+/// Whether Renode is in this folder or in a folder inside it.
+[[nodiscard]] bool HasRenode(const std::filesystem::path& folder);
+
 /// Proposes the ground and the supplies from the names of the connections, such as GND and +5V.
 /// Connections that a voltage regulator on the board feeds are left alone.
 [[nodiscard]] CircuitSetup SuggestSetup(const Device& device);
@@ -113,7 +128,7 @@ struct CircuitPart {
 /// A microcontroller in the circuit, whose program runs beside the circuit simulator.
 struct Controller {
     struct Pin {
-        char port = 'A';
+        char port = 'A'; // Or a digit, for chips that number their ports
         int bit = -1;     // -1: an input for analog values only
         int channel = -1; // Of the analog converter, or -1
         std::string node;
@@ -125,7 +140,9 @@ struct Controller {
     std::string chip;
     double hertz = 0.0;
     std::vector<unsigned char> program;
-    std::string supply; // Nodes
+    std::string hex;       // The program instead, when Renode runs it: for ARM and RISC-V chips
+    double interval = 0.0; // Then the time between two exchanges with Renode, in seconds
+    std::string supply;    // Nodes
     std::string ground;
     std::string analogReference; // Or nothing
     std::vector<Pin> pins;
@@ -220,9 +237,11 @@ struct CircuitResult {
 };
 
 /// Runs a circuit in SPARK3D's own simulation program, a separate process that contains ngspice.
+/// `renode` is where the user says that Renode is, see FindRenode. Only some chips need it.
 [[nodiscard]] kernel::Result<CircuitResult> RunCircuit(
     const std::filesystem::path& program,
     const Circuit& circuit,
-    std::chrono::milliseconds timeLimit = std::chrono::minutes(2));
+    std::chrono::milliseconds timeLimit = std::chrono::minutes(2),
+    const std::filesystem::path& renode = {});
 
 } // namespace spark3d::electronics
