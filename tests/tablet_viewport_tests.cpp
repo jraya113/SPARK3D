@@ -1,0 +1,239 @@
+#include "spark3d/document/document_session.hpp"
+#include "spark3d/ui/tablet/quick_vtk_viewport.hpp"
+#include "spark3d/ui/tablet/tablet_workspace.hpp"
+
+#include <gtest/gtest.h>
+
+#include <QApplication>
+#include <QElapsedTimer>
+#include <QImage>
+#include <QMouseEvent>
+#include <QOffscreenSurface>
+#include <QOpenGLContext>
+#include <QPointingDevice>
+#include <QQuickVTKItem.h>
+#include <QQuickWidget>
+#include <QtTest/qtesttouch.h>
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace spark3d;
+using ui::tablet::TabletView;
+using ui::tablet::TabletWorkspace;
+using viewport::SelectionKind;
+
+namespace {
+
+bool HasOpenGl() {
+    QOffscreenSurface surface;
+    surface.create();
+    QOpenGLContext context;
+    return context.create() && context.makeCurrent(&surface);
+}
+
+bool WaitFor(const std::function<bool()>& done, int timeoutMs = 5000) {
+    QElapsedTimer timer;
+    timer.start();
+    while (!done() && timer.elapsed() < timeoutMs) {
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    return done();
+}
+
+/// The Android layout of the tablet workspace: the model is drawn by a Qt Quick item.
+class TabletViewportTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        if (!HasOpenGl()) {
+            GTEST_SKIP() << "needs an OpenGL context";
+        }
+        document::FeatureNode box;
+        box.id = "seed";
+        box.type = document::FeatureType::Box;
+        box.outputBodyId = "body_1";
+        box.parameters = {{"dx", 100.0}, {"dy", 60.0}, {"dz", 40.0}};
+        ASSERT_TRUE(session_.AddFeature(box).ok);
+
+        workspace_ = std::make_unique<TabletWorkspace>(session_, nullptr, TabletView::QuickItem);
+        ASSERT_NE(workspace_->QuickViewport(), nullptr);
+        shared_ = new viewport::ViewportWidget;
+        workspace_->AttachViewport(shared_);
+        QObject::connect(workspace_.get(), &TabletWorkspace::DocumentMutated, [this]() { SyncAll(); });
+        workspace_->resize(800, 600);
+        workspace_->show();
+    }
+
+    void SyncAll() {
+        shared_->SyncDocument(session_);
+        workspace_->SyncDocument();
+    }
+
+    /// True when something stands out from the background, which is one smooth shade per row.
+    bool ShowsModel() {
+        const QImage image = workspace_->findChild<QQuickWidget*>()->grabFramebuffer();
+        int darkest = 255;
+        int lightest = 0;
+        for (int x = image.width() / 4; x < image.width() * 3 / 4; ++x) {
+            const int gray = qGray(image.pixel(x, image.height() / 2));
+            darkest = std::min(darkest, gray);
+            lightest = std::max(lightest, gray);
+        }
+        return lightest - darkest > 30;
+    }
+
+    void Mouse(QEvent::Type type, QPointF pos, Qt::MouseButtons buttons) {
+        auto* target = workspace_->findChild<QQuickWidget*>();
+        const auto button = type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton;
+        QMouseEvent event(type, pos, target->mapToGlobal(pos), button, buttons, Qt::NoModifier);
+        QApplication::sendEvent(target, &event);
+    }
+
+    static QPointingDevice* TouchScreen() {
+        static QPointingDevice* screen = QTest::createTouchDevice();
+        return screen;
+    }
+
+    // Press and release follow each other without a redraw in between: on a busy machine that
+    // could take long enough to count as a long press instead of a tap.
+    void Tap(const QPoint& pos) {
+        auto* target = workspace_->findChild<QQuickWidget*>();
+        QTest::touchEvent(target, TouchScreen()).press(0, pos, target).commit(false);
+        QTest::touchEvent(target, TouchScreen()).release(0, pos, target).commit(false);
+    }
+
+    void Click(QPointF pos) {
+        Mouse(QEvent::MouseButtonPress, pos, Qt::LeftButton);
+        Mouse(QEvent::MouseButtonRelease, pos, Qt::NoButton);
+    }
+
+    /// Moves every finger from its first to its second point in ten steps.
+    void Swipe(const std::vector<std::pair<QPointF, QPointF>>& fingers) {
+        auto* target = workspace_->findChild<QQuickWidget*>();
+        constexpr int kSteps = 10;
+        for (int step = 0; step <= kSteps + 1; ++step) {
+            auto touch = QTest::touchEvent(target, TouchScreen());
+            for (std::size_t i = 0; i < fingers.size(); ++i) {
+                const auto& [from, to] = fingers[i];
+                const QPoint pos = (from + (to - from) * std::min(step, kSteps) / kSteps).toPoint();
+                const int id = static_cast<int>(i);
+                if (step == 0) {
+                    touch.press(id, pos, target);
+                } else if (step > kSteps) {
+                    touch.release(id, pos, target);
+                } else {
+                    touch.move(id, pos, target);
+                }
+            }
+            touch.commit();
+            QApplication::processEvents();
+        }
+        // Draw once more so the last step reaches the camera, then deliver its report.
+        target->grabFramebuffer();
+        QApplication::processEvents();
+    }
+
+    double CameraDistance() const {
+        const auto cam = shared_->CaptureCameraState();
+        return std::hypot(
+            cam.position[0] - cam.focalPoint[0],
+            cam.position[1] - cam.focalPoint[1],
+            cam.position[2] - cam.focalPoint[2]);
+    }
+
+    document::DocumentSession session_;
+    std::unique_ptr<TabletWorkspace> workspace_;
+    viewport::ViewportWidget* shared_ = nullptr; // Owned by workspace_
+};
+
+TEST_F(TabletViewportTest, DrawsTheDocument) {
+    QApplication::processEvents();
+    ASSERT_FALSE(ShowsModel());
+    SyncAll();
+    EXPECT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    EXPECT_FALSE(shared_->isVisible());
+}
+
+TEST_F(TabletViewportTest, TapSelectsAFaceAndPushPullUsesIt) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+
+    Click({400.0, 260.0});
+    ASSERT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "face"; }));
+    EXPECT_EQ(shared_->CurrentSelection().bodyId, "body_1");
+
+    const double before = session_.GetBodyVolume("body_1").value;
+    workspace_->Bridge()->pushPullSelected(5.0);
+    EXPECT_GT(session_.GetBodyVolume("body_1").value, before + 1.0);
+
+    Click({790.0, 590.0});
+    EXPECT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "none"; }));
+}
+
+TEST_F(TabletViewportTest, DragOrbitsWithoutSelectingAndSharesTheCamera) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+    const auto before = shared_->CaptureCameraState();
+
+    Mouse(QEvent::MouseButtonPress, {400.0, 300.0}, Qt::LeftButton);
+    for (int i = 1; i <= 10; ++i) {
+        Mouse(QEvent::MouseMove, {400.0 + 12.0 * i, 300.0}, Qt::LeftButton);
+        QApplication::processEvents();
+    }
+    Mouse(QEvent::MouseButtonRelease, {520.0, 300.0}, Qt::NoButton);
+
+    EXPECT_TRUE(WaitFor([&]() {
+        return std::abs(shared_->CaptureCameraState().position[0] - before.position[0]) > 1.0;
+    }));
+    EXPECT_EQ(workspace_->Bridge()->SelectionKindString(), "none");
+}
+
+TEST_F(TabletViewportTest, FingersTapOrbitZoomAndPan) {
+    SyncAll();
+    ASSERT_TRUE(WaitFor([this]() { return ShowsModel(); }));
+
+    Tap({400, 260});
+    EXPECT_TRUE(WaitFor([this]() { return workspace_->Bridge()->SelectionKindString() == "face"; }));
+
+    const auto before = shared_->CaptureCameraState();
+    const double distance = CameraDistance();
+    Swipe({{{400.0, 300.0}, {520.0, 300.0}}});
+    EXPECT_TRUE(WaitFor([&]() {
+        return std::abs(shared_->CaptureCameraState().position[0] - before.position[0]) > 1.0;
+    }));
+    EXPECT_NEAR(CameraDistance(), distance, 1.0e-3);
+
+    Swipe({{{350.0, 300.0}, {250.0, 300.0}}, {{450.0, 300.0}, {550.0, 300.0}}});
+    EXPECT_TRUE(WaitFor([&]() { return CameraDistance() < distance * 0.7; }));
+
+    const auto zoomed = shared_->CaptureCameraState();
+    const double zoomedDistance = CameraDistance();
+    Swipe({{{350.0, 300.0}, {350.0, 400.0}}, {{450.0, 300.0}, {450.0, 400.0}}});
+    EXPECT_TRUE(WaitFor([&]() {
+        return shared_->CaptureCameraState().focalPoint[2] > zoomed.focalPoint[2] + 1.0;
+    }));
+    EXPECT_NEAR(CameraDistance(), zoomedDistance, zoomedDistance * 0.01);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    ::testing::InitGoogleTest(&argc, argv);
+    if (GTEST_FLAG_GET(list_tests)) {
+        return RUN_ALL_TESTS(); // CTest lists the tests at build time, where there may be no display
+    }
+#if defined(__linux__)
+    if (!qEnvironmentVariableIsSet("DISPLAY") && !qEnvironmentVariableIsSet("WAYLAND_DISPLAY") &&
+        !qEnvironmentVariableIsSet("QT_QPA_PLATFORM")) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+#endif
+    QQuickVTKItem::setGraphicsApi();
+    QApplication app(argc, argv);
+    return RUN_ALL_TESTS();
+}

@@ -15,6 +15,8 @@ class QQuickWidget;
 
 namespace spark3d::ui::tablet {
 
+class QuickVtkViewport;
+
 /// QML-facing bridge exposing selection state, touch/stylus gesture forwarding,
 /// and context-sensitive face/edge actions to TabletOverlay.qml.
 class TabletBridge : public QObject {
@@ -33,6 +35,7 @@ public:
 
     void SetViewport(viewport::ViewportWidget* viewport);
     void UpdateSelection(const viewport::SelectionInfo& sel);
+    [[nodiscard]] const viewport::SelectionInfo& Selection() const noexcept { return selection_; }
 
     [[nodiscard]] QString SelectionKindString() const;
     [[nodiscard]] QString SelectionLabel() const;
@@ -92,16 +95,41 @@ private:
 #endif
 };
 
+/// Which 3D view the tablet workspace shows.
+enum class TabletView {
+    SharedWidget, // The ViewportWidget it shares with the desktop, under a QML overlay
+    QuickItem,    // A QuickVtkViewport inside the QML scene, as on Android
+};
+
+[[nodiscard]] constexpr TabletView DefaultTabletView() noexcept {
+#if defined(__ANDROID__) || defined(SPARK3D_USE_QUICK_VTK_VIEWPORT)
+    return TabletView::QuickItem;
+#else
+    return TabletView::SharedWidget;
+#endif
+}
+
 /// Shapr3D-style minimalist Qt Quick workspace hosting the shared full-bleed
 /// ViewportWidget underneath a transparent floating QML gesture & action overlay.
+/// With TabletView::QuickItem the ViewportWidget stays hidden and only carries the selection
+/// and camera between the tablet and desktop workspaces.
 class TabletWorkspace : public QWidget {
     Q_OBJECT
 
 public:
-    explicit TabletWorkspace(document::ICommandSession& session, QWidget* parent = nullptr);
+    /// Falls back to TabletView::SharedWidget when VTK was built without its Qt Quick module.
+    explicit TabletWorkspace(
+        document::ICommandSession& session,
+        QWidget* parent = nullptr,
+        TabletView view = DefaultTabletView());
 
     void AttachViewport(viewport::ViewportWidget* viewport);
+    /// Brings the workspace's own 3D view up to date. The shared ViewportWidget is synced by
+    /// its owner.
+    void SyncDocument();
     [[nodiscard]] TabletBridge* Bridge() const noexcept { return bridge_; }
+    /// The Qt Quick viewport, or null when the shared ViewportWidget is shown.
+    [[nodiscard]] QuickVtkViewport* QuickViewport() const noexcept { return quickViewport_; }
 
 signals:
     void DocumentMutated();
@@ -111,7 +139,11 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    void ConnectQuickViewport();
+
+    document::ICommandSession& session_;
     viewport::ViewportWidget* viewport_ = nullptr;
+    QuickVtkViewport* quickViewport_ = nullptr;
     QQuickWidget* qmlOverlay_ = nullptr;
     TabletBridge* bridge_ = nullptr;
 };

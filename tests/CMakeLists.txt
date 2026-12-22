@@ -169,6 +169,40 @@ if(TARGET spark3d::assembly AND TARGET spark3d::automation AND TARGET spark3d::m
     gtest_discover_tests(spark3d_v060_tests)
 endif()
 
+if(TARGET spark3d::scene)
+    add_executable(spark3d_model_scene_tests
+        model_scene_tests.cpp
+    )
+    target_link_libraries(spark3d_model_scene_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::document
+            spark3d::scene
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_model_scene_tests)
+endif()
+
+# Needs VTK's Qt Quick module, which not every VTK build has.
+if(TARGET spark3d::ui_tablet AND TARGET VTK::GUISupportQtQuick)
+    find_package(Qt6 COMPONENTS Test REQUIRED)
+    add_executable(spark3d_tablet_viewport_tests
+        tablet_viewport_tests.cpp
+    )
+    target_link_libraries(spark3d_tablet_viewport_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::ui_tablet
+            spark3d::document
+            Qt6::Test
+            GTest::gtest
+    )
+    # These tests send input to a window, so another test's window must not cover it.
+    gtest_discover_tests(spark3d_tablet_viewport_tests PROPERTIES RESOURCE_LOCK display)
+endif()
+
 if(TARGET spark3d::ui_registry AND TARGET spark3d::viewport)
     add_executable(spark3d_ui_registry_tests
         ui_registry_tests.cpp
