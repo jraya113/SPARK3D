@@ -73,7 +73,10 @@ TEST(RocketFlight, StraightUpMatchesTheQuickEstimate) {
     EXPECT_NEAR(flight.apogeeTime, quick.timeToApogee, 0.05);
     EXPECT_NEAR(flight.maxSpeed, quick.maxSpeed, 0.005 * quick.maxSpeed);
     EXPECT_NEAR(flight.railExitSpeed, quick.railExitSpeed, 0.1);
-    EXPECT_LT(flight.LandingDistance(), 1.0);
+    // It may glide a little as it turns over at the top, but goes up straight.
+    const auto top = flight::SampleAt(flight.record, flight.apogeeTime);
+    EXPECT_LT(std::hypot(top.position.x, top.position.y), 1.0);
+    EXPECT_LT(flight.LandingDistance(), 0.05 * flight.apogee);
 }
 
 TEST(RocketFlight, ParachuteSetsTheLandingSpeedAndTheWindTheDrift) {
@@ -123,6 +126,28 @@ TEST(RocketFlight, UnstableRocketTumbles) {
     EXPECT_GT(tumbling.maxAngleOfAttack, 60.0);
     EXPECT_LT(stable.maxAngleOfAttack, 15.0);
     EXPECT_LT(tumbling.apogee, 0.6 * stable.apogee);
+}
+
+TEST(RocketFlight, FastRocketDoesNotSwingUp) {
+    auto design = SmallRocket(0.025);
+    design.masses[0].mass = 0.03;
+    Motor strong = TestMotor();
+    strong.propellantMass = 0.025;
+    strong.totalMass = 0.045;
+    for (auto& point : strong.curve) {
+        point.thrust *= 6.0;
+    }
+    RocketLaunch launch;
+    launch.windSpeed = 3.0;
+    const auto flight = FlyRocket(design, strong, launch);
+    ASSERT_TRUE(flight) << flight.error;
+    EXPECT_GT(flight.value.maxMach, 1.0);
+    // The wind tilts it as it leaves the rail, and never again as much.
+    for (const auto& sample : flight.value.record) {
+        if (sample.time > 1.0 && sample.time < flight.value.burnoutTime + 1.0) {
+            EXPECT_LT(std::hypot(sample.turnRate.y, sample.turnRate.z), 0.2) << sample.time;
+        }
+    }
 }
 
 TEST(RocketFlight, EjectionFollowsTheDelayOfTheMotor) {

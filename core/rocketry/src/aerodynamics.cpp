@@ -404,6 +404,24 @@ NormalForce RocketAerodynamics::Normal(double mach, double tilt) const {
     return result;
 }
 
+double RocketAerodynamics::TurnDamping(double mach, double around) const {
+    double damping = 0.0;
+    for (const Section& s : sections_) {
+        const double arm = s.center - around;
+        damping += s.slope * arm * arm;
+    }
+    for (const Fins& f : fins_) {
+        if (f.count < 3) {
+            continue;
+        }
+        const double body = 1.0 + f.bodyRadius / (f.span + f.bodyRadius);
+        const double all = FinSlope(f, mach, 0.0) / referenceArea_ * f.count / 2.0 * f.interference * body;
+        const double arm = FinCenter(f, mach) - around;
+        damping += all * arm * arm;
+    }
+    return std::max(damping, 0.0);
+}
+
 DragCoefficients RocketAerodynamics::Drag(double speed, const Air& air) const {
     const double v = std::max(std::abs(speed), 0.01);
     const double mach = v / air.soundSpeed;

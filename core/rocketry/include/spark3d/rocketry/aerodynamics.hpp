@@ -47,6 +47,12 @@ public:
     /// are left out, because they do nothing when the wind comes from the side they are flat to.
     [[nodiscard]] NormalForce Normal(double mach, double tilt = 0.0) const;
 
+    /// How strongly the air resists turning about a point `around` from the nose tip, in square
+    /// meters. A rocket that turns at `rate` (radians per second) in air that passes at `speed`
+    /// feels the moment -q * ReferenceArea() * TurnDamping() * rate / speed. Leaves out the same
+    /// fins as `Normal`.
+    [[nodiscard]] double TurnDamping(double mach, double around) const;
+
 private:
     struct Point {
         double mach;

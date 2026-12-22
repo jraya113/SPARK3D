@@ -17,7 +17,8 @@ using flight::Quaternion;
 using kernel::Vec3;
 
 constexpr double kDegrees = std::numbers::pi / 180.0;
-constexpr double kStep = 0.002;
+constexpr double kLongestStep = 0.002;
+constexpr double kShortestStep = 0.0002;
 constexpr double kSampleTime = 0.02;
 /// The turning of a rocket under its parachute dies out within about this many seconds.
 constexpr double kSwingTime = 0.5;
@@ -42,6 +43,20 @@ struct Load {
     double mass = 0.0;
     double centerOfGravity = 0.0; // From the nose tip
 };
+
+/// A fast rocket swings quickly, and needs short steps to be followed. Always a fraction of
+/// `kSampleTime`.
+double StepFor(const RocketDesign& design, const Motor& motor, const RocketLaunch& launch,
+               const RocketAerodynamics& aerodynamics, double centerOfGravity, double pitchInertia) {
+    const double speed = EstimateVerticalFlight(design, motor, launch.site).maxSpeed;
+    const Air air = StandardAir(launch.site.siteHeight, launch.site.temperature, launch.site.pressure);
+    const NormalForce normal = aerodynamics.Normal(speed / air.soundSpeed);
+    const double stiffness = 0.5 * air.density * speed * speed * aerodynamics.ReferenceArea() * normal.slope
+                             * std::abs(normal.centerOfPressure - centerOfGravity);
+    const double swing = std::sqrt(std::abs(stiffness) / pitchInertia); // Radians per second
+    const double step = std::clamp(0.12 / std::max(swing, 1.0), kShortestStep, kLongestStep);
+    return kSampleTime / std::ceil(kSampleTime / step - 1e-9);
+}
 
 struct RailExit {
     double time = 0.0;
@@ -78,6 +93,15 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const Motor& 
     RocketFlight flight;
     flight.burnoutTime = motor.BurnTime();
 
+    // Point masses have no inertia of their own, so half of the propellant's goes here.
+    const auto motorAlone = CylinderMass(0.5 * (motor.totalMass + motor.Mass(flight.burnoutTime)), 0.0, motor.length,
+                                         0.5 * motor.diameter);
+    const double pitchInertia = empty.pitchInertia + motorAlone.pitchInertia;
+    const double rollInertia = empty.rollInertia + motorAlone.rollInertia;
+    // At burnout it is fast and its center of gravity lies the farthest forward.
+    const double stepTime = StepFor(design, motor, launch, aerodynamics, loadAt(flight.burnoutTime).centerOfGravity,
+                                 pitchInertia);
+
     // On the rail, the rocket can only slide.
     const double lean = std::cos(launch.railTilt * kDegrees);
     RailExit rail;
@@ -88,19 +112,22 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const Motor& 
         if (time > flight.burnoutTime && speed <= 0.0) {
             return Out::Success(std::move(flight)); // Too weak
         }
-        if (step % std::lround(kSampleTime / kStep) == 0) {
+        if (step % std::lround(kSampleTime / stepTime) == 0) {
             rail.travel.emplace_back(time, distance);
             rail.speeds.push_back(speed);
         }
-        const double middle = time + 0.5 * kStep;
+        const double middle = time + 0.5 * stepTime;
         const double drag = 0.5 * airAt(distance * lean).density * speed * speed * area
                             * aerodynamics.Drag(speed, airAt(distance * lean)).Total();
         const double pull = (motor.Thrust(middle) - drag) / loadAt(middle).mass
                             - Gravity(launch.site.siteHeight) * lean;
-        const double next = std::max(0.0, speed + pull * kStep); // The pad holds it up.
-        distance += 0.5 * (speed + next) * kStep;
-        speed = next;
-        time += kStep;
+        const double next = std::max(0.0, speed + pull * stepTime); // The pad holds it up.
+        const double way = 0.5 * (speed + next) * stepTime;
+        // The last step ends where the rail does.
+        const double share = distance + way > launch.site.railLength ? (launch.site.railLength - distance) / way : 1.0;
+        distance = share < 1.0 ? launch.site.railLength : distance + way;
+        speed += share * (next - speed);
+        time += share * stepTime;
     }
     flight.liftsOff = true;
     rail.time = time;
@@ -115,14 +142,9 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const Motor& 
     vehicle.massKg = empty.mass;
     vehicle.centerOfGravity = {-empty.centerOfGravity, 0.0, 0.0};
     vehicle.aerodynamicCenter = vehicle.centerOfGravity;
-    // Point masses have no inertia of their own, so half of the propellant's goes here.
-    const auto motorAlone = CylinderMass(0.5 * (motor.totalMass + motor.Mass(flight.burnoutTime)), 0.0, motor.length,
-                                         0.5 * motor.diameter);
-    const double pitchInertia = empty.pitchInertia + motorAlone.pitchInertia;
-    const double rollInertia = empty.rollInertia + motorAlone.rollInertia;
     vehicle.inertia = {rollInertia, pitchInertia, pitchInertia, 0.0};
     vehicle.pointMasses = {{motor.Mass(rail.time), {-motorCenter, 0.0, 0.0}}};
-    auto engine = flight::FlightEngine::Load(vehicle, kStep);
+    auto engine = flight::FlightEngine::Load(vehicle, stepTime);
     if (!engine) {
         return Out::Failure(engine.error);
     }
@@ -152,7 +174,12 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const Motor& 
         }
         const Vec3 relative{now.velocity.x - wind.x, now.velocity.y - wind.y, now.velocity.z - wind.z};
         const Quaternion back{now.attitude.w, -now.attitude.x, -now.attitude.y, -now.attitude.z};
-        const Vec3 v = flight::Rotate(back, relative);
+        Vec3 v = flight::Rotate(back, relative);
+        // The force acts for the whole step that follows, so it is the one of a moment later. A
+        // force that lags behind the turning would make a fast rocket swing more and more.
+        const Vec3 turning = now.turnRate;
+        v.y -= stepTime * (turning.z * v.x - turning.x * v.z);
+        v.z -= stepTime * (turning.x * v.y - turning.y * v.x);
         const double airspeed = Length(v);
         const Air air = airAt(now.heightAboveGround - standing);
         const double mach = airspeed / air.soundSpeed;
@@ -183,7 +210,7 @@ kernel::Result<RocketFlight> FlyRocket(const RocketDesign& design, const Motor& 
         }
 
         engineNow.SetPointMass(0, {motor.Mass(at), {-motorCenter, 0.0, 0.0}});
-        const double middle = at + 0.5 * kStep;
+        const double middle = at + 0.5 * stepTime;
         Vec3 force{motor.Thrust(middle), 0.0, 0.0};
         Vec3 moment{};
         double acts = load.centerOfGravity;
