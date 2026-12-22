@@ -125,6 +125,18 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Spring: return QStringLiteral("spring");
     case FeatureType::Bearing: return QStringLiteral("bearing");
     case FeatureType::BoltedJoint: return QStringLiteral("bolted-joint");
+    case FeatureType::Frame: return QStringLiteral("frame");
+    case FeatureType::TrimMember: return QStringLiteral("trim-member");
+    case FeatureType::EndCap: return QStringLiteral("end-cap");
+    case FeatureType::Gusset: return QStringLiteral("gusset");
+    case FeatureType::Pipe: return QStringLiteral("pipe");
+    case FeatureType::Harness: return QStringLiteral("harness");
+    case FeatureType::Constraint: {
+        const auto kind = feature.parameters.find(document::param::kKind);
+        const int value = kind == feature.parameters.end() ? 0 : static_cast<int>(kind->second);
+        return assembly::IsJoint(static_cast<document::ConstraintKind>(value)) ? QStringLiteral("joint")
+                                                                               : QStringLiteral("constrain");
+    }
     case FeatureType::RocketNose: return QStringLiteral("nose-cone");
     case FeatureType::RocketTube: return QStringLiteral("body-tube");
     case FeatureType::RocketTransition: return QStringLiteral("rocket-transition");
@@ -136,6 +148,18 @@ QString IconOf(const document::FeatureNode& feature) {
         return feature.component && !feature.component->children.empty() ? QStringLiteral("assembly") : QStringLiteral("part");
     }
     return QStringLiteral("part");
+}
+
+/// How a component can still move.
+QString FreedomText(const document::FeatureNode& component, const document::AssemblyState& state) {
+    const auto grounded = component.parameters.find(document::param::kGrounded);
+    if (grounded != component.parameters.end() && grounded->second != 0.0) {
+        return DesktopWorkspace::tr("Grounded");
+    }
+    const auto freedom = state.freedom.find(component.id);
+    const int ways = freedom == state.freedom.end() ? 0 : freedom->second;
+    return ways == 0 ? DesktopWorkspace::tr("Held in place")
+                     : DesktopWorkspace::tr("Can still move in %1 of 6 ways").arg(ways);
 }
 
 } // namespace
@@ -228,6 +252,9 @@ void DesktopWorkspace::FilterBrowser(const QString& text) {
 void DesktopWorkspace::RefreshFromDocument() {
     UpdateDocumentTitle();
     RefreshDrawing();
+    if (exploded_.on) {
+        ShowExploded();
+    }
     rocketPanel_->Refresh();
     if (selection_.kind != viewport::SelectionKind::None && !session_.GetBodyShape(selection_.bodyId)) {
         OnSelectionChanged({}); // The selected body is gone.
@@ -264,7 +291,21 @@ void DesktopWorkspace::RefreshFromDocument() {
     auto* bodiesRoot = add(root, tr("Solid Bodies (%1)").arg(bodies.size()), QStringLiteral("solid-bodies"));
     bodiesRoot->setData(0, kRoleGroup, QStringLiteral("bodies"));
     for (const auto& body : bodies) {
-        auto* item = add(bodiesRoot, QString::fromStdString(body.id), QStringLiteral("part"));
+        QString label = QString::fromStdString(body.id);
+        const auto owner = std::find_if(features.begin(), features.end(), [&](const auto& f) {
+            return f.type >= FeatureType::GearPair && !f.outputBodyId.empty() &&
+                   (body.id == f.outputBodyId || body.id.rfind(f.outputBodyId + ".", 0) == 0);
+        });
+        if (owner != features.end() && body.name != owner->name) { // A standard part has a name of its own.
+            label = tr("%1 (%2)").arg(label, QString::fromStdString(body.name));
+        }
+        if (const auto placed = document::ComponentOfBody(features, body.id); placed.pattern) {
+            label = tr("%1, copy %2 in %3")
+                       .arg(QString::fromStdString(placed.component->name),
+                            QString::fromStdString(body.id.substr(body.id.find_last_not_of("0123456789") + 1)),
+                            QString::fromStdString(placed.pattern->name));
+        }
+        auto* item = add(bodiesRoot, label, QStringLiteral("part"));
         item->setData(0, kRoleBodyId, QString::fromStdString(body.id));
         item->setToolTip(0, tr("%1 faces, %2 edges").arg(body.faceCount).arg(body.edgeCount));
     }
@@ -311,12 +352,14 @@ void DesktopWorkspace::RefreshFromDocument() {
             }
         }
     }
+    const auto motion = isAssembly ? session_.GetAssemblyState() : document::AssemblyState{};
     const auto addFeature = [&](QTreeWidgetItem* parent, const document::FeatureNode& f) {
         auto* item = add(parent, QString::fromStdString(f.name.empty() ? f.id : f.name), IconOf(f));
         item->setData(0, kRoleFeatureId, QString::fromStdString(f.id));
         dragging(item, true)->setFlags(item->flags() | Qt::ItemIsEditable);
         item->setToolTip(0, f.type == FeatureType::Component
-                                ? tr("%1\nDouble-click to change its place").arg(QString::fromStdString(f.componentFile))
+                                ? tr("%1\n%2\nDouble-click to change its place")
+                                      .arg(QString::fromStdString(f.componentFile), FreedomText(f, motion))
                                 : tr("Double-click to edit, drag to move in the history"));
         if (!f.error.empty()) {
             item->setIcon(0, WithWarning(item->icon(0)));
@@ -395,6 +438,10 @@ void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
     if (const auto f = session_.GetFeature(feature.toStdString())) {
         const bool isSketch = f->type == FeatureType::Sketch;
         menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
+        if (f->type == FeatureType::Component) {
+            menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
+            menu.addAction(tr("Replace Part..."), this, run([this]() { OnReplaceComponent(); }));
+        }
         menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
         menu.addSeparator();
         auto* suppress = menu.addAction(tr("Suppress Feature"), this,

@@ -247,7 +247,7 @@ TEST_F(DesktopRocketListTest, EveryReadyMotorAndPartCanBeUsed) {
         return file.readAll().toStdString();
     };
     const auto motors = rocketry::ReadRaspMotors(read(SPARK3D_ROCKET_DATA "/motors.eng"));
-    EXPECT_EQ(motors.motors.size(), 426U);
+    EXPECT_EQ(motors.motors.size(), 424U);
     EXPECT_TRUE(motors.problems.empty()) << motors.problems.front();
     for (const auto& m : motors.motors) {
         EXPECT_GT(m.TotalImpulse(), 0.1) << m.name;

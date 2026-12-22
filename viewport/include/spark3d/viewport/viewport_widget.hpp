@@ -44,6 +44,19 @@ public:
     /// Draws what a command would do. See ModelScene::ShowPreview.
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
+    /// See ModelScene::SetOpenSketch.
+    void SetOpenSketch(const std::string& id);
+
+    /// See ModelScene::SetBodyShifts.
+    void SetBodyShifts(const std::vector<BodyShift>& shifts);
+    void SetExplodedView(const std::vector<BodyShift>& shifts);
+    [[nodiscard]] bool ShowsExplodedView() const noexcept;
+
+    /// A finger starts to drag at a point of the widget. When one of these bodies is there, it follows
+    /// the finger, with the signals of a drag by the mouse. If not, the view turns.
+    void GrabBody(double x, double y, const std::vector<std::string>& bodyIds);
+    void DragOrOrbit(double x, double y, double azimuthDegrees, double elevationDegrees);
+    void DropBody();
 
     /// See ModelScene::SetSection.
     void SetSection(const std::optional<kernel::Plane3>& plane);
@@ -146,7 +159,14 @@ signals:
     /// For views that show the same model. The preview is only valid during the call.
     void PreviewShown(const spark3d::document::FeaturePreview& preview);
     void PreviewCleared();
+    void BodiesShifted(const std::vector<spark3d::viewport::BodyShift>& shifts);
+    void ExplodedViewShown(const std::vector<spark3d::viewport::BodyShift>& shifts);
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);
+    /// The left button drags a body, in MouseStyle::Cad: first where it was grabbed, then where the
+    /// pointer is, as far from the eye as that point.
+    void BodyDragStarted(const std::string& bodyId, const spark3d::kernel::Vec3& grabbed);
+    void BodyDragged(const spark3d::kernel::Vec3& to);
+    void BodyDragFinished();
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -160,6 +180,7 @@ protected:
 private:
     /// Moves the camera with a mouse drag from the last position to `to`.
     void Drag(NavigationTool tool, const QPointF& to);
+    void DragBody(const QPointF& to);
     void PickUnderPointer(const QPointF& at, bool add);
     void EndTurn();
     void ShowCamera(const CameraState& state);

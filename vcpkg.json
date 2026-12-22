@@ -9,15 +9,21 @@
     {
       "name": "opencascade",
       "features": [
-        {
-          "name": "vtk",
-          "platform": "!android"
-        }
+        "vtk"
       ]
     },
     {
       "name": "vtk",
       "platform": "!android",
+      "features": [
+        "opengl",
+        "qt"
+      ]
+    },
+    {
+      "name": "vtk",
+      "platform": "android",
+      "default-features": false,
       "features": [
         "opengl",
         "qt"
@@ -49,11 +55,24 @@
     },
     {
       "name": "gmsh",
-      "platform": "!android"
+      "platform": "!android",
+      "features": [
+        "occ"
+      ]
     },
     {
-      "name": "lib3mf",
+      "name": "jsbsim",
       "platform": "!android"
+    },
+    "lib3mf",
+    {
+      "name": "ngspice",
+      "platform": "windows",
+      "default-features": false
+    },
+    {
+      "name": "libngspice",
+      "platform": "linux"
     },
     {
       "name": "openxlsx",

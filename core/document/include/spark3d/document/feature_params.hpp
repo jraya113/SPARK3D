@@ -120,6 +120,44 @@ inline constexpr char kNutWasher[] = "nutWasher";
 inline constexpr char kGrade[] = "grade"; // A generators::BoltClass
 inline constexpr char kEngagement[] = "engagement"; // Of the thread in the last body. 0 follows the size
 
+// Frames. `kKind` is the generators::ProfileFamily of a Frame, and `kSize` the place in its list.
+inline constexpr char kSize[] = "size";
+inline constexpr char kCorner[] = "corner"; // A generators::FrameCorner
+inline constexpr char kAlignU[] = "alignU"; // -1, 0 or 1
+inline constexpr char kAlignV[] = "alignV";
+inline constexpr char kMargin[] = "margin";
+inline constexpr char kShorten[] = "shorten"; // 1 takes the thickness of an EndCap off the member
+inline constexpr char kLeg[] = "leg";         // Of a Gusset, along each of its faces
+inline constexpr char kLeg2[] = "leg2";
+inline constexpr char kNotch[] = "notch"; // Cut off the inner corner, for the weld
+
+// Pipes and cable harnesses. `kKind` is the PipeKind of a Pipe, and `kSize` the place in its list.
+inline constexpr char kFlanges[] = "flanges"; // 1 puts flanges on the open ends
+inline constexpr char kSlack[] = "slack";
+/// The wires of a harness. `kCount` says how many of them are used. Ends count from 0, in the
+/// order of generators::HarnessEnds.
+inline constexpr int kMostWires = 24;
+inline constexpr const char* kWireFrom[kMostWires] = {
+    "wireFrom1", "wireFrom2", "wireFrom3", "wireFrom4", "wireFrom5", "wireFrom6", "wireFrom7", "wireFrom8",
+    "wireFrom9", "wireFrom10", "wireFrom11", "wireFrom12", "wireFrom13", "wireFrom14", "wireFrom15",
+    "wireFrom16", "wireFrom17", "wireFrom18", "wireFrom19", "wireFrom20", "wireFrom21", "wireFrom22",
+    "wireFrom23", "wireFrom24"};
+inline constexpr const char* kWireTo[kMostWires] = {
+    "wireTo1", "wireTo2", "wireTo3", "wireTo4", "wireTo5", "wireTo6", "wireTo7", "wireTo8", "wireTo9",
+    "wireTo10", "wireTo11", "wireTo12", "wireTo13", "wireTo14", "wireTo15", "wireTo16", "wireTo17",
+    "wireTo18", "wireTo19", "wireTo20", "wireTo21", "wireTo22", "wireTo23", "wireTo24"};
+inline constexpr const char* kWireArea[kMostWires] = {
+    "wireArea1", "wireArea2", "wireArea3", "wireArea4", "wireArea5", "wireArea6", "wireArea7", "wireArea8",
+    "wireArea9", "wireArea10", "wireArea11", "wireArea12", "wireArea13", "wireArea14", "wireArea15",
+    "wireArea16", "wireArea17", "wireArea18", "wireArea19", "wireArea20", "wireArea21", "wireArea22",
+    "wireArea23", "wireArea24"};
+inline constexpr char kDriven[] = "driven";     // 1 holds a joint at its offset and angle
+inline constexpr char kSlideLimited[] = "slideLimited"; // 1 keeps a joint between slideMin and slideMax
+inline constexpr char kSlideMin[] = "slideMin";
+inline constexpr char kSlideMax[] = "slideMax";
+inline constexpr char kTurnLimited[] = "turnLimited"; // The same for its angle, in degrees
+inline constexpr char kTurnMin[] = "turnMin";
+inline constexpr char kTurnMax[] = "turnMax";
 // Rocket parts
 inline constexpr char kShapeParameter[] = "shapeParameter"; // As in rocketry::BodySection
 inline constexpr char kShoulderLength[] = "shoulderLength"; // Of a nose, or in front of a transition

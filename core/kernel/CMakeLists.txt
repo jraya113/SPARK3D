@@ -21,9 +21,11 @@ add_library(spark3d_kernel STATIC
     src/sketch_profile.cpp
     src/solid_features.cpp
     src/helical_features.cpp
+    src/compare.cpp
     src/measure.cpp
-    src/mesh_shape.cpp
     src/outline_solids.cpp
+    src/mesh_shape.cpp
+    src/mass_properties.cpp
 )
 add_library(spark3d::kernel ALIAS spark3d_kernel)
 

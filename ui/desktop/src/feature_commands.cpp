@@ -49,6 +49,12 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"design.spring", {FeatureType::Spring, "Spring"}},
         {"design.bearing", {FeatureType::Bearing, "Bearing"}},
         {"design.bolts", {FeatureType::BoltedJoint, "Bolted Joint"}},
+        {"design.frame", {FeatureType::Frame, "Frame"}},
+        {"design.trim_member", {FeatureType::TrimMember, "Trim Member"}},
+        {"design.end_cap", {FeatureType::EndCap, "End Cap"}},
+        {"design.gusset", {FeatureType::Gusset, "Gusset"}},
+        {"design.pipe", {FeatureType::Pipe, "Pipe"}},
+        {"design.harness", {FeatureType::Harness, "Harness"}},
         {"rocket.nose", {FeatureType::RocketNose, "Nose Cone"}},
         {"rocket.tube", {FeatureType::RocketTube, "Body Tube"}},
         {"rocket.transition", {FeatureType::RocketTransition, "Transition"}},
@@ -73,7 +79,7 @@ bool NeedsSketch(FeatureType type) {
 bool NeedsBody(FeatureType type) {
     const auto effect = document::BodyEffectOf(type);
     return effect == document::BodyEffect::Changes || type == FeatureType::SplitBody ||
-           type == FeatureType::BoltedJoint;
+           type == FeatureType::BoltedJoint || type == FeatureType::EndCap || type == FeatureType::Gusset;
 }
 
 bool NeedsRocket(FeatureType type) {
@@ -99,7 +105,9 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
         Refuse(tr("Start the rocket with a nose cone."));
         return;
     }
-    if (NeedsSketch(type) && !HasSketch()) {
+    const bool followsLines = type == FeatureType::Frame || type == FeatureType::Pipe || type == FeatureType::Harness;
+    const bool noLines = followsLines && session_.ListBodies().empty();
+    if ((NeedsSketch(type) || noLines) && !HasSketch()) {
         Refuse(tr("Draw a sketch first."));
         return;
     }
@@ -119,11 +127,14 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name) {
 
 void DesktopWorkspace::EditFeature(const QString& featureId) {
     ParameterDialog::RunCommand(this, [this, featureId]() {
-        const auto feature = session_.GetFeature(featureId.toStdString());
+        auto feature = session_.GetFeature(featureId.toStdString());
         if (!feature || inSketch_) {
             return;
         }
         LeaveDrawing();
+        if (feature->type == FeatureType::Constraint) {
+            ShowPosition(*feature);
+        }
         if (feature->type == FeatureType::Sketch) {
             EditSketch(feature->id);
             return;

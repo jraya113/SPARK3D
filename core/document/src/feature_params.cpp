@@ -262,6 +262,46 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kOffsetV, param::kFlipped};
         return kNames;
     }
+    case FeatureType::Frame: {
+        static const Names kNames{param::kKind, param::kSize, param::kCorner, param::kTurnDeg, param::kAlignU,
+                                  param::kAlignV, param::kGap};
+        return kNames;
+    }
+    case FeatureType::TrimMember: {
+        static const Names kNames{param::kKind, param::kGap};
+        return kNames;
+    }
+    case FeatureType::EndCap: {
+        static const Names kNames{param::kKind, param::kThickness, param::kMargin, param::kShorten, param::kWidth,
+                                  param::kHeight};
+        return kNames;
+    }
+    case FeatureType::Gusset: {
+        static const Names kNames{param::kLeg, param::kLeg2, param::kThickness, param::kNotch, param::kChamfer,
+                                  param::kOffset, param::kCount};
+        return kNames;
+    }
+    case FeatureType::Pipe: {
+        static const Names kNames{param::kKind, param::kSize, param::kOuterDiameter, param::kThickness,
+                                  param::kRadius, param::kFlanges};
+        return kNames;
+    }
+    case FeatureType::Harness: {
+        static const Names kNames = [] {
+            Names names{param::kCount, param::kThickness, param::kFactor, param::kSlack};
+            for (const auto& wire : {param::kWireFrom, param::kWireTo, param::kWireArea}) {
+                names.insert(names.end(), wire, wire + param::kMostWires);
+            }
+            return names;
+        }();
+        return kNames;
+    }
+    case FeatureType::Constraint: {
+        static const Names kNames{param::kKind, param::kOffset, param::kAngleDeg, param::kFlipped, param::kDriven,
+                                  param::kSlideLimited, param::kSlideMin, param::kSlideMax,
+                                  param::kTurnLimited, param::kTurnMin, param::kTurnMax};
+        return kNames;
+    }
     case FeatureType::RocketNose: {
         static const Names kNames{param::kKind, param::kShapeParameter, param::kDiameter, param::kLength,
                                   param::kThickness, param::kShoulderLength,
@@ -349,11 +389,13 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::PatternSketch:
     case FeatureType::PatternPath:
     case FeatureType::Emboss:
+    case FeatureType::TrimMember:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
     case FeatureType::WorkPoint:
     case FeatureType::Sketch:
+    case FeatureType::Constraint:
     case FeatureType::RocketLoad:
         return BodyEffect::None;
     case FeatureType::Fastener:
@@ -367,6 +409,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Spring:
     case FeatureType::Bearing:
     case FeatureType::BoltedJoint:
+    case FeatureType::EndCap:
+    case FeatureType::Gusset:
     case FeatureType::RocketNose:
     case FeatureType::RocketTube:
     case FeatureType::RocketTransition:
@@ -395,6 +439,9 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::LoftSketch:
     case FeatureType::Coil:
     case FeatureType::Component:
+    case FeatureType::Frame:
+    case FeatureType::Pipe:
+    case FeatureType::Harness:
         return BodyEffect::Creates;
     }
     return BodyEffect::Creates;

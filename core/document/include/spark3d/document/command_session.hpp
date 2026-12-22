@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/assembly_state.hpp"
 #include "spark3d/document/configuration_table.hpp"
 #include "spark3d/document/document_state.hpp"
 #include "spark3d/document/document_types.hpp"
@@ -42,9 +43,27 @@ public:
     /// Reads the files of the components again and takes over the parts that changed. Does nothing, and
     /// is no undo step, when there are none. A feature that fails after it stays, with its error.
     virtual CommandResult ReloadComponents(ComponentLibrary& library) = 0;
+    /// Uses another part in these components, which stay where they are. A constraint on a face that the
+    /// new part does not have stays, with its error.
+    virtual CommandResult ReplaceComponents(const std::vector<std::string>& featureIds,
+                                            const std::shared_ptr<const ComponentPart>& part) = 0;
+    /// Moves components, in one undo step. The constraints still hold afterwards, so a place that
+    /// does not fit to them is only a start.
+    virtual CommandResult SetComponentPlaces(const std::vector<ComponentPlace>& places) = 0;
+    /// Begins to drag a component by a point of the model. Fails when it is grounded.
+    [[nodiscard]] virtual kernel::Result<std::shared_ptr<ComponentDrag>> DragComponent(
+        std::string_view bodyId, const kernel::Vec3& grabbed) const = 0;
+    [[nodiscard]] virtual AssemblyState GetAssemblyState() const = 0;
     /// Takes a feature out of the history. Unless `withDependents` is set, this fails while other
     /// features need it, and `failedFeatureIds` says which.
     virtual CommandResult RemoveFeature(std::string_view featureId, bool withDependents = false) = 0;
+    /// Puts other features in the place of one that makes a body, such as an imported part. The last
+    /// of them must leave a body with the same ID. Later features keep the faces and edges they use,
+    /// as long as the new body has them at the same places.
+    virtual CommandResult ReplaceFeature(
+        std::string_view featureId, const std::vector<FeatureNode>& replacement) = 0;
+    /// The number in the ID of the next new feature: "feat_<number>".
+    [[nodiscard]] virtual int NextFeatureNumber() const = 0;
     /// Suppressing takes the features along that need this one, and unsuppressing brings them back.
     virtual CommandResult SetSuppressed(std::string_view featureId, bool suppressed) = 0;
     /// Puts a feature right before another one, or at the end when `beforeFeatureId` is empty.
@@ -196,6 +215,10 @@ public:
     /// A document of its own with the same content and nothing to undo. It shares the geometry, so
     /// this is quick. Another thread may use the copy.
     [[nodiscard]] virtual std::unique_ptr<ICommandSession> Copy() const = 0;
+
+    /// Takes over the content of `changed`, a copy of this document that was worked on, in one undo
+    /// step with this name.
+    virtual CommandResult Adopt(std::string_view commandName, const ICommandSession& changed) = 0;
 
     /// Replaces the document by an empty one and clears undo.
     virtual void Reset() = 0;

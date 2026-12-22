@@ -77,6 +77,9 @@ def make_motors(repository):
                 raise ValueError("no thrust curve")
             if not 0 < float(head[3]) < float(head[4]):
                 raise ValueError("weights")
+            impulse = sum((b[0] - a[0]) * (a[1] + b[1]) / 2 for a, b in zip([(0, 0), *points], points))
+            if not 300 < impulse / float(head[3]) < 2700:
+                raise ValueError("more or less thrust than its propellant can give")
         except (ValueError, TypeError, AttributeError, IndexError, ET.ParseError) as problem:
             skipped.append(f"{name}: {problem}")
             continue

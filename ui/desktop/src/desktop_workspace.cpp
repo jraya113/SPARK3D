@@ -115,6 +115,7 @@ void DesktopWorkspace::BuildRibbon() {
     BuildManageTab();
     BuildViewTab();
     BuildSimulateTab();
+    BuildElectronicsTab();
     BuildDrawingTab();
     BuildPresentationTab();
     ribbon_->setCurrentIndex(0);
@@ -193,7 +194,7 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_->setParent(viewportHost_);
     viewportLayout_->addWidget(viewport_);
     viewport_->installEventFilter(this);
-    viewport_->setVisible(!inSketch_ && !drawingShown_);
+    viewport_->setVisible(!drawingShown_);
     viewport_->setFocusPolicy(Qt::StrongFocus);
     if (!drawingShown_) {
         viewportHost_->setFocusProxy(viewport_);
@@ -201,6 +202,9 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
     viewport_->SetMouseStyle(viewport::MouseStyle::Cad);
     viewport_->SetReverseZoom(Settings().value(QStringLiteral("reverseZoom"), false).toBool());
     viewport_->SetBackground(CurrentTheme().canvasTop, CurrentTheme().canvasBottom);
+    if (inSketch_) {
+        ShowSketchCanvas(true);
+    }
     PositionOverlays();
 
     connect(viewport_, &viewport::ViewportWidget::SelectionChanged,
@@ -209,6 +213,12 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
             this, &DesktopWorkspace::OnCameraChanged, Qt::UniqueConnection);
     connect(viewport_, &viewport::ViewportWidget::NavigationToolChanged,
             this, &DesktopWorkspace::UpdateNavigationButtons, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragStarted,
+            this, &DesktopWorkspace::StartBodyDrag, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragged,
+            this, &DesktopWorkspace::DragBodyTo, Qt::UniqueConnection);
+    connect(viewport_, &viewport::ViewportWidget::BodyDragFinished,
+            this, &DesktopWorkspace::FinishBodyDrag, Qt::UniqueConnection);
 
     OnSelectionChanged(viewport_->CurrentSelection());
     OnCameraChanged(viewport_->CaptureCameraState());
@@ -232,6 +242,7 @@ void DesktopWorkspace::ReleaseViewport() {
 void DesktopWorkspace::PositionOverlays() {
     constexpr int kMargin = 14;
     const int width = viewportHost_->width();
+    PlaceSketchCanvas();
     const bool cubeAtLeft = viewOptions_.corner == CubeCorner::TopLeft || viewOptions_.corner == CubeCorner::BottomLeft;
     const bool cubeAtTop = viewOptions_.corner == CubeCorner::TopRight || viewOptions_.corner == CubeCorner::TopLeft;
     viewCube_->move(cubeAtLeft ? kMargin : width - viewCube_->width() - kMargin,

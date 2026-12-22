@@ -1,8 +1,11 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/measure.hpp"
+#include "spark3d/kernel/sketch_profile.hpp"
+#include "spark3d/kernel/solid_features.hpp"
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <functional>
 #include <numbers>
 
@@ -124,6 +127,36 @@ TEST(MeasureTest, TwoBodiesAndMissingParts) {
     EXPECT_FALSE(gap.value.angleDegrees);
     EXPECT_FALSE(MeasureSize({nearBox.value, Kind::Face, 99}));
     EXPECT_FALSE(MeasureSeparation({nearBox.value}, {}));
+}
+
+TEST(MeasureTest, SplineOutlinesHaveTheirTrueVolume) {
+    // A circle of 20 mm, 50 mm from the axis, drawn as a spline through many points.
+    ProfileCurve round{SketchCurveKind::Spline, {}};
+    for (int i = 0; i < 40; ++i) {
+        const double angle = 2.0 * kPi * i / 40;
+        round.points.push_back({50.0 + 20.0 * std::cos(angle), 20.0 * std::sin(angle)});
+    }
+    round.points.push_back(round.points.front());
+    const auto bottom = MakeProfileFaces({round}, {});
+    const auto top = MakeProfileFaces({round}, {{0, 0, 80}, {0, 0, 1}, {1, 0, 0}});
+    ASSERT_TRUE(bottom && top);
+    const double area = kPi * 400.0;
+    const double around = 40.0 * kPi;
+
+    const auto check = [](const char* name, const Result<Shape>& body, double volume, double surface) {
+        ASSERT_TRUE(body) << name << ": " << body.error;
+        const auto size = MeasureSize({body.value});
+        ASSERT_TRUE(size) << name << ": " << size.error;
+        EXPECT_NEAR(*size.value.volume / volume, 1.0, 1.0e-4) << name;
+        EXPECT_NEAR(*size.value.area / surface, 1.0, 1.0e-4) << name;
+        EXPECT_NEAR(KernelAdapter::ComputeVolume(body.value).value / volume, 1.0, 1.0e-4) << name;
+        EXPECT_NEAR(KernelAdapter::ComputeSurfaceArea(body.value).value / surface, 1.0, 1.0e-4) << name;
+    };
+    check("extruded", ExtrudeFaces(bottom.value, {0, 0, 80}), area * 80.0, 2.0 * area + around * 80.0);
+    check("lofted", LoftSections({bottom.value, top.value}, true), area * 80.0, 2.0 * area + around * 80.0);
+    // Pappus: the center of the outline travels 2 * pi * 50 mm.
+    check("revolved", RevolveFaces(bottom.value, {{0, 0, 0}, {0, 1, 0}}, 360.0), area * 100.0 * kPi,
+          around * 100.0 * kPi);
 }
 
 } // namespace

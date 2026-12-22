@@ -25,6 +25,7 @@
 #include <QVariantAnimation>
 #include <QWheelEvent>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <utility>
@@ -41,8 +42,11 @@ struct ViewportWidget::Impl {
 
     QPoint pressPos{};
     bool hasPress = false;
+    std::optional<std::pair<std::string, kernel::Vec3>> pressedBody; // While it is dragged
+    bool exploded = false;
 
     MouseStyle mouseStyle = MouseStyle::Orbit;
+    vtkNew<vtkInteractorStyleTrackballCamera> orbitStyle;
     NavigationTool tool = NavigationTool::None;
     NavigationTool dragging = NavigationTool::None;
     QPointF lastPos;
@@ -83,11 +87,13 @@ ViewportWidget::ViewportWidget(QWidget* parent)
     impl_->renderer->SetBackground(0.93, 0.95, 0.98);
     impl_->renderer->SetBackground2(0.68, 0.76, 0.86);
     impl_->renderer->AutomaticLightCreationOn();
+#if defined(Q_OS_IOS) || defined(Q_OS_ANDROID)
+    UseDirectBlending(impl_->renderer);
+#endif
     impl_->renderWindow->AddRenderer(impl_->renderer);
 
-    vtkNew<vtkInteractorStyleTrackballCamera> style;
     if (impl_->renderWindow->GetInteractor()) {
-        impl_->renderWindow->GetInteractor()->SetInteractorStyle(style);
+        impl_->renderWindow->GetInteractor()->SetInteractorStyle(impl_->orbitStyle);
     }
 
     impl_->scene = std::make_unique<ModelScene>(impl_->renderer);
@@ -146,10 +152,58 @@ void ViewportWidget::ShowPreview(const document::FeaturePreview& preview) {
     emit PreviewShown(preview);
 }
 
+void ViewportWidget::SetBodyShifts(const std::vector<BodyShift>& shifts) {
+    impl_->scene->SetBodyShifts(shifts);
+    RefreshView();
+    emit BodiesShifted(shifts);
+}
+
+void ViewportWidget::SetExplodedView(const std::vector<BodyShift>& shifts) {
+    impl_->exploded = !shifts.empty();
+    impl_->scene->SetExplodedView(shifts);
+    RefreshView();
+    emit ExplodedViewShown(shifts);
+}
+
+bool ViewportWidget::ShowsExplodedView() const noexcept {
+    return impl_->exploded;
+}
+
+void ViewportWidget::GrabBody(double x, double y, const std::vector<std::string>& bodyIds) {
+    const QPointF at = ToFramebuffer({x, y});
+    impl_->pressedBody = impl_->scene->BodyPointAt(at.x(), at.y());
+    if (impl_->pressedBody && std::find(bodyIds.begin(), bodyIds.end(), impl_->pressedBody->first) == bodyIds.end()) {
+        impl_->pressedBody.reset();
+    }
+    if (impl_->pressedBody) {
+        emit BodyDragStarted(impl_->pressedBody->first, impl_->pressedBody->second);
+    }
+}
+
+void ViewportWidget::DragOrOrbit(double x, double y, double azimuthDegrees, double elevationDegrees) {
+    if (impl_->pressedBody) {
+        DragBody({x, y});
+    } else {
+        OrbitBy(azimuthDegrees, elevationDegrees);
+    }
+}
+
+void ViewportWidget::DropBody() {
+    if (impl_->pressedBody) {
+        impl_->pressedBody.reset();
+        emit BodyDragFinished();
+    }
+}
+
 void ViewportWidget::ClearPreview() {
     impl_->scene->ClearPreview();
     RefreshView();
     emit PreviewCleared();
+}
+
+void ViewportWidget::SetOpenSketch(const std::string& id) {
+    impl_->scene->SetOpenSketch(id);
+    RefreshView();
 }
 
 void ViewportWidget::SetSection(const std::optional<kernel::Plane3>& plane) {
@@ -468,6 +522,10 @@ void ViewportWidget::SetClicksAdd(bool on, bool anything) {
 void ViewportWidget::SetMouseStyle(MouseStyle style) {
     impl_->mouseStyle = style;
     setMouseTracking(true); // VTK needs it as well.
+    if (auto* interactor = impl_->renderWindow->GetInteractor()) {
+        // VTK gets every mouse event, also those handled here, and would turn the view as well.
+        interactor->SetInteractorStyle(style == MouseStyle::Orbit ? impl_->orbitStyle.Get() : nullptr);
+    }
     if (style != MouseStyle::Cad) {
         SetNavigationTool(NavigationTool::None);
         impl_->hoverTimer->stop();
@@ -663,6 +721,18 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
     }
     if (impl_->dragging != NavigationTool::None) {
         Drag(impl_->dragging, event->position());
+    } else if (impl_->hasPress && event->buttons() == Qt::LeftButton) {
+        if (!impl_->pressedBody && (event->pos() - impl_->pressPos).manhattanLength() >= 5) {
+            impl_->hasPress = false;
+            const QPointF from = ToFramebuffer(impl_->pressPos);
+            impl_->pressedBody = impl_->scene->BodyPointAt(from.x(), from.y());
+            if (impl_->pressedBody) {
+                emit BodyDragStarted(impl_->pressedBody->first, impl_->pressedBody->second);
+            }
+        }
+        DragBody(event->position());
+    } else if (impl_->pressedBody) {
+        DragBody(event->position());
     } else if (event->buttons() == Qt::NoButton && impl_->tool == NavigationTool::None) {
         impl_->hoverPos = event->position();
         if (!impl_->hoverTimer->isActive()) {
@@ -672,7 +742,17 @@ void ViewportWidget::mouseMoveEvent(QMouseEvent* event) {
     event->accept();
 }
 
+void ViewportWidget::DragBody(const QPointF& to) {
+    if (impl_->pressedBody) {
+        const QPointF at = ToFramebuffer(to);
+        emit BodyDragged(impl_->scene->PointAtDepthOf(at.x(), at.y(), impl_->pressedBody->second));
+    }
+}
+
 void ViewportWidget::mouseReleaseEvent(QMouseEvent* event) {
+    if (event->button() == Qt::LeftButton && impl_->pressedBody) {
+        DropBody();
+    }
     const bool isClick = (event->pos() - impl_->pressPos).manhattanLength() < 5;
     if (impl_->mouseStyle == MouseStyle::Cad) {
         if (impl_->dragging == NavigationTool::ZoomWindow) {

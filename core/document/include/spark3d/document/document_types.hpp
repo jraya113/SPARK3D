@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/assembly/constraint_types.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
@@ -75,6 +76,16 @@ enum class FeatureType {
     Spring,
     Bearing,
     BoltedJoint, // Bolts with their holes, nuts and washers
+    Frame,       // Standard sections along the lines of sketches or the edges of a body
+    TrimMember,  // Ends a member of a frame at a face, or fits it around another body
+    EndCap,
+    Gusset,
+    Pipe,    // Pipes with elbows and flanges, or a bent tube, along lines or edges
+    Harness, // A bundle of wires along lines or edges
+    /// Holds a face or edge of one component, `targetFaceId` on targetBodyId, to one of another
+    /// component or body, `toolFaceId` on toolBodyId. Both may name an edge. The document moves the
+    /// components so that all constraints hold together.
+    Constraint,
     // Parts of a model rocket. All but the nose name the body that they join as toolBodyId.
     RocketNose,
     RocketTube,
@@ -87,8 +98,14 @@ enum class FeatureType {
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
 /// new entries and never reorder them.
-enum class StandardPlane { YZ, XZ, XY };
+enum class StandardPlane {
+    YZ,
+    XZ,
+    XY,
+    Free, // Sketches only: FeatureNode::plane says where it lies
+};
 enum class StandardAxis { X, Y, Z };
+using ConstraintKind = assembly::ConstraintKind; // Of a Constraint. The next two are for bodies of one document
 enum class MateKind { Mate, Flush, Angle };
 enum class JointKind { Rigid, Rotational, Slider, Cylindrical };
 enum class ThreadStandard { IsoMetric, AnsiUnified };
@@ -101,6 +118,9 @@ enum class GearsMade { Both, First, Second };
 enum class FinOutline { Trapezoid, Elliptical };
 enum class RocketLoadKind { Parachute, Electronics, Ballast, Other };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
+enum class TrimKind { ToFace, AroundBody };
+enum class CapShape { Section, Rectangle };
+enum class PipeKind { Tube, En, Asme }; // Bent tube, or welded pipe of a standard
 enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other

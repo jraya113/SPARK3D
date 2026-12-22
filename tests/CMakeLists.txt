@@ -1,11 +1,13 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
     component_tests.cpp
+    constraint_solver_tests.cpp
     document_file_tests.cpp
     feature_history_tests.cpp
     modeling_features_tests.cpp
     sketch_solids_tests.cpp
     body_features_tests.cpp
+    compare_tests.cpp
     measure_tests.cpp
     configuration_tests.cpp
     design_rules_tests.cpp
@@ -21,6 +23,7 @@ target_link_libraries(spark3d_core_tests
     PRIVATE
         spark3d_compile_options
         spark3d::kernel
+        spark3d::assembly
         spark3d::document
         GTest::gtest
         GTest::gtest_main
@@ -30,6 +33,12 @@ if(TARGET spark3d::sketch)
     target_compile_definitions(spark3d_core_tests PRIVATE SPARK3D_HAS_SKETCH=1)
     target_link_libraries(spark3d_core_tests PRIVATE spark3d::sketch)
     target_sources(spark3d_core_tests PRIVATE sketch_tests.cpp)
+endif()
+if(TARGET spark3d::recognition)
+    target_link_libraries(spark3d_core_tests PRIVATE spark3d::recognition TKernel TKTopAlgo TKBRep)
+    target_include_directories(spark3d_core_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+    target_link_directories(spark3d_core_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
+    target_sources(spark3d_core_tests PRIVATE recognition_tests.cpp)
 endif()
 
 # Copy runtime DLLs on Windows so ctest runs cleanly out of the box.
@@ -78,7 +87,9 @@ endif()
 gtest_discover_tests(spark3d_core_tests DISCOVERY_TIMEOUT 60)
 
 add_executable(spark3d_generator_tests
+    frame_tests.cpp
     generator_tests.cpp
+    route_tests.cpp
 )
 target_link_libraries(spark3d_generator_tests
     PRIVATE
@@ -90,6 +101,33 @@ target_link_libraries(spark3d_generator_tests
         GTest::gtest_main
 )
 gtest_discover_tests(spark3d_generator_tests)
+
+add_executable(spark3d_aircraft_tests
+    aircraft_tests.cpp
+)
+target_link_libraries(spark3d_aircraft_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::kernel
+        spark3d::aircraft
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_aircraft_tests DISCOVERY_TIMEOUT 60)
+
+if(TARGET spark3d::flight)
+    add_executable(spark3d_flight_tests
+        flight_tests.cpp
+    )
+    target_link_libraries(spark3d_flight_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::flight
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_flight_tests DISCOVERY_TIMEOUT 60)
+endif()
 
 add_executable(spark3d_rocket_part_tests
     rocket_part_tests.cpp
@@ -104,7 +142,7 @@ target_link_libraries(spark3d_rocket_part_tests
         GTest::gtest
         GTest::gtest_main
 )
-gtest_discover_tests(spark3d_rocket_part_tests)
+gtest_discover_tests(spark3d_rocket_part_tests DISCOVERY_TIMEOUT 60)
 
 add_executable(spark3d_process_tests
     process_tests.cpp
@@ -128,7 +166,30 @@ target_link_libraries(spark3d_rocketry_tests
         GTest::gtest
         GTest::gtest_main
 )
-gtest_discover_tests(spark3d_rocketry_tests)
+gtest_discover_tests(spark3d_rocketry_tests DISCOVERY_TIMEOUT 60)
+
+if(TARGET spark3d::electronics)
+    add_executable(spark3d_electronics_tests
+        circuit_tests.cpp
+        electronics_tests.cpp
+    )
+    target_link_libraries(spark3d_electronics_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::electronics
+            GTest::gtest
+            GTest::gtest_main
+    )
+    if(TARGET spark3d::io)
+        target_compile_definitions(spark3d_electronics_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
+    endif()
+    if(TARGET spark3d_circuit_program)
+        add_dependencies(spark3d_electronics_tests spark3d_circuit_program)
+        target_compile_definitions(spark3d_electronics_tests
+            PRIVATE SPARK3D_CIRCUIT_PROGRAM="$<TARGET_FILE:spark3d_circuit_program>")
+    endif()
+    gtest_discover_tests(spark3d_electronics_tests DISCOVERY_TIMEOUT 60)
+endif()
 
 if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
@@ -144,6 +205,23 @@ if(TARGET spark3d::drawing)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_drawing_tests DISCOVERY_TIMEOUT 60)
+endif()
+
+if(TARGET spark3d::render)
+    add_executable(spark3d_render_tests
+        render_tests.cpp
+    )
+    # Some tests look at single steps of the renderer.
+    target_include_directories(spark3d_render_tests PRIVATE ${CMAKE_SOURCE_DIR}/viewport/render/src)
+    target_link_libraries(spark3d_render_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::render
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_render_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::io)
@@ -168,6 +246,7 @@ if(TARGET spark3d::io)
     add_executable(spark3d_io_tests
         io_tests.cpp
     )
+    target_include_directories(spark3d_io_tests PRIVATE ${PROJECT_SOURCE_DIR}/core/io/src)
     target_link_libraries(spark3d_io_tests
         PRIVATE
             spark3d_compile_options
@@ -282,6 +361,7 @@ if(TARGET spark3d::scene)
     add_executable(spark3d_model_scene_tests
         camera_tests.cpp
         model_scene_tests.cpp
+        render_image_tests.cpp
     )
     target_link_libraries(spark3d_model_scene_tests
         PRIVATE
@@ -289,9 +369,13 @@ if(TARGET spark3d::scene)
             spark3d::kernel
             spark3d::document
             spark3d::scene
+            TKernel
+            TKMesh
             GTest::gtest
             GTest::gtest_main
     )
+    target_include_directories(spark3d_model_scene_tests SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
+    target_link_directories(spark3d_model_scene_tests PRIVATE ${OpenCASCADE_LIBRARY_DIR})
     gtest_discover_tests(spark3d_model_scene_tests DISCOVERY_TIMEOUT 60)
 endif()
 
@@ -407,18 +491,22 @@ if(TARGET spark3d::ui_desktop)
     )
     gtest_discover_tests(spark3d_spacemouse_tests DISCOVERY_TIMEOUT 60)
 
-    find_package(Qt6 COMPONENTS Test REQUIRED)
+    find_package(Qt6 COMPONENTS Network Test REQUIRED)
     add_executable(spark3d_desktop_workspace_tests
         desktop_drawing_tests.cpp
         desktop_configuration_tests.cpp
         desktop_rules_tests.cpp
+        $<$<TARGET_EXISTS:spark3d::scripting>:desktop_script_tests.cpp>
+        $<$<AND:$<TARGET_EXISTS:spark3d::scripting>,$<TARGET_EXISTS:spark3d::mcp>>:desktop_assistant_tests.cpp>
         desktop_component_tests.cpp
         desktop_feature_tests.cpp
+        desktop_frame_tests.cpp
         desktop_generator_tests.cpp
         desktop_interface_tests.cpp
         desktop_rocket_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
+        desktop_electronics_tests.cpp
         desktop_workspace_tests.cpp
     )
     target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
@@ -429,13 +517,20 @@ if(TARGET spark3d::ui_desktop)
             spark3d::rocketry
             spark3d::ui_desktop
             spark3d::document
+            $<TARGET_NAME_IF_EXISTS:spark3d::mcp>
             GTest::gtest
+            Qt6::Network
             Qt6::Test
     )
     # For the canvases of sketches and drawings, which the desktop library keeps to itself.
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)
+    endif()
+    if(TARGET spark3d_circuit_program)
+        add_dependencies(spark3d_desktop_workspace_tests spark3d_circuit_program)
+        target_compile_definitions(spark3d_desktop_workspace_tests
+            PRIVATE SPARK3D_CIRCUIT_PROGRAM="$<TARGET_FILE:spark3d_circuit_program>")
     endif()
     gtest_discover_tests(spark3d_desktop_workspace_tests DISCOVERY_TIMEOUT 60)
 endif()
@@ -464,6 +559,50 @@ if(Python3_Interpreter_FOUND)
     )
 endif()
 
+if(TARGET spark3d::meshing)
+    add_executable(spark3d_meshing_tests
+        meshing_tests.cpp
+    )
+    target_link_libraries(spark3d_meshing_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::kernel
+            spark3d::meshing
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_meshing_tests DISCOVERY_TIMEOUT 60)
+endif()
+
+add_executable(spark3d_study_tests
+    study_tests.cpp
+)
+target_link_libraries(spark3d_study_tests
+    PRIVATE
+        spark3d_compile_options
+        spark3d::simulation
+        GTest::gtest
+        GTest::gtest_main
+)
+gtest_discover_tests(spark3d_study_tests DISCOVERY_TIMEOUT 60)
+
+if(TARGET spark3d::simulation_run)
+    add_executable(spark3d_simulation_tests
+        simulation_tests.cpp
+    )
+    target_link_libraries(spark3d_simulation_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::simulation_run
+            GTest::gtest
+            GTest::gtest_main
+    )
+    # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
+    gtest_discover_tests(spark3d_simulation_tests DISCOVERY_TIMEOUT 60
+        PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
+    )
+endif()
+
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postproc)
     add_executable(spark3d_cae_tests
         cae_tests.cpp
@@ -482,6 +621,25 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers AND TARGET spark3d::postp
     gtest_discover_tests(spark3d_cae_tests DISCOVERY_TIMEOUT 60
         PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains"
     )
+endif()
+
+if(TARGET spark3d::scripting)
+    add_executable(spark3d_scripting_tests
+        model_api_tests.cpp
+        scripting_tests.cpp
+    )
+    target_link_libraries(spark3d_scripting_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::automation
+            spark3d::document
+            spark3d::scripting
+            spark3d::sketch
+            nlohmann_json::nlohmann_json
+            Qt6::Core
+            GTest::gtest
+    )
+    gtest_discover_tests(spark3d_scripting_tests DISCOVERY_TIMEOUT 60)
 endif()
 
 if(TARGET spark3d::mcp AND TARGET spark3d::voice)

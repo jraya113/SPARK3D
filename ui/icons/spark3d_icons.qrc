@@ -15,6 +15,13 @@
         <file>svg/bill-of-materials.svg</file>
         <file>svg/body-tube.svg</file>
         <file>svg/bolted-joint.svg</file>
+        <file>svg/frame.svg</file>
+        <file>svg/trim-member.svg</file>
+        <file>svg/end-cap.svg</file>
+        <file>svg/gusset.svg</file>
+        <file>svg/cut-list.svg</file>
+        <file>svg/pipe.svg</file>
+        <file>svg/harness.svg</file>
         <file>svg/boundary-patch.svg</file>
         <file>svg/box.svg</file>
         <file>svg/break-view.svg</file>
@@ -22,6 +29,7 @@
         <file>svg/cancel.svg</file>
         <file>svg/chamfer.svg</file>
         <file>svg/circle.svg</file>
+        <file>svg/circuit-board.svg</file>
         <file>svg/clear-selection.svg</file>
         <file>svg/close.svg</file>
         <file>svg/coil.svg</file>
@@ -41,6 +49,8 @@
         <file>svg/delete.svg</file>
         <file>svg/desktop-tablet.svg</file>
         <file>svg/detail-view.svg</file>
+        <file>svg/device-contents.svg</file>
+        <file>svg/simulate-circuit.svg</file>
         <file>svg/dimension.svg</file>
         <file>svg/done.svg</file>
         <file>svg/draft.svg</file>
@@ -71,6 +81,7 @@
         <file>svg/feature.svg</file>
         <file>svg/fillet.svg</file>
         <file>svg/finish-sketch.svg</file>
+        <file>svg/find-features.svg</file>
         <file>svg/fit.svg</file>
         <file>svg/flat-pattern.svg</file>
         <file>svg/flip-direction.svg</file>
@@ -172,6 +183,8 @@
         <file>svg/save-as.svg</file>
         <file>svg/save.svg</file>
         <file>svg/scale.svg</file>
+        <file>svg/assistant.svg</file>
+        <file>svg/script.svg</file>
         <file>svg/search.svg</file>
         <file>svg/section-view.svg</file>
         <file>svg/select-body.svg</file>
@@ -202,6 +215,7 @@
         <file>svg/sketch-text.svg</file>
         <file>svg/sketch.svg</file>
         <file>svg/slot.svg</file>
+        <file>svg/small/find-features.svg</file>
         <file>svg/small/about.svg</file>
         <file>svg/small/assembly.svg</file>
         <file>svg/small/base-views.svg</file>
@@ -226,6 +240,8 @@
         <file>svg/small/part.svg</file>
         <file>svg/small/pattern-rect.svg</file>
         <file>svg/small/project-edge.svg</file>
+        <file>svg/small/assistant.svg</file>
+        <file>svg/small/script.svg</file>
         <file>svg/small/section-view.svg</file>
         <file>svg/small/sheet-flange.svg</file>
         <file>svg/small/shell.svg</file>
@@ -261,6 +277,9 @@
         <file>svg/undo.svg</file>
         <file>svg/union.svg</file>
         <file>svg/validate.svg</file>
+        <file>svg/replace-component.svg</file>
+        <file>svg/open-part.svg</file>
+        <file>svg/return-to-assembly.svg</file>
         <file>svg/update-parts.svg</file>
         <file>svg/vertical.svg</file>
         <file>svg/view-representation.svg</file>

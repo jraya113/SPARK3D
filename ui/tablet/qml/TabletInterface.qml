@@ -9,7 +9,7 @@ Item {
     property string sidePanel: "" // "items", "history" or "appearance"
     readonly property bool sketching: tabletBridge.sketch.open
     readonly property bool drawing: tabletBridge.sheet.open
-    readonly property bool onPage: sketching || drawing // Instead of the 3D view
+    readonly property bool onPage: sketching || drawing // Over the 3D view or instead of it
     readonly property bool rightSide: !onPage && !tabletBridge.panelOpen // The panel of a command goes there
     readonly property bool selecting: tabletBridge.selectionKind !== "none"
 
@@ -153,9 +153,9 @@ Item {
     }
 
     OrientationCube {
-        visible: root.rightSide
+        visible: root.sketching ? !tabletBridge.pageCovered : root.rightSide
         anchors.right: parent.right
-        anchors.rightMargin: root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
+        anchors.rightMargin: root.sketching ? 136 + 2 * Theme.gap : root.sidePanel.length > 0 ? 260 + 2 * Theme.gap : Theme.gap
         anchors.top: panelBar.bottom
         anchors.topMargin: 6
     }

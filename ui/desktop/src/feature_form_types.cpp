@@ -43,6 +43,13 @@ bool FeatureForm::Build() {
     case Type::Spring: Spring(); return true;
     case Type::Bearing: Bearing(); return true;
     case Type::BoltedJoint: BoltedJoint(); return true;
+    case Type::Frame: Frame(); return true;
+    case Type::TrimMember: TrimMember(); return true;
+    case Type::EndCap: EndCap(); return true;
+    case Type::Gusset: Gusset(); return true;
+    case Type::Pipe: Pipe(); return true;
+    case Type::Harness: Harness(); return true;
+    case Type::Constraint: Hold(); return true;
     case Type::RocketNose: RocketNose(); return true;
     case Type::RocketTube: RocketTube(); return true;
     case Type::RocketTransition: RocketTransition(); return true;

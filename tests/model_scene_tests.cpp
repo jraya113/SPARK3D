@@ -6,6 +6,8 @@
 
 #include <gtest/gtest.h>
 
+#include <BRepMesh_DiscretAlgoFactory.hxx>
+
 #include <vtkActor.h>
 #include <vtkGenericOpenGLRenderWindow.h>
 #include <vtkMapper.h>
@@ -16,7 +18,9 @@
 #include <vtkSmartPointer.h>
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace spark3d;
@@ -77,6 +81,18 @@ TEST_F(ModelSceneTest, ShowsDocumentBodiesAndFramesThem) {
     EXPECT_NEAR(bounds[3] - bounds[2], 60.0, 1.0e-6);
     EXPECT_NEAR(bounds[5] - bounds[4], 40.0, 1.0e-6);
     EXPECT_NEAR(scene_.Camera().focalPoint[0], 50.0, 1.0e-6);
+}
+
+TEST_F(ModelSceneTest, ShowsBodiesWhenNoMesherRegisteredItself) {
+    // A static build, such as the iPad app, starts like this.
+    BRepMesh_DiscretAlgoFactory::UnregisterFactory("FastDiscret");
+    ASSERT_TRUE(BRepMesh_DiscretAlgoFactory::DefaultFactory().IsNull());
+
+    ModelScene scene(renderer_);
+    scene.Sync(CaptureBodies(session_));
+    vtkActor* actor = scene.BodyActor("body_1");
+    ASSERT_NE(actor, nullptr);
+    EXPECT_NEAR(actor->GetBounds()[1] - actor->GetBounds()[0], 100.0, 1.0e-6);
 }
 
 TEST_F(ModelSceneTest, EditRebuildsOnlyTheChangedBody) {
@@ -331,6 +347,19 @@ TEST_F(ModelSceneTest, CapturesOnlySketchesThatNoSolidUses) {
     const auto extruded = session_.AddFeature(solid);
     ASSERT_TRUE(extruded.ok) << extruded.error;
     EXPECT_TRUE(viewport::CaptureSketches(session_).empty());
+
+    // A frame names its sketches in a list.
+    sketch.parameters["offset"] = 50.0;
+    const auto second = session_.AddFeature(sketch);
+    ASSERT_TRUE(second.ok) << second.error;
+    ASSERT_EQ(viewport::CaptureSketches(session_).size(), 1u);
+    document::FeatureNode tube;
+    tube.type = document::FeatureType::Pipe;
+    tube.referenceFeatureIds = {viewport::CaptureSketches(session_).front().id};
+    tube.parameters = {{"outerDiameter", 1.0}, {"thickness", 0.2}, {"radius", 1.5}};
+    const auto bent = session_.AddFeature(tube);
+    ASSERT_TRUE(bent.ok) << bent.error;
+    EXPECT_TRUE(viewport::CaptureSketches(session_).empty());
 }
 
 TEST_F(ModelSceneTest, FollowsEverySelectedItemThroughAnEdit) {
@@ -463,4 +492,76 @@ TEST(CameraMathTest, LooksStraightAtAPlane) {
     EXPECT_NEAR(viewport::ModelPerPixel(camera, 400.0, plane.origin), 0.2, 1.0e-9);
 }
 
+TEST_F(ModelSceneTest, BodiesAreDrawnAwayFromTheirPlaceUntilTheNextSync) {
+    AddBox("body_2", 200.0, 50.0);
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top);
+    std::optional<std::pair<std::string, kernel::Vec3>> under;
+    double x = 0.0;
+    for (x = 100.0; x < 700.0 && !under; x += 20.0) {
+        under = scene_.BodyPointAt(x, 300.0);
+    }
+    ASSERT_TRUE(under);
+    x -= 20.0;
+    const auto same = scene_.PointAtDepthOf(x, 300.0, under->second);
+    EXPECT_NEAR(same.x, under->second.x, 1.0e-3);
+    EXPECT_NEAR(same.y, under->second.y, 1.0e-3);
+    EXPECT_NEAR(under->second.z, 40.0, 1.0e-3); // The top of the first box
+
+    scene_.SetBodyShifts({{"body_2", {{0.0, 0.0, 500.0}, {0.0, 0.0, 1.0}, {0.0, 1.0, 0.0}}}});
+    const double* bounds = scene_.BodyActor("body_2")->GetBounds();
+    EXPECT_NEAR(bounds[4], 500.0, 1.0e-6);
+    EXPECT_NEAR(bounds[2], 200.0, 1.0e-6); // Turned a quarter: X went to Y
+    EXPECT_NEAR(scene_.BodyActor("body_1")->GetBounds()[4], 0.0, 1.0e-6);
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_NEAR(scene_.BodyActor("body_2")->GetBounds()[4], 0.0, 1.0e-6);
+}
+
+TEST_F(ModelSceneTest, AnExplodedViewStaysThroughSyncAndCanBePicked) {
+    AddBox("body_2", 200.0, 50.0);
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top);
+    const kernel::Plane3 up{{0.0, 0.0, 300.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    scene_.SetExplodedView({{"body_1", up}});
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Top); // From above the moved body
+    EXPECT_NEAR(scene_.BodyActor("body_1")->GetBounds()[4], 300.0, 1.0e-6);
+    std::optional<std::pair<std::string, kernel::Vec3>> under;
+    double x = 100.0;
+    for (; x < 700.0 && (!under || under->first != "body_1"); x += 10.0) {
+        under = scene_.BodyPointAt(x, 300.0);
+    }
+    ASSERT_TRUE(under && under->first == "body_1");
+    EXPECT_NEAR(under->second.z, 340.0, 1.0e-3);
+    const auto face = scene_.Pick(x - 10.0, 300.0);
+    EXPECT_EQ(face.bodyId, "body_1");
+    EXPECT_EQ(face.kind, SelectionKind::Face);
+
+    scene_.SetBodyShifts({{"body_1", {{0.0, 0.0, 700.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}}});
+    scene_.SetBodyShifts({});
+    EXPECT_NEAR(scene_.BodyActor("body_1")->GetBounds()[4], 300.0, 1.0e-6);
+    scene_.SetExplodedView({});
+    EXPECT_NEAR(scene_.BodyActor("body_1")->GetBounds()[4], 0.0, 1.0e-6);
+}
+
 } // namespace
+
+TEST_F(ModelSceneTest, LeavesOutTheSketchThatIsOpen) {
+    const auto lines = [this]() {
+        vtkIdType count = 0;
+        auto* actors = renderer_->GetActors();
+        actors->InitTraversal();
+        while (auto* actor = actors->GetNextActor()) {
+            auto* data = actor->GetMapper() ? vtkPolyData::SafeDownCast(actor->GetMapper()->GetInput()) : nullptr;
+            count += actor->GetVisibility() && data ? data->GetNumberOfLines() : 0;
+        }
+        return count;
+    };
+    const auto none = lines();
+    scene_.SetSketches({{"one", {{{0, 0, 0}, {5, 0, 0}}}}, {"two", {{{0, 5, 0}, {5, 5, 0}}}}});
+    ASSERT_EQ(lines(), none + 2);
+    scene_.SetOpenSketch("one");
+    EXPECT_EQ(lines(), none + 1);
+    scene_.SetOpenSketch({});
+    EXPECT_EQ(lines(), none + 2);
+}

@@ -65,9 +65,11 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         include/spark3d/viewport/camera_math.hpp
         include/spark3d/viewport/viewport_types.hpp
         include/spark3d/viewport/model_scene.hpp
+        include/spark3d/viewport/render_image.hpp
         include/spark3d/viewport/section_cut.hpp
         src/camera_math.cpp
         src/model_scene.cpp
+        src/render_image.cpp
         src/section_cut.cpp
     )
     add_library(spark3d::scene ALIAS spark3d_scene)
@@ -97,6 +99,7 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
             TKMath
             TKBRep
             TKTopAlgo
+            TKMesh
             TKIVtk
     )
 

@@ -281,13 +281,15 @@ void FeatureForm::RocketLug() {
 
 void FeatureForm::RocketLoad() {
     using document::RocketLoadKind;
-    Joins(Tr("In:"), Tr("Select the tube or the nose cone that holds it"), true);
+    auto* host = Joins(Tr("In:"), Tr("Select the tube or the nose cone that holds it"), true);
+    const auto joint = JointOf(host);
+    const double room = joint ? joint->length : 1.0e9;
     ReadyPart(rocketry::CatalogKind::Parachute);
     auto* kind = Choice(param::kKind, "type", Tr("Type:"),
                         {Tr("Parachute"), Tr("Electronics"), Tr("Ballast"), Tr("Something else")}, 0);
     Number(param::kMass, "mass", Tr("Weight in grams:"), Unit::Ratio, 5.0, 0.001, 1.0e6);
-    Length(param::kLength, "length", Tr("Length it takes up:"), 40.0, 0.0);
-    Length(param::kOffset, "offset", Tr("Distance from the front of the part:"), 30.0, 0.0);
+    Length(param::kLength, "length", Tr("Length it takes up:"), Rounded(std::min(40.0, 0.4 * room)), 0.0);
+    Length(param::kOffset, "offset", Tr("Distance from the front of the part:"), Rounded(std::min(30.0, 0.3 * room)), 0.0);
     auto* canopy = Positive(param::kCanopy, "canopy", Tr("Diameter when open:"), 300.0);
     auto* drag = Number(param::kDragCoefficient, "dragCoefficient", Tr("Drag coefficient:"), Unit::Ratio, 0.8, 0.05, 3.0);
     OnChange([=, this]() {

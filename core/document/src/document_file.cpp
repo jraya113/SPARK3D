@@ -93,6 +93,13 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Spring, "Spring"},
     NamedValue{FeatureType::Bearing, "Bearing"},
     NamedValue{FeatureType::BoltedJoint, "BoltedJoint"},
+    NamedValue{FeatureType::Frame, "Frame"},
+    NamedValue{FeatureType::TrimMember, "TrimMember"},
+    NamedValue{FeatureType::EndCap, "EndCap"},
+    NamedValue{FeatureType::Gusset, "Gusset"},
+    NamedValue{FeatureType::Pipe, "Pipe"},
+    NamedValue{FeatureType::Harness, "Harness"},
+    NamedValue{FeatureType::Constraint, "Constraint"},
     NamedValue{FeatureType::RocketNose, "RocketNose"},
     NamedValue{FeatureType::RocketTube, "RocketTube"},
     NamedValue{FeatureType::RocketTransition, "RocketTransition"},
@@ -449,6 +456,31 @@ kernel::Result<DocumentState> ParseDocument(std::string_view text) {
         return Out::Success(std::move(state));
     } catch (const std::exception& ex) {
         return Out::Failure(std::string("The document is damaged: ") + ex.what());
+    }
+}
+
+std::string FeatureTypeName(FeatureType type) {
+    return NameOf(kFeatureTypes, type);
+}
+
+std::vector<FeatureType> FeatureTypes() {
+    std::vector<FeatureType> types;
+    for (const auto& entry : kFeatureTypes) {
+        types.push_back(entry.value);
+    }
+    return types;
+}
+
+std::string SerializeSketch(const SketchData& sketch) {
+    return ToJson(sketch).dump();
+}
+
+kernel::Result<SketchData> ParseSketch(std::string_view text) {
+    using Out = kernel::Result<SketchData>;
+    try {
+        return Out::Success(SketchFrom(json::parse(text)));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("The sketch is damaged: ") + ex.what());
     }
 }
 

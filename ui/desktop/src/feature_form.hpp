@@ -106,6 +106,19 @@ private:
     void Spring();
     void Bearing();
     void BoltedJoint();
+    void Frame();
+    void TrimMember();
+    void EndCap();
+    void Gusset();
+    /// The sketches or edges that a frame, pipe or cable follows.
+    void RouteInputs();
+    void Pipe();
+    void Harness();
+    /// How two components are held together.
+    void Hold();
+    /// The lower and the upper end of a motion.
+    void Limits(const char* limited, const char* min, const char* max, const QString& label, Unit unit,
+                const std::function<bool()>& applies);
     /// The rocket part that this one follows or sits on. Starts with the last one that fits.
     PickField* Joins(const QString& label, const QString& request, bool onTube);
     [[nodiscard]] std::optional<document::RocketJoint> JointOf(const PickField* field) const;

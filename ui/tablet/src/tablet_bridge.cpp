@@ -1,6 +1,7 @@
 #include "spark3d/ui/tablet/tablet_bridge.hpp"
 
 #include "command_menu.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/manual.hpp"
@@ -15,6 +16,8 @@
 #include <QColor>
 #include <QGuiApplication>
 #include <QLocale>
+#include <QPainter>
+#include <QRegion>
 #include <QStyleHints>
 #include <QTimer>
 
@@ -178,6 +181,12 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Spring: return "spring";
     case FeatureType::Bearing: return "bearing";
     case FeatureType::BoltedJoint: return "bolted-joint";
+    case FeatureType::Frame: return "frame";
+    case FeatureType::TrimMember: return "trim-member";
+    case FeatureType::EndCap: return "end-cap";
+    case FeatureType::Gusset: return "gusset";
+    case FeatureType::Pipe: return "pipe";
+    case FeatureType::Harness: return "harness";
     case FeatureType::RocketNose: return "nose-cone";
     case FeatureType::RocketTube: return "body-tube";
     case FeatureType::RocketTransition: return "rocket-transition";
@@ -187,6 +196,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::RocketLoad: return "parachute";
     case FeatureType::Mate: return "constrain";
     case FeatureType::Joint: return "joint";
+    case FeatureType::Constraint: return "constrain";
     case FeatureType::SheetMetalFace: return "sheet-face";
     case FeatureType::SheetMetalFlange: return "sheet-flange";
     case FeatureType::SheetMetalHem: return "sheet-hem";
@@ -348,7 +358,8 @@ void TabletBridge::SetShown(bool shown) {
 template <typename Change>
 void TabletBridge::OnView(Change change) {
 #if defined(SPARK3D_HAS_QUICK_VTK)
-    if (quick_) {
+    // The sketch follows the camera of the shared viewport, which passes it on.
+    if (quick_ && !(viewport_ && SketchOpen())) {
         change(*quick_);
         return;
     }
@@ -416,6 +427,11 @@ void TabletBridge::UpdateSketch() {
     if (SketchOpen()) {
         ClearSelection();
     }
+#if defined(SPARK3D_HAS_QUICK_VTK)
+    if (quick_ && host_) {
+        quick_->SetOpenSketch(host_->SketchState().id);
+    }
+#endif
     emit SketchUpdated();
     emit PageRedrawn();
     emit DocumentUpdated(); // Undo and Redo now belong to the sketch, or to the model again.
@@ -696,7 +712,15 @@ QVariantMap TabletBridge::Sketch() const {
 
 void TabletBridge::PaintPage(QPainter& painter, int width, int height) {
     if (host_ && shown_) {
+        painter.setClipRegion(QRegion(0, 0, width, height) - covered_);
         host_->PaintPage(painter, width, height);
+    }
+}
+
+void TabletBridge::SetCovered(const QRect& place) {
+    if (covered_ != place) {
+        covered_ = place;
+        emit PageRedrawn();
     }
 }
 
@@ -874,7 +898,7 @@ bool TabletBridge::CanOffset() const {
 
 void TabletBridge::StartDefaultEdit() {
     EditKind kind = EditKind::None;
-    if (measuring_ || PanelOpen()) {
+    if (measuring_ || PanelOpen() || Exploded()) {
         kind = EditKind::None;
     } else if (!sketchId_.empty()) {
         kind = EditKind::ExtrudeSketch;
@@ -890,6 +914,10 @@ void TabletBridge::StartDefaultEdit() {
 
 void TabletBridge::StartEdit(EditKind kind) {
     activeHandle_ = 0;
+    if (kind != EditKind::None && Exploded()) {
+        kind = EditKind::None;
+        ShowToast(tr("Choose Exploded View again to put the parts together first."));
+    }
     if (kind == EditKind::None) {
         edit_.Finish();
     } else {
@@ -1297,11 +1325,51 @@ void TabletBridge::PickAt(double x, double y, bool twice) {
     }
 }
 
+namespace {
+constexpr double kDegreesPerPixel = 0.35;
+}
+
 void TabletBridge::orbit(double dx, double dy) {
-    constexpr double kDegreesPerPixel = 0.35;
-    if (!PageOpen()) {
+    if (!SheetOpen()) {
         OnView([=](auto& view) { view.OrbitBy(-dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
     }
+}
+
+bool TabletBridge::Exploded() const {
+    return viewport_ && viewport_->ShowsExplodedView();
+}
+
+void TabletBridge::PutArrowsAway() {
+    // They stand where the bodies are in the model, not where the exploded view draws them.
+    if (Exploded() && edit_.Active() && !edit_.HasResult()) {
+        StartEdit(EditKind::None);
+    }
+}
+
+void TabletBridge::grab(double x, double y) {
+    if (PageOpen()) {
+        return;
+    }
+    std::vector<std::string> bodies;
+    if (Kind() == SelectionKind::Body && !measuring_ && !PanelOpen() && !edit_.HasResult()) {
+        const auto features = session_.ListFeatures();
+        for (const auto& id : SelectedIds()) {
+            if (Exploded() || document::ComponentOfBody(features, id).component) {
+                bodies.push_back(id);
+            }
+        }
+    }
+    OnView([&](auto& view) { view.GrabBody(x, y, bodies); });
+}
+
+void TabletBridge::dragTo(double x, double y, double dx, double dy) {
+    if (!SheetOpen()) {
+        OnView([=](auto& view) { view.DragOrOrbit(x, y, -dx * kDegreesPerPixel, dy * kDegreesPerPixel); });
+    }
+}
+
+void TabletBridge::drop() {
+    OnView([](auto& view) { view.DropBody(); });
 }
 
 void TabletBridge::pan(double dx, double dy) {
