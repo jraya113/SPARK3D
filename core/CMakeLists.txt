@@ -9,7 +9,6 @@ endif()
 
 add_subdirectory(process)
 add_subdirectory(materials)
-add_subdirectory(rocketry)
 add_subdirectory(kernel)
 add_subdirectory(generators)
 add_subdirectory(document)
