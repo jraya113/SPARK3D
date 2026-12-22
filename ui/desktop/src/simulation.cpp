@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <future>
 #include <set>
 #include <utility>
@@ -38,6 +39,7 @@ constexpr int kRoleStudy = Qt::UserRole + 20; // The study of a row in the brows
 constexpr int kRoleItem = Qt::UserRole + 21;  // The support, load or local size of the study
 constexpr int kFrameMs = 40;
 constexpr int kFlowLines = 60;
+constexpr int kCutAcrossY = 3;                // In the list of places where a flow is shown
 
 /// The study without what does not change its results.
 simulation::Study WithoutNames(simulation::Study s) {
@@ -725,6 +727,18 @@ void Simulation::OnSolve() {
         const QSignalBlocker quiet(show_);
         show_->setChecked(true);
     }
+    const auto nose = study->rocketId.empty() ? kernel::Result<kernel::BoundingBox>::Failure({})
+                                              : workspace_.session_.GetBodyBoundingBox(study->bodyId);
+    if (nose) {
+        // The lines close to a slender rocket would hide it. A cut through its axis shows the air beside
+        // and behind it.
+        const auto region = FlowRegion(results_[study->id]);
+        const double axis = 0.5 * (nose.value.min.y + nose.value.max.y);
+        const QSignalBlocker quietView(flowView_);
+        const QSignalBlocker quietCut(cut_);
+        flowView_->setCurrentIndex(kCutAcrossY);
+        cut_->setValue(static_cast<int>(std::lround(100.0 * (axis - region.min.y) / region.SizeY())));
+    }
     workspace_.ClearError();
     Changed();
     const auto& solved = results_[study->id].result;
@@ -732,10 +746,12 @@ void Simulation::OnSolve() {
         workspace_.Refuse(tr("%1.").arg(Text(solved.warnings.front())));
         return;
     }
+    const auto drag = simulation::DragOf(solved);
     emit workspace_.StatusMessage((flows ? tr("Solved %1 with %2 cells in %3 s.") : tr("Solved %1 with %2 elements in %3 s."))
                                       .arg(Text(study->name))
                                       .arg(solved.flow ? solved.flow->mesh.cellCount : solved.mesh.elements.size())
-                                      .arg(Text(simulation::NumberText(solved.seconds))));
+                                      .arg(Text(simulation::NumberText(solved.seconds))) +
+                                  (drag ? QLatin1Char(' ') + tr("The drag is %1 N.").arg(Text(simulation::NumberText(drag->force))) : QString()));
 }
 
 } // namespace spark3d::ui::desktop

@@ -261,6 +261,30 @@ TEST_F(DesktopRocketTest, DetailedAirflowBecomesAStudyOfTheWholeRocket) {
     EXPECT_EQ(study->foreground(0).style(), Qt::NoBrush); // No warning about a missing body
 }
 
+TEST_F(DesktopRocketTest, DetailedAirflowShowsTheDrag) {
+    if (!spark3d::simulation::FlowSolverIsInstalled()) {
+        GTEST_SKIP() << "OpenFOAM is not installed";
+    }
+    ClickAndAccept("noseConeButton", {{"length", 40.0}});
+    ClickAndAccept("bodyTubeButton", {{"length", 80.0}});
+    workspace.findChild<QPushButton*>("rocketAirflowButton")->click();
+    ClickAndAccept("meshSettingsButton", {{"automaticSize", 0}, {"elementSize", 9.0}}); // Coarse, to be fast
+    Click("solveButton");
+    ASSERT_NE(status.find("The drag is "), std::string::npos) << status;
+    auto* study = Row("Air around Nose Cone1");
+    ASSERT_NE(study, nullptr);
+    const QString results = study->child(study->childCount() - 1)->text(0);
+    const auto number = [](const QString& text, const char* pattern) {
+        return QRegularExpression(QLatin1String(pattern)).match(text).captured(1).toDouble();
+    };
+    const double drag = number(results, "^Results: ([0-9.]+) N of drag$");
+    const double estimate = number(study->child(1)->text(0), "estimate: ([0-9.]+) N");
+    ASSERT_GT(estimate, 0.0);
+    EXPECT_GT(drag, 0.5 * estimate) << results.toStdString();
+    EXPECT_LT(drag, 2.0 * estimate) << results.toStdString();
+    EXPECT_EQ(workspace.findChild<QComboBox*>("flowViewChoice")->currentText(), "Cut across Y");
+}
+
 // A plate held at one edge under an even load bends by p L^4 / (8 E t^3 / 12) at its free edge. A wide plate bends
 // up to 9 % less, because its material can't narrow (Poisson's ratio 0.3).
 TEST_F(DesktopRocketTest, FinStrengthMatchesAHandCalculation) {
