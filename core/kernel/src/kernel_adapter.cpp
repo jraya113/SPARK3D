@@ -1,5 +1,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 
+#include "shape_impl.hpp"
+
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Common.hxx>
@@ -81,27 +83,9 @@ namespace spark3d::kernel {
 using ShapeIndexedMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
 using ShapeList = NCollection_List<TopoDS_Shape>;
 
-struct ShapeImpl {
-    TopoDS_Shape shape;
-};
-
 namespace {
 
 constexpr double kEps = 1.0e-9;
-
-Shape WrapShape(const TopoDS_Shape& shape) {
-    auto impl = std::make_shared<ShapeImpl>();
-    impl->shape = shape;
-    return Shape(std::move(impl));
-}
-
-const TopoDS_Shape& UnwrapShape(const Shape& shape) {
-    static const TopoDS_Shape kNullShape;
-    if (!shape.Impl()) {
-        return kNullShape;
-    }
-    return shape.Impl()->shape;
-}
 
 gp_Pnt ToPnt(const Vec3& v) {
     return gp_Pnt(v.x, v.y, v.z);

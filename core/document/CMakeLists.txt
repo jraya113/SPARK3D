@@ -11,7 +11,9 @@ set(SPARK3D_OCAF_LIBS
 
 add_library(spark3d_document STATIC
     src/document_session.cpp
+    src/feature_operations.cpp
     src/feature_params.cpp
+    src/sheet_metal_body.cpp
     src/parameter_table.cpp
 )
 add_library(spark3d::document ALIAS spark3d_document)
@@ -40,7 +42,9 @@ target_link_libraries(spark3d_document
     PUBLIC
         spark3d_compile_options
         spark3d::kernel
+        spark3d::sheetmetal
     PRIVATE
+        spark3d::assembly
         ${SPARK3D_OCAF_LIBS}
 )
 

@@ -29,7 +29,38 @@ enum class FeatureType {
     OffsetFace,
     MoveFace,
     RotateFace,
+    Hole,
+    Thread,
+    Rib,
+    Draft,
+    Sweep,
+    PatternRectangular,
+    PatternCircular,
+    Mirror,
+    WorkPlane,
+    WorkAxis,
+    WorkPoint,
+    Fastener,
+    Mate,
+    Joint,
+    SheetMetalFace,
+    SheetMetalFlange,
+    SheetMetalHem,
+    BoundaryPatch,
+    LoftSurface,
+    ExtendSurface,
+    TrimSurface,
+    StitchSurfaces,
+    ThickenFace,
 };
+
+/// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
+/// new entries and never reorder them.
+enum class StandardPlane { YZ, XZ, XY };
+enum class StandardAxis { X, Y, Z };
+enum class MateKind { Mate, Flush, Angle };
+enum class JointKind { Rigid, Rotational, Slider, Cylindrical };
+enum class ThreadStandard { IsoMetric, AnsiUnified };
 
 struct FeatureNode {
     std::string id;
@@ -38,6 +69,9 @@ struct FeatureNode {
     std::string outputBodyId;
     std::string targetBodyId;
     std::string toolBodyId;
+    std::vector<std::string> toolBodyIds; // Further bodies used by a feature with many inputs
+    std::string toolFaceId;               // Face on toolBodyId
+    std::string referenceFeatureId;       // Work plane or work axis used by this feature
     std::vector<std::string> targetEdgeIds;
     std::vector<std::string> targetFaceIds;
     std::string targetFaceId;

@@ -26,10 +26,42 @@ inline constexpr char kAngleRadians[] = "angleRadians";
 inline constexpr char kAngleDeg[] = "angleDeg";
 inline constexpr char kOffset[] = "offset";
 inline constexpr char kThickness[] = "thickness";
+inline constexpr char kDepth[] = "depth";
+inline constexpr char kLength[] = "length";
+inline constexpr char kRise[] = "rise";
+inline constexpr char kPitch[] = "pitch";
+inline constexpr char kDiameter[] = "diameter";
+inline constexpr char kThroughAll[] = "throughAll";
+inline constexpr char kHeadDiameter[] = "headDiameter";
+inline constexpr char kHeadDepth[] = "headDepth";
+inline constexpr char kHeadAngleDeg[] = "headAngleDeg";
+inline constexpr char kOffsetU[] = "offsetU"; // Position on a face, from its center
+inline constexpr char kOffsetV[] = "offsetV";
+inline constexpr char kCount[] = "count";
+inline constexpr char kCountX[] = "countX";
+inline constexpr char kCountY[] = "countY";
+inline constexpr char kSpacingX[] = "spacingX";
+inline constexpr char kSpacingY[] = "spacingY";
+inline constexpr char kBendRadius[] = "bendRadius";
+inline constexpr char kKFactor[] = "kFactor";
+inline constexpr char kGap[] = "gap";
+inline constexpr char kKind[] = "kind"; // Which variant of the feature: a HoleType, MateKind, ...
+inline constexpr char kStandard[] = "standard";
+inline constexpr char kPlane[] = "plane"; // A StandardPlane
+inline constexpr char kAxis[] = "axis";   // A StandardAxis
 } // namespace param
 
 /// Every parameter name that `type` reads. A name outside this list has no effect on the feature.
 [[nodiscard]] const std::vector<std::string_view>& AllowedParameters(FeatureType type);
+
+/// What a feature does to the list of bodies.
+enum class BodyEffect {
+    None,     // Adds nothing to see, such as a work plane
+    Changes,  // Changes its target body
+    Creates,  // Creates a body, or replaces its target body when it has one
+    AddsNew,  // Always creates a body, even when it starts from a target body
+};
+[[nodiscard]] BodyEffect BodyEffectOf(FeatureType type);
 
 [[nodiscard]] bool IsKnownParameter(FeatureType type, std::string_view name);
 

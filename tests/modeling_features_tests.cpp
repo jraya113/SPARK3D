@@ -1,0 +1,386 @@
+#include "spark3d/document/document_session.hpp"
+#include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/sheet_metal_body.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <map>
+#include <numbers>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace spark3d::document;
+using spark3d::kernel::FaceSurfaceType;
+using spark3d::kernel::KernelAdapter;
+using spark3d::kernel::Vec3;
+constexpr double kPi = std::numbers::pi;
+
+class ModelingFeaturesTest : public ::testing::Test {
+protected:
+    FeatureNode Feature(FeatureType type, std::map<std::string, double> parameters = {}) {
+        FeatureNode f;
+        f.type = type;
+        f.parameters = std::move(parameters);
+        return f;
+    }
+
+    /// Adds a feature that must succeed, and returns the body it made or changed.
+    std::string Add(const FeatureNode& f) {
+        const auto result = session.AddFeature(f);
+        EXPECT_TRUE(result.ok) << result.error;
+        return result.affectedBodyIds.empty() ? std::string() : result.affectedBodyIds.back();
+    }
+
+    std::string AddBox(double dx, double dy, double dz, Vec3 origin = {}) {
+        auto f = Feature(FeatureType::Box, {{"dx", dx}, {"dy", dy}, {"dz", dz}});
+        f.origin = origin;
+        return Add(f);
+    }
+
+    std::string Face(const std::string& body, Vec3 normal) const {
+        for (const auto& f : session.ListFaces(body)) {
+            const Vec3& n = f.info.normal;
+            if (f.info.surfaceType == FaceSurfaceType::Plane &&
+                n.x * normal.x + n.y * normal.y + n.z * normal.z > 0.999) {
+                return f.id;
+            }
+        }
+        ADD_FAILURE() << "no such face on " << body;
+        return {};
+    }
+
+    std::string RoundFace(const std::string& body) const {
+        for (const auto& f : session.ListFaces(body)) {
+            if (f.info.surfaceType == FaceSurfaceType::Cylinder) {
+                return f.id;
+            }
+        }
+        ADD_FAILURE() << "no round face on " << body;
+        return {};
+    }
+
+    FeatureNode On(FeatureNode f, const std::string& body, const std::string& face = {}) const {
+        f.targetBodyId = body;
+        f.targetFaceId = face;
+        return f;
+    }
+
+    double Volume(const std::string& body) const { return session.GetBodyVolume(body).value; }
+    double Area(const std::string& body) const {
+        return KernelAdapter::ComputeSurfaceArea(session.GetBodyShape(body).value).value;
+    }
+
+    /// Expects a refusal that leaves the document as it was.
+    void ExpectRefused(const FeatureNode& f, const std::string& reason) {
+        const auto features = session.ListFeatures().size();
+        const auto bodies = session.ListBodies().size();
+        const auto result = session.AddFeature(f);
+        EXPECT_FALSE(result.ok);
+        EXPECT_NE(result.error.find(reason), std::string::npos) << result.error;
+        EXPECT_EQ(session.ListFeatures().size(), features);
+        EXPECT_EQ(session.ListBodies().size(), bodies);
+    }
+
+    DocumentSession session;
+    const Vec3 up{0, 0, 1};
+    const Vec3 right{1, 0, 0};
+};
+
+TEST_F(ModelingFeaturesTest, HoleRemovesItsVolumeAtTheChosenPosition) {
+    const auto box = AddBox(40, 40, 20);
+    Add(On(Feature(FeatureType::Hole, {{"diameter", 6}, {"depth", 10}, {"offsetU", 8}}), box,
+           Face(box, up)));
+    EXPECT_NEAR(Volume(box), 32000.0 - kPi * 9.0 * 10.0, 1.0e-3);
+    ExpectRefused(On(Feature(FeatureType::Hole, {{"offsetU", 100}}), box, Face(box, up)),
+                  "does not touch");
+}
+
+TEST_F(ModelingFeaturesTest, HoleTypesUseTheirHeads) {
+    const auto cbore = AddBox(40, 40, 20);
+    Add(On(Feature(FeatureType::Hole, {{"kind", 1}, {"diameter", 6}, {"throughAll", 1},
+                                       {"headDiameter", 12}, {"headDepth", 5}}),
+           cbore, Face(cbore, up)));
+    EXPECT_NEAR(Volume(cbore), 32000.0 - kPi * (36.0 * 5.0 + 9.0 * 15.0), 1.0e-3);
+
+    const auto csink = AddBox(40, 40, 20, {100, 0, 0});
+    Add(On(Feature(FeatureType::Hole, {{"kind", 2}, {"diameter", 6}, {"throughAll", 1},
+                                       {"headDiameter", 12}, {"headAngleDeg", 90}}),
+           csink, Face(csink, up)));
+    const double cone = kPi * 3.0 / 3.0 * (36.0 + 18.0 + 9.0);
+    EXPECT_NEAR(Volume(csink), 32000.0 - cone - kPi * 9.0 * 17.0, 1.0e-3);
+}
+
+TEST_F(ModelingFeaturesTest, ClearanceHoleFollowsTheScrewSize) {
+    const auto box = AddBox(40, 40, 20);
+    Add(On(Feature(FeatureType::Hole, {{"kind", 3}, {"diameter", 8}, {"throughAll", 1}}), box,
+           Face(box, up)));
+    EXPECT_NEAR(Volume(box), 32000.0 - kPi * 4.5 * 4.5 * 20.0, 1.0e-3); // M8 screw, 9 mm hole
+    ExpectRefused(
+        On(Feature(FeatureType::Hole, {{"kind", 3}, {"diameter", 7.3}}), box, Face(box, up)),
+        "no standard clearance hole");
+}
+
+TEST_F(ModelingFeaturesTest, HoleFollowsItsFaceWhenTheBodyChanges) {
+    const auto box = AddBox(40, 40, 20);
+    Add(On(Feature(FeatureType::Hole, {{"diameter", 6}, {"depth", 10}}), box, Face(box, up)));
+    ASSERT_TRUE(session.SetParameter("feat_1", "dz", 30).ok);
+    EXPECT_NEAR(Volume(box), 48000.0 - kPi * 9.0 * 10.0, 1.0e-3);
+}
+
+TEST_F(ModelingFeaturesTest, ThreadIsStoredButDoesNotChangeTheSolid) {
+    const auto rod = Add(Feature(FeatureType::Cylinder, {{"radius", 4}, {"height", 30}}));
+    const double before = Volume(rod);
+    Add(On(Feature(FeatureType::Thread, {{"pitch", 1.25}, {"length", 20}}), rod, RoundFace(rod)));
+    EXPECT_EQ(session.ListFeatures().back().type, FeatureType::Thread);
+    EXPECT_DOUBLE_EQ(Volume(rod), before);
+    ExpectRefused(On(Feature(FeatureType::Thread, {{"length", 31}}), rod, RoundFace(rod)), "longer");
+    ExpectRefused(On(Feature(FeatureType::Thread), rod, Face(rod, up)), "cylindrical face");
+}
+
+TEST_F(ModelingFeaturesTest, RibStandsOnTheSelectedFace) {
+    const auto box = AddBox(40, 40, 20);
+    Add(On(Feature(FeatureType::Rib, {{"length", 30}, {"thickness", 4}, {"depth", 12}}), box,
+           Face(box, up)));
+    EXPECT_NEAR(Volume(box), 32000.0 + 30.0 * 4.0 * 12.0, 1.0e-3);
+    EXPECT_NEAR(session.GetBodyBoundingBox(box).value.max.z, 32.0, 1.0e-3);
+}
+
+TEST_F(ModelingFeaturesTest, DraftTiltsASideFace) {
+    const auto box = AddBox(40, 40, 20);
+    Add(On(Feature(FeatureType::Draft, {{"angleDeg", 5}}), box, Face(box, right)));
+    const double wedge = 0.5 * 20.0 * 20.0 * std::tan(5.0 * kPi / 180.0) * 40.0;
+    EXPECT_NEAR(std::abs(Volume(box) - 32000.0), wedge, 1.0e-2);
+    ExpectRefused(On(Feature(FeatureType::Draft), box, Face(box, up)), "right angle");
+}
+
+TEST_F(ModelingFeaturesTest, SweepMakesATubeBody) {
+    const auto tube = Add(Feature(FeatureType::Sweep, {{"radius", 5}, {"length", 60}, {"rise", 30}}));
+    const double path = std::hypot(30.0, 7.5) + std::hypot(30.0, 22.5);
+    EXPECT_NEAR(Volume(tube), kPi * 25.0 * path, kPi * 25.0 * path * 0.05);
+    EXPECT_TRUE(session.ValidateAll());
+}
+
+TEST_F(ModelingFeaturesTest, PatternsRepeatTheBodyAndUniteOverlaps) {
+    const auto apart = AddBox(10, 10, 10);
+    Add(On(Feature(FeatureType::PatternRectangular,
+                   {{"countX", 3}, {"spacingX", 20}, {"countY", 2}, {"spacingY", 20}}),
+           apart));
+    EXPECT_NEAR(Volume(apart), 6000.0, 1.0e-3);
+
+    const auto overlapping = AddBox(10, 10, 10, {0, 100, 0});
+    Add(On(Feature(FeatureType::PatternRectangular, {{"countX", 2}, {"spacingX", 5}}), overlapping));
+    EXPECT_NEAR(Volume(overlapping), 1500.0, 1.0e-3);
+    ExpectRefused(On(Feature(FeatureType::PatternRectangular, {{"countX", 1}}), apart), "two copies");
+
+    const auto ring = AddBox(10, 10, 10, {50, 200, 0});
+    auto axis = Feature(FeatureType::WorkAxis, {{"axis", 2}, {"dy", 200}});
+    axis.id = "axis";
+    Add(axis);
+    auto circular = On(Feature(FeatureType::PatternCircular, {{"count", 4}}), ring);
+    circular.referenceFeatureId = "axis";
+    Add(circular);
+    EXPECT_NEAR(Volume(ring), 4000.0, 1.0e-3);
+    EXPECT_NEAR(session.GetBodyBoundingBox(ring).value.min.x, -60.0, 1.0e-3);
+}
+
+TEST_F(ModelingFeaturesTest, MirrorUsesOriginAndWorkPlanes) {
+    const auto box = AddBox(10, 10, 10, {5, 0, 0});
+    Add(On(Feature(FeatureType::Mirror, {{"plane", 0}}), box));
+    EXPECT_NEAR(Volume(box), 2000.0, 1.0e-3);
+    EXPECT_NEAR(session.GetBodyBoundingBox(box).value.min.x, -15.0, 1.0e-3);
+
+    auto plane = On(Feature(FeatureType::WorkPlane, {{"offset", 5}}), box, Face(box, up));
+    plane.id = "plane";
+    Add(plane);
+    auto mirror = On(Feature(FeatureType::Mirror), box);
+    mirror.referenceFeatureId = "plane";
+    Add(mirror);
+    EXPECT_NEAR(Volume(box), 4000.0, 1.0e-3);
+    EXPECT_NEAR(session.GetBodyBoundingBox(box).value.max.z, 30.0, 1.0e-3);
+    mirror.referenceFeatureId = "nothing";
+    ExpectRefused(mirror, "Work plane not found");
+}
+
+TEST_F(ModelingFeaturesTest, WorkFeaturesAddNoBody) {
+    Add(Feature(FeatureType::WorkPlane, {{"plane", 2}, {"offset", 10}}));
+    Add(Feature(FeatureType::WorkAxis, {{"axis", 0}}));
+    Add(Feature(FeatureType::WorkPoint, {{"dx", 1}, {"dy", 2}, {"dz", 3}}));
+    EXPECT_EQ(session.ListFeatures().size(), 3u);
+    EXPECT_TRUE(session.ListBodies().empty());
+}
+
+TEST_F(ModelingFeaturesTest, FastenerStandsOnTheSelectedFace) {
+    const auto box = AddBox(40, 40, 20);
+    const auto bolt = Add(On(Feature(FeatureType::Fastener, {{"diameter", 8}, {"length", 25}}), box,
+                             Face(box, right)));
+    EXPECT_NE(bolt, box);
+    EXPECT_EQ(session.ListBodies().size(), 2u);
+    const auto bounds = session.GetBodyBoundingBox(bolt).value;
+    EXPECT_NEAR(bounds.min.x, 40.0 - 25.0, 1.0e-3);
+    EXPECT_NEAR(bounds.max.x, 40.0 + 0.65 * 8.0, 1.0e-3);
+}
+
+TEST_F(ModelingFeaturesTest, MateAndFlushMoveTheSecondBody) {
+    const auto a = AddBox(40, 40, 20);
+    const auto b = AddBox(10, 10, 10, {100, 15, 0});
+    auto mate = On(Feature(FeatureType::Mate, {{"kind", 0}, {"offset", 2}}), b, Face(b, right));
+    mate.toolBodyId = a;
+    mate.toolFaceId = Face(a, up);
+    Add(mate);
+    EXPECT_NEAR(session.GetBodyBoundingBox(b).value.min.z, 22.0, 1.0e-6);
+    EXPECT_NEAR(Volume(b), 1000.0, 1.0e-6);
+
+    // A second constraint may slide the body, but must not undo the first.
+    auto flush = On(Feature(FeatureType::Mate, {{"kind", 1}}), b, Face(b, {0, 1, 0}));
+    flush.toolBodyId = a;
+    flush.toolFaceId = Face(a, {0, 1, 0});
+    Add(flush);
+    EXPECT_NEAR(session.GetBodyBoundingBox(b).value.max.y, 40.0, 1.0e-6);
+    EXPECT_NEAR(session.GetBodyBoundingBox(b).value.min.z, 22.0, 1.0e-6);
+
+    mate.parameters["offset"] = 9;
+    ExpectRefused(mate, "break the earlier constraint");
+}
+
+TEST_F(ModelingFeaturesTest, AngleConstraintTurnsTheBody) {
+    const auto a = AddBox(40, 40, 20);
+    const auto b = AddBox(10, 10, 10, {100, 0, 0});
+    const auto face = Face(b, up);
+    auto angle = On(Feature(FeatureType::Mate, {{"kind", 2}, {"angleDeg", 30}}), b, face);
+    angle.toolBodyId = a;
+    angle.toolFaceId = Face(a, up);
+    Add(angle);
+    const auto plane = session.GetFacePlane(b, face); // The face keeps its ID when it turns.
+    ASSERT_TRUE(plane.ok) << plane.error;
+    EXPECT_NEAR(plane.value.normal.z, std::cos(kPi / 6.0), 1.0e-6);
+}
+
+TEST_F(ModelingFeaturesTest, JointLinesUpTwoAxes) {
+    const auto a = AddBox(40, 40, 20);
+    Add(On(Feature(FeatureType::Hole, {{"diameter", 8}, {"throughAll", 1}}), a, Face(a, up)));
+    auto pin = Feature(FeatureType::Cylinder, {{"radius", 4}, {"height", 20}});
+    pin.origin = {100, 0, 0};
+    pin.direction = {0, 1, 0};
+    const auto b = Add(pin);
+    auto joint = On(Feature(FeatureType::Joint, {{"kind", 3}, {"offset", 5}}), b, RoundFace(b));
+    joint.toolBodyId = a;
+    joint.toolFaceId = RoundFace(a);
+    Add(joint);
+    const auto box = session.GetBodyBoundingBox(b).value;
+    EXPECT_NEAR(0.5 * (box.min.x + box.max.x), 20.0, 1.0e-3);
+    EXPECT_NEAR(0.5 * (box.min.y + box.max.y), 20.0, 1.0e-3);
+    EXPECT_NEAR(std::abs(0.5 * (box.min.z + box.max.z) - 10.0), 5.0, 1.0e-3);
+
+    joint.toolFaceId = Face(a, up);
+    ExpectRefused(joint, "two flat faces or two cylindrical faces");
+}
+
+TEST_F(ModelingFeaturesTest, SheetMetalBendsBuildOnTheFaceTheyBelongTo) {
+    auto sheet = Feature(FeatureType::SheetMetalFace, {{"width", 50}, {"length", 100}, {"thickness", 2}});
+    sheet.origin = {200, 0, 0};
+    const auto body = Add(sheet);
+    EXPECT_NEAR(Volume(body), 10000.0, 1.0e-3);
+    Add(On(Feature(FeatureType::SheetMetalFlange, {{"length", 30}, {"angleDeg", 90}}), body));
+    EXPECT_GT(Volume(body), 10000.0 + 20.0 * 50.0 * 2.0);
+    EXPECT_NEAR(session.GetBodyBoundingBox(body).value.min.x, 200.0, 1.0e-3);
+    ExpectRefused(On(Feature(FeatureType::SheetMetalHem), body), "Only one is supported");
+
+    const auto described = DescribeSheetMetalBody(session.ListFeatures(), body);
+    ASSERT_TRUE(described.ok) << described.error;
+    EXPECT_DOUBLE_EQ(described.value.widthMm, 50.0);
+    ASSERT_EQ(described.value.flanges.size(), 1u);
+    EXPECT_DOUBLE_EQ(described.value.flanges.front().flangeLengthMm, 30.0);
+}
+
+TEST_F(ModelingFeaturesTest, SheetMetalBendsAreRefusedWhereTheyWouldLoseWork) {
+    ExpectRefused(On(Feature(FeatureType::SheetMetalFlange), AddBox(40, 40, 2)), "not a sheet metal");
+    const auto body = Add(Feature(FeatureType::SheetMetalFace));
+    auto hole = On(Feature(FeatureType::Hole, {{"throughAll", 1}}), body, Face(body, up));
+    hole.name = "Vent";
+    Add(hole);
+    ExpectRefused(On(Feature(FeatureType::SheetMetalHem), body), "before 'Vent'");
+    EXPECT_EQ(DescribeSheetMetalBody(session.ListFeatures(), body).value.otherFeature, "Vent");
+}
+
+TEST_F(ModelingFeaturesTest, PatchClosesAHoleRimOrCoversAFace) {
+    const auto box = AddBox(40, 30, 20);
+    Add(On(Feature(FeatureType::Hole, {{"diameter", 6}, {"throughAll", 1}}), box, Face(box, up)));
+    const auto cover = Add(On(Feature(FeatureType::BoundaryPatch), box, Face(box, up)));
+    EXPECT_NEAR(Area(cover), 1200.0, 1.0e-3);
+
+    std::string rim;
+    std::string straight;
+    for (const auto& e : session.ListEdges(box)) {
+        (std::abs(e.info.length - 6.0 * kPi) < 1.0e-3 ? rim : straight) = e.id;
+    }
+    auto patch = On(Feature(FeatureType::BoundaryPatch), box);
+    patch.targetEdgeIds = {rim};
+    EXPECT_NEAR(Area(Add(patch)), 9.0 * kPi, 1.0e-3);
+    patch.targetEdgeIds = {straight};
+    ExpectRefused(patch, "not a closed loop");
+}
+
+TEST_F(ModelingFeaturesTest, SurfacesCanBeExtendedTrimmedAndThickened) {
+    const auto box = AddBox(40, 30, 20);
+    const auto sheet = Add(On(Feature(FeatureType::ExtendSurface, {{"distance", 5}}), box, Face(box, up)));
+    EXPECT_NEAR(Area(sheet), 50.0 * 40.0, 1.0e-3);
+
+    const auto cutter = AddBox(20, 100, 100, {-15, -20, -20});
+    auto trim = On(Feature(FeatureType::TrimSurface), sheet);
+    trim.toolBodyId = cutter;
+    Add(trim);
+    EXPECT_NEAR(Area(sheet), 40.0 * 40.0, 1.0e-3);
+    trim.targetBodyId = box;
+    ExpectRefused(trim, "works on surfaces");
+
+    const auto plate = Add(On(Feature(FeatureType::ThickenFace, {{"thickness", 3}}), sheet,
+                              session.ListFaces(sheet).front().id));
+    EXPECT_NEAR(Volume(plate), 40.0 * 40.0 * 3.0, 1.0e-3);
+}
+
+TEST_F(ModelingFeaturesTest, StitchTurnsAClosedSetOfSurfacesIntoASolid) {
+    const auto box = AddBox(40, 30, 20);
+    auto stitch = Feature(FeatureType::StitchSurfaces);
+    for (const auto& face : session.ListFaces(box)) {
+        stitch.toolBodyIds.push_back(Add(On(Feature(FeatureType::BoundaryPatch), box, face.id)));
+    }
+    ASSERT_EQ(session.ListBodies().size(), 7u);
+    const auto solid = Add(stitch);
+    EXPECT_EQ(session.ListBodies().size(), 2u);
+    EXPECT_NEAR(std::abs(Volume(solid)), 24000.0, 1.0e-3);
+    ASSERT_TRUE(session.Rebuild().ok);
+    EXPECT_EQ(session.ListBodies().size(), 2u);
+    ASSERT_TRUE(session.Undo().ok);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListBodies().size(), 7u);
+
+    auto apart = Feature(FeatureType::StitchSurfaces);
+    for (const double x : {0.0, 200.0}) {
+        auto loft = Feature(FeatureType::LoftSurface);
+        loft.origin = {x, 300, 0};
+        apart.toolBodyIds.push_back(Add(loft));
+    }
+    ExpectRefused(apart, "do not meet");
+}
+
+TEST_F(ModelingFeaturesTest, MissingTargetsAreReported) {
+    for (int i = static_cast<int>(FeatureType::Hole); i <= static_cast<int>(FeatureType::ThickenFace);
+         ++i) {
+        const auto type = static_cast<FeatureType>(i);
+        const bool needsBody = BodyEffectOf(type) == BodyEffect::Changes ||
+                               type == FeatureType::BoundaryPatch ||
+                               type == FeatureType::ExtendSurface ||
+                               type == FeatureType::ThickenFace || type == FeatureType::StitchSurfaces;
+        if (needsBody) {
+            EXPECT_FALSE(session.AddFeature(Feature(type)).ok) << i;
+        }
+    }
+    EXPECT_TRUE(session.ListFeatures().empty());
+}
+
+} // namespace
