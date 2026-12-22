@@ -1,5 +1,7 @@
 #include "spark3d/services/cloud/storage_provider.hpp"
 
+#include "http_policy.hpp"
+
 #include <QByteArray>
 #include <QCryptographicHash>
 #include <QDateTime>
@@ -34,10 +36,18 @@ StorageResult DoHttpRequest(
     const QUrl& url,
     const std::vector<std::uint8_t>* uploadData,
     std::vector<std::uint8_t>* downloadData,
+    int timeoutMs,
     const std::string& bearerOrBasic = {},
     const S3StorageProvider::SigV4Headers* sigV4 = nullptr) {
+    const bool hasCredentials = !bearerOrBasic.empty() || (sigV4 && !sigV4->authorization.empty());
+    if (hasCredentials) {
+        if (const auto error = CheckCredentialTransport(url); !error.empty()) {
+            return {false, error};
+        }
+    }
     QNetworkAccessManager mgr;
     QNetworkRequest req(url);
+    ApplyRequestPolicy(req, timeoutMs, hasCredentials);
     if (sigV4 && !sigV4->authorization.empty()) {
         req.setRawHeader("x-amz-date", QByteArray::fromStdString(sigV4->amzDate));
         req.setRawHeader("x-amz-content-sha256", QByteArray::fromStdString(sigV4->payloadSha256));
@@ -80,6 +90,30 @@ StorageResult DoHttpRequest(
     return res;
 }
 
+/// Percent-encodes a key for use in a URL and keeps its slashes. Returns an empty string for
+/// keys that are empty or could climb out of the bucket or folder.
+std::string EncodeKey(const std::string& remoteKey) {
+    std::string encoded;
+    std::size_t start = 0;
+    while (true) {
+        const auto end = remoteKey.find('/', start);
+        const std::string segment = remoteKey.substr(start, end == std::string::npos ? end : end - start);
+        if (segment.empty() || segment == "." || segment == "..") {
+            return {};
+        }
+        encoded += EncodeSegment(segment);
+        if (end == std::string::npos) {
+            return encoded;
+        }
+        encoded += '/';
+        start = end + 1;
+    }
+}
+
+StorageResult InvalidKey(const std::string& remoteKey) {
+    return {false, "Invalid storage key: '" + remoteKey + "'"};
+}
+
 } // namespace
 
 // --- LocalDiskStorageProvider ---
@@ -90,21 +124,41 @@ LocalDiskStorageProvider::LocalDiskStorageProvider(std::filesystem::path rootDir
 }
 
 std::filesystem::path LocalDiskStorageProvider::Resolve(const std::string& remoteKey) const {
-    return rootDir_ / remoteKey;
+    std::error_code ec;
+    const auto root = std::filesystem::weakly_canonical(rootDir_, ec);
+    if (ec) {
+        return {};
+    }
+    // An absolute key replaces the root here, and links are followed, so both are caught below.
+    const auto resolved = std::filesystem::weakly_canonical(root / remoteKey, ec);
+    if (ec) {
+        return {};
+    }
+    const auto relative = resolved.lexically_relative(root);
+    if (relative.empty() || relative == "." || *relative.begin() == "..") {
+        return {};
+    }
+    return resolved;
 }
 
 StorageResult LocalDiskStorageProvider::Upload(
     const std::string& remoteKey,
     const std::vector<std::uint8_t>& data) {
     const auto p = Resolve(remoteKey);
-    if (!p.parent_path().empty()) {
-        std::filesystem::create_directories(p.parent_path());
+    if (p.empty()) {
+        return InvalidKey(remoteKey);
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(p.parent_path(), ec);
+    if (ec) {
+        return {false, "LocalDisk upload failed: " + ec.message()};
     }
     std::ofstream ofs(p, std::ios::binary);
     if (!ofs) {
         return {false, "LocalDisk upload failed: cannot open " + p.string()};
     }
     ofs.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    ofs.close();
     return {static_cast<bool>(ofs), ofs ? "" : "Write error"};
 }
 
@@ -112,25 +166,41 @@ StorageResult LocalDiskStorageProvider::Download(
     const std::string& remoteKey,
     std::vector<std::uint8_t>& outData) {
     const auto p = Resolve(remoteKey);
+    if (p.empty()) {
+        return InvalidKey(remoteKey);
+    }
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(p, ec)) {
+        return {false, "LocalDisk download failed: file not found " + p.string()};
+    }
     std::ifstream ifs(p, std::ios::binary | std::ios::ate);
     if (!ifs) {
-        return {false, "LocalDisk download failed: file not found " + p.string()};
+        return {false, "LocalDisk download failed: cannot open " + p.string()};
     }
     const auto sz = static_cast<std::size_t>(ifs.tellg());
     ifs.seekg(0, std::ios::beg);
-    outData.resize(sz);
-    ifs.read(reinterpret_cast<char*>(outData.data()), static_cast<std::streamsize>(sz));
+    std::vector<std::uint8_t> data(sz);
+    if (!ifs.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(sz))) {
+        return {false, "LocalDisk download failed: read error in " + p.string()};
+    }
+    outData = std::move(data);
     return {true, ""};
 }
 
 StorageResult LocalDiskStorageProvider::Remove(const std::string& remoteKey) {
+    const auto p = Resolve(remoteKey);
+    if (p.empty()) {
+        return InvalidKey(remoteKey);
+    }
     std::error_code ec;
-    const bool removed = std::filesystem::remove(Resolve(remoteKey), ec);
+    const bool removed = std::filesystem::remove(p, ec);
     return {removed && !ec, ec ? ec.message() : (removed ? "" : "File not found")};
 }
 
 bool LocalDiskStorageProvider::Exists(const std::string& remoteKey) const {
-    return std::filesystem::exists(Resolve(remoteKey));
+    const auto p = Resolve(remoteKey);
+    std::error_code ec;
+    return !p.empty() && std::filesystem::exists(p, ec);
 }
 
 // --- S3StorageProvider ---
@@ -211,7 +281,11 @@ StorageResult DoS3Request(
     const std::string& remoteKey,
     const std::vector<std::uint8_t>* uploadData,
     std::vector<std::uint8_t>* downloadData) {
-    const std::string canonicalUri = "/" + config.bucket + "/" + remoteKey;
+    const std::string encodedKey = EncodeKey(remoteKey);
+    if (encodedKey.empty()) {
+        return InvalidKey(remoteKey);
+    }
+    const std::string canonicalUri = "/" + EncodeSegment(config.bucket) + "/" + encodedKey;
     const QUrl url(QString::fromStdString(config.endpoint + canonicalUri));
     std::string host = url.host().toStdString();
     if (url.port() > 0) {
@@ -224,7 +298,7 @@ StorageResult DoS3Request(
     const auto sig = S3StorageProvider::BuildSigV4Headers(
         config, verb.toStdString(), host, canonicalUri,
         uploadData ? *uploadData : kEmptyPayload, ts);
-    return DoHttpRequest(verb, url, uploadData, downloadData, {}, &sig);
+    return DoHttpRequest(verb, url, uploadData, downloadData, config.timeoutMs, {}, &sig);
 }
 
 } // namespace
@@ -251,43 +325,50 @@ bool S3StorageProvider::Exists(const std::string& remoteKey) const {
 
 // --- WebDavStorageProvider ---
 
+namespace {
+
+StorageResult DoWebDavRequest(
+    const StorageConfig& config,
+    const QString& verb,
+    const std::string& remoteKey,
+    const std::vector<std::uint8_t>* uploadData,
+    std::vector<std::uint8_t>* downloadData) {
+    const std::string encodedKey = EncodeKey(remoteKey);
+    if (encodedKey.empty()) {
+        return InvalidKey(remoteKey);
+    }
+    const QUrl url(QString::fromStdString(config.endpoint + "/" + config.bucket + "/" + encodedKey));
+    std::string auth;
+    if (!config.secretKey.empty()) {
+        auth = "Basic " +
+               QByteArray::fromStdString(config.accessKey + ":" + config.secretKey).toBase64().toStdString();
+    }
+    return DoHttpRequest(verb, url, uploadData, downloadData, config.timeoutMs, auth);
+}
+
+} // namespace
+
 WebDavStorageProvider::WebDavStorageProvider(StorageConfig config)
     : config_(std::move(config)) {}
 
 StorageResult WebDavStorageProvider::Upload(
     const std::string& remoteKey,
     const std::vector<std::uint8_t>& data) {
-    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
-    const std::string auth = config_.secretKey.empty()
-                                 ? ""
-                                 : ("Basic " + QByteArray::fromStdString(config_.accessKey + ":" + config_.secretKey).toBase64().toStdString());
-    return DoHttpRequest(QStringLiteral("PUT"), url, &data, nullptr, auth);
+    return DoWebDavRequest(config_, QStringLiteral("PUT"), remoteKey, &data, nullptr);
 }
 
 StorageResult WebDavStorageProvider::Download(
     const std::string& remoteKey,
     std::vector<std::uint8_t>& outData) {
-    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
-    const std::string auth = config_.secretKey.empty()
-                                 ? ""
-                                 : ("Basic " + QByteArray::fromStdString(config_.accessKey + ":" + config_.secretKey).toBase64().toStdString());
-    return DoHttpRequest(QStringLiteral("GET"), url, nullptr, &outData, auth);
+    return DoWebDavRequest(config_, QStringLiteral("GET"), remoteKey, nullptr, &outData);
 }
 
 StorageResult WebDavStorageProvider::Remove(const std::string& remoteKey) {
-    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
-    const std::string auth = config_.secretKey.empty()
-                                 ? ""
-                                 : ("Basic " + QByteArray::fromStdString(config_.accessKey + ":" + config_.secretKey).toBase64().toStdString());
-    return DoHttpRequest(QStringLiteral("DELETE"), url, nullptr, nullptr, auth);
+    return DoWebDavRequest(config_, QStringLiteral("DELETE"), remoteKey, nullptr, nullptr);
 }
 
 bool WebDavStorageProvider::Exists(const std::string& remoteKey) const {
-    const QUrl url(QString::fromStdString(config_.endpoint + "/" + config_.bucket + "/" + remoteKey));
-    const std::string auth = config_.secretKey.empty()
-                                 ? ""
-                                 : ("Basic " + QByteArray::fromStdString(config_.accessKey + ":" + config_.secretKey).toBase64().toStdString());
-    return DoHttpRequest(QStringLiteral("HEAD"), url, nullptr, nullptr, auth).ok;
+    return DoWebDavRequest(config_, QStringLiteral("HEAD"), remoteKey, nullptr, nullptr).ok;
 }
 
 // --- KeychainSecretStore ---

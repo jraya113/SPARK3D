@@ -23,6 +23,8 @@ public:
     [[nodiscard]] static SolverRunResult RunCalculix(const CalculixJob& job);
     [[nodiscard]] static SolverRunResult RunOpenFoam(const OpenFoamJob& job);
 
+    /// Searches `hintDir`, then SPARK3D_TOOLCHAINS_DIR or toolchains/ next to the application,
+    /// then PATH. The current folder is never searched. Returns an empty path if not found.
     [[nodiscard]] static std::filesystem::path FindExecutable(
         const std::string& name,
         const std::filesystem::path& hintDir = {});

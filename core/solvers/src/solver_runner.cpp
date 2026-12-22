@@ -294,7 +294,8 @@ std::filesystem::path SearchPathEnv(const std::string& name) {
         const std::string item = (end == std::string::npos)
                                      ? pathVal.substr(start)
                                      : pathVal.substr(start, end - start);
-        if (!item.empty()) {
+        // A relative entry such as "." would search the current folder.
+        if (std::filesystem::path(item).is_absolute()) {
             const std::filesystem::path candidate = std::filesystem::path(item) / name;
             if (std::filesystem::is_regular_file(candidate, ec)) {
                 return candidate;
@@ -308,6 +309,23 @@ std::filesystem::path SearchPathEnv(const std::string& name) {
     return {};
 }
 
+std::filesystem::path ApplicationDir() {
+#ifdef _WIN32
+    std::wstring buffer(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+    if (length == 0 || length >= buffer.size()) {
+        return {};
+    }
+    buffer.resize(length);
+    return std::filesystem::path(buffer).parent_path();
+#else
+    std::error_code ec;
+    return std::filesystem::read_symlink("/proc/self/exe", ec).parent_path();
+#endif
+}
+
+/// SPARK3D_TOOLCHAINS_DIR, or toolchains/ next to the application. The current folder is not
+/// searched: it can be a downloaded project that holds a planted solver.
 std::filesystem::path DiscoverToolchainsRoot() {
 #ifdef _WIN32
     char* envBuf = nullptr;
@@ -328,19 +346,24 @@ std::filesystem::path DiscoverToolchainsRoot() {
     }
 #endif
     std::error_code ec;
-    std::filesystem::path cur = std::filesystem::current_path(ec);
-    for (int depth = 0; depth < 8 && !cur.empty(); ++depth) {
-        const auto candidate = cur / "toolchains";
-        if (std::filesystem::is_directory(candidate, ec)) {
-            return candidate;
-        }
-        const auto parent = cur.parent_path();
-        if (parent == cur) {
-            break;
-        }
-        cur = parent;
-    }
-    return {};
+    const auto candidate = ApplicationDir() / "toolchains";
+    return std::filesystem::is_directory(candidate, ec) ? candidate : std::filesystem::path{};
+}
+
+/// Resolves a solver program by name, or returns an empty path. The bare name is never passed
+/// on, because Windows would also look for it in the current folder.
+std::filesystem::path FindSolver(const std::string& name) {
+#ifdef _WIN32
+    return SolverRunner::FindExecutable(name + ".exe");
+#else
+    return SolverRunner::FindExecutable(name);
+#endif
+}
+
+SolverRunResult SolverNotFound(const std::string& name) {
+    SolverRunResult res;
+    res.error = name + " was not found next to the application, in SPARK3D_TOOLCHAINS_DIR, or on PATH";
+    return res;
 }
 
 } // namespace
@@ -421,14 +444,13 @@ std::filesystem::path SolverRunner::FindExecutable(
 SolverRunResult SolverRunner::RunCalculix(const CalculixJob& job) {
     std::filesystem::path exe = job.ccxExecutable;
     if (exe.empty()) {
+        exe = FindSolver("ccx");
 #ifdef _WIN32
-        exe = FindExecutable("ccx.exe");
-        if (exe.empty()) exe = FindExecutable("ccx_static.exe");
-        if (exe.empty()) exe = "ccx.exe";
-#else
-        exe = FindExecutable("ccx");
-        if (exe.empty()) exe = "ccx";
+        if (exe.empty()) exe = FindSolver("ccx_static");
 #endif
+        if (exe.empty()) {
+            return SolverNotFound("CalculiX (ccx)");
+        }
     }
     const std::vector<std::string> argv{process::PathToUtf8(exe), "-i", job.jobName};
     SolverRunResult res = RunProcessStreaming(argv, job.workDir, job.onLogLine, job.cancelToken);
@@ -447,18 +469,26 @@ SolverRunResult SolverRunner::RunOpenFoam(const OpenFoamJob& job) {
         if (!job.openFoamBinDir.empty()) {
             return process::PathToUtf8(job.openFoamBinDir / name);
         }
-        return name;
+        return process::PathToUtf8(FindSolver(name));
     };
 
     if (!job.mshFile.empty()) {
-        const std::vector<std::string> convArgv{binExe("gmshToFoam"), process::PathToUtf8(job.mshFile)};
+        const std::string converter = binExe("gmshToFoam");
+        if (converter.empty()) {
+            return SolverNotFound("gmshToFoam");
+        }
+        const std::vector<std::string> convArgv{converter, process::PathToUtf8(job.mshFile)};
         const auto convRes = RunProcessStreaming(convArgv, job.caseDir, job.onLogLine, job.cancelToken);
         if (!convRes.ok) {
             return convRes;
         }
     }
 
-    const std::vector<std::string> solveArgv{binExe(job.solverName)};
+    const std::string solver = binExe(job.solverName);
+    if (solver.empty()) {
+        return SolverNotFound(job.solverName);
+    }
+    const std::vector<std::string> solveArgv{solver};
     SolverRunResult res = RunProcessStreaming(solveArgv, job.caseDir, job.onLogLine, job.cancelToken);
     res.outputPath = job.caseDir;
     return res;
