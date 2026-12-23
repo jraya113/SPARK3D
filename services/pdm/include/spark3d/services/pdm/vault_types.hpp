@@ -128,6 +128,39 @@ struct FetchItem {
     std::int64_t size = 0;
 };
 
+/// What someone wrote about a shared view in the web browser. Anyone with the link can, under any name.
+struct ViewComment {
+    Id id = 0;
+    std::string name;
+    std::string text;
+    std::int64_t time = 0;
+    std::string mark; // What was drawn on the view and where the camera was, as JSON of the web page
+};
+
+/// The server deletes a view this many days after its link has ended.
+inline constexpr int kDaysAfterEnd = 30;
+
+/// A look at a model that opens in a web browser. Whoever has the link sees it without a password.
+struct SharedView {
+    Id id = 0;
+    std::string name;
+    std::string author;
+    std::int64_t time = 0;
+    std::int64_t expires = 0; // 0 means never
+    std::int64_t size = 0;
+    std::string token; // The secret part of the link. Empty when the time of the view is over
+    std::vector<ViewComment> comments; // Oldest first
+};
+
+/// What is known about the shape in the latest version of a file.
+struct ShapeInfo {
+    Id file = 0;
+    std::string path;
+    std::string content;
+    std::int64_t size = 0;
+    std::string shape; // As SPARK3D described it, or empty when nobody has yet
+};
+
 /// Says why a name cannot be used for a file or folder on every system, or nothing.
 [[nodiscard]] std::optional<std::string> NameProblem(const std::string& name);
 /// Splits a path and checks each name, so that no path leaves the vault or the folder of its copies.

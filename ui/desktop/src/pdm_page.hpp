@@ -23,7 +23,8 @@ enum class PdmCommand {
     AddFiles, AddDocument, NewFolder,
     GetLatest, GetVersion, CheckOut, CheckIn, UndoCheckOut, Open, Place,
     ToInWork, ToReview, Release, Obsolete, NewRevision,
-    Refresh, Rename, Move, Delete, Restore, RollBack
+    Refresh, Rename, Move, Delete, Restore, RollBack,
+    ShareView, SharedViews
 };
 
 /// What the page needs from the window around it.
@@ -39,6 +40,8 @@ struct PdmHost {
     std::function<void(const QString& from, const QString& file)> reload;
     std::function<void()> updateParts; // Of the open assemblies
     std::function<void(const QString& from, const QString& to)> moved;
+    std::function<QString()> viewName;                    // What a view of the open model could be called
+    std::function<QByteArray(QString& problem)> makeView; // For the web browser. Empty with a problem
 };
 
 /// The page of the PDM tab: the folders and files of the vault, and what is known about one file.
@@ -57,6 +60,15 @@ public:
     /// Reserves a file that has changes in the open document, and waits. Refuses when the vault has
     /// a newer version than the document started from. Returns whether it worked.
     [[nodiscard]] bool CheckOutForSave(services::pdm::Id file);
+    [[nodiscard]] QString VaultName() const { return QString::fromStdString(vault_.name); }
+    /// Gets the file and its parts, and opens it.
+    void OpenFromVault(services::pdm::Id file, const QString& path);
+    /// Hands the shapes of all files with these endings to `done`. Files whose shape the vault does not know are
+    /// fetched and given to `describe`, which runs on another thread, and the vault keeps what it says.
+    void DescribeShapes(const std::vector<std::string>& endings, std::function<std::string(const std::filesystem::path&)> describe,
+                        std::function<bool(const std::string&)> isKnown,
+                        std::function<void(const std::vector<services::pdm::ShapeInfo>&)> done, std::function<void(const QString&)> failed);
+    void CancelShapes() { session_.Cancel(); }
     /// Reads the vault again soon, for example because a file here was saved.
     void ReloadSoon();
 
@@ -64,6 +76,7 @@ signals:
     void StateChanged(); // Other commands can be used now
     void Message(const QString& text);
     void Refused(const QString& reason);
+    void ShapeProgress(int done, int all);
 
 private:
     using Id = services::pdm::Id;
@@ -117,6 +130,8 @@ private:
     void Took(const services::pdm::Workspace::Fetched& fetched, const QString& done, bool dropChanges);
     void AddFiles(const std::vector<std::filesystem::path>& files, const QString& document);
     void CheckIn();
+    void ShareView();
+    void ShowViews(Id select);
     void ChangeState(services::pdm::State state);
     void PickVersion(bool rollBack);
     void Rename();

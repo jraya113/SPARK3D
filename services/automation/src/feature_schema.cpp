@@ -91,7 +91,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Shaft, "A shaft of round sections, count of them in use, on a face or at the origin point", "body face at origin"},
     TypeText{FeatureType::Spring, "A spring, on a face or at the origin point. With toolFace, a compression or disc spring is pressed into the gap up to that parallel face, and follows it", "body face at origin toolBody toolFace"},
     TypeText{FeatureType::Bearing, "A standard bearing for the bore, on a face or at the origin point", "body face at origin"},
-    TypeText{FeatureType::BoltedJoint, "Bolts through bodies, with holes, nuts and washers. They stand on the points or circles of a sketch, or at one place. diameter is in mm, for inch sizes too: 6.35 is 1/4-20 UNC. For those, the grades stand for SAE 5, SAE 8 and ASTM A574", "body toolBodies face at sketch"},
+    TypeText{FeatureType::BoltedJoint, "Bolts through bodies, with holes, nuts and washers. They stand on the points or circles of a sketch, at one place, or in the holes of faces. diameter is in mm, for inch sizes too: 6.35 is 1/4-20 UNC. For those, the grades stand for SAE 5, SAE 8 and ASTM A574", "body toolBodies face faces at sketch"},
     TypeText{FeatureType::Frame, "Steel sections along the lines of the sketches in references, or edges of toolBody. size counts the sizes of the section from 0", "references toolBody edges"},
     TypeText{FeatureType::TrimMember, "Ends a member of a frame at a face of another body, or fits it around that body", "body toolBody toolFace"},
     TypeText{FeatureType::EndCap, "Closes the flat ends of a member with plates", "body faces"},
@@ -166,8 +166,13 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SplineCut, "Cuts the teeth of a spline into the round face of a shaft, or into the wall of a hole. size counts the sizes of ISO 14 from 0. length 0 takes the whole face", "body face"},
     TypeText{FeatureType::ORing, "Cuts the groove for an O-ring into a round or flat face and adds the ring. diameter is for flat faces, the middle of the groove", "body face at"},
     TypeText{FeatureType::CutParts, "Cuts a sketch out of several bodies together, such as welded parts. Placed parts keep their files as they are. distance 0 goes through all", "body toolBodies sketch"},
+    TypeText{FeatureType::EditFaces, "Changes faces of any finished body, and the others follow. Offset moves them outwards by offset, Move and Copy by dx, dy and dz, Turn by angleDeg around an axis, Diameter gives round faces and fillets another size, and Align brings the first face to toolFace. followPlane, followAxis, followParallel, followSize and followSmooth take related faces along, and mirrored 1, 2 or 3 the mirror images in X, Y or Z", "body faces toolBody toolFace reference"},
+    TypeText{FeatureType::MeshEdit, "Changes a mesh. Combine joins it with toolBodies, cuts them away or keeps the overlap. Cut takes off the front of a plane. Shell hollows it. Smooth evens out bumps. Remesh makes triangles with sides of about length. Reduce keeps count triangles. Repair closes openings, and Rebuild makes a new surface. EraseAndFill removes the triangles within radius of places, and radius 0 fills the opening nearest to each. Bridge joins the openings nearest to two places. FromSolid turns a solid into a mesh. Texture raises a pattern of width by height around the first of places, or sinks it with a negative depth. share and share2 set how much of the spacing a bump takes at both ends", "body toolBodies operation reference toolBody toolFace places"},
+    TypeText{FeatureType::Lattice, "Fills a solid or a mesh with a lattice, which makes a mesh of it. width, length and height are the size of a cell, share is the part of the space that is material, from 0 to 1. With spread, share2 counts at the end along axis2, or at faces, and distance is how far that reaches. thickness is a closed skin. openFaces says how many of faces, the last ones, stay without it", "body faces"},
+    TypeText{FeatureType::FacePattern, "Many small objects over a face, whose size goes from diameter to diameterEnd. depth is their height or depth, and a Cut with depth 0 goes through. spread above 1 makes the size change late. spacing is between neighbors, rowGap between rings or rows, count the number of spokes, margin the free border. Separate makes a body of the objects", "body face"},
+    TypeText{FeatureType::ConnectFaces, "A new body that joins two or more faces of any bodies, flat ones or the outside of round parts, and keeps clearance from toolBodies. share is how much material it takes, from 0 to 1. It is a suggestion for a shape and does not look at loads", "faces toolBodies"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::CutParts) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::ConnectFaces) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -178,6 +183,21 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     }
     if (parameter == param::kBorders) {
         return {"Free", "InPlace", "Tangent", "Curvature"};
+    }
+    if (parameter == param::kPattern && type == FeatureType::MeshEdit) {
+        return {"Picture", "Bumps", "Hexagons", "Knurl", "Ribs", "Waves"};
+    }
+    if (parameter == param::kPattern && type == FeatureType::FacePattern) {
+        return {"Rectangular", "Triangular", "Honeycomb", "Rings", "Spokes"};
+    }
+    if (parameter == param::kSpread && type == FeatureType::Lattice) {
+        return {"Even", "Along", "NearFaces"};
+    }
+    if (parameter == param::kGrowth) {
+        return {"Across", "Upward", "Outward"};
+    }
+    if (parameter == param::kMakes) {
+        return {"Raise", "Cut", "Separate"};
     }
     if (parameter == param::kPlane) {
         return {"YZ", "XZ", "XY"};
@@ -317,9 +337,15 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::SnapFit: return {"Hook", "Loop"};
         case FeatureType::MoldedElement: return {"Shape", "Pocket", "Rib", "KeepOut", "Cutout"};
         case FeatureType::Lip: return {"Lip", "Groove"};
+        case FeatureType::EditFaces: return {"Offset", "Move", "Turn", "Diameter", "Align", "Copy"};
         case FeatureType::Slot: return {"Plain", "Stepped", "TSlot"};
         case FeatureType::Finish: return {"Paint", "PowderCoating", "Anodizing", "Plating", "Galvanizing", "HeatTreatment", "Polishing", "Blasting", "Other"};
         case FeatureType::Sketch3D: return {"Drawn", "Helix", "Projected", "Crossing", "Bridge"};
+        case FeatureType::MeshEdit:
+            return {"Combine", "Cut", "Shell", "Smooth", "Remesh", "Reduce", "Repair", "Rebuild", "EraseAndFill", "Bridge", "FromSolid", "Texture"};
+        case FeatureType::Lattice: return {"Gyroid", "SchwarzP", "SchwarzD", "Cross", "XCell", "Octet", "DiamondWall", "Honeycomb"};
+        case FeatureType::FacePattern: return {"Dome", "Cylinder", "Box", "Hexagon", "Cone"};
+        case FeatureType::ConnectFaces: return {"SmoothArms", "FlatArms", "Chain", "Web", "Block", "Frame"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
         case FeatureType::WorkAxis: return {"Standard", "Edge", "TwoPoints", "TwoPlanes"};
@@ -371,14 +397,22 @@ bool IsSwitch(std::string_view parameter) {
         param::kCentered,
         param::kChord,
         param::kClearAbove,
+        param::kClosed,
+        param::kCutObjects,
         param::kDriven,
         param::kEach,
         param::kEngrave,
         param::kFlanges,
         param::kFlipped,
+        param::kFollowAxis,
+        param::kFollowParallel,
+        param::kFollowPlane,
+        param::kFollowSize,
+        param::kFollowSmooth,
         param::kGrounded,
         param::kHeadWasher,
         param::kHollow,
+        param::kKeepEdges,
         param::kKeepTools,
         param::kKeys,
         param::kKeyway,
@@ -762,6 +796,9 @@ json FeatureToJson(const FeatureNode& f, bool withGeometry) {
     for (const auto& move : f.pointMoves) {
         j["moves"].push_back({move.row, move.column, Tidy(move.offset.x), Tidy(move.offset.y), Tidy(move.offset.z)});
     }
+    for (const auto& place : f.places) {
+        j["places"].push_back({Tidy(place.x), Tidy(place.y), Tidy(place.z)});
+    }
     if (withGeometry && f.sketch) {
         j["geometry"] = json::parse(SerializeSketch(*f.sketch));
     }
@@ -830,7 +867,7 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
             f.targetFaceId = faceOf(bodyId, TextIn(value, key));
         } else if (key == "faces") {
             f.targetFaceIds.clear();
-            const bool connects = f.type == document::FeatureType::Pipe || f.type == document::FeatureType::Harness;
+            const bool connects = f.type == FeatureType::Pipe || f.type == FeatureType::Harness || f.type == FeatureType::ConnectFaces;
             for (const auto& name : TextsIn(value, key)) {
                 f.targetFaceIds.push_back(connects ? FindPlace(name, session) : faceOf(f.targetBodyId, name));
             }
@@ -862,6 +899,14 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
                 }
                 f.pointMoves.push_back({move[0].template get<int>(), move[1].template get<int>(),
                                         {move[2].template get<double>(), move[3].template get<double>(), move[4].template get<double>()}});
+            }
+        } else if (key == "places" && f.type == FeatureType::MeshEdit) {
+            f.places.clear();
+            for (const auto& place : value) {
+                if (!place.is_array() || place.size() != 3 || !std::all_of(place.begin(), place.end(), [](const auto& n) { return n.is_number(); })) {
+                    throw ApiError("Each of the places must be [x, y, z]");
+                }
+                f.places.push_back({place[0].template get<double>(), place[1].template get<double>(), place[2].template get<double>()});
             }
         } else if (key == "toolFace") {
             f.toolFaceId = faceOf(f.toolBodyId, TextIn(value, key));

@@ -1,0 +1,58 @@
+:root {
+    color-scheme: light dark;
+    --surface: #f5f6f7; --field: #ffffff; --border: #c9ced4; --text: #1d2733; --faint: #5a6673;
+    --accent: #0a68b4; --accent-text: #ffffff; --error: #b3261e; --top: #dfe6ee; --bottom: #f8fafc;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --surface: #2b3138; --field: #1f242a; --border: #475059; --text: #e8ecf0; --faint: #a9b4bf;
+        --accent: #4aa3e8; --accent-text: #0c1620; --error: #ff9d94; --top: #3a444f; --bottom: #20262d;
+    }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--surface); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+h1 { margin: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+h2 { margin: 0 0 8px; font-size: 14px; }
+#author { flex: 1; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+main { flex: 1; display: flex; min-height: 0; }
+.side { width: 300px; flex: none; padding: 12px; overflow-y: auto; border-left: 1px solid var(--border); }
+#parts { width: 220px; border-left: 0; border-right: 1px solid var(--border); }
+#stage { flex: 1; position: relative; min-width: 0; background: linear-gradient(var(--top), var(--bottom)); }
+#stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+#model { cursor: grab; outline: none; }
+#model:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#ink { pointer-events: none; }
+#stage.drawing #ink { pointer-events: auto; cursor: crosshair; }
+.notice { position: absolute; inset: 40% 20px auto; margin: 0; text-align: center; font-size: 16px; }
+#views { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 4px; }
+#hint { position: absolute; left: 0; right: 0; bottom: 48px; margin: 0; text-align: center; color: var(--faint); font-size: 12px; pointer-events: none; }
+button { min-height: 30px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 4px; background: var(--field); color: var(--text); font: inherit; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button[aria-pressed="true"], button[aria-expanded="true"], .main { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button:disabled { opacity: .5; cursor: default; }
+ul, ol { list-style: none; margin: 0 0 12px; padding: 0; }
+#partList label { display: flex; align-items: center; gap: 8px; padding: 3px 0; overflow-wrap: anywhere; }
+#allParts { margin-bottom: 8px; }
+#commentList button { display: block; width: 100%; height: auto; margin-bottom: 8px; padding: 8px 10px; text-align: left; }
+#commentList button[aria-pressed="true"] { background: var(--field); border: 2px solid var(--accent); color: var(--text); padding: 7px 9px; }
+#commentList strong, #commentList time { display: inline-block; margin-right: 8px; }
+#commentList time, .faint, #noComments { color: var(--faint); font-size: 12px; }
+#commentList p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+form { display: grid; gap: 6px; border-top: 1px solid var(--border); padding-top: 12px; }
+form label { font-weight: 600; }
+input, textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px; background: var(--field); color: var(--text); font: inherit; resize: vertical; }
+input[type="checkbox"] { width: auto; flex: none; margin: 0; }
+.row { display: flex; gap: 6px; }
+#problem { margin: 0; color: var(--error); }
+#problem:empty { display: none; }
+.faint { margin: 0; }
+@media (max-width: 760px) {
+    main { flex-direction: column; }
+    #stage { flex: 1 1 55%; min-height: 220px; }
+    .side, #parts { width: auto; max-height: 45%; border: 0; border-top: 1px solid var(--border); }
+    #hint { display: none; }
+}

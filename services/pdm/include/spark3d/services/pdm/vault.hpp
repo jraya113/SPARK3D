@@ -3,7 +3,9 @@
 #include "spark3d/services/pdm/vault_types.hpp"
 
 #include <filesystem>
+#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -89,6 +91,31 @@ public:
     void Revise(const User& by, const std::vector<Id>& files, const std::string& comment);
     [[nodiscard]] static bool MayMove(State from, State to, Role role);
 
+    // --- Views that open in a web browser ---
+    /// Shares contents that were uploaded before. `days` 0 keeps the view until it is deleted.
+    SharedView ShareView(const User& by, const std::string& name, const std::string& content, int days);
+    /// All that can still be opened, newest first. The comments come without what was drawn. Views whose time is over
+    /// come too, without a token, for those who may delete them.
+    [[nodiscard]] std::vector<SharedView> SharedViews(const User& by) const;
+    /// Removes the view, its comments and its model for good, also when its time is over. Only for the one who shared
+    /// it, or an administrator.
+    void DeleteSharedView(const User& by, Id view);
+    /// Does the same with every view that ended at least kDaysAfterEnd days before `now`, in seconds since 1970. One
+    /// without an end stays, and so do all files of the vault. Says how many it deleted.
+    int DeleteOldViews(std::int64_t now);
+    void DeleteViewComment(const User& by, Id comment);
+    /// The view that a link leads to. Nothing when it was deleted or its time is over.
+    [[nodiscard]] std::optional<SharedView> FindSharedView(const std::string& token) const;
+    [[nodiscard]] std::filesystem::path SharedViewPath(const std::string& token) const;
+    /// The name, the text and the mark come from a stranger. Throws when they are too long.
+    void AddViewComment(const std::string& token, const ViewComment& comment);
+
+    // --- Shapes, to find similar ones ---
+    /// The files whose names end in one of these, such as ".spark3d".
+    [[nodiscard]] std::vector<ShapeInfo> Shapes(const std::vector<std::string>& endings) const;
+    /// Keeps the descriptions of shapes, by the contents that they are of.
+    void StoreShapes(const User& by, const std::map<std::string, std::string>& shapes);
+
     // --- Contents, named by their SHA-256 ---
     [[nodiscard]] bool HasContent(const std::string& hash) const;
     /// Throws for a text that is not a hash, so that nothing else is ever reached.
@@ -103,6 +130,11 @@ public:
     void BackUp(const std::filesystem::path& folder) const;
 
 private:
+    /// Without the model, which RemoveUnwanted takes.
+    void ForgetView(const User& by, Id view, const std::string& name, const std::string& content);
+    /// Removes the models of deleted views, except those that something else still uses.
+    void RemoveUnwanted();
+
     struct Impl;
     std::filesystem::path folder_;
     std::unique_ptr<Impl> impl_;

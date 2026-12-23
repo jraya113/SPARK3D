@@ -824,6 +824,12 @@ Adds points from an Excel or CSV file, as single points, joined by lines, or as 
 
 Put X in the first column and Y in the second, one point in each row. The unit, such as **mm** or **in**, can stand in the first cell. Without one, the numbers are millimeters. The columns may have the headings **X** and **Y**.
 
+#### Mesh Section {#sketch.mesh_section icon=mesh-section}
+
+Draws where the plane of the sketch cuts a mesh, as lines, arcs and circles.
+
+Set how far they may be from the mesh. A larger value gives fewer and longer curves.
+
 #### Stretch {#sketch.stretch icon=sketch-stretch}
 
 Moves what is selected, and the lines that join it to the rest get longer or shorter.
@@ -835,6 +841,12 @@ Drag a box around the part that moves, or click its points. Sizes between the mo
 Leaves out the part of the model that lies in front of the sketch, so that you can see into it. Press **F7**, and again to show it.
 
 Only the view changes, not the model. Finishing the sketch shows everything again.
+
+#### Keep Relations {#sketch.keep_relations icon=keep-relations}
+
+Keeps the drawing in shape while you drag a point, also where it has no constraints.
+
+Lines that are level, upright, parallel or square stay so, and tangent, concentric and equal curves too. The sketch stores nothing of this, so you can draw freely again when it is off.
 
 #### Show Open Ends {#sketch.open_ends icon=open-ends}
 
@@ -1133,6 +1145,14 @@ Changes the shape of a form. Double-clicking the form in the model browser does 
 
 **Good to know**: Shell can open a form anywhere while the rest of it has no sharp edge. Later steps that hold on to faces of the form, such as a hole, may need new picks after you add or delete faces.
 
+#### Connect Faces {#connectFacesButton model.connect_faces icon=connect-faces}
+
+Suggests a shape that joins two or more faces, of one body or of several. The faces can be flat, or the outside of round parts.
+
+Select the faces, and the bodies to avoid, such as screws or a motor. Then try the shapes and the amount of material until one fits. The result is a new body. Use **Combine** to join it with the others.
+
+The shapes do not know the loads. Check their strength on the **Simulate** tab.
+
 ### Refine a solid {#modify}
 
 #### Hole {#holeButton mini.model.hole model.hole icon=hole}
@@ -1202,9 +1222,9 @@ Turn on **Cut the thread into the solid** to model it.
 
 #### Direct {#directEditButton model.offset_face mini.model.offset_face edit.offset icon=offset-face}
 
-Moves a flat or round face in or out by a distance.
+Moves, turns, resizes, aligns or copies faces of any solid, also of an imported one. Fillets and faces beside them follow.
 
-Select the face, start the command, and drag the arrow or type the distance. **Move Face** in the small toolbar beside a selected face does the same. A negative distance pushes the face in.
+Select faces, start the command, and choose the change. Drag an arrow or type the value. **Move Face** in the small toolbar beside a selected face does the same. A negative distance pushes a face in. The boxes below let faces in the same plane, around the same axis, of the same size or on the mirrored side change too.
 
 #### Delete Face {#deleteFaceButton model.delete_heal tablet.delete_face icon=delete-face}
 
@@ -1490,6 +1510,24 @@ Repeats a body or features along a sketch or edges. The start of the path stands
 
 Repeats a body or features at the points of a sketch. The first point stands for the original.
 
+#### Geometric {#facePatternButton model.face_pattern icon=face-pattern}
+
+Spreads small objects over a flat or curved face, such as a grip, vents or a speaker grille. Their size changes from the start to the end.
+
+- **Result** raises the objects, cuts them into the body, or makes a new body of them, such as for printing in a second color.
+- **Size changes** sets the way: along the rows, from row to row, or from the middle outwards.
+- Objects that would cross the border are left out, unless **Also objects that the border cuts** is on.
+
+A pattern can have up to 3,000 objects.
+
+#### Lattice {#latticeButton model.lattice icon=lattice}
+
+Fills a body with small cells instead of solid material. It gets lighter and keeps its outside shape. The result is a mesh, so do this last.
+
+- **Share of material** is 1 for solid. The panel shows how thick the walls or rods get. Compare it with what your printer can make.
+- **Changes** puts more material at one end of the body, or near faces that you select.
+- **Closed skin** covers the outside. Open at least one face, or powder and resin stay inside.
+
 ### Surfaces {#surfaces}
 
 Surfaces have no thickness. The **Surface** group builds them and turns them into solids.
@@ -1680,10 +1718,10 @@ Right-click a row to see what you can do with it. The most important entries are
 
 | Row | What its menu has |
 | --- | --- |
-| The document, at the top | **Properties**, **Measure**, **Export**, and opening or closing all rows |
+| The document, at the top | **Open File Location**, which shows its file in its folder, **Properties**, **Measure**, **Export**, and opening or closing all rows |
 | A body, such as **Solid1** | **Visibility**, **Isolate**, **Color**, **Material**, **Export** for this body alone, **Rename** and **Properties** |
 | A sketch | **Edit Sketch**, **Share Sketch**, **Redefine**, **Visibility** and **Dimension Visibility** |
-| A placed part | **Open Part**, **Edit in Place**, **Replace Part**, **Grounded**, **Relationships**, **Visibility** and **Isolate** |
+| A placed part | **Open Part**, **Edit in Place**, **Open File Location**, **Replace Part**, **Grounded**, **Relationships**, **Visibility** and **Isolate** |
 | A feature | **Edit Feature**, **Rename**, **Suppress Feature** and **Delete** |
 
 ### Sketches in the browser {#browser-sketches}
@@ -1994,15 +2032,21 @@ You can also say several commands at once, such as "Sketch on the top face, circ
 
 #### Import {#importButton importAction file.import icon=import-model}
 
-Brings in a file from another program, in a tab of its own or into this document. See [Files from other programs](#formats) for the formats.
+Opens a file from another program in a new tab. See [Files from other programs](#formats) for the formats.
 
-When the document already holds something, SPARK3D asks: **Open in New Tab** keeps the two apart, and **Add to** puts the parts into the document on show, where they can lie on top of the ones that are there. From the Home page, the file always gets its own tab. Every added part becomes a body, and one undo takes them all out again. A mesh file opens a panel:
+Documents that are open stay as they are. To put the parts into the document on show, use [Import into This Document](#importHereAction). On a tablet, Import adds the parts to the document. A mesh file opens a panel:
 
 - **Import as**: **Solid** makes a body that you can cut, drill and change. **Mesh** keeps the triangles as they are.
 - **Units in the file**: STL, OBJ and PLY files do not say what they are measured in. Choose the unit that gives the size you expect. The size below it follows.
 - **Simplify**: replaces the triangles with fewer and larger ones that follow the same surface. **Triangles to keep** sets how many. This is on when a solid would need more than 20,000 faces, as detailed scans do. Fine detail gets lost, and the file on your disk stays as it is.
 
 A mesh that cannot become a solid is imported as a mesh, with the reason.
+
+#### Import into This Document {#importHereAction file.import_here icon=import-model}
+
+Adds the parts of a file from another program to the document on show. It is in the **File** menu.
+
+Every part becomes a body, and one undo takes them all out again. They keep the place that they have in their file, so they can lie on top of what is there. [Import](#importButton) opens the file in a new tab instead.
 
 #### Convert to Solid {#meshToSolidButton icon=mesh-to-solid}
 
@@ -2012,6 +2056,52 @@ Turns an imported mesh into a solid that you can model with.
 2. For a mesh with more than 5,000 triangles, choose whether to **Simplify** it and how many triangles to keep.
 
 Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
+
+#### Combine Meshes {#meshCombineButton mesh.combine icon=mesh-combine}
+
+Joins meshes, cuts one out of another, or keeps only the overlap. Solids can take part too.
+
+#### Cut Mesh {#meshCutButton mesh.cut icon=mesh-cut}
+
+Cuts off one side of a mesh at a plane or a flat face, and can close the cut.
+
+#### Shell Mesh {#meshShellButton mesh.shell icon=mesh-shell}
+
+Hollows a mesh, with a wall on the inside or the outside of its surface.
+
+#### Smooth Mesh {#meshSmoothButton mesh.smooth icon=mesh-smooth}
+
+Evens out bumps of a mesh. A higher strength takes out larger ones.
+
+#### Remesh {#meshRemeshButton mesh.remesh icon=mesh-even}
+
+Gives a mesh even triangles of the size you set, on the same surface.
+
+#### Reduce Mesh {#meshReduceButton mesh.reduce icon=mesh-reduce}
+
+Follows the same surface with fewer triangles.
+
+#### Repair Mesh {#meshRepairButton mesh.repair icon=mesh-repair}
+
+Closes the openings of a mesh and turns all triangles outwards. For badly damaged meshes, rebuild the surface.
+
+#### Erase and Fill {#meshFillButton mesh.fill icon=mesh-fill}
+
+Click a bump or a flaw. The triangles around it go, and a smooth patch closes the place.
+
+#### Bridge Openings {#meshBridgeButton mesh.bridge icon=mesh-bridge}
+
+Click a mesh near two openings to join them with a band.
+
+#### Mesh Texture {#meshTextureButton mesh.texture icon=mesh-texture}
+
+Raises bumps, hexagons, a knurl, ribs, waves or a picture on a mesh, or sinks them into it.
+
+Click where the middle goes. The texture follows curved surfaces and ends at sharp edges. In a picture, white is high. Bumps, hexagons and ribs can grow from one end to the other.
+
+#### Convert to Mesh {#solidToMeshButton mesh.from_solid icon=solid-to-mesh}
+
+Turns a solid into triangles, to work on it with the mesh commands.
 
 #### Point Cloud {#pointCloudButton icon=point-cloud}
 
@@ -2136,11 +2226,47 @@ Colors a body by how a mold releases it, and shows undercuts and walls that need
 
 It is in the **Inspect** tab, on the desktop only. The body is checked in small triangles, so the edge of a color can be a little off.
 
+#### Find Similar {#findSimilarButton icon=find-similar}
+
+Finds parts of the same form as the open part or the selected bodies, in a folder or in the vault.
+
+Larger, smaller and mirrored ones count too, and the list says how the size differs. Assemblies are left out.
+
 #### Wall Thickness {#wallThicknessButton icon=wall-thickness}
 
 Colors a body by the thickness of its walls, and shows where they are too thin or too thick.
 
 Set both limits. The thickness is measured from each spot of the surface straight through the wall. The panel also gives the thinnest and the thickest place. Beside a corner it looks along the next wall, so an edge shows up as thick. It is in the **Inspect** tab, on the desktop only.
+
+#### Overhang Analysis {#overhangButton icon=overhang}
+
+Colors a body by how it comes out of a 3D printer, and shows which places need support below them.
+
+**Up in the printer** also lists the flat sides that the part can stand on, best first. Red needs support, and yellow is just within the angle. It is in the **Inspect** tab, on the desktop only.
+
+#### Send to 3D Printing {#sendToPrinterButton icon=send-to-printer}
+
+Opens a body in the program of your 3D printer, such as PrusaSlicer, OrcaSlicer, Bambu Studio or Cura.
+
+SPARK3D lists the programs that it finds. Choose **Another program** for any other. It is in the **Inspect** tab, on the desktop only.
+
+#### Model Rules {#modelRulesButton icon=model-rules}
+
+Checks the model against your own rules, such as the hole sizes that your shop can drill.
+
+**Edit Rules** changes the list, and exports it for others. The rules stay for all documents on this computer. Click a line to see where the model breaks a rule. It is in the **Inspect** tab, on the desktop only.
+
+#### Compare Versions {#compareVersionsButton icon=compare-versions}
+
+Shows what is different between this model and another version of it from a file.
+
+Green was added and red was taken away. The panel also lists the sizes and features that changed, when both files have a history. It is in the **Inspect** tab, on the desktop only.
+
+#### Cost Estimate {#costButton icon=cost-estimate}
+
+Works out roughly what a part costs to make, from its sizes and the prices and speeds of your shop.
+
+The prices have no currency, so use yours everywhere. SPARK3D remembers them. The result is a rough figure, not a quotation. It is in the **Inspect** tab, on the desktop only.
 
 #### Zebra Stripes {#zebraButton icon=zebra-stripes}
 
@@ -2293,6 +2419,12 @@ Fillets appear as solid beads in the 3D view and in the views of a drawing. They
 Looks for annotations that are missing, wrong or in conflict with each other.
 
 It finds, for example, a tolerance that names a datum that does not exist, an exact size without a geometric tolerance, a flatness that allows more than the size does, a tolerance on the wrong kind of face, and faces that nothing says anything about. Click a line to see where it is. It does not replace a review by someone who knows the part.
+
+#### Suggest {#suggestTolerancesButton icon=tolerance-advice}
+
+Suggests datums and geometric tolerances for a part, each with the reason for it.
+
+Uncheck what you do not want, then choose **OK**. The values come from the size of the part and the clearance of its screw holes. Someone who knows what the part is for has to review them. On the desktop only.
 
 #### Tolerance Stack-up {#stackUpButton icon=stack-up}
 
@@ -2723,7 +2855,7 @@ Lets a size of a part follow the parts around it, such as a bar that always fits
 2. In the assembly, click **Adapt Size** and choose the part and its parameter.
 3. Click two faces of other parts to use their distance, or a round face to use its diameter. **Add to it** leaves a play.
 
-The file of the part changes, so all places where it is used follow. After you move the other parts, [Update Parts](#updateComponentsButton) makes it fit again. A part with a [Table of Sizes](#configurationsButton) cannot adapt.
+The file of the part changes, so all places where it is used follow. After you move the other parts, [Update Parts](#updateComponentsButton) makes it fit again. It names the files and asks before it changes them. A part with a [Table of Sizes](#configurationsButton) cannot adapt.
 
 #### Contact Set {#contactSetButton asm.contact_set icon=contact-set}
 
@@ -2778,6 +2910,12 @@ The joint is a row in the browser. The parts keep their shape and can still move
 Finds a way to take parts out without hitting the others.
 
 Select the parts that come out and choose **Find a Way**. Then play the motion, or drag the slider. Hidden parts do not count, so hide what you take off first. When no way is found, there may still be a very narrow one.
+
+#### Suggest {#suggestButton asm.suggest icon=suggest-constraints}
+
+Finds constraints that hold parts where they lie now, such as in an imported assembly. Uncheck what you don't want.
+
+Select one part to see also the places where its holes or pins line up with those of the other parts.
 
 #### Fastener Stacks {#fastenerStackButton asm.fastener_stack icon=fastener-stack}
 
@@ -2897,6 +3035,12 @@ Adds bolts with nuts and washers, and drills the holes for them through every bo
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
 
 The bolt length follows the thickness of the bodies and takes the next standard length. Sizes are metric, from M3 to M30, or inch with a coarse thread, from 1/4 to 1 inch. Inch bolts use the grades of SAE and ASTM. Threads are not modeled: a threaded hole has the diameter of its drill.
+
+#### Fill Holes {#fillHolesButton design.fill_holes icon=fill-holes}
+
+Puts fitting screws into all holes that go through two or more parts, with washers and nuts.
+
+The size follows the hole, and a seat decides about the head. A smaller hole for a thread in the last part takes the place of a nut. Select parts first to fill only their holes.
 
 #### Frame {#frameButton design.frame icon=frame}
 
@@ -3471,6 +3615,19 @@ The strength of materials that break before they yield, such as glass and gray c
 
 The values are typical ones. The real strength depends on the exact alloy and its treatment. Wood, timber and composites are calculated as equally stiff in all directions, with the stiffness along the grain, so check them with care.
 
+#### Contacts {#contactsButton icon=study-contacts}
+
+Says what happens where the parts of a study touch: glued, sliding, or able to come apart.
+
+A study of stress, vibration, buckling or heat can be about several bodies. Select them all in **New Study** or **Edit Study**. Then choose for all parts that touch, or for one pair:
+
+- **Glued**: They move together, as when they are welded or bonded.
+- **Sliding**: They slide along each other without friction, but stay together.
+- **Touching**: They press on each other, rub, and can come apart. This takes longer.
+- **No contact**: They go through each other as if the other one was not there.
+
+After **Simulate**, the browser shows the force that passes between each pair.
+
 #### 3D Printing {#studyPrintingButton icon=study-printing}
 
 Says how the body is 3D printed, so that the study counts with its layers, its infill and its walls.
@@ -3559,6 +3716,18 @@ Adds the weight of the body itself. The size is the acceleration, so 9.81 m/s² 
 #### Spin {#spinLoadButton icon=load-spin}
 
 Turns the whole body around the axis of a round face. The speed pulls the material outward.
+
+#### Impact {#impactButton icon=load-impact}
+
+Says how fast bodies hit a hard floor, another part, or their own supports. It needs a study of the kind Impact.
+
+Type the height of a fall or a speed. For a part that hits another one, add both to the study, and hold the second one with a support if it cannot fly away. SPARK3D moves the parts to where they first touch, so the way there takes no time. Very small parts and small elements make the calculation longer. A part that falls on a corner tumbles and hits again, which can take minutes. **Stop Here** ends the calculation and shows what was found until then.
+
+#### Fan {#fanButton icon=cooling-fan}
+
+Blows air through a round opening. It needs a study of the kind Cooling with air.
+
+Click the edge of a round hole or a flat wall to put the fan there, or type its diameter and its middle. Type how much air it moves in an hour and choose where it blows to. Read the amount from the curve in the data sheet of the fan, because a fan moves less air through a narrow case than in the open.
 
 #### Warming {#warmingLoadButton icon=load-warming}
 
@@ -3674,6 +3843,24 @@ Draws the edges of the elements on the result.
 
 Saves the study with its material, loads, supports, results and pictures, as a web page or a PDF file.
 
+#### Compare {#compareStudiesButton icon=study-compare}
+
+Shows the results of two studies side by side, with the same colors for both and a table of their numbers.
+
+Simulate both studies first, for example a study and a changed copy of it. The two views turn together. The last column of the table says by how much the second study differs from the first one.
+
+#### Force Curve {#forceCurveButton icon=impact-curve}
+
+Shows how the force of an impact grows and fades. The button is there after an impact study is solved.
+
+The line marks the moment that is shown. Animate plays all moments, and the list under Results picks one.
+
+#### Lighter Shapes {#lighterShapesButton icon=study-lighter}
+
+Finds shapes that carry the loads of a stress study with less material, and shows several of them side by side.
+
+Set up a stress study of one body with its supports and loads. Say how much material should stay, and how the part is made: cut from all sides for a 3D printer, or straight through for a saw, a laser or a mill. Faces with supports and loads stay, and so do others that you pick. The window compares the weight, the stiffness and the safety factor of the shapes, and adds the one you choose as a new mesh body. The safety factor is an estimate. The part's own weight is left out.
+
 #### Export Mesh {#meshButton icon=mesh}
 
 Divides a body into small elements and saves them for another simulation program.
@@ -3694,9 +3881,19 @@ Makes a 3D device from a KiCad board, with the board and every component as a bo
 2. Click **Open Board** and choose the `.kicad_pcb` file.
 3. Save the document. It then holds everything, and can be opened on a computer without KiCad.
 
-The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import** adds only the shape of a board to the document that is open.
+The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import into This Document** adds only the shape of a board to the document that is open.
 
-SPARK3D does not follow later changes in KiCad. Open the board again to get them.
+SPARK3D does not follow later changes in KiCad by itself. [Update Board](#updateBoardButton) brings them in.
+
+#### Update Board {#updateBoardButton icon=circuit-board-update}
+
+Brings in what has changed in KiCad since the board was opened.
+
+1. Save the board in KiCad.
+2. Click **Update Board**. If the board file has moved, choose it.
+3. Look at the list of changes and click **Update**.
+
+What did not change on the board stays where it is, with everything that you added to it here. **Undo** brings the old board back.
 
 #### New PLC {#newPlcButton icon=plc}
 
@@ -4017,6 +4214,19 @@ Puts one view of a part or an assembly on the sheet. While the panel is open:
 **Shaded** colors the faces. Bodies are gray, or have the colors of [Part Colors](#partColorsButton) while that is on. **Dimensions** adds the sizes as [Automatic Dimensions](#autoDimensionButton) does. A shaded view keeps its colors in a PDF file, but a DXF file only gets the lines.
 
 With two or more bodies, **Parts** can draw them apart, as [Exploded View](#explodeButton) shows them. In a [presentation](#savePresentationButton), it offers the views of the presentation. Views made from this one show the parts the same way, and all of them follow when you move a part or change the spacing. Thin lines lead from where a part belongs to where it is drawn. Annotations of the model are not shown in such a view. To change a view that is on the sheet already, double-click it.
+
+#### Automatic {#autoDrawingButton icon=auto-drawing}
+
+Fills an empty sheet by itself. It picks the front view, adds the views that show something new, and writes the sizes.
+
+A sheet that already has views stays as it is, and the drawing gets a new one. The panel shows the result before you accept it, and you choose what it adds:
+
+- **Isometric view** and **Hidden lines**.
+- **Dimensions**, as [Automatic Dimensions](#autoDimensionButton) makes them.
+- **Notes at holes** with the size, the depth, the thread and how many there are.
+- **Parts list and balloons** for an assembly. An assembly only gets its overall dimensions, because its parts have drawings of their own.
+
+A long round part lies level, as in a lathe. The scale is the largest usual one at which nothing overlaps. Check the drawing before you give it to someone: the program does not know which sizes matter for the function of the part.
 
 #### Projected View {#projectedViewButton icon=projected-view}
 
@@ -4711,6 +4921,18 @@ Only administrators can use it. Turn off **Can sign in** for someone who has lef
 Shows the address and fingerprint of the server, and where your copies are.
 
 You can also change your password and disconnect here. For a vault on this computer, you can back it up and stop its server.
+
+#### Share View {#pdmShareViewButton icon=pdm-share-view}
+
+Makes a link that shows the open model in a web browser, as the 3D view shows it now.
+
+Others can turn it, hide parts, draw on it and write comments, without SPARK3D and without a password. The link works for everyone who reaches your PDM server.
+
+#### Shared Views {#pdmSharedViewsButton icon=pdm-shared-views}
+
+Lists the views that are shared, with their links and comments. **Delete** ends sharing at once and removes the model and the comments from the server for good.
+
+A view whose time is over can no longer be opened. The server deletes it with its comments 30 days later. The one who shared it, or an administrator, can delete it here before that. The files in the vault stay.
 
 #### Add This Document {#pdmAddDocumentButton icon=pdm-add-document}
 

@@ -242,9 +242,14 @@ std::optional<kernel::FaceInfo> FeatureForm::InfoOf(const PickField* face) const
 }
 
 void FeatureForm::ArrowOnFace(const char* id, ValueBox* box, const PickField* face, double turn) {
-    AddArrow(id, box, [this, box, face, turn]() -> std::optional<Handle> {
+    ArrowOnFace(id, box, face, [turn]() { return turn; });
+}
+
+void FeatureForm::ArrowOnFace(const char* id, ValueBox* box, const PickField* face, const std::function<double()>& turnNow) {
+    AddArrow(id, box, [this, box, face, turnNow]() -> std::optional<Handle> {
         const auto info = InfoOf(face);
-        if (!info) {
+        const double turn = turnNow();
+        if (!info || turn == 0.0) {
             return std::nullopt;
         }
         return ArrowAt(info->centroid, {info->normal.x * turn, info->normal.y * turn, info->normal.z * turn}, box->value());

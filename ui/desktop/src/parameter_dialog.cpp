@@ -81,7 +81,7 @@ QString Describe(const PickField& field, const QWidget* panel) {
                                               [kind](const auto& item) { return item.kind == kind; }));
     };
     const auto tr = [](const char* text, int n) { return ParameterDialog::tr(text, nullptr, n).arg(n); };
-    if (field.mixed) {
+    if (field.mixed && field.kinds.size() > 1) {
         const int all = static_cast<int>(field.items.size());
         return all == 1 ? ParameterDialog::tr("1 item") : tr("%1 items", all);
     }
@@ -111,7 +111,11 @@ QString Describe(const PickField& field, const QWidget* panel) {
     if (const int edges = count(SelectionKind::Edge); edges > 0) {
         parts << (edges == 1 ? ParameterDialog::tr("1 edge") : tr("%1 edges", edges));
     }
-    return ParameterDialog::tr("%1 of %2").arg(parts.join(ParameterDialog::tr(" and ")),
+    const QString all = parts.join(ParameterDialog::tr(" and "));
+    if (std::ranges::any_of(field.items, [&](const auto& item) { return item.bodyId != field.BodyId(); })) {
+        return all;
+    }
+    return ParameterDialog::tr("%1 of %2").arg(all,
                                                nameOf(field.BodyId()));
 }
 

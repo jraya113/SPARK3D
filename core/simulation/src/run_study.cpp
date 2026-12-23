@@ -5,6 +5,7 @@
 #include "spark3d/meshing/gmsh_mesher.hpp"
 #include "spark3d/simulation/deck.hpp"
 #include "spark3d/solvers/solver_runner.hpp"
+#include "impact.hpp"
 #include "integrate.hpp"
 #include "print_warping.hpp"
 #include "recovery.hpp"
@@ -17,6 +18,7 @@
 #include <fstream>
 #include <functional>
 #include <limits>
+#include <new>
 #include <utility>
 #include <vector>
 
@@ -37,22 +39,6 @@ std::string ReasonIn(const std::string& log) {
     std::replace(text.begin(), text.end(), '\r', ' ');
     text.erase(std::unique(text.begin(), text.end(), [](char a, char b) { return a == ' ' && b == ' '; }), text.end());
     return text;
-}
-
-std::vector<Reaction> ReactionsOf(const Deck& deck, const ResultStep& step) {
-    std::vector<Reaction> out;
-    if (step.force.size() != deck.nodeLoads.size()) {
-        return out;
-    }
-    for (const auto& support : deck.supports) {
-        Reaction r{support.supportId, {}};
-        for (const int n : support.nodes) {
-            const auto i = static_cast<std::size_t>(n);
-            r.force = Plus(r.force, Minus(step.force[i], deck.nodeLoads[i]));
-        }
-        out.push_back(r);
-    }
-    return out;
 }
 
 /// Elements that are small enough for the heat spots, and that grow away from them.
@@ -78,14 +64,20 @@ std::function<double(const Vec3&)> SizeAroundSpots(const Study& study) {
 /// Fills the small holes that the study leaves out, and takes their faces out of it. Returns why that
 /// is not possible, or nothing.
 std::string LeaveOutHoles(RunRequest& request) {
-    auto filled = kernel::FillSmallHoles(request.shape, request.study.leftOutHoles);
-    if (!filled) {
-        return filled.error + ". Set the size of the holes to leave out to 0 in Mesh Settings";
-    }
-    for (auto& [id, index] : request.faceIndices) {
-        if (index >= 0 && static_cast<std::size_t>(index) < filled.value.faceIndices.size()) {
-            index = filled.value.faceIndices[static_cast<std::size_t>(index)];
+    const auto bodies = BodiesOf(request.study);
+    for (std::size_t part = 0; part < bodies.size(); ++part) {
+        auto& shape = part == 0 ? request.shape : request.others.at(part - 1);
+        auto filled = kernel::FillSmallHoles(shape, request.study.leftOutHoles);
+        if (!filled) {
+            return filled.error + ". Set the size of the holes to leave out to 0 in Mesh Settings";
         }
+        for (auto& [key, index] : request.faceIndices) {
+            if (index >= 0 && static_cast<std::size_t>(index) < filled.value.faceIndices.size() &&
+                BodyAndFace(request.study, key).bodyId == bodies[part]) {
+                index = filled.value.faceIndices[static_cast<std::size_t>(index)];
+            }
+        }
+        shape = std::move(filled.value.shape);
     }
     std::string onlyOnHoles;
     const auto drop = [&](std::vector<std::string>& ids, const std::string& name) {
@@ -111,9 +103,168 @@ std::string LeaveOutHoles(RunRequest& request) {
         drop(local.faceIds, {});
         return local.faceIds.empty();
     });
-    onlyOnHoles = std::move(found);
-    request.shape = std::move(filled.value.shape);
-    return onlyOnHoles;
+    return found;
+}
+
+/// Divides each body into elements and puts them into one mesh.
+kernel::Result<meshing::VolumeMesh> MeshParts(const RunRequest& request, std::vector<MeshPart>& parts) {
+    const auto bodies = BodiesOf(request.study);
+    meshing::VolumeMesh all;
+    for (std::size_t part = 0; part < bodies.size(); ++part) {
+        const auto& shape = part == 0 ? request.shape : request.others.at(part - 1);
+        const auto& name = part < request.names.size() ? request.names[part] : bodies[part];
+        meshing::VolumeMeshOptions options;
+        options.size = request.study.elementSize > 0.0 ? request.study.elementSize : AutomaticElementSize(shape);
+        if (request.study.kind == StudyKind::Impact) {
+            // The smallest element sets the step in time for all of them, so small rounds get few.
+            options.minSize = 0.4 * options.size;
+            options.elementsAroundCircle = 8;
+        }
+        for (const auto& local : request.study.localSizes) {
+            meshing::FaceMeshSize faces{{}, local.size};
+            for (const auto& key : local.faceIds) {
+                const auto it = request.faceIndices.find(key);
+                if (it != request.faceIndices.end() && it->second >= 0 && BodyAndFace(request.study, key).bodyId == bodies[part]) {
+                    faces.faceIndices.push_back(it->second);
+                }
+            }
+            if (!faces.faceIndices.empty()) {
+                options.faceSizes.push_back(std::move(faces));
+            }
+        }
+        options.sizeAt = SizeAroundSpots(request.study);
+        auto mesh = meshing::GmshMesher::MeshSolid(shape, options);
+        if (!mesh) {
+            mesh.error = bodies.size() > 1 ? name + ": " + mesh.error : mesh.error;
+            return mesh;
+        }
+        auto& own = mesh.value;
+        parts.push_back({bodies[part],
+                         name,
+                         {all.nodes.size(), all.nodes.size() + own.nodes.size()},
+                         {all.elements.size(), all.elements.size() + own.elements.size()},
+                         {all.faces.size(), all.faces.size() + own.faces.size()}});
+        if (part == 0) {
+            all = std::move(own);
+            continue;
+        }
+        const int shift = static_cast<int>(all.nodes.size());
+        all.nodes.insert(all.nodes.end(), own.nodes.begin(), own.nodes.end());
+        for (auto& e : own.elements) {
+            std::for_each(e.begin(), e.end(), [shift](int& n) { n += shift; });
+        }
+        all.elements.insert(all.elements.end(), own.elements.begin(), own.elements.end());
+        for (auto& face : own.faces) {
+            for (auto& t : face.triangles) {
+                std::for_each(t.begin(), t.end(), [shift](int& n) { n += shift; });
+            }
+            std::for_each(face.nodes.begin(), face.nodes.end(), [shift](int& n) { n += shift; });
+            all.faces.push_back(std::move(face));
+        }
+        all.straightened += own.straightened;
+        if (request.cancel && request.cancel->load()) {
+            return kernel::Result<meshing::VolumeMesh>::Failure({});
+        }
+    }
+    return kernel::Result<meshing::VolumeMesh>::Success(std::move(all));
+}
+
+/// The forces of contacts that CalculiX solved. The stress in the surfaces gives an estimate, and the
+/// forces on each part must add up to zero. `reactions` holds what the supports do to each node.
+void FindContactForces(StudyResult& result, const Deck& deck, const std::vector<Vec3>& reactions) {
+    const auto& stress = result.steps.front().stress;
+    if (stress.empty() || std::none_of(deck.pairs.begin(), deck.pairs.end(), [](const auto& p) { return p.solved; })) {
+        return;
+    }
+    for (std::size_t i = 0; i < deck.pairs.size(); ++i) {
+        if (!deck.pairs[i].solved) {
+            continue;
+        }
+        auto& sum = result.contacts[i].force;
+        ForEachPoint(result.mesh, deck.pairs[i].followerFaces, [&](const SurfacePoint& p) {
+            Stress s{};
+            for (std::size_t n = 0; n < 6; ++n) {
+                for (std::size_t k = 0; k < 6; ++k) {
+                    s[k] += p.shape[n] * stress[static_cast<std::size_t>((*p.triangle)[n])][k];
+                }
+            }
+            const Vec3& n = p.normal;
+            sum = Plus(sum, Times({s[0] * n.x + s[3] * n.y + s[5] * n.z, s[3] * n.x + s[1] * n.y + s[4] * n.z, s[5] * n.x + s[4] * n.y + s[2] * n.z}, p.area));
+        });
+    }
+    std::vector<Vec3> outside(result.parts.size());
+    std::vector<int> open(result.parts.size(), 0); // The number of contacts whose force is an estimate
+    for (std::size_t p = 0; p < outside.size(); ++p) {
+        for (std::size_t n = result.parts[p].nodes.begin; n < result.parts[p].nodes.end; ++n) {
+            outside[p] = Plus(outside[p], Plus(deck.nodeLoads[n], reactions[n]));
+        }
+    }
+    for (const auto& pair : deck.pairs) {
+        open[pair.follower] += pair.solved ? 1 : 0;
+        open[pair.leader] += pair.solved ? 1 : 0;
+    }
+    for (int round = 0; round < 2000; ++round) {
+        double change = 0.0;
+        double size = 0.0;
+        for (std::size_t p = 0; p < outside.size(); ++p) {
+            if (open[p] == 0) {
+                continue;
+            }
+            Vec3 sum = outside[p];
+            for (std::size_t i = 0; i < deck.pairs.size(); ++i) {
+                const auto& pair = deck.pairs[i];
+                if (pair.follower == p || pair.leader == p) {
+                    sum = Plus(sum, Times(result.contacts[i].force, pair.follower == p ? 1.0 : -1.0));
+                }
+            }
+            for (std::size_t i = 0; i < deck.pairs.size(); ++i) {
+                const auto& pair = deck.pairs[i];
+                if (pair.solved && (pair.follower == p || pair.leader == p)) {
+                    auto& force = result.contacts[i].force;
+                    force = Minus(force, Times(sum, (pair.follower == p ? 1.0 : -1.0) / open[p]));
+                }
+            }
+            change = std::max(change, Length(sum));
+            size = std::max(size, Length(outside[p]));
+        }
+        if (change <= 1.0e-6 * size) {
+            break;
+        }
+    }
+}
+
+/// Finds what the parts and the supports do to each other, from the forces that are left at the nodes.
+void AddForces(StudyResult& result, const Deck& deck) {
+    const auto& step = result.steps.front();
+    if (step.force.size() != deck.nodeLoads.size()) {
+        return;
+    }
+    for (const auto& pair : deck.pairs) {
+        result.contacts.push_back({{result.parts[pair.follower].bodyId, result.parts[pair.leader].bodyId}, pair.kind, {}});
+    }
+    std::vector<Vec3> left(step.force.size());
+    for (std::size_t i = 0; i < left.size(); ++i) {
+        left[i] = Minus(step.force[i], deck.nodeLoads[i]);
+    }
+    for (const auto& tie : deck.ties) {
+        auto& own = left[static_cast<std::size_t>(tie.node)];
+        const double force = Dot(own, tie.direction);
+        own = Minus(own, Times(tie.direction, force));
+        auto& sum = result.contacts[tie.pair].force;
+        sum = Plus(sum, Times(tie.direction, force));
+        for (const auto& term : tie.terms) {
+            auto& other = left[static_cast<std::size_t>(term.node)];
+            (term.axis == 0 ? other.x : term.axis == 1 ? other.y : other.z) += force * term.factor;
+        }
+    }
+    FindContactForces(result, deck, left);
+    for (const auto& support : deck.supports) {
+        Reaction r{support.supportId, {}};
+        for (const int n : support.nodes) {
+            r.force = Plus(r.force, left[static_cast<std::size_t>(n)]);
+        }
+        result.reactions.push_back(r);
+    }
 }
 
 template <typename Lookup>
@@ -160,14 +311,27 @@ void AddWarnings(StudyResult& result) {
                                           : "The plastic would break in places. Use more infill or thicker walls, or make the "
                                             "part thicker there");
         }
-    } else if (yield > 0.0 && RangeOf(ValuesOf(result, 0, Quantity::VonMises)).high.value > yield) {
+    } else if (!first.stretch.empty()) {
+        for (std::size_t p = 0; p < std::max<std::size_t>(result.parts.size(), 1); ++p) {
+            const Material& m = MaterialOf(result.study, p);
+            const auto range = result.parts.empty() ? MeshPart::Range{0, first.stretch.size()} : result.parts[p].nodes;
+            double most = 0.0;
+            for (std::size_t n = range.begin; n < range.end; ++n) {
+                most = std::max(most, first.stretch[n]);
+            }
+            if (m.breakStretch > 0.0 && most > std::log1p(m.breakStretch)) {
+                result.warnings.push_back((result.parts.size() > 1 ? result.parts[p].name : std::string("The part")) +
+                                          " stretches more than its material can take, so it would break there");
+            }
+        }
+    } else if (const auto safety = ValuesOf(result, 0, Quantity::Safety); !safety.empty() && RangeOf(safety).low.value < 1.0) {
         result.warnings.push_back(
             "The stress is higher than the strength of the material in places. The part would bend for good or break "
             "there, and the real stress differs from the one shown");
     }
-    if (SuggestedScale(result, 0) < 1.0) {
-        result.warnings.push_back(
-            "The part moves a lot compared with its size. The results are only exact for small movements");
+    if (SuggestedScale(result, 0) < 1.0 && !result.study.largeMovement && !result.impact) {
+        result.warnings.push_back("The part moves a lot compared with its size. The results are only exact for small movements. Turn on "
+                                  "large movements in Edit Study");
     }
 }
 
@@ -211,7 +375,9 @@ double AutomaticElementSize(const kernel::Shape& shape) {
     return std::clamp(1.2 * thickness, diagonal / 50.0, diagonal / 12.0);
 }
 
-kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
+namespace {
+
+kernel::Result<StudyResult> Solve(const RunRequest& given) {
     using Out = kernel::Result<StudyResult>;
     RunRequest request = given;
     const auto started = std::chrono::steady_clock::now();
@@ -227,8 +393,15 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     if (request.study.kind == StudyKind::Flow) {
         return RunFlow(request);
     }
-    if (request.solver.empty() && !SolverIsInstalled()) {
+    if (request.study.kind == StudyKind::Cooling) {
+        return RunCooling(request);
+    }
+    if (request.study.kind != StudyKind::Impact && request.solver.empty() && !SolverIsInstalled()) {
         return Out::Failure("CalculiX, which does the calculation, is not installed");
+    }
+
+    if (BodiesOf(request.study).size() != request.others.size() + 1) {
+        return Out::Failure("One of the bodies of the study no longer exists");
     }
 
     stage(RunStage::Meshing);
@@ -237,23 +410,17 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
             return Out::Failure(std::move(reason));
         }
     }
-    const auto lookup = [&request](std::string_view id) {
-        const auto it = request.faceIndices.find(std::string(id));
-        return it == request.faceIndices.end() ? -1 : it->second;
-    };
-    meshing::VolumeMeshOptions options;
-    options.size = request.study.elementSize > 0.0 ? request.study.elementSize : AutomaticElementSize(request.shape);
-    for (const auto& local : request.study.localSizes) {
-        meshing::FaceMeshSize faces{{}, local.size};
-        for (const auto& id : local.faceIds) {
-            if (const int index = lookup(id); index >= 0) {
-                faces.faceIndices.push_back(index);
-            }
+    std::vector<MeshPart> parts;
+    auto mesh = MeshParts(request, parts);
+    const auto lookup = [&request, &parts](std::string_view key) {
+        const auto it = request.faceIndices.find(std::string(key));
+        if (it == request.faceIndices.end() || it->second < 0) {
+            return -1;
         }
-        options.faceSizes.push_back(std::move(faces));
-    }
-    options.sizeAt = SizeAroundSpots(request.study);
-    auto mesh = meshing::GmshMesher::MeshSolid(request.shape, options);
+        const auto body = BodyAndFace(request.study, key).bodyId;
+        const auto part = std::find_if(parts.begin(), parts.end(), [&body](const MeshPart& p) { return p.bodyId == body; });
+        return part == parts.end() ? -1 : it->second + static_cast<int>(part->faces.begin);
+    };
     if (!mesh) {
         return Out::Failure(mesh.error);
     }
@@ -271,12 +438,30 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
         warped.value.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
         return warped;
     }
-    auto deck = BuildDeck(request.study, mesh.value, lookup);
+    auto deck = BuildDeck(request.study, mesh.value, lookup, parts);
     if (!deck) {
         return Out::Failure(deck.error);
     }
 
     stage(RunStage::Solving);
+    if (request.study.kind == StudyKind::Impact) {
+        auto found = FollowImpact({request.study, deck.value, parts, request.onTime, request.cancel, request.enough}, mesh.value);
+        if (!found) {
+            return Out::Failure(found.error);
+        }
+        StudyResult result;
+        result.study = given.study;
+        result.mesh = std::move(mesh.value);
+        result.steps = std::move(found.value.steps);
+        result.impact = std::move(found.value.impact);
+        result.parts = std::move(parts);
+        result.massKg = deck.value.massKg;
+        result.warnings = std::move(deck.value.warnings);
+        result.warnings.insert(result.warnings.end(), found.value.warnings.begin(), found.value.warnings.end());
+        AddWarnings(result);
+        result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        return Out::Success(std::move(result));
+    }
     const WorkFolder folder;
     if (folder.Path().empty()) {
         return Out::Failure("There is no folder for temporary files");
@@ -303,6 +488,10 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     if (run.cancelled) {
         return Out::Failure({});
     }
+    if (run.logText.find("best solution and residuals") != std::string::npos) {
+        return Out::Failure("The calculation did not settle on an answer. A part may tip over or slide away under the load. Larger elements, friction between the parts, or parts that are glued "
+                            "instead of touching often help");
+    }
     if (const auto reason = ReasonIn(run.logText); !run.ok || !reason.empty()) {
         return Out::Failure("CalculiX could not solve the study. " + (reason.empty() ? run.error : reason));
     }
@@ -311,6 +500,14 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     auto steps = ReadFrd(folder.Path() / (std::string(kJob) + ".frd"), (deck.value.printed ? deck.value.printed->mesh : mesh.value).nodes.size());
     if (!steps) {
         return Out::Failure(steps.error);
+    }
+    if (request.study.kind == StudyKind::Stress) {
+        // Only the states with all of the load count, and without it.
+        const std::size_t wanted = ShowsUnloaded(request.study) ? 2 : 1;
+        if (steps.value.size() < wanted) {
+            return Out::Failure("CalculiX stopped before all of the load was on the part");
+        }
+        steps.value.erase(steps.value.begin(), steps.value.end() - static_cast<std::ptrdiff_t>(wanted));
     }
     if (request.study.kind == StudyKind::Buckling) {
         steps.value.erase(steps.value.begin()); // The state before buckling comes first.
@@ -322,12 +519,14 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     result.study = given.study;
     result.mesh = std::move(mesh.value);
     result.steps = std::move(steps.value);
+    result.parts = parts; // `lookup` still needs them.
+    result.warnings = std::move(deck.value.warnings);
     if (deck.value.printed) {
         FindPrintedStress(result, *deck.value.printed);
         result.mesh = std::move(deck.value.printed->mesh);
     }
     if (request.study.kind == StudyKind::Stress || request.study.kind == StudyKind::HeatStress) {
-        result.reactions = ReactionsOf(deck.value, result.steps.front());
+        AddForces(result, deck.value);
         result.appliedForce = deck.value.totalForce;
     }
     result.massKg = deck.value.massKg;
@@ -338,6 +537,16 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     }
     result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return Out::Success(std::move(result));
+}
+
+} // namespace
+
+kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
+    try {
+        return Solve(given);
+    } catch (const std::bad_alloc&) {
+        return kernel::Result<StudyResult>::Failure("The calculation needs more memory than there is. Choose larger elements");
+    }
 }
 
 } // namespace spark3d::simulation

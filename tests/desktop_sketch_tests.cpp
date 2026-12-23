@@ -131,6 +131,17 @@ protected:
     }
 };
 
+TEST_F(DesktopSketchTest, AMeshSectionBecomesLinesAndArcs) {
+    AddBody(FeatureType::Cylinder, "Post", {{spark3d::document::param::kRadius, 10.0}, {spark3d::document::param::kHeight, 20.0}}, 10.0);
+    Select(LastBody());
+    ClickAndAccept(QStringLiteral("solidToMeshButton"));
+    ASSERT_TRUE(Error().empty()) << Error();
+    StartOn("XZ Plane");
+    ASSERT_NE(Canvas(), nullptr);
+    ClickAndAccept(QStringLiteral("sketch.mesh_section"));
+    EXPECT_EQ(Drawn().curves.size(), 4U) << "a post cut along its axis is a rectangle";
+}
+
 TEST_F(DesktopSketchTest, SketchInAnEmptyPartBecomesASolid) {
     FinishRect();
     ASSERT_EQ(session.ListFeatures().size(), 1u);
@@ -527,6 +538,20 @@ TEST_F(DesktopSketchTest, ConstraintsCanBeHiddenAndOpenEndsMarked) {
     EXPECT_TRUE(workspace.findChild<QToolButton*>(QStringLiteral("sketch.open_ends"))->isChecked());
     Click(QStringLiteral("sketch.open_ends"));
     EXPECT_FALSE(Canvas()->OpenEndsShown());
+}
+
+TEST_F(DesktopSketchTest, KeepRelationsStaysOnForTheNextSketch) {
+    StartOn("XY Plane");
+    EXPECT_FALSE(Canvas()->RelationsKept());
+    Click(QStringLiteral("sketch.keep_relations"));
+    EXPECT_TRUE(Canvas()->RelationsKept());
+    EXPECT_TRUE(workspace.findChild<QToolButton*>(QStringLiteral("sketch.keep_relations"))->isChecked());
+    DrawRect(0, 0, 30, 15);
+    Click(QStringLiteral("sketch.finish"));
+    StartOn("XY Plane");
+    EXPECT_TRUE(Canvas()->RelationsKept());
+    Click(QStringLiteral("sketch.keep_relations"));
+    EXPECT_FALSE(Canvas()->RelationsKept());
 }
 
 TEST_F(DesktopSketchTest, SizesAreTypedWhileDrawing) {

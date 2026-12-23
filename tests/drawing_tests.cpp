@@ -1,3 +1,4 @@
+#include "spark3d/drawing/model_annotations.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
@@ -450,6 +451,51 @@ TEST(DimensionTextAsme, MillimetersHaveALeadingZeroAndNoLastOnes) {
     const auto texts = TextsOf(d, 20.0);
     EXPECT_EQ(texts.upper, "20.021") << "The larger one is above";
     EXPECT_EQ(texts.lower, "20.000");
+}
+
+TEST(DimensionTexts, AWordDoesNotRunIntoTheNumber) {
+    Dimension d;
+    d.kind = DimensionKind::Aligned;
+    d.unit = 25.4;
+    d.decimals = 2;
+    const auto text = [&d]() { return DimensionText(d, 76.2); };
+    d.prefix = "Width";
+    EXPECT_EQ(text(), "Width 3.000");
+    d.prefix = "Width ";
+    EXPECT_EQ(text(), "Width 3.000");
+    d.prefix = "SR";
+    EXPECT_EQ(text(), "SR3.000");
+    d.prefix = "";
+    d.suffix = "TYP";
+    EXPECT_EQ(text(), "3.000 TYP");
+    d.suffix = "mm";
+    EXPECT_EQ(text(), "3.000mm");
+}
+
+TEST(ModelAnnotations, TextsAreReadableFromEverySide) {
+    const Frame frame{{1, 0, 0}, {0, 1, 0}}; // On the XY plane, seen from above
+    const auto expectFrame = [](const Frame& is, const Vec3& right, const Vec3& up) {
+        EXPECT_NEAR(is.right.x, right.x, 1e-9);
+        EXPECT_NEAR(is.right.y, right.y, 1e-9);
+        EXPECT_NEAR(is.up.x, up.x, 1e-9);
+        EXPECT_NEAR(is.up.y, up.y, 1e-9);
+    };
+    expectFrame(ReadableFrame(frame, {0, 0, 1}, {0, 1, 0}, frame), {1, 0, 0}, {0, 1, 0});
+    expectFrame(ReadableFrame(frame, {0, 0, -1}, {0, 1, 0}, frame), {-1, 0, 0}, {0, 1, 0});
+    expectFrame(ReadableFrame(frame, {0, 0, 1}, {0, -1, 0}, frame), {-1, 0, 0}, {0, -1, 0});
+    expectFrame(ReadableFrame(frame, {0, 0, -1}, {0, -1, 0}, frame), {1, 0, 0}, {0, -1, 0});
+    // From the edge, a text stays as it was.
+    const Frame behind{{-1, 0, 0}, {0, 1, 0}};
+    expectFrame(ReadableFrame(frame, {0, -1, 0.01}, {0, 0, 1}, frame), {1, 0, 0}, {0, 1, 0});
+    expectFrame(ReadableFrame(frame, {0, 1, -0.01}, {0, 0, 1}, behind), {-1, 0, 0}, {0, 1, 0});
+    // Whatever the direction, it is seen from its front and does not read to the left.
+    for (int i = 0; i < 24; ++i) {
+        for (const double height : {-1.0, -0.3, 0.3, 1.0}) {
+            const double turn = i * 0.2617993877991494;
+            const auto now = ReadableFrame(frame, {std::cos(turn), std::sin(turn), height}, {0, 0, 1}, frame);
+            EXPECT_GT(TowardViewer(now).z * height, 0.0);
+        }
+    }
 }
 
 TEST(DimensionTextAsme, TypedTolerancesAreShownInFull) {

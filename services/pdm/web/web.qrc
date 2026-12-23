@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/spark3d/pdm/web">
+        <file>gone.html</file>
+        <file>viewer.css</file>
+        <file>viewer.html</file>
+        <file>viewer.js</file>
+    </qresource>
+</RCC>

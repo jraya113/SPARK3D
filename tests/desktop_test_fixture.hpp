@@ -16,9 +16,11 @@
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QPointer>
 #include <QProgressDialog>
@@ -53,6 +55,15 @@ using spark3d::viewport::SelectionInfo;
 using spark3d::viewport::SelectionKind;
 
 constexpr double kPi = std::numbers::pi;
+
+/// Enters `path` in an open file dialog. QFileDialog::selectFile alone does nothing once the name field has the
+/// keyboard, and whether it has it yet depends on how fast the computer is.
+inline void NameFile(QFileDialog& dialog, const QString& path) {
+    dialog.selectFile(path);
+    if (auto* name = dialog.findChild<QLineEdit*>(QStringLiteral("fileNameEdit"))) {
+        name->setText(QDir::toNativeSeparators(path));
+    }
+}
 
 class DesktopWorkspaceTest : public ::testing::Test {
 protected:
@@ -306,15 +317,15 @@ protected:
         QTimer::singleShot(0, [this, path]() {
             auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(dialog, nullptr) << status;
-            dialog->selectFile(path);
+            NameFile(*dialog, path);
             static_cast<QDialog*>(dialog)->accept();
         });
     }
 
-    /// Picks the file for an import and adds it to the document, which holds something already.
-    void PickToAdd(const QString& path) {
-        Answer(QMessageBox::No);
+    /// Adds the parts of a file to the document on show.
+    void ImportHere(const QString& path) {
         PickFile(path);
+        workspace.ExecuteRegistryCommand(QStringLiteral("file.import_here"));
     }
 
     /// Presses a button in the message box that opens next, then runs `next`.

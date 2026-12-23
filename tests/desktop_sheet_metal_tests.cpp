@@ -11,6 +11,8 @@
 #include <QSettings>
 #include <QSlider>
 #include <QTableWidget>
+#include <QTest>
+#include <QTreeWidget>
 
 namespace {
 
@@ -92,7 +94,7 @@ TEST_F(DesktopSheetMetalTest, NewSheetsFollowTheRuleOfThePart) {
     const auto style = doc::SheetMetalStyleOf(session);
     ASSERT_TRUE(style);
     EXPECT_EQ(style->name, "Bracket plate");
-    EXPECT_EQ(style->values.at(doc::kSheetBendRadius), "SheetThickness");
+    EXPECT_EQ(style->values.at(doc::kSheetBendRadius), doc::CommonSheetMetalStyles().at(3).values.at(doc::kSheetBendRadius));
     EXPECT_EQ(workspace.findChild<QComboBox*>(QStringLiteral("materialChoice"))->currentText(), QStringLiteral("Aluminum 5754"));
 
     AddSketch(Drawing().Rect({0, 0}, {80, 40}));
@@ -152,6 +154,74 @@ TEST_F(DesktopSheetMetalTest, CommandsAskForTheSketchThatTheyNeed) {
         EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("outline"))->currentIndex(), 2);
         panel.reject();
     });
+}
+
+TEST_F(DesktopSheetMetalTest, RadiusFollowsTheThicknessInThePanel) {
+    namespace doc = spark3d::document;
+    const auto number = [](QDialog& panel, const char* name) { return panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(name)); };
+    // No rule in the part
+    AddSketch(Drawing().Rect({0, 0}, {80, 40}));
+    ClickAndUse(QStringLiteral("sheetFaceButton"), [&](QDialog& panel) {
+        number(panel, "thickness")->setValue(3);
+        EXPECT_NEAR(number(panel, "bendRadius")->value(), 3, 1.0e-9);
+        EXPECT_NEAR(number(panel, "kFactor")->value(), 0.44, 1.0e-9);
+        panel.accept();
+    });
+    const auto sheet = session.ListFeatures().back().id;
+    EXPECT_NEAR(session.GetFeature(sheet)->parameters.at(param::kBendRadius), 3, 1.0e-9);
+    const auto edit = [&](const std::function<void(QDialog&)>& use) {
+        bool saw = false;
+        QTimer::singleShot(0, [&]() {
+            if (auto* dialog = OpenDialog()) {
+                saw = true;
+                use(*dialog);
+            }
+        });
+        auto* row = Row(session.GetFeature(sheet)->name);
+        ASSERT_NE(row, nullptr);
+        emit workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))->itemDoubleClicked(row, 0);
+        QApplication::processEvents();
+        EXPECT_TRUE(saw);
+    };
+    edit([&](QDialog& panel) {
+        number(panel, "thickness")->setValue(4);
+        EXPECT_NEAR(number(panel, "bendRadius")->value(), 4, 1.0e-9);
+        number(panel, "bendRadius")->setValue(7);
+        number(panel, "thickness")->setValue(5);
+        EXPECT_NEAR(number(panel, "bendRadius")->value(), 7, 1.0e-9) << "the user typed this one";
+        panel.accept();
+    });
+    edit([&](QDialog& panel) {
+        number(panel, "thickness")->setValue(2);
+        EXPECT_NEAR(number(panel, "bendRadius")->value(), 7, 1.0e-9);
+        panel.accept();
+    });
+
+    // With a rule, a typed thickness takes the radius along, and the K-factor stays with the rule.
+    ASSERT_TRUE(doc::UseSheetMetalStyle(session, doc::CommonSheetMetalStyles().at(3), true).ok);
+    edit([&](QDialog& panel) {
+        EXPECT_NEAR(number(panel, "bendRadius")->value(), 2, 1.0e-9);
+        number(panel, "thickness")->setValue(8);
+        EXPECT_NEAR(number(panel, "bendRadius")->value(), 16, 1.0e-9);
+        panel.accept();
+    });
+    const auto f = *session.GetFeature(sheet);
+    EXPECT_FALSE(f.formulas.contains(param::kThickness));
+    EXPECT_FALSE(f.formulas.contains(param::kBendRadius));
+    EXPECT_EQ(f.formulas.at(param::kKFactor), doc::kSheetKFactor);
+    // The same number as the rule has is still a number.
+    ASSERT_TRUE(doc::UseSheetMetalStyle(session, doc::CommonSheetMetalStyles().at(3), true).ok);
+    edit([&](QDialog& panel) {
+        auto* thickness = number(panel, "thickness");
+        for (const char* typed : {"3", "2"}) {
+            thickness->selectAll();
+            QTest::keyClicks(thickness, QString::fromLatin1(typed));
+        }
+        EXPECT_NEAR(number(panel, "bendRadius")->value(), 2, 1.0e-9);
+        panel.accept();
+    });
+    EXPECT_FALSE(session.GetFeature(sheet)->formulas.contains(param::kThickness));
+    EXPECT_FALSE(session.GetFeature(sheet)->formulas.contains(param::kBendRadius));
 }
 
 TEST_F(DesktopSheetMetalTest, FlangesAreMeasuredAsChosenAndHaveArrows) {

@@ -42,6 +42,7 @@ constexpr Color kFlowColor{0x1d, 0x8f, 0xd8};
 constexpr int kWalls = 1; // In the list of places where a flow is shown. The cuts follow it.
 
 constexpr double kFramesPerTurn = 50.0;
+constexpr int kFramesPerMoment = 2; // Of an impact
 
 Vec3 Plus(const Vec3& a, const Vec3& b, double factor = 1.0) {
     return {a.x + factor * b.x, a.y + factor * b.y, a.z + factor * b.z};
@@ -117,6 +118,8 @@ QString Simulation::IconOf(LoadKind kind) {
     case LoadKind::FlowSpeed: return QStringLiteral("flow-speed");
     case LoadKind::FlowVolume: return QStringLiteral("flow-volume");
     case LoadKind::FlowPressure: return QStringLiteral("flow-pressure");
+    case LoadKind::Speed: return QStringLiteral("load-impact");
+    case LoadKind::Fan: return QStringLiteral("cooling-fan");
     }
     return {};
 }
@@ -134,10 +137,9 @@ void Simulation::UpdateView() {
     }
     const auto* solved = CurrentResult();
     const auto* study = editor_.Get().Active();
-    bool fits = false; // The body still has the shape that was solved
+    bool fits = false; // The bodies still have the shape that was solved
     if (solved && study) {
-        const auto shape = ShapeOf(solved->result.study);
-        fits = shape && shape.value.Impl() == solved->shape;
+        fits = ShapesOf(solved->result.study) == solved->shapes;
     }
     const bool results = open_ && fits && show_->isChecked();
     ShowSymbols(open_ && !results ? study : nullptr);
@@ -154,18 +156,32 @@ void Simulation::ShowSymbols(const Study* study) {
     }
     std::vector<StudySymbol> symbols;
     double size = 10.0;
-    const auto shape = study ? ShapeOf(*study) : kernel::Result<kernel::Shape>::Failure({});
-    const auto box = shape ? kernel::KernelAdapter::ComputeBoundingBox(shape.value) : kernel::Result<kernel::BoundingBox>::Failure({});
-    if (shape && box) {
-        const auto& b = box.value;
+    std::map<std::string, kernel::Shape> shapes;
+    kernel::BoundingBox b;
+    if (study) {
+        for (const auto& id : simulation::BodiesOf(*study)) {
+            const auto shape = ShapeOfPart(*study, id);
+            const auto box = shape ? kernel::KernelAdapter::ComputeBoundingBox(shape.value) : kernel::Result<kernel::BoundingBox>::Failure({});
+            if (!box) {
+                continue; // Its rows in the browser say so.
+            }
+            const auto& own = box.value;
+            b = shapes.empty() ? own
+                               : kernel::BoundingBox{{std::min(b.min.x, own.min.x), std::min(b.min.y, own.min.y), std::min(b.min.z, own.min.z)},
+                                                     {std::max(b.max.x, own.max.x), std::max(b.max.y, own.max.y), std::max(b.max.z, own.max.z)}};
+            shapes.emplace(id, shape.value);
+        }
+    }
+    if (!shapes.empty()) {
         size = 0.11 * std::hypot(b.SizeX(), b.SizeY(), b.SizeZ());
         const Vec3 middle{0.5 * (b.min.x + b.max.x), 0.5 * (b.min.y + b.max.y), 0.5 * (b.min.z + b.max.z)};
         const auto placesOn = [&](const std::vector<std::string>& ids) {
             std::vector<SurfacePlace> out;
             const int rows = ids.size() > 3 ? 2 : 3;
             for (const auto& id : ids) {
-                if (const auto index = workspace_.session_.ResolveFaceIndex(study->bodyId, id)) {
-                    const auto places = kernel::KernelAdapter::SampleFace(shape.value, *index, rows);
+                const auto shape = shapes.find(simulation::BodyAndFace(*study, id).bodyId);
+                if (const auto index = FaceIndex(*study, id); index && shape != shapes.end()) {
+                    const auto places = kernel::KernelAdapter::SampleFace(shape->second, *index, rows);
                     out.insert(out.end(), places.begin(), places.end());
                 }
             }
@@ -231,7 +247,16 @@ void Simulation::ShowSymbols(const Study* study) {
                 add(Shape::Arrow, {middle.x, middle.y, b.max.z + 1.7 * size}, Scaled(Unit(load.direction), sign), kLoadColor, false, 1.6);
                 break;
             case LoadKind::Warming: add(Shape::Dot, middle, {0, 0, 1}, sign > 0.0 ? kHeatColor : kColdColor, false, 2.0); break;
-            case LoadKind::HeatSource: add(Shape::Dot, middle, {0, 0, 1}, kHeatColor, false, 2.0); break;
+            case LoadKind::HeatSource: {
+                Vec3 at = middle;
+                if (const auto shape = shapes.find(load.bodyId); shape != shapes.end()) {
+                    if (const auto box = kernel::KernelAdapter::ComputeBoundingBox(shape->second)) {
+                        at = Scaled(Plus(box.value.min, box.value.max), 0.5);
+                    }
+                }
+                add(Shape::Dot, at, {0, 0, 1}, kHeatColor, false, 2.0);
+                break;
+            }
             case LoadKind::HeatSpot: {
                 // A ball of the size of the spot
                 const auto nearest = std::ranges::min_element(places, {}, [&load](const SurfacePlace& p) {
@@ -265,6 +290,26 @@ void Simulation::ShowSymbols(const Study* study) {
                 }
                 break;
             }
+            case LoadKind::Speed: {
+                Vec3 at{middle.x, middle.y, middle.z};
+                double reach = 0.5 * std::hypot(b.SizeX(), b.SizeY(), b.SizeZ());
+                if (const auto shape = shapes.find(load.bodyId); shape != shapes.end()) {
+                    if (const auto box = kernel::KernelAdapter::ComputeBoundingBox(shape->second)) {
+                        at = Scaled(Plus(box.value.min, box.value.max), 0.5);
+                        reach = 0.5 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ());
+                    }
+                }
+                const Vec3 along = Scaled(Unit(load.direction), sign);
+                add(Shape::Arrow, Plus(at, along, -reach), along, kLoadColor, false, 1.6);
+                break;
+            }
+            case LoadKind::Fan: {
+                // A turning arrow in the opening, and the way of the air through it
+                const Vec3 along = Scaled(Unit(load.direction), sign);
+                add(Shape::Turn, load.at, along, kFlowColor, false, std::clamp(load.diameter / size, 0.5, 4.0));
+                add(Shape::Arrow, load.at, along, kFlowColor, true, 1.6);
+                break;
+            }
             case LoadKind::FlowSpeed:
             case LoadKind::FlowVolume:
                 for (const auto& p : places) {
@@ -288,9 +333,15 @@ double Simulation::Scale(const Solved& solved, std::size_t step) const {
     if (solved.result.steps[step].displacement.empty()) {
         return 0.0;
     }
+    double suggested = simulation::SuggestedScale(solved.result, step);
+    if (solved.result.impact) { // The same for all moments, so that they can be compared.
+        for (std::size_t i = 0; i < solved.result.steps.size(); ++i) {
+            suggested = std::min(suggested, simulation::SuggestedScale(solved.result, i));
+        }
+    }
     switch (scale_->currentIndex()) {
-    case 0: return simulation::SuggestedScale(solved.result, step);
-    case 1: return 3.0 * simulation::SuggestedScale(solved.result, step);
+    case 0: return suggested;
+    case 1: return 3.0 * suggested;
     case 2: {
         const auto kind = solved.result.study.kind;
         // Shapes have no real size.
@@ -304,6 +355,9 @@ viewport::ResultSurface Simulation::Surface(const Solved& solved, std::size_t st
     const auto& result = solved.result;
     if (result.flow) {
         return FlowSurface(solved, quantity, flowView_->currentIndex(), 0.01 * cut_->value());
+    }
+    if (result.cooling && quantity != Quantity::Temperature) {
+        return AirSurface(solved, quantity, flowView_->currentIndex(), 0.01 * cut_->value());
     }
     viewport::ResultSurface out;
     out.bodyId = result.study.bodyId;
@@ -323,8 +377,14 @@ viewport::ResultSurface Simulation::Surface(const Solved& solved, std::size_t st
         }
         return place[n];
     };
-    for (const auto& face : result.mesh.faces) {
-        for (const auto& t : face.triangles) {
+    std::size_t first = 0;
+    std::size_t end = result.mesh.faces.size();
+    if (const int chosen = &solved == CurrentResult() ? part_->currentIndex() - 1 : -1; chosen >= 0 && static_cast<std::size_t>(chosen) < result.parts.size()) {
+        first = result.parts[static_cast<std::size_t>(chosen)].faces.begin;
+        end = result.parts[static_cast<std::size_t>(chosen)].faces.end;
+    }
+    for (std::size_t f = first; f < end; ++f) {
+        for (const auto& t : result.mesh.faces[f].triangles) {
             const std::array<int, 6> p{point(t[0]), point(t[1]), point(t[2]), point(t[3]), point(t[4]), point(t[5])};
             out.triangles.push_back({p[0], p[3], p[5]});
             out.triangles.push_back({p[3], p[1], p[4]});
@@ -337,6 +397,11 @@ viewport::ResultSurface Simulation::Surface(const Solved& solved, std::size_t st
     range = simulation::RangeOf(out.values);
     out.low = range.low.value;
     out.high = range.high.value;
+    if (result.impact && step > 0 && (quantity == Quantity::VonMises || quantity == Quantity::Safety || quantity == Quantity::Stretch)) {
+        const auto moments = simulation::RangeOf(simulation::ValuesOf(result, 0, quantity)); // One scale for all moments
+        out.low = std::min(out.low, moments.low.value);
+        out.high = std::max(out.high, moments.high.value);
+    }
     const QString symbol = modes ? QString() : QString::fromUtf8(simulation::UnitOf(quantity));
     QString title = modes ? tr("Movement") : tr(simulation::TitleOf(quantity));
     title += symbol.isEmpty() ? QString() : QStringLiteral("\n(%1)").arg(symbol);
@@ -512,6 +577,16 @@ void Simulation::NextFrame() {
         animation_.stop();
         return;
     }
+    if (solved->result.impact) { // Plays the moments, each long enough to see it.
+        if (++phaseFrames_ < kFramesPerMoment) {
+            return;
+        }
+        phaseFrames_ = 0;
+        const QSignalBlocker quiet(step_);
+        step_->setCurrentIndex(step_->currentIndex() + 1 < step_->count() ? step_->currentIndex() + 1 : 1);
+        ShowResult();
+        return;
+    }
     phase_ += 2.0 * std::numbers::pi / kFramesPerTurn;
     const auto kind = solved->result.study.kind;
     // Shapes swing to both sides. Loads bend the part to one side only.
@@ -562,6 +637,16 @@ std::string Simulation::ReportText() {
                     quantity == Quantity::Temperature) {
                     take(0, quantity, tr(simulation::TitleOf(quantity)));
                 }
+            }
+            if (result.cooling) {
+                picture(AirSurface(solved, Quantity::AirTemperature, 0, 0.5), tr("The way of the air"));
+                picture(AirSurface(solved, Quantity::AirTemperature, 3, 0.5), tr("Temperature of the air in a cut through the middle"));
+            }
+            if (result.impact) {
+                pictures.push_back({tr("Force over time").toStdString(), CurvePicture(*result.impact)});
+            } else if (result.steps.size() > 1) {
+                take(1, Quantity::Displacement, tr("Movement that stays after the load is gone"));
+                take(1, Quantity::Stretch, tr(simulation::TitleOf(Quantity::Stretch)));
             }
         }
         UpdateView();

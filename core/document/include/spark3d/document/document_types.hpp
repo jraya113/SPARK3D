@@ -18,6 +18,9 @@
 namespace spark3d::generators {
 struct HarnessPlan;
 }
+namespace spark3d::meshedit {
+struct HeightMap;
+}
 
 namespace spark3d::document {
 
@@ -184,6 +187,17 @@ enum class FeatureType {
     SplineCut, // The teeth of a splined shaft on a round face, or those of its hub in a hole
     ORing,     // A groove on a round or flat face, with its ring as a new body
     CutParts,  // Cuts a sketch out of targetBodyId and toolBodyIds together, as after welding. Placed parts keep their files
+    /// Changes `targetFaceIds` of a finished body, and lets the faces around them follow. `kKind` is a FaceEdit,
+    /// see face_edits.hpp.
+    EditFaces,
+    MeshEdit, // Changes a mesh. The parameter "kind" is a MeshOperation
+    /// Fills the target body with a lattice, which makes a mesh of it. The kind is a meshedit::LatticeCell.
+    /// `targetFaceIds` has the faces with another share of material, and then those that get no skin.
+    Lattice,
+    FacePattern, // Objects that change in size over `targetFaceId`. The kind is a kernel::PatternObject
+    /// A new body between `targetFaceIds`, which can lie on different bodies. It goes around those in
+    /// `toolBodyIds`. The kind is a connect::ConnectStyle.
+    ConnectFaces,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -221,6 +235,8 @@ enum class BossKind { Head, Thread }; // Of a Boss on one body only
 enum class SnapKind { Hook, Loop };
 enum class MoldedExtent { Through, Distance }; // How far a MoldedElement goes from its sketch
 enum class LipKind { Lip, Groove }; // A Lip with a second body has the groove there
+/// What a MeshEdit does. EraseAndFill, Bridge and Texture work at FeatureNode::places.
+enum class MeshOperation { Combine, Cut, Shell, Smooth, Remesh, Reduce, Repair, Rebuild, EraseAndFill, Bridge, FromSolid, Texture };
 enum class KeepSide { Both, Front, Back }; // Front is where the normal of the plane points
 enum class RuledKind { Normal, Tangent, AlongAxis }; // Which way a RuledSurface leaves its edges
 enum class GearsMade { Both, First, Second };
@@ -285,6 +301,7 @@ struct FeatureNode {
     /// The copies that a pattern leaves out, as PatternCopy counts them.
     std::vector<int> skippedCopies;
     std::vector<kernel::PointMove> pointMoves{}; // Of ControlPoints
+    std::vector<kernel::Vec3> places{};          // Of MeshEdit: where on the mesh it works
     std::vector<kernel::LawPoint> law{};         // Of SweepSketch: size and twist along the path
     std::vector<kernel::MatchedPlaces> matchedPlaces{}; // Of LoftSketch: points of the sections that belong together
     std::map<std::string, double> parameters;
@@ -300,6 +317,8 @@ struct FeatureNode {
     std::string error;       // Why the last rebuild had to leave this feature out
     /// OCCT BREP text of an ImportedBody. Shared, so that undo steps do not copy it.
     std::shared_ptr<const std::string> importedBrep;
+    /// The picture of a texture on a mesh, as heights.
+    std::shared_ptr<const meshedit::HeightMap> heights{};
     /// The points of a Freeform body, where they are in the model.
     std::shared_ptr<const freeform::Cage> cage;
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.

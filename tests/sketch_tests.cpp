@@ -8,6 +8,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <numbers>
@@ -786,6 +787,105 @@ TEST(SketchAreaTest, APreviewTellsWhatIsAddedAndCut) {
     ASSERT_EQ(cut.value.changes.size(), 1U);
     EXPECT_EQ(cut.value.changes.front().op, kernel::BooleanOp::Cut);
     EXPECT_NEAR(kernel::KernelAdapter::ComputeVolume(cut.value.changes.front().shape).value, 250.0 * kPi, 1.0e-6);
+}
+
+/// A slot of lines and arcs without any constraint, 40 long and 10 wide.
+struct FreeSlot {
+    FreeSlot() {
+        EXPECT_EQ(editor.Edit([&]() -> EditError {
+            const std::array<Vec2, 6> at{{{0, 0}, {40, 0}, {40, 10}, {0, 10}, {40, 5}, {0, 5}}};
+            for (std::size_t i = 0; i < at.size(); ++i) {
+                p[i] = editor.AddPoint(at[i]);
+            }
+            editor.AddLine(p[0], p[1]);
+            editor.AddLine(p[2], p[3]);
+            editor.AddArc(p[4], p[1], p[2]);
+            editor.AddArc(p[5], p[3], p[0]);
+            return {};
+        }), "");
+    }
+    [[nodiscard]] Vec2 At(int i) const { return document::FindPoint(editor.Data(), p[static_cast<std::size_t>(i)])->at; }
+    SketchEditor editor;
+    std::array<int, 6> p{};
+};
+
+TEST(SketchRelationsTest, ADragKeepsWhatTheDrawingShows) {
+    FreeSlot slot;
+    slot.editor.SetKeepRelations(true);
+    const auto before = slot.editor.Data().constraints;
+    for (const Vec2 to : {Vec2{45, -2}, Vec2{50, -5}}) {
+        ASSERT_EQ(slot.editor.MovePoint(slot.p[1], to), "");
+    }
+    EXPECT_FALSE(slot.editor.Relations().empty());
+    slot.editor.EndMove();
+    EXPECT_NEAR(slot.At(1).u, 50, 1e-4);
+    EXPECT_NEAR(slot.At(1).v, -5, 1e-4);
+    EXPECT_NEAR(slot.At(0).v, slot.At(1).v, 1e-6) << "still level";
+    EXPECT_NEAR(slot.At(2).v, slot.At(3).v, 1e-6);
+    EXPECT_NEAR(slot.At(4).u, slot.At(1).u, 1e-6) << "still tangent";
+    EXPECT_NEAR(slot.At(2).u, slot.At(1).u, 1e-6);
+    EXPECT_EQ(slot.editor.Data().constraints.size(), before.size()) << "nothing is stored";
+    slot.editor.Undo();
+    EXPECT_NEAR(slot.At(1).u, 40, 1e-9) << "one step";
+}
+
+TEST(SketchRelationsTest, WithoutItOnlyConstraintsHold) {
+    FreeSlot slot;
+    ASSERT_EQ(slot.editor.MovePoint(slot.p[1], {50, -5}), "");
+    EXPECT_TRUE(slot.editor.Relations().empty());
+    EXPECT_GT(std::abs(slot.At(0).v - slot.At(1).v), 1.0);
+}
+
+TEST(SketchRelationsTest, ATurnedRectangleStaysOne) {
+    SketchEditor editor;
+    std::array<int, 4> p{};
+    ASSERT_EQ(editor.Edit([&]() -> EditError {
+        const std::array<Vec2, 4> at{{{0, 0}, {40, 30}, {25, 50}, {-15, 20}}};
+        for (std::size_t i = 0; i < 4; ++i) {
+            p[i] = editor.AddPoint(at[i]);
+        }
+        for (std::size_t i = 0; i < 4; ++i) {
+            editor.AddLine(p[i], p[(i + 1) % 4]);
+        }
+        return {};
+    }), "");
+    editor.SetKeepRelations(true);
+    ASSERT_EQ(editor.MovePoint(p[2], {40, 60}), "");
+    EXPECT_EQ(editor.Relations().size(), 3U) << "four square corners need no more";
+    const auto at = [&](std::size_t i) { return document::FindPoint(editor.Data(), p[i % 4])->at; };
+    for (std::size_t i = 0; i < 4; ++i) {
+        const Vec2 a{at(i + 1).u - at(i).u, at(i + 1).v - at(i).v};
+        const Vec2 b{at(i + 2).u - at(i + 1).u, at(i + 2).v - at(i + 1).v};
+        EXPECT_NEAR(a.u * b.u + a.v * b.v, 0.0, 1e-3);
+    }
+}
+
+TEST(SketchRelationsTest, LooseEndsAndCirclesStayTogether) {
+    SketchEditor editor;
+    int end = 0;
+    int start = 0;
+    int center = 0;
+    int other = 0;
+    ASSERT_EQ(editor.Edit([&]() -> EditError {
+        end = editor.AddPoint({30, 10});
+        editor.AddLine(editor.AddPoint({0, 0}), end);
+        start = editor.AddPoint({30, 10});
+        editor.AddLine(start, editor.AddPoint({50, 45}));
+        center = editor.AddPoint({100, 0});
+        editor.AddCircle(center, 10);
+        other = editor.AddPoint({100, 0});
+        editor.AddCircle(other, 4);
+        return {};
+    }), "");
+    editor.SetKeepRelations(true);
+    const auto at = [&](int id) { return document::FindPoint(editor.Data(), id)->at; };
+    ASSERT_EQ(editor.MovePoint(end, {35, 20}), "");
+    editor.EndMove();
+    EXPECT_NEAR(at(start).u, 35, 1e-6);
+    EXPECT_NEAR(at(start).v, 20, 1e-6);
+    ASSERT_EQ(editor.MovePoint(center, {110, 5}), "");
+    EXPECT_NEAR(at(other).u, 110, 1e-6);
+    EXPECT_NEAR(at(other).v, 5, 1e-6);
 }
 
 } // namespace

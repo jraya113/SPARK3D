@@ -3,6 +3,7 @@
 #include "spark3d/document/command_session.hpp"
 
 #include <array>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -38,11 +39,59 @@ struct SheetMetalStyle {
 };
 
 /// Rules that come with the program. The K-factors for a material are those of Machinery's
-/// Handbook, 28th edition, for bends of 90 degrees.
+/// Handbook, 28th edition, for bends of 90 degrees. They hold for every thickness: only the ratio of
+/// radius and thickness could change them, and the radius follows the thickness. The bend radius is the
+/// thickness. For aluminum over 6 mm it is twice that, the least that EN 485-2 gives for soft
+/// EN AW-5754 at 90 degrees.
 [[nodiscard]] std::vector<SheetMetalStyle> CommonSheetMetalStyles();
 
 /// The rule of the document, or nothing when it has none.
 [[nodiscard]] std::optional<SheetMetalStyle> SheetMetalStyleOf(const ICommandSession& session);
+
+/// A rule, and whether it is the one of the document, so that formulas can name its parameters.
+struct SheetRule {
+    SheetMetalStyle style;
+    bool isOfDocument = false;
+};
+
+/// The rule that counts for sheets with a thickness of their own: the one of the document, or else the
+/// common one for this material, or else the first common one.
+[[nodiscard]] SheetRule SheetRuleFor(const ICommandSession& session, std::string_view material = {});
+
+/// A value of a sheet, and the formula that it comes from. The formula is empty for a plain number.
+struct SheetValue {
+    std::string formula;
+    double value = 0.0;
+};
+using FormulaValue = std::function<std::optional<double>(const std::string&)>;
+
+/// What one of kSheetMetalParameters is for a sheet with this thickness. The formula names the
+/// parameter when the sheet follows the rule of the document, or when the thickness does not matter for it.
+[[nodiscard]] std::optional<SheetValue> SheetValueFor(const SheetRule& rule, const char* parameter, const SheetValue& thickness,
+                                                      const FormulaValue& evaluate);
+
+/// The two are the same number or the same formula.
+[[nodiscard]] bool IsSameSheetValue(const SheetValue& a, const SheetValue& b);
+
+/// A value of a feature that follows the thickness of its sheet.
+struct SheetFollower {
+    std::string featureId;
+    std::string parameter;
+    SheetValue value;
+};
+
+/// What changes in the folds of a sheet when `before`, the feature that made it, becomes `after`, and
+/// the rule `was` becomes `now`: their radius, reliefs and corners, unless they have a value of their own.
+[[nodiscard]] std::vector<SheetFollower> FoldsThatFollow(const std::vector<FeatureNode>& features, const FeatureNode& before,
+                                                         const FeatureNode& after, const SheetRule& was, const SheetRule& now,
+                                                         const FormulaValue& evaluate);
+
+/// The same for the values of the sheet itself, for when only its thickness was set.
+[[nodiscard]] std::vector<SheetFollower> SheetValuesThatFollow(const FeatureNode& before, const FeatureNode& after, const SheetRule& rule,
+                                                               const FormulaValue& evaluate);
+
+/// This feature makes a sheet and sets its thickness.
+[[nodiscard]] bool MakesSheet(const FeatureNode& feature);
 
 /// Gives the document this rule, in one undo step. With `allSheets`, the sheets that have values of
 /// their own follow it too.

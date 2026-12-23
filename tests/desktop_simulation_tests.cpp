@@ -2,6 +2,7 @@
 
 #include "spark3d/materials/material_library.hpp"
 #include "spark3d/simulation/run_study.hpp"
+#include "spark3d/viewport/compare_view.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <algorithm>
@@ -9,6 +10,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QSlider>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QTimer>
 #include <QTabWidget>
 
 namespace {
@@ -219,7 +223,7 @@ TEST_F(DesktopSimulationTest, APrintedPartGetsABetterDirectionMoreInfillAndAFile
         QTimer::singleShot(0, [&]() {
             auto* chooser = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(chooser, nullptr);
-            chooser->selectFile(file);
+            NameFile(*chooser, file);
             QMetaObject::invokeMethod(chooser, "accept");
         });
         Accept(*panel, {{"slicer", 1}});
@@ -262,6 +266,87 @@ TEST_F(DesktopSimulationTest, PanelsRefuseWhatCannotWork) {
     ClickAndAccept(QStringLiteral("displacementSupportButton"));
     EXPECT_NE(Error().find("at least one axis"), std::string::npos) << Error();
     EXPECT_EQ(Row("Study 1")->childCount(), 1);
+}
+
+/// A second bar that lies on the first one.
+class DesktopStudyPartsTest : public DesktopSimulationTest {
+protected:
+    DesktopStudyPartsTest() {
+        upper = AddBox(100, 10, 5, {0, 0, 10});
+        Select(body);
+        Select(upper, true);
+        ClickAndAccept(QStringLiteral("newStudyButton"));
+        EXPECT_TRUE(Error().empty()) << Error();
+    }
+
+    std::string upper;
+};
+
+TEST_F(DesktopStudyPartsTest, SeveralBodiesHaveTheirMaterialsAndContacts) {
+    auto* study = Row("Study 1");
+    ASSERT_NE(study, nullptr);
+    ASSERT_EQ(study->childCount(), 3); // Two materials and the contact
+    EXPECT_EQ(study->child(2)->text(0), "Where parts touch: Glued");
+
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [](QDialog& dialog) {
+        auto* part = dialog.findChild<QComboBox*>(QStringLiteral("materialPart"));
+        auto* material = dialog.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        const QString first = material->currentText();
+        part->setCurrentIndex(1);
+        material->setCurrentIndex(material->findText(QStringLiteral("Aluminum 6061-T6")));
+        part->setCurrentIndex(0);
+        EXPECT_EQ(material->currentText(), first);
+        part->setCurrentIndex(1);
+        EXPECT_EQ(material->currentText(), "Aluminum 6061-T6");
+        dialog.accept();
+    });
+    study = Row("Study 1");
+    EXPECT_FALSE(study->child(0)->text(0).endsWith("Aluminum 6061-T6"));
+    EXPECT_TRUE(study->child(1)->text(0).endsWith("Aluminum 6061-T6")) << study->child(1)->text(0).toStdString();
+}
+
+TEST_F(DesktopStudyPartsTest, APairCanHaveAnotherContact) {
+    ClickAndUse(QStringLiteral("contactsButton"), [](QDialog& dialog) {
+        auto* between = dialog.findChild<QComboBox*>(QStringLiteral("contactBetween"));
+        auto* kind = dialog.findChild<QComboBox*>(QStringLiteral("contactKind"));
+        ASSERT_EQ(between->count(), 2);
+        between->setCurrentIndex(1);
+        EXPECT_EQ(kind->currentText(), "Like all parts that touch");
+        kind->setCurrentIndex(kind->findText(QStringLiteral("Touching")));
+        dialog.findChild<QDoubleSpinBox*>(QStringLiteral("contactFriction"))->setValue(0.2);
+        between->setCurrentIndex(0);
+        EXPECT_EQ(kind->currentText(), "Glued");
+        dialog.accept();
+    });
+    auto* study = Row("Study 1");
+    ASSERT_EQ(study->childCount(), 4);
+    EXPECT_TRUE(study->child(3)->text(0).endsWith("Touching")) << study->child(3)->text(0).toStdString();
+    EXPECT_TRUE(study->child(3)->toolTip(0).contains("0.2")) << study->child(3)->toolTip(0).toStdString();
+}
+
+TEST_F(DesktopStudyPartsTest, FacesOfBothBodiesCanBePicked) {
+    AddOn(QStringLiteral("fixedSupportButton"), Face(body, {-1, 0, 0}));
+    AddOn(QStringLiteral("forceLoadButton"), Face(upper, up));
+    EXPECT_NE(Row("Fixed 1"), nullptr);
+    EXPECT_NE(Row("Force 1"), nullptr);
+    EXPECT_EQ(Row("Force 1")->toolTip(0).indexOf("no longer"), -1);
+    // The body leaves the study, and its load has no face any more.
+    ClickAndUse(QStringLiteral("editStudyButton"), [&](QDialog& dialog) {
+        Select(body);
+        dialog.accept();
+    });
+    EXPECT_EQ(Row("Study 1")->childCount(), 3);
+}
+
+TEST_F(DesktopStudyPartsTest, AFlowIsAboutOneBody) {
+    ClickAndAccept(QStringLiteral("editStudyButton"), {{"studyKind", 5}});
+    EXPECT_NE(Error().find("one body"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopSimulationTest, ContactsNeedASecondBody) {
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    Click(QStringLiteral("contactsButton"));
+    EXPECT_NE(Error().find("one body only"), std::string::npos) << Error();
 }
 
 TEST_F(DesktopSimulationTest, SaysWhatIsMissing) {
@@ -423,6 +508,225 @@ TEST_F(DesktopSolveTest, ShowsTheResultOnTheModel) {
     EXPECT_FALSE(view->HasResult());
     OpenTab(QStringLiteral("Simulate"));
     EXPECT_TRUE(view->HasResult());
+}
+
+TEST_F(DesktopSolveTest, SeveralPartsShowTheirForcesAndCanBeSeenAlone) {
+    const auto upper = AddBox(100, 10, 5, {0, 0, 10});
+    Select(body);
+    Select(upper, true);
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    AddOn(QStringLiteral("fixedSupportButton"), Face(body, {0, 0, -1}));
+    AddOn(QStringLiteral("forceLoadButton"), Face(upper, up), {{"magnitude", 100.0}});
+    Click(QStringLiteral("solveButton"));
+    ASSERT_TRUE(Error().empty()) << Error();
+    EXPECT_TRUE(view->HasResult());
+    auto* contact = Row("Where parts touch: Glued");
+    ASSERT_NE(contact, nullptr);
+    ASSERT_EQ(contact->childCount(), 1);
+    EXPECT_TRUE(contact->child(0)->text(0).endsWith("100 N")) << contact->child(0)->text(0).toStdString();
+    ASSERT_EQ(Choice("resultPartChoice").count(), 3);
+    Choice("resultPartChoice").setCurrentIndex(2);
+    emit Choice("resultPartChoice").activated(2);
+    EXPECT_TRUE(view->HasResult());
+}
+
+TEST_F(DesktopSolveTest, ABentBarShowsWhatStaysAfterTheLoad) {
+    MakeBar();
+    ClickAndAccept(QStringLiteral("editStudyButton"), {{"yields", 1}});
+    AddOn(QStringLiteral("forceLoadButton"), Face(body, {1, 0, 0}), {{"magnitude", 500.0}, {"direction", 6}});
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    ASSERT_EQ(Choice("resultStepChoice").count(), 2);
+    EXPECT_EQ(Choice("resultStepChoice").itemText(1), "After the load is gone");
+    EXPECT_GE(Choice("resultChoice").findText(QStringLiteral("Permanent stretch")), 0);
+}
+
+TEST_F(DesktopSolveTest, TwoStudiesCanBeCompared) {
+    MakeBar();
+    Click(QStringLiteral("solveButton"));
+    Click(QStringLiteral("compareStudiesButton"));
+    EXPECT_NE(Error().find("two studies"), std::string::npos) << Error();
+    Click(QStringLiteral("solveButton")); // Takes the message away.
+
+    Click(QStringLiteral("copyStudyButton"));
+    AddOn(QStringLiteral("forceLoadButton"), Face(body, {1, 0, 0}), {{"magnitude", 100.0}, {"direction", 6}});
+    Click(QStringLiteral("solveButton"));
+    ASSERT_TRUE(Error().empty()) << Error();
+    ClickAndUse(QStringLiteral("compareStudiesButton"), [](QDialog& dialog) {
+        EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("firstStudy"))->currentText(), "Study 1");
+        EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("secondStudy"))->currentText(), "Study 2");
+        auto* pictures = dynamic_cast<spark3d::viewport::CompareView*>(dialog.findChild<QWidget*>(QStringLiteral("compareView")));
+        ASSERT_NE(pictures, nullptr);
+        EXPECT_TRUE(pictures->HasResult(0));
+        EXPECT_TRUE(pictures->HasResult(1));
+        const auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("compareTable"));
+        const auto rows = table->findItems(QStringLiteral("Largest movement"), Qt::MatchExactly);
+        ASSERT_EQ(rows.size(), 1);
+        EXPECT_EQ(table->item(rows.front()->row(), 3)->text(), "+100.0 %"); // Twice the force
+        dialog.reject();
+    });
+}
+
+TEST_F(DesktopSolveTest, LighterShapesCanBeAddedToTheDocument) {
+    MakeBar();
+    const auto before = session.ListBodies().size();
+    bool seen = false;
+    QTimer look; // The window opens after the calculation.
+    QObject::connect(&look, &QTimer::timeout, &look, [&]() {
+        auto* window = workspace.findChild<QDialog*>(QStringLiteral("shapesWindow"));
+        if (seen || !window || !window->isVisible()) {
+            return;
+        }
+        seen = true;
+        auto* pictures = dynamic_cast<spark3d::viewport::CompareView*>(window->findChild<QWidget*>(QStringLiteral("shapesView")));
+        EXPECT_TRUE(pictures && pictures->HasResult(0));
+        EXPECT_EQ(window->findChild<QTableWidget*>(QStringLiteral("shapesTable"))->columnCount(), 3);
+        auto* add = window->findChild<QPushButton*>(QStringLiteral("addShapeButton"));
+        add->click();
+        EXPECT_FALSE(add->isEnabled());
+        window->reject();
+    });
+    look.start(100);
+    ClickAndUse(QStringLiteral("lighterShapesButton"), [this](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QPushButton*>(QStringLiteral("okButton"))->isEnabled()) << "faces that stay as well are a choice";
+        Accept(panel, {{"mostMaterial", 60.0}, {"shapeCount", 1}, {"shapeDetail", 0}, {"cutDirection", 2}});
+    });
+    EXPECT_TRUE(seen) << Error();
+    EXPECT_EQ(session.ListBodies().size(), before + 1);
+    EXPECT_TRUE(session.Undo().ok);
+    EXPECT_EQ(session.ListBodies().size(), before);
+
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 1}});
+    Click(QStringLiteral("lighterShapesButton"));
+    EXPECT_NE(Error().find("stress study"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopSolveTest, AFallShowsItsMomentsAndItsForce) {
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 7}});
+    ClickAndAccept(QStringLiteral("impactButton"), {{"dropHeight", 1000.0}});
+    EXPECT_NE(Row("Impact 1"), nullptr) << Error();
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    auto* moments = workspace.findChild<QComboBox*>(QStringLiteral("resultStepChoice"));
+    EXPECT_GT(moments->count(), 10);
+    ClickAndUse(QStringLiteral("forceCurveButton"), [](QDialog& window) {
+        EXPECT_TRUE(window.findChild<QWidget*>(QStringLiteral("forceCurve")));
+        EXPECT_TRUE(window.findChild<QLabel*>(QStringLiteral("forceCurveFacts"))->text().contains(QStringLiteral("Highest force")));
+        window.reject();
+    });
+}
+
+class DesktopCoolingTest : public DesktopSimulationTest {
+protected:
+    void SetUp() override { // Needs no other program
+        view = new spark3d::viewport::ViewportWidget;
+        workspace.AttachViewport(view);
+        workspace.show();
+    }
+
+    void Choose(const char* name, int index) {
+        auto& box = Choice(name);
+        box.setCurrentIndex(index);
+        emit box.activated(index);
+    }
+
+    spark3d::viewport::ViewportWidget* view = nullptr; // Owned by the workspace
+};
+
+TEST_F(DesktopCoolingTest, AFanCoolsAPartAndTheAirIsShown) {
+    Select(body);
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 8}});
+    EXPECT_FALSE(Button("contactsButton").isEnabled());
+    EXPECT_FALSE(Button("localSizeButton").isEnabled());
+    ASSERT_TRUE(Button("fanButton").isEnabled());
+    ClickAndAccept(QStringLiteral("heatSourceLoadButton"), {{"magnitude", 2.0}});
+    ASSERT_TRUE(Error().empty()) << Error();
+    ClickAndAccept(QStringLiteral("fluidButton"), {{"airTemperature", 30.0}, {"temperatureLimit", 60.0}});
+    ASSERT_NE(Row("Air at 30 °C"), nullptr) << Error();
+    ClickAndAccept(QStringLiteral("meshSettingsButton"), {{"elementSize", 5.0}});
+    ASSERT_TRUE(Error().empty()) << Error();
+
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    EXPECT_TRUE(QString::fromStdString(status).contains(QStringLiteral("The hottest part is"))) << status;
+    const auto degrees = [this]() { return QLocale().toDouble(QString::fromStdString(status).section(QStringLiteral(" with "), 1).section(QLatin1Char(' '), 0, 0)); };
+    const double still = degrees();
+    EXPECT_GT(still, 35.0);
+    EXPECT_TRUE(view->HasResult());
+
+    auto& quantity = Choice("resultChoice");
+    auto& place = Choice("flowViewChoice");
+    EXPECT_EQ(place.currentIndex(), 1);
+    EXPECT_EQ(place.itemText(1), QStringLiteral("Parts"));
+    for (int i = 0; i < place.count(); ++i) {
+        Choose("flowViewChoice", i);
+        EXPECT_TRUE(view->HasResult()) << i;
+        EXPECT_EQ(quantity.currentIndex() == 0, i == 1) << i;
+    }
+    Choose("resultChoice", 2); // The speed, still in the last cut
+    EXPECT_EQ(place.currentIndex(), place.count() - 1);
+    Choose("resultChoice", 0);
+    EXPECT_EQ(place.currentIndex(), 1);
+
+    // The same study again stays as it is, to be compared with the one below.
+    Click(QStringLiteral("copyStudyButton"));
+    ASSERT_NE(Row("Study 2"), nullptr) << Error();
+
+    // Air along the bar, from a fan in front of its end
+    ClickAndAccept(QStringLiteral("fanButton"), {{"fanDiameter", 20.0}, {"fanX", -10.0}, {"fanY", 5.0}, {"fanZ", 5.0}, {"magnitude", 10.0}, {"direction", 0}});
+    ASSERT_NE(Row("Fan 1"), nullptr) << Error();
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    EXPECT_GT(degrees(), 30.0);
+    EXPECT_LT(degrees(), still - 5.0);
+    ClickAndUse(QStringLiteral("compareStudiesButton"), [](QDialog& window) {
+        EXPECT_EQ(window.findChild<QComboBox*>(QStringLiteral("comparedQuantity"))->count(), 1); // Only the parts
+        EXPECT_GT(window.findChild<QTableWidget*>(QStringLiteral("compareTable"))->rowCount(), 0);
+        window.reject();
+    });
+}
+
+TEST_F(DesktopCoolingTest, AFanGoesOnTheWallThatIsClicked) {
+    Select(body);
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 8}});
+    Select(Face(body, {1, 0, 0}));
+    ClickAndUse(QStringLiteral("fanButton"), [](QDialog& panel) {
+        const auto number = [&panel](const char* name) { return panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(name))->value(); };
+        EXPECT_NEAR(number("fanDiameter"), 10.0, 1e-3);
+        EXPECT_NEAR(number("fanX"), 100.0, 1e-3);
+        EXPECT_NEAR(number("fanY"), 5.0, 1e-3);
+        EXPECT_NEAR(number("fanZ"), 5.0, 1e-3);
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("direction"))->currentIndex(), 1); // To -X, into the bar
+        panel.accept();
+    });
+    EXPECT_NE(Row("Fan 1"), nullptr) << Error();
+
+    // On the edge of a round hole through the bar
+    FeatureNode drill;
+    drill.type = FeatureType::Cylinder;
+    drill.origin = {50.0, 5.0, -5.0};
+    drill.parameters = {{"radius", 3.0}, {"height", 30.0}};
+    const auto pin = session.AddFeature(drill);
+    ASSERT_TRUE(pin.ok) << pin.error;
+    FeatureNode cut;
+    cut.type = FeatureType::CombineBodies;
+    cut.targetBodyId = body;
+    cut.toolBodyIds = {pin.affectedBodyIds.at(0)};
+    cut.booleanOp = spark3d::kernel::BooleanOp::Cut;
+    ASSERT_TRUE(session.AddFeature(cut).ok);
+    workspace.RefreshFromDocument();
+    const auto edges = session.ListEdges(body);
+    const auto rim = std::ranges::find_if(edges, [](const auto& e) { return e.info.curveType == spark3d::kernel::EdgeCurveType::Circle && e.info.center.z > 9.0; });
+    ASSERT_NE(rim, edges.end());
+    Select(rim->id);
+    ClickAndUse(QStringLiteral("fanButton"), [](QDialog& panel) {
+        const auto number = [&panel](const char* name) { return panel.findChild<QDoubleSpinBox*>(QString::fromLatin1(name))->value(); };
+        EXPECT_NEAR(number("fanDiameter"), 6.0, 1e-3);
+        EXPECT_NEAR(number("fanX"), 50.0, 1e-3);
+        EXPECT_NEAR(number("fanZ"), 10.0, 1e-3);
+        EXPECT_EQ(panel.findChild<QComboBox*>(QStringLiteral("direction"))->currentIndex(), 5); // Down, into the bar
+        panel.accept();
+    });
 }
 
 TEST_F(DesktopSolveTest, ChangesMakeTheResultOutOfDate) {

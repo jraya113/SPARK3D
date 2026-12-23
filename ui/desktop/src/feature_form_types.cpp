@@ -128,6 +128,10 @@ bool FeatureForm::AddInputs() {
     case Type::MatchSurface: Match(); return true;
     case Type::HealSurfaces: Heal(); return true;
     case Type::ControlPoints: ControlPoints(); return true;
+    case Type::MeshEdit: ChangeMesh(); return true;
+    case Type::Lattice: Lattice(); return true;
+    case Type::FacePattern: FacePattern(); return true;
+    case Type::ConnectFaces: ConnectFaces(); return true;
     case Type::RocketNose: RocketNose(); return true;
     case Type::RocketTube: RocketTube(); return true;
     case Type::RocketTransition: RocketTransition(); return true;
@@ -163,6 +167,7 @@ bool FeatureForm::AddInputs() {
     case Type::Lip: Lip(); return true;
     case Type::Rest: Rest(); return true;
     case Type::MoldedPart: MoldedPart(); return true;
+    case Type::EditFaces: EditFaces(); return true;
     case Type::MoldedElement: MoldedElement(); return true;
     case Type::Slot: Slot(); return true;
     case Type::Grill: Grill(); return true;

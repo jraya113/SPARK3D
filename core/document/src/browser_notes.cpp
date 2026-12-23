@@ -131,6 +131,25 @@ const char* IconOfSpaceSketch(const FeatureNode& sketch) {
     return "sketch-3d";
 }
 
+const char* IconOfMeshEdit(const FeatureNode& edit) {
+    const auto kind = edit.parameters.find(param::kKind);
+    switch (static_cast<MeshOperation>(kind == edit.parameters.end() ? 0 : static_cast<int>(kind->second))) {
+    case MeshOperation::Combine: break;
+    case MeshOperation::Cut: return "mesh-cut";
+    case MeshOperation::Shell: return "mesh-shell";
+    case MeshOperation::Smooth: return "mesh-smooth";
+    case MeshOperation::Remesh: return "mesh-even";
+    case MeshOperation::Reduce: return "mesh-reduce";
+    case MeshOperation::Repair:
+    case MeshOperation::Rebuild: return "mesh-repair";
+    case MeshOperation::EraseAndFill: return "mesh-fill";
+    case MeshOperation::Bridge: return "mesh-bridge";
+    case MeshOperation::FromSolid: return "solid-to-mesh";
+    case MeshOperation::Texture: return "mesh-texture";
+    }
+    return "mesh-combine";
+}
+
 bool IsSketchUsed(const std::vector<FeatureNode>& features, std::string_view sketch) {
     return std::any_of(features.begin(), features.end(), [&](const auto& f) {
         const auto& more = f.referenceFeatureIds; // The sketches of a loft, frame or pipe

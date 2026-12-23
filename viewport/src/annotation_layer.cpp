@@ -9,6 +9,7 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <vtkActor.h>
+#include <vtkCamera.h>
 #include <vtkCellArray.h>
 #include <vtkMatrix4x4.h>
 #include <vtkNew.h>
@@ -117,11 +118,7 @@ AnnotationLayer::~AnnotationLayer() {
 
 void AnnotationLayer::Set(const std::vector<drawing::ModelAnnotation>& annotations) {
     for (const auto& item : items_) {
-        renderer_->RemoveActor(item.actor);
-        renderer_->RemoveActor(item.weld);
-        for (const auto& text : item.texts) {
-            renderer_->RemoveActor(text);
-        }
+        Remove(item);
     }
     items_.clear();
     for (const auto& annotation : annotations) {
@@ -129,7 +126,49 @@ void AnnotationLayer::Set(const std::vector<drawing::ModelAnnotation>& annotatio
     }
 }
 
+void AnnotationLayer::Remove(const Item& item) {
+    renderer_->RemoveActor(item.actor);
+    renderer_->RemoveActor(item.weld);
+    for (const auto& text : item.texts) {
+        renderer_->RemoveActor(text);
+    }
+}
+
+drawing::Frame AnnotationLayer::FrameNow(const drawing::ModelAnnotation& annotation, const drawing::Frame& before) const {
+    auto* camera = renderer_->GetActiveCamera();
+    std::array<double, 3> look{};
+    std::array<double, 3> up{};
+    camera->GetDirectionOfProjection(look.data());
+    camera->GetViewUp(up.data());
+    return drawing::ReadableFrame(annotation.frame, {-look[0], -look[1], -look[2]}, {up[0], up[1], up[2]}, before);
+}
+
+void AnnotationLayer::FaceCamera() {
+    for (auto& item : items_) {
+        const auto frame = FrameNow(item.annotation, item.frame);
+        if (Dot(frame.right, item.frame.right) > 0.0 && Dot(frame.up, item.frame.up) > 0.0) {
+            continue;
+        }
+        Remove(item);
+        Item turned;
+        turned.annotation = std::move(item.annotation);
+        turned.frame = frame;
+        Draw(turned);
+        item = std::move(turned);
+    }
+}
+
 void AnnotationLayer::Build(const drawing::ModelAnnotation& annotation) {
+    Item item;
+    item.annotation = annotation;
+    item.frame = FrameNow(annotation, annotation.frame);
+    Draw(item);
+    items_.push_back(std::move(item));
+}
+
+void AnnotationLayer::Draw(Item& item) {
+    auto annotation = item.annotation;
+    annotation.frame = item.frame;
     const auto graphics = drawing::DrawAnnotation(annotation);
     const auto& [right, up] = annotation.frame;
     const Vec3 toward = drawing::TowardViewer(annotation.frame);
@@ -139,7 +178,6 @@ void AnnotationLayer::Build(const drawing::ModelAnnotation& annotation) {
         return Vec3{(p.u * right.x + p.v * up.x) * unit + depth * toward.x, (p.u * right.y + p.v * up.y) * unit + depth * toward.y,
                     (p.u * right.z + p.v * up.z) * unit + depth * toward.z};
     };
-    Item item;
     item.id = annotation.id;
     item.isWeld = annotation.weld.has_value();
     item.at = annotation.at;
@@ -245,7 +283,6 @@ void AnnotationLayer::Build(const drawing::ModelAnnotation& annotation) {
     }
     Color(item);
     Show(item);
-    items_.push_back(std::move(item));
 }
 
 void AnnotationLayer::SetCut(const Cut& cut) {

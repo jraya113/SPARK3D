@@ -2,14 +2,17 @@
 
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/heat.hpp"
+#include "spark3d/simulation/optimize_shape.hpp"
 #include "spark3d/simulation/results.hpp"
 #include "spark3d/simulation/run_study.hpp"
 #include "spark3d/simulation/study.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include <QObject>
+#include <QStringList>
 #include <QTimer>
 
+#include <array>
 #include <atomic>
 #include <functional>
 #include <map>
@@ -19,6 +22,7 @@
 #include <vector>
 
 class QComboBox;
+class QDoubleSpinBox;
 class QSlider;
 class QToolButton;
 class QTreeWidgetItem;
@@ -45,8 +49,9 @@ public:
     // --- The document ---
     struct Solved {
         simulation::StudyResult result;
-        std::shared_ptr<const kernel::ShapeImpl> shape; // Of the body when it was solved
+        std::vector<std::shared_ptr<const kernel::ShapeImpl>> shapes; // Of the bodies when they were solved
         std::vector<simulation::FlowLine> lines;        // Of a flow study
+        std::vector<simulation::AirLine> airLines;      // Of a cooling study
     };
     /// All that belongs to one document.
     struct Content {
@@ -88,27 +93,43 @@ private:
     void OnEditStudy();
     void OnCopyStudy();
     void OnDeleteStudy(int id);
-    void OnMaterial();
+    /// `part` is the place of the body in the study.
+    void OnMaterial(int part = 0);
+    /// `contactId` is the pair that the panel shows first, or 0 for all of them.
+    void OnContacts(int contactId = 0);
     void OnPrinting();
     void OnPrintDirection();
     void OnReinforce();
     void OnSaveForSlicer();
     void OnFluid();
+    void OnSurroundings();
     void OnSupport(simulation::SupportKind kind);
     void OnLoad(simulation::LoadKind kind);
     void OnMeshSettings();
     void OnLocalSize();
     void OnSolve();
     void OnReport();
+    void OnCompare();
+    void OnLighterShapes();
+    void OnForceCurve();
+    /// Shows the shapes side by side and adds those that the user picks.
+    void ShowLighterShapes(const Study& study, const simulation::LighterShapes& found);
 
     /// Asks for the study's name, kind and body. False when the user cancels.
     bool StudyPanel(Study& study, bool isNew);
     bool SupportPanel(const Study& study, simulation::Support& support, bool isNew);
     bool LoadPanel(const Study& study, simulation::Load& load, bool isNew);
+    /// Around all bodies of a study.
+    [[nodiscard]] std::optional<kernel::BoundingBox> BoxOf(const Study& study) const;
+    /// Puts a fan into a round hole or on a flat wall.
+    void PlaceFan(const viewport::SelectionInfo& item, QDoubleSpinBox& diameter, const std::array<QDoubleSpinBox*, 3>& middle, QComboBox& direction) const;
     bool LocalSizePanel(const Study& study, simulation::LocalSize& size, bool isNew);
-    /// A field for faces of the study's body, with the ones that are given.
-    PickField* AddFaces(ParameterDialog& panel, const Study& study, const std::vector<std::string>& ids, bool isNew);
+    /// A field for faces of the study's bodies, with the ones that are given.
+    PickField* AddFaces(ParameterDialog& panel, const Study& study, const std::vector<std::string>& ids, bool isNew, bool isOptional = false);
     [[nodiscard]] QString FacesProblem(const Study& study, const PickField& faces) const;
+    /// How the study names the faces in the field.
+    [[nodiscard]] static std::vector<std::string> FaceKeys(const Study& study, const PickField& faces);
+    [[nodiscard]] std::optional<int> FaceIndex(const Study& study, const std::string& key) const;
     /// Shows the study as the panel has it while it is open.
     void Follow(ParameterDialog& panel, std::function<Study()> current);
     void EndPanel();
@@ -116,8 +137,9 @@ private:
     /// Everything that solving the study needs. Says why and returns nothing when it cannot be solved.
     [[nodiscard]] std::optional<simulation::RunRequest> RequestFor(const Study& study);
     /// Keeps the window busy until the work in another thread is done.
+    /// With `enough`, a second button ends the work early and keeps its results.
     void ShowProgress(const QString& title, std::atomic<bool>& cancelled, const std::function<bool()>& isDone,
-                      const std::function<QString()>& text);
+                      const std::function<QString()>& text, std::atomic<bool>* enough = nullptr);
 
     /// The study that is shown. Asks for a new one when there is none.
     [[nodiscard]] std::optional<Study> CurrentStudy();
@@ -130,6 +152,11 @@ private:
 
     /// What the study is about: a body, or the closed outside of a whole rocket.
     [[nodiscard]] kernel::Result<kernel::Shape> ShapeOf(const Study& study) const;
+    /// The shapes of all bodies of the study, the main one first. Empty when one is missing.
+    [[nodiscard]] std::vector<std::shared_ptr<const kernel::ShapeImpl>> ShapesOf(const Study& study) const;
+    [[nodiscard]] kernel::Result<kernel::Shape> ShapeOfPart(const Study& study, const std::string& bodyId) const;
+    /// "A, B and 3 more"
+    [[nodiscard]] QString NamesOf(const Study& study) const;
     /// The same question without making the shape.
     [[nodiscard]] bool HasShape(const Study& study) const;
     /// The bodies of the rocket that the study is about. Empty for other studies.
@@ -150,12 +177,22 @@ private:
     /// `place` says how far a cut lies from one side of the region to the other, from 0 to 1.
     [[nodiscard]] viewport::ResultSurface FlowSurface(const Solved& solved, simulation::Quantity quantity, int view,
                                                      double place) const;
+    /// The air of a cooling study, in the colors of the parts or beside plain ones.
+    [[nodiscard]] viewport::ResultSurface AirSurface(const Solved& solved, simulation::Quantity quantity, int view, double place) const;
+    [[nodiscard]] kernel::BoundingBox AirRegion(const Solved& solved) const;
+    [[nodiscard]] static QString CoolingMessage(const simulation::CoolingResult& cooling);
+    /// The directions along the axes, for the choice of the one that is upward.
+    [[nodiscard]] static QStringList UpwardNames();
+    [[nodiscard]] static int UpwardIndex(const kernel::Vec3& up);
+    [[nodiscard]] static kernel::Vec3 UpwardAt(int index);
     /// The space around the body that the view of a flow shows.
     [[nodiscard]] kernel::BoundingBox FlowRegion(const Solved& solved) const;
     [[nodiscard]] std::vector<kernel::Vec3> MovedPoints(double scale) const;
     [[nodiscard]] double Scale(const Solved& solved, std::size_t step) const;
     void NextFrame();
     [[nodiscard]] std::string ReportText();
+    /// A PNG picture in base 64.
+    [[nodiscard]] std::string CurvePicture(const simulation::ImpactResult& impact) const;
 
     DesktopWorkspace& workspace_;
     simulation::StudyEditor editor_;
@@ -173,10 +210,14 @@ private:
     QComboBox* studies_ = nullptr;
     QComboBox* quantity_ = nullptr;
     QComboBox* step_ = nullptr;
+    QComboBox* part_ = nullptr; // Which of several parts is shown
+    QWidget* partColumn_ = nullptr;
+    QWidget* curve_ = nullptr; // The button for the force of an impact
     QComboBox* scale_ = nullptr;
     QComboBox* flowView_ = nullptr;
     QSlider* cut_ = nullptr;
     QToolButton* materialButton_ = nullptr;
+    QToolButton* contactsButton_ = nullptr;
     QToolButton* printingButton_ = nullptr;
     std::vector<QToolButton*> printTools_;
     QToolButton* fluidButton_ = nullptr;
@@ -195,6 +236,7 @@ private:
     double shownScale_ = 0.0;
     QTimer animation_;
     double phase_ = 0.0;
+    int phaseFrames_ = 0; // Since the last moment of an impact
 };
 
 } // namespace spark3d::ui::desktop

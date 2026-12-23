@@ -56,12 +56,13 @@ std::array<double, 6> ValuesAt(std::string_view line, std::size_t start) {
     return values;
 }
 
-enum class Field { None, Displacement, Stress, Force, Temperature, HeatFlux };
+enum class Field { None, Displacement, Stress, Stretch, Force, Temperature, HeatFlux };
 
 Field FieldOf(std::string_view header) {
     const auto name = header.substr(std::min<std::size_t>(5, header.size()), 8);
     if (name.starts_with("DISP")) return Field::Displacement;
     if (name.starts_with("STRESS")) return Field::Stress;
+    if (name.starts_with("PE")) return Field::Stretch;
     if (name.starts_with("FORC")) return Field::Force;
     if (name.starts_with("NDTEMP")) return Field::Temperature;
     if (name.starts_with("FLUX")) return Field::HeatFlux;
@@ -96,6 +97,7 @@ kernel::Result<std::vector<ResultStep>> ReadFrd(const std::filesystem::path& fil
             switch (field) {
             case Field::Displacement: step.displacement.resize(nodeCount); break;
             case Field::Stress: step.stress.resize(nodeCount); break;
+            case Field::Stretch: step.stretch.resize(nodeCount); break;
             case Field::Force: step.force.resize(nodeCount); break;
             case Field::Temperature: step.temperature.resize(nodeCount); break;
             case Field::HeatFlux: step.heatFlux.resize(nodeCount); break;
@@ -117,6 +119,7 @@ kernel::Result<std::vector<ResultStep>> ReadFrd(const std::filesystem::path& fil
             switch (field) {
             case Field::Displacement: step.displacement[n] = {v[0], v[1], v[2]}; break;
             case Field::Stress: step.stress[n] = v; break;
+            case Field::Stretch: step.stretch[n] = v[0]; break;
             case Field::Force: step.force[n] = {v[0], v[1], v[2]}; break;
             case Field::Temperature: step.temperature[n] = v[0]; break;
             case Field::HeatFlux: step.heatFlux[n] = Times({v[0], v[1], v[2]}, 1000.0); break; // From mW/mm2
@@ -156,11 +159,13 @@ const char* TitleOf(Quantity quantity) {
     case Quantity::DisplacementY: return "Y displacement";
     case Quantity::DisplacementZ: return "Z displacement";
     case Quantity::Safety: return "Safety factor";
+    case Quantity::Stretch: return "Permanent stretch";
     case Quantity::LayerLoad: return "Load between layers";
     case Quantity::Temperature: return "Temperature";
     case Quantity::HeatFlux: return "Heat flux";
     case Quantity::FlowSpeed: return "Speed";
     case Quantity::FlowPressure: return "Pressure";
+    case Quantity::AirTemperature: return "Air temperature";
     }
     return "";
 }
@@ -175,8 +180,10 @@ const char* UnitOf(Quantity quantity) {
     case Quantity::DisplacementY:
     case Quantity::DisplacementZ: return "mm";
     case Quantity::Safety: return "";
+    case Quantity::Stretch:
     case Quantity::LayerLoad: return "%";
-    case Quantity::Temperature: return "\u00B0C";
+    case Quantity::Temperature:
+    case Quantity::AirTemperature: return "\u00B0C";
     case Quantity::HeatFlux: return "W/m\u00B2";
     case Quantity::FlowSpeed: return "m/s";
     case Quantity::FlowPressure: return "Pa";
@@ -192,14 +199,24 @@ std::vector<Quantity> QuantitiesOf(const StudyResult& result, std::size_t step) 
     if (result.flow) {
         return {Quantity::FlowSpeed, Quantity::FlowPressure};
     }
+    if (result.cooling) {
+        return {Quantity::Temperature, Quantity::AirTemperature, Quantity::FlowSpeed};
+    }
     const auto& s = result.steps[step];
     if (!s.stress.empty()) {
         out.push_back(Quantity::VonMises);
-        if (result.study.material.yieldMPa > 0.0) {
+        bool known = result.study.material.yieldMPa > 0.0;
+        for (std::size_t part = 1; part < result.parts.size(); ++part) {
+            known = known || MaterialOf(result.study, part).yieldMPa > 0.0;
+        }
+        if (known) {
             out.push_back(Quantity::Safety);
             if (!s.layerUse.empty()) {
                 out.push_back(Quantity::LayerLoad);
             }
+        }
+        if (!s.stretch.empty()) {
+            out.push_back(Quantity::Stretch);
         }
         out.insert(out.end(), {Quantity::MaxPrincipal, Quantity::MinPrincipal});
     }
@@ -237,6 +254,7 @@ std::vector<double> ValuesOf(const StudyResult& result, std::size_t step, Quanti
     case Quantity::VonMises: collect(s.stress, VonMises); break;
     case Quantity::MaxPrincipal: collect(s.stress, [](const Stress& v) { return PrincipalStresses(v)[0]; }); break;
     case Quantity::MinPrincipal: collect(s.stress, [](const Stress& v) { return PrincipalStresses(v)[2]; }); break;
+    case Quantity::Stretch: collect(s.stretch, [](double v) { return 100.0 * std::max(v, 0.0); }); break;
     case Quantity::LayerLoad: collect(s.layerUse, [](double v) { return 100.0 * v; }); break;
     case Quantity::Safety:
         if (!s.use.empty()) {
@@ -245,9 +263,14 @@ std::vector<double> ValuesOf(const StudyResult& result, std::size_t step, Quanti
             }
             break;
         }
-        collect(s.stress, [yield = result.study.material.yieldMPa](const Stress& v) {
-            return std::min(kMaxSafety, yield / std::max(VonMises(v), 1.0e-30));
-        });
+        for (std::size_t n = 0, part = 0; n < s.stress.size(); ++n) {
+            while (part + 1 < result.parts.size() && n >= result.parts[part].nodes.end) {
+                ++part;
+            }
+            // A part of unknown strength does not say anything about the safety.
+            const double yield = part == 0 ? result.study.material.yieldMPa : MaterialOf(result.study, part).yieldMPa;
+            out.push_back(yield > 0.0 ? std::min(kMaxSafety, yield / std::max(VonMises(s.stress[n]), 1.0e-30)) : kMaxSafety);
+        }
         break;
     case Quantity::Displacement: collect(s.displacement, Length); break;
     case Quantity::DisplacementX: collect(s.displacement, [](const Vec3& v) { return v.x; }); break;
@@ -265,6 +288,7 @@ std::vector<double> ValuesOf(const StudyResult& result, std::size_t step, Quanti
             out = result.flow->pressure;
         }
         break;
+    case Quantity::AirTemperature: break; // Not at nodes. SliceAir and AirLines show it
     }
     return out;
 }

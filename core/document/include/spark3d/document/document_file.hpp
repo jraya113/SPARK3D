@@ -63,6 +63,9 @@ inline constexpr std::string_view kDocumentFileExtension = ".spark3d";
 [[nodiscard]] kernel::Result<DocumentState> LoadDocument(
     const std::filesystem::path& path, ComponentLibrary* library = nullptr);
 
+/// All finished bodies of a part as one shape. Reads this file alone, so it fails for an assembly and for
+/// a part that needs another file to be built.
+[[nodiscard]] kernel::Result<kernel::Shape> ReadPartShape(const std::filesystem::path& path);
 /// The same, but without reading the files of the components. LeaveOutParts has to follow.
 [[nodiscard]] kernel::Result<DocumentState> LoadDocumentWithoutParts(const std::filesystem::path& path, ComponentLibrary& library);
 /// Opens only a part of an assembly: these components are not loaded, and all others are. One that is

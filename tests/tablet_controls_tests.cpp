@@ -822,6 +822,9 @@ TEST_F(TabletControlsTest, OpensAnOpenRocketDesignAndFliesIt) {
             auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
             ASSERT_NE(dialog, nullptr);
             dialog->selectFile(path);
+            if (auto* name = dialog->findChild<QLineEdit*>(QStringLiteral("fileNameEdit"))) {
+                name->setText(path); // selectFile does nothing once this field has the keyboard.
+            }
             static_cast<QDialog*>(dialog)->accept();
         });
     };

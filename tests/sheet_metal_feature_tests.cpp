@@ -156,6 +156,81 @@ TEST_F(SheetMetalFeatureTest, SheetsFollowTheRuleOfThePart) {
     EXPECT_FALSE(UseSheetMetalStyle(session, style, true).ok);
 }
 
+TEST_F(SheetMetalFeatureTest, FoldsFollowTheThicknessOfTheirSheet) {
+    const auto id = Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40}))));
+    const auto body = BodyOf(id);
+    ASSERT_TRUE(session.SetParameter(id, param::kBendRadius, 2).ok);
+    const auto fold = [&](FeatureType type, Vec3 at, double radius) {
+        FeatureNode f;
+        f.type = type;
+        f.targetBodyId = body;
+        f.targetEdgeIds = {EdgeNear(body, at)};
+        f.parameters = {{"length", 20}, {param::kReliefWidth, 2}, {param::kReliefDepth, 3}, {param::kCornerSize, 8}, {param::kBendRadius, radius}};
+        return Add(f);
+    };
+    const auto flange = fold(FeatureType::SheetMetalFlange, {100, 20, 2}, 2);
+    const auto own = fold(FeatureType::SheetMetalFlange, {0, 20, 2}, 5);
+    const auto value = [&](const std::string& feature, const char* name) { return session.GetFeature(feature)->parameters.at(name); };
+
+    auto sheet = *session.GetFeature(id);
+    sheet.parameters[param::kThickness] = 3;
+    sheet.parameters[param::kBendRadius] = 3;
+    const auto changed = session.UpdateFeature(sheet);
+    ASSERT_TRUE(changed.ok) << changed.error;
+    EXPECT_NEAR(value(flange, param::kBendRadius), 3, 1.0e-9);
+    EXPECT_NEAR(value(flange, param::kReliefWidth), 3, 1.0e-9);
+    EXPECT_NEAR(value(flange, param::kReliefDepth), 4.5, 1.0e-9);
+    EXPECT_NEAR(value(flange, param::kCornerSize), 12, 1.0e-9);
+    EXPECT_NEAR(value(own, param::kBendRadius), 5, 1.0e-9) << "a radius of its own stays";
+    const auto flat = FlatPatternOf(session, body);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    ASSERT_TRUE(session.Undo());
+    EXPECT_NEAR(value(flange, param::kBendRadius), 2, 1.0e-9) << "one step takes everything back";
+
+    // With only the thickness, as from the tablet or a script, the sheet takes its radius along.
+    ASSERT_TRUE(session.SetParameter(id, param::kThickness, 1).ok);
+    EXPECT_NEAR(value(id, param::kBendRadius), 1, 1.0e-9);
+    EXPECT_NEAR(value(flange, param::kBendRadius), 1, 1.0e-9);
+    ASSERT_TRUE(session.SetParameter(id, param::kBendRadius, 4).ok);
+    ASSERT_TRUE(session.SetParameter(id, param::kThickness, 2).ok);
+    EXPECT_NEAR(value(id, param::kBendRadius), 4, 1.0e-9);
+
+    // The rule takes over what followed the sheet.
+    ASSERT_TRUE(UseSheetMetalStyle(session, CommonSheetMetalStyles().front(), true).ok);
+    EXPECT_EQ(session.GetFeature(flange)->formulas.at(param::kReliefDepth), kSheetReliefDepth);
+    ASSERT_TRUE(session.SetGlobalParameters({{kSheetThickness, "4"}}).ok);
+    EXPECT_NEAR(value(flange, param::kReliefDepth), 6, 1.0e-9);
+    EXPECT_NEAR(value(flange, param::kCornerSize), 16, 1.0e-9);
+}
+
+TEST_F(SheetMetalFeatureTest, ValuesOfASheetComeFromItsRule) {
+    const auto evaluate = [&](const std::string& formula) -> std::optional<double> {
+        const auto result = session.EvaluateFormula(formula);
+        return result ? std::optional(result.value) : std::nullopt;
+    };
+    const auto aluminum = SheetRuleFor(session, "Aluminum 5754");
+    EXPECT_FALSE(aluminum.isOfDocument);
+    const auto radius = [&](double thickness) { return SheetValueFor(aluminum, kSheetBendRadius, {{}, thickness}, evaluate)->value; };
+    EXPECT_NEAR(radius(3), 3, 1.0e-9);
+    EXPECT_NEAR(radius(6), 6, 1.0e-9);
+    EXPECT_NEAR(radius(8), 16, 1.0e-9) << "EN 485-2 asks for twice the thickness here";
+    EXPECT_NEAR(SheetValueFor(aluminum, kSheetKFactor, {{}, 8}, evaluate)->value, 0.41, 1.0e-9);
+    EXPECT_EQ(SheetRuleFor(session, "Oak").style.name, "Default");
+
+    ASSERT_TRUE(session.SetGlobalParameters({{"Plate", "3"}}).ok);
+    const auto linked = SheetValueFor(aluminum, kSheetReliefDepth, {"Plate * 2", 6}, evaluate);
+    ASSERT_TRUE(linked);
+    EXPECT_NEAR(linked->value, 9, 1.0e-9);
+    EXPECT_NE(linked->formula.find("Plate"), std::string::npos);
+
+    ASSERT_TRUE(UseSheetMetalStyle(session, CommonSheetMetalStyles().at(3), false).ok);
+    const auto rule = SheetRuleFor(session, "Oak");
+    EXPECT_TRUE(rule.isOfDocument);
+    EXPECT_EQ(SheetValueFor(rule, kSheetBendRadius, {kSheetThickness, 2}, evaluate)->formula, kSheetBendRadius);
+    EXPECT_TRUE(SheetValueFor(rule, kSheetBendRadius, {{}, 3}, evaluate)->formula.empty());
+    EXPECT_EQ(SheetValueFor(rule, kSheetKFactor, {{}, 3}, evaluate)->formula, kSheetKFactor) << "the thickness does not matter for it";
+}
+
 TEST(SheetMetalStyleTest, RulesAreKeptAsText) {
     const auto styles = CommonSheetMetalStyles();
     EXPECT_EQ(ReadSheetMetalStyles(WriteSheetMetalStyles(styles)), styles);

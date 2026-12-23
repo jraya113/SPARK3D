@@ -77,7 +77,9 @@ void DesktopWorkspace::BuildDrawingTab() {
                tool("detailViewButton", tr("Detail"), "detail-view", tr("Enlarges a round part of a view"))});
     auto* otherViews = MakeSmallButtons(
         this, {tool("overlayViewButton", tr("Overlay"), "overlay-view", tr("Shows moving parts in another position too, in thin lines")),
-               command("draftViewButton", tr("Draft"), "draft-view", tr("Makes an empty view with its own scale, to draw in"), [this]() { OnDraftView(); })});
+               command("draftViewButton", tr("Draft"), "draft-view", tr("Makes an empty view with its own scale, to draw in"), [this]() { OnDraftView(); }),
+               command("autoDrawingButton", tr("Automatic"), "auto-drawing", tr("Fills a sheet by itself: views, sizes, notes at holes and, for an assembly, the parts list"),
+                       [this]() { OnAutoDrawing(); })});
     auto* changes = MakeSmallButtons(
         this, {tool("breakViewButton", tr("Break"), "break-view", tr("Leaves out the middle of a long part")),
                tool("breakOutButton", tr("Break Out"), "break-out-view", tr("Takes a piece of the part away and shows the inside there")),

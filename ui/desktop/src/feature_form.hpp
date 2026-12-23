@@ -1,6 +1,7 @@
 #pragma once
 
 #include "parameter_dialog.hpp"
+#include "spark3d/document/sheet_metal_style.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/sheetmetal/sheetmetal_types.hpp"
 #include "spark3d/document/rocket_parts.hpp"
@@ -41,6 +42,8 @@ public:
     [[nodiscard]] document::FeatureNode Read() const;
     /// Lets the arrows of a placed part jump by a length and an angle that the user can type.
     void MoveInSteps(bool on) { inSteps_ = on; }
+    /// The body that the new one takes the place of in the view, or nothing.
+    [[nodiscard]] const std::string& HideAfter() const { return hideAfter_; }
     /// The user touched an input.
     [[nodiscard]] bool WasChanged() const { return changed_; }
 
@@ -97,6 +100,8 @@ private:
                   std::function<void(double)> set = {});
     /// An arrow out of the middle of a face. `turn` is -1 for one that goes into the body.
     void ArrowOnFace(const char* id, ValueBox* box, const PickField* face, double turn = 1.0);
+    /// The same when the side can change. 0 hides the arrow.
+    void ArrowOnFace(const char* id, ValueBox* box, const PickField* face, const std::function<double()>& turnNow);
     /// Arrows along X, Y and Z from a point.
     void ArrowsAlongAxes(const std::array<ValueBox*, 3>& boxes, const std::function<std::optional<kernel::Vec3>()>& from);
     /// An arrow away from the body in the middle of the first edge, for its radius or distance.
@@ -172,6 +177,7 @@ private:
     void Rest();
     void MoldedPart();
     void MoldedElement();
+    void EditFaces();
     void SpaceSketchInputs();
     void HelixInputs();
     void ProjectedInputs();
@@ -232,6 +238,10 @@ private:
     void Stitch();
     void Heal();
     void ControlPoints();
+    /// All changes of a mesh. The parameter "kind" says which.
+    void ChangeMesh();
+    void MeshCombine(const std::string& first);
+    void MeshTexture(PickField* body);
     void Thicken();
     void OffsetSurfaces();
     void ExtendSurfaceEdges();
@@ -256,6 +266,9 @@ private:
     void FollowRule(const std::string& bodyId, std::initializer_list<std::pair<ValueBox*, const char*>> values);
     /// The same for a new sheet.
     void NewSheetFollowsRule(std::initializer_list<std::pair<ValueBox*, const char*>> values);
+    /// Lets the values of a sheet change with its thickness, until the user types one of them.
+    void SheetFollowsThickness(ValueBox* thickness, std::vector<std::pair<ValueBox*, const char*>> values);
+    [[nodiscard]] document::FormulaValue SheetFormulas() const;
     /// The values of the sheet with this body, or of the newest sheet.
     [[nodiscard]] sheetmetal::SheetMetalRule RuleOfSheet(const std::string& bodyId) const;
     /// Which part of the library a component is, and what it sits on.
@@ -284,6 +297,9 @@ private:
     void SplineCut();
     void SealRing();
     void CutParts();
+    void Lattice();
+    void FacePattern();
+    void ConnectFaces();
     void Shaft();
     void Spring();
     void Bearing();
@@ -378,9 +394,12 @@ private:
     PickField before_; // The same, to select it again when the panel closes
     QTimer timer_;
     int previewMs_ = 0; // How long the last preview took
+    int slowPreviewMs_ = 3000; // After a slower one, the result only comes when the user presses OK
+    std::function<void(document::FeatureNode&)> forPreview_; // Makes the preview faster than the result
     bool fresh_ = false; // `problem_` belongs to the current inputs
     QString problem_;
     std::function<QString()> problemOfInputs_; // Why Read() could not use the inputs, or nothing
+    mutable std::string hideAfter_; // Set by Read()
     bool dragging_ = false; // The mouse sets the inputs, so the preview keeps up with it
     bool changed_ = false;
     struct Arrow {
@@ -404,6 +423,9 @@ private:
     std::shared_ptr<SweepTable> sweepTable_;     // Size and twist of a sweep
     class LoftPoints;
     std::shared_ptr<LoftPoints> loftPoints_;     // Points of a loft that belong together
+    std::shared_ptr<const meshedit::HeightMap> heights_; // Of a texture
+    class MeshPlaces;
+    std::shared_ptr<MeshPlaces> meshPlaces_; // Where the user clicked on a mesh
     std::shared_ptr<PointNetEditing> pointNet_; // While the user moves control points
 };
 

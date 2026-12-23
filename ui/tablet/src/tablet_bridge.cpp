@@ -163,6 +163,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Chamfer: return "chamfer";
     case FeatureType::Shell: return "shell";
     case FeatureType::DeleteFaces: return "delete-face";
+    case FeatureType::EditFaces:
     case FeatureType::OffsetFace: return "offset-face";
     case FeatureType::Hole: return "hole";
     case FeatureType::Thread: return "thread";
@@ -186,6 +187,9 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::SplineCut: return "spline-shaft";
     case FeatureType::ORing: return "o-ring";
     case FeatureType::CutParts: return "cut-parts";
+    case FeatureType::Lattice: return "lattice";
+    case FeatureType::FacePattern: return "face-pattern";
+    case FeatureType::ConnectFaces: return "connect-faces";
     case FeatureType::Shaft: return "shaft";
     case FeatureType::Spring: return "spring";
     case FeatureType::Bearing: return "bearing";
@@ -257,6 +261,7 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::Mark: return "mark";
     case FeatureType::Finish: return "finish";
     case FeatureType::Decal: return "decal";
+    case FeatureType::MeshEdit: return document::IconOfMeshEdit(feature);
     case FeatureType::Sketch3D: return document::IconOfSpaceSketch(feature);
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";

@@ -93,6 +93,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Fillet: return QStringLiteral("fillet");
     case FeatureType::Chamfer: return QStringLiteral("chamfer");
     case FeatureType::PushPullFace: return QStringLiteral("push-pull");
+    case FeatureType::EditFaces:
     case FeatureType::OffsetFace: return QStringLiteral("offset-face");
     case FeatureType::MoveFace: return QStringLiteral("move-body");
     case FeatureType::RotateFace:
@@ -134,6 +135,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Mark: return QStringLiteral("mark");
     case FeatureType::Finish: return QStringLiteral("finish");
     case FeatureType::Decal: return QStringLiteral("decal");
+    case FeatureType::MeshEdit: return QString::fromLatin1(document::IconOfMeshEdit(feature));
     case FeatureType::Sketch3D: return QString::fromLatin1(document::IconOfSpaceSketch(feature));
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");
@@ -195,6 +197,9 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SplineCut: return QStringLiteral("spline-shaft");
     case FeatureType::ORing: return QStringLiteral("o-ring");
     case FeatureType::CutParts: return QStringLiteral("cut-parts");
+    case FeatureType::Lattice: return QStringLiteral("lattice");
+    case FeatureType::FacePattern: return QStringLiteral("face-pattern");
+    case FeatureType::ConnectFaces: return QStringLiteral("connect-faces");
     case FeatureType::Shaft: return QStringLiteral("shaft");
     case FeatureType::Spring: return QStringLiteral("spring");
     case FeatureType::Bearing: return QStringLiteral("bearing");

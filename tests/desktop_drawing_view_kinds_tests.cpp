@@ -353,4 +353,17 @@ TEST_F(DrawingViewKindsTest, SlantedPartOfASectionCanStayAsSeen) {
     EXPECT_NEAR(width(), flat, 1.0e-6);
 }
 
+TEST_F(DrawingViewKindsTest, AutomaticFillsASheet) {
+    ClickAndUse(QStringLiteral("autoDrawingButton"), [&](QDialog& panel) { Accept(panel, {}); });
+    ASSERT_EQ(TheSheet().views.size(), 3U) << refusal;
+    EXPECT_EQ(TheSheet().dimensions.size(), 3U);
+    // A second time, the sheet stays as it is.
+    ClickAndUse(QStringLiteral("autoDrawingButton"), [&](QDialog& panel) { panel.reject(); });
+    EXPECT_EQ(workspace.findChild<QTabBar*>(QStringLiteral("sheetTabs"))->count(), 1);
+    ClickAndUse(QStringLiteral("autoDrawingButton"), [&](QDialog& panel) { Accept(panel, {{"dimensions", 0}}); });
+    EXPECT_EQ(workspace.findChild<QTabBar*>(QStringLiteral("sheetTabs"))->count(), 2);
+    EXPECT_EQ(TheSheet().views.size(), 3U);
+    EXPECT_TRUE(TheSheet().dimensions.empty());
+}
+
 } // namespace

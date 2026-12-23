@@ -184,6 +184,13 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kAxis, param::kFlipped};
         return kNames;
     }
+    case FeatureType::EditFaces: {
+        static const Names kNames{param::kKind, param::kOffset, param::kDx, param::kDy, param::kDz,
+                                  param::kAngleDeg, param::kAxis, param::kDiameter, param::kCount,
+                                  param::kFollowPlane, param::kFollowAxis, param::kFollowParallel, param::kFollowSize, param::kFollowSmooth,
+                                  param::kMirrored};
+        return kNames;
+    }
     case FeatureType::GlueJoint: {
         static const Names kNames{param::kThickness, param::kShearStrength, param::kSurplus};
         return kNames;
@@ -361,6 +368,30 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::HealSurfaces: {
         static const Names kNames{param::kGap, param::kSmallest, param::kHoleSize, param::kMergeFaces};
+        return kNames;
+    }
+    case FeatureType::MeshEdit: {
+        static const Names kNames{param::kKind, param::kPlane, param::kOffset, param::kFlipped, param::kClosed, param::kThickness,
+                                  param::kOutside, param::kDetail, param::kPasses, param::kKeepEdges, param::kLength,
+                                  param::kCount, param::kRadius, param::kKeepTools, param::kPattern, param::kWidth, param::kHeight,
+                                  param::kAngleDeg, param::kDepth, param::kSpacing, param::kShare, param::kShare2};
+        return kNames;
+    }
+    case FeatureType::Lattice: {
+        static const Names kNames{param::kKind, param::kWidth, param::kLength, param::kHeight, param::kOffsetU, param::kOffsetV,
+                                  param::kOffset, param::kAxis, param::kTurnDeg, param::kShare, param::kSpread, param::kShare2,
+                                  param::kAxis2, param::kFlipped, param::kDistance, param::kThickness, param::kOpenFaces,
+                                  param::kDetail};
+        return kNames;
+    }
+    case FeatureType::FacePattern: {
+        static const Names kNames{param::kKind, param::kPattern, param::kGrowth, param::kMakes, param::kDiameter, param::kDiameterEnd,
+                                  param::kSpread, param::kSpacing, param::kRowGap, param::kCount, param::kAngleDeg, param::kDepth,
+                                  param::kMargin, param::kCutObjects, param::kParallel, param::kOffsetU, param::kOffsetV};
+        return kNames;
+    }
+    case FeatureType::ConnectFaces: {
+        static const Names kNames{param::kKind, param::kShare, param::kClearance};
         return kNames;
     }
     case FeatureType::BoundaryPatch: {
@@ -676,6 +707,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::OffsetFace:
     case FeatureType::MoveFace:
     case FeatureType::RotateFace:
+    case FeatureType::EditFaces:
     case FeatureType::MoldCooling:
     case FeatureType::Hole:
     case FeatureType::Thread:
@@ -691,6 +723,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::TrimSurface:
     case FeatureType::RibSketch:
     case FeatureType::CombineBodies:
+    case FeatureType::MeshEdit:
     case FeatureType::MoveBody:
     case FeatureType::ScaleBody:
     case FeatureType::PatternSketch:
@@ -728,6 +761,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Mark:
     case FeatureType::SplineCut:
     case FeatureType::CutParts:
+    case FeatureType::Lattice:
+    case FeatureType::FacePattern:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -805,6 +840,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Frame:
     case FeatureType::Pipe:
     case FeatureType::Harness:
+    case FeatureType::ConnectFaces:
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalRoll:
     case FeatureType::SheetMetalLoft:

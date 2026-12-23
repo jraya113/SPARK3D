@@ -5,12 +5,15 @@
 #include "body_record.hpp"
 #include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/document_session.hpp"
 #include "spark3d/document/linked_file.hpp"
 #include "spark3d/document/point_clouds.hpp"
 #include "spark3d/document/layup.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/meshedit/mesh_edit.hpp"
 #include "spark3d/package/package.hpp"
 #include "stored_bodies.hpp"
 
@@ -180,6 +183,11 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::SplineCut, "SplineCut"},
     NamedValue{FeatureType::ORing, "ORing"},
     NamedValue{FeatureType::CutParts, "CutParts"},
+    NamedValue{FeatureType::EditFaces, "EditFaces"},
+    NamedValue{FeatureType::MeshEdit, "MeshEdit"},
+    NamedValue{FeatureType::Lattice, "Lattice"},
+    NamedValue{FeatureType::FacePattern, "FacePattern"},
+    NamedValue{FeatureType::ConnectFaces, "ConnectFaces"},
 };
 
 constexpr std::array kBooleanOps{
@@ -659,6 +667,12 @@ json ToJson(const FeatureNode& f) {
     for (const auto& move : f.pointMoves) {
         j["pointMoves"].push_back({{"row", move.row}, {"column", move.column}, {"by", ToJson(move.offset)}});
     }
+    for (const auto& place : f.places) {
+        j["places"].push_back(ToJson(place));
+    }
+    if (f.heights) {
+        j["heights"] = {{"width", f.heights->width}, {"height", f.heights->height}, {"levels", EncodeBase64(f.heights->levels)}};
+    }
     if (!f.formulas.empty()) {
         j["formulas"] = f.formulas;
     }
@@ -765,6 +779,19 @@ FeatureNode FeatureFrom(const json& j) {
         for (const auto& move : *moves) {
             f.pointMoves.push_back({move.at("row").get<int>(), move.at("column").get<int>(), Vec3From(move.at("by"))});
         }
+    }
+    if (const auto places = j.find("places"); places != j.end()) {
+        for (const auto& place : *places) {
+            f.places.push_back(Vec3From(place));
+        }
+    }
+    if (const auto heights = j.find("heights"); heights != j.end()) {
+        auto levels = DecodeBase64(heights->at("levels").get_ref<const std::string&>());
+        meshedit::HeightMap map{heights->at("width").get<int>(), heights->at("height").get<int>(), levels ? std::move(*levels) : std::string()};
+        if (!map.IsValid()) {
+            throw std::runtime_error("The picture of a texture is damaged");
+        }
+        f.heights = std::make_shared<const meshedit::HeightMap>(std::move(map));
     }
     f.formulas = j.value("formulas", std::map<std::string, std::string>());
     f.suppressedWith = j.value("suppressedWith", std::string());
@@ -1146,6 +1173,53 @@ kernel::Result<DocumentState> LoadDocumentWithoutParts(const std::filesystem::pa
         }
     }
     return state;
+}
+
+kernel::Result<kernel::Shape> ReadPartShape(const std::filesystem::path& path) {
+    using Out = kernel::Result<kernel::Shape>;
+    const auto bytes = ReadBytes(path);
+    if (!bytes) {
+        return Out::Failure(bytes.error);
+    }
+    std::string error;
+    const auto text = package::DocumentText(bytes.value, error);
+    if (!text) {
+        return Out::Failure(error);
+    }
+    const json j = json::parse(*text, nullptr, false);
+    auto state = DocumentFromJson(j);
+    if (!state) {
+        return Out::Failure(state.error);
+    }
+    std::vector<kernel::Shape> shapes;
+    if (const auto package = package::Reader::Open(bytes.value)) {
+        if (const auto stored = ReadBodies(*package, HistoryOf(j), state.value)) {
+            for (const auto& body : stored->bodies) {
+                shapes.push_back(body.shape);
+            }
+        }
+    }
+    if (shapes.empty()) {
+        ComponentLibrary library;
+        for (auto& f : state.value.features) {
+            if (!f.componentFile.empty()) {
+                if (!generators::IsLibraryKey(f.componentFile)) {
+                    return Out::Failure("The document uses other files");
+                }
+                f.component = library.Load(f);
+            }
+        }
+        DocumentSession session;
+        if (const auto opened = session.LoadState(state.value); !opened.ok) {
+            return Out::Failure(opened.error);
+        }
+        for (const auto& body : session.ListBodies()) {
+            if (auto shape = session.GetBodyShape(body.id)) {
+                shapes.push_back(std::move(shape.value));
+            }
+        }
+    }
+    return shapes.empty() ? Out::Failure("The document has no bodies") : kernel::MakeCompound(shapes);
 }
 
 void LeaveOutParts(DocumentState& state, const std::set<std::string>& featureIds, ComponentLibrary& library) {

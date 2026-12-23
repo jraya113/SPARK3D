@@ -10,6 +10,10 @@
 
 #include <vtkGenericOpenGLRenderWindow.h>
 
+#include <algorithm>
+#include <cmath>
+#include <map>
+
 namespace {
 
 using spark3d::ui::desktop::ValueBox;
@@ -266,6 +270,20 @@ TEST_F(DesktopSelectTest, ANumberOfACommandIsTakenFromTheModel) {
         EXPECT_TRUE(panel.isVisible()); // Esc ends the measuring only.
         QCoreApplication::sendEvent(view, &escape);
         EXPECT_FALSE(panel.isVisible());
+    });
+}
+
+TEST_F(DesktopSelectTest, ClicksAddFacesOfOtherBodies) {
+    AddBox(5, 20, 20);
+    const auto left = LastBody();
+    AddBox(5, 20, 20, {45, 0, 0});
+    const auto right = LastBody();
+    ShowModel();
+    ClickAndUse("connectFacesButton", [&](QDialog& panel) {
+        view->ToggleSelection(ItemOf(session.ListFaces(left).front().id));
+        view->ToggleSelection(ItemOf(session.ListFaces(right).front().id));
+        EXPECT_EQ(view->SelectedItems().size(), 2U);
+        panel.reject();
     });
 }
 

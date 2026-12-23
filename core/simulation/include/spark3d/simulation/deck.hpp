@@ -3,6 +3,7 @@
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/meshing/volume_mesh.hpp"
 #include "spark3d/simulation/print_mesh.hpp"
+#include "spark3d/simulation/results.hpp"
 #include "spark3d/simulation/study.hpp"
 
 #include <functional>
@@ -36,16 +37,48 @@ struct Deck {
         std::vector<int> nodes; // A node that two supports share only counts for the first
     };
     std::vector<SupportNodes> supports;
+    /// The directions in which supports hold a node, at right angles to each other, and how far they move it.
+    struct Held {
+        int node = 0;
+        std::vector<kernel::Vec3> directions;
+        std::vector<double> distances; // mm
+    };
+    std::vector<Held> held;
     kernel::Vec3 totalForce; // N, of all loads
     double totalHeat = 0.0;  // W, of all heat flows and sources
     double massKg = 0.0;
+    /// Two parts that touch, by their place in the list of parts.
+    struct Pair {
+        std::size_t follower = 0;
+        std::size_t leader = 0;
+        ContactKind kind = ContactKind::Glued;
+        bool solved = false;            // CalculiX looks for the places that touch
+        std::vector<int> followerFaces; // Those that touch the leader
+    };
+    std::vector<Pair> pairs;
+    /// A node whose movement in one direction follows that of the part it touches:
+    /// direction . u(node) = the sum of factor * u(term node)[axis].
+    struct Term {
+        int node = 0;
+        int axis = 0;
+        double factor = 0.0;
+    };
+    struct Tie {
+        int node = 0;
+        std::size_t pair = 0;
+        kernel::Vec3 direction;
+        std::vector<Term> terms;
+    };
+    std::vector<Tie> ties; // In an order in which forces can be passed on from one to the next
+    std::vector<std::string> warnings;
     std::optional<PrintMesh> printed; // The elements that the input has, when the body is printed
 };
 
 /// Writes the CalculiX input for a study. Units inside: mm, N, MPa, t, s and mW.
 /// Fails with a reason for the user when the study cannot be solved, for example because the
-/// supports let the part move.
+/// supports let the part move. `parts` says which piece of the mesh belongs to which body of the
+/// study. It may be empty when there is only one.
 [[nodiscard]] kernel::Result<Deck> BuildDeck(
-    const Study& study, const meshing::VolumeMesh& mesh, const FaceLookup& faceIndex);
+    const Study& study, const meshing::VolumeMesh& mesh, const FaceLookup& faceIndex, const std::vector<MeshPart>& parts = {});
 
 } // namespace spark3d::simulation

@@ -1,6 +1,7 @@
 add_executable(spark3d_core_tests
     core_tests.cpp
     datum_tests.cpp
+    face_pattern_tests.cpp
     work_feature_tests.cpp
     animation_tests.cpp
     component_tests.cpp
@@ -39,6 +40,7 @@ add_executable(spark3d_core_tests
     composite_tests.cpp
     part_command_tests.cpp
     smooth_fillet_tests.cpp
+    library_fault_tests.cpp
     rounds_and_bridges_tests.cpp
     bend_part_tests.cpp
     unwrap_tests.cpp
@@ -46,6 +48,11 @@ add_executable(spark3d_core_tests
     compare_tests.cpp
     measure_tests.cpp
     related_items_tests.cpp
+    edit_faces_tests.cpp
+    goal_seek_tests.cpp
+    model_review_tests.cpp
+    fastener_fill_tests.cpp
+    part_fit_tests.cpp
     motion_solver_tests.cpp
     configuration_tests.cpp
     design_rules_tests.cpp
@@ -337,6 +344,7 @@ if(TARGET spark3d::drawing)
     add_executable(spark3d_drawing_tests
         drawing_tests.cpp
         drawing_arrange_tests.cpp
+        drawing_first_tests.cpp
         drawing_cut_views_tests.cpp
         drawing_view_kinds_tests.cpp
     drawing_thread_lines_tests.cpp
@@ -438,6 +446,34 @@ if(TARGET spark3d::io)
             GTest::gtest_main
     )
     gtest_discover_tests(spark3d_file_formats_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_mesh_edit_tests
+        lattice_tests.cpp
+        mesh_edit_tests.cpp
+        lightweight_feature_tests.cpp
+        mesh_feature_tests.cpp
+    )
+    target_link_libraries(spark3d_mesh_edit_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::meshedit
+            spark3d::document
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_mesh_edit_tests DISCOVERY_TIMEOUT 60)
+
+    add_executable(spark3d_connect_faces_tests
+        connect_tests.cpp
+    )
+    target_link_libraries(spark3d_connect_faces_tests
+        PRIVATE
+            spark3d_compile_options
+            spark3d::connect_faces
+            GTest::gtest
+            GTest::gtest_main
+    )
+    gtest_discover_tests(spark3d_connect_faces_tests DISCOVERY_TIMEOUT 60)
 
     add_executable(spark3d_mesh_round_tests
         mesh_round_tests.cpp
@@ -777,12 +813,15 @@ if(TARGET spark3d::ui_desktop)
         desktop_generator_tests.cpp
         desktop_render_tests.cpp
         desktop_interface_tests.cpp
+        desktop_lightweight_tests.cpp
         desktop_material_tests.cpp
+        desktop_mesh_tests.cpp
         desktop_sheet_metal_tests.cpp
         desktop_spacemouse_tests.cpp
         desktop_surface_tests.cpp
         desktop_library_tests.cpp
         desktop_mold_tests.cpp
+        desktop_smart_edit_tests.cpp
         desktop_rocket_tests.cpp
         desktop_view_cube_tests.cpp
         desktop_files_tests.cpp
@@ -816,9 +855,14 @@ if(TARGET spark3d::ui_desktop)
     if(TARGET spark3d::sketch)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_keys_tests.cpp desktop_select_tests.cpp desktop_sketch_tests.cpp)
     endif()
+    if(TARGET spark3d::presentation AND TARGET spark3d::io)
+        target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::io)
+        target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_KICAD_DEVICE=1)
+    endif()
     if(TARGET spark3d::pdm)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_tests.cpp)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm)
+        target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_pdm_server)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
             SPARK3D_PDM_SERVER_PROGRAM="$<TARGET_FILE:spark3d_pdm_server>")
@@ -919,8 +963,12 @@ gtest_discover_tests(spark3d_study_tests DISCOVERY_TIMEOUT 60)
 if(TARGET spark3d::simulation_run)
     add_executable(spark3d_simulation_tests
         flow_tests.cpp
+        cooling_tests.cpp
+        impact_tests.cpp
+        optimize_shape_tests.cpp
         simulation_tests.cpp
     )
+    target_include_directories(spark3d_simulation_tests PRIVATE ${CMAKE_SOURCE_DIR}/core/simulation/src) # For the air solver alone
     target_link_libraries(spark3d_simulation_tests
         PRIVATE
             spark3d_compile_options
@@ -1027,6 +1075,7 @@ if(TARGET spark3d::pdm)
             GTest::gtest
             Qt6::Test
     )
+    target_include_directories(spark3d_pdm_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src) # The tests let time pass.
     add_dependencies(spark3d_pdm_tests spark3d_pdm_server)
     target_compile_definitions(spark3d_pdm_tests PRIVATE SPARK3D_PDM_SERVER="$<TARGET_FILE:spark3d_pdm_server>")
     gtest_discover_tests(spark3d_pdm_tests DISCOVERY_TIMEOUT 60)

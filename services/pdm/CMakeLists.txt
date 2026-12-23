@@ -18,9 +18,10 @@ add_library(spark3d_pdm STATIC
     src/vault_types.cpp
     src/wire.hpp
     src/workspace.cpp
+    web/web.qrc
 )
 add_library(spark3d::pdm ALIAS spark3d_pdm)
-set_target_properties(spark3d_pdm PROPERTIES AUTOMOC ON)
+set_target_properties(spark3d_pdm PROPERTIES AUTOMOC ON AUTORCC ON)
 target_include_directories(spark3d_pdm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(spark3d_pdm
     PUBLIC

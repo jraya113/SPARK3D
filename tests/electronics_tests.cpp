@@ -1,3 +1,4 @@
+#include "spark3d/electronics/board_update.hpp"
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/kicad.hpp"
 
@@ -167,6 +168,28 @@ TEST(DeviceTest, DamagedOrNewerTextIsRefused) {
     EXPECT_NE(newer.error.find("newer"), std::string::npos) << newer.error;
 }
 
+TEST_F(ElectronicsTest, ModelsOnAnotherComputerAreRefused) {
+    using spark3d::electronics::ReadKicadBoard;
+    const std::string text = TestBoard();
+    const auto at = text.find("(footprint ");
+    ASSERT_NE(at, std::string::npos);
+    const auto read = [&](const std::string& before, const std::string& model) {
+        std::ofstream(board, std::ios::binary) << text.substr(0, at) << before << "(footprint \"A:B\" (layer \"F.Cu\") (at 0 0) (model \"" << model << "\"))"
+                                               << text.substr(at);
+        return ReadKicadBoard(board);
+    };
+    for (const std::string model : {"${KICAD8_3DMODEL_DIR}/R.step", "models/R.step", "C:/models/R.step", "${A}/R.step"}) {
+        const auto good = read({}, model);
+        ASSERT_TRUE(good) << good.error;
+        EXPECT_EQ(good.value.models, std::vector<std::string>{model});
+    }
+    for (const std::string model : {R"(\\\\Server\\models\\R.step)", "//server/models/R.step", "${A}/server/R.step"}) {
+        const auto bad = read(R"((property "A" "${B}") (property "B" "/"))", model);
+        EXPECT_NE(bad.error.find("another computer (server)"), std::string::npos) << model << ": " << bad.error;
+    }
+    EXPECT_TRUE(read(R"((property "A" "${A}"))", "${A}")) << "one that means itself";
+}
+
 TEST(DeviceTest, TextOutsideUtf8CanBeSaved) {
     Device device;
     device.name = "10 \xb5" "F";
@@ -232,5 +255,88 @@ TEST_F(ElectronicsTest, InstalledKicadMakesTheBoardWhereItsPinsAre) {
     EXPECT_EQ(made.value.withoutShape, (std::vector<std::string>{"J1", "R1"}));
 }
 #endif
+
+/// The test board after some work in KiCad: moved to another place on the sheet, longer to the right,
+/// with R1 moved by 3 mm, another value and swapped connections, and with a second resistor.
+Device ChangedBoard() {
+    std::string text = TestBoard();
+    const auto replace = [&text](const std::string& from, const std::string& to) { text = Replaced(text, from, to); };
+    replace("(at 125 65)", "(at 128 65)");
+    replace("\"10k\"", "\"22k\"");
+    replace("(net 2 \"OUT\"))\n    (pad \"2\" smd", "(net 1 \"GND\"))\n    (pad \"2\" smd");
+    replace("(start 130 50) (end 100 50)", "(start 130 50) (end 90 50)");
+    replace("(start 100 50) (end 100 70)", "(start 90 50) (end 90 70)");
+    replace("(start 100 70) (end 130 70)", "(start 90 70) (end 130 70)");
+    replace("(gr_line (start 0 0)", R"((footprint "Resistor_SMD:R_0603" (layer "F.Cu") (at 95 60)
+    (fp_text reference "R2" (at 0 0) (layer "F.SilkS")) (fp_text value "1k" (at 0 0) (layer "F.Fab"))
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "OUT")))
+  (gr_line (start 0 0))");
+    const auto read = ParseKicadBoard(text);
+    EXPECT_TRUE(read) << read.error;
+    return read.value.device;
+}
+
+TEST_F(ElectronicsTest, AChangedBoardStaysInPlaceAndItsChangesAreListed) {
+    using spark3d::electronics::BoardChange;
+    const auto before = ParseKicadBoard(TestBoard());
+    ASSERT_TRUE(before) << before.error;
+    const Device& old = before.value.device;
+    EXPECT_TRUE(spark3d::electronics::CompareBoards(old, old).empty());
+    // A board that is as large as before was at most moved on the sheet.
+    const auto same = spark3d::electronics::MiddleAfter(old, {2, 3}, old);
+    EXPECT_EQ(same.u, 2);
+    EXPECT_EQ(same.v, 3);
+
+    Device now = ChangedBoard();
+    const auto middle = spark3d::electronics::MiddleAfter(old, {}, now);
+    EXPECT_NEAR(middle.u, -5.0, 1e-9); // It became 10 mm longer to the left.
+    EXPECT_NEAR(middle.v, 0.0, 1e-9);
+    spark3d::electronics::Move(now, middle);
+    EXPECT_NEAR(Find(now, "J1").position.x, Find(old, "J1").position.x, 1e-9);
+    EXPECT_NEAR(Find(now, "J1").pins[1].position.x, Find(old, "J1").pins[1].position.x, 1e-9);
+
+    const auto changes = spark3d::electronics::CompareBoards(old, now);
+    using Kind = BoardChange::Kind;
+    ASSERT_EQ(changes.size(), 5u);
+    EXPECT_EQ(changes[0], (BoardChange{.kind = Kind::Size}));
+    EXPECT_EQ(changes[1], (BoardChange{.kind = Kind::Value, .reference = "R1", .before = "10k", .after = "22k"}));
+    EXPECT_EQ(changes[2].kind, Kind::Moved);
+    EXPECT_NEAR(changes[2].distance, 3.0, 1e-6);
+    EXPECT_FALSE(changes[2].turned);
+    EXPECT_EQ(changes[3], (BoardChange{.kind = Kind::Connections, .reference = "R1", .before = "1: OUT", .after = "1: GND"}));
+    EXPECT_EQ(changes[4], (BoardChange{.kind = Kind::Added, .reference = "R2", .after = "1k"}));
+    const auto back = spark3d::electronics::CompareBoards(now, old);
+    EXPECT_EQ(back.back().kind, Kind::Removed);
+}
+
+TEST_F(ElectronicsTest, TurnedAndFlippedComponentsAreFound) {
+    const auto before = ParseKicadBoard(TestBoard());
+    const auto turned = ParseKicadBoard(Replaced(TestBoard(), "(at 125 65)", "(at 125 65 180)"));
+    ASSERT_TRUE(before && turned);
+    const auto changes = spark3d::electronics::CompareBoards(before.value.device, turned.value.device);
+    ASSERT_EQ(changes.size(), 1u);
+    EXPECT_TRUE(changes[0].turned);
+    EXPECT_EQ(changes[0].distance, 0.0);
+}
+
+TEST_F(ElectronicsTest, TheRecordOfABoardIsKept) {
+    using namespace spark3d::electronics;
+    const auto parsed = ParseKicadBoard(TestBoard());
+    ASSERT_TRUE(parsed);
+    BoardRecord record;
+    record.source = {"boards/tester.kicad_pcb", {1.5, -2}, {{"Board", "feature_1"}, {"R1", "feature_2"}}};
+    record.device = parsed.value.device;
+    const auto read = ParseBoardRecord(Serialize(record));
+    EXPECT_EQ(read.source.file, record.source.file);
+    EXPECT_EQ(read.source.middle.v, -2);
+    EXPECT_EQ(read.source.features, record.source.features);
+    ASSERT_TRUE(read.device);
+    EXPECT_EQ(Serialize(*read.device), Serialize(*record.device));
+    record.device.reset();
+    EXPECT_FALSE(ParseBoardRecord(Serialize(record)).device);
+    for (const char* damaged : {"", "[]", "{\"file\": 3}", "{\"file\":\"a\",\"middle\":[1],\"features\":{}}"}) {
+        EXPECT_TRUE(ParseBoardRecord(damaged).source.file.empty()) << damaged;
+    }
+}
 
 } // namespace

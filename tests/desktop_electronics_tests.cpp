@@ -6,10 +6,16 @@
 #include "kicad_test_board.hpp"
 #include "sketch_model_fixture.hpp"
 
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/electronics/circuit.hpp"
 #include "spark3d/electronics/kicad.hpp"
+#ifdef SPARK3D_HAS_KICAD_DEVICE
+#include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
+#endif
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -26,6 +32,7 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QTextBrowser>
+#include <QTreeWidget>
 
 namespace {
 
@@ -346,27 +353,31 @@ TEST_F(DesktopElectronicsTest, PowerOfTheComponentsWarmsTheBoard) {
     ASSERT_TRUE(spark3d::document::SaveDocument(state, std::filesystem::path(path.toStdU16String())));
     ASSERT_TRUE(workspace.OpenFile(path)) << Error();
 
-    ClickAndUse(QStringLiteral("simulateCircuitButton"), [this](QDialog& dialog) {
-        auto* heat = dialog.findChild<QPushButton*>(QStringLiteral("boardHeat"));
-        ASSERT_NE(heat, nullptr);
-        EXPECT_FALSE(heat->isEnabled());
-        auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
-        start->click();
-        QElapsedTimer waited;
-        for (waited.start(); !start->isEnabled() && waited.elapsed() < 30000;) {
-            QApplication::processEvents(QEventLoop::AllEvents, 20);
-        }
-        ASSERT_TRUE(heat->isEnabled());
-        QTimer::singleShot(0, [this]() {
-            auto* panel = OpenDialog();
-            ASSERT_NE(panel, nullptr);
-            const auto* note = panel->findChild<QLabel*>(QStringLiteral("boardHeatNote"));
-            ASSERT_NE(note, nullptr);
-            EXPECT_TRUE(note->text().contains(QLocale().toString(0.349, 'g', 3))) << note->text().toStdString();
-            panel->accept();
+    const auto addHeat = [this](int cooledBy) {
+        ClickAndUse(QStringLiteral("simulateCircuitButton"), [this, cooledBy](QDialog& dialog) {
+            auto* heat = dialog.findChild<QPushButton*>(QStringLiteral("boardHeat"));
+            ASSERT_NE(heat, nullptr);
+            EXPECT_FALSE(heat->isEnabled());
+            auto* start = dialog.findChild<QPushButton*>(QStringLiteral("startCircuit"));
+            start->click();
+            QElapsedTimer waited;
+            for (waited.start(); !start->isEnabled() && waited.elapsed() < 30000;) {
+                QApplication::processEvents(QEventLoop::AllEvents, 20);
+            }
+            ASSERT_TRUE(heat->isEnabled());
+            QTimer::singleShot(0, [this, cooledBy]() {
+                auto* panel = OpenDialog();
+                ASSERT_NE(panel, nullptr);
+                const auto* note = panel->findChild<QLabel*>(QStringLiteral("boardHeatNote"));
+                ASSERT_NE(note, nullptr);
+                panel->findChild<QComboBox*>(QStringLiteral("cooledBy"))->setCurrentIndex(cooledBy);
+                EXPECT_TRUE(note->text().contains(QLocale().toString(0.349, 'g', 3))) << note->text().toStdString();
+                panel->accept();
+            });
+            heat->click();
         });
-        heat->click();
-    });
+    };
+    addHeat(2); // A fixed number
     const auto* study = Row("Board Heat");
     ASSERT_NE(study, nullptr) << Error();
     ASSERT_EQ(study->childCount(), 4); // The material, two resistors and the air
@@ -387,9 +398,31 @@ TEST_F(DesktopElectronicsTest, PowerOfTheComponentsWarmsTheBoard) {
     EXPECT_GT(celsius(1), celsius(2));
     EXPECT_GT(celsius(1), 44.0);
     EXPECT_LT(celsius(1), 100.0);
+
+    // The same in moving air, which needs no number for the cooling. R1 is a part of its own, R2 has no shape.
+    addHeat(1);
+    const auto* cooled = Row("Board Heat 2");
+    ASSERT_NE(cooled, nullptr) << Error();
+    EXPECT_NE(Row("Air at 25 °C"), nullptr);
+    EXPECT_NE(Row("Wind"), nullptr);
+    ClickAndAccept(QStringLiteral("meshSettingsButton"), {{"elementSize", 1.5}});
+    Click(QStringLiteral("solveButton"));
+    EXPECT_TRUE(Error().empty()) << Error();
+    EXPECT_TRUE(QString::fromStdString(status).contains(QStringLiteral("The hottest part is R1"))) << status;
+    const double warm = QLocale().toDouble(QString::fromStdString(status).section(QStringLiteral(" with "), 1).section(QLatin1Char(' '), 0, 0));
+    EXPECT_GT(warm, 30.0);
+    EXPECT_LT(warm, 80.0);
     if (const auto to = qEnvironmentVariable("SPARK3D_SCREENSHOTS"); !to.isEmpty()) {
         workspace.grab().save(to + QStringLiteral("/board_heat.png"));
     }
+
+    // The parts carry the names from the board until the user gives them others.
+    const std::string part = session.ListBodies().back().id;
+    EXPECT_EQ(workspace.NameOfPart(part), QStringLiteral("R1 (100)"));
+    auto notes = spark3d::document::ReadBrowserNotes(session);
+    notes.bodyNames[part] = "Heater";
+    ASSERT_TRUE(spark3d::document::StoreBrowserNotes(session, notes));
+    EXPECT_EQ(workspace.NameOfPart(part), QStringLiteral("Heater"));
 }
 
 TEST_F(DesktopElectronicsTest, SwitchIsPressedAndTheDisplayShowsIt) {
@@ -886,10 +919,211 @@ TEST_F(DesktopElectronicsTest, KicadBoardOpensAsADevice) {
     ClickAndUse(QStringLiteral("deviceContentsButton"), [](QDialog& dialog) { dialog.reject(); });
 
     AddBox(5, 5, 5, {100, 0, 0});
-    PickToAdd(board);
-    Click(QStringLiteral("importButton"));
+    ImportHere(board);
     EXPECT_EQ(session.ListBodies().size(), 3u);
     EXPECT_NE(Error().find("Imported the shape"), std::string::npos) << Error();
 }
+
+#if defined(SPARK3D_HAS_KICAD_DEVICE) && !defined(_WIN32)
+/// Stands in for KiCad: it gives the STEP file that lies beside the board.
+class DesktopBoardUpdateTest : public DesktopElectronicsTest {
+protected:
+    DesktopBoardUpdateTest() {
+        const QString program = folder.filePath(QStringLiteral("kicad-cli"));
+        Write(program, "#!/bin/sh\nfor a in \"$@\"; do case \"$a\" in --output=*) out=\"${a#--output=}\";; esac; last=\"$a\"; done\n"
+                       "cp \"${last%.kicad_pcb}.step\" \"$out\"\n");
+        QFile::setPermissions(program, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("PATH", QFile::encodeName(folder.path()) + ':' + path_);
+    }
+    ~DesktopBoardUpdateTest() override { qputenv("PATH", path_); }
+
+    static void Write(const QString& path, const std::string& text) {
+        QFile file(path);
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray::fromStdString(text));
+    }
+
+    struct Block {
+        std::string name;
+        spark3d::kernel::Vec3 at;
+        double size = 2.0;
+    };
+    /// Writes the board, and the shape that KiCad would make of it.
+    void MakeBoard(const std::string& text, const std::vector<Block>& components) {
+        using spark3d::kernel::KernelAdapter;
+        spark3d::io::AssemblyDocument model;
+        const auto add = [&model](const std::string& name, const spark3d::kernel::Vec3& corner, double dx, double dy, double dz) {
+            const auto shape = KernelAdapter::MakeBox(dx, dy, dz, corner);
+            ASSERT_TRUE(shape) << shape.error;
+            spark3d::io::AssemblyNode node;
+            node.name = name;
+            node.shape = shape.value;
+            model.roots.push_back(node);
+        };
+        add("tester PCB", {-20, -10, 0}, 40, 20, 1.2);
+        for (const auto& block : components) {
+            add(block.name, block.at, block.size, 1, 1);
+        }
+        Write(Board(), text);
+        const auto made = spark3d::io::IoPipeline::ExportStep(model, std::filesystem::path(folder.filePath(QStringLiteral("tester.step")).toStdU16String()));
+        ASSERT_TRUE(made) << made.error;
+    }
+
+    void SaveAs(const QString& file) {
+        if (!QFile::exists(file)) {
+            PickFile(file);
+        }
+        Run("file.save");
+        EXPECT_FALSE(workspace.IsModified()) << Error();
+    }
+
+    [[nodiscard]] QString Board() const { return folder.filePath(QStringLiteral("tester.kicad_pcb")); }
+
+    [[nodiscard]] std::vector<std::string> Names() const {
+        std::vector<std::string> names;
+        for (const auto& body : session.ListBodies()) {
+            names.push_back(body.name);
+        }
+        return names;
+    }
+
+    [[nodiscard]] spark3d::kernel::BoundingBox BoxOf(const std::string& name) const {
+        for (const auto& body : session.ListBodies()) {
+            if (body.name == name) {
+                return session.GetBodyBoundingBox(body.id).value;
+            }
+        }
+        ADD_FAILURE() << name;
+        return {};
+    }
+
+    /// Clicks Update Board and gives the list of changes.
+    std::vector<std::string> Update(bool accept = true) {
+        std::vector<std::string> rows;
+        QTimer wait; // The dialogs of the file and of KiCad's progress can come first.
+        QObject::connect(&wait, &QTimer::timeout, [&]() {
+            auto* dialog = QApplication::activeModalWidget();
+            if (!dialog || dialog->objectName() != QStringLiteral("boardChanges")) {
+                return;
+            }
+            wait.stop();
+            const auto* list = dialog->findChild<QTreeWidget*>(QStringLiteral("boardChangeList"));
+            for (int i = 0; i < list->topLevelItemCount(); ++i) {
+                rows.push_back((list->topLevelItem(i)->text(0) + QStringLiteral(": ") + list->topLevelItem(i)->text(1)).toStdString());
+            }
+            if (accept) {
+                dialog->findChild<QPushButton*>(QStringLiteral("updateBoard"))->click();
+            } else {
+                static_cast<QDialog*>(dialog)->reject();
+            }
+        });
+        wait.start(10);
+        Click(QStringLiteral("updateBoardButton"));
+        return rows;
+    }
+
+    QByteArray path_ = qgetenv("PATH");
+};
+
+TEST_F(DesktopBoardUpdateTest, ChangesFromKicadComeInAndCanBeUndone) {
+    MakeBoard(TestBoard(), {{"J1", {-10, 0, 1.2}}, {"R1", {4, -6, -1}}});
+    ASSERT_TRUE(workspace.OpenFile(Board())) << Error();
+    ASSERT_EQ(Names(), (std::vector<std::string>{"Board", "J1 (Power \"in\")", "R1 (10k)"}));
+
+    // Work on top of the board: a rounded edge, which must survive.
+    const auto board = session.ListBodies().front();
+    const auto rounded = session.FilletEdges(board.id, {session.ListEdges(board.id).front().id}, 0.5);
+    ASSERT_TRUE(rounded.ok) << rounded.error;
+    workspace.RefreshFromDocument();
+    const double volume = session.GetBodyVolume(board.id).value;
+    const QString file = folder.filePath(QStringLiteral("device.spark3d"));
+    SaveAs(file);
+    const auto saved = spark3d::document::LoadDocument(std::filesystem::path(file.toStdU16String()));
+    ASSERT_TRUE(saved) << saved.error;
+    EXPECT_EQ(saved.value.records.at("circuitBoard").find(folder.path().toStdString()), std::string::npos) << "Names a folder of this computer";
+
+    // Nothing to do yet.
+    Click(QStringLiteral("updateBoardButton"));
+    EXPECT_EQ(Error(), "");
+    EXPECT_FALSE(workspace.IsModified());
+
+    // R1 moves and gets another value, J1 goes, and R2 is new.
+    std::string text = TestBoard();
+    text.replace(text.find("(at 125 65)"), 11, "(at 128 65)");
+    text.replace(text.find("\"10k\""), 5, "\"22k\"");
+    text.replace(text.find("\"J1\""), 4, "\"R2\"");
+    MakeBoard(text, {{"R1", {7, -6, -1}}, {"R2", {-10, 0, 1.2}}});
+    ASSERT_TRUE(workspace.OpenFile(file)) << Error();
+    EXPECT_EQ(Update(false).size(), 4u);
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_EQ(Update(), (std::vector<std::string>{"J1: Removed", "R1: Value: 22k instead of 10k", "R1: Moved by 3.00 mm",
+                                                 "R2: New, Power \"in\""}));
+    EXPECT_EQ(Error(), "");
+    EXPECT_EQ(Names(), (std::vector<std::string>{"Board", "R1 (22k)", "R2 (Power \"in\")"}));
+    EXPECT_NEAR(BoxOf("R1 (22k)").min.x, 7, 1e-5);
+    EXPECT_NEAR(session.GetBodyVolume(board.id).value, volume, 1e-6);
+    EXPECT_TRUE(workspace.IsModified());
+
+    Run("edit.undo");
+    EXPECT_EQ(Names(), (std::vector<std::string>{"Board", "J1 (Power \"in\")", "R1 (10k)"}));
+    SaveAs(file);
+    EXPECT_NE(DeviceIn(file).find("\"J1\""), std::string::npos) << "The connections belong to the undone step";
+    Run("edit.redo");
+    SaveAs(file);
+    EXPECT_EQ(DeviceIn(file).find("\"J1\""), std::string::npos);
+    Click(QStringLiteral("updateBoardButton"));
+    EXPECT_FALSE(workspace.IsModified()) << "The board is up to date";
+}
+
+TEST_F(DesktopBoardUpdateTest, DeletedShapesStayAwayAndMissingBoardsAreAskedFor) {
+    MakeBoard(TestBoard(), {{"J1", {-10, 0, 1.2}}, {"R1", {4, -6, -1}}});
+    ASSERT_TRUE(workspace.OpenFile(Board())) << Error();
+    const auto features = session.ListFeatures();
+    ASSERT_TRUE(session.RemoveFeature(features[1].id).ok);
+    workspace.RefreshFromDocument();
+    const QString file = folder.filePath(QStringLiteral("device.spark3d"));
+    SaveAs(file);
+
+    // Only the 3D model of R1 changes, and the board is called differently now.
+    MakeBoard(TestBoard(), {{"J1", {-10, 0, 1.2}}, {"R1", {4, -6, -1}, 3.0}});
+    const QString moved = folder.filePath(QStringLiteral("tester2.kicad_pcb"));
+    ASSERT_TRUE(QFile::rename(Board(), moved));
+    ASSERT_TRUE(QFile::rename(folder.filePath(QStringLiteral("tester.step")), folder.filePath(QStringLiteral("tester2.step"))));
+    PickFile(moved);
+    EXPECT_EQ(Update(), (std::vector<std::string>{"R1: Other 3D shape"}));
+    EXPECT_EQ(Names(), (std::vector<std::string>{"Board", "R1 (10k)"}));
+    EXPECT_NEAR(BoxOf("R1 (10k)").max.x, 7, 1e-5);
+}
+
+TEST_F(DesktopBoardUpdateTest, ABoardOnAnotherComputerNeedsAYesInAnUnsavedDocumentToo) {
+    MakeBoard(TestBoard(), {{"J1", {-10, 0, 1.2}}, {"R1", {4, -6, -1}}});
+    ASSERT_TRUE(workspace.OpenFile(Board())) << Error();
+    std::string record = session.Record("circuitBoard");
+    const auto at = record.find(Board().toStdString());
+    ASSERT_NE(at, std::string::npos) << record;
+    ASSERT_TRUE(session.SetRecord("circuitBoard", record.replace(at, Board().size(), "//server/boards/tester.kicad_pcb")).ok);
+    emit workspace.DocumentMutated();
+
+    std::vector<std::string> asked;
+    spark3d::document::SetServerQuestion([&asked](const std::string& server) {
+        asked.push_back(server);
+        return false;
+    });
+    QTimer::singleShot(0, []() { // The question where the board is
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(dialog, nullptr);
+        dialog->reject();
+    });
+    EXPECT_TRUE(Update().empty());
+    spark3d::document::SetServerQuestion({});
+    EXPECT_EQ(asked, std::vector<std::string>{"server"});
+}
+
+TEST_F(DesktopBoardUpdateTest, OtherDocumentsCannotBeUpdated) {
+    AddBox(5, 5, 5);
+    Click(QStringLiteral("updateBoardButton"));
+    EXPECT_NE(Error().find("not a circuit board"), std::string::npos) << Error();
+}
+#endif
 
 } // namespace

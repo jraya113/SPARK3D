@@ -11,6 +11,7 @@
 #include "spark3d/document/presentation_file.hpp"
 #include "spark3d/document/sheet_file.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
+#include "spark3d/electronics/board_update.hpp"
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/wiring.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
@@ -135,6 +136,8 @@ public:
     void OnSpaceMouseReport(const SpaceMousePacket& packet);
     /// Moves the shared ViewportWidget into this workspace without recreating it.
     void AttachViewport(viewport::ViewportWidget* viewport);
+    /// Replaces what shows a file in the file manager of the computer, such as in a test.
+    void SetFolderOpener(std::function<bool(const QString& file)> open) { openFolder_ = std::move(open); }
     /// Gives the mouse and the background of the shared viewport back to its next owner.
     void ReleaseViewport();
     /// Reads a part, or takes the one that was read before when its file is still the same.
@@ -180,6 +183,8 @@ public:
     /// Of the shown document. They are only left out of the 3D view.
     /// What a body or a part is called in the browser.
     [[nodiscard]] QString NameOfPart(const std::string& bodyId) const;
+    /// The same without the name that the user gave it in the browser.
+    [[nodiscard]] QString UsualNameOf(const std::string& bodyId) const;
     [[nodiscard]] const std::set<std::string>& HiddenBodies() const noexcept { return hiddenBodies_; }
     /// The bodies that do not look like the rest of the document.
     [[nodiscard]] const std::vector<viewport::BodyLook>& BodyLooks() const noexcept { return bodyLooks_; }
@@ -339,6 +344,9 @@ private:
     void AddSketchActions(QMenu& menu, const document::FeatureNode& sketch);
     void AddPartActions(QMenu& menu, const document::FeatureNode& part);
     void AddDocumentActions(QMenu& menu);
+    /// Offers to show a file in the file manager. The entry is gray while `file` is empty.
+    void AddLocationAction(QMenu& menu, const QString& file);
+    void OnOpenFileLocation(const QString& file);
     /// Changes names, folders or colors as one step for Undo. True when there was nothing to change.
     bool ChangeBrowserNotes(const std::function<void(document::BrowserNotes&)>& change, const QString& success);
     void RenameBody(const std::string& body, const QString& name);
@@ -633,9 +641,13 @@ private:
     struct Adapted {
         QStringList files; // Those that were changed
         QString problem;   // Empty when all parts fit
+        bool declined = false; // The user wants the other files to stay as they are
     };
-    /// Changes the files of the parts whose size follows the assembly.
-    Adapted AdaptParts();
+    /// Changes the files of the parts whose size follows the assembly. Asks first, except for `agreed`, a file that
+    /// the user has just chosen.
+    Adapted AdaptParts(const std::string& agreed = {});
+    /// Names the files. False when the user does not want them to change.
+    [[nodiscard]] bool MayAdapt(const std::vector<std::string>& files);
     /// A face or an edge as the 3D view selects it. Of no kind when it is gone.
     [[nodiscard]] viewport::SelectionInfo ItemOnBody(const std::string& itemId) const;
     void OnSaveFeature();
@@ -645,6 +657,8 @@ private:
     bool HasPlaceForParts();
     [[nodiscard]] double IsFirstPart() const; // 1 when no part was placed yet, so that this one is grounded
     void OnExplodedView();
+    /// What the 3D view shows now, as a file for the web browser. Empty with a problem.
+    [[nodiscard]] QByteArray ViewToShare(QString& problem) const;
     /// Draws the parts apart, or together when the exploded view is off.
     void ShowExploded();
     /// Where the exploded view draws the bodies, also while it is off.
@@ -694,6 +708,8 @@ private:
     [[nodiscard]] std::optional<document::PointCloudLink> PointCloudOf(const QTreeWidgetItem* item) const;
     bool AddPointCloudActions(QMenu& menu, const QTreeWidgetItem* item);
     void OnFastenerStacks();
+    void OnFillHoles();
+    void OnSuggestConstraints();
     void OnShowBom();
     void OnShowCutList();
     /// Strength and life of machine parts, in a window beside the model.
@@ -872,6 +888,8 @@ private:
         QString note; // Something the user should know, or nothing
         QString repairs; // What was changed to make solids of meshes, or nothing
         std::optional<electronics::Device> device{}; // Of a circuit board
+        electronics::BoardSource board{};            // The same board. Its features are known once they are in a document
+        std::vector<std::string> references{};       // Of the board and its components, for each of `features`
         std::shared_ptr<const io::AssemblyDocument> annotated{}; // The file itself, when it has annotations
     };
     /// Reads such a file. Asks what to do with a mesh.
@@ -881,8 +899,15 @@ private:
     static int AddFileAnnotations(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session);
     [[nodiscard]] static QString LeftOutAnnotations(int count);
     /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
-    [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
+    /// With `update`, for the board that is open already, whose places in the model stay the same.
+    [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file, bool update = false);
     void OnOpenKicadBoard();
+    /// Brings changes that were made in KiCad into this document.
+    void OnUpdateBoard();
+    /// Gives `state` a record of the board that it was made of, with its device.
+    static void RecordBoard(document::DocumentState& state, const electronics::Device& device, const ImportedParts* parts, const QString& document);
+    /// Shows the components and connections that belong to this step of the history.
+    void FollowBoard();
     void OnNewPlc();
     /// Lists the connectors, components and connections of the board in this document.
     void OnShowDevice();
@@ -891,11 +916,10 @@ private:
     /// The electronic devices among the parts of this assembly, and `wires` with the length and area of their cables.
     [[nodiscard]] std::vector<electronics::PlacedDevice> PlacedDevices() const;
     [[nodiscard]] kernel::Result<std::vector<electronics::Wire>> CurrentWires() const;
-    /// Adds the parts of a file to this document.
+    /// Opens a file of another program in a tab of its own. A tablet adds its parts to the document.
     void OnImport();
-    /// Whether an imported file gets a tab, or its parts are added to the document on show. Asks when both
-    /// make sense. Nothing when the user cancels.
-    [[nodiscard]] std::optional<bool> OpensInOwnTab(const QString& name);
+    /// Adds the parts of a file to the document on show.
+    void OnImportHere();
     void OnMeshToSolid();
     void OnExportModel();
     /// Asks for a file and writes all bodies to it, or only `bodies` when there are any. `ending` allows only that format.
@@ -993,7 +1017,14 @@ private:
     void OnValidate();
     void ShowFaults(); // A panel that colors them on the bodies
     void OnCheckDraft();
+    void OnCheckOverhang();
+    void OnSendToPrinter();
+    void OnCheckRules();
+    void OnCompareVersions();
+    void OnEstimateCost();
     void OnCheckThickness();
+    /// Looks in a vault or a folder for parts of the same form.
+    void OnFindSimilar();
     void OnShowStripes();
     void OnShowCurvature();
     void OnCheckSmoothness();
@@ -1008,6 +1039,7 @@ private:
     void RunCheck(ParameterDialog& panel, const std::function<void()>& show);
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
+    void OnFindSizes();
     void OnDocumentUnits();
     void OnSheetMetalDefaults();
     /// Gives a part without a sheet the sheet metal rule that new ones start with, if the user chose one.
@@ -1129,6 +1161,8 @@ private:
     void OnSketchSlice();
     void OnInsertPicture();
     void OnInsertPoints();
+    /// Draws the section of a mesh in the plane of the sketch.
+    void OnMeshSection();
     void OnSketchStretch();
     void OnSketchAutoDimension();
     void OnSketchPicture(int imageId);
@@ -1171,6 +1205,7 @@ private:
     [[nodiscard]] int FocusedAnnotation() const;
     void OnAnnotationSettings();
     void OnCheckAnnotations();
+    void OnSuggestTolerances();
     void OnStackUp();
     void OnShowAnnotations();
 
@@ -1268,6 +1303,7 @@ private:
     [[nodiscard]] static std::string ResizeSketch(document::FeatureNode& sketch, int constraint, double value, const std::string& formula);
     void OnFreeView(int id, bool isFree);
     void OnBaseView();
+    void OnAutoDrawing();
     void OnEditDrawingItem(int id);
     /// Runs a panel about the sheet that is shown. The sheet shows what `change` does while the panel is open, and
     /// the change becomes one step when the user accepts. `show` runs first, after every change in the panel.
@@ -1491,6 +1527,7 @@ private:
 
     drawing::DrawingEditor drawing_;
     std::optional<electronics::Device> device_; // The document is an electronic device
+    std::string boardRecord_; // The record in the history that `device_` was read from
     std::string circuitSetup_; // How that device is simulated, or nothing
     std::string savedCircuitSetup_;
     std::string wiring_; // Wires between the devices of an assembly, or nothing
@@ -1587,6 +1624,7 @@ private:
     QString activeAppearanceId_ = QStringLiteral("default");
     int docCounter_ = 1;
     QString documentPath_; // Empty until the document is saved
+    std::function<bool(const QString&)> openFolder_; // Shows a file in the file manager
     QString documentName_ = QStringLiteral("Part1");
     QString documentTitle_;
     QString sheetPath_; // The spreadsheet that sets the parameters, or empty

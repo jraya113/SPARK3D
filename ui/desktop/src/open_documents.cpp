@@ -21,6 +21,7 @@
 #include <QAction>
 #include <QDir>
 #include <QFileInfo>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QShortcut>
 #include <QStyle>
@@ -39,7 +40,7 @@ namespace spark3d::ui::desktop {
 struct DesktopWorkspace::OpenDocument {
     QToolButton* tab = nullptr;
     QToolButton* close = nullptr;
-    std::vector<QAction*> places; // Of both in the toolbar
+    QAction* place = nullptr; // Of the tab in the toolbar, with its cross
     bool isModified = false;      // While it is set aside
     bool hasOldParts = false;     // Files of its parts can have changed since it was set aside
 
@@ -67,6 +68,7 @@ struct DesktopWorkspace::OpenDocument {
     bool drawingStarted = false;
     std::shared_ptr<DrawingFile> drawingFile;
     std::optional<electronics::Device> device;
+    std::string boardRecord;
     std::string circuitSetup;
     std::string savedCircuitSetup;
     std::string wiring;
@@ -148,15 +150,20 @@ std::shared_ptr<DesktopWorkspace::OpenDocument> DesktopWorkspace::AddDocumentTab
     document->recoveryKey = NextRecoveryKey();
     document->tab = new QToolButton(documentTabs_);
     document->tab->setIconSize(QSize(16, 16));
-    document->close = new QToolButton(documentTabs_);
+    document->tab->setProperty("closable", true); // Leaves room for the cross.
     document->tab->setCheckable(true);
+    document->close = new QToolButton(document->tab);
+    document->close->setFixedSize(18, 18);
+    auto* inside = new QHBoxLayout(document->tab);
+    inside->setContentsMargins(0, 0, 6, 0);
+    inside->addWidget(document->close, 0, Qt::AlignRight | Qt::AlignVCenter);
     document->close->setObjectName(QStringLiteral("closeDocumentTab"));
     document->close->setText(QStringLiteral("×"));
     document->close->setToolTip(tr("Close this document"));
     for (auto* button : {document->tab, document->close}) {
         button->setFocusPolicy(Qt::NoFocus);
-        document->places.push_back(documentTabs_->addWidget(button));
     }
+    document->place = documentTabs_->addWidget(document->tab);
     const std::weak_ptr<OpenDocument> weak = document;
     connect(document->tab, &QToolButton::clicked, this, [this, weak]() {
         MarkShownTab(); // The click has checked the button, but the document can still refuse.
@@ -188,16 +195,12 @@ void DesktopWorkspace::MarkShownTab() {
 }
 
 void DesktopWorkspace::SetShownTabVisible(bool visible) {
-    for (auto* place : shown_->places) {
-        place->setVisible(visible);
-    }
+    shown_->place->setVisible(visible);
 }
 
 void DesktopWorkspace::RemoveDocumentTab(const std::shared_ptr<OpenDocument>& document) {
-    for (auto* place : document->places) {
-        documentTabs_->removeAction(place);
-        place->deleteLater(); // With its button
-    }
+    documentTabs_->removeAction(document->place);
+    document->place->deleteLater(); // With its buttons
     std::erase(documents_, document);
 }
 
@@ -226,6 +229,7 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(drawingStarted_, with.drawingStarted);
     swap(drawingFile_, with.drawingFile);
     swap(device_, with.device);
+    swap(boardRecord_, with.boardRecord);
     swap(circuitSetup_, with.circuitSetup);
     swap(savedCircuitSetup_, with.savedCircuitSetup);
     swap(wiring_, with.wiring);

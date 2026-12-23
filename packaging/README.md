@@ -15,3 +15,7 @@
 - `scripts/test_installer.ps1` tests the Windows installer. It installs into the account that runs it, so use a test computer.
 
 Microsoft's Visual C++ runtime is not in the Windows installer, because the GPL may not allow shipping it with the program. The installer downloads it from Microsoft when it is missing.
+
+When you build a package yourself, keep vcpkg, this repository and the build folder outside of your
+home folder. The libraries note the folders they were built in, and those often hold your user name.
+`python3 scripts/check_personal_info.py package PATH` finds such places in a finished package.

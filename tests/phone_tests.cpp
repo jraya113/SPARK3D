@@ -269,8 +269,12 @@ protected:
     }
     void Click(const QQuickItem* item) { Click(item->mapToScene({item->width() / 2, item->height() / 2})); }
 
-    /// How much of the picture is not background.
+    /// True once the picture has more than the background. A busy computer can need a while for that.
     [[nodiscard]] bool ShowsModel() {
+        return WaitFor([this]() { return HasModelInPicture(); });
+    }
+
+    [[nodiscard]] bool HasModelInPicture() {
         const QImage image = view_->grabFramebuffer();
         const QRectF area = window_->Viewport()->mapRectToScene(window_->Viewport()->boundingRect());
         int darkest = 255;

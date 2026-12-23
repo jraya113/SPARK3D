@@ -348,8 +348,28 @@ inline constexpr char kReach[] = "reach";     // Of an arm, from the parting pla
 inline constexpr char kLanding[] = "landing"; // The flat top of a hook, which is `kDepth` high
 inline constexpr char kEntryDeg[] = "entryDeg";
 inline constexpr char kHoldDeg[] = "holdDeg"; // 90 never opens by itself
+inline constexpr char kClosed[] = "closed";       // 1 covers the cut of a mesh
+inline constexpr char kDetail[] = "detail";       // Size of the triangles or largest error. 0 finds one
+inline constexpr char kKeepEdges[] = "keepEdges"; // 1 keeps the sharp edges of a mesh
+inline constexpr char kPattern[] = "pattern";     // A meshedit::TexturePattern
+inline constexpr char kShare[] = "share";         // How much of its spacing a bump of a texture takes, up to 1
+inline constexpr char kShare2[] = "share2";       // The same at the other end
+inline constexpr char kSpread[] = "spread";       // A meshedit::LatticeSpread, or how late the size of a FacePattern changes
+inline constexpr char kOpenFaces[] = "openFaces"; // How many of targetFaceIds, at their end, get no skin
+inline constexpr char kGrowth[] = "growth";       // A kernel::PatternGrowth
+inline constexpr char kMakes[] = "makes";         // A kernel::PatternResult
+inline constexpr char kCutObjects[] = "cutObjects"; // 1 also places objects that the border of the face cuts
+inline constexpr char kPasses[] = "passes";       // How often a mesh is smoothed
 inline constexpr char kOutside[] = "outside"; // 1 puts a Lip without edges along the outside of its rim
 inline constexpr char kHollow[] = "hollow";
+// Which faces an EditFaces changes besides the chosen ones.
+inline constexpr char kFollowPlane[] = "followPlane";   // 1 takes faces in the same plane
+inline constexpr char kFollowAxis[] = "followAxis";     // 1 takes round faces around the same axis
+inline constexpr char kFollowParallel[] = "followParallel"; // 1 takes parallel faces
+inline constexpr char kFollowSize[] = "followSize";     // 1 takes round faces with the same radius
+inline constexpr char kFollowSmooth[] = "followSmooth"; // 1 takes faces that go on without a corner
+inline constexpr char kMirrored[] = "mirrored";         // 1 to 3 change the mirror images in X, Y or Z the other way
+
 // A GlueJoint. `kThickness` is the thickness of the layer.
 inline constexpr char kShearStrength[] = "shearStrength"; // In MPa. 0 is not known
 inline constexpr char kSurplus[] = "surplus";             // Of glue, in %

@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/meshing/volume_mesh.hpp"
+#include "spark3d/simulation/cooling.hpp"
 #include "spark3d/simulation/flow_results.hpp"
 #include "spark3d/simulation/study.hpp"
 
@@ -20,12 +21,13 @@ using Stress = std::array<double, 6>;
 /// The values at every node, for one load case, one vibration or one way to buckle.
 /// A field that was not computed is empty.
 struct ResultStep {
-    double value = 0.0; // Frequency in Hz, or the factor by which the loads can grow
+    double value = 0.0; // Frequency in Hz, the factor by which the loads can grow, or the time in ms since an impact began
     std::vector<kernel::Vec3> displacement; // mm. Vibration and buckling have no real size
     std::vector<Stress> stress;
     // Of a printed part: how much of the strength is used along the layers and between them. 1 breaks
     std::vector<double> use;
     std::vector<double> layerUse;
+    std::vector<double> stretch;            // The share by which the material stretched for good, when it can yield
     std::vector<kernel::Vec3> force;        // N, at the nodes
     std::vector<double> temperature;        // Celsius
     std::vector<kernel::Vec3> heatFlux;     // W/m2
@@ -48,11 +50,13 @@ enum class Quantity {
     DisplacementY,
     DisplacementZ,
     Safety,    // Yield strength divided by the von Mises stress, at most kMaxSafety
+    Stretch,   // For good, in percent
     LayerLoad, // Of a printed part: how much of the strength between the layers is used
     Temperature,
     HeatFlux,
     FlowSpeed,
     FlowPressure,
+    AirTemperature,
 };
 inline constexpr double kMaxSafety = 15.0;
 
@@ -60,12 +64,32 @@ inline constexpr double kMaxSafety = 15.0;
 /// In UTF-8. Empty for the safety factor. The displacements of vibration and buckling have no unit.
 [[nodiscard]] const char* UnitOf(Quantity quantity);
 
+/// The nodes, elements and faces of the mesh that belong to one body of the study.
+struct MeshPart {
+    struct Range {
+        std::size_t begin = 0;
+        std::size_t end = 0; // One past the last
+    };
+    std::string bodyId;
+    std::string name; // For the user
+    Range nodes;
+    Range elements;
+    Range faces;
+};
+
+/// The force that passes from one part to another where they touch.
+struct ContactForce {
+    std::array<std::string, 2> bodyIds;
+    ContactKind kind = ContactKind::Glued;
+    kernel::Vec3 force; // N, with which the second one pushes or pulls the first one
+};
+
 struct Reaction {
     int supportId = 0;
     kernel::Vec3 force; // N, with which the support holds the part
 };
 
-/// How hot a heat spot gets.
+/// How hot a heat spot gets, or a part with a heat source in a cooling study.
 struct SpotTemperature {
     int loadId = 0;
     double celsius = 0.0; // The highest in the spot
@@ -78,11 +102,27 @@ struct WarpResult {
     double loose = 0.0;         // The share of that side that comes off the bed during the print
 };
 
+/// What happens in an impact.
+struct ImpactResult {
+    double force = 0.0;    // N, the highest with which the parts hit the floor or each other
+    double atMs = 0.0;     // When that is
+    double lastsMs = 0.0;  // From the first to the last touch
+    double calculatedMs = 0.0;
+    bool finished = true;  // The parts were apart again, or the time that the user asked for is over
+    double highestG = 0.0; // The highest braking of the moving parts as a whole, in multiples of 9.81 m/s2
+    double energyBefore = 0.0; // J, of the movement
+    double energyAfter = 0.0;
+    double bent = 0.0;         // J, that went into material that bent for good
+    std::vector<std::array<double, 2>> curve; // Time in ms and force in N
+};
+
 struct StudyResult {
     Study study; // As it was when it was solved
     meshing::VolumeMesh mesh;
     std::vector<ResultStep> steps;
     std::vector<Reaction> reactions;
+    std::vector<MeshPart> parts;        // More than one only in a study of several parts, in the order of BodiesOf
+    std::vector<ContactForce> contacts; // Of the parts that touch, in a stress study
     std::vector<SpotTemperature> spots; // In the order of the loads
     std::vector<InfillLoad> infill;     // Of a printed part with infill, in a stress study
     kernel::Vec3 appliedForce;
@@ -93,6 +133,10 @@ struct StudyResult {
     std::optional<FlowResult> flow;
     /// Warping studies only. Their first step is the finished part, and the second one still has it on the bed.
     std::optional<WarpResult> warp;
+    /// Impact studies only. Their first step has the highest stress of all moments, and the others are moments.
+    std::optional<ImpactResult> impact;
+    /// Cooling studies only. Their mesh has faces without elements, one for each part.
+    std::optional<CoolingResult> cooling;
 };
 
 /// What the results of this step can show, the most useful one first.

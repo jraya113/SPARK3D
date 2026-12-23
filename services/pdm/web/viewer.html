@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SPARK3D</title>
+<link rel="stylesheet" href="/view-files/viewer.css">
+<script src="/view-files/viewer.js" defer></script>
+</head>
+<body>
+<header>
+  <h1 id="title">Loading</h1>
+  <span id="author"></span>
+  <button id="showParts" type="button" aria-expanded="false">Parts</button>
+  <button id="showComments" type="button" aria-expanded="true">Comments</button>
+</header>
+<main>
+  <section id="parts" class="side" aria-label="Parts" hidden>
+    <h2>Parts</h2>
+    <button id="allParts" type="button">Show all</button>
+    <ul id="partList"></ul>
+  </section>
+  <div id="stage">
+    <canvas id="model" tabindex="0" aria-label="The model. Drag to turn it."></canvas>
+    <canvas id="ink" aria-hidden="true"></canvas>
+    <p id="notice" class="notice" role="status">Loading the model</p>
+    <div id="views" role="toolbar" aria-label="Views">
+      <button type="button" data-view="start">Start</button>
+      <button type="button" data-view="fit">Fit</button>
+      <button type="button" data-view="front">Front</button>
+      <button type="button" data-view="right">Right</button>
+      <button type="button" data-view="top">Top</button>
+      <button type="button" data-view="iso">Corner</button>
+    </div>
+    <p id="hint">Drag to turn, right-drag or two fingers to move, wheel to zoom</p>
+  </div>
+  <section id="comments" class="side" aria-label="Comments">
+    <h2>Comments</h2>
+    <ol id="commentList"></ol>
+    <p id="noComments">No comments yet.</p>
+    <form id="write">
+      <label for="name">Your name</label>
+      <input id="name" maxlength="60" autocomplete="name" required>
+      <label for="text">Comment</label>
+      <textarea id="text" rows="3" maxlength="4000"></textarea>
+      <div class="row">
+        <button id="draw" type="button" aria-pressed="false">Draw on the view</button>
+        <button id="undo" type="button" hidden>Undo line</button>
+      </div>
+      <button id="send" type="submit" class="main">Send</button>
+      <p id="problem" role="alert"></p>
+      <p class="faint">Everyone with the link can read the comments. The view is kept with yours, so that others see what you mean.</p>
+    </form>
+  </section>
+</main>
+</body>
+</html>

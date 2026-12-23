@@ -29,14 +29,32 @@ target_compile_features(spark3d_simulation PUBLIC cxx_std_20)
 # Solving them, where Gmsh and the solvers can run.
 if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
     add_library(spark3d_simulation_run STATIC
+        src/air_solver.cpp
+        src/air_solver.hpp
+        src/air_system.cpp
+        src/air_system.hpp
+        src/cell_body.cpp
+        src/cell_body.hpp
+        src/cell_solver.cpp
+        src/cell_solver.hpp
+        src/cooling_grid.cpp
+        src/cooling_grid.hpp
+        src/cooling_results.cpp
+        src/contact_search.cpp
+        src/contact_search.hpp
         src/deck.cpp
         src/flow_case.cpp
         src/flow_mesh.cpp
         src/flow_results.cpp
         src/flow_sizes.cpp
         src/flow_space.cpp
+        src/impact.cpp
+        src/impact.hpp
+        src/in_parallel.hpp
         src/integrate.hpp
         src/optimize_print.cpp
+        src/compare.cpp
+        src/optimize_shape.cpp
         src/print_mesh.cpp
         src/print_warping.cpp
         src/print_warping.hpp
@@ -44,6 +62,7 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/recovery.hpp
         src/report.cpp
         src/results.cpp
+        src/run_cooling.cpp
         src/run_flow.cpp
         src/run_study.cpp
         src/vec.hpp

@@ -874,7 +874,28 @@ TEST_F(DesktopComponentTest, APartAdaptsToTheOnesAroundIt) {
     ASSERT_TRUE(session.UpdateFeature(moved).ok);
     workspace.RefreshFromDocument();
     QTest::qWait(20); // For another time stamp
-    Click(QStringLiteral("updateComponentsButton"));
+    const auto update = [&](QMessageBox::StandardButton answer) {
+        QString question;
+        QTimer::singleShot(0, [&question, answer]() {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            ASSERT_NE(box, nullptr);
+            question = box->informativeText();
+            box->button(answer)->click();
+        });
+        Click(QStringLiteral("updateComponentsButton"));
+        return question;
+    };
+    const auto contents = [&path]() {
+        QFile file(path);
+        EXPECT_TRUE(file.open(QIODevice::ReadOnly));
+        return file.readAll();
+    };
+    const QByteArray old = contents();
+    EXPECT_TRUE(update(QMessageBox::No).contains(QStringLiteral("bar.spark3d"))) << "names the file";
+    EXPECT_EQ(contents(), old);
+    EXPECT_NEAR(Volume(LastBody()), 59.0 * 25.0, 1e-6);
+    EXPECT_NE(status.find("stay as they are"), std::string::npos) << status;
+    EXPECT_FALSE(update(QMessageBox::Yes).isEmpty());
     EXPECT_NEAR(Volume(LastBody()), 99.0 * 25.0, 1e-6) << status << Error();
 }
 

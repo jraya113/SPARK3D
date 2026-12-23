@@ -140,6 +140,7 @@
         <file>svg/wall-middle.svg</file>
         <file>svg/wall-outside.svg</file>
         <file>svg/wall-thickness.svg</file>
+        <file>svg/find-similar.svg</file>
         <file>svg/boundary-patch.svg</file>
         <file>svg/box.svg</file>
         <file>svg/browser-filter.svg</file>
@@ -150,6 +151,7 @@
         <file>svg/circle.svg</file>
         <file>svg/close-document.svg</file>
         <file>svg/circuit-board.svg</file>
+        <file>svg/circuit-board-update.svg</file>
         <file>svg/clear-selection.svg</file>
         <file>svg/close.svg</file>
         <file>svg/coil.svg</file>
@@ -160,6 +162,7 @@
         <file>svg/constrain.svg</file>
         <file>svg/construct.svg</file>
         <file>svg/construction-line.svg</file>
+        <file>svg/cooling-fan.svg</file>
         <file>svg/copy-study.svg</file>
         <file>svg/copy.svg</file>
         <file>svg/cylinder.svg</file>
@@ -202,6 +205,7 @@
         <file>svg/center-mark.svg</file>
         <file>svg/arrange-dimensions.svg</file>
         <file>svg/auto-dimension.svg</file>
+        <file>svg/auto-drawing.svg</file>
         <file>svg/ordinate-dimension.svg</file>
         <file>svg/chain-dimension.svg</file>
         <file>svg/baseline-dimension.svg</file>
@@ -272,6 +276,14 @@
         <file>svg/rigid-group.svg</file>
         <file>svg/contact-set.svg</file>
         <file>svg/fastener-stack.svg</file>
+        <file>svg/model-rules.svg</file>
+        <file>svg/compare-versions.svg</file>
+        <file>svg/cost-estimate.svg</file>
+        <file>svg/overhang.svg</file>
+        <file>svg/send-to-printer.svg</file>
+        <file>svg/tolerance-advice.svg</file>
+        <file>svg/fill-holes.svg</file>
+        <file>svg/suggest-constraints.svg</file>
         <file>svg/joint-origin.svg</file>
         <file>svg/copy-with-joints.svg</file>
         <file>svg/create-part.svg</file>
@@ -395,6 +407,8 @@
         <file>svg/pdm-restore.svg</file>
         <file>svg/pdm-roll-back.svg</file>
         <file>svg/pdm-server-info.svg</file>
+        <file>svg/pdm-share-view.svg</file>
+        <file>svg/pdm-shared-views.svg</file>
         <file>svg/pdm-to-review.svg</file>
         <file>svg/pdm-to-work.svg</file>
         <file>svg/pdm-undo-check-out.svg</file>
@@ -511,6 +525,11 @@
         <file>svg/open-template.svg</file>
         <file>svg/save-template.svg</file>
         <file>svg/simulate.svg</file>
+        <file>svg/study-compare.svg</file>
+        <file>svg/study-lighter.svg</file>
+        <file>svg/load-impact.svg</file>
+        <file>svg/impact-curve.svg</file>
+        <file>svg/study-contacts.svg</file>
         <file>svg/study-material.svg</file>
         <file>svg/study-printing.svg</file>
         <file>svg/print-direction.svg</file>
@@ -590,6 +609,7 @@
         <file>svg/sketch-slice.svg</file>
         <file>svg/constraints-show.svg</file>
         <file>svg/constraints-hide.svg</file>
+        <file>svg/keep-relations.svg</file>
         <file>svg/open-ends.svg</file>
         <file>svg/insert-picture.svg</file>
         <file>svg/spring.svg</file>
@@ -633,6 +653,45 @@
         <file>svg/match-surface.svg</file>
         <file>svg/edge-smoothness.svg</file>
         <file>svg/heal-surfaces.svg</file>
+        <file>svg/mesh-bridge.svg</file>
+        <file>svg/mesh-combine.svg</file>
+        <file>svg/mesh-cut.svg</file>
+        <file>svg/mesh-even.svg</file>
+        <file>svg/mesh-fill.svg</file>
+        <file>svg/mesh-reduce.svg</file>
+        <file>svg/mesh-repair.svg</file>
+        <file>svg/mesh-section.svg</file>
+        <file>svg/mesh-shell.svg</file>
+        <file>svg/mesh-smooth.svg</file>
+        <file>svg/mesh-texture.svg</file>
+        <file>svg/connect-arms.svg</file>
+        <file>svg/connect-block.svg</file>
+        <file>svg/connect-chain.svg</file>
+        <file>svg/connect-faces.svg</file>
+        <file>svg/connect-flat.svg</file>
+        <file>svg/connect-girder.svg</file>
+        <file>svg/connect-web.svg</file>
+        <file>svg/face-pattern.svg</file>
+        <file>svg/lattice.svg</file>
+        <file>svg/lattice-cross.svg</file>
+        <file>svg/lattice-diamonds.svg</file>
+        <file>svg/lattice-gyroid.svg</file>
+        <file>svg/lattice-honeycomb.svg</file>
+        <file>svg/lattice-octet.svg</file>
+        <file>svg/lattice-schwarz-d.svg</file>
+        <file>svg/lattice-schwarz-p.svg</file>
+        <file>svg/lattice-x.svg</file>
+        <file>svg/layout-honeycomb.svg</file>
+        <file>svg/layout-rings.svg</file>
+        <file>svg/layout-rows.svg</file>
+        <file>svg/layout-spokes.svg</file>
+        <file>svg/layout-triangles.svg</file>
+        <file>svg/object-box.svg</file>
+        <file>svg/object-cone.svg</file>
+        <file>svg/object-cylinder.svg</file>
+        <file>svg/object-dome.svg</file>
+        <file>svg/object-hexagon.svg</file>
+        <file>svg/solid-to-mesh.svg</file>
         <file>svg/control-points.svg</file>
         <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>

@@ -13,6 +13,7 @@
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/input_form.hpp"
 #include "spark3d/document/parameter_notes.hpp"
+#include "spark3d/document/sheet_metal_style.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -722,8 +723,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
             return targetBodies.back();
         };
 
-        // A mesh can be placed and scaled. Everything else needs faces and edges.
-        if (f.type != FeatureType::MoveBody && f.type != FeatureType::ScaleBody) {
+        // A mesh can be placed, scaled and changed as a mesh. Everything else needs faces and edges.
+        if (f.type != FeatureType::MoveBody && f.type != FeatureType::ScaleBody && f.type != FeatureType::MeshEdit &&
+            f.type != FeatureType::Lattice) {
             std::vector<std::string> used = f.toolBodyIds;
             used.push_back(f.targetBodyId);
             used.push_back(f.toolBodyId);
@@ -1557,6 +1559,29 @@ struct DocumentSession::Impl : DocumentSnapshot {
         return {};
     }
 
+    [[nodiscard]] FormulaValue FormulaValues() const {
+        return [this](const std::string& formula) -> std::optional<double> {
+            const auto result = globalParams.Evaluate(formula);
+            return result ? std::optional(result.value) : std::nullopt;
+        };
+    }
+
+    static void Take(FeatureNode& f, const SheetFollower& follower) {
+        f.parameters[follower.parameter] = follower.value.value;
+        if (follower.value.formula.empty()) {
+            f.formulas.erase(follower.parameter);
+        } else {
+            f.formulas[follower.parameter] = follower.value.formula;
+        }
+    }
+
+    /// Gives the folds of a sheet the values that go with its new thickness and radius.
+    void FoldsFollow(const FeatureNode& before, const FeatureNode& after, const SheetRule& rule) {
+        for (const auto& fold : FoldsThatFollow(features, before, after, rule, rule, FormulaValues())) {
+            Take(*FindFeature(fold.featureId), fold);
+        }
+    }
+
     /// Computes the parameters that have a formula. Returns what is wrong, or nothing.
     [[nodiscard]] std::string ApplyFormulas(FeatureNode& f, bool* changed = nullptr) const {
         for (const auto& [name, formula] : f.formulas) {
@@ -2186,8 +2211,15 @@ CommandResult DocumentSession::SetParameter(
             if (auto error = UnknownParameterError(f->type, paramName); !error.empty()) {
                 return CommandResult::Failure("SetParameter", std::move(error));
             }
+            const FeatureNode before = *f;
             f->parameters[std::string(paramName)] = value;
             f->formulas.erase(std::string(paramName));
+            if (paramName == param::kThickness && MakesSheet(*f)) {
+                for (const auto& own : SheetValuesThatFollow(before, *f, SheetRuleFor(*this), impl_->FormulaValues())) {
+                    Impl::Take(*f, own);
+                }
+                impl_->FoldsFollow(before, *f, SheetRuleFor(*this));
+            }
             return impl_->RebuildAllBodies();
         });
 }
@@ -2220,6 +2252,9 @@ CommandResult DocumentSession::UpdateFeature(const FeatureNode& feature, LaterFa
             for (auto& rule : impl_->rules) {
                 rule.text = RenameInQuotes(rule.text, f->name, updated.name);
             }
+        }
+        if (MakesSheet(updated) && MakesSheet(*f)) {
+            impl_->FoldsFollow(*f, updated, SheetRuleFor(*this));
         }
         *f = std::move(updated);
         if (parametersChanged) {

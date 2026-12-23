@@ -21,6 +21,7 @@ add_library(spark3d_ui_desktop STATIC
     src/part_from_drawing.cpp
     src/composite_commands.cpp
     src/server_question.cpp
+    src/show_in_folder.cpp
     src/derive_commands.cpp
     src/edit_in_place.cpp
     src/joint_forms.cpp
@@ -53,6 +54,7 @@ add_library(spark3d_ui_desktop STATIC
     src/recovery_commands.cpp
     src/recovery_store.cpp
     src/recovery_store.hpp
+    src/board_update.cpp
     src/electronics_commands.cpp
     src/harness_dialog.cpp
     src/harness_dialog.hpp
@@ -74,6 +76,7 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_construction.cpp
     src/feature_form_types.cpp
     src/feature_form_holes.cpp
+    src/feature_form_lightweight.cpp
     src/feature_form_parts.cpp
     src/feature_form_rounds.cpp
     src/feature_form_view.cpp
@@ -81,6 +84,7 @@ add_library(spark3d_ui_desktop STATIC
     src/panel_presets.hpp
     src/command_start.cpp
     src/form_commands.cpp
+    src/mesh_forms.cpp
     src/flat_pattern_panel.cpp
     src/flat_sheet_view.cpp
     src/flat_drawing.cpp
@@ -98,8 +102,14 @@ add_library(spark3d_ui_desktop STATIC
     src/library_commands.cpp
     src/marking_menu_widget.cpp
     src/mold_checks.cpp
+    src/surface_painting.hpp
+    src/print_commands.cpp
+    src/model_checks_command.cpp
+    src/compare_command.cpp
+    src/cost_command.cpp
     src/surface_analysis.cpp
     src/feature_form_mold.cpp
+    src/feature_form_faces.cpp
     src/feature_form_plastic.cpp
     src/feature_form_loft.cpp
     src/feature_form_points.cpp
@@ -125,6 +135,9 @@ add_library(spark3d_ui_desktop STATIC
     src/picked_file.hpp
     src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
+    src/auto_drawing_command.cpp
+    src/fill_holes_command.cpp
+    src/goal_window.cpp
     src/input_form_window.cpp
     src/assembly_reuse_commands.cpp
     src/make_components.cpp
@@ -157,6 +170,7 @@ add_library(spark3d_ui_desktop STATIC
     src/sign_form.cpp
     src/sign_form.hpp
     src/surface_commands.cpp
+    src/suggest_commands.cpp
     src/surface_forms.cpp
     src/sweep_table.cpp
     src/sweep_table.hpp
@@ -309,6 +323,10 @@ if(TARGET spark3d::pdm)
         src/pdm_page.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
+    src/pdm_views.cpp
+    src/pdm_views.hpp
+    src/shared_view.cpp
+    src/shared_view.hpp
         src/ribbon_pdm_tab.cpp
     )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)
@@ -350,6 +368,10 @@ endif()
 if(TARGET spark3d::recognition)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_RECOGNITION=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::recognition)
+    if(TARGET spark3d::io)
+        target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_FIND_SIMILAR=1)
+        target_sources(spark3d_ui_desktop PRIVATE src/find_similar.cpp)
+    endif()
 endif()
 
 if(TARGET spark3d::assembly)
@@ -373,6 +395,11 @@ if(TARGET spark3d::simulation_run)
         src/simulation.cpp
         src/simulation.hpp
         src/simulation_board.cpp
+        src/simulation_compare.cpp
+        src/simulation_impact.cpp
+        src/simulation_shapes.cpp
+        src/simulation_contacts.cpp
+        src/simulation_cooling.cpp
         src/simulation_panels.cpp
         src/simulation_printing.cpp
         src/simulation_view.cpp

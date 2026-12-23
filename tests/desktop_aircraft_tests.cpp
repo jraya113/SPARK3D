@@ -81,7 +81,7 @@ TEST_F(DesktopAircraftTest, DesignOpensWithItsAuthorAndStaysInTheDocument) {
     QTimer::singleShot(0, [&]() {
         auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(save, nullptr);
-        save->selectFile(path);
+        NameFile(*save, path);
         static_cast<QDialog*>(save)->accept();
     });
     Run("file.save");
@@ -198,7 +198,7 @@ TEST_F(DesktopAircraftTest, OwnDroneIsMadeAndMadeAgainWithOtherNumbers) {
     QTimer::singleShot(0, [&]() {
         auto* save = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
         ASSERT_NE(save, nullptr);
-        save->selectFile(path);
+        NameFile(*save, path);
         static_cast<QDialog*>(save)->accept();
     });
     Run("file.save");

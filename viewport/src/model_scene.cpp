@@ -85,6 +85,7 @@
 #include <vtkPolyData.h>
 #include <vtkPolyDataMapper.h>
 #include <vtkPolyDataMapper2D.h>
+#include <vtkPolyDataNormals.h>
 #include <vtkUnsignedCharArray.h>
 #include <vtkProperty.h>
 #include <vtkProperty2D.h>
@@ -1253,6 +1254,15 @@ struct ModelScene::Impl {
 
         entry.shadedMapper = vtkSmartPointer<vtkPolyDataMapper>::New();
         entry.shadedMapper->SetInputConnection(shadedFilter->GetOutputPort());
+        if (entry.isMesh) {
+            // The triangles of a mesh share their corners, so without this its sharp edges would look round.
+            vtkNew<vtkPolyDataNormals> normals;
+            normals->SetInputConnection(shadedFilter->GetOutputPort());
+            normals->SetFeatureAngle(30.0); // As the lines of BodyLines
+            normals->SplittingOn();
+            normals->ConsistencyOff();
+            entry.shadedMapper->SetInputConnection(normals->GetOutputPort());
+        }
         entry.shadedMapper->SetResolveCoincidentTopologyToPolygonOffset();
         entry.shadedMapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(1.0, 1.0);
 
@@ -1495,6 +1505,7 @@ struct ModelScene::Impl {
         if (layersChanged) {
             UpdateLayers();
         }
+        annotations->FaceCamera();
         bodyLines->BeforeRender();
         handle->BeforeRender();
         maps->Set(shadows.objectShadows, shadows.ambientShadows);
