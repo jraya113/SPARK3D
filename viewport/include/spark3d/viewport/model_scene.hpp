@@ -123,6 +123,7 @@ public:
     void SetChoosingPlane(bool on);
     /// False leaves all of them out, for example while a sketch draws its own axes.
     void SetDatumsVisible(bool on);
+    [[nodiscard]] bool DatumsVisible() const noexcept;
     /// Shows one of them as selected, or none for an empty ID.
     void SelectDatum(const std::string& id);
     [[nodiscard]] const std::string& SelectedDatum() const noexcept;
