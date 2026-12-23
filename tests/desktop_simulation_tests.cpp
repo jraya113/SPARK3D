@@ -207,8 +207,8 @@ TEST_F(DesktopSimulationTest, APrintedPartGetsABetterDirectionMoreInfillAndAFile
     Click(QStringLiteral("printDirectionButton"));
     EXPECT_FALSE(Error().empty()); // Not solved yet
 
-    const QTemporaryDir folder;
-    const QString file = folder.filePath(QStringLiteral("part.3mf"));
+    const QTemporaryDir place;
+    const QString file = place.filePath(QStringLiteral("part.3mf"));
     QTimer::singleShot(0, [&]() {
         auto* panel = OpenDialog();
         ASSERT_NE(panel, nullptr);

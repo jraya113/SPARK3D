@@ -567,8 +567,8 @@ void Simulation::OnPrinting() {
     const auto read = [&]() {
         simulation::Printing now = p;
         now.on = on->isChecked();
-        const auto axis = static_cast<std::size_t>(up->currentIndex());
-        now.up = axis < kAxes.size() ? kAxes.at(axis) : Vec3{parts[0]->value(), parts[1]->value(), parts[2]->value()};
+        const auto choice = static_cast<std::size_t>(up->currentIndex());
+        now.up = choice < kAxes.size() ? kAxes.at(choice) : Vec3{parts[0]->value(), parts[1]->value(), parts[2]->value()};
         if (own()) {
             now.layerStiffness = stiffness->value() / 100.0;
             now.layerStrength = strength->value() / 100.0;
