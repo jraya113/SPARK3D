@@ -41,12 +41,15 @@ kernel::Plane3 InModel(const kernel::Plane3& place, const kernel::Plane3& frame)
 } // namespace
 
 QString DesktopWorkspace::NameOfPart(const std::string& bodyId) const {
-    for (const auto& f : session_.ListFeatures()) {
-        if (f.type == FeatureType::Component && f.outputBodyId == bodyId) {
-            return QString::fromStdString(f.name);
-        }
+    const auto features = session_.ListFeatures();
+    if (const auto placed = document::ComponentOfBody(features, bodyId); placed.component) {
+        const QString name = QString::fromStdString(placed.component->name);
+        return placed.pattern ? tr("%1, copy %2 in %3")
+                                    .arg(name, QString::fromStdString(bodyId.substr(bodyId.find_last_not_of("0123456789") + 1)),
+                                         QString::fromStdString(placed.pattern->name))
+                              : name;
     }
-    return QString::fromStdString(bodyId);
+    return QString::fromStdString(document::BodyName(document::ReadBrowserNotes(session_), bodyId));
 }
 
 void DesktopWorkspace::ShowJointOrigins() {

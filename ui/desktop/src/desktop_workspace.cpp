@@ -427,7 +427,9 @@ bool DesktopWorkspace::Report(const document::CommandResult& result, const QStri
 
 bool DesktopWorkspace::Commit(const document::FeatureNode& feature, const QString& success) {
     auto named = feature;
-    named.name = NumberedName(feature.name, session_.ListFeatures());
+    // The names that Autodesk Inventor gives to what these two commands make
+    const std::string& made = feature.name;
+    named.name = NumberedName(made == "Extrude" ? "Extrusion" : made == "Revolve" ? "Revolution" : made, session_.ListFeatures());
     return Report(session_.AddFeature(named), success);
 }
 

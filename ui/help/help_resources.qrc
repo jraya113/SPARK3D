@@ -23,6 +23,8 @@
         <file alias="images/pdm-tab.png">manual/images/pdm-tab.png</file>
         <file alias="images/drawing-sheet.png">manual/images/drawing-sheet.png</file>
         <file alias="images/gears.png">manual/images/gears.png</file>
+        <file alias="images/home-page.png">manual/images/home-page.png</file>
+        <file alias="images/model-browser.png">manual/images/model-browser.png</file>
         <file alias="images/rocket.png">manual/images/rocket.png</file>
     </qresource>
 </RCC>

@@ -21,6 +21,7 @@ struct BomLine {
     std::vector<BomLine> children;   // When the part is an assembly
     double ownVolume = 0.0;          // Without the children
     double ownMassKg = 0.0;
+    std::string partNumber{};    // What the file of the part says, see ProjectProperties
     std::string configuration{}; // Of the part in the file, when it has several
 };
 

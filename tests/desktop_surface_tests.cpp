@@ -145,7 +145,7 @@ TEST_F(DesktopSurfaceTest, SurfaceFeaturesCanBeEdited) {
         EXPECT_EQ(result->currentIndex(), result->count() - 1);
         Accept(*panel, {{"distance", 40}});
     });
-    auto* row = Row("Extrude1");
+    auto* row = Row("Extrusion1");
     ASSERT_NE(row, nullptr);
     emit row->treeWidget()->itemDoubleClicked(row, 0);
     EXPECT_NEAR(Area(plate), 2000.0, 1.0e-3) << Error();

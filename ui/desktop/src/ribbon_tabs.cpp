@@ -38,7 +38,7 @@ void DesktopWorkspace::BuildEnvironmentsTab() {
     std::vector<QWidget*> fields{open({"openElectronicsButton", tr("Electronics"), "circuit-board", tr("Electronics"),
                                        tr("Circuit boards, controllers, wires and what their circuit does")})};
 #ifdef SPARK3D_HAS_AIRCRAFT
-    fields.push_back(open({"openAircraftButton", tr("Aircraft"), "aircraft-fly", tr("Aircraft"),
+    fields.push_back(open({"openAircraftTabButton", tr("Aircraft"), "aircraft-fly", tr("Aircraft"),
                            tr("Wings, drones, their airflow and their flight")}));
 #endif
     fields.push_back(open({"openRocketButton", tr("Rocket"), "rocket-flight", tr("Rocket"),

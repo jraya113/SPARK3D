@@ -442,7 +442,7 @@ void DesktopWorkspace::OnNewDrawing() {
         }
     }
     // A drawing that was started already is shown as it is.
-    if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty() && !StartDrawing()) {
+    if (IsDrawingUntouched() && !StartDrawing()) {
         return;
     }
     OpenDrawing();
@@ -454,7 +454,7 @@ void DesktopWorkspace::OpenDrawing() {
     }
     ShowHome(false);
     if (!drawingShown_) {
-        ribbon_->setCurrentIndex(drawingTabIndex_);
+        GoToTab(drawingTabIndex_);
     }
     emit StatusMessage(Unit() == document::LengthUnit::Inch
                            ? tr("Use Base View to put the model on the sheet. Dimensions are in inches, like the model.")

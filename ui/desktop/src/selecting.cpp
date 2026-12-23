@@ -186,7 +186,7 @@ QString DesktopWorkspace::ItemName(const SelectionInfo& item) const {
     };
     const auto features = session_.ListFeatures();
     const auto* component = document::ComponentOfBody(features, item.bodyId).component;
-    const QString body = component ? QString::fromStdString(component->name) : QString::fromStdString(item.bodyId);
+    const QString body = NameOfPart(item.bodyId);
     switch (item.kind) {
     case SelectionKind::None: return {};
     case SelectionKind::Body: return body;

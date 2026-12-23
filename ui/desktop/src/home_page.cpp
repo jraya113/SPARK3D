@@ -188,7 +188,8 @@ void DesktopWorkspace::ShowHome(bool show) {
         const auto tools = std::find(tabUses_.begin(), tabUses_.end(), TabUse::Tools);
         GoToTab(static_cast<int>(tools - tabUses_.begin()));
     } else if (tabBeforeHome_ >= 0) {
-        GoToTab(std::exchange(tabBeforeHome_, -1));
+        const int before = std::exchange(tabBeforeHome_, -1);
+        GoToTab(ShowsTab(before) ? before : FirstTab()); // Another document may be shown now.
     }
     for (const char* name : {"toolsMeasureButton", "documentSettingsButton"}) {
         if (auto* button = ribbon_->findChild<QToolButton*>(QString::fromLatin1(name))) {

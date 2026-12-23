@@ -11,7 +11,9 @@
 #include "view_styles.hpp"
 #include "handle_layer.hpp"
 #include "screen_select.hpp"
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/mbd/annotations.hpp"
+#include "spark3d/mbd/sketch_sizes.hpp"
 
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
@@ -2267,10 +2269,11 @@ void PrepareForDisplay(std::vector<BodyGeometry>& bodies) {
 
 std::vector<drawing::ModelAnnotation> CaptureAnnotations(const document::ICommandSession& session) {
     const auto set = mbd::Parse(session.Record(mbd::kAnnotationsRecord));
-    if (!set || !set.value.shown || set.value.items.empty()) {
-        return {};
-    }
-    return mbd::Shown(set.value, mbd::PartFeatures(session));
+    auto out = !set || !set.value.shown || set.value.items.empty() ? std::vector<drawing::ModelAnnotation>{}
+                                                                   : mbd::Shown(set.value, mbd::PartFeatures(session));
+    const auto sizes = mbd::SketchSizes(session);
+    out.insert(out.end(), sizes.begin(), sizes.end());
+    return out;
 }
 
 SelectionInfo AreaItem(const std::string& sketchId, int index) {
@@ -2311,14 +2314,11 @@ bool operator==(const SketchGeometry& a, const SketchGeometry& b) {
 
 std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& session) {
     const auto features = session.ListFeatures();
+    const auto notes = document::ReadBrowserNotes(session);
     std::vector<SketchGeometry> out;
     for (const auto& feature : features) {
-        const bool isUsed = std::any_of(features.begin(), features.end(), [&](const auto& other) {
-            const auto& more = other.referenceFeatureIds; // The sketches of a loft, frame or pipe
-            return !other.suppressed && (other.referenceFeatureId == feature.id ||
-                                         std::find(more.begin(), more.end(), feature.id) != more.end());
-        });
-        if (feature.type != document::FeatureType::Sketch || !feature.sketch || feature.suppressed || isUsed) {
+        if (feature.type != document::FeatureType::Sketch || !feature.sketch || feature.suppressed ||
+            !document::IsSketchShown(notes, features, feature.id)) {
             continue;
         }
         const kernel::Vec3& o = feature.plane.origin;

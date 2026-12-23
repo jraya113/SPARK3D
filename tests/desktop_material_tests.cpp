@@ -313,7 +313,7 @@ TEST_F(DesktopMaterialTest, OneBodyHasAMaterialOfItsOwn) {
     EXPECT_TRUE(workspace.IsModified());
     const auto name = workspace.MaterialOfBody(heavy).name;
     EXPECT_EQ(name, "Aluminum 7075-T6");
-    EXPECT_NE(Row(heavy + ": " + name), nullptr);
+    EXPECT_NE(Row(NameOf(heavy) + ": " + name), nullptr);
     EXPECT_EQ(choice->currentText(), QStringLiteral("Generic")) << "the document keeps its material";
 
     ClickAndUse(QStringLiteral("massPropertiesButton"), [&](QDialog& panel) {
