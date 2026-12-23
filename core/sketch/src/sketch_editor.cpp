@@ -67,6 +67,8 @@ bool Survives(const SketchConstraint& c, const SketchTransform& t) {
     case SketchConstraintKind::Distance:
     case SketchConstraintKind::PointLineDistance:
     case SketchConstraintKind::Diameter:
+    case SketchConstraintKind::Radius:
+    case SketchConstraintKind::LineDiameter:
         return !scaled;
     default:
         return true;
@@ -556,6 +558,8 @@ EditError SketchEditor::ConstrainSelection(SketchConstraintKind kind, const Sket
     case SketchConstraintKind::PointLineDistance:
     case SketchConstraintKind::Angle:
     case SketchConstraintKind::Diameter:
+    case SketchConstraintKind::Radius:
+    case SketchConstraintKind::LineDiameter:
         break;
     }
     return "Use Dimension for sizes";
@@ -588,6 +592,38 @@ EditError SketchEditor::MakeCollinear(const SketchSelection& selection) {
     });
 }
 
+std::vector<Vec2> SketchEditor::OpenEnds() const {
+    constexpr double kMeets = 1.0e-4;
+    std::vector<ProfileCurve> shapes;
+    for (const auto& curve : data_.curves) {
+        if (!curve.construction && !curve.centerline) {
+            shapes.push_back(Geometry(curve.id));
+        }
+    }
+    std::vector<Vec2> open;
+    for (std::size_t i = 0; i < shapes.size(); ++i) {
+        const auto& shape = shapes[i];
+        if (shape.kind == SketchCurveKind::Circle || shape.kind == SketchCurveKind::Ellipse) {
+            continue;
+        }
+        const Vec2 start = shape.points[shape.kind == SketchCurveKind::Arc ? 1 : 0];
+        const Vec2 end = shape.points.back();
+        if (Distance(start, end) < kMeets) {
+            continue; // A closed spline
+        }
+        for (const Vec2& at : {start, end}) {
+            bool meets = false;
+            for (std::size_t k = 0; k < shapes.size() && !meets; ++k) {
+                meets = k != i && DistanceTo(shapes[k], at) < kMeets;
+            }
+            if (!meets) {
+                open.push_back(at);
+            }
+        }
+    }
+    return open;
+}
+
 std::optional<SketchEditor::Dimension> SketchEditor::DimensionOf(const SketchSelection& selection) const {
     std::vector<const SketchCurve*> curves;
     std::vector<int> points = selection.points;
@@ -609,6 +645,9 @@ std::optional<SketchEditor::Dimension> SketchEditor::DimensionOf(const SketchSel
         const double radius = curves[0]->kind == SketchCurveKind::Circle
                                   ? shape.radius
                                   : Distance(shape.points[0], shape.points[1]);
+        if (curves[0]->kind == SketchCurveKind::Arc) {
+            return Dimension{{0, SketchConstraintKind::Radius, {}, {curves[0]->id}, radius, false}, "Radius"};
+        }
         return Dimension{{0, SketchConstraintKind::Diameter, {}, {curves[0]->id}, 2.0 * radius, false},
                          "Diameter"};
     }
@@ -624,6 +663,11 @@ std::optional<SketchEditor::Dimension> SketchEditor::DimensionOf(const SketchSel
     }
     const auto toLine = [&](int point, int line) {
         const auto shape = Geometry(line);
+        if (document::FindCurve(data_, line)->centerline) { // A part that is turned has its diameter there.
+            return Dimension{{0, SketchConstraintKind::LineDiameter, {point}, {line},
+                              2.0 * Distance(at(point), PointAt(shape, ParameterAt(shape, at(point)))), false},
+                             "Diameter"};
+        }
         return Dimension{{0, SketchConstraintKind::PointLineDistance, {point}, {line},
                           Distance(at(point), PointAt(shape, ParameterAt(shape, at(point)))), false},
                          "Distance"};
@@ -636,7 +680,7 @@ std::optional<SketchEditor::Dimension> SketchEditor::DimensionOf(const SketchSel
         const int b = curves[1]->id;
         const double straight = MeasuredAngle(data_, a, b, false);
         if (straight < 0.5 || straight > 179.5) { // Meant to be parallel
-            return toLine(curves[0]->points[0], b);
+            return curves[0]->centerline && !curves[1]->centerline ? toLine(curves[1]->points[0], a) : toLine(curves[0]->points[0], b);
         }
         // Measure the corner itself when the lines meet, and the smaller angle otherwise.
         const auto& p = curves[0]->points;

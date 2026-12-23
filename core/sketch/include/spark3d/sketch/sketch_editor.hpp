@@ -147,6 +147,8 @@ public:
     /// Adds a dimension with its present size. When the other constraints already set that size, it
     /// becomes driven. Returns its ID, or 0 when that failed.
     int AddDimension(document::SketchConstraint dimension);
+    /// Where curves of the profile end without meeting another one.
+    [[nodiscard]] std::vector<kernel::Vec2> OpenEnds() const;
     /// Turns dimensions into ones that only show a size, and back.
     EditError ToggleDriven(const std::vector<int>& constraints);
     /// Shows a dimension somewhere else. Repeated moves join into one undo step, as with MovePoint.

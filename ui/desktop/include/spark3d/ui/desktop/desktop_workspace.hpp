@@ -677,6 +677,7 @@ private:
     /// Asks for the formulas of a new curve, or of this one.
     void OnSketchEquation(int curveId);
     void OnInsertDrawing();
+    void OnSketchSlice();
     void OnInsertPicture();
     void OnSketchPicture(int imageId);
     void OnSketchMove(bool copyByDefault);
@@ -840,6 +841,8 @@ private:
     bool inSketch_ = false;
     bool byTouch_ = false; // The tablet shows the sketch and the drawing sheet
     std::optional<viewport::CameraState> viewBeforeSketch_;
+    std::optional<kernel::Plane3> sectionBeforeSketch_;
+    bool sketchSliced_ = false;
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;

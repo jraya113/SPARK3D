@@ -499,6 +499,35 @@ TEST_F(DesktopSketchTest, CenterlinesAndDrivenDimensionsAreDrawnAndToggled) {
     EXPECT_FALSE(Drawn().constraints.back().driven);
 }
 
+TEST_F(DesktopSketchTest, ConstraintsCanBeHiddenAndOpenEndsMarked) {
+    StartOn("XY Plane");
+    DrawRect(0, 0, 30, 15);
+    const auto signs = [this]() {
+        QImage page(Canvas()->size(), QImage::Format_ARGB32);
+        page.fill(Qt::white);
+        QPainter painter(&page);
+        Canvas()->PaintCopy(painter, page.size());
+        painter.end();
+        return page;
+    };
+    const auto shown = signs();
+    Click(QStringLiteral("sketch.hide_constraints"));
+    EXPECT_FALSE(Canvas()->ConstraintsShown());
+    const auto hidden = signs();
+    EXPECT_NE(shown, hidden);
+    Click(QStringLiteral("sketch.show_constraints"));
+    EXPECT_EQ(signs(), shown);
+
+    Click(QStringLiteral("sketch.open_ends"));
+    EXPECT_EQ(status, "The sketch has no open ends.");
+    EXPECT_EQ(signs(), shown);
+    DrawLine({40, 0}, {60, 10});
+    EXPECT_EQ(Canvas()->Editor().OpenEnds().size(), 2u);
+    EXPECT_TRUE(workspace.findChild<QToolButton*>(QStringLiteral("sketch.open_ends"))->isChecked());
+    Click(QStringLiteral("sketch.open_ends"));
+    EXPECT_FALSE(Canvas()->OpenEndsShown());
+}
+
 TEST_F(DesktopSketchTest, SizesAreTypedWhileDrawing) {
     StartOn("XY Plane");
     Click(QStringLiteral("sketch.rect"));
@@ -1133,6 +1162,20 @@ protected:
     spark3d::viewport::ViewportWidget* view = nullptr; // Owned by the workspace
     Vec3 before;
 };
+
+TEST_F(SketchViewTest, SliceLeavesOutWhatIsInFrontOfTheSketch) {
+    StartOn("XZ Plane");
+    view->FinishTurn();
+    Click(QStringLiteral("sketch.slice"));
+    ASSERT_TRUE(view->Section()) << status;
+    const auto& normal = view->Section()->normal;
+    EXPECT_NEAR(normal.x * Side().x + normal.y * Side().y + normal.z * Side().z, 1.0, 1.0e-6);
+    Click(QStringLiteral("sketch.slice"));
+    EXPECT_FALSE(view->Section());
+    Click(QStringLiteral("sketch.slice"));
+    Click(QStringLiteral("sketch.cancel"));
+    EXPECT_FALSE(view->Section()); // The whole model is back after the sketch.
+}
 
 TEST_F(SketchViewTest, StartingASketchTurnsTheViewToItsPlane) {
     for (const Vec3 side : {Vec3{0, -1, 0}, Vec3{1, 0, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}}) {

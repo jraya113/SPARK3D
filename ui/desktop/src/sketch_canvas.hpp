@@ -111,6 +111,12 @@ public:
     /// New dimensions only show a size while this is on.
     void SetDrivenMode(bool on) { drivenMode_ = on; }
     [[nodiscard]] bool DrivenMode() const { return drivenMode_; }
+    /// Whether the signs of constraints show. Dimensions always do.
+    void SetConstraintsShown(bool on);
+    [[nodiscard]] bool ConstraintsShown() const { return constraintsShown_; }
+    /// Marks the places where the profile is open.
+    void SetOpenEndsShown(bool on);
+    [[nodiscard]] bool OpenEndsShown() const { return openEndsShown_; }
     /// Opens a box at a dimension to type its size into.
     void EditSize(int constraint);
 
@@ -308,6 +314,8 @@ private:
     QLineEdit* sizeBox_ = nullptr; // Open while a dimension is typed
     int sizeBoxFor_ = 0;
     bool drivenMode_ = false;
+    bool constraintsShown_ = true;
+    bool openEndsShown_ = false;
     int draggedSize_ = 0; // The dimension whose text is dragged
 
     sketch::ShapeOptions options_;

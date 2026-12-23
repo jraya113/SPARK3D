@@ -64,6 +64,8 @@ enum class SketchConstraintKind {
     Fixed,             // 1 point that stays where it is, or 1 circle that keeps its size
     HorizontalDistance, // 2 points, along the first axis of the sketch
     VerticalDistance,   // 2 points, along the second axis of the sketch
+    Radius,             // 1 circle or arc
+    LineDiameter,       // 1 point, 1 line that it turns around: twice their distance
 };
 
 struct SketchConstraint {
