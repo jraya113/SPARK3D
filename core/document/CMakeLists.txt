@@ -34,6 +34,8 @@ add_library(spark3d_document STATIC
     src/file_bytes.cpp
     src/file_bytes.hpp
     src/feature_params.cpp
+    src/finishes.cpp
+    src/part_commands.cpp
     src/cut_list.cpp
     src/datums.cpp
     src/frame_features.cpp

@@ -5,6 +5,7 @@
 #include "frame_features.hpp"
 #include "generated_features.hpp"
 #include "mold_features.hpp"
+#include "part_commands.hpp"
 #include "rocket_features.hpp"
 #include "route_features.hpp"
 
@@ -660,7 +661,8 @@ const FeatureNode* SketchOf(const FeatureNode& f, const FeatureContext& context)
     return FindReference(f, context, FeatureType::Sketch);
 }
 
-/// Joins, cuts or intersects the target body with `tool`, or makes `tool` a body of its own.
+} // namespace
+
 Outcome Combine(const FeatureNode& f, const FeatureContext& context, const kernel::Result<Shape>& tool) {
     if (!tool || f.targetBodyId.empty()) {
         return Done(tool);
@@ -706,6 +708,8 @@ Outcome Combine(const FeatureNode& f, const FeatureContext& context, const kerne
     outcome.value.steps = {{f.booleanOp, tool.value}};
     return outcome;
 }
+
+namespace {
 
 /// The solid of an extrusion to one side. `direction` is a unit vector.
 kernel::Result<Shape> ExtrudeOneSide(const FeatureNode& f, const FeatureContext& context,
@@ -1795,6 +1799,15 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::SplitBody: return SplitBody(f, context);
     case FeatureType::SplitFace: return SplitFace(f, context);
     case FeatureType::AlignBody: return AlignBody(f, context);
+    case FeatureType::Slot:
+    case FeatureType::Grill:
+    case FeatureType::RuleFillet:
+    case FeatureType::Sculpt:
+    case FeatureType::CopyObject:
+    case FeatureType::BendPart:
+    case FeatureType::Unwrap:
+    case FeatureType::Mark:
+    case FeatureType::Finish: return EvaluatePartCommand(f, context);
     case FeatureType::MoveBody: return MoveWholeBody(f, context);
     case FeatureType::ScaleBody: return ScaleBody(f, context);
     case FeatureType::PatternSketch: return PatternSketch(f, context);

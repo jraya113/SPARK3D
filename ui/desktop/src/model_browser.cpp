@@ -99,6 +99,15 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SplitBody: return QStringLiteral("split-body");
     case FeatureType::SplitFace: return QStringLiteral("split-face");
     case FeatureType::AlignBody: return QStringLiteral("align");
+    case FeatureType::Slot: return QStringLiteral("cut-slot");
+    case FeatureType::Grill: return QStringLiteral("grill");
+    case FeatureType::RuleFillet: return QStringLiteral("rule-fillet");
+    case FeatureType::Sculpt: return QStringLiteral("sculpt");
+    case FeatureType::CopyObject: return QStringLiteral("copy-object");
+    case FeatureType::BendPart: return QStringLiteral("bend-part");
+    case FeatureType::Unwrap: return QStringLiteral("unwrap");
+    case FeatureType::Mark: return QStringLiteral("mark");
+    case FeatureType::Finish: return QStringLiteral("finish");
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");
     case FeatureType::Freeform: return QStringLiteral("form");

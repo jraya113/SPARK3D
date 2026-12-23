@@ -29,6 +29,7 @@
 #include <IVtkTools_ShapeDataSource.hxx>
 #include <IVtkTools_ShapeObject.hxx>
 #include <IVtkTools_ShapePicker.hxx>
+#include <IVtkVTK_ShapeData.hxx>
 #include <IVtk_Types.hxx>
 #include <IntCurvesFace_ShapeIntersector.hxx>
 #include <NCollection_IndexedMap.hxx>
@@ -57,6 +58,7 @@
 #include <vtkAppendPolyData.h>
 #include <vtkBoundingBox.h>
 #include <vtkCamera.h>
+#include <vtkCell.h>
 #include <vtkCellArray.h>
 #include <vtkCellData.h>
 #include <vtkCleanPolyData.h>
@@ -68,6 +70,7 @@
 #include <vtkDoubleArray.h>
 #include <vtkFeatureEdges.h>
 #include <vtkFloatArray.h>
+#include <vtkIdTypeArray.h>
 #include <vtkLookupTable.h>
 #include <vtkMapper.h>
 #include <vtkMath.h>
@@ -983,14 +986,76 @@ struct ModelScene::Impl {
         return parts;
     }
 
+    /// Gives faces the colors that the look of the body has for them.
+    void PaintFaces(const std::string& id, BodyRenderEntry& entry) {
+        if (entry.hasOverlay) {
+            return;
+        }
+        const auto own = looks.find(id);
+        auto* mapper = entry.shadedMapper.Get();
+        if (own == looks.end() || own->second.faces.empty()) {
+            mapper->ScalarVisibilityOff();
+            return;
+        }
+        mapper->Update();
+        vtkPolyData* mesh = mapper->GetInput();
+        const auto* parts = vtkArrayDownCast<vtkIdTypeArray>(mesh->GetCellData()->GetArray(IVtkVTK_ShapeData::ARRNAME_SUBSHAPE_IDS()));
+        if (!parts) {
+            return;
+        }
+        const auto bytes = [](const double* color) {
+            std::array<unsigned char, 3> made{};
+            for (std::size_t i = 0; i < 3; ++i) {
+                made[i] = static_cast<unsigned char>(std::lround(255.0 * std::clamp(color[i], 0.0, 1.0)));
+            }
+            return made;
+        };
+        std::map<vtkIdType, std::array<unsigned char, 3>> colorOf;
+        for (const auto& [face, color] : own->second.faces) {
+            if (face >= 0 && face < entry.faceMap.Extent()) {
+                colorOf[entry.ivtkShape->GetSubShapeId(entry.faceMap.FindKey(face + 1))] = bytes(color.data());
+            }
+        }
+        const auto rest = bytes(entry.shadedActor->GetProperty()->GetColor());
+        vtkNew<vtkUnsignedCharArray> colors;
+        colors->SetName("FaceColors");
+        colors->SetNumberOfComponents(3);
+        colors->SetNumberOfTuples(mesh->GetNumberOfPoints());
+        for (vtkIdType i = 0; i < mesh->GetNumberOfPoints(); ++i) {
+            colors->SetTypedTuple(i, rest.data());
+        }
+        // Every face has points of its own, so the color ends at its border.
+        for (vtkIdType cell = 0; cell < mesh->GetNumberOfCells(); ++cell) {
+            const auto found = colorOf.find(parts->GetValue(cell));
+            if (found == colorOf.end()) {
+                continue;
+            }
+            auto* points = mesh->GetCell(cell)->GetPointIds();
+            for (vtkIdType i = 0; i < points->GetNumberOfIds(); ++i) {
+                colors->SetTypedTuple(points->GetId(i), found->second.data());
+            }
+        }
+        mesh->GetPointData()->AddArray(colors);
+        mapper->SetScalarModeToUsePointFieldData();
+        mapper->SelectColorArray("FaceColors");
+        mapper->SetColorModeToDirectScalars();
+        mapper->ScalarVisibilityOn();
+    }
+
     void ApplyCurrentAppearance(const std::string& id, BodyRenderEntry& entry) {
+        ApplyLook(id, entry);
+        PaintFaces(id, entry);
+    }
+
+    void ApplyLook(const std::string& id, BodyRenderEntry& entry) {
         vtkProperty* prop = entry.shadedActor->GetProperty();
         const auto own = looks.find(id);
         const bool colored = own != looks.end() && own->second.color;
         const auto* preset = appearance;
         if (own != looks.end()) {
             const auto& wanted = own->second.preset;
-            preset = colored || wanted.empty() || wanted == "default" ? nullptr : FindMaterialPreset(wanted);
+            const bool onlyFaces = !colored && wanted.empty() && !own->second.faces.empty();
+            preset = onlyFaces ? appearance : colored || wanted.empty() || wanted == "default" ? nullptr : FindMaterialPreset(wanted);
         }
         const FaceLook look = PartsOf(displayMode).faces;
         ShadeFaces(entry.shadedActor, look);
@@ -3168,6 +3233,8 @@ vtkScalarsToColors* ModelScene::ShowOverlay(
     lut->SetRange(range[0], range[1] > range[0] ? range[1] : range[0] + 1.0);
     lut->Build();
 
+    entry.shadedMapper->SetScalarModeToDefault();
+    entry.shadedMapper->SetColorModeToDefault();
     entry.shadedMapper->SetLookupTable(lut);
     entry.shadedMapper->SetScalarRange(range);
     entry.shadedMapper->ScalarVisibilityOn();
@@ -3179,6 +3246,7 @@ void ModelScene::ClearOverlay() {
     for (auto& [id, entry] : impl_->bodies) {
         entry.shadedMapper->ScalarVisibilityOff();
         entry.hasOverlay = false;
+        impl_->PaintFaces(id, entry);
     }
 }
 

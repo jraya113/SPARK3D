@@ -12,6 +12,7 @@ set(SPARK3D_OCCT_LIBS
     TKBool
     TKFillet
     TKOffset
+    TKMesh
     TKShHealing
 )
 
@@ -36,6 +37,9 @@ add_library(spark3d_kernel STATIC
     src/mold_split.cpp
     src/outline_solids.cpp
     src/small_holes.cpp
+    src/bend_part.cpp
+    src/sculpt.cpp
+    src/unwrap.cpp
     src/mesh_shape.cpp
     src/mesh_simplify.cpp
     src/mass_properties.cpp

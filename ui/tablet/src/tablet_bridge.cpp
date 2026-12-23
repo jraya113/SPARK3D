@@ -226,6 +226,15 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::ReplaceFace: return "replace-face";
     case FeatureType::SplitFace: return "split-face";
     case FeatureType::AlignBody: return "align";
+    case FeatureType::Slot: return "cut-slot";
+    case FeatureType::Grill: return "grill";
+    case FeatureType::RuleFillet: return "rule-fillet";
+    case FeatureType::Sculpt: return "sculpt";
+    case FeatureType::CopyObject: return "copy-object";
+    case FeatureType::BendPart: return "bend-part";
+    case FeatureType::Unwrap: return "unwrap";
+    case FeatureType::Mark: return "mark";
+    case FeatureType::Finish: return "finish";
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";
     case FeatureType::TrimSurface: return "trim-surface";
