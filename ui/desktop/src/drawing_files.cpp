@@ -301,6 +301,7 @@ drawing::DocumentInfo DesktopWorkspace::DrawingFileInfo() const {
         if (std::exchange(isFirst, false)) { // As in Autodesk Inventor, the title block speaks of the first model.
             info.material = drawn.info.material;
             info.tolerances = drawn.info.tolerances;
+            info.properties = drawn.info.properties;
         }
         info.sources[id] = {drawn.info.parts, drawn.info.density, drawn.info.versions};
         info.harnesses.insert(info.harnesses.end(), drawn.info.harnesses.begin(), drawn.info.harnesses.end());

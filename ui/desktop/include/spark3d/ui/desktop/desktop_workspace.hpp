@@ -131,6 +131,10 @@ public:
     void AttachViewport(viewport::ViewportWidget* viewport);
     /// Gives the mouse and the background of the shared viewport back to its next owner.
     void ReleaseViewport();
+    /// Shows a form of the document in a window that stays open.
+    void OpenForm(const std::string& name);
+    /// Those that the user wants to see with the document.
+    void OpenFormsOfDocument();
     void RefreshFromDocument();
     /// Runs a command by its registry id, such as "model.hole".
     void ExecuteRegistryCommand(const QString& commandId);
@@ -605,6 +609,7 @@ private:
     void OnToggleSurroundings();
     void OnMakePart();
     void OnSimplify();
+    void OnMakeComponents();
     void BuildReturnButton();
     /// False after a message when the assembly has no folder yet.
     bool HasPlaceForParts();
@@ -968,6 +973,7 @@ private:
     void ActivateConfiguration(const QString& name);
     /// The rules that keep parameters and features in line with each other.
     void OnShowRules();
+    void OnShowForms();
     void OnShowAnimation();
 #ifdef SPARK3D_HAS_SCRIPTING
     /// Writes and runs scripts that build and change the part.

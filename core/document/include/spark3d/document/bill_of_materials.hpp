@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/project_properties.hpp"
 
 #include <functional>
 #include <string>
@@ -25,6 +26,7 @@ struct BomLine {
     std::string description{};   // The same
     std::string revision{};      // The same
     std::string configuration{}; // Of the part in the file, when it has several
+    PropertyTexts properties{};  // Of the file of the part
 };
 
 /// Two lines that belong together.

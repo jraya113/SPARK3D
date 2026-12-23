@@ -298,6 +298,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.edit_in_place", &DesktopWorkspace::OnEditInPlace},
         {"asm.surroundings", &DesktopWorkspace::OnToggleSurroundings},
         {"asm.make_part", &DesktopWorkspace::OnMakePart},
+        {"model.make_components", &DesktopWorkspace::OnMakeComponents},
         {"asm.assemble", &DesktopWorkspace::OnAssemble},
         {"asm.show_relationships", &DesktopWorkspace::OnShowRelations},
         {"asm.simplify", &DesktopWorkspace::OnSimplify},

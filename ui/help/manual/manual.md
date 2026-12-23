@@ -1761,6 +1761,25 @@ Keeps several versions of a part in one document, such as its sizes. Each row of
 
 In the file, a heading such as `width [in]` gives the unit. The headings **Material** and **Appearance** stand for these columns. An empty cell takes the value that the model has now.
 
+#### Make Components {#makeComponentsButton model.make_components icon=make-components}
+
+Turns the bodies of this part into parts with files of their own. They keep following this part.
+
+1. Save the part, then click **Make Components**.
+2. Tick the bodies. Double-click one to give its part another name. Sketches and parameters that you tick go into every part.
+3. With **Make an assembly**, all parts are placed in a new assembly as they are here.
+
+Go on with each part on its own, for example with holes and fillets. When you change this part and save it, the new parts and the assembly follow.
+
+#### Forms {#formsButton icon=forms}
+
+Makes windows with the values that matter, for people who only use the part.
+
+1. Click **Forms**, then **New Form**. It starts with the parameters that are marked as **Key** in the Parameters window.
+2. **Add Field** adds a parameter, a property, a switch for a feature, a text or a button. A parameter can be a field, a slider or a check box.
+3. A button sets several parameters at once, such as `width = 40; height = width / 2`.
+4. Click **Save and Open**. The form stays open beside the model, and the model follows it.
+
 #### Rules {#rulesButton icon=rules}
 
 Keeps the parameters and features of a part in line with each other, with short rules that you write.
