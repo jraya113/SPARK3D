@@ -12,6 +12,17 @@ set(VCPKG_MAKE_BUILD_TRIPLET "--host=aarch64-linux-android")
 
 set(VCPKG_CMAKE_CONFIGURE_OPTIONS -DANDROID_ABI=arm64-v8a)
 
+# Error messages hold the paths of source files. Without this, the app would carry the home folder of
+# whoever builds it.
+set(_spark3d_places "")
+foreach(_place IN ITEMS VCPKG_ROOT_DIR CURRENT_BUILDTREES_DIR CURRENT_PACKAGES_DIR CURRENT_INSTALLED_DIR)
+    if(${_place})
+        string(APPEND _spark3d_places " -ffile-prefix-map=${${_place}}=/vcpkg")
+    endif()
+endforeach()
+set(VCPKG_C_FLAGS "${_spark3d_places}")
+set(VCPKG_CXX_FLAGS "${_spark3d_places}")
+
 if(PORT STREQUAL "opencascade")
     list(APPEND VCPKG_CMAKE_CONFIGURE_OPTIONS -DUSE_GLES2=ON)
 endif()

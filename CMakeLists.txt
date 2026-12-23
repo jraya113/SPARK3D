@@ -45,6 +45,15 @@ set(SPARK3D_MOBILE OFF)
 if(ANDROID OR IOS)
     set(SPARK3D_MOBILE ON)
 endif()
+if(ANDROID)
+    # Qt for Android is built without zstd, so it cannot read resources packed with it.
+    list(APPEND CMAKE_AUTORCC_OPTIONS --no-zstd)
+    # Keeps the folders of the computer that builds the app out of the app.
+    add_compile_options(
+        "-ffile-prefix-map=${CMAKE_SOURCE_DIR}=/spark3d"
+        "-ffile-prefix-map=${CMAKE_BINARY_DIR}=/spark3d/build"
+    )
+endif()
 
 if(SPARK3D_MOBILE AND SPARK3D_BUILD_TESTS)
     message(STATUS "SPARK3D: The unit tests run on the build machine, so they are off for ${CMAKE_SYSTEM_NAME}")
