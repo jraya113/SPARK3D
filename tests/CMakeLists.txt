@@ -8,6 +8,7 @@ add_executable(spark3d_core_tests
     linked_parts_tests.cpp
     derive_tests.cpp
     fastener_stack_tests.cpp
+    large_assembly_tests.cpp
     constraint_solver_tests.cpp
     document_file_tests.cpp
     presentation_file_tests.cpp
@@ -30,6 +31,8 @@ add_executable(spark3d_core_tests
     surface_history_tests.cpp
     body_features_tests.cpp
     plastic_features_tests.cpp
+    part_from_views_tests.cpp
+    composite_tests.cpp
     part_command_tests.cpp
     smooth_fillet_tests.cpp
     rounds_and_bridges_tests.cpp
@@ -416,6 +419,7 @@ if(TARGET spark3d::io)
 
     add_executable(spark3d_file_formats_tests
         file_formats_tests.cpp
+        scan_and_pdf_tests.cpp
     )
     target_link_libraries(spark3d_file_formats_tests
         PRIVATE

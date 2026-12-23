@@ -10,6 +10,8 @@
 
 namespace spark3d::document {
 
+struct MoldedState; // See molded_features.hpp
+
 /// One body of the model as it is now. Only for the sources of this module.
 struct BodyRecord {
     std::string id;
@@ -20,6 +22,8 @@ struct BodyRecord {
     std::set<std::string> usedIds; // Every ID ever given out, so a lost one is never reused
     std::shared_ptr<const kernel::ShapeImpl> valid; // The last shape that is known to be valid
     sheetmetal::OpenBendsPtr openBends; // The bends of a sheet that lie flat, see SheetMetalUnfold
+
+    std::shared_ptr<const MoldedState> molded; // What a MoldedPart made it from
 
     /// The size of a shape. Panels and drags ask for it again and again.
     struct Measured {

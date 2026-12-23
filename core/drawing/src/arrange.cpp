@@ -247,7 +247,7 @@ int AddBalloons(Drawing& drawing, Sheet& sheet, const View& view, const ViewGeom
         if (std::any_of(part.bodies.begin(), part.bodies.end(), [&](const std::string& body) { return numbered.contains(body); })) {
             continue;
         }
-        const auto tip = VisiblePlace(geometry, part.bodies);
+        const auto tip = part.bodies.empty() ? std::nullopt : VisiblePlace(geometry, part.bodies);
         if (!tip) {
             continue; // Another view may show it.
         }
@@ -340,7 +340,7 @@ void NumberByBalloons(Drawing& drawing, const Sheet& sheet, const View& view, co
         }
     }
     for (std::size_t i = 0; i < parts.size(); ++i) { // The others keep their order.
-        if (!done.contains(i)) {
+        if (!done.contains(i) && !parts[i].bodies.empty()) { // One without bodies is not loaded.
             order.push_back(parts[i].bodies.front());
         }
     }

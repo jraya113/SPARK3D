@@ -162,6 +162,25 @@ TEST(SpringTest, CompressionSpringHasItsLengthAndRate) {
     }
 }
 
+TEST(SpringTest, APressedSpringPushesBack) {
+    SpringSpec s;
+    const auto free = DescribeSpring(s).value;
+    const auto pressed = PressInto(s, 40.0);
+    ASSERT_TRUE(pressed) << pressed.error;
+    EXPECT_NEAR(pressed.value.force, 10.0 * free.rate, 1.0e-6);
+    EXPECT_NEAR(kernel::KernelAdapter::ComputeBoundingBox(MakeSpring(pressed.value.spec).value).value.max.z, 40.0, 0.05);
+    EXPECT_TRUE(PressInto(s, 60.0).value.isLoose);
+    EXPECT_DOUBLE_EQ(PressInto(s, 60.0).value.spec.length, 50.0);
+    EXPECT_FALSE(PressInto(s, 15.0));
+    s.kind = SpringKind::Disc;
+    const auto disc = DescribeSpring(s).value;
+    const auto nearlyFlat = PressInto(s, s.thickness + 1.0e-5);
+    ASSERT_TRUE(nearlyFlat) << nearlyFlat.error;
+    EXPECT_NEAR(nearlyFlat.value.force, disc.fullLoad, 0.001 * disc.fullLoad);
+    s.kind = SpringKind::Extension;
+    EXPECT_FALSE(PressInto(s, 40.0));
+}
+
 TEST(SpringTest, OtherKindsAreSolid) {
     SpringSpec s;
     s.kind = SpringKind::Extension;
@@ -305,6 +324,43 @@ TEST_F(GeneratedPartTest, GearPairMakesTwoBodiesAndStaysEditable) {
     EXPECT_EQ(session.ListBodies().size(), 1U);
     ASSERT_TRUE(session.Undo().ok);
     EXPECT_EQ(session.ListBodies().size(), 2U);
+}
+
+TEST_F(GeneratedPartTest, ASpringFollowsTheGapBetweenTwoParts) {
+    const auto lower = Box(40, 40, 10);
+    const auto upper = Box(40, 40, 10, {0, 0, 50});
+    std::string under;
+    for (const auto& face : session.ListFaces(upper)) {
+        if (face.info.normal.z < -0.99) {
+            under = face.id;
+        }
+    }
+    FeatureNode f;
+    f.type = FeatureType::Spring;
+    f.name = "Spring";
+    f.targetBodyId = lower;
+    f.targetFaceId = TopFace(lower);
+    f.toolBodyId = upper;
+    f.toolFaceId = under;
+    const auto id = Add(f);
+    const auto height = [&]() {
+        const auto body = session.GetFeature(id)->outputBodyId;
+        const auto box = kernel::KernelAdapter::ComputeBoundingBox(session.GetBodyShape(body).value).value;
+        return box.max.z - box.min.z;
+    };
+    EXPECT_NEAR(height(), 40.0, 0.05);
+    std::string upperId;
+    for (const auto& each : session.ListFeatures()) {
+        upperId = each.outputBodyId == upper ? each.id : upperId;
+    }
+    auto moved = *session.GetFeature(upperId);
+    moved.origin.z = 45.0;
+    const auto result = session.UpdateFeature(moved);
+    ASSERT_TRUE(result.ok) << result.error;
+    EXPECT_NEAR(height(), 35.0, 0.05);
+    moved.origin.z = 20.0; // Less than the coils need
+    EXPECT_FALSE(session.UpdateFeature(moved).ok);
+    EXPECT_NEAR(height(), 35.0, 0.05);
 }
 
 TEST_F(GeneratedPartTest, BearingSitsOnAShaft) {
