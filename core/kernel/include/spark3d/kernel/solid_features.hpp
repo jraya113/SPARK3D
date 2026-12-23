@@ -65,6 +65,14 @@ struct SketchRib {
 [[nodiscard]] Result<Shape> SideOfCurves(
     const std::vector<ProfileCurve>& curves, const Plane3& plane, const Shape& body);
 
+/// A flat sheet that reaches past `body` on every side.
+[[nodiscard]] Result<Shape> SheetOfPlane(const Plane3& plane, const Shape& body);
+
+/// Sheets at a right angle to a sketch, through its curves and past `body` on both sides. A single
+/// open line is lengthened until it leaves the body.
+[[nodiscard]] Result<Shape> SheetOfCurves(
+    const std::vector<ProfileCurve>& curves, const Plane3& plane, const Shape& body);
+
 struct PathPoint {
     Vec3 at{};
     Vec3 direction{};

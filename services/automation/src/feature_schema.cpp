@@ -124,8 +124,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::RocketMotorMount, "The tube for the motor inside a body tube, with centering rings", "toolBody"},
     TypeText{FeatureType::RocketLug, "The small tube on a body tube that slides along the launch rod", "toolBody"},
     TypeText{FeatureType::RocketLoad, "The weight of a parachute or of something else inside a part of the rocket. It is not drawn", "toolBody"},
+    TypeText{FeatureType::SplitFace, "Divides faces of a body at a plane, a work plane, a flat face or the lines of a sketch", "body faces reference toolBody toolFace"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::RocketLoad) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SplitFace) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 

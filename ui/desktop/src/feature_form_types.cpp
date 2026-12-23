@@ -37,6 +37,7 @@ bool FeatureForm::AddInputs() {
     case Type::Thread: Thread(); return true;
     case Type::CombineBodies: Combine(); return true;
     case Type::SplitBody: Split(); return true;
+    case Type::SplitFace: SplitFaces(); return true;
     case Type::WorkPlane: WorkPlane(); return true;
     case Type::WorkAxis: WorkAxis(); return true;
     case Type::WorkPoint: WorkPoint(); return true;
@@ -670,6 +671,16 @@ void FeatureForm::Split() {
     auto* offset = Length(param::kOffset, "offset", Tr("Offset:"), 0.0);
     AsIcons(Choice(param::kKeep, "keep", Tr("Keep:"), {Tr("Both sides"), Tr("The front side"), Tr("The back side")}, 0),
             {"keep-both", "keep-front", "keep-back"});
+    OnChange([=, this]() {
+        const auto reference = workspace_.session_.GetFeature(plane->currentData().toString().toStdString());
+        panel_.SetShown(offset, !reference || reference->type != FeatureType::Sketch);
+    });
+}
+
+void FeatureForm::SplitFaces() {
+    TargetFaces(Tr("Faces:"), Tr("Select the faces to split"));
+    auto* plane = PlaneInputs(Tr("Split at:"), 2, true);
+    auto* offset = Length(param::kOffset, "offset", Tr("Offset:"), 0.0);
     OnChange([=, this]() {
         const auto reference = workspace_.session_.GetFeature(plane->currentData().toString().toStdString());
         panel_.SetShown(offset, !reference || reference->type != FeatureType::Sketch);

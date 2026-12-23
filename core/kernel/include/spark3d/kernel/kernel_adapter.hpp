@@ -212,6 +212,14 @@ public:
         double offsetDistance,
         TopologyHistory* history = nullptr);
 
+    /// Divides faces of a body where `tool`, a sheet or a wire, crosses or lies on them. The
+    /// space that the body fills stays the same.
+    [[nodiscard]] static Result<Shape> SplitFaces(
+        const Shape& body,
+        const std::vector<int>& faceIndices,
+        const Shape& tool,
+        TopologyHistory* history = nullptr);
+
     /// Removes unwanted fillets/holes/features and heals surrounding topology
     /// using OCCT BRepAlgoAPI_Defeaturing.
     [[nodiscard]] static Result<Shape> DeleteFaceAndHeal(
