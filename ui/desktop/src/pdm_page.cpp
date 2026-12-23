@@ -28,6 +28,7 @@
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QTabWidget>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QTableWidget>
 #include <QTimer>
@@ -949,6 +950,58 @@ void PdmPage::Do(PdmCommand command) {
     case PdmCommand::ShareView: ShareView(); break;
     case PdmCommand::SharedViews: ShowViews(0); break;
     }
+}
+
+void PdmPage::OpenFromVault(Id file, const QString& path) {
+    Fetch(tr("Getting %1").arg(path), [file](Workspace& files) { return files.Get({file}); }, {},
+          [this, path]() { host_.open(root_ + QLatin1Char('/') + path); });
+}
+
+void PdmPage::DescribeShapes(const std::vector<std::string>& endings, std::function<std::string(const std::filesystem::path&)> describe,
+                             std::function<bool(const std::string&)> isKnown, std::function<void(const std::vector<ShapeInfo>&)> done,
+                             std::function<void(const QString&)> failed) {
+    session_.Run<std::vector<ShapeInfo>>(
+        tr("Looking at the shapes in the vault"),
+        [this, endings, describe = std::move(describe), isKnown = std::move(isKnown), mayStore = MayEdit()](PdmSession::Access& access) {
+            auto shapes = access.client->Shapes(endings);
+            std::map<std::string, std::string> fresh; // By contents, because copies of a file have the same
+            std::map<std::string, std::string> unsaved;
+            const auto save = [&]() {
+                if (mayStore && !unsaved.empty()) {
+                    access.client->StoreShapes(unsaved);
+                }
+                unsaved.clear();
+            };
+            const QTemporaryDir folder;
+            if (!folder.isValid()) {
+                throw VaultError("There is no place for temporary files. " + folder.errorString().toStdString());
+            }
+            for (std::size_t i = 0; i < shapes.size(); ++i) {
+                auto& shape = shapes[i];
+                emit ShapeProgress(static_cast<int>(i), static_cast<int>(shapes.size()));
+                if (isKnown(shape.shape)) {
+                    continue;
+                }
+                auto known = fresh.find(shape.content);
+                if (known == fresh.end()) {
+                    const auto name = std::filesystem::path(std::u8string(shape.path.begin(), shape.path.end())).extension();
+                    auto copy = ToPath(folder.path()) / shape.content;
+                    copy += name;
+                    access.client->Download(shape.content, copy);
+                    known = fresh.emplace(shape.content, describe(copy)).first;
+                    unsaved.insert(*known);
+                    std::error_code left;
+                    std::filesystem::remove(copy, left);
+                    if (unsaved.size() >= 20) {
+                        save(); // Stopping the search does not lose these.
+                    }
+                }
+                shape.shape = known->second;
+            }
+            save();
+            return shapes;
+        },
+        std::move(done), [failed = std::move(failed)](const Problem& problem) { failed(QString::fromUtf8(problem.what())); });
 }
 
 void PdmPage::ShareView() {

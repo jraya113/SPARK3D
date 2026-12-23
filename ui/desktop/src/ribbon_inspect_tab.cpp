@@ -18,10 +18,13 @@
 namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildInspectTab() {
-    ribbon_->addTab(
-        MakeRibbonTab(
-            ribbon_,
-            {{tr("Measure"),
+    std::vector<QWidget*> compare;
+#ifdef SPARK3D_HAS_FIND_SIMILAR
+    compare.push_back(MakeLargeButton(this, {QStringLiteral("findSimilarButton"), tr("Find\nSimilar"), QStringLiteral("find-similar"),
+                                             [this]() { OnFindSimilar(); }, tr("Looks in a vault or a folder for parts of the same form")}));
+#endif
+    std::vector<RibbonGroup> groups{
+            {tr("Measure"),
               {MakeLargeButton(this, CommandItem("measureButton", tr("Measure"), "tools.measure",
                                                  tr("Sizes of a body, face or edge, or the distance and angle between two"))),
                MakeLargeButton(this, {QStringLiteral("massPropertiesButton"), tr("Mass\nProperties"), QStringLiteral("mass-properties"),
@@ -42,8 +45,11 @@ void DesktopWorkspace::BuildInspectTab() {
                MakeLargeButton(this, {QStringLiteral("combButton"), tr("Curvature\nComb"), QStringLiteral("curvature-comb"),
                                       [this]() { OnShowCombs(); }, tr("Shows along edges and sketches how strongly they bend")}),
                MakeLargeButton(this, {QStringLiteral("reflectionButton"), tr("Reflection"), QStringLiteral("reflection-check"),
-                                      [this]() { OnShowReflection(); }, tr("Lets a body mirror lamps or a landscape, which shows faults in its shape")})}}}),
-        tr("Inspect"));
+                                      [this]() { OnShowReflection(); }, tr("Lets a body mirror lamps or a landscape, which shows faults in its shape")})}}};
+    if (!compare.empty()) {
+        groups.push_back({tr("Compare"), compare});
+    }
+    ribbon_->addTab(MakeRibbonTab(ribbon_, groups), tr("Inspect"));
 }
 
 void DesktopWorkspace::OnMeasure() {

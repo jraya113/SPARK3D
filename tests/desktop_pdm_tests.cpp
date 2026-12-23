@@ -1,6 +1,8 @@
 // The PDM tab together with a real server on this computer.
 #include "desktop_test_fixture.hpp"
 #include "pdm_page.hpp"
+#include "spark3d/document/document_file.hpp"
+#include "spark3d/document/document_session.hpp"
 #include "spark3d/services/pdm/vault.hpp"
 #include "spark3d/services/pdm/vault_server.hpp"
 
@@ -484,6 +486,66 @@ TEST_F(DesktopPdmTest, SharesTheViewWithoutItsHiddenBodies) {
     Settle();
     ASSERT_TRUE(QTest::qWaitFor([this]() { return awaited.empty(); }, 20000));
     EXPECT_EQ(Error(), "");
+}
+
+TEST_F(DesktopPdmTest, FindsSimilarPartsInAFolderAndInTheVault) {
+    using namespace spark3d::document;
+    const auto save = [&](const QString& name, double x, double y, double z) {
+        DocumentSession other;
+        FeatureNode box;
+        box.type = FeatureType::Box;
+        box.parameters = {{"dx", x}, {"dy", y}, {"dz", z}};
+        ASSERT_TRUE(other.AddFeature(box).ok);
+        QDir().mkpath(folder.filePath(QStringLiteral("parts/old")));
+        const auto saved = SaveDocument(other.ExportState(), PathIn("parts") / name.toStdU16String());
+        ASSERT_TRUE(saved.ok) << saved.error;
+    };
+    save(QStringLiteral("twice.spark3d"), 20, 40, 60);
+    save(QStringLiteral("old/turned.spark3d"), 30, 10, 20);
+    save(QStringLiteral("rod.spark3d"), 5, 5, 200);
+    AddBox(10, 20, 30);
+
+    const auto table = [](QDialog& dialog) { return dialog.findChild<QTableWidget*>(QStringLiteral("similarFiles")); };
+    const auto search = [](QDialog& dialog) {
+        auto* button = dialog.findChild<QPushButton*>(QStringLiteral("similarSearch"));
+        button->click();
+        ASSERT_TRUE(QTest::qWaitFor([&]() { return button->text() == QStringLiteral("Search"); }, 60000));
+    };
+    Next<QDialog>([&](QDialog& dialog) {
+        ASSERT_EQ(dialog.objectName(), QStringLiteral("findSimilarDialog"));
+        Type(dialog, "similarFolder", folder.filePath(QStringLiteral("parts")));
+        search(dialog);
+        ASSERT_EQ(table(dialog)->rowCount(), 2) << dialog.findChild<QLabel*>(QStringLiteral("similarState"))->text().toStdString();
+        QStringList found;
+        for (int i = 0; i < 2; ++i) {
+            EXPECT_EQ(table(dialog)->item(i, 0)->text(), QStringLiteral("100 %"));
+            found << table(dialog)->item(i, 1)->text() + QLatin1Char(' ') + table(dialog)->item(i, 2)->text();
+        }
+        found.sort();
+        EXPECT_EQ(found, QStringList({QStringLiteral("turned.spark3d Same"), QStringLiteral("twice.spark3d 2 times")}));
+        dialog.reject();
+    });
+    Click("findSimilarButton");
+
+    // The same in the vault, which remembers the shapes.
+    Connect();
+    AddPart(QStringLiteral("first.spark3d"), false);
+    ASSERT_EQ(vault->Shapes({".spark3d"}).size(), 1U);
+    EXPECT_TRUE(vault->Shapes({".spark3d"})[0].shape.empty());
+    Run("file.new");
+    AddBox(30, 10, 20);
+    Next<QDialog>([&](QDialog& dialog) {
+        EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("similarWhere"))->currentText(), QStringLiteral("The vault Workshop"));
+        search(dialog);
+        ASSERT_EQ(table(dialog)->rowCount(), 1) << dialog.findChild<QLabel*>(QStringLiteral("similarState"))->text().toStdString();
+        EXPECT_EQ(table(dialog)->item(0, 1)->text(), QStringLiteral("first.spark3d"));
+        table(dialog)->selectRow(0);
+        dialog.findChild<QPushButton*>(QStringLiteral("similarOpen"))->click();
+    });
+    Click("findSimilarButton");
+    Settle();
+    EXPECT_FALSE(vault->Shapes({".spark3d"})[0].shape.empty());
+    EXPECT_NE(title.find("first"), std::string::npos) << title << Error();
 }
 
 TEST_F(DesktopPdmTest, SetsUpAServerOnThisComputer) {

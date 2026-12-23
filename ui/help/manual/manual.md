@@ -2046,6 +2046,10 @@ Colors a body by how a mold releases it, and shows undercuts and walls that need
 
 It is in the **Inspect** tab, on the desktop only. The body is checked in small triangles, so the edge of a color can be a little off.
 
+#### Find Similar {#findSimilarButton icon=find-similar}
+
+Looks for parts of the same form as the open part or the selected bodies, in a folder on this computer or in the vault that you are connected to. Larger, smaller and mirrored ones count too, and the list says how the size differs. Assemblies are left out.
+
 #### Wall Thickness {#wallThicknessButton icon=wall-thickness}
 
 Colors a body by the thickness of its walls, and shows where they are too thin or too thick.

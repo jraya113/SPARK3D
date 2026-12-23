@@ -5,6 +5,9 @@ All notable changes to **SPARK3D** are documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Update a circuit board**: After a change in KiCad, Update Board lists which parts moved, came, went or got another value, and brings them in. Your own work on the board stays, and one undo takes the update back.
+- **Shared views in the web browser**: Share View on the PDM tab makes a link to the model as it is shown. Whoever has the link can turn it, hide parts, draw on it and write comments, without SPARK3D and without a password. The view stays on your own PDM server and can be withdrawn at any time. It has no features, sizes or materials.
+- **Find Similar**: finds parts of the same form as the open part or the selected bodies, in a folder or in the whole vault, also when they are larger, smaller or mirrored.
 - **Make Components**: The bodies of one part become parts with files of their own, and an assembly with all of them in place. They keep following the first part, also with its sketches and parameters, so a whole product can be laid out in one part first.
 - **Properties that fill drawings and lists**: A document has more properties, such as vendor, cost, designer and status, and your own ones. A property can be made of parameters, such as `=Plate <width> x 5`. Title blocks and the bill of materials can use each of them.
 - **Parameters window**: It also lists every size of the features and sketches, which can be changed and named there. Parameters can have a comment, a mark for the important ones and a list of values to choose from, and they can be properties as well. A search and a filter find them.

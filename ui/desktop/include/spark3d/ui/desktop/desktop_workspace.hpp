@@ -955,6 +955,8 @@ private:
     void ShowFaults(); // A panel that colors them on the bodies
     void OnCheckDraft();
     void OnCheckThickness();
+    /// Looks in a vault or a folder for parts of the same form.
+    void OnFindSimilar();
     void OnShowStripes();
     void OnShowCurvature();
     void OnCheckSmoothness();

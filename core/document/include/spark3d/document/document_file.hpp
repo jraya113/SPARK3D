@@ -56,4 +56,8 @@ inline constexpr std::string_view kDocumentFileExtension = ".spark3d";
 [[nodiscard]] kernel::Result<DocumentState> LoadDocument(
     const std::filesystem::path& path, ComponentLibrary* library = nullptr);
 
+/// All finished bodies of a part as one shape. Reads this file alone, so it fails for an assembly and for
+/// a part that needs another file to be built.
+[[nodiscard]] kernel::Result<kernel::Shape> ReadPartShape(const std::filesystem::path& path);
+
 } // namespace spark3d::document

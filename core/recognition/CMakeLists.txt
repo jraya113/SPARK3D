@@ -22,6 +22,7 @@ add_library(spark3d_recognition STATIC
     src/plain_geometry.cpp
     src/pockets.cpp
     src/profile_sketch.cpp
+    src/shape_signature.cpp
 )
 add_library(spark3d::recognition ALIAS spark3d_recognition)
 
