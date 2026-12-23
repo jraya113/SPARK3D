@@ -1,5 +1,6 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
+#include "spark3d/ui/desktop/cad_icons.hpp"
 #include "model_files.hpp"
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
@@ -89,6 +90,9 @@ void DesktopWorkspace::MarkSaved() {
 void DesktopWorkspace::UpdateDocumentTitle() {
     const QString title = documentName_ + (IsModified() ? QStringLiteral(" *") : QString());
     activeDocTab_->setText(title);
+    // A presentation usually has the name of its model.
+    activeDocTab_->setToolButtonStyle(presentation_ ? Qt::ToolButtonTextBesideIcon : Qt::ToolButtonTextOnly);
+    activeDocTab_->setIcon(presentation_ ? MakeCadIcon(QStringLiteral("new-presentation"), 16) : QIcon());
     titleLabel_->setText(tr("%1  -  SPARK3D").arg(title));
     if (title != documentTitle_) {
         documentTitle_ = title;
@@ -295,7 +299,8 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     QString repairs;
     std::optional<electronics::Device> device;
     if (isPresentation) {
-        auto loaded = LoadPresented(path, presentation.emplace());
+        presentation = Presentation{};
+        auto loaded = LoadPresented(path, *presentation);
         if (!loaded) {
             return false; // The user does not look for the model.
         }
@@ -305,7 +310,8 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         state = document::LoadDocument(ToPath(path), &components_);
         if (const auto& kept = state.value.properties; recovered && kept.contains(kPresentedModel) && kept.contains(kPresentedView)) {
-            presentation.emplace().model = QString::fromStdString(kept.at(kPresentedModel));
+            presentation = Presentation{};
+            presentation->model = QString::fromStdString(kept.at(kPresentedModel));
             presentation->shown = QString::fromStdString(kept.at(kPresentedView)).toInt();
         }
     } else if (isRocket) {

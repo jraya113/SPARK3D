@@ -120,6 +120,7 @@ std::shared_ptr<DesktopWorkspace::OpenDocument> DesktopWorkspace::AddDocumentTab
     auto document = std::make_shared<OpenDocument>();
     document->recoveryKey = NextRecoveryKey();
     document->tab = new QToolButton(documentTabs_);
+    document->tab->setIconSize(QSize(16, 16));
     document->close = new QToolButton(documentTabs_);
     document->tab->setCheckable(true);
     document->close->setObjectName(QStringLiteral("closeDocumentTab"));

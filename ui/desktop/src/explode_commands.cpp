@@ -69,13 +69,15 @@ void DesktopWorkspace::LeaveExplodedView() {
 }
 
 void DesktopWorkspace::OnExplodedView() {
+    if (presentation_ && session_.ListBodies().size() < 2) {
+        Refuse(tr("The model has only one part."));
+        return;
+    }
     if (!viewport_) {
         return;
     }
     if (presentation_) {
-        if (session_.ListBodies().size() < 2) {
-            Refuse(tr("The model has only one part."));
-        } else if (AskExploded()) {
+        if (AskExploded()) {
             StoreShownView(tr("Changed this view. Drag a part to move it along an axis."));
         }
         return;
