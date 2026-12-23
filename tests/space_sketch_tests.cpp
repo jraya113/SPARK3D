@@ -223,6 +223,48 @@ TEST_F(SpaceSketchTest, CurvesWhereThingsCross) {
     EXPECT_NEAR(LengthOf(Add(lines)), std::sqrt(900 + 100 + 400), 1e-3);
 }
 
+TEST_F(SpaceSketchTest, ABridgeJoinsEdgesAndSketches) {
+    const auto low = Box(40, 20, 10, {0, 0, 0});
+    const auto edges = session.ListEdges(low);
+    const auto along = std::find_if(edges.begin(), edges.end(), [](const auto& e) {
+        return std::abs(e.info.midpoint.x - 20) < 1e-6 && std::abs(e.info.midpoint.y) < 1e-6 && e.info.midpoint.z > 9;
+    });
+    ASSERT_NE(along, edges.end());
+    const bool forward = along->info.start.x < 1;
+    auto f = Of(SpaceSource::Bridge, {{param::kAtPercent, forward ? 100.0 : 0.0}, {param::kAtPercent2, 0}});
+    EXPECT_FALSE(session.AddFeature(f).ok) << "nothing to join";
+    f.targetBodyId = low;
+    f.targetEdgeIds = {along->id};
+    f.referenceFeatureIds = {"", Add(Of(Lines({{80, 0, 30}, {120, 0, 30}})))};
+    const auto bridge = Add(f);
+    const double straight = std::hypot(40.0, 20.0);
+    EXPECT_GT(LengthOf(bridge), straight + 0.5);
+    EXPECT_LT(LengthOf(bridge), straight + 10.0);
+    ASSERT_TRUE(session.SetParameter(bridge, param::kSmoothness, 0).ok);
+    ASSERT_TRUE(session.SetParameter(bridge, param::kSmoothness2, 0).ok);
+    EXPECT_NEAR(LengthOf(bridge), straight, 1e-6);
+
+    // It follows the body, and a tube follows it.
+    ASSERT_TRUE(session.SetParameter(bridge, param::kSmoothness, 2).ok);
+    ASSERT_TRUE(session.SetParameter(bridge, param::kSmoothness2, 2).ok);
+    const double before = LengthOf(bridge);
+    const auto box = session.ListFeatures().front().id;
+    ASSERT_TRUE(session.SetParameter(box, param::kDx, 60).ok);
+    EXPECT_LT(LengthOf(bridge), before - 5.0);
+    FeatureNode tube = From(FeatureType::SweepSketch, Sketch(Drawing().Circle({0, 10}, 2), StandardPlane::YZ, 60));
+    tube.referenceFeatureIds = {bridge};
+    Add(tube);
+    EXPECT_NEAR(Volume(session.ListBodies().back().id), kPi * 4 * LengthOf(bridge), 3.0);
+
+    const auto text = SerializeDocument(session.ExportState());
+    const auto state = ParseDocument(text.value);
+    ASSERT_TRUE(state) << state.error;
+    DocumentSession other;
+    ASSERT_TRUE(other.LoadState(state.value).ok);
+    EXPECT_EQ(other.GetFeature(bridge)->referenceFeatureIds, f.referenceFeatureIds);
+    EXPECT_TRUE(other.Rebuild().ok);
+}
+
 TEST_F(SpaceSketchTest, AFileKeepsTheCurves) {
     auto s = Lines({{0, 0, 0}, {0, 0, 40}, {20, 5, 40}});
     s.points[1].bend = 4;
@@ -260,12 +302,21 @@ TEST_F(SpaceSketchTest, CopiesTurnAlongALineInSpace) {
     const auto box = Box(4, 4, 4);
     FeatureNode f = From(FeatureType::PatternPath, path, box);
     f.parameters = {{param::kCount, 5}};
-    ASSERT_TRUE(session.AddFeature(f).ok);
+    const auto added = session.AddFeature(f);
+    ASSERT_TRUE(added.ok);
     const auto bodies = session.ListBodies();
     ASSERT_EQ(bodies.size(), 1U);
     EXPECT_NEAR(Volume(box), 5 * 64, 1e-3);
     // The last copy stands at the end, turned so that its X runs up.
     EXPECT_NEAR(kernel::KernelAdapter::ComputeBoundingBox(session.GetBodyShape(box).value).value.max.z, 64, 1e-3);
+    // Parts of an assembly that follow the pattern stand the same way.
+    const auto frames = session.ListFeatures().back().frames;
+    ASSERT_EQ(frames.size(), 4U);
+    const auto& last = frames.back();
+    EXPECT_NEAR(last.origin.x, 60, 1e-6);
+    EXPECT_NEAR(last.origin.z, 60, 1e-6);
+    EXPECT_NEAR(last.xDir.z, 1, 1e-9);
+    EXPECT_NEAR(last.normal.x, -1, 1e-9);
 }
 
 TEST_F(SpaceSketchTest, TheEditorDrawsPointByPoint) {

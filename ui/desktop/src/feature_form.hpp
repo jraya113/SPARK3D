@@ -23,6 +23,8 @@
 
 namespace spark3d::ui::desktop {
 
+class SweepTable;
+
 /// The inputs of one feature in a command panel. The same form makes a new feature and edits an
 /// existing one, and shows the result in the 3D view while the user changes it.
 class FeatureForm final : public QObject {
@@ -141,7 +143,20 @@ private:
     void Coil();
     void Emboss();
     void Hole();
-    struct HolePlaceInputs;
+    struct HolePlaceInputs {
+        PickField* face = nullptr;
+        PickField* edges = nullptr;
+        ValueBox* u = nullptr;
+        ValueBox* v = nullptr;
+        std::array<ValueBox*, 2> distances{};
+        std::function<bool()> onFace; // False while something else says where the holes go
+    };
+    /// The fields for a place on a flat face. Set `onFace` before anything else is done with them.
+    [[nodiscard]] HolePlaceInputs AddHolePlace(const QString& request);
+    void ShowHolePlace(const HolePlaceInputs& in);
+    static void ReadHolePlace(const HolePlaceInputs& in, document::FeatureNode& f);
+    /// Where the hole starts, and which way it goes.
+    [[nodiscard]] std::optional<kernel::Axis3> HoleAt(const HolePlaceInputs& in) const;
     /// Lets clicks on the face and on edges place the hole, with arrows for its distances.
     void PlaceByClicks(const HolePlaceInputs& in);
     /// The edges of the model that a field holds.
@@ -159,6 +174,7 @@ private:
     void HelixInputs();
     void ProjectedInputs();
     void CrossingInputs();
+    void BridgeInputs();
     /// A whole body or some of its faces, stored as targetBodyId and targetFaceIds. Returns the inputs, with
     /// the choice between the two first.
     std::vector<QWidget*> BodyOrFaces(const QString& label);
@@ -210,9 +226,14 @@ private:
     void SheetLoft();
     void Patch();
     void Stitch();
+    void Heal();
+    void ControlPoints();
     void Thicken();
     void OffsetSurfaces();
     void ExtendSurfaceEdges();
+    void UndoTrim();
+    void TakeApart();
+    void TurnOver();
     void Ruled();
     void Trim();
     void ReplaceFaces();
@@ -366,6 +387,11 @@ private:
     bool updating_ = false;
     class SpaceDrawing;
     std::shared_ptr<SpaceDrawing> drawing_; // While the user draws a 3D sketch
+    class PointNetEditing;
+    std::shared_ptr<SweepTable> sweepTable_;     // Size and twist of a sweep
+    class LoftPoints;
+    std::shared_ptr<LoftPoints> loftPoints_;     // Points of a loft that belong together
+    std::shared_ptr<PointNetEditing> pointNet_; // While the user moves control points
 };
 
 } // namespace spark3d::ui::desktop

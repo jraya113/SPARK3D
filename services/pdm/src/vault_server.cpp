@@ -58,7 +58,18 @@ struct VaultServer::Sessions {
         qint64 last = 0;
     };
     QHash<QByteArray, Session> open; // By the hash of the token
-    QHash<QString, Tries> tries;     // By address
+    QHash<QString, Tries> tries;     // By address, and by user for a new password
+
+    bool MayTry(const QString& who) {
+        tries.removeIf([](const auto& entry) { return Now() - entry.value().last > kWaitSeconds; });
+        return tries.value(who).failed < kFreeTries;
+    }
+
+    void Failed(const QString& who) {
+        auto& mine = tries[who];
+        ++mine.failed;
+        mine.last = Now();
+    }
 
     static QByteArray HashOf(const QByteArray& token) { return QCryptographicHash::hash(token, QCryptographicHash::Sha256); }
 
@@ -284,22 +295,23 @@ private:
         Answer(200, json::object());
     }
 
-    json SignIn(const json& request) {
-        auto& tries = server_.sessions_->tries;
-        const QString address = socket_->peerAddress().toString();
-        tries.removeIf([](const auto& entry) { return Now() - entry.value().last > kWaitSeconds; });
-        if (tries.value(address).failed >= kFreeTries) {
+    void CheckTries(const QString& who) {
+        if (!server_.sessions_->MayTry(who)) {
             throw Refusal{429, QStringLiteral("There were too many wrong passwords. Wait a minute and try again.")};
         }
+    }
+
+    json SignIn(const json& request) {
+        auto& sessions = *server_.sessions_;
+        const QString address = socket_->peerAddress().toString();
+        CheckTries(address);
         const auto user = server_.vault_.SignIn(request.value("user", ""), request.value("password", ""));
         if (!user) {
-            auto& mine = tries[address];
-            ++mine.failed;
-            mine.last = Now();
+            sessions.Failed(address);
             throw Refusal{401, QStringLiteral("The user name or the password is wrong.")};
         }
-        tries.remove(address);
-        return {{"token", server_.sessions_->Start(user->name).toStdString()}, {"user", user->name}, {"role", user->role}};
+        sessions.tries.remove(address);
+        return {{"token", sessions.Start(user->name).toStdString()}, {"user", user->name}, {"role", user->role}};
     }
 
     json Run(const std::string& command, const json& request) {
@@ -374,9 +386,17 @@ private:
             {"set-password",
              [&] {
                  // Someone at a computer that was left signed in must not take over the user.
-                 const std::string name = text("name");
-                 if (name == user.name && !vault.SignIn(name, text("old"))) {
-                     throw VaultError("The old password is wrong.");
+                 // Capital letters make no difference in a name, so compare what the vault has.
+                 const auto wanted = vault.FindUser(text("name"));
+                 const std::string name = wanted ? wanted->name : text("name");
+                 if (name == user.name) {
+                     const QString who = QStringLiteral("user ") + QString::fromStdString(name); // Never an address
+                     CheckTries(who);
+                     if (!vault.SignIn(name, text("old"))) {
+                         server_.sessions_->Failed(who);
+                         throw VaultError("The old password is wrong.");
+                     }
+                     server_.sessions_->tries.remove(who);
                  }
                  vault.SetPassword(user, name, text("password"));
                  server_.sessions_->End(name, token_);

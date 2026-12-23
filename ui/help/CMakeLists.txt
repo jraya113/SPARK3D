@@ -17,6 +17,7 @@ add_library(spark3d_ui_help STATIC
     src/help_colors.hpp
     src/help_popup.cpp
     src/manual.cpp
+    src/plain_labels.cpp
     src/manual_window.cpp
     help_resources.qrc
 )

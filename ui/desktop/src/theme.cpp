@@ -197,6 +197,9 @@ QString WorkspaceStyle(const Theme& theme) {
         }
         QWidget#navigationBar QToolButton:hover { background: @hover; border-color: @accent; }
         QWidget#navigationBar QToolButton:checked { background: @pressed; border-color: @accent; }
+        QToolButton#relationMark { background: @surface; border: 1px solid @border; border-radius: 4px; }
+        QToolButton#relationMark:hover { background: @hover; border-color: @accent; }
+        QToolButton#relationMark[broken="true"] { border: 2px solid #d83a34; }
         QFrame#miniToolbar, QFrame#sectionToolbar, QFrame#assembleBox { background: @surface; border: 1px solid @border; border-radius: 4px; }
         QFrame#miniToolbar QToolButton, QFrame#sectionToolbar QToolButton, QFrame#assembleBox QToolButton {
             background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 4px;

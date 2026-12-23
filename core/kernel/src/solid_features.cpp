@@ -395,7 +395,7 @@ Result<Shape> MakePointSection(const Vec3& at) {
     return Out::Success(WrapShape(BRepBuilderAPI_MakeVertex(ToPoint(at)).Vertex()));
 }
 
-Result<Shape> LoftSections(const std::vector<Shape>& sections, bool ruled, const Shape& centerline) {
+Result<Shape> LoftSections(const std::vector<Shape>& sections, bool ruled, const Shape& centerline, bool matched) {
     return Guarded("The sections could not be joined", [&]() -> Out {
         if (sections.size() < 2) {
             return Out::Failure("A loft needs at least two sections");
@@ -423,6 +423,7 @@ Result<Shape> LoftSections(const std::vector<Shape>& sections, bool ruled, const
             return SweepWires(wires, TopoDS::Wire(UnwrapShape(centerline)), std::nullopt);
         }
         BRepOffsetAPI_ThruSections loft(true, ruled);
+        loft.CheckCompatibility(!matched);
         for (const auto& wire : wires) {
             if (wire.ShapeType() == TopAbs_VERTEX) {
                 loft.AddVertex(TopoDS::Vertex(wire));

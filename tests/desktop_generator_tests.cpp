@@ -109,6 +109,29 @@ TEST_F(DesktopGeneratorTest, BoltedJointJoinsTwoPlates) {
     EXPECT_NE(NameOf(session.ListFeatures().back().outputBodyId).find("M6"), std::string::npos);
 }
 
+TEST_F(DesktopGeneratorTest, ABoltIsMeasuredFromEdgesAndTakesThePlatesBelow) {
+    const auto lower = AddBox(60, 40, 10);
+    const auto upper = AddBox(60, 40, 12, {0, 0, 10});
+    const auto aside = AddBox(10, 10, 10, {100, 0, 0});
+    const double before = Volume(aside);
+    Select(Face(upper, up));
+    ClickAndUse("boltedJointButton", [&](QDialog& panel) {
+        Select(EdgeAt(upper, {30, 0, 12}), true);
+        EXPECT_NEAR(panel.findChild<QDoubleSpinBox*>("edgeDistance1")->value(), 20.0, 1.0e-6);
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>("offsetU")->isVisibleTo(&panel));
+        Select(EdgeAt(upper, {0, 20, 12}), true);
+        Accept(panel, {{"edgeDistance1", 12}, {"edgeDistance2", 15}});
+    });
+    const auto bolt = session.ListFeatures().back();
+    ASSERT_EQ(bolt.type, FeatureType::BoltedJoint) << Error();
+    EXPECT_EQ(bolt.toolBodyIds, std::vector<std::string>{lower});
+    const auto box = session.GetBodyBoundingBox(bolt.outputBodyId).value;
+    const auto corner = session.GetBodyBoundingBox(upper).value.min;
+    EXPECT_NEAR(0.5 * (box.min.x + box.max.x) - corner.x, 15.0, 1.0e-3);
+    EXPECT_NEAR(0.5 * (box.min.y + box.max.y) - corner.y, 12.0, 1.0e-3);
+    EXPECT_DOUBLE_EQ(Volume(aside), before);
+}
+
 TEST_F(DesktopGeneratorTest, InchBoltsShowTheirGrades) {
     AddBox(60, 40, 10);
     const auto upper = AddBox(60, 40, 12, {0, 0, 10});

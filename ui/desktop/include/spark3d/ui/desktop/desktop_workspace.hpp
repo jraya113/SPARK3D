@@ -5,6 +5,7 @@
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/browser_notes.hpp"
+#include "spark3d/document/representations.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/datums.hpp"
 #include "spark3d/document/presentation_file.hpp"
@@ -108,6 +109,7 @@ class SectionTool;
 class PlaceTool;
 class MoveTool;
 class AssembleTool;
+class RelationMarks;
 class Simulation;
 class FlightPlayer;
 class RocketPanel;
@@ -551,7 +553,20 @@ private:
     void FinishTools();
     /// One of the tools that use the clicks in the 3D view by themselves is running.
     [[nodiscard]] bool IsToolRunning() const;
+    /// The signs of relationships in the 3D view: those of the selected parts, or of all.
+    void OnShowRelations();
+    void OnShowBrokenRelations();
+    void OnHideRelations();
+    void OnShowFreedom();
+    /// Draws what the four commands above have asked for.
+    void ShowRelations();
+    void SelectParts(const std::vector<std::string>& bodies);
+    [[nodiscard]] QString RelationText(const document::FeatureNode& relation) const;
+    void ShowRelationMenu(const QString& featureId, const QPoint& global);
     void BuildAssembleTool();
+    /// Runs a constraint or a joint through its values, with the parts that hang on it.
+    void DriveConstraint(const QString& featureId);
+    void ShowPlaces(const std::vector<document::ComponentPlace>& places);
     void OnAssemble();
     /// A corner, middle or center that a click for a constraint or a joint can mean.
     struct SnapPoint {
@@ -597,6 +612,7 @@ private:
     void ShowSurroundings();
     void OnToggleSurroundings();
     void OnMakePart();
+    void OnSimplify();
     void OnMakeComponents();
     void BuildReturnButton();
     /// False after a message when the assembly has no folder yet.
@@ -830,6 +846,9 @@ private:
     [[nodiscard]] kernel::Result<std::vector<electronics::Wire>> CurrentWires() const;
     /// Adds the parts of a file to this document.
     void OnImport();
+    /// Whether an imported file gets a tab, or its parts are added to the document on show. Asks when both
+    /// make sense. Nothing when the user cancels.
+    [[nodiscard]] std::optional<bool> OpensInOwnTab(const QString& name);
     void OnMeshToSolid();
     void OnExportModel();
     /// Asks for a file and writes all bodies to it, or only `bodies` when there are any. `ending` allows only that format.
@@ -862,6 +881,22 @@ private:
     [[nodiscard]] std::vector<std::string> SelectedBodies() const;
     /// Hidden bodies stay in the model, in drawings and in files. A document does not save them.
     void SetHiddenBodies(std::set<std::string> bodyIds);
+    /// Hides what the active design view hides, when that is not what it was.
+    void TakeDesignView();
+    /// Returns false when the active view does not follow, because it is locked or the default one.
+    bool ChangeActiveView(const std::function<void(document::DesignView&)>& change);
+    void ActivateDesignView(int id);
+    void ActivatePosition(int id);
+    void OnNewDesignView();
+    void OnNewPosition();
+    /// `role` is the one that the row in the browser has, such as kRoleDesignView.
+    void NameRepresentation(int role, int id);
+    void RenameRepresentation(int role, int id, const QString& name);
+    void AddRepresentationRows(QTreeWidgetItem* root);
+    /// Returns false when the row has nothing to do with design views and positions.
+    bool AddRepresentationActions(QMenu& menu, const QTreeWidgetItem* item);
+    /// By body, from the document and its active view
+    [[nodiscard]] std::map<std::string, std::array<double, 3>> ShownColors() const;
     void ShowHiddenBodies();
     void HideBodies(const std::vector<std::string>& bodyIds);
     void IsolateBodies(const std::vector<std::string>& bodyIds);
@@ -909,13 +944,20 @@ private:
     /// Gives all of this to the 3D view and to the buttons.
     void ShowViewLook();
     void OnValidate();
+    void ShowFaults(); // A panel that colors them on the bodies
     void OnCheckDraft();
     void OnCheckThickness();
     void OnShowStripes();
     void OnShowCurvature();
     void OnCheckSmoothness();
+    void OnShowCombs();
+    void OnShowReflection();
     /// The body that a check colors, with the selected one filled in.
     PickField* AddCheckedBody(ParameterDialog& panel);
+    /// A field for bodies that already has the selected ones, or all.
+    PickField* AddCheckedBodies(ParameterDialog& panel);
+    /// The bodies, and how large the largest one is across.
+    [[nodiscard]] std::pair<std::vector<kernel::Shape>, double> ShapesAndSize(const std::vector<std::string>& ids) const;
     void RunCheck(ParameterDialog& panel, const std::function<void()>& show);
     void OnShowAppearanceStudio();
     void OnShowParameterTable();
@@ -1377,6 +1419,11 @@ private:
     PlaceTool* placeTool_ = nullptr; // A part that hangs on the pointer
     MoveTool* moveTool_ = nullptr;   // Free Move and Free Rotate
     AssembleTool* assembleTool_ = nullptr;
+    RelationMarks* relationMarks_ = nullptr;
+    enum class Relations { None, All, OfParts, Broken };
+    Relations shownRelations_ = Relations::None;
+    std::vector<std::string> relationParts_; // The bodies, for Relations::OfParts
+    bool showsFreedom_ = false;
     std::uint64_t assembled_ = 0; // The model right after Assemble has held two parts
     QPointF pressedAt_;           // In the 3D view
     QTimer* snapTimer_ = nullptr;
@@ -1483,6 +1530,7 @@ private:
     std::optional<document::Decal> previewedDecal_; // Of the open panel
     bool showsCenterOfMass_ = false;
     std::set<std::string> hiddenBodies_;
+    std::pair<int, std::set<std::string>> takenView_; // The design view that hiddenBodies_ comes from, and what it hid
     bool partColors_ = false;
     QString activeMaterialName_ = QStringLiteral("Generic");
     double activeMaterialDensityKgM3_ = 1000.0;

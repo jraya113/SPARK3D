@@ -1,5 +1,6 @@
 #include "painter.hpp"
 
+#include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/feature_notes.hpp"
 
@@ -198,8 +199,8 @@ void DrawTable(const Sheet& sheet, const Table& table, const ViewGeometry* geome
             auto& row = cells.rows.emplace_back();
             for (const auto& [key, title] : table.columns.empty() ? UsualColumns() : table.columns) {
                 const auto value = part.values.find(key);
-                row.push_back(key == "item"       ? std::to_string(i + 1)
-                              : key == "qty"      ? std::to_string(part.bodies.size())
+                row.push_back(key == "item"       ? ItemOf(info.parts, i)
+                              : key == "qty"      ? std::to_string(QuantityOf(part))
                               : key == "number"   ? part.number
                               : key == "name"     ? part.name
                               : key == "material" ? part.material

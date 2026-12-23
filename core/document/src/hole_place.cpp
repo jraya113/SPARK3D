@@ -2,6 +2,7 @@
 
 #include "feature_support.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace spark3d::document {
@@ -58,6 +59,18 @@ kernel::Result<Vec3> PlaceHole(const kernel::Plane3& face, const Vec3& start, co
     }
     return Out::Success(start + sides[0].way * ((sides[0].move - lean * sides[1].move) / square) +
                         sides[1].way * ((sides[1].move - lean * sides[0].move) / square));
+}
+
+kernel::Result<Vec3> PlaceHole(const FeatureNode& f, const BodyView& body, const kernel::Plane3& face) {
+    std::vector<EdgeDistance> edges;
+    for (const auto& id : f.targetEdgeIds) {
+        const auto edge = std::find_if(body.edges->begin(), body.edges->end(), [&](const auto& each) { return each.id == id; });
+        if (edge == body.edges->end()) {
+            return kernel::Result<Vec3>::Failure("Edge not found: '" + id + "'");
+        }
+        edges.push_back({edge->info, Get(f, edges.empty() ? param::kEdgeDistance1 : param::kEdgeDistance2, 10.0)});
+    }
+    return PlaceHole(face, PointOnFace(f, face), edges);
 }
 
 } // namespace spark3d::document

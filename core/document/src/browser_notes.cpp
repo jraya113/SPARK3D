@@ -126,6 +126,7 @@ const char* IconOfSpaceSketch(const FeatureNode& sketch) {
     case SpaceSource::Helix: return "helix-curve";
     case SpaceSource::Projected: return "project-surface";
     case SpaceSource::Crossing: return "intersection-curve";
+    case SpaceSource::Bridge: return "bridge-curve";
     }
     return "sketch-3d";
 }

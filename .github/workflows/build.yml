@@ -46,7 +46,7 @@ jobs:
 
       # The programs of a Raspberry Pi in the tests use it.
       - name: Install GPIO Zero
-        run: python -m pip install gpiozero==2.0.1.post3
+        run: python -m pip install --require-hashes -r .github/gpiozero-requirements.txt
 
       - name: Install CalculiX, Open Image Denoise, the speech model, the chip simulators and NSIS
         shell: pwsh
@@ -122,7 +122,7 @@ jobs:
       - name: Test
         shell: bash
         run: |
-          ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error --timeout 1800
+          ctest --test-dir "$BUILD_DIR" --output-on-failure --no-tests=error --timeout 1800 --parallel 4
 
       # Fails when a library that the app or a Qt plugin needs cannot be found.
       - name: Package the app
@@ -132,8 +132,9 @@ jobs:
       - name: Check the package for personal details
         run: python scripts/check_personal_info.py package package/SPARK3D
 
-      # Also without a release, so that a broken installer is found before one.
+      # Not for pull requests. To find a broken installer before a release, start ci.yml by hand.
       - name: Make the installer
+        if: github.event_name != 'pull_request'
         shell: bash
         env:
           TAG: ${{ inputs.tag }}
@@ -143,6 +144,7 @@ jobs:
           python scripts/check_personal_info.py package SPARK3D-*-setup.exe
 
       - name: Install, start and remove the app
+        if: github.event_name != 'pull_request'
         timeout-minutes: 15
         shell: pwsh
         run: |
@@ -173,7 +175,7 @@ jobs:
           retention-days: 1
 
   linux:
-    name: Linux x64 (GCC and Clang)
+    name: Linux x64 (GCC)
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
@@ -207,7 +209,7 @@ jobs:
 
       # The programs of a Raspberry Pi in the tests use it.
       - name: Install GPIO Zero
-        run: python -m pip install gpiozero==2.0.1.post3
+        run: python -m pip install --require-hashes -r .github/gpiozero-requirements.txt
 
       - name: Install Open Image Denoise
         run: ./scripts/setup_tools.sh --tools oidn
@@ -254,7 +256,7 @@ jobs:
           cmake --build --preset linux-gcc-release
 
       - name: Test the GCC build
-        run: xvfb-run -a ctest --test-dir build/linux-gcc-release --output-on-failure --no-tests=error --timeout 1800
+        run: xvfb-run -a ctest --test-dir build/linux-gcc-release --output-on-failure --no-tests=error --timeout 1800 --parallel 4
 
       # The build folder is moved away, so the packaged app cannot borrow libraries from it.
       - name: Package the app and start it
@@ -269,8 +271,9 @@ jobs:
       - name: Check the package for personal details
         run: python scripts/check_personal_info.py package package/SPARK3D
 
-      # Also without a release, so that a broken installer is found before one.
+      # Not for pull requests. To find a broken installer before a release, start ci.yml by hand.
       - name: Make the installer
+        if: github.event_name != 'pull_request'
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -279,21 +282,12 @@ jobs:
 
       # In a clean Ubuntu, because this computer has many libraries that others don't.
       - name: Install, start and remove the app
+        if: github.event_name != 'pull_request'
         timeout-minutes: 15
         run: |
           mkdir installer && ln SPARK3D-*.deb installer/spark3d.deb
           docker run --rm -v "$PWD/installer:/installer:ro" -v "$PWD/scripts:/scripts:ro" ubuntu:24.04 \
             /scripts/test_linux_package.sh /installer/spark3d.deb
-
-      - name: Build with Clang
-        run: |
-          cmake --preset linux-clang-release
-          cmake --build build/linux-clang-release --target spark3d_ext_libslvs
-          cmake --preset linux-clang-release -DSPARK3D_REQUIRE_DEPS=ON
-          cmake --build --preset linux-clang-release
-
-      - name: Test the Clang build
-        run: xvfb-run -a ctest --test-dir build/linux-clang-release --output-on-failure --no-tests=error --timeout 1800
 
       - name: Create the archive
         if: inputs.tag != ''
@@ -312,3 +306,57 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
+
+  # Beside the GCC build, so that both are done sooner. That one saves the packages.
+  clang:
+    name: Linux x64 (Clang)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config curl zip unzip tar clang calculix-ccx openfoam dpkg-dev \
+            bison flex gperf gfortran \
+            autoconf autoconf-archive automake libtool libltdl-dev linux-libc-dev \
+            libgl1-mesa-dev libglu1-mesa-dev libegl1-mesa-dev libgl1-mesa-dri \
+            '^libxcb.*-dev' libx11-dev libx11-xcb-dev libxext-dev libxi-dev libxrender-dev \
+            libxt-dev libxtst-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev \
+            xauth xvfb
+
+      - name: Set up vcpkg
+        id: vcpkg
+        uses: ./.github/actions/setup-vcpkg
+        with:
+          cache-name: x64-linux
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # The programs of a Raspberry Pi in the tests use it.
+      - name: Install GPIO Zero
+        run: python -m pip install --require-hashes -r .github/gpiozero-requirements.txt
+
+      - name: Install Open Image Denoise
+        run: ./scripts/setup_tools.sh --tools oidn
+
+      - name: Get the speech model and the chip simulators
+        run: ./scripts/setup_tools.sh --tools speech,rp2040js,esp32sim,renode
+
+      - name: Build with Clang
+        run: |
+          cmake --preset linux-clang-release
+          cmake --build build/linux-clang-release --target spark3d_ext_libslvs
+          cmake --preset linux-clang-release -DSPARK3D_REQUIRE_DEPS=ON
+          cmake --build --preset linux-clang-release
+
+      - name: Test the Clang build
+        run: xvfb-run -a ctest --test-dir build/linux-clang-release --output-on-failure --no-tests=error --timeout 1800 --parallel 4

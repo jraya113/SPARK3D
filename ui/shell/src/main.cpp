@@ -1,3 +1,4 @@
+#include "spark3d/ui/help/plain_labels.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 #include "spark3d/ui/shell/startup_options.hpp"
@@ -91,6 +92,7 @@ int main(int argc, char* argv[]) {
     // Qt can miss the surface that Android makes for a window, and then waits for it for ever.
     spark3d::ui::shell::AndroidSurfaceGuard surfaceGuard(&app);
 #endif
+    spark3d::ui::help::KeepLabelsPlain(app);
     app.setApplicationName(QStringLiteral("SPARK3D"));
     app.setWindowIcon(spark3d::ui::icons::AppIcon());
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));

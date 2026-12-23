@@ -27,10 +27,17 @@ add_library(spark3d_kernel STATIC
     src/solid_loft.cpp
     src/solid_options.cpp
     src/space_curves.cpp
+    src/curve_bends.cpp
     src/surface_features.cpp
     src/surface_blend.cpp
     src/surface_jet.cpp
+    src/surface_parts.cpp
     src/surface_samples.cpp
+    src/surface_heal.cpp
+    src/bridge_curve.cpp
+    src/surface_points.cpp
+    src/section_match.cpp
+    src/sweep_law.cpp
     src/surface_smoothness.cpp
     src/tube_sweep.cpp
     src/helical_features.cpp
@@ -47,6 +54,7 @@ add_library(spark3d_kernel STATIC
     src/bend_part.cpp
     src/sculpt.cpp
     src/unwrap.cpp
+    src/envelope.cpp
     src/mesh_shape.cpp
     src/mesh_simplify.cpp
     src/mass_properties.cpp

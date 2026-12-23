@@ -1,3 +1,4 @@
+#include "spark3d/document/representations.hpp"
 #include "spark3d/document/document_session.hpp"
 
 #include "assembly_model.hpp"
@@ -787,6 +788,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (f.type == FeatureType::Sketch3D) {
                 f.curves = outcome.value.curves;
                 f.space = outcome.value.space ? outcome.value.space : f.space;
+            }
+            if (!outcome.value.frames.empty()) {
+                f.frames = outcome.value.frames;
             }
             std::vector<std::string> affected = outcome.value.removedBodyIds;
             std::erase_if(targetBodies, [&](const BodyRecord& b) {
@@ -2226,6 +2230,83 @@ kernel::Result<std::shared_ptr<ComponentDrag>> DocumentSession::DragComponent(
     model->Solve();
     auto drag = AssemblyModel::Drag(std::move(model), bodyId, grabbed);
     return drag ? Out::Success(std::move(drag)) : Out::Failure(NameOf(*f) + " is grounded");
+}
+
+kernel::Result<std::shared_ptr<ConstraintDrive>> DocumentSession::DriveConstraint(
+    std::string_view featureId, assembly::DrivenValue what, bool stopAtContact) const {
+    using Out = kernel::Result<std::shared_ptr<ConstraintDrive>>;
+    const FeatureNode* f = impl_->FindFeature(featureId);
+    if (!f || !IsActive(*f)) {
+        return Out::Failure("The constraint is not there, or suppressed");
+    }
+    const auto values = DrivenValuesOf(*f);
+    if (std::find(values.begin(), values.end(), what) == values.end()) {
+        return Out::Failure(NameOf(*f) + " has no value that can be driven");
+    }
+    if (!f->error.empty()) {
+        return Out::Failure(NameOf(*f) + " is broken: " + f->error);
+    }
+    auto model = std::make_shared<AssemblyModel>(Impl::ModelOf(impl_->WithoutFailed(), impl_->bodies));
+    model->Solve();
+    auto drive = AssemblyModel::Drive(std::move(model), *f, what, stopAtContact);
+    return drive ? Out::Success(std::move(drive)) : Out::Failure(NameOf(*f) + " cannot move, because its parts are grounded");
+}
+
+CommandResult DocumentSession::KeepDriven(const ConstraintDrive& drive) {
+    return ExecuteTransaction("KeepDriven", [&]() -> CommandResult {
+        FeatureNode* f = impl_->FindFeature(drive.FeatureId());
+        if (!f) {
+            return CommandResult::Failure("KeepDriven", "Constraint not found: '" + drive.FeatureId() + "'");
+        }
+        for (const auto& [name, value] : drive.Parameters()) {
+            f->parameters[name] = value;
+            f->formulas.erase(name);
+        }
+        for (const auto& part : drive.Places()) {
+            if (FeatureNode* component = impl_->FindFeature(part.featureId)) {
+                component->plane = part.place;
+            }
+        }
+        return impl_->RebuildAllBodies();
+    });
+}
+
+CommandResult DocumentSession::SetAssemblyValues(const AssemblyValues& values, std::string_view record, std::string text) {
+    return ExecuteTransaction("SetAssemblyValues", [&]() -> CommandResult {
+        // The values can come from a file, so they reach nothing but constraints and placed parts.
+        const auto find = [&](const std::string& id, FeatureType type) {
+            FeatureNode* f = impl_->FindFeature(id);
+            return f && f->type == type ? f : nullptr;
+        };
+        for (const auto& [id, own] : values.values) {
+            FeatureNode* f = find(id, FeatureType::Constraint);
+            if (!f) {
+                continue; // It was deleted.
+            }
+            for (const auto& [name, value] : own) {
+                f->parameters[name] = value.number;
+                f->formulas.erase(name);
+                if (!value.formula.empty()) {
+                    f->formulas[name] = value.formula;
+                }
+            }
+            if (auto error = impl_->ApplyFormulas(*f, nullptr); !error.empty()) {
+                return CommandResult::Failure("SetAssemblyValues", std::move(error));
+            }
+        }
+        for (const auto& [id, isSuppressed] : values.suppressed) {
+            if (FeatureNode* f = find(id, FeatureType::Constraint); f && f->suppressedWith.empty()) {
+                f->suppressed = isSuppressed;
+            }
+        }
+        for (const auto& [id, place] : values.places) {
+            if (FeatureNode* f = find(id, FeatureType::Component)) {
+                f->plane = place;
+            }
+        }
+        impl_->records.insert_or_assign(std::string(record), std::make_shared<const std::string>(std::move(text)));
+        return impl_->RebuildAllBodies();
+    });
 }
 
 AssemblyState DocumentSession::GetAssemblyState() const {

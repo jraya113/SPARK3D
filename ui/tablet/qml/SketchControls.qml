@@ -83,6 +83,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.max(110, status.implicitWidth + 16)
                 Text {
+                    textFormat: Text.PlainText
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: qsTr("Sketch")
                     color: Theme.ink
@@ -90,6 +91,7 @@ Item {
                     font.weight: Font.DemiBold
                 }
                 Text {
+                    textFormat: Text.PlainText
                     id: status
                     anchors.horizontalCenter: parent.horizontalCenter
                     visible: text.length > 0

@@ -24,6 +24,7 @@ using kernel::SketchCurveKind;
 using kernel::Vec2;
 
 constexpr int kDeepest = 12;               // Blocks inside blocks
+constexpr std::size_t kMostSteps = 10000000; // Blocks can also hold only what is left out.
 constexpr std::size_t kMostCurves = 200000; // A small file with nested blocks could ask for billions.
 
 struct Entity {
@@ -253,7 +254,7 @@ public:
 
     void Add(const std::vector<Entity>& entities, const FlatMove& move, const std::string& layer, int depth) {
         for (const auto& e : entities) {
-            if (out.curves.size() + out.segments.size() + out.points.size() > kMostCurves) {
+            if (++steps_ > kMostSteps || out.curves.size() + out.segments.size() + out.points.size() > kMostCurves) {
                 out.skipped["Too many curves"] = 1;
                 return;
             }
@@ -373,7 +374,7 @@ private:
         const int rows = static_cast<int>(std::clamp(e.Get(71, 1.0), 1.0, 1000.0));
         const Vec2 at = e.At(10);
         const Vec2 base = found->second.base;
-        for (int i = 0; i < columns * rows; ++i) {
+        for (int i = 0; i < columns * rows && ++steps_ <= kMostSteps; ++i) {
             const double x = i % columns * e.Get(44);
             const double y = i / columns * e.Get(45);
             const FlatMove place{c * wide, s * wide, -s * tall, c * tall, at.u + c * x - s * y, at.v + s * x + c * y};
@@ -382,6 +383,7 @@ private:
     }
 
     const DxfFile& file_;
+    std::size_t steps_ = 0;
 };
 
 } // namespace

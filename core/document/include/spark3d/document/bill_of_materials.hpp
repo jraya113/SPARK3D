@@ -29,6 +29,9 @@ struct BomLine {
     PropertyTexts properties{};  // Of the file of the part
 };
 
+/// Two lines that belong together.
+[[nodiscard]] bool IsSamePart(const BomLine& a, const BomLine& b);
+
 /// In kg/m³. `part` is the placed part that has the material, or null for a body of the document.
 using DensityOf = std::function<double(const std::string& material, const ComponentPart* part)>;
 

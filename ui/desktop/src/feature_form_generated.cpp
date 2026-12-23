@@ -11,6 +11,8 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <array>
+#include <memory>
 #include <cmath>
 
 namespace spark3d::ui::desktop {
@@ -22,6 +24,28 @@ namespace {
 
 QString Mm(double value) {
     return QString::number(std::round(value * 1000.0) / 1000.0, 'g', 8);
+}
+
+/// True when a line goes through a box in front of its start.
+bool Crosses(const kernel::Axis3& line, const kernel::BoundingBox& box) {
+    double from = 0.0;
+    double to = 1.0e9;
+    const std::array<std::array<double, 4>, 3> sides{{{line.origin.x, line.direction.x, box.min.x, box.max.x},
+                                                      {line.origin.y, line.direction.y, box.min.y, box.max.y},
+                                                      {line.origin.z, line.direction.z, box.min.z, box.max.z}}};
+    for (const auto& [at, way, low, high] : sides) {
+        if (std::abs(way) < 1.0e-9) {
+            if (at < low || at > high) {
+                return false;
+            }
+            continue;
+        }
+        const double first = (low - at) / way;
+        const double second = (high - at) / way;
+        from = std::max(from, std::min(first, second));
+        to = std::min(to, std::max(first, second));
+    }
+    return from < to;
 }
 
 } // namespace
@@ -323,7 +347,9 @@ void FeatureForm::Bearing() {
 void FeatureForm::BoltedJoint() {
     using generators::BoltHead;
     auto* place = panel_.AddChoice(QStringLiteral("place"), Tr("Place:"), {Tr("At one point of a face")});
-    auto* face = TargetFace(Tr("Select the flat face under the bolt heads"));
+    HolePlaceInputs at = AddHolePlace(Tr("Click where the bolt goes on the flat face under its head"));
+    auto* face = at.face;
+    at.onFace = [place]() { return place->currentIndex() == 0; };
     QComboBox* sketch = nullptr;
     if (workspace_.HasSketch()) {
         place->addItem(Tr("At the points of a sketch"));
@@ -332,8 +358,9 @@ void FeatureForm::BoltedJoint() {
         const bool hasPoints = chosen && chosen->sketch && !document::LoosePointsOf(*chosen->sketch).empty();
         place->setCurrentIndex((IsNew() ? hasPoints : !start_.referenceFeatureId.empty()) ? 1 : 0);
     }
-    OnRead([place, sketch](FeatureNode& f) {
+    OnRead([place, sketch, at](FeatureNode& f) {
         f.referenceFeatureId = place->currentIndex() == 1 ? sketch->currentData().toString().toStdString() : std::string();
+        ReadHolePlace(at, f);
     });
     PickField others;
     others.request = Tr("Select the other bodies that the bolts go through");
@@ -364,17 +391,36 @@ void FeatureForm::BoltedJoint() {
     auto* engagement = Length(param::kEngagement, "engagement", Tr("Length in the thread (0 is automatic):"), 0.0, 0.0);
     Length(param::kLength, "length", Tr("Bolt length (0 is automatic):"), 0.0, 0.0);
     auto* grade = Choice(param::kGrade, "grade", Tr("Strength class:"), {Tr("8.8"), Tr("10.9"), Tr("12.9")}, 0);
-    auto* u = Length(param::kOffsetU, "offsetU", Tr("Offset along 1:"), 0.0);
-    auto* v = Length(param::kOffsetV, "offsetV", Tr("Offset along 2:"), 0.0);
     auto* note = panel_.AddNote(QStringLiteral("facts"));
+    PlaceByClicks(at);
+    if (IsNew()) {
+        // The bodies behind the click, until the user picks others. The bolt skips those that it misses.
+        auto filled = std::make_shared<std::vector<std::string>>(bodies->Ids(Kind::Body));
+        OnChange([=, this]() {
+            const auto axis = HoleAt(at);
+            if (!axis || bodies->Ids(Kind::Body) != *filled) {
+                return;
+            }
+            std::vector<std::string> behind;
+            for (const auto& body : workspace_.session_.ListBodies()) {
+                if (body.id != face->BodyId() && !workspace_.hiddenBodies_.contains(body.id) && Crosses(*axis, body.bounds)) {
+                    behind.push_back(body.id);
+                }
+            }
+            if (behind != *filled) {
+                *filled = behind;
+                bodies->items.clear();
+                Fill(bodies, Kind::Body, {}, behind);
+            }
+        });
+    }
     OnChange([=, this]() {
         const bool atPoint = place->currentIndex() == 0;
         const bool nut = end->currentIndex() == static_cast<int>(document::BoltEnd::Nut);
         if (sketch) {
             panel_.SetShown(sketch, !atPoint);
         }
-        panel_.SetShown(u, atPoint);
-        panel_.SetShown(v, atPoint);
+        ShowHolePlace(at);
         panel_.SetShown(washer, head->currentIndex() != static_cast<int>(BoltHead::Countersunk));
         panel_.SetShown(nutWasher, nut);
         panel_.SetShown(engagement, !nut);

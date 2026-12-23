@@ -6,6 +6,7 @@ Panel {
     width: 260
 
     Text {
+        textFormat: Text.PlainText
         id: title
         x: 14
         y: 12

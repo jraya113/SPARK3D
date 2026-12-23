@@ -32,6 +32,7 @@ Item {
         Accessible.name: input.control.label || ""
 
         Text {
+            textFormat: Text.PlainText
             id: name
             x: 8
             anchors.verticalCenter: parent.verticalCenter
@@ -45,6 +46,7 @@ Item {
             font.pixelSize: input.kind === "text" ? 13 : 14
         }
         Text { // The value
+            textFormat: Text.PlainText
             visible: input.kind === "choice" || input.kind === "number"
             anchors.left: name.right
             anchors.right: parent.right
@@ -57,6 +59,7 @@ Item {
             font.pixelSize: 14
         }
         Text { // An arrow
+            textFormat: Text.PlainText
             visible: input.kind === "choice"
             anchors.right: parent.right
             anchors.rightMargin: 8
@@ -143,6 +146,7 @@ Item {
                 radius: 9
                 color: chosen ? Theme.accentSoft : choiceArea.pressed ? Theme.pressed : "transparent"
                 Text {
+                    textFormat: Text.PlainText
                     x: 20
                     width: parent.width - 28
                     anchors.verticalCenter: parent.verticalCenter
@@ -211,6 +215,7 @@ Item {
         visible: input.kind === "slider"
         anchors.fill: parent
         Text {
+            textFormat: Text.PlainText
             x: 8
             y: 4
             text: input.control.label || ""

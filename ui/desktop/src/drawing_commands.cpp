@@ -9,7 +9,9 @@
 #include "picked_file.hpp"
 #include "sheet_painter.hpp"
 #include "sign_form.hpp"
+#include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/bill_of_materials.hpp"
+#include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/noted_threads.hpp"
 #include "spark3d/document/project_properties.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
@@ -493,8 +495,10 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     // The document does not know who drew it, and the program must not guess.
     drawing::DocumentInfo info{documentName_.toStdString(), activeMaterial_.name,
                                QDate::currentDate().toString(Qt::ISODate).toStdString()};
-    for (const auto& line : PartLines()) {
-        auto& part = info.parts.emplace_back(drawing::Part{line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material});
+    const auto settings = document::ReadBomSettings(session_);
+    for (const auto& row : document::BomRows(PartLines(), settings, document::BomView::Structured)) {
+        const auto& line = row.line;
+        auto& part = info.parts.emplace_back(drawing::Part{line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material, line.count, row.item});
         part.values = {{"description", line.description}, {"revision", line.revision}, {"configuration", line.configuration}, {"mass", MassText(line.massKg)}, {"totalMass", MassText(line.massKg * line.count)}};
         for (const auto& [name, text] : line.properties) {
             part.values[std::string(drawing::kPropertyColumn) + QString::fromStdString(name).toUpper().toStdString()] = text;

@@ -272,3 +272,47 @@ TEST_F(DesktopDocumentsTest, DocumentsAreShownSideBySide) {
     EXPECT_EQ(windows().size(), 3);
     EXPECT_EQ(Tabs().size(), 4);
 }
+
+TEST_F(DesktopDocumentsTest, AnImportFromHomeGetsItsOwnTab) {
+    AddBox(10, 20, 30);
+    Export(QStringLiteral("exportStepButton"), QStringLiteral("bracket.step"));
+    Run("edit.undo");
+    AddBox(5, 5, 5);
+    workspace.findChild<QToolButton*>(QStringLiteral("homeTab"))->click();
+    PickFile(folder.filePath(QStringLiteral("bracket.step")));
+    Run("file.import"); // The part that was shown last is not on show, so nothing may be added to it.
+    EXPECT_EQ(Tabs(), (QStringList{"Part1 *", "bracket <"})) << Error();
+    ASSERT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_NEAR(session.ListBodies().front().volume, 6000.0, 1e-6);
+    ClickTab(QStringLiteral("Part1 *"));
+    ASSERT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_NEAR(session.ListBodies().front().volume, 125.0, 1e-6);
+}
+
+TEST_F(DesktopDocumentsTest, AnImportBesideAPartAsksWhereToPutIt) {
+    AddBox(10, 20, 30);
+    Export(QStringLiteral("exportStepButton"), QStringLiteral("bracket.step"));
+    const QString file = folder.filePath(QStringLiteral("bracket.step"));
+    Answer(QMessageBox::Cancel);
+    PickFile(file);
+    Run("file.import");
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+    PickToAdd(file);
+    Run("file.import");
+    EXPECT_EQ(session.ListBodies().size(), 2U) << Error();
+    EXPECT_EQ(Tabs().size(), 1);
+    Run("edit.undo");
+    Answer(QMessageBox::Yes);
+    PickFile(file);
+    Run("file.import");
+    EXPECT_EQ(Tabs(), (QStringList{"Part1 *", "bracket <"})) << Error();
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+}
+
+TEST_F(DesktopDocumentsTest, UndoAtHomeLeavesTheHiddenDocumentAlone) {
+    AddBox(10, 20, 30);
+    workspace.findChild<QToolButton*>(QStringLiteral("homeTab"))->click();
+    Run("edit.undo");
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_NE(Error().find("not on show"), std::string::npos) << Error();
+}

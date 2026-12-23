@@ -167,6 +167,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     sectionTool_->EndSection();
     SetObjectVisibility({});
     hiddenBodies_.clear();
+    takenView_ = {};
     openEnvironments_.clear();
     isAssembly_ = false;
     partColors_ = false;

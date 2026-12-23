@@ -379,6 +379,12 @@ Gives every part a color of its own, so that you can tell the parts of an assemb
 
 Copies of the same part share a color. There are ten colors, so they repeat in a larger assembly.
 
+#### Degrees of Freedom {#freedomButton view.freedom icon=degrees-of-freedom}
+
+Shows with arrows how each part of an assembly can still move. Choose it again to take the arrows away.
+
+A blue arrow means that the part can slide that way. A brown arrow means that it can turn around that line. A part without arrows is fully held, or grounded.
+
 ### Navigate {#view-navigate}
 
 #### Pan {#nav.view.pan view.pan icon=pan}
@@ -972,6 +978,12 @@ Adds the line where two shapes cross.
 - **Two bodies**, which stay as they are.
 - **Two sketches** that lie in different planes. The line looks like the first sketch from one side and like the second one from the other side.
 
+#### Bridge Curve {#bridgeCurveButton sketch.bridge icon=bridge-curve}
+
+Joins two edges or sketch lines with one smooth curve.
+
+Select an edge, or a sketch, for each side. The curve joins the ends that are nearest to each other. **Leaves at** and **Arrives at** move it along the lines, and **Leave the other way** turns it around there. A higher tension keeps it longer in its first direction. The curve can be the path of a sweep or pipe, or a rail of a loft.
+
 ### Create solids {#create}
 
 Extrude, Revolve, Sweep and Coil ask for the **Result**: make a new solid, join it to a body, cut it from a body, keep only the overlap with a body, or make a surface.
@@ -1021,9 +1033,10 @@ Moves areas of a sketch along a path. The path is an open sketch, a [curve in sp
 
 - **Twist:** turns the profile from the start of the path to its end. More than one full turn is possible.
 - **Taper:** makes the profile narrower towards the end, or wider with a negative angle.
+- **Size and twist: From a table** changes both along the path. Each row holds for one place, from 0 % at the profile to 100 % at the end. In between, the shape changes smoothly, or evenly with **Straight between the rows**.
 - **Guide rail:** a second line beside the path. The same side of the profile always points to it. With **Grow with the distance to the rail**, the profile also gets larger where the rail moves away from the path.
 
-A twist or a taper needs a path without sharp corners. A guide rail can't be used together with them, and it must reach from one end of the path to the other.
+A twist, a taper or a table needs a path without sharp corners. A guide rail can't be used together with them, and it must reach from one end of the path to the other.
 
 #### Loft {#loftButton model.loft icon=loft}
 
@@ -1034,6 +1047,7 @@ Drag the sketches in the list to change the order. Another sketch can guide the 
 - **Guide rails:** lines that the sides follow from the first section to the last one. Draw each as an open sketch that touches every section, then tick it in the list. The side between two rails moves along with them.
 - **Begin at a face** and **End at a face:** click a flat face without holes. The loft begins or ends at its outline, so it can bridge two bodies without a sketch. With **Smooth from the face**, the sides go on from the faces around it, also when those lean or are round.
 - **First section** and **Last section:** choose **At a right angle** to let the sides of a sketch leave the end straight. **Strength** sets how far this reaches. At a section that is a single point, it makes a rounded tip like a dome.
+- **Match Points:** says which points of the sections belong together, for example to take a twist out. Click the line of a section to put the point there. It snaps to corners and to the middle of a side.
 
 Guide rails and these ends work for smooth solids, and not together with a centerline. In a part without a sketch and with no more than one body, it makes a solid between two circles.
 
@@ -1476,6 +1490,27 @@ Cuts a part of a surface away.
 - **Cut with:** an origin plane, a work plane, a flat face, a sketch, or another body that crosses the surface. A closed sketch cuts a hole.
 - **Keep the other part:** swaps what stays and what goes.
 
+#### Untrim {#untrimButton surface.untrim icon=untrim}
+
+Fills openings in a surface, or gives it back the outline that it had before it was cut.
+
+- Select a face to fill all openings in it. Select an edge of an opening to fill only that one.
+- **Restore the outline of the faces, too:** a curved surface goes back to the size in which it was made. A flat or round one fills the rectangle around what is left of it. An edge at the outline does the same.
+
+An edge that joins two faces can't be restored. Take the face off with [Unstitch](#unstitchButton) first.
+
+#### Unstitch {#unstitchButton surface.unstitch icon=unstitch}
+
+Takes faces off a body as surfaces of their own. A solid becomes a surface.
+
+Select the faces, or a whole surface. With **Separate the faces from each other** off, faces that touch stay together. [Stitch](#stitchButton) joins them again.
+
+#### Reverse Normal {#reverseNormalButton surface.reverse icon=reverse-normal}
+
+Turns a surface over, so that its front points the other way. The arrows show the new front.
+
+The front decides to which side [Thicken](#thickenButton) and [Offset](#offsetSurfaceButton) go. The shape stays the same.
+
 #### Ruled Surface {#ruledSurfaceButton surface.ruled icon=ruled-surface}
 
 Makes a straight strip that starts at the edges you select.
@@ -1518,6 +1553,35 @@ Bends a surface so that one of its edges meets an edge of another surface smooth
 - **Keep the length of the edge:** goes to the nearest points of the other edge. Without it, the edge becomes as long as the other one.
 
 The face must have four sides and may not be trimmed, or it must be a tube. Other faces that are joined to its sides would come apart, so take it off with [Offset Surface](#offsetSurfaceButton) and a distance of 0 first.
+
+#### Control Points {#controlPointsButton surface.points icon=control-points}
+
+Bends a face softly by moving points of a net that lies over it. It works on surfaces and on the faces of solids.
+
+1. Click the face. The net appears on it.
+2. Click a point, and drag its arrow or type a number. **Ctrl** and a click adds more points. **Select Whole Rows** and **Select Whole Columns** take the others in line with them.
+3. Move further points the same way, and press **OK**.
+
+- **Points across** and **Points along:** more points change smaller areas, fewer keep the face calm. Set this before you move points.
+- **Borders:** what stays along the edges of the face. Choose **Stay in place** or more when other faces are joined there. **Move too** is for single surfaces.
+- **Move:** out of the face, each point in its own direction, or along X, Y and Z.
+- **Put Points Back:** the selected points return to the face.
+
+The face follows a point only part of the way, as with a stretched cloth, and everything out of reach of the moved points stays exactly as it was. Holes in the face go along. Double-click the feature in the model browser to move the points again. [Zebra Stripes](#zebraButton) and [Curvature](#curvatureButton) show how even the result is.
+
+#### Heal Surfaces {#healButton surface.heal icon=heal-surfaces}
+
+Repairs surfaces and joins them, to a solid if they close. Use it for imported files that arrive as loose faces.
+
+1. Select the bodies. Without a selection, all surfaces are taken. The panel counts their faults.
+2. Set the widest gap that may be closed. SPARK3D closes small gaps first and only goes on to wider ones where edges stay open.
+3. Press **OK**. The status bar says whether the result is a solid, or how many edges are still open.
+
+- **Remove details smaller than:** shorter edges and narrower faces go away, and their neighbors meet instead. 0 keeps them.
+- **Patch holes up to:** the size across a hole, for example where a face is missing. The outer border of an open surface is a hole too, so keep the value below its size.
+- **Join faces that go on into each other:** makes one face of a plane or cylinder that was cut in pieces.
+
+[Check Model](#validateButton) shows where faults are.
 
 #### Loft Surface {#loftSurfaceButton icon=loft-surface}
 
@@ -1852,9 +1916,9 @@ You can also say several commands at once, such as "Sketch on the top face, circ
 
 #### Import {#importButton importAction file.import icon=import-model}
 
-Adds the parts of a file from another program to this document. See [Files from other programs](#formats) for the formats.
+Brings in a file from another program, in a tab of its own or into this document. See [Files from other programs](#formats) for the formats.
 
-Every part becomes a body, and one undo takes them all out again. Use **Open** instead to start a new document with the file. A mesh file opens a panel:
+When the document already holds something, SPARK3D asks: **Open in New Tab** keeps the two apart, and **Add to** puts the parts into the document on show, where they can lie on top of the ones that are there. From the Home page, the file always gets its own tab. Every added part becomes a body, and one undo takes them all out again. A mesh file opens a panel:
 
 - **Import as**: **Solid** makes a body that you can cut, drill and change. **Mesh** keeps the triangles as they are.
 - **Units in the file**: STL, OBJ and PLY files do not say what they are measured in. Choose the unit that gives the size you expect. The size below it follows.
@@ -1967,9 +2031,16 @@ The mass comes from the [material](#materialsButton) of each body. Moments of in
 
 #### Check Model {#validateButton icon=validate}
 
-Checks the solids for faults in their geometry.
+Finds faults in the geometry of one or more bodies, and colors them on the model.
 
-It is in the **Inspect** tab. The result appears in the status bar.
+| Color | Fault |
+| --- | --- |
+| Red | An open edge, where a surface ends. A solid has none |
+| Orange | A tiny edge |
+| Yellow | A face that is narrower than the limit |
+| Purple | A damaged face, for example one that crosses itself |
+
+**Tiny is less than** sets the limit for edges and narrow faces. [Heal Surfaces](#healButton) repairs what it finds. The command is in the **Inspect** tab. On the tablet, it checks the solids, and the result appears in the status bar.
 
 #### Draft Analysis {#draftAnalysisButton icon=draft-analysis}
 
@@ -2027,6 +2098,26 @@ Colors a body by how strongly its surface bends at each spot. Red bends outwards
 - **Full color at a radius of:** spots with this radius or a smaller one get the full color. A larger radius makes faint bends visible.
 
 The panel also gives the smallest radius outwards and inwards. An end mill has to be smaller than the inward one. It is in the **Inspect** tab, on the desktop only.
+
+#### Curvature Comb {#combButton icon=curvature-comb}
+
+Draws lines along edges or a sketch. The more the curve bends at a spot, the longer the line is.
+
+Select edges, or choose a sketch. Then look at the line that joins the ends:
+
+| The joining line | The curve |
+| --- | --- |
+| Goes on evenly | Bends evenly |
+| Has a step | Goes on in the same direction, but suddenly bends more or less, like a line into an arc |
+| Changes the side | Swings from one side to the other |
+
+**Longest line** sets the size of the drawing, and the panel gives the smallest radius. It is in the **Inspect** tab, on the desktop only.
+
+#### Reflection {#reflectionButton icon=reflection-check}
+
+Lets a body mirror its surroundings like chrome. Dents and uneven transitions bend the picture.
+
+Choose the lamps of a studio, or sky and land. Turn the view, or turn the surroundings with **Turn**. It is in the **Inspect** tab, on the desktop only.
 
 ## Annotate tab {#annotate}
 
@@ -2431,6 +2522,43 @@ Pick a face or an edge of each part, as for [Constrain](#constrainButton). While
 
 In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
 
+#### Show {#showRelationsButton asm.show_relationships icon=relations-show}
+
+Shows a small sign in the 3D view for each constraint and joint, so that you see what holds a part.
+
+Select one or more parts first to see only theirs. Without a selection, all are shown.
+
+- Point at a sign to read its name and its parts. Click it to select the parts.
+- Double-click it to change the constraint. The right-click menu also drives, suppresses or deletes it.
+- A sign with a red frame belongs to a broken constraint. Point at it to read why.
+
+#### Show Sick {#showSickButton asm.show_sick icon=relations-sick}
+
+Shows signs only for the constraints and joints that are broken, such as after a face is gone.
+
+#### Hide All {#hideRelationsButton asm.hide_relationships icon=relations-hide}
+
+Takes the signs of constraints and joints away again.
+
+#### Drive {#driveConstraint icon=play}
+
+Moves a constraint or a joint through its values and takes the parts along, so that you see how a mechanism runs.
+
+1. Right-click a constraint or a joint in the browser and choose **Drive**.
+2. Type where it starts and ends. An angle can go on past 360 degrees.
+3. Press **Play**. The other buttons play backwards, go one step, or jump to an end.
+4. **OK** leaves the parts where they are now. **Cancel** puts them back.
+
+| Setting | What it does |
+| --- | --- |
+| Step | How far one step goes. Smaller steps are slower |
+| Pause | How long each step stays, in seconds |
+| Runs | How many times it plays |
+| There and back | Returns to the start before the next run |
+| Stop where parts touch | Stops at the first contact, and says which parts have met |
+
+You can drive Mate, Flush, Insert and Angle constraints, and Rotational, Slider, Cylindrical and Planar joints. Parts of a [contact set](#contactSetButton) always stop each other. To keep a run as a video, use [Animation](#animationButton).
+
 #### Motion {#motionButton icon=motion}
 
 Links the motion of parts that are connected by joints, so that a mechanism runs as a whole.
@@ -2534,10 +2662,76 @@ Lists the parts of the document, how many of each there are, and their mass.
 
 - **Structured** shows each assembly with its parts below it. The quantity is the number in one assembly.
 - **Parts only** leaves the assemblies out and counts every single part.
+- **Model data** lists everything that is placed, also what the other two leave out.
+
+Double-click a cell to change it. Item, Part Number, BOM Structure, Description, Revision and your own columns can be changed. What you type is saved in this assembly and does not change the files of the parts. Clear a cell to get the value from the file back.
+
+**BOM Structure** says how a part counts:
+
+- **Normal** is the usual one.
+- **Phantom** takes an assembly out of the list and puts its parts in its place.
+- **Reference** leaves the part out of the list and out of the total mass. Use it for a part that is only there to look at. **Model data** still shows it.
+- **Purchased** and **Inseparable** count an assembly as one part in **Parts only**.
+
+Click a heading to sort by it, and **Renumber** to give the rows the numbers 1, 2, 3 in that order. **Add Column** adds a column of your own, such as Supplier or Cost.
 
 Placed parts from the same file share a line, and an opposite hand has its own. A placed part has the [material](#materialChoice) that was chosen in its own file. **Export CSV** saves the list for a spreadsheet.
 
 The [parts list](#partsListButton) of a drawing shows the first level of this list, and its balloons have the same numbers.
+
+#### New Design View {#newDesignViewButton asm.new_view icon=save-view}
+
+Keeps what is visible, the colors and the camera under a name, so that you can come back to it.
+
+Views are listed in the browser below **Representations**. Double-click one to show it. **Default** shows every part. While a view is active, parts that you hide and colors that you choose belong to it. Right-click a view for more:
+
+- **Save Camera** lets the view look from where you look now.
+- **Lock** keeps the view as it is, whatever you hide.
+- **Rename** and **Delete** do what they say.
+
+A view changes nothing about the shape or the parts list.
+
+#### New Position {#newPositionButton asm.new_position icon=position}
+
+Keeps another position of the same parts, such as a door that is open or a cylinder that is out.
+
+1. Choose **New Position** and type a name.
+2. Change the values of constraints and joints, suppress some of them, or drag parts.
+3. Double-click **Main** below **Representations > Position** in the browser to go back.
+
+What you change belongs to the active position alone. A constraint that you add belongs to every position. What you change in **Main** also changes in the positions that have no value of their own for it.
+
+The model really is in the active position: Measure, Interference, drawings and exported files show the parts there.
+
+#### Simplify {#simplifyButton asm.simplify icon=simplify}
+
+Saves one light part made from the whole assembly, without the details that nobody needs.
+
+Use it when a machine is only a small piece of a larger model, or to give someone the outside without the inside.
+
+1. Hide the parts that should not be in it, if there are any.
+2. Choose what goes. The 3D view hides the parts that will be left out, and the panel counts them.
+3. Choose **OK** and a name for the file. The new part opens in its own tab.
+
+- **Leave out parts that cannot be seen** looks at the assembly from 26 sides and keeps what shows from any of them.
+- **Leave out parts smaller than** goes by the longest side of a part. 0 keeps all.
+- **Fill holes up to** fills round holes and slots of at most this size. 0 keeps all.
+- **Fill closed spaces inside** makes hollow solids full.
+- **Result** joins everything into one body, or keeps a body for each part.
+
+The new part does not follow later changes of the assembly: run **Simplify** again and choose the same file. Its mass is that of one material, so take the mass from the assembly.
+
+#### Follow Pattern {#patternFollowButton asm.pattern_follow icon=pattern-follow}
+
+Repeats a part at every place of a pattern that another part has inside, such as a screw at every hole of a flange.
+
+1. Place the screw and hold it in the first hole.
+2. Choose **Follow Pattern** and select the screw.
+3. Click the flange. When it has several patterns, choose one under **Follows**.
+
+When the screw sits in another hole than the first one, change **The part is at place**. The preview shows where the copies go. When the flange gets more holes later, **Update Parts** also adds the screws.
+
+A pattern that is missing in the list comes from a file that was saved by an older version. Open that part, change the pattern once and save it.
 
 ### Drag parts {#drag-parts}
 
@@ -2555,8 +2749,8 @@ A part can stand anywhere, or on a face. Select a face before you start: a part 
 
 Adds bolts with nuts and washers, and drills the holes for them through every body in one step.
 
-1. Select the flat face under the bolt heads.
-2. Add the **Other bodies** that the bolts go through.
+1. Click the place for the bolt on the flat face under its head. To measure from edges, click one or two of them and type the distances. Click a round edge to put the bolt in its center.
+2. Check the **Other bodies** that the bolts go through. The bodies below the bolt are filled in for you.
 3. Choose the bolt, and whether a nut or a threaded hole in the last body holds it.
 4. For several bolts, draw a sketch with points first and choose it under **Place**.
 
@@ -4639,7 +4833,7 @@ The tools work as in Desktop mode.
 ### What is only in Desktop mode {#tablet-differences}
 
 - The [Simulate tab](#simulate).
-- The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes, edge smoothness and curvature.
+- The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes, edge smoothness, curvature, curvature combs and reflections.
 - The [PDM tab](#pdm).
 - Drawings with a [file of their own](#drawingBrowser), and documents [side by side](#sideBySideButton).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.

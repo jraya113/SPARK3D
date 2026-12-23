@@ -24,6 +24,7 @@ using Argument = Function::generic_type;
 
 // Enough for every sensible rule, and done in a moment.
 constexpr std::uint64_t kMostLoopTurns = 1'000'000;
+constexpr std::uint64_t kMostTurns = 10'000'000; // Of all loops of a rule together
 constexpr std::size_t kLongestVector = 100'000;
 constexpr std::size_t kMostNotes = 50;
 
@@ -38,9 +39,14 @@ public:
         loop_set = e_all_loops;
         max_loop_iterations = kMostLoopTurns;
     }
+    /// ExprTk counts each loop by itself, so loops inside each other need a count of their own.
+    bool check() override { return ++turns_ <= kMostTurns; }
     void handle_runtime_violation(const violation_context&) override {
         throw RuleError("a loop does not end");
     }
+
+private:
+    std::uint64_t turns_ = 0;
 };
 
 /// Texts and numbers in a row, such as ('The width is ', width).

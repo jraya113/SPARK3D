@@ -94,6 +94,7 @@ protected:
         }
         FeatureNode flush;
         flush.type = FeatureType::Constraint;
+        flush.name = "Flush1";
         flush.parameters = {{"kind", static_cast<double>(spark3d::document::ConstraintKind::Flush)}};
         flush.targetBodyId = "body_1";
         flush.targetFaceId = Top("body_1");
@@ -118,6 +119,16 @@ protected:
     QString file;
     std::unique_ptr<spark3d::viewport::ViewportWidget> view;
 };
+
+TEST(ViewportPointTest, APixelHasItsPointBeforeTheViewIsDrawn) {
+    spark3d::viewport::ViewportWidget view; // Never shown, so nothing has set the size of the picture yet
+    view.resize(800, 600);
+    view.SetStandardView(spark3d::viewport::StandardView::Top);
+    const auto left = view.PointAtDepthOf({300.0, 300.0}, {});
+    const auto right = view.PointAtDepthOf({500.0, 300.0}, {});
+    EXPECT_GT(right.x, left.x + 0.01);
+    EXPECT_NEAR(right.y, left.y, 1.0e-6);
+}
 
 TEST_F(DesktopPartToolsTest, EachClickPlacesOneMorePart) {
     StartPlacing();
@@ -242,16 +253,19 @@ TEST_F(DesktopPartToolsTest, AJointTakesTheCornerNearestToTheClick) {
     ClickAndUse(QStringLiteral("jointButton"), [&](QDialog& panel) {
         panel.findChild<QToolButton*>(QStringLiteral("first"))->click();
         Move(view.get(), corner);
-        QTest::qWait(150);
-        auto* mark = workspace.findChild<QWidget*>(QStringLiteral("snapMark"));
-        ASSERT_NE(mark, nullptr);
-        EXPECT_TRUE(mark->isVisible());
+        QWidget* mark = nullptr; // A busy computer takes its time.
+        EXPECT_TRUE(QTest::qWaitFor([&]() {
+            mark = workspace.findChild<QWidget*>(QStringLiteral("snapMark"));
+            return mark && mark->isVisible();
+        }, 10000));
+        if (!mark) {
+            return panel.reject();
+        }
         Tap(corner);
         const auto* pick = panel.findChild<QToolButton*>(QStringLiteral("first"));
         EXPECT_TRUE(pick->text().contains(QStringLiteral("Corner"))) << pick->text().toStdString();
         Move(view.get(), QPoint(2, 2));
-        QTest::qWait(150);
-        EXPECT_FALSE(mark->isVisible());
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return !mark->isVisible(); }, 10000));
         panel.reject();
     });
 }
@@ -296,6 +310,98 @@ TEST_F(DesktopPartToolsTest, SymmetryTakesAPlaneOfTheBrowser) {
     ASSERT_EQ(session.ListFeatures().size(), 3U);
     // The right side of the first block is at x = 40, so the left side of the second one is at -40.
     EXPECT_NEAR(session.ListBodies()[1].bounds.min.x, -40.0, 1e-3);
+}
+
+TEST_F(DesktopPartToolsTest, DriveRunsThroughTheValuesAndKeepsTheLastOne) {
+    PlaceHeldPair();
+    const QString flush = QString::fromStdString(session.ListFeatures().back().id);
+    auto* tree = workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"));
+    const auto drive = [&](const std::function<void(QDialog&)>& use) {
+        const auto rows = tree->findItems(QStringLiteral("Flush"), Qt::MatchStartsWith | Qt::MatchRecursive);
+        ASSERT_FALSE(rows.isEmpty());
+        for (auto* above = rows[0]->parent(); above; above = above->parent()) {
+            above->setExpanded(true);
+        }
+        tree->scrollToItem(rows[0]);
+        bool found = false;
+        QTimer::singleShot(0, [&]() {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            ASSERT_NE(menu, nullptr);
+            for (auto* action : menu->actions()) {
+                if (action->text() == QStringLiteral("Drive...")) {
+                    found = true;
+                    QTimer::singleShot(0, [&]() {
+                        auto* panel = OpenDialog();
+                        ASSERT_NE(panel, nullptr);
+                        use(*panel);
+                    });
+                    menu->close();
+                    action->trigger();
+                    return;
+                }
+            }
+            menu->close();
+        });
+        emit tree->customContextMenuRequested(tree->visualItemRect(rows[0]).center());
+        EXPECT_TRUE(found);
+    };
+    const auto offset = [&]() { return session.GetFeature(flush.toStdString())->parameters["offset"]; };
+    const auto run = [&](QDialog& panel) {
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("end"))->setValue(4.0);
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("step"))->setValue(1.0);
+        panel.findChild<QToolButton*>(QStringLiteral("drivePlay"))->click();
+        auto* now = panel.findChild<QDoubleSpinBox*>(QStringLiteral("now"));
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return std::abs(now->value() - 4.0) < 1e-6; }, 5000)) << now->value();
+        panel.findChild<QToolButton*>(QStringLiteral("driveStepBack"))->click();
+        EXPECT_NEAR(now->value(), 3.0, 1e-6);
+    };
+    const auto before = session.ContentId();
+    drive([&](QDialog& panel) {
+        run(panel);
+        panel.reject();
+    });
+    EXPECT_EQ(session.ContentId(), before);
+    drive([&](QDialog& panel) {
+        run(panel);
+        panel.accept();
+    });
+    EXPECT_NEAR(offset(), 3.0, 1e-6) << status;
+}
+
+TEST_F(DesktopPartToolsTest, SignsShowWhatHoldsTheParts) {
+    PlaceHeldPair();
+    const auto marks = [&]() {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        return workspace.findChildren<QToolButton*>(QStringLiteral("relationMark"));
+    };
+    EXPECT_TRUE(marks().isEmpty());
+    Click(QStringLiteral("showRelationsButton"));
+    ASSERT_EQ(marks().size(), 1);
+    EXPECT_TRUE(marks()[0]->isVisible());
+    EXPECT_TRUE(marks()[0]->toolTip().startsWith(QStringLiteral("Flush1"))) << marks()[0]->toolTip().toStdString();
+    QTest::mouseClick(marks()[0], Qt::LeftButton);
+    EXPECT_EQ(view->SelectedItems().size(), 2U);
+
+    Click(QStringLiteral("showSickButton"));
+    EXPECT_TRUE(marks().isEmpty());
+    EXPECT_NE(status.find("No constraint"), std::string::npos) << status;
+    Click(QStringLiteral("showRelationsButton")); // Of the selected parts
+    EXPECT_EQ(marks().size(), 1);
+    ASSERT_TRUE(session.RemoveFeature(session.ListFeatures().back().id).ok);
+    workspace.RefreshFromDocument();
+    EXPECT_TRUE(marks().isEmpty());
+    Click(QStringLiteral("hideRelationsButton"));
+}
+
+TEST_F(DesktopPartToolsTest, ArrowsShowTheDegreesOfFreedom) {
+    PlaceHeldPair();
+    EXPECT_EQ(workspace.findChild<QWidget*>(QStringLiteral("freedomArrows")), nullptr);
+    Click(QStringLiteral("freedomButton"));
+    auto* arrows = workspace.findChild<QWidget*>(QStringLiteral("freedomArrows"));
+    ASSERT_NE(arrows, nullptr) << status;
+    EXPECT_TRUE(arrows->isVisible());
+    Click(QStringLiteral("freedomButton"));
+    EXPECT_FALSE(arrows->isVisible());
 }
 
 TEST_F(DesktopPartToolsTest, GridSnapMovesInSteps) {

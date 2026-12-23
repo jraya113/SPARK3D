@@ -71,4 +71,10 @@ void NumberByBalloons(Drawing& drawing, const Sheet& sheet, const View& view, co
 /// The parts in the order of their numbers.
 [[nodiscard]] std::vector<Part> InOrder(std::vector<Part> parts, const std::vector<std::string>& order);
 
+/// The number of a part in the parts list and in its balloon.
+[[nodiscard]] std::string ItemOf(const std::vector<Part>& parts, std::size_t index);
+
+/// How many there are of a part.
+[[nodiscard]] int QuantityOf(const Part& part);
+
 } // namespace spark3d::drawing

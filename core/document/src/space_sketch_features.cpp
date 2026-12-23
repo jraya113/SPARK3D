@@ -2,6 +2,7 @@
 
 #include "feature_support.hpp"
 #include "spark3d/document/space_sketch.hpp"
+#include "spark3d/kernel/bridge_curve.hpp"
 #include "spark3d/kernel/solid_features.hpp"
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/surface_features.hpp"
@@ -255,6 +256,42 @@ Outcome Crossing(const FeatureNode& f, const FeatureContext& context) {
     return Curves(second ? kernel::CrossingCurves(first.value, second.value) : second);
 }
 
+/// One side of a bridge: an edge of a body, or the line of a sketch.
+kernel::Result<Shape> BridgedLine(const FeatureContext& context, const std::string& bodyId, const std::vector<std::string>& edges,
+                                  const std::string& sketchId) {
+    using Out = kernel::Result<Shape>;
+    if (!sketchId.empty()) {
+        const auto* sketch = FindLines(sketchId, context);
+        return sketch ? PathOf(*sketch) : Out::Failure(SketchMissing(sketchId));
+    }
+    if (edges.empty()) {
+        return Out::Failure("Select an edge or a sketch for each side of the bridge");
+    }
+    const BodyView body = context.findBody(bodyId);
+    if (!body.shape || !body.edges) {
+        return Out::Failure(BodyMissing(bodyId));
+    }
+    const auto edge = std::find_if(body.edges->begin(), body.edges->end(), [&](const EdgeRef& e) { return e.id == edges.front(); });
+    return edge == body.edges->end() ? Out::Failure("A selected edge is gone. Select the edges again")
+                                     : kernel::EdgeAsLine(*body.shape, edge->currentIndex);
+}
+
+Outcome Bridge(const FeatureNode& f, const FeatureContext& context) {
+    const auto sketch = [&](std::size_t i) { return i < f.referenceFeatureIds.size() ? f.referenceFeatureIds[i] : std::string(); };
+    const auto smooth = [&](const char* name) {
+        return static_cast<kernel::Smoothness>(std::clamp(GetInt(f, name, static_cast<int>(kernel::Smoothness::Curvature)), 0, 3));
+    };
+    const auto first = BridgedLine(context, f.targetBodyId, f.targetEdgeIds, sketch(0));
+    const auto second = BridgedLine(context, f.toolBodyId, f.toolEdgeIds, sketch(1));
+    if (!first || !second) {
+        return Fail(first ? second.error : first.error);
+    }
+    return Curves(kernel::BridgeCurve({first.value, Get(f, param::kAtPercent, 100.0) / 100.0, GetInt(f, param::kOtherSide, 0) != 0,
+                                       smooth(param::kSmoothness), Get(f, param::kTension, 1.0)},
+                                      {second.value, Get(f, param::kAtPercent2, 0.0) / 100.0, GetInt(f, param::kOtherSide2, 0) != 0,
+                                       smooth(param::kSmoothness2), Get(f, param::kTension2, 1.0)}));
+}
+
 } // namespace
 
 kernel::Result<FeatureOutcome> EvaluateSpaceSketch(const FeatureNode& f, const FeatureContext& context) {
@@ -263,6 +300,7 @@ kernel::Result<FeatureOutcome> EvaluateSpaceSketch(const FeatureNode& f, const F
     case SpaceSource::Helix: return Helix(f, context);
     case SpaceSource::Projected: return Projected(f, context);
     case SpaceSource::Crossing: return Crossing(f, context);
+    case SpaceSource::Bridge: return Bridge(f, context);
     }
     return Fail("Unknown kind of 3D sketch");
 }
@@ -270,6 +308,22 @@ kernel::Result<FeatureOutcome> EvaluateSpaceSketch(const FeatureNode& f, const F
 const FeatureNode* FindLines(const std::string& id, const FeatureContext& context) {
     const auto* flat = FindActive(id, context, FeatureType::Sketch);
     return flat ? flat : FindActive(id, context, FeatureType::Sketch3D);
+}
+
+kernel::Result<Shape> LoftSectionOf(const FeatureNode& sketch, bool forSurface) {
+    if (sketch.type == FeatureType::Sketch3D) {
+        return forSurface ? PathOf(sketch) : kernel::Result<Shape>::Failure(
+            "A 3D sketch can shape a loft that makes a surface. For a solid, select flat profiles");
+    }
+    if (!sketch.sketch) {
+        return kernel::Result<Shape>::Failure("The sketch is empty");
+    }
+    const auto curves = ProfileOf(*sketch.sketch);
+    const auto points = LoosePointsOf(*sketch.sketch);
+    if (curves.empty() && points.size() == 1) {
+        return kernel::MakePointSection(InSpace(sketch.plane, points.front()));
+    }
+    return forSurface ? kernel::MakeLines(curves, sketch.plane) : kernel::MakeProfileFaces(curves, sketch.plane);
 }
 
 kernel::Result<Shape> PathOf(const FeatureNode& sketch) {

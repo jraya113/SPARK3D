@@ -1,3 +1,4 @@
+#include "spark3d/drawing/arrange.hpp"
 #include "glyphs.hpp"
 #include "painter.hpp"
 
@@ -371,8 +372,8 @@ void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info
         if (isLost) {
             out.lost.push_back(symbol.id);
         }
-        const std::string number = isLost ? "?" : std::to_string(part - info.parts.begin() + 1);
-        const std::string count = isLost ? std::string() : std::to_string(part->bodies.size());
+        const std::string number = isLost ? "?" : ItemOf(info.parts, static_cast<std::size_t>(part - info.parts.begin()));
+        const std::string count = isLost ? std::string() : std::to_string(QuantityOf(*part));
         const double wide = std::max(TextWidth(number, kTextHeight), balloon->shape == BalloonShape::Split ? TextWidth(count, kTextHeight) : 0.0);
         const double radius = std::max(balloon->shape == BalloonShape::Split ? 6.0 : 5.0, 0.5 * wide + 2.0);
         const Vec2 at = symbol.at;

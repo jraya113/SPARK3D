@@ -72,6 +72,7 @@ FeatureForm::FeatureForm(DesktopWorkspace& workspace, ParameterDialog& panel, Fe
 
 FeatureForm::~FeatureForm() {
     drawing_.reset();
+    pointNet_.reset();
     if (std::exchange(workspace_.previewedDecal_, std::nullopt)) {
         workspace_.ShowBodyLooks();
     }

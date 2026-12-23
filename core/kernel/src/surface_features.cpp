@@ -445,7 +445,7 @@ Result<Shape> SweepLines(const Shape& lines, const Shape& path, SweepOrientation
     });
 }
 
-Result<Shape> LoftLines(const std::vector<Shape>& sections, bool ruled, const Shape& centerline) {
+Result<Shape> LoftLines(const std::vector<Shape>& sections, bool ruled, const Shape& centerline, bool matched) {
     return Guarded("The sections could not be joined", [&]() -> Out {
         if (sections.size() < 2) {
             return Out::Failure("A loft needs at least two sections");
@@ -493,6 +493,7 @@ Result<Shape> LoftLines(const std::vector<Shape>& sections, bool ruled, const Sh
             return pipe.IsDone() ? CheckedSurface(pipe.Shape(), failure) : Out::Failure(failure);
         }
         BRepOffsetAPI_ThruSections loft(false, ruled);
+        loft.CheckCompatibility(!matched);
         for (const auto& part : parts) {
             if (part.ShapeType() == TopAbs_VERTEX) {
                 loft.AddVertex(TopoDS::Vertex(part));

@@ -25,6 +25,9 @@ add_library(spark3d_document STATIC
     src/body_to_part.cpp
     src/linked_parts.cpp
     src/browser_notes.cpp
+    src/bom_settings.cpp
+    src/representations.cpp
+    src/simplify.cpp
     src/component.cpp
     src/noted_threads.cpp
     src/component_copy.cpp
@@ -49,6 +52,7 @@ add_library(spark3d_document STATIC
     src/hole_place.cpp
     src/imported_body.cpp
     src/length_unit.cpp
+    src/linked_file.cpp
     src/wire_list.cpp
     src/mold_features.cpp
     src/plastic_features.cpp

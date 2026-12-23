@@ -6,9 +6,13 @@
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/surface_blend.hpp"
 #include "spark3d/kernel/surface_features.hpp"
+#include "spark3d/kernel/surface_heal.hpp"
+#include "spark3d/kernel/surface_points.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <string>
 #include <utility>
 
 namespace spark3d::document {
@@ -187,6 +191,73 @@ Outcome Match(const FeatureNode& f, const FeatureContext& context) {
     });
 }
 
+Outcome Heal(const FeatureNode& f, const FeatureContext& context) {
+    if (f.toolBodyIds.empty()) {
+        return Fail("Select at least one body");
+    }
+    std::vector<Shape> bodies;
+    for (const auto& id : f.toolBodyIds) {
+        const BodyView body = context.findBody(id);
+        if (!body.shape) {
+            return Fail(BodyMissing(id));
+        }
+        bodies.push_back(*body.shape);
+    }
+    const auto healed = kernel::HealSurfaces(
+        bodies, {Get(f, param::kGap, 0.1), Get(f, param::kSmallest, 0.01), Get(f, param::kHoleSize, 0.0), IsOn(f, param::kMergeFaces)});
+    return healed ? Outcome::Success({healed.value.shape, f.toolBodyIds, false, {}, {}, {}, {}}) : Fail(healed.error);
+}
+
+Outcome UndoTrim(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape || !body.faces || !body.edges) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    const auto faces = IndicesOf(*body.faces, f.targetFaceIds, "Face");
+    const auto edges = IndicesOf(*body.edges, f.targetEdgeIds, "Edge");
+    if (!faces || !edges) {
+        return Fail(faces ? edges.error : faces.error);
+    }
+    return Done(kernel::Untrim(*body.shape, {faces.value, edges.value, IsOn(f, param::kOutline)}));
+}
+
+Outcome TakeApart(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape || !body.faces) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    const auto faces = IndicesOf(*body.faces, f.targetFaceIds, "Face");
+    if (!faces) {
+        return Fail(faces.error);
+    }
+    const auto parts = kernel::Unstitch(*body.shape, faces.value, IsOn(f, param::kEach));
+    if (!parts) {
+        return Fail(parts.error);
+    }
+    FeatureOutcome outcome;
+    outcome.changedTarget = parts.value.front();
+    for (std::size_t i = 1; i < parts.value.size(); ++i) {
+        if (i == 1) {
+            outcome.shape = parts.value[i];
+        } else {
+            outcome.others.push_back({f.outputBodyId + ".s" + std::to_string(i), f.name, parts.value[i], std::nullopt});
+        }
+    }
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome Reverse(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    auto outcome = Done(kernel::TurnOver(*body.shape));
+    if (outcome) {
+        outcome.value.onlyMoved = true;
+    }
+    return outcome;
+}
+
 } // namespace
 
 kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const FeatureContext& context) {
@@ -219,6 +290,17 @@ kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const Featu
     case FeatureType::ReplaceFace: return Replace(f, context);
     case FeatureType::BlendSurface: return Blend(f, context);
     case FeatureType::MatchSurface: return Match(f, context);
+    case FeatureType::HealSurfaces: return Heal(f, context);
+    case FeatureType::ControlPoints:
+        return OnFaces(f, context, [&](const Shape& body, const std::vector<int>& faces) {
+            const auto borders = std::clamp(GetInt(f, param::kBorders, static_cast<int>(kernel::BorderHold::InPlace)), 0, 3);
+            return kernel::MoveControlPoints(
+                body, faces.front(),
+                {GetInt(f, param::kPointsAcross, 6), GetInt(f, param::kPointsAlong, 6), static_cast<kernel::BorderHold>(borders)}, f.pointMoves);
+        });
+    case FeatureType::Untrim: return UndoTrim(f, context);
+    case FeatureType::Unstitch: return TakeApart(f, context);
+    case FeatureType::ReverseNormal: return Reverse(f, context);
     default: return Fail("Not a surface operation");
     }
 }

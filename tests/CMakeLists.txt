@@ -20,6 +20,11 @@ add_executable(spark3d_core_tests
     sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
     surface_blend_tests.cpp
+    surface_heal_tests.cpp
+    bridge_curve_tests.cpp
+    surface_points_tests.cpp
+    section_match_tests.cpp
+    sweep_law_tests.cpp
     surface_features_tests.cpp
     small_holes_tests.cpp
     surface_samples_tests.cpp

@@ -375,6 +375,7 @@ class SlowLock:
     def __init__(self):
         self.lock = threading.Lock()
         self.acquire = self.lock.acquire
+        self.locked = self.lock.locked
     def release(self):
         sum(range(5000000))
         self.lock.release()
@@ -392,7 +393,7 @@ with condition:
 print("both")
 )",
                                  0.02);
-    EXPECT_EQ(Notes(result), "");
+    ASSERT_EQ(Notes(result), "");
     EXPECT_EQ(result.serial.at("J1"), "both\n");
 }
 

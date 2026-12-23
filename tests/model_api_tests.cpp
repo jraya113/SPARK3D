@@ -315,3 +315,19 @@ TEST_F(ModelApiTest, HolesGoWhereTheSketchHasPoints) {
     Do("add_feature", {{"type", "Hole"}, {"face", "top"}, {"sketch", "Places"}, {"diameter", 6}, {"throughAll", true}});
     EXPECT_NEAR(session.ListBodies().front().volume, full - 2.0 * 3.14159265 * 9.0 * 5.0, 1e-3);
 }
+
+TEST_F(ModelApiTest, AFaceIsBentByMovingPoints) {
+    Do("add_feature", {{"type", "Box"}, {"dx", 60}, {"dy", 40}, {"dz", 10}});
+    const json bend{{"type", "ControlPoints"}, {"face", "top"}, {"borders", "InPlace"}, {"moves", {{2, 2, 0, 0, 6}, {3, 3, 0, 0, 6}}}};
+    Do("add_feature", bend);
+    EXPECT_GT(Volume(), 24000.0 + 500.0);
+    auto wrong = bend;
+    wrong["face"] = "bottom";
+    wrong["moves"] = json::array({json::array({2, 2, 6})});
+    const auto problem = Fails("add_feature", wrong);
+    EXPECT_NE(problem.find("[row, column, x, y, z]"), std::string::npos) << problem;
+    wrong["moves"] = json::array({json::array({2, 200, 0, 0, 6})});
+    Fails("add_feature", wrong);
+    const auto features = Do("list_features");
+    EXPECT_EQ(features.back()["moves"], bend["moves"]);
+}
