@@ -143,7 +143,7 @@ void DesktopWorkspace::RefreshDrawingBrowser() {
             }
             return item;
         };
-        auto* row = within(root, QString::fromStdString(sheet.name), QStringLiteral("new-sheet"), 0);
+        auto* row = within(root, sheet.isPrinted ? QString::fromStdString(sheet.name) : tr("%1 (not printed)").arg(QString::fromStdString(sheet.name)), QStringLiteral("new-sheet"), 0);
         row->setData(0, Qt::UserRole, sheet.id);
         if (isShown) {
             QFont bold = drawingBrowser_->font();
@@ -235,7 +235,7 @@ void DesktopWorkspace::ShowDrawingBrowserMenu(const QPoint& at) {
             menu.addAction(tr("Activate"), this, [this, index]() { sheetTabs_->setCurrentIndex(index); })->setEnabled(index != drawingCanvas_->SheetIndex());
             menu.addAction(tr("Edit Sheet..."), this, run([this, index]() {
                                sheetTabs_->setCurrentIndex(index);
-                               OnSheetSetup();
+                               OnEditSheet();
                            }));
             menu.addAction(tr("Delete Sheet"), this, run([this, index]() {
                                sheetTabs_->setCurrentIndex(index);

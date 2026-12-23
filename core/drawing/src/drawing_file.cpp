@@ -67,6 +67,11 @@ constexpr std::array kDimensionStandards{NamedValue<DimensionStandard>{Dimension
 constexpr std::array kReaches{NamedValue<ToleranceReach>{ToleranceReach::Feature, "feature"},
                               NamedValue<ToleranceReach>{ToleranceReach::AllAround, "allAround"},
                               NamedValue<ToleranceReach>{ToleranceReach::AllOver, "allOver"}};
+constexpr std::array kBlockCorners{NamedValue<BlockCorner>{BlockCorner::LowerRight, "lowerRight"},
+                                   NamedValue<BlockCorner>{BlockCorner::LowerLeft, "lowerLeft"},
+                                   NamedValue<BlockCorner>{BlockCorner::UpperRight, "upperRight"},
+                                   NamedValue<BlockCorner>{BlockCorner::UpperLeft, "upperLeft"}};
+
 constexpr std::array kProjections{NamedValue<Projection>{Projection::ThirdAngle, "third"},
                                   NamedValue<Projection>{Projection::FirstAngle, "first"}};
 
@@ -748,6 +753,18 @@ std::string Serialize(const Drawing& drawing) {
         if (sheet.block) {
             s["block"] = ToJson(*sheet.block);
         }
+        if (sheet.corner != BlockCorner::LowerRight) {
+            s["corner"] = NameOf(kBlockCorners, sheet.corner);
+        }
+        if (!sheet.revision.empty()) {
+            s["revision"] = sheet.revision;
+        }
+        if (!sheet.isCounted) {
+            s["counted"] = false;
+        }
+        if (!sheet.isPrinted) {
+            s["printed"] = false;
+        }
         j["sheets"].push_back(std::move(s));
     }
     // A text that is no valid UTF-8 must not stop the document from being saved.
@@ -817,6 +834,12 @@ kernel::Result<Drawing> Parse(std::string_view text) {
             if (const auto own = s.find("block"); own != s.end()) {
                 sheet.block = std::make_shared<const OwnTitleBlock>(BlockFrom(*own));
             }
+            if (const auto corner = s.find("corner"); corner != s.end()) {
+                sheet.corner = ValueOf(kBlockCorners, *corner);
+            }
+            sheet.revision = s.value("revision", std::string());
+            sheet.isCounted = s.value("counted", true);
+            sheet.isPrinted = s.value("printed", true);
             drawing.sheets.push_back(std::move(sheet));
         }
         Check(drawing);

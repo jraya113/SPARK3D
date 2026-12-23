@@ -877,7 +877,8 @@ std::optional<drawing::SheetSketch> DrawingCanvas::BuildSketch(const Vec2& at) c
     }
     if (sketch.kind == drawing::SketchKind::Cloud || sketch.kind == drawing::SketchKind::Tag) {
         const auto& all = editor_.Get();
-        sketch.text = drawing::LastRevision(all);
+        const Sheet& on = CurrentSheet();
+        sketch.text = on.revision.empty() ? drawing::LastRevision(all) : on.revision;
         if (sketch.text.empty()) {
             sketch.text = all.titleBlock.revision.empty() ? "A" : all.titleBlock.revision;
         }

@@ -1109,6 +1109,8 @@ private:
     void OnNewSheet();
     void OnDeleteSheet();
     void OnSheetSetup();
+    void OnEditSheet();
+    void EditSheet(bool withDrawing);
     enum class DrawingFormat { Pdf,
                                Dxf,
                                Dwg };

@@ -28,6 +28,9 @@ struct ReadTitleBlock {
 /// title block goes on standing on it.
 void SetTitleBlock(Drawing& drawing, const std::shared_ptr<const OwnTitleBlock>& block);
 
+/// Moves the title block of the sheet. Its parts list goes along, and the other tables make room.
+void SetCorner(Sheet& sheet, BlockCorner corner);
+
 // --- Templates ---
 
 /// What a sheet has in common with others like it: the paper, the projection, the title block, the

@@ -146,7 +146,7 @@ std::vector<int> PlaceHarness(Drawing& drawing, Sheet& sheet, const DocumentInfo
         DrawHarness(paint, sheet.tables.back(), info, graphics);
         return graphics.areas.back();
     };
-    Vec2 at{kFrameMargin + kGap, sheet.height - kFrameMargin - kGap};
+    Vec2 at{kFrameMargin + kGap, FreeArea(sheet)[1].v - kGap};
     if (wanted(TableKind::Harness)) {
         if (scale <= 0.0) {
             const auto [low, high] = ExtentOf(*harness);

@@ -71,6 +71,7 @@ ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentIn
         const auto& block = drawing.titleBlock;
         const Sheet& sheet = drawing.sheets[index];
         const auto either = [](const std::string& typed, const std::string& usual) { return typed.empty() ? usual : typed; };
+        const auto isCounted = [](const Sheet& each) { return each.isCounted; };
         if (name == "TITLE") {
             return either(block.title, info.title);
         }
@@ -91,13 +92,14 @@ ValueOfName ValuesOf(const Drawing& drawing, std::size_t index, const DocumentIn
             return !isScaled ? std::string("-") : ScaleText(MainScale(sheet));
         }
         if (name == "REVISION") {
-            return either(block.revision, LastRevision(drawing));
+            return RevisionOf(drawing, sheet);
         }
         if (name == "SHEET") {
-            return std::to_string(index + 1);
+            const auto end = drawing.sheets.begin() + static_cast<std::ptrdiff_t>(index) + 1;
+            return sheet.isCounted ? std::to_string(std::count_if(drawing.sheets.begin(), end, isCounted)) : std::string("-");
         }
         if (name == "SHEETS") {
-            return std::to_string(drawing.sheets.size());
+            return std::to_string(std::count_if(drawing.sheets.begin(), drawing.sheets.end(), isCounted));
         }
         const auto it = block.more.find(name);
         if (it == block.more.end() || it->second.empty()) {
@@ -179,8 +181,8 @@ void DrawStandard(Painter& paint, const Vec2& low, const ValueOfName& valueOf, c
     paint.Text(WithValues("<UNITS>", valueOf), {high.u - 4.0, y2 - 4.2}, 2.5, Align::Right);
 }
 
-/// What ASME drawings say about their dimensions as a whole, in a box at the left of the standard title
-/// block. On a narrow sheet it is in the upper left corner.
+/// What ASME drawings say about their dimensions as a whole, in a box beside the standard title block. On a
+/// narrow sheet it is at the left of the other end of the sheet.
 void DrawGeneralNotes(Painter& paint, const Sheet& sheet, const Vec2& block, bool isInch, const std::string& tolerances) {
     constexpr double kWidth = 62.0;
     constexpr double kText = 2.2;
@@ -207,10 +209,12 @@ void DrawGeneralNotes(Painter& paint, const Sheet& sheet, const Vec2& block, boo
     }
     lines.push_back("DIMENSIONING AND TOLERANCING");
     lines.push_back(std::string("PER ") + kAsmeName);
-    const bool isNarrow = block.u - kWidth < kFrameMargin;
-    const double left = isNarrow ? kFrameMargin : block.u - kWidth;
+    const bool isNarrow = kStandardWidth + kWidth > sheet.width - 2.0 * kFrameMargin;
+    const double left = isNarrow ? kFrameMargin : IsRight(sheet.corner) ? block.u - kWidth
+                                                                        : block.u + kStandardWidth;
     const double height = isNarrow ? kStep * static_cast<double>(lines.size()) + 2.0 : kStandardHeight;
-    const double top = isNarrow ? sheet.height - kFrameMargin : block.v + kStandardHeight;
+    const double top = !isNarrow ? block.v + kStandardHeight : IsUpper(sheet.corner) ? kFrameMargin + height
+                                                                                     : sheet.height - kFrameMargin;
     paint.Box(Pen::Frame, {left, top - height}, {left + kWidth, top});
     double v = top - 1.0 - kText;
     for (const auto& line : lines) {
@@ -278,8 +282,19 @@ const OwnTitleBlock* BlockOf(const Sheet& sheet) {
 
 std::array<Vec2, 2> TitleBlockArea(const Sheet& sheet) {
     const auto* own = BlockOf(sheet);
-    const double right = sheet.width - kFrameMargin;
-    return {Vec2{right - (own ? own->width : kStandardWidth), kFrameMargin}, Vec2{right, kFrameMargin + (own ? own->height : kStandardHeight)}};
+    const Vec2 size{own ? own->width : kStandardWidth, own ? own->height : kStandardHeight};
+    const Vec2 low{IsRight(sheet.corner) ? sheet.width - kFrameMargin - size.u : kFrameMargin,
+                   IsUpper(sheet.corner) ? sheet.height - kFrameMargin - size.v : kFrameMargin};
+    return {low, Add(low, size)};
+}
+
+std::array<Vec2, 2> FreeArea(const Sheet& sheet) {
+    const auto block = TitleBlockArea(sheet);
+    const Vec2 high{sheet.width - kFrameMargin, sheet.height - kFrameMargin};
+    if (IsUpper(sheet.corner)) {
+        return {Vec2{kFrameMargin, kFrameMargin}, Vec2{high.u, block[0].v}};
+    }
+    return {Vec2{kFrameMargin, block[1].v}, high};
 }
 
 std::vector<std::string> ExtraFields(const OwnTitleBlock& block) {

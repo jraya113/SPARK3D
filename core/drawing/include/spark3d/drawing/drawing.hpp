@@ -357,7 +357,8 @@ struct Table {
     int id = 0;
     TableKind kind = TableKind::Parts;
     /// The corner that stays in place when the table grows: the lower right one of a parts list,
-    /// the upper right one of a revision table, and the upper left one of a hole or weld table.
+    /// the upper right one of a revision table, and the upper left one of a hole or weld table. With the
+    /// title block in another corner, a parts list grows away from it, and a revision table makes room for it.
     Vec2 at{};
     int view = 0;  // Whose holes, bends, parts or welds are listed. Without one, parts and welds are those of the first file
     Vec2 origin{}; // The holes are measured from here, in the coordinates of the view
@@ -419,6 +420,12 @@ struct OwnTitleBlock {
     std::vector<Text> texts;
 };
 
+/// Where on the sheet the title block is.
+enum class BlockCorner { LowerRight,
+                         LowerLeft,
+                         UpperRight,
+                         UpperLeft };
+
 struct Sheet {
     int id = 0;
     std::string name;
@@ -433,6 +440,10 @@ struct Sheet {
     std::vector<SheetSketch> sketches;
     std::vector<SheetPicture> pictures;
     std::shared_ptr<const OwnTitleBlock> block; // Null for the standard title block
+    BlockCorner corner = BlockCorner::LowerRight;
+    std::string revision{};  // Empty for that of the drawing
+    bool isCounted = true;   // In "sheet 2 of 3"
+    bool isPrinted = true;   // Also in the PDF file
 };
 
 /// What the user types into the title block. Empty fields take their value from the document.
@@ -542,6 +553,8 @@ void DropUnusedSources(Drawing& drawing);
 [[nodiscard]] std::string LetterAt(int index, bool forDatum = true);
 /// What the newest revision table says last, or nothing.
 [[nodiscard]] std::string LastRevision(const Drawing& drawing);
+/// What the title block of this sheet says: its own revision, that of the drawing, or the last one in a table.
+[[nodiscard]] std::string RevisionOf(const Drawing& drawing, const Sheet& sheet);
 
 // --- Changing a drawing. `sheet` always belongs to `drawing`. ---
 /// A drawing with one empty A3 sheet.
