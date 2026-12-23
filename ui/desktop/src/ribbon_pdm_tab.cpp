@@ -63,11 +63,16 @@ void DesktopWorkspace::BuildPdmTab() {
                                             item("pdmRestoreButton", tr("Restore"), "pdm-restore", C::Restore, tr("Brings a deleted file back")),
                                             item("pdmRollBackButton", tr("Roll Back"), "pdm-roll-back", C::RollBack,
                                                  tr("Makes an older version the newest one again"))});
+    auto* share = large("pdmShareViewButton", tr("Share\nView"), "pdm-share-view", C::ShareView,
+                        tr("Makes a link that shows the open model in a web browser, where others can write comments"));
+    auto* views = large("pdmSharedViewsButton", tr("Shared\nViews"), "pdm-shared-views", C::SharedViews,
+                        tr("Lists the shared views with their links and comments, and ends sharing"));
     auto* tab = MakeRibbonTab(ribbon_, {{tr("Vault"), {connectButton, server}, true},
                                         {tr("Add"), {document, add}},
                                         {tr("Work"), {checkOut, checkIn, work}, true},
                                         {tr("Use"), {open, place}},
                                         {tr("Release"), {release, revision, states}},
+                                        {tr("Share"), {share, views}},
                                         {tr("Manage"), {names, removal}}});
     pdmTabIndex_ = ribbon_->addTab(tab, tr("PDM"));
     for (const auto& [name, command] : commands) {
@@ -122,6 +127,10 @@ void DesktopWorkspace::MakePdmPage() {
     };
     host.updateParts = [this]() { UpdatePartsOfAll(); };
     host.moved = [this](const QString& from, const QString& to) { MoveOpenFile(from, to); };
+    host.viewName = [this]() {
+        return documentPath_.isEmpty() ? tr("New model") : QFileInfo(documentPath_).completeBaseName();
+    };
+    host.makeView = [this](QString& problem) { return ViewToShare(problem); };
     pdmPage_ = new PdmPage(std::move(host), viewportHost_);
     connect(pdmPage_, &PdmPage::StateChanged, this, &DesktopWorkspace::UpdatePdmButtons);
     connect(pdmPage_, &PdmPage::Message, this, &DesktopWorkspace::StatusMessage);

@@ -18,10 +18,13 @@
 namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildInspectTab() {
-    ribbon_->addTab(
-        MakeRibbonTab(
-            ribbon_,
-            {{tr("Measure"),
+    std::vector<QWidget*> compare;
+#ifdef SPARK3D_HAS_FIND_SIMILAR
+    compare.push_back(MakeLargeButton(this, {QStringLiteral("findSimilarButton"), tr("Find\nSimilar"), QStringLiteral("find-similar"),
+                                             [this]() { OnFindSimilar(); }, tr("Looks in a vault or a folder for parts of the same form")}));
+#endif
+    std::vector<RibbonGroup> groups{
+            {tr("Measure"),
               {MakeLargeButton(this, CommandItem("measureButton", tr("Measure"), "tools.measure",
                                                  tr("Sizes of a body, face or edge, or the distance and angle between two"))),
                MakeLargeButton(this, {QStringLiteral("massPropertiesButton"), tr("Mass\nProperties"), QStringLiteral("mass-properties"),
@@ -54,8 +57,11 @@ void DesktopWorkspace::BuildInspectTab() {
               {MakeSmallButtons(this, {{QStringLiteral("overhangButton"), tr("Overhang Analysis"), QStringLiteral("overhang"),
                                         [this]() { OnCheckOverhang(); }, tr("Shows which places need support in a 3D printer, and how the part stands best")},
                                        {QStringLiteral("sendToPrinterButton"), tr("Send to 3D Printing"), QStringLiteral("send-to-printer"),
-                                        [this]() { OnSendToPrinter(); }, tr("Opens the part in the program of your 3D printer")}})}}}),
-        tr("Inspect"));
+                                        [this]() { OnSendToPrinter(); }, tr("Opens the part in the program of your 3D printer")}})}}};
+    if (!compare.empty()) {
+        groups.push_back({tr("Compare"), compare});
+    }
+    ribbon_->addTab(MakeRibbonTab(ribbon_, groups), tr("Inspect"));
 }
 
 void DesktopWorkspace::OnMeasure() {

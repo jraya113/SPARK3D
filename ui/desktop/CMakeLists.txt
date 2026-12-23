@@ -53,6 +53,7 @@ add_library(spark3d_ui_desktop STATIC
     src/recovery_commands.cpp
     src/recovery_store.cpp
     src/recovery_store.hpp
+    src/board_update.cpp
     src/electronics_commands.cpp
     src/harness_dialog.cpp
     src/harness_dialog.hpp
@@ -319,6 +320,10 @@ if(TARGET spark3d::pdm)
         src/pdm_page.hpp
         src/pdm_session.cpp
         src/pdm_session.hpp
+    src/pdm_views.cpp
+    src/pdm_views.hpp
+    src/shared_view.cpp
+    src/shared_view.hpp
         src/ribbon_pdm_tab.cpp
     )
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::pdm)
@@ -360,6 +365,10 @@ endif()
 if(TARGET spark3d::recognition)
     target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_RECOGNITION=1)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::recognition)
+    if(TARGET spark3d::io)
+        target_compile_definitions(spark3d_ui_desktop PRIVATE SPARK3D_HAS_FIND_SIMILAR=1)
+        target_sources(spark3d_ui_desktop PRIVATE src/find_similar.cpp)
+    endif()
 endif()
 
 if(TARGET spark3d::assembly)

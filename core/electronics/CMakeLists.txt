@@ -19,6 +19,7 @@ target_link_libraries(spark3d_plc PUBLIC spark3d_compile_options)
 target_compile_features(spark3d_plc PUBLIC cxx_std_20)
 
 add_library(spark3d_electronics STATIC
+    src/board_update.cpp
     src/circuit.cpp
     src/circuit_run.cpp
     src/component_models.cpp

@@ -2142,6 +2142,12 @@ Colors a body by how a mold releases it, and shows undercuts and walls that need
 
 It is in the **Inspect** tab, on the desktop only. The body is checked in small triangles, so the edge of a color can be a little off.
 
+#### Find Similar {#findSimilarButton icon=find-similar}
+
+Finds parts of the same form as the open part or the selected bodies, in a folder or in the vault.
+
+Larger, smaller and mirrored ones count too, and the list says how the size differs. Assemblies are left out.
+
 #### Wall Thickness {#wallThicknessButton icon=wall-thickness}
 
 Colors a body by the thickness of its walls, and shows where they are too thin or too thick.
@@ -3750,7 +3756,17 @@ Makes a 3D device from a KiCad board, with the board and every component as a bo
 
 The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import** adds only the shape of a board to the document that is open.
 
-SPARK3D does not follow later changes in KiCad. Open the board again to get them.
+SPARK3D does not follow later changes in KiCad by itself. [Update Board](#updateBoardButton) brings them in.
+
+#### Update Board {#updateBoardButton icon=circuit-board-update}
+
+Brings in what has changed in KiCad since the board was opened.
+
+1. Save the board in KiCad.
+2. Click **Update Board**. If the board file has moved, choose it.
+3. Look at the list of changes and click **Update**.
+
+What did not change on the board stays where it is, with everything that you added to it here. **Undo** brings the old board back.
 
 #### New PLC {#newPlcButton icon=plc}
 
@@ -4778,6 +4794,16 @@ Only administrators can use it. Turn off **Can sign in** for someone who has lef
 Shows the address and fingerprint of the server, and where your copies are.
 
 You can also change your password and disconnect here. For a vault on this computer, you can back it up and stop its server.
+
+#### Share View {#pdmShareViewButton icon=pdm-share-view}
+
+Makes a link that shows the open model in a web browser, as the 3D view shows it now.
+
+Others can turn it, hide parts, draw on it and write comments, without SPARK3D and without a password. The link works for everyone who reaches your PDM server.
+
+#### Shared Views {#pdmSharedViewsButton icon=pdm-shared-views}
+
+Lists the views that are shared, with their links and comments. **Delete** ends sharing at once.
 
 #### Add This Document {#pdmAddDocumentButton icon=pdm-add-document}
 

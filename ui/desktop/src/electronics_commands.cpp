@@ -92,6 +92,11 @@ void DesktopWorkspace::BuildElectronicsTab() {
     open->setEnabled(false);
     open->setToolTip(tr("This build cannot read files from other programs."));
 #endif
+    auto* update = MakeLargeButton(this, {QStringLiteral("updateBoardButton"), tr("Update\nBoard"), QStringLiteral("circuit-board-update"),
+                                          [this]() { OnUpdateBoard(); }, tr("Brings in what has changed in KiCad")});
+#ifndef SPARK3D_HAS_PRESENTATION
+    update->setEnabled(false);
+#endif
     auto* plc = MakeLargeButton(this, {QStringLiteral("newPlcButton"), tr("New\nPLC"), QStringLiteral("plc"), [this]() { OnNewPlc(); },
                                        tr("Makes a programmable logic controller with the inputs and outputs you need")});
     auto* device = MakeLargeButton(this, {QStringLiteral("deviceContentsButton"), tr("Device\nContents"), QStringLiteral("device-contents"),
@@ -100,7 +105,7 @@ void DesktopWorkspace::BuildElectronicsTab() {
                                             [this]() { OnSimulateCircuit(); }, tr("Applies voltages to the board and shows what its circuit does")});
     auto* wiring = MakeLargeButton(this, {QStringLiteral("wiringButton"), tr("Wiring"), QStringLiteral("wiring"),
                                           [this]() { OnWiring(); }, tr("Connects the electronic devices of an assembly with wires")});
-    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Device"), {open, plc, device}}, {tr("Circuit"), {wiring, simulate}}}), tr("Electronics"));
+    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Device"), {open, update, plc, device}}, {tr("Circuit"), {wiring, simulate}}}), tr("Electronics"));
 }
 
 void DesktopWorkspace::OnOpenKicadBoard() {
@@ -141,21 +146,23 @@ void DesktopWorkspace::OnNewPlc() {
     emit StatusMessage(tr("Made a PLC. Choose its program in Simulate Circuit, or save it and place it in an assembly."));
 }
 
-kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportKicadBoard(const QString& file) {
+kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportKicadBoard(const QString& file, [[maybe_unused]] bool update) {
     using Out = kernel::Result<ImportedParts>;
 #ifdef SPARK3D_HAS_PRESENTATION
     // KiCad cannot be stopped half way, so there is no Cancel button.
     QProgressDialog progress(tr("KiCad is making the 3D shape of the board…"), QString(), 0, 0, this);
     progress.setObjectName(QStringLiteral("boardProgress"));
-    progress.setWindowTitle(tr("Open Board"));
+    progress.setWindowTitle(update ? tr("Update Board") : tr("Open Board"));
     progress.setWindowModality(Qt::WindowModal); // Keeps the document unchanged meanwhile.
     struct Work {
         electronics::DeviceModel model;
         std::vector<document::FeatureNode> features;
     };
-    auto work = std::async(std::launch::async, [path = ToPath(file)]() {
+    const auto before = update ? device_ : std::nullopt;
+    const auto middle = electronics::ParseBoardRecord(boardRecord_).source.middle;
+    auto work = std::async(std::launch::async, [path = ToPath(file), before, middle]() {
         using Res = kernel::Result<Work>;
-        auto model = electronics::ImportKicadDevice(path);
+        auto model = before ? electronics::ImportKicadDevice(path, {}, *before, middle) : electronics::ImportKicadDevice(path);
         if (!model) {
             return Res::Failure(model.error);
         }
@@ -186,6 +193,11 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportKicadBoa
     ImportedParts out;
     out.features = std::move(done.value.features);
     out.device = std::move(done.value.model.device);
+    out.board.file = document::ComponentFileName(ToPath(file));
+    out.board.middle = done.value.model.middle;
+    for (const auto& part : done.value.model.parts) {
+        out.references.push_back(part.name);
+    }
     if (const auto& missing = done.value.model.withoutShape; !missing.empty()) {
         constexpr std::size_t kNamed = 10;
         QStringList names;
@@ -324,7 +336,10 @@ void DesktopWorkspace::OnSimulateCircuit() {
     if (system) {
         setup = saved ? electronics::UseSavedSetup(*system, saved.value) : system->setup;
     } else {
-        setup = saved ? saved.value : electronics::SuggestSetup(device);
+        setup = electronics::SuggestSetup(device);
+        if (saved) { // The board may have changed since then.
+            setup = electronics::UseSavedSetup({.device = device, .setup = setup, .notes = {}}, saved.value);
+        }
     }
     CircuitDialog dialog(device, setup, std::move(program), this, system ? system->notes : std::vector<std::string>());
     const auto text = [&]() {

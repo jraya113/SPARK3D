@@ -11,6 +11,7 @@
 #include "spark3d/document/presentation_file.hpp"
 #include "spark3d/document/sheet_file.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
+#include "spark3d/electronics/board_update.hpp"
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/wiring.hpp"
 #include "spark3d/drawing/sheet_graphics.hpp"
@@ -645,6 +646,8 @@ private:
     bool HasPlaceForParts();
     [[nodiscard]] double IsFirstPart() const; // 1 when no part was placed yet, so that this one is grounded
     void OnExplodedView();
+    /// What the 3D view shows now, as a file for the web browser. Empty with a problem.
+    [[nodiscard]] QByteArray ViewToShare(QString& problem) const;
     /// Draws the parts apart, or together when the exploded view is off.
     void ShowExploded();
     /// Where the exploded view draws the bodies, also while it is off.
@@ -874,6 +877,8 @@ private:
         QString note; // Something the user should know, or nothing
         QString repairs; // What was changed to make solids of meshes, or nothing
         std::optional<electronics::Device> device{}; // Of a circuit board
+        electronics::BoardSource board{};            // The same board. Its features are known once they are in a document
+        std::vector<std::string> references{};       // Of the board and its components, for each of `features`
         std::shared_ptr<const io::AssemblyDocument> annotated{}; // The file itself, when it has annotations
     };
     /// Reads such a file. Asks what to do with a mesh.
@@ -883,8 +888,15 @@ private:
     static int AddFileAnnotations(const ImportedParts& parts, const std::vector<std::string>& bodies, document::ICommandSession& session);
     [[nodiscard]] static QString LeftOutAnnotations(int count);
     /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
-    [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
+    /// With `update`, for the board that is open already, whose places in the model stay the same.
+    [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file, bool update = false);
     void OnOpenKicadBoard();
+    /// Brings changes that were made in KiCad into this document.
+    void OnUpdateBoard();
+    /// Gives `state` a record of the board that it was made of, with its device.
+    static void RecordBoard(document::DocumentState& state, const electronics::Device& device, const ImportedParts* parts, const QString& document);
+    /// Shows the components and connections that belong to this step of the history.
+    void FollowBoard();
     void OnNewPlc();
     /// Lists the connectors, components and connections of the board in this document.
     void OnShowDevice();
@@ -1001,6 +1013,8 @@ private:
     void OnCompareVersions();
     void OnEstimateCost();
     void OnCheckThickness();
+    /// Looks in a vault or a folder for parts of the same form.
+    void OnFindSimilar();
     void OnShowStripes();
     void OnShowCurvature();
     void OnCheckSmoothness();
@@ -1501,6 +1515,7 @@ private:
 
     drawing::DrawingEditor drawing_;
     std::optional<electronics::Device> device_; // The document is an electronic device
+    std::string boardRecord_; // The record in the history that `device_` was read from
     std::string circuitSetup_; // How that device is simulated, or nothing
     std::string savedCircuitSetup_;
     std::string wiring_; // Wires between the devices of an assembly, or nothing

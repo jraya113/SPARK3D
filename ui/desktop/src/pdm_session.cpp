@@ -151,6 +151,7 @@ PdmSession::PdmSession(QObject* parent) : QObject(parent), worker_(new QObject) 
         delete worker_;
     }, Qt::DirectConnection);
     thread_.setObjectName(QStringLiteral("PDM"));
+    thread_.setStackSize(64 * 1024 * 1024); // Reading a model can go deep, and some systems give a thread little.
     thread_.start();
 }
 

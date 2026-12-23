@@ -21,6 +21,11 @@
 #include <functional>
 #include <map>
 
+// Q_INIT_RESOURCE declares a global symbol, so it must be expanded outside every namespace.
+static void LoadWebPage() {
+    Q_INIT_RESOURCE(web);
+}
+
 namespace spark3d::services::pdm {
 
 using json = nlohmann::json;
@@ -34,6 +39,8 @@ constexpr qint64 kPiece = 256 * 1024;
 constexpr int kMostConnections = 200;
 constexpr int kQuietMs = 60 * 1000;
 constexpr qint64 kSessionSeconds = 12 * 3600; // Without a request
+constexpr qint64 kMostComment = 96 * 1024; // Of someone without a password
+constexpr int kCommentsPerMinute = 10;     // Of one address
 constexpr int kFreeTries = 5;
 constexpr qint64 kWaitSeconds = 60;
 
@@ -59,6 +66,17 @@ struct VaultServer::Sessions {
     };
     QHash<QByteArray, Session> open; // By the hash of the token
     QHash<QString, Tries> tries;     // By address, and by user for a new password
+    QHash<QString, Tries> comments;  // By address, for people without a password
+
+    /// Counts a comment on a shared view. False when there were too many in a short time.
+    bool MayComment(const QString& who) {
+        comments.removeIf([](const auto& entry) { return Now() - entry.value().last > kWaitSeconds; });
+        auto& mine = comments[who];
+        if (mine.failed == 0) {
+            mine.last = Now(); // The minute starts with the first one.
+        }
+        return ++mine.failed <= kCommentsPerMinute;
+    }
 
     bool MayTry(const QString& who) {
         tries.removeIf([](const auto& entry) { return Now() - entry.value().last > kWaitSeconds; });
@@ -172,8 +190,12 @@ private:
                 fields.insert(line.left(colon).trimmed().toLower(), line.mid(colon + 1).trimmed());
             }
         }
-        // A web page that the user visits can send requests here, but it cannot leave these out.
-        if (fields.contains("origin") || fields.contains("sec-fetch-site")) {
+        // Only the pages of shared views are for web browsers.
+        isWeb_ = target_.startsWith("/view/") || target_.startsWith("/view-files/");
+        if (isWeb_) {
+            CheckBrowser(fields);
+        } else if (fields.contains("origin") || fields.contains("sec-fetch-site")) {
+            // A web page that the user visits can send requests here, but it cannot leave these out.
             throw Refusal{403, QStringLiteral("This is not a web site.")};
         }
         if (fields.contains("transfer-encoding")) {
@@ -191,7 +213,7 @@ private:
         isUpload_ = method_ == "PUT" && target_.startsWith("/content/");
         if (isUpload_) {
             StartUpload();
-        } else if (left_ > kMostRequest) {
+        } else if (left_ > (isWeb_ ? kMostComment : kMostRequest)) {
             throw Refusal{413, QStringLiteral("The request is too large.")};
         }
         const QByteArray early = body_.left(left_);
@@ -200,6 +222,75 @@ private:
         }
         body_.clear();
         Take(early);
+    }
+
+    /// Another web site may lead here with a link, but it may not read or send anything.
+    static void CheckBrowser(const QHash<QByteArray, QByteArray>& fields) {
+        const QByteArray site = fields.value("sec-fetch-site", "none");
+        const bool isPage = fields.value("sec-fetch-mode") == "navigate";
+        const QByteArray origin = fields.value("origin");
+        if ((site != "none" && site != "same-origin" && !isPage) || (!origin.isEmpty() && origin != "https://" + fields.value("host"))) {
+            throw Refusal{403, QStringLiteral("Open the view with its own link.")};
+        }
+    }
+
+    /// The part of the server that needs no password: only views that someone has shared, by their secret links.
+    void HandleWeb() {
+        if (method_ == "GET" && target_.startsWith("/view-files/")) {
+            const QByteArray name = target_.mid(12);
+            if (name != "viewer.js" && name != "viewer.css") {
+                throw Refusal{404, QStringLiteral("There is no such page.")};
+            }
+            SendPage(name, name.endsWith("js") ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8");
+            return;
+        }
+        const QList<QByteArray> parts = target_.split('/'); // "", "view", the secret, and what of it
+        const std::string token = parts.value(2).toStdString();
+        const auto view = token.size() == 64 ? server_.vault_.FindSharedView(token) : std::nullopt;
+        const QByteArray what = parts.size() == 3 ? QByteArray("page") : parts.size() == 4 ? parts[3] : QByteArray();
+        if (!view) {
+            if (method_ == "GET" && what == "page") {
+                SendPage("gone.html", "text/html; charset=utf-8", 404);
+                return;
+            }
+            throw Refusal{404, QStringLiteral("This view is no longer shared.")};
+        }
+        if (method_ == "GET" && what == "page") {
+            SendPage("viewer.html", "text/html; charset=utf-8");
+        } else if (method_ == "GET" && what == "model") {
+            SendFile(FileName(server_.vault_.SharedViewPath(token)));
+        } else if (method_ == "GET" && what == "comments") {
+            Answer(200, Comments(*view));
+        } else if (method_ == "POST" && what == "comments") {
+            if (!server_.sessions_->MayComment(socket_->peerAddress().toString())) {
+                throw Refusal{429, QStringLiteral("That was a lot of comments. Wait a minute and try again.")};
+            }
+            const json request = json::parse(body_.constBegin(), body_.constEnd());
+            ViewComment comment;
+            comment.name = request.value("name", "");
+            comment.text = request.value("text", "");
+            comment.mark = request.value("mark", "");
+            server_.vault_.AddViewComment(token, comment);
+            Answer(200, Comments(server_.vault_.FindSharedView(token).value_or(*view)));
+        } else {
+            throw Refusal{404, QStringLiteral("There is no such page.")};
+        }
+    }
+
+    static json Comments(const SharedView& view) {
+        return {{"name", view.name}, {"author", view.author}, {"time", view.time}, {"comments", view.comments}};
+    }
+
+    void SendPage(const QByteArray& name, const QByteArray& type, int status = 200) {
+        LoadWebPage();
+        QFile file(QStringLiteral(":/spark3d/pdm/web/") + QString::fromLatin1(name));
+        if (!file.open(QIODevice::ReadOnly)) {
+            throw VaultError("The page is missing in this version of the server.");
+        }
+        const QByteArray text = file.readAll();
+        StartAnswer(status, type, text.size());
+        socket_->write(text);
+        Send();
     }
 
     void StartUpload() {
@@ -261,6 +352,8 @@ private:
         try {
             if (isUpload_) {
                 FinishUpload();
+            } else if (isWeb_) {
+                HandleWeb();
             } else if (method_ == "GET" && target_.startsWith("/content/")) {
                 static_cast<void>(SignedIn());
                 SendFile(FileName(server_.vault_.ContentPath(target_.mid(9).toStdString())));
@@ -380,6 +473,12 @@ private:
                  return done([&] { vault.SetState(user, files(), static_cast<State>(state), text("comment")); });
              }},
             {"revise", [&] { return done([&] { vault.Revise(user, files(), text("comment")); }); }},
+            {"share-view", [&] { return json(vault.ShareView(user, text("name"), text("content"), request.value("days", 0))); }},
+            {"shared-views", [&] { return json(vault.SharedViews()); }},
+            {"delete-shared-view", [&] { return done([&] { vault.DeleteSharedView(user, number("view")); }); }},
+            {"delete-view-comment", [&] { return done([&] { vault.DeleteViewComment(user, number("comment")); }); }},
+            {"shapes", [&] { return json(vault.Shapes(request.value("endings", std::vector<std::string>{}))); }},
+            {"store-shapes", [&] { return done([&] { vault.StoreShapes(user, request.value("shapes", std::map<std::string, std::string>{})); }); }},
             {"users", [&] { return json(vault.Users()); }},
             {"add-user", [&] { return done([&] { vault.AddUser(user, CheckedUser(request), text("password")); }); }},
             {"change-user", [&] { return done([&] { vault.ChangeUser(user, CheckedUser(request)); }); }},
@@ -421,7 +520,10 @@ private:
     void StartAnswer(int status, const QByteArray& type, qint64 size) {
         answering_ = true;
         socket_->write("HTTP/1.1 " + QByteArray::number(status) + " \r\nContent-Type: " + type + "\r\nContent-Length: " + QByteArray::number(size) +
-                       "\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: " + (closeAfter_ ? "close" : "keep-alive") +
+                       "\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store"
+                       "\r\nReferrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\nCross-Origin-Resource-Policy: same-origin"
+                       "\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+                       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\nConnection: " + (closeAfter_ ? "close" : "keep-alive") +
                        "\r\n\r\n");
     }
 
@@ -482,6 +584,7 @@ private:
     qint64 left_ = 0;
     bool inBody_ = false;
     bool isUpload_ = false;
+    bool isWeb_ = false; // For a web browser, without a password
     bool answering_ = false;
     bool closeAfter_ = false;
     QFile upload_;
