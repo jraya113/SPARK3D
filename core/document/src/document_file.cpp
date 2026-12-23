@@ -148,6 +148,15 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Rest, "Rest"},
     NamedValue{FeatureType::SheetMetalSide, "SheetMetalSide"},
     NamedValue{FeatureType::SheetMetalMark, "SheetMetalMark"},
+    NamedValue{FeatureType::Slot, "Slot"},
+    NamedValue{FeatureType::Grill, "Grill"},
+    NamedValue{FeatureType::RuleFillet, "RuleFillet"},
+    NamedValue{FeatureType::Sculpt, "Sculpt"},
+    NamedValue{FeatureType::CopyObject, "CopyObject"},
+    NamedValue{FeatureType::BendPart, "BendPart"},
+    NamedValue{FeatureType::Unwrap, "Unwrap"},
+    NamedValue{FeatureType::Mark, "Mark"},
+    NamedValue{FeatureType::Finish, "Finish"},
 };
 
 constexpr std::array kBooleanOps{
@@ -523,6 +532,9 @@ json ToJson(const FeatureNode& f) {
     for (const auto& frame : f.frames) {
         j["frames"].push_back({ToJson(frame.origin), ToJson(frame.normal), ToJson(frame.xDir)});
     }
+    if (!f.text.empty()) {
+        j["text"] = f.text;
+    }
     if (f.cage) {
         j["cage"] = ToJson(*f.cage);
     }
@@ -575,6 +587,7 @@ FeatureNode FeatureFrom(const json& j) {
     f.componentFile = j.value("component", std::string());
     f.componentConfiguration = j.value("configuration", std::string());
     f.sourceId = j.value("source", std::string());
+    f.text = j.value("text", std::string());
     f.derivedParameters = j.value("derivedParameters", std::map<std::string, std::string>());
     if (const auto frames = j.find("frames"); frames != j.end()) {
         for (const auto& frame : *frames) {

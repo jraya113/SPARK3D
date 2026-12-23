@@ -5,6 +5,7 @@
 #include <QTreeWidget>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <vector>
 
@@ -42,6 +43,15 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.snap_fit", {FeatureType::SnapFit, "Snap Fit"}},
         {"model.lip", {FeatureType::Lip, "Lip"}},
         {"model.rest", {FeatureType::Rest, "Rest"}},
+        {"model.slot", {FeatureType::Slot, "Slot"}},
+        {"model.grill", {FeatureType::Grill, "Grill"}},
+        {"model.rule_fillet", {FeatureType::RuleFillet, "Rule Fillet"}},
+        {"model.sculpt", {FeatureType::Sculpt, "Sculpt"}},
+        {"model.copy_object", {FeatureType::CopyObject, "Copy Object"}},
+        {"model.bend_part", {FeatureType::BendPart, "Bend Part"}},
+        {"model.unwrap", {FeatureType::Unwrap, "Unwrap"}},
+        {"model.mark", {FeatureType::Mark, "Mark"}},
+        {"model.finish", {FeatureType::Finish, "Finish"}},
         {"model.scale_body", {FeatureType::ScaleBody, "Scale"}},
         {"model.work_plane", {FeatureType::WorkPlane, "Work Plane"}},
         {"model.work_axis", {FeatureType::WorkAxis, "Work Axis"}},
@@ -106,6 +116,9 @@ bool NeedsSketch(FeatureType type) {
     switch (type) {
     case FeatureType::Coil:
     case FeatureType::Emboss:
+    case FeatureType::Grill:
+    case FeatureType::BendPart:
+    case FeatureType::Mark:
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalFold:
     case FeatureType::SheetMetalRip:
@@ -133,7 +146,10 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::StitchSurfaces:
     case FeatureType::ThickenFace:
     case FeatureType::OffsetSurface:
-    case FeatureType::RuledSurface: return true;
+    case FeatureType::RuledSurface:
+    case FeatureType::CopyObject:
+    case FeatureType::Unwrap:
+    case FeatureType::Finish: return true;
     default: return document::BodyEffectOf(type) == document::BodyEffect::Changes;
     }
 }
@@ -206,6 +222,24 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
             const bool closed = session_.ValidateBody(session_.ListFeatures().back().outputBodyId).solidCount > 0;
             emit StatusMessage((closed ? tr("Stitched %1 surfaces into a solid.") : tr("Stitched %1 surfaces into one open surface."))
                                    .arg(made.toolBodyIds.size()));
+        }
+        return;
+    }
+    if (type == FeatureType::Unwrap && !session_.ListFeatures().back().rolledBack) { // The new one will be the last.
+        const auto areaOf = [this](const std::string& body, const std::vector<std::string>& only) {
+            double sum = 0.0;
+            for (const auto& face : session_.ListFaces(body)) {
+                if (only.empty() || std::find(only.begin(), only.end(), face.id) != only.end()) {
+                    sum += face.info.area;
+                }
+            }
+            return sum;
+        };
+        const double curved = areaOf(made.targetBodyId, made.targetFaceIds);
+        if (Commit(made, {})) {
+            const double change = 100.0 * (areaOf(session_.ListFeatures().back().outputBodyId, {}) / curved - 1.0);
+            emit StatusMessage(std::abs(change) < 0.05 ? tr("Flattened the faces. Their area is the same.")
+                                                       : tr("Flattened the faces. They had to stretch: the area differs by %1 %.").arg(change, 0, 'f', 1));
         }
         return;
     }

@@ -148,6 +148,15 @@ bool FeatureForm::AddInputs() {
     case Type::SnapFit: SnapFit(); return true;
     case Type::Lip: Lip(); return true;
     case Type::Rest: Rest(); return true;
+    case Type::Slot: Slot(); return true;
+    case Type::Grill: Grill(); return true;
+    case Type::RuleFillet: RuleFillet(); return true;
+    case Type::Sculpt: Sculpt(); return true;
+    case Type::CopyObject: CopyObject(); return true;
+    case Type::BendPart: BendPart(); return true;
+    case Type::Unwrap: Unwrap(); return true;
+    case Type::Mark: Mark(); return true;
+    case Type::Finish: Finish(); return true;
     case Type::Rib:
         TargetFace(Tr("Select the flat face the rib stands on"));
         Positive(param::kLength, "length", Tr("Length:"), 30.0);

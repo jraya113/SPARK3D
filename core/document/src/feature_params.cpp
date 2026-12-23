@@ -135,6 +135,43 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kHollow, param::kClearAbove};
         return kNames;
     }
+    case FeatureType::Slot: {
+        static const Names kNames{param::kKind, param::kWidth, param::kDepth, param::kThroughAll, param::kHeadDiameter,
+                                  param::kHeadDepth, param::kFlipped, param::kLength, param::kTurnDeg,
+                                  param::kOffsetU, param::kOffsetV};
+        return kNames;
+    }
+    case FeatureType::Grill: {
+        static const Names kNames{param::kFlipped, param::kRibSketches, param::kSparSketches, param::kIslandSketches,
+                                  param::kThickness, param::kHeight, param::kOffset, param::kThickness2,
+                                  param::kHeight2, param::kOffset2, param::kFrameWidth, param::kFrameHeight};
+        return kNames;
+    }
+    case FeatureType::RuleFillet: {
+        static const Names kNames{param::kRadius, param::kRule, param::kWhich, param::kAlong};
+        return kNames;
+    }
+    case FeatureType::Sculpt: {
+        static const Names kNames{param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::CopyObject: {
+        static const Names kNames{param::kSurface};
+        return kNames;
+    }
+    case FeatureType::BendPart: {
+        static const Names kNames{param::kMethod, param::kRadius, param::kAngleDeg, param::kArcLength,
+                                  param::kAxisLine, param::kFlipped, param::kOtherSide, param::kCentered};
+        return kNames;
+    }
+    case FeatureType::Unwrap: {
+        static const Names kNames{param::kOffset};
+        return kNames;
+    }
+    case FeatureType::Finish: {
+        static const Names kNames{param::kKind, param::kThickness, param::kColor};
+        return kNames;
+    }
     case FeatureType::Sweep: {
         static const Names kNames{param::kRadius, param::kLength, param::kRise};
         return kNames;
@@ -510,6 +547,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::Freeform:
     case FeatureType::Derive:
     case FeatureType::DerivedParameters:
+    case FeatureType::Mark:
         return kNone;
     }
     return kNone;
@@ -584,6 +622,11 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SnapFit:
     case FeatureType::Lip:
     case FeatureType::Rest:
+    case FeatureType::Slot:
+    case FeatureType::Grill:
+    case FeatureType::RuleFillet:
+    case FeatureType::BendPart:
+    case FeatureType::Mark:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -595,6 +638,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::DerivedParameters:
     case FeatureType::SheetMetalSide:
     case FeatureType::SheetMetalMark:
+    case FeatureType::Finish:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BoundaryPatch:
@@ -621,6 +665,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Derive:
     case FeatureType::EjectorPins:
     case FeatureType::MoldBase:
+    case FeatureType::CopyObject:
+    case FeatureType::Unwrap:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:
@@ -642,6 +688,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SweepSketch:
     case FeatureType::LoftSketch:
     case FeatureType::Coil:
+    case FeatureType::Sculpt:
     case FeatureType::Component:
     case FeatureType::Freeform:
     case FeatureType::Frame:

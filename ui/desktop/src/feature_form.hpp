@@ -155,6 +155,17 @@ private:
     void UseRule(ValueBox* box, const char* parameter, double factor = 1.0);
     /// A second body, stored as toolBodyId, which may stay empty.
     PickField* MatingBody(const PickField* body, const QString& label, const QString& request);
+    void Slot();
+    void Grill();
+    void RuleFillet();
+    void Sculpt();
+    /// Whether the feature works on a whole body or on faces of it. The entries of `items` in this order.
+    QComboBox* BodyOrFaces(const QString& label, const QStringList& items);
+    void CopyObject();
+    void BendPart();
+    void Unwrap();
+    void Mark();
+    void Finish();
     void Shell();
     void Thread();
     void Combine();
