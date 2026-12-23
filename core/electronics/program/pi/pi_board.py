@@ -236,9 +236,15 @@ def _wait(self, timeout=None):
         raise RuntimeError("cannot wait on un-acquired lock")
     with board.lock:
         enter()
+        board.running += 1  # Until the lock is given back. Others may wait for it.
         waiter = Waiter(None if timeout is None else board.now + max(0, round(timeout * SECOND)))
     self._waiters.append(waiter)
     saved = self._release_save()
+    with board.lock:
+        enter()
+        board.running -= 1
+        if board.running <= 0:
+            board.lock.notify()
     try:
         return waiter.wait()
     finally:
