@@ -238,6 +238,9 @@ QString DesktopWorkspace::CommandTip(const QString& commandId) {
 }
 
 void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
+    if (RunPanelCommand(commandId)) {
+        return;
+    }
     const std::string id = commandId.toStdString();
     if (id == "help.manual") {
         help_->OpenManualHere(); // Leaves an open command panel alone.
@@ -278,6 +281,9 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     }
     if (id != "sketch.on_face" && !sectionTool_->IsRunning()) {
         ChoosePlane(false);
+    }
+    if (!inSketch_ || id == "sketch.cancel") {
+        ForgetStart();
     }
     static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
         {"file.new", &DesktopWorkspace::OnNewPart},
@@ -335,7 +341,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     ClearError();
     if (inSketch_) {
         if (id == "edit.undo" || id == "edit.redo") { SketchUndo(id == "edit.redo"); return; }
-        if (id == "sketch.finish") { OnFinishSketch(); return; }
+        if (id == "sketch.finish") { FinishAndResume(); return; }
         if (id == "sketch.cancel") { OnCancelSketch(); return; }
         lastCommand_ = QString::fromStdString(id);
         if (RunSketchCommand(id)) { return; }

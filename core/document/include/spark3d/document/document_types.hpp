@@ -177,6 +177,8 @@ struct FeatureNode {
     /// The path sketch of a SweepSketch, the section sketches of a LoftSketch in order, or the
     /// features that a pattern or mirror repeats. Without any, those repeat the whole body.
     std::vector<std::string> referenceFeatureIds;
+    /// The areas of the sketch `referenceFeatureId` that the feature uses. Without any, all of it.
+    std::vector<AreaRef> areas;
     std::vector<std::string> targetEdgeIds; // On targetBodyId, but on toolBodyId for a sweep path
     std::vector<std::string> targetFaceIds;
     std::string targetFaceId;
@@ -185,6 +187,8 @@ struct FeatureNode {
     kernel::Vec3 direction{0.0, 0.0, 1.0};
     kernel::Plane3 plane{};
     std::vector<kernel::Vec2> polygon;
+    /// The copies that a pattern leaves out, as PatternCopy counts them.
+    std::vector<int> skippedCopies;
     std::map<std::string, double> parameters;
     /// Formulas for some of `parameters`, by parameter name. The document keeps the values up to date.
     std::map<std::string, std::string> formulas;
@@ -208,6 +212,13 @@ struct FeatureNode {
     std::string componentFile;
     std::shared_ptr<const ComponentPart> component;
 };
+
+/// The number of a copy in FeatureNode::skippedCopies. The original is 0, and most patterns count on
+/// from there. In a rectangular pattern, the row is counted too, so that a longer row leaves out the
+/// same copies as before.
+[[nodiscard]] constexpr int PatternCopy(int column, int row = 0) {
+    return column + 10000 * row;
+}
 
 /// True when the feature takes part in the model as it is now.
 [[nodiscard]] inline bool IsActive(const FeatureNode& f) {
@@ -260,8 +271,14 @@ struct FeaturePreview {
         std::string id;
         kernel::Shape shape;
     };
+    /// What a feature adds to a body, takes away from it, or keeps of it.
+    struct Change {
+        kernel::BooleanOp op = kernel::BooleanOp::Fuse;
+        kernel::Shape shape;
+    };
     std::vector<Body> bodies; // New and changed ones
     std::vector<std::string> removedBodyIds;
+    std::vector<Change> changes{}; // Empty when that is not known
 };
 
 /// What a command does when a later feature can no longer be rebuilt.

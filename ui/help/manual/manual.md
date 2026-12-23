@@ -35,16 +35,16 @@ SPARK3D opens with an empty part. To practice, add a block with **Box** in the *
 This makes a plate of 60 × 40 × 15 mm with two holes and one rounded corner.
 
 1. Press **Ctrl+N** for a new, empty part.
-2. In the **3D Model** tab, click **Start 2D Sketch**. Keep **XY Plane** and click **OK**.
-3. Click **Rect**, then click two opposite corners. Any size will do. Press **Esc** once to put the tool away.
+2. In the **3D Model** tab, click **Start 2D Sketch**, then the plane with the name **XY Plane** in the 3D view.
+3. Click **Rectangle**, then click two opposite corners. Any size will do. Press **Esc** once to put the tool away.
 4. Click the bottom line of the rectangle, press **D**, type 60 and click **OK**.
 5. Click a side line, press **D**, type 40 and click **OK**. Press **Home** to see the whole sketch.
 6. Click **Circle**. Click a center inside the rectangle, then a point on the circle. Press **Esc** once.
 7. Click the circle, press **D**, type 12 and click **OK**.
 8. Click **Finish Sketch**.
-9. Click **Extrude**. In the panel that opens, set **Distance** to 15 and click **OK**. The circle becomes a hole.
+9. Click **Extrude**. Click the plate beside the circle in the 3D view. Set **Distance A** to 15, or drag the arrow on the plate, and click **OK**. The circle becomes a hole.
 10. Click an upright edge at a corner of the plate, then **Fillet**. Set **Radius** to 5 and click **OK**.
-11. Click the top face, then **Hole**. Set **Diameter** to 6 and **Extent** to **Through all**. Change the two offsets until the hole in the preview is clear of the first one, then click **OK**.
+11. Click the top face, then **Hole**. Set **Diameter** to 6 and **Termination** to **Through All**. Change the two offsets, or drag the arrows, until the hole in the preview is clear of the first one, then click **OK**.
 12. Press **Ctrl+S**, choose a folder and a name, and save.
 
 If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **Extrude1**, **Fillet1** or **Hole1** in the model browser at the left.
@@ -129,10 +129,19 @@ Use it when the item you want lies behind or next to something else.
 Most modeling commands open a panel over the 3D view and show a preview of the result.
 
 1. If the panel asks for a face, edge or body, click it in the 3D view. An item that was selected before is already filled in.
-2. Type the values. A number field also takes a formula, such as `width / 2`.
-3. Click **OK** or press **Enter**. Click **+** instead to apply and start the same command again. **Cancel** or **Esc** closes the panel without a change.
+2. Set the values. Drag an arrow on the model, type in the box beside the arrow, or type in the panel. A number field also takes a formula, such as `width / 2`.
+3. Choose the options by their icons. Point at an icon to read what it does.
+4. Click **OK** or press **Enter**. Click **+** instead to apply and start the same command again. **Cancel** or **Esc** closes the panel without a change.
 
-![The Extrude panel over the 3D view, with fields for the sketch, extent, distance, direction, taper and result. The preview shows the plate.](images/extrude-panel.png)
+![The Extrude panel over the 3D view, with a preset list, the profile, icons for direction, extents and result, and fields for distance and taper. The preview shows the plate, with an arrow and a number box on it.](images/extrude-panel.png)
+
+In the preview, what a command adds to a body is green, what it takes away is red, and what it keeps of an overlap is blue. A new body is yellow.
+
+The status bar and a note at the pointer say what to click next. When nothing is missing, digits that you type go to the box beside the arrow, **Tab** moves to the next arrow, and **Enter** finishes.
+
+Click the right mouse button while a panel is open for **OK**, **Cancel**, **Apply and New** and the options of the command.
+
+Settings that you use often can be kept as a preset. Set the values, click the disk at the top of the panel and type a name. Choose the name from the list the next time. **Last Used** brings back the values from the last time. A preset does not keep what you clicked, nor the result.
 
 You can turn and zoom the view while a panel is open. Drag the panel by its title if it is in the way. If the feature cannot be made, the panel stays open and the reason appears at the bottom of the 3D view.
 
@@ -273,6 +282,32 @@ Perspective, but without it while you look squarely at a side of the view cube, 
 Chooses the finish of the bodies, such as polished or brushed. Only finishes that fit the material are listed.
 
 It changes how the whole document looks, not its mass. The same list is in the quick access bar.
+
+### Visibility {#view-visibility}
+
+#### Isolate {#isolateButton view.isolate icon=isolate}
+
+Hides every body except the selected ones, so that you can work on a part inside an assembly.
+
+**Show All** brings the others back.
+
+#### Hide {#hideBodyButton view.hide icon=hide}
+
+Hides the selected bodies, so that you can see what is behind them. The shortcut is **Alt+V**.
+
+Hidden bodies stay in the model. Drawings, mass properties, simulations and exported files still have them. In the model browser, they are grey: right-click one and choose **Show** to bring it back alone.
+
+Each document remembers its hidden bodies until you close it. They are not saved in the file.
+
+#### Show All {#showAllButton view.show_all icon=show}
+
+Shows every body that is hidden.
+
+#### Part Colors {#partColorsButton view.part_colors icon=part-colors}
+
+Gives every part a color of its own, so that you can tell the parts of an assembly apart. Choose it again to see the materials.
+
+Copies of the same part share a color. There are ten colors, so they repeat in a larger assembly.
 
 ### Navigate {#view-navigate}
 
@@ -814,19 +849,23 @@ Commands in the **3D Model** tab create bodies or change them. Every step is add
 
 ### Create solids {#create}
 
-Extrude, Revolve, Sweep and Coil ask for the **Result**: make a new body, join it to a body, cut it from a body, or keep only the overlap with a body.
+Extrude, Revolve, Sweep and Coil ask for the **Result**: make a new solid, join it to a body, cut it from a body, keep only the overlap with a body, or make a surface.
+
+Without a sketch to use, these commands and Emboss start one: click a flat face or a plane, draw the shape, and click **Finish Sketch**. The command then goes on.
+
+Click the closed areas of the sketch that you want to use, one or several. A sketch with a single area is taken without a click.
 
 #### Box {#boxButton add:box icon=box}
 
-Adds a block of 40 × 40 × 30 mm beside the model.
+Draws a block from its center, on a flat face or a plane.
 
-To change its size, double-click it in the model browser.
+Click a flat face or a plane, click the center, and click a corner or type the width and height. Then drag the arrow or type how tall the block is, and click **OK**. On a body, the block joins it.
 
 #### Cylinder {#cylinderButton add:cylinder icon=cylinder}
 
-Adds a cylinder with a radius of 18 mm and a height of 45 mm beside the model.
+Draws a cylinder from its center, on a flat face or a plane.
 
-To change its size, double-click it in the model browser.
+Click a flat face or a plane, click the center, and click a point on the circle or type the diameter. Then drag the arrow or type how tall the cylinder is, and click **OK**. Pull the arrow into a body to drill it.
 
 #### Sphere {#add:sphere icon=sphere}
 
@@ -834,25 +873,24 @@ Adds a ball beside the model. It is in the **Add** menu of Tablet mode.
 
 #### Extrude {#extrudeButton mini.model.extrude model.extrude edit.extrude edit.extrude_sketch icon=extrude}
 
-Pulls a sketch into a solid. With a flat face selected, it moves that face instead.
+Pulls areas of a sketch into a solid. With a flat face selected and no sketch to use, it starts a sketch on that face.
 
-- **Extent:** a distance, through everything, to the next face, or to a face you choose.
-- **Direction:** one way or both ways. If you choose a cut for a sketch on a face, the direction turns into the body for you.
+- **Direction:** out of the sketch plane, into it, half each way, or a distance for each way. Dragging the arrow past the sketch turns it around.
+- **Extents:** a distance, through everything, to the next face, or to a face you choose.
+- **Result:** for a sketch on a face, pulling out joins and pushing in cuts, until you choose a result yourself.
 - **Taper:** a positive angle makes the shape narrower towards its end.
 
-If a face is selected and you want to extrude a sketch, press **Esc** first.
+To move a face instead, use [Direct](#directEditButton).
 
 #### Revolve {#revolveButton model.revolve icon=revolve}
 
-Turns a sketch around one of its axes or lines, up to 360°.
+Turns areas of a sketch around one of its axes or lines, up to 360°.
 
-Without a sketch, it turns a rectangle of the size you type.
+Drag the round arrow or type the angle.
 
 #### Sweep {#sweepButton model.sweep icon=sweep}
 
-Moves a sketch along a path. The path is an open sketch or a chain of edges.
-
-Without a sketch, it makes a round bar along a curved path.
+Moves areas of a sketch along a path. The path is an open sketch or a chain of edges.
 
 #### Loft {#loftButton model.loft icon=loft}
 
@@ -913,6 +951,8 @@ Drills a hole into a flat face, or at every point of a sketch.
 
 It makes simple, counterbored and countersunk holes, and clearance holes for metric screws from M1 to M24. A hole on a face starts at the center of the face. Move it with the two offsets in the panel. To drill several holes at once, draw a sketch with points and set **Place** to **At the points of a sketch**.
 
+For a screw thread, choose a standard under **Thread** and then the size. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The thread is only noted on the hole, unless you check **Cut the thread into the solid**. Cut threads make the model slower, so keep them for parts that you 3D print.
+
 #### Fillet {#filletButton mini.model.fillet model.fillet edit.fillet icon=fillet}
 
 Rounds edges. Select one or more edges, or a face to use all its edges.
@@ -947,11 +987,11 @@ Notes an ISO or ANSI thread on a round face.
 
 Turn on **Cut the thread into the solid** to model it.
 
-#### Direct {#directEditButton model.offset_face edit.offset icon=offset-face}
+#### Direct {#directEditButton model.offset_face mini.model.offset_face edit.offset icon=offset-face}
 
 Moves a flat or round face in or out by a distance.
 
-Select the face, start the command and type the distance. A negative distance pushes the face in.
+Select the face, start the command, and drag the arrow or type the distance. **Move Face** in the small toolbar beside a selected face does the same. A negative distance pushes the face in.
 
 #### Delete Face {#deleteFaceButton model.delete_heal tablet.delete_face icon=delete-face}
 
@@ -1012,6 +1052,8 @@ Set **Repeat** to **The whole body**, or to **Chosen features** to repeat only s
 #### Rectangular Pattern {#rectangularPatternButton model.pattern_rect icon=pattern-rect}
 
 Repeats a body or features in rows and columns, along X, Y, Z or an edge.
+
+To leave out single copies, check **Leave out single copies** and clear the ones that you don't need. All patterns have this. The places stay left out when you change the number of copies.
 
 #### Circular Pattern {#circularPatternButton model.pattern_circ icon=pattern-circ}
 
@@ -3630,13 +3672,14 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | What you see | What to do |
 | --- | --- |
 | **OK** in a panel is grey | Fill in the field that still asks for a face, edge, body or value |
-| Extrude moves a face instead of using the sketch | Cancel, press **Esc** to clear the selection, then click Extrude again |
-| “Draw a sketch first” | Finish a sketch, then start the command again. Coil and Emboss always need one |
+| Extrude asks for a plane although there is a sketch | A solid was already made from that sketch. Click the sketch in the model browser, then click Extrude |
+| **OK** in the Extrude panel is grey | Click an area of the sketch in the 3D view. An area needs a closed outline |
+| “Draw a sketch first” | Finish a sketch, then start the command again |
 | “Finish the sketch first” | Click **Finish Sketch** or **Cancel Sketch** |
 | “This contradicts the other constraints” | Delete a dimension or constraint that you no longer need, then try again |
 | “The constraints hold this in place” | Remove a constraint before you move or turn the selection |
 | “The cut does not touch the body” | Choose the other direction in the Extrude panel |
-| “The new shape does not touch the body” | Set **Result** to **New body** |
+| “The new shape does not touch the body” | Set **Result** to **New Solid** |
 | “The hole does not touch the body at this position” | Use smaller offsets from the center of the face |
 | Shell reports an invalid shape | Use a thinner wall, or move the holes apart. Walls must be thinner than half the gap between two holes |
 | A feature has a warning sign | Point at it to see the reason, then double-click it and pick its faces or edges again, or undo the last change |
@@ -3654,7 +3697,6 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 ## What SPARK3D cannot do yet {#limits}
 
 - Leave out single copies of a pattern.
-- Use only one region of a sketch. Extrude takes the whole sketch.
 - Split a face.
 - Show work axes and work points in the 3D view.
 - Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.

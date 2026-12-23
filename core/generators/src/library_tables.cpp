@@ -4,6 +4,8 @@
 
 #include "part_shapes.hpp"
 
+#include "spark3d/generators/threads.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -854,3 +856,57 @@ Families InchFasteners() {
 }
 
 } // namespace spark3d::generators::tables
+
+namespace spark3d::generators {
+
+using namespace tables;
+
+const std::vector<ThreadSize>& ThreadSizes(ThreadSeries series) {
+    static const auto kMetric = [](const std::vector<double>& diameters, bool fine) {
+        std::vector<ThreadSize> out;
+        for (const double d : diameters) {
+            const double pitch = fine ? FinePitch(d) : CoarsePitch(d);
+            out.push_back({"M" + Plain(d) + " x " + Plain(pitch), d, pitch});
+        }
+        return out;
+    };
+    static const auto kInches = [](bool fine) {
+        std::vector<ThreadSize> out;
+        for (const auto& thread : kInchThreads) {
+            if (const double turns = fine ? thread.fine : thread.coarse; turns > 0.0) {
+                out.push_back({std::string(thread.name) + "-" + Plain(turns) + (fine ? " UNF" : " UNC"),
+                               thread.diameter * kInch, kInch / turns});
+            }
+        }
+        return out;
+    };
+    static const std::vector<ThreadSize> kCoarse =
+        kMetric({1.6, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 42, 45, 48, 52, 56, 60, 64}, false);
+    static const std::vector<ThreadSize> kFine =
+        kMetric({8, 10, 12, 14, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39}, true);
+    static const std::vector<ThreadSize> kUnc = kInches(false);
+    static const std::vector<ThreadSize> kUnf = kInches(true);
+    switch (series) {
+    case ThreadSeries::MetricCoarse: break;
+    case ThreadSeries::MetricFine: return kFine;
+    case ThreadSeries::Unc: return kUnc;
+    case ThreadSeries::Unf: return kUnf;
+    }
+    return kCoarse;
+}
+
+const ThreadSize* FindThread(double diameter, double pitch, ThreadSeries* series) {
+    for (const auto each : {ThreadSeries::MetricCoarse, ThreadSeries::MetricFine, ThreadSeries::Unc, ThreadSeries::Unf}) {
+        for (const auto& size : ThreadSizes(each)) {
+            if (std::abs(size.diameter - diameter) < 1.0e-6 && std::abs(size.pitch - pitch) < 1.0e-6) {
+                if (series != nullptr) {
+                    *series = each;
+                }
+                return &size;
+            }
+        }
+    }
+    return nullptr;
+}
+
+} // namespace spark3d::generators

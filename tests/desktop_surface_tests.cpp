@@ -44,8 +44,9 @@ TEST_F(DesktopSurfaceTest, AnOpenSketchBecomesASurface) {
     });
     ExpectAdded(FeatureType::ExtrudeSketch, 2);
     EXPECT_NEAR(Area(LastBody()), 900.0, 1.0e-3);
+    AddSketch(Drawing().Chain({{10, 0}, {10, 30}, {25, 30}}, false));
     ClickAndAccept(QStringLiteral("revolveButton"));
-    ExpectAdded(FeatureType::RevolveSketch, 3);
+    ExpectAdded(FeatureType::RevolveSketch, 4);
     EXPECT_FALSE(IsSolid(LastBody()));
 
     AddSketch(Drawing().Rect({100, 0}, {120, 20}));
@@ -54,7 +55,7 @@ TEST_F(DesktopSurfaceTest, AnOpenSketchBecomesASurface) {
         EXPECT_EQ(result->currentIndex(), 0) << "a closed sketch still makes a solid";
         Accept(panel, {{"distance", 10}, {"operation", result->count() - 1.0}});
     });
-    ExpectAdded(FeatureType::ExtrudeSketch, 5);
+    ExpectAdded(FeatureType::ExtrudeSketch, 6);
     EXPECT_NEAR(Area(LastBody()), 800.0, 1.0e-3) << "a tube without ends";
 }
 

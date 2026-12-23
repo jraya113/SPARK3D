@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 
+#include <compare>
 #include <vector>
 
 namespace spark3d::kernel {
@@ -33,6 +34,33 @@ struct ProfileCurve {
 /// loop inside a hole is filled again. Curves may cross; loose ends are ignored.
 [[nodiscard]] Result<Shape> MakeProfileFaces(
     const std::vector<ProfileCurve>& curves, const Plane3& plane);
+
+/// A curve that bounds an area, and the side that the area lies on.
+struct AreaBorder {
+    int curve = 0;     // The place in the profile
+    bool left = false; // On the left of the curve as it runs from its start to its end
+
+    friend auto operator<=>(const AreaBorder&, const AreaBorder&) = default;
+};
+
+/// One of the smallest areas that the curves of a profile enclose. A ring is an area with a hole.
+struct ProfileArea {
+    Shape face;
+    Vec2 inside; // Some point within it
+    double size = 0.0; // In mm²
+    std::vector<AreaBorder> border; // Sorted
+    bool filled = false; // Part of the whole profile, and not a hole in it
+};
+
+/// The areas that the curves divide the plane into. They do not overlap.
+[[nodiscard]] Result<std::vector<ProfileArea>> FindProfileAreas(
+    const std::vector<ProfileCurve>& curves, const Plane3& plane);
+
+/// True when a point of the sketch lies in one of its areas, or on the border.
+[[nodiscard]] bool IsInArea(const Shape& area, const Plane3& plane, const Vec2& point);
+
+/// The faces as one shape. Areas that touch become one face.
+[[nodiscard]] Result<Shape> JoinAreas(const std::vector<Shape>& faces);
 
 /// Solids from every face in `faces`, moved along `path`.
 [[nodiscard]] Result<Shape> ExtrudeFaces(const Shape& faces, const Vec3& path);

@@ -141,6 +141,8 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     viewLock_.reset();
     sectionTool_->EndSection();
     SetObjectVisibility({});
+    hiddenBodies_.clear();
+    partColors_ = false;
     ChangeDocumentView(NewDocumentView(viewOptions_));
     RestoreMaterial({});
     rocketPanel_->SetSetupText({});

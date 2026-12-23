@@ -690,6 +690,7 @@ if(TARGET spark3d::ui_desktop)
         $<$<AND:$<TARGET_EXISTS:spark3d::voice>,$<TARGET_EXISTS:spark3d::automation>,$<TARGET_EXISTS:spark3d::sketch>>:desktop_voice_tests.cpp>
         desktop_component_tests.cpp
         desktop_documents_tests.cpp
+        desktop_visibility_tests.cpp
         desktop_feature_tests.cpp
         desktop_frame_tests.cpp
         desktop_generator_tests.cpp
@@ -731,7 +732,7 @@ if(TARGET spark3d::ui_desktop)
     # keeps to itself.
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_sketch_tests.cpp)
     endif()
     if(TARGET spark3d::pdm)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_tests.cpp)

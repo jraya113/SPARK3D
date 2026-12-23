@@ -646,6 +646,7 @@ QString TabletBridge::SelectionKindString() const {
     case SelectionKind::Face: return QStringLiteral("face");
     case SelectionKind::Edge: return QStringLiteral("edge");
     case SelectionKind::Body: return QStringLiteral("body");
+    case SelectionKind::Area:
     case SelectionKind::None: break;
     }
     return QStringLiteral("none");
@@ -671,6 +672,7 @@ QString TabletBridge::SelectionLabel() const {
             }
         }
         return count == 1 ? tr("Body") : tr("%1 bodies").arg(count);
+    case SelectionKind::Area:
     case SelectionKind::None: break;
     }
     return {};
@@ -783,6 +785,7 @@ QVariantList TabletBridge::Actions() const {
         own("tablet.isolate", tr("Isolate"), "isolate");
         own("tablet.hide", tr("Hide"), "hide");
         break;
+    case SelectionKind::Area:
     case SelectionKind::None:
         break;
     }

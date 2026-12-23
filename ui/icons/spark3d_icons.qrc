@@ -1,6 +1,32 @@
 <RCC>
     <qresource prefix="/spark3d/ui/icons">
         <file>svg/about.svg</file>
+        <file>svg/sweep-parallel.svg</file>
+        <file>svg/sweep-follow-path.svg</file>
+        <file>svg/shell-outside.svg</file>
+        <file>svg/shell-inside.svg</file>
+        <file>svg/output-surface.svg</file>
+        <file>svg/output-new-solid.svg</file>
+        <file>svg/keep-front.svg</file>
+        <file>svg/keep-both.svg</file>
+        <file>svg/keep-back.svg</file>
+        <file>svg/hole-simple.svg</file>
+        <file>svg/hole-countersink.svg</file>
+        <file>svg/hole-counterbore.svg</file>
+        <file>svg/hole-clearance.svg</file>
+        <file>svg/extent-to-next.svg</file>
+        <file>svg/extent-to-face.svg</file>
+        <file>svg/extent-through-all.svg</file>
+        <file>svg/extent-distance.svg</file>
+        <file>svg/emboss-raise.svg</file>
+        <file>svg/emboss-engrave.svg</file>
+        <file>svg/direction-symmetric.svg</file>
+        <file>svg/direction-flipped.svg</file>
+        <file>svg/direction-default.svg</file>
+        <file>svg/direction-asymmetric.svg</file>
+        <file>svg/chamfer-two-distances.svg</file>
+        <file>svg/chamfer-equal.svg</file>
+        <file>svg/chamfer-angle.svg</file>
         <file>svg/add.svg</file>
         <file>svg/aircraft-analyze.svg</file>
         <file>svg/aircraft-data.svg</file>
@@ -203,6 +229,7 @@
         <file>svg/configurations.svg</file>
         <file>svg/parameters.svg</file>
         <file>svg/part.svg</file>
+        <file>svg/part-colors.svg</file>
         <file>svg/parts-list.svg</file>
         <file>svg/pdm-add-document.svg</file>
         <file>svg/pdm-add-files.svg</file>

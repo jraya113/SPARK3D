@@ -195,6 +195,12 @@ QString WorkspaceStyle(const Theme& theme) {
         }
         QFrame#sectionToolbar QToolButton:checked { background: @pressed; border-color: @accent; }
         QFrame#miniToolbar QToolButton:hover, QFrame#sectionToolbar QToolButton:hover { background: @hover; border-color: @accent; }
+        QLabel#pickHint {
+            background: @surface; color: @text; border: 1px solid @border; border-radius: 3px; padding: 3px 7px; font-size: 11px;
+        }
+        QDoubleSpinBox#handleValue {
+            background: @field; color: @text; border: 1px solid @accent; border-radius: 3px; padding: 2px 6px; font-size: 12px;
+        }
         QLabel#planeHint {
             background: @surface; border: 1px solid @accent; border-radius: 4px; padding: 6px 12px;
         }
@@ -237,6 +243,10 @@ QString PanelStyle(const Theme& theme) {
         }
         QToolButton[pickField="true"]:checked { border-color: @accent; }
         QToolButton[pickField="true"][missing="true"] { color: @accent; }
+        QToolButton[choiceIcon="true"] { border: 1px solid transparent; border-radius: 3px; padding: 3px; }
+        QToolButton[choiceIcon="true"]:hover { border-color: @accent; }
+        QToolButton[choiceIcon="true"]:checked { background: @pressed; border-color: @accent; }
+        QWidget#presetRow { background: transparent; }
         QLabel#panelMessage { color: @error; padding: 6px 10px 0 10px; }
         QCheckBox { color: @text; font-size: 12px; spacing: 6px; }
         QListWidget { color: @text; background: @field; border: 1px solid @border; border-radius: 2px; font-size: 12px; }

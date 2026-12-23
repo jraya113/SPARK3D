@@ -1,6 +1,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "handle_layer.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/model_scene.hpp"
 #include "spark3d/viewport/section_cut.hpp"
@@ -21,6 +22,7 @@
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
 
+#include <array>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -851,6 +853,83 @@ TEST_F(ModelSceneTest, AnExplodedViewStaysThroughSyncAndCanBePicked) {
     EXPECT_NEAR(scene_.BodyActor("body_1")->GetBounds()[4], 300.0, 1.0e-6);
     scene_.SetExplodedView({});
     EXPECT_NEAR(scene_.BodyActor("body_1")->GetBounds()[4], 0.0, 1.0e-6);
+}
+
+TEST_F(ModelSceneTest, AnArrowIsDraggedAlongItsLine) {
+    scene_.Sync(CaptureBodies(session_)); // From 0 to 100, 60 and 40
+    scene_.SetStandardView(StandardView::Front);
+    auto flat = scene_.Camera();
+    flat.parallelProjection = true;
+    scene_.SetCamera(flat);
+    const auto pixel = [this](double x, double y, double z) {
+        renderer_->SetWorldPoint(x, y, z, 1.0);
+        renderer_->WorldToDisplay();
+        const double* at = renderer_->GetDisplayPoint();
+        return std::array{at[0], at[1]};
+    };
+    viewport::Handle height;
+    height.id = "height";
+    height.origin = {50.0, 30.0, 40.0};
+    height.value = 10.0;
+    auto& layer = scene_.Handles();
+    layer.Set({height});
+    layer.Place(1.0);
+    const auto middle = layer.MiddleOf("height");
+    ASSERT_TRUE(middle);
+    EXPECT_GT((*middle)[1], pixel(50, 30, 50)[1]); // It starts at the end of the 10 mm.
+    EXPECT_EQ(layer.Pick((*middle)[0], (*middle)[1]), "height");
+    EXPECT_EQ(layer.Pick((*middle)[0] + 60.0, (*middle)[1]), "");
+    EXPECT_FALSE(layer.Grab((*middle)[0] + 60.0, (*middle)[1]));
+
+    const double step = pixel(50, 30, 57)[1] - pixel(50, 30, 50)[1];
+    ASSERT_TRUE(layer.Grab((*middle)[0], (*middle)[1]));
+    EXPECT_NEAR(layer.DragTo((*middle)[0], (*middle)[1] + step), 17.0, 1.0e-6);
+    height.value = 17.0; // The command moves the arrow while it is dragged.
+    layer.Set({height});
+    EXPECT_NEAR(layer.DragTo((*middle)[0] + 25.0, (*middle)[1] - 3.0 * step), -11.0, 1.0e-6);
+    layer.Release();
+    EXPECT_TRUE(layer.Grabbed().empty());
+    EXPECT_NEAR(layer.PixelSize("height"), 7.0 / step, 1.0e-6);
+}
+
+TEST(DragStepTest, IsARoundNumberAboveTheSizeOfAPixel) {
+    EXPECT_DOUBLE_EQ(viewport::DragStep(0.13), 0.2);
+    EXPECT_DOUBLE_EQ(viewport::DragStep(0.3), 0.5);
+    EXPECT_DOUBLE_EQ(viewport::DragStep(6.0), 10.0);
+}
+
+TEST_F(ModelSceneTest, APreviewShowsWhatIsAddedAndTakenAway) {
+    scene_.Sync(CaptureBodies(session_));
+    document::FeatureNode hole;
+    hole.type = document::FeatureType::Hole;
+    hole.targetBodyId = "body_1";
+    hole.targetFaceId = TopFaceId("body_1");
+    hole.parameters = {{"diameter", 8.0}, {"depth", 12.0}};
+    const auto preview = session_.PreviewFeature(hole);
+    ASSERT_TRUE(preview) << preview.error;
+    ASSERT_EQ(preview.value.changes.size(), 1u);
+    EXPECT_EQ(preview.value.changes[0].op, kernel::BooleanOp::Cut);
+    const int before = renderer_->GetViewProps()->GetNumberOfItems();
+    scene_.ShowPreview(preview.value);
+    const auto redOnes = [this]() {
+        int red = 0;
+        auto* props = renderer_->GetViewProps();
+        props->InitTraversal();
+        while (auto* prop = props->GetNextProp()) {
+            if (auto* actor = vtkActor::SafeDownCast(prop); actor && actor->GetProperty()->GetOpacity() < 0.6) {
+                const double* color = actor->GetProperty()->GetColor();
+                red += color[0] > 0.8 && color[1] < 0.3 ? 1 : 0;
+            }
+        }
+        return red;
+    };
+    EXPECT_EQ(redOnes(), 1);
+    for (const auto mode : {viewport::DisplayMode::Monochrome, viewport::DisplayMode::Wireframe, viewport::DisplayMode::ShadedWithEdges}) {
+        scene_.SetDisplayMode(mode);
+        EXPECT_EQ(redOnes(), 1) << "in every visual style";
+    }
+    scene_.ClearPreview();
+    EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before);
 }
 
 } // namespace

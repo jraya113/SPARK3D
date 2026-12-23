@@ -46,6 +46,10 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form_routes.cpp
     src/feature_form_rocket.cpp
     src/feature_form_types.cpp
+    src/feature_form_view.cpp
+    src/panel_presets.cpp
+    src/panel_presets.hpp
+    src/command_start.cpp
     src/form_commands.cpp
     src/flat_pattern_panel.cpp
     src/flat_sheet_view.cpp
@@ -108,6 +112,7 @@ add_library(spark3d_ui_desktop STATIC
     src/sign_form.hpp
     src/surface_commands.cpp
     src/surface_forms.cpp
+    src/body_visibility.cpp
     src/ribbon_view_tab.cpp
     src/section_tool.cpp
     src/section_tool.hpp

@@ -762,6 +762,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
                 *stepsOut = outcome.value.steps;
             }
             for (std::size_t i = 0; i < outcome.value.copies.size(); ++i) {
+                if (outcome.value.copies[i].IsNull()) {
+                    continue; // Left out of the pattern. The others keep their IDs.
+                }
                 targetBodies.push_back(
                     CopyOf(*findTargetBody(f.targetBodyId), CopyBodyId(f, i), f.name, outcome.value.copies[i],
                            f.type != FeatureType::Mirror));
@@ -2247,11 +2250,15 @@ kernel::Result<FeaturePreview> DocumentSession::PreviewFeature(const FeatureNode
         if (current && !current->rolledBack) { // See BeginFeatureEdit
             std::erase_if(bodies, [&](const auto& body) { return body.id == current->outputBodyId; });
         }
-        const auto result = impl_->EvaluateFeature(probe, bodies);
+        std::vector<ToolStep> steps;
+        const auto result = impl_->EvaluateFeature(probe, bodies, &steps);
         if (!result.ok) {
             return Out::Failure(result.error);
         }
         FeaturePreview preview;
+        for (auto& step : steps) {
+            preview.changes.push_back({step.op, std::move(step.tool)});
+        }
         for (const auto& body : bodies) {
             const BodyRecord* before = impl_->FindBody(body.id);
             if (!before || before->shape.Impl() != body.shape.Impl()) {

@@ -18,6 +18,8 @@ class vtkScalarsToColors;
 
 namespace spark3d::viewport {
 
+class HandleLayer;
+
 /// Everything the scene needs to draw and pick one body, copied out of the document.
 /// Shapes are immutable handles, so a copy is cheap and safe to hand to a render thread.
 struct BodyGeometry {
@@ -41,6 +43,16 @@ struct SketchGeometry {
 
     friend bool operator==(const SketchGeometry& a, const SketchGeometry& b);
 };
+
+/// An area of a sketch that a command can use.
+struct AreaGeometry {
+    std::string sketchId;
+    int index = 0; // Among the areas of that sketch
+    kernel::Shape face;
+};
+
+/// The item that stands for an area.
+[[nodiscard]] SelectionInfo AreaItem(const std::string& sketchId, int index);
 
 /// Every sketch that no solid was made from yet. Construction lines are left out.
 [[nodiscard]] std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& session);
@@ -103,6 +115,8 @@ public:
 
     /// Draws these sketches in place of the earlier ones. They cannot be picked.
     void SetSketches(const std::vector<SketchGeometry>& sketches);
+    /// Shades these areas, so that they can be picked with SelectionFilter::Areas. Empty takes them away.
+    void SetAreas(const std::vector<AreaGeometry>& areas);
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
     void SetOpenSketch(const std::string& id);
 
@@ -133,13 +147,18 @@ public:
     /// Pick has found there. Empty when the model is in the way.
     [[nodiscard]] std::string PickDatum(double x, double y, const SelectionInfo& item);
 
-    /// Draws the result of a command that is not carried out yet. The bodies that it changes or
+    /// The arrows of the command that is open. See Handle.
+    [[nodiscard]] HandleLayer& Handles() noexcept;
+
+    /// Draws the result of a command that is not carried out yet. What it adds is green, what it
+    /// takes away is red, and what it keeps of an overlap is blue. The bodies that it changes or
     /// removes turn into ghosts, which can still be picked, while the new shapes cannot.
     void ShowPreview(const document::FeaturePreview& preview);
     void ClearPreview();
 
     /// Leaves these bodies out of the picture and out of picking, now and in later syncs.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
+    [[nodiscard]] std::vector<std::string> HiddenBodies() const; // In alphabetical order
 
     /// Draws only the edges of the bodies, because something else is drawn in place of this one. An empty ID
     /// brings them back.

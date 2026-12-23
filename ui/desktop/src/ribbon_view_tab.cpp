@@ -131,7 +131,13 @@ void DesktopWorkspace::BuildViewTab() {
     ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
-            {{tr("Visibility"), {MakeVisibilityButton()}},
+            {{tr("Visibility"),
+              {MakeVisibilityButton(),
+               large(CommandItem("isolateButton", tr("Isolate"), "view.isolate", tr("Hides every body except the selected ones"))),
+               MakeSmallButtons(this, {CommandItem("hideBodyButton", tr("Hide"), "view.hide", tr("Hides the selected bodies")),
+                                       CommandItem("showAllButton", tr("Show All"), "view.show_all", tr("Shows every hidden body")),
+                                       CommandItem("partColorsButton", tr("Part Colors"), "view.part_colors",
+                                                   tr("Gives every part a color of its own. Again shows the materials"))})}},
              {tr("Appearance"),
               {MakeStyleButton(),
                MakeShadowButtons(),
@@ -152,6 +158,7 @@ void DesktopWorkspace::BuildViewTab() {
                                        {QStringLiteral("darkThemeButton"), tr("Dark"), QStringLiteral("dark-theme"), theme(true), {}}})}},
              {tr("Options"), {reverse}}}),
         tr("View"));
+    findChild<QToolButton*>(QStringLiteral("partColorsButton"))->setCheckable(true);
     UpdateViewButtons();
     ShowViewLook();
 }
