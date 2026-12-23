@@ -106,6 +106,7 @@ private:
     void OnReport();
     void OnCompare();
     void OnLighterShapes();
+    void OnForceCurve();
     /// Shows the shapes side by side and adds those that the user picks.
     void ShowLighterShapes(const Study& study, const simulation::LighterShapes& found);
 
@@ -115,7 +116,7 @@ private:
     bool LoadPanel(const Study& study, simulation::Load& load, bool isNew);
     bool LocalSizePanel(const Study& study, simulation::LocalSize& size, bool isNew);
     /// A field for faces of the study's bodies, with the ones that are given.
-    PickField* AddFaces(ParameterDialog& panel, const Study& study, const std::vector<std::string>& ids, bool isNew);
+    PickField* AddFaces(ParameterDialog& panel, const Study& study, const std::vector<std::string>& ids, bool isNew, bool isOptional = false);
     [[nodiscard]] QString FacesProblem(const Study& study, const PickField& faces) const;
     /// How the study names the faces in the field.
     [[nodiscard]] static std::vector<std::string> FaceKeys(const Study& study, const PickField& faces);
@@ -172,6 +173,8 @@ private:
     [[nodiscard]] double Scale(const Solved& solved, std::size_t step) const;
     void NextFrame();
     [[nodiscard]] std::string ReportText();
+    /// A PNG picture in base 64.
+    [[nodiscard]] std::string CurvePicture(const simulation::ImpactResult& impact) const;
 
     DesktopWorkspace& workspace_;
     simulation::StudyEditor editor_;
@@ -191,6 +194,7 @@ private:
     QComboBox* step_ = nullptr;
     QComboBox* part_ = nullptr; // Which of several parts is shown
     QWidget* partColumn_ = nullptr;
+    QWidget* curve_ = nullptr; // The button for the force of an impact
     QComboBox* scale_ = nullptr;
     QComboBox* flowView_ = nullptr;
     QSlider* cut_ = nullptr;
@@ -214,6 +218,7 @@ private:
     double shownScale_ = 0.0;
     QTimer animation_;
     double phase_ = 0.0;
+    int phaseFrames_ = 0; // Since the last moment of an impact
 };
 
 } // namespace spark3d::ui::desktop

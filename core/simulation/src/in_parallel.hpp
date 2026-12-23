@@ -7,10 +7,9 @@
 
 namespace spark3d::simulation {
 
-/// Calls use(i) for each number below `count`, in several threads.
-template <typename Use>
+/// Calls use(i) for each number below `count`, in several threads. Each takes `kBlock` numbers at a time.
+template <std::size_t kBlock = 1024, typename Use>
 void ForAll(std::size_t count, const Use& use) {
-    constexpr std::size_t kBlock = 1024;
     const auto blocks = static_cast<int>((count + kBlock - 1) / kBlock);
     OSD_Parallel::For(0, blocks, [&use, count](int block) {
         const std::size_t start = static_cast<std::size_t>(block) * kBlock;

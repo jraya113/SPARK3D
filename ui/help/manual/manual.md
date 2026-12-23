@@ -3211,6 +3211,12 @@ Adds the weight of the body itself. The size is the acceleration, so 9.81 m/s² 
 
 Turns the whole body around the axis of a round face. The speed pulls the material outward.
 
+#### Impact {#impactButton icon=load-impact}
+
+Says how fast bodies hit a hard floor, another part, or their own supports. It needs a study of the kind Impact.
+
+Type the height of a fall or a speed. For a part that hits another one, add both to the study, and hold the second one with a support if it cannot fly away. SPARK3D moves the parts to where they first touch, so the way there takes no time. Very small parts and small elements make the calculation longer.
+
 #### Warming {#warmingLoadButton icon=load-warming}
 
 Warms the whole body evenly, so that it grows. A negative number cools it. Where supports stop the growth, stress builds up.
@@ -3330,6 +3336,12 @@ Saves the study with its material, loads, supports, results and pictures, as a w
 Shows the results of two studies side by side, with the same colors for both and a table of their numbers.
 
 Simulate both studies first, for example a study and a changed copy of it. The two views turn together. The last column of the table says by how much the second study differs from the first one.
+
+#### Force Curve {#forceCurveButton icon=impact-curve}
+
+Shows how the force of an impact grows and fades. The button is there after an impact study is solved.
+
+The line marks the moment that is shown. Animate plays all moments, and the list under Results picks one.
 
 #### Lighter Shapes {#lighterShapesButton icon=study-lighter}
 

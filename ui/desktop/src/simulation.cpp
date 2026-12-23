@@ -149,6 +149,7 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
         parent, {load(LoadKind::Gravity, "gravityLoadButton", "load-gravity", tr("Adds the weight of the body itself")),
                  load(LoadKind::Spin, "spinLoadButton", "load-spin", tr("Turns the whole body fast, which pulls it outward")),
                  load(LoadKind::Warming, "warmingLoadButton", "load-warming", tr("Warms or cools the whole body, so that it grows or shrinks"))});
+    auto* impact = MakeLargeButton(parent, load(LoadKind::Speed, "impactButton", "load-impact", tr("Lets the bodies fall on a floor or hit each other")));
     auto* heat1 = MakeSmallButtons(
         parent, {load(LoadKind::Temperature, "temperatureLoadButton", "heat-temperature", tr("Keeps faces at a temperature")),
                  load(LoadKind::HeatFlow, "heatFlowLoadButton", "heat-flow", tr("Sends heat into faces")),
@@ -211,6 +212,8 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
     partLayout->addWidget(part_);
     partLayout->addStretch();
     connect(part_, &QComboBox::activated, this, [this]() { UpdateView(); });
+    curve_ = MakeLargeButton(parent, command("forceCurveButton", tr("Force\nCurve"), "impact-curve", tr("Shows how the force of the impact grows and fades"),
+                                             [this]() { OnForceCurve(); }));
     const auto toggle = [this](QWidget* buttons, const char* name, bool on) {
         auto* button = buttons->findChild<QToolButton*>(QString::fromLatin1(name));
         button->setCheckable(true);
@@ -261,10 +264,10 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
           std::pair{LoadKind::Warming, "warmingLoadButton"}, std::pair{LoadKind::Temperature, "temperatureLoadButton"},
           std::pair{LoadKind::HeatFlow, "heatFlowLoadButton"}, std::pair{LoadKind::Convection, "convectionLoadButton"},
           std::pair{LoadKind::HeatSource, "heatSourceLoadButton"}, std::pair{LoadKind::HeatSpot, "heatSpotLoadButton"},
-          std::pair{LoadKind::Wind, "windButton"},
+          std::pair{LoadKind::Wind, "windButton"}, std::pair{LoadKind::Speed, "impactButton"},
           std::pair{LoadKind::FlowSpeed, "flowSpeedButton"}, std::pair{LoadKind::FlowVolume, "flowVolumeButton"},
           std::pair{LoadKind::FlowPressure, "flowPressureButton"}}) {
-        loadButtons_.emplace_back(kind, find({force, loads1, loads2, heat1, heat2, wind, flows}, name));
+        loadButtons_.emplace_back(kind, find({force, loads1, loads2, impact, heat1, heat2, wind, flows}, name));
     }
     materialButton_ = find({material}, "studyMaterialButton");
     contactsButton_ = find({contacts}, "contactsButton");
@@ -277,12 +280,12 @@ std::vector<RibbonGroup> Simulation::BuildRibbon(QWidget* parent) {
             {tr("Parts"), {material, contacts}},
             {tr("3D Printing"), {printing, printTools}},
             {tr("Supports"), {fixed, otherSupports}, true},
-            {tr("Loads"), {force, loads1, loads2}, true},
+            {tr("Loads"), {force, loads1, loads2, impact}, true},
             {tr("Heat"), {heat1, heat2}},
             {tr("Flow"), {wind, flows, fluid}},
             {tr("Mesh"), {meshTools}},
             {tr("Solve"), {solve, lighter}, true},
-            {tr("Results"), {resultColumn, partColumn_, display, display2}, true}};
+            {tr("Results"), {resultColumn, partColumn_, curve_, display, display2}, true}};
 }
 
 void Simulation::UpdateRibbon() {
@@ -337,6 +340,9 @@ void Simulation::UpdateRibbon() {
             step_->addItem(result.study.kind == StudyKind::Vibration ? tr("Shape %1: %2 Hz").arg(i + 1).arg(value)
                                                                      : tr("Shape %1: factor %2").arg(i + 1).arg(value));
         }
+        for (std::size_t i = 0; result.impact && i < result.steps.size(); ++i) {
+            step_->addItem(i == 0 ? tr("Highest of all moments") : tr("After %1 ms").arg(Text(simulation::NumberText(result.steps[i].value))));
+        }
         if (result.warp) {
             step_->addItems({tr("Off the print bed"), tr("Still on the print bed")});
         }
@@ -356,6 +362,7 @@ void Simulation::UpdateRibbon() {
     quantity_->setEnabled(solved);
     step_->setVisible(step_->count() > 0);
     partColumn_->setVisible(part_->count() > 0);
+    curve_->setVisible(solved && solved->result.impact);
     const bool flows = solved && solved->result.flow;
     scale_->setVisible(!flows);
     scale_->setEnabled(moves);
@@ -885,10 +892,13 @@ void Simulation::OnSolve() {
         most = all;
         done = now;
     };
+    std::atomic<int> followed = 0; // Microseconds of an impact
+    request.onTime = [&followed](int now) { followed = now; };
     const bool warps = study->kind == StudyKind::Warping;
+    const bool hits = study->kind == StudyKind::Impact;
     const bool flows = study->kind == StudyKind::Flow;
     const QStringList stages{flows ? tr("Dividing the fluid into cells…") : study->others.empty() ? tr("Dividing the body into elements…") : tr("Dividing the bodies into elements…"),
-                             flows ? tr("OpenFOAM is calculating…") : tr("CalculiX is calculating…"), tr("Reading the results…")};
+                             flows ? tr("OpenFOAM is calculating…") : hits ? tr("Following the impact…") : tr("CalculiX is calculating…"), tr("Reading the results…")};
     auto work = std::async(std::launch::async, [&request]() {
         auto found = simulation::RunStudy(request);
         std::vector<simulation::FlowLine> lines;
@@ -904,6 +914,9 @@ void Simulation::OnSolve() {
             if (stage == static_cast<int>(simulation::RunStage::Solving) && done > 0) {
                 text += QLatin1Char('\n') + (warps ? tr("Slice %1 of %2").arg(done.load()).arg(most.load())
                                                    : tr("Round %1. It stops when the flow no longer changes.").arg(done.load()));
+            }
+            if (followed > 0) {
+                text += QLatin1Char('\n') + tr("%1 ms so far").arg(QLocale().toString(0.001 * followed.load(), 'f', 3));
             }
             return text;
         });
@@ -939,6 +952,12 @@ void Simulation::OnSolve() {
     }
     if (solved.warp) {
         emit workspace_.StatusMessage(lift);
+        return;
+    }
+    if (solved.impact) {
+        emit workspace_.StatusMessage(tr("The highest force is %1 N, which is %2 times the weight. The parts touch for %3 ms.")
+                                          .arg(Text(simulation::NumberText(solved.impact->force)), Text(simulation::NumberText(solved.impact->highestG)),
+                                               Text(simulation::NumberText(solved.impact->lastsMs))));
         return;
     }
     const auto drag = simulation::DragOf(solved);

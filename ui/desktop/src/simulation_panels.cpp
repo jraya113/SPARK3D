@@ -70,7 +70,7 @@ bool IsFrom(const simulation::Material& used, const materials::Material& known) 
 constexpr double kLargest = 1.0e9;
 constexpr std::array kStudyKinds{StudyKind::Stress, StudyKind::Vibration,  StudyKind::Buckling,
                                  StudyKind::Heat,   StudyKind::HeatStress, StudyKind::Flow,
-                                 StudyKind::Warping};
+                                 StudyKind::Warping, StudyKind::Impact};
 constexpr std::array kInfillPatterns{InfillPattern::Grid,  InfillPattern::Lines,  InfillPattern::Triangles,
                                      InfillPattern::Cubic, InfillPattern::Gyroid, InfillPattern::Honeycomb};
 constexpr std::array<Vec3, 6> kAxes{Vec3{1, 0, 0}, Vec3{-1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, -1, 0}, Vec3{0, 0, 1}, Vec3{0, 0, -1}};
@@ -111,6 +111,7 @@ Preset PresetOf(LoadKind kind) {
     case LoadKind::HeatSpot: return {0.5, kLargest, 5};
     case LoadKind::Convection: return {10.0, 1.0e6, 3};
     case LoadKind::Wind: return {10.0, 1.0e4, 4};
+    case LoadKind::Speed: return {4.43, 1000.0, 4};
     case LoadKind::FlowSpeed: return {1.0, 1.0e4, 5};
     case LoadKind::FlowVolume: return {10.0, 1.0e7, 5};
     case LoadKind::FlowPressure: return {0.0, 1.0e6, 6};
@@ -146,8 +147,9 @@ void UseCommonHeat(simulation::Study& study) {
 
 // --- Shared by the panels ---
 
-PickField* Simulation::AddFaces(ParameterDialog& panel, const Study& study, const std::vector<std::string>& ids, bool isNew) {
+PickField* Simulation::AddFaces(ParameterDialog& panel, const Study& study, const std::vector<std::string>& ids, bool isNew, bool isOptional) {
     PickField field;
+    field.optional = isOptional;
     const auto bodies = simulation::BodiesOf(study);
     const auto takes = [&bodies](const std::string& id) { return std::ranges::find(bodies, id) != bodies.end(); };
     field.request = tr("Select faces of %1").arg(NamesOf(study));
@@ -245,12 +247,15 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
     large->setToolTip(tr("For thin parts that bend so far that the load acts on them in another way. Takes longer."));
     auto* yields = panel.AddCheck(QStringLiteral("yields"), tr("The material can bend for good"), study.yields);
     yields->setToolTip(tr("Above its yield strength, the material gives way. The study also shows what stays after the load is gone. Takes longer."));
+    auto* lasts = panel.AddNumber(QStringLiteral("impactMs"), tr("Follow it for:"), tr(" ms"), study.impactMs, 0.0, 1000.0, 4);
+    lasts->setToolTip(tr("0 goes on until the parts are apart again."));
     auto* note = panel.AddNote(QStringLiteral("studyNote"));
     note->setWordWrap(true);
     const auto update = [&]() {
         const auto chosen = kStudyKinds.at(static_cast<std::size_t>(kind->currentIndex()));
         panel.SetShown(modes, chosen == StudyKind::Vibration || chosen == StudyKind::Buckling);
         panel.SetShown(large, chosen == StudyKind::Stress);
+        panel.SetShown(lasts, chosen == StudyKind::Impact);
         panel.SetShown(yields, chosen == StudyKind::Stress);
         switch (chosen) {
         case StudyKind::Stress: note->setText(tr("How the body bends under loads, and where the stress is highest.")); break;
@@ -263,6 +268,7 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
                                                  : tr("How the air flows around the whole rocket. Select another body to study that one instead."));
             break;
         case StudyKind::Warping: note->setText(tr("How a 3D printed part bends when its layers cool.")); break;
+        case StudyKind::Impact: note->setText(tr("What happens when the bodies fall on a floor or hit each other. A time of 0 follows them until they are apart again.")); break;
         }
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, update);
@@ -298,7 +304,12 @@ bool Simulation::StudyPanel(Study& study, bool isNew) {
         if (study.bodyId != bodyBefore || chosen != StudyKind::Flow) {
             study.rocketId.clear();
         }
+        if (chosen == StudyKind::Impact && study.kind != chosen && study.contacts.empty()) {
+            study.contact = simulation::ContactKind::Touching; // Else a part would stick to what it hits.
+            study.friction = std::max(study.friction, 0.2);
+        }
         study.kind = chosen;
+        study.impactMs = lasts->value();
         study.modes = modes->value();
         study.largeMovement = large->isChecked();
         study.yields = yields->isChecked();
@@ -336,9 +347,11 @@ void Simulation::OnNewStudy() {
                                         .arg(Text(study.name), Text(study.fluid.name));
         const QString warpMessage = tr("Started %1. Choose the plastic with Study Material and the temperatures with 3D Printing, then press Simulate.")
                                         .arg(Text(study.name));
+        const QString impactMessage = tr("Started %1 with the material %2. Press Impact to say how fast it moves and what it hits, then press Simulate.")
+                                          .arg(Text(study.name), Text(study.material.name));
         const auto kind = study.kind;
         const int next = study.id + 1;
-        Store(std::move(study), next, kind == StudyKind::Flow ? flowMessage : kind == StudyKind::Warping ? warpMessage : message);
+        Store(std::move(study), next, kind == StudyKind::Flow ? flowMessage : kind == StudyKind::Warping ? warpMessage : kind == StudyKind::Impact ? impactMessage : message);
     }
 }
 
@@ -883,9 +896,49 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
     PickField* faces = simulation::NeedsFaces(load.kind) ? AddFaces(panel, study, load.faceIds, isNew) : nullptr;
     auto* name = panel.AddText(QStringLiteral("itemName"), tr("Name:"), Text(load.name));
     const auto preset = PresetOf(load.kind);
+    const bool hits = load.kind == LoadKind::Speed;
+    const auto bodies = simulation::BodiesOf(study);
+    QComboBox* target = nullptr;
+    QComboBox* mover = nullptr;
+    QComboBox* given = nullptr;
+    if (hits) {
+        target = panel.AddChoice(QStringLiteral("impactTarget"), tr("Hits:"), {tr("A hard floor"), tr("Another part of the study"), tr("Its own supports, which stop it")});
+        target->setCurrentIndex(load.hitsFloor ? 0 : bodies.size() > 1 ? 1 : 2);
+        QStringList names;
+        for (const auto& id : bodies) {
+            names << workspace_.NameOfPart(id);
+        }
+        mover = panel.AddChoice(QStringLiteral("impactMover"), tr("Moving part:"), names);
+        const auto place = std::ranges::find(bodies, load.bodyId);
+        mover->setCurrentIndex(place == bodies.end() ? 0 : static_cast<int>(place - bodies.begin()));
+        given = panel.AddChoice(QStringLiteral("impactGiven"), tr("How fast:"), {tr("By the height of the fall"), tr("By the speed")});
+        given->setCurrentIndex(isNew ? 0 : 1);
+    }
     // Tiny loads would vanish in the rounding of the field.
-    auto* magnitude = panel.AddNumber(QStringLiteral("magnitude"), tr("Size:"), QStringLiteral(" ") + QString::fromUtf8(simulation::UnitOf(load.kind)),
+    auto* magnitude = panel.AddNumber(QStringLiteral("magnitude"), hits ? tr("Speed:") : tr("Size:"), QStringLiteral(" ") + QString::fromUtf8(simulation::UnitOf(load.kind)),
                                       load.magnitude, -preset.largest, preset.largest, preset.decimals);
+    QDoubleSpinBox* height = nullptr;
+    QDoubleSpinBox* friction = nullptr;
+    if (hits) {
+        constexpr double kTwice = 2.0 * 9.80665 * 1.0e-3; // Speed squared for each mm of the fall
+        height = panel.AddLength(QStringLiteral("dropHeight"), tr("Height:"), load.magnitude * load.magnitude / kTwice, 0.0, 1.0e8, 3);
+        friction = panel.AddNumber(QStringLiteral("floorFriction"), tr("Friction:"), {}, load.friction, 0.0, 2.0, 3);
+        auto* note = panel.AddNote(QStringLiteral("loadNote"));
+        const auto show = [&panel, target, mover, given, magnitude, height, friction, note, count = bodies.size()]() {
+            const bool falls = given->currentIndex() == 0;
+            panel.SetShown(mover, target->currentIndex() == 1 && count > 1);
+            panel.SetShown(friction, target->currentIndex() == 0);
+            panel.SetShown(height, falls);
+            panel.SetShown(magnitude, !falls);
+            if (falls) {
+                const QSignalBlocker quiet(magnitude);
+                magnitude->setValue(std::sqrt(kTwice * height->value()));
+            }
+            note->setText(falls ? tr("It hits with %1 m/s.").arg(QLocale().toString(magnitude->value(), 'f', 2)) : tr("The parts start where they first touch."));
+        };
+        connect(&panel, &ParameterDialog::ValueChanged, &panel, show);
+        show();
+    }
     if (load.kind == LoadKind::Wind) {
         panel.AddNote(QStringLiteral("loadNote"))->setText(tr("The direction is the one that the fluid flows to."));
     } else if (load.kind == LoadKind::FlowSpeed || load.kind == LoadKind::FlowVolume) {
@@ -894,7 +947,6 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
         panel.AddNote(QStringLiteral("loadNote"))->setText(tr("Pick the flat face around the hole. 0 is an open end."));
     }
     QComboBox* source = nullptr;
-    const auto bodies = simulation::BodiesOf(study);
     if (load.kind == LoadKind::HeatSource && bodies.size() > 1) {
         QStringList names{tr("All parts")};
         for (const auto& id : bodies) {
@@ -953,7 +1005,7 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
 
     const bool turning = load.kind == LoadKind::Moment || load.kind == LoadKind::Spin;
     const bool needsDirection = turning || load.kind == LoadKind::Force || load.kind == LoadKind::Bearing || load.kind == LoadKind::Gravity ||
-                                load.kind == LoadKind::Wind;
+                                load.kind == LoadKind::Wind || hits;
     const bool canFollowFace = turning || load.kind == LoadKind::Force;
     QComboBox* direction = nullptr;
     std::array<QDoubleSpinBox*, 3> parts{};
@@ -1000,6 +1052,11 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
             now.name = text.toStdString();
         }
         now.magnitude = magnitude->value();
+        if (hits) {
+            now.hitsFloor = target->currentIndex() == 0;
+            now.friction = friction->value();
+            now.bodyId = target->currentIndex() == 1 ? bodies.at(static_cast<std::size_t>(std::max(0, mover->currentIndex()))) : std::string();
+        }
         if (source) {
             now.bodyId = source->currentIndex() <= 0 ? std::string() : bodies.at(static_cast<std::size_t>(source->currentIndex() - 1));
         }
@@ -1032,7 +1089,10 @@ bool Simulation::LoadPanel(const Study& study, simulation::Load& load, bool isNe
         if (now.kind != LoadKind::Temperature && now.kind != LoadKind::FlowPressure && now.magnitude == 0.0) {
             return tr("Enter a size other than 0.");
         }
-        if ((now.kind == LoadKind::Convection || now.kind == LoadKind::Wind) && now.magnitude < 0.0) {
+        if (hits && target->currentIndex() == 1 && bodies.size() < 2) {
+            return tr("The study has only one part. Add the one that it hits with Edit Study.");
+        }
+        if ((now.kind == LoadKind::Convection || now.kind == LoadKind::Wind || hits) && now.magnitude < 0.0) {
             return tr("The size must be greater than 0.");
         }
         if (now.kind == LoadKind::Temperature && now.magnitude < -273.15) {

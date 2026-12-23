@@ -20,7 +20,7 @@ using Stress = std::array<double, 6>;
 /// The values at every node, for one load case, one vibration or one way to buckle.
 /// A field that was not computed is empty.
 struct ResultStep {
-    double value = 0.0; // Frequency in Hz, or the factor by which the loads can grow
+    double value = 0.0; // Frequency in Hz, the factor by which the loads can grow, or the time in ms since an impact began
     std::vector<kernel::Vec3> displacement; // mm. Vibration and buckling have no real size
     std::vector<Stress> stress;
     // Of a printed part: how much of the strength is used along the layers and between them. 1 breaks
@@ -100,6 +100,20 @@ struct WarpResult {
     double loose = 0.0;         // The share of that side that comes off the bed during the print
 };
 
+/// What happens in an impact.
+struct ImpactResult {
+    double force = 0.0;    // N, the highest with which the parts hit the floor or each other
+    double atMs = 0.0;     // When that is
+    double lastsMs = 0.0;  // From the first to the last touch
+    double calculatedMs = 0.0;
+    bool finished = true;  // The parts were apart again, or the time that the user asked for is over
+    double highestG = 0.0; // The highest braking of the moving parts as a whole, in multiples of 9.81 m/s2
+    double energyBefore = 0.0; // J, of the movement
+    double energyAfter = 0.0;
+    double bent = 0.0;         // J, that went into material that bent for good
+    std::vector<std::array<double, 2>> curve; // Time in ms and force in N
+};
+
 struct StudyResult {
     Study study; // As it was when it was solved
     meshing::VolumeMesh mesh;
@@ -117,6 +131,8 @@ struct StudyResult {
     std::optional<FlowResult> flow;
     /// Warping studies only. Their first step is the finished part, and the second one still has it on the bed.
     std::optional<WarpResult> warp;
+    /// Impact studies only. Their first step has the highest stress of all moments, and the others are moments.
+    std::optional<ImpactResult> impact;
 };
 
 /// What the results of this step can show, the most useful one first.

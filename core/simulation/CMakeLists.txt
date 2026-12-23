@@ -41,6 +41,8 @@ if(TARGET spark3d::meshing AND TARGET spark3d::solvers)
         src/flow_results.cpp
         src/flow_sizes.cpp
         src/flow_space.cpp
+        src/impact.cpp
+        src/impact.hpp
         src/in_parallel.hpp
         src/integrate.hpp
         src/optimize_print.cpp

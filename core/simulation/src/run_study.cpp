@@ -5,6 +5,7 @@
 #include "spark3d/meshing/gmsh_mesher.hpp"
 #include "spark3d/simulation/deck.hpp"
 #include "spark3d/solvers/solver_runner.hpp"
+#include "impact.hpp"
 #include "integrate.hpp"
 #include "print_warping.hpp"
 #include "recovery.hpp"
@@ -322,7 +323,7 @@ void AddWarnings(StudyResult& result) {
             "The stress is higher than the strength of the material in places. The part would bend for good or break "
             "there, and the real stress differs from the one shown");
     }
-    if (SuggestedScale(result, 0) < 1.0 && !result.study.largeMovement) {
+    if (SuggestedScale(result, 0) < 1.0 && !result.study.largeMovement && !result.impact) {
         result.warnings.push_back("The part moves a lot compared with its size. The results are only exact for small movements. Turn on "
                                   "large movements in Edit Study");
     }
@@ -384,7 +385,7 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     if (request.study.kind == StudyKind::Flow) {
         return RunFlow(request);
     }
-    if (request.solver.empty() && !SolverIsInstalled()) {
+    if (request.study.kind != StudyKind::Impact && request.solver.empty() && !SolverIsInstalled()) {
         return Out::Failure("CalculiX, which does the calculation, is not installed");
     }
 
@@ -431,6 +432,24 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
     }
 
     stage(RunStage::Solving);
+    if (request.study.kind == StudyKind::Impact) {
+        auto found = FollowImpact({request.study, deck.value, parts, request.onTime, request.cancel}, mesh.value);
+        if (!found) {
+            return Out::Failure(found.error);
+        }
+        StudyResult result;
+        result.study = given.study;
+        result.mesh = std::move(mesh.value);
+        result.steps = std::move(found.value.steps);
+        result.impact = std::move(found.value.impact);
+        result.parts = std::move(parts);
+        result.massKg = deck.value.massKg;
+        result.warnings = std::move(deck.value.warnings);
+        result.warnings.insert(result.warnings.end(), found.value.warnings.begin(), found.value.warnings.end());
+        AddWarnings(result);
+        result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        return Out::Success(std::move(result));
+    }
     const WorkFolder folder;
     if (folder.Path().empty()) {
         return Out::Failure("There is no folder for temporary files");

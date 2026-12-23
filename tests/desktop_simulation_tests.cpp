@@ -598,6 +598,22 @@ TEST_F(DesktopSolveTest, LighterShapesCanBeAddedToTheDocument) {
     EXPECT_NE(Error().find("stress study"), std::string::npos) << Error();
 }
 
+TEST_F(DesktopSolveTest, AFallShowsItsMomentsAndItsForce) {
+    AddBox(40, 20, 10);
+    ClickAndAccept(QStringLiteral("newStudyButton"), {{"studyKind", 7}});
+    ClickAndAccept(QStringLiteral("impactButton"), {{"dropHeight", 1000.0}});
+    EXPECT_NE(Row("Impact 1"), nullptr) << Error();
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    auto* moments = workspace.findChild<QComboBox*>(QStringLiteral("resultStepChoice"));
+    EXPECT_GT(moments->count(), 10);
+    ClickAndUse(QStringLiteral("forceCurveButton"), [](QDialog& window) {
+        EXPECT_TRUE(window.findChild<QWidget*>(QStringLiteral("forceCurve")));
+        EXPECT_TRUE(window.findChild<QLabel*>(QStringLiteral("forceCurveFacts"))->text().contains(QStringLiteral("Highest force")));
+        window.reject();
+    });
+}
+
 TEST_F(DesktopSolveTest, ChangesMakeTheResultOutOfDate) {
     MakeBar();
     Click(QStringLiteral("solveButton"));

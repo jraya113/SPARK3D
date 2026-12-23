@@ -52,6 +52,7 @@ enum class StudyKind {
     HeatStress, // Steady temperatures, and the stress that they and the loads cause
     Flow,       // Steady flow of a liquid or gas around the body or through it
     Warping,    // How a 3D printed part bends when its layers cool, and the stress that stays in it
+    Impact,     // What happens in the short time in which a part hits the floor or another part
 };
 
 enum class SupportKind {
@@ -94,6 +95,7 @@ enum class LoadKind {
     FlowSpeed,    // m/s into the body through the holes in the faces. Negative goes out
     FlowVolume,   // L/min in total into the body through the holes in the faces. Negative goes out
     FlowPressure, // kPa at the holes in the faces, compared with the pressure around the body
+    Speed,        // m/s, with which a part or all of them hit the floor or another part
 };
 
 enum class LoadDirection {
@@ -140,7 +142,10 @@ struct Load {
     // Only for a heat spot, in mm
     kernel::Vec3 at{}; // The middle
     double diameter = 5.0;
-    std::string bodyId; // Only for a heat source: the part that makes the heat. Empty for all of them
+    std::string bodyId; // Only for a heat source and a speed: the part that has it. Empty for all of them
+    // Only for a speed
+    bool hitsFloor = false; // All parts fall on a hard, flat floor that lies across the direction
+    double friction = 0.3;  // On that floor
 
     friend bool operator==(const Load& a, const Load& b);
 };
@@ -175,6 +180,7 @@ struct Study {
     std::vector<LocalSize> localSizes;
     double leftOutHoles = 0.0;     // mm. Holes up to this size are filled before the study is solved. Not for flows
     int modes = 6;                 // Vibration and buckling: how many shapes to find
+    double impactMs = 0.0;         // Impact only: how long to follow it. 0 goes on until the parts are apart again
     double freeTemperature = 20.0; // Celsius, at which the body is free of stress
     Fluid fluid;                   // Flow only
     /// Flow only: the nose cone feature of a rocket. The study is then about the closed outside of

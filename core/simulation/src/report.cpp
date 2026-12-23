@@ -238,6 +238,20 @@ void AddResults(Page& page, const StudyResult& result) {
         page.Text("After the load is gone, the part stays bent by up to " +
                   WithUnit(RangeOf(ValuesOf(result, 1, Quantity::Displacement)).high.value, "mm") + ".");
     }
+    if (result.impact) {
+        const auto& i = *result.impact;
+        page.Text("These are the highest and lowest values of all moments of the impact.");
+        page.Heading("Impact");
+        page.Table({{"Highest force", WithUnit(i.force, "N") + ", after " + WithUnit(i.atMs, "ms")},
+                    {"The same, compared with the weight of what moves", NumberText(i.highestG) + " times"},
+                    {"Time from the first to the last touch", WithUnit(i.lastsMs, "ms")},
+                    {"Energy of the movement before", WithUnit(i.energyBefore, "J")},
+                    {"Energy of the movement after", WithUnit(i.energyAfter, "J")},
+                    {"Energy that bent the material for good", WithUnit(i.bent, "J")}},
+                   false);
+        page.Text("The floor counts as perfectly hard. A real one gives way a little, which makes the force lower. Nothing breaks off in the calculation, "
+                  "and it does not know that many plastics are stiffer and stronger when they are hit fast.");
+    }
     if (result.warp) {
         page.Text("After the print, the side that was on the bed is " + WithUnit(result.warp->lift, "mm") + " from flat. " +
                   (result.warp->loose > 0.0 ? "During the print, " + WithUnit(100.0 * result.warp->loose, "%") + " of it comes off the bed."
@@ -321,7 +335,7 @@ std::string WriteReport(const StudyResult& result, const std::vector<ReportPictu
         AddPrinting(page, study);
     }
     AddSetup(page, study);
-    page.Text(std::string("Made with SPARK3D and ") + (result.flow ? "OpenFOAM" : "CalculiX") + ". A simulation is only as good as its " +
+    page.Text(std::string("Made with SPARK3D") + (result.impact ? ". " : " and ") + (result.flow ? "OpenFOAM. " : result.impact ? "" : "CalculiX. ") + "A simulation is only as good as its " +
               (result.flow ? "conditions and its mesh" : "loads, supports and material") + ". Check "
               "important parts by hand or with a test.");
     page.html += "</body></html>\n";

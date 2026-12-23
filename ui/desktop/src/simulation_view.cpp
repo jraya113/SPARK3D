@@ -42,6 +42,7 @@ constexpr Color kFlowColor{0x1d, 0x8f, 0xd8};
 constexpr int kWalls = 1; // In the list of places where a flow is shown. The cuts follow it.
 
 constexpr double kFramesPerTurn = 50.0;
+constexpr int kFramesPerMoment = 2; // Of an impact
 
 Vec3 Plus(const Vec3& a, const Vec3& b, double factor = 1.0) {
     return {a.x + factor * b.x, a.y + factor * b.y, a.z + factor * b.z};
@@ -117,6 +118,7 @@ QString Simulation::IconOf(LoadKind kind) {
     case LoadKind::FlowSpeed: return QStringLiteral("flow-speed");
     case LoadKind::FlowVolume: return QStringLiteral("flow-volume");
     case LoadKind::FlowPressure: return QStringLiteral("flow-pressure");
+    case LoadKind::Speed: return QStringLiteral("load-impact");
     }
     return {};
 }
@@ -287,6 +289,19 @@ void Simulation::ShowSymbols(const Study* study) {
                 }
                 break;
             }
+            case LoadKind::Speed: {
+                Vec3 at{middle.x, middle.y, middle.z};
+                double reach = 0.5 * std::hypot(b.SizeX(), b.SizeY(), b.SizeZ());
+                if (const auto shape = shapes.find(load.bodyId); shape != shapes.end()) {
+                    if (const auto box = kernel::KernelAdapter::ComputeBoundingBox(shape->second)) {
+                        at = Scaled(Plus(box.value.min, box.value.max), 0.5);
+                        reach = 0.5 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ());
+                    }
+                }
+                const Vec3 along = Scaled(Unit(load.direction), sign);
+                add(Shape::Arrow, Plus(at, along, -reach), along, kLoadColor, false, 1.6);
+                break;
+            }
             case LoadKind::FlowSpeed:
             case LoadKind::FlowVolume:
                 for (const auto& p : places) {
@@ -310,9 +325,15 @@ double Simulation::Scale(const Solved& solved, std::size_t step) const {
     if (solved.result.steps[step].displacement.empty()) {
         return 0.0;
     }
+    double suggested = simulation::SuggestedScale(solved.result, step);
+    if (solved.result.impact) { // The same for all moments, so that they can be compared.
+        for (std::size_t i = 0; i < solved.result.steps.size(); ++i) {
+            suggested = std::min(suggested, simulation::SuggestedScale(solved.result, i));
+        }
+    }
     switch (scale_->currentIndex()) {
-    case 0: return simulation::SuggestedScale(solved.result, step);
-    case 1: return 3.0 * simulation::SuggestedScale(solved.result, step);
+    case 0: return suggested;
+    case 1: return 3.0 * suggested;
     case 2: {
         const auto kind = solved.result.study.kind;
         // Shapes have no real size.
@@ -365,6 +386,11 @@ viewport::ResultSurface Simulation::Surface(const Solved& solved, std::size_t st
     range = simulation::RangeOf(out.values);
     out.low = range.low.value;
     out.high = range.high.value;
+    if (result.impact && step > 0 && (quantity == Quantity::VonMises || quantity == Quantity::Safety || quantity == Quantity::Stretch)) {
+        const auto all = simulation::RangeOf(simulation::ValuesOf(result, 0, quantity)); // One scale for all moments
+        out.low = std::min(out.low, all.low.value);
+        out.high = std::max(out.high, all.high.value);
+    }
     const QString symbol = modes ? QString() : QString::fromUtf8(simulation::UnitOf(quantity));
     QString title = modes ? tr("Movement") : tr(simulation::TitleOf(quantity));
     title += symbol.isEmpty() ? QString() : QStringLiteral("\n(%1)").arg(symbol);
@@ -540,6 +566,16 @@ void Simulation::NextFrame() {
         animation_.stop();
         return;
     }
+    if (solved->result.impact) { // Plays the moments, each long enough to see it.
+        if (++phaseFrames_ < kFramesPerMoment) {
+            return;
+        }
+        phaseFrames_ = 0;
+        const QSignalBlocker quiet(step_);
+        step_->setCurrentIndex(step_->currentIndex() + 1 < step_->count() ? step_->currentIndex() + 1 : 1);
+        ShowResult();
+        return;
+    }
     phase_ += 2.0 * std::numbers::pi / kFramesPerTurn;
     const auto kind = solved->result.study.kind;
     // Shapes swing to both sides. Loads bend the part to one side only.
@@ -591,7 +627,9 @@ std::string Simulation::ReportText() {
                     take(0, quantity, tr(simulation::TitleOf(quantity)));
                 }
             }
-            if (result.steps.size() > 1) {
+            if (result.impact) {
+                pictures.push_back({tr("Force over time").toStdString(), CurvePicture(*result.impact)});
+            } else if (result.steps.size() > 1) {
                 take(1, Quantity::Displacement, tr("Movement that stays after the load is gone"));
                 take(1, Quantity::Stretch, tr(simulation::TitleOf(Quantity::Stretch)));
             }

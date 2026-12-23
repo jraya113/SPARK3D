@@ -25,6 +25,7 @@ struct RunRequest {
     std::filesystem::path solver;            // Empty looks beside the application and on PATH
     std::function<void(RunStage)> onStage;   // Called from the thread of the run
     std::function<void(int done, int most)> onIteration; // The same, in a flow study
+    std::function<void(int microseconds)> onTime; // The same: how much of an impact is calculated
     std::atomic<bool>* cancel = nullptr;
 };
 

@@ -373,6 +373,9 @@ public:
         for (const auto& f : deck_.nodeLoads) {
             deck_.totalForce = Plus(deck_.totalForce, f);
         }
+        if (study_.kind == StudyKind::Impact) {
+            return Out::Success(std::move(deck_)); // SPARK3D solves it, and only needs what is held and tied.
+        }
         WriteModel();
         WriteStep();
         deck_.text = out_.str();
@@ -465,7 +468,7 @@ private:
                 deck_.held.push_back({node, hold.directions, hold.distances});
             }
         }
-        if (study_.kind == StudyKind::Vibration) {
+        if (study_.kind == StudyKind::Vibration || study_.kind == StudyKind::Impact) {
             return {};
         }
         return parts_.size() > 1 ? FreeMovement(mesh_, holds_, touching_, parts_) : FreeMovement(mesh_, wedges_, holds_);
@@ -480,7 +483,7 @@ private:
             if (contact.kind == ContactKind::None) {
                 continue;
             }
-            if (contact.kind == ContactKind::Touching && study_.kind != StudyKind::Stress && study_.kind != StudyKind::Heat) {
+            if (contact.kind == ContactKind::Touching && study_.kind != StudyKind::Stress && study_.kind != StudyKind::Heat && study_.kind != StudyKind::Impact) {
                 contact.kind = ContactKind::Sliding; // These studies are about small movements, in which contacts stay as they are.
                 slides = true;
             }
@@ -774,6 +777,7 @@ private:
             case LoadKind::Wind:
             case LoadKind::FlowSpeed:
             case LoadKind::FlowVolume:
+            case LoadKind::Speed:
             case LoadKind::FlowPressure: break; // Only for flow studies, which have no deck
             case LoadKind::HeatSource: {
                 const auto part = std::find_if(parts_.begin(), parts_.end(), [&](const MeshPart& p) { return p.bodyId == load.bodyId; });
@@ -1091,7 +1095,8 @@ private:
         case StudyKind::Heat: out_ << "*HEAT TRANSFER, STEADY STATE\n"; break;
         case StudyKind::HeatStress: out_ << "*UNCOUPLED TEMPERATURE-DISPLACEMENT, STEADY STATE\n"; break;
         case StudyKind::Warping:
-        case StudyKind::Flow: break; // OpenFOAM solves it.
+        case StudyKind::Impact:
+        case StudyKind::Flow: break; // Not solved by CalculiX
         }
         if (study_.kind == StudyKind::Stress || study_.kind == StudyKind::HeatStress) {
             WriteBoundaries();
@@ -1150,6 +1155,7 @@ private:
         case StudyKind::Heat: out_ << "*NODE FILE\nNT\n*EL FILE\nHFL\n"; break;
         case StudyKind::HeatStress: out_ << "*NODE FILE\nU, NT, RF\n*EL FILE\nS, HFL\n"; break;
         case StudyKind::Warping:
+        case StudyKind::Impact:
         case StudyKind::Flow: break;
         }
         out_ << "*END STEP\n";

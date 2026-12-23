@@ -72,8 +72,7 @@ void Simulation::OnLighterShapes() {
     simulation::ShapeOptions options;
     {
         ParameterDialog panel(tr("Lighter Shapes"), &workspace_);
-        auto* faces = AddFaces(panel, *study, {}, false);
-        faces->optional = true;
+        auto* faces = AddFaces(panel, *study, {}, false, true);
         panel.AddNote(QStringLiteral("keptNote"))->setText(tr("Faces with supports and loads stay. Pick others that must stay as well."));
         auto* most = panel.AddNumber(QStringLiteral("mostMaterial"), tr("Most material:"), tr(" %"), 60.0, 10.0, 90.0, 0);
         auto* least = panel.AddNumber(QStringLiteral("leastMaterial"), tr("Least material:"), tr(" %"), 30.0, 10.0, 90.0, 0);
