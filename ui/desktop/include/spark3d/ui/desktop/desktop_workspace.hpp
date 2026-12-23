@@ -5,6 +5,7 @@
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/datums.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/wiring.hpp"
@@ -605,7 +606,19 @@ private:
     void OnPublishPdf();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
 
+    /// Sketches on the selected face or plane. With neither, the user picks one in the view or the tree.
     void OnStartFaceSketch();
+    /// Asks for the plane of a new sketch, or stops asking.
+    void ChoosePlane(bool on);
+    void SketchOnChosenPlane();
+
+    // The planes and axes of the origin, and the work planes
+    void SelectDatum(const std::string& id);
+    void OnDatumPicked(const std::string& id, bool inView);
+    void MarkInBrowser(const std::string& datum);
+    [[nodiscard]] std::optional<document::Datum> SelectedPlane() const;
+    void ShowDatums(const std::vector<std::string>& ids, bool shown);
+
     /// Opens a new sketch on the face or plane that `place` names.
     void PlaceSketch(document::FeatureNode place);
     void OpenSketch(const document::FeatureNode& place, document::SketchData contents);
@@ -806,6 +819,9 @@ private:
 
     std::shared_ptr<AnnotationModel> annotations_;
     int selectedAnnotation_ = 0;
+    std::string selectedDatum_;
+    bool choosingPlane_ = false; // For a new sketch
+    QLabel* planeHint_ = nullptr;
 
     Simulation* simulation_ = nullptr; // Null in builds that cannot simulate
     std::string unusedSimulation_;     // Kept for saving in such builds

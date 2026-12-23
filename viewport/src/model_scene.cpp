@@ -2,6 +2,7 @@
 
 #include "actor_cut.hpp"
 #include "annotation_layer.hpp"
+#include "datum_layer.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -250,11 +251,13 @@ struct ModelScene::Impl {
     std::string openSketch;
     LineActor sketchLines;
     std::unique_ptr<AnnotationLayer> annotations;
+    std::unique_ptr<DatumLayer> datums;
     double pickRadius = 2.0;
     vtkSmartPointer<vtkActor> painting; // Null without one
     LineActor gridLines;
     LineActor gridAxes;
     double gridSize = 0.0;
+    bool datumsVisible = true;
     SceneStyle style = SceneStyle::Backdrop;
     double backdrop[2][3]{};
     bool backdropGradient = false;
@@ -272,6 +275,7 @@ struct ModelScene::Impl {
     std::array<vtkSmartPointer<vtkActor2D>, 2> centerMark; // Null without one
     IVtk_IdType nextShapeId = 1;
     bool hasCamera = false;
+    bool originFramed = false; // Of a scene without bodies
 
     void BuildHighlight(vtkSmartPointer<vtkActor>& actor, vtkSmartPointer<vtkPolyDataMapper>& mapper) {
         mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
@@ -312,6 +316,40 @@ struct ModelScene::Impl {
         }
         sketchLines.SetLines(lines);
         sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
+    }
+
+    void ShowDatumLayer() {
+        datums->SetVisible(datumsVisible && style != SceneStyle::Paper);
+    }
+
+    /// Makes the planes and axes of the origin a little larger than the model.
+    void UpdateDatumReach() {
+        constexpr double kEmptyReach = 50.0;
+        kernel::Vec3 low{};
+        kernel::Vec3 high{};
+        for (const auto& [id, entry] : bodies) {
+            const double* b = entry.shadedActor->GetMapper()->GetBounds();
+            if (b && vtkMath::AreBoundsInitialized(b)) {
+                low = {std::min(low.x, b[0]), std::min(low.y, b[2]), std::min(low.z, b[4])};
+                high = {std::max(high.x, b[1]), std::max(high.y, b[3]), std::max(high.z, b[5])};
+            }
+        }
+        const double size = std::max({high.x - low.x, high.y - low.y, high.z - low.z});
+        const double margin = size > 0.0 ? 0.2 * size : kEmptyReach;
+        datums->SetReach({low.x - margin, low.y - margin, low.z - margin}, {high.x + margin, high.y + margin, high.z + margin});
+    }
+
+    /// Moves the camera so that the model fits in the view, or the origin when there is no model.
+    void FitCamera() {
+        datums->SetCounted(false);
+        std::array<double, 6> box{};
+        renderer->ComputeVisiblePropBounds(box.data());
+        if (!vtkMath::AreBoundsInitialized(box.data())) {
+            datums->SetCounted(true);
+        }
+        renderer->ResetCamera();
+        datums->SetCounted(true); // Or the planes would be cut off where the model ends.
+        renderer->ResetCameraClippingRange();
     }
 
     /// Makes the grid reach well beyond the model.
@@ -1005,6 +1043,7 @@ ModelScene::ModelScene(vtkRenderer* renderer)
     EnsureMesher();
     impl_->renderer = renderer;
     impl_->annotations = std::make_unique<AnnotationLayer>(renderer);
+    impl_->datums = std::make_unique<DatumLayer>(renderer);
     impl_->shapePicker = vtkSmartPointer<IVtkTools_ShapePicker>::New();
     impl_->shapePicker->SetRenderer(renderer);
     impl_->shapePicker->SetPixelTolerance(4);
@@ -1059,6 +1098,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     }
 
     impl_->UpdateGrid();
+    impl_->UpdateDatumReach();
     if (!impl_->hasCamera && !impl_->bodies.empty()) {
         SetStandardView(StandardView::Isometric);
     }
@@ -1118,6 +1158,55 @@ int ModelScene::PickAnnotation(double x, double y) {
     impl_->renderer->GetActiveCamera()->GetDirectionOfProjection(forward.data());
     const double depth = (at->x - eye[0]) * forward[0] + (at->y - eye[1]) * forward[1] + (at->z - eye[2]) * forward[2];
     return depth - body.depth > 0.002 * std::abs(body.depth) ? 0 : hit.id;
+}
+
+void ModelScene::SetDatums(const std::vector<document::Datum>& datums) {
+    impl_->datums->Set(datums);
+    if (!impl_->hasCamera && impl_->bodies.empty() && !std::exchange(impl_->originFramed, true)) {
+        SetStandardView(StandardView::Isometric);
+        impl_->hasCamera = false; // The first bodies still get framed.
+    }
+}
+
+void ModelScene::SetChoosingPlane(bool on) {
+    impl_->datums->SetChoosing(on);
+}
+
+void ModelScene::SetDatumsVisible(bool on) {
+    impl_->datumsVisible = on;
+    impl_->ShowDatumLayer();
+}
+
+void ModelScene::SelectDatum(const std::string& id) {
+    impl_->datums->Select(id);
+}
+
+const std::string& ModelScene::SelectedDatum() const noexcept {
+    return impl_->datums->Selected();
+}
+
+bool ModelScene::SetDatumHover(const std::string& id) {
+    return impl_->datums->SetHover(id);
+}
+
+bool ModelScene::IsDatumDrawn(const std::string& id) const {
+    return impl_->datums->IsDrawn(id);
+}
+
+std::string ModelScene::PickDatum(double x, double y, const SelectionInfo& item) {
+    if (item.kind == SelectionKind::Edge) {
+        return {}; // An axis often runs along one.
+    }
+    const auto hit = impl_->datums->Pick(x, y, 2.0 * impl_->pickRadius);
+    if (hit.id.empty()) {
+        return {};
+    }
+    const auto body = impl_->CastRay(x, y, false);
+    if (!body.any) {
+        return hit.id;
+    }
+    // Through a plane one sees the model, and means that.
+    return hit.onLine && hit.depth < body.depth - 0.002 * std::abs(body.depth) ? hit.id : std::string();
 }
 
 std::optional<kernel::Vec3> ModelScene::OnAnnotationPlane(int id, double x, double y) const {
@@ -1265,6 +1354,7 @@ void ModelScene::SetStyle(SceneStyle style) {
         renderer->SetBackground2(impl_->backdrop[1]);
         renderer->SetGradientBackground(impl_->backdropGradient);
     }
+    impl_->ShowDatumLayer();
     impl_->gridLines.actor->SetVisibility(isPaper ? 1 : 0);
     impl_->gridAxes.actor->SetVisibility(isPaper ? 1 : 0);
     for (auto& [id, entry] : impl_->bodies) {
@@ -1681,12 +1771,12 @@ void ModelScene::SetStandardView(StandardView view) {
     cam->SetFocalPoint(0.0, 0.0, 0.0);
     cam->SetPosition(pos);
     cam->SetViewUp(up);
-    impl_->renderer->ResetCamera();
+    impl_->FitCamera();
     impl_->hasCamera = true;
 }
 
 void ModelScene::FitAll() {
-    impl_->renderer->ResetCamera();
+    impl_->FitCamera();
     impl_->hasCamera = true;
 }
 
@@ -1765,7 +1855,7 @@ CameraState ModelScene::FittedCamera(const CameraState& state) const {
     }
     const CameraState before = Camera();
     ApplyCamera(*own, state);
-    impl_->renderer->ResetCamera();
+    impl_->FitCamera();
     const CameraState fitted = Camera();
     ApplyCamera(*own, before);
     impl_->renderer->ResetCameraClippingRange();

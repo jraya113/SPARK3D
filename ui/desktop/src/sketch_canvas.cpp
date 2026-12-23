@@ -1315,10 +1315,10 @@ void SketchCanvas::Paint(QPainter& painter) {
         painter.fillRect(rect(), theme.canvasBottom.lighter(theme.dark ? 60 : 102));
     }
 
-    painter.setPen(QPen(theme.dark ? QColor(0x9b, 0x4a, 0x4a) : QColor(0xfc, 0xa5, 0xa5), 1.0));
+    painter.setPen(QPen(theme.dark ? QColor(0xc8, 0x55, 0x55) : QColor(0xd9, 0x4a, 0x4a), 1.2));
     const double reach = AxisReach();
     painter.drawPath(PathThrough({{-reach, 0.0}, {reach, 0.0}}));
-    painter.setPen(QPen(theme.dark ? QColor(0x3f, 0x8a, 0x55) : QColor(0x86, 0xef, 0xac), 1.0));
+    painter.setPen(QPen(theme.dark ? QColor(0x46, 0xa8, 0x62) : QColor(0x2e, 0x9e, 0x4f), 1.2));
     painter.drawPath(PathThrough({{0.0, -reach}, {0.0, reach}}));
 
     if (tool_ == Tool::Project || !view_) {
