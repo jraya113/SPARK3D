@@ -413,7 +413,7 @@ Triangles BallMesh(int bands) {
 TEST(MeshShapeTest, SimplifiedBallStaysClosedAndRound) {
     const Triangles ball = BallMesh(48);
     ASSERT_EQ(ball.corners.size(), 27648u);
-    EXPECT_GT(kernel::EstimateFaces(ball), kernel::kMaxFacesOfMeshSolid / 2);
+    EXPECT_EQ(kernel::EstimateFaces(ball), 1u); // One round face, however fine the mesh is
     const Triangles simple = kernel::SimplifyMesh(ball, 1000);
     EXPECT_LE(simple.corners.size(), 1000u);
     EXPECT_GE(simple.corners.size(), 990u);

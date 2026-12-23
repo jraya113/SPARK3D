@@ -1124,6 +1124,10 @@ Changes the shape of a form. Double-clicking the form in the model browser does 
    - **Sharpen edges** and **Smooth edges** set where the surface has an edge.
    - **Delete faces** opens the form. It is a sheet without volume then.
    - **Refine all** makes four faces from each one. This gives finer control everywhere, without a change of the shape.
+   - **Bridge** connects two openings, or two groups of faces, with new faces. Both sides need the same number of edges.
+   - **Fill hole** closes the opening at each selected edge.
+   - **Weld edges** joins two openings edge to edge. They meet halfway.
+   - **Merge to a point** shrinks each selected edge or face to one point.
 3. **Same on the other side** makes the change on both sides of the middle, so that the form stays symmetric.
 4. Click **OK**, or **+** to make the next change right away.
 

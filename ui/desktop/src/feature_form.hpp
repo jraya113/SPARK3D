@@ -83,7 +83,7 @@ private:
     QComboBox* SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current, bool inSpace = false);
     /// The sketch that is stored as referenceFeatureId.
     QComboBox* Profile(Shape shape = Shape::Closed);
-    void AxisLine(QComboBox* sketch);
+    QComboBox* AxisLine(QComboBox* sketch);
     /// The areas of the sketch to use, which the user clicks in the view. A single area needs no
     /// click. Null on the tablet, where the feature uses the whole sketch.
     PickField* Areas(QComboBox* sketch);

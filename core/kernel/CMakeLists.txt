@@ -59,6 +59,8 @@ add_library(spark3d_kernel STATIC
     src/unwrap.cpp
     src/envelope.cpp
     src/mesh_shape.cpp
+    src/mesh_round.cpp
+    src/mesh_round_solid.cpp
     src/mesh_simplify.cpp
     src/mass_properties.cpp
 )

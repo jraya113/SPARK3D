@@ -50,7 +50,8 @@ struct ClosedGaps {
 };
 
 /// Turns closed triangles into a solid that can be modeled. Triangles that lie in one plane become
-/// one face, so flat parts get their real faces back. Curved parts stay faceted.
+/// one face, so flat parts get their real faces back. So do the parts that were cut into facets from
+/// cylinders, cones, balls and rings. Other curved parts stay faceted.
 /// Fails when the solid would have more than `maxFaces` faces, or when the mesh has gaps. With
 /// `closed`, it covers gaps up to a quarter of the size of the mesh and says how many there were.
 [[nodiscard]] Result<Shape> SolidFromMesh(const Triangles& mesh, std::size_t maxFaces = kMaxFacesOfMeshSolid,

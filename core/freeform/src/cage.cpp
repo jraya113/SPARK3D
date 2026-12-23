@@ -40,18 +40,6 @@ private:
     std::map<std::array<int, 3>, int> index_;
 };
 
-/// Where the surface is at each point of a cage with faces of four points.
-std::vector<Vec3> SurfaceAt(const Cage& cage) {
-    std::vector<Vec3> at(cage.points.size());
-    const auto patches = PatchesOf(cage);
-    for (std::size_t f = 0; f < patches.size(); ++f) {
-        for (std::size_t i = 0; i < 4; ++i) {
-            at[At(cage.faces[f][i])] = patches[f].Corner(i);
-        }
-    }
-    return at;
-}
-
 /// Moves the points so that the surface, and not the cage, goes through where they are now.
 void PullToSurface(Cage& cage) {
     const auto wanted = cage.points;
@@ -112,6 +100,46 @@ std::vector<CageEdge> EdgesOf(const Cage& cage) {
         }
     }
     return {edges.begin(), edges.end()};
+}
+
+std::vector<Vec3> SurfaceAt(const Cage& given) {
+    const bool isPlain = std::all_of(given.faces.begin(), given.faces.end(), [](const auto& f) { return f.size() == 4; });
+    const Cage finer = isPlain ? Cage{} : Subdivide(given).cage; // Its first points are the old ones.
+    const Cage& cage = isPlain ? given : finer;
+    std::vector<Vec3> at(cage.points.size());
+    const auto patches = PatchesOf(cage);
+    for (std::size_t f = 0; f < patches.size(); ++f) {
+        for (std::size_t i = 0; i < 4; ++i) {
+            at[At(cage.faces[f][i])] = patches[f].Corner(i);
+        }
+    }
+    at.resize(given.points.size());
+    return at;
+}
+
+void PullThrough(Cage& cage, const std::map<int, Vec3>& places) {
+    constexpr int kMostRounds = 80;
+    constexpr double kStep = 1.5; // More than 1 gets there in half as many rounds.
+    std::vector<Vec3> best;
+    double least = std::numeric_limits<double>::max();
+    for (int round = 0; round < kMostRounds; ++round) {
+        const auto at = SurfaceAt(cage);
+        double most = 0.0;
+        for (const auto& [p, place] : places) {
+            most = std::max(most, LengthOf(Minus(place, at[At(p)])));
+        }
+        if (most < least) {
+            least = most;
+            best = cage.points;
+        }
+        if (most < 1.0e-7 || most > 10.0 * least) {
+            break;
+        }
+        for (const auto& [p, place] : places) {
+            cage.points[At(p)] = Plus(cage.points[At(p)], Minus(place, at[At(p)]), kStep);
+        }
+    }
+    cage.points = std::move(best);
 }
 
 std::string CheckCage(const Cage& cage) {
@@ -177,6 +205,17 @@ std::string CheckCage(const Cage& cage) {
     if (!std::is_sorted(cage.creases.begin(), cage.creases.end()) ||
         !std::includes(edges.begin(), edges.end(), cage.creases.begin(), cage.creases.end())) {
         return damaged;
+    }
+    if (std::any_of(cage.frozen.begin(), cage.frozen.end(), [&](int p) { return p < 0 || At(p) >= cage.points.size(); }) ||
+        !std::is_sorted(cage.frozen.begin(), cage.frozen.end())) {
+        return damaged;
+    }
+    if (cage.symmetry) {
+        const auto& [origin, normal, x] = *cage.symmetry;
+        const double size = LengthOf(normal);
+        if (!std::isfinite(LengthOf(origin)) || !(size > 1.0e-6 && size < 1.0e6)) {
+            return damaged;
+        }
     }
     return {};
 }
