@@ -190,6 +190,7 @@ void DesktopWorkspace::BuildStatusBarAndDocumentTabs() {
     unitButton_->setAutoRaise(true);
     unitButton_->setFocusPolicy(Qt::NoFocus);
     connect(unitButton_, &QToolButton::clicked, this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnDocumentUnits(); }); });
+    connect(this, &DesktopWorkspace::DocumentMutated, this, &DesktopWorkspace::FollowBoard);
     connect(this, &DesktopWorkspace::DocumentMutated, this, &DesktopWorkspace::ShowUnit);
     statusBar()->addPermanentWidget(unitButton_);
     ShowUnit();

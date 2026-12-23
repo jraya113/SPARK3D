@@ -3512,7 +3512,17 @@ Makes a 3D device from a KiCad board, with the board and every component as a bo
 
 The middle of the board lies at the origin, with its bottom side on the XY plane. Components without a 3D model in KiCad are not shown, and a message names them. **File > Import** adds only the shape of a board to the document that is open.
 
-SPARK3D does not follow later changes in KiCad. Open the board again to get them.
+SPARK3D does not follow later changes in KiCad by itself. [Update Board](#updateBoardButton) brings them in.
+
+#### Update Board {#updateBoardButton icon=circuit-board-update}
+
+Brings in what has changed in KiCad since the board was opened.
+
+1. Save the board in KiCad.
+2. Click **Update Board**. If the board file has moved, choose it.
+3. Look at the list of changes and click **Update**.
+
+What did not change on the board stays where it is, with everything that you added to it here. **Undo** brings the old board back.
 
 #### New PLC {#newPlcButton icon=plc}
 

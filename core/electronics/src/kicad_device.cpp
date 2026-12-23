@@ -2,6 +2,7 @@
 
 #include "temporary_folder.hpp"
 
+#include "spark3d/electronics/board_update.hpp"
 #include "spark3d/electronics/kicad.hpp"
 #include "spark3d/io/io_pipeline.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -48,20 +49,18 @@ void SetThickness(Device& device, double thickness) {
     }
 }
 
-} // namespace
-
-kernel::Result<DeviceModel> ImportKicadDevice(const fs::path& board, const fs::path& program) {
+/// With the middle of the outline at `middle`.
+kernel::Result<DeviceModel> MakeDevice(KicadBoard read, const kernel::Vec2& middle, const fs::path& board, const fs::path& program) {
     using Res = kernel::Result<DeviceModel>;
-    auto read = ReadKicadBoard(board);
-    if (!read) {
-        return Res::Failure(read.error);
-    }
+    Move(read.device, middle);
+    // Y points down on the sheet.
+    const kernel::Vec2 origin{read.origin.u - middle.u, read.origin.v + middle.v};
     const TemporaryFolder folder("spark3d_board_");
     if (folder.Path().empty()) {
         return Res::Failure("No temporary folder could be created");
     }
     const fs::path step = folder.Path() / "board.step";
-    if (const auto made = ExportKicadBoardToStep(program, board, read.value.origin, step); !made) {
+    if (const auto made = ExportKicadBoardToStep(program, board, origin, step); !made) {
         return Res::Failure(made.error);
     }
     const auto assembly = io::IoPipeline::ImportStep(step);
@@ -70,7 +69,8 @@ kernel::Result<DeviceModel> ImportKicadDevice(const fs::path& board, const fs::p
     }
 
     DeviceModel out;
-    out.device = std::move(read.value.device);
+    out.middle = middle;
+    out.device = std::move(read.device);
     std::set<std::string> references;
     for (const auto& component : out.device.components) {
         if (!component.reference.empty()) {
@@ -101,6 +101,22 @@ kernel::Result<DeviceModel> ImportKicadDevice(const fs::path& board, const fs::p
         }
     }
     return out.parts.empty() ? Res::Failure("KiCad made an empty 3D shape of the board") : Res::Success(std::move(out));
+}
+
+} // namespace
+
+kernel::Result<DeviceModel> ImportKicadDevice(const fs::path& board, const fs::path& program) {
+    auto read = ReadKicadBoard(board);
+    return read ? MakeDevice(std::move(read.value), {}, board, program) : kernel::Result<DeviceModel>::Failure(read.error);
+}
+
+kernel::Result<DeviceModel> ImportKicadDevice(const fs::path& board, const fs::path& program, const Device& before, const kernel::Vec2& middle) {
+    auto read = ReadKicadBoard(board);
+    if (!read) {
+        return kernel::Result<DeviceModel>::Failure(read.error);
+    }
+    const auto place = MiddleAfter(before, middle, read.value.device);
+    return MakeDevice(std::move(read.value), place, board, program);
 }
 
 } // namespace spark3d::electronics

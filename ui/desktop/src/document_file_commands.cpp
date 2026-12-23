@@ -42,6 +42,7 @@ constexpr const char* kDrawing = kDrawingProperty;
 constexpr const char* kSimulation = "simulation";
 constexpr const char* kRender = "render";
 constexpr const char* kDevice = "device";
+constexpr const char* kBoardRecord = "circuitBoard";
 constexpr const char* kCircuit = "circuit";
 constexpr const char* kWiring = "wiring";
 constexpr const char* kAircraft = "aircraft";
@@ -160,6 +161,7 @@ void DesktopWorkspace::ClearDocument(const QString& name) {
     static_cast<void>(LoadSimulation({}));
     ResetRender({});
     device_.reset();
+    boardRecord_.clear();
     circuitSetup_.clear();
     wiring_.clear();
     aircraftData_.clear();
@@ -246,6 +248,16 @@ document::DocumentState DesktopWorkspace::WholeState(const QString& file, QStrin
     }
     if (device_) {
         state.properties[kDevice] = electronics::Serialize(*device_);
+    }
+    if (const auto board = state.records.find(kBoardRecord); board != state.records.end()) {
+        auto record = electronics::ParseBoardRecord(board->second);
+        record.device.reset(); // It is in the properties, where assemblies look for it.
+        if (const QString from = QString::fromStdString(record.source.file); !from.isEmpty()) {
+            // The place on this computer is nobody else's business.
+            const QString place = file.isEmpty() ? from : QFileInfo(file).absoluteDir().relativeFilePath(from);
+            record.source.file = (QDir::isAbsolutePath(place) && !file.isEmpty() ? QFileInfo(from).fileName() : place).toStdString();
+        }
+        board->second = electronics::Serialize(record);
     }
     if (!circuitSetup_.empty()) {
         state.properties[kCircuit] = circuitSetup_;
@@ -386,6 +398,9 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
         device = std::move(parts.value.device);
         state = parts ? kernel::Result<document::DocumentState>::Success(document::DocumentOf(std::move(parts.value.features)))
                       : kernel::Result<document::DocumentState>::Failure(parts.error);
+        if (device) {
+            RecordBoard(state.value, *device, &parts.value, {});
+        }
         QGuiApplication::setOverrideCursor(Qt::WaitCursor);
         if (parts && parts.value.annotated) {
             document::DocumentSession trial; // The annotations need the names of the faces.
@@ -398,6 +413,15 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
                 note = leftOut > 0 && note.isEmpty() ? LeftOutAnnotations(leftOut) : note;
                 state.value.records = trial.ExportState().records;
             }
+        }
+    }
+    std::string deviceError;
+    if (const auto text = state.value.properties.find(kDevice); text != state.value.properties.end()) {
+        if (auto saved = electronics::ParseDevice(text->second)) {
+            device = std::move(saved.value);
+            RecordBoard(state.value, *device, nullptr, place);
+        } else {
+            deviceError = saved.error;
         }
     }
     const QString shownName = recovered ? recovered->name : info.fileName();
@@ -433,15 +457,8 @@ bool DesktopWorkspace::ReadDocument(const QString& file, const RecoveredDocument
     drawingStarted_ = !sheets.isEmpty();
     const std::string simulationError = LoadSimulation(property(kSimulation).toStdString());
     ResetRender(FromText(property(kRender).toStdString(), place).value_or(RenderSettings{}));
-    std::string deviceError;
-    if (const QString text = property(kDevice); !text.isEmpty()) {
-        if (auto saved = electronics::ParseDevice(text.toStdString())) {
-            device = std::move(saved.value);
-        } else {
-            deviceError = saved.error;
-        }
-    }
     device_ = std::move(device);
+    boardRecord_ = session_.Record(kBoardRecord);
     openEnvironments_.clear();
     isAssembly_ = !property(kAssembly).isEmpty();
     circuitSetup_ = property(kCircuit).toStdString();

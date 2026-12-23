@@ -49,6 +49,7 @@ add_library(spark3d_ui_desktop STATIC
     src/recovery_commands.cpp
     src/recovery_store.cpp
     src/recovery_store.hpp
+    src/board_update.cpp
     src/electronics_commands.cpp
     src/harness_dialog.cpp
     src/harness_dialog.hpp
