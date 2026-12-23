@@ -373,6 +373,26 @@ TEST(CoolingStudyTest, SaysWhatIsWrong) {
     EXPECT_TRUE(cancelled.error.empty());
 }
 
+TEST(CoolingStudyTest, CellsBeyondCountingAreRefused) {
+    for (const double size : {1.0e-5, 1.0e-8, 1.0e-300}) {
+        auto r = BoardWithChip();
+        r.study.elementSize = size;
+        const auto out = RunStudy(r);
+        ASSERT_FALSE(out) << size;
+        EXPECT_NE(out.error.find("too small"), std::string::npos) << out.error;
+    }
+    for (const double away : {1.0e9, 1.0e300}) {
+        auto r = BoardWithChip();
+        r.study.elementSize = 0.0;
+        Load fan = Wind(10.0);
+        fan.kind = LoadKind::Fan;
+        fan.at = {away, 40.0, 20.0};
+        fan.diameter = 30.0;
+        r.study.loads.push_back(fan);
+        EXPECT_FALSE(RunStudy(r)) << away;
+    }
+}
+
 TEST(CoolingStudyTest, IsSavedAndRead) {
     StudyBook book;
     book.studies.push_back(BoardInCase(5.0).study);
