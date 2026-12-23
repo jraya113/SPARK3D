@@ -49,6 +49,7 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Repair of imported surfaces**: Heal Surfaces closes gaps, removes tiny edges and narrow faces, patches holes and joins loose faces to a solid. Check Model now colors the faults on the model.
 - **Control points**: Any face of a surface or solid can be bent with a net of points, dragged in the 3D view. Its borders can stay in place, stay tangent or keep their curvature.
 - **Bridge curves**: A smooth curve joins two edges or sketch lines, up to the same change of curvature, as a path for sweeps, pipes and lofts.
+- **Sweeps with a table**: The size and the twist of a sweep can change along its path, by rows of a table.
 - **Flanges like Inventor's**: The height, angle and width of a flange or hem are dragged with arrows. The height is measured from the outer faces, the inner faces or the end of the bend, along the wall or square to the sheet, or the wall ends at a face.
 - **More ways to draw**: The Sketch tab has the kinds of shapes that Autodesk Inventor has, grouped the same way: four rectangles, circles through two or three points or touching three lines, an arc that continues a line, five slots, and polygons inside or around a circle. Sizes can be typed while drawing, with Tab between them, and become dimensions. Shapes attach to the center point, the axes and the middle of lines.
 - **Constraints and dimensions first**: A constraint or Dimension can be started before anything is selected, and takes what is clicked after it. New constraints: Collinear, Fix and Midpoint.

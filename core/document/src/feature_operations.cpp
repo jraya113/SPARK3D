@@ -940,7 +940,8 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
     spec.taperDegrees = Get(f, param::kTaperDeg, 0.0);
     spec.scaleToRail = GetInt(f, param::kScaleToRail, 0) != 0;
     spec.rail = rails.value.empty() ? Shape{} : rails.value.front();
-    const bool isPlain = rails.value.empty() && spec.twistDegrees == 0.0 && spec.taperDegrees == 0.0;
+    spec.law = {f.law, GetInt(f, param::kLawStraight, 0) != 0};
+    const bool isPlain = rails.value.empty() && spec.twistDegrees == 0.0 && spec.taperDegrees == 0.0 && f.law.empty();
     if (!isPlain && (MakesSurface(f) || orientation == kernel::SweepOrientation::Parallel)) {
         return Fail(MakesSurface(f) ? "A twist, a taper and a guide rail are for solids only"
                                     : "A profile that keeps its direction cannot follow a twist, a taper or a guide rail");

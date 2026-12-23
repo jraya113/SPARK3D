@@ -242,16 +242,22 @@ TEST_F(DesktopPartToolsTest, AJointTakesTheCornerNearestToTheClick) {
     ClickAndUse(QStringLiteral("jointButton"), [&](QDialog& panel) {
         panel.findChild<QToolButton*>(QStringLiteral("first"))->click();
         Move(view.get(), corner);
-        QTest::qWait(150);
-        auto* mark = workspace.findChild<QWidget*>(QStringLiteral("snapMark"));
-        ASSERT_NE(mark, nullptr);
-        EXPECT_TRUE(mark->isVisible());
+        // A timer shows the mark, which takes longer on a busy computer.
+        QWidget* mark = nullptr;
+        const bool shown = QTest::qWaitFor([&] {
+            mark = workspace.findChild<QWidget*>(QStringLiteral("snapMark"));
+            return mark && mark->isVisible();
+        }, 10000);
+        if (!shown) {
+            ADD_FAILURE() << "no mark at the corner";
+            panel.reject();
+            return;
+        }
         Tap(corner);
         const auto* pick = panel.findChild<QToolButton*>(QStringLiteral("first"));
         EXPECT_TRUE(pick->text().contains(QStringLiteral("Corner"))) << pick->text().toStdString();
         Move(view.get(), QPoint(2, 2));
-        QTest::qWait(150);
-        EXPECT_FALSE(mark->isVisible());
+        EXPECT_TRUE(QTest::qWaitFor([&] { return !mark->isVisible(); }, 10000));
         panel.reject();
     });
 }

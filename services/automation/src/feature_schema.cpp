@@ -75,7 +75,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Sketch, "A flat sketch on a standard plane, a work plane or a flat face. Draw it with shapes", "body face reference shapes geometry"},
     TypeText{FeatureType::ExtrudeSketch, "Extrudes a sketch. With a body, it joins, cuts or intersects that body. With surface, the lines alone make a body without thickness. A thickness above 0 makes a thin wall along the lines. With start Face, it begins at the flat face in faces", "sketch body operation toolBody toolFace faces"},
     TypeText{FeatureType::RevolveSketch, "Turns a sketch around one of its axes or lines", "sketch body operation"},
-    TypeText{FeatureType::SweepSketch, "Moves a sketch along a path: the sketch in references, or edges of toolBody. With rails 1, the last sketch in references is a guide rail", "sketch references toolBody edges body operation"},
+    TypeText{FeatureType::SweepSketch, "Moves a sketch along a path: the sketch in references, or edges of toolBody. With rails 1, the last sketch in references is a guide rail. law changes size and twist along the path: rows of [part of the length from 0 to 1, size, twist in degrees]", "sketch references toolBody edges body operation law"},
     TypeText{FeatureType::LoftSketch, "A smooth body through the sketches in references, in order. The field sketch can hold a center line. With rails, that many sketches at the end of references are guide rails", "references sketch body operation"},
     TypeText{FeatureType::RibSketch, "A rib from an open line in a sketch up to the body", "sketch body"},
     TypeText{FeatureType::CombineBodies, "Joins, cuts or intersects a body with others", "body toolBodies operation"},
@@ -684,6 +684,9 @@ json FeatureToJson(const FeatureNode& f, bool withGeometry) {
             j[name] = Tidy(value);
         }
     }
+    for (const auto& row : f.law) {
+        j["law"].push_back({row.at, row.scale, row.twistDegrees});
+    }
     for (const auto& move : f.pointMoves) {
         j["moves"].push_back({move.row, move.column, Tidy(move.offset.x), Tidy(move.offset.y), Tidy(move.offset.z)});
     }
@@ -753,6 +756,14 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
             f.targetEdgeIds = TextsIn(value, key);
         } else if (key == "toolEdges") {
             f.toolEdgeIds = TextsIn(value, key);
+        } else if (key == "law" && f.type == FeatureType::SweepSketch) {
+            f.law.clear();
+            for (const auto& row : value) {
+                if (!row.is_array() || row.size() != 3 || !std::all_of(row.begin(), row.end(), [](const auto& n) { return n.is_number(); })) {
+                    throw ApiError("Each row of the law must be [part of the length, size, twist in degrees]");
+                }
+                f.law.push_back({row[0].template get<double>(), row[1].template get<double>(), row[2].template get<double>()});
+            }
         } else if (key == "moves" && f.type == FeatureType::ControlPoints) {
             f.pointMoves.clear();
             for (const auto& move : value) {

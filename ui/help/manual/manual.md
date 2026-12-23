@@ -1027,9 +1027,10 @@ Moves areas of a sketch along a path. The path is an open sketch, a [curve in sp
 
 - **Twist:** turns the profile from the start of the path to its end. More than one full turn is possible.
 - **Taper:** makes the profile narrower towards the end, or wider with a negative angle.
+- **Size and twist: From a table** changes both along the path. Each row holds for one place, from 0 % at the profile to 100 % at the end. In between, the shape changes smoothly, or evenly with **Straight between the rows**.
 - **Guide rail:** a second line beside the path. The same side of the profile always points to it. With **Grow with the distance to the rail**, the profile also gets larger where the rail moves away from the path.
 
-A twist or a taper needs a path without sharp corners. A guide rail can't be used together with them, and it must reach from one end of the path to the other.
+A twist, a taper or a table needs a path without sharp corners. A guide rail can't be used together with them, and it must reach from one end of the path to the other.
 
 #### Loft {#loftButton model.loft icon=loft}
 

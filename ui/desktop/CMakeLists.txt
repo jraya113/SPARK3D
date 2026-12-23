@@ -141,6 +141,8 @@ add_library(spark3d_ui_desktop STATIC
     src/sign_form.hpp
     src/surface_commands.cpp
     src/surface_forms.cpp
+    src/sweep_table.cpp
+    src/sweep_table.hpp
     src/body_visibility.cpp
     src/presentation_commands.cpp
     src/ribbon_view_tab.cpp

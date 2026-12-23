@@ -32,6 +32,7 @@ add_library(spark3d_kernel STATIC
     src/surface_heal.cpp
     src/bridge_curve.cpp
     src/surface_points.cpp
+    src/sweep_law.cpp
     src/surface_smoothness.cpp
     src/tube_sweep.cpp
     src/helical_features.cpp

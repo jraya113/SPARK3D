@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/kernel/sketch_profile.hpp"
+#include "spark3d/kernel/sweep_law.hpp"
 
 #include <vector>
 
@@ -26,6 +27,7 @@ struct SweepSpec {
     double taperDegrees = 0.0; // Positive makes the profile smaller along the path
     Shape rail;                // A wire that says which way the profile faces
     bool scaleToRail = false;  // The profile also grows and shrinks with the distance to the rail
+    SweepLaw law{};            // Size and twist along the path, in place of the numbers above
 };
 /// Moves flat faces along a wire. They turn with it.
 [[nodiscard]] Result<Shape> SweepFacesWith(const Shape& faces, const Shape& path, const SweepSpec& spec);
