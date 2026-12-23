@@ -5,6 +5,7 @@
 #include "spark3d/drawing/model_annotations.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -195,6 +196,12 @@ public:
     /// Draws a painted surface over the bodies, in place of the earlier one. It cannot be picked.
     void SetPainting(const std::optional<Painting>& painting);
     [[nodiscard]] bool HasPainting() const noexcept;
+
+    /// Draws `standIn` in place of all bodies, sketches and annotations. Nothing brings them back.
+    void SetStandIn(const std::optional<StandIn>& standIn);
+    /// Moves its points, whose number stays the same.
+    void MoveStandIn(const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals);
+    [[nodiscard]] bool HasStandIn() const noexcept;
 
     [[nodiscard]] CameraState Camera() const;
     void SetCamera(const CameraState& state);

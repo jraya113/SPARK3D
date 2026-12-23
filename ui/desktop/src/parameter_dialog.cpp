@@ -159,19 +159,19 @@ ParameterDialog::ParameterDialog(const QString& title, QWidget* parent)
     ok_ = new QPushButton(tr("OK"), this);
     ok_->setObjectName(QStringLiteral("okButton"));
     ok_->setDefault(true);
-    auto* cancel = new QPushButton(tr("Cancel"), this);
-    cancel->setObjectName(QStringLiteral("cancelButton"));
+    cancel_ = new QPushButton(tr("Cancel"), this);
+    cancel_->setObjectName(QStringLiteral("cancelButton"));
     repeat_ = new QPushButton(QStringLiteral("+"), this);
     repeat_->setObjectName(QStringLiteral("repeatButton"));
     repeat_->setToolTip(tr("Apply and start the same command again"));
-    for (auto* button : {cancel, repeat_}) {
+    for (auto* button : {cancel_, repeat_}) {
         button->setAutoDefault(false);
     }
     connect(ok_, &QPushButton::clicked, this, &QDialog::accept);
-    connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+    connect(cancel_, &QPushButton::clicked, this, &QDialog::reject);
     connect(repeat_, &QPushButton::clicked, this, &ParameterDialog::ApplyAndRepeat);
     footer->addWidget(ok_);
-    footer->addWidget(cancel);
+    footer->addWidget(cancel_);
     footer->addWidget(repeat_);
     column->addLayout(footer);
 }
@@ -487,6 +487,14 @@ void ParameterDialog::SetShown(QWidget* input, bool shown) {
     }
     UpdateButtons();
     QTimer::singleShot(0, this, &ParameterDialog::PlaceInHost);
+}
+
+void ParameterDialog::SetOnlyButton(const QString& text, std::function<void()> action) {
+    ok_->setText(text);
+    disconnect(ok_, &QPushButton::clicked, this, nullptr);
+    connect(ok_, &QPushButton::clicked, this, [action = std::move(action)]() { action(); });
+    cancel_->hide();
+    repeat_->hide();
 }
 
 void ParameterDialog::SetMessage(const QString& message) {

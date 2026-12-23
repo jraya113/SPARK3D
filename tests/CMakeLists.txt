@@ -470,6 +470,7 @@ if(TARGET spark3d::sheetmetal AND TARGET spark3d::io)
     add_executable(spark3d_sheet_metal_tests
         sheet_metal_shape_tests.cpp
         sheet_metal_tests.cpp
+        sheet_motion_tests.cpp
     )
     target_link_libraries(spark3d_sheet_metal_tests
         PRIVATE

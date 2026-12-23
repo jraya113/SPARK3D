@@ -1893,9 +1893,17 @@ Do not add another flange across an unfolded bend, and do not move the body befo
 
 #### Flat Pattern {#flatPatternButton icon=flat-pattern}
 
-Unfolds a sheet metal part and shows its size, its outline and a table of its bends.
+Unfolds a sheet metal part in the 3D view, and shows its size and a table of its bends.
 
-Dashed lines are bends that go up, lines with dots are bends that go down. Select a row of the table to see that bend in the drawing. The thin line around a hole is the wide end of a countersink.
+The part opens step by step, then the view turns to look at the flat sheet from above.
+
+- The sheet stays flat while the panel is open. You can turn it, move it and zoom in as usual.
+- Drag the slider to fold and unfold the part as far as you like.
+- The lines in the middle of the bends have one color for bends that go up and another for bends that go down. Select a row of the table to see that bend stronger, with its K-factor, bend allowance and bend deduction.
+- **Export DXF…** saves the flat sheet for a cutting machine.
+- **Fold Back** folds the part again and closes the panel. **Esc** does the same at once.
+
+The part itself does not change. Other bodies are hidden until you fold it back.
 
 It works on every body that is a sheet of one thickness with plain bends, also an imported one. For a part that was not made as sheet metal, SPARK3D uses a K-factor of 0.44.
 

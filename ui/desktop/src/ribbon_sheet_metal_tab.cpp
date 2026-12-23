@@ -1,6 +1,5 @@
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
-#include "flat_pattern_window.hpp"
 #include "picked_file.hpp"
 #include "ribbon_builder.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
@@ -42,7 +41,7 @@ void DesktopWorkspace::BuildSheetMetalTab() {
                       CommandItem("sheetRefoldButton", tr("Refold"), "sheet.refold", tr("Folds unfolded bends again"))})}},
              {tr("Flat Pattern"),
               {large({QStringLiteral("flatPatternButton"), tr("Flat\nPattern"), QStringLiteral("flat-pattern"),
-                      [this]() { OnShowFlatPattern(); }, tr("Unfolds a part and lists its bends")}),
+                      [this]() { OnShowFlatPattern(); }, tr("Unfolds the part in the 3D view and lists its bends")}),
                large({QStringLiteral("flatPatternDxfButton"), tr("Export\nDXF"), QStringLiteral("export-dxf"),
                       [this]() { OnExportFlatPattern(); }, tr("Saves the flat pattern for a cutting machine")})}}}),
         tr("Sheet Metal"));
@@ -59,13 +58,6 @@ std::optional<sheetmetal::FlatPattern> DesktopWorkspace::FlatPatternOfSelection(
         return std::nullopt;
     }
     return std::move(pattern.value);
-}
-
-void DesktopWorkspace::OnShowFlatPattern() {
-    if (const auto pattern = FlatPatternOfSelection()) {
-        ClearError();
-        FlatPatternWindow(*pattern, [this, &pattern]() { SaveFlatPattern(*pattern); }, this).exec();
-    }
 }
 
 void DesktopWorkspace::OnExportFlatPattern() {
