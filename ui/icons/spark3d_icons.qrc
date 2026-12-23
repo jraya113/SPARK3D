@@ -433,4 +433,9 @@
         <file>svg/zoom-window.svg</file>
         <file>svg/zoom.svg</file>
     </qresource>
+    <qresource prefix="/spark3d/ui/icons">
+        <file>logo.svg</file>
+        <file alias="app-icon.svg">../../packaging/app-icon.svg</file>
+        <file alias="app-icon-small.svg">../../packaging/app-icon-small.svg</file>
+    </qresource>
 </RCC>

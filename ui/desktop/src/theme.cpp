@@ -121,10 +121,7 @@ QString WorkspaceStyle(const Theme& theme) {
         QToolBar#InventorQAT QToolButton:hover { background: @hover; border-color: @accent; }
         QToolBar#InventorQAT QToolButton:pressed { background: @pressed; }
         QToolBar#InventorQAT::separator { background: @border; width: 1px; margin: 4px 4px; }
-        QLabel#appBadge {
-            background: #ea580c; color: #ffffff; font-weight: 800; font-size: 13px;
-            border-radius: 3px; padding: 2px 7px; margin-right: 6px;
-        }
+        QLabel#appBadge { margin-left: 2px; margin-right: 6px; }
         QLabel#documentTitle { color: @text; font-size: 12px; }
 
         QToolBar#ribbonBar { background: @tabRow; border: none; padding: 0; spacing: 0; }
