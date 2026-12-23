@@ -1,3 +1,4 @@
+#include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/shell/spark_shell_window.hpp"
 #include "spark3d/ui/shell/startup_options.hpp"
 
@@ -84,6 +85,7 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("SPARK3D"));
+    app.setWindowIcon(spark3d::ui::icons::AppIcon());
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));
 #ifdef Q_OS_LINUX
     app.setDesktopFileName(QStringLiteral("spark3d")); // Links the window to its icon in the menu.
@@ -152,6 +154,9 @@ int main(int argc, char* argv[]) {
 #endif
 
     if (selfTest) {
+        if (startFile.isEmpty()) {
+            window.AddTestSolid();
+        }
         QTimer::singleShot(300, &app, [&]() {
             const bool fileOpened = startFile.isEmpty() ||
                                     window.windowTitle().startsWith(QFileInfo(startFile).completeBaseName());
@@ -170,7 +175,7 @@ int main(int argc, char* argv[]) {
                 std::abs(camBefore.focalPoint[2] - camAfter.focalPoint[2]) < 1.0e-3;
             const bool docPreserved = window.Session().ListBodies().size() == bodiesBefore;
 
-            // Verify picking center pixel hits the seeded test solid.
+            // Verify picking center pixel hits the solid.
             const int cx = window.Viewport()->width() / 2;
             const int cy = window.Viewport()->height() / 2;
             const auto sel = window.Viewport()->PickAtPixel(cx, cy);

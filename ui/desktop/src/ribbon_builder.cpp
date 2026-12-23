@@ -8,6 +8,8 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
+#include <QMouseEvent>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -86,7 +88,7 @@ QToolButton* MakeLargeButton(QWidget* parent, const RibbonItem& item) {
     return button;
 }
 
-QWidget* MakeSmallButtons(QWidget* parent, const std::vector<RibbonItem>& items) {
+QWidget* MakeSmallButtons(QWidget* parent, const std::vector<RibbonItem>& items, bool iconsOnly) {
     auto* column = new QWidget(parent);
     auto* layout = new QVBoxLayout(column);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -95,7 +97,7 @@ QWidget* MakeSmallButtons(QWidget* parent, const std::vector<RibbonItem>& items)
         auto* button = new QToolButton(column);
         button->setText(item.text);
         SetThemedIcon(button, item.icon, 16);
-        button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        button->setToolButtonStyle(iconsOnly ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
         button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         button->setFocusPolicy(Qt::NoFocus);
         button->setAutoRaise(true);
@@ -104,6 +106,67 @@ QWidget* MakeSmallButtons(QWidget* parent, const std::vector<RibbonItem>& items)
     }
     layout->addStretch(1);
     return column;
+}
+
+DropButton::DropButton(QWidget* parent, const QString& text, const std::vector<RibbonItem>& items)
+    : QToolButton(parent),
+      items_(items),
+      list_(new QMenu(this)) {
+    setText(text + QStringLiteral("\n▾"));
+    setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    setMinimumSize(52, 70);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+    setFocusPolicy(Qt::NoFocus);
+    setAutoRaise(true);
+    list_->setToolTipsVisible(true);
+    const auto run = [this, parent](const RibbonItem& item) {
+        if (QWidget* top = window(); top->windowType() == Qt::Popup) {
+            top->close(); // A folded panel closes before its command opens anything.
+        }
+        ParameterDialog::RunCommand(parent, item.onClick);
+    };
+    for (const auto& item : items_) {
+        if (item.name.isEmpty()) {
+            list_->addSection(item.text);
+            continue;
+        }
+        auto* action = list_->addAction(item.text);
+        action->setObjectName(item.name);
+        action->setToolTip(Tip(item));
+        SetThemedIcon(action, item.icon);
+        connect(action, &QAction::triggered, this, [this, run, item]() {
+            Show(item.name);
+            run(item);
+        });
+    }
+    connect(this, &QToolButton::clicked, this, [this, run]() { run(items_[current_]); });
+    for (const auto& item : items_) {
+        if (Show(item.name)) {
+            break;
+        }
+    }
+}
+
+bool DropButton::Show(const QString& name) {
+    for (std::size_t i = 0; i < items_.size() && !name.isEmpty(); ++i) {
+        if (items_[i].name == name) {
+            current_ = i;
+            setObjectName(name);
+            setToolTip(Tip(items_[i]));
+            SetThemedIcon(this, items_[i].icon, 32);
+            return true;
+        }
+    }
+    return false;
+}
+
+void DropButton::mousePressEvent(QMouseEvent* event) {
+    constexpr int kPicture = 42; // The upper part of the button, down to below the icon
+    if (event->button() == Qt::LeftButton && event->position().y() > kPicture) {
+        list_->popup(mapToGlobal(QPoint(0, height())));
+        return;
+    }
+    QToolButton::mousePressEvent(event);
 }
 
 RibbonPage::RibbonPage(QWidget* parent, const std::vector<RibbonGroup>& groups)

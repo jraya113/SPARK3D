@@ -203,6 +203,8 @@ int PlaceView(Drawing& drawing, Sheet& sheet, const Model& model, View view, con
 [[nodiscard]] double SuggestScale(const Sheet& sheet, const Model& model, const View& base, bool withNeighbours);
 /// The middle of the part of the sheet that is free for views.
 [[nodiscard]] Vec2 FreeCenter(const Sheet& sheet);
+/// The place nearest to it where `view` does not lie on another view. That middle when there is none.
+[[nodiscard]] Vec2 FreeCenter(const Sheet& sheet, const Model& model, const View& view);
 /// A usual scale of about twice that of the parent, for a detail view.
 [[nodiscard]] double DetailScale(double parentScale);
 

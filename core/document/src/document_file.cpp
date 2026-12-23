@@ -1,6 +1,7 @@
 #include "spark3d/document/document_file.hpp"
 
 #include "animation_json.hpp"
+#include "base64.hpp"
 #include "body_record.hpp"
 #include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
@@ -108,6 +109,9 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Pipe, "Pipe"},
     NamedValue{FeatureType::Harness, "Harness"},
     NamedValue{FeatureType::MoldSplit, "MoldSplit"},
+    NamedValue{FeatureType::MoldCooling, "MoldCooling"},
+    NamedValue{FeatureType::EjectorPins, "EjectorPins"},
+    NamedValue{FeatureType::MoldBase, "MoldBase"},
     NamedValue{FeatureType::Constraint, "Constraint"},
     NamedValue{FeatureType::SheetMetalContour, "SheetMetalContour"},
     NamedValue{FeatureType::SheetMetalFold, "SheetMetalFold"},
@@ -139,12 +143,19 @@ constexpr std::array kBooleanOps{
     NamedValue{kernel::BooleanOp::Common, "Common"},
 };
 
+constexpr std::array kEquationKinds{
+    NamedValue{CurveEquation::Kind::Parametric, "Parametric"},
+    NamedValue{CurveEquation::Kind::Polar, "Polar"},
+    NamedValue{CurveEquation::Kind::Explicit, "Explicit"},
+};
+
 constexpr std::array kCurveKinds{
     NamedValue{kernel::SketchCurveKind::Line, "Line"},
     NamedValue{kernel::SketchCurveKind::Circle, "Circle"},
     NamedValue{kernel::SketchCurveKind::Arc, "Arc"},
     NamedValue{kernel::SketchCurveKind::Spline, "Spline"},
     NamedValue{kernel::SketchCurveKind::Ellipse, "Ellipse"},
+    NamedValue{kernel::SketchCurveKind::ControlSpline, "ControlSpline"},
 };
 
 constexpr std::array kConstraintKinds{
@@ -162,6 +173,12 @@ constexpr std::array kConstraintKinds{
     NamedValue{SketchConstraintKind::PointLineDistance, "PointLineDistance"},
     NamedValue{SketchConstraintKind::Angle, "Angle"},
     NamedValue{SketchConstraintKind::Diameter, "Diameter"},
+    NamedValue{SketchConstraintKind::Midpoint, "Midpoint"},
+    NamedValue{SketchConstraintKind::Fixed, "Fixed"},
+    NamedValue{SketchConstraintKind::HorizontalDistance, "HorizontalDistance"},
+    NamedValue{SketchConstraintKind::VerticalDistance, "VerticalDistance"},
+    NamedValue{SketchConstraintKind::Radius, "Radius"},
+    NamedValue{SketchConstraintKind::LineDiameter, "LineDiameter"},
 };
 
 template <typename Table, typename Enum>
@@ -217,6 +234,16 @@ json ToJson(const SketchData& sketch) {
                                {"fixed", c.fixed},
                                {"sourceBody", c.sourceBodyId},
                                {"sourceEdge", c.sourceEdgeId}});
+        if (c.centerline) {
+            j["curves"].back()["centerline"] = true;
+        }
+        if (!c.equation.Empty()) {
+            j["curves"].back()["equation"] = {{"kind", NameOf(kEquationKinds, c.equation.kind)},
+                                              {"first", c.equation.first},
+                                              {"second", c.equation.second},
+                                              {"from", c.equation.from},
+                                              {"to", c.equation.to}};
+        }
     }
     j["constraints"] = json::array();
     for (const auto& c : sketch.constraints) {
@@ -229,6 +256,20 @@ json ToJson(const SketchData& sketch) {
         if (!c.formula.empty()) {
             j["constraints"].back()["formula"] = c.formula;
         }
+        if (c.driven) {
+            j["constraints"].back()["driven"] = true;
+        }
+        if (c.placed) {
+            j["constraints"].back()["place"] = json::array({Finite(c.place.u), Finite(c.place.v)});
+        }
+    }
+    for (const auto& image : sketch.images) {
+        j["images"].push_back({{"id", image.id},
+                               {"line", image.line},
+                               {"name", image.name},
+                               {"aspect", Finite(image.aspect)},
+                               {"opacity", Finite(image.opacity)},
+                               {"data", EncodeBase64(*image.data)}});
     }
     for (const auto& t : sketch.texts) {
         json outlines = json::array();
@@ -355,14 +396,34 @@ SketchData SketchFrom(const json& j) {
         sketch.curves.push_back({c.at("id").get<int>(), ValueOf(kCurveKinds, c.at("kind").get<std::string>()),
                                  c.at("points").get<std::vector<int>>(), c.at("radius").get<double>(),
                                  c.at("construction").get<bool>(), c.at("fixed").get<bool>(),
-                                 c.at("sourceBody").get<std::string>(), c.at("sourceEdge").get<std::string>()});
+                                 c.at("sourceBody").get<std::string>(), c.at("sourceEdge").get<std::string>(),
+                                 c.value("centerline", false)});
+        if (const auto e = c.find("equation"); e != c.end()) {
+            sketch.curves.back().equation = {ValueOf(kEquationKinds, e->at("kind").get<std::string>()),
+                                             e->at("first").get<std::string>(), e->at("second").get<std::string>(),
+                                             e->at("from").get<std::string>(), e->at("to").get<std::string>()};
+        }
     }
     for (const auto& c : j.at("constraints")) {
         sketch.constraints.push_back({c.at("id").get<int>(),
                                       ValueOf(kConstraintKinds, c.at("kind").get<std::string>()),
                                       c.at("points").get<std::vector<int>>(),
                                       c.at("curves").get<std::vector<int>>(), c.at("value").get<double>(),
-                                      c.at("flipped").get<bool>(), c.value("formula", std::string())});
+                                      c.at("flipped").get<bool>(), c.value("formula", std::string()),
+                                      c.value("driven", false)});
+        if (c.contains("place")) {
+            sketch.constraints.back().placed = true;
+            sketch.constraints.back().place = {c.at("place").at(0).get<double>(), c.at("place").at(1).get<double>()};
+        }
+    }
+    for (const auto& i : j.value("images", json::array())) {
+        auto data = DecodeBase64(i.at("data").get_ref<const std::string&>());
+        if (!data) {
+            throw std::runtime_error("a picture cannot be read");
+        }
+        sketch.images.push_back({i.at("id").get<int>(), i.at("line").get<int>(), i.at("name").get<std::string>(),
+                                 std::make_shared<const std::string>(std::move(*data)), i.at("aspect").get<double>(),
+                                 i.at("opacity").get<double>()});
     }
     for (const auto& t : j.value("texts", json::array())) {
         SketchText text{t.at("id").get<int>(), t.at("anchor").get<int>(), t.at("text").get<std::string>(),

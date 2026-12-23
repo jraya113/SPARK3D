@@ -1,0 +1,47 @@
+find_package(Qt6 COMPONENTS Core Network REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+
+# The vault, its server and the connection to it. Never linked to OpenCASCADE or the interface, so
+# that the server can run on a computer without graphics.
+add_library(spark3d_pdm STATIC
+    include/spark3d/services/pdm/vault_types.hpp
+    include/spark3d/services/pdm/vault.hpp
+    include/spark3d/services/pdm/vault_client.hpp
+    include/spark3d/services/pdm/vault_server.hpp
+    include/spark3d/services/pdm/workspace.hpp
+    src/database.cpp
+    src/database.hpp
+    src/identity.cpp
+    src/vault.cpp
+    src/vault_client.cpp
+    src/vault_server.cpp
+    src/vault_types.cpp
+    src/wire.hpp
+    src/workspace.cpp
+)
+add_library(spark3d::pdm ALIAS spark3d_pdm)
+set_target_properties(spark3d_pdm PROPERTIES AUTOMOC ON)
+target_include_directories(spark3d_pdm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(spark3d_pdm
+    PUBLIC
+        spark3d_compile_options
+        nlohmann_json::nlohmann_json
+        Qt6::Core
+        Qt6::Network
+    PRIVATE
+        spark3d::package
+        SQLite::SQLite3
+        OpenSSL::Crypto
+)
+target_compile_definitions(spark3d_pdm PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
+target_compile_features(spark3d_pdm PUBLIC cxx_std_20)
+
+add_executable(spark3d_pdm_server src/server_main.cpp)
+# Beside the app, which starts it from its own folder.
+set_target_properties(spark3d_pdm_server PROPERTIES
+    OUTPUT_NAME "spark3d-pdm-server"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/ui/shell"
+)
+target_link_libraries(spark3d_pdm_server PRIVATE spark3d::pdm)
+target_compile_definitions(spark3d_pdm_server PRIVATE SPARK3D_VERSION="${PROJECT_VERSION}")
+target_compile_features(spark3d_pdm_server PRIVATE cxx_std_20)

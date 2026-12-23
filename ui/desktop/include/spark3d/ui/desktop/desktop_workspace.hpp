@@ -5,6 +5,7 @@
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/datums.hpp"
 #include "spark3d/document/presentation_file.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/electronics/device.hpp"
@@ -75,6 +76,7 @@ namespace spark3d::ui::desktop {
 class AssistantConnection;
 class VoiceControl;
 class DrawingCanvas;
+class PdmPage;
 class RecoveryStore;
 struct RecoveredDocument;
 class RenderPage;
@@ -102,6 +104,9 @@ class DesktopWorkspace : public QMainWindow, public shell::WorkspaceHost {
 public:
     explicit DesktopWorkspace(document::ICommandSession& session, QWidget* parent = nullptr);
 
+    /// Does what a report of a 3D mouse says. Movements are only remembered here, and moved by the
+    /// timer, so that the speed does not depend on how often the device reports.
+    void OnSpaceMouseReport(const SpaceMousePacket& packet);
     /// Moves the shared ViewportWidget into this workspace without recreating it.
     void AttachViewport(viewport::ViewportWidget* viewport);
     /// Gives the mouse and the background of the shared viewport back to its next owner.
@@ -123,6 +128,10 @@ public:
     void SaveForRecovery();
     /// For tests.
     void SetRecoveryFolder(const QString& folder);
+    /// Adds the curves of a DXF or SVG file to the open sketch, after asking how.
+    bool InsertDrawing(const QString& path);
+    /// Puts a picture under the open sketch, after asking for its size.
+    bool InsertPicture(const QString& path);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard(bool forgetsRecovery = true);
     /// The same for every open document, before the program ends.
@@ -216,10 +225,18 @@ private:
     void OnRocketFlight();
     void PlayRocketFlight();
     void OnFinStrength();
+    void OnRocketAirflow();
     void StopRocketFlight();
     void BuildSheetMetalTab();
     void BuildDrawingTab();
     void BuildRenderTab();
+    void BuildPdmTab();
+    void MakePdmPage();
+    void ShowPdm(bool show);
+    void RunPdm(int command); // A PdmCommand
+    void UpdatePdmButtons();
+    /// Asks before a save changes a copy from a vault that is not checked out.
+    [[nodiscard]] bool MayWriteTo(const QString& file);
     void BuildInspectTab();
     void BuildAnnotateTab();
     void BuildManageTab();
@@ -485,6 +502,12 @@ private:
     void SetDocumentAside();
     void TakeDocument(const std::shared_ptr<OpenDocument>& next);
     void ShowTakenDocument();
+    /// Runs `action` while another open document is held, and then shows the present one again.
+    bool WithDocument(const std::shared_ptr<OpenDocument>& document, const std::function<bool()>& action);
+    void UpdateParts();      // Of the shown document, if it is an assembly
+    void UpdatePartsOfAll(); // Of those set aside when they are shown again
+    [[nodiscard]] std::vector<QString> OpenFiles(bool onlyModified) const;
+    void MoveOpenFile(const QString& from, const QString& to);
     bool ShowDocument(const std::shared_ptr<OpenDocument>& next);
     /// Runs `open`, which replaces the document, in a new tab. When that fails, the document that was
     /// shown before comes back.
@@ -530,6 +553,7 @@ private:
     /// Lets KiCad make the 3D shape of a board and keeps its components and connections.
     [[nodiscard]] kernel::Result<ImportedParts> ImportKicadBoard(const QString& file);
     void OnOpenKicadBoard();
+    void OnNewPlc();
     /// Lists the connectors, components and connections of the board in this document.
     void OnShowDevice();
     void OnSimulateCircuit();
@@ -549,8 +573,11 @@ private:
     void OnAddBox();
     void OnAddCylinder();
     void OnNewPart();
+    /// Without asking for the unit.
+    void StartPart();
     void OnNewAssembly();
     void OnNewDrawing();
+    void OpenDrawing();
     void OnNewPresentation();
     void OnMaterialChanged(int index);
     void OnShowMaterials();
@@ -608,6 +635,8 @@ private:
     void OnDocumentUnits();
     /// Gives an empty document the unit that new ones start with.
     void UseUnitOfNewDocuments();
+    /// Asks for metric or inch, and starts new documents with it from now on. False when canceled.
+    bool AskForUnit(const QString& title);
     void ShowUnit();
     /// The table with one row for each version of the part.
     void OnShowConfigurations();
@@ -649,11 +678,26 @@ private:
     void OnShowSpaceMouseSettings();
     void RegisterSpaceMouseRawInput();
     void DispatchSpaceMouseCommand(const QString& commandId);
+    void StartSpaceMouse();
+    /// Moves the page that is shown for the time since the last step.
+    void MoveBySpaceMouse();
     void OnPublishHtml();
     void OnPublishPdf();
     void OnBrowserItemClicked(QTreeWidgetItem* item, int column);
 
+    /// Sketches on the selected face or plane. With neither, the user picks one in the view or the tree.
     void OnStartFaceSketch();
+    /// Asks for the plane of a new sketch, or stops asking.
+    void ChoosePlane(bool on);
+    void SketchOnChosenPlane();
+
+    // The planes and axes of the origin, and the work planes
+    void SelectDatum(const std::string& id);
+    void OnDatumPicked(const std::string& id, bool inView);
+    void MarkInBrowser(const std::string& datum);
+    [[nodiscard]] std::optional<document::Datum> SelectedPlane() const;
+    void ShowDatums(const std::vector<std::string>& ids, bool shown);
+
     /// Opens a new sketch on the face or plane that `place` names.
     void PlaceSketch(document::FeatureNode place);
     void OpenSketch(const document::FeatureNode& place, document::SketchData contents);
@@ -679,6 +723,11 @@ private:
     bool EditedSketch(const std::string& error, const QString& success);
     bool RequireSketchSelection();
     void OnSketchDimension();
+    /// Puts a constraint on the selection, or asks for what it needs.
+    void OnSketchConstraint(const std::string& id);
+    void OnSketchPicked();
+    /// Asks for the size of what is selected. False when it has none.
+    bool AskDimension();
     void OnEditDimension(int constraintId);
     void OnSketchPolygon();
     void OnSketchCorner(bool round);
@@ -687,6 +736,12 @@ private:
     /// For number fields that take formulas with the parameters of the document.
     [[nodiscard]] std::function<std::optional<double>(const QString&)> FormulaEvaluator() const;
     void OnSketchOffset();
+    /// Asks for the formulas of a new curve, or of this one.
+    void OnSketchEquation(int curveId);
+    void OnInsertDrawing();
+    void OnSketchSlice();
+    void OnInsertPicture();
+    void OnSketchPicture(int imageId);
     void OnSketchMove(bool copyByDefault);
     void OnSketchRotate();
     void OnSketchPatternRectangular();
@@ -774,7 +829,7 @@ private:
     void OnArrangeDimensions();
     void OnAutoBalloon();
     void OnAlignBalloons();
-    void OnInsertPicture();
+    void OnInsertSheetPicture();
     void EditDrawingPicture(int id);
     void EditDrawingSketch(int id);
     /// Asks for the cells of a table. 0 makes a new one.
@@ -802,7 +857,7 @@ private:
     void OnSaveTemplate();
     void OnTitleBlock();
     /// The sheet of a new document: the standard one, or from the template that the user chose for it.
-    [[nodiscard]] static drawing::Drawing FreshDrawing();
+    [[nodiscard]] drawing::Drawing FreshDrawing() const;
     void PlaceDrawingCanvas();
 
     /// True when a finished sketch can be used.
@@ -887,14 +942,21 @@ private:
     bool inSketch_ = false;
     bool byTouch_ = false; // The tablet shows the sketch and the drawing sheet
     std::optional<viewport::CameraState> viewBeforeSketch_;
+    std::optional<kernel::Plane3> sectionBeforeSketch_;
+    bool sketchSliced_ = false;
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;
+    int tabBeforeSketch_ = 0; // Where closing the sketch returns to
     std::vector<QToolButton*> sketchButtons_;
     std::vector<QWidget*> modelControls_; // Switched off while sketching
 
     std::shared_ptr<AnnotationModel> annotations_;
     int selectedAnnotation_ = 0;
+    std::string selectedDatum_;
+    std::string constraintTool_; // The command that the clicks in the sketch are for
+    bool choosingPlane_ = false; // For a new sketch
+    QLabel* planeHint_ = nullptr;
 
     Simulation* simulation_ = nullptr; // Null in builds that cannot simulate
     std::string unusedSimulation_;     // Kept for saving in such builds
@@ -928,6 +990,10 @@ private:
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;
     bool renderShown_ = false;
+    PdmPage* pdmPage_ = nullptr; // Created when the PDM tab is first opened
+    int pdmTabIndex_ = -1;
+    bool pdmShown_ = false;
+    std::vector<std::pair<QToolButton*, int>> pdmButtons_; // With their PdmCommand
     std::shared_ptr<const RenderSettings> render_; // Of the document. Never null
     std::shared_ptr<const RenderSettings> savedRender_;
 
@@ -945,7 +1011,7 @@ private:
     QToolBar* documentTabs_ = nullptr;
     std::vector<std::shared_ptr<OpenDocument>> documents_; // In the order of their tabs
     std::shared_ptr<OpenDocument> shown_;                  // The one that the members of this class hold
-    bool isReplaceable_ = true;                            // Started empty or as a sample
+    bool isReplaceable_ = true;                            // The empty document of the start, which nobody asked for
     QString recoveryKey_;
     int recoveryCounter_ = 0;
     std::string rocketSetupToShow_; // On its way to the rocket panel
@@ -990,8 +1056,11 @@ private:
 #ifdef SPARK3D_HAS_VOICE
     VoiceControl* voice_ = nullptr; // Created with its window
 #endif
-    bool spaceMouseRegistered_ = false;
     SpaceMouseController spaceMouse_;
+    QTimer* spaceMouseTimer_ = nullptr; // Runs while the cap is held
+    double spaceMouseMovedAt_ = 0.0;
+    kernel::Vec3 spaceMousePivot_{};
+    bool spaceMousePivotKnown_ = false;
 };
 
 } // namespace spark3d::ui::desktop

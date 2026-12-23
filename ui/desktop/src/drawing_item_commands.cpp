@@ -16,6 +16,7 @@
 #include <QComboBox>
 #include <QFile>
 #include <QFileDialog>
+#include <QGridLayout>
 #include <QHeaderView>
 #include <QImageReader>
 #include <QLabel>
@@ -182,7 +183,7 @@ void DesktopWorkspace::OnFlatView() {
                 }
             }
         }
-        added = drawing::PlaceView(drawing, sheet, *model, view, drawing::FreeCenter(sheet));
+        added = drawing::PlaceView(drawing, sheet, *model, view, drawing::FreeCenter(sheet, *model, view));
         if (sizes->isChecked()) {
             for (auto& dimension : drawing::OverallDimensions(*drawing::FindView(std::as_const(sheet), added), *geometry)) {
                 drawing::AddDimension(drawing, sheet, std::move(dimension));
@@ -401,7 +402,7 @@ void DesktopWorkspace::EditDrawingSketch(int id) {
     });
 }
 
-void DesktopWorkspace::OnInsertPicture() {
+void DesktopWorkspace::OnInsertSheetPicture() {
     ribbon_->setCurrentIndex(drawingTabIndex_);
     ShowDrawing(true);
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
@@ -452,7 +453,7 @@ void DesktopWorkspace::EditCustomTable(int id) {
     ParameterDialog panel(id == 0 ? tr("Custom Table") : tr("Edit Table"), this);
     auto* table = new QTableWidget(4, 3, &panel);
     table->setObjectName(QStringLiteral("cells"));
-    table->setMinimumSize(300, 220);
+    table->setMinimumSize(250, 220);
     table->horizontalHeader()->setDefaultSectionSize(90);
     table->horizontalHeader()->hide();
     table->setToolTip(tr("The first row holds the headings. Ctrl+V pastes cells from a spreadsheet"));
@@ -466,8 +467,16 @@ void DesktopWorkspace::EditCustomTable(int id) {
         Fill(*table, 0, 0, cells);
     }
     const auto here = [table](bool row) { return row ? std::max(0, table->currentRow()) : std::max(0, table->currentColumn()); };
+    auto* buttons = new QWidget(&panel);
+    auto* grid = new QGridLayout(buttons);
+    grid->setContentsMargins(0, 0, 0, 0);
+    panel.AddWidget(buttons);
     const auto button = [&](const char* name, const QString& text, auto run) {
-        auto* made = panel.AddButton(QString::fromLatin1(name), text);
+        auto* made = new QPushButton(text, buttons);
+        made->setObjectName(QString::fromLatin1(name));
+        made->setAutoDefault(false);
+        const int count = grid->count();
+        grid->addWidget(made, count / 2, count % 2);
         connect(made, &QPushButton::clicked, &panel, [&panel, table, run]() {
             {
                 const QSignalBlocker quiet(table);

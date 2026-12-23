@@ -62,7 +62,7 @@ Item {
             { id: "bendTableButton", label: qsTr("Bends"), icon: "bend-table" },
             { id: "customTableButton", label: qsTr("Table"), icon: "custom-table" },
             { id: "revisionTableButton", label: qsTr("Revisions"), icon: "revision-table" },
-            { id: "insertPictureButton", label: qsTr("Picture"), icon: "insert-picture" },
+            { id: "insertPictureButton", label: qsTr("Picture"), icon: "sheet-picture" },
             { id: "sheetSetupButton", label: qsTr("Setup"), icon: "sheet-setup" },
             { id: "newSheetButton", label: qsTr("New Sheet"), icon: "new-sheet" },
             { id: "titleBlockButton", label: qsTr("Title Block"), icon: "title-block" },

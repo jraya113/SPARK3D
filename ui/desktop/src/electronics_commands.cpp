@@ -11,11 +11,10 @@
 
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/cut_list.hpp"
-
-#ifdef SPARK3D_HAS_PRESENTATION
+#include "spark3d/document/imported_body.hpp"
 #include "spark3d/electronics/kicad_device.hpp"
+#include "spark3d/electronics/plc_device.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
-#endif
 
 #include <QCoreApplication>
 #include <QDialog>
@@ -61,6 +60,29 @@ QTreeWidget* AddTree(QTabWidget* pages, const char* name, const QString& title, 
     return tree;
 }
 
+/// Makes a body of each part of a device.
+kernel::Result<std::vector<document::FeatureNode>> BodiesOf(const electronics::DeviceModel& model) {
+    using Res = kernel::Result<std::vector<document::FeatureNode>>;
+    std::map<std::string, std::string> values;
+    for (const auto& component : model.device.components) {
+        values[component.reference] = component.value;
+    }
+    std::vector<document::FeatureNode> out;
+    for (const auto& part : model.parts) {
+        const auto brep = kernel::KernelAdapter::SerializeBrep(part.shape);
+        if (!brep) {
+            return Res::Failure(brep.error);
+        }
+        document::FeatureNode f;
+        f.type = document::FeatureType::ImportedBody;
+        const std::string& value = values[part.name];
+        f.name = value.empty() ? part.name : part.name + " (" + value + ")";
+        f.importedBrep = std::make_shared<const std::string>(brep.value);
+        out.push_back(std::move(f));
+    }
+    return Res::Success(std::move(out));
+}
+
 } // namespace
 
 void DesktopWorkspace::BuildElectronicsTab() {
@@ -70,13 +92,15 @@ void DesktopWorkspace::BuildElectronicsTab() {
     open->setEnabled(false);
     open->setToolTip(tr("This build cannot read files from other programs."));
 #endif
+    auto* plc = MakeLargeButton(this, {QStringLiteral("newPlcButton"), tr("New\nPLC"), QStringLiteral("plc"), [this]() { OnNewPlc(); },
+                                       tr("Makes a programmable logic controller with the inputs and outputs you need")});
     auto* device = MakeLargeButton(this, {QStringLiteral("deviceContentsButton"), tr("Device\nContents"), QStringLiteral("device-contents"),
                                           [this]() { OnShowDevice(); }, tr("Lists the connectors, components and connections of the board")});
     auto* simulate = MakeLargeButton(this, {QStringLiteral("simulateCircuitButton"), tr("Simulate\nCircuit"), QStringLiteral("simulate-circuit"),
                                             [this]() { OnSimulateCircuit(); }, tr("Applies voltages to the board and shows what its circuit does")});
     auto* wiring = MakeLargeButton(this, {QStringLiteral("wiringButton"), tr("Wiring"), QStringLiteral("wiring"),
                                           [this]() { OnWiring(); }, tr("Connects the electronic devices of an assembly with wires")});
-    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Device"), {open, device}}, {tr("Circuit"), {wiring, simulate}}}), tr("Electronics"));
+    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Device"), {open, plc, device}}, {tr("Circuit"), {wiring, simulate}}}), tr("Electronics"));
 }
 
 void DesktopWorkspace::OnOpenKicadBoard() {
@@ -84,6 +108,37 @@ void DesktopWorkspace::OnOpenKicadBoard() {
     if (!file.isEmpty()) {
         OpenInTab(file);
     }
+}
+
+void DesktopWorkspace::OnNewPlc() {
+    if (!ConfirmDiscard()) {
+        return;
+    }
+    ParameterDialog panel(tr("New PLC"), this);
+    constexpr int kMost = 64;
+    const electronics::PlcTerminals usual;
+    const auto* inputs = panel.AddCount(QStringLiteral("plcInputs"), tr("Inputs:"), usual.inputs, 0, kMost);
+    const auto* outputs = panel.AddCount(QStringLiteral("plcOutputs"), tr("Outputs:"), usual.outputs, 0, kMost);
+    const auto* analogInputs = panel.AddCount(QStringLiteral("plcAnalogInputs"), tr("Analog inputs:"), usual.analogInputs, 0, kMost);
+    const auto* analogOutputs = panel.AddCount(QStringLiteral("plcAnalogOutputs"), tr("Analog outputs:"), usual.analogOutputs, 0, kMost);
+    if (!panel.Run()) {
+        return;
+    }
+    const auto made = electronics::MakePlc({inputs->value(), outputs->value(), analogInputs->value(), analogOutputs->value()});
+    auto bodies = made ? BodiesOf(made.value) : kernel::Result<std::vector<document::FeatureNode>>::Failure(made.error);
+    if (!bodies) {
+        Refuse(Text(bodies.error) + QLatin1Char('.'));
+        return;
+    }
+    ClearDocument(tr("PLC%1"));
+    if (const auto loaded = session_.LoadState(document::DocumentOf(std::move(bodies.value))); !loaded.ok) {
+        Refuse(Text(loaded.error));
+        return;
+    }
+    device_ = made.value.device;
+    emit DocumentMutated();
+    GoHome(false);
+    emit StatusMessage(tr("Made a PLC. Choose its program in Simulate Circuit, or save it and place it in an assembly."));
 }
 
 kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportKicadBoard(const QString& file) {
@@ -104,23 +159,12 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportKicadBoa
         if (!model) {
             return Res::Failure(model.error);
         }
-        std::map<std::string, std::string> values;
-        for (const auto& component : model.value.device.components) {
-            values[component.reference] = component.value;
+        auto bodies = BodiesOf(model.value);
+        if (!bodies) {
+            return Res::Failure(bodies.error);
         }
         Work out;
-        for (const auto& part : model.value.parts) {
-            const auto brep = kernel::KernelAdapter::SerializeBrep(part.shape);
-            if (!brep) {
-                return Res::Failure(brep.error);
-            }
-            document::FeatureNode f;
-            f.type = document::FeatureType::ImportedBody;
-            const std::string& value = values[part.name];
-            f.name = value.empty() ? part.name : part.name + " (" + value + ")";
-            f.importedBrep = std::make_shared<const std::string>(brep.value);
-            out.features.push_back(std::move(f));
-        }
+        out.features = std::move(bodies.value);
         out.model = std::move(model.value);
         return Res::Success(std::move(out));
     });
@@ -223,7 +267,7 @@ void DesktopWorkspace::OnWiring() {
     }
     const auto devices = PlacedDevices();
     if (devices.empty()) {
-        Refuse(tr("There is no electronic device in this assembly. Save a device that was made with Open Board, and place it with Place Component."));
+        Refuse(tr("There is no electronic device in this assembly. Save a device that was made with Open Board or New PLC, and place it with Place Component."));
         return;
     }
     std::map<std::string, kernel::Plane3> places;
@@ -254,7 +298,7 @@ void DesktopWorkspace::OnSimulateCircuit() {
     if (!device_) {
         const auto devices = PlacedDevices();
         if (devices.empty()) {
-            Refuse(tr("This document is not an electronic device and has none in it. Open a KiCad board first."));
+            Refuse(tr("This document is not an electronic device and has none in it. Open a KiCad board or make a PLC first."));
             return;
         }
         const auto wires = CurrentWires();
@@ -288,7 +332,8 @@ void DesktopWorkspace::OnSimulateCircuit() {
     };
     const auto before = text();
 #ifdef SPARK3D_HAS_SIMULATION
-    if (!system) {
+    const auto bodies = session_.ListBodies();
+    if (!system && std::ranges::any_of(bodies, [](const auto& body) { return body.name.starts_with("Board"); })) {
         dialog.OfferBoardHeat();
     }
 #endif
@@ -310,7 +355,7 @@ void DesktopWorkspace::OnSimulateCircuit() {
 
 void DesktopWorkspace::OnShowDevice() {
     if (!device_) {
-        Refuse(tr("This document is not an electronic device. Open a KiCad board first."));
+        Refuse(tr("This document is not an electronic device. Open a KiCad board or make a PLC first."));
         return;
     }
     QDialog dialog(this);

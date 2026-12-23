@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/datums.hpp"
 #include "spark3d/drawing/model_annotations.hpp"
 #include "spark3d/viewport/viewport_types.hpp"
 
@@ -115,6 +116,23 @@ public:
     /// The point of the plane of an annotation that is under such a point.
     [[nodiscard]] std::optional<kernel::Vec3> OnAnnotationPlane(int id, double x, double y) const;
 
+    /// Draws the planes, axes and points of the origin and the work planes, as large as the model. Only
+    /// SceneStyle::Backdrop has them.
+    void SetDatums(const std::vector<document::Datum>& datums);
+    /// While this is on, every plane is drawn, and only planes and faces can be picked.
+    void SetChoosingPlane(bool on);
+    /// False leaves all of them out, for example while a sketch draws its own axes.
+    void SetDatumsVisible(bool on);
+    /// Shows one of them as selected, or none for an empty ID.
+    void SelectDatum(const std::string& id);
+    [[nodiscard]] const std::string& SelectedDatum() const noexcept;
+    /// Outlines one that a click would select. False when it was outlined already.
+    bool SetDatumHover(const std::string& id);
+    [[nodiscard]] bool IsDatumDrawn(const std::string& id) const;
+    /// The one under a point given in framebuffer pixels from the bottom left, where `item` is what
+    /// Pick has found there. Empty when the model is in the way.
+    [[nodiscard]] std::string PickDatum(double x, double y, const SelectionInfo& item);
+
     /// Draws the result of a command that is not carried out yet. The bodies that it changes or
     /// removes turn into ghosts, which can still be picked, while the new shapes cannot.
     void ShowPreview(const document::FeaturePreview& preview);
@@ -195,6 +213,12 @@ public:
     void SetPainting(const std::optional<Painting>& painting);
     [[nodiscard]] bool HasPainting() const noexcept;
 
+    /// Draws `standIn` in place of all bodies, sketches and annotations. Nothing brings them back.
+    void SetStandIn(const std::optional<StandIn>& standIn);
+    /// Moves its points, whose number stays the same.
+    void MoveStandIn(const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals);
+    [[nodiscard]] bool HasStandIn() const noexcept;
+
     [[nodiscard]] CameraState Camera() const;
     void SetCamera(const CameraState& state);
     void SetStandardView(StandardView view);
@@ -209,6 +233,8 @@ public:
     void ZoomToWindow(double x0, double y0, double x1, double y1);
     /// This camera, moved so that everything fits in the view. The scene keeps its own.
     [[nodiscard]] CameraState FittedCamera(const CameraState& state) const;
+    /// The box around everything that FitAll shows. Empty when there is nothing.
+    [[nodiscard]] std::optional<kernel::BoundingBox> VisibleBox() const;
     /// True once the camera was aimed at bodies.
     [[nodiscard]] bool HasCamera() const noexcept;
 

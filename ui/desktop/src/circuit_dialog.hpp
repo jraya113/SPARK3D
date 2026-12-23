@@ -7,10 +7,12 @@
 
 #include <filesystem>
 #include <future>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
 
+class QCheckBox;
 class QComboBox;
 class QDialogButtonBox;
 class QDoubleSpinBox;
@@ -52,6 +54,10 @@ public:
     Q_INVOKABLE bool LoadProgram(const QString& component, const QString& file);
     /// Uses the Renode in this folder from now on. Says why when it is not there.
     Q_INVOKABLE bool UseRenode(const QString& folder);
+    /// The same for Node.js.
+    Q_INVOKABLE bool UseNode(const QString& folder);
+    /// The same for Python.
+    Q_INVOKABLE bool UsePython(const QString& folder);
 
 public slots:
     /// Closing waits until a running simulation has ended.
@@ -65,7 +71,15 @@ private:
 
     void AddPrograms(QFormLayout* form, const electronics::CircuitSetup& setup);
     void ShowPrograms();
-    void ShowRenode();
+    void AddSimulator(QFormLayout* form, electronics::ChipSimulator simulator, const QString& explanation);
+    void ShowSimulators();
+    bool UseSimulator(electronics::ChipSimulator simulator, const QString& folder);
+    /// Asks whether the programs that really run on this computer may do so.
+    void AddPermission(QFormLayout* form);
+    void ShowPermission();
+    void ShowSource();
+    [[nodiscard]] QStringList MarksOfPrograms() const; // What the settings keep of a program that is allowed
+    [[nodiscard]] bool IsAllowed() const;
     void AddOperations(QFormLayout* form, const electronics::CircuitSetup& setup);
     [[nodiscard]] electronics::Operation OperationIn(int row) const;
     [[nodiscard]] QWidget* MakeScreens();
@@ -86,7 +100,9 @@ private:
     QTableWidget* supplies_;
     QTableWidget* programs_ = nullptr; // Only when the device has a microcontroller
     std::vector<electronics::Programmable> chips_; // One for each row
-    QWidget* renodeRow_ = nullptr; // Only when a chip needs Renode. Hidden once that is found
+    std::map<electronics::ChipSimulator, QWidget*> simulatorRows_; // Only for those that a chip needs. Hidden once they are found
+    QWidget* permission_ = nullptr; // Only with a Raspberry Pi
+    QCheckBox* allow_ = nullptr;
     std::vector<electronics::Firmware> firmware_; // One for each row, with an empty program until one is chosen
     QTableWidget* operations_ = nullptr; // Only when the device has something to move
     std::vector<electronics::Operable> operable_; // One for each row

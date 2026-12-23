@@ -7,7 +7,9 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec2d.hxx>
 
+#include <map>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace spark3d::sheetmetal {
@@ -41,6 +43,15 @@ struct SheetRegion {
 /// An edge of a region in the flat sheet. Nothing for an edge without length.
 [[nodiscard]] std::optional<kernel::ProfileCurve> FlattenEdge(const SheetRegion& region, const TopoDS_Edge& edge);
 
+/// The pieces of the middle line of a bend that lie on the sheet, as distances from `start` along the
+/// bend. AlongBend is that direction in the flat sheet.
+[[nodiscard]] std::vector<std::pair<double, double>> MiddleSpans(const SheetRegion& bend);
+[[nodiscard]] gp_Vec2d AlongBend(const SheetRegion& bend);
+
+/// The bend that each region belongs to, counted from 0, and -1 for flat pieces. A cutout can part a
+/// bend into several faces.
+[[nodiscard]] std::vector<int> NumberBends(const std::vector<SheetRegion>& regions);
+
 struct SheetDevelopment {
     TopoDS_Solid solid;
     double thickness = 0.0;
@@ -48,6 +59,7 @@ struct SheetDevelopment {
     std::vector<SheetRegion> regions; // The first one stays in place
     std::vector<kernel::ProfileCurve> outline;
     std::vector<kernel::ProfileCurve> forms;
+    std::map<int, int> walls; // Of openings and raised shapes: the index of the face and of its region
 };
 
 } // namespace spark3d::sheetmetal

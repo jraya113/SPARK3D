@@ -14,9 +14,12 @@ add_library(spark3d_document STATIC
     src/animation.cpp
     src/animation_json.hpp
     src/assembly_model.cpp
+    src/base64.cpp
+    src/base64.hpp
     src/bill_of_materials.cpp
     src/body_materials.cpp
     src/component.cpp
+    src/curve_equation.cpp
     src/document_file.cpp
     src/configuration_table.cpp
     src/design_rules.cpp
@@ -26,6 +29,7 @@ add_library(spark3d_document STATIC
     src/file_bytes.hpp
     src/feature_params.cpp
     src/cut_list.cpp
+    src/datums.cpp
     src/frame_features.cpp
     src/generated_features.cpp
     src/imported_body.cpp
@@ -33,6 +37,7 @@ add_library(spark3d_document STATIC
     src/wire_list.cpp
     src/mold_features.cpp
     src/rocket_features.cpp
+    src/rocket_outside.cpp
     src/route_features.cpp
     src/sheet_metal_body.cpp
     src/sheet_metal_features.cpp

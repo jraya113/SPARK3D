@@ -113,12 +113,14 @@ AboutWindow::AboutWindow() {
     setAttribute(Qt::WA_DeleteOnClose);
     setPalette(WindowColors(icons::DesktopIconTheme() == icons::IconTheme::DesktopDark));
 
-    auto* title = new QLabel(QStringLiteral("SPARK3D"), this);
-    auto font = title->font();
-    font.setPointSizeF(20);
-    font.setBold(true);
-    title->setFont(font);
-    title->setContentsMargins(24, 16, 24, 8);
+    auto* title = new QLabel(this);
+    title->setObjectName(QStringLiteral("aboutLogo"));
+    title->setAccessibleName(QStringLiteral("SPARK3D"));
+    const qreal scale = devicePixelRatioF();
+    QPixmap logo = QPixmap::fromImage(icons::RenderLogo(qRound(72 * scale)));
+    logo.setDevicePixelRatio(scale);
+    title->setPixmap(logo);
+    title->setContentsMargins(24, 20, 24, 8);
     text_ = new QTextBrowser(this);
     text_->setObjectName(QStringLiteral("aboutText"));
     text_->setOpenLinks(false);

@@ -20,6 +20,7 @@
 #include <vtkRenderer.h>
 #include <vtkSmartPointer.h>
 
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <string>
@@ -85,6 +86,62 @@ TEST_F(ModelSceneTest, ShowsDocumentBodiesAndFramesThem) {
     EXPECT_NEAR(bounds[3] - bounds[2], 60.0, 1.0e-6);
     EXPECT_NEAR(bounds[5] - bounds[4], 40.0, 1.0e-6);
     EXPECT_NEAR(scene_.Camera().focalPoint[0], 50.0, 1.0e-6);
+}
+
+TEST_F(ModelSceneTest, OriginPlanesAndAxesAreDrawnAndPicked) {
+    scene_.Sync(CaptureBodies(session_)); // From 0 to 100, 60 and 40
+    const auto framed = scene_.Camera();
+    scene_.SetDatums(document::ListDatums(session_));
+    EXPECT_TRUE(scene_.IsDatumDrawn("origin/x"));
+    EXPECT_FALSE(scene_.IsDatumDrawn("origin/xy"));
+    scene_.FitAll();
+    EXPECT_NEAR(scene_.Camera().focalPoint[0], framed.focalPoint[0], 1.0e-6); // They do not count.
+
+    scene_.SetStandardView(StandardView::Top);
+    auto flat = scene_.Camera();
+    flat.parallelProjection = true;
+    scene_.SetCamera(flat);
+    const auto pick = [this](double x, double y) {
+        renderer_->SetWorldPoint(x, y, 0.0, 1.0);
+        renderer_->WorldToDisplay();
+        const double* at = renderer_->GetDisplayPoint();
+        return scene_.PickDatum(at[0], at[1], scene_.Pick(at[0], at[1]));
+    };
+    EXPECT_EQ(pick(-20, 0), "origin/x");
+    EXPECT_EQ(pick(0, -20), "origin/y");
+    EXPECT_EQ(pick(-20, -20), "");
+
+    // While a plane is asked for, all planes are there and the axes are not in the way.
+    scene_.SetChoosingPlane(true);
+    EXPECT_TRUE(scene_.IsDatumDrawn("origin/xy"));
+    EXPECT_EQ(pick(-20, -20), "origin/xy");
+    EXPECT_EQ(pick(50, 30), ""); // The box is in front.
+    scene_.SetChoosingPlane(false);
+    EXPECT_EQ(pick(-20, -20), "");
+
+    ASSERT_TRUE(document::ShowDatums(session_, {"origin/x"}, false).ok);
+    scene_.SetDatums(document::ListDatums(session_));
+    EXPECT_FALSE(scene_.IsDatumDrawn("origin/x"));
+    EXPECT_EQ(pick(-20, 0), "");
+    scene_.SetDatumsVisible(false); // While a sketch draws its own axes
+    EXPECT_FALSE(scene_.IsDatumDrawn("origin/y"));
+    scene_.SetDatumsVisible(true);
+    EXPECT_TRUE(scene_.IsDatumDrawn("origin/y"));
+    scene_.SelectDatum("origin/x"); // Selecting it in the tree shows where it is.
+    EXPECT_TRUE(scene_.IsDatumDrawn("origin/x"));
+}
+
+TEST_F(ModelSceneTest, AnEmptyDocumentShowsItsOrigin) {
+    const document::DocumentSession empty;
+    scene_.Sync({});
+    scene_.SetDatums(document::ListDatums(empty));
+    EXPECT_FALSE(scene_.HasCamera()); // The first body still gets framed.
+    renderer_->SetWorldPoint(50.0, 0.0, 0.0, 1.0);
+    renderer_->WorldToDisplay();
+    const double* end = renderer_->GetDisplayPoint();
+    EXPECT_GT(end[0], 0.0);
+    EXPECT_LT(end[0], 800.0);
+    EXPECT_GT(std::abs(end[0] - 400.0), 50.0);
 }
 
 TEST_F(ModelSceneTest, ShowsBodiesWhenNoMesherRegisteredItself) {
@@ -413,6 +470,40 @@ TEST_F(ModelSceneTest, PaintingIsReplacedAndRemoved) {
     painting.pointColors = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}};
     scene_.SetPainting(painting);
     EXPECT_TRUE(scene_.HasPainting());
+}
+
+TEST_F(ModelSceneTest, AStandInTakesThePlaceOfTheBodies) {
+    scene_.Sync(CaptureBodies(session_));
+    viewport::StandIn standIn;
+    standIn.bodyId = "body_1";
+    standIn.points = {{0, 0, 0}, {10, 0, 0}, {0, 10, 0}};
+    standIn.normals.assign(3, {0, 0, 1});
+    standIn.triangles = {{0, 1, 2}};
+    standIn.edges = {{0, 1, 2, 0}};
+    standIn.marks = {{0, 1, {255, 0, 0}, true}};
+    const int before = renderer_->GetActors()->GetNumberOfItems();
+    scene_.SetStandIn(standIn);
+    EXPECT_TRUE(scene_.HasStandIn());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before + 1);
+    EXPECT_EQ(scene_.BodyActor("body_1")->GetVisibility(), 0);
+
+    auto moved = standIn.points;
+    moved[1] = {90, 0, 0};
+    scene_.MoveStandIn(moved, standIn.normals);
+    std::array<double, 6> bounds{};
+    renderer_->ComputeVisiblePropBounds(bounds.data());
+    EXPECT_NEAR(bounds[1], 90.0, 1.0e-6);
+    scene_.MoveStandIn({}, {}); // Another number of points is not the same thing.
+    scene_.Sync(CaptureBodies(session_));
+    EXPECT_EQ(scene_.BodyActor("body_1")->GetVisibility(), 0);
+
+    scene_.SetStandIn(std::nullopt);
+    EXPECT_FALSE(scene_.HasStandIn());
+    EXPECT_EQ(renderer_->GetActors()->GetNumberOfItems(), before);
+    EXPECT_EQ(scene_.BodyActor("body_1")->GetVisibility(), 1);
+    standIn.normals.clear();
+    scene_.SetStandIn(standIn);
+    EXPECT_FALSE(scene_.HasStandIn());
 }
 
 TEST_F(ModelSceneTest, FollowsEverySelectedItemThroughAnEdit) {

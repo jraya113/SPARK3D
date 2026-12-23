@@ -2,6 +2,7 @@
 
 #include "actor_cut.hpp"
 #include "annotation_layer.hpp"
+#include "datum_layer.hpp"
 #include "spark3d/mbd/annotations.hpp"
 
 #include "spark3d/kernel/mesh_shape.hpp"
@@ -251,11 +252,19 @@ struct ModelScene::Impl {
     std::string openSketch;
     LineActor sketchLines;
     std::unique_ptr<AnnotationLayer> annotations;
+    std::unique_ptr<DatumLayer> datums;
     double pickRadius = 2.0;
     vtkSmartPointer<vtkActor> painting; // Null without one
+    std::vector<drawing::ModelAnnotation> annotated; // What the layer shows without a stand-in
+    std::optional<StandIn> standIn;
+    vtkSmartPointer<vtkActor> standInFaces;
+    vtkSmartPointer<vtkPoints> standInPoints;
+    vtkSmartPointer<vtkFloatArray> standInNormals;
+    std::array<LineActor, 3> standInLines; // Edges, marks and strong marks
     LineActor gridLines;
     LineActor gridAxes;
     double gridSize = 0.0;
+    bool datumsVisible = true;
     SceneStyle style = SceneStyle::Backdrop;
     double backdrop[2][3]{};
     bool backdropGradient = false;
@@ -273,6 +282,7 @@ struct ModelScene::Impl {
     std::array<vtkSmartPointer<vtkActor2D>, 2> centerMark; // Null without one
     IVtk_IdType nextShapeId = 1;
     bool hasCamera = false;
+    bool originFramed = false; // Of a scene without bodies
 
     void BuildHighlight(vtkSmartPointer<vtkActor>& actor, vtkSmartPointer<vtkPolyDataMapper>& mapper) {
         mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
@@ -296,7 +306,9 @@ struct ModelScene::Impl {
         sketchLines.actor->GetProperty()->SetLineWidth(2.5);
         trails.actor->GetProperty()->SetColor(0.52, 0.58, 0.64);
         trails.actor->GetProperty()->SetLineWidth(1.5);
-        for (LineActor* line : {&gridLines, &gridAxes, &sketchLines, &trails}) {
+        standInLines[1].actor->GetProperty()->SetLineWidth(2.0);
+        standInLines[2].actor->GetProperty()->SetLineWidth(5.0);
+        for (LineActor* line : {&gridLines, &gridAxes, &sketchLines, &trails, &standInLines[0], &standInLines[1], &standInLines[2]}) {
             renderer->AddActor(line->actor);
         }
         // The grid must neither shrink the model when fitting the view nor hide its base.
@@ -304,15 +316,86 @@ struct ModelScene::Impl {
         gridAxes.actor->UseBoundsOff();
     }
 
+    [[nodiscard]] bool IsHidden(const std::string& bodyId) const { return standIn || hidden.contains(bodyId); }
+
+    /// Puts the points of the stand-in where they are now.
+    void PlaceStandIn() {
+        for (std::size_t i = 0; i < standIn->points.size(); ++i) {
+            standInPoints->SetPoint(static_cast<vtkIdType>(i), standIn->points[i].data());
+            standInNormals->SetTypedTuple(static_cast<vtkIdType>(i), standIn->normals[i].data());
+        }
+        standInPoints->Modified();
+        standInNormals->Modified();
+    }
+
+    /// Lines between points of the stand-in. They move along with its faces.
+    void SetStandInLines(LineActor& line, const std::vector<std::vector<std::uint32_t>>& paths,
+                         const std::vector<std::array<std::uint8_t, 3>>& colors) {
+        vtkNew<vtkCellArray> cells;
+        for (const auto& path : paths) {
+            cells->InsertNextCell(static_cast<int>(path.size()));
+            for (const auto point : path) {
+                cells->InsertCellPoint(static_cast<vtkIdType>(point));
+            }
+        }
+        vtkNew<vtkPolyData> data;
+        data->SetPoints(standInPoints);
+        data->SetLines(cells);
+        if (!colors.empty()) {
+            vtkNew<vtkUnsignedCharArray> shades;
+            shades->SetNumberOfComponents(3);
+            for (const auto& color : colors) {
+                shades->InsertNextTypedTuple(color.data());
+            }
+            data->GetCellData()->SetScalars(shades);
+        }
+        line.mapper->SetInputData(data);
+        line.actor->SetVisibility(paths.empty() ? 0 : 1);
+    }
+
     void DrawSketches() {
         std::vector<std::vector<kernel::Vec3>> lines;
         for (const auto& sketch : sketches) {
-            if (sketch.id != openSketch) {
+            if (!standIn && sketch.id != openSketch) {
                 lines.insert(lines.end(), sketch.lines.begin(), sketch.lines.end());
             }
         }
         sketchLines.SetLines(lines);
         sketchLines.actor->SetVisibility(lines.empty() ? 0 : 1);
+    }
+
+    void ShowDatumLayer() {
+        datums->SetVisible(datumsVisible && style != SceneStyle::Paper);
+    }
+
+    /// Makes the planes and axes of the origin a little larger than the model.
+    void UpdateDatumReach() {
+        constexpr double kEmptyReach = 50.0;
+        kernel::Vec3 low{};
+        kernel::Vec3 high{};
+        for (const auto& [id, entry] : bodies) {
+            const double* b = entry.shadedActor->GetMapper()->GetBounds();
+            if (b && vtkMath::AreBoundsInitialized(b)) {
+                low = {std::min(low.x, b[0]), std::min(low.y, b[2]), std::min(low.z, b[4])};
+                high = {std::max(high.x, b[1]), std::max(high.y, b[3]), std::max(high.z, b[5])};
+            }
+        }
+        const double size = std::max({high.x - low.x, high.y - low.y, high.z - low.z});
+        const double margin = size > 0.0 ? 0.2 * size : kEmptyReach;
+        datums->SetReach({low.x - margin, low.y - margin, low.z - margin}, {high.x + margin, high.y + margin, high.z + margin});
+    }
+
+    /// Moves the camera so that the model fits in the view, or the origin when there is no model.
+    void FitCamera() {
+        datums->SetCounted(false);
+        std::array<double, 6> box{};
+        renderer->ComputeVisiblePropBounds(box.data());
+        if (!vtkMath::AreBoundsInitialized(box.data())) {
+            datums->SetCounted(true);
+        }
+        renderer->ResetCamera();
+        datums->SetCounted(true); // Or the planes would be cut off where the model ends.
+        renderer->ResetCameraClippingRange();
     }
 
     /// Makes the grid reach well beyond the model.
@@ -566,7 +649,7 @@ struct ModelScene::Impl {
     }
 
     void ApplyDisplayMode(const std::string& bodyId, BodyRenderEntry& entry) {
-        if (hidden.contains(bodyId)) {
+        if (IsHidden(bodyId)) {
             entry.shadedActor->VisibilityOff();
             entry.edgeActor->VisibilityOff();
             if (entry.cutActor) {
@@ -628,7 +711,7 @@ struct ModelScene::Impl {
         bool any = false;
         for (const auto& item : shownItems) {
             const TopoDS_Shape shape = ShapeOf(item);
-            if (shape.IsNull() || hidden.contains(item.bodyId)) {
+            if (shape.IsNull() || IsHidden(item.bodyId)) {
                 continue;
             }
             const auto moved = shifted.find(item.bodyId);
@@ -721,7 +804,7 @@ struct ModelScene::Impl {
         double nearest = to;
         const auto place = [&ray](double distance) { return ray.Location().Translated(gp_Vec(ray.Direction()) * distance); };
         for (const auto& [bodyId, entry] : bodies) {
-            if (hidden.contains(bodyId)) {
+            if (IsHidden(bodyId)) {
                 continue;
             }
             // A body that is drawn elsewhere meets the line where its own place would meet it moved back.
@@ -798,7 +881,7 @@ struct ModelScene::Impl {
     /// The face or edge under a point, or nothing.
     SelectionInfo PickKind(double x, double y, bool isFace) {
         for (const auto& [bodyId, entry] : bodies) {
-            const bool shown = !hidden.contains(bodyId) && !shifted.contains(bodyId);
+            const bool shown = !IsHidden(bodyId) && !shifted.contains(bodyId);
             shapePicker->SetSelectionMode(entry.shadedActor, SM_Face, shown && isFace);
             shapePicker->SetSelectionMode(entry.shadedActor, SM_Edge, shown && !isFace);
         }
@@ -1006,6 +1089,7 @@ ModelScene::ModelScene(vtkRenderer* renderer)
     EnsureMesher();
     impl_->renderer = renderer;
     impl_->annotations = std::make_unique<AnnotationLayer>(renderer);
+    impl_->datums = std::make_unique<DatumLayer>(renderer);
     impl_->shapePicker = vtkSmartPointer<IVtkTools_ShapePicker>::New();
     impl_->shapePicker->SetRenderer(renderer);
     impl_->shapePicker->SetPixelTolerance(4);
@@ -1060,6 +1144,7 @@ SceneSyncResult ModelScene::Sync(const std::vector<BodyGeometry>& bodies) {
     }
 
     impl_->UpdateGrid();
+    impl_->UpdateDatumReach();
     if (!impl_->hasCamera && !impl_->bodies.empty()) {
         SetStandardView(StandardView::Isometric);
     }
@@ -1096,7 +1181,8 @@ void ModelScene::SetOpenSketch(const std::string& id) {
 }
 
 void ModelScene::SetAnnotations(const std::vector<drawing::ModelAnnotation>& annotations) {
-    impl_->annotations->Set(annotations);
+    impl_->annotated = annotations;
+    impl_->annotations->Set(impl_->standIn ? std::vector<drawing::ModelAnnotation>{} : annotations);
 }
 
 void ModelScene::SelectAnnotation(int id) {
@@ -1119,6 +1205,55 @@ int ModelScene::PickAnnotation(double x, double y) {
     impl_->renderer->GetActiveCamera()->GetDirectionOfProjection(forward.data());
     const double depth = (at->x - eye[0]) * forward[0] + (at->y - eye[1]) * forward[1] + (at->z - eye[2]) * forward[2];
     return depth - body.depth > 0.002 * std::abs(body.depth) ? 0 : hit.id;
+}
+
+void ModelScene::SetDatums(const std::vector<document::Datum>& datums) {
+    impl_->datums->Set(datums);
+    if (!impl_->hasCamera && impl_->bodies.empty() && !std::exchange(impl_->originFramed, true)) {
+        SetStandardView(StandardView::Isometric);
+        impl_->hasCamera = false; // The first bodies still get framed.
+    }
+}
+
+void ModelScene::SetChoosingPlane(bool on) {
+    impl_->datums->SetChoosing(on);
+}
+
+void ModelScene::SetDatumsVisible(bool on) {
+    impl_->datumsVisible = on;
+    impl_->ShowDatumLayer();
+}
+
+void ModelScene::SelectDatum(const std::string& id) {
+    impl_->datums->Select(id);
+}
+
+const std::string& ModelScene::SelectedDatum() const noexcept {
+    return impl_->datums->Selected();
+}
+
+bool ModelScene::SetDatumHover(const std::string& id) {
+    return impl_->datums->SetHover(id);
+}
+
+bool ModelScene::IsDatumDrawn(const std::string& id) const {
+    return impl_->datums->IsDrawn(id);
+}
+
+std::string ModelScene::PickDatum(double x, double y, const SelectionInfo& item) {
+    if (item.kind == SelectionKind::Edge) {
+        return {}; // An axis often runs along one.
+    }
+    const auto hit = impl_->datums->Pick(x, y, 2.0 * impl_->pickRadius);
+    if (hit.id.empty()) {
+        return {};
+    }
+    const auto body = impl_->CastRay(x, y, false);
+    if (!body.any) {
+        return hit.id;
+    }
+    // Through a plane one sees the model, and means that.
+    return hit.onLine && hit.depth < body.depth - 0.002 * std::abs(body.depth) ? hit.id : std::string();
 }
 
 std::optional<kernel::Vec3> ModelScene::OnAnnotationPlane(int id, double x, double y) const {
@@ -1219,7 +1354,7 @@ void ModelScene::SetBodyShifts(const std::vector<BodyShift>& wanted) {
     std::vector<std::vector<kernel::Vec3>> trails;
     for (const auto& shift : impl_->exploded) {
         const auto body = impl_->bodies.find(shift.bodyId);
-        if (!impl_->showsTrails || body == impl_->bodies.end() || impl_->hidden.contains(shift.bodyId)) {
+        if (!impl_->showsTrails || body == impl_->bodies.end() || impl_->IsHidden(shift.bodyId)) {
             continue;
         }
         const auto* box = body->second.shadedActor->GetMapper()->GetBounds(); // Not moved
@@ -1273,6 +1408,7 @@ void ModelScene::SetStyle(SceneStyle style) {
         renderer->SetBackground2(impl_->backdrop[1]);
         renderer->SetGradientBackground(impl_->backdropGradient);
     }
+    impl_->ShowDatumLayer();
     impl_->gridLines.actor->SetVisibility(isPaper ? 1 : 0);
     impl_->gridAxes.actor->SetVisibility(isPaper ? 1 : 0);
     for (auto& [id, entry] : impl_->bodies) {
@@ -1624,6 +1760,88 @@ void ModelScene::SetPainting(const std::optional<Painting>& painting) {
     impl_->renderer->AddActor(impl_->painting);
 }
 
+void ModelScene::SetStandIn(const std::optional<StandIn>& standIn) {
+    Impl& own = *impl_;
+    if (own.standInFaces) {
+        own.renderer->RemoveActor(own.standInFaces);
+        own.standInFaces = nullptr;
+    }
+    const bool shown = standIn && !standIn->triangles.empty() && standIn->normals.size() == standIn->points.size();
+    own.standIn = shown ? standIn : std::nullopt;
+    if (shown) {
+        const auto count = static_cast<vtkIdType>(standIn->points.size());
+        own.standInPoints = vtkSmartPointer<vtkPoints>::New();
+        own.standInPoints->SetNumberOfPoints(count);
+        own.standInNormals = vtkSmartPointer<vtkFloatArray>::New();
+        own.standInNormals->SetNumberOfComponents(3);
+        own.standInNormals->SetNumberOfTuples(count);
+        own.PlaceStandIn();
+        vtkNew<vtkCellArray> cells;
+        for (const auto& triangle : standIn->triangles) {
+            cells->InsertNextCell(3);
+            for (const auto corner : triangle) {
+                cells->InsertCellPoint(static_cast<vtkIdType>(corner));
+            }
+        }
+        vtkNew<vtkPolyData> data;
+        data->SetPoints(own.standInPoints);
+        data->SetPolys(cells);
+        data->GetPointData()->SetNormals(own.standInNormals);
+        vtkNew<vtkPolyDataMapper> mapper;
+        mapper->SetInputData(data);
+        mapper->ScalarVisibilityOff();
+        mapper->SetResolveCoincidentTopologyToPolygonOffset();
+        own.standInFaces = vtkSmartPointer<vtkActor>::New();
+        own.standInFaces->SetMapper(mapper);
+        own.standInFaces->PickableOff();
+        if (const auto body = own.bodies.find(standIn->bodyId); body != own.bodies.end()) {
+            own.standInFaces->GetProperty()->DeepCopy(body->second.shadedActor->GetProperty());
+            own.standInLines[0].actor->GetProperty()->DeepCopy(body->second.edgeActor->GetProperty());
+            own.standInLines[0].actor->GetProperty()->SetLighting(false);
+        }
+        own.renderer->AddActor(own.standInFaces);
+
+        own.SetStandInLines(own.standInLines[0], standIn->edges, {});
+        for (const bool strong : {false, true}) {
+            std::vector<std::vector<std::uint32_t>> paths;
+            std::vector<std::array<std::uint8_t, 3>> colors;
+            for (const auto& mark : standIn->marks) {
+                if (mark.strong == strong) {
+                    paths.push_back({mark.from, mark.to});
+                    colors.push_back(mark.color);
+                }
+            }
+            own.SetStandInLines(own.standInLines[strong ? 2 : 1], paths, colors);
+        }
+    } else {
+        for (auto& line : own.standInLines) {
+            line.actor->VisibilityOff();
+        }
+    }
+    own.DrawSketches();
+    SetAnnotations(std::vector<drawing::ModelAnnotation>(own.annotated));
+    SetHover({});
+    for (auto& [id, entry] : own.bodies) {
+        own.ApplyDisplayMode(id, entry);
+    }
+    own.UpdateHighlightForSelection();
+}
+
+void ModelScene::MoveStandIn(
+    const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals) {
+    auto& standIn = impl_->standIn;
+    if (!standIn || points.size() != standIn->points.size() || normals.size() != points.size()) {
+        return;
+    }
+    standIn->points = points;
+    standIn->normals = normals;
+    impl_->PlaceStandIn();
+}
+
+bool ModelScene::HasStandIn() const noexcept {
+    return impl_->standIn.has_value();
+}
+
 bool ModelScene::HasPainting() const noexcept {
     return impl_->painting != nullptr;
 }
@@ -1689,13 +1907,24 @@ void ModelScene::SetStandardView(StandardView view) {
     cam->SetFocalPoint(0.0, 0.0, 0.0);
     cam->SetPosition(pos);
     cam->SetViewUp(up);
-    impl_->renderer->ResetCamera();
+    impl_->FitCamera();
     impl_->hasCamera = true;
 }
 
 void ModelScene::FitAll() {
-    impl_->renderer->ResetCamera();
+    impl_->FitCamera();
     impl_->hasCamera = true;
+}
+
+std::optional<kernel::BoundingBox> ModelScene::VisibleBox() const {
+    std::array<double, 6> box{};
+    impl_->datums->SetCounted(false); // The planes and axes of the origin are not part of the model.
+    impl_->renderer->ComputeVisiblePropBounds(box.data());
+    impl_->datums->SetCounted(true);
+    if (box[0] > box[1]) {
+        return std::nullopt;
+    }
+    return kernel::BoundingBox{{box[0], box[2], box[4]}, {box[1], box[3], box[5]}};
 }
 
 void ModelScene::OrbitBy(double azimuthDegrees, double elevationDegrees) {
@@ -1773,7 +2002,7 @@ CameraState ModelScene::FittedCamera(const CameraState& state) const {
     }
     const CameraState before = Camera();
     ApplyCamera(*own, state);
-    impl_->renderer->ResetCamera();
+    impl_->FitCamera();
     const CameraState fitted = Camera();
     ApplyCamera(*own, before);
     impl_->renderer->ResetCameraClippingRange();

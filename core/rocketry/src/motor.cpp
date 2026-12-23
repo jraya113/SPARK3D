@@ -23,7 +23,8 @@ std::vector<std::string> Words(std::string_view line) {
     return words;
 }
 
-/// "3-5-7" or "3,5,7". Letters such as "P" (plugged, no charge) give no delay.
+} // namespace
+
 std::vector<double> ReadDelays(std::string_view text) {
     std::vector<double> delays;
     std::string part;
@@ -44,8 +45,7 @@ std::vector<double> ReadDelays(std::string_view text) {
     return delays;
 }
 
-/// Puts the thrust in order and checks the numbers. Returns what is wrong, or nothing.
-std::string Finish(Motor& motor) {
+std::string CompleteMotor(Motor& motor) {
     if (!(motor.diameter > 0.0) || !(motor.length > 0.0)) {
         return "its size is missing";
     }
@@ -75,8 +75,6 @@ std::string Finish(Motor& motor) {
     }
     return motor.TotalImpulse() > 0.0 ? std::string{} : "it has no thrust";
 }
-
-} // namespace
 
 double Motor::BurnTime() const { return curve.empty() ? 0.0 : curve.back().time; }
 
@@ -151,7 +149,7 @@ MotorFile ReadRaspMotors(std::string_view text) {
         if (!current) {
             return;
         }
-        if (const std::string wrong = Finish(*current); wrong.empty()) {
+        if (const std::string wrong = CompleteMotor(*current); wrong.empty()) {
             file.motors.push_back(std::move(*current));
         } else {
             file.problems.push_back("Line " + std::to_string(start) + ": the motor \"" + current->name
@@ -225,7 +223,7 @@ MotorFile ReadRockSimMotors(std::string_view text) {
         if (!current) {
             return;
         }
-        if (const std::string wrong = Finish(*current); wrong.empty()) {
+        if (const std::string wrong = CompleteMotor(*current); wrong.empty()) {
             file.motors.push_back(std::move(*current));
         } else {
             file.problems.push_back("The motor \"" + current->name + "\" was left out, because " + wrong + ".");

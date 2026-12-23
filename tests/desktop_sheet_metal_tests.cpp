@@ -2,6 +2,10 @@
 #include "desktop_test_fixture.hpp"
 #include "sketch_model_fixture.hpp"
 
+#include "spark3d/viewport/camera_math.hpp"
+#include "spark3d/viewport/viewport_widget.hpp"
+
+#include <QSlider>
 #include <QTableWidget>
 
 namespace {
@@ -97,6 +101,50 @@ TEST_F(DesktopSheetMetalTest, ConvertAndCornerWorkOnTheSelection) {
     Select(FaceNear(sheet, {x + 100, y - 3, z + 14}, {1, 0, 0}), true);
     ClickAndAccept(QStringLiteral("sheetCornerButton"), {{"kind", 1}});
     ExpectAdded(FeatureType::SheetMetalCorner, 6);
+}
+
+TEST_F(DesktopSheetMetalTest, FlatPatternUnfoldsTheModelInTheView) {
+    ClickAndAccept(QStringLiteral("sheetFaceButton"), {{"width", 50}, {"length", 100}});
+    const auto sheet = LastBody();
+    Select(EdgeAt(sheet, {100, 25, 2}));
+    ClickAndAccept(QStringLiteral("sheetFlangeButton"), {{"length", 30}});
+    auto* view = new spark3d::viewport::ViewportWidget;
+    workspace.AttachViewport(view);
+    workspace.resize(1200, 800);
+    workspace.show();
+    view->SyncDocument(session);
+    const auto before = view->CaptureCameraState();
+    const auto content = session.ContentId();
+    const auto until = [](const std::function<bool()>& reached) { return QTest::qWaitFor(reached, 10000); };
+
+    Select(sheet);
+    ClickAndUse(QStringLiteral("flatPatternButton"), [&](QDialog& panel) {
+        auto* slider = panel.findChild<QSlider*>(QStringLiteral("unfolded"));
+        ASSERT_NE(slider, nullptr);
+        EXPECT_TRUE(view->HasStandIn());
+        EXPECT_EQ(slider->value(), 0);
+        // It lies there flat until the user goes back, seen from above.
+        EXPECT_TRUE(until([&]() {
+            const auto seen = spark3d::viewport::DirectionToCamera(view->CaptureCameraState());
+            return slider->value() == slider->maximum() && !view->IsTurning() && std::abs(seen.z) > 1.0 - 1.0e-6;
+        }));
+        auto* table = panel.findChild<QTableWidget*>(QStringLiteral("bendTable"));
+        table->setCurrentCell(0, 0);
+        EXPECT_TRUE(panel.findChild<QLabel*>(QStringLiteral("bendDetails"))->text().contains(QStringLiteral("4.524")));
+        slider->setValue(300);
+        EXPECT_TRUE(view->HasStandIn());
+        panel.findChild<QPushButton*>(QStringLiteral("okButton"))->click();
+        EXPECT_TRUE(until([&]() { return !panel.isVisible(); }));
+        EXPECT_EQ(slider->value(), 0);
+    });
+    EXPECT_FALSE(view->HasStandIn());
+    EXPECT_TRUE(until([&]() { return !view->IsTurning(); }));
+    EXPECT_EQ(view->CaptureCameraState(), before);
+    EXPECT_EQ(session.ContentId(), content);
+
+    // Esc and other commands go back at once, also in the middle of the movement.
+    ClickAndUse(QStringLiteral("flatPatternButton"), [](QDialog& panel) { panel.reject(); });
+    EXPECT_FALSE(view->HasStandIn());
 }
 
 TEST_F(DesktopSheetMetalTest, PunchUnfoldAndRefoldTakeTheirInputs) {
