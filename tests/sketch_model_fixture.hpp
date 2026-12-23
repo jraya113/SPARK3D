@@ -12,6 +12,7 @@
 #include <memory>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace spark3d::tests {
@@ -66,7 +67,7 @@ private:
         c.kind = kind;
         c.points = std::move(points);
         c.radius = radius;
-        data_.curves.push_back(c);
+        data_.curves.push_back(std::move(c));
     }
     SketchData data_;
 };
