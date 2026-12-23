@@ -1024,6 +1024,25 @@ TEST_F(ModelSceneTest, APreviewShowsWhatIsAddedAndTakenAway) {
     EXPECT_EQ(renderer_->GetViewProps()->GetNumberOfItems(), before);
 }
 
+TEST_F(ModelSceneTest, PointCloudsCountButCannotBePicked) {
+    scene_.Sync(CaptureBodies(session_)); // From 0 to 100, 60 and 40
+    viewport::PointCloudGeometry cloud;
+    cloud.points = std::make_shared<const std::vector<std::array<float, 3>>>(std::vector<std::array<float, 3>>{{0, 0, 0}, {1, 0, 0}, {1, 0, 0.5F}});
+    cloud.scale = 1000.0;
+    cloud.place = {{0.0, -5.0, 0.0}, {0.0, 0.0, 1.0}, {0.0, 1.0, 0.0}}; // X of the cloud runs along Y
+    scene_.SetPointClouds({cloud});
+    auto box = scene_.VisibleBox();
+    ASSERT_TRUE(box);
+    EXPECT_NEAR(box->max.y, 995.0, 1.0e-3);
+    EXPECT_NEAR(box->max.z, 500.0, 1.0e-3);
+    scene_.SetSection(kernel::Plane3{{50, 0, 0}, {1, 0, 0}, {0, 1, 0}});
+    scene_.SetSection(std::nullopt);
+    scene_.SetPointClouds({});
+    box = scene_.VisibleBox();
+    ASSERT_TRUE(box);
+    EXPECT_NEAR(box->max.y, 60.0, 1.0e-3);
+}
+
 } // namespace
 
 TEST_F(ModelSceneTest, TheLinesOfAnExplodedViewCanBeLeftOut) {

@@ -83,6 +83,8 @@ if(OpenCASCADE_FOUND AND _spark3d_has_tkivtk)
         src/exploded_view.cpp
         src/face_actor.cpp
         src/face_actor.hpp
+        src/cloud_layer.cpp
+        src/cloud_layer.hpp
         src/ground_layer.cpp
         src/ground_layer.hpp
         src/line_layer.cpp

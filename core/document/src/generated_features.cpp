@@ -706,16 +706,52 @@ generators::SplineSpec SplineOf(const FeatureNode& f) {
     return s;
 }
 
+kernel::Result<double> SpringGap(const Plane3& stand, const Plane3& end) {
+    using Out = kernel::Result<double>;
+    if (std::abs(Dot(stand.normal, end.normal)) < std::cos(0.1 / kDegrees)) {
+        return Out::Failure("The face that presses the spring must be parallel to the one it stands on");
+    }
+    return Out::Success(Dot(end.origin - stand.origin, stand.normal));
+}
+
+namespace {
+
+/// Between two faces, a spring gets as long as the gap. It follows when one of the parts moves.
+Outcome Spring(const FeatureNode& f, const FeatureContext& context) {
+    const auto kind = GetInt(f, param::kKind, 0);
+    if (kind < 0 || kind > static_cast<int>(generators::SpringKind::Disc)) {
+        return Fail("Unknown kind of spring");
+    }
+    const auto frame = FrameOf(f, context);
+    auto spec = SpringOf(f);
+    if (!f.toolFaceId.empty()) {
+        if (!frame) {
+            return Fail(frame.error);
+        }
+        const auto end = FindTargetFace(context, f.toolBodyId, f.toolFaceId, true);
+        if (!end.face) {
+            return Fail(end.error);
+        }
+        const auto gap = SpringGap(frame.value, PlaneOfFace(end.face->info));
+        if (!gap) {
+            return Fail(gap.error);
+        }
+        const auto pressed = generators::PressInto(spec, gap.value);
+        if (!pressed) {
+            return Fail(pressed.error);
+        }
+        spec = pressed.value.spec;
+    }
+    return Done(Stand(generators::MakeSpring(spec), frame));
+}
+
+} // namespace
+
 Outcome EvaluateGenerated(const FeatureNode& f, const FeatureContext& context) {
     switch (f.type) {
     case FeatureType::GearPair: return GearPair(f, context);
     case FeatureType::Shaft: return Shaft(f, context);
-    case FeatureType::Spring: {
-        const auto kind = GetInt(f, param::kKind, 0);
-        const bool known = kind >= 0 && kind <= static_cast<int>(generators::SpringKind::Disc);
-        return known ? Done(Stand(generators::MakeSpring(SpringOf(f)), FrameOf(f, context)))
-                     : Fail("Unknown kind of spring");
-    }
+    case FeatureType::Spring: return Spring(f, context);
     case FeatureType::Bearing: {
         const auto kind = GetInt(f, param::kKind, 0);
         if (kind < 0 || kind > static_cast<int>(generators::BearingSeries::Thrust511)) {

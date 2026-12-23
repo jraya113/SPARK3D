@@ -16,6 +16,10 @@ add_library(spark3d_ui_desktop STATIC
     src/circuit_screen.cpp
     src/circuit_screen.hpp
     src/component_commands.cpp
+    src/partial_loading.cpp
+    src/point_cloud_commands.cpp
+    src/part_from_drawing.cpp
+    src/composite_commands.cpp
     src/server_question.cpp
     src/derive_commands.cpp
     src/edit_in_place.cpp
@@ -176,6 +180,7 @@ add_library(spark3d_ui_desktop STATIC
     src/relation_commands.cpp
     src/representation_commands.cpp
     src/simplify_command.cpp
+    src/clearance_commands.cpp
     src/drive_command.cpp
     src/move_tool.hpp
     src/numbered_name.hpp

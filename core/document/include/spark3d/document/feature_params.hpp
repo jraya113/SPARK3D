@@ -349,6 +349,10 @@ inline constexpr char kEntryDeg[] = "entryDeg";
 inline constexpr char kHoldDeg[] = "holdDeg"; // 90 never opens by itself
 inline constexpr char kOutside[] = "outside"; // 1 puts a Lip without edges along the outside of its rim
 inline constexpr char kHollow[] = "hollow";
+// A GlueJoint. `kThickness` is the thickness of the layer.
+inline constexpr char kShearStrength[] = "shearStrength"; // In MPa. 0 is not known
+inline constexpr char kSurplus[] = "surplus";             // Of glue, in %
+
 inline constexpr char kClearAbove[] = "clearAbove"; // 1 takes away what the body has over a Rest
 
 // Curves in space.

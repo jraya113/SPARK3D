@@ -69,6 +69,9 @@ public:
     /// Reads the files of the components again and takes over the parts that changed. Does nothing, and
     /// is no undo step, when there are none. A feature that fails after it stays, with its error.
     virtual CommandResult ReloadComponents(ComponentLibrary& library) = 0;
+    /// Takes these components out of a large assembly with everything that needs them, or brings them back. The
+    /// bill of materials still counts them. Components that are suppressed for another reason stay as they are.
+    virtual CommandResult SetPartsLoaded(const std::vector<std::string>& featureIds, bool loaded, ComponentLibrary& library) = 0;
     /// Uses another part in these components, which stay where they are. A constraint on a face that the
     /// new part does not have stays, with its error.
     virtual CommandResult ReplaceComponents(const std::vector<std::string>& featureIds,

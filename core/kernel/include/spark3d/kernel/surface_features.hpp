@@ -66,6 +66,13 @@ struct UntrimSpec {
 /// The same surface with its front at the back.
 [[nodiscard]] Result<Shape> TurnOver(const Shape& surface);
 
+/// The parts of a surface inside and outside of a solid. A side without anything has no shape.
+struct Divided {
+    Shape inside;
+    Shape outside;
+};
+[[nodiscard]] Result<Divided> DivideSurface(const Shape& surface, const Shape& solid);
+
 /// Moves a flat face of a solid until it meets `surface`, and gives it that shape.
 [[nodiscard]] Result<Shape> ReplaceFaceWith(const Shape& solid, int face, const Shape& surface);
 

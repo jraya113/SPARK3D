@@ -1,9 +1,11 @@
 #pragma once
 
 #include "spark3d/document/document_state.hpp"
+#include "spark3d/document/layup.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
 #include <filesystem>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +39,10 @@ inline constexpr std::string_view kDocumentFileExtension = ".spark3d";
 [[nodiscard]] std::string SerializeCage(const freeform::Cage& cage);
 [[nodiscard]] kernel::Result<freeform::Cage> ParseCage(std::string_view text);
 
+/// The layers of a composite part, as a list of {material, thickness, angle, boundary}.
+[[nodiscard]] std::string SerializeLayup(const Layup& layup);
+[[nodiscard]] kernel::Result<Layup> ParseLayup(std::string_view text);
+
 /// The connectors and wires of a cable harness. Reading fills in what is left out: connectors sit at the ends of
 /// the route in their order, and those without a list of pins get the ones that wires go to.
 [[nodiscard]] std::string SerializeHarness(const generators::HarnessPlan& plan);
@@ -52,8 +58,15 @@ inline constexpr std::string_view kDocumentFileExtension = ".spark3d";
     const DocumentState& state, const std::filesystem::path& path);
 
 /// Also reads the files of the components, from `library` when they are there already. A component
-/// whose file cannot be read does not make this fail.
+/// whose file cannot be read does not make this fail. Components that were not loaded when the document
+/// was saved are loaded now.
 [[nodiscard]] kernel::Result<DocumentState> LoadDocument(
     const std::filesystem::path& path, ComponentLibrary* library = nullptr);
+
+/// The same, but without reading the files of the components. LeaveOutParts has to follow.
+[[nodiscard]] kernel::Result<DocumentState> LoadDocumentWithoutParts(const std::filesystem::path& path, ComponentLibrary& library);
+/// Opens only a part of an assembly: these components are not loaded, and all others are. One that is
+/// suppressed for another reason stays as it is.
+void LeaveOutParts(DocumentState& state, const std::set<std::string>& featureIds, ComponentLibrary& library);
 
 } // namespace spark3d::document

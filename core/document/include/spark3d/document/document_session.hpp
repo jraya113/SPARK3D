@@ -33,6 +33,7 @@ public:
         const FeatureNode& feature,
         LaterFailures later = LaterFailures::Refuse) override;
     CommandResult ReloadComponents(ComponentLibrary& library) override;
+    CommandResult SetPartsLoaded(const std::vector<std::string>& featureIds, bool loaded, ComponentLibrary& library) override;
     CommandResult ReplaceComponents(const std::vector<std::string>& featureIds,
                                     const std::shared_ptr<const ComponentPart>& part) override;
     CommandResult PutComponentForBody(std::string_view bodyId, const std::vector<std::string>& movedFeatureIds,

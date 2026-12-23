@@ -126,6 +126,8 @@ public:
     void SetAreas(const std::vector<AreaGeometry>& areas);
     /// Empty takes them away.
     void SetGuides(const Guides& guides);
+    /// Draws these in place of the earlier ones. A section cuts them too.
+    void SetPointClouds(const std::vector<PointCloudGeometry>& clouds);
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
     void SetOpenSketch(const std::string& id);
 

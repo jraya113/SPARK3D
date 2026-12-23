@@ -26,4 +26,7 @@ namespace spark3d::document {
 /// What a BeltDrive makes, in kMake.
 enum class DriveParts { Everything, WithoutBelt, OnlyBelt };
 
+/// From where a spring stands to the face that presses on its other end. Fails unless both are parallel.
+[[nodiscard]] kernel::Result<double> SpringGap(const kernel::Plane3& stand, const kernel::Plane3& end);
+
 } // namespace spark3d::document

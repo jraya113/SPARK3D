@@ -1611,4 +1611,113 @@ TEST_F(ComponentTest, CopiesFollowAPatternInsideAPart) {
     EXPECT_EQ(session.ListBodies().size(), 7U);
 }
 
+TEST_F(ComponentTest, SomePartsCanBeLeftOut) {
+    const auto plate = SavePlate();
+    const auto bolt = folder / "parts" / "bolt.spark3d";
+    {
+        DocumentSession part;
+        AddBox(part, 5, 5, 20);
+        Save(part, bolt);
+    }
+    const auto path = folder / "whole.spark3d";
+    std::string plateId;
+    std::string boltId;
+    std::string patternId;
+    const auto count = [](const auto& session, const std::string& name) {
+        int all = 0;
+        for (const auto& line : spark3d::document::BillOfMaterials(session, "Steel", "Steel", [](auto, auto) { return 1000.0; })) {
+            all += line.name == name ? line.count : 0;
+        }
+        return all;
+    };
+    {
+        DocumentSession session;
+        const auto a = session.AddFeature(Component(plate));
+        const auto b = session.AddFeature(Component(bolt, {0, 0, 10}));
+        plateId = a.affectedFeatureIds.at(0);
+        boltId = b.affectedFeatureIds.at(0);
+        FeatureNode row;
+        row.type = FeatureType::PatternRectangular;
+        row.targetBodyId = b.affectedBodyIds.at(0);
+        row.parameters = {{param::kCountX, 4}, {param::kCountY, 1}, {param::kSpacingX, 6}};
+        const auto pattern = session.AddFeature(row);
+        ASSERT_TRUE(pattern.ok) << pattern.error;
+        patternId = pattern.affectedFeatureIds.at(0);
+        ASSERT_EQ(session.ListBodies().size(), 5U);
+
+        // Taking a part out takes along what needs it, and one undo brings all back.
+        const auto out = session.SetPartsLoaded({boltId}, false, library);
+        ASSERT_TRUE(out.ok) << out.error;
+        EXPECT_TRUE(out.failedFeatureIds.empty());
+        EXPECT_EQ(session.ListBodies().size(), 1U);
+        EXPECT_EQ(session.GetFeature(patternId)->suppressedWith, boltId);
+        EXPECT_EQ(count(session, "bolt"), 4);
+        EXPECT_FALSE(session.SetPartsLoaded({boltId}, false, library).ok);
+        ASSERT_TRUE(session.Undo().ok);
+        EXPECT_EQ(session.ListBodies().size(), 5U);
+        ASSERT_TRUE(session.Redo().ok);
+        Save(session, path);
+
+        // Bringing it back in the usual way works too.
+        ASSERT_TRUE(session.SetSuppressed(boltId, false).ok);
+        EXPECT_FALSE(session.GetFeature(boltId)->notLoaded);
+        EXPECT_EQ(session.ListBodies().size(), 5U);
+    }
+
+    // The file opens whole, whatever was loaded when it was saved.
+    DocumentSession whole;
+    Open(whole, path);
+    EXPECT_EQ(whole.ListBodies().size(), 5U);
+
+    // Without the bolts, their file is not read. It may even be missing.
+    fs::rename(bolt, folder / "away.spark3d");
+    ComponentLibrary fresh;
+    auto state = spark3d::document::LoadDocumentWithoutParts(path, fresh);
+    ASSERT_TRUE(state.ok) << state.error;
+    spark3d::document::LeaveOutParts(state.value, {boltId}, fresh);
+    DocumentSession part;
+    const auto loaded = part.LoadState(state.value);
+    ASSERT_TRUE(loaded.ok) << loaded.error;
+    EXPECT_EQ(part.ListBodies().size(), 1U);
+    EXPECT_EQ(part.GetFeature(boltId)->component->name, "bolt");
+    fs::rename(folder / "away.spark3d", bolt);
+    const auto back = part.SetPartsLoaded({boltId}, true, fresh);
+    ASSERT_TRUE(back.ok) << back.error;
+    EXPECT_EQ(part.ListBodies().size(), 5U);
+    EXPECT_FALSE(part.GetFeature(patternId)->suppressed);
+
+    // The other way around: the plate stays out, and nothing depends on it.
+    state = spark3d::document::LoadDocumentWithoutParts(path, fresh);
+    spark3d::document::LeaveOutParts(state.value, {plateId}, fresh);
+    ASSERT_TRUE(part.LoadState(state.value).ok);
+    EXPECT_EQ(part.ListBodies().size(), 4U);
+    EXPECT_EQ(count(part, "plate"), 1);
+    EXPECT_TRUE(part.ReloadComponents(fresh).ok);
+    EXPECT_TRUE(part.GetFeature(plateId)->notLoaded);
+}
+
+TEST_F(ComponentTest, VersionsForgetThatAPartIsNotLoaded) {
+    DocumentSession session;
+    const auto added = session.AddFeature(Component(SavePlate()));
+    AddBox(session, 1, 1, 1);
+    const std::string id = added.affectedFeatureIds.at(0);
+    spark3d::document::ConfigurationTable table;
+    table.features = {id};
+    table.rows.resize(2);
+    table.rows[0].name = "Full";
+    table.rows[1].name = "Bare";
+    table.rows[0].suppressed[id] = false;
+    table.rows[1].suppressed[id] = true;
+    table.active = "Full";
+    const auto set = session.SetConfigurations(table);
+    ASSERT_TRUE(set.ok) << set.error;
+    ASSERT_TRUE(session.SetPartsLoaded({id}, false, library).ok);
+    EXPECT_FALSE(session.Configurations().rows[0].suppressed.at(id));
+    ASSERT_TRUE(session.ActivateConfiguration("Bare").ok);
+    ASSERT_TRUE(session.SetPartsLoaded({id}, true, library).ok);
+    EXPECT_TRUE(session.GetFeature(id)->suppressed); // This version does not have it.
+    ASSERT_TRUE(session.ActivateConfiguration("Full").ok);
+    EXPECT_FALSE(session.GetFeature(id)->suppressed);
+}
+
 } // namespace

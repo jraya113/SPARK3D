@@ -1,10 +1,13 @@
 // The inputs of the part commands Slot, Grill, Rule Fillet, Sculpt, Copy Object, Bend Part, Unwrap, Mark
 // and Finish. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "spark3d/viewport/measurement.hpp"
+#include "spark3d/document/glue_joints.hpp"
 #include "spark3d/document/finishes.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QLabel>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -413,6 +416,52 @@ void FeatureForm::Finish() {
     OnRead([=](FeatureNode& f) {
         f.text = text->text().trimmed().toStdString();
         f.parameters[param::kColor] = now();
+    });
+}
+
+void FeatureForm::GlueJoint() {
+    TargetFaces(Tr("Faces with glue:"), Tr("Select the faces of one part that get glue"));
+    auto* other = Pick("otherBody", Tr("Other part:"), Tr("Select the part that is glued to them"), {Kind::Body});
+    if (!start_.toolBodyId.empty()) {
+        Fill(other, Kind::Body, {}, {start_.toolBodyId});
+    }
+    auto* text = panel_.AddText(QStringLiteral("text"), Tr("Glue:"), QString::fromStdString(start_.text));
+    text->setPlaceholderText(Tr("Such as two-part epoxy"));
+    Length(param::kThickness, "thickness", Tr("Thickness of the layer:"), 0.1, 0.0);
+    Number(param::kShearStrength, "shearStrength", Tr("Shear strength, MPa:"), Unit::Ratio, 0.0, 0.0, 1000.0)
+        ->setToolTip(Tr("From the data sheet of the glue. 0 is not known"));
+    Number(param::kSurplus, "surplus", Tr("Surplus of glue, %:"), Unit::Ratio, 20.0, 0.0, 1000.0);
+    auto* note = panel_.AddNote(QStringLiteral("facts"));
+    OnRead([=](FeatureNode& f) {
+        f.toolBodyId = other->items.empty() ? std::string() : other->BodyId();
+        f.text = text->text().trimmed().toStdString();
+    });
+    OnChange([=, this]() {
+        FeatureNode f = start_;
+        for (const auto& write : writers_) {
+            write(f);
+        }
+        note->clear();
+        if (f.targetFaceIds.empty() || f.toolBodyId.empty()) {
+            return;
+        }
+        const auto facts = document::DescribeGlueJoint(workspace_.session_, f);
+        if (!facts) {
+            note->setText(QString::fromStdString(facts.error));
+            return;
+        }
+        const auto& s = facts.value;
+        if (s.area <= 0.0) {
+            note->setText(Tr("These faces are further from the other part than %1. Move the parts together, or make the layer thicker.")
+                              .arg(viewport::LengthText(document::WidestGlueGap(s.layer), panel_.Unit())));
+            return;
+        }
+        QStringList lines{Tr("Glued area %1 mm\u00b2, %2 mm\u00b3 of glue").arg(s.area, 0, 'f', 1).arg(s.volume, 0, 'f', 1)};
+        if (s.shearLoad > 0.0) {
+            lines << Tr("Breaks at about %1 N in shear, if the load is even. Real joints carry less, because their ends are loaded most")
+                         .arg(s.shearLoad, 0, 'f', 0);
+        }
+        note->setText(lines.join(QLatin1Char('\n')));
     });
 }
 

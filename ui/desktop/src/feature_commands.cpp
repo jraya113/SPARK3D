@@ -45,6 +45,10 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.snap_fit", {FeatureType::SnapFit, "Snap Fit"}},
         {"model.lip", {FeatureType::Lip, "Lip"}},
         {"model.rest", {FeatureType::Rest, "Rest"}},
+        {"asm.glue_joint", {FeatureType::GlueJoint, "Glue Joint"}},
+        {"model.composite", {FeatureType::CompositeLayup, "Layup"}},
+        {"model.molded_part", {FeatureType::MoldedPart, "Molded Part"}},
+        {"model.molded_element", {FeatureType::MoldedElement, "Molded Element"}},
         {"model.slot", {FeatureType::Slot, "Slot"}},
         {"model.grill", {FeatureType::Grill, "Grill"}},
         {"model.rule_fillet", {FeatureType::RuleFillet, "Rule Fillet"}},
@@ -168,6 +172,8 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::RuledSurface:
     case FeatureType::CopyObject:
     case FeatureType::Unwrap:
+    case FeatureType::GlueJoint:
+    case FeatureType::CompositeLayup:
     case FeatureType::Finish: return true;
     default: return document::BodyEffectOf(type) == document::BodyEffect::Changes;
     }
