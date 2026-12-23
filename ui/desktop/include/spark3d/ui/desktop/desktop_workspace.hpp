@@ -181,6 +181,8 @@ public:
     /// Of the shown document. They are only left out of the 3D view.
     /// What a body or a part is called in the browser.
     [[nodiscard]] QString NameOfPart(const std::string& bodyId) const;
+    /// The same without the name that the user gave it in the browser.
+    [[nodiscard]] QString UsualNameOf(const std::string& bodyId) const;
     [[nodiscard]] const std::set<std::string>& HiddenBodies() const noexcept { return hiddenBodies_; }
     /// The bodies that do not look like the rest of the document.
     [[nodiscard]] const std::vector<viewport::BodyLook>& BodyLooks() const noexcept { return bodyLooks_; }

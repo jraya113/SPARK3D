@@ -52,7 +52,23 @@ QString DesktopWorkspace::NameOfPart(const std::string& bodyId) const {
                                          QString::fromStdString(placed.pattern->name))
                               : name;
     }
-    return QString::fromStdString(document::BodyName(document::ReadBrowserNotes(session_), bodyId));
+    const auto notes = document::ReadBrowserNotes(session_);
+    const auto own = notes.bodyNames.find(bodyId);
+    return own != notes.bodyNames.end() ? QString::fromStdString(own->second) : UsualNameOf(bodyId);
+}
+
+QString DesktopWorkspace::UsualNameOf(const std::string& bodyId) const {
+    if (device_) { // The parts of a circuit board are known by what KiCad calls them, such as "R1 (10k)".
+        const auto bodies = session_.ListBodies();
+        const auto body = std::ranges::find(bodies, bodyId, &document::BodySummary::id);
+        if (body != bodies.end()) {
+            const auto reference = body->name.substr(0, body->name.find(" ("));
+            if (reference == "Board" || std::ranges::find(device_->components, reference, &electronics::Component::reference) != device_->components.end()) {
+                return QString::fromStdString(body->name);
+            }
+        }
+    }
+    return QString::fromStdString(document::BodyName({}, bodyId));
 }
 
 void DesktopWorkspace::ShowJointOrigins() {
