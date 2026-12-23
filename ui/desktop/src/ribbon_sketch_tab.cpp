@@ -120,7 +120,7 @@ void DesktopWorkspace::BuildSketchTab() {
              {tr("Constrain"),
               {list(tr("Dimension"),
                     {{"sketch.dimension", tr("Dimension"), "dimension", tr("Click what to measure, then where the size goes, and type it (D)")},
-                     {"sketch.auto_dimension", tr("Auto Dimension"), "auto-dimension", tr("Adds the constraints and sizes that are still missing")}}),
+                     {"sketch.auto_dimension", tr("Auto Dimension"), "sketch-auto-dimension", tr("Adds the constraints and sizes that are still missing")}}),
                small({{"sketch.coincident", tr("Coincident"), "coincident", tr("Click two points, or a point and a curve")},
                       {"sketch.fix", tr("Fix"), "fix-point", tr("Click what has to stay where it is")},
                       {"sketch.horiz", tr("Horizontal"), "horizontal", tr("Click a line, or two points")}}, true),

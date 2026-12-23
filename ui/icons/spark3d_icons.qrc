@@ -450,7 +450,7 @@
         <file>svg/equation-curve.svg</file>
         <file>svg/insert-drawing.svg</file>
         <file>svg/insert-points.svg</file>
-        <file>svg/auto-dimension.svg</file>
+        <file>svg/sketch-auto-dimension.svg</file>
         <file>svg/sketch-stretch.svg</file>
         <file>svg/sketch-slice.svg</file>
         <file>svg/constraints-show.svg</file>

@@ -182,7 +182,7 @@ void CommandRegistry::RegisterDefaults() {
         {"sketch.equation", "Equation Curve", "equation-curve", "", true, false, InRibbonOnly},
         {"sketch.insert_drawing", "Insert Drawing", "insert-drawing", "", true, false, InRibbonOnly},
         {"sketch.insert_points", "Insert Points", "insert-points", "", true, false, InRibbonOnly},
-        {"sketch.auto_dimension", "Auto Dimension", "auto-dimension", "", true, false, InRibbonOnly},
+        {"sketch.auto_dimension", "Auto Dimension", "sketch-auto-dimension", "", true, false, InRibbonOnly},
         {"sketch.stretch", "Stretch", "sketch-stretch", "", true, false, InRibbonOnly},
         {"sketch.insert_picture", "Insert Picture", "insert-picture", "", true, false, InRibbonOnly},
         {"sketch.slice", "Slice Graphics", "sketch-slice", "F7", true, false, InRibbonOnly},

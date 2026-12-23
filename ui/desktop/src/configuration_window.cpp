@@ -31,11 +31,9 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
-#include <array>
 #include <map>
 #include <set>
 #include <string>
-#include <tuple>
 #include <vector>
 
 namespace spark3d::ui::desktop {
@@ -308,15 +306,11 @@ void DesktopWorkspace::OnShowConfigurations() {
             addColumn(QString::fromStdString(p.name), Contains(now.parameters, p.name), &ConfigurationTable::parameters, p.name);
         }
         columnMenu->addSection(tr("Look and Weight"));
-        // As a list in the loop itself, MSVC does not compile it.
-        using Column = std::tuple<QString, const char*, std::string>;
-        const std::array<Column, 2> columns{Column{tr("Material"), document::kMaterialColumn, activeMaterial_.name},
-                                            Column{tr("Appearance"), document::kAppearanceColumn, activeAppearanceId_.toStdString()}};
-        for (const auto& [text, property, value] : columns) {
+        const auto addLook = [&](const QString& text, const std::string& property, const std::string& start) {
             auto* action = columnMenu->addAction(text);
             action->setCheckable(true);
-            action->setChecked(Contains(now.properties, std::string(property)));
-            connect(action, &QAction::triggered, &dialog, [&, name = std::string(property), start = value]() {
+            action->setChecked(Contains(now.properties, property));
+            connect(action, &QAction::triggered, &dialog, [&, name = property, start]() {
                 auto next = session_.Configurations();
                 if (next.rows.empty()) {
                     next.rows.push_back({FreeName(next), {}, {}});
@@ -331,7 +325,9 @@ void DesktopWorkspace::OnShowConfigurations() {
                 }
                 changed(session_.SetConfigurations(next));
             });
-        }
+        };
+        addLook(tr("Material"), document::kMaterialColumn, activeMaterial_.name);
+        addLook(tr("Appearance"), document::kAppearanceColumn, activeAppearanceId_.toStdString());
         columnMenu->addSection(tr("Features"));
         for (const auto& f : session_.ListFeatures()) {
             addColumn(NameOf(f), Contains(now.features, f.id), &ConfigurationTable::features, f.id);
