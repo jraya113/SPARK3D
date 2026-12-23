@@ -759,7 +759,7 @@ if(TARGET spark3d::ui_desktop)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::simulation_run)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_HAS_SIMULATION=1)
         # Lets the tests find a ccx that scripts/setup_tools.ps1 installed.
-        set(_desktop_environment PROPERTIES ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains")
+        set(_desktop_environment ENVIRONMENT "SPARK3D_TOOLCHAINS_DIR=${CMAKE_SOURCE_DIR}/toolchains")
     endif()
     if(TARGET spark3d_circuit_program)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_circuit_program)
@@ -769,7 +769,9 @@ if(TARGET spark3d::ui_desktop)
             target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE SPARK3D_ESP32_SIMULATION=1)
         endif()
     endif()
-    gtest_discover_tests(spark3d_desktop_workspace_tests DISCOVERY_TIMEOUT 60 ${_desktop_environment})
+    # ctest has no time limit of its own here, and a dialog that waits for an answer never ends.
+    gtest_discover_tests(spark3d_desktop_workspace_tests DISCOVERY_TIMEOUT 60
+        PROPERTIES TIMEOUT 900 ${_desktop_environment})
 endif()
 
 if(TARGET spark3d::ui_tablet)
