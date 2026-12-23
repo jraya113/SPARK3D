@@ -408,8 +408,10 @@ TEST_F(SketchSolidsTest, RibCrossesAPocket) {
     FeatureNode rib = From(FeatureType::RibSketch,
                            Sketch(Drawing().Chain({{10, 20}, {30, 20}}, false), StandardPlane::XY, 15), body);
     rib.parameters = {{param::kThickness, 2}, {param::kGrow, 1}, {param::kFlipped, 1}};
-    Add(rib);
+    const auto id = Add(rib);
     EXPECT_NEAR(Volume(body), before + 30 * 2 * 10, 1.0e-3);
+    ASSERT_TRUE(session.SetParameter(id, param::kTaperDeg, 5).ok); // Wider at the bottom, on both sides
+    EXPECT_NEAR(Volume(body), before + 30 * (2 * 10 + 100 * std::tan(5 * kPi / 180)), 1.0e-3);
 }
 
 TEST_F(SketchSolidsTest, RibWithABendCrossesAPocket) {

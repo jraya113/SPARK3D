@@ -11,6 +11,7 @@
 #include "sheet_metal_features.hpp"
 #include "spark3d/assembly/assembly_engine.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/hole_place.hpp"
 #include "spark3d/generators/threads.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/helical_features.hpp"
@@ -51,60 +52,17 @@ std::optional<double> ClearanceDiameter(double screwDiameter) {
     return it->second;
 }
 
-/// Where a hole on a face starts. The offsets give a point, and the edges move it: a round edge to its
-/// center, a straight one to the distance from it, on the side where the point is.
+/// Where a hole on a face starts: at the offsets, or where the edges put it.
 kernel::Result<Vec3> HolePlace(const FeatureNode& f, const BodyView& body, const Plane3& plane) {
-    using Out = kernel::Result<Vec3>;
-    const Vec3 start = PointOnFace(f, plane);
-    struct Side {
-        Vec3 normal; // Square to the edge, on the face
-        double reach = 0.0; // How far the place is to be along it, from the origin
-    };
-    std::vector<Side> sides;
-    for (std::size_t i = 0; i < f.targetEdgeIds.size(); ++i) {
-        const auto edge = std::find_if(body.edges->begin(), body.edges->end(), [&](const auto& each) { return each.id == f.targetEdgeIds[i]; });
+    std::vector<EdgeDistance> edges;
+    for (const auto& id : f.targetEdgeIds) {
+        const auto edge = std::find_if(body.edges->begin(), body.edges->end(), [&](const auto& each) { return each.id == id; });
         if (edge == body.edges->end()) {
-            return Out::Failure("Edge not found: '" + f.targetEdgeIds[i] + "'");
+            return kernel::Result<Vec3>::Failure("Edge not found: '" + id + "'");
         }
-        if (edge->info.curveType == kernel::EdgeCurveType::Circle) {
-            if (f.targetEdgeIds.size() > 1) {
-                return Out::Failure("A round edge gives the center of the hole. Leave out the other edge");
-            }
-            if (Length(Cross(UnitOr(edge->info.axis, plane.normal), plane.normal)) > 1.0e-4) {
-                return Out::Failure("The round edge must lie in the plane of the face");
-            }
-            return Out::Success(edge->info.center - plane.normal * Dot(edge->info.center - plane.origin, plane.normal));
-        }
-        const Vec3 along = edge->info.end - edge->info.start;
-        const Vec3 flat = along - plane.normal * Dot(along, plane.normal);
-        if (edge->info.curveType != kernel::EdgeCurveType::Line || Length(flat) < 1.0e-6) {
-            return Out::Failure("Select a straight edge beside the hole, or a round edge for its center");
-        }
-        Vec3 normal = Cross(plane.normal, UnitOr(flat, plane.xDir));
-        if (Dot(start - edge->info.start, normal) < 0.0) {
-            normal = normal * -1.0;
-        }
-        const double distance = Get(f, i == 0 ? param::kEdgeDistance1 : param::kEdgeDistance2, 10.0);
-        sides.push_back({normal, Dot(edge->info.start, normal) + distance});
+        edges.push_back({edge->info, Get(f, edges.empty() ? param::kEdgeDistance1 : param::kEdgeDistance2, 10.0)});
     }
-    if (sides.size() > 2) {
-        return Out::Failure("Two edges are enough to place a hole");
-    }
-    if (sides.empty()) {
-        return Out::Success(start);
-    }
-    const double first = sides[0].reach - Dot(start, sides[0].normal);
-    if (sides.size() == 1) {
-        return Out::Success(start + sides[0].normal * first);
-    }
-    const double second = sides[1].reach - Dot(start, sides[1].normal);
-    const double lean = Dot(sides[0].normal, sides[1].normal);
-    const double square = 1.0 - lean * lean;
-    if (square < 1.0e-6) {
-        return Out::Failure("The two edges run the same way, so they do not give a place. Select one that crosses");
-    }
-    return Out::Success(start + sides[0].normal * ((first - lean * second) / square) +
-                        sides[1].normal * ((second - lean * first) / square));
+    return PlaceHole(plane, PointOnFace(f, plane), edges);
 }
 
 /// Where the holes start and which way they go.
@@ -1052,6 +1010,7 @@ Outcome RibSketch(const FeatureNode& f, const FeatureContext& context) {
     rib.thickness = Get(f, param::kThickness, 3.0);
     rib.withinPlane = GetInt(f, param::kGrow, 0) == static_cast<int>(RibDirection::WithinSketch);
     rib.flipped = GetInt(f, param::kFlipped, 0) != 0;
+    rib.draftDegrees = Get(f, param::kTaperDeg, 0.0);
     FeatureNode join = f;
     join.booleanOp = kernel::BooleanOp::Fuse;
     return Combine(join, context, kernel::MakeRibFromCurves(*body.shape, rib));

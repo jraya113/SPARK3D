@@ -108,6 +108,27 @@ double ClearanceHole(double screwDiameter, HoleFit fit) {
     return row == kInchFits.end() ? 0.0 : row->holes.at(at) * kInch / 64.0;
 }
 
+const std::vector<ScrewSize>& ScrewSizes(bool inch) {
+    static const std::vector<ScrewSize> kMetric = [] {
+        std::vector<ScrewSize> out;
+        for (const auto& row : kMetricFits) {
+            const int tenths = static_cast<int>(std::lround(row.screw * 10.0));
+            out.push_back({"M" + std::to_string(tenths / 10) + (tenths % 10 ? "." + std::to_string(tenths % 10) : ""), row.screw});
+        }
+        return out;
+    }();
+    static const std::vector<ScrewSize> kInches = [] {
+        constexpr std::array kNames{"1/4", "5/16", "3/8", "7/16", "1/2", "5/8", "3/4", "7/8", "1"};
+        static_assert(kNames.size() == kInchFits.size());
+        std::vector<ScrewSize> out;
+        for (std::size_t i = 0; i < kNames.size(); ++i) {
+            out.push_back({kNames.at(i), kInchFits.at(i).screw * kInch});
+        }
+        return out;
+    }();
+    return inch ? kInches : kMetric;
+}
+
 HeadSeat SeatFor(double screwDiameter, HoleFastener fastener) {
     const BoltSize* size = FindBoltSize(screwDiameter);
     if (!size) {

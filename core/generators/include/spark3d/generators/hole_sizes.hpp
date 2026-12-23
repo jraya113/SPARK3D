@@ -14,6 +14,13 @@ enum class HoleFit { Close, Normal, Loose };
 /// The hole that lets this screw through, or 0 when the standard has none for it.
 [[nodiscard]] double ClearanceHole(double screwDiameter, HoleFit fit);
 
+struct ScrewSize {
+    std::string name; // "M8", or "1/4"
+    double diameter = 0.0;
+};
+/// The screws that have a standard hole, from the smallest to the largest.
+[[nodiscard]] const std::vector<ScrewSize>& ScrewSizes(bool inch);
+
 /// Where the head of a screw goes. The numbers are stored in saved documents.
 enum class HoleFastener { Socket, Hex, Countersunk };
 

@@ -446,6 +446,9 @@ Result<Shape> MakeRibFromCurves(const Shape& body, const SketchRib& rib) {
         if (rib.thickness <= Precision::Confusion()) {
             return Out::Failure("The rib needs a thickness");
         }
+        if (rib.draftDegrees < 0.0 || rib.draftDegrees > 45.0 || (rib.withinPlane && rib.draftDegrees > 0.0)) {
+            return Out::Failure("A draft angle works from 0 to 45 degrees, on a rib that grows out of its sketch");
+        }
         const auto longLine = Lengthen(rib.curves, rib.plane, body);
         if (!longLine) {
             return Out::Failure(longLine.error);
@@ -471,7 +474,16 @@ Result<Shape> MakeRibFromCurves(const Shape& body, const SketchRib& rib) {
             if (!band) {
                 return band;
             }
-            slab = BRepPrimAPI_MakePrism(UnwrapShape(band.value), grow * reach).Shape();
+            if (rib.draftDegrees > 0.0) {
+                const gp_Vec way = grow * reach;
+                const auto leaning = ExtrudeTapered(band.value, {way.X(), way.Y(), way.Z()}, -rib.draftDegrees);
+                if (!leaning) {
+                    return leaning;
+                }
+                slab = UnwrapShape(leaning.value);
+            } else {
+                slab = BRepPrimAPI_MakePrism(UnwrapShape(band.value), grow * reach).Shape();
+            }
         }
         const auto united = UniteSolids({WrapShape(slab)});
         const auto divided = united ? KernelAdapter::Boolean(united.value, body, BooleanOp::Cut) : united;

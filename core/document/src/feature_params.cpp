@@ -265,7 +265,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::RibSketch: {
-        static const Names kNames{param::kThickness, param::kGrow, param::kFlipped};
+        static const Names kNames{param::kThickness, param::kGrow, param::kFlipped, param::kTaperDeg};
         return kNames;
     }
     case FeatureType::CombineBodies: {

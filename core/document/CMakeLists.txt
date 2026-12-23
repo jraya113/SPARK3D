@@ -38,6 +38,7 @@ add_library(spark3d_document STATIC
     src/datums.cpp
     src/frame_features.cpp
     src/generated_features.cpp
+    src/hole_place.cpp
     src/imported_body.cpp
     src/length_unit.cpp
     src/wire_list.cpp

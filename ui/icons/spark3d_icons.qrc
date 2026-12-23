@@ -16,6 +16,19 @@
         <file>svg/keep-front.svg</file>
         <file>svg/keep-both.svg</file>
         <file>svg/keep-back.svg</file>
+        <file>svg/hole-tapped.svg</file>
+        <file>svg/hole-pipe.svg</file>
+        <file>svg/hole-spotface.svg</file>
+        <file>svg/seat-none.svg</file>
+        <file>svg/rib-within.svg</file>
+        <file>svg/rib-normal.svg</file>
+        <file>svg/coil-pitch-turns.svg</file>
+        <file>svg/coil-turns-height.svg</file>
+        <file>svg/coil-pitch-height.svg</file>
+        <file>svg/coil-spiral.svg</file>
+        <file>svg/shell-both.svg</file>
+        <file>svg/spacing-each.svg</file>
+        <file>svg/spacing-total.svg</file>
         <file>svg/hole-simple.svg</file>
         <file>svg/hole-countersink.svg</file>
         <file>svg/hole-counterbore.svg</file>

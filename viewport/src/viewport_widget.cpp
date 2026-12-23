@@ -89,6 +89,7 @@ struct ViewportWidget::Impl {
 
     MouseStyle mouseStyle = MouseStyle::Orbit;
     vtkNew<vtkInteractorStyleTrackballCamera> orbitStyle;
+    std::optional<kernel::Vec3> clicked; // Where the last click met a body
     NavigationTool tool = NavigationTool::None;
     NavigationTool dragging = NavigationTool::None;
     QPointF lastPos;
@@ -425,8 +426,19 @@ SelectionInfo ViewportWidget::PickAtPixel(int x, int y) {
             return {};
         }
     }
+    NoteClick(QPointF(x, y));
     SetSelection(result);
     return result;
+}
+
+void ViewportWidget::NoteClick(const QPointF& at) {
+    const QPointF pixel = ToFramebuffer(at);
+    const auto hit = impl_->scene->BodyPointAt(pixel.x(), pixel.y());
+    impl_->clicked = hit ? std::optional(hit->second) : std::nullopt;
+}
+
+std::optional<kernel::Vec3> ViewportWidget::ClickedPoint() const {
+    return impl_->clicked;
 }
 
 void ViewportWidget::SetPickRadius(double pixels) {
@@ -1133,7 +1145,9 @@ void ViewportWidget::PickUnderPointer(const QPointF& at, bool add) {
         PickAtPixel(static_cast<int>(at.x()), static_cast<int>(at.y()));
         return;
     }
-    ToggleSelection(ItemAt(at.x(), at.y(), impl_->scene->CurrentSelectionFilter()));
+    const SelectionInfo item = ItemAt(at.x(), at.y(), impl_->scene->CurrentSelectionFilter());
+    NoteClick(at);
+    ToggleSelection(item);
 }
 
 void ViewportWidget::mousePressEvent(QMouseEvent* event) {
