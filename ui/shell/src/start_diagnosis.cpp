@@ -194,6 +194,9 @@ void DumpView(const QJniObject& view, int depth, QJniEnvironment& env, jclass gr
         const QJniObject made = holder.callObjectMethod("getSurface", "()Landroid/view/Surface;");
         surface = made.isValid() && made.callMethod<jboolean>("isValid") ? 1 : 0;
     }
+    if (name.endsWith(QLatin1String("TextureView"))) {
+        surface = view.callMethod<jboolean>("isAvailable") ? 1 : 0;
+    }
     Log("view %*s%s visibility=%d size=%dx%d attached=%d surfaceValid=%d", depth * 2, "", name.toUtf8().constData(),
         visibility, width, height, attached ? 1 : 0, surface);
     if (env->IsInstanceOf(view.object(), groupClass)) {

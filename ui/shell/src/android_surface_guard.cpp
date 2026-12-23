@@ -20,13 +20,27 @@ constexpr auto kLook = std::chrono::milliseconds(500);
 /// for longer while it doesn't answer.
 constexpr auto kWatched = std::chrono::seconds(10);
 
-/// Takes the surface of every view that has one away and gives it back. Android then announces it
-/// once more. Runs on Android's own thread. Returns how many surfaces there were.
-int AnnounceSurfacesAgain(const QJniObject& view, QJniEnvironment& env, jclass groupClass, jclass surfaceClass) {
+/// Makes Android announce the surface of every view that has one once more. Runs on Android's own
+/// thread. Returns how many surfaces there were.
+int AnnounceSurfacesAgain(const QJniObject& view, QJniEnvironment& env, jclass groupClass, jclass textureClass,
+                          jclass surfaceClass) {
     constexpr jint kVisible = 0;   // View.VISIBLE
     constexpr jint kInvisible = 4; // View.INVISIBLE
     if (!view.isValid()) {
         return 0;
+    }
+    // Qt draws a window into a TextureView, or into a SurfaceView when it is the only window.
+    if (env->IsInstanceOf(view.object(), textureClass)) {
+        const QJniObject listener = view.callObjectMethod("getSurfaceTextureListener",
+                                                          "()Landroid/view/TextureView$SurfaceTextureListener;");
+        const QJniObject texture = view.callObjectMethod("getSurfaceTexture", "()Landroid/graphics/SurfaceTexture;");
+        if (!view.callMethod<jboolean>("isAvailable") || !listener.isValid() || !texture.isValid()) {
+            return 0;
+        }
+        // The same call that Android made when the surface was new.
+        listener.callMethod<void>("onSurfaceTextureAvailable", "(Landroid/graphics/SurfaceTexture;II)V", texture.object(),
+                                  view.callMethod<jint>("getWidth"), view.callMethod<jint>("getHeight"));
+        return 1;
     }
     if (env->IsInstanceOf(view.object(), surfaceClass)) {
         const QJniObject holder = view.callObjectMethod("getHolder", "()Landroid/view/SurfaceHolder;");
@@ -35,6 +49,7 @@ int AnnounceSurfacesAgain(const QJniObject& view, QJniEnvironment& env, jclass g
             !surface.callMethod<jboolean>("isValid")) {
             return 0;
         }
+        // Android takes the surface of a hidden view away and makes a new one when it shows again.
         view.callMethod<void>("setVisibility", "(I)V", kInvisible);
         view.callMethod<void>("setVisibility", "(I)V", kVisible);
         return 1;
@@ -44,7 +59,7 @@ int AnnounceSurfacesAgain(const QJniObject& view, QJniEnvironment& env, jclass g
         const jint children = view.callMethod<jint>("getChildCount");
         for (jint i = 0; i < children; ++i) {
             count += AnnounceSurfacesAgain(view.callObjectMethod("getChildAt", "(I)Landroid/view/View;", i), env,
-                                           groupClass, surfaceClass);
+                                           groupClass, textureClass, surfaceClass);
         }
     }
     return count;
@@ -60,6 +75,7 @@ void AnnounceSurfacesAgain() {
         const QJniObject window = activity.callObjectMethod("getWindow", "()Landroid/view/Window;");
         const QJniObject top = window.callObjectMethod("getDecorView", "()Landroid/view/View;");
         const int count = AnnounceSurfacesAgain(top, env, env.findClass("android/view/ViewGroup"),
+                                                env.findClass("android/view/TextureView"),
                                                 env.findClass("android/view/SurfaceView"));
         if (count > 0) {
             qWarning("SPARK3D waited for a drawing surface that Android had made already, and asked for it again (%d)",

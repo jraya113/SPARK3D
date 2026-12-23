@@ -24,7 +24,7 @@ namespace spark3d::ui::shell {
 ///
 /// While a window may be waiting, this object looks at Qt's main thread twice a second. When that
 /// thread has neither run its event loop nor used the processor for a second, and Android has a
-/// surface, it makes Android take the surface away and give it again. Qt listens by then.
+/// surface, it makes Android announce the surface once more. Qt listens by then.
 ///
 /// Make it on Qt's main thread once the application object exists, and keep it while the app runs.
 class AndroidSurfaceGuard : public QObject {
