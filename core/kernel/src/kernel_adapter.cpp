@@ -32,6 +32,7 @@
 #include <BRepOffsetAPI_MakeOffsetShape.hxx>
 #include <BRepOffsetAPI_MakePipe.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
+#include <BRepOffset_MakeOffset.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRep_Tool.hxx>
 #include <GeomLib.hxx>
@@ -1075,6 +1076,58 @@ Result<Shape> KernelAdapter::FilletEdges(
     }
 }
 
+namespace {
+
+double VolumeOf(const TopoDS_Shape& shape) {
+    GProp_GProps props;
+    BRepGProp::VolumeProperties(shape, props);
+    return props.Mass();
+}
+
+/// A chamfer on a piece of one straight edge. What the chamfer of the whole edge takes away is cut off
+/// square at the ends of the piece.
+Result<Shape> ChamferPart(const Shape& solid, const ChamferSpec& spec, TopologyHistory* history) {
+    using Out = Result<Shape>;
+    const auto all = KernelAdapter::EnumerateEdges(solid);
+    if (spec.edgeIndices.size() != 1 || spec.edgeIndices[0] < 0 || spec.edgeIndices[0] >= static_cast<int>(all.size()) ||
+        all[static_cast<std::size_t>(spec.edgeIndices[0])].curveType != EdgeCurveType::Line) {
+        return Out::Failure("A chamfer on a part of an edge needs one straight edge");
+    }
+    const EdgeInfo& edge = all[static_cast<std::size_t>(spec.edgeIndices[0])];
+    if (spec.partStart < 0.0 || spec.partStart + spec.partLength > edge.length + 1.0e-6) {
+        return Out::Failure("The edge is shorter than that");
+    }
+    ChamferSpec whole;
+    whole.edgeIndices.push_back(spec.edgeIndices[0]);
+    whole.distance = spec.distance;
+    whole.secondDistance = spec.secondDistance;
+    whole.angleDegrees = spec.angleDegrees;
+    whole.flipped = spec.flipped;
+    const auto full = KernelAdapter::ChamferEdges(solid, whole);
+    // In a corner that goes inwards, a chamfer adds material.
+    const bool adds = full && VolumeOf(UnwrapShape(full.value)) > VolumeOf(UnwrapShape(solid));
+    const auto taken = !full  ? full
+                       : adds ? KernelAdapter::Boolean(full.value, solid, BooleanOp::Cut)
+                              : KernelAdapter::Boolean(solid, full.value, BooleanOp::Cut);
+    if (!taken) {
+        return taken;
+    }
+    try {
+        const Vec3& from = spec.partFromEnd ? edge.end : edge.start;
+        const Vec3& to = spec.partFromEnd ? edge.start : edge.end;
+        const gp_Dir along(to.x - from.x, to.y - from.y, to.z - from.z);
+        const gp_Pnt start = gp_Pnt(from.x, from.y, from.z).Translated(gp_Vec(along) * spec.partStart);
+        const double reach = 100.0 * (spec.distance + spec.secondDistance) + edge.length;
+        const Shape piece = WrapShape(BRepPrimAPI_MakeCylinder(gp_Ax2(start, along), reach, spec.partLength).Shape());
+        const auto cutter = KernelAdapter::Boolean(taken.value, piece, BooleanOp::Common);
+        return cutter ? KernelAdapter::Boolean(solid, cutter.value, adds ? BooleanOp::Fuse : BooleanOp::Cut, history) : cutter;
+    } catch (const Standard_Failure& ex) {
+        return Out::Failure(FormatFailure("ChamferEdges", ex));
+    }
+}
+
+} // namespace
+
 Result<Shape> KernelAdapter::ChamferEdges(
     const Shape& solid,
     const ChamferSpec& spec,
@@ -1083,6 +1136,9 @@ Result<Shape> KernelAdapter::ChamferEdges(
     const double distance = spec.distance;
     if (solid.IsNull()) {
         return Result<Shape>::Failure("ChamferEdges: input solid is null");
+    }
+    if (spec.partLength > 0.0) {
+        return ChamferPart(solid, spec, history);
     }
     if (spec.secondDistance < 0.0 || spec.angleDegrees < 0.0 || spec.angleDegrees >= 90.0) {
         return Result<Shape>::Failure("The chamfer angle must be less than 90 degrees, and no size negative");
@@ -1234,12 +1290,6 @@ Result<Shape> KernelAdapter::ReplaceFace(
 
 namespace {
 
-double VolumeOf(const TopoDS_Shape& shape) {
-    GProp_GProps props;
-    BRepGProp::VolumeProperties(shape, props);
-    return props.Mass();
-}
-
 /// True when the faces run into each other smoothly at every edge that two of them share.
 bool RunsSmoothly(const TopoDS_Shape& faces) {
     constexpr double kSmooth = 0.02; // Radians, about one degree
@@ -1336,6 +1386,67 @@ Result<Shape> KernelAdapter::HollowSolid(
     }
 }
 
+Result<Shape> KernelAdapter::HollowSolid(const Shape& solid, const HollowSpec& spec, TopologyHistory* history) {
+    if (spec.inside < 0.0 || spec.outside < 0.0 || spec.inside + spec.outside <= kEps) {
+        return Result<Shape>::Failure("The walls need a thickness");
+    }
+    if (spec.inside > kEps && spec.outside > kEps) {
+        if (!spec.otherFaces.empty()) {
+            return Result<Shape>::Failure("Walls to both sides have the same thickness everywhere");
+        }
+        TopologyHistory first;
+        TopologyHistory joined;
+        const auto inner = HollowSolid(solid, spec.openFaces, -spec.inside, &first);
+        const auto outer = inner ? HollowSolid(solid, spec.openFaces, spec.outside) : inner;
+        const auto both = outer ? Boolean(inner.value, outer.value, BooleanOp::Fuse, &joined) : outer;
+        if (both && history) {
+            *history = JoinHistories(first, joined);
+        }
+        return both;
+    }
+    const double thickness = spec.inside > kEps ? -spec.inside : spec.outside;
+    if (spec.otherFaces.empty()) {
+        return HollowSolid(solid, spec.openFaces, thickness, history);
+    }
+    if (solid.IsNull() || spec.otherThickness <= kEps) {
+        return Result<Shape>::Failure("The walls need a thickness");
+    }
+    try {
+        const TopoDS_Shape& body = UnwrapShape(solid);
+        ShapeIndexedMap faces;
+        TopExp::MapShapes(body, TopAbs_FACE, faces);
+        BRepOffset_MakeOffset builder;
+        builder.Initialize(body, thickness, 1.0e-4, BRepOffset_Skin, false, false, GeomAbs_Arc, true);
+        for (const int index : spec.openFaces) {
+            if (index < 0 || index >= faces.Extent()) {
+                return Result<Shape>::Failure("HollowSolid: face index out of range");
+            }
+            builder.AddFace(TopoDS::Face(faces.FindKey(index + 1)));
+        }
+        for (const int index : spec.otherFaces) {
+            if (index < 0 || index >= faces.Extent()) {
+                return Result<Shape>::Failure("HollowSolid: face index out of range");
+            }
+            if (std::find(spec.openFaces.begin(), spec.openFaces.end(), index) != spec.openFaces.end()) {
+                return Result<Shape>::Failure("An open face has no wall. Take it out of one of the two lists");
+            }
+            builder.SetOffsetOnFace(TopoDS::Face(faces.FindKey(index + 1)), thickness < 0.0 ? -spec.otherThickness : spec.otherThickness);
+        }
+        builder.MakeThickSolid();
+        if (!builder.IsDone()) {
+            return Result<Shape>::Failure("Walls of different thickness do not work at these faces. Choose whole flat sides");
+        }
+        TopologyTracker tracker(body, history);
+        const double before = VolumeOf(body);
+        if (std::abs(VolumeOf(builder.Shape()) - before) <= 1.0e-9 * before) {
+            return Result<Shape>::Failure("Walls of different thickness do not work at these faces. Choose whole flat sides");
+        }
+        return tracker.Finish(CheckResult("HollowSolid", builder.Shape()));
+    } catch (const Standard_Failure& ex) {
+        return Result<Shape>::Failure(FormatFailure("HollowSolid", ex));
+    }
+}
+
 Result<Shape> KernelAdapter::MakeShell(
     const Shape& solid,
     const std::vector<int>& openFaceIndices,
@@ -1365,7 +1476,27 @@ Result<Shape> HoleCutter(const Shape& solid, const HoleSpec& spec) {
         }
 
         // Primary bore cylinder
-        TopoDS_Shape cutter = BRepPrimAPI_MakeCylinder(ax2, radius, depth).Shape();
+        TopoDS_Shape cutter;
+        double endRadius = radius;
+        if (spec.taperDepth > kEps) {
+            const double cone = std::min(spec.taperDepth, depth);
+            endRadius = radius - cone / 32.0;
+            if (endRadius <= kEps) {
+                return Result<Shape>::Failure("The hole is too deep for its taper");
+            }
+            cutter = BRepPrimAPI_MakeCone(ax2, radius, endRadius, cone).Shape();
+            if (depth > cone + kEps) {
+                const gp_Ax2 below = ax2.Translated(gp_Vec(ax2.Direction()) * cone);
+                BRepAlgoAPI_Fuse f(cutter, BRepPrimAPI_MakeCylinder(below, endRadius, depth - cone).Shape());
+                f.Build();
+                if (!f.IsDone()) {
+                    return Result<Shape>::Failure("The hole with a taper could not be made");
+                }
+                cutter = f.Shape();
+            }
+        } else {
+            cutter = BRepPrimAPI_MakeCylinder(ax2, radius, depth).Shape();
+        }
 
         // Counterbore recess
         if (spec.type == HoleType::Counterbore && spec.cboreDiameter > spec.diameter && spec.cboreDepth > kEps) {
@@ -1394,9 +1525,9 @@ Result<Shape> HoleCutter(const Shape& solid, const HoleSpec& spec) {
                 return Result<Shape>::Failure("The drill point angle must be from 10 to 180 degrees");
             }
             constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
-            const double tip = radius / std::tan(0.5 * spec.pointAngleDeg * kDegToRad);
+            const double tip = endRadius / std::tan(0.5 * spec.pointAngleDeg * kDegToRad);
             const gp_Ax2 bottom = ax2.Translated(gp_Vec(ax2.Direction()) * depth);
-            BRepAlgoAPI_Fuse f(cutter, BRepPrimAPI_MakeCone(bottom, radius, 0.0, tip).Shape());
+            BRepAlgoAPI_Fuse f(cutter, BRepPrimAPI_MakeCone(bottom, endRadius, 0.0, tip).Shape());
             f.Build();
             if (!f.IsDone()) {
                 return Result<Shape>::Failure("MakeHole: the drill point failed");
