@@ -17,6 +17,7 @@
 
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
+#include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/viewport/pbr_materials.hpp"
 
 #include <BRepAdaptor_Curve.hxx>
@@ -444,6 +445,19 @@ struct LineActor {
         data->SetLines(cells);
         mapper->SetInputData(data);
     }
+
+    void SetDots(const std::vector<kernel::Vec3>& dots) {
+        vtkNew<vtkPoints> points;
+        vtkNew<vtkCellArray> cells;
+        for (const auto& p : dots) {
+            cells->InsertNextCell(1);
+            cells->InsertCellPoint(points->InsertNextPoint(p.x, p.y, p.z));
+        }
+        vtkNew<vtkPolyData> data;
+        data->SetPoints(points);
+        data->SetVerts(cells);
+        mapper->SetInputData(data);
+    }
 };
 
 /// The finish of Realistic for bodies without one of their own.
@@ -498,6 +512,11 @@ struct ModelScene::Impl {
     std::vector<SketchGeometry> sketches;
     std::string openSketch;
     LineActor sketchLines;
+    LineActor previewLines; // Of a 3D sketch
+    LineActor helperLines;
+    LineActor chosenLines;
+    LineActor guideDots;
+    LineActor chosenDots;
     std::unique_ptr<AnnotationLayer> annotations;
     std::unique_ptr<DatumLayer> datums;
     std::unique_ptr<LineLayer> bodyLines;
@@ -701,6 +720,23 @@ struct ModelScene::Impl {
         trails.actor->GetProperty()->SetLineWidth(1.5);
         standInLines[1].actor->GetProperty()->SetLineWidth(2.0);
         standInLines[2].actor->GetProperty()->SetLineWidth(5.0);
+        previewLines.actor->GetProperty()->SetColor(0.08, 0.40, 0.85);
+        previewLines.actor->GetProperty()->SetLineWidth(3.0);
+        helperLines.actor->GetProperty()->SetColor(0.72, 0.43, 0.0);
+        helperLines.actor->GetProperty()->SetLineWidth(1.5);
+        chosenLines.actor->GetProperty()->SetColor(0.93, 0.45, 0.05);
+        chosenLines.actor->GetProperty()->SetLineWidth(5.0);
+        guideDots.actor->GetProperty()->SetColor(0.08, 0.40, 0.85);
+        guideDots.actor->GetProperty()->SetPointSize(8.0);
+        chosenDots.actor->GetProperty()->SetColor(0.93, 0.45, 0.05);
+        chosenDots.actor->GetProperty()->SetPointSize(11.0);
+        for (LineActor* line : {&previewLines, &helperLines, &chosenLines, &guideDots, &chosenDots}) {
+            // In front of the body that they lie on or in
+            line->mapper->SetResolveCoincidentTopologyToPolygonOffset();
+            line->mapper->SetRelativeCoincidentTopologyLineOffsetParameters(0.0, -33000.0);
+            line->mapper->SetRelativeCoincidentTopologyPointOffsetParameter(-33000.0);
+            renderer->AddActor(line->actor);
+        }
         for (LineActor* line : {&gridLines, &gridAxes, &sketchLines, &trails, &standInLines[0], &standInLines[1], &standInLines[2]}) {
             renderer->AddActor(line->actor);
         }
@@ -1187,6 +1223,7 @@ struct ModelScene::Impl {
             renderer->RemoveActor(entry.edgeActor);
             RemoveCut(entry);
         }
+        previewLines.actor->VisibilityOff();
         const bool hadPreview = !preview.empty();
         preview.clear();
         DrawFrames(previewFrame, {});
@@ -2398,6 +2435,11 @@ std::vector<SketchGeometry> CaptureSketches(const document::ICommandSession& ses
     const auto notes = document::ReadBrowserNotes(session);
     std::vector<SketchGeometry> out;
     for (const auto& feature : features) {
+        if (feature.type == document::FeatureType::Sketch3D && document::IsActive(feature) &&
+            document::IsSketchShown(notes, features, feature.id)) {
+            out.push_back({feature.id, kernel::SampleEdges(feature.curves)});
+            continue;
+        }
         if (feature.type != document::FeatureType::Sketch || !feature.sketch || feature.suppressed ||
             !document::IsSketchShown(notes, features, feature.id)) {
             continue;
@@ -2529,6 +2571,17 @@ bool ModelScene::SetSketches(const std::vector<SketchGeometry>& sketches) {
     impl_->sketches = sketches;
     impl_->DrawSketches();
     return impl_->DropLostSketches();
+}
+
+void ModelScene::SetGuides(const Guides& guides) {
+    impl_->guideDots.SetDots(guides.points);
+    impl_->chosenDots.SetDots(guides.chosenPoints);
+    impl_->chosenLines.SetLines(guides.chosenLines);
+    impl_->helperLines.SetLines(guides.helperLines);
+    impl_->guideDots.actor->SetVisibility(!guides.points.empty());
+    impl_->chosenDots.actor->SetVisibility(!guides.chosenPoints.empty());
+    impl_->chosenLines.actor->SetVisibility(!guides.chosenLines.empty());
+    impl_->helperLines.actor->SetVisibility(!guides.helperLines.empty());
 }
 
 void ModelScene::SetAreas(const std::vector<AreaGeometry>& areas) {
@@ -2696,6 +2749,10 @@ void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
     }
     if (preview.jointOrigin) {
         impl_->DrawFrames(impl_->previewFrame, {*preview.jointOrigin});
+    }
+    if (!preview.lines.empty()) {
+        impl_->previewLines.SetLines(preview.lines);
+        impl_->previewLines.actor->VisibilityOn();
     }
     if (preview.place) {
         using document::DatumKind;

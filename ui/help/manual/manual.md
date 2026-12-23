@@ -927,6 +927,52 @@ Puts a point in the middle of a line. Click the point, then the line.
 
 Commands in the **3D Model** tab create bodies or change them. Every step is added to the [history](#history) in the model browser, where you can change it later.
 
+### Curves in space {#space-sketches}
+
+A flat sketch stays in its plane. These curves don't, so they suit bent tubes, wires, grips and other shapes that turn in every direction.
+
+Each one is a step in the [history](#history) and follows the model. Use it as the path or guide rail of a [Sweep](#sweepButton), as a guide rail or centerline of a [Loft](#loftButton), as the path of a [pattern](#pathPatternButton), or fill it with a [Patch](#patchButton).
+
+#### 3D Sketch {#sketch3dButton sketch.space icon=sketch-3d}
+
+Draws lines and curves through points anywhere in space.
+
+1. Click **3D Sketch**. Choose lines or a spline at the top of the panel.
+2. Click in the 3D view. A click on a body lands on it, and a click on an edge or a corner stays attached to it. A click in empty space lands on the plane that you choose in the panel, through the last point.
+3. For an exact place, type X, Y and Z and click **Add Point**. The distances count from the last point unless you turn that off.
+4. Click the first point of a spline again to close it. **Start Somewhere Else** begins a new line.
+
+To change the sketch, choose **Select and change**. Then click points and lines in the view or in the list.
+
+- One point: type its place, drag its arrows, or let it stay in place. Where two straight lines meet, a radius rounds the corner.
+- Lines: choose a constraint and click **Add Constraint**. With two lines, the second one follows the first.
+- **Smooth join**, with a spline and a line: the spline leaves the line without a corner.
+- A length or an angle: select it in the list to type its value. Formulas work too.
+
+**Undo the Last Step** takes back single steps while the panel is open.
+
+#### Helical Curve {#helixCurveButton sketch.helix icon=helix-curve}
+
+Adds a line that winds around an axis, for springs, threads and coiled tubes.
+
+Choose the axis, the radius, and two of pitch, turns and height. **Taper** makes the winding wider, or narrower with a negative angle.
+
+To make a solid, sweep a profile along it. [Coil](#coilButton) does both in one step.
+
+#### Project to Surface {#projectSurfaceButton sketch.project_surface icon=project-surface}
+
+Lays the lines of a sketch on the faces of a body.
+
+Select the sketch, and a whole body or some of its faces. The lines go straight out of the sketch and stop at the first face. **Choose the direction** sends them another way. With **The shortest way**, each point goes to the nearest place on the faces.
+
+#### Intersection Curve {#intersectionCurveButton sketch.crossing icon=intersection-curve}
+
+Adds the line where two shapes cross.
+
+- **Body and plane**, with an offset from the plane. Instead of the whole body you can choose some of its faces.
+- **Two bodies**, which stay as they are.
+- **Two sketches** that lie in different planes. The line looks like the first sketch from one side and like the second one from the other side.
+
 ### Create solids {#create}
 
 Extrude, Revolve, Sweep and Coil ask for the **Result**: make a new solid, join it to a body, cut it from a body, keep only the overlap with a body, or make a surface.
@@ -972,7 +1018,7 @@ Drag the round arrow or type the angle.
 
 #### Sweep {#sweepButton model.sweep icon=sweep}
 
-Moves areas of a sketch along a path. The path is an open sketch or a chain of edges.
+Moves areas of a sketch along a path. The path is an open sketch, a [curve in space](#space-sketches) or a chain of edges.
 
 - **Twist:** turns the profile from the start of the path to its end. More than one full turn is possible.
 - **Taper:** makes the profile narrower towards the end, or wider with a negative angle.
@@ -1370,7 +1416,9 @@ Surfaces have no thickness. The **Surface** group builds them and turns them int
 
 #### Patch {#patchButton surface.patch icon=boundary-patch}
 
-Fills a closed loop of edges, or the outline of a face, with a surface.
+Fills a closed loop of edges, a closed sketch line, or the outline of a face with a surface.
+
+To fill a sketch or a [curve in space](#space-sketches), choose it under **Fill**. The curve may leave the plane.
 
 Turn on **Go on smoothly** when the patch should leave the faces around it without a crease. This does not work where they stand at a right angle to the opening.
 

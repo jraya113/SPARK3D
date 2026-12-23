@@ -2,6 +2,7 @@
 
 #include "spark3d/assembly/constraint_types.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/document/space_sketch.hpp"
 #include "spark3d/freeform/cage.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
 
@@ -155,6 +156,7 @@ enum class FeatureType {
     Unwrap,     // Some faces, laid flat
     Mark,       // Draws the lines of a sketch on faces, for a laser or a pen
     Finish,     // Says how faces are treated, or all of a body. It changes no shape
+    Sketch3D, // Curves in space. The parameter "kind" is a SpaceSource
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -181,6 +183,9 @@ enum class ExtrudeSide { AlongNormal, AgainstNormal, BothSides, TwoDistances };
 /// ToNext and ThroughAll look at the target body, ToFace at toolFaceId on toolBodyId.
 enum class ExtrudeExtent { Distance, ThroughAll, ToNext, ToFace };
 /// Offset starts at a distance from the sketch, Face at the flat face in targetFaceIds, on any body.
+enum class SpaceSource { Drawn, Helix, Projected, Crossing }; // Where the curves of a Sketch3D come from
+enum class HelixBy { PitchAndTurns, PitchAndHeight, TurnsAndHeight };
+enum class CrossingOf { BodyAndPlane, TwoBodies, TwoSketches }; // Two sketches cross as if both were extruded
 enum class ExtrudeStart { Sketch, Offset, Face };
 /// What a Draft turns the faces around: the lowest plane of the body along `axis`, or a chosen plane.
 /// With BothSides, they get smaller on both sides of it.
@@ -257,6 +262,10 @@ struct FeatureNode {
     std::shared_ptr<const freeform::Cage> cage;
     /// The contents of a Sketch. The document keeps `plane` at the place the sketch lies on.
     std::shared_ptr<const SketchData> sketch;
+    /// The contents of a drawn Sketch3D.
+    std::shared_ptr<const SpaceSketch> space{};
+    /// The curves of a Sketch3D, whatever they come from. The document sets them.
+    kernel::Shape curves{};
     /// The wires, connectors and pins of a Harness. Without it, the parameters say which ends the wires connect.
     std::shared_ptr<const generators::HarnessPlan> harness;
     /// The file of a Component, absolute and with "/". A saved document holds it relative to its own
@@ -353,6 +362,7 @@ struct FeaturePreview {
     FeatureType type = FeatureType::Box;
     std::optional<kernel::Plane3> place{}; // Of a work feature. An axis runs along the normal
     std::vector<Change> changes{}; // Empty when that is not known
+    std::vector<std::vector<kernel::Vec3>> lines{}; // Of a Sketch3D
 };
 
 /// What a command does when a later feature can no longer be rebuilt.

@@ -124,6 +124,8 @@ public:
     bool SetSketches(const std::vector<SketchGeometry>& sketches);
     /// Shades these areas, so that they can be picked with SelectionFilter::Areas. Empty takes them away.
     void SetAreas(const std::vector<AreaGeometry>& areas);
+    /// Empty takes them away.
+    void SetGuides(const Guides& guides);
     /// Leaves this sketch out of the picture, because it is open for changes and drawn elsewhere.
     void SetOpenSketch(const std::string& id);
 

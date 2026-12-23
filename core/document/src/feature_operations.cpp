@@ -9,6 +9,7 @@
 #include "part_commands.hpp"
 #include "rocket_features.hpp"
 #include "route_features.hpp"
+#include "space_sketch_features.hpp"
 
 #include "sheet_metal_features.hpp"
 #include "spark3d/assembly/assembly_engine.hpp"
@@ -506,25 +507,6 @@ Outcome PatternRectangular(const FeatureNode& f, const FeatureContext& context) 
     return Repeat(f, context, motions, numbers);
 }
 
-/// The axis that a feature turns around: a round face, a work axis or a standard axis.
-kernel::Result<Axis3> TurnAxis(const FeatureNode& f, const FeatureContext& context) {
-    using Out = kernel::Result<Axis3>;
-    if (!f.toolFaceId.empty()) {
-        const auto target = FindTargetFace(context, f.toolBodyId, f.toolFaceId, false);
-        if (!target.face) {
-            return Out::Failure(target.error);
-        }
-        const auto cylinder = kernel::DescribeCylinderFace(*target.body.shape, target.face->currentIndex);
-        return cylinder ? Out::Success(cylinder.value.axis) : Out::Failure("Select a round face for the axis");
-    }
-    if (!f.referenceFeatureId.empty()) {
-        const auto* reference = FindReference(f, context, FeatureType::WorkAxis);
-        return reference ? EarlierAxis(*reference, context)
-                         : Out::Failure("Work axis not found: '" + f.referenceFeatureId + "'");
-    }
-    return Out::Success({{}, AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)))});
-}
-
 Outcome PatternCircular(const FeatureNode& f, const FeatureContext& context) {
     const int count = GetInt(f, param::kCount, 6);
     if (count < 2 || count > kMostCopies) {
@@ -549,6 +531,24 @@ Outcome PatternCircular(const FeatureNode& f, const FeatureContext& context) {
 }
 
 } // namespace
+
+kernel::Result<Axis3> TurnAxis(const FeatureNode& f, const FeatureContext& context) {
+    using Out = kernel::Result<Axis3>;
+    if (!f.toolFaceId.empty()) {
+        const auto target = FindTargetFace(context, f.toolBodyId, f.toolFaceId, false);
+        if (!target.face) {
+            return Out::Failure(target.error);
+        }
+        const auto cylinder = kernel::DescribeCylinderFace(*target.body.shape, target.face->currentIndex);
+        return cylinder ? Out::Success(cylinder.value.axis) : Out::Failure("Select a round face for the axis");
+    }
+    if (!f.referenceFeatureId.empty()) {
+        const auto* reference = FindReference(f, context, FeatureType::WorkAxis);
+        return reference ? EarlierAxis(*reference, context)
+                         : Out::Failure("Work axis not found: '" + f.referenceFeatureId + "'");
+    }
+    return Out::Success({{}, AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)))});
+}
 
 kernel::Result<Plane3> ToolPlane(const FeatureNode& f, const FeatureContext& context, StandardPlane fallback) {
     using Out = kernel::Result<Plane3>;
@@ -593,7 +593,7 @@ Outcome PatternSketch(const FeatureNode& f, const FeatureContext& context) {
 
 /// Copies along the line of a sketch. The start of the line stands for the original.
 Outcome PatternPath(const FeatureNode& f, const FeatureContext& context) {
-    const auto* sketch = FindReference(f, context, FeatureType::Sketch);
+    const auto* sketch = FindLines(f.referenceFeatureId, context);
     if (!sketch) {
         return Fail(SketchMissing(f.referenceFeatureId));
     }
@@ -601,7 +601,7 @@ Outcome PatternPath(const FeatureNode& f, const FeatureContext& context) {
     if (count > kMostCopies) {
         return Fail("This pattern has too many copies");
     }
-    const auto path = kernel::MakePath(ProfileOf(*sketch->sketch), sketch->plane);
+    const auto path = PathOf(*sketch);
     if (!path) {
         return Fail(path.error);
     }
@@ -610,9 +610,27 @@ Outcome PatternPath(const FeatureNode& f, const FeatureContext& context) {
         return Fail(places.error);
     }
     const bool parallel = GetInt(f, param::kParallel, 0) != 0;
-    const Vec3 normal = sketch->plane.normal;
     const auto& first = places.value.front();
     std::vector<Motion> motions;
+    if (!parallel && sketch->type == FeatureType::Sketch3D) {
+        // In space there is no normal to turn around, so each copy turns only as far as the line bends
+        // since the one before.
+        std::vector<std::pair<Vec3, double>> turns;
+        for (std::size_t i = 1; i < places.value.size(); ++i) {
+            const Vec3& from = places.value[i - 1].direction;
+            const Vec3& to = places.value[i].direction;
+            turns.emplace_back(UnitOr(Cross(from, to), AnyPerpendicular(from)), AngleBetweenDeg(from, to));
+            motions.push_back([turns, at = places.value[i].at, start = first.at](const Shape& shape) {
+                auto turned = kernel::Result<Shape>::Success(shape);
+                for (const auto& [axis, angle] : turns) {
+                    turned = turned ? kernel::RotateShape(turned.value, {start, axis}, angle) : turned;
+                }
+                return turned ? kernel::TranslateShape(turned.value, at - start) : turned;
+            });
+        }
+        return Repeat(f, context, motions);
+    }
+    const Vec3 normal = sketch->plane.normal;
     for (std::size_t i = 1; i < places.value.size(); ++i) {
         const auto& place = places.value[i];
         const double angle = parallel ? 0.0
@@ -820,11 +838,11 @@ kernel::Result<std::vector<Shape>> RailsOf(const FeatureNode& f, const FeatureCo
     }
     std::vector<Shape> rails;
     for (std::size_t i = f.referenceFeatureIds.size() - count; i < f.referenceFeatureIds.size(); ++i) {
-        const auto* sketch = FindActive(f.referenceFeatureIds[i], context, FeatureType::Sketch);
+        const auto* sketch = FindLines(f.referenceFeatureIds[i], context);
         if (!sketch) {
             return Out::Failure(SketchMissing(f.referenceFeatureIds[i]));
         }
-        const auto wire = kernel::MakePath(ProfileOf(*sketch->sketch), sketch->plane);
+        const auto wire = PathOf(*sketch);
         if (!wire) {
             return Out::Failure("A guide rail must be one connected line without branches");
         }
@@ -888,11 +906,11 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
     }
     kernel::Result<Shape> path;
     if (f.referenceFeatureIds.size() > rails.value.size()) {
-        const auto* line = FindActive(f.referenceFeatureIds.front(), context, FeatureType::Sketch);
+        const auto* line = FindLines(f.referenceFeatureIds.front(), context);
         if (!line) {
             return Fail(SketchMissing(f.referenceFeatureIds.front()));
         }
-        path = kernel::MakePath(ProfileOf(*line->sketch), line->plane);
+        path = PathOf(*line);
     } else {
         if (f.targetEdgeIds.empty()) {
             return Fail("Select a sketch or edges for the path");
@@ -948,9 +966,18 @@ Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
     std::vector<Shape> sections;
     for (std::size_t i = 0; i + rails.value.size() < f.referenceFeatureIds.size(); ++i) {
         const auto& id = f.referenceFeatureIds[i];
-        const auto* sketch = FindActive(id, context, FeatureType::Sketch);
+        const auto* sketch = FindLines(id, context);
         if (!sketch) {
             return Fail(SketchMissing(id));
+        }
+        if (sketch->type == FeatureType::Sketch3D) {
+            const auto line = MakesSurface(f) ? PathOf(*sketch) : kernel::Result<Shape>::Failure(
+                "A 3D sketch can shape a loft that makes a surface. For a solid, select flat profiles");
+            if (!line) {
+                return Fail(line.error);
+            }
+            sections.push_back(line.value);
+            continue;
         }
         const auto curves = ProfileOf(*sketch->sketch);
         const auto points = LoosePointsOf(*sketch->sketch);
@@ -976,11 +1003,11 @@ Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
     }
     Shape centerline;
     if (!f.referenceFeatureId.empty()) {
-        const auto* line = SketchOf(f, context);
+        const auto* line = FindLines(f.referenceFeatureId, context);
         if (!line) {
             return Fail(SketchMissing(f.referenceFeatureId));
         }
-        const auto path = kernel::MakePath(ProfileOf(*line->sketch), line->plane);
+        const auto path = PathOf(*line);
         if (!path) {
             return Fail(path.error);
         }
@@ -1810,6 +1837,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Unwrap:
     case FeatureType::Mark:
     case FeatureType::Finish: return EvaluatePartCommand(f, context);
+    case FeatureType::Sketch3D: return EvaluateSpaceSketch(f, context);
     case FeatureType::MoveBody: return MoveWholeBody(f, context);
     case FeatureType::ScaleBody: return ScaleBody(f, context);
     case FeatureType::PatternSketch: return PatternSketch(f, context);

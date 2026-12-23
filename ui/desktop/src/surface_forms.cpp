@@ -76,6 +76,18 @@ PickField* FeatureForm::SurfaceEdges(const QString& request) {
 }
 
 void FeatureForm::Patch() {
+    auto* line = panel_.AddChoice(QStringLiteral("line"), Tr("Fill:"), {Tr("Edges or a face of a body")});
+    for (const auto& f : workspace_.session_.ListFeatures()) {
+        const bool isClosed = f.type == FeatureType::Sketch3D ? !f.curves.IsNull() : f.sketch && document::IsClosedProfile(*f.sketch);
+        if (isClosed && document::IsActive(f)) {
+            line->addItem(QString::fromStdString(f.name.empty() ? f.id : f.name), QString::fromStdString(f.id));
+        }
+    }
+    if (!start_.referenceFeatureId.empty()) {
+        line->setCurrentIndex(std::max(0, line->findData(QString::fromStdString(start_.referenceFeatureId))));
+    } else if (IsNew() && workspace_.session_.ListBodies().empty()) {
+        line->setCurrentIndex(line->count() - 1);
+    }
     auto* outline = Pick("edges", Tr("Outline:"), Tr("Select edges that form a closed loop, or a face"),
                          {Kind::Edge, Kind::Face}, true);
     Fill(outline, Kind::Edge, start_.targetBodyId, start_.targetEdgeIds);
@@ -83,8 +95,20 @@ void FeatureForm::Patch() {
         Fill(outline, Kind::Face, start_.targetBodyId, {start_.targetFaceId});
     }
     auto* smooth = Check(param::kTangent, "tangent", Tr("Go on smoothly from the faces around it"));
-    OnChange([=, this]() { panel_.SetShown(smooth, !outline->Ids(Kind::Edge).empty()); });
-    OnRead([outline](FeatureNode& f) {
+    OnChange([=, this]() {
+        panel_.SetShown(line, line->count() > 1);
+        panel_.SetShown(outline->button, line->currentIndex() == 0);
+        panel_.SetShown(smooth, line->currentIndex() == 0 && !outline->Ids(Kind::Edge).empty());
+    });
+    OnRead([line, outline](FeatureNode& f) {
+        f.referenceFeatureId = line->currentData().toString().toStdString();
+        if (line->currentIndex() > 0) {
+            f.targetBodyId.clear();
+            f.targetEdgeIds.clear();
+            f.targetFaceId.clear();
+            f.parameters.erase(param::kTangent);
+            return;
+        }
         const auto faces = outline->Ids(Kind::Face);
         f.targetBodyId = outline->BodyId();
         f.targetEdgeIds = outline->Ids(Kind::Edge);

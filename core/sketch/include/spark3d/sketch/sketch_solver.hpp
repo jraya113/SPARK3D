@@ -135,6 +135,8 @@ public:
     ConstraintId AddMidpoint(EntityId pt, EntityId line, EntityId workplane = 0);
     ConstraintId AddPointOnLine(EntityId pt, EntityId line, EntityId workplane = 0);
     ConstraintId AddParallel(EntityId lineA, EntityId lineB, EntityId workplane = 0);
+    /// Keeps the distance between two points, measured along a line in space.
+    ConstraintId AddProjectedDistance(EntityId ptA, EntityId ptB, EntityId line, double value);
     ConstraintId AddPerpendicular(EntityId lineA, EntityId lineB, EntityId workplane = 0);
     ConstraintId AddTangent(EntityId entityA, EntityId entityB, EntityId workplane = 0);
     ConstraintId AddDistance(

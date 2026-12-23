@@ -1,7 +1,9 @@
 #include "surface_operations.hpp"
 
 #include "feature_support.hpp"
+#include "space_sketch_features.hpp"
 #include "spark3d/document/sketch_data.hpp"
+#include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/surface_features.hpp"
 
 #include <algorithm>
@@ -151,6 +153,11 @@ Outcome Replace(const FeatureNode& f, const FeatureContext& context) {
 kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const FeatureContext& context) {
     switch (f.type) {
     case FeatureType::BoundaryPatch:
+        if (!f.referenceFeatureId.empty()) {
+            const auto* sketch = FindLines(f.referenceFeatureId, context);
+            const auto line = sketch ? PathOf(*sketch) : kernel::Result<Shape>::Failure(SketchMissing(f.referenceFeatureId));
+            return line ? Done(kernel::PatchCurve(line.value)) : Fail(line.error);
+        }
         return OnEdges(f, context, [&](const Shape& body, const std::vector<int>& edges) {
             return kernel::PatchEdges(body, edges, IsOn(f, param::kTangent));
         });

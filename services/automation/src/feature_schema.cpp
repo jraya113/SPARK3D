@@ -3,6 +3,7 @@
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/rocket_parts.hpp"
+#include "spark3d/document/space_sketch.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/profiles.hpp"
 #include "spark3d/rocketry/materials.hpp"
@@ -64,7 +65,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SheetMetalFace, "A flat piece of sheet metal: a rectangle, or the outline of a sketch. With a body, the outline is joined to that sheet", "origin sketch body"},
     TypeText{FeatureType::SheetMetalFlange, "Bends up a flange on straight edges of a sheet metal body. It ends at toolFace when heightExtent is ToFace", "body edges toolBody toolFace"},
     TypeText{FeatureType::SheetMetalHem, "Folds over straight edges of a sheet metal body", "body edges"},
-    TypeText{FeatureType::BoundaryPatch, "A surface inside a loop of edges", "body edges face"},
+    TypeText{FeatureType::BoundaryPatch, "A surface inside a loop of edges, or inside the closed line of a sketch in reference", "body edges face reference"},
     TypeText{FeatureType::LoftSurface, "A surface between two circles", "origin"},
     TypeText{FeatureType::ExtendSurface, "Makes a surface larger", "body face"},
     TypeText{FeatureType::TrimSurface, "Cuts a surface with another body, a plane, a work plane, a flat face or a sketch", "body toolBody toolFace reference"},
@@ -146,8 +147,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::Unwrap, "Lays faces that hang together flat, as a surface", "body faces"},
     TypeText{FeatureType::Mark, "Draws the lines of a sketch on faces, for a laser or a pen. It cuts nothing", "body faces sketch"},
     TypeText{FeatureType::Finish, "Says how a body, or some of its faces, are treated, such as painted. color is 0xRRGGBB as a number, and text describes it. It changes no shape", "body faces text"},
+    TypeText{FeatureType::Sketch3D, "Curves in space, for paths, guide rails and patches. Drawn takes its points, lines and splines from space. Helix winds around an axis, a work axis in reference, or the round toolFace. Projected lays the sketch in references on faces of the body, or on all of it. Crossing is where the body meets a plane or toolBody, or where two sketches in references meet when they are extruded", "body faces reference references toolBody toolFace space"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Finish) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Sketch3D) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -205,6 +207,15 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     }
     if (parameter == param::kStart) {
         return {"Sketch", "Offset", "Face"};
+    }
+    if (parameter == param::kHelixBy) {
+        return {"PitchAndTurns", "PitchAndHeight", "TurnsAndHeight"};
+    }
+    if (parameter == param::kProjection) {
+        return {"AlongDirection", "ClosestPoint"};
+    }
+    if (parameter == param::kCrossing) {
+        return {"BodyAndPlane", "TwoBodies", "TwoSketches"};
     }
     if (parameter == param::kSeat) {
         return {"None", "Flat", "Countersunk"};
@@ -283,6 +294,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Lip: return {"Lip", "Groove"};
         case FeatureType::Slot: return {"Plain", "Stepped", "TSlot"};
         case FeatureType::Finish: return {"Paint", "PowderCoating", "Anodizing", "Plating", "Galvanizing", "HeatTreatment", "Polishing", "Blasting", "Other"};
+        case FeatureType::Sketch3D: return {"Drawn", "Helix", "Projected", "Crossing"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
         case FeatureType::WorkAxis: return {"Standard", "Edge", "TwoPoints", "TwoPlanes"};
@@ -664,6 +676,9 @@ json FeatureToJson(const FeatureNode& f, bool withGeometry) {
     if (withGeometry && f.sketch) {
         j["geometry"] = json::parse(SerializeSketch(*f.sketch));
     }
+    if (withGeometry && f.space) {
+        j["space"] = json::parse(SerializeSpaceSketch(*f.space));
+    }
     if (f.harness) {
         j["harness"] = json::parse(SerializeHarness(*f.harness));
     }
@@ -771,6 +786,12 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
                 throw ApiError(sketch.error);
             }
             f.sketch = std::make_shared<const SketchData>(std::move(sketch.value));
+        } else if (key == "space" && f.type == FeatureType::Sketch3D) {
+            auto sketch = ParseSpaceSketch(value.dump());
+            if (!sketch) {
+                throw ApiError(sketch.error);
+            }
+            f.space = std::make_shared<const SpaceSketch>(std::move(sketch.value));
         } else if (key == "harness" && f.type == FeatureType::Harness) {
             if (value.is_null()) {
                 f.harness.reset();

@@ -307,6 +307,11 @@ inline constexpr char kOutside[] = "outside"; // 1 puts a Lip without edges alon
 inline constexpr char kHollow[] = "hollow";
 inline constexpr char kClearAbove[] = "clearAbove"; // 1 takes away what the body has over a Rest
 
+// Curves in space.
+inline constexpr char kHelixBy[] = "helixBy";       // A HelixBy
+inline constexpr char kProjection[] = "projection"; // A kernel::CurveProjection
+inline constexpr char kCrossing[] = "crossing";     // A CrossingOf
+
 // Mold bases. A width of 0 takes the smallest common size that fits.
 inline constexpr char kClampPlate[] = "clampPlate";
 inline constexpr char kSupportPlate[] = "supportPlate";

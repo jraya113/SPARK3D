@@ -25,6 +25,7 @@ add_executable(spark3d_core_tests
     part_command_tests.cpp
     bend_part_tests.cpp
     unwrap_tests.cpp
+    space_sketch_tests.cpp
     compare_tests.cpp
     measure_tests.cpp
     related_items_tests.cpp

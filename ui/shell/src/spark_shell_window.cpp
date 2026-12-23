@@ -6,6 +6,7 @@
 
 #ifdef SPARK3D_HAS_SKETCH
 #include "spark3d/sketch/sketch_editor.hpp"
+#include "spark3d/sketch/space_solver.hpp"
 #endif
 
 #include <QCloseEvent>
@@ -22,7 +23,7 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     resize(1360, 840);
 
 #ifdef SPARK3D_HAS_SKETCH
-    session_.SetSketchSolver(sketch::SolveConstraints);
+    session_.SetSketchSolver(sketch::SolveConstraints, [](document::SpaceSketch& space) { return sketch::SolveSpaceConstraints(space); });
 #endif
 
     // Single shared viewport instance reused across Desktop <-> Tablet modes.
