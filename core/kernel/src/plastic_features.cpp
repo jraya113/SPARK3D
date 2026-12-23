@@ -6,6 +6,7 @@
 #include "spark3d/kernel/sketch_profile.hpp"
 #include "spark3d/kernel/solid_features.hpp"
 
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepGProp.hxx>
@@ -23,6 +24,7 @@
 #include <TopoDS_Wire.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Trsf.hxx>
 
 #include <algorithm>
@@ -128,8 +130,17 @@ int SolidsOf(const Shape& shape) {
     return SubShapes(UnwrapShape(shape), TopAbs_SOLID).Extent();
 }
 
-/// The edges where faces of the body before meet new ones.
-std::vector<int> CornersOf(const TopoDS_Shape& joined, const TopologyHistory& history) {
+bool LiesIn(const Plane3& plane, const TopoDS_Edge& edge) {
+    const gp_Pln flat(ToPoint(plane.origin), ToDirection(plane.normal));
+    const BRepAdaptor_Curve curve(edge);
+    const double first = curve.FirstParameter();
+    const double last = curve.LastParameter();
+    return std::ranges::all_of(std::array{0.0, 0.3, 0.6, 1.0},
+                               [&](double t) { return flat.Distance(curve.Value(first + t * (last - first))) < 1.0e-5; });
+}
+
+/// The edges where faces of the body before meet new ones, without those in the parting plane.
+std::vector<int> CornersOf(const TopoDS_Shape& joined, const TopologyHistory& history, const std::optional<Plane3>& parting) {
     std::set<int> old;
     for (const auto& faces : history.faces) {
         old.insert(faces.begin(), faces.end());
@@ -146,7 +157,8 @@ std::vector<int> CornersOf(const TopoDS_Shape& joined, const TopologyHistory& hi
     }
     std::vector<int> corners;
     for (std::size_t i = 0; i < beside.size(); ++i) {
-        if (beside[i].first && beside[i].second) {
+        if (beside[i].first && beside[i].second &&
+            !(parting && LiesIn(*parting, TopoDS::Edge(edges.FindKey(static_cast<int>(i) + 1))))) {
             corners.push_back(static_cast<int>(i));
         }
     }
@@ -217,10 +229,19 @@ std::vector<int> LoopOf(const Shape& body, int face, bool outside) {
     return found;
 }
 
-/// The part of an arm between the parting plane and its body.
-Out Root(const Frame& frame, const SnapSpec& spec, const Shape& body) {
-    const auto root = ExtrudeToNext(Pad(frame, -spec.thickness, 0.0, spec.width, 0.0), Times(frame.along, 1.0), body, false);
-    return root ? root : Out::Failure("The arm does not reach its body. Move the point, or choose the other side");
+/// Adds the part of an arm between the parting plane and its body. There is none if the plane lies on the body.
+void AddRoot(Pieces& add, const Frame& frame, const SnapSpec& spec, const Shape& body) {
+    const Shape foot = Pad(frame, -spec.thickness, 0.0, spec.width, 0.0);
+    if (const auto root = ExtrudeToNext(foot, Times(frame.along, 1.0), body, false)) {
+        add.Add(root);
+        return;
+    }
+    constexpr double kSkin = 0.01;
+    const auto skin = KernelAdapter::Extrude(foot, Times(frame.along, 1.0), kSkin);
+    const auto inside = skin ? KernelAdapter::Boolean(skin.value, body, BooleanOp::Common) : skin;
+    if (!inside || VolumeOf(inside.value) < 0.99 * spec.thickness * spec.width * kSkin) {
+        add.Add(Out::Failure("The arm does not reach its body. Move the point, or choose the other side"));
+    }
 }
 
 } // namespace
@@ -248,8 +269,9 @@ Result<Shape> ApplyChange(const Shape& body, const BodyChange& change, TopologyH
             follow(step);
             if (change.fillet > 0.0) {
                 TopologyHistory rounding;
-                const auto corners = CornersOf(UnwrapShape(made), step);
-                auto rounded = KernelAdapter::FilletEdges(made, corners, change.fillet, &rounding);
+                const auto corners = CornersOf(UnwrapShape(made), step, change.parting);
+                auto rounded = corners.empty() ? Out::Success(made)
+                                               : KernelAdapter::FilletEdges(made, corners, change.fillet, &rounding);
                 if (!rounded) {
                     // Some corners have no room, such as those of an arm close to a wall. They stay sharp.
                     // Halves of the list that fit go in at once, which saves most of the attempts.
@@ -281,7 +303,9 @@ Result<Shape> ApplyChange(const Shape& body, const BodyChange& change, TopologyH
                     return Out::Failure("The radius at the wall does not fit. Make it smaller, or 0");
                 }
                 made = rounded.value;
-                follow(rounding);
+                if (!corners.empty()) {
+                    follow(rounding);
+                }
             }
         }
         if (change.cut.Impl()) {
@@ -392,7 +416,7 @@ Change MakeSnapHooks(const Shape& body, const SnapSpec& spec) {
         Pieces add;
         for (const auto& place : spec.places) {
             const Frame frame = FrameOf(place);
-            add.Add(Root(frame, spec, body));
+            AddRoot(add, frame, spec, body);
             const double top = spec.reach + retention + spec.landing;
             add.Add(Plate(frame, {{-spec.thickness, 0.0}, {0.0, 0.0}, {0.0, -spec.reach},
                                   {spec.catchDepth, -spec.reach - retention}, {spec.catchDepth, -top - 1.0e-3},
@@ -441,7 +465,7 @@ Change MakeSnapLoops(const Shape& body, const SnapSpec& spec) {
         Pieces cut;
         for (const auto& place : spec.places) {
             const Frame frame = FrameOf(place);
-            add.Add(Root(frame, spec, body));
+            AddRoot(add, frame, spec, body);
             const double end = -spec.reach - frameWidth;
             add.Add(Plate(frame, {{-spec.thickness, 0.0}, {0.0, 0.0}, {0.0, end}, {-spec.thickness, end}}, spec.width));
             const double low = -spec.reach + height + 2.0 * spec.clearance;

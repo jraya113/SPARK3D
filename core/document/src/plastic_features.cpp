@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <optional>
 
 namespace spark3d::document {
 
@@ -19,12 +20,17 @@ using kernel::BodyChange;
 
 /// Changes the target body, and with it the tool body when there is one.
 Outcome Apply(const FeatureNode& f, const FeatureContext& context, const kernel::Result<BodyChange>& target,
-              const kernel::Result<BodyChange>* tool = nullptr) {
+              const kernel::Result<BodyChange>* tool = nullptr,
+              const std::optional<Plane3>& parting = std::nullopt) {
     if (!target) {
         return Fail(target.error);
     }
+    const auto within = [&](BodyChange change) {
+        change.parting = parting;
+        return change;
+    };
     kernel::TopologyHistory history;
-    const auto changed = kernel::ApplyChange(*context.findBody(f.targetBodyId).shape, target.value, &history);
+    const auto changed = kernel::ApplyChange(*context.findBody(f.targetBodyId).shape, within(target.value), &history);
     auto outcome = Done(changed, std::move(history));
     if (!outcome || !tool) {
         return outcome;
@@ -33,7 +39,7 @@ Outcome Apply(const FeatureNode& f, const FeatureContext& context, const kernel:
         return Fail("The other body: " + tool->error);
     }
     kernel::TopologyHistory otherHistory;
-    const auto other = kernel::ApplyChange(*context.findBody(f.toolBodyId).shape, tool->value, &otherHistory);
+    const auto other = kernel::ApplyChange(*context.findBody(f.toolBodyId).shape, within(tool->value), &otherHistory);
     if (!other) {
         return Fail("The other body: " + other.error);
     }
@@ -136,7 +142,7 @@ Outcome Boss(const FeatureNode& f, const FeatureContext& context) {
         return Apply(f, context, kernel::MakeBosses(target, isThread ? thread : head));
     }
     const auto other = kernel::MakeBosses(*context.findBody(f.toolBodyId).shape, thread);
-    return Apply(f, context, kernel::MakeBosses(target, head), &other);
+    return Apply(f, context, kernel::MakeBosses(target, head), &other, places.value.plane);
 }
 
 /// Which way a hook at `point` faces: away from the middle of the body, along the closest side.
@@ -187,7 +193,7 @@ Outcome SnapFit(const FeatureNode& f, const FeatureContext& context) {
         return Apply(f, context, arm);
     }
     const auto other = isLoop ? kernel::MakeSnapWedges(*context.findBody(f.toolBodyId).shape, spec) : kernel::MakeSnapGrooves(spec);
-    return Apply(f, context, arm, &other);
+    return Apply(f, context, arm, &other, plane);
 }
 
 Outcome Lip(const FeatureNode& f, const FeatureContext& context) {

@@ -2,6 +2,7 @@
 
 #include "spark3d/kernel/kernel_types.hpp"
 
+#include <optional>
 #include <vector>
 
 // Features of molded plastic parts, which often shape two bodies that meet at a parting plane.
@@ -13,6 +14,7 @@ struct BodyChange {
     Shape add;
     Shape cut;
     double fillet = 0.0;
+    std::optional<Plane3> parting{}; // Another body lies on the far side of it, so corners in it stay sharp
 };
 /// Fails when the change does not touch the body or leaves loose pieces.
 [[nodiscard]] Result<Shape> ApplyChange(const Shape& body, const BodyChange& change, TopologyHistory* history = nullptr);

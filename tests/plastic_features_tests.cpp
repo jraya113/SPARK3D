@@ -106,9 +106,28 @@ TEST_F(PlasticFeaturesTest, HooksSnapIntoGrooves) {
     ASSERT_TRUE(session.SetParameter(id, param::kHoldDeg, 45).ok);
     EXPECT_NEAR(Overlap(upper, lower), 0, 1e-6);
     ASSERT_TRUE(session.SetParameter(id, param::kFillet, 0.5).ok);
-    // Turned around, the hooks find no wall to cut a groove into.
-    EXPECT_FALSE(session.SetParameter(id, param::kAngleDeg, 180).ok);
+    EXPECT_NEAR(Overlap(upper, lower), 0, 1e-6) << "no rounding above the parting plane";
+    // Turned around, the arms stand on the rim itself, and the other wall gets room for them.
+    ASSERT_TRUE(session.SetParameter(id, param::kAngleDeg, 180).ok);
+    EXPECT_NEAR(Overlap(upper, lower), 0, 1e-6);
+    // A quarter turn puts them half on the rim and half over the opening.
+    EXPECT_FALSE(session.SetParameter(id, param::kAngleDeg, 90).ok);
     EXPECT_FALSE(session.SetParameter(id, param::kHoldDeg, 100).ok);
+}
+
+TEST_F(PlasticFeaturesTest, ArmsStandOnTheFaceOfTheirSketch) {
+    // The floor of the lower shell, seen from outside, is flat and has no gap to the sketch.
+    auto f = From(FeatureType::SnapFit, Sketch(Drawing().Mark({30, 20}), spark3d::document::StandardPlane::XY, -20.0), lower);
+    f.parameters = {{param::kWidth, 6}, {param::kThickness, 1.5}, {param::kReach, 6}, {param::kDepth, 1},
+                    {param::kLanding, 0.5}, {param::kEntryDeg, 45}, {param::kFillet, 0}};
+    const auto id = Add(f);
+    EXPECT_NEAR(Volume(lower), kShell + 6 * (1.5 * 6.5 + 1 * 0.5 + (1.5 + 2.5) / 2 * 1), 0.05);
+    ASSERT_TRUE(session.RemoveFeature(id).ok);
+    // Half of this arm would hang over the edge.
+    auto beside = From(FeatureType::SnapFit, Sketch(Drawing().Mark({30, 1}), spark3d::document::StandardPlane::XY, -20.0), lower);
+    beside.parameters = f.parameters;
+    beside.parameters[param::kAngleDeg] = 90;
+    EXPECT_NE(Fails(beside).find("does not reach"), std::string::npos);
 }
 
 TEST_F(PlasticFeaturesTest, LoopsSnapOverWedges) {
