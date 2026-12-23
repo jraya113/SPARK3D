@@ -1346,7 +1346,8 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Harness: return EvaluateRoute(f, context);
     case FeatureType::MoldSplit:
     case FeatureType::MoldCooling:
-    case FeatureType::EjectorPins: return EvaluateMold(f, context);
+    case FeatureType::EjectorPins:
+    case FeatureType::MoldBase: return EvaluateMold(f, context);
     case FeatureType::RocketNose:
     case FeatureType::RocketTube:
     case FeatureType::RocketTransition:

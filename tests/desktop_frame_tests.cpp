@@ -108,6 +108,44 @@ TEST_F(DesktopFrameTest, PipePanelOffersTubesAndStandardSizes) {
     EXPECT_EQ(Bodies(), 5U);
 }
 
+TEST_F(DesktopFrameTest, PipePanelAddsFittingsAndASlope) {
+    AddSketch(Drawing().Chain({{0, 0}, {900, 0}}, false).Chain({{400, 0}, {400, 300}}, false));
+    ClickAndUse("pipeButton", [&](QDialog& panel) {
+        EXPECT_TRUE(panel.findChild<QComboBox*>("branchSize")->isHidden());
+        panel.findChild<QComboBox*>("kind")->setCurrentIndex(1);
+        EXPECT_FALSE(panel.findChild<QComboBox*>("branchSize")->isHidden());
+        EXPECT_TRUE(panel.findChild<QCheckBox*>("tees")->isChecked());
+        EXPECT_TRUE(panel.findChild<QComboBox*>("endSize")->isHidden());
+        EXPECT_TRUE(panel.findChild<QComboBox*>("up")->isHidden());
+        Accept(panel, {{"size", 5}, {"branchSize", 5}, {"flanges", 3}, {"endSize", 3}, {"slope", 1.5}});
+    });
+    ExpectAdded(FeatureType::Pipe, 2);
+    EXPECT_EQ(Bodies(), 7U) << "three pipes, a tee and three reducers";
+    const auto pipe = session.ListFeatures().back();
+    EXPECT_DOUBLE_EQ(pipe.parameters.at("pipeEnd"), 2.0);
+    EXPECT_DOUBLE_EQ(pipe.parameters.at("flanges"), 0.0);
+    // The pipe rises 1.5 % up to where the 76 mm reducer starts.
+    EXPECT_NEAR(session.ListBodies().front().bounds.max.z, 0.5 * 60.3 + 0.015 * (900.0 - 76.0), 0.05);
+}
+
+TEST_F(DesktopFrameTest, HoseConnectsTwoBodies) {
+    const auto first = AddBox(50, 50, 50);
+    const auto second = AddBox(50, 50, 50, {400, 200, 0});
+    Select(Face(first, {1, 0, 0}));
+    ClickAndUse("pipeButton", [&](QDialog& panel) {
+        Select(Face(second, {-1, 0, 0}), true);
+        panel.findChild<QComboBox*>("kind")->setCurrentIndex(3);
+        EXPECT_TRUE(panel.findChild<QComboBox*>("size")->isHidden());
+        EXPECT_TRUE(panel.findChild<QComboBox*>("routeStyle")->isHidden());
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>("length")->isHidden());
+        EXPECT_TRUE(panel.findChild<QLabel*>("facts")->text().contains("Hose to cut")) << panel.findChild<QLabel*>("facts")->text().toStdString();
+        panel.findChild<QCheckBox*>("sleeves")->setChecked(true);
+        Accept(panel, {{"radius", 60}});
+    });
+    ExpectAdded(FeatureType::Pipe, 3);
+    EXPECT_EQ(Bodies(), 5U);
+}
+
 TEST_F(DesktopFrameTest, PipeConnectsTheSelectedFacesOfTwoBodies) {
     const auto first = AddBox(50, 50, 50);
     const auto second = AddBox(50, 50, 50, {300, 200, 0});

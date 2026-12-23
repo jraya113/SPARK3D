@@ -118,4 +118,33 @@ TEST_F(DesktopMoldTest, CoolingAndPinsKnowTheirMold) {
     EXPECT_EQ(session.ListBodies().size(), 7U);
 }
 
+TEST_F(DesktopMoldTest, MoldBaseFindsTheCavityAndThePins) {
+    AddBox(40, 30, 20);
+    ClickAndAccept("moldButton");
+    ExpectAdded(FeatureType::MoldSplit, 2);
+    const auto cavity = session.ListFeatures().back().outputBodyId;
+    Select(cavity + ".core");
+    ClickAndUse("ejectorPinsButton", [&](QDialog& panel) { Accept(panel, {{"count", 2}, {"behind", 80}}); });
+    ExpectAdded(FeatureType::EjectorPins, 3);
+    const auto pins = session.ListFeatures().back().id;
+    Select(cavity + ".core");
+    ClickAndUse("moldBaseButton", [&](QDialog& panel) {
+        EXPECT_EQ(panel.findChild<QComboBox*>("pins")->currentIndex(), 1);
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>("stroke")->isHidden());
+        EXPECT_TRUE(panel.findChild<QDoubleSpinBox*>("width")->isHidden());
+        auto* size = panel.findChild<QComboBox*>("size");
+        size->setCurrentIndex(1);
+        EXPECT_FALSE(panel.findChild<QDoubleSpinBox*>("width")->isHidden());
+        size->setCurrentIndex(size->findText("246 x 296 mm"));
+        Accept(panel);
+    });
+    ExpectAdded(FeatureType::MoldBase, 4);
+    const auto base = session.ListFeatures().back();
+    EXPECT_EQ(base.toolBodyId, cavity);
+    EXPECT_EQ(base.referenceFeatureId, pins);
+    EXPECT_DOUBLE_EQ(base.parameters.at("width"), 246.0);
+    EXPECT_DOUBLE_EQ(base.parameters.at("length"), 296.0);
+    EXPECT_EQ(session.ListBodies().size(), 5U + 34U);
+}
+
 } // namespace

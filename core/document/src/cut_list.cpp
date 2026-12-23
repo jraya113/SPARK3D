@@ -78,12 +78,7 @@ std::string BendsOf(const generators::TubeFacts& tube) {
 
 /// The parts of a Pipe, in the order of its bodies. Empty when its lines are gone.
 generators::PipeRoute PartsOf(const FeatureNode& f, const ICommandSession& session) {
-    const auto choice = PipeOf(f);
-    const auto lines = RouteLines(f, session);
-    if (!choice || !lines) {
-        return {};
-    }
-    auto route = generators::MakePipe(lines.value, choice.value.spec);
+    auto route = PipeRouteOf(f, session);
     return route ? std::move(route.value) : generators::PipeRoute{};
 }
 

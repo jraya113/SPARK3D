@@ -1623,13 +1623,27 @@ A bent tube also shows its **Bends**, in the order in which a bending machine ta
 
 #### Pipe {#pipeButton design.pipe icon=pipe}
 
-Runs a bent tube, or welded pipes with elbows and flanges, along the lines of sketches or the edges of a body.
+Runs a bent tube, welded pipes with their fittings, or a hose along the lines of sketches or the edges of a body.
 
 1. Draw the middle of the pipe as lines and arcs in one or more sketches. Lines that meet at their ends form one run.
-2. Choose the **Kind**. A bent tube is one body with the **Bend radius** you give. A welded pipe has a body for each straight pipe, elbow and flange, in the sizes of EN 10220 or ASME schedule 40.
-3. Turn on **Flanges** to close the open ends of a welded pipe with flanges for 16 bar.
+2. Choose the **Kind**. A bent tube is one body with the **Bend radius** you give. A welded pipe has a body for each straight pipe and fitting, in the sizes of EN 10220 or ASME schedule 40. For a hose, see below.
+3. For a welded pipe, choose what goes on its **Open ends**: flanges for 16 bar, caps, or reducers to a smaller size. Pipes of ASME schedule 40 have no flanges yet.
 
 Corners are rounded by themselves, so draw them sharp. A line that ends on the side of another one makes a branch.
+
+A welded pipe has more settings:
+
+- **Size of branches** gives the branches a smaller size than the pipe that they leave.
+- **Tees** puts a tee, or a cross, where a branch leaves at a right angle. Without it, for slanted branches, and for sizes that have no tee, the branch is welded to the side of the pipe.
+- **Short elbows** bend tighter. There are none below DN 25 or 1 inch.
+
+**Slope of level pipes** makes a line drain by itself. Draw the line level and set how much it falls, such as 1 %. All level pipes then fall toward the end of the main line, or toward its start with **Drains to the start**. Between two parts, both ends keep their height, so the way needs an upright part that can take up the difference. Elbows into upright pipes then bend a little more or less than 90 degrees, and the Cut List shows the angle. The pipe also meets a part at that small slant.
+
+A **Hose** runs smoothly from one place to another, or through the corners of a sketch.
+
+- **Bend radius** is the tightest that the hose may bend, from its data sheet. SPARK3D takes the shortest way that respects it, and refuses a way that is tighter.
+- **Length** sets how long the hose is, with its ends. What it has to spare hangs down. SPARK3D does not calculate how the weight or the pressure moves the hose.
+- **Straight ends** is the length for the fittings. With 0 it is 1.5 times the diameter. **Crimped sleeves** puts a sleeve around each end.
 
 To connect two parts, set **Along** to **From one part to another** and select where the pipe starts and ends under **Places**: the round edge of an opening, or a flat face. The pipe leaves each place straight and finds a way with few bends.
 
@@ -1675,7 +1689,7 @@ Makes the two halves of a mold around a part: the cavity and the core.
 6. For several parts in one mold, set **Parts beside each other** and **Rows of parts**, up to 64 in all, and the distances between them. The first one is where your part is, and the runner has to reach them all. **Turn every second one around** lets slides or gates lie on the outer sides. This needs a flat parting line.
 7. Use **Show opened by** to see into the halves. The slides move out as well.
 
-The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Then add [Cooling](#moldCoolingButton) and [Ejector Pins](#ejectorPinsButton).
+The parting line follows the outline of the part, and through holes are shut off. A round bar on its side parts straight through its axis, also across its flat ends. Other walls without draft go to the cavity, or to the core when you turn that on. An opening that gets wider behind the face, or lies in a round wall, gets no slide. Then add [Cooling](#moldCoolingButton), [Ejector Pins](#ejectorPinsButton) and a [Mold Base](#moldBaseButton).
 
 #### Cooling {#moldCoolingButton design.mold_cooling icon=mold-cooling}
 
@@ -1698,6 +1712,21 @@ Adds the pins that push the part off the core, and their holes.
 4. **Length behind the core** is how far the pins stand out to the plate that moves them, with the head.
 
 The pins have the diameters and heads of ISO 6751. Their ends follow the surface of the core. The hole fits closely at the part and is wider below that. Each body has the length of its pin in the name, so that you can order the next longer one and shorten it.
+
+#### Mold Base {#moldBaseButton design.mold_base icon=mold-base}
+
+Adds the plates, guides and screws that hold a mold in the machine.
+
+The base has clamping plates, plates around both halves, a support plate, spacer blocks, ejector plates, guide pillars with bushes, return pins, screws and a locating ring. The name of each plate has its size, for ordering.
+
+1. Finish the two halves first, with their cooling and ejector pins. The base needs a flat parting line and halves with the same outline, which [Mold](#moldButton) makes. It can't hold slides.
+2. Select the core. The cavity half and the ejector pins are filled in.
+3. Choose the **Size**. **Smallest that fits** also keeps the guides and screws clear of the cooling. The guides stand on the two sides across the width. **Guides on the other two sides** turns the base.
+4. Set the thickness of the plates. With ejector pins, their length sets the stroke. If they are too short, SPARK3D says how long they have to be: set that as **Length behind the core** in Ejector Pins.
+
+Holes for the cooling fittings, the sprue and the pins are added. One guide pillar stands 3 mm farther in, so that the mold only closes one way.
+
+The plate sizes are common ones that makers of mold bases list. The thickness of the plates, the guides, and the places of the screws differ from maker to maker. SPARK3D works them out itself, so compare them with the catalog before you order. The screws that hold the cavity and the core in their plates are not added, because only you know where the steel has room for them. Use [Bolted Joint](#boltedJointButton) for those.
 
 #### Gears {#gearsButton design.gears icon=gear-pair}
 

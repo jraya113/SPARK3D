@@ -35,9 +35,25 @@ struct RouteSource {
 /// What the numbers of a Pipe say, and its size when it comes from a standard.
 struct PipeChoice {
     generators::PipeSpec spec;
-    std::string name; // "20x2" or "DN 50"
+    std::string name;    // "20x2" or "DN 50"
+    std::string branch;  // Of its branches, when they have another size
+    std::string reduced; // Of the small end of its reducers
+    std::optional<generators::HoseSpec> hose;
 };
 [[nodiscard]] kernel::Result<PipeChoice> PipeOf(const FeatureNode& feature);
+/// "Elbow 90 deg DN 50"
+[[nodiscard]] std::string PartName(const PipeChoice& choice, const generators::PipePart& part);
+
+/// The pieces that a Pipe is made of, in the order of its bodies.
+[[nodiscard]] kernel::Result<generators::PipeRoute> PipeRouteOf(const FeatureNode& feature, const RouteSource& source);
+[[nodiscard]] kernel::Result<generators::PipeRoute> PipeRouteOf(const FeatureNode& feature, const ICommandSession& session);
+
+/// What a Pipe is like, without any solids.
+struct PipeFacts {
+    std::vector<generators::TubeFacts> runs;
+    double tightest = 0.0; // Radius of the tightest bend of a hose
+};
+[[nodiscard]] kernel::Result<PipeFacts> DescribePipe(const FeatureNode& feature, const ICommandSession& session);
 
 [[nodiscard]] generators::HarnessSpec HarnessOf(const FeatureNode& feature);
 

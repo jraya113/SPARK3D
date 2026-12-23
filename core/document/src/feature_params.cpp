@@ -345,7 +345,9 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::Pipe: {
         static const Names kNames{param::kKind, param::kSize, param::kOuterDiameter, param::kThickness,
                                   param::kRadius, param::kFlanges, param::kRouteStyle,
-                                  param::kStraightEnd, param::kInsertion};
+                                  param::kStraightEnd, param::kInsertion, param::kPipeEnd, param::kEndSize,
+                                  param::kBranchSize, param::kTees, param::kShortElbows, param::kSlope,
+                                  param::kAxis, param::kFlipped, param::kLength, param::kSleeves};
         return kNames;
     }
     case FeatureType::Harness: {
@@ -376,6 +378,12 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::EjectorPins: {
         static const Names kNames{param::kAxis, param::kFlipped, param::kCount, param::kDiameter, param::kBehind,
                                   param::kGuide, param::kClearance};
+        return kNames;
+    }
+    case FeatureType::MoldBase: {
+        static const Names kNames{param::kAxis, param::kFlipped, param::kWidth, param::kLength, param::kTurned,
+                                  param::kClampPlate, param::kOverhang, param::kSupportPlate, param::kRetainerPlate,
+                                  param::kEjectorPlate, param::kStroke, param::kLocatingRing};
         return kNames;
     }
     case FeatureType::Constraint: {
@@ -523,6 +531,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::RocketLug:
     case FeatureType::MoldSplit:
     case FeatureType::EjectorPins:
+    case FeatureType::MoldBase:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:

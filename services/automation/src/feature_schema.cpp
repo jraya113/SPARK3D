@@ -100,6 +100,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::MoldSplit, "The cavity and core halves of a mold around a body. axis is the way they open. countX and countY above 1 put several parts into the mold. Each side face in faces has openings and gets a slide. The lines of the sketches in references, drawn where the halves meet, become the runner. They end on the part at a gate, and one end is away from it for the sprue", "body faces references"},
     TypeText{FeatureType::MoldCooling, "Bores for cooling water in one piece of a mold. axis is the way the mold opens, and flipped is for the piece above the part. count bores run along axis2, behind the part, or the lines of sketch say where they go", "body sketch"},
     TypeText{FeatureType::EjectorPins, "Pins through the core of a mold that push the part out, with their holes. diameter is a standard one: 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20 or 25. The points of sketch say where they go, or count pins find places with the cavity half as toolBody", "body toolBody sketch"},
+    TypeText{FeatureType::MoldBase, "The plates, guide pillars, return pins and screws around the core, which is body, and the cavity, which is toolBody. reference is the EjectorPins feature, or none. axis is the way the mold opens. The guides stand beside the halves along width. A width of 0 takes the smallest common size that fits", "body toolBody reference"},
     TypeText{FeatureType::Constraint, "Holds a face or edge of one component to one of another. Joints leave some motion free. Gear, Rack and Screw link joints, given as references", "references body face toolBody toolFace"},
     TypeText{FeatureType::SheetMetalContour, "Bends an open sketch of lines and arcs into a sheet", "sketch"},
     TypeText{FeatureType::SheetMetalFold, "Bends a flat piece of a sheet along a line in a sketch", "body face sketch"},
@@ -183,6 +184,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     if (parameter == param::kGrade) {
         return {"8.8", "10.9", "12.9"};
     }
+    if (parameter == param::kPipeEnd) {
+        return {"Open", "Caps", "Reducers"};
+    }
     if (parameter == param::kFitting) {
         return {"None", "G1/8", "G1/4", "G3/8", "G1/2"};
     }
@@ -223,7 +227,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         }
         case FeatureType::TrimMember: return {"ToFace", "AroundBody"};
         case FeatureType::EndCap: return {"Section", "Rectangle"};
-        case FeatureType::Pipe: return {"Tube", "EN10220", "ASME"};
+        case FeatureType::Pipe: return {"Tube", "EN10220", "ASME", "Hose"};
         case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
         case FeatureType::SheetMetalHem: return {"Single", "Teardrop", "Rolled", "Double"};
@@ -237,7 +241,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 27> kSwitches{param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 30> kSwitches{param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,

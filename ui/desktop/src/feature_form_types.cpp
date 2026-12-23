@@ -65,6 +65,7 @@ bool FeatureForm::Build() {
     case Type::MoldSplit: MoldSplit(); return true;
     case Type::MoldCooling: MoldCooling(); return true;
     case Type::EjectorPins: EjectorPins(); return true;
+    case Type::MoldBase: MoldBase(); return true;
     case Type::SheetMetalUnfold: SheetUnfold(); return true;
     case Type::SheetMetalRefold: SheetRefold(); return true;
     case Type::SheetMetalPunch: SheetPunch(); return true;

@@ -9,16 +9,22 @@ add_library(spark3d_generators STATIC
     src/gears.cpp
     src/harness_layout.cpp
     src/harness_plan.cpp
+    src/hoses.cpp
     src/keyways.cpp
     src/library.cpp
     src/library_tables.cpp
+    src/mold_base.cpp
     src/part_shapes.cpp
+    src/pipe_tables.cpp
+    src/pipes.cpp
     src/port_routes.cpp
     src/profile_tables.cpp
     src/profiles.cpp
+    src/route_network.cpp
     src/routes.cpp
     src/rocket_shapes.cpp
     src/shafts.cpp
+    src/sloped_lines.cpp
     src/springs.cpp
 )
 add_library(spark3d::generators ALIAS spark3d_generators)

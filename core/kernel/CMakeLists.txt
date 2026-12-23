@@ -22,6 +22,7 @@ add_library(spark3d_kernel STATIC
     src/solid_features.cpp
     src/surface_features.cpp
     src/surface_samples.cpp
+    src/tube_sweep.cpp
     src/helical_features.cpp
     src/compare.cpp
     src/measure.cpp

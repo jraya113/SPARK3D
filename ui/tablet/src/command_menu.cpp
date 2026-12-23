@@ -71,6 +71,7 @@ constexpr Place kPlaces[] = {
     {"moldButton", "mold", "Insert"},
     {"moldCoolingButton", "mold-cooling", "Insert"},
     {"ejectorPinsButton", "ejector-pins", "Insert"},
+    {"moldBaseButton", "mold-base", "Insert"},
     {"cutListButton", "cut-list", "More"},
     {"noseConeButton", "nose-cone", "Insert"},
     {"bodyTubeButton", "body-tube", "Insert"},

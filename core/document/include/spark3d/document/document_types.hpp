@@ -94,6 +94,9 @@ enum class FeatureType {
     /// Pins through the core of a mold, targetBodyId, that push the part out. toolBodyId is the cavity
     /// half, for pins that find their places. Otherwise a sketch says where they go.
     EjectorPins,
+    /// The plates, guides and screws around the core, targetBodyId, and the cavity, toolBodyId. The
+    /// EjectorPins in referenceFeatureId, or none, get their holes.
+    MoldBase,
     /// Holds a face or edge of one component, `targetFaceId` on targetBodyId, to one of another
     /// component or body, `toolFaceId` on toolBodyId. Both may name an edge. The document moves the
     /// components so that all constraints hold together. The kinds that link joints have the joints
@@ -150,7 +153,8 @@ enum class RocketLoadKind { Parachute, Electronics, Ballast, Other };
 enum class BoltEnd { Nut, ThreadedHole }; // In the last body
 enum class TrimKind { ToFace, AroundBody };
 enum class CapShape { Section, Rectangle };
-enum class PipeKind { Tube, En, Asme }; // Bent tube, or welded pipe of a standard
+enum class PipeKind { Tube, En, Asme, Hose }; // Bent tube, welded pipe of a standard, or a hose
+enum class PipeEnd { Open, Caps, Reducers };  // Of a welded pipe without flanges
 enum class RibDirection { WithinSketch, NormalToSketch };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other
