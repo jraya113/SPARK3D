@@ -536,7 +536,7 @@ TEST_F(SheetMetalFeatureTest, FrontSideAndFormingLinesChangeTheFlatPattern) {
         }
     }
     ASSERT_EQ(sides.size(), 2u);
-    std::vector<bool> up;
+    std::vector<bool> bendsUp;
     for (const auto& side : sides) {
         FeatureNode f;
         f.type = FeatureType::SheetMetalSide;
@@ -546,9 +546,9 @@ TEST_F(SheetMetalFeatureTest, FrontSideAndFormingLinesChangeTheFlatPattern) {
         const auto flat = FlatPatternOf(session, body);
         ASSERT_TRUE(flat.ok) << flat.error;
         EXPECT_NEAR(flat.value.lengthMm, before.value.lengthMm, 1.0e-6);
-        up.push_back(flat.value.bends.at(0).up);
+        bendsUp.push_back(flat.value.bends.at(0).up);
     }
-    EXPECT_NE(up[0], up[1]);
+    EXPECT_NE(bendsUp[0], bendsUp[1]);
     EXPECT_NEAR(Volume(body), volume, 1.0e-9);
     FeatureNode bad;
     bad.type = FeatureType::SheetMetalSide;
