@@ -99,7 +99,8 @@ std::vector<std::pair<int, QRectF>> DrawingCanvas::CubeOfPlacing() const {
     const double arrow = byTouch_ ? 36.0 : 18.0;
     const QRectF frame = FrameAround(*base);
     const double around = size / 2.0 + arrow + 6.0;
-    QPointF middle = frame.topRight() + QPointF(around, -around);
+    // The panel of the command is at the right on the tablet, and at the left on the desktop.
+    QPointF middle = byTouch_ ? frame.topLeft() - QPointF(around, around) : frame.topRight() + QPointF(around, -around);
     middle.setX(std::clamp(middle.x(), around, std::max(around, width() - around)));
     middle.setY(std::clamp(middle.y(), around, std::max(around, height() - around)));
     const auto at = [&](double x, double y, double wide) {

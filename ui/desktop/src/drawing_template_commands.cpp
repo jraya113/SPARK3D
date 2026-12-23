@@ -66,7 +66,7 @@ bool DesktopWorkspace::IsDrawingUntouched() const {
 
 bool DesktopWorkspace::StartDrawing() {
     const bool isEmpty = session_.ListFeatures().empty(); // Otherwise the drawing has the unit of the model.
-    NewDrawingDialog dialog(drawing::NewDrawing(), StartTemplate(), isEmpty ? UnitOfNewDocuments() : Unit(), isEmpty, byTouch_, this);
+    NewDrawingDialog dialog(drawing::NewDrawing(), StartTemplate(), isEmpty ? UnitOfNewDocuments() : Unit(), isEmpty, byTouch_, ParameterDialog::HostOr(this));
     if (dialog.exec() != QDialog::Accepted) {
         return false;
     }

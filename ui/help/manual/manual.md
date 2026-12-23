@@ -3561,10 +3561,10 @@ On a Windows tablet or a laptop, tap **Desktop** to use them.
 
 1. Tap **Drawing**, and choose the paper the first time.
 2. Tap **Base View**. Drag the view to its place, and tap beside it for each other view you want. Then tap **OK**.
-3. Choose a tool at the left and tap the sheet. A message says what to tap next.
-4. Tap **PDF** or **DXF** at the right to export, or **Done** to go back to the model.
+3. Tap a group at the left, such as **Dimensions**, choose a tool and tap the sheet. A message says what to tap next.
+4. Tap **Export** at the right for a PDF or DXF file, or **Done** to go back to the model.
 
-Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it.
+Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it, or tap it and choose **Edit** or **Delete** at the bottom.
 
 To place something exactly, keep the finger down and move it. The sheet shows the result, and lifting the finger puts it there.
 
