@@ -1000,7 +1000,8 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
     spec.taperDegrees = Get(f, param::kTaperDeg, 0.0);
     spec.scaleToRail = GetInt(f, param::kScaleToRail, 0) != 0;
     spec.rail = rails.value.empty() ? Shape{} : rails.value.front();
-    const bool isPlain = rails.value.empty() && spec.twistDegrees == 0.0 && spec.taperDegrees == 0.0;
+    spec.law = {f.law, GetInt(f, param::kLawStraight, 0) != 0};
+    const bool isPlain = rails.value.empty() && spec.twistDegrees == 0.0 && spec.taperDegrees == 0.0 && f.law.empty();
     if (!isPlain && (MakesSurface(f) || orientation == kernel::SweepOrientation::Parallel)) {
         return Fail(MakesSurface(f) ? "A twist, a taper and a guide rail are for solids only"
                                     : "A profile that keeps its direction cannot follow a twist, a taper or a guide rail");
@@ -1030,26 +1031,14 @@ Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
         if (!sketch) {
             return Fail(SketchMissing(id));
         }
-        if (sketch->type == FeatureType::Sketch3D) {
-            const auto line = MakesSurface(f) ? PathOf(*sketch) : kernel::Result<Shape>::Failure(
-                "A 3D sketch can shape a loft that makes a surface. For a solid, select flat profiles");
-            if (!line) {
-                return Fail(line.error);
-            }
-            sections.push_back(line.value);
-            continue;
-        }
-        const auto curves = ProfileOf(*sketch->sketch);
-        const auto points = LoosePointsOf(*sketch->sketch);
-        const auto section = curves.empty() && points.size() == 1
-                                 ? kernel::MakePointSection(InSpace(sketch->plane, points.front()))
-                             : MakesSurface(f) ? kernel::MakeLines(curves, sketch->plane)
-                                               : kernel::MakeProfileFaces(curves, sketch->plane);
+        const auto section = LoftSectionOf(*sketch, MakesSurface(f));
         if (!section) {
             return Fail(section.error);
         }
         sections.push_back(section.value);
-        (i == 0 ? spec.startNormal : spec.endNormal) = sketch->plane.normal;
+        if (sketch->type != FeatureType::Sketch3D) {
+            (i == 0 ? spec.startNormal : spec.endNormal) = sketch->plane.normal;
+        }
     }
     const auto addFace = [&](const std::string& bodyId, const std::string& faceId, kernel::LoftEnd& end) {
         const auto target = FindTargetFace(context, bodyId, faceId, true);
@@ -1100,11 +1089,22 @@ Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
         }
         centerline = path.value;
     }
+    if (!f.matchedPlaces.empty()) {
+        if (!centerline.IsNull()) {
+            return Fail("Points that belong together work without a centerline");
+        }
+        auto matched = kernel::MatchSections(sections, f.matchedPlaces);
+        if (!matched) {
+            return Fail(matched.error);
+        }
+        sections = std::move(matched.value);
+        spec.matched = true;
+    }
     if (MakesSurface(f)) {
-        return Done(kernel::LoftLines(sections, GetInt(f, param::kRuled, 0) != 0, centerline));
+        return Done(kernel::LoftLines(sections, GetInt(f, param::kRuled, 0) != 0, centerline, spec.matched));
     }
     return Combine(f, context, !isPlain ? kernel::LoftSectionsWith(sections, spec) :
-                   kernel::LoftSections(sections, GetInt(f, param::kRuled, 0) != 0, centerline));
+                   kernel::LoftSections(sections, GetInt(f, param::kRuled, 0) != 0, centerline, spec.matched));
 }
 
 Outcome RibSketch(const FeatureNode& f, const FeatureContext& context) {

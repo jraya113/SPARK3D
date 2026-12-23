@@ -77,6 +77,7 @@ inline constexpr char kNearest[] = "nearest";           // 1 matches the nearest
 inline constexpr char kSmallest[] = "smallest";
 inline constexpr char kHoleSize[] = "holeSize";
 inline constexpr char kMergeFaces[] = "mergeFaces"; // 1 makes one face of those that go on into each other
+inline constexpr char kLawStraight[] = "lawStraight"; // 1 goes in even steps between the rows of a sweep's table
 /// Of ControlPoints: the size of the net, and a kernel::BorderHold.
 inline constexpr char kPointsAcross[] = "pointsAcross";
 inline constexpr char kPointsAlong[] = "pointsAlong";

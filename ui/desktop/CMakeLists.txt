@@ -93,6 +93,7 @@ add_library(spark3d_ui_desktop STATIC
     src/surface_analysis.cpp
     src/feature_form_mold.cpp
     src/feature_form_plastic.cpp
+    src/feature_form_loft.cpp
     src/feature_form_points.cpp
     src/feature_form_space.cpp
     src/material_catalog.cpp
@@ -145,6 +146,8 @@ add_library(spark3d_ui_desktop STATIC
     src/sign_form.hpp
     src/surface_commands.cpp
     src/surface_forms.cpp
+    src/sweep_table.cpp
+    src/sweep_table.hpp
     src/body_visibility.cpp
     src/presentation_commands.cpp
     src/ribbon_view_tab.cpp

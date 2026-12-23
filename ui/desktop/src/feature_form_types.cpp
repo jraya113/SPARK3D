@@ -1,5 +1,7 @@
 // The inputs of each type of feature. See feature_form.hpp.
 #include "feature_form.hpp"
+#include "feature_form_loft.hpp"
+#include "sweep_table.hpp"
 #include "spark3d/document/plastic_rule.hpp"
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/generators/library.hpp"
@@ -475,13 +477,28 @@ void FeatureForm::Sweep() {
     twist->setToolTip(Tr("How far the profile turns from the start of the path to its end"));
     auto* taper = Angle(param::kTaperDeg, "taper", Tr("Taper:"), 0.0, -80.0, 80.0);
     taper->setToolTip(Tr("Positive makes the shape narrower towards its end"));
+    auto* change = panel_.AddChoice(QStringLiteral("sizeAndTwist"), Tr("Size and twist:"), {Tr("Even"), Tr("From a table")});
+    change->setCurrentIndex(start_.law.empty() ? 0 : 1);
+    change->setToolTip(Tr("A table says how large and how far turned the profile is at places along the path"));
+    sweepTable_ = std::make_shared<SweepTable>(panel_, start_.law);
+    auto* table = sweepTable_.get();
+    QObject::connect(table, &SweepTable::Changed, &panel_, [this]() { Changed(); });
+    auto* straight = Check(param::kLawStraight, "lawStraight", Tr("Straight between the rows"));
     auto* result = ResultInputs(sketch, nullptr, true);
+    const auto hasTable = [=]() {
+        const bool isPlain = follows->currentIndex() != 0 || result->currentIndex() == result->count() - 1;
+        return !isPlain && rail->currentIndex() == 0 && change->currentIndex() == 1;
+    };
     OnChange([=, this]() {
         const bool isPlain = follows->currentIndex() != 0 || result->currentIndex() == result->count() - 1;
+        const bool isFree = !isPlain && rail->currentIndex() == 0;
         panel_.SetShown(rail, !isPlain);
         panel_.SetShown(scale, !isPlain && rail->currentIndex() > 0);
-        panel_.SetShown(twist, !isPlain && rail->currentIndex() == 0);
-        panel_.SetShown(taper, !isPlain && rail->currentIndex() == 0);
+        panel_.SetShown(change, isFree);
+        panel_.SetShown(twist, isFree && !hasTable());
+        panel_.SetShown(taper, isFree && !hasTable());
+        table->SetShown(hasTable());
+        panel_.SetShown(straight, hasTable());
     });
     OnRead([=](FeatureNode& f) {
         const bool isPlain = follows->currentIndex() != 0 || result->currentIndex() == result->count() - 1;
@@ -492,10 +509,14 @@ void FeatureForm::Sweep() {
         } else {
             Drop(f, {param::kScaleToRail});
         }
-        if (isPlain || rail->currentIndex() > 0 || twist->value() == 0.0) {
+        f.law = hasTable() ? table->Rows() : std::vector<kernel::LawPoint>();
+        if (f.law.empty()) {
+            Drop(f, {param::kLawStraight});
+        }
+        if (isPlain || hasTable() || rail->currentIndex() > 0 || twist->value() == 0.0) {
             Drop(f, {param::kTwistDeg});
         }
-        if (isPlain || rail->currentIndex() > 0 || taper->value() == 0.0) {
+        if (isPlain || hasTable() || rail->currentIndex() > 0 || taper->value() == 0.0) {
             Drop(f, {param::kTaperDeg});
         }
     });
@@ -665,6 +686,10 @@ void FeatureForm::Loft() {
             Drop(f, {param::kEndWeight});
         }
     });
+    panel_.SetSection(ParameterDialog::Section::Behavior);
+    loftPoints_ = std::make_shared<LoftPoints>(
+        *this, sections, [center]() { return center->currentIndex() <= 0; },
+        [result]() { return result->currentIndex() == result->count() - 1; });
     if (IsNew() && onlyOpen) {
         result->setCurrentIndex(result->count() - 1);
     }

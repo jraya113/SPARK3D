@@ -311,7 +311,7 @@ private:
         if (wires.IsEmpty()) {
             return "A loft needs at least one section that is not a point";
         }
-        if (wires.Length() > 1) { // The same number of sides for all, which begin at matching corners
+        if (wires.Length() > 1 && !spec_.matched) { // The same number of sides for all, which begin at matching corners
             BRepFill_CompatibleWires match(wires);
             match.Perform();
             if (!match.IsDone()) {

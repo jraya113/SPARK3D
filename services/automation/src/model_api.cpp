@@ -395,6 +395,8 @@ std::vector<Entry> MakeEntries() {
         {"toolBodies", texts},
         {"toolFace", Text("Face on the second body")},
         {"toolEdges", texts},
+        {"law", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"description", "For SweepSketch: rows of [part of the length from 0 to 1, size, twist in degrees]"}}},
+        {"match", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"description", "For LoftSketch: rows with one place for each section that belong together"}}},
         {"moves", {{"type", "array"}, {"items", {{"type", "array"}, {"items", {{"type", "number"}}}}}, {"description", "For ControlPoints: [row, column, x, y, z] for each point that moves"}}},
         {"operation", Text("Fuse, Cut or Common with the body")},
         {"shapes", shapes},

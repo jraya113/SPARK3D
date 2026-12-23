@@ -362,7 +362,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::SweepSketch: {
         static const Names kNames{param::kParallel, param::kSurface, param::kTwistDeg, param::kTaperDeg,
-                                  param::kRails, param::kScaleToRail};
+                                  param::kRails, param::kScaleToRail, param::kLawStraight};
         return kNames;
     }
     case FeatureType::LoftSketch: {

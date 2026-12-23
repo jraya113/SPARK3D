@@ -310,6 +310,22 @@ const FeatureNode* FindLines(const std::string& id, const FeatureContext& contex
     return flat ? flat : FindActive(id, context, FeatureType::Sketch3D);
 }
 
+kernel::Result<Shape> LoftSectionOf(const FeatureNode& sketch, bool forSurface) {
+    if (sketch.type == FeatureType::Sketch3D) {
+        return forSurface ? PathOf(sketch) : kernel::Result<Shape>::Failure(
+            "A 3D sketch can shape a loft that makes a surface. For a solid, select flat profiles");
+    }
+    if (!sketch.sketch) {
+        return kernel::Result<Shape>::Failure("The sketch is empty");
+    }
+    const auto curves = ProfileOf(*sketch.sketch);
+    const auto points = LoosePointsOf(*sketch.sketch);
+    if (curves.empty() && points.size() == 1) {
+        return kernel::MakePointSection(InSpace(sketch.plane, points.front()));
+    }
+    return forSurface ? kernel::MakeLines(curves, sketch.plane) : kernel::MakeProfileFaces(curves, sketch.plane);
+}
+
 kernel::Result<Shape> PathOf(const FeatureNode& sketch) {
     if (sketch.type == FeatureType::Sketch) {
         return kernel::MakePath(ProfileOf(*sketch.sketch), sketch.plane);

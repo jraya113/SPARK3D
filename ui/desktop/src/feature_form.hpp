@@ -23,6 +23,8 @@
 
 namespace spark3d::ui::desktop {
 
+class SweepTable;
+
 /// The inputs of one feature in a command panel. The same form makes a new feature and edits an
 /// existing one, and shows the result in the 3D view while the user changes it.
 class FeatureForm final : public QObject {
@@ -382,6 +384,9 @@ private:
     class SpaceDrawing;
     std::shared_ptr<SpaceDrawing> drawing_; // While the user draws a 3D sketch
     class PointNetEditing;
+    std::shared_ptr<SweepTable> sweepTable_;     // Size and twist of a sweep
+    class LoftPoints;
+    std::shared_ptr<LoftPoints> loftPoints_;     // Points of a loft that belong together
     std::shared_ptr<PointNetEditing> pointNet_; // While the user moves control points
 };
 

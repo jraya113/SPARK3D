@@ -5,7 +5,9 @@
 #include "spark3d/document/space_sketch.hpp"
 #include "spark3d/freeform/cage.hpp"
 #include "spark3d/kernel/kernel_types.hpp"
+#include "spark3d/kernel/section_match.hpp"
 #include "spark3d/kernel/surface_points.hpp"
+#include "spark3d/kernel/sweep_law.hpp"
 
 #include <map>
 #include <memory>
@@ -257,6 +259,8 @@ struct FeatureNode {
     /// The copies that a pattern leaves out, as PatternCopy counts them.
     std::vector<int> skippedCopies;
     std::vector<kernel::PointMove> pointMoves{}; // Of ControlPoints
+    std::vector<kernel::LawPoint> law{};         // Of SweepSketch: size and twist along the path
+    std::vector<kernel::MatchedPlaces> matchedPlaces{}; // Of LoftSketch: points of the sections that belong together
     std::map<std::string, double> parameters;
     /// Formulas for some of `parameters`, by parameter name. The document keeps the values up to date.
     std::map<std::string, std::string> formulas;

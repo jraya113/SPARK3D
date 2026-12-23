@@ -19,7 +19,7 @@ namespace spark3d::kernel {
 [[nodiscard]] Result<Shape> SweepLines(const Shape& lines, const Shape& path, SweepOrientation orientation);
 /// Each section is one line or a point, all lines open or all closed.
 [[nodiscard]] Result<Shape> LoftLines(
-    const std::vector<Shape>& sections, bool ruled, const Shape& centerline = {});
+    const std::vector<Shape>& sections, bool ruled, const Shape& centerline = {}, bool matched = false);
 
 /// Copies of faces that stay together, moved along their normals. A distance of 0 only copies them.
 [[nodiscard]] Result<Shape> OffsetFaces(const Shape& body, const std::vector<int>& faces, double distance);
