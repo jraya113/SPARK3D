@@ -3,6 +3,7 @@
 #include "spark3d/kernel/kernel_types.hpp"
 #include "spark3d/simulation/flow_results.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string>
@@ -21,6 +22,13 @@ struct AirField {
     [[nodiscard]] std::size_t Count(std::size_t axis) const { return lines[axis].empty() ? 0 : lines[axis].size() - 1; }
     [[nodiscard]] std::size_t Cells() const { return Count(0) * Count(1) * Count(2); }
     [[nodiscard]] std::size_t At(std::size_t i, std::size_t j, std::size_t k) const { return i + Count(0) * (j + Count(1) * k); }
+    /// The other way round: which box it is along X, Y and Z.
+    [[nodiscard]] std::array<std::size_t, 3> PlaceOf(std::size_t cell) const {
+        // An empty field has no boxes to ask for, but compilers see a division by zero.
+        const std::size_t x = std::max<std::size_t>(Count(0), 1);
+        const std::size_t y = std::max<std::size_t>(Count(1), 1);
+        return {cell % x, cell / x % y, cell / (x * y)};
+    }
 };
 
 struct CoolingResult {

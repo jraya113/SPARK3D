@@ -373,6 +373,20 @@ TEST(CoolingStudyTest, SaysWhatIsWrong) {
     EXPECT_TRUE(cancelled.error.empty());
 }
 
+TEST(CoolingStudyTest, ABoxIsFoundByItsNumber) {
+    AirField air;
+    EXPECT_EQ(air.PlaceOf(0)[0], 0u); // Without any box
+    EXPECT_TRUE(AirLines(air, 5).empty());
+    EXPECT_TRUE(SliceAir(air, 2, 0.0, AirQuantity::Speed).points.empty());
+    air.lines = {std::vector<double>{0, 1, 2, 3}, {0, 1, 2}, {0, 1, 2, 3, 4}};
+    for (std::size_t cell = 0; cell < air.Cells(); ++cell) {
+        const auto place = air.PlaceOf(cell);
+        EXPECT_LT(place[0], 3u);
+        EXPECT_LT(place[1], 2u);
+        EXPECT_EQ(air.At(place[0], place[1], place[2]), cell);
+    }
+}
+
 TEST(CoolingStudyTest, CellsBeyondCountingAreRefused) {
     for (const double size : {1.0e-5, 1.0e-8, 1.0e-300}) {
         auto r = BoardWithChip();

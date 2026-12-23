@@ -189,9 +189,7 @@ std::vector<AirLine> AirLines(const AirField& air, int count) {
     const auto wanted = std::min(static_cast<std::size_t>(count), starts.size());
     for (std::size_t n = 0; n < wanted; ++n) {
         const std::size_t cell = starts[(2 * n + 1) * starts.size() / (2 * wanted)];
-        const std::size_t i = cell % air.Count(0);
-        const std::size_t j = cell / air.Count(0) % air.Count(1);
-        const std::size_t k = cell / (air.Count(0) * air.Count(1));
+        const auto [i, j, k] = air.PlaceOf(cell);
         const Vec3 start{Middle(air.lines[0], i), Middle(air.lines[1], j), Middle(air.lines[2], k)};
         AirLine back;
         AirLine line;

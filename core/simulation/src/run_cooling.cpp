@@ -37,8 +37,8 @@ class Boxes {
 public:
     explicit Boxes(const AirGrid& grid) : grid_(grid) {}
     [[nodiscard]] std::array<std::size_t, 3> PlaceOf(std::size_t cell) const {
-        const std::size_t x = grid_.Count(0);
-        const std::size_t y = grid_.Count(1);
+        const std::size_t x = std::max<std::size_t>(grid_.Count(0), 1);
+        const std::size_t y = std::max<std::size_t>(grid_.Count(1), 1);
         return {cell % x, cell / x % y, cell / (x * y)};
     }
     [[nodiscard]] double Wide(std::size_t axis, std::size_t i) const { return grid_.lines[axis][i + 1] - grid_.lines[axis][i]; } // m
@@ -167,7 +167,7 @@ public:
         double nearest = std::numeric_limits<double>::max();
         double found = 0.0;
         for (const auto cell : cells_[static_cast<std::size_t>(part)]) {
-            const std::array<std::size_t, 3> place{cell % air_.Count(0), cell / air_.Count(0) % air_.Count(1), cell / (air_.Count(0) * air_.Count(1))};
+            const auto place = air_.PlaceOf(cell);
             double square = 0.0;
             for (std::size_t a = 0; a < 3; ++a) {
                 const double away = 0.5 * (air_.lines[a][place[a]] + air_.lines[a][place[a] + 1]) - at[a];
