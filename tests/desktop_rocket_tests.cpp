@@ -1,6 +1,7 @@
 #include "desktop_test_fixture.hpp"
 #include "openrocket_test_design.hpp"
 #include "spark3d/document/rocket_parts.hpp"
+#include "spark3d/materials/material_library.hpp"
 #include "spark3d/rocketry/motor.hpp"
 #include "spark3d/rocketry/parts_catalog.hpp"
 
@@ -259,6 +260,10 @@ TEST_F(DesktopRocketTest, FinStrengthMatchesAHandCalculation) {
     ClickAndAccept("motorMountButton");
     ReadMotor(WriteMotors("one.eng", kTestMotor));
     workspace.findChild<QPushButton*>("finStrengthButton")->click();
+    // The corner stress grows with Poisson's ratio, which the beam formula leaves out. So it is fixed here,
+    // whatever the library has for the material.
+    const int own = static_cast<int>(spark3d::materials::Library().size());
+    ClickAndAccept("studyMaterialButton", {{"studyMaterial", own}, {"poissonRatio", 0.3}});
     Click("solveButton");
     ASSERT_NE(status.find("Solved"), std::string::npos) << status;
     const QString path = folder.filePath("strength.html");
