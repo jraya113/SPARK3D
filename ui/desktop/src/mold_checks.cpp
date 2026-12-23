@@ -1,5 +1,6 @@
 // Draft Analysis and Wall Thickness. Both color the body while their panel is open.
 #include "parameter_dialog.hpp"
+#include "spark3d/document/plastic_rule.hpp"
 #include "spark3d/inspection/surface_checks.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -100,7 +101,8 @@ void DesktopWorkspace::OnCheckDraft() {
     auto* axis = panel.AddChoice(QStringLiteral("axis"), tr("Mold opens along:"), {tr("X"), tr("Y"), tr("Z")});
     axis->setCurrentIndex(2);
     auto* flipped = panel.AddCheck(QStringLiteral("flipped"), tr("Cavity on the other side"), false);
-    auto* angle = panel.AddAngle(QStringLiteral("angle"), tr("Wanted draft:"), 1.0, 0.0, 45.0);
+    const auto rule = document::FindPlasticRule(session_.ListGlobalParameters());
+    auto* angle = panel.AddAngle(QStringLiteral("angle"), tr("Wanted draft:"), rule ? rule->draftDegrees : 1.0, 0.0, 45.0);
     auto* note = panel.AddNote(QStringLiteral("facts"));
     note->setTextFormat(Qt::RichText);
     CheckedBody checked;
@@ -146,8 +148,9 @@ void DesktopWorkspace::OnCheckThickness() {
     }
     ParameterDialog panel(tr("Wall Thickness"), this);
     auto* body = AddCheckedBody(panel);
-    auto* thin = panel.AddLength(QStringLiteral("least"), tr("Too thin below:"), 1.0, 0.0, 10000.0);
-    auto* thick = panel.AddLength(QStringLiteral("most"), tr("Too thick above:"), 4.0, 0.0, 10000.0);
+    const auto rule = document::FindPlasticRule(session_.ListGlobalParameters());
+    auto* thin = panel.AddLength(QStringLiteral("least"), tr("Too thin below:"), rule ? rule->leastWall : 1.0, 0.0, 10000.0);
+    auto* thick = panel.AddLength(QStringLiteral("most"), tr("Too thick above:"), rule ? rule->mostWall : 4.0, 0.0, 10000.0);
     auto* note = panel.AddNote(QStringLiteral("facts"));
     note->setTextFormat(Qt::RichText);
     CheckedBody checked;

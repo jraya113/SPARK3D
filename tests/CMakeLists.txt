@@ -21,6 +21,7 @@ add_executable(spark3d_core_tests
     surface_samples_tests.cpp
     surface_history_tests.cpp
     body_features_tests.cpp
+    plastic_features_tests.cpp
     part_command_tests.cpp
     bend_part_tests.cpp
     unwrap_tests.cpp

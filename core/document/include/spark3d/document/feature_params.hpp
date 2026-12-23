@@ -288,6 +288,18 @@ inline constexpr char kOverhang[] = "overhang"; // How far the motor sticks out 
 inline constexpr char kCanopy[] = "canopy"; // Diameter of an open parachute
 inline constexpr char kDragCoefficient[] = "dragCoefficient";
 
+// Plastic parts. The `kDiameter` and `kBore` of a Boss are for the screw head, `kDiameterEnd`, `kBore2`
+// and `kDepth` for its thread. `kCount`, `kThickness`, `kLength` and `kStartOffset` are for its ribs.
+inline constexpr char kSeat[] = "seat";       // A kernel::ScrewSeat
+inline constexpr char kCollar[] = "collar";   // Height of the ring that centers one boss in the other. 0 is none
+inline constexpr char kReach[] = "reach";     // Of an arm, from the parting plane to where it holds
+inline constexpr char kLanding[] = "landing"; // The flat top of a hook, which is `kDepth` high
+inline constexpr char kEntryDeg[] = "entryDeg";
+inline constexpr char kHoldDeg[] = "holdDeg"; // 90 never opens by itself
+inline constexpr char kOutside[] = "outside"; // 1 puts a Lip without edges along the outside of its rim
+inline constexpr char kHollow[] = "hollow";
+inline constexpr char kClearAbove[] = "clearAbove"; // 1 takes away what the body has over a Rest
+
 // Mold bases. A width of 0 takes the smallest common size that fits.
 inline constexpr char kClampPlate[] = "clampPlate";
 inline constexpr char kSupportPlate[] = "supportPlate";

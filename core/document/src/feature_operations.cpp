@@ -5,6 +5,7 @@
 #include "frame_features.hpp"
 #include "generated_features.hpp"
 #include "mold_features.hpp"
+#include "plastic_features.hpp"
 #include "part_commands.hpp"
 #include "rocket_features.hpp"
 #include "route_features.hpp"
@@ -82,14 +83,7 @@ kernel::Result<std::vector<Axis3>> HoleAxes(const FeatureNode& f, const FeatureC
     if (!sketch) {
         return Out::Failure(SketchMissing(f.referenceFeatureId));
     }
-    std::vector<kernel::Vec2> places = LoosePointsOf(*sketch->sketch);
-    if (places.empty()) {
-        for (const auto& curve : ProfileOf(*sketch->sketch)) {
-            if (curve.kind == kernel::SketchCurveKind::Circle) {
-                places.push_back(curve.points.front());
-            }
-        }
-    }
+    const auto places = MarkedPlaces(*sketch->sketch);
     if (places.empty()) {
         return Out::Failure("The sketch has no points or circles that say where the holes go");
     }
@@ -1799,6 +1793,10 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::SplitBody: return SplitBody(f, context);
     case FeatureType::SplitFace: return SplitFace(f, context);
     case FeatureType::AlignBody: return AlignBody(f, context);
+    case FeatureType::Boss:
+    case FeatureType::SnapFit:
+    case FeatureType::Lip:
+    case FeatureType::Rest: return EvaluatePlastic(f, context);
     case FeatureType::Slot:
     case FeatureType::Grill:
     case FeatureType::RuleFillet:

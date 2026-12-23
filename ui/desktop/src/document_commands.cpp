@@ -287,6 +287,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"model.edit_form", &DesktopWorkspace::OnEditForm},
         {"model.edit_feature", &DesktopWorkspace::OnEditFeature},
         {"model.derive", &DesktopWorkspace::OnDerive},
+        {"model.plastic_rule", &DesktopWorkspace::OnPlasticRule},
         {"asm.as_built_joint", &DesktopWorkspace::OnAsBuiltJoint},
         {"asm.rigid_group", &DesktopWorkspace::OnRigidGroup},
         {"asm.contact_set", &DesktopWorkspace::OnContactSet},

@@ -1,9 +1,20 @@
 <RCC>
     <qresource prefix="/spark3d/ui/icons">
         <file>svg/about.svg</file>
+        <file>svg/boss-head.svg</file>
+        <file>svg/boss-thread.svg</file>
+        <file>svg/boss.svg</file>
         <file>svg/draft-both-sides.svg</file>
         <file>svg/draft-from-base.svg</file>
         <file>svg/draft-from-plane.svg</file>
+        <file>svg/lip-groove.svg</file>
+        <file>svg/lip-raised.svg</file>
+        <file>svg/lip.svg</file>
+        <file>svg/plastic-rule.svg</file>
+        <file>svg/rest.svg</file>
+        <file>svg/snap-fit.svg</file>
+        <file>svg/snap-hook.svg</file>
+        <file>svg/snap-loop.svg</file>
         <file>svg/start-face.svg</file>
         <file>svg/start-offset.svg</file>
         <file>svg/start-sketch.svg</file>
