@@ -55,6 +55,9 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 These came with v0.8.0-review.8, after v0.8.0-review.7:
 
+- **Home page:** SPARK3D starts with the [Home page](#home), which offers every kind of document and shows recent files as pictures.
+- **Tabs:** the ribbon only has the [tabs that fit](#tabs) what is open. Simulate, Electronics, Aircraft, Rocket, Drawing and Render open from the new [Environments tab](#environments).
+- **Model browser:** [bodies](#browser) are called Solid1 and can be renamed, features can go into [folders](#browser-folders), and right-click menus have more commands. A document keeps its [properties](#properties), such as a part number.
 - **Keys:** [letters start commands](#shortcuts), such as CH for Chamfer, LO for Loft and REC for Rectangle. A box beside the pointer lists the commands that fit. Drawings have letters too. Some old keys changed: Chamfer was Ctrl+Shift+K, and Trim was X.
 - **Your own commands:** [Customize](#customizeButton) changes keys, puts commands in a ribbon panel of your own, and changes the right-click menus.
 - **Settings:** the new [Tools tab](#tools) has [Application Options](#optionsButton) for what you prefer everywhere, and [Document Settings](#documentSettingsButton) for the open document. **Shortcuts** and **SpaceMouse** moved there from the View tab.
@@ -94,7 +97,7 @@ To start with an empty part instead, clear **Start with the Home page** in the [
 
 The ribbon only has the tabs that fit what is open:
 
-- A part has **Sheet Metal**, and an assembly has **Assemble**.
+- A part has **Sheet Metal**, an assembly has **Assemble**, and a [presentation](#presentation) has **Presentation**.
 - **Sketch** is there while you draw a sketch.
 - Simulate, Electronics, Aircraft, Rocket, Drawing and Render open from [Environments](#environments). **Finish** at their right end closes them again.
 
@@ -105,16 +108,16 @@ The ribbon only has the tabs that fit what is open:
 | [Sheet Metal](#sheet-metal) | Fold and unfold sheets, and get the flat pattern |
 | [Assemble](#assemblies) | Put saved parts together, connect them and move them |
 | [Design](#design) | Add frames, pipes, gears, shafts, springs, bolted joints and molds |
-| [Rocket](#rockets) | Design a model rocket and calculate its flight |
 | [Inspect](#checks) | Measure, and check walls, draft and surfaces |
 | [Annotate](#annotate) | Write sizes, tolerances and weld symbols on the model |
 | [Tools](#tools) | Set your preferences, keys, own ribbon panel and right-click menus |
 | [Manage](#manage) | Set parameters, materials and versions, write rules and scripts, and work by voice or with an AI program |
 | [View](#view-tab) | Change how the model and the window look |
-| [Environments](#environments) | Open the tabs below, up to Render |
+| [Environments](#environments) | Open Simulate, Electronics, Aircraft, Rocket, Drawing and Render |
 | [Simulate](#simulate) | Calculate stress, vibration, heat and flow |
 | [Electronics](#electronics) | Open circuit boards from KiCad and simulate them |
 | [Aircraft](#aircraft) | Design drones and airplanes and fly them |
+| [Rocket](#rockets) | Design a model rocket and calculate its flight |
 | [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists. While a sheet is shown, it is called **Place Views** |
 | [Render](#render) | Make photorealistic pictures |
 | [Presentation](#presentation) | Make exploded views, assembly instructions and videos |
@@ -513,7 +516,7 @@ A sketch is a flat drawing that commands such as Extrude, Revolve, Sweep and Lof
 
 The view turns so that you look straight at the sketch, and the model stays in sight behind it. You can turn the view at any time and draw on in the turned view: hold **Shift** and drag with the middle mouse button, or use the view cube. [Look At](#lookAtButton) turns it back. Turn the wheel to zoom, drag with the middle button to pan, and press **Home** to see everything.
 
-While a sketch is open, only the Sketch tab and the View tab are available. A green ring shows that your click will attach to an existing point or curve.
+While a sketch is open, the ribbon has the Sketch tab. A command from another tab, such as **Extrude**, finishes the sketch first and then uses it. A green ring shows that your click will attach to an existing point or curve.
 
 When the window is not wide enough, the constraints and Construct are in the **Constrain** and **Format** buttons.
 
@@ -1877,6 +1880,8 @@ While this window is open, the SpaceMouse does not move your model and its butto
 
 An assembly is a document that holds parts from other files. A part can be used many times, and every copy follows its file. You can also draw bodies in the assembly itself.
 
+The tab is there in every assembly. To start one, click **Assembly** on the [Home page](#home) or choose **File > New Assembly**.
+
 Save each part as its own document first. Keep the parts in the folder of the assembly, or in folders next to it: then you can move or copy them all together.
 
 #### Place {#placeButton asm.place icon=insert-component}
@@ -2345,6 +2350,8 @@ The stiffness is computed from the usual formulas for spring steel or stainless 
 
 Designs model rockets and high-power hobby rockets that fly on commercial motors. A rocket starts with a **Nose Cone**. Each part after that joins the last one by itself, or the part that you select first. The parts are normal features: double-click one in the model browser to change it, and the parts behind it follow.
 
+Click **Rocket** in the [Environments tab](#environments) to open it.
+
 Every part has a material, which gives its weight. If you have weighed the real part, enter that in **Measured weight**, and it counts instead.
 
 ![A rocket with three fins. The Rocket Flight panel at the right shows its motor, weight, stability, height and landing speed.](images/rocket.png)
@@ -2580,7 +2587,7 @@ The file has the layers OUTLINE, BEND_UP, BEND_DOWN and FORM. FORM holds the wid
 
 This tab calculates how a body behaves: how it bends and where it is stressed, how it vibrates, when it buckles, and how warm it gets. It also calculates how air or a liquid flows around a body or through it. The calculation runs on your own computer, with CalculiX for bodies and OpenFOAM for flows.
 
-To check a part:
+Click **Simulate** in the [Environments tab](#environments) to open it. To check a part:
 
 1. Click **New Study**, choose the body and what you want to know.
 2. Check the material with **Study Material**.
@@ -2854,6 +2861,8 @@ Set the element size, then choose an INP file for CalculiX or an MSH file for Op
 
 An electronic device is a circuit board with its components, as a 3D model that also knows its connectors and connections. You draw the circuit and the board in KiCad, a free program from [kicad.org](https://www.kicad.org), and open the board here. SPARK3D needs KiCad 7 or newer on this computer. A PLC can be made without KiCad, with [New PLC](#newPlcButton).
 
+Click **Electronics** in the [Environments tab](#environments) to open it.
+
 #### Open Board {#openKicadBoardButton icon=circuit-board}
 
 Makes a 3D device from a KiCad board, with the board and every component as a body.
@@ -3041,6 +3050,8 @@ Wires are saved in the assembly. They connect the devices that are placed in it 
 
 This tab is for drones and airplanes. You make one from your own dimensions or start from a ready design, change its weights, motor, propeller and battery, see how well it flies, and watch it fly in the 3D view.
 
+Click **Aircraft** in the [Environments tab](#environments) to open it.
+
 The results come from calculations, not from measurements. Check a real aircraft yourself before you build or fly it.
 
 #### New Drone {#newDroneButton icon=aircraft-new-drone}
@@ -3123,7 +3134,7 @@ While the sheet is shown, the tab is called **Place Views**, and **Annotate** be
 
 ![A sheet with three views and an isometric view of the plate, and a title block in the lower right corner.](images/drawing-sheet.png)
 
-The first click on the **Drawing** tab asks for the paper, as [New Drawing](#newDrawingAction) does. Then make the drawing:
+Click **Drawing** in the [Environments tab](#environments), or on the [Home page](#home). The first time, SPARK3D asks for the paper, as [New Drawing](#newDrawingAction) does. Then make the drawing:
 
 1. Click **Base View**. Drag the view to its place, and click beside it for each other view you want. Then click **OK**.
 2. Add more views with **Projected View**, **Section** or **Detail**.
@@ -3549,6 +3560,8 @@ A sheet is printed at its true size when the paper is large enough. On smaller p
 
 This tab makes photorealistic pictures of the model. While it is open, the picture takes the place of the 3D view. It is grainy at first and gets clearer by itself. Nothing you change here changes the model.
 
+Click **Render** in the [Environments tab](#environments) to open it.
+
 ![The Render tab with a steel flange on a red base. The materials are listed at the right, and the line below the picture shows how far it is.](images/render-tab.png)
 
 | To do this | Do this |
@@ -3625,6 +3638,8 @@ A frame around the picture shows what will be on it. **Good** is enough for most
 
 ## Presentation tab {#presentation}
 
+This tab is there while a presentation is open. To make one, see [Save as Presentation](#savePresentationButton).
+
 [Exploded View](#explodeButton) draws the parts apart. It is the same command as in the **Assemble** tab, and [Animation](#animationButton) can show the parts coming together.
 
 A **presentation** is a file of its own that shows a part or an assembly in one or more views. Each view has its own spacing between the parts, hidden parts, camera and animation. The model stays in its own file, and the presentation follows its changes.
@@ -3634,7 +3649,7 @@ A **presentation** is a file of its own that shows a part or an assembly in one 
 Saves the model or assembly as a presentation, a `.spark3dshow` file with views of it, and opens that in a tab of its own.
 
 1. Open the part or assembly and save it.
-2. Click **Save as Presentation** here or in the **File** menu, and choose a name.
+2. Click **Save as Presentation** in the **File** menu, and choose a name.
 3. The presentation starts with the views **Assembled** and **Exploded**. A part with one body gets one view.
 4. Double-click a view in the browser to show it. What you now change with [Exploded View](#explodeButton), by dragging a part, by hiding parts or with [Animation](#animationButton) belongs to that view.
 5. Save the presentation like any other document.
@@ -4014,7 +4029,7 @@ Exports contain every body in the document, except a flat pattern or a mesh, whi
 
 Tablet mode is a layout for a touchscreen or pen. The model fills the screen, and the tools are in floating panels. Click the button at the top right corner of the desktop window, or press **Ctrl+Tab**. Your model stays the same. Tap **Desktop** to go back.
 
-![Tablet mode with a side face of the plate selected. The tools for a face are listed at the left, and an arrow with a value of 0 mm is on the face.](images/tablet-mode.png)
+![Tablet mode with the top face of the plate selected. The tools for a face are listed at the left, and an arrow with a value of 0 mm is on the face.](images/tablet-mode.png)
 
 ### Move around and select {#tablet-navigate}
 
@@ -4321,6 +4336,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | **OK** in a panel is grey | Fill in the field that still asks for a face, edge, body or value |
 | Extrude asks for a plane although there is a sketch | A solid was already made from that sketch. Click the sketch in the model browser, then click Extrude |
 | **OK** in the Extrude panel is grey | Click an area of the sketch in the 3D view. An area needs a closed outline |
+| A tab is missing | The ribbon only has the [tabs that fit](#tabs) the document. Simulate, Electronics, Aircraft, Rocket, Drawing and Render open from [Environments](#environments) |
 | “Draw a sketch first” | Finish a sketch, then start the command again |
 | “Finish the sketch first” | Click **Finish Sketch** or **Cancel Sketch** |
 | “This contradicts the other constraints” | Delete a dimension or constraint that you no longer need, then try again |
