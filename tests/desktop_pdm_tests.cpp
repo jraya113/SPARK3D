@@ -1,5 +1,6 @@
 // The PDM tab together with a real server on this computer.
 #include "desktop_test_fixture.hpp"
+#include "database.hpp"
 #include "pdm_page.hpp"
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
@@ -460,7 +461,7 @@ TEST_F(DesktopPdmTest, SharesTheViewWithoutItsHiddenBodies) {
             auto* table = views.findChild<QTableWidget*>(QStringLiteral("pdmViews"));
             ASSERT_TRUE(QTest::qWaitFor([&]() { return table->rowCount() == 1; }, 20000));
             EXPECT_EQ(table->item(0, 0)->text(), QStringLiteral("Bracket"));
-            const auto shared = vault->SharedViews();
+            const auto shared = vault->SharedViews({"ada", pdm::Role::Administrator});
             ASSERT_EQ(shared.size(), 1U);
             EXPECT_EQ(views.findChild<QLineEdit*>(QStringLiteral("pdmViewLink"))->text(),
                       QStringLiteral("https://127.0.0.1:%1/view/%2").arg(server->Port()).arg(QString::fromStdString(shared[0].token)));
@@ -486,6 +487,37 @@ TEST_F(DesktopPdmTest, SharesTheViewWithoutItsHiddenBodies) {
     Settle();
     ASSERT_TRUE(QTest::qWaitFor([this]() { return awaited.empty(); }, 20000));
     EXPECT_EQ(Error(), "");
+}
+
+TEST_F(DesktopPdmTest, AnEndedViewCanStillBeDeleted) {
+    Connect();
+    const std::string content(64, 'a');
+    std::filesystem::create_directories(vault->ContentPath(content).parent_path());
+    QFile model(QString::fromStdU16String(vault->ContentPath(content).u16string()));
+    ASSERT_TRUE(model.open(QIODevice::WriteOnly));
+    model.write("model");
+    model.close();
+    const auto view = vault->ShareView({"ada", pdm::Role::Administrator}, "Old bracket", content, 1);
+    pdm::Database((vault->Folder() / "vault.db").string()).Run("UPDATE shared_views SET expires = 5 WHERE id = ?", view.id);
+    Next<QDialog>([this](QDialog& views) {
+        auto* table = views.findChild<QTableWidget*>(QStringLiteral("pdmViews"));
+        ASSERT_TRUE(QTest::qWaitFor([&]() { return table->rowCount() == 1; }, 20000));
+        EXPECT_TRUE(table->item(0, 3)->text().startsWith(QStringLiteral("Ended"))) << table->item(0, 3)->text().toStdString();
+        EXPECT_TRUE(views.findChild<QLineEdit*>(QStringLiteral("pdmViewLink"))->text().isEmpty());
+        EXPECT_FALSE(views.findChild<QPushButton*>(QStringLiteral("pdmCopyLink"))->isEnabled());
+        Next<QMessageBox>([](QMessageBox& box) {
+            EXPECT_NE(box.informativeText().indexOf(QStringLiteral("cannot be undone")), -1);
+            box.button(QMessageBox::No)->click();
+        });
+        views.findChild<QPushButton*>(QStringLiteral("pdmDeleteView"))->click();
+        EXPECT_EQ(table->rowCount(), 1);
+        Next<QMessageBox>([](QMessageBox& box) { box.button(QMessageBox::Yes)->click(); });
+        views.findChild<QPushButton*>(QStringLiteral("pdmDeleteView"))->click();
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return table->rowCount() == 0; }, 20000));
+        views.reject();
+    });
+    Click("pdmSharedViewsButton");
+    EXPECT_FALSE(vault->HasContent(content));
 }
 
 TEST_F(DesktopPdmTest, FindsSimilarPartsInAFolderAndInTheVault) {

@@ -845,6 +845,7 @@ if(TARGET spark3d::ui_desktop)
     if(TARGET spark3d::pdm)
         target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_pdm_tests.cpp)
         target_link_libraries(spark3d_desktop_workspace_tests PRIVATE spark3d::pdm)
+        target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src)
         add_dependencies(spark3d_desktop_workspace_tests spark3d_pdm_server)
         target_compile_definitions(spark3d_desktop_workspace_tests PRIVATE
             SPARK3D_PDM_SERVER_PROGRAM="$<TARGET_FILE:spark3d_pdm_server>")
@@ -1053,6 +1054,7 @@ if(TARGET spark3d::pdm)
             GTest::gtest
             Qt6::Test
     )
+    target_include_directories(spark3d_pdm_tests PRIVATE ${CMAKE_SOURCE_DIR}/services/pdm/src) # The tests let time pass.
     add_dependencies(spark3d_pdm_tests spark3d_pdm_server)
     target_compile_definitions(spark3d_pdm_tests PRIVATE SPARK3D_PDM_SERVER="$<TARGET_FILE:spark3d_pdm_server>")
     gtest_discover_tests(spark3d_pdm_tests DISCOVERY_TIMEOUT 60)

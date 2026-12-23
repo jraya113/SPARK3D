@@ -109,12 +109,13 @@ void DesktopWorkspace::OnUpdateComponents() {
         Report(result, tr("Changed %1 to fit.").arg(adapted.files.join(QStringLiteral(", "))));
         return;
     }
+    const QString stays = tr("The files of the parts stay as they are, so some parts do not fit.");
     if (result.ok && session_.ContentId() == before) {
         ClearError();
-        emit StatusMessage(wereLoose ? tr("The parts are back where their relationships hold them.") : tr("All parts are up to date."));
+        emit StatusMessage(adapted.declined ? stays : wereLoose ? tr("The parts are back where their relationships hold them.") : tr("All parts are up to date."));
         return;
     }
-    if (Report(result, tr("Took over the changed parts.")) && !result.failedFeatureIds.empty()) {
+    if (Report(result, adapted.declined ? stays : tr("Took over the changed parts.")) && !result.failedFeatureIds.empty()) {
         Refuse(tr("After the update, these no longer work: %1. Point at one in the browser to see why.")
                    .arg(NamesOf(result.failedFeatureIds)));
     }

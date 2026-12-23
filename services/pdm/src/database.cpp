@@ -74,7 +74,8 @@ Database::Database(const std::string& file) {
     sqlite3_busy_timeout(handle_, 10000);
     try {
         // FULL: a version that the server has confirmed survives a power cut.
-        Script("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;");
+        Script("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; "
+               "PRAGMA secure_delete = ON;"); // What is deleted is overwritten.
     } catch (...) {
         sqlite3_close(handle_);
         throw;

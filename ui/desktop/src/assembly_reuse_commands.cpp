@@ -12,14 +12,17 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QSignalBlocker>
 #include <QToolButton>
 
 #include <algorithm>
+#include <set>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -206,6 +209,7 @@ void DesktopWorkspace::OnAdaptSize() {
     const auto all = document::ReadAdaptiveSizes(session_);
     const auto chosen = SelectedComponent();
     std::vector<document::AdaptiveSize> next;
+    std::string agreed; // The panel says that this file changes.
     {
         ParameterDialog panel(tr("Adapt Size"), this);
         panel.SetSection(ParameterDialog::Section::Input);
@@ -314,32 +318,71 @@ void DesktopWorkspace::OnAdaptSize() {
         if (!accepted) {
             return;
         }
+        if (const auto f = session_.GetFeature(read().componentId); f && !removed->isChecked()) {
+            agreed = f->componentFile;
+        }
     }
-    const auto adapted = AdaptParts();
+    const auto adapted = AdaptParts(agreed);
     if (!adapted.problem.isEmpty()) {
         emit DocumentMutated();
         Refuse(adapted.problem);
         return;
     }
     Report(document::CommandResult::Success("Adaptive"),
-           adapted.files.isEmpty() ? tr("The part fits. Update Parts checks it again.") : tr("Changed %1 to fit.").arg(adapted.files.join(QStringLiteral(", "))));
+           adapted.declined && adapted.files.isEmpty() ? tr("The files of the parts stay as they are.")
+           : adapted.files.isEmpty()                   ? tr("The part fits. Update Parts checks it again.")
+                                                       : tr("Changed %1 to fit.").arg(adapted.files.join(QStringLiteral(", "))));
 }
 
-DesktopWorkspace::Adapted DesktopWorkspace::AdaptParts() {
+bool DesktopWorkspace::MayAdapt(const std::vector<std::string>& files) {
+    constexpr std::size_t kMostNames = 12;
+    QStringList names;
+    for (const auto& file : files) {
+        names << QDir::toNativeSeparators(QString::fromStdString(file));
+    }
+    QMessageBox box(QMessageBox::Question, tr("Change Part Files"),
+                    files.size() == 1 ? tr("This part no longer fits, so its file has to change:") : tr("These %1 parts no longer fit, so their files have to change:").arg(files.size()),
+                    QMessageBox::Yes | QMessageBox::No, this);
+    box.setObjectName(QStringLiteral("adaptQuestion"));
+    box.setTextFormat(Qt::PlainText);
+    QString list = names.mid(0, kMostNames).join(QLatin1Char('\n'));
+    if (files.size() > kMostNames) {
+        list += QLatin1Char('\n') + tr("and %1 more, see the details").arg(files.size() - kMostNames);
+        box.setDetailedText(names.join(QLatin1Char('\n')));
+    }
+    box.setInformativeText(list + QStringLiteral("\n\n") + tr("Other assemblies with the same parts change too. Undo does not bring the old sizes back. Go ahead?"));
+    box.setDefaultButton(QMessageBox::No);
+    return box.exec() == QMessageBox::Yes;
+}
+
+DesktopWorkspace::Adapted DesktopWorkspace::AdaptParts(const std::string& agreed) {
     Adapted out;
+    std::set<std::string> allowed{agreed};
     for (int round = 0; round < kMostRounds; ++round) {
         const auto changes = document::ChangesToAdapt(session_);
         if (changes.empty()) {
             return out;
         }
-        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        std::vector<std::string> asked;
         for (const auto& change : changes) {
             const QString file = QString::fromStdString(change.file);
-            const QString name = QFileInfo(file).completeBaseName();
             if (DocumentAt(file)) {
-                out.problem = tr("%1 has to change to fit, but it is open. Save and close it, then click Update Parts.").arg(name);
-                break;
+                out.problem = tr("%1 has to change to fit, but it is open. Save and close it, then click Update Parts.").arg(QFileInfo(file).completeBaseName());
+                return out;
             }
+            if (!allowed.contains(change.file)) {
+                asked.push_back(change.file);
+            }
+        }
+        // One part can move another, so a later round can come to files that were not asked for yet.
+        if (!asked.empty() && !MayAdapt(asked)) {
+            out.declined = true;
+            return out;
+        }
+        allowed.insert(asked.begin(), asked.end());
+        QGuiApplication::setOverrideCursor(Qt::WaitCursor);
+        for (const auto& change : changes) {
+            const QString name = QFileInfo(QString::fromStdString(change.file)).completeBaseName();
             if (const auto done = document::AdaptFile(change, components_); !done) {
                 out.problem = tr("%1 could not change to fit: %2").arg(name, QString::fromStdString(done.error));
                 break;

@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS view_comments (
     id INTEGER PRIMARY KEY AUTOINCREMENT, view INTEGER NOT NULL REFERENCES shared_views (id), name TEXT NOT NULL,
     text TEXT NOT NULL, time INTEGER NOT NULL, mark TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS comment_views ON view_comments (view);
+CREATE TABLE IF NOT EXISTS unwanted_contents (content TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS shapes (content TEXT PRIMARY KEY, shape TEXT NOT NULL) WITHOUT ROWID;
 )";
 constexpr std::int64_t kMostViewSize = 256LL * 1024 * 1024; // More than a web browser shows well
@@ -397,6 +398,7 @@ Vault::Vault(const fs::path& folder) : folder_(folder) {
     impl_->db.Script(kLaterTables);
     std::error_code failed;
     fs::create_directories(IncomingFolder(), failed);
+    RemoveUnwanted();
 }
 
 Vault::~Vault() = default;
@@ -993,6 +995,10 @@ SharedView ReadView(const Statement& row) {
     return {row.Number(0), row.Text(1), row.Text(2), row.Number(3), row.Number(4), row.Number(5), row.Text(6), {}};
 }
 
+bool MayDelete(const Vault::User& by, const std::string& author) {
+    return by.role == Role::Administrator || (by.role >= Role::Editor && by.name == author);
+}
+
 constexpr const char* kViewColumns = "SELECT id, name, author, time, expires, size, token FROM shared_views ";
 
 } // namespace
@@ -1025,10 +1031,18 @@ SharedView Vault::ShareView(const User& by, const std::string& name, const std::
     return {view, clean, by.name, now, days == 0 ? 0 : now + std::int64_t{86400} * days, size, token, {}};
 }
 
-std::vector<SharedView> Vault::SharedViews() const {
+std::vector<SharedView> Vault::SharedViews(const User& by) const {
     std::vector<SharedView> views;
-    for (auto rows = impl_->db.Query(std::string(kViewColumns) + "WHERE expires = 0 OR expires > ? ORDER BY id DESC", Now()); rows.Next();) {
-        views.push_back(ReadView(rows));
+    const std::int64_t now = Now();
+    for (auto rows = impl_->db.Query(std::string(kViewColumns) + "ORDER BY id DESC"); rows.Next();) {
+        auto view = ReadView(rows);
+        if (view.expires != 0 && view.expires <= now) {
+            if (!MayDelete(by, view.author)) {
+                continue;
+            }
+            view.token.clear(); // Its link leads nowhere any more.
+        }
+        views.push_back(std::move(view));
         // Without the drawings, which only the web page can show.
         for (auto notes = impl_->db.Query("SELECT id, name, text, time, '' FROM view_comments WHERE view = ? ORDER BY id", views.back().id);
              notes.Next();) {
@@ -1040,26 +1054,42 @@ std::vector<SharedView> Vault::SharedViews() const {
 
 void Vault::DeleteSharedView(const User& by, Id view) {
     Need(by, Role::Editor);
-    std::string content;
     {
         Transaction all(impl_->db);
         auto row = impl_->db.Query("SELECT content, author, name FROM shared_views WHERE id = ?", view);
         if (!row.Next()) {
             return; // Someone else was faster.
         }
-        if (row.Text(1) != by.name && by.role != Role::Administrator) {
+        if (!MayDelete(by, row.Text(1))) {
             throw VaultError("Only " + row.Text(1) + " or an administrator can delete this view.");
         }
-        content = row.Text(0);
         const std::string name = row.Text(2);
+        impl_->db.Run("INSERT OR IGNORE INTO unwanted_contents (content) VALUES (?)", row.Text(0));
         impl_->db.Run("DELETE FROM view_comments WHERE view = ?", view);
         impl_->db.Run("DELETE FROM shared_views WHERE id = ?", view);
         impl_->Log(0, by, "Deleted shared view", name);
         all.Commit();
     }
-    if (!impl_->db.Query("SELECT 1 FROM shared_views WHERE content = ? UNION SELECT 1 FROM versions WHERE content = ?", content, content).Next()) {
+    RemoveUnwanted();
+    // What was deleted is still in the log of the database until it is taken over.
+    impl_->db.Script("PRAGMA wal_checkpoint(TRUNCATE);");
+}
+
+void Vault::RemoveUnwanted() {
+    std::vector<std::string> contents;
+    for (auto rows = impl_->db.Query("SELECT content FROM unwanted_contents"); rows.Next();) {
+        contents.push_back(rows.Text(0));
+    }
+    for (const auto& content : contents) {
+        const bool isNeeded =
+            impl_->db.Query("SELECT 1 FROM shared_views WHERE content = ? UNION SELECT 1 FROM versions WHERE content = ?", content, content).Next();
         std::error_code failed;
-        fs::remove(ContentPath(content), failed); // One that is being read now goes with the next clean-up of the disk.
+        if (!isNeeded) {
+            fs::remove(ContentPath(content), failed);
+        }
+        if (!failed) { // Windows keeps a file that someone reads now. It is tried again later.
+            impl_->db.Run("DELETE FROM unwanted_contents WHERE content = ?", content);
+        }
     }
 }
 

@@ -95,7 +95,7 @@ PdmViewsDialog::PdmViewsDialog(PdmSession& session, const PdmSession::Login& log
     resize(720, 560);
     table_ = MakeTable("pdmViews", {tr("View"), tr("Shared by"), tr("Shared"), tr("Ends"), tr("Comments")}, 0, this);
     table_->setColumnWidth(2, 140);
-    table_->setColumnWidth(3, 140);
+    table_->setColumnWidth(3, 170);
     form_->addRow(table_);
     auto* row = new QHBoxLayout;
     link_ = new QLineEdit(this);
@@ -115,19 +115,23 @@ PdmViewsDialog::PdmViewsDialog(PdmSession& session, const PdmSession::Login& log
             }
         });
         row->addWidget(made);
+        return made;
     };
-    button("pdmCopyLink", tr("Copy Link"), [this](const SharedView& view) {
+    linkButtons_ << button("pdmCopyLink", tr("Copy Link"), [this](const SharedView& view) {
         QGuiApplication::clipboard()->setText(LinkOf(login_, view));
         Say(tr("Copied the link. The browser warns about the certificate of the server at the first visit, because the server made it itself."), false);
     });
-    button("pdmOpenView", tr("Open in Browser"), [this](const SharedView& view) { QDesktopServices::openUrl(QUrl(LinkOf(login_, view))); });
+    linkButtons_ << button("pdmOpenView", tr("Open in Browser"), [this](const SharedView& view) { QDesktopServices::openUrl(QUrl(LinkOf(login_, view))); });
     button("pdmDeleteView", tr("Delete"), [this](const SharedView& view) {
         const QString name = QString::fromStdString(view.name);
-        QMessageBox box(QMessageBox::Question, tr("Delete Shared View"), tr("Delete %1? Its link stops working, and its comments are lost.").arg(name),
-                        QMessageBox::Yes | QMessageBox::No, this);
+        QMessageBox box(QMessageBox::Question, tr("Delete Shared View"), tr("Delete %1 for good?").arg(name), QMessageBox::Yes | QMessageBox::No, this);
+        const QString what = tr("Its model and all comments (%1) are removed from the server. This cannot be undone. Backups of the vault that were made before still have them.")
+                                 .arg(view.comments.size());
+        box.setInformativeText(view.token.empty() ? what : tr("Its link stops working.") + QLatin1Char(' ') + what);
+        box.setDefaultButton(QMessageBox::No);
         box.setTextFormat(Qt::PlainText);
         if (box.exec() == QMessageBox::Yes) {
-            Send([id = view.id](PdmSession::Access& access) { access.client->DeleteSharedView(id); }, tr("Deleted %1.").arg(name));
+            Send([id = view.id](PdmSession::Access& access) { access.client->DeleteSharedView(id); }, tr("Deleted %1 for good.").arg(name));
         }
     });
     form_->addRow(row);
@@ -217,7 +221,7 @@ void PdmViewsDialog::Show(const std::vector<SharedView>& views) {
             table_->setItem(i, 0, Cell(QString::fromStdString(view.name)));
             table_->setItem(i, 1, Cell(QString::fromStdString(view.author)));
             table_->setItem(i, 2, Cell(When(view.time)));
-            table_->setItem(i, 3, Cell(view.expires == 0 ? tr("Never") : When(view.expires)));
+            table_->setItem(i, 3, Cell(view.token.empty() ? tr("Ended %1").arg(When(view.expires)) : view.expires == 0 ? tr("Never") : When(view.expires)));
             table_->setItem(i, 4, Cell(QString::number(view.comments.size())));
             line = view.id == select_ ? i : line;
         }
@@ -228,7 +232,12 @@ void PdmViewsDialog::Show(const std::vector<SharedView>& views) {
 
 void PdmViewsDialog::ShowComments() {
     const auto* view = Selected();
-    link_->setText(view ? LinkOf(login_, *view) : QString());
+    const bool hasEnded = view && view->token.empty();
+    link_->setText(view && !hasEnded ? LinkOf(login_, *view) : QString());
+    link_->setPlaceholderText(hasEnded ? tr("Ended, but still on the server until deleted") : tr("Select a view to see its link"));
+    for (auto* button : linkButtons_) {
+        button->setEnabled(!hasEnded);
+    }
     link_->setCursorPosition(0);
     comments_->setRowCount(0);
     if (!view) {
