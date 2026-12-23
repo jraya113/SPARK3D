@@ -550,8 +550,8 @@ TEST_F(DesktopFeatureTest, DeletingASketchOffersToDeleteWhatNeedsIt) {
 }
 
 TEST_F(DesktopFeatureTest, HistoryIsRolledBackAndReorderedByDragging) {
-    Click(QStringLiteral("boxButton"));
-    Click(QStringLiteral("cylinderButton"));
+    AddNamedBox();
+    AddCylinder();
     ASSERT_EQ(Names(), (std::vector<std::string>{"Box1", "Cylinder1"}));
     Drag("End of Part", "Cylinder1");
     EXPECT_EQ(session.ListBodies().size(), 1u) << status;
@@ -594,7 +594,7 @@ TEST_F(DesktopFeatureTest, TheParameterTableChangesTheModel) {
         EXPECT_EQ(table.item(0, 2)->text(), QStringLiteral("30"));
         EXPECT_EQ(dialog.findChild<QLabel*>(QStringLiteral("parameterProblem"))->text(), QString());
     });
-    Click(QStringLiteral("boxButton"));
+    AddNamedBox();
     Edit("Box1", [&](QDialog& panel) {
         Type(panel, "dx", QStringLiteral("width"));
         Accept(panel, {{"dy", 10}, {"dz", 10}});

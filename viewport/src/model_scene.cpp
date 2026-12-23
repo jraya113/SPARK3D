@@ -285,7 +285,9 @@ struct ModelScene::Impl {
     void BuildHighlight(vtkSmartPointer<vtkActor>& actor, vtkSmartPointer<vtkPolyDataMapper>& mapper) {
         mapper = vtkSmartPointer<vtkPolyDataMapper>::New();
         mapper->SetResolveCoincidentTopologyToPolygonOffset();
-        mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-2.0, -2.0);
+        // Together with the global values this leaves out the slope, or a face that is seen from its
+        // edge would show through the ones in front of it.
+        mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-1.0, -4.0);
         mapper->SetRelativeCoincidentTopologyLineOffsetParameters(-3.0, -3.0);
         mapper->ScalarVisibilityOff();
 
@@ -327,7 +329,7 @@ struct ModelScene::Impl {
         mapper->SetInputData(all->GetOutput());
         mapper->ScalarVisibilityOff();
         mapper->SetResolveCoincidentTopologyToPolygonOffset();
-        mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(-1.0, -1.0);
+        mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(0.0, -1.0);
         areaActor = vtkSmartPointer<vtkActor>::New();
         areaActor->SetMapper(mapper);
         areaActor->PickableOff();
@@ -638,7 +640,11 @@ struct ModelScene::Impl {
             renderer->RemoveActor(entry.edgeActor);
             RemoveCut(entry);
         }
+        const bool hadPreview = !preview.empty();
         preview.clear();
+        if (hadPreview) {
+            UpdateHighlightForSelection();
+        }
         for (const auto& id : ghosts) {
             if (const auto it = bodies.find(id); it != bodies.end()) {
                 it->second.edgeActor->GetProperty()->SetOpacity(1.0);
@@ -775,7 +781,8 @@ struct ModelScene::Impl {
             shown->SetDisplayMode(DM_Wireframe);
             auto types = shown->MeshTypesForMode(DM_Wireframe);
             types.Remove(MT_IsoLine);
-            if (item.kind == SelectionKind::Face || item.kind == SelectionKind::Area) {
+            // A preview stands on the chosen areas, so their outline is enough then.
+            if (item.kind == SelectionKind::Face || (item.kind == SelectionKind::Area && preview.empty())) {
                 types.Add(MT_ShadedFace);
             }
             shown->SetMeshTypesForMode(DM_Wireframe, types);
@@ -1365,10 +1372,19 @@ void ModelScene::ShowPreview(const document::FeaturePreview& preview) {
         look->SetDiffuse(0.65);
         look->SetOpacity(0.45);
         entry->edgeActor->GetProperty()->SetColor(0.7 * color[0], 0.7 * color[1], 0.7 * color[2]);
+        if (change.op == BooleanOp::Cut) {
+            // In front of the body, which would hide most of it
+            for (auto* mapper : {entry->shadedActor->GetMapper(), entry->edgeActor->GetMapper()}) {
+                mapper->SetResolveCoincidentTopologyToPolygonOffset();
+                mapper->SetRelativeCoincidentTopologyPolygonOffsetParameters(0.0, -33000.0);
+                mapper->SetRelativeCoincidentTopologyLineOffsetParameters(0.0, -33000.0);
+            }
+        }
     }
     for (const auto& id : preview.removedBodyIds) {
         impl_->MakeGhost(id);
     }
+    impl_->UpdateHighlightForSelection();
     if (!impl_->hasCamera && !impl_->preview.empty()) {
         SetStandardView(StandardView::Isometric); // The first body of the document
     }

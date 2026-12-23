@@ -5,6 +5,7 @@
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
+#include <QTimer>
 #include <QComboBox>
 #include <QCursor>
 #include <QDropEvent>
@@ -77,7 +78,8 @@ void DesktopWorkspace::BuildMiniToolbar() {
     };
     const Entry entries[] = {
         {SelectionKind::Face, "sketch.on_face", "sketch", tr("Create Sketch (S)")},
-        {SelectionKind::Face, "model.extrude", "extrude", tr("Move this face (E)")},
+        {SelectionKind::Face, "model.extrude", "extrude", tr("Extrude (E)")},
+        {SelectionKind::Face, "model.offset_face", "offset-face", tr("Move this face (O)")},
         {SelectionKind::Face, "model.hole", "hole", tr("Hole (H)")},
         {SelectionKind::Edge, "model.fillet", "fillet", tr("Fillet (F)")},
         {SelectionKind::Edge, "model.chamfer", "chamfer", tr("Chamfer (Ctrl+Shift+K)")},
@@ -190,6 +192,11 @@ void DesktopWorkspace::UpdateNavigationButtons(NavigationTool tool) {
 
 void DesktopWorkspace::ShowMarkingMenu(const QPoint& at) {
     miniToolbar_->hide();
+    HidePickHint();
+    if (ParameterDialog::Current()) {
+        ShowPanelMenu(at);
+        return;
+    }
     auto context = shell::SelectionContext::None;
     if (selection_.kind == SelectionKind::Face) {
         context = shell::SelectionContext::PlanarFace;
@@ -217,6 +224,7 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
         } else if (panel) {
             panel->reject();
         } else if (choosingPlane_) {
+            ForgetStart();
             ChoosePlane(false);
         } else {
             viewport_->ClearSelection();
@@ -225,6 +233,9 @@ bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
     }
     if (pressed && !inSketch_ && panel && (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)) {
         panel->accept();
+        return true;
+    }
+    if (pressed && !inSketch_ && panel && typeValue_ && typeValue_(*event)) {
         return true;
     }
     if (event->modifiers() != Qt::NoModifier) {
@@ -269,6 +280,12 @@ bool DesktopWorkspace::eventFilter(QObject* watched, QEvent* event) {
         pickedByMouse_ = mouse->button() == Qt::LeftButton;
         break;
     }
+    case QEvent::MouseMove: {
+        const auto* mouse = static_cast<const QMouseEvent*>(event);
+        mouse->buttons() == Qt::NoButton ? ShowPickHint(viewport_->mapTo(viewportHost_, mouse->position().toPoint())) : HidePickHint();
+        break;
+    }
+    case QEvent::Leave: HidePickHint(); break;
     case QEvent::Wheel: miniToolbar_->hide(); break;
     case QEvent::KeyPress:
     case QEvent::KeyRelease:
@@ -323,6 +340,8 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
         }
         panel->RefreshPicks();
         miniToolbar_->hide();
+        ShowPrompt();
+        return;
     } else if (std::exchange(pickedByMouse_, false)) {
         ShowMiniToolbar();
     } else {
@@ -343,6 +362,7 @@ QString DesktopWorkspace::SelectionText() const {
         return count == 1 ? body : tr("%1 bodies").arg(count);
     case SelectionKind::Face: return count == 1 ? tr("1 face of %1").arg(body) : tr("%1 faces of %2").arg(count).arg(body);
     case SelectionKind::Edge: return count == 1 ? tr("1 edge of %1").arg(body) : tr("%1 edges of %2").arg(count).arg(body);
+    case SelectionKind::Area: return count == 1 ? tr("1 profile") : tr("%1 profiles").arg(count);
     }
     return {};
 }
@@ -384,10 +404,12 @@ void DesktopWorkspace::ResetPicking() {
 void DesktopWorkspace::ShowPickField(const PickField& field) {
     const bool faces = field.Takes(SelectionKind::Face);
     const bool edges = field.Takes(SelectionKind::Edge);
+    const bool areas = field.Takes(SelectionKind::Area);
     const auto items = field.items; // The field follows the selection, which changes now.
     showingPicks_ = true;
     if (viewport_) {
-        viewport_->SetSelectionFilter(faces && edges ? viewport::SelectionFilter::FacesAndEdges
+        viewport_->SetSelectionFilter(areas          ? viewport::SelectionFilter::Areas
+                                      : faces && edges ? viewport::SelectionFilter::FacesAndEdges
                                       : faces        ? viewport::SelectionFilter::Faces
                                       : edges        ? viewport::SelectionFilter::Edges
                                                      : viewport::SelectionFilter::Bodies);
@@ -399,6 +421,8 @@ void DesktopWorkspace::ShowPickField(const PickField& field) {
         selection_ = items.empty() ? viewport::SelectionInfo{} : items.back();
     }
     showingPicks_ = false;
+    ShowPrompt();
+    QTimer::singleShot(0, this, &DesktopWorkspace::ShowPrompt); // When the panel is about to open
 }
 
 bool DesktopWorkspace::RequireSelection(SelectionKind kind, const QString& request) {

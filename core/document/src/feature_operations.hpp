@@ -64,9 +64,6 @@ struct FeatureOutcome {
     std::optional<sheetmetal::OpenBendsPtr> openBends{};
 };
 
-/// The axis that the "axisLine" parameter names: an axis or a line of the sketch.
-[[nodiscard]] kernel::Result<kernel::Axis3> SketchAxis(const FeatureNode& f, const FeatureNode& sketch);
-
 /// True for the features evaluated here rather than in DocumentSession itself.
 [[nodiscard]] bool IsShapeOperation(FeatureType type);
 

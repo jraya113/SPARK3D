@@ -714,7 +714,7 @@ if(TARGET spark3d::ui_desktop)
     # keeps to itself.
     target_include_directories(spark3d_desktop_workspace_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop/src)
     if(TARGET spark3d::sketch)
-        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_sketch_tests.cpp)
+        target_sources(spark3d_desktop_workspace_tests PRIVATE desktop_command_tests.cpp desktop_sketch_tests.cpp)
     endif()
     set(_desktop_environment)
     if(TARGET spark3d::aircraft_flight AND TARGET spark3d::io)

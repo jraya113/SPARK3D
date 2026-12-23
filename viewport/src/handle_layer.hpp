@@ -57,6 +57,7 @@ private:
     double scale_ = 1.0;
     std::string hover_;
     std::string grabbed_;
+    Handle held_; // As it was when the drag began. The command moves the arrow meanwhile.
     double startValue_ = 0.0;
     double startReading_ = 0.0;
     double lastReading_ = 0.0;

@@ -296,6 +296,17 @@ std::vector<TopoDS_Face> RegionsOf(const std::vector<ProfileCurve>& curves, cons
     return out;
 }
 
+/// True for a region that an even number of the others lie around, so that the whole profile fills it.
+bool IsFilled(const std::vector<TopoDS_Face>& regions, std::size_t index, const gp_Pln& surface) {
+    int around = 0;
+    for (std::size_t i = 0; i < regions.size(); ++i) {
+        if (i != index && Encloses(regions[i], regions[index], surface)) {
+            ++around;
+        }
+    }
+    return around % 2 == 0;
+}
+
 /// A curve that may bound an area, with the box around it.
 struct BoundingCurve {
     Handle(Geom2d_Curve) curve;
@@ -432,13 +443,7 @@ Result<Shape> MakeProfileFaces(const std::vector<ProfileCurve>& curves, const Pl
         const auto regions = RegionsOf(curves, plane);
         std::vector<Shape> filled;
         for (std::size_t i = 0; i < regions.size(); ++i) {
-            int around = 0;
-            for (std::size_t j = 0; j < regions.size(); ++j) {
-                if (i != j && Encloses(regions[j], regions[i], surface)) {
-                    ++around;
-                }
-            }
-            if (around % 2 == 0) {
+            if (IsFilled(regions, i, surface)) {
                 filled.push_back(WrapShape(regions[i]));
             }
         }
@@ -451,8 +456,11 @@ Result<std::vector<ProfileArea>> FindProfileAreas(const std::vector<ProfileCurve
     return Guarded("The areas of the profile could not be found", [&]() -> Out {
         std::vector<ProfileArea> areas;
         const std::vector<BoundingCurve> sources = BoundingCurvesOf(curves);
-        for (const auto& face : RegionsOf(curves, plane)) {
+        const auto regions = RegionsOf(curves, plane);
+        for (std::size_t i = 0; i < regions.size(); ++i) {
+            const TopoDS_Face& face = regions[i];
             ProfileArea area;
+            area.filled = IsFilled(regions, i, PlaneOf(plane));
             area.face = WrapShape(face);
             const auto inside = PointInside(face, PlaneOf(plane));
             if (!inside) {

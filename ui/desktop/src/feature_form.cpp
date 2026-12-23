@@ -70,7 +70,13 @@ FeatureForm::FeatureForm(DesktopWorkspace& workspace, ParameterDialog& panel, Fe
 FeatureForm::~FeatureForm() {
     if (workspace_.viewport_) {
         workspace_.viewport_->ClearPreview();
+        workspace_.viewport_->SetAreas({});
+        workspace_.viewport_->SetHandles({});
     }
+    for (const auto& arrow : arrows_) {
+        delete arrow.beside.data();
+    }
+    workspace_.typeValue_ = nullptr;
     workspace_.formDrag_ = nullptr;
     before_.many = false;
     workspace_.ShowPickField(before_); // Brings back what the user had selected.
@@ -99,6 +105,7 @@ void FeatureForm::Changed() {
     updating_ = false;
     changed_ = true;
     fresh_ = false;
+    PlaceArrows();
     if (previewMs_ < kSlowPreviewMs && !(dragging_ && timer_.isActive())) {
         timer_.start(std::max(kPreviewDelayMs, 2 * previewMs_));
     }
@@ -113,6 +120,7 @@ void FeatureForm::ShowPreview() {
         if (workspace_.viewport_) {
             workspace_.viewport_->ClearPreview();
         }
+        PlaceArrows();
         return;
     }
     QElapsedTimer clock;
@@ -130,6 +138,7 @@ void FeatureForm::ShowPreview() {
         preview ? workspace_.viewport_->ShowPreview(preview.value) : workspace_.viewport_->ClearPreview();
     }
     previewMs_ = static_cast<int>(clock.elapsed());
+    PlaceArrows();
     panel_.SetMessage(problem_);
 }
 
@@ -354,6 +363,16 @@ QComboBox* FeatureForm::SketchChoice(const char* name, const QString& label, Sha
             best = fits(workspace_.lastSketchId_) ? workspace_.lastSketchId_ : id;
         }
     }
+    // A sketch that nothing was made from yet is more likely meant than one that is used up.
+    if (current.empty() && (shape == Shape::Closed || shape == Shape::Outline) && workspace_.IsSketchUsed(best) &&
+        workspace_.FocusedFeature().toStdString() != best) {
+        for (int i = choice->count() - 1; i >= 0; --i) {
+            if (const auto id = choice->itemData(i).toString().toStdString(); fits(id) && !workspace_.IsSketchUsed(id)) {
+                best = id;
+                break;
+            }
+        }
+    }
     const int index = choice->findData(QString::fromStdString(best));
     choice->setCurrentIndex(index >= 0 ? index : choice->count() - 1);
     return choice;
@@ -409,7 +428,7 @@ bool FeatureForm::IsOpenSketch(const QComboBox* sketch) const {
 
 QComboBox* FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side, bool surfaces) {
     panel_.SetSection(ParameterDialog::Section::Output);
-    auto* operation = panel_.AddChoice(QStringLiteral("operation"), Tr("Result:"), {Tr("New body")});
+    auto* operation = panel_.AddChoice(QStringLiteral("operation"), Tr("Result:"), {Tr("New Solid: a body of its own")});
     QStringList names;
     for (const auto& body : workspace_.session_.ListBodies()) {
         names << QString::fromStdString(body.id);
@@ -445,9 +464,10 @@ QComboBox* FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side, bool su
         panel_.SetSection(ParameterDialog::Section::Behavior);
         OnRead([](FeatureNode& f) { f.targetBodyId.clear(); });
         offerSurface();
+        AsIcons(operation, {"output-new-solid", "output-surface"});
         return operation;
     }
-    operation->addItems({Tr("Join to a body"), Tr("Cut from a body"), Tr("Keep the overlap with a body")});
+    operation->addItems({Tr("Join: add to a body"), Tr("Cut: take away from a body"), Tr("Intersect: keep the overlap with a body")});
     auto* body = panel_.AddChoice(QStringLiteral("body"), Tr("Body:"), names);
     panel_.SetSection(ParameterDialog::Section::Behavior);
     if (IsNew()) {
@@ -481,6 +501,7 @@ QComboBox* FeatureForm::ResultInputs(QComboBox* sketch, QComboBox* side, bool su
                                    : kernel::BooleanOp::Fuse;
     });
     offerSurface();
+    AsIcons(operation, {"output-new-solid", "union", "subtract", "intersect", "output-surface"});
     return operation;
 }
 

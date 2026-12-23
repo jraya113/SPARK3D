@@ -54,8 +54,13 @@ void DesktopWorkspace::ChoosePlane(bool on) {
     }
     choosingPlane_ = on;
     if (!planeHint_) {
-        planeHint_ = new QLabel(tr("Click a flat face or a plane to sketch on it. Esc cancels."), viewportHost_);
+        planeHint_ = new QLabel(viewportHost_);
         planeHint_->setObjectName(QStringLiteral("planeHint"));
+    }
+    if (on) {
+        planeHint_->setText(PlanePrompt());
+    } else {
+        HidePickHint();
     }
     planeHint_->setVisible(on);
     PositionOverlays();

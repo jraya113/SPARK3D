@@ -1,8 +1,10 @@
 #include "parameter_dialog.hpp"
 
+#include "ribbon_builder.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "theme.hpp"
 
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
@@ -70,6 +72,9 @@ QString Describe(const PickField& field) {
     if (field.mixed) {
         const int all = static_cast<int>(field.items.size());
         return all == 1 ? ParameterDialog::tr("1 item") : tr("%1 items", all);
+    }
+    if (const int areas = count(SelectionKind::Area); areas > 0) {
+        return areas == 1 ? ParameterDialog::tr("1 profile") : tr("%1 profiles", areas);
     }
     QStringList parts;
     if (const int bodies = count(SelectionKind::Body); bodies > 0) {
@@ -341,6 +346,91 @@ QComboBox* ParameterDialog::AddChoice(
     return combo;
 }
 
+void ParameterDialog::ShowAsIcons(QComboBox* choice, const QStringList& icons) {
+    constexpr int kIconSize = 22;
+    auto* row = new QWidget(this);
+    auto* line = new QHBoxLayout(row);
+    line->setContentsMargins(0, 0, 0, 0);
+    line->setSpacing(3);
+    auto* buttons = new QButtonGroup(row);
+    for (int i = 0; i < choice->count() && i < icons.size(); ++i) {
+        auto* button = new QToolButton(row);
+        button->setObjectName(QStringLiteral("%1.%2").arg(choice->objectName()).arg(i));
+        button->setProperty("choiceIcon", true);
+        button->setCheckable(true);
+        button->setToolTip(choice->itemText(i));
+        button->setAccessibleName(choice->itemText(i));
+        SetThemedIcon(button, icons[i], kIconSize);
+        buttons->addButton(button, i);
+        line->addWidget(button);
+    }
+    line->addStretch(1);
+    QString label;
+    for (auto* form : forms_) {
+        if (form && form->indexOf(choice) >= 0) {
+            if (auto* text = qobject_cast<QLabel*>(form->labelForField(choice))) {
+                label = text->text();
+                while (label.endsWith(QLatin1Char(':'))) {
+                    label.chop(1);
+                }
+            }
+            delete form->replaceWidget(choice, row);
+        }
+    }
+    choice->hide();
+    row->setVisible(true);
+    const auto show = [buttons](int index) {
+        if (auto* button = buttons->button(index)) {
+            button->setChecked(true);
+        }
+    };
+    show(choice->currentIndex());
+    connect(choice, &QComboBox::currentIndexChanged, row, show);
+    connect(buttons, &QButtonGroup::idClicked, this, [choice](int index) {
+        choice->setCurrentIndex(index);
+        emit choice->activated(index); // As if the user had used the list
+    });
+    iconRows_.push_back({choice, row, buttons, label});
+}
+
+void ParameterDialog::SetEntryShown(QComboBox* choice, int index, bool shown) {
+    if (const auto* row = RowOf(choice)) {
+        if (auto* button = row->buttons->button(index)) {
+            button->setVisible(shown);
+        }
+    }
+}
+
+bool ParameterDialog::IsEntryShown(const QComboBox* choice, int index) const {
+    const auto* row = RowOf(choice);
+    const auto* button = row ? row->buttons->button(index) : nullptr;
+    return button && !button->isHidden();
+}
+
+const ParameterDialog::IconRow* ParameterDialog::RowOf(const QWidget* choice) const {
+    const auto row = std::find_if(iconRows_.begin(), iconRows_.end(), [choice](const auto& r) { return r.choice == choice; });
+    return row == iconRows_.end() ? nullptr : &*row;
+}
+
+std::vector<QComboBox*> ParameterDialog::IconChoices() const {
+    std::vector<QComboBox*> choices;
+    for (const auto& row : iconRows_) {
+        if (!row.row->isHidden()) {
+            choices.push_back(row.choice);
+        }
+    }
+    return choices;
+}
+
+QString ParameterDialog::LabelOf(const QComboBox* choice) const {
+    const auto* row = RowOf(choice);
+    return row ? row->label : QString();
+}
+
+void ParameterDialog::AddOnTop(QWidget* widget) {
+    qobject_cast<QVBoxLayout*>(layout())->insertWidget(1, widget);
+}
+
 QPushButton* ParameterDialog::AddButton(const QString& name, const QString& text) {
     auto* button = new QPushButton(text, this);
     button->setObjectName(name);
@@ -395,6 +485,23 @@ bool ParameterDialog::IsComplete() const {
            std::all_of(fields_.begin(), fields_.end(), [](const auto& field) {
                return field->optional || !field->shown || !field->items.empty();
            });
+}
+
+QString ParameterDialog::Prompt() const {
+    if (active_ && active_->shown && active_->items.empty()) {
+        return active_->request;
+    }
+    for (const auto& field : fields_) {
+        if (field->shown && !field->optional && field->items.empty()) {
+            return field->request;
+        }
+    }
+    for (const auto& pick : picks_) {
+        if (pick.current().isEmpty()) {
+            return pick.request;
+        }
+    }
+    return {};
 }
 
 PickField* ParameterDialog::AddPickField(const QString& name, const QString& label, PickField field) {
@@ -478,6 +585,9 @@ void ParameterDialog::TakeSelection(const std::vector<viewport::SelectionInfo>& 
 }
 
 void ParameterDialog::SetShown(QWidget* input, bool shown) {
+    if (const auto* row = RowOf(input)) {
+        input = row->row;
+    }
     for (auto* form : forms_) {
         if (!form || form->indexOf(input) < 0) {
             continue;
@@ -514,6 +624,10 @@ void ParameterDialog::SetMessage(const QString& message) {
     message_->setText(message);
     message_->setVisible(!message.isEmpty());
     QTimer::singleShot(0, this, &ParameterDialog::PlaceInHost);
+}
+
+QString ParameterDialog::Message() const {
+    return message_->text();
 }
 
 bool ParameterDialog::MayAccept() {
@@ -598,6 +712,8 @@ void ParameterDialog::PlaceInHost() {
     const int around = heightOf(layout(), kWidth) - scroll_->minimumHeight();
     const int inputs = heightOf(scroll_->widget()->layout(), kWidth - 2);
     const int room = std::max(kLeastInputs, area.height() - 2 * kMargin - around);
+    // The area would keep a scroll bar that it once had, because the inputs are taller beside one.
+    scroll_->setVerticalScrollBarPolicy(inputs > room ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
     scroll_->setFixedHeight(std::min(inputs, room));
     resize(kWidth, around + scroll_->minimumHeight());
     if (!moved_) {

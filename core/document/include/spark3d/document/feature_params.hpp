@@ -234,6 +234,9 @@ enum class BodyEffect {
 /// A Constraint that links joints, such as gears, and has no bodies of its own.
 [[nodiscard]] bool IsLinkOfJoints(const FeatureNode& feature);
 
+/// The axis that the "axisLine" parameter names: an axis or a line of the sketch.
+[[nodiscard]] kernel::Result<kernel::Axis3> SketchAxis(const FeatureNode& f, const FeatureNode& sketch);
+
 [[nodiscard]] bool IsKnownParameter(FeatureType type, std::string_view name);
 
 } // namespace spark3d::document

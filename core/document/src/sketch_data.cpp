@@ -120,7 +120,7 @@ kernel::Result<std::vector<SketchArea>> AreasOf(const SketchData& sketch, const 
     }
     std::vector<SketchArea> out;
     for (const auto& area : found.value) {
-        SketchArea next{{area.inside, {}}, area.face, area.size};
+        SketchArea next{{area.inside, {}}, area.face, area.size, area.filled};
         auto& border = next.ref.border;
         for (const auto& side : area.border) {
             const int id = ids[static_cast<std::size_t>(side.curve)];

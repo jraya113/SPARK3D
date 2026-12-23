@@ -47,6 +47,7 @@ struct ProfileArea {
     Vec2 inside; // Some point within it
     double size = 0.0; // In mm²
     std::vector<AreaBorder> border; // Sorted
+    bool filled = false; // Part of the whole profile, and not a hole in it
 };
 
 /// The areas that the curves divide the plane into. They do not overlap.

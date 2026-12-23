@@ -109,6 +109,7 @@ struct SketchArea {
     AreaRef ref;
     kernel::Shape face;
     double size = 0.0; // In mm²
+    bool filled = false; // Part of the whole profile, and not a hole in it
 };
 
 /// The smallest areas that the profile encloses. They do not overlap.

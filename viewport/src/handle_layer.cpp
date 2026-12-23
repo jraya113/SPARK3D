@@ -297,6 +297,7 @@ bool HandleLayer::Grab(double x, double y) {
         return false;
     }
     grabbed_ = id;
+    held_ = *handle;
     startValue_ = handle->value;
     startReading_ = Reading(*handle, x, y);
     lastReading_ = startReading_;
@@ -306,19 +307,15 @@ bool HandleLayer::Grab(double x, double y) {
 }
 
 double HandleLayer::DragTo(double x, double y) {
-    const Handle* handle = Find(grabbed_);
-    if (!handle) {
-        return 0.0;
-    }
-    const double now = Reading(*handle, x, y);
-    if (handle->kind == Handle::Kind::Distance) {
-        return startValue_ + (now - startReading_) / handle->travel;
+    const double now = Reading(held_, x, y);
+    if (held_.kind == Handle::Kind::Distance) {
+        return startValue_ + (now - startReading_) / held_.travel;
     }
     double step = now - lastReading_;
     step -= 360.0 * std::round(step / 360.0);
     lastReading_ = now;
     turned_ += step;
-    return startValue_ + turned_ / handle->travel;
+    return startValue_ + turned_ / held_.travel;
 }
 
 } // namespace spark3d::viewport
