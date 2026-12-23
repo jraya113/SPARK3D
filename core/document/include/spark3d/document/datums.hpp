@@ -8,7 +8,8 @@
 
 namespace spark3d::document {
 
-/// The planes, axes and points that a model is built on: those of the origin, and the work planes.
+/// The planes, axes and points that a model is built on: those of the origin, and the work
+/// features.
 enum class DatumKind {
     Plane,
     Axis,
@@ -16,7 +17,7 @@ enum class DatumKind {
 };
 
 struct Datum {
-    std::string id; // One of the origin, such as "origin/xz", or the ID of a work plane
+    std::string id; // One of the origin, such as "origin/xz", or the ID of a work feature
     std::string name;
     DatumKind kind = DatumKind::Plane;
     kernel::Plane3 place{}; // An axis runs along the normal
@@ -29,10 +30,12 @@ struct Datum {
 inline constexpr std::string_view kDatumsRecord = "datums";
 
 /// The three planes in the order of StandardPlane, the three axes, the center point, and then the work
-/// planes that can be placed.
+/// planes, work axes and work points that can be placed.
 [[nodiscard]] std::vector<Datum> ListDatums(const ICommandSession& session);
 
-/// Whether something with this ID is shown. The axes, the center point and the work planes are, until
+[[nodiscard]] bool IsWorkFeature(FeatureType type);
+
+/// Whether something with this ID is shown. The axes, the center point and the work features are, until
 /// someone hides them. The planes of the origin are not.
 [[nodiscard]] bool IsDatumShown(const ICommandSession& session, std::string_view id);
 /// Shows or hides them, in one undo step.

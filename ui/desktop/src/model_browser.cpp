@@ -464,7 +464,7 @@ void DesktopWorkspace::RefreshFromDocument() {
                             : document::IsDerived(f)
                                 ? tr("From %1\nRight-click to open that file").arg(QString::fromStdString(f.componentFile))
                                 : tr("Double-click to edit, drag to move in the history"));
-        if (f.type == FeatureType::WorkPlane) {
+        if (document::IsWorkFeature(f.type)) {
             const auto datum = std::find_if(datums.begin(), datums.end(), [&](const auto& d) { return d.id == f.id; });
             if (datum != datums.end()) {
                 asDatum(item, f.id, datum->shown);

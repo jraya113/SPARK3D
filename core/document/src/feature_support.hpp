@@ -133,6 +133,19 @@ inline Vec3 PointOnFace(const FeatureNode& f, const Plane3& plane) {
 
 // --- Work features ---
 
+/// The center point of the origin, in the list of points of a work plane or a work axis.
+inline constexpr std::string_view kCenterPoint = "origin/center";
+
+/// Where a work plane, a work axis (along the normal) or a work point lies. Also for the plane that a
+/// sketch lies on.
+[[nodiscard]] kernel::Result<Plane3> WorkPlaneOf(const FeatureNode& f, const FeatureContext& context);
+[[nodiscard]] kernel::Result<Plane3> WorkAxisOf(const FeatureNode& f, const FeatureContext& context);
+[[nodiscard]] kernel::Result<Plane3> WorkPointOf(const FeatureNode& f, const FeatureContext& context);
+/// The same for an earlier feature. One that was made from edges, points or faces stays where it was
+/// made, whatever later features did to those.
+[[nodiscard]] kernel::Result<Plane3> EarlierPlane(const FeatureNode& f, const FeatureContext& context);
+[[nodiscard]] kernel::Result<Axis3> EarlierAxis(const FeatureNode& f, const FeatureContext& context);
+
 inline Vec3 AxisDirection(int axis) {
     switch (static_cast<StandardAxis>(axis)) {
     case StandardAxis::X: return {1, 0, 0};
@@ -150,40 +163,6 @@ inline Plane3 OriginPlane(int plane) {
     case StandardPlane::Free: break;
     }
     return {{}, {0, 0, 1}, {1, 0, 0}};
-}
-
-inline kernel::Result<Plane3> WorkPlaneOf(const FeatureNode& f, const FeatureContext& context) {
-    Plane3 plane = OriginPlane(GetInt(f, param::kPlane, static_cast<int>(StandardPlane::XY)));
-    if (!f.targetFaceId.empty()) {
-        const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
-        if (!target.face) {
-            return kernel::Result<Plane3>::Failure(target.error);
-        }
-        plane = PlaneOfFace(target.face->info);
-    } else if (f.type == FeatureType::Sketch &&
-               GetInt(f, param::kPlane, 0) == static_cast<int>(StandardPlane::Free)) {
-        plane = f.plane;
-        plane.normal = UnitOr(plane.normal, {0, 0, 1});
-    }
-    plane.origin = plane.origin + plane.normal * Get(f, param::kOffset, 0.0);
-    return kernel::Result<Plane3>::Success(plane);
-}
-
-inline kernel::Result<Axis3> WorkAxisOf(const FeatureNode& f, const FeatureContext& context) {
-    using Out = kernel::Result<Axis3>;
-    if (!f.targetFaceId.empty()) {
-        const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, false);
-        if (!target.face) {
-            return Out::Failure(target.error);
-        }
-        const auto cylinder =
-            kernel::DescribeCylinderFace(*target.body.shape, target.face->currentIndex);
-        return cylinder ? Out::Success(cylinder.value.axis)
-                        : Out::Failure("Select a cylindrical face for the work axis");
-    }
-    return Out::Success(
-        {{Get(f, param::kDx, 0.0), Get(f, param::kDy, 0.0), Get(f, param::kDz, 0.0)},
-         AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)))});
 }
 
 inline const FeatureNode* FindActive(const std::string& id, const FeatureContext& context, FeatureType type) {

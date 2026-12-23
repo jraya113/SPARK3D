@@ -384,7 +384,7 @@ kernel::Result<Axis3> TurnAxis(const FeatureNode& f, const FeatureContext& conte
     }
     if (!f.referenceFeatureId.empty()) {
         const auto* reference = FindReference(f, context, FeatureType::WorkAxis);
-        return reference ? WorkAxisOf(*reference, context)
+        return reference ? EarlierAxis(*reference, context)
                          : Out::Failure("Work axis not found: '" + f.referenceFeatureId + "'");
     }
     return Out::Success({{}, AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)))});
@@ -421,7 +421,7 @@ kernel::Result<Plane3> ToolPlane(const FeatureNode& f, const FeatureContext& con
     }
     if (!f.referenceFeatureId.empty()) {
         const auto* reference = FindReference(f, context, FeatureType::WorkPlane);
-        return reference ? WorkPlaneOf(*reference, context)
+        return reference ? EarlierPlane(*reference, context)
                          : Out::Failure("Work plane not found: '" + f.referenceFeatureId + "'");
     }
     return Out::Success(OriginPlane(GetInt(f, param::kPlane, static_cast<int>(fallback))));
@@ -505,7 +505,7 @@ Outcome PlaceSketch(const FeatureNode& f, const FeatureContext& context) {
             return Fail("Work plane not found: '" + f.referenceFeatureId + "'");
         }
     }
-    const auto found = WorkPlaneOf(*base, context);
+    const auto found = base == &f ? WorkPlaneOf(f, context) : EarlierPlane(*base, context);
     if (!found) {
         return Fail(found.error);
     }
@@ -1285,9 +1285,13 @@ Outcome CheckDerivedParameters(const FeatureNode& f) {
     return Outcome::Success({});
 }
 
-template <typename T>
-Outcome WorkFeature(const kernel::Result<T>& resolved) {
-    return resolved ? Outcome::Success({}) : Fail(resolved.error);
+Outcome WorkFeature(const kernel::Result<Plane3>& place) {
+    if (!place) {
+        return Fail(place.error);
+    }
+    FeatureOutcome outcome;
+    outcome.plane = place.value;
+    return Outcome::Success(std::move(outcome));
 }
 
 Outcome PlaceForJoints(const FeatureNode& f, const FeatureContext& context) {
@@ -1353,7 +1357,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Mirror: return Mirror(f, context);
     case FeatureType::WorkPlane: return WorkFeature(WorkPlaneOf(f, context));
     case FeatureType::WorkAxis: return WorkFeature(WorkAxisOf(f, context));
-    case FeatureType::WorkPoint: return Outcome::Success({});
+    case FeatureType::WorkPoint: return WorkFeature(WorkPointOf(f, context));
     case FeatureType::Fastener: return Fastener(f, context);
     case FeatureType::Mate:
     case FeatureType::Joint: return Constrain(f, context);
