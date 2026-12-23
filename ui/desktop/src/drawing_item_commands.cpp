@@ -140,8 +140,7 @@ void DesktopWorkspace::OnFlatView() {
         Refuse(tr("The model has no sheet metal part that can be unfolded. Make one in the Sheet Metal tab first."));
         return;
     }
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
 
     ParameterDialog panel(tr("Flat Pattern"), this);
@@ -203,8 +202,7 @@ void DesktopWorkspace::OnFlatView() {
 }
 
 void DesktopWorkspace::OnBendTable() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     const auto kind = drawing::TableKind::Bends;
     const auto& sheet = drawingCanvas_->CurrentSheet();
     const View* view = nullptr;
@@ -247,8 +245,7 @@ void DesktopWorkspace::OnBendTable() {
 // --- Dimensions ---
 
 void DesktopWorkspace::OnAutoDimension() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     const auto views = ViewsToChange();
     if (views.empty()) {
@@ -282,8 +279,7 @@ void DesktopWorkspace::OnAutoDimension() {
 }
 
 void DesktopWorkspace::OnArrangeDimensions() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     const auto& shown = drawingCanvas_->CurrentSheet();
     if (shown.dimensions.empty()) {
@@ -312,8 +308,7 @@ void DesktopWorkspace::OnAutoBalloon() {
     if (!RequireBodiesToDraw()) {
         return;
     }
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     const auto views = ViewsToChange(true);
     if (views.empty()) {
@@ -350,8 +345,7 @@ void DesktopWorkspace::OnAutoBalloon() {
 }
 
 void DesktopWorkspace::OnAlignBalloons() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     const auto& shown = drawingCanvas_->CurrentSheet();
     std::vector<int> views;
@@ -415,8 +409,7 @@ void DesktopWorkspace::EditDrawingSketch(int id) {
 }
 
 void DesktopWorkspace::OnInsertSheetPicture() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     const QString file = QFileDialog::getOpenFileName(this, tr("Insert Picture"), QString(), tr("Pictures (*.png *.jpg *.jpeg *.bmp *.gif *.webp)"));
     if (file.isEmpty()) {
@@ -459,8 +452,7 @@ void DesktopWorkspace::EditDrawingPicture(int id) {
 }
 
 void DesktopWorkspace::EditCustomTable(int id) {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     ParameterDialog panel(id == 0 ? tr("Custom Table") : tr("Edit Table"), this);
     auto* table = new QTableWidget(4, 3, &panel);

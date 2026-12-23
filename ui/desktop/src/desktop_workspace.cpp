@@ -136,7 +136,7 @@ void DesktopWorkspace::BuildRibbon() {
     ribbon_->setCurrentIndex(0);
     // Opening the Drawing tab for the first time starts a drawing. This comes before the tab changes.
     connect(ribbon_, &QTabWidget::tabBarClicked, this, [this](int index) {
-        if (index != drawingTabIndex_ || ribbon_->currentIndex() == index || !IsDrawingUntouched()) {
+        if (index != drawingTabIndex_ || drawingShown_ || !IsDrawingUntouched()) {
             return;
         }
         QTimer::singleShot(0, this, [this, before = ribbon_->currentIndex()]() {
@@ -148,7 +148,8 @@ void DesktopWorkspace::BuildRibbon() {
     connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) {
         ChoosePlane(false);
         // The page that was open goes first, so that two of them never fight over the 3D view.
-        if (index != drawingTabIndex_) {
+        const bool isSheet = index == drawingTabIndex_ || index == sheetAnnotateTabIndex_;
+        if (!isSheet) {
             ShowDrawing(false);
         }
         if (index != simulateTabIndex_) {
@@ -164,7 +165,7 @@ void DesktopWorkspace::BuildRibbon() {
         ShowPdm(index == pdmTabIndex_);
 #endif
         ShowRender(index == renderTabIndex_);
-        ShowDrawing(index == drawingTabIndex_);
+        ShowDrawing(isSheet);
         ShowSimulation(index == simulateTabIndex_);
         ShowAircraft(index == aircraftTabIndex_);
     });

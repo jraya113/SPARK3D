@@ -6,6 +6,7 @@
 
 #include <QTabWidget>
 #include <QToolButton>
+#include <QTreeWidget>
 
 #include <map>
 
@@ -84,19 +85,18 @@ void DesktopWorkspace::BuildDrawingTab() {
         this, {tool("centerMarkButton", tr("Center Mark"), "center-mark", tr("Puts a cross on a circle")),
                tool("centerLineButton", tr("Center Line"), "center-line", tr("Draws the line midway between two edges or through two holes")),
                tool("holeCircleButton", tr("Hole Circle"), "hole-circle", tr("Draws the circle on which several holes lie"))});
-    auto* texts = MakeSmallButtons(
-        this, {tool("drawingTextButton", tr("Text"), "drawing-text", tr("Writes a note on the sheet")),
-               tool("leaderTextButton", tr("Leader Text"), "leader-text", tr("Writes a note with an arrow to the model"))});
+    auto* text = MakeLargeButton(this, tool("drawingTextButton", tr("Text"), "drawing-text", tr("Writes a note on the sheet")));
+    auto* leader = MakeLargeButton(this, tool("leaderTextButton", tr("Leader\nText"), "leader-text", tr("Writes a note with an arrow to the model")));
     auto* symbols = MakeSmallButtons(
         this, {tool("surfaceTextureButton", tr("Surface"), "surface-texture", tr("Says how smooth a face has to be")),
                tool("geometricToleranceButton", tr("Tolerance"), "geometric-tolerance", tr("Limits the form or the place of a face or a hole")),
                tool("datumButton", tr("Datum"), "datum", tr("Names a face that tolerances refer to"))});
     auto* moreSymbols = MakeSmallButtons(
-        this, {tool("weldSymbolButton", tr("Weld"), "weld-symbol", tr("Says how two parts are welded together")),
-               tool("balloonButton", tr("Balloon"), "balloon", tr("Shows the number of a part in the parts list")),
-               command("autoBalloonButton", tr("Auto Balloon"), "auto-balloon", tr("Gives every visible part a balloon"), [this]() { OnAutoBalloon(); })});
+        this, {tool("weldSymbolButton", tr("Weld"), "weld-symbol", tr("Says how two parts are welded together"))});
+    auto* balloon = MakeLargeButton(this, tool("balloonButton", tr("Balloon"), "balloon", tr("Shows the number of a part in the parts list")));
     auto* balloons = MakeSmallButtons(
-        this, {command("alignBalloonsButton", tr("Align Balloons"), "align-balloons", tr("Puts the balloons in a line, and numbers the parts in their order"),
+        this, {command("autoBalloonButton", tr("Auto Balloon"), "auto-balloon", tr("Gives every visible part a balloon"), [this]() { OnAutoBalloon(); }),
+               command("alignBalloonsButton", tr("Align Balloons"), "align-balloons", tr("Puts the balloons in a line, and numbers the parts in their order"),
                        [this]() { OnAlignBalloons(); })});
     auto* lines = MakeSmallButtons(
         this, {tool("sheetLineButton", tr("Line"), "sheet-line", tr("Draws lines on the sheet")),
@@ -121,10 +121,10 @@ void DesktopWorkspace::BuildDrawingTab() {
                        [this]() { OnHarnessSheet(); }),
                command("customTableButton", tr("Custom Table"), "custom-table", tr("Puts a table on the sheet that you fill in yourself"),
                        [this]() { EditCustomTable(0); })});
+    auto* newSheet = MakeLargeButton(this, command("newSheetButton", tr("New\nSheet"), "new-sheet", tr("Adds an empty sheet to the drawing"),
+                                                   [this]() { OnNewSheet(); }));
     auto* sheets = MakeSmallButtons(
-        this, {command("newSheetButton", tr("New Sheet"), "new-sheet", tr("Adds an empty sheet to the drawing"),
-                       [this]() { OnNewSheet(); }),
-               command("sheetSetupButton", tr("Sheet Setup"), "sheet-setup",
+        this, {command("sheetSetupButton", tr("Sheet Setup"), "sheet-setup",
                        tr("Sets the paper size, the projection and the title block"), [this]() { OnSheetSetup(); })});
     auto* templates = MakeSmallButtons(
         this, {command("openTemplateButton", tr("Open Template"), "open-template", tr("Gives the sheet the paper, the title block and the notes of a template"),
@@ -140,26 +140,53 @@ void DesktopWorkspace::BuildDrawingTab() {
                                               [this]() { OnExportDrawing(true); }));
     auto* print = MakeLargeButton(this, command("printDrawingsButton", tr("Print\nDrawings"), "print-drawings",
                                                 tr("Prints the drawings of several documents at once"), [this]() { OnPrintDrawings(); }));
-    drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews, changes}, true},
-                                                               {tr("Annotate"), {dimension, dimensionSets, quickDimensions, centers, texts}, true},
-                                                               {tr("Symbols"), {symbols, moreSymbols, balloons}},
-                                                               {tr("Draw"), {lines, moreLines}},
-                                                               {tr("Tables"), {tables, moreTables}},
-                                                               {tr("Revisions"), {revisions}},
-                                                               {tr("Sheets"), {sheets, templates}},
+    // Two tabs, as in Inventor. The second one is there while the sheet is shown.
+    drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews}, true},
+                                                               {tr("Modify"), {changes}, true},
+                                                               {tr("Sketch"), {lines, moreLines}},
+                                                               {tr("Sheets"), {newSheet, sheets, templates}},
                                                                {tr("Export"), {pdf, dxf, print}}}),
                                        tr("Drawing"));
-    for (auto* button : ribbon_->widget(drawingTabIndex_)->findChildren<QToolButton*>()) {
-        if (ToolButtons().contains(button->objectName())) {
-            button->setCheckable(true);
-            drawingButtons_.push_back(button);
+    sheetAnnotateTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Dimension"), {dimension, dimensionSets, quickDimensions}, true},
+                                                                     {tr("Text"), {text, leader}, true},
+                                                                     {tr("Symbols"), {symbols, moreSymbols, centers}},
+                                                                     {tr("Table"), {tables, moreTables}},
+                                                                     {tr("Balloon"), {balloon, balloons}},
+                                                                     {tr("Revision"), {revisions}}}),
+                                             tr("Annotate"));
+    ribbon_->setTabVisible(sheetAnnotateTabIndex_, false);
+    for (const int tab : {drawingTabIndex_, sheetAnnotateTabIndex_}) {
+        for (auto* button : ribbon_->widget(tab)->findChildren<QToolButton*>()) {
+            if (ToolButtons().contains(button->objectName())) {
+                button->setCheckable(true);
+                drawingButtons_.push_back(button);
+            }
         }
     }
 }
 
-void DesktopWorkspace::StartDrawingTool(const QString& button) {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
+void DesktopWorkspace::GoToSheet() {
+    if (ribbon_->currentIndex() != sheetAnnotateTabIndex_) {
+        ribbon_->setCurrentIndex(drawingTabIndex_);
+    }
     ShowDrawing(true);
+}
+
+QString DesktopWorkspace::TabName(int index) const {
+    return index == drawingTabIndex_ || index == sheetAnnotateTabIndex_ ? tr("Drawing") : ribbon_->tabText(index);
+}
+
+void DesktopWorkspace::ShowDrawingTabs() {
+    ribbon_->setTabText(drawingTabIndex_, drawingShown_ ? tr("Place Views") : tr("Drawing"));
+    ribbon_->setTabVisible(sheetAnnotateTabIndex_, drawingShown_);
+    // The one for the 3D model has the same name.
+    ribbon_->setTabVisible(modelAnnotateTabIndex_, !drawingShown_ && !presentation_);
+    modelBrowser_->setVisible(!drawingShown_);
+    drawingBrowser_->setVisible(drawingShown_);
+}
+
+void DesktopWorkspace::StartDrawingTool(const QString& button) {
+    GoToSheet();
     const Tool tool = ToolButtons().at(button);
     // A second click on the button ends the tool.
     drawingCanvas_->SetTool(drawingCanvas_->CurrentTool() == tool ? Tool::Select : tool);

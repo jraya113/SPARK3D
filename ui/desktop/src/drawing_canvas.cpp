@@ -1472,7 +1472,8 @@ void DrawingCanvas::Paint(QPainter& painter) {
     painter.fillRect(rect(), theme.dark ? QColor(0x2b, 0x2f, 0x36) : QColor(0xb4, 0xbb, 0xc4));
     const QRectF paper(origin_, scale_ * QSizeF(graphics_.width, graphics_.height));
     painter.fillRect(paper.translated(3, 3), QColor(0, 0, 0, 60));
-    painter.fillRect(paper, Qt::white); // Paper is white in the dark theme too.
+    // The paper is light in the dark theme too. On the desktop it is cream, as in Inventor. It prints white.
+    painter.fillRect(paper, byTouch_ ? QColor(Qt::white) : QColor(0xfb, 0xfa, 0xee));
 
     // The colors have to be readable on white, whatever the theme is.
     const QColor chosen(0x0a, 0x6e, 0xd1);
@@ -1508,6 +1509,11 @@ void DrawingCanvas::Paint(QPainter& painter) {
         painter.drawRect(QRectF(ToScreen(drawing::ToSheet(*view, geometry->low)), ToScreen(drawing::ToSheet(*view, geometry->high)))
                              .normalized()
                              .adjusted(-8, -8, 8, 8));
+    }
+    // The frame that a view is dragged with
+    if (const View* view = drawing::FindView(CurrentSheet(), hovered_); view && view->id != selected_ && !preview_) {
+        painter.setPen(QPen(under, 1.0, Qt::DotLine));
+        painter.drawRect(FrameAround(*view));
     }
     if (const auto& sheet = CurrentSheet(); sheet.views.empty() && sheet.tables.empty() && sheet.sketches.empty() && sheet.pictures.empty() && !preview_) {
         painter.setPen(QColor(0x5b, 0x64, 0x70));

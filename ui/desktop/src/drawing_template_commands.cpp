@@ -108,8 +108,7 @@ Drawing DesktopWorkspace::FreshDrawing() const {
 }
 
 void DesktopWorkspace::OnOpenTemplate() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     ParameterDialog panel(tr("Open Template"), this);
     auto* from = panel.AddChoice(QStringLiteral("template"), tr("Template:"), {tr("From a file"), tr("Standard sheet")});
     auto* start = panel.AddCheck(QStringLiteral("start"), tr("Start new drawings with it"), false);
@@ -145,8 +144,7 @@ void DesktopWorkspace::OnOpenTemplate() {
 }
 
 void DesktopWorkspace::OnSaveTemplate() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     ParameterDialog panel(tr("Save Template"), this);
     auto* start = panel.AddCheck(QStringLiteral("start"), tr("Start new drawings with it"), true);
     panel.AddNote(QStringLiteral("note"))
@@ -169,8 +167,7 @@ void DesktopWorkspace::OnSaveTemplate() {
 }
 
 void DesktopWorkspace::OnTitleBlock() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     enum { kRead,
            kStandard,
            kWrite };

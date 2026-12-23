@@ -623,7 +623,7 @@ void DesktopWorkspace::BuildAnnotateTab() {
                        [this]() { OnAnnotationSettings(); }),
                command("showAnnotationsButton", tr("Show or Hide"), "annotations-show", tr("Shows or hides all annotations in the 3D view"),
                        [this]() { OnShowAnnotations(); })});
-    ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Sizes"), {size, note}, true},
+    modelAnnotateTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Sizes"), {size, note}, true},
                                             {tr("Tolerances"), {datum, tolerance, surface}, true},
                                             {tr("Welding"), {weld}},
                                             {tr("Analyze"), {check, stackUp}, true},

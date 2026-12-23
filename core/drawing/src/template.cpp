@@ -19,6 +19,7 @@ Drawing MakeTemplate(const Drawing& drawing, const Sheet& sheet) {
     Drawing out;
     out.projection = drawing.projection;
     out.standard = drawing.standard;
+    out.zones = drawing.zones;
     out.titleBlock.tolerances = drawing.titleBlock.tolerances;
     Sheet empty;
     empty.id = out.nextId++;
@@ -74,6 +75,7 @@ void UseTemplate(Drawing& drawing, Sheet& sheet, const Drawing& from, const Cent
     const Sheet& model = from.sheets.front();
     SetProjection(drawing, from.projection, centerOf);
     drawing.standard = from.standard;
+    drawing.zones = from.zones;
     if (!from.titleBlock.tolerances.empty()) {
         drawing.titleBlock.tolerances = from.titleBlock.tolerances;
     }

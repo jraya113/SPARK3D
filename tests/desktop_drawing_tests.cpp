@@ -358,6 +358,66 @@ TEST_F(DesktopDrawingTest, ModelCommandsBringTheModelBack) {
     EXPECT_FALSE(Canvas().isVisibleTo(&workspace));
 }
 
+TEST_F(DesktopDrawingTest, TheRibbonHasTheTabsOfADrawing) {
+    auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+    const auto shown = [ribbon](const QString& name) {
+        int count = 0;
+        for (int i = 0; i < ribbon->count(); ++i) {
+            count += ribbon->isTabVisible(i) && ribbon->tabText(i) == name ? 1 : 0;
+        }
+        return count;
+    };
+    EXPECT_EQ(shown(QStringLiteral("Place Views")), 1);
+    EXPECT_EQ(shown(QStringLiteral("Annotate")), 1);
+    // A tool of the second tab leaves that tab open.
+    OpenTab(QStringLiteral("View"));
+    EXPECT_EQ(shown(QStringLiteral("Drawing")), 1);
+    EXPECT_EQ(shown(QStringLiteral("Annotate")), 1) << "the one for the model";
+    OpenTab(QStringLiteral("Drawing"));
+    for (int i = 0; i < ribbon->count(); ++i) {
+        if (ribbon->isTabVisible(i) && ribbon->tabText(i) == QStringLiteral("Annotate")) {
+            ribbon->setCurrentIndex(i);
+        }
+    }
+    EXPECT_TRUE(Canvas().isVisibleTo(&workspace));
+    Click(QStringLiteral("drawingTextButton"));
+    EXPECT_EQ(ribbon->tabText(ribbon->currentIndex()), QStringLiteral("Annotate"));
+    EXPECT_EQ(Canvas().CurrentTool(), DrawingCanvas::Tool::Text);
+}
+
+TEST_F(DesktopDrawingTest, TheBrowserListsSheetsAndViews) {
+    AddFourViews();
+    auto* browser = workspace.findChild<QTreeWidget*>(QStringLiteral("drawingBrowser"));
+    ASSERT_TRUE(browser->isVisibleTo(&workspace));
+    EXPECT_FALSE(workspace.findChild<QTreeWidget*>(QStringLiteral("modelBrowser"))->isVisibleTo(&workspace));
+    auto* root = browser->topLevelItem(0);
+    ASSERT_EQ(root->childCount(), 1);
+    auto* first = root->child(0);
+    ASSERT_EQ(first->childCount(), 2) << "the title block and the base view";
+    auto* base = first->child(1);
+    EXPECT_EQ(base->text(0), QStringLiteral("View 1: Base"));
+    ASSERT_EQ(base->childCount(), 3);
+    EXPECT_EQ(base->child(0)->text(0), QStringLiteral("View 2: Projected"));
+    EXPECT_EQ(base->child(2)->text(0), QStringLiteral("View 4: Isometric"));
+
+    emit browser->itemClicked(base->child(0), 0);
+    QCoreApplication::processEvents();
+    EXPECT_EQ(Canvas().Selected(), TheSheet().views[1].id);
+    EXPECT_EQ(browser->currentItem()->text(0), QStringLiteral("View 2: Projected"));
+
+    Click(QStringLiteral("newSheetButton"));
+    root = browser->topLevelItem(0);
+    ASSERT_EQ(root->childCount(), 2);
+    EXPECT_TRUE(root->child(1)->font(0).bold());
+    emit browser->itemDoubleClicked(root->child(0), 0);
+    QCoreApplication::processEvents();
+    EXPECT_EQ(Canvas().SheetIndex(), 0);
+    EXPECT_TRUE(browser->topLevelItem(0)->child(0)->font(0).bold());
+
+    OpenTab(QStringLiteral("View"));
+    EXPECT_FALSE(browser->isVisibleTo(&workspace));
+}
+
 TEST_F(DesktopDrawingTest, DrawingIsSavedInTheDocument) {
     const int top = AddTopView();
     PickFile(folder.filePath(QStringLiteral("plate.spark3d")));

@@ -142,7 +142,7 @@ TEST_F(DesktopUnitsTest, ANewPartAssemblyOrDrawingAsksForTheUnit) {
     const auto width = [this]() {
         auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
         for (int i = 0; i < ribbon->count(); ++i) {
-            if (ribbon->tabText(i) == QStringLiteral("Drawing")) {
+            if (ribbon->tabText(i) == QStringLiteral("Drawing") || ribbon->tabText(i) == QStringLiteral("Place Views")) {
                 ribbon->setCurrentIndex(i);
             }
         }

@@ -218,6 +218,7 @@ void DesktopWorkspace::ShowDrawing(bool show) {
                 panel->reject(); // It works on the sheet that was shown before.
             }
             drawingCanvas_->ShowSheet(index);
+            RefreshDrawingBrowser();
         });
         connect(sheetTabs_, &QTabBar::tabBarDoubleClicked, this,
                 [this](int) { ParameterDialog::RunCommand(this, [this]() { OnSheetSetup(); }); });
@@ -236,6 +237,7 @@ void DesktopWorkspace::ShowDrawing(bool show) {
             UpdateSheetTabs();
             UpdateDocumentTitle();
         });
+        connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::MarkInDrawingBrowser);
         connect(drawingCanvas_, &DrawingCanvas::ToolChanged, this, &DesktopWorkspace::UpdateDrawingButtons);
         connect(drawingCanvas_, &DrawingCanvas::Message, this, &DesktopWorkspace::StatusMessage);
         connect(drawingCanvas_, &DrawingCanvas::EditRequested, this, &DesktopWorkspace::OnEditDrawingItem);
@@ -254,6 +256,7 @@ void DesktopWorkspace::ShowDrawing(bool show) {
         }
     }
     drawingShown_ = show;
+    ShowDrawingTabs();
     if (drawingPage_) {
         drawingPage_->setVisible(show);
     }
@@ -442,6 +445,7 @@ void DesktopWorkspace::UpdateSheetTabs() {
         }
     }
     sheetTabs_->setCurrentIndex(drawingCanvas_->SheetIndex());
+    RefreshDrawingBrowser();
 }
 
 void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
@@ -482,8 +486,7 @@ void DesktopWorkspace::OnBaseView() {
     if (!RequireBodiesToDraw()) {
         return;
     }
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->SetTool(DrawingCanvas::Tool::Select);
     const auto& model = drawingCanvas_->CurrentModel();
     const auto index = static_cast<std::size_t>(drawingCanvas_->SheetIndex());
@@ -921,8 +924,7 @@ void DesktopWorkspace::OnHarnessSheet() {
         Refuse(tr("The model has no cable. Make one with Design > Harness first."));
         return;
     }
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     ParameterDialog panel(tr("Harness Drawing"), this);
     QStringList names;
     for (const auto& harness : info.harnesses) {
@@ -990,8 +992,7 @@ void DesktopWorkspace::EditHarnessScale(int id) {
 }
 
 void DesktopWorkspace::AddModelTable(drawing::TableKind kind, const QString& title) {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     const auto& tables = drawingCanvas_->CurrentSheet().tables;
     const auto old = std::find_if(tables.begin(), tables.end(), [kind](const drawing::Table& table) { return table.kind == kind; });
     if (old != tables.end()) {
@@ -1008,8 +1009,7 @@ void DesktopWorkspace::AddModelTable(drawing::TableKind kind, const QString& tit
 }
 
 void DesktopWorkspace::OnRevisionTable() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     const auto kind = drawing::TableKind::Revisions;
     const auto& tables = drawingCanvas_->CurrentSheet().tables;
     const auto old = std::find_if(tables.begin(), tables.end(), [&](const drawing::Table& table) { return table.kind == kind; });
@@ -1082,8 +1082,7 @@ void DesktopWorkspace::OnRevisionTable() {
 // --- Sheets ---
 
 void DesktopWorkspace::OnNewSheet() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     drawingCanvas_->Edit(tr("New Sheet"), [](Drawing& drawing, Sheet&) { drawing::AddSheet(drawing); });
     sheetTabs_->setCurrentIndex(sheetTabs_->count() - 1);
 }
@@ -1097,8 +1096,7 @@ void DesktopWorkspace::OnDeleteSheet() {
 }
 
 void DesktopWorkspace::OnSheetSetup() {
-    ribbon_->setCurrentIndex(drawingTabIndex_);
-    ShowDrawing(true);
+    GoToSheet();
     const Drawing old = drawing_.Get();
     const Sheet& sheet = drawingCanvas_->CurrentSheet();
     const auto info = DrawingInfo();
@@ -1129,6 +1127,7 @@ void DesktopWorkspace::OnSheetSetup() {
     projection->setCurrentIndex(static_cast<int>(old.projection));
     auto* standard = panel.AddChoice(QStringLiteral("standard"), tr("Dimensions:"), {QStringLiteral("ASME Y14.5-2018"), QStringLiteral("ISO")});
     standard->setCurrentIndex(static_cast<int>(old.standard));
+    auto* zones = panel.AddCheck(QStringLiteral("zones"), tr("Zones along the border"), old.zones);
     const auto field = [&](const char* id, const QString& label, const std::string& value, const std::string& usual = {}) {
         auto* line = panel.AddText(QString::fromLatin1(id), label, QString::fromStdString(value));
         line->setPlaceholderText(QString::fromStdString(usual));
@@ -1159,6 +1158,7 @@ void DesktopWorkspace::OnSheetSetup() {
         }
         drawing::SetProjection(drawing, static_cast<drawing::Projection>(projection->currentIndex()), Centers(model));
         drawing.standard = static_cast<drawing::DimensionStandard>(standard->currentIndex());
+        drawing.zones = zones->isChecked();
         if (size->currentIndex() >= 0) {
             const auto& paper = papers[static_cast<std::size_t>(size->currentIndex())];
             const bool isUpright = way->currentIndex() == 1;

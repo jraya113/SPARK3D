@@ -2669,6 +2669,8 @@ The propellers do not turn in the picture. The winged drone Peregrine only hover
 
 This tab shows a sheet of paper in place of the 3D view. The views on it are made from the model and change with it. Any other tab brings the model back.
 
+While the sheet is shown, the tab is called **Place Views**, and **Annotate** beside it has the dimensions, texts, symbols, tables and balloons.
+
 ![A sheet with three views and an isometric view of the plate, and a title block in the lower right corner.](images/drawing-sheet.png)
 
 The first click on the **Drawing** tab asks for the paper, as [New Drawing](#newDrawingAction) does. Then make the drawing:
@@ -2689,6 +2691,10 @@ On the sheet:
 - A view of a large model is a dashed box until it is finished. You can keep working meanwhile. **Cancel** in the bar above the sheet stops the work, and **Continue** takes it up again.
 
 The drawing is saved in the document. A dimension whose edge is no longer in the model turns purple and shows a question mark. Delete it and add it again.
+
+The browser at the left lists the sheets with their views and tables, and a view stands below the one that it comes from. Click a view to select it, and double-click it to change it. Double-click a sheet to show it, or right-click it for **Edit Sheet** and **Delete Sheet**.
+
+The paper on the screen is cream. It prints white.
 
 On the tablet, tap **Drawing** in the menu. See [Make a drawing](#tablet-drawing).
 
@@ -2988,6 +2994,8 @@ Sets the paper size, landscape or portrait, the projection, the standard for dim
 Choose **ISO** for numbers along the lines and the style of ISO drawings. Drawings from earlier versions stay ISO until you change them.
 
 **Tolerances** is the text for that box. Separate several with a semicolon. While it is empty, the general tolerance from [Annotation Settings](#annotationSettingsButton) is used. If there is none either, the box leaves tolerances out, so fill it in before you send a drawing to a shop.
+
+**Zones along the border** are the letters and numbers that say where something is on the sheet, such as B3. ASME drawings count from the lower right corner, ISO drawings from the upper left one. New drawings have them, and drawings from earlier versions do not until you turn them on.
 
 Third angle projection is usual in North America, first angle in Europe and Asia. It applies to all sheets, and so does the title block.
 

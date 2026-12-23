@@ -409,6 +409,7 @@ struct Drawing {
     int nextId = 1;
     Projection projection = Projection::ThirdAngle;
     DimensionStandard standard = DimensionStandard::Asme;
+    bool zones = false; // Letters and numbers along the border, to say where something is on the sheet
     TitleBlock titleBlock;
     std::vector<Sheet> sheets;
     /// One body of each part, in the order of the numbers in the parts list. Other parts come after them.

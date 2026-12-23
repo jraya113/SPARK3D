@@ -251,6 +251,7 @@ std::string LastRevision(const Drawing& drawing) {
 
 Drawing NewDrawing() {
     Drawing drawing;
+    drawing.zones = true;
     AddSheet(drawing);
     return drawing;
 }

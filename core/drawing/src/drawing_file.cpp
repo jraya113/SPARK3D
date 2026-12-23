@@ -650,6 +650,7 @@ std::string Serialize(const Drawing& drawing) {
     j["nextId"] = drawing.nextId;
     j["projection"] = NameOf(kProjections, drawing.projection);
     j["standard"] = NameOf(kDimensionStandards, drawing.standard);
+    j["zones"] = drawing.zones;
     const auto& block = drawing.titleBlock;
     j["titleBlock"] = {{"title", block.title},
                        {"number", block.number},
@@ -716,6 +717,7 @@ kernel::Result<Drawing> Parse(std::string_view text) {
         // Drawings from before there was a choice keep their look.
         const auto standard = j.find("standard");
         drawing.standard = standard == j.end() ? DimensionStandard::Iso : ValueOf(kDimensionStandards, *standard);
+        drawing.zones = j.value("zones", false);
         const auto& block = j.at("titleBlock");
         drawing.titleBlock = {block.at("title").get<std::string>(), block.at("number").get<std::string>(), block.at("author").get<std::string>(), block.at("revision").get<std::string>(), block.at("date").get<std::string>(), block.value("tolerances", std::string()), {}};
         if (const auto more = block.find("more"); more != block.end()) {

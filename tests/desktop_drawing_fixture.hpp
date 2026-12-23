@@ -35,7 +35,8 @@ protected:
     void OpenTab(const QString& name) {
         auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
         for (int i = 0; i < ribbon->count(); ++i) {
-            if (ribbon->tabText(i) == name) {
+            // The Drawing tab is called Place Views while the sheet is shown.
+            if (ribbon->tabText(i) == name || (name == QStringLiteral("Drawing") && ribbon->tabText(i) == QStringLiteral("Place Views"))) {
                 ribbon->setCurrentIndex(i);
                 return;
             }

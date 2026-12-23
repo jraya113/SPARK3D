@@ -295,10 +295,61 @@ std::vector<std::string> ExtraFields(const OwnTitleBlock& block) {
     return out;
 }
 
+namespace {
+
+constexpr double kZoneMargin = 5.0; // From the edge of the paper to the outer line
+
+/// How many zones one side of the paper has: always an even number, so that the middle is a line.
+int ZonesAlong(double length, DimensionStandard standard) {
+    if (standard == DimensionStandard::Iso) {
+        return std::max(2, 2 * static_cast<int>(std::lround(length / 100.0))); // ISO 5457: 50 mm each
+    }
+    return length < 12.5 * 25.4 ? 2 : length < 23.0 * 25.4 ? 4 : 8; // As the sizes A to E of ASME Y14.1 have
+}
+
+/// ASME counts from the lower right corner, where the title block is, and ISO from the upper left one.
+void DrawZones(Painter& paint, const Sheet& sheet, DimensionStandard standard) {
+    static const std::string letters = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // I and O look like numbers.
+    const bool isIso = standard == DimensionStandard::Iso;
+    const Vec2 high{sheet.width - kZoneMargin, sheet.height - kZoneMargin};
+    paint.Box(Pen::Thin, {kZoneMargin, kZoneMargin}, high);
+    constexpr double kText = 2.5;
+    const double between = 0.5 * (kFrameMargin - kZoneMargin - kText);
+    const int across = ZonesAlong(sheet.width, standard);
+    for (int i = 0; i < across; ++i) {
+        const double from = sheet.width * i / across;
+        const double middle = sheet.width * (i + 0.5) / across;
+        const std::string number = std::to_string(isIso ? i + 1 : across - i);
+        for (const double low : {kZoneMargin, sheet.height - kFrameMargin}) {
+            paint.Text(number, {middle, low + between}, kText, Align::Center);
+            if (i > 0) {
+                paint.Line(Pen::Thin, {from, low}, {from, low + kFrameMargin - kZoneMargin});
+            }
+        }
+    }
+    const int upward = std::min(ZonesAlong(sheet.height, standard), static_cast<int>(letters.size()));
+    for (int i = 0; i < upward; ++i) {
+        const double from = sheet.height * i / upward;
+        const double middle = sheet.height * (i + 0.5) / upward;
+        const std::string letter(1, letters[static_cast<std::size_t>(isIso ? upward - 1 - i : i)]);
+        for (const double low : {kZoneMargin, sheet.width - kFrameMargin}) {
+            paint.Text(letter, {low + 0.5 * (kFrameMargin - kZoneMargin), middle - 0.5 * kText}, kText, Align::Center);
+            if (i > 0) {
+                paint.Line(Pen::Thin, {low, from}, {low + kFrameMargin - kZoneMargin, from});
+            }
+        }
+    }
+}
+
+} // namespace
+
 void DrawTitleBlock(const Drawing& drawing, std::size_t index, const DocumentInfo& info, SheetGraphics& out) {
     const Sheet& sheet = drawing.sheets[index];
     Painter paint(out, 0);
     paint.Box(Pen::Frame, {kFrameMargin, kFrameMargin}, {sheet.width - kFrameMargin, sheet.height - kFrameMargin});
+    if (drawing.zones) {
+        DrawZones(paint, sheet, drawing.standard);
+    }
     const Vec2 low = TitleBlockArea(sheet)[0];
     const auto valueOf = ValuesOf(drawing, index, info);
     if (const auto* own = BlockOf(sheet)) {

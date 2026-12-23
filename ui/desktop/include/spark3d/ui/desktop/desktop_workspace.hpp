@@ -816,6 +816,15 @@ private:
     void StartDrawingTool(const QString& button);
     void UpdateDrawingButtons();
     void UpdateSheetTabs();
+    /// Goes to the sheet, and leaves the tab of the ribbon alone when it belongs to the sheet.
+    void GoToSheet();
+    void ShowDrawingTabs();
+    [[nodiscard]] QString TabName(int index) const;
+    void BuildDrawingBrowser(QWidget* pane);
+    void RefreshDrawingBrowser();
+    /// Marks what is selected on the sheet.
+    void MarkInDrawingBrowser();
+    void ShowDrawingBrowserMenu(const QPoint& at);
     void ShowDrawingMenu(const QPoint& at);
     void OnBaseView();
     void OnEditDrawingItem(int id);
@@ -995,6 +1004,8 @@ private:
     QTabBar* sheetTabs_ = nullptr;
     std::vector<QToolButton*> drawingButtons_;
     int drawingTabIndex_ = -1;
+    int sheetAnnotateTabIndex_ = -1;
+    int modelAnnotateTabIndex_ = -1;
     bool drawingShown_ = false;
     bool drawingStarted_ = false; // The user has chosen the paper
 
@@ -1010,6 +1021,7 @@ private:
 
     QTabWidget* ribbon_ = nullptr;
     QTreeWidget* modelBrowser_ = nullptr;
+    QTreeWidget* drawingBrowser_ = nullptr; // Sheets and views, in place of the model while a sheet is shown
     QDockWidget* browserDock_ = nullptr;
     QDockWidget* rocketDock_ = nullptr;
     RocketPanel* rocketPanel_ = nullptr;

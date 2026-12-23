@@ -8,6 +8,8 @@
 #include <fstream>
 #include <numbers>
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace spark3d;
 using namespace spark3d::drawing;
@@ -55,6 +57,53 @@ std::shared_ptr<const OwnTitleBlock> Block(const std::string& entities) {
 }
 
 } // namespace
+
+/// The texts of an empty sheet that stand between its two border lines.
+std::vector<std::pair<std::string, Vec2>> ZoneTexts(const Drawing& drawing) {
+    const SheetGraphics out = Compose(drawing, 0, Model({}), {});
+    std::vector<std::pair<std::string, Vec2>> zones;
+    for (const auto& label : out.labels) {
+        const bool isInside = label.at.u > kFrameMargin && label.at.u < drawing.sheets[0].width - kFrameMargin &&
+                              label.at.v > kFrameMargin && label.at.v < drawing.sheets[0].height - kFrameMargin;
+        if (!isInside) {
+            zones.emplace_back(label.text, label.at);
+        }
+    }
+    return zones;
+}
+
+TEST(DrawingZones, CountAsTheStandardSays) {
+    Drawing drawing = NewDrawing(); // A3
+    drawing.standard = DimensionStandard::Iso;
+    auto zones = ZoneTexts(drawing);
+    ASSERT_EQ(zones.size(), 2U * 8U + 2U * 6U);
+    EXPECT_EQ(zones.front().first, "1");
+    EXPECT_LT(zones.front().second.u, 50.0) << "ISO counts from the left";
+    const auto a = std::find_if(zones.begin(), zones.end(), [](const auto& zone) { return zone.first == "A"; });
+    ASSERT_NE(a, zones.end());
+    EXPECT_GT(a->second.v, 250.0) << "and from the top";
+
+    drawing.standard = DimensionStandard::Asme;
+    drawing.sheets[0].width = 863.6; // ANSI D
+    drawing.sheets[0].height = 558.8;
+    zones = ZoneTexts(drawing);
+    ASSERT_EQ(zones.size(), 2U * 8U + 2U * 4U);
+    EXPECT_EQ(zones.front().first, "8") << "ASME counts from the right";
+}
+
+TEST(DrawingZones, OlderDrawingsHaveNone) {
+    Drawing drawing = NewDrawing();
+    EXPECT_TRUE(Parse(Serialize(drawing)).value.zones);
+    EXPECT_TRUE(MakeTemplate(drawing, drawing.sheets[0]).zones);
+    std::string old = Serialize(drawing);
+    const std::string field = "\"zones\":true";
+    ASSERT_NE(old.find(field), std::string::npos);
+    old.replace(old.find(field), field.size(), "\"other\":true");
+    ASSERT_TRUE(Parse(old));
+    EXPECT_FALSE(Parse(old).value.zones);
+    drawing.zones = false;
+    EXPECT_TRUE(ZoneTexts(drawing).empty());
+}
 
 TEST(TitleBlockDxf, TheStandardOneComesBackTheSame) {
     const TemporaryFile file("standard.dxf");
