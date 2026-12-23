@@ -53,6 +53,8 @@ struct SketchRib {
     /// Grow within the sketch plane, or at a right angle to it.
     bool withinPlane = true;
     bool flipped = false; // Grow to the other side
+    /// Makes the rib wider away from the sketch, on each side. Only for a rib that grows out of the sketch.
+    double draftDegrees = 0.0;
 };
 /// The material of a rib that fills the space between its curves and the body. The ends of the
 /// curves are lengthened until they meet the body.

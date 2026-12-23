@@ -57,7 +57,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::Chamfer: {
-        static const Names kNames{param::kDistance, param::kDistance2, param::kAngleDeg, param::kFlipped};
+        static const Names kNames{param::kDistance,   param::kDistance2, param::kAngleDeg,   param::kFlipped,
+                                  param::kPartLength, param::kPartStart, param::kPartFromEnd};
         return kNames;
     }
     case FeatureType::ExtrudePolygon: {
@@ -74,7 +75,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::Shell: {
-        static const Names kNames{param::kThickness};
+        static const Names kNames{param::kThickness, param::kThickness2, param::kOtherWalls, param::kOtherThickness};
         return kNames;
     }
     case FeatureType::RotateFace: {
@@ -86,12 +87,16 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kHeadDiameter, param::kHeadDepth, param::kHeadAngleDeg,
                                   param::kOffsetU, param::kOffsetV, param::kPointAngleDeg,
                                   param::kFlipped, param::kTapped, param::kPitch,
-                                  param::kThreadDepth, param::kModeled, param::kLeftHanded};
+                                  param::kThreadDepth, param::kModeled, param::kLeftHanded,
+                                  param::kThreadClass, param::kTaperThread, param::kScrew,
+                                  param::kFastener, param::kFit, param::kEdgeDistance1,
+                                  param::kEdgeDistance2};
         return kNames;
     }
     case FeatureType::Thread: {
         static const Names kNames{param::kStandard, param::kPitch, param::kLength,
-                                  param::kModeled, param::kLeftHanded, param::kFlipped};
+                                  param::kModeled, param::kLeftHanded, param::kFlipped,
+                                  param::kDiameter, param::kThreadClass};
         return kNames;
     }
     case FeatureType::Rib: {
@@ -130,6 +135,43 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kHollow, param::kClearAbove};
         return kNames;
     }
+    case FeatureType::Slot: {
+        static const Names kNames{param::kKind, param::kWidth, param::kDepth, param::kThroughAll, param::kHeadDiameter,
+                                  param::kHeadDepth, param::kFlipped, param::kLength, param::kTurnDeg,
+                                  param::kOffsetU, param::kOffsetV};
+        return kNames;
+    }
+    case FeatureType::Grill: {
+        static const Names kNames{param::kFlipped, param::kRibSketches, param::kSparSketches, param::kIslandSketches,
+                                  param::kThickness, param::kHeight, param::kOffset, param::kThickness2,
+                                  param::kHeight2, param::kOffset2, param::kFrameWidth, param::kFrameHeight};
+        return kNames;
+    }
+    case FeatureType::RuleFillet: {
+        static const Names kNames{param::kRadius, param::kRule, param::kWhich, param::kAlong};
+        return kNames;
+    }
+    case FeatureType::Sculpt: {
+        static const Names kNames{param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::CopyObject: {
+        static const Names kNames{param::kSurface};
+        return kNames;
+    }
+    case FeatureType::BendPart: {
+        static const Names kNames{param::kMethod, param::kRadius, param::kAngleDeg, param::kArcLength,
+                                  param::kAxisLine, param::kFlipped, param::kOtherSide, param::kCentered};
+        return kNames;
+    }
+    case FeatureType::Unwrap: {
+        static const Names kNames{param::kOffset};
+        return kNames;
+    }
+    case FeatureType::Finish: {
+        static const Names kNames{param::kKind, param::kThickness, param::kColor};
+        return kNames;
+    }
     case FeatureType::Sketch3D: {
         static const Names kNames{param::kKind, param::kHelixBy, param::kRadius, param::kPitch, param::kTurns,
                                   param::kHeight, param::kTaperDeg, param::kAngleDeg, param::kOffset,
@@ -143,11 +185,12 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::PatternRectangular: {
         static const Names kNames{param::kCountX, param::kSpacingX, param::kCountY, param::kSpacingY,
-                                  param::kAxis, param::kAxis2};
+                                  param::kAxis, param::kAxis2, param::kTotal, param::kTotal2,
+                                  param::kBothSides, param::kBothSides2};
         return kNames;
     }
     case FeatureType::PatternCircular: {
-        static const Names kNames{param::kCount, param::kAngleDeg, param::kAxis};
+        static const Names kNames{param::kCount, param::kAngleDeg, param::kAxis, param::kTotal, param::kBothSides};
         return kNames;
     }
     case FeatureType::Mirror: {
@@ -289,7 +332,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::RibSketch: {
-        static const Names kNames{param::kThickness, param::kGrow, param::kFlipped};
+        static const Names kNames{param::kThickness, param::kGrow, param::kFlipped, param::kTaperDeg};
         return kNames;
     }
     case FeatureType::CombineBodies: {
@@ -318,11 +361,12 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     }
     case FeatureType::Coil: {
         static const Names kNames{param::kPitch, param::kTurns, param::kTaperDeg, param::kLeftHanded,
-                                  param::kAxisLine};
+                                  param::kAxisLine, param::kMethod, param::kHeight, param::kStartFade,
+                                  param::kStartFlat, param::kEndFade, param::kEndFlat};
         return kNames;
     }
     case FeatureType::Emboss: {
-        static const Names kNames{param::kDepth, param::kEngrave};
+        static const Names kNames{param::kDepth, param::kEngrave, param::kTaperDeg};
         return kNames;
     }
     case FeatureType::Component: {
@@ -493,6 +537,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::Freeform:
     case FeatureType::Derive:
     case FeatureType::DerivedParameters:
+    case FeatureType::Mark:
         return kNone;
     }
     return kNone;
@@ -565,6 +610,11 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SnapFit:
     case FeatureType::Lip:
     case FeatureType::Rest:
+    case FeatureType::Slot:
+    case FeatureType::Grill:
+    case FeatureType::RuleFillet:
+    case FeatureType::BendPart:
+    case FeatureType::Mark:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -575,6 +625,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::JointOrigin:
     case FeatureType::RocketLoad:
     case FeatureType::DerivedParameters:
+    case FeatureType::Finish:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BoundaryPatch:
@@ -601,6 +652,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Derive:
     case FeatureType::EjectorPins:
     case FeatureType::MoldBase:
+    case FeatureType::CopyObject:
+    case FeatureType::Unwrap:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:
@@ -622,6 +675,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SweepSketch:
     case FeatureType::LoftSketch:
     case FeatureType::Coil:
+    case FeatureType::Sculpt:
     case FeatureType::Component:
     case FeatureType::Freeform:
     case FeatureType::Frame:

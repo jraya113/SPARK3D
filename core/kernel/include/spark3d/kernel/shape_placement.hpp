@@ -13,6 +13,9 @@ struct CylinderFace {
     double length = 0.0;
 };
 
+/// True for the wall of a hole, and false for a shaft or a face that is not round.
+[[nodiscard]] bool IsHoleWall(const Shape& shape, int faceIndex);
+
 [[nodiscard]] Result<Shape> TranslateShape(const Shape& shape, const Vec3& offset);
 
 [[nodiscard]] Result<Shape> RotateShape(const Shape& shape, const Axis3& axis, double angleDegrees);

@@ -1037,17 +1037,23 @@ Guide rails and these ends work for smooth solids, and not together with a cente
 
 Adds a thin supporting wall from an open sketch line.
 
+It grows within the plane of the sketch, or out of it at a right angle. A rib that grows out of the sketch can have a **Draft angle**, which makes it wider away from the sketch, so that a molded part comes out of its mold.
+
 Without a sketch, it adds a straight wall that stands on a flat face.
 
 #### Coil {#coilButton model.coil icon=coil}
 
 Winds a sketch around an axis, for example for a spring. It needs a sketch.
 
-Set the pitch, the number of turns and the taper.
+Under **Method**, choose which two sizes you know: pitch and turns, turns and height, or pitch and height. The height counts between the middles of the first and the last profile. **Spiral** winds outwards in one plane, by the pitch with every turn.
+
+**Flat at the start** and **Flat at the end** add turns that lie flat, like those of a ground spring. The rise fades out over the transition angle, and then the coil goes on level over the flat angle.
 
 #### Emboss {#embossButton model.emboss icon=emboss}
 
 Raises or engraves a sketch or text on a flat or round face. It needs a sketch.
+
+On a flat face, a **Taper** makes the shape smaller away from the face.
 
 #### Derive {#deriveButton model.derive icon=derive}
 
@@ -1099,9 +1105,20 @@ Changes the shape of a form. Double-clicking the form in the model browser does 
 
 Drills a hole into a flat face, or at every point of a sketch.
 
-It makes simple, counterbored and countersunk holes, and clearance holes for metric screws from M1 to M24. A hole on a face starts at the center of the face. Move it with the two offsets in the panel. To drill several holes at once, draw a sketch with points and set **Place** to **At the points of a sketch**.
+1. Click the place on a flat face. Click again to move the hole.
+2. Click one or two straight edges to give the distances from them, or a round edge to put the hole at its center. Type the distances, or drag their arrows.
+3. Under **Hole**, choose what it is for, and under **Seat**, what the head of the screw needs.
 
-For a screw thread, choose a standard under **Thread** and then the size. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The thread is only noted on the hole, unless you check **Cut the thread into the solid**. Cut threads make the model slower, so keep them for parts that you 3D print.
+The kinds of holes are:
+
+- **Simple:** any diameter.
+- **Clearance for a screw:** choose the fastener, its size and a close, normal or loose fit. The diameter follows ISO 273 or ASME B18.2.8. The seat gets the size that the head needs.
+- **Tapped:** choose the standard, the size and the class. SPARK3D drills the hole for that thread: 6.75 mm for M8. **Own values** takes any diameter and pitch. The thread is only noted on the hole, unless you check **Cut the thread into the solid**. Cut threads make the model slower, so keep them for parts that you 3D print.
+- **Tapped for a pipe:** NPT or Rc threads. The hole gets narrower by 1 in 16. The thread itself is not cut.
+
+The seat is a counterbore, a countersink or a spotface. The depth of a hole with a spotface counts from the bottom of the spotface.
+
+To drill several holes at once, draw a sketch with points and set **Place** to **At the points of a sketch**.
 
 #### Fillet {#filletButton mini.model.fillet model.fillet edit.fillet icon=fillet}
 
@@ -1114,13 +1131,13 @@ Rounds edges. Select one or more edges, or a face to use all its edges.
 
 Bevels one or more edges.
 
-Set one distance, two distances, or a distance and an angle.
+Set one distance, two distances, or a distance and an angle. With **Only a part of one straight edge**, the chamfer begins at a distance from the end and has a length of its own.
 
 #### Shell {#shellButton model.shell edit.shell icon=shell}
 
 Hollows a body out and leaves the selected faces open.
 
-The walls go inside or outside the shape. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes.
+The walls go inside the shape, outside, or to both sides with a thickness for each. Tick **Another thickness for some faces** to give the walls at some faces a thickness of their own. Walls around two holes must not overlap, so keep them thinner than half the gap between the holes.
 
 #### Draft {#draftButton model.draft icon=draft}
 
@@ -1138,7 +1155,9 @@ Drag one of the round arrows, or tap its value and type the angle.
 
 #### Thread {#threadButton model.thread icon=thread}
 
-Notes an ISO or ANSI thread on a round face.
+Notes a standard thread on a round face.
+
+Choose the standard, the size and the class. SPARK3D starts with the size that fits the face: M8 for a hole of 6.8 mm. The thread covers the full length, or a length from one end. **Own values** takes any pitch. Drawings write the size and the class, such as `M8x1.25-6H`.
 
 Turn on **Cut the thread into the solid** to model it.
 
@@ -1157,6 +1176,48 @@ Removes the selected faces and closes the gap. Use it to take away a hole or a f
 Divides faces at a plane, a flat face or the lines of a sketch. The body keeps its shape.
 
 Use it to draft or move only a part of a face, or to load only a part of it in a study. A single open line in a sketch is lengthened across the face. Closed shapes cut out their own outline.
+
+#### Slot {#cutSlotButton model.slot icon=cut-slot}
+
+Cuts slots into a flat face, or along the lines of a sketch.
+
+1. Click the place on a flat face, then type the length and turn the slot. Drag the arrows to move it or to set its depth.
+2. Or draw a sketch with lines, arcs or circles and set **Place** to **Along the lines of a sketch**. Every line becomes a slot with round ends.
+3. Choose **Plain**, **Wide at the top** for the head of a screw, or **T-slot** for a sliding nut.
+
+The length counts between the centers of the round ends. Slots do not follow splines.
+
+#### Rule Fillet {#ruleFilletButton model.rule_fillet icon=rule-fillet}
+
+Rounds every edge that fits a rule. Edges that an earlier step gets later are rounded too.
+
+- **Round** takes all edges of a body, the edges of chosen faces, or the edges that chosen features made.
+- **Edges** leaves only the outer or only the inner corners.
+- **Direction** leaves only the straight edges along X, Y or Z.
+
+All edges get the same radius. If one of them has no room for it, the command says so and rounds none.
+
+#### Mark {#markButton model.mark icon=mark}
+
+Draws the lines of a sketch on faces, such as for a laser or a milling cutter that engraves.
+
+Draw the sketch in front of the faces and select them. The lines are projected at a right angle to the sketch. The body keeps its volume. Lines may end inside a face, and closed ones divide it.
+
+#### Finish {#finishButton model.finish icon=finish}
+
+Notes how a body or some of its faces are treated, such as painted or plated, and shows its color.
+
+Choose the process, and describe it if you like, such as `RAL 5015, matte`. The coating thickness is a note: the shape and the weight stay the same. When a later step divides a face, all its pieces keep the finish. Photorealistic pictures in the Render tab do not show these colors.
+
+#### Grill {#grillButton model.grill icon=grill}
+
+Cuts an opening for air into a wall, with ribs across it.
+
+1. Draw the border as a closed sketch on the wall. Draw the ribs, and the spars that cross them, as open lines in sketches of their own on the same plane.
+2. Start the command, select the area of the border, and check the sketches under **Ribs along** and **Spars along**.
+3. Set their thickness. With a height of 0 they are as thick as the wall.
+
+**Islands** are closed sketches whose area stays filled. A frame around the opening stands out from the wall. Every part must touch the border or another rib, or it would fall out.
 
 ### Change whole bodies {#bodies}
 
@@ -1183,6 +1244,22 @@ Moves a body so that one of its faces meets a face of another body, such as a pi
 3. Set a **Gap**, a **Turn** around the middle of the face, or **Turn it over**.
 
 The centers of two flat faces come together. Two round faces get the same axis. The body follows when the other face moves later. To hold parts together in an assembly, use [joints](#jointButton) instead.
+
+#### Copy Object {#copyObjectButton model.copy_object icon=copy-object}
+
+Copies a body, or some of its faces as a surface. The copy follows when the original changes.
+
+The copy lies on top of the original. Use [Move Body](#moveBodyButton) to shift it, or hide the original in the model browser.
+
+#### Bend Part {#bendPartButton model.bend_part icon=bend-part}
+
+Bends a finished body along a line of a sketch, such as a molded lever or a bar.
+
+1. Draw a straight line across the flat side of the body, where the bend begins.
+2. Start the command and set the radius and the angle, or give the length of the arc in place of one of them.
+3. Bend down, bend the other side of the line, or put the line in the middle of the bend if you need to.
+
+For sheet metal use [Fold](#sheetFoldButton), which also makes a flat pattern.
 
 #### Scale Body {#scaleBodyButton model.scale_body edit.scale_body icon=scale}
 
@@ -1305,11 +1382,15 @@ Set **Repeat** to **The whole body**, or to **Chosen features** to repeat only s
 
 Repeats a body or features in rows and columns, along X, Y, Z or an edge.
 
+The distance is that from one copy to the next, or that over the whole row. **To both sides of the original** puts half of the copies on the other side.
+
 To leave out single copies, check **Leave out single copies** and clear the ones that you don't need. All patterns have this. The places stay left out when you change the number of copies.
 
 #### Circular Pattern {#circularPatternButton model.pattern_circ icon=pattern-circ}
 
 Repeats a body or features around X, Y, Z, a work axis or a round face.
+
+The angle is that over all copies, or that from one copy to the next. **To both sides of the original** puts half of the copies on the other side.
 
 #### Mirror {#mirrorButton model.mirror icon=mirror}
 
@@ -1348,6 +1429,20 @@ The panel starts with the surfaces you have selected, or with all of them.
 Makes a solid from one or more faces that touch. Select a surface to use all of its faces.
 
 The thickness goes to one side, to the other side, or half to each.
+
+#### Sculpt {#sculptButton model.sculpt icon=sculpt}
+
+Fills the space that surfaces and work planes enclose, or cuts a body with them.
+
+- **New Solid** makes a body of the space. The surfaces may cross and stick out, but must leave no gap.
+- **Join** fills the space between the surfaces and a body.
+- **Cut** takes away the part of a body on one side of the surfaces, or the space they enclose.
+
+#### Unwrap {#unwrapButton model.unwrap icon=unwrap}
+
+Flattens curved faces that touch into one flat surface, such as for a label or a piece of cloth.
+
+The flat surface lies in front of the first face that you select, at a distance from the body. Cylinders and cones keep their exact size. Faces that curve in two directions, such as a ball, have to stretch a little, so check such a pattern before you cut it. The status bar says how much the area differs. Faces that would stretch by more than half are refused, and so are closed shapes, such as a whole ball. Choose fewer faces then.
 
 #### Offset Surface {#offsetSurfaceButton surface.offset icon=offset-surface}
 

@@ -127,6 +127,7 @@ public:
         const Shape& replacementFace);
 
     /// Uniform shell/thick-solid offset via BRepOffsetAPI_MakeThickSolid.
+    [[nodiscard]] static Result<Shape> HollowSolid(const Shape& solid, const HollowSpec& spec, TopologyHistory* history = nullptr);
     [[nodiscard]] static Result<Shape> HollowSolid(
         const Shape& solid,
         const std::vector<int>& openFaceIndices,
@@ -213,12 +214,14 @@ public:
         TopologyHistory* history = nullptr);
 
     /// Divides faces of a body where `tool`, a sheet or a wire, crosses or lies on them. The
-    /// space that the body fills stays the same.
+    /// space that the body fills stays the same. `marks` also takes lines that end within a face, and
+    /// only draws them on it.
     [[nodiscard]] static Result<Shape> SplitFaces(
         const Shape& body,
         const std::vector<int>& faceIndices,
         const Shape& tool,
-        TopologyHistory* history = nullptr);
+        TopologyHistory* history = nullptr,
+        bool marks = false);
 
     /// Removes unwanted fillets/holes/features and heals surrounding topology
     /// using OCCT BRepAlgoAPI_Defeaturing.

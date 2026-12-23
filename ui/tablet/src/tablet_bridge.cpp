@@ -231,6 +231,15 @@ const char* IconOf(const document::FeatureNode& feature) {
     case FeatureType::SnapFit: return "snap-fit";
     case FeatureType::Lip: return "lip";
     case FeatureType::Rest: return "rest";
+    case FeatureType::Slot: return "cut-slot";
+    case FeatureType::Grill: return "grill";
+    case FeatureType::RuleFillet: return "rule-fillet";
+    case FeatureType::Sculpt: return "sculpt";
+    case FeatureType::CopyObject: return "copy-object";
+    case FeatureType::BendPart: return "bend-part";
+    case FeatureType::Unwrap: return "unwrap";
+    case FeatureType::Mark: return "mark";
+    case FeatureType::Finish: return "finish";
     case FeatureType::Sketch3D: return document::IconOfSpaceSketch(feature);
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return "extend-surface";

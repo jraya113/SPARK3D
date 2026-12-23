@@ -468,8 +468,126 @@ TEST_F(ModelingFeaturesTest, OnlyFeaturesThatNothingNeedsCanBeRemoved) {
     EXPECT_EQ(session.ListBodies().size(), 1u);
 }
 
-} // namespace
+TEST_F(ModelingFeaturesTest, EdgesPlaceAHole) {
+    const auto box = AddBox(40, 30, 20);
+    const auto edge = [&](Vec3 middle) {
+        for (const auto& each : session.ListEdges(box)) {
+            const Vec3& m = each.info.midpoint;
+            if (std::abs(m.x - middle.x) + std::abs(m.y - middle.y) + std::abs(m.z - middle.z) < 1.0e-6) {
+                return each.id;
+            }
+        }
+        ADD_FAILURE() << "no such edge";
+        return std::string();
+    };
+    const auto center = [&]() {
+        for (const auto& f : session.ListFaces(box)) {
+            if (f.info.surfaceType == FaceSurfaceType::Cylinder) {
+                return f.info.centroid;
+            }
+        }
+        return Vec3{};
+    };
+    auto hole = On(Feature(FeatureType::Hole, {{"diameter", 6}, {"throughAll", 1}, {"offsetU", 5}, {"offsetV", -2}, {"edgeDistance1", 8}, {"edgeDistance2", 11}}),
+                   box, Face(box, up));
+    hole.targetEdgeIds = {edge({0, 15, 20})};
+    Add(hole);
+    EXPECT_NEAR(center().x, 8.0, 1.0e-6);
+    EXPECT_NEAR(center().y, 10.0, 1.0e-6); // Where the offsets put it
+    hole.id = "feat_2";
+    hole.targetEdgeIds.push_back(edge({20, 30, 20}));
+    ASSERT_TRUE(session.UpdateFeature(hole).ok);
+    EXPECT_NEAR(center().x, 8.0, 1.0e-6);
+    EXPECT_NEAR(center().y, 19.0, 1.0e-6);
+    ASSERT_TRUE(session.SetParameter("feat_1", "dx", 60).ok); // It keeps its distance from the edges.
+    EXPECT_NEAR(center().x, 8.0, 1.0e-6);
 
+    auto wrong = hole;
+    wrong.id.clear();
+    wrong.targetEdgeIds = {edge({0, 15, 20}), edge({60, 15, 20})};
+    ExpectRefused(wrong, "run the same way");
+
+    // A round edge gives the center.
+    std::string rim;
+    for (const auto& each : session.ListEdges(box)) {
+        if (each.info.curveType == spark3d::kernel::EdgeCurveType::Circle && each.info.center.z > 19.0) {
+            rim = each.id;
+        }
+    }
+    const double before = Volume(box);
+    auto wider = On(Feature(FeatureType::Hole, {{"diameter", 10}, {"depth", 4}, {"offsetU", 9}}), box, Face(box, up));
+    wider.targetEdgeIds = {rim};
+    Add(wider);
+    EXPECT_NEAR(before - Volume(box), kPi * (25.0 - 9.0) * 4.0, 1.0e-3);
+}
+
+TEST_F(ModelingFeaturesTest, ASpotfaceCountsTheDepthFromItsBottom) {
+    const auto box = AddBox(40, 40, 20);
+    Add(On(Feature(FeatureType::Hole, {{"kind", kSpotfaceHole}, {"diameter", 6}, {"depth", 10}, {"headDiameter", 14}, {"headDepth", 2}}), box,
+           Face(box, up)));
+    EXPECT_NEAR(Volume(box), 32000.0 - kPi * (49.0 * 2.0 + 9.0 * 10.0), 1.0e-3);
+}
+
+TEST_F(ModelingFeaturesTest, APipeThreadMakesTheHoleNarrower) {
+    const auto box = AddBox(40, 40, 30);
+    auto hole = On(Feature(FeatureType::Hole, {{"diameter", 16}, {"pitch", 1.8}, {"tapped", 1}, {"taperThread", 1}, {"depth", 20}, {"threadDepth", 16}}), box, Face(box, up));
+    Add(hole);
+    const double cone = kPi * 16.0 / 3.0 * (64.0 + 8.0 * 7.5 + 7.5 * 7.5); // 1 in 16 of the diameter
+    EXPECT_NEAR(Volume(box), 48000.0 - cone - kPi * 7.5 * 7.5 * 4.0, 1.0e-2);
+    hole.parameters["modeled"] = 1;
+    ExpectRefused(hole, "taper cannot be cut");
+}
+
+TEST_F(ModelingFeaturesTest, AShellHasWallsOfItsOwnOrToBothSides) {
+    const auto box = AddBox(40, 30, 20);
+    auto shell = On(Feature(FeatureType::Shell, {{"thickness", -2}, {"otherWalls", 1}, {"otherThickness", 5}}), box);
+    shell.targetFaceIds = {Face(box, up), Face(box, right)};
+    Add(shell);
+    EXPECT_NEAR(Volume(box), 24000.0 - 33.0 * 26.0 * 18.0, 1.0e-3);
+    EXPECT_TRUE(session.ValidateBody(box).isValid);
+
+    const auto other = AddBox(40, 30, 20, {100, 0, 0});
+    auto both = On(Feature(FeatureType::Shell, {{"thickness", -2}, {"thickness2", 1}}), other);
+    both.targetFaceIds = {Face(other, up)};
+    Add(both);
+    const double inner = 36.0 * 26.0 * 18.0;
+    EXPECT_GT(Volume(other), 24000.0 - inner + 0.9 * (40.0 * 30.0 + 140.0 * 20.0)); // Its outer edges are round
+    EXPECT_LT(Volume(other), 42.0 * 32.0 * 21.0 - inner + 1.0e-3);
+    EXPECT_TRUE(session.ValidateBody(other).isValid);
+}
+
+TEST_F(ModelingFeaturesTest, AChamferCoversAPartOfAnEdge) {
+    const auto box = AddBox(40, 30, 20);
+    std::string edge;
+    for (const auto& each : session.ListEdges(box)) {
+        if (each.info.midpoint.y < 1.0e-6 && each.info.midpoint.z > 19.9 && each.info.length > 39.0) {
+            edge = each.id;
+        }
+    }
+    auto chamfer = On(Feature(FeatureType::Chamfer, {{"distance", 3}, {"partLength", 10}, {"partStart", 5}}), box);
+    chamfer.targetEdgeIds = {edge};
+    Add(chamfer);
+    EXPECT_NEAR(Volume(box), 24000.0 - 4.5 * 10.0, 1.0e-3);
+    ASSERT_FALSE(session.SetParameter("feat_2", "partStart", 31).ok);
+}
+
+TEST_F(ModelingFeaturesTest, PatternsFillADistanceAndGoBothWays) {
+    const auto box = AddBox(10, 10, 10);
+    Add(On(Feature(FeatureType::PatternRectangular, {{"countX", 5}, {"countY", 1}, {"spacingX", 80}, {"total", 1}, {"bothSides", 1}}), box));
+    EXPECT_NEAR(Volume(box), 5000.0, 1.0e-6);
+    auto bounds = session.GetBodyBoundingBox(box).value;
+    EXPECT_NEAR(bounds.min.x, -40.0, 1.0e-3);
+    EXPECT_NEAR(bounds.max.x, 50.0, 1.0e-3);
+
+    const auto turned = AddBox(10, 10, 10, {50, -5, 0});
+    Add(On(Feature(FeatureType::PatternCircular, {{"count", 3}, {"angleDeg", 90}, {"total", 0}, {"bothSides", 1}}), turned));
+    bounds = session.GetBodyBoundingBox(turned).value;
+    EXPECT_NEAR(bounds.min.y, -60.0, 1.0e-3);
+    EXPECT_NEAR(bounds.max.y, 60.0, 1.0e-3);
+    EXPECT_NEAR(bounds.min.x, -5.0, 1.0e-3);
+}
+
+} // namespace
 TEST_F(ModelingFeaturesTest, TappedHoleIsDrilledForItsThread) {
     const auto box = AddBox(40, 40, 20);
     auto hole = On(Feature(FeatureType::Hole, {{"diameter", 8}, {"depth", 15}, {"tapped", 1}, {"pitch", 1.25}, {"threadDepth", 12}}),

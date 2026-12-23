@@ -138,6 +138,17 @@ enum class FeatureType {
     SnapFit, // Springy arms on the target body, at the points of a sketch in the parting plane
     Lip,     // A raised strip along targetEdgeIds, or around the opening of the flat rim targetFaceId
     Rest,    // A flat landing, areas of a sketch, on a wall that is not flat
+    Slot,       // Along the lines of a sketch, or in the middle of a flat face
+    /// An opening through a wall, `areas` of the sketch in referenceFeatureId, with ribs, spars and islands
+    /// from the sketches in referenceFeatureIds, in this order. Three parameters count them.
+    Grill,
+    RuleFillet, // Rounds every edge that fits a FilletRule, also those that come later
+    Sculpt,     // Fills or cuts the space that the surfaces in toolBodyIds and work planes enclose
+    CopyObject, // A body, or some faces of it, as a body of its own
+    BendPart,   // Bends a body around a line of a sketch
+    Unwrap,     // Some faces, laid flat
+    Mark,       // Draws the lines of a sketch on faces, for a laser or a pen
+    Finish,     // Says how faces are treated, or all of a body. It changes no shape
     Sketch3D, // Curves in space. The parameter "kind" is a SpaceSource
 };
 
@@ -185,7 +196,16 @@ enum class TrimKind { ToFace, AroundBody };
 enum class CapShape { Section, Rectangle };
 enum class PipeKind { Tube, En, Asme, Hose }; // Bent tube, welded pipe of a standard, or a hose
 enum class PipeEnd { Open, Caps, Reducers };  // Of a welded pipe without flanges
+enum class CoilMethod { PitchTurns, TurnsHeight, PitchHeight, Spiral }; // What gives the length of a coil
+/// A kind of hole after those of kernel::HoleType: a flat recess for a head, from whose bottom the
+/// depth of the hole counts.
+inline constexpr int kSpotfaceHole = 4;
 enum class RibDirection { WithinSketch, NormalToSketch };
+enum class SlotKind { Plain, Stepped, TSlot }; // Wide at the top, or at the bottom
+enum class FilletRule { WholeBody, Faces, Features }; // Whose edges a RuleFillet rounds
+enum class FilletedBends { All, Outward, Inward };
+enum class BendMethod { RadiusAngle, RadiusLength, LengthAngle }; // What gives the size of a BendPart
+enum class FinishKind { Paint, PowderCoating, Anodizing, Plating, Galvanizing, HeatTreatment, Polishing, Blasting, Other };
 
 /// Values of the "axisLine" parameter that stand for the axes of the sketch itself. Any other
 /// value is the ID of a line in the sketch.
@@ -256,6 +276,8 @@ struct FeatureNode {
     /// where the others are, seen from the first one. For a joint, where it is on the target body.
     /// The document fills this in when it is empty.
     std::vector<kernel::Plane3> frames{};
+    /// What the user wrote about a Finish, such as "RAL 9005, matte".
+    std::string text{};
 };
 
 /// True for a feature that takes its contents from another file and follows it.
