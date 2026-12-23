@@ -21,6 +21,7 @@ struct BomLine {
     std::vector<BomLine> children;   // When the part is an assembly
     double ownVolume = 0.0;          // Without the children
     double ownMassKg = 0.0;
+    std::string configuration{}; // Of the part in the file, when it has several
 };
 
 /// In kg/m³. `part` is the placed part that has the material, or null for a body of the document.

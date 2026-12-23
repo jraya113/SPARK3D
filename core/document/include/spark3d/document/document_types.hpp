@@ -114,6 +114,8 @@ enum class FeatureType {
     RocketMotorMount,
     RocketLug,
     RocketLoad, // A parachute or another weight inside. It makes no body
+    Derive,     // A body of another file. It follows that file
+    DerivedParameters, // Parameters of another file. They follow that file
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -192,7 +194,19 @@ struct FeatureNode {
     /// was read or built from it, and `plane` is where its origin lies.
     std::string componentFile;
     std::shared_ptr<const ComponentPart> component;
+    /// Which configuration of that file. Empty takes the one that was active when the file was saved.
+    std::string componentConfiguration{};
+    /// What a Derive or a derived Sketch takes from the file: the ID that the body or sketch has there.
+    std::string sourceId{};
+    /// Of DerivedParameters: the names in this document, with the names in the file.
+    std::map<std::string, std::string> derivedParameters{};
 };
+
+/// True for a feature that takes its contents from another file and follows it.
+[[nodiscard]] inline bool IsDerived(const FeatureNode& f) {
+    return f.type == FeatureType::Derive || f.type == FeatureType::DerivedParameters ||
+           (f.type == FeatureType::Sketch && !f.sourceId.empty());
+}
 
 /// True when the feature takes part in the model as it is now.
 [[nodiscard]] inline bool IsActive(const FeatureNode& f) {

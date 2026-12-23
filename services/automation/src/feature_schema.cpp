@@ -120,8 +120,10 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::RocketMotorMount, "The tube for the motor inside a body tube, with centering rings", "toolBody"},
     TypeText{FeatureType::RocketLug, "The small tube on a body tube that slides along the launch rod", "toolBody"},
     TypeText{FeatureType::RocketLoad, "The weight of a parachute or of something else inside a part of the rocket. It is not drawn", "toolBody"},
+    TypeText{FeatureType::Derive, "A body that another file has. It follows that file. It cannot be added here", ""},
+    TypeText{FeatureType::DerivedParameters, "Parameters that another file has. They follow that file. It cannot be added here", ""},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::RocketLoad) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::DerivedParameters) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 

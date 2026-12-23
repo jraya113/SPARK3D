@@ -1224,6 +1224,9 @@ Outcome Place(const FeatureNode& f) {
     if (!f.component) {
         return Fail("The component has no part file");
     }
+    if (f.component->isEmpty) {
+        return Outcome::Success({}); // It was made here and has no bodies yet.
+    }
     if (f.component->shape.IsNull()) {
         return Fail(f.component->error);
     }
@@ -1233,6 +1236,45 @@ Outcome Place(const FeatureNode& f) {
         placed.value.edgeIds = &f.component->edgeIds;
     }
     return placed;
+}
+
+/// The item of the file that a derived feature takes, or why it is not there.
+template <typename Item>
+kernel::Result<const Item*> FindSource(const FeatureNode& f, const std::vector<Item> ComponentPart::* items, const char* what) {
+    using Out = kernel::Result<const Item*>;
+    if (!f.component) {
+        return Out::Failure("It is not known which file this comes from");
+    }
+    const auto& all = (*f.component).*items;
+    const auto found = std::find_if(all.begin(), all.end(), [&](const Item& item) { return item.id == f.sourceId; });
+    if (found != all.end()) {
+        return Out::Success(&*found);
+    }
+    return Out::Failure(IsUsable(*f.component) ? f.component->name + " no longer has this " + what : f.component->error);
+}
+
+Outcome Derive(const FeatureNode& f) {
+    const auto body = FindSource(f, &ComponentPart::bodies, "body");
+    if (!body) {
+        return Fail(body.error);
+    }
+    FeatureOutcome outcome;
+    outcome.shape = body.value->shape;
+    outcome.faceIds = &body.value->faceIds;
+    outcome.edgeIds = &body.value->edgeIds;
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome CheckDerivedParameters(const FeatureNode& f) {
+    if (!f.component || !IsUsable(*f.component)) {
+        return Fail(f.component ? f.component->error : "It is not known which file this comes from");
+    }
+    for (const auto& [name, source] : f.derivedParameters) {
+        if (!f.component->parameters.contains(source)) {
+            return Fail(f.component->name + " no longer has the parameter " + source + ". " + name + " keeps its last value");
+        }
+    }
+    return Outcome::Success({});
 }
 
 template <typename T>
@@ -1317,7 +1359,11 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::ExtendEdges:
     case FeatureType::ReplaceFace: return EvaluateSurface(f, context);
     case FeatureType::ImportedBody: return Imported(f);
-    case FeatureType::Sketch: return PlaceSketch(f, context);
+    case FeatureType::Sketch:
+        if (const auto source = IsDerived(f) ? FindSource(f, &ComponentPart::sketches, "sketch") : kernel::Result<const ComponentPart::Sketch*>::Success({}); !source) {
+            return Fail(source.error);
+        }
+        return PlaceSketch(f, context);
     case FeatureType::ExtrudeSketch: return ExtrudeSketch(f, context);
     case FeatureType::RevolveSketch: return TurnSketch(f, context);
     case FeatureType::SweepSketch: return SweepSketch(f, context);
@@ -1332,6 +1378,8 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Coil: return TurnSketch(f, context);
     case FeatureType::Emboss: return Emboss(f, context);
     case FeatureType::Component: return Place(f);
+    case FeatureType::Derive: return Derive(f);
+    case FeatureType::DerivedParameters: return CheckDerivedParameters(f);
     case FeatureType::Freeform: return MakeForm(f);
     case FeatureType::GearPair:
     case FeatureType::Shaft:

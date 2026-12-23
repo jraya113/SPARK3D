@@ -72,6 +72,26 @@ std::shared_ptr<const ComponentPart> StandardPart(const std::string& key) {
 std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     const auto features = session.ListFeatures();
     const auto materials = BodyMaterials(part.records);
+    for (const auto& f : features) {
+        if (f.type == FeatureType::Sketch && f.sketch && IsActive(f)) {
+            // Formulas and projected edges belong to the file. Here only their result counts.
+            SketchData sketch = *f.sketch;
+            for (auto& c : sketch.constraints) {
+                c.formula.clear();
+            }
+            for (auto& c : sketch.curves) {
+                c.sourceBodyId.clear();
+                c.sourceEdgeId.clear();
+            }
+            part.sketches.push_back({f.id, f.name, f.plane, std::make_shared<const SketchData>(std::move(sketch))});
+        }
+        if (IsDerived(f) && f.component) {
+            part.sources.push_back(f.component);
+        }
+    }
+    for (const auto& p : session.ListGlobalParameters()) {
+        part.parameters[p.name] = p.value;
+    }
     std::vector<kernel::Shape> shapes;
     for (const auto& body : session.ListBodies()) {
         const auto shape = session.GetBodyShape(body.id);
@@ -87,21 +107,24 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
                 part.otherMaterials[own->second] += body.volume;
             }
         }
-        const auto append = [](auto& ids, const auto& refs) {
-            const std::size_t first = ids.size();
-            ids.resize(first + refs.size());
+        const auto idsOf = [](const auto& refs) {
+            std::vector<std::string> ids(refs.size());
             for (const auto& ref : refs) {
                 const auto index = static_cast<std::size_t>(ref.currentIndex);
                 if (index < refs.size()) {
-                    ids[first + index] = ref.id;
+                    ids[index] = ref.id;
                 }
             }
+            return ids;
         };
-        append(part.faceIds, session.ListFaces(body.id));
-        append(part.edgeIds, session.ListEdges(body.id));
+        const auto append = [](auto& ids, const auto& more) { ids.insert(ids.end(), more.begin(), more.end()); };
+        part.bodies.push_back({body.id, body.name, shape.value, idsOf(session.ListFaces(body.id)), idsOf(session.ListEdges(body.id))});
+        append(part.faceIds, part.bodies.back().faceIds);
+        append(part.edgeIds, part.bodies.back().edgeIds);
     }
     if (shapes.empty()) {
-        return "it has no bodies";
+        part.isEmpty = true;
+        return {};
     }
     auto whole = shapes.size() == 1 ? kernel::Result<kernel::Shape>::Success(shapes.front())
                                     : kernel::MakeCompound(shapes);
@@ -153,8 +176,9 @@ std::filesystem::path ComponentPath(std::string_view file) {
     return {std::u8string(file.begin(), file.end())};
 }
 
-bool ComponentLibrary::IsCurrent(const std::string& file) const {
-    const auto entry = entries_.find(file);
+bool ComponentLibrary::IsCurrent(const Key& key) const {
+    const auto& file = key.first;
+    const auto entry = entries_.find(key);
     if (entry == entries_.end()) {
         return false;
     }
@@ -167,28 +191,33 @@ bool ComponentLibrary::IsCurrent(const std::string& file) const {
         std::filesystem::file_size(path, failed) != entry->second.size || failed) {
         return false;
     }
-    const auto& children = entry->second.part->children;
-    return std::all_of(children.begin(), children.end(), [this](const auto& child) {
-        if (child.part->shape.IsNull()) {
+    const auto isCurrent = [this](const std::shared_ptr<const ComponentPart>& used) {
+        if (!used || !IsUsable(*used)) {
             return false; // It may have come back. This also ends a circle of files.
         }
-        const auto now = entries_.find(child.part->file);
-        return IsCurrent(child.part->file) && now->second.part == child.part;
-    });
+        const Key its{used->file, used->configuration};
+        const auto now = entries_.find(its);
+        return IsCurrent(its) && now->second.part == used;
+    };
+    const auto& part = *entry->second.part;
+    return std::all_of(part.children.begin(), part.children.end(), [&](const auto& child) { return isCurrent(child.part); }) &&
+           std::all_of(part.sources.begin(), part.sources.end(), isCurrent);
 }
 
-std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& file) {
-    if (IsCurrent(file)) {
-        return entries_.at(file).part;
+std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& file, const std::string& configuration) {
+    const Key key{file, configuration};
+    if (IsCurrent(key)) {
+        return entries_.at(key).part;
     }
-    entries_.erase(file);
+    entries_.erase(key);
     if (generators::IsLibraryKey(file)) {
-        return entries_.insert_or_assign(file, Entry{{}, 0, StandardPart(file)}).first->second.part;
+        return entries_.insert_or_assign(key, Entry{{}, 0, StandardPart(file)}).first->second.part;
     }
 
     const auto path = ComponentPath(file);
     ComponentPart part;
     part.file = file;
+    part.configuration = configuration;
     const auto name = path.stem().u8string();
     part.name.assign(name.begin(), name.end());
     const auto fileName = path.filename().u8string();
@@ -218,12 +247,36 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         return Unusable(std::move(part), shown + " cannot be used: " + opened.error);
     }
     part.properties = state.value.properties;
+    auto table = session.Configurations();
+    for (const auto& row : table.rows) {
+        part.configurations.push_back(row.name);
+    }
+    if (!configuration.empty() && !table.Find(configuration)) {
+        return Unusable(std::move(part), shown + " has no version '" + configuration + "'");
+    }
+    if (!configuration.empty() && configuration != table.active) {
+        if (const auto changed = session.ActivateConfiguration(configuration); !changed.ok) {
+            return Unusable(std::move(part), shown + " cannot be used: " + changed.error);
+        }
+        table.active = configuration;
+    }
+    if (const auto* row = table.Find(table.active)) {
+        part.shownConfiguration = row->name;
+        for (const auto& [property, text] : row->properties) {
+            if (!text.empty()) {
+                part.properties[property] = text;
+            }
+        }
+    }
     part.records = state.value.records;
     if (const auto error = TakeBodies(session, part); !error.empty()) {
         return Unusable(std::move(part), shown + " cannot be used: " + error);
     }
+    if (part.isEmpty) {
+        part.error = shown + " has no bodies yet";
+    }
     entry.part = std::make_shared<const ComponentPart>(std::move(part));
-    entries_[file] = entry;
+    entries_[key] = entry;
     return entry.part;
 }
 
@@ -237,7 +290,7 @@ bool UsesFile(const ComponentPart& part, const std::filesystem::path& file) {
     }
     return std::any_of(part.children.begin(), part.children.end(), [&](const auto& child) {
         return child.part && UsesFile(*child.part, file);
-    });
+    }) || std::any_of(part.sources.begin(), part.sources.end(), [&](const auto& source) { return UsesFile(*source, file); });
 }
 
 std::optional<Seat> SeatOnEdge(const kernel::Shape& body, int edgeIndex) {

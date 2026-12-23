@@ -172,6 +172,8 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::RocketMotorMount: return QStringLiteral("motor-mount");
     case FeatureType::RocketLug: return QStringLiteral("launch-lug");
     case FeatureType::RocketLoad: return QStringLiteral("parachute");
+    case FeatureType::Derive:
+    case FeatureType::DerivedParameters: return QStringLiteral("derive");
     case FeatureType::Component:
         if (const auto item = generators::ReadLibraryKey(feature.componentFile)) {
             const auto* family = generators::FindLibraryFamily(item->family);

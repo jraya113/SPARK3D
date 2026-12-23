@@ -15,7 +15,7 @@ namespace {
 constexpr double kCubicMetersPerCubicMillimeter = 1.0e-9;
 
 bool SamePart(const BomLine& a, const BomLine& b) {
-    if (a.file != b.file || a.mirrored != b.mirrored) {
+    if (a.file != b.file || a.configuration != b.configuration || a.mirrored != b.mirrored) {
         return false;
     }
     // Modeled bodies are the same part when neither their name nor their size tells them apart.
@@ -35,8 +35,9 @@ void Add(std::vector<BomLine>& lines, BomLine line) {
 
 BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fallback, const DensityOf& density) {
     BomLine line;
-    line.name = part.name;
+    line.name = part.shownConfiguration.empty() ? part.name : part.name + " (" + part.shownConfiguration + ")";
     line.file = part.file;
+    line.configuration = part.shownConfiguration;
     line.mirrored = mirrored && !generators::IsLibraryKey(part.file); // A mirrored bolt is the same bolt
     line.count = 1;
     const auto material = part.properties.find("material");

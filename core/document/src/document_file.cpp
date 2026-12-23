@@ -129,6 +129,8 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::RocketMotorMount, "RocketMotorMount"},
     NamedValue{FeatureType::RocketLug, "RocketLug"},
     NamedValue{FeatureType::RocketLoad, "RocketLoad"},
+    NamedValue{FeatureType::Derive, "Derive"},
+    NamedValue{FeatureType::DerivedParameters, "DerivedParameters"},
 };
 
 constexpr std::array kBooleanOps{
@@ -357,6 +359,15 @@ json ToJson(const FeatureNode& f) {
     if (!f.componentFile.empty()) {
         j["component"] = f.componentFile;
     }
+    if (!f.componentConfiguration.empty()) {
+        j["configuration"] = f.componentConfiguration;
+    }
+    if (!f.sourceId.empty()) {
+        j["source"] = f.sourceId;
+    }
+    if (!f.derivedParameters.empty()) {
+        j["derivedParameters"] = f.derivedParameters;
+    }
     if (f.cage) {
         j["cage"] = ToJson(*f.cage);
     }
@@ -399,6 +410,9 @@ FeatureNode FeatureFrom(const json& j) {
         f.importedBrep = std::make_shared<const std::string>(brep->get<std::string>());
     }
     f.componentFile = j.value("component", std::string());
+    f.componentConfiguration = j.value("configuration", std::string());
+    f.sourceId = j.value("source", std::string());
+    f.derivedParameters = j.value("derivedParameters", std::map<std::string, std::string>());
     if (const auto cage = j.find("cage"); cage != j.end()) {
         f.cage = std::make_shared<const freeform::Cage>(CageFrom(*cage));
     }
@@ -459,11 +473,17 @@ kernel::Result<json> DocumentToJson(const DocumentState& state) {
             json rows = json::array();
             for (const auto& row : state.configurations.rows) {
                 rows.push_back({{"name", row.name}, {"parameters", row.parameters}, {"suppressed", row.suppressed}});
+                if (!row.properties.empty()) {
+                    rows.back()["properties"] = row.properties;
+                }
             }
             j["configurations"] = {{"parameters", state.configurations.parameters},
                                    {"features", state.configurations.features},
                                    {"active", state.configurations.active},
                                    {"rows", rows}};
+            if (!state.configurations.properties.empty()) {
+                j["configurations"]["properties"] = state.configurations.properties;
+            }
         }
         for (const auto& rule : state.rules) {
             j["rules"].push_back({{"name", rule.name}, {"text", rule.text}, {"enabled", rule.enabled}});
@@ -519,6 +539,7 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
             to.parameters = table->at("parameters").get<std::vector<std::string>>();
             to.features = table->at("features").get<std::vector<std::string>>();
             to.active = table->at("active").get<std::string>();
+            to.properties = table->value("properties", std::vector<std::string>());
             for (const auto& row : table->at("rows")) {
                 auto& read = to.rows.emplace_back();
                 read.name = row.at("name").get<std::string>();
@@ -529,6 +550,10 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
                 }
                 for (const auto& id : to.features) {
                     read.suppressed[id] = suppressed.at(id);
+                }
+                const auto texts = row.value("properties", std::map<std::string, std::string>());
+                for (const auto& name : to.properties) {
+                    read.properties[name] = texts.at(name);
                 }
             }
         }
@@ -712,11 +737,11 @@ kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, Co
     ComponentLibrary own;
     const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : state.value.features) {
-        if (f.type == FeatureType::Component) {
+        if (!f.componentFile.empty()) {
             if (!generators::IsLibraryKey(f.componentFile)) {
                 f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
             }
-            f.component = (library ? *library : own).Load(f.componentFile);
+            f.component = (library ? *library : own).Load(f);
         }
     }
     return state;

@@ -425,6 +425,8 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
     case FeatureType::DeleteFaces:
     case FeatureType::ImportedBody:
     case FeatureType::Freeform:
+    case FeatureType::Derive:
+    case FeatureType::DerivedParameters:
         return kNone;
     }
     return kNone;
@@ -487,6 +489,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::Sketch:
     case FeatureType::Constraint:
     case FeatureType::RocketLoad:
+    case FeatureType::DerivedParameters:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BoundaryPatch:
@@ -510,6 +513,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::RocketMotorMount:
     case FeatureType::RocketLug:
     case FeatureType::MoldSplit:
+    case FeatureType::Derive:
         return BodyEffect::AddsNew;
     case FeatureType::Box:
     case FeatureType::Cylinder:
