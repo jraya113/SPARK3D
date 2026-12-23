@@ -348,6 +348,13 @@ inline constexpr char kReach[] = "reach";     // Of an arm, from the parting pla
 inline constexpr char kLanding[] = "landing"; // The flat top of a hook, which is `kDepth` high
 inline constexpr char kEntryDeg[] = "entryDeg";
 inline constexpr char kHoldDeg[] = "holdDeg"; // 90 never opens by itself
+inline constexpr char kClosed[] = "closed";       // 1 covers the cut of a mesh
+inline constexpr char kDetail[] = "detail";       // Size of the triangles or largest error. 0 finds one
+inline constexpr char kKeepEdges[] = "keepEdges"; // 1 keeps the sharp edges of a mesh
+inline constexpr char kPattern[] = "pattern";     // A meshedit::TexturePattern
+inline constexpr char kShare[] = "share";         // How much of its spacing a bump of a texture takes, up to 1
+inline constexpr char kShare2[] = "share2";       // The same at the other end
+inline constexpr char kPasses[] = "passes";       // How often a mesh is smoothed
 inline constexpr char kOutside[] = "outside"; // 1 puts a Lip without edges along the outside of its rim
 inline constexpr char kHollow[] = "hollow";
 // Which faces an EditFaces changes besides the chosen ones.

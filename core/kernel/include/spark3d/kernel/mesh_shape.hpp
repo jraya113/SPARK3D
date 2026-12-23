@@ -34,6 +34,10 @@ struct Triangles {
 /// The triangles of a shape that MakeMeshShape built, at the place where the shape is.
 [[nodiscard]] Triangles TrianglesOf(const Shape& mesh);
 
+/// Divides the faces of a body into triangles that stay within `deflection` of them, or 0 for a distance
+/// that fits its size. A solid gives a closed mesh. A mesh gives its own triangles.
+[[nodiscard]] Result<Triangles> MeshFromShape(const Shape& shape, double deflection = 0.0);
+
 /// The shape without its parts that are triangles only. Null when nothing else is left.
 [[nodiscard]] Shape WithoutMeshes(const Shape& shape);
 

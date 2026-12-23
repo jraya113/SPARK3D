@@ -3,6 +3,8 @@
 #include "picture_file.hpp"
 #include "sketch_canvas.hpp"
 #include "spark3d/document/parameter_sheet.hpp"
+#include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/meshedit/mesh_edit.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #if defined(SPARK3D_HAS_ANIMATION)
@@ -322,6 +324,80 @@ bool DesktopWorkspace::InsertPoints(const QString& path) {
     }
     sketchCanvas_->FitAll();
     return true;
+}
+
+void DesktopWorkspace::OnMeshSection() {
+    if (!inSketch_) {
+        Refuse(tr("Open a sketch first."));
+        return;
+    }
+    struct Section {
+        QString body;
+        std::vector<meshedit::SectionLine> lines;
+    };
+    std::vector<Section> sections;
+    bool anyMesh = false;
+    for (const auto& body : session_.ListBodies()) {
+        const auto shape = session_.GetBodyShape(body.id);
+        if (!shape || !kernel::IsMesh(shape.value)) {
+            continue;
+        }
+        anyMesh = true;
+        auto lines = meshedit::SectionOf(kernel::JoinCorners(kernel::TrianglesOf(shape.value)), openSketch_.plane);
+        if (!lines.empty()) {
+            sections.push_back({QString::fromStdString(body.name.empty() ? body.id : body.name), std::move(lines)});
+        }
+    }
+    if (sections.empty()) {
+        Refuse(anyMesh ? tr("The plane of the sketch does not cut a mesh.") : tr("There is no mesh. Import one, or convert a solid to a mesh."));
+        return;
+    }
+    ParameterDialog dlg(tr("Mesh Section"), this);
+    QComboBox* mesh = nullptr;
+    if (sections.size() > 1) {
+        QStringList names;
+        for (const auto& section : sections) {
+            names << section.body;
+        }
+        mesh = dlg.AddChoice(QStringLiteral("mesh"), tr("Mesh:"), names);
+    }
+    const auto chosen = [&]() -> const Section& { return sections[static_cast<std::size_t>(mesh ? std::max(0, mesh->currentIndex()) : 0)]; };
+    auto* tolerance = dlg.AddLength(QStringLiteral("tolerance"), tr("Largest distance from the mesh:"), 0.05, 0.0001, 100.0);
+    const auto* construction = dlg.AddCheck(QStringLiteral("construction"), tr("As construction lines"), sketchCanvas_->ConstructionMode());
+    const auto curvesNow = [&]() {
+        std::vector<kernel::ProfileCurve> curves;
+        for (const auto& line : chosen().lines) {
+            for (const auto& fitted : meshedit::FitCurves(line, tolerance->value())) {
+                using Kind = meshedit::FittedCurve::Kind;
+                switch (fitted.kind) {
+                case Kind::Line: curves.push_back({kernel::SketchCurveKind::Line, {fitted.start, fitted.end}, 0.0}); break;
+                case Kind::Arc: curves.push_back({kernel::SketchCurveKind::Arc, {fitted.center, fitted.start, fitted.end}, 0.0}); break;
+                case Kind::Circle: curves.push_back({kernel::SketchCurveKind::Circle, {fitted.center}, fitted.radius}); break;
+                }
+            }
+        }
+        return curves;
+    };
+    auto* note = dlg.AddNote(QStringLiteral("count"));
+    const auto describe = [&]() { note->setText(tr("%1 lines and arcs").arg(curvesNow().size())); };
+    describe();
+    connect(tolerance, &QDoubleSpinBox::valueChanged, &dlg, describe);
+    if (mesh) {
+        connect(mesh, &QComboBox::currentIndexChanged, &dlg, describe);
+    }
+    constexpr std::size_t kMostCurves = 2000; // More make the sketch slow.
+    dlg.SetCheck([&]() { return curvesNow().size() > kMostCurves ? tr("These are too many lines for a sketch. Allow a larger distance.") : QString(); });
+    if (!dlg.Run()) {
+        return;
+    }
+    const auto curves = curvesNow();
+    bool fixed = false;
+    if (EditedSketch(sketchCanvas_->Editor().Insert(curves, {}, construction->isChecked(), &fixed), tr("Added %1 lines and arcs.").arg(curves.size()))) {
+        sketchCanvas_->FitAll();
+        if (fixed) {
+            Refuse(tr("The section has too many arcs to move, so it is fixed in place."));
+        }
+    }
 }
 
 void DesktopWorkspace::OnInsertPicture() {

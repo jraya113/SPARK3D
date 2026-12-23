@@ -61,6 +61,10 @@
       ]
     },
     {
+      "name": "manifold",
+      "platform": "!(android | ios)"
+    },
+    {
       "name": "jsbsim",
       "platform": "!(android | ios)"
     },

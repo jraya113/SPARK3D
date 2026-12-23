@@ -824,6 +824,12 @@ Adds points from an Excel or CSV file, as single points, joined by lines, or as 
 
 Put X in the first column and Y in the second, one point in each row. The unit, such as **mm** or **in**, can stand in the first cell. Without one, the numbers are millimeters. The columns may have the headings **X** and **Y**.
 
+#### Mesh Section {#sketch.mesh_section icon=mesh-section}
+
+Draws where the plane of the sketch cuts a mesh, as lines, arcs and circles.
+
+Set how far they may be from the mesh. A larger value gives fewer and longer curves.
+
 #### Stretch {#sketch.stretch icon=sketch-stretch}
 
 Moves what is selected, and the lines that join it to the rest get longer or shorter.
@@ -2018,6 +2024,52 @@ Turns an imported mesh into a solid that you can model with.
 2. For a mesh with more than 5,000 triangles, choose whether to **Simplify** it and how many triangles to keep.
 
 Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
+
+#### Combine Meshes {#meshCombineButton mesh.combine icon=mesh-combine}
+
+Joins meshes, cuts one out of another, or keeps only the overlap. Solids can take part too.
+
+#### Cut Mesh {#meshCutButton mesh.cut icon=mesh-cut}
+
+Cuts off one side of a mesh at a plane or a flat face, and can close the cut.
+
+#### Shell Mesh {#meshShellButton mesh.shell icon=mesh-shell}
+
+Hollows a mesh, with a wall on the inside or the outside of its surface.
+
+#### Smooth Mesh {#meshSmoothButton mesh.smooth icon=mesh-smooth}
+
+Evens out bumps of a mesh. A higher strength takes out larger ones.
+
+#### Remesh {#meshRemeshButton mesh.remesh icon=mesh-even}
+
+Gives a mesh even triangles of the size you set, on the same surface.
+
+#### Reduce Mesh {#meshReduceButton mesh.reduce icon=mesh-reduce}
+
+Follows the same surface with fewer triangles.
+
+#### Repair Mesh {#meshRepairButton mesh.repair icon=mesh-repair}
+
+Closes the openings of a mesh and turns all triangles outwards. For badly damaged meshes, rebuild the surface.
+
+#### Erase and Fill {#meshFillButton mesh.fill icon=mesh-fill}
+
+Click a bump or a flaw. The triangles around it go, and a smooth patch closes the place.
+
+#### Bridge Openings {#meshBridgeButton mesh.bridge icon=mesh-bridge}
+
+Click a mesh near two openings to join them with a band.
+
+#### Mesh Texture {#meshTextureButton mesh.texture icon=mesh-texture}
+
+Raises bumps, hexagons, a knurl, ribs, waves or a picture on a mesh, or sinks them into it.
+
+Click where the middle goes. The texture follows curved surfaces and ends at sharp edges. In a picture, white is high. Bumps, hexagons and ribs can grow from one end to the other.
+
+#### Convert to Mesh {#solidToMeshButton mesh.from_solid icon=solid-to-mesh}
+
+Turns a solid into triangles, to work on it with the mesh commands.
 
 #### Point Cloud {#pointCloudButton icon=point-cloud}
 

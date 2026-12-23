@@ -230,6 +230,24 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
         CreateFeature(FeatureType::Sketch3D, name, {{document::param::kKind, static_cast<double>(source)}});
         return true;
     }
+    using document::MeshOperation;
+    static const std::map<std::string, std::pair<MeshOperation, const char*>> kMeshCommands{
+        {"mesh.combine", {MeshOperation::Combine, "Combine Meshes"}},
+        {"mesh.cut", {MeshOperation::Cut, "Cut Mesh"}},
+        {"mesh.shell", {MeshOperation::Shell, "Shell Mesh"}},
+        {"mesh.smooth", {MeshOperation::Smooth, "Smooth Mesh"}},
+        {"mesh.remesh", {MeshOperation::Remesh, "Remesh"}},
+        {"mesh.reduce", {MeshOperation::Reduce, "Reduce Mesh"}},
+        {"mesh.repair", {MeshOperation::Repair, "Repair Mesh"}},
+        {"mesh.fill", {MeshOperation::EraseAndFill, "Erase and Fill"}},
+        {"mesh.bridge", {MeshOperation::Bridge, "Bridge Openings"}},
+        {"mesh.texture", {MeshOperation::Texture, "Mesh Texture"}},
+        {"mesh.from_solid", {MeshOperation::FromSolid, "Convert to Mesh"}},
+    };
+    if (const auto change = kMeshCommands.find(id); change != kMeshCommands.end()) {
+        CreateFeature(FeatureType::MeshEdit, change->second.second, {{document::param::kKind, static_cast<double>(change->second.first)}});
+        return true;
+    }
     const auto command = FeatureCommands().find(id);
     if (command == FeatureCommands().end()) {
         return false;
@@ -282,6 +300,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         UseRuleOfNewParts();
     }
     FeatureNode made;
+    std::string hideAfter;
     {
         ParameterDialog panel(QString::fromLatin1(name), this);
         auto start = NewFeature(type, name);
@@ -295,6 +314,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
             return;
         }
         made = form.Read();
+        hideAfter = form.HideAfter();
     }
     const bool onlyNoted = type == FeatureType::Thread && made.parameters[document::param::kModeled] == 0.0;
     if (type == FeatureType::StitchSurfaces) {
@@ -333,8 +353,13 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         }
         return;
     }
-    Commit(made, onlyNoted ? tr("Added the thread to the history. The solid keeps its smooth face.")
+    const bool added = Commit(made, onlyNoted ? tr("Added the thread to the history. The solid keeps its smooth face.")
                            : tr("Added %1 to the history.").arg(QString::fromLatin1(name)));
+    if (added && !hideAfter.empty()) {
+        auto hidden = hiddenBodies_;
+        hidden.insert(hideAfter);
+        SetHiddenBodies(std::move(hidden));
+    }
 }
 
 void DesktopWorkspace::EditFeature(const QString& featureId, bool inSteps) {

@@ -233,10 +233,11 @@ Out FormOf(const std::vector<Section>& rows, bool closed, bool isRing, bool clos
                 continue;
             }
             const std::size_t j = (i + 1) % n;
-            std::vector<int> face{here[i], here[j], there[j], there[i]};
-            face.erase(std::unique(face.begin(), face.end()), face.end());
-            if (face.size() > 1 && face.front() == face.back()) {
-                face.pop_back();
+            std::vector<int> face;
+            for (const int p : {here[i], here[j], there[j], there[i]}) {
+                if (face.empty() || (p != face.back() && p != face.front())) {
+                    face.push_back(p);
+                }
             }
             if (face.size() > 2) {
                 cage.faces.push_back(std::move(face));

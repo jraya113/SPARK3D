@@ -167,8 +167,9 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::ORing, "Cuts the groove for an O-ring into a round or flat face and adds the ring. diameter is for flat faces, the middle of the groove", "body face at"},
     TypeText{FeatureType::CutParts, "Cuts a sketch out of several bodies together, such as welded parts. Placed parts keep their files as they are. distance 0 goes through all", "body toolBodies sketch"},
     TypeText{FeatureType::EditFaces, "Changes faces of any finished body, and the others follow. Offset moves them outwards by offset, Move and Copy by dx, dy and dz, Turn by angleDeg around an axis, Diameter gives round faces and fillets another size, and Align brings the first face to toolFace. followPlane, followAxis, followParallel, followSize and followSmooth take related faces along, and mirrored 1, 2 or 3 the mirror images in X, Y or Z", "body faces toolBody toolFace reference"},
+    TypeText{FeatureType::MeshEdit, "Changes a mesh. Combine joins it with toolBodies, cuts them away or keeps the overlap. Cut takes off the front of a plane. Shell hollows it. Smooth evens out bumps. Remesh makes triangles with sides of about length. Reduce keeps count triangles. Repair closes openings, and Rebuild makes a new surface. EraseAndFill removes the triangles within radius of places, and radius 0 fills the opening nearest to each. Bridge joins the openings nearest to two places. FromSolid turns a solid into a mesh. Texture raises a pattern of width by height around the first of places, or sinks it with a negative depth. share and share2 set how much of the spacing a bump takes at both ends", "body toolBodies operation reference toolBody toolFace places"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::EditFaces) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::MeshEdit) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -179,6 +180,9 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
     }
     if (parameter == param::kBorders) {
         return {"Free", "InPlace", "Tangent", "Curvature"};
+    }
+    if (parameter == param::kPattern && type == FeatureType::MeshEdit) {
+        return {"Picture", "Bumps", "Hexagons", "Knurl", "Ribs", "Waves"};
     }
     if (parameter == param::kPlane) {
         return {"YZ", "XZ", "XY"};
@@ -322,6 +326,8 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Slot: return {"Plain", "Stepped", "TSlot"};
         case FeatureType::Finish: return {"Paint", "PowderCoating", "Anodizing", "Plating", "Galvanizing", "HeatTreatment", "Polishing", "Blasting", "Other"};
         case FeatureType::Sketch3D: return {"Drawn", "Helix", "Projected", "Crossing", "Bridge"};
+        case FeatureType::MeshEdit:
+            return {"Combine", "Cut", "Shell", "Smooth", "Remesh", "Reduce", "Repair", "Rebuild", "EraseAndFill", "Bridge", "FromSolid", "Texture"};
         case FeatureType::Mate: return {"Mate", "Flush", "Angle"};
         case FeatureType::WorkPlane: return {"Offset", "Angle", "Midway", "ThreePoints", "TwoEdges", "Tangent", "AlongPath"};
         case FeatureType::WorkAxis: return {"Standard", "Edge", "TwoPoints", "TwoPlanes"};
@@ -373,6 +379,7 @@ bool IsSwitch(std::string_view parameter) {
         param::kCentered,
         param::kChord,
         param::kClearAbove,
+        param::kClosed,
         param::kDriven,
         param::kEach,
         param::kEngrave,
@@ -386,6 +393,7 @@ bool IsSwitch(std::string_view parameter) {
         param::kGrounded,
         param::kHeadWasher,
         param::kHollow,
+        param::kKeepEdges,
         param::kKeepTools,
         param::kKeys,
         param::kKeyway,
@@ -769,6 +777,9 @@ json FeatureToJson(const FeatureNode& f, bool withGeometry) {
     for (const auto& move : f.pointMoves) {
         j["moves"].push_back({move.row, move.column, Tidy(move.offset.x), Tidy(move.offset.y), Tidy(move.offset.z)});
     }
+    for (const auto& place : f.places) {
+        j["places"].push_back({Tidy(place.x), Tidy(place.y), Tidy(place.z)});
+    }
     if (withGeometry && f.sketch) {
         j["geometry"] = json::parse(SerializeSketch(*f.sketch));
     }
@@ -869,6 +880,14 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
                 }
                 f.pointMoves.push_back({move[0].template get<int>(), move[1].template get<int>(),
                                         {move[2].template get<double>(), move[3].template get<double>(), move[4].template get<double>()}});
+            }
+        } else if (key == "places" && f.type == FeatureType::MeshEdit) {
+            f.places.clear();
+            for (const auto& place : value) {
+                if (!place.is_array() || place.size() != 3 || !std::all_of(place.begin(), place.end(), [](const auto& n) { return n.is_number(); })) {
+                    throw ApiError("Each of the places must be [x, y, z]");
+                }
+                f.places.push_back({place[0].template get<double>(), place[1].template get<double>(), place[2].template get<double>()});
             }
         } else if (key == "toolFace") {
             f.toolFaceId = faceOf(f.toolBodyId, TextIn(value, key));

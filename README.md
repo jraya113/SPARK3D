@@ -35,6 +35,7 @@ Download the file for your computer from the [Releases](https://github.com/jraya
   /sketch           2D/3D constraint solver adapter
   /document         OCAF / parametric feature tree & undo/redo
   /io               STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF
+  /meshedit         Joins, cuts, hollows, smooths and repairs meshes
   /meshing          Gmsh C++ bridge
   /solvers          Out-of-process CalculiX & OpenFOAM runners
   /simulation       Studies: loads, supports, CalculiX and OpenFOAM input, results and report

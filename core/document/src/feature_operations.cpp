@@ -5,6 +5,7 @@
 #include "feature_support.hpp"
 #include "frame_features.hpp"
 #include "generated_features.hpp"
+#include "mesh_operations.hpp"
 #include "mold_features.hpp"
 #include "molded_features.hpp"
 #include "plastic_features.hpp"
@@ -1983,6 +1984,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::Unstitch:
     case FeatureType::ReverseNormal:
     case FeatureType::ReplaceFace: return EvaluateSurface(f, context);
+    case FeatureType::MeshEdit: return ChangeMesh(f, context);
     case FeatureType::ImportedBody: return Imported(f);
     case FeatureType::Sketch:
         if (const auto source = IsDerived(f) ? FindSource(f, &ComponentPart::sketches, "sketch") : kernel::Result<const ComponentPart::Sketch*>::Success({}); !source) {

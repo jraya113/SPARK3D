@@ -1151,6 +1151,8 @@ private:
     void OnSketchSlice();
     void OnInsertPicture();
     void OnInsertPoints();
+    /// Draws the section of a mesh in the plane of the sketch.
+    void OnMeshSection();
     void OnSketchStretch();
     void OnSketchAutoDimension();
     void OnSketchPicture(int imageId);

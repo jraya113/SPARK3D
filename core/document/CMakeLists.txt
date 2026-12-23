@@ -52,6 +52,7 @@ add_library(spark3d_document STATIC
     src/part_commands.cpp
     src/cut_list.cpp
     src/datums.cpp
+    src/form_from_mesh.cpp
     src/frame_features.cpp
     src/generated_features.cpp
     src/hole_place.cpp
@@ -59,6 +60,7 @@ add_library(spark3d_document STATIC
     src/length_unit.cpp
     src/linked_file.cpp
     src/wire_list.cpp
+    src/mesh_operations.cpp
     src/mold_features.cpp
     src/plastic_features.cpp
     src/molded_features.cpp
@@ -129,6 +131,7 @@ target_link_libraries(spark3d_document
         spark3d::generators
         spark3d::assembly
         spark3d::freeform
+        spark3d::meshedit
         spark3d::rocketry
         spark3d::sheetmetal
         spark3d::package
