@@ -2,6 +2,7 @@
 
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
+#include "spark3d/document/parameter_table.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/sheetmetal/sheetmetal_types.hpp"
 
@@ -9,6 +10,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iomanip>
+#include <locale>
+#include <sstream>
 #include <utility>
 
 namespace spark3d::document {
@@ -17,11 +21,11 @@ namespace {
 
 constexpr const char* kRecord = "sheetMetalRule";
 
-SheetMetalStyle Style(std::string name, std::string material, std::string kFactor) {
+SheetMetalStyle Style(std::string name, std::string material, std::string kFactor, std::string radius = kSheetThickness) {
     return {std::move(name),
             std::move(material),
             {{kSheetThickness, "2"},
-             {kSheetBendRadius, "SheetThickness"},
+             {kSheetBendRadius, std::move(radius)},
              {kSheetKFactor, std::move(kFactor)},
              {kSheetReliefWidth, "SheetThickness"},
              {kSheetReliefDepth, "SheetThickness * 1.5"},
@@ -51,6 +55,36 @@ std::optional<SheetMetalStyle> FromJson(const nlohmann::json& j) {
     }
 }
 
+bool Follows(const FeatureNode& f) {
+    const auto it = f.formulas.find(param::kThickness);
+    return it != f.formulas.end() && it->second.find(kSheetThickness) != std::string::npos;
+}
+
+SheetValue ValueOf(const FeatureNode& f, const char* name, double fallback) {
+    const auto value = f.parameters.find(name);
+    const auto formula = f.formulas.find(name);
+    return {formula == f.formulas.end() ? std::string() : formula->second, value == f.parameters.end() ? fallback : value->second};
+}
+
+SheetValue ThicknessOf(const FeatureNode& f) {
+    return ValueOf(f, param::kThickness, 2.0);
+}
+
+bool IsFold(FeatureType type) {
+    return type == FeatureType::SheetMetalFlange || type == FeatureType::SheetMetalFold || type == FeatureType::SheetMetalJoin ||
+           type == FeatureType::SheetMetalHem || type == FeatureType::SheetMetalMark;
+}
+
+/// Adds the value when the feature has the one that belonged to the sheet as it was.
+void Follow(std::vector<SheetFollower>& out, const FeatureNode& f, const char* name, const std::optional<SheetValue>& was,
+            const std::optional<SheetValue>& now) {
+    if (was && now && f.parameters.contains(name) && IsSameSheetValue(ValueOf(f, name, 0.0), *was) && !IsSameSheetValue(*was, *now)) {
+        out.push_back({f.id, name, *now});
+    }
+}
+
+} // namespace
+
 bool MakesSheet(const FeatureNode& f) {
     switch (f.type) {
     case FeatureType::SheetMetalFace: return f.targetBodyId.empty(); // Otherwise a tab, which is as thick as its sheet
@@ -62,18 +96,85 @@ bool MakesSheet(const FeatureNode& f) {
     }
 }
 
-bool Follows(const FeatureNode& f) {
-    const auto it = f.formulas.find(param::kThickness);
-    return it != f.formulas.end() && it->second.find(kSheetThickness) != std::string::npos;
+bool IsSameSheetValue(const SheetValue& a, const SheetValue& b) {
+    constexpr double kRounding = 1.0e-3; // Panels round what they show.
+    return a.formula == b.formula && (!a.formula.empty() || std::abs(a.value - b.value) < kRounding);
 }
 
-} // namespace
+SheetRule SheetRuleFor(const ICommandSession& session, std::string_view material) {
+    if (auto own = SheetMetalStyleOf(session)) {
+        return {std::move(*own), true};
+    }
+    auto common = CommonSheetMetalStyles();
+    const auto it = std::find_if(common.begin(), common.end(), [&](const auto& s) { return !s.material.empty() && s.material == material; });
+    return {it == common.end() ? common.front() : *it, false};
+}
+
+std::optional<SheetValue> SheetValueFor(const SheetRule& rule, const char* parameter, const SheetValue& thickness,
+                                        const FormulaValue& evaluate) {
+    const auto& style = rule.style;
+    const auto start = style.values.find(parameter);
+    if (start == style.values.end()) {
+        return std::nullopt;
+    }
+    // Only the thickness is left in the formula after this. The rule has no circles, or it would have no values.
+    std::string formula = start->second;
+    for (std::size_t i = 0; i < kSheetMetalParameters.size(); ++i) {
+        for (const auto& [name, text] : style.values) {
+            if (name != kSheetThickness) {
+                formula = RenameInFormula(formula, name, "(" + text + ")");
+            }
+        }
+    }
+    std::ostringstream number;
+    number.imbue(std::locale::classic());
+    number << std::setprecision(12) << thickness.value;
+    const std::string typed = RenameInFormula(formula, kSheetThickness, "(" + (thickness.formula.empty() ? number.str() : thickness.formula) + ")");
+    const auto value = evaluate(typed);
+    const bool isFixed = RenameInFormula(formula, kSheetThickness, "") == formula;
+    if (rule.isOfDocument && (isFixed || thickness.formula == kSheetThickness)) {
+        return SheetValue{parameter, value.value_or(0.0)}; // The document may only get the parameters now.
+    }
+    return value ? std::optional(SheetValue{isFixed || thickness.formula.empty() ? std::string() : typed, *value}) : std::nullopt;
+}
+
+std::vector<SheetFollower> SheetValuesThatFollow(const FeatureNode& before, const FeatureNode& after, const SheetRule& rule,
+                                                 const FormulaValue& evaluate) {
+    std::vector<SheetFollower> out;
+    for (const auto& [name, parameter] : {std::pair{param::kBendRadius, kSheetBendRadius}, std::pair{param::kKFactor, kSheetKFactor}}) {
+        Follow(out, after, name, SheetValueFor(rule, parameter, ThicknessOf(before), evaluate),
+               SheetValueFor(rule, parameter, ThicknessOf(after), evaluate));
+    }
+    return out;
+}
+
+std::vector<SheetFollower> FoldsThatFollow(const std::vector<FeatureNode>& features, const FeatureNode& before, const FeatureNode& after,
+                                           const SheetRule& was, const SheetRule& now, const FormulaValue& evaluate) {
+    std::vector<SheetFollower> out;
+    const auto oldThickness = ThicknessOf(before);
+    const auto newThickness = ThicknessOf(after);
+    for (const auto& f : features) {
+        const auto* maker = IsFold(f.type) ? SheetMakerOf(features, f.targetBodyId) : nullptr;
+        if (!maker || maker->id != before.id) {
+            continue;
+        }
+        Follow(out, f, param::kBendRadius, ValueOf(before, param::kBendRadius, oldThickness.value), ValueOf(after, param::kBendRadius, newThickness.value));
+        if (f.type == FeatureType::SheetMetalHem) {
+            Follow(out, f, param::kRadius, oldThickness, newThickness);
+        }
+        for (const auto& [name, parameter] : {std::pair{param::kReliefWidth, kSheetReliefWidth}, std::pair{param::kReliefDepth, kSheetReliefDepth},
+                                              std::pair{param::kCornerSize, kSheetCornerSize}, std::pair{param::kMiterGap, kSheetGap}}) {
+            Follow(out, f, name, SheetValueFor(was, parameter, oldThickness, evaluate), SheetValueFor(now, parameter, newThickness, evaluate));
+        }
+    }
+    return out;
+}
 
 std::vector<SheetMetalStyle> CommonSheetMetalStyles() {
     return {Style("Default", "", "0.44"),
             Style("Soft steel", "Steel S235JR", "0.41"),
             Style("Cold rolled steel", "", "0.45"),
-            Style("Aluminum", "Aluminum 5754", "0.41"),
+            Style("Aluminum", "Aluminum 5754", "0.41", "SheetThickness * (SheetThickness > 6 ? 2 : 1)"),
             Style("Soft copper", "Copper C11000, Annealed", "0.35"),
             Style("Soft brass", "", "0.35"),
             Style("Hard brass", "", "0.41"),
@@ -111,22 +212,22 @@ CommandResult UseSheetMetalStyle(ICommandSession& session, const SheetMetalStyle
     }
     change.records[kRecord] = ToJson(style).dump();
     if (allSheets) {
-        for (const auto& f : SheetsWithoutStyle(session)) {
-            change.links.push_back({f.id, param::kThickness, kSheetThickness});
-            change.links.push_back({f.id, param::kBendRadius, kSheetBendRadius});
-            change.links.push_back({f.id, param::kKFactor, kSheetKFactor});
-        }
-        // Their folds take the radius of the sheet, unless they have one of their own.
+        // Their folds take the values of the sheet, unless they have some of their own.
         const auto features = session.ListFeatures();
-        for (const auto& f : features) {
-            if (f.type != FeatureType::SheetMetalFlange && f.type != FeatureType::SheetMetalFold && f.type != FeatureType::SheetMetalJoin) {
-                continue;
+        const auto old = SheetRuleFor(session);
+        const auto evaluate = [&](const std::string& formula) -> std::optional<double> {
+            const auto result = session.EvaluateFormula(formula);
+            return result ? std::optional(result.value) : std::nullopt;
+        };
+        for (const auto& f : SheetsWithoutStyle(session)) {
+            auto linked = f;
+            for (const auto& [name, parameter] : {std::pair{param::kThickness, kSheetThickness}, std::pair{param::kBendRadius, kSheetBendRadius},
+                                                  std::pair{param::kKFactor, kSheetKFactor}}) {
+                change.links.push_back({f.id, name, parameter});
+                linked.formulas[name] = parameter;
             }
-            const auto rule = FindSheetMetalRule(features, f.targetBodyId);
-            const auto radius = f.parameters.find(param::kBendRadius);
-            if (rule && radius != f.parameters.end() && !f.formulas.contains(param::kBendRadius) &&
-                std::abs(radius->second - rule->bendRadiusMm) < 1.0e-9) {
-                change.links.push_back({f.id, param::kBendRadius, kSheetBendRadius});
+            for (const auto& fold : FoldsThatFollow(features, f, linked, old, {style, true}, evaluate)) {
+                change.links.push_back({fold.featureId, fold.parameter, fold.value.formula});
             }
         }
     }
