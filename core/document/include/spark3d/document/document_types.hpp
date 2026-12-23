@@ -131,6 +131,9 @@ enum class FeatureType {
     /// body, and moved and turned from there. The document keeps `plane` there.
     JointOrigin,
     SplitFace,  // Divides targetFaceIds at a plane, a flat face or the lines of a sketch
+    /// Copies of a placed part, targetBodyId, at the places of a pattern inside of another one. sourceId
+    /// is the ID that the pattern has in the file of toolBodyId.
+    PatternFollow,
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -230,7 +233,8 @@ struct FeatureNode {
     std::map<std::string, std::string> derivedParameters{};
     /// How the parts of a rigid group or an as-built joint were placed when it was made. For a group,
     /// where the others are, seen from the first one. For a joint, where it is on the target body.
-    /// The document fills this in when it is empty.
+    /// The document fills this in when it is empty. For a pattern, where it brings the origin and the
+    /// axes of the model, copy by copy.
     std::vector<kernel::Plane3> frames{};
 };
 

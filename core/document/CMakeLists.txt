@@ -25,6 +25,7 @@ add_library(spark3d_document STATIC
     src/browser_notes.cpp
     src/bom_settings.cpp
     src/representations.cpp
+    src/simplify.cpp
     src/component.cpp
     src/component_copy.cpp
     src/curve_equation.cpp

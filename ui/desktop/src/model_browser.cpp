@@ -107,6 +107,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SweepSketch: return QStringLiteral("sweep");
     case FeatureType::PatternSketch: return QStringLiteral("pattern-sketch");
     case FeatureType::PatternPath: return QStringLiteral("pattern-path");
+    case FeatureType::PatternFollow: return QStringLiteral("pattern-follow");
     case FeatureType::PatternRectangular: return QStringLiteral("pattern-rect");
     case FeatureType::PatternCircular: return QStringLiteral("pattern-circ");
     case FeatureType::Mirror: return QStringLiteral("mirror");

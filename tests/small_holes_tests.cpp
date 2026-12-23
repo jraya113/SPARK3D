@@ -1,5 +1,6 @@
 // Holes that calculations leave out
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/envelope.hpp"
 #include "spark3d/kernel/small_holes.hpp"
 
 #include <gtest/gtest.h>
@@ -75,6 +76,35 @@ TEST(SmallHolesTest, HolesThatMeetAreFilledTogetherOrStay) {
     EXPECT_EQ(filled.value.holes, 1);
     EXPECT_GT(Volume(filled.value.shape), Volume(block));
     EXPECT_FALSE(FillSmallHoles({}, 1.0));
+}
+
+TEST(EnvelopeTest, FindsWhatCanBeSeenFromOutside) {
+    const auto box = [](double size, double at) {
+        const auto made = KernelAdapter::MakeBox(size, size, size, {at, at, at});
+        EXPECT_TRUE(made) << made.error;
+        return made.value;
+    };
+    // A hollow box, with a cube inside and a tiny one on its corner
+    const auto hollow = KernelAdapter::Boolean(box(100, 0), box(80, 10), spark3d::kernel::BooleanOp::Cut);
+    ASSERT_TRUE(hollow) << hollow.error;
+    const auto seen = spark3d::kernel::SeenFromOutside({hollow.value, box(20, 40), box(0.05, 100)});
+    ASSERT_TRUE(seen) << seen.error;
+    EXPECT_EQ(seen.value, (std::vector<bool>{true, false, true}));
+
+    const auto full = spark3d::kernel::FillVoids(hollow.value);
+    ASSERT_TRUE(full) << full.error;
+    EXPECT_EQ(full.value.voids, 1);
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(full.value.shape).value, 1.0e6, 1.0);
+}
+
+TEST(EnvelopeTest, JoinsWhatTouches) {
+    const auto left = KernelAdapter::MakeBox(10, 10, 10, {0, 0, 0});
+    const auto right = KernelAdapter::MakeBox(10, 10, 10, {10, 0, 0});
+    const auto apart = KernelAdapter::MakeBox(10, 10, 10, {50, 0, 0});
+    const auto joined = spark3d::kernel::JoinShapes({left.value, right.value, apart.value});
+    ASSERT_TRUE(joined) << joined.error;
+    EXPECT_NEAR(KernelAdapter::ComputeVolume(joined.value).value, 3000.0, 1.0e-6);
+    EXPECT_EQ(KernelAdapter::EnumerateFaces(joined.value).size(), 12U); // Two blocks
 }
 
 } // namespace

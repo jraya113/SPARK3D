@@ -59,6 +59,7 @@ struct FeatureOutcome {
     const std::vector<std::string>* faceIds = nullptr;
     const std::vector<std::string>* edgeIds = nullptr;
     std::vector<OtherBody> others{};
+    std::vector<kernel::Plane3> frames{}; // For FeatureNode::frames. Of a pattern: where the copies are
     std::string bodyName{}; // Of `shape`, when it is new. Empty takes the name of the feature
     /// The bends of the target body that lie flat from now on, or null in it for none.
     std::optional<sheetmetal::OpenBendsPtr> openBends{};

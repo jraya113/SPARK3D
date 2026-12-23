@@ -204,6 +204,8 @@
         <file>svg/show-assembly.svg</file>
         <file>svg/derive.svg</file>
         <file>svg/insert-component.svg</file>
+        <file>svg/pattern-follow.svg</file>
+        <file>svg/simplify.svg</file>
         <file>svg/position.svg</file>
         <file>svg/degrees-of-freedom.svg</file>
         <file>svg/relations-hide.svg</file>

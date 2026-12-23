@@ -2275,6 +2275,36 @@ What you change belongs to the active position alone. A constraint that you add 
 
 The model really is in the active position: Measure, Interference, drawings and exported files show the parts there.
 
+#### Simplify {#simplifyButton asm.simplify icon=simplify}
+
+Saves one light part made from the whole assembly, without the details that nobody needs.
+
+Use it when a machine is only a small piece of a larger model, or to give someone the outside without the inside.
+
+1. Hide the parts that should not be in it, if there are any.
+2. Choose what goes. The 3D view hides the parts that will be left out, and the panel counts them.
+3. Choose **OK** and a name for the file. The new part opens in its own tab.
+
+- **Leave out parts that cannot be seen** looks at the assembly from 26 sides and keeps what shows from any of them.
+- **Leave out parts smaller than** goes by the longest side of a part. 0 keeps all.
+- **Fill holes up to** fills round holes and slots of at most this size. 0 keeps all.
+- **Fill closed spaces inside** makes hollow solids full.
+- **Result** joins everything into one body, or keeps a body for each part.
+
+The new part does not follow later changes of the assembly: run **Simplify** again and choose the same file. Its mass is that of one material, so take the mass from the assembly.
+
+#### Associative Pattern {#patternFollowButton asm.pattern_follow icon=pattern-follow}
+
+Repeats a part at every place of a pattern that another part has inside, such as a screw at every hole of a flange.
+
+1. Place the screw and hold it in the first hole.
+2. Choose **Follow Pattern** and select the screw.
+3. Choose the pattern under **Follows**. The list has the patterns of all placed parts.
+
+When the screw sits in another hole than the first one, change **The part is at place**. The preview shows where the copies go. When the flange gets more holes later, **Update Parts** also adds the screws.
+
+A pattern that is missing in the list comes from a file that was saved by an older version. Open that part, change the pattern once and save it.
+
 ### Drag parts {#drag-parts}
 
 With no command open, drag a placed part with the left mouse button. It moves as far as its constraints, joints and limits allow, and takes connected parts along. A grounded part stays where it is. The whole drag is one step for **Undo**.

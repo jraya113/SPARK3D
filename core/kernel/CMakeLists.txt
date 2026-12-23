@@ -34,6 +34,7 @@ add_library(spark3d_kernel STATIC
     src/mold_split.cpp
     src/outline_solids.cpp
     src/small_holes.cpp
+    src/envelope.cpp
     src/mesh_shape.cpp
     src/mesh_simplify.cpp
     src/mass_properties.cpp

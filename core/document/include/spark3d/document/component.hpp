@@ -55,6 +55,13 @@ struct ComponentPart {
         kernel::Plane3 place{}; // An axis runs along the normal
     };
 
+    /// A pattern of features or bodies that the file has. See FeatureType::PatternFollow.
+    struct Pattern {
+        std::string id;
+        std::string name;
+        std::vector<kernel::Plane3> places; // As FeatureNode::frames
+    };
+
     std::string file; // As in FeatureNode::componentFile
     std::vector<Origin> jointOrigins{};
     std::string name; // The file name without its extension
@@ -81,6 +88,7 @@ struct ComponentPart {
     std::map<std::string, double> parameters;
     std::vector<std::shared_ptr<const ComponentPart>> sources; // Files that this one derives something from
     std::vector<WorkFeature> workFeatures{};
+    std::vector<Pattern> patterns{};
 };
 
 /// True when an assembly can place this part. It may still be empty.

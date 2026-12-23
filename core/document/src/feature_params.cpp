@@ -274,6 +274,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kFactor};
         return kNames;
     }
+    case FeatureType::PatternFollow: {
+        static const Names kNames{param::kCopyNumber};
+        return kNames;
+    }
     case FeatureType::PatternPath: {
         static const Names kNames{param::kCount, param::kSpacing, param::kParallel};
         return kNames;
@@ -510,6 +514,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::ScaleBody:
     case FeatureType::PatternSketch:
     case FeatureType::PatternPath:
+    case FeatureType::PatternFollow:
     case FeatureType::Emboss:
     case FeatureType::TrimMember:
     case FeatureType::SheetMetalFold:

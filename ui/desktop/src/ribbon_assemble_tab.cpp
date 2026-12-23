@@ -56,6 +56,8 @@ void DesktopWorkspace::BuildAssembleTab() {
                                   tr("Repeats a part around an axis")),
                       CommandItem("assemblyMirrorButton", tr("Mirror"), "model.mirror",
                                   tr("Adds the opposite hand of a part across a plane"))}),
+               large(CommandItem("patternFollowButton", tr("Follow\nPattern"), "asm.pattern_follow",
+                                 tr("Repeats a part at every place of a pattern in another part"))),
                large(CommandItem("copyWithJointsButton", tr("Copy with\nJoints"), "asm.copy_with_joints",
                                  tr("Copies the selected parts together with what holds them")))}},
              {tr("Relationships"),
@@ -92,7 +94,9 @@ void DesktopWorkspace::BuildAssembleTab() {
                small({CommandItem("newDesignViewButton", tr("New View"), "asm.new_view",
                                   tr("Keeps what is visible, its colors and the camera under a name")),
                       CommandItem("newPositionButton", tr("New Position"), "asm.new_position",
-                                  tr("Keeps another position of the same parts, such as a door that is open"))})}}}),
+                                  tr("Keeps another position of the same parts, such as a door that is open"))}),
+               large(CommandItem("simplifyButton", tr("Simplify"), "asm.simplify",
+                                 tr("Saves one light part made from the assembly, without its inner details")))}}}),
         tr("Assemble"));
 }
 

@@ -88,6 +88,11 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
         if (f.type == FeatureType::JointOrigin && IsActive(f)) {
             part.jointOrigins.push_back({f.id, f.name, f.plane});
         }
+        const bool isPattern = f.type == FeatureType::PatternRectangular || f.type == FeatureType::PatternCircular ||
+                               f.type == FeatureType::PatternSketch || f.type == FeatureType::PatternPath;
+        if (isPattern && IsActive(f) && !f.frames.empty()) {
+            part.patterns.push_back({f.id, f.name, f.frames});
+        }
         if (IsDerived(f) && f.component) {
             part.sources.push_back(f.component);
         }

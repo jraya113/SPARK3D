@@ -769,6 +769,9 @@ struct DocumentSession::Impl : DocumentSnapshot {
             if (outcome.value.plane) {
                 f.plane = *outcome.value.plane; // Later features find the sketch here.
             }
+            if (!outcome.value.frames.empty()) {
+                f.frames = outcome.value.frames;
+            }
             std::vector<std::string> affected = outcome.value.removedBodyIds;
             std::erase_if(targetBodies, [&](const BodyRecord& b) {
                 return std::find(affected.begin(), affected.end(), b.id) != affected.end();

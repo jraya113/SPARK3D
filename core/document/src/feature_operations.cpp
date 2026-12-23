@@ -336,15 +336,21 @@ Outcome Sweep(const FeatureNode& f) {
 
 // --- Repeating ---
 
-using Motion = std::function<kernel::Result<Shape>(const Shape&)>;
+struct Motion {
+    std::function<kernel::Result<Shape>(const Shape&)> move;
+    std::optional<Plane3> to{}; // Where it brings the origin and the axes of the model. None for a mirror
+
+    explicit operator bool() const { return static_cast<bool>(move); }
+    kernel::Result<Shape> operator()(const Shape& shape) const { return move(shape); }
+};
 
 constexpr int kMostCopies = 2000;
 
 /// Adds a moved copy for each motion: of the features in f.referenceFeatureIds, or without any, of
 /// the whole body.
 /// `numbers` are those of the motions as PatternCopy counts them. Without any, they count from 1.
-Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::vector<Motion>& allMotions,
-               const std::vector<int>& numbers = {}) {
+Outcome RepeatShapes(const FeatureNode& f, const FeatureContext& context, const std::vector<Motion>& allMotions,
+                     const std::vector<int>& numbers) {
     std::vector<Motion> motions; // An empty one stands for a copy that is left out
     bool any = false;
     for (std::size_t i = 0; i < allMotions.size(); ++i) {
@@ -436,8 +442,37 @@ Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::v
     return Outcome::Success(std::move(outcome));
 }
 
+/// The copies, and where they are, for assemblies that follow the pattern.
+Outcome Repeat(const FeatureNode& f, const FeatureContext& context, const std::vector<Motion>& motions,
+               const std::vector<int>& numbers = {}) {
+    auto outcome = RepeatShapes(f, context, motions, numbers);
+    if (outcome) {
+        for (std::size_t i = 0; i < motions.size(); ++i) {
+            const int number = i < numbers.size() ? numbers[i] : PatternCopy(static_cast<int>(i) + 1);
+            if (motions[i].to && std::find(f.skippedCopies.begin(), f.skippedCopies.end(), number) == f.skippedCopies.end()) {
+                outcome.value.frames.push_back(*motions[i].to);
+            }
+        }
+    }
+    return outcome;
+}
+
 Motion Shift(const Vec3& by) {
-    return [by](const Shape& shape) { return kernel::TranslateShape(shape, by); };
+    return {[by](const Shape& shape) { return kernel::TranslateShape(shape, by); }, Plane3{by}};
+}
+
+/// A turn around `axis`, and then a move
+Motion TurnAndShift(const Axis3& axis, double angleDeg, const Vec3& by) {
+    const Vec3 a = UnitOr(axis.direction, {0, 0, 1});
+    const double c = std::cos(angleDeg / kDegrees);
+    const double s = std::sin(angleDeg / kDegrees);
+    const auto turned = [&](const Vec3& v) { return v * c + Cross(a, v) * s + a * (Dot(a, v) * (1.0 - c)); };
+    const Plane3 to{axis.origin + turned(axis.origin * -1.0) + by, turned({0, 0, 1}), turned({1, 0, 0})};
+    return {[axis, angleDeg, by](const Shape& shape) {
+                const auto moved = kernel::RotateShape(shape, axis, angleDeg);
+                return moved && Length(by) > 0.0 ? kernel::TranslateShape(moved.value, by) : moved;
+            },
+            to};
 }
 
 /// A direction of a rectangular pattern: a straight edge of the target body, or a standard axis.
@@ -526,9 +561,7 @@ Outcome PatternCircular(const FeatureNode& f, const FeatureContext& context) {
     const double step = total / (std::abs(std::abs(total) - 360.0) < kTolerance ? count : count - 1);
     std::vector<Motion> motions;
     for (int i = 1; i < count; ++i) {
-        motions.push_back([axis = axis.value, angle = step * i](const Shape& shape) {
-            return kernel::RotateShape(shape, axis, angle);
-        });
+        motions.push_back(TurnAndShift(axis.value, step * i, {}));
     }
     return Repeat(f, context, motions);
 }
@@ -556,7 +589,7 @@ Outcome Mirror(const FeatureNode& f, const FeatureContext& context) {
     if (!plane) {
         return Fail(plane.error);
     }
-    return Repeat(f, context, {[&](const Shape& shape) { return KernelAdapter::MirrorShape(shape, plane.value); }});
+    return Repeat(f, context, {Motion{[&](const Shape& shape) { return KernelAdapter::MirrorShape(shape, plane.value); }}});
 }
 
 /// A copy at every loose point of a sketch. The first point stands for the original.
@@ -603,10 +636,39 @@ Outcome PatternPath(const FeatureNode& f, const FeatureContext& context) {
         const double angle = parallel ? 0.0
                                       : std::atan2(Dot(Cross(first.direction, place.direction), normal),
                                                    Dot(first.direction, place.direction)) * kDegrees;
-        motions.push_back([=](const Shape& shape) {
-            const auto turned = kernel::RotateShape(shape, {first.at, normal}, angle);
-            return turned ? kernel::TranslateShape(turned.value, place.at - first.at) : turned;
-        });
+        motions.push_back(TurnAndShift({first.at, normal}, angle, place.at - first.at));
+    }
+    return Repeat(f, context, motions);
+}
+
+/// Copies of a placed part at every place of a pattern that another placed part has inside.
+Outcome PatternFollow(const FeatureNode& f, const FeatureContext& context) {
+    if (!context.targetIsComponent) {
+        return Fail("Only a placed part can follow the pattern of another one");
+    }
+    const auto holder = ComponentOfBody(context.earlierFeatures, f.toolBodyId);
+    if (!holder.component || holder.pattern || !holder.component->component) {
+        return Fail("Select a placed part that has a pattern");
+    }
+    const auto& part = *holder.component->component;
+    const auto pattern = std::find_if(part.patterns.begin(), part.patterns.end(), [&](const auto& each) { return each.id == f.sourceId; });
+    if (pattern == part.patterns.end()) {
+        return Fail(part.name + " no longer has the pattern that the copies follow");
+    }
+    std::vector<Plane3> places{holder.component->plane};
+    for (const auto& frame : pattern->places) {
+        places.push_back(FromPlace(holder.component->plane, frame));
+    }
+    const int seed = GetInt(f, param::kCopyNumber, 1) - 1;
+    if (seed < 0 || seed >= static_cast<int>(places.size())) {
+        return Fail("The pattern has only " + std::to_string(places.size()) + " places");
+    }
+    std::vector<Motion> motions;
+    for (int i = 0; i < static_cast<int>(places.size()); ++i) {
+        if (i != seed) {
+            const auto to = MotionBetween(places[static_cast<std::size_t>(seed)], places[static_cast<std::size_t>(i)]);
+            motions.push_back({[to](const Shape& shape) { return kernel::PlaceOnFrame(shape, to); }, to});
+        }
     }
     return Repeat(f, context, motions);
 }
@@ -1559,6 +1621,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::ScaleBody: return ScaleBody(f, context);
     case FeatureType::PatternSketch: return PatternSketch(f, context);
     case FeatureType::PatternPath: return PatternPath(f, context);
+    case FeatureType::PatternFollow: return PatternFollow(f, context);
     case FeatureType::Coil: return TurnSketch(f, context);
     case FeatureType::Emboss: return Emboss(f, context);
     case FeatureType::Component: return Place(f, context);

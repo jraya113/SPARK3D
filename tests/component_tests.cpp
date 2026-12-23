@@ -2,6 +2,7 @@
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/bom_settings.hpp"
 #include "spark3d/document/representations.hpp"
+#include "spark3d/document/simplify.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/component_copy.hpp"
 #include "spark3d/document/constraint_items.hpp"
@@ -1417,6 +1418,107 @@ TEST_F(ConstraintTest, DesignViewsAreSaved) {
     EXPECT_EQ(read.views, r.views);
     ASSERT_NE(read.ActiveView(), nullptr);
     EXPECT_EQ(read.ActiveView()->name, "Second");
+}
+
+TEST_F(ComponentTest, AnAssemblyIsSimplified) {
+    using namespace spark3d::document;
+    DocumentSession session;
+    const auto plate = SavePlate(); // 30 x 20 x 10
+    ASSERT_TRUE(session.AddFeature(Component(plate)).ok);
+    ASSERT_TRUE(session.AddFeature(Component(plate, {0, 0, 10})).ok);
+    AddBox(session, 1, 1, 1, {200, 0, 0});
+    std::vector<std::string> bodies;
+    for (const auto& body : session.ListBodies()) {
+        bodies.push_back(body.id);
+    }
+    SimplifyOptions options;
+    options.smallestPart = 5.0;
+    const auto seen = BodiesSeenFromOutside(session, bodies);
+    ASSERT_TRUE(seen.ok) << seen.error;
+    const auto out = LeftOut(session, bodies, seen.value, options);
+    EXPECT_EQ(out, (std::set<std::string>{bodies[2]}));
+    const auto light = Simplify(session, bodies, out, options);
+    ASSERT_TRUE(light.ok) << light.error;
+    EXPECT_EQ(light.value.note, "");
+    EXPECT_EQ(light.value.bodies, 2);
+    EXPECT_EQ(light.value.facesBefore, 18);
+    EXPECT_EQ(light.value.faces, 6); // One block
+    EXPECT_EQ(session.ListBodies().size(), 3U);
+    EXPECT_FALSE(Simplify(session, bodies, {bodies.begin(), bodies.end()}, options).ok);
+}
+
+TEST_F(ComponentTest, CopiesFollowAPatternInsideAPart) {
+    // A plate with a hole that a circular pattern repeats around the origin
+    const auto path = folder / "parts" / "flange.spark3d";
+    const auto saveFlange = [&](int count) {
+        DocumentSession part;
+        const auto body = AddBox(part, 60, 60, 10, {-30, -30, 0});
+        FeatureNode hole;
+        hole.type = FeatureType::Hole;
+        hole.targetBodyId = body;
+        for (const auto& face : part.ListFaces(body)) {
+            if (face.info.normal.z > 0.99) {
+                hole.targetFaceId = face.id;
+            }
+        }
+        hole.parameters = {{param::kDiameter, 4.0}, {param::kThroughAll, 1.0}, {param::kOffsetU, 20.0}};
+        const auto drilled = part.AddFeature(hole);
+        ASSERT_TRUE(drilled.ok) << drilled.error;
+        FeatureNode around;
+        around.type = FeatureType::PatternCircular;
+        around.name = "Holes";
+        around.targetBodyId = body;
+        around.referenceFeatureIds = {drilled.affectedFeatureIds.at(0)};
+        around.parameters = {{param::kCount, static_cast<double>(count)}, {param::kAngleDeg, 360.0}, {param::kAxis, 2.0}};
+        const auto repeated = part.AddFeature(around);
+        ASSERT_TRUE(repeated.ok) << repeated.error;
+        Save(part, path);
+    };
+    saveFlange(4);
+    const auto screw = folder / "parts" / "screw.spark3d";
+    {
+        DocumentSession part;
+        AddBox(part, 2, 2, 2, {-1, -1, -1});
+        Save(part, screw);
+    }
+    DocumentSession session;
+    const auto flange = session.AddFeature(Component(path, {100, 0, 0}, {90, 0, 0})); // Its Z points along -Y now.
+    ASSERT_TRUE(flange.ok) << flange.error;
+    const auto patterns = session.ListFeatures()[0].component->patterns;
+    ASSERT_EQ(patterns.size(), 1U);
+    EXPECT_EQ(patterns[0].name, "Holes");
+    EXPECT_EQ(patterns[0].places.size(), 3U);
+    const auto one = session.AddFeature(Component(screw, {120, 0, 0}));
+    ASSERT_TRUE(one.ok) << one.error;
+    FeatureNode follow;
+    follow.type = FeatureType::PatternFollow;
+    follow.targetBodyId = one.affectedBodyIds.at(0);
+    follow.toolBodyId = flange.affectedBodyIds.at(0);
+    follow.sourceId = patterns[0].id;
+    const auto added = session.AddFeature(follow);
+    ASSERT_TRUE(added.ok) << added.error;
+    const auto centers = [&]() {
+        std::set<std::pair<int, int>> out; // X and Z
+        for (const auto& body : session.ListBodies()) {
+            const auto& box = body.bounds;
+            if (box.max.x - box.min.x < 5.0) {
+                out.insert({static_cast<int>(std::lround(0.5 * (box.max.x + box.min.x))), static_cast<int>(std::lround(0.5 * (box.max.z + box.min.z)))});
+            }
+        }
+        return out;
+    };
+    EXPECT_EQ(centers(), (std::set<std::pair<int, int>>{{120, 0}, {80, 0}, {100, 20}, {100, -20}}));
+
+    // The document keeps the link, and more holes bring more screws.
+    Save(session, folder / "assembly.spark3d");
+    DocumentSession opened;
+    Open(opened, folder / "assembly.spark3d");
+    EXPECT_EQ(opened.ListBodies().size(), 5U);
+    saveFlange(6);
+    auto changed = session.ListFeatures()[0];
+    changed.component = library.Load(changed.componentFile);
+    ASSERT_TRUE(session.UpdateFeature(changed).ok);
+    EXPECT_EQ(session.ListBodies().size(), 7U);
 }
 
 } // namespace

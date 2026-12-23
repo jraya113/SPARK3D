@@ -325,6 +325,19 @@ TEST_F(DesktopComponentTest, DesignViewsKeepWhatIsHidden) {
     EXPECT_NE(rowOf(QStringLiteral("Position: Main")), nullptr);
 }
 
+TEST_F(DesktopComponentTest, SimplifySavesALightPart) {
+    Place(SaveBlock("block", 10));
+    Place(SaveBlock("plate", 40), {{"y", 100}});
+    const QString file = folder.filePath(QStringLiteral("light.spark3d"));
+    ClickAndUse(QStringLiteral("simplifyButton"), [&](QDialog& panel) {
+        panel.findChild<QDoubleSpinBox*>(QStringLiteral("smallest"))->setValue(20.0);
+        PickFile(file);
+        Accept(panel);
+    });
+    EXPECT_EQ(session.ListBodies().size(), 1U);
+    EXPECT_TRUE(QFile::exists(file));
+}
+
 TEST_F(DesktopComponentTest, PartsWeighWhatTheMaterialInTheirFileWeighs) {
     const QString block = SaveBlock("block", 10);
     auto state = spark3d::document::LoadDocument(block.toStdString());
