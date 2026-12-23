@@ -140,8 +140,8 @@ FeatureForm::SpaceDrawing::SpaceDrawing(FeatureForm& form)
     tool_ = panel.AddChoice(QStringLiteral("tool"), Tr("Tool:"), {Tr("Select and change"), Tr("Draw lines"), Tr("Draw a spline")});
     tool_->setCurrentIndex(form_.IsNew() ? kLine : kSelect);
     form_.AsIcons(tool_, {"select", "line", "spline"});
-    plane_ = panel.AddChoice(QStringLiteral("clickPlane"), Tr("Click in empty space on:"), {Tr("XY Plane"), Tr("XZ Plane"), Tr("YZ Plane")});
-    plane_->setToolTip(Tr("The plane goes through the last point. Clicks on a body land on the body itself"));
+    plane_ = panel.AddChoice(QStringLiteral("clickPlane"), Tr("Click on:"), {Tr("XY Plane"), Tr("XZ Plane"), Tr("YZ Plane")});
+    plane_->setToolTip(Tr("For clicks in empty space. The plane goes through the last point. Clicks on a body land on the body itself"));
     form_.AsIcons(plane_, {"plane-xy", "plane-xz", "plane-yz"});
     next_ = {length("nextX", Tr("Next point X:")), length("nextY", Tr("Next point Y:")), length("nextZ", Tr("Next point Z:"))};
     relative_ = panel.AddCheck(QStringLiteral("relative"), Tr("Measured from the last point"), true);
@@ -150,12 +150,12 @@ FeatureForm::SpaceDrawing::SpaceDrawing(FeatureForm& form)
     list_ = panel.AddList(QStringLiteral("items"), Tr("Points, lines and constraints:"), false);
     list_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     at_ = {length("atX", Tr("X:")), length("atY", Tr("Y:")), length("atZ", Tr("Z:"))};
-    bend_ = length("bend", Tr("Round the corner with radius (0 is sharp):"), 0.0);
+    bend_ = length("bend", Tr("Corner radius:"), 0.0);
     fixed_ = panel.AddCheck(QStringLiteral("fixed"), Tr("Stays in place"), false);
-    construction_ = panel.AddCheck(QStringLiteral("construction"), Tr("Construction line, only to help"), false);
+    construction_ = panel.AddCheck(QStringLiteral("construction"), Tr("Construction line"), false);
     rule_ = panel.AddChoice(QStringLiteral("rule"), Tr("Constraint:"),
                             {Tr("Along X"), Tr("Along Y"), Tr("Along Z"), Tr("Parallel"), Tr("At a right angle"), Tr("Equally long"),
-                             Tr("Length"), Tr("Angle"), Tr("Smooth, from a line into a spline")});
+                             Tr("Length"), Tr("Angle"), Tr("Smooth join")});
     addRule_ = panel.AddButton(QStringLiteral("addRule"), Tr("Add Constraint"));
     length_ = length("ruleLength", Tr("Length:"), 0.001);
     angle_ = panel.AddAngle(QStringLiteral("ruleAngle"), Tr("Angle:"), 90.0, 0.0, 180.0);
@@ -605,9 +605,9 @@ void FeatureForm::HelixInputs() {
     auto* pitch = Length(param::kPitch, "pitch", Tr("Pitch:"), 5.0, 0.0);
     auto* turns = Number(param::kTurns, "turns", Tr("Turns:"), Unit::Ratio, 5.0, 0.01, 1000.0);
     auto* height = Length(param::kHeight, "height", Tr("Height:"), 25.0, 0.0);
-    Angle(param::kTaperDeg, "taper", Tr("Taper (negative gets narrower):"), 0.0, -80.0, 80.0);
-    Angle(param::kAngleDeg, "startAngle", Tr("Turn the start by:"), 0.0);
-    Length(param::kOffset, "offset", Tr("Start along the axis at:"), 0.0);
+    Angle(param::kTaperDeg, "taper", Tr("Taper:"), 0.0, -80.0, 80.0);
+    Angle(param::kAngleDeg, "startAngle", Tr("Start angle:"), 0.0);
+    Length(param::kOffset, "offset", Tr("Start offset:"), 0.0);
     Check(param::kLeftHanded, "leftHanded", Tr("Left-handed"));
     Check(param::kFlipped, "flipped", Tr("The other way along the axis"));
     OnChange([=, this]() {
@@ -644,7 +644,7 @@ void FeatureForm::ProjectedInputs() {
     BodyOrFaces(Tr("Onto:"));
     auto* how = Choice(param::kProjection, "projection", Tr("Each point goes:"), {Tr("In one direction"), Tr("The shortest way")}, 0);
     const bool hasOwn = start_.parameters.contains(param::kAxis) || !start_.referenceFeatureId.empty() || !start_.toolFaceId.empty();
-    auto* own = panel_.AddCheck(QStringLiteral("ownDirection"), Tr("Another direction than square to the sketch"), hasOwn);
+    auto* own = panel_.AddCheck(QStringLiteral("ownDirection"), Tr("Choose the direction"), hasOwn);
     auto* axis = AxisInputs("direction", Tr("Direction:"), true);
     auto* axisFace = panel_.findChild<QToolButton*>(QStringLiteral("axisFace"));
     const auto needsAxis = [=, this]() {
@@ -674,11 +674,11 @@ void FeatureForm::ProjectedInputs() {
 void FeatureForm::CrossingInputs() {
     using document::CrossingOf;
     const int wanted = IsNew() && workspace_.session_.ListBodies().empty() ? static_cast<int>(CrossingOf::TwoSketches) : 0;
-    auto* of = Choice(param::kCrossing, "crossing", Tr("Where these cross:"), {Tr("A body and a plane"), Tr("Two bodies"), Tr("Two sketches")}, wanted);
+    auto* of = Choice(param::kCrossing, "crossing", Tr("Crossing:"), {Tr("Body and plane"), Tr("Two bodies"), Tr("Two sketches")}, wanted);
     const auto first = BodyOrFaces(Tr("First:"));
     auto* plane = PlaneInputs(Tr("Plane:"), 2);
     auto* planeFace = panel_.findChild<QToolButton*>(QStringLiteral("planeFace"));
-    auto* offset = Length(param::kOffset, "offset", Tr("Offset from the plane:"), 0.0);
+    auto* offset = Length(param::kOffset, "offset", Tr("Offset:"), 0.0);
     auto* second = ToolBody("toolBody", Tr("Second body:"), Tr("Select the body that crosses the first one"));
     const auto& used = start_.referenceFeatureIds;
     auto* one = SketchChoice("sketch1", Tr("First sketch:"), Shape::Any, used.empty() ? std::string() : used[0]);

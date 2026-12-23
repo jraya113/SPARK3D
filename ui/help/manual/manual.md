@@ -943,6 +943,7 @@ To change the sketch, choose **Select and change**. Then click points and lines 
 
 - One point: type its place, drag its arrows, or let it stay in place. Where two straight lines meet, a radius rounds the corner.
 - Lines: choose a constraint and click **Add Constraint**. With two lines, the second one follows the first.
+- **Smooth join**, with a spline and a line: the spline leaves the line without a corner.
 - A length or an angle: select it in the list to type its value. Formulas work too.
 
 **Undo the Last Step** takes back single steps while the panel is open.
@@ -959,13 +960,13 @@ To make a solid, sweep a profile along it. [Coil](#coilButton) does both in one 
 
 Lays the lines of a sketch on the faces of a body.
 
-Select the sketch, and a whole body or some of its faces. The lines go straight out of the sketch and stop at the first face, or each point goes the shortest way.
+Select the sketch, and a whole body or some of its faces. The lines go straight out of the sketch and stop at the first face. **Choose the direction** sends them another way. With **The shortest way**, each point goes to the nearest place on the faces.
 
 #### Intersection Curve {#intersectionCurveButton sketch.crossing icon=intersection-curve}
 
 Adds the line where two shapes cross.
 
-- **A body and a plane**, or only some of its faces, with an offset from the plane.
+- **Body and plane**, with an offset from the plane. Instead of the whole body you can choose some of its faces.
 - **Two bodies**, which stay as they are.
 - **Two sketches** that lie in different planes. The line looks like the first sketch from one side and like the second one from the other side.
 
