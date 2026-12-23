@@ -174,6 +174,7 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::MoldedElement, "MoldedElement"},
     NamedValue{FeatureType::GlueJoint, "GlueJoint"},
     NamedValue{FeatureType::CompositeLayup, "CompositeLayup"},
+    NamedValue{FeatureType::Decal, "Decal"},
 };
 
 constexpr std::array kBooleanOps{
@@ -675,6 +676,9 @@ json ToJson(const FeatureNode& f) {
     if (!f.text.empty()) {
         j["text"] = f.text;
     }
+    if (f.picture) {
+        j["picture"] = {{"name", f.picture->name}, {"aspect", Finite(f.picture->aspect)}, {"data", EncodeBase64(f.picture->data)}};
+    }
     if (f.cage) {
         j["cage"] = ToJson(*f.cage);
     }
@@ -755,6 +759,13 @@ FeatureNode FeatureFrom(const json& j) {
     f.componentConfiguration = j.value("configuration", std::string());
     f.sourceId = j.value("source", std::string());
     f.text = j.value("text", std::string());
+    if (const auto picture = j.find("picture"); picture != j.end()) {
+        auto data = DecodeBase64(picture->at("data").get_ref<const std::string&>());
+        if (!data) {
+            throw std::runtime_error("a picture cannot be read");
+        }
+        f.picture = std::make_shared<const PictureFile>(PictureFile{picture->at("name").get<std::string>(), std::move(*data), picture->at("aspect").get<double>()});
+    }
     f.derivedParameters = j.value("derivedParameters", std::map<std::string, std::string>());
     if (const auto frames = j.find("frames"); frames != j.end()) {
         for (const auto& frame : *frames) {

@@ -87,6 +87,8 @@ struct BodyLook {
     std::string preset;                          // See ModelScene::ApplyAppearance. Not used with a color
     std::optional<std::array<double, 3>> color{}; // Red, green and blue from 0 to 1, on the plain appearance
     std::map<int, std::array<double, 3>> faces{}; // Faces with a color of their own, by index in the body
+    std::vector<DecalLook> decals{};              // The later ones cover the earlier ones
+    double opacity = 1.0;                         // Below 1, what is behind the body shows through
 
     bool operator==(const BodyLook&) const = default;
 };

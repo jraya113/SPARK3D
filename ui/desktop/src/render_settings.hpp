@@ -11,9 +11,30 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
+#include <vector>
 
 namespace spark3d::ui::desktop {
+
+/// A lamp that somebody has put into the scene.
+struct RenderLamp {
+    kernel::Vec3 position;
+    kernel::Vec3 target; // Where a spot points, and where `brightness` holds
+    QColor color{0xff, 0xff, 0xff};
+    double brightness = 0.0; // In stops. Zero is as bright as the other light
+    double size = 10.0;      // Its diameter, in millimeters
+    double beam = 0.0;       // Of a spot, in degrees. Zero shines to all sides
+    bool on = true;
+
+    friend bool operator==(const RenderLamp& a, const RenderLamp& b) {
+        const auto values = [](const RenderLamp& l) {
+            return std::tuple(l.position.x, l.position.y, l.position.z, l.target.x, l.target.y, l.target.z, l.brightness, l.size, l.beam, l.on);
+        };
+        return values(a) == values(b) && a.color == b.color;
+    }
+};
+inline constexpr std::size_t kMostLamps = 16;
 
 /// Everything the user chooses in the Render tab, except for the camera's place. A document keeps it.
 struct RenderSettings {
@@ -29,6 +50,7 @@ struct RenderSettings {
     double brightness = 0.0; // Of the lights, in stops
     double sunHeight = 40.0;
     bool lightsFollowCamera = true;
+    std::vector<RenderLamp> lamps;
 
     render::Ground ground = render::Ground::Surface;
     std::string groundMaterial = "paper";
@@ -67,6 +89,9 @@ inline constexpr const char* kFolderMaterial = "folder:";
 /// Makes a material from the pictures in a folder, as Poly Haven, ambientCG and others offer them.
 /// The names of the files tell what they show.
 [[nodiscard]] kernel::Result<render::Material> LoadMaterialFolder(const QString& folder);
+
+/// The lamp for the renderer.
+[[nodiscard]] render::Lamp ToLamp(const RenderLamp& lamp);
 
 /// The camera of the 3D view, for the renderer.
 [[nodiscard]] render::Camera ToCamera(const viewport::CameraState& state);

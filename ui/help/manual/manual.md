@@ -1244,6 +1244,12 @@ Notes how a body or some of its faces are treated, such as painted or plated, an
 
 Choose the process, and describe it if you like, such as `RAL 5015, matte`. The coating thickness is a note: the shape and the weight stay the same. When a later step divides a face, all its pieces keep the finish. Photorealistic pictures in the Render tab do not show these colors.
 
+#### Decal {#decalButton model.decal icon=decal}
+
+Puts a picture or a logo on a face. It wraps around round faces, and shows in assemblies and photorealistic pictures.
+
+Choose a PNG or JPEG file and click the face. Drag the arrows to move the picture or to change its width. Add further faces when it should reach onto them. See-through parts of a PNG file stay see-through. The picture becomes part of the document, without the place and the camera that a photo may name.
+
 #### Grill {#grillButton model.grill icon=grill}
 
 Cuts an opening for air into a wall, with ribs across it.

@@ -98,6 +98,51 @@ TEST_F(DesktopAnimationTest, AnActionIsShownAndKeptInTheDocument) {
     EXPECT_TRUE(session.GetAnimation().actions.empty());
 }
 
+TEST_F(DesktopAnimationTest, SinglePartsMoveTurnAndDisappear) {
+    FeatureNode f;
+    f.type = FeatureType::Box;
+    f.parameters = {{"dx", 20.0}, {"dy", 10.0}, {"dz", 10.0}};
+    f.origin = {0.0, 0.0, 10.0};
+    f.outputBodyId = "lid";
+    ASSERT_TRUE(session.AddFeature(f).ok);
+    workspace.RefreshFromDocument();
+    constexpr int kAxis = 6;
+    Use([&](QDialog& dialog) {
+        const auto axis = [&]() { return qobject_cast<QComboBox*>(Table(dialog).cellWidget(0, kAxis)); };
+        EXPECT_FALSE(axis()->isEnabled()) << "The view has none";
+        Choose(dialog, 0, "Move lid");
+        ASSERT_TRUE(axis()->isEnabled());
+        const auto start = Shown(dialog, 0.0);
+        const auto raised = Shown(dialog, 5.0);
+        EXPECT_NE(raised, start);
+        axis()->setCurrentIndex(0);
+        EXPECT_NE(Shown(dialog, 5.0), raised);
+        Choose(dialog, 0, "Turn lid");
+        axis()->setCurrentIndex(2);
+        EXPECT_NE(Shown(dialog, 5.0), start);
+        Choose(dialog, 0, "Show or hide lid");
+        EXPECT_EQ(Shown(dialog, 0.0), start);
+        const auto half = Shown(dialog, 2.5);
+        const auto gone = Shown(dialog, 5.0);
+        EXPECT_NE(half, start);
+        EXPECT_NE(half, gone);
+        EXPECT_NE(gone, start);
+        EXPECT_EQ(Shown(dialog, 0.0), start) << "It is solid again";
+        EXPECT_EQ(Message(dialog), "");
+    }, QDialogButtonBox::Ok);
+    const auto action = session.GetAnimation().actions.at(0);
+    EXPECT_EQ(action.kind, Kind::ShowPart);
+    EXPECT_EQ(action.target, "lid");
+
+    // A part that is gone is said, not guessed.
+    ASSERT_TRUE(session.RemoveFeature(session.ListFeatures().back().id).ok);
+    workspace.RefreshFromDocument();
+    Use([](QDialog& dialog) {
+        Shown(dialog, 1.0);
+        EXPECT_NE(Message(dialog).find("deleted"), std::string::npos) << Message(dialog);
+    }, QDialogButtonBox::Cancel);
+}
+
 TEST_F(DesktopAnimationTest, TheExplodedViewIsAnimated) {
     FeatureNode f;
     f.type = FeatureType::Box;

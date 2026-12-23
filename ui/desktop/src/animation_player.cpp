@@ -13,7 +13,9 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <set>
 #include <span>
+#include <string>
 
 namespace spark3d::ui::desktop {
 
@@ -61,6 +63,15 @@ QImage AnimationPlayer::At(double seconds, int width, int height) {
         options.exploded.clear();
     }
 
+    if (std::any_of(animation_.actions.begin(), animation_.actions.end(), [](const auto& action) { return document::ChangesPart(action.kind); })) {
+        if (apart <= 0.0) {
+            options.trails = false; // Those belong to the exploded view.
+        }
+        if (!PlaceParts(seconds, options)) {
+            return {};
+        }
+    }
+
     // The painter has an OpenGL context of its own. Afterwards Qt expects its own one again.
     QOpenGLContext* const current = QOpenGLContext::currentContext();
     QSurface* const surface = current ? current->surface() : nullptr;
@@ -74,6 +85,46 @@ QImage AnimationPlayer::At(double seconds, int width, int height) {
     }
     const auto& p = picture.value;
     return QImage(p.rgb.data(), p.width, p.height, static_cast<qsizetype>(p.width) * 3, QImage::Format_RGB888).copy();
+}
+
+bool AnimationPlayer::PlaceParts(double seconds, viewport::PictureOptions& options) {
+    const auto bodies = copy_->ListBodies();
+    std::set<std::string> done;
+    for (const auto& action : animation_.actions) {
+        if (!document::ChangesPart(action.kind) || !done.insert(action.target).second) {
+            continue;
+        }
+        const auto body = std::find_if(bodies.begin(), bodies.end(), [&](const auto& each) { return each.id == action.target; });
+        if (body == bodies.end()) {
+            error_ = QCoreApplication::translate("AnimationPlayer", "A part that the animation moves or shows was deleted");
+            return false;
+        }
+        const auto& box = body->bounds;
+        const kernel::Vec3 middle{0.5 * (box.min.x + box.max.x), 0.5 * (box.min.y + box.max.y), 0.5 * (box.min.z + box.max.z)};
+        if (auto motion = document::PartMotionAt(animation_, body->id, middle, seconds)) {
+            const auto shift = std::find_if(options.exploded.begin(), options.exploded.end(), [&](const auto& each) { return each.bodyId == body->id; });
+            if (shift == options.exploded.end()) {
+                options.exploded.push_back({body->id, *motion});
+            } else {
+                const auto& by = shift->motion.origin;
+                motion->origin = {motion->origin.x + by.x, motion->origin.y + by.y, motion->origin.z + by.z};
+                shift->motion = *motion;
+            }
+        }
+        if (const auto percent = document::ValueAt(animation_, AnimationAction::Kind::ShowPart, body->id, seconds)) {
+            std::erase(options.hiddenBodies, body->id);
+            if (*percent < 0.5) {
+                options.hiddenBodies.push_back(body->id);
+            } else if (*percent < 100.0) {
+                auto look = std::find_if(options.looks.begin(), options.looks.end(), [&](const auto& each) { return each.bodyId == body->id; });
+                if (look == options.looks.end()) {
+                    look = options.looks.insert(options.looks.end(), viewport::BodyLook{body->id, {}});
+                }
+                look->opacity = 0.01 * *percent;
+            }
+        }
+    }
+    return true;
 }
 
 QString AnimationPlayer::Save(const QString& file, int width, int height, int framesPerSecond, const std::function<bool(int, int)>& goOn) {

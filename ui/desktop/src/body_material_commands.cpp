@@ -1,8 +1,10 @@
 #include "material_catalog.hpp"
 #include "parameter_dialog.hpp"
+#include "picture_file.hpp"
 
 #include "spark3d/document/representations.hpp"
 #include "spark3d/document/body_materials.hpp"
+#include "spark3d/document/decals.hpp"
 #include "spark3d/document/finishes.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 #include "spark3d/viewport/measurement.hpp"
@@ -184,6 +186,36 @@ void DesktopWorkspace::ShowBodyLooks() {
                 look->faces[face] = {color.redF(), color.greenF(), color.blueF()};
             }
         }
+    }
+    if (!partColors_) {
+        auto decals = document::DecalsOf(session_);
+        if (previewedDecal_) {
+            const auto old = std::find_if(decals.begin(), decals.end(), [this](const auto& each) {
+                return !each.featureId.empty() && each.featureId == previewedDecal_->featureId;
+            });
+            if (old != decals.end()) {
+                *old = *previewedDecal_;
+            } else {
+                decals.push_back(*previewedDecal_);
+            }
+        }
+        if (!decalImages_) {
+            decalImages_ = std::make_shared<DecalImages>();
+        }
+        for (const auto& decal : decals) {
+            const auto image = decal.faces.empty() ? nullptr : decalImages_->Of(decal.picture);
+            if (!image) {
+                continue;
+            }
+            auto look = std::find_if(looks.begin(), looks.end(), [&](const auto& each) { return each.bodyId == decal.bodyId; });
+            if (look == looks.end()) {
+                look = looks.insert(looks.end(), {decal.bodyId, {}});
+            }
+            look->decals.push_back({decal.place, decal.opacity, decal.faces, image});
+        }
+    }
+    if (decalImages_) {
+        decalImages_->Tidy();
     }
     if (auto* button = findChild<QToolButton*>(QStringLiteral("partColorsButton"))) {
         button->setChecked(partColors_);
