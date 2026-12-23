@@ -168,6 +168,28 @@ TEST(DeviceTest, DamagedOrNewerTextIsRefused) {
     EXPECT_NE(newer.error.find("newer"), std::string::npos) << newer.error;
 }
 
+TEST_F(ElectronicsTest, ModelsOnAnotherComputerAreRefused) {
+    using spark3d::electronics::ReadKicadBoard;
+    const std::string text = TestBoard();
+    const auto at = text.find("(footprint ");
+    ASSERT_NE(at, std::string::npos);
+    const auto read = [&](const std::string& before, const std::string& model) {
+        std::ofstream(board, std::ios::binary) << text.substr(0, at) << before << "(footprint \"A:B\" (layer \"F.Cu\") (at 0 0) (model \"" << model << "\"))"
+                                               << text.substr(at);
+        return ReadKicadBoard(board);
+    };
+    for (const std::string model : {"${KICAD8_3DMODEL_DIR}/R.step", "models/R.step", "C:/models/R.step", "${A}/R.step"}) {
+        const auto good = read({}, model);
+        ASSERT_TRUE(good) << good.error;
+        EXPECT_EQ(good.value.models, std::vector<std::string>{model});
+    }
+    for (const std::string model : {R"(\\\\Server\\models\\R.step)", "//server/models/R.step", "${A}/server/R.step"}) {
+        const auto bad = read(R"((property "A" "${B}") (property "B" "/"))", model);
+        EXPECT_NE(bad.error.find("another computer (server)"), std::string::npos) << model << ": " << bad.error;
+    }
+    EXPECT_TRUE(read(R"((property "A" "${A}"))", "${A}")) << "one that means itself";
+}
+
 TEST(DeviceTest, TextOutsideUtf8CanBeSaved) {
     Device device;
     device.name = "10 \xb5" "F";

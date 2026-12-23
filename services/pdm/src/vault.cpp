@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS shapes (content TEXT PRIMARY KEY, shape TEXT NOT NULL
 )";
 constexpr std::int64_t kMostViewSize = 256LL * 1024 * 1024; // More than a web browser shows well
 constexpr int kMostComments = 1000;                         // Of one view
+constexpr std::size_t kMostCommentSize = 4 * 1024 * 1024;   // Of all of them, because each visitor gets them again and again
 
 /// Names that differ only in case are the same file on Windows, so they are the same here.
 std::string KeyOf(const std::string& name) {
@@ -1109,6 +1110,13 @@ void Vault::AddViewComment(const std::string& token, const ViewComment& comment)
     }
     if (comment.mark.size() > 20000) {
         throw VaultError("The drawing is too large.");
+    }
+    std::size_t size = name.size() + text.size() + comment.mark.size();
+    for (const auto& other : view->comments) {
+        size += other.name.size() + other.text.size() + other.mark.size();
+    }
+    if (size > kMostCommentSize) {
+        throw VaultError("The comments of this view are full.");
     }
     impl_->db.Run("INSERT INTO view_comments (view, name, text, time, mark) VALUES (?, ?, ?, ?, ?)", view->id, name, text, Now(), comment.mark);
 }

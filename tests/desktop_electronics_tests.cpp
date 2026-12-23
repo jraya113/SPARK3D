@@ -8,6 +8,7 @@
 
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_file.hpp"
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/electronics/circuit.hpp"
 #include "spark3d/electronics/kicad.hpp"
 #ifdef SPARK3D_HAS_KICAD_DEVICE
@@ -1066,6 +1067,30 @@ TEST_F(DesktopBoardUpdateTest, DeletedShapesStayAwayAndMissingBoardsAreAskedFor)
     EXPECT_EQ(Update(), (std::vector<std::string>{"R1: Other 3D shape"}));
     EXPECT_EQ(Names(), (std::vector<std::string>{"Board", "R1 (10k)"}));
     EXPECT_NEAR(BoxOf("R1 (10k)").max.x, 7, 1e-5);
+}
+
+TEST_F(DesktopBoardUpdateTest, ABoardOnAnotherComputerNeedsAYesInAnUnsavedDocumentToo) {
+    MakeBoard(TestBoard(), {{"J1", {-10, 0, 1.2}}, {"R1", {4, -6, -1}}});
+    ASSERT_TRUE(workspace.OpenFile(Board())) << Error();
+    std::string record = session.Record("circuitBoard");
+    const auto at = record.find(Board().toStdString());
+    ASSERT_NE(at, std::string::npos) << record;
+    ASSERT_TRUE(session.SetRecord("circuitBoard", record.replace(at, Board().size(), "//server/boards/tester.kicad_pcb")).ok);
+    emit workspace.DocumentMutated();
+
+    std::vector<std::string> asked;
+    spark3d::document::SetServerQuestion([&asked](const std::string& server) {
+        asked.push_back(server);
+        return false;
+    });
+    QTimer::singleShot(0, []() { // The question where the board is
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        ASSERT_NE(dialog, nullptr);
+        dialog->reject();
+    });
+    EXPECT_TRUE(Update().empty());
+    spark3d::document::SetServerQuestion({});
+    EXPECT_EQ(asked, std::vector<std::string>{"server"});
 }
 
 TEST_F(DesktopBoardUpdateTest, OtherDocumentsCannotBeUpdated) {

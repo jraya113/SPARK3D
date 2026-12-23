@@ -985,7 +985,7 @@ void PdmPage::DescribeShapes(const std::vector<std::string>& endings, std::funct
                 auto known = fresh.find(shape.content);
                 if (known == fresh.end()) {
                     const auto name = std::filesystem::path(std::u8string(shape.path.begin(), shape.path.end())).extension();
-                    auto copy = ToPath(folder.path()) / shape.content;
+                    auto copy = ToPath(folder.path()) / ("shape" + std::to_string(i));
                     copy += name;
                     access.client->Download(shape.content, copy);
                     known = fresh.emplace(shape.content, describe(copy)).first;

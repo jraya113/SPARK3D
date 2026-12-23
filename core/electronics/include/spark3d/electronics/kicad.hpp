@@ -4,7 +4,9 @@
 
 #include <chrono>
 #include <filesystem>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace spark3d::electronics {
 
@@ -12,10 +14,13 @@ struct KicadBoard {
     Device device;
     /// The middle of the board outline on the KiCad sheet, where Y points down.
     kernel::Vec2 origin{};
+    /// The files with the 3D models of the components, with the board's own text variables filled in.
+    std::vector<std::string> models;
 };
 
 /// Reads the components, pins and outline of a KiCad board, version 5 or newer.
 [[nodiscard]] kernel::Result<KicadBoard> ParseKicadBoard(std::string_view text);
+/// Also refuses a board with 3D models on another computer than its own, because KiCad would sign in there.
 [[nodiscard]] kernel::Result<KicadBoard> ReadKicadBoard(const std::filesystem::path& path);
 
 /// KiCad's command line program: on PATH, or where the KiCad installer puts it. The newest

@@ -53,6 +53,7 @@ target_link_libraries(spark3d_electronics
         spark3d_compile_options
         spark3d::kernel
     PRIVATE
+        spark3d::package
         spark3d::plc
         spark3d::process
         nlohmann_json::nlohmann_json
