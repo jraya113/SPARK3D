@@ -3235,7 +3235,7 @@ You can also change your password and disconnect here. For a vault on this compu
 
 #### Add This Document {#pdmAddDocumentButton icon=pdm-add-document}
 
-Puts the open document into the vault, with all parts that it uses.
+Puts the open document into the vault, with all parts that it uses. A presentation takes its model along.
 
 Choose the folder of the vault at the left first. A list shows every file that will be added. From then on you work on the copy, and the file that you started from stays where it was, unchanged.
 
