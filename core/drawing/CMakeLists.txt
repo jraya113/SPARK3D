@@ -18,11 +18,14 @@ set(SPARK3D_DRAWING_OCCT_LIBS
 add_library(spark3d_drawing STATIC
     src/arrange.cpp
     src/dimension_sets.cpp
+    src/dimension_text.cpp
     src/dimensions.cpp
     src/drawing.cpp
     src/drawing_editor.cpp
     src/drawing_file.cpp
     src/dxf_export.cpp
+    src/glyphs.cpp
+    src/glyphs.hpp
     src/harness.cpp
     src/model.cpp
     src/model_annotations.cpp

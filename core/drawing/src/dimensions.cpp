@@ -377,51 +377,6 @@ std::optional<double> Measure(const ViewGeometry& geometry, const Dimension& dim
     return Length(way);
 }
 
-std::string NumberText(double value, int decimals) {
-    std::ostringstream text;
-    text.imbue(std::locale::classic());
-    text << std::fixed << std::setprecision(std::clamp(decimals, 0, 6)) << value;
-    std::string out = text.str();
-    if (out.find('.') != std::string::npos) {
-        out.erase(out.find_last_not_of('0') + 1);
-        if (out.back() == '.') {
-            out.pop_back();
-        }
-    }
-    return out == "-0" ? "0" : out;
-}
-
-std::string LengthNumber(double mm, double unit, int decimals) {
-    return NumberText(mm / unit, decimals + (unit > 10.0 ? 1 : 0));
-}
-
-std::string DimensionNumber(const Dimension& dimension, double value) {
-    return dimension.kind == DimensionKind::Angle ? NumberText(value, dimension.decimals)
-                                                  : LengthNumber(value, dimension.unit, dimension.decimals);
-}
-
-std::string DimensionText(const Dimension& dimension, double value) {
-    const auto number = [&](double v) { return DimensionNumber(dimension, v); };
-    const auto offset = [&](double v) { return (v > 0.0 ? "+" : "") + number(v); };
-    std::string text = dimension.prefix;
-    // Exact and reference sizes have no tolerance.
-    switch (dimension.basic || dimension.reference ? ToleranceKind::None : dimension.tolerance) {
-    case ToleranceKind::None:
-        text += number(value) + dimension.suffix;
-        break;
-    case ToleranceKind::Symmetric:
-        text += number(value) + dimension.suffix + " \u00b1" + number(dimension.upper);
-        break;
-    case ToleranceKind::Deviation:
-        text += number(value) + dimension.suffix + " " + offset(dimension.upper) + "/" + offset(dimension.lower);
-        break;
-    case ToleranceKind::Limits:
-        text += number(value + dimension.upper) + "/" + number(value + dimension.lower) + dimension.suffix;
-        break;
-    }
-    return dimension.reference ? "(" + text + ")" : text;
-}
-
 void RememberPlaces(const ViewGeometry& geometry, std::vector<Anchor>& anchors) {
     for (auto& anchor : anchors) {
         if (const auto place = Locate(geometry, anchor)) {

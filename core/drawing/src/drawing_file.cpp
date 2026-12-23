@@ -17,7 +17,7 @@ using nlohmann::json;
 // 2 added breaks, symbols and tables. 3 added own title blocks. 4 added both sides of a weld, exact
 // and reference sizes, and the annotations of the model. 5 added cable harnesses, and parts that are
 // drawn apart. 6 added ordinates, arc lengths, centers by hand, flat patterns, shading, sketches,
-// pictures and custom tables.
+// pictures, custom tables and the standard of the dimensions.
 constexpr int kVersion = 6;
 
 template <typename Enum>
@@ -62,6 +62,11 @@ constexpr std::array kToleranceKinds{
     NamedValue<ToleranceKind>{ToleranceKind::Symmetric, "symmetric"},
     NamedValue<ToleranceKind>{ToleranceKind::Deviation, "deviation"},
     NamedValue<ToleranceKind>{ToleranceKind::Limits, "limits"}};
+constexpr std::array kDimensionStandards{NamedValue<DimensionStandard>{DimensionStandard::Asme, "asme"},
+                                          NamedValue<DimensionStandard>{DimensionStandard::Iso, "iso"}};
+constexpr std::array kReaches{NamedValue<ToleranceReach>{ToleranceReach::Feature, "feature"},
+                              NamedValue<ToleranceReach>{ToleranceReach::AllAround, "allAround"},
+                              NamedValue<ToleranceReach>{ToleranceReach::AllOver, "allOver"}};
 constexpr std::array kProjections{NamedValue<Projection>{Projection::ThirdAngle, "third"},
                                   NamedValue<Projection>{Projection::FirstAngle, "first"}};
 
@@ -345,11 +350,22 @@ json ToJson(const SurfaceTexture& s) {
     return {{"kind", "surface"}, {"process", NameOf(kSurfaceProcesses, s.process)}, {"value", s.value}};
 }
 json ToJson(const GeometricTolerance& s) {
-    return {{"kind", "tolerance"},
-            {"characteristic", NameOf(kCharacteristics, s.characteristic)},
-            {"diameter", s.diameter},
-            {"value", s.value},
-            {"datums", s.datums}};
+    json j{{"kind", "tolerance"},
+           {"characteristic", NameOf(kCharacteristics, s.characteristic)},
+           {"diameter", s.diameter},
+           {"value", s.value},
+           {"datums", s.datums}};
+    for (const auto& row : s.more) {
+        json r{{"diameter", row.diameter}, {"value", row.value}, {"datums", row.datums}};
+        if (row.characteristic) {
+            r["characteristic"] = NameOf(kCharacteristics, *row.characteristic);
+        }
+        j["more"].push_back(std::move(r));
+    }
+    if (s.reach != ToleranceReach::Feature) {
+        j["reach"] = NameOf(kReaches, s.reach);
+    }
+    return j;
 }
 json ToJson(const WeldSign& s) {
     return {{"weld", NameOf(kWeldKinds, s.kind)},
@@ -430,8 +446,19 @@ Sign SignFrom(const json& sign) {
         return SurfaceTexture{ValueOf(kSurfaceProcesses, sign.at("process")), text("value")};
     }
     if (kind == "tolerance") {
-        return GeometricTolerance{ValueOf(kCharacteristics, sign.at("characteristic")), sign.at("diameter").get<bool>(),
-                                  text("value"), sign.at("datums").get<std::vector<std::string>>()};
+        GeometricTolerance out{ValueOf(kCharacteristics, sign.at("characteristic")), sign.at("diameter").get<bool>(),
+                               text("value"), sign.at("datums").get<std::vector<std::string>>()};
+        for (const auto& r : ListIn(sign, "more")) {
+            ToleranceRow row{std::nullopt, r.at("diameter").get<bool>(), r.at("value").get<std::string>(), r.at("datums").get<std::vector<std::string>>()};
+            if (const auto what = r.find("characteristic"); what != r.end()) {
+                row.characteristic = ValueOf(kCharacteristics, *what);
+            }
+            out.more.push_back(std::move(row));
+        }
+        if (const auto reach = sign.find("reach"); reach != sign.end()) {
+            out.reach = ValueOf(kReaches, *reach);
+        }
+        return out;
     }
     if (kind == "weld") {
         return WeldFrom(sign);
@@ -622,12 +649,14 @@ std::string Serialize(const Drawing& drawing) {
     j["version"] = kVersion;
     j["nextId"] = drawing.nextId;
     j["projection"] = NameOf(kProjections, drawing.projection);
+    j["standard"] = NameOf(kDimensionStandards, drawing.standard);
     const auto& block = drawing.titleBlock;
     j["titleBlock"] = {{"title", block.title},
                        {"number", block.number},
                        {"author", block.author},
                        {"revision", block.revision},
                        {"date", block.date},
+                       {"tolerances", block.tolerances},
                        {"more", block.more}};
     j["partOrder"] = drawing.partOrder;
     j["sheets"] = json::array();
@@ -684,8 +713,11 @@ kernel::Result<Drawing> Parse(std::string_view text) {
         Drawing drawing;
         drawing.nextId = j.at("nextId").get<int>();
         drawing.projection = ValueOf(kProjections, j.at("projection"));
+        // Drawings from before there was a choice keep their look.
+        const auto standard = j.find("standard");
+        drawing.standard = standard == j.end() ? DimensionStandard::Iso : ValueOf(kDimensionStandards, *standard);
         const auto& block = j.at("titleBlock");
-        drawing.titleBlock = {block.at("title").get<std::string>(), block.at("number").get<std::string>(), block.at("author").get<std::string>(), block.at("revision").get<std::string>(), block.at("date").get<std::string>(), {}};
+        drawing.titleBlock = {block.at("title").get<std::string>(), block.at("number").get<std::string>(), block.at("author").get<std::string>(), block.at("revision").get<std::string>(), block.at("date").get<std::string>(), block.value("tolerances", std::string()), {}};
         if (const auto more = block.find("more"); more != block.end()) {
             drawing.titleBlock.more = more->get<std::map<std::string, std::string>>();
         }

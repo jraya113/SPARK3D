@@ -266,6 +266,7 @@ void DesktopWorkspace::OnAutoDimension() {
         options.overall = overall->isChecked();
         options.holes = holes->isChecked();
         options.radii = radii->isChecked();
+        options.unit = DrawingInfo().unit;
         static constexpr drawing::SetKind kKinds[] = {drawing::SetKind::Baseline, drawing::SetKind::Chain, drawing::SetKind::Ordinate};
         options.places = places->currentIndex() < 3 ? std::optional(kKinds[std::max(0, places->currentIndex())]) : std::nullopt;
         added = drawing::DimensionViews(drawing, sheet, views, drawingCanvas_->CurrentModel(), options);
@@ -289,10 +290,11 @@ void DesktopWorkspace::OnArrangeDimensions() {
     ParameterDialog panel(tr("Arrange Dimensions"), this);
     const bool hasGaps = std::any_of(shown.dimensions.begin(), shown.dimensions.end(), [](const auto& each) { return each.clear; });
     auto* gaps = panel.AddCheck(QStringLiteral("clear"), tr("Gaps where lines cross other dimensions"), hasGaps);
-    RunDrawingPanel(panel, tr("Arrange Dimensions"), [&](Drawing&, Sheet& sheet) {
+    RunDrawingPanel(panel, tr("Arrange Dimensions"), [&](Drawing& drawing, Sheet& sheet) {
         for (const int id : views) {
             const View& view = *drawing::FindView(std::as_const(sheet), id);
-            drawing::ArrangeDimensions(sheet.dimensions, view, *drawingCanvas_->CurrentModel().Geometry(sheet, view), gaps->isChecked());
+            drawing::ArrangeDimensions(sheet.dimensions, view, *drawingCanvas_->CurrentModel().Geometry(sheet, view), gaps->isChecked(),
+                                       drawing.standard, document::MillimetersIn(Unit()));
         }
     });
 }

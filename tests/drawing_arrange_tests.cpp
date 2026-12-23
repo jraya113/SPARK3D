@@ -150,7 +150,7 @@ TEST_F(DrawingSets, AutomaticDimensionsSayEverythingOnce) {
         texts.push_back(DimensionText(each, *Measure(geometry(), each)));
     }
     std::sort(texts.begin(), texts.end());
-    EXPECT_EQ(texts, (std::vector<std::string>{"10", "10", "25", "40", "40", "4x Ø6", "50", "70", "80", "Ø20"}));
+    EXPECT_EQ(texts, (std::vector<std::string>{"10", "10", "25", "40", "40", "4X Ø6", "50", "70", "80", "Ø20"}));
     // A second time, there is nothing left to say.
     EXPECT_TRUE(AutoDimensions(top(), geometry(), made, {}).empty());
 
@@ -176,6 +176,34 @@ TEST_F(DrawingSets, ArrangingStacksShortOnesInside) {
         EXPECT_NEAR(each.textAt.u, 0.5 * size, 1.0e-6);
         EXPECT_TRUE(each.clear);
     }
+}
+
+TEST_F(DrawingSets, LongLevelNumbersKeepUprightLinesApart) {
+    auto dimensions = MakeDimensionSet(top(), geometry(), {Pick(0, 0), Pick(0, 50), Pick(10, 10), Pick(40, 25)}, {-20.0, 25.0}, SetKind::Baseline).value;
+    ASSERT_EQ(dimensions.size(), 3U);
+    for (auto& each : dimensions) {
+        EXPECT_EQ(each.kind, DimensionKind::Vertical);
+        each.tolerance = ToleranceKind::Symmetric;
+        each.upper = 0.125;
+        AddDimension(drawing, sheet(), each);
+    }
+    const auto isClear = [&]() {
+        const auto graphics = Show();
+        for (const auto& label : graphics.labels) {
+            for (const auto& stroke : graphics.strokes) {
+                const bool isUpright = stroke.curve.points.size() == 2 && std::abs(stroke.curve.points[0].u - stroke.curve.points[1].u) < 1.0e-6;
+                const double u = stroke.curve.points.front().u;
+                const auto [low, high] = std::minmax(stroke.curve.points.front().v, stroke.curve.points.back().v);
+                const double middle = label.at.v + 0.5 * label.height;
+                if (FindDimension(sheet(), label.owner) && isUpright && low < middle && middle < high && u > label.at.u && u < label.at.u + TextWidth(label.text, label.height)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    ArrangeDimensions(sheet().dimensions, top(), geometry(), false, DimensionStandard::Asme);
+    EXPECT_TRUE(isClear());
 }
 
 TEST(DrawingCircles, HolesOnACircleAreRecognized) {
@@ -207,6 +235,7 @@ TEST_F(DrawingSets, ExtensionLinesLeaveGapsAtOtherDimensions) {
     ASSERT_EQ(dimensions.size(), 2U);
     // The long one lies closer to the part, so the line of the short one has to cross it.
     std::swap(dimensions[0].textAt.v, dimensions[1].textAt.v);
+    dimensions[1].textAt.u += 15.0; // Its line is broken at the number.
     const int id = AddDimension(drawing, sheet(), dimensions[0]);
     AddDimension(drawing, sheet(), dimensions[1]);
     const auto count = [&]() {
@@ -268,9 +297,13 @@ TEST(DrawingArcs, HaveALengthAndAFoldedRadius) {
         const auto graphics = Compose(drawing, 0, model, {});
         return std::count_if(graphics.strokes.begin(), graphics.strokes.end(), [&](const Stroke& s) { return s.owner == id; });
     };
-    EXPECT_EQ(lines(), 1);
+    EXPECT_EQ(lines(), 2); // Before and behind the number
     FindDimension(sheet, id)->jog = true;
+    EXPECT_EQ(lines(), 4);
+    drawing.standard = DimensionStandard::Iso; // The number is above an unbroken line.
     EXPECT_EQ(lines(), 3);
+    FindDimension(sheet, id)->jog = false;
+    EXPECT_EQ(lines(), 1);
 
     auto& d = *FindDimension(sheet, id);
     d.kind = DimensionKind::ArcLength;

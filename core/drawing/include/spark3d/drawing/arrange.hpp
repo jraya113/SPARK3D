@@ -8,7 +8,7 @@
 namespace spark3d::drawing {
 
 /// Between dimension lines beside each other, and between the part and the first one, in mm on the sheet.
-inline constexpr double kDimensionStep = 8.0;
+inline constexpr double kDimensionStep = 10.0;
 inline constexpr double kDimensionStart = 10.0;
 
 // --- Several dimensions at once ---
@@ -27,6 +27,7 @@ struct AutoOptions {
     bool holes = true;                               // Diameters, once for all circles of a size
     bool radii = true;                               // The same for arcs
     std::optional<SetKind> places = SetKind::Baseline; // Of holes and steps, or nothing
+    double unit = 1.0;                               // Millimeters in the unit of the numbers
 };
 /// The dimensions that a view of a simple part needs. Leaves out what `have` already says.
 [[nodiscard]] std::vector<Dimension> AutoDimensions(const View& view, const ViewGeometry& geometry, const std::vector<Dimension>& have,
@@ -34,7 +35,9 @@ struct AutoOptions {
 
 /// Puts the level and upright dimensions of a view at even distances around it, short ones closest to the part,
 /// with their texts in the middle. `clear` also makes gaps in extension lines that cross other dimensions.
-void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, const ViewGeometry& geometry, bool clear);
+/// Level numbers in upright lines need more room when they are long, so they depend on the standard and the unit.
+void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, const ViewGeometry& geometry, bool clear,
+                       DimensionStandard standard = DimensionStandard::Asme, double unit = 1.0);
 
 /// Adds the automatic dimensions of these views to the sheet and arranges what is around them. What another view
 /// of the sheet already says is left out. Returns how many it added.

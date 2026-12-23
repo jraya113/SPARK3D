@@ -177,6 +177,22 @@ TEST_F(DesktopDrawingTest, SheetSetupChangesPaperProjectionAndTitleBlock) {
     EXPECT_EQ(TheSheet().views.size(), 1U);
 }
 
+TEST_F(DesktopDrawingTest, SheetSetupChoosesTheStandardOfTheDimensions) {
+    AddTopView();
+    const auto isShown = [&](const std::string& text) {
+        const auto& labels = Canvas().Graphics().labels;
+        return std::any_of(labels.begin(), labels.end(), [&](const auto& each) { return each.text.find(text) != std::string::npos; });
+    };
+    EXPECT_TRUE(isShown("ASME Y14.5-2018"));
+    ClickAndUse(QStringLiteral("sheetSetupButton"), [&](QDialog& panel) {
+        panel.findChild<QLineEdit*>(QStringLiteral("tolerances"))->setText(QStringLiteral("X.X \u00b10.2; ANGLES \u00b11\u00b0"));
+        Accept(panel, {{"standard", 0}});
+    });
+    EXPECT_TRUE(isShown("X.X \u00b10.2"));
+    ClickAndAccept(QStringLiteral("sheetSetupButton"), {{"standard", 1}});
+    EXPECT_FALSE(isShown("ASME"));
+}
+
 TEST_F(DesktopDrawingTest, ModelCommandsBringTheModelBack) {
     EXPECT_TRUE(Canvas().isVisibleTo(&workspace));
     QTimer::singleShot(0, [&]() {

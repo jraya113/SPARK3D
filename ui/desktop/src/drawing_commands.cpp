@@ -13,6 +13,7 @@
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/drawing/drawing_file.hpp"
 #include "spark3d/drawing/template.hpp"
+#include "spark3d/mbd/annotations.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
 #include <QCheckBox>
@@ -327,6 +328,9 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
     }
     info.density = activeMaterial_.density;
     info.unit = document::MillimetersIn(Unit());
+    if (const auto annotations = mbd::Parse(session_.Record(mbd::kAnnotationsRecord))) {
+        info.tolerances = mbd::GeneralNote(annotations.value, info.unit);
+    }
     info.harnesses = HarnessSheetsOf(session_);
     return info;
 }
@@ -439,7 +443,9 @@ void DesktopWorkspace::OnBaseView() {
                 }
             }
             if (sizes->isChecked()) {
-                drawing::DimensionViews(drawing, sheet, added, model, {});
+                drawing::AutoOptions options;
+                options.unit = document::MillimetersIn(Unit());
+                drawing::DimensionViews(drawing, sheet, added, model, options);
             }
         };
         if (others->isChecked() && !view.pictorial) {
@@ -631,6 +637,10 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
                      : panel.AddCheck(QStringLiteral("clear"), tr("Gaps where its lines cross other dimensions"), old.clear);
     auto* prefix = panel.AddText(QStringLiteral("prefix"), tr("Text before:"), QString::fromStdString(old.prefix));
     auto* suffix = panel.AddText(QStringLiteral("suffix"), tr("Text after:"), QString::fromStdString(old.suffix));
+    for (auto* text : {prefix, suffix}) {
+        text->setToolTip(tr("ASME signs: (CB) counterbore, (CS) countersink, (SF) spotface, (DEEP) depth, (SQ) square, (ST) statistical "
+                            "tolerance, (CF) continuous feature, (E) and other letters in a circle. Write a count as 4X."));
+    }
     auto* decimals = panel.AddCount(QStringLiteral("decimals"), tr("Decimals:"), old.decimals, 0, 6);
     auto* tolerance = panel.AddChoice(QStringLiteral("tolerance"), tr("Tolerance:"),
                                       {tr("None"), tr("Symmetric (±)"), tr("Upper and lower"), tr("Limits")});
@@ -738,7 +748,7 @@ void DesktopWorkspace::EditDrawingSymbol(drawing::Symbol symbol) {
     }
     const QString title = SignTitle(symbol.sign);
     ParameterDialog panel(title, this);
-    const auto form = AddSignFields(panel, symbol.sign);
+    const auto form = AddSignFields(panel, symbol.sign, drawing_.Get().standard);
     const auto change = [&](Drawing& drawing, Sheet& sheet) {
         symbol.sign = form.read();
         if (symbol.id == 0) {
@@ -984,6 +994,8 @@ void DesktopWorkspace::OnSheetSetup() {
     auto* projection = panel.AddChoice(QStringLiteral("projection"), tr("Projection:"),
                                        {tr("Third angle (ASME)"), tr("First angle (ISO)")});
     projection->setCurrentIndex(static_cast<int>(old.projection));
+    auto* standard = panel.AddChoice(QStringLiteral("standard"), tr("Dimensions:"), {QStringLiteral("ASME Y14.5-2018"), QStringLiteral("ISO")});
+    standard->setCurrentIndex(static_cast<int>(old.standard));
     const auto field = [&](const char* id, const QString& label, const std::string& value, const std::string& usual = {}) {
         auto* line = panel.AddText(QString::fromLatin1(id), label, QString::fromStdString(value));
         line->setPlaceholderText(QString::fromStdString(usual));
@@ -994,6 +1006,10 @@ void DesktopWorkspace::OnSheetSetup() {
     auto* author = field("author", tr("Drawn by:"), old.titleBlock.author);
     auto* revision = field("revision", tr("Revision:"), old.titleBlock.revision);
     auto* date = field("date", tr("Date:"), old.titleBlock.date, info.date);
+    auto* tolerances = field("tolerances", tr("Tolerances:"), old.titleBlock.tolerances,
+                             info.tolerances.empty() ? std::string("X.X \u00b1...; X.XX \u00b1...; ANGLES \u00b1...") : info.tolerances);
+    tolerances->setToolTip(tr("What a size without a tolerance of its own may be off. Separate several with a semicolon. "
+                              "An empty field takes the general tolerance of the model."));
     std::vector<std::pair<std::string, QLineEdit*>> others;
     if (sheet.block) {
         for (const auto& own : drawing::ExtraFields(*sheet.block)) {
@@ -1009,13 +1025,14 @@ void DesktopWorkspace::OnSheetSetup() {
             shown.name = name->text().trimmed().toStdString();
         }
         drawing::SetProjection(drawing, static_cast<drawing::Projection>(projection->currentIndex()), Centers(model));
+        drawing.standard = static_cast<drawing::DimensionStandard>(standard->currentIndex());
         if (size->currentIndex() >= 0) {
             const auto& paper = drawing::kSheetSizes[static_cast<std::size_t>(size->currentIndex())];
             drawing::ResizeSheet(shown, paper.width, paper.height);
         }
         drawing.titleBlock = {title->text().trimmed().toStdString(), number->text().trimmed().toStdString(),
                               author->text().trimmed().toStdString(), revision->text().trimmed().toStdString(),
-                              date->text().trimmed().toStdString(), drawing.titleBlock.more};
+                              date->text().trimmed().toStdString(), tolerances->text().trimmed().toStdString(), drawing.titleBlock.more};
         for (const auto& [own, line] : others) {
             drawing.titleBlock.more[own] = line->text().trimmed().toStdString();
         }

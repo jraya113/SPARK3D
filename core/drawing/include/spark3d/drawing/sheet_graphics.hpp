@@ -135,6 +135,8 @@ struct DocumentInfo {
     std::vector<Part> parts{};
     double density = 0.0; // Of the welds, in kg/m3. 0 when it is not known
     double unit = 1.0;    // Millimeters in the unit of the dimensions and tables
+    DimensionStandard standard = DimensionStandard::Asme; // Comes from the drawing
+    std::string tolerances{};                             // The general tolerance of the model, as TitleBlock has it
     std::vector<HarnessSheet> harnesses{};
 };
 
@@ -179,7 +181,8 @@ struct HoleRow {
     Vec2 distance{}; // From the origin of the table
     std::string size;
 };
-[[nodiscard]] std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin, double unit = 1.0);
+[[nodiscard]] std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin, double unit = 1.0,
+                                            DimensionStandard standard = DimensionStandard::Asme);
 
 /// The width of a line of text, for a font with the proportions of Helvetica or Arial.
 [[nodiscard]] double TextWidth(std::string_view text, double height, bool bold = false);

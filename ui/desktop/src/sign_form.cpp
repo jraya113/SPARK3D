@@ -7,10 +7,14 @@
 #include <QCoreApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QSignalBlocker>
 
 #include <array>
+#include <initializer_list>
+#include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -42,12 +46,37 @@ SignForm SurfaceForm(ParameterDialog& panel, const drawing::SurfaceTexture& surf
             []() { return QString(); }, []() {}};
 }
 
-SignForm ToleranceForm(ParameterDialog& panel, const drawing::GeometricTolerance& tolerance) {
-    auto* what = panel.AddChoice(QStringLiteral("characteristic"), Tr("Limits:"),
-                                 {Tr("Straightness"), Tr("Flatness"), Tr("Roundness"), Tr("Cylindricity"), Tr("Profile of a line"),
-                                  Tr("Profile of a surface"), Tr("Angularity"), Tr("Perpendicularity"), Tr("Parallelism"), Tr("Position"),
-                                  Tr("Concentricity"), Tr("Symmetry"), Tr("Runout"), Tr("Total runout")});
-    what->setCurrentIndex(static_cast<int>(tolerance.characteristic));
+using drawing::Characteristic;
+
+/// The names of what a tolerance limits. ASME calls roundness circularity, and no longer has
+/// concentricity and symmetry, so they are only offered where they are in use.
+void FillCharacteristics(QComboBox* box, drawing::DimensionStandard standard, std::optional<Characteristic> now) {
+    const bool isAsme = standard == drawing::DimensionStandard::Asme;
+    const std::array names{Tr("Straightness"), Tr("Flatness"), isAsme ? Tr("Circularity") : Tr("Roundness"), Tr("Cylindricity"),
+                           Tr("Profile of a line"), Tr("Profile of a surface"), Tr("Angularity"), Tr("Perpendicularity"),
+                           Tr("Parallelism"), Tr("Position"), Tr("Concentricity"), Tr("Symmetry"), Tr("Runout"), Tr("Total runout")};
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const auto what = static_cast<Characteristic>(i);
+        const bool isGone = isAsme && (what == Characteristic::Concentricity || what == Characteristic::Symmetry);
+        if (!isGone || now == what) {
+            box->addItem(names[i], static_cast<int>(i));
+        }
+    }
+    if (now) {
+        box->setCurrentIndex(box->findData(static_cast<int>(*now)));
+    }
+}
+
+std::string Joined(const std::vector<std::string>& datums) {
+    std::string out;
+    for (const auto& datum : datums) {
+        out += (out.empty() ? "" : ", ") + datum;
+    }
+    return out;
+}
+
+SignForm ToleranceForm(ParameterDialog& panel, const drawing::GeometricTolerance& tolerance, drawing::DimensionStandard standard) {
+    auto* what = panel.AddChoice(QStringLiteral("characteristic"), Tr("Limits:"), {});
     auto* round = panel.AddCheck(QStringLiteral("diameter"), Tr("Round zone (Ø)"), tolerance.diameter);
     auto* value = AddLine(panel, QStringLiteral("value"), Tr("Tolerance:"), tolerance.value);
     std::array<QLineEdit*, 3> datums{};
@@ -56,17 +85,70 @@ SignForm ToleranceForm(ParameterDialog& panel, const drawing::GeometricTolerance
         datums[i] = AddLine(panel, QStringLiteral("datum%1").arg(i + 1), labels[i],
                             i < tolerance.datums.size() ? tolerance.datums[i] : std::string());
     }
-    panel.AddNote(QStringLiteral("modifierHelp"))->setText(Tr("Write (M) or (L) after a value for a letter in a circle."));
+    auto* reach = panel.AddChoice(QStringLiteral("reach"), Tr("Goes:"), {Tr("Over this face"), Tr("All around"), Tr("All over the part")});
+    const auto second = tolerance.more.empty() ? drawing::ToleranceRow{} : tolerance.more.front();
+    constexpr int kNoRow = -2;
+    constexpr int kSameSign = -1;
+    auto* row = panel.AddChoice(QStringLiteral("secondRow"), Tr("Second row:"), {});
+    auto* rowRound = panel.AddCheck(QStringLiteral("secondDiameter"), Tr("Round zone in the second row (Ø)"), second.diameter);
+    auto* rowValue = AddLine(panel, QStringLiteral("secondValue"), Tr("Its tolerance:"), second.value);
+    auto* rowDatums = AddLine(panel, QStringLiteral("secondDatums"), Tr("Its datums:"), Joined(second.datums));
+    rowDatums->setPlaceholderText(QStringLiteral("A, B"));
+    {
+        const QSignalBlocker quiet(what);
+        const QSignalBlocker quietReach(reach);
+        const QSignalBlocker quietRow(row);
+        FillCharacteristics(what, standard, tolerance.characteristic);
+        reach->setCurrentIndex(static_cast<int>(tolerance.reach));
+        row->addItem(Tr("None"), kNoRow);
+        row->addItem(Tr("Composite, with the same sign"), kSameSign);
+        FillCharacteristics(row, standard, second.characteristic);
+        if (!second.characteristic) {
+            row->setCurrentIndex(tolerance.more.empty() ? 0 : 1);
+        }
+    }
+    panel.AddNote(QStringLiteral("modifierHelp"))
+        ->setText(Tr("Letters in a circle: write (M), (L), (P), (F), (T), (U) or (I) after a value, and (M) or (L) after a datum. "
+                     "(DP) is the triangle of a dynamic profile, and (TR) the one of a datum that may shift."));
+    const auto isProfile = [what]() {
+        const auto now = static_cast<Characteristic>(what->currentData().toInt());
+        return now == Characteristic::LineProfile || now == Characteristic::SurfaceProfile;
+    };
+    const auto hasRow = [row]() { return row->currentData().toInt() != kNoRow; };
     return {[=]() {
-                drawing::GeometricTolerance out{static_cast<drawing::Characteristic>(what->currentIndex()), round->isChecked(), Written(value), {}};
+                drawing::GeometricTolerance out{static_cast<Characteristic>(what->currentData().toInt()), round->isChecked(), Written(value), {}};
                 for (const auto* field : datums) {
                     if (auto letter = Written(field); !letter.empty()) {
                         out.datums.push_back(std::move(letter));
                     }
                 }
+                if (isProfile()) {
+                    out.reach = static_cast<drawing::ToleranceReach>(reach->currentIndex());
+                }
+                if (hasRow()) {
+                    drawing::ToleranceRow next{std::nullopt, rowRound->isChecked(), Written(rowValue), {}};
+                    if (const int sign = row->currentData().toInt(); sign != kSameSign) {
+                        next.characteristic = static_cast<Characteristic>(sign);
+                    }
+                    for (const auto& letter : rowDatums->text().split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+                        if (const auto name = letter.trimmed(); !name.isEmpty()) {
+                            next.datums.push_back(name.toStdString());
+                        }
+                    }
+                    out.more.push_back(std::move(next));
+                    if (tolerance.more.size() > 1) { // Rows that came with a file and have no inputs here
+                        out.more.insert(out.more.end(), tolerance.more.begin() + 1, tolerance.more.end());
+                    }
+                }
                 return out;
             },
-            [=]() { return Written(value).empty() ? Tr("Write the tolerance first.") : QString(); }, []() {}};
+            [=]() { return Written(value).empty() || (hasRow() && Written(rowValue).empty()) ? Tr("Write the tolerance first.") : QString(); },
+            [=, &panel]() {
+                panel.SetShown(reach, isProfile());
+                for (QWidget* input : std::initializer_list<QWidget*>{rowRound, rowValue, rowDatums}) {
+                    panel.SetShown(input, hasRow());
+                }
+            }};
 }
 
 /// The inputs for the weld on one side of the joint.
@@ -181,14 +263,14 @@ QString SignTitle(const drawing::Sign& sign) {
     return std::holds_alternative<drawing::Weld>(sign) ? Tr("Weld Symbol") : Tr("Balloon");
 }
 
-SignForm AddSignFields(ParameterDialog& panel, const drawing::Sign& sign) {
+SignForm AddSignFields(ParameterDialog& panel, const drawing::Sign& sign, drawing::DimensionStandard standard) {
     SignForm form{[sign]() { return sign; }, []() { return QString(); }, []() {}};
     if (const auto* datum = std::get_if<drawing::Datum>(&sign)) {
         form = DatumForm(panel, *datum);
     } else if (const auto* surface = std::get_if<drawing::SurfaceTexture>(&sign)) {
         form = SurfaceForm(panel, *surface);
     } else if (const auto* tolerance = std::get_if<drawing::GeometricTolerance>(&sign)) {
-        form = ToleranceForm(panel, *tolerance);
+        form = ToleranceForm(panel, *tolerance, standard);
     } else if (const auto* weld = std::get_if<drawing::Weld>(&sign)) {
         form = WeldForm(panel, *weld);
     }

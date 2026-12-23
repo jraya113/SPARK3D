@@ -1298,7 +1298,8 @@ It gets the next free letter. I, O and Q are left out. Pick two faces for a datu
 
 Limits the form, the direction or the place of a face, a hole or a shaft.
 
-Choose what it limits, and type the tolerance and up to three datums. **Round zone** is for the axis of a hole or shaft. Write `(M)` or `(L)` after a value for the letter in a circle.
+Choose what it limits, and type the tolerance and up to three datums. **Round zone** is for the axis of a hole or shaft. 
+Letters in brackets become signs: `(M)` and `(L)` for the most and the least material, `(P)`, `(F)`, `(T)`, `(U)`, and `(ST)` for a statistical tolerance. **Goes** puts the circle for all around or all over at the arrow. **Second row** adds a tighter tolerance below the first: *Composite* shares its sign, and any other choice has its own.
 
 #### Surface Texture on the model {#modelSurfaceButton icon=model-surface}
 
@@ -1340,9 +1341,11 @@ The chain runs along one direction. Angles, bending, and flatness or squareness 
 
 #### Annotation Settings {#annotationSettingsButton icon=annotation-settings}
 
-Sets the general tolerance of the part and the height of the letters.
+Sets the standard, the general tolerance of the part and the height of the letters.
 
-The general tolerance applies to every size without one of its own. The classes f, m, c and v are from ISO 2768-1, and A to D from ISO 13920 for welded parts.
+**Standard** is ASME Y14.5-2018 for new parts, or ISO. It decides how numbers and signs are written and what **Check Annotations** looks for.
+
+The general tolerance applies to every size without one of its own. The classes f, m, c and v are from ISO 2768-1, and A to D from ISO 13920 for welded parts. **By the number of decimals** is usual with ASME: a size written as 5.25 gets the tolerance for X.XX. The title block of the drawing shows these tolerances.
 
 #### Show or Hide Annotations {#showAnnotationsButton icon=annotations-show}
 
@@ -2423,7 +2426,7 @@ It works on the selected view, or on all straight views. Several views do not re
 
 Puts the dimensions around a view at even distances, the short ones closest to the part.
 
-It works on the selected view, or on all views. Dimensions inside a view stay where they are.
+Numbers that need more room get it. Use it again after you add tolerances. It works on the selected view, or on all views. Dimensions inside a view stay where they are.
 
 #### Center Mark {#centerMarkButton icon=center-mark}
 
@@ -2447,6 +2450,8 @@ Click at least three holes, then click beside them or press **Enter**. They have
 
 Writes a note on the sheet. Click where it goes and type the text.
 
+In an ASME drawing, these become signs: `(CB)` counterbore, `(SF)` spotface, `(CS)` countersink, `(DEEP)` depth, `(SQ)` square, `(CF)` continuous feature and `(ST)` statistical tolerance.
+
 #### Leader Text {#leaderTextButton icon=leader-text}
 
 Writes a note with an arrow. Click what the arrow points at, then where the text goes.
@@ -2463,7 +2468,11 @@ Click the edge of the face and then where the symbol goes. Close to the edge, it
 
 Limits the form, direction or place of a face or a hole, with a frame after ISO 1101 or ASME Y14.5.
 
-Click the edge and then where the frame goes. Choose what it limits, and type the tolerance and up to three datums. Write `(M)` or `(L)` after a value for the letter in a circle.
+Click the edge and then where the frame goes. Choose what it limits, and type the tolerance and up to three datums. Type numbers in the unit of the document.
+
+Letters in brackets become signs: `(M)` and `(L)` for the most and the least material, `(P)`, `(F)`, `(T)`, `(U)`, and `(ST)` for a statistical tolerance. **Goes** puts the circle for all around or all over at the arrow. **Second row** adds a tighter tolerance below the first: *Composite* shares its sign, and any other choice has its own.
+
+Concentricity and symmetry are no longer part of ASME Y14.5, so they are only offered with ISO. Use position, profile or runout instead.
 
 #### Datum {#datumButton icon=datum}
 
@@ -2593,7 +2602,18 @@ Right-click a tab to delete its sheet.
 
 #### Sheet Setup {#sheetSetupButton icon=sheet-setup}
 
-Sets the paper size, the projection and the texts of the title block.
+Sets the paper size, the projection, the standard for dimensions and the texts of the title block.
+
+**Dimensions** follow ASME Y14.5-2018 in new drawings:
+
+- All numbers are level, and lines have a gap for them.
+- Sizes in inches have no zero before the point, such as .500, and as many decimals as their tolerance. Sizes in millimeters have the zero, such as 0.5, and no zeros at the end.
+- Counterbores, countersinks and depths have their signs, and repeated holes are written as 4X.
+- A box beside the title block says the unit, the tolerances for sizes without one of their own, and the standard.
+
+Choose **ISO** for numbers along the lines and the style of ISO drawings. Drawings from earlier versions stay ISO until you change them.
+
+**Tolerances** is the text for that box. Separate several with a semicolon. While it is empty, the general tolerance from [Annotation Settings](#annotationSettingsButton) is used. If there is none either, the box leaves tolerances out, so fill it in before you send a drawing to a shop.
 
 Third angle projection is usual in North America, first angle in Europe and Asia. It applies to all sheets, and so does the title block.
 

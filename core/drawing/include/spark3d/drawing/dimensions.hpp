@@ -55,12 +55,21 @@ struct AnchorPlace {
 /// The number with its prefix, suffix and tolerance on one line, such as "Ø20 ±0.1". Lengths are given
 /// in mm and written in the unit of the dimension.
 [[nodiscard]] std::string DimensionText(const Dimension& dimension, double value);
-/// One of its numbers. A length in inches gets one more digit.
-[[nodiscard]] std::string DimensionNumber(const Dimension& dimension, double value);
+/// The same in pieces: `upper` stands above `lower`, between the other two. Both are empty when all is on one line.
+struct DimensionTexts {
+    std::string before;
+    std::string upper;
+    std::string lower;
+    std::string after;
+};
+[[nodiscard]] DimensionTexts TextsOf(const Dimension& dimension, double value);
 /// Without needless zeros, and with a point.
 [[nodiscard]] std::string NumberText(double value, int decimals);
-/// The same for a length, in a unit of so many mm. An inch gets one more digit.
-[[nodiscard]] std::string LengthNumber(double mm, double unit, int decimals);
+/// A length in a unit of so many mm. An inch gets one more digit. In inches, ASME has no zero before
+/// the point and keeps those at the end.
+[[nodiscard]] std::string LengthNumber(double mm, double unit, int decimals, DimensionStandard standard = DimensionStandard::Iso);
+/// What was typed as the value of a geometric tolerance, with the zeros that the standard wants.
+[[nodiscard]] std::string ToleranceNumber(const std::string& typed, double unit, DimensionStandard standard);
 
 /// Stores where the anchors are now, for when their edges disappear.
 void RememberPlaces(const ViewGeometry& geometry, std::vector<Anchor>& anchors);

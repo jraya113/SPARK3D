@@ -18,6 +18,8 @@ using namespace detail;
 Drawing MakeTemplate(const Drawing& drawing, const Sheet& sheet) {
     Drawing out;
     out.projection = drawing.projection;
+    out.standard = drawing.standard;
+    out.titleBlock.tolerances = drawing.titleBlock.tolerances;
     Sheet empty;
     empty.id = out.nextId++;
     empty.name = "Sheet 1";
@@ -71,6 +73,10 @@ void SetTitleBlock(Drawing& drawing, const std::shared_ptr<const OwnTitleBlock>&
 void UseTemplate(Drawing& drawing, Sheet& sheet, const Drawing& from, const CenterOf& centerOf) {
     const Sheet& model = from.sheets.front();
     SetProjection(drawing, from.projection, centerOf);
+    drawing.standard = from.standard;
+    if (!from.titleBlock.tolerances.empty()) {
+        drawing.titleBlock.tolerances = from.titleBlock.tolerances;
+    }
     ResizeSheet(sheet, model.width, model.height);
     SetTitleBlock(drawing, model.block);
     for (const auto& note : model.notes) {
