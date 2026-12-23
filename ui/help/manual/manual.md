@@ -366,7 +366,7 @@ When the window is not wide enough, the constraints and Construct are in the **C
 
 ### Start and finish a sketch {#sketch-start}
 
-#### Start 2D Sketch {#startSketchButton sketchTabStartButton mini.sketch.on_face sketch.on_face tablet.sketch sketch:0 sketch:1 sketch:2 icon=sketch}
+#### Start 2D Sketch {#startSketchButton sketchTabStartButton sheetSketchButton mini.sketch.on_face sketch.on_face tablet.sketch sketch:0 sketch:1 sketch:2 icon=sketch}
 
 Opens a flat drawing on a face or on a plane, and turns the view to look straight at it. Other commands turn it into a solid.
 
@@ -383,7 +383,9 @@ In Desktop mode, double-click the sketch in the model browser. A sketch that a s
 
 #### Finish Sketch {#sketch.finish icon=finish-sketch}
 
-Keeps the sketch and goes back to the model. The view turns back to where it was, unless you turned it while the sketch was open.
+Keeps the sketch and goes back to the tab that you started it from, such as Sheet Metal.
+
+The view turns back to where it was, unless you turned it while the sketch was open.
 
 **Esc** stops the tool and then clears the selection. It does not finish the sketch.
 
@@ -1933,6 +1935,8 @@ The methods follow OpenRocket. The results are estimates and haven't been compar
 ## Sheet Metal tab {#sheet-metal}
 
 Start with a face, a contour flange or a solid that you convert. Fold its edges with flanges and hems, then unfold it. Holes and cutouts can come before or after a fold, and they stay in the flat pattern.
+
+[Start 2D Sketch](#startSketchButton) on this tab opens a sketch, and **Finish Sketch** brings you back here.
 
 ![A sheet with one flange bent up at its end, and the Sheet Metal tab above it.](images/sheet-metal.png)
 

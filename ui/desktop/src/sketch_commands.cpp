@@ -279,8 +279,13 @@ bool DesktopWorkspace::OnFinishSketch() {
     }
     OnSelectionChanged({}); // Extrude and Revolve now use the sketch instead of the face below it.
     UpdateDocumentTitle();
-    emit StatusMessage(hasProfile ? tr("Finished the sketch. Use Extrude or Revolve to make a solid from it.")
-                                  : tr("Finished the sketch. Use Hole or a sketch pattern to put something at its points."));
+    if (ribbon_->tabText(ribbon_->currentIndex()) == tr("Sheet Metal")) {
+        emit StatusMessage(hasProfile ? tr("Finished the sketch. Use Face to make a sheet from it.")
+                                      : tr("Finished the sketch. Use Contour Flange, Fold, Rip or Punch with it."));
+    } else {
+        emit StatusMessage(hasProfile ? tr("Finished the sketch. Use Extrude or Revolve to make a solid from it.")
+                                      : tr("Finished the sketch. Use Hole or a sketch pattern to put something at its points."));
+    }
     return true;
 }
 

@@ -831,6 +831,7 @@ private:
     document::FeatureNode openSketch_; // Without an ID while the sketch is new
     std::string lastSketchId_;
     int sketchTabIndex_ = -1;
+    int tabBeforeSketch_ = 0; // Where closing the sketch returns to
     std::vector<QToolButton*> sketchButtons_;
     std::vector<QWidget*> modelControls_; // Switched off while sketching
 

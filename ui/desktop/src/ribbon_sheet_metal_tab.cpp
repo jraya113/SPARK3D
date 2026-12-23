@@ -17,7 +17,10 @@ void DesktopWorkspace::BuildSheetMetalTab() {
     ribbon_->addTab(
         MakeRibbonTab(
             ribbon_,
-            {{tr("Create"),
+            {{tr("Sketch"),
+              {large(CommandItem("sheetSketchButton", tr("Start 2D\nSketch"), "sketch.on_face",
+                                 tr("Draws on a flat face or on a plane, then comes back to this tab")))}},
+             {tr("Create"),
               {large(CommandItem("sheetFaceButton", tr("Face"), "sheet.face", tr("Makes a flat sheet"))),
                large(CommandItem("sheetContourButton", tr("Contour\nFlange"), "sheet.contour",
                                  tr("Makes a bent sheet from the lines of a sketch"))),
