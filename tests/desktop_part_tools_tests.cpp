@@ -306,8 +306,8 @@ TEST_F(DesktopPartToolsTest, DriveRunsThroughTheValuesAndKeepsTheLastOne) {
     const auto drive = [&](const std::function<void(QDialog&)>& use) {
         const auto rows = tree->findItems(QStringLiteral("Flush"), Qt::MatchStartsWith | Qt::MatchRecursive);
         ASSERT_FALSE(rows.isEmpty());
-        for (auto* up = rows[0]->parent(); up; up = up->parent()) {
-            up->setExpanded(true);
+        for (auto* above = rows[0]->parent(); above; above = above->parent()) {
+            above->setExpanded(true);
         }
         tree->scrollToItem(rows[0]);
         bool found = false;

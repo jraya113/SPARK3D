@@ -241,7 +241,7 @@ bool DesktopWorkspace::AddRepresentationActions(QMenu& menu, const QTreeWidgetIt
                     change([this](auto& each) { each.camera = ToSaved(viewport_->CaptureCameraState()); }, tr("The view is seen from here now."));
                 }
             })->setEnabled(all.activeView == id);
-        auto* lock = menu.addAction(tr("Lock"), this, [this, change, isLocked]() {
+        auto* lock = menu.addAction(tr("Lock"), this, [change, isLocked]() {
             change([isLocked](auto& each) { each.isLocked = !isLocked; },
                    isLocked ? tr("What you hide or color changes the view again.") : tr("The view stays as it is."));
         });
