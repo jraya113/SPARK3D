@@ -242,6 +242,8 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(sheetNames_, with.sheetNames);
     swap(savedContentId_, with.savedContentId);
     swap(objectVisibility_, with.objectVisibility);
+    shownRelations_ = Relations::None; // The parts are others.
+    relationParts_.clear();
 }
 
 void DesktopWorkspace::ExchangeForDrawing(OpenDocument& with) {

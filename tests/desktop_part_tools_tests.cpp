@@ -355,6 +355,42 @@ TEST_F(DesktopPartToolsTest, DriveRunsThroughTheValuesAndKeepsTheLastOne) {
     EXPECT_NEAR(offset(), 3.0, 1e-6) << status;
 }
 
+TEST_F(DesktopPartToolsTest, SignsShowWhatHoldsTheParts) {
+    PlaceHeldPair();
+    const auto marks = [&]() {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        return workspace.findChildren<QToolButton*>(QStringLiteral("relationMark"));
+    };
+    EXPECT_TRUE(marks().isEmpty());
+    Click(QStringLiteral("showRelationsButton"));
+    ASSERT_EQ(marks().size(), 1);
+    EXPECT_TRUE(marks()[0]->isVisible());
+    EXPECT_TRUE(marks()[0]->toolTip().startsWith(QStringLiteral("Flush1"))) << marks()[0]->toolTip().toStdString();
+    QTest::mouseClick(marks()[0], Qt::LeftButton);
+    EXPECT_EQ(view->SelectedItems().size(), 2U);
+
+    Click(QStringLiteral("showSickButton"));
+    EXPECT_TRUE(marks().isEmpty());
+    EXPECT_NE(status.find("No constraint"), std::string::npos) << status;
+    Click(QStringLiteral("showRelationsButton")); // Of the selected parts
+    EXPECT_EQ(marks().size(), 1);
+    ASSERT_TRUE(session.RemoveFeature(session.ListFeatures().back().id).ok);
+    workspace.RefreshFromDocument();
+    EXPECT_TRUE(marks().isEmpty());
+    Click(QStringLiteral("hideRelationsButton"));
+}
+
+TEST_F(DesktopPartToolsTest, ArrowsShowTheDegreesOfFreedom) {
+    PlaceHeldPair();
+    EXPECT_EQ(workspace.findChild<QWidget*>(QStringLiteral("freedomArrows")), nullptr);
+    Click(QStringLiteral("freedomButton"));
+    auto* arrows = workspace.findChild<QWidget*>(QStringLiteral("freedomArrows"));
+    ASSERT_NE(arrows, nullptr) << status;
+    EXPECT_TRUE(arrows->isVisible());
+    Click(QStringLiteral("freedomButton"));
+    EXPECT_FALSE(arrows->isVisible());
+}
+
 TEST_F(DesktopPartToolsTest, GridSnapMovesInSteps) {
     PlaceHeldPair();
     view->SetSelection({SelectionKind::Body, "body_2", {}, -1, "body_2"});

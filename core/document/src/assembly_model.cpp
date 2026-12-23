@@ -342,10 +342,11 @@ std::optional<double> AssemblyModel::PhaseOf(std::string_view featureId) const {
 
 AssemblyState AssemblyModel::State() const {
     AssemblyState out;
-    const auto freedom = solver_->Freedom();
+    const auto motions = solver_->Motions();
     for (std::size_t i = 0; i < parts_.size(); ++i) {
         if (!parts_[i].featureId.empty()) {
-            out.freedom[parts_[i].featureId] = freedom[i];
+            out.freedom[parts_[i].featureId] = motions[i].Count();
+            out.motions[parts_[i].featureId] = motions[i];
         }
     }
     for (const bool exact : {true, false}) {

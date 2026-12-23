@@ -136,4 +136,16 @@ struct JointPosition {
     double turnDeg = 0.0; // From -180 to 180, or within the limits of the joint
 };
 
+/// The single motions that together make up everything a part can still do. As many as its degrees of freedom.
+struct FreeMotions {
+    std::vector<kernel::Vec3> slides; // Directions in the model, square to each other
+    struct Turn {
+        kernel::Vec3 axis;
+        kernel::Vec3 point; // On the axis, as near to the middle of the part as it goes
+    };
+    std::vector<Turn> turns;
+
+    [[nodiscard]] int Count() const { return static_cast<int>(slides.size() + turns.size()); }
+};
+
 } // namespace spark3d::assembly

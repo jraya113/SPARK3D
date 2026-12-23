@@ -175,6 +175,33 @@ TEST(ConstraintSolverTest, ADrivenJointTakesItsLinkAlong) {
     EXPECT_NEAR(std::abs(solver.PositionOf(1).turnDeg - before), 45.0, 1e-3);
 }
 
+TEST(ConstraintSolverTest, TheFreeMotionsOfAPartAreNamed) {
+    { // On a table: it slides both ways and turns around its middle.
+        ConstraintSolver solver({Block({}, true), Block({{100, 5, 60}})}, {Make(ConstraintKind::Mate, 0, kTop, 1, kBottom)});
+        ASSERT_TRUE(solver.Solve());
+        const auto motions = solver.Motions()[1];
+        ASSERT_EQ(motions.slides.size(), 2U);
+        ASSERT_EQ(motions.turns.size(), 1U);
+        ExpectNear({std::abs(motions.slides[0].x), std::abs(motions.slides[1].y), 0}, {1, 1, 0});
+        EXPECT_NEAR(std::abs(motions.turns[0].axis.z), 1.0, 1e-6);
+        EXPECT_NEAR(motions.turns[0].point.x, 120.0, 1e-3);
+        EXPECT_NEAR(motions.turns[0].point.y, 20.0, 1e-3);
+    }
+    { // On a hinge that is not in its middle
+        ConstraintSolver solver({Block({}, true), Block(kAside)}, {Make(ConstraintKind::Insert, 0, kRim, 1, kRimBelow)});
+        ASSERT_TRUE(solver.Solve());
+        const auto motions = solver.Motions()[1];
+        EXPECT_TRUE(motions.slides.empty());
+        ASSERT_EQ(motions.turns.size(), 1U);
+        EXPECT_NEAR(motions.turns[0].point.x, 10.0, 1e-3);
+        EXPECT_NEAR(motions.turns[0].point.y, 10.0, 1e-3);
+    }
+    ConstraintSolver free({Block(kAside)}, {});
+    ASSERT_TRUE(free.Solve());
+    EXPECT_EQ(free.Motions()[0].slides.size(), 3U);
+    EXPECT_EQ(free.Motions()[0].turns.size(), 3U);
+}
+
 TEST(ConstraintSolverTest, SymmetryMirrorsInAPlane) {
     const auto symmetric = [](const Datum& first, const Datum& second) {
         auto c = Make(ConstraintKind::Symmetry, 0, first, 1, second);

@@ -378,6 +378,12 @@ Gives every part a color of its own, so that you can tell the parts of an assemb
 
 Copies of the same part share a color. There are ten colors, so they repeat in a larger assembly.
 
+#### Degrees of Freedom {#freedomButton view.freedom icon=degrees-of-freedom}
+
+Shows with arrows how each part of an assembly can still move. Choose it again to take the arrows away.
+
+A blue arrow means that the part can slide that way. A brown arrow means that it can turn around that line. A part without arrows is fully held, or grounded.
+
 ### Navigate {#view-navigate}
 
 #### Pan {#nav.view.pan view.pan icon=pan}
@@ -2087,6 +2093,24 @@ Pick a face or an edge of each part, as for [Constrain](#constrainButton). While
 **Limit the turn** and **Limit the slide** stop the motion at both ends. **Hold it at a position** moves the joint to the values you type and keeps it there.
 
 In a document without placed parts, Joint connects two bodies at faces from the lists, and offers the first four types.
+
+#### Show {#showRelationsButton asm.show_relationships icon=relations-show}
+
+Shows a small sign in the 3D view for each constraint and joint, so that you see what holds a part.
+
+Select one or more parts first to see only theirs. Without a selection, all are shown.
+
+- Point at a sign to read its name and its parts. Click it to select the parts.
+- Double-click it to change the constraint. The right-click menu also drives, suppresses or deletes it.
+- A sign with a red frame belongs to a broken constraint. Point at it to read why.
+
+#### Show Sick {#showSickButton asm.show_sick icon=relations-sick}
+
+Shows signs only for the constraints and joints that are broken, such as after a face is gone.
+
+#### Hide All {#hideRelationsButton asm.hide_relationships icon=relations-hide}
+
+Takes the signs of constraints and joints away again.
 
 #### Drive {#driveConstraint icon=play}
 

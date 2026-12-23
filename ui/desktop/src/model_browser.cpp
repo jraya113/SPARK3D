@@ -60,6 +60,20 @@ QIcon WithWarning(const QIcon& icon) {
     return QIcon(picture);
 }
 
+/// How a component can still move.
+QString FreedomText(const document::FeatureNode& component, const document::AssemblyState& state) {
+    const auto grounded = component.parameters.find(document::param::kGrounded);
+    if (grounded != component.parameters.end() && grounded->second != 0.0) {
+        return DesktopWorkspace::tr("Grounded");
+    }
+    const auto freedom = state.freedom.find(component.id);
+    const int ways = freedom == state.freedom.end() ? 0 : freedom->second;
+    return ways == 0 ? DesktopWorkspace::tr("Held in place")
+                     : DesktopWorkspace::tr("Can still move in %1 of 6 ways").arg(ways);
+}
+
+} // namespace
+
 QString IconOf(const document::FeatureNode& feature) {
     switch (feature.type) {
     case FeatureType::Box: return QStringLiteral("box");
@@ -167,8 +181,15 @@ QString IconOf(const document::FeatureNode& feature) {
         if (assembly::IsMotion(static_cast<document::ConstraintKind>(value))) {
             return QStringLiteral("motion");
         }
-        return assembly::IsJoint(static_cast<document::ConstraintKind>(value)) ? QStringLiteral("joint")
-                                                                               : QStringLiteral("constrain");
+        switch (static_cast<document::ConstraintKind>(value)) {
+        case document::ConstraintKind::Flush: return QStringLiteral("relation-flush");
+        case document::ConstraintKind::Angle: return QStringLiteral("relation-angle");
+        case document::ConstraintKind::Tangent: return QStringLiteral("relation-tangent");
+        case document::ConstraintKind::Insert: return QStringLiteral("relation-insert");
+        case document::ConstraintKind::Symmetry: return QStringLiteral("relation-symmetry");
+        case document::ConstraintKind::Mate: return QStringLiteral("constrain");
+        default: return QStringLiteral("joint");
+        }
     }
     case FeatureType::RocketNose:
         return feature.toolBodyId.empty() ? QStringLiteral("nose-cone") : QStringLiteral("side-boosters");
@@ -193,20 +214,6 @@ QString IconOf(const document::FeatureNode& feature) {
     }
     return QStringLiteral("part");
 }
-
-/// How a component can still move.
-QString FreedomText(const document::FeatureNode& component, const document::AssemblyState& state) {
-    const auto grounded = component.parameters.find(document::param::kGrounded);
-    if (grounded != component.parameters.end() && grounded->second != 0.0) {
-        return DesktopWorkspace::tr("Grounded");
-    }
-    const auto freedom = state.freedom.find(component.id);
-    const int ways = freedom == state.freedom.end() ? 0 : freedom->second;
-    return ways == 0 ? DesktopWorkspace::tr("Held in place")
-                     : DesktopWorkspace::tr("Can still move in %1 of 6 ways").arg(ways);
-}
-
-} // namespace
 
 void DesktopWorkspace::BuildModelBrowser() {
     browserDock_ = new QDockWidget(tr("Model"), this);
@@ -373,6 +380,7 @@ void DesktopWorkspace::RefreshFromDocument() {
     }
 
     RefreshBrowser();
+    ShowRelations();
 #ifdef SPARK3D_HAS_SIMULATION
     if (!presentation_) {
         simulation_->ModelChanged();

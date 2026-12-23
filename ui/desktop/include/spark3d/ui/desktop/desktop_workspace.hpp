@@ -104,6 +104,7 @@ class SectionTool;
 class PlaceTool;
 class MoveTool;
 class AssembleTool;
+class RelationMarks;
 class Simulation;
 class FlightPlayer;
 class RocketPanel;
@@ -529,6 +530,16 @@ private:
     void FinishTools();
     /// One of the tools that use the clicks in the 3D view by themselves is running.
     [[nodiscard]] bool IsToolRunning() const;
+    /// The signs of relationships in the 3D view: those of the selected parts, or of all.
+    void OnShowRelations();
+    void OnShowBrokenRelations();
+    void OnHideRelations();
+    void OnShowFreedom();
+    /// Draws what the four commands above have asked for.
+    void ShowRelations();
+    void SelectParts(const std::vector<std::string>& bodies);
+    [[nodiscard]] QString RelationText(const document::FeatureNode& relation) const;
+    void ShowRelationMenu(const QString& featureId, const QPoint& global);
     void BuildAssembleTool();
     /// Runs a constraint or a joint through its values, with the parts that hang on it.
     void DriveConstraint(const QString& featureId);
@@ -1241,6 +1252,11 @@ private:
     PlaceTool* placeTool_ = nullptr; // A part that hangs on the pointer
     MoveTool* moveTool_ = nullptr;   // Free Move and Free Rotate
     AssembleTool* assembleTool_ = nullptr;
+    RelationMarks* relationMarks_ = nullptr;
+    enum class Relations { None, All, OfParts, Broken };
+    Relations shownRelations_ = Relations::None;
+    std::vector<std::string> relationParts_; // The bodies, for Relations::OfParts
+    bool showsFreedom_ = false;
     std::uint64_t assembled_ = 0; // The model right after Assemble has held two parts
     QPointF pressedAt_;           // In the 3D view
     QTimer* snapTimer_ = nullptr;

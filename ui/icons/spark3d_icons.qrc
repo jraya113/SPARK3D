@@ -204,6 +204,15 @@
         <file>svg/show-assembly.svg</file>
         <file>svg/derive.svg</file>
         <file>svg/insert-component.svg</file>
+        <file>svg/degrees-of-freedom.svg</file>
+        <file>svg/relations-hide.svg</file>
+        <file>svg/relations-sick.svg</file>
+        <file>svg/relations-show.svg</file>
+        <file>svg/relation-symmetry.svg</file>
+        <file>svg/relation-insert.svg</file>
+        <file>svg/relation-tangent.svg</file>
+        <file>svg/relation-angle.svg</file>
+        <file>svg/relation-flush.svg</file>
         <file>svg/drive-step-back.svg</file>
         <file>svg/drive-step.svg</file>
         <file>svg/drive-stop.svg</file>

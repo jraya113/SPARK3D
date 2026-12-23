@@ -127,6 +127,8 @@ bool DesktopWorkspace::RunVisibilityCommand(const std::string& id) {
         emit StatusMessage(tr("Every body is shown."));
     } else if (id == "view.part_colors") {
         TogglePartColors();
+    } else if (id == "view.freedom") {
+        OnShowFreedom();
     } else {
         return false;
     }

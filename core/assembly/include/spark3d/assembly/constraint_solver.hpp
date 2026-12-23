@@ -35,6 +35,8 @@ public:
 
     /// In how many ways each part can still move, from 0 to 6, also together with others.
     [[nodiscard]] std::vector<int> Freedom() const;
+    /// And what these ways are.
+    [[nodiscard]] std::vector<FreeMotions> Motions() const;
 
     /// Pulls a point of a part, in the coordinates of that part, towards a place in the model as far
     /// as the constraints let it. Call it after Solve.

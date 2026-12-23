@@ -1,5 +1,8 @@
 #pragma once
 
+#include "spark3d/document/document_types.hpp"
+
+#include <QString>
 #include <Qt>
 
 // What the rows of the model browser hold beside their text.
@@ -27,5 +30,8 @@ enum RowTrait {
     kRowSuppressed = 8,
     kRowProblem = 16,
 };
+
+/// The icon of a feature in the browser.
+[[nodiscard]] QString IconOf(const document::FeatureNode& feature);
 
 } // namespace spark3d::ui::desktop

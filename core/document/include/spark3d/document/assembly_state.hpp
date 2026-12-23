@@ -22,6 +22,8 @@ struct ComponentPlace {
 struct AssemblyState {
     /// By the ID of the Component feature: in how many ways it can still move, from 0 to 6.
     std::map<std::string, int> freedom;
+    /// The same ways one by one.
+    std::map<std::string, assembly::FreeMotions> motions;
     /// By the ID of the Constraint feature, for the joints among them.
     std::map<std::string, assembly::JointPosition> joints;
     /// By the ID of the Component feature: the line along which it is put in, from its constraints.
