@@ -130,6 +130,13 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
                                   param::kHollow, param::kClearAbove};
         return kNames;
     }
+    case FeatureType::Sketch3D: {
+        static const Names kNames{param::kKind, param::kHelixBy, param::kRadius, param::kPitch, param::kTurns,
+                                  param::kHeight, param::kTaperDeg, param::kAngleDeg, param::kOffset,
+                                  param::kLeftHanded, param::kFlipped, param::kAxis, param::kProjection,
+                                  param::kCrossing, param::kPlane};
+        return kNames;
+    }
     case FeatureType::Sweep: {
         static const Names kNames{param::kRadius, param::kLength, param::kRise};
         return kNames;
@@ -563,6 +570,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::WorkAxis:
     case FeatureType::WorkPoint:
     case FeatureType::Sketch:
+    case FeatureType::Sketch3D:
     case FeatureType::Constraint:
     case FeatureType::JointOrigin:
     case FeatureType::RocketLoad:

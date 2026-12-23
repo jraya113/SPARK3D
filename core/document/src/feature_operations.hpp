@@ -30,6 +30,7 @@ struct FeatureContext {
     std::vector<FeatureNode> earlierFeatures;                  // In history order
     /// The changes that an earlier feature made, for the features that repeat them.
     std::function<kernel::Result<std::vector<ToolStep>>(const std::string& featureId)> stepsOf;
+    SpaceSolveFunction solveSpace{}; // For a 3D sketch with constraints
     bool targetIsComponent = false; // Copies of it stay bodies of their own
 };
 
@@ -48,6 +49,8 @@ struct FeatureOutcome {
     /// Where the faces and edges of the target body went. Empty when that is not known.
     std::optional<kernel::TopologyHistory> history;
     std::optional<kernel::Plane3> plane; // Where a sketch or a work feature lies
+    kernel::Shape curves{};              // Of a Sketch3D
+    std::shared_ptr<const SpaceSketch> space{}; // Its contents, when an edge took some of its points along
     /// The new target body of a feature that also makes another body, which is then `shape`.
     kernel::Shape changedTarget{};
     /// What the feature did, when it knows that better than a comparison of the bodies would.

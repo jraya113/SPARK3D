@@ -36,6 +36,11 @@ std::set<std::string> FeaturesOf(const std::vector<FeatureNode>& features, const
             for (const auto& id : f.referenceFeatureIds) {
                 grows = needs(id, ids) || grows;
             }
+            if (f.space) {
+                for (const auto& point : f.space->points) {
+                    grows = (point.anchor && needs(point.anchor->bodyId, bodies)) || grows;
+                }
+            }
             if (f.sketch) {
                 for (const auto& curve : f.sketch->curves) {
                     grows = needs(curve.sourceBodyId, bodies) || grows;

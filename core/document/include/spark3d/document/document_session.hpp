@@ -109,8 +109,9 @@ public:
     CommandResult RenameGlobalParameter(std::string_view name, std::string_view newName) override;
     [[nodiscard]] kernel::Result<double> EvaluateFormula(std::string_view formula) const override;
     [[nodiscard]] kernel::Result<std::vector<kernel::Vec2>> EvaluateCurve(const CurveEquation& equation) const override;
-    /// Sketch dimensions with a formula need a solver, which this library does not have.
-    void SetSketchSolver(SketchSolveFunction solver);
+    /// Sketch dimensions with a formula need a solver, which this library does not have. A 3D sketch
+    /// needs one of its own.
+    void SetSketchSolver(SketchSolveFunction solver, SpaceSolveFunction spaceSolver = {});
     /// Gives a feature parameter a formula, such as the name of a global parameter.
     CommandResult BindFeatureParameter(
         std::string_view featureId,
