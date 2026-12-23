@@ -38,13 +38,16 @@ add_library(spark3d_drawing STATIC
     src/harness.cpp
     src/hidden_lines.cpp
     src/hidden_lines.hpp
+    src/magnetic_lines.cpp
     src/model.cpp
     src/model_annotations.cpp
+    src/own_symbols.cpp
     src/painter.hpp
     src/shading.cpp
     src/shading.hpp
     src/sheet_graphics.cpp
     src/sheet_items.cpp
+    src/styles.cpp
     src/symbols.cpp
     src/tables.cpp
     src/template.cpp

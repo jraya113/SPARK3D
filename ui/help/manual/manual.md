@@ -3832,6 +3832,36 @@ Writes the size of a punched shape in a flat pattern, and how many there are.
 
 Click an edge of the shape, and then where the text goes.
 
+#### Styles {#drawingStylesButton icon=drawing-styles}
+
+Sets the font, letter height, arrows and distances of dimensions and texts.
+
+The first style is for everything without another one. New Style makes one that you can give to single dimensions and texts: double-click or right-click them.
+
+#### Layers {#drawingLayersButton icon=drawing-layers}
+
+Sets the color, width and type of each kind of line, and hides it if you want.
+
+New Layer makes a layer of your own. Right-click something on the sheet to put it there.
+
+#### My Symbols {#ownSymbolButton icon=own-symbol}
+
+Puts a symbol on the sheet that you drew yourself, or took from a DXF file.
+
+Draw it with Line, Rectangle, Circle, Arc and Text, and then put a frame around it. A text such as `<PART>` asks for its value each time.
+
+#### Magnetic Line {#magneticLineButton icon=magnetic-line}
+
+Draws a line that notes, balloons and symbols stick to. It is not printed.
+
+Double-click the line for even distances.
+
+#### Table of Sizes {#versionsTableButton icon=versions-table}
+
+Lists the sizes that the part comes in, from its table of configurations.
+
+The table follows the part.
+
 #### Surface Texture {#surfaceTextureButton icon=surface-texture}
 
 Says how smooth a face has to be, such as `Ra 3.2`.

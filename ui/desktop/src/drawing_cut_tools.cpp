@@ -261,6 +261,7 @@ std::optional<drawing::Note> DrawingCanvas::BuildFeatureNote(const Vec2& at) con
     note.view = toolView_;
     note.at = at;
     note.text = drawing::kMeasuredText;
+    note.height = 0.0; // As its style says
     note.kind = tool_ == Tool::ChamferNote ? drawing::NoteKind::Chamfer
                 : tool_ == Tool::BendNote  ? drawing::NoteKind::Bend
                 : tool_ == Tool::PunchNote ? drawing::NoteKind::Punch

@@ -311,7 +311,7 @@ void DesktopWorkspace::OnArrangeDimensions() {
         for (const int id : views) {
             const View& view = *drawing::FindView(std::as_const(sheet), id);
             drawing::ArrangeDimensions(sheet.dimensions, view, *drawingCanvas_->CurrentModel().Geometry(sheet, view), gaps->isChecked(),
-                                       drawing.standard, document::MillimetersIn(Unit()));
+                                       drawing.standard, document::MillimetersIn(Unit()), drawing.styles);
         }
     });
 }
@@ -335,6 +335,7 @@ void DesktopWorkspace::OnAutoBalloon() {
     const auto& model = drawingCanvas_->CurrentModel();
     const auto change = [&](Drawing& drawing, Sheet& sheet) {
         int added = 0;
+        const int first = drawing.nextId;
         for (const int id : views) {
             const View& view = *drawing::FindView(std::as_const(sheet), id);
             if (!view.flat.empty()) {
@@ -342,6 +343,11 @@ void DesktopWorkspace::OnAutoBalloon() {
             }
             const auto geometry = model.Geometry(sheet, view);
             if (const int here = drawing::AddBalloons(drawing, sheet, view, *geometry, drawingCanvas_->Info()); here > 0) {
+                for (auto& symbol : sheet.symbols) { // The new ones come last.
+                    if (auto* balloon = std::get_if<drawing::Balloon>(&symbol.sign); balloon && symbol.id >= first) {
+                        balloon->shape = drawingCanvas_->CurrentBalloonShape();
+                    }
+                }
                 drawing::AlignBalloons(sheet, view, *geometry, drawing::BalloonSide::Around);
                 added += here;
             }

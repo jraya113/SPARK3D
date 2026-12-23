@@ -353,7 +353,7 @@ void DrawSign(Painter& paint, const Vec2& tip, const Vec2& at, const Sign& what,
         using Kind = std::decay_t<decltype(sign)>;
         if constexpr (std::is_same_v<Kind, GeometricTolerance>) {
             Draw(paint, tip, at, sign, {unit, standard});
-        } else if constexpr (!std::is_same_v<Kind, Balloon>) {
+        } else if constexpr (!std::is_same_v<Kind, Balloon> && !std::is_same_v<Kind, OwnSign>) {
             Draw(paint, tip, at, sign);
         }
     },
@@ -361,7 +361,7 @@ void DrawSign(Painter& paint, const Vec2& tip, const Vec2& at, const Sign& what,
 }
 
 void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info, SheetGraphics& out) {
-    Painter paint(out, symbol.id);
+    Painter paint(out, symbol.id, DimensionStyleOf(out.styles, 0));
     const Vec2 tip = ToSheet(view, symbol.tip);
     if (const auto* balloon = std::get_if<Balloon>(&symbol.sign)) {
         const auto part = std::find_if(info.parts.begin(), info.parts.end(), [&](const Part& each) {
@@ -372,12 +372,55 @@ void DrawSymbol(const View& view, const Symbol& symbol, const DocumentInfo& info
             out.lost.push_back(symbol.id);
         }
         const std::string number = isLost ? "?" : std::to_string(part - info.parts.begin() + 1);
-        const double radius = std::max(5.0, 0.5 * TextWidth(number, kTextHeight) + 2.0);
-        paint.Draw(Pen::Thin, Arc(symbol.at, radius, 0.0, 2.0 * kPi));
-        paint.Text(number, {symbol.at.u, symbol.at.v - 0.5 * kTextHeight}, kTextHeight, Align::Center);
-        if (Distance(tip, symbol.at) > radius) {
-            const Vec2 way = Unit(Sub(tip, symbol.at));
-            paint.Line(Pen::Thin, Add(symbol.at, Mul(way, radius)), tip);
+        const std::string count = isLost ? std::string() : std::to_string(part->bodies.size());
+        const double wide = std::max(TextWidth(number, kTextHeight), balloon->shape == BalloonShape::Split ? TextWidth(count, kTextHeight) : 0.0);
+        const double radius = std::max(balloon->shape == BalloonShape::Split ? 6.0 : 5.0, 0.5 * wide + 2.0);
+        const Vec2 at = symbol.at;
+        const auto write = [&](const std::string& text, double above) { paint.Text(text, {at.u, at.v + above - 0.5 * kTextHeight}, kTextHeight, Align::Center); };
+        const Vec2 to = Sub(tip, at);
+        double leave = radius; // How far from the middle the line starts
+        switch (balloon->shape) {
+        case BalloonShape::Circle:
+            paint.Draw(Pen::Thin, Arc(at, radius, 0.0, 2.0 * kPi));
+            write(number, 0.0);
+            break;
+        case BalloonShape::Split:
+            paint.Draw(Pen::Thin, Arc(at, radius, 0.0, 2.0 * kPi));
+            paint.Line(Pen::Thin, {at.u - radius, at.v}, {at.u + radius, at.v});
+            write(number, 0.5 * kTextHeight + 0.6);
+            write(count, -0.5 * kTextHeight - 0.6);
+            break;
+        case BalloonShape::Hexagon: {
+            for (int i = 0; i < 6; ++i) {
+                paint.Line(Pen::Thin, Polar(at, radius, kPi / 3.0 * i), Polar(at, radius, kPi / 3.0 * (i + 1)));
+            }
+            const double turn = std::remainder(std::atan2(to.v, to.u) - kPi / 6.0, kPi / 3.0); // From the middle of a side
+            leave = radius * std::cos(kPi / 6.0) / std::cos(turn);
+            write(number, 0.0);
+            break;
+        }
+        case BalloonShape::Square: {
+            const double half = 0.9 * radius;
+            paint.Box(Pen::Thin, {at.u - half, at.v - half}, {at.u + half, at.v + half});
+            const double most = std::max(std::abs(to.u), std::abs(to.v));
+            leave = most > 1.0e-9 ? half * Length(to) / most : half;
+            write(number, 0.0);
+            break;
+        }
+        case BalloonShape::Plain: {
+            const double half = 0.5 * wide + 1.0;
+            const double level = at.v - 0.5 * kTextHeight - 1.0;
+            paint.Line(Pen::Thin, {at.u - half, level}, {at.u + half, level});
+            write(number, 0.0);
+            const Vec2 end{tip.u < at.u ? at.u - half : at.u + half, level};
+            paint.Line(Pen::Thin, end, tip);
+            paint.Arrow(tip, Unit(Sub(tip, end)));
+            return;
+        }
+        }
+        if (Distance(tip, at) > leave) {
+            const Vec2 way = Unit(to);
+            paint.Line(Pen::Thin, Add(at, Mul(way, leave)), tip);
             paint.Arrow(tip, way);
         }
         return;

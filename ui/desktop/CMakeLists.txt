@@ -32,6 +32,8 @@ add_library(spark3d_ui_desktop STATIC
     src/drawing_cut_tools.cpp
     src/drawing_view_commands.cpp
     src/drawing_model_sizes.cpp
+    src/drawing_style_commands.cpp
+    src/drawing_symbol_commands.cpp
     src/drawing_placing.cpp
     src/new_drawing_dialog.cpp
     src/new_drawing_dialog.hpp

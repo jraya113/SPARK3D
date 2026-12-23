@@ -18,7 +18,7 @@ namespace spark3d::drawing {
 using namespace detail;
 
 void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, const ViewGeometry& geometry, bool clear,
-                       DimensionStandard standard, double unit) {
+                       DimensionStandard standard, double unit, const Styles& styles) {
     struct Line {
         Dimension* dimension;
         double low;
@@ -68,6 +68,7 @@ void ArrangeDimensions(std::vector<Dimension>& dimensions, const View& view, con
                     auto shown = *line.dimension;
                     shown.standard = standard;
                     shown.unit = unit;
+                    shown.look = DimensionStyleOf(styles, shown.style);
                     halves.push_back(HalfOfText(shown, line.high - line.low));
                 }
                 for (std::size_t row = 0; row < levels.size(); ++row) {
@@ -174,7 +175,7 @@ int DimensionViews(Drawing& drawing, Sheet& sheet, const std::vector<int>& views
             ++added;
         }
         if (added > before) {
-            ArrangeDimensions(sheet.dimensions, *view, *geometry, false, drawing.standard, options.unit);
+            ArrangeDimensions(sheet.dimensions, *view, *geometry, false, drawing.standard, options.unit, drawing.styles);
         }
     }
     return added;
@@ -405,13 +406,14 @@ int RetrieveSizes(Drawing& drawing, Sheet& sheet, const std::vector<int>& views,
             dimension.unit = 1.0; // The document and the drawing give this and the standard again.
             dimension.standard = DimensionStandard::Asme;
             if (dimension.kind != DimensionKind::Angle) {
-                dimension.decimals = unit > 1.0 ? 3 : 2;
+                const int digits = drawing.styles.dimensions.front().decimals;
+                dimension.decimals = digits == DimensionStyle{}.decimals && unit > 1.0 ? 3 : digits;
             }
             sheet.dimensions.push_back(std::move(dimension));
             ++here;
         }
         if (here > 0) {
-            ArrangeDimensions(sheet.dimensions, *view, *geometry, false, drawing.standard, unit);
+            ArrangeDimensions(sheet.dimensions, *view, *geometry, false, drawing.standard, unit, drawing.styles);
         }
         added += here;
     }

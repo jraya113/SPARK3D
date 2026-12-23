@@ -7,6 +7,9 @@
 #include <QComboBox>
 
 #include <optional>
+#include <string>
+#include <utility>
+#include <vector>
 
 // What several panels of the Drawing tab share.
 namespace spark3d::ui::desktop {
@@ -29,6 +32,23 @@ inline QComboBox* AddScale(ParameterDialog& panel, const QString& first) {
     choice->setEditable(true);
     choice->setInsertPolicy(QComboBox::NoInsert);
     QObject::connect(choice, &QComboBox::editTextChanged, &panel, &ParameterDialog::ValueChanged);
+    return choice;
+}
+
+/// The styles of a drawing by ID and name. It is hidden while there is only one.
+inline QComboBox* AddStyleChoice(ParameterDialog& panel, const std::vector<std::pair<int, std::string>>& styles, int current) {
+    QStringList names;
+    int now = 0; // Also for a style that is gone
+    for (const auto& [id, name] : styles) {
+        now = id == current ? static_cast<int>(names.size()) : now;
+        names << QString::fromStdString(name);
+    }
+    auto* choice = panel.AddChoice(QStringLiteral("style"), DesktopWorkspace::tr("Style:"), names);
+    for (std::size_t i = 0; i < styles.size(); ++i) {
+        choice->setItemData(static_cast<int>(i), i == 0 ? 0 : styles[i].first); // 0 stands for the first one, whichever that is.
+    }
+    choice->setCurrentIndex(now);
+    panel.SetShown(choice, styles.size() > 1);
     return choice;
 }
 

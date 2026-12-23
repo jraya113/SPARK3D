@@ -40,7 +40,10 @@ BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fall
     line.name = part.shownConfiguration.empty() ? part.name : part.name + " (" + part.shownConfiguration + ")";
     line.file = part.file;
     if (const auto project = part.records.find(std::string(kProjectRecord)); project != part.records.end()) {
-        line.partNumber = ParseProjectProperties(project->second).partNumber;
+        const auto properties = ParseProjectProperties(project->second);
+        line.partNumber = properties.partNumber;
+        line.description = properties.description;
+        line.revision = properties.revision;
     }
     line.configuration = part.shownConfiguration;
     line.mirrored = mirrored && !generators::IsLibraryKey(part.file); // A mirrored bolt is the same bolt

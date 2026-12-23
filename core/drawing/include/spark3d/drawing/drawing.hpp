@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/drawing/paper.hpp"
+#include "spark3d/drawing/styles.hpp"
 
 #include <array>
 #include <functional>
@@ -230,6 +231,8 @@ struct Dimension {
     std::string fit{};      // Such as "H7", which the tolerance follows from. Only for sizes on the model
     bool jog = false;       // The line of a radius has a fold, because the center is far away
     bool clear = false;     // Its extension lines leave a gap where they cross other dimensions
+    int style = 0;          // See Styles
+    DimensionStyle look{};  // What that style says. Comes from the drawing, so files leave it out
 };
 
 enum class CenterKind { Mark,      // A cross on a circle
@@ -255,15 +258,32 @@ struct Note {
     int view = 0; // The view that the arrow points into, or 0
     Vec2 at{};    // Left end of the first line, on the sheet
     std::string text;
-    double height = 3.5;
+    double height = 3.5; // 0 for that of its style
     std::optional<Vec2> tip; // Of the arrow, in the coordinates of the view
     NoteKind kind = NoteKind::Text;
     std::vector<Anchor> anchors{}; // The edges that a note measures
+    int style = 0;                 // See Styles. The height above can be another one
 };
 
-/// The number of a part in the parts list, in a circle.
+enum class BalloonShape { Circle,
+                          Split, // The number above how many there are
+                          Hexagon,
+                          Square,
+                          Plain }; // A line below the number
+
+/// The number of a part in the parts list, in a circle or another shape.
 struct Balloon {
     std::string body;
+    BalloonShape shape = BalloonShape::Circle;
+};
+
+/// A symbol that the user drew. See OwnSymbol.
+struct OwnSign {
+    int symbol = 0; // Its ID in the drawing
+    double scale = 1.0;
+    double angle = 0.0; // Degrees
+    bool hasLeader = true;
+    std::map<std::string, std::string> values{}; // For the names in angle brackets in its texts
 };
 
 /// Names a face, edge or axis that geometric tolerances refer to.
@@ -372,7 +392,7 @@ struct Weld {
 };
 
 /// What a symbol shows.
-using Sign = std::variant<Balloon, Datum, SurfaceTexture, GeometricTolerance, Weld>;
+using Sign = std::variant<Balloon, Datum, SurfaceTexture, GeometricTolerance, Weld, OwnSign>;
 
 /// A sign with an arrow to the model.
 struct Symbol {
@@ -391,7 +411,8 @@ enum class TableKind { Parts,
                        HarnessWires,  // Its wires, with their pins and lengths
                        HarnessPins,   // Its connectors, with what is at each pin
                        Bends,         // Of a flat pattern
-                       Custom };      // What the user writes into it
+                       Custom,        // What the user writes into it
+                       Versions };    // The sizes of the part in its Table of Sizes, with what differs
 [[nodiscard]] constexpr bool IsOfHarness(TableKind kind) {
     return kind == TableKind::Harness || kind == TableKind::HarnessWires || kind == TableKind::HarnessPins;
 }
@@ -401,6 +422,17 @@ struct Revision {
     std::string description;
     std::string date;
 };
+
+/// A column of a parts list.
+struct TableColumn {
+    std::string key;     // "item", "qty", "number", "name", "material", or one of Part::values
+    std::string title{}; // Empty for the usual one
+    bool operator==(const TableColumn&) const = default;
+};
+/// The columns of a parts list that has none of its own.
+[[nodiscard]] const std::vector<TableColumn>& UsualColumns();
+/// What stands above a column.
+[[nodiscard]] std::string TitleOf(const TableColumn& column);
 
 struct Table {
     int id = 0;
@@ -416,6 +448,7 @@ struct Table {
     double scale = 1.0;   // Of a cable laid flat
     /// Of a custom table. The first row is the header, and all rows have the same number of cells.
     std::vector<std::vector<std::string>> cells{};
+    std::vector<TableColumn> columns{}; // Of a parts list. None for the usual ones
 };
 
 enum class SketchKind { Line,      // Through two or more points
@@ -469,6 +502,22 @@ struct OwnTitleBlock {
     std::vector<Text> texts;
 };
 
+/// A symbol that the user drew. It consists of the same things as a title block of the user's own.
+struct OwnSymbol {
+    int id = 0;
+    std::string name;
+    std::shared_ptr<const OwnTitleBlock> shape{}; // Never null
+};
+
+/// A line that notes, balloons and symbols stick to. It is not on the paper.
+struct MagneticLine {
+    int id = 0;
+    Vec2 from{};
+    Vec2 to{};
+    bool isEven = false; // What sticks to it has even distances, from one end to the other
+    std::vector<int> items{};
+};
+
 /// Where on the sheet the title block is.
 enum class BlockCorner { LowerRight,
                          LowerLeft,
@@ -488,11 +537,13 @@ struct Sheet {
     std::vector<CenterItem> centers;
     std::vector<SheetSketch> sketches;
     std::vector<SheetPicture> pictures;
+    std::vector<MagneticLine> magnets{};
     std::shared_ptr<const OwnTitleBlock> block; // Null for the standard title block
     BlockCorner corner = BlockCorner::LowerRight;
     std::string revision{};  // Empty for that of the drawing
     bool isCounted = true;   // In "sheet 2 of 3"
     bool isPrinted = true;   // Also in the PDF file
+    std::map<int, int> layers{}; // The items that are on a layer of the user's own, with its ID
 };
 
 /// What the user types into the title block. Empty fields take their value from the document.
@@ -523,6 +574,8 @@ struct Drawing {
     /// One body of each part, in the order of the numbers in the parts list. Other parts come after them.
     std::vector<std::string> partOrder;
     std::vector<Source> sources{};
+    Styles styles{};
+    std::vector<OwnSymbol> symbols{};
 };
 
 struct SheetSize {
@@ -594,6 +647,9 @@ void DropUnusedSources(Drawing& drawing);
 [[nodiscard]] SheetSketch* FindSketch(Sheet& sheet, int id);
 [[nodiscard]] const SheetPicture* FindPicture(const Sheet& sheet, int id);
 [[nodiscard]] SheetPicture* FindPicture(Sheet& sheet, int id);
+[[nodiscard]] const MagneticLine* FindMagnet(const Sheet& sheet, int id);
+[[nodiscard]] MagneticLine* FindMagnet(Sheet& sheet, int id);
+[[nodiscard]] const OwnSymbol* FindOwnSymbol(const Drawing& drawing, int id);
 /// Any of them.
 [[nodiscard]] bool HasItem(const Sheet& sheet, int id);
 /// The first letter that no section, detail or datum has. Views also leave out S, X and Z.
@@ -621,6 +677,17 @@ int AddTable(Drawing& drawing, Sheet& sheet, Table table);
 int AddCenter(Drawing& drawing, Sheet& sheet, CenterItem center);
 int AddSketch(Drawing& drawing, Sheet& sheet, SheetSketch sketch);
 int AddPicture(Drawing& drawing, Sheet& sheet, SheetPicture picture);
+int AddMagnet(Drawing& drawing, Sheet& sheet, MagneticLine line);
+int AddOwnSymbol(Drawing& drawing, const std::string& name, OwnTitleBlock shape);
+/// The lines and the free notes of a sheet that lie between these corners, as a symbol. Nothing when there are none.
+[[nodiscard]] std::optional<OwnTitleBlock> ShapeFrom(const Sheet& sheet, const Vec2& corner, const Vec2& other, const Styles& styles);
+
+/// The magnetic line that is closest to this place, within `reach` mm. 0 without one.
+[[nodiscard]] int MagnetAt(const Sheet& sheet, const Vec2& at, double reach);
+/// Lets a note or a symbol stick to this line, and to no other one. 0 takes it off.
+void StickTo(Sheet& sheet, int item, int magnet);
+/// Puts what sticks to the lines back onto them.
+void PutOnMagnets(Sheet& sheet);
 /// Changes the paper. Views stay around the middle and tables at their corner of the sheet.
 void ResizeSheet(Sheet& sheet, double width, double height);
 /// Removes a view or another item. A view takes everything along that depends on it.
