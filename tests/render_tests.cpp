@@ -11,6 +11,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <random>
@@ -42,6 +43,16 @@ std::shared_ptr<const Image> EvenLight(float light) {
     image->width = 16;
     image->height = 8;
     image->pixels.assign(128, {light, light, light});
+    return image;
+}
+
+/// A photo of a dark room with light straight above. It lights level ground as much as every other photo.
+std::shared_ptr<const Image> LightFromAbove() {
+    auto image = std::make_shared<Image>();
+    image->width = 16;
+    image->height = 32;
+    image->pixels.assign(512, {});
+    std::fill_n(image->pixels.begin(), 16, Vec3f{1.0F, 1.0F, 1.0F});
     return image;
 }
 
@@ -388,7 +399,8 @@ TEST(RenderLamps, AreAsBrightAtTheirTargetAsOtherLight) {
     Scene even = UnderALamp({});
     even.lamps.clear();
     even.lighting = Lighting::Photo;
-    even.photo = EvenLight(1.0F);
+    // From above as well, because a surface gives back less of the light that comes in at a low angle.
+    even.photo = LightFromAbove();
     const int usual = PixelOf(Render(even, FromAbove(), 48), 0.5, 0.5)[1];
     EXPECT_GT(usual, 80);
     EXPECT_NEAR(beside, usual, 6);
