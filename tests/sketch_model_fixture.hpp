@@ -12,7 +12,6 @@
 #include <memory>
 #include <numbers>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace spark3d::tests {
@@ -67,7 +66,7 @@ private:
         c.kind = kind;
         c.points = std::move(points);
         c.radius = radius;
-        data_.curves.push_back(std::move(c));
+        data_.curves.push_back(std::move(c)); // GCC 13 warns about the copy at -O2, wrongly.
     }
     SketchData data_;
 };
