@@ -6,6 +6,7 @@
 #include "spark3d/kernel/space_curves.hpp"
 #include "spark3d/kernel/surface_blend.hpp"
 #include "spark3d/kernel/surface_features.hpp"
+#include "spark3d/kernel/surface_heal.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -187,6 +188,23 @@ Outcome Match(const FeatureNode& f, const FeatureContext& context) {
     });
 }
 
+Outcome Heal(const FeatureNode& f, const FeatureContext& context) {
+    if (f.toolBodyIds.empty()) {
+        return Fail("Select at least one body");
+    }
+    std::vector<Shape> bodies;
+    for (const auto& id : f.toolBodyIds) {
+        const BodyView body = context.findBody(id);
+        if (!body.shape) {
+            return Fail(BodyMissing(id));
+        }
+        bodies.push_back(*body.shape);
+    }
+    const auto healed = kernel::HealSurfaces(
+        bodies, {Get(f, param::kGap, 0.1), Get(f, param::kSmallest, 0.01), Get(f, param::kHoleSize, 0.0), IsOn(f, param::kMergeFaces)});
+    return healed ? Outcome::Success({healed.value.shape, f.toolBodyIds, false, {}, {}, {}, {}}) : Fail(healed.error);
+}
+
 } // namespace
 
 kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const FeatureContext& context) {
@@ -219,6 +237,7 @@ kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const Featu
     case FeatureType::ReplaceFace: return Replace(f, context);
     case FeatureType::BlendSurface: return Blend(f, context);
     case FeatureType::MatchSurface: return Match(f, context);
+    case FeatureType::HealSurfaces: return Heal(f, context);
     default: return Fail("Not a surface operation");
     }
 }

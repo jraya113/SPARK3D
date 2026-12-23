@@ -164,6 +164,7 @@ void CommandRegistry::RegisterDefaults() {
         {"surface.replace_face", "Replace Face", "replace-face", "", false, false, InRibbonOnly},
         {"surface.blend", "Blend Surface", "blend-surface", "", false, false, InRibbonOnly},
         {"surface.match", "Match Surface", "match-surface", "", false, false, InRibbonOnly},
+        {"surface.heal", "Heal Surfaces", "heal-surfaces", "", false, false, InRibbonOnly},
         {"tools.measure", "Measure", "measure", "M", false, false, InRibbonOnly},
         {"select.other", "Select Other", "select-other", "", false, false, InRibbonOnly},
         {"select.more", "Select More", "select-more", "", false, false, InRibbonOnly},

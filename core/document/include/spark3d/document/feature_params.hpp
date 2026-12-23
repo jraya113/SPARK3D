@@ -66,6 +66,11 @@ inline constexpr char kTension2[] = "tension2";
 inline constexpr char kOtherSide2[] = "otherSide2";
 inline constexpr char kReachPercent[] = "reachPercent"; // How much of a matched surface may change
 inline constexpr char kNearest[] = "nearest";           // 1 matches the nearest points and not the whole edge
+/// Of a repair, which also closes gaps up to `kGap`. Edges shorter than `kSmallest` go away, and holes up
+/// to `kHoleSize` across get a patch.
+inline constexpr char kSmallest[] = "smallest";
+inline constexpr char kHoleSize[] = "holeSize";
+inline constexpr char kMergeFaces[] = "mergeFaces"; // 1 makes one face of those that go on into each other
 inline constexpr char kGrow[] = "grow";           // A RibDirection
 inline constexpr char kWallSide[] = "wallSide";   // A kernel::WallSide. An extrusion with a thickness is a thin wall
 inline constexpr char kStart[] = "start";         // An ExtrudeStart. With Offset, `kOffset` is the distance

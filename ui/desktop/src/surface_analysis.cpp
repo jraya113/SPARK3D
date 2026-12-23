@@ -1,5 +1,6 @@
-// Zebra Stripes, Curvature and Edge Smoothness. They paint the body while their panel is open.
+// Check Model, Zebra Stripes, Curvature and Edge Smoothness. They paint the body while their panel is open.
 #include "parameter_dialog.hpp"
+#include "spark3d/kernel/surface_heal.hpp"
 #include "spark3d/kernel/surface_samples.hpp"
 #include "spark3d/kernel/surface_smoothness.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -17,6 +18,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -97,6 +99,9 @@ QString Legend(const Color& color, const QString& text) {
 }
 
 constexpr std::array<Color, 5> kSeamColors{{{206, 44, 44}, {230, 126, 20}, {222, 186, 20}, {46, 150, 70}, {34, 92, 204}}};
+
+/// By kernel::FaultKind
+constexpr std::array<Color, 4> kFaultColors{{{206, 44, 44}, {230, 126, 20}, {222, 186, 20}, {150, 60, 190}}};
 
 /// 0 for a gap, then by kernel::Smoothness.
 std::size_t GradeOf(const kernel::Seam& seam) {
@@ -231,22 +236,12 @@ void DesktopWorkspace::OnShowCurvature() {
     });
 }
 
-void DesktopWorkspace::OnCheckSmoothness() {
-    if (!RequireBodies()) {
-        return;
-    }
-    ParameterDialog panel(tr("Edge Smoothness"), this);
+PickField* DesktopWorkspace::AddCheckedBodies(ParameterDialog& panel) {
     PickField wanted;
     wanted.request = tr("Select one or more bodies");
     wanted.kinds = {viewport::SelectionKind::Body};
     wanted.many = wanted.manyBodies = true;
     auto* field = panel.AddPickField(QStringLiteral("bodies"), tr("Bodies:"), wanted);
-    auto* gap = panel.AddLength(QStringLiteral("gap"), tr("Gap from:"), 0.01, 0.0001, 10.0);
-    auto* angle = panel.AddAngle(QStringLiteral("angle"), tr("Tangent up to:"), 0.1, 0.001, 10.0);
-    auto* sharp = panel.AddAngle(QStringLiteral("sharp"), tr("Leave out edges sharper than:"), 30.0, 0.1, 180.0);
-    sharp->setToolTip(tr("Edges like those of a box are meant to be sharp"));
-    auto* note = panel.AddNote(QStringLiteral("facts"));
-    note->setTextFormat(Qt::RichText);
     std::vector<viewport::SelectionInfo> items;
     for (const auto& item : selectedItems_) {
         if (item.kind == viewport::SelectionKind::Body) {
@@ -259,7 +254,78 @@ void DesktopWorkspace::OnCheckSmoothness() {
         }
     }
     panel.SetItems(field, items);
+    return field;
+}
 
+std::pair<std::vector<kernel::Shape>, double> DesktopWorkspace::ShapesAndSize(const std::vector<std::string>& ids) const {
+    std::vector<kernel::Shape> shapes;
+    double size = 0.0;
+    for (const auto& id : ids) {
+        if (const auto shape = session_.GetBodyShape(id)) {
+            shapes.push_back(shape.value);
+        }
+        if (const auto box = session_.GetBodyBoundingBox(id)) {
+            size = std::max(size, std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()));
+        }
+    }
+    return {std::move(shapes), size};
+}
+
+void DesktopWorkspace::ShowFaults() {
+    ParameterDialog panel(tr("Check Model"), this);
+    auto* field = AddCheckedBodies(panel);
+    auto* smallest = panel.AddLength(QStringLiteral("smallest"), tr("Tiny is less than:"), 0.01, 0.0, 10.0);
+    auto* note = panel.AddNote(QStringLiteral("facts"));
+    note->setTextFormat(Qt::RichText);
+    RunCheck(panel, [&]() {
+        const auto ids = field->Ids(viewport::SelectionKind::Body);
+        const auto [shapes, size] = ShapesAndSize(ids);
+        const auto faults = kernel::FindFaults(shapes, smallest->value());
+        // Some faults only show in the body as a whole.
+        std::string wrong = faults.error;
+        for (const auto& id : ids) {
+            if (const auto report = session_.ValidateBody(id); wrong.empty() && !report.isValid) {
+                wrong = report.message;
+            }
+        }
+        panel.SetMessage(QString::fromStdString(wrong));
+        note->setVisible(faults.ok && !ids.empty());
+        viewport::Painting painting;
+        std::array<int, kFaultColors.size()> counts{};
+        for (const auto& fault : faults.value) {
+            const auto kind = static_cast<std::size_t>(fault.kind);
+            ++counts[kind];
+            AddTube(painting, fault.line, size / 110.0, kFaultColors[kind]);
+        }
+        if (viewport_) {
+            viewport_->SetPainting(painting.triangles.empty() ? std::nullopt : std::optional(painting));
+        }
+        if (faults.ok && faults.value.empty() && wrong.empty()) {
+            note->setText(tr("No faults found."));
+            return;
+        }
+        const std::array<QString, kFaultColors.size()> texts{tr("Open edges: %1"), tr("Tiny edges: %1"), tr("Narrow faces: %1"),
+                                                             tr("Damaged faces: %1")};
+        QStringList lines;
+        for (std::size_t i = 0; i < texts.size(); ++i) {
+            lines << Legend(kFaultColors[i], texts[i].arg(counts[i]));
+        }
+        note->setText(lines.join(QStringLiteral("<br>")));
+    });
+}
+
+void DesktopWorkspace::OnCheckSmoothness() {
+    if (!RequireBodies()) {
+        return;
+    }
+    ParameterDialog panel(tr("Edge Smoothness"), this);
+    auto* field = AddCheckedBodies(panel);
+    auto* gap = panel.AddLength(QStringLiteral("gap"), tr("Gap from:"), 0.01, 0.0001, 10.0);
+    auto* angle = panel.AddAngle(QStringLiteral("angle"), tr("Tangent up to:"), 0.1, 0.001, 10.0);
+    auto* sharp = panel.AddAngle(QStringLiteral("sharp"), tr("Leave out edges sharper than:"), 30.0, 0.1, 180.0);
+    sharp->setToolTip(tr("Edges like those of a box are meant to be sharp"));
+    auto* note = panel.AddNote(QStringLiteral("facts"));
+    note->setTextFormat(Qt::RichText);
     std::vector<std::string> checked;
     kernel::SmoothnessLimits limits;
     kernel::Result<std::vector<kernel::Seam>> seams;
@@ -271,16 +337,8 @@ void DesktopWorkspace::OnCheckSmoothness() {
             limits.gap = gap->value();
             limits.angleDegrees = angle->value();
             limits.nearby = std::max(0.5, 5.0 * limits.gap);
-            std::vector<kernel::Shape> shapes;
-            size = 0.0;
-            for (const auto& id : ids) {
-                if (const auto shape = session_.GetBodyShape(id)) {
-                    shapes.push_back(shape.value);
-                }
-                if (const auto box = session_.GetBodyBoundingBox(id)) {
-                    size = std::max(size, std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()));
-                }
-            }
+            auto [shapes, reach] = ShapesAndSize(ids);
+            size = reach;
             seams = kernel::CheckSmoothness(shapes, limits);
         }
         panel.SetMessage(seams.ok ? QString() : QString::fromStdString(seams.error));

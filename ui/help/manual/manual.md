@@ -1507,6 +1507,20 @@ Bends a surface so that one of its edges meets an edge of another surface smooth
 
 The face must have four sides and may not be trimmed, or it must be a tube. Other faces that are joined to its sides would come apart, so take it off with [Offset Surface](#offsetSurfaceButton) and a distance of 0 first.
 
+#### Heal Surfaces {#healButton surface.heal icon=heal-surfaces}
+
+Repairs surfaces and joins them, to a solid if they close. Use it for imported files that arrive as loose faces.
+
+1. Select the bodies. Without a selection, all surfaces are taken. The panel counts their faults.
+2. Set the widest gap that may be closed. SPARK3D closes small gaps first and only goes on to wider ones where edges stay open.
+3. Press **OK**. The status bar says whether the result is a solid, or how many edges are still open.
+
+- **Remove details smaller than:** shorter edges and narrower faces go away, and their neighbors meet instead. 0 keeps them.
+- **Patch holes up to:** the size across a hole, for example where a face is missing. The outer border of an open surface is a hole too, so keep the value below its size.
+- **Join faces that go on into each other:** makes one face of a plane or cylinder that was cut in pieces.
+
+[Check Model](#validateButton) shows where faults are.
+
 #### Loft Surface {#loftSurfaceButton icon=loft-surface}
 
 Makes a surface between two circles, without a solid.
@@ -1936,9 +1950,16 @@ The mass comes from the [material](#materialsButton) of each body. Moments of in
 
 #### Check Model {#validateButton icon=validate}
 
-Checks the solids for faults in their geometry.
+Finds faults in the geometry of one or more bodies, and colors them on the model.
 
-It is in the **Inspect** tab. The result appears in the status bar.
+| Color | Fault |
+| --- | --- |
+| Red | An open edge, where a surface ends. A solid has none |
+| Orange | A tiny edge |
+| Yellow | A face that is narrower than the limit |
+| Purple | A damaged face, for example one that crosses itself |
+
+**Tiny is less than** sets the limit for edges and narrow faces. [Heal Surfaces](#healButton) repairs what it finds. The command is in the **Inspect** tab. On the tablet, it checks the solids, and the result appears in the status bar.
 
 #### Draft Analysis {#draftAnalysisButton icon=draft-analysis}
 

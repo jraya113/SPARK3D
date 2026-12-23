@@ -1,12 +1,16 @@
 // The panels of the surface commands. See feature_form.hpp.
 #include "feature_form.hpp"
 
+#include "spark3d/kernel/surface_heal.hpp"
+
 #include <QCheckBox>
 #include <QComboBox>
+#include <QLabel>
 #include <QToolButton>
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <tuple>
 
 namespace spark3d::ui::desktop {
@@ -136,6 +140,56 @@ void FeatureForm::Stitch() {
         Fill(bodies, Kind::Body, {}, chosen.size() > 1 ? chosen : surfaces);
     }
     OnRead([bodies](FeatureNode& f) { f.toolBodyIds = bodies->Ids(Kind::Body); });
+}
+
+void FeatureForm::Heal() {
+    auto* bodies = panel_.AddPickField(QStringLiteral("toolBodies"), Tr("Bodies:"),
+                                       {nullptr, Tr("Select one or more bodies"), {Kind::Body}, true, true, false, true, {}});
+    if (!IsNew()) {
+        Fill(bodies, Kind::Body, {}, start_.toolBodyIds);
+    } else {
+        // The selected ones, or all surfaces
+        std::vector<std::string> chosen;
+        for (const auto& item : offeredItems_) {
+            if (item.kind == Kind::Body) {
+                chosen.push_back(item.bodyId);
+            }
+        }
+        Fill(bodies, Kind::Body, {}, chosen.empty() ? SurfaceBodies() : chosen);
+    }
+    OnRead([bodies](FeatureNode& f) { f.toolBodyIds = bodies->Ids(Kind::Body); });
+    Positive(param::kGap, "gap", Tr("Close gaps up to:"), 0.1)->setToolTip(Tr("Small gaps are closed before wider ones are tried"));
+    auto* smallest = Length(param::kSmallest, "smallest", Tr("Remove details smaller than:"), 0.01, 0.0);
+    smallest->setToolTip(Tr("Edges that are shorter and faces that are narrower go away. 0 keeps them"));
+    Length(param::kHoleSize, "holeSize", Tr("Patch holes up to:"), 0.0, 0.0)
+        ->setToolTip(Tr("The size across the hole. 0 leaves holes open"));
+    Check(param::kMergeFaces, "mergeFaces", Tr("Join faces that go on into each other"));
+    auto* note = panel_.AddNote(QStringLiteral("facts"));
+    struct Checked {
+        std::vector<std::string> ids;
+        double smallest = -1.0;
+    };
+    OnChange([=, this, checked = std::make_shared<Checked>()]() {
+        const auto ids = bodies->Ids(Kind::Body);
+        note->setVisible(!ids.empty());
+        if (ids == checked->ids && smallest->value() == checked->smallest) {
+            return;
+        }
+        *checked = {ids, smallest->value()};
+        std::vector<kernel::Shape> shapes;
+        for (const auto& id : ids) {
+            if (const auto shape = workspace_.session_.GetBodyShape(id)) {
+                shapes.push_back(shape.value);
+            }
+        }
+        const auto faults = kernel::FindFaults(shapes, smallest->value());
+        const auto count = [&](kernel::FaultKind kind) { return std::ranges::count(faults.value, kind, &kernel::Fault::kind); };
+        note->setText(QStringList{Tr("Open edges now: %1").arg(count(kernel::FaultKind::OpenEdge)),
+                                  Tr("Tiny edges: %1").arg(count(kernel::FaultKind::SmallEdge)),
+                                  Tr("Narrow faces: %1").arg(count(kernel::FaultKind::Sliver)),
+                                  Tr("Damaged faces: %1").arg(count(kernel::FaultKind::BadFace))}
+                          .join(QLatin1Char('\n')));
+    });
 }
 
 void FeatureForm::Thicken() {
