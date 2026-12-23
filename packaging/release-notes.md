@@ -8,7 +8,7 @@
   - To remove SPARK3D, use **Installed apps** in the Windows settings.
   - Without installing: extract `SPARK3D-{TAG}-windows-x64.zip` to a folder of your own and start `SPARK3D.exe`.
 - **Android tablet or phone (64-bit)**: Open `SPARK3D-{TAG}-android-arm64.apk` on the device, and allow the app you open it with to install apps when Android asks.
-- **iPad (iPadOS 17 or later)**: `SPARK3D-{TAG}-ipad-unsigned.ipa` has to be signed while it is installed. From a Windows PC, [these steps](https://github.com/jraya113/SPARK3D/blob/{COMMIT}/ios/README.md) do that with a free Apple account. The app then runs for 7 days and must be installed again. This file can appear later than the others.
+- **iPad**: The iPad app is paused, so this version has no file for it.
 - **Linux (x64)**: On Ubuntu 24.04 or newer, run `sudo apt install ./SPARK3D-{TAG}-linux-x64.deb` in the folder of the file. On other systems, extract the `.tar.gz` file and start `bin/SPARK3D`.
 
 ## Good to know

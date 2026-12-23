@@ -30,7 +30,7 @@ Rounds one or more edges.
 
 Every version gets an updated manual, review builds such as `v0.8.0-review.6` included. Before the release is built:
 
-1. Change the line "This manual is for SPARK3D v0.8.0-review.6." to the new tag. The release stops when it names another one.
+1. Change the line "This manual is for SPARK3D v0.8.0-review.6." to the new tag. The release warns when it names another one.
 2. Rewrite "What is new in this version" from the changes since the last version.
 3. Check the first part, the table of tabs, the shortcuts, the list of what is only in Desktop mode, the common problems and the limits.
 4. Retake the pictures of what looks different, without names or folders of a real person.
