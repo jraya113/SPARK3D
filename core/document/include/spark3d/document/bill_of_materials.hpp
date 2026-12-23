@@ -25,8 +25,6 @@ struct BomLine {
     std::string description{};   // The same
     std::string revision{};      // The same
     std::string configuration{}; // Of the part in the file, when it has several
-    std::string description{};   // Also from its file
-    std::string revision{};
 };
 
 /// Two lines that belong together.
