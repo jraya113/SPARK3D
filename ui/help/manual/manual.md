@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.7. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.8. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -53,17 +53,14 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.7, after v0.8.0-review.6:
+These came with v0.8.0-review.8, after v0.8.0-review.7:
 
-- **Commands:** [command panels](#panel) have arrows on the model that you drag, options as icons, and presets. Commands such as [Extrude](#extrudeButton) use the areas of a sketch that you click, and start a sketch when there is none. **Box** and **Cylinder** are drawn on a face or a plane.
-- **Parts:** [Split Face](#splitFaceButton) divides faces, [patterns](#pattern) can leave out single copies, and there are more kinds of [work planes, axes and points](#work-features). [Derive](#deriveButton) takes over bodies, sketches and parameters of another document.
-- **Sketches:** [Auto Dimension](#sketch.auto_dimension) adds the sizes that are missing, [Stretch](#sketch.stretch) moves a part of a sketch, and [Insert Points](#sketch.insert_points) reads points from a spreadsheet.
-- **3D view:** there are eleven [visual styles](#visualStyleButton), a [ground](#groundPlaneButton) with [shadows](#shadowsButton), and [sections](#sectionButton) of a half, a quarter or three quarters. You can [hide](#hideBodyButton) and [isolate](#isolateButton) bodies, and give each part [a color of its own](#partColorsButton).
-- **Selecting:** drag a [window](#select) around items, click corner points and sketches, and pick hidden items with [Select Other](#selectOtherButton). [Select More](#selectMoreButton) adds what belongs together. A double-click on a face opens its feature.
-- **Measuring:** [Measure](#measureButton) keeps a running total, and a right-click on a length or an angle in a panel takes the value from the model.
-- **Assemblies:** make parts [in place](#createPartButton) and [change them there](#editInPlaceButton), choose the version of a part, and use [joint origins](#jointOriginButton), [rigid groups](#rigidGroupButton) and [contact](#contactSetButton). [Fastener Stacks](#fastenerStackButton) checks the length of screws.
-- **Drawings:** a [new drawing](#newDrawingAction) asks for the paper, and [Base View](#baseViewsButton) places the views with the mouse. The sheet is cream. New drawings follow [ASME Y14.5](#sheetSetupButton), and ISO is a choice. [Export DWG](#exportDrawingDwgButton) saves a sheet for AutoCAD. There are [automatic dimensions](#autoDimensionButton), shaded and [unfolded](#flatViewButton) views, and more tables and symbols.
-- **Presentations:** [Save as Presentation](#savePresentationButton) keeps views of a model in a file of its own. Drawings can show [exploded views](#baseViewsButton).
+- **Keys:** [letters start commands](#shortcuts), such as CH for Chamfer, LO for Loft and REC for Rectangle. A box beside the pointer lists the commands that fit. Drawings have letters too. Some old keys changed: Chamfer was Ctrl+Shift+K, and Trim was X.
+- **Your own commands:** [Customize](#customizeButton) changes keys, puts commands in a ribbon panel of your own, and changes the right-click menus.
+- **Settings:** the new [Tools tab](#tools) has [Application Options](#optionsButton) for what you prefer everywhere, and [Document Settings](#documentSettingsButton) for the open document. **Shortcuts** and **SpaceMouse** moved there from the View tab.
+- **Drawing views:** [Break Out](#breakOutButton) shows the inside of a part, [Slice](#sliceViewButton) shows only cut faces, and [Crop](#cropViewButton) leaves out what is outside a frame.
+- **Drawing notes:** [Hole and Thread](#holeNoteButton) and [Chamfer Note](#chamferNoteButton) measure the model and follow its changes.
+- **Android:** the app no longer opens to an empty screen now and then.
 
 ## The window {#window}
 
