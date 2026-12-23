@@ -23,6 +23,7 @@
         <file alias="images/tablet-mode.png">manual/images/tablet-mode.png</file>
         <file alias="images/pdm-tab.png">manual/images/pdm-tab.png</file>
         <file alias="images/drawing-sheet.png">manual/images/drawing-sheet.png</file>
+        <file alias="images/base-view.png">manual/images/base-view.png</file>
         <file alias="images/gears.png">manual/images/gears.png</file>
         <file alias="images/home-page.png">manual/images/home-page.png</file>
         <file alias="images/model-browser.png">manual/images/model-browser.png</file>

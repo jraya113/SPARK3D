@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.6. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.8. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -53,19 +53,14 @@ If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **E
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.6, after v0.8.0-review.5:
+These came with v0.8.0-review.8, after v0.8.0-review.7:
 
-- **Documents:** [several documents](#documentTab) can be open at once, and [copies of unsaved changes](#automaticSavingAction) are kept in case of a crash. Files are smaller and open faster, but older versions of SPARK3D cannot open them. See [Files](#files).
-- **Inches:** a document can use [inches or millimeters](#unitsButton), and [New](#newButton) asks which one you want.
-- **PDM:** the new [PDM tab](#pdm) keeps every version of your models in a vault, for you alone or for a team.
-- **Sketches:** there are more [kinds of shapes](#sketch-draw), sizes that you type while you draw, [dimensions](#sketch.dimension) that go where you click, and curves from [control points](#sketch.spline_control) and [formulas](#sketch.equation). You can insert [drawings](#sketch.insert_drawing) and [pictures](#sketch.insert_picture). [Slice Graphics](#sketch.slice) lets you look into the part.
-- **Sheet metal:** the [flat pattern](#flatPatternButton) unfolds in the 3D view, and the tab has its own button to start a sketch.
-- **Molds, pipes and cables:** molds have [cooling](#moldCoolingButton), [ejector pins](#ejectorPinsButton) and a [mold base](#moldBaseButton). [Pipe](#pipeButton) makes hoses, slopes and more fittings. A [harness](#harnessButton) has named pins, a wire list and a [drawing](#harnessSheetButton).
-- **Drawings:** you can keep working while the views of a large model are [drawn](#drawings).
-- **3D printing:** studies count with the [layers and the infill](#studyPrintingButton) of a printed part, and show how it warps.
-- **Electronics:** [Simulate Circuit](#simulateCircuitButton) runs programs of the Raspberry Pi Pico, the ESP32 and Raspberry Pi computers, and of a [PLC](#newPlcButton).
-- **Rockets:** [Rocket Flight](#rocketFlightButton) looks motors up online, checks the body tubes, prepares a study of the air around the rocket, and works in Tablet mode.
-- **More:** there are more [materials](#materialsButton), an [exploded view](#explodeButton) in the Presentation tab, new [SpaceMouse](#spaceMouseButton) windows and a new logo.
+- **Keys:** [letters start commands](#shortcuts), such as CH for Chamfer, LO for Loft and REC for Rectangle. A box beside the pointer lists the commands that fit. Drawings have letters too. Some old keys changed: Chamfer was Ctrl+Shift+K, and Trim was X.
+- **Your own commands:** [Customize](#customizeButton) changes keys, puts commands in a ribbon panel of your own, and changes the right-click menus.
+- **Settings:** the new [Tools tab](#tools) has [Application Options](#optionsButton) for what you prefer everywhere, and [Document Settings](#documentSettingsButton) for the open document. **Shortcuts** and **SpaceMouse** moved there from the View tab.
+- **Drawing views:** [Break Out](#breakOutButton) shows the inside of a part, [Slice](#sliceViewButton) shows only cut faces, and [Crop](#cropViewButton) leaves out what is outside a frame.
+- **Drawing notes:** [Hole and Thread](#holeNoteButton) and [Chamfer Note](#chamferNoteButton) measure the model and follow its changes.
+- **Android:** the app no longer opens to an empty screen now and then.
 
 ## The window {#window}
 
@@ -73,13 +68,13 @@ These came with v0.8.0-review.6, after v0.8.0-review.5:
 
 | Area | What it is for |
 | --- | --- |
-| Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, the material and the appearance |
+| Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, [Select More](#selectMoreButton), the material and the appearance |
 | Document name (top center) | The document you are working on. A `*` after the name means unsaved changes |
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
 | Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
 | File | New, Open, Save, Export and Parameters |
 | Ribbon | All commands, grouped in [tabs](#tabs). In a narrow window, some groups fold into one button |
-| [Model browser](#browser) (left) | The bodies, the origin planes and the history of features. Right-click a row for what you can do with it |
+| [Model browser](#browser) (left) | The bodies, the origin planes and the history of features. For a drawing, the sheets and their views. Right-click a row for what you can do with it |
 | 3D view (center) | Your model, with the view cube and the navigation buttons at the right |
 | Tabs below the 3D view | [Home](#home) starts new documents and shows recent files. Every [open document](#documentTab) has a tab of its own |
 | Status bar (bottom) | What the last command did, or why it was refused, and the [unit](#unitsButton) at the right |
@@ -120,9 +115,9 @@ The ribbon only has the tabs that fit what is open:
 | [Simulate](#simulate) | Calculate stress, vibration, heat and flow |
 | [Electronics](#electronics) | Open circuit boards from KiCad and simulate them |
 | [Aircraft](#aircraft) | Design drones and airplanes and fly them |
-| [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists |
+| [Drawing](#drawings) | Make drawings on paper, with sizes and parts lists. While a sheet is shown, it is called **Place Views** |
 | [Render](#render) | Make photorealistic pictures |
-| [Presentation](#presentation) | Make assembly instructions and videos |
+| [Presentation](#presentation) | Make exploded views, assembly instructions and videos |
 | [PDM](#pdm) | Keep every version of your models in a vault, alone or with a team |
 
 The **File** button opens, saves, imports and exports. See [Files](#files).
@@ -1778,7 +1773,8 @@ It gets the next free letter. I, O and Q are left out. Pick two faces for a datu
 
 Limits the form, the direction or the place of a face, a hole or a shaft.
 
-Choose what it limits, and type the tolerance and up to three datums. **Round zone** is for the axis of a hole or shaft. 
+Choose what it limits, and type the tolerance and up to three datums. **Round zone** is for the axis of a hole or shaft.
+
 Letters in brackets become signs: `(M)` and `(L)` for the most and the least material, `(P)`, `(F)`, `(T)`, `(U)`, and `(ST)` for a statistical tolerance. **Goes** puts the circle for all around or all over at the arrow. **Second row** adds a tighter tolerance below the first: *Composite* shares its sign, and any other choice has its own.
 
 #### Surface Texture on the model {#modelSurfaceButton icon=model-surface}
@@ -3201,6 +3197,8 @@ Puts one view of a part or an assembly on the sheet. While the panel is open:
 
 **OK**, **Enter** or the right mouse button puts all of them on the sheet, and **Esc** none. To change them later, double-click the base view: the same panel opens. A double click on one of the others changes only that one.
 
+![The Base View panel over a cream sheet with the front, top, side and isometric views of the plate. A small cube marked FRONT is beside the base view.](images/base-view.png)
+
 **Name of the view** is what the browser calls it. **Name on the sheet** writes the name above the view, with the scale when it is not the one in the title block.
 
 **Automatic** takes the largest usual scale that leaves room for other views. You can also type a scale, such as `1:4`.
@@ -3571,6 +3569,12 @@ When the drawing is still empty, the file gets the standard views with the overa
 Saves the sheet as a DXF file for other CAD programs, in millimeters.
 
 Lines, circles and texts stay what they are. Dimensions become lines and texts. With several sheets, it saves the one that is shown. Pictures and the colors of shaded views are left out.
+
+#### Export Drawing as DWG {#exportDrawingDwgButton icon=export-drawing-dwg}
+
+Saves the sheet as a DWG file for AutoCAD and similar programs, in millimeters.
+
+The file has the same content as a DXF file: lines, circles and texts stay what they are, and dimensions become lines and texts. It is a DWG file of AutoCAD 2000, which newer versions open too. With several sheets, it saves the one that is shown. DWG files can be written on Windows and Linux.
 
 #### Print Drawings {#printDrawingsButton icon=print-drawings}
 
@@ -4053,7 +4057,7 @@ A mesh can be shown, measured as a whole, moved, scaled and exported. Drawings l
 | A CAD program that cannot read STEP | **File > Export** | IGES |
 | A web page or presentation | **File > Export** | glTF |
 | A printed drawing | **Drawing** tab, **Export PDF** | PDF |
-| A drawing for another CAD program | **Drawing** tab, **Export DXF** | DXF |
+| A drawing for another CAD program | **Drawing** tab, **Export DXF** or **Export DWG** | DXF, DWG |
 | A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
 | Assembly instructions | **Presentation** tab, **Export HTML** or **Export PDF** | HTML or PDF |
 | A mesh for simulation | **Simulate** tab, **Export Mesh** | INP for CalculiX, MSH for OpenFOAM |
@@ -4105,6 +4109,7 @@ The tools work as in Desktop mode.
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
 - The [PDM tab](#pdm).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
+- [Selecting](#select) with a window, **Select Other** and **Select More**, and measuring into a value of a command panel.
 - **Show in 3D**, **Check Fin Strength** and **Detailed Airflow** in [Rocket Flight](#rocketFlightButton). The rest of it is in the **More** menu of Tablet mode.
 
 On a Windows tablet or a laptop, tap **Desktop** to use them.
@@ -4114,7 +4119,7 @@ On a Windows tablet or a laptop, tap **Desktop** to use them.
 1. Tap **Drawing**, and choose the paper the first time.
 2. Tap **Base View**. Drag the view to its place, and tap beside it for each other view you want. Then tap **OK**.
 3. Tap a group at the left, such as **Dimensions**, choose a tool and tap the sheet. A message says what to tap next.
-4. Tap **Export** at the right for a PDF or DXF file, or **Done** to go back to the model.
+4. Tap **Export** at the right for a PDF, DXF or DWG file, or **Done** to go back to the model.
 
 Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it, or tap it and choose **Edit** or **Delete** at the bottom.
 
@@ -4310,6 +4315,7 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 | F6, F5 | Home View, Previous View |
 | Page Up | Look At |
 | Z | Zoom Window |
+| Alt+V | Hide the selected bodies |
 | F2, F3, F4 (hold) | Pan, Zoom, Orbit |
 | Esc | Close the tool or panel, then clear the selection |
 
@@ -4391,13 +4397,10 @@ Type letters one after the other, for example C and then H for Chamfer. A box be
 
 ## What SPARK3D cannot do yet {#limits}
 
-- Leave out single copies of a pattern.
-- Split a face.
-- Show work axes and work points in the 3D view.
 - Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
-- Save a drawing as a DWG file. Save it as DXF instead, which the same programs open.
-- Keep the pictures and shaded faces of a drawing in a DXF file.
+- Save a drawing as a DWG file on Android or an iPad. Save it as DXF there.
+- Keep the pictures and shaded faces of a drawing in a DXF or DWG file.
 - Model the threads of bolts and screws.
 - Simulate several bodies that touch each other, or large bending.
 - Calculate flows that change over time, or gases faster than about 100 m/s.

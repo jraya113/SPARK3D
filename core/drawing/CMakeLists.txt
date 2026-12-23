@@ -26,6 +26,7 @@ add_library(spark3d_drawing STATIC
     src/drawing.cpp
     src/drawing_editor.cpp
     src/drawing_file.cpp
+    src/dwg_export.cpp
     src/dxf_export.cpp
     src/feature_notes.cpp
     src/glyphs.cpp
@@ -74,9 +75,36 @@ target_link_libraries(spark3d_drawing
         spark3d_compile_options
         spark3d::kernel
     PRIVATE
+        spark3d::process
         nlohmann_json::nlohmann_json
         Threads::Threads
         ${SPARK3D_DRAWING_OCCT_LIBS}
 )
 
 target_compile_features(spark3d_drawing PUBLIC cxx_std_20)
+
+# The program that writes DWG files. It is separate from the app: see dwg_program.cpp.
+if(NOT SPARK3D_MOBILE)
+    find_package(unofficial-libredwg CONFIG QUIET)
+    # The name of the target depends on the compiler.
+    set(_spark3d_libredwg "")
+    foreach(_target IN ITEMS unofficial::libredwg::libredwg unofficial::libredwg::redwg)
+        if(TARGET ${_target})
+            set(_spark3d_libredwg ${_target})
+        endif()
+    endforeach()
+    if(_spark3d_libredwg)
+        add_executable(spark3d_dwg_program program/dwg_program.cpp)
+        # The app looks for it in its own folder.
+        set_target_properties(spark3d_dwg_program PROPERTIES
+            OUTPUT_NAME "spark3d-dwg"
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/ui/shell"
+        )
+        target_link_libraries(spark3d_dwg_program PRIVATE spark3d_compile_options ${_spark3d_libredwg})
+        target_compile_features(spark3d_dwg_program PRIVATE cxx_std_20)
+    elseif(SPARK3D_REQUIRE_DEPS)
+        message(FATAL_ERROR "SPARK3D_REQUIRE_DEPS is ON, but not found: libredwg")
+    else()
+        message(WARNING "LibreDWG was not found, so drawings cannot be saved as DWG files")
+    endif()
+endif()

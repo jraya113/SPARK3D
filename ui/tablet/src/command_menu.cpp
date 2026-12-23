@@ -121,6 +121,7 @@ constexpr Place kPlaces[] = {
     {"meshButton", "mesh", "More"},
     {"exportDrawingButton", "export-pdf", "More", QT_TRANSLATE_NOOP("TabletMenu", "Export Drawing PDF")},
     {"exportDrawingDxfButton", "export-drawing-dxf", "More", QT_TRANSLATE_NOOP("TabletMenu", "Export Drawing DXF")},
+    {"exportDrawingDwgButton", "export-drawing-dwg", "More", QT_TRANSLATE_NOOP("TabletMenu", "Export Drawing DWG")},
     {"measureButton", "measure", "More"},
     {"orthographicButton", "orthographic", "More"},
     {"perspectiveButton", "perspective", "More"},
