@@ -315,7 +315,11 @@ PdmUsersDialog::PdmUsersDialog(PdmSession& session, QWidget* parent)
 
 void PdmUsersDialog::Say(const QString& text, bool problem) {
     state_->setText(text);
-    state_->setStyleSheet(problem ? QStringLiteral("color: %1").arg(CurrentTheme().error.name()) : QString());
+    QString style;
+    if (problem) {
+        style = QStringLiteral("color: %1").arg(CurrentTheme().error.name());
+    }
+    state_->setStyleSheet(style);
 }
 
 void PdmUsersDialog::Load() {

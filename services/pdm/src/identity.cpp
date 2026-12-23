@@ -108,7 +108,10 @@ QString Fingerprint(const QSslCertificate& certificate) {
     const QString hex = QString::fromLatin1(certificate.digest(QCryptographicHash::Sha256).toHex()).toUpper();
     QString text;
     for (qsizetype i = 0; i < hex.size(); i += 4) {
-        text += (i == 0 ? QString() : QStringLiteral(" ")) + hex.mid(i, 4);
+        if (i > 0) {
+            text += QLatin1Char(' ');
+        }
+        text += hex.mid(i, 4);
     }
     return text;
 }

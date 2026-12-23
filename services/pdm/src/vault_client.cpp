@@ -53,8 +53,14 @@ std::optional<ServerAddress> ParseAddress(const QString& text) {
 }
 
 QString ToText(const ServerAddress& address) {
-    const QString host = address.host.contains(QLatin1Char(':')) ? QStringLiteral("[%1]").arg(address.host) : address.host;
-    return address.port == kDefaultPort ? host : QStringLiteral("%1:%2").arg(host).arg(address.port);
+    QString text = address.host;
+    if (text.contains(QLatin1Char(':'))) {
+        text = QLatin1Char('[') + text + QLatin1Char(']');
+    }
+    if (address.port != kDefaultPort) {
+        text += QLatin1Char(':') + QString::number(address.port);
+    }
+    return text;
 }
 
 VaultClient::VaultClient(ServerAddress address) : address_(std::move(address)), network_(std::make_unique<Network>()) {
