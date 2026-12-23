@@ -8,6 +8,7 @@
 #include "terminals.hpp"
 
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/kernel/library_faults.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/kernel/occt_shape.hpp"
 #include "spark3d/meshedit/distance_field.hpp"
@@ -31,10 +32,13 @@
 #include <GeomAPI_Interpolate.hxx>
 #include <Geom_BSplineCurve.hxx>
 #include <NCollection_HArray1.hxx>
+#include <NCollection_IndexedMap.hxx>
 #include <NCollection_List.hxx>
 #include <ShapeFix_Shape.hxx>
 #include <Standard_Failure.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
+#include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
 #include <TopoDS_Solid.hxx>
@@ -99,8 +103,12 @@ Fused Join(const std::vector<TopoDS_Shape>& parts, double loose) {
         return {};
     }
     Fused out{fuse.Shape(), {}};
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> kept;
+    TopExp::MapShapes(out.shape, TopAbs_EDGE, kept);
     for (const auto& edge : fuse.SectionEdges()) {
-        out.seams.push_back(TopoDS::Edge(edge));
+        if (kept.Contains(edge)) { // Some of them end up inside of the body and are gone.
+            out.seams.push_back(TopoDS::Edge(edge));
+        }
     }
     return out;
 }
@@ -154,7 +162,7 @@ TopoDS_Shape Rounded(const Fused& joined, double radius) {
             for (const auto& edge : joined.seams) {
                 fillet.Add(radius * part, edge);
             }
-            fillet.Build();
+            kernel::GuardLibrary([&fillet] { fillet.Build(); });
             if (fillet.IsDone() && BRepCheck_Analyzer(fillet.Shape()).IsValid() && VolumeOf(fillet.Shape()) > VolumeOf(joined.shape)) {
                 return fillet.Shape();
             }

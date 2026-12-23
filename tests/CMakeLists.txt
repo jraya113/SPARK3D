@@ -40,6 +40,7 @@ add_executable(spark3d_core_tests
     composite_tests.cpp
     part_command_tests.cpp
     smooth_fillet_tests.cpp
+    library_fault_tests.cpp
     rounds_and_bridges_tests.cpp
     bend_part_tests.cpp
     unwrap_tests.cpp

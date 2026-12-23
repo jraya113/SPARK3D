@@ -48,6 +48,7 @@ add_library(spark3d_kernel STATIC
     src/measure.cpp
     src/related_items.cpp
     src/edit_faces.cpp
+    src/library_faults.cpp
     src/ejector_pins.cpp
     src/mold_cavities.cpp
     src/mold_cooling.cpp
@@ -68,6 +69,11 @@ add_library(spark3d_kernel STATIC
     src/mass_properties.cpp
 )
 add_library(spark3d::kernel ALIAS spark3d_kernel)
+
+if(MSVC)
+    # Turning a fault inside Open CASCADE into an exception needs this, and Open CASCADE itself is built with it.
+    set_source_files_properties(src/library_faults.cpp PROPERTIES COMPILE_OPTIONS /EHa)
+endif()
 
 target_include_directories(spark3d_kernel
     PUBLIC
