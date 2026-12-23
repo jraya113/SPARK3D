@@ -65,6 +65,7 @@ std::optional<DesktopWorkspace::SheetSketch> DesktopWorkspace::SheetSketchOf(Fea
     case FeatureType::SheetMetalRip: return SheetSketch{"sheet.rip", Kind::Open};
     case FeatureType::SheetMetalCut: return SheetSketch{"sheet.cut", Kind::Closed};
     case FeatureType::SheetMetalPunch: return SheetSketch{"sheet.punch", Kind::Points};
+    case FeatureType::SheetMetalMark: return SheetSketch{"sheet.mark", Kind::Open};
     case FeatureType::SheetMetalLoft: return SheetSketch{"sheet.loft", Kind::Closed, 2};
     default: return std::nullopt;
     }
@@ -124,7 +125,7 @@ void DesktopWorkspace::FinishAndResume() {
     const auto sketch = session_.GetFeature(lastSketchId_);
     for (const auto type : {FeatureType::SheetMetalFace, FeatureType::SheetMetalContour, FeatureType::SheetMetalRoll,
                             FeatureType::SheetMetalFold, FeatureType::SheetMetalRip, FeatureType::SheetMetalPunch,
-                            FeatureType::SheetMetalLoft, FeatureType::SheetMetalCut}) {
+                            FeatureType::SheetMetalLoft, FeatureType::SheetMetalCut, FeatureType::SheetMetalMark}) {
         const auto wanted = SheetSketchOf(type);
         if (command != QLatin1String(wanted->command)) {
             continue;

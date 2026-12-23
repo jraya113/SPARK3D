@@ -135,6 +135,9 @@ enum class FeatureType {
     /// same sheet. Another sheet becomes part of the target body.
     SheetMetalJoin,
     SheetMetalCut, // Cuts a sketch out of a sheet, also across its bends
+    // These two change only the flat pattern of the target body.
+    SheetMetalSide, // Shows the side of `targetFaceId`
+    SheetMetalMark, // The lines of a sketch on `targetFaceId`, for whoever forms the sheet
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

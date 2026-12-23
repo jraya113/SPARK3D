@@ -141,6 +141,8 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::SplitFace, "SplitFace"},
     NamedValue{FeatureType::SheetMetalJoin, "SheetMetalJoin"},
     NamedValue{FeatureType::SheetMetalCut, "SheetMetalCut"},
+    NamedValue{FeatureType::SheetMetalSide, "SheetMetalSide"},
+    NamedValue{FeatureType::SheetMetalMark, "SheetMetalMark"},
 };
 
 constexpr std::array kBooleanOps{

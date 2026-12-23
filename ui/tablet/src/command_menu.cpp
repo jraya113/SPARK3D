@@ -108,6 +108,8 @@ constexpr Place kPlaces[] = {
     {"sheetLoftButton", "sheet-loft", "More", QT_TRANSLATE_NOOP("TabletMenu", "Lofted Flange")},
     {"sheetPunchButton", "sheet-punch", "More", QT_TRANSLATE_NOOP("TabletMenu", "Sheet Metal Punch")},
     {"sheetUnfoldButton", "sheet-unfold", "More"},
+    {"sheetSideButton", "sheet-side", "More", QT_TRANSLATE_NOOP("TabletMenu", "Sheet Metal Front Side")},
+    {"sheetMarkButton", "sheet-mark", "More", QT_TRANSLATE_NOOP("TabletMenu", "Center Line for Forming")},
     {"sheetRefoldButton", "sheet-refold", "More"},
     {"flatPatternButton", "flat-pattern", "More"},
     {"flatPatternDxfButton", "export-dxf", "More"},

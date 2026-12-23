@@ -18,18 +18,27 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace spark3d::sheetmetal {
 
 namespace {
 
 /// The flat outline of a punch. `frame` has its center, and X runs along its length.
-TopoDS_Face Outline(const PunchSpec& spec, const gp_Ax2& frame) {
+TopoDS_Shape Outline(const PunchSpec& spec, const gp_Ax2& frame) {
     const gp_Vec x(frame.XDirection());
     const gp_Vec y(frame.YDirection());
     const auto at = [&](double u, double v) { return frame.Location().Translated(x * u + y * v); };
     const double u = 0.5 * spec.lengthMm;
     const double v = 0.5 * spec.widthMm;
+    if (spec.kind == PunchKind::Outline) {
+        const gp_Pnt& o = frame.Location();
+        const gp_Dir& n = frame.Direction();
+        const gp_Dir& along = frame.XDirection();
+        const auto faces = kernel::MakeProfileFaces(
+            spec.outline, {{o.X(), o.Y(), o.Z()}, {n.X(), n.Y(), n.Z()}, {along.X(), along.Y(), along.Z()}});
+        return faces ? kernel::OcctShape(faces.value) : TopoDS_Shape();
+    }
     if (spec.kind == PunchKind::Rectangle) {
         BRepBuilderAPI_MakePolygon ring(at(-u, -v), at(u, -v), at(u, v), at(-u, v), true);
         return BRepBuilderAPI_MakeFace(ring.Wire(), true).Face();
@@ -99,8 +108,10 @@ kernel::Result<EdgeFold> SheetMetalEngine::Punch(const kernel::Shape& sheet, con
         if (x.Magnitude() < kLengthTolerance) {
             return Out::Failure("The sketch of the punch must lie along the face");
         }
+        x.Rotate(gp_Ax1(inside->point, inside->normal), spec.angleDeg * std::numbers::pi / 180.0);
         std::vector<TopoDS_Shape> removed;
         std::vector<TopoDS_Shape> added;
+        int pieces = 0;
         for (const auto& place : spec.places) {
             const gp_Pnt p(place.x, place.y, place.z);
             const gp_Pnt at = p.Translated(n * gp_Vec(p, inside->point).Dot(n));
@@ -110,7 +121,17 @@ kernel::Result<EdgeFold> SheetMetalEngine::Punch(const kernel::Shape& sheet, con
                 return Out::Failure("A point of the sketch does not lie on the sheet");
             }
             const gp_Ax2 frame(at, inside->normal, gp_Dir(x));
-            const TopoDS_Shape hole = BRepPrimAPI_MakePrism(Outline(spec, frame), n * -t).Shape();
+            const TopoDS_Shape shape = Outline(spec, frame);
+            const ShapeMap areas = shape.IsNull() ? ShapeMap() : SubShapes(shape, TopAbs_FACE);
+            std::vector<TopoDS_Shape> parts;
+            for (int i = 1; i <= areas.Extent(); ++i) {
+                parts.push_back(BRepPrimAPI_MakePrism(areas(i), n * -t).Shape());
+            }
+            const TopoDS_Shape hole = parts.empty() ? TopoDS_Shape() : JoinAll(parts); // Outlines can cross.
+            if (hole.IsNull()) {
+                return Out::Failure("The shape of the punch must be a closed outline");
+            }
+            pieces += SubShapes(hole, TopAbs_SOLID).Extent();
             const double lost = VolumeOf(hole) - VolumeOf(Overlap(solid, hole));
             if (lost > 1.0e-4 * VolumeOf(hole)) {
                 return Out::Failure("The punch goes over the border of the sheet or another hole");
@@ -130,7 +151,7 @@ kernel::Result<EdgeFold> SheetMetalEngine::Punch(const kernel::Shape& sheet, con
         if (cut.IsNull() || (isDimple && cups.IsNull())) {
             return Out::Failure("The punches could not be joined");
         }
-        if (SubShapes(cut, TopAbs_SOLID).Extent() != static_cast<int>(spec.places.size())) {
+        if (SubShapes(cut, TopAbs_SOLID).Extent() != pieces) {
             return Out::Failure("The punches overlap. Move the points of the sketch apart");
         }
         return Out::Success({kernel::FromOcctShape(cut), isDimple ? kernel::FromOcctShape(cups) : kernel::Shape()});

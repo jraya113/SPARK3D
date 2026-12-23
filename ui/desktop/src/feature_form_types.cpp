@@ -86,6 +86,8 @@ bool FeatureForm::AddInputs() {
     case Type::SheetMetalUnfold: SheetUnfold(); return true;
     case Type::SheetMetalRefold: SheetRefold(); return true;
     case Type::SheetMetalPunch: SheetPunch(); return true;
+    case Type::SheetMetalSide: SheetSideFace(); return true;
+    case Type::SheetMetalMark: SheetMark(); return true;
     case Type::SheetMetalRoll: SheetRoll(); return true;
     case Type::SheetMetalLoft: SheetLoft(); return true;
     case Type::BoundaryPatch: Patch(); return true;

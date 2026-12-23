@@ -1,15 +1,22 @@
 // The inputs of the sheet metal features. See feature_form.hpp.
 #include "feature_form.hpp"
 
+#include "punch_library.hpp"
 #include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/document/sheet_metal_style.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QSignalBlocker>
 #include <QToolButton>
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <utility>
+#include <vector>
 
 namespace spark3d::ui::desktop {
 
@@ -430,19 +437,115 @@ void FeatureForm::SheetPunch() {
     auto* sketch = Profile(Shape::Points);
     sketch->setToolTip(Tr("A sketch with a point for every punch"));
     FaceUnderSketch(sketch, Tr("Select the flat face to punch"));
-    auto* kind = Choice(param::kKind, "kind", Tr("Shape:"), {Tr("Round"), Tr("Rectangle"), Tr("Slot"), Tr("Dimple")}, 0);
+    auto* kind = Choice(param::kKind, "kind", Tr("Shape:"),
+                        {Tr("Round"), Tr("Rectangle"), Tr("Slot"), Tr("Dimple"), Tr("Own shape")}, 0);
     auto* length = Positive(param::kLength, "length", Tr("Size:"), 10.0);
     length->setToolTip(Tr("The diameter, or the length along the horizontal axis of the sketch"));
     auto* width = Positive(param::kWidth, "width", Tr("Width:"), 5.0);
     auto* height = Positive(param::kHeight, "height", Tr("Height:"), 2.0);
     auto* flipped = Check(param::kFlipped, "flipped", Tr("Press down"));
-    OnChange([=, this]() {
+
+    // Own shapes: the one of this punch, those that the user keeps, and closed sketches of this part.
+    using Outline = std::shared_ptr<const document::SketchData>;
+    struct Shapes {
+        std::vector<Outline> outlines;
+        int kept = 0; // Those from the library. They come after the one of this punch
+    };
+    auto* shape = panel_.AddChoice(QStringLiteral("punch"), Tr("Punch:"), {});
+    shape->setToolTip(Tr("The first loose point of its sketch is the center of the punch, or else the middle of the outline"));
+    auto shapes = std::make_shared<Shapes>();
+    const int own = start_.sketch ? 1 : 0;
+    const auto list = [=, this](int chosen) {
+        const QSignalBlocker quiet(shape);
+        shape->clear();
+        shapes->outlines.clear();
+        const auto add = [&](const QString& name, Outline outline) {
+            shape->addItem(name);
+            shapes->outlines.push_back(std::move(outline));
+        };
+        if (start_.sketch) {
+            add(Tr("As it is now"), start_.sketch);
+        }
+        const auto library = KeptPunches();
+        for (const auto& punch : library) {
+            add(punch.name, std::make_shared<const document::SketchData>(punch.outline));
+        }
+        shapes->kept = static_cast<int>(library.size());
+        for (const auto& f : workspace_.session_.ListFeatures()) {
+            if (f.type == document::FeatureType::Sketch && document::IsActive(f) && f.sketch && document::IsClosedProfile(*f.sketch)) {
+                add(Tr("%1 of this part").arg(QString::fromStdString(f.name.empty() ? f.id : f.name)),
+                    std::make_shared<const document::SketchData>(OutlineOnly(*f.sketch)));
+            }
+        }
+        shape->setCurrentIndex(shape->count() > 0 ? std::clamp(chosen, 0, shape->count() - 1) : -1);
+    };
+    list(0);
+    auto* name = panel_.AddText(QStringLiteral("punchName"), Tr("Name:"), {});
+    auto* keep = panel_.AddButton(QStringLiteral("keepPunch"), Tr("Keep Punch"));
+    keep->setToolTip(Tr("Offers this shape in every part"));
+    auto* remove = panel_.AddButton(QStringLiteral("removePunch"), Tr("Remove Punch from the List"));
+    auto* angle = Angle(param::kAngleDeg, "angle", Tr("Turned by:"), 0.0, -360.0, 360.0);
+
+    const auto isKept = [=]() { return shape->currentIndex() >= own && shape->currentIndex() < own + shapes->kept; };
+    const auto refresh = [=, this]() {
         const auto now = static_cast<sheetmetal::PunchKind>(kind->currentIndex());
         const bool isDimple = now == sheetmetal::PunchKind::Dimple;
+        const bool isOwn = now == sheetmetal::PunchKind::Outline;
+        const bool isRound = isDimple || now == sheetmetal::PunchKind::Round;
+        panel_.SetShown(length, !isOwn);
         panel_.SetShown(width, now == sheetmetal::PunchKind::Rectangle || now == sheetmetal::PunchKind::Slot);
         panel_.SetShown(height, isDimple);
         panel_.SetShown(flipped, isDimple);
+        panel_.SetShown(angle, !isRound);
+        panel_.SetShown(shape, isOwn);
+        const bool canKeep = isOwn && shape->count() > 0 && !isKept();
+        panel_.SetShown(name, canKeep);
+        panel_.SetShown(keep, canKeep);
+        keep->setEnabled(!name->text().trimmed().isEmpty());
+        panel_.SetShown(remove, isOwn && isKept());
+        panel_.SetMessage(isOwn && shape->count() == 0 ? Tr("Draw the shape as a closed sketch first, on any plane.") : QString());
+    };
+    QObject::connect(name, &QLineEdit::textChanged, &panel_, refresh);
+    QObject::connect(keep, &QPushButton::clicked, &panel_, [=]() {
+        auto library = KeptPunches();
+        const QString wanted = name->text().trimmed();
+        std::erase_if(library, [&](const KeptPunch& punch) { return punch.name == wanted; });
+        library.push_back({wanted, *shapes->outlines.at(static_cast<std::size_t>(shape->currentIndex()))});
+        KeepPunches(library);
+        name->clear();
+        list(own + static_cast<int>(library.size()) - 1);
+        refresh();
     });
+    QObject::connect(remove, &QPushButton::clicked, &panel_, [=]() {
+        auto library = KeptPunches();
+        const int at = shape->currentIndex() - own;
+        if (at >= 0 && at < static_cast<int>(library.size())) {
+            library.erase(library.begin() + at);
+            KeepPunches(library);
+        }
+        list(0);
+        refresh();
+    });
+    OnRead([=](FeatureNode& f) {
+        const int at = shape->currentIndex();
+        const bool isOwn = static_cast<sheetmetal::PunchKind>(kind->currentIndex()) == sheetmetal::PunchKind::Outline;
+        f.sketch = isOwn && at >= 0 ? shapes->outlines.at(static_cast<std::size_t>(at)) : nullptr;
+    });
+    OnChange(refresh);
+}
+
+void FeatureForm::SheetSideFace() {
+    TargetFace(Tr("Select a flat face on the side to show"));
+}
+
+void FeatureForm::SheetMark() {
+    auto* sketch = Profile(Shape::Open);
+    sketch->setToolTip(Tr("Straight lines on a flat face of the folded part"));
+    const auto* face = FaceUnderSketch(sketch, Tr("Select the flat face with the lines"));
+    Angle(param::kAngleDeg, "angle", Tr("Bend angle:"), 90.0, 0.0, 180.0);
+    auto* radius = Length(param::kBendRadius, "bendRadius", Tr("Bend radius:"), RuleOfSheet(face->BodyId()).bendRadiusMm, 0.0);
+    FollowRule(face->BodyId(), {{radius, document::kSheetBendRadius}});
+    Check(param::kFlipped, "flipped", Tr("Down, away from this side"));
 }
 
 void FeatureForm::SheetRoll() {

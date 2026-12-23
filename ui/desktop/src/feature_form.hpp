@@ -163,6 +163,8 @@ private:
     void SheetUnfold();
     void SheetRefold();
     void SheetPunch();
+    void SheetSideFace();
+    void SheetMark();
     void SheetRoll();
     void SheetLoft();
     void Patch();

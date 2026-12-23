@@ -181,7 +181,12 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::SheetMetalPunch: {
-        static const Names kNames{param::kKind, param::kLength, param::kWidth, param::kHeight, param::kFlipped};
+        static const Names kNames{param::kKind, param::kLength, param::kWidth, param::kHeight, param::kFlipped,
+                                  param::kAngleDeg};
+        return kNames;
+    }
+    case FeatureType::SheetMetalMark: {
+        static const Names kNames{param::kAngleDeg, param::kBendRadius, param::kFlipped};
         return kNames;
     }
     case FeatureType::SheetMetalRoll: {
@@ -456,6 +461,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::SheetMetalUnfold:
+    case FeatureType::SheetMetalSide:
     case FeatureType::SheetMetalRefold:
     case FeatureType::PatternSketch:
     case FeatureType::StitchSurfaces:
@@ -544,6 +550,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::JointOrigin:
     case FeatureType::RocketLoad:
     case FeatureType::DerivedParameters:
+    case FeatureType::SheetMetalSide:
+    case FeatureType::SheetMetalMark:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BoundaryPatch:

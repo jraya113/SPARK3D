@@ -2429,7 +2429,9 @@ Select the narrow end face of each wall. The walls can meet at an angle, or one 
 
 Punches holes or dimples into a flat face, one at each point of a sketch.
 
-Place points with the Point tool in a sketch on the face. The shapes are round, a rectangle, a slot, and a dimple, which raises the sheet and leaves it whole. The length of a rectangle or slot runs along the horizontal axis of the sketch.
+Place points with the Point tool in a sketch on the face. The shapes are round, a rectangle, a slot, and a dimple, which raises the sheet and leaves it whole. The length of a rectangle or slot runs along the horizontal axis of the sketch, and **Turned by** turns it.
+
+For a punch of your own, draw its outline as a closed sketch on any plane and choose **Own shape**. The first point that you place in that sketch is the center of the punch. Without one, the middle of the outline is. **Keep Punch** offers the shape in every part. The part has its own copy, so later changes of the sketch or of the list do not change it.
 
 #### Unfold {#sheetUnfoldButton sheet.unfold icon=sheet-unfold}
 
@@ -2443,6 +2445,20 @@ Folds the bends again that Unfold laid flat, with everything you changed in betw
 
 Do not add another flange across an unfolded bend, and do not move the body before you refold it.
 
+#### Front Side {#sheetSideButton sheet.side icon=sheet-side}
+
+Chooses the side of the sheet that the flat pattern shows. Autodesk Inventor calls it the A-side.
+
+Select a flat face. It stays in place when the part unfolds, and lies on top in the flat pattern and in the DXF file. Bends that go up are then those that fold towards this side. The last one in the history counts.
+
+#### Forming Line {#sheetMarkButton sheet.mark icon=sheet-mark}
+
+Shows the lines of a sketch as center lines in the flat pattern, without a bend in the model.
+
+Use it for bends that a machine makes later, or for lines that guide a bend. Draw straight lines on a flat face, and type the angle and radius that the workshop needs. The lines are in the bend table, in the DXF file and on drawings. Neither the part nor the size of the flat sheet changes.
+
+Draw the lines after the bends of that face. When the face moves or the line leaves the sheet, the Flat Pattern panel says that a line is left out.
+
 #### Flat Pattern {#flatPatternButton icon=flat-pattern}
 
 Unfolds a sheet metal part in the 3D view, and shows its size and a table of its bends.
@@ -2450,8 +2466,8 @@ Unfolds a sheet metal part in the 3D view, and shows its size and a table of its
 The part opens step by step, then the view turns to look at the flat sheet from above.
 
 - The sheet stays flat while the panel is open. You can turn it, move it and zoom in as usual.
-- Drag the slider to fold and unfold the part as far as you like.
-- The lines in the middle of the bends have one color for bends that go up and another for bends that go down. Select a row of the table to see that bend stronger, with its K-factor, bend allowance and bend deduction.
+- Drag the slider to fold and unfold the part as far as you like. The small drawing in the panel stays flat, so you can see the folded part beside it.
+- The lines in the middle of the bends have one color for bends that go up and another for bends that go down. Select a row of the table, or click a line in the drawing, to see that bend stronger, with its K-factor, bend allowance and bend deduction.
 - **Export DXF…** saves the flat sheet for a cutting machine.
 - **Fold Back** folds the part again and closes the panel. **Esc** does the same at once.
 

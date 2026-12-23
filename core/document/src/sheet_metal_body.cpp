@@ -51,6 +51,28 @@ kernel::Result<sheetmetal::DevelopmentPtr> DevelopmentOf(const ICommandSession& 
     if (const auto rule = FindSheetMetalRule(session.ListFeatures(), bodyId)) {
         options.kFactor = rule->kFactor;
     }
+    for (const auto& f : session.ListFeatures()) {
+        if (!IsActive(f) || f.targetBodyId != bodyId) {
+            continue;
+        }
+        if (f.type == FeatureType::SheetMetalSide) {
+            const auto faces = session.ListFaces(bodyId);
+            const auto face = std::find_if(faces.begin(), faces.end(), [&](const FaceRef& ref) { return ref.id == f.targetFaceId; });
+            options.stationaryFace = face == faces.end() ? -1 : face->currentIndex; // A later feature can remove the face.
+        }
+        if (f.type == FeatureType::SheetMetalMark) {
+            const auto sketch = session.GetFeature(f.referenceFeatureId);
+            if (!sketch || !sketch->sketch) {
+                continue;
+            }
+            const auto get = [&](const char* name, double fallback) {
+                const auto it = f.parameters.find(name);
+                return it == f.parameters.end() ? fallback : it->second;
+            };
+            options.marks.push_back({f.name.empty() ? f.id : f.name, LinesOf(*sketch), get(param::kAngleDeg, 90.0),
+                                     get(param::kBendRadius, 2.0), get(param::kFlipped, 0.0) == 0.0});
+        }
+    }
     return sheetmetal::SheetMetalEngine::Develop(shape.value, options);
 }
 

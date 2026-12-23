@@ -736,7 +736,7 @@ Outcome Punch(const FeatureNode& f, const FeatureContext& context) {
         return Fail(kNoSketch);
     }
     const int kind = GetInt(f, param::kKind, 0);
-    if (kind < 0 || kind > static_cast<int>(sheetmetal::PunchKind::Dimple)) {
+    if (kind < 0 || kind > static_cast<int>(sheetmetal::PunchKind::Outline)) {
         return Fail("Unknown kind of punch");
     }
     sheetmetal::PunchSpec spec;
@@ -753,6 +753,13 @@ Outcome Punch(const FeatureNode& f, const FeatureContext& context) {
     spec.widthMm = Get(f, param::kWidth, 5.0);
     spec.heightMm = Get(f, param::kHeight, 2.0);
     spec.down = GetInt(f, param::kFlipped, 0) != 0;
+    spec.angleDeg = Get(f, param::kAngleDeg, 0.0);
+    if (spec.kind == sheetmetal::PunchKind::Outline) {
+        spec.outline = f.sketch ? PunchOutline(*f.sketch) : std::vector<kernel::ProfileCurve>{};
+        if (spec.outline.empty()) {
+            return Fail("Select the shape of the punch");
+        }
+    }
     const auto punch = SheetMetalEngine::Punch(*body.shape, spec);
     if (!punch) {
         return Fail(punch.error);
@@ -762,6 +769,60 @@ Outcome Punch(const FeatureNode& f, const FeatureContext& context) {
         steps.push_back({BooleanOp::Fuse, punch.value.added});
     }
     return ApplySteps(*body.shape, std::move(steps));
+}
+
+/// A flat face of the target body, for a feature that changes nothing but the flat pattern.
+kernel::Result<kernel::Plane3> FlatFaceOf(const FeatureNode& f, const FeatureContext& context) {
+    using Out = kernel::Result<kernel::Plane3>;
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Out::Failure(BodyMissing(f));
+    }
+    const auto face = std::find_if(body.faces->begin(), body.faces->end(), [&](const FaceRef& ref) { return ref.id == f.targetFaceId; });
+    if (face == body.faces->end()) {
+        return Out::Failure(FaceMissing(f.targetFaceId));
+    }
+    if (face->info.surfaceType != kernel::FaceSurfaceType::Plane) {
+        return Out::Failure("Select a flat face of the sheet");
+    }
+    return Out::Success(PlaneOfFace(face->info));
+}
+
+Outcome Side(const FeatureNode& f, const FeatureContext& context) {
+    const auto face = FlatFaceOf(f, context);
+    if (!face) {
+        return Fail(face.error);
+    }
+    FeatureOutcome outcome;
+    outcome.plane = face.value;
+    return Outcome::Success(std::move(outcome));
+}
+
+Outcome Mark(const FeatureNode& f, const FeatureContext& context) {
+    const auto face = FlatFaceOf(f, context);
+    if (!face) {
+        return Fail(face.error);
+    }
+    const auto* sketch = SketchOf(f, context);
+    if (!sketch) {
+        return Fail(kNoSketch);
+    }
+    const auto lines = LinesOf(*sketch);
+    if (lines.empty()) {
+        return Fail("The sketch has no straight lines");
+    }
+    const auto& [origin, normal, x] = face.value;
+    for (const auto& [a, b] : lines) {
+        for (const auto& p : {a, b}) {
+            const double off = (p.x - origin.x) * normal.x + (p.y - origin.y) * normal.y + (p.z - origin.z) * normal.z;
+            if (std::abs(off) > 1.0e-3) {
+                return Fail("The sketch must lie on the face");
+            }
+        }
+    }
+    FeatureOutcome outcome;
+    outcome.plane = face.value;
+    return Outcome::Success(std::move(outcome));
 }
 
 Outcome Unfold(const FeatureNode& f, const FeatureContext& context) {
@@ -826,8 +887,47 @@ Outcome EvaluateSheetMetal(const FeatureNode& f, const FeatureContext& context) 
     case FeatureType::SheetMetalLoft: return Loft(f, context);
     case FeatureType::SheetMetalJoin: return Join(f, context);
     case FeatureType::SheetMetalCut: return Cut(f, context);
+    case FeatureType::SheetMetalSide: return Side(f, context);
+    case FeatureType::SheetMetalMark: return Mark(f, context);
     default: return Fail("Not a sheet metal feature");
     }
+}
+
+std::vector<std::pair<kernel::Vec3, kernel::Vec3>> LinesOf(const FeatureNode& sketch) {
+    std::vector<std::pair<kernel::Vec3, kernel::Vec3>> lines;
+    for (const auto& curve : ProfileOf(*sketch.sketch)) {
+        if (curve.kind == kernel::SketchCurveKind::Line) {
+            lines.emplace_back(InSpace(sketch.plane, curve.points[0]), InSpace(sketch.plane, curve.points[1]));
+        }
+    }
+    return lines;
+}
+
+std::vector<kernel::ProfileCurve> PunchOutline(const SketchData& sketch) {
+    if (!IsClosedProfile(sketch)) {
+        return {};
+    }
+    auto curves = ProfileOf(sketch);
+    kernel::Vec2 center{};
+    if (const auto points = LoosePointsOf(sketch); !points.empty()) {
+        center = points.front();
+    } else {
+        kernel::Vec2 low{std::numeric_limits<double>::max(), std::numeric_limits<double>::max()};
+        kernel::Vec2 high{std::numeric_limits<double>::lowest(), std::numeric_limits<double>::lowest()};
+        for (const auto& curve : curves) {
+            for (const auto& p : kernel::SampleCurve(curve, 180)) {
+                low = {std::min(low.u, p.u), std::min(low.v, p.v)};
+                high = {std::max(high.u, p.u), std::max(high.v, p.v)};
+            }
+        }
+        center = {0.5 * (low.u + high.u), 0.5 * (low.v + high.v)};
+    }
+    for (auto& curve : curves) {
+        for (auto& p : curve.points) {
+            p = {p.u - center.u, p.v - center.v};
+        }
+    }
+    return curves;
 }
 
 kernel::Result<sheetmetal::FoldPath> FoldPathOf(const ICommandSession& session, const FeatureNode& f) {
