@@ -183,7 +183,7 @@ TEST_F(WorkFeatureTest, APlaneTouchesARoundFace) {
     ExpectRefused(plane, "right angle");
 
     // The rod may become thicker later. The plane was made before that.
-    auto thicker = Feature(FeatureType::PushPullFace, {{"offset", 5.0}});
+    auto thicker = Feature(FeatureType::OffsetFace, {{"offset", 5.0}});
     thicker.targetBodyId = rod;
     thicker.targetFaceId = plane.targetFaceId;
     Add(thicker);
