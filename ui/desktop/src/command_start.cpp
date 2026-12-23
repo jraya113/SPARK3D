@@ -1,5 +1,6 @@
 // Starts a command before there is a sketch for it, tells the user at the pointer what to pick, and
 // shows the menu of an open command panel.
+#include "app_options.hpp"
 #include "parameter_dialog.hpp"
 #include "spark3d/document/sketch_data.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
@@ -35,6 +36,9 @@ bool DesktopWorkspace::OnTablet() const {
 
 bool DesktopWorkspace::IsSketchUsed(const std::string& id, const std::string& exceptBy) const {
     const auto features = session_.ListFeatures();
+    if (document::ReadBrowserNotes(session_).sharedSketches.contains(id)) {
+        return false; // Shared, so that more features can use it
+    }
     return std::any_of(features.begin(), features.end(), [&](const auto& f) {
         return f.id != exceptBy && document::IsActive(f) && f.type != FeatureType::Sketch &&
                (f.referenceFeatureId == id ||
@@ -114,6 +118,7 @@ QString DesktopWorkspace::PlanePrompt() const {
 
 void DesktopWorkspace::ForgetStart() {
     resumeCommand_.clear();
+    redefineSketch_.clear();
     firstShape_ = FirstShape::None;
 }
 
@@ -158,7 +163,7 @@ void DesktopWorkspace::ShowPickHint(const QPoint& at) {
                          : panel                                                                            ? panel->Prompt()
                          : choosingPlane_ ? tr("Click a flat face or a plane")
                                           : QString();
-    if (text.isEmpty()) {
+    if (text.isEmpty() || !Options().pointerNote) {
         HidePickHint();
         return;
     }

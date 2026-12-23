@@ -3,11 +3,13 @@
 #ifdef SPARK3D_HAS_AIRCRAFT
 #include "aircraft.hpp"
 #endif
+#include "browser_rows.hpp"
 #include "parameter_dialog.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"
 #endif
 #include "rocket_panel.hpp"
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/generators/library.hpp"
@@ -16,11 +18,14 @@
 
 #include <QDockWidget>
 #include <QFont>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
 #include <QPixmap>
+#include <QTabBar>
+#include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
@@ -35,15 +40,6 @@
 namespace spark3d::ui::desktop {
 
 namespace {
-
-constexpr int kRoleBodyId = Qt::UserRole;
-constexpr int kRoleFeatureId = Qt::UserRole + 1;
-constexpr int kRoleDatum = Qt::UserRole + 2;       // ID of a plane, axis or point of the origin, or of a work plane
-constexpr int kRoleGroup = Qt::UserRole + 3;       // Name of a group that remembers being open
-constexpr int kRoleEndOfPart = Qt::UserRole + 4;
-constexpr int kRoleConfiguration = Qt::UserRole + 5; // Its name
-constexpr int kRoleAnnotation = Qt::UserRole + 6;    // Its ID
-constexpr int kRoleView = Qt::UserRole + 7;          // The ID of a view of a presentation
 
 using document::FeatureType;
 
@@ -231,12 +227,29 @@ void DesktopWorkspace::BuildModelBrowser() {
     search->setPlaceholderText(tr("Search the model"));
     search->setClearButtonEnabled(true);
     connect(search, &QLineEdit::textChanged, this, &DesktopWorkspace::FilterBrowser);
-    column->addWidget(search);
+    auto* top = new QHBoxLayout();
+    top->setSpacing(2);
+    top->addWidget(search);
+    top->addWidget(MakeBrowserFilter(pane));
+    column->addLayout(top);
+    // As in Autodesk Inventor: an assembly by its parts and relationships, or by the steps it was made in.
+    browserMode_ = new QTabBar(pane);
+    browserMode_->setObjectName(QStringLiteral("browserMode"));
+    browserMode_->setDrawBase(false);
+    browserMode_->setExpanding(false);
+    browserMode_->addTab(tr("Assembly"));
+    browserMode_->addTab(tr("Modeling"));
+    browserMode_->setTabToolTip(0, tr("The parts, and below each one what holds it in place"));
+    browserMode_->setTabToolTip(1, tr("Every step in the order in which it was made"));
+    browserMode_->hide();
+    connect(browserMode_, &QTabBar::currentChanged, this, [this]() { RefreshBrowser(); });
+    column->addWidget(browserMode_);
 
     modelBrowser_ = new QTreeWidget(pane);
     modelBrowser_->setObjectName(QStringLiteral("modelBrowser"));
     modelBrowser_->setMinimumWidth(220);
     modelBrowser_->setHeaderHidden(true);
+    modelBrowser_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     modelBrowser_->setIndentation(16);
     modelBrowser_->setIconSize(QSize(16, 16));
     // As in a file list: F2, or a second click on the selected name, renames.
@@ -273,7 +286,19 @@ void DesktopWorkspace::BuildModelBrowser() {
             QMetaObject::invokeMethod(this, [this, view, name = item->text(0).trimmed()]() { RenameView(view, name); }, Qt::QueuedConnection);
             return;
         }
+        if (const int folder = item->data(0, kRoleFolder).toInt(); folder != 0) {
+            QMetaObject::invokeMethod(this, [this, folder, name = item->text(0).trimmed()]() { RenameFolder(folder, name); }, Qt::QueuedConnection);
+            return;
+        }
         const std::string id = item->data(0, kRoleFeatureId).toString().toStdString();
+        if (const std::string body = item->data(0, kRoleBodyId).toString().toStdString(); id.empty() && !body.empty()) {
+            QString name = item->text(0);
+            if (const QString suffix = item->data(0, kRoleSuffix).toString(); !suffix.isEmpty() && name.endsWith(suffix)) {
+                name.chop(suffix.size());
+            }
+            QMetaObject::invokeMethod(this, [this, body, name = name.trimmed()]() { RenameBody(body, name); }, Qt::QueuedConnection);
+            return;
+        }
         const auto feature = session_.GetFeature(id);
         const std::string name = item->text(0).trimmed().toStdString();
         if (!feature || feature->name == name) {
@@ -299,13 +324,17 @@ void DesktopWorkspace::BuildModelBrowser() {
 }
 
 void DesktopWorkspace::FilterBrowser(const QString& text) {
+    const int without = browserFilter_ & ~kRowProblem;
+    const bool onlyProblems = (browserFilter_ & kRowProblem) != 0;
     const std::function<bool(QTreeWidgetItem*)> show = [&](QTreeWidgetItem* item) {
-        bool any = text.isEmpty() || item->text(0).contains(text, Qt::CaseInsensitive);
+        const int traits = item->data(0, kRoleTraits).toInt();
+        bool any = (text.isEmpty() || item->text(0).contains(text, Qt::CaseInsensitive)) && (!onlyProblems || (traits & kRowProblem) != 0);
         for (int i = 0; i < item->childCount(); ++i) {
             any = show(item->child(i)) || any;
         }
+        any = any && (traits & without) == 0;
         item->setHidden(!any);
-        if (any && !text.isEmpty()) {
+        if (any && (!text.isEmpty() || onlyProblems)) {
             item->setExpanded(true);
         }
         return any;
@@ -346,7 +375,32 @@ void DesktopWorkspace::RefreshFromDocument() {
         OnSelectionChanged({}); // The selected body is gone.
     }
 
+    RefreshBrowser();
+#ifdef SPARK3D_HAS_SIMULATION
+    if (!presentation_) {
+        simulation_->ModelChanged();
+    }
+#endif
+#ifdef SPARK3D_HAS_AIRCRAFT
+    if (!presentation_) {
+        aircraft_->ModelChanged();
+    }
+#endif
+}
+
+void DesktopWorkspace::RefreshBrowser() {
     std::map<QString, bool> wasOpen{{QStringLiteral("root"), true}, {QStringLiteral("bodies"), true}, {QStringLiteral("views"), true}};
+    // The same rows stay selected.
+    const auto keyOf = [](const QTreeWidgetItem* item) {
+        const QTreeWidgetItem* above = item->parent();
+        return QStringList{item->data(0, kRoleFeatureId).toString(), item->data(0, kRoleBodyId).toString(), item->data(0, kRoleDatum).toString(),
+                           item->data(0, kRoleFolder).toString(), above ? above->data(0, kRoleFeatureId).toString() : QString()};
+    };
+    std::vector<QStringList> wasSelected;
+    for (const auto* item : modelBrowser_->selectedItems()) {
+        wasSelected.push_back(keyOf(item));
+    }
+    const QStringList wasCurrent = modelBrowser_->currentItem() ? keyOf(modelBrowser_->currentItem()) : QStringList();
     for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
         if (const QString group = (*it)->data(0, kRoleGroup).toString(); !group.isEmpty()) {
             wasOpen[group] = (*it)->isExpanded();
@@ -368,8 +422,13 @@ void DesktopWorkspace::RefreshFromDocument() {
     };
     auto* root = dragging(new QTreeWidgetItem(modelBrowser_, {surroundings_ ? tr("%1 in %2").arg(documentName_, surroundings_->assembly) : documentName_}), false);
     const auto features = session_.ListFeatures();
-    const bool isAssembly = std::any_of(features.begin(), features.end(),
-                                        [](const auto& f) { return f.type == FeatureType::Component; });
+    const bool isAssembly = IsAssembly();
+    const bool byParts = isAssembly && !presentation_ && browserMode_->currentIndex() == 0;
+    browserMode_->setVisible(isAssembly && !presentation_ && !drawingShown_);
+    const auto notes = document::ReadBrowserNotes(session_);
+    const auto trait = [](QTreeWidgetItem* item, int more) {
+        item->setData(0, kRoleTraits, item->data(0, kRoleTraits).toInt() | more);
+    };
     root->setIcon(0, MakeCadIcon(presentation_ ? QStringLiteral("new-presentation") : isAssembly ? QStringLiteral("assembly") : QStringLiteral("part"), 16));
     root->setData(0, kRoleGroup, QStringLiteral("root"));
     const auto finish = [&]() {
@@ -377,8 +436,19 @@ void DesktopWorkspace::RefreshFromDocument() {
             if (const QString group = (*it)->data(0, kRoleGroup).toString(); !group.isEmpty()) {
                 (*it)->setExpanded(wasOpen[group]);
             }
+            const QStringList key = keyOf(*it);
+            if (key.join(QString()).isEmpty()) {
+                continue;
+            }
+            if (key == wasCurrent) {
+                modelBrowser_->setCurrentItem(*it, 0, QItemSelectionModel::NoUpdate);
+            }
+            if (std::find(wasSelected.begin(), wasSelected.end(), key) != wasSelected.end()) {
+                (*it)->setSelected(true);
+            }
         }
-        if (const auto* search = findChild<QLineEdit*>(QStringLiteral("browserSearch")); !search->text().isEmpty()) {
+        const auto* search = findChild<QLineEdit*>(QStringLiteral("browserSearch"));
+        if (!search->text().isEmpty() || browserFilter_ != 0) {
             FilterBrowser(search->text());
         }
         UpdateBodyCount(static_cast<int>(session_.ListBodies().size()));
@@ -403,30 +473,42 @@ void DesktopWorkspace::RefreshFromDocument() {
 
     const auto bodies = session_.ListBodies();
     const auto bodyMaterials = document::BodyMaterials(session_);
-    auto* bodiesRoot = add(root, tr("Solid Bodies (%1)").arg(bodies.size()), QStringLiteral("solid-bodies"));
-    bodiesRoot->setData(0, kRoleGroup, QStringLiteral("bodies"));
-    for (const auto& body : bodies) {
-        QString label = QString::fromStdString(body.id);
+    const auto addBody = [&](QTreeWidgetItem* parent, const document::BodySummary& body) {
+        const auto placed = document::ComponentOfBody(features, body.id);
+        const QString name = NameOfPart(body.id);
+        QString label = name;
         const auto owner = std::find_if(features.begin(), features.end(), [&](const auto& f) {
-            return f.type >= FeatureType::GearPair && !f.outputBodyId.empty() &&
+            return f.type >= FeatureType::GearPair && f.type != FeatureType::Component && !f.outputBodyId.empty() &&
                    (body.id == f.outputBodyId || body.id.rfind(f.outputBodyId + ".", 0) == 0);
         });
-        if (owner != features.end() && body.name != owner->name) { // A standard part has a name of its own.
+        if (!placed.component && owner != features.end() && body.name != owner->name) { // A standard part has a name of its own.
             label = tr("%1 (%2)").arg(label, QString::fromStdString(body.name));
-        }
-        if (const auto placed = document::ComponentOfBody(features, body.id); placed.pattern) {
-            label = tr("%1, copy %2 in %3")
-                       .arg(QString::fromStdString(placed.component->name),
-                            QString::fromStdString(body.id.substr(body.id.find_last_not_of("0123456789") + 1)),
-                            QString::fromStdString(placed.pattern->name));
         }
         if (const auto own = bodyMaterials.find(body.id); own != bodyMaterials.end()) {
             label = tr("%1: %2").arg(label, QString::fromStdString(own->second));
         }
-        auto* item = add(bodiesRoot, label, QStringLiteral("part"));
+        auto* item = add(parent, label, QStringLiteral("part"));
         item->setData(0, kRoleBodyId, QString::fromStdString(body.id));
+        item->setData(0, kRoleSuffix, label.mid(name.size()));
+        if (!placed.component && !presentation_) {
+            item->setFlags(item->flags() | Qt::ItemIsEditable);
+        }
         item->setToolTip(0, tr("%1 faces, %2 edges").arg(body.faceCount).arg(body.edgeCount));
         MarkHiddenBody(item);
+        return item;
+    };
+    const auto modeled = std::count_if(bodies.begin(), bodies.end(), [&](const auto& body) {
+        return !document::ComponentOfBody(features, body.id).component;
+    });
+    if (!byParts || modeled > 0) {
+        auto* bodiesRoot = add(root, tr("Solid Bodies (%1)").arg(byParts ? modeled : static_cast<std::ptrdiff_t>(bodies.size())),
+                               QStringLiteral("solid-bodies"));
+        bodiesRoot->setData(0, kRoleGroup, QStringLiteral("bodies"));
+        for (const auto& body : bodies) {
+            if (!byParts || !document::ComponentOfBody(features, body.id).component) {
+                addBody(bodiesRoot, body);
+            }
+        }
     }
 
     if (const auto table = session_.Configurations(); !table.rows.empty()) {
@@ -468,6 +550,7 @@ void DesktopWorkspace::RefreshFromDocument() {
     }
     auto* origin = add(root, tr("Origin"), QStringLiteral("origin"));
     origin->setData(0, kRoleGroup, QStringLiteral("origin"));
+    trait(origin, kRowOrigin);
     const auto datums = document::ListDatums(session_);
     if (std::none_of(datums.begin(), datums.end(), [this](const auto& d) { return d.id == selectedDatum_; })) {
         selectedDatum_.clear();
@@ -505,11 +588,17 @@ void DesktopWorkspace::RefreshFromDocument() {
             }
         }
     }
-    const auto motion = isAssembly ? session_.GetAssemblyState() : document::AssemblyState{};
+    const auto components = std::any_of(features.begin(), features.end(), [](const auto& f) { return f.type == FeatureType::Component; });
+    const auto motion = components ? session_.GetAssemblyState() : document::AssemblyState{};
     const auto addFeature = [&](QTreeWidgetItem* parent, const document::FeatureNode& f) {
         auto* item = add(parent, QString::fromStdString(f.name.empty() ? f.id : f.name), IconOf(f));
         item->setData(0, kRoleFeatureId, QString::fromStdString(f.id));
         dragging(item, true)->setFlags(item->flags() | Qt::ItemIsEditable);
+        if (f.type == FeatureType::Sketch) {
+            trait(item, kRowSketch);
+        } else if (document::IsWorkFeature(f.type)) {
+            trait(item, kRowWorkFeature);
+        }
         item->setToolTip(0, f.type == FeatureType::Component
                                 ? (f.component && generators::IsLibraryKey(f.componentFile)
                                        ? tr("%1\n%2\nDouble-click to change its size or place")
@@ -529,7 +618,18 @@ void DesktopWorkspace::RefreshFromDocument() {
                 asDatum(item, f.id, datum->shown);
             }
         }
+        if (f.type == FeatureType::Component && !f.outputBodyId.empty()) {
+            item->setData(0, kRoleBodyId, QString::fromStdString(f.outputBodyId));
+            item->setData(0, kRoleIcon, IconOf(f));
+            MarkHiddenBody(item);
+        }
+        if (f.type == FeatureType::Sketch && document::IsSketchShown(notes, features, f.id) != !document::IsSketchUsed(features, f.id)) {
+            // Someone chose this. Otherwise a sketch hides once a feature uses it.
+            item->setToolTip(0, document::IsSketchShown(notes, features, f.id) ? tr("Stays visible. Right-click to change it.")
+                                                                              : tr("Hidden. Right-click to show it."));
+        }
         if (!f.error.empty()) {
+            trait(item, kRowProblem);
             item->setIcon(0, WithWarning(item->icon(0)));
             item->setForeground(0, CurrentTheme().error);
             item->setToolTip(0, tr("This feature no longer works: %1").arg(QString::fromStdString(f.error)));
@@ -539,6 +639,7 @@ void DesktopWorkspace::RefreshFromDocument() {
             item->setToolTip(0, tr("Not active, because it lies after the end of the part"));
         }
         if (f.suppressed) {
+            trait(item, kRowSuppressed);
             item->setToolTip(0, tr("Suppressed. Right-click to bring it back."));
             QFont font = modelBrowser_->font();
             font.setStrikeOut(true);
@@ -547,6 +648,73 @@ void DesktopWorkspace::RefreshFromDocument() {
         }
         return item;
     };
+    const auto isRelation = [](const document::FeatureNode& f) { return f.type == FeatureType::Constraint; };
+    /// The parts that a relationship is about.
+    const auto partsOf = [](const document::FeatureNode& f) {
+        std::vector<std::string> parts = f.toolBodyIds;
+        parts.push_back(f.targetBodyId);
+        parts.push_back(f.toolBodyId);
+        std::erase(parts, std::string());
+        std::sort(parts.begin(), parts.end());
+        parts.erase(std::unique(parts.begin(), parts.end()), parts.end());
+        return parts;
+    };
+    if (byParts) {
+        const auto count = std::count_if(features.begin(), features.end(), isRelation);
+        if (count > 0) {
+            auto* group = add(root, tr("Relationships (%1)").arg(count), QStringLiteral("constrain"));
+            group->setData(0, kRoleGroup, QStringLiteral("relationships"));
+            for (const auto& f : features) {
+                if (isRelation(f)) {
+                    auto* row = dragging(addFeature(group, f), false);
+                    if (!f.error.empty()) {
+                        group->setIcon(0, WithWarning(MakeCadIcon(QStringLiteral("constrain"), 16)));
+                        row->setToolTip(0, tr("This relationship no longer holds: %1\nDouble-click to pick its faces again.").arg(QString::fromStdString(f.error)));
+                    }
+                }
+            }
+        }
+    }
+    const std::function<void(QTreeWidgetItem*, const document::ComponentPart&)> addChildren =
+        [&](QTreeWidgetItem* parent, const document::ComponentPart& part) {
+            for (const auto& child : part.children) {
+                const bool isGroup = child.part && !child.part->children.empty();
+                auto* row = add(parent, QString::fromStdString(child.name), isGroup ? QStringLiteral("assembly") : QStringLiteral("part"));
+                row->setToolTip(0, tr("A part of %1. Open that file to change it.").arg(QString::fromStdString(part.name)));
+                if (child.part) {
+                    addChildren(row, *child.part);
+                }
+            }
+        };
+    /// What belongs below a part of the assembly: its own parts, and what holds it in place.
+    const auto addBelowPart = [&](QTreeWidgetItem* item, const document::FeatureNode& f) {
+        item->setData(0, kRoleGroup, QStringLiteral("part/") + QString::fromStdString(f.id));
+        if (f.component) {
+            addChildren(item, *f.component);
+        }
+        for (const auto& relation : features) {
+            const auto parts = isRelation(relation) ? partsOf(relation) : std::vector<std::string>();
+            if (std::find(parts.begin(), parts.end(), f.outputBodyId) == parts.end()) {
+                continue;
+            }
+            auto* row = dragging(addFeature(item, relation), false);
+            row->setFlags(row->flags() & ~Qt::ItemIsEditable); // It is renamed where all of them are.
+            QStringList others;
+            for (const auto& part : parts) {
+                if (part != f.outputBodyId) {
+                    others << NameOfPart(part);
+                }
+            }
+            if (!others.isEmpty()) {
+                row->setText(0, tr("%1 (%2)").arg(row->text(0), others.join(QStringLiteral(", "))));
+            }
+            if (!relation.error.empty()) {
+                item->setIcon(0, WithWarning(MakeCadIcon(IconOf(f), 16)));
+                item->setToolTip(0, tr("%1 no longer holds: %2").arg(QString::fromStdString(relation.name), QString::fromStdString(relation.error)));
+            }
+        }
+    };
+
     bool markerShown = false;
     const auto addMarker = [&]() {
         auto* marker = dragging(add(root, tr("End of Part"), QStringLiteral("end-of-part")), true);
@@ -555,29 +723,54 @@ void DesktopWorkspace::RefreshFromDocument() {
         marker->setToolTip(0, tr("Drag it up to roll the model back"));
         markerShown = true;
     };
+    std::map<int, QTreeWidgetItem*> folders;
     for (const auto& f : features) {
         if (f.rolledBack && !markerShown) {
             addMarker();
         }
-        if (consumedBy.contains(f.id)) {
+        if (byParts && isRelation(f)) {
             continue;
         }
-        auto* item = addFeature(root, f);
+        if (consumedBy.contains(f.id) && !notes.sharedSketches.contains(f.id)) {
+            continue;
+        }
+        QTreeWidgetItem* parent = root;
+        if (const auto* folder = notes.FolderOf(f.id)) {
+            auto& row = folders[folder->id]; // At the place of the first thing in it
+            if (!row) {
+                row = add(root, QString::fromStdString(folder->name), QStringLiteral("folder"));
+                row->setData(0, kRoleFolder, folder->id);
+                row->setData(0, kRoleGroup, QStringLiteral("folder/%1").arg(folder->id));
+                row->setFlags(row->flags() | Qt::ItemIsEditable);
+                row->setToolTip(0, tr("A folder. Drag rows onto it, or out of it."));
+            }
+            parent = row;
+        }
+        auto* item = addFeature(parent, f);
         for (const auto& sketch : features) {
             if (const auto user = consumedBy.find(sketch.id); user != consumedBy.end() && user->second == f.id) {
                 addFeature(item, sketch);
+                item->setData(0, kRoleGroup, QStringLiteral("feature/") + QString::fromStdString(f.id)); // Stays open
+            }
+        }
+        if (!byParts) {
+            continue;
+        }
+        if (f.type == FeatureType::Component) {
+            addBelowPart(item, f);
+        } else {
+            for (const auto& body : bodies) { // The copies of a pattern
+                if (const auto placed = document::ComponentOfBody(features, body.id); placed.pattern && placed.pattern->id == f.id) {
+                    addBody(item, body);
+                }
             }
         }
     }
-    if (!markerShown) {
+    if (!markerShown && !byParts) {
         addMarker();
     }
 #ifdef SPARK3D_HAS_SIMULATION
     simulation_->AddToBrowser(root, add);
-    simulation_->ModelChanged();
-#endif
-#ifdef SPARK3D_HAS_AIRCRAFT
-    aircraft_->ModelChanged();
 #endif
 
     finish();
@@ -589,8 +782,11 @@ void DesktopWorkspace::MarkHiddenBody(QTreeWidgetItem* item) const {
         return;
     }
     const bool isHidden = hiddenBodies_.contains(body.toStdString());
+    const QString icon = item->data(0, kRoleIcon).toString();
     item->setData(0, Qt::ForegroundRole, isHidden ? QVariant(QBrush(CurrentTheme().faintText)) : QVariant());
-    item->setIcon(0, MakeCadIcon(isHidden ? QStringLiteral("hide") : QStringLiteral("part"), 16));
+    if (isHidden || (item->data(0, kRoleTraits).toInt() & (kRowProblem | kRowSuppressed)) == 0) {
+        item->setIcon(0, MakeCadIcon(isHidden ? QStringLiteral("hide") : icon.isEmpty() ? QStringLiteral("part") : icon, 16));
+    }
 }
 
 void DesktopWorkspace::OnBrowserItemClicked(QTreeWidgetItem* item, int) {
@@ -636,113 +832,6 @@ void DesktopWorkspace::MarkInBrowser(const std::string& datum) {
     }
 }
 
-void DesktopWorkspace::ShowBrowserMenu(const QPoint& at) {
-    const auto* item = modelBrowser_->itemAt(at);
-#ifdef SPARK3D_HAS_SIMULATION
-    if (simulation_->ShowBrowserMenu(item, modelBrowser_->viewport()->mapToGlobal(at))) {
-        return;
-    }
-#endif
-    const QString feature = item ? item->data(0, kRoleFeatureId).toString() : QString();
-    const std::string datum = item ? item->data(0, kRoleDatum).toString().toStdString() : std::string();
-    const auto run = [this](auto command) {
-        return [this, command]() { ParameterDialog::RunCommand(this, command); };
-    };
-    QMenu menu(modelBrowser_);
-    if (!datum.empty()) {
-        const auto datums = document::ListDatums(session_);
-        const auto each = std::find_if(datums.begin(), datums.end(), [&](const auto& d) { return d.id == datum; });
-        if (each != datums.end() && each->kind == document::DatumKind::Plane) {
-            menu.addAction(tr("New Sketch"), this, run([this, datum]() {
-                               SelectDatum(datum);
-                               OnStartFaceSketch();
-                           }));
-        }
-        auto* visible = menu.addAction(tr("Visibility"), this,
-                                       run([this, datum]() { ShowDatums({datum}, !document::IsDatumShown(session_, datum)); }));
-        visible->setCheckable(true);
-        visible->setChecked(document::IsDatumShown(session_, datum));
-        menu.addSeparator();
-    } else if (item && item->data(0, kRoleGroup).toString() == QLatin1String("origin")) {
-        std::vector<std::string> planes;
-        std::vector<std::string> all;
-        for (int i = 0; i < item->childCount(); ++i) {
-            all.push_back(item->child(i)->data(0, kRoleDatum).toString().toStdString());
-            if (document::OriginPlaneOf(all.back()) >= 0) {
-                planes.push_back(all.back());
-            }
-        }
-        menu.addAction(tr("Show Planes"), this, run([this, planes]() { ShowDatums(planes, true); }));
-        menu.addAction(tr("Hide Planes"), this, run([this, planes]() { ShowDatums(planes, false); }));
-        menu.addAction(tr("Show All"), this, run([this, all]() { ShowDatums(all, true); }));
-        menu.addAction(tr("Hide All"), this, run([this, all]() { ShowDatums(all, false); }));
-        menu.addSeparator();
-    }
-    if (const auto f = session_.GetFeature(feature.toStdString())) {
-        const bool isSketch = f->type == FeatureType::Sketch && !document::IsDerived(*f);
-        menu.addAction(isSketch ? tr("Edit Sketch") : tr("Edit Feature"), this, [this, feature]() { EditFeature(feature); });
-        if (f->type == FeatureType::Component) {
-            menu.addAction(tr("Edit in Place"), this, run([this]() { OnEditInPlace(); }));
-            menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
-            menu.addAction(tr("Replace Part..."), this, run([this]() { OnReplaceComponent(); }));
-        } else if (document::IsDerived(*f)) {
-            menu.addAction(tr("Open Part"), this, run([this]() { OnOpenPart(); }));
-        }
-        menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
-        menu.addSeparator();
-        auto* suppress = menu.addAction(tr("Suppress Feature"), this,
-                                        run([this, feature]() { ToggleSuppressed(feature); }));
-        suppress->setCheckable(true);
-        suppress->setChecked(f->suppressed);
-        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this,
-                       run([this, feature]() { DeleteFeature(feature); }));
-        menu.addSeparator();
-        const auto features = session_.ListFeatures();
-        const auto here = std::find_if(features.begin(), features.end(), [&](const auto& other) { return other.id == f->id; });
-        const QString next = here + 1 == features.end() ? QString() : QString::fromStdString((here + 1)->id);
-        menu.addAction(tr("Move End of Part Here"), this, run([this, next]() { MoveInHistory({}, next); }));
-        menu.addSeparator();
-    } else if (item && item->data(0, kRoleEndOfPart).toBool()) {
-        menu.addAction(tr("Move to the End"), this, run([this]() { MoveInHistory({}, {}); }));
-        menu.addSeparator();
-    } else if (item && item->data(0, kRoleConfiguration).isValid()) {
-        const QString row = item->data(0, kRoleConfiguration).toString();
-        menu.addAction(tr("Show in the Model"), this, run([this, row]() { ActivateConfiguration(row); }));
-        menu.addAction(tr("Edit Table..."), this, run([this]() { OnShowConfigurations(); }));
-        menu.addSeparator();
-    } else if (const int view = item ? item->data(0, kRoleView).toInt() : 0; view != 0) {
-        menu.addAction(tr("Show This View"), this, run([this, view]() { ShowView(view, true); }));
-        menu.addAction(tr("Rename"), this, [this, item]() { modelBrowser_->editItem(const_cast<QTreeWidgetItem*>(item)); });
-        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, run([this, view]() { DeleteView(view); }));
-        menu.addSeparator();
-    } else if (const int annotation = item ? item->data(0, kRoleAnnotation).toInt() : 0; annotation != 0) {
-        const auto rows = AnnotationRows();
-        const bool isHidden = std::any_of(rows.begin(), rows.end(), [&](const auto& row) { return row.id == annotation && row.hidden; });
-        menu.addAction(tr("Edit Annotation"), this, [this, annotation]() { OnAnnotationActivated(annotation); });
-        menu.addAction(isHidden ? tr("Show") : tr("Hide"), this, run([this, annotation, isHidden]() { HideAnnotation(annotation, !isHidden); }));
-        menu.addAction(tr("Delete"), QKeySequence(Qt::Key_Delete), this, run([this, annotation]() { DeleteAnnotation(annotation); }));
-        menu.addSeparator();
-    } else if (const std::string body = item ? item->data(0, kRoleBodyId).toString().toStdString() : std::string(); !body.empty()) {
-        // The row under the pointer, or all selected bodies when it is one of them.
-        auto bodies = SelectedBodies();
-        if (std::find(bodies.begin(), bodies.end(), body) == bodies.end()) {
-            bodies = {body};
-        }
-        if (hiddenBodies_.contains(body)) {
-            menu.addAction(tr("Show"), this, [this, body]() { ShowBody(body); });
-        } else {
-            menu.addAction(tr("Hide"), this, [this, bodies]() { HideBodies(bodies); });
-        }
-        menu.addAction(tr("Isolate"), this, [this, bodies]() { IsolateBodies(bodies); });
-        auto* all = menu.addAction(tr("Show All"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("view.show_all")); });
-        all->setEnabled(!hiddenBodies_.empty());
-        menu.addSeparator();
-    }
-    menu.addAction(tr("Zoom All"), this, [this]() { ExecuteRegistryCommand(QStringLiteral("view.fit_all")); });
-    menu.addAction(tr("Check the Model"), this, &DesktopWorkspace::OnValidate);
-    menu.exec(modelBrowser_->viewport()->mapToGlobal(at));
-}
-
 void DesktopWorkspace::DropInBrowser(const QPoint& at) {
     const auto* dragged = modelBrowser_->currentItem();
     auto* target = modelBrowser_->itemAt(at);
@@ -752,6 +841,22 @@ void DesktopWorkspace::DropInBrowser(const QPoint& at) {
     const QString feature = dragged->data(0, kRoleFeatureId).toString();
     if (feature.isEmpty() && !dragged->data(0, kRoleEndOfPart).toBool()) {
         return;
+    }
+    if (!feature.isEmpty()) {
+        // Onto a folder or a row in it: into the folder. Anywhere else: out of it.
+        const auto folderOf = [](const QTreeWidgetItem* item) {
+            const QTreeWidgetItem* above = item ? item->parent() : nullptr;
+            return !item ? 0 : item->data(0, kRoleFolder).toInt() != 0 ? item->data(0, kRoleFolder).toInt() : above ? above->data(0, kRoleFolder).toInt() : 0;
+        };
+        const int from = folderOf(dragged);
+        const int to = folderOf(target);
+        const bool onFolder = target && target->data(0, kRoleFolder).toInt() != 0;
+        if (from != to) {
+            QMetaObject::invokeMethod(this, [this, features = ChosenFeatures(dragged), to]() { PutInFolder(features, to); }, Qt::QueuedConnection);
+        }
+        if (onFolder) {
+            return;
+        }
     }
     QString before; // The end of the history
     if (target) {

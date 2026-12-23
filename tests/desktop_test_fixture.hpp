@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/document/browser_notes.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -271,6 +272,11 @@ protected:
             }
         }
         FAIL() << "there is no " << id;
+    }
+
+    /// What the browser and the messages call a body, such as "Solid1".
+    std::string NameOf(const std::string& body) const {
+        return spark3d::document::BodyName(spark3d::document::ReadBrowserNotes(session), body);
     }
 
     /// The row with this text in the model browser.

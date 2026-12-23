@@ -77,6 +77,8 @@ struct DesktopWorkspace::OpenDocument {
     std::vector<materials::Material> materialsInFile;
     bool showsCenterOfMass = false;
     std::set<std::string> hiddenBodies;
+    std::set<int> openEnvironments;
+    bool isAssembly = false;
     bool partColors = false;
     QString appearanceId = QStringLiteral("default");
     materials::Material savedMaterial = material;
@@ -174,6 +176,12 @@ void DesktopWorkspace::MarkShownTab() {
     activeDocTab_ = shown_->tab;
 }
 
+void DesktopWorkspace::SetShownTabVisible(bool visible) {
+    for (auto* place : shown_->places) {
+        place->setVisible(visible);
+    }
+}
+
 void DesktopWorkspace::RemoveDocumentTab(const std::shared_ptr<OpenDocument>& document) {
     for (auto* place : document->places) {
         documentTabs_->removeAction(place);
@@ -220,6 +228,8 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(materialsInFile_, with.materialsInFile);
     swap(showsCenterOfMass_, with.showsCenterOfMass);
     swap(hiddenBodies_, with.hiddenBodies);
+    swap(openEnvironments_, with.openEnvironments);
+    swap(isAssembly_, with.isAssembly);
     swap(partColors_, with.partColors);
     swap(activeAppearanceId_, with.appearanceId);
     swap(savedMaterial_, with.savedMaterial);

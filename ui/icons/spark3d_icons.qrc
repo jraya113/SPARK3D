@@ -53,6 +53,9 @@
         <file>svg/align.svg</file>
         <file>svg/annotation-check.svg</file>
         <file>svg/annotation-settings.svg</file>
+        <file>svg/customize.svg</file>
+        <file>svg/document-settings.svg</file>
+        <file>svg/options.svg</file>
         <file>svg/annotations-show.svg</file>
         <file>svg/annotations.svg</file>
         <file>svg/appearance.svg</file>
@@ -88,6 +91,7 @@
         <file>svg/wall-thickness.svg</file>
         <file>svg/boundary-patch.svg</file>
         <file>svg/box.svg</file>
+        <file>svg/browser-filter.svg</file>
         <file>svg/break-view.svg</file>
         <file>svg/cancel-sketch.svg</file>
         <file>svg/cancel.svg</file>
@@ -539,6 +543,11 @@
         <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>
         <file>svg/zoom.svg</file>
+        <file>svg/break-out-view.svg</file>
+        <file>svg/slice-view.svg</file>
+        <file>svg/crop-view.svg</file>
+        <file>svg/hole-note.svg</file>
+        <file>svg/chamfer-note.svg</file>
     </qresource>
     <qresource prefix="/spark3d/ui/icons">
         <file>logo.svg</file>

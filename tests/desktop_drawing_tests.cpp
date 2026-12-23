@@ -255,7 +255,7 @@ TEST_F(DesktopDrawingTest, NotesAreWritten) {
     EXPECT_EQ(TheSheet().notes.size(), 1U);
 }
 
-/// Without a drawing. A click on the tab of the ribbon starts one.
+/// Without a drawing. The Environments tab starts one.
 class NewDrawingTest : public DesktopWorkspaceTest {
 protected:
     NewDrawingTest() {
@@ -263,13 +263,8 @@ protected:
         AddBox(60, 40, 20);
     }
 
-    /// Clicks the Drawing tab, and hands the window that opens to `use`. False when none opens.
+    /// Clicks Drawing, and hands the window that opens to `use`. False when none opens.
     bool OpenDrawingTab(const std::function<void(QDialog&)>& use) {
-        auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
-        int tab = 0;
-        while (ribbon->tabText(tab) != QStringLiteral("Drawing")) {
-            ++tab;
-        }
         bool asked = false;
         QTimer::singleShot(50, &workspace, [&]() {
             if (auto* ask = workspace.findChild<QDialog*>(QStringLiteral("newDocumentDialog"))) {
@@ -277,7 +272,7 @@ protected:
                 use(*ask);
             }
         });
-        QTest::mouseClick(ribbon->tabBar(), Qt::LeftButton, Qt::NoModifier, ribbon->tabBar()->tabRect(tab).center());
+        Click(QStringLiteral("openDrawingButton"));
         QTest::qWait(120);
         return asked;
     }

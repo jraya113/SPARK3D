@@ -43,7 +43,12 @@ const std::map<QString, Tool>& ToolButtons() {
         {QStringLiteral("sheetCircleButton"), Tool::SheetCircle},
         {QStringLiteral("sheetArcButton"), Tool::SheetArc},
         {QStringLiteral("revisionCloudButton"), Tool::Cloud},
-        {QStringLiteral("revisionMarkButton"), Tool::RevisionTag}};
+        {QStringLiteral("revisionMarkButton"), Tool::RevisionTag},
+        {QStringLiteral("breakOutButton"), Tool::BreakOut},
+        {QStringLiteral("sliceViewButton"), Tool::Slice},
+        {QStringLiteral("cropViewButton"), Tool::Crop},
+        {QStringLiteral("holeNoteButton"), Tool::HoleNote},
+        {QStringLiteral("chamferNoteButton"), Tool::ChamferNote}};
     return tools;
 }
 
@@ -68,6 +73,10 @@ void DesktopWorkspace::BuildDrawingTab() {
                tool("detailViewButton", tr("Detail"), "detail-view", tr("Enlarges a round part of a view"))});
     auto* changes = MakeSmallButtons(
         this, {tool("breakViewButton", tr("Break"), "break-view", tr("Leaves out the middle of a long part")),
+               tool("breakOutButton", tr("Break Out"), "break-out-view", tr("Takes a piece of the part away and shows the inside there")),
+               tool("sliceViewButton", tr("Slice"), "slice-view", tr("Shows only the cut faces along lines that you draw in another view"))});
+    auto* moreChanges = MakeSmallButtons(
+        this, {tool("cropViewButton", tr("Crop"), "crop-view", tr("Leaves out what is outside a frame")),
                command("flatViewButton", tr("Flat Pattern"), "flat-pattern-view", tr("Shows a sheet metal part unfolded, with its bends"),
                        [this]() { OnFlatView(); })});
     auto* dimension = MakeLargeButton(this, tool("drawingDimensionButton", tr("Dimension"), "drawing-dimension",
@@ -85,6 +94,9 @@ void DesktopWorkspace::BuildDrawingTab() {
         this, {tool("centerMarkButton", tr("Center Mark"), "center-mark", tr("Puts a cross on a circle")),
                tool("centerLineButton", tr("Center Line"), "center-line", tr("Draws the line midway between two edges or through two holes")),
                tool("holeCircleButton", tr("Hole Circle"), "hole-circle", tr("Draws the circle on which several holes lie"))});
+    auto* featureNotes = MakeSmallButtons(
+        this, {tool("holeNoteButton", tr("Hole and Thread"), "hole-note", tr("Writes the size, depth and thread of a hole, and how many there are")),
+               tool("chamferNoteButton", tr("Chamfer"), "chamfer-note", tr("Writes the length and the angle of a chamfer"))});
     auto* text = MakeLargeButton(this, tool("drawingTextButton", tr("Text"), "drawing-text", tr("Writes a note on the sheet")));
     auto* leader = MakeLargeButton(this, tool("leaderTextButton", tr("Leader\nText"), "leader-text", tr("Writes a note with an arrow to the model")));
     auto* symbols = MakeSmallButtons(
@@ -145,12 +157,13 @@ void DesktopWorkspace::BuildDrawingTab() {
                                                 tr("Prints the drawings of several documents at once"), [this]() { OnPrintDrawings(); }));
     // Two tabs, as in Inventor. The second one is there while the sheet is shown.
     drawingTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Create"), {base, projected, moreViews}, true},
-                                                               {tr("Modify"), {changes}, true},
+                                                               {tr("Modify"), {changes, moreChanges}, true},
                                                                {tr("Sketch"), {lines, moreLines}},
                                                                {tr("Sheets"), {newSheet, sheets, templates}},
                                                                {tr("Export"), {pdf, dxf, dwg, print}}}),
                                        tr("Drawing"));
     sheetAnnotateTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Dimension"), {dimension, dimensionSets, quickDimensions}, true},
+                                                                     {tr("Feature Notes"), {featureNotes}, true},
                                                                      {tr("Text"), {text, leader}, true},
                                                                      {tr("Symbols"), {symbols, moreSymbols, centers}},
                                                                      {tr("Table"), {tables, moreTables}},
@@ -181,9 +194,7 @@ QString DesktopWorkspace::TabName(int index) const {
 
 void DesktopWorkspace::ShowDrawingTabs() {
     ribbon_->setTabText(drawingTabIndex_, drawingShown_ ? tr("Place Views") : tr("Drawing"));
-    ribbon_->setTabVisible(sheetAnnotateTabIndex_, drawingShown_);
-    // The one for the 3D model has the same name.
-    ribbon_->setTabVisible(modelAnnotateTabIndex_, !drawingShown_ && !presentation_);
+    ShowUsableTabs();
     modelBrowser_->setVisible(!drawingShown_);
     drawingBrowser_->setVisible(drawingShown_);
 }

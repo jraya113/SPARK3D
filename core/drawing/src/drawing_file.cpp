@@ -210,7 +210,22 @@ json ToJson(const View& v) {
     for (const auto& part : v.breaks) {
         breaks.push_back({{"upright", part.upright}, {"from", part.from}, {"to", part.to}, {"ofParent", part.ofParent}});
     }
+    json breakOuts = json::array();
+    for (const auto& part : v.breakOuts) {
+        json outline = json::array();
+        for (const auto& p : part.outline) {
+            outline.push_back(ToJson(p));
+        }
+        breakOuts.push_back({{"outline", outline}, {"smooth", part.smooth}, {"depth", part.depth ? json(*part.depth) : json()}});
+    }
+    json slices = json::array();
+    for (const auto& slice : v.slices) {
+        slices.push_back({{"source", slice.source}, {"from", ToJson(slice.from)}, {"to", ToJson(slice.to)}});
+    }
     return {{"breaks", breaks},
+            {"crop", v.crop ? json{{"round", v.crop->round}, {"from", ToJson(v.crop->from)}, {"to", ToJson(v.crop->to)}} : json()},
+            {"breakOuts", breakOuts},
+            {"slices", slices},
             {"id", v.id},
             {"kind", NameOf(kViewKinds, v.kind)},
             {"parent", v.parent},
@@ -264,6 +279,25 @@ View ViewFrom(const json& j) {
     v.arrangement = j.value("arrangement", 0);
     for (const auto& part : ListIn(j, "breaks")) {
         v.breaks.push_back({part.at("upright").get<bool>(), Number(part.at("from")), Number(part.at("to")), part.at("ofParent").get<bool>()});
+    }
+    if (const auto it = j.find("crop"); it != j.end() && !it->is_null()) {
+        v.crop = Region{it->at("round").get<bool>(), Vec2From(it->at("from")), Vec2From(it->at("to"))};
+    }
+    for (const auto& part : ListIn(j, "breakOuts")) {
+        BreakOut breakOut;
+        for (const auto& p : part.at("outline")) {
+            breakOut.outline.push_back(Vec2From(p));
+        }
+        breakOut.smooth = part.at("smooth").get<bool>();
+        if (!part.at("depth").is_null()) {
+            breakOut.depth = Number(part.at("depth"));
+        }
+        if (IsUsable(breakOut)) {
+            v.breakOuts.push_back(std::move(breakOut));
+        }
+    }
+    for (const auto& slice : ListIn(j, "slices")) {
+        v.slices.push_back({slice.at("source").get<int>(), Vec2From(slice.at("from")), Vec2From(slice.at("to"))});
     }
     return v;
 }
@@ -328,6 +362,10 @@ json ToJson(const Note& n) {
     if (n.tip) {
         j["tip"] = ToJson(*n.tip);
     }
+    if (n.kind != NoteKind::Text) {
+        j["kind"] = n.kind == NoteKind::Hole ? "hole" : "chamfer";
+        j["anchors"] = ToJson(n.anchors);
+    }
     return j;
 }
 
@@ -340,6 +378,10 @@ Note NoteFrom(const json& j) {
     n.height = Positive(j.at("height"));
     if (const auto tip = j.find("tip"); tip != j.end()) {
         n.tip = Vec2From(*tip);
+    }
+    if (const auto kind = j.find("kind"); kind != j.end()) {
+        n.kind = *kind == "hole" ? NoteKind::Hole : NoteKind::Chamfer;
+        n.anchors = AnchorsFrom(j.at("anchors"));
     }
     return n;
 }
@@ -595,7 +637,7 @@ void Check(const Drawing& drawing) {
         }
         for (const auto& note : sheet.notes) {
             take(note.id);
-            if (note.view != 0 && !views.contains(note.view)) {
+            if ((note.view != 0 && !views.contains(note.view)) || (note.kind != NoteKind::Text && (note.view == 0 || note.anchors.empty()))) {
                 throw std::runtime_error("a note has no view");
             }
         }

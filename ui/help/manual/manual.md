@@ -2,7 +2,7 @@
 
 SPARK3D is a 3D design program. You model parts and sheet metal, put them together in assemblies, draw them on paper, test them in simulations, and make pictures and videos of them. It also has tools for circuit boards, drones, airplanes and model rockets.
 
-This manual is for SPARK3D v0.8.0-review.7. See [what is new](#whats-new) in this version.
+This manual is for SPARK3D v0.8.0-review.8. See [what is new](#whats-new) in this version.
 
 New here? Start with [your first part](#first-part). To see what else there is, go to [Find the right tab](#tabs).
 
@@ -30,7 +30,7 @@ You can also use SPARK3D without installing it: unpack the whole zip file into a
 
 **On an iPad:** it needs iPadOS 17 or newer. The app file is not signed, so a program such as Sideloadly has to sign it with your Apple account while it installs the app. With a free account, this has to be repeated every 7 days.
 
-SPARK3D opens with an empty part. To practice, add a block with **Box** in the **3D Model** tab.
+SPARK3D opens with the [Home page](#home). Click **Part** to start. To practice, add a block with **Box** in the **3D Model** tab.
 
 ### Make your first part {#first-part}
 
@@ -47,21 +47,20 @@ This makes a plate of 60 × 40 × 15 mm with two holes and one rounded corner.
 9. Click the top face, then **Hole**. Set **Diameter** to 6 and **Termination** to **Through All**. Change the two offsets, or drag the arrows, until the hole in the preview is clear of the first one, then click **OK**.
 10. Press **Ctrl+S**, choose a folder and a name, and save.
 
-If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **Extrude1**, **Fillet1** or **Hole1** in the model browser at the left.
+If a step goes wrong, press **Ctrl+Z**. To change a size later, double-click **Extrusion1**, **Fillet1** or **Hole1** in the model browser at the left.
 
-![The finished plate with a large hole, a small hole and one rounded corner. The model browser at the left lists Extrude1, Fillet1 and Hole1.](images/finished-part.png)
+![The finished plate with a large hole, a small hole and one rounded corner. The model browser at the left lists Extrusion1, Fillet1 and Hole1.](images/finished-part.png)
 
 ### What is new in this version {#whats-new}
 
-These came with v0.8.0-review.7, after v0.8.0-review.6:
+These came with v0.8.0-review.8, after v0.8.0-review.7:
 
-- **Commands:** [command panels](#panel) have arrows on the model that you drag, options as icons, and presets. Commands such as [Extrude](#extrudeButton) use the areas of a sketch that you click, and start a sketch when there is none. **Box** and **Cylinder** are drawn on a face or a plane.
-- **Parts:** [Split Face](#splitFaceButton) divides faces, [patterns](#pattern) can leave out single copies, and there are more kinds of [work planes, axes and points](#work-features). [Derive](#deriveButton) takes over bodies, sketches and parameters of another document.
-- **Sketches:** [Auto Dimension](#sketch.auto_dimension) adds the sizes that are missing, [Stretch](#sketch.stretch) moves a part of a sketch, and [Insert Points](#sketch.insert_points) reads points from a spreadsheet.
-- **3D view:** there are eleven [visual styles](#visualStyleButton), a [ground](#groundPlaneButton) with [shadows](#shadowsButton), and [sections](#sectionButton) of a half, a quarter or three quarters. You can [hide](#hideBodyButton) and [isolate](#isolateButton) bodies, and give each part [a color of its own](#partColorsButton).
-- **Assemblies:** make parts [in place](#createPartButton) and [change them there](#editInPlaceButton), choose the version of a part, and use [joint origins](#jointOriginButton), [rigid groups](#rigidGroupButton) and [contact](#contactSetButton). [Fastener Stacks](#fastenerStackButton) checks the length of screws.
-- **Drawings:** a [new drawing](#newDrawingAction) asks for the paper, and [Base View](#baseViewsButton) places the views with the mouse. The sheet is cream and follows [ASME Y14.5 or ISO](#sheetSetupButton). There are [automatic dimensions](#autoDimensionButton), shaded and [unfolded](#flatViewButton) views, and more tables and symbols.
-- **Presentations:** [Save as Presentation](#savePresentationButton) keeps views of a model in a file of its own. Drawings can show [exploded views](#baseViewsButton).
+- **Keys:** [letters start commands](#shortcuts), such as CH for Chamfer, LO for Loft and REC for Rectangle. A box beside the pointer lists the commands that fit. Drawings have letters too. Some old keys changed: Chamfer was Ctrl+Shift+K, and Trim was X.
+- **Your own commands:** [Customize](#customizeButton) changes keys, puts commands in a ribbon panel of your own, and changes the right-click menus.
+- **Settings:** the new [Tools tab](#tools) has [Application Options](#optionsButton) for what you prefer everywhere, and [Document Settings](#documentSettingsButton) for the open document. **Shortcuts** and **SpaceMouse** moved there from the View tab.
+- **Drawing views:** [Break Out](#breakOutButton) shows the inside of a part, [Slice](#sliceViewButton) shows only cut faces, and [Crop](#cropViewButton) leaves out what is outside a frame.
+- **Drawing notes:** [Hole and Thread](#holeNoteButton) and [Chamfer Note](#chamferNoteButton) measure the model and follow its changes.
+- **Android:** the app no longer opens to an empty screen now and then.
 
 ## The window {#window}
 
@@ -69,18 +68,35 @@ These came with v0.8.0-review.7, after v0.8.0-review.6:
 
 | Area | What it is for |
 | --- | --- |
-| Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, the material and the appearance |
+| Quick access bar (top) | New, Open, Save, Undo, Redo, Home View, the selection filter, [Select More](#selectMoreButton), the material and the appearance |
 | Document name (top center) | The document you are working on. A `*` after the name means unsaved changes |
 | Search commands (top right) | Type part of a command’s name and press **Enter** to run the first match |
 | Top right corner | The manual, **About SPARK3D**, and the button that switches between Desktop and Tablet mode |
 | File | New, Open, Save, Export and Parameters |
 | Ribbon | All commands, grouped in [tabs](#tabs). In a narrow window, some groups fold into one button |
-| Model browser (left) | The bodies, the origin planes and the history of features. For a drawing, the sheets and their views |
+| [Model browser](#browser) (left) | The bodies, the origin planes and the history of features. For a drawing, the sheets and their views. Right-click a row for what you can do with it |
 | 3D view (center) | Your model, with the view cube and the navigation buttons at the right |
-| Tabs below the 3D view | **Home** shows recent files. Every [open document](#documentTab) has a tab of its own |
+| Tabs below the 3D view | [Home](#home) starts new documents and shows recent files. Every [open document](#documentTab) has a tab of its own |
 | Status bar (bottom) | What the last command did, or why it was refused, and the [unit](#unitsButton) at the right |
 
+### Home page {#home}
+
+SPARK3D starts with the Home page. Click **Home** at the bottom left to come back to it.
+
+![The Home page with buttons for a new part, sheet metal part, assembly, drawing and presentation, and the recent files below.](images/home-page.png)
+
+- **New** starts a part, a sheet metal part, an assembly, a drawing or a presentation.
+- **Recent** shows the files you used last, each with a picture. Double-click one to open it. Type a part of its name in **Search recent files**, or show only one kind of file.
+
+To start with an empty part instead, clear **Start with the Home page** in the [Application Options](#optionsButton).
+
 ### Find the right tab {#tabs}
+
+The ribbon only has the tabs that fit what is open:
+
+- A part has **Sheet Metal**, and an assembly has **Assemble**.
+- **Sketch** is there while you draw a sketch.
+- Simulate, Electronics, Aircraft, Rocket, Drawing and Render open from [Environments](#environments). **Finish** at their right end closes them again.
 
 | Tab | Use it to |
 | --- | --- |
@@ -92,8 +108,10 @@ These came with v0.8.0-review.7, after v0.8.0-review.6:
 | [Rocket](#rockets) | Design a model rocket and calculate its flight |
 | [Inspect](#checks) | Measure, and check walls, draft and surfaces |
 | [Annotate](#annotate) | Write sizes, tolerances and weld symbols on the model |
+| [Tools](#tools) | Set your preferences, keys, own ribbon panel and right-click menus |
 | [Manage](#manage) | Set parameters, materials and versions, write rules and scripts, and work by voice or with an AI program |
 | [View](#view-tab) | Change how the model and the window look |
+| [Environments](#environments) | Open the tabs below, up to Render |
 | [Simulate](#simulate) | Calculate stress, vibration, heat and flow |
 | [Electronics](#electronics) | Open circuit boards from KiCad and simulate them |
 | [Aircraft](#aircraft) | Design drones and airplanes and fly them |
@@ -197,7 +215,7 @@ You can turn and zoom the view while a panel is open. Drag the panel by its titl
 
 ### Use the marking menu {#marking-menu}
 
-Click the right mouse button in the 3D view and choose a command. The commands depend on what is selected, and the menu also repeats the last command. Once you know where a command is, hold the right button, drag toward it and let go.
+Click the right mouse button in the 3D view and choose a command. The commands depend on what is selected, and the menu also repeats the last command. Once you know where a command is, hold the right button, drag toward it and let go. [Customize](#customizeButton) puts other commands in the ring.
 
 ![The marking menu over a selected face, with Extrude, Offset Face, Sketch on Face, Shell, Hole Wizard, Delete/Heal, Undo and Fit All in a ring.](images/marking-menu.png)
 
@@ -345,7 +363,7 @@ Hides every body except the selected ones, so that you can work on a part inside
 
 Hides the selected bodies, so that you can see what is behind them. The shortcut is **Alt+V**.
 
-Hidden bodies stay in the model. Drawings, mass properties, simulations and exported files still have them. In the model browser, they are grey: right-click one and choose **Show** to bring it back alone.
+Hidden bodies stay in the model. Drawings, mass properties, simulations and exported files still have them. In the model browser, they are grey: right-click one and choose **Visibility** to bring it back alone.
 
 Each document remembers its hidden bodies until you close it. They are not saved in the file.
 
@@ -486,38 +504,6 @@ SPARK3D remembers the choice.
 Swaps the direction of the mouse wheel. Rolling it away from you then zooms out instead of in.
 
 SPARK3D remembers the choice.
-
-#### Shortcuts {#shortcutsButton icon=shortcuts}
-
-Lists the keyboard shortcuts of all commands.
-
-The most useful ones are also under [Keyboard shortcuts](#shortcuts).
-
-#### SpaceMouse {#spaceMouseButton icon=spacemouse}
-
-Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each movement, what zooms, and its buttons.
-
-On Windows, a SpaceMouse moves the view while SPARK3D is the active window. The model follows the cap as if you held it in your hand:
-
-- Push the cap right or left, or pull it up and press it down, to move the model the same way.
-- Push the cap away from you to zoom out, and pull it towards you to zoom in.
-- Tilt or twist the cap to turn the model the same way. It turns around its middle while you can see all of it, and otherwise around what is in the middle of the view.
-
-On a drawing sheet, the cap moves and zooms the sheet.
-
-The windows are laid out like those of 3Dconnexion. The picture of the cap moves with yours. Changes work at once, and SPARK3D remembers them when you select **Close**.
-
-- **Speed** sets how fast everything moves.
-- **Advanced Settings** turns moving and rotation on or off, chooses what zooms, and has a speed for each of the six movements. If a movement goes the wrong way, select **Reverse** beside it. **Dominant** follows only the strongest movement at a time. In **Fly Mode** the cap moves the camera instead of the model.
-- **Buttons** chooses the command of each button. Select a command, then type a part of the name of another one.
-
-**Test Device** opens a window to check the SpaceMouse:
-
-- A picture of the cap moves the way you move yours, and a part beside it moves with your settings.
-- A bar for each movement shows its strength, and the lowest and highest value it has reached. A good device gets near -350 and 350.
-- Each button lights up while you press it, and keeps a colored frame afterwards.
-
-While this window is open, the SpaceMouse does not move your model and its buttons run no commands. **Start Again** clears the results.
 
 ## Sketching {#sketching}
 
@@ -1251,7 +1237,7 @@ The model browser lists every feature in the order it was made. SPARK3D rebuilds
 
 To remove a body, delete the feature that made it.
 
-![The model browser with End of Part placed after Extrude1. Fillet1 and Hole1 are grey below it, and the 3D view shows the plate without them.](images/history-rolled-back.png)
+![The model browser with End of Part placed after Extrusion1. Fillet1 and Hole1 are grey below it, and the 3D view shows the plate without them.](images/history-rolled-back.png)
 
 If later features no longer fit after a change, SPARK3D asks whether to keep the change anyway. Features that fail get a warning sign. Point at one to see the reason.
 
@@ -1260,6 +1246,86 @@ If later features no longer fit after a change, SPARK3D asks whether to keep the
 Opens the panel of the feature that made the selected face or edge, so that you can change its values.
 
 You can also double-click the feature in the model browser.
+
+## The model browser {#browser}
+
+The list at the left shows what the model is made of: its bodies, the origin, and every feature in the [history](#history).
+
+![The model browser with two bodies, an extrusion with its sketch, and a folder that holds two holes. One body is red, and the sketch shows its size on the model.](images/model-browser.png)
+
+Right-click a row to see what you can do with it. The most important entries are:
+
+| Row | What its menu has |
+| --- | --- |
+| The document, at the top | **Properties**, **Measure**, **Export**, and opening or closing all rows |
+| A body, such as **Solid1** | **Visibility**, **Isolate**, **Color**, **Material**, **Export** for this body alone, **Rename** and **Properties** |
+| A sketch | **Edit Sketch**, **Share Sketch**, **Redefine**, **Visibility** and **Dimension Visibility** |
+| A placed part | **Open Part**, **Edit in Place**, **Replace Part**, **Grounded**, **Relationships**, **Visibility** and **Isolate** |
+| A feature | **Edit Feature**, **Rename**, **Suppress Feature** and **Delete** |
+
+### Sketches in the browser {#browser-sketches}
+
+A sketch moves below the feature that uses it, and hides in the 3D view.
+
+- **Share Sketch** keeps it visible and at the top level, so that more features can use it.
+- **Redefine** moves it to another plane or flat face. The solids made from it follow.
+- **Dimension Visibility** shows its sizes on the model.
+
+### Folders {#browser-folders}
+
+Folders keep a long list tidy. They do not change the order of the features.
+
+Select some features, right-click one and choose **Add to New Folder**. Then drag more rows onto the folder, or out of it. **Remove Folder** keeps what is in it.
+
+### Parts of an assembly {#browser-assembly}
+
+The **Assembly** tab of the browser lists the parts. Below each part are the relationships that hold it, with the name of the other part. A warning sign marks one that no longer works. **Modeling** lists every step in the order you made it.
+
+### Properties {#properties}
+
+Right-click the name of the document at the top and choose **Properties**. The window shows the file, the mass and the size, and keeps a part number, a revision, a title, a description and comments.
+
+An assembly uses the part number in its [bill of materials](#bomButton).
+
+#### Filter {#browserFilter icon=browser-filter}
+
+Leaves rows out of the model browser: the origin, sketches, work features or suppressed features.
+
+**Show Only Problems** lists what no longer works. The field beside the button searches for a name.
+
+## Environments tab {#environments}
+
+This tab opens the parts of SPARK3D that you need only now and then. Each one has a tab of its own, which stays until you click **Finish** in it.
+
+#### Simulate {#openSimulateButton icon=simulate}
+
+Opens the [Simulate tab](#simulate), which calculates strength, heat, vibration and airflow.
+
+#### Render {#openRenderButton icon=render-picture}
+
+Opens the [Render tab](#render), which makes pictures that look like photos.
+
+#### Drawing {#openDrawingButton icon=drawing}
+
+Opens the [drawing](#drawings) of this model, or starts one.
+
+#### Electronics {#openElectronicsButton icon=circuit-board}
+
+Opens the [Electronics tab](#electronics) for circuit boards, controllers and wires.
+
+#### Aircraft {#openAircraftTabButton icon=aircraft-fly}
+
+Opens the [Aircraft tab](#aircraft) for wings, drones and their flight.
+
+#### Rocket {#openRocketButton icon=rocket-flight}
+
+Opens the [Rocket tab](#rockets) for model rockets.
+
+#### Finish {#finishEnvironmentButton icon=finish-sketch}
+
+Closes the tab and goes back to the model. Everything in it stays in the document.
+
+Tabs that hold something of the document, such as a drawing, open again with it.
 
 ## Manage tab {#manage}
 
@@ -1737,6 +1803,75 @@ The general tolerance applies to every size without one of its own. The classes 
 #### Show or Hide Annotations {#showAnnotationsButton icon=annotations-show}
 
 Shows or hides all annotations in the 3D view. Drawings show them anyway.
+
+## Tools tab {#tools}
+
+Holds your preferences, the settings of the document, and what you change about commands.
+
+#### Measure {#toolsMeasureButton icon=measure}
+
+Shows distances, angles and radii between what you click.
+
+It is the same command as [Measure](#measureButton) in the Inspect tab.
+
+#### Application Options {#optionsButton icon=options}
+
+Opens a window with what you prefer in every document. **Apply** shows a change without closing the window.
+
+- **General:** the note beside the pointer, the list of commands while you type letters, how long SPARK3D waits before it starts a command or offers [Select Other](#select), how close to a line you have to click, and how many files the Home page remembers.
+- **Save:** whether and how often SPARK3D keeps [copies of unsaved changes](#automaticSavingAction).
+- **Colors:** light or dark.
+- **Display:** the visual style, the projection, smooth turns, the view cube and the direction of the mouse wheel.
+- **Sketch:** whether the view turns to a sketch when it opens, and whether the signs of constraints show.
+- **New Documents:** millimeters or inches, and which axis points up.
+
+#### Document Settings {#documentSettingsButton icon=document-settings}
+
+Sets the unit, the material and the drawing standard of this document only.
+
+They are saved with the document. [Application Options](#optionsButton) has the unit of new documents.
+
+#### Customize {#customizeButton icon=customize}
+
+Gives commands your own keys, and makes your own ribbon panel and right-click menus. Every change works at once.
+
+- **Ribbon:** choose commands and the tab where they appear. They come in a panel named **My Commands** at the right end of that tab.
+- **Keyboard:** select a command, press the new keys, and select **Assign**. The window says when another command already has them.
+- **Marking Menu:** choose a situation, such as a selected face, then one of the eight places, and then the command for it.
+
+**Export** saves your changes in a file, and **Import** reads them on another computer. Each page can go back to how SPARK3D comes.
+
+#### Shortcuts {#shortcutsButton icon=shortcuts}
+
+Lists the keys of all commands, and lets you change them.
+
+The most useful ones are also under [Keyboard shortcuts](#shortcuts).
+
+#### SpaceMouse {#spaceMouseButton icon=spacemouse}
+
+Sets up a 3Dconnexion SpaceMouse: its speed, the direction of each movement, what zooms, and its buttons.
+
+On Windows, a SpaceMouse moves the view while SPARK3D is the active window. The model follows the cap as if you held it in your hand:
+
+- Push the cap right or left, or pull it up and press it down, to move the model the same way.
+- Push the cap away from you to zoom out, and pull it towards you to zoom in.
+- Tilt or twist the cap to turn the model the same way. It turns around its middle while you can see all of it, and otherwise around what is in the middle of the view.
+
+On a drawing sheet, the cap moves and zooms the sheet.
+
+The windows are laid out like those of 3Dconnexion. The picture of the cap moves with yours. Changes work at once, and SPARK3D remembers them when you select **Close**.
+
+- **Speed** sets how fast everything moves.
+- **Advanced Settings** turns moving and rotation on or off, chooses what zooms, and has a speed for each of the six movements. If a movement goes the wrong way, select **Reverse** beside it. **Dominant** follows only the strongest movement at a time. In **Fly Mode** the cap moves the camera instead of the model.
+- **Buttons** chooses the command of each button. Select a command, then type a part of the name of another one.
+
+**Test Device** opens a window to check the SpaceMouse:
+
+- A picture of the cap moves the way you move yours, and a part beside it moves with your settings.
+- A bar for each movement shows its strength, and the lowest and highest value it has reached. A good device gets near -350 and 350.
+- Each button lights up while you press it, and keeps a colored frame afterwards.
+
+While this window is open, the SpaceMouse does not move your model and its buttons run no commands. **Start Again** clears the results.
 
 ## Assemble tab {#assemblies}
 
@@ -3128,6 +3263,32 @@ Click the view, then where the part to leave out starts and where it ends. Dimen
 
 To show everything again, double-click the view and clear **Leave out what is between the break lines**.
 
+#### Break Out {#breakOutButton icon=break-out-view}
+
+Takes a piece off the front of the part, so that the view shows the inside there. The cut faces get hatching.
+
+1. Click the view.
+2. Click points around the piece. Click the first point again, or press Enter, to close the outline.
+3. Choose how deep the cut goes. **To the middle** cuts to the middle of the hole inside the outline, or of the part if there is none. **Distance** is measured from the front of the part.
+
+To change it later, right-click the view and choose **Edit Break-Out**. To remove it, double-click the view and clear **Show the inside at the break-outs**.
+
+#### Slice {#sliceViewButton icon=slice-view}
+
+Shows only the cut faces of the part, without anything behind them. This suits wings, blades and other shapes that change along their length.
+
+1. Click the view that should show the slices, such as a side view.
+2. In another view, click where a cutting line starts and where it ends. Draw as many lines as you need.
+3. Press Enter when all lines are drawn.
+
+Slices take no dimensions. To see the whole part again, double-click the view and clear **Show only the slices**.
+
+#### Crop {#cropViewButton icon=crop-view}
+
+Leaves out everything outside a frame.
+
+Click the view, then two opposite corners of the frame. Dimensions and notes on edges that are left out are hidden, and come back with their edges. To see everything again, double-click the view and clear **Show only what is inside the frame**.
+
 #### Flat Pattern View {#flatViewButton icon=flat-pattern-view}
 
 Shows a sheet metal part unfolded, with its bend lines and a table of its bends.
@@ -3213,6 +3374,20 @@ In an ASME drawing, these become signs: `(CB)` counterbore, `(SF)` spotface, `(C
 Writes a note with an arrow. Click what the arrow points at, then where the text goes.
 
 Drag the tip of the arrow or the text to move it. Both move along with the view.
+
+#### Hole and Thread {#holeNoteButton icon=hole-note}
+
+Writes the size of a hole, its depth, its counterbore or countersink, its thread and how many equal holes the view has.
+
+Click the circle of the hole, then where the text goes. The note follows the model. To add words, double-click the note and write around `<NOTE>`, which stands for the measured size.
+
+Threads made with the Thread command are named. Threads that are cut into the solid are not.
+
+#### Chamfer Note {#chamferNoteButton icon=chamfer-note}
+
+Writes the length and the angle of a chamfer, such as `4 X 45°`.
+
+Click the slanted edge, then the edge it makes the angle with, and then where the text goes.
 
 #### Surface Texture {#surfaceTextureButton icon=surface-texture}
 
@@ -3786,13 +3961,17 @@ Starts an empty document in the **3D Model** tab.
 
 Choose **Metric (millimeters)** or **Inch** in the window that opens. You can change it later with [Document Units](#unitsButton).
 
+#### New Sheet Metal Part {#homeNewSheetMetal icon=sheet-face}
+
+Starts an empty part in the [Sheet Metal](#sheet-metal) tab. It is on the [Home page](#home).
+
 #### New Assembly {#newAssemblyAction menu.newAssembly homeNewAssembly icon=new-assembly}
 
 Starts an empty document in the **Assemble** tab.
 
 Choose **Metric (millimeters)** or **Inch** in the window that opens. Parts keep their size, whichever unit they were made in.
 
-#### New Drawing {#newDrawingAction menu.newDrawing icon=new-drawing}
+#### New Drawing {#newDrawingAction menu.newDrawing homeNewDrawing icon=new-drawing}
 
 Opens the **Drawing** tab with an empty sheet for the current model. A window asks for the paper first:
 
@@ -3805,7 +3984,7 @@ The size that you chose last is selected the next time. If you have a start temp
 
 The dimensions use the unit of the model, whatever the paper is, and change with it. Without a model, the choice of metric or inch is also the unit of the document.
 
-#### New Presentation {#newPresentationAction menu.newPresentation icon=new-presentation}
+#### New Presentation {#newPresentationAction menu.newPresentation homeNewPresentation icon=new-presentation}
 
 Makes a presentation of the current model, as with [Save as Presentation](#savePresentationButton). Without a model, it asks for one.
 
@@ -3883,7 +4062,7 @@ A mesh can be shown, measured as a whole, moved, scaled and exported. Drawings l
 | A CAD program that cannot read STEP | **File > Export** | IGES |
 | A web page or presentation | **File > Export** | glTF |
 | A printed drawing | **Drawing** tab, **Export PDF** | PDF |
-| A drawing for another CAD program | **Drawing** tab, **Export DXF** | DXF |
+| A drawing for another CAD program | **Drawing** tab, **Export DXF** or **Export DWG** | DXF, DWG |
 | A flat pattern for cutting | **Sheet Metal** tab, **Export DXF** | DXF |
 | Assembly instructions | **Presentation** tab, **Export HTML** or **Export PDF** | HTML or PDF |
 | A mesh for simulation | **Simulate** tab, **Export Mesh** | INP for CalculiX, MSH for OpenFOAM |
@@ -3935,6 +4114,7 @@ The tools work as in Desktop mode.
 - The colored checks of the [Inspect tab](#checks): draft, wall thickness, zebra stripes and curvature.
 - The [PDM tab](#pdm).
 - **Fly** in the [Aircraft tab](#aircraft). Making and analyzing aircraft works in Tablet mode.
+- [Selecting](#select) with a window, **Select Other** and **Select More**, and measuring into a value of a command panel.
 - **Show in 3D**, **Check Fin Strength** and **Detailed Airflow** in [Rocket Flight](#rocketFlightButton). The rest of it is in the **More** menu of Tablet mode.
 
 On a Windows tablet or a laptop, tap **Desktop** to use them.
@@ -3944,7 +4124,7 @@ On a Windows tablet or a laptop, tap **Desktop** to use them.
 1. Tap **Drawing**, and choose the paper the first time.
 2. Tap **Base View**. Drag the view to its place, and tap beside it for each other view you want. Then tap **OK**.
 3. Tap a group at the left, such as **Dimensions**, choose a tool and tap the sheet. A message says what to tap next.
-4. Tap **Export** at the right for a PDF or DXF file, or **Done** to go back to the model.
+4. Tap **Export** at the right for a PDF, DXF or DWG file, or **Done** to go back to the model.
 
 Drag a view, a dimension or a text to move it. Drag beside them to move the sheet. Double-tap something to change it, or tap it and choose **Edit** or **Delete** at the bottom.
 
@@ -4122,7 +4302,9 @@ Weight is shown when the document has a material.
 
 ## Keyboard shortcuts {#shortcuts}
 
-These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
+These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes. [Customize](#customizeButton) changes the keys of a command.
+
+Type letters one after the other, for example C and then H for Chamfer. A box beside the pointer lists the commands that fit. A command starts as soon as no other one fits, or after a moment. **Enter**, **Space** or the right mouse button starts the marked one at once, the arrow keys mark another, and **Esc** closes the box.
 
 ### Files and view
 
@@ -4137,7 +4319,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | Home | Zoom All |
 | F6, F5 | Home View, Previous View |
 | Page Up | Look At |
-| Shift+F3 | Zoom Window |
+| Z | Zoom Window |
 | Alt+V | Hide the selected bodies |
 | F2, F3, F4 (hold) | Pan, Zoom, Orbit |
 | Esc | Close the tool or panel, then clear the selection |
@@ -4148,30 +4330,48 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 | --- | --- |
 | S | Start 2D Sketch |
 | E, R | Extrude, Revolve |
-| Ctrl+Shift+S, Ctrl+Shift+L | Sweep, Loft |
-| H, F, Ctrl+Shift+K | Hole, Fillet, Chamfer |
-| Shift+S, D | Shell, Draft |
+| SW, LO | Sweep, Loft |
+| H, F, CH | Hole, Fillet, Chamfer |
+| SH, D, TH | Shell, Draft, Thread |
 | O | Move a face |
 | Delete | Delete the selected faces or feature |
 | ], /, . | Work plane, work axis, work point |
-| Ctrl+Shift+R, Ctrl+Shift+O, Ctrl+Shift+M | Rectangular pattern, circular pattern, mirror |
+| RP, CP, MI | Rectangular pattern, circular pattern, mirror |
 | M | Measure |
-| P, J, C | Place, Joint, Constrain |
+| P, J, C, Ctrl+H | Place, Joint, Constrain, Replace. J, C and Ctrl+H need a part in the document |
+| FA, CF, HEM, FO, PT, CR | Face, Contour Flange, Hem, Fold, Punch, Corner, while the Sheet Metal tab is open |
 
 ### In a sketch
 
 | Shortcut | Command |
 | --- | --- |
-| L, C, A, Shift+R | Line, Circle, Arc, Rectangle |
+| L, C, A, A3 | Line, Circle, Center Point Arc, Three Point Arc |
+| REC, REC3, POL | Rectangle, Three Point Rectangle, Polygon |
+| EL, TC, SP, PO | Ellipse, Tangent Circle, Spline, Point |
 | P | Project geometry |
 | D | Dimension |
-| X, O | Trim, Offset |
+| TR, EX, O | Trim, Extend, Offset |
+| F, CH, MI | Fillet, Chamfer, Mirror |
+| RP, CP | Rectangular pattern, circular pattern |
+| MO, RO | Move, Rotate |
 | F7 | Slice Graphics |
 | F8, F9 | Show Constraints, Hide Constraints |
 | Delete | Delete the selection |
 | Tab, Enter | While drawing: go to the next size, use the typed sizes |
 | Esc | Stop the tool, then clear the selection |
 | Ctrl+Enter | Finish the sketch |
+
+### On a drawing sheet
+
+| Shortcut | Command |
+| --- | --- |
+| BV, PV, AV | Base View, Projected View, Auxiliary View |
+| SV, DV, BRV | Section, Detail and Break View |
+| D, BDA, ODS | Dimension, Baseline and Ordinate Dimension |
+| CM, CL | Center Mark, Centerline |
+| T, LE, B, BA | Text, Leader Text, Balloon, Auto Balloon |
+| FC, DI, ST, WS | Geometric Tolerance, Datum, Surface Texture, Weld Symbol |
+| PL, HTV, TB | Parts List, Hole Table, Custom Table |
 
 ## Solve common problems {#problems}
 

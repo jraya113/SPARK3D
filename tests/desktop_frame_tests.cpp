@@ -48,7 +48,7 @@ TEST_F(DesktopFrameTest, FrameAlongASketchGetsACutList) {
     });
     ExpectAdded(FeatureType::Frame, 2);
     EXPECT_EQ(Bodies(), 4U);
-    EXPECT_NE(Row(session.ListBodies()[1].id + " (IPE 80)"), nullptr);
+    EXPECT_NE(Row(NameOf(session.ListBodies()[1].id) + " (IPE 80)"), nullptr);
     EXPECT_DOUBLE_EQ(session.ListFeatures().back().parameters.at("alignV"), -1.0);
     EXPECT_DOUBLE_EQ(session.ListFeatures().back().parameters.at("alignU"), 0.0);
 

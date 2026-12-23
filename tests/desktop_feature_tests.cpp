@@ -245,7 +245,7 @@ TEST_F(DesktopFeatureTest, AnExtrusionIsEditedInOneUndoStep) {
     const auto body = LastBody();
     EXPECT_NEAR(Volume(body), 1000.0, 1.0e-6);
 
-    Edit("Extrude1", [&](QDialog& panel) {
+    Edit("Extrusion1", [&](QDialog& panel) {
         EXPECT_TRUE(session.ListBodies().empty()); // As the feature found the model
         EXPECT_DOUBLE_EQ(panel.findChild<QDoubleSpinBox*>(QStringLiteral("distance"))->value(), 5.0);
         Accept(panel, {{"distance", 8}, {"side", 3}, {"distance2", 2}});
@@ -255,7 +255,7 @@ TEST_F(DesktopFeatureTest, AnExtrusionIsEditedInOneUndoStep) {
     EXPECT_NEAR(Volume(body), 1000.0, 1.0e-6);
 
     const auto content = session.ContentId();
-    Edit("Extrude1", [&](QDialog& panel) {
+    Edit("Extrusion1", [&](QDialog& panel) {
         panel.findChild<QDoubleSpinBox*>(QStringLiteral("distance"))->setValue(50.0);
         panel.reject();
     });
@@ -276,7 +276,7 @@ TEST_F(DesktopFeatureTest, AFieldTakesFormulasAndFollowsTheirParameters) {
     EXPECT_NEAR(Volume(LastBody()), 2000.0, 1.0e-6);
 
     workspace.RefreshFromDocument();
-    Edit("Extrude1", [&](QDialog& panel) {
+    Edit("Extrusion1", [&](QDialog& panel) {
         const auto* box = panel.findChild<QDoubleSpinBox*>(QStringLiteral("distance"));
         EXPECT_EQ(box->text(), QStringLiteral("width / 2 = 20 mm"));
         Type(panel, "distance", QStringLiteral("3"));
@@ -295,7 +295,7 @@ TEST_F(DesktopFeatureTest, MeasuresOneItemOrTheDistanceBetweenTwo) {
     ClickAndUse(QStringLiteral("measureButton"), [&](QDialog& panel) {
         const auto* note = panel.findChild<QLabel*>(QStringLiteral("measurement"));
         ASSERT_NE(note, nullptr);
-        EXPECT_TRUE(note->text().contains(QString::fromStdString(second))) << "all bodies at first";
+        EXPECT_TRUE(note->text().contains(QString::fromStdString(NameOf(second)))) << "all bodies at first";
         Select(Face(first, {1, 0, 0}), true);
         EXPECT_TRUE(note->text().contains(QStringLiteral("600 mm²"))) << note->text().toStdString();
         Select(Face(second, {-1, 0, 0}), true);
@@ -705,9 +705,9 @@ TEST_F(DesktopFeatureTest, EdgesOfAFilletCanBePickedAgain) {
 
     Edit("Fillet1", [&](QDialog& panel) {
         // The edge that the fillet replaced is there again.
-        EXPECT_EQ(panel.findChild<QToolButton*>(QStringLiteral("edges"))->text(), QStringLiteral("1 edge of body_1"));
+        EXPECT_EQ(panel.findChild<QToolButton*>(QStringLiteral("edges"))->text(), QStringLiteral("1 edge of Solid1"));
         Select(EdgeWhere(box, upright(40, 40)), true);
-        EXPECT_EQ(panel.findChild<QToolButton*>(QStringLiteral("edges"))->text(), QStringLiteral("2 edges of body_1"));
+        EXPECT_EQ(panel.findChild<QToolButton*>(QStringLiteral("edges"))->text(), QStringLiteral("2 edges of Solid1"));
         Accept(panel);
     });
     EXPECT_NEAR(32000.0 - Volume(box), 2.0 * one, 1.0e-3) << status;

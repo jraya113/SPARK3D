@@ -68,6 +68,9 @@ std::vector<BomLine> DesktopWorkspace::PartLines() const {
 }
 
 QString DesktopWorkspace::PartNumberOf(const BomLine& line) {
+    if (!line.partNumber.empty()) {
+        return QString::fromStdString(line.partNumber);
+    }
     return QString::fromStdString(line.file.empty() ? PartNumber(line.bodies.front()) : line.name);
 }
 

@@ -22,6 +22,7 @@ add_library(spark3d_document STATIC
     src/body_materials.cpp
     src/sheet_metal_style.cpp
     src/body_to_part.cpp
+    src/browser_notes.cpp
     src/component.cpp
     src/component_copy.cpp
     src/curve_equation.cpp
@@ -56,6 +57,7 @@ add_library(spark3d_document STATIC
     src/parameter_sheet_text.hpp
     src/parameter_table.cpp
     src/presentation_file.cpp
+    src/project_properties.cpp
 )
 add_library(spark3d::document ALIAS spark3d_document)
 

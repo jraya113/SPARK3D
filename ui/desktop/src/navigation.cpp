@@ -4,6 +4,7 @@
 #include "ribbon_builder.hpp"
 #include "section_tool.hpp"
 #include "spark3d/document/related_parts.hpp"
+#include "command_catalog.hpp"
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
@@ -54,6 +55,7 @@ void DesktopWorkspace::BuildNavigationBar() {
         const QString command = QString::fromLatin1(entry.command);
         button->setObjectName(QStringLiteral("nav.") + command);
         button->setToolTip(entry.tip);
+        button->setProperty("command", command); // ApplyCustomization adds the keys.
         button->setFocusPolicy(Qt::NoFocus);
         button->setCheckable(entry.tool != NavigationTool::None);
         SetThemedIcon(button, QString::fromLatin1(entry.icon), 20);
@@ -79,12 +81,12 @@ void DesktopWorkspace::BuildMiniToolbar() {
         QString tip;
     };
     const Entry entries[] = {
-        {SelectionKind::Face, "sketch.on_face", "sketch", tr("Create Sketch (S)")},
-        {SelectionKind::Face, "model.extrude", "extrude", tr("Extrude (E)")},
-        {SelectionKind::Face, "model.offset_face", "offset-face", tr("Move this face (O)")},
-        {SelectionKind::Face, "model.hole", "hole", tr("Hole (H)")},
-        {SelectionKind::Edge, "model.fillet", "fillet", tr("Fillet (F)")},
-        {SelectionKind::Edge, "model.chamfer", "chamfer", tr("Chamfer (Ctrl+Shift+K)")},
+        {SelectionKind::Face, "sketch.on_face", "sketch", tr("Create Sketch")},
+        {SelectionKind::Face, "model.extrude", "extrude", tr("Extrude")},
+        {SelectionKind::Face, "model.offset_face", "offset-face", tr("Move this face")},
+        {SelectionKind::Face, "model.hole", "hole", tr("Hole")},
+        {SelectionKind::Edge, "model.fillet", "fillet", tr("Fillet")},
+        {SelectionKind::Edge, "model.chamfer", "chamfer", tr("Chamfer")},
         {SelectionKind::None, "model.edit_feature", "edit-feature", tr("Edit Feature")},
     };
     for (const auto& entry : entries) {
@@ -203,11 +205,19 @@ void DesktopWorkspace::ShowMarkingMenu(const QPoint& at) {
     } else if (selection_.kind == SelectionKind::Body) {
         context = shell::SelectionContext::SolidBody;
     }
+    std::array<MarkingMenuWidget::Entry, 8> entries;
+    const auto own = OwnMenu(context, inSketch_);
+    for (std::size_t i = 0; own && i < entries.size(); ++i) {
+        if (const auto* command = catalog_->Find((*own)[i])) {
+            entries[i] = {command->id, command->label, command->icon};
+        }
+    }
     markingMenu_->ShowAt(at, context,
                          inSketch_ ? shell::WorkbenchContext::ActiveSketch : shell::WorkbenchContext::Part,
                          shell::CommandRegistry::Instance().FindById(lastCommand_.toStdString())
                              ? tr("Repeat %1").arg(CommandLabel(lastCommand_))
-                             : QString());
+                             : QString(),
+                         own ? &entries : nullptr);
 }
 
 bool DesktopWorkspace::HandleViewKey(const QKeyEvent* event, bool pressed) {
@@ -386,6 +396,7 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
         return;
     } else if (std::exchange(pickedByMouse_, false) && !sectionTool_->IsRunning()) {
         const QSignalBlocker quiet(modelBrowser_);
+        modelBrowser_->clearSelection();
         modelBrowser_->setCurrentItem(nullptr); // The row of an earlier choice no longer counts.
         ShowMiniToolbar();
     } else {
@@ -398,7 +409,7 @@ void DesktopWorkspace::ShowSelection(const viewport::SelectionInfo& selection) {
 }
 
 QString DesktopWorkspace::SelectionText() const {
-    const QString body = QString::fromStdString(selection_.bodyId);
+    const QString body = NameOfPart(selection_.bodyId);
     const int count = std::max(1, static_cast<int>(selectedItems_.size()));
     const bool ofBody = selection_.kind != SelectionKind::Body && selection_.kind != SelectionKind::Area &&
                         selection_.kind != SelectionKind::Sketch;
@@ -447,7 +458,7 @@ QString DesktopWorkspace::PickText() const {
     }
     // Only what is on one body counts, because one feature changes one body.
     const auto count = SelectedIds().size();
-    const QString body = QString::fromStdString(selection_.bodyId);
+    const QString body = NameOfPart(selection_.bodyId);
     if (count <= 1) {
         return (edges ? tr("1 edge of %1") : tr("1 face of %1")).arg(body);
     }

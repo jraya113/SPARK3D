@@ -20,12 +20,8 @@ RibbonItem DesktopWorkspace::CommandItem(const char* name, const QString& text, 
                                          const QString& tip) {
     const auto* command = shell::CommandRegistry::Instance().FindById(commandId);
     const QString id = QString::fromLatin1(commandId);
-    QString help = tip;
-    if (!command->shortcut.empty()) {
-        help += tr("<br>Shortcut: %1").arg(QString::fromStdString(command->shortcut));
-    }
     return {QString::fromLatin1(name), text, QString::fromStdString(command->iconName),
-            [this, id]() { ExecuteRegistryCommand(id); }, help};
+            [this, id]() { ExecuteRegistryCommand(id); }, tip, id}; // ApplyCustomization adds the keys.
 }
 
 void DesktopWorkspace::BuildPartTab() {

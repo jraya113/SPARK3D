@@ -1,0 +1,178 @@
+#include "spark3d/ui/desktop/desktop_workspace.hpp"
+
+#include "ribbon_builder.hpp"
+#include "spark3d/document/component.hpp"
+
+#include <QComboBox>
+#include <QTabBar>
+#include <QTabWidget>
+#include <QToolButton>
+
+#include <algorithm>
+#include <map>
+
+// Which tabs the ribbon has. As in Autodesk Inventor, a part, an assembly and a presentation each
+// have their own, and the special fields of work come from the Environments tab.
+namespace spark3d::ui::desktop {
+
+using document::FeatureType;
+
+void DesktopWorkspace::BuildEnvironmentsTab() {
+    struct Entry {
+        const char* name;
+        QString text;
+        const char* icon;
+        QString tab;
+        QString tip;
+    };
+    const auto open = [this](const Entry& entry) -> QWidget* {
+        return MakeLargeButton(this, {QString::fromLatin1(entry.name), entry.text, QString::fromLatin1(entry.icon),
+                                      [this, tab = entry.tab]() { SelectRibbonTabByName(tab); }, entry.tip});
+    };
+    std::vector<QWidget*> simulate{open({"openSimulateButton", tr("Simulate"), "simulate", tr("Simulate"),
+                                         tr("Strength, heat, vibration and airflow of the model")})};
+    std::vector<QWidget*> present{open({"openRenderButton", tr("Render"), "render-picture", tr("Render"),
+                                        tr("Makes a picture that looks like a photo")})};
+    present.push_back(MakeLargeButton(this, {QStringLiteral("openDrawingButton"), tr("Drawing"), QStringLiteral("drawing"),
+                                             [this]() { OnNewDrawing(); }, tr("Opens the drawing of this model, or starts one")}));
+    std::vector<QWidget*> fields{open({"openElectronicsButton", tr("Electronics"), "circuit-board", tr("Electronics"),
+                                       tr("Circuit boards, controllers, wires and what their circuit does")})};
+#ifdef SPARK3D_HAS_AIRCRAFT
+    fields.push_back(open({"openAircraftTabButton", tr("Aircraft"), "aircraft-fly", tr("Aircraft"),
+                           tr("Wings, drones, their airflow and their flight")}));
+#endif
+    fields.push_back(open({"openRocketButton", tr("Rocket"), "rocket-flight", tr("Rocket"),
+                           tr("Builds a model rocket and estimates its flight")}));
+    environmentsTabIndex_ = ribbon_->addTab(
+        MakeRibbonTab(ribbon_, {{tr("Begin"), simulate}, {tr("Present"), present}, {tr("Fields of Work"), fields}}), tr("Environments"));
+}
+
+void DesktopWorkspace::SortTabs() {
+    const std::map<QString, TabUse> uses{
+        {tr("3D Model"), TabUse::Model},        {tr("Sketch"), TabUse::Sketch},           {tr("Sheet Metal"), TabUse::Part},
+        {tr("Assemble"), TabUse::Assembly},     {tr("Design"), TabUse::Model},            {tr("Rocket"), TabUse::Environment},
+        {tr("Inspect"), TabUse::Always},        {tr("Tools"), TabUse::Tools},             {tr("Manage"), TabUse::Model},
+        {tr("View"), TabUse::Always},           {tr("Simulate"), TabUse::Environment},    {tr("Electronics"), TabUse::Environment},
+        {tr("Aircraft"), TabUse::Environment},  {tr("Render"), TabUse::Environment},      {tr("Presentation"), TabUse::Presentation},
+        {tr("Environments"), TabUse::Model},    {tr("PDM"), TabUse::Always},
+    };
+    for (int i = 0; i < ribbon_->count(); ++i) {
+        const auto use = uses.find(ribbon_->tabText(i));
+        // Two tabs are called Annotate, and that of the drawing has another name while it is open.
+        tabUses_.push_back(i == drawingTabIndex_          ? TabUse::Environment
+                           : i == sheetAnnotateTabIndex_  ? TabUse::Sheet
+                           : i == modelAnnotateTabIndex_  ? TabUse::Model
+                           : use == uses.end()            ? TabUse::Always
+                                                          : use->second);
+        auto* page = dynamic_cast<RibbonPage*>(ribbon_->widget(i));
+        if (!page) {
+            continue;
+        }
+        const TabUse kind = tabUses_.back();
+        if (kind == TabUse::Environment) {
+            page->AddLastPanel({tr("Exit"),
+                                {MakeLargeButton(this, {QString::fromLatin1(kFinishEnvironment), tr("Finish"), QStringLiteral("finish-sketch"),
+                                                        [this, i]() { CloseEnvironment(i); }, tr("Closes this tab and shows the model")})},
+                                true});
+        }
+        if (kind != TabUse::Sketch && ribbon_->tabText(i) != tr("View") && kind != TabUse::Tools) {
+            // As in Autodesk Inventor, a command of the model finishes the sketch and uses it.
+            page->SetGuard([this]() { return !inSketch_ || OnFinishSketch(); });
+        }
+    }
+}
+
+bool DesktopWorkspace::IsAssembly() const {
+    if (isAssembly_) {
+        return true;
+    }
+    const auto features = session_.ListFeatures();
+    return std::any_of(features.begin(), features.end(), [](const auto& f) { return f.type == FeatureType::Component; });
+}
+
+bool DesktopWorkspace::HasContentsFor(int tab) const {
+    if (tab == drawingTabIndex_) {
+        return drawingStarted_;
+    }
+    if (tab == aircraftTabIndex_) {
+        return !aircraftData_.empty();
+    }
+    if (tab == rocketTabIndex_) {
+        const auto features = session_.ListFeatures();
+        return std::any_of(features.begin(), features.end(),
+                           [](const auto& f) { return f.type >= FeatureType::RocketNose && f.type <= FeatureType::RocketLoad; });
+    }
+    return ribbon_->tabText(tab) == tr("Electronics") && (device_ || !wiring_.empty());
+}
+
+bool DesktopWorkspace::ShowsTab(int tab) const {
+    const bool model = !presentation_;
+    if (atHome_) {
+        return tabUses_[static_cast<std::size_t>(tab)] == TabUse::Tools;
+    }
+    switch (tabUses_[static_cast<std::size_t>(tab)]) {
+    case TabUse::Always:
+    case TabUse::Tools: return true;
+    case TabUse::Model: return model && !(tab == modelAnnotateTabIndex_ && drawingShown_); // That of the sheet has the same name.
+    case TabUse::Part: return model && !IsAssembly();
+    case TabUse::Assembly: return model && IsAssembly();
+    case TabUse::Presentation: return !model;
+    case TabUse::Sketch: return inSketch_;
+    case TabUse::Sheet: return drawingShown_;
+    case TabUse::Environment:
+        // A presentation is there to be drawn and rendered.
+        return openEnvironments_.contains(tab) || (presentation_ && (tab == drawingTabIndex_ || tab == renderTabIndex_)) || HasContentsFor(tab);
+    }
+    return true;
+}
+
+int DesktopWorkspace::FirstTab() const {
+    const TabUse wanted = presentation_ ? TabUse::Presentation : IsAssembly() ? TabUse::Assembly : TabUse::Model;
+    const auto found = std::find(tabUses_.begin(), tabUses_.end(), wanted);
+    return found == tabUses_.end() ? 0 : static_cast<int>(found - tabUses_.begin());
+}
+
+void DesktopWorkspace::ShowUsableTabs() {
+    if (tabUses_.empty()) {
+        return; // The window is still being built.
+    }
+    const bool all = !presentation_;
+    materialCombo_->setEnabled(all);
+    appearanceCombo_->setEnabled(all);
+    if (viewport_) {
+        viewport_->SetDatumsVisible(all && !inSketch_); // Axes and work planes are for building the model.
+    }
+    if (!atHome_ && !ShowsTab(ribbon_->currentIndex())) {
+        GoToTab(FirstTab());
+    }
+    // New ones first, because Qt opens another tab by itself when the last one goes.
+    for (const bool shows : {true, false}) {
+        for (int i = 0; i < ribbon_->count(); ++i) {
+            if (ShowsTab(i) == shows && ribbon_->isTabVisible(i) != shows) {
+                ribbon_->setTabVisible(i, shows);
+            }
+        }
+    }
+}
+
+void DesktopWorkspace::GoToTab(int tab) {
+    ribbon_->setTabVisible(tab, true);
+    ribbon_->setCurrentIndex(tab);
+}
+
+void DesktopWorkspace::OpenEnvironment(int tab) {
+    if (tab >= 0 && !tabUses_.empty() && tabUses_[static_cast<std::size_t>(tab)] == TabUse::Environment && openEnvironments_.insert(tab).second) {
+        ribbon_->setTabVisible(tab, true);
+    }
+}
+
+void DesktopWorkspace::CloseEnvironment(int tab) {
+    openEnvironments_.erase(tab);
+    if (ribbon_->currentIndex() == tab || (tab == drawingTabIndex_ && drawingShown_)) {
+        GoToTab(FirstTab());
+    }
+    ShowUsableTabs();
+    emit StatusMessage(tr("Closed the tab. Everything in it stays in the document."));
+}
+
+} // namespace spark3d::ui::desktop
