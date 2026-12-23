@@ -1,5 +1,9 @@
 #include "sketch_model_fixture.hpp"
+#include "spark3d/document/document_file.hpp"
 #include "spark3d/document/plastic_rule.hpp"
+#include "spark3d/kernel/molded_part.hpp"
+
+#include <filesystem>
 
 namespace {
 
@@ -252,6 +256,150 @@ TEST_F(PlasticFeaturesTest, AreSavedAndOpened) {
     std::swap(session, other);
     EXPECT_NEAR(Volume(upper), head, 1e-6);
     EXPECT_NEAR(Volume(lower), thread, 1e-6);
+}
+
+/// A box of 60 x 40 x 20 under z = 0 as a molded part with walls of 2, open at the top.
+class MoldedPartTest : public SketchModelTest {
+protected:
+    void SetUp() override {
+        body = Box(60, 40, 20, {0, 0, -20});
+        FeatureNode f = From(FeatureType::MoldedPart, {}, body);
+        f.targetFaceIds = {FaceWhere(body, [](const auto& face) { return face.normal.z > 0.9; })};
+        f.parameters = {{param::kThickness, 2}};
+        part = Add(f);
+        ASSERT_NEAR(Volume(body), kShell, 1e-6);
+    }
+    FeatureNode Element(kernel::MoldedRole role, const std::string& sketch, double distance = 0.0) {
+        FeatureNode f = From(FeatureType::MoldedElement, sketch, body);
+        f.parameters = {{param::kKind, static_cast<double>(role)}, {param::kThickness, 1}};
+        if (distance > 0.0) {
+            f.parameters[param::kExtent] = static_cast<double>(MoldedExtent::Distance);
+            f.parameters[param::kDistance] = distance;
+        }
+        return f;
+    }
+    FeatureNode RibAcross() { return Element(kernel::MoldedRole::Rib, Sketch(Drawing().Chain({{-5, 20}, {90, 20}}, false))); }
+    /// A lower box at the right side, open at the top like the part.
+    FeatureNode SideBox() {
+        auto f = Element(kernel::MoldedRole::Shape, Sketch(Drawing().Rect({55, 10}, {80, 30})), 10);
+        f.parameters[param::kFlipped] = 1;
+        return f;
+    }
+
+    static constexpr double kShell = 60 * 40 * 20 - 56 * 36 * 18;
+    std::string body;
+    std::string part;
+};
+
+TEST_F(MoldedPartTest, TheOrderOfTheElementsHasNoEffect) {
+    Add(RibAcross());
+    EXPECT_NEAR(Volume(body), kShell + 56 * 18, 1e-6);
+    Add(SideBox());
+    // The new box is 20 long outside, with walls of 2, and the wall between both is gone up to its floor.
+    const double box = 20 * 20 * 10 - 18 * 16 * 8;
+    const double both = kShell + box - 2 * 16 * 8 + 56 * 18 + 20 * 8;
+    // Where the outside has an inner corner, the inside is round, so that the wall is even.
+    const double joined = Volume(body);
+    EXPECT_NEAR(joined, both, 60) << "the rib goes on into the box";
+    Add(Element(kernel::MoldedRole::Cutout, Sketch(Drawing().Rect({10, 15}, {20, 25}))));
+    const double withHole = joined - 10 * 10 * 2 - 10 * 18;
+    EXPECT_NEAR(Volume(body), withHole, 1e-6);
+
+    // The same the other way around.
+    SetUp();
+    Add(Element(kernel::MoldedRole::Cutout, Sketch(Drawing().Rect({10, 15}, {20, 25}))));
+    Add(SideBox());
+    Add(RibAcross());
+    EXPECT_NEAR(Volume(body), withHole, 1e-6);
+}
+
+TEST_F(MoldedPartTest, AShapeOnTheOpenSideLeavesTheRestOpen) {
+    Add(RibAcross());
+    Add(Element(kernel::MoldedRole::Shape, Sketch(Drawing().Rect({40, 10}, {80, 30})), 10));
+    int seen = 0;
+    double top = 0.0;
+    for (const auto& face : session.ListFaces(body)) {
+        if (face.info.normal.z > 0.99 && std::abs(face.info.centroid.z) < 1e-6) {
+            ++seen;
+            top += face.info.area;
+        }
+    }
+    EXPECT_GT(seen, 0);
+    EXPECT_NEAR(top, 344 + 54 * 1, 1e-3) << "only the rim and the rib, which ends where the wall of the upper box stands on it";
+    // The upper box is 40 x 20 x 10. Its inside goes on into the part below, and has a floor where it stands out.
+    const double upper = 40 * 20 * 10 - 16 * 16 * 8 - 20 * 16 * 6;
+    EXPECT_NEAR(Volume(body), kShell + upper + 56 * 18, 1e-3);
+
+}
+
+TEST_F(MoldedPartTest, PocketsKeepAWallAndRibsLeaveRoom) {
+    const auto freely = Element(kernel::MoldedRole::Pocket, Sketch(Drawing().Rect({20, 10}, {30, 20})), 5);
+    EXPECT_FALSE(session.AddFeature(freely).ok) << "it touches nothing";
+    Add(Element(kernel::MoldedRole::Pocket, Sketch(Drawing().Rect({3, 10}, {13, 20})), 5));
+    // Its walls of 2, with round edges, stand inside around a hole of 10 x 10 x 5. One of them goes into the side.
+    EXPECT_NEAR(Volume(body), kShell + 13 * 14 * 7 - 10 * 10 * 5, 80);
+    Add(RibAcross());
+    const double before = Volume(body);
+    const auto device = Box(20, 10, 10, {30, 15, -12});
+    auto room = Element(kernel::MoldedRole::KeepOut, {});
+    room.toolBodyId = device;
+    room.parameters[param::kKeepTools] = 1;
+    Add(room);
+    EXPECT_NEAR(Volume(body), before - 20 * 10, 1e-6);
+    EXPECT_TRUE(session.GetBodyShape(device)) << "the device stays";
+    auto post = Element(kernel::MoldedRole::Rib, {});
+    post.toolBodyId = Box(4, 4, 30, {52, 5, -25});
+    Add(post);
+    EXPECT_NEAR(Volume(body), before - 20 * 10 + 4 * 4 * 18, 1e-6);
+    EXPECT_FALSE(session.GetBodyShape(post.toolBodyId));
+}
+
+TEST_F(MoldedPartTest, ElementsGoInFrontOfFillets) {
+    FeatureNode round = From(FeatureType::Fillet, {}, body);
+    for (const auto& edge : session.ListEdges(body)) {
+        const auto& m = edge.info.midpoint;
+        if (std::abs(m.x) + std::abs(m.y) + std::abs(m.z + 10) < 1e-6) {
+            round.targetEdgeIds = {edge.id};
+        }
+    }
+    round.parameters = {{param::kRadius, 1}};
+    const auto fillet = Add(round);
+    const double rounded = Volume(body);
+    auto rib = RibAcross();
+    const auto preview = session.PreviewFeature(rib);
+    EXPECT_TRUE(preview) << preview.error;
+    const auto id = Add(rib);
+    EXPECT_NEAR(Volume(body), rounded + 56 * 18, 1e-6);
+    EXPECT_EQ(session.GetFeature(id)->type, FeatureType::MoldedElement);
+    const auto features = session.ListFeatures();
+    EXPECT_EQ(features.back().id, fillet);
+    EXPECT_EQ(features[features.size() - 2].id, id);
+    ASSERT_TRUE(session.Undo().ok);
+    EXPECT_NEAR(Volume(body), rounded, 1e-6);
+    ASSERT_TRUE(session.SetParameter(part, param::kThickness, 3).ok);
+    EXPECT_GT(Volume(body), rounded);
+}
+
+TEST_F(MoldedPartTest, SaysWhatDoesNotWork) {
+    EXPECT_NE(Fails(Element(kernel::MoldedRole::Shape, Sketch(Drawing().Rect({100, 0}, {110, 10})), 5)).find("touch"), std::string::npos);
+    EXPECT_NE(Fails(Element(kernel::MoldedRole::Rib, Sketch(Drawing().Chain({{0, 60}, {60, 60}}, false)))).find("inside"), std::string::npos);
+    auto elsewhere = RibAcross();
+    elsewhere.targetBodyId = Box(5, 5, 5, {100, 0, 0});
+    EXPECT_NE(Fails(elsewhere).find("not a molded part"), std::string::npos);
+}
+
+TEST_F(MoldedPartTest, SavedPartsTakeFurtherElements) {
+    Add(RibAcross());
+    const double before = Volume(body);
+    const auto path = std::filesystem::temp_directory_path() / "spark3d_molded_part.spark3d";
+    ASSERT_TRUE(SaveDocument(session.ExportState(), path));
+    const auto state = LoadDocument(path);
+    std::filesystem::remove(path);
+    ASSERT_TRUE(state) << state.error;
+    ASSERT_TRUE(session.LoadState(state.value).ok);
+    EXPECT_NEAR(Volume(body), before, 1e-6);
+    const auto preview = session.PreviewFeature(SideBox());
+    EXPECT_TRUE(preview) << preview.error;
 }
 
 } // namespace

@@ -7,6 +7,8 @@
 #include "spark3d/document/component.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/document/linked_file.hpp"
+#include "spark3d/document/point_clouds.hpp"
+#include "spark3d/document/layup.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -170,6 +172,10 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::Untrim, "Untrim"},
     NamedValue{FeatureType::Unstitch, "Unstitch"},
     NamedValue{FeatureType::ReverseNormal, "ReverseNormal"},
+    NamedValue{FeatureType::MoldedPart, "MoldedPart"},
+    NamedValue{FeatureType::MoldedElement, "MoldedElement"},
+    NamedValue{FeatureType::GlueJoint, "GlueJoint"},
+    NamedValue{FeatureType::CompositeLayup, "CompositeLayup"},
 };
 
 constexpr std::array kBooleanOps{
@@ -500,6 +506,33 @@ generators::HarnessPlan HarnessFrom(const json& j) {
     return plan;
 }
 
+json ToJson(const Layup& layup) {
+    json j = json::array();
+    for (const auto& ply : layup.plies) {
+        j.push_back({{"material", ply.material}, {"thickness", ply.thickness}, {"angle", ply.angle}});
+        if (ply.boundary >= 0) {
+            j.back()["boundary"] = ply.boundary;
+        }
+    }
+    return j;
+}
+
+Layup LayupFrom(const json& j) {
+    Layup layup;
+    if (!j.is_array() || j.size() > kMostPlies) {
+        throw std::runtime_error("the layers are not a list, or too many");
+    }
+    for (const auto& p : j) {
+        LayupPly ply;
+        ply.material = p.value("material", std::string());
+        ply.thickness = p.at("thickness").get<double>();
+        ply.angle = p.value("angle", 0.0);
+        ply.boundary = std::max(-1, p.value("boundary", -1));
+        layup.plies.push_back(std::move(ply));
+    }
+    return layup;
+}
+
 SketchData SketchFrom(const json& j) {
     SketchData sketch;
     sketch.nextId = j.at("nextId").get<int>();
@@ -614,6 +647,9 @@ json ToJson(const FeatureNode& f) {
     if (!f.suppressedWith.empty()) {
         j["suppressedWith"] = f.suppressedWith;
     }
+    if (f.notLoaded) {
+        j["notLoaded"] = true;
+    }
     if (f.rolledBack) {
         j["rolledBack"] = true;
     }
@@ -660,6 +696,9 @@ json ToJson(const FeatureNode& f) {
     }
     if (f.harness) {
         j["harness"] = ToJson(*f.harness);
+    }
+    if (f.layup) {
+        j["plies"] = ToJson(*f.layup);
     }
     return j;
 }
@@ -708,6 +747,7 @@ FeatureNode FeatureFrom(const json& j) {
     }
     f.formulas = j.value("formulas", std::map<std::string, std::string>());
     f.suppressedWith = j.value("suppressedWith", std::string());
+    f.notLoaded = f.suppressed && f.type == FeatureType::Component && j.value("notLoaded", false);
     f.rolledBack = j.value("rolledBack", false);
     f.error = j.value("error", std::string());
     if (const auto brep = j.find("brep"); brep != j.end()) {
@@ -722,6 +762,9 @@ FeatureNode FeatureFrom(const json& j) {
         for (const auto& frame : *frames) {
             f.frames.push_back({Vec3From(frame.at(0)), Vec3From(frame.at(1)), Vec3From(frame.at(2))});
         }
+    }
+    if (const auto plies = j.find("plies"); plies != j.end()) {
+        f.layup = std::make_shared<const Layup>(LayupFrom(*plies));
     }
     if (const auto harness = j.find("harness"); harness != j.end()) {
         f.harness = std::make_shared<const generators::HarnessPlan>(HarnessFrom(*harness));
@@ -967,6 +1010,19 @@ kernel::Result<generators::HarnessPlan> ParseHarness(std::string_view text) {
     }
 }
 
+std::string SerializeLayup(const Layup& layup) {
+    return ToJson(layup).dump();
+}
+
+kernel::Result<Layup> ParseLayup(std::string_view text) {
+    using Out = kernel::Result<Layup>;
+    try {
+        return Out::Success(LayupFrom(json::parse(text)));
+    } catch (const std::exception& ex) {
+        return Out::Failure(std::string("The layers are damaged: ") + ex.what());
+    }
+}
+
 std::string SerializeCage(const freeform::Cage& cage) {
     return ToJson(cage).dump();
 }
@@ -989,6 +1045,7 @@ kernel::Result<bool> SaveDocument(const DocumentState& state, const std::filesys
             f.componentFile = NameFrom(folder, f.componentFile);
         }
     }
+    NamePointCloudsFrom(written.records, folder);
     const auto j = DocumentToJson(written);
     const auto text = j ? TextOf(j.value) : kernel::Result<std::string>::Failure(j.error);
     if (!text) {
@@ -1020,7 +1077,7 @@ kernel::Result<std::string> ReadDocumentText(const std::filesystem::path& path) 
     return text ? Out::Success(std::move(*text)) : Out::Failure(error);
 }
 
-kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, ComponentLibrary* library) {
+kernel::Result<DocumentState> LoadDocumentWithoutParts(const std::filesystem::path& path, ComponentLibrary& library) {
     using Out = kernel::Result<DocumentState>;
     const auto bytes = ReadBytes(path);
     if (!bytes) {
@@ -1039,13 +1096,14 @@ kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, Co
     if (const auto package = package::Reader::Open(bytes.value)) {
         state.value.finished = ReadBodies(*package, HistoryOf(j), state.value);
     }
-    ComponentLibrary own;
+    FindPointClouds(state.value.records, path);
     for (auto& f : state.value.features) {
         if (!f.componentFile.empty()) {
             if (!generators::IsLibraryKey(f.componentFile)) {
                 f.componentFile = LinkedFile(path, f.componentFile);
             }
-            f.component = (library ? *library : own).Load(f);
+            f.component = f.type == FeatureType::Component && !generators::IsLibraryKey(f.componentFile) ? library.StandIn(f)
+                                                                                                         : library.Load(f);
         }
     }
     return state;
@@ -1096,6 +1154,47 @@ kernel::Result<kernel::Shape> ReadPartShape(const std::filesystem::path& path) {
         }
     }
     return shapes.empty() ? Out::Failure("The document has no bodies") : kernel::MakeCompound(shapes);
+}
+
+void LeaveOutParts(DocumentState& state, const std::set<std::string>& featureIds, ComponentLibrary& library) {
+    const auto* version = state.configurations.Find(state.configurations.active);
+    const auto isOff = [&](const std::string& id) {
+        const auto cell = version ? version->suppressed.find(id) : std::map<std::string, bool>::const_iterator{};
+        return version && cell != version->suppressed.end() && cell->second;
+    };
+    for (auto& f : state.features) {
+        if (f.type != FeatureType::Component) {
+            continue;
+        }
+        if (featureIds.contains(f.id) && (!f.suppressed || f.notLoaded)) {
+            f.suppressed = f.notLoaded = true;
+            f.suppressedWith.clear();
+            f.component = library.StandIn(f);
+            continue;
+        }
+        if (std::exchange(f.notLoaded, false)) {
+            f.suppressed = isOff(f.id);
+            for (auto& other : state.features) {
+                if (!f.suppressed && other.suppressedWith == f.id) {
+                    other.suppressed = isOff(other.id);
+                    other.suppressedWith.clear();
+                }
+            }
+        }
+        if (f.component && f.component->read) {
+            f.component = library.Load(f);
+        }
+    }
+}
+
+kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, ComponentLibrary* library) {
+    ComponentLibrary own;
+    auto& used = library ? *library : own;
+    auto state = LoadDocumentWithoutParts(path, used);
+    if (state) {
+        LeaveOutParts(state.value, {}, used);
+    }
+    return state;
 }
 
 } // namespace spark3d::document

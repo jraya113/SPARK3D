@@ -12,11 +12,14 @@
 namespace spark3d::document {
 
 /// Read access to one body of the model while a feature is evaluated.
+struct MoldedState; // See molded_features.hpp
+
 struct BodyView {
     const kernel::Shape* shape = nullptr;
     const std::vector<FaceRef>* faces = nullptr;
     const std::vector<EdgeRef>* edges = nullptr;
     sheetmetal::OpenBendsPtr openBends{}; // The bends of a sheet that lie flat for now
+    std::shared_ptr<const MoldedState> molded{}; // Of a MoldedPart
 };
 
 /// One change that a feature made to a body: what it joined or cut away.
@@ -66,6 +69,7 @@ struct FeatureOutcome {
     std::string bodyName{}; // Of `shape`, when it is new. Empty takes the name of the feature
     /// The bends of the target body that lie flat from now on, or null in it for none.
     std::optional<sheetmetal::OpenBendsPtr> openBends{};
+    std::shared_ptr<const MoldedState> molded{}; // Of the target body, when a MoldedPart made it
 };
 
 /// True for the features evaluated here rather than in DocumentSession itself.

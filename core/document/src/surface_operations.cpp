@@ -121,17 +121,7 @@ Outcome Trim(const FeatureNode& f, const FeatureContext& context) {
         if (!IsClosedProfile(*sketch->sketch)) {
             tool = kernel::SideOfCurves(curves, sketch->plane, *surface.shape);
         } else {
-            // A closed outline cuts straight through, in both directions.
-            const auto faces = kernel::MakeProfileFaces(curves, sketch->plane);
-            const auto box = KernelAdapter::ComputeBoundingBox(*surface.shape);
-            if (!faces || !box) {
-                return Fail(faces ? box.error : faces.error);
-            }
-            const auto& [o, n, x] = sketch->plane;
-            const double reach = 1.0 + 2.0 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()) +
-                                 std::hypot(o.x - box.value.min.x, o.y - box.value.min.y, o.z - box.value.min.z);
-            const auto start = kernel::TranslateShape(faces.value, {-n.x * reach, -n.y * reach, -n.z * reach});
-            tool = start ? kernel::ExtrudeFaces(start.value, {n.x * 2 * reach, n.y * 2 * reach, n.z * 2 * reach}) : start;
+            tool = ThroughOutline(*sketch, *surface.shape);
         }
     } else {
         const auto plane = ToolPlane(f, context, StandardPlane::XY);
@@ -259,6 +249,19 @@ Outcome Reverse(const FeatureNode& f, const FeatureContext& context) {
 }
 
 } // namespace
+
+kernel::Result<Shape> ThroughOutline(const FeatureNode& sketch, const Shape& body) {
+    const auto faces = kernel::MakeProfileFaces(ProfileOf(*sketch.sketch), sketch.plane);
+    const auto box = KernelAdapter::ComputeBoundingBox(body);
+    if (!faces || !box) {
+        return kernel::Result<Shape>::Failure(faces ? box.error : faces.error);
+    }
+    const auto& [o, n, x] = sketch.plane;
+    const double reach = 1.0 + 2.0 * std::hypot(box.value.SizeX(), box.value.SizeY(), box.value.SizeZ()) +
+                         std::hypot(o.x - box.value.min.x, o.y - box.value.min.y, o.z - box.value.min.z);
+    const auto start = kernel::TranslateShape(faces.value, {-n.x * reach, -n.y * reach, -n.z * reach});
+    return start ? kernel::ExtrudeFaces(start.value, {n.x * 2 * reach, n.y * 2 * reach, n.z * 2 * reach}) : start;
+}
 
 kernel::Result<FeatureOutcome> EvaluateSurface(const FeatureNode& f, const FeatureContext& context) {
     switch (f.type) {

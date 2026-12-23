@@ -730,9 +730,11 @@ The picture is saved in the document, without the place and camera details that 
 
 #### Insert Drawing {#sketch.insert_drawing icon=insert-drawing}
 
-Adds the lines and curves of a DXF or SVG file to the sketch. Choose the file, its units, the layers and the place.
+Adds the lines and curves of a DXF, SVG or PDF file to the sketch. Choose the file, its units, the layers and the place.
 
 Ends that meet are joined, so closed outlines can be extruded straight away. Lines, polylines, circles, arcs, ellipses, splines and points are read. Text, dimensions and hatches are left out, and a message says how many.
+
+Of a PDF file you choose the page. Only lines that a program drew can be read, not a scanned page, which is a picture.
 
 A drawing with more than 800 circles and arcs is fixed in place, because it is too large to move.
 
@@ -1073,6 +1075,16 @@ Raises or engraves a sketch or text on a flat or round face. It needs a sketch.
 
 On a flat face, a **Taper** makes the shape smaller away from the face.
 
+#### From Drawing {#partFromDrawingButton model.from_drawing icon=part-from-drawing}
+
+Makes a part from its views in a flat drawing. Draw the views in one sketch, or insert a DXF, DWG, SVG or PDF file into it, and leave a gap between them.
+
+1. Click **From Drawing** and choose the sketch. The picture in the panel numbers the views.
+2. Choose the **Projection** and check which side each view shows.
+3. Say what the lines inside a view are. By default, circles are holes.
+
+Each view becomes a sketch on its side of the part, and the part is what all views have in common. A pocket that no outline shows is not in it. Add that with the usual commands, and change the part with its sketches.
+
 #### Derive {#deriveButton model.derive icon=derive}
 
 Takes over bodies, sketches or parameters of another document, and follows them when they change there.
@@ -1342,6 +1354,47 @@ Adds a raised strip along the rim of a shell, and the groove for it in the other
 3. Set the width and the height.
 
 The rim must be flat. Choose **Groove** to sink the strip into the selected body instead.
+
+#### Molded Part {#moldedPartButton model.molded_part icon=molded-part}
+
+Turns a solid into a part with thin walls that takes further elements in any order.
+
+1. Draw the outside of the part as one solid.
+2. Click **Molded Part** and select the flat sides that stay open.
+3. Set the **Wall thickness**.
+
+Then add to it with [Element](#moldedElementButton).
+
+#### Element {#moldedElementButton model.molded_element icon=molded-element}
+
+Adds an element to a [Molded Part](#moldedPartButton), from a sketch or from a body. Say what it is for, and it finds its place by itself:
+
+- An **outer shape** is hollowed together with the part.
+- A **pocket** gets a wall around it.
+- A **rib or post inside** ends at the walls.
+- A **space that ribs leave free** makes room for a component.
+- A **cutout** goes through walls and ribs.
+
+It has no effect which one you add first. An element also goes in front of fillets and other features that finish the part.
+
+#### Layup {#compositeButton model.composite icon=composite-layup}
+
+Makes a composite part from layers of fiber cloth or tape on the faces of a mold or another body.
+
+1. Click **Layup** and select the faces that the layers lie on. They must touch each other.
+2. Choose the direction of **0 degrees**.
+3. Set the material, thickness and angle of the first layer, and click **Add** for each further one. The list goes from the mold outwards.
+4. For a layer that covers only a part, draw its closed outline in a sketch first and choose it as the **Outline**.
+
+**Mirror** adds the same layers in the opposite order. The panel says if the layers are symmetric and balanced. If not, the part can warp or twist.
+
+#### Ply Patterns {#plyPatternsButton model.ply_patterns icon=ply-patterns}
+
+Lists the layers of a [Layup](#compositeButton) with their area and mass, and shows each one flat.
+
+The fibers run from left to right. You can save the patterns as DXF for a cutter, and the list as a table.
+
+A layer on a surface that curves both ways has to stretch. The list says how much, so that you can divide it into smaller pieces.
 
 #### Rest {#restButton model.rest icon=rest}
 
@@ -1928,6 +1981,12 @@ Turns an imported mesh into a solid that you can model with.
 2. For a mesh with more than 5,000 triangles, choose whether to **Simplify** it and how many triangles to keep.
 
 Triangles that lie in one plane become one flat face. Round parts stay faceted, so a hole is a ring of small flat faces and cannot be changed as one cylinder. SPARK3D closes small gaps in the mesh and says how many there were and how wide the largest was. A gap wider than about a quarter of the mesh stays open, and then the mesh stays a mesh. A solid can have up to 20,000 faces, and commands get slow above about 5,000. To make a detailed scan fit, use **Simplify**.
+
+#### Point Cloud {#pointCloudButton icon=point-cloud}
+
+Shows the points of a 3D scanner beside the model, with their colors. It reads XYZ, TXT, CSV, ASC, PTS, PTX, PLY and LAS files.
+
+Choose the unit of the file and the place. The points stay in their own file, so keep it with the document. When a file has more than 10 million points, some are left out evenly. Right-click the cloud in the browser to change, hide or remove it.
 
 #### Export {#exportButton exportAction file.export icon=export}
 
@@ -2633,7 +2692,29 @@ While the parts are apart, you can select their faces, but not their edges.
 
 #### Interference {#interferenceButton icon=interference}
 
-Lists which bodies overlap or touch.
+Checks all visible parts against each other. Lists the ones that overlap, and those that are closer than the smallest gap.
+
+Click a row to see the two parts, with the overlap in red. **Accept This Pair** leaves a pair out from now on, such as a screw in its thread. The document keeps the gap and the accepted pairs.
+
+#### Load Parts {#loadPartsButton openPartlyAction asm.load_parts icon=load-parts}
+
+Takes parts out of a large assembly to make it faster, or loads them again. The bill of materials still counts them.
+
+Uncheck the parts that you don't need now. What holds on to them rests until they are back. To open a large file without waiting for all of its parts, choose **File > Open Partly**. A plain **Open** always loads everything.
+
+#### Glue Joint {#glueJointButton asm.glue_joint icon=glue-joint}
+
+Says which faces of two parts are glued together.
+
+Select the faces with glue, then the other part, and enter the glue and the thickness of its layer. The panel shows the glued area and how much glue it takes. With the shear strength from the data sheet of the glue, it also shows the load at which the joint would break if it is loaded evenly.
+
+The joint is a row in the browser. The parts keep their shape and can still move, so add a constraint to hold them.
+
+#### Removal Path {#removalPathButton asm.removal_path icon=removal-path}
+
+Finds a way to take parts out without hitting the others.
+
+Select the parts that come out and choose **Find a Way**. Then play the motion, or drag the slider. Hidden parts do not count, so hide what you take off first. When no way is found, there may still be a very narrow one.
 
 #### Fastener Stacks {#fastenerStackButton asm.fastener_stack icon=fastener-stack}
 
@@ -2929,6 +3010,8 @@ The outside follows the standard. The inside is only a likeness, because every m
 Makes a compression, extension, torsion or disc spring, and shows its stiffness.
 
 The stiffness is computed from the usual formulas for spring steel or stainless steel. For a compression spring the panel also shows the force and the stress when it is pressed together. Compare the stress with what the maker of the wire allows.
+
+To press a compression or disc spring together between two parts, click **Pressed by** and then the flat face at its other end. The spring gets as long as the gap and follows when a part moves. The panel shows the force in it.
 
 ## Rocket tab {#rockets}
 

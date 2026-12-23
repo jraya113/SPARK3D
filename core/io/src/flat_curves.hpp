@@ -28,4 +28,8 @@ struct FlatMove {
 [[nodiscard]] kernel::ProfileCurve EllipseArc(const kernel::Vec2& center, const kernel::Vec2& along, const kernel::Vec2& across,
                                               double from, double sweep);
 
+/// A sketch leaves out a control point that lies on the one before, which changes the curve. Then a
+/// spline through points of the curve takes its place.
+[[nodiscard]] kernel::ProfileCurve Sound(const kernel::ProfileCurve& curve);
+
 } // namespace spark3d::io::detail

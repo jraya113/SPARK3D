@@ -192,6 +192,7 @@ void DesktopWorkspace::BuildStatusBarAndDocumentTabs() {
     connect(unitButton_, &QToolButton::clicked, this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnDocumentUnits(); }); });
     connect(this, &DesktopWorkspace::DocumentMutated, this, &DesktopWorkspace::FollowBoard);
     connect(this, &DesktopWorkspace::DocumentMutated, this, &DesktopWorkspace::ShowUnit);
+    connect(this, &DesktopWorkspace::DocumentMutated, this, [this]() { ShowPointClouds(); });
     statusBar()->addPermanentWidget(unitButton_);
     ShowUnit();
     statusBar()->addPermanentWidget(bodyCountLabel_);

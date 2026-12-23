@@ -104,6 +104,10 @@ public:
     /// Lines, shapes and paths. As in the file, the second coordinate points down.
     [[nodiscard]] static kernel::Result<Sketch2DData> ImportSvg(
         const std::filesystem::path& path);
+    /// The lines and curves that a program drew on a page, which counts from 1. Text and pictures are left out,
+    /// and so are the lines of a scanned page, which is a picture.
+    [[nodiscard]] static kernel::Result<Sketch2DData> ImportPdf(const std::filesystem::path& path, int page = 1);
+    [[nodiscard]] static kernel::Result<int> CountPdfPages(const std::filesystem::path& path);
 
     [[nodiscard]] static kernel::Result<bool> ExportDrawingPdf2D(
         const Drawing2D& drawing,
