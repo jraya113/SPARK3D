@@ -77,7 +77,11 @@ void LocalPdmServer::Start() const {
     process.setProgram(Text(program));
     QStringList arguments{QStringLiteral("--vault"), Text(vault), QStringLiteral("--port"), QString::number(port)};
     // For one computer, it goes when nobody needs it. Others would find it missing.
-    arguments += network ? QStringList{QStringLiteral("--network")} : QStringList{QStringLiteral("--stop-when-idle"), QStringLiteral("10")};
+    if (network) {
+        arguments << QStringLiteral("--network");
+    } else {
+        arguments << QStringLiteral("--stop-when-idle") << QStringLiteral("10");
+    }
     process.setArguments(arguments);
     process.setStandardInputFile(QProcess::nullDevice());
     process.setStandardOutputFile(QProcess::nullDevice());
