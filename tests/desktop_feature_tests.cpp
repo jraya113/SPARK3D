@@ -1645,17 +1645,18 @@ TEST_F(DesktopFeatureTest, AFormIsOpenedBridgedAndFilled) {
     ClickAndAccept(QStringLiteral("formButton"), {{"width", 60}, {"depth", 20}, {"height", 20}, {"facesX", 5}, {"facesY", 1}, {"facesZ", 1}});
     const auto body = LastBody();
     const double before = Volume(body);
-    const auto nearest = [](const auto& list, double x, double z) {
+    const auto middle = [](const auto& info) {
+        if constexpr (requires { info.centroid; }) {
+            return info.centroid;
+        } else {
+            return info.midpoint;
+        }
+    };
+    const auto nearest = [&](const auto& list, double x, double z) {
         std::string best;
         double least = 1.0e9;
         for (const auto& item : list) {
-            const auto& c = [&]() -> const auto& {
-                if constexpr (requires { item.info.centroid; }) {
-                    return item.info.centroid;
-                } else {
-                    return item.info.midpoint;
-                }
-            }();
+            const auto c = middle(item.info);
             const double apart = std::abs(c.x - x) + std::abs(c.z - z);
             if (apart < least) {
                 least = apart;
