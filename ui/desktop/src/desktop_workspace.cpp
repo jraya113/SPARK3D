@@ -95,6 +95,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
     BuildRecovery();
     UseUnitOfNewDocuments();
+    drawing_.Reset(FreshDrawing()); // The sheet goes with the unit.
     MarkSaved();
     statusBar()->showMessage(tr("Ready"));
 }

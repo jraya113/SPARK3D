@@ -1,10 +1,14 @@
 #include "desktop_test_fixture.hpp"
+#include "drawing_canvas.hpp"
 
 #include "spark3d/document/length_unit.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 #include "spark3d/viewport/measurement.hpp"
 
+#include <QAction>
+#include <QRadioButton>
 #include <QSettings>
+#include <QTabWidget>
 
 using spark3d::document::LengthUnit;
 
@@ -115,6 +119,51 @@ TEST_F(DesktopUnitsTest, NewDocumentsCanStartInInches) {
     EXPECT_EQ(workspace.Unit(), LengthUnit::Inch) << status;
     EXPECT_FALSE(workspace.IsModified());
     EXPECT_FALSE(session.CanUndo());
+}
+
+TEST_F(DesktopUnitsTest, ANewPartAssemblyOrDrawingAsksForTheUnit) {
+    const auto choose = [this](const char* menu, const char* unit) {
+        bool asked = false;
+        QTimer::singleShot(0, &workspace, [&]() {
+            if (auto* ask = workspace.findChild<QDialog*>(QStringLiteral("newDocumentDialog"))) {
+                asked = true;
+                if (unit) {
+                    ask->findChild<QRadioButton*>(QLatin1String(unit))->setChecked(true);
+                    ask->accept();
+                } else {
+                    ask->reject();
+                }
+            }
+        });
+        workspace.findChild<QAction*>(QLatin1String(menu))->trigger();
+        return asked;
+    };
+    const auto width = [this]() {
+        auto* ribbon = workspace.findChild<QTabWidget*>(QStringLiteral("InventorRibbon"));
+        for (int i = 0; i < ribbon->count(); ++i) {
+            if (ribbon->tabText(i) == QStringLiteral("Drawing")) {
+                ribbon->setCurrentIndex(i);
+            }
+        }
+        return workspace.findChild<spark3d::ui::desktop::DrawingCanvas*>()->CurrentSheet().width;
+    };
+
+    EXPECT_TRUE(choose("menu.newPart", "inch"));
+    EXPECT_EQ(workspace.Unit(), LengthUnit::Inch);
+    EXPECT_FALSE(workspace.IsModified());
+    EXPECT_DOUBLE_EQ(width(), 431.8); // An inch document starts with an ANSI sheet.
+    AddBox(25.4, 25.4, 25.4);
+    EXPECT_FALSE(choose("menu.newDrawing", "metric")); // It follows the part.
+    EXPECT_EQ(workspace.Unit(), LengthUnit::Inch);
+
+    EXPECT_TRUE(choose("menu.newAssembly", "metric"));
+    EXPECT_EQ(workspace.Unit(), LengthUnit::Millimeter);
+    EXPECT_DOUBLE_EQ(width(), 420.0);
+    EXPECT_TRUE(choose("menu.newDrawing", nullptr));
+    EXPECT_EQ(workspace.Unit(), LengthUnit::Millimeter);
+    EXPECT_TRUE(choose("menu.newDrawing", "inch"));
+    EXPECT_EQ(workspace.Unit(), LengthUnit::Inch);
+    EXPECT_DOUBLE_EQ(width(), 431.8);
 }
 
 TEST_F(DesktopUnitsTest, MeasuringFollowsTheUnit) {
