@@ -546,6 +546,13 @@ ConstraintId SketchSolver::AddSymmetric(EntityId ptA, EntityId ptB, EntityId lin
     return h;
 }
 
+ConstraintId SketchSolver::AddMidpoint(EntityId pt, EntityId line, EntityId workplane) {
+    const Slvs_hConstraint h = impl_->nextConstraint++;
+    impl_->constraints.push_back(
+        Slvs_MakeConstraint(h, kDefaultGroup, SLVS_C_AT_MIDPOINT, workplane, 0.0, pt, 0, line, 0));
+    return h;
+}
+
 ConstraintId SketchSolver::AddFixedPoint(EntityId pt, EntityId workplane) {
     const Slvs_hConstraint h = impl_->nextConstraint++;
     impl_->constraints.push_back(

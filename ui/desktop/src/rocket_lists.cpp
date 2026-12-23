@@ -78,6 +78,10 @@ const std::vector<CatalogPart>& ReadyParts() {
     return kParts;
 }
 
+QTreeWidgetItem* NewRow(const QStringList& cells) {
+    return new Row(cells);
+}
+
 std::optional<std::size_t> ChooseRow(QWidget* parent, const QString& title, const QStringList& columns,
                                      const std::vector<ListRow>& rows, const QString& note) {
     QDialog dialog(parent);
@@ -98,7 +102,7 @@ std::optional<std::size_t> ChooseRow(QWidget* parent, const QString& title, cons
     list->setAlternatingRowColors(false);
     QList<QTreeWidgetItem*> items;
     for (const auto& row : rows) {
-        auto* item = new Row(row.cells);
+        auto* item = NewRow(row.cells);
         item->setData(0, Qt::UserRole, static_cast<qulonglong>(row.index));
         items << item;
     }

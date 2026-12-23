@@ -333,8 +333,17 @@ std::string NumberText(double value, int decimals) {
     return out == "-0" ? "0" : out;
 }
 
+std::string LengthNumber(double mm, double unit, int decimals) {
+    return NumberText(mm / unit, decimals + (unit > 10.0 ? 1 : 0));
+}
+
+std::string DimensionNumber(const Dimension& dimension, double value) {
+    return dimension.kind == DimensionKind::Angle ? NumberText(value, dimension.decimals)
+                                                  : LengthNumber(value, dimension.unit, dimension.decimals);
+}
+
 std::string DimensionText(const Dimension& dimension, double value) {
-    const auto number = [&](double v) { return NumberText(v, dimension.decimals); };
+    const auto number = [&](double v) { return DimensionNumber(dimension, v); };
     const auto offset = [&](double v) { return (v > 0.0 ? "+" : "") + number(v); };
     std::string text = dimension.prefix;
     // Exact and reference sizes have no tolerance.

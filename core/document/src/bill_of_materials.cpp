@@ -1,5 +1,6 @@
 #include "spark3d/document/bill_of_materials.hpp"
 
+#include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/generators/library.hpp"
 
@@ -18,7 +19,7 @@ bool SamePart(const BomLine& a, const BomLine& b) {
         return false;
     }
     // Modeled bodies are the same part when neither their name nor their size tells them apart.
-    return !a.file.empty() || (a.name == b.name && std::abs(a.volume - b.volume) <= 1.0e-6 * a.volume);
+    return !a.file.empty() || (a.name == b.name && a.material == b.material && std::abs(a.volume - b.volume) <= 1.0e-6 * a.volume);
 }
 
 /// Adds to the line of the same part, or makes a new line.
@@ -41,7 +42,19 @@ BomLine LineOf(const ComponentPart& part, bool mirrored, const std::string& fall
     const auto material = part.properties.find("material");
     line.material = material == part.properties.end() || material->second.empty() ? fallback : material->second;
     line.ownVolume = part.ownVolume;
-    line.ownMassKg = part.ownVolume * kCubicMetersPerCubicMillimeter * density(line.material, &part);
+    double rest = part.ownVolume;
+    for (const auto& [name, volume] : part.otherMaterials) {
+        rest -= volume;
+        line.ownMassKg += volume * kCubicMetersPerCubicMillimeter * density(name, &part);
+    }
+    if (part.otherMaterials.empty() || rest > 1.0e-9 * part.ownVolume) {
+        line.ownMassKg += rest * kCubicMetersPerCubicMillimeter * density(line.material, &part);
+    } else {
+        line.material.clear(); // Nothing has the material of the document.
+    }
+    for (const auto& [name, volume] : part.otherMaterials) {
+        line.material += (line.material.empty() ? "" : "; ") + name;
+    }
     for (const auto& child : part.children) {
         if (child.part) {
             Add(line.children, LineOf(*child.part, child.mirrored != mirrored, fallback, density));
@@ -77,6 +90,7 @@ void AddParts(std::vector<BomLine>& out, const std::vector<BomLine>& lines, int 
 std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::string& material,
                                      const std::string& fallback, const DensityOf& density) {
     const auto features = session.ListFeatures();
+    const auto materials = BodyMaterials(session);
     std::vector<BomLine> lines;
     for (const auto& body : session.ListBodies()) {
         const auto placed = ComponentOfBody(features, body.id);
@@ -85,10 +99,11 @@ std::vector<BomLine> BillOfMaterials(const ICommandSession& session, const std::
             line = LineOf(*placed.component->component, placed.mirrored, fallback, density);
         } else {
             line.name = body.name.empty() ? body.id : body.name;
-            line.material = material;
+            const auto own = materials.find(body.id);
+            line.material = own == materials.end() ? material : own->second;
             line.count = 1;
             line.volume = line.ownVolume = body.volume;
-            line.massKg = line.ownMassKg = body.volume * kCubicMetersPerCubicMillimeter * density(material, nullptr);
+            line.massKg = line.ownMassKg = body.volume * kCubicMetersPerCubicMillimeter * density(line.material, nullptr);
         }
         line.bodies = {body.id};
         Add(lines, std::move(line));

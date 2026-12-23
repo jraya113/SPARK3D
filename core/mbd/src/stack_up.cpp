@@ -887,28 +887,32 @@ kernel::Result<StackUpSet> ParseStackUps(std::string_view text) {
     return kernel::Result<StackUpSet>::Success(std::move(set));
 }
 
-std::string ReportCsv(const StackUp& stack, const StackResult& result) {
+std::string ReportCsv(const StackUp& stack, const StackResult& result, document::LengthUnit unit) {
     const auto quoted = [](std::string text) {
         for (std::size_t at = 0; (at = text.find('"', at)) != std::string::npos; at += 2) {
             text.insert(at, 1, '"');
         }
         return '"' + text + '"';
     };
+    const bool isInch = unit == document::LengthUnit::Inch;
+    const auto size = [&](double mm) {
+        return isInch ? drawing::NumberText(mm / document::MillimetersIn(unit), 5) : Number(mm);
+    };
     std::ostringstream out;
     out.imbue(std::locale::classic());
-    out << "Stack-up," << quoted(stack.name) << "\n\nStep,Nominal,Upper,Lower,Share worst case %,Share statistical %\n";
+    out << "Stack-up," << quoted(stack.name) << (isInch ? "\nUnit,in" : "") << "\n\nStep,Nominal,Upper,Lower,Share worst case %,Share statistical %\n";
     for (const auto& step : result.chain) {
-        out << quoted(step.name) << ',' << Number(step.nominal) << ',' << Number(step.limits.upper) << ',' << Number(step.limits.lower) << ','
+        out << quoted(step.name) << ',' << size(step.nominal) << ',' << size(step.limits.upper) << ',' << size(step.limits.lower) << ','
             << drawing::NumberText(100.0 * step.worstShare, 1) << ',' << drawing::NumberText(100.0 * step.statisticalShare, 1) << '\n';
     }
     out << "\nResult,Lowest,Highest\n";
     if (stack.lowest || stack.highest) {
-        out << "Wanted," << (stack.lowest ? Number(*stack.lowest) : "") << ',' << (stack.highest ? Number(*stack.highest) : "") << '\n';
+        out << "Wanted," << (stack.lowest ? size(*stack.lowest) : "") << ',' << (stack.highest ? size(*stack.highest) : "") << '\n';
     }
-    out << "Nominal," << Number(result.nominal) << ',' << Number(result.nominal) << '\n';
-    out << "Worst case," << Number(result.lowest) << ',' << Number(result.highest) << '\n';
-    out << "Statistical (3 standard deviations)," << Number(result.statisticalLowest) << ',' << Number(result.statisticalHighest) << '\n';
-    out << "Simulated," << Number(result.simulatedLowest) << ',' << Number(result.simulatedHighest) << '\n';
+    out << "Nominal," << size(result.nominal) << ',' << size(result.nominal) << '\n';
+    out << "Worst case," << size(result.lowest) << ',' << size(result.highest) << '\n';
+    out << "Statistical (3 standard deviations)," << size(result.statisticalLowest) << ',' << size(result.statisticalHighest) << '\n';
+    out << "Simulated," << size(result.simulatedLowest) << ',' << size(result.simulatedHighest) << '\n';
     if (result.cp) {
         out << "Cp," << drawing::NumberText(*result.cp, 2) << '\n';
     }

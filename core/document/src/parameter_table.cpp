@@ -165,6 +165,46 @@ kernel::Result<double> ParameterTable::Evaluate(std::string_view formula) const 
     return kernel::Result<double>::Success(scratch.params_.at(name).value);
 }
 
+kernel::Result<std::vector<double>> ParameterTable::EvaluateOver(
+    std::string_view formula, const std::string& variable, const std::vector<double>& values) const {
+    using Out = kernel::Result<std::vector<double>>;
+    ParameterTable known = *this;
+    std::string error;
+    if (!known.EvaluateAll(&error)) {
+        return Out::Failure(error);
+    }
+    SymbolTable symbols;
+    symbols.add_constants();
+    double at = 0.0;
+    symbols.add_variable(variable, at);
+    for (auto& [name, param] : known.params_) {
+        if (ToLower(name) != ToLower(variable)) {
+            symbols.add_variable(name, param.value);
+        }
+    }
+    Expression expression;
+    expression.register_symbol_table(symbols);
+    Parser parser = MakeParser();
+    if (!parser.compile(std::string(formula), expression)) {
+        error = parser.error();
+        if (const auto start = error.find(" - "); start != std::string::npos) {
+            error.erase(0, start + 3);
+        }
+        return Out::Failure("The formula '" + std::string(formula) + "' has no value: " + error);
+    }
+    std::vector<double> out;
+    out.reserve(values.size());
+    for (const double value : values) {
+        at = value;
+        out.push_back(expression.value());
+        if (!std::isfinite(out.back())) {
+            return Out::Failure("The formula '" + std::string(formula) + "' has no value at " + variable + " = " +
+                                std::to_string(value));
+        }
+    }
+    return Out::Success(std::move(out));
+}
+
 std::string RenameInFormula(std::string_view formula, std::string_view from, std::string_view to) {
     const auto isStart = [](char c) { return std::isalpha(static_cast<unsigned char>(c)) != 0 || c == '_'; };
     const auto isPart = [&](char c) {

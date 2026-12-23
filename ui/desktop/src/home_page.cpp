@@ -3,6 +3,7 @@
 #include "parameter_dialog.hpp"
 #include "ribbon_builder.hpp"
 #include "settings.hpp"
+#include "spark3d/ui/icons/icon_library.hpp"
 
 #include <QDockWidget>
 #include <QDir>
@@ -10,6 +11,7 @@
 #include <QGridLayout>
 #include <QLabel>
 #include <QListWidget>
+#include <QPixmap>
 #include <QTabWidget>
 #include <QToolButton>
 
@@ -47,7 +49,16 @@ void DesktopWorkspace::BuildHomePage() {
         {"homeNewAssembly", tr("New Assembly"), "new-assembly", &DesktopWorkspace::OnNewAssembly},
         {"homeOpen", tr("Open..."), "open", &DesktopWorkspace::OnOpen},
     };
-    grid->addWidget(heading(tr("Start")), 0, 0, 1, 4);
+    auto* logo = new QLabel(homePage_);
+    logo->setObjectName(QStringLiteral("homeLogo"));
+    logo->setAccessibleName(QStringLiteral("SPARK3D"));
+    const qreal scale = devicePixelRatioF();
+    QPixmap picture = QPixmap::fromImage(icons::RenderLogo(qRound(84 * scale)));
+    picture.setDevicePixelRatio(scale);
+    logo->setPixmap(picture);
+    grid->addWidget(logo, 0, 0, 1, 4);
+    grid->setRowMinimumHeight(1, 8);
+    grid->addWidget(heading(tr("Start")), 2, 0, 1, 4);
     int column = 0;
     for (const auto& entry : entries) {
         auto* button = new QToolButton(homePage_);
@@ -59,29 +70,27 @@ void DesktopWorkspace::BuildHomePage() {
         connect(button, &QToolButton::clicked, this, [this, run = entry.run]() {
             ParameterDialog::RunCommand(this, [this, run]() { (this->*run)(); });
         });
-        grid->addWidget(button, 1, column++);
+        grid->addWidget(button, 3, column++);
     }
-    grid->addWidget(heading(tr("Recent")), 2, 0, 1, 4);
+    grid->addWidget(heading(tr("Recent")), 4, 0, 1, 4);
     recentFiles_ = new QListWidget(homePage_);
     recentFiles_->setObjectName(QStringLiteral("recentFiles"));
     connect(recentFiles_, &QListWidget::itemActivated, this, [this](const QListWidgetItem* item) {
         const QString file = item->data(Qt::UserRole).toString();
         // Opening changes this list, so let it finish with the click first.
         QMetaObject::invokeMethod(this, [this, file]() {
-            if (ConfirmDiscard()) {
-                OpenFile(file);
-            }
+            OpenInTab(file);
         }, Qt::QueuedConnection);
     });
-    grid->addWidget(recentFiles_, 3, 0, 1, 4);
+    grid->addWidget(recentFiles_, 5, 0, 1, 4);
     grid->setColumnStretch(3, 1);
-    grid->setRowStretch(3, 1);
+    grid->setRowStretch(5, 1);
     homePage_->hide();
 }
 
 void DesktopWorkspace::ShowHome(bool show) {
     homeTab_->setChecked(show);
-    activeDocTab_->setChecked(!show);
+    MarkShownTab();
     if (homePage_->isHidden() != show) {
         return;
     }

@@ -26,27 +26,31 @@ inline constexpr int kSpaceMouseFullScale = 350;
     return QString::fromLatin1(SpaceMouseController::ModelDisplayName(device.ActiveModel()));
 }
 
-/// A movement of the cap. `sign` makes the first of the two directions in its name positive.
+/// A movement of the cap. `sign` makes the first of the two directions in its label positive.
 struct SpaceMouseAxis {
-    const char* key;
+    const char* name; // Ends the names of its settings
     const char* label;
+    bool SpaceMouseConfig::*active;
+    double SpaceMouseConfig::*speed;
     bool SpaceMouseConfig::*reverse;
     int16_t SpaceMousePacket::*raw;
     int sign;
+
+    [[nodiscard]] QString Key(const char* setting) const { return QLatin1String(setting) + QLatin1String(name); }
 };
 inline constexpr SpaceMouseAxis kSpaceMouseAxes[] = {
-    {"reverseRight", QT_TRANSLATE_NOOP("SpaceMouse", "Push right (+) or left (-)"), &SpaceMouseConfig::reverseRight,
-     &SpaceMousePacket::tx, 1},
-    {"reverseForward", QT_TRANSLATE_NOOP("SpaceMouse", "Push away (+) or towards you (-)"),
-     &SpaceMouseConfig::reverseForward, &SpaceMousePacket::ty, -1},
-    {"reverseUp", QT_TRANSLATE_NOOP("SpaceMouse", "Pull up (+) or press down (-)"), &SpaceMouseConfig::reverseUp,
-     &SpaceMousePacket::tz, -1},
-    {"reverseTilt", QT_TRANSLATE_NOOP("SpaceMouse", "Tilt away (+) or towards you (-)"),
-     &SpaceMouseConfig::reverseTilt, &SpaceMousePacket::rx, -1},
-    {"reverseRoll", QT_TRANSLATE_NOOP("SpaceMouse", "Tilt right (+) or left (-)"), &SpaceMouseConfig::reverseRoll,
-     &SpaceMousePacket::ry, -1},
-    {"reverseSpin", QT_TRANSLATE_NOOP("SpaceMouse", "Twist clockwise (+) or back (-)"),
-     &SpaceMouseConfig::reverseSpin, &SpaceMousePacket::rz, 1},
+    {"Right", QT_TRANSLATE_NOOP("SpaceMouse", "Push right (+) or left (-)"), &SpaceMouseConfig::activeRight,
+     &SpaceMouseConfig::speedRight, &SpaceMouseConfig::reverseRight, &SpaceMousePacket::tx, 1},
+    {"Forward", QT_TRANSLATE_NOOP("SpaceMouse", "Push away (+) or towards you (-)"), &SpaceMouseConfig::activeForward,
+     &SpaceMouseConfig::speedForward, &SpaceMouseConfig::reverseForward, &SpaceMousePacket::ty, -1},
+    {"Up", QT_TRANSLATE_NOOP("SpaceMouse", "Pull up (+) or press down (-)"), &SpaceMouseConfig::activeUp,
+     &SpaceMouseConfig::speedUp, &SpaceMouseConfig::reverseUp, &SpaceMousePacket::tz, -1},
+    {"Tilt", QT_TRANSLATE_NOOP("SpaceMouse", "Tilt away (+) or towards you (-)"), &SpaceMouseConfig::activeTilt,
+     &SpaceMouseConfig::speedTilt, &SpaceMouseConfig::reverseTilt, &SpaceMousePacket::rx, -1},
+    {"Roll", QT_TRANSLATE_NOOP("SpaceMouse", "Tilt right (+) or left (-)"), &SpaceMouseConfig::activeRoll,
+     &SpaceMouseConfig::speedRoll, &SpaceMouseConfig::reverseRoll, &SpaceMousePacket::ry, -1},
+    {"Spin", QT_TRANSLATE_NOOP("SpaceMouse", "Twist clockwise (+) or back (-)"), &SpaceMouseConfig::activeSpin,
+     &SpaceMouseConfig::speedSpin, &SpaceMouseConfig::reverseSpin, &SpaceMousePacket::rz, 1},
 };
 
 } // namespace spark3d::ui::desktop

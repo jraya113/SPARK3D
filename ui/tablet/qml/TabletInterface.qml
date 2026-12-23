@@ -44,7 +44,7 @@ Item {
         function ask(index) {
             const handle = tabletBridge.handles[index]
             keypad.ask(handle.name, handle.unit, handle.value,
-                       function(value) { tabletBridge.setHandleValue(index, value) })
+                       function(value) { tabletBridge.typeHandleValue(index, value) })
         }
         model: tabletBridge.handleCount
         delegate: ValueHandle {
@@ -162,7 +162,7 @@ Item {
         anchors.bottomMargin: Theme.gap
         onEditValue: function(feature, parameter) {
             keypad.ask(parameter.label, parameter.unit, parameter.value, function(value) {
-                tabletBridge.setFeatureParameter(feature, parameter.name, value)
+                tabletBridge.typeFeatureParameter(feature, parameter.name, value)
             })
         }
     }

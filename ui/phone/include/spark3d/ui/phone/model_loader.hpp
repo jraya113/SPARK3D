@@ -15,6 +15,7 @@ struct LoadedModel {
     std::vector<viewport::BodyGeometry> bodies; // Prepared for the view
     std::string finish;                         // Id of the saved finish in the view, or empty
     std::string material;                       // Name of the saved material, or empty
+    std::string materialData;                   // Its values, see materials::ReadCsv
     int failedSteps = 0;                        // Of the history, without missing parts
 };
 

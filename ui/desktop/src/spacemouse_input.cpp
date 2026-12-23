@@ -68,8 +68,9 @@ void DesktopWorkspace::StartSpaceMouse() {
 
 void DesktopWorkspace::OnSpaceMouseReport(const SpaceMousePacket& packet) {
     if (packet.hasButtons) {
+        const bool runs = !spaceMouse_.IsTested() && !QApplication::activeModalWidget();
         for (const int button : spaceMouse_.UpdateButtons(packet.buttonMask)) {
-            if (const auto command = spaceMouse_.CommandForButton(button); !command.empty() && !spaceMouse_.IsTested()) {
+            if (const auto command = spaceMouse_.CommandForButton(button); !command.empty() && runs) {
                 DispatchSpaceMouseCommand(QString::fromStdString(command));
             }
         }
@@ -155,9 +156,7 @@ void DesktopWorkspace::OnShowSpaceMouseSettings() {
         }
     }
 #endif
-    if (EditSpaceMouseSettings(spaceMouse_, this)) {
-        emit StatusMessage(tr("SpaceMouse settings updated."));
-    }
+    EditSpaceMouseSettings(spaceMouse_, this);
 }
 
 void DesktopWorkspace::showEvent(QShowEvent* event) {

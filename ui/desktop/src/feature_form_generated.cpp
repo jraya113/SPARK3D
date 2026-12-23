@@ -3,6 +3,7 @@
 #include "spark3d/document/generated_parts.hpp"
 #include "spark3d/generators/keyways.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -147,13 +148,14 @@ void FeatureForm::GearPair() {
             return;
         }
         const auto& g = facts.value;
+        const auto size = [this](double mm) { return viewport::LengthText(mm, panel_.Unit()); };
         QStringList lines{Tr("Ratio 1 : %1").arg(Mm(g.ratio))};
         if (type == GearKind::Bevel) {
-            lines << Tr("Pitch diameters %1 and %2 mm").arg(Mm(g.pitchDiameter), Mm(g.matingPitchDiameter));
+            lines << Tr("Pitch diameters %1 and %2").arg(size(g.pitchDiameter), size(g.matingPitchDiameter));
         } else {
-            lines << (type == GearKind::Rack ? Tr("From the axis to the pitch line: %1 mm") : Tr("Center distance %1 mm"))
-                         .arg(Mm(g.centerDistance));
-            lines << Tr("Pitch diameter %1 mm, tip diameter %2 mm").arg(Mm(g.pitchDiameter), Mm(g.tipDiameter));
+            lines << (type == GearKind::Rack ? Tr("From the axis to the pitch line: %1") : Tr("Center distance %1"))
+                         .arg(size(g.centerDistance));
+            lines << Tr("Pitch diameter %1, tip diameter %2").arg(size(g.pitchDiameter), size(g.tipDiameter));
         }
         if (g.contactRatio > 0.0) {
             lines << Tr("Contact ratio %1").arg(g.contactRatio, 0, 'f', 2);
@@ -213,7 +215,8 @@ void FeatureForm::Shaft() {
             }
         }
         panel_.SetShown(keys, hasKey);
-        note->setText(Tr("Total length %1 mm").arg(Mm(length)));
+        const auto size = [this](double mm) { return viewport::LengthText(mm, panel_.Unit()); };
+        note->setText(Tr("Total length %1").arg(size(length)));
     });
     OnRead([count](FeatureNode& f) { // Keeps sections that are not used out of the file.
         for (int i = static_cast<int>(std::lround(count->value())); i < param::kMostSections; ++i) {
@@ -266,15 +269,16 @@ void FeatureForm::Spring() {
             return;
         }
         const auto& s = facts.value;
+        const auto size = [this](double mm) { return viewport::LengthText(mm, panel_.Unit()); };
         QStringList lines;
         switch (type) {
         case SpringKind::Compression:
             lines << Tr("Rate %1 N/mm").arg(s.rate, 0, 'f', 2)
-                  << Tr("Pressed together: %1 mm, %2 N, %3 MPa in the wire")
-                         .arg(Mm(s.solidLength)).arg(s.fullLoad, 0, 'f', 0).arg(s.fullLoadStress, 0, 'f', 0);
+                  << Tr("Pressed together: %1, %2 N, %3 MPa in the wire")
+                         .arg(size(s.solidLength)).arg(s.fullLoad, 0, 'f', 0).arg(s.fullLoadStress, 0, 'f', 0);
             break;
         case SpringKind::Extension:
-            lines << Tr("Rate %1 N/mm").arg(s.rate, 0, 'f', 2) << Tr("Length inside the hooks %1 mm").arg(Mm(s.length));
+            lines << Tr("Rate %1 N/mm").arg(s.rate, 0, 'f', 2) << Tr("Length inside the hooks %1").arg(size(s.length));
             break;
         case SpringKind::Torsion: lines << Tr("Rate %1 N mm per degree").arg(s.rate, 0, 'f', 2); break;
         case SpringKind::Disc: lines << Tr("Pressed flat: %1 N").arg(s.fullLoad, 0, 'f', 0); break;

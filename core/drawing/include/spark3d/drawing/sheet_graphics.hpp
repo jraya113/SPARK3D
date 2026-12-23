@@ -77,6 +77,45 @@ struct Part {
     std::string material;
 };
 
+/// A cable as a drawing shows it: laid flat, in mm of the model.
+struct HarnessSheet {
+    struct Run {
+        Vec2 from{};
+        Vec2 to{};
+        double length = 0.0;
+        double diameter = 0.0;
+        int wires = 0;
+    };
+    struct End {
+        std::string name; // "J1"
+        std::string type; // "Connector 2 x 3, 2.54 mm", or empty for loose wires
+        Vec2 at{};
+        Vec2 out{1.0, 0.0};
+    };
+    struct Wire {
+        std::string name;
+        std::string from; // "J1.2"
+        std::string to;
+        std::string size;
+        std::string color;
+        std::string signal;
+        double length = 0.0;
+    };
+    struct Pin {
+        std::string connector;
+        std::string pin;
+        std::string wires; // Empty for a free one
+        std::string signal;
+    };
+    std::string id;
+    std::string name;
+    std::vector<Run> runs{};
+    std::vector<End> ends{};
+    std::vector<Wire> wires{};
+    std::vector<Pin> pins{};
+    std::string problem{}; // Why it cannot be laid flat
+};
+
 /// What the document knows, for the title block and the parts list.
 struct DocumentInfo {
     std::string title;
@@ -84,6 +123,8 @@ struct DocumentInfo {
     std::string date;
     std::vector<Part> parts{};
     double density = 0.0; // Of the welds, in kg/m3. 0 when it is not known
+    double unit = 1.0;    // Millimeters in the unit of the dimensions and tables
+    std::vector<HarnessSheet> harnesses{};
 };
 
 inline constexpr double kTextHeight = 3.5;
@@ -107,12 +148,18 @@ inline constexpr double kFrameMargin = 10.0;
 [[nodiscard]] const OwnTitleBlock* BlockOf(const Sheet& sheet);
 /// Lower left and upper right corner of the title block.
 [[nodiscard]] std::array<Vec2, 2> TitleBlockArea(const Sheet& sheet);
-/// The scale that the title block names: that of the first base view.
+/// The scale that the title block names: that of the first base view, or else of a cable.
 [[nodiscard]] double MainScale(const Sheet& sheet);
 
 /// Where a new table of this kind goes: a parts list above the title block, a revision table in
 /// the upper right corner of the frame.
 [[nodiscard]] Vec2 TablePlace(const Sheet& sheet, TableKind kind);
+
+/// Adds the cable `source` laid flat, its wire list and its connector table to the sheet, as far as they are
+/// wanted, from the upper left corner of the frame down. A scale of 0 takes the largest usual one that
+/// leaves room for the tables. Returns the IDs.
+std::vector<int> PlaceHarness(Drawing& drawing, Sheet& sheet, const DocumentInfo& info, const std::string& source,
+                              const std::vector<TableKind>& kinds, double scale);
 
 /// A line of a hole table. Holes of the same size have the same letter.
 struct HoleRow {
@@ -121,7 +168,7 @@ struct HoleRow {
     Vec2 distance{}; // From the origin of the table
     std::string size;
 };
-[[nodiscard]] std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin);
+[[nodiscard]] std::vector<HoleRow> HoleRows(const std::vector<Hole>& holes, const Vec2& origin, double unit = 1.0);
 
 /// The width of a line of text, for a font with the proportions of Helvetica or Arial.
 [[nodiscard]] double TextWidth(std::string_view text, double height, bool bold = false);

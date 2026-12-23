@@ -1,5 +1,7 @@
 #pragma once
 
+#include "circuit_display.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -48,7 +50,14 @@ public:
         for (auto& pin : pins_) {
             pin.place = place(pin.node);
         }
+        for (auto& display : displays_) {
+            display.FindNodes(names);
+        }
     }
+
+    /// Adds a display that the program writes to. Only some chips can have them.
+    virtual void AddDisplay(const nlohmann::json& j) { displays_.emplace_back(j); }
+    [[nodiscard]] std::vector<Display>& Displays() { return displays_; }
 
     virtual void Advance(double from, double to, const std::vector<double>& values) = 0;
     /// Called after the last step.
@@ -90,6 +99,8 @@ protected:
         return {at(supplyPlace_) - ground, at(referencePlace_) - ground};
     }
 
+    [[nodiscard]] double Ground(const std::vector<double>& values) const { return groundPlace_ < values.size() ? values[groundPlace_] : 0.0; }
+
     void Release() {
         for (auto& pin : pins_) {
             pin.highConducts = pin.lowConducts = 0.0;
@@ -105,6 +116,7 @@ protected:
 
     std::vector<Pin> pins_;
     std::vector<std::string> notes_;
+    std::vector<Display> displays_;
 
 private:
     std::string reference_;

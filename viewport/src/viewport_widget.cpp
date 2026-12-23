@@ -45,6 +45,7 @@ struct ViewportWidget::Impl {
     bool hasPress = false;
     std::optional<std::pair<std::string, kernel::Vec3>> pressedBody; // While it is dragged
     bool exploded = false;
+    std::optional<kernel::Vec3> centerMark;
 
     MouseStyle mouseStyle = MouseStyle::Orbit;
     vtkNew<vtkInteractorStyleTrackballCamera> orbitStyle;
@@ -250,6 +251,23 @@ const std::optional<kernel::Plane3>& ViewportWidget::Section() const noexcept {
 void ViewportWidget::SetPainting(const std::optional<Painting>& painting) {
     impl_->scene->SetPainting(painting);
     RefreshView();
+}
+
+void ViewportWidget::SetStandIn(const std::optional<StandIn>& standIn) {
+    impl_->scene->SetStandIn(standIn);
+    RefreshView();
+    emit StandInShown(standIn);
+}
+
+void ViewportWidget::MoveStandIn(
+    const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals) {
+    impl_->scene->MoveStandIn(points, normals);
+    RefreshView();
+    emit StandInMoved(points, normals);
+}
+
+bool ViewportWidget::HasStandIn() const noexcept {
+    return impl_->scene->HasStandIn();
 }
 
 bool ViewportWidget::HasPainting() const noexcept {
@@ -548,6 +566,23 @@ QImage ViewportWidget::Picture() {
     }
     RefreshView();
     return picture;
+}
+
+void ViewportWidget::SetBodyLooks(const std::vector<BodyLook>& looks) {
+    impl_->scene->SetBodyLooks(looks);
+    RefreshView();
+    emit BodyLooksChanged(looks);
+}
+
+void ViewportWidget::SetCenterMark(const std::optional<kernel::Vec3>& at) {
+    impl_->centerMark = at;
+    impl_->scene->SetCenterMark(at);
+    RefreshView();
+    emit CenterMarked(at);
+}
+
+const std::optional<kernel::Vec3>& ViewportWidget::CenterMark() const noexcept {
+    return impl_->centerMark;
 }
 
 void ViewportWidget::ApplyAppearancePreset(const std::string& presetId) {

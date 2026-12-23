@@ -25,7 +25,7 @@
 namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildPresentationTab() {
-    // Presentation tab — Inventor grouped panels (Create | Publish)
+    // Presentation tab — Inventor grouped panels (View | Create | Animation | Publish)
     auto* btnSeq = MakeLargeButton(this, tr("Storyboard"), QStringLiteral("storyboard"));
     auto* btnMbom = MakeLargeButton(this, tr("MBOM /\nBOP"), QStringLiteral("process-plan"));
     auto* btnPubHtml = MakeLargeButton(this, tr("Export\nHTML"), QStringLiteral("export-html"));
@@ -44,6 +44,9 @@ void DesktopWorkspace::BuildPresentationTab() {
     connect(btnPubPdf, &QToolButton::clicked, this, &DesktopWorkspace::OnPublishPdf);
     ribbon_->addTab(
         MakeRibbonTab(ribbon_, {
+            {tr("View"),
+             {MakeLargeButton(this, CommandItem("presentationExplodeButton", tr("Exploded\nView"), "asm.explode",
+                                                tr("Draws the parts apart, to show how they go together")))}},
             {tr("Create"), {btnSeq, btnMbom}},
 #ifdef SPARK3D_HAS_ANIMATION
             {tr("Animation"),

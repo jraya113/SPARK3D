@@ -6,13 +6,17 @@
 #include "spark3d/document/document_types.hpp"
 
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace spark3d::document {
 
-/// Everything that a saved document holds. The bodies are not in it: loading rebuilds them from
-/// the features, which gives every face and edge the same ID again.
+struct FinishedBodies; // Private to this module
+
+/// Everything that a saved document holds. The features are what counts: without `finished`, or when
+/// they no longer fit to it, loading rebuilds the bodies, which gives every face and edge the same ID
+/// again.
 struct DocumentState {
     std::vector<FeatureNode> features;
     std::map<std::string, std::string> parameterExpressions;
@@ -28,6 +32,10 @@ struct DocumentState {
     Animation animation;
     /// Settings that the document keeps for the user interface, such as the material.
     std::map<std::string, std::string> properties;
+    /// The bodies that the features made, so that opening the document does not have to make them again.
+    /// Null for a document that was not in a session or that has parts in other files. Whoever changes
+    /// the features can leave it, because it is only used with the features it was made from.
+    std::shared_ptr<const FinishedBodies> finished;
 };
 
 } // namespace spark3d::document

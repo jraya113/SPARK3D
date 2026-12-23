@@ -1,8 +1,11 @@
 #include "spark3d/document/cut_list.hpp"
 
+#include "spark3d/document/body_materials.hpp"
+
 #include "spark3d/document/feature_params.hpp"
 #include "spark3d/document/route_lines.hpp"
 #include "spark3d/generators/frames.hpp"
+#include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <algorithm>
@@ -77,12 +80,7 @@ std::string BendsOf(const generators::TubeFacts& tube) {
 
 /// The parts of a Pipe, in the order of its bodies. Empty when its lines are gone.
 generators::PipeRoute PartsOf(const FeatureNode& f, const ICommandSession& session) {
-    const auto choice = PipeOf(f);
-    const auto lines = RouteLines(f, session);
-    if (!choice || !lines) {
-        return {};
-    }
-    auto route = generators::MakePipe(lines.value, choice.value.spec);
+    auto route = PipeRouteOf(f, session);
     return route ? std::move(route.value) : generators::PipeRoute{};
 }
 
@@ -90,12 +88,19 @@ std::vector<HarnessWireInfo> WiresOf(const FeatureNode& f, const ICommandSession
     std::vector<HarnessWireInfo> wires;
     const auto lines = RouteLines(f, session);
     const auto spec = HarnessOf(f);
-    const auto harness = lines ? generators::MakeHarness(lines.value, spec) : kernel::Result<generators::Harness>{};
+    const auto harness = lines ? generators::DescribeHarness(lines.value, spec) : kernel::Result<generators::Harness>{};
     if (!harness) {
         return wires;
     }
     for (std::size_t i = 0; i < harness.value.wireLengths.size() && i < spec.wires.size(); ++i) {
-        wires.push_back({f.id, f.name, static_cast<int>(i), spec.wires[i].area, harness.value.wireLengths[i]});
+        std::string label;
+        if (f.harness && i < f.harness->wires.size()) {
+            const auto& wire = f.harness->wires[i];
+            const auto& ends = f.harness->connectors;
+            label = wire.name + ", " + ends.at(static_cast<std::size_t>(wire.from)).name + "." + wire.fromPin + " to " +
+                    ends.at(static_cast<std::size_t>(wire.to)).name + "." + wire.toPin;
+        }
+        wires.push_back({f.id, f.name, static_cast<int>(i), spec.wires[i].area, harness.value.wireLengths[i], std::move(label)});
     }
     return wires;
 }
@@ -112,7 +117,7 @@ CutListRow RowOf(const HarnessWireInfo& wire) {
 
 void Append(std::vector<CutListRow>& rows, CutListRow row) {
     const auto same = std::find_if(rows.begin(), rows.end(), [&](const CutListRow& other) {
-        return other.name == row.name && other.bent == row.bent && other.bends == row.bends &&
+        return other.name == row.name && other.material == row.material && other.bent == row.bent && other.bends == row.bends &&
                std::abs(other.length - row.length) < 0.05 && std::abs(other.startAngle - row.startAngle) < 0.05 &&
                std::abs(other.endAngle - row.endAngle) < 0.05 &&
                std::abs(other.volume - row.volume) <= 1.0e-3 * row.volume;
@@ -140,6 +145,11 @@ std::vector<HarnessWireInfo> HarnessWires(const ICommandSession& session) {
 std::vector<CutListRow> CutListOf(const ICommandSession& session) {
     std::vector<CutListRow> rows;
     const auto bodies = session.ListBodies();
+    const auto materials = BodyMaterials(session);
+    const auto materialOf = [&materials](const std::string& body) {
+        const auto own = materials.find(body);
+        return own == materials.end() ? std::string() : own->second;
+    };
     for (const auto& f : session.ListFeatures()) {
         const bool isMember = f.type == FeatureType::Frame;
         const bool isPipe = f.type == FeatureType::Pipe;
@@ -151,8 +161,16 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
                 if (body.id.starts_with(f.outputBodyId + ".c")) { // A connector
                     CutListRow row;
                     row.name = body.name;
+                    if (f.harness) { // Two of a kind are one line, so without the name of the connector
+                        for (const auto& connector : f.harness->connectors) {
+                            if (body.id == f.outputBodyId + ".c" + std::to_string(connector.end + 1) && row.name.starts_with(connector.name + " ")) {
+                                row.name.erase(0, connector.name.size() + 1);
+                            }
+                        }
+                    }
                     row.volume = body.volume;
                     row.bodyIds = {body.id};
+            row.material = materialOf(body.id);
                     Append(rows, std::move(row));
                 }
             }
@@ -172,6 +190,7 @@ std::vector<CutListRow> CutListOf(const ICommandSession& session) {
             row.name = body.name;
             row.volume = body.volume;
             row.bodyIds = {body.id};
+            row.material = materialOf(body.id);
             const std::string prefix = f.outputBodyId + ".p";
             const std::size_t part = body.id.rfind(prefix, 0) == 0
                                          ? static_cast<std::size_t>(std::atoi(body.id.c_str() + prefix.size())) - 1
@@ -213,7 +232,7 @@ std::string CutListCsv(const std::vector<CutListRow>& rows, double densityKgM3) 
     out << "Item,Quantity,Part,Length (mm),End 1 (deg),End 2 (deg),Mass each (kg),Mass (kg),Bends\n" << std::fixed;
     int item = 0;
     for (const auto& row : rows) {
-        const double mass = row.volume * 1.0e-9 * densityKgM3;
+        const double mass = row.volume * 1.0e-9 * (row.density > 0.0 ? row.density : densityKgM3);
         const int count = row.quantity;
         std::string name;
         for (const char c : row.name) {

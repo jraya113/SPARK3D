@@ -2045,13 +2045,33 @@ Result<Shape> KernelAdapter::DeserializeBrep(std::string_view brepText) {
         return Result<Shape>::Failure("DeserializeBrep: empty BREP payload");
     }
     try {
-        std::istringstream iss{std::string(brepText)};
+        // OCCT never stops reading a text that ends too early, unless the stream throws.
+        std::istringstream iss{std::string(brepText) + '\n'};
+        iss.exceptions(std::ios::badbit | std::ios::failbit | std::ios::eofbit);
         TopoDS_Shape shape;
         BRep_Builder builder;
         BRepTools::Read(shape, iss, builder);
         return CheckResult("DeserializeBrep", shape);
     } catch (const Standard_Failure& ex) {
         return Result<Shape>::Failure(FormatFailure("DeserializeBrep", ex));
+    } catch (const std::ios_base::failure&) {
+        return Result<Shape>::Failure("DeserializeBrep: the shape is damaged");
+    }
+}
+
+Result<std::string> KernelAdapter::SerializeBrepWithoutDisplay(const Shape& shape) {
+    if (shape.IsNull()) {
+        return Result<std::string>::Failure("SerializeBrepWithoutDisplay: input shape is null");
+    }
+    try {
+        std::ostringstream out;
+        BRepTools::Write(UnwrapShape(shape), out, IsMesh(shape), false, TopTools_FormatVersion_CURRENT);
+        if (!out) {
+            return Result<std::string>::Failure("SerializeBrepWithoutDisplay: stream write failed");
+        }
+        return Result<std::string>::Success(std::move(out).str());
+    } catch (const Standard_Failure& ex) {
+        return Result<std::string>::Failure(FormatFailure("SerializeBrepWithoutDisplay", ex));
     }
 }
 

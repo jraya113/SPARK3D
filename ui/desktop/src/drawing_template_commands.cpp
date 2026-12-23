@@ -14,7 +14,9 @@
 #include <QLabel>
 #include <QTabWidget>
 
+#include <algorithm>
 #include <memory>
+#include <string_view>
 #include <utility>
 
 namespace spark3d::ui::desktop {
@@ -57,14 +59,21 @@ void RememberStart(const Drawing* start) {
 
 } // namespace
 
-Drawing DesktopWorkspace::FreshDrawing() {
+Drawing DesktopWorkspace::FreshDrawing() const {
     const QString text = Settings().value(kStartTemplate).toString();
     if (!text.isEmpty()) {
         if (auto start = drawing::Parse(text.toStdString())) {
             return std::move(start.value);
         }
     }
-    return drawing::NewDrawing();
+    auto drawing = drawing::NewDrawing();
+    if (Unit() == document::LengthUnit::Inch) {
+        const auto sheet = std::find_if(drawing::kSheetSizes.begin(), drawing::kSheetSizes.end(),
+                                        [](const auto& size) { return std::string_view(size.name) == "ANSI B"; });
+        drawing.sheets.front().width = sheet->width;
+        drawing.sheets.front().height = sheet->height;
+    }
+    return drawing;
 }
 
 void DesktopWorkspace::OnOpenTemplate() {

@@ -47,6 +47,26 @@ if(TARGET spark3d_circuit_program)
         install(FILES "${CMAKE_SOURCE_DIR}/external/simavr/COPYING"
             DESTINATION "licenses" RENAME "simavr.txt")
     endif()
+    # What simulates the chip of a Raspberry Pi Pico
+    get_property(_pico_folder GLOBAL PROPERTY SPARK3D_PICO_FOLDER)
+    if(_pico_folder)
+        install(DIRECTORY "${_pico_folder}" DESTINATION "${SPARK3D_APP_DIR}")
+        install(FILES "${_pico_folder}/rp2040js/LICENSE"
+            DESTINATION "licenses" RENAME "rp2040js.txt")
+    endif()
+    # What runs Python programs of a Raspberry Pi in step with a circuit
+    get_property(_pi_folder GLOBAL PROPERTY SPARK3D_PI_FOLDER)
+    if(_pi_folder)
+        install(DIRECTORY "${_pi_folder}" DESTINATION "${SPARK3D_APP_DIR}" FILES_MATCHING PATTERN "*.py")
+    endif()
+    # What simulates ESP32 chips: a library, and the start programs of the chips
+    get_property(_esp32_folder GLOBAL PROPERTY SPARK3D_ESP32_FOLDER)
+    if(_esp32_folder)
+        install(DIRECTORY "${_esp32_folder}" DESTINATION "${SPARK3D_APP_DIR}")
+        get_property(_esp32_license GLOBAL PROPERTY SPARK3D_ESP32SIM_LICENSE)
+        install(FILES "${_esp32_license}" DESTINATION "licenses" RENAME "esp32sim.txt")
+        install(FILES "${CMAKE_SOURCE_DIR}/core/electronics/esp32/esp-rom-elfs-license.txt" DESTINATION "licenses" RENAME "esp-rom-elfs.txt")
+    endif()
 endif()
 
 # The extension that connects the Claude desktop app.
@@ -81,6 +101,17 @@ if(TARGET spark3d_aerodynamics_program)
     set(SPARK3D_AERODYNAMICS_PROGRAM "$<TARGET_FILE:spark3d_aerodynamics_program>")
 endif()
 
+# The server of the PDM tab, which the app starts from its own folder. It also runs by itself on
+# another computer.
+set(SPARK3D_PDM_SERVER_PROGRAM "")
+if(TARGET spark3d_pdm_server)
+    if(NOT WIN32)
+        set_target_properties(spark3d_pdm_server PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+    endif()
+    install(TARGETS spark3d_pdm_server RUNTIME DESTINATION "${SPARK3D_APP_DIR}")
+    set(SPARK3D_PDM_SERVER_PROGRAM "$<TARGET_FILE:spark3d_pdm_server>")
+endif()
+
 # Open Image Denoise loads the part for the processor by itself, so nothing else names that file.
 set(SPARK3D_DENOISER_PART "")
 if(TARGET OpenImageDenoise)
@@ -97,7 +128,9 @@ if(TARGET OpenImageDenoise)
     install(FILES "${_denoiser_doc}/third-party-programs-oneTBB.txt" DESTINATION "licenses" RENAME "oidn-onetbb.txt")
 endif()
 
-file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" CONTENT
+# In a folder of its own, because Qt would also use it for the programs in the build folder, where
+# it leads nowhere.
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/install/qt.conf" CONTENT
 "[Paths]
 Prefix = @_spark3d_qt_conf_prefix@
 Plugins = @SPARK3D_QT_PLUGINS@
@@ -112,7 +145,7 @@ install(FILES "${CMAKE_SOURCE_DIR}/external/libslvs/COPYING.txt"
     DESTINATION "licenses" RENAME "libslvs.txt")
 install(FILES "${CMAKE_SOURCE_DIR}/ui/desktop/data/LICENSE-rocket-parts.txt"
     DESTINATION "licenses" RENAME "rocket-parts.txt")
-install(FILES "${CMAKE_CURRENT_BINARY_DIR}/qt.conf" DESTINATION "${SPARK3D_APP_DIR}")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/install/qt.conf" DESTINATION "${SPARK3D_APP_DIR}")
 
 configure_file("${CMAKE_SOURCE_DIR}/cmake/InstallRuntime.cmake.in"
     "${CMAKE_CURRENT_BINARY_DIR}/InstallRuntime.cmake.in" @ONLY)

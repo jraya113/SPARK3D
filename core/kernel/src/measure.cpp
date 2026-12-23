@@ -21,6 +21,7 @@
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Mat.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Sphere.hxx>
@@ -151,6 +152,35 @@ Result<T> Guarded(const Action& action) {
 }
 
 } // namespace
+
+Result<BodyMass> MeasureMass(const Shape& body) {
+    if (!body) {
+        return Result<BodyMass>::Failure("There is nothing to measure");
+    }
+    try {
+        const auto& shape = UnwrapShape(body);
+        const auto whole = VolumeProperties(shape);
+        // A body that is inside out has a negative volume, and all its moments are negative too.
+        const double sign = whole.Mass() < 0.0 ? -1.0 : 1.0;
+        BodyMass out;
+        out.volume = sign * whole.Mass();
+        out.area = SurfaceProperties(shape).Mass();
+        if (out.volume <= 1.0e-9) {
+            return Result<BodyMass>::Failure("The body is not closed, so it has no volume");
+        }
+        const gp_Pnt center = whole.CentreOfMass();
+        out.center = {center.X(), center.Y(), center.Z()};
+        const gp_Mat around = whole.MatrixOfInertia(); // Around the center of mass
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                out.inertia[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] = sign * around.Value(i + 1, j + 1);
+            }
+        }
+        return Result<BodyMass>::Success(out);
+    } catch (const Standard_Failure& ex) {
+        return Result<BodyMass>::Failure(std::string("The body could not be measured: ") + ex.what());
+    }
+}
 
 Result<ItemSize> MeasureSize(const MeasuredItem& item) {
     return Guarded<ItemSize>([&] {

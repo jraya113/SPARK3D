@@ -19,6 +19,12 @@ namespace spark3d::document {
 
 class ComponentLibrary;
 
+/// A document that is set aside while another one is open, with its undo steps.
+class SetAsideDocument {
+public:
+    virtual ~SetAsideDocument() = default;
+};
+
 /// Abstract transactional session API consumed headlessly by /tests, /services/mcp,
 /// and UI layers (/ui/desktop, /ui/tablet). Zero Qt dependencies.
 class ICommandSession {
@@ -95,6 +101,8 @@ public:
     virtual CommandResult RenameGlobalParameter(std::string_view name, std::string_view newName) = 0;
     [[nodiscard]] virtual std::vector<GlobalParameter> ListGlobalParameters() const = 0;
     [[nodiscard]] virtual kernel::Result<double> EvaluateFormula(std::string_view formula) const = 0;
+    /// Places along a sketch curve that is given by an equation.
+    [[nodiscard]] virtual kernel::Result<std::vector<kernel::Vec2>> EvaluateCurve(const CurveEquation& equation) const = 0;
 
     // --- Configurations: several versions of the part ---
     /// The table is up to date: a change to the model also goes into the row of the active configuration.
@@ -235,8 +243,13 @@ public:
     /// Replaces the document by an empty one and clears undo.
     virtual void Reset() = 0;
 
+    /// Continues with a document that was set aside, or with an empty one, and sets this one aside.
+    /// This is quick, because nothing is built again.
+    [[nodiscard]] virtual std::unique_ptr<SetAsideDocument> Exchange(std::unique_ptr<SetAsideDocument> next) = 0;
+
     /// Identifies the current content. It changes with every command, and undoing the command
-    /// brings the earlier value back, so equal values mean equal content.
+    /// brings the earlier value back, so equal values mean equal content,
+    /// also between documents.
     [[nodiscard]] virtual std::uint64_t ContentId() const = 0;
 };
 

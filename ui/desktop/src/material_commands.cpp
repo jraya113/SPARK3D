@@ -73,25 +73,36 @@ void DesktopWorkspace::SetMaterial(const materials::Material& material) {
         FillMaterialChoice();
     }
 
-    {
-        const QSignalBlocker quiet(appearanceCombo_);
-        appearanceCombo_->clear();
-        for (const auto& option : AppearancesFor(material)) {
-            appearanceCombo_->addItem(option.label, option.id);
-        }
-        appearanceCombo_->setCurrentIndex(0);
-        activeAppearanceId_ = appearanceCombo_->currentData().toString();
-    }
-    if (viewport_) {
-        viewport_->ApplyAppearancePreset(activeAppearanceId_.toStdString());
-    }
+    activeAppearanceId_.clear(); // The usual one
+    ShowAppearance();
     if (activeDocTab_) {
         UpdateDocumentTitle(); // Not while the window is being built
         RefreshDrawing();
         RefreshRender();
+        ShowCenterOfMass();
     }
     emit StatusMessage(tr("Material: %1 (%2 kg/m³), appearance: %3")
                            .arg(activeMaterialName_, NumberText(activeMaterialDensityKgM3_), appearanceCombo_->currentText()));
+}
+
+void DesktopWorkspace::ShowAppearance() {
+    const QSignalBlocker quiet(appearanceCombo_);
+    appearanceCombo_->clear();
+    for (const auto& option : AppearancesFor(activeMaterial_)) {
+        appearanceCombo_->addItem(option.label, option.id);
+    }
+    appearanceCombo_->setCurrentIndex(std::max(0, appearanceCombo_->findData(activeAppearanceId_)));
+    activeAppearanceId_ = appearanceCombo_->currentData().toString();
+    if (viewport_) {
+        viewport_->ApplyAppearancePreset(activeAppearanceId_.toStdString());
+    }
+}
+
+void DesktopWorkspace::ShowMaterial() {
+    activeMaterialName_ = QString::fromStdString(activeMaterial_.name);
+    activeMaterialDensityKgM3_ = activeMaterial_.density;
+    FillMaterialChoice();
+    ShowAppearance();
 }
 
 void DesktopWorkspace::OnShowMaterials() {
@@ -107,9 +118,16 @@ void DesktopWorkspace::OnShowMaterials() {
 void DesktopWorkspace::StoreMaterial(document::DocumentState& state) const {
     state.properties[kMaterialKey] = activeMaterial_.name;
     state.properties[kAppearance] = activeAppearanceId_.toStdString();
-    if (const auto* known = materials::Find(activeMaterial_.name); !known || *known != activeMaterial_) {
-        state.properties[kMaterialDataKey] = materials::WriteCsv({&activeMaterial_, 1});
+    // Also those of the library, so that the document keeps the numbers it was designed with when a
+    // later version of the library has others.
+    std::vector<materials::Material> used{activeMaterial_};
+    for (const auto& [body, name] : document::BodyMaterials(state.records)) {
+        const auto same = [&name](const auto& other) { return other.name == name; };
+        if (const auto material = MaterialNamed(name); material.name == name && std::none_of(used.begin(), used.end(), same)) {
+            used.push_back(material);
+        }
     }
+    state.properties[kMaterialDataKey] = materials::WriteCsv(used);
 }
 
 QString DesktopWorkspace::RestoreMaterial(const document::DocumentState& state) {
@@ -119,6 +137,7 @@ QString DesktopWorkspace::RestoreMaterial(const document::DocumentState& state) 
     };
     const std::string name = property(kMaterialKey);
     documentMaterial_ = MaterialInside(state.properties);
+    materialsInFile_ = materials::ReadCsv(property(kMaterialDataKey));
     const auto material = MaterialOf(state.properties);
     const bool isUnknown = !material && !name.empty();
     SetMaterial(material ? *material : *materials::Find("Generic"));

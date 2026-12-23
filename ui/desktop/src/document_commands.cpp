@@ -8,6 +8,7 @@
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
+#include "spark3d/ui/icons/icon_library.hpp"
 #include "spark3d/ui/shell/command_registry.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
@@ -52,12 +53,15 @@ QMenu* DesktopWorkspace::BuildFileMenu(QWidget* parent) {
     add("openAction", tr("Open..."), "open", [this]() { OnOpen(); });
     add("saveAction", tr("Save"), "save", [this]() { OnSave(); });
     add("saveAsAction", tr("Save As..."), "save-as", [this]() { OnSaveAs(); });
+    add("closeAction", tr("Close"), "close-document", [this]() { OnCloseDocument(); });
+    add("automaticSavingAction", tr("Automatic Saving..."), "automatic-saving", [this]() { OnAutomaticSaving(); });
     menu->addSeparator();
     add("importAction", tr("Import..."), "import-model", [this]() { OnImport(); });
     add("exportAction", tr("Export..."), "export", [this]() { OnExportModel(); });
     add("exportStlAction", tr("Export STL (3D Print)..."), "export-stl", [this]() { OnExportStl(); });
     add("exportStepAction", tr("Export STEP..."), "export-step", [this]() { OnExportStep(); });
     menu->addSeparator();
+    add("unitsAction", tr("Document Units..."), "units", [this]() { OnDocumentUnits(); });
     add("propertiesAction", tr("Parameters..."), "parameters", [this]() { OnShowParameterTable(); });
     return menu;
 }
@@ -83,7 +87,8 @@ void DesktopWorkspace::BuildQuickAccessToolbar() {
                 [this, id]() { ExecuteRegistryCommand(id); });
     };
 
-    auto* badge = new QLabel(QStringLiteral("S"), qat);
+    auto* badge = new QLabel(qat);
+    badge->setPixmap(icons::AppIcon().pixmap(QSize(24, 24), devicePixelRatioF()));
     badge->setObjectName(QStringLiteral("appBadge"));
     qat->addWidget(badge);
     auto* newButton = addButton("newButton", "new", tr("New document"));
@@ -198,6 +203,8 @@ void DesktopWorkspace::BuildCommandSearch(QLineEdit* search) {
                 ribbon_->setCurrentIndex(drawingTabIndex_);
             } else if (ribbon_->widget(renderTabIndex_)->isAncestorOf(match->second)) {
                 ribbon_->setCurrentIndex(renderTabIndex_);
+            } else if (pdmTabIndex_ >= 0 && ribbon_->widget(pdmTabIndex_)->isAncestorOf(match->second)) {
+                ribbon_->setCurrentIndex(pdmTabIndex_);
             } else {
                 LeaveDrawing();
             }
@@ -243,6 +250,9 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
         drawingCanvas_->FitAll();
         return;
     }
+    if (pdmShown_ && id.starts_with("view.")) {
+        return; // The model is not to be seen.
+    }
     if (renderShown_ && id.starts_with("view.")) {
         if (id == "view.fit_all") {
             renderPage_->FitAll();
@@ -268,6 +278,7 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
         {"file.new", &DesktopWorkspace::OnNewPart},
         {"file.open", &DesktopWorkspace::OnOpen},
+        {"file.close", &DesktopWorkspace::OnCloseDocument},
         {"file.import", &DesktopWorkspace::OnImport},
         {"file.export", &DesktopWorkspace::OnExportModel},
         {"file.export_step", &DesktopWorkspace::OnExportStep},
@@ -365,6 +376,13 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
 }
 
 void DesktopWorkspace::BuildShortcuts() {
+    auto* escape = new QAction(tr("Stop the tool"), this);
+    escape->setShortcut(Qt::Key_Escape);
+    escape->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    escape->setEnabled(false);
+    connect(escape, &QAction::triggered, this, &DesktopWorkspace::OnSketchEscape);
+    addAction(escape);
+    sketchShortcuts_.push_back(escape);
     for (const auto& command : shell::CommandRegistry::Instance().AllCommands()) {
         if (command.shortcut.empty() || command.id == "ui.toggle_mode") {
             continue; // The shell owns the mode switch, because it must work in tablet mode too.
@@ -375,9 +393,7 @@ void DesktopWorkspace::BuildShortcuts() {
         action->setShortcut(QKeySequence(QString::fromStdString(command.shortcut)));
         // The tablet workspace is in the same window, so stay silent while it is shown.
         action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-        if (command.id == "sketch.finish") {
-            connect(action, &QAction::triggered, this, &DesktopWorkspace::OnSketchEscape);
-        } else if (command.id == "model.delete_heal") {
+        if (command.id == "model.delete_heal") {
             connect(action, &QAction::triggered, this, [this, id]() {
                 if (DeleteInSimulation()) {
                     return;
@@ -405,13 +421,19 @@ void DesktopWorkspace::BuildShortcuts() {
 }
 
 void DesktopWorkspace::OnNewPart() {
+    if (AskForUnit(tr("New Part"))) {
+        StartPart();
+    }
+}
+
+void DesktopWorkspace::StartPart() {
     if (StartNewDocument(tr("Part%1"))) {
         SelectRibbonTabByName(tr("3D Model"));
     }
 }
 
 void DesktopWorkspace::OnNewAssembly() {
-    if (StartNewDocument(tr("Assembly%1"))) {
+    if (AskForUnit(tr("New Assembly")) && StartNewDocument(tr("Assembly%1"))) {
         SelectRibbonTabByName(tr("Assemble"));
     }
 }
@@ -420,9 +442,28 @@ void DesktopWorkspace::OnNewDrawing() {
     if (!OnFinishSketch()) {
         return;
     }
+    if (session_.ListFeatures().empty()) { // Otherwise the drawing follows the model.
+        if (!AskForUnit(tr("New Drawing"))) {
+            return;
+        }
+        UseUnitOfNewDocuments();
+        if (!drawing_.CanUndo() && drawing_.Get().sheets.size() == 1 && drawing_.Get().sheets.front().views.empty()) {
+            drawing_.Reset(FreshDrawing());
+        }
+        emit DocumentMutated();
+    }
+    OpenDrawing();
+}
+
+void DesktopWorkspace::OpenDrawing() {
+    if (!OnFinishSketch()) {
+        return;
+    }
     ShowHome(false);
     SelectRibbonTabByName(tr("Drawing"));
-    emit StatusMessage(tr("Use Base View to put the model on the sheet."));
+    emit StatusMessage(Unit() == document::LengthUnit::Inch
+                           ? tr("Use Base View to put the model on the sheet. Dimensions are in inches, like the model.")
+                           : tr("Use Base View to put the model on the sheet. Dimensions are in millimeters, like the model."));
 }
 
 void DesktopWorkspace::OnNewPresentation() {

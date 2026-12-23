@@ -191,7 +191,7 @@ void DrawDimensionText(Painter& paint, const Dimension& dimension, double value,
         return;
     }
     const auto number = [&](double v, bool sign) {
-        return (sign && v > 0.0 ? "+" : "") + NumberText(v, dimension.decimals);
+        return (sign && v > 0.0 ? "+" : "") + DimensionNumber(dimension, v);
     };
     const bool limits = dimension.tolerance == ToleranceKind::Limits;
     const std::string main = limits ? dimension.prefix : dimension.prefix + number(value, false) + dimension.suffix;
@@ -434,7 +434,11 @@ double TextWidth(std::string_view text, double height, bool bold) {
 }
 
 double MainScale(const Sheet& sheet) {
-    return sheet.views.empty() ? 1.0 : sheet.views.front().scale;
+    if (sheet.views.empty()) { // A sheet for a cable has none.
+        const auto cable = std::find_if(sheet.tables.begin(), sheet.tables.end(), [](const Table& t) { return t.kind == TableKind::Harness; });
+        return cable == sheet.tables.end() ? 1.0 : cable->scale;
+    }
+    return sheet.views.front().scale;
 }
 
 SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& model, const DocumentInfo& info) {
@@ -458,7 +462,9 @@ SheetGraphics Compose(const Drawing& drawing, std::size_t index, const Model& mo
     }
     for (const auto& dimension : sheet.dimensions) {
         if (const View* view = FindView(sheet, dimension.view)) {
-            DrawDimension(*view, *model.Geometry(sheet, *view), dimension, out);
+            auto shown = dimension;
+            shown.unit = info.unit;
+            DrawDimension(*view, *model.Geometry(sheet, *view), shown, out);
         }
     }
     for (const auto& note : sheet.notes) {

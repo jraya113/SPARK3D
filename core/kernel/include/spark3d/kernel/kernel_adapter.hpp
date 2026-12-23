@@ -254,6 +254,9 @@ public:
     [[nodiscard]] static Result<Shape> DeepCopy(const Shape& shape);
     [[nodiscard]] static Result<std::string> SerializeBrep(const Shape& shape);
     [[nodiscard]] static Result<Shape> DeserializeBrep(std::string_view brepText);
+    /// Leaves out the triangles that the 3D view or another program added to exact geometry, so that
+    /// the text only depends on the shape. A mesh keeps its triangles.
+    [[nodiscard]] static Result<std::string> SerializeBrepWithoutDisplay(const Shape& shape);
 
     // --- Inspection & validation ---
     [[nodiscard]] static ValidationReport Validate(const Shape& shape);

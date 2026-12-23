@@ -9,6 +9,9 @@
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "theme.hpp"
+#ifdef SPARK3D_HAS_PDM
+#include "pdm_page.hpp"
+#endif
 
 #include <QApplication>
 #include <QComboBox>
@@ -91,6 +94,9 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     BuildHomePage();
     BuildShortcuts();
     ApplyTheme(Settings().value(QStringLiteral("darkTheme"), false).toBool());
+    BuildRecovery();
+    UseUnitOfNewDocuments();
+    drawing_.Reset(FreshDrawing()); // The sheet goes with the unit.
     MarkSaved();
     statusBar()->showMessage(tr("Ready"));
 }
@@ -124,6 +130,9 @@ void DesktopWorkspace::BuildRibbon() {
     BuildDrawingTab();
     BuildRenderTab();
     BuildPresentationTab();
+#ifdef SPARK3D_HAS_PDM
+    BuildPdmTab();
+#endif
     ribbon_->setCurrentIndex(0);
     connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) {
         ChoosePlane(false);
@@ -140,6 +149,9 @@ void DesktopWorkspace::BuildRibbon() {
         if (index != rocketTabIndex_) {
             StopRocketFlight();
         }
+#ifdef SPARK3D_HAS_PDM
+        ShowPdm(index == pdmTabIndex_);
+#endif
         ShowRender(index == renderTabIndex_);
         ShowDrawing(index == drawingTabIndex_);
         ShowSimulation(index == simulateTabIndex_);
@@ -162,29 +174,17 @@ void DesktopWorkspace::BuildStatusBarAndDocumentTabs() {
     bodyCountLabel_ = new QLabel(this);
     bodyCountLabel_->setObjectName(QStringLiteral("bodyCount"));
     statusBar()->addPermanentWidget(dofStatusLabel_);
-    statusBar()->addPermanentWidget(new QLabel(tr("mm | deg"), this));
+    unitButton_ = new QToolButton(this);
+    unitButton_->setObjectName(QStringLiteral("unitStatus"));
+    unitButton_->setAutoRaise(true);
+    unitButton_->setFocusPolicy(Qt::NoFocus);
+    connect(unitButton_, &QToolButton::clicked, this, [this]() { ParameterDialog::RunCommand(this, [this]() { OnDocumentUnits(); }); });
+    connect(this, &DesktopWorkspace::DocumentMutated, this, &DesktopWorkspace::ShowUnit);
+    statusBar()->addPermanentWidget(unitButton_);
+    ShowUnit();
     statusBar()->addPermanentWidget(bodyCountLabel_);
 
-    auto* tabs = new QToolBar(tr("Document Tabs"), this);
-    tabs->setObjectName(QStringLiteral("documentTabs"));
-    tabs->setMovable(false);
-    tabs->setFloatable(false);
-    homeTab_ = new QToolButton(tabs);
-    homeTab_->setObjectName(QStringLiteral("homeTab"));
-    homeTab_->setText(tr("Home"));
-    activeDocTab_ = new QToolButton(tabs);
-    activeDocTab_->setObjectName(QStringLiteral("documentTab"));
-    activeDocTab_->setChecked(true);
-    for (auto* tab : {homeTab_, activeDocTab_}) {
-        tab->setCheckable(true);
-        tab->setFocusPolicy(Qt::NoFocus);
-        tabs->addWidget(tab);
-    }
-    activeDocTab_->setChecked(true);
-    connect(homeTab_, &QToolButton::clicked, this, [this]() { ShowHome(true); });
-    connect(activeDocTab_, &QToolButton::clicked, this, [this]() { ShowHome(false); });
-    modelControls_.push_back(homeTab_);
-    addToolBar(Qt::BottomToolBarArea, tabs);
+    BuildDocumentTabs();
 }
 
 void DesktopWorkspace::UpdateBodyCount(int count) {
@@ -298,6 +298,12 @@ void DesktopWorkspace::PositionOverlays() {
     }
     viewCube_->raise();
     navBar_->raise();
+#ifdef SPARK3D_HAS_PDM
+    if (pdmShown_) {
+        pdmPage_->setGeometry(viewportHost_->rect());
+        pdmPage_->raise();
+    }
+#endif
     errorLabel_->raise();
     if (homePage_ && !homePage_->isHidden()) {
         homePage_->setGeometry(viewportHost_->rect());

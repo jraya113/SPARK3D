@@ -23,7 +23,7 @@ struct Supply {
 struct Firmware {
     std::string reference; // The component that runs it, such as "U1"
     std::string name;      // Of the file it came from, without the folder
-    std::string hex;       // In the Intel HEX format, which Arduino and other compilers write
+    std::string hex;       // In the Intel HEX format, which Arduino and other compilers write. Of a logic controller or a Raspberry Pi its text
     double hertz = 0.0;    // Clock of the chip
 };
 
@@ -70,11 +70,24 @@ struct Programmable {
 [[nodiscard]] kernel::Result<std::vector<unsigned char>> ReadIntelHex(std::string_view text);
 
 /// Checks the content of a program file for a chip and gives it in the Intel HEX format. The file
-/// can be in that format already, or in the ELF format that compilers make.
+/// can be in that format already, or in the ELF or UF2 format that compilers make. The program of a
+/// logic controller is Structured Text, that of a Raspberry Pi is Python, and both stay as they are.
 [[nodiscard]] kernel::Result<std::string> ReadProgramFile(std::string_view content, std::string_view chip);
+/// The same for a file. An ESP32 needs more than its program, and compilers put the rest into files beside it.
+[[nodiscard]] kernel::Result<std::string> OpenProgramFile(const std::filesystem::path& file, std::string_view chip);
 
-/// True for the ARM and RISC-V chips, whose programs run in Renode.
-[[nodiscard]] bool NeedsRenode(std::string_view chip);
+/// What runs the program of a chip.
+enum class ChipSimulator {
+    BuiltIn, // Comes with SPARK3D: for AVR chips, the ESP32 and logic controllers
+    Renode,  // A separate program: for most ARM and RISC-V chips
+    Node,    // Node.js, another one: for the chip of the Raspberry Pi Pico
+    Python,  // And another one. It really runs the program of a Raspberry Pi on this computer
+};
+[[nodiscard]] ChipSimulator SimulatorOf(std::string_view chip);
+/// Whether this is a programmable logic controller and not a chip.
+[[nodiscard]] bool IsLogicController(std::string_view chip);
+/// Whether the program of a chip sets the clock itself.
+[[nodiscard]] bool SetsOwnClock(std::string_view chip);
 /// The highest clock of a chip.
 [[nodiscard]] double MostHertz(std::string_view chip);
 
@@ -83,6 +96,14 @@ struct Programmable {
 [[nodiscard]] std::filesystem::path FindRenode(const std::filesystem::path& chosen = {});
 /// Whether Renode is in this folder or in a folder inside it.
 [[nodiscard]] bool HasRenode(const std::filesystem::path& folder);
+
+/// The same for Node.js.
+[[nodiscard]] std::filesystem::path FindNode(const std::filesystem::path& chosen = {});
+[[nodiscard]] bool HasNode(const std::filesystem::path& folder);
+
+/// The same for Python.
+[[nodiscard]] std::filesystem::path FindPython(const std::filesystem::path& chosen = {});
+[[nodiscard]] bool HasPython(const std::filesystem::path& folder);
 
 /// Proposes the ground and the supplies from the names of the connections, such as GND and +5V.
 /// Connections that a voltage regulator on the board feeds are left alone.
@@ -107,7 +128,7 @@ struct CircuitPart {
         Delivered, // Made by a supply
     };
     /// What can be seen or heard of the part.
-    enum class Shows { Nothing, Lamp, Led, Speed, Angle, Tone, Buzz, Contact };
+    enum class Shows { Nothing, Lamp, Led, Speed, Angle, Tone, Buzz, Contact, Terminal };
 
     std::string reference;
     std::string description; // Such as "Resistor 10k"
@@ -134,17 +155,21 @@ struct Controller {
         std::string node;
         std::string high; // Sources that hold how well the pin conducts to the supply and to ground
         std::string low;
+        std::string address{}; // Of a logic controller: the place in its memory, such as "QX0.0"
     };
 
     std::string reference;
     std::string chip;
     double hertz = 0.0;
     std::vector<unsigned char> program;
-    std::string hex;       // The program instead, when Renode runs it: for ARM and RISC-V chips
-    double interval = 0.0; // Then the time between two exchanges with Renode, in seconds
+    std::string hex;       // The program instead, when another program runs it: see SimulatorOf
+    std::string name{};    // Of the file with the program of a Raspberry Pi
+    unsigned revision = 0; // What a Raspberry Pi tells programs about its model
+    double interval = 0.0; // Then the time between two exchanges with that, in seconds
     std::string supply;    // Nodes
     std::string ground;
     std::string analogReference; // Or nothing
+    std::string enable;          // Low holds the chip at its start. Or nothing
     std::vector<Pin> pins;
 };
 
@@ -174,6 +199,17 @@ struct ProgramDisplay {
     std::string ground;
 };
 
+/// A converter of analog values, such as an MCP3008, that a program reads. The two talk directly.
+struct ProgramConverter {
+    std::string reference;
+    std::string controller; // The reference of the Raspberry Pi
+    int select = 0;         // The pin of that which chooses the converter
+    int bits = 10;
+    std::vector<std::string> inputs; // Nodes
+    std::string analogReference;
+    std::string ground;
+};
+
 struct LeftOut {
     std::string reference;
     std::string reason;
@@ -187,6 +223,7 @@ struct Circuit {
     std::vector<Controller> controllers;
     std::vector<DigitDisplay> digits;
     std::vector<ProgramDisplay> displays;
+    std::vector<ProgramConverter> converters;
     std::vector<LeftOut> leftOut;         // Components that take no part in the simulation
     std::vector<std::string> assumptions; // What the board does not say
 };
@@ -236,12 +273,22 @@ struct CircuitResult {
     std::vector<std::string> notes;            // Such as a program that has ended
 };
 
+/// Where the user says that the programs are. Without it, the usual places are searched.
+struct SimulatorPlaces {
+    std::filesystem::path renode; // See FindRenode
+    std::filesystem::path node;   // See FindNode
+    std::filesystem::path python{}; // See FindPython
+    /// Whether the user allows the Python programs in the circuit. They can do on this computer
+    /// what any other program can, and a document from somebody else may hold them.
+    bool allowsPrograms = false;
+};
+
 /// Runs a circuit in SPARK3D's own simulation program, a separate process that contains ngspice.
-/// `renode` is where the user says that Renode is, see FindRenode. Only some chips need it.
+/// `places` says where the user has the other programs that some chips need, see SimulatorOf.
 [[nodiscard]] kernel::Result<CircuitResult> RunCircuit(
     const std::filesystem::path& program,
     const Circuit& circuit,
     std::chrono::milliseconds timeLimit = std::chrono::minutes(2),
-    const std::filesystem::path& renode = {});
+    const SimulatorPlaces& places = {});
 
 } // namespace spark3d::electronics

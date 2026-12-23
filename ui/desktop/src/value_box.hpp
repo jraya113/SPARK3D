@@ -1,5 +1,7 @@
 #pragma once
 
+#include "spark3d/document/length_unit.hpp"
+
 #include <QDoubleSpinBox>
 #include <QString>
 
@@ -23,6 +25,11 @@ public:
     /// Uses `formula`, if it can be evaluated.
     void SetFormula(const QString& formula);
 
+    /// Shows and takes a length in this unit. The value stays in millimeters.
+    void ShowAsLength(document::LengthUnit unit);
+    /// Shows a plain number again.
+    void ShowAsNumber(const QString& suffix);
+
     QValidator::State validate(QString& text, int& position) const override;
     double valueFromText(const QString& text) const override;
     QString textFromValue(double value) const override;
@@ -39,7 +46,13 @@ private:
     [[nodiscard]] QString Typed(const QString& text) const;
     [[nodiscard]] std::optional<double> Evaluate(const QString& typed) const;
 
+    /// The number that was typed, in the language of the user or with a point.
+    [[nodiscard]] std::optional<double> PlainNumber(const QString& typed) const;
+    /// A length in mm. Also finds the formula to keep.
+    [[nodiscard]] std::optional<double> EvaluateLength(const QString& typed) const;
+
     Evaluator evaluator_;
+    std::optional<document::LengthUnit> unit_; // Of a length
     mutable QString formula_; // Set while Qt turns the text into a value
 };
 

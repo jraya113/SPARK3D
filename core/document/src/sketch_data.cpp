@@ -28,9 +28,13 @@ bool HasRightInputs(const SketchConstraint& c) {
     switch (c.kind) {
     case SketchConstraintKind::Coincident:
     case SketchConstraintKind::Distance:
+    case SketchConstraintKind::HorizontalDistance:
+    case SketchConstraintKind::VerticalDistance:
         return is({2, 0});
     case SketchConstraintKind::PointOnCurve:
     case SketchConstraintKind::PointLineDistance:
+    case SketchConstraintKind::LineDiameter:
+    case SketchConstraintKind::Midpoint:
         return is({1, 1});
     case SketchConstraintKind::Horizontal:
     case SketchConstraintKind::Vertical:
@@ -45,12 +49,29 @@ bool HasRightInputs(const SketchConstraint& c) {
     case SketchConstraintKind::Symmetric:
         return is({2, 1});
     case SketchConstraintKind::Diameter:
+    case SketchConstraintKind::Radius:
         return is({0, 1});
+    case SketchConstraintKind::Fixed:
+        return is({1, 0}) || is({0, 1});
     }
     return false;
 }
 
 } // namespace
+
+bool IsDimension(SketchConstraintKind kind) {
+    switch (kind) {
+    case SketchConstraintKind::Distance:
+    case SketchConstraintKind::PointLineDistance:
+    case SketchConstraintKind::Angle:
+    case SketchConstraintKind::Diameter:
+    case SketchConstraintKind::Radius:
+    case SketchConstraintKind::LineDiameter:
+    case SketchConstraintKind::HorizontalDistance:
+    case SketchConstraintKind::VerticalDistance: return true;
+    default: return false;
+    }
+}
 
 const SketchPoint* FindPoint(const SketchData& sketch, int id) {
     return Find(sketch.points, id);
@@ -67,6 +88,36 @@ kernel::ProfileCurve GeometryOf(const SketchData& sketch, const SketchCurve& cur
     for (const int id : curve.points) {
         if (const auto* point = FindPoint(sketch, id)) {
             out.points.push_back(point->at);
+        }
+    }
+    return out;
+}
+
+void SetCurvePlaces(SketchData& sketch, int curve, const std::vector<kernel::Vec2>& places) {
+    const auto found = std::find_if(sketch.curves.begin(), sketch.curves.end(), [&](const auto& c) { return c.id == curve; });
+    if (found == sketch.curves.end() || places.size() < 2 || found->points.size() < 2) {
+        return;
+    }
+    auto& ids = found->points;
+    while (ids.size() > places.size()) {
+        const int gone = ids[ids.size() - 2];
+        ids.erase(ids.end() - 2);
+        std::erase_if(sketch.points, [&](const auto& p) { return p.id == gone; });
+    }
+    while (ids.size() < places.size()) {
+        sketch.points.push_back({sketch.nextId, {}, found->fixed});
+        ids.insert(ids.end() - 1, sketch.nextId++);
+    }
+    for (std::size_t i = 0; i < places.size(); ++i) {
+        std::find_if(sketch.points.begin(), sketch.points.end(), [&](const auto& p) { return p.id == ids[i]; })->at = places[i];
+    }
+}
+
+std::vector<int> HiddenPointsOf(const SketchData& sketch) {
+    std::vector<int> out;
+    for (const auto& curve : sketch.curves) {
+        if (!curve.equation.Empty() && curve.points.size() > 2) {
+            out.insert(out.end(), curve.points.begin() + 1, curve.points.end() - 1);
         }
     }
     return out;
@@ -108,6 +159,7 @@ bool IsClosedProfile(const SketchData& sketch) {
         switch (curve.kind) {
         case kernel::SketchCurveKind::Line:
         case kernel::SketchCurveKind::Spline:
+        case kernel::SketchCurveKind::ControlSpline:
             add(curve.points.front());
             add(curve.points.back());
             break;
@@ -169,6 +221,7 @@ std::string CheckSketch(const SketchData& sketch) {
         case kernel::SketchCurveKind::Line: complete = count == 2; break;
         case kernel::SketchCurveKind::Circle: complete = count == 1 && curve.radius > 0.0; break;
         case kernel::SketchCurveKind::Arc: complete = count == 3; break;
+        case kernel::SketchCurveKind::ControlSpline:
         case kernel::SketchCurveKind::Spline: complete = count >= 2; break;
         case kernel::SketchCurveKind::Ellipse: complete = count == 2 && curve.radius > 0.0; break;
         }
@@ -184,6 +237,13 @@ std::string CheckSketch(const SketchData& sketch) {
         });
         if (!isNew(text.id) || !FindPoint(sketch, text.anchor) || !sound) {
             return "The sketch has a damaged text";
+        }
+    }
+    for (const auto& image : sketch.images) {
+        const auto* line = FindCurve(sketch, image.line);
+        if (!isNew(image.id) || !line || line->kind != kernel::SketchCurveKind::Line || !image.data || !(image.aspect > 0.0) ||
+            !std::isfinite(image.aspect)) {
+            return "The sketch has a damaged picture";
         }
     }
     for (const auto& constraint : sketch.constraints) {

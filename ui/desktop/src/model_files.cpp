@@ -6,6 +6,7 @@
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #ifdef SPARK3D_HAS_PRESENTATION
 #include "document_exports.hpp"
@@ -251,10 +252,9 @@ kernel::Result<DesktopWorkspace::ImportedParts> DesktopWorkspace::ImportFile(con
     }
     auto* note = dlg.AddNote(QStringLiteral("meshSize"));
     const auto describe = [&]() {
-        const auto length = [&scale](double value) { return QLocale().toString(value * scale(), 'f', 1); };
-        QString text = tr("%1 triangles\n%2 × %3 × %4 mm")
-                           .arg(QLocale().toString(static_cast<qulonglong>(summary.triangles)), length(summary.size.x),
-                                length(summary.size.y), length(summary.size.z));
+        const std::array size{summary.size.x * scale(), summary.size.y * scale(), summary.size.z * scale()};
+        QString text = tr("%1 triangles\n%2")
+                           .arg(QLocale().toString(static_cast<qulonglong>(summary.triangles)), viewport::SizeText(size, Unit(), 1));
         if (tooManyFaces && result->currentIndex() == 0) {
             text += QLatin1Char('\n') + DescribeTooManyFaces(faces);
         }

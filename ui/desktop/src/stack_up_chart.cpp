@@ -15,7 +15,8 @@ StackUpChart::StackUpChart(QWidget* parent)
     setFixedHeight(150);
 }
 
-void StackUpChart::Show(mbd::StackResult result, std::optional<double> lowest, std::optional<double> highest) {
+void StackUpChart::Show(mbd::StackResult result, std::optional<double> lowest, std::optional<double> highest, document::LengthUnit unit) {
+    unit_ = unit;
     result_ = std::move(result);
     lowest_ = lowest;
     highest_ = highest;
@@ -68,7 +69,9 @@ void StackUpChart::paintEvent(QPaintEvent*) {
         const double left = std::clamp(x(at) - 0.5 * width, 0.0, std::max(0.0, this->width() - width));
         painter.drawText(QRectF(left, top, width, line), Qt::AlignCenter, what);
     };
-    const auto number = [](double value) { return QString::number(value, 'f', 3); };
+    const auto number = [this](double value) {
+        return QString::number(value / document::MillimetersIn(unit_), 'f', unit_ == document::LengthUnit::Inch ? 4 : 3);
+    };
     write(result_.lowest, below + 4.0, number(result_.lowest));
     write(result_.highest, below + 4.0, number(result_.highest));
 

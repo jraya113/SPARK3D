@@ -131,6 +131,14 @@ void TabletWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
                 quickViewport_, &QuickVtkViewport::SetBodyShifts, Qt::UniqueConnection);
         connect(viewport_, &viewport::ViewportWidget::ExplodedViewShown,
                 quickViewport_, &QuickVtkViewport::SetExplodedView, Qt::UniqueConnection);
+        connect(viewport_, &viewport::ViewportWidget::StandInShown,
+                quickViewport_, &QuickVtkViewport::SetStandIn, Qt::UniqueConnection);
+        connect(viewport_, &viewport::ViewportWidget::StandInMoved,
+                quickViewport_, &QuickVtkViewport::MoveStandIn, Qt::UniqueConnection);
+        connect(viewport_, &viewport::ViewportWidget::BodyLooksChanged,
+                quickViewport_, &QuickVtkViewport::SetBodyLooks, Qt::UniqueConnection);
+        connect(viewport_, &viewport::ViewportWidget::CenterMarked,
+                quickViewport_, &QuickVtkViewport::SetCenterMark, Qt::UniqueConnection);
         // The desktop's commands move the part, wherever the finger is.
         connect(quickViewport_, &QuickVtkViewport::BodyDragStarted,
                 viewport_, &viewport::ViewportWidget::BodyDragStarted, Qt::UniqueConnection);
