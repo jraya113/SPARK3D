@@ -34,6 +34,7 @@ struct DesktopWorkspace::OpenDocument {
     std::unique_ptr<document::SetAsideDocument> content;
     ExplodedView exploded;
     QString savedExploded;
+    std::optional<Presentation> presentation;
     bool isRecovered = false;
     bool isReplaceable = true;
     QString recoveryKey;
@@ -171,6 +172,7 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     with.content = session_.Exchange(std::move(with.content));
     swap(exploded_, with.exploded);
     swap(savedExploded_, with.savedExploded);
+    swap(presentation_, with.presentation);
     swap(isRecovered_, with.isRecovered);
     swap(isReplaceable_, with.isReplaceable);
     swap(recoveryKey_, with.recoveryKey);
@@ -277,6 +279,7 @@ void DesktopWorkspace::ShowTakenDocument() {
     if (!sheetPath_.isEmpty()) {
         UpdateFromChangedSheet(); // It can be another one by now.
     }
+    UpdateFromChangedModel();
 }
 
 bool DesktopWorkspace::InNewTab(const std::function<bool()>& open) {

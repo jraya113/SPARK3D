@@ -350,6 +350,12 @@ BodyRecord CopyOf(const BodyRecord& original, std::string id, std::string name, 
 
 } // namespace
 
+namespace {
+
+constexpr const char* kModelIsElsewhere = "A presentation cannot change its model. Open the model to change it";
+
+} // namespace
+
 struct DocumentSession::Impl : DocumentSnapshot {
     Handle(TDocStd_Application) app;
     Handle(TDocStd_Document) doc;
@@ -375,6 +381,8 @@ struct DocumentSession::Impl : DocumentSnapshot {
     /// What features did to their bodies, for the patterns that repeat them. Filled when asked for
     /// and emptied whenever the model is built again.
     mutable std::map<std::string, std::vector<ToolStep>> steps;
+
+    std::string onlyRecord; // See AllowOnlyRecord
 
     std::map<std::string, std::string> constraintErrors; // By feature ID, from the last rebuild
 
@@ -1698,6 +1706,9 @@ CommandResult DocumentSession::ExecuteTransaction(
     if (impl_->unedited) {
         return CommandResult::Failure(name, "Finish editing the feature first", false);
     }
+    if (!impl_->onlyRecord.empty() && name != "SetRecord:" + impl_->onlyRecord) {
+        return CommandResult::Failure(name, kModelIsElsewhere, false);
+    }
 
     // Clears the flag however this function exits, so a failure can never lock the document.
     struct TransactionGuard {
@@ -2150,6 +2161,9 @@ CommandResult DocumentSession::BeginFeatureEdit(std::string_view featureId) {
     if (impl_->inTransaction || impl_->unedited) {
         return CommandResult::Failure(name, "Finish the current command first", false);
     }
+    if (!impl_->onlyRecord.empty()) {
+        return CommandResult::Failure(name, kModelIsElsewhere, false);
+    }
     const auto edited = impl_->Locate(featureId);
     if (edited == impl_->features.end()) {
         return CommandResult::Failure(name, "Feature not found: '" + std::string(featureId) + "'", false);
@@ -2490,6 +2504,10 @@ CommandResult DocumentSession::SetRecord(std::string_view name, std::string text
         }
         return CommandResult::Success("SetRecord");
     });
+}
+
+void DocumentSession::AllowOnlyRecord(std::string_view name) {
+    impl_->onlyRecord = std::string(name);
 }
 
 Animation DocumentSession::GetAnimation() const {

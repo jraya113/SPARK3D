@@ -48,7 +48,7 @@ void DesktopWorkspace::ShowExploded() {
         return;
     }
     exploded_.on = exploded_.on && session_.ListBodies().size() > 1;
-    viewport_->SetExplodedView(exploded_.on ? ExplodedShifts() : std::vector<viewport::BodyShift>{});
+    viewport_->SetExplodedView(exploded_.on ? ExplodedShifts() : std::vector<viewport::BodyShift>{}, exploded_.trails);
 }
 
 std::vector<viewport::BodyShift> DesktopWorkspace::ExplodedShifts() const {
@@ -72,6 +72,14 @@ void DesktopWorkspace::OnExplodedView() {
     if (!viewport_) {
         return;
     }
+    if (presentation_) {
+        if (session_.ListBodies().size() < 2) {
+            Refuse(tr("The model has only one part."));
+        } else if (AskExploded()) {
+            StoreShownView(tr("Changed this view. Drag a part to move it along an axis."));
+        }
+        return;
+    }
     if (exploded_.on) {
         LeaveExplodedView();
         emit StatusMessage(tr("The parts are together again."));
@@ -81,32 +89,39 @@ void DesktopWorkspace::OnExplodedView() {
         Refuse(tr("Add at least 2 parts first."));
         return;
     }
+    if (AskExploded()) {
+        UpdateDocumentTitle();
+        emit StatusMessage(tr("Drag a part to move it along an axis. Choose Exploded View again to put the parts together."));
+    }
+}
+
+bool DesktopWorkspace::AskExploded() {
     const ExplodedView before = exploded_;
     exploded_.on = true;
-    bool accepted = false;
-    {
-        ParameterDialog panel(tr("Exploded View"), this);
-        auto* spacing = panel.AddWholeNumber(QStringLiteral("spacing"), tr("Spacing (%):"),
-                                             static_cast<int>(std::lround(exploded_.spacing)), 0, 1000);
-        auto* automatic = panel.AddCheck(QStringLiteral("automatic"), tr("Forget what was moved by hand"), false);
-        panel.SetShown(automatic, !before.moved.empty());
-        const auto show = [&]() {
-            exploded_.spacing = spacing->value();
-            exploded_.moved = automatic->isChecked() ? std::map<std::string, Vec3>{} : before.moved;
-            ShowExploded();
-        };
-        connect(&panel, &ParameterDialog::ValueChanged, spacing, show);
-        show();
+    ParameterDialog panel(tr("Exploded View"), this);
+    auto* spacing = panel.AddWholeNumber(QStringLiteral("spacing"), tr("Spacing (%):"),
+                                         static_cast<int>(std::lround(exploded_.spacing)), 0, 1000);
+    auto* automatic = panel.AddCheck(QStringLiteral("automatic"), tr("Forget what was moved by hand"), false);
+    panel.SetShown(automatic, !before.moved.empty());
+    auto* trails = panel.AddCheck(QStringLiteral("trails"), tr("Lines to where the parts belong"), before.trails);
+    panel.SetShown(trails, presentation_.has_value());
+    const auto show = [&]() {
+        exploded_.spacing = spacing->value();
+        exploded_.moved = automatic->isChecked() ? std::map<std::string, Vec3>{} : before.moved;
+        exploded_.trails = trails->isChecked();
+        ShowExploded();
+    };
+    connect(&panel, &ParameterDialog::ValueChanged, spacing, show);
+    show();
+    if (!presentation_) {
         viewport_->FitAll();
-        accepted = panel.Run();
     }
-    if (!accepted) {
-        exploded_ = before;
-        LeaveExplodedView();
-        return;
+    if (panel.Run()) {
+        return true;
     }
-    UpdateDocumentTitle();
-    emit StatusMessage(tr("Drag a part to move it along an axis. Choose Exploded View again to put the parts together."));
+    exploded_ = before;
+    ShowExploded();
+    return false;
 }
 
 void DesktopWorkspace::DragExploded(const Vec3& target) {

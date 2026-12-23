@@ -131,8 +131,9 @@ public:
     /// picked there, but not their edges.
     void SetBodyShifts(const std::vector<BodyShift>& shifts);
     /// The same for an exploded view. It stays through Sync, with a line from the place of each body to
-    /// where it is drawn. SetBodyShifts({}) goes back to it. Empty puts the parts together again.
-    void SetExplodedView(const std::vector<BodyShift>& shifts);
+    /// where it is drawn when `trails` is set. SetBodyShifts({}) goes back to it. Empty puts the parts
+    /// together again.
+    void SetExplodedView(const std::vector<BodyShift>& shifts, bool trails = true);
     /// The point of a body under a point given in framebuffer pixels from the bottom left, with the ID
     /// of the body.
     [[nodiscard]] std::optional<std::pair<std::string, kernel::Vec3>> BodyPointAt(double x, double y) const;

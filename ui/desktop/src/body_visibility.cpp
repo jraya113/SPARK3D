@@ -45,6 +45,9 @@ void DesktopWorkspace::SetHiddenBodies(std::set<std::string> bodyIds) {
     for (QTreeWidgetItemIterator it(modelBrowser_); *it; ++it) {
         MarkHiddenBody(*it);
     }
+    if (presentation_) {
+        StoreShownView(tr("Changed this view."));
+    }
 }
 
 void DesktopWorkspace::ShowHiddenBodies() {

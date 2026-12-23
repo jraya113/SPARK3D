@@ -5,6 +5,7 @@
 #include "spark3d/document/bill_of_materials.hpp"
 #include "spark3d/document/body_materials.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/presentation_file.hpp"
 #include "spark3d/drawing/drawing_editor.hpp"
 #include "spark3d/electronics/device.hpp"
 #include "spark3d/electronics/wiring.hpp"
@@ -16,6 +17,7 @@
 #include "spark3d/viewport/viewport_widget.hpp"
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QMainWindow>
 #include <QString>
 #include <QStringList>
@@ -383,6 +385,8 @@ private:
     [[nodiscard]] std::vector<viewport::BodyShift> ExplodedShifts() const;
     void LeaveExplodedView();
     void DragExploded(const kernel::Vec3& target);
+    /// The panel of the exploded view. Changes `exploded_`, or puts it back and returns false.
+    bool AskExploded();
     void OnReturnToAssembly();
     /// The component that is selected in the browser or the 3D view, also by one of its copies.
     [[nodiscard]] std::optional<document::FeatureNode> SelectedComponent() const;
@@ -428,6 +432,43 @@ private:
     bool OnSave();
     bool OnSaveAs();
     bool SaveTo(const QString& file);
+    // --- Presentations: views of a model that stays in a file of its own ---
+    /// Saves the model with views of it as a presentation, and shows that in a tab of its own.
+    void OnSaveAsPresentation();
+    void OnOpenPresentedModel();
+    /// Reads the model again.
+    void OnUpdatePresentation();
+    /// Keeps what is seen now as one more view.
+    void OnNewView();
+    /// Lets the shown view look from where the camera is now.
+    void OnSaveViewCamera();
+    /// False, with a message, while no presentation is shown.
+    bool RequirePresentation();
+    [[nodiscard]] document::PresentationViews PresentedViews() const;
+    bool StoreViews(const document::PresentationViews& views, const QString& success);
+    /// Writes what was changed in the 3D view into the shown view.
+    bool StoreShownView(const QString& success);
+    /// The other way round.
+    void TakeShownView();
+    void ShowView(int id, bool animate);
+    void TurnToShownView(bool animate);
+    void RenameView(int id, const QString& name);
+    void DeleteView(int id);
+    /// The view that has the keyboard focus in the browser, or 0.
+    [[nodiscard]] int FocusedView() const;
+    /// Only shows the tabs that a presentation can use while one is open.
+    void ShowUsableTabs();
+    /// The model has a newer file, or one of its parts has.
+    [[nodiscard]] QDateTime PresentedFileTime() const;
+    void UpdateFromChangedModel();
+    struct Presentation;
+    /// Reads a presentation together with its model, and asks for the model when it is gone. The result
+    /// is empty when the user cancels.
+    [[nodiscard]] std::optional<kernel::Result<document::DocumentState>> LoadPresented(const QString& file, Presentation& presentation);
+    [[nodiscard]] document::PresentationFile PresentationToSave(const QString& file, QStringList* left) const;
+    /// The animation of the document, or of the shown view of a presentation.
+    [[nodiscard]] document::Animation CurrentAnimation() const;
+    bool StoreAnimation(const document::Animation& animation);
     // --- Several documents ---
     struct OpenDocument;
     void BuildDocumentTabs();
@@ -754,11 +795,20 @@ private:
         bool on = false;
         double spacing = 100.0;                     // In percent of the usual gap
         std::map<std::string, kernel::Vec3> moved;  // By hand, from where the spacing puts a body
+        bool trails = true;                         // Only a presentation can switch them off
         [[nodiscard]] QString ToText() const;       // Empty when nothing was changed
         static ExplodedView FromText(const QString& text);
     };
     ExplodedView exploded_;
     QString savedExploded_;
+    /// What a presentation has besides the session, which holds its model and, in a record, its views.
+    struct Presentation {
+        QString model; // The file
+        QString savedModel;
+        QDateTime modelTime; // See PresentedFileTime
+        int shown = 0;       // The ID of the view
+    };
+    std::optional<Presentation> presentation_; // Empty for a part or an assembly
     std::shared_ptr<RecoveryStore> recovery_;
     QTimer* recoveryTimer_ = nullptr;
     bool recoveryFailed_ = false;

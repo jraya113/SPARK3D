@@ -25,7 +25,7 @@
 namespace spark3d::ui::desktop {
 
 void DesktopWorkspace::BuildPresentationTab() {
-    // Presentation tab — Inventor grouped panels (Create | Publish)
+    // Presentation tab — Inventor grouped panels (Presentation | View | Create | Animation | Publish)
     auto* btnSeq = MakeLargeButton(this, tr("Storyboard"), QStringLiteral("storyboard"));
     auto* btnMbom = MakeLargeButton(this, tr("MBOM /\nBOP"), QStringLiteral("process-plan"));
     auto* btnPubHtml = MakeLargeButton(this, tr("Export\nHTML"), QStringLiteral("export-html"));
@@ -44,6 +44,20 @@ void DesktopWorkspace::BuildPresentationTab() {
     connect(btnPubPdf, &QToolButton::clicked, this, &DesktopWorkspace::OnPublishPdf);
     ribbon_->addTab(
         MakeRibbonTab(ribbon_, {
+            {tr("Presentation"),
+             {MakeLargeButton(this, {QStringLiteral("savePresentationButton"), tr("Save as\nPresentation"), QStringLiteral("new-presentation"),
+                                     [this]() { OnSaveAsPresentation(); }, tr("Saves views of this model in a file of their own")}),
+              MakeSmallButtons(this, {{QStringLiteral("openModelButton"), tr("Open Model"), QStringLiteral("open-part"),
+                                       [this]() { OnOpenPresentedModel(); }, tr("Opens the part or assembly that the presentation shows")},
+                                      {QStringLiteral("updatePresentationButton"), tr("Update"), QStringLiteral("update-parts"),
+                                       [this]() { OnUpdatePresentation(); }, tr("Reads the model again after it has changed")}})}},
+            {tr("View"),
+             {MakeLargeButton(this, CommandItem("presentationExplodeButton", tr("Exploded\nView"), "asm.explode",
+                                                tr("Draws the parts apart, to show how they go together"))),
+              MakeSmallButtons(this, {{QStringLiteral("newViewButton"), tr("New View"), QStringLiteral("new-view"),
+                                       [this]() { OnNewView(); }, tr("Keeps what you see now as one more view")},
+                                      {QStringLiteral("saveViewCameraButton"), tr("Save Camera"), QStringLiteral("save-view"),
+                                       [this]() { OnSaveViewCamera(); }, tr("Lets this view look from where the camera is now")}})}},
             {tr("Create"), {btnSeq, btnMbom}},
 #ifdef SPARK3D_HAS_ANIMATION
             {tr("Animation"),

@@ -1490,7 +1490,7 @@ Drag one of the parts with the mouse, or hold its joint at a position, and the o
 - Gears, racks and screws follow the numbers that you enter, not the shape of the teeth or the thread.
 - A cam must be flat, with the same outline all the way through. The follower stays on the cam even where a real one would lift off.
 
-#### Exploded View {#explodeButton asm.explode icon=explode}
+#### Exploded View {#explodeButton presentationExplodeButton asm.explode icon=explode}
 
 Draws the parts apart, to show how they go together. The model itself does not change.
 
@@ -2567,7 +2567,43 @@ A frame around the picture shows what will be on it. **Good** is enough for most
 
 ## Presentation tab {#presentation}
 
-This tab makes assembly instructions with one step for each body. The exported files list the steps in the order in which the bodies were made, not in the order that Storyboard proposes.
+[Exploded View](#explodeButton) draws the parts apart. It is the same command as in the **Assemble** tab, and [Animation](#animationButton) can show the parts coming together.
+
+A **presentation** is a file of its own that shows a part or an assembly in one or more views. Each view has its own spacing between the parts, hidden parts, camera and animation. The model stays in its own file, and the presentation follows its changes.
+
+#### Save as Presentation {#savePresentationButton saveAsPresentationAction icon=new-presentation}
+
+Saves the model or assembly as a presentation, a `.spark3dshow` file with views of it, and opens that in a tab of its own.
+
+1. Open the part or assembly and save it.
+2. Click **Save as Presentation** here or in the **File** menu, and choose a name.
+3. The presentation starts with the views **Assembled** and **Exploded**. A part with one body gets one view.
+4. Double-click a view in the browser to show it. What you now change with [Exploded View](#explodeButton), by dragging a part, by hiding parts or with [Animation](#animationButton) belongs to that view.
+5. Save the presentation like any other document.
+
+Undo works for all changes to the views. To rename or delete one, right-click it in the browser.
+
+A presentation can have a drawing and render settings of its own. It cannot change the model, so the tabs for modeling are away while it is open. Keep both files in one folder, or move them together: the presentation finds the model from its own place. If it does not, it asks for the model when you open it.
+
+#### Open Model {#openModelButton icon=open-part}
+
+Opens the part or assembly that the presentation shows, in a tab of its own.
+
+#### Update {#updatePresentationButton icon=update-parts}
+
+Reads the model again, after it or one of its parts was changed and saved.
+
+SPARK3D also does this when you come back to the tab of the presentation. The views stay, but the steps before the update can no longer be undone.
+
+#### New View {#newViewButton icon=new-view}
+
+Keeps what you see now as one more view of the presentation: the spacing, the hidden parts and the camera.
+
+#### Save Camera {#saveViewCameraButton icon=save-view}
+
+Lets the view that is shown look from where the camera is now.
+
+This tab also makes assembly instructions with one step for each body. The exported files list the steps in the order in which the bodies were made, not in the order that Storyboard proposes.
 
 #### Storyboard {#storyboardButton icon=storyboard}
 
@@ -2638,11 +2674,11 @@ Opens the **Drawing** tab with a sheet for the current model.
 
 #### New Presentation {#newPresentationAction menu.newPresentation icon=new-presentation}
 
-Opens the **Presentation** tab, which works with the current model.
+Makes a presentation of the current model, as with [Save as Presentation](#savePresentationButton). Without a model, it asks for one.
 
 #### Open {#openButton openAction homeOpen file.open icon=open}
 
-Opens a `.spark3d` document, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
+Opens a `.spark3d` document, a `.spark3dshow` presentation, or a file from another program: STEP, IGES, BREP, STL, 3MF, OBJ, PLY or glTF.
 
 A file from another program opens without its history. For a mesh, a panel asks how to use it, as in [Import](#importButton). Saving creates a new `.spark3d` file and leaves the original alone.
 
