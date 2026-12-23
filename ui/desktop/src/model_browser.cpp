@@ -122,6 +122,8 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::SheetMetalFold: return QStringLiteral("sheet-bend");
     case FeatureType::SheetMetalJoin: return QStringLiteral("sheet-join");
     case FeatureType::SheetMetalCut: return QStringLiteral("sheet-cut");
+    case FeatureType::SheetMetalSide: return QStringLiteral("sheet-side");
+    case FeatureType::SheetMetalMark: return QStringLiteral("sheet-mark");
     case FeatureType::SheetMetalRip: return QStringLiteral("sheet-rip");
     case FeatureType::SheetMetalCorner: return QStringLiteral("sheet-corner");
     case FeatureType::SheetMetalConvert: return QStringLiteral("sheet-convert");

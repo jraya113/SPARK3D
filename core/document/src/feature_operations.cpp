@@ -1765,6 +1765,8 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::SheetMetalRoll:
     case FeatureType::SheetMetalJoin:
     case FeatureType::SheetMetalCut:
+    case FeatureType::SheetMetalSide:
+    case FeatureType::SheetMetalMark:
     case FeatureType::SheetMetalLoft: return EvaluateSheetMetal(f, context);
     case FeatureType::BoundaryPatch: return Patch(f, context);
     case FeatureType::LoftSurface: return LoftSurface(f);

@@ -6,6 +6,7 @@
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepTools.hxx>
@@ -92,7 +93,7 @@ public:
     kernel::Result<DevelopmentPtr> Run() {
         using Out = kernel::Result<DevelopmentPtr>;
         for (const auto step : {&Developer::PlaceFirst, &Developer::Spread, &Developer::FindOutline,
-                                &Developer::CheckRest}) {
+                                &Developer::CheckRest, &Developer::PlaceMarks}) {
             const std::string problem = (this->*step)();
             if (!problem.empty()) {
                 return Out::Failure(problem);
@@ -361,6 +362,59 @@ private:
             }
         }
         return TopAbs_EXTERNAL;
+    }
+
+    // --- Lines for forming ---
+
+    /// Whether a point lies on this flat piece: 1 on the side that faces the viewer, -1 on the far side.
+    [[nodiscard]] int SideOf(const SheetRegion& region, const gp_Pnt& point) const {
+        if (region.isBend) {
+            return 0;
+        }
+        const double tolerance = 0.02 * result_.thickness + kLengthTolerance;
+        gp_Pnt flat = point.Transformed(region.toFlat);
+        const int side = std::abs(flat.Z()) < tolerance ? 1 : std::abs(flat.Z() + result_.thickness) < tolerance ? -1 : 0;
+        if (side == 0) {
+            return 0;
+        }
+        flat.SetZ(0.0);
+        const BRepClass_FaceClassifier place(region.face, flat.Transformed(region.toFlat.Inverted()), kLengthTolerance);
+        return place.State() == TopAbs_IN || place.State() == TopAbs_ON ? side : 0;
+    }
+
+    std::string PlaceMarks() {
+        result_.marks = options_.marks;
+        for (std::size_t m = 0; m < result_.marks.size(); ++m) {
+            bool isFarSide = false;
+            for (const auto& [a, b] : result_.marks[m].lines) {
+                const gp_Pnt from(a.x, a.y, a.z);
+                const gp_Pnt to(b.x, b.y, b.z);
+                bool isPlaced = false;
+                for (const double part : {0.5, 0.25, 0.75, 0.02, 0.98}) { // The middle can lie in a hole.
+                    const gp_Pnt point = from.Translated(gp_Vec(from, to) * part);
+                    for (std::size_t r = 0; r < result_.regions.size() && !isPlaced; ++r) {
+                        const auto& region = result_.regions[r];
+                        const int side = SideOf(region, point);
+                        if (side == 0) {
+                            continue;
+                        }
+                        const auto onTop = [&](const gp_Pnt& p) {
+                            gp_Pnt flat = p.Transformed(region.toFlat);
+                            flat.SetZ(0.0);
+                            return flat.Transformed(region.toFlat.Inverted());
+                        };
+                        result_.placedMarks.push_back({static_cast<int>(m), static_cast<int>(r), onTop(from), onTop(to)});
+                        isFarSide = side < 0;
+                        isPlaced = true;
+                    }
+                }
+                result_.lostMarks += isPlaced ? 0 : 1;
+            }
+            if (isFarSide) {
+                result_.marks[m].up = !result_.marks[m].up;
+            }
+        }
+        return {};
     }
 
     // --- Outline ---
@@ -762,6 +816,25 @@ kernel::Result<FlatPattern> SheetMetalEngine::MakeFlatPattern(const DevelopmentP
             for (const auto& [from, to] : MiddleSpans(region)) {
                 pattern.bends[bend].lines.emplace_back(at(from), at(to));
             }
+        }
+
+        pattern.lostMarks = sheet.lostMarks;
+        for (std::size_t m = 0; m < sheet.marks.size(); ++m) {
+            const auto& mark = sheet.marks[m];
+            FlatBend row;
+            row.id = mark.id;
+            row.angleDeg = mark.angleDeg;
+            row.radiusMm = mark.radiusMm;
+            row.kFactor = sheet.kFactor;
+            row.up = mark.up;
+            row.isMark = true;
+            for (const auto& line : sheet.placedMarks) {
+                if (line.mark == static_cast<int>(m)) {
+                    const auto& region = sheet.regions[static_cast<std::size_t>(line.region)];
+                    row.lines.emplace_back(Flat(region.Flatten(line.from)), Flat(region.Flatten(line.to)));
+                }
+            }
+            pattern.bends.push_back(std::move(row)); // Also without lines, because SheetMotion counts them too
         }
 
         // Pieces that land on each other cross in the outline or enclose less than their own area.

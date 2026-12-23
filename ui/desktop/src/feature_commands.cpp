@@ -87,6 +87,8 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"sheet.unfold", {FeatureType::SheetMetalUnfold, "Unfold"}},
         {"sheet.refold", {FeatureType::SheetMetalRefold, "Refold"}},
         {"sheet.punch", {FeatureType::SheetMetalPunch, "Punch"}},
+        {"sheet.side", {FeatureType::SheetMetalSide, "Front Side"}},
+        {"sheet.mark", {FeatureType::SheetMetalMark, "Forming Line"}},
         {"sheet.roll", {FeatureType::SheetMetalRoll, "Contour Roll"}},
         {"sheet.loft", {FeatureType::SheetMetalLoft, "Lofted Flange"}},
         {"rocket.nose", {FeatureType::RocketNose, "Nose Cone"}},
@@ -109,6 +111,7 @@ bool NeedsSketch(FeatureType type) {
     case FeatureType::SheetMetalRip:
     case FeatureType::SheetMetalCut:
     case FeatureType::SheetMetalPunch:
+    case FeatureType::SheetMetalMark:
     case FeatureType::SheetMetalRoll:
     case FeatureType::SheetMetalLoft:
     case FeatureType::PatternPath:

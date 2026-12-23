@@ -385,6 +385,15 @@ private:
                 motion_.bendLines_.push_back({numbers[i], first, first + 1});
             }
         }
+        const int bends = numbers.empty() ? 0 : *std::max_element(numbers.begin(), numbers.end()) + 1;
+        for (const auto& line : sheet_.placedMarks) {
+            const auto& region = sheet_.regions[static_cast<std::size_t>(line.region)];
+            const gp_Vec normal = gp_Vec(0.0, 0.0, 1.0).Transformed(region.toFlat.Inverted());
+            const auto first = static_cast<std::uint32_t>(motion_.points_.size());
+            AddPoint(line.from, normal, line.region);
+            AddPoint(line.to, normal, line.region);
+            motion_.bendLines_.push_back({bends + line.mark, first, first + 1});
+        }
     }
 };
 

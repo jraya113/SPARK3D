@@ -24,6 +24,8 @@
         <file>svg/join-right-angles.svg</file>
         <file>svg/join-slanted.svg</file>
         <file>svg/sheet-cut.svg</file>
+        <file>svg/sheet-mark.svg</file>
+        <file>svg/sheet-side.svg</file>
         <file>svg/sheet-defaults.svg</file>
         <file>svg/sheet-join.svg</file>
         <file>svg/sweep-parallel.svg</file>

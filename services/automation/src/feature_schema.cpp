@@ -109,7 +109,7 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SheetMetalConvert, "Covers a solid that has flat faces with a folded sheet. The face stays flat, and the edges stay open", "body face edges"},
     TypeText{FeatureType::SheetMetalUnfold, "Lays bends of a sheet flat, so that shapes can be cut across them. The face stays in place. Give round faces of bends in faces, or none for all", "body face faces"},
     TypeText{FeatureType::SheetMetalRefold, "Folds the bends again that SheetMetalUnfold laid flat", "body"},
-    TypeText{FeatureType::SheetMetalPunch, "Punches a hole or a dimple into a flat face of a sheet, at each loose point of a sketch", "body face sketch"},
+    TypeText{FeatureType::SheetMetalPunch, "Punches a hole or a dimple into a flat face of a sheet, at each loose point of a sketch. For kind Outline, geometry holds the closed outline as a sketch does", "body face sketch geometry"},
     TypeText{FeatureType::SheetMetalRoll, "Turns an open sketch of lines and arcs around an axis into a sheet", "sketch"},
     TypeText{FeatureType::SheetMetalLoft, "A folded duct between two closed sketches on parallel planes, given in references", "references"},
     TypeText{FeatureType::Freeform, "A smooth body that a cage of points pulls into shape", "cage"},
@@ -135,8 +135,10 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SnapFit, "Springy arms on the body at the loose points of a sketch in the parting plane. A Hook snaps into a groove that toolBody gets, and a Loop over a wedge on the wall of toolBody. They face away from the middle of the body, or all along the first axis of the sketch when parallel", "body toolBody sketch"},
     TypeText{FeatureType::Lip, "A raised strip along edges of a flat rim, with a matching groove in toolBody. Kind Groove sinks the strip into the body instead. With the face of the rim and no edges, it goes around the opening, or along the outside with outside", "body edges face toolBody"},
     TypeText{FeatureType::Rest, "A flat landing, the closed profile of a sketch, on a wall that is not flat. It grows against the normal of the sketch until it meets the wall, or along it with flipped", "body sketch"},
+    TypeText{FeatureType::SheetMetalSide, "Chooses the side of a sheet that its flat pattern shows. That face stays in place when the sheet is unfolded", "body face"},
+    TypeText{FeatureType::SheetMetalMark, "Shows the lines of a sketch on a flat face as center lines in the flat pattern, for whoever forms the sheet there. The part stays as it is. flipped means down", "body face sketch"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::Rest) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalMark) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
@@ -285,7 +287,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
         case FeatureType::Joint: return {"Rigid", "Rotational", "Slider", "Cylindrical"};
         case FeatureType::Fastener: return {"HexBolt", "SocketHeadCapScrew", "HexNut", "FlatWasher"};
         case FeatureType::SheetMetalHem: return {"Single", "Teardrop", "Rolled", "Double"};
-        case FeatureType::SheetMetalPunch: return {"Round", "Rectangle", "Slot", "Dimple"};
+        case FeatureType::SheetMetalPunch: return {"Round", "Rectangle", "Slot", "Dimple", "Outline"};
         case FeatureType::RuledSurface: return {"Normal", "Tangent", "AlongAxis"};
         case FeatureType::SheetMetalCorner: return {"Miter", "FirstOverSecond", "SecondOverFirst"};
         case FeatureType::SheetMetalJoin: return {"RightAngles", "Slanted", "EdgeToEdge", "FullRadius"};
@@ -740,7 +742,7 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
             }
         } else if ((key == "shapes" && f.type == FeatureType::Sketch) || (key == "at" && IsKnownParameter(f.type, param::kOffsetU))) {
             continue; // These need the face or the plane, so they come last.
-        } else if (key == "geometry" && f.type == FeatureType::Sketch) {
+        } else if (key == "geometry" && (f.type == FeatureType::Sketch || f.type == FeatureType::SheetMetalPunch)) {
             auto sketch = ParseSketch(value.dump());
             if (!sketch) {
                 throw ApiError(sketch.error);

@@ -37,6 +37,8 @@ struct FlatBend {
     double bendAllowanceMm = 0.0;
     double bendDeductionMm = 0.0;
     bool up = true; // Folds towards the viewer of the flat pattern
+    /// Only a line for whoever forms the sheet. The part has no bend there, and no face.
+    bool isMark = false;
     /// The center line of the bend, in pieces where a cutout interrupts it.
     std::vector<std::pair<kernel::Vec2, kernel::Vec2>> lines;
 };
@@ -52,11 +54,22 @@ struct FlatPattern {
     kernel::Plane3 place{};
     double thicknessMm = 0.0;
     double areaMm2 = 0.0;
+    int lostMarks = 0; // Lines for forming that do not lie on a flat face of the sheet
+};
+
+/// Lines on flat faces of the part that the flat pattern shows like the middle of a bend.
+struct FormingMark {
+    std::string id;
+    std::vector<std::pair<kernel::Vec3, kernel::Vec3>> lines;
+    double angleDeg = 90.0;
+    double radiusMm = 2.0;
+    bool up = true; // Towards the side of the sheet that the lines were drawn on
 };
 
 struct UnfoldOptions {
     double kFactor = 0.44;
     int stationaryFace = -1; // The flat face that stays in place. -1 takes the largest one
+    std::vector<FormingMark> marks;
 };
 
 /// A part taken apart into flat pieces and bends, with the place of each in the flat sheet.
@@ -251,6 +264,7 @@ enum class PunchKind {
     Rectangle,
     Slot,   // With round ends
     Dimple, // Raises the sheet and leaves it whole
+    Outline, // Any closed outline
 };
 
 struct PunchSpec {
@@ -262,6 +276,8 @@ struct PunchSpec {
     double widthMm = 5.0;
     double heightMm = 2.0;  // Dimple only
     bool down = false;      // Dimple only
+    double angleDeg = 0.0;  // Turns the punch, counter-clockwise seen from outside
+    std::vector<kernel::ProfileCurve> outline; // Outline only. The origin comes to lie at each place
 };
 
 struct RollFlangeSpec {

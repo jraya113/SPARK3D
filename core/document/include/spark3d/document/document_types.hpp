@@ -141,6 +141,9 @@ enum class FeatureType {
     SnapFit, // Springy arms on the target body, at the points of a sketch in the parting plane
     Lip,     // A raised strip along targetEdgeIds, or around the opening of the flat rim targetFaceId
     Rest,    // A flat landing, areas of a sketch, on a wall that is not flat
+    // These two change only the flat pattern of the target body.
+    SheetMetalSide, // Shows the side of `targetFaceId`
+    SheetMetalMark, // The lines of a sketch on `targetFaceId`, for whoever forms the sheet
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append

@@ -146,6 +146,8 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::SnapFit, "SnapFit"},
     NamedValue{FeatureType::Lip, "Lip"},
     NamedValue{FeatureType::Rest, "Rest"},
+    NamedValue{FeatureType::SheetMetalSide, "SheetMetalSide"},
+    NamedValue{FeatureType::SheetMetalMark, "SheetMetalMark"},
 };
 
 constexpr std::array kBooleanOps{

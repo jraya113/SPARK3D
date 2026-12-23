@@ -136,6 +136,8 @@ void CommandRegistry::RegisterDefaults() {
         {"sheet.convert", "Convert to Sheet Metal", "sheet-convert", "", false, false, InRibbonOnly},
         {"sheet.unfold", "Unfold", "sheet-unfold", "", false, false, InRibbonOnly},
         {"sheet.refold", "Refold", "sheet-refold", "", false, false, InRibbonOnly},
+        {"sheet.side", "Front Side", "sheet-side", "", false, false, InRibbonOnly},
+        {"sheet.mark", "Forming Line", "sheet-mark", "", false, false, InRibbonOnly},
         {"sheet.punch", "Punch", "sheet-punch", "PT", false, false, InRibbonOnly},
         {"sheet.roll", "Contour Roll", "sheet-roll", "", false, false, InRibbonOnly},
         {"sheet.loft", "Lofted Flange", "sheet-loft", "", false, false, InRibbonOnly},

@@ -23,6 +23,7 @@ protected:
         QSettings settings(QSettings::IniFormat, QSettings::UserScope, "SPARK3D", "Desktop");
         settings.remove("sheetMetalRules");
         settings.remove("sheetMetalRuleOfNewParts");
+        settings.remove("sheetMetalPunches");
     }
 
     std::string AddSketch(const Drawing& drawing, double offset = 0.0) {
@@ -349,6 +350,77 @@ TEST_F(DesktopSheetMetalTest, PunchUnfoldAndRefoldTakeTheirInputs) {
     Select(Face(plate, up));
     ClickAndAccept(QStringLiteral("sheetPunchButton"), {{"kind", 2}, {"length", 20}, {"width", 8}});
     ExpectAdded(FeatureType::SheetMetalPunch, 7);
+}
+
+TEST_F(DesktopSheetMetalTest, OwnPunchesAreKept) {
+    AddSheet(50, 100);
+    const auto plate = LastBody();
+    const auto [x, y, z] = session.ListFeatures().back().origin;
+    AddSketch(Drawing().Chain({{0, 0}, {12, 0}, {0, 6}}, true), 40.0);
+    AddSketch(Drawing().Mark({x + 30, y + 25}), 2.0);
+    const double before = session.GetBodyVolume(plate).value;
+    Select(Face(plate, up));
+    ClickAndUse(QStringLiteral("sheetPunchButton"), [](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("kind"))->setCurrentIndex(4);
+        auto* punch = panel.findChild<QComboBox*>(QStringLiteral("punch"));
+        ASSERT_EQ(punch->count(), 1);
+        auto* keep = panel.findChild<QPushButton*>(QStringLiteral("keepPunch"));
+        EXPECT_FALSE(keep->isEnabled());
+        panel.findChild<QLineEdit*>(QStringLiteral("punchName"))->setText(QStringLiteral("Wedge"));
+        ASSERT_TRUE(keep->isEnabled());
+        keep->click();
+        EXPECT_EQ(punch->count(), 2);
+        EXPECT_EQ(punch->currentText(), QStringLiteral("Wedge"));
+        EXPECT_TRUE(keep->isHidden());
+        panel.accept();
+    });
+    ExpectAdded(FeatureType::SheetMetalPunch, 4);
+    EXPECT_NEAR(session.GetBodyVolume(plate).value, before - 36 * 2, 1.0e-3);
+
+    // It is there in another part, until the user takes it off the list.
+    ASSERT_TRUE(session.LoadState({}).ok);
+    workspace.RefreshFromDocument();
+    AddSheet(50, 100);
+    const auto next = LastBody();
+    const auto origin = session.ListFeatures().back().origin;
+    AddSketch(Drawing().Mark({origin.x + 30, origin.y + 25}), 2.0);
+    Select(Face(next, up));
+    ClickAndUse(QStringLiteral("sheetPunchButton"), [](QDialog& panel) {
+        panel.findChild<QComboBox*>(QStringLiteral("kind"))->setCurrentIndex(4);
+        auto* punch = panel.findChild<QComboBox*>(QStringLiteral("punch"));
+        EXPECT_EQ(punch->currentText(), QStringLiteral("Wedge"));
+        panel.findChild<QPushButton*>(QStringLiteral("removePunch"))->click();
+        EXPECT_EQ(punch->count(), 0);
+        panel.reject();
+    });
+}
+
+TEST_F(DesktopSheetMetalTest, FlatPatternShowsFormingLinesAndAFlatDrawing) {
+    AddSheet(50, 100);
+    const auto plate = LastBody();
+    const auto [x, y, z] = session.ListFeatures().back().origin;
+    Select(Face(plate, up));
+    ClickAndAccept(QStringLiteral("sheetSideButton"));
+    ExpectAdded(FeatureType::SheetMetalSide, 2);
+    AddSketch(Drawing().Chain({{x + 40, y + 5}, {x + 40, y + 45}}, false), 2.0);
+    Select(Face(plate, up));
+    ClickAndAccept(QStringLiteral("sheetMarkButton"), {{"angle", 45}, {"bendRadius", 3}});
+    ExpectAdded(FeatureType::SheetMetalMark, 4);
+    Select(plate);
+    ClickAndUse(QStringLiteral("flatPatternButton"), [](QDialog& panel) {
+        auto* table = panel.findChild<QTableWidget*>(QStringLiteral("bendTable"));
+        ASSERT_EQ(table->rowCount(), 1);
+        EXPECT_EQ(table->item(0, 2)->text(), QStringLiteral("45.0°"));
+        auto* drawing = panel.findChild<QWidget*>(QStringLiteral("flatDrawing"));
+        ASSERT_NE(drawing, nullptr);
+        drawing->resize(120 * 2 + 16, 136); // 100 mm lie along the width.
+        for (int at = 0; at < drawing->width() && table->currentRow() < 0; at += 4) {
+            QTest::mouseClick(drawing, Qt::LeftButton, {}, QPoint(at, drawing->height() / 2));
+        }
+        EXPECT_EQ(table->currentRow(), 0);
+        EXPECT_TRUE(panel.findChild<QLabel*>(QStringLiteral("bendDetails"))->text().contains(QStringLiteral("forming")));
+        panel.reject();
+    });
 }
 
 TEST_F(DesktopSheetMetalTest, RollAndLoftUseSketches) {
