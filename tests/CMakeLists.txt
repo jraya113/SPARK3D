@@ -38,6 +38,7 @@ add_executable(spark3d_core_tests
     body_materials_tests.cpp
     browser_notes_tests.cpp
     mbd_tests.cpp
+    model_sizes_tests.cpp
     stack_up_tests.cpp
     weld_tests.cpp
 )
@@ -712,6 +713,7 @@ if(TARGET spark3d::ui_desktop)
         desktop_annotation_tests.cpp
         desktop_drawing_cut_tests.cpp
         desktop_drawing_view_kinds_tests.cpp
+        desktop_drawing_sizes_tests.cpp
         desktop_drawing_tests.cpp
         desktop_drawing_tools_tests.cpp
         desktop_configuration_tests.cpp

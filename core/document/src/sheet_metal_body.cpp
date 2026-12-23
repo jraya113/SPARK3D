@@ -5,6 +5,7 @@
 #include "spark3d/sheetmetal/sheetmetal_engine.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 #include <string>
 
@@ -42,6 +43,47 @@ std::optional<FeatureNode> MakerOf(const ICommandSession& session, std::string_v
     return std::nullopt;
 }
 
+/// Where a punch was used and how large it is.
+std::optional<sheetmetal::PunchMark> PunchMarkOf(const ICommandSession& session, const FeatureNode& f) {
+    const auto sketch = session.GetFeature(f.referenceFeatureId);
+    if (!sketch || !sketch->sketch) {
+        return std::nullopt;
+    }
+    const auto get = [&](const char* name, double fallback) {
+        const auto it = f.parameters.find(name);
+        return it == f.parameters.end() ? fallback : it->second;
+    };
+    sheetmetal::PunchMark out;
+    out.id = f.name.empty() ? f.id : f.name;
+    out.kind = static_cast<sheetmetal::PunchKind>(static_cast<int>(get(param::kKind, 0.0)));
+    out.lengthMm = get(param::kLength, 10.0);
+    out.widthMm = get(param::kWidth, 5.0);
+    out.heightMm = get(param::kHeight, 2.0);
+    out.up = get(param::kFlipped, 0.0) == 0.0;
+    out.normal = sketch->plane.normal;
+    const auto& n = sketch->plane.normal;
+    const auto& x = sketch->plane.xDir;
+    const kernel::Vec3 y{n.y * x.z - n.z * x.y, n.z * x.x - n.x * x.z, n.x * x.y - n.y * x.x};
+    const auto& o = sketch->plane.origin;
+    for (const auto& p : LoosePointsOf(*sketch->sketch)) {
+        out.places.push_back({o.x + p.u * x.x + p.v * y.x, o.y + p.u * x.y + p.v * y.y, o.z + p.u * x.z + p.v * y.z});
+    }
+    switch (out.kind) {
+    case sheetmetal::PunchKind::Round:
+    case sheetmetal::PunchKind::Dimple: out.reachMm = 0.5 * out.lengthMm; break;
+    case sheetmetal::PunchKind::Rectangle: out.reachMm = 0.5 * std::hypot(out.lengthMm, out.widthMm); break;
+    case sheetmetal::PunchKind::Slot: out.reachMm = 0.5 * std::max(out.lengthMm, out.widthMm); break;
+    case sheetmetal::PunchKind::Outline:
+        for (const auto& curve : f.sketch ? PunchOutline(*f.sketch) : std::vector<kernel::ProfileCurve>{}) {
+            for (const auto& p : kernel::SampleCurve(curve, 90)) {
+                out.reachMm = std::max(out.reachMm, std::hypot(p.u, p.v));
+            }
+        }
+        break;
+    }
+    return out;
+}
+
 kernel::Result<sheetmetal::DevelopmentPtr> DevelopmentOf(const ICommandSession& session, std::string_view bodyId) {
     const auto shape = session.GetBodyShape(bodyId);
     if (!shape) {
@@ -59,6 +101,11 @@ kernel::Result<sheetmetal::DevelopmentPtr> DevelopmentOf(const ICommandSession& 
             const auto faces = session.ListFaces(bodyId);
             const auto face = std::find_if(faces.begin(), faces.end(), [&](const FaceRef& ref) { return ref.id == f.targetFaceId; });
             options.stationaryFace = face == faces.end() ? -1 : face->currentIndex; // A later feature can remove the face.
+        }
+        if (f.type == FeatureType::SheetMetalPunch) {
+            if (auto punch = PunchMarkOf(session, f)) {
+                options.punches.push_back(std::move(*punch));
+            }
         }
         if (f.type == FeatureType::SheetMetalMark) {
             const auto sketch = session.GetFeature(f.referenceFeatureId);

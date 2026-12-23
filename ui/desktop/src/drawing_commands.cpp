@@ -20,6 +20,7 @@
 #include "spark3d/generators/hole_sizes.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/mbd/annotations.hpp"
+#include "spark3d/mbd/sketch_sizes.hpp"
 #include "spark3d/ui/desktop/view_cube_widget.hpp"
 
 #include <QCheckBox>
@@ -434,6 +435,7 @@ std::shared_ptr<drawing::Model> DesktopWorkspace::MakeDrawingModel(int source) {
     auto flats = FlatSheets();
     drawing::SetSource(source, bodies, arrangements, flats);
     auto model = std::make_shared<drawing::Model>(std::move(bodies), ShownAnnotations(), std::move(arrangements), std::move(flats));
+    model->SetDimensions(mbd::ModelDimensions(session_));
     model->SetPoser(PoserFor(source));
     model->WorkInBackground(); // Large models take a while, and the window must not freeze meanwhile.
     return model;
@@ -460,6 +462,11 @@ std::vector<drawing::FlatSheet> DesktopWorkspace::FlatSheets() const {
         }
         for (const auto& bend : pattern.value.bends) {
             sheet.bends.push_back({bend.id, bend.angleDeg, bend.radiusMm, bend.up, bend.kFactor, bend.bendAllowanceMm, bend.lines});
+        }
+        for (const auto& [punch, places] : pattern.value.punches) {
+            using Kind = drawing::FlatPunch::Kind;
+            static constexpr Kind kKinds[] = {Kind::Round, Kind::Rectangle, Kind::Slot, Kind::Dimple, Kind::Outline};
+            sheet.punches.push_back({punch.id, kKinds[static_cast<std::size_t>(punch.kind)], punch.lengthMm, punch.widthMm, punch.heightMm, punch.up, punch.reachMm, places});
         }
         sheets.push_back(std::move(sheet));
     }
@@ -986,6 +993,36 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
         return drawingCanvas_->CurrentModel().Geometry(sheet, *drawing::FindView(sheet, old.view));
     }();
     ParameterDialog panel(tr("Edit Dimension"), this);
+    // A size that the part was made with changes the part.
+    const std::string sizeId = drawing::ModelSizeOf(old);
+    const int source = [&]() {
+        const auto& sheet = drawingCanvas_->CurrentSheet();
+        return drawing::SourceOf(sheet, *drawing::FindView(sheet, old.view));
+    }();
+    SizeInPart size;
+    ValueBox* inPart = nullptr;
+    if (!sizeId.empty()) {
+        if (const QString problem = WithDrawnDocument(source, [&]() { size = SizeOfPart(sizeId); }); !problem.isEmpty()) {
+            size.problem = problem;
+        }
+        if (size.problem.isEmpty()) {
+            panel.SetEvaluator([this, source](const QString& formula) {
+                std::optional<double> value;
+                static_cast<void>(WithDrawnDocument(source, [&]() { value = FormulaEvaluator()(formula); }));
+                return value;
+            });
+            const QString label = tr("Size in %1:").arg(size.feature);
+            constexpr double kMost = 1.0e5;
+            inPart = old.kind == drawing::DimensionKind::Angle ? panel.AddAngle(QStringLiteral("inPart"), label, size.value, 0.01, 179.99)
+                                                               : panel.AddLength(QStringLiteral("inPart"), label, size.value, 0.001, kMost);
+            if (!size.formula.isEmpty()) {
+                inPart->SetFormula(size.formula);
+            }
+            inPart->setToolTip(tr("Changes the part itself. The drawing follows."));
+        } else {
+            panel.AddNote(QStringLiteral("inPartNote"))->setText(size.problem);
+        }
+    }
     // A circle can be measured in several ways, and a distance can go to its center or to one of its sides.
     using Kind = drawing::DimensionKind;
     using End = drawing::AnchorKind;
@@ -1087,6 +1124,9 @@ void DesktopWorkspace::EditDrawingDimension(int id) {
     drawingCanvas_->SetPreview(std::nullopt);
     if (accepted) {
         drawingCanvas_->Edit(tr("Edit Dimension"), change);
+        if (inPart && (inPart->Formula() != size.formula || (size.formula.isEmpty() && std::abs(inPart->value() - size.value) > 1.0e-9))) {
+            static_cast<void>(ChangeSizeOfPart(source, sizeId, inPart->value(), inPart->Formula()));
+        }
     }
 }
 

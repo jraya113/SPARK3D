@@ -49,6 +49,8 @@ const std::map<QString, Tool>& ToolButtons() {
         {QStringLiteral("cropViewButton"), Tool::Crop},
         {QStringLiteral("holeNoteButton"), Tool::HoleNote},
         {QStringLiteral("chamferNoteButton"), Tool::ChamferNote},
+        {QStringLiteral("bendNoteButton"), Tool::BendNote},
+        {QStringLiteral("punchNoteButton"), Tool::PunchNote},
         {QStringLiteral("overlayViewButton"), Tool::Overlay}};
     return tools;
 }
@@ -93,7 +95,10 @@ void DesktopWorkspace::BuildDrawingTab() {
         this, {command("autoDimensionButton", tr("Automatic"), "auto-dimension", tr("Adds the dimensions that a simple part needs"),
                        [this]() { OnAutoDimension(); }),
                command("arrangeDimensionsButton", tr("Arrange"), "arrange-dimensions", tr("Puts the dimensions at even distances around the views"),
-                       [this]() { OnArrangeDimensions(); })});
+                       [this]() { OnArrangeDimensions(); }),
+               command("retrieveDimensionsButton", tr("Retrieve"), "retrieve-dimensions",
+                       tr("Brings the sizes of sketches and features onto the sheet. Changing one there changes the part"),
+                       [this]() { OnRetrieveDimensions(); })});
     auto* centers = MakeSmallButtons(
         this, {tool("centerMarkButton", tr("Center Mark"), "center-mark", tr("Puts a cross on a circle")),
                tool("centerLineButton", tr("Center Line"), "center-line", tr("Draws the line midway between two edges or through two holes")),
@@ -104,6 +109,9 @@ void DesktopWorkspace::BuildDrawingTab() {
     auto* featureNotes = MakeSmallButtons(
         this, {tool("holeNoteButton", tr("Hole and Thread"), "hole-note", tr("Writes the size, depth and thread of a hole, and how many there are")),
                tool("chamferNoteButton", tr("Chamfer"), "chamfer-note", tr("Writes the length and the angle of a chamfer"))});
+    auto* sheetNotes = MakeSmallButtons(
+        this, {tool("bendNoteButton", tr("Bend"), "bend-note", tr("Writes the direction, angle and radius of a bend in a flat pattern")),
+               tool("punchNoteButton", tr("Punch"), "punch-note", tr("Writes the size of a punched shape in a flat pattern, and how many there are"))});
     auto* text = MakeLargeButton(this, tool("drawingTextButton", tr("Text"), "drawing-text", tr("Writes a note on the sheet")));
     auto* leader = MakeLargeButton(this, tool("leaderTextButton", tr("Leader\nText"), "leader-text", tr("Writes a note with an arrow to the model")));
     auto* symbols = MakeSmallButtons(
@@ -170,7 +178,7 @@ void DesktopWorkspace::BuildDrawingTab() {
                                                                {tr("Export"), {pdf, dxf, dwg, print}}}),
                                        tr("Drawing"));
     sheetAnnotateTabIndex_ = ribbon_->addTab(MakeRibbonTab(ribbon_, {{tr("Dimension"), {dimension, dimensionSets, quickDimensions}, true},
-                                                                     {tr("Feature Notes"), {featureNotes}, true},
+                                                                     {tr("Feature Notes"), {featureNotes, sheetNotes}, true},
                                                                      {tr("Text"), {text, leader}, true},
                                                                      {tr("Symbols"), {symbols, moreSymbols, centers, autoCenters}},
                                                                      {tr("Table"), {tables, moreTables}},

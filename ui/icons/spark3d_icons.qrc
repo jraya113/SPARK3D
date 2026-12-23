@@ -595,6 +595,9 @@
         <file>svg/overlay-view.svg</file>
         <file>svg/draft-view.svg</file>
         <file>svg/auto-centers.svg</file>
+        <file>svg/bend-note.svg</file>
+        <file>svg/punch-note.svg</file>
+        <file>svg/retrieve-dimensions.svg</file>
         <file>svg/hole-note.svg</file>
         <file>svg/chamfer-note.svg</file>
         <file>svg/bend-length-angle.svg</file>

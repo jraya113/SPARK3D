@@ -246,7 +246,9 @@ struct CenterItem {
 
 enum class NoteKind { Text,
                       Hole,      // Says the size of the hole or thread at a circle
-                      Chamfer }; // Says the size of a slanted edge, measured along another one
+                      Chamfer,   // Says the size of a slanted edge, measured along another one
+                      Bend,      // Says how a flat pattern is bent at a line
+                      Punch };   // Says what is punched there and how often
 
 struct Note {
     int id = 0;
@@ -256,7 +258,7 @@ struct Note {
     double height = 3.5;
     std::optional<Vec2> tip; // Of the arrow, in the coordinates of the view
     NoteKind kind = NoteKind::Text;
-    std::vector<Anchor> anchors{}; // The edges that a hole or chamfer note measures
+    std::vector<Anchor> anchors{}; // The edges that a note measures
 };
 
 /// The number of a part in the parts list, in a circle.

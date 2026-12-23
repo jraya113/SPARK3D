@@ -1,6 +1,7 @@
 // Center lines by hand, lines on the sheet, revision clouds and the notes of a flat pattern
 #include "painter.hpp"
 
+#include "spark3d/drawing/feature_notes.hpp"
 #include "spark3d/drawing/arrange.hpp"
 #include "spark3d/drawing/dimensions.hpp"
 
@@ -348,7 +349,7 @@ void DrawBendNotes(const View& view, const ViewGeometry& geometry, const Documen
             continue;
         }
         const std::string text = numbers ? "B" + std::to_string(i + 1)
-                                         : std::string(bend.up ? "UP " : "DOWN ") + NumberText(bend.angle, 1) + "° R" + LengthNumber(bend.radius, info.unit, 2, info.standard);
+                                         : BendText(bend, info.unit, info.standard);
         const Vec2 way = Sub(longest.second, longest.first);
         const double angle = Readable(std::atan2(way.v, way.u));
         const Vec2 up{-std::sin(angle), std::cos(angle)};

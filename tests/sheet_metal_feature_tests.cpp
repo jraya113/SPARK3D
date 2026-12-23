@@ -476,6 +476,43 @@ TEST_F(SheetMetalFeatureTest, PunchHitsEveryPointOfItsSketch) {
               std::string::npos);
 }
 
+TEST_F(SheetMetalFeatureTest, TheFlatPatternKnowsItsPunches) {
+    // An L of two walls, punched on each. The one on the upright wall is turned into the flat sheet with it.
+    const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalContour, Sketch(Drawing().Chain({{0, 30}, {0, 0}, {60, 0}}, false)), {{"width", 40}})));
+    const auto box = session.GetBodyBoundingBox(body).value;
+    const double middle = 0.5 * (box.min.z + box.max.z);
+    const auto floor = FaceNear(body, {30, 2, middle}, {0, 1, 0});
+    const auto info = [&]() {
+        for (const auto& face : session.ListFaces(body)) {
+            if (face.id == floor) {
+                return face.info;
+            }
+        }
+        return kernel::FaceInfo{};
+    }();
+    FeatureNode sketch;
+    sketch.type = FeatureType::Sketch;
+    sketch.sketch = std::make_shared<const SketchData>(
+        Drawing().Mark(On(StandardPlane::XZ, {30, 0, middle - 8})).Mark(On(StandardPlane::XZ, {45, 0, middle + 8})).Data());
+    sketch.parameters = {{param::kPlane, static_cast<double>(StandardPlane::XZ)}, {param::kOffset, 0.0}};
+    auto places = Add(sketch);
+    const auto normal = session.GetFeature(places)->plane.normal;
+    ASSERT_TRUE(session.SetParameter(places, param::kOffset, info.centroid.y * normal.y).ok);
+    Add(Sheet(FeatureType::SheetMetalPunch, places, {{param::kKind, 2}, {"length", 12}, {"width", 6}}, body, floor));
+    const auto flat = FlatPatternOf(session, body);
+    ASSERT_TRUE(flat.ok) << flat.error;
+    ASSERT_EQ(flat.value.punches.size(), 1U);
+    const auto& punch = flat.value.punches[0];
+    EXPECT_EQ(punch.punch.kind, sheetmetal::PunchKind::Slot);
+    ASSERT_EQ(punch.places.size(), 2U);
+    EXPECT_NEAR(std::hypot(punch.places[0].u - punch.places[1].u, punch.places[0].v - punch.places[1].v), std::hypot(15.0, 16.0), 1.0e-3);
+    for (const auto& place : punch.places) { // The ends of the slot are arcs, 3 mm beside its place.
+        EXPECT_TRUE(std::any_of(flat.value.outline.begin(), flat.value.outline.end(), [&](const auto& curve) {
+            return curve.kind != kernel::SketchCurveKind::Line && std::abs(std::hypot(curve.points[0].u - place.u, curve.points[0].v - place.v)) < 6.5;
+        })) << place.u << " " << place.v;
+    }
+}
+
 TEST_F(SheetMetalFeatureTest, PunchTakesItsOwnShape) {
     const auto body = BodyOf(Add(Sheet(FeatureType::SheetMetalFace, Sketch(Drawing().Rect({0, 0}, {100, 40})), {{"thickness", 2}})));
     const auto places = Sketch(Drawing().Mark({20, 20}).Mark({60, 20}), StandardPlane::XY, 2);

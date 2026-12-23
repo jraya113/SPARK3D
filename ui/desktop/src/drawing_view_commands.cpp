@@ -341,6 +341,7 @@ void DesktopWorkspace::ShowDrawingMenu(const QPoint& at) {
             auto* annotate = menu.addMenu(tr("Annotate"));
             tool(*annotate, tr("Dimension"), Tool::Dimension);
             command(*annotate, tr("Automatic Dimensions..."), [this]() { OnAutoDimension(); });
+            command(*annotate, tr("Retrieve Model Dimensions..."), [this]() { OnRetrieveDimensions(); });
             command(*annotate, tr("Automatic Center Lines..."), [this]() { OnAutoCenters(); });
         }
         menu.addSeparator();

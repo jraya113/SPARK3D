@@ -23,6 +23,8 @@ All notable changes to **SPARK3D** are documented in this file.
 - **Overlay and draft views**: an overlay view shows moving parts in another position too, in thin lines: a joint at another angle, an exploded view or another value of a parameter. A draft view is empty and has its own scale, to draw something that has no model.
 - **More for sections and details**: a cutting line can have bends, so that one section goes through holes that are not in line, and it can end in the middle for a half section. A detail can have a rectangle around it.
 - **Automatic Center Lines**: chooses which center marks and center lines the views draw, also for rounded corners and for bolt circles.
+- **Sizes of the model on the sheet**: Retrieve brings the dimensions of sketches and the sizes of features onto the views that can show them. A double-click on one changes the part itself, also with a formula, and the drawing follows.
+- **Bend and punch notes**: in a flat pattern, a note with an arrow says how a line is bent, or the size of a punched shape and how many there are.
 - **Menus on the sheet**: a right click on a view offers the views that can be made from it, its changes, its style, and Break Alignment, which lets a view leave the line of its parent.
 - **Break Out, Slice and Crop**: Break Out takes a piece off the front of a part to show the inside, to the middle of a hole or as deep as you say. Slice shows only the cut faces along lines drawn in another view. Crop leaves out what is outside a frame.
 - **Edit Sheet**: Each sheet of a drawing can have its title block in any corner and a revision of its own, and can be left out of the count or of prints and PDF files. Right-click the sheet in the browser or its tab.

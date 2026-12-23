@@ -1028,6 +1028,7 @@ ViewGeometry Unfolded(const FlatSheet& sheet) {
         }
     }
     out.bends = sheet.bends;
+    out.punches = sheet.punches;
     AddCenterMarks(out);
     return out;
 }
@@ -1097,6 +1098,11 @@ ViewGeometry Clip(const ViewGeometry& parent, const Region& region) {
             out.centerLines.push_back({Add(line.from, Mul(way, t0)), Add(line.from, Mul(way, t1)), line.hidden, line.radius});
         }
     }
+    for (const auto& size : parent.sizes) {
+        if (inside(size.places[0].first) && (size.isCircle || inside(size.places[1].first))) {
+            out.sizes.push_back(size);
+        }
+    }
     for (const auto& hole : parent.holes) {
         if (inside(hole.at)) {
             out.holes.push_back(hole);
@@ -1163,9 +1169,76 @@ bool StandAlike(const TopoDS_Shape& a, const TopoDS_Shape& b) {
     return true;
 }
 
+/// Adds the sizes that lie in the plane of the view.
+void AddSizes(const std::vector<ModelDimension>& dimensions, const Frame& frame, ViewGeometry& out) {
+    constexpr double kLean = 1.0e-4; // Sine of an angle that counts as none
+    const Vec3 toward = TowardViewer(frame);
+    const auto reach = [](const Vec3& a) { return std::sqrt(Dot(a, a)); };
+    for (const auto& each : dimensions) {
+        const Vec3 normal = Unit(Cross(each.frame.right, each.frame.up));
+        if (each.flat && reach(Cross(normal, toward)) > kLean) {
+            continue;
+        }
+        ViewSize size;
+        size.id = each.id;
+        size.feature = each.feature;
+        size.text = each.size.text;
+        size.middle = Project(frame, each.middle);
+        size.away = Sub(Project(frame, each.at), size.middle);
+        const auto& places = each.size.places;
+        if (IsRound(size.text.kind)) {
+            if (places.size() != 1 || reach(Cross(Unit(places[0].direction), toward)) > kLean) {
+                continue;
+            }
+            const Vec2 center = Project(frame, places[0].point);
+            size.isCircle = true;
+            size.radius = places[0].radius;
+            size.places[0] = {center, center};
+            size.sweep = places[0].sweep > 0.0 ? places[0].sweep : 2.0 * kPi;
+            if (places[0].sweep > 0.0 && places[0].outline.size() == 1) {
+                const Vec2 middle = Sub(Project(frame, places[0].outline[0]), center);
+                size.start = std::atan2(middle.v, middle.u) - 0.5 * size.sweep;
+                size.away = middle;
+            }
+            out.sizes.push_back(std::move(size));
+            continue;
+        }
+        if (places.size() != 2) {
+            continue;
+        }
+        for (std::size_t i = 0; i < 2; ++i) {
+            const bool isLine = places[i].kind == ModelPlace::Kind::Line && places[i].outline.size() == 2;
+            size.places[i] = {Project(frame, isLine ? places[i].outline[0] : places[i].point), Project(frame, isLine ? places[i].outline[1] : places[i].point)};
+        }
+        if (size.text.kind != DimensionKind::Angle) {
+            // Level on the model can be upright in the view.
+            const Vec3 span = Add(places[1].point, Mul(places[0].point, -1.0));
+            const Vec3 along = size.text.kind == DimensionKind::Horizontal ? each.frame.right : size.text.kind == DimensionKind::Vertical ? each.frame.up
+                                                                                                                                       : span;
+            const bool isAligned = size.text.kind == DimensionKind::Aligned;
+            if (reach(along) < kSame || std::abs(Dot(Unit(along), toward)) > kLean) {
+                continue;
+            }
+            const Vec2 way = Unit(Project(frame, along));
+            if (std::abs(way.v) < kLean) {
+                size.text.kind = DimensionKind::Horizontal;
+            } else if (std::abs(way.u) < kLean) {
+                size.text.kind = DimensionKind::Vertical;
+            } else if (!isAligned) {
+                continue;
+            }
+            if (Length(size.away) < kSame) {
+                size.away = Left(way);
+            }
+        }
+        out.sizes.push_back(std::move(size));
+    }
+}
+
 } // namespace
 
 struct Model::Impl : std::enable_shared_from_this<Model::Impl> {
+    std::vector<ModelDimension> dimensions;
     std::map<int, ModelSource> sources; // When there are any, they do everything, and the rest is empty.
     std::vector<ModelAnnotation> annotations;
     std::vector<Body> bodies;
@@ -1454,6 +1527,10 @@ void Model::SetPoser(Poser poser) {
     impl_->poser = std::move(poser);
 }
 
+void Model::SetDimensions(std::vector<ModelDimension> dimensions) {
+    impl_->dimensions = std::move(dimensions);
+}
+
 bool Model::Empty() const {
     return impl_->bodies.empty() &&
            std::all_of(impl_->sources.begin(), impl_->sources.end(), [](const auto& each) { return !each.second.model || each.second.model->Empty(); });
@@ -1568,6 +1645,9 @@ std::shared_ptr<const ViewGeometry> Model::Geometry(const Sheet& sheet, const Vi
             found.error = std::string("This view could not be drawn: ") + failure.what();
         }
         found.overlayError = overlayError;
+        if (arrangement == 0 && cuts.slices.empty() && found.error.empty()) { // Exploded parts are not where their sizes are.
+            AddSizes(impl.dimensions, frame, found);
+        }
         return [&impl, key, faces = std::move(faces), done = std::make_shared<const ViewGeometry>(std::move(found))]() mutable {
             if (impl.known.contains(key)) {
                 return; // Asked for again after a stop

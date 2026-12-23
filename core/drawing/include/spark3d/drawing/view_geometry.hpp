@@ -130,12 +130,30 @@ struct FlatBend {
     std::vector<std::pair<Vec2, Vec2>> lines{}; // Its center line, in pieces where a hole interrupts it
 };
 
+/// A punch and where it was used, for a flat pattern.
+struct FlatPunch {
+    enum class Kind { Round,
+                      Rectangle,
+                      Slot,
+                      Dimple,
+                      Outline };
+    std::string id;
+    Kind kind = Kind::Round;
+    double length = 0.0; // The diameter of a round one
+    double width = 0.0;
+    double height = 0.0;
+    bool up = true;     // A dimple rises towards the viewer
+    double reach = 0.0; // From its place to the farthest point of its shape
+    std::vector<Vec2> places{};
+};
+
 /// A sheet metal body, unfolded.
 struct FlatSheet {
     std::string body;
     std::vector<Curve> outline{}; // Holes included
     std::vector<Curve> forms{};   // Where punched shapes begin
     std::vector<FlatBend> bends{};
+    std::vector<FlatPunch> punches{};
 };
 
 /// Colors for the pixels of a rectangle, four bytes each (red, green, blue, opacity), from its upper left corner.
@@ -143,6 +161,20 @@ struct Raster {
     int width = 0;
     int height = 0;
     std::vector<std::uint8_t> pixels{};
+};
+
+/// A size of the model that a view can show, see ModelDimension.
+struct ViewSize {
+    std::string id;
+    std::string feature;
+    Dimension text; // Its kind as this view shows it, with its signs. Without anchors
+    bool isCircle = false;
+    std::array<std::pair<Vec2, Vec2>, 2> places{}; // The ends of the lines that it goes between, or the same point twice
+    double radius = 0.0;                          // Of a circle around the first place
+    double start = 0.0;                           // Of an arc, in radians counter-clockwise from the right
+    double sweep = 0.0;
+    Vec2 middle{};
+    Vec2 away{}; // From there to its text
 };
 
 /// What a view shows, in millimetres of the model.
@@ -156,6 +188,8 @@ struct ViewGeometry {
     std::vector<Hole> holes;
     std::vector<ViewThread> threads;
     std::vector<FlatBend> bends; // Of a flat pattern
+    std::vector<FlatPunch> punches;
+    std::vector<ViewSize> sizes; // Of the model, which can become dimensions
     Vec2 low{};
     Vec2 high{};
     std::vector<Region> clips;          // Only what lies in all of these is shown
@@ -200,6 +234,9 @@ using Poser = std::function<kernel::Result<std::vector<ModelBody>>(const Overlay
 /// The ID of the lines that the user draws in a draft view, for dimensions. No body of a document has it.
 inline constexpr const char* kDraftBody = "draft";
 
+/// The body in the anchors of a dimension that shows a size of the model. The edge is the ID of the size.
+inline constexpr const char* kSizeBody = "size";
+
 /// The ID of the bodies that are weld beads. No body of a document has it.
 inline constexpr const char* kWeldBody = "weld";
 
@@ -218,6 +255,8 @@ public:
 
     /// For overlays that move a joint or change a parameter. It runs on the thread that asks for the view.
     void SetPoser(Poser poser);
+    /// The sizes that it is made with. Call it before the first view is asked for.
+    void SetDimensions(std::vector<ModelDimension> dimensions);
 
     [[nodiscard]] bool Empty() const;
     /// `source` does not matter in a drawing with one model only.
