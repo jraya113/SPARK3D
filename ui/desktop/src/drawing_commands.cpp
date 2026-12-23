@@ -500,6 +500,9 @@ drawing::DocumentInfo DesktopWorkspace::DrawingInfo() const {
         const auto& line = row.line;
         auto& part = info.parts.emplace_back(drawing::Part{line.bodies, PartNumberOf(line).toStdString(), PartNameOf(line).toStdString(), line.material, line.count, row.item});
         part.values = {{"description", line.description}, {"revision", line.revision}, {"configuration", line.configuration}, {"mass", MassText(line.massKg)}, {"totalMass", MassText(line.massKg * line.count)}};
+        for (const auto& [name, text] : line.properties) {
+            part.values[std::string(drawing::kPropertyColumn) + QString::fromStdString(name).toUpper().toStdString()] = text;
+        }
     }
     info.versions = VersionRows();
     info.density = activeMaterial_.density;

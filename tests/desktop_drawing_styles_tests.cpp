@@ -3,7 +3,10 @@
 #include "desktop_drawing_fixture.hpp"
 
 #include "sheet_painter.hpp"
+#include "spark3d/document/component.hpp"
 #include "spark3d/document/configuration_table.hpp"
+#include "spark3d/document/document_file.hpp"
+#include "spark3d/document/project_properties.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -14,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <string>
 #include <variant>
 #include <vector>
@@ -301,6 +305,51 @@ TEST_F(DrawingStylesOnSheetTest, ColumnsOfAPartsListAreChosen) {
         Accept(panel);
     });
     EXPECT_EQ(TheSheet().tables[0].columns.size(), keys.size());
+}
+
+TEST_F(DrawingStylesOnSheetTest, PropertiesOfPartsAreColumnsOfTheList) {
+    spark3d::document::DocumentSession part;
+    spark3d::document::FeatureNode bar;
+    bar.type = spark3d::document::FeatureType::Box;
+    bar.parameters = {{"dx", 80}, {"dy", 10}, {"dz", 5}};
+    ASSERT_TRUE(part.AddFeature(bar).ok);
+    spark3d::document::ProjectProperties properties;
+    properties.description = "Rail";
+    properties.vendor = "Acme";
+    properties.own = {{"Coating", "Zinc"}};
+    ASSERT_TRUE(spark3d::document::StoreProjectProperties(part, properties).ok);
+    const auto file = folder.filePath(QStringLiteral("rail.spark3d"));
+    ASSERT_TRUE(spark3d::document::SaveDocument(part.ExportState(), file.toStdString()).ok);
+    spark3d::document::ComponentLibrary library;
+    spark3d::document::FeatureNode placed;
+    placed.type = spark3d::document::FeatureType::Component;
+    placed.plane.origin = {0.0, 80.0, 0.0};
+    placed.componentFile = spark3d::document::ComponentFileName(file.toStdString());
+    placed.component = library.Load(placed.componentFile);
+    ASSERT_TRUE(session.AddFeature(placed).ok);
+    workspace.RefreshFromDocument();
+
+    AddTopView();
+    Click(QStringLiteral("partsListButton"));
+    ASSERT_EQ(TheSheet().tables.size(), 1U);
+    WithPanel([&]() { emit Canvas().EditRequested(TheSheet().tables[0].id); },
+              [&](QDialog& panel) {
+                  auto& list = *panel.findChild<QListWidget*>(QStringLiteral("columns"));
+                  std::map<QString, QListWidgetItem*> rows;
+                  for (int i = 0; i < list.count(); ++i) {
+                      EXPECT_TRUE(rows.emplace(list.item(i)->data(Qt::UserRole).toString(), list.item(i)).second) << "Twice";
+                  }
+                  EXPECT_FALSE(rows.contains(QStringLiteral("property:DESCRIPTION"))) << "It has a column already";
+                  for (const char* key : {"description", "property:VENDOR", "property:COATING"}) {
+                      ASSERT_TRUE(rows.contains(QString::fromLatin1(key))) << key;
+                      rows[QString::fromLatin1(key)]->setCheckState(Qt::Checked);
+                  }
+                  EXPECT_EQ(rows[QStringLiteral("property:COATING")]->text(), QStringLiteral("Property: Coating"));
+                  Accept(panel);
+              });
+    for (const char* text : {"VENDOR", "Acme", "COATING", "Zinc", "Rail"}) {
+        EXPECT_TRUE(Shows(text)) << text;
+    }
 }
 
 TEST_F(DrawingStylesOnSheetTest, TheSizesOfThePartAreListed) {

@@ -7,6 +7,7 @@
 #include "parameter_dialog.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/configuration_table.hpp"
+#include "spark3d/document/project_properties.hpp"
 #include "spark3d/drawing/template.hpp"
 #include "value_box.hpp"
 
@@ -45,10 +46,35 @@ QString NameOfColumn(const std::string& key) {
                                                                      {"mass", DesktopWorkspace::tr("Mass of one")},
                                                                      {"totalMass", DesktopWorkspace::tr("Mass of all")}};
     const auto it = std::find_if(kNames.begin(), kNames.end(), [&](const auto& each) { return each.first == key; });
+    if (it == kNames.end() && key.starts_with(drawing::kPropertyColumn)) {
+        const auto name = QString::fromStdString(key.substr(drawing::kPropertyColumn.size()));
+        return DesktopWorkspace::tr("Property: %1").arg(name.left(1) + name.mid(1).toLower());
+    }
     return it == kNames.end() ? QString::fromStdString(key) : it->second;
 }
 
-constexpr const char* kColumnKeys[] = {"item", "qty", "number", "name", "description", "material", "revision", "configuration", "mass", "totalMass"};
+/// The columns that a parts list can have: the fixed ones, the usual properties, and the own properties of the parts.
+std::vector<std::string> ColumnKeys(const std::vector<drawing::Part>& parts) {
+    std::vector<std::string> keys{"item", "qty", "number", "name", "description", "material", "revision", "configuration", "mass", "totalMass"};
+    const auto add = [&](const std::string& name) {
+        const auto key = std::string(drawing::kPropertyColumn) + name;
+        // These three have columns already.
+        if (name != "PART NUMBER" && name != "DESCRIPTION" && name != "REVISION" && std::find(keys.begin(), keys.end(), key) == keys.end()) {
+            keys.push_back(key);
+        }
+    };
+    for (const auto& field : document::kPropertyFields) {
+        add(QString::fromUtf8(field.name).toUpper().toStdString());
+    }
+    for (const auto& part : parts) {
+        for (const auto& [key, text] : part.values) {
+            if (key.starts_with(drawing::kPropertyColumn)) {
+                add(key.substr(drawing::kPropertyColumn.size()));
+            }
+        }
+    }
+    return keys;
+}
 
 bool IsUsed(const Drawing& drawing, int symbol) {
     return std::any_of(drawing.sheets.begin(), drawing.sheets.end(), [&](const Sheet& sheet) {
@@ -127,7 +153,12 @@ void DesktopWorkspace::EditPartsList(int id) {
     for (const auto& column : shown) {
         add(column, true);
     }
-    for (const char* key : kColumnKeys) {
+    const auto& info = drawingCanvas_->Info();
+    auto parts = info.parts;
+    for (const auto& [source, its] : info.sources) {
+        parts.insert(parts.end(), its.parts.begin(), its.parts.end());
+    }
+    for (const auto& key : ColumnKeys(parts)) {
         if (std::none_of(shown.begin(), shown.end(), [&](const auto& column) { return column.key == key; })) {
             add({key, {}}, false);
         }

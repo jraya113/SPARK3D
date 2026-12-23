@@ -222,6 +222,11 @@ TEST_F(DrawingStylesTest, APartsListHasTheColumnsThatTheUserChose) {
         EXPECT_TRUE(Find(graphics, id, text)) << text;
     }
     EXPECT_FALSE(Find(graphics, id, "Block"));
+    info_.parts[0].values["property:COATING"] = "Zinc";
+    FindTable(Paper(), id)->columns = {{"item"}, {"property:COATING"}, {"property:VENDOR", "BOUGHT FROM"}};
+    for (const char* text : {"COATING", "Zinc", "BOUGHT FROM"}) {
+        EXPECT_TRUE(Find(Draw(), id, text)) << text;
+    }
     FindTable(Paper(), id)->columns.clear();
     EXPECT_TRUE(Find(Draw(), id, "PART NO."));
 }

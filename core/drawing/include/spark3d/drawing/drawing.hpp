@@ -435,6 +435,9 @@ struct TableColumn {
     std::string title{}; // Empty for the usual one
     bool operator==(const TableColumn&) const = default;
 };
+/// A column of a parts list with a property of the parts has the key "property:" and the name in capital letters.
+inline constexpr std::string_view kPropertyColumn = "property:";
+
 /// The columns of a parts list that has none of its own.
 [[nodiscard]] const std::vector<TableColumn>& UsualColumns();
 /// What stands above a column.

@@ -103,6 +103,9 @@ std::string TitleOf(const TableColumn& column) {
     if (const auto it = kTitles.find(column.key); it != kTitles.end()) {
         return it->second;
     }
+    if (column.key.starts_with(kPropertyColumn)) {
+        return column.key.substr(kPropertyColumn.size());
+    }
     std::string title = column.key;
     std::transform(title.begin(), title.end(), title.begin(), [](char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - 'a' + 'A') : c; });
     return title;
