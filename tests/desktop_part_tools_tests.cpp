@@ -119,6 +119,16 @@ protected:
     std::unique_ptr<spark3d::viewport::ViewportWidget> view;
 };
 
+TEST(ViewportPointTest, APixelHasItsPointBeforeTheViewIsDrawn) {
+    spark3d::viewport::ViewportWidget view; // Never shown, so nothing has set the size of the picture yet
+    view.resize(800, 600);
+    view.SetStandardView(spark3d::viewport::StandardView::Top);
+    const auto left = view.PointAtDepthOf({300.0, 300.0}, {});
+    const auto right = view.PointAtDepthOf({500.0, 300.0}, {});
+    EXPECT_GT(right.x, left.x + 0.01);
+    EXPECT_NEAR(right.y, left.y, 1.0e-6);
+}
+
 TEST_F(DesktopPartToolsTest, EachClickPlacesOneMorePart) {
     StartPlacing();
     Tap(Middle());
@@ -242,22 +252,19 @@ TEST_F(DesktopPartToolsTest, AJointTakesTheCornerNearestToTheClick) {
     ClickAndUse(QStringLiteral("jointButton"), [&](QDialog& panel) {
         panel.findChild<QToolButton*>(QStringLiteral("first"))->click();
         Move(view.get(), corner);
-        // A timer shows the mark, which takes longer on a busy computer.
-        QWidget* mark = nullptr;
-        const bool shown = QTest::qWaitFor([&] {
+        QWidget* mark = nullptr; // A busy computer takes its time.
+        EXPECT_TRUE(QTest::qWaitFor([&]() {
             mark = workspace.findChild<QWidget*>(QStringLiteral("snapMark"));
             return mark && mark->isVisible();
-        }, 10000);
-        if (!shown) {
-            ADD_FAILURE() << "no mark at the corner";
-            panel.reject();
-            return;
+        }, 10000));
+        if (!mark) {
+            return panel.reject();
         }
         Tap(corner);
         const auto* pick = panel.findChild<QToolButton*>(QStringLiteral("first"));
         EXPECT_TRUE(pick->text().contains(QStringLiteral("Corner"))) << pick->text().toStdString();
         Move(view.get(), QPoint(2, 2));
-        EXPECT_TRUE(QTest::qWaitFor([&] { return !mark->isVisible(); }, 10000));
+        EXPECT_TRUE(QTest::qWaitFor([&]() { return !mark->isVisible(); }, 10000));
         panel.reject();
     });
 }
