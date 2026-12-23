@@ -72,6 +72,7 @@ namespace spark3d::ui::desktop {
 class AssistantConnection;
 class VoiceControl;
 class DrawingCanvas;
+class PdmPage;
 class RenderPage;
 struct RenderSettings;
 class ViewCubeWidget;
@@ -202,6 +203,13 @@ private:
     void BuildSheetMetalTab();
     void BuildDrawingTab();
     void BuildRenderTab();
+    void BuildPdmTab();
+    void MakePdmPage();
+    void ShowPdm(bool show);
+    void RunPdm(int command); // A PdmCommand
+    void UpdatePdmButtons();
+    /// Asks before a save changes a copy from a vault that is not checked out.
+    [[nodiscard]] bool MayWriteTo(const QString& file);
     void BuildInspectTab();
     void BuildAnnotateTab();
     void BuildManageTab();
@@ -778,6 +786,10 @@ private:
     RenderPage* renderPage_ = nullptr; // Created when the Render tab is first opened
     int renderTabIndex_ = -1;
     bool renderShown_ = false;
+    PdmPage* pdmPage_ = nullptr; // Created when the PDM tab is first opened
+    int pdmTabIndex_ = -1;
+    bool pdmShown_ = false;
+    std::vector<std::pair<QToolButton*, int>> pdmButtons_; // With their PdmCommand
     std::shared_ptr<const RenderSettings> render_; // Of the document. Never null
     std::shared_ptr<const RenderSettings> savedRender_;
 

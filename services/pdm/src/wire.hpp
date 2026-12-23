@@ -1,0 +1,26 @@
+#pragma once
+
+#include "spark3d/services/pdm/vault_types.hpp"
+
+#include <nlohmann/json.hpp>
+
+/// How the server and the program write things to each other, as JSON.
+namespace spark3d::services::pdm {
+
+/// Raised when older programs or servers would misunderstand each other.
+inline constexpr int kProtocol = 1;
+inline constexpr int kDefaultPort = 47820;
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FolderInfo, id, parent, name)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FileInfo, id, folder, name, path, version, content, size, state, revision, checkedOutBy,
+                                                checkedOutOn, checkedOutAt, changedBy, changedAt, comment, properties, deleted)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VersionInfo, number, revision, released, size, author, time, comment)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Link, file, path, version, latest, state, revision)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Event, time, user, action, detail)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FileDetails, file, versions, uses, usedIn, history)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UserInfo, name, role, active)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CommitItem, file, baseVersion, path, content, uses, properties)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Commit, items, comment, keepCheckedOut, computer)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FetchItem, file, path, version, content, size)
+
+} // namespace spark3d::services::pdm

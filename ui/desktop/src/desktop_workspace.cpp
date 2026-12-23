@@ -9,6 +9,9 @@
 #include "spark3d/ui/help/help_popup.hpp"
 #include "spark3d/ui/icons/icon_library.hpp"
 #include "theme.hpp"
+#ifdef SPARK3D_HAS_PDM
+#include "pdm_page.hpp"
+#endif
 
 #include <QApplication>
 #include <QComboBox>
@@ -125,6 +128,9 @@ void DesktopWorkspace::BuildRibbon() {
     BuildDrawingTab();
     BuildRenderTab();
     BuildPresentationTab();
+#ifdef SPARK3D_HAS_PDM
+    BuildPdmTab();
+#endif
     ribbon_->setCurrentIndex(0);
     connect(ribbon_, &QTabWidget::currentChanged, this, [this](int index) {
         ChoosePlane(false);
@@ -141,6 +147,9 @@ void DesktopWorkspace::BuildRibbon() {
         if (index != rocketTabIndex_) {
             StopRocketFlight();
         }
+#ifdef SPARK3D_HAS_PDM
+        ShowPdm(index == pdmTabIndex_);
+#endif
         ShowRender(index == renderTabIndex_);
         ShowDrawing(index == drawingTabIndex_);
         ShowSimulation(index == simulateTabIndex_);
@@ -306,6 +315,12 @@ void DesktopWorkspace::PositionOverlays() {
     }
     viewCube_->raise();
     navBar_->raise();
+#ifdef SPARK3D_HAS_PDM
+    if (pdmShown_) {
+        pdmPage_->setGeometry(viewportHost_->rect());
+        pdmPage_->raise();
+    }
+#endif
     errorLabel_->raise();
     if (homePage_ && !homePage_->isHidden()) {
         homePage_->setGeometry(viewportHost_->rect());

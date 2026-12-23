@@ -109,6 +109,9 @@ bool DesktopWorkspace::StartNewDocument(const QString& name) {
         return false;
     }
     ClearDocument(name);
+    if (pdmShown_) {
+        LeaveDrawing(); // Shows the new document
+    }
     return true;
 }
 
@@ -167,6 +170,11 @@ bool DesktopWorkspace::OnSaveAs() {
 }
 
 bool DesktopWorkspace::SaveTo(const QString& file) {
+#ifdef SPARK3D_HAS_PDM
+    if (!MayWriteTo(file)) {
+        return false;
+    }
+#endif
     auto state = session_.ExportState();
     StoreMaterial(state);
     // A document whose drawing was never used stays free of it.
@@ -238,8 +246,8 @@ void DesktopWorkspace::OnOpen() {
         return;
     }
     const QString file = QFileDialog::getOpenFileName(this, tr("Open"), QString(), OpenFilter(true));
-    if (!file.isEmpty()) {
-        OpenFile(file);
+    if (!file.isEmpty() && OpenFile(file) && pdmShown_) {
+        LeaveDrawing(); // Shows the model
     }
 }
 

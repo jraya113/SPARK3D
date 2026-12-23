@@ -1,0 +1,111 @@
+#pragma once
+
+#include "spark3d/services/pdm/vault_types.hpp"
+
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace spark3d::services::pdm {
+
+/// The vault itself: a folder with a database and the contents of every version. Only the server
+/// uses it. Each call either does everything it was asked for or changes nothing, and throws
+/// VaultError when it refuses.
+class Vault {
+public:
+    /// Who asks. The role decides what they may do.
+    struct User {
+        std::string name;
+        Role role = Role::Viewer;
+    };
+
+    /// Makes a new vault with its first administrator. The folder must be empty or missing.
+    static void Create(const std::filesystem::path& folder, const std::string& name, const std::string& administrator,
+                       const std::string& password);
+    [[nodiscard]] static bool IsVault(const std::filesystem::path& folder);
+
+    explicit Vault(const std::filesystem::path& folder);
+    ~Vault();
+    Vault(const Vault&) = delete;
+    Vault& operator=(const Vault&) = delete;
+
+    [[nodiscard]] std::string Name() const;
+    /// Never changes, so that a computer notices when an address leads to another vault.
+    [[nodiscard]] std::string UniqueId() const;
+    [[nodiscard]] const std::filesystem::path& Folder() const noexcept { return folder_; }
+
+    // --- Users ---
+    /// Nothing when the name or the password is wrong, or the user is turned off.
+    [[nodiscard]] std::optional<User> SignIn(const std::string& name, const std::string& password) const;
+    /// The role now, or nothing when the user was turned off since signing in.
+    [[nodiscard]] std::optional<User> FindUser(const std::string& name) const;
+    [[nodiscard]] std::vector<UserInfo> Users() const;
+    void AddUser(const User& by, const UserInfo& user, const std::string& password);
+    /// Sets the role and whether the user may sign in. The last administrator stays one.
+    void ChangeUser(const User& by, const UserInfo& user);
+    /// An administrator can set anyone's password, everyone else only their own.
+    void SetPassword(const User& by, const std::string& name, const std::string& password);
+
+    // --- Looking around ---
+    [[nodiscard]] std::vector<FolderInfo> Folders() const;
+    [[nodiscard]] std::vector<FileInfo> FilesIn(Id folder) const;
+    [[nodiscard]] std::vector<FileInfo> Files(const std::vector<Id>& files) const;
+    /// Every word must be in the name, the folder, the revision, the state, a user or a property.
+    [[nodiscard]] std::vector<FileInfo> Search(const std::string& text) const;
+    [[nodiscard]] std::vector<FileInfo> CheckedOutFiles() const;
+    [[nodiscard]] std::vector<FileInfo> DeletedFiles() const;
+    [[nodiscard]] FileDetails Details(Id file) const;
+    /// Files that have these paths. Unknown paths are left out.
+    [[nodiscard]] std::vector<FileInfo> FilesAt(const std::vector<std::string>& paths) const;
+    /// The number of the last change, so that others can see that something is new.
+    [[nodiscard]] Id LastChange() const;
+    /// Everything that is needed to open these files. The latest version of each, or with `version`
+    /// that version of the only file, with its parts as they were then.
+    [[nodiscard]] std::vector<FetchItem> FetchList(const std::vector<Id>& files, int version = 0) const;
+
+    // --- Folders and names ---
+    Id AddFolder(const User& by, Id parent, const std::string& name);
+    void RenameFolder(const User& by, Id folder, const std::string& name);
+    /// Only an empty one.
+    void DeleteFolder(const User& by, Id folder);
+    /// Refused for a file that others use, or on a move that uses others, because models name their
+    /// parts by their place.
+    void RenameFile(const User& by, Id file, const std::string& name);
+    void MoveFile(const User& by, Id file, Id folder);
+    void DeleteFiles(const User& by, const std::vector<Id>& files);
+    void RestoreFile(const User& by, Id file);
+
+    // --- Working on files ---
+    void CheckOut(const User& by, const std::vector<Id>& files, const std::string& computer);
+    /// Gives up the check-out. An administrator can do so for others.
+    void UndoCheckOut(const User& by, const std::vector<Id>& files);
+    /// Adds new files and new versions, all or none. Returns the files.
+    std::vector<Id> CommitFiles(const User& by, const Commit& commit);
+    /// Makes an old version the latest one again, as a new version.
+    void RollBack(const User& by, Id file, int version, const std::string& comment);
+    void SetState(const User& by, const std::vector<Id>& files, State state, const std::string& comment);
+    /// Opens released files for changes under the next revision letter.
+    void Revise(const User& by, const std::vector<Id>& files, const std::string& comment);
+    [[nodiscard]] static bool MayMove(State from, State to, Role role);
+
+    // --- Contents, named by their SHA-256 ---
+    [[nodiscard]] bool HasContent(const std::string& hash) const;
+    /// Throws for a text that is not a hash, so that nothing else is ever reached.
+    [[nodiscard]] std::filesystem::path ContentPath(const std::string& hash) const;
+    /// A folder for uploads that are not complete yet.
+    [[nodiscard]] std::filesystem::path IncomingFolder() const;
+    /// Takes over a complete upload whose hash has been checked.
+    void AcceptContent(const std::filesystem::path& upload, const std::string& hash);
+
+    /// Copies the whole vault to a folder that is empty or holds an older backup of the same vault.
+    /// Works while the server runs.
+    void BackUp(const std::filesystem::path& folder) const;
+
+private:
+    struct Impl;
+    std::filesystem::path folder_;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace spark3d::services::pdm
