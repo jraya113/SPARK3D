@@ -26,7 +26,7 @@ constexpr int kSpacing = 2;
 QString Tip(const RibbonItem& item) {
     QString name = item.text;
     name.replace(QLatin1Char('\n'), QLatin1Char(' '));
-    return item.tip.isEmpty() ? name : QStringLiteral("<b>%1</b><br>%2").arg(name, item.tip);
+    return item.tip.isEmpty() ? name : name + QLatin1Char('\n') + item.tip;
 }
 
 /// Whether the tab of the ribbon that the button is on lets it run.

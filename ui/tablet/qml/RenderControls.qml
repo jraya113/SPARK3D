@@ -67,6 +67,7 @@ Item {
             IconButton { icon: "fit"; helpId: "view.fit_all"; text: qsTr("Fit"); height: 46; width: 50; onClicked: tabletBridge.fitAll() }
             IconButton { icon: "home-view"; helpId: "view.iso"; text: qsTr("Home"); height: 46; width: 50; onClicked: tabletBridge.setView("home") }
             Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 width: 90
                 horizontalAlignment: Text.AlignHCenter
@@ -92,6 +93,7 @@ Item {
         height: listsMaterials ? parent.height - 2 * Theme.gap
                                : Math.min(parent.height - 2 * Theme.gap, 44 + inputs.height + 12)
         Text {
+            textFormat: Text.PlainText
             x: 20
             y: 14
             text: (controls.panels.find(p => p.id === controls.open) || { label: "" }).label
@@ -200,6 +202,7 @@ Item {
                     name: "part"
                 }
                 Text {
+                    textFormat: Text.PlainText
                     x: 2
                     y: 66
                     width: parent.width - 4
@@ -234,6 +237,7 @@ Item {
             anchors.centerIn: parent
             spacing: 10
             Text {
+                textFormat: Text.PlainText
                 anchors.verticalCenter: parent.verticalCenter
                 text: controls.progress.saving >= 0 ? controls.progress.text + " " + Math.floor(100 * controls.progress.saving) + " %"
                                                     : controls.progress.text

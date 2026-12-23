@@ -5,6 +5,7 @@
 #include "body_record.hpp"
 #include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/generators/harness_plan.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
@@ -1022,11 +1023,10 @@ kernel::Result<DocumentState> LoadDocument(const std::filesystem::path& path, Co
         state.value.finished = ReadBodies(*package, HistoryOf(j), state.value);
     }
     ComponentLibrary own;
-    const auto folder = std::filesystem::absolute(path).parent_path();
     for (auto& f : state.value.features) {
         if (!f.componentFile.empty()) {
             if (!generators::IsLibraryKey(f.componentFile)) {
-                f.componentFile = ComponentFileName(folder / ComponentPath(f.componentFile));
+                f.componentFile = LinkedFile(path, f.componentFile);
             }
             f.component = (library ? *library : own).Load(f);
         }

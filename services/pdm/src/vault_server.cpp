@@ -374,7 +374,9 @@ private:
             {"set-password",
              [&] {
                  // Someone at a computer that was left signed in must not take over the user.
-                 const std::string name = text("name");
+                 // Capital letters make no difference in a name, so compare what the vault has.
+                 const auto wanted = vault.FindUser(text("name"));
+                 const std::string name = wanted ? wanted->name : text("name");
                  if (name == user.name && !vault.SignIn(name, text("old"))) {
                      throw VaultError("The old password is wrong.");
                  }

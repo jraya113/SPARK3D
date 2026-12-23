@@ -7,6 +7,7 @@ Panel {
     height: column.implicitHeight + 24
 
     component Caption: Text {
+        textFormat: Text.PlainText
         color: Theme.quiet
         font.pixelSize: 11
         topPadding: 6
@@ -20,6 +21,7 @@ Panel {
         spacing: 6
 
         Text {
+            textFormat: Text.PlainText
             text: qsTr("Appearance")
             color: Theme.ink
             font.pixelSize: 15
@@ -69,6 +71,7 @@ Panel {
                     border.color: Theme.line
                 }
                 Text {
+                    textFormat: Text.PlainText
                     x: 44
                     anchors.verticalCenter: parent.verticalCenter
                     text: material.modelData.label

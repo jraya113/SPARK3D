@@ -143,6 +143,7 @@ void TestSpaceMouse(SpaceMouseController& device, QWidget* parent) {
     auto* root = &dialog.Body();
 
     auto* status = new QLabel(&dialog);
+    status->setTextFormat(Qt::RichText);
     status->setObjectName(QStringLiteral("spaceMouseStatus"));
     status->setWordWrap(true);
     root->addWidget(status);
@@ -247,7 +248,7 @@ void TestSpaceMouse(SpaceMouseController& device, QWidget* parent) {
             countedAt = now;
         }
         QString text = SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Device: <b>%1</b>"))
-                           .arg(SpaceMouseName(device));
+                           .arg(SpaceMouseName(device).toHtmlEscaped());
         text += QStringLiteral("<br/>");
         if (device.ReportCount() == 0) {
             text += SpaceMouseText(QT_TRANSLATE_NOOP("SpaceMouse", "Nothing received yet. Move the cap."));

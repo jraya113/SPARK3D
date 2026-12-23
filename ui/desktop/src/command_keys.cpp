@@ -228,7 +228,7 @@ void DesktopWorkspace::ApplyCustomization() {
                 control->setProperty(kPlainTip, control->property("toolTip"));
             }
             const QString plain = control->property(kPlainTip).toString();
-            control->setProperty("toolTip", keys.isEmpty() ? plain : tr("%1<br>Shortcut: %2").arg(plain, keys));
+            control->setProperty("toolTip", keys.isEmpty() ? plain : tr("%1\nShortcut: %2").arg(plain, keys));
         }
     }
 

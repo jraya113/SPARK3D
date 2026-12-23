@@ -2,6 +2,7 @@
 
 #include "file_bytes.hpp"
 #include "spark3d/document/component.hpp"
+#include "spark3d/document/linked_file.hpp"
 #include "spark3d/package/package.hpp"
 
 #include <nlohmann/json.hpp>
@@ -59,10 +60,9 @@ kernel::Result<SheetFile> LoadSheetFile(const std::filesystem::path& path) {
             return Out::Failure("This drawing was saved by a newer version of SPARK3D");
         }
         SheetFile out;
-        const auto folder = std::filesystem::absolute(path).parent_path();
         for (const auto& model : j.at("models")) {
             const int id = model.at("id").get<int>();
-            if (id < 0 || !out.models.emplace(id, ComponentFileName(folder / ComponentPath(model.at("file").get<std::string>()))).second) {
+            if (id < 0 || !out.models.emplace(id, LinkedFile(path, model.at("file").get<std::string>())).second) {
                 throw std::runtime_error("two models have the same number");
             }
         }
