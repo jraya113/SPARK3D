@@ -1842,9 +1842,9 @@ You can also say several commands at once, such as "Sketch on the top face, circ
 
 #### Import {#importButton importAction file.import icon=import-model}
 
-Adds the parts of a file from another program to this document. See [Files from other programs](#formats) for the formats.
+Brings in a file from another program, in a tab of its own or into this document. See [Files from other programs](#formats) for the formats.
 
-Every part becomes a body, and one undo takes them all out again. Use **Open** instead to start a new document with the file. A mesh file opens a panel:
+When the document already holds something, SPARK3D asks: **Open in New Tab** keeps the two apart, and **Add to** puts the parts into the document on show, where they can lie on top of the ones that are there. From the Home page, the file always gets its own tab. Every added part becomes a body, and one undo takes them all out again. A mesh file opens a panel:
 
 - **Import as**: **Solid** makes a body that you can cut, drill and change. **Mesh** keeps the triangles as they are.
 - **Units in the file**: STL, OBJ and PLY files do not say what they are measured in. Choose the unit that gives the size you expect. The size below it follows.

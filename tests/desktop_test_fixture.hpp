@@ -311,6 +311,12 @@ protected:
         });
     }
 
+    /// Picks the file for an import and adds it to the document, which holds something already.
+    void PickToAdd(const QString& path) {
+        Answer(QMessageBox::No);
+        PickFile(path);
+    }
+
     /// Presses a button in the message box that opens next, then runs `next`.
     void Answer(QMessageBox::StandardButton button, const std::function<void()>& next = {}, int tries = 200) {
         QTimer::singleShot(tries == 200 ? 0 : 10, [this, button, next, tries]() {
