@@ -144,15 +144,28 @@ TEST(StudyPartsTest, APairHasItsOwnContactOrTheUsualOne) {
 
 TEST(StudyPartsTest, APartLeavesWithAllThatBelongsToIt) {
     auto s = ExampleOfParts();
-    RemovePart(s, "body-8");
+    SetBodies(s, {"body-9", "body-7"});
     EXPECT_EQ(BodiesOf(s), (std::vector<std::string>{"body-7", "body-9"}));
     EXPECT_EQ(s.loads[0].faceIds, std::vector<std::string>{"face-4"});
     EXPECT_TRUE(s.loads.back().bodyId.empty());
     EXPECT_EQ(s.contacts.size(), 1U);
-    RemovePart(s, "body-9");
+    SetBodies(s, {"body-7"});
     EXPECT_TRUE(s.contacts.empty());
-    RemovePart(s, "body-7"); // The main body stays.
+    SetBodies(s, {});
     EXPECT_EQ(s.bodyId, "body-7");
+}
+
+TEST(StudyPartsTest, FacesKeepTheirBodyWhenAnotherOneBecomesTheMainOne) {
+    auto s = ExampleOfParts();
+    const auto material = s.others[0].material;
+    s.supports = {{50, "Fixed", SupportKind::Fixed, {FaceKey(s, "body-8", "face-4"), "face-4"}, true, true, false, {}}};
+    SetBodies(s, {"body-8", "body-20"});
+    EXPECT_EQ(s.bodyId, "body-8");
+    EXPECT_EQ(s.material, material);
+    ASSERT_EQ(s.others.size(), 1U);
+    EXPECT_EQ(s.others[0].bodyId, "body-20");
+    EXPECT_EQ(s.others[0].material, material);
+    EXPECT_EQ(s.supports[0].faceIds, std::vector<std::string>{"face-4"});
 }
 
 TEST(StudyBookTest, RejectsWhatIsNotAStudyBook) {

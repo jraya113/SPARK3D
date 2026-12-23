@@ -246,7 +246,7 @@ std::string FreeMovement(const VolumeMesh& mesh, const std::map<int, Hold>& hold
         for (std::size_t n = part.nodes.begin; n < part.nodes.end; ++n) {
             centers[piece(n)] = Plus(centers[piece(n)], mesh.nodes[n]);
             nodes[piece(n)] += 1.0;
-            names[piece(n)] = part.bodyId;
+            names[piece(n)] = part.name;
         }
     }
     for (std::size_t p = 0; p < pieces; ++p) {
@@ -327,7 +327,7 @@ public:
           parts_(parts),
           nodeHeat_(mesh.nodes.size(), 0.0) {
         if (parts_.empty()) {
-            parts_.push_back({study.bodyId, {0, mesh.nodes.size()}, {0, mesh.elements.size()}, {0, mesh.faces.size()}});
+            parts_.push_back({study.bodyId, study.bodyId, {0, mesh.nodes.size()}, {0, mesh.elements.size()}, {0, mesh.faces.size()}});
         }
         for (auto* stream : {&out_, &boundaries_, &films_}) {
             stream->imbue(std::locale::classic());

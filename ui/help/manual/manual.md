@@ -3109,6 +3109,19 @@ The strength of materials that break before they yield, such as glass and gray c
 
 The values are typical ones. The real strength depends on the exact alloy and its treatment. Wood, timber and composites are calculated as equally stiff in all directions, with the stiffness along the grain, so check them with care.
 
+#### Contacts {#contactsButton icon=study-contacts}
+
+Says what happens where the parts of a study touch: glued, sliding, or able to come apart.
+
+A study of stress, vibration, buckling or heat can be about several bodies. Select them all in **New Study** or **Edit Study**. Then choose for all parts that touch, or for one pair:
+
+- **Glued**: They move together, as when they are welded or bonded.
+- **Sliding**: They slide along each other without friction, but stay together.
+- **Touching**: They press on each other, rub, and can come apart. This takes longer.
+- **No contact**: They go through each other as if the other one was not there.
+
+After **Simulate**, the browser shows the force that passes between each pair.
+
 #### 3D Printing {#studyPrintingButton icon=study-printing}
 
 Says how the body is 3D printed, so that the study counts with its layers, its infill and its walls.

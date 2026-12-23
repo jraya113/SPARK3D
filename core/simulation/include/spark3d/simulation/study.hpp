@@ -228,8 +228,9 @@ struct FaceOfBody {
 [[nodiscard]] bool ShowsUnloaded(const Study& study);
 /// False for studies about one body only.
 [[nodiscard]] bool TakesMoreParts(StudyKind kind);
-/// Takes a body out of `others`, with the contacts and faces that belong to it.
-void RemovePart(Study& study, const std::string& bodyId);
+/// Makes the study about these bodies. The main one stays if it is among them, else the first one takes its place.
+/// Faces, contacts and materials of bodies that stay are kept. New bodies get the material of the main one.
+void SetBodies(Study& study, const std::vector<std::string>& bodyIds);
 
 [[nodiscard]] bool NeedsFaces(LoadKind kind);
 /// False for loads that a study of this kind has no use for, such as a pressure in a heat study.

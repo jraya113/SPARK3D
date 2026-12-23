@@ -21,6 +21,7 @@ struct RunRequest {
     kernel::Shape shape;
     std::map<std::string, int> faceIndices;  // By FaceKey, in the body that the face belongs to
     std::vector<kernel::Shape> others;       // The shapes of Study::others
+    std::vector<std::string> names;          // Of the bodies, for messages, in the order of BodiesOf. Empty uses their IDs
     std::filesystem::path solver;            // Empty looks beside the application and on PATH
     std::function<void(RunStage)> onStage;   // Called from the thread of the run
     std::function<void(int done, int most)> onIteration; // The same, in a flow study

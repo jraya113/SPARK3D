@@ -69,6 +69,7 @@ struct MeshPart {
         std::size_t end = 0; // One past the last
     };
     std::string bodyId;
+    std::string name; // For the user
     Range nodes;
     Range elements;
     Range faces;

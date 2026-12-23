@@ -110,6 +110,7 @@ kernel::Result<meshing::VolumeMesh> MeshParts(const RunRequest& request, std::ve
     meshing::VolumeMesh all;
     for (std::size_t part = 0; part < bodies.size(); ++part) {
         const auto& shape = part == 0 ? request.shape : request.others.at(part - 1);
+        const auto& name = part < request.names.size() ? request.names[part] : bodies[part];
         meshing::VolumeMeshOptions options;
         options.size = request.study.elementSize > 0.0 ? request.study.elementSize : AutomaticElementSize(shape);
         for (const auto& local : request.study.localSizes) {
@@ -127,11 +128,12 @@ kernel::Result<meshing::VolumeMesh> MeshParts(const RunRequest& request, std::ve
         options.sizeAt = SizeAroundSpots(request.study);
         auto mesh = meshing::GmshMesher::MeshSolid(shape, options);
         if (!mesh) {
-            mesh.error = bodies.size() > 1 ? bodies[part] + ": " + mesh.error : mesh.error;
+            mesh.error = bodies.size() > 1 ? name + ": " + mesh.error : mesh.error;
             return mesh;
         }
         auto& own = mesh.value;
         parts.push_back({bodies[part],
+                         name,
                          {all.nodes.size(), all.nodes.size() + own.nodes.size()},
                          {all.elements.size(), all.elements.size() + own.elements.size()},
                          {all.faces.size(), all.faces.size() + own.faces.size()}});
@@ -311,7 +313,7 @@ void AddWarnings(StudyResult& result) {
                 most = std::max(most, first.stretch[n]);
             }
             if (m.breakStretch > 0.0 && most > std::log1p(m.breakStretch)) {
-                result.warnings.push_back((result.parts.size() > 1 ? result.parts[p].bodyId : std::string("The part")) +
+                result.warnings.push_back((result.parts.size() > 1 ? result.parts[p].name : std::string("The part")) +
                                           " stretches more than its material can take, so it would break there");
             }
         }
@@ -456,7 +458,7 @@ kernel::Result<StudyResult> RunStudy(const RunRequest& given) {
         return Out::Failure({});
     }
     if (run.logText.find("best solution and residuals") != std::string::npos) {
-        return Out::Failure("The calculation did not settle on an answer. Larger elements, friction between the parts, or parts that are glued "
+        return Out::Failure("The calculation did not settle on an answer. A part may tip over or slide away under the load. Larger elements, friction between the parts, or parts that are glued "
                             "instead of touching often help");
     }
     if (const auto reason = ReasonIn(run.logText); !run.ok || !reason.empty()) {

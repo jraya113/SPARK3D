@@ -264,6 +264,87 @@ TEST_F(DesktopSimulationTest, PanelsRefuseWhatCannotWork) {
     EXPECT_EQ(Row("Study 1")->childCount(), 1);
 }
 
+/// A second bar that lies on the first one.
+class DesktopStudyPartsTest : public DesktopSimulationTest {
+protected:
+    DesktopStudyPartsTest() {
+        upper = AddBox(100, 10, 5, {0, 0, 10});
+        Select(body);
+        Select(upper, true);
+        ClickAndAccept(QStringLiteral("newStudyButton"));
+        EXPECT_TRUE(Error().empty()) << Error();
+    }
+
+    std::string upper;
+};
+
+TEST_F(DesktopStudyPartsTest, SeveralBodiesHaveTheirMaterialsAndContacts) {
+    auto* study = Row("Study 1");
+    ASSERT_NE(study, nullptr);
+    ASSERT_EQ(study->childCount(), 3); // Two materials and the contact
+    EXPECT_EQ(study->child(2)->text(0), "Where parts touch: Glued");
+
+    ClickAndUse(QStringLiteral("studyMaterialButton"), [](QDialog& dialog) {
+        auto* part = dialog.findChild<QComboBox*>(QStringLiteral("materialPart"));
+        auto* material = dialog.findChild<QComboBox*>(QStringLiteral("studyMaterial"));
+        const QString first = material->currentText();
+        part->setCurrentIndex(1);
+        material->setCurrentIndex(material->findText(QStringLiteral("Aluminum 6061-T6")));
+        part->setCurrentIndex(0);
+        EXPECT_EQ(material->currentText(), first);
+        part->setCurrentIndex(1);
+        EXPECT_EQ(material->currentText(), "Aluminum 6061-T6");
+        dialog.accept();
+    });
+    study = Row("Study 1");
+    EXPECT_FALSE(study->child(0)->text(0).endsWith("Aluminum 6061-T6"));
+    EXPECT_TRUE(study->child(1)->text(0).endsWith("Aluminum 6061-T6")) << study->child(1)->text(0).toStdString();
+}
+
+TEST_F(DesktopStudyPartsTest, APairCanHaveAnotherContact) {
+    ClickAndUse(QStringLiteral("contactsButton"), [](QDialog& dialog) {
+        auto* between = dialog.findChild<QComboBox*>(QStringLiteral("contactBetween"));
+        auto* kind = dialog.findChild<QComboBox*>(QStringLiteral("contactKind"));
+        ASSERT_EQ(between->count(), 2);
+        between->setCurrentIndex(1);
+        EXPECT_EQ(kind->currentText(), "Like all parts that touch");
+        kind->setCurrentIndex(kind->findText(QStringLiteral("Touching")));
+        dialog.findChild<QDoubleSpinBox*>(QStringLiteral("contactFriction"))->setValue(0.2);
+        between->setCurrentIndex(0);
+        EXPECT_EQ(kind->currentText(), "Glued");
+        dialog.accept();
+    });
+    auto* study = Row("Study 1");
+    ASSERT_EQ(study->childCount(), 4);
+    EXPECT_TRUE(study->child(3)->text(0).endsWith("Touching")) << study->child(3)->text(0).toStdString();
+    EXPECT_TRUE(study->child(3)->toolTip(0).contains("0.2")) << study->child(3)->toolTip(0).toStdString();
+}
+
+TEST_F(DesktopStudyPartsTest, FacesOfBothBodiesCanBePicked) {
+    AddOn(QStringLiteral("fixedSupportButton"), Face(body, {-1, 0, 0}));
+    AddOn(QStringLiteral("forceLoadButton"), Face(upper, up));
+    EXPECT_NE(Row("Fixed 1"), nullptr);
+    EXPECT_NE(Row("Force 1"), nullptr);
+    EXPECT_EQ(Row("Force 1")->toolTip(0).indexOf("no longer"), -1);
+    // The body leaves the study, and its load has no face any more.
+    ClickAndUse(QStringLiteral("editStudyButton"), [&](QDialog& dialog) {
+        Select(body);
+        dialog.accept();
+    });
+    EXPECT_EQ(Row("Study 1")->childCount(), 3);
+}
+
+TEST_F(DesktopStudyPartsTest, AFlowIsAboutOneBody) {
+    ClickAndAccept(QStringLiteral("editStudyButton"), {{"studyKind", 5}});
+    EXPECT_NE(Error().find("one body"), std::string::npos) << Error();
+}
+
+TEST_F(DesktopSimulationTest, ContactsNeedASecondBody) {
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    Click(QStringLiteral("contactsButton"));
+    EXPECT_NE(Error().find("one body only"), std::string::npos) << Error();
+}
+
 TEST_F(DesktopSimulationTest, SaysWhatIsMissing) {
     ClickAndAccept(QStringLiteral("newStudyButton"));
     Click(QStringLiteral("solveButton"));
@@ -423,6 +504,37 @@ TEST_F(DesktopSolveTest, ShowsTheResultOnTheModel) {
     EXPECT_FALSE(view->HasResult());
     OpenTab(QStringLiteral("Simulate"));
     EXPECT_TRUE(view->HasResult());
+}
+
+TEST_F(DesktopSolveTest, SeveralPartsShowTheirForcesAndCanBeSeenAlone) {
+    const auto upper = AddBox(100, 10, 5, {0, 0, 10});
+    Select(body);
+    Select(upper, true);
+    ClickAndAccept(QStringLiteral("newStudyButton"));
+    AddOn(QStringLiteral("fixedSupportButton"), Face(body, {0, 0, -1}));
+    AddOn(QStringLiteral("forceLoadButton"), Face(upper, up), {{"magnitude", 100.0}});
+    Click(QStringLiteral("solveButton"));
+    ASSERT_TRUE(Error().empty()) << Error();
+    EXPECT_TRUE(view->HasResult());
+    auto* contact = Row("Where parts touch: Glued");
+    ASSERT_NE(contact, nullptr);
+    ASSERT_EQ(contact->childCount(), 1);
+    EXPECT_TRUE(contact->child(0)->text(0).endsWith("100 N")) << contact->child(0)->text(0).toStdString();
+    ASSERT_EQ(Choice("resultPartChoice").count(), 3);
+    Choice("resultPartChoice").setCurrentIndex(2);
+    emit Choice("resultPartChoice").activated(2);
+    EXPECT_TRUE(view->HasResult());
+}
+
+TEST_F(DesktopSolveTest, ABentBarShowsWhatStaysAfterTheLoad) {
+    MakeBar();
+    ClickAndAccept(QStringLiteral("editStudyButton"), {{"yields", 1}});
+    AddOn(QStringLiteral("forceLoadButton"), Face(body, {1, 0, 0}), {{"magnitude", 500.0}, {"direction", 6}});
+    Click(QStringLiteral("solveButton"));
+    ASSERT_NE(Row("Results"), nullptr) << Error();
+    ASSERT_EQ(Choice("resultStepChoice").count(), 2);
+    EXPECT_EQ(Choice("resultStepChoice").itemText(1), "After the load is gone");
+    EXPECT_GE(Choice("resultChoice").findText(QStringLiteral("Permanent stretch")), 0);
 }
 
 TEST_F(DesktopSolveTest, ChangesMakeTheResultOutOfDate) {

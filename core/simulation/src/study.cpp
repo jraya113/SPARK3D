@@ -681,28 +681,45 @@ bool TakesMoreParts(StudyKind kind) {
     return kind != StudyKind::Flow && kind != StudyKind::Warping;
 }
 
-void RemovePart(Study& study, const std::string& bodyId) {
-    const auto drop = [&](std::vector<std::string>& ids) {
-        std::erase_if(ids, [&](const std::string& id) { return BodyAndFace(study, id).bodyId == bodyId; });
-    };
-    if (bodyId == study.bodyId) {
+void SetBodies(Study& study, const std::vector<std::string>& bodyIds) {
+    if (bodyIds.empty()) {
         return;
     }
+    const auto stays = [&bodyIds](const std::string& id) { return std::ranges::find(bodyIds, id) != bodyIds.end(); };
+    const Study before = study;
+    study.bodyId = stays(before.bodyId) ? before.bodyId : bodyIds.front();
+    const auto known = std::ranges::find(before.others, study.bodyId, &StudyPart::bodyId);
+    study.material = known == before.others.end() ? before.material : known->material;
+    study.others.clear();
+    for (const auto& id : bodyIds) {
+        if (id != study.bodyId && std::ranges::find(study.others, id, &StudyPart::bodyId) == study.others.end()) {
+            const auto old = std::ranges::find(before.others, id, &StudyPart::bodyId);
+            study.others.push_back({id, old == before.others.end() ? study.material : old->material});
+        }
+    }
+    const auto rename = [&](std::vector<std::string>& keys) {
+        std::vector<std::string> kept;
+        for (const auto& key : keys) {
+            if (const auto face = BodyAndFace(before, key); stays(face.bodyId)) {
+                kept.push_back(FaceKey(study, face.bodyId, face.faceId));
+            }
+        }
+        keys = std::move(kept);
+    };
     for (auto& s : study.supports) {
-        drop(s.faceIds);
+        rename(s.faceIds);
     }
     for (auto& l : study.loads) {
-        drop(l.faceIds);
-        if (l.bodyId == bodyId) {
+        rename(l.faceIds);
+        if (!stays(l.bodyId)) {
             l.bodyId.clear();
         }
     }
     for (auto& l : study.localSizes) {
-        drop(l.faceIds);
+        rename(l.faceIds);
     }
     std::erase_if(study.localSizes, [](const LocalSize& l) { return l.faceIds.empty(); });
-    std::erase_if(study.contacts, [&](const Contact& c) { return c.bodyIds[0] == bodyId || c.bodyIds[1] == bodyId; });
-    std::erase_if(study.others, [&](const StudyPart& p) { return p.bodyId == bodyId; });
+    std::erase_if(study.contacts, [&](const Contact& c) { return !stays(c.bodyIds[0]) || !stays(c.bodyIds[1]); });
 }
 
 namespace {
