@@ -98,6 +98,8 @@ bool FeatureForm::AddInputs() {
     case Type::RuledSurface: Ruled(); return true;
     case Type::TrimSurface: Trim(); return true;
     case Type::ReplaceFace: ReplaceFaces(); return true;
+    case Type::BlendSurface: Blend(); return true;
+    case Type::MatchSurface: Match(); return true;
     case Type::RocketNose: RocketNose(); return true;
     case Type::RocketTube: RocketTube(); return true;
     case Type::RocketTransition: RocketTransition(); return true;

@@ -540,6 +540,9 @@
         <file>svg/work-axis.svg</file>
         <file>svg/work-plane.svg</file>
         <file>svg/work-point.svg</file>
+        <file>svg/blend-surface.svg</file>
+        <file>svg/match-surface.svg</file>
+        <file>svg/edge-smoothness.svg</file>
         <file>svg/zebra-stripes.svg</file>
         <file>svg/zoom-window.svg</file>
         <file>svg/zoom.svg</file>

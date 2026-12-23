@@ -104,7 +104,11 @@ void DesktopWorkspace::BuildPartTab() {
                       CommandItem("replaceFaceButton", tr("Replace Face"), "surface.replace_face",
                                   tr("Gives a face of a solid the shape of a surface")),
                       {QStringLiteral("loftSurfaceButton"), tr("Loft Surface"), QStringLiteral("loft-surface"),
-                       [this]() { OnLoftSurface(); }, tr("Blends one circle into another, without a solid")}})}}}),
+                       [this]() { OnLoftSurface(); }, tr("Blends one circle into another, without a solid")}}),
+               small({CommandItem("blendSurfaceButton", tr("Blend"), "surface.blend",
+                                  tr("Joins two edges with a smooth surface")),
+                      CommandItem("matchSurfaceButton", tr("Match"), "surface.match",
+                                  tr("Bends a surface so that it meets another one smoothly"))})}}}),
         tr("3D Model"));
 }
 

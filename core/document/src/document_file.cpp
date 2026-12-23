@@ -143,6 +143,8 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::SheetMetalCut, "SheetMetalCut"},
     NamedValue{FeatureType::SheetMetalSide, "SheetMetalSide"},
     NamedValue{FeatureType::SheetMetalMark, "SheetMetalMark"},
+    NamedValue{FeatureType::BlendSurface, "BlendSurface"},
+    NamedValue{FeatureType::MatchSurface, "MatchSurface"},
 };
 
 constexpr std::array kBooleanOps{
@@ -463,6 +465,9 @@ json ToJson(const FeatureNode& f) {
     j["toolBody"] = f.toolBodyId;
     j["toolBodies"] = f.toolBodyIds;
     j["toolFace"] = f.toolFaceId;
+    if (!f.toolEdgeIds.empty()) {
+        j["toolEdges"] = f.toolEdgeIds;
+    }
     j["reference"] = f.referenceFeatureId;
     if (!f.referenceFeatureIds.empty()) {
         j["references"] = f.referenceFeatureIds;
@@ -543,6 +548,7 @@ FeatureNode FeatureFrom(const json& j) {
     f.toolBodyId = j.at("toolBody").get<std::string>();
     f.toolBodyIds = j.at("toolBodies").get<std::vector<std::string>>();
     f.toolFaceId = j.at("toolFace").get<std::string>();
+    f.toolEdgeIds = j.value("toolEdges", std::vector<std::string>());
     f.referenceFeatureId = j.at("reference").get<std::string>();
     f.referenceFeatureIds = j.value("references", std::vector<std::string>());
     for (const auto& area : j.value("areas", json::array())) {

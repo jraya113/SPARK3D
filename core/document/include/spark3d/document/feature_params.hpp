@@ -58,6 +58,14 @@ inline constexpr char kParallel[] = "parallel";   // 1 keeps the direction of a 
 inline constexpr char kRuled[] = "ruled";         // 1 joins loft sections by straight pieces
 inline constexpr char kSurface[] = "surface";     // 1 makes a surface from the lines of a sketch
 inline constexpr char kTangent[] = "tangent";     // 1 lets a patch go on smoothly from its neighbors
+/// Of a blend or a match: a kernel::Smoothness. The ones with a 2 are for the second side of a blend.
+inline constexpr char kSmoothness[] = "smoothness";
+inline constexpr char kSmoothness2[] = "smoothness2";
+inline constexpr char kTension[] = "tension";
+inline constexpr char kTension2[] = "tension2";
+inline constexpr char kOtherSide2[] = "otherSide2";
+inline constexpr char kReachPercent[] = "reachPercent"; // How much of a matched surface may change
+inline constexpr char kNearest[] = "nearest";           // 1 matches the nearest points and not the whole edge
 inline constexpr char kGrow[] = "grow";           // A RibDirection
 inline constexpr char kFlipped[] = "flipped";     // 1 turns to the other side
 inline constexpr char kRadius2[] = "radius2";     // At the end of an edge. 0 is the same radius

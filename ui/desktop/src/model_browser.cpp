@@ -131,6 +131,8 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::OffsetSurface: return QStringLiteral("offset-surface");
     case FeatureType::RuledSurface: return QStringLiteral("ruled-surface");
     case FeatureType::ReplaceFace: return QStringLiteral("replace-face");
+    case FeatureType::BlendSurface: return QStringLiteral("blend-surface");
+    case FeatureType::MatchSurface: return QStringLiteral("match-surface");
     case FeatureType::ExtendEdges:
     case FeatureType::ExtendSurface: return QStringLiteral("extend-surface");
     case FeatureType::TrimSurface: return QStringLiteral("trim-surface");

@@ -132,13 +132,18 @@ constexpr std::array kTypeTexts{
     TypeText{FeatureType::SheetMetalCut, "Cuts a sketch out of a sheet, from a flat face inwards. With acrossBends it cuts the flat pattern, so that the cut goes over bends", "body face sketch"},
     TypeText{FeatureType::SheetMetalSide, "Chooses the side of a sheet that its flat pattern shows. That face stays in place when the sheet is unfolded", "body face"},
     TypeText{FeatureType::SheetMetalMark, "Shows the lines of a sketch on a flat face as center lines in the flat pattern, for whoever forms the sheet there. The part stays as it is. flipped means down", "body face sketch"},
+    TypeText{FeatureType::BlendSurface, "A surface from edges of a body to edges of another one, or of the same one. It goes on from the faces there as smoothly as smoothness and smoothness2 say", "body edges toolBody toolEdges"},
+    TypeText{FeatureType::MatchSurface, "Bends the face at an open edge of a surface so that it meets the edge toolEdges of another body smoothly", "body edges toolBody toolEdges"},
 };
-static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::SheetMetalMark) + 1, "Describe every kind of feature");
+static_assert(kTypeTexts.size() == static_cast<std::size_t>(FeatureType::MatchSurface) + 1, "Describe every kind of feature");
 
 using Names = std::vector<std::string>;
 
 /// The names of the values that a parameter can have, or none when it is a number.
 Names ChoicesOf(FeatureType type, std::string_view parameter) {
+    if (parameter == param::kSmoothness || parameter == param::kSmoothness2) {
+        return {"Touching", "Tangent", "Curvature", "Flowing"};
+    }
     if (parameter == param::kPlane) {
         return {"YZ", "XZ", "XY"};
     }
@@ -271,7 +276,7 @@ Names ChoicesOf(FeatureType type, std::string_view parameter) {
 }
 
 bool IsSwitch(std::string_view parameter) {
-    constexpr std::array<std::string_view, 32> kSwitches{param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
+    constexpr std::array<std::string_view, 34> kSwitches{param::kNearest, param::kOtherSide2, param::kTees, param::kShortElbows, param::kSleeves, param::kTurned, param::kGrounded, param::kKeyway, param::kKeyway2, param::kKeys,
                                                         param::kHeadWasher, param::kNutWasher, param::kFlanges, param::kDriven, param::kAsBuilt, param::kSlideLimited, param::kTurnLimited,
                                                         param::kThroughAll, param::kFlipped, param::kParallel, param::kRuled,
                                                         param::kShorten, param::kWallsToCore, param::kKeepTools, param::kLeftHanded, param::kModeled, param::kEngrave,
@@ -575,6 +580,7 @@ json FeatureToJson(const FeatureNode& f, bool withGeometry) {
     text("toolBody", f.toolBodyId);
     list("toolBodies", f.toolBodyIds);
     text("toolFace", f.toolFaceId);
+    list("toolEdges", f.toolEdgeIds);
     list("references", f.referenceFeatureIds);
     const std::string uses = " " + std::string(TextOf(f.type).uses) + " ";
     const auto usesField = [&](const char* field) { return uses.find(" " + std::string(field) + " ") != std::string::npos; };
@@ -670,6 +676,8 @@ void ApplyFields(FeatureNode& f, const json& fields, const ICommandSession& sess
             }
         } else if (key == "edges") {
             f.targetEdgeIds = TextsIn(value, key);
+        } else if (key == "toolEdges") {
+            f.toolEdgeIds = TextsIn(value, key);
         } else if (key == "toolFace") {
             f.toolFaceId = faceOf(f.toolBodyId, TextIn(value, key));
         } else if (key == "toolBodies") {

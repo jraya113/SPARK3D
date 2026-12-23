@@ -143,6 +143,8 @@ void CommandRegistry::RegisterDefaults() {
         {"surface.trim", "Trim Surface", "trim-surface", "", false, false, InRibbonOnly},
         {"surface.ruled", "Ruled Surface", "ruled-surface", "", false, false, InRibbonOnly},
         {"surface.replace_face", "Replace Face", "replace-face", "", false, false, InRibbonOnly},
+        {"surface.blend", "Blend Surface", "blend-surface", "", false, false, InRibbonOnly},
+        {"surface.match", "Match Surface", "match-surface", "", false, false, InRibbonOnly},
         {"tools.measure", "Measure", "measure", "M", false, false, InRibbonOnly},
         {"select.other", "Select Other", "select-other", "", false, false, InRibbonOnly},
         {"select.more", "Select More", "select-more", "", false, false, InRibbonOnly},

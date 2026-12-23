@@ -138,6 +138,8 @@ enum class FeatureType {
     // These two change only the flat pattern of the target body.
     SheetMetalSide, // Shows the side of `targetFaceId`
     SheetMetalMark, // The lines of a sketch on `targetFaceId`, for whoever forms the sheet
+    BlendSurface,   // From targetEdgeIds to toolEdgeIds on toolBodyId, which can be the same body
+    MatchSurface,   // Bends the face at the first of targetEdgeIds to the first of toolEdgeIds on toolBodyId
 };
 
 /// Values of the `choice` parameters. They are stored as numbers in saved documents, so append
@@ -199,6 +201,7 @@ struct FeatureNode {
     std::vector<AreaRef> areas;
     std::vector<std::string> targetEdgeIds; // On targetBodyId, but on toolBodyId for a sweep path
     std::vector<std::string> targetFaceIds;
+    std::vector<std::string> toolEdgeIds; // On toolBodyId
     std::string targetFaceId;
     kernel::BooleanOp booleanOp = kernel::BooleanOp::Fuse;
     kernel::Vec3 origin{};

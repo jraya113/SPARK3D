@@ -122,6 +122,8 @@ constexpr Place kPlaces[] = {
     {"offsetSurfaceButton", "offset-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Offset Surface")},
     {"ruledSurfaceButton", "ruled-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Ruled Surface")},
     {"replaceFaceButton", "replace-face", "More"},
+    {"blendSurfaceButton", "blend-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Blend Surface")},
+    {"matchSurfaceButton", "match-surface", "More", QT_TRANSLATE_NOOP("TabletMenu", "Match Surface")},
     {"thickenButton", "thicken", "More"},
     {"meshButton", "mesh", "More"},
     {"exportDrawingButton", "export-pdf", "More", QT_TRANSLATE_NOOP("TabletMenu", "Export Drawing PDF")},
@@ -142,6 +144,7 @@ constexpr Place kPlaces[] = {
     {"draftAnalysisButton", "", nullptr},
     {"wallThicknessButton", "", nullptr},
     {"zebraButton", "", nullptr},
+    {"smoothnessButton", "", nullptr},
     {"curvatureButton", "", nullptr},
     // These stand around an open drawing.
     {"baseViewsButton", "", nullptr},

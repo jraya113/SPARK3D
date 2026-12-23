@@ -175,6 +175,11 @@ private:
     void Ruled();
     void Trim();
     void ReplaceFaces();
+    void Blend();
+    void Match();
+    /// One edge for each field, when two were selected before the command.
+    void FillTwoEdges(PickField* first, PickField* second);
+    QComboBox* SmoothnessInput(const char* param, const char* name, const QString& label);
     [[nodiscard]] std::vector<std::string> SurfaceBodies() const;
     /// A body that is stored as toolBodyId.
     PickField* ToolBody(const char* name, const QString& label, const QString& request);
