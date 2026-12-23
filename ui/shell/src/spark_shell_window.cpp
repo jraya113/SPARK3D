@@ -83,6 +83,16 @@ SparkShellWindow::SparkShellWindow(QWidget* parent)
     desktop_->GoHome(false);
 }
 
+void SparkShellWindow::AddTestSolid() {
+    document::FeatureNode block;
+    block.name = "Test Solid Block";
+    block.type = document::FeatureType::Box;
+    block.parameters = {{"dx", 100.0}, {"dy", 60.0}, {"dz", 40.0}};
+    session_.AddFeature(block);
+    SyncAllViews();
+    desktop_->GoHome(false);
+}
+
 void SparkShellWindow::closeEvent(QCloseEvent* event) {
     if (!desktop_->ConfirmDiscardAll()) {
         event->ignore();

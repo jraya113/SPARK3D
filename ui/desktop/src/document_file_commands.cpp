@@ -225,6 +225,11 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
         QMessageBox::critical(this, tr("Save"), reason);
         return false;
     }
+#ifdef SPARK3D_HAS_PDM
+    if (!MayWriteTo(file)) {
+        return false;
+    }
+#endif
     QStringList left;
     const auto state = WholeState(file, &left);
     const auto saved = WritePickedFile(
