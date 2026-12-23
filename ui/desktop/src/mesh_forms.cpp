@@ -184,7 +184,7 @@ void FeatureForm::ChangeMesh() {
         return shape && kernel::IsMesh(shape.value) ? kernel::TrianglesOf(shape.value) : kernel::Triangles{};
     };
     switch (kind) {
-    case MeshOperation::Combine: MeshCombine(); break;
+    case MeshOperation::Combine: MeshCombine(body->BodyId()); break;
     case MeshOperation::Cut: {
         PlaneInputs(Tr("Cut at:"), 2);
         Length(param::kOffset, "offset", Tr("Offset:"), 0.0);
@@ -334,13 +334,13 @@ void FeatureForm::MeshTexture(PickField* body) {
     };
 }
 
-void FeatureForm::MeshCombine() {
+void FeatureForm::MeshCombine(const std::string& first) {
     auto* tools = panel_.AddPickField(QStringLiteral("toolBodies"), Tr("Other bodies:"),
                                       {nullptr, Tr("Select one or more bodies"), {Kind::Body}, true, true, false, true, {}});
     Fill(tools, Kind::Body, {}, start_.toolBodyIds);
     const auto bodies = workspace_.session_.ListBodies();
-    if (IsNew() && bodies.size() == 2 && !start_.targetBodyId.empty()) {
-        Fill(tools, Kind::Body, {}, {bodies.front().id == start_.targetBodyId ? bodies.back().id : bodies.front().id});
+    if (IsNew() && bodies.size() == 2 && !first.empty()) {
+        Fill(tools, Kind::Body, {}, {bodies.front().id == first ? bodies.back().id : bodies.front().id});
     }
     auto* operation = panel_.AddChoice(QStringLiteral("operation"), Tr("Operation:"),
                                        {Tr("Join"), Tr("Cut the others away"), Tr("Keep the overlap")});

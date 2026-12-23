@@ -7,6 +7,7 @@
 #include "spark3d/freeform/cage_sections.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
+#include "spark3d/viewport/measurement.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -149,6 +150,14 @@ void FeatureForm::NewForm() {
     auto* hideMesh = panel_.AddCheck(QStringLiteral("hideMesh"), Tr("Hide the mesh"), true);
     auto* apart = panel_.AddNote(QStringLiteral("apart"));
 
+    // Following a mesh takes a while, so the last result is kept.
+    struct Followed {
+        std::tuple<std::string, int, bool> from;
+        kernel::Result<document::FormOfMesh> made;
+    };
+    auto followed = std::make_shared<Followed>();
+    const auto whole = [](const ValueBox* box) { return static_cast<int>(box->value()); };
+    const auto meshInputs = [=]() { return std::tuple{mesh->BodyId(), whole(faces), keepEdges->isChecked()}; };
     const auto form = [type]() { return static_cast<StartForm>(type->currentIndex()); };
     OnChange([=, this]() {
         const auto k = form();
@@ -175,6 +184,9 @@ void FeatureForm::NewForm() {
         for (QWidget* input : std::initializer_list<QWidget*>{mesh->button, faces, keepEdges, hideMesh, apart}) {
             panel_.SetShown(input, k == StartForm::Mesh);
         }
+        if (meshInputs() != followed->from) {
+            apart->clear(); // It is about the last result.
+        }
         for (QWidget* input : std::initializer_list<QWidget*>{outline, rows, closeEnds}) {
             panel_.SetShown(input, one || k == StartForm::Loft);
         }
@@ -182,7 +194,6 @@ void FeatureForm::NewForm() {
 
     auto problem = std::make_shared<QString>();
     problemOfInputs_ = [problem]() { return *problem; };
-    const auto whole = [](const ValueBox* box) { return static_cast<int>(box->value()); };
     /// The form of the sketches, where they lie.
     const auto fromSketch = [=, this](const FeatureNode& f, StartForm k) {
         using Out = kernel::Result<freeform::Cage>;
@@ -231,18 +242,12 @@ void FeatureForm::NewForm() {
         const double far = length->value() / unit;
         return freeform::FormFromExtrusion(lines.value, {far * n.x, far * n.y, far * n.z}, options);
     };
-    // Following a mesh takes a while, so the last result is kept.
-    struct Followed {
-        std::tuple<std::string, int, bool> from;
-        kernel::Result<document::FormOfMesh> made;
-    };
-    auto followed = std::make_shared<Followed>();
     const auto fromMesh = [=, this]() {
         using Out = kernel::Result<freeform::Cage>;
         if (mesh->items.empty()) {
             return Out::Failure("Select the mesh to follow");
         }
-        if (const std::tuple from{mesh->BodyId(), whole(faces), keepEdges->isChecked()}; from != followed->from) {
+        if (const auto from = meshInputs(); from != followed->from) {
             const auto shape = workspace_.session_.GetBodyShape(mesh->BodyId());
             *followed = {from, shape ? document::FormFromMesh(shape.value, whole(faces), keepEdges->isChecked())
                                      : kernel::Result<document::FormOfMesh>::Failure(shape.error)};

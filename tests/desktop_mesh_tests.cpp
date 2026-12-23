@@ -3,6 +3,10 @@
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/meshedit/mesh_edit.hpp"
 
+#include <QImage>
+#include <QPushButton>
+#include <QTemporaryDir>
+
 namespace {
 
 namespace meshedit = spark3d::meshedit;
@@ -56,13 +60,21 @@ TEST_F(DesktopMeshTest, OneMeshIsCutOutOfAnother) {
 
 TEST_F(DesktopMeshTest, ATextureAsksForItsPlace) {
     AddMeshBox(20);
-    QString message;
     ClickAndUse(QStringLiteral("meshTextureButton"), [&](QDialog& panel) {
         EXPECT_FALSE(panel.findChild<QWidget*>(QStringLiteral("spacing"))->isHidden());
         EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("choosePicture"))->isHidden());
         panel.findChild<QComboBox*>(QStringLiteral("pattern"))->setCurrentIndex(0);
         EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("spacing"))->isHidden());
-        EXPECT_FALSE(panel.findChild<QWidget*>(QStringLiteral("choosePicture"))->isHidden());
+        auto* choose = panel.findChild<QPushButton*>(QStringLiteral("choosePicture"));
+        EXPECT_FALSE(choose->isHidden());
+        EXPECT_TRUE(panel.findChild<QWidget*>(QStringLiteral("invertPicture"))->isHidden());
+        QTemporaryDir folder;
+        QImage picture(40, 20, QImage::Format_RGB32);
+        picture.fill(Qt::white);
+        ASSERT_TRUE(picture.save(folder.filePath(QStringLiteral("logo.png"))));
+        PickFile(folder.filePath(QStringLiteral("logo.png")));
+        choose->click();
+        EXPECT_FALSE(panel.findChild<QWidget*>(QStringLiteral("invertPicture"))->isHidden()) << "there is a picture now";
         panel.reject();
     });
     EXPECT_EQ(session.ListFeatures().size(), 2U);

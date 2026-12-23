@@ -235,7 +235,7 @@ private:
     void ControlPoints();
     /// All changes of a mesh. The parameter "kind" says which.
     void ChangeMesh();
-    void MeshCombine();
+    void MeshCombine(const std::string& first);
     void MeshTexture(PickField* body);
     void Thicken();
     void OffsetSurfaces();
