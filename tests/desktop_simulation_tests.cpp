@@ -555,10 +555,10 @@ TEST_F(DesktopSolveTest, TwoStudiesCanBeCompared) {
     ClickAndUse(QStringLiteral("compareStudiesButton"), [](QDialog& dialog) {
         EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("firstStudy"))->currentText(), "Study 1");
         EXPECT_EQ(dialog.findChild<QComboBox*>(QStringLiteral("secondStudy"))->currentText(), "Study 2");
-        auto* view = dynamic_cast<spark3d::viewport::CompareView*>(dialog.findChild<QWidget*>(QStringLiteral("compareView")));
-        ASSERT_NE(view, nullptr);
-        EXPECT_TRUE(view->HasResult(0));
-        EXPECT_TRUE(view->HasResult(1));
+        auto* pictures = dynamic_cast<spark3d::viewport::CompareView*>(dialog.findChild<QWidget*>(QStringLiteral("compareView")));
+        ASSERT_NE(pictures, nullptr);
+        EXPECT_TRUE(pictures->HasResult(0));
+        EXPECT_TRUE(pictures->HasResult(1));
         const auto* table = dialog.findChild<QTableWidget*>(QStringLiteral("compareTable"));
         const auto rows = table->findItems(QStringLiteral("Largest movement"), Qt::MatchExactly);
         ASSERT_EQ(rows.size(), 1);
@@ -578,8 +578,8 @@ TEST_F(DesktopSolveTest, LighterShapesCanBeAddedToTheDocument) {
             return;
         }
         seen = true;
-        auto* view = dynamic_cast<spark3d::viewport::CompareView*>(window->findChild<QWidget*>(QStringLiteral("shapesView")));
-        EXPECT_TRUE(view && view->HasResult(0));
+        auto* pictures = dynamic_cast<spark3d::viewport::CompareView*>(window->findChild<QWidget*>(QStringLiteral("shapesView")));
+        EXPECT_TRUE(pictures && pictures->HasResult(0));
         EXPECT_EQ(window->findChild<QTableWidget*>(QStringLiteral("shapesTable"))->columnCount(), 3);
         auto* add = window->findChild<QPushButton*>(QStringLiteral("addShapeButton"));
         add->click();

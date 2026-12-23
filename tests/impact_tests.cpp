@@ -1,5 +1,6 @@
 // Impacts are compared with what waves in a bar, a spring with a weight, and the balance of energy say.
 #include "spark3d/kernel/kernel_adapter.hpp"
+#include "spark3d/simulation/compare.hpp"
 #include "spark3d/simulation/run_study.hpp"
 
 #include <gtest/gtest.h>
@@ -189,6 +190,33 @@ TEST(ImpactTest, StopsEarlyAndKeepsWhatItFound) {
     for (std::size_t s = 1; s < out.value.steps.size(); ++s) {
         EXPECT_LE(RangeOf(ValuesOf(out.value, s, Quantity::VonMises)).high.value, highest);
     }
+}
+
+TEST(ImpactTest, TwoFallsCanBeCompared) {
+    std::vector<StudyResult> falls;
+    for (const double speed : {1.0, 2.0}) {
+        auto r = Moving({Box({0, 0, 0}, 10, 10, 50)}, {0, 0, -1}, speed);
+        r.study.loads[0].hitsFloor = true;
+        r.study.loads[0].bodyId.clear();
+        auto out = RunStudy(r);
+        ASSERT_TRUE(out) << out.error;
+        falls.push_back(std::move(out.value));
+    }
+    const auto rows = Compare({&falls[0], &falls[1]});
+    const auto row = [&rows](const std::string& title) { return std::ranges::find(rows, title, &ComparedValue::title); };
+    ASSERT_NE(row("Mass"), rows.end());
+    EXPECT_NEAR(ChangeInPercent(*row("Mass")).value_or(-1.0), 0.0, 1.0e-6);
+    ASSERT_NE(row("Highest force of the impact"), rows.end());
+    EXPECT_NEAR(ChangeInPercent(*row("Highest force of the impact")).value_or(0.0), 100.0, 3.0); // Twice the speed, twice the force
+    EXPECT_EQ(row("Natural frequency 1"), rows.end());
+
+    auto other = falls[1];
+    other.impact.reset();
+    const auto mixed = Compare({&falls[0], &other});
+    const auto force = std::ranges::find(mixed, "Highest force of the impact", &ComparedValue::title);
+    ASSERT_NE(force, mixed.end());
+    EXPECT_FALSE(force->values[1]);
+    EXPECT_FALSE(ChangeInPercent(*force));
 }
 
 TEST(ImpactTest, SaysWhatIsMissing) {

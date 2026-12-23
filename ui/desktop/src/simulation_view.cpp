@@ -387,9 +387,9 @@ viewport::ResultSurface Simulation::Surface(const Solved& solved, std::size_t st
     out.low = range.low.value;
     out.high = range.high.value;
     if (result.impact && step > 0 && (quantity == Quantity::VonMises || quantity == Quantity::Safety || quantity == Quantity::Stretch)) {
-        const auto all = simulation::RangeOf(simulation::ValuesOf(result, 0, quantity)); // One scale for all moments
-        out.low = std::min(out.low, all.low.value);
-        out.high = std::max(out.high, all.high.value);
+        const auto moments = simulation::RangeOf(simulation::ValuesOf(result, 0, quantity)); // One scale for all moments
+        out.low = std::min(out.low, moments.low.value);
+        out.high = std::max(out.high, moments.high.value);
     }
     const QString symbol = modes ? QString() : QString::fromUtf8(simulation::UnitOf(quantity));
     QString title = modes ? tr("Movement") : tr(simulation::TitleOf(quantity));

@@ -61,6 +61,8 @@ std::vector<ComparedValue> Compare(const std::vector<const StudyResult*>& result
         }
         return RangeOf(ValuesOf(r, 1, Quantity::Displacement)).high.value;
     });
+    add("Highest force of the impact", "N", [](const StudyResult& r) { return r.impact ? std::optional(r.impact->force) : std::nullopt; });
+    add("Time that the parts touch", "ms", [](const StudyResult& r) { return r.impact ? std::optional(r.impact->lastsMs) : std::nullopt; });
     for (const auto kind : {StudyKind::Vibration, StudyKind::Buckling}) {
         std::size_t most = 0;
         for (const auto* result : results) {
