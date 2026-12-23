@@ -8,6 +8,8 @@
 #include "spark3d/meshedit/mesh_edit.hpp"
 
 #include <algorithm>
+#include <functional>
+#include <iterator>
 #include <limits>
 #include <numeric>
 #include <queue>

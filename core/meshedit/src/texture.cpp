@@ -5,6 +5,7 @@
 #include "spark3d/meshedit/mesh_edit.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <limits>
 #include <numbers>
 #include <queue>
