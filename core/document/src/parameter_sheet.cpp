@@ -350,6 +350,53 @@ std::vector<ParameterInput> ChangedParameters(const std::vector<GlobalParameter>
     return wanted;
 }
 
+kernel::Result<std::vector<kernel::Vec2>> PointsFromSheet(const SheetCells& cells) {
+    using Out = kernel::Result<std::vector<kernel::Vec2>>;
+    constexpr std::size_t kMostPoints = 5000;
+    std::array<std::size_t, 2> columns{0, 1};
+    std::string unit;
+    std::vector<kernel::Vec2> points;
+    for (std::size_t i = 0; i < cells.rows.size(); ++i) {
+        const auto& row = cells.rows[i];
+        const auto isEmpty = [](const std::string& cell) { return Trimmed(cell).empty(); };
+        if (std::all_of(row.begin(), row.end(), isEmpty) || CellAt(row, 0).starts_with('#')) {
+            continue;
+        }
+        const auto number = [&](std::size_t column) -> std::optional<double> {
+            const auto text = FormulaOf(CellAt(row, columns[column]), unit, cells.decimalComma);
+            return text.ok ? ParseNumber(text.value) : std::nullopt;
+        };
+        const auto u = number(0);
+        const auto v = number(1);
+        if (u && v) {
+            if (points.size() == kMostPoints) {
+                return Out::Failure("There are more than 5000 points in this file");
+            }
+            points.push_back({*u, *v});
+            continue;
+        }
+        if (!points.empty()) {
+            return Out::Failure("Row " + std::to_string(i + 1) + " has no two numbers");
+        }
+        // Before the first point: a heading, or the unit
+        for (std::size_t column = 0; column < row.size(); ++column) {
+            const std::string text = ToLower(std::string(CellAt(row, column)));
+            if (text == "x" || text == "y") {
+                columns[text == "x" ? 0 : 1] = column;
+            } else if (!text.empty() && UnitFactor(text)) {
+                unit = text;
+            }
+        }
+    }
+    return points.empty() ? Out::Failure("There are no points in this file. Put X in the first column and Y in the second")
+                          : Out::Success(std::move(points));
+}
+
+kernel::Result<std::vector<kernel::Vec2>> ReadPointSheet(const std::filesystem::path& file) {
+    const auto cells = ReadCells(file, "Points");
+    return cells.ok ? PointsFromSheet(cells.value) : kernel::Result<std::vector<kernel::Vec2>>::Failure(cells.error);
+}
+
 bool CanUseExcelFiles() noexcept {
 #ifdef SPARK3D_HAS_EXCEL
     return true;

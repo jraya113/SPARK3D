@@ -1,6 +1,7 @@
 add_library(spark3d_sketch STATIC
     src/sketch_solver.cpp
     src/parametric_sketch.cpp
+    src/sketch_auto_dimension.cpp
     src/sketch_editor.cpp
     src/sketch_geometry.cpp
     src/sketch_edit_shapes.cpp
