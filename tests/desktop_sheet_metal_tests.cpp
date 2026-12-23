@@ -2,6 +2,7 @@
 #include "desktop_test_fixture.hpp"
 #include "sketch_model_fixture.hpp"
 
+#include "spark3d/document/sheet_metal_body.hpp"
 #include "spark3d/document/sheet_metal_style.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
