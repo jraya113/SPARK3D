@@ -1,4 +1,5 @@
 #include "spark3d/ui/shell/spark_shell_window.hpp"
+#include "spark3d/ui/shell/startup_options.hpp"
 
 #ifdef SPARK3D_HAS_PHONE
 #include "spark3d/ui/phone/phone_window.hpp"
@@ -6,11 +7,13 @@
 
 #include <QApplication>
 #include <QDesktopServices>
+#include <QFileInfo>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QStyleFactory>
 #include <QSurfaceFormat>
 #include <QTimer>
+#include <QUrl>
 #include <QtGlobal>
 #ifdef Q_OS_ANDROID
 #include <QCoreApplication>
@@ -82,6 +85,9 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("SPARK3D"));
     app.setApplicationVersion(QStringLiteral(SPARK3D_VERSION));
+#ifdef Q_OS_LINUX
+    app.setDesktopFileName(QStringLiteral("spark3d")); // Links the window to its icon in the menu.
+#endif
 
     // Fusion looks the same everywhere and follows the palette that the desktop workspace sets, so
     // Windows 11 Dark Mode never renders unreadable text inside docks, trees, or dialogs.
@@ -136,9 +142,19 @@ int main(int argc, char* argv[]) {
     if (!selfTest) {
         QTimer::singleShot(0, &window, [&window]() { window.OfferRecovery(); });
     }
+    QString startFile;
+#if !defined(Q_OS_ANDROID) && !defined(Q_OS_IOS)
+    startFile = spark3d::ui::shell::FileToOpen(QCoreApplication::arguments());
+    if (!startFile.isEmpty()) {
+        // After the window is on screen, so that a message about the file has something to sit on.
+        QTimer::singleShot(0, &window, [&window, startFile]() { window.OpenUrl(QUrl::fromLocalFile(startFile)); });
+    }
+#endif
 
     if (selfTest) {
         QTimer::singleShot(300, &app, [&]() {
+            const bool fileOpened = startFile.isEmpty() ||
+                                    window.windowTitle().startsWith(QFileInfo(startFile).completeBaseName());
             const auto camBefore = window.Viewport()->CaptureCameraState();
             const auto bodiesBefore = window.Session().ListBodies().size();
 
@@ -165,10 +181,11 @@ int main(int argc, char* argv[]) {
                       << " camFp=(" << camAfter.focalPoint[0] << "," << camAfter.focalPoint[1] << "," << camAfter.focalPoint[2] << ")"
                       << " camPreserved=" << camPreserved
                       << " docPreserved=" << docPreserved
+                      << " fileOpened=" << fileOpened
                       << " pickedKind=" << static_cast<int>(sel.kind)
                       << " pickedLabel=" << sel.label << std::endl;
 
-            const bool ok = camPreserved && docPreserved &&
+            const bool ok = camPreserved && docPreserved && fileOpened &&
                             sel.kind != spark3d::viewport::SelectionKind::None;
             app.exit(ok ? 0 : 1);
         });
