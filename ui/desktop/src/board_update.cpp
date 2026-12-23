@@ -172,7 +172,7 @@ bool AskToUpdate(const std::vector<std::pair<QString, QString>>& rows, const QSt
     dialog.setWindowTitle(Tr("Update Board"));
     dialog.resize(560, 400);
     auto* layout = new QVBoxLayout(&dialog);
-    layout->addWidget(new QLabel(DesktopWorkspace::tr("%n change(s) in KiCad:", nullptr, static_cast<int>(rows.size())), &dialog));
+    layout->addWidget(new QLabel(rows.size() == 1 ? DesktopWorkspace::tr("One change in KiCad:") : DesktopWorkspace::tr("%1 changes in KiCad:").arg(rows.size()), &dialog));
     auto* list = new QTreeWidget(&dialog);
     list->setObjectName(QStringLiteral("boardChangeList"));
     list->setHeaderLabels({Tr("Component"), Tr("Change")});

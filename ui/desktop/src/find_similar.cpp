@@ -132,6 +132,8 @@ public:
         search_ = new QPushButton(tr("Search"), this);
         search_->setObjectName(QStringLiteral("similarSearch"));
         search_->setDefault(true);
+        search_->ensurePolished();
+        search_->setMinimumWidth(search_->sizeHint().width()); // Stop is shorter, and the button must not jump.
         open_ = new QPushButton(tr("Open"), this);
         open_->setObjectName(QStringLiteral("similarOpen"));
         open_->setAutoDefault(false);
