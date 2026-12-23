@@ -2,7 +2,8 @@
 """Fails when the source code or a finished package holds someone's personal details.
 
     python scripts/check_personal_info.py source           the files and commits of this repository
-    python scripts/check_personal_info.py package PATH...  folders and archives (zip, apk, ipa, tar.gz)
+    python scripts/check_personal_info.py package PATH...  folders, archives (zip, apk, ipa, tar.gz)
+                                                           and installers (setup.exe, deb)
 
 It looks for home folders, because their name is usually the name of a person, and for debug files,
 which are full of the paths of the computer that built them. In the source it also looks for e-mail
@@ -17,6 +18,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -117,6 +119,51 @@ def check_zip(name, file, words):
                 yield from check_member(f"{name}/{entry.filename}", archive.read(entry), words)
 
 
+def check_tar(name, archive, words):
+    for entry in archive:
+        # A tar file also records who owned each file.
+        if entry.uname and entry.uname.lower() not in SHARED_HOMES | {"root"}:
+            yield f"{name}/{entry.name}", "records the user name of its owner"
+        if entry.isfile():
+            yield from check_member(f"{name}/{entry.name}", archive.extractfile(entry).read(), words)
+
+
+def check_deb(path, words):
+    """A Debian package is an old "ar" archive: a mark, then a header of 60 bytes before each file."""
+    with open(path, "rb") as file:
+        if file.read(8) != b"!<arch>\n":
+            raise SystemExit(f"{path} is not a Debian package")
+        parts = 0
+        while header := file.read(60):
+            name = header[:16].decode().strip().rstrip("/")
+            size = int(header[48:58])
+            if ".tar" in name:
+                parts += 1
+                with tempfile.TemporaryFile() as part:
+                    part.write(file.read(size))
+                    part.seek(0)
+                    with tarfile.open(fileobj=part) as archive:
+                        yield from check_tar(path.name, archive, words)
+            else:
+                file.seek(size, os.SEEK_CUR)
+            file.seek(size % 2, os.SEEK_CUR)
+        if parts != 2:
+            raise SystemExit(f"{path} must hold two archives, the files and what describes them")
+
+
+def check_setup(path, words):
+    """7-Zip can open the installers of NSIS."""
+    for problem in check_text(path.read_bytes(), words, binary=True):
+        yield path.name, problem
+    with tempfile.TemporaryDirectory() as folder:
+        subprocess.run(["7z", "x", "-y", f"-o{folder}", str(path)], check=True, stdout=subprocess.DEVNULL)
+        files = [p for p in sorted(Path(folder).rglob("*")) if p.is_file()]
+        if not any(p.name == "SPARK3D.exe" for p in files):
+            raise SystemExit(f"{path} has no SPARK3D.exe inside")
+        for file in files:
+            yield from check_member(f"{path.name}/{file.relative_to(folder).as_posix()}", file.read_bytes(), words)
+
+
 def check_package(path):
     words = private_words()
     path = Path(path)
@@ -130,12 +177,11 @@ def check_package(path):
         yield from check_zip(path.name, path, words)
     elif path.name.lower().endswith(TAR_ARCHIVES):
         with tarfile.open(path) as archive:
-            for entry in archive:
-                # A tar file also records who owned each file.
-                if entry.uname and entry.uname.lower() not in SHARED_HOMES | {"root"}:
-                    yield f"{path.name}/{entry.name}", "records the user name of its owner"
-                if entry.isfile():
-                    yield from check_member(f"{path.name}/{entry.name}", archive.extractfile(entry).read(), words)
+            yield from check_tar(path.name, archive, words)
+    elif path.name.lower().endswith(".deb"):
+        yield from check_deb(path, words)
+    elif path.name.lower().endswith("-setup.exe"):
+        yield from check_setup(path, words)
     else:
         raise SystemExit(f"Don't know how to look inside {path}")
 
