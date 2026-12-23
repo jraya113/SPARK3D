@@ -3,6 +3,7 @@
 #include "drawing_canvas.hpp"
 #include "render_canvas.hpp"
 #include "render_page.hpp"
+#include "spacemouse_axes.hpp"
 #include "spacemouse_settings.hpp"
 
 #include "spark3d/ui/desktop/marking_menu_widget.hpp"
@@ -15,7 +16,6 @@
 #include <QTimer>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 
 #ifdef _WIN32
@@ -34,10 +34,6 @@ constexpr int kStepMs = 10;
 // A slow picture must not make the next step a big jump.
 constexpr double kLongestStep = 0.1;
 
-double Now() {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
-
 /// The 3Dconnexion driver turns the cap into a mouse wheel for programs that it has no profile for.
 /// SPARK3D reads the device itself, so that wheel would move the view a second time.
 class WheelOfDriver final : public QObject {
@@ -47,7 +43,11 @@ public:
     }
 
     bool eventFilter(QObject* watched, QEvent* event) override {
-        return (event->type() == QEvent::Wheel && !device_.Motion(Now()).IsNone()) || QObject::eventFilter(watched, event);
+        if (event->type() == QEvent::Wheel && !device_.Motion(SpaceMouseNow()).IsNone()) {
+            device_.CountWheel();
+            return true;
+        }
+        return QObject::eventFilter(watched, event);
     }
 
 private:
@@ -69,14 +69,14 @@ void DesktopWorkspace::StartSpaceMouse() {
 void DesktopWorkspace::OnSpaceMouseReport(const SpaceMousePacket& packet) {
     if (packet.hasButtons) {
         for (const int button : spaceMouse_.UpdateButtons(packet.buttonMask)) {
-            if (const auto command = spaceMouse_.CommandForButton(button); !command.empty()) {
+            if (const auto command = spaceMouse_.CommandForButton(button); !command.empty() && !spaceMouse_.IsTested()) {
                 DispatchSpaceMouseCommand(QString::fromStdString(command));
             }
         }
     }
-    const double now = Now();
+    const double now = SpaceMouseNow();
     spaceMouse_.Feed(packet, now);
-    if (!spaceMouseTimer_->isActive() && !spaceMouse_.Motion(now).IsNone()) {
+    if (!spaceMouseTimer_->isActive() && !spaceMouse_.IsTested() && !spaceMouse_.Motion(now).IsNone()) {
         spaceMouseMovedAt_ = now;
         spaceMousePivotKnown_ = false;
         spaceMouseTimer_->start();
@@ -84,9 +84,9 @@ void DesktopWorkspace::OnSpaceMouseReport(const SpaceMousePacket& packet) {
 }
 
 void DesktopWorkspace::MoveBySpaceMouse() {
-    const double now = Now();
+    const double now = SpaceMouseNow();
     const SpaceMouseMotion motion = spaceMouse_.Motion(now);
-    if (motion.IsNone() || !viewport_) {
+    if (motion.IsNone() || !viewport_ || spaceMouse_.IsTested()) {
         spaceMouseTimer_->stop();
         return;
     }
@@ -135,6 +135,26 @@ void DesktopWorkspace::MoveBySpaceMouse() {
 }
 
 void DesktopWorkspace::OnShowSpaceMouseSettings() {
+#ifdef _WIN32
+    // Names the device before its cap is moved for the first time.
+    UINT count = 0;
+    GetRawInputDeviceList(nullptr, &count, sizeof(RAWINPUTDEVICELIST));
+    std::vector<RAWINPUTDEVICELIST> devices(count);
+    count = devices.empty() ? 0 : GetRawInputDeviceList(devices.data(), &count, sizeof(RAWINPUTDEVICELIST));
+    for (UINT i = 0; count != static_cast<UINT>(-1) && i < count; ++i) {
+        RID_DEVICE_INFO info{};
+        info.cbSize = sizeof(info);
+        UINT size = sizeof(info);
+        if (GetRawInputDeviceInfoW(devices[i].hDevice, RIDI_DEVICEINFO, &info, &size) != static_cast<UINT>(-1) &&
+            info.dwType == RIM_TYPEHID && info.hid.usUsagePage == 0x01 && info.hid.usUsage == 0x08) {
+            const auto model = SpaceMouseController::DetectModel(
+                static_cast<uint16_t>(info.hid.dwVendorId), static_cast<uint16_t>(info.hid.dwProductId));
+            if (model != SpaceMouseModel::Unknown) {
+                spaceMouse_.SetActiveModel(model);
+            }
+        }
+    }
+#endif
     if (EditSpaceMouseSettings(spaceMouse_, this)) {
         emit StatusMessage(tr("SpaceMouse settings updated."));
     }

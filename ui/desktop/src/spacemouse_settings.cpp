@@ -1,6 +1,9 @@
 #include "spacemouse_settings.hpp"
 
 #include "settings.hpp"
+#include "spacemouse_axes.hpp"
+#include "spacemouse_bar.hpp"
+#include "spacemouse_test.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -11,9 +14,9 @@
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
-#include <QProgressBar>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTableWidget>
@@ -22,7 +25,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <functional>
 #include <vector>
@@ -34,7 +36,6 @@ namespace {
 constexpr double kSlowest = 0.1;
 constexpr double kFastest = 5.0;
 constexpr int kLargestDeadzone = 80;
-constexpr int kFullScale = 350;
 
 struct SpeedEntry {
     const char* key;
@@ -62,35 +63,8 @@ constexpr SwitchEntry kSwitches[] = {
      &SpaceMouseConfig::lockHorizonRoll},
 };
 
-/// A movement of the cap. `sign` makes the first of the two directions in its name positive.
-struct AxisEntry {
-    const char* key;
-    const char* label;
-    bool SpaceMouseConfig::*reverse;
-    int16_t SpaceMousePacket::*raw;
-    int sign;
-};
-constexpr AxisEntry kAxes[] = {
-    {"reverseRight", QT_TRANSLATE_NOOP("SpaceMouse", "Push right (+) or left (-)"), &SpaceMouseConfig::reverseRight,
-     &SpaceMousePacket::tx, 1},
-    {"reverseForward", QT_TRANSLATE_NOOP("SpaceMouse", "Push away (+) or towards you (-)"),
-     &SpaceMouseConfig::reverseForward, &SpaceMousePacket::ty, -1},
-    {"reverseUp", QT_TRANSLATE_NOOP("SpaceMouse", "Pull up (+) or press down (-)"), &SpaceMouseConfig::reverseUp,
-     &SpaceMousePacket::tz, -1},
-    {"reverseTilt", QT_TRANSLATE_NOOP("SpaceMouse", "Tilt away (+) or towards you (-)"),
-     &SpaceMouseConfig::reverseTilt, &SpaceMousePacket::rx, -1},
-    {"reverseRoll", QT_TRANSLATE_NOOP("SpaceMouse", "Tilt right (+) or left (-)"), &SpaceMouseConfig::reverseRoll,
-     &SpaceMousePacket::ry, -1},
-    {"reverseSpin", QT_TRANSLATE_NOOP("SpaceMouse", "Twist clockwise (+) or back (-)"),
-     &SpaceMouseConfig::reverseSpin, &SpaceMousePacket::rz, 1},
-};
-
 QString Translated(const char* text) {
     return QCoreApplication::translate("SpaceMouse", text);
-}
-
-double Now() {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 } // namespace
@@ -106,7 +80,7 @@ SpaceMouseConfig LoadSpaceMouseConfig() {
     for (const auto& entry : kSwitches) {
         config.*entry.value = settings.value(QLatin1String(entry.key), config.*entry.value).toBool();
     }
-    for (const auto& entry : kAxes) {
+    for (const auto& entry : kSpaceMouseAxes) {
         config.*entry.reverse = settings.value(QLatin1String(entry.key), config.*entry.reverse).toBool();
     }
     config.deadzone = static_cast<int16_t>(
@@ -129,7 +103,7 @@ void SaveSpaceMouseConfig(const SpaceMouseConfig& config) {
     for (const auto& entry : kSwitches) {
         settings.setValue(QLatin1String(entry.key), config.*entry.value);
     }
-    for (const auto& entry : kAxes) {
+    for (const auto& entry : kSpaceMouseAxes) {
         settings.setValue(QLatin1String(entry.key), config.*entry.reverse);
     }
     settings.setValue(QStringLiteral("deadzone"), static_cast<int>(config.deadzone));
@@ -146,7 +120,14 @@ bool EditSpaceMouseSettings(SpaceMouseController& device, QWidget* parent) {
     dialog.setWindowTitle(Translated(QT_TRANSLATE_NOOP("SpaceMouse", "3Dconnexion SpaceMouse Settings")));
     auto* root = new QVBoxLayout(&dialog);
     auto* model = new QLabel(&dialog);
-    root->addWidget(model);
+    auto* top = new QHBoxLayout();
+    top->addWidget(model, 1);
+    auto* testButton = new QPushButton(Translated(QT_TRANSLATE_NOOP("SpaceMouse", "Test Device...")), &dialog);
+    testButton->setObjectName(QStringLiteral("spaceMouseTestButton"));
+    testButton->setAutoDefault(false);
+    QObject::connect(testButton, &QPushButton::clicked, &dialog, [&device, &dialog]() { TestSpaceMouse(device, &dialog); });
+    top->addWidget(testButton);
+    root->addLayout(top);
 
     // Every control writes its setting at once, and `showAll` writes the settings to the controls.
     std::vector<std::function<void()>> showAll;
@@ -199,13 +180,10 @@ bool EditSpaceMouseSettings(SpaceMouseController& device, QWidget* parent) {
 
     auto* test = new QGroupBox(Translated(QT_TRANSLATE_NOOP("SpaceMouse", "Move the cap to see what it reports")), &dialog);
     auto* grid = new QGridLayout(test);
-    std::array<QProgressBar*, std::size(kAxes)> bars{};
-    for (int row = 0; row < static_cast<int>(std::size(kAxes)); ++row) {
-        const auto& entry = kAxes[row];
-        auto* bar = new QProgressBar(test);
-        bar->setRange(-kFullScale, kFullScale);
-        bar->setFormat(QStringLiteral("%v"));
-        bar->setAlignment(Qt::AlignCenter);
+    std::array<SpaceMouseBar*, std::size(kSpaceMouseAxes)> bars{};
+    for (int row = 0; row < static_cast<int>(std::size(kSpaceMouseAxes)); ++row) {
+        const auto& entry = kSpaceMouseAxes[row];
+        auto* bar = new SpaceMouseBar(test);
         bars[static_cast<std::size_t>(row)] = bar;
         auto* reverse = new QCheckBox(Translated(QT_TRANSLATE_NOOP("SpaceMouse", "Reverse")), test);
         reverse->setObjectName(QLatin1String(entry.key));
@@ -219,10 +197,10 @@ bool EditSpaceMouseSettings(SpaceMouseController& device, QWidget* parent) {
     root->addWidget(test);
     const auto showDevice = [&device, &bars, model]() {
         model->setText(Translated(QT_TRANSLATE_NOOP("SpaceMouse", "Device: <b>%1</b>"))
-                           .arg(QString::fromLatin1(SpaceMouseController::ModelDisplayName(device.ActiveModel()))));
-        const SpaceMousePacket held = device.Held(Now());
+                           .arg(SpaceMouseName(device)));
+        const SpaceMousePacket held = device.Held(SpaceMouseNow());
         for (std::size_t i = 0; i < bars.size(); ++i) {
-            bars[i]->setValue(std::clamp(kAxes[i].sign * held.*kAxes[i].raw, -kFullScale, kFullScale));
+            bars[i]->SetValue(kSpaceMouseAxes[i].sign * held.*kSpaceMouseAxes[i].raw);
         }
     };
     QTimer refresh;

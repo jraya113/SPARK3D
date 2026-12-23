@@ -339,6 +339,14 @@ On a drawing sheet, the cap moves and zooms the sheet.
 
 The window shows what the device reports while you move the cap. If a movement goes the wrong way, select **Reverse** beside it. Changes work at once, and SPARK3D remembers them when you select **OK**. The window also lists what each button does.
 
+**Test Device** opens a window to check the SpaceMouse:
+
+- A picture of the cap moves the way you move yours, and a part beside it moves with your settings.
+- A bar for each movement shows its strength, and the lowest and highest value it has reached. A good device gets near -350 and 350.
+- Each button lights up while you press it, and keeps a colored frame afterwards.
+
+While this window is open, the SpaceMouse does not move your model and its buttons run no commands. **Start Again** clears the results.
+
 ## Sketching {#sketching}
 
 A sketch is a flat drawing that commands such as Extrude, Revolve, Sweep and Loft turn into a solid.

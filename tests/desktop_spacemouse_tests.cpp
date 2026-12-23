@@ -132,6 +132,47 @@ TEST_F(DesktopSpaceMouseTest, IgnoresTheWheelOfTheDriverWhileTheCapIsHeld) {
     EXPECT_NE(viewport->CaptureCameraState(), before);
 }
 
+TEST_F(DesktopSpaceMouseTest, TestWindowShowsTheDeviceAndLeavesTheViewAlone) {
+    const auto dialogCalled = [](const char* name) {
+        auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        return dialog && dialog->objectName() == QLatin1String(name) ? dialog : nullptr;
+    };
+    bool tested = false;
+    const CameraState before = viewport->CaptureCameraState();
+    QTimer::singleShot(0, [&]() {
+        auto* settings = dialogCalled("spaceMouseSettings");
+        ASSERT_NE(settings, nullptr);
+        QTimer::singleShot(0, [&]() {
+            auto* window = dialogCalled("spaceMouseTest");
+            ASSERT_NE(window, nullptr);
+            auto* status = window->findChild<QLabel*>(QStringLiteral("spaceMouseStatus"));
+            EXPECT_TRUE(status->text().contains(QStringLiteral("Move the cap")));
+            const QImage part = window->findChild<QWidget*>(QStringLiteral("spaceMousePart"))->grab().toImage();
+            auto* light = window->findChild<QLabel*>(QStringLiteral("spaceMouseLight1"));
+            const QString off = light->styleSheet();
+            Hold(Pushed(&SpaceMousePacket::rz), [&]() {
+                SpaceMousePacket button;
+                button.hasButtons = true;
+                button.buttonMask = 2; // Shows the whole model, but not here
+                workspace.OnSpaceMouseReport(button);
+                QTest::qWait(40);
+                EXPECT_NE(light->styleSheet(), off);
+            });
+            EXPECT_NE(window->findChild<QWidget*>(QStringLiteral("spaceMousePart"))->grab().toImage(), part);
+            EXPECT_FALSE(status->text().contains(QStringLiteral("Move the cap")));
+            tested = true;
+            window->reject();
+        });
+        settings->findChild<QPushButton*>(QStringLiteral("spaceMouseTestButton"))->click();
+        settings->reject();
+    });
+    Click(QStringLiteral("spaceMouseButton"));
+    EXPECT_TRUE(tested);
+    EXPECT_EQ(viewport->CaptureCameraState(), before);
+    Hold(Pushed(&SpaceMousePacket::tx)); // Moves it again afterwards
+    EXPECT_NE(viewport->CaptureCameraState(), before);
+}
+
 TEST_F(DesktopSpaceMouseTest, SettingsAreKeptAndCanBeCancelled) {
     SpaceMouseController device;
     const auto open = [&](const std::function<void(QDialog&)>& use) {

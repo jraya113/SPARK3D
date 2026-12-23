@@ -147,6 +147,16 @@ const char* SpaceMouseController::ModelDisplayName(SpaceMouseModel model) noexce
     }
 }
 
+int SpaceMouseController::ButtonCount(SpaceMouseModel model) noexcept {
+    switch (model) {
+    case SpaceMouseModel::SpaceMousePro:
+    case SpaceMouseModel::SpaceMouseProWirelessUsb:
+    case SpaceMouseModel::SpaceMouseProWirelessRx: return 15;
+    case SpaceMouseModel::SpaceMouseEnterprise: return 31;
+    default: return 2;
+    }
+}
+
 bool SpaceMouseController::ParseRawHidReport(
     const uint8_t* data,
     std::size_t size,
@@ -221,6 +231,7 @@ void SpaceMouseController::Feed(const SpaceMousePacket& packet, double now) noex
     }
     if (packet.hasTranslation || packet.hasRotation) {
         heldSince_ = now;
+        ++reports_;
     }
 }
 
