@@ -223,4 +223,17 @@ TEST(OptimizeShapeTest, SaysWhyItCannotStart) {
     EXPECT_TRUE(stopped.error.empty());
 }
 
+TEST(OptimizeShapeTest, ALargeThinFrameIsRefused) {
+    const double length = 4000.0;
+    auto frame = KernelAdapter::MakeBox(length, 10, 10).value;
+    for (const auto& bar : {KernelAdapter::MakeBox(10, length, 10).value, KernelAdapter::MakeBox(10, 10, length).value}) {
+        const auto joined = KernelAdapter::Boolean(frame, bar, BooleanOp::Fuse);
+        ASSERT_TRUE(joined) << joined.error;
+        frame = joined.value;
+    }
+    const auto out = OptimizeShape(Bracket(frame, length), {});
+    ASSERT_FALSE(out);
+    EXPECT_NE(out.error.find("too thin"), std::string::npos) << out.error;
+}
+
 } // namespace

@@ -119,6 +119,7 @@ public:
     void Sort(const MeshPart& part, const Box& where, double margin) {
         cells_.clear();
         margin_ = margin;
+        size_ = std::max(1.5 * edge, margin); // A wide gap must not put each triangle into countless cells.
         for (std::size_t f = part.faces.begin; f < part.faces.end; ++f) {
             for (const auto& t : mesh_.faces[f].triangles) {
                 Box own;
@@ -179,9 +180,8 @@ private:
 
     [[nodiscard]] const Vec3& At(int node) const { return mesh_.nodes[static_cast<std::size_t>(node)]; }
     [[nodiscard]] Cell CellOf(const Vec3& p) const {
-        const double size = 1.5 * edge;
-        return {static_cast<std::int64_t>(std::floor((p.x - box.low.x) / size)), static_cast<std::int64_t>(std::floor((p.y - box.low.y) / size)),
-                static_cast<std::int64_t>(std::floor((p.z - box.low.z) / size))};
+        return {static_cast<std::int64_t>(std::floor((p.x - box.low.x) / size_)), static_cast<std::int64_t>(std::floor((p.y - box.low.y) / size_)),
+                static_cast<std::int64_t>(std::floor((p.z - box.low.z) / size_))};
     }
     static std::int64_t KeyOf(std::int64_t x, std::int64_t y, std::int64_t z) {
         constexpr std::int64_t kRange = std::int64_t{1} << 20;
@@ -190,6 +190,7 @@ private:
 
     const VolumeMesh& mesh_;
     double margin_ = 0.0;
+    double size_ = 1.0; // Of a cell
     std::unordered_map<std::int64_t, std::vector<Entry>> cells_;
 };
 

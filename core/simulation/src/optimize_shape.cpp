@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <new>
 #include <numeric>
 #include <utility>
 
@@ -33,6 +34,7 @@ constexpr double kCounts = 0.5;
 constexpr double kCarries = 0.65;
 constexpr double kReach = 1.5;       // Cells, at least, over which densities are mixed
 constexpr std::size_t kMostTriangles = 40000;
+constexpr double kMostPlaces = 1.0e8; // Cells in the box around the body, empty ones included. They all take memory.
 
 /// Mixes the density of each cell with those around it. Nothing thinner than the reach survives that.
 class Blur {
@@ -337,7 +339,9 @@ std::string Percent(double share) { return std::to_string(static_cast<int>(std::
 
 } // namespace
 
-kernel::Result<LighterShapes> OptimizeShape(const RunRequest& request, const ShapeOptions& options) {
+namespace {
+
+kernel::Result<LighterShapes> FindShapes(const RunRequest& request, const ShapeOptions& options) {
     using Out = kernel::Result<LighterShapes>;
     const auto cancelled = [&request]() { return request.cancel != nullptr && request.cancel->load(); };
     Study study = request.study;
@@ -386,6 +390,14 @@ kernel::Result<LighterShapes> OptimizeShape(const RunRequest& request, const Sha
         if (std::abs(volume.value) / (size * size * size) > std::max(200000.0, 2.0 * options.cells)) {
             return Out::Failure("The body is too thin for its size. Lighter shapes need a solid block to cut from");
         }
+    }
+    const auto box = kernel::KernelAdapter::ComputeBoundingBox(request.shape);
+    if (!box) {
+        return Out::Failure(box.error);
+    }
+    const Vec3 span = Times(Minus(box.value.max, box.value.min), 1.0 / size);
+    if (!((span.x + 3.0) * (span.y + 3.0) * (span.z + 3.0) < kMostPlaces)) {
+        return Out::Failure("The body is too thin for the space that it takes up. Lighter shapes need a solid block to cut from");
     }
     out.cell = size;
     meshing::VolumeMeshOptions meshOptions;
@@ -546,6 +558,16 @@ kernel::Result<LighterShapes> OptimizeShape(const RunRequest& request, const Sha
         out.warnings.push_back(reason);
     }
     return Out::Success(std::move(out));
+}
+
+} // namespace
+
+kernel::Result<LighterShapes> OptimizeShape(const RunRequest& request, const ShapeOptions& options) {
+    try {
+        return FindShapes(request, options);
+    } catch (const std::bad_alloc&) {
+        return kernel::Result<LighterShapes>::Failure("The calculation needs more memory than there is. Choose a coarser detail");
+    }
 }
 
 } // namespace spark3d::simulation
