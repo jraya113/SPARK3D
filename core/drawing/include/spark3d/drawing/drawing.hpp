@@ -516,5 +516,7 @@ struct Placement {
     bool pictorial = false;
 };
 [[nodiscard]] Placement PlacementTowards(const Vec2& parentCenter, const Vec2& to);
+/// A view of the model from that side of `parent`, for AddView. Isometric views have no hidden lines.
+[[nodiscard]] View ProjectedFrom(const View& parent, const Placement& placement);
 
 } // namespace spark3d::drawing

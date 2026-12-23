@@ -532,11 +532,7 @@ bool DrawingCanvas::Build(Drawing& drawing, const Vec2& at) const {
     view.tangentEdges = parent->tangentEdges;
     switch (tool_) {
     case Tool::Projected: {
-        const auto placement = drawing::PlacementTowards(drawing::ToSheet(*parent, GeometryOf(*parent)->Center()), at);
-        view.kind = ViewKind::Projected;
-        view.direction = placement.direction;
-        view.pictorial = placement.pictorial;
-        view.hiddenLines = parent->hiddenLines && !placement.pictorial;
+        view = drawing::ProjectedFrom(*parent, drawing::PlacementTowards(drawing::ToSheet(*parent, GeometryOf(*parent)->Center()), at));
         break;
     }
     case Tool::Auxiliary:
@@ -1160,6 +1156,14 @@ void DrawingCanvas::mousePressEvent(QMouseEvent* event) {
         panFrom_ = event->position();
         return;
     }
+    if (placing_) {
+        if (event->button() == Qt::LeftButton) {
+            PressPlacing(event->position());
+        } else if (event->button() == Qt::RightButton) {
+            emit PlacingEnded(true);
+        }
+        return;
+    }
     if (event->button() == Qt::RightButton) {
         if (tool_ != Tool::Select) {
             SetTool(Tool::Select);
@@ -1219,6 +1223,10 @@ void DrawingCanvas::PanBy(const QPointF& distance) {
 }
 
 void DrawingCanvas::Move(const QPointF& position) {
+    if (placing_) {
+        MovePlacing(position);
+        return;
+    }
     cursor_ = FromScreen(position);
     if (pressed_ && selected_ != 0) {
         if (!dragging_ && (position - *pressed_).manhattanLength() < QApplication::startDragDistance()) {
@@ -1265,6 +1273,10 @@ void DrawingCanvas::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void DrawingCanvas::Release(const QPointF& position) {
+    if (placing_) {
+        ReleasePlacing();
+        return;
+    }
     pressed_.reset();
     if (std::exchange(dragging_, false)) {
         const Vec2 at = FromScreen(position);
@@ -1277,7 +1289,7 @@ void DrawingCanvas::mouseDoubleClickEvent(QMouseEvent* event) {
         FitAll();
         return;
     }
-    if (tool_ != Tool::Select) {
+    if (tool_ != Tool::Select || placing_) {
         mousePressEvent(event); // Two quick clicks are two clicks.
         return;
     }
@@ -1323,6 +1335,11 @@ void DrawingCanvas::SetByTouch(bool on) {
 }
 
 void DrawingCanvas::Tap(const QPointF& at) {
+    if (placing_) {
+        PressPlacing(at);
+        ReleasePlacing();
+        return;
+    }
     if (tool_ == Tool::Select) {
         if (!preview_) {
             SelectItem(ItemAt(FromScreen(at)));
@@ -1343,7 +1360,14 @@ void DrawingCanvas::DoubleTap(const QPointF& at) {
 }
 
 void DrawingCanvas::DragStart(const QPointF& at) {
-    if (tool_ != Tool::Select) {
+    if (placing_) {
+        const auto frames = FramesOfPlacing();
+        if (std::any_of(frames.begin(), frames.end(), [&](const QRectF& frame) { return frame.contains(at); })) {
+            PressPlacing(at);
+        } else {
+            panFrom_ = at;
+        }
+    } else if (tool_ != Tool::Select) {
         Move(at); // Shows what lifting the finger will do.
     } else if (!preview_ && ItemAt(FromScreen(at)) != 0) {
         Press(at);
@@ -1365,6 +1389,10 @@ void DrawingCanvas::DragEnd(const QPointF& at) {
     if (std::exchange(panFrom_, std::nullopt)) {
         return;
     }
+    if (placing_) {
+        ReleasePlacing();
+        return;
+    }
     if (tool_ == Tool::Select) {
         Release(at);
     } else {
@@ -1375,6 +1403,7 @@ void DrawingCanvas::DragEnd(const QPointF& at) {
 void DrawingCanvas::DragCancel(const QPointF&) {
     panFrom_.reset();
     pressed_.reset();
+    ReleasePlacing();
     if (std::exchange(dragging_, false)) {
         SetPreview(std::nullopt);
     }
@@ -1388,6 +1417,9 @@ void DrawingCanvas::ForgetHover() {
 }
 
 void DrawingCanvas::keyPressEvent(QKeyEvent* event) {
+    if (KeyWhilePlacing(event->key())) {
+        return;
+    }
     switch (event->key()) {
     case Qt::Key_Return:
     case Qt::Key_Enter:
@@ -1538,6 +1570,7 @@ void DrawingCanvas::Paint(QPainter& painter) {
     if (hoverView && hoveredAnchor_) {
         showAnchor(*hoverView, *hoveredAnchor_);
     }
+    PaintPlacing(painter);
 }
 
 } // namespace spark3d::ui::desktop

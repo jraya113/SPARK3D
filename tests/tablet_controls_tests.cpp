@@ -1192,7 +1192,6 @@ TEST_F(TabletControlsTest, DrawingSheetWorksByTouch) {
         auto* panel = workspace_->findChild<QDialog*>("commandPanel");
         ASSERT_NE(panel, nullptr) << Toast();
         panel->findChild<QComboBox*>("orientation")->setCurrentIndex(4); // Top
-        panel->findChild<QCheckBox*>("otherViews")->setChecked(false);
         panel->accept();
     });
     Click("Base View");

@@ -104,6 +104,42 @@ QStringList SideNames() {
             DesktopWorkspace::tr("Top"), DesktopWorkspace::tr("Bottom"), DesktopWorkspace::tr("Isometric")};
 }
 
+/// Shows the side of the model that a frame looks at, or an entry of its own when it is turned.
+void ShowSide(QComboBox& side, const drawing::Frame& frame) {
+    const QSignalBlocker quiet(side);
+    const auto distance = [](const kernel::Vec3& a, const kernel::Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); };
+    const int sides = static_cast<int>(std::size(kSides));
+    for (int i = 0; i < sides; ++i) {
+        const auto usual = drawing::FrameOf(kSides[i]);
+        if (distance(usual.right, frame.right) + distance(usual.up, frame.up) < 1.0e-6) {
+            side.setCurrentIndex(i);
+            return;
+        }
+    }
+    if (side.count() == sides) {
+        side.addItem(DesktopWorkspace::tr("Turned"));
+    }
+    side.setCurrentIndex(sides);
+}
+
+QString PlacingHelp() {
+    return DesktopWorkspace::tr("Drag the view to move it. Turn it with the cube. Click beside it to add a view from that side, "
+                                "or in a corner for an isometric one.");
+}
+
+/// Adds the views that the user has clicked beside a base view, and with `withNext` the one under the mouse.
+void PlaceBeside(Drawing& drawing, Sheet& sheet, const drawing::Model& model, int base, const DrawingCanvas::Placing& placing, bool withNext,
+                 std::vector<int>& added) {
+    auto others = placing.others;
+    if (withNext && placing.next) {
+        others.push_back(*placing.next);
+    }
+    for (const auto& other : others) {
+        const View view = drawing::ProjectedFrom(*drawing::FindView(std::as_const(sheet), base), other.placement);
+        added.push_back(drawing::PlaceView(drawing, sheet, model, view, other.at));
+    }
+}
+
 /// The middle of a view, for ChangeInPlace.
 drawing::CenterOf Centers(const drawing::Model& model) {
     return [&model](const Sheet& sheet, const View& view) { return model.Geometry(sheet, view)->Center(); };
@@ -439,16 +475,19 @@ void DesktopWorkspace::OnBaseView() {
     side->setCurrentIndex(presentation_ ? kIsometric : 0);
     auto* scale = AddScale(panel, tr("Automatic"));
     auto* hidden = panel.AddCheck(QStringLiteral("hiddenLines"), tr("Hidden lines"), !presentation_);
-    auto* others = panel.AddCheck(QStringLiteral("otherViews"), tr("Top, side and isometric views too"),
-                                  drawingCanvas_->CurrentSheet().views.empty());
     auto* shaded = panel.AddCheck(QStringLiteral("shaded"), tr("Shaded"), false);
     auto* sizes = panel.AddCheck(QStringLiteral("dimensions"), tr("Dimensions"), false);
-    const auto build = [&](Drawing& drawing) {
+    panel.AddNote(QStringLiteral("placingHelp"))->setText(PlacingHelp());
+    drawing::Frame frame = drawing::FrameOf(kSides[side->currentIndex()]);
+    bool isPictorial = side->currentIndex() == kIsometric;
+
+    const auto build = [&](Drawing& drawing, bool withNext) {
         using Out = kernel::Result<bool>;
         Sheet& sheet = drawing.sheets[index];
+        const auto& placing = *drawingCanvas_->CurrentPlacing();
         View view;
-        view.frame = drawing::FrameOf(kSides[side->currentIndex()]);
-        view.pictorial = side->currentIndex() == kIsometric;
+        view.frame = frame;
+        view.pictorial = isPictorial;
         view.hiddenLines = hidden->isChecked();
         view.shaded = shaded->isChecked();
         view.arrangement = choices[static_cast<std::size_t>(parts->currentIndex())].second;
@@ -457,53 +496,59 @@ void DesktopWorkspace::OnBaseView() {
         if (!typed && !isAutomatic) {
             return Out::Failure(ScaleHelp().toStdString());
         }
-        view.scale = typed.value_or(0.0);
-        const int firstNew = drawing.nextId;
-        const auto addSizes = [&]() {
-            std::vector<int> added;
-            for (const auto& each : sheet.views) {
-                if (each.id >= firstNew) {
-                    added.push_back(each.id);
-                }
-            }
-            if (sizes->isChecked()) {
-                drawing::AutoOptions options;
-                options.unit = document::MillimetersIn(Unit());
-                drawing::DimensionViews(drawing, sheet, added, model, options);
-            }
-        };
-        if (others->isChecked() && !view.pictorial) {
-            auto added = drawing::AddStandardViews(drawing, sheet, model, view);
-            addSizes();
-            return added;
+        // The first view leaves room for others beside it.
+        view.scale = typed          ? *typed
+                     : sheet.views.empty() ? drawing::SuggestScale(sheet, model, view, !isPictorial)
+                                           : drawing::MainScale(sheet);
+        const int id = drawing::PlaceView(drawing, sheet, model, view, placing.base);
+        std::vector<int> added{id};
+        PlaceBeside(drawing, sheet, model, id, placing, withNext, added);
+        if (sizes->isChecked()) {
+            drawing::AutoOptions options;
+            options.unit = document::MillimetersIn(Unit());
+            drawing::DimensionViews(drawing, sheet, added, model, options);
         }
-        if (isAutomatic) {
-            view.scale = sheet.views.empty() ? drawing::SuggestScale(sheet, model, view, false) : drawing::MainScale(sheet);
-        }
-        drawing::PlaceView(drawing, sheet, model, view, drawing::FreeCenter(sheet));
-        addSizes();
         return Out::Success(true);
     };
     const auto preview = [&]() {
-        others->setEnabled(side->currentIndex() != kIsometric);
         Drawing next = drawing_.Get();
-        const auto built = build(next);
+        const auto built = build(next, true);
         panel.SetMessage(built ? QString() : QString::fromStdString(built.error));
         drawingCanvas_->SetPreview(built ? std::optional(std::move(next)) : std::nullopt);
     };
     connect(&panel, &ParameterDialog::ValueChanged, &panel, preview);
+    connect(side, &QComboBox::currentIndexChanged, &panel, [&](int chosen) {
+        if (chosen >= 0 && chosen < static_cast<int>(std::size(kSides))) {
+            frame = drawing::FrameOf(kSides[chosen]);
+            isPictorial = chosen == kIsometric;
+            preview();
+        }
+    });
     connect(drawingCanvas_, &DrawingCanvas::ViewFinished, &panel, preview); // The scale follows from the size of the views.
+    connect(drawingCanvas_, &DrawingCanvas::PlacingChanged, &panel, preview);
+    connect(drawingCanvas_, &DrawingCanvas::BaseTurned, &panel, [&](const drawing::Frame& turned, bool pictorial) {
+        frame = turned;
+        isPictorial = pictorial;
+        ShowSide(*side, frame);
+        preview();
+    });
+    connect(drawingCanvas_, &DrawingCanvas::PlacingEnded, &panel, [&](bool isAccepted) { isAccepted ? panel.accept() : panel.reject(); });
     panel.SetCheck([&]() {
         Drawing next = drawing_.Get();
-        const auto built = build(next);
+        const auto built = build(next, false);
         return built ? QString() : QString::fromStdString(built.error);
     });
+    drawingCanvas_->StartPlacing(drawing_.Get().nextId, drawing::FreeCenter(drawingCanvas_->CurrentSheet()));
     preview();
     const bool accepted = panel.Run();
-    drawingCanvas_->SetPreview(std::nullopt);
     if (accepted) {
-        drawingCanvas_->Edit(tr("Base View"), [&](Drawing& drawing, Sheet&) { static_cast<void>(build(drawing)); });
-        emit StatusMessage(tr("Drag a view to move it. Double-click it to change it."));
+        Drawing done = drawing_.Get();
+        static_cast<void>(build(done, false));
+        drawingCanvas_->StopPlacing();
+        drawingCanvas_->Edit(tr("Base View"), [&](Drawing& drawing, Sheet&) { drawing = std::move(done); });
+        emit StatusMessage(tr("Drag a view to move it. Double-click it to change it. Projected View adds more views."));
+    } else {
+        drawingCanvas_->StopPlacing();
     }
 }
 
@@ -555,15 +600,10 @@ void DesktopWorkspace::EditDrawingView(int id) {
         parts = AddArrangement(panel, choices, old.arrangement);
         panel.SetShown(parts, old.arrangement != 0 || (choices.size() > 1 && session_.ListBodies().size() > 1));
         side = panel.AddChoice(QStringLiteral("orientation"), tr("Orientation:"), SideNames());
-        for (int i = 0; i < static_cast<int>(std::size(kSides)); ++i) {
-            const auto frame = drawing::FrameOf(kSides[i]);
-            const auto distance = [](const kernel::Vec3& a, const kernel::Vec3& b) { return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z); };
-            if (distance(frame.right, old.frame.right) + distance(frame.up, old.frame.up) < 1.0e-6) {
-                side->setCurrentIndex(i);
-            }
-        }
+        ShowSide(*side, old.frame);
     }
-    const int sideBefore = side ? side->currentIndex() : 0;
+    drawing::Frame frame = old.frame;
+    bool isPictorial = old.pictorial;
     const bool mayFollow = hasParent && old.kind != ViewKind::Detail;
     auto* scale = AddScale(panel, mayFollow ? tr("As its parent") : QString());
     if (mayFollow && old.scaleOfParent) {
@@ -585,12 +625,13 @@ void DesktopWorkspace::EditDrawingView(int id) {
     panel.SetShown(annotations, !isFlat && drawing::ArrangementOf(drawingCanvas_->CurrentSheet(), old) == 0);
     const bool hasBreaks = std::any_of(old.breaks.begin(), old.breaks.end(), [](const drawing::ViewBreak& part) { return !part.ofParent; });
     auto* breaks = hasBreaks ? panel.AddCheck(QStringLiteral("breaks"), tr("Leave out what is between the break lines"), true) : nullptr;
-    const auto change = [&](Drawing& drawing, Sheet& sheet) {
+    const auto center = drawing::ToSheet(old, model.Geometry(drawingCanvas_->CurrentSheet(), old)->Center());
+    const auto change = [&](Drawing& drawing, Sheet& sheet, bool withNext) {
         drawing::ChangeInPlace(drawing, sheet, Centers(model), [&]() {
             View& view = *drawing::FindView(sheet, id);
-            if (side && side->currentIndex() != sideBefore) {
-                view.frame = drawing::FrameOf(kSides[side->currentIndex()]);
-                view.pictorial = side->currentIndex() == kIsometric;
+            if (side) {
+                view.frame = frame;
+                view.pictorial = isPictorial;
             }
             if (parts) {
                 view.arrangement = choices[static_cast<std::size_t>(parts->currentIndex())].second;
@@ -610,20 +651,50 @@ void DesktopWorkspace::EditDrawingView(int id) {
                 view.name = name->text().trimmed().toStdString();
             }
         });
+        if (const auto& placing = drawingCanvas_->CurrentPlacing()) {
+            drawing::MoveView(sheet, id, {placing->base.u - center.u, placing->base.v - center.v});
+            std::vector<int> added;
+            PlaceBeside(drawing, sheet, model, id, *placing, withNext, added);
+        }
     };
     const auto isScaleGood = [&]() { return ScaleOf(scale) || (mayFollow && scale->currentText() == scale->itemText(0)); };
-    connect(&panel, &ParameterDialog::ValueChanged, &panel, [&]() {
+    const auto preview = [&]() {
         Drawing next = drawing_.Get();
-        change(next, next.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())]);
+        change(next, next.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())], true);
         drawingCanvas_->SetPreview(std::move(next));
         panel.SetMessage(isScaleGood() ? QString() : ScaleHelp());
-    });
+    };
+    connect(&panel, &ParameterDialog::ValueChanged, &panel, preview);
+    if (side) {
+        panel.AddNote(QStringLiteral("placingHelp"))->setText(PlacingHelp());
+        connect(side, &QComboBox::currentIndexChanged, &panel, [&](int chosen) {
+            if (chosen >= 0 && chosen < static_cast<int>(std::size(kSides))) {
+                frame = drawing::FrameOf(kSides[chosen]);
+                isPictorial = chosen == kIsometric;
+                preview();
+            }
+        });
+        connect(drawingCanvas_, &DrawingCanvas::ViewFinished, &panel, preview);
+        connect(drawingCanvas_, &DrawingCanvas::PlacingChanged, &panel, preview);
+        connect(drawingCanvas_, &DrawingCanvas::BaseTurned, &panel, [&](const drawing::Frame& turned, bool pictorial) {
+            frame = turned;
+            isPictorial = pictorial;
+            ShowSide(*side, frame);
+            preview();
+        });
+        connect(drawingCanvas_, &DrawingCanvas::PlacingEnded, &panel, [&](bool isAccepted) { isAccepted ? panel.accept() : panel.reject(); });
+        drawingCanvas_->StartPlacing(id, center);
+    }
     panel.SetCheck([&]() { return isScaleGood() ? QString() : ScaleHelp(); });
-    drawingCanvas_->SetPreview(drawing_.Get()); // Nothing else changes the sheet while the panel is open.
+    preview(); // Nothing else changes the sheet while the panel is open.
     const bool accepted = panel.Run();
-    drawingCanvas_->SetPreview(std::nullopt);
+    Drawing done = drawing_.Get();
     if (accepted) {
-        drawingCanvas_->Edit(tr("Edit View"), change);
+        change(done, done.sheets[static_cast<std::size_t>(drawingCanvas_->SheetIndex())], false);
+    }
+    drawingCanvas_->StopPlacing();
+    if (accepted) {
+        drawingCanvas_->Edit(tr("Edit View"), [&](Drawing& drawing, Sheet&) { drawing = std::move(done); });
     }
 }
 

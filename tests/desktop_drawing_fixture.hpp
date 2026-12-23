@@ -90,7 +90,7 @@ protected:
 
     /// One view from above at 1:1.
     int AddTopView() {
-        ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 4}, {"otherViews", 0}, {"scale", 6}});
+        ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 4}, {"scale", 6}});
         EXPECT_EQ(TheSheet().views.size(), 1U) << refusal;
         EXPECT_DOUBLE_EQ(TheSheet().views.back().scale, 1.0);
         return TheSheet().views.back().id;

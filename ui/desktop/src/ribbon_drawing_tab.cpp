@@ -57,7 +57,7 @@ void DesktopWorkspace::BuildDrawingTab() {
         return command(name, text, icon, tip, [this, id = QString::fromLatin1(name)]() { StartDrawingTool(id); });
     };
     auto* base = MakeLargeButton(this, command("baseViewsButton", tr("Base\nView"), "base-views",
-                                               tr("Puts the model on the sheet, with other views beside it if you like"),
+                                               tr("Puts a view of the model on the sheet, and more views beside it with a click"),
                                                [this]() { OnBaseView(); }));
     auto* projected = MakeLargeButton(this, tool("projectedViewButton", tr("Projected\nView"), "projected-view",
                                                  tr("Makes a view from another side of an existing one")));
@@ -104,7 +104,7 @@ void DesktopWorkspace::BuildDrawingTab() {
                tool("sheetCircleButton", tr("Circle"), "sheet-circle", tr("Draws a circle on the sheet"))});
     auto* moreLines = MakeSmallButtons(
         this, {tool("sheetArcButton", tr("Arc"), "sheet-arc", tr("Draws an arc on the sheet through three points")),
-               command("insertPictureButton", tr("Picture"), "insert-picture", tr("Puts a picture from a file on the sheet"), [this]() { OnInsertPicture(); })});
+               command("insertPictureButton", tr("Picture"), "insert-picture", tr("Puts a picture from a file on the sheet"), [this]() { OnInsertSheetPicture(); })});
     auto* tables = MakeSmallButtons(
         this, {command("partsListButton", tr("Parts List"), "parts-list", tr("Lists the parts of the model on the sheet"), [this]() { OnPartsList(); }),
                tool("holeTableButton", tr("Hole Table"), "hole-table", tr("Lists the places and sizes of the holes in a view")),

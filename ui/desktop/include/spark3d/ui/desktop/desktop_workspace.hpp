@@ -829,7 +829,7 @@ private:
     void OnArrangeDimensions();
     void OnAutoBalloon();
     void OnAlignBalloons();
-    void OnInsertPicture();
+    void OnInsertSheetPicture();
     void EditDrawingPicture(int id);
     void EditDrawingSketch(int id);
     /// Asks for the cells of a table. 0 makes a new one.

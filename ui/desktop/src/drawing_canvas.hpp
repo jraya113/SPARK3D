@@ -5,12 +5,14 @@
 #include "spark3d/drawing/sheet_graphics.hpp"
 
 #include <QPointF>
+#include <QRectF>
 #include <QString>
 #include <QWidget>
 
 #include <functional>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 class QFrame;
@@ -76,6 +78,26 @@ public:
     /// Shows another drawing until it is taken away again, for example while a panel is open.
     void SetPreview(std::optional<drawing::Drawing> preview);
 
+    // --- Placing views, while the panel of a base view is open ---
+    /// Where the base view and the views beside it go. The panel shows them with SetPreview, the
+    /// base view first and the others last, in this order.
+    struct Placing {
+        struct Other {
+            kernel::Vec2 at{}; // The middle, on the sheet
+            drawing::Placement placement{};
+        };
+        int view = 0;                // ID of the base view
+        kernel::Vec2 base{};         // The middle, on the sheet
+        std::vector<Other> others{}; // Placed with a click
+        std::optional<Other> next{}; // What a click at the mouse would add
+    };
+    /// Until StopPlacing, the base view can be dragged and turned, and clicks beside it add views.
+    void StartPlacing(int view, const kernel::Vec2& center);
+    void StopPlacing();
+    [[nodiscard]] const std::optional<Placing>& CurrentPlacing() const { return placing_; }
+    /// The parts of the small cube beside the base view, with their numbers, in widget coordinates.
+    [[nodiscard]] std::vector<std::pair<int, QRectF>> CubeOfPlacing() const;
+
     void SetTool(Tool tool);
     [[nodiscard]] Tool CurrentTool() const { return tool_; }
     /// Goes one step back in the running tool, or ends it, or clears the selection.
@@ -110,6 +132,12 @@ public:
 signals:
     /// Another view of the model was worked out in the background.
     void ViewFinished();
+    /// CurrentPlacing is different now. The preview has to follow.
+    void PlacingChanged();
+    /// The user turned the base view with the cube.
+    void BaseTurned(const drawing::Frame& frame, bool pictorial);
+    /// The user pressed Enter or the right button, or else Escape.
+    void PlacingEnded(bool accepted);
     void Changed();
     /// It looks different now. The tablet shows a copy of it.
     void Redrawn();
@@ -132,6 +160,7 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void leaveEvent(QEvent* event) override;
 
 private:
     void Paint(QPainter& painter);
@@ -146,6 +175,18 @@ private:
     /// A place for the cutting line, in the coordinates of the view. It snaps to points of the
     /// model, to centers and to a level or upright line.
     [[nodiscard]] kernel::Vec2 SnapCut(const drawing::View& view, const kernel::Vec2& at) const;
+
+    [[nodiscard]] const drawing::View* BaseOfPlacing() const;
+    [[nodiscard]] QRectF FrameAround(const drawing::View& view) const;
+    /// Around the base view and then the others, on the screen.
+    [[nodiscard]] std::vector<QRectF> FramesOfPlacing() const;
+    [[nodiscard]] std::optional<Placing::Other> NextOfPlacing(const QPointF& position) const;
+    void TurnBase(int part);
+    void PressPlacing(const QPointF& position);
+    void MovePlacing(const QPointF& position);
+    void ReleasePlacing();
+    bool KeyWhilePlacing(int key);
+    void PaintPlacing(QPainter& painter) const;
 
     void Redraw();
     void Press(const QPointF& position);
@@ -194,6 +235,10 @@ private:
     int sheet_ = 0;
     drawing::SheetGraphics graphics_;
     std::optional<drawing::Drawing> preview_;
+
+    std::optional<Placing> placing_;
+    int held_ = -1;     // Of the views being placed, 0 for the base view
+    int cubePart_ = -1; // Under the mouse
 
     Tool tool_ = Tool::Select;
     int toolView_ = 0;

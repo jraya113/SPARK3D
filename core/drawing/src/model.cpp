@@ -661,8 +661,10 @@ struct Trail {
 /// Adds the pieces of the trails that no part covers.
 void AddTrails(const std::vector<Trail>& trails, const std::vector<TopoDS_Shape>& shown, const Frame& frame, ViewGeometry& out) {
     std::vector<Bnd_Box> boxes(shown.size());
+    std::vector<IntCurvesFace_ShapeIntersector> hits(shown.size());
     for (std::size_t i = 0; i < shown.size(); ++i) {
         BRepBndLib::Add(shown[i], boxes[i]);
+        hits[i].Load(shown[i], kSame);
     }
     const Vec3 toward = TowardViewer(frame);
     for (const auto& trail : trails) {
@@ -674,7 +676,7 @@ void AddTrails(const std::vector<Trail>& trails, const std::vector<TopoDS_Shape>
         const auto isSeen = [&](double t) {
             const Vec3 place = at(t);
             for (std::size_t i = 0; i < shown.size(); ++i) {
-                if (!boxes[i].IsOut(gp_Lin(Point(place), Direction(toward))) && FirstHit(shown[i], place, toward)) {
+                if (!boxes[i].IsOut(gp_Lin(Point(place), Direction(toward))) && FirstHit(hits[i], place, toward)) {
                     return false;
                 }
             }

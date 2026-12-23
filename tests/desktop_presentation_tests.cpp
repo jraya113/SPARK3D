@@ -104,7 +104,7 @@ TEST_F(DesktopPresentationTest, ItsViewsAreDrawnOnSheets) {
         ASSERT_NE(parts, nullptr);
         EXPECT_EQ(parts->count(), 2);
         EXPECT_EQ(parts->currentText(), QStringLiteral("Exploded"));
-        Accept(panel, {{"orientation", 0}, {"otherViews", 0}});
+        Accept(panel, {{"orientation", 0}});
     });
     auto& canvas = *workspace.findChild<spark3d::ui::desktop::DrawingCanvas*>(QStringLiteral("drawingCanvas"));
     ASSERT_EQ(canvas.CurrentSheet().views.size(), 1U) << refusal;

@@ -246,7 +246,7 @@ TEST_F(DesktopAnnotationTest, OnlyTheProgramMovesTheCameraOnTheDesktop) {
 
 TEST_F(DesktopAnnotationTest, DrawingViewsShowThem) {
     AddOn("modelDatumButton", Face(body, {0, 0, 1}));
-    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 0}, {"otherViews", 0}, {"scale", 6}});
+    ClickAndAccept(QStringLiteral("baseViewsButton"), {{"orientation", 0}, {"scale", 6}});
     auto& canvas = *workspace.findChild<ui::desktop::DrawingCanvas*>(QStringLiteral("drawingCanvas"));
     const auto texts = [&]() {
         const auto& all = canvas.Graphics().labels;

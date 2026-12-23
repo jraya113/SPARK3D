@@ -468,4 +468,18 @@ Placement PlacementTowards(const Vec2& parentCenter, const Vec2& to) {
     return {kDirections[static_cast<std::size_t>(eighth)], eighth % 2 == 1};
 }
 
+View ProjectedFrom(const View& parent, const Placement& placement) {
+    View view;
+    view.kind = ViewKind::Projected;
+    view.parent = parent.id;
+    view.scaleOfParent = true;
+    view.scale = parent.scale;
+    view.tangentEdges = parent.tangentEdges;
+    view.shaded = parent.shaded;
+    view.direction = placement.direction;
+    view.pictorial = placement.pictorial;
+    view.hiddenLines = parent.hiddenLines && !placement.pictorial;
+    return view;
+}
+
 } // namespace spark3d::drawing

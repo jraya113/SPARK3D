@@ -23,6 +23,7 @@ add_library(spark3d_ui_desktop STATIC
     src/document_commands.cpp
     src/drawing_canvas.cpp
     src/drawing_canvas.hpp
+    src/drawing_placing.cpp
     src/drawing_commands.cpp
     src/drawing_panel.hpp
     src/drawing_item_commands.cpp
