@@ -2,6 +2,7 @@
 #include "recovery_store.hpp"
 #include "render_settings.hpp"
 #include "rocket_panel.hpp"
+#include "section_tool.hpp"
 #ifdef SPARK3D_HAS_SIMULATION
 #include "simulation.hpp"
 #endif
@@ -81,7 +82,9 @@ struct DesktopWorkspace::OpenDocument {
     QByteArray sheetContent;
     std::set<std::string> sheetNames;
     std::uint64_t savedContentId = 0;
+    viewport::ObjectVisibility objectVisibility;
     std::optional<viewport::CameraState> camera;
+    std::optional<viewport::SectionView> section;
 };
 
 void DesktopWorkspace::BuildDocumentTabs() {
@@ -222,12 +225,14 @@ void DesktopWorkspace::ExchangeDocument(OpenDocument& with) {
     swap(sheetContent_, with.sheetContent);
     swap(sheetNames_, with.sheetNames);
     swap(savedContentId_, with.savedContentId);
+    swap(objectVisibility_, with.objectVisibility);
 }
 
 bool DesktopWorkspace::LeaveDocument() {
     if (auto* panel = ParameterDialog::Current()) {
         panel->reject();
     }
+    sectionTool_->Finish();
     session_.EndFeatureEdit(); // The command that opened the panel only goes on after this.
     return OnFinishSketch();
 }
@@ -241,6 +246,7 @@ void DesktopWorkspace::SetDocumentAside() {
     LeaveExplodedView();
     if (viewport_) {
         shown_->camera = viewport_->CaptureCameraState();
+        shown_->section = viewport_->CurrentSectionView();
         viewport_->SetSection(std::nullopt);
     }
     rocketSetupToShow_ = rocketPanel_->SetupText();
@@ -256,6 +262,10 @@ void DesktopWorkspace::TakeDocument(const std::shared_ptr<OpenDocument>& next) {
     ChangeDocumentView(DocumentView(documentView_));
     WatchSheet();
     ShowMaterial();
+    if (viewport_) {
+        viewport_->SetSectionView(std::exchange(next->section, std::nullopt));
+    }
+    ShowViewLook();
 }
 
 bool DesktopWorkspace::ShowDocument(const std::shared_ptr<OpenDocument>& next) {
@@ -431,6 +441,7 @@ void DesktopWorkspace::OnCloseDocument() {
     if (inSketch_) {
         ExitSketchMode();
     }
+    sectionTool_->Finish();
     ForgetRecovery();
     if (documents_.size() == 1) {
         ClearDocument(tr("Part%1"));

@@ -365,7 +365,7 @@ void DesktopWorkspace::LeaveSketchView() {
     viewBeforeSketch_.reset();
     if (viewport_) {
         if (sketchSliced_) {
-            viewport_->SetSection(sectionBeforeSketch_);
+            viewport_->SetSectionView(sectionBeforeSketch_);
         }
         viewport_->SetDatumsVisible(true);
     }
@@ -377,11 +377,11 @@ void DesktopWorkspace::OnSketchSlice() {
         return;
     }
     if (sketchSliced_) {
-        viewport_->SetSection(sectionBeforeSketch_);
+        viewport_->SetSectionView(sectionBeforeSketch_);
         sketchSliced_ = false;
         emit StatusMessage(tr("The model is shown whole again."));
     } else {
-        sectionBeforeSketch_ = viewport_->Section();
+        sectionBeforeSketch_ = viewport_->CurrentSectionView();
         kernel::Plane3 plane = openSketch_.plane;
         // Leave out the side that the view is on.
         const auto camera = viewport_->CaptureCameraState();

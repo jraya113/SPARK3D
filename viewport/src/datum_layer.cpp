@@ -165,6 +165,11 @@ void DatumLayer::SetVisible(bool on) {
     Color();
 }
 
+void DatumLayer::SetKinds(const ObjectVisibility& kinds) {
+    kinds_ = kinds;
+    Color();
+}
+
 void DatumLayer::Select(const std::string& id) {
     selected_ = Has(id) ? id : std::string();
     Color();
@@ -188,7 +193,12 @@ bool DatumLayer::IsDrawn(const std::string& id) const {
 }
 
 bool DatumLayer::Draws(const Item& item) const {
-    return visible_ && (item.datum.shown || item.datum.id == selected_ ||
+    const bool ofOrigin = item.datum.id.starts_with("origin/");
+    const bool wanted = item.datum.kind == DatumKind::Axis    ? kinds_.originAxes
+                        : item.datum.kind == DatumKind::Point ? kinds_.originPoint
+                        : ofOrigin                            ? kinds_.originPlanes
+                                                              : kinds_.workPlanes;
+    return visible_ && ((item.datum.shown && wanted) || item.datum.id == selected_ ||
                         (choosing_ && item.datum.kind == DatumKind::Plane));
 }
 

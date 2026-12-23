@@ -189,11 +189,12 @@ QString WorkspaceStyle(const Theme& theme) {
         }
         QWidget#navigationBar QToolButton:hover { background: @hover; border-color: @accent; }
         QWidget#navigationBar QToolButton:checked { background: @pressed; border-color: @accent; }
-        QFrame#miniToolbar { background: @surface; border: 1px solid @border; border-radius: 4px; }
-        QFrame#miniToolbar QToolButton {
+        QFrame#miniToolbar, QFrame#sectionToolbar { background: @surface; border: 1px solid @border; border-radius: 4px; }
+        QFrame#miniToolbar QToolButton, QFrame#sectionToolbar QToolButton {
             background: transparent; border: 1px solid transparent; border-radius: 3px; padding: 4px;
         }
-        QFrame#miniToolbar QToolButton:hover { background: @hover; border-color: @accent; }
+        QFrame#sectionToolbar QToolButton:checked { background: @pressed; border-color: @accent; }
+        QFrame#miniToolbar QToolButton:hover, QFrame#sectionToolbar QToolButton:hover { background: @hover; border-color: @accent; }
         QLabel#planeHint {
             background: @surface; border: 1px solid @accent; border-radius: 4px; padding: 6px 12px;
         }

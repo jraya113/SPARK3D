@@ -43,7 +43,8 @@ kernel::Result<Picture> PicturePainter::Draw(const document::ICommandSession& se
     if (!scene.ApplyAppearance(options.appearance)) {
         return Out::Failure("There is no appearance '" + options.appearance + "'");
     }
-    if (!options.appearance.empty() && options.appearance != "default" && !impl_->renderer->GetEnvironmentTexture()) {
+    const bool isRealistic = options.displayMode == DisplayMode::Realistic;
+    if ((isRealistic || (!options.appearance.empty() && options.appearance != "default")) && !impl_->renderer->GetEnvironmentTexture()) {
         ConfigureHdriEnvironment(impl_->renderer, LightingPreset::StudioNeutral); // Metal is black without surroundings.
     }
     scene.SetBodyLooks(options.looks);
@@ -51,12 +52,17 @@ kernel::Result<Picture> PicturePainter::Draw(const document::ICommandSession& se
     impl_->renderer->SetGradientBackground(options.top != options.bottom);
     impl_->renderer->SetBackground(options.bottom.data());
     impl_->renderer->SetBackground2(options.top.data());
-    scene.SetSection(options.section);
+    if (options.sectionView) {
+        scene.SetSectionView(options.sectionView);
+    } else {
+        scene.SetSection(options.section);
+    }
     scene.Sync(CaptureBodies(session));
     scene.SetExplodedView(options.exploded, options.trails);
     scene.SetHiddenBodies(options.hiddenBodies);
     scene.SetSketches(CaptureSketches(session));
     scene.SetDisplayMode(options.displayMode);
+    scene.SetGroundAndShadows(options.groundAndShadows);
     scene.SetSelectedItems(options.highlighted);
     if (options.camera) {
         scene.SetCamera(*options.camera);

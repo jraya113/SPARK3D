@@ -4,8 +4,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <vector>
 
 using namespace spark3d;
 using viewport::Picture;
@@ -126,6 +129,131 @@ TEST(RenderImageTest, FollowsTheDocumentAndTheOptions) {
     EXPECT_NE(painter.Draw(session, options).value.rgb, one.value.rgb);
     options.width = 100000;
     EXPECT_FALSE(painter.Draw(session, options).ok);
+}
+
+/// A box of 20 mm from the front, 200 x 150 pixels.
+PictureOptions FromTheFront() {
+    PictureOptions options;
+    options.width = 200;
+    options.height = 150;
+    options.view = viewport::StandardView::Front;
+    return options;
+}
+
+TEST(RenderImageTest, EveryVisualStyleLooksDifferent) {
+    document::DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Box("body_1", 0.0)).ok);
+    PicturePainter painter;
+    PictureOptions options;
+    options.width = 200;
+    options.height = 150;
+    std::vector<std::vector<std::uint8_t>> seen;
+    using viewport::DisplayMode;
+    for (const auto mode : {DisplayMode::ShadedWithEdges, DisplayMode::Shaded, DisplayMode::Wireframe, DisplayMode::Realistic,
+                            DisplayMode::ShadedWithHiddenEdges, DisplayMode::WireframeWithHiddenEdges,
+                            DisplayMode::WireframeVisibleEdges, DisplayMode::Monochrome, DisplayMode::Watercolor,
+                            DisplayMode::SketchIllustration, DisplayMode::TechnicalIllustration}) {
+        options.displayMode = mode;
+        const auto picture = painter.Draw(session, options);
+        ASSERT_TRUE(picture) << picture.error;
+        EXPECT_EQ(std::count(seen.begin(), seen.end(), picture.value.rgb), 0) << static_cast<int>(mode);
+        seen.push_back(picture.value.rgb);
+    }
+    options.displayMode = DisplayMode::Monochrome;
+    const auto gray = painter.Draw(session, options);
+    const auto middle = At(gray.value, 100, 60);
+    EXPECT_NEAR(middle[0], middle[2], 6);
+    // The first style again, to see that the others leave nothing behind.
+    options.displayMode = DisplayMode::ShadedWithEdges;
+    EXPECT_EQ(painter.Draw(session, options).value.rgb, seen.front());
+}
+
+TEST(RenderImageTest, SectionsLeaveAHalfAQuarterOrThreeQuarters) {
+    document::DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Box("body_1", 0.0)).ok);
+    PicturePainter painter;
+    auto options = FromTheFront();
+    const auto whole = painter.Draw(session, options);
+    ASSERT_TRUE(whole) << whole.error;
+    const auto background = At(whole.value, 1, 75);
+    const auto shown = [&](viewport::SectionView::Kind kind) {
+        viewport::SectionView view;
+        view.kind = kind;
+        view.first = {{10.0, 10.0, 10.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}}; // Cuts away the right half
+        view.second = kernel::Plane3{{10.0, 10.0, 10.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}; // And the upper one
+        options.sectionView = view;
+        const auto picture = painter.Draw(session, options);
+        EXPECT_TRUE(picture) << picture.error;
+        std::array<bool, 4> quarters{}; // Upper left, upper right, lower left, lower right
+        for (std::size_t i = 0; i < 4; ++i) {
+            quarters[i] = At(picture.value, i % 2 == 0 ? 85 : 115, i < 2 ? 60 : 90) != background;
+        }
+        return quarters;
+    };
+    using Kind = viewport::SectionView::Kind;
+    EXPECT_EQ(shown(Kind::Half), (std::array<bool, 4>{true, false, true, false}));
+    EXPECT_EQ(shown(Kind::Quarter), (std::array<bool, 4>{false, false, true, false}));
+    EXPECT_EQ(shown(Kind::ThreeQuarter), (std::array<bool, 4>{true, false, true, true}));
+}
+
+TEST(RenderImageTest, GroundAndShadowsAreDrawnBelowAndOnTheModel) {
+    document::DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Box("body_1", 0.0)).ok);
+    PicturePainter painter;
+    PictureOptions options;
+    options.width = 200;
+    options.height = 150;
+    const auto plain = painter.Draw(session, options);
+    ASSERT_TRUE(plain) << plain.error;
+    for (const auto value : {&viewport::GroundAndShadows::ground, &viewport::GroundAndShadows::reflections,
+                             &viewport::GroundAndShadows::groundShadow}) {
+        options.groundAndShadows = {};
+        options.groundAndShadows.*value = true;
+        const auto picture = painter.Draw(session, options);
+        ASSERT_TRUE(picture) << picture.error;
+        EXPECT_NE(picture.value.rgb, plain.value.rgb);
+    }
+    options.groundAndShadows = {};
+    EXPECT_EQ(painter.Draw(session, options).value.rgb, plain.value.rgb);
+    options.groundAndShadows.ground = true;
+    options.view = viewport::StandardView::Bottom;
+    auto below = options;
+    below.groundAndShadows = {};
+    EXPECT_EQ(painter.Draw(session, options).value.rgb, painter.Draw(session, below).value.rgb) << "never hides the model";
+}
+
+TEST(RenderImageTest, OnePartThrowsAShadowOntoAnother) {
+    document::DocumentSession session;
+    ASSERT_TRUE(session.AddFeature(Box("body_1", 0.0)).ok);
+    auto plate = Box("body_2", -30.0);
+    plate.origin.y = -30.0;
+    plate.origin.z = -5.0;
+    plate.parameters = {{"dx", 80.0}, {"dy", 80.0}, {"dz", 5.0}};
+    ASSERT_TRUE(session.AddFeature(plate).ok);
+    PicturePainter painter;
+    PictureOptions options;
+    options.width = 200;
+    options.height = 150;
+    options.displayMode = viewport::DisplayMode::Shaded;
+    options.view = viewport::StandardView::Top;
+    const auto plain = painter.Draw(session, options);
+    ASSERT_TRUE(plain) << plain.error;
+    const auto darker = [&](const viewport::GroundAndShadows& wanted) {
+        options.groundAndShadows = wanted;
+        const auto picture = painter.Draw(session, options);
+        EXPECT_TRUE(picture) << picture.error;
+        int count = 0;
+        for (std::size_t i = 0; i < picture.value.rgb.size(); i += 3) {
+            count += picture.value.rgb[i] + 15 < plain.value.rgb[i] ? 1 : 0;
+        }
+        return count;
+    };
+    viewport::GroundAndShadows object;
+    object.objectShadows = true;
+    EXPECT_GT(darker(object), 100);
+    viewport::GroundAndShadows ambient;
+    ambient.ambientShadows = true;
+    EXPECT_GT(darker(ambient), 100);
 }
 
 } // namespace

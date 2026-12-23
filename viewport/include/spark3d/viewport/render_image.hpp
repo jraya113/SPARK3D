@@ -27,11 +27,13 @@ struct PictureOptions {
     bool perspective = false;               // For `view`. Without it, parallel edges stay parallel
     std::optional<CameraState> camera;      // In place of `view`
     std::optional<kernel::Plane3> section;  // See ModelScene::SetSection
+    std::optional<SectionView> sectionView; // In place of `section`
     std::vector<std::string> hiddenBodies;
     std::vector<BodyShift> exploded;        // See ModelScene::SetExplodedView
     bool trails = true;                     // Lines of the exploded view
     std::vector<SelectionInfo> highlighted; // Drawn as if they were selected
     DisplayMode displayMode = DisplayMode::ShadedWithEdges;
+    GroundAndShadows groundAndShadows;
     std::string appearance;                 // See ModelScene::ApplyAppearance
     std::vector<BodyLook> looks;           // See ModelScene::SetBodyLooks
     std::optional<kernel::Vec3> centerMark; // See ModelScene::SetCenterMark

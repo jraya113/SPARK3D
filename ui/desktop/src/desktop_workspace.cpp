@@ -1,3 +1,4 @@
+#include "section_tool.hpp"
 #include "spark3d/ui/desktop/desktop_workspace.hpp"
 
 #include "parameter_dialog.hpp"
@@ -86,6 +87,7 @@ DesktopWorkspace::DesktopWorkspace(document::ICommandSession& session, QWidget* 
     help_ = help::HelpPopup::Install(this);
     BuildNavigationBar();
     BuildMiniToolbar();
+    BuildSectionTool();
     BuildQuickAccessToolbar();
     BuildRibbon();
     BuildStatusBarAndDocumentTabs();
@@ -232,6 +234,8 @@ void DesktopWorkspace::AttachViewport(viewport::ViewportWidget* vp) {
         ShowSketchCanvas(true);
     }
     PositionOverlays();
+    sectionTool_->SetViewport(viewport_);
+    ShowViewLook();
 
     connect(viewport_, &viewport::ViewportWidget::SelectionChanged,
             this, &DesktopWorkspace::OnSelectionChanged, Qt::UniqueConnection);
@@ -267,6 +271,7 @@ void DesktopWorkspace::ReleaseViewport() {
     if (auto* panel = ParameterDialog::Current()) {
         panel->reject();
     }
+    sectionTool_->SetViewport(nullptr);
     ChoosePlane(false);
     ShowSimulation(false);
     ShowAircraft(false);
@@ -297,6 +302,7 @@ void DesktopWorkspace::PositionOverlays() {
         planeHint_->move((width - planeHint_->width()) / 2, kMargin);
         planeHint_->raise();
     }
+    sectionTool_->PlaceToolbar();
     viewCube_->raise();
     navBar_->raise();
 #ifdef SPARK3D_HAS_PDM

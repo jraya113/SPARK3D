@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/datums.hpp"
+#include "spark3d/viewport/viewport_types.hpp"
 
 #include <vtkSmartPointer.h>
 
@@ -31,6 +32,8 @@ public:
     /// Shows every plane, also the hidden ones, because the user is asked for one.
     void SetChoosing(bool on);
     void SetVisible(bool on);
+    /// Leaves whole kinds of them out, except the selected one and those to choose from.
+    void SetKinds(const ObjectVisibility& kinds);
     void Select(const std::string& id);
     bool SetHover(const std::string& id);
     [[nodiscard]] const std::string& Selected() const noexcept { return selected_; }
@@ -73,6 +76,7 @@ private:
     kernel::Vec3 high_{50.0, 50.0, 50.0};
     bool choosing_ = false;
     bool visible_ = true;
+    ObjectVisibility kinds_;
     std::string selected_;
     std::string hover_;
 };

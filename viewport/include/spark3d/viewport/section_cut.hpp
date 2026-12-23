@@ -34,4 +34,11 @@ struct SectionCut {
 /// A cut just below a flat face. Empty when the item is none.
 [[nodiscard]] std::optional<SectionCut> CutBelow(const document::ICommandSession& session, const SelectionInfo& face);
 
+/// This plane, moved by `mm` along its normal.
+[[nodiscard]] kernel::Plane3 MovedAlong(const kernel::Plane3& plane, double mm);
+/// This plane, turned about its origin by one of the two knobs of the section handle.
+[[nodiscard]] kernel::Plane3 TurnedAbout(const kernel::Plane3& plane, SectionGrip knob, double degrees);
+/// This plane with its origin as close to `point` as it can be.
+[[nodiscard]] kernel::Plane3 CenteredAt(const kernel::Plane3& plane, const kernel::Vec3& point);
+
 } // namespace spark3d::viewport

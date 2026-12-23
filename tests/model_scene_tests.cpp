@@ -3,6 +3,7 @@
 #include "spark3d/kernel/mesh_shape.hpp"
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/model_scene.hpp"
+#include "spark3d/viewport/section_cut.hpp"
 #include "spark3d/viewport/study_scene.hpp"
 
 #include <gtest/gtest.h>
@@ -262,6 +263,11 @@ TEST_F(ModelSceneTest, OneBodyHasALookOfItsOwn) {
     second->GetProperty()->GetDiffuseColor(color.data());
     EXPECT_EQ(color, (std::array{1.0, 0.5, 0.0}));
     EXPECT_NEAR(second->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
+    scene_.SetDisplayMode(spark3d::viewport::DisplayMode::Realistic); // Keeps the colors of the bodies
+    EXPECT_EQ(second->GetProperty()->GetInterpolation(), VTK_PBR);
+    second->GetProperty()->GetDiffuseColor(color.data());
+    EXPECT_EQ(color, (std::array{1.0, 0.5, 0.0}));
+    scene_.SetDisplayMode(spark3d::viewport::DisplayMode::ShadedWithEdges);
     scene_.SetBodyLooks({});
     EXPECT_EQ(second->GetProperty()->GetInterpolation(), VTK_PBR);
 }
@@ -621,6 +627,58 @@ TEST_F(ModelSceneTest, SectionFillsTheCutAndPicksWhatIsLeft) {
     scene_.SetSection(std::nullopt);
     EXPECT_EQ(scene_.CutArea("body_1"), 0.0);
     EXPECT_EQ(scene_.Pick(400.0, 300.0).subId, front.subId);
+}
+
+TEST_F(ModelSceneTest, QuarterSectionsArePickedWhereTheyAreOpen) {
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Front);
+    viewport::SectionView view;
+    view.kind = viewport::SectionView::Kind::ThreeQuarter;
+    view.first = {{50.0, 30.0, 20.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}};
+    view.second = kernel::Plane3{{50.0, 30.0, 20.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    scene_.SetSectionView(view); // Without the upper right quarter
+    EXPECT_NEAR(scene_.CutArea("body_1"), 60.0 * 20.0 + 60.0 * 50.0, 1.0);
+    EXPECT_EQ(scene_.Pick(450.0, 320.0).kind, SelectionKind::None);
+    EXPECT_EQ(scene_.Pick(350.0, 320.0).kind, SelectionKind::Face);
+    EXPECT_EQ(scene_.Pick(450.0, 280.0).kind, SelectionKind::Face);
+    view.kind = viewport::SectionView::Kind::Quarter;
+    scene_.SetSectionView(view); // Only the lower left one
+    EXPECT_NEAR(scene_.CutArea("body_1"), 60.0 * 20.0 + 60.0 * 50.0, 1.0);
+    EXPECT_EQ(scene_.Pick(350.0, 320.0).kind, SelectionKind::None);
+    EXPECT_EQ(scene_.Pick(450.0, 280.0).kind, SelectionKind::None);
+    EXPECT_EQ(scene_.Pick(350.0, 280.0).kind, SelectionKind::Face);
+}
+
+TEST_F(ModelSceneTest, SectionPlanesMoveAndTurn) {
+    const kernel::Plane3 plane{{50.0, 30.0, 20.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}};
+    EXPECT_NEAR(viewport::MovedAlong(plane, 7.0).origin.z, 27.0, 1e-9);
+    const auto along = viewport::TurnedAbout(plane, viewport::SectionGrip::TurnAlong, 90.0);
+    EXPECT_NEAR(std::abs(along.normal.y), 1.0, 1e-9);
+    EXPECT_NEAR(along.xDir.x, 1.0, 1e-9);
+    const auto across = viewport::TurnedAbout(plane, viewport::SectionGrip::TurnAcross, 90.0);
+    EXPECT_NEAR(across.normal.x, 1.0, 1e-9);
+    EXPECT_NEAR(across.xDir.z, -1.0, 1e-9);
+    const auto centered = viewport::CenteredAt(plane, {1.0, 2.0, 3.0});
+    EXPECT_NEAR(centered.origin.x, 1.0, 1e-9);
+    EXPECT_NEAR(centered.origin.y, 2.0, 1e-9);
+    EXPECT_NEAR(centered.origin.z, 20.0, 1e-9);
+
+    // The upright arrow follows the mouse.
+    scene_.Sync(CaptureBodies(session_));
+    scene_.SetStandardView(StandardView::Front);
+    scene_.SetSectionHandle(plane, false);
+    viewport::SectionGrip grip = viewport::SectionGrip::None;
+    int y = 300;
+    for (; y < 600 && grip == viewport::SectionGrip::None; ++y) {
+        grip = scene_.PickSectionHandle(400.0, y);
+    }
+    EXPECT_EQ(grip, viewport::SectionGrip::Move);
+    const auto up = scene_.SectionDrag(plane, grip, {400.0, static_cast<double>(y)}, {400.0, y + 40.0});
+    ASSERT_TRUE(up);
+    EXPECT_GT(*up, 1.0);
+    EXPECT_NEAR(*scene_.SectionDrag(plane, grip, {400.0, static_cast<double>(y)}, {400.0, y - 40.0}), -*up, 0.05 * *up);
+    scene_.SetSectionHandle(std::nullopt, false);
+    EXPECT_EQ(scene_.PickSectionHandle(400.0, y), viewport::SectionGrip::None);
 }
 
 TEST_F(ModelSceneTest, MeshBodyIsPickedAndCutOpen) {

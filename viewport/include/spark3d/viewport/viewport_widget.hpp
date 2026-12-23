@@ -89,6 +89,13 @@ public:
     void SetSection(const std::optional<kernel::Plane3>& plane);
     [[nodiscard]] const std::optional<kernel::Plane3>& Section() const noexcept;
 
+    /// See ModelScene::SetSectionView.
+    void SetSectionView(const std::optional<SectionView>& view);
+    [[nodiscard]] const std::optional<SectionView>& CurrentSectionView() const noexcept;
+    /// Draws a plane with an arrow to move it, or with knobs to turn it. SectionDragged tells what the
+    /// user does with them, and SectionWheel when they roll the wheel. Empty takes them away.
+    void SetSectionHandle(const std::optional<kernel::Plane3>& plane, bool turns = false);
+
     /// See ModelScene::SetPainting.
     void SetPainting(const std::optional<Painting>& painting);
     /// See ModelScene::SetStandIn.
@@ -174,6 +181,11 @@ public:
     /// Leaves these bodies out of the picture and out of picking.
     void SetHiddenBodies(const std::vector<std::string>& bodyIds);
     [[nodiscard]] std::vector<std::string> HiddenBodies() const; // In alphabetical order
+    /// See ModelScene::SetObjectVisibility and ModelScene::SetGroundAndShadows.
+    void SetObjectVisibility(const ObjectVisibility& kinds);
+    [[nodiscard]] const ObjectVisibility& CurrentObjectVisibility() const noexcept;
+    void SetGroundAndShadows(const GroundAndShadows& wanted);
+    [[nodiscard]] const GroundAndShadows& CurrentGroundAndShadows() const noexcept;
     /// SceneStyle::Backdrop brings back the background from before the change.
     void SetStyle(SceneStyle style);
 
@@ -226,6 +238,11 @@ signals:
     void StandInShown(const std::optional<spark3d::viewport::StandIn>& standIn);
     void StandInMoved(const std::vector<std::array<float, 3>>& points, const std::vector<std::array<float, 3>>& normals);
     void ExplodedViewShown(const std::vector<spark3d::viewport::BodyShift>& shifts);
+    /// How far the user has dragged a part of the section handle since they pressed the mouse: mm along
+    /// the normal of the plane, or degrees. `done` when they let go.
+    void SectionDragged(spark3d::viewport::SectionGrip grip, double by, bool done);
+    /// The wheel was rolled by this many steps while a section handle is shown.
+    void SectionWheel(int steps);
     void BodyLooksChanged(const std::vector<spark3d::viewport::BodyLook>& looks);
     void CenterMarked(const std::optional<spark3d::kernel::Vec3>& at);
     void NavigationToolChanged(spark3d::viewport::NavigationTool tool);
@@ -252,6 +269,9 @@ private:
     void EndTurn();
     void ShowCamera(const CameraState& state);
     void UpdatePickRadius();
+    void DragSection(const QPointF& to, bool done);
+    /// The surroundings that materials reflect. Without them metal is black.
+    void EnsureSurroundings();
     void DragAnnotation(const QPointF& to, bool done);
     [[nodiscard]] QPointF ToFramebuffer(const QPointF& at) const;
 

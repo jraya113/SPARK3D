@@ -116,6 +116,9 @@ add_library(spark3d_ui_desktop STATIC
     src/body_visibility.cpp
     src/presentation_commands.cpp
     src/ribbon_view_tab.cpp
+    src/section_tool.cpp
+    src/section_tool.hpp
+    src/view_look_commands.cpp
     src/spacemouse_controller.cpp
     src/spacemouse_input.cpp
     src/spacemouse_axes.hpp

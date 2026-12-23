@@ -5,6 +5,7 @@
 #include "picked_file.hpp"
 #include "render_page.hpp"
 #include "ribbon_builder.hpp"
+#include "section_tool.hpp"
 #include "spark3d/document/document_session.hpp"
 #include "spark3d/ui/help/about_window.hpp"
 #include "spark3d/ui/help/help_popup.hpp"
@@ -274,7 +275,10 @@ void DesktopWorkspace::ExecuteRegistryCommand(const QString& commandId) {
 
 void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
     miniToolbar_->hide();
-    if (id != "sketch.on_face") {
+    if (!id.starts_with("tools.") && !id.starts_with("edit.") && !id.starts_with("file.save")) {
+        sectionTool_->Finish();
+    }
+    if (id != "sketch.on_face" && !sectionTool_->IsRunning()) {
         ChoosePlane(false);
     }
     static const std::map<std::string, void (DesktopWorkspace::*)()> kCommands{
@@ -318,8 +322,11 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         {"asm.align", &DesktopWorkspace::OnConstrain},
         {"rocket.flight", &DesktopWorkspace::OnRocketFlight},
         {"tools.measure", &DesktopWorkspace::OnMeasure},
-        {"tools.section", &DesktopWorkspace::OnSectionView},
     };
+    static const std::map<std::string, viewport::SectionView::Kind> kSections{
+        {"tools.section", viewport::SectionView::Kind::Half},
+        {"tools.quarter_section", viewport::SectionView::Kind::Quarter},
+        {"tools.three_quarter_section", viewport::SectionView::Kind::ThreeQuarter}};
     if (id == "ui.toggle_mode") {
         emit ModeSwitchRequested();
         return;
@@ -388,6 +395,14 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
         lastCommand_ = QString::fromStdString(id);
     }
     if (RunFeatureCommand(id)) {
+        return;
+    }
+    if (const auto section = kSections.find(id); section != kSections.end()) {
+        StartSection(section->second);
+        return;
+    }
+    if (id == "tools.end_section") {
+        sectionTool_->EndSection();
         return;
     }
     const auto command = kCommands.find(id);
