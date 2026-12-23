@@ -1428,7 +1428,7 @@ Drag one of the parts with the mouse, or hold its joint at a position, and the o
 - Gears, racks and screws follow the numbers that you enter, not the shape of the teeth or the thread.
 - A cam must be flat, with the same outline all the way through. The follower stays on the cam even where a real one would lift off.
 
-#### Exploded View {#explodeButton asm.explode icon=explode}
+#### Exploded View {#explodeButton presentationExplodeButton asm.explode icon=explode}
 
 Draws the parts apart, to show how they go together. The model itself does not change.
 
@@ -2505,7 +2505,9 @@ A frame around the picture shows what will be on it. **Good** is enough for most
 
 ## Presentation tab {#presentation}
 
-This tab makes assembly instructions with one step for each body. The exported files list the steps in the order in which the bodies were made, not in the order that Storyboard proposes.
+[Exploded View](#explodeButton) draws the parts apart. It is the same command as in the **Assemble** tab, and [Animation](#animationButton) can show the parts coming together.
+
+This tab also makes assembly instructions with one step for each body. The exported files list the steps in the order in which the bodies were made, not in the order that Storyboard proposes.
 
 #### Storyboard {#storyboardButton icon=storyboard}
 
