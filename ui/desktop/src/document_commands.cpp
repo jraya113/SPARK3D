@@ -371,6 +371,13 @@ void DesktopWorkspace::RunRegistryCommand(const std::string& id) {
 }
 
 void DesktopWorkspace::BuildShortcuts() {
+    auto* escape = new QAction(tr("Stop the tool"), this);
+    escape->setShortcut(Qt::Key_Escape);
+    escape->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    escape->setEnabled(false);
+    connect(escape, &QAction::triggered, this, &DesktopWorkspace::OnSketchEscape);
+    addAction(escape);
+    sketchShortcuts_.push_back(escape);
     for (const auto& command : shell::CommandRegistry::Instance().AllCommands()) {
         if (command.shortcut.empty() || command.id == "ui.toggle_mode") {
             continue; // The shell owns the mode switch, because it must work in tablet mode too.
@@ -381,9 +388,7 @@ void DesktopWorkspace::BuildShortcuts() {
         action->setShortcut(QKeySequence(QString::fromStdString(command.shortcut)));
         // The tablet workspace is in the same window, so stay silent while it is shown.
         action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-        if (command.id == "sketch.finish") {
-            connect(action, &QAction::triggered, this, &DesktopWorkspace::OnSketchEscape);
-        } else if (command.id == "model.delete_heal") {
+        if (command.id == "model.delete_heal") {
             connect(action, &QAction::triggered, this, [this, id]() {
                 if (DeleteInSimulation()) {
                     return;

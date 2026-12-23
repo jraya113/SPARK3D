@@ -231,6 +231,7 @@ endif()
 if(TARGET spark3d::sketch)
     target_sources(spark3d_ui_desktop PRIVATE
         src/sketch_canvas.cpp
+        src/sketch_canvas_dimensions.cpp
         src/sketch_canvas_shapes.cpp
         src/sketch_canvas.hpp
         src/sketch_commands.cpp

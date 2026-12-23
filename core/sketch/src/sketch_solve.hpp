@@ -14,4 +14,7 @@ SolveResult SolveSketch(document::SketchData& sketch, const std::vector<int>& dr
 /// The angle in degrees that an Angle constraint measures between two lines.
 double MeasuredAngle(const document::SketchData& sketch, int lineA, int lineB, bool flipped);
 
+/// The present size of what a dimension measures.
+double MeasuredSize(const document::SketchData& sketch, const document::SketchConstraint& dimension);
+
 } // namespace spark3d::sketch

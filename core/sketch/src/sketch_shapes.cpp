@@ -765,7 +765,7 @@ EditError DrawShape(SketchEditor& editor, Shape shape, const std::vector<SketchC
             return problem;
         }
         draw.Settle();
-        if (!options.construction) {
+        if (!options.construction && !options.centerline) {
             return {};
         }
         std::vector<int> solid;
@@ -774,7 +774,7 @@ EditError DrawShape(SketchEditor& editor, Shape shape, const std::vector<SketchC
                 solid.push_back(curve.id);
             }
         }
-        return editor.ToggleConstruction(solid);
+        return options.centerline && shape == Shape::Line ? editor.ToggleCenterline(solid) : editor.ToggleConstruction(solid);
     });
     if (last) {
         *last = error.empty() ? draw.last : 0;

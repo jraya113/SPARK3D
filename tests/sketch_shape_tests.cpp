@@ -283,5 +283,68 @@ TEST(SketchShapeTest, SaysWhyAShapeIsImpossible) {
     EXPECT_NEAR(AreaOf(editor.Data()), 100.0, 1.0e-6); // A square around a circle of 10
 }
 
+TEST(SketchDimensionTest, SizesAlongTheAxesKeepTheirSide) {
+    SketchEditor editor;
+    int a = 0;
+    int b = 0;
+    ASSERT_EQ(editor.Edit([&]() -> std::string {
+        a = editor.AddPoint({10, 10});
+        b = editor.AddPoint({-5, 2});
+        editor.AddLine(a, b);
+        return {};
+    }), "");
+    ASSERT_NE(editor.AddDimension({0, SketchConstraintKind::HorizontalDistance, {a, b}, {}, 20.0, false}), 0);
+    ASSERT_NE(editor.AddDimension({0, SketchConstraintKind::VerticalDistance, {a, b}, {}, 6.0, false}), 0);
+    const auto at = [&](int id) { return spark3d::document::FindPoint(editor.Data(), id)->at; };
+    EXPECT_NEAR(at(a).u - at(b).u, 20.0, 1.0e-6);
+    EXPECT_NEAR(at(a).v - at(b).v, 6.0, 1.0e-6);
+    EXPECT_EQ(editor.Status().dof, 2); // Where the line is
+
+    // The length follows from both, so it only shows, and changes with them.
+    const int length = editor.AddDimension({0, SketchConstraintKind::Distance, {a, b}, {}, 1.0, false});
+    ASSERT_NE(length, 0);
+    EXPECT_TRUE(editor.Data().constraints.back().driven);
+    EXPECT_NEAR(editor.Data().constraints.back().value, std::hypot(20.0, 6.0), 1.0e-6);
+    EXPECT_NE(editor.SetDimension(length, 5.0), "");
+    EXPECT_NE(editor.ToggleDriven({length}), "");
+    const int height = editor.Data().constraints[1].id;
+    ASSERT_EQ(editor.ToggleDriven({height}), "");
+    EXPECT_EQ(editor.ToggleDriven({length}), "");
+    ASSERT_EQ(editor.SetDimension(length, 25.0), "");
+    EXPECT_NEAR(editor.Data().constraints[1].value, 15.0, 1.0e-6);
+    EXPECT_EQ(spark3d::document::CheckSketch(editor.Data()), "");
+}
+
+TEST(SketchDimensionTest, CirclesAreMeasuredFromTheirCenters) {
+    SketchEditor editor;
+    int circles[2] = {};
+    ASSERT_EQ(editor.Edit([&]() -> std::string {
+        circles[0] = editor.AddCircle(editor.AddPoint({0, 0}), 3.0);
+        circles[1] = editor.AddCircle(editor.AddPoint({12, 5}), 4.0);
+        return {};
+    }), "");
+    const auto between = editor.DimensionOf({{}, {circles[0], circles[1]}, {}});
+    ASSERT_TRUE(between.has_value());
+    EXPECT_EQ(between->constraint.kind, SketchConstraintKind::Distance);
+    EXPECT_NEAR(between->constraint.value, 13.0, 1.0e-9);
+}
+
+TEST(SketchDimensionTest, OnlyLinesBecomeCenterlines) {
+    SketchEditor editor;
+    int line = 0;
+    int circle = 0;
+    ASSERT_EQ(editor.Edit([&]() -> std::string {
+        const int a = editor.AddPoint({0, 0});
+        line = editor.AddLine(a, editor.AddPoint({0, 9}));
+        circle = editor.AddCircle(a, 3.0);
+        return {};
+    }), "");
+    EXPECT_NE(editor.ToggleCenterline({circle}), "");
+    ASSERT_EQ(editor.ToggleCenterline({line}), "");
+    EXPECT_TRUE(editor.Data().curves[0].centerline && editor.Data().curves[0].construction);
+    ASSERT_EQ(editor.ToggleConstruction({line}), "");
+    EXPECT_FALSE(editor.Data().curves[0].centerline || editor.Data().curves[0].construction);
+}
+
 } // namespace
 } // namespace spark3d::sketch

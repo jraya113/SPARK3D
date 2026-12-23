@@ -75,6 +75,19 @@ protected:
         ClickAt((2.0 * ends[0].u + ends[1].u) / 3.0, (2.0 * ends[0].v + ends[1].v) / 3.0);
     }
 
+    QLineEdit* SizeBox() { return Canvas()->findChild<QLineEdit*>(QStringLiteral("sketchSize")); }
+
+    /// Clicks where a dimension goes and types its size into the box that opens there.
+    void PlaceSize(double u, double v, const char* text) {
+        ClickAt(u, v);
+        ASSERT_NE(SizeBox(), nullptr) << status;
+        ASSERT_TRUE(SizeBox()->isVisibleTo(&workspace)) << status;
+        SizeBox()->selectAll();
+        QTest::keyClicks(SizeBox(), QString::fromLatin1(text));
+        QTest::keyClick(SizeBox(), Qt::Key_Return);
+        EXPECT_FALSE(SizeBox()->isVisibleTo(&workspace)) << status;
+    }
+
     void HoverAt(double u, double v) { QTest::mouseMove(Canvas(), Canvas()->ToScreen({u, v}).toPoint()); }
 
     void Type(const char* text) { QTest::keyClicks(Canvas(), QString::fromLatin1(text)); }
@@ -387,16 +400,95 @@ TEST_F(DesktopSketchTest, ADimensionTakesWhatIsClickedAfterIt) {
     DrawLine({-30, 5}, {-5, 20});
     Click(QStringLiteral("sketch.dimension"));
     ClickCurve(0);
-    EXPECT_EQ(OpenDialog(), nullptr);
-    QTimer::singleShot(0, [this]() {
-        auto* dialog = OpenDialog();
-        ASSERT_NE(dialog, nullptr);
-        Accept(*dialog, {{"value", 33}});
-    });
-    ClickAt(-20, 25);
-    const auto ends = Ends(0);
-    EXPECT_NEAR(std::hypot(ends[1].u - ends[0].u, ends[1].v - ends[0].v), 33.0, 1.0e-6) << Error();
+    EXPECT_TRUE(Drawn().constraints.empty());
+    PlaceSize(-35, 25, "33"); // Beside the box around the line, so along the line
+    const auto length = [this]() {
+        const auto ends = Ends(0);
+        return std::hypot(ends[1].u - ends[0].u, ends[1].v - ends[0].v);
+    };
+    EXPECT_NEAR(length(), 33.0, 1.0e-6) << status;
     EXPECT_EQ(Canvas()->CurrentTool(), SketchCanvas::Tool::Dimension);
+
+    // Above the line it measures the width, and beside it the height.
+    ClickCurve(0);
+    auto ends = Ends(0);
+    PlaceSize(0.5 * (ends[0].u + ends[1].u), 32, "2*10");
+    ends = Ends(0);
+    EXPECT_EQ(Drawn().constraints.back().kind, SketchConstraintKind::HorizontalDistance);
+    EXPECT_EQ(Drawn().constraints.back().formula, "2*10");
+    EXPECT_NEAR(std::abs(ends[1].u - ends[0].u), 20.0, 1.0e-6) << status;
+    EXPECT_NEAR(length(), 33.0, 1.0e-6);
+
+    // The height follows from both, so this dimension only shows it, and no box opens.
+    ClickCurve(0);
+    ends = Ends(0);
+    ClickAt(8, 0.5 * (ends[0].v + ends[1].v));
+    ASSERT_TRUE(Drawn().constraints.back().driven) << status;
+    EXPECT_EQ(Drawn().constraints.back().kind, SketchConstraintKind::VerticalDistance);
+    EXPECT_NEAR(Drawn().constraints.back().value, std::sqrt(33.0 * 33.0 - 400.0), 1.0e-6);
+    EXPECT_FALSE(SizeBox()->isVisibleTo(&workspace));
+}
+
+TEST_F(DesktopSketchTest, TheBoxOfADimensionCanBeLeftAndOpenedAgain) {
+    StartOn("XY Plane");
+    DrawLine({-30, 5}, {-5, 5});
+    const double before = Ends(0)[1].u - Ends(0)[0].u;
+    Click(QStringLiteral("sketch.dimension"));
+    ClickCurve(0);
+    ClickAt(-20, 15);
+    ASSERT_NE(SizeBox(), nullptr);
+    ASSERT_TRUE(SizeBox()->isVisibleTo(&workspace)) << status;
+    SizeBox()->selectAll();
+    QTest::keyClicks(SizeBox(), QStringLiteral("nothing"));
+    QTest::keyClick(SizeBox(), Qt::Key_Return);
+    EXPECT_NE(status.find("not a size"), std::string::npos) << status;
+    EXPECT_TRUE(Canvas()->CancelTool());
+    EXPECT_FALSE(SizeBox()->isVisibleTo(&workspace));
+    EXPECT_NEAR(Ends(0)[1].u - Ends(0)[0].u, before, 1.0e-9);
+    EXPECT_EQ(Drawn().constraints.size(), 2u); // Level, and the length
+
+    Canvas()->SetTool(SketchCanvas::Tool::Select);
+    Canvas()->DoubleTap(Canvas()->ToScreen({-20, 15}));
+    ASSERT_TRUE(SizeBox()->isVisibleTo(&workspace));
+    SizeBox()->selectAll();
+    QTest::keyClicks(SizeBox(), QStringLiteral("12,5 mm"));
+    QTest::keyClick(SizeBox(), Qt::Key_Return);
+    EXPECT_NEAR(std::abs(Ends(0)[1].u - Ends(0)[0].u), 12.5, 1.0e-6) << status;
+
+    // Its text can be dragged away.
+    const auto place = Drawn().constraints.back().place;
+    const auto middle = 0.5 * (Ends(0)[0].u + Ends(0)[1].u);
+    const auto from = Canvas()->ToScreen({middle + place.u, Ends(0)[0].v + place.v});
+    Canvas()->DragStart(from);
+    Canvas()->DragMove(from + QPointF(0, 60));
+    Canvas()->DragEnd(from + QPointF(0, 60));
+    EXPECT_LT(Drawn().constraints.back().place.v, place.v - 1.0);
+    Run("edit.undo");
+    EXPECT_NEAR(Drawn().constraints.back().place.v, place.v, 1.0e-9);
+}
+
+TEST_F(DesktopSketchTest, CenterlinesAndDrivenDimensionsAreDrawnAndToggled) {
+    StartOn("XY Plane");
+    Click(QStringLiteral("sketch.centerline"));
+    DrawLine({0, -10}, {0, 30});
+    Click(QStringLiteral("sketch.centerline"));
+    DrawRect(10, 0, 20, 15);
+    ASSERT_EQ(Drawn().curves.size(), 5u);
+    EXPECT_TRUE(Drawn().curves[0].centerline);
+    EXPECT_TRUE(Drawn().curves[0].construction);
+    EXPECT_FALSE(Drawn().curves[1].construction);
+    EXPECT_TRUE(spark3d::document::IsClosedProfile(Drawn()));
+
+    Click(QStringLiteral("sketch.driven"));
+    EXPECT_TRUE(workspace.findChild<QToolButton*>(QStringLiteral("sketch.driven"))->isChecked());
+    Click(QStringLiteral("sketch.dimension"));
+    ClickCurve(1);
+    ClickAt(15, -8);
+    ASSERT_TRUE(Drawn().constraints.back().driven) << status;
+    const int size = Drawn().constraints.back().id;
+    Click(QStringLiteral("sketch.driven"));
+    EXPECT_EQ(Canvas()->Editor().ToggleDriven({size}), "");
+    EXPECT_FALSE(Drawn().constraints.back().driven);
 }
 
 TEST_F(DesktopSketchTest, SizesAreTypedWhileDrawing) {
@@ -451,6 +543,17 @@ TEST_F(DesktopSketchTest, SizesAreTypedInTheUnitOfTheDocument) {
     EXPECT_NEAR(circle("1 1/2"), 38.1, 1.0e-6);
     EXPECT_NEAR(circle("12 mm"), 12.0, 1.0e-6);
     EXPECT_NEAR(circle("2*(1+0.5)"), 76.2, 1.0e-6);
+
+    // The box on a dimension shows and takes inches too.
+    const auto dimension = Drawn().constraints.back();
+    ASSERT_TRUE(spark3d::document::IsDimension(dimension.kind));
+    Canvas()->EditSize(dimension.id);
+    auto* box = Canvas()->findChild<QLineEdit*>(QStringLiteral("sketchSize"));
+    ASSERT_NE(box, nullptr);
+    EXPECT_EQ(box->text(), "3");
+    QTest::keyClicks(box, QStringLiteral("2"));
+    QTest::keyClick(box, Qt::Key_Return);
+    EXPECT_NEAR(2.0 * Drawn().curves.back().radius, 50.8, 1.0e-6) << status;
 }
 
 TEST_F(DesktopSketchTest, EscapeEndsTheToolAndLeavesTheSketchOpen) {

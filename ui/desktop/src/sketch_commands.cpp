@@ -390,6 +390,8 @@ void DesktopWorkspace::UpdateSketchButtons() {
         const bool isOn = inSketch_ && (tool != tools.end()
                                                       ? tool->second == sketchCanvas_->CurrentTool()
                                                       : (id == "sketch.construction" && sketchCanvas_->ConstructionMode()) ||
+                                                            (id == "sketch.centerline" && sketchCanvas_->CenterlineMode()) ||
+                                                            (id == "sketch.driven" && sketchCanvas_->DrivenMode()) ||
                                                             (sketchCanvas_->CurrentTool() == Tool::Constrain && id == constraintTool_));
         button->setChecked(isOn);
     }
@@ -463,6 +465,28 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
         UpdateSketchButtons();
         return true;
     }
+    if (id == "sketch.centerline") {
+        if (selection.curves.empty()) {
+            sketchCanvas_->SetCenterlineMode(!sketchCanvas_->CenterlineMode());
+            emit StatusMessage(sketchCanvas_->CenterlineMode() ? tr("New lines are centerlines.")
+                                                               : tr("New lines are part of the profile."));
+        } else {
+            EditedSketch(editor.ToggleCenterline(selection.curves), tr("Changed centerlines."));
+        }
+        UpdateSketchButtons();
+        return true;
+    }
+    if (id == "sketch.driven") {
+        if (selection.constraints.empty()) {
+            sketchCanvas_->SetDrivenMode(!sketchCanvas_->DrivenMode());
+            emit StatusMessage(sketchCanvas_->DrivenMode() ? tr("New dimensions only show a size.")
+                                                           : tr("New dimensions set a size."));
+        } else {
+            EditedSketch(editor.ToggleDriven(selection.constraints), tr("Changed driven dimensions."));
+        }
+        UpdateSketchButtons();
+        return true;
+    }
     if (id == "sketch.delete") {
         if (EditedSketch(editor.Remove(selection), tr("Deleted the selection."))) {
             sketchCanvas_->ClearSelection();
@@ -517,26 +541,9 @@ void DesktopWorkspace::OnSketchConstraint(const std::string& id) {
     }
 }
 
-void DesktopWorkspace::OnSketchPicked(bool beside) {
+void DesktopWorkspace::OnSketchPicked() {
     ClearError();
-    if (sketchCanvas_->CurrentTool() == Tool::Constrain) {
-        if (!beside) {
-            OnSketchConstraint(constraintTool_);
-        }
-        return;
-    }
-    const auto selection = sketchCanvas_->Selection();
-    const bool isOne = selection.points.size() + selection.curves.size() == 1;
-    if (selection.Empty() || (isOne && !beside)) {
-        if (isOne) {
-            emit StatusMessage(tr("Click beside it for its own size, or click a second thing to measure between them."));
-        }
-        return;
-    }
-    if (!AskDimension()) {
-        Refuse(tr("There is no size between these. Click a line, a circle, an arc, two points, two lines, or a point and a line."));
-    }
-    sketchCanvas_->ClearSelection();
+    OnSketchConstraint(constraintTool_);
 }
 
 void DesktopWorkspace::OnSketchDimension() {

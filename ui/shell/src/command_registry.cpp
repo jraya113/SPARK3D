@@ -182,9 +182,11 @@ void CommandRegistry::RegisterDefaults() {
         {"sketch.polygon", "Polygon", "polygon", "", true, false, InRibbonOnly},
         {"sketch.project", "Project Geometry", "project-edge", "P", true, false, InSketchOnly},
         {"sketch.dimension", "Dimension", "dimension", "D", true, false, InSketchOnly},
+        {"sketch.centerline", "Centerline", "centerline", "", true, false, InRibbonOnly},
+        {"sketch.driven", "Driven Dimension", "driven-dimension", "", true, false, InRibbonOnly},
         {"sketch.trim", "Trim", "trim", "X", true, false, InRibbonOnly},
         {"sketch.offset", "Offset", "offset", "O", true, false, InRibbonOnly},
-        {"sketch.finish", "Finish Sketch", "finish-sketch", "Esc", true, false, InSketchOnly},
+        {"sketch.finish", "Finish Sketch", "finish-sketch", "Ctrl+Return", true, false, InSketchOnly},
 
         // Assembly actions
         {"asm.place", "Place Component", "insert-component", "P", false, false,
