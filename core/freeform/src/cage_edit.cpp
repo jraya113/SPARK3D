@@ -1,6 +1,8 @@
 #include "spark3d/freeform/cage_edit.hpp"
 
+#include "cage_fit.hpp"
 #include "cage_join.hpp"
+#include "cage_symmetry.hpp"
 #include "subdivision.hpp"
 
 #include <algorithm>
@@ -19,22 +21,6 @@ namespace {
 
 std::size_t At(int index) {
     return static_cast<std::size_t>(index);
-}
-
-Vec3 UnitOf(const Vec3& v) {
-    const double length = std::sqrt(Dot(v, v));
-    return length > 1.0e-9 ? Times(1.0 / length, v) : Vec3{};
-}
-
-std::set<int> PointsOf(const Cage& cage, const CageSelection& selection) {
-    std::set<int> points;
-    for (const int f : selection.faces) {
-        points.insert(cage.faces[At(f)].begin(), cage.faces[At(f)].end());
-    }
-    for (const auto& edge : selection.edges) {
-        points.insert(edge.begin(), edge.end());
-    }
-    return points;
 }
 
 /// The normal of a face, as long as twice its area.
@@ -62,93 +48,15 @@ Vec3 Turned(const Vec3& v, const Vec3& degrees) {
     return out;
 }
 
-/// The matching parts of a cage on the other side of a plane.
-class Mirror {
-public:
-    Mirror(const Cage& cage, const kernel::Plane3& plane) : cage_(cage), origin_(plane.origin), normal_(UnitOf(plane.normal)) {
-        Vec3 low = cage.points.front();
-        Vec3 high = low;
-        for (const auto& p : cage.points) {
-            low = {std::min(low.x, p.x), std::min(low.y, p.y), std::min(low.z, p.z)};
-            high = {std::max(high.x, p.x), std::max(high.y, p.y), std::max(high.z, p.z)};
-        }
-        const Vec3 size = Minus(high, low);
-        reach_ = 1.0e-5 * std::sqrt(Dot(size, size)) + 1.0e-7;
-    }
-
-    [[nodiscard]] Vec3 operator()(const Vec3& p) const { return Plus(p, normal_, -2.0 * Dot(Minus(p, origin_), normal_)); }
-
-    /// -1 when there is none.
-    [[nodiscard]] int PointAcross(int point) const {
-        const Vec3 wanted = (*this)(cage_.points[At(point)]);
-        for (std::size_t i = 0; i < cage_.points.size(); ++i) {
-            const Vec3 apart = Minus(cage_.points[i], wanted);
-            if (Dot(apart, apart) < reach_ * reach_) {
-                return static_cast<int>(i);
-            }
-        }
-        return -1;
-    }
-
-    /// Fails when the cage has nothing that matches.
-    [[nodiscard]] std::optional<CageSelection> Across(const CageSelection& selection) const {
-        CageSelection out;
-        for (const int f : selection.faces) {
-            std::set<int> wanted;
-            for (const int p : cage_.faces[At(f)]) {
-                wanted.insert(PointAcross(p));
-            }
-            const auto found = std::find_if(cage_.faces.begin(), cage_.faces.end(),
-                                            [&](const auto& face) { return std::set<int>(face.begin(), face.end()) == wanted; });
-            if (found == cage_.faces.end()) {
-                return std::nullopt;
-            }
-            out.faces.push_back(static_cast<int>(found - cage_.faces.begin()));
-        }
-        const auto edges = EdgesOf(cage_);
-        for (const auto& edge : selection.edges) {
-            const auto across = EdgeOf(PointAcross(edge[0]), PointAcross(edge[1]));
-            if (!std::binary_search(edges.begin(), edges.end(), across)) {
-                return std::nullopt;
-            }
-            out.edges.push_back(across);
-        }
-        return out;
-    }
-
-private:
-    const Cage& cage_;
-    Vec3 origin_;
-    Vec3 normal_;
-    double reach_ = 0.0;
-};
-
 /// Where the points of a selection go, by index.
-std::map<int, Vec3> MovedPoints(const Cage& cage, const CageEdit& edit, const CageSelection& across, const Mirror* mirror) {
+Moves MovedPoints(const Cage& cage, const CageEdit& edit, const Mirror* mirror) {
     const auto frame = FrameOf(cage, edit.selection);
     const Vec3 shift = Plus(edit.offset, frame.normal, edit.alongNormal);
-    const auto move = [&](const Vec3& p) {
-        return Plus(Plus(frame.middle, shift), Turned(Minus(p, frame.middle), edit.turnDegrees), edit.scale);
-    };
-    // A point in the plane of the mirror is moved from both sides, and stays in the plane.
-    std::map<int, std::vector<Vec3>> wanted;
+    Moves moved;
     for (const int p : PointsOf(cage, edit.selection)) {
-        wanted[p].push_back(move(cage.points[At(p)]));
+        moved[p] = Plus(Plus(frame.middle, shift), Turned(Minus(cage.points[At(p)], frame.middle), edit.turnDegrees), edit.scale);
     }
-    if (mirror) {
-        for (const int p : PointsOf(cage, across)) {
-            wanted[p].push_back((*mirror)(move((*mirror)(cage.points[At(p)]))));
-        }
-    }
-    std::map<int, Vec3> moved;
-    for (const auto& [p, places] : wanted) {
-        Vec3 sum{};
-        for (const auto& place : places) {
-            sum = Plus(sum, place);
-        }
-        moved[p] = Times(1.0 / static_cast<double>(places.size()), sum);
-    }
-    return moved;
+    return OnBothSides(std::move(moved), mirror);
 }
 
 Out Extrude(Cage cage, const std::set<int>& faces, const std::map<int, Vec3>& moved) {
@@ -199,6 +107,42 @@ Out Extrude(Cage cage, const std::set<int>& faces, const std::map<int, Vec3>& mo
     return Out::Success(std::move(cage));
 }
 
+/// Puts a point on each edge in `cut`, and divides every face that gets two of them.
+void CutFaces(Cage& cage, const std::map<CageEdge, int>& cut) {
+    const std::size_t count = cage.faces.size();
+    for (std::size_t f = 0; f < count; ++f) {
+        std::vector<int> face;
+        std::vector<std::size_t> added;
+        const auto old = cage.faces[f];
+        for (std::size_t i = 0; i < old.size(); ++i) {
+            face.push_back(old[i]);
+            if (const auto on = cut.find(EdgeOf(old[i], old[(i + 1) % old.size()])); on != cut.end()) {
+                added.push_back(face.size());
+                face.push_back(on->second);
+            }
+        }
+        if (added.size() == 2) {
+            const auto from = static_cast<std::ptrdiff_t>(added[0]);
+            const auto to = static_cast<std::ptrdiff_t>(added[1]);
+            std::vector<int> half(face.begin() + from, face.begin() + to + 1);
+            face.erase(face.begin() + from + 1, face.begin() + to);
+            cage.faces.push_back(std::move(half));
+        }
+        cage.faces[f] = std::move(face);
+    }
+    std::vector<CageEdge> creases;
+    for (const auto& crease : cage.creases) {
+        if (const auto on = cut.find(crease); on != cut.end()) {
+            creases.push_back(EdgeOf(crease[0], on->second));
+            creases.push_back(EdgeOf(crease[1], on->second));
+        } else {
+            creases.push_back(crease);
+        }
+    }
+    std::sort(creases.begin(), creases.end());
+    cage.creases = std::move(creases);
+}
+
 /// Cuts the row of faces that crosses the edge from `a` to `b`.
 Out InsertLoop(Cage cage, int a, int b, double position) {
     const Net net(cage);
@@ -243,38 +187,44 @@ Out InsertLoop(Cage cage, int a, int b, double position) {
         }
     }
 
-    const std::size_t count = cage.faces.size();
-    for (std::size_t f = 0; f < count; ++f) {
-        std::vector<int> face;
-        std::vector<std::size_t> added;
-        const auto old = cage.faces[f];
-        for (std::size_t i = 0; i < old.size(); ++i) {
-            face.push_back(old[i]);
-            if (const auto on = cut.find(EdgeOf(old[i], old[(i + 1) % old.size()])); on != cut.end()) {
-                added.push_back(face.size());
-                face.push_back(on->second);
+    CutFaces(cage, cut);
+    return Out::Success(std::move(cage));
+}
+
+/// Puts a point on each of these edges and joins those that lie on one face.
+Out JoinEdges(Cage cage, const std::vector<std::array<int, 2>>& edges, double position) {
+    // Edges that lie across from each other in a face are cut in the same direction.
+    std::map<CageEdge, int> from;
+    std::set<CageEdge> chosen;
+    for (const auto& [a, b] : edges) {
+        chosen.insert(EdgeOf(a, b));
+    }
+    const auto follow = [&]() {
+        for (bool changed = true; changed;) {
+            changed = false;
+            for (const auto& face : cage.faces) {
+                for (std::size_t i = 0; face.size() == 4 && i < 4; ++i) {
+                    const auto here = from.find(EdgeOf(face[i], face[(i + 1) % 4]));
+                    const auto there = EdgeOf(face[(i + 2) % 4], face[(i + 3) % 4]);
+                    if (here != from.end() && chosen.contains(there) && !from.contains(there)) {
+                        from[there] = here->second == face[i] ? face[(i + 3) % 4] : face[(i + 2) % 4];
+                        changed = true;
+                    }
+                }
             }
         }
-        if (added.size() == 2) {
-            const auto from = static_cast<std::ptrdiff_t>(added[0]);
-            const auto to = static_cast<std::ptrdiff_t>(added[1]);
-            std::vector<int> half(face.begin() + from, face.begin() + to + 1);
-            face.erase(face.begin() + from + 1, face.begin() + to);
-            cage.faces.push_back(std::move(half));
-        }
-        cage.faces[f] = std::move(face);
+    };
+    for (const auto& [a, b] : edges) {
+        from.try_emplace(EdgeOf(a, b), a);
+        follow();
     }
-    std::vector<CageEdge> creases;
-    for (const auto& crease : cage.creases) {
-        if (const auto on = cut.find(crease); on != cut.end()) {
-            creases.push_back(EdgeOf(crease[0], on->second));
-            creases.push_back(EdgeOf(crease[1], on->second));
-        } else {
-            creases.push_back(crease);
-        }
+    std::map<CageEdge, int> cut;
+    for (const auto& [edge, start] : from) {
+        const int end = edge[0] == start ? edge[1] : edge[0];
+        cut[edge] = static_cast<int>(cage.points.size());
+        cage.points.push_back(Plus(cage.points[At(start)], Minus(cage.points[At(end)], cage.points[At(start)]), position));
     }
-    std::sort(creases.begin(), creases.end());
-    cage.creases = std::move(creases);
+    CutFaces(cage, cut);
     return Out::Success(std::move(cage));
 }
 
@@ -285,22 +235,30 @@ Out InsertLoops(const Cage& cage, const CageEdit& edit, const Mirror* mirror) {
     if (!(edit.position > 0.01 && edit.position < 0.99)) {
         return Out::Failure("The new edges must lie between both ends of the edge");
     }
-    Cage changed = cage;
     std::vector<std::array<int, 2>> wanted;
     for (const auto& edge : edit.selection.edges) {
         wanted.push_back(edge);
-    }
-    if (mirror) {
-        for (const auto& edge : edit.selection.edges) {
+        if (mirror) {
             wanted.push_back({mirror->PointAcross(edge[0]), mirror->PointAcross(edge[1])});
         }
     }
+    if (!edit.wholeRow) {
+        return JoinEdges(cage, wanted, edit.position);
+    }
+    Cage changed = cage;
     for (const auto& [a, b] : wanted) {
         const auto edges = EdgesOf(changed);
         if (!std::binary_search(edges.begin(), edges.end(), EdgeOf(a, b))) {
             continue; // An earlier one has cut it.
         }
-        auto cut = InsertLoop(std::move(changed), a, b, edit.position);
+        // An edge across the mirror is cut twice, so that both halves stay alike.
+        const bool twice = mirror && mirror->PointAcross(a) == b && std::abs(edit.position - 0.5) > 1.0e-6;
+        const double first = twice ? std::min(edit.position, 1.0 - edit.position) : edit.position;
+        const int middle = static_cast<int>(changed.points.size());
+        auto cut = InsertLoop(std::move(changed), a, b, first);
+        if (cut && twice) {
+            cut = InsertLoop(std::move(cut.value), middle, b, (1.0 - 2.0 * first) / (1.0 - first));
+        }
         if (!cut) {
             return cut;
         }
@@ -310,6 +268,17 @@ Out InsertLoops(const Cage& cage, const CageEdit& edit, const Mirror* mirror) {
 }
 
 } // namespace
+
+std::set<int> PointsOf(const Cage& cage, const CageSelection& selection) {
+    std::set<int> points;
+    for (const int f : selection.faces) {
+        points.insert(cage.faces[At(f)].begin(), cage.faces[At(f)].end());
+    }
+    for (const auto& edge : selection.edges) {
+        points.insert(edge.begin(), edge.end());
+    }
+    return points;
+}
 
 void Tidy(Cage& cage) {
     std::vector<int> place(cage.points.size(), -1);
@@ -395,7 +364,8 @@ Out Edit(const Cage& cage, const CageEdit& edit) {
             return Out::Failure("The form has no such edge");
         }
     }
-    if (edit.action != CageAction::Refine && edit.selection.IsEmpty()) {
+    const bool canBeWhole = edit.action == CageAction::Refine || edit.action == CageAction::Unfreeze || edit.action == CageAction::Symmetry;
+    if (!canBeWhole && edit.selection.IsEmpty()) {
         return Out::Failure("Select faces or edges of the form");
     }
     for (const double value : {edit.offset.x, edit.offset.y, edit.offset.z, edit.alongNormal, edit.turnDegrees.x, edit.turnDegrees.y, edit.turnDegrees.z}) {
@@ -407,10 +377,15 @@ Out Edit(const Cage& cage, const CageEdit& edit) {
         return Out::Failure("The scale must be more than 0");
     }
 
+    if (edit.action == CageAction::Symmetry) {
+        return SetSymmetry(cage, edit);
+    }
+
     std::optional<Mirror> mirror;
     CageSelection across;
-    if (edit.mirror && edit.action != CageAction::Refine) {
-        mirror.emplace(cage, *edit.mirror);
+    const auto& plane = cage.symmetry ? cage.symmetry : edit.mirror;
+    if (plane && !edit.selection.IsEmpty()) {
+        mirror.emplace(cage, *plane);
         const auto found = mirror->Across(edit.selection);
         if (!found) {
             return Out::Failure("The form has nothing that matches on the other side of the plane");
@@ -420,21 +395,24 @@ Out Edit(const Cage& cage, const CageEdit& edit) {
     std::set<int> faces(edit.selection.faces.begin(), edit.selection.faces.end());
     faces.insert(across.faces.begin(), across.faces.end());
 
+    const Mirror* both = mirror ? &*mirror : nullptr;
+
     Out result = Out::Success(cage);
     switch (edit.action) {
-    case CageAction::Move:
-        for (const auto& [p, place] : MovedPoints(cage, edit, across, mirror ? &*mirror : nullptr)) {
-            result.value.points[At(p)] = place;
-        }
-        break;
+    case CageAction::Move: result = Moved(cage, MovedPoints(cage, edit, both)); break;
+    case CageAction::Slide: result = Slide(cage, edit, both); break;
+    case CageAction::Flatten: result = Flatten(cage, edit, both); break;
+    case CageAction::Straighten: result = Straighten(cage, edit, both); break;
+    case CageAction::PullTo: result = PullTo(cage, edit, both); break;
+    case CageAction::Match: result = Match(cage, edit, both); break;
     case CageAction::Extrude:
         if (faces.empty() || !edit.selection.edges.empty()) {
             return Out::Failure("Select faces of the form to pull out");
         }
-        result = Extrude(cage, faces, MovedPoints(cage, edit, across, mirror ? &*mirror : nullptr));
+        result = Extrude(cage, faces, MovedPoints(cage, edit, both));
         break;
     case CageAction::InsertLoop:
-        result = InsertLoops(cage, edit, mirror ? &*mirror : nullptr);
+        result = InsertLoops(cage, edit, both);
         break;
     case CageAction::Crease:
     case CageAction::Smooth: {
@@ -470,8 +448,26 @@ Out Edit(const Cage& cage, const CageEdit& edit) {
         Tidy(result.value);
         break;
     case CageAction::Refine:
-        result.value = Subdivide(cage).cage;
+        if (!edit.selection.edges.empty()) {
+            return Out::Failure("Select only faces of the form to divide");
+        }
+        if (faces.empty()) {
+            result.value = RefineAll(cage);
+            const auto problem = CheckCage(result.value);
+            return problem.empty() ? result : Out::Failure(problem);
+        }
+        result.value = RefineFaces(cage, faces);
         break;
+    case CageAction::Freeze:
+        result.value.frozen = Frozen(cage, edit.selection, across);
+        return result;
+    case CageAction::Unfreeze:
+        if (cage.frozen.empty()) {
+            return Out::Failure("No part of the form is frozen");
+        }
+        result.value.frozen = edit.selection.IsEmpty() ? std::vector<int>{} : Unfrozen(cage, edit.selection, across);
+        return result;
+    case CageAction::Symmetry: break; // Is done already.
     case CageAction::Bridge:
         result = Bridge(cage, edit, across);
         break;
@@ -487,6 +483,9 @@ Out Edit(const Cage& cage, const CageEdit& edit) {
     }
     if (result) {
         if (const auto problem = CheckCage(result.value); !problem.empty()) {
+            return Out::Failure(problem);
+        }
+        if (const auto problem = CarryOver(cage, result.value); !problem.empty()) {
             return Out::Failure(problem);
         }
     }

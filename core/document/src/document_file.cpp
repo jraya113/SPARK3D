@@ -405,7 +405,15 @@ json ToJson(const freeform::Cage& cage) {
     for (const auto& p : cage.points) {
         points.push_back(json::array({Finite(p.x), Finite(p.y), Finite(p.z)}));
     }
-    return {{"points", points}, {"faces", cage.faces}, {"creases", cage.creases}};
+    json out{{"points", points}, {"faces", cage.faces}, {"creases", cage.creases}};
+    if (!cage.frozen.empty()) {
+        out["frozen"] = cage.frozen;
+    }
+    if (cage.symmetry) {
+        const auto& [o, n, x] = *cage.symmetry;
+        out["symmetry"] = {Finite(o.x), Finite(o.y), Finite(o.z), Finite(n.x), Finite(n.y), Finite(n.z)};
+    }
+    return out;
 }
 
 freeform::Cage CageFrom(const json& j) {
@@ -418,6 +426,12 @@ freeform::Cage CageFrom(const json& j) {
         cage.creases.push_back(freeform::EdgeOf(c.at(0).get<int>(), c.at(1).get<int>()));
     }
     std::sort(cage.creases.begin(), cage.creases.end());
+    cage.frozen = j.value("frozen", std::vector<int>{});
+    std::sort(cage.frozen.begin(), cage.frozen.end());
+    if (const auto plane = j.find("symmetry"); plane != j.end()) {
+        const auto at = [&](std::size_t i) { return plane->at(i).get<double>(); };
+        cage.symmetry = kernel::Plane3{{at(0), at(1), at(2)}, {at(3), at(4), at(5)}, {}};
+    }
     return cage;
 }
 

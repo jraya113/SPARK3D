@@ -26,15 +26,6 @@ std::size_t At(int index) {
     return static_cast<std::size_t>(index);
 }
 
-double LengthOf(const Vec3& v) {
-    return std::sqrt(Dot(v, v));
-}
-
-Vec3 UnitOf(const Vec3& v) {
-    const double length = LengthOf(v);
-    return length > 1.0e-9 ? Times(1.0 / length, v) : Vec3{};
-}
-
 /// A run of edges that new faces can grow from. It runs the way that the new faces go around.
 struct Rim {
     std::vector<int> points; // A closed one does not repeat its first point.

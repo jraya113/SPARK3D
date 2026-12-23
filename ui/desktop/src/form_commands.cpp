@@ -1,13 +1,18 @@
 // Freeform bodies: the panel that makes one, and the panel that pulls it into shape.
 #include "feature_form.hpp"
 
+#include "spark3d/document/space_sketch.hpp"
 #include "spark3d/freeform/cage_edit.hpp"
+#include "spark3d/freeform/cage_sections.hpp"
+#include "spark3d/kernel/kernel_adapter.hpp"
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QListWidget>
 #include <QToolButton>
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -20,7 +25,7 @@ using freeform::CageAction;
 
 namespace {
 
-enum class StartForm { Box, Cylinder, Sphere, Ring, Sheet };
+enum class StartForm { Box, Cylinder, Sphere, Ring, Sheet, Extrusion, Revolution, Sweep, Loft };
 
 /// The plane through the middle of a form that lies across an axis: 0 for X, 1 for Y, 2 for Z.
 kernel::Plane3 MiddlePlane(const freeform::Cage& cage, int axis) {
@@ -67,7 +72,31 @@ void DesktopWorkspace::OnEditForm() {
 
 void FeatureForm::NewForm() {
     auto* type = panel_.AddChoice(QStringLiteral("type"), Tr("Start with:"),
-                                  {Tr("Box"), Tr("Cylinder"), Tr("Sphere"), Tr("Ring"), Tr("Flat sheet")});
+                                  {Tr("Box"), Tr("Cylinder"), Tr("Sphere"), Tr("Ring"), Tr("Flat sheet"), Tr("Extrusion"), Tr("Revolution"), Tr("Sweep"),
+                                   Tr("Loft")});
+    const auto isSketch = [](const std::optional<FeatureNode>& f) {
+        return f && (f->type == FeatureType::Sketch || f->type == FeatureType::Sketch3D);
+    };
+    const bool sketchFirst = isSketch(workspace_.session_.GetFeature(workspace_.FocusedFeature().toStdString()));
+    auto* sketch = SketchChoice("sketch", Tr("Sketch:"), Shape::Lines, start_.referenceFeatureId, true);
+    auto* axis = AxisLine(sketch);
+    auto* path = SketchChoice("path", Tr("Path:"), Shape::Open, {}, true);
+    panel_.SetSection(ParameterDialog::Section::Input);
+    auto* sections = panel_.AddList(QStringLiteral("sections"), Tr("Outlines, in order:"), true);
+    panel_.SetSection(ParameterDialog::Section::Behavior);
+    for (const auto& f : workspace_.session_.ListFeatures()) {
+        if (!isSketch(f) || !document::IsActive(f) || (f.sketch && document::ProfileOf(*f.sketch).empty())) {
+            continue;
+        }
+        auto* item = new QListWidgetItem(QString::fromStdString(f.name.empty() ? f.id : f.name));
+        item->setData(Qt::UserRole, QString::fromStdString(f.id));
+        item->setFlags((item->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsDropEnabled);
+        item->setCheckState(f.sketch && document::IsClosedProfile(*f.sketch) && !workspace_.IsSketchUsed(f.id) ? Qt::Checked : Qt::Unchecked);
+        sections->addItem(item);
+    }
+    if (sketchFirst) {
+        type->setCurrentIndex(static_cast<int>(StartForm::Extrusion));
+    }
     const auto size = [this](const char* name, const QString& label, double value) {
         return panel_.AddLength(QString::fromLatin1(name), label, value, 0.01, kReach);
     };
@@ -76,6 +105,8 @@ void FeatureForm::NewForm() {
     auto* radius = size("radius", Tr("Radius:"), 25.0);
     auto* tube = size("tube", Tr("Radius of the tube:"), 8.0);
     auto* height = size("height", Tr("Height (Z):"), 30.0);
+    auto* length = panel_.AddLength(QStringLiteral("length"), Tr("Length:"), 30.0, -kReach, kReach);
+    auto* angle = panel_.AddAngle(QStringLiteral("angle"), Tr("Angle:"), 360.0, 0.1, 360.0);
     auto* sharp = panel_.AddCheck(QStringLiteral("sharp"), Tr("Sharp edges at the ends"), true);
     const auto count = [this](const char* name, const QString& label, int value, int least) {
         auto* box = panel_.AddWholeNumber(QString::fromLatin1(name), label, value, least, 24);
@@ -87,6 +118,11 @@ void FeatureForm::NewForm() {
     auto* around = count("facesAround", Tr("Faces around:"), 8, 3);
     auto* aroundTube = count("facesTube", Tr("Faces around the tube:"), 6, 3);
     auto* up = count("facesZ", Tr("Faces along Z:"), 2, 1);
+    auto* outline = panel_.AddWholeNumber(QStringLiteral("facesOutline"), Tr("Faces along the outline:"), 8, 1, 64);
+    outline->setToolTip(Tr("Every side between two corners gets at least one"));
+    auto* rows = panel_.AddWholeNumber(QStringLiteral("rows"), Tr("Rows of faces:"), 4, 1, 32);
+    rows->setToolTip(Tr("Along the way of the sketch, or between two outlines of a loft"));
+    auto* closeEnds = panel_.AddCheck(QStringLiteral("closeEnds"), Tr("Close the ends"), true);
 
     const auto form = [type]() { return static_cast<StartForm>(type->currentIndex()); };
     OnChange([=, this]() {
@@ -95,7 +131,7 @@ void FeatureForm::NewForm() {
         const bool tall = k == StartForm::Box || k == StartForm::Cylinder;
         panel_.SetShown(width, flatSides);
         panel_.SetShown(depth, flatSides);
-        panel_.SetShown(radius, !flatSides);
+        panel_.SetShown(radius, k == StartForm::Cylinder || k == StartForm::Sphere || k == StartForm::Ring);
         panel_.SetShown(tube, k == StartForm::Ring);
         panel_.SetShown(height, tall);
         panel_.SetShown(sharp, k == StartForm::Cylinder);
@@ -104,14 +140,76 @@ void FeatureForm::NewForm() {
         panel_.SetShown(around, k == StartForm::Cylinder || k == StartForm::Ring);
         panel_.SetShown(aroundTube, k == StartForm::Ring);
         panel_.SetShown(up, tall);
+        const bool one = k == StartForm::Extrusion || k == StartForm::Revolution || k == StartForm::Sweep;
+        panel_.SetShown(sketch, one);
+        panel_.SetShown(axis, k == StartForm::Revolution);
+        panel_.SetShown(path, k == StartForm::Sweep);
+        panel_.SetShown(sections, k == StartForm::Loft);
+        panel_.SetShown(length, k == StartForm::Extrusion);
+        panel_.SetShown(angle, k == StartForm::Revolution);
+        for (QWidget* input : std::initializer_list<QWidget*>{outline, rows, closeEnds}) {
+            panel_.SetShown(input, one || k == StartForm::Loft);
+        }
     });
 
     auto problem = std::make_shared<QString>();
     problemOfInputs_ = [problem]() { return *problem; };
     const auto whole = [](const ValueBox* box) { return static_cast<int>(box->value()); };
+    /// The form of the sketches, where they lie.
+    const auto fromSketch = [=, this](const FeatureNode& f, StartForm k) {
+        using Out = kernel::Result<freeform::Cage>;
+        const freeform::SectionOptions options{whole(outline), whole(rows), closeEnds->isChecked()};
+        const auto sketchOf = [this](const QVariant& id) { return workspace_.session_.GetFeature(id.toString().toStdString()); };
+        const auto linesOf = [&](const QVariant& id) {
+            const auto drawn = sketchOf(id);
+            return drawn && (drawn->sketch || !drawn->curves.IsNull())
+                       ? document::PathOf(*drawn)
+                       : kernel::Result<kernel::Shape>::Failure("Draw a sketch with the outline first");
+        };
+        if (k == StartForm::Loft) {
+            std::vector<kernel::Shape> outlines;
+            for (int i = 0; i < sections->count(); ++i) {
+                if (sections->item(i)->checkState() == Qt::Checked) {
+                    const auto lines = linesOf(sections->item(i)->data(Qt::UserRole));
+                    if (!lines) {
+                        return Out::Failure(lines.error);
+                    }
+                    outlines.push_back(lines.value);
+                }
+            }
+            return freeform::FormFromLoft(outlines, options);
+        }
+        const auto lines = linesOf(sketch->currentData());
+        if (!lines) {
+            return Out::Failure(lines.error);
+        }
+        const auto drawn = sketchOf(sketch->currentData());
+        if (k == StartForm::Sweep) {
+            if (path->currentData() == sketch->currentData()) {
+                return Out::Failure("Select another sketch as the path");
+            }
+            const auto way = linesOf(path->currentData());
+            return way ? freeform::FormFromSweep(lines.value, way.value, options) : Out::Failure(way.error);
+        }
+        if (!drawn->sketch) {
+            return Out::Failure("This needs a sketch on a plane");
+        }
+        if (k == StartForm::Revolution) {
+            const auto around = document::SketchAxis(f, *drawn);
+            return around ? freeform::FormFromRevolution(lines.value, around.value, angle->value(), options) : Out::Failure(around.error);
+        }
+        const auto& n = drawn->plane.normal;
+        const double size = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+        const double far = length->value() / size;
+        return freeform::FormFromExtrusion(lines.value, {far * n.x, far * n.y, far * n.z}, options);
+    };
     OnRead([=, this](FeatureNode& f) {
         const auto k = form();
+        const bool sketched = k >= StartForm::Extrusion;
         const auto cage = [&]() {
+            if (sketched) {
+                return fromSketch(f, k);
+            }
             switch (k) {
             case StartForm::Box:
                 return freeform::MakeBox(width->value(), depth->value(), height->value(), {whole(across), whole(along), whole(up)});
@@ -120,13 +218,18 @@ void FeatureForm::NewForm() {
             case StartForm::Sphere: return freeform::MakeSphere(radius->value());
             case StartForm::Ring:
                 return freeform::MakeTorus(radius->value(), tube->value(), {whole(around), whole(aroundTube), 1});
-            case StartForm::Sheet: break;
+            default: break;
             }
             return freeform::MakePlane(width->value(), depth->value(), {whole(across), whole(along), 1});
         }();
+        f.parameters.erase(document::param::kAxisLine); // Is used up.
         *problem = cage ? QString() : QString::fromStdString(cage.error);
         if (!cage) {
             f.cage.reset();
+            return;
+        }
+        if (sketched) {
+            f.cage = std::make_shared<const freeform::Cage>(cage.value);
             return;
         }
         const double reach = k == StartForm::Box || k == StartForm::Sheet ? width->value() / 2.0
@@ -177,11 +280,19 @@ void FeatureForm::EditForm() {
     add(Tr("Sharpen edges"), CageAction::Crease);
     add(Tr("Smooth edges"), CageAction::Smooth);
     add(Tr("Delete faces"), CageAction::Delete);
-    add(Tr("Refine all"), CageAction::Refine);
+    add(Tr("Divide faces"), CageAction::Refine);
     add(Tr("Bridge"), CageAction::Bridge);
     add(Tr("Fill hole"), CageAction::Fill);
     add(Tr("Weld edges"), CageAction::Weld);
     add(Tr("Merge to a point"), CageAction::Collapse);
+    add(Tr("Slide edges"), CageAction::Slide);
+    add(Tr("Flatten"), CageAction::Flatten);
+    add(Tr("Straighten edges"), CageAction::Straighten);
+    add(Tr("Pull to a face"), CageAction::PullTo);
+    add(Tr("Match an edge"), CageAction::Match);
+    add(Tr("Freeze"), CageAction::Freeze);
+    add(Tr("Unfreeze"), CageAction::Unfreeze);
+    add(Tr("Symmetry"), CageAction::Symmetry);
     const auto chosen = [action]() { return static_cast<CageAction>(action->currentData().toInt()); };
 
     const auto length = [this](const char* name, const QString& label) {
@@ -199,6 +310,14 @@ void FeatureForm::EditForm() {
     auto* turnZ = angle("turnZ", Tr("Turn around Z:"));
     auto* scale = panel_.AddRatio(QStringLiteral("scale"), Tr("Scale:"), 1.0, 0.01, 100.0);
     auto* position = panel_.AddRatio(QStringLiteral("position"), Tr("Where, from 0 to 1:"), 0.5, 0.02, 0.98);
+    auto* wholeRow = panel_.AddCheck(QStringLiteral("wholeRow"), Tr("Through the whole row of faces"), true);
+    wholeRow->setToolTip(Tr("Without it, only the selected edges are joined within their faces"));
+    auto* slide = panel_.AddRatio(QStringLiteral("slide"), Tr("How far, from -1 to 1:"), 0.5, -0.95, 0.95);
+    slide->setToolTip(Tr("1 is where the next edge on one side lies, and -1 the one on the other side"));
+    auto* target = Pick("target", Tr("Of another body:"), Tr("Select a face, or an edge to match"), {Kind::Face, Kind::Edge});
+    target->button->setToolTip(Tr("The other body has to be above the form in the browser"));
+    auto* tangent = panel_.AddCheck(QStringLiteral("tangent"), Tr("Run on smoothly"), true);
+    auto* otherFace = panel_.AddCheck(QStringLiteral("otherFace"), Tr("From the other face at the edge"), false);
     auto* segments = panel_.AddWholeNumber(QStringLiteral("segments"), Tr("Rows of faces:"), 3, 1, 20);
     auto* arch = panel_.AddRatio(QStringLiteral("arch"), Tr("Arch:"), 1.0, 0.0, 10.0);
     arch->setToolTip(Tr("How far the bridge goes straight out before it bends over to the other side"));
@@ -206,6 +325,8 @@ void FeatureForm::EditForm() {
     auto* mirror = panel_.AddChoice(QStringLiteral("mirror"), Tr("Same on the other side:"),
                                     {Tr("No"), Tr("Across X"), Tr("Across Y"), Tr("Across Z")});
     mirror->setToolTip(Tr("Changes the matching parts on the other side of the middle of the form too"));
+    auto* otherSide = panel_.AddCheck(QStringLiteral("otherSide"), Tr("Keep the other half"), false);
+    otherSide->setToolTip(Tr("Where the halves differ, one of them is replaced by a copy of the other"));
 
     OnChange([=, this]() {
         const auto a = chosen();
@@ -214,11 +335,24 @@ void FeatureForm::EditForm() {
             panel_.SetShown(input, moves);
         }
         panel_.SetShown(position, a == CageAction::InsertLoop);
+        panel_.SetShown(wholeRow, a == CageAction::InsertLoop);
+        panel_.SetShown(slide, a == CageAction::Slide);
+        const bool hadTarget = target->shown;
+        panel_.SetShown(target->button, a == CageAction::PullTo || a == CageAction::Match);
+        panel_.SetShown(tangent, a == CageAction::Match);
+        panel_.SetShown(otherFace, a == CageAction::Match && tangent->isChecked());
+        panel_.SetShown(otherSide, a == CageAction::Symmetry && mirror->currentIndex() > 0);
+        parts->optional = a == CageAction::Refine || a == CageAction::Unfreeze;
         panel_.SetShown(segments, a == CageAction::Bridge);
         panel_.SetShown(arch, a == CageAction::Bridge);
-        panel_.SetShown(whole, a == CageAction::Bridge || a == CageAction::Weld);
-        panel_.SetShown(mirror, a != CageAction::Refine);
-        panel_.SetShown(parts->button, a != CageAction::Refine);
+        panel_.SetShown(whole, a == CageAction::Bridge || a == CageAction::Weld || a == CageAction::Match);
+        whole->setText(a == CageAction::Match ? Tr("The whole side up to its corners") : Tr("Go all around each opening"));
+        panel_.SetShown(mirror, a == CageAction::Symmetry || !cage->symmetry);
+        panel_.SetShown(parts->button, a != CageAction::Symmetry);
+        if (target->shown && !hadTarget && parts->items.empty()) {
+            panel_.Activate(parts); // The form comes first.
+        }
+        workspace_.ShowPrompt();
     });
 
     // Dragging the form in the 3D view moves what is selected.
@@ -240,7 +374,11 @@ void FeatureForm::EditForm() {
     };
     workspace_.UpdateBodyDrags();
 
-    OnRead([=](FeatureNode& f) {
+    freeform::CageSelection all;
+    for (std::size_t i = 0; i < cage->faces.size(); ++i) {
+        all.faces.push_back(static_cast<int>(i));
+    }
+    OnRead([=, this](FeatureNode& f) {
         freeform::CageEdit edit;
         edit.action = chosen();
         for (const auto& item : parts->items) {
@@ -264,7 +402,9 @@ void FeatureForm::EditForm() {
         edit.offset = {x->value(), y->value(), z->value()};
         edit.turnDegrees = {turnX->value(), turnY->value(), turnZ->value()};
         edit.scale = scale->value();
-        edit.position = position->value();
+        edit.position = edit.action == CageAction::Slide ? slide->value() : position->value();
+        edit.wholeRow = wholeRow->isChecked();
+        edit.keepOtherSide = otherSide->isChecked();
         edit.segments = static_cast<int>(segments->value());
         edit.arch = arch->value();
         edit.wholeOpenings = whole->isChecked();
@@ -272,9 +412,29 @@ void FeatureForm::EditForm() {
             edit.mirror = MiddlePlane(*cage, mirror->currentIndex() - 1);
         }
         problem->clear();
-        if (edit.action == CageAction::Refine) {
+        if (edit.action == CageAction::Symmetry) {
             edit.selection = {};
-        } else if (edit.selection.IsEmpty()) {
+        }
+        if ((edit.action == CageAction::PullTo || edit.action == CageAction::Match) && !target->items.empty()) {
+            const auto& item = target->items.back();
+            const bool wantsEdge = edit.action == CageAction::Match;
+            if (item.bodyId == bodyId || item.occtIndex < 0 || (item.kind == Kind::Edge) != wantsEdge) {
+                *problem = wantsEdge ? DesktopWorkspace::tr("Select an edge of another body to match")
+                                     : DesktopWorkspace::tr("Select a face of another body to pull the form to");
+                f.cage = cage;
+                return;
+            }
+            const auto body = workspace_.session_.GetBodyShape(item.bodyId);
+            if (body) {
+                const auto part = wantsEdge ? kernel::KernelAdapter::GetEdgeSubShape(body.value, item.occtIndex)
+                                            : kernel::KernelAdapter::GetFaceSubShape(body.value, item.occtIndex);
+                edit.target = part ? part.value : kernel::Shape{};
+                if (wantsEdge && tangent->isChecked()) {
+                    edit.targetFace = freeform::FaceBeside(body.value, item.occtIndex, FrameOf(*cage, all).middle, otherFace->isChecked());
+                }
+            }
+        }
+        if (edit.selection.IsEmpty() && !parts->optional && edit.action != CageAction::Symmetry) {
             *problem = parts->items.empty() ? QString() : DesktopWorkspace::tr("Select faces of the form, or edges between them");
             f.cage = cage;
             return;

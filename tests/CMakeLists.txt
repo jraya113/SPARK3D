@@ -13,6 +13,7 @@ add_executable(spark3d_core_tests
     sheet_file_tests.cpp
     feature_history_tests.cpp
     freeform_tests.cpp
+    freeform_tools_tests.cpp
     modeling_features_tests.cpp
     sheet_metal_feature_tests.cpp
     sketch_solids_tests.cpp
