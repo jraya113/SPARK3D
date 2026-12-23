@@ -2,6 +2,7 @@
 
 #include "spark3d/freeform/cage.hpp"
 
+#include <cmath>
 #include <map>
 #include <vector>
 
@@ -16,6 +17,13 @@ namespace spark3d::freeform {
 [[nodiscard]] inline double Dot(const kernel::Vec3& a, const kernel::Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 [[nodiscard]] inline kernel::Vec3 Cross(const kernel::Vec3& a, const kernel::Vec3& b) {
     return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+[[nodiscard]] inline double LengthOf(const kernel::Vec3& v) { return std::sqrt(Dot(v, v)); }
+/// 0 for a vector without a length.
+[[nodiscard]] inline kernel::Vec3 UnitOf(const kernel::Vec3& v) {
+    const double length = LengthOf(v);
+    return length > 1.0e-9 ? Times(1.0 / length, v) : kernel::Vec3{};
 }
 
 /// What touches what in a cage. The cage has to be valid.
@@ -75,6 +83,12 @@ struct Patch {
 /// Catmull and Clark itself, and near such points they come close to it (Loop and Schaefer, 2008). There, they
 /// have the degree 5, so that the surface has no kink between two of them.
 [[nodiscard]] std::vector<Patch> PatchesOf(const Cage& cage);
+
+/// Where the surface is at each point of a cage.
+[[nodiscard]] std::vector<kernel::Vec3> SurfaceAt(const Cage& cage);
+
+/// Moves points of a cage until the surface goes through these places. Other points stay.
+void PullThrough(Cage& cage, const std::map<int, kernel::Vec3>& places);
 
 [[nodiscard]] kernel::Vec3 PointOn(const Patch& patch, double u, double v);
 

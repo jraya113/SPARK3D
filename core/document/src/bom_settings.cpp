@@ -157,12 +157,12 @@ BomStructure BomSettings::StructureOf(const BomLine& line) const {
 }
 
 std::string BomSettings::Cell(const BomLine& line, const std::string& column) const {
-    const auto part = parts.find(BomKey(line));
-    if (part == parts.end()) {
-        return {};
+    if (const auto part = parts.find(BomKey(line)); part != parts.end()) {
+        if (const auto cell = part->second.cells.find(column); cell != part->second.cells.end()) {
+            return cell->second;
+        }
     }
-    const auto cell = part->second.cells.find(column);
-    return cell == part->second.cells.end() ? std::string() : cell->second;
+    return TextOf(line.properties, column);
 }
 
 void BomSettings::SetCell(const BomLine& line, const std::string& column, const std::string& text) {

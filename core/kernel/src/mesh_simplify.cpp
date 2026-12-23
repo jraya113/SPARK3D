@@ -1,3 +1,4 @@
+#include "mesh_round.hpp"
 #include "spark3d/kernel/mesh_shape.hpp"
 
 #include <algorithm>
@@ -19,7 +20,6 @@ namespace spark3d::kernel {
 
 namespace {
 
-using Index = std::uint32_t;
 
 Vec3 Plus(const Vec3& a, const Vec3& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 Vec3 Minus(const Vec3& a, const Vec3& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
@@ -411,7 +411,7 @@ Triangles SimplifyMesh(const Triangles& mesh, std::size_t triangles) {
     return simplifier.Take();
 }
 
-std::size_t EstimateFaces(const Triangles& mesh) {
+std::size_t CountFlatGroups(const Triangles& mesh) {
     const Triangles joined = JoinCorners(mesh);
     const auto count = static_cast<Index>(joined.corners.size());
     std::vector<Vec3> normals;

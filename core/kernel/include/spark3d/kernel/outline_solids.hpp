@@ -27,6 +27,10 @@ namespace spark3d::kernel {
 /// A round wire along a smooth curve through the points.
 [[nodiscard]] Result<Shape> MakeRoundWire(const std::vector<Vec3>& points, double diameter);
 
+/// A solid that goes once around and closes, such as a groove for a cam. Each loop has the way of one corner
+/// of its section, as points of which the last one is not the first one again. All have as many points.
+[[nodiscard]] Result<Shape> MakeClosedBand(const std::vector<std::vector<Vec3>>& loops);
+
 /// Turns a closed outline in the X-Z half plane around the Z axis. `u` is the distance from the
 /// axis and `v` the height.
 [[nodiscard]] Result<Shape> TurnOutline(const std::vector<ProfileCurve>& outline);

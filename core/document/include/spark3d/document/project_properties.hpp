@@ -1,6 +1,7 @@
 #pragma once
 
 #include "spark3d/document/command_session.hpp"
+#include "spark3d/document/configuration_table.hpp"
 
 #include <array>
 #include <map>
@@ -84,6 +85,9 @@ CommandResult StoreProjectProperties(ICommandSession& session, const ProjectProp
 
 /// Why these properties cannot be stored, or empty. Two of them must not have the same name.
 [[nodiscard]] std::string CheckProperties(const ProjectProperties& properties);
+
+/// The properties as the shown version of the document has them, when its table of sizes has columns for some.
+[[nodiscard]] ProjectProperties OfVersion(ProjectProperties properties, const ConfigurationTable& table);
 
 /// Texts by the name of the property.
 using PropertyTexts = std::vector<std::pair<std::string, std::string>>;

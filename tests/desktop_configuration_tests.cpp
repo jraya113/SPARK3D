@@ -1,6 +1,8 @@
 // The window with the table of sizes, and the configurations in the model browser.
 #include "desktop_test_fixture.hpp"
 
+#include "spark3d/document/project_properties.hpp"
+
 #include <QDir>
 #include <QMenu>
 #include <QTableWidget>
@@ -138,4 +140,26 @@ TEST_F(DesktopConfigurationTest, ExportsOneFileForEachVersion) {
     ASSERT_TRUE(workspace.OpenFile(folder.filePath(QStringLiteral("Part1 - Large_wide.spark3d"))));
     EXPECT_NEAR(Volume(body), 8000.0, 1e-6);
     EXPECT_TRUE(session.Configurations().rows.empty());
+}
+
+TEST_F(DesktopConfigurationTest, AVersionHasItsOwnPartNumber) {
+    MakeTwo();
+    Use([&](QDialog& dialog, QTableWidget& table) {
+        auto* menu = dialog.findChild<QPushButton*>(QStringLiteral("configurationColumns"))->menu();
+        emit menu->aboutToShow();
+        for (auto* action : menu->actions()) {
+            if (action->text() == QStringLiteral("Properties")) {
+                ASSERT_NE(action->menu(), nullptr);
+                action->menu()->actions().front()->trigger();
+                break;
+            }
+        }
+        QApplication::processEvents();
+        ASSERT_EQ(table.columnCount(), 4);
+        EXPECT_EQ(table.horizontalHeaderItem(2)->text(), QStringLiteral("Part Number"));
+        Type(table, 1, 2, "B-2");
+        EXPECT_EQ(Problem(dialog), "");
+    });
+    ASSERT_TRUE(session.ActivateConfiguration("Large/wide").ok);
+    EXPECT_EQ(spark3d::document::TextOf(spark3d::document::PropertiesOf(session), "Part Number"), "B-2");
 }

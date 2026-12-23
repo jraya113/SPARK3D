@@ -4,6 +4,7 @@
 
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/project_properties.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -275,6 +276,7 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         return Unusable(std::move(part), shown + " cannot be used: " + state.error);
     }
     DocumentSession session;
+    session.SetPartLoader([this](const std::string& other, const std::string& version) { return Load(other, version); });
     if (const auto opened = session.LoadState(state.value); !opened.ok) {
         return Unusable(std::move(part), shown + " cannot be used: " + opened.error);
     }
@@ -299,13 +301,17 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
             part.properties.erase(kAppearanceColumn); // It belongs to the material of the document.
         }
         for (const auto& [property, text] : row->properties) {
-            if (!text.empty()) {
+            if (!text.empty() && IsLookColumn(property)) {
                 part.properties[property] = text;
                 part.hasVersionLook = true;
             }
         }
     }
     part.records = state.value.records;
+    if (std::any_of(table.properties.begin(), table.properties.end(), [](const auto& column) { return !IsLookColumn(column); })) {
+        auto& record = part.records[std::string(kProjectRecord)];
+        record = ProjectPropertiesText(OfVersion(ParseProjectProperties(record), table)); // Each version has its own part number.
+    }
     if (const auto error = TakeBodies(session, part); !error.empty()) {
         return Unusable(std::move(part), shown + " cannot be used: " + error);
     }
