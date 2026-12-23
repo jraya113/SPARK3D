@@ -304,6 +304,70 @@ TEST_F(ModelSceneTest, FacesHaveColorsOfTheirOwn) {
     EXPECT_FALSE(mapper->GetScalarVisibility());
 }
 
+TEST_F(ModelSceneTest, PicturesLieOnTheirFaces) {
+    scene_.Sync(CaptureBodies(session_));
+    const auto actors = [this]() { return renderer_->GetActors()->GetNumberOfItems(); };
+    const auto textured = [this]() {
+        std::vector<vtkActor*> found;
+        auto* all = renderer_->GetActors();
+        all->InitTraversal();
+        while (auto* actor = all->GetNextActor()) {
+            if (actor->GetTexture() && actor->GetMapper()->GetInputDataObject(0, 0) && actor->GetProperty()->GetAmbient() == 0.35) {
+                found.push_back(actor);
+            }
+        }
+        return found;
+    };
+    const int before = actors();
+    auto image = std::make_shared<viewport::DecalImage>();
+    *image = {1, 2, {255, 0, 0, 255, 0, 0, 255, 128}};
+    viewport::DecalLook decal;
+    decal.image = image;
+    decal.faces = {*session_.ResolveFaceIndex("body_1", TopFaceId("body_1"))};
+    decal.place.middle = {20.0, 20.0, 40.0};
+    decal.place.width = 10.0;
+    decal.place.height = 20.0;
+    viewport::BodyLook look{"body_1", {}};
+    look.decals = {decal};
+    scene_.SetBodyLooks({look});
+    ASSERT_EQ(textured().size(), 1U);
+    auto* actor = textured()[0];
+    const auto* box = actor->GetMapper()->GetBounds();
+    EXPECT_NEAR(box[0], 15.0, 1.0e-4);
+    EXPECT_NEAR(box[1], 25.0, 1.0e-4);
+    EXPECT_NEAR(box[2], 10.0, 1.0e-4);
+    EXPECT_NEAR(box[3], 30.0, 1.0e-4);
+    EXPECT_NEAR(box[4], 40.0, 1.0e-4);
+    EXPECT_NEAR(box[5], 40.0, 1.0e-4);
+    EXPECT_TRUE(actor->GetVisibility());
+    EXPECT_FALSE(actor->GetPickable());
+
+    scene_.SetDisplayMode(viewport::DisplayMode::Wireframe);
+    EXPECT_FALSE(actor->GetVisibility());
+    scene_.SetDisplayMode(viewport::DisplayMode::Realistic);
+    EXPECT_TRUE(actor->GetVisibility());
+    scene_.SetHiddenBodies({"body_1"});
+    EXPECT_FALSE(actor->GetVisibility());
+    scene_.SetHiddenBodies({});
+    scene_.SetBodyShifts({{"body_1", {{0.0, 0.0, 50.0}, {0.0, 0.0, 1.0}, {1.0, 0.0, 0.0}}}});
+    EXPECT_NEAR(actor->GetBounds()[4], 90.0, 1.0e-4) << "It moves with its body";
+    scene_.SetBodyShifts({});
+    EXPECT_NEAR(actor->GetBounds()[4], 40.0, 1.0e-4);
+
+    look.opacity = 0.5;
+    scene_.SetBodyLooks({look});
+    EXPECT_NEAR(textured()[0]->GetProperty()->GetOpacity(), 0.5, 1.0e-6) << "It fades with its body";
+    look.opacity = 1.0;
+    scene_.SetBodyLooks({look});
+    EXPECT_NEAR(textured()[0]->GetProperty()->GetOpacity(), 1.0, 1.0e-6);
+
+    look.decals[0].faces = {*session_.ResolveFaceIndex("body_1", TopFaceId("body_1")) == 0 ? 1 : 0};
+    scene_.SetBodyLooks({look});
+    EXPECT_TRUE(textured().empty()) << "The picture does not reach that face";
+    scene_.SetBodyLooks({});
+    EXPECT_EQ(actors(), before);
+}
+
 TEST_F(ModelSceneTest, PicksTheFaceTheDocumentKnows) {
     scene_.Sync(CaptureBodies(session_));
     scene_.SetStandardView(StandardView::Top);

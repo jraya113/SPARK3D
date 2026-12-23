@@ -661,6 +661,17 @@ void ParameterDialog::TakeSelection(const std::vector<viewport::SelectionInfo>& 
     emit ValueChanged();
 }
 
+void ParameterDialog::SetLabel(QWidget* input, const QString& label) {
+    if (const auto* row = RowOf(input)) {
+        input = row->row;
+    }
+    for (auto* form : forms_) {
+        if (auto* text = form ? qobject_cast<QLabel*>(form->labelForField(input)) : nullptr) {
+            text->setText(label);
+        }
+    }
+}
+
 void ParameterDialog::SetShown(QWidget* input, bool shown) {
     if (const auto* row = RowOf(input)) {
         input = row->row;

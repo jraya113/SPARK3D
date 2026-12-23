@@ -244,6 +244,15 @@
         <file>svg/flip-direction.svg</file>
         <file>svg/folder.svg</file>
         <file>svg/gear-pair.svg</file>
+        <file>svg/belt-drive.svg</file>
+        <file>svg/calculator.svg</file>
+        <file>svg/cam.svg</file>
+        <file>svg/spline-shaft.svg</file>
+        <file>svg/o-ring.svg</file>
+        <file>svg/imate.svg</file>
+        <file>svg/imate-connect.svg</file>
+        <file>svg/adapt-size.svg</file>
+        <file>svg/cut-parts.svg</file>
         <file>svg/geometric-tolerance.svg</file>
         <file>svg/heat-convection.svg</file>
         <file>svg/heat-flow.svg</file>
@@ -270,6 +279,8 @@
         <file>svg/create-part.svg</file>
         <file>svg/edit-in-place.svg</file>
         <file>svg/make-components.svg</file>
+        <file>svg/save-feature.svg</file>
+        <file>svg/insert-feature.svg</file>
         <file>svg/make-part.svg</file>
         <file>svg/show-assembly.svg</file>
         <file>svg/derive.svg</file>
@@ -656,6 +667,7 @@
         <file>svg/slot-stepped.svg</file>
         <file>svg/slot-plain.svg</file>
         <file>svg/finish.svg</file>
+        <file>svg/decal.svg</file>
         <file>svg/full-round.svg</file>
         <file>svg/mark.svg</file>
         <file>svg/unwrap.svg</file>

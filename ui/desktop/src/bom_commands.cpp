@@ -5,6 +5,7 @@
 #include "part_number.hpp"
 #include "picked_file.hpp"
 #include "spark3d/document/bom_settings.hpp"
+#include "spark3d/document/project_properties.hpp"
 
 #include <QComboBox>
 #include <QCoreApplication>
@@ -345,7 +346,16 @@ void DesktopWorkspace::OnShowBom() {
         store(changed);
     });
     connect(addColumn, &QPushButton::clicked, &dialog, [&]() {
-        const QString name = QInputDialog::getText(&dialog, tr("Add Column"), tr("Name of the column")).trimmed();
+        QStringList offered;
+        for (const auto& field : document::kPropertyFields) {
+            const auto known = QString::fromLatin1(field.name);
+            if (!usual.contains(known) && std::find(settings.columns.begin(), settings.columns.end(), field.name) == settings.columns.end()) {
+                offered << known;
+            }
+        }
+        // An empty line first, for a name of one's own
+        const QString name = QInputDialog::getItem(&dialog, tr("Add Column"), tr("Choose a property of the parts, or type a name"),
+                                                   QStringList{QString()} + offered, 0, true).trimmed();
         if (name.isEmpty()) {
             return;
         }

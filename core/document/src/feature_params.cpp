@@ -192,6 +192,10 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         static const Names kNames{param::kKind, param::kThickness, param::kColor};
         return kNames;
     }
+    case FeatureType::Decal: {
+        static const Names kNames{param::kWidth, param::kOffsetU, param::kOffsetV, param::kTurnDeg, param::kFlipped, param::kOpacity};
+        return kNames;
+    }
     case FeatureType::Sketch3D: {
         static const Names kNames{param::kKind, param::kHelixBy, param::kRadius, param::kPitch, param::kTurns,
                                   param::kHeight, param::kTaperDeg, param::kAngleDeg, param::kOffset,
@@ -372,7 +376,7 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
         return kNames;
     }
     case FeatureType::Sketch: {
-        static const Names kNames{param::kPlane, param::kOffset};
+        static const Names kNames{param::kPlane, param::kOffset, param::kPlaceU, param::kPlaceV, param::kPlaceDeg};
         return kNames;
     }
     case FeatureType::ExtrudeSketch: {
@@ -447,6 +451,35 @@ const std::vector<std::string_view>& AllowedParameters(FeatureType type) {
             param::kShaftAngleDeg, param::kWormDiameter, param::kLength, param::kRim, param::kBore,
             param::kHubDiameter, param::kHubLength, param::kKeyway, param::kBore2, param::kHubDiameter2,
             param::kHubLength2, param::kKeyway2});
+        return kNames;
+    }
+    case FeatureType::BeltDrive: {
+        static const Names kNames = Placed({
+            param::kKind, param::kSize, param::kDiameter, param::kMatingDiameter, param::kTeeth, param::kTeeth2,
+            param::kDistance, param::kStandard, param::kCount, param::kWidth, param::kFlanges, param::kLinks,
+            param::kMake, param::kBore, param::kHubDiameter, param::kHubLength, param::kKeyway, param::kBore2,
+            param::kHubDiameter2, param::kHubLength2, param::kKeyway2});
+        return kNames;
+    }
+    case FeatureType::Cam: {
+        static const Names kNames = Placed({
+            param::kKind, param::kMethod, param::kRadius, param::kHeight, param::kRiseDeg, param::kHoldDeg,
+            param::kFallDeg, param::kRadius2, param::kOffset2, param::kWidth, param::kLength, param::kDepth,
+            param::kBore, param::kHubDiameter, param::kHubLength, param::kKeyway});
+        return kNames;
+    }
+    case FeatureType::SplineCut: {
+        static const Names kNames{param::kKind, param::kSize, param::kModule, param::kTeeth, param::kLength,
+                                  param::kOffset, param::kClearance, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::ORing: {
+        static const Names kNames{param::kKind, param::kThickness, param::kDiameter, param::kOffset, param::kOffsetU,
+                                  param::kOffsetV, param::kFlipped};
+        return kNames;
+    }
+    case FeatureType::CutParts: {
+        static const Names kNames{param::kSide, param::kDistance};
         return kNames;
     }
     case FeatureType::Shaft: {
@@ -693,6 +726,8 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::RuleFillet:
     case FeatureType::BendPart:
     case FeatureType::Mark:
+    case FeatureType::SplineCut:
+    case FeatureType::CutParts:
         return BodyEffect::Changes;
     case FeatureType::WorkPlane:
     case FeatureType::WorkAxis:
@@ -707,6 +742,7 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SheetMetalMark:
     case FeatureType::Finish:
     case FeatureType::GlueJoint:
+    case FeatureType::Decal:
         return BodyEffect::None;
     case FeatureType::Fastener:
     case FeatureType::BlendSurface:
@@ -721,6 +757,9 @@ BodyEffect BodyEffectOf(FeatureType type) {
     case FeatureType::SplitBody:
     case FeatureType::Unstitch:
     case FeatureType::GearPair:
+    case FeatureType::BeltDrive:
+    case FeatureType::Cam:
+    case FeatureType::ORing:
     case FeatureType::Shaft:
     case FeatureType::Spring:
     case FeatureType::Bearing:

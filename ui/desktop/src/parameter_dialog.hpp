@@ -144,6 +144,8 @@ public:
 
     /// Shows or hides the line of an input. A hidden pick field may stay empty.
     void SetShown(QWidget* input, bool shown);
+    /// Changes the text beside an input.
+    void SetLabel(QWidget* input, const QString& label);
     /// Shows a line of text above the buttons, or nothing.
     void SetMessage(const QString& message);
     /// Makes room for texts that have changed.

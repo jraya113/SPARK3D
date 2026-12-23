@@ -32,6 +32,9 @@ public:
     [[nodiscard]] QString Save(const QString& file, int width, int height, int framesPerSecond, const std::function<bool(int, int)>& goOn);
 
 private:
+    /// Moves, turns, shows and hides single bodies. False when one is gone.
+    [[nodiscard]] bool PlaceParts(double seconds, viewport::PictureOptions& options);
+
     const document::ICommandSession& session_;
     viewport::PictureOptions look_;
     double explodedPercent_;

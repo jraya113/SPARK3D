@@ -32,7 +32,11 @@ void DesktopWorkspace::BuildDesignTab() {
              {tr("Power Transmission"),
               {large(CommandItem("gearsButton", tr("Gears"), "design.gears", tr("Makes two gears that run together"))),
                large(CommandItem("shaftButton", tr("Shaft"), "design.shaft", tr("Makes a stepped shaft with keyways"))),
-               large(CommandItem("bearingButton", tr("Bearing"), "design.bearing", tr("Adds a standard bearing")))}},
+               large(CommandItem("bearingButton", tr("Bearing"), "design.bearing", tr("Adds a standard bearing"))),
+               large(CommandItem("beltButton", tr("Belt or\nChain"), "design.belt", tr("Makes a V-belt, toothed belt or roller chain with its two wheels"))),
+               large(CommandItem("camButton", tr("Cam"), "design.cam", tr("Makes a cam from the motion of its follower"))),
+               large(CommandItem("splineButton", tr("Spline"), "design.spline", tr("Cuts the teeth of a splined shaft or hub into a round face"))),
+               large(CommandItem("oRingButton", tr("O-Ring"), "design.o_ring", tr("Cuts the groove for an O-ring and adds the ring")))}},
              {tr("Mold"),
               {large(CommandItem("moldButton", tr("Mold"), "design.mold",
                                  tr("Makes the cavity and core of a mold around a part"))),
@@ -44,7 +48,10 @@ void DesktopWorkspace::BuildDesignTab() {
                                  tr("Adds the plates, guides and screws around the two halves of a mold")))}},
              {tr("Spring"),
               {large(CommandItem("springButton", tr("Spring"), "design.spring",
-                                 tr("Makes a compression, extension, torsion or disc spring")))}}}),
+                                 tr("Makes a compression, extension, torsion or disc spring")))}},
+             {tr("Calculate"),
+              {large({QStringLiteral("calculatorsButton"), tr("Calculators"), QStringLiteral("calculator"),
+                      [this]() { OnShowCalculators(); }, tr("Checks the strength and life of gears, bearings, shafts, beams, bolts, welds and more")})}}}),
         tr("Design"));
 }
 

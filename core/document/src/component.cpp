@@ -4,6 +4,7 @@
 
 #include "spark3d/document/document_file.hpp"
 #include "spark3d/document/document_session.hpp"
+#include "spark3d/document/project_properties.hpp"
 #include "spark3d/generators/library.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
@@ -108,6 +109,7 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     }
     std::vector<kernel::Shape> shapes;
     const auto threads = NotedThreads(session);
+    const auto decals = DecalsOf(session);
     for (const auto& body : session.ListBodies()) {
         const auto shape = session.GetBodyShape(body.id);
         if (!shape) {
@@ -140,6 +142,14 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
                 part.threads.push_back(std::move(thread));
             }
         }
+        for (auto decal : decals) {
+            if (decal.bodyId == body.id) {
+                for (int& face : decal.faces) {
+                    face += static_cast<int>(part.faceIds.size());
+                }
+                part.decals.push_back(std::move(decal));
+            }
+        }
         append(part.faceIds, part.bodies.back().faceIds);
         append(part.edgeIds, part.bodies.back().edgeIds);
     }
@@ -160,6 +170,7 @@ std::string TakeBodies(const DocumentSession& session, ComponentPart& part) {
     if (kernel::KernelAdapter::EnumerateFaces(part.shape).size() != part.faceIds.size()) {
         part.faceIds.clear();
         part.threads.clear();
+        part.decals.clear();
     }
     if (kernel::KernelAdapter::EnumerateEdges(part.shape).size() != part.edgeIds.size()) {
         part.edgeIds.clear();
@@ -265,6 +276,7 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
         return Unusable(std::move(part), shown + " cannot be used: " + state.error);
     }
     DocumentSession session;
+    session.SetPartLoader([this](const std::string& other, const std::string& version) { return Load(other, version); });
     if (const auto opened = session.LoadState(state.value); !opened.ok) {
         return Unusable(std::move(part), shown + " cannot be used: " + opened.error);
     }
@@ -289,13 +301,17 @@ std::shared_ptr<const ComponentPart> ComponentLibrary::Load(const std::string& f
             part.properties.erase(kAppearanceColumn); // It belongs to the material of the document.
         }
         for (const auto& [property, text] : row->properties) {
-            if (!text.empty()) {
+            if (!text.empty() && IsLookColumn(property)) {
                 part.properties[property] = text;
                 part.hasVersionLook = true;
             }
         }
     }
     part.records = state.value.records;
+    if (std::any_of(table.properties.begin(), table.properties.end(), [](const auto& column) { return !IsLookColumn(column); })) {
+        auto& record = part.records[std::string(kProjectRecord)];
+        record = ProjectPropertiesText(OfVersion(ParseProjectProperties(record), table)); // Each version has its own part number.
+    }
     if (const auto error = TakeBodies(session, part); !error.empty()) {
         return Unusable(std::move(part), shown + " cannot be used: " + error);
     }

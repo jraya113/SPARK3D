@@ -5,9 +5,12 @@
 #include <Adaptor3d_CurveOnSurface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeSolid.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepBuilderAPI_Sewing.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepFill.hxx>
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
@@ -33,6 +36,7 @@
 #include <NCollection_Array2.hxx>
 #include <NCollection_HArray1.hxx>
 #include <NCollection_List.hxx>
+#include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shell.hxx>
@@ -442,6 +446,45 @@ Result<Shape> MakeRoundWire(const std::vector<Vec3>& points, double diameter) {
             return Out::Failure("The wire bends too tightly for its diameter");
         }
         return Checked(pipe.Shape());
+    });
+}
+
+Result<Shape> MakeClosedBand(const std::vector<std::vector<Vec3>>& loops) {
+    return Guarded("The band could not be built", [&]() -> Out {
+        if (loops.size() < 3 || loops.front().size() < 4) {
+            return Out::Failure("A band needs three loops with four points each");
+        }
+        std::vector<TopoDS_Edge> edges;
+        for (const auto& loop : loops) {
+            if (loop.size() != loops.front().size()) {
+                return Out::Failure("The loops of a band need the same number of points");
+            }
+            const Handle(NCollection_HArray1<gp_Pnt>) through = new NCollection_HArray1<gp_Pnt>(1, static_cast<int>(loop.size()));
+            const Handle(NCollection_HArray1<double>) steps = new NCollection_HArray1<double>(1, static_cast<int>(loop.size()) + 1);
+            for (std::size_t i = 0; i < loop.size(); ++i) {
+                through->SetValue(static_cast<int>(i) + 1, ToPoint(loop[i]));
+                steps->SetValue(static_cast<int>(i) + 1, static_cast<double>(i)); // So that the lines between two loops join equal places.
+            }
+            steps->SetValue(static_cast<int>(loop.size()) + 1, static_cast<double>(loop.size()));
+            GeomAPI_Interpolate curve(through, steps, true, 1.0e-7);
+            curve.Perform();
+            if (!curve.IsDone()) {
+                return Out::Failure("The band could not be built");
+            }
+            edges.push_back(BRepBuilderAPI_MakeEdge(curve.Curve()).Edge());
+        }
+        BRepBuilderAPI_Sewing sewing(1.0e-5);
+        for (std::size_t i = 0; i < edges.size(); ++i) {
+            sewing.Add(BRepFill::Face(edges[i], edges[(i + 1) % edges.size()]));
+        }
+        sewing.Perform();
+        const TopExp_Explorer shell(sewing.SewedShape(), TopAbs_SHELL);
+        if (!shell.More() || !BRep_Tool::IsClosed(shell.Current())) {
+            return Out::Failure("The band does not close");
+        }
+        TopoDS_Solid solid = BRepBuilderAPI_MakeSolid(TopoDS::Shell(shell.Current())).Solid();
+        BRepLib::OrientClosedSolid(solid);
+        return Checked(solid);
     });
 }
 

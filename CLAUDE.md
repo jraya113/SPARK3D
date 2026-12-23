@@ -54,6 +54,7 @@ This document defines mandatory rules for all human and AI contributors working 
 | `/core/inspection` | Draft, undercut and wall thickness of a surface | Headless; zero Qt headers |
 | `/core/drawing` | 2D drawing sheets: views, dimensions, notes, title block, DXF | Headless; zero Qt headers |
 | `/core/mbd` | Sizes, tolerances, datums and weld symbols on the model, and their check | Headless; zero Qt headers |
+| `/core/calculators` | Strength and life of machine parts from a few numbers | Headless; zero Qt headers |
 | `/core/recognition` | Finds the features of an imported solid and compares solids | Headless; zero Qt headers |
 | `/core/document` | OCAF / parametric feature tree & undo/redo | Headless; zero Qt headers |
 | `/core/io` | STEP, IGES, BREP, STL, OBJ, glTF, 3MF, DXF, SVG, 2D/3D PDF | Headless; zero Qt headers |

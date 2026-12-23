@@ -1,5 +1,6 @@
 #pragma once
 
+#include "spark3d/kernel/decal_place.hpp"
 #include "spark3d/render/image.hpp"
 #include "spark3d/render/material.hpp"
 
@@ -30,11 +31,20 @@ struct Mesh {
     std::vector<SharpEdge> sharpEdges;
 };
 
+/// A picture on some faces of a body.
+struct Decal {
+    kernel::DecalPlace place{};
+    float opacity = 1.0F;
+    std::vector<int> faces;
+    std::shared_ptr<const Picture> picture;
+};
+
 /// A mesh with its materials.
 struct Object {
     std::shared_ptr<const Mesh> mesh;
     Material material;
     std::vector<std::pair<int, Material>> faceMaterials; // For single faces, by their index
+    std::vector<Decal> decals{}; // The later ones cover the earlier ones
 };
 
 /// Where the light comes from.
@@ -46,6 +56,17 @@ enum class Lighting {
     SunAndSky,
     Overcast,
     Photo,       // From Scene::photo
+    Dark,        // Nothing but Scene::lamps
+};
+
+/// A lamp at a place in the scene. The camera does not see it, but shiny parts reflect it.
+struct Lamp {
+    Vec3f position{0.0F, 0.0F, 100.0F};
+    Vec3f target{};               // Where a spot points
+    Vec3f color{1.0F, 1.0F, 1.0F};
+    float strength = 1.0F;        // At its target. 1 is as bright as the other light on a level surface
+    float radius = 1.0F;          // In millimeters. Large lamps make soft shadows
+    float beam = 0.0F;            // Of a spot, in degrees. Zero shines to all sides
 };
 
 enum class Ground {
@@ -68,6 +89,7 @@ struct Scene {
     float lightTurn = 0.0F;             // Degrees around the vertical
     float lightStrength = 1.0F;
     float sunHeight = 40.0F;            // Degrees above the horizon
+    std::vector<Lamp> lamps{};
 
     Ground ground = Ground::Surface;
     Material groundMaterial;

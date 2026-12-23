@@ -19,6 +19,7 @@ set(SPARK3D_OCCT_LIBS
 add_library(spark3d_kernel STATIC
     src/kernel_adapter.cpp
     src/shape_placement.cpp
+    src/decal_place.cpp
     src/sketch_profile.cpp
     src/plastic_features.cpp
     src/molded_part.cpp
@@ -58,6 +59,8 @@ add_library(spark3d_kernel STATIC
     src/unwrap.cpp
     src/envelope.cpp
     src/mesh_shape.cpp
+    src/mesh_round.cpp
+    src/mesh_round_solid.cpp
     src/mesh_simplify.cpp
     src/mass_properties.cpp
 )

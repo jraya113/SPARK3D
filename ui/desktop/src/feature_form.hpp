@@ -83,7 +83,7 @@ private:
     QComboBox* SketchChoice(const char* name, const QString& label, Shape shape, const std::string& current, bool inSpace = false);
     /// The sketch that is stored as referenceFeatureId.
     QComboBox* Profile(Shape shape = Shape::Closed);
-    void AxisLine(QComboBox* sketch);
+    QComboBox* AxisLine(QComboBox* sketch);
     /// The areas of the sketch to use, which the user clicks in the view. A single area needs no
     /// click. Null on the tablet, where the feature uses the whole sketch.
     PickField* Areas(QComboBox* sketch);
@@ -197,6 +197,7 @@ private:
     void Finish();
     void GlueJoint();
     void CompositeLayup();
+    void Decal();
     void Shell();
     void Thread();
     void Combine();
@@ -273,7 +274,16 @@ private:
     PickField* Stand(double reach);
     /// Of a round face in the field. 0 when it holds none.
     [[nodiscard]] double FaceDiameter(const PickField* face) const;
+    /// The feature as the panel describes it now.
+    [[nodiscard]] document::FeatureNode Now() const;
+    /// The round face in the field is the wall of a hole.
+    [[nodiscard]] bool IsHoleFace(const PickField* face) const;
     void GearPair();
+    void BeltDrive();
+    void Cam();
+    void SplineCut();
+    void SealRing();
+    void CutParts();
     void Shaft();
     void Spring();
     void Bearing();

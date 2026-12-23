@@ -1,8 +1,10 @@
 #include "feature_form.hpp"
+#include "picture_file.hpp"
 
 #include "spark3d/kernel/surface_heal.hpp"
 
 #include <QComboBox>
+#include <QFileInfo>
 #include <QMessageBox>
 #include <QTreeWidget>
 
@@ -58,6 +60,8 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"model.unwrap", {FeatureType::Unwrap, "Unwrap"}},
         {"model.mark", {FeatureType::Mark, "Mark"}},
         {"model.finish", {FeatureType::Finish, "Finish"}},
+        {"model.decal", {FeatureType::Decal, "Decal"}},
+        {"asm.cut_parts", {FeatureType::CutParts, "Cut Parts"}},
         {"model.scale_body", {FeatureType::ScaleBody, "Scale"}},
         {"model.work_plane", {FeatureType::WorkPlane, "Work Plane"}},
         {"model.work_axis", {FeatureType::WorkAxis, "Work Axis"}},
@@ -84,6 +88,10 @@ const std::map<std::string, FeatureCommand>& FeatureCommands() {
         {"surface.heal", {FeatureType::HealSurfaces, "Heal Surfaces"}},
         {"surface.points", {FeatureType::ControlPoints, "Control Points"}},
         {"design.gears", {FeatureType::GearPair, "Gears"}},
+        {"design.belt", {FeatureType::BeltDrive, "Belt or Chain"}},
+        {"design.cam", {FeatureType::Cam, "Cam"}},
+        {"design.spline", {FeatureType::SplineCut, "Spline"}},
+        {"design.o_ring", {FeatureType::ORing, "O-Ring"}},
         {"design.shaft", {FeatureType::Shaft, "Shaft"}},
         {"design.spring", {FeatureType::Spring, "Spring"}},
         {"design.bearing", {FeatureType::Bearing, "Bearing"}},
@@ -133,6 +141,7 @@ bool NeedsSketch(FeatureType type) {
     case FeatureType::Grill:
     case FeatureType::BendPart:
     case FeatureType::Mark:
+    case FeatureType::CutParts:
     case FeatureType::SheetMetalContour:
     case FeatureType::SheetMetalFold:
     case FeatureType::SheetMetalRip:
@@ -168,7 +177,8 @@ bool NeedsBody(FeatureType type) {
     case FeatureType::Unwrap:
     case FeatureType::GlueJoint:
     case FeatureType::CompositeLayup:
-    case FeatureType::Finish: return true;
+    case FeatureType::Finish:
+    case FeatureType::Decal: return true;
     default: return document::BodyEffectOf(type) == document::BodyEffect::Changes;
     }
 }
@@ -182,6 +192,14 @@ bool NeedsRocket(FeatureType type) {
 bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
     if (id == "rocket.sides") {
         CreateFeature(FeatureType::RocketNose, "Side Booster", {{document::param::kCount, 2.0}});
+        return true;
+    }
+    if (id == "model.decal") {
+        if (RequireBodies()) {
+            if (const auto file = AskForPicture(this, tr("Decal"), QFileInfo(documentPath_).path()); !file.isEmpty()) {
+                AddDecal(file);
+            }
+        }
         return true;
     }
     using document::SpaceSource;
@@ -220,7 +238,20 @@ bool DesktopWorkspace::RunFeatureCommand(const std::string& id) {
     return true;
 }
 
-void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const std::map<std::string, double>& values) {
+bool DesktopWorkspace::AddDecal(const QString& path) {
+    QString problem;
+    auto picture = ReadPictureFile(path, problem);
+    if (!picture) {
+        Refuse(problem);
+        return false;
+    }
+    const auto before = session_.ListFeatures().size();
+    CreateFeature(FeatureType::Decal, "Decal", {}, std::move(picture));
+    return session_.ListFeatures().size() > before;
+}
+
+void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const std::map<std::string, double>& values,
+                                     std::shared_ptr<const document::PictureFile> picture) {
     const bool fromLine = HasSpaceSketch() && (type == FeatureType::BoundaryPatch || type == FeatureType::PatternPath);
     if (NeedsBody(type) && !(fromLine && type == FeatureType::BoundaryPatch) && !RequireBodies()) {
         return;
@@ -257,6 +288,7 @@ void DesktopWorkspace::CreateFeature(FeatureType type, const char* name, const s
         for (const auto& [parameter, value] : values) {
             start.parameters[parameter] = value;
         }
+        start.picture = std::move(picture);
         FeatureForm form(*this, panel, start);
         if (!form.Build() || !form.Run()) {
             emit StatusMessage(tr("Ready"));

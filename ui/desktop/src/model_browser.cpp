@@ -133,6 +133,7 @@ QString IconOf(const document::FeatureNode& feature) {
     case FeatureType::Unwrap: return QStringLiteral("unwrap");
     case FeatureType::Mark: return QStringLiteral("mark");
     case FeatureType::Finish: return QStringLiteral("finish");
+    case FeatureType::Decal: return QStringLiteral("decal");
     case FeatureType::Sketch3D: return QString::fromLatin1(document::IconOfSpaceSketch(feature));
     case FeatureType::MoveBody: return QStringLiteral("move-body");
     case FeatureType::ScaleBody: return QStringLiteral("scale");
@@ -189,6 +190,11 @@ QString IconOf(const document::FeatureNode& feature) {
         break;
     case FeatureType::ImportedBody: return QStringLiteral("import");
     case FeatureType::GearPair: return QStringLiteral("gear-pair");
+    case FeatureType::BeltDrive: return QStringLiteral("belt-drive");
+    case FeatureType::Cam: return QStringLiteral("cam");
+    case FeatureType::SplineCut: return QStringLiteral("spline-shaft");
+    case FeatureType::ORing: return QStringLiteral("o-ring");
+    case FeatureType::CutParts: return QStringLiteral("cut-parts");
     case FeatureType::Shaft: return QStringLiteral("shaft");
     case FeatureType::Spring: return QStringLiteral("spring");
     case FeatureType::Bearing: return QStringLiteral("bearing");

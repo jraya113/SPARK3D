@@ -175,6 +175,29 @@ PropertyTexts Resolved(const ProjectProperties& properties, const std::map<std::
     return out;
 }
 
+ProjectProperties OfVersion(ProjectProperties properties, const ConfigurationTable& table) {
+    const auto* row = table.Find(table.active);
+    if (!row) {
+        return properties;
+    }
+    for (const auto& [name, text] : row->properties) {
+        if (IsLookColumn(name) || text.empty()) {
+            continue; // An empty cell takes what the document has.
+        }
+        const auto isCalled = [wanted = ToLower(name)](const auto& each) { return ToLower(each.name) == wanted; };
+        const auto field = std::find_if(kPropertyFields.begin(), kPropertyFields.end(), isCalled);
+        const auto own = std::find_if(properties.own.begin(), properties.own.end(), isCalled);
+        if (field != kPropertyFields.end()) {
+            properties.*field->text = text;
+        } else if (own != properties.own.end()) {
+            own->value = text;
+        } else {
+            properties.own.push_back({name, text});
+        }
+    }
+    return properties;
+}
+
 PropertyTexts PropertiesOf(const ICommandSession& session) {
     std::map<std::string, double> values;
     for (const auto& p : session.ListGlobalParameters()) {
@@ -182,7 +205,7 @@ PropertyTexts PropertiesOf(const ICommandSession& session) {
             values[p.name] = p.value;
         }
     }
-    return Resolved(ParseProjectProperties(session.Record(kProjectRecord)), values,
+    return Resolved(OfVersion(ParseProjectProperties(session.Record(kProjectRecord)), session.Configurations()), values,
                     ExportedNames(ParseParameterNotes(session.Record(kParameterNotesRecord))));
 }
 

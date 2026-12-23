@@ -94,6 +94,7 @@ class DrawingCanvas;
 class PdmPage;
 class AliasBox;
 class CommandCatalog;
+class DecalImages;
 struct AppOptions;
 struct DocumentPicture;
 struct CatalogCommand;
@@ -137,6 +138,10 @@ public:
     void AttachViewport(viewport::ViewportWidget* viewport);
     /// Gives the mouse and the background of the shared viewport back to its next owner.
     void ReleaseViewport();
+    /// Reads a part, or takes the one that was read before when its file is still the same.
+    [[nodiscard]] std::shared_ptr<const document::ComponentPart> LoadedPart(const std::string& file, const std::string& version) {
+        return components_.Load(file, version);
+    }
     /// Shows a form of the document in a window that stays open.
     void OpenForm(const std::string& name);
     /// Those that the user wants to see with the document.
@@ -166,6 +171,8 @@ public:
     bool InsertPoints(const QString& path);
     /// Puts a picture under the open sketch, after asking for its size.
     bool InsertPicture(const QString& path);
+    /// Puts a picture on a face, after asking where. False when the file cannot be used or the user cancels.
+    bool AddDecal(const QString& path);
     /// Offers to save unsaved changes. False when the user cancels, and the document must stay.
     [[nodiscard]] bool ConfirmDiscard(bool forgetsRecovery = true);
     /// The same for every open document, before the program ends.
@@ -501,7 +508,8 @@ private:
     /// Opens the panel of a command that makes one type of feature. False for other commands.
     bool RunFeatureCommand(const std::string& id);
     /// `values` are parameters to start from.
-    void CreateFeature(document::FeatureType type, const char* name, const std::map<std::string, double>& values = {});
+    void CreateFeature(document::FeatureType type, const char* name, const std::map<std::string, double>& values = {},
+                       std::shared_ptr<const document::PictureFile> picture = {});
     /// Adds a line to the panel that asks for faces, edges or a body, and lets clicks pick only
     /// those while the panel is open.
     void AddPick(ParameterDialog& dialog, viewport::SelectionKind kind, const QString& label,
@@ -618,6 +626,21 @@ private:
     void OnMakePart();
     void OnSimplify();
     void OnMakeComponents();
+    void OnIMate();
+    void OnConnectIMates();
+    /// Connects the parts whose iMates fit, or only this one. Silent when there is nothing to do for this one.
+    void ConnectIMates(const std::string& bodyId);
+    void OnAdaptSize();
+    struct Adapted {
+        QStringList files; // Those that were changed
+        QString problem;   // Empty when all parts fit
+    };
+    /// Changes the files of the parts whose size follows the assembly.
+    Adapted AdaptParts();
+    /// A face or an edge as the 3D view selects it. Of no kind when it is gone.
+    [[nodiscard]] viewport::SelectionInfo ItemOnBody(const std::string& itemId) const;
+    void OnSaveFeature();
+    void OnInsertFeature();
     void BuildReturnButton();
     /// False after a message when the assembly has no folder yet.
     bool HasPlaceForParts();
@@ -676,6 +699,8 @@ private:
     void OnFastenerStacks();
     void OnShowBom();
     void OnShowCutList();
+    /// Strength and life of machine parts, in a window beside the model.
+    void OnShowCalculators();
     [[nodiscard]] std::vector<document::BomLine> PartLines() const;
     [[nodiscard]] static QString PartNumberOf(const document::BomLine& line);
     [[nodiscard]] static QString PartNameOf(const document::BomLine& line);
@@ -1566,6 +1591,8 @@ private:
     std::optional<materials::Material> documentMaterial_; // Came with the document
     std::vector<materials::Material> materialsInFile_;    // Those of single bodies, with the values that the file has
     std::vector<viewport::BodyLook> bodyLooks_;
+    std::shared_ptr<DecalImages> decalImages_;
+    std::optional<document::Decal> previewedDecal_; // Of the open panel
     bool showsCenterOfMass_ = false;
     std::set<std::string> hiddenBodies_;
     std::pair<int, std::set<std::string>> takenView_; // The design view that hiddenBodies_ comes from, and what it hid

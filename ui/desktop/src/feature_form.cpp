@@ -73,6 +73,9 @@ FeatureForm::FeatureForm(DesktopWorkspace& workspace, ParameterDialog& panel, Fe
 FeatureForm::~FeatureForm() {
     drawing_.reset();
     pointNet_.reset();
+    if (std::exchange(workspace_.previewedDecal_, std::nullopt)) {
+        workspace_.ShowBodyLooks();
+    }
     if (workspace_.viewport_) {
         workspace_.viewport_->ClearPreview();
         workspace_.viewport_->SetAreas({});
@@ -398,7 +401,7 @@ QComboBox* FeatureForm::Profile(Shape shape) {
     return sketch;
 }
 
-void FeatureForm::AxisLine(QComboBox* sketch) {
+QComboBox* FeatureForm::AxisLine(QComboBox* sketch) {
     auto* axis = panel_.AddChoice(QStringLiteral("axis"), Tr("Around:"), {});
     const auto list = [this, sketch, axis]() {
         axis->clear();
@@ -439,6 +442,7 @@ void FeatureForm::AxisLine(QComboBox* sketch) {
     }
     connect(sketch, &QComboBox::currentIndexChanged, axis, list);
     OnRead([axis](FeatureNode& f) { f.parameters[param::kAxisLine] = axis->currentData().toDouble(); });
+    return axis;
 }
 
 bool FeatureForm::IsOpenSketch(const QComboBox* sketch) const {

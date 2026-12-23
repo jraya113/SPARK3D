@@ -8,7 +8,7 @@
 namespace spark3d::render {
 
 /// Light from far away, from every direction. All light of a scene comes from here, except for
-/// surfaces that glow.
+/// lamps and surfaces that glow.
 class Environment {
 public:
     explicit Environment(const Scene& scene);

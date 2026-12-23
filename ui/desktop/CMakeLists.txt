@@ -67,6 +67,8 @@ add_library(spark3d_ui_desktop STATIC
     src/feature_form.hpp
     src/cut_list_dialog.cpp
     src/feature_form_frames.cpp
+    src/calculator_window.cpp
+    src/feature_form_drives.cpp
     src/feature_form_generated.cpp
     src/feature_form_routes.cpp
     src/feature_form_rocket.cpp
@@ -125,7 +127,9 @@ add_library(spark3d_ui_desktop STATIC
     src/ribbon_aircraft_tab.cpp
     src/ribbon_assemble_tab.cpp
     src/input_form_window.cpp
+    src/assembly_reuse_commands.cpp
     src/make_components.cpp
+    src/saved_feature_commands.cpp
     src/rules_window.cpp
     src/ribbon_builder.cpp
     src/ribbon_builder.hpp
@@ -242,6 +246,7 @@ target_link_libraries(spark3d_ui_desktop
         spark3d::rocketry
         spark3d::drawing
         spark3d::mbd
+        spark3d::calculators
         spark3d::materials
         spark3d::inspection
         spark3d::electronics
@@ -329,6 +334,8 @@ if(TARGET spark3d::presentation)
     target_sources(spark3d_ui_desktop PRIVATE src/document_exports.cpp)
     target_link_libraries(spark3d_ui_desktop PRIVATE spark3d::presentation spark3d::io spark3d::mbd_step)
 endif()
+
+target_sources(spark3d_ui_desktop PRIVATE src/picture_file.cpp src/picture_file.hpp)
 
 if(TARGET spark3d::sketch)
     target_sources(spark3d_ui_desktop PRIVATE

@@ -25,6 +25,7 @@
 #include <QGuiApplication>
 #include <QLabel>
 #include <QMessageBox>
+#include <QSignalBlocker>
 #include <QToolButton>
 #include <QTreeWidget>
 
@@ -310,6 +311,10 @@ bool DesktopWorkspace::SaveTo(const QString& file) {
     KeepPicture(file);
     ClearError();
     MarkSaved();
+    if (auto* root = modelBrowser_->topLevelItem(0); root && !presentation_ && !drawingFile_ && !surroundings_) {
+        const QSignalBlocker quiet(modelBrowser_);
+        root->setText(0, documentName_); // It can be a new name.
+    }
     RefreshDrawing(); // The title block shows the name of the document.
     if (!left.isEmpty()) {
         emit StatusMessage(tr("Saved %1. It does not remember these files of the Render tab, because they are in another folder: %2. "

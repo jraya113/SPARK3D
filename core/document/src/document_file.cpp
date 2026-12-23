@@ -176,6 +176,12 @@ constexpr std::array kFeatureTypes{
     NamedValue{FeatureType::MoldedElement, "MoldedElement"},
     NamedValue{FeatureType::GlueJoint, "GlueJoint"},
     NamedValue{FeatureType::CompositeLayup, "CompositeLayup"},
+    NamedValue{FeatureType::Decal, "Decal"},
+    NamedValue{FeatureType::BeltDrive, "BeltDrive"},
+    NamedValue{FeatureType::Cam, "Cam"},
+    NamedValue{FeatureType::SplineCut, "SplineCut"},
+    NamedValue{FeatureType::ORing, "ORing"},
+    NamedValue{FeatureType::CutParts, "CutParts"},
 };
 
 constexpr std::array kBooleanOps{
@@ -418,7 +424,15 @@ json ToJson(const freeform::Cage& cage) {
     for (const auto& p : cage.points) {
         points.push_back(json::array({Finite(p.x), Finite(p.y), Finite(p.z)}));
     }
-    return {{"points", points}, {"faces", cage.faces}, {"creases", cage.creases}};
+    json out{{"points", points}, {"faces", cage.faces}, {"creases", cage.creases}};
+    if (!cage.frozen.empty()) {
+        out["frozen"] = cage.frozen;
+    }
+    if (cage.symmetry) {
+        const auto& [o, n, x] = *cage.symmetry;
+        out["symmetry"] = {Finite(o.x), Finite(o.y), Finite(o.z), Finite(n.x), Finite(n.y), Finite(n.z)};
+    }
+    return out;
 }
 
 freeform::Cage CageFrom(const json& j) {
@@ -431,6 +445,12 @@ freeform::Cage CageFrom(const json& j) {
         cage.creases.push_back(freeform::EdgeOf(c.at(0).get<int>(), c.at(1).get<int>()));
     }
     std::sort(cage.creases.begin(), cage.creases.end());
+    cage.frozen = j.value("frozen", std::vector<int>{});
+    std::sort(cage.frozen.begin(), cage.frozen.end());
+    if (const auto plane = j.find("symmetry"); plane != j.end()) {
+        const auto at = [&](std::size_t i) { return plane->at(i).get<double>(); };
+        cage.symmetry = kernel::Plane3{{at(0), at(1), at(2)}, {at(3), at(4), at(5)}, {}};
+    }
     return cage;
 }
 
@@ -677,6 +697,9 @@ json ToJson(const FeatureNode& f) {
     if (!f.text.empty()) {
         j["text"] = f.text;
     }
+    if (f.picture) {
+        j["picture"] = {{"name", f.picture->name}, {"aspect", Finite(f.picture->aspect)}, {"data", EncodeBase64(f.picture->data)}};
+    }
     if (f.cage) {
         j["cage"] = ToJson(*f.cage);
     }
@@ -757,6 +780,13 @@ FeatureNode FeatureFrom(const json& j) {
     f.componentConfiguration = j.value("configuration", std::string());
     f.sourceId = j.value("source", std::string());
     f.text = j.value("text", std::string());
+    if (const auto picture = j.find("picture"); picture != j.end()) {
+        auto data = DecodeBase64(picture->at("data").get_ref<const std::string&>());
+        if (!data) {
+            throw std::runtime_error("a picture cannot be read");
+        }
+        f.picture = std::make_shared<const PictureFile>(PictureFile{picture->at("name").get<std::string>(), std::move(*data), picture->at("aspect").get<double>()});
+    }
     f.derivedParameters = j.value("derivedParameters", std::map<std::string, std::string>());
     if (const auto frames = j.find("frames"); frames != j.end()) {
         for (const auto& frame : *frames) {
@@ -828,11 +858,17 @@ kernel::Result<json> DocumentToJson(const DocumentState& state) {
                 if (!row.properties.empty()) {
                     rows.back()["properties"] = row.properties;
                 }
+                if (!row.versions.empty()) {
+                    rows.back()["versions"] = row.versions;
+                }
             }
             j["configurations"] = {{"parameters", state.configurations.parameters},
                                    {"features", state.configurations.features},
                                    {"active", state.configurations.active},
                                    {"rows", rows}};
+            if (!state.configurations.components.empty()) {
+                j["configurations"]["components"] = state.configurations.components;
+            }
             if (!state.configurations.properties.empty()) {
                 j["configurations"]["properties"] = state.configurations.properties;
             }
@@ -892,6 +928,7 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
             to.features = table->at("features").get<std::vector<std::string>>();
             to.active = table->at("active").get<std::string>();
             to.properties = table->value("properties", std::vector<std::string>());
+            to.components = table->value("components", std::vector<std::string>());
             for (const auto& row : table->at("rows")) {
                 auto& read = to.rows.emplace_back();
                 read.name = row.at("name").get<std::string>();
@@ -906,6 +943,10 @@ kernel::Result<DocumentState> DocumentFromJson(const json& j) {
                 const auto texts = row.value("properties", std::map<std::string, std::string>());
                 for (const auto& name : to.properties) {
                     read.properties[name] = texts.at(name);
+                }
+                const auto versions = row.value("versions", std::map<std::string, std::string>());
+                for (const auto& id : to.components) {
+                    read.versions[id] = versions.at(id);
                 }
             }
         }
