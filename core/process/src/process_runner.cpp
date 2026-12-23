@@ -1,5 +1,7 @@
 #include "spark3d/process/process_runner.hpp"
 
+#include "spark3d/process/program_search.hpp"
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -79,10 +81,20 @@ int RunProcess(const std::vector<std::string>& argv, [[maybe_unused]] const RunO
 #ifdef _WIN32
     // CreateProcessW may write to the command line, so it needs its own buffer.
     std::wstring cmd = Utf8ToWide(BuildWindowsCommandLine(argv));
+    // Windows looks for a bare name in the current folder too, which can hold a planted program.
+    std::filesystem::path program(Utf8ToWide(argv.front()));
+    if (program.has_parent_path()) {
+        program.clear();
+    } else {
+        program = FindOnPath(program.has_extension() ? program.wstring() : program.wstring() + L".exe");
+        if (program.empty()) {
+            return -1;
+        }
+    }
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE,
+    if (!CreateProcessW(program.empty() ? nullptr : program.c_str(), cmd.data(), nullptr, nullptr, FALSE,
                         CREATE_NO_WINDOW, nullptr,
                         options.workingDirectory.empty() ? nullptr : options.workingDirectory.c_str(),
                         &si, &pi)) {

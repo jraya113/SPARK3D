@@ -59,4 +59,8 @@ private:
 /// Empty when it cannot be read, and then `error` says why.
 [[nodiscard]] std::optional<std::string> DocumentText(std::string_view bytes, std::string& error);
 
+/// Whether a JSON text has more lists inside each other than any file of SPARK3D, which would use up the
+/// stack of whoever copies it. Also looks into texts, because those can be JSON again.
+[[nodiscard]] bool IsTooDeep(std::string_view json);
+
 } // namespace spark3d::package

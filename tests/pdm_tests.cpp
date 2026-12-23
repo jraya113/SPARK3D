@@ -406,6 +406,15 @@ TEST_F(ServerTest, GuessingPasswordsIsSlow) {
     EXPECT_REFUSED(client.SignIn("Ed", "password of Ed"), "too many wrong passwords");
 }
 
+TEST_F(ServerTest, GuessingTheOldPasswordIsSlow) {
+    auto ed = Join("Ed");
+    for (int i = 0; i < 5; ++i) {
+        EXPECT_REFUSED(ed.client.SetPassword("Ed", "a guess", "another password"), "old password is wrong");
+    }
+    EXPECT_REFUSED(ed.client.SetPassword("ED", "password of Ed", "another password"), "too many wrong passwords");
+    EXPECT_NO_THROW(static_cast<void>(Join("Ed"))) << "signing in still works";
+}
+
 TEST_F(ServerTest, AnotherCertificateIsRefused) {
     EXPECT_EQ(VaultClient::AskFingerprint(address), address.fingerprint);
     ServerAddress wrong = address;

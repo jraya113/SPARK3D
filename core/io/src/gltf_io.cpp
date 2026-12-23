@@ -1,5 +1,6 @@
 #include "mesh_parts.hpp"
 #include "spark3d/io/io_pipeline.hpp"
+#include "spark3d/package/package.hpp"
 #include "spark3d/process/process_runner.hpp"
 
 #include <nlohmann/json.hpp>
@@ -532,7 +533,7 @@ kernel::Result<std::vector<MeshPart>> ReadGltf(const std::filesystem::path& path
         std::optional<Bytes> data;
         const bool isGlb = file.size() >= 4 && ReadLe32(file, 0) == kGlbMagic;
         const std::string text = isGlb ? SplitGlb(file, data) : std::string(file.begin(), file.end());
-        const json gltf = json::parse(text, nullptr, false);
+        const json gltf = package::IsTooDeep(text) ? json() : json::parse(text, nullptr, false);
         if (!gltf.is_object()) {
             return Res::Failure("ImportGltf: this is not a glTF file");
         }
