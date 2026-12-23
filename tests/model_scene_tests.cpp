@@ -178,7 +178,7 @@ TEST_F(ModelSceneTest, SurroundingsAreDrawnButNotPicked) {
     scene_.Sync(CaptureBodies(session_));
     EXPECT_EQ(count(), before + 2) << "they stay when the part changes";
     scene_.SetSection(kernel::Plane3{{0, 0, 220}, {0, 0, 1}, {1, 0, 0}});
-    EXPECT_EQ(count(), before + 3) << "a section cuts them too";
+    EXPECT_EQ(count(), before + 4) << "a section cuts them too, and has a border";
     scene_.SetSurroundings({});
     EXPECT_EQ(count(), before);
 }

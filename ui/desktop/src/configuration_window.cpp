@@ -31,9 +31,11 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace spark3d::ui::desktop {
@@ -306,9 +308,11 @@ void DesktopWorkspace::OnShowConfigurations() {
             addColumn(QString::fromStdString(p.name), Contains(now.parameters, p.name), &ConfigurationTable::parameters, p.name);
         }
         columnMenu->addSection(tr("Look and Weight"));
-        for (const auto& [text, property, value] :
-             {std::tuple{tr("Material"), document::kMaterialColumn, activeMaterial_.name},
-              std::tuple{tr("Appearance"), document::kAppearanceColumn, activeAppearanceId_.toStdString()}}) {
+        // As a list in the loop itself, MSVC does not compile it.
+        using Column = std::tuple<QString, const char*, std::string>;
+        const std::array<Column, 2> columns{Column{tr("Material"), document::kMaterialColumn, activeMaterial_.name},
+                                            Column{tr("Appearance"), document::kAppearanceColumn, activeAppearanceId_.toStdString()}};
+        for (const auto& [text, property, value] : columns) {
             auto* action = columnMenu->addAction(text);
             action->setCheckable(true);
             action->setChecked(Contains(now.properties, std::string(property)));

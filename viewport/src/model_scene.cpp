@@ -1677,9 +1677,8 @@ void ModelScene::SetSurroundings(const std::vector<kernel::Shape>& shapes) {
             continue;
         }
         auto entry = impl_->BuildEntry({{}, shape, {}, {}, {}}, occt);
-        for (vtkActor* actor : {entry.shadedActor.Get(), entry.edgeActor.Get()}) {
-            actor->PickableOff();
-        }
+        entry.shadedActor->PickableOff();
+        entry.edgeActor->PickableOff();
         entry.shadedActor->GetProperty()->SetColor(0.72, 0.76, 0.82);
         entry.shadedActor->GetProperty()->SetOpacity(0.22);
         entry.edgeActor->GetProperty()->SetOpacity(0.35);
@@ -1699,7 +1698,7 @@ void ModelScene::SetHiddenBodies(const std::vector<std::string>& bodyIds) {
 }
 
 std::vector<std::string> ModelScene::HiddenBodies() const {
-    std::vector<std::string> ids(impl_->hidden.begin(), impl_->hidden.end());
+    std::vector<std::string> ids(impl_->askedToHide.begin(), impl_->askedToHide.end());
     std::sort(ids.begin(), ids.end());
     return ids;
 }
