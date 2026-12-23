@@ -393,6 +393,8 @@
         <file>svg/spline.svg</file>
         <file>svg/spline-control.svg</file>
         <file>svg/equation-curve.svg</file>
+        <file>svg/insert-drawing.svg</file>
+        <file>svg/insert-picture.svg</file>
         <file>svg/spring.svg</file>
         <file>svg/split-body.svg</file>
         <file>svg/split.svg</file>

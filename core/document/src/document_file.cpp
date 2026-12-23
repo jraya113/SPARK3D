@@ -1,5 +1,6 @@
 #include "spark3d/document/document_file.hpp"
 
+#include "base64.hpp"
 #include "body_record.hpp"
 #include "spark3d/document/component.hpp"
 #include "spark3d/generators/harness_plan.hpp"
@@ -260,6 +261,14 @@ json ToJson(const SketchData& sketch) {
             j["constraints"].back()["place"] = json::array({Finite(c.place.u), Finite(c.place.v)});
         }
     }
+    for (const auto& image : sketch.images) {
+        j["images"].push_back({{"id", image.id},
+                               {"line", image.line},
+                               {"name", image.name},
+                               {"aspect", Finite(image.aspect)},
+                               {"opacity", Finite(image.opacity)},
+                               {"data", EncodeBase64(*image.data)}});
+    }
     for (const auto& t : sketch.texts) {
         json outlines = json::array();
         for (const auto& c : t.outlines) {
@@ -404,6 +413,15 @@ SketchData SketchFrom(const json& j) {
             sketch.constraints.back().placed = true;
             sketch.constraints.back().place = {c.at("place").at(0).get<double>(), c.at("place").at(1).get<double>()};
         }
+    }
+    for (const auto& i : j.value("images", json::array())) {
+        auto data = DecodeBase64(i.at("data").get_ref<const std::string&>());
+        if (!data) {
+            throw std::runtime_error("a picture cannot be read");
+        }
+        sketch.images.push_back({i.at("id").get<int>(), i.at("line").get<int>(), i.at("name").get<std::string>(),
+                                 std::make_shared<const std::string>(std::move(*data)), i.at("aspect").get<double>(),
+                                 i.at("opacity").get<double>()});
     }
     for (const auto& t : j.value("texts", json::array())) {
         SketchText text{t.at("id").get<int>(), t.at("anchor").get<int>(), t.at("text").get<std::string>(),

@@ -499,6 +499,112 @@ TEST(IoTest, SvgAndDxfImportersRejectMalformedInput) {
     EXPECT_FALSE(dxf("1e999").ok);
 }
 
+TEST(IoTest, DxfCurvesBlocksAndUnitsAreRead) {
+    using spark3d::kernel::SketchCurveKind;
+    TempDir tmp("spark3d_io_dxf");
+    // Written as "code value" lines to keep it short.
+    const auto dxf = [&](const std::string& pairs) {
+        std::string text;
+        std::istringstream lines(pairs);
+        for (std::string line; std::getline(lines, line);) {
+            const auto space = line.find(' ');
+            text += line.substr(0, space) + "\n" + line.substr(space + 1) + "\n";
+        }
+        return IoPipeline::ImportDxf(WriteFile(tmp.File("in.dxf"), text));
+    };
+    const auto near = [](const spark3d::kernel::Vec2& at, double u, double v) {
+        EXPECT_NEAR(at.u, u, 1.0e-6);
+        EXPECT_NEAR(at.v, v, 1.0e-6);
+    };
+    const auto shapes = dxf(
+        "0 SECTION\n2 HEADER\n9 $INSUNITS\n70 1\n0 ENDSEC\n"
+        "0 SECTION\n2 BLOCKS\n0 BLOCK\n8 0\n2 HOLE\n10 1\n20 1\n0 CIRCLE\n8 0\n10 1\n20 1\n40 2\n0 ENDBLK\n0 ENDSEC\n"
+        "0 SECTION\n2 ENTITIES\n"
+        "0 LWPOLYLINE\n8 CUT\n90 3\n70 1\n10 0\n20 0\n10 10\n20 0\n42 1\n10 10\n20 10\n"
+        "0 ARC\n8 CUT\n10 0\n20 0\n40 5\n50 0\n51 90\n"
+        "0 ARC\n8 CUT\n10 0\n20 0\n40 5\n50 0\n51 90\n230 -1\n"
+        "0 ELLIPSE\n8 CUT\n10 0\n20 0\n11 8\n21 0\n40 0.5\n41 0\n42 6.283185307179586\n"
+        "0 INSERT\n8 HOLES\n2 HOLE\n10 20\n20 30\n41 2\n42 2\n50 90\n70 2\n44 10\n"
+        "0 SPLINE\n8 CUT\n70 8\n71 3\n40 0\n40 0\n40 0\n40 0\n40 1\n40 1\n40 1\n40 1\n10 0\n20 0\n10 0\n20 3\n10 3\n20 3\n10 3\n20 0\n"
+        "0 SPLINE\n8 CUT\n70 8\n71 2\n40 0\n40 0\n40 0\n40 1\n40 1\n40 1\n41 1\n41 0.7071067811865476\n41 1\n10 1\n20 0\n10 1\n20 1\n10 0\n20 1\n"
+        "0 POINT\n8 CUT\n10 7\n20 8\n"
+        "0 TEXT\n8 NOTE\n10 0\n20 0\n1 Hello\n"
+        "0 POLYLINE\n8 CUT\n70 0\n0 VERTEX\n10 0\n20 0\n0 VERTEX\n10 4\n20 0\n0 VERTEX\n10 4\n20 4\n0 SEQEND\n"
+        "0 LINE\n8 SHEET\n67 1\n10 0\n20 0\n11 1\n21 1\n"
+        "0 ENDSEC\n0 EOF\n");
+    ASSERT_TRUE(shapes.ok) << shapes.error;
+    const auto& read = shapes.value;
+    EXPECT_DOUBLE_EQ(read.millimetersPerUnit, 25.4);
+    EXPECT_EQ(read.segments.size(), 4u); // Two of each polyline
+    EXPECT_EQ(read.skipped, (std::map<std::string, int>{{"TEXT", 1}}));
+    ASSERT_EQ(read.points.size(), 1u);
+    ASSERT_EQ(read.curves.size(), 8u);
+    const auto& bulge = read.curves[0].curve;
+    ASSERT_EQ(bulge.kind, SketchCurveKind::Arc);
+    near(bulge.points[0], 10, 5);
+    near(bulge.points[1], 10, 0);
+    near(read.curves[1].curve.points[2], 0, 5);
+    near(read.curves[2].curve.points[1], 0, 5); // Seen from behind
+    near(read.curves[2].curve.points[2], -5, 0);
+    EXPECT_EQ(read.curves[3].curve.kind, SketchCurveKind::Ellipse);
+    EXPECT_NEAR(read.curves[3].curve.radius, 4.0, 1.0e-9);
+    for (const std::size_t i : {4u, 5u}) {
+        EXPECT_EQ(read.curves[i].layer, "HOLES");
+        ASSERT_EQ(read.curves[i].curve.kind, SketchCurveKind::Circle);
+        EXPECT_NEAR(read.curves[i].curve.radius, 4.0, 1.0e-9);
+        near(read.curves[i].curve.points[0], 20, i == 4 ? 30 : 40);
+    }
+    EXPECT_EQ(read.curves[6].curve.kind, SketchCurveKind::ControlSpline);
+    for (const auto& at : read.curves[7].curve.points) { // A quarter circle as a rational spline
+        EXPECT_NEAR(std::hypot(at.u, at.v), 1.0, 1.0e-9);
+    }
+
+    const auto endless = dxf("0 SECTION\n2 BLOCKS\n0 BLOCK\n2 A\n0 INSERT\n2 A\n0 INSERT\n2 A\n0 LINE\n10 0\n20 0\n11 1\n21 1\n"
+                             "0 ENDBLK\n0 ENDSEC\n0 SECTION\n2 ENTITIES\n0 INSERT\n2 A\n0 ENDSEC\n0 EOF\n");
+    EXPECT_TRUE(endless.ok);
+    EXPECT_FALSE(IoPipeline::ImportDxf(WriteFile(tmp.File("binary.dxf"), "AutoCAD Binary DXF\r\n\x1a")).ok);
+    EXPECT_FALSE(IoPipeline::ImportDxf(WriteFile(tmp.File("words.dxf"), "Hello\nWorld\n")).ok);
+}
+
+TEST(IoTest, SvgShapesPathsAndGroupsAreRead) {
+    using spark3d::kernel::SketchCurveKind;
+    TempDir tmp("spark3d_io_svg");
+    const auto svg = [&](const std::string& head, const std::string& body) {
+        return IoPipeline::ImportSvg(WriteFile(tmp.File("in.svg"), "<?xml version=\"1.0\"?><!DOCTYPE svg><svg " + head + ">" + body + "</svg>"));
+    };
+    const auto near = [](const spark3d::kernel::Vec2& at, double u, double v) {
+        EXPECT_NEAR(at.u, u, 1.0e-6);
+        EXPECT_NEAR(at.v, v, 1.0e-6);
+    };
+    const auto read = svg("width=\"100mm\" viewBox=\"0 0 200 100\"",
+                          "<style><![CDATA[ a > b {} ]]></style><defs><circle r=\"9\"/></defs>"
+                          "<g transform=\"translate(10, 5) scale(2)\"><circle cx='1' cy='1' r='3'/><g><line x2='1'/></g></g>"
+                          "<line x2='1'/><rect width='10' height='6' rx='1'/><text>Hi</text><circle r='4' style='display: none'/>"
+                          "<path d='M0,0h10v5L0 5zM0 0C0 3 3 3 3 0S6-3 6 0q1 1 2 0t2 0A5 5 0 01 20 0a2 1 0 1 0 1 0'/>");
+    ASSERT_TRUE(read.ok) << read.error;
+    EXPECT_NEAR(read.value.millimetersPerUnit, 0.5, 1.0e-12);
+    EXPECT_EQ(read.value.skipped.at("text"), 1);
+    EXPECT_EQ(read.value.segments.size(), 10u); // Two lines, four sides and four of the path
+    near(read.value.segments[0].end, 12, 5);
+    near(read.value.segments[1].end, 1, 0);
+    ASSERT_EQ(read.value.curves.size(), 11u);
+    EXPECT_NEAR(read.value.curves[0].curve.radius, 6.0, 1.0e-9);
+    near(read.value.curves[0].curve.points[0], 12, 7);
+    EXPECT_EQ(read.value.curves[1].curve.kind, SketchCurveKind::Arc); // A corner of the rectangle
+    near(read.value.curves[1].curve.points[0], 9, 1);
+    EXPECT_EQ(read.value.curves[5].curve.kind, SketchCurveKind::ControlSpline);
+    near(read.value.curves[6].curve.points[1], 3, -3); // Mirrored from the piece before
+    const auto& half = read.value.curves[9].curve;
+    ASSERT_EQ(half.kind, SketchCurveKind::Arc);
+    near(half.points[0], 15, 0);
+    near(half.points[1], 10, 0);
+    EXPECT_EQ(read.value.curves[10].curve.kind, SketchCurveKind::Spline);
+    near(read.value.curves[10].curve.points.back(), 21, 0);
+    for (const char* bad : {"<path d='M0 0 L1'/>", "<path d='5 5'/>", "<path d='M0 0 X'/>", "<g transform='turn(3)'/>", "<circle r='x'/>"}) {
+        EXPECT_FALSE(svg("", bad).ok) << bad;
+    }
+}
+
 TEST(IoTest, ImportersReportGarbageAndFoldersAsErrors) {
     TempDir tmp("spark3d_io_garbage");
     std::string noise;

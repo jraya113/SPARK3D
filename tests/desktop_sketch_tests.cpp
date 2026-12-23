@@ -4,9 +4,14 @@
 #include "spark3d/viewport/camera_math.hpp"
 #include "spark3d/viewport/viewport_widget.hpp"
 
+#include <QFile>
+#include <QImage>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
+#include <QPainter>
 #include <QTabWidget>
+#include <QTemporaryDir>
 
 #include <numbers>
 
@@ -943,6 +948,92 @@ TEST_F(DesktopSketchTest, EquationCurvesFollowParameters) {
     const auto read = spark3d::document::ParseSketch(saved);
     ASSERT_TRUE(read.ok) << read.error;
     EXPECT_EQ(read.value.curves[0].equation.first, "radius * cos(t)");
+}
+
+TEST_F(DesktopSketchTest, DrawingFilesBecomeCurvesOfTheSketch) {
+    QTemporaryDir files;
+    const QString file = files.filePath(QStringLiteral("plate.dxf"));
+    {
+        QFile out(file);
+        ASSERT_TRUE(out.open(QIODevice::WriteOnly));
+        out.write("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"
+                  "0\nLWPOLYLINE\n8\nOUTLINE\n90\n4\n70\n1\n10\n5\n20\n5\n10\n7\n20\n5\n10\n7\n20\n6\n10\n5\n20\n6\n"
+                  "0\nLINE\n8\nNOTES\n10\n0\n20\n0\n11\n50\n21\n50\n"
+                  "0\nTEXT\n8\nNOTES\n10\n0\n20\n0\n40\n1\n1\nPlate\n0\nENDSEC\n0\nEOF\n");
+    }
+    EXPECT_FALSE(workspace.InsertDrawing(file)); // No sketch is open.
+    StartOn("XY Plane");
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        auto* layers = panel->findChild<QListWidget*>(QStringLiteral("layers"));
+        ASSERT_NE(layers, nullptr);
+        ASSERT_EQ(layers->count(), 2);
+        layers->item(0)->setCheckState(Qt::Unchecked);
+        EXPECT_EQ(layers->item(0)->text().toStdString(), "NOTES");
+        Accept(*panel);
+    });
+    ASSERT_TRUE(workspace.InsertDrawing(file)) << Error();
+    EXPECT_NE(Error().find("TEXT"), std::string::npos) << Error();
+    ASSERT_EQ(Drawn().curves.size(), 4u);
+    Click(QStringLiteral("sketch.finish"));
+    ClickAndAccept(QStringLiteral("extrudeButton"), {{"distance", 10}});
+    EXPECT_NEAR(Volume(LastBody()), 2.0 * 25.4 * 25.4 * 10.0, 0.1); // The file is in inches.
+    EXPECT_NEAR(session.ListBodies().front().bounds.min.x, 0.0, 1.0e-3);
+}
+
+TEST_F(DesktopSketchTest, PicturesToTraceStandOnALineAndAreSaved) {
+    QTemporaryDir files;
+    const QString file = files.filePath(QStringLiteral("photo.png"));
+    QImage red(80, 40, QImage::Format_RGB32);
+    red.fill(Qt::red);
+    red.setText(QStringLiteral("Author"), QStringLiteral("Somebody"));
+    ASSERT_TRUE(red.save(file));
+    StartOn("XY Plane");
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        Accept(*panel);
+    });
+    ASSERT_TRUE(workspace.InsertPicture(file)) << Error();
+    ASSERT_EQ(Drawn().images.size(), 1u);
+    EXPECT_DOUBLE_EQ(Drawn().images[0].aspect, 0.5);
+    EXPECT_EQ(Drawn().images[0].data->find("Somebody"), std::string::npos);
+    ASSERT_EQ(Drawn().curves.size(), 1u);
+    EXPECT_TRUE(Drawn().curves[0].construction);
+
+    const auto colorAt = [&](double u, double v) {
+        QImage page(Canvas()->size(), QImage::Format_ARGB32);
+        page.fill(Qt::white);
+        QPainter painter(&page);
+        Canvas()->PaintCopy(painter, page.size());
+        painter.end();
+        return page.pixelColor(Canvas()->ToScreen({u, v}).toPoint());
+    };
+    EXPECT_GT(colorAt(50, 25).red(), colorAt(50, 25).green() + 100);
+    EXPECT_LT(colorAt(50, -3).red(), colorAt(50, -3).green() + 50); // Below the picture
+
+    const auto saved = spark3d::document::SerializeSketch(Drawn());
+    const auto read = spark3d::document::ParseSketch(saved);
+    ASSERT_TRUE(read.ok) << read.error;
+    ASSERT_EQ(read.value.images.size(), 1u);
+    EXPECT_EQ(*read.value.images[0].data, *Drawn().images[0].data);
+
+    // Double-click the lower edge to change how strongly the picture shows.
+    QTimer::singleShot(0, [&]() {
+        auto* panel = OpenDialog();
+        ASSERT_NE(panel, nullptr);
+        Accept(*panel);
+    });
+    QTest::mouseDClick(Canvas(), Qt::LeftButton, {}, Canvas()->ToScreen({30, 0}).toPoint());
+    QCoreApplication::processEvents();
+    EXPECT_EQ(status, "Changed the picture.");
+
+    ClickCurve(0);
+    workspace.ExecuteRegistryCommand(QStringLiteral("sketch.delete"));
+    EXPECT_TRUE(Drawn().images.empty()); // It goes with its line.
+    Canvas()->Editor().Undo();
+    EXPECT_EQ(Drawn().images.size(), 1u);
 }
 
 TEST_F(DesktopSketchTest, AChangeThatBreaksTheSolidIsAskedAbout) {

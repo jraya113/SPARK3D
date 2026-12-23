@@ -198,6 +198,7 @@ void DesktopWorkspace::OpenSketch(const document::FeatureNode& place, document::
                 [this](const std::function<int()>& putAnchor) { OnSketchText(0, putAnchor); });
         connect(sketchCanvas_, &SketchCanvas::TextActivated, this, [this](int text) { OnSketchText(text, {}); });
         connect(sketchCanvas_, &SketchCanvas::EquationActivated, this, &DesktopWorkspace::OnSketchEquation);
+        connect(sketchCanvas_, &SketchCanvas::ImageActivated, this, &DesktopWorkspace::OnSketchPicture);
         connect(sketchCanvas_, &SketchCanvas::MenuRequested, this, &DesktopWorkspace::ShowMarkingMenu);
     }
     openSketch_ = place;
@@ -454,6 +455,8 @@ bool DesktopWorkspace::RunSketchCommand(const std::string& id) {
     if (id == "sketch.polygon") { OnSketchPolygon(); return true; }
     if (id == "sketch.fillet") { OnSketchCorner(true); return true; }
     if (id == "sketch.chamfer") { OnSketchCorner(false); return true; }
+    if (id == "sketch.insert_drawing") { OnInsertDrawing(); return true; }
+    if (id == "sketch.insert_picture") { OnInsertPicture(); return true; }
     if (id == "sketch.equation") { OnSketchEquation(0); return true; }
     if (id == "sketch.dimension") { OnSketchDimension(); return true; }
     if (const auto tool = DrawingTools().find(id); tool != DrawingTools().end()) {

@@ -172,6 +172,8 @@ void CommandRegistry::RegisterDefaults() {
         {"sketch.ellipse", "Ellipse", "ellipse", "", true, false, InRibbonOnly},
         {"sketch.spline_control", "Control Point Spline", "spline-control", "", true, false, InRibbonOnly},
         {"sketch.equation", "Equation Curve", "equation-curve", "", true, false, InRibbonOnly},
+        {"sketch.insert_drawing", "Insert Drawing", "insert-drawing", "", true, false, InRibbonOnly},
+        {"sketch.insert_picture", "Insert Picture", "insert-picture", "", true, false, InRibbonOnly},
         {"sketch.arc3", "Three Point Arc", "arc-3-point", "", true, false, InRibbonOnly},
         {"sketch.arc_tangent", "Tangent Arc", "arc-tangent", "", true, false, InRibbonOnly},
         {"sketch.rect_three_point", "Three Point Rectangle", "rectangle-three-point", "", true, false, InRibbonOnly},

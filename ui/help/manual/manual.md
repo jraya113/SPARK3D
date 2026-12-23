@@ -536,6 +536,22 @@ Uses an edge of the model, an axis or the center point in the sketch. The edges 
 
 The sketch follows when that edge changes.
 
+#### Insert Picture {#sketch.insert_picture icon=insert-picture}
+
+Puts a photo or a scan under the sketch, so that you can trace it. Choose the file, then its width and place.
+
+The picture stands on a construction line, its lower edge. Drag that line to move or turn the picture. To set its exact width, give that line a size with [Dimension](#sketch.dimension). Double-click the lower edge to change how strongly the picture shows. Delete the line to remove the picture.
+
+The picture is saved in the document, without the place and camera details that photos often hold. It shows only while the sketch is open.
+
+#### Insert Drawing {#sketch.insert_drawing icon=insert-drawing}
+
+Adds the lines and curves of a DXF or SVG file to the sketch. Choose the file, its units, the layers and the place.
+
+Ends that meet are joined, so closed outlines can be extruded straight away. Lines, polylines, circles, arcs, ellipses, splines and points are read. Text, dimensions and hatches are left out, and a message says how many.
+
+A drawing with more than 800 circles and arcs is fixed in place, because it is too large to move.
+
 #### Construction {#sketch.construction icon=construction-line}
 
 Turns the selected curves into dashed helper lines, or draws new ones that way. Helper lines are not part of the profile.
@@ -3520,7 +3536,7 @@ These work in Desktop mode. **Ctrl+Tab** and **F1** work in both modes.
 
 - Leave out single copies of a pattern.
 - Use only one region of a sketch. Extrude takes the whole sketch.
-- Split a face, or draw a curve from an equation.
+- Split a face.
 - Show work axes and work points in the 3D view.
 - Turn the facets of a mesh back into round faces, or make a solid with more than 20,000 faces. A detailed scan has to be simplified first.
 - Import colors and textures, or read compressed glTF files.
