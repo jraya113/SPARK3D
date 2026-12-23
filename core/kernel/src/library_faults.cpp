@@ -31,11 +31,16 @@ constexpr std::uintptr_t kNearZero = 65536; // No system gives out memory below 
 
 #ifdef _WIN32
 
+class NullFault : public Standard_Failure {
+public:
+    NullFault() : Standard_Failure(kFault) {}
+};
+
 /// Windows can turn a fault into an exception, on this thread only.
 void Translate(unsigned int code, EXCEPTION_POINTERS* fault) {
     const EXCEPTION_RECORD& record = *fault->ExceptionRecord;
     if (code == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters > 1 && record.ExceptionInformation[1] < kNearZero) {
-        throw Standard_Failure(kFault);
+        throw NullFault();
     }
     // Returning leaves the fault as it is.
 }
@@ -100,10 +105,17 @@ public:
 
 void GuardLibrary(const std::function<void()>& work) {
     const FaultScope scope;
-#ifndef _WIN32
+#ifdef _WIN32
+    try {
+        work();
+    } catch (const NullFault&) {
+        // Only code built with /EHa sees the exception of a fault, and "throw;" would send on the fault itself.
+        throw Standard_Failure(kFault);
+    }
+#else
     OCC_CATCH_SIGNALS
-#endif
     work();
+#endif
 }
 
 } // namespace spark3d::kernel
