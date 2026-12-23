@@ -18,6 +18,8 @@
 #include "spark3d/kernel/shape_placement.hpp"
 #include "spark3d/kernel/sketch_profile.hpp"
 #include "spark3d/kernel/solid_features.hpp"
+#include "spark3d/kernel/solid_options.hpp"
+#include "spark3d/document/route_lines.hpp"
 #include "spark3d/kernel/surface_features.hpp"
 #include "surface_operations.hpp"
 
@@ -293,34 +295,6 @@ Outcome Rib(const FeatureNode& f, const FeatureContext& context) {
         return Fail("The rib does not touch the body at this position");
     }
     return Done(ribbed, std::move(history));
-}
-
-Outcome Draft(const FeatureNode& f, const FeatureContext& context) {
-    const auto target = FindTargetFace(context, f.targetBodyId, f.targetFaceId, true);
-    if (!target.face) {
-        return Fail(target.error);
-    }
-    const Vec3 pull = AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)));
-    if (std::abs(Dot(pull, target.face->info.normal)) > 0.999) {
-        return Fail("The face is at a right angle to the pull direction, so it cannot be drafted. "
-                    "Select a side face or another direction");
-    }
-    const auto bounds = KernelAdapter::ComputeBoundingBox(*target.body.shape);
-    if (!bounds) {
-        return Fail(bounds.error);
-    }
-    kernel::DraftSpec spec;
-    spec.faceIndices = {target.face->currentIndex};
-    spec.pullDirection = pull;
-    spec.angleDegrees = Get(f, param::kAngleDeg, 3.0);
-    spec.neutralPlane = {bounds.value.min, pull, AnyPerpendicular(pull)};
-
-    kernel::TopologyHistory history;
-    const auto drafted = KernelAdapter::ApplyDraft(*target.body.shape, spec, &history);
-    if (drafted && std::abs(Volume(drafted.value) - Volume(*target.body.shape)) <= kTolerance) {
-        return Fail("The draft does not change the body");
-    }
-    return Done(drafted, std::move(history));
 }
 
 Outcome Sweep(const FeatureNode& f) {
@@ -749,6 +723,72 @@ Outcome ExtrudeAsSurface(const FeatureNode& f, const FeatureNode& sketch) {
     return Done(lines ? kernel::ExtrudeLines(lines.value, start.normal * (up + down)) : lines);
 }
 
+/// The plane that the extrusion starts from: the one of the sketch, or one in front of or behind it.
+kernel::Result<Plane3> StartOfExtrusion(const FeatureNode& f, const FeatureContext& context, Plane3 plane) {
+    using Out = kernel::Result<Plane3>;
+    switch (static_cast<ExtrudeStart>(GetInt(f, param::kStart, 0))) {
+    case ExtrudeStart::Sketch: return Out::Success(plane);
+    case ExtrudeStart::Offset:
+        plane.origin = plane.origin + plane.normal * Get(f, param::kOffset, 0.0);
+        return Out::Success(plane);
+    case ExtrudeStart::Face: break;
+    default: return Out::Failure("Unknown start of an extrusion");
+    }
+    if (f.targetFaceIds.empty()) {
+        return Out::Failure("Select the face where the extrusion starts");
+    }
+    const auto& id = f.targetFaceIds.front();
+    const auto target = FindTargetFace(context, BodyOfItem(id), id, true);
+    if (!target.face) {
+        return Out::Failure(target.error);
+    }
+    const Vec3 normal = target.face->info.normal;
+    if (Length(Cross(normal, plane.normal)) > 1.0e-6) {
+        return Out::Failure("The face where the extrusion starts must be parallel to the sketch");
+    }
+    plane.origin = plane.origin + plane.normal * Dot(target.face->info.centroid - plane.origin, plane.normal);
+    return Out::Success(plane);
+}
+
+/// What an extrusion moves: the areas of the sketch, or the foot of a thin wall along its lines.
+kernel::Result<Shape> ExtrudedFaces(const FeatureNode& f, const SketchData& sketch, const Plane3& plane) {
+    const double thickness = Get(f, param::kThickness, 0.0);
+    if (thickness == 0.0) {
+        return ProfileFaces(sketch, plane, f.areas);
+    }
+    if (std::abs(Get(f, param::kTaperDeg, 0.0)) > kTolerance) {
+        return kernel::Result<Shape>::Failure("A thin wall cannot have a taper");
+    }
+    const auto side = static_cast<kernel::WallSide>(std::clamp(GetInt(f, param::kWallSide, 0), 0, 2));
+    if (f.areas.empty() && !IsClosedProfile(sketch)) {
+        return kernel::WallAlongLine(ProfileOf(sketch), plane, thickness, side);
+    }
+    const auto faces = ProfileFaces(sketch, plane, f.areas);
+    return faces ? kernel::WallAroundFaces(faces.value, thickness, side) : faces;
+}
+
+/// The sketches at the end of f.referenceFeatureIds that are guide rails, as wires.
+kernel::Result<std::vector<Shape>> RailsOf(const FeatureNode& f, const FeatureContext& context) {
+    using Out = kernel::Result<std::vector<Shape>>;
+    const auto count = static_cast<std::size_t>(std::max(0, GetInt(f, param::kRails, 0)));
+    if (count > f.referenceFeatureIds.size()) {
+        return Out::Failure("Select the sketch of the guide rail");
+    }
+    std::vector<Shape> rails;
+    for (std::size_t i = f.referenceFeatureIds.size() - count; i < f.referenceFeatureIds.size(); ++i) {
+        const auto* sketch = FindActive(f.referenceFeatureIds[i], context, FeatureType::Sketch);
+        if (!sketch) {
+            return Out::Failure(SketchMissing(f.referenceFeatureIds[i]));
+        }
+        const auto wire = kernel::MakePath(ProfileOf(*sketch->sketch), sketch->plane);
+        if (!wire) {
+            return Out::Failure("A guide rail must be one connected line without branches");
+        }
+        rails.push_back(wire.value);
+    }
+    return Out::Success(std::move(rails));
+}
+
 Outcome ExtrudeSketch(const FeatureNode& f, const FeatureContext& context) {
     const auto* sketch = SketchOf(f, context);
     if (!sketch) {
@@ -757,8 +797,12 @@ Outcome ExtrudeSketch(const FeatureNode& f, const FeatureContext& context) {
     if (MakesSurface(f)) {
         return ExtrudeAsSurface(f, *sketch);
     }
-    const Plane3& plane = sketch->plane;
-    const auto profile = ProfileFaces(*sketch->sketch, plane, f.areas);
+    const auto start = StartOfExtrusion(f, context, sketch->plane);
+    if (!start) {
+        return Fail(start.error);
+    }
+    const Plane3& plane = start.value;
+    const auto profile = ExtrudedFaces(f, *sketch->sketch, plane);
     if (!profile) {
         return Fail(profile.error);
     }
@@ -791,8 +835,15 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
     if (!sketch) {
         return Fail(SketchMissing(f.referenceFeatureId));
     }
+    const auto rails = RailsOf(f, context);
+    if (!rails) {
+        return Fail(rails.error);
+    }
+    if (rails.value.size() > 1) {
+        return Fail("A sweep follows one guide rail only");
+    }
     kernel::Result<Shape> path;
-    if (!f.referenceFeatureIds.empty()) {
+    if (f.referenceFeatureIds.size() > rails.value.size()) {
         const auto* line = FindActive(f.referenceFeatureIds.front(), context, FeatureType::Sketch);
         if (!line) {
             return Fail(SketchMissing(f.referenceFeatureIds.front()));
@@ -822,6 +873,16 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
     }
     const auto orientation = GetInt(f, param::kParallel, 0) != 0 ? kernel::SweepOrientation::Parallel
                                                                  : kernel::SweepOrientation::FollowPath;
+    kernel::SweepSpec spec;
+    spec.twistDegrees = Get(f, param::kTwistDeg, 0.0);
+    spec.taperDegrees = Get(f, param::kTaperDeg, 0.0);
+    spec.scaleToRail = GetInt(f, param::kScaleToRail, 0) != 0;
+    spec.rail = rails.value.empty() ? Shape{} : rails.value.front();
+    const bool isPlain = rails.value.empty() && spec.twistDegrees == 0.0 && spec.taperDegrees == 0.0;
+    if (!isPlain && (MakesSurface(f) || orientation == kernel::SweepOrientation::Parallel)) {
+        return Fail(MakesSurface(f) ? "A twist, a taper and a guide rail are for solids only"
+                                    : "A profile that keeps its direction cannot follow a twist, a taper or a guide rail");
+    }
     if (MakesSurface(f)) {
         const auto lines = kernel::MakeLines(ProfileOf(*sketch->sketch), sketch->plane);
         return Done(lines ? kernel::SweepLines(lines.value, path.value, orientation) : lines);
@@ -830,12 +891,19 @@ Outcome SweepSketch(const FeatureNode& f, const FeatureContext& context) {
     if (!profile) {
         return Fail(profile.error);
     }
-    return Combine(f, context, kernel::SweepFaces(profile.value, path.value, orientation));
+    return Combine(f, context, isPlain ? kernel::SweepFaces(profile.value, path.value, orientation)
+                                       : kernel::SweepFacesWith(profile.value, path.value, spec));
 }
 
 Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
+    auto rails = RailsOf(f, context);
+    if (!rails) {
+        return Fail(rails.error);
+    }
+    kernel::LoftSpec spec;
     std::vector<Shape> sections;
-    for (const auto& id : f.referenceFeatureIds) {
+    for (std::size_t i = 0; i + rails.value.size() < f.referenceFeatureIds.size(); ++i) {
+        const auto& id = f.referenceFeatureIds[i];
         const auto* sketch = FindActive(id, context, FeatureType::Sketch);
         if (!sketch) {
             return Fail(SketchMissing(id));
@@ -850,6 +918,17 @@ Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
             return Fail(section.error);
         }
         sections.push_back(section.value);
+        (i == 0 ? spec.startNormal : spec.endNormal) = sketch->plane.normal;
+    }
+    spec.rails = std::move(rails.value);
+    spec.startWeight = Get(f, param::kStartWeight, 0.0);
+    spec.endWeight = Get(f, param::kEndWeight, 0.0);
+    const bool isPlain = spec.rails.empty() && spec.startWeight == 0.0 && spec.endWeight == 0.0;
+    if (!isPlain && (MakesSurface(f) || GetInt(f, param::kRuled, 0) != 0)) {
+        return Fail("Guide rails and controlled ends are for smooth solids only");
+    }
+    if (!isPlain && !f.referenceFeatureId.empty()) {
+        return Fail("A loft follows either a centerline or guide rails and controlled ends");
     }
     Shape centerline;
     if (!f.referenceFeatureId.empty()) {
@@ -866,7 +945,7 @@ Outcome LoftSketch(const FeatureNode& f, const FeatureContext& context) {
     if (MakesSurface(f)) {
         return Done(kernel::LoftLines(sections, GetInt(f, param::kRuled, 0) != 0, centerline));
     }
-    return Combine(f, context,
+    return Combine(f, context, !isPlain ? kernel::LoftSectionsWith(sections, spec) :
                    kernel::LoftSections(sections, GetInt(f, param::kRuled, 0) != 0, centerline));
 }
 
@@ -1005,6 +1084,71 @@ Outcome SplitBody(const FeatureNode& f, const FeatureContext& context) {
     return Outcome::Success(std::move(outcome));
 }
 
+Outcome Draft(const FeatureNode& f, const FeatureContext& context) {
+    const BodyView body = context.findBody(f.targetBodyId);
+    if (!body.shape) {
+        return Fail(BodyMissing(f.targetBodyId));
+    }
+    kernel::DraftSpec spec;
+    const auto kind = static_cast<DraftKind>(GetInt(f, param::kKind, 0));
+    if (kind == DraftKind::FromBase) {
+        const auto bounds = KernelAdapter::ComputeBoundingBox(*body.shape);
+        if (!bounds) {
+            return Fail(bounds.error);
+        }
+        const Vec3 pull = AxisDirection(GetInt(f, param::kAxis, static_cast<int>(StandardAxis::Z)));
+        spec.neutralPlane = {bounds.value.min, pull, AnyPerpendicular(pull)};
+    } else {
+        const auto plane = ToolPlane(f, context, StandardPlane::XY);
+        if (!plane) {
+            return Fail(plane.error);
+        }
+        spec.neutralPlane = plane.value;
+        spec.neutralPlane.origin = plane.value.origin + plane.value.normal * Get(f, param::kOffset, 0.0);
+        if (GetInt(f, param::kFlipped, 0) != 0) {
+            spec.neutralPlane.normal = plane.value.normal * -1.0;
+        }
+    }
+    spec.pullDirection = spec.neutralPlane.normal;
+    spec.angleDegrees = Get(f, param::kAngleDeg, 3.0);
+    if (kind == DraftKind::BothSides) {
+        spec.angleBehindDegrees = Get(f, param::kAngle2Deg, spec.angleDegrees);
+        if (spec.angleBehindDegrees == 0.0) {
+            return Fail("The faces need an angle on both sides. Select one side only instead");
+        }
+    }
+    std::vector<std::string> ids = f.targetFaceIds;
+    if (!f.targetFaceId.empty()) {
+        ids.push_back(f.targetFaceId);
+    }
+    if (ids.empty()) {
+        return Fail("Select a face first");
+    }
+    for (const auto& id : ids) {
+        const auto target = FindTargetFace(context, f.targetBodyId, id, false);
+        if (!target.face) {
+            return Fail(target.error);
+        }
+        if (target.face->info.surfaceType == kernel::FaceSurfaceType::Plane &&
+            std::abs(Dot(spec.pullDirection, target.face->info.normal)) > 0.999) {
+            return Fail("The face is at a right angle to the pull direction, so it cannot be drafted. "
+                        "Select a side face or another direction");
+        }
+        spec.faceIndices.push_back(target.face->currentIndex);
+    }
+
+    kernel::TopologyHistory history;
+    const auto drafted = KernelAdapter::ApplyDraft(*body.shape, spec, &history);
+    if (drafted && std::abs(Volume(drafted.value) - Volume(*body.shape)) <= kTolerance) {
+        const auto same = kernel::KernelAdapter::ComputeSurfaceArea(*body.shape);
+        const auto now = kernel::KernelAdapter::ComputeSurfaceArea(drafted.value);
+        if (!same || !now || std::abs(same.value - now.value) <= kTolerance) {
+            return Fail("The draft does not change the body");
+        }
+    }
+    return Done(drafted, std::move(history));
+}
+
 Outcome SplitFace(const FeatureNode& f, const FeatureContext& context) {
     const BodyView body = context.findBody(f.targetBodyId);
     if (!body.shape) {
@@ -1120,7 +1264,7 @@ kernel::Result<Connector> ConnectorOf(const FeatureContext& context,
     }
     const auto cylinder = kernel::DescribeCylinderFace(*target.body.shape, target.face->currentIndex);
     if (!cylinder) {
-        return Out::Failure("Constraints need flat or cylindrical faces");
+        return Out::Failure("Select flat or round faces");
     }
     Axis3 axis = cylinder.value.axis;
     axis.origin = axis.origin + axis.direction * (0.5 * cylinder.value.length);
@@ -1178,6 +1322,39 @@ kernel::Result<Shape> TurnTowards(
     }
     return kernel::RotateShape(
         shape, {pivot, UnitOr(Cross(from, to), AnyPerpendicular(from))}, angle);
+}
+
+/// Moves the target body once, so that the centers of two faces meet.
+Outcome AlignBody(const FeatureNode& f, const FeatureContext& context) {
+    if (f.targetBodyId == f.toolBodyId) {
+        return Fail("Select faces on two different bodies");
+    }
+    const auto moving = ConnectorOf(context, f.targetBodyId, f.targetFaceId);
+    const auto fixed = moving ? ConnectorOf(context, f.toolBodyId, f.toolFaceId) : moving;
+    if (!fixed) {
+        return Fail(fixed.error);
+    }
+    const Axis3& a = fixed.value.axis;
+    const Axis3& b = moving.value.axis;
+    // Two flat faces look at each other. An axis turns the shorter way.
+    const bool areFlat = !fixed.value.isCylinder && !moving.value.isCylinder;
+    double sense = areFlat || Dot(a.direction, b.direction) < 0.0 ? -1.0 : 1.0;
+    if (GetInt(f, param::kFlipped, 0) != 0) {
+        sense = -sense;
+    }
+    auto moved = TurnTowards(*context.findBody(f.targetBodyId).shape, b.origin, b.direction, a.direction * sense);
+    if (moved) {
+        moved = kernel::TranslateShape(moved.value, a.origin - b.origin + a.direction * Get(f, param::kOffset, 0.0));
+    }
+    if (moved) {
+        moved = kernel::RotateShape(moved.value, a, Get(f, param::kAngleDeg, 0.0));
+    }
+    if (!moved) {
+        return Fail(moved.error);
+    }
+    auto outcome = Done(moved);
+    outcome.value.onlyMoved = true;
+    return outcome;
 }
 
 /// Moves f.targetBodyId so that its face meets the face on f.toolBodyId, which stays in place.
@@ -1555,6 +1732,7 @@ Outcome EvaluateShapeOperation(const FeatureNode& f, const FeatureContext& conte
     case FeatureType::CombineBodies: return CombineBodies(f, context);
     case FeatureType::SplitBody: return SplitBody(f, context);
     case FeatureType::SplitFace: return SplitFace(f, context);
+    case FeatureType::AlignBody: return AlignBody(f, context);
     case FeatureType::MoveBody: return MoveWholeBody(f, context);
     case FeatureType::ScaleBody: return ScaleBody(f, context);
     case FeatureType::PatternSketch: return PatternSketch(f, context);

@@ -31,6 +31,126 @@ protected:
 
 constexpr double kHole = 4 * kPi * 10;
 
+TEST_F(BodyFeaturesTest, FilletsHaveAWidthOrAMiddle) {
+    const auto body = Box(40, 40, 10);
+    FeatureNode f = On(FeatureType::Fillet, body);
+    f.targetEdgeIds = {EdgeAt(body, {20, 0, 10})};
+    f.parameters = {{param::kRadius, 3 * std::sqrt(2.0)}, {param::kChord, 1}};
+    const auto id = Add(f);
+    EXPECT_NEAR(Volume(body), 16000 - (1 - kPi / 4) * 9 * 40, 1e-2) << "a width of 3 sqrt(2) is a radius of 3 at a right angle";
+    ASSERT_TRUE(session.RemoveFeature(id).ok);
+
+    f.parameters = {{param::kRadius, 2}, {param::kMiddleRadius, 4}};
+    const auto middle = Add(f);
+    const double same = 16000 - (1 - kPi / 4) * 40 * 4;
+    const double most = 16000 - (1 - kPi / 4) * 40 * 16;
+    const double full = Volume(body);
+    EXPECT_LT(full, same - 50);
+    EXPECT_GT(full, most + 20);
+    ASSERT_TRUE(session.SetParameter(middle, param::kRadius2, 4).ok);
+    EXPECT_LT(Volume(body), full - 20);
+    ASSERT_TRUE(session.SetParameter(middle, param::kMiddleAt, 25).ok);
+    const double early = Volume(body);
+    ASSERT_TRUE(session.SetParameter(middle, param::kMiddleAt, 75).ok);
+    EXPECT_GT(Volume(body), early + 20) << "it gets wide later";
+    const double late = Volume(body);
+    ASSERT_TRUE(session.SetParameter(middle, param::kFlipped, 1).ok);
+    EXPECT_NEAR(Volume(body), late, 0.5) << "the same shape, seen from the other end";
+    EXPECT_FALSE(session.SetParameter(middle, param::kMiddleAt, 100).ok);
+}
+
+TEST_F(BodyFeaturesTest, DraftLeansFacesFromAPlaneOrBothWays) {
+    const auto body = Box(40, 40, 20);
+    const auto sides = [&] {
+        std::vector<std::string> ids;
+        for (const auto& face : session.ListFaces(body)) {
+            if (std::abs(face.info.normal.z) < 0.5) {
+                ids.push_back(face.id);
+            }
+        }
+        return ids;
+    };
+    const double lean = std::tan(5 * kPi / 180);
+    const auto frustum = [](double low, double high, double height) { return height / 3 * (low * low + high * high + low * high); };
+    FeatureNode f = On(FeatureType::Draft, body);
+    f.targetFaceIds = sides();
+    f.parameters = {{param::kAngleDeg, 5}};
+    auto id = Add(f);
+    EXPECT_NEAR(Volume(body), frustum(40, 40 - 40 * lean, 20), 1e-2);
+    ASSERT_TRUE(session.RemoveFeature(id).ok);
+
+    f.parameters = {{param::kAngleDeg, 5}, {param::kKind, 1}, {param::kPlane, 2}, {param::kOffset, 10}};
+    id = Add(f);
+    EXPECT_NEAR(Volume(body), frustum(40 + 20 * lean, 40 - 20 * lean, 20), 1e-2);
+    ASSERT_TRUE(session.RemoveFeature(id).ok);
+
+    f.parameters[param::kKind] = 2;
+    id = Add(f);
+    EXPECT_NEAR(Volume(body), 2 * frustum(40, 40 - 20 * lean, 10), 1e-2);
+    EXPECT_EQ(session.ListFaces(body).size(), 10U);
+    ASSERT_TRUE(session.SetParameter(id, param::kAngle2Deg, 10).ok);
+    EXPECT_NEAR(Volume(body), frustum(40, 40 - 20 * lean, 10) + frustum(40, 40 - 20 * std::tan(10 * kPi / 180), 10), 1e-2);
+    EXPECT_FALSE(session.SetParameter(id, param::kOffset, 30).ok) << "the plane misses the body";
+    // The top keeps its name, so later features still find it.
+    FeatureNode hole = On(FeatureType::Hole, body);
+    hole.targetFaceId = FaceWhere(body, [](const auto& face) { return face.normal.z > 0.9; });
+    hole.parameters = {{param::kDiameter, 4}, {param::kThroughAll, 1}};
+    Add(hole);
+    ASSERT_TRUE(session.SetParameter(id, param::kAngleDeg, 3).ok);
+    ASSERT_TRUE(session.RemoveFeature(session.ListFeatures().back().id).ok);
+
+    // One face alone leans, and the others stay whole.
+    ASSERT_TRUE(session.RemoveFeature(id).ok);
+    f.targetFaceIds = {FaceWhere(body, [](const auto& face) { return face.normal.x > 0.9; })};
+    Add(f);
+    EXPECT_NEAR(Volume(body), 32000 - 40 * lean * 100, 1e-2);
+    EXPECT_EQ(session.ListFaces(body).size(), 7U);
+}
+
+TEST_F(BodyFeaturesTest, AlignPutsFacesTogether) {
+    const auto still = Box(20, 20, 10);
+    const auto moving = Box(10, 10, 5, {100, 50, 30});
+    FeatureNode f = On(FeatureType::AlignBody, moving);
+    f.targetFaceId = FaceWhere(moving, [](const auto& face) { return face.normal.x > 0.9; });
+    f.toolBodyId = still;
+    f.toolFaceId = FaceWhere(still, [](const auto& face) { return face.normal.z > 0.9; });
+    const auto id = Add(f);
+    auto box = session.GetBodyBoundingBox(moving).value;
+    EXPECT_NEAR(box.min.z, 10, 1e-6);
+    EXPECT_NEAR(box.max.z, 20, 1e-6);
+    EXPECT_NEAR(0.5 * (box.min.x + box.max.x), 10, 1e-6);
+    EXPECT_NEAR(0.5 * (box.min.y + box.max.y), 10, 1e-6);
+    ASSERT_TRUE(session.SetParameter(id, param::kFlipped, 1).ok);
+    EXPECT_NEAR(session.GetBodyBoundingBox(moving).value.max.z, 10, 1e-6);
+    ASSERT_TRUE(session.SetParameter(id, param::kOffset, 3).ok);
+    EXPECT_NEAR(session.GetBodyBoundingBox(moving).value.max.z, 13, 1e-6);
+    const auto before = session.GetBodyBoundingBox(moving).value;
+    ASSERT_TRUE(session.SetParameter(id, param::kAngleDeg, 90).ok);
+    box = session.GetBodyBoundingBox(moving).value;
+    EXPECT_NEAR(box.max.x - box.min.x, before.max.y - before.min.y, 1e-6);
+    EXPECT_NEAR(Volume(moving), 500, 1e-6);
+
+    // A pin goes into a hole.
+    AddHole(still, {5, 5}, 4);
+    FeatureNode rod;
+    rod.type = FeatureType::Cylinder;
+    rod.origin = {60, 0, 0};
+    rod.direction = {1, 0, 0};
+    rod.parameters = {{param::kRadius, 2}, {param::kHeight, 10}};
+    const auto pin = BodyOf(Add(rod));
+    const auto isRound = [](const auto& face) { return face.surfaceType == kernel::FaceSurfaceType::Cylinder; };
+    f.targetBodyId = pin;
+    f.targetFaceId = FaceWhere(pin, isRound);
+    f.toolFaceId = FaceWhere(still, isRound);
+    Add(f);
+    box = session.GetBodyBoundingBox(pin).value;
+    EXPECT_NEAR(box.min.x, 3, 1e-3);
+    EXPECT_NEAR(box.max.y, 7, 1e-3);
+    EXPECT_NEAR(box.max.z, 10, 1e-3);
+    f.targetBodyId = still;
+    Fails(f);
+}
+
 TEST_F(BodyFeaturesTest, FilletsVaryAndTakeWholeFaces) {
     const auto body = Box(40, 40, 10);
     FeatureNode f = On(FeatureType::Fillet, body);

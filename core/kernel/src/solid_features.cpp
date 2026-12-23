@@ -1,6 +1,6 @@
 #include "spark3d/kernel/solid_features.hpp"
 
-#include "occt_helpers.hpp"
+#include "solid_helpers.hpp"
 #include "spark3d/kernel/kernel_adapter.hpp"
 #include "spark3d/kernel/shape_placement.hpp"
 
@@ -60,34 +60,9 @@ namespace spark3d::kernel {
 namespace {
 
 using Out = Result<Shape>;
-constexpr double kNear = 1.0e-5;
-
-TopoDS_Shape CopyOf(const TopoDS_Shape& shape) {
-    return BRepBuilderAPI_Copy(shape, false).Shape(); // Booleans write to the shapes they are given.
-}
 
 Vec3 Scaled(const gp_Dir& direction, double length) {
     return {direction.X() * length, direction.Y() * length, direction.Z() * length};
-}
-
-Out Checked(const TopoDS_Shape& shape, const char* failure) {
-    if (shape.IsNull() || SubShapes(shape, TopAbs_SOLID).IsEmpty() || !BRepCheck_Analyzer(shape, true).IsValid()) {
-        return Out::Failure(failure);
-    }
-    return Out::Success(WrapShape(shape));
-}
-
-/// The plane that a set of profile faces lies in.
-std::optional<gp_Pln> PlaneOf(const TopoDS_Shape& faces) {
-    const ShapeMap all = SubShapes(faces, TopAbs_FACE);
-    if (all.IsEmpty()) {
-        return std::nullopt;
-    }
-    const BRepAdaptor_Surface surface(TopoDS::Face(all.FindKey(1)));
-    if (surface.GetType() != GeomAbs_Plane) {
-        return std::nullopt;
-    }
-    return surface.Plane();
 }
 
 /// Lowest and highest position along `direction`, measured from `origin`.
@@ -140,39 +115,6 @@ Out KeepStart(const TopoDS_Shape& pieces, const gp_Pnt& start, const gp_Dir& dir
     return kept.empty() ? Out::Failure(noEnd) : UniteSolids(kept);
 }
 
-Out ChainOf(const Handle(NCollection_HSequence<TopoDS_Shape>)& edges) {
-    if (edges->IsEmpty()) {
-        return Out::Failure("The path is empty");
-    }
-    const auto wires = ShapeAnalysis_FreeBounds::ConnectEdgesToWires(edges, 1.0e-4, false);
-    if (wires->Length() != 1) {
-        return Out::Failure("The path must be one connected line without branches");
-    }
-    const TopoDS_Wire wire = TopoDS::Wire(wires->Value(1));
-    int ordered = 0;
-    for (BRepTools_WireExplorer it(wire); it.More(); it.Next()) {
-        ++ordered;
-    }
-    if (ordered != edges->Length()) {
-        return Out::Failure("The path must be one connected line without branches");
-    }
-    return Out::Success(WrapShape(wire));
-}
-
-const char* PipeError(BRepBuilderAPI_PipeError status) {
-    return status == BRepBuilderAPI_PlaneNotIntersectGuide
-               ? "The path does not pass the profile"
-               : "The profile cannot follow this path. A bend may be too tight for its size";
-}
-
-void OrientSolid(TopoDS_Shape& shape) {
-    if (shape.ShapeType() == TopAbs_SOLID) {
-        TopoDS_Solid solid = TopoDS::Solid(shape);
-        BRepLib::OrientClosedSolid(solid);
-        shape = solid;
-    }
-}
-
 /// Sweeps closed wires, which must follow each other along the path, into one solid.
 Out SweepWires(const std::vector<TopoDS_Shape>& sections, const TopoDS_Wire& path,
                const std::optional<gp_Ax2>& fixedFrame) {
@@ -196,36 +138,6 @@ Out SweepWires(const std::vector<TopoDS_Shape>& sections, const TopoDS_Wire& pat
     TopoDS_Shape swept = pipe.Shape();
     OrientSolid(swept);
     return Checked(swept, PipeError(BRepBuilderAPI_PipeNotDone));
-}
-
-/// Where a wire starts and ends, and which way it runs there.
-struct WireEnds {
-    gp_Pnt start;
-    gp_Pnt end;
-    gp_Vec startDirection;
-    gp_Vec endDirection;
-};
-WireEnds EndsOf(const TopoDS_Wire& wire) {
-    const BRepAdaptor_CompCurve curve(wire);
-    WireEnds ends;
-    curve.D1(curve.FirstParameter(), ends.start, ends.startDirection);
-    curve.D1(curve.LastParameter(), ends.end, ends.endDirection);
-    return ends;
-}
-
-bool IsStraight(const TopoDS_Wire& wire) {
-    const WireEnds ends = EndsOf(wire);
-    const gp_Lin line(ends.start, gp_Dir(gp_Vec(ends.start, ends.end)));
-    const BRepAdaptor_CompCurve curve(wire);
-    constexpr int kSamples = 64;
-    for (int i = 1; i < kSamples; ++i) {
-        const double at = curve.FirstParameter() +
-                          (curve.LastParameter() - curve.FirstParameter()) * i / kSamples;
-        if (line.Distance(curve.Value(at)) > kNear) {
-            return false;
-        }
-    }
-    return true;
 }
 
 /// An open sketch line that was made long enough to leave the body at both ends.
@@ -554,47 +466,12 @@ Result<Shape> MakeRibFromCurves(const Shape& body, const SketchRib& rib) {
             slab = BRepPrimAPI_MakePrism(BRepBuilderAPI_Transform(area, half, true).Shape(),
                                          normal * rib.thickness).Shape();
         } else {
-            std::array<TopoDS_Wire, 2> sides;
-            const gp_Vec across = normal.Crossed(gp_Vec(before, after)).Normalized();
-            for (int i = 0; i < 2; ++i) {
-                if (IsStraight(longer)) {
-                    // A straight line lies in many planes, and the offset would pick any of them.
-                    gp_Trsf aside;
-                    aside.SetTranslation(across * ((i == 0 ? 0.5 : -0.5) * rib.thickness));
-                    sides[static_cast<std::size_t>(i)] =
-                        TopoDS::Wire(BRepBuilderAPI_Transform(longer, aside, true).Shape());
-                    continue;
-                }
-                BRepOffsetAPI_MakeOffset offset(longer, GeomAbs_Intersection, true);
-                offset.Perform((i == 0 ? 0.5 : -0.5) * rib.thickness);
-                const ShapeMap found = SubShapes(offset.IsDone() ? offset.Shape() : TopoDS_Shape(), TopAbs_WIRE);
-                if (found.Extent() != 1) {
-                    return Out::Failure("The rib is too thick for its bends");
-                }
-                sides[static_cast<std::size_t>(i)] = TopoDS::Wire(found.FindKey(1));
-            }
-            const WireEnds a = EndsOf(sides[0]);
-            WireEnds b = EndsOf(sides[1]);
-            if (a.start.Distance(b.start) > a.start.Distance(b.end)) {
-                std::swap(b.start, b.end);
-            }
-            Handle(NCollection_HSequence<TopoDS_Shape>) edges = new NCollection_HSequence<TopoDS_Shape>();
-            for (const auto& side : sides) {
-                const ShapeMap parts = SubShapes(side, TopAbs_EDGE);
-                for (int i = 1; i <= parts.Extent(); ++i) {
-                    edges->Append(parts.FindKey(i));
-                }
-            }
-            edges->Append(BRepBuilderAPI_MakeEdge(a.start, b.start).Edge());
-            edges->Append(BRepBuilderAPI_MakeEdge(a.end, b.end).Edge());
-            const auto band = ChainOf(edges);
+            const auto band = BandAlong(longer, gp_Pln(ToPoint(rib.plane.origin), ToDirection(rib.plane.normal)),
+                                        0.5 * rib.thickness, 0.5 * rib.thickness, "The rib is too thick for its bends");
             if (!band) {
-                return Out::Failure("The rib is too thick for its bends");
+                return band;
             }
-            const BRepBuilderAPI_MakeFace face(
-                gp_Pln(ToPoint(rib.plane.origin), ToDirection(rib.plane.normal)),
-                TopoDS::Wire(UnwrapShape(band.value)), true);
-            slab = BRepPrimAPI_MakePrism(face.Face(), grow * reach).Shape();
+            slab = BRepPrimAPI_MakePrism(UnwrapShape(band.value), grow * reach).Shape();
         }
         const auto united = UniteSolids({WrapShape(slab)});
         const auto divided = united ? KernelAdapter::Boolean(united.value, body, BooleanOp::Cut) : united;
